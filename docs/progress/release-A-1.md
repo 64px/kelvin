@@ -9,7 +9,7 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | Package | Builder | After | State | Lane / branch / batch |
 | --- | --- | --- | --- | --- |
 | A1a | lead | none | batch 1 handed over | `int/A-1`, record `done/A1a.md` |
-| A1b | Ember | A1a in v02; rebase on A2a for `crates/cli/src/session.rs` | waits | |
+| A1b | Ember | A1a (in int/A-1) | lane running | `t3/a1b` from `68a03319a`; [lane](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A6fe02128-8721-46ab-a9eb-57cf81fded89%3Adelegate-task%3Aa1-lane-a1b-1), task `node:delegated-task:command%3Amcp%3A6fe02128-8721-46ab-a9eb-57cf81fded89%3Adelegate-task%3Aa1-lane-a1b-1` |
 | A9c | Ember | A1a, A1b | waits | |
 | A9a | Ember | A3d, A3c, A8c (group A-2) in v02 | waits | |
 | A9b | Ember | A1a, A9a, A3d, A7b, A3f | waits; decide from `docs/audit/2026-12-09/ax-transcripts.md` or wait for the campaign | |
@@ -19,3 +19,4 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 
 - A1a's deviations are in its record.
 - `file-size` and `test-bar` fail on `v02` at `0cb1a2c91` (A-2 batch 1): `crates/plugins/src/tests.rs`, `crates/engine/src/core/pcb_tests.rs` grew; `crates/cli/src/replay.rs::a_plan_where_only_the_second_step_answers_says_which` prints. Not A-1's files; told to the orchestrator.
+- A1b started before A2a: its `session.rs` switch may conflict with A2a; the lead resolves it at batch time. Review first the fairness of the arms and the runner's caps (package header).
