@@ -91,8 +91,8 @@ pub(crate) fn expand_routes(calls: &mut Vec<Call>, asked: &mut Vec<Option<String
 
 fn point_at(value: &Value) -> Option<V2> {
     let pair = value.as_array()?;
-    let number = |index: usize| pair.get(index).and_then(Value::as_i64).or_else(|| pair.get(index).and_then(Value::as_f64).map(|float| float as i64))?;
-    Some(V2::new(i32::try_from(number(0)).ok()?, i32::try_from(number(1)).ok()?))
+    let number = |index: usize| -> Option<i64> { pair.get(index).and_then(Value::as_i64).or_else(|| pair.get(index).and_then(Value::as_f64).map(|float| float as i64)) };
+    Some(V2::new(i32::try_from(number(0)?).ok()?, i32::try_from(number(1)?).ok()?))
 }
 
 pub(crate) fn check_nets(engine: &Engine, resolved: &[Call], asked: &[Option<String>], applied: &Applied) -> Result<(), Failure> {

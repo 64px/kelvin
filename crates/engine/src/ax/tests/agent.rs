@@ -9,7 +9,7 @@ fn a_printed_handle_resolves_to_the_item_it_names() {
         (state >> 32) as u32
     };
     let mut ids: Vec<Kiid> = (0..5_000)
-        .map(|_| Kiid::parse(&format!("{:08x}-{:04x}-{:04x}-{:04x}-{:012x}", next(), next() & 0xffff, next() & 0xffff, next() & 0xffff, ((next() as u64) << 32) | u64::from(next()))).unwrap())
+        .map(|_| Kiid::parse(&format!("{:08x}-{:04x}-{:04x}-{:04x}-{:012x}", next(), next() & 0xffff, next() & 0xffff, next() & 0xffff, (((next() as u64) << 32) | u64::from(next())) & 0xffff_ffff_ffff)).unwrap())
         .collect();
     ids.extend((0..200).map(|n| Kiid::parse(&format!("00000000-0000-0000-0000-{n:012x}")).unwrap()));
     for n in 0..20 {

@@ -124,7 +124,7 @@ fn command(argv: &[String]) -> i32 {
             None => return usage(&format!("unknown command `{verb}`"), None),
         },
     };
-    let parsed = match parse_flags(command, rest) {
+    let mut parsed = match parse_flags(command, rest) {
         Ok(parsed) => parsed,
         Err(message) => return usage(&message, command),
     };
@@ -134,7 +134,7 @@ fn command(argv: &[String]) -> i32 {
     }
     let fail_on = match parsed.args.remove("fail_on") {
         None => "never".to_owned(),
-        Some(Value::String(mode @ ("error" | "warning" | "never"))) => mode,
+        Some(Value::String(mode)) if matches!(mode.as_str(), "error" | "warning" | "never") => mode,
         Some(other) => return usage(&format!("--fail-on takes error, warning or never, not {other}"), command),
     };
     let mut engine = match open(parsed.project.as_deref()) {
