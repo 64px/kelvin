@@ -96,7 +96,7 @@ fn write_script(path: &Path, text: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn run(arm: Arm, run_dir: &Path, kelvin: Option<&Path>, limit: Duration) -> Result<Value, String> {
+pub fn command(arm: Arm, run_dir: &Path, kelvin: Option<&Path>) -> Result<Command, String> {
     let work = run_dir.join("work");
     let config = run_dir.join("mcp.json");
     let client = run_dir.join("client");
@@ -108,7 +108,6 @@ pub fn run(arm: Arm, run_dir: &Path, kelvin: Option<&Path>, limit: Duration) -> 
     let bin = tool_path(arm, run_dir, kelvin)?;
     let path = std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())))
         .map_err(|e| e.to_string())?;
-    let transcript = run_dir.join("transcript.jsonl");
     let mut command = Command::new(claude_program());
     command
         .current_dir(&work)
@@ -117,10 +116,7 @@ pub fn run(arm: Arm, run_dir: &Path, kelvin: Option<&Path>, limit: Duration) -> 
         .arg(&config)
         .args(["--permission-mode", "bypassPermissions", "--no-session-persistence", "--max-budget-usd", BUDGET_USD])
         .env("PATH", path)
-        .env("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1")
-        .stdin(File::open(run_dir.join("prompt.txt")).map_err(|e| e.to_string())?)
-        .stdout(File::create(&transcript).map_err(|e| e.to_string())?)
-        .stderr(File::create(run_dir.join("stderr.txt")).map_err(|e| e.to_string())?);
+        .env("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1");
     match arm {
         Arm::Kicad => {
             command.args(["--setting-sources", "", "--disable-slash-commands", "--tools", BUILT_IN_TOOLS]);
@@ -131,6 +127,16 @@ pub fn run(arm: Arm, run_dir: &Path, kelvin: Option<&Path>, limit: Duration) -> 
             command.env("CLAUDE_CODE_DISABLE_BUNDLED_SKILLS", "1");
         }
     }
+    Ok(command)
+}
+
+pub fn run(arm: Arm, run_dir: &Path, kelvin: Option<&Path>, limit: Duration) -> Result<Value, String> {
+    let transcript = run_dir.join("transcript.jsonl");
+    let mut command = command(arm, run_dir, kelvin)?;
+    command
+        .stdin(File::open(run_dir.join("prompt.txt")).map_err(|e| e.to_string())?)
+        .stdout(File::create(&transcript).map_err(|e| e.to_string())?)
+        .stderr(File::create(run_dir.join("stderr.txt")).map_err(|e| e.to_string())?);
     let started_at = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let started = Instant::now();
     let ended = crate::oracle_run::run_child(&mut command, limit);
@@ -158,6 +164,10 @@ fn claude_program() -> PathBuf {
 pub fn summarize(transcript: &str) -> Value {
     let mut tools: BTreeMap<String, u64> = BTreeMap::new();
     let mut result_bytes = 0usize;
+    let mut errors = 0u64;
+    let mut shell_calls = 0u64;
+    let mut shell_into_install = 0u64;
+    let mut turns_usage: Vec<(String, Value)> = Vec::new();
     let mut init = Value::Null;
     let mut result = Value::Null;
     for line in transcript.lines() {
@@ -165,9 +175,19 @@ pub fn summarize(transcript: &str) -> Value {
         match event["type"].as_str() {
             Some("system") if event["subtype"] == "init" => init = event,
             Some("assistant") => {
+                let id = event["message"]["id"].as_str().unwrap_or_default().to_string();
+                let usage = &event["message"]["usage"];
+                if usage.is_object() && !turns_usage.iter().any(|(known, _)| *known == id) {
+                    turns_usage.push((id, json!({"input": usage["input_tokens"], "cache_write": usage["cache_creation_input_tokens"], "cache_read": usage["cache_read_input_tokens"], "output": usage["output_tokens"]})));
+                }
                 for block in event["message"]["content"].as_array().into_iter().flatten() {
                     if block["type"] == "tool_use" {
-                        *tools.entry(block["name"].as_str().unwrap_or("?").to_string()).or_default() += 1;
+                        let name = block["name"].as_str().unwrap_or("?");
+                        *tools.entry(name.to_string()).or_default() += 1;
+                        if name == "Bash" {
+                            shell_calls += 1;
+                            shell_into_install += u64::from(reaches_into_install(block["input"]["command"].as_str().unwrap_or_default()));
+                        }
                     }
                 }
             }
@@ -175,6 +195,7 @@ pub fn summarize(transcript: &str) -> Value {
                 for block in event["message"]["content"].as_array().into_iter().flatten() {
                     if block["type"] == "tool_result" {
                         result_bytes += tool_result_bytes(&block["content"]);
+                        errors += u64::from(block["is_error"] == true);
                     }
                 }
             }
@@ -215,10 +236,18 @@ pub fn summarize(transcript: &str) -> Value {
         "turns": result["num_turns"],
         "tool_calls": {"total": calls, "mcp": mcp_calls, "by_tool": tools},
         "tool_result_bytes": result_bytes,
+        "errors": errors,
+        "shell_calls": shell_calls,
+        "shell_into_install": shell_into_install,
+        "turns_usage": turns_usage.into_iter().map(|(_, usage)| usage).collect::<Vec<_>>(),
         "stop": result["subtype"],
         "is_error": result["is_error"],
         "final": result["result"],
     })
+}
+
+fn reaches_into_install(command: &str) -> bool {
+    ["SharedSupport", ".kicad_sym", ".kicad_mod", "kicad-cli", "/Applications/KiCad", "KiCad/share"].iter().any(|word| command.contains(word))
 }
 
 fn tool_result_bytes(content: &Value) -> usize {
@@ -246,8 +275,8 @@ mod tests {
             r#"{"type":"system","subtype":"init","model":"claude-sonnet-5-5","claude_code_version":"2.1.336","tools":["Bash","mcp__kelvin__find"],"mcp_servers":[]}"#,
             r#"{"type":"assistant","message":{"content":[{"type":"text","text":"x"},{"type":"tool_use","name":"mcp__kelvin__find","input":{}}]}}"#,
             r#"{"type":"user","message":{"content":[{"type":"tool_result","content":[{"type":"text","text":"12345"}]}]}}"#,
-            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{}}]}}"#,
-            r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"abc"}]}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"grep SCL /usr/share/kicad/symbols/Sensor.kicad_sym"}}]}}"#,
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"abc","is_error":true}]}}"#,
             r#"{"type":"result","subtype":"success","is_error":false,"num_turns":3,"result":"done","modelUsage":{"claude-sonnet-5-5":{"inputTokens":10,"outputTokens":5,"cacheReadInputTokens":100,"cacheCreationInputTokens":20,"costUSD":0.5},"claude-haiku-5-5":{"inputTokens":7,"outputTokens":1,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"costUSD":0.01}}}"#,
         ]
         .join("\n");
@@ -257,5 +286,6 @@ mod tests {
         assert_eq!(record["tool_calls"]["mcp"], 1);
         assert_eq!(record["tool_result_bytes"], 8);
         assert_eq!(record["turns"], 3);
+        assert_eq!((record["errors"].as_u64(), record["shell_calls"].as_u64(), record["shell_into_install"].as_u64()), (Some(1), Some(1), Some(1)));
     }
 }
