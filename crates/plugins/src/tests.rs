@@ -86,7 +86,7 @@ fn apply_and_query_read_whole_numbers_as_nanometres_and_mm_only_with_a_unit() {
         r#"const r = kelvin.footprint("R1");
 kelvin.apply("item.move", {ids: ["R1"], dx: "1.27mm"});
 kelvin.apply("item.move", {ids: [r.id], dx: 1270000});
-kelvin.apply("item.move", {ids: ["R1"], dx: 500, dy: mm(2)});
+kelvin.apply("item.move", {ids: ["R1"], dx: "500nm", dy: mm(2)});
 const after = kelvin.footprint("R1");
 return [after.x - r.x, after.y - r.y];"#,
         Mode::Apply,
@@ -96,7 +96,7 @@ return [after.x - r.x, after.y - r.y];"#,
     assert!(fraction.contains("not a whole number") && fraction.contains("mm(1.27)"), "{fraction}");
     let bare = error(go(&mut engine, r#"kelvin.apply("item.move", {ids: ["R1"], dx: "1.27"})"#, Mode::Apply));
     assert!(bare.contains("has no unit"), "{bare}");
-    let unknown = error(go(&mut engine, r#"kelvin.apply("item.move", {ids: ["R9"], dx: 1})"#, Mode::Apply));
+    let unknown = error(go(&mut engine, r#"kelvin.apply("item.move", {ids: ["R9"], dx: mm(1)})"#, Mode::Apply));
     assert!(unknown.contains("R9"), "{unknown}");
     let point = error(go(&mut engine, r#"kelvin.query("board.select_point", {point: [110.49, 78.867]})"#, Mode::Apply));
     assert!(point.contains("not a whole number") && point.contains("mm(110.49)"), "{point}");
@@ -371,7 +371,7 @@ fn nested_plugins_charge_their_caller_and_roll_back_alone() {
 #[test]
 fn a_run_is_bounded_by_its_calls_and_changes() {
     let mut engine = engine("bounded");
-    let mut writer = Script::agent("const r = kelvin.footprint('R1'); for (;;) kelvin.apply('item.move', {ids: [r.id], dx: 1})");
+    let mut writer = Script::agent("const r = kelvin.footprint('R1'); for (;;) kelvin.apply('item.move', {ids: [r.id], dx: mm(1)})");
     writer.limits = Limits { changes: 50, ..Limits::agent() };
     let started = std::time::Instant::now();
     let text = error(run(&mut engine, writer, Mode::Apply));

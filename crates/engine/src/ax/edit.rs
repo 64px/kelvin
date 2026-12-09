@@ -108,24 +108,45 @@ fn whole_lengths(about: &str, defs: &[ArgDef], side: Side, given: &Value) -> Res
             continue;
         }
         if let (true, Some(value)) = (is_length, args.get_mut(arg.name)) {
-            *value = whole_length(value, arg.name)?;
+            *value = whole_length(value, arg.name, side != Side::Schematic)?;
         }
     }
     Ok(Value::Object(args))
 }
 
-fn whole_length(value: &Value, name: &str) -> Result<Value, AxError> {
+fn whole_length(value: &Value, name: &str, guard: bool) -> Result<Value, AxError> {
     let in_mm = |number: &str| format!("write mm({number}) in a script, or \"{number}mm\"");
+    let under_micrometre = |nm: i64| {
+        AxError::argument(
+            name,
+            format!("{nm} nm is under a micrometre: a plain number here is nanometres"),
+            format!("did you mean mm({nm})? that is {}nm; write mm({nm}) in a script, or \"{nm}mm\"", nm * 1_000_000),
+        )
+    };
     match value {
         Value::Number(number) => {
             let whole = number.as_i64().or_else(|| number.as_f64().filter(|float| float.fract() == 0.0 && float.abs() < 1e15).map(|float| float as i64));
             match whole {
+                Some(nm) if guard && nm != 0 && nm.abs() < 1000 => Err(under_micrometre(nm)),
                 Some(nm) => Ok(Value::String(format!("{nm}nm"))),
                 None => Err(AxError::argument(name, format!("{number} is not a whole number of nanometres"), in_mm(&number.to_string()))),
             }
         }
         Value::String(text) if text.trim().parse::<f64>().is_ok() => Err(AxError::argument(name, format!("{text:?} has no unit"), in_mm(text.trim()))),
-        Value::Array(items) => items.iter().map(|item| whole_length(item, name)).collect::<Result<Vec<_>, _>>().map(Value::Array),
+        Value::Array(items) => {
+            if guard && items.len() == 2 {
+                let pair: Vec<Option<i64>> = items.iter().map(|item| item.as_i64().or_else(|| item.as_f64().filter(|float| float.fract() == 0.0).map(|float| float as i64))).collect();
+                if let [Some(x), Some(y)] = pair.as_slice()
+                    && *x != 0
+                    && *y != 0
+                    && x.abs() < 1000
+                    && y.abs() < 1000
+                {
+                    return Err(under_micrometre(*x));
+                }
+            }
+            items.iter().map(|item| whole_length(item, name, guard)).collect::<Result<Vec<_>, _>>().map(Value::Array)
+        }
         _ => Ok(value.clone()),
     }
 }
@@ -138,7 +159,7 @@ fn nested_lengths(command: &str, mut args: Value) -> Result<Value, AxError> {
         for entry in entries.iter_mut().filter_map(Value::as_object_mut) {
             for field in fields {
                 if let Some(value) = entry.get_mut(*field)
-                    && let Some(units) = length(Measure::Sch, field, &whole_length(value, field)?)?
+                    && let Some(units) = length(Measure::Sch, field, &whole_length(value, field, false)?)?
                 {
                     *value = units;
                 }

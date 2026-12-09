@@ -116,6 +116,15 @@ fn board_route_waypoints_lay_straight_segments_through_them() {
 }
 
 #[test]
+fn a_plain_integer_under_a_micrometre_names_mm() {
+    let mut engine = engine("tiny-length");
+    let refused = error(go(&mut engine, "kelvin.apply('item.move', {ids: ['R1'], dx: 500})"));
+    assert!(refused.contains("under a micrometre") && refused.contains("did you mean mm(500)?"), "{refused}");
+    value(go(&mut engine, "kelvin.apply('item.move', {ids: ['R1'], dx: '500nm'})"));
+    value(go(&mut engine, "kelvin.apply('item.move', {ids: ['R1'], dx: 1000})"));
+}
+
+#[test]
 fn a_bad_argument_shows_the_signature_of_the_command() {
     let mut engine = engine("usage");
     let text = error(go(&mut engine, "kelvin.apply('item.delete', {document: 'x.kicad_pcb', ids: ['id:22222222-2222-2222-2222-222222222222']})"));
