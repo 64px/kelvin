@@ -28,6 +28,7 @@ mod release_tests;
 mod test_bar;
 mod file_size;
 mod swallow;
+mod scenes;
 mod dead_pub;
 mod dup_fn;
 mod theme_scan;
@@ -262,6 +263,7 @@ fn run() -> ExitCode {
         ["release-tests"] => release_tests::run(&[]),
         ["file-size"] => file_size::run(&[]),
         ["swallow"] => swallow::run(&[]),
+        ["scenes", rest @ ..] => scenes::run(rest),
         ["dead-pub"] => dead_pub::run(&[]),
         ["dup-fn"] => dup_fn::run(&[]),
         ["theme-check"] => theme_scan::run(&[]),

@@ -132,10 +132,40 @@ pub mod scenes {
         s.open_non_kicad_board();
     }
 
+    fn staged(s: &mut State, scene: &str, relative: &str) -> Option<std::path::PathBuf> {
+        let Some(reference) = std::env::var_os("KELVIN_REF").map(std::path::PathBuf::from) else {
+            eprintln!("kelvin: scene set-up {scene}: KELVIN_REF is not set");
+            return None;
+        };
+        let source = reference.join(relative);
+        if !source.is_file() {
+            eprintln!("kelvin: scene set-up {scene}: {} is missing", source.display());
+            return None;
+        }
+        let dir = crate::shell::scene_dir::SceneDir::new("import-board");
+        let target = dir.path().join(source.file_name().expect("the staged file has a name"));
+        if let Err(error) = std::fs::copy(&source, &target) {
+            eprintln!("kelvin: scene set-up {scene}: cannot stage {}: {error}", source.display());
+            return None;
+        }
+        s.manager.scene_dir = Some(dir);
+        Some(target)
+    }
+
+    fn fill(s: &mut State, scene: &str, relative: &str) -> bool {
+        let Some(staged) = staged(s, scene, relative) else { return false };
+        let Some(export) = s.palette.form.as_mut().and_then(|f| f.export.as_mut()) else {
+            eprintln!("kelvin: scene set-up {scene}: the import form is not open");
+            return false;
+        };
+        export.path = TextEdit::new(staged.to_string_lossy().into_owned());
+        true
+    }
+
     pub fn layers(s: &mut State) {
         open(s);
-        if let Some(export) = s.palette.form.as_mut().and_then(|f| f.export.as_mut()) {
-            export.path = TextEdit::new(crate::test_ref::corpus("kicad/qa/data/pcbnew/plugins/altium/eDP_adapter_dvt1_source/eDP_adapter_dvt1.PcbDoc"));
+        if !fill(s, "import-non-kicad-board-layers", "kicad/qa/data/pcbnew/plugins/altium/eDP_adapter_dvt1_source/eDP_adapter_dvt1.PcbDoc") {
+            return;
         }
         form::check(s);
         form::apply(s);
@@ -143,8 +173,8 @@ pub mod scenes {
 
     pub fn eagle(s: &mut State) {
         open(s);
-        if let Some(export) = s.palette.form.as_mut().and_then(|f| f.export.as_mut()) {
-            export.path = TextEdit::new(crate::test_ref::corpus("kicad/qa/data/pcbnew/plugins/eagle/eagle-import-testfile.brd"));
+        if !fill(s, "import-non-kicad-board-ready", "kicad/qa/data/pcbnew/plugins/eagle/eagle-import-testfile.brd") {
+            return;
         }
         form::check(s);
     }

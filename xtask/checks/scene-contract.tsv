@@ -1,0 +1,189 @@
+# scene<TAB>rule<TAB>args<TAB>reason; rules: design, alias, differs, shows, absent, extra, env, arg, needs, grade
+edit-grids	alias	preferences-pcb-grids	the Edit Grids page is the preferences page
+board-setup	alias	board-setup-layers	the first page of board setup is Layers
+appearance-dark	alias	board-dark	the dark appearance of the board
+autosave-recovery-none	alias	default	no autosave file, so nothing beyond the board to show
+default	alias	board	the base board
+default	alias	board-sketch-none	the base board with sketch off
+vcs-none	alias	default	no repository, the plain board; the one VCS scene right without a seed
+ds-all	design	none	
+ds-all	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-append	design	none	
+ds-append	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-bitmap	design	none	
+ds-bitmap	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-choice	design	none	
+ds-choice	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-crosshair	design	none	
+ds-crosshair	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-empty	design	none	
+ds-empty	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-error	design	none	
+ds-error	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-grid	design	none	
+ds-grid	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-item	design	none	
+ds-item	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-keywords	design	none	
+ds-keywords	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-light	design	none	
+ds-light	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-line	design	none	
+ds-line	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-options	design	none	
+ds-options	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-page	design	none	
+ds-page	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-polygon	design	none	
+ds-polygon	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-rect	design	none	
+ds-rect	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-user-theme	design	none	
+ds-user-theme	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+board-new	design	blank	
+sheet-new	design	blank	
+symbol-new	design	blank	
+footprint-new	design	blank	
+board-dense	design	cm5_minima	
+project-long-name	design	longname	
+welcome	design	none	
+welcome-dark	design	none	
+welcome-first-run	design	none	
+intro	design	none	
+start-wizard	design	none	
+start-wizard-agents	design	none	
+start-wizard-agents-connected	design	none	
+start-wizard-agents-files	design	none	
+start-wizard-cancel	design	none	
+start-wizard-kicad	design	none	
+start-wizard-kicad-none	design	none	
+start-wizard-start	design	none	
+plugin-form	extra	x2	
+point-editor-arc-keep-radius	extra	x2	
+produce-pcb	extra	x2	
+produce-pcb	extra	dark	
+default	extra	dark	
+default	extra	small	
+board-footprint-properties	extra	small	
+chooser-columns	extra	small	
+create-array	extra	small	
+edit-grids	extra	small	
+grid-menu	extra	small	
+nets	extra	small	
+plugin-panel-scored	extra	small	
+workspace-split-model	extra	wide	
+route-sizes	extra	x2	
+generators	extra	dark	
+layer-pair	extra	dark	
+long-command-form	extra	dark	
+zone-manager	extra	dark	
+draw-textbox-form	extra	small	
+pcm	extra	small	
+preferences	extra	small	
+start-wizard	extra	small	
+start-wizard	extra	wide	
+symbol-libraries	extra	small	
+symbol-libraries	extra	wide	
+sim-model-editor	needs	ngspice	
+sim-model-editor-bjt	needs	ngspice	
+sim-model-editor-button	needs	ngspice	
+sim-model-editor-embedded	needs	ngspice	
+sim-model-editor-ibis	needs	ngspice	
+sim-model-editor-library	needs	ngspice	
+simulator	needs	ngspice	
+simulator-ac	needs	ngspice	
+simulator-analysis	needs	ngspice	
+simulator-analysis-new	needs	ngspice	
+simulator-cursor-format	needs	ngspice	
+simulator-cursors	needs	ngspice	
+simulator-dark	needs	ngspice	
+simulator-dock	needs	ngspice	
+simulator-failed	needs	ngspice	
+simulator-fixed-scale	needs	ngspice	
+simulator-focus	needs	ngspice	
+simulator-format	needs	ngspice	
+simulator-measure	needs	ngspice	
+simulator-missing	needs	ngspice	
+simulator-op	needs	ngspice	
+simulator-op-pins	needs	ngspice	
+simulator-op-zoom	needs	ngspice	
+simulator-power	needs	ngspice	
+simulator-probe	needs	ngspice	
+simulator-run	needs	ngspice	
+simulator-signal-menu	needs	ngspice	
+simulator-tabs	needs	ngspice	
+simulator-tran	needs	ngspice	
+simulator-tune	needs	ngspice	
+simulator-tune-multi	needs	ngspice	
+simulator-tune-wide	needs	ngspice	
+simulator-user-signal	needs	ngspice	
+simulator-user-signal-complete	needs	ngspice	
+simulator-user-signal-edit	needs	ngspice	
+simulator-user-signal-help	needs	ngspice	
+simulator-wheel	needs	ngspice	
+simulator-zoom	needs	ngspice	
+3d	needs	models	
+3d-aa-2x	needs	models	
+3d-aa-8x	needs	models	
+3d-aa-off	needs	models	
+3d-aa-on	needs	models	
+3d-appearance	needs	models	
+3d-appearance-collapsed	needs	models	
+3d-appearance-presets	needs	models	
+3d-bboxes	needs	models	
+3d-bottom	needs	models	
+3d-cad	needs	models	
+3d-capture	needs	models	
+3d-capture-cancelling	needs	models	
+3d-capture-progress	needs	models	
+3d-capture-still	needs	models	
+3d-classic	needs	models	
+3d-context-menu	needs	models	
+3d-dark-lab	needs	models	
+3d-diffuse	needs	models	
+3d-export	needs	models	
+3d-export-dialog	needs	models	
+3d-filled	needs	models	
+3d-front	needs	models	
+3d-grid	needs	models	
+3d-hover-model	needs	models	
+3d-menu	needs	models	
+3d-no-navigator	needs	models	
+3d-no-tht	needs	models	
+3d-ortho	needs	models	
+3d-palette	needs	models	
+3d-parts-hidden	needs	models	
+3d-raytraced	needs	models	
+3d-raytraced-top	needs	models	
+3d-selected-model	needs	models	
+3d-switcher	needs	models	
+3d-turned	needs	models	
+3d-viewports	needs	models	
+3d-warm-desk	needs	models	
+3d-while-moving	needs	models	
+3d-zoomed	needs	models	
+appearance-dark-3d	needs	models	
+footprint-assignment-3d	needs	models	
+footprint-viewer-3d	needs	models	
+parts-imported-3d	needs	models	
+place-footprint-chooser-3d	needs	models	
+workspace-split-model	needs	models	
+workspace-split-model-selected	needs	models	
+welcome	grade	skip onboarding	
+welcome-dark	grade	skip onboarding	
+welcome-first-run	grade	skip onboarding	
+intro	grade	skip onboarding	
+start-wizard	grade	skip onboarding	
+start-wizard-agents	grade	skip onboarding	
+start-wizard-agents-connected	grade	skip onboarding	
+start-wizard-agents-files	grade	skip onboarding	
+start-wizard-cancel	grade	skip onboarding	
+start-wizard-kicad	grade	skip onboarding	
+start-wizard-kicad-none	grade	skip onboarding	
+start-wizard-start	grade	skip onboarding	
+board-new	grade	skip onboarding	
+sheet-new	grade	skip onboarding	
+symbol-new	grade	skip onboarding	
+footprint-new	grade	skip onboarding	
+board-dense	grade	skip onboarding	
+project-long-name	grade	skip onboarding	
