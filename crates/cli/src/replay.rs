@@ -218,7 +218,6 @@ fn a_do_plan_stitches_checks_and_saves_in_one_call() {
 fn a_plan_where_only_the_second_step_answers_says_which() {
     let mut replay = Replay::on("multichannel", "multichannel_mixer.kicad_pro", "plan-step");
     let answer = do_call(&mut replay, json!({ "plan": [{ "command": "board.set_page_settings", "args": { "title": "step index" } }, { "command": "board.stitch_vias", "args": { "net": "GND", "spacing": "5mm", "offset": "2.5mm" } }], "verify": "none" }));
-    println!("{answer}");
     assert!((answer.contains("step: 1") || answer.contains("\"step\": 1")) && answer.contains("board.stitch_vias") && answer.contains("placed"), "{answer}");
 }
 
