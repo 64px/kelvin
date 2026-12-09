@@ -838,7 +838,7 @@ pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
             let Some(&(cursor, _)) = r.cursor.as_ref() else { return };
             if r.dragging {
                 if r.moved {
-                    step(s, "route.drag_fix", json!({ "at": at(s, cursor), "commit_anyway": mods.cmd }));
+                    step(s, "route.drag_fix", drag_fix_args(at(s, cursor), mods));
                 }
             } else if !r.routing {
                 begin(s);
@@ -849,6 +849,10 @@ pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
             }
         }
     }
+}
+
+pub(super) fn drag_fix_args(at: Value, mods: Mods) -> Value {
+    json!({ "at": at, "commit_anyway": mods.cmd })
 }
 
 pub fn cancel(s: &mut State) {

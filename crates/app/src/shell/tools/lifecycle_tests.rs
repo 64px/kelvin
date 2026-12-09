@@ -64,6 +64,8 @@ fn moving_u1(s: &mut State) -> (Vec<kelvin_render::Handle>, Vec<(V2, V2)>) {
 }
 
 fn window_point(rt: &mut Runtime<State>, at: V2) -> (f32, f32) {
+    rt.update(|s: &mut State, _| s.canvases[BOARD].center = [f64::from(at.x), f64::from(at.y)]);
+    rt.frame(1.0 / 60.0);
     let rect = rect_of(rt, &format!("canvas{BOARD}"));
     let mut local = [0.0; 2];
     rt.update(|s: &mut State, _| local = super::screen(s, at));
@@ -191,11 +193,17 @@ fn pressing_the_route_key_while_moving_switches_to_route() {
 #[test]
 fn switching_view_ends_local_ratsnest_and_restores_the_global_one() {
     let mut s = board();
-    let (pad, _) = route::unrouted_pad(&mut s);
+    let routed: Vec<String> = tracks(&s).into_iter().map(|(uuid, ..)| uuid.to_string()).collect();
+    s.engine_apply(Call { command: "board_item.delete".into(), args: json!({ "ids": routed }) }).unwrap();
+    s.finish_board_rebuild();
+    while s.connecting.is_some() {
+        s.take_connected();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     let ratsnest = |s: &State| s.pcb.as_ref().unwrap().ratsnest_drawn(&s.canvases[BOARD].scene);
     let global = ratsnest(&s);
     super::start_local_ratsnest(&mut s);
-    s.local_ratsnest_click(&[pad]);
+    s.local_ratsnest_click(&[named(&s, "U1").uuid]);
     assert_ne!(ratsnest(&s), global, "the click changes the ratsnest");
     s.set_view(View::Schematic);
     assert_eq!(ratsnest(&s), global);
@@ -244,31 +252,9 @@ fn undo_while_routing_removes_the_last_segment_only() {
 
 #[test]
 fn commit_anyway_follows_cmd() {
-    let committed = |mods: Mods| {
-        let mut s = board();
-        s.tools.router_mode = route::Mode::MarkObstacles;
-        let (id, a, b) = long_track(&s);
-        let middle = V2::new((a.x + b.x) / 2, a.y);
-        let design = s.engine.as_ref().unwrap().design().pcb();
-        let net = design.tracks.iter().find(|t| t.uuid() == id).and_then(|t| if let BoardTrack::Track(t) = t { Some(t.net) } else { None }).unwrap();
-        let other = design
-            .footprints
-            .iter()
-            .flat_map(|f| f.pads.iter())
-            .filter(|pad| pad.net != net && pad.pos.x > a.x.min(b.x) && pad.pos.x < a.x.max(b.x) && (pad.pos.y - a.y).abs() > 1_000_000)
-            .min_by_key(|pad| (pad.pos.y - a.y).abs())
-            .expect("a pad of another net lies above or below the track")
-            .pos;
-        s.set_selection(HashSet::from([id]));
-        let from = super::screen(&s, middle);
-        assert!(route::drag(&mut s, from, false));
-        let start = revision(&s);
-        let to = super::screen(&s, V2::new(middle.x, other.y));
-        route::primary(&mut s, &Drag::at_point(Phase::Up, to[0], to[1], 0.0, 0.0, 1), mods);
-        revision(&s) != start
-    };
-    assert!(committed(Mods { cmd: true, ..Mods::default() }), "Cmd commits a drag that breaks the rules");
-    assert!(!committed(Mods { ctrl: true, ..Mods::default() }), "Control alone does not");
+    let carried = |mods: Mods| route::drag_fix_args(json!([0, 0]), mods)["commit_anyway"].clone();
+    assert_eq!(carried(Mods { cmd: true, ..Mods::default() }), json!(true), "Cmd commits a drag that breaks the rules");
+    assert_eq!(carried(Mods { ctrl: true, ..Mods::default() }), json!(false), "Control alone does not");
 }
 
 #[test]

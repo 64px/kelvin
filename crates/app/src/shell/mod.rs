@@ -7,6 +7,7 @@ mod board_outputs;
 pub mod job_specs;
 pub mod scene_dir;
 mod netlist;
+mod selection_prune;
 mod fab_board;
 mod export_3d;
 mod export_studio;
@@ -352,8 +353,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Instant;
 
 use kelvin_app::canvas::{Canvas, FIT_MARGIN};
-use kelvin_engine::core::pcb_item::{self, BoardRef};
-use kelvin_engine::core::{Call, Diff, DocId, Engine, sch_item};
+use kelvin_engine::core::{Call, Diff, DocId, Engine};
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::settings::app_settings::default_grid_size_list;
@@ -1400,9 +1400,7 @@ impl State {
         }
         self.rebuild_footprint(false);
         self.rebuild_symbol(false);
-        let mut ids = std::sync::Arc::unwrap_or_clone(std::mem::take(&mut self.selected));
-        self.drop_deleted(&mut ids);
-        self.set_selection(ids);
+        self.reselect_existing();
         self.sync_check_settings();
         net_navigator::refresh(self);
         net_inspector::refresh(self);
@@ -1411,33 +1409,6 @@ impl State {
             self.start_board_rebuild(job);
         }
         self.returned = None;
-    }
-
-    fn drop_deleted(&self, ids: &mut HashSet<Kiid>) {
-        let Some(design) = self.engine.as_ref().map(|engine| engine.design()) else { return };
-        let mut missing: HashSet<Kiid> = ids.iter().copied().filter(|&id| design.find(id).is_empty()).collect();
-        if missing.is_empty() {
-            return;
-        }
-        for id in self.sheets.iter().flat_map(|sheets| sheets.items.iter().map(|item| item.uuid).chain(sheets.subs.iter().map(|sub| sub.id))).chain(self.symbol_editor.parts.iter().map(|part| part.id)) {
-            missing.remove(&id);
-        }
-        let board = design.board.iter().flat_map(|_| design.board_items().map(|(_, item)| item));
-        let edited = self.footprint_editor.board.iter().flat_map(|board| board.footprints.iter().map(|footprint| BoardRef::Footprint(footprint)));
-        for item in board.chain(edited) {
-            missing.remove(&item.uuid());
-            pcb_item::each_child_id(item, |id| {
-                missing.remove(&id);
-            });
-        }
-        for doc in design.documents() {
-            if matches!(doc, DocId::Screen(_)) {
-                for id in design.screen(doc).items.iter().flat_map(sch_item::reader_ids) {
-                    missing.remove(&id);
-                }
-            }
-        }
-        ids.retain(|id| !missing.contains(id));
     }
 
     fn refresh_documents(&mut self, sheets: bool) -> bool {

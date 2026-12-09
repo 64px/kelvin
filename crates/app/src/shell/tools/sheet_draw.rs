@@ -421,8 +421,7 @@ pub fn start(s: &mut State, kind: Kind) {
     if s.ui.view != View::Schematic || s.sheets.is_none() || s.engine.is_none() {
         return;
     }
-    super::end_active(s);
-    s.tools.select.cancel();
+    super::take_over(s);
     if let Some(dialog) = s.sheet_sync.as_mut() {
         dialog.placing = None;
     }
@@ -523,14 +522,9 @@ pub fn primary(s: &mut State, d: &Drag, tx: &mut Tx) {
     }
     match d.phase {
         Phase::Down => press(s, kind, at, tx),
-        Phase::Up if d.cancelled() => {
-            if draw(s).is_some_and(|t| t.drawing()) {
-                cancel(s);
-            }
-        }
-        Phase::Up if kind.corners() == Some(2) && d.dx.hypot(d.dy) > 4.0 && draw(s).is_some_and(|t| t.corners.len() == 1) => press(s, kind, at, tx),
-        Phase::Up if d.clicks >= 2 && kind == Kind::RuleArea => finish_polygon(s),
-        Phase::Up if d.clicks >= 2 && kind.chain().is_some() => {
+        Phase::Up if !d.cancelled() && kind.corners() == Some(2) && d.dx.hypot(d.dy) > 4.0 && draw(s).is_some_and(|t| t.corners.len() == 1) => press(s, kind, at, tx),
+        Phase::Up if !d.cancelled() && d.clicks >= 2 && kind == Kind::RuleArea => finish_polygon(s),
+        Phase::Up if !d.cancelled() && d.clicks >= 2 && kind.chain().is_some() => {
             if let Some(draw) = draw(s) {
                 draw.follow(at);
             }
@@ -984,8 +978,7 @@ pub fn start_unfold(s: &mut State, bus: Kiid, member: String, at: V2) {
         let Some((start, end)) = line else { return };
         Seg::new(start, end).nearest_point(at)
     };
-    super::end_active(s);
-    s.tools.select.cancel();
+    super::take_over(s);
     let mut tool = Draw::new(Kind::Wire);
     tool.unfold = Some(Unfold { bus, member, at, origin });
     tool.cursor = Some((at, false));
@@ -1070,8 +1063,7 @@ fn after_placement(s: &mut State, placed: Option<Kiid>) {
 }
 
 fn start_with(s: &mut State, kind: Kind, placing: Placing) {
-    super::end_active(s);
-    s.tools.select.cancel();
+    super::take_over(s);
     let mut tool = Draw::new(kind);
     tool.placing = Some(placing);
     if let Some(point) = s.ui.pointer.or(s.ui.pointer_held) {

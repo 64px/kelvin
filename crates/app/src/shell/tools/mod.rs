@@ -73,6 +73,7 @@ mod paste_tests;
 mod carry_tests;
 #[cfg(test)]
 mod lifecycle_tests;
+mod lifecycle;
 #[cfg(test)]
 mod symbol_text_tests;
 pub mod pad_tool;
@@ -103,6 +104,7 @@ use kelvin_engine::kiid::Kiid;
 use kelvin_render::Handle;
 use rune::{Drag, El, KeyEvent, Mods, Phase, PointerEvent, Tx};
 
+use lifecycle::{cancel_variant, close_cards, end_active, same_tool, take_over};
 use super::keymap::Action;
 use super::{BOARD, FOOTPRINT, State, View};
 
@@ -348,6 +350,7 @@ fn on_primary(s: &mut State, d: &Drag, tx: &mut Tx) {
     }
     match s.tools.active {
         Some(Active::SymbolDraw(_)) => symbol_draw::primary(s, d, tx),
+        Some(Active::SheetDraw(_)) if d.cancelled() && sheet_drawing(s) => sheet_draw::cancel(s),
         Some(Active::SheetDraw(_)) => sheet_draw::primary(s, d, tx),
         Some(Active::Measure(_)) => measure::primary(s, d, tx.mods()),
         Some(Active::MicrowaveLine(_)) => microwave_line::primary(s, d, tx.mods()),
@@ -460,51 +463,6 @@ fn on_cancel(s: &mut State) {
         None if clears_net_highlight => s.set_net(None),
         None => {}
     }
-}
-
-fn cancel_variant(s: &mut State) {
-    match &mut s.tools.active {
-        Some(Active::SymbolDraw(_)) => symbol_draw::cancel(s),
-        Some(Active::SheetDraw(_)) => sheet_draw::cancel(s),
-        Some(Active::Measure(m)) if m.measuring() => m.cancel(),
-        Some(Active::MicrowaveLine(_)) => microwave_line::cancel(s),
-        Some(Active::Move(_)) => edit::cancel(s),
-        Some(Active::Route(_)) => route::cancel(s),
-        Some(Active::Meander(_)) => meander::cancel(s),
-        Some(Active::Pad(_)) => pad_tool::cancel(s),
-        Some(Active::Draw(_)) => draw::cancel(s),
-        Some(Active::Pick(_)) => pick::cancel(s),
-        Some(Active::Reference(_)) => reference::cancel(s),
-        Some(Active::LocalRatsnest) => local_ratsnest::cancel(s),
-        Some(Active::InspectPick(_)) => inspect_pick::cancel(s),
-        Some(Active::ZoomArea) => zoom_area::cancel(s),
-        Some(Active::PointEdit(_)) => point_edit::cancel(s),
-        Some(Active::Probe) => probe::cancel(s),
-        Some(_) => s.tools.active = None,
-        None => {}
-    }
-}
-
-pub fn end_active(s: &mut State) {
-    route::give_back_now(s);
-    for _ in 0..4 {
-        if s.tools.active.is_none() {
-            break;
-        }
-        cancel_variant(s);
-    }
-    s.tools.active = None;
-    close_cards(s);
-}
-
-fn close_cards(s: &mut State) {
-    via_card::close(s);
-    via_net_card::close(s);
-    break_card::close(s);
-}
-
-fn same_tool(active: &Active, wanted: &str) -> bool {
-    matches!((active, wanted), (Active::Move(_), "move") | (Active::Route(_), "route") | (Active::InspectPick(_), "inspect"))
 }
 
 fn esc_clears_net_highlight(s: &State) -> bool {
