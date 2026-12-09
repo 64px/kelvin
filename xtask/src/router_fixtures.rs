@@ -392,7 +392,10 @@ fn drc_check(board_path: &Path, expected_open: usize) -> Result<String, String> 
         .into_iter()
         .flatten()
         .filter(|item| item["type"].as_str() != Some("unconnected_items"))
-        .map(|item| format!("{}: {}", item["type"].as_str().unwrap_or("unknown"), item["description"].as_str().unwrap_or("")))
+        .map(|item| {
+            let items: Vec<String> = item["items"].as_array().into_iter().flatten().map(|part| format!("{} @ {},{}", part["description"].as_str().unwrap_or(""), part["pos"]["x"], part["pos"]["y"])).collect();
+            format!("{}: {} [{}]", item["type"].as_str().unwrap_or("unknown"), item["description"].as_str().unwrap_or(""), items.join("; "))
+        })
         .collect();
     let open = found["unconnected_items"].as_array().map_or(0, Vec::len);
     let _ = fs::remove_file(&report);
