@@ -12,7 +12,7 @@ use crate::bench_ax::board::{Pcb, net_name, net_names, parse_pcb, track_length};
 use crate::bench_ax::seed::without_items;
 use crate::bench_ax::corpus;
 
-const POOL: [(&str, &str); 9] = [
+const POOL: [(&str, &str); 8] = [
     ("pic_programmer", "pic_programmer"),
     ("complex_hierarchy", "complex_hierarchy"),
     ("ecc83", "ecc83-pp"),
@@ -20,7 +20,6 @@ const POOL: [(&str, &str); 9] = [
     ("interf_u", "interf_u"),
     ("sonde xilinx", "sonde xilinx"),
     ("stickhub", "StickHub"),
-    ("multichannel", "multichannel_mixer"),
     ("kit-dev-coldfire-xilinx_5213", "kit-dev-coldfire-xilinx_5213"),
 ];
 

@@ -82,6 +82,20 @@ fn all_three(rows: &[&Row]) -> String {
     format!("{} of {}", repeated.iter().filter(|passes| passes.iter().all(|pass| *pass)).count(), repeated.len())
 }
 
+fn middle(rows: &[&Row], read: impl Fn(&Value) -> Option<f64>) -> Option<f64> {
+    let values: Vec<f64> = rows.iter().filter_map(|row| read(&row.record["grade"]["measures"])).collect();
+    (!values.is_empty()).then(|| median_and_worst(values).0)
+}
+
+fn measures(family: &str, label: &str, rows: &[&Row]) -> Option<String> {
+    let share = |measured: &str, original: &str| middle(rows, |m| Some(m[measured].as_f64()? / m[original].as_f64().filter(|v| *v > 0.0)?));
+    match family {
+        "review" => Some(format!("- review, {label}: median recall {:.2}, median precision {:.2}", middle(rows, |m| m["recall"].as_f64())?, middle(rows, |m| m["precision"].as_f64())?)),
+        "route" => Some(format!("- route, {label}: median track length {:.2} times the original, median vias {}", share("track_mm", "original_track_mm")?, share("vias", "original_vias").map_or("-".to_string(), |v| format!("{v:.2} times the original")))),
+        _ => None,
+    }
+}
+
 fn table(rows: &[Row], wanted: impl Fn(&Row) -> bool) -> String {
     let mut groups: BTreeMap<(&str, &str), Vec<&Row>> = BTreeMap::new();
     for row in rows.iter().filter(|row| wanted(row)) {
@@ -91,7 +105,9 @@ fn table(rows: &[Row], wanted: impl Fn(&Row) -> bool) -> String {
         return "no runs\n".to_string();
     }
     let mut out = format!("| family | arm | n | pass | clean strict | pass^3 | {} | cold turn |\n| --- | --- | --- | --- | --- | --- | {} | --- |\n", COLUMNS.map(|c| c.0).join(" | "), COLUMNS.map(|_| "---").join(" | "));
+    let mut notes = Vec::new();
     for ((family, label), rows) in groups {
+        notes.extend(measures(family, label, &rows));
         let count = |key: &str| rows.iter().filter(|row| row.record["grade"][key] == true).count();
         let numbers: Vec<String> = COLUMNS
             .iter()
@@ -102,6 +118,9 @@ fn table(rows: &[Row], wanted: impl Fn(&Row) -> bool) -> String {
             .collect();
         let cold = median_and_worst(rows.iter().map(|row| cold(&row.record)).collect()).0;
         out.push_str(&format!("| {family} | {label} | {} | {} | {} | {} | {} | {cold:.0} |\n", rows.len(), count("pass"), count("clean_strict"), all_three(&rows), numbers.join(" | ")));
+    }
+    if !notes.is_empty() {
+        out.push_str(&format!("\n{}\n", notes.join("\n")));
     }
     out
 }

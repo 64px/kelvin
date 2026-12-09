@@ -302,7 +302,7 @@ fn review_checks(kicad: &Kicad, job: &Job, seed: &Path, work: &Path, wanted: &re
         }
     };
     let board = format!("{}.kicad_pcb", job.name);
-    let originals = kicad.json(&DRC, seed, &board, "natural")?;
+    let originals = kicad.json(&DRC, &corpus_folder(job)?, &board, "natural")?;
     let natural: Vec<[f64; 2]> = ["violations", "unconnected_items"]
         .iter()
         .flat_map(|list| originals[list].as_array().into_iter().flatten())

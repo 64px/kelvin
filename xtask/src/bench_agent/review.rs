@@ -173,7 +173,7 @@ fn swapped_pins(text: &str, rng: &mut Rng) -> Option<(String, Injected)> {
 fn close_track(text: &str, rng: &mut Rng) -> Option<(String, Injected)> {
     let root = sexpr::parse(text).ok()?;
     let names = net_names(&root);
-    let tracks: Vec<&List> = items(&root, "segment").filter(|s| !net_name(s, &names).is_empty() && distance(point(s.child("start")), point(s.child("end"))) >= 2.0).collect();
+    let tracks: Vec<&List> = items(&root, "segment").filter(|s| !net_name(s, &names).is_empty() && distance(point(s.child("start")), point(s.child("end"))) >= 4.0).collect();
     let beside = *tracks.get(rng.below(tracks.len().max(1)))?;
     let others: Vec<&&List> = tracks.iter().filter(|s| net_name(s, &names) != net_name(beside, &names)).collect();
     let intruder = **others.get(rng.below(others.len().max(1)))?;
@@ -183,6 +183,8 @@ fn close_track(text: &str, rng: &mut Rng) -> Option<(String, Injected)> {
     let length = distance(start, end);
     let offset = width + 0.05;
     let (dx, dy) = (-(end.1 - start.1) / length * offset, (end.0 - start.0) / length * offset);
+    let (tx, ty) = ((end.0 - start.0) / length, (end.1 - start.1) / length);
+    let (start, end) = ((start.0 + tx, start.1 + ty), (end.0 - tx, end.1 - ty));
     let layer = beside.child("layer").map(|l| text_of(l, 0))?;
     let segment = format!(
         "(segment (start {:.4} {:.4}) (end {:.4} {:.4}) (width {width}) (layer \"{layer}\") {intruder_net} (uuid \"{}\"))",

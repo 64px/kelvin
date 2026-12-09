@@ -1,5 +1,7 @@
 # Agent benchmark for 0.2.0: three repeats (2026-12-08)
 
+Tasks 1 to 12 are the tuning set: their text and solutions have been in the repository since 2026-12-04; the 0.42x figure is a tuning number. See [bench-agent.md](bench-agent.md).
+
 Setup and checks are those of [scoreboard.md](scoreboard.md). Kelvin: `perf` build of `80eadc5d8`, default MCP surface (`open`, `do`, `render`, `search`). KiCad: 10.0.8. Model `claude-sonnet-5-5`, Claude Code 2.1.337, both arms on the Windows PC. The three repeats ran side by side while other builds used the machine, so wall seconds are not results.
 
 ## Totals over 12 tasks (median of three repeats)
