@@ -225,6 +225,10 @@ fn resolve_args(engine: &Engine, names: &Names, about: &str, defs: &[ArgDef], si
                 Measure::Raw => None,
                 unit => anchored_length(engine, names, side, unit, arg.name, value)?,
             },
+            ArgKind::Text if arg.name == "net" => match value.as_str() {
+                Some(text) => names.net(text).ok().and_then(|code| engine.design().board.as_ref().map(|(_, board)| Value::String(board.net_name(code).to_owned()))),
+                None => None,
+            },
             ArgKind::Json | ArgKind::Number if measure(about, arg, side == Side::Schematic) == Measure::Mm => length(Measure::Mm, arg.name, value)?,
             _ => None,
         };
@@ -595,8 +599,8 @@ fn renet_lines(old: &Board, was_of: impl Fn(&Kiid) -> Option<ItemId>, board: &Bo
     warnings
 }
 
-fn net_or_none(name: &str) -> &str {
-    if name.is_empty() { "no net" } else { name }
+fn net_or_none(name: &str) -> String {
+    if name.is_empty() { "no net".to_owned() } else { super::names::shown_net(name).into_owned() }
 }
 
 fn after_change(edited: &mut Edited, before: &Before, engine: &Engine, diff: &Diff) {

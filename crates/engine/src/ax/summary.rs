@@ -14,7 +14,7 @@ use crate::sch::screen::SchItem;
 use super::check::Totals;
 use super::error::{AxError, Fault};
 use super::find::{copper_layers, net_class, net_stats};
-use super::names::{Names, id_of, item_name, pad_label};
+use super::names::{Names, id_of, item_name, pad_label, shown_net};
 use super::{Hint, mm, sch_mm};
 
 #[derive(Debug, Clone, Serialize)]
@@ -74,7 +74,7 @@ fn pours(board: &Board) -> Vec<PourRow> {
     let mut rows: Vec<PourRow> = Vec::new();
     for zone in board.zones.iter().filter(|zone| !zone.is_rule_area && !zone.is_teardrop_area() && zone.is_on_copper_layer()) {
         let layers = copper_layers(board, zone.layers.seq()).join("+");
-        let net = board.net_name(zone.net).to_owned();
+        let net = shown_net(board.net_name(zone.net)).into_owned();
         match rows.iter_mut().find(|row| row.net == net && row.layers == layers) {
             Some(row) => row.count += 1,
             None => rows.push(PourRow { net, layers, count: 1 }),
@@ -342,7 +342,7 @@ pub fn inspect(engine: &Engine, names: &Names, target: &str) -> Result<(Inspecte
         let pads = (0..footprint.pads.len())
             .map(|index| {
                 let pad = &footprint.pads[index];
-                PadRow { pad: pad_label(footprint, index), net: board.net_name(pad.net).to_owned(), x: mm(pad.pos.x.into()), y: mm(pad.pos.y.into()) }
+                PadRow { pad: pad_label(footprint, index), net: shown_net(board.net_name(pad.net)).into_owned(), x: mm(pad.pos.x.into()), y: mm(pad.pos.y.into()) }
             })
             .collect();
         let sheet = names.symbols(reference).ok().and_then(|symbols| symbols.first()).map(|symbol| names.sheet(symbol.sheet).to_owned());
@@ -372,7 +372,7 @@ pub fn inspect(engine: &Engine, names: &Names, target: &str) -> Result<(Inspecte
         let stats = net_stats(engine, board);
         let slot = code as usize;
         let mut pads = Vec::new();
-        let net = board.net_name(code).to_owned();
+        let net = shown_net(board.net_name(code)).into_owned();
         for footprint in board.footprints.iter() {
             for (index, pad) in footprint.pads.iter().enumerate().filter(|(_, pad)| pad.net == code) {
                 pads.push(PadRow { pad: pad_label(footprint, index), net: net.clone(), x: mm(pad.pos.x.into()), y: mm(pad.pos.y.into()) });
@@ -380,7 +380,7 @@ pub fn inspect(engine: &Engine, names: &Names, target: &str) -> Result<(Inspecte
         }
         let facts = NetFacts {
             net: net.clone(),
-            class: net_class(engine, &net),
+            class: net_class(engine, board.net_name(code)),
             unrouted: stats.unrouted[slot],
             tracks: stats.tracks[slot],
             vias: stats.vias[slot],
@@ -405,8 +405,8 @@ pub fn inspect(engine: &Engine, names: &Names, target: &str) -> Result<(Inspecte
         }
         let bbox = engine.ax().item_box(item).unwrap_or_default();
         let net = match item {
-            crate::pcb::expr::item::ItemId::Track(index) => board.net_name(super::find::net_of(&board.tracks[index as usize])).to_owned(),
-            crate::pcb::expr::item::ItemId::Zone(index) => board.net_name(board.zones[index as usize].net).to_owned(),
+            crate::pcb::expr::item::ItemId::Track(index) => shown_net(board.net_name(super::find::net_of(&board.tracks[index as usize]))).into_owned(),
+            crate::pcb::expr::item::ItemId::Zone(index) => shown_net(board.net_name(board.zones[index as usize].net)).into_owned(),
             _ => String::new(),
         };
         let facts = ItemFacts { item: item_name(board, item), id: item.uuid(board).to_string(), net, box_mm: [mm(bbox.left().into()), mm(bbox.top().into()), mm(bbox.right().into()), mm(bbox.bottom().into())] };
@@ -426,7 +426,7 @@ fn pad_facts(board: &Board, footprint: usize, index: usize, near: &str) -> (Insp
     let drill = pad.padstack.drill.size.x;
     let facts = PadFacts {
         pad: pad_label(footprint, index),
-        net: board.net_name(pad.net).to_owned(),
+        net: shown_net(board.net_name(pad.net)).into_owned(),
         x: mm(pad.pos.x.into()),
         y: mm(pad.pos.y.into()),
         shape: shape_name(pad.shape(layer)).to_owned(),

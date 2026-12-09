@@ -84,6 +84,24 @@ fn a_handle_that_two_items_share_is_refused_with_longer_ones() {
     }
 }
 
+#[test]
+#[ignore = "release: A net with a slash in its name is shown and found by the name shown"]
+fn a_net_with_a_slash_in_its_name_is_shown_and_found_by_the_name_shown() {
+    let engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
+    let found = engine
+        .ax()
+        .find(&Query { kind: Some(Kind::Pad), net: Some("/VPP/MCLR".to_owned()), ..Query::default() })
+        .unwrap();
+    assert!(found.matches > 0, "the shown name finds the pads of the raw net");
+    for row in &found.rows {
+        let net = row.0.iter().find(|(name, _)| *name == "net").map(|(_, cell)| cell);
+        assert!(matches!(net, Some(Cell::Text(text)) if text == "/VPP/MCLR"), "{net:?}");
+    }
+    let call = Call { command: "board.route".to_owned(), args: serde_json::json!({ "from": "U1.1", "to": "U1.2", "net": "/VPP/MCLR" }) };
+    let resolved = engine.ax().resolve(&[call]).unwrap();
+    assert_eq!(resolved[0].args["net"], serde_json::json!("/VPP{slash}MCLR"));
+}
+
 fn pad_forms(engine: &Engine) {
     let ax = engine.ax();
     let (dot, colon) = (ax.inspect("U2.14").unwrap().0, ax.inspect("U2:14").unwrap().0);
