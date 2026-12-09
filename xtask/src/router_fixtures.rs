@@ -105,11 +105,11 @@ fn hv_board() -> Spec {
         copper: 2,
         nets: vec!["+230V", "MAINS_N", "SENSE", "GND"],
         footprints: vec![
-            fp("Fixture:TerminalBlock2", "J1", "TB2", (6000, 14500), 0, vec![tht("1", 0, 0, 3000, 1500, "+230V"), tht("2", 0, 5000, 3000, 1500, "MAINS_N")]),
-            fp("Fixture:R1206", "R1", "R_1206", (22000, 14500), 0, vec![smd("1", -1600, 0, 1700, 1800, "+230V"), smd("2", 1600, 0, 1700, 1800, "SENSE")]),
-            fp("Fixture:R1206", "R2", "R_1206", (22000, 19500), 0, vec![smd("1", -1600, 0, 1700, 1800, "MAINS_N"), smd("2", 1600, 0, 1700, 1800, "GND")]),
-            fp("Fixture:C0805", "C1", "C_0805", (30000, 17000), 0, vec![smd("1", -1000, 0, 1000, 1300, "SENSE"), smd("2", 1000, 0, 1000, 1300, "GND")]),
-            fp("Fixture:Header2", "J2", "HDR2", (44000, 15730), 0, vec![tht("1", 0, 0, 1700, 1000, "SENSE"), tht("2", 0, 2540, 1700, 1000, "GND")]),
+            fp("TerminalBlock2", "J1", "TB2", (6000, 14500), 0, vec![tht("1", 0, 0, 3000, 1500, "+230V"), tht("2", 0, 5000, 3000, 1500, "MAINS_N")]),
+            fp("R1206", "R1", "R_1206", (22000, 14500), 0, vec![smd("1", -1600, 0, 1700, 1800, "+230V"), smd("2", 1600, 0, 1700, 1800, "SENSE")]),
+            fp("R1206", "R2", "R_1206", (22000, 19500), 0, vec![smd("1", -1600, 0, 1700, 1800, "MAINS_N"), smd("2", 1600, 0, 1700, 1800, "GND")]),
+            fp("C0805", "C1", "C_0805", (30000, 17000), 0, vec![smd("1", -1000, 0, 1000, 1300, "SENSE"), smd("2", 1000, 0, 1000, 1300, "GND")]),
+            fp("Header2", "J2", "HDR2", (44000, 15730), 0, vec![tht("1", 0, 0, 1700, 1000, "SENSE"), tht("2", 0, 2540, 1700, 1000, "GND")]),
         ],
         gnd_zone: true,
         expected_pre: 6,
@@ -127,18 +127,18 @@ fn mixed_board() -> Spec {
         copper: 2,
         nets: vec!["/AIN0", "/CLK", "/SPI_CLK", "GND", "+3V3"],
         footprints: vec![
-            fp("Fixture:TestPoint", "J1", "TP", (6000, 20000), 0, vec![smd("1", 0, 0, 1500, 400, "/AIN0")]),
-            fp("Fixture:TestPoint", "J1b", "TP", (6000, 20500), 0, vec![smd("1", 0, 0, 500, 300, "/CLK")]),
-            fp("Fixture:SOIC8", "U1", "SOIC8", (44000, 20000), 0, u1),
-            fp("Fixture:CrystalOsc", "Y1", "OSC", (6000, 30000), 0, vec![
+            fp("TestPoint", "J1", "TP", (6000, 20000), 0, vec![smd("1", 0, 0, 1500, 400, "/AIN0")]),
+            fp("TestPoint", "J1b", "TP", (6000, 20500), 0, vec![smd("1", 0, 0, 500, 300, "/CLK")]),
+            fp("SOIC8", "U1", "SOIC8", (44000, 20000), 0, u1),
+            fp("CrystalOsc", "Y1", "OSC", (6000, 30000), 0, vec![
                 smd("1", -1100, -950, 1400, 1000, ""),
                 smd("2", 1100, -950, 1400, 1000, "GND"),
                 smd("3", -1100, 950, 1400, 1000, "/CLK"),
                 smd("4", 1100, 950, 1400, 1000, "+3V3"),
             ]),
-            fp("Fixture:SOIC8", "U2", "SOIC8", (44000, 30000), 0, u2),
-            fp("Fixture:TestPoint", "TP1", "TP", (41200, 20000), 0, vec![smd("1", 0, 0, 500, 300, "/AIN0")]),
-            fp("Fixture:TestPoint", "U1b", "TP", (41200, 20500), 0, vec![smd("1", 0, 0, 500, 300, "/CLK")]),
+            fp("SOIC8", "U2", "SOIC8", (44000, 30000), 0, u2),
+            fp("TestPoint", "TP1", "TP", (41200, 20000), 0, vec![smd("1", 0, 0, 500, 300, "/AIN0")]),
+            fp("TestPoint", "U1b", "TP", (41200, 20500), 0, vec![smd("1", 0, 0, 500, 300, "/CLK")]),
         ],
         gnd_zone: true,
         expected_pre: 9,
@@ -155,8 +155,8 @@ fn flipped_board(u2_rot: i64) -> Spec {
         copper: 2,
         nets,
         footprints: vec![
-            fp("Fixture:SOIC16", "U1", "SOIC16", (14000, 15000), 0, soic_pads(1905, ["/D0", "/D1", "/D2", "/D3", "/D4", "/D5", "/D6", "/D7", "GND", "GND", "GND", "GND", "GND", "GND", "GND", "GND"])),
-            fp("Fixture:SOIC16", "U2", "SOIC16", (46000, 15000), u2_rot, soic_pads(1905, ["/D0", "/D1", "/D2", "/D3", "/D4", "/D5", "/D6", "/D7", "GND", "GND", "GND", "GND", "GND", "GND", "GND", "GND"])),
+            fp("SOIC16", "U1", "SOIC16", (14000, 15000), 0, soic_pads(1905, ["/D0", "/D1", "/D2", "/D3", "/D4", "/D5", "/D6", "/D7", "GND", "GND", "GND", "GND", "GND", "GND", "GND", "GND"])),
+            fp("SOIC16", "U2", "SOIC16", (46000, 15000), u2_rot, soic_pads(1905, ["/D0", "/D1", "/D2", "/D3", "/D4", "/D5", "/D6", "/D7", "GND", "GND", "GND", "GND", "GND", "GND", "GND", "GND"])),
         ],
         gnd_zone: true,
         expected_pre: 23,
@@ -172,10 +172,10 @@ fn planar_board() -> Spec {
         copper: 1,
         nets: vec!["A", "B", "C", "D"],
         footprints: vec![
-            fp("Fixture:Header2", "J1", "HDR2", (5000, 5000), 0, vec![tht("1", 0, 0, 1700, 1000, "A"), tht("2", 0, 10000, 1700, 1000, "B")]),
-            fp("Fixture:Axial", "R1", "R_AX", (15000, 5000), 0, vec![tht("1", 0, 0, 1800, 800, "A"), tht("2", 6000, 0, 1800, 800, "C")]),
-            fp("Fixture:Axial", "R2", "R_AX", (15000, 15000), 0, vec![tht("1", 0, 0, 1800, 800, "B"), tht("2", 6000, 0, 1800, 800, "D")]),
-            fp("Fixture:Header2", "J2", "HDR2", (35000, 5000), 0, vec![tht("1", 0, 0, 1700, 1000, "C"), tht("2", 0, 10000, 1700, 1000, "D")]),
+            fp("Header2", "J1", "HDR2", (5000, 5000), 0, vec![tht("1", 0, 0, 1700, 1000, "A"), tht("2", 0, 10000, 1700, 1000, "B")]),
+            fp("Axial", "R1", "R_AX", (15000, 5000), 0, vec![tht("1", 0, 0, 1800, 800, "A"), tht("2", 6000, 0, 1800, 800, "C")]),
+            fp("Axial", "R2", "R_AX", (15000, 15000), 0, vec![tht("1", 0, 0, 1800, 800, "B"), tht("2", 6000, 0, 1800, 800, "D")]),
+            fp("Header2", "J2", "HDR2", (35000, 5000), 0, vec![tht("1", 0, 0, 1700, 1000, "C"), tht("2", 0, 10000, 1700, 1000, "D")]),
         ],
         gnd_zone: false,
         expected_pre: 4,
@@ -186,10 +186,10 @@ fn planar_board() -> Spec {
 fn so8_board() -> Spec {
     let mut pads = soic_pads(2100, ["/S1", "/S2", "/S3", "/S4", "/S5", "/S6", "/S7", "/S8"]);
     pads.push(smd("9", 0, 0, 2400, 3100, "GND"));
-    let mut footprints = vec![fp("Fixture:SOIC8EP", "U1", "SOIC8EP", (15000, 10000), 0, pads)];
+    let mut footprints = vec![fp("SOIC8EP", "U1", "SOIC8EP", (15000, 10000), 0, pads)];
     let signals: [&'static str; 8] = ["/S1", "/S2", "/S3", "/S4", "/S5", "/S6", "/S7", "/S8"];
     for (k, net) in signals.iter().enumerate() {
-        footprints.push(fp("Fixture:TestPoint", &format!("TP{}", k + 1), "TP", (3000, 4000 + 1000 * k as i64), 0, vec![smd("1", 0, 0, 1200, 800, net)]));
+        footprints.push(fp("TestPoint", &format!("TP{}", k + 1), "TP", (3000, 4000 + 1000 * k as i64), 0, vec![smd("1", 0, 0, 1200, 800, net)]));
     }
     Spec {
         name: "synth_so8_powerpad",
@@ -224,8 +224,8 @@ fn bga_board() -> Spec {
             balls.push(PadSpec { number: ball_name(r, c), dx: -1500 + 1000 * c as i64, dy: -1500 + 1000 * r as i64, shape: "circle", w: 500, h: 500, drill: None, thru: false, net, bga: true });
         }
     }
-    let mut footprints = vec![fp("Fixture:BGA16", "U1", "BGA16", (20000, 15000), 0, balls)];
-    let tp = |reference: String, at: (i64, i64), net: &'static str| fp("Fixture:TestPoint", &reference, "TP", at, 0, vec![smd("1", 0, 0, 1200, 1200, net)]);
+    let mut footprints = vec![fp("BGA16", "U1", "BGA16", (20000, 15000), 0, balls)];
+    let tp = |reference: String, at: (i64, i64), net: &'static str| fp("TestPoint", &reference, "TP", at, 0, vec![smd("1", 0, 0, 1200, 1200, net)]);
     footprints.push(tp("TP_L1".into(), (5000, 12750), "/O1"));
     footprints.push(tp("TP_L2".into(), (5000, 14250), "/O9"));
     footprints.push(tp("TP_L3".into(), (5000, 15750), "/O10"));
