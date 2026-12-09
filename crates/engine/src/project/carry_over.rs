@@ -6,7 +6,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::env_vars::Environment;
 use super::library_table::{LibraryTable, LibraryTableType};
@@ -18,7 +18,6 @@ use super::start_wizard::{
 use crate::action::hotkeys_basic::{HotkeyMap, parse_hot_key_config};
 use crate::action::{default_bindings, find_action};
 use crate::atomic_file;
-use crate::settings::common_settings::new_common_settings;
 use crate::settings::settings_manager::{
     KICAD_CONFIG_DIR, LIBRARY_VARIABLES, Platform, SETTINGS_VERSION, calculate_user_settings_path, compare_versions, extract_version, kicad_user_settings_path, migrated_files,
 };
@@ -449,21 +448,25 @@ impl<'a> Run<'a> {
         }
     }
 
-    fn copy(&mut self, source: &Path, relative: &Path, part: Part) -> bool {
-        let from = source.join(relative);
+    fn place(&mut self, relative: &Path, contents: io::Result<Vec<u8>>, part: Part, blamed: &Path) {
         let to = self.target.join(relative);
-        let copied = self.keep(relative).and_then(|()| to.parent().map_or(Ok(()), fs::create_dir_all)).and_then(|()| atomic_file::copy(&from, &to));
-        match copied {
+        let placed = contents.and_then(|contents| {
+            self.keep(relative)?;
+            to.parent().map_or(Ok(()), fs::create_dir_all)?;
+            atomic_file::write(&to, &contents)
+        });
+        match placed {
             Ok(()) => {
                 self.created(relative);
                 self.brought.entry(part).or_default().push(relative.to_path_buf());
-                true
             }
-            Err(error) => {
-                self.fail(part, &from, &error);
-                false
-            }
+            Err(error) => self.fail(part, blamed, &error),
         }
+    }
+
+    fn copy(&mut self, source: &Path, relative: &Path, part: Part) {
+        let from = source.join(relative);
+        self.place(relative, fs::read(&from), part, &from);
     }
 
     fn libraries(&mut self, parts: Parts, environment: &Environment) -> Vec<String> {
@@ -489,46 +492,46 @@ impl<'a> Run<'a> {
 
     fn common(&mut self, source: &Path, parts: Parts) {
         let name = Path::new(COMMON_FILE);
-        let source_has_common = source.join(name).is_file();
-        if parts.settings && source_has_common {
-            if self.copy(source, name, Part::Settings) && !parts.libraries {
-                self.edit_common(Part::Settings, |variables| LIBRARY_VARIABLES.iter().for_each(|key| drop(variables.remove(*key))));
-            }
-            return;
+        let from = source.join(name);
+        let to = self.target.join(name);
+        if parts.settings && from.is_file() {
+            let contents = if parts.libraries { fs::read(&from) } else { edited(&from, |variables| LIBRARY_VARIABLES.iter().for_each(|key| drop(variables.remove(*key)))) };
+            return self.place(name, contents, Part::Settings, &from);
         }
-        if !self.target.join(name).exists() {
+        if !to.exists() {
             apply_settings_defaults(self.target);
             self.created(name);
         }
-        if parts.libraries && !parts.settings {
-            let mut problems = Vec::new();
-            let variables = source_variables(&read_json(&source.join(name), &mut problems));
-            let brought: Vec<(String, String)> = user_variables(&variables).map(|(name, value)| (name.clone(), value.clone())).collect();
-            if !brought.is_empty() {
-                self.edit_common(Part::Libraries, |held| held.extend(brought.into_iter().map(|(name, value)| (name, Value::String(value)))));
-            }
-            for problem in problems {
-                if let Problem::Unreadable { path, error } = problem {
-                    self.failed.push(Failed { part: Part::Libraries, path, error });
+        if parts.libraries && !parts.settings && from.is_file() {
+            match fs::read(&from).and_then(|bytes| Ok(serde_json::from_slice::<Value>(&bytes)?)) {
+                Ok(common) => {
+                    let variables = source_variables(&common);
+                    let brought: Vec<(String, Value)> = user_variables(&variables).map(|(name, value)| (name.clone(), Value::String(value.clone()))).collect();
+                    if !brought.is_empty() {
+                        self.place(name, edited(&to, |held| held.extend(brought)), Part::Libraries, &from);
+                    }
                 }
+                Err(error) => self.fail(Part::Libraries, &from, &error),
             }
         }
     }
+}
 
-    fn edit_common(&mut self, part: Part, edit: impl FnOnce(&mut serde_json::Map<String, Value>)) {
-        let path = self.target.join(COMMON_FILE);
-        if let Err(error) = self.keep(Path::new(COMMON_FILE)) {
-            return self.fail(part, &path, &error);
-        }
-        let mut common = new_common_settings();
-        if let Err(error) = common.load_from_file(Some(self.target)) {
-            return self.failed.push(Failed { part, path, error: error.to_string() });
-        }
-        if let Some(variables) = common.values.environment_vars.as_object_mut() {
-            edit(variables);
-        }
-        common.save_to_file(Some(self.target), false);
+fn object(value: Option<Value>) -> Map<String, Value> {
+    match value {
+        Some(Value::Object(members)) => members,
+        _ => Map::new(),
     }
+}
+
+fn edited(common: &Path, edit: impl FnOnce(&mut Map<String, Value>)) -> io::Result<Vec<u8>> {
+    let mut settings = object(Some(serde_json::from_slice(&fs::read(common)?)?));
+    let mut environment = object(settings.remove("environment"));
+    let mut variables = object(environment.remove("vars"));
+    edit(&mut variables);
+    environment.insert("vars".to_owned(), Value::Object(variables));
+    settings.insert("environment".to_owned(), Value::Object(environment));
+    Ok(serde_json::to_vec_pretty(&settings)?)
 }
 
 fn left_behind(source: &Path) -> Vec<String> {
