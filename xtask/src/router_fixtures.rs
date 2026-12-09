@@ -308,14 +308,16 @@ fn build_text(spec: &Spec) -> String {
     }
     if spec.gnd_zone {
         let code = net_code(spec, "GND");
-        items.push(format!(
-            "(zone (net {code}) (net_name \"GND\") (layer \"B.Cu\") (uuid \"{}\") (hatch edge 0.508) (connect_pads (clearance 0.15)) (min_thickness 0.15) (filled_areas_thickness no) (fill yes (thermal_gap 0.15) (thermal_bridge_width 0.2)) (polygon (pts (xy 0 0) (xy {} 0) (xy {} {}) (xy 0 {}))))",
-            ids.next(),
-            m(spec.w),
-            m(spec.w),
-            m(spec.h),
-            m(spec.h)
-        ));
+        for layer in ["F.Cu", "B.Cu"] {
+            items.push(format!(
+                "(zone (net {code}) (net_name \"GND\") (layer \"{layer}\") (uuid \"{}\") (hatch edge 0.508) (connect_pads (clearance 0.15)) (min_thickness 0.15) (filled_areas_thickness no) (fill yes (thermal_gap 0.15) (thermal_bridge_width 0.2)) (polygon (pts (xy 0 0) (xy {} 0) (xy {} {}) (xy 0 {}))))",
+                ids.next(),
+                m(spec.w),
+                m(spec.w),
+                m(spec.h),
+                m(spec.h)
+            ));
+        }
     }
     format!("{}\n{}\n)\n", &skeleton[..end], items.join("\n"))
 }
@@ -518,6 +520,12 @@ mod tests {
     fn the_flipped_ic_has_28_ratsnest_crossings_and_the_straight_one_has_none() {
         let dir = scratch("crossings");
         let flipped = open_spec(&flipped_board(180), &dir);
+        for footprint in &flipped.design().pcb().footprints {
+            eprintln!("fp {} pos {:?} orient {} pads {}", footprint.reference(), footprint.pos, footprint.orient.0, footprint.pads.len());
+            for pad in &footprint.pads[..3.min(footprint.pads.len())] {
+                eprintln!("  pad {} net {} pos {:?} abs {:?}", pad.number, pad.net, pad.pos, pad_abs(footprint, pad));
+            }
+        }
         assert_eq!(ratsnest_crossings(flipped.design().pcb()), 28);
         let straight = open_spec(&flipped_board(0), &dir);
         assert_eq!(ratsnest_crossings(straight.design().pcb()), 0);
