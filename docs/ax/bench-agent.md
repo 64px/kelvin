@@ -42,7 +42,7 @@ The grader gives `kicad-cli` a settings folder of its own with KiCad's stock glo
 | no global tables | 41 | 44 |
 | stock global tables | 0 | 0 |
 
-The 41 and 56 library warnings of the audit of 2026-12-09 came from the grading environment.
+The 41 and 56 library warnings of the audit of 2026-12-09 came from the grading environment. Kelvin's own checks gave the same counts as `kicad-cli` under both settings folders (package A2b, finding AXT-13), so there is no fault in Kelvin's checks.
 
 ## What is held out
 
