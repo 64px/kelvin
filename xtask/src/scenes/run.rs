@@ -276,11 +276,8 @@ struct AliasSets {
 impl AliasSets {
     fn find(&mut self, name: &str) -> String {
         let mut root = name.to_string();
-        loop {
-            match self.parent.get(&root) {
-                Some(next) => root = next.clone(),
-                None => break root,
-            }
+        while let Some(next) = self.parent.get(&root).cloned() {
+            root = next;
         }
         let mut current = name.to_string();
         while current != root {
