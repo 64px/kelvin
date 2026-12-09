@@ -5,7 +5,7 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::core::BoardItems;
+use crate::core::{BoardItems, Engine};
 use super::sought::Sought;
 use crate::core::checks::{DrcInput, erc_input, run_erc};
 use crate::geom::V2;
@@ -88,6 +88,8 @@ pub struct Report {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub not_checked: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub library_checks: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub unread: Option<String>,
     pub took_ms: u64,
     pub rules: Vec<RuleGroup>,
@@ -99,7 +101,7 @@ pub struct Report {
 
 impl Report {
     pub(super) fn of_nothing(check: Checked) -> Report {
-        Report { check, scope: String::new(), revision: 0, errors: 0, warnings: 0, rules_changed: Vec::new(), project: None, not_checked: None, unread: None, took_ms: 0, rules: Vec::new(), spots: Vec::new(), next: Vec::new() }
+        Report { check, scope: String::new(), revision: 0, errors: 0, warnings: 0, rules_changed: Vec::new(), project: None, not_checked: None, library_checks: None, unread: None, took_ms: 0, rules: Vec::new(), spots: Vec::new(), next: Vec::new() }
     }
 }
 
@@ -228,6 +230,8 @@ pub struct CheckJob {
     slots: Arc<Slots>,
     drafted: bool,
     identity: Option<Option<String>>,
+    handles: Arc<super::handles::HandleIndex>,
+    library_checks: Option<String>,
     unmatched_parity: Option<&'static str>,
     saved: Option<SavedCheck>,
 }
@@ -311,7 +315,8 @@ impl Ax<'_> {
         };
         let identity = args.identities.then(|| super::saved::identity(self.engine));
         let saved = args.saved.then(|| SavedCheck::of(self.engine, args));
-        Ok(CheckJob { saved, unmatched_parity, identity, run, per_rule, scope: scope_text(&scope, args.erc), scope_args, revision: self.engine.revision(), names: self.names.clone(), slots: self.engine.ax_cache.0.clone(), drafted: self.engine.drafting() })
+        let handles = self.engine.ax_cache.0.handles.get(self.engine.revision(), || super::handles::HandleIndex::build(self.engine));
+        Ok(CheckJob { saved, handles, library_checks: Some(library_line(self.engine)), unmatched_parity, identity, run, per_rule, scope: scope_text(&scope, args.erc), scope_args, revision: self.engine.revision(), names: self.names.clone(), slots: self.engine.ax_cache.0.clone(), drafted: self.engine.drafting() })
     }
 
     pub(super) fn scene_input(&self) -> Result<Input, AxError> {
@@ -375,9 +380,11 @@ impl CheckJob {
 
     pub fn run_aside(self) -> Report {
         let started = Instant::now();
-        let CheckJob { run, per_rule, scope, scope_args, revision, names, slots, drafted, identity, unmatched_parity, saved } = self;
+        let CheckJob { run, per_rule, scope, scope_args, revision, names, slots, drafted, identity, handles, unmatched_parity, saved, library_checks } = self;
         if let Some(saved) = saved {
-            return saved.report(&slots.baselines);
+            let mut report = saved.report(&slots.baselines);
+            report.library_checks = library_checks;
+            return report;
         }
         let (check, found, capped) = match run {
             Run::Board { input, board, items } => {
@@ -396,7 +403,8 @@ impl CheckJob {
             }
             Run::Erc(loaded) => (Checked::Erc, erc_run(&loaded), HashSet::new()),
         };
-        let mut report = report(check, scope, revision, found, &capped, per_rule, &names, identity.is_some(), started);
+        let mut report = report(check, scope, revision, found, &capped, per_rule, &names, &handles, identity.is_some(), started);
+        report.library_checks = library_checks;
         let identities = identity.is_some();
         report.project = identity.flatten();
         report.not_checked = unmatched_parity;
@@ -419,6 +427,32 @@ impl CheckJob {
         }
         report
     }
+}
+
+pub(super) fn library_line_at(settings_dir: Option<&std::path::Path>, project_dir: Option<&std::path::Path>, has_project: bool) -> String {
+    let mut environment = crate::project::env_vars::Environment::from_process();
+    crate::library::tables::add_common_settings(&mut environment, settings_dir);
+    if let Some(dir) = project_dir {
+        let display = dir.to_string_lossy();
+        environment.set("KIPRJMOD", &if cfg!(windows) { display.replace('/', "\\") } else { display.into_owned() });
+    }
+    let count = |kind| {
+        crate::library::tables::configured_rows(kind, settings_dir, has_project.then_some(project_dir).flatten(), &environment)
+            .iter()
+            .filter(|row| !row.disabled)
+            .count()
+    };
+    let (symbols, footprints) = (count(crate::library::LibraryKind::Symbol), count(crate::library::LibraryKind::Footprint));
+    if symbols == 0 && footprints == 0 {
+        "skipped (no library table)".to_owned()
+    } else {
+        format!("ran against {symbols} symbol and {footprints} footprint libraries")
+    }
+}
+
+fn library_line(engine: &Engine) -> String {
+    let design = engine.design();
+    library_line_at(crate::project::user_settings_dir().as_deref(), Some(&design.dir), engine.project.is_some())
 }
 
 fn refused(error: crate::core::CommandError) -> AxError {
@@ -535,7 +569,7 @@ fn scope_text(scope: &Scope, erc: bool) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn report(check: Checked, scope: String, revision: u64, mut found: Vec<Found>, capped: &HashSet<&'static str>, per_rule: usize, names: &Names, identities: bool, started: Instant) -> Report {
+fn report(check: Checked, scope: String, revision: u64, mut found: Vec<Found>, capped: &HashSet<&'static str>, per_rule: usize, names: &Names, handles: &super::handles::HandleIndex, identities: bool, started: Instant) -> Report {
     let count = |severity: i32| found.iter().filter(|f| f.severity & severity != 0).count();
     let (errors, warnings) = (count(RPT_SEVERITY_ERROR), count(RPT_SEVERITY_WARNING));
     let mut codes: Vec<(&'static str, i32, usize)> = Vec::new();
@@ -576,7 +610,7 @@ fn report(check: Checked, scope: String, revision: u64, mut found: Vec<Found>, c
         };
         let sheet = f.sheet.map(|k| names.sheet(k).to_owned());
         let detail = f.detail.strip_prefix("Warning: ").or_else(|| f.detail.strip_prefix("Error: ")).unwrap_or(&f.detail).to_owned();
-        group.violations.push(Spot { n: spots.len(), x, y, sheet, items: f.named.join(", "), ids: f.loose.iter().map(|uuid| super::handles::handle(*uuid)).collect::<Vec<_>>().join(" "), uuids: if identities { f.uuids.iter().map(ToString::to_string).collect() } else { Vec::new() }, detail });
+        group.violations.push(Spot { n: spots.len(), x, y, sheet, items: f.named.join(", "), ids: f.loose.iter().map(|uuid| super::handles::handle_in(handles, *uuid)).collect::<Vec<_>>().join(" "), uuids: if identities { f.uuids.iter().map(ToString::to_string).collect() } else { Vec::new() }, detail });
     }
     let mut next = Vec::new();
     if let Some(first) = rules.first().and_then(|group| group.violations.first()) {
@@ -590,7 +624,7 @@ fn report(check: Checked, scope: String, revision: u64, mut found: Vec<Found>, c
         let span = CAPPED_SPAN_MM;
         next.push(Hint::new("check", "KiCad stops a rule at 199 (499 for clearance and unconnected items); a box check counts past the limit, here around the first capped violation").arg("box", json!([x - span, y - span, x + span, y + span])));
     }
-    Report { check, scope, revision, errors, warnings, rules_changed: Vec::new(), project: None, not_checked: None, unread: None, took_ms: started.elapsed().as_millis() as u64, rules, spots, next }
+    Report { check, scope, revision, errors, warnings, rules_changed: Vec::new(), project: None, not_checked: None, library_checks: None, unread: None, took_ms: started.elapsed().as_millis() as u64, rules, spots, next }
 }
 
 fn rule_hint(check: Checked, code: &str) -> &'static str {
