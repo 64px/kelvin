@@ -182,8 +182,9 @@ fn obstacles(board: &Board) -> BTreeMap<PcbLayerId, Obstacles> {
 fn minimum_clearance(project: &Path) -> Option<i32> {
     let text = std::fs::read_to_string(project).ok()?;
     let file: Value = serde_json::from_str(&text).ok()?;
-    let millimetres = file["board"]["design_settings"]["rules"]["min_clearance"].as_f64()?;
-    (millimetres > 0.0).then(|| (millimetres * 1e6).round() as i32)
+    let board = file["board"]["design_settings"]["rules"]["min_clearance"].as_f64().filter(|&mm| mm > 0.0);
+    let default_class = || file["net_settings"]["classes"].as_array()?.iter().find(|class| class["name"] == "Default")?["clearance"].as_f64().filter(|&mm| mm > 0.0);
+    board.or_else(default_class).map(|millimetres| (millimetres * 1e6).round() as i32)
 }
 
 fn margins(board: &Board, clearance: i32, nets: Option<&BTreeSet<i32>>, out: &mut BTreeMap<&'static str, f64>) {
@@ -370,11 +371,12 @@ fn shown(measured: &Measured) -> Value {
 }
 
 pub(super) fn score(designer: &Engine, result: &Engine, project: &Path, nets: Option<&BTreeSet<i32>>, open: &BTreeSet<i32>) -> Value {
+    let started = std::time::Instant::now();
     let clearance = minimum_clearance(project);
     let reference = measure(designer, clearance, nets);
     let mut routed = measure(result, clearance, nets);
     relative(&mut routed, &reference, open);
-    json!({ "designer": shown(&reference), "result": shown(&routed) })
+    json!({ "designer": shown(&reference), "result": shown(&routed), "scorer_s": started.elapsed().as_secs_f64() })
 }
 
 #[cfg(test)]
