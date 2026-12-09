@@ -438,3 +438,73 @@ impl Args {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Map, Value, json};
+
+    use super::*;
+
+    fn filler(def: &ArgDef, target: bool) -> Value {
+        if target {
+            return match def.kind {
+                ArgKind::Point => json!([5_000_000_000, 0]),
+                ArgKind::Points => json!([[0, 0], [5_000_000_000, 0]]),
+                ArgKind::Box => json!([0, 0, 5_000_000_000, 0]),
+                _ => json!(0),
+            };
+        }
+        match def.kind {
+            ArgKind::Id => json!("cccccccc-0000-4000-8000-000000000099"),
+            ArgKind::Ids => json!(["cccccccc-0000-4000-8000-000000000099"]),
+            ArgKind::Text => def.values.first().map_or_else(|| json!("x"), |value| json!(value)),
+            ArgKind::Texts => json!(["x"]),
+            ArgKind::Json => json!({}),
+            ArgKind::Box => json!([0, 0, 1, 1]),
+            ArgKind::Bool => json!(true),
+            ArgKind::Point => json!([0, 0]),
+            ArgKind::Points => json!([[0, 0], [1, 1]]),
+            ArgKind::Anchor => json!([0, 0]),
+            ArgKind::Anchors => json!([[0, 0]]),
+            ArgKind::FieldEdits => json!([{ "reference": "R1", "field": "Value", "value": "x" }]),
+            _ => json!(0),
+        }
+    }
+
+    #[test]
+    fn every_point_argument_refuses_five_billion() {
+        for command in crate::core::commands::COMMANDS {
+            for def in command.args {
+                if !matches!(def.kind, ArgKind::Point | ArgKind::Points | ArgKind::Box) {
+                    continue;
+                }
+                let mut object = Map::new();
+                for other in command.args {
+                    object.insert(other.name.to_string(), filler(other, other.name == def.name));
+                }
+                let error = Args::parse(command.args, &Value::Object(object)).unwrap_err();
+                assert!(matches!(error, CommandError::Argument { ref name, .. } if name == def.name), "{} {}: {error:?}", command.name, def.name);
+            }
+        }
+    }
+
+    #[test]
+    fn no_default_is_out_of_range() {
+        let fits = |value: &Value| value.as_i64().is_some_and(|number| i32::try_from(number).is_ok());
+        for command in crate::core::commands::COMMANDS {
+            for def in command.args {
+                let Some(text) = def.default else { continue };
+                let value: Value = serde_json::from_str(text).unwrap();
+                let ok = match def.kind {
+                    ArgKind::Point => value.as_array().is_some_and(|list| list.len() == 2 && list.iter().all(fits)),
+                    ArgKind::Points => value.as_array().is_some_and(|list| {
+                        list.iter().all(|point| point.as_array().is_some_and(|pair| pair.len() == 2 && pair.iter().all(fits)))
+                    }),
+                    ArgKind::Box => value.as_array().is_some_and(|list| list.len() == 4 && list.iter().all(fits)),
+                    _ => true,
+                };
+                assert!(ok, "{} {} default {text}", command.name, def.name);
+            }
+        }
+    }
+}
