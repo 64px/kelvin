@@ -127,9 +127,15 @@ pub fn commit_name(s: &mut State) {
 }
 
 fn rename(s: &mut State, path: &Path, name: &str) -> Result<(), String> {
+    if name.is_empty() || name == "." || name == ".." || name.contains('/') || name.contains('\\') {
+        return Err("Names cannot contain path separators.".to_owned());
+    }
     let new = path.parent().map_or_else(|| PathBuf::from(name), |dir| dir.join(name));
     if new == path {
         return Ok(());
+    }
+    if new.exists() && !kelvin_engine::same_file_on_disk(path, &new) {
+        return Err("A file with this name already exists.".to_owned());
     }
     let kind = s.manager.files.as_ref().and_then(|files| files.rows.iter().find(|row| row.item.path == path)).map(|row| row.item.kind);
     let extension = kind.and_then(kind_extension).unwrap_or_default().to_lowercase();
@@ -218,6 +224,59 @@ pub fn open_with(editor: &str, paths: &[PathBuf]) -> std::io::Result<()> {
         return Ok(());
     }
     start_editor(editor, paths)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Escaped(PathBuf);
+
+    impl Drop for Escaped {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
+    fn two_files() -> (std::path::PathBuf, PathBuf, PathBuf) {
+        let dir = crate::test_ref::scratch("tree-rename");
+        let a = dir.join("a.txt");
+        let b = dir.join("b.txt");
+        std::fs::write(&a, "A").unwrap();
+        std::fs::write(&b, "B").unwrap();
+        (dir, a, b)
+    }
+
+    #[test]
+    fn rename_onto_an_existing_file_is_refused_and_keeps_both_files() {
+        let (dir, a, b) = two_files();
+        let mut s = State::blank();
+        assert_eq!(rename(&mut s, &a, "b.txt"), Err("A file with this name already exists.".to_owned()));
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), "A");
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "B");
+        let fab = dir.join("Fab.pdf");
+        std::fs::write(&fab, "pdf").unwrap();
+        assert_eq!(rename(&mut s, &fab, "fab.pdf"), Ok(()));
+        let mut names: Vec<String> =
+            std::fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        names.retain(|name| name.eq_ignore_ascii_case("fab.pdf"));
+        assert_eq!(names, ["fab.pdf"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_name_with_a_separator_is_not_a_rename_into_another_folder() {
+        let (dir, a, _) = two_files();
+        let escaped = Escaped(std::env::temp_dir().join(format!("kelvin-tree-escape-{}.txt", std::process::id())));
+        let escape_name = format!("../kelvin-tree-escape-{}.txt", std::process::id());
+        let mut s = State::blank();
+        for bad in [escape_name.as_str(), "a/b", "a\\b", "..", ".", ""] {
+            assert_eq!(rename(&mut s, &a, bad), Err("Names cannot contain path separators.".to_owned()), "{bad:?}");
+        }
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), "A");
+        assert!(!escaped.0.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 pub(crate) fn start_editor(editor: &str, paths: &[PathBuf]) -> std::io::Result<()> {
