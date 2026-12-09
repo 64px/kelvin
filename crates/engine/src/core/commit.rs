@@ -891,7 +891,7 @@ pub(super) fn check_extremes(extremes: &Extremes, delta: V2, x_name: &str, y_nam
     Ok(())
 }
 
-pub(super) fn board_item_extremes(board: &Board, item: BoardRef<'_>, lookup: &dyn Fn(Kiid) -> Option<BoardRef<'_>>) -> Option<Extremes> {
+pub(super) fn board_item_extremes<'a>(board: &'a Board, item: BoardRef<'a>, lookup: &dyn Fn(Kiid) -> Option<BoardRef<'a>>) -> Option<Extremes> {
     if let Some(bbox) = super::pcb_select::item_bbox(board, lookup, item) {
         return Some(Extremes::of_box(&bbox));
     }

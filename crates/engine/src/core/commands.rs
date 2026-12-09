@@ -777,7 +777,7 @@ fn item_move(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let (pads, others): (Vec<Kiid>, Vec<Kiid>) = ids.iter().partition(|&&id| pcb_item::pad_owner(commit.design(), id).is_some());
     for (doc, id) in commit.expand_groups(&others)? {
         let delta = commit.design().offset(doc, args.int("dx"), args.int("dy"))?;
-        commit.modify(doc, id, |item| item.move_by(delta))?;
+        commit.translate(doc, id, delta)?;
     }
     for pad in pads {
         let owner = pcb_item::pad_owner(commit.design(), pad).expect("a pad has an owner");
@@ -785,6 +785,7 @@ fn item_move(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
             continue;
         }
         let delta = commit.design().offset(DocId::Board, args.int("dx"), args.int("dy"))?;
+        commit.check_pad_move(owner, pad, delta)?;
         commit.modify(DocId::Board, owner, |item| {
             if let Item::Board(BoardItem::Footprint(footprint)) = item {
                 pcb_item::move_pad(footprint, pad, delta);

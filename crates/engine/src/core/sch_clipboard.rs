@@ -544,10 +544,13 @@ pub(super) fn paste(
 
     let Some((at, anchor)) = placement else { return Ok(renamed) };
     let Some(reference_point) = reference_point(commit.design(), doc, &selection, anchor) else { return Ok(renamed) };
-    let delta = at - reference_point;
+    let delta = V2::new(
+        i32::try_from(i64::from(at.x) - i64::from(reference_point.x)).map_err(|_| CommandError::argument("at", "the move is too large".to_string()))?,
+        i32::try_from(i64::from(at.y) - i64::from(reference_point.y)).map_err(|_| CommandError::argument("at", "the move is too large".to_string()))?,
+    );
     if delta != V2::ZERO {
         for id in moved {
-            commit.modify(doc, id, |item| item.move_by(delta))?;
+            commit.translate(doc, id, delta)?;
         }
     }
     Ok(renamed)

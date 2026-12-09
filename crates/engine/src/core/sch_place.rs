@@ -28,7 +28,7 @@ use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::Item;
-use super::sch_create::{DOCUMENT, NEW_ID, new_id, point_iu, screen_document};
+use super::sch_create::{DOCUMENT, NEW_ID, new_id, screen_document, to_iu};
 use super::sch_edit::grid;
 use super::sch_properties::convert_refs_to_kiids;
 
@@ -88,13 +88,20 @@ pub(super) const IMAGE_ADD: CommandDef = CommandDef {
 fn table_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let design = commit.design();
     let doc = screen_document(design, args.text("document"))?;
-    let origin = point_iu("start", args.point("start"))?;
-    let requested = point_iu("end", args.point("end"))? - origin;
+    let start = args.v2("start");
+    let end = args.v2("end");
+    let origin = V2::new(to_iu("start", i64::from(start.x))?, to_iu("start", i64::from(start.y))?);
+    let end_iu = V2::new(to_iu("end", i64::from(end.x))?, to_iu("end", i64::from(end.y))?);
+    let requested = (i64::from(end_iu.x) - i64::from(origin.x), i64::from(end_iu.y) - i64::from(origin.y));
     let grid = grid();
-    let font_size = design.drawing.default_text_size;
-    let col_count = (requested.x / (font_size * 15)).max(1);
-    let row_count = (requested.y / (font_size * 2)).max(1);
-    let mut cell_size = V2::new((grid * 5).max(requested.x / col_count), (grid * 2).max(requested.y / row_count));
+    let font_size = i64::from(design.drawing.default_text_size);
+    let col_count = (requested.0 / (font_size * 15)).max(1);
+    let row_count = (requested.1 / (font_size * 2)).max(1);
+    if col_count * row_count > 10_000 {
+        return Err(CommandError::argument("end", format!("this table would have {row_count} rows and {col_count} columns; the limit is 10000 cells")));
+    }
+    let (col_count, row_count) = (col_count as i32, row_count as i32);
+    let mut cell_size = V2::new((grid * 5).max((requested.0 / i64::from(col_count)) as i32), (grid * 2).max((requested.1 / i64::from(row_count)) as i32));
     cell_size.x = ki_round(f64::from(cell_size.x) / f64::from(grid)) * grid;
     cell_size.y = ki_round(f64::from(cell_size.y) / f64::from(grid)) * grid;
     let texts = args.opt_texts("cells").unwrap_or(&[]);
@@ -111,7 +118,7 @@ fn table_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         table.row_heights.insert(row, cell_size.y);
         for col in 0..col_count {
             let mut cell = TextBox::new_cell(Kiid::random());
-            cell.text.size = V2::new(font_size, font_size);
+            cell.text.size = V2::new(font_size as i32, font_size as i32);
             cell.start = origin + V2::new(col * cell_size.x, row * cell_size.y);
             cell.end = cell.start + cell_size;
             if let Some(text) = texts.get(table.cells.len()) {
@@ -204,7 +211,11 @@ impl PolygonGeom {
 
 fn rule_area_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let doc = screen_document(commit.design(), args.text("document"))?;
-    let points: Vec<V2> = args.points("points").iter().map(|&point| point_iu("points", point)).collect::<Result<_, _>>()?;
+    let points: Vec<V2> = args
+        .points_v2("points")
+        .iter()
+        .map(|point| Ok(V2::new(to_iu("points", i64::from(point.x))?, to_iu("points", i64::from(point.y))?)))
+        .collect::<Result<_, _>>()?;
     let mut geom = PolygonGeom::default();
     for (index, &point) in points.iter().enumerate() {
         if let Some(&first) = geom.locked.first() {
@@ -238,8 +249,9 @@ fn image_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     if !matches!(png_size(&data), Some(size) if size.x > 0 && size.y > 0) {
         return Err(refused());
     }
+    let at = args.v2("at");
     let bitmap = Bitmap {
-        position: point_iu("at", args.point("at"))?,
+        position: V2::new(to_iu("at", i64::from(at.x))?, to_iu("at", i64::from(at.y))?),
         scale: 1.0,
         uuid: new_id(args),
         ppi: png_ppi(&data),
