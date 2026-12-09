@@ -34,6 +34,7 @@ fn a_differential_pair_that_ends_off_its_nets_is_refused_and_changes_nothing() {
     let bent = engine.apply_batch(&[call("board.route_diff_pair", json!({ "from": "P1:1", "to": "P3:1", "waypoints": [mm(18.0, 13.0), mm(26.0, 13.0)] }))]);
     let message = format!("{:?}", bent.expect_err("KiCad's placer offers no turn to a pair fixed heading down-right"));
     assert!(message.contains("from [18, 13] mm to [26, 13] mm") && message.contains("heading diagonally down-right or up-left"), "{message}");
+    assert!(message.contains("board.autoroute") && message.contains("`pairs: true`"), "the refusal names the way out: {message}");
     assert_eq!((engine.revision(), tracks(&engine)), (revision, (0, 0)));
     assert_eq!((engine.revision(), tracks(&engine)), (revision, (0, 0)));
     let alone = engine.apply_batch(&[call("board.route_diff_pair", json!({ "from": "P9:1", "to": "P3:1" }))]);
