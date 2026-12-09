@@ -1,31 +1,31 @@
 use std::path::Path;
 
 pub fn same_file_on_disk(a: &Path, b: &Path) -> bool {
-    match (std::fs::metadata(a), std::fs::metadata(b)) {
-        (Ok(ma), Ok(mb)) => {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::MetadataExt;
-                ma.dev() == mb.dev() && ma.ino() == mb.ino()
-            }
-            #[cfg(windows)]
-            {
-                matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(ca), Ok(cb)) if ca == cb)
-            }
-            #[cfg(not(any(unix, windows)))]
-            {
-                a == b
-            }
-        }
-        _ => {
-            if a.symlink_metadata().is_ok() && b.symlink_metadata().is_ok() {
-                return false;
-            }
-            a == b
-                || (cfg!(any(windows, target_os = "macos"))
-                    && a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase())
-        }
+    if let (Ok(ma), Ok(mb)) = (std::fs::metadata(a), std::fs::metadata(b)) {
+        return same_existing(a, b, &ma, &mb);
     }
+    if a.symlink_metadata().is_ok() && b.symlink_metadata().is_ok() {
+        return false;
+    }
+    a == b
+        || (cfg!(any(windows, target_os = "macos"))
+            && a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase())
+}
+
+#[cfg(unix)]
+fn same_existing(_a: &Path, _b: &Path, ma: &std::fs::Metadata, mb: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    ma.dev() == mb.dev() && ma.ino() == mb.ino()
+}
+
+#[cfg(windows)]
+fn same_existing(a: &Path, b: &Path, _ma: &std::fs::Metadata, _mb: &std::fs::Metadata) -> bool {
+    matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(ca), Ok(cb)) if ca == cb)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn same_existing(a: &Path, b: &Path, _ma: &std::fs::Metadata, _mb: &std::fs::Metadata) -> bool {
+    a == b
 }
 
 #[cfg(test)]
