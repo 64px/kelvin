@@ -1,0 +1,12 @@
+S3a	Plugin consent, trust and sandbox edges	Sonnet 5.5	L	none	7	2	A project plugin cannot grant itself permissions or run unasked; reach permissions need a hash-bound trust; the agent scaffold cannot write into the user folder
+S3b	IPC API server: connections, tabs, size, timeouts and panics	Ember 1.1	L	none	6	3	One client cannot stall, flood, panic or cross-wire the API server; sessions are per connection and project
+S3c	IPC API: ranges, text attributes and ids	Ember 1.1	M	S3b	3	0	Out-of-range coordinates are an error instead of a wrap; visible and ids follow KiCad
+S3d	Plugin runs: stop on time, stop on Cancel, no half-written exports	Ember 1.1	L	S3a	2	1	A runaway plugin stops at its limit or on Cancel, and a failed run leaves no stray export files
+S3e	API and SWIG plugin processes: drain, stop, never wedge the gate	Ember 1.1	M	none	3	1	Plugin child output is drained, Stop Plugin kills the tree, and the plugin gate always clears
+S3f	Attached MCP calls: cancel, ping, one reconnect	Ember 1.1	M	none	1	0	An agent waiting on the user no longer freezes the MCP server, and can be cancelled
+S4a	Argument layer and coordinate range	Ember 1.1	L	none	6	1	Lengths, points and moves are range-checked at parse and at commit, so no wrapped coordinate is stored
+S4b	Argument validation sweep	Ember 1.1	L	S4a,S4c	11	0	No as-i32 cast, silent clamp or success-for-nothing across about 60 command sites
+S4c	Design rules from the open design, and near placement	Ember 1.1	M	none	5	0	Router, via DRC, autoplace, tuning and courtyard use the open design's rules, with one unit rule for near
+S4d	Stale and false results: autoplace, net classes, fab preflight	Ember 1.1	M	S4c	4	0	Autoplace is validated before it applies, net classes follow the project, and fab preflight checks zones, graphics and stackup
+S5a	Dialog input validation	Ember 1.1	L	none	5	2	Garbage in a dialog field is an error on the field in every setup page and table, never a silent zero
+S5b	Dialog lifecycle	Ember 1.1	L	none	6	1	Cancel undoes only the dialog's own steps, OK closes only after a successful apply, confirmations queue, modeless dialogs let canvas keys through

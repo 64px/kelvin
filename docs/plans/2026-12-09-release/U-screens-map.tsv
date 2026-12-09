@@ -1,0 +1,205 @@
+theme	UIT-01	Dialogs are fixed-size boxes: they overflow the window, clip their footer and middle rows, or sit half empty	U1a	
+theme	UIT-02	181 scenes are byte-identical to another scene: the harness never staged the state the scene name promises	by scene: O2b,U0b,U0d,U0e	
+theme	UIT-03	The same result is announced two or three times (toast, History pill, status bar, dialog report) and the toast outlives or precedes the acti	W4A	another writer owns it by outcome; the themed finding ids are not all literal in that package; findings owned elsewhere: W4B(UI-b4-07)
+theme	UIT-04	Panels, cards and pills float over the canvas instead of docking, and Gerber and 3D never reserve room for their side panels	W3A	another writer owns it by outcome; the themed finding ids are not all literal in that package; findings owned elsewhere: W4A(UI-b3-05) W1A(UI-b4-12)
+theme	UIT-05	Text is cut with an ellipsis and nothing reveals it: no tooltip, wrap or resize	U2a	findings owned elsewhere: W4A(UI-b2-53) W3B(UI-b2-90)
+theme	UIT-06	Paths are typed, absolute and truncated, with no picker, and the home directory leaks into titles and fields	U2a	
+theme	UIT-07	Primary buttons stay enabled when there is nothing to do, over a visible error, or on zero defaults	U1a	
+theme	UIT-08	Placement previews and carried ghosts are invisible, hair-thin, stale, or cover the sheet	U4a	findings owned elsewhere: W4A(UI-b7-13)
+theme	UIT-09	Engine identifiers, UUIDs, snake_case keys and internal codes appear as labels	U3c	findings owned elsewhere: U4g(UI-b5-19) U4i(UI-b5-54)
+theme	UIT-10	The audit machine leaks into product states: no ngspice, partial 3D models, no Git repo, locked output folder	U0c	findings owned elsewhere: U0b(UI-b3-44,UI-b3-45)
+theme	UIT-11	Hover, selected, active, disabled, read-only and edited are separated by 3 percent alpha steps, so states cannot be told apart	U2b	
+theme	UIT-12	Dark theme: primary buttons turn pale blue, selection washes vanish, canvases sink to near-black	U5	
+theme	UIT-13	Canvas text collides with graphics: fields drawn through bodies, net names inside copper, hidden fields shown	U4b	
+theme	UIT-14	Board and Schematic Setup are 25-page dialogs without search, with empty pages and cramped tables	U4k1	
+theme	UIT-15	Scrolling lists and tables give no cue that more rows exist: no scrollbar at rest, rows cut mid-line, no count or position	U2d	
+theme	UIT-16	The inspector is a fixed 296 pt column: labels and values truncate and cannot be widened	W3A	another writer owns it by outcome; the themed finding ids are not all literal in that package
+theme	UIT-17	Active modes are never named on screen: highlight, XOR, sketch, flip, opacity, zone mesh, rule-area hatch	U2g	findings owned elsewhere: Dropped:U2g(UI-b5-50)
+theme	UIT-18	Staged states exist but the picture shows nothing of them (not byte-identical, state invisible)	by scene: U0d,U0e	
+theme	UIT-19	A modal dialog and the docked inspector edit the same object at once	U1e	
+theme	UIT-20	Preferences pages are misfiled, duplicated and unnamed	U4l	
+theme	UIT-21	Fit-to-view ignores text and fields, so previews and edge-on views are cropped or tiny	U4b	
+theme	UIT-22	Toolbars are icon-only and menus hide behind a "…" overflow	U2h	
+theme	UIT-23	Checkboxes, radios and switches are drawn by hand in a dozen places, and a radio is a round check mark	U2c	findings owned elsewhere: O3b(UI-b6-03)
+theme	UIT-24	Menus and popovers open off-screen, far from the click, or over the thing they act on	U2h	findings owned elsewhere: W3B(UI-b2-107)
+theme	UIT-25	A dialog opens over a dialog, giving two OK/Cancel pairs and two Escape targets	U1d	
+theme	UIT-26	Point-editor handles are a few pixels and construction geometry overwhelms the edited shape	U4a	
+theme	UIT-27	Confirm dialogs flip button order and default, make the destructive choice the black primary, and use inconsistent icons	U2e	findings owned elsewhere: O2a(UI-b6-06)
+theme	UIT-28	Errors land in the footer instead of at the field, and some are wrong	U1a	
+theme	UIT-29	Errors print raw OS, engine or driver text with no cause and no next step	U3c	findings owned elsewhere: U4n(UI-b0-08,UI-b5-57) U4g(UI-b4-31) U4l(UI-b5-41) U4m(UI-b5-52)
+theme	UIT-30	Destructive buttons sit beside routine ones at equal weight	U2e	
+theme	UIT-31	Long work shows no progress, count or cancel	U2g	findings owned elsewhere: R0b(UI-b1-53)
+theme	UIT-32	The Checks panel counts and verdicts disagree with each other	W3B	another writer owns it by outcome; the themed finding ids are not all literal in that package
+theme	UIT-33	Multi-selection inspector is a wall of "Mixed" and the mixed-value sentinel has three spellings	U4c3	
+theme	UIT-34	Escaped net names ("/VPP{slash}MCLR") reach labels, titles and panels	U2f	
+theme	UIT-35	Ghosted and selection-dimmed boards collapse to near-white or near-black mud	U5	
+theme	UIT-36	Grid and origin settings live on four surfaces and contradict each other	U4l	
+theme	UIT-37	Two scenes fail to render	U0a	
+theme	UIT-38	The "orphan capsule" is the P3 ZIF lever of the demo board, not a UI artefact	U0a	findings owned elsewhere: W1A(UI-b0-02,UI-b2-01,UI-b2-94,UI-b5-02) Dropped:U0a(UI-b1-37,UI-b2-62,UI-b7-32)
+theme	UIT-39	Canvas hint pills repeat the status bar, cover geometry, and every draw tool opens with "0.381 mm ·"	W4A	another writer owns it by outcome; the themed finding ids are not all literal in that package
+theme	UIT-40	Numbers speak several dialects: 2 to 6 decimals, mixed units, no unit in the field	U2f	
+theme	UIT-41	The top strip is three independent pills with no title bar: traffic lights misaligned, no drag region, right pill clipped at 960 pt and igno	W1A	another writer owns it by outcome; the themed finding ids are not all literal in that package
+theme	UIT-42	Every dialog header carries an "Esc" keycap instead of a close button	U1a	
+theme	UIT-43	Dialog footers report "N changed" in the past tense before anything is applied	U1a	
+theme	UIT-44	Disabled controls and empty pages give no reason	U2b	
+theme	UIT-45	Shortcut text uses "Ctrl", "Alt" and "Cmd+" words in places and glyph keycaps in others	U3d	findings owned elsewhere: U3b(UI-b3-59)
+theme	UIT-46	Context menus are 30-item dumps, repeat toolbar choices and bury zoom and grid in fixed lists	U2h	
+theme	UIT-47	Scenes are staged at absurd zoom levels (500 to 3,300 percent) and judged as if that were the product	by scene: U0e	
+theme	UIT-48	Dialog titles never name the object being edited, and several dialogs open on blank names	U1a	
+theme	UIT-49	Report tabs show All/Errors/Warnings/Actions/Infos even when every count is zero	U1a	
+theme	UIT-50	Muted grey is used for values and result text, not only labels	U2b	
+theme	UIT-51	No scene stages an empty board, schematic or symbol, a large board, a long project name or a scale-2 display	U0a	
+single	UI-b0-11	Produce PCB dialog shows literal "%s" placeholders	U4m	
+single	UI-b0-16	Schematic bounding boxes render as grey blobs	U4d	
+single	UI-b0-17	Board bounding boxes run off the top and under panels	U4c3	
+single	UI-b0-20	Split panes have mismatched zooms and one-sided chrome	W3A	literal claim in the other writer's package
+single	UI-b0-24	Layers panel explains none of its numbers	U4c3	
+single	UI-b0-26	Colour picker is a foreign (wx-style) dialog with unlabelled preview	U4c3	
+single	UI-b0-28	German locale is half-translated	U4o	
+single	UI-b0-42	Create Array dialogs cover the board and preview nothing	U4c1	
+single	UI-b0-47	Update notice has no action	U4o	
+single	UI-b0-48	Layer presets blank the board without saying so, and order differs per surface	U4c3	
+single	UI-b1-03	Zone Manager preview is a useless tiny diagram	U4c3	
+single	UI-b1-05	Footprint Associations has Close and Cancel doing the same thing, swapped sides	U4f	
+single	UI-b1-10	Find bar is cramped, cryptic, and hides scope in a "More" expander	U4c3	
+single	UI-b1-12	Get and Move Footprint chips overflow the reference prefix logic	U4c3	
+single	UI-b1-18	Entering a board group leaves a banner over the board and an empty inspector	U4c3	
+single	UI-b1-19	Footprint Wizard has two footers and nonsense parameter labels	U4f	
+single	UI-b1-25	Assign Netclass defaults a data net to Power and dead-ends at Setup	U4c3	
+single	UI-b1-28	Migrate Buses uses cryptic chips and a singular button for a table	U4d	
+single	UI-b1-35	Collapsed panels reduce to a cryptic layer pill	W3A	
+single	UI-b1-36	KiCad colour schemes make text unreadable (classic green especially)	U4c3	
+single	UI-b1-38	Old-skool via colour on makes pads blank white holes	U4c3	
+single	UI-b1-40	Python console scene has no console — only an apology toast	U4n	
+single	UI-b1-45	Move courtyard conflict floods the screen red with no resolution affordance	U4c1	
+single	UI-b1-46	Craft guides: magenta line spans the board, label is a tiny pill	U4c2	
+single	UI-b1-48	Ratsnest lines are hair-thin grey and the move scene carries a Delete toast	U4c1	
+single	UI-b1-54	Track sizes popover contradicts itself: header, field and tooltip give three widths	U4c2	
+single	UI-b1-55	Layer-pair popover: two check lists side by side with different meanings	U4c2	
+single	UI-b1-57	Characteristics and stackup tables overflow the board and overlap tracks	U4c1	
+single	UI-b1-59	Placed barcode defaults to a 40 by 40 mm QR covering the board centre	U4c1	
+single	UI-b1-63	Highlighted nets are not visibly highlighted	U4c2	
+single	UI-b2-05	Duplicate copy is clipped off the board edge with no warning	U4c1	
+single	UI-b2-07	Re-hatch result covers components with no feedback at all	U4c1	
+single	UI-b2-09	Offset dialog fields float far from their labels; Esc chip unexplained	U4c1	
+single	UI-b2-10	Microwave line preview has no length or clearance readout	U4c2	
+single	UI-b2-11	Microwave gap inspector shows REF** at 0,0 with unexplained orange toggles	U4c2	
+single	UI-b2-14	Error toast numbers contradict the inspector and offer no recovery	U4c1	
+single	UI-b2-15	Selected table is a board-wide red outline; cells are indistinguishable	U4d	
+single	UI-b2-25	Inspector title text overlaps itself in the text box editor	U4f	
+single	UI-b2-26	Dimension editor: units say Inches while every number is mm, and text collides with value	U4f	
+single	UI-b2-28	Footprint text table is drawn off-screen below the viewport	U4f	
+single	UI-b2-30	Paper-size buttons wrap raggedly; preview title block is illegible red scribble	U4d	
+single	UI-b2-33	Microwave polygon dialog help text is truncated mid-sentence; At field format is code-like	U4c2	
+single	UI-b2-37	Import dialog section labels float far from fields; dropdown is a detached chevron button	U4c1	
+single	UI-b2-39	"Place at position" reveals unexplained magic X/Y defaults and shifts the whole dialog	U4c1	
+single	UI-b2-42	Committed table is a small thick black grid stamped over components; inspector duplicates Position and Start	U4c1	
+single	UI-b2-56	Via tools run on the F.Silkscreen layer (black square in status bar) instead of copper	U4c1	
+single	UI-b2-65	Committed aligned dimension: black diagonal slashes the board, its value hides under the next tooltip	U4c1	
+single	UI-b2-67	Committed graphic polygon is a solid black opaque blob hiding the board	U4c1	
+single	UI-b2-68	Zone tool starts with "no net" and never asks for one — a netless zone can be drawn to completion	U4c1	
+single	UI-b2-69	Netless zone commits happily and restarts with the same warning as a hint	U4c1	
+single	UI-b2-70	Tune hover: hint floats in empty space, hovered track does not visibly answer	W4A	literal claim in the other writer's package
+single	UI-b2-71	Tune length readout chip is detached from the meander it measures	U4c2	
+single	UI-b2-72	Tune commit toast length (135.246 mm) matches no preview the user saw here (101.684 mm)	U4c2	
+single	UI-b2-74	"169 items changed" for tuning one track — bulk-change count with no breakdown	U4c2	
+single	UI-b2-75	Rule-area preview is pixel-identical in style to the zone preview	U4c1	
+single	UI-b2-76	Inspector layer (bottom_layer) contradicts the status-bar layer chip (top_layer)	U4c2	
+single	UI-b2-78	Target length/delay defaults (50 mm / 750 ps) appear with no derivation or warning	U4c2	
+single	UI-b2-81	3D preview: model sits on a cropped board fragment with an unexplained gizmo	U4f	
+single	UI-b2-85	Pair tuning chip does not say whether 35.996 mm is per-track or pair total	U4c2	
+single	UI-b2-86	Skew preview chip reads "0.000 mm tuned" while a skew bump is visibly being added	U4c2	
+single	UI-b2-87	Zone/rule-area settings dialogs open mid-draw; required Net/Name fields look disabled while empty	U4c1	
+single	UI-b2-92	Compare Symbol lives nested inside the Checks card; identical symbols show no diff; caption illegible	U4j	
+single	UI-b2-93	Compare Footprint: slider and segmented control disagree; board/library labels collide into mush	U4j	
+single	UI-b2-103	Inspect-violation staging shows the DRC list with no inspection detail and no selected row	W3B	
+single	UI-b2-105	Compare summary: recovery action "Manage Footprint Libraries" is styled as body text; library item name breaks mid-token	W3B	
+single	UI-b2-109	Palette mode syntax (> / @ #) is footer-only trivia; an "Engine command" sits in Recent	U4o	
+single	UI-b2-110	Palette engine rows: blank shortcut column and "Item(s)" naming	U4o	
+single	UI-b2-117	"Copled…" — misspelled transient button label in About Version	U4o	
+single	UI-b2-118	Hotkey List: ten buttons in two rows, two "defaults" actions, descriptions truncated and ungrammatical	U4l	
+single	UI-b2-122	Changed-binding asterisk "*" has no legend	U4l	
+single	UI-b2-128	Symbol Unit submenu: letters A–D "already placed" with check only on A; inspector says Unit 1	U4d	
+single	UI-b3-01	Probe shows a pin but never the answer	U4i	
+single	UI-b3-03	Editors open mostly empty, with the work clipped at the edges	U4e	
+single	UI-b3-10	Library shape inspector fields have no names a user can parse	U4e	
+single	UI-b3-11	Color settings screens show no colors and no preview	U4e	
+single	UI-b3-13	New-symbol dialogs hide their one required choice	U4e	
+single	UI-b3-14	Update-from-PCB presents a blank page and a thumbnail board	Dropped:U4d	
+single	UI-b3-15	Rescue and remap report success as a toast over the wrong editor	U4e	
+single	UI-b3-16	Select-connection dialog: the only clear action is Cancel	U4d	
+single	UI-b3-24	Two palettes overlap and search ignores the query	U4o	
+single	UI-b3-34	Symbol inspector pin rows show dashes instead of pin names	U4e	
+single	UI-b3-37	Board Setup footer: import action reads as a label, OK/Cancel order is fine but lonely	U4k1	
+single	UI-b3-52	Calculator takes over the window and strands its empty controls	U4o	
+single	UI-b3-53	Clone form: staged credentials, unreachable primary at small sizes	U4o	
+single	UI-b3-55	Empty states: one good, one cryptic	O3c	literal claim in the other writer's package
+single	UI-b3-56	Simulation marking renders as grey ghost squares	U4d	
+single	UI-b4-08	Design-block flow fails before it starts	U4d	
+single	UI-b4-10	A thick red diagonal line crosses drag scenes unexplained	U4d	
+single	UI-b4-13	Unfold changes tool and words mid-task	U4d	
+single	UI-b4-21	Synchronize dialog columns misalign; template words unexplained	U4d	
+single	UI-b4-26	3D appearance controls overflow and carry three names	U4h	
+single	UI-b4-29	Export 3D dialog omits the destination and button says OK	U4h	
+single	UI-b4-30	Gerber measure draws a line but reports no distance	U4g	
+single	UI-b4-34	Gerber crosshair spans the entire window	U4g	
+single	UI-b4-35	Duplicate palette rows and three-dot menus	U4h	
+single	UI-b5-04	Sketch-all draws every layer as thin red/blue outlines until nothing is legible	U4g	
+single	UI-b5-06	"Layer 21 cleared" toast uses an internal layer number and covers the board corner	W4B	literal claim in the other writer's package
+single	UI-b5-07	Undoing a Gerber clear gives no visible confirmation	U4g	
+single	UI-b5-07x	(extends UI-b5-07) Undoing clear-all also gives no confirmation	U4g	
+single	UI-b5-11	A4/A3 pages carry a blank, illegible KiCad title block	U4g	
+single	UI-b5-13	Empty-Gerber call to action uses "(s)" placeholder wording	O3c	literal claim in the other writer's package
+single	UI-b5-17	KiCad-colours mode blacks out the canvas, explains itself only in a fading toast, and spells "colours"	U4g	
+single	UI-b5-27	Footprint field defaults bury the choice in three 18-chip layer grids with cryptic patterns	U4l	
+single	UI-b5-30	Field-name rows are edited by four unlabeled icon glyphs (+ ↑ ↓ trash)	U4l	
+single	UI-b5-31	Data Sources page shows sample-like entries in an oversized empty grey box and offers no controls	U4l	
+single	UI-b5-32	Sheet border/background "colors" are blank white squares that look broken	U4l	
+single	UI-b5-33	"Default font" is a text field with no picker, and "OP voltages" is unexplained jargon	U4l	
+single	UI-b5-38	"Library nickname prefix PCM_" and the two update checks are never explained	U4l	
+single	UI-b5-49	3D color/lighting controls are lone swatches and unexplained angles; the swatch scene shows no picker at all	U4l	
+single	UI-b5-58	Image Converter: empty state enables size fields, footprint scene clips its left pane, greyscale tab shows the negative	U4m	
+single	UI-b5-60	Jobset destination dialogs: error-on-open, static Format, blind relative-path prompt, differing job defaults	U4m	
+single	UI-b5-61	Job-settings dialogs duplicate the behind-panel under different names and disagree on variables/units	U4m	
+single	UI-b5-62	Render job settings: axis order unstated, bare intensity/zoom numbers, empty output file unflagged	U4m	
+single	UI-b5-63	Start wizard: KiCad-branded preview art, identical 9.0/10.0 import summaries, Skip vs Next ambiguity	O2a	literal claim in the other writer's package
+single	UI-b5-64	Agents step pre-checks both agents, i.e. pre-consents to writing their config files	O3b	literal claim in the other writer's package
+single	UI-b6-01	Wizard footer contradicts itself: Skip, Back and a counting primary button	O2a	literal claim in the other writer's package
+single	UI-b6-02	Conflict row offers "Replace" with no consequence and no diff	O3b	literal claim in the other writer's package
+single	UI-b6-04	"Show files" reveals a second, divergent agent list with no actions	O3b	literal claim in the other writer's package
+single	UI-b6-05	Start cards: equal-looking cards with unequal affordance, dead space in two of three	O2a	literal claim in the other writer's package
+single	UI-b6-07	Intro appearance cards: preview boards are illegible, "KiCad" branding inside a Kelvin welcome	O2a	literal claim in the other writer's package
+single	UI-b6-08	Project-manager screen behind support popover: three stacked empty explanations	Dropped:onboarding	
+single	UI-b6-09	Support popover interrupts creation and covers the form's bottom-right	Dropped:onboarding	
+single	UI-b6-10	Remote symbols dialog: two providers expanded at once, status text right-aligned far from its row	U4n	
+single	UI-b6-18	Assign Footprints: seven actions in the header, three save paths in the footer, no primary hierarchy	U4f	
+single	UI-b6-22	Assigned state is visually identical to unassigned, and "0 changed" contradicts the scene name	U4f	
+single	UI-b6-25	Docked vs expanded simulator are two different layouts with the same controls in different places; "Expand"/"Dock" + Esc chip	U4i	
+single	UI-b6-28	Probe/tune hint pills are clipped by the docked panel; tune rows use three different control idioms	U4i	
+single	UI-b6-32	Measurements: "not run yet" rows and a Format editor with unlabeled range letters	U4i	
+single	UI-b6-34	kiway-lib-edit: symbol editor opens on a huge empty canvas with a 300px tree and no toolbar	U4e	
+single	UI-b6-36	Symbol Fields Table: left configuration column is cramped, right-aligned grey headers, Esc-only dismissal in title	U4e	
+single	UI-b6-37	Fields table filter placeholder doubles as instruction, and the focused field's caret clips its first letter	U4e	
+single	UI-b6-38	Grouped vs Default presets render identically; Group symbols checkbox contradicts the Preset list	U4e	
+single	UI-b6-39	Inherited scene adds a DNP column but shows no inheritance origin; History pill overlaps the window footer	W4A	literal claim in the other writer's package
+single	UI-b6-41	Fields export: TSV keeps a .csv filename; field-delimiter glyph renders as "J"; preview columns mislead	U4e	
+single	UI-b6-42	Fields filter/edit/edited/none: filter good, edit loses place, empty state lacks the button it describes	U4e	
+single	UI-b6-46	Plot Board layer grid: Edge.Cuts unchecked by default, divider "required" wording, unexplained ^v on auxiliary layers	U4m	
+single	UI-b6-47	Print Custom scale field appears at the clipped bottom edge with no unit	U4m	
+single	UI-b6-56	Drill/placement/export dialogs share one template with format-specific leftovers	U4m	
+single	UI-b6-57	Export format details: type names leak ("IJPEG", "AP214IS", "GenCAD 1.5"), units default silently to mm	U4m	
+single	UI-b6-65	Reorder confirm: plain-text rows with floating up/down glyphs at right, no drag affordance	U2e	
+single	UI-b6-66	HTML message confirm: inline link styled as a button that opens a save sheet; message is placeholder lorem	U2e	
+single	UI-b6-74	Overlay illustrations: lavender dimension lines nearly invisible; Conditions/Add-condition clipped by footer in half the overlays	U4k2	
+single	UI-b7-04	Constraint values are unlabeled floating zeros, unit outside the field	U4k2	
+single	UI-b7-11	Field Layer dropdown lists copper layers only	U4f	
+single	UI-b7-24	Custom rule is a raw S-expression box with no help or validation	U4k2	
+single	UI-b7-25	Symbol Checker lists warnings with no severity, link or fix	U4e	
+single	UI-b7-27	Symbol Properties uses cryptic letter controls and shifting columns	U4e	
+single	UI-b7-28	Router settings controls are indented and the dialog reflows by mode	U4c2	
+cross-cutting	UI-X-01	Radio buttons are drawn as a round orange check mark, the same control as a checkbox	U2c	
+cross-cutting	UI-X-02	Gerber and 3D side panels cover the board instead of resizing the canvas	W3A	
+cross-cutting	UI-X-03	Every boolean in a command dialog is a switch plus the word "On" or "Off"	U2c	
+cross-cutting	UI-X-04	Dialog titles never name the object: Footprint Properties for C1, Table Properties, Pad Properties	U1a	
+cross-cutting	UI-X-05	Windows and Linux window chrome is not reserved: the search pill sits where the caption buttons are	W1A	
+cross-cutting	UI-X-06	The audit never saw a blank board, schematic or symbol, a large board, or scale 2 except for 30 scenes	U0a	
