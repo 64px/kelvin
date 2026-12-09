@@ -4,9 +4,7 @@ use super::super::{State, View};
 use super::Target;
 
 fn schematic_symbol_selected(s: &State) -> bool {
-    s.selected
-        .iter()
-        .any(|id| s.doc.components.iter().any(|component| component.symbols.iter().any(|symbol| symbol.id == *id)))
+    s.selected.iter().any(|id| s.doc.components.iter().any(|component| component.symbols.iter().any(|symbol| symbol.id == *id)))
 }
 
 fn has_elements(s: &State) -> bool {
