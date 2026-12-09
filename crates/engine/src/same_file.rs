@@ -23,11 +23,6 @@ fn same_existing(a: &Path, b: &Path, _ma: &std::fs::Metadata, _mb: &std::fs::Met
     matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(ca), Ok(cb)) if ca == cb)
 }
 
-#[cfg(not(any(unix, windows)))]
-fn same_existing(a: &Path, b: &Path, _ma: &std::fs::Metadata, _mb: &std::fs::Metadata) -> bool {
-    a == b
-}
-
 #[cfg(test)]
 mod tests {
     #[test]

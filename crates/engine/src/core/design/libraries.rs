@@ -225,9 +225,10 @@ fn restyle_to_target(target: &Path) -> std::io::Result<bool> {
     let Some(want) = target.file_name() else { return Ok(false) };
     let dir = target.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let Ok(entries) = std::fs::read_dir(dir) else { return Ok(false) };
+    let lower = want.to_string_lossy().to_lowercase();
     let Some(stored) = entries
         .filter_map(Result::ok)
-        .find(|entry| entry.file_name() != want && crate::same_file_on_disk(&entry.path(), target))
+        .find(|entry| entry.file_name() != want && entry.file_name().to_string_lossy().to_lowercase() == lower && crate::same_file_on_disk(&entry.path(), target))
     else {
         return Ok(false);
     };
