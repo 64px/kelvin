@@ -8,7 +8,7 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 
 | Package | Builder | Level | After | State | Lane / branch / batch |
 | --- | --- | --- | --- | --- | --- |
-| A2b | Ember | 1 | none | sent back once (review) | `t3/a2b` (`702303bab` first pass), thread `…command%3Amcp%3A66a814e9-…%3Aa2-lane-a2b-1` |
+| A2b | Ember | 1 | none | batch 1 handed over | `t3/a2b` (`b6defdace`), thread `…command%3Amcp%3A66a814e9-…%3Aa2-lane-a2b-1` |
 | A2a | lead | 2 | A1a in v02 | reading code | |
 | A3e | Ember | 2 | A1a in v02 | waits | |
 | A3a | Ember | 3 | A2a | todo | |
@@ -33,4 +33,4 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 
 ## Open
 
-- A2b send-back (2026-12-09): multi-glob `find` capped at 50 per glob; `add_track {net}` refused a pad-name start; waypoint route dropped `net`, `layer`; 6-digit handles in check replies; AX-15 test restated code; step 12 not measured (the lead gave a bad `kicad-cli` path: use `/opt/homebrew/bin/kicad-cli`).
+- For lead A-1 (from A2b step 12, `bench-agent.md` does not exist yet): `kicad-cli` 10.0.7 on `pic_programmer` gives 41 `lib_footprint_issues` and 44 `footprint_link_issues` with an empty config home, 0 and 0 with the stock global tables; Kelvin gives the same. The audit's library warnings came from the grading environment.

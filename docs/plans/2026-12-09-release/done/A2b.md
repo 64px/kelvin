@@ -16,4 +16,4 @@ Ran (final): plugins full "117 passed" (2 sugar unit tests deleted), ax full "70
 Scenes rendered and judged: none (no app or render change)
 Deviations from the package: step 5 done before A2a merges per lead instruction (script_of only); step 10 guard board-side only, align-to-grid example writes "Nnm"; step 11 resolve maps shown net argument to raw; step 12 first round used the lead fallback, settled by measurement in review round
 Unsure about: sugar net check attributes added tracks by start point, so two add_track calls in one apply with the same start point could cross-check; waypoint routes refuse mode even when it names the default walkaround
-Lead's verdict: sent back once (review above), pending lead re-review
+Lead's verdict: sent back once for the seven items above; accepted in A-2 batch 1. Fixed by the lead: a multi-name find without `limit` returned every row, now 50 like a single name (test changed first, seen failing `[60,60]`, then ok)

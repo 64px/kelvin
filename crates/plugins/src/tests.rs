@@ -489,7 +489,7 @@ fn a_find_by_two_overlapping_globs_lists_each_part_once() {
     std::fs::write(&many_file, text).unwrap();
     let mut many_engine = Engine::open(&many_file).unwrap();
     let wide = value(go(&mut many_engine, r#"const found = kelvin.find({ref: ["R*", "R1"]}); return [found.length, found.matches]"#, Mode::Apply));
-    assert_eq!(wide, json!([60, 60]), "one glob matching more than the default page still counts every distinct part");
+    assert_eq!(wide, json!([50, 60]), "one glob matching more than the default page still counts every distinct part");
 }
 
 #[test]

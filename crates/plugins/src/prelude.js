@@ -275,8 +275,7 @@
       const keyOf = (row) => row.id !== undefined ? `id:${row.id}` : kind === "pad" ? `pad:${row.pad}` : `ref:${row.ref}`;
       const merged = replies.flatMap((reply) => reply.slice()).filter((row) => !seen.has(keyOf(row)) && seen.add(keyOf(row)));
       if (merged.length && merged.every((row) => typeof row.dist === "number")) merged.sort((a, b) => a.dist - b.dist);
-      const limit = typeof filter.limit === "number" && filter.limit >= 0 ? filter.limit : null;
-      const rows = limit === null ? merged : merged.slice(0, limit);
+      const rows = merged.slice(0, filter.limit ?? 50);
       return found({ kind, matches: merged.length, [plural[kind]]: rows }, kind, plural[kind]);
     }
     const reply = findOne(filter);
