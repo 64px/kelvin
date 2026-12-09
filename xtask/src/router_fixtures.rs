@@ -247,25 +247,20 @@ fn boards() -> Vec<Spec> {
     vec![hv_board(), mixed_board(), flipped_board(180), planar_board(), so8_board(), bga_board()]
 }
 
-fn net_code(spec: &Spec, net: &str) -> i32 {
-    spec.nets.iter().position(|name| *name == net).map_or(0, |at| at as i32 + 1)
-}
-
-fn pad_text(spec: &Spec, pad: &PadSpec, ids: &mut Ids) -> String {
-    let code = net_code(spec, pad.net);
+fn pad_text(pad: &PadSpec, ids: &mut Ids) -> String {
     let kind = if pad.thru { "thru_hole" } else { "smd" };
     let layers = if pad.thru { "\"*.Cu\" \"*.Mask\"" } else { "\"F.Cu\"" };
     let drill = pad.drill.map_or_else(String::new, |d| format!(" (drill {})", m(d)));
     let prop = if pad.bga { " (property pad_prop_bga)" } else { "" };
+    let net = if pad.net.is_empty() { String::new() } else { format!(" (net \"{}\")", pad.net) };
     format!(
-        "(pad \"{}\" {kind} {} (at {} {}) (size {} {}){drill} (layers {layers}) (net {code} \"{}\") (pintype \"passive\"){prop} (uuid \"{}\"))",
+        "(pad \"{}\" {kind} {} (at {} {}) (size {} {}){drill} (layers {layers}){net} (pintype \"passive\"){prop} (uuid \"{}\"))",
         pad.number,
         pad.shape,
         m(pad.dx),
         m(pad.dy),
         m(pad.w),
         m(pad.h),
-        pad.net,
         ids.next()
     )
 }
@@ -275,7 +270,7 @@ fn fp_text(spec: &Spec, f: &FpSpec, ids: &mut Ids) -> String {
     let ref_id = ids.next();
     let val_id = ids.next();
     let fp_id = ids.next();
-    let pads: Vec<String> = f.pads.iter().map(|pad| pad_text(spec, pad, ids)).collect();
+    let pads: Vec<String> = f.pads.iter().map(|pad| pad_text(pad, ids)).collect();
     format!(
         "(footprint \"{}\" (layer \"F.Cu\") (uuid \"{fp_id}\") (at {at}) (property \"Reference\" \"{}\" (at 0 0 0) (layer \"F.SilkS\") (hide yes) (uuid \"{ref_id}\") (effects (font (size 1 1) (thickness 0.15)))) (property \"Value\" \"{}\" (at 0 0 0) (layer \"F.Fab\") (hide yes) (uuid \"{val_id}\") (effects (font (size 1 1) (thickness 0.15)))) {})",
         f.lib,
@@ -323,10 +318,9 @@ fn build_text(spec: &Spec) -> String {
         items.push(fp_text(spec, f, &mut ids));
     }
     if !spec.gnd_layers.is_empty() {
-        let code = net_code(spec, "GND");
         for layer in spec.gnd_layers {
             items.push(format!(
-                "(zone (net {code}) (net_name \"GND\") (layer \"{layer}\") (uuid \"{}\") (hatch edge 0.508) (connect_pads (clearance 0.15)) (min_thickness 0.15) (filled_areas_thickness no) (fill yes (thermal_gap 0.15) (thermal_bridge_width 0.2)) (polygon (pts (xy 0 0) (xy {} 0) (xy {} {}) (xy 0 {}))))",
+                "(zone (net \"GND\") (net_name \"GND\") (layer \"{layer}\") (uuid \"{}\") (hatch edge 0.508) (connect_pads (clearance 0.15)) (min_thickness 0.15) (filled_areas_thickness no) (fill yes (thermal_gap 0.15) (thermal_bridge_width 0.2)) (polygon (pts (xy 0 0) (xy {} 0) (xy {} {}) (xy 0 {}))))",
                 ids.next(),
                 m(spec.w),
                 m(spec.w),
