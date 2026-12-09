@@ -8,7 +8,8 @@ use crate::shell::keymap::Action;
 use crate::shell::State;
 
 pub fn start(s: &mut State) {
-    if s.tools.active.is_none() && super::editing(s) {
+    if super::editing(s) {
+        super::end_active(s);
         s.tools.select.cancel();
         s.set_selection(Default::default());
         s.tools.active = Some(Active::Delete);

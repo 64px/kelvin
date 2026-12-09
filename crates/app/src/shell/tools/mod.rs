@@ -72,6 +72,8 @@ mod paste_tests;
 #[cfg(test)]
 mod carry_tests;
 #[cfg(test)]
+mod lifecycle_tests;
+#[cfg(test)]
 mod symbol_text_tests;
 pub mod pad_tool;
 mod pair_fixture;
@@ -447,6 +449,21 @@ fn on_cancel(s: &mut State) {
     let clears_net_highlight = esc_clears_net_highlight(s);
     let in_group = s.entered_group().is_some();
     match &mut s.tools.active {
+        Some(_) => cancel_variant(s),
+        None if s.tools.autoroute_run.is_some() => {
+            route::stop_autoroute(s);
+        }
+        None if s.tools.autoroute_card.is_some() => autoroute_card::close(s),
+        None if !s.selected.is_empty() => s.set_selection(Default::default()),
+        None if in_group => s.leave_group(false),
+        None if clears_net_highlight && s.sheets.as_ref().is_some_and(|x| !x.highlighted.is_empty()) => super::sch_highlight::clear(s),
+        None if clears_net_highlight => s.set_net(None),
+        None => {}
+    }
+}
+
+fn cancel_variant(s: &mut State) {
+    match &mut s.tools.active {
         Some(Active::SymbolDraw(_)) => symbol_draw::cancel(s),
         Some(Active::SheetDraw(_)) => sheet_draw::cancel(s),
         Some(Active::Measure(m)) if m.measuring() => m.cancel(),
@@ -464,16 +481,30 @@ fn on_cancel(s: &mut State) {
         Some(Active::PointEdit(_)) => point_edit::cancel(s),
         Some(Active::Probe) => probe::cancel(s),
         Some(_) => s.tools.active = None,
-        None if s.tools.autoroute_run.is_some() => {
-            route::stop_autoroute(s);
-        }
-        None if s.tools.autoroute_card.is_some() => autoroute_card::close(s),
-        None if !s.selected.is_empty() => s.set_selection(Default::default()),
-        None if in_group => s.leave_group(false),
-        None if clears_net_highlight && s.sheets.as_ref().is_some_and(|x| !x.highlighted.is_empty()) => super::sch_highlight::clear(s),
-        None if clears_net_highlight => s.set_net(None),
         None => {}
     }
+}
+
+pub fn end_active(s: &mut State) {
+    route::give_back_now(s);
+    for _ in 0..4 {
+        if s.tools.active.is_none() {
+            break;
+        }
+        cancel_variant(s);
+    }
+    s.tools.active = None;
+    close_cards(s);
+}
+
+fn close_cards(s: &mut State) {
+    via_card::close(s);
+    via_net_card::close(s);
+    break_card::close(s);
+}
+
+fn same_tool(active: &Active, wanted: &str) -> bool {
+    matches!((active, wanted), (Active::Move(_), "move") | (Active::Route(_), "route") | (Active::InspectPick(_), "inspect"))
 }
 
 fn esc_clears_net_highlight(s: &State) -> bool {
@@ -553,6 +584,7 @@ pub fn finish_interactive(s: &mut State) {
 
 pub fn start_measure(s: &mut State) {
     if matches!(s.ui.view, View::Board | View::Footprint) && !matches!(s.tools.active, Some(Active::Measure(_))) {
+        end_active(s);
         s.tools.select.cancel();
         s.tools.active = Some(Active::Measure(measure::Measure::default()));
     }
@@ -562,6 +594,7 @@ pub fn start_offset(s: &mut State) {
     if !matches!(s.ui.view, View::Board | View::Footprint) || matches!(s.tools.active, Some(Active::Measure(_))) {
         return;
     }
+    end_active(s);
     if s.shown_selection().is_empty() {
         s.toast("Interactive Offset Tool", "Select the items to offset first.", false);
         return;
@@ -795,10 +828,11 @@ fn restart_move(s: &mut State, keep_connections: bool) -> bool {
 
 pub fn start_move(s: &mut State) {
     let detaching = restart_move(s, false);
-    if s.tools.active.is_none()
+    if !s.tools.active.as_ref().is_some_and(|active| same_tool(active, "move"))
         && editing(s)
         && let Some(point) = s.ui.pointer
     {
+        end_active(s);
         s.tools.select.cancel();
         edit::start(s, point, false);
         if !detaching && s.ui.view == View::Schematic && s.ui.move_keeps_wires {
@@ -808,10 +842,11 @@ pub fn start_move(s: &mut State) {
 }
 
 pub fn start_move_individually(s: &mut State) {
-    if s.tools.active.is_none()
+    if !s.tools.active.as_ref().is_some_and(|active| same_tool(active, "move"))
         && editing(s)
         && let Some(point) = s.ui.pointer
     {
+        end_active(s);
         s.tools.select.cancel();
         edit::start_individually(s, point);
     }
@@ -1005,13 +1040,10 @@ pub fn drawing(s: &State) -> Option<SymbolDrawKind> {
 }
 
 pub fn selection_tool(s: &mut State) {
-    if moving(s) {
-        edit::cancel(s);
+    if matches!(s.tools.active, Some(Active::Pick(_))) {
+        s.tools.active = None;
     }
-    if routing(s) {
-        route::cancel(s);
-    }
-    s.tools.active = None;
+    end_active(s);
 }
 
 pub use meander::place_patterns as place_tuning_patterns;

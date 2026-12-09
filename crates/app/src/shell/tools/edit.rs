@@ -37,6 +37,7 @@ pub struct Move {
     grip: V2,
     shown: V2,
     eat_first_up: bool,
+    button_down: bool,
     patterned: bool,
     pub(super) pattern_preview: Option<super::meander::MovedPattern>,
     hover: bool,
@@ -208,6 +209,7 @@ fn begin(s: &mut State, point: [f32; 2], from_drag: bool, reference: Option<V2>)
     s.tools.active = Some(Active::Move(Move {
         grip: if s.ui.view == View::Schematic { V2::ZERO } else { origin - mouse },
         eat_first_up: !from_drag,
+        button_down: from_drag,
         hover,
         keep_connections: from_drag && s.ui.view == View::Schematic && !s.ui.eeschema.input_drag_is_move,
         ..Move::new(moving.ids, moving.handles, origin)
@@ -251,9 +253,10 @@ pub fn carry_pasted(s: &mut State, call: Call, at: V2) {
 }
 
 pub fn duplicate(s: &mut State) {
-    if s.tools.active.is_some() || !matches!(s.ui.view, View::Board | View::Footprint | View::Schematic) {
+    if s.tools.active.as_ref().is_some_and(|active| super::same_tool(active, "move")) || !matches!(s.ui.view, View::Board | View::Footprint | View::Schematic) {
         return;
     }
+    super::end_active(s);
     let originals = s.shown_selection();
     if originals.is_empty() {
         return;
@@ -322,6 +325,7 @@ impl Move {
             grip: V2::ZERO,
             shown: V2::ZERO,
             eat_first_up: false,
+            button_down: false,
             patterned: false,
             pattern_preview: None,
             hover: false,
@@ -585,13 +589,22 @@ pub(super) fn refresh_shades(s: &mut State) {
 
 pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
     match d.phase {
-        Phase::Down => {}
+        Phase::Down => {
+            if let Some(Active::Move(m)) = &mut s.tools.active {
+                m.button_down = true;
+            }
+        }
         Phase::Move => {
             moved(s, [d.x, d.y], mods);
         }
-        Phase::Up if d.cancelled() => {}
+        Phase::Up if d.cancelled() => {
+            if matches!(&s.tools.active, Some(Active::Move(m)) if m.button_down) {
+                cancel(s);
+            }
+        }
         Phase::Up => {
             let Some(Active::Move(m)) = &mut s.tools.active else { return };
+            m.button_down = false;
             if m.eat_first_up {
                 m.eat_first_up = false;
                 return;
