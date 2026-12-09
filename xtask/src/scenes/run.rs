@@ -330,7 +330,7 @@ pub fn run(args: &[&str]) -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             },
-            "--out" => out_dir = rest.next().map(PathBuf::from),
+            "--out" => out_dir = rest.next().map(|value| PathBuf::from(*value)),
             "--allow-skip" => allow_skip = true,
             _ => {
                 eprintln!(
@@ -508,7 +508,7 @@ pub fn run(args: &[&str]) -> ExitCode {
                     }
                     let mut kinds = vec!["main".to_string()];
                     for extra in EXTRAS {
-                        if rule.extras.contains(*extra) {
+                        if rule.extras.contains(extra) {
                             kinds.push((*extra).to_string());
                         }
                     }
