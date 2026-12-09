@@ -69,8 +69,14 @@ impl HandleIndex {
     pub(super) fn lookup_in(&self, text: &str) -> Result<Option<Kiid>, AxError> {
         let Some(digits) = wanted(text) else { return Ok(None) };
         let probe = digits.trim_start_matches('0');
-        let start = self.keys.partition_point(|(candidate, _)| candidate.as_str() < probe);
-        let end = self.keys.partition_point(|(candidate, _)| candidate.as_str() < probe || candidate.starts_with(probe));
+        let (start, end) = if probe.is_empty() {
+            (0, self.keys.partition_point(|(candidate, _)| candidate.is_empty()))
+        } else {
+            (
+                self.keys.partition_point(|(candidate, _)| candidate.as_str() < probe),
+                self.keys.partition_point(|(candidate, _)| candidate.as_str() < probe || candidate.starts_with(probe)),
+            )
+        };
         let mut found: Vec<Kiid> = self.keys[start..end].iter().map(|(_, uuid)| *uuid).collect();
         if digits.len() == 32 {
             found.retain(|uuid| full_hex(*uuid).starts_with(&digits));

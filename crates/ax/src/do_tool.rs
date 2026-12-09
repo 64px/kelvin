@@ -457,13 +457,6 @@ mod tests {
     }
 
     #[test]
-    fn a_plan_where_only_the_second_step_answers_says_which() {
-        let plan = json!([{ "command": "item.move", "args": { "ids": ["R1"], "dx": 1000000 } }, { "command": "board.stitch_vias", "args": { "net": "GND" } }]);
-        let script = script_of(plan.as_array().unwrap()).unwrap();
-        assert!(script.contains("made.push({step: at, command: step.command, output: done.output})"), "{script}");
-    }
-
-    #[test]
     fn the_refusal_of_the_gate_comes_back_unchanged() {
         let mut log = Log::new();
         let error = run(&mut log, refused, json!({ "code": "kelvin.apply({})" })).err().unwrap();

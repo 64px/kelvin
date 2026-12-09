@@ -133,20 +133,7 @@ fn whole_length(value: &Value, name: &str, guard: bool) -> Result<Value, AxError
             }
         }
         Value::String(text) if text.trim().parse::<f64>().is_ok() => Err(AxError::argument(name, format!("{text:?} has no unit"), in_mm(text.trim()))),
-        Value::Array(items) => {
-            if guard && items.len() == 2 {
-                let pair: Vec<Option<i64>> = items.iter().map(|item| item.as_i64().or_else(|| item.as_f64().filter(|float| float.fract() == 0.0).map(|float| float as i64))).collect();
-                if let [Some(x), Some(y)] = pair.as_slice()
-                    && *x != 0
-                    && *y != 0
-                    && x.abs() < 1000
-                    && y.abs() < 1000
-                {
-                    return Err(under_micrometre(*x));
-                }
-            }
-            items.iter().map(|item| whole_length(item, name, guard)).collect::<Result<Vec<_>, _>>().map(Value::Array)
-        }
+        Value::Array(items) => items.iter().map(|item| whole_length(item, name, guard)).collect::<Result<Vec<_>, _>>().map(Value::Array),
         _ => Ok(value.clone()),
     }
 }

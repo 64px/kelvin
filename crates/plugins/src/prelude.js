@@ -269,11 +269,7 @@
     for (const name of ["ref", "net", "value"]) {
       const many = Array.isArray(filter[name]) ? filter[name] : name === "ref" && typeof filter[name] === "string" && filter[name].includes(",") ? filter[name].split(",").map((part) => part.trim()).filter(Boolean) : null;
       if (!many) continue;
-      const replies = many.map((one) => {
-        const sub = { ...filter, [name]: one };
-        delete sub.limit;
-        return find(sub);
-      });
+      const replies = many.map((one) => find({ ...filter, [name]: one, limit: 1000000000 }));
       const kind = filter.kind ?? "part";
       const seen = new Set();
       const keyOf = (row) => row.id !== undefined ? `id:${row.id}` : kind === "pad" ? `pad:${row.pad}` : `ref:${row.ref}`;

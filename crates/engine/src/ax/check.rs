@@ -230,6 +230,7 @@ pub struct CheckJob {
     slots: Arc<Slots>,
     drafted: bool,
     identity: Option<Option<String>>,
+    handles: Arc<super::handles::HandleIndex>,
     library_checks: Option<String>,
     unmatched_parity: Option<&'static str>,
     saved: Option<SavedCheck>,
@@ -314,7 +315,8 @@ impl Ax<'_> {
         };
         let identity = args.identities.then(|| super::saved::identity(self.engine));
         let saved = args.saved.then(|| SavedCheck::of(self.engine, args));
-        Ok(CheckJob { saved, library_checks: Some(library_line(self.engine)), unmatched_parity, identity, run, per_rule, scope: scope_text(&scope, args.erc), scope_args, revision: self.engine.revision(), names: self.names.clone(), slots: self.engine.ax_cache.0.clone(), drafted: self.engine.drafting() })
+        let handles = self.engine.ax_cache.0.handles.get(self.engine.revision(), || super::handles::HandleIndex::build(self.engine));
+        Ok(CheckJob { saved, handles, library_checks: Some(library_line(self.engine)), unmatched_parity, identity, run, per_rule, scope: scope_text(&scope, args.erc), scope_args, revision: self.engine.revision(), names: self.names.clone(), slots: self.engine.ax_cache.0.clone(), drafted: self.engine.drafting() })
     }
 
     pub(super) fn scene_input(&self) -> Result<Input, AxError> {
@@ -378,7 +380,7 @@ impl CheckJob {
 
     pub fn run_aside(self) -> Report {
         let started = Instant::now();
-        let CheckJob { run, per_rule, scope, scope_args, revision, names, slots, drafted, identity, unmatched_parity, saved, library_checks } = self;
+        let CheckJob { run, per_rule, scope, scope_args, revision, names, slots, drafted, identity, handles, unmatched_parity, saved, library_checks } = self;
         if let Some(saved) = saved {
             let mut report = saved.report(&slots.baselines);
             report.library_checks = library_checks;
@@ -401,7 +403,7 @@ impl CheckJob {
             }
             Run::Erc(loaded) => (Checked::Erc, erc_run(&loaded), HashSet::new()),
         };
-        let mut report = report(check, scope, revision, found, &capped, per_rule, &names, identity.is_some(), started);
+        let mut report = report(check, scope, revision, found, &capped, per_rule, &names, &handles, identity.is_some(), started);
         report.library_checks = library_checks;
         let identities = identity.is_some();
         report.project = identity.flatten();
@@ -567,7 +569,7 @@ fn scope_text(scope: &Scope, erc: bool) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn report(check: Checked, scope: String, revision: u64, mut found: Vec<Found>, capped: &HashSet<&'static str>, per_rule: usize, names: &Names, identities: bool, started: Instant) -> Report {
+fn report(check: Checked, scope: String, revision: u64, mut found: Vec<Found>, capped: &HashSet<&'static str>, per_rule: usize, names: &Names, handles: &super::handles::HandleIndex, identities: bool, started: Instant) -> Report {
     let count = |severity: i32| found.iter().filter(|f| f.severity & severity != 0).count();
     let (errors, warnings) = (count(RPT_SEVERITY_ERROR), count(RPT_SEVERITY_WARNING));
     let mut codes: Vec<(&'static str, i32, usize)> = Vec::new();
@@ -608,7 +610,7 @@ fn report(check: Checked, scope: String, revision: u64, mut found: Vec<Found>, c
         };
         let sheet = f.sheet.map(|k| names.sheet(k).to_owned());
         let detail = f.detail.strip_prefix("Warning: ").or_else(|| f.detail.strip_prefix("Error: ")).unwrap_or(&f.detail).to_owned();
-        group.violations.push(Spot { n: spots.len(), x, y, sheet, items: f.named.join(", "), ids: f.loose.iter().map(|uuid| super::handles::handle(*uuid)).collect::<Vec<_>>().join(" "), uuids: if identities { f.uuids.iter().map(ToString::to_string).collect() } else { Vec::new() }, detail });
+        group.violations.push(Spot { n: spots.len(), x, y, sheet, items: f.named.join(", "), ids: f.loose.iter().map(|uuid| super::handles::handle_in(handles, *uuid)).collect::<Vec<_>>().join(" "), uuids: if identities { f.uuids.iter().map(ToString::to_string).collect() } else { Vec::new() }, detail });
     }
     let mut next = Vec::new();
     if let Some(first) = rules.first().and_then(|group| group.violations.first()) {

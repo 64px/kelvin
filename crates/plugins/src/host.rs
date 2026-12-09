@@ -426,7 +426,7 @@ impl Host<'_> {
             });
             Failure::new("command failed", format!("calls[{}] {}", error.index, error.command), cause, hint)
         })?;
-        if let Err(denied) = crate::sugar::check_nets(self.engine, &calls, &asked_nets, &applied) {
+        if let Err(denied) = crate::sugar::check_nets(self.engine, &apply.calls, &asked_nets, &applied) {
             self.engine.rewind_draft(&mut self.state.draft, mark);
             return Err(denied);
         }

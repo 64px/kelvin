@@ -101,8 +101,10 @@ fn board_add_track_net_is_checked_against_the_net_at_its_start() {
     let wrong = error(go(&mut engine, "kelvin.apply('board.add_track', {layer: 'F.Cu', start: [109000000, 110000000], end: [109000000, 105000000], net: 'GND'})"));
     assert!(wrong.contains("wrong net") && wrong.contains("VCC") && wrong.contains("GND"), "{wrong}");
     value(go(&mut engine, "kelvin.apply('board.add_track', {layer: 'F.Cu', start: [109000000, 110000000], end: [109000000, 105000000], net: 'VCC'})"));
+    value(go(&mut engine, "kelvin.apply('board.add_track', {layer: 'F.Cu', start: 'R1.1', end: [109000000, 104000000], net: 'VCC'})"));
+    value(go(&mut engine, "kelvin.apply('board.add_track', {layer: 'F.Cu', start: ['109mm', '110mm'], end: [109000000, 103000000], net: 'VCC'})"));
     let tracks = value(go(&mut engine, "return kelvin.find({kind: 'track'}).length"));
-    assert_eq!(tracks, json!(1));
+    assert_eq!(tracks, json!(3));
 }
 
 #[test]
@@ -113,6 +115,12 @@ fn board_route_waypoints_lay_straight_segments_through_them() {
     assert_eq!(lines.as_array().unwrap().len(), 2, "{lines}");
     let touches = |point: f64| lines.as_array().unwrap().iter().any(|line| line.as_array().unwrap().iter().any(|value| value.as_f64() == Some(point)));
     assert!(touches(105.0), "{lines}");
+    let wrong_net = error(go(&mut engine, "kelvin.apply('board.route', {from: 'R1.1', to: 'R1.2', layer: 'F.Cu', waypoints: [[110000000, 105000000]], net: 'GND'})"));
+    assert!(wrong_net.contains("wrong net") && wrong_net.contains("VCC"), "{wrong_net}");
+    let no_layer = error(go(&mut engine, "kelvin.apply('board.route', {from: 'R1.1', to: 'R1.2', waypoints: [[110000000, 105000000]]})"));
+    assert!(no_layer.contains("waypoint route takes") && no_layer.contains("layer"), "{no_layer}");
+    let extra = error(go(&mut engine, "kelvin.apply('board.route', {from: 'R1.1', to: 'R1.2', layer: 'F.Cu', waypoints: [[110000000, 105000000]], mode: 'shove'})"));
+    assert!(extra.contains("waypoint route takes") && extra.contains("mode"), "{extra}");
 }
 
 #[test]
