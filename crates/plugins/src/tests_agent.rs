@@ -87,6 +87,52 @@ fn a_route_takes_pad_names_and_a_wrong_pad_lists_the_pads() {
 }
 
 #[test]
+fn a_failed_query_names_itself_and_suggests_the_call_that_answers() {
+    let mut engine = engine("query-guess");
+    let text = error(go(&mut engine, "kelvin.query('net.list', {})"));
+    assert!(text.contains("net.list") && text.contains("did you mean kelvin.find({kind: \"net\"})") && text.contains("use it directly"), "{text}");
+    let plain = error(go(&mut engine, "kelvin.query('zzz_nope', {})"));
+    assert!(!plain.contains("did you mean"), "{plain}");
+}
+
+#[test]
+fn board_add_track_net_is_checked_against_the_net_at_its_start() {
+    let mut engine = engine("track-net");
+    let wrong = error(go(&mut engine, "kelvin.apply('board.add_track', {layer: 'F.Cu', start: [109000000, 110000000], end: [109000000, 105000000], net: 'GND'})"));
+    assert!(wrong.contains("wrong net") && wrong.contains("VCC") && wrong.contains("GND"), "{wrong}");
+    value(go(&mut engine, "kelvin.apply('board.add_track', {layer: 'F.Cu', start: [109000000, 110000000], end: [109000000, 105000000], net: 'VCC'})"));
+    value(go(&mut engine, "kelvin.apply('board.add_track', {layer: 'F.Cu', start: 'R1.1', end: [109000000, 104000000], net: 'VCC'})"));
+    value(go(&mut engine, "kelvin.apply('board.add_track', {layer: 'F.Cu', start: ['109mm', '110mm'], end: [109000000, 103000000], net: 'VCC'})"));
+    let tracks = value(go(&mut engine, "return kelvin.find({kind: 'track'}).length"));
+    assert_eq!(tracks, json!(3));
+}
+
+#[test]
+fn board_route_waypoints_lay_straight_segments_through_them() {
+    let mut engine = engine("route-waypoints");
+    value(go(&mut engine, "kelvin.apply('board.route', {from: 'R1.1', to: 'R1.2', layer: 'F.Cu', waypoints: [[110000000, 105000000]]})"));
+    let lines = value(go(&mut engine, "return kelvin.find({kind: 'track', fields: ['x1', 'y1', 'x2', 'y2']}).tracks.map(t => [t.x1, t.y1, t.x2, t.y2])"));
+    assert_eq!(lines.as_array().unwrap().len(), 2, "{lines}");
+    let touches = |point: f64| lines.as_array().unwrap().iter().any(|line| line.as_array().unwrap().iter().any(|value| value.as_f64() == Some(point)));
+    assert!(touches(105.0), "{lines}");
+    let wrong_net = error(go(&mut engine, "kelvin.apply('board.route', {from: 'R1.1', to: 'R1.2', layer: 'F.Cu', waypoints: [[110000000, 105000000]], net: 'GND'})"));
+    assert!(wrong_net.contains("wrong net") && wrong_net.contains("VCC"), "{wrong_net}");
+    let no_layer = error(go(&mut engine, "kelvin.apply('board.route', {from: 'R1.1', to: 'R1.2', waypoints: [[110000000, 105000000]]})"));
+    assert!(no_layer.contains("waypoint route takes") && no_layer.contains("layer"), "{no_layer}");
+    let extra = error(go(&mut engine, "kelvin.apply('board.route', {from: 'R1.1', to: 'R1.2', layer: 'F.Cu', waypoints: [[110000000, 105000000]], mode: 'shove'})"));
+    assert!(extra.contains("waypoint route takes") && extra.contains("mode"), "{extra}");
+}
+
+#[test]
+fn a_plain_integer_under_a_micrometre_names_mm() {
+    let mut engine = engine("tiny-length");
+    let refused = error(go(&mut engine, "kelvin.apply('item.move', {ids: ['R1'], dx: 500})"));
+    assert!(refused.contains("under a micrometre") && refused.contains("did you mean mm(500)?"), "{refused}");
+    value(go(&mut engine, "kelvin.apply('item.move', {ids: ['R1'], dx: '500nm'})"));
+    value(go(&mut engine, "kelvin.apply('item.move', {ids: ['R1'], dx: 1000})"));
+}
+
+#[test]
 fn a_bad_argument_shows_the_signature_of_the_command() {
     let mut engine = engine("usage");
     let text = error(go(&mut engine, "kelvin.apply('item.delete', {document: 'x.kicad_pcb', ids: ['id:22222222-2222-2222-2222-222222222222']})"));

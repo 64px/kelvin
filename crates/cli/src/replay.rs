@@ -214,6 +214,15 @@ fn a_do_plan_stitches_checks_and_saves_in_one_call() {
 }
 
 #[test]
+#[ignore = "release: Plan output step index through a real engine on a corpus board; stitch_vias cost"]
+fn a_plan_where_only_the_second_step_answers_says_which() {
+    let mut replay = Replay::on("multichannel", "multichannel_mixer.kicad_pro", "plan-step");
+    let answer = do_call(&mut replay, json!({ "plan": [{ "command": "board.set_page_settings", "args": { "title": "step index" } }, { "command": "board.stitch_vias", "args": { "net": "GND", "spacing": "5mm", "offset": "2.5mm" } }], "verify": "none" }));
+    println!("{answer}");
+    assert!((answer.contains("step: 1") || answer.contains("\"step\": 1")) && answer.contains("board.stitch_vias") && answer.contains("placed"), "{answer}");
+}
+
+#[test]
 fn a_do_preview_changes_nothing() {
     let mut replay = Replay::on("multichannel", "multichannel_mixer.kicad_pro", "do-preview");
     let board = replay.dir.join("multichannel_mixer.kicad_pcb");

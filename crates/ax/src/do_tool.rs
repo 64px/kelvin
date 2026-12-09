@@ -48,7 +48,7 @@ fn with_json(mut args: Value) -> Value {
 fn script_of(plan: &[Value]) -> Result<String, String> {
     let steps = serde_json::to_string(plan).map_err(|error| error.to_string())?;
     Ok(format!(
-        "const plan = {steps}; const made = [];\nplan.forEach((step, at) => {{ try {{ const done = kelvin.apply(step); if (done.output !== undefined) made.push(done.output); }} catch (e) {{ if (e && typeof e === 'object') e.target = 'plan[' + at + '] ' + step.command; throw e; }} }});\nreturn made.length ? made : undefined;"
+        "const plan = {steps}; const made = [];\nplan.forEach((step, at) => {{ try {{ const done = kelvin.apply(step); if (done.output !== undefined) made.push({{step: at, command: step.command, output: done.output}}); }} catch (e) {{ if (e && typeof e === 'object') e.target = 'plan[' + at + '] ' + step.command; throw e; }} }});\nreturn made.length ? made : undefined;"
     ))
 }
 
