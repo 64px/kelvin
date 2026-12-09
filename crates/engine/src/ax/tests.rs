@@ -829,14 +829,14 @@ fn a_check_inside_a_draft_leaves_the_committed_report_in_place() {
     engine.extend_draft(&mut draft, &calls).unwrap();
     let drafted = checked(&engine, CheckArgs::default());
     assert_ne!(drafted.revision, committed.revision);
-    assert_eq!(engine.ax().last_check().expect("the draft reads its own report").revision, drafted.revision);
+    assert_eq!(engine.ax().last_check(None).expect("the draft reads its own report").revision, drafted.revision);
     assert_eq!(drc_status(&engine).map(|status| status.0), Some(drafted.revision));
-    assert!(engine.ax().violation(1).is_ok());
+    assert!(engine.ax().violation(1, None).is_ok());
     engine.abort_draft(draft);
 
-    assert_eq!(engine.ax().last_check().map(|report| report.revision), Some(committed.revision));
+    assert_eq!(engine.ax().last_check(None).map(|report| report.revision), Some(committed.revision));
     assert_eq!(drc_status(&engine), Some(status));
-    assert_eq!(engine.ax().violation(1).ok().map(|violation| violation.at), Some(committed.spots[0].at));
+    assert_eq!(engine.ax().violation(1, None).ok().map(|violation| violation.at), Some(committed.spots[0].at));
 }
 
 #[test]
@@ -849,7 +849,7 @@ fn a_check_inside_a_draft_that_is_applied_stays_the_report_of_the_applied_design
     engine.extend_draft(&mut draft, &calls).unwrap();
     let drafted = checked(&engine, CheckArgs::default());
     engine.commit_draft(draft, "move U1", crate::core::Author::Human);
-    assert_eq!(engine.ax().last_check().map(|report| report.revision), Some(drafted.revision));
+    assert_eq!(engine.ax().last_check(None).map(|report| report.revision), Some(drafted.revision));
     assert_eq!(drc_status(&engine), Some((drafted.revision, drafted.errors, drafted.warnings)));
 }
 

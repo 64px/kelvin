@@ -119,11 +119,11 @@ fn reporter_cancels_and_filters_after_the_run() {
     let options = RunOptions { units: EdaUnits::Mm, report_all_track_errors: false, test_footprints: false };
     let cancelled = ProgressReporter::new(crate::pcb::drc::run::phase_count());
     cancelled.cancel();
-    let found = DrcInput::new(&engine).unwrap().run(options, Some(&cancelled), |_, _, violations, _| violations.len());
+    let found = DrcInput::new(&engine).unwrap().run(options, Some(&cancelled), |_, _, violations, _| violations.len()).unwrap();
     assert_eq!((found, cancelled.message()), (0, "Gathering copper items...".to_string()));
 
     let reporter = ProgressReporter::new(crate::pcb::drc::run::phase_count());
-    let markers = DrcInput::new(&engine).unwrap().run(options, Some(&reporter), |context, checker, violations, parity| DrcMarkers::new(context, checker, violations, parity));
+    let markers = DrcInput::new(&engine).unwrap().run(options, Some(&reporter), |context, checker, violations, parity| DrcMarkers::new(context, checker, violations, parity)).unwrap();
     assert_eq!(reporter.message(), "Checking text mirroring...");
     let erc = run_erc(&erc_input(&engine).unwrap(), None, false, |netlist, settings, markers| ErcMarkers::new(netlist, settings, markers, Units::Mm)).unwrap();
     for names in [vec!["error"], vec!["warning"], vec!["error", "warning"], vec!["warning", "exclusion"], vec!["error", "warning", "exclusion"]] {
@@ -198,11 +198,11 @@ fn a_cancel_during_the_clearance_provider_stops_it_and_the_run_before_the_next_p
             }
             reporter.cancel();
         });
-        let found = DrcInput::new(&engine).unwrap().run(options, Some(&reporter), |_, _, violations, _| violations.len());
+        let found = DrcInput::new(&engine).unwrap().run(options, Some(&reporter), |_, _, violations, _| violations.len()).unwrap();
         done.store(true, Ordering::Relaxed);
         found
     });
-    let whole = DrcInput::new(&engine).unwrap().run(options, None, |_, _, violations, _| violations.len());
+    let whole = DrcInput::new(&engine).unwrap().run(options, None, |_, _, violations, _| violations.len()).unwrap();
     assert_eq!(reporter.message(), CLEARANCES, "the run ends inside the provider that was running at the cancel");
     assert!(found < whole, "{found} violations after the cancel, {whole} without it");
     let _ = fs::remove_dir_all(&dir);
@@ -266,7 +266,7 @@ fn kux_a_check_input_never_reaches_the_engine_board_and_edits_never_reach_the_in
     let mut input = DrcInput::new(&engine).unwrap();
     input.refill_zones(&ProgressReporter::new(crate::pcb::zone_fill::REFILL_PHASES)).expect("filled");
     DrcInput::new(&engine).unwrap().footprint_move_conflicts(&ids, crate::geom::V2::new(1_000_000, 0));
-    DrcInput::new(&engine).unwrap().report(options, 0xFF, true, None);
+    DrcInput::new(&engine).unwrap().report(options, 0xFF, true, None).unwrap();
     DrcInput::new(&engine).unwrap().item_texts(EdaUnits::Mm, &ids);
     assert_eq!(std::sync::Arc::as_ptr(&shown(&engine)), address);
     assert!(before == format!("{:?}", *shown(&engine)), "a check changed the engine board");
@@ -276,7 +276,7 @@ fn kux_a_check_input_never_reaches_the_engine_board_and_edits_never_reach_the_in
     let running = DrcInput::new(&engine).unwrap();
     let other = DrcInput::new(&engine).unwrap();
     let during = std::thread::scope(|scope| {
-        let run = scope.spawn(move || running.report(options, 0xFF, true, None));
+        let run = scope.spawn(move || running.report(options, 0xFF, true, None).unwrap());
         for k in 0..20 {
             apply(&mut engine, "item.move", json!({ "ids": [ids[k % ids.len()].to_string()], "dx": 1_270_000 }));
         }
@@ -286,10 +286,79 @@ fn kux_a_check_input_never_reaches_the_engine_board_and_edits_never_reach_the_in
     engine.undo().unwrap();
     engine.redo().unwrap();
     assert_ne!(before, format!("{:?}", *shown(&engine)));
-    let expected = without_date(&copied.report(options, 0xFF, true, None));
-    assert_eq!(without_date(&shared.report(options, 0xFF, true, None)), expected);
+    let expected = without_date(&copied.report(options, 0xFF, true, None).unwrap());
+    assert_eq!(without_date(&shared.report(options, 0xFF, true, None).unwrap()), expected);
     assert_eq!(without_date(&during), expected);
-    assert_eq!(without_date(&other.report(options, 0xFF, true, None)), expected);
-    assert_ne!(without_date(&DrcInput::new(&engine).unwrap().report(options, 0xFF, true, None)), expected, "a new input sees the edits");
+    assert_eq!(without_date(&other.report(options, 0xFF, true, None).unwrap()), expected);
+    assert_ne!(without_date(&DrcInput::new(&engine).unwrap().report(options, 0xFF, true, None).unwrap()), expected, "a new input sees the edits");
     let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_broken_rules_file_refuses_the_run() {
+    let (_engine, dir) = open("broken-rules");
+    fs::write(dir.join("pic_programmer.kicad_dru"), "(version 1)(rule \"x\" (constraint clearance (min 0.2mm)) (condition \"A.NetClass == 'HV'\"").unwrap();
+    let engine = Engine::open(&dir.join("pic_programmer.kicad_pro")).unwrap();
+    let refused = engine.query("drc.markers", &json!({})).unwrap_err().to_string();
+    assert!(refused.starts_with("DRC incomplete: could not compile custom design rules."), "{refused}");
+    let report = engine.query("drc.report", &json!({})).unwrap_err().to_string();
+    assert!(report.starts_with("DRC incomplete"), "{report}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn parity_uses_the_open_schematic_and_refuses_when_it_cannot_read_one() {
+    let (mut engine, dir) = open("parity-open");
+    let reference = engine.design().pcb().footprints[0].reference().to_owned();
+    apply(&mut engine, "symbol.assign_footprints", json!({ "assignments": [{ "reference": reference, "footprint": "Device:R" }] }));
+    let markers = engine.query("drc.markers", &json!({ "parity": true })).unwrap();
+    let parity = markers["pages"][2]["markers"].as_array().unwrap();
+    assert!(parity.iter().any(|marker| marker["text"].as_str().unwrap().contains("doesn't match footprint given by symbol (Device:R)")), "{parity:?}");
+    fs::remove_file(dir.join("pic_programmer.kicad_sch")).unwrap();
+    engine.design.schematic = None;
+    let refused = engine.query("drc.markers", &json!({ "parity": true })).unwrap_err().to_string();
+    assert!(refused.starts_with("parity: cannot read"), "{refused}");
+    assert!(refused.contains("pic_programmer.kicad_sch"), "{refused}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_exclusion_key_must_parse() {
+    let (mut engine, dir) = open("key-parse");
+    let revision = engine.revision();
+    let erc = format!("{:?}", engine.apply_batch(&[Call { command: "erc.exclude".to_string(), args: json!({ "marker": "pin_not_connected|garbage" }) }]).unwrap_err());
+    assert!(erc.contains("not a marker key; use a key listed by erc.markers"), "{erc}");
+    let drc = format!("{:?}", engine.apply_batch(&[Call { command: "drc.exclude".to_string(), args: json!({ "marker": "clearance|garbage" }) }]).unwrap_err());
+    assert!(drc.contains("not the key of a DRC marker"), "{drc}");
+    let markers = engine.query("erc.markers", &json!({})).unwrap();
+    let key = first_marker(&markers)["key"].as_str().unwrap().to_string();
+    let trailing = format!("{:?}", engine.apply_batch(&[Call { command: "erc.exclude".to_string(), args: json!({ "marker": format!("{key}|garbage") }) }]).unwrap_err());
+    assert!(trailing.contains("not a marker key"), "{trailing}");
+    assert_eq!(engine.revision(), revision, "a rejected key changes nothing");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn each_check_keeps_its_own_last_report() {
+    let (engine, dir) = open("last-check");
+    let drc = engine.ax().drc(&crate::ax::Scope::Board, 3).unwrap();
+    let erc = engine.ax().erc(3).unwrap();
+    assert!(!drc.spots.is_empty() && !erc.spots.is_empty());
+    let ax = engine.ax();
+    assert_eq!(ax.last_check(Some(crate::ax::Checked::Drc)).expect("the DRC report stays").check, crate::ax::Checked::Drc);
+    assert_eq!(ax.last_check(Some(crate::ax::Checked::Erc)).expect("the ERC report stays").check, crate::ax::Checked::Erc);
+    assert_eq!(ax.violation(1, Some(crate::ax::Checked::Drc)).unwrap().check, crate::ax::Checked::Drc);
+    assert_eq!(ax.violation(1, Some(crate::ax::Checked::Erc)).unwrap().check, crate::ax::Checked::Erc);
+    assert_eq!(ax.last_check(None).expect("a report ran").check, crate::ax::Checked::Erc, "the ERC ran last");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_regex_that_does_not_compile_is_reported() {
+    let (engine, dir) = open("regex");
+    let reply = engine.query("schematic.net_navigator", &json!({ "filter": "R(1|2", "regex": true })).unwrap();
+    let error = reply["error"].as_str().expect("the reply names the regex error");
+    assert!(!error.is_empty());
+    assert!(reply["nets"].as_array().is_some_and(|nets| nets.is_empty()), "{reply}");
+    let _ = fs::remove_dir_all(&dir);
 }

@@ -298,7 +298,7 @@ impl Ax<'_> {
             match region {
                 None => {
                     let mut input = DrcInput::new(self.engine).map_err(refused)?;
-                    if args.identities && self.engine.design().schematic.is_some() && input.test_parity_with_the_open_schematic(self.engine).is_err() {
+                    if args.identities && self.engine.design().schematic.is_some() && input.use_open_schematic(self.engine).is_err() {
                         unmatched_parity = Some("schematic parity: the netlist of the schematic could not be made");
                     }
                     Run::Board { input, board, items: self.engine.board_items() }
@@ -342,13 +342,13 @@ impl Ax<'_> {
         Ok(self.check(&CheckArgs { erc: true, per_rule: Some(per_rule), ..CheckArgs::default() })?.run())
     }
 
-    pub fn last_check(&self) -> Option<Arc<Report>> {
+    pub fn last_check(&self, which: Option<Checked>) -> Option<Arc<Report>> {
         let revision = self.engine.revision();
-        self.engine.ax_cache.0.held(self.engine.drafting(), |verdicts| verdicts.last.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone().filter(|report| report.revision == revision))
+        self.engine.ax_cache.0.held(self.engine.drafting(), |verdicts| verdicts.last_report(which).filter(|report| report.revision == revision))
     }
 
-    pub fn violation(&self, n: usize) -> Result<Violation, AxError> {
-        let Some(report) = self.last_check() else {
+    pub fn violation(&self, n: usize, which: Option<Checked>) -> Result<Violation, AxError> {
+        let Some(report) = self.last_check(which) else {
             return Err(AxError::new(Fault::NotFound, Some("violation"), format!("no check ran on revision {} of the design", self.engine.revision()), "check numbers the violations; run it first"));
         };
         match report.spots.get(n.wrapping_sub(1)) {
@@ -369,7 +369,9 @@ impl CheckJob {
         if saved {
             return report;
         }
-        *slots.verdicts(drafted).last.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Arc::new(report.clone()));
+        if report.unread.is_none() {
+            slots.verdicts(drafted).store_last(Arc::new(report.clone()));
+        }
         report
     }
 
@@ -383,10 +385,20 @@ impl CheckJob {
             Run::Board { input, board, items } => {
                 let items = Sought::with_map(board.clone(), items);
                 let options = RunOptions { report_all_track_errors: identity.is_some(), ..drc_options() };
-                let (found, capped) = input.run(options, None, |context, checker, violations, parity| {
+                let (found, capped) = match input.run(options, None, |context, checker, violations, parity| {
                     let markers = DrcMarkers::new(context, checker, violations, parity);
                     (found(&markers, parity, &board, &names, &items), capped_codes(checker, context.board.design, &markers))
-                });
+                }) {
+                    Ok(pair) => pair,
+                    Err(refused) => {
+                        let mut report = Report::of_nothing(Checked::Drc);
+                        report.scope = scope;
+                        report.revision = revision;
+                        report.unread = Some(refused.to_string());
+                        report.took_ms = started.elapsed().as_millis() as u64;
+                        return report;
+                    }
+                };
                 (Checked::Drc, found, capped)
             }
             Run::Region { input, region } => {

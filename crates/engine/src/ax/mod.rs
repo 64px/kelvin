@@ -19,6 +19,7 @@ mod tests;
 pub mod toon;
 mod units;
 
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
@@ -60,7 +61,21 @@ struct Slots {
 struct Verdicts {
     drc: RevisionCache<Totals>,
     erc: RevisionCache<Totals>,
-    last: Mutex<Option<Arc<Report>>>,
+    last: [Mutex<Option<Arc<Report>>>; 2],
+    latest: AtomicU8,
+}
+
+impl Verdicts {
+    fn store_last(&self, report: Arc<Report>) {
+        let slot = report.check as usize;
+        *self.last[slot].lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(report);
+        self.latest.store(slot as u8, Ordering::SeqCst);
+    }
+
+    fn last_report(&self, which: Option<Checked>) -> Option<Arc<Report>> {
+        let slot = which.map_or_else(|| self.latest.load(Ordering::SeqCst) as usize, |check| check as usize).min(1);
+        self.last[slot].lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    }
 }
 
 impl Slots {
