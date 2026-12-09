@@ -2,6 +2,36 @@ use super::*;
 use crate::kiid::Kiid;
 
 #[test]
+fn a_printed_handle_resolves_to_the_item_it_names() {
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut next = move || {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (state >> 32) as u32
+    };
+    let mut ids: Vec<Kiid> = (0..5_000)
+        .map(|_| Kiid::parse(&format!("{:08x}-{:04x}-{:04x}-{:04x}-{:012x}", next(), next() & 0xffff, next() & 0xffff, next() & 0xffff, ((next() as u64) << 32) | u64::from(next()))).unwrap())
+        .collect();
+    ids.extend((0..200).map(|n| Kiid::parse(&format!("00000000-0000-0000-0000-{n:012x}")).unwrap()));
+    for n in 0..20 {
+        ids.push(Kiid::parse(&format!("abc{n:03x}00-0000-4000-8000-{n:012x}")).unwrap());
+        ids.push(Kiid::parse(&format!("abc{n:03x}11-0000-4000-8000-{:012x}", n + 100)).unwrap());
+    }
+    for n in 0..5 {
+        ids.push(Kiid::parse(&format!("00000000-0000-0000-0000-{:012x}", 0x61_6b2f10 + n)).unwrap());
+        ids.push(Kiid::parse(&format!("00000000-0000-0000-0000-0{:011x}", 0x61_6b2f10 + n)).unwrap());
+    }
+    ids.sort_by_key(|uuid| uuid.to_string());
+    ids.dedup();
+    let index = handles::HandleIndex::from_ids(ids.clone());
+    let mut printed = std::collections::HashSet::new();
+    for id in &ids {
+        let shown = handles::handle_in(&index, *id);
+        assert!(printed.insert(shown.clone()), "two items print {shown}");
+        assert_eq!(index.lookup_in(&shown).unwrap(), Some(*id), "{shown} must name {id}");
+    }
+}
+
+#[test]
 fn a_handle_is_the_first_digits_of_the_id_after_its_zeros() {
     let legacy = Kiid::parse("4a3f1c2b").unwrap();
     assert_eq!(handles::handle(legacy), "#4a3f1c2b");
