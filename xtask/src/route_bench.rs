@@ -336,7 +336,7 @@ fn edges_of(engine: &Engine, nets: &BTreeSet<i32>) -> Vec<Edge> {
         .collect()
 }
 
-fn percentile(sorted: &[f64], p: f64) -> f64 {
+pub(crate) fn percentile(sorted: &[f64], p: f64) -> f64 {
     if sorted.is_empty() {
         return 0.0;
     }

@@ -30,6 +30,7 @@ pub(super) struct Record {
     pub stop: Option<Stop>,
     pub existing: Option<Existing>,
     pub nudge: Option<Nudge>,
+    pub quality: Option<Value>,
     pub timeout: bool,
     pub error: Option<String>,
 }

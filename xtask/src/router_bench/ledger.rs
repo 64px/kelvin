@@ -54,6 +54,7 @@ pub(super) enum State {
     Green,
     Red,
     NotMeasured,
+    NotCalibrated,
 }
 
 pub(super) struct Verdict {
@@ -71,7 +72,7 @@ pub(super) struct Report {
 
 impl Report {
     pub(super) fn fails(&self, close: bool) -> bool {
-        !self.overclaimed.is_empty() || self.verdicts.iter().any(|v| (v.state == State::Red && v.was_green) || (close && v.state != State::Green))
+        !self.overclaimed.is_empty() || self.verdicts.iter().any(|v| (v.state == State::Red && v.was_green) || (close && matches!(v.state, State::Red | State::NotMeasured)))
     }
 }
 
@@ -161,8 +162,12 @@ impl Ledger {
                 let target = line.target(stage)?;
                 let row = line.row_name();
                 let measured = median(runs, row, &line.cells[1]);
+                let designer = designer_value(runs, row, &line.cells[1]).or_else(|| filled(&line.cells[6]).and_then(|cell| cell.parse().ok()));
+                let uncalibrated = is_quality(&line.cells[1]) && matches!((designer, target.parse::<f64>()), (Some(value), Ok(bound)) if !line.holds(value, bound));
                 let state = if overclaimed.contains_key(row) {
                     State::Red
+                } else if uncalibrated {
+                    State::NotCalibrated
                 } else {
                     match (measured, target.parse::<f64>()) {
                         (Some(value), Ok(bound)) if line.holds(value, bound) => State::Green,
@@ -210,6 +215,14 @@ pub(super) fn value_of(run: &Value, metric: &str) -> Option<f64> {
     }
 }
 
+fn is_quality(metric: &str) -> bool {
+    METRICS.iter().all(|(name, _)| *name != metric)
+}
+
+fn designer_value(runs: &[Value], row: &str, metric: &str) -> Option<f64> {
+    runs.iter().filter(|run| run["identity"]["row"].as_str() == Some(row)).find_map(|run| run["quality"]["designer"][metric].as_f64())
+}
+
 pub(super) fn metric_names() -> impl Iterator<Item = &'static str> {
     METRICS.iter().map(|(name, _)| *name)
 }
@@ -243,6 +256,18 @@ sonde.completion\tcompletion\t>=\t0.958\t0.958\t1.0\t-\t-\t-\t-\n";
         let never_green = ledger.check(&[run(1.0, 0.5, 0)], Stage::A);
         assert_eq!(never_green.verdicts[1].state, State::Red);
         assert!(!never_green.fails(false) && never_green.fails(true));
+    }
+
+    #[test]
+    fn a_target_that_the_designer_fails_is_not_a_gate() {
+        let tsv = format!("{}sonde.hv_share\thv_share\t>=\t0.56\t-\t0.7\t-\t0.72\t-\t-\n", TSV);
+        let ledger = Ledger::parse(&tsv).unwrap();
+        let mut measured = run(1.0, 1.0, 0);
+        measured["quality"] = json!({ "designer": { "hv_share": 0.5 }, "result": { "hv_share": 0.4 } });
+        let report = ledger.check(&[measured.clone()], Stage::B);
+        let share = report.verdicts.iter().find(|v| v.row_id == "sonde.hv_share").unwrap();
+        assert_eq!(share.state, State::NotCalibrated);
+        assert!(!report.fails(false) && !report.fails(true), "seconds and completion are green");
     }
 
     #[test]

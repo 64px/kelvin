@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use super::record::{self, Designer, Existing, Input, Kicad, Length, NetRatio, Nudge, Record, Spread, Stop, Time, Vias};
 use super::rows::{Row, Scope};
-use super::{Options, reasons, strip};
+use super::{Options, reasons, score, strip};
 
 const ROUTER_STACK: usize = 8 << 20;
 const GRACE: Duration = Duration::from_secs(60);
@@ -296,8 +296,9 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     let placed = report["vias"].as_u64().unwrap_or(vias as u64);
     record.vias = Some(Vias { placed, designer: designer_vias, ratio: record::ratio(placed as f64, designer_vias as f64) });
     record.length = Some(Length { total_nm: total, designer_nm: designer_length, ratio: record::ratio(total, designer_length), floor_nm: floor, ratio_to_floor: floor.and_then(|f| record::ratio(total, f)) });
-    if let Some(after_report) = &after_report {
-        record.worst_net_ratio = worst_net(board, &nets, &designer_nets, &open_nets(board, after_report));
+    let open = after_report.as_ref().map(|report| open_nets(board, report));
+    if let Some(open) = &open {
+        record.worst_net_ratio = worst_net(board, &nets, &designer_nets, open);
     }
     let stages = report["timing"]["stages"].clone();
     let millis = |key: &str| stages[key].as_f64().map(|ms| ms / 1000.0);
@@ -325,6 +326,15 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
         record.nudge = Some(nudge_report(designer_board, board, footprint, routed.seconds)?);
     }
     record.kelvin = report;
+    write(run, record)?;
+    let mut quality = score::score(&designer, &engine, &designer_copy.with_extension("kicad_pro"), named.as_ref(), &open.unwrap_or_default());
+    if let (Some(after), Some(stripped)) = (&after, &stripped) {
+        let new = strip::added(&stripped.all(), &after.all());
+        for (kind, name) in [("starved_thermal", "starved_thermal_new"), ("isolated_copper", "isolated_copper_new")] {
+            quality["result"][name] = json!(new.get(kind).copied().unwrap_or(0));
+        }
+    }
+    record.quality = Some(quality);
     if let Some(keep) = &options.keep {
         strip::snapshot(&routed_board, &keep.join(row.name).join("routed"));
         strip::snapshot(&designer_copy, &keep.join(row.name).join("designer"));

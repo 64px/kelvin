@@ -16,6 +16,8 @@ mod ledger;
 mod reasons;
 mod record;
 mod rows;
+mod score;
+mod geometry;
 mod strip;
 
 const USAGE: &str = "usage: route-bench whole|partial|synthetic [--set small|medium|large|xl|stop|nudge]... [--row NAME] [--board SUBSTRING] [--repeat N] [--timeout SECONDS] [--args JSON] [--cancel-after S] [--discard-after S] [--keep DIR] [--out-dir DIR] [--no-kicad-drc] [--determinism] [--threads N] [--require-release]
@@ -82,7 +84,7 @@ fn selected(command: &str, options: &Options) -> Vec<&'static Row> {
 }
 
 fn git(args: &[&str]) -> Result<String, String> {
-    let output = Command::new("git").current_dir(env!("CARGO_MANIFEST_DIR")).args(args).output().map_err(|e| format!("git: {e}"))?;
+    let output = Command::new("git").args(args).output().map_err(|e| format!("git: {e}"))?;
     if !output.status.success() {
         return Err(format!("git {args:?} failed"));
     }
@@ -204,7 +206,9 @@ fn compare_repeats(records: &mut [Value], threads_run: Option<usize>) {
 fn summary(record: &Value) -> String {
     let row = record["identity"]["row"].as_str().unwrap_or("?");
     let repeat = &record["identity"]["repeat"];
-    ledger::metric_names().filter_map(|metric| Some(format!("{row}\t{repeat}\t{metric}\t{}\n", ledger::value_of(record, metric)?))).collect()
+    let quality = record["quality"]["result"].as_object().into_iter().flatten().map(|(name, _)| name.as_str());
+    let measured: Vec<&str> = ledger::metric_names().collect();
+    measured.into_iter().chain(quality).filter_map(|metric| Some(format!("{row}\t{repeat}\t{metric}\t{}\n", ledger::value_of(record, metric)?))).collect()
 }
 
 fn append(path: &Path, text: &str) -> Result<(), String> {
@@ -287,6 +291,7 @@ fn ledger_command(command: &str, rest: &[&str]) -> Result<bool, String> {
             State::Green => "green",
             State::Red => "red",
             State::NotMeasured => "n/a",
+            State::NotCalibrated => "uncalibrated",
         };
         if command == "check" {
             println!("{state}\t{}\t{}\t{}{}", verdict.row_id, verdict.measured.map_or_else(|| "-".to_string(), |v| v.to_string()), verdict.target, if verdict.was_green && verdict.state == State::Red { "\tREGRESSED" } else { "" });
