@@ -374,6 +374,7 @@ impl PcbHandler {
     pub(super) fn handle_create_update_items_internal(
         &mut self,
         create: bool,
+        connection: u64,
         client: &str,
         engine: &mut Engine,
         header: Option<&ct::ItemHeader>,
@@ -392,7 +393,7 @@ impl PcbHandler {
             },
         };
         let pcbnew_python_session = engine.design().keep_nets_on_commit;
-        let pending = self.commits.current(client);
+        let pending = self.commits.current(connection, client);
         let mut nets = pending.nets.take().unwrap_or_else(|| board.nets.clone());
         let ctx = BoardCtx::new(board, self.board_uuid);
         let mut results = Vec::new();
@@ -515,9 +516,9 @@ impl PcbHandler {
             results.push((ok, packed));
         }
         pending.nets = Some(nets);
-        if !self.commits.is_active(client) {
+        if !self.commits.is_active(connection, client) {
             let message = if create { "Created items via API" } else { "Modified items via API" };
-            self.commits.push(engine, client, message)?;
+            self.commits.push(engine, connection, client, message)?;
         }
         Ok(results)
     }
@@ -525,11 +526,12 @@ impl PcbHandler {
     pub(super) fn delete_items_internal(
         &mut self,
         engine: &mut Engine,
+        connection: u64,
         client: &str,
         items_to_delete: &mut BTreeMap<Kiid, cmd::ItemDeletionStatus>,
     ) -> Result<(), ApiResponseStatus> {
         let (_, board) = board(engine);
-        let pending = self.commits.current(client);
+        let pending = self.commits.current(connection, client);
         for (id, status) in items_to_delete.iter_mut() {
             let Some(item) = resolve_item(board, self.board_uuid, *id) else { continue };
             *status = cmd::ItemDeletionStatus::IdsOk;
@@ -553,8 +555,8 @@ impl PcbHandler {
                 ItemRef::Board => {}
             }
         }
-        if !self.commits.is_active(client) {
-            self.commits.push(engine, client, "Deleted items via API")?;
+        if !self.commits.is_active(connection, client) {
+            self.commits.push(engine, connection, client, "Deleted items via API")?;
         }
         Ok(())
     }

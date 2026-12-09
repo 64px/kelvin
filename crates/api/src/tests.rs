@@ -19,7 +19,7 @@ use crate::utils::{pack_any, unpack_any};
 fn send<M: prost::Name>(server: &mut ApiServer, message: &M) -> ApiResponse {
     let header = Some(ApiRequestHeader { kicad_token: server.token().to_string(), client_name: "test".to_string() });
     let bytes = ApiRequest { header, message: Some(pack_any(message)) }.encode_to_vec();
-    ApiResponse::decode(server.handle(&bytes).as_slice()).expect("the response decodes")
+    ApiResponse::decode(server.handle(1, &bytes).as_slice()).expect("the response decodes")
 }
 
 fn status_of(response: &ApiResponse) -> i32 {
@@ -216,7 +216,7 @@ fn interactive_move_items_posts_the_items_that_exist_and_refuses_when_none_exist
     assert_eq!(status_of(&response), ApiStatusCode::AsBadRequest as i32);
     assert_eq!(response.status.expect("a status").error_message, "None of the given items exist on the board");
     assert_eq!(status_of(&ask(&mut server, vec![footprint.to_string(), "00000000-0000-4000-8000-000000000001".to_string()])), ApiStatusCode::AsOk as i32);
-    assert_eq!(server.engine.take_app_requests(), vec![AppRequest::MoveItems { ids: vec![footprint], client: "test".to_string() }]);
+    assert_eq!(server.engine.take_app_requests(), vec![AppRequest::MoveItems { ids: vec![footprint], client: "test".to_string(), connection: 1 }]);
     let _ = fs::remove_dir_all(&directory);
 }
 
@@ -229,7 +229,7 @@ fn a_move_that_the_editor_stages_for_a_client_is_one_undo_entry_at_the_end_of_th
     let position = |server: &ApiServer| server.engine.design().board.as_ref().expect("a board").1.footprints[0].pos;
     let start = position(&server);
     let header = || Some(ct::ItemHeader { document: Some(board_document("pic_programmer.kicad_pcb")), container: None, field_mask: None });
-    let step = |server: &mut ApiServer| server.stage_call("test", Call { command: "item.move".to_string(), args: serde_json::json!({ "ids": [footprint.to_string()], "dx": 1_000_000, "dy": 0 }) });
+    let step = |server: &mut ApiServer| server.stage_call(1, "test", Call { command: "item.move".to_string(), args: serde_json::json!({ "ids": [footprint.to_string()], "dx": 1_000_000, "dy": 0 }) });
     let begin = send(&mut server, &cmd::BeginCommit { header: header() });
     assert_eq!(status_of(&begin), ApiStatusCode::AsOk as i32, "{:?}", begin.status);
     let id = unpack_any::<cmd::BeginCommitResponse>(begin.message.as_ref().expect("a message")).expect("the response unpacks").id.expect("a commit id");
@@ -439,8 +439,15 @@ fn serve_on_socket(api: ApiServer, name: &str) -> (std::sync::Arc<std::sync::Mut
     let server = crate::nng::RequestServer::bind(&path).expect("the socket binds");
     let stop = server.stop_handle();
     let run_api = std::sync::Arc::clone(&api);
+    let closed_api = std::sync::Arc::clone(&api);
     std::thread::spawn(move || {
-        let _ = server.run(Box::new(move |bytes: &[u8]| run_api.lock().expect("the server lock").handle(bytes)));
+        let callback: Box<crate::nng::Callback> = Box::new(move |connection, bytes: &[u8]| {
+            run_api.lock().expect("the server lock").handle(connection, bytes)
+        });
+        let closed: Box<crate::nng::ConnectionClosed> = Box::new(move |connection| {
+            closed_api.lock().expect("the server lock").connection_closed(connection);
+        });
+        let _ = server.run(callback, closed);
     });
     (api, path, stop)
 }
@@ -578,11 +585,11 @@ fn a_missing_board_is_a_bad_request() {
     let directory = pic_programmer_copy("missing-board");
     let mut engine = Engine::open(&directory.join("pic_programmer.kicad_pcb")).expect("the board opens");
     let (footprint, _) = first_footprint_of(&engine);
-    let mut server = ApiServer::for_session(&engine);
+    let mut server = ApiServer::for_session(&engine, "test-token");
     let token = server.token().to_owned();
     let header = || Some(ct::ItemHeader { document: Some(board_document("pic_programmer.kicad_pcb")), container: None, field_mask: None });
     let ask = |server: &mut ApiServer, engine: &mut Engine, bytes: Vec<u8>| {
-        ApiResponse::decode(server.handle_with(engine, &bytes).as_slice()).expect("the response decodes")
+        ApiResponse::decode(server.handle_with(engine, 7, &bytes).as_slice()).expect("the response decodes")
     };
     let begin = ask(&mut server, &mut engine, crate::server::request_bytes(&token, "test", &cmd::BeginCommit { header: header() }));
     assert_eq!(status_of(&begin), ApiStatusCode::AsOk as i32, "{:?}", begin.status);
@@ -604,7 +611,7 @@ fn a_missing_board_is_a_bad_request() {
         crate::server::request_bytes(
             &token,
             "test",
-            &cmd::EndCommit { header: header(), id: Some(id), action: cmd::CommitAction::CmaCommit as i32, message: "Moved".to_string() },
+            &cmd::EndCommit { header: None, id: Some(id), action: cmd::CommitAction::CmaCommit as i32, message: "Moved".to_string() },
         ),
     );
     assert_eq!(status_of(&end), ApiStatusCode::AsBadRequest as i32, "{:?}", end.status);
@@ -618,11 +625,11 @@ fn a_missing_board_is_a_bad_request() {
 fn a_panic_in_a_handler_leaves_the_engine_where_it_was() {
     let directory = pic_programmer_copy("panic-board");
     let mut board_engine = Engine::open(&directory.join("pic_programmer.kicad_pcb")).expect("the board opens");
-    let mut server = ApiServer::for_session(&board_engine);
+    let mut server = ApiServer::for_session(&board_engine, "test-token");
     let token = server.token().to_owned();
     let mut caller = Engine::empty();
     let request = crate::server::request_bytes(&token, "test", &cmd::GetOpenDocuments { r#type: ct::DocumentType::DoctypePcb as i32 });
-    let reply = ApiResponse::decode(server.handle_with(&mut caller, &request).as_slice()).expect("the response decodes");
+    let reply = ApiResponse::decode(server.handle_with(&mut caller, 3, &request).as_slice()).expect("the response decodes");
     assert_eq!(status_of(&reply), ApiStatusCode::AsBadRequest as i32, "{:?}", reply.status);
     assert!(
         reply.status.expect("a status").error_message.starts_with("internal error in the API server"),
@@ -631,7 +638,7 @@ fn a_panic_in_a_handler_leaves_the_engine_where_it_was() {
     assert!(caller.design().board.is_none(), "the caller engine is unchanged");
     assert!(server.engine.design().board.is_none(), "the placeholder engine is still inside the server");
     let ping = ApiResponse::decode(
-        server.handle_with(&mut board_engine, &crate::server::request_bytes(&token, "test", &cmd::Ping {})).as_slice(),
+        server.handle_with(&mut board_engine, 3, &crate::server::request_bytes(&token, "test", &cmd::Ping {})).as_slice(),
     )
     .expect("the response decodes");
     assert_eq!(status_of(&ping), ApiStatusCode::AsOk as i32);

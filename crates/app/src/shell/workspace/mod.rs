@@ -221,6 +221,8 @@ fn why_busy(s: &State) -> Option<&'static str> {
         Some("This tab is saving. Try again when the save ends.")
     } else if super::modal_open(s) || s.confirm.is_open() {
         Some("A dialog is open in this tab. Close it first.")
+    } else if s.console_alive() {
+        Some("The Python console of this tab is open. Close it first.")
     } else {
         None
     }

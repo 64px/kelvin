@@ -22,19 +22,19 @@ impl SchHandler {
         SchHandler { commits: Commits::default() }
     }
 
-    pub fn handle(&mut self, type_name: &str, request: &ApiRequest, engine: &mut Engine) -> Option<ApiResult> {
+    pub fn handle(&mut self, type_name: &str, request: &ApiRequest, engine: &mut Engine, connection: u64) -> Option<ApiResult> {
         Some(match type_name {
             "kiapi.common.commands.GetOpenDocuments" => run(request, |_, request| handle_get_open_documents(engine, &request)),
-            "kiapi.common.commands.BeginCommit" => run(request, |client, request| self.handle_begin_commit(engine, client, &request)),
-            "kiapi.common.commands.EndCommit" => run(request, |client, request| self.handle_end_commit(engine, client, &request)),
+            "kiapi.common.commands.BeginCommit" => run(request, |client, request| self.handle_begin_commit(engine, connection, client, &request)),
+            "kiapi.common.commands.EndCommit" => run(request, |client, request| self.handle_end_commit(engine, connection, client, &request)),
             "kiapi.common.commands.CreateItems" => run(request, |client, request: cmd::CreateItems| {
-                let results = self.handle_create_update_items_internal(engine, client, request.header.as_ref(), &request.items)?;
+                let results = self.handle_create_update_items_internal(engine, connection, client, request.header.as_ref(), &request.items)?;
                 let created_items =
                     results.into_iter().map(|(status, item)| cmd::ItemCreationResult { status: Some(status), item: Some(item) }).collect();
                 Ok(cmd::CreateItemsResponse { header: None, status: ct::ItemRequestStatus::IrsOk as i32, created_items })
             }),
             "kiapi.common.commands.UpdateItems" => run(request, |client, request: cmd::UpdateItems| {
-                let results = self.handle_create_update_items_internal(engine, client, request.header.as_ref(), &request.items)?;
+                let results = self.handle_create_update_items_internal(engine, connection, client, request.header.as_ref(), &request.items)?;
                 let updated_items =
                     results.into_iter().map(|(status, item)| cmd::ItemUpdateResult { status: Some(status), item: Some(item) }).collect();
                 Ok(cmd::UpdateItemsResponse { header: None, status: ct::ItemRequestStatus::IrsOk as i32, updated_items })
@@ -45,7 +45,11 @@ impl SchHandler {
         })
     }
 
-    fn handle_begin_commit(&mut self, engine: &Engine, client: &str, request: &cmd::BeginCommit) -> Result<cmd::BeginCommitResponse, ApiResponseStatus> {
+    pub fn connection_closed(&mut self, connection: u64) {
+        self.commits.drop_connection(connection);
+    }
+
+    fn handle_begin_commit(&mut self, engine: &Engine, connection: u64, client: &str, request: &cmd::BeginCommit) -> Result<cmd::BeginCommitResponse, ApiResponseStatus> {
         if request.header.is_none()
             && let Some(error) = reject_if_multiple_editors(engine, "BeginCommit")
         {
@@ -54,10 +58,10 @@ impl SchHandler {
         if let Some(header) = &request.header {
             validate_item_header_document(header)?;
         }
-        self.commits.begin(client)
+        self.commits.begin(connection, client)
     }
 
-    fn handle_end_commit(&mut self, engine: &mut Engine, client: &str, request: &cmd::EndCommit) -> Result<cmd::EndCommitResponse, ApiResponseStatus> {
+    fn handle_end_commit(&mut self, engine: &mut Engine, connection: u64, client: &str, request: &cmd::EndCommit) -> Result<cmd::EndCommitResponse, ApiResponseStatus> {
         if request.header.is_none()
             && let Some(error) = reject_if_multiple_editors(engine, "EndCommit")
         {
@@ -66,12 +70,13 @@ impl SchHandler {
         if let Some(header) = &request.header {
             validate_item_header_document(header)?;
         }
-        self.commits.end(engine, client, request)
+        self.commits.end(engine, connection, client, request)
     }
 
     fn handle_create_update_items_internal(
         &mut self,
         engine: &Engine,
+        connection: u64,
         client: &str,
         header: Option<&ct::ItemHeader>,
         items: &[prost_types::Any],
@@ -84,7 +89,7 @@ impl SchHandler {
                 return Err(bad_request(format!("The requested container {id} does not exist in this document")));
             }
         }
-        self.commits.current(client);
+        self.commits.current(connection, client);
         let results = items
             .iter()
             .map(|any| {

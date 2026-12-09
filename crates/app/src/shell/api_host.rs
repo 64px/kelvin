@@ -1,14 +1,15 @@
 // Port of KiCad 10.0.8 common/api/api_server.cpp (KICAD_API_SERVER: Start, Running, SocketPath) and
 // common/dialogs/panel_plugin_settings.cpp (updateApiStatusText).
 
-use std::collections::HashSet;
-use std::path::PathBuf;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::Arc;
+use std::time::Duration;
 
-use kelvin_api::nng::{RequestServer, StopHandle, default_socket_path};
-use kelvin_api::server::ApiServer;
+use kelvin_api::nng::{Callback, ConnectionClosed, RequestServer, StopHandle, default_socket_path};
+use kelvin_api::server::{ApiServer, bad_request, busy_response, failure_bytes};
 use kelvin_engine::core::{AppRequest, Engine};
 use kelvin_engine::kiid::Kiid;
 
@@ -18,15 +19,40 @@ use super::api_actions::knows_action;
 use super::keymap::Action;
 use super::{State, View};
 
-type Request = (Vec<u8>, Sender<Vec<u8>>);
+struct Request {
+    connection: u64,
+    bytes: Vec<u8>,
+    reply: Sender<Vec<u8>>,
+    abandoned: Arc<AtomicBool>,
+}
+
+enum HostMessage {
+    Request(Request),
+    Closed(u64),
+}
+
+fn project_key(engine: &Engine) -> PathBuf {
+    let design = engine.design();
+    let key = if design.dir.as_os_str().is_empty() {
+        design.board.as_ref().map(|(path, _)| path.clone()).unwrap_or_default()
+    } else {
+        design.dir.clone()
+    };
+    key.canonicalize().unwrap_or(key)
+}
+
+fn project_name(key: &Path) -> String {
+    key.file_name().map_or_else(|| key.display().to_string(), |name| name.to_string_lossy().into_owned())
+}
 
 pub struct ApiHost {
-    requests: Receiver<Request>,
+    requests: Receiver<HostMessage>,
     enabled: Arc<AtomicBool>,
     stop: StopHandle,
     socket: String,
-    server: Option<ApiServer>,
-    session: Option<PathBuf>,
+    token: String,
+    servers: HashMap<PathBuf, ApiServer>,
+    connections: HashMap<u64, PathBuf>,
 }
 
 impl ApiHost {
@@ -35,22 +61,36 @@ impl ApiHost {
         let listener = RequestServer::bind(&path).ok()?;
         let socket = listener.socket_url();
         let stop = listener.stop_handle();
-        let (send, requests) = channel::<Request>();
+        let (send, requests) = channel::<HostMessage>();
         let enabled = Arc::new(AtomicBool::new(true));
         let on = enabled.clone();
-        let callback = Box::new(move |bytes: &[u8]| {
+        let token = Kiid::random().to_string();
+        let answer_token = token.clone();
+        let closed_send = send.clone();
+        let callback: Box<Callback> = Box::new(move |connection, bytes| {
             if !on.load(Ordering::Relaxed) {
                 return Vec::new();
             }
             let (reply, answer) = channel();
-            if send.send((bytes.to_vec(), reply)).is_err() {
+            let abandoned = Arc::new(AtomicBool::new(false));
+            let request = Request { connection, bytes: bytes.to_vec(), reply, abandoned: Arc::clone(&abandoned) };
+            if send.send(HostMessage::Request(request)).is_err() {
                 return Vec::new();
             }
             waker();
-            answer.recv().unwrap_or_default()
+            match answer.recv_timeout(Duration::from_secs(30)) {
+                Ok(answer) => answer,
+                Err(_) => {
+                    abandoned.store(true, Ordering::Relaxed);
+                    busy_response(&answer_token)
+                }
+            }
         });
-        std::thread::Builder::new().name("kelvin-api".into()).spawn(move || drop(listener.run(callback))).ok()?;
-        Some(ApiHost { requests, enabled, stop, socket, server: None, session: None })
+        let closed: Box<ConnectionClosed> = Box::new(move |connection| {
+            let _ = closed_send.send(HostMessage::Closed(connection));
+        });
+        std::thread::Builder::new().name("kelvin-api".into()).spawn(move || drop(listener.run(callback, closed))).ok()?;
+        Some(ApiHost { requests, enabled, stop, socket, token, servers: HashMap::new(), connections: HashMap::new() })
     }
 
     pub fn running(&self) -> bool {
@@ -61,14 +101,6 @@ impl ApiHost {
         &self.socket
     }
 
-    fn server_for(&mut self, engine: &Engine) -> &mut ApiServer {
-        let session = engine.design().board.as_ref().map(|(path, _)| path.clone());
-        if self.server.is_none() || self.session != session {
-            self.server = Some(ApiServer::for_session(engine));
-            self.session = session;
-        }
-        self.server.as_mut().expect("the server was made above")
-    }
 }
 
 #[cfg(test)]
@@ -85,7 +117,7 @@ impl State {
     fn run_app_request(&mut self, request: AppRequest) {
         match request {
             AppRequest::RunAction(name) => self.run_pcb_action(&name),
-            AppRequest::MoveItems { ids, client } => {
+            AppRequest::MoveItems { ids, client, connection } => {
                 self.set_view(View::Board);
                 self.set_selection(ids.into_iter().collect());
                 if self.ui.pointer.is_none()
@@ -94,13 +126,19 @@ impl State {
                     self.ui.pointer = Some(super::tools::screen(self, kelvin_engine::geom::V2::new((low.x + high.x) / 2, (low.y + high.y) / 2)));
                 }
                 self.run(Action::Move);
-                super::tools::edit::set_api_client(self, client);
+                super::tools::edit::set_api_client(self, client, connection);
             }
         }
     }
 
-    pub(super) fn stage_api_call(&mut self, client: &str, call: kelvin_engine::core::Call) {
-        let staged = self.api.as_mut().and_then(|host| host.server.as_mut()).is_some_and(|server| server.stage_call(client, call.clone()));
+    pub(super) fn stage_api_call(&mut self, connection: u64, client: &str, call: kelvin_engine::core::Call) {
+        let mut staged = false;
+        if let (Some(host), Some(engine)) = (&mut self.api, self.engine.as_ref()) {
+            let key = project_key(engine);
+            if let Some(server) = host.servers.get_mut(&key) {
+                staged = server.stage_call(connection, client, call.clone());
+            }
+        }
         if staged {
             self.api_staged_shown = true;
         } else {
@@ -127,10 +165,8 @@ impl State {
         self.api.as_ref().filter(|host| host.running()).map(|host| host.socket().to_owned())
     }
 
-    pub fn api_token(&mut self) -> Option<String> {
-        let host = self.api.as_mut()?;
-        let engine = self.engine.as_ref()?;
-        Some(host.server_for(engine).token().to_owned())
+    pub fn api_token(&self) -> Option<String> {
+        self.api.as_ref().map(|host| host.token.clone())
     }
 
     fn take_selection_of_api(&mut self, before: &[Kiid], after: Vec<Kiid>) {
@@ -153,22 +189,57 @@ impl State {
     pub fn take_api(&mut self) -> bool {
         let selected: Vec<_> = self.selection_order.iter().filter(|id| self.selected.contains(id)).copied().collect();
         let Some(host) = self.api.as_mut() else { return false };
-        let requests: Vec<Request> = host.requests.try_iter().collect();
-        if requests.is_empty() {
+        let messages: Vec<HostMessage> = host.requests.try_iter().collect();
+        if messages.is_empty() {
             return false;
         }
         let mut idle = Engine::empty();
         let engine = self.engine.as_mut().unwrap_or(&mut idle);
         engine.host_app(knows_action);
-        let server = host.server_for(engine);
-        server.set_selection(selected.clone());
+        let front_key = project_key(engine);
+        let mut live: HashSet<PathBuf> = HashSet::new();
+        live.insert(front_key.clone());
+        for parked in self.workspace.parked() {
+            if let Some(parked_engine) = parked.engine.as_ref() {
+                live.insert(project_key(parked_engine));
+            }
+        }
+        host.servers.retain(|key, _| live.contains(key));
         let before = engine.revision();
         let known_markers: std::collections::HashSet<_> = engine.design().board.as_ref().map(|(_, board)| board.markers.iter().map(|marker| marker.uuid).collect()).unwrap_or_default();
-        for (bytes, reply) in requests {
-            let _ = reply.send(server.handle_with(engine, &bytes));
+        for message in messages {
+            match message {
+                HostMessage::Closed(connection) => {
+                    for server in host.servers.values_mut() {
+                        server.connection_closed(connection);
+                    }
+                    host.connections.remove(&connection);
+                }
+                HostMessage::Request(request) => {
+                    if request.abandoned.load(Ordering::Relaxed) {
+                        continue;
+                    }
+                    if let Some(bound) = host.connections.get(&request.connection).cloned()
+                        && bound != front_key
+                    {
+                        let text = if host.servers.contains_key(&bound) {
+                            format!("this session belongs to {}, which is not in front; switch back to it", project_name(&bound))
+                        } else {
+                            "the project of this session was closed".to_string()
+                        };
+                        let _ = request.reply.send(failure_bytes(&host.token, bad_request(text)));
+                        continue;
+                    }
+                    host.connections.entry(request.connection).or_insert_with(|| front_key.clone());
+                    let token = host.token.clone();
+                    let server = host.servers.entry(front_key.clone()).or_insert_with(|| ApiServer::for_session(engine, &token));
+                    server.set_selection(selected.clone());
+                    let _ = request.reply.send(server.handle_with(engine, request.connection, &request.bytes));
+                }
+            }
         }
-        let staged_left = server.staged_calls();
-        let selection_after = server.selection();
+        let (staged_left, selection_after) =
+            host.servers.get(&front_key).map_or((0, selected.clone()), |server| (server.staged_calls(), server.selection()));
         let changed = engine.revision() != before;
         let injected: Vec<_> = engine.design().board.as_ref().map(|(_, board)| board.markers.iter().filter(|marker| !known_markers.contains(&marker.uuid)).cloned().collect()).unwrap_or_default();
         let requests = engine.take_app_requests();
@@ -205,7 +276,7 @@ mod tests {
         assert_eq!(crate::shell::tools::grid_shown(&s), !grid, "the action of the name ran");
         let footprint = s.engine.as_ref().unwrap().design().board.as_ref().unwrap().1.footprints[0].uuid;
         assert!(s.tools.active.is_none());
-        s.run_app_request(AppRequest::MoveItems { ids: vec![footprint], client: "test".to_owned() });
+        s.run_app_request(AppRequest::MoveItems { ids: vec![footprint], client: "test".to_owned(), connection: 1 });
         assert!(s.selected.contains(&footprint), "the item is selected, with the symbol that belongs to it");
         assert!(s.tools.active.is_some(), "the move tool runs on the selection");
         let _ = std::fs::remove_dir_all(&directory);

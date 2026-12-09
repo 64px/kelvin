@@ -97,6 +97,10 @@ fn start(python: PathBuf, socket: Option<String>, waker: Option<rune::Waker>) ->
 }
 
 impl Console {
+    pub(super) fn running(&self) -> bool {
+        !self.ended
+    }
+
     fn take_output(&mut self) -> bool {
         let mut changed = false;
         while let Ok(line) = self.output.try_recv() {
@@ -200,6 +204,10 @@ impl State {
 
     pub fn take_console_output(&mut self) -> bool {
         self.console.as_mut().is_some_and(|console| console.take_output())
+    }
+
+    pub fn console_alive(&self) -> bool {
+        self.console.as_ref().is_some_and(|console| console.running())
     }
 }
 
@@ -393,6 +401,7 @@ mod tests {
         let mut s = State::blank();
         assert!(!super::super::workspace::busy(&s), "a blank tab is not busy");
         s.console = Some(Box::new(fake_console()));
+        assert!(s.console_alive(), "the console of the tab is alive");
         assert!(super::super::workspace::busy(&s), "the open console refuses leaving the tab");
         s.console = None;
         assert!(!super::super::workspace::busy(&s), "the closed console leaves the tab free");
