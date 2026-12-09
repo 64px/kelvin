@@ -400,7 +400,9 @@ impl Host<'_> {
                 return Err(Failure::new("not allowed in a script", target, reason, ""));
             }
         }
+        let mut asked_nets = crate::sugar::rewrite(&mut apply.calls);
         crate::anchors::named_pads(self.engine, &mut apply.calls)?;
+        crate::sugar::expand_routes(&mut apply.calls, &mut asked_nets)?;
         let calls = self.engine.ax().resolve(&apply.calls).map_err(|error| script_failure(error, "kelvin.apply"))?;
         for (index, call) in calls.iter().enumerate() {
             if let Some(op) = policy::operation(&call.command) {
@@ -424,6 +426,10 @@ impl Host<'_> {
             });
             Failure::new("command failed", format!("calls[{}] {}", error.index, error.command), cause, hint)
         })?;
+        if let Err(denied) = crate::sugar::check_nets(self.engine, &calls, &asked_nets, &applied) {
+            self.engine.rewind_draft(&mut self.state.draft, mark);
+            return Err(denied);
+        }
         let warnings = old.as_ref().map_or_else(Vec::new, |old| kelvin_engine::ax::net_warnings(old, self.engine, &applied.diff, &calls));
         let touched = old.as_ref().and_then(|old| kelvin_engine::ax::touched_box(old, self.engine, &applied.diff));
         if apply.preview {
@@ -512,6 +518,9 @@ fn help(name: &str) -> Result<Value, Failure> {
     });
     if let Some(reason) = op.refusal() {
         help["refused"] = json!(format!("scripts cannot call it: {reason}"));
+    }
+    if let Some(text) = crate::sugar::text_for(op.name) {
+        help["description"] = json!(format!("{} {text}", op.description));
     }
     Ok(help)
 }

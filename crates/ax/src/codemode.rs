@@ -91,6 +91,12 @@ pub fn docs() -> Vec<Doc> {
             doc.about.push_str(&format!("{} {words}.", crate::ax::KEYWORDS));
         }
     }
+    for (name, _, text) in kelvin_plugins::sugar::SUGAR {
+        if let Some(doc) = docs.iter_mut().find(|doc| doc.name == name) {
+            doc.about.push(' ');
+            doc.about.push_str(text);
+        }
+    }
     docs
 }
 

@@ -96,6 +96,26 @@ fn a_failed_query_names_itself_and_suggests_the_call_that_answers() {
 }
 
 #[test]
+fn board_add_track_net_is_checked_against_the_net_at_its_start() {
+    let mut engine = engine("track-net");
+    let wrong = error(go(&mut engine, "kelvin.apply('board.add_track', {layer: 'F.Cu', start: [109000000, 110000000], end: [109000000, 105000000], net: 'GND'})"));
+    assert!(wrong.contains("wrong net") && wrong.contains("VCC") && wrong.contains("GND"), "{wrong}");
+    value(go(&mut engine, "kelvin.apply('board.add_track', {layer: 'F.Cu', start: [109000000, 110000000], end: [109000000, 105000000], net: 'VCC'})"));
+    let tracks = value(go(&mut engine, "return kelvin.find({kind: 'track'}).length"));
+    assert_eq!(tracks, json!(1));
+}
+
+#[test]
+fn board_route_waypoints_lay_straight_segments_through_them() {
+    let mut engine = engine("route-waypoints");
+    value(go(&mut engine, "kelvin.apply('board.route', {from: 'R1.1', to: 'R1.2', layer: 'F.Cu', waypoints: [[110000000, 105000000]]})"));
+    let lines = value(go(&mut engine, "return kelvin.find({kind: 'track', fields: ['x1', 'y1', 'x2', 'y2']}).tracks.map(t => [t.x1, t.y1, t.x2, t.y2])"));
+    assert_eq!(lines.as_array().unwrap().len(), 2, "{lines}");
+    let touches = |point: f64| lines.as_array().unwrap().iter().any(|line| line.as_array().unwrap().iter().any(|value| value.as_f64() == Some(point)));
+    assert!(touches(105.0), "{lines}");
+}
+
+#[test]
 fn a_bad_argument_shows_the_signature_of_the_command() {
     let mut engine = engine("usage");
     let text = error(go(&mut engine, "kelvin.apply('item.delete', {document: 'x.kicad_pcb', ids: ['id:22222222-2222-2222-2222-222222222222']})"));
