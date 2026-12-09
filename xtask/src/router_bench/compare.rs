@@ -6,7 +6,7 @@ use super::ledger::value_of;
 
 const SHOWN: [(&str, &str); 5] = [("completion", "completion"), ("vias", "vias"), ("length_ratio", "length ratio"), ("seconds", "seconds"), ("drc_added", "errors added")];
 
-fn by_row(runs: &[Value], filter: Option<&str>) -> BTreeMap<String, Vec<&Value>> {
+fn by_row<'a>(runs: &'a [Value], filter: Option<&str>) -> BTreeMap<String, Vec<&'a Value>> {
     let mut rows: BTreeMap<String, Vec<&Value>> = BTreeMap::new();
     for run in runs {
         let Some(row) = run["identity"]["row"].as_str() else { continue };
