@@ -48,7 +48,7 @@ fn with_json(mut args: Value) -> Value {
 fn script_of(plan: &[Value]) -> Result<String, String> {
     let steps = serde_json::to_string(plan).map_err(|error| error.to_string())?;
     Ok(format!(
-        "const plan = {steps}; const made = [];\nplan.forEach((step, at) => {{ try {{ const done = kelvin.apply(step); if (done.output !== undefined) made.push(done.output); }} catch (e) {{ if (e && typeof e === 'object') e.target = 'plan[' + at + '] ' + step.command; throw e; }} }});\nreturn made.length ? made : undefined;"
+        "const plan = {steps}; const made = [];\nplan.forEach((step, at) => {{ try {{ const done = kelvin.apply(step); if (done.output !== undefined) made.push({{step: at, command: step.command, output: done.output}}); }} catch (e) {{ if (e && typeof e === 'object') e.target = 'plan[' + at + '] ' + step.command; throw e; }} }});\nreturn made.length ? made : undefined;"
     ))
 }
 
@@ -454,6 +454,13 @@ mod tests {
         assert_eq!(names, ["execute", "save"]);
         assert_eq!(log[0].1["code"], "return 1;");
         assert_eq!(log[1].1, json!({ "format": "json" }));
+    }
+
+    #[test]
+    fn a_plan_where_only_the_second_step_answers_says_which() {
+        let plan = json!([{ "command": "item.move", "args": { "ids": ["R1"], "dx": 1000000 } }, { "command": "board.stitch_vias", "args": { "net": "GND" } }]);
+        let script = script_of(plan.as_array().unwrap()).unwrap();
+        assert!(script.contains("made.push({step: at, command: step.command, output: done.output})"), "{script}");
     }
 
     #[test]
