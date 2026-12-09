@@ -65,7 +65,7 @@ impl Engine {
     }
 
     pub fn disk_changes(&self) -> Vec<PathBuf> {
-        let mut files = self.design_files();
+        let mut files = self.stamped_files();
         files.extend(self.files_to_write(Editor::Board));
         files.sort();
         files.dedup();
@@ -76,7 +76,7 @@ impl Engine {
         self.disk.note_known();
     }
 
-    pub(crate) fn design_files(&self) -> Vec<PathBuf> {
+    pub(crate) fn stamped_files(&self) -> Vec<PathBuf> {
         let design = &self.design;
         let project = self.project.as_ref().map(|project| project.path.clone());
         let board = design.board.as_ref().map(|(path, _)| path.clone());

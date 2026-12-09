@@ -185,7 +185,7 @@ impl Engine {
             disk: Default::default(),
             fill_memo_owner,
         };
-        engine.disk.note(engine.design_files().iter().map(PathBuf::as_path));
+        engine.disk.note(engine.stamped_files().iter().map(PathBuf::as_path));
         engine.disk.keep_earlier(&seen_at_start);
         crate::trace::mark("engine open: done");
         Ok((engine, early))
@@ -215,7 +215,7 @@ pub(super) fn open_drawing_sheet(path: PathBuf, dir: PathBuf) -> Result<Engine, 
     let bytes = std::fs::read(&path).map_err(|error| OpenError::Io { path: path.clone(), error })?;
     let sheet = DrawingSheet::parse(&String::from_utf8_lossy(&bytes)).map_err(|error| OpenError::DrawingSheet { path: path.clone(), message: error.to_string() })?;
     let engine = drawing_sheet_engine(path, dir, sheet);
-    engine.disk.note(engine.design_files().iter().map(PathBuf::as_path));
+    engine.disk.note(engine.stamped_files().iter().map(PathBuf::as_path));
     engine.disk.keep_earlier(&seen_at_start);
     Ok(engine)
 }

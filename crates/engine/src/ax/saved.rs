@@ -87,7 +87,7 @@ impl SavedFiles {
     pub(super) fn of(engine: &Engine, erc: bool) -> SavedFiles {
         let project = engine.project.as_ref().map(|project| project.path.clone());
         let open = checked_file(engine, erc).filter(|file| file.is_file()).map(|file| (project.clone().filter(|project| project.is_file()).unwrap_or_else(|| file.clone()), file));
-        SavedFiles { open, project, files: engine.design_files() }
+        SavedFiles { open, project, files: engine.stamped_files() }
     }
 
     fn read(&self, baselines: &Baselines, args: &CheckArgs) -> (Report, Option<RuleState>) {
