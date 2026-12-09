@@ -106,7 +106,7 @@ fn the_box_of_a_reference_image_is_its_bitmap_about_its_position() {
 
 #[test]
 fn move_exact_moves_a_footprint_with_a_tuning_pattern() {
-    let generated = format!("(generated \"{GENERATOR}\" (type tuning_pattern) (layer \"F.Cu\") (members \"{SEGMENT2}\"))");
+    let generated = format!("(generated (uuid \"{GENERATOR}\") (type tuning_pattern) (layer \"F.Cu\") (members \"{SEGMENT2}\"))");
     let text = format!("{}{}{}", footprint(""), segment(SEGMENT2, 20.0, 25.0, 20.0), generated);
     let mut engine = board("edit-gaps-tuning", &text);
     let origin = engine.design().pcb().generators[0].pattern.origin;
