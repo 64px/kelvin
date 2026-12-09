@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use crate::geom::V2;
-use crate::pcb::layer::B_CU;
+use crate::pcb::layer::{B_CU, F_CU};
 use crate::pcb::track::BoardTrack;
 
 use super::pcb_tests::{board, call};
@@ -230,6 +230,41 @@ fn an_autoroute_beside_the_engine_ends_like_the_command_and_is_one_undo_step() {
     assert_eq!(track_snapshot(&engine), track_snapshot(&by_command));
     engine.undo().unwrap();
     assert_eq!(tracks(&engine), (0, 0));
+}
+
+#[test]
+fn merging_a_background_autoroute_refills_a_filled_zone() {
+    const ZONE: &str = "eeeeeeee-0000-4000-8000-0000000000d1";
+    let zone = format!("(zone (net \"GND\") (layers \"F.Cu\" \"B.Cu\") (uuid \"{ZONE}\") (hatch edge 0.5) (connect_pads (clearance 0.5)) (min_thickness 0.25) (fill (thermal_gap 0.5) (thermal_bridge_width 0.5)) (polygon (pts (xy 5 5) (xy 35 5) (xy 35 15) (xy 5 15))))");
+    let text = format!("{} {} {zone}", footprint(1, (10.0, 10.0), &pair_pad(1, "SIG")), footprint(2, (30.0, 10.0), &pair_pad(2, "SIG")));
+    let mut engine = board("route-autorouter-refill", &text);
+    engine.apply_batch(&[call("zone.fill_selected", json!({ "zones": [ZONE] }))]).unwrap();
+    let poured = engine.design().pcb().zones.iter().find(|zone| zone.uuid.to_string() == ZONE).unwrap().clone();
+    assert!(poured.is_filled, "the pour starts filled");
+    let between = V2::new(20_000_000, 10_000_000);
+    assert!(poured.hit_test_filled_area(F_CU, between, 0) && poured.hit_test_filled_area(B_CU, between, 0), "the pour covers the gap the route will cross");
+    let done = engine.autoroute_input(&json!({})).unwrap().run(&crate::core::job::Job::default()).unwrap();
+    assert!(engine.hand_over_autorouted(done));
+    engine.apply_batch(&[call("board.merge_autorouted", json!({}))]).unwrap();
+    let (segments, vias) = tracks(&engine);
+    assert!(segments + vias >= 1, "the merge puts the routed copper on the board");
+    let refilled = engine.design().pcb().zones.iter().find(|zone| zone.uuid.to_string() == ZONE).unwrap();
+    assert!(refilled.is_filled, "the pour is still filled after the merge");
+    assert_ne!(refilled.fills, poured.fills, "the merge refills the pour around the new copper");
+    for track in &engine.design().pcb().tracks {
+        match track {
+            BoardTrack::Track(track) => {
+                let on = track.mid.unwrap_or(V2::new((track.start.x + track.end.x) / 2, (track.start.y + track.end.y) / 2));
+                assert!(!refilled.hit_test_filled_area(track.layer, on, 0), "no pour under the new track at {on:?} on layer {:?}", track.layer);
+            }
+            BoardTrack::Via(via) => {
+                assert!(!refilled.hit_test_filled_area(F_CU, via.pos, 0) && !refilled.hit_test_filled_area(B_CU, via.pos, 0), "no pour under the new via at {:?}", via.pos);
+            }
+        }
+    }
+    engine.undo().unwrap();
+    assert_eq!(tracks(&engine), (0, 0), "the merge and the refill are one undo step");
+    assert_eq!(engine.design().pcb().zones.iter().find(|zone| zone.uuid.to_string() == ZONE).unwrap().fills, poured.fills, "undo brings the pour back");
 }
 
 #[test]
