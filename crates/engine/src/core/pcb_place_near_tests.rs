@@ -156,7 +156,7 @@ fn place_near_honours_an_unsaved_courtyard_clearance_rule() {
     place(&mut engine, near(json!("U1.1"))).unwrap();
     let board = engine.design().pcb();
     let target = board.footprints.iter().find(|footprint| footprint.reference() == "U1").unwrap();
-    let found = placed(engine);
+    let found = placed(&engine);
     let a = crate::pcb::item_bbox::footprint_bbox(board, target, false).unwrap();
     let b = crate::pcb::item_bbox::footprint_bbox(board, found, false).unwrap();
     let gx = (a.left() - b.right()).max(b.left() - a.right()).max(0);
