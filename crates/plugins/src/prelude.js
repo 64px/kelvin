@@ -265,8 +265,13 @@
       if (!many) continue;
       const replies = many.map((one) => find({ ...filter, [name]: one }));
       const kind = filter.kind ?? "part";
-      const rows = replies.flatMap((reply) => reply.slice());
-      return found({ kind, matches: replies.reduce((sum, reply) => sum + reply.matches, 0), [plural[kind]]: rows }, kind, plural[kind]);
+      const seen = new Set();
+      const keyOf = (row) => row.id !== undefined ? `id:${row.id}` : kind === "pad" ? `pad:${row.pad}` : `ref:${row.ref}`;
+      const merged = replies.flatMap((reply) => reply.slice()).filter((row) => !seen.has(keyOf(row)) && seen.add(keyOf(row)));
+      if (merged.length && merged.every((row) => typeof row.dist === "number")) merged.sort((a, b) => a.dist - b.dist);
+      const limit = typeof filter.limit === "number" && filter.limit >= 0 ? filter.limit : null;
+      const rows = limit === null ? merged : merged.slice(0, limit);
+      return found({ kind, matches: merged.length, [plural[kind]]: rows }, kind, plural[kind]);
     }
     const reply = findOne(filter);
     if (reply.matches === 0 && typeof filter.ref === "string" && filter.net === undefined && ["net", "track", "via"].includes(filter.kind)) {
