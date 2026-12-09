@@ -1,0 +1,269 @@
+use std::collections::BTreeMap;
+
+use serde_json::Value;
+
+const COLUMNS: [&str; 10] = ["row_id", "metric", "op", "today", "stage_a", "stage_b", "designer", "last_green", "machine", "stage_c"];
+const METRICS: [(&str, &str); 19] = [
+    ("completion", "/completion"),
+    ("seconds", "/time/seconds"),
+    ("vias", "/vias/placed"),
+    ("via_ratio", "/vias/ratio"),
+    ("length_ratio", "/length/ratio"),
+    ("worst_net_ratio", "/worst_net_ratio/ratio"),
+    ("drc_added", "/kicad/errors_added"),
+    ("drc_new", "/kicad/drc_new"),
+    ("cancel_latency_ms", "/stop/cancel_latency_ms"),
+    ("kept_drc_new", "/stop/kept_drc_new"),
+    ("first_copper_s", "/first_copper_s"),
+    ("repair_s", "/nudge/repair_s"),
+    ("unrelated_changed_pct", "/nudge/unrelated_changed_pct"),
+    ("deterministic", "/repeat/deterministic"),
+    ("timeout", "/timeout"),
+    ("lay_ms_per_conn", "/time/lay_ms_per_conn"),
+    ("existing_changed", "/existing/existing_changed"),
+    ("peak_live_bytes", "/time/peak_live_bytes"),
+    ("open_after", "/kicad/open_after"),
+];
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Stage {
+    A,
+    B,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Op {
+    AtLeast,
+    AtMost,
+    Exactly,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct Line {
+    cells: [String; 10],
+    op: Op,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct Ledger {
+    text: Vec<Result<Line, String>>,
+}
+
+#[derive(PartialEq, Debug, Clone, Copy)]
+pub(super) enum State {
+    Green,
+    Red,
+    NotMeasured,
+}
+
+pub(super) struct Verdict {
+    pub row_id: String,
+    pub state: State,
+    pub measured: Option<f64>,
+    pub target: String,
+    pub was_green: bool,
+}
+
+pub(super) struct Report {
+    pub verdicts: Vec<Verdict>,
+    pub overclaimed: Vec<String>,
+}
+
+impl Report {
+    pub(super) fn fails(&self, close: bool) -> bool {
+        !self.overclaimed.is_empty() || self.verdicts.iter().any(|v| (v.state == State::Red && v.was_green) || (close && v.state != State::Green))
+    }
+}
+
+fn filled(cell: &str) -> Option<&str> {
+    Some(cell.trim()).filter(|cell| !cell.is_empty() && *cell != "-")
+}
+
+impl Line {
+    fn row_name(&self) -> &str {
+        self.cells[0].strip_suffix(&format!(".{}", self.cells[1])).unwrap_or(&self.cells[0])
+    }
+
+    fn target(&self, stage: Stage) -> Option<&str> {
+        match stage {
+            Stage::A => filled(&self.cells[4]),
+            Stage::B => filled(&self.cells[5]).or_else(|| filled(&self.cells[4])),
+        }
+    }
+
+    fn holds(&self, value: f64, target: f64) -> bool {
+        match self.op {
+            Op::AtLeast => value >= target - 1e-9,
+            Op::AtMost => value <= target + 1e-9,
+            Op::Exactly => (value - target).abs() <= 1e-9,
+        }
+    }
+}
+
+impl Ledger {
+    pub(super) fn parse(text: &str) -> Result<Ledger, String> {
+        let mut lines = Vec::new();
+        let mut header_seen = false;
+        for (at, raw) in text.lines().enumerate() {
+            if raw.starts_with('#') || raw.trim().is_empty() {
+                lines.push(Err(raw.to_string()));
+                continue;
+            }
+            let cells: Vec<String> = raw.split('\t').map(str::to_string).collect();
+            let cells: [String; 10] = cells.try_into().map_err(|_| format!("line {}: a ledger line has the {} tab-separated columns {COLUMNS:?}", at + 1, COLUMNS.len()))?;
+            if !header_seen {
+                header_seen = true;
+                if cells.iter().map(String::as_str).ne(COLUMNS) {
+                    return Err(format!("line {}: the header is {COLUMNS:?}", at + 1));
+                }
+                lines.push(Err(raw.to_string()));
+                continue;
+            }
+            let op = match cells[2].as_str() {
+                ">=" => Op::AtLeast,
+                "<=" => Op::AtMost,
+                "==" => Op::Exactly,
+                other => return Err(format!("line {}: {other:?} is not >=, <= or ==", at + 1)),
+            };
+            for column in [3, 4, 5, 6, 7, 9] {
+                if let Some(cell) = filled(&cells[column])
+                    && cell.parse::<f64>().is_err()
+                {
+                    return Err(format!("line {}: {} {cell:?} is not a number", at + 1, COLUMNS[column]));
+                }
+            }
+            lines.push(Ok(Line { cells, op }));
+        }
+        Ok(Ledger { text: lines })
+    }
+
+    pub(super) fn format(&self) -> String {
+        let mut out = String::new();
+        for line in &self.text {
+            match line {
+                Ok(line) => out.push_str(&line.cells.join("\t")),
+                Err(raw) => out.push_str(raw),
+            }
+            out.push('\n');
+        }
+        out
+    }
+
+    fn lines(&self) -> impl Iterator<Item = &Line> {
+        self.text.iter().filter_map(|line| line.as_ref().ok())
+    }
+
+    pub(super) fn check(&self, runs: &[Value], stage: Stage) -> Report {
+        let overclaimed: BTreeMap<&str, ()> = runs.iter().filter(|run| run["overclaim"].as_u64().is_some_and(|n| n > 0)).filter_map(|run| Some((run["identity"]["row"].as_str()?, ()))).collect();
+        let verdicts = self
+            .lines()
+            .filter_map(|line| {
+                let target = line.target(stage)?;
+                let row = line.row_name();
+                let measured = median(runs, row, &line.cells[1]);
+                let state = if overclaimed.contains_key(row) {
+                    State::Red
+                } else {
+                    match (measured, target.parse::<f64>()) {
+                        (Some(value), Ok(bound)) if line.holds(value, bound) => State::Green,
+                        (Some(_), _) => State::Red,
+                        (None, _) => State::NotMeasured,
+                    }
+                };
+                Some(Verdict { row_id: line.cells[0].clone(), state, measured, target: format!("{} {target}", line.cells[2]), was_green: filled(&line.cells[7]).is_some() })
+            })
+            .collect();
+        Report { verdicts, overclaimed: overclaimed.keys().map(|row| row.to_string()).collect() }
+    }
+
+    pub(super) fn record(&mut self, runs: &[Value], stage: Stage) -> usize {
+        let report = self.check(runs, stage);
+        let green: BTreeMap<&str, f64> = report.verdicts.iter().filter(|v| v.state == State::Green).filter_map(|v| Some((v.row_id.as_str(), v.measured?))).collect();
+        let mut raised = 0;
+        for line in self.text.iter_mut().filter_map(|line| line.as_mut().ok()) {
+            let Some(&value) = green.get(line.cells[0].as_str()) else { continue };
+            let better = match filled(&line.cells[7]).and_then(|old| old.parse::<f64>().ok()) {
+                None => true,
+                Some(old) => match line.op {
+                    Op::AtLeast => value > old,
+                    Op::AtMost => value < old,
+                    Op::Exactly => false,
+                },
+            };
+            if better {
+                let row = line.row_name().to_string();
+                let machine = runs.iter().find(|run| run["identity"]["row"].as_str() == Some(row.as_str())).map(|run| format!("{}-{}", run["identity"]["machine"]["os"].as_str().unwrap_or("?"), run["identity"]["machine"]["arch"].as_str().unwrap_or("?")));
+                line.cells[7] = format!("{}", (value * 10_000.0).round() / 10_000.0);
+                line.cells[8] = machine.unwrap_or_else(|| "-".to_string());
+                raised += 1;
+            }
+        }
+        raised
+    }
+}
+
+pub(super) fn value_of(run: &Value, metric: &str) -> Option<f64> {
+    let pointer = METRICS.iter().find(|(name, _)| *name == metric).map_or_else(|| format!("/quality/result/{metric}"), |(_, pointer)| pointer.to_string());
+    match run.pointer(&pointer)? {
+        Value::Bool(flag) => Some(f64::from(u8::from(*flag))),
+        value => value.as_f64(),
+    }
+}
+
+pub(super) fn metric_names() -> impl Iterator<Item = &'static str> {
+    METRICS.iter().map(|(name, _)| *name)
+}
+
+fn median(runs: &[Value], row: &str, metric: &str) -> Option<f64> {
+    let mut values: Vec<f64> = runs.iter().filter(|run| run["identity"]["row"].as_str() == Some(row)).filter_map(|run| value_of(run, metric)).collect();
+    values.sort_by(f64::total_cmp);
+    (!values.is_empty()).then(|| values[(values.len() - 1) / 2])
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    const TSV: &str = "# targets\nrow_id\tmetric\top\ttoday\tstage_a\tstage_b\tdesigner\tlast_green\tmachine\tstage_c\n\
+sonde.seconds\tseconds\t<=\t2.76\t2.76\t2.0\t-\t1.5\tmacos-aarch64\t-\n\
+sonde.completion\tcompletion\t>=\t0.958\t0.958\t1.0\t-\t-\t-\t-\n";
+
+    fn run(seconds: f64, completion: f64, overclaim: u64) -> Value {
+        json!({ "identity": { "row": "sonde", "machine": { "os": "windows", "arch": "x86_64" } }, "time": { "seconds": seconds }, "completion": completion, "overclaim": overclaim })
+    }
+
+    #[test]
+    fn a_row_that_was_green_and_is_red_fails_the_check() {
+        let ledger = Ledger::parse(TSV).unwrap();
+        let slow = ledger.check(&[run(3.0, 1.0, 0)], Stage::A);
+        assert_eq!(slow.verdicts[0].state, State::Red);
+        assert!(slow.fails(false));
+        let never_green = ledger.check(&[run(1.0, 0.5, 0)], Stage::A);
+        assert_eq!(never_green.verdicts[1].state, State::Red);
+        assert!(!never_green.fails(false) && never_green.fails(true));
+    }
+
+    #[test]
+    fn record_never_lowers_last_green() {
+        let mut ledger = Ledger::parse(TSV).unwrap();
+        assert_eq!(ledger.record(&[run(2.5, 0.97, 0)], Stage::A), 1);
+        let written = ledger.format();
+        assert!(written.contains("sonde.seconds\tseconds\t<=\t2.76\t2.76\t2.0\t-\t1.5\tmacos-aarch64\t-"), "{written}");
+        assert!(written.contains("sonde.completion\tcompletion\t>=\t0.958\t0.958\t1.0\t-\t0.97\twindows-x86_64\t-"), "{written}");
+        assert_eq!(ledger.record(&[run(1.2, 0.96, 0)], Stage::A), 1);
+        let written = ledger.format();
+        assert!(written.contains("\t1.2\twindows-x86_64\t") && written.contains("\t0.97\twindows-x86_64\t"), "{written}");
+    }
+
+    #[test]
+    fn an_overclaim_makes_every_row_red() {
+        let ledger = Ledger::parse(TSV).unwrap();
+        let report = ledger.check(&[run(1.0, 1.0, 0), run(1.0, 1.0, 2)], Stage::A);
+        assert!(report.verdicts.iter().all(|v| v.state == State::Red));
+        assert!(report.fails(false));
+        let mut ledger = ledger;
+        assert_eq!(ledger.record(&[run(1.0, 1.0, 2)], Stage::A), 0);
+    }
+}

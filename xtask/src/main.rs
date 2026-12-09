@@ -100,6 +100,7 @@ mod idf;
 mod step;
 mod render3d;
 mod route_bench;
+mod router_bench;
 mod router;
 mod sim;
 mod specctra;
