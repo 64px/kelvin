@@ -8,6 +8,51 @@ use serde_json::{Map, Value, json};
 use super::shell::{COMMANDS, parse_flags};
 use super::{Format, Out, Syntax, Views, briefly, call};
 
+#[cfg(unix)]
+#[test]
+fn a_bad_flag_prints_on_stderr_and_exits_two() {
+    if std::env::var_os("KELVIN_AX18_CHILD").is_some() {
+        std::process::exit(super::shell::run(&["check".to_owned(), "--nope".to_owned()]));
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["a_bad_flag_prints_on_stderr_and_exits_two", "--nocapture", "--test-threads=1"])
+        .env("KELVIN_AX18_CHILD", "1")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stderr.contains("unknown flag --nope"), "{stderr}");
+    assert!(!stdout.contains("unknown flag"), "{stdout}");
+}
+
+#[test]
+fn check_with_fail_on_error_exits_one_on_a_board_with_errors() {
+    let dir = scratch("fail-on");
+    let board = dir.join("crossing.kicad_pcb");
+    std::fs::write(
+        &board,
+        r#"(kicad_pcb
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(general (thickness 1.6))
+	(paper "A4")
+	(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+	(net 0 "")
+	(net 1 "VCC")
+	(net 2 "GND")
+	(segment (start 100 100) (end 140 130) (width 0.25) (layer "F.Cu") (net 1) (uuid "aaaaaaaa-0000-4000-8000-0000000000b1"))
+	(segment (start 100 130) (end 140 100) (width 0.25) (layer "F.Cu") (net 2) (uuid "aaaaaaaa-0000-4000-8000-0000000000b2"))
+)
+"#,
+    )
+    .unwrap();
+    let path = board.to_string_lossy().into_owned();
+    assert_eq!(super::shell::run(&["check".to_owned(), "--project".to_owned(), path.clone()]), 0);
+    assert_eq!(super::shell::run(&["check".to_owned(), "--project".to_owned(), path, "--fail-on".to_owned(), "error".to_owned()]), 1);
+}
+
 #[test]
 fn undo_of_a_hundred_item_change_says_ninety_two_more() {
     let listed: Vec<Value> = (0..20).map(|n| json!({ "change": "added", "item": format!("R{n}"), "kind": "footprint" })).collect();

@@ -14,6 +14,13 @@ macro_rules! say {
     }};
 }
 
+macro_rules! complain {
+    ($($text:tt)*) => {{
+        use std::io::Write;
+        let _ = writeln!(std::io::stderr().lock(), $($text)*);
+    }};
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Flag {
     Text,
@@ -65,7 +72,7 @@ pub(super) const COMMANDS: [Command; 7] = [
         name: "check",
         tool: "check",
         operand: Operand::None,
-        flags: &[("erc", Flag::Switch), ("box", Flag::Box), ("near", Flag::Place), ("radius", Flag::Number), ("parts", Flag::List), ("per-rule", Flag::Integer)],
+        flags: &[("erc", Flag::Switch), ("box", Flag::Box), ("near", Flag::Place), ("radius", Flag::Number), ("parts", Flag::List), ("per-rule", Flag::Integer), ("fail-on", Flag::Text)],
         what: "DRC on the board, a box, an area around a target or named parts; ERC with --erc",
     },
     Command {
@@ -125,6 +132,11 @@ fn command(argv: &[String]) -> i32 {
     if command.is_some_and(|command| command.operand == Operand::Versions) {
         return compare_versions(parsed, out);
     }
+    let fail_on = match parsed.args.remove("fail_on") {
+        None => "never".to_owned(),
+        Some(Value::String(mode @ ("error" | "warning" | "never"))) => mode,
+        Some(other) => return usage(&format!("--fail-on takes error, warning or never, not {other}"), command),
+    };
     let mut engine = match open(parsed.project.as_deref()) {
         Ok(engine) => engine,
         Err(error) if command.is_none() => {
@@ -132,7 +144,7 @@ fn command(argv: &[String]) -> i32 {
             return 0;
         }
         Err(error) => {
-            say!("{}", out.error(&error));
+            complain!("{}", out.error(&error));
             return 1;
         }
     };
@@ -151,17 +163,22 @@ fn command(argv: &[String]) -> i32 {
         Ok(reply) => {
             match write_picture(reply, picture, out) {
                 Ok(text) => {
+                    let failed = match fail_on.as_str() {
+                        "error" => counted(&text, out.format, "errors") > 0,
+                        "warning" => counted(&text, out.format, "errors") + counted(&text, out.format, "warnings") > 0,
+                        _ => false,
+                    };
                     say!("{text}");
-                    0
+                    i32::from(failed)
                 }
                 Err(error) => {
-                    say!("{}", out.error(&error));
+                    complain!("{}", out.error(&error));
                     1
                 }
             }
         }
         Err(text) => {
-            say!("{text}");
+            complain!("{text}");
             1
         }
     }
@@ -177,9 +194,16 @@ fn compare_versions(parsed: Parsed, out: Out) -> i32 {
             i32::from(answer.undrawn)
         }
         Err(error) => {
-            say!("{}", out.error(&error));
+            complain!("{}", out.error(&error));
             1
         }
+    }
+}
+
+fn counted(text: &str, format: Format, key: &str) -> u64 {
+    match format {
+        Format::Json => serde_json::from_str::<Value>(text).ok().and_then(|value| value.get(key).and_then(Value::as_u64)).unwrap_or(0),
+        Format::Toon => text.lines().filter_map(|line| line.trim().strip_prefix(&format!("{key}:"))).filter_map(|rest| rest.trim().parse().ok()).next().unwrap_or(0),
     }
 }
 
@@ -282,7 +306,7 @@ fn usage(message: &str, command: Option<&Command>) -> i32 {
         Some(command) => format!("usage: kelvin ax {}{}{} [{COMMON}]", command.name, operand_help(command.operand), flags_of(command)),
         None => home_commands(),
     };
-    say!("error: {message}\n{help}");
+    complain!("error: {message}\n{help}");
     2
 }
 
@@ -409,12 +433,12 @@ fn setup(argv: &[String]) -> i32 {
                 0
             }
             Err(error) => {
-                say!("{}", Out { format: Format::Toon, syntax: Syntax::Shell }.error(&error));
+                complain!("{}", Out { format: Format::Toon, syntax: Syntax::Shell }.error(&error));
                 1
             }
         },
         _ => {
-            say!("error: setup takes --print or --install CLIENT [--force]\nusage: kelvin ax setup --print\n       kelvin ax setup --install CLIENT [--force]\nCLIENT is {}\n--force replaces a kelvin server or a SKILL.md that differs from kelvin's and keeps the old file as .bak", super::clients::names());
+            complain!("error: setup takes --print or --install CLIENT [--force]\nusage: kelvin ax setup --print\n       kelvin ax setup --install CLIENT [--force]\nCLIENT is {}\n--force replaces a kelvin server or a SKILL.md that differs from kelvin's and keeps the old file as .bak", super::clients::names());
             2
         }
     }
