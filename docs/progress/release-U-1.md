@@ -7,7 +7,7 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 
 | Package | Builder | State | Lane | Branch | Batch |
 | --- | --- | --- | --- | --- | --- |
-| U0f | lead | committed, rendering before and after | | `int/U-1` | 1 |
+| U0f | lead | handed over (batch 1 at `eb5cec75c`, record `done/U0f.md`), waits for the merge into `v02` | | `int/U-1` | 1 |
 | U0a | Ember | lane running | task `U0a scene contract and sweep gate` | `t3/U0a` | |
 | U0b, U0c, U0d, U0e | Ember | wait on U0a | | | |
 | U1a | lead | waits on U0a and S5b (group S-2) in `v02` | | | |
@@ -22,3 +22,5 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 - `~/kelvin-build/audit/ui/` is gone (the orchestrator said so). U0a's lane takes its numbers from its own first sweep and from `docs/audit/2026-12-09/ui-findings/`.
 
 ## Open
+
+- Next: review the U0a lane when it reports; then start U0b, U0c, U0d, U0e from it. U1a starts when S5b (and U0a) are in `v02`.
