@@ -70,7 +70,7 @@ impl HandleIndex {
         let Some(digits) = wanted(text) else { return Ok(None) };
         let probe = digits.trim_start_matches('0');
         let (start, end) = if probe.is_empty() {
-            (0, self.keys.partition_point(|(candidate, _)| candidate.is_empty()))
+            (0, if digits.len() == 32 { self.keys.len() } else { 0 })
         } else {
             (
                 self.keys.partition_point(|(candidate, _)| candidate.as_str() < probe),
