@@ -124,7 +124,7 @@ pub fn write_output(path: &str, text: &str, text_mode: bool, out: &mut Outcome) 
         out.err("Failed to create output directory");
         return Some(ERR_INVALID_OUTPUT_CONFLICT);
     }
-    let written = if text_mode { kelvin_engine::richio::write_text(Path::new(path), text.as_bytes()) } else { fs::write(path, text) };
+    let written = if text_mode { kelvin_engine::richio::write_text(Path::new(path), text.as_bytes()) } else { kelvin_engine::atomic_file::write(Path::new(path), text.as_bytes()) };
     match written {
         Ok(()) => None,
         Err(error) => {

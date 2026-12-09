@@ -46,6 +46,10 @@ impl Engine {
         for op in files {
             match op {
                 FileOp::CreateLibrary(path) | FileOp::CreateDir(path) | FileOp::RemoveDir(path) | FileOp::Write { path, .. } | FileOp::WriteText { path, .. } => targets.push(path),
+                FileOp::Rename { from, to } => {
+                    targets.push(from);
+                    targets.push(to);
+                }
                 FileOp::Parts(writes) => targets.extend(writes.into_iter().map(|write| write.path)),
             }
         }
