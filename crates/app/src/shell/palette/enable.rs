@@ -3,6 +3,12 @@ use super::super::open::Opening;
 use super::super::{State, View};
 use super::Target;
 
+fn schematic_symbol_selected(s: &State) -> bool {
+    s.selected
+        .iter()
+        .any(|id| s.doc.components.iter().any(|component| component.symbols.iter().any(|symbol| symbol.id == *id)))
+}
+
 fn has_elements(s: &State) -> bool {
     match (s.ui.view, &s.sheets, s.engine.as_ref().and_then(|e| e.design().board.as_ref())) {
         (View::Schematic, Some(sheets), _) => !sheets.items.is_empty(),
@@ -113,7 +119,7 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         Action::PlaceDesignBlock if !matches!(s.ui.view, View::Schematic | View::Board) => Some("The schematic and board editors place design blocks."),
         Action::PlaceLinkedDesignBlock if !matches!(s.ui.view, View::Schematic | View::Board) => Some("The schematic and board editors place design blocks."),
         Action::PlaceLinkedDesignBlock if !super::super::design_blocks::has_linked_group(s) => Some("Select one group that is linked to a design block."),
-        Action::DrawBezier if !matches!(s.ui.view, View::Schematic | View::Board | View::Footprint) => Some("The schematic, board and footprint editors draw this."),
+        Action::DrawBezier if !matches!(s.ui.view, View::Schematic | View::Symbol | View::Board | View::Footprint) => Some("The schematic, symbol, board and footprint editors draw this."),
         Action::DrawWires | Action::DrawBuses | Action::DrawGraphicLines | Action::PlaceJunction | Action::PlaceNoConnect | Action::PlaceLabel | Action::PlaceGlobalLabel | Action::PlaceHierLabel | Action::DragKeep | Action::PlaceNextUnit | Action::PlaceSheetPin | Action::UnfoldBus | Action::DrawSheetFromBlock | Action::PlaceImage | Action::PlaceClassLabel | Action::PlaceSymbol | Action::PlacePower | Action::PlaceSchText | Action::DrawSheet | Action::PlaceBusEntry | Action::LineModeFree | Action::LineMode90 | Action::LineMode45 | Action::LineModeNext | Action::AnnotateAuto if s.ui.view != View::Schematic => Some("The schematic editor draws this."),
         Action::SymbolShowHiddenPins | Action::SymbolShowHiddenFields | Action::SymbolShowElectricalTypes | Action::SymbolShowPinNumbers | Action::SymbolSyncedPins | Action::SymbolPreviousSymbol | Action::SymbolNextSymbol if s.ui.view != View::Symbol => Some("The symbol editor changes this view."),
         Action::SymbolPreviousUnit | Action::SymbolNextUnit if s.ui.view != View::Symbol => Some("The symbol editor changes the unit."),
@@ -172,6 +178,10 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         Action::DrawDeleteLastPoint if super::super::tools::draw_tool(s).is_some_and(|d| !d.can_undo_point()) => Some("This tool has no point to delete."),
         Action::HighlightNetSelection if s.shown_selection().is_empty() => Some("Select a pad, track, via or zone first."),
         Action::DiffFootprint if s.selected_footprint().is_none() => Some("Select a footprint first."),
+        Action::BoardEdit(super::super::tools::edit_keys::Edit::AutoplaceFields) if s.ui.view == View::Schematic && s.shown_selection().is_empty() && s.ui.pointer.is_none() => Some("Select a symbol, sheet or label first."),
+        Action::Properties if s.shown_selection().is_empty() && s.ui.pointer.is_none() => Some("Select an item first."),
+        Action::DiffSymbol if !schematic_symbol_selected(s) => Some("Select a symbol first."),
+        Action::SheetDeleteLastPoint | Action::SheetCloseOutline if !matches!(super::super::tools::sheet_drawing_kind(s), Some(super::super::tools::SheetDrawKind::RuleArea)) => Some("The rule area tool has points to delete and an outline to close."),
         Action::Command(id) => super::super::kicad_action::disabled(s, id),
         _ => None,
     }

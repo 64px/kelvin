@@ -317,6 +317,152 @@ fn highlight_net_and_footprint_diff_name_what_to_select() {
 }
 
 #[test]
+fn autoplace_fields_without_a_selection_or_pointer_says_why() {
+    let mut s = pic_board();
+    s.set_view(View::Schematic);
+    s.set_selection(Default::default());
+    s.ui.pointer = None;
+    let autoplace = Action::BoardEdit(super::tools::edit_keys::Edit::AutoplaceFields);
+    assert_eq!(
+        disabled(&s, &Target::Command(autoplace)),
+        Some("Select a symbol, sheet or label first.")
+    );
+    let symbol = {
+        let schematic = s
+            .engine
+            .as_ref()
+            .unwrap()
+            .design()
+            .schematic
+            .as_ref()
+            .unwrap();
+        s.sheets
+            .as_ref()
+            .unwrap()
+            .screen(schematic)
+            .items
+            .iter()
+            .find_map(|item| match item {
+                kelvin_engine::sch::screen::SchItem::Symbol(symbol) => Some(symbol.uuid),
+                _ => None,
+            })
+            .expect("the schematic has a symbol")
+    };
+    s.set_selection([symbol].into_iter().collect());
+    assert_eq!(disabled(&s, &Target::Command(autoplace)), None);
+}
+
+#[test]
+fn the_rule_area_commands_are_disabled_in_the_wire_tool() {
+    let mut s = pic_board();
+    s.set_view(View::Schematic);
+    super::tools::sheet_draw_scene(
+        &mut s,
+        super::tools::SheetDrawKind::Wire,
+        &[(50_800, 50_800), (76_200, 76_200)],
+        (76_200, 76_200),
+        false,
+    );
+    assert!(
+        super::tools::sheet_drawing(&s),
+        "the rigged wire has a segment"
+    );
+    assert_eq!(
+        disabled(&s, &Target::Command(Action::SheetCloseOutline)),
+        Some("The rule area tool has points to delete and an outline to close.")
+    );
+    assert_eq!(
+        disabled(&s, &Target::Command(Action::SheetDeleteLastPoint)),
+        Some("The rule area tool has points to delete and an outline to close.")
+    );
+    assert_eq!(disabled(&s, &Target::Command(Action::SheetPosture)), None);
+    super::tools::sheet_draw_scene(
+        &mut s,
+        super::tools::SheetDrawKind::RuleArea,
+        &[(50_800, 50_800), (76_200, 76_200)],
+        (76_200, 76_200),
+        false,
+    );
+    assert_eq!(
+        disabled(&s, &Target::Command(Action::SheetCloseOutline)),
+        None
+    );
+    assert_eq!(
+        disabled(&s, &Target::Command(Action::SheetDeleteLastPoint)),
+        None
+    );
+    assert_eq!(disabled(&s, &Target::Command(Action::SheetPosture)), None);
+}
+
+#[test]
+fn diff_symbol_without_a_selection_says_why() {
+    let mut s = pic_board();
+    s.set_view(View::Schematic);
+    s.set_selection(Default::default());
+    assert_eq!(
+        disabled(&s, &Target::Command(Action::DiffSymbol)),
+        Some("Select a symbol first.")
+    );
+    let symbol = s
+        .doc
+        .components
+        .iter()
+        .find_map(|component| component.symbols.first().map(|symbol| symbol.id))
+        .expect("the schematic has a symbol");
+    s.set_selection([symbol].into_iter().collect());
+    assert_eq!(disabled(&s, &Target::Command(Action::DiffSymbol)), None);
+}
+
+#[test]
+fn refresh_plugins_and_draw_bezier_appear_in_the_palette_of_their_menus() {
+    let mut s = State::blank();
+    s.set_view(View::Schematic);
+    s.ui.query = rune::TextEdit::new("Refresh Plugins");
+    let hits = super::palette::hits(&s);
+    assert!(
+        hits.iter()
+            .any(|hit| hit.target == Target::Command(Action::RefreshPlugins)
+                && hit.disabled.is_none()),
+        "Refresh Plugins is offered, enabled, in the schematic palette"
+    );
+    let mut s = State::blank();
+    s.set_view(View::Symbol);
+    s.ui.query = rune::TextEdit::new("Bezier");
+    let hits = super::palette::hits(&s);
+    assert!(
+        hits.iter()
+            .any(|hit| hit.target == Target::Command(Action::DrawBezier) && hit.disabled.is_none()),
+        "Draw Bezier is offered, enabled, in the symbol palette"
+    );
+}
+
+#[test]
+fn draw_bezier_in_the_symbol_editor_starts_the_bezier_tool() {
+    let mut s = State::blank();
+    s.ui.view = View::Symbol;
+    s.symbol_editor.open = Some("Device:LED".to_owned());
+    s.run(Action::DrawBezier);
+    assert_eq!(
+        super::tools::drawing(&s),
+        Some(super::tools::SymbolDrawKind::Bezier)
+    );
+}
+
+#[test]
+fn the_gerber_menu_measure_tool_resolves_to_the_gerber_row() {
+    let mut s = State::blank();
+    s.ui.view = View::Gerber;
+    let found = super::palette::menubar::groups(&s, "")
+        .iter()
+        .flat_map(|group| group.hits.iter())
+        .any(|hit| hit.target == Target::Command(Action::GerbMeasure));
+    assert!(
+        found,
+        "the Gerber menu's Measure Tool resolves to the Gerber row"
+    );
+}
+
+#[test]
 fn rescue_says_what_kelvin_does() {
     let s = State::blank();
     assert_eq!(
