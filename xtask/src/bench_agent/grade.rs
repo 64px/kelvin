@@ -34,9 +34,7 @@ impl Kicad {
         let config = scratch.join("kicad-config");
         let tables = config.join("10.0");
         fs::create_dir_all(&tables).map_err(|e| e.to_string())?;
-        let install = crate::kicad_cli::install();
-        let template = [install.join("share").join("kicad").join("template"), install.join("SharedSupport").join("template")]
-            .into_iter()
+        let template = std::iter::once(crate::kicad_cli::stock().join("template"))
             .chain(kelvin_engine::project::env_vars::stock_data_dir().map(|stock| stock.join("template")))
             .find(|folder| folder.join("fp-lib-table").is_file())
             .ok_or("no stock library tables beside kicad-cli")?;

@@ -2,12 +2,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
+use kelvin_engine::sexpr;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::prng::Rng;
 use super::spec::{Draft, Expect, Seeding, glob};
-use crate::bench_ax::board::{NetNames, Pcb, net_name, parse_pcb, track_length};
+use crate::bench_ax::board::{Pcb, net_name, net_names, parse_pcb, track_length};
 use crate::bench_ax::seed::without_items;
 use crate::bench_ax::corpus;
 
@@ -43,7 +44,7 @@ pub fn routed(pcb: &Pcb, nets: &BTreeSet<String>) -> (f64, usize) {
 }
 
 pub fn strip(text: &str, nets: &BTreeSet<String>) -> Result<String, String> {
-    let names = NetNames::new();
+    let names = net_names(&sexpr::parse(text).map_err(|e| e.to_string())?);
     let (stripped, _) = without_items(text, |item| matches!(item.name(), "segment" | "arc" | "via") && nets.contains(&net_name(item, &names)))?;
     Ok(stripped)
 }
@@ -113,4 +114,22 @@ pub fn frozen() -> Result<Draft, String> {
     let mut draft = build("pic_programmer", "pic_programmer", |all, _, _| (Subset::All, all.clone()))?;
     draft.prompt = include_str!("frozen/j2.txt").trim_end().to_string();
     Ok(draft)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_strip_removes_every_track_on_boards_that_write_nets_by_number_and_by_name() {
+        for (folder, name) in POOL {
+            let path = corpus().join(folder).join(format!("{name}.kicad_pcb"));
+            let all: BTreeSet<String> = parse_pcb(&path).unwrap().tracks.into_iter().map(|track| track.net).filter(|net| !net.is_empty()).collect();
+            let stripped = strip(&read(&path).unwrap(), &all).unwrap();
+            let left = std::env::temp_dir().join(format!("kelvin-strip-{}-{name}.kicad_pcb", std::process::id()));
+            fs::write(&left, stripped).unwrap();
+            assert_eq!(routed(&parse_pcb(&left).unwrap(), &all), (0.0, 0), "{name}");
+            fs::remove_file(&left).unwrap();
+        }
+    }
 }

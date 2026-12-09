@@ -52,7 +52,7 @@ pub fn mcp_tools() -> &'static str {
 fn stock_dir(arm: Arm) -> Option<PathBuf> {
     match arm {
         Arm::Kelvin => kelvin_engine::project::env_vars::stock_data_dir(),
-        Arm::Kicad => Some(crate::kicad_cli::install().join("share").join("kicad")),
+        Arm::Kicad => Some(crate::kicad_cli::stock()),
     }
 }
 

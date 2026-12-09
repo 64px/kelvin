@@ -17,6 +17,11 @@ pub fn install() -> PathBuf {
     program().parent().and_then(Path::parent).expect("kicad-cli is in <install>/bin").to_path_buf()
 }
 
+pub fn stock() -> PathBuf {
+    let shared = install().join("share").join("kicad");
+    if shared.is_dir() { shared } else { install().join("SharedSupport") }
+}
+
 pub fn agent_wrappers() -> [(&'static str, String); 2] {
     let environment: String = private_environment().iter().map(|(name, value)| format!("{name}='{}' ", value.display())).collect();
     let (python, _) = python();
