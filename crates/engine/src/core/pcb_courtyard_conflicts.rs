@@ -25,7 +25,7 @@ use crate::pcb::zone::Zone;
 use crate::project::project_file::ProjectFile;
 
 use super::args::{ArgDef, ArgKind, Args};
-use super::design::{DocId, RulesText};
+use super::design::RulesText;
 use super::pcb_item::move_footprint;
 use super::queries::QueryDef;
 use super::CommandError;
