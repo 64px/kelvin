@@ -147,6 +147,69 @@ mod tests {
         assert_eq!(replies[1]["result"]["content"][0]["text"], "total: 5");
     }
 
+    struct Blocker {
+        started: std::sync::mpsc::Sender<()>,
+        release: std::sync::mpsc::Receiver<()>,
+    }
+
+    impl Recover for Blocker {
+        fn recover(&mut self) {}
+    }
+
+    fn blocks(session: &mut Blocker, _: &str, _: Value) -> Result<ToolOutput, String> {
+        let _ = session.started.send(());
+        let _ = session.release.recv();
+        Ok(ToolOutput { text: "unblocked".to_string(), png_base64: Vec::new() })
+    }
+
+    struct Shared(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Shared {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn ping_is_answered_while_a_call_waits() {
+        use std::time::{Duration, Instant};
+
+        let tools = [Tool { name: "blocks".to_string(), description: String::new(), input_schema: add_schema(), call: blocks }];
+        let (started_send, started) = std::sync::mpsc::channel();
+        let (release_send, release) = std::sync::mpsc::channel();
+        let mut blocker = Blocker { started: started_send, release };
+        let output = Shared(std::sync::Arc::new(std::sync::Mutex::new(Vec::new())));
+        let written = output.0.clone();
+        let input = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"blocks\"}}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\n";
+        std::thread::scope(|scope| {
+            let server = scope.spawn(move || serve(&mut blocker, &tools, "", input.as_bytes(), output));
+            started.recv_timeout(Duration::from_secs(10)).expect("the blocking tool started");
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let mut ping_first = false;
+            while Instant::now() < deadline {
+                let text = String::from_utf8(written.lock().unwrap().clone()).unwrap();
+                if text.lines().any(|line| serde_json::from_str::<Value>(line).map_or(false, |reply| reply["id"] == 2)) {
+                    ping_first = true;
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let _ = release_send.send(());
+            server.join().unwrap().unwrap();
+            let text = String::from_utf8(written.lock().unwrap().clone()).unwrap();
+            let replies: Vec<Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+            assert!(ping_first, "the ping was not answered while the call waited: {text}");
+            assert_eq!(replies[0]["id"], 2);
+            assert_eq!(replies[1]["id"], 1);
+            assert_eq!(replies[1]["result"]["content"][0]["text"], "unblocked");
+        });
+    }
+
     #[test]
     fn a_client_session_lists_and_calls_tools() {
         let tools = [Tool { name: "add".to_string(), description: "Adds to the total.".to_string(), input_schema: add_schema(), call: add }];

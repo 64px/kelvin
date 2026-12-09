@@ -410,6 +410,63 @@ mod tests {
     }
 
     #[test]
+    fn the_next_call_reconnects_after_an_app_restart() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::{Shutdown, TcpListener, TcpStream};
+        use std::sync::{Arc, Mutex};
+        use std::time::{Duration, Instant};
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (seen_send, seen) = std::sync::mpsc::channel::<String>();
+        let current: Arc<Mutex<Option<TcpStream>>> = Arc::new(Mutex::new(None));
+        let held = current.clone();
+        std::thread::spawn(move || {
+            for connection in listener.incoming() {
+                let Ok(mut connection) = connection else { continue };
+                *held.lock().unwrap() = connection.try_clone().ok();
+                let mut reader = BufReader::new(connection.try_clone().unwrap());
+                let mut hello = String::new();
+                if reader.read_line(&mut hello).is_err() {
+                    continue;
+                }
+                let _ = seen_send.send(format!("hello:{hello}"));
+                loop {
+                    let mut line = String::new();
+                    match reader.read_line(&mut line) {
+                        Ok(0) | Err(_) => break,
+                        Ok(_) => {
+                            let _ = seen_send.send(format!("call:{line}"));
+                            if writeln!(connection, "{}", json!({ "ok": { "text": "fine", "png_base64": [] } })).is_err() {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+        let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let writer = stream.try_clone().unwrap();
+        let mut remote = super::Remote { reader: BufReader::new(stream), writer };
+        writeln!(remote.writer, "{}", json!({ "hello": "Probe", "token": "t" })).unwrap();
+        assert_eq!(super::forward(&mut remote, "summary", json!({})).unwrap().text, "fine");
+        current.lock().unwrap().as_ref().unwrap().shutdown(Shutdown::Both).unwrap();
+        assert_eq!(super::forward(&mut remote, "summary", json!({})).unwrap().text, "fine", "the call after the restart did not reconnect");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut hellos = 0;
+        let mut calls = 0;
+        while Instant::now() < deadline && (hellos < 2 || calls < 2) {
+            match seen.recv_timeout(Duration::from_millis(200)) {
+                Ok(line) if line.starts_with("hello:") => hellos += 1,
+                Ok(line) if line.starts_with("call:") => calls += 1,
+                Ok(_) => {}
+                Err(_) => {}
+            }
+        }
+        assert_eq!((hellos, calls), (2, 2), "the restarted app did not see the hello and the resent call");
+    }
+
+    #[test]
     fn the_full_surface_open_forgets_what_the_session_held_of_the_last_design() {
         let dir = crate::replay::scratch("cli-open");
         let board = dir.join("t.kicad_pcb");
