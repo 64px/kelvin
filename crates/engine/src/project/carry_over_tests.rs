@@ -24,7 +24,7 @@ fn profile(folder: &Path) {
     write(&parts.join("mine.kicad_sym"), "x");
     let parts = parts.to_string_lossy().replace('\\', "/");
     let vars = serde_json::json!({ "MY_PARTS": parts, "VENDOR": "/nowhere", "KICAD8_SYMBOL_DIR": "/old", "KISYSMOD": "/old" });
-    write(&folder.join("kicad_common.json"), &serde_json::json!({ "environment": { "vars": vars } }).to_string());
+    write(&folder.join("kicad_common.json"), &serde_json::json!({ "meta": { "version": 4 }, "environment": { "vars": vars } }).to_string());
     let project = folder.parent().unwrap().parent().unwrap().join("blinker/blinker.kicad_pro");
     write(&project, "{}");
     write(&folder.join("kicad.json"), &serde_json::json!({ "system": { "file_history": [project, "/gone/away.kicad_pro"] } }).to_string());
