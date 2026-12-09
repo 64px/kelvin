@@ -217,3 +217,15 @@ fn a_warmed_session_answers_the_first_query_at_once_follows_an_edit_and_goes_whe
     assert!(query(&engine, onto, true).is_empty());
     waits_for("an idle session is released", || engine.courtyard_cache.0.lock().unwrap().is_none());
 }
+
+#[test]
+fn courtyard_conflicts_follow_an_unsaved_clearance_rule() {
+    use super::pcb_tests::call;
+    let text = format!("{}\n{}\n{}", part(MOVING, 1, (10, 10)), part(NEIGHBOUR, 2, (16, 10)), part(FAR, 3, (40, 10)));
+    let mut engine = board("courtyard-unsaved-rule", &text);
+    assert!(query(&engine, json!([0, 0]), true).is_empty(), "courtyards 2 mm apart do not conflict without a rule");
+    engine
+        .apply_batch(&[call("drc_rules.set", json!({ "text": "(version 1)\n(rule \"ctx\" (constraint courtyard_clearance (min 5mm)))\n" }))])
+        .unwrap();
+    assert_eq!(items(&query(&engine, json!([0, 0]), true)), [MOVING, NEIGHBOUR], "the unsaved 5 mm courtyard rule is in conflict");
+}

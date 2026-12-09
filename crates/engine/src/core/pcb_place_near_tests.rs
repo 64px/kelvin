@@ -57,23 +57,23 @@ fn a_footprint_placed_near_a_pad_is_clear_inside_the_board_and_the_same_as_one_p
 }
 
 #[test]
-fn a_footprint_placed_near_a_back_part_goes_to_the_back_and_a_point_is_in_millimetres() {
+fn a_footprint_placed_near_a_back_part_goes_to_the_back_and_a_point_is_in_nanometres() {
     let mut engine = project_with_library_and(&format!("{}{}", outline(30.0, 30.0), part("B.Cu", "B.Cu")));
     place(&mut engine, near(json!("U1"))).unwrap();
     assert_eq!(placed(&engine).layer, B_CU);
     let mut point = project_with_library_and(&outline(30.0, 30.0));
-    place(&mut point, json!({ "footprint": "Test:R", "reference": "R9", "near": [5, 5] })).unwrap();
+    place(&mut point, json!({ "footprint": "Test:R", "reference": "R9", "near": [5_000_000, 5_000_000] })).unwrap();
     assert!((placed(&point).pos - V2::new(5_000_000, 5_000_000)).euclidean_norm() <= 1_000_000, "{:?}", placed(&point).pos);
 }
 
 #[test]
 fn a_footprint_near_a_corner_stays_inside_the_outline_and_a_full_board_is_refused() {
     let mut engine = project_with_library_and(&outline(30.0, 30.0));
-    place(&mut engine, json!({ "footprint": "Test:R", "reference": "R9", "near": [-3, -3] })).unwrap();
+    place(&mut engine, json!({ "footprint": "Test:R", "reference": "R9", "near": [-3_000_000, -3_000_000] })).unwrap();
     let at = placed(&engine).pads[0].pos;
     assert!(at.x >= 500_000 && at.y >= 500_000, "{at:?}");
     let mut full = project_with_library_and(&outline(1.0, 1.0));
-    let message = place(&mut full, json!({ "footprint": "Test:R", "near": [0.5, 0.5] })).unwrap_err();
+    let message = place(&mut full, json!({ "footprint": "Test:R", "near": ["0.5mm", "0.5mm"] })).unwrap_err();
     assert!(message.contains("no free spot within 30 mm") && message.contains("side:\"back\""), "{message}");
     let message = place(&mut full, json!({ "footprint": "Test:R", "near": "U7.1" })).unwrap_err();
     assert!(message.contains("no footprint U7"), "{message}");
@@ -136,4 +136,70 @@ fn the_supply_pad_of_a_decoupling_capacitor_faces_the_supply_pin_it_is_placed_ne
         assert!(reach[0] <= reach[1], "{side}: supply pad {} mm, ground pad {} mm from U2.14", reach[0], reach[1]);
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn open_outline() -> String {
+    let line = |n: u32, x1: f64, y1: f64, x2: f64, y2: f64| {
+        format!("(gr_line (start {x1} {y1}) (end {x2} {y2}) (stroke (width 0.1) (type solid)) (layer \"Edge.Cuts\") (uuid \"dddddddd-0000-4000-8000-0000000000a{n}\"))")
+    };
+    format!("{}{}{}{}", line(1, 0.0, 0.0, 30.0, 0.0), line(2, 30.0, 0.0, 30.0, 30.0), line(3, 30.0, 30.0, 0.0, 30.0), line(4, 0.0, 30.0, 0.0, 0.1))
+}
+
+#[test]
+fn place_near_honours_an_unsaved_courtyard_clearance_rule() {
+    let text = format!("{}{}", outline(40.0, 40.0), part("F.Cu", "F.Cu"));
+    let mut engine = project_with_library_and(&text);
+    let _ = std::fs::remove_file(engine.design().file(DocId::Board).with_extension("kicad_dru"));
+    engine
+        .apply_batch(&[call("drc_rules.set", json!({ "text": "(version 1)\n(rule \"ctx\" (constraint courtyard_clearance (min 5mm)))\n" }))])
+        .unwrap();
+    place(&mut engine, near(json!("U1.1"))).unwrap();
+    let board = engine.design().pcb();
+    let target = board.footprints.iter().find(|footprint| footprint.reference() == "U1").unwrap();
+    let found = placed(engine);
+    let a = crate::pcb::item_bbox::footprint_bbox(board, target, false).unwrap();
+    let b = crate::pcb::item_bbox::footprint_bbox(board, found, false).unwrap();
+    let gx = (a.left() - b.right()).max(b.left() - a.right()).max(0);
+    let gy = (a.top() - b.bottom()).max(b.top() - a.bottom()).max(0);
+    let apart = f64::from(gx).hypot(f64::from(gy)).round() as i64;
+    assert!(apart >= 4_999_999, "courtyards {apart} nm apart");
+    let markers = engine.query("drc.markers", &json!({})).unwrap();
+    assert!(!markers.to_string().to_lowercase().contains("courtyard"), "{markers}");
+}
+
+#[test]
+fn near_takes_nanometres_only() {
+    let text = outline(60.0, 60.0);
+    let mut by_number = project_with_library_and(&text);
+    place(&mut by_number, json!({ "footprint": "Test:R", "reference": "R9", "near": [50_000_000, 30_000_000] })).unwrap();
+    let mut by_string = project_with_library_and(&text);
+    place(&mut by_string, json!({ "footprint": "Test:R", "reference": "R9", "near": ["50mm", "30mm"] })).unwrap();
+    assert_eq!(placed(&by_number).pos, placed(&by_string).pos, "numbers are nanometres, strings carry units");
+    for bad in [json!([50, 30]), json!([12000.5, 1])] {
+        let mut engine = project_with_library_and(&text);
+        let message = place(&mut engine, json!({ "footprint": "Test:R", "near": bad })).unwrap_err();
+        assert!(message.contains("whole nanometres"), "{message}");
+    }
+    let mut zero = project_with_library_and(&text);
+    place(&mut zero, json!({ "footprint": "Test:R", "reference": "R9", "near": [0, 0] })).unwrap();
+}
+
+#[test]
+fn place_near_on_an_open_outline_says_the_edge_was_not_checked() {
+    let at = json!({ "footprint": "Test:R", "reference": "R9", "near": [15_000_000, 15_000_000] });
+    let mut open = project_with_library_and(&open_outline());
+    let applied = open.apply_batch(&[call("board.place_footprint", at.clone())]).unwrap();
+    let output = &applied.output[0];
+    assert_eq!(output["edge_checked"], false, "{output}");
+    assert!(output["warning"].as_str().unwrap().contains("did not check the board edge"), "{output}");
+    let mut bare = project_with_library_and("");
+    let applied = bare.apply_batch(&[call("board.place_footprint", at.clone())]).unwrap();
+    let output = &applied.output[0];
+    assert_eq!(output["edge_checked"], false, "{output}");
+    assert!(output["warning"].as_str().unwrap().contains("the board has no outline"), "{output}");
+    let mut closed = project_with_library_and(&outline(30.0, 30.0));
+    let applied = closed.apply_batch(&[call("board.place_footprint", at)]).unwrap();
+    let output = &applied.output[0];
+    assert_eq!(output["edge_checked"], true, "{output}");
+    assert!(output.get("warning").is_none(), "{output}");
 }
