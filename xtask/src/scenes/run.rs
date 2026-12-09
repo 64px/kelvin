@@ -98,7 +98,6 @@ fn render_one(
     app: &Path,
     designs: &DesignSources,
     work: &Path,
-    serial: usize,
     out_png: &Path,
     out_tree: &Path,
     out_err: &Path,
@@ -106,10 +105,8 @@ fn render_one(
     kind: &str,
     rule: &SceneRule,
 ) -> (bool, String) {
-    let scratch = work.join(format!(
-        "render-{serial}-{}-{kind}",
-        scene.replace('/', "-")
-    ));
+    let scratch = work.join(format!("scene-{}", scene.replace('/', "-")));
+    remove_quiet(&scratch);
     let fail = |text: String| (false, text);
     let design_arg: Option<PathBuf> = match rule.design() {
         "none" => None,
@@ -467,10 +464,9 @@ pub fn run(args: &[&str]) -> ExitCode {
     );
     let records: Mutex<Vec<Rendered>> = Mutex::new(Vec::new());
     let next = AtomicUsize::new(0);
-    let serial = AtomicUsize::new(0);
     std::thread::scope(|scope| {
         for _ in 0..jobs {
-            let (records, next, serial) = (&records, &next, &serial);
+            let (records, next) = (&records, &next);
             let (app, designs, work, out, contract, selected) =
                 (&app, &designs, &work, &out, &contract, &selected);
             scope.spawn(move || {
@@ -522,7 +518,6 @@ pub fn run(args: &[&str]) -> ExitCode {
                             app,
                             designs,
                             work,
-                            serial.fetch_add(1, Ordering::Relaxed),
                             &png,
                             &tree,
                             &err,
@@ -720,7 +715,6 @@ pub fn run(args: &[&str]) -> ExitCode {
             &app,
             &designs,
             &work,
-            serial.fetch_add(1, Ordering::Relaxed),
             &png,
             &tree,
             &err,

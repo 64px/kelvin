@@ -173,7 +173,7 @@ pub mod scenes {
 
     pub fn eagle(s: &mut State) {
         open(s);
-        if !fill(s, "import-non-kicad-board-ready", "kicad/qa/data/pcbnew/plugins/eagle/eagle-import-testfile.brd") {
+        if !fill(s, "import-non-kicad-board-ready", "kicad/qa/data/pcbnew/plugins/eagle/test_eagle_23016/test_eagle.brd") {
             return;
         }
         form::check(s);
