@@ -81,7 +81,7 @@ pub fn job_export_occt(job: &ExportPcb3d, reporter: &mut Reporter) -> i32 {
             return ERR_UNKNOWN;
         }
     };
-    if fs::write(&out_path, bytes).is_err() {
+    if crate::atomic_file::write(&out_path, &bytes).is_err() {
         reporter.report(format!("Could not write {}\n", out_path.to_string_lossy()), Severity::Error);
         return ERR_UNKNOWN;
     }

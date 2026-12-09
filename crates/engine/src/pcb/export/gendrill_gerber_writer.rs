@@ -236,7 +236,7 @@ impl<'a> GerberWriter<'a> {
             let stem = name.strip_suffix(".gbr").unwrap_or(&name).to_string();
             format!("{stem}-drl.gbr")
         });
-        if fs::write(full_file_name, text).is_err() {
+        if crate::atomic_file::write(full_file_name, text.as_bytes()).is_err() {
             reporter.report(format!("Error creating drill report file '{}'", native(&full_file_name)), Severity::Error);
             return false;
         }

@@ -269,7 +269,7 @@ impl Runner<'_> {
                     if base.output_path.is_empty() {
                         base.set_configured_output_path(&format!("{}.log", entry.id));
                     }
-                    if fs::write(base.full_output_path(), &output.stdout).is_err() {
+                    if kelvin_engine::atomic_file::write(Path::new(&base.full_output_path()), &output.stdout).is_err() {
                         return ERR_INVALID_OUTPUT_CONFLICT;
                     }
                 }

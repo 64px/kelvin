@@ -50,7 +50,10 @@ pub fn text_mode(text: &str) -> Cow<'_, str> {
 }
 
 pub fn write_text(path: &Path, contents: &[u8]) -> io::Result<()> {
-    write_text_mode(&mut std::fs::File::create(path)?, contents)
+    if std::fs::metadata(path).is_ok_and(|meta| !meta.is_file()) {
+        return write_text_mode(&mut std::fs::File::create(path)?, contents);
+    }
+    crate::atomic_file::write_with(path, |file| write_text_mode(file, contents))
 }
 
 #[cfg(test)]
@@ -61,6 +64,21 @@ mod tests {
         let mut written = Vec::new();
         super::write_text_mode(&mut written, text.as_bytes()).unwrap();
         assert_eq!(written, super::text_mode(&text).as_bytes());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_export_that_fails_midway_leaves_the_old_file_whole() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = crate::test_ref::scratch("richio-atomic");
+        let file = directory.join("out.txt");
+        std::fs::write(&file, "old").unwrap();
+        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let result = super::write_text(&file, b"new");
+        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(result.is_err(), "the temporary sibling cannot be created in a read-only folder");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "old");
+        let _ = std::fs::remove_dir_all(&directory);
     }
 
     #[test]

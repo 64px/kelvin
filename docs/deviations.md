@@ -389,7 +389,7 @@ The owner lanes complete this table (source lines, the name of each proof) in th
 
 - Lane: ship
 - Reason class: loses or corrupts work.
-- KiCad source: the writers that call `wxFFile`, `std::ofstream` or `FILE_OUTPUTFORMATTER` on the target (the rule editor, the hotkeys file, the project archive, the legacy library writers, auto-save files, the regulator and simulator files).
+- KiCad source: the writers that call `wxFFile`, `std::ofstream` or `FILE_OUTPUTFORMATTER` on the target (the rule editor, the hotkeys file, the project archive, the legacy library writers, auto-save files, the regulator and simulator files, the plot, drill, netlist, position and export writers: `crates/engine/src/richio.rs` `write_text` and the direct `fs::write` export sites under `crates/engine/src/pcb/export`, `crates/engine/src/pcb/plot`, `crates/engine/src/sch/plot` and `crates/engine/src/jobs`).
 - KiCad does: truncates the file and writes it in place in several of these places.
 - Kelvin does: routes them through the port of `KIPLATFORM::IO::AtomicWriteFile` (`crates/engine/src/atomic_file.rs`), which also keeps symbolic links and permissions. `pcb stitch` writes through it too.
 - Why: `kill -9` during `kelvin pcb upgrade --force` of `jetson-agx-thor-baseboard` left an empty board in 4 of 8 trials before the change.

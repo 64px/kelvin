@@ -366,7 +366,7 @@ impl<'a> ExcellonWriter<'a> {
 
     pub fn gen_drill_report_file(&mut self, full_file_name: &Path, reporter: &mut Reporter) -> bool {
         let text = self.base.gen_drill_report(&|base, span, npth, merge| base.base_drill_file_name(span, npth, merge));
-        if fs::write(full_file_name, text).is_err() {
+        if crate::atomic_file::write(full_file_name, text.as_bytes()).is_err() {
             reporter.report(format!("Error creating drill report file '{}'", native(&full_file_name)), Severity::Error);
             return false;
         }

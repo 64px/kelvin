@@ -90,7 +90,7 @@ fn write_local_settings(project: &Path) {
         return;
     }
     let name = project.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
-    let _ = fs::write(local_settings, DEFAULT_LOCAL_SETTINGS.replace("{name}", &name));
+    let _ = crate::atomic_file::write(&local_settings, DEFAULT_LOCAL_SETTINGS.replace("{name}", &name).as_bytes());
 }
 
 pub fn open_project(input: &str) {

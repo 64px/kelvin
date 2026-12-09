@@ -188,7 +188,7 @@ fn build_bom(job: &ExportSchBom, netlist: &Netlist, reporter: &mut Reporter) -> 
             reporter.report("Failed to create output directory\n", Severity::Error);
             return ERR_INVALID_OUTPUT_CONFLICT;
         }
-        if fs::write(&out_path, model.export(&format)).is_err() {
+        if crate::atomic_file::write(&out_path, model.export(&format).as_bytes()).is_err() {
             reporter.report(format!("Unable to open destination '{out_path}'"), Severity::Error);
             return ERR_INVALID_INPUT_FILE;
         }
