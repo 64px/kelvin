@@ -219,9 +219,9 @@ fn a_constraint_length_that_is_not_a_length_is_an_error_not_zero() {
 #[test]
 fn a_predefined_size_that_is_not_a_length_is_an_error_not_zero() {
     let mut draft = sizes::Draft::load(&json!({ "track_widths": [100_000], "via_dimensions": [], "diff_pair_dimensions": [] }), EdaUnits::Mm);
-    draft.grids[0][0].edit = TextEdit::new("abc");
+    draft.grids[0][0][0].edit = TextEdit::new("abc");
     assert_eq!(draft.args(EdaUnits::Mm), Err(("track_widths[0].width".to_owned(), "The text is not a length.".to_owned())));
-    draft.grids[0][0].edit = TextEdit::new("");
+    draft.grids[0][0][0].edit = TextEdit::new("");
     assert_eq!(draft.args(EdaUnits::Mm), Ok(json!({ "track_widths": [], "via_dimensions": [], "diff_pair_dimensions": [] })));
 }
 
@@ -231,10 +231,15 @@ fn a_net_class_length_that_is_not_a_length_is_an_error_not_zero() {
     let engine = Engine::open(&path).unwrap();
     let mut pages = pages(&engine, Kind::Board, EdaUnits::Mm);
     let at = index(&pages, "Net Classes");
-    let Body::NetClasses(draft) = &mut pages[at].body else { panic!() };
-    draft.classes[0].lengths[0].edit = TextEdit::new("abc");
+    {
+        let Body::NetClasses(draft) = &mut pages[at].body else { panic!() };
+        draft.classes[0].lengths[0].edit = TextEdit::new("abc");
+    }
     assert_eq!(pages[at].call(EdaUnits::Mm), Err(("classes[0].clearance".to_owned(), "The text is not a length.".to_owned())));
-    draft.classes[0].lengths[0].edit = TextEdit::new("");
+    {
+        let Body::NetClasses(draft) = &mut pages[at].body else { panic!() };
+        draft.classes[0].lengths[0].edit = TextEdit::new("");
+    }
     assert!(pages[at].call(EdaUnits::Mm).is_ok(), "an empty net class length keeps its empty meaning");
 }
 
