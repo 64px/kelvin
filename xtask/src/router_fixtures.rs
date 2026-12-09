@@ -387,12 +387,12 @@ fn write_board(spec: &Spec, out: &Path) -> Result<(usize, usize), String> {
 fn drc_check(board_path: &Path, expected_open: usize) -> Result<String, String> {
     let report = board_path.with_extension("drc.json");
     let found = crate::route_bench::kicad_drc_report(board_path, &report, std::time::Duration::from_secs(300))?;
-    let violations: Vec<&str> = found["violations"]
+    let violations: Vec<String> = found["violations"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|item| item["type"].as_str())
-        .filter(|kind| *kind != "unconnected_items")
+        .filter(|item| item["type"].as_str() != Some("unconnected_items"))
+        .map(|item| format!("{}: {}", item["type"].as_str().unwrap_or("unknown"), item["description"].as_str().unwrap_or("")))
         .collect();
     let open = found["unconnected_items"].as_array().map_or(0, Vec::len);
     let _ = fs::remove_file(&report);
