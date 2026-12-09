@@ -6,7 +6,7 @@ use super::keymap::Action;
 use super::palette;
 use super::tools;
 use super::toolbar_config::{self, Slot, ToolbarEditor};
-use super::{State, View};
+use super::{State, View, frame};
 use crate::theme::space;
 
 pub const WIDTH: f32 = 471.0;
@@ -265,11 +265,10 @@ pub fn strip(s: &State) -> Option<El> {
 }
 
 pub fn row_of(s: &State) -> Option<El> {
-    strip(s).map(|strip| row().key("board-tools-row").pin(Some(0.0), Some(space::TOOL_STRIP_TOP), Some(0.0), None).justify_center().child(strip))
+    strip(s).map(|strip| row().key("board-tools-row").pin(Some(0.0), Some(frame::STRIP_TOP), Some(0.0), None).justify_center().child(strip))
 }
 
 pub fn crowds_right_column(s: &State, window_w: f32) -> bool {
     strip(s).is_some() && (window_w + WIDTH * super::chrome::toolbar_button(s) / 28.0) / 2.0 + 8.0 > window_w - space::EDGE - super::inspector::WIDTH
 }
 
-pub const BOTTOM: f32 = space::TOOL_STRIP_TOP + space::CONTROL;

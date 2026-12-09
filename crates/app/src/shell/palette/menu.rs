@@ -381,6 +381,8 @@ pub enum Pick {
     SymbolBodyStyle(kelvin_engine::kiid::Kiid, i32),
     PinAlt(kelvin_engine::kiid::Kiid, String, String),
     PinHelper(&'static str),
+    OpenRecent(std::path::PathBuf),
+    Branch,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -388,6 +390,7 @@ pub enum Row {
     Item { label: String, keys: Vec<String>, pick: Pick, disabled: Option<&'static str>, checked: Option<bool> },
     Separator,
     Submenu { title: &'static str, rows: Vec<Row> },
+    Project(super::super::project_menu::Project),
 }
 
 pub struct Menu {
@@ -1048,6 +1051,16 @@ pub(crate) fn pick(s: &mut State, choice: &Pick, tx: &mut rune::Tx) {
         Pick::SymbolBodyStyle(id, body_style) => s.engine_call(kelvin_engine::core::Call { command: "symbol.set_body_style".into(), args: serde_json::json!({ "id": id.to_string(), "body_style": body_style }) }),
         Pick::PlaceUnit(id, unit) => tools::start_unit_of(s, *id, *unit),
         Pick::PinAlt(id, number, alt) => s.engine_call(kelvin_engine::core::Call { command: "symbol.pin_alt".into(), args: serde_json::json!({ "id": id.to_string(), "number": number, "alt": alt }) }),
+        Pick::OpenRecent(file) => {
+            s.manager.shown = false;
+            crate::project_manager::open(s, file, false);
+        }
+        Pick::Branch => {
+            s.manager.shown = false;
+            if !s.vcs.open {
+                s.vcs_toggle(crate::vcs::Section::Changes);
+            }
+        }
         Pick::PinHelper(kind) => {
             let pins: Vec<String> = s.shown_selection().iter().map(ToString::to_string).collect();
             let grid = tools::grid::grid_size(s, kelvin_engine::action::grid_helper::GridHelperGrids::Wires);
@@ -1133,7 +1146,7 @@ fn close_below(s: &mut State, level: u8) {
 const SHEETS: [&str; 3] = ["context-menu", "context-submenu", "context-subsubmenu"];
 
 fn first_item(rows: &[Row]) -> usize {
-    rows.iter().position(|row| matches!(row, Row::Submenu { .. } | Row::Item { disabled: None, .. })).unwrap_or(0)
+    rows.iter().position(|row| matches!(row, Row::Submenu { .. } | Row::Project(_) | Row::Item { disabled: None, .. })).unwrap_or(0)
 }
 
 fn open_level(s: &mut State, level: u8, i: usize, tx: &mut rune::Tx) {
@@ -1169,6 +1182,7 @@ fn close_level(s: &mut State, level: u8, tx: &mut rune::Tx) -> bool {
 fn width(rows: &[Row]) -> f32 {
     let wanted = rows.iter().map(|r| match r {
         Row::Item { label, keys, .. } => label.chars().count() as f32 * CHAR_W + 52.0 + keys.iter().map(|k| k.chars().count() as f32 * CHAR_W + 14.0).sum::<f32>(),
+        Row::Project(project) => (project.title.chars().count() + project.note.as_ref().map_or(0, |note| note.chars().count())) as f32 * CHAR_W + 96.0,
         _ => 0.0,
     });
     wanted.fold(WIDTH, f32::max).min(WIDEST)
@@ -1188,6 +1202,7 @@ fn sheet(s: &State, key: String, rows: &[Row], path: Option<usize>, level: u8, r
     let row_h = room.map_or(ROW_H, |room| row_h(rows, room));
     let items = rows.iter().enumerate().map(|(i, r)| match r {
         Row::Separator => el().h(RULE_H).py(4.0).px(crate::theme::step::S1H).child(el().h(0.5).w_full().fill(c.rule)),
+        Row::Project(project) => super::super::project_menu::entry(s, project, format!("{key}-{i}"), row_h),
         Row::Item { label, keys, pick: choice, disabled, checked } => {
             let off = disabled.is_some();
             let choice = choice.clone();

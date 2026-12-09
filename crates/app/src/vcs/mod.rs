@@ -18,7 +18,7 @@ use kelvin_engine::vcs::{ConnType, GitPreferences, Repository, repositories, rep
 use rune::TextEdit;
 use serde_json::{Value, json};
 
-pub use panel::{branch_pill, view};
+pub use panel::{branch, view};
 pub use tree_menu::{MenuAction, MenuRow, run_menu, tree_entry};
 
 use crate::shell::State;

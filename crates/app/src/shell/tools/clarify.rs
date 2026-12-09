@@ -148,9 +148,11 @@ pub fn view(s: &State, menu: &Menu) -> El {
     let items = if count as f32 > VISIBLE_ROWS { items.max_h(space::ROW_H * VISIBLE_ROWS).scroll(ScrollSpec { stick_bottom: false }) } else { items };
     let rows = (count as f32).min(VISIBLE_ROWS) + 1.0 + f32::from(!menu.picked.more.is_empty());
     let height = rows * space::ROW_H + 9.0 + 8.0;
-    let viewport = s.canvases[super::editor(s).canvas()].viewport();
-    let x = menu.at[0].min(viewport[0] as f32 - MENU_W - space::EDGE).max(space::EDGE);
-    let y = menu.at[1].min(viewport[1] as f32 - height - space::EDGE).max(space::EDGE);
+    let canvas = super::editor(s).canvas();
+    let viewport = s.canvases[canvas].viewport();
+    let [left, top] = crate::shell::frame::canvas_origin(canvas);
+    let x = left + menu.at[0].min(viewport[0] as f32 - MENU_W - space::EDGE).max(space::EDGE);
+    let y = top + menu.at[1].min(viewport[1] as f32 - height - space::EDGE).max(space::EDGE);
     surface(c)
         .key("clarify")
         .pin(Some(x), Some(y), None, None)

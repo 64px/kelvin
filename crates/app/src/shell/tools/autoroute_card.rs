@@ -229,7 +229,7 @@ fn progress_view(s: &State, done: usize, total: usize) -> El {
                 })),
         )
         .child(el().h(2.0).mx(space::ROW_PAD).my(4.0).fill(c.rule).child(el().h(2.0).w((CARD_W - 2.0 * space::ROW_PAD - 8.0) * share).fill(c.ink)));
-    row().key("autoroute-row").pin(Some(0.0), Some(space::TOOL_STRIP_TOP + 44.0), Some(0.0), None).justify_center().child(panel)
+    row().key("autoroute-row").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP), Some(0.0), None).justify_center().child(panel)
 }
 
 pub fn view(s: &State) -> Option<El> {
@@ -269,7 +269,7 @@ pub fn view(s: &State) -> Option<El> {
         .child(el().h(1.0).mx(space::ROW_PAD).my(4.0).fill(c.rule))
         .child(col().key("autoroute-failures").max_h(space::ROW_H * LIST_ROWS).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows))
         .children(another);
-    Some(row().key("autoroute-row").pin(Some(0.0), Some(space::TOOL_STRIP_TOP + 44.0), Some(0.0), None).justify_center().child(panel))
+    Some(row().key("autoroute-row").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP), Some(0.0), None).justify_center().child(panel))
 }
 
 #[cfg(test)]

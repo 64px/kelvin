@@ -5,7 +5,7 @@ use super::chrome::{action_button, pill, step_button, tool_button};
 use super::icons;
 use super::keymap::Action;
 use super::toolbar_config::{self, Slot, ToolbarEditor};
-use super::{State, View};
+use super::{State, View, frame};
 use crate::theme::space;
 
 const LEFT_PANEL: f32 = 264.0;
@@ -180,5 +180,5 @@ fn strip(s: &State, window_w: f32) -> Option<El> {
 pub fn row_of(s: &State, window_w: f32) -> Option<El> {
     let full = window_w - LEFT_PANEL - right_panel(s) >= FULL_WIDTH * super::chrome::toolbar_button(s) / 28.0;
     let at = row().key("sch-tools-row").justify_center();
-    strip(s, window_w).map(|strip| if full { at.pin(Some(0.0), Some(space::TOOL_STRIP_TOP), Some(0.0), None).child(strip) } else { at.pin(Some(LEFT_PANEL), Some(space::TOOL_STRIP_TOP), Some(right_panel(s)), None).child(strip) })
+    strip(s, window_w).map(|strip| if full { at.pin(Some(0.0), Some(frame::STRIP_TOP), Some(0.0), None).child(strip) } else { at.pin(Some(LEFT_PANEL), Some(frame::STRIP_TOP), Some(right_panel(s)), None).child(strip) })
 }

@@ -272,7 +272,7 @@ fn measure_readout(s: &State) -> Option<El> {
     let m = s.gerbview.measure.as_ref()?;
     let c = &s.theme.c;
     Some(
-        row().key("gerber-measure").pin(Some(0.0), Some(space::EDGE + space::CONTROL + 8.0), Some(0.0), None).justify_center().child(
+        row().key("gerber-measure").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP - crate::shell::frame::BAR_H), Some(0.0), None).justify_center().child(
             pill(c)
                 .px(12.0)
                 .gap(10.0)

@@ -58,6 +58,9 @@ pub(crate) mod workspace;
 pub use engine_away::{holds, holds_input};
 mod history;
 mod hud;
+pub(crate) mod frame;
+pub(crate) mod titlebar;
+mod project_menu;
 pub(crate) mod icons;
 pub(crate) mod inspector;
 pub mod keymap;
@@ -708,7 +711,8 @@ pub fn init() -> State {
     s.symbol_editor.hide_electrical_types = !s.ui.symbol_editor.show_pin_electrical_type;
     if let (true, Some((width, height))) = (args.headless(), args.size) {
         for canvas in &mut s.canvases {
-            canvas.set_viewport([f64::from(width), f64::from(height - space::STATUS_H)]);
+            let [_, _, free_w, free_h] = frame::Frame::of(&s, [width, height]).free();
+            canvas.set_viewport([f64::from(free_w), f64::from(free_h)]);
         }
     }
     let paths: Vec<PathBuf> = extra.iter().map(PathBuf::from).collect();
@@ -3208,8 +3212,7 @@ fn right(s: &State, room: f32) -> El {
         } else if s.ui.inspector_open && !plugged {
             const GAP: f32 = 8.0;
             let below = match (checks_shown, s.ui.checks_open) {
-                (false, _) => 0.0,
-                (true, false) => GAP + space::CONTROL,
+                (false, _) | (true, false) => 0.0,
                 (true, true) if room - inspector::natural_height(sel) - GAP >= checks::FULL_H => GAP + checks::FULL_H,
                 (true, true) => {
                     compact_checks = true;
@@ -3222,11 +3225,7 @@ fn right(s: &State, room: f32) -> El {
         });
     }
     if checks_shown {
-        column = column.child(match (s.ui.checks_open && !plugged, compact_checks) {
-            (false, _) => collapsed(s, "checks", &icons::CHECKS, "Checks".into(), Action::ToggleChecks),
-            (true, true) => checks::compact(s),
-            (true, false) => checks::view(s),
-        });
+        column = column.children((s.ui.checks_open && !plugged).then(|| if compact_checks { checks::compact(s) } else { checks::view(s) }));
     }
     column
 }
@@ -3243,18 +3242,16 @@ pub(super) fn canvas_key(s: &State) -> Option<String> {
     (s.ui.view != View::Board3d).then(|| format!("canvas{}", s.ui.view.canvas()))
 }
 
-fn top_center(s: &State, window_w: f32) -> Option<El> {
-    let (session, proposal) = (s.doc.agent.session.as_ref(), s.doc.agent.proposal.as_ref());
-    if session.is_none() && proposal.is_none() {
-        return None;
-    }
+fn proposal_card(s: &State, frame: &frame::Frame, window_w: f32) -> Option<El> {
+    let proposal = s.doc.agent.proposal.as_ref()?;
+    let [free_x, _, free_w, _] = frame.free();
     let sheet_side = s.ui.panels && workspace::split::sheet_beside(s);
     let panel = (s.panel_insets(s.ui.view)[0] as f32).max(if sheet_side { space::EDGE + layers_panel::WIDTH } else { 0.0 });
-    let covers = proposal.is_some() && panel > 0.0 && (window_w - agent::CARD_W) / 2.0 < panel + space::BUTTON_GAP;
+    let covers = panel > 0.0 && (free_w - agent::CARD_W) / 2.0 < panel + space::BUTTON_GAP;
     let (left, right) = if covers { (panel + space::BUTTON_GAP, space::EDGE) } else { (0.0, 0.0) };
-    let width = agent::CARD_W.min(window_w - left - right);
-    let stack = col().gap(8.0).items_center().children(session.map(|session| agent::presence(s, session))).children(proposal.map(|p| agent::proposal(s, p, width)));
-    Some(row().key("agent").pin(Some(left), Some(space::EDGE), Some(right), None).justify_center().child(stack))
+    let width = agent::CARD_W.min(free_w - left - right);
+    let outer_right = window_w - free_x - free_w + right;
+    Some(row().key("proposal-row").pin(Some(free_x + left), Some(frame::BELOW_STRIP), Some(outer_right), None).justify_center().child(agent::proposal(s, proposal, width)))
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
@@ -3274,31 +3271,29 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if !modal_open(s) && !s.confirm.is_open() && let Some(compare) = crate::vcs::compare::view(s, cx) {
         return compare;
     }
-    let window_h = cx.layout_size("shell").map_or(900.0, |[_, h]| h);
+    let [window_w, window_h] = cx.layout_size("shell").unwrap_or([1440.0, 900.0]);
     let (width, height) = cx.viewport();
-    let stage_area = ([width, height - space::STATUS_H], cx.env().scale);
+    let frame = frame::Frame::of(s, [width, height]);
     let e = space::EDGE;
-    let lead = e.max(cx.titlebar_inset() + 8.0);
-    let below_top = e + space::CONTROL + 8.0;
     let bottom = space::STATUS_H + e;
     let simulator_over = s.simulator.as_ref().is_some_and(|simulator| simulator.expanded);
-    let right_top = if board_strip::crowds_right_column(s, cx.layout_size("shell").map_or(1440.0, |[w, _]| w)) || workspace::split::beside_focused(s) > 0.0 { board_strip::BOTTOM + 8.0 } else { below_top };
-    let mut root = el().key("shell").w_full().h_full().fill(s.theme.c.ground).children((!s.manager.shown).then(|| stage::view(s, stage_area)));
+    let right_top = if board_strip::crowds_right_column(s, window_w) || workspace::split::beside_focused(s) > 0.0 { frame::BELOW_STRIP } else { frame::STRIP_TOP };
+    let mut root = el().key("shell").w_full().h_full().fill(s.theme.c.ground).children((!s.manager.shown).then(|| stage::view(s, &frame, cx.env().scale)));
     let welcome = crate::project_manager::welcome_shown(s);
-    let manager = (s.manager.shown && !welcome).then(|| crate::project_manager::view(s, cx.layout_size("shell").unwrap_or([1440.0, 900.0])));
+    let manager = (s.manager.shown && !welcome).then(|| crate::project_manager::view(s, [window_w, window_h]));
     if welcome {
-        root = root.child(chrome_stop(crate::project_manager::welcome::view(s, cx.layout_size("shell").unwrap_or([1440.0, 900.0])), 1));
+        root = root.child(chrome_stop(crate::project_manager::welcome::view(s, [window_w, window_h]), 1));
     } else if manager.is_some() {
-        let identity = if s.engine.is_some() { hud::identity(s) } else { crate::project_manager::identity(s) };
-        root = root.children(manager).child(chrome_stop(identity, 1).pin(Some(lead), Some(e), None, None)).child(chrome_stop(hud::search_trigger(s), 3).pin(None, Some(e), Some(e), None));
+        root = root.children(manager);
     } else if s.ui.panels {
         root = root
-            .child(chrome_stop(hud::identity(s), 1).pin(Some(lead), Some(e), None, None))
-            .child(chrome_stop(hud::search_trigger(s), 3).pin(None, Some(e), Some(e), None))
-            .children(crate::vcs::view(s, window_h - below_top - bottom).or_else(|| left(s, window_h - below_top - bottom - workspace::bom::covers(s))).map(|l| l.tab_index(4).pin(Some(e), Some(below_top), None, None)))
+            .children(crate::vcs::view(s, window_h - frame::STRIP_TOP - bottom).or_else(|| left(s, window_h - frame::STRIP_TOP - bottom - workspace::bom::covers(s))).map(|l| l.tab_index(4).pin(Some(e), Some(frame::STRIP_TOP), None, None)))
             .child(right(s, window_h - right_top - bottom - workspace::bom::covers(s)).tab_index(6).pin(None, Some(right_top), Some(e + workspace::split::beside_focused(s)), None))
             .children(history::view(s).map(|h| chrome_stop(row().key("history-row").pin(Some(0.0), None, Some(0.0), Some(bottom)).justify_center().child(h), 7)))
             .children(workspace::bom::view(s).map(|b| chrome_stop(row().key("bom-row").pin(Some(e), None, Some(e), Some(bottom + 8.0)).justify_center().child(b), 7)));
+    }
+    if !welcome {
+        root = root.child(titlebar::view(s, cx, &frame));
     }
     let strips = s.ui.panels && !s.manager.shown;
     root.children(strips.then(|| symbol_editor::tool_strip(s)).flatten().map(|strip| chrome_stop(strip, 2)))
@@ -3309,9 +3304,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(find_bar::view(s).map(|bar| bar.tab_index(2)))
         .children(console::view(s))
         .children(vertex_pane::overlay(s))
-        .children(workspace::sync::view(s).filter(|_| !workspace::split::showing_both(s) && !s.manager.shown).map(|badge| row().key("sync-row").pin(Some(0.0), Some(board_strip::BOTTOM + 8.0), Some(0.0), None).justify_center().child(badge)))
-        .children(autoplace::panel(s).map(|p| row().key("autoplace").pin(Some(0.0), Some(board_strip::BOTTOM + 8.0), Some(0.0), None).justify_center().child(p)))
-        .children(top_center(s, cx.layout_size("shell").map_or(1440.0, |[w, _]| w)))
+        .children(workspace::sync::view(s).filter(|_| !workspace::split::showing_both(s) && !s.manager.shown).map(|badge| row().key("sync-row").pin(Some(0.0), Some(frame::BELOW_STRIP), Some(0.0), None).justify_center().child(badge)))
+        .children(autoplace::panel(s).map(|p| row().key("autoplace").pin(Some(0.0), Some(frame::BELOW_STRIP), Some(0.0), None).justify_center().child(p)))
+        .children(proposal_card(s, &frame, window_w))
         .children(agentbar::view(s).map(|bar| row().key("agent-bar-row").pin(Some(0.0), None, Some(0.0), Some(bottom + agentbar::LIFT)).justify_center().child(bar.tab_index(2))))
         .child(col().key("notices").pin(None, None, Some(e), Some(if welcome && s.support.due.is_some() { e } else { bottom + toasts::LIFT })).gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)))
         .children((!welcome).then(|| chrome_stop(hud::status(s).key("status"), 8).pin(Some(0.0), None, Some(0.0), Some(0.0))))
