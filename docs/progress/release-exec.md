@@ -41,6 +41,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 
 | Date | Batch | Head | Packages |
 | --- | --- | --- | --- |
+| 2026-12-09 23:2x | U-1 1 | int/U-1 eb5cec75c | U0f (sampled by the orchestrator: diff and record match the package) |
 
 ## Daily gate passes
 
@@ -103,7 +104,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | T3d | T-C | Ember | M | 6 | todo | | |
 | C5 | T-C | Ember | M | 7 | todo | | |
 | T4a | T-C | Ember | S | 7 | todo | | |
-| U0f | U-1 | Sonnet | S | 1 | todo | | |
+| U0f | U-1 | Sonnet | S | 1 | merged | U-1 1 | done/U0f.md |
 | U0a | U-1 | Ember | M | 2 | todo | | |
 | U0b | U-1 | Ember | M | 3 | todo | | |
 | U0c | U-1 | Ember | M | 3 | todo | | |
