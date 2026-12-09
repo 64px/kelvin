@@ -6,7 +6,6 @@ use kelvin_engine::calc::electrical_spacing_iec60664::{compute, Field, Iec60664I
 use kelvin_engine::core::{Call, Engine};
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::board::Board;
-use kelvin_engine::pcb::layer::{Lset, B_CU};
 use serde_json::json;
 
 struct PadSpec {
@@ -288,9 +287,26 @@ fn fp_text(spec: &Spec, f: &FpSpec, ids: &mut Ids) -> String {
 
 fn build_text(spec: &Spec) -> String {
     let mut board = Board::default();
-    board.copper_layer_count = spec.copper;
     if spec.copper == 1 {
-        board.enabled_layers = board.enabled_layers.without(Lset::of(&[B_CU]));
+        use kelvin_engine::pcb::layer::{F_CU, F_MASK, F_PASTE, F_SILKS};
+        use kelvin_engine::pcb::setup::{DielectricPrms, Stackup, StackupItem, StackupItemType};
+        let item = |item_type: StackupItemType, layer: kelvin_engine::pcb::layer::PcbLayerId, type_name: &str, thickness: i32, color: &str| StackupItem {
+            item_type,
+            layer,
+            dielectric_layer_id: 0,
+            type_name: type_name.to_string(),
+            sublayers: vec![DielectricPrms { thickness, color: color.to_string(), ..DielectricPrms::default() }],
+        };
+        board.design.has_stackup = true;
+        board.design.stackup = Stackup {
+            items: vec![
+                item(StackupItemType::Silkscreen, F_SILKS, "Top Silk Screen", 0, "White"),
+                item(StackupItemType::SolderPaste, F_PASTE, "Top Solder Paste", 0, ""),
+                item(StackupItemType::SolderMask, F_MASK, "Top Solder Mask", 10000, "Green"),
+                item(StackupItemType::Copper, F_CU, "copper", 35000, ""),
+            ],
+            ..Stackup::default()
+        };
     }
     board.nets = std::iter::once(String::new()).chain(spec.nets.iter().map(|net| net.to_string())).collect();
     let skeleton = kelvin_engine::pcb::write_board(&board);
