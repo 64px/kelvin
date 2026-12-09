@@ -45,6 +45,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | --- | --- | --- | --- |
 | 2026-12-09 23:2x | U-1 1 | int/U-1 eb5cec75c | U0f (sampled by the orchestrator: diff and record match the package) |
 | 2026-12-09 23:2x | A-2 1 | int/A-2 b984fac7f | A2b (sampled: record complete, sent back once by the lead, each new test seen failing) |
+| 2026-12-09 23:3x | A-1 1 | int/A-1 68a03319a | A1a (sampled: record complete; no paid run) |
 
 ## Daily gate passes
 
@@ -162,7 +163,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | O3c | O-L | Ember | M | 6 | todo | | |
 | O3d | O-L | Ember | M | 6 | todo | | |
 | L2 | O-L | owner | S | 7 | todo | | |
-| A1a | A-1 | Sonnet | L | 1 | todo | | |
+| A1a | A-1 | Sonnet | L | 1 | merged | A-1 1 | done/A1a.md |
 | A1b | A-1 | Ember | L | 2 | todo | | |
 | A9c | A-1 | Ember | M | 3 | todo | | |
 | A9a | A-1 | Ember | M | 9 | todo | | |
