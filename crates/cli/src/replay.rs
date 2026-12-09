@@ -35,16 +35,9 @@ fn copy_tree(from: &Path, to: &Path) {
 
 impl Replay {
     fn on(project: &str, file: &str, test: &str) -> Replay {
-        let seeded = std::env::var("KELVIN_BENCH_RUN").ok().map(|run| PathBuf::from(run).join(test).join("work")).filter(|dir| dir.is_dir());
-        let dir = match seeded {
-            Some(dir) => dir,
-            None => {
-                let reference = PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set (see .cargo/config.toml)")).join("kicad/demos").join(project);
-                let dir = scratch(&format!("replay-{test}"));
-                copy_tree(&reference, &dir);
-                dir
-            }
-        };
+        let reference = PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set (see .cargo/config.toml)")).join("kicad/demos").join(project);
+        let dir = scratch(&format!("replay-{test}"));
+        copy_tree(&reference, &dir);
         let mut replay = Replay { session: Session::new(None), tools: agent_tools(), rows: Vec::new(), opened: String::new(), dir: dir.clone() };
         replay.opened = replay.call("open", json!({ "path": dir.join(file).to_string_lossy() }));
         replay
@@ -167,38 +160,6 @@ fn a_fill_changes_only_the_zones() {
 }
 
 #[test]
-#[ignore = "needs KELVIN_BENCH_RUN"]
-fn replay_t02() {
-    std::env::var("KELVIN_BENCH_RUN").expect("KELVIN_BENCH_RUN is set by docs/ax/bench-replay.sh");
-    let mut replay = Replay::on("pic_programmer", "pic_programmer.kicad_pro", "t02");
-    let report = replay.call("check", json!({}));
-    println!("{report}");
-    for handle in ["#9db402", "#9d4184", "#a978fe", "#960538"] {
-        assert!(report.contains(handle), "{handle} is not in the check: {report}");
-    }
-    let script = r##"
-const prop = (id, name) => kelvin.query("item.properties", {id}).properties.find(p => p.name === name).value;
-const restore = (text, part, rx, ry) => {
-  const x = prop(part, "Position X"), y = prop(part, "Position Y"), a = prop(part, "Orientation") * Math.PI / 180;
-  const dx = Math.round((rx * Math.cos(a) + ry * Math.sin(a)) * 1e6), dy = Math.round((ry * Math.cos(a) - rx * Math.sin(a)) * 1e6);
-  return [{command: "item.set", args: {id: text, property: "Position X", value: x + dx}}, {command: "item.set", args: {id: text, property: "Position Y", value: y + dy}}];
-};
-kelvin.apply([
-  {command: "item.set", args: {id: "#9db402", property: "Width", value: 500000}},
-  ...restore("#9d4184", "R12", 5.08, -2.37),
-  ...restore("#a978fe", "R13", 5.08, -2.37),
-  ...restore("#960538", "U2", 3.81, -2.33),
-]);
-return kelvin.drc.local({parts: ["R12", "R13", "U2"]});
-"##;
-    let answer = replay.call("execute", json!({ "code": script }));
-    println!("{answer}");
-    replay.call("save", json!({}));
-    replay.report("t02");
-    assert!(answer.contains("errors: 0"), "{answer}");
-}
-
-#[test]
 fn the_digest_of_open_names_pours_classes_and_references() {
     let replay = Replay::on("multichannel", "multichannel_mixer.kicad_pro", "digest");
     println!("{}", replay.opened);
@@ -223,61 +184,12 @@ fn a_pad_is_named_with_a_dot_or_a_colon_in_every_tool() {
     }
 }
 
-#[test]
-#[ignore = "needs KELVIN_BENCH_RUN"]
-fn replay_t05() {
-    std::env::var("KELVIN_BENCH_RUN").expect("KELVIN_BENCH_RUN is set by docs/ax/bench-replay.sh");
-    let mut replay = Replay::on("pic_programmer", "pic_programmer.kicad_pro", "t05");
-    let answer = replay.call("execute", json!({ "code": "return kelvin.query('design.audit', {check: 'rail_mismatch', net: 'VCC'}).rows;", "format": "json" }));
-    println!("{answer}");
-    let rows: Value = serde_json::from_str(&answer).expect("the reply is JSON");
-    let rows = rows.get("result").cloned().unwrap_or(rows);
-    std::fs::write(replay.dir.join("audit.json"), serde_json::to_string(&rows).unwrap()).unwrap();
-    replay.report("t05");
-    assert!(rows.as_array().is_some_and(|rows| rows.len() >= 3), "{rows}");
-}
-
 fn cut_by_the_clock(answer: &str) -> bool {
     let cut = answer.contains("took longer than 30 s");
     if cut {
         eprintln!("not measured: the machine was too slow for the 30 s limit of a script");
     }
     cut
-}
-
-fn json_rows(answer: &str) -> Value {
-    let reply: Value = serde_json::from_str(answer).unwrap_or_else(|error| panic!("{error}: {answer}"));
-    reply.get("result").cloned().unwrap_or(reply)
-}
-
-#[test]
-#[ignore = "needs KELVIN_BENCH_RUN"]
-fn replay_t11() {
-    std::env::var("KELVIN_BENCH_RUN").expect("KELVIN_BENCH_RUN is set by docs/ax/bench-replay.sh");
-    let mut replay = Replay::on("multichannel", "multichannel_mixer.kicad_pro", "t11");
-    let script = "return kelvin.apply({command: 'board.repeat_sheet', args: {from_sheet: '/CH1/', to_sheet: '/CH2/', offset: [mm(-22), 0]}});";
-    let answer = replay.call("execute", json!({ "code": script }));
-    println!("{answer}");
-    replay.call("save", json!({}));
-    replay.report("t11");
-    assert!(!answer.contains("error"), "{answer}");
-}
-
-#[test]
-#[ignore = "needs KELVIN_BENCH_RUN"]
-fn replay_t12() {
-    std::env::var("KELVIN_BENCH_RUN").expect("KELVIN_BENCH_RUN is set by docs/ax/bench-replay.sh");
-    let mut replay = Replay::on("stickhub", "StickHub.kicad_pro", "t12");
-    let answer = replay.call("execute", json!({ "code": "return kelvin.query('design.audit', {check: 'missing_3d'}).rows;", "format": "json" }));
-    println!("{answer}");
-    let rows = json_rows(&answer);
-    let refs: Vec<String> = rows.as_array().expect("rows").iter().filter_map(|row| row["ref"].as_str().map(str::to_owned)).collect();
-    std::fs::write(replay.dir.join("missing-3d.txt"), refs.join("\n")).unwrap();
-    let shot = replay.call("execute", json!({ "code": "return kelvin.export.render3d({side: 'top', file: 'render-studio.png', width: 800});", "format": "json" }));
-    println!("{shot}");
-    cut_by_the_clock(&shot);
-    replay.report("t12");
-    assert!(replay.dir.join("render-studio.png").is_file(), "{shot}");
 }
 
 fn do_call(replay: &mut Replay, args: Value) -> String {
