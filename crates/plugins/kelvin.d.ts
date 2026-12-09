@@ -88,8 +88,8 @@ type Row = Record<string, string | number | boolean>;
  * in a preview. Paths are relative to the project folder, and a link must not lead out of it. No output replaces a KiCad design or library file. A run that writes files lists them in its reply.
  */
 interface KelvinExport {
-  /** Gerbers, drill files, zip, BOM, placement file, preflight sheet (with a 3D view) and report for a board house: "jlcpcb", "pcbway" or "oshpark". */
-  fab(options: { house: string; smd_only?: boolean; drc?: boolean; refill?: boolean; view3d?: boolean; folder?: string }): { house: string; folder: string; files: string[]; bom_lines: number; placements: number; passed: number; warnings: number; failed: number; problems: { level: "warn" | "fail"; check: string; detail: string }[] };
+  /** Gerbers, drill files, zip, BOM, placement file, preflight sheet (with a 3D view) and report for a board house: "jlcpcb", "pcbway" or "oshpark". Same call as kelvin.fab; with house "kicad" it writes the plain KiCad package instead. */
+  fab(options: { house: string; smd_only?: boolean; drc?: boolean; refill?: boolean; view3d?: boolean; folder?: string }): { house: string; folder: string; files: { path: string; bytes: number }[]; files_more?: number; bom_lines: number; placements: number; passed: number; warnings: number; failed: number; problems: { level: "warn" | "fail"; check: string; detail: string }[]; ready: boolean; preflight: { check: string; status: string; detail: string }[]; next: string[]; would_write?: string };
   /** One offline HTML assembly view with its BOM. */
   ibom(options?: { file?: string; tracks?: boolean }): { file: string; bytes: number; parts: number; bom_lines: number };
   /** A binary glTF (.glb) or a .pcb3d archive of the board. */
@@ -251,6 +251,14 @@ declare namespace kelvin {
     plan(options?: KelvinPanelOptions): { panel: [number, number, number, number]; size: [number, number]; boards: { source: number; rings: [number, number][][]; box: [number, number, number, number] }[]; rails: [number, number, number, number][]; tabs: { box: [number, number, number, number]; bites: [number, number][] }[]; material: [number, number][][]; scores: [number, number][][]; fiducials: [number, number][]; tooling: [number, number][]; biteDrill: number; toolingDrill: number; problems: { level: "error" | "warn"; text: string; at?: [number, number] }[] };
     write(options: KelvinPanelOptions): { board: string; files: string[]; size: [number, number]; notes: string[]; dropped: string[]; drc?: { panel: number; inherited: number; new: number; added: { title: string; count: number; example: string }[]; lost: number; missing: { title: string; count: number; example: string }[] }; problems: { level: "error" | "warn"; text: string; at?: [number, number] }[] };
   };
+
+  /**
+   * Writes a fab package into folder (default "fab") and returns its files and a preflight verdict: ready is true only when no preflight row failed.
+   * The default house "kicad" writes plain KiCad files: Gerbers with a job file, Excellon PTH and NPTH drill files, bom.csv and cpl.csv.
+   * A board house ("jlcpcb", "pcbway", "oshpark") writes that house's bundle instead, as kelvin.export.fab does.
+   * Example: kelvin.fab({folder: "fab"}) for the plain package on the open board; layers names the Gerber layers for the plain package.
+   */
+  function fab(options?: { house?: "kicad" | "jlcpcb" | "pcbway" | "oshpark"; folder?: string; layers?: string[]; refill?: boolean; drc?: boolean; smd_only?: boolean }): { house: string; folder: string; files: { path: string; bytes: number }[]; files_more?: number; ready: boolean; preflight: { check: string; status: string; detail: string }[]; next: string[]; would_write?: string };
 
   function log(...values: any[]): void;
 }

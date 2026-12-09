@@ -2,7 +2,7 @@ use kelvin_engine::jobs::*;
 use serde_json::{Value, json};
 
 use crate::cli::schema::{command_schema, job_from_json};
-use crate::cli::{execute, job_command_paths, job_from_argv, shell_docs};
+use crate::cli::{KELVIN_COMMANDS, PROGRAM_NAME, execute, job_command_paths, job_from_argv, shell_docs, tree};
 
 const EXISTING_FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
 
@@ -316,4 +316,43 @@ fn search_finds_the_shell_exports_by_their_words() {
     assert_eq!(kelvin_engine::ax::search(&docs, "gerber", 1).1[0].name, "kelvin pcb export gerbers");
     assert_eq!(kelvin_engine::ax::search(&docs, "drill file excellon", 1).1[0].name, "kelvin pcb export drill");
     assert!(docs.iter().all(|doc| doc.via == "shell" && doc.about.contains("--help")));
+}
+
+#[test]
+fn kelvin_help_lists_every_command_the_binary_dispatches() {
+    let main = include_str!("../../../cli/src/main.rs");
+    let mut first_words: Vec<String> = Vec::new();
+    let mut second_words: Vec<String> = Vec::new();
+    for line in main.lines() {
+        let hits: Vec<&str> = line.split("== \"").skip(1).map(|rest| rest.split('"').next().unwrap_or_default()).filter(|word| !word.is_empty()).collect();
+        if line.contains("argv.get(1)") && !hits.is_empty() && !hits[0].starts_with('-') && !first_words.contains(&hits[0].to_string()) {
+            first_words.push(hits[0].to_string());
+        }
+        if line.contains("argv.get(2)") {
+            if line.contains("\"pcb\"") && hits.len() > 1 && !second_words.contains(&format!("pcb {}", hits[hits.len() - 1])) {
+                second_words.push(format!("pcb {}", hits[hits.len() - 1]));
+            }
+            if line.contains("\"sch\"") && hits.len() > 1 && !second_words.contains(&format!("sch {}", hits[hits.len() - 1])) {
+                second_words.push(format!("sch {}", hits[hits.len() - 1]));
+            }
+        }
+    }
+    assert!(first_words.contains(&"mcp".to_string()), "no dispatch was read from main.rs: {first_words:?}");
+    let listed: Vec<&str> = KELVIN_COMMANDS.iter().map(|(name, _)| *name).collect();
+    for word in &first_words {
+        assert!(
+            listed.iter().any(|name| name.split(' ').next() == Some(word.as_str())),
+            "main.rs dispatches {word} but the help list has no such command: {listed:?}"
+        );
+    }
+    for word in &second_words {
+        assert!(listed.contains(&word.as_str()), "main.rs dispatches {word} but the help list does not name it: {listed:?}");
+    }
+    let help = tree().help(PROGRAM_NAME);
+    for (name, _) in KELVIN_COMMANDS {
+        assert!(help.contains(name), "the help does not list {name}:\n{help}");
+    }
+    assert!(help.find("Kelvin commands:").unwrap() < help.find("Subcommands:").unwrap(), "{help}");
+    let pcb_help = tree().find("pcb").expect("a pcb group").help(&format!("{PROGRAM_NAME} pcb"));
+    assert!(pcb_help.contains("Kelvin pcb commands:"), "{pcb_help}");
 }

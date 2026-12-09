@@ -28,6 +28,36 @@ use common::{ERR_ARGS, ERR_NOT_IMPLEMENTED, EXIT_OK};
 pub type JobBuilder = fn(&mut Args) -> Result<Job, Failure>;
 
 pub const PROGRAM_NAME: &str = "kicad-cli";
+
+const KELVIN_COMMANDS: &[(&str, &str)] = &[
+    ("mcp", "MCP server for agents: kelvin mcp [PROJECT]"),
+    ("ax", "run agent tool calls from the shell"),
+    ("api", "KiCad IPC API server: kelvin api serve FILE"),
+    ("lib", "search, import and create parts: kelvin lib --help"),
+    ("plugin", "list, scaffold, test and run plugins: kelvin plugin --help"),
+    ("render", "render a symbol or footprint to PNG: kelvin render --snap OUT.png"),
+    ("pcb fab", "board-house fab package: kelvin pcb fab BOARD --preset ..."),
+    ("pcb ibom", "interactive HTML BOM: kelvin pcb ibom BOARD"),
+    ("pcb stitch", "stitching vias along an edge or zone: kelvin pcb stitch BOARD --net NAME"),
+    ("pcb update", "update the board from its schematic: kelvin pcb update BOARD"),
+    ("pcb diff", "compare two board versions: kelvin pcb diff --help"),
+    ("pcb place", "placement file with options: kelvin pcb place BOARD"),
+    ("pcb plot", "plot layers to one image file: kelvin pcb plot BOARD"),
+    ("pcb models", "3D models: fetch and cache status: kelvin pcb models BOARD"),
+    ("pcb stackup", "house stackups and impedance widths: kelvin pcb stackup --list"),
+    ("pcb vrml", "export VRML: kelvin pcb vrml BOARD"),
+    ("pcb jobfile", "write a Gerber job file: kelvin pcb jobfile BOARD"),
+    ("pcb drill", "drill export with an offset: kelvin pcb drill BOARD"),
+    ("sch diff", "compare two schematic versions: kelvin sch diff --help"),
+];
+
+fn kelvin_commands_text() -> String {
+    let mut text = String::from("Kelvin commands:\n");
+    for (name, about) in KELVIN_COMMANDS {
+        text.push_str(&format!("  {name:<14}{about}\n"));
+    }
+    text.trim_end().to_string()
+}
 const HELP_DESCRIPTION: &str = "Shows help message and exits";
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -173,9 +203,10 @@ pub fn tree() -> Command {
     let (drc, import, pcb_upgrade) = pcb::pcb_commands();
     let mut export = pcb::export_commands();
     export.extend(export3d::export_3d_commands());
+    let pcb_kelvin: Vec<&str> = KELVIN_COMMANDS.iter().filter_map(|(name, _)| name.strip_prefix("pcb ")).collect();
     let pcb = Command::group(
         "pcb",
-        "PCB",
+        &format!("PCB\nKelvin pcb commands: {}.", pcb_kelvin.join(", ")),
         vec![
             drc,
             Command::group("export", "Export utilities (Gerbers, drill, position files, etc)", export),
@@ -193,7 +224,7 @@ pub fn tree() -> Command {
     let jobset = Command::group("jobset", "Jobset", misc::jobset_commands());
     Command {
         name: PROGRAM_NAME,
-        description: String::new(),
+        description: format!("{}\n\nKiCad commands:", kelvin_commands_text()),
         arguments: vec![
             Arg::flag(&["-v", "--version"], "prints version information and exits"),
             Arg::flag(&["-h", "--help"], HELP_DESCRIPTION),
