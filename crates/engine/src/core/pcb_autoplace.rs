@@ -45,7 +45,7 @@ pub(super) const AUTOPLACE_OFFBOARD: CommandDef = CommandDef {
 };
 
 fn pad_clearances(design: &Design, project: Option<&Project>, board: &Board) -> Vec<Vec<i32>> {
-    let rules_path = design.file(DocId::Board).with_extension("kicad_dru");
+    let rules = design.rules_source();
     let mut board = board.clone();
     let file = project.map(|project| &project.file);
     let settings = BoardDesignSettings::load(file, &board);
@@ -54,7 +54,7 @@ fn pad_clearances(design: &Design, project: Option<&Project>, board: &Board) -> 
     let mut expr = ExprBoard::new(&board, &settings, &net_settings, &connectivity);
     let classes = combined_component_classes(&expr, &ComponentClassSettings::load(file));
     expr.set_component_classes(classes);
-    let (engine, _) = DrcEngine::new(&expr, rules_path.is_file().then_some(rules_path.as_path()));
+    let (engine, _) = DrcEngine::with_rules_text(&expr, rules.text, &rules.name);
     board
         .footprints
         .iter()

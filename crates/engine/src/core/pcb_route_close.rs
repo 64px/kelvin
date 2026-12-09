@@ -14,7 +14,7 @@ use super::pcb_route_tune::{Tuned, open_edges, tune};
 
 pub(super) fn read_spec(plan: &Plan, base_board: &Board, inputs: &RouterInputs) -> Spec {
     let nets: BTreeSet<i32> = plan.connections.iter().map(|connection| connection.net).collect();
-    Spec::read(base_board, &plan.file, inputs.project_file(), &nets)
+    Spec::read(base_board, &plan.file, inputs.project_file(), inputs.rules(), &nets)
 }
 
 pub(super) fn length_windows(plan: &Plan, spec: &Spec) -> BTreeMap<i32, Vec<Window>> {

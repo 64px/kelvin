@@ -5,7 +5,6 @@
 
 use crate::core::ReadScope;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 use serde_json::{json, Value as Json};
 
@@ -22,7 +21,7 @@ use super::{CommandError, Engine};
 use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
 use super::commit::Commit;
-use super::design::{DocId, Item};
+use super::design::{DocId, Item, RulesText};
 use super::pcb_align::refuse_locked;
 use super::pcb_item::BoardItem;
 use super::pcb_route::point;
@@ -110,11 +109,10 @@ pub(super) const PLACE: CommandDef = CommandDef {
     run: place_tuning_pattern,
 };
 
-fn router_settings(commit: &Commit) -> (Option<PathBuf>, bool) {
+fn router_settings(commit: &Commit) -> (Option<RulesText>, bool) {
     let use_connected_track_width =
         commit.project().and_then(|p| p.local_settings.as_ref()).is_none_or(|settings| settings.board().auto_track_width);
-    let rules_path = commit.design().file(DocId::Board).with_extension("kicad_dru");
-    (rules_path.is_file().then_some(rules_path), use_connected_track_width)
+    (Some(commit.design().rules_source().to_owned()), use_connected_track_width)
 }
 
 fn is_generator(commit: &Commit, id: Kiid) -> bool {
@@ -122,11 +120,11 @@ fn is_generator(commit: &Commit, id: Kiid) -> bool {
 }
 
 fn run_edit(commit: &mut Commit, uuid: Kiid, edit: PatternEdit) -> Result<Json, CommandError> {
-    let (rules_path, use_connected_track_width) = router_settings(commit);
+    let (rules, use_connected_track_width) = router_settings(commit);
     let board = commit.design().pcb();
     let generator = board.generators.iter().find(|generator| generator.uuid == uuid).expect("the generator is on the board");
     let project_file = commit.project().map(|p| &p.file);
-    let regenerated = regenerate(board, project_file, rules_path.as_deref(), use_connected_track_width, generator, edit)
+    let regenerated = regenerate(board, project_file, rules.as_deref(), use_connected_track_width, generator, edit)
         .map_err(|reason| CommandError::Refused(format!("generator {uuid}: {reason}")))?;
 
     let members = stage_changes(commit, regenerated.changes)?;
@@ -206,13 +204,13 @@ pub(super) fn move_point(commit: &mut Commit, id: Kiid, index: usize, to: V2) ->
 }
 
 pub(super) fn remove_generators(commit: &mut Commit, ids: &[Kiid]) -> Result<(), CommandError> {
-    let (rules_path, use_connected_track_width) = router_settings(commit);
+    let (rules, use_connected_track_width) = router_settings(commit);
 
     for &uuid in ids {
         let board = commit.design().pcb();
         let generator = board.generators.iter().find(|generator| generator.uuid == uuid).expect("the generator is on the board");
         let project_file = commit.project().map(|p| &p.file);
-        let changes = pcb_tuning_pattern::remove(board, project_file, rules_path.as_deref(), use_connected_track_width, generator)
+        let changes = pcb_tuning_pattern::remove(board, project_file, rules.as_deref(), use_connected_track_width, generator)
             .map_err(|reason| CommandError::Refused(format!("generator {uuid}: {reason}")))?;
 
         commit.remove(DocId::Board, uuid)?;
@@ -276,7 +274,7 @@ fn place_tuning_pattern(commit: &mut Commit, args: &Args) -> Result<(), CommandE
         _ => TuningMode::Single,
     };
     let options = place_options(args)?;
-    let (rules_path, use_connected_track_width) = router_settings(commit);
+    let (rules, use_connected_track_width) = router_settings(commit);
     let board = commit.design().pcb();
     let picked = board.tracks.iter().find_map(|track| match track {
         BoardTrack::Track(track) if track.uuid == id => Some(track),
@@ -293,7 +291,7 @@ fn place_tuning_pattern(commit: &mut Commit, args: &Args) -> Result<(), CommandE
     let placed = pcb_tuning_pattern::place(
         board,
         project_file,
-        rules_path.as_deref(),
+        rules.as_deref(),
         use_connected_track_width,
         picked,
         mode,

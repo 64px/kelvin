@@ -127,14 +127,14 @@ fn with(board: &Board, changes: &[BoardChange]) -> Board {
 fn a_short_net_is_meandered_into_its_window() {
     let fixture = Fixture::new("window", &two_pads(12.0), &rules(29.5, 30.5));
     let laid = [straight(1, mm_point(100.0, 100.0), mm_point(112.0, 100.0), 200_000)];
-    let before = measure(&with(fixture.board(), &laid), &fixture.file, fixture.project(), 1, &window(29_500_000, 30_500_000)).unwrap();
+    let before = measure(&with(fixture.board(), &laid), &fixture.file, fixture.project(), &fixture.engine.design().rules_source(), 1, &window(29_500_000, 30_500_000)).unwrap();
     assert!((11_000_000..=12_000_000).contains(&before), "{before}");
     let Tuned::Reached { changes, length } = tune(fixture.board(), &fixture.inputs(), &laid, 1, &[window(29_500_000, 30_500_000)], &Job::default()).unwrap() else { panic!("not reached") };
     assert!((29_500_000..=30_500_000).contains(&length), "{length}");
     assert!(changes.iter().all(|change| matches!(change, BoardChange::Add { .. })));
     assert!(changes.len() > 10, "a meander has many segments, got {}", changes.len());
     let tuned = with(fixture.board(), &changes);
-    assert_eq!(measure(&tuned, &fixture.file, fixture.project(), 1, &window(29_500_000, 30_500_000)), Some(length));
+    assert_eq!(measure(&tuned, &fixture.file, fixture.project(), &fixture.engine.design().rules_source(), 1, &window(29_500_000, 30_500_000)), Some(length));
     assert_eq!(drc(&fixture.file, fixture.project(), &tuned, &CHECKS), []);
     println!("12 mm direct way: {before} -> {length} nm with {} segments", changes.len());
 }
@@ -201,7 +201,9 @@ fn a_net_of_pic_programmer_is_tuned_without_a_new_violation() {
     }
     let rule = |min: i64, max: i64| format!("(version 1)\n(rule \"match\" (constraint length (min {}mm) (max {}mm)) (condition \"A.NetName == '{name}'\"))\n", min as f64 / 1e6, max as f64 / 1e6);
     std::fs::write(file.with_extension("kicad_dru"), rule(0, 1)).unwrap();
-    let now = measure(&board, &file, None, net, &window(0, 1)).unwrap();
+    let dru_text = std::fs::read_to_string(file.with_extension("kicad_dru")).unwrap();
+    let dru_source = crate::core::design::RulesSource { text: Some(&dru_text), name: file.with_extension("kicad_dru").to_string_lossy().into_owned() };
+    let now = measure(&board, &file, None, &dru_source, net, &window(0, 1)).unwrap();
     let (min, max) = (now + 8_000_000, now + 9_000_000);
     std::fs::write(file.with_extension("kicad_dru"), rule(min, max)).unwrap();
     let engine = Engine::open(&file).unwrap();
@@ -252,7 +254,11 @@ fn measured_equals_drc(relative: &str, tails: &[&str], pick: impl Fn(&Board, i32
     let lengths: Vec<i64> = asked
         .iter()
         .enumerate()
-        .map(|(index, &(net, _))| measure(&board, &file, project.as_ref(), net, &Window { min: None, max: None, rule: format!("r{index}") }).unwrap())
+        .map(|(index, &(net, _))| {
+            let text = std::fs::read_to_string(file.with_extension("kicad_dru")).unwrap();
+            let source = crate::core::design::RulesSource { text: Some(&text), name: file.with_extension("kicad_dru").to_string_lossy().into_owned() };
+            measure(&board, &file, project.as_ref(), &source, net, &Window { min: None, max: None, rule: format!("r{index}") }).unwrap()
+        })
         .collect();
     let violations = |offset: i64| {
         write(&lengths.iter().map(|length| length + offset).collect::<Vec<_>>());
@@ -299,7 +305,7 @@ fn each_from_to_window_of_a_net_is_met_on_its_own_segment() {
         }
     };
     let tuned = with(fixture.board(), &changes);
-    let lengths: Vec<i64> = windows.iter().map(|window| measure(&tuned, &fixture.file, fixture.project(), 1, window).unwrap()).collect();
+    let lengths: Vec<i64> = windows.iter().map(|window| measure(&tuned, &fixture.file, fixture.project(), &fixture.engine.design().rules_source(), 1, window).unwrap()).collect();
     assert_eq!(length, lengths[0]);
     assert!((17_500_000..=18_500_000).contains(&lengths[0]) && (21_500_000..=22_500_000).contains(&lengths[1]), "{lengths:?}");
     assert_eq!(drc(&fixture.file, fixture.project(), &tuned, &CHECKS), []);
