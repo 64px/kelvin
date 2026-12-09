@@ -29,6 +29,7 @@ fn a_printed_handle_resolves_to_the_item_it_names() {
         assert!(printed.insert(shown.clone()), "two items print {shown}");
         assert_eq!(index.lookup_in(&shown).unwrap(), Some(*id), "{shown} must name {id}");
     }
+    assert_eq!(index.lookup_in("#0000").unwrap_err().error, Fault::NotFound);
 }
 
 #[test]
