@@ -49,14 +49,26 @@ fn main() {
         [entrypoint] if Path::new(entrypoint).is_file() => {
             let text = fs::read_to_string(entrypoint).unwrap_or_default();
             if text.contains("flood") {
-                let block = vec![b'x'; 1024 * 1024];
+                let block = vec![b'x'; 8192];
                 let mut stderr = std::io::stderr().lock();
-                for _ in 0..2 {
-                    let _ = stderr.write_all(&block);
+                let started = std::time::Instant::now();
+                let mut written = 0usize;
+                while written < 2 * 1024 * 1024 {
+                    match stderr.write(&block) {
+                        Ok(count) => written += count,
+                        Err(_) if started.elapsed() < std::time::Duration::from_secs(15) => std::thread::sleep(std::time::Duration::from_millis(1)),
+                        Err(_) => return,
+                    }
                 }
                 let mut stdout = std::io::stdout().lock();
-                for _ in 0..2 {
-                    let _ = stdout.write_all(&block);
+                let started = std::time::Instant::now();
+                let mut written = 0usize;
+                while written < 2 * 1024 * 1024 {
+                    match stdout.write(&block) {
+                        Ok(count) => written += count,
+                        Err(_) if started.elapsed() < std::time::Duration::from_secs(15) => std::thread::sleep(std::time::Duration::from_millis(1)),
+                        Err(_) => return,
+                    }
                 }
                 return;
             }
