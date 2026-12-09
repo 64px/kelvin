@@ -467,7 +467,7 @@ impl Plan {
 
 #[derive(Debug)]
 pub(super) struct Routed {
-    changes: Vec<BoardChange>,
+    pub(super) changes: Vec<BoardChange>,
     output: Value,
 }
 
