@@ -85,6 +85,7 @@ pub enum FileOp {
     Write { path: PathBuf, text: String },
     WriteText { path: PathBuf, text: String },
     RemoveDir(PathBuf),
+    Rename { from: PathBuf, to: PathBuf },
     Parts(Vec<crate::parts::FileWrite>),
 }
 
@@ -242,6 +243,9 @@ pub fn apply(ops: &[FileOp]) -> Result<(), DesignBlockError> {
             }
             FileOp::RemoveDir(dir) => {
                 std::fs::remove_dir_all(dir).map_err(|_| error(format!("Design block folder '{}' could not be deleted.", dir.display())))?;
+            }
+            FileOp::Rename { from, to } => {
+                std::fs::rename(from, to).map_err(|_| error(format!("Design block folder '{}' could not be renamed.", from.display())))?;
             }
         }
     }
