@@ -65,24 +65,30 @@
     try {
       return call("query", { name, args: args ?? {} });
     } catch (error) {
-      const instead = error instanceof KelvinError ? guessed(name, args ?? {}) : undefined;
+      const instead = error instanceof KelvinError ? guessed_call(name, args ?? {}) : undefined;
       if (instead === undefined) throw error;
-      return instead();
+      const hint = error.hint ? `${error.hint}; did you mean ${instead}? use it directly` : `did you mean ${instead}? use it directly`;
+      throw new KelvinError({ error: error.error, target: error.target, cause: error.cause, hint });
     }
   };
 
-  const guessed = (name, args) => {
+  const guessed_call = (name, args) => {
     const word = String(name).toLowerCase().replace(/[._](get|check|run|find|list|info|report)$/, "").replace(/^(board|pcb|check)[._]/, "");
     const ids = args.ids ?? args.id ?? args.uuid ?? args.handle;
     const ref = args.reference ?? args.ref ?? args.refs ?? args.name;
-    if (/^items?$/.test(word) && ids !== undefined) return () => item(ids);
+    const text = (value) => JSON.stringify(value);
+    if (/^items?$/.test(word) && ids !== undefined) return `kelvin.item(${text(ids)})`;
     if (/^(footprint|part|component)s?$/.test(word)) {
-      if (ids !== undefined) return () => item(ids);
-      if (ref !== undefined) return () => find({ kind: "part", ref, fields: ["*"] });
+      if (ids !== undefined) return `kelvin.item(${text(ids)})`;
+      if (ref !== undefined) return `kelvin.find({kind: "part", ref: ${text(ref)}})`;
     }
-    if (/^symbols?$/.test(word) && ref !== undefined) return () => find({ kind: "symbol", ref, fields: ["*"] });
-    if (/^(tracks?|vias?|pads?|zones?|nets?)$/.test(word) && ids === undefined) return () => find(word, args);
-    if (word === "drc" || word === "erc") return () => kelvin[word]();
+    if (/^symbols?$/.test(word) && ref !== undefined) return `kelvin.find({kind: "symbol", ref: ${text(ref)}})`;
+    if (/^(tracks?|vias?|pads?|zones?|nets?)$/.test(word) && ids === undefined) {
+      const kind = kinds[word] ?? word;
+      const extra = args.net !== undefined ? `, net: ${text(args.net)}` : args.ref !== undefined ? `, ref: ${text(args.ref)}` : "";
+      return `kelvin.find({kind: "${kind}"${extra}})`;
+    }
+    if (word === "drc" || word === "erc") return `kelvin.${word}()`;
     return undefined;
   };
 
@@ -263,10 +269,14 @@
     for (const name of ["ref", "net", "value"]) {
       const many = Array.isArray(filter[name]) ? filter[name] : name === "ref" && typeof filter[name] === "string" && filter[name].includes(",") ? filter[name].split(",").map((part) => part.trim()).filter(Boolean) : null;
       if (!many) continue;
-      const replies = many.map((one) => find({ ...filter, [name]: one }));
+      const replies = many.map((one) => find({ ...filter, [name]: one, limit: 1000000000 }));
       const kind = filter.kind ?? "part";
-      const rows = replies.flatMap((reply) => reply.slice());
-      return found({ kind, matches: replies.reduce((sum, reply) => sum + reply.matches, 0), [plural[kind]]: rows }, kind, plural[kind]);
+      const seen = new Set();
+      const keyOf = (row) => row.id !== undefined ? `id:${row.id}` : kind === "pad" ? `pad:${row.pad}` : `ref:${row.ref}`;
+      const merged = replies.flatMap((reply) => reply.slice()).filter((row) => !seen.has(keyOf(row)) && seen.add(keyOf(row)));
+      if (merged.length && merged.every((row) => typeof row.dist === "number")) merged.sort((a, b) => a.dist - b.dist);
+      const rows = merged.slice(0, filter.limit ?? 50);
+      return found({ kind, matches: merged.length, [plural[kind]]: rows }, kind, plural[kind]);
     }
     const reply = findOne(filter);
     if (reply.matches === 0 && typeof filter.ref === "string" && filter.net === undefined && ["net", "track", "via"].includes(filter.kind)) {
