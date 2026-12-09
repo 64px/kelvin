@@ -720,6 +720,7 @@ pub(super) fn the_layer_pair_presets_are_replaced_by_a_step_and_saved_to_the_pro
     assert!(engine.route_step("route.set_layer_pairs", &json!({ "pairs": [{ "top": "In1.Cu", "bottom": "B.Cu" }] })).is_err(), "a layer that the board does not have is refused");
     assert!(engine.route_step("route.set_layer_pairs", &json!({ "pairs": 3 })).is_err());
     std::fs::create_dir_all(engine.project.as_ref().unwrap().path.parent().unwrap()).unwrap();
+    engine.accept_disk_changes();
     let written = engine.save_project().unwrap().expect("the changed project is saved");
     let reread = ProjectFile::parse(&std::fs::read_to_string(written).unwrap()).unwrap();
     let infos = layer_pair_infos(&reread);
