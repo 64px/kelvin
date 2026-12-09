@@ -142,13 +142,20 @@ pub mod scenes {
             eprintln!("kelvin: scene set-up {scene}: {} is missing", source.display());
             return None;
         }
-        let dir = crate::shell::scene_dir::SceneDir::new("import-board");
-        let target = dir.path().join(source.file_name().expect("the staged file has a name"));
+        let Some(project_dir) = s
+            .engine
+            .as_ref()
+            .and_then(|engine| engine.project.as_ref())
+            .and_then(|project| project.path.parent().map(std::path::Path::to_path_buf))
+        else {
+            eprintln!("kelvin: scene set-up {scene}: no project is open");
+            return None;
+        };
+        let target = project_dir.join(source.file_name().expect("the staged file has a name"));
         if let Err(error) = std::fs::copy(&source, &target) {
             eprintln!("kelvin: scene set-up {scene}: cannot stage {}: {error}", source.display());
             return None;
         }
-        s.manager.scene_dir = Some(dir);
         Some(target)
     }
 
