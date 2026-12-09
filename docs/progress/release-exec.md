@@ -1,0 +1,218 @@
+# Release 0.2.0: execution log
+
+Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5` on the MacBook (Claude Opus 5.5). Started 2026-12-09 22:48 by `date`.
+Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `LEAD-BRIEF.md`. Each lead keeps `docs/progress/release-<group>.md`.
+
+## Machines and seats
+
+| What | State |
+| --- | --- |
+| `pc-sh` | seat version installed 2026-12-09 22:49 with the owner's yes ("Yes, replace it"); old script at `~/kelvin-build/pc-sh.bak-1209-preseat` |
+| PC disk | C 126 GB, D 119 GB free (22:49) |
+| MacBook disk | 71 GB free (22:48): `seat-mac` open |
+| Mac mini | repo cloned to `~/Honey/kelvin` from `pcv02` (22:50), hooks and identity set, `~/kelvin-build/pc-sh` copied, T3 project `mcp:9ae54e07-e2b9-417b-a022-1054fa4f9fb0`; 68 GB free, 16 GB memory; builds nothing |
+| Seats | warming from worktree `~/Honey/kelvin-wt/base` (detached `v02`), log `~/kelvin-build/release-exec/warm.log` |
+
+## Surprises
+
+- `~/kelvin-build/audit/ui/` (snapshots, `snap-scene.sh`), `bench-runs/`, `ax-runs/`, `build/` and `~/kelvin-build/target-install/` were gone on 2026-12-09 22:48. `build/` restored from `plan-backup-20261209-1855.tgz`. The 163 benchmark transcripts are not on any machine; A9b decides from `docs/audit/2026-12-09/ax-transcripts.md` or waits for the campaign.
+
+## Groups
+
+| Group | Machine | Seat | Lead thread | State |
+| --- | --- | --- | --- | --- |
+| S-1 | MacBook | `seat-eng` | not started | |
+| S-2 | MacBook | `seat-eng` | not started | |
+| W | MacBook | `seat-app1` | not started | |
+| T-C | MacBook | `seat-app1` | not started | |
+| U-1 | mini | `seat-app2` | not started | |
+| U-2 | mini | `seat-app2` | not started | |
+| U-3 | mini | `seat-app2` | not started | |
+| O-L | MacBook | `seat-app1` | not started | |
+| A-1 | MacBook | `seat-mac` | not started | |
+| A-2 | MacBook | `seat-mac` | not started | |
+| A-3 | MacBook | `seat-mac` | not started | |
+| R-1 | MacBook | `seat-router` | not started | |
+| R-2 | MacBook | `seat-router` | not started | |
+
+## Batches merged into v02
+
+| Date | Batch | Head | Packages |
+| --- | --- | --- | --- |
+
+## Daily gate passes
+
+| Date | v02 head | check | cheap gates |
+| --- | --- | --- | --- |
+
+## Packages (165)
+
+State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
+
+| Package | Group | Builder | Size | Level | State | Batch | Record |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| S1a | S-1 | Sonnet | L | 1 | todo | | |
+| S1d | S-1 | Ember | M | 1 | todo | | |
+| S1b | S-1 | Ember | L | 2 | todo | | |
+| S1c | S-1 | Ember | M | 3 | todo | | |
+| S2a | S-1 | Ember | M | 3 | todo | | |
+| S1e | S-1 | Ember | L | 4 | todo | | |
+| S2b | S-1 | Ember | M | 5 | todo | | |
+| S3a | S-2 | Sonnet | L | 1 | todo | | |
+| S3b | S-2 | Ember | L | 1 | todo | | |
+| S3e | S-2 | Ember | M | 1 | todo | | |
+| S3f | S-2 | Ember | M | 1 | todo | | |
+| S4a | S-2 | Ember | L | 1 | todo | | |
+| S4c | S-2 | Ember | M | 1 | todo | | |
+| S5a | S-2 | Ember | L | 1 | todo | | |
+| S5b | S-2 | Ember | L | 1 | todo | | |
+| S3c | S-2 | Ember | M | 2 | todo | | |
+| S3d | S-2 | Ember | L | 2 | todo | | |
+| S4b | S-2 | Ember | L | 2 | todo | | |
+| S4d | S-2 | Ember | M | 2 | todo | | |
+| W1A | W | Sonnet | L | 1 | todo | | |
+| W3C | W | Ember | M | 1 | todo | | |
+| W1B | W | Ember | L | 2 | todo | | |
+| W1D | W | Ember | M | 2 | todo | | |
+| W3A | W | Ember | L | 2 | todo | | |
+| W1C | W | Ember | M | 3 | todo | | |
+| W3B | W | Ember | L | 3 | todo | | |
+| W3D | W | Ember | M | 3 | todo | | |
+| W5A | W | Sonnet | L | 3 | todo | | |
+| W4A | W | Ember | L | 4 | todo | | |
+| W5B | W | Ember | M | 4 | todo | | |
+| W4B | W | Ember | L | 5 | todo | | |
+| W5C | W | Ember | M | 5 | todo | | |
+| T1a | T-C | Sonnet | M | 1 | todo | | |
+| T1b | T-C | Ember | S | 1 | todo | | |
+| T1c | T-C | Ember | S | 1 | todo | | |
+| T3a | T-C | Ember | S | 1 | todo | | |
+| T2a | T-C | Ember | S | 2 | todo | | |
+| T2c | T-C | Ember | M | 2 | todo | | |
+| T3b | T-C | Ember | S | 2 | todo | | |
+| C1 | T-C | Ember | M | 3 | todo | | |
+| T3c | T-C | Ember | S | 3 | todo | | |
+| T4b | T-C | Ember | S | 3 | todo | | |
+| C3 | T-C | Ember | M | 4 | todo | | |
+| C2 | T-C | Ember | L | 5 | todo | | |
+| C6 | T-C | Ember | M | 5 | todo | | |
+| C4 | T-C | Ember | M | 6 | todo | | |
+| T2b | T-C | Ember | M | 6 | todo | | |
+| T3d | T-C | Ember | M | 6 | todo | | |
+| C5 | T-C | Ember | M | 7 | todo | | |
+| T4a | T-C | Ember | S | 7 | todo | | |
+| U0f | U-1 | Sonnet | S | 1 | todo | | |
+| U0a | U-1 | Ember | M | 2 | todo | | |
+| U0b | U-1 | Ember | M | 3 | todo | | |
+| U0c | U-1 | Ember | M | 3 | todo | | |
+| U0d | U-1 | Ember | L | 3 | todo | | |
+| U0e | U-1 | Ember | L | 3 | todo | | |
+| U1a | U-1 | Sonnet | L | 3 | todo | | |
+| U1b | U-1 | Ember | L | 4 | todo | | |
+| U1e | U-1 | Ember | M | 4 | todo | | |
+| U1c | U-1 | Ember | L | 5 | todo | | |
+| U1d | U-1 | Ember | L | 6 | todo | | |
+| U2a | U-2 | Ember | M | 4 | todo | | |
+| U2b | U-2 | Ember | M | 4 | todo | | |
+| U2e | U-2 | Ember | M | 4 | todo | | |
+| U2c | U-2 | Ember | S | 5 | todo | | |
+| U2d | U-2 | Ember | M | 5 | todo | | |
+| U2f | U-2 | Ember | M | 5 | todo | | |
+| U2g | U-2 | Ember | M | 5 | todo | | |
+| U2h | U-2 | Ember | M | 5 | todo | | |
+| U2i | U-2 | Ember | M | 5 | todo | | |
+| U2j | U-2 | Ember | M | 5 | todo | | |
+| U3a | U-2 | Ember | L | 6 | todo | | |
+| U5 | U-2 | Ember | M | 6 | todo | | |
+| U3c | U-2 | Ember | M | 7 | todo | | |
+| U3d | U-2 | Ember | S | 7 | todo | | |
+| U3e | U-2 | Ember | M | 7 | todo | | |
+| U3b | U-2 | Ember | M | 8 | todo | | |
+| U4a | U-3 | Ember | L | 4 | todo | | |
+| U4b | U-3 | Ember | M | 4 | todo | | |
+| U4j | U-3 | Ember | S | 4 | todo | | |
+| U4c1 | U-3 | Ember | L | 5 | todo | | |
+| U4d | U-3 | Ember | M | 5 | todo | | |
+| U4e | U-3 | Ember | M | 5 | todo | | |
+| U4f | U-3 | Ember | M | 5 | todo | | |
+| U4o | U-3 | Ember | M | 5 | todo | | |
+| U4c2 | U-3 | Ember | M | 6 | todo | | |
+| U4c3 | U-3 | Ember | M | 6 | todo | | |
+| U4h | U-3 | Ember | S | 6 | todo | | |
+| U4i | U-3 | Ember | M | 6 | todo | | |
+| U4k1 | U-3 | Ember | L | 6 | todo | | |
+| U4l | U-3 | Ember | L | 6 | todo | | |
+| U4k2 | U-3 | Ember | M | 7 | todo | | |
+| U4g | U-3 | Ember | M | 8 | todo | | |
+| U4m | U-3 | Ember | M | 8 | todo | | |
+| U4n | U-3 | Ember | M | 8 | todo | | |
+| L1 | O-L | Ember | M | 1 | todo | | |
+| O1 | O-L | Sonnet | L | 1 | todo | | |
+| O2a | O-L | Ember | L | 3 | todo | | |
+| O2b | O-L | Ember | L | 4 | todo | | |
+| L3 | O-L | Ember | L | 5 | todo | | |
+| O3a | O-L | Ember | M | 5 | todo | | |
+| O3b | O-L | Ember | M | 5 | todo | | |
+| O3c | O-L | Ember | M | 6 | todo | | |
+| O3d | O-L | Ember | M | 6 | todo | | |
+| L2 | O-L | owner | S | 7 | todo | | |
+| A1a | A-1 | Sonnet | L | 1 | todo | | |
+| A1b | A-1 | Ember | L | 2 | todo | | |
+| A9c | A-1 | Ember | M | 3 | todo | | |
+| A9a | A-1 | Ember | M | 9 | todo | | |
+| A9b | A-1 | Ember | M | 10 | todo | | |
+| A9d | A-1 | Ember | M | 10 | todo | | |
+| A2b | A-2 | Ember | M | 1 | todo | | |
+| A2a | A-2 | Sonnet | M | 2 | todo | | |
+| A3e | A-2 | Ember | M | 2 | todo | | |
+| A3a | A-2 | Ember | M | 3 | todo | | |
+| A3d | A-2 | Ember | M | 3 | todo | | |
+| A3f | A-2 | Ember | M | 3 | todo | | |
+| A8a | A-2 | Ember | M | 3 | todo | | |
+| A3c | A-2 | Ember | L | 4 | todo | | |
+| A8b | A-2 | Ember | M | 4 | todo | | |
+| A8d | A-2 | Ember | S | 4 | todo | | |
+| A3b | A-2 | Ember | L | 5 | todo | | |
+| A4a | A-2 | Ember | M | 6 | todo | | |
+| A4b | A-2 | Sonnet | L | 7 | todo | | |
+| A5 | A-2 | Ember | M | 8 | todo | | |
+| A8c | A-2 | Ember | M | 8 | todo | | |
+| A7c | A-3 | Sonnet | M | 2 | todo | | |
+| A6a | A-3 | Ember | L | 4 | todo | | |
+| A6e | A-3 | Ember | M | 4 | todo | | |
+| A7a | A-3 | Ember | M | 4 | todo | | |
+| A7b | A-3 | Sonnet | L | 4 | todo | | |
+| A6f | A-3 | Ember | S | 5 | todo | | |
+| A7d | A-3 | Ember | L | 5 | todo | | |
+| A6b | A-3 | Ember | M | 9 | todo | | |
+| A6c | A-3 | Ember | M | 9 | todo | | |
+| A6d | A-3 | Ember | M | 9 | todo | | |
+| R0a | R-1 | Sonnet | M | 2 | todo | | |
+| R0b | R-1 | Sonnet | L | 3 | todo | | |
+| R0d | R-1 | Ember | S | 4 | todo | | |
+| R0e | R-1 | Ember | M | 4 | todo | | |
+| R0c | R-1 | Ember | L | 5 | todo | | |
+| R1-S10a | R-1 | Sonnet | M | 8 | todo | | |
+| R1-S10b | R-1 | Sonnet | M | 11 | todo | | |
+| R1-S10c | R-1 | Ember | M | 11 | todo | | |
+| R1-S11a | R-1 | Ember | M | 12 | todo | | |
+| R1-S11b | R-1 | Ember | L | 13 | todo | | |
+| R1-S2a | R-2 | Sonnet | L | 1 | todo | | |
+| R1-S1d | R-2 | Ember | S | 2 | todo | | |
+| R1-S2b | R-2 | Sonnet | M | 2 | todo | | |
+| R1-S2c | R-2 | Ember | M | 2 | todo | | |
+| R1-S2d | R-2 | Ember | M | 3 | todo | | |
+| R1-S1a | R-2 | Sonnet | M | 4 | todo | | |
+| R1-gate | R-2 | Ember | S | 4 | todo | | |
+| R1-S1b | R-2 | Sonnet | M | 5 | todo | | |
+| R1-S1c | R-2 | Sonnet | L | 6 | todo | | |
+| R1-S3a | R-2 | Sonnet | M | 7 | todo | | |
+| R1-S4a | R-2 | Sonnet | L | 7 | todo | | |
+| R1-S3b | R-2 | Sonnet | M | 8 | todo | | |
+| R1-S4b | R-2 | Ember | M | 8 | todo | | |
+| R1-S3c | R-2 | Sonnet | M | 9 | todo | | |
+| R1-X1 | R-2 | Sonnet | S | 9 | todo | | |
+| R1-S5a | R-2 | Sonnet | L | 10 | todo | | |
+| R1-S5b | R-2 | Ember | M | 11 | todo | | |
+| R1-S9a | R-2 | Sonnet | L | 11 | todo | | |
+| R1-S9b | R-2 | Ember | M | 12 | todo | | |
