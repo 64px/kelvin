@@ -18,6 +18,7 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
     let action = match target {
         Target::Command(action) => *action,
         Target::Engine(_) if !open => return Some("Open a project first."),
+        Target::Menu("pcbnew.EditorControl.rescueAutosave") => return Some("Kelvin offers to recover a newer autosave when you open the project."),
         Target::Menu(_) => return Some("Kelvin does not have this command yet."),
         Target::Native(_) if !open => return Some("Open a project first."),
         Target::Native(_) if s.native.running() => return Some("A plugin is running."),
@@ -158,6 +159,10 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         Action::AcceptProposal if s.proposal_stale() => Some("The proposal no longer applies."),
         Action::StopAgent if s.agent_bar.running.is_none() => Some("No agent runs."),
         Action::AgentBar if s.engine.is_none() => Some("Open a project first."),
+        Action::ZoomSelection if s.ui.view == View::Board3d => Some("The 3D viewer has no selection."),
+        Action::ZoomSelection if s.ui.view == View::Gerber => Some("The Gerber viewer has no selection."),
+        Action::FootprintExportView if s.ui.view != View::Footprint => Some("Open a footprint in the footprint editor first."),
+        Action::FootprintExportView if s.footprint_editor.open.is_none() => Some("Open a footprint first."),
         Action::Command(id) => super::super::kicad_action::disabled(s, id),
         _ => None,
     }
