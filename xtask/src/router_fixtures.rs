@@ -398,7 +398,7 @@ fn write_board(spec: &Spec, out: &Path) -> Result<(usize, usize), String> {
         let mut detail = String::new();
         if let Some(data) = reopened.design().connectivity() {
             let board = reopened.design().pcb();
-            let mut edges: Vec<String> = data.unconnected_edges().iter().map(|edge| format!("{} {}->{:?}", board.nets.get(edge.net as usize).cloned().unwrap_or_default(), edge.source_pos, edge.target_pos)).collect();
+            let mut edges: Vec<String> = data.unconnected_edges().iter().map(|edge| format!("{} {:?}->{:?}", board.nets.get(edge.net as usize).cloned().unwrap_or_default(), edge.source_pos, edge.target_pos)).collect();
             edges.sort();
             detail = format!(" edges: {}", edges.join("; "));
         }
