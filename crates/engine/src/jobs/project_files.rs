@@ -1,7 +1,6 @@
 // Port of the files that KiCad 10.0.8 common/settings/settings_manager.cpp (LoadProject, RegisterSettings) leaves
 // beside a project that a job loaded.
 
-use std::fs;
 use std::path::Path;
 
 use crate::pcb::export::jobs::absolute;

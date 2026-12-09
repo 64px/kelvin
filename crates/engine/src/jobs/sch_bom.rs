@@ -1,7 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/eeschema_jobs_handler.cpp (JobExportBom).
 
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::Path;
 
 use crate::pcb::export::jobs::{ERR_INVALID_INPUT_FILE, ERR_INVALID_OUTPUT_CONFLICT, ERR_UNKNOWN, JobOutcome, OK, ensure_path_exists};

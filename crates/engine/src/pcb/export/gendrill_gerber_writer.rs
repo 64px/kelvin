@@ -1,6 +1,5 @@
 // Port of KiCad 10.0.8 pcbnew/exporters/gendrill_gerber_writer.cpp and gendrill_gerber_writer.h.
 
-use std::fs;
 use std::path::Path;
 
 use crate::geom::V2;

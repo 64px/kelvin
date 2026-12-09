@@ -17,8 +17,6 @@ pub mod u3d_stream;
 pub mod wire_check;
 pub mod zplace;
 
-use std::fs;
-
 use crate::jobs::{Export3dFormat, ExportPcb3d};
 use crate::pcb::connectivity::ConnectivityData;
 use crate::pcb::model3d::cache::ModelCache;

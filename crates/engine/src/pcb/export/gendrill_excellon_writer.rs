@@ -1,7 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/exporters/gendrill_excellon_writer.cpp and gendrill_excellon_writer.h.
 
 use std::fmt::Write as _;
-use std::fs;
 use std::path::Path;
 
 use crate::geom::V2;
