@@ -225,7 +225,7 @@ fn bga_board() -> Spec {
         }
     }
     let mut footprints = vec![fp("Fixture:BGA16", "U1", "BGA16", (20000, 15000), 0, balls)];
-    let mut tp = |reference: String, at: (i64, i64), net: &'static str| fp("Fixture:TestPoint", &reference, "TP", at, 0, vec![smd("1", 0, 0, 1200, 1200, net)]);
+    let tp = |reference: String, at: (i64, i64), net: &'static str| fp("Fixture:TestPoint", &reference, "TP", at, 0, vec![smd("1", 0, 0, 1200, 1200, net)]);
     footprints.push(tp("TP_L1".into(), (5000, 12750), "/O1"));
     footprints.push(tp("TP_L2".into(), (5000, 14250), "/O9"));
     footprints.push(tp("TP_L3".into(), (5000, 15750), "/O10"));
@@ -471,7 +471,7 @@ mod tests {
     }
 
     fn pad_abs(footprint: &kelvin_engine::pcb::footprint::Footprint, pad: &kelvin_engine::pcb::pad::Pad) -> (i64, i64) {
-        let angle = footprint.rotation[0].to_radians();
+        let angle = footprint.orient.0.to_radians();
         let (cos, sin) = (angle.cos(), angle.sin());
         let x = pad.pos.x as f64;
         let y = pad.pos.y as f64;
