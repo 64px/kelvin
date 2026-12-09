@@ -8,7 +8,7 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 
 | Package | Builder | Level | After | State | Lane / branch / batch |
 | --- | --- | --- | --- | --- | --- |
-| A2b | Ember | 1 | none | lane | `t3/a2b`, task `…adelegate-task%3Aa2-lane-a2b-1` |
+| A2b | Ember | 1 | none | sent back once (review) | `t3/a2b` (`702303bab` first pass), thread `…command%3Amcp%3A66a814e9-…%3Aa2-lane-a2b-1` |
 | A2a | lead | 2 | A1a in v02 | reading code | |
 | A3e | Ember | 2 | A1a in v02 | waits | |
 | A3a | Ember | 3 | A2a | todo | |
@@ -32,3 +32,5 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 - The audit job folders (`~/kelvin-build/audit/ax-runs/`) are gone: by-hand replays use copies of corpus projects.
 
 ## Open
+
+- A2b send-back (2026-12-09): multi-glob `find` capped at 50 per glob; `add_track {net}` refused a pad-name start; waypoint route dropped `net`, `layer`; 6-digit handles in check replies; AX-15 test restated code; step 12 not measured (the lead gave a bad `kicad-cli` path: use `/opt/homebrew/bin/kicad-cli`).
