@@ -86,6 +86,48 @@ fn tab_reaches_the_board_chrome_in_reading_order_with_the_canvas_as_one_stop() {
 
 
 
+fn tab_to(rt: &mut rune::Runtime<State>, needle: &str) -> bool {
+    for _ in 0..240 {
+        if focused(rt).is_some_and(|path| path.contains(needle)) {
+            return true;
+        }
+        press(rt, Key::Tab, false);
+    }
+    focused(rt).is_some_and(|path| path.contains(needle))
+}
+
+fn await_depth(rt: &mut rune::Runtime<State>, want: usize) -> bool {
+    for _ in 0..240 {
+        if rt.state.engine.as_ref().is_some_and(|engine| engine.undo_depth() == want) {
+            return true;
+        }
+        rt.frame(1.0 / 60.0);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    false
+}
+
+#[test]
+fn a_tool_key_reaches_the_canvas_while_a_modeless_dialog_is_open() {
+    let (mut rt, _) = board();
+    let footprint = rt.state.engine.as_ref().unwrap().design().pcb().footprints[0].uuid;
+    rt.state.set_selection(HashSet::from([footprint]));
+    rt.update(|s: &mut State, _| crate::dialogs::open(s, &crate::dialogs::pcb::UPDATE_PCB));
+    frames(&mut rt, 3);
+    assert!(rt.state.palette.form.is_some(), "the modeless dialog is open");
+    assert!(tab_to(&mut rt, "canvas"), "Tab reaches the canvas stop: {:?}", focused(&rt));
+    let rotate = key_of(&rt.state, "pcbnew.InteractiveEdit.rotateCcw");
+    rt.key(rotate.clone());
+    assert!(await_depth(&mut rt, 1), "the rotate key reaches the canvas tool while the dialog is open");
+    rt.key(key_of(&rt.state, "common.Interactive.undo"));
+    assert!(await_depth(&mut rt, 0), "the rotation undoes again");
+    assert!(tab_to(&mut rt, "arg-"), "Tab reaches a dialog field: {:?}", focused(&rt));
+    rt.key(rotate);
+    frames(&mut rt, 10);
+    assert_eq!(rt.state.engine.as_ref().unwrap().undo_depth(), 0, "with focus in the dialog the key does not rotate");
+    assert!(rt.state.palette.form.is_some(), "the dialog is still open");
+}
+
 const DIALOG_SCENES: &[&str] = &[
     "annotate", "symbol-fields-table", "footprint-assignment", "update-pcb", "update-schematic-from-pcb", "schematic-setup", "bom-dialog", "plot-schematic", "print-schematic",
     "export-netlist", "update-symbols", "change-symbols", "page-settings-schematic", "assign-netclass", "sim-model-editor", "board-footprint-properties",

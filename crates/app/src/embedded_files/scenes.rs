@@ -146,4 +146,30 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn embedded_files_ok_applies_nothing_when_one_op_fails() {
+        let project = std::path::Path::new(crate::test_ref::demo("pic_programmer/pic_programmer.kicad_pro"));
+        let mut s = State::blank();
+        s.install(crate::shell::open::open(project, s.look(), None).unwrap());
+        s.set_view(View::Board);
+        let dir = crate::test_ref::scratch("embedded-atomic");
+        std::fs::write(dir.join("held.pdf"), b"held").unwrap();
+        std::fs::write(dir.join("gone.pdf"), b"gone").unwrap();
+        s.engine_call(Call { command: "board.add_embedded_file".into(), args: json!({ "file": dir.join("held.pdf").to_string_lossy() }) });
+        let baseline = s.engine.as_ref().unwrap().undo_depth();
+        s.run(Action::EmbeddedFiles);
+        s.embedded_files_select("held.pdf");
+        s.embedded_files_remove();
+        s.embedded_files_add(&dir.join("gone.pdf"));
+        std::fs::remove_file(dir.join("gone.pdf")).unwrap();
+        assert_eq!(s.embedded_file_list(), vec![("gone.pdf".to_owned(), "Datasheet")], "the staged list shows the removal and the addition");
+        s.close_embedded_files_ok();
+        assert_eq!(s.engine.as_ref().unwrap().undo_depth(), baseline, "no operation reached the engine");
+        let held: Vec<String> = s.engine.as_ref().unwrap().design().pcb().embedded_files.keys().cloned().collect();
+        assert_eq!(held, ["held.pdf"], "the valid removal was not applied either");
+        assert!(s.embedded_files.is_some(), "the dialog stays open");
+        assert_eq!(s.embedded_file_list(), vec![("gone.pdf".to_owned(), "Datasheet")], "the staged list is still shown");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
