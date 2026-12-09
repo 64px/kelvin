@@ -1503,6 +1503,7 @@ mod tests {
                 Row::Item { label, .. } => panic!("the entry {label} has no command"),
                 Row::Separator => Shape::Separator,
                 Row::Submenu { title, rows } => Shape::Submenu((*title).to_owned(), shape_of(s, rows)),
+                Row::Project(project) => panic!("the project {} is no menu entry", project.title),
             })
             .collect()
     }

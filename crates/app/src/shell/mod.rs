@@ -710,8 +710,8 @@ pub fn init() -> State {
     *s.ui.pl_editor = crate::dialogs::app_settings(new_pl_editor_settings);
     s.symbol_editor.hide_electrical_types = !s.ui.symbol_editor.show_pin_electrical_type;
     if let (true, Some((width, height))) = (args.headless(), args.size) {
+        let [_, _, free_w, free_h] = frame::Frame::of(&s, [width, height]).free();
         for canvas in &mut s.canvases {
-            let [_, _, free_w, free_h] = frame::Frame::of(&s, [width, height]).free();
             canvas.set_viewport([f64::from(free_w), f64::from(free_h)]);
         }
     }
