@@ -200,6 +200,8 @@ mod move_variants_tests;
 #[cfg(test)]
 mod delete_tool_tests;
 #[cfg(test)]
+mod select_hold_tests;
+#[cfg(test)]
 mod kicad_action_tests;
 #[cfg(test)]
 mod navlib_command_tests;
