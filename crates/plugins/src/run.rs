@@ -19,7 +19,6 @@ use crate::outputs::Outputs;
 use crate::policy::Permissions;
 use crate::registry::Plugin;
 use crate::sandbox;
-use crate::trust;
 
 const GRACE: Duration = Duration::from_millis(500);
 const NESTING: u32 = 3;
@@ -365,7 +364,7 @@ fn nested(engine: &mut Engine, state: &mut HostState, args: Value, clock: &Clock
     if state.depth == NESTING {
         return Err(Failure::new("plugins nest too deep", call.id, format!("the limit is {NESTING}"), ""));
     }
-    trust::check(&plugin)?;
+    let plugin = invoke::checked(&plugin)?;
     let params = invoke::params(engine, &plugin.manifest, &call.params.unwrap_or_default(), &state.selection)?;
     let limits = Limits { cpu: clock.limits.cpu.saturating_sub(clock.script()), wall: clock.limits.wall.saturating_sub(clock.total()), ..clock.limits };
     let inner = Arc::new(Clock::start(limits));

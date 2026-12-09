@@ -47,7 +47,7 @@ const AUTO_ANNOTATE: ArgDef = ArgDef::new(
 pub(super) const CLIPBOARD_COPY: QueryDef = QueryDef {
     name: "clipboard.copy",
     effects: &[],
-    scope: ReadScope::Any,
+    scope: ReadScope::Schematic,
     title: "Copy",
     description: "Returns the text that KiCad's Copy puts on the clipboard for schematic items: the cached library \
                   symbols of the selected symbols, then the items with every member of a selected group. A symbol \

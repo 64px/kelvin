@@ -42,6 +42,10 @@ impl Permission {
             Permission::ProgramsOpen => "programs.open",
         }
     }
+
+    pub fn is_reach(self) -> bool {
+        matches!(self, Permission::FilesRead | Permission::FilesWrite | Permission::Network | Permission::ProgramsOpen)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

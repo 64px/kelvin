@@ -215,7 +215,7 @@ impl Host<'_> {
             }
             "summary" => {
                 permissions.require_any_read("kelvin.summary")?;
-                facade::summary(self.engine, parse(op, args)?)
+                facade::summary(self.engine, permissions, parse(op, args)?)
             }
             "find" => {
                 permissions.require(facade::find_needs(&args), "kelvin.find")?;
@@ -223,7 +223,7 @@ impl Host<'_> {
             }
             "item" => {
                 permissions.require_any_read("kelvin.item")?;
-                facade::item(self.engine, parse(op, args)?)
+                facade::item(self.engine, permissions, parse(op, args)?)
             }
             "near" => {
                 permissions.require(Permission::BoardRead, "kelvin.near")?;
@@ -365,12 +365,15 @@ impl Host<'_> {
         let given = if query.args.is_null() { json!({}) } else { query.args };
         let args = self.engine.ax().resolve_query(op.name, &given).map_err(|error| script_failure(error, "kelvin.query"))?;
         no_file_read(&op, &args, op.name)?;
+        for permission in reads::query_needs(self.engine, op.name, &args)? {
+            self.state.permissions.require(permission, op.name)?;
+        }
         let value = self.engine.query(op.name, &args).map_err(|error| {
             let cause = error.to_string();
             let hint = argument_hint(&cause, &args).unwrap_or_else(|| usage_hint(op.name));
             Failure::new("query failed", op.name, cause, hint)
         })?;
-        Ok(kelvin_engine::ax::answer(op.name, &args, value))
+        Ok(kelvin_engine::ax::answer(op.name, &args, reads::within(&self.state.permissions, op.name, value)))
     }
 
     fn apply(&mut self, mut apply: Apply) -> Result<Value, Failure> {
