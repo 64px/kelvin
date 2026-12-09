@@ -171,3 +171,61 @@ fn a_panic_on_a_zone_fill_thread_of_the_check_ends_in_the_drc_not_run_toast() {
     let toast = s.ui.toasts.last().expect("the run ends in a toast");
     assert_eq!((toast.title.as_str(), toast.detail.as_str()), ("DRC not run", "The check stopped before it finished."));
 }
+
+#[test]
+fn a_broken_rules_file_leaves_a_shown_problem_and_no_markers() {
+    use std::fs;
+    let dir = crate::test_ref::scratch("checks-broken-rules");
+    crate::test_ref::copy_dir(&reference("kicad/demos/pic_programmer"), &dir);
+    fs::write(dir.join("pic_programmer.kicad_dru"), "(version 1)(rule \"x\" (constraint clearance (min 0.2mm)) (condition \"A.NetClass == 'HV'\"").unwrap();
+    let mut s = State::blank();
+    s.install(open::open(&dir.join("pic_programmer.kicad_pro"), s.look(), None).unwrap());
+    s.run(Action::RunDrc);
+    finish(&mut s);
+    let problem = s.checks.problem.as_ref().expect("the panel names the refusal");
+    assert!(problem.rules);
+    assert!(problem.text.starts_with("DRC incomplete: could not compile custom design rules."), "{}", problem.text);
+    assert!(s.checks.drc.is_none());
+    assert!(s.doc.violations.is_empty());
+    assert!(s.ui.toasts.iter().all(|toast| toast.title != "DRC not run"), "the refusal is shown in the panel, not toasted");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_checks_panel_follows_the_editor() {
+    use super::super::super::View;
+    let mut s = opened();
+    s.run(Action::RunErc);
+    finish(&mut s);
+    assert_eq!(s.ui.view, View::Schematic, "starting the ERC goes to the schematic");
+    s.set_view(View::Board);
+    assert_eq!(s.checks.shown, Checker::Design, "the board editor shows the DRC");
+    s.run(Action::FindNextMarker);
+    assert_eq!(s.ui.view, View::Board, "Find Next Marker does not jump to the schematic");
+    assert_eq!(s.ui.selected_violation, None);
+    s.set_view(View::Symbol);
+    s.run(Action::RunErc);
+    finish(&mut s);
+    assert_eq!(s.ui.view, View::Schematic, "the ERC from the symbol editor goes to the schematic");
+}
+
+#[test]
+fn a_regex_that_does_not_compile_keeps_the_tree_and_names_the_error() {
+    use rune::TextEdit;
+    let mut s = opened();
+    s.net_navigator = Some(Box::default());
+    crate::shell::net_navigator::refresh(&mut s);
+    let kept = s.net_navigator.as_ref().unwrap().nets.len();
+    assert!(kept > 0, "the navigator lists the nets of the demo");
+    let navigator = s.net_navigator.as_mut().unwrap();
+    navigator.filter = TextEdit::new("R(1|2");
+    navigator.regex = true;
+    crate::shell::net_navigator::refresh(&mut s);
+    let navigator = s.net_navigator.as_ref().unwrap();
+    assert!(navigator.error.as_deref().is_some_and(|error| !error.is_empty()), "the error line is set");
+    assert_eq!(navigator.nets.len(), kept, "the tree stays as it was");
+    let navigator = s.net_navigator.as_mut().unwrap();
+    navigator.filter = TextEdit::new("R1");
+    crate::shell::net_navigator::refresh(&mut s);
+    assert!(s.net_navigator.as_ref().unwrap().error.is_none(), "a filter that compiles clears the error");
+}

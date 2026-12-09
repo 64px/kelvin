@@ -149,7 +149,6 @@ enum Annotated {
 enum Spots {
     Held(Arc<Report>),
     Numbered(CheckJob),
-    Aside(CheckJob),
 }
 
 pub fn start(engine: &Engine, views: &mut Views, args: RenderArgs) -> Result<Drawing, AxError> {
@@ -158,7 +157,12 @@ pub fn start(engine: &Engine, views: &mut Views, args: RenderArgs) -> Result<Dra
         return Err(AxError::argument("size", format!("{size} is under 64"), "leave it out for 800 pixels"));
     }
     let design = engine.design();
-    let spot = args.violation.map(|n| engine.ax().violation(n)).transpose()?;
+    let which = match args.view {
+        Some(View::Board) => Some(Checked::Drc),
+        Some(View::Schematic) => Some(Checked::Erc),
+        None => None,
+    };
+    let spot = args.violation.map(|n| engine.ax().violation(n, which)).transpose()?;
     let names = engine.ax();
     let symbol = args.focus.as_deref().filter(|name| names.names().is_symbol(name) && !names.names().is_part(name) && !names.names().is_net(name));
     let view = match (args.view, &spot, symbol) {
@@ -228,7 +232,7 @@ fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Vi
     }
     if args.focus.is_some()
         && args.annotate.contains(&Annotation::Drc)
-        && let Some(report) = ax.last_check().filter(|report| report.check == Checked::Drc)
+        && let Some(report) = ax.last_check(Some(Checked::Drc))
     {
         let focus = frame;
         for spot in report.spots.iter().filter(|spot| focus.contains(spot.at)) {
@@ -326,7 +330,6 @@ impl BoardDraw {
                             (report, true, source)
                         }
                         Spots::Numbered(job) => (Arc::new(job.run()), true, "a new DRC of this frame; violation numbers now follow it".to_owned()),
-                        Spots::Aside(job) => (Arc::new(job.run_aside()), false, "a DRC of this frame, unnumbered: the numbers of the last check belong to its ERC".to_owned()),
                     };
                     let shown: Vec<(usize, V2)> = report.spots.iter().enumerate().map(|(k, spot)| (k + 1, spot.at)).filter(|&(_, at)| frame.contains(at)).collect();
                     for &(_, at) in &shown {
@@ -519,9 +522,8 @@ fn ratsnest(engine: &Engine, board: &Board) -> Vec<(V2, V2)> {
 fn drc_spots(engine: &Engine, frame: Box2I) -> Result<Spots, AxError> {
     let ax = engine.ax();
     let args = CheckArgs { area: Some(box_mm(frame, 1e6)), per_rule: Some(0), ..CheckArgs::default() };
-    Ok(match ax.last_check() {
-        Some(report) if report.check == Checked::Drc => Spots::Held(report),
-        Some(_) => Spots::Aside(ax.check(&args)?),
+    Ok(match ax.last_check(Some(Checked::Drc)) {
+        Some(report) => Spots::Held(report),
         None => Spots::Numbered(ax.check(&args)?),
     })
 }

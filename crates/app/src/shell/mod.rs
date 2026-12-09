@@ -1068,6 +1068,9 @@ impl State {
         crate::dialogs::pcb::migrate_3d_models::after_load(self);
         self.start_first_save_backup();
         workspace::sync::baseline(self);
+        self.checks = self.checks.cleared();
+        self.ui.selected_violation = None;
+        self.doc.violations.clear();
         kelvin_engine::trace::mark("install: done");
     }
 
@@ -1694,6 +1697,13 @@ impl State {
         self.idle_units[self.ui.view as usize] = (self.doc.cursor.units, self.imperial_unit);
         (self.doc.cursor.units, self.imperial_unit) = self.idle_units[view as usize];
         self.ui.view = view;
+        if self.checks.running.is_none() {
+            match view {
+                View::Schematic => self.show_checker(checks::Checker::Electrical),
+                View::Board => self.show_checker(checks::Checker::Design),
+                _ => {}
+            }
+        }
         self.ui.marquee = None;
         self.doc.selection = None;
         let marked = std::mem::take(&mut self.probe_other);

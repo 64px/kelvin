@@ -47,6 +47,7 @@ pub struct NetNavigator {
     pub regex: bool,
     pub flipped: HashSet<String>,
     pub selected: Option<Kiid>,
+    pub error: Option<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -149,6 +150,11 @@ pub fn refresh(s: &mut State) {
     }
     let Ok(reply) = engine.query("schematic.net_navigator", &args) else { return };
     navigator.single_sheet = engine.design().schematic.as_ref().is_some_and(|schematic| schematic.hierarchy.len() == 1);
+    if let Some(error) = reply["error"].as_str() {
+        navigator.error = Some(error.to_owned());
+        return;
+    }
+    navigator.error = None;
     read_tree(&reply, navigator);
 }
 
@@ -370,7 +376,9 @@ fn filter_row(s: &State, navigator: &NetNavigator) -> El {
         })
         .child(text(".*").font(ty::FIGURE).color(c.ink));
     let field = row().grow(1.0).min_w(0.0).h(28.0).px(8.0).items_center().radius(radius::ROW).fill(c.well).child(input);
-    row().h(space::CONTROL).px(8.0).gap(6.0).items_center().child(field).child(regex)
+    let row = row().h(space::CONTROL).px(8.0).gap(6.0).items_center().child(field).child(regex);
+    let error = navigator.error.as_ref().map(|error| row().px(12.0).pb(4.0).child(text(error.clone()).font(ty::LABEL).color(c.error).wrap()));
+    col().child(row).children(error)
 }
 
 pub fn view(s: &State) -> Option<El> {
