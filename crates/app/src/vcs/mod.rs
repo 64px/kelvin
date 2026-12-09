@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant};
 
-use kelvin_engine::core::{VcsProject, vcs_call};
+use kelvin_engine::core::{REWRITES, VcsProject, vcs_call};
 use kelvin_engine::vcs::{ConnType, GitPreferences, Repository, repositories, repository_problem, save_repositories, address_conn_type, flags, git_enabled, git_preferences, integration_disabled, is_private_key_encrypted, set_git_preferences, set_integration_disabled};
 use rune::TextEdit;
 use serde_json::{Value, json};
@@ -425,8 +425,6 @@ fn load(project: &VcsProject, amend: bool) -> Result<Info, String> {
         preferences: Some(preferences_read),
     })
 }
-
-const REWRITES: &[&str] = &["vcs.switch", "vcs.pull", "vcs.revert", "vcs.reset_to_upstream", "vcs.rebase", "vcs.history_restore"];
 
 fn report(name: &str, result: &Value) -> Outcome {
     let ok = result.get("success").is_none_or(|success| success == true);

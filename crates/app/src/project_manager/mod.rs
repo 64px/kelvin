@@ -23,7 +23,7 @@ use std::sync::mpsc;
 use kelvin_engine::core::project_op;
 use kelvin_engine::project::backup::{self, AutoBackup, BackupOutcome};
 use kelvin_engine::project::history::ManagerSettings;
-use kelvin_engine::project::lockfile::Lockfile;
+use kelvin_engine::project::lockfile::{Lockfile, project_lock_files};
 use kelvin_engine::project::platform::{LocalTime, default_user_projects_path};
 use kelvin_engine::vcs::{HistoryConfig, LocalHistory};
 use kelvin_engine::project::template::{ProjectTemplate, TemplateFolders};
@@ -224,12 +224,9 @@ fn claim(s: &mut State, file: &Path, override_foreign: bool) -> Option<Vec<Lockf
         return Some(Vec::new());
     }
     let mut locks = Vec::new();
-    let documents = [file.with_extension("kicad_sch"), file.with_extension("kicad_pcb")];
-    let is_project = file.extension().is_some_and(|e| e == "kicad_pro");
-    let wanted: Vec<PathBuf> = if is_project { std::iter::once(file.to_path_buf()).chain(documents.into_iter().filter(|d| d.is_file())).collect() } else { vec![file.to_path_buf()] };
-    for (i, path) in wanted.iter().enumerate() {
+    for (i, path) in project_lock_files(file).iter().enumerate() {
         let mut lock = Lockfile::new(path);
-        if !lock.valid() && (lock.is_locked_by_me() || override_foreign) {
+        if !lock.valid() && ((lock.is_locked_by_me() && !lock.held_by_other_process()) || override_foreign) {
             lock.override_lock(true);
         }
         if !lock.valid() && i == 0 {

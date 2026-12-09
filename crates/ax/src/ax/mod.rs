@@ -498,12 +498,30 @@ fn older_schematic_format(engine: &Engine) -> Option<i32> {
     (version < kelvin_engine::sch::SEXPR_SCHEMATIC_FILE_VERSION).then_some(version)
 }
 
+fn read_again(engine: &Engine, changed: &[std::path::PathBuf]) -> String {
+    let design = engine.project.as_ref().map(|project| &project.path).or_else(|| changed.first());
+    let design = design.map(|file| file.display().to_string()).unwrap_or_default();
+    format!("open {design} with discard: true to read the files from disk again, then repeat the change")
+}
+
 fn save(engine: &mut Engine, args: Value, out: Out) -> Result<Reply, AxError> {
     if let Some(checked) = parse::<SaveArgs>("save", args)?.checked {
-        engine.checked_save_holds(&checked).map_err(|why| AxError::new(Fault::Refused, None, format!("nothing was written: {why}"), "save again, which checks what is there now"))?;
+        engine.checked_save_holds(&checked).map_err(|why| {
+            let changed = engine.disk_changes();
+            let next = if changed.is_empty() { "save again, which checks what is there now".to_owned() } else { read_again(engine, &changed) };
+            AxError::new(Fault::Refused, None, format!("nothing was written: {why}"), next)
+        })?;
     }
     let older = older_schematic_format(engine);
-    let written = engine.save().map_err(|error| AxError::new(Fault::Refused, None, error.to_string(), "the files written before the error stay written; fix the cause and save again"))?;
+    let written = match engine.save() {
+        Ok(written) => written,
+        Err(error) => {
+            return Err(match error.changed_on_disk() {
+                Some(changed) => AxError::new(Fault::Refused, None, format!("nothing was written: {error}"), read_again(engine, changed)),
+                None => AxError::new(Fault::Refused, None, error.to_string(), "the files written before the error stay written; fix the cause and save again"),
+            });
+        }
+    };
     let upgraded = older.filter(|_| written.iter().any(|path| path.extension().is_some_and(|ext| ext == "kicad_sch"))).map(|version| {
         format!("the schematic was in the older file format {version}; as in KiCad 10, a changed schematic writes every sheet in format {}", kelvin_engine::sch::SEXPR_SCHEMATIC_FILE_VERSION)
     });

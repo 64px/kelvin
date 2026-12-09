@@ -8,7 +8,7 @@ use crate::pcb::board::Board;
 use crate::project::first_save::BackupFailed;
 use crate::sch;
 
-use super::{DocId, EMPTY_DRAWING_SHEET_FILE, Engine, SaveError, draft, symbol_edit};
+use super::{ChangedOnDisk, DiskStamps, DocId, EMPTY_DRAWING_SHEET_FILE, Engine, SaveError, draft, symbol_edit};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Editor {
@@ -27,9 +27,13 @@ impl Engine {
     pub fn save_footprint(&mut self, doc: DocId) -> Result<Vec<PathBuf>, SaveError> {
         self.save_allowed()?;
         let DocId::Footprint(index) = doc else { panic!("{doc:?} is not a library footprint") };
+        let entry = &self.design.library_footprints[index];
+        let (path, loaded_from) = (entry.file(), entry.on_disk.as_ref().map(|(file, _)| file.clone()));
+        self.check_disk(std::slice::from_ref(&path))?;
         self.backup_before_first_save()?;
-        let path = self.design.library_footprints[index].file();
         let written = self.design.save_library_footprint(index).map_err(|error| SaveError { path, error })?;
+        self.disk.note(written.iter().map(PathBuf::as_path));
+        self.disk.renote(loaded_from.iter().map(PathBuf::as_path).filter(|file| !file.exists()));
         self.modified.remove(&doc);
         Ok(written)
     }
@@ -39,10 +43,9 @@ impl Engine {
         if !self.modified.contains(&doc) {
             return Ok(Vec::new());
         }
+        self.check_disk(&[self.design.file(doc).to_path_buf()])?;
         self.backup_before_first_save()?;
-        let written = self.write_document(doc)?;
-        self.note_disk(&written);
-        Ok(written)
+        self.write_document(doc)
     }
 
     pub(super) fn write_document(&mut self, doc: DocId) -> Result<Vec<PathBuf>, SaveError> {
@@ -52,12 +55,67 @@ impl Engine {
             return Ok(Vec::new());
         }
         crate::atomic_file::write_text(&path, &self.design.render(doc)).map_err(|error| SaveError { path: path.clone(), error })?;
+        self.disk.note([path.as_path()]);
         if let DocId::SymbolLib(index) = doc {
             let table = self.design.libraries[index].table_row.clone().unwrap_or_default();
             symbol_edit::write_table_row(&mut self.design, index).map_err(|error| SaveError { path: table, error })?;
         }
         self.modified.remove(&doc);
         Ok(vec![path])
+    }
+
+    pub fn disk_changes(&self) -> Vec<PathBuf> {
+        let mut files = self.design_files();
+        files.extend(self.files_to_write(Editor::Board));
+        files.sort();
+        files.dedup();
+        self.disk.changed(&files)
+    }
+
+    pub fn accept_disk_changes(&self) {
+        self.disk.note_known();
+    }
+
+    pub(crate) fn design_files(&self) -> Vec<PathBuf> {
+        let design = &self.design;
+        let project = self.project.as_ref().map(|project| project.path.clone());
+        let board = design.board.as_ref().map(|(path, _)| path.clone());
+        let sheets = design.schematic.iter().flat_map(|schematic| 0..schematic.screens.len()).map(|index| design.file(DocId::Screen(index)).to_path_buf());
+        let drawing_sheet = design.drawing_sheet_doc.as_ref().map(|doc| doc.path.clone());
+        project.into_iter().chain(design.drc_rules_file()).chain(board).chain(sheets).chain(drawing_sheet).collect()
+    }
+
+    pub(crate) fn files_to_write(&self, editor: Editor) -> Vec<PathBuf> {
+        let design = &self.design;
+        let mut files: Vec<PathBuf> = self
+            .modified
+            .iter()
+            .map(|&doc| match doc {
+                DocId::Footprint(index) => design.library_footprints[index].file(),
+                _ => design.file(doc).to_path_buf(),
+            })
+            .collect();
+        if self.writes_every_sheet(editor) && let Some(schematic) = &design.schematic {
+            files.extend((0..schematic.screens.len()).map(|index| design.file(DocId::Screen(index)).to_path_buf()));
+        }
+        files.retain(|file| design.schematic.as_ref().is_none_or(|schematic| schematic.kept_from_writing(file).is_none()));
+        if self.project_modified || !files.is_empty() {
+            files.extend(self.project.as_ref().map(|project| project.path.clone()));
+        }
+        if self.drc_rules_modified {
+            files.extend(design.drc_rules_file());
+        }
+        files.sort();
+        files.dedup();
+        files
+    }
+
+    pub(crate) fn check_disk(&self, files: &[PathBuf]) -> Result<(), SaveError> {
+        let changed = self.disk.changed(files);
+        match changed.first().cloned() {
+            Some(path) => Err(SaveError { path, error: io::Error::other(ChangedOnDisk(changed)) }),
+            None => Ok(()),
+        }
     }
 
     pub fn save(&mut self) -> Result<Vec<PathBuf>, SaveError> {
@@ -112,13 +170,9 @@ impl Engine {
 
     fn save_writing_board(&mut self, board_now: bool, editor: Editor) -> Result<(Vec<PathBuf>, Option<LaterWrites>), SaveError> {
         self.save_allowed()?;
-        let mut later = LaterWrites::default();
+        let mut later = LaterWrites { stamps: self.disk.clone(), ..LaterWrites::default() };
         match self.write_modified(board_now, editor, &mut later) {
-            Ok(written) => {
-                self.note_disk(&written);
-                self.forget_disk(later.all_files());
-                Ok((written, (!later.is_empty()).then_some(later)))
-            }
+            Ok(written) => Ok((written, (!later.is_empty()).then_some(later))),
             Err(error) => {
                 later.documents().into_iter().for_each(|doc| self.mark_unsaved(doc));
                 later.text_files().into_iter().for_each(|(kind, _)| self.mark_text_unsaved(kind));
@@ -128,6 +182,7 @@ impl Engine {
     }
 
     fn write_modified(&mut self, board_now: bool, editor: Editor, later: &mut LaterWrites) -> Result<Vec<PathBuf>, SaveError> {
+        self.check_disk(&self.files_to_write(editor))?;
         let held = self.keep_incomplete_sheets(self.writes_every_sheet(editor));
         if self.settings_moved && !self.modified.is_empty() {
             self.project_modified = true;
@@ -172,6 +227,7 @@ impl Engine {
                 None => Ok(()),
             };
             written_rules.map_err(|error| SaveError { path: path.clone(), error })?;
+            self.disk.note([path.as_path()]);
             self.drc_rules_modified = false;
             written.push(path);
         }
@@ -215,8 +271,10 @@ impl Engine {
     }
 
     pub fn save_project(&mut self) -> Result<Option<PathBuf>, SaveError> {
+        if (self.project_modified || self.empty_drawing_sheet_pending) && let Some(project) = &self.project {
+            self.check_disk(std::slice::from_ref(&project.path))?;
+        }
         let written = self.save_project_into(None)?;
-        self.note_disk(&written);
         Ok(written.into_iter().next())
     }
 
@@ -247,7 +305,10 @@ impl Engine {
             let text = project.file.write();
             match later.as_deref_mut() {
                 Some(later) => later.texts.push((TextKind::Project, project.path.clone(), text)),
-                None => crate::atomic_file::write(&project.path, text.as_bytes()).map_err(|error| SaveError { path: project.path.clone(), error })?,
+                None => {
+                    crate::atomic_file::write(&project.path, text.as_bytes()).map_err(|error| SaveError { path: project.path.clone(), error })?;
+                    self.disk.note([project.path.as_path()]);
+                }
             }
             written = Some(project.path.clone());
             self.settings_moved = false;
@@ -276,6 +337,7 @@ pub enum TextKind {
 pub struct LaterWrites {
     writes: Vec<(DocId, PathBuf, LaterWrite)>,
     texts: Vec<(TextKind, PathBuf, String)>,
+    stamps: DiskStamps,
 }
 
 impl LaterWrites {
@@ -319,10 +381,12 @@ impl LaterWrites {
             };
             note(path, &text);
             crate::atomic_file::write_text(path, &text).map_err(|error| SaveError { path: path.clone(), error })?;
+            self.stamps.note([path.as_path()]);
         }
         for (_, path, text) in &self.texts {
             note(path, text);
             crate::atomic_file::write(path, text.as_bytes()).map_err(|error| SaveError { path: path.clone(), error })?;
+            self.stamps.note([path.as_path()]);
         }
         Ok(())
     }

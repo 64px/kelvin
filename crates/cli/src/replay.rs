@@ -883,6 +883,14 @@ fn attack3_a_track_added_on_disk_by_another_program_is_not_overwritten() {
     println!("{answer}");
     assert_eq!(segments(&replay), theirs, "{answer}");
     assert!(!saved_it(&answer) && answer.contains("was written on disk"), "{answer}");
+    let unchecked = do_call(&mut replay, json!({ "save": true, "verify": "none" }));
+    assert_eq!(segments(&replay), theirs, "{unchecked}");
+    assert!(unchecked.contains("was written on disk") && unchecked.contains("discard: true"), "{unchecked}");
+    let tools = crate::session::tools();
+    let save = tools.iter().find(|tool| tool.name == "save").unwrap();
+    let legacy = (save.call)(&mut replay.session, "save", json!({})).map(|out| out.text).unwrap_err();
+    assert_eq!(segments(&replay), theirs, "{legacy}");
+    assert!(legacy.contains("was written on disk"), "{legacy}");
 }
 
 #[test]

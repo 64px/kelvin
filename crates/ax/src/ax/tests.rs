@@ -16,7 +16,7 @@ pub(crate) fn scratch(name: &str) -> PathBuf {
     folder
 }
 
-fn copied(project: &str, test: &str, board: impl Fn(String) -> String) -> PathBuf {
+pub(crate) fn copied(project: &str, test: &str, board: impl Fn(String) -> String) -> PathBuf {
     let source = PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set")).join("kicad/demos").join(project);
     let dir = scratch(&format!("ax-{test}"));
     for entry in std::fs::read_dir(&source).unwrap().flatten().filter(|entry| entry.path().is_file()) {
