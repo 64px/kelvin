@@ -1,13 +1,13 @@
 // Port of KiCad 10.0.8 pcbnew/python/scripting/pcb_scripting_tool.cpp (SCRIPTING_TOOL::reloadPlugins, the External Plugins menu) and pcbnew/action_plugin.cpp (ACTION_PLUGINS::register_action, GetActionByMenu).
 
 use std::collections::{BTreeMap, HashMap};
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, channel};
-use std::thread::JoinHandle;
+use std::sync::mpsc::{Receiver, Sender, channel};
 
-use kelvin_api::plugin::{PluginActionScope, PluginManager, PluginRuntimeType, plugin_directories as api_plugin_directories, python_environments_path};
+use kelvin_api::plugin::{ActionHandle, Killer, MAX_OUTPUT_LEN, PluginActionScope, PluginManager, PluginRuntimeType, Spawned, drain, plugin_directories as api_plugin_directories, python_environments_path};
 use kelvin_engine::project::env_vars::stock_data_dir;
 use kelvin_engine::project::platform::user_document_path;
 use kelvin_engine::settings::settings_manager::{Platform, calculate_user_settings_path};
@@ -31,14 +31,18 @@ pub struct Entry {
 struct Running {
     name: String,
     receiver: Receiver<Result<(), String>>,
+    lingering_receiver: Option<Receiver<Killer>>,
+    killer: Option<Killer>,
+    stopped: bool,
     live_from_undo_depth: Option<usize>,
 }
 
 struct ApiRun {
     name: String,
-    handle: JoinHandle<()>,
+    handle: ActionHandle,
     reports: Receiver<String>,
     reported: bool,
+    stopped: bool,
 }
 
 #[derive(Default)]
@@ -50,6 +54,7 @@ pub struct Plugins {
     api_actions: BTreeMap<usize, String>,
     icons: Option<Box<HashMap<String, rune::Pixels>>>,
     api_run: Option<Box<ApiRun>>,
+    lingering: Vec<Killer>,
     #[cfg(test)]
     pub(crate) third_party: Option<PathBuf>,
 }
@@ -230,6 +235,101 @@ fn last_lines(text: &[u8]) -> String {
     lines[lines.len().saturating_sub(4)..].join(" | ")
 }
 
+enum StderrEvent {
+    Returned,
+    Done(String),
+}
+
+fn run_swig(mut spawned: Spawned, sender: Sender<Result<(), String>>, lingering: Sender<Killer>, waker: Option<rune::Waker>) {
+    if let Some(stdout) = spawned.take_stdout() {
+        std::thread::spawn(move || {
+            drain(stdout, MAX_OUTPUT_LEN);
+        });
+    }
+    let stderr = spawned.take_stderr();
+    let (events, event_receiver) = channel();
+    std::thread::spawn(move || {
+        let mut kept: Vec<u8> = Vec::new();
+        let mut discarded: u64 = 0;
+        let mut returned = false;
+        if let Some(stderr) = stderr {
+            let mut reader = BufReader::new(stderr);
+            let mut line = String::new();
+            loop {
+                line.clear();
+                match reader.read_line(&mut line) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {
+                        if !returned && line.trim() == "KELVIN-PLUGIN-RETURNED" {
+                            returned = true;
+                            let _ = events.send(StderrEvent::Returned);
+                            kept.clear();
+                            discarded = 0;
+                            continue;
+                        }
+                        let bytes = line.as_bytes();
+                        let room = (MAX_OUTPUT_LEN as usize).saturating_sub(kept.len());
+                        let taken = room.min(bytes.len());
+                        kept.extend_from_slice(&bytes[..taken]);
+                        discarded += (bytes.len() - taken) as u64;
+                    }
+                }
+            }
+        }
+        let mut text = String::from_utf8_lossy(&kept).into_owned();
+        if discarded > 0 {
+            text.push_str(&format!("\n... {discarded} bytes not shown"));
+        }
+        let _ = events.send(StderrEvent::Done(text));
+    });
+    let mut returned = false;
+    loop {
+        match event_receiver.recv() {
+            Ok(StderrEvent::Returned) => {
+                returned = true;
+                let _ = lingering.send(spawned.killer());
+                let _ = sender.send(Ok(()));
+                if let Some(waker) = &waker {
+                    waker();
+                }
+            }
+            Ok(StderrEvent::Done(text)) => {
+                if !returned {
+                    let code = spawned.wait_code();
+                    let outcome = if code == 0 { Ok(()) } else { Err(last_lines(text.as_bytes())) };
+                    let _ = sender.send(outcome);
+                    if let Some(waker) = &waker {
+                        waker();
+                    }
+                } else if !text.trim().is_empty() {
+                    eprintln!("plugin process output after it returned:\n{text}");
+                }
+                break;
+            }
+            Err(_) => break,
+        }
+    }
+    if returned {
+        spawned.wait_code();
+    }
+}
+
+impl Drop for Plugins {
+    fn drop(&mut self) {
+        if let Some(run) = &self.api_run {
+            run.handle.kill();
+        }
+        if let Some(run) = &self.running {
+            if let Some(killer) = &run.killer {
+                killer.kill();
+            }
+        }
+        for killer in &self.lingering {
+            killer.kill();
+        }
+    }
+}
+
 impl State {
     pub fn refresh_plugins(&mut self) {
         let outcome = self.runner(&["list"]).and_then(|mut command| command.output().map_err(|error| format!("Python did not start: {error}")));
@@ -328,8 +428,8 @@ impl State {
         let Some(manager) = self.plugins.api.as_ref() else { return };
         match manager.invoke_action(identifier, &socket, &token, report) {
             Some(handle) => {
-                self.toast(name.clone(), "Running…", false);
-                self.plugins.api_run = Some(Box::new(ApiRun { name, handle, reports, reported: false }));
+                self.toast(name.clone(), "Running… Stop Plugin in the command palette ends it.", false);
+                self.plugins.api_run = Some(Box::new(ApiRun { name, handle, reports, reported: false, stopped: false }));
             }
             None => self.toast(name, "The plugin cannot start: its environment is not ready or its entry point is missing.", false),
         }
@@ -337,6 +437,33 @@ impl State {
 
     pub(crate) fn plugin_runs(&self) -> bool {
         self.plugins.running.is_some() || self.plugins.api_run.is_some() || self.native.running()
+    }
+
+    pub(crate) fn can_stop_plugin(&self) -> bool {
+        self.plugins.running.is_some() || self.plugins.api_run.is_some() || !self.plugins.lingering.is_empty()
+    }
+
+    pub fn stop_plugin(&mut self) -> bool {
+        if let Some(run) = &mut self.plugins.api_run {
+            run.stopped = true;
+            run.handle.kill();
+            return true;
+        }
+        if let Some(run) = &mut self.plugins.running {
+            run.stopped = true;
+            if let Some(killer) = &run.killer {
+                killer.kill();
+            }
+            return true;
+        }
+        if !self.plugins.lingering.is_empty() {
+            for killer in self.plugins.lingering.drain(..) {
+                killer.kill();
+            }
+            self.toast(REFRESH_TITLE, "Stopped.", false);
+            return true;
+        }
+        false
     }
 
     pub(crate) fn plugin_locks_board(&self) -> bool {
@@ -388,28 +515,33 @@ impl State {
         if let Some((socket, token)) = &live {
             command.env("KICAD_API_SOCKET", socket).env("KICAD_API_TOKEN", token);
         }
-        let (sender, receiver) = channel();
-        let waker = self.waker.clone();
-        std::thread::spawn(move || {
-            let outcome = match command.output() {
-                Ok(output) if output.status.success() => Ok(()),
-                Ok(output) => Err(last_lines(&output.stderr)),
-                Err(error) => Err(format!("Python did not start: {error}")),
-            };
-            let _ = sender.send(outcome);
-            if let Some(waker) = waker {
-                waker();
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
+        }
+        let spawned = match command.spawn() {
+            Ok(child) => Spawned::from_child(child),
+            Err(error) => {
+                self.toast(entry.name, format!("Python did not start: {error}"), false);
+                return;
             }
-        });
-        self.toast(entry.name.clone(), "Running…", false);
-        self.plugins.running = Some(Running { name: entry.name, receiver, live_from_undo_depth: live.map(|_| undo_depth) });
+        };
+        let killer = spawned.killer();
+        let (sender, receiver) = channel();
+        let (lingering_sender, lingering_receiver) = channel();
+        let waker = self.waker.clone();
+        std::thread::spawn(move || run_swig(spawned, sender, lingering_sender, waker));
+        self.toast(entry.name.clone(), "Running… Stop Plugin in the command palette ends it.", false);
+        self.plugins.running = Some(Running { name: entry.name, receiver, lingering_receiver: Some(lingering_receiver), killer: Some(killer), stopped: false, live_from_undo_depth: live.map(|_| undo_depth) });
     }
 
     pub fn take_plugin_run(&mut self) -> bool {
         if let Some(run) = self.plugins.api_run.as_mut() {
             let messages: Vec<String> = run.reports.try_iter().collect();
-            let finished = run.handle.is_finished();
+            let finished = run.handle.thread.is_finished();
             let name = run.name.clone();
+            let stopped = run.stopped;
             run.reported |= !messages.is_empty();
             let silent = !run.reported;
             for message in &messages {
@@ -418,21 +550,30 @@ impl State {
             if finished {
                 self.plugins.api_run = None;
                 if silent {
-                    self.toast(name, "Finished.", false);
+                    self.toast(name, if stopped { "Stopped." } else { "Finished." }, false);
                 }
             }
             return finished || !messages.is_empty();
         }
         let Some(running) = self.plugins.running.as_ref() else { return false };
+        if let Some(receiver) = running.lingering_receiver.as_ref() {
+            while let Ok(killer) = receiver.try_recv() {
+                self.plugins.lingering.push(killer);
+            }
+        }
         let Ok(outcome) = running.receiver.try_recv() else { return false };
-        let Running { name, live_from_undo_depth, .. } = self.plugins.running.take().expect("a plugin runs");
+        let Running { name, live_from_undo_depth, stopped, .. } = self.plugins.running.take().expect("a plugin runs");
         if let Some(depth) = live_from_undo_depth {
             if let Some(engine) = self.engine.as_mut() {
                 engine.merge_undo_since(depth, "Apply Action Script");
             }
             self.sync_api_server();
-            let outcome = outcome.map(|()| "Finished.".to_owned());
-            self.toast(name, outcome.unwrap_or_else(|message| message), false);
+            let text = if stopped { "Stopped.".to_owned() } else { outcome.map(|()| "Finished.".to_owned()).unwrap_or_else(|message| message) };
+            self.toast(name, text, false);
+            return true;
+        }
+        if stopped {
+            self.toast(name, "Stopped.", false);
             return true;
         }
         match outcome {
@@ -659,7 +800,7 @@ SelectionProbe().register()
         let (directory, mut s) = crate::shell::plot_board_tests::board_copy("plugin-tab");
         crate::shell::workspace::park_and_add(&mut s);
         let (_sender, receiver) = channel();
-        s.plugins.running = Some(Running { name: "Plugin".to_owned(), receiver, live_from_undo_depth: None });
+        s.plugins.running = Some(Running { name: "Plugin".to_owned(), receiver, lingering_receiver: None, killer: None, stopped: false, live_from_undo_depth: None });
         assert!(!crate::shell::workspace::activate(&mut s, 0), "the plugin's requests stay with the tab that started it");
         s.plugins.running = None;
         assert!(crate::shell::workspace::activate(&mut s, 0), "the switch works when the plugin ends");
@@ -670,7 +811,7 @@ SelectionProbe().register()
     fn the_board_takes_no_edit_and_no_undo_while_a_plugin_runs_on_the_open_document() {
         let (directory, mut s) = crate::shell::plot_board_tests::board_copy("plugin-lock");
         let (_sender, receiver) = channel();
-        s.plugins.running = Some(Running { name: "Plugin".to_owned(), receiver, live_from_undo_depth: Some(0) });
+        s.plugins.running = Some(Running { name: "Plugin".to_owned(), receiver, lingering_receiver: None, killer: None, stopped: false, live_from_undo_depth: Some(0) });
         let footprint = s.engine.as_ref().unwrap().design().board.as_ref().unwrap().1.footprints[0].uuid;
         let depth = s.engine.as_ref().unwrap().undo_depth();
         let call = kelvin_engine::core::Call { command: "item.move".into(), args: serde_json::json!({ "ids": [footprint.to_string()], "dx": 1_000_000, "dy": 0 }) };
@@ -679,6 +820,63 @@ SelectionProbe().register()
         assert_eq!(s.engine.as_ref().unwrap().undo_depth(), depth);
         s.plugins.running = None;
         assert!(s.engine_apply(call).is_ok(), "the edit works again when the plugin ends");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_swig_plugin_that_leaves_a_window_open_finishes_the_run() {
+        let (directory, mut s) = crate::shell::plot_board_tests::board_copy("window-plugin");
+        s.waker = Some(std::sync::Arc::new(|| {}));
+        s.ui.common.api_enable_server = false;
+        let folder = directory.join("window");
+        std::fs::create_dir_all(&folder).unwrap();
+        let (script_name, script) = if cfg!(windows) {
+            ("runner.cmd", "@echo off\r\npowershell -NoProfile -Command \"$d='%~dp0'; [IO.File]::WriteAllText($d+'pid.txt', [string][Diagnostics.Process]::GetCurrentProcess().Id); [IO.File]::WriteAllText($d+'saved.txt', 'saved'); [Console]::Error.WriteLine('KELVIN-PLUGIN-RETURNED'); Start-Sleep 3600\"\r\n")
+        } else {
+            ("runner.sh", "#!/bin/sh\necho $$ > \"$(dirname \"$0\")/pid.txt\"\nprintf saved > \"$(dirname \"$0\")/saved.txt\"\necho KELVIN-PLUGIN-RETURNED >&2\nsleep 3600\n")
+        };
+        let script_path = folder.join(script_name);
+        std::fs::write(&script_path, script).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&script_path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        s.ui.common.api_interpreter_path = script_path.to_string_lossy().into_owned();
+        s.plugins.entries = vec![Entry { index: 0, name: "Window plugin".to_owned(), category: String::new(), class_name: String::new(), description: String::new(), path: String::new(), show_toolbar_button: false }];
+        s.run_plugin(0);
+        assert!(s.plugins.running.is_some(), "the plugin process runs: {:?}", s.ui.toasts.iter().map(|toast| toast.detail.as_str()).collect::<Vec<_>>());
+        let started = std::time::Instant::now();
+        while s.plugins.running.is_some() && started.elapsed() < std::time::Duration::from_secs(5) {
+            s.take_plugin_run();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(s.plugins.running.is_none(), "the run finishes at the marker while the window stays open");
+        assert!(folder.join("saved.txt").is_file(), "the board is saved before the marker");
+        assert!(!s.plugins.lingering.is_empty(), "the process that keeps the window open is lingering");
+        assert!(s.can_stop_plugin(), "Stop Plugin is offered for the lingering process");
+        let pid: u32 = std::fs::read_to_string(folder.join("pid.txt")).expect("the process wrote its pid").trim().parse().expect("the pid is a number");
+        assert!(s.stop_plugin(), "Stop Plugin ends the lingering process");
+        let alive = |pid: u32| -> bool {
+            #[cfg(unix)]
+            {
+                std::process::Command::new("kill").args(["-0", &pid.to_string()]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|status| status.success())
+            }
+            #[cfg(windows)]
+            {
+                std::process::Command::new("tasklist").args(["/FI", &format!("PID eq {pid}"), "/NH"]).output().is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains(&pid.to_string()))
+            }
+            #[cfg(not(any(unix, windows)))]
+            {
+                let _ = pid;
+                false
+            }
+        };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while std::time::Instant::now() < deadline && alive(pid) {
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        assert!(!alive(pid), "the lingering process ended");
         let _ = std::fs::remove_dir_all(&directory);
     }
 

@@ -229,6 +229,62 @@ fn an_action_that_prints_two_mebibytes_finishes() {
     let _ = fs::remove_dir_all(&root);
 }
 
+fn process_alive(pid: u32) -> bool {
+    #[cfg(unix)]
+    {
+        std::process::Command::new("kill").args(["-0", &pid.to_string()]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|status| status.success())
+    }
+    #[cfg(windows)]
+    {
+        std::process::Command::new("tasklist").args(["/FI", &format!("PID eq {pid}"), "/NH"]).output().is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains(&pid.to_string()))
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = pid;
+        false
+    }
+}
+
+#[test]
+fn a_running_action_can_be_stopped() {
+    let root = scratch("stop");
+    let python = interpreter(&root, "python");
+    let mut manager = manager(&root, &python);
+    let directory = plugin(&root, "good", "org.example.python", Some("requests\n"));
+    manager.reload_plugins(&[root.join("plugins")]);
+    assert!(manager.run_jobs().is_empty());
+    fs::write(directory.join("main.py"), "sleep\n").expect("the entrypoint is written");
+    let reported = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&reported);
+    let handle = manager.invoke_action("org.example.python.run", "", "", Arc::new(move |message| sink.lock().expect("the lock is free").push(message))).expect("the process starts");
+    let read_pid = |name: &str| fs::read_to_string(directory.join(name)).ok().and_then(|text| text.trim().parse::<u32>().ok());
+    let started = std::time::Instant::now();
+    let mut parent = None;
+    let mut child = None;
+    while (parent.is_none() || child.is_none()) && started.elapsed() < std::time::Duration::from_secs(10) {
+        parent = read_pid("parent.pid");
+        child = read_pid("child.pid");
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let parent = parent.expect("the plugin process wrote its pid");
+    let child = child.expect("the child process wrote its pid");
+    handle.kill();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        handle.join().expect("the watcher ends");
+        drop(sender.send(()));
+    });
+    receiver.recv_timeout(std::time::Duration::from_secs(2)).expect("the watcher ends within 2 seconds of the stop");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while std::time::Instant::now() < deadline && (process_alive(parent) || process_alive(child)) {
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert!(!process_alive(parent), "the plugin process ended");
+    assert!(!process_alive(child), "the process the plugin started ended with it");
+    assert_eq!(*reported.lock().expect("the lock is free"), ["Plugin action 'Run': stopped."]);
+    let _ = fs::remove_dir_all(&root);
+}
+
 #[test]
 fn a_failed_environment_step_clears_busy_so_a_reload_retries() {
     let root = scratch("retry");

@@ -3,8 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+const JOB_TIME_LIMIT: Duration = Duration::from_secs(15 * 60);
 
 use super::manifest::{ApiPlugin, PluginRuntimeType};
 use super::python::{self, ProcessResult};
@@ -41,6 +43,7 @@ pub(super) struct Shared {
     cancelled: BTreeSet<String>,
     messages: Vec<String>,
     running: bool,
+    stopped: bool,
 }
 
 pub(super) type State = Arc<Mutex<Shared>>;
@@ -59,18 +62,6 @@ fn environment_error(result: &ProcessResult) -> String {
     format!("could not create plugin environment: {error}")
 }
 
-#[cfg(windows)]
-fn kill_with_children(pid: u32) {
-    let _ = Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
-}
-
-#[cfg(not(windows))]
-fn kill_with_children(pid: u32) {
-    let pid = pid.to_string();
-    let _ = Command::new("pkill").args(["-TERM", "-P", &pid]).stdout(Stdio::null()).stderr(Stdio::null()).status();
-    let _ = Command::new("kill").args(["-TERM", &pid]).stdout(Stdio::null()).stderr(Stdio::null()).status();
-}
-
 impl Shared {
     pub(super) fn new(interpreter: &Path, environments: &Path) -> Shared {
         Shared {
@@ -85,6 +76,7 @@ impl Shared {
             cancelled: BTreeSet::new(),
             messages: Vec::new(),
             running: false,
+            stopped: false,
         }
     }
 
@@ -94,6 +86,17 @@ impl Shared {
 
     pub(super) fn take_messages(&mut self) -> Vec<String> {
         std::mem::take(&mut self.messages)
+    }
+
+    pub(super) fn shutdown(&mut self) -> Vec<u32> {
+        self.stopped = true;
+        self.jobs.clear();
+        self.running_pids.drain().map(|(_, pid)| pid).collect()
+    }
+
+    pub(super) fn clear_busy_without_a_job(&mut self) {
+        let queued: BTreeSet<&str> = self.jobs.iter().map(|job| job.identifier.as_str()).collect();
+        self.busy.retain(|identifier| queued.contains(identifier.as_str()) || self.running_pids.contains_key(identifier.as_str()));
     }
 
     pub(super) fn process_plugin_dependencies(&mut self, plugins: &BTreeMap<String, ApiPlugin>) {
@@ -163,7 +166,7 @@ impl Shared {
         self.jobs.retain(|job| job.identifier != identifier);
         let pid = self.running_pids.remove(identifier);
         if let Some(pid) = pid {
-            kill_with_children(pid);
+            python::kill_tree(pid);
         }
         self.cancelled.insert(identifier.to_string());
         pid.is_some()
@@ -248,16 +251,21 @@ impl Shared {
 
     fn finish(&mut self, job: &Job, result: &ProcessResult) {
         if result.code != 0 {
-            self.report(job, &environment_error(result));
+            if result.timed_out {
+                self.report(job, "the step took longer than 15 minutes and was stopped");
+            } else {
+                self.report(job, &environment_error(result));
+            }
+            self.busy.remove(&job.identifier);
+            return;
         }
         match job.kind {
             JobType::CreateEnv => self.jobs.push_back(Job { kind: JobType::SetupEnv, ..job.clone() }),
             JobType::SetupEnv => self.jobs.push_back(Job { kind: JobType::InstallRequirements, ..job.clone() }),
-            JobType::InstallRequirements if result.code == 0 => {
+            JobType::InstallRequirements => {
                 self.ready.insert(job.identifier.clone());
                 self.busy.remove(&job.identifier);
             }
-            JobType::InstallRequirements => {}
         }
     }
 }
@@ -269,6 +277,11 @@ pub(super) fn run_queue(state: &State) {
     }
     guard.running = true;
     loop {
+        if guard.stopped {
+            guard.jobs.clear();
+            guard.running = false;
+            return;
+        }
         let Some(job) = guard.jobs.pop_front() else {
             guard.running = false;
             return;
@@ -278,17 +291,20 @@ pub(super) fn run_queue(state: &State) {
 }
 
 fn run_job<'a>(state: &'a State, mut guard: MutexGuard<'a, Shared>, job: Job) -> MutexGuard<'a, Shared> {
-    let Some(plan) = guard.plan(&job) else { return guard };
-    let child = match python::spawn(&plan.interpreter, &plan.args, &plan.environment, None) {
-        Ok(child) => child,
+    let Some(plan) = guard.plan(&job) else {
+        guard.busy.remove(&job.identifier);
+        return guard;
+    };
+    let spawned = match python::spawn(&plan.interpreter, &plan.args, &plan.environment, None) {
+        Ok(spawned) => spawned,
         Err(_) => {
-            guard.finish(&job, &ProcessResult { code: -1, error: python::PROCESS_NOT_CREATED.to_string() });
+            guard.finish(&job, &ProcessResult { code: -1, error: python::PROCESS_NOT_CREATED.to_string(), stopped: false, timed_out: false });
             return guard;
         }
     };
-    guard.running_pids.insert(job.identifier.clone(), child.id());
+    guard.running_pids.insert(job.identifier.clone(), spawned.id());
     drop(guard);
-    let result = python::finish(child);
+    let result = spawned.finish_timeout(JOB_TIME_LIMIT);
     let mut guard = lock(state);
     guard.running_pids.remove(&job.identifier);
     if guard.cancelled.contains(&job.identifier) {

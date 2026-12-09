@@ -2063,6 +2063,9 @@ impl State {
             Action::RunErc => self.run_erc(),
             Action::CancelCheck => self.cancel_check(),
             Action::CancelAutoplace => self.cancel_autoplace(),
+            Action::StopPlugin => {
+                self.stop_plugin();
+            }
             Action::PrevMarker => self.step_marker(false),
             Action::NextMarker => self.step_marker(true),
             Action::ExcludeMarker => checks::edit::exclude_selected(self),
