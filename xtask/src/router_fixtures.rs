@@ -38,7 +38,7 @@ struct Spec {
     copper: i32,
     nets: Vec<&'static str>,
     footprints: Vec<FpSpec>,
-    gnd_zone: bool,
+    gnd_layers: &'static [&'static str],
     expected_pre: usize,
     expected_after: usize,
 }
@@ -111,7 +111,7 @@ fn hv_board() -> Spec {
             fp("C0805", "C1", "C_0805", (30000, 17000), 0, vec![smd("1", -1000, 0, 1000, 1300, "SENSE"), smd("2", 1000, 0, 1000, 1300, "GND")]),
             fp("Header2", "J2", "HDR2", (44000, 15730), 0, vec![tht("1", 0, 0, 1700, 1000, "SENSE"), tht("2", 0, 2540, 1700, 1000, "GND")]),
         ],
-        gnd_zone: true,
+        gnd_layers: &["F.Cu", "B.Cu"],
         expected_pre: 6,
         expected_after: 4,
     }
@@ -138,9 +138,9 @@ fn mixed_board() -> Spec {
             ]),
             fp("SOIC8", "U2", "SOIC8", (44000, 30000), 0, u2),
             fp("TestPoint", "TP1", "TP", (41200, 20000), 0, vec![smd("1", 0, 0, 500, 300, "/AIN0")]),
-            fp("TestPoint", "U1b", "TP", (41200, 20500), 0, vec![smd("1", 0, 0, 500, 300, "/CLK")]),
+            fp("TestPoint", "U1b", "TP", (41000, 20500), 0, vec![smd("1", 0, 0, 300, 300, "/CLK")]),
         ],
-        gnd_zone: true,
+        gnd_layers: &["F.Cu"],
         expected_pre: 9,
         expected_after: 7,
     }
@@ -158,7 +158,7 @@ fn flipped_board(u2_rot: i64) -> Spec {
             fp("SOIC16", "U1", "SOIC16", (14000, 15000), 0, soic_pads(1905, ["/D0", "/D1", "/D2", "/D3", "/D4", "/D5", "/D6", "/D7", "GND", "GND", "GND", "GND", "GND", "GND", "GND", "GND"])),
             fp("SOIC16", "U2", "SOIC16", (46000, 15000), u2_rot, soic_pads(1905, ["/D0", "/D1", "/D2", "/D3", "/D4", "/D5", "/D6", "/D7", "GND", "GND", "GND", "GND", "GND", "GND", "GND", "GND"])),
         ],
-        gnd_zone: true,
+        gnd_layers: &["F.Cu"],
         expected_pre: 23,
         expected_after: 8,
     }
@@ -177,7 +177,7 @@ fn planar_board() -> Spec {
             fp("Axial", "R2", "R_AX", (15000, 15000), 0, vec![tht("1", 0, 0, 1800, 800, "B"), tht("2", 6000, 0, 1800, 800, "D")]),
             fp("Header2", "J2", "HDR2", (35000, 5000), 0, vec![tht("1", 0, 0, 1700, 1000, "C"), tht("2", 0, 10000, 1700, 1000, "D")]),
         ],
-        gnd_zone: false,
+        gnd_layers: &[],
         expected_pre: 4,
         expected_after: 4,
     }
@@ -198,7 +198,7 @@ fn so8_board() -> Spec {
         copper: 2,
         nets: vec!["/S1", "/S2", "/S3", "/S4", "/S5", "/S6", "/S7", "/S8", "GND"],
         footprints,
-        gnd_zone: true,
+        gnd_layers: &["F.Cu"],
         expected_pre: 8,
         expected_after: 8,
     }
@@ -241,7 +241,7 @@ fn bga_board() -> Spec {
     for (k, net) in ["/I1", "/I2", "/I3", "/I4"].iter().enumerate() {
         footprints.push(tp(format!("TP_I{}", k + 1), (3000, 12000 + 2000 * k as i64), net));
     }
-    Spec { name: "synth_bga16", w: 40000, h: 30000, copper: 2, nets, footprints, gnd_zone: false, expected_pre: 16, expected_after: 16 }
+    Spec { name: "synth_bga16", w: 40000, h: 30000, copper: 2, nets, footprints, gnd_layers: &[], expected_pre: 16, expected_after: 16 }
 }
 
 fn boards() -> Vec<Spec> {
@@ -306,9 +306,9 @@ fn build_text(spec: &Spec) -> String {
     for f in &spec.footprints {
         items.push(fp_text(spec, f, &mut ids));
     }
-    if spec.gnd_zone {
+    if !spec.gnd_layers.is_empty() {
         let code = net_code(spec, "GND");
-        for layer in ["F.Cu", "B.Cu"] {
+        for layer in spec.gnd_layers {
             items.push(format!(
                 "(zone (net {code}) (net_name \"GND\") (layer \"{layer}\") (uuid \"{}\") (hatch edge 0.508) (connect_pads (clearance 0.15)) (min_thickness 0.15) (filled_areas_thickness no) (fill yes (thermal_gap 0.15) (thermal_bridge_width 0.2)) (polygon (pts (xy 0 0) (xy {} 0) (xy {} {}) (xy 0 {}))))",
                 ids.next(),
@@ -370,7 +370,7 @@ fn write_board(spec: &Spec, out: &Path) -> Result<(usize, usize), String> {
     fs::write(&board_path, build_text(spec)).map_err(|e| format!("write {}: {e}", board_path.display()))?;
     let mut engine = Engine::open(&board_path).map_err(|e| format!("open {}: {e}", board_path.display()))?;
     let pre = open_count(&engine)?;
-    if spec.gnd_zone {
+    if !spec.gnd_layers.is_empty() {
         engine
             .apply_batch(&[Call { command: "zone.fill".to_string(), args: json!({}) }])
             .map_err(|e| format!("zone.fill {}: {}", spec.name, e.error))?;
