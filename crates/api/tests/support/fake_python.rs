@@ -47,8 +47,32 @@ fn main() {
             }
         }
         [entrypoint] if Path::new(entrypoint).is_file() => {
+            let text = fs::read_to_string(entrypoint).unwrap_or_default();
+            if text.contains("flood") {
+                let block = vec![b'x'; 1024 * 1024];
+                let mut stderr = std::io::stderr().lock();
+                for _ in 0..2 {
+                    let _ = stderr.write_all(&block);
+                }
+                let mut stdout = std::io::stdout().lock();
+                for _ in 0..2 {
+                    let _ = stdout.write_all(&block);
+                }
+                return;
+            }
+            if text.contains("sleep") {
+                let child = std::process::Command::new(std::env::current_exe().expect("the executable has a path")).arg("__sleep_child__").spawn().expect("the child starts");
+                let folder = Path::new(entrypoint).parent().expect("the entrypoint has a folder");
+                fs::write(folder.join("parent.pid"), std::process::id().to_string()).expect("the parent pid is written");
+                fs::write(folder.join("child.pid"), child.id().to_string()).expect("the child pid is written");
+                std::thread::sleep(std::time::Duration::from_secs(3600));
+                return;
+            }
             eprintln!("py-oops");
             exit(4);
+        }
+        ["__sleep_child__"] => {
+            std::thread::sleep(std::time::Duration::from_secs(3600));
         }
         _ => {}
     }

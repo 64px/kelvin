@@ -203,3 +203,44 @@ fn no_environment_job_starts_while_the_network_is_forbidden() {
     assert!(refused.lines().any(|line| line.starts_with(&format!("pip {identifier} |"))), "{refused}");
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn an_action_that_prints_two_mebibytes_finishes() {
+    let root = scratch("flood");
+    let python = interpreter(&root, "python");
+    let mut manager = manager(&root, &python);
+    let directory = plugin(&root, "good", "org.example.python", Some("requests\n"));
+    manager.reload_plugins(&[root.join("plugins")]);
+    assert!(manager.run_jobs().is_empty());
+    assert!(manager.is_ready("org.example.python"));
+    fs::write(directory.join("main.py"), "flood\n").expect("the entrypoint is written");
+    let reported = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&reported);
+    let handle = manager.invoke_action("org.example.python.run", "", "", Arc::new(move |message| sink.lock().expect("the lock is free").push(message))).expect("the process starts");
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        handle.join().expect("the watcher ends");
+        drop(sender.send(()));
+    });
+    receiver.recv_timeout(std::time::Duration::from_secs(10)).expect("the action finishes within 10 seconds");
+    let messages = reported.lock().expect("the lock is free");
+    assert!(messages.iter().any(|message| message.contains("1048576 bytes not shown")), "the cut is marked");
+    assert!(messages.iter().any(|message| message.len() > 1024 * 1024), "the first mebibyte is kept");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_failed_environment_step_clears_busy_so_a_reload_retries() {
+    let root = scratch("retry");
+    let python = interpreter(&root, "python");
+    let mut manager = manager(&root, &python);
+    let directory = plugin(&root, "broken", "org.example.broken", Some("fail\n"));
+    manager.reload_plugins(&[root.join("plugins")]);
+    assert_eq!(manager.run_jobs(), ["Plugin 'org.example.broken': could not create plugin environment: ERROR: no matching distribution"]);
+    assert!(!manager.is_ready("org.example.broken"));
+    fs::write(directory.join("requirements.txt"), "requests\n").expect("the requirements are fixed");
+    manager.reload_plugins(&[root.join("plugins")]);
+    assert!(manager.run_jobs().is_empty());
+    assert!(manager.is_ready("org.example.broken"), "the reload retries the failed step");
+    let _ = fs::remove_dir_all(&root);
+}
