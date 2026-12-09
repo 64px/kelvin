@@ -158,7 +158,18 @@ fn auto_assign(s: &mut State) {
 }
 
 fn refill(s: &mut State) {
-    s.engine_call(Call { command: "zone.fill".into(), args: json!({}) });
+    let call = Call { command: "zone.fill".into(), args: json!({}) };
+    if s.may_go_away() {
+        let before = s.engine.as_ref().map_or(0, |engine| engine.undo_depth());
+        s.engine_send(call, crate::shell::engine_away::Preview::None, move |s| {
+            let still = s.palette.form.as_ref().is_some_and(|form| form.dialog.is_some_and(|dialog| std::ptr::eq(dialog, &ZONE_MANAGER)));
+            if still {
+                crate::dialogs::record_dialog_step(s, before);
+            }
+        });
+        return;
+    }
+    s.dialog_change(|s| s.engine_call(call));
 }
 
 pub struct Facts {
@@ -249,8 +260,25 @@ pub fn move_selected(s: &mut State, movement: Move) {
 
 pub fn cancelled(s: &mut State) {
     let Some(form) = s.palette.form.as_ref().filter(|form| form.dialog.is_some_and(|dialog| std::ptr::eq(dialog, &ZONE_MANAGER))) else { return };
-    let depth = form.undo_depth;
-    while s.engine.as_ref().is_some_and(|engine| engine.undo_depth() > depth) && s.history_apply(false).is_ok() {}
+    let mut steps = form.own_steps.clone();
+    if steps.is_empty() {
+        return;
+    }
+    let mut top = s.engine.as_ref().map_or(0, |engine| engine.undo_depth());
+    while let Some(&(before, after)) = steps.last() {
+        if after != top {
+            break;
+        }
+        top = before;
+        steps.pop();
+    }
+    while s.engine.as_ref().is_some_and(|engine| engine.undo_depth() > top) && s.history_apply(false).is_ok() {}
+    if let Some(&(_, after)) = steps.last() {
+        let depth = s.engine.as_ref().map_or(top, |engine| engine.undo_depth());
+        if depth > after {
+            s.toast("Zone Manager closed", "The refill stays because other changes were made after it; use Undo to take it back.", false);
+        }
+    }
 }
 
 fn properties(s: &mut State) {

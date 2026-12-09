@@ -16,6 +16,15 @@ pub fn open(s: &mut State) {
     s.embedded_files_select("lm7805.step");
 }
 
+pub fn error(s: &mut State) {
+    open(s);
+    let dir = std::env::temp_dir().join(format!("kelvin-embedded-scene-{}", std::process::id()));
+    s.embedded_files_select("pic_programmer_datasheet.pdf");
+    s.embedded_files_remove();
+    s.embedded_files_add(&dir.join("deleted_datasheet.pdf"));
+    s.close_embedded_files_ok();
+}
+
 pub fn footprint(s: &mut State) {
     s.show_footprint_editor();
     s.open_library_footprint("Package_SO:SOIC-8_3.9x4.9mm_P1.27mm".into(), true);
@@ -169,6 +178,7 @@ mod tests {
         let held: Vec<String> = s.engine.as_ref().unwrap().design().pcb().embedded_files.keys().cloned().collect();
         assert_eq!(held, ["held.pdf"], "the valid removal was not applied either");
         assert!(s.embedded_files.is_some(), "the dialog stays open");
+        assert!(s.embedded_files.as_ref().is_some_and(|dialog| dialog.error.is_some()), "the dialog shows the reason");
         assert_eq!(s.embedded_file_list(), vec![("gone.pdf".to_owned(), "Datasheet")], "the staged list is still shown");
         let _ = std::fs::remove_dir_all(&dir);
     }

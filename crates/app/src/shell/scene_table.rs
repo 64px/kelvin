@@ -329,6 +329,14 @@ Produce PCB")),
         s.ui.common.input_hotkey_feedback = true;
         s.run(Action::MagneticSnapAllLayers);
     }),
+    ("dialog-applying", |s| {
+        s.set_view(View::Board);
+        select_footprints(s, &["U1"]);
+        crate::dialogs::open(s, &crate::dialogs::pcb::BOARD_FOOTPRINT_PROPERTIES);
+        if let Some(form) = s.palette.form.as_mut() {
+            form.applying = true;
+        }
+    }),
     ("zone-manager", |s| {
         overlapping_zones(s);
         s.run(Action::ZoneManager);
@@ -1935,6 +1943,7 @@ Produce PCB")),
     ("syntax-help-bus", crate::syntax_help::scenes::bus),
     ("board-statistics", crate::board_statistics::scenes::open),
     ("embedded-files", crate::embedded_files::scenes::open),
+    ("embedded-files-error", crate::embedded_files::scenes::error),
     ("database-settings", crate::database_settings::scenes::open),
     ("database-settings-unreachable", crate::database_settings::scenes::unreachable),
     ("footprint-embedded-files", crate::embedded_files::scenes::footprint),

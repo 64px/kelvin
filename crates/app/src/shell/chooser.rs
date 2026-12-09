@@ -636,6 +636,7 @@ pub fn pick(s: &mut State, index: Option<usize>) {
         if let Some(form) = s.palette.form.as_mut() {
             form.fill(field, &lib_id);
         }
+        crate::shell::palette::form::changed(s, field);
         return;
     }
     if chooser.footprints {
