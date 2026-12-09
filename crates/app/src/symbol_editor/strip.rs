@@ -7,7 +7,7 @@ use crate::shell::keymap::Action;
 use crate::shell::toolbar_config::ToolbarEditor;
 use crate::shell::view_strip;
 use crate::shell::{State, View, frame};
-use crate::theme::{space, text as ty};
+use crate::theme::text as ty;
 
 const BUTTON: f32 = 28.0;
 

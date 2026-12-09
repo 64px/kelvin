@@ -358,7 +358,7 @@ fn agents(s: &State, c: &Colors) -> Option<El> {
 fn footer(s: &State, c: &Colors, width: f32, centred: bool) -> El {
     row().key("welcome-footer")
         .w(width)
-        .h(BAR_H)
+        .h(frame::BAR_H)
         .px(4.0)
         .gap(20.0)
         .items_center()

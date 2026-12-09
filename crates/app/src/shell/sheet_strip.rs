@@ -6,7 +6,6 @@ use super::icons;
 use super::keymap::Action;
 use super::toolbar_config::{self, Slot, ToolbarEditor};
 use super::{State, View, frame};
-use crate::theme::space;
 
 const LEFT_PANEL: f32 = 264.0;
 const RIGHT_PANEL: f32 = 320.0;
