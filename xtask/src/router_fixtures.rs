@@ -51,7 +51,7 @@ struct Ids {
 impl Ids {
     fn next(&mut self) -> String {
         self.n += 1;
-        Kiid::from_name(&format!("fixture/{}/{self.n}", self.board)).to_string()
+        Kiid::from_name(&format!("fixture/{}/{}", self.board, self.n)).to_string()
     }
 }
 
@@ -437,7 +437,7 @@ fn run_inner(args: &[&str]) -> Result<(), String> {
     if (creepage - 2.5).abs() > 1e-9 {
         return Err(format!("creepage at 250 V PD2 IIIa basic is {creepage} mm, want 2.5"));
     }
-    let volts = kelvin_engine::ax::review::rails::volts_of("+230V");
+    let volts = kelvin_engine::ax::review::volts_of("+230V");
     if volts != Some(230.0) {
         return Err(format!("volts_of of +230V is {volts:?}, want 230"));
     }
