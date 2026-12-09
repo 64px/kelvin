@@ -282,7 +282,7 @@ fn collect_texts(value: &serde_json::Value, out: &mut Vec<String>) {
         serde_json::Value::Object(map) => {
             for (key, item) in map {
                 let lowered = key.to_lowercase();
-                if (lowered.contains("text") || lowered.contains("label"))
+                if (lowered.contains("text") || lowered.contains("label") || lowered == "name")
                     && let serde_json::Value::String(text) = item
                 {
                     out.push(text.clone());
