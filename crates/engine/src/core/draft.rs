@@ -312,11 +312,11 @@ mod tests {
         let cache: RevisionCache<String> = RevisionCache::default();
         cache.prepare(2, || "drafted".to_string());
         cache.prepare(1, || "restored".to_string());
-        assert_eq!(cache.peek(1).as_deref(), Some("restored"), "the warm-up for the restored revision is not skipped");
+        assert_eq!(cache.peek(1).as_deref().map(|value| value.as_str()), Some("restored"), "the warm-up for the restored revision is not skipped");
         assert_eq!(cache.peek(2), None, "the drafted revision is not held");
-        cache.prepare_from(3, |_| "drafted again".to_string());
-        cache.prepare_from(1, |_| "restored again".to_string());
-        assert_eq!(cache.peek(1).as_deref(), Some("restored again"));
+        cache.prepare_from(3, |_| std::sync::Arc::new("drafted again".to_string()));
+        cache.prepare_from(1, |_| std::sync::Arc::new("restored again".to_string()));
+        assert_eq!(cache.peek(1).as_deref().map(|value| value.as_str()), Some("restored again"));
     }
 
     #[test]
