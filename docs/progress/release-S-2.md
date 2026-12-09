@@ -27,4 +27,37 @@ Hand over early: S3a (A7c, R0e through S3d), S5b (U1a of U-1), S3f (A4a).
 
 ## Decisions
 
+S3a:
+- A project plugin is reloaded from disk before the trust check, not after it as the package orders the steps: a stale manifest decides whether trust is needed, so an edit that adds `network` would run unchecked.
+- PLUG-07 (adopt kills a running run) does not reproduce by reading: the worker pool held only idle workers, and a running worker was not in its map. The pool is gone; no test was added, since none could be seen failing.
+- A project plugin's live preview waits for its first Run (beyond the package): the preview runs plugin code with no click.
+- `kelvin.summary({of})` takes a part, pad, net, symbol or id, not a document name; the permission follows what `inspect` returns.
+- A trusted project plugin's line shows all its permissions; a Python one says it is not sandboxed.
+- The consent block lists permissions in the panel body with the buttons in the footer.
+- Scene names use hyphens: `plugin-consent-js`, `plugin-consent-python`, `plugin-project-trusted`.
+- Four Python tests that only checked the pool were removed.
+- `apply` with `preview: true` now needs read permission on every document in its diff (it checked nothing before).
+- Left as is: project settings queries (setup, variants, history) have no permission of their own.
+
+S3a, the document each host operation can return:
+
+| Operation | Document | Gate |
+| --- | --- | --- |
+| `query` | by the query's `ReadScope`; item queries by the item's document | `query_needs`, result filtered by `within` |
+| `apply` | documents in the diff | write per document; preview: read per document |
+| `items` | per document asked | read per document |
+| `parts` | per kind (footprints board, symbols schematic) | read per kind |
+| `pads` | board | `board.read` |
+| `properties`, `item` | the item's document | read of that document |
+| `report` | DRC board, ERC schematic | read per report |
+| `summary` | board and schematic | keys filtered by permission |
+| `find` | by kind | `find_needs` |
+| `near`, `drc_local`, `stitch_plan`, `pours`, `outline`, `zones_at` | board | `board.read` |
+| `export_*` | board | `board.read` + `files.write` |
+| `panel_plan`, `panel_write` | board | `board.read` (+ `files.write`) |
+| `datasheet` | a file | `files.read` |
+| `part_import`, `part_create` | writes files | `network` + `files.write`; `files.write` |
+| `blender_open` | writes files, opens a program | `programs.open` + `files.write` |
+| `commands`, `help`, `selection`, `plugins`, `mark`, `release`, `rewind` | no design data | none |
+
 ## Open

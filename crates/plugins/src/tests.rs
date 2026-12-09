@@ -1152,6 +1152,11 @@ fn a_board_only_plugin_cannot_read_a_schematic_symbol() {
         let text = error(as_with(&mut engine, source, &[Permission::BoardRead]));
         assert!(text.contains("permission denied"), "{source}: {text}");
     }
+    let preview = format!("return kelvin.apply({{command: 'item.delete', args: {{ids: ['{symbol}']}}}}, {{preview: true}}).removed");
+    let text = error(as_with(&mut engine, &preview, &[Permission::BoardWrite]));
+    assert!(text.contains("permission denied") && text.contains("schematic.read"), "{text}");
+    let seen = value(as_with(&mut engine, &preview, &[Permission::SchematicRead])).to_string();
+    assert!(seen.contains(symbol), "{seen}");
     for source in &reads[..2] {
         let found = value(as_with(&mut engine, source, &[Permission::SchematicRead, Permission::BoardRead])).to_string();
         assert!(found.contains("SECRET"), "{source}: {found}");

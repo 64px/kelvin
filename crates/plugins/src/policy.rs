@@ -99,6 +99,19 @@ impl Permissions {
         }
         Ok(())
     }
+
+    pub fn require_reads(&self, engine: &Engine, target: &str, diff: &Diff) -> Result<(), Failure> {
+        let design = engine.design();
+        let documents = design.documents();
+        for change in diff.added.iter().chain(&diff.modified).chain(&diff.removed) {
+            match documents.iter().find(|doc| design.name(**doc) == change.document) {
+                Some(kelvin_engine::core::DocId::Board) => self.require(Permission::BoardRead, target)?,
+                Some(kelvin_engine::core::DocId::Screen(_)) => self.require(Permission::SchematicRead, target)?,
+                _ => {}
+            }
+        }
+        Ok(())
+    }
 }
 
 fn denied(target: &str, needed: Permission) -> Failure {
