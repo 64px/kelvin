@@ -448,9 +448,9 @@ mod tests {
     fn filler(def: &ArgDef, target: bool) -> Value {
         if target {
             return match def.kind {
-                ArgKind::Point => json!([5_000_000_000, 0]),
-                ArgKind::Points => json!([[0, 0], [5_000_000_000, 0]]),
-                ArgKind::Box => json!([0, 0, 5_000_000_000, 0]),
+                ArgKind::Point => json!([5_000_000_000i64, 0]),
+                ArgKind::Points => json!([[0, 0], [5_000_000_000i64, 0]]),
+                ArgKind::Box => json!([0, 0, 5_000_000_000i64, 0]),
                 _ => json!(0),
             };
         }

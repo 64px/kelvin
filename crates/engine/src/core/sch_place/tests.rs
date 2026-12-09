@@ -260,7 +260,7 @@ fn a_field_moves_turns_mirrors_and_hides_alone_as_kicad_does_and_the_symbol_stay
 fn a_huge_table_is_refused_quickly() {
     let mut engine = engine(&dir("table-huge"));
     let depth = engine.undo_depth();
-    for end in [[20_000_000_000, 20_000_000_000], [2_000_000_000, 2_000_000_000]] {
+    for end in [[20_000_000_000i64, 20_000_000_000], [2_000_000_000, 2_000_000_000]] {
         let started = std::time::Instant::now();
         let refused = engine.apply_batch(&[Call { command: "table.add".to_string(), args: json!({ "document": "t.kicad_sch", "start": [0, 0], "end": end }) }]);
         assert!(started.elapsed() < std::time::Duration::from_secs(1), "{end:?}: {:?}", started.elapsed());
