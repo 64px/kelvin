@@ -172,6 +172,150 @@ fn the_table_selection_commands_have_a_target() {
     }
 }
 
+fn pic_board() -> State {
+    let mut s = State::blank();
+    s.install(open::open(Path::new(pic_path()), s.look(), None).unwrap());
+    s.set_view(View::Board);
+    s
+}
+
+fn with_copper_layers(s: &mut State, copper: usize) {
+    s.doc.layers = (0..copper)
+        .map(|i| super::model::LayerRow {
+            id: super::model::LayerId(2 * i as u8),
+            name: format!("L{i}"),
+            visible: true,
+            opacity: 255,
+        })
+        .collect();
+}
+
+fn refused(s: &State, action: Action) -> bool {
+    disabled(s, &Target::Command(action)).is_some()
+}
+
+#[test]
+fn an_inner_layer_command_of_a_two_layer_board_is_disabled_with_a_reason() {
+    let mut s = State::blank();
+    s.ui.view = View::Board;
+    with_copper_layers(&mut s, 2);
+    assert_eq!(
+        disabled(&s, &Target::Command(Action::LayerInner(1))),
+        Some("The board has no such inner layer.")
+    );
+    with_copper_layers(&mut s, 4);
+    assert_eq!(disabled(&s, &Target::Command(Action::LayerInner(1))), None);
+    s.run(Action::LayerInner(1));
+    assert_eq!(s.doc.active_layer, super::model::LayerId(4));
+}
+
+#[test]
+fn swap_of_one_item_is_disabled() {
+    let mut s = pic_board();
+    let items: Vec<_> = s
+        .engine
+        .as_ref()
+        .unwrap()
+        .design()
+        .pcb()
+        .footprints
+        .iter()
+        .take(2)
+        .map(|footprint| footprint.uuid)
+        .collect();
+    assert!(items.len() == 2, "the board has two footprints to select");
+    s.set_selection(Default::default());
+    assert_eq!(
+        disabled(&s, &Target::Command(Action::Swap)),
+        Some("Select two or more items first.")
+    );
+    s.set_selection(items[..1].iter().copied().collect());
+    assert_eq!(
+        disabled(&s, &Target::Command(Action::Swap)),
+        Some("Select two or more items first.")
+    );
+    s.set_selection(items.iter().copied().collect());
+    assert_eq!(disabled(&s, &Target::Command(Action::Swap)), None);
+}
+
+#[test]
+fn a_drawing_tool_reports_the_commands_that_do_not_fit_its_shape() {
+    let mut s = pic_board();
+    s.run(Action::DrawLine);
+    assert!(
+        refused(&s, Action::DrawArcPosture),
+        "line tool: arc posture"
+    );
+    assert!(!refused(&s, Action::DrawWidthUp), "line tool: line width");
+    assert!(
+        refused(&s, Action::DrawCloseOutline),
+        "line tool: close outline"
+    );
+    assert!(
+        refused(&s, Action::DrawDimensionArrows),
+        "line tool: dimension arrows"
+    );
+    assert!(
+        !refused(&s, Action::DrawDeleteLastPoint),
+        "line tool: delete last point"
+    );
+    s.run(Action::DrawArc);
+    assert!(
+        !refused(&s, Action::DrawArcPosture),
+        "arc tool: arc posture"
+    );
+    s.run(Action::DrawAlignedDimension);
+    assert!(
+        refused(&s, Action::DrawWidthUp),
+        "aligned dimension: line width"
+    );
+    assert!(
+        !refused(&s, Action::DrawDimensionArrows),
+        "aligned dimension: dimension arrows"
+    );
+    s.run(Action::DrawPolygon);
+    assert!(
+        !refused(&s, Action::DrawCloseOutline),
+        "polygon tool: close outline"
+    );
+    assert!(
+        refused(&s, Action::DrawDimensionArrows),
+        "polygon tool: dimension arrows"
+    );
+    s.run(Action::DrawVia);
+    assert!(refused(&s, Action::DrawWidthUp), "via tool: line width");
+}
+
+#[test]
+fn highlight_net_and_footprint_diff_name_what_to_select() {
+    let mut s = pic_board();
+    s.set_selection(Default::default());
+    assert_eq!(
+        disabled(&s, &Target::Command(Action::HighlightNetSelection)),
+        Some("Select a pad, track, via or zone first.")
+    );
+    assert_eq!(
+        disabled(&s, &Target::Command(Action::DiffFootprint)),
+        Some("Select a footprint first.")
+    );
+    let footprint = s
+        .engine
+        .as_ref()
+        .unwrap()
+        .design()
+        .pcb()
+        .footprints
+        .first()
+        .expect("the board has a footprint")
+        .uuid;
+    s.set_selection([footprint].into_iter().collect());
+    assert_eq!(
+        disabled(&s, &Target::Command(Action::HighlightNetSelection)),
+        None
+    );
+    assert_eq!(disabled(&s, &Target::Command(Action::DiffFootprint)), None);
+}
+
 #[test]
 fn rescue_says_what_kelvin_does() {
     let s = State::blank();
