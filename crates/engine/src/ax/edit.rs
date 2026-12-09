@@ -103,7 +103,7 @@ fn whole_lengths(about: &str, defs: &[ArgDef], side: Side, given: &Value) -> Res
     let mut args = given.clone();
     for arg in defs {
         let unit = measure(about, arg, side == Side::Schematic);
-        let is_length = unit == Measure::Mm || matches!(arg.kind, ArgKind::Integer | ArgKind::Point | ArgKind::Points | ArgKind::Box | ArgKind::Anchor | ArgKind::Anchors);
+        let is_length = unit == Measure::Mm || matches!(arg.kind, ArgKind::Integer | ArgKind::Length | ArgKind::Point | ArgKind::Points | ArgKind::Box | ArgKind::Anchor | ArgKind::Anchors);
         if unit == Measure::Raw {
             continue;
         }
@@ -199,8 +199,8 @@ fn resolve_args(engine: &Engine, names: &Names, about: &str, defs: &[ArgDef], si
                 }
                 None => None,
             },
-            ArgKind::Integer | ArgKind::Point | ArgKind::Points | ArgKind::Box | ArgKind::Anchor | ArgKind::Anchors => match measure(about, arg, side == Side::Schematic) {
-                Measure::Raw if arg.kind == ArgKind::Integer => raw_integer(arg.name, value)?,
+            ArgKind::Integer | ArgKind::Length | ArgKind::Point | ArgKind::Points | ArgKind::Box | ArgKind::Anchor | ArgKind::Anchors => match measure(about, arg, side == Side::Schematic) {
+                Measure::Raw if matches!(arg.kind, ArgKind::Integer | ArgKind::Length) => raw_integer(arg.name, value)?,
                 Measure::Raw => None,
                 unit => anchored_length(engine, names, side, unit, arg.name, value)?,
             },
