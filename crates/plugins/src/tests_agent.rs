@@ -87,6 +87,15 @@ fn a_route_takes_pad_names_and_a_wrong_pad_lists_the_pads() {
 }
 
 #[test]
+fn a_failed_query_names_itself_and_suggests_the_call_that_answers() {
+    let mut engine = engine("query-guess");
+    let text = error(go(&mut engine, "kelvin.query('net.list', {})"));
+    assert!(text.contains("net.list") && text.contains("did you mean kelvin.find({kind: \"net\"})") && text.contains("use it directly"), "{text}");
+    let plain = error(go(&mut engine, "kelvin.query('zzz_nope', {})"));
+    assert!(!plain.contains("did you mean"), "{plain}");
+}
+
+#[test]
 fn a_bad_argument_shows_the_signature_of_the_command() {
     let mut engine = engine("usage");
     let text = error(go(&mut engine, "kelvin.apply('item.delete', {document: 'x.kicad_pcb', ids: ['id:22222222-2222-2222-2222-222222222222']})"));

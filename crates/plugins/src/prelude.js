@@ -65,24 +65,30 @@
     try {
       return call("query", { name, args: args ?? {} });
     } catch (error) {
-      const instead = error instanceof KelvinError ? guessed(name, args ?? {}) : undefined;
+      const instead = error instanceof KelvinError ? guessed_call(name, args ?? {}) : undefined;
       if (instead === undefined) throw error;
-      return instead();
+      const hint = error.hint ? `${error.hint}; did you mean ${instead}? use it directly` : `did you mean ${instead}? use it directly`;
+      throw new KelvinError({ error: error.error, target: error.target, cause: error.cause, hint });
     }
   };
 
-  const guessed = (name, args) => {
+  const guessed_call = (name, args) => {
     const word = String(name).toLowerCase().replace(/[._](get|check|run|find|list|info|report)$/, "").replace(/^(board|pcb|check)[._]/, "");
     const ids = args.ids ?? args.id ?? args.uuid ?? args.handle;
     const ref = args.reference ?? args.ref ?? args.refs ?? args.name;
-    if (/^items?$/.test(word) && ids !== undefined) return () => item(ids);
+    const text = (value) => JSON.stringify(value);
+    if (/^items?$/.test(word) && ids !== undefined) return `kelvin.item(${text(ids)})`;
     if (/^(footprint|part|component)s?$/.test(word)) {
-      if (ids !== undefined) return () => item(ids);
-      if (ref !== undefined) return () => find({ kind: "part", ref, fields: ["*"] });
+      if (ids !== undefined) return `kelvin.item(${text(ids)})`;
+      if (ref !== undefined) return `kelvin.find({kind: "part", ref: ${text(ref)}})`;
     }
-    if (/^symbols?$/.test(word) && ref !== undefined) return () => find({ kind: "symbol", ref, fields: ["*"] });
-    if (/^(tracks?|vias?|pads?|zones?|nets?)$/.test(word) && ids === undefined) return () => find(word, args);
-    if (word === "drc" || word === "erc") return () => kelvin[word]();
+    if (/^symbols?$/.test(word) && ref !== undefined) return `kelvin.find({kind: "symbol", ref: ${text(ref)}})`;
+    if (/^(tracks?|vias?|pads?|zones?|nets?)$/.test(word) && ids === undefined) {
+      const kind = kinds[word] ?? word;
+      const extra = args.net !== undefined ? `, net: ${text(args.net)}` : args.ref !== undefined ? `, ref: ${text(args.ref)}` : "";
+      return `kelvin.find({kind: "${kind}"${extra}})`;
+    }
+    if (word === "drc" || word === "erc") return `kelvin.${word}()`;
     return undefined;
   };
 
