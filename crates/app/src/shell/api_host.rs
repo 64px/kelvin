@@ -315,4 +315,146 @@ mod tests {
         assert_eq!(s.engine.as_mut().unwrap().undo().expect("the entry").description, "Undo Moved by script");
         let _ = std::fs::remove_dir_all(&directory);
     }
+
+    struct PersistentClient {
+        send: std::sync::mpsc::Sender<(Vec<u8>, std::sync::mpsc::Sender<Vec<u8>>)>,
+    }
+
+    fn persistent_client(path: &std::path::Path) -> PersistentClient {
+        use kelvin_api::nng::RequestClient;
+        let (send, recv) = std::sync::mpsc::channel::<(Vec<u8>, std::sync::mpsc::Sender<Vec<u8>>)>();
+        let path = path.to_path_buf();
+        std::thread::spawn(move || {
+            let mut client = RequestClient::dial(&path).expect("the persistent client connects");
+            while let Ok((bytes, reply)) = recv.recv() {
+                let answer = client.request(&bytes).unwrap_or_default();
+                let _ = reply.send(answer);
+            }
+        });
+        PersistentClient { send }
+    }
+
+    impl PersistentClient {
+        fn request(&self, s: &mut crate::shell::State, bytes: Vec<u8>) -> Vec<u8> {
+            let (reply_send, reply_recv) = std::sync::mpsc::channel();
+            self.send.send((bytes, reply_send)).expect("the client thread runs");
+            loop {
+                match reply_recv.try_recv() {
+                    Ok(answer) => return answer,
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        s.take_api();
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => return Vec::new(),
+                }
+            }
+        }
+    }
+
+    fn started_api(s: &mut crate::shell::State) -> (String, std::path::PathBuf) {
+        s.waker = Some(std::sync::Arc::new(|| {}));
+        s.ui.common.api_enable_server = true;
+        s.sync_api_server();
+        let socket = s.api_socket().expect("the API server of the app starts");
+        let token = s.api_token().expect("the session has a token");
+        (token, std::path::PathBuf::from(socket.strip_prefix("ipc://").expect("an ipc url")))
+    }
+
+    #[test]
+    fn the_token_survives_a_document_switch() {
+        let _one_server = super::ONE_API_SERVER_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let (directory, mut s) = board_copy("api-token-switch");
+        let (token, _) = started_api(&mut s);
+        let (other_directory, mut other) = board_copy("api-token-other");
+        s.engine = other.engine.take();
+        let switched = s.api_token().expect("the session has a token");
+        assert_eq!(switched, token, "one token for the life of the server");
+        let _ = std::fs::remove_dir_all(&directory);
+        let _ = std::fs::remove_dir_all(&other_directory);
+    }
+
+    #[test]
+    fn a_session_cannot_edit_the_project_in_front_if_it_is_another() {
+        let _one_server = super::ONE_API_SERVER_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        use kelvin_api::kiapi::board::commands as bc;
+        use kelvin_api::kiapi::common::ApiStatusCode;
+        use kelvin_api::kiapi::common::commands as cmd;
+        use kelvin_api::kiapi::common::types as ct;
+        use kelvin_api::server::{request_bytes, response_status_code};
+        let (directory, mut s) = board_copy("api-session-front-a");
+        let (token, path) = started_api(&mut s);
+        let footprint = s.engine.as_ref().unwrap().design().board.as_ref().unwrap().1.footprints[0].uuid;
+        let client = persistent_client(&path);
+        let reply = client.request(&mut s, request_bytes(&token, "test", &cmd::Ping {}));
+        assert_eq!(response_status_code(&reply), Some(ApiStatusCode::AsOk as i32), "the first request binds the session");
+        let (other_directory, mut other) = board_copy("api-session-front-b");
+        s.engine = other.engine.take();
+        let start = s.engine.as_ref().unwrap().design().board.as_ref().unwrap().1.footprints[0].pos;
+        let board = ct::DocumentSpecifier {
+            r#type: ct::DocumentType::DoctypePcb as i32,
+            project: None,
+            identifier: Some(ct::document_specifier::Identifier::BoardFilename("pic_programmer.kicad_pcb".to_owned())),
+        };
+        let header = Some(ct::ItemHeader { document: Some(board), container: None, field_mask: None });
+        let reply = client.request(
+            &mut s,
+            request_bytes(
+                &token,
+                "test",
+                &bc::KelvinMoveItems {
+                    header,
+                    items: vec![ct::Kiid { value: footprint.to_string() }],
+                    delta: Some(ct::Vector2 { x_nm: 1_000_000, y_nm: 0 }),
+                },
+            ),
+        );
+        assert_eq!(response_status_code(&reply), Some(ApiStatusCode::AsBadRequest as i32), "{:?}", reply.len());
+        let message = kelvin_api::server::response_error_message(&reply).expect("a status");
+        assert!(message.contains("not in front"), "{message}");
+        assert_eq!(
+            s.engine.as_ref().unwrap().design().board.as_ref().unwrap().1.footprints[0].pos,
+            start,
+            "the project in front is unchanged"
+        );
+        drop(client);
+        let _ = std::fs::remove_dir_all(&directory);
+        let _ = std::fs::remove_dir_all(&other_directory);
+    }
+
+    #[test]
+    fn a_commit_begun_before_a_document_switch_answers_that_its_project_was_closed() {
+        let _one_server = super::ONE_API_SERVER_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        use kelvin_api::kiapi::common::ApiStatusCode;
+        use kelvin_api::kiapi::common::commands as cmd;
+        use kelvin_api::kiapi::common::types as ct;
+        use kelvin_api::server::{request_bytes, response_message, response_status_code};
+        let (directory, mut s) = board_copy("api-commit-switch-a");
+        let (token, path) = started_api(&mut s);
+        let client = persistent_client(&path);
+        let board = ct::DocumentSpecifier {
+            r#type: ct::DocumentType::DoctypePcb as i32,
+            project: None,
+            identifier: Some(ct::document_specifier::Identifier::BoardFilename("pic_programmer.kicad_pcb".to_owned())),
+        };
+        let header = || Some(ct::ItemHeader { document: Some(board.clone()), container: None, field_mask: None });
+        let reply = client.request(&mut s, request_bytes(&token, "script", &cmd::BeginCommit { header: header() }));
+        assert_eq!(response_status_code(&reply), Some(ApiStatusCode::AsOk as i32));
+        let id = response_message::<cmd::BeginCommitResponse>(&reply).expect("the response unpacks").id.expect("a commit id");
+        let (other_directory, mut other) = board_copy("api-commit-switch-b");
+        s.engine = other.engine.take();
+        let reply = client.request(
+            &mut s,
+            request_bytes(
+                &token,
+                "script",
+                &cmd::EndCommit { header: header(), id: Some(id), action: cmd::CommitAction::CmaCommit as i32, message: "late".to_owned() },
+            ),
+        );
+        assert_eq!(response_status_code(&reply), Some(ApiStatusCode::AsBadRequest as i32));
+        let message = kelvin_api::server::response_error_message(&reply).expect("a status");
+        assert!(message.contains("was closed"), "{message}");
+        drop(client);
+        let _ = std::fs::remove_dir_all(&directory);
+        let _ = std::fs::remove_dir_all(&other_directory);
+    }
 }

@@ -360,6 +360,41 @@ mod tests {
         assert!(s.console.is_none(), "the second press closes the console");
     }
 
+    fn fake_console() -> Console {
+        let mut command = std::process::Command::new(if cfg!(windows) { "cmd" } else { "/bin/sleep" });
+        if cfg!(windows) {
+            command.args(["/C", "pause"]);
+        } else {
+            command.arg("60");
+        }
+        command.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+        let mut child = command.spawn().expect("the stand-in process starts");
+        let stdin = child.stdin.take().expect("stdin is piped");
+        let (_sender, output) = channel();
+        Console {
+            child,
+            stdin,
+            output,
+            lines: Vec::new(),
+            edit: TextEdit::new(""),
+            history: Vec::new(),
+            recall: None,
+            prompt: String::new(),
+            ready: false,
+            ended: false,
+            completing: None,
+            failure: None,
+            details: false,
+        }
+    }
 
-
+    #[test]
+    fn a_tab_cannot_be_left_while_its_console_is_open() {
+        let mut s = State::blank();
+        assert!(!super::super::workspace::busy(&s), "a blank tab is not busy");
+        s.console = Some(Box::new(fake_console()));
+        assert!(super::super::workspace::busy(&s), "the open console refuses leaving the tab");
+        s.console = None;
+        assert!(!super::super::workspace::busy(&s), "the closed console leaves the tab free");
+    }
 }

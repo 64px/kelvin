@@ -273,3 +273,80 @@ mod platform {
 
     pub fn clean_stale_socket(_dir: &Path, _socket: &Path) {}
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::{Duration, Instant};
+
+    use prost::Message;
+
+    use super::*;
+    use crate::kiapi::common::{ApiResponse, ApiStatusCode};
+
+    fn test_path(name: &str) -> PathBuf {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        std::env::temp_dir().join(format!("kelvin-{name}-{}-{}.sock", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)))
+    }
+
+    fn serve(name: &str, callback: Box<Callback>) -> (StopHandle, PathBuf) {
+        let path = test_path(name);
+        let server = RequestServer::bind(&path).expect("the socket binds");
+        let stop = server.stop_handle();
+        std::thread::spawn(move || drop(server.run(callback)));
+        (stop, path)
+    }
+
+    #[test]
+    fn an_oversize_request_gets_an_error_response() {
+        let (stop, path) = serve("oversize", Box::new(|bytes: &[u8]| bytes.to_vec()));
+        let mut stream = platform::dial(&path).expect("the client connects");
+        negotiate(&mut stream, NNG_PROTO_REQ0, NNG_PROTO_REP0).expect("the handshake");
+        let oversized: u64 = 2 * 1024 * 1024 + 1;
+        let mut frame = vec![MESSAGE_TYPE];
+        frame.extend_from_slice(&oversized.to_be_bytes());
+        frame.extend_from_slice(&(REQUEST_ID_FLAG | 1).to_be_bytes());
+        frame.extend_from_slice(&vec![0u8; 64]);
+        stream.write_all(&frame).expect("the head is written");
+        stream.flush().expect("the head flushes");
+        let mut head = [0u8; 9];
+        stream.read_exact(&mut head).expect("an error response arrives instead of a silent disconnect");
+        let len = u64::from_be_bytes(head[1..].try_into().unwrap()) as usize;
+        let mut body = vec![0u8; len];
+        stream.read_exact(&mut body).expect("the error response body arrives");
+        let response = ApiResponse::decode(&body[4..]).expect("the response decodes");
+        let status = response.status.expect("a status");
+        assert_eq!(status.status, ApiStatusCode::AsBadRequest as i32);
+        assert!(status.error_message.contains("the limit is"), "{}", status.error_message);
+        stop.stop();
+        drop(std::fs::remove_file(&path));
+    }
+
+    #[test]
+    fn a_slow_answer_does_not_block_another_client() {
+        let (stop, path) = serve(
+            "slow-answer",
+            Box::new(|bytes: &[u8]| {
+                if bytes == b"A" {
+                    std::thread::sleep(Duration::from_secs(2));
+                }
+                bytes.to_vec()
+            }),
+        );
+        let slow_path = path.clone();
+        let slow = std::thread::spawn(move || {
+            let mut client = RequestClient::dial(&slow_path).expect("the slow client connects");
+            client.request(b"A").expect("the slow client is answered")
+        });
+        std::thread::sleep(Duration::from_millis(100));
+        let mut fast = RequestClient::dial(&path).expect("the fast client connects");
+        let started = Instant::now();
+        let reply = fast.request(b"B").expect("the fast client is answered");
+        let elapsed = started.elapsed();
+        assert_eq!(reply, b"B");
+        assert!(elapsed < Duration::from_secs(1), "the fast client waited for the slow one: {elapsed:?}");
+        assert_eq!(slow.join().expect("the slow client ends"), b"A".to_vec());
+        stop.stop();
+        drop(std::fs::remove_file(&path));
+    }
+}
