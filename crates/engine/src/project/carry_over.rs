@@ -645,11 +645,11 @@ pub fn read_ledger(target: &Path) -> Result<Option<Ledger>, UndoError> {
         Err(error) => return Err(UndoError::Ledger(cause(&error))),
     };
     let ledger: Ledger = serde_json::from_str(&text).map_err(|error| UndoError::Ledger(error.to_string()))?;
-    let paths = ledger.written.iter().chain(ledger.replaced.iter().flat_map(|entry| [&entry.path, &entry.backup]));
-    match paths.into_iter().find(|path| !inside(path)) {
-        Some(path) => Err(UndoError::Ledger(format!("{} is outside the settings folder", path.display()))),
-        None => Ok(Some(ledger)),
+    let mut paths = ledger.written.iter().chain(ledger.replaced.iter().flat_map(|entry| [&entry.path, &entry.backup]));
+    if let Some(path) = paths.find(|path| !inside(path)) {
+        return Err(UndoError::Ledger(format!("{} is outside the settings folder", path.display())));
     }
+    Ok(Some(ledger))
 }
 
 pub fn undo(target: &Path) -> Result<UndoReport, UndoError> {
