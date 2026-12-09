@@ -6,7 +6,16 @@ use kelvin_engine::core::Engine;
 use serde_json::{Map, Value, json};
 
 use super::shell::{COMMANDS, parse_flags};
-use super::{Format, Out, Syntax, Views, call};
+use super::{Format, Out, Syntax, Views, briefly, call};
+
+#[test]
+fn undo_of_a_hundred_item_change_says_ninety_two_more() {
+    let listed: Vec<Value> = (0..20).map(|n| json!({ "change": "added", "item": format!("R{n}"), "kind": "footprint" })).collect();
+    let reply = json!({ "added": 100, "changed": 0, "removed": 0, "items": listed });
+    let shortened = briefly(&reply);
+    assert_eq!(shortened["items"].as_array().unwrap().len(), 8);
+    assert_eq!(shortened["items_more"], json!(92));
+}
 
 pub(crate) fn scratch(name: &str) -> PathBuf {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
