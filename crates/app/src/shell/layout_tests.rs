@@ -136,7 +136,7 @@ fn a_dialog_taller_than_the_window_scrolls_its_fields_and_keeps_the_report_above
 fn the_traffic_lights_share_the_centre_line_of_the_bar() {
     let lights = rune::Chrome { traffic_lights: super::titlebar::mac_titlebar().traffic_lights_origin(), ..rune::Chrome::DEFAULT };
     let [_, light_y, _, light_h] = lights.traffic_light_rects().expect("the bar places the lights")[0];
-    let rt = runtime(WIDTH, 900.0);
+    let rt = open_pic(WIDTH, 900.0);
     let [_, bar_y, _, bar_h] = rect_of(&rt, "titlebar");
     assert!((light_y + light_h / 2.0 - (bar_y + bar_h / 2.0)).abs() <= 0.5, "the lights centre at {} and the bar at {}", light_y + light_h / 2.0, bar_y + bar_h / 2.0);
 }

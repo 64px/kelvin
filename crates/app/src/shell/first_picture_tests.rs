@@ -9,9 +9,10 @@ use super::layout_tests::rect_of;
 use super::right_drag_tests::{board, centre};
 use super::open::Opening;
 use super::{BOARD, State, View, after_frame, frame_drawn};
+use super::frame::BAR_H;
 use crate::theme::space::STATUS_H;
 
-const STAGE: [u32; 2] = [1440, 900 - STATUS_H as u32];
+const STAGE: [u32; 2] = [1440, 900 - (BAR_H + STATUS_H) as u32];
 
 fn armed() -> rune::Runtime<State> {
     let (mut rt, _) = board();
@@ -130,7 +131,7 @@ fn drawn(rt: &rune::Runtime<State>) -> bool {
 fn a_stored_picture_is_drawn_only_in_a_window_of_its_size_on_its_adapter() {
     let area = [STAGE[0] as f32, STAGE[1] as f32];
     let slot = rect_of(&board().0, &format!("canvas{BOARD}"));
-    assert_eq!(slot, [0.0, 0.0, area[0], area[1]], "the area a picture covers is the board canvas's own");
+    assert_eq!(slot, [0.0, BAR_H, area[0], area[1]], "the area a picture covers is the board canvas's own");
 
     let mut rt = loading(1440.0, 900.0);
     assert_eq!(rect_of(&rt, "first-picture"), slot, "drawn before the adapter is known");
