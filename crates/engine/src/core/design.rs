@@ -65,6 +65,46 @@ pub struct Design {
 
 type PadBoxes = (std::sync::Weak<Footprint>, i32, Arc<Vec<crate::geom::box2::Box2I>>);
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RulesSource<'a> {
+    pub text: Option<&'a str>,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RulesText {
+    pub text: Option<String>,
+    pub name: String,
+}
+
+fn rules_stamp(text: Option<&str>, name: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::hash::DefaultHasher::new();
+    text.hash(&mut hasher);
+    name.hash(&mut hasher);
+    hasher.finish()
+}
+
+impl RulesSource<'_> {
+    pub fn stamp(&self) -> u64 {
+        rules_stamp(self.text, &self.name)
+    }
+
+    pub fn to_owned(self) -> RulesText {
+        RulesText { text: self.text.map(str::to_string), name: self.name }
+    }
+}
+
+impl RulesText {
+    pub fn stamp(&self) -> u64 {
+        rules_stamp(self.text.as_deref(), &self.name)
+    }
+
+    pub fn source(&self) -> RulesSource<'_> {
+        RulesSource { text: self.text.as_deref(), name: self.name.clone() }
+    }
+}
+
 const PAD_BOXES_KEPT: usize = 8;
 
 impl Design {
@@ -155,6 +195,13 @@ impl Design {
 
     pub fn drc_rules_file(&self) -> Option<PathBuf> {
         self.board.as_ref().map(|(path, _)| path.with_extension("kicad_dru"))
+    }
+
+    pub fn rules_source(&self) -> RulesSource<'_> {
+        RulesSource {
+            text: self.drc_rules.as_deref(),
+            name: self.drc_rules_file().map(|file| file.to_string_lossy().into_owned()).unwrap_or_default(),
+        }
     }
 
 

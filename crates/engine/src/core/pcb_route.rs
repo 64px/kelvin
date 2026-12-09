@@ -1,10 +1,9 @@
 // Port of KiCad 10.0.8 pcbnew/router/router_tool.cpp (a single-track route of ROUTER_TOOL::MainLoop and
 // performRouting, as one call) on the board adapter of pcbnew/router/pns_kicad_iface.cpp.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::SystemTime;
 
 use crate::geom::V2;
 use crate::pcb::board::Board;
@@ -20,7 +19,7 @@ use crate::router::router_tool::{RouteFailure, RouterTool};
 use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
 use super::commit::Commit;
-use super::design::{Design, DocId, Item};
+use super::design::{Design, DocId, Item, RulesText};
 use super::pcb_item::BoardItem;
 use super::pcb_route_why::{self, Request};
 use super::pcb_route_pair::anchor_point;
@@ -143,23 +142,34 @@ pub(super) fn finish_command(commit: &mut Commit, mut tool: RouterTool, changes:
     Ok(())
 }
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 pub(super) struct RouterInputs {
     project_file: Option<ProjectFile>,
     auto_track_width: bool,
-    rules: Option<(PathBuf, Option<SystemTime>, u64)>,
+    rules: Option<RulesText>,
+    board_file: PathBuf,
     size_choice: Option<SizeChoice>,
     layer_pairs: Option<LayerPairSettings>,
 }
 
+impl PartialEq for RouterInputs {
+    fn eq(&self, other: &RouterInputs) -> bool {
+        self.project_file == other.project_file
+            && self.auto_track_width == other.auto_track_width
+            && self.rules.as_ref().map(RulesText::stamp) == other.rules.as_ref().map(RulesText::stamp)
+            && self.board_file == other.board_file
+            && self.size_choice == other.size_choice
+            && self.layer_pairs == other.layer_pairs
+    }
+}
+
 impl RouterInputs {
     pub(super) fn of(design: &Design, project: Option<&Project>, size_choice: Option<SizeChoice>, layer_pairs: Option<LayerPairSettings>) -> RouterInputs {
-        let path = design.file(DocId::Board).with_extension("kicad_dru");
-        let rules = std::fs::metadata(&path).ok().filter(|m| m.is_file()).map(|m| (m.modified().ok(), m.len()));
         RouterInputs {
             project_file: project.map(|p| p.file.clone()),
             auto_track_width: auto_track_width(project),
-            rules: rules.map(|(modified, len)| (path, modified, len)),
+            rules: Some(design.rules_source().to_owned()),
+            board_file: design.file(DocId::Board).to_path_buf(),
             size_choice,
             layer_pairs,
         }
@@ -169,8 +179,12 @@ impl RouterInputs {
         self.project_file.as_ref()
     }
 
-    pub(super) fn rules_path(&self) -> Option<&Path> {
-        self.rules.as_ref().map(|(path, ..)| path.as_path())
+    pub(super) fn rules(&self) -> Option<&RulesText> {
+        self.rules.as_ref()
+    }
+
+    pub(super) fn board_file(&self) -> &std::path::Path {
+        &self.board_file
     }
 
     pub(super) fn auto_track_width(&self) -> bool {
@@ -178,13 +192,15 @@ impl RouterInputs {
     }
 
     pub(super) fn same_rules(&self, other: &RouterInputs) -> bool {
-        self.project_file == other.project_file && self.auto_track_width == other.auto_track_width && self.rules == other.rules
+        self.project_file == other.project_file
+            && self.auto_track_width == other.auto_track_width
+            && self.rules.as_ref().map(RulesText::stamp) == other.rules.as_ref().map(RulesText::stamp)
     }
 
     pub(super) fn build(&self, board: &Board) -> Result<RouterTool, CommandError> {
         let project_file = self.project_file.as_ref();
         let layer_pairs = self.layer_pairs.clone().unwrap_or_else(|| LayerPairSettings::from_project(project_file));
-        RouterTool::new(board, project_file, self.rules_path(), self.auto_track_width, self.size_choice.clone(), layer_pairs)
+        RouterTool::new(board, project_file, self.rules.as_deref(), self.auto_track_width, self.size_choice.clone(), layer_pairs)
             .map_err(|e| CommandError::Refused(e.to_string()))
     }
 }

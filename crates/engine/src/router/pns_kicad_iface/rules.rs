@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
 
+use crate::core::design::RulesText;
 use crate::geom::V2;
 use crate::libeval::drc_rule::DrcConstraintType;
 use crate::pcb::board::Board;
@@ -87,7 +88,7 @@ pub(crate) fn needs_connectivity(board: &Board) -> bool {
 }
 
 impl BoardRules {
-    pub fn new(board: &Board, project: Option<&ProjectFile>, rules_path: Option<&Path>) -> BoardRules {
+    pub fn new(board: &Board, project: Option<&ProjectFile>, rules: Option<&RulesText>) -> BoardRules {
         let _span = crate::router::pns_counters::span(crate::router::pns_counters::Counter::NsRulesBuild);
         crate::router::pns_counters::bump(crate::router::pns_counters::Counter::BoardClones);
         crate::router::pns_counters::bump(crate::router::pns_counters::Counter::RulesBuilds);
@@ -122,11 +123,22 @@ impl BoardRules {
         expr.set_component_classes(classes);
         drop(expr_span);
         let engine_span = crate::router::pns_counters::span(crate::router::pns_counters::Counter::NsRulesEngine);
-        let (engine, _) = DrcEngine::new(&expr, rules_path);
+        let (engine, _) = match rules {
+            Some(rules) => DrcEngine::with_rules_text(&expr, rules.text.as_deref(), &rules.name),
+            None => DrcEngine::with_rules_text(&expr, None, ""),
+        };
         drop(engine_span);
         let state = expr.into_state();
         let (connectivity, appended) = (RefCell::new(connectivity), RefCell::default());
         BoardRules { board: RefCell::new(board), design, net_settings, connectivity, appended, state: RefCell::new(Some(state)), engine, first_dummy, has_connectivity }
+    }
+
+    pub fn from_file(board: &Board, project: Option<&ProjectFile>, rules_path: Option<&Path>) -> BoardRules {
+        let rules = rules_path.map(|path| RulesText {
+            text: std::fs::read(path).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
+            name: path.to_string_lossy().into_owned(),
+        });
+        BoardRules::new(board, project, rules.as_ref())
     }
 
     pub fn has_connectivity(&self) -> bool {
