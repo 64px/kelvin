@@ -555,3 +555,24 @@ fn args(values: &Values, form: &Form) -> Values {
     args.insert("technical_layers".into(), json!(layers));
     args
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_typo_in_another_layers_primitives_refuses_ok() {
+        let mut values = Values::new();
+        values.insert("type".into(), json!("through_hole"));
+        values.insert("shape".into(), json!("custom_circle"));
+        values.insert("primitives".into(), json!("circle 0 0 0.5 0 0.25 filled"));
+        values.insert("padstack_mode".into(), json!("custom"));
+        values.insert("editing".into(), json!("B.Cu"));
+        let store = json!({
+            "F.Cu": { "primitives": "segmnt 0 0 1 1 0.5", "shape": "custom_circle" },
+            "B.Cu": { "primitives": "circle 0 0 0.5 0 0.25 filled", "shape": "custom_circle" },
+        });
+        values.insert("layer_values".into(), json!(store.to_string()));
+        assert_eq!(check(&values), Some(("primitives", "layer F.Cu: segmnt is not segment, rect, circle, arc or poly".to_owned())));
+    }
+}

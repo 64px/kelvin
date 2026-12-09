@@ -113,3 +113,38 @@ impl Draft {
         col().gap(24.0).children(sections)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_teardrop_max_length_that_is_not_a_length_is_an_error_not_zero() {
+        let mut draft = Draft::load(&json!({}), EdaUnits::Mm);
+        draft.targets[0].max_length.edit = TextEdit::new("abc");
+        assert_eq!(draft.args(EdaUnits::Mm), Err(("round.max_length".to_owned(), "The text is not a length.".to_owned())));
+        draft.targets[0].max_length.edit = TextEdit::new("0.5");
+        draft.targets[0].max_length.edit = TextEdit::new("");
+        assert_eq!(draft.args(EdaUnits::Mm), Err(("round.max_length".to_owned(), "Enter a length.".to_owned())));
+        draft.targets[0].max_length.edit = TextEdit::new("0.5");
+        draft.targets[0].best_length.edit = TextEdit::new("abc");
+        assert_eq!(draft.args(EdaUnits::Mm), Err(("round.length_ratio".to_owned(), "The text is not a number.".to_owned())));
+    }
+
+    #[test]
+    fn a_bad_teardrop_length_stops_ok_and_writes_nothing() {
+        let (directory, mut s) = crate::shell::plot_board_tests::board_copy("setup-teardrops-bad-length");
+        let file = directory.join("pic_programmer.kicad_pro");
+        let before = std::fs::read(&file).unwrap();
+        s.open_setup(crate::setup::Kind::Board);
+        let page = crate::setup::dialog(&mut s).page_index("Teardrops");
+        crate::setup::dialog(&mut s).current = page;
+        draft(&mut s).targets[0].max_length.edit = TextEdit::new("abc");
+        s.apply_setup();
+        assert!(s.setup.is_some(), "OK leaves the dialog open");
+        let fault = crate::setup::dialog(&mut s).fault.as_ref().expect("a fault on the page");
+        assert_eq!((fault.field.as_str(), fault.message.as_str()), ("round.max_length", "The text is not a length."));
+        assert_eq!(std::fs::read(&file).unwrap(), before, "the project file is unchanged");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+}
