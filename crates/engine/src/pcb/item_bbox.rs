@@ -11,6 +11,7 @@ use super::board::Board;
 use super::connectivity::items::zone_bbox;
 use super::dimension_geom::dimension_bbox;
 use super::footprint::Footprint;
+use super::image::ReferenceImage;
 use super::item::Drawing;
 use super::item_polygons::geom_angle;
 use super::layer::*;
@@ -88,6 +89,13 @@ pub fn target_bbox(target: &Target) -> Box2I {
     Box2I::new(target.pos - crate::geom::V2::new(target.size / 2, target.size / 2), V2L::new(i64::from(target.size), i64::from(target.size)))
 }
 
+fn reference_image_bbox(image: &ReferenceImage) -> Box2I {
+    let header = crate::sch::items::base64_decode(&image.data).and_then(|bytes| crate::drawing_sheet::PngHeader::read(&bytes)).filter(|header| header.ppi > 0);
+    let Some(header) = header else { return Box2I::by_center(image.pos, V2L::new(0, 0)) };
+    let half = |pixels: u32| (f64::from(pixels) * 25_400_000.0 / f64::from(header.ppi) * image.scale / 2.0).round() as i32;
+    Box2I::by_center(image.pos, V2L::new(i64::from(half(header.width)) * 2, i64::from(half(header.height)) * 2))
+}
+
 pub fn drawing_bbox(board: &Board, footprint: Option<&Footprint>, drawing: &Drawing) -> Option<Box2I> {
     let max_error = board.design.max_error;
     Some(match drawing {
@@ -98,7 +106,7 @@ pub fn drawing_bbox(board: &Board, footprint: Option<&Footprint>, drawing: &Draw
         Drawing::Target(target) => target_bbox(target),
         Drawing::Barcode(barcode) => barcode.bounding_box(board, footprint),
         Drawing::Dimension(dimension) => dimension_bbox(board, footprint, dimension),
-        Drawing::ReferenceImage(_) => return None,
+        Drawing::ReferenceImage(image) => reference_image_bbox(image),
     })
 }
 
