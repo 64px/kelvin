@@ -10,7 +10,7 @@ use crate::sexpr::{self, FormatMode};
 const OPTIONS_SEPARATOR: char = '|';
 const WRITTEN_TABLE_VERSION: i64 = 7;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum LibraryTableType {
     Symbol,
     Footprint,
