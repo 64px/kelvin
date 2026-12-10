@@ -6,10 +6,10 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use kelvin_engine::core::vcs_call;
 use kelvin_engine::vcs::{ConnType, address_conn_type, has_key_password, is_private_key_encrypted, remote_user, repository_name};
 use rune::{El, ScrollSpec, TextEdit, col, row, spacer, text, text_input};
-use rune_kit::SegmentedControl;
+use rune_kit::{Checkbox, SegmentedControl};
 use serde_json::{Value, json};
 
-use super::new::{button, checkbox, field, well};
+use super::new::{button, field, well};
 use super::{Pane, default_folder};
 use crate::shell::chrome::face;
 use crate::shell::State;
@@ -318,7 +318,7 @@ pub fn pane(s: &State, height: f32) -> El {
         .children((!f.url.text.trim().is_empty()).then(|| sign_in(s, c)))
         .child(field("Project folder name", well(c).child(name), c))
         .child(field("Folder", row().gap(8.0).child(well(c).grow(1.0).shrink().min_w(0.0).child(folder)).child(browse), c))
-        .child(checkbox(s.manager.new_folder, "Create a new folder for the project", c))
+        .child(Checkbox::new(s.manager.new_folder).label("Create a new folder for the project").on_toggle(|s: &mut State| s.manager.new_folder = !s.manager.new_folder).build(&s.theme.kit).key("new-folder"))
         .children(error)
         .child(row().gap(12.0).items_center().child(location.shrink().min_w(0.0)).child(spacer()).child(go));
     face(col(), "pane-clone").key("pane-clone").h(height).child(col().key("clone-scroll").grow(1.0).shrink().child(form).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0))

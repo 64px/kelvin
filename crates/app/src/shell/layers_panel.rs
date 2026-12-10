@@ -8,7 +8,7 @@ pub mod viewports;
 
 use kelvin_render::pcb::HighContrastMode;
 use rune::{Color, Cursor, El, ScrollSpec, col, el, icon, row, spacer, text};
-use rune_kit::glyphs;
+use rune_kit::{Checkbox, glyphs};
 
 use super::chrome::{RowState, caps, face, glide, hovered, icon_button, panel, row_state, swap, weighted};
 use super::keymap::Action;
@@ -153,13 +153,6 @@ fn choice(s: &State, key: &str, labels: [(&'static str, &'static str); 3], chose
 
 pub fn check_row(s: &State, key: &str, label: &str, on: bool, keys: Vec<String>, press: fn(&mut State)) -> El {
     let c = &s.theme.c;
-    let mark = el().size(14.0, 14.0)
-        .center()
-        .radius(radius::CHECK)
-        .border(1.0, if on { c.ink } else { c.ink_muted })
-        .fill(if on { c.ink } else { Color::TRANSPARENT })
-        .motion(motion::FAST)
-        .child(icon(&glyphs::CHECK_SMALL, 12.0).color(c.panel).opacity(if on { 1.0 } else { 0.0 }).opacity_motion(motion::flip(on)));
     row().key(key.to_owned())
         .h(space::ROW_H)
         .px(8.0)
@@ -169,8 +162,7 @@ pub fn check_row(s: &State, key: &str, label: &str, on: bool, keys: Vec<String>,
         .cursor(Cursor::Pointer)
         .hover(c.hover).press(c.pressed)
         .on_press(press)
-        .child(mark)
-        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink))
+        .child(Checkbox::new(on).label(label.to_owned()).on_toggle(press).build(&s.theme.kit).key(format!("{key}-box")))
         .child(spacer())
         .child(caps(c, &keys))
 }

@@ -7,8 +7,8 @@ use kelvin_engine::properties::CoordType;
 use kelvin_engine::libeval::units::EdaUnits;
 use kelvin_engine::settings::color4d::{COLOR_REFS, Color4d, NBCOLORS};
 use kelvin_engine::settings::footprint_editor_settings::new_footprint_editor_settings;
-use rune::{Color, Cursor, El, Key, TextEdit, col, edit_access, el, icon, row, text, text_input};
-use rune_kit::glyphs;
+use rune::{Color, Cursor, El, Key, TextEdit, col, edit_access, el, row, text, text_input};
+use rune_kit::{Checkbox, Switch, glyphs};
 use serde_json::{Map, Value, json};
 
 use super::super::dialog_shell::{Body, Primary, Spec, Width, dialog};
@@ -1362,33 +1362,27 @@ fn choice_field(field: &Field, index: usize, chosen: Option<usize>, inline: Opti
     row().role("radiogroup").label(field.label.clone()).flex_wrap().gap(crate::theme::step::S1H).children(chips)
 }
 
-fn toggle_field(field: &Field, index: usize, on: Option<bool>, c: &Colors) -> El {
+fn toggle_flip(s: &mut State, index: usize, name: &'static str) {
+    if let Some(Input::Toggle(on)) = s.palette.form.as_mut().map(|f| &mut f.fields[index].input) {
+        *on = Some(!on.unwrap_or(false));
+    }
+    changed(s, name);
+}
+
+fn toggle_field(field: &Field, index: usize, on: Option<bool>, kit: &rune_kit::Kit, c: &Colors) -> El {
     let lit = on == Some(true);
-    let knob = el().size(12.0, 12.0).radius(radius::FULL).fill(if lit { c.accent_ink } else { c.ink_muted }).pin(Some(if lit { 14.0 } else { 2.0 }), Some(2.0), None, None).motion(motion::FAST);
-    let track = el().size(28.0, 16.0).radius(radius::FULL).fill(if lit { c.accent } else { c.well }).border(0.5, c.edge).motion(motion::FAST).child(knob);
-    let words = match on {
-        Some(true) => "On",
-        Some(false) => "Off",
-        None => "Default",
-    };
     let name = field.def.name;
-    row().key(format!("arg-{name}"))
+    let control = row().key(format!("arg-{name}"))
         .h(28.0)
         .gap(8.0)
         .items_center()
         .cursor(Cursor::Pointer)
-        .focusable(true)
-        .role("switch")
-        .label(field.label.clone())
-        .checked(lit)
-        .on_press(move |s: &mut State| {
-            if let Some(Input::Toggle(on)) = s.palette.form.as_mut().map(|f| &mut f.fields[index].input) {
-                *on = Some(!on.unwrap_or(false));
-            }
-            changed(s, name);
-        })
-        .child(track)
-        .child(text(words).font(ty::LABEL).color(c.ink_muted))
+        .on_press(move |s: &mut State| toggle_flip(s, index, name))
+        .child(Switch::new(lit).standard().label(field.label.clone()).hide_label().on_toggle(move |s: &mut State| toggle_flip(s, index, name)).build(kit).key(format!("arg-{name}-switch")));
+    match on {
+        None => control.child(text("Default").font(ty::LABEL).color(c.ink_muted)),
+        _ => control,
+    }
 }
 
 fn field_view(form: &Form, index: usize, t: &crate::theme::Theme) -> El {
@@ -1404,14 +1398,14 @@ fn field_view(form: &Form, index: usize, t: &crate::theme::Theme) -> El {
             .items_center()
             .w_full()
             .help(field.def.description)
-            .child(toggle_field(field, index, *on, c))
+            .child(toggle_field(field, index, *on, &t.kit, c))
             .child(text(field.label.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).wrap());
     }
     let control = match &field.input {
         Input::Text(edit) => text_field(field, index, edit, form.units, c),
         Input::Choice(chosen) => choice_field(field, index, *chosen, None, c),
-        Input::Toggle(on) => toggle_field(field, index, *on, c),
-        Input::Many(ticked) => super::form_many::many_field(field, index, ticked, c),
+        Input::Toggle(on) => toggle_field(field, index, *on, &t.kit, c),
+        Input::Many(ticked) => super::form_many::many_field(field, index, ticked, &t.kit, c),
     };
     let head = if matches!(field.input, Input::Text(_)) { focus_on_press(row(), field.def.name) } else { row() }
         .gap(crate::theme::step::S1H)
@@ -1553,28 +1547,33 @@ pub(in crate::shell) fn three_state_next(chosen: Option<usize>) -> usize {
     THREE_STATE_CYCLE[chosen.unwrap_or(0).min(2)]
 }
 
-fn three_state_field(field: &Field, index: usize, chosen: Option<usize>, c: &Colors) -> El {
+fn three_state_cycle(s: &mut State, index: usize, name: &'static str) {
+    if let Some(Input::Choice(chosen)) = s.palette.form.as_mut().map(|f| &mut f.fields[index].input) {
+        *chosen = Some(three_state_next(*chosen));
+    }
+    changed(s, name);
+}
+
+fn three_state_field(field: &Field, index: usize, chosen: Option<usize>, kit: &rune_kit::Kit, c: &Colors) -> El {
     let name = field.def.name;
     let state = chosen.unwrap_or(0);
     let words = field.choice_labels.get(state).cloned().unwrap_or_default();
-    let mark = (state == 1).then(|| icon(&glyphs::CHECK_SMALL, 16.0).color(c.accent_ink));
-    let dash = (state == 0).then(|| el().size(8.0, 2.0).radius(radius::FULL).fill(c.ink_muted));
-    let boxed = el().size(16.0, 16.0).radius(radius::KEYCAP).border(0.5, if state == 1 { c.accent } else { c.edge }).fill(if state == 1 { c.accent } else { c.well }).center().children(mark).children(dash);
+    let boxed = match state {
+        0 => Checkbox::new(false).indeterminate(true).icon(&glyphs::DASH),
+        1 => Checkbox::new(true),
+        _ => Checkbox::new(false),
+    }
+    .label(format!("{}: {words}", field.label))
+    .hide_label()
+    .on_toggle(move |s: &mut State| three_state_cycle(s, index, name))
+    .build(kit)
+    .key(format!("arg-{name}-box"));
     row().key(format!("arg-{name}"))
         .h(28.0)
         .gap(8.0)
         .items_center()
         .cursor(Cursor::Pointer)
-        .focusable(true)
-        .role("checkbox")
-        .label(format!("{}: {words}", field.label))
-        .checked(state == 1)
-        .on_press(move |s: &mut State| {
-            if let Some(Input::Choice(chosen)) = s.palette.form.as_mut().map(|f| &mut f.fields[index].input) {
-                *chosen = Some(three_state_next(*chosen));
-            }
-            changed(s, name);
-        })
+        .on_press(move |s: &mut State| three_state_cycle(s, index, name))
         .child(boxed)
         .child(text(words).font(ty::LABEL).color(c.ink_muted))
 }
@@ -1590,10 +1589,10 @@ pub(super) fn dialog_row(form: &Form, index: usize, help: &'static str, inline: 
         Input::Text(edit) if field.has_picker() => picker_field(field, index, edit, text_field(field, index, edit, form.units, c), form.picker == Some(index), c),
         Input::Text(edit) if field.def.kind == kelvin_engine::core::ArgKind::Text => text_field(field, index, edit, form.units, c).grow(1.0).min_w(0.0),
         Input::Text(edit) => text_field(field, index, edit, form.units, c).w(DIALOG_INPUT_W),
-        Input::Choice(chosen) if field.three_state => three_state_field(field, index, *chosen, c),
+        Input::Choice(chosen) if field.three_state => three_state_field(field, index, *chosen, &t.kit, c),
         Input::Choice(chosen) => choice_field(field, index, *chosen, inline.map(|(at, input)| (at, inline_input(form, input, c))), c).grow(1.0).min_w(0.0),
-        Input::Toggle(on) => toggle_field(field, index, *on, c),
-        Input::Many(ticked) => col().grow(1.0).min_w(0.0).child(super::form_many::many_field(field, index, ticked, c)),
+        Input::Toggle(on) => toggle_field(field, index, *on, &t.kit, c),
+        Input::Many(ticked) => col().grow(1.0).min_w(0.0).child(super::form_many::many_field(field, index, ticked, &t.kit, c)),
     };
     let control = match browse {
         Some(press) => row().gap(crate::theme::step::S1H).items_center().grow(1.0).min_w(0.0).child(control).child(super::hotkeys::button(&format!("browse-{}", field.def.name), "Browse…", false, &t.kit).on_press(press)),
