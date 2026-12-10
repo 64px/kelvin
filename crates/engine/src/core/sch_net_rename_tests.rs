@@ -195,7 +195,8 @@ fn a_power_symbol_with_a_fixed_library_value_is_left_and_listed() {
     assert!(changed.iter().any(|row| row["kind"] == "power_symbol" && row["id"] == id(0x30)), "the +3V3 symbol changed: {reply}");
     let after = netlist(&engine);
     assert!(after.contains("(name \"+5V\")"), "the power net after:\n{after}");
-    assert!(!shares_a_net(&after, "R4", "U1"), "the hidden pin keeps its own +3V3 net, listed in left:\n{after}");
+    let hidden_block = after.split("\n\t\t(net\n\t\t\t").find(|block| block.contains("(ref \"U1\")")).expect("U1 is in the netlist");
+    assert!(hidden_block.contains("(name \"+3V3\")"), "the hidden pin keeps its own +3V3 net, listed in left:\n{after}");
 }
 
 #[test]
