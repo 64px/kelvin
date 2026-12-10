@@ -62,6 +62,12 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 - Seat: app tests 73 passed, 2 ignored; comments, test-bar, dead-pub, file-size, dup-fn, swallow 0. Mac seat: render --lib 85 passed, theme-check 1 problem (37 muted values, the same as `v02`).
 - Judged at 1440x900 light after the merge: edit-vertices, group-point-editor, point-editor, footprint-point-editor, footprint-text-box-point-editor, footprint-viewer, footprint-viewer-filtered, place-footprint-chooser, net-colors-shape, reference-image-point-editor.
 
+## After batch 1
+
+- Orchestrator reversed the preview-fit ruling: the fit covers every drawn text again (fa40a70db), and the footprint viewer's dimension lines sit outside the footprint.
+- The full suite on `v02` found `a_fit_made_for_a_stale_size_is_made_again_for_the_laid_out_one_unless_the_user_moved` failing: the test now expects the 6 percent margin (ec454cc6c). Every batch from now runs the whole `cargo test -p kelvin-app`, not a filter.
+- The U4j merge is started on branch `u3-wip-u4j` (checks.rs and library.rs resolved there, not compiled). Redo it on the new head.
+
 ## Next
 
 1. Merge `v02`, then U4j, U4d, U4f, U4c1. Render their before pictures from `v02`. Conflicts to expect: `tools/draw.rs`, `tools/mod.rs`, `scene_table.rs`, `xtask/checks/file-size.txt` (set each entry to the real count, never above `v02`'s).
