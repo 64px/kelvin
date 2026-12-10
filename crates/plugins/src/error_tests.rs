@@ -158,7 +158,7 @@ fn thirty_bad_calls_each_teach_and_the_example_runs() {
         ),
         by_script("a net does not apply to a symbol", "return kelvin.find({kind: 'symbol', net: 'VCC'})", false, false),
         by_script("a limit of zero leaves it out", "return kelvin.find({limit: 0})", false, false),
-        by_script("a part layer is F.Cu or B.Cu", "return kelvin.find({kind: 'part', layer: 'F.Cu'})", false, false),
+        by_script("a part sits on F.Cu or B.Cu", "return kelvin.find({kind: 'part', layer: 'Edge.Cuts'})", false, false),
         (
             "no violation 999 in a run of kelvin.drc()",
             true,
