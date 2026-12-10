@@ -104,6 +104,8 @@ pub fn decode_icon(file: &Path) -> Option<rune::Pixels> {
     Some(pixels)
 }
 
+const AUTOROUTE_LOCK: &str = "An autoroute is running: the board is locked until it ends. Esc stops it.";
+
 impl Plugins {
     pub fn set_icons(&mut self, files: Vec<(String, PathBuf)>) {
         self.icons = Some(Box::new(files.into_iter().filter_map(|(path, file)| Some((path, decode_icon(&file)?))).collect()));
@@ -502,6 +504,21 @@ impl State {
 
     pub(crate) fn autoroute_locks_board(&self) -> bool {
         super::tools::autoroute_running(self)
+    }
+
+    pub(crate) fn board_lock(&self) -> Option<&'static str> {
+        if self.plugin_locks_board() {
+            return Some("A plugin is running: the board is locked until it ends.");
+        }
+        self.autoroute_locks_board().then_some(AUTOROUTE_LOCK)
+    }
+
+    pub(crate) fn refused_while_autorouting(&mut self) -> bool {
+        let refused = self.autoroute_locks_board();
+        if refused {
+            self.toast("Autoroute", AUTOROUTE_LOCK, false);
+        }
+        refused
     }
 
     pub fn python_interpreter(&self) -> PathBuf {

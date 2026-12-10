@@ -180,7 +180,7 @@ pub fn start_individually(s: &mut State, point: [f32; 2]) {
 }
 
 fn begin(s: &mut State, point: [f32; 2], from_drag: bool, reference: Option<V2>) {
-    if super::refused_while_autorouting(s) {
+    if s.refused_while_autorouting() {
         return;
     }
     let hover = s.shown_selection().is_empty();

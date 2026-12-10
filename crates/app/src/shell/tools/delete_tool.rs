@@ -8,7 +8,7 @@ use crate::shell::keymap::Action;
 use crate::shell::State;
 
 pub fn start(s: &mut State) {
-    if super::refused_while_autorouting(s) {
+    if s.refused_while_autorouting() {
         return;
     }
     if super::editing(s) {

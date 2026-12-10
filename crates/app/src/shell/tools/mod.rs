@@ -785,14 +785,6 @@ fn restart_move(s: &mut State, keep_connections: bool) -> bool {
     restarts
 }
 
-pub(super) fn refused_while_autorouting(s: &mut State) -> bool {
-    if s.autoroute_locks_board() {
-        s.toast("Autoroute", "An autoroute is running: the board is locked until it ends. Esc stops it.", false);
-        return true;
-    }
-    false
-}
-
 pub fn start_move(s: &mut State) {
     let detaching = restart_move(s, false);
     if !s.tools.active.as_ref().is_some_and(|active| same_tool(active, "move"))

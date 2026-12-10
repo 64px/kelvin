@@ -173,7 +173,7 @@ pub fn start(s: &mut State, diff_pair: bool) {
     if !matches!(s.ui.view, super::super::View::Board) || s.engine.is_none() {
         return;
     }
-    if super::refused_while_autorouting(s) {
+    if s.refused_while_autorouting() {
         return;
     }
     if !matches!(s.tools.active, Some(Active::Route(_))) {
@@ -338,7 +338,7 @@ pub fn first_long_track(s: &State) -> Option<Kiid> {
 }
 
 pub fn break_at(s: &mut State, id: Kiid, point: [f32; 2]) {
-    if super::refused_while_autorouting(s) {
+    if s.refused_while_autorouting() {
         return;
     }
     s.tools.select.cancel();
@@ -355,7 +355,7 @@ pub fn drag(s: &mut State, point: [f32; 2], free_angle: bool) -> bool {
     if !matches!(s.ui.view, super::super::View::Board) || s.engine.is_none() || s.tools.active.as_ref().is_some_and(|active| super::same_tool(active, "route")) {
         return false;
     }
-    if super::refused_while_autorouting(s) {
+    if s.refused_while_autorouting() {
         return false;
     }
     super::end_active(s);

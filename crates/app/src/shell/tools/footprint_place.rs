@@ -23,7 +23,7 @@ pub fn start(s: &mut State) {
     if s.ui.view != View::Board || s.engine.is_none() {
         return;
     }
-    if super::refused_while_autorouting(s) {
+    if s.refused_while_autorouting() {
         return;
     }
     super::selection_tool(s);

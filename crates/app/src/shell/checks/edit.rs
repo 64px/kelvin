@@ -245,8 +245,7 @@ fn command(checker: Checker, name: &str) -> String {
 }
 
 fn apply(s: &mut State, calls: Vec<Call>) {
-    if s.autoroute_locks_board() {
-        s.toast("Autoroute", "An autoroute is running: the board is locked until it ends. Esc stops it.", false);
+    if s.refused_while_autorouting() {
         return;
     }
     let Some(engine) = s.engine.as_mut() else { return };
