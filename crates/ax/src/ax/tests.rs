@@ -150,7 +150,7 @@ impl Crawl {
         let hint = Hint { tool: leak(tool), why: "", args: args.as_object().expect("hint arguments are a map").iter().map(|(name, value)| (leak(name), value.clone())).collect() };
         let text = Out { format: Format::Toon, syntax: self.syntax }.call(&hint);
         let read = match self.syntax {
-            Syntax::Mcp => mcp_call(&text)?,
+            Syntax::Mcp | Syntax::Do => mcp_call(&text)?,
             Syntax::Shell => shell_call(&text)?,
         };
         if read.0 != tool || !same(&read.1, args) {
@@ -161,7 +161,7 @@ impl Crawl {
 }
 
 fn internal(tool: &str, args: &Value) -> Result<(String, Value), String> {
-    if tool != "execute" {
+    if tool != "execute" && !(tool == "do" && args.get("code").is_some()) {
         return Ok((tool.to_owned(), args.clone()));
     }
     let code = args["code"].as_str().ok_or("an execute hint holds code")?;
@@ -342,7 +342,7 @@ fn shell_call(text: &str) -> Result<(String, Value), String> {
 fn reads_back(syntax: Syntax, hint: Hint) -> (String, Value) {
     let text = Out { format: Format::Toon, syntax }.call(&hint);
     match syntax {
-        Syntax::Mcp => mcp_call(&text),
+        Syntax::Mcp | Syntax::Do => mcp_call(&text),
         Syntax::Shell => shell_call(&text),
     }
     .unwrap()
@@ -354,7 +354,7 @@ fn printed_calls_read_back_as_the_same_call() {
     for name in tricky {
         let hint = Hint::new("find", "").arg("near", name).arg("radius", 0.5).arg("fields", json!(["net", "id"])).arg("box", json!([1.5, -2, 3e-3, 4]));
         let args = json!({ "near": name, "radius": 0.5, "fields": ["net", "id"], "box": [1.5, -2, 3e-3, 4] });
-        for syntax in [Syntax::Mcp, Syntax::Shell] {
+        for syntax in [Syntax::Mcp, Syntax::Do, Syntax::Shell] {
             let (tool, read) = reads_back(syntax, hint.clone());
             let (tool, read) = internal(&tool, &read).unwrap();
             assert!(tool == "find" && same(&read, &args), "{syntax:?} {name}: {read}");
@@ -364,6 +364,51 @@ fn printed_calls_read_back_as_the_same_call() {
     assert_eq!((tool.as_str(), read), ("edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": ["U1"], "dx": 1 } }] })));
     let (tool, read) = reads_back(Syntax::Mcp, Hint::new("query", "").arg("name", "item.properties").arg("args", json!({ "id": "it's", "Sim.Device": "a\\b" })));
     assert_eq!(internal(&tool, &read).unwrap(), ("query".to_owned(), json!({ "name": "item.properties", "args": { "id": "it's", "Sim.Device": "a\\b" } })));
+}
+
+#[test]
+fn every_hint_of_the_default_surface_names_a_tool_of_the_default_surface() {
+    let project = copied("pic_programmer", "do-hints", |board| board);
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    let moved = json!([{ "command": "item.move", "args": { "ids": ["U1"], "dx": 1_000_000 } }]);
+    let missing_pin = json!([{ "command": "item.move", "args": { "ids": ["sch:U1.99"], "dx": 1_000_000 } }]);
+    let seeds = [
+        ("summary", json!({})),
+        ("summary", json!({ "of": "NOPE" })),
+        ("find", json!({ "kind": "net" })),
+        ("find", json!({ "near": "U1" })),
+        ("find", json!({ "kind": "zone", "ref": "U1" })),
+        ("check", json!({ "per_rule": 1 })),
+        ("check", json!({ "parts": ["U1"] })),
+        ("check", json!({ "erc": true, "per_rule": 1 })),
+        ("edit", json!({ "calls": missing_pin })),
+        ("edit", json!({ "preview": true, "calls": moved })),
+        ("edit", json!({ "calls": moved })),
+        ("undo", json!({})),
+        ("render", json!({ "violation": 999 })),
+        ("query", json!({ "name": "nope" })),
+    ];
+    let mut hints: Vec<(String, Value)> = Vec::new();
+    for (tool, mut args) in seeds {
+        args["format"] = json!("json");
+        let text = match call(Some(&mut engine), &mut views, &docs, tool, args, Syntax::Do) {
+            Ok(reply) => reply.text,
+            Err(error) => error,
+        };
+        let reply: Value = serde_json::from_str(&text).unwrap();
+        hints.extend(reply["next"].as_array().into_iter().flatten().map(|hint| (hint["tool"].as_str().unwrap().to_owned(), hint["args"].clone())));
+    }
+    let strays: Vec<&(String, Value)> = hints.iter().filter(|(tool, _)| !["open", "do", "render", "search"].contains(&tool.as_str())).collect();
+    assert!(strays.is_empty(), "{strays:?}");
+    let codes: std::collections::BTreeSet<&str> = hints.iter().filter(|(tool, _)| tool == "do").filter_map(|(_, args)| args["code"].as_str()).collect();
+    for start in ["return kelvin.find(", "return kelvin.drc.local(", "return kelvin.summary("] {
+        assert!(codes.iter().any(|code| code.starts_with(start)), "no hint starts with {start}: {codes:?}");
+    }
+    for code in codes {
+        let ran = kelvin_plugins::run(&mut engine, kelvin_plugins::Script::agent(code), kelvin_plugins::Mode::Preview);
+        assert!(ran.result.is_ok(), "{code}: {:?}", ran.result.err().map(|failure| failure.to_string()));
+    }
 }
 
 #[test]

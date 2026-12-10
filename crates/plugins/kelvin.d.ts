@@ -69,7 +69,7 @@ interface ItemChange { document: string; id: string; kind: string }
 interface Diff { added: ItemChange[]; removed: ItemChange[]; modified: ItemChange[] }
 interface Applied { revision: number; description: string; diff: Diff; output?: any[] }
 
-interface Violation { rule: string; severity: "error" | "warning"; text: string; items: { id: string; text: string }[] }
+interface Violation { n?: number; rule: string; severity: "error" | "warning"; text: string; items: { id: string; text: string }[] }
 interface Report { errors: number; warnings: number; exclusions: number; rules: { rule: string; severity: "error" | "warning"; count: number }[]; violations: Violation[]; unconnected: Violation[]; parity: Violation[] }
 
 interface Polygon { outline: [number, number][]; holes: [number, number][][] }

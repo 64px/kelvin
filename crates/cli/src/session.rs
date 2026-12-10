@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use kelvin_ax::attach::{DEFAULT_PORT, MAX_LINE_BYTES, TOKEN_VAR, token_file, tool_name};
 use kelvin_ax::ax::{self, SCRIPTED, Syntax, TOOLS, Views};
 use kelvin_ax::codemode;
+use kelvin_ax::do_tool;
 use kelvin_engine::ax::Doc;
 use kelvin_engine::core::{COMMANDS, Call, Engine, PROJECT_OPS, QUERIES, ROUTE_STEPS, VCS_COMMANDS, VCS_QUERIES, args, project_op, vcs_command as run_vcs_command};
 use serde_json::{Value, json};
@@ -19,6 +20,7 @@ pub struct Session {
     docs: Vec<Doc>,
     pub(crate) plugins: kelvin_ax::codemode::Plugins,
     pub(crate) opened: Option<PathBuf>,
+    pub(crate) syntax: Syntax,
 }
 
 pub struct Extension {
@@ -29,7 +31,12 @@ pub const EXTENSIONS: &[Extension] = &[Extension { tools: plugin_tools::tools }]
 
 impl Session {
     pub(crate) fn new(engine: Option<Engine>) -> Session {
-        Session { engine, views: Views::default(), docs: kelvin_ax::codemode::docs(), plugins: Default::default(), opened: None }
+        Session { engine, views: Views::default(), docs: kelvin_ax::codemode::docs(), plugins: Default::default(), opened: None, syntax: Syntax::Mcp }
+    }
+
+    pub(crate) fn for_project(engine: Option<Engine>, project: Option<&str>) -> Session {
+        let opened = project.map(|project| ax::design_file(Path::new(project)).unwrap_or_else(|| project.into()));
+        Session { opened, ..Session::new(engine) }
     }
 
     fn adopt(&mut self, engine: Engine, path: Option<PathBuf>) {
@@ -51,11 +58,11 @@ pub fn serve(project: Option<&str>, full_tools: bool) -> i32 {
     if !full_tools && let Some(engine) = &engine {
         engine.ax().prepare_check();
     }
-    let mut session = Session::new(engine);
+    let mut session = Session::for_project(engine, project);
     let tools = if full_tools { tools() } else if legacy_surface() { agent_tools() } else { crate::surface::tools() };
     let stdin = std::io::stdin();
-    let instructions = if full_tools || legacy_surface() { codemode::INSTRUCTIONS } else { crate::surface::INSTRUCTIONS };
-    match mcp::serve(&mut session, &tools, instructions, stdin.lock(), std::io::stdout().lock()) {
+    let instructions = if full_tools || legacy_surface() { codemode::INSTRUCTIONS.to_owned() } else { do_tool::instructions(false) };
+    match mcp::serve(&mut session, &tools, &instructions, stdin.lock(), std::io::stdout().lock()) {
         Ok(()) => 0,
         Err(error) => {
             eprintln!("{error}");
@@ -80,12 +87,12 @@ pub(crate) fn agent_tools() -> Vec<Tool<Session>> {
 }
 
 pub(crate) fn agent_call(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
-    ax::call(session.engine.as_mut(), &mut session.views, &session.docs, tool, args, Syntax::Mcp).map(output_of)
+    ax::call(session.engine.as_mut(), &mut session.views, &session.docs, tool, args, session.syntax).map(output_of)
 }
 
 pub(crate) fn agent_open(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
     let path = args["path"].as_str().map(PathBuf::from).map(|path| ax::design_file(&path).unwrap_or(path));
-    let (engine, reply) = ax::open(args, Syntax::Mcp)?;
+    let (engine, reply) = ax::open(args, session.syntax)?;
     session.adopt(engine, path);
     Ok(output_of(reply))
 }
@@ -161,8 +168,8 @@ pub fn attach(port: Option<&str>) -> i32 {
     }
     let tools = attached_tools();
     let stdin = std::io::stdin();
-    let instructions = if legacy_surface() { codemode::INSTRUCTIONS } else { crate::surface::INSTRUCTIONS };
-    match mcp::serve(&mut remote, &tools, instructions, stdin.lock(), std::io::stdout().lock()) {
+    let instructions = if legacy_surface() { codemode::INSTRUCTIONS.to_owned() } else { do_tool::instructions(true) };
+    match mcp::serve(&mut remote, &tools, &instructions, stdin.lock(), std::io::stdout().lock()) {
         Ok(()) => 0,
         Err(error) => {
             eprintln!("{error}");
@@ -423,17 +430,41 @@ mod tests {
     }
 
     #[test]
+    fn a_project_given_on_the_command_line_counts_as_open() {
+        let dir = crate::replay::scratch("cli-given");
+        let board = dir.join("t.kicad_pcb");
+        std::fs::write(&board, "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)))").unwrap();
+        let engine = super::Engine::open(&board).unwrap();
+        let mut session = super::Session::for_project(Some(engine), Some(&dir.to_string_lossy()));
+        let change = crate::surface::tools().into_iter().find(|tool| tool.name == "do").unwrap();
+        (change.call)(&mut session, "do", json!({ "plan": [{ "command": "board.set_page_settings", "args": { "title": "unsaved" } }], "verify": "none" })).unwrap();
+        let again = (change.call)(&mut session, "do", json!({ "path": board, "code": "return 1;" }));
+        assert!(again.is_ok(), "{:?}", again.err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_attached_server_does_not_tell_the_agent_to_pass_path() {
+        let description = crate::surface::attached().into_iter().find(|tool| tool.name == "do").unwrap().description;
+        for said in [description, kelvin_ax::do_tool::instructions(true)] {
+            assert!(!said.contains("path"), "{said}");
+        }
+        let refused = kelvin_ax::do_tool::run(&mut (), |(), _, _| unreachable!("a refused call reaches no tool"), json!({ "path": "board", "code": "return 1;" })).unwrap_err();
+        assert!(refused.contains("attached"), "{refused}");
+    }
+
+    #[test]
     fn the_default_surface_is_four_tools_within_4600_bytes() {
         let local = crate::surface::tools();
         let attached = crate::surface::attached();
         let local: Vec<(&str, Value)> = local.iter().map(|tool| (tool.name.as_str(), json!({ "name": tool.name, "description": tool.description, "inputSchema": tool.input_schema }))).collect();
         let attached: Vec<(&str, Value)> = attached.iter().map(|tool| (tool.name.as_str(), json!({ "name": tool.name, "description": tool.description, "inputSchema": tool.input_schema }))).collect();
-        for tools in [local, attached] {
+        for (tools, is_attached) in [(local, false), (attached, true)] {
             assert_eq!(tools.iter().map(|tool| tool.0).collect::<Vec<_>>(), ["open", "do", "render", "search"]);
             let bytes = serde_json::to_vec(&json!({ "tools": tools.iter().map(|tool| &tool.1).collect::<Vec<_>>() })).unwrap().len();
             println!("surface tools/list {bytes} B");
             assert!(bytes <= 4_600, "tools/list is {bytes} B");
-            let instructions = crate::surface::INSTRUCTIONS.len();
+            let instructions = kelvin_ax::do_tool::instructions(is_attached).len();
             assert!(bytes + instructions <= 8_700, "surface tools/list {bytes} B + instructions {instructions} B");
         }
     }

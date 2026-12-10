@@ -193,15 +193,40 @@ fn cut_by_the_clock(answer: &str) -> bool {
 }
 
 fn do_call(replay: &mut Replay, args: Value) -> String {
+    surface_call(replay, "do", args)
+}
+
+fn surface_call(replay: &mut Replay, name: &str, args: Value) -> String {
     let request = args.to_string().len();
     let tools = crate::surface::tools();
-    let tool = tools.iter().find(|tool| tool.name == "do").expect("do exists");
-    let text = match (tool.call)(&mut replay.session, "do", args) {
+    let tool = tools.iter().find(|tool| tool.name == name).expect("the tool exists");
+    let text = match (tool.call)(&mut replay.session, name, args) {
         Ok(out) => out.text,
         Err(message) => message,
     };
-    replay.rows.push(("do".to_owned(), request, text.len()));
+    replay.rows.push((name.to_owned(), request, text.len()));
     text
+}
+
+#[test]
+fn a_do_that_runs_drc_and_erc_keeps_both_numberings() {
+    let mut replay = Replay::on("pic_programmer", "pic_programmer.kicad_pro", "both-numberings");
+    let answer = do_call(&mut replay, json!({ "plan": [{ "command": "item.move", "args": { "ids": ["U1"], "dx": 100_000 } }, { "command": "item.move", "args": { "ids": ["sch:U1"], "dx": 25_400_000 } }] }));
+    let board = surface_call(&mut replay, "render", json!({ "violation": 1 }));
+    let sheet = surface_call(&mut replay, "render", json!({ "violation": 1, "view": "schematic" }));
+    assert!(board.contains("the DRC at revision 2: clearance"), "{answer}\n{board}");
+    assert!(sheet.contains("the ERC at revision 2: pin_not_connected"), "{answer}\n{sheet}");
+}
+
+#[test]
+fn render_of_a_violation_after_a_scripted_drc_names_the_rule_it_drew() {
+    let mut replay = Replay::on("pic_programmer", "pic_programmer.kicad_pro", "scripted-drc");
+    let code = r#"kelvin.apply({command: "item.move", args: {ids: ["U1"], dx: mm(0.1)}}); const group = kelvin.drc().rules[0]; return "found:" + group.rule + ":" + group.violations[0].n + ":";"#;
+    let answer = do_call(&mut replay, json!({ "code": code, "verify": "none" }));
+    let mut found = answer.split("found:").nth(1).unwrap_or_else(|| panic!("{answer}")).split(':');
+    let (rule, number) = (found.next().unwrap(), found.next().unwrap().parse::<u64>().unwrap());
+    let drawn = surface_call(&mut replay, "render", json!({ "violation": number }));
+    assert!(drawn.contains(&format!("the DRC at revision 1: {rule}")), "{answer}\n{drawn}");
 }
 
 #[test]

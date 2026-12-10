@@ -8,9 +8,9 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 
 | Package | Builder | Level | After | State | Lane / branch / batch |
 | --- | --- | --- | --- | --- | --- |
-| A2b | Ember | 1 | none | batch 1 handed over | `t3/a2b` (`b6defdace`), thread `…command%3Amcp%3A66a814e9-…%3Aa2-lane-a2b-1` |
-| A2a | lead | 2 | A1a in v02 | reading code | |
-| A3e | Ember | 2 | A1a in v02 | waits | |
+| A2b | Ember | 1 | none | merged into v02 (batch 1) | `t3/a2b` (`b6defdace`), thread `…command%3Amcp%3A66a814e9-…%3Aa2-lane-a2b-1` |
+| A2a | lead | 2 | A1a in v02 | done, goes in batch 2 | int/A-2, record `done/A2a.md` |
+| A3e | Ember | 2 | A1a in v02 | lane done, under review | `t3/a3e` (`705d3b174`), thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3e-1` |
 | A3a | Ember | 3 | A2a | todo | |
 | A3d | Ember | 3 | A2a | todo | |
 | A3f | Ember | 3 | A2a | todo | |
@@ -28,9 +28,15 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 
 ## Decisions
 
+- Builds go through `~/kelvin-build/mac-seat` (run from the worktree): `lane-cargo seat-mac` from two worktrees mixed their artifacts. The `xtask` gates need git, so run the built `target-seat-mac/debug/xtask <gate>` from the worktree with `KELVIN_KICAD_CONFIG` set.
+- Gate fix `9fd199d16` (file-size, test-bar on batch 1) goes in batch 2.
+
 - A2b started before A2a: its step 5 edits `script_of` in `do_tool.rs` as a minimal change; A2a is built on top of it.
 - The audit job folders (`~/kelvin-build/audit/ax-runs/`) are gone: by-hand replays use copies of corpus projects.
 
 ## Open
+
+- v02: `core::checks_tests::drc_exclusion_with_comment_undoes_and_saves` and `erc_markers_report_and_exclusion` fail at `9fd199d16` (last touched by the test cut `tc-eng1`); report with batch 2.
+- For A5: the `do` instructions should say to run `zone.fill` once before save, not after each routing call (A2a step 7b).
 
 - For lead A-1 (from A2b step 12, `bench-agent.md` does not exist yet): `kicad-cli` 10.0.7 on `pic_programmer` gives 41 `lib_footprint_issues` and 44 `footprint_link_issues` with an empty config home, 0 and 0 with the stock global tables; Kelvin gives the same. The audit's library warnings came from the grading environment.
