@@ -19,6 +19,7 @@ fn opened_demo(name: &str, demo: &str, project: &str) -> (State, PathBuf) {
     let mut s = State::blank();
     s.install(open::open(&dir.join(project), s.look(), None).unwrap());
     s.agents.sessions.push((1, "Probe".into(), 0.0));
+    crate::shell::attach::level::allow_every_level(&mut s);
     (s, dir)
 }
 

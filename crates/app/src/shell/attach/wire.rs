@@ -8,6 +8,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use kelvin_ax::access::Level;
 use kelvin_ax::attach::{DEFAULT_PORT, MAX_LINE_BYTES, TOKEN_VAR, token_file};
 use rune::Waker;
 use serde_json::{Value, json};
@@ -19,7 +20,7 @@ const OUTDATED: &str = "this MCP client is older than the Kelvin app: it sent no
 const HANDSHAKE_TIME: Duration = Duration::from_secs(5);
 
 pub enum Event {
-    Connected { session: u64, name: String, run: Option<String> },
+    Connected { session: u64, name: String, run: Option<String>, level: Option<Level> },
     Call { session: u64, tool: String, args: Value, reply: Sender<Result<Value, String>> },
     Cancel { session: u64 },
     Disconnected { session: u64 },
@@ -198,7 +199,7 @@ fn same(given: &[u8], expected: &[u8]) -> bool {
 }
 
 enum Greeting {
-    Joined(String, Option<String>),
+    Joined(String, Option<String>, Option<Level>),
     Outdated,
     Refused,
 }
@@ -207,7 +208,10 @@ fn greeting(line: &[u8], expected: &str) -> Greeting {
     let Ok(hello) = serde_json::from_slice::<Value>(line) else { return Greeting::Refused };
     let name = hello["hello"].as_str();
     match (hello.get("token"), name) {
-        (Some(Value::String(token)), Some(name)) if same(token.as_bytes(), expected.as_bytes()) => Greeting::Joined(name.to_owned(), hello["run"].as_str().map(str::to_owned)),
+        (Some(Value::String(token)), Some(name)) if same(token.as_bytes(), expected.as_bytes()) => match hello["level"].as_str().map(Level::parse).transpose() {
+            Ok(level) => Greeting::Joined(name.to_owned(), hello["run"].as_str().map(str::to_owned), level),
+            Err(_) => Greeting::Refused,
+        },
         (None, Some(_)) => Greeting::Outdated,
         _ => Greeting::Refused,
     }
@@ -275,8 +279,8 @@ fn serve(session: u64, stream: TcpStream, expected: &str, (waiting, open): (&Wai
     let Ok(mut writer) = stream.try_clone() else { return };
     let mut reader = BufReader::new(stream);
     let Some(line) = read_line(&mut reader, Some(Instant::now() + HANDSHAKE_TIME)) else { return };
-    let (name, run) = match greeting(&line, expected) {
-        Greeting::Joined(name, run) => (name, run),
+    let (name, run, level) = match greeting(&line, expected) {
+        Greeting::Joined(name, run, level) => (name, run, level),
         Greeting::Outdated => return turn_away(&mut writer, &mut reader),
         Greeting::Refused => return,
     };
@@ -284,7 +288,7 @@ fn serve(session: u64, stream: TcpStream, expected: &str, (waiting, open): (&Wai
         return;
     }
     let Some(_slot) = Slot::take(open) else { return };
-    if reader.get_ref().set_read_timeout(None).is_err() || send.send(Event::Connected { session, name, run }).is_err() {
+    if reader.get_ref().set_read_timeout(None).is_err() || send.send(Event::Connected { session, name, run, level }).is_err() {
         return;
     }
     waker();

@@ -198,6 +198,13 @@ impl Page {
         }
     }
 
+    pub fn within(&self, longest: u32) -> Page {
+        let side = self.width.max(self.height).max(longest);
+        let (width, height) = ((self.width * longest / side).max(1), (self.height * longest / side).max(1));
+        let full = image::ImageBuffer::<image::Rgba<u8>, &[u8]>::from_raw(self.width, self.height, &self.rgba).expect("the page holds width times height pixels");
+        Page { width, height, rgba: image::imageops::thumbnail(&full, width, height).into_raw() }
+    }
+
     pub fn png(&self) -> Vec<u8> {
         let mut png = Vec::new();
         let mut encoder = png::Encoder::new(&mut png, self.width, self.height);

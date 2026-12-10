@@ -1,7 +1,10 @@
 // Port of KiCad 10.0.8 pcbnew/api/api_handler_pcb.cpp (handleSetTitleBlockInfo, handleSetBoardOrigin), with
 // pcbnew/tools/pcb_control.cpp (GridSetOrigin) and pcbnew/tools/board_editor_control.cpp (DrillSetOrigin).
 
+use serde_json::{Value, json};
+
 use crate::geom::V2;
+use crate::pcb::board::Board;
 
 use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
@@ -45,6 +48,26 @@ pub const SET_ORIGIN: CommandDef = CommandDef {
     kicad_actions: &["common.Control.gridSetOrigin", "pcbnew.EditorControl.drillSetOrigin"],
     run: set_origin,
 };
+
+pub(crate) fn read_title_block(board: Option<&Board>) -> Value {
+    let Some(board) = board else { return json!({ "board_only": true }) };
+    let block = &board.title_block;
+    json!({
+        "title": block.title,
+        "date": block.date,
+        "revision": block.revision,
+        "company": block.company,
+        "comment1": block.comments[0],
+        "comment2": block.comments[1],
+        "comment3": block.comments[2],
+        "comment4": block.comments[3],
+        "comment5": block.comments[4],
+        "comment6": block.comments[5],
+        "comment7": block.comments[6],
+        "comment8": block.comments[7],
+        "comment9": block.comments[8],
+    })
+}
 
 fn set_title_block(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     commit.edit_board_settings(|settings| {

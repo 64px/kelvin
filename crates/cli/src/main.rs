@@ -8,26 +8,48 @@ mod surface;
 
 use std::io::Write;
 
+use kelvin_ax::access::{Level, asked_level};
+
 #[cfg(feature = "mem-probe")]
 #[global_allocator]
 static ALLOCATOR: kelvin_engine::kprobe::Counting = kelvin_engine::kprobe::Counting;
+
+fn leveled(given: &[String]) -> (Vec<String>, Option<Level>) {
+    let (mut words, mut flag) = (Vec::new(), None);
+    let mut rest = given.iter();
+    while let Some(word) = rest.next() {
+        match word.strip_prefix("--level") {
+            Some("") => flag = Some(rest.next().cloned().unwrap_or_default()),
+            Some(value) if value.starts_with('=') => flag = Some(value[1..].to_owned()),
+            _ => words.push(word.clone()),
+        }
+    }
+    let variable = std::env::var("KELVIN_LEVEL").ok().filter(|word| !word.is_empty());
+    match asked_level(flag.as_deref(), variable.as_deref()) {
+        Ok(level) => (words, level),
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::exit(2);
+        }
+    }
+}
 
 fn main() {
     #[cfg(feature = "mem-probe")]
     kelvin_engine::kprobe::start();
     let argv: Vec<String> = std::env::args_os().map(|arg| arg.to_string_lossy().into_owned()).collect();
     if argv.get(1).is_some_and(|command| command == "mcp") {
-        let words = &argv[2..];
+        let (words, level) = leveled(&argv[2..]);
         let full_tools = words.iter().any(|word| word == "--full-tools");
         if words.first().is_some_and(|flag| flag == "--attach") {
             if full_tools {
                 eprintln!("--full-tools serves the old tool list over stdio only; an attached app serves the v2 tools");
                 std::process::exit(2);
             }
-            leave(session::attach(words.get(1).map(String::as_str)));
+            leave(session::attach(words.get(1).map(String::as_str), level));
         }
         let project = words.iter().find(|word| *word != "--full-tools").map(String::as_str);
-        leave(session::serve(project, full_tools));
+        leave(session::serve(project, full_tools, level.unwrap_or_default()));
     }
     if argv.get(1).is_some_and(|command| command == "ax") {
         leave(kelvin_ax::ax::shell::run(&argv[2..]));
