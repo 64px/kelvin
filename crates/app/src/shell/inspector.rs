@@ -154,28 +154,7 @@ fn field(s: &State, name: &str, c: &Colors) -> El {
         .on_input_key(move |s: &mut State, ev, tx| field_keys(s, &keys_for, ev, tx))
 }
 
-fn carried_property(s: &State, p: &Property) -> Option<Property> {
-    let shown = super::tools::carried_offset(s);
-    if shown == kelvin_engine::geom::V2::ZERO {
-        return None;
-    }
-    let delta = match p.name.as_str() {
-        "Position X" => i64::from(shown.x),
-        "Position Y" => i64::from(shown.y),
-        _ => return None,
-    };
-    match &p.value {
-        PropValue::Distance { iu, schematic, area: false } => Some(Property {
-            value: PropValue::Distance { iu: iu + delta, schematic: *schematic, area: false },
-            ..p.clone()
-        }),
-        _ => None,
-    }
-}
-
 fn prop_row(s: &State, p: &Property, c: &Colors) -> El {
-    let carried = carried_property(s, p);
-    let p = carried.as_ref().unwrap_or(p);
     let d = &s.ui.inspect;
     let editing = d.row.as_deref() == Some(p.name.as_str()) && s.draft_live();
     let label = s.tr(&p.name).to_owned();

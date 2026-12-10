@@ -96,13 +96,6 @@ impl AxisLock {
     }
 }
 
-pub(in crate::shell) fn carried_offset(s: &State) -> V2 {
-    match &s.tools.active {
-        Some(Active::Move(m)) => m.shown,
-        _ => V2::ZERO,
-    }
-}
-
 #[cfg(test)]
 pub fn shown(s: &State) -> V2 {
     match &s.tools.active {
@@ -775,7 +768,6 @@ fn carry_overlay(s: &State, m: &Move) -> Vec<El> {
     }
     let c = &s.theme.c;
     let at = screen(s, cursor);
-    let from = screen(s, m.origin);
     let mut shape = Shape::new();
     if let Some((lo, hi)) = s.selection_bounds() {
         let corners = [lo + m.shown, V2::new(hi.x + m.shown.x, lo.y + m.shown.y), hi + m.shown, V2::new(lo.x + m.shown.x, hi.y + m.shown.y)].map(|p| screen(s, p)).to_vec();
@@ -783,25 +775,7 @@ fn carry_overlay(s: &State, m: &Move) -> Vec<El> {
     }
     let arm = 9.0;
     shape = shape.line([at[0] - arm, at[1]], [at[0] + arm, at[1]], 2.0, LineCap::Round, c.accent).line([at[0], at[1] - arm], [at[0], at[1] + arm], 2.0, LineCap::Round, c.accent);
-    let (dx, dy) = (at[0] - from[0], at[1] - from[1]);
-    let length = dx.hypot(dy);
     let mut out = vec![canvas(shape).key("carry").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))];
-    if length > 4.0 {
-        let (ux, uy) = (dx / length, dy / length);
-        let off = [-uy * 14.0, ux * 14.0];
-        let (a, b) = ([from[0] + off[0], from[1] + off[1]], [at[0] + off[0], at[1] + off[1]]);
-        let tick = [uy * 5.0, -ux * 5.0];
-        let mut dim = Shape::new()
-            .line(a, b, 1.5, LineCap::Round, c.accent)
-            .line([a[0] - tick[0], a[1] - tick[1]], [a[0] + tick[0], a[1] + tick[1]], 1.5, LineCap::Round, c.accent)
-            .line([b[0] - tick[0], b[1] - tick[1]], [b[0] + tick[0], b[1] + tick[1]], 1.5, LineCap::Round, c.accent);
-        dim = draw_marks::markers(dim, &[a, b], c.accent, c.ground);
-        out.push(canvas(dim).key("carry-dimension").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
-        let nm = editor(s).nm_per_iu();
-        let distance = (f64::from(m.shown.x) * nm).hypot(f64::from(m.shown.y) * nm);
-        let middle = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
-        out.push(draw_marks::value_pill(s, dimension_label("", distance, units(s), true), [middle[0] + 8.0, middle[1] - 20.0]));
-    }
     let nm = editor(s).nm_per_iu();
     let words = format!("{} \u{b7} {}", dimension_label("x", f64::from(cursor.x) * nm, units(s), true), dimension_label("y", f64::from(cursor.y) * nm, units(s), true));
     out.push(draw_marks::value_pill(s, words, [at[0] + 12.0, at[1] + 12.0]));
@@ -815,7 +789,7 @@ pub fn overlay(s: &State, m: &Move) -> Vec<El> {
     out.extend(m.pattern_preview.iter().map(|moved| super::meander::moved_overlay(s, moved)));
     out.extend(super::net_collision::overlay(s, &m.net_collision));
     out.extend(grid::guides(s, &m.snapper));
-    out.extend(smart_guides::overlay(s, &m.guides.shown));
+    out.extend(smart_guides::overlay(s, &m.guides.shown, m.guides.smart.as_ref().map(|smart| smart.placed(m.guides.shown.by))));
     if let Some((_, Some(anchor))) = m.cursor {
         out.push(grid::marker(s, anchor));
     }
