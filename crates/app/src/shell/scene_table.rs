@@ -139,6 +139,8 @@ Produce PCB")),
     ("plugins-run", stage::plugins_run),
     ("control-states", |s| s.ui.control_states = true),
     ("palette-empty", |s| s.ui.palette_open = true),
+    ("palette-kicad-word", palette::scenes::kicad_word),
+    ("palette-key-search", palette::scenes::key_search),
     ("palette-commands", |s| {
         s.set_view(View::Schematic);
         s.ui.palette_open = true;
@@ -1010,6 +1012,7 @@ Produce PCB")),
     ("about-version", palette::about::scene_version),
     ("about-license", palette::about::scene_license),
     ("hotkeys", palette::hotkeys::scene),
+    ("hotkey-differs", palette::hotkeys::scene_differs),
     ("hotkeys-conflict", palette::hotkeys::scene_conflict),
     ("hotkeys-capture", palette::hotkeys::scene_capture),
     ("hotkeys-changed", palette::hotkeys::scene_changed),

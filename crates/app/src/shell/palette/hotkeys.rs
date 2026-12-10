@@ -4,7 +4,7 @@ use kelvin_engine::project::user_settings_dir;
 use rune::{Color, Cursor, El, FileDialogOptions, GrowthSpec, Key, ScrollSpec, TextEdit, Tx, col, edit_access, el, row, text, text_input};
 
 use super::super::keymap::editor::{Editor, Line, keycode_of};
-use super::super::keymap::{Keymap, Preset};
+use super::super::keymap::{Keymap, Preset, differing};
 use super::super::State;
 use super::super::dialog_shell::{Action, Body, Footer, Primary, Spec, Width, dialog};
 use crate::theme::{Colors, motion, radius, space, text as ty};
@@ -47,6 +47,13 @@ pub fn open(s: &mut State) {
     editor.translations = s.translations.clone();
     editor.update_shown_items();
     s.palette.hotkeys = Some(editor);
+}
+
+pub fn open_differs(s: &mut State) {
+    open(s);
+    if let Some(e) = editor(s) {
+        e.differs = true;
+    }
 }
 
 fn user_file() -> Option<PathBuf> {
@@ -131,7 +138,53 @@ fn presets(s: &State, c: &Colors) -> El {
             }
         })
     };
-    row().role("radiogroup").label("Keymap preset").gap(4.0).child(pick(Preset::Kelvin)).child(pick(Preset::KiCad))
+    let differs = current(s).is_some_and(|e| e.differs);
+    let differs_chip = chip("preset-differs", "Differs from KiCad", differs, c).on_press(|s: &mut State| {
+        if let Some(e) = editor(s) {
+            e.differs = !e.differs;
+        }
+    });
+    row().role("radiogroup").label("Keymap preset").gap(4.0).child(pick(Preset::Kelvin)).child(pick(Preset::KiCad)).child(differs_chip)
+}
+
+fn differs_head(c: &Colors) -> El {
+    let head = |label: &str| text(label.to_owned()).font(ty::MICRO).color(c.ink_muted);
+    row().h(ROW_H)
+        .px(24.0)
+        .gap(12.0)
+        .items_center()
+        .child(el().w(COMMAND_W).child(head("Command")))
+        .child(el().w(KEY_W).child(head("Your key")))
+        .child(el().w(KEY_W).child(head("KiCad's")))
+}
+
+fn differs_note(s: &State, c: &Colors) -> El {
+    let keys = s.keymap.caps(super::super::keymap::Action::SwitchKeymap).join(" ");
+    row().px(space::DIALOG_PAD)
+        .py(crate::theme::step::S1H)
+        .child(text(format!("Kelvin keeps KiCad's names. {keys} switches to KiCad's keys.")).font(ty::LABEL).color(c.ink_muted))
+}
+
+fn differs_list(s: &State, e: &Editor) -> El {
+    let c = &s.theme.c;
+    let filter = e.filter.text.trim().to_lowercase();
+    let mono = |t: String, c: &Colors| el().w(KEY_W).child(text(t).font(ty::MONO).color(c.ink).max_lines(1).truncate());
+    let shown = |caps: &[String]| if caps.is_empty() { "—".to_owned() } else { caps.join("+") };
+    let rows = differing(&s.keymap)
+        .into_iter()
+        .filter(|d| filter.is_empty() || d.label.to_lowercase().contains(&filter))
+        .map(|d| {
+            row().key(format!("diff-{}", d.id))
+                .h(ROW_H)
+                .px(24.0)
+                .gap(12.0)
+                .items_center()
+                .child(el().w(COMMAND_W).child(text(d.label.clone()).font(ty::BODY).color(c.ink).max_lines(1).truncate().help_when_truncated(d.label.clone())))
+                .child(mono(shown(&d.yours), c))
+                .child(mono(shown(&d.kicads), c))
+        })
+        .collect::<Vec<_>>();
+    col().key("hotkey-differs").px(0.0).grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(rows)
 }
 
 fn filter(e: &Editor, c: &Colors) -> El {
@@ -439,8 +492,9 @@ pub fn view(s: &State, e: &Editor, window: [f32; 2]) -> El {
         .h_full()
         .child(row().px(space::DIALOG_PAD).py(8.0).gap(8.0).items_center().child(text(preset_note).font(ty::LABEL).color(c.ink_muted).grow(1.0).min_w(0.0)).child(presets(s, c)))
         .child(filter(e, c))
-        .child(columns_head(c).mt(crate::theme::step::S1H))
-        .child(list(e))
+        .children(e.differs.then_some(differs_note(s, c)))
+        .child(if e.differs { differs_head(c) } else { columns_head(c) }.mt(crate::theme::step::S1H))
+        .child(if e.differs { differs_list(s, e) } else { list(e) })
         .child(el().px(space::DIALOG_PAD).py(8.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(middle));
     let spec = Spec {
         key: "palette",
@@ -481,6 +535,10 @@ pub fn scene_capture(s: &mut State) {
     if let Some(e) = editor(s) {
         e.capture = e.selected.map(|at| (at, false));
     }
+}
+
+pub fn scene_differs(s: &mut State) {
+    open_differs(s);
 }
 
 pub fn scene_changed(s: &mut State) {

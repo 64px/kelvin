@@ -40,6 +40,7 @@ const HELP: Menu = Menu(
         A("common.SuiteControl.donate"),
         A("common.SuiteControl.reportBug"),
         Sep,
+        L("kelvin.Shell.comingFromKicad", "Coming from KiCad"),
         A("common.SuiteControl.about"),
     ],
 );
@@ -1022,6 +1023,46 @@ fn language_hits(s: &State, q: &str, path: &str, hits: &mut Vec<Hit>) {
 pub const BUTTON: &str = "menu-bar";
 
 #[cfg(test)]
+fn collect_paths(s: &State, path: &str, items: &'static [Item], out: &mut std::collections::HashMap<Action, String>) {
+    for item in items {
+        match item {
+            S(title, sub) => collect_paths(s, &format!("{path}{}{STEP}", s.tr(title)), sub, out),
+            ViewAsPng => {
+                out.entry(Action::FootprintExportView).or_insert_with(|| format!("{path}{}", s.tr("View as PNG...")));
+            }
+            _ => {
+                let Some((name, label)) = label_of(item) else { continue };
+                if name.is_empty() {
+                    continue;
+                }
+                if let Some(Target::Command(action)) = target_of(s, name) {
+                    out.entry(action).or_insert_with(|| format!("{path}{}", crate::shell::chrome::ellipsis(s.tr(label))));
+                }
+            }
+        }
+    }
+}
+
+thread_local! {
+    static PATHS: std::cell::RefCell<Option<(View, String, std::rc::Rc<std::collections::HashMap<Action, String>>)>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(super) fn path_of(s: &State, action: Action) -> Option<String> {
+    let view = s.ui.view;
+    let stamp = s.tr("Help").to_owned();
+    PATHS.with_borrow_mut(|cell| {
+        let stale = cell.as_ref().is_none_or(|(cached_view, cached_stamp, _)| *cached_view != view || *cached_stamp != stamp);
+        if stale {
+            let mut paths = std::collections::HashMap::new();
+            for menu in bar(s) {
+                collect_paths(s, &format!("{}{STEP}", s.tr(menu.0)), menu.1, &mut paths);
+            }
+            *cell = Some((view, stamp, std::rc::Rc::new(paths)));
+        }
+        cell.as_ref().and_then(|(_, _, paths)| paths.get(&action).cloned())
+    })
+}
+
 pub(crate) fn bar_picks(s: &State) -> Vec<Pick> {
     fn walk_rows(rows: &[Row], out: &mut Vec<Pick>) {
         for row in rows {

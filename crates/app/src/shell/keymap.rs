@@ -653,6 +653,7 @@ pub enum Action {
     DrawDeleteLastPoint,
     DrawCloseOutline,
     DrawDimensionArrows,
+    ComingFromKicad,
     Command(&'static str),
 }
 
@@ -1450,6 +1451,7 @@ const ROWS: &[Row] = &[
     Row(Action::Command("pcbnew.ModuleEditor.createFootprint"), "pcbnew.ModuleEditor.createFootprint", "", "File", Scope::Board, ""),
     Row(Action::Command("pcbnew.EditorControl.EditFpInFpEditor"), "pcbnew.EditorControl.EditFpInFpEditor", "", "Edit", Scope::Board, "mod+e"),
     Row(Action::Command("pcbnew.TableEditor.editTable"), "pcbnew.TableEditor.editTable", "", "Edit", Scope::Board, "mod+e"),
+    Row(Action::ComingFromKicad, "kelvin.Shell.comingFromKicad", "Coming from KiCad", "General", Scope::Everywhere, ""),
 ];
 
 fn command_of(id: &str) -> Option<&'static str> {
@@ -1500,10 +1502,50 @@ pub fn pcb_action_named(id: &str) -> Option<Action> {
     ROWS.iter().find(|row| of_board && row.1 == id).map(|row| row.0)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum KeySource {
+    Active,
+    User,
+    KiCad,
+}
+
+pub(super) struct KeyHit {
+    pub action: Action,
+    pub source: KeySource,
+}
+
+pub(super) struct Differing {
+    pub id: &'static str,
+    pub label: String,
+    pub yours: Vec<String>,
+    pub kicads: Vec<String>,
+}
+
+fn canon_chord(chord: &rune::Chord, platform: KeyPlatform) -> String {
+    format!("{:?}+{:?}", chord.mods_on(platform), chord.key())
+}
+
+pub(super) fn differing(keymap: &Keymap) -> Vec<Differing> {
+    let mut seen = std::collections::HashSet::new();
+    let mut rows = Vec::new();
+    for binding in &keymap.binds {
+        if !seen.insert(binding.id) {
+            continue;
+        }
+        let yours = keymap.caps(binding.action);
+        let kicads = kicad_caps(binding.id);
+        if yours != kicads || (kicads.is_empty() && !yours.is_empty()) {
+            rows.push(Differing { id: binding.id, label: binding.name.clone(), yours, kicads });
+        }
+    }
+    rows
+}
+
 pub struct Keymap {
     pub preset: Preset,
     pub binds: Vec<Binding>,
     user: Vec<BoundAction<'static>>,
+    by_chord: HashMap<String, Vec<KeyHit>>,
 }
 
 fn frame_of(area: Area) -> Option<FrameType> {
@@ -1527,14 +1569,15 @@ impl Keymap {
     }
 
     pub fn in_settings_dir(preset: Preset, settings_dir: Option<&Path>) -> Keymap {
-        Keymap::with_hotkeys(preset, (preset == Preset::KiCad).then(|| kicad_hotkeys(settings_dir)))
+        Keymap::with_hotkeys(preset, Some(kicad_hotkeys(settings_dir)))
     }
 
     pub(super) fn with_hotkeys(preset: Preset, user: Option<UserHotkeys>) -> Keymap {
-        let (kicad, user) = match user {
+        let (kicad, bound) = match user {
             Some(user) => (Some(user.keys), user.bound),
             None => (None, Vec::new()),
         };
+        let applied = (preset == Preset::KiCad).then_some(kicad);
         let binds = ROWS
             .iter()
             .map(|&Row(action, id, label, group, scope, spec)| {
@@ -1544,7 +1587,7 @@ impl Keymap {
                 if action == Action::Delete {
                     keys = keys.on(KeyPlatform::Mac, "backspace");
                 }
-                if let (Some(kicad), Some(_)) = (&kicad, kicad_action) {
+                if let (Some(kicad), Some(_)) = (&applied, kicad_action) {
                     let (primary, alternate) = kicad.get(id).copied().unwrap_or_default();
                     let chords: Vec<String> = [primary, alternate].into_iter().filter_map(kicad_chord).collect();
                     let spec = if chords.is_empty() { "none".to_owned() } else { chords.join(", ") };
@@ -1554,7 +1597,54 @@ impl Keymap {
                 Binding { action, id, command: command_of(id), name, group, scope, keys }
             })
             .collect();
-        Keymap { preset, binds, user }
+        let platform = KeyPlatform::current();
+        let mut by_chord: HashMap<String, Vec<KeyHit>> = HashMap::new();
+        let mut add = |chord: rune::Chord, action: Action, source: KeySource, by_chord: &mut HashMap<String, Vec<KeyHit>>| {
+            let hits = by_chord.entry(canon_chord(&chord, platform)).or_default();
+            if !hits.iter().any(|hit| hit.action == action && hit.source == source) {
+                hits.push(KeyHit { action, source });
+            }
+        };
+        for binding in &binds {
+            for chord in binding.keys.chords_on(platform) {
+                add(*chord, binding.action, KeySource::Active, &mut by_chord);
+            }
+        }
+        let mut seen: std::collections::HashSet<&'static str> = std::collections::HashSet::new();
+        for &Row(action, id, ..) in ROWS {
+            if !id.is_empty() && seen.insert(id)
+                && let Some(kicad_action) = find_action(id)
+            {
+                for code in [kicad_action.get_default_hot_key(), kicad_action.get_default_hot_key_alt()] {
+                    if let Some(spec) = kicad_chord(code)
+                        && let Ok(chord) = spec.parse::<rune::Chord>()
+                    {
+                        add(chord, action, KeySource::KiCad, &mut by_chord);
+                    }
+                }
+            }
+        }
+        for bound_action in &bound {
+            if let Some(action) = action_named(bound_action.action.name) {
+                for code in [bound_action.hot_key, bound_action.hot_key_alt] {
+                    if let Some(spec) = kicad_chord(code)
+                        && let Ok(chord) = spec.parse::<rune::Chord>()
+                    {
+                        add(chord, action, KeySource::User, &mut by_chord);
+                    }
+                }
+            }
+        }
+        for hits in by_chord.values_mut() {
+            hits.sort_by_key(|hit| hit.source);
+            hits.dedup_by(|later, earlier| later.action == earlier.action);
+        }
+        let user = if preset == Preset::KiCad { bound } else { Vec::new() };
+        Keymap { preset, binds, user, by_chord }
+    }
+
+    pub(super) fn key_hits(&self, chord: &rune::Chord) -> &[KeyHit] {
+        self.by_chord.get(&canon_chord(chord, KeyPlatform::current())).map_or(&[], Vec::as_slice)
     }
 
     pub fn binding(&self, action: Action) -> &Binding {
