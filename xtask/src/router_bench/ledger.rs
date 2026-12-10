@@ -33,7 +33,7 @@ pub(super) enum Stage {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Op {
+pub(super) enum Op {
     AtLeast,
     AtMost,
     Exactly,
