@@ -743,7 +743,7 @@ mod tests {
         }
     }
 
-    pub(super) fn text(answer: &Receiver<Result<Value, String>>) -> String {
+    fn text(answer: &Receiver<Result<Value, String>>) -> String {
         match answer.recv().unwrap() {
             Ok(value) => value["text"].as_str().unwrap_or_default().to_owned(),
             Err(error) => error,

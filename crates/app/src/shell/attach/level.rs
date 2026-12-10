@@ -68,7 +68,7 @@ mod tests {
     use serde_json::json;
 
     use super::{Level, SessionLevel, State};
-    use crate::shell::attach::tests::{ask, pic_programmer, text};
+    use crate::shell::attach::tests::{ask, pic_programmer};
     use crate::shell::open;
 
     #[test]
@@ -81,7 +81,8 @@ mod tests {
         let revision = s.engine.as_ref().unwrap().revision();
         let moved = json!({ "ids": ["pcb:U1"], "dx": "1mm" });
         for (tool, args) in [("edit", json!({ "calls": [{ "command": "item.move", "args": moved }] })), ("item_move", moved.clone()), ("save", json!({})), ("undo", json!({}))] {
-            let refused = text(&ask(&mut s, tool, args));
+            let answer = ask(&mut s, tool, args).try_recv().unwrap_or_else(|_| panic!("{tool}: no refusal, the call went on"));
+            let refused = answer.expect_err(tool);
             assert!(refused.contains("needs level design"), "{tool}: {refused}");
         }
         assert!(s.agents.pending.is_none() && s.doc.agent.proposal.is_none());
