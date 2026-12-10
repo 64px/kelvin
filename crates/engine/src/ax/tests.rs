@@ -4,6 +4,7 @@ use super::*;
 
 mod agent;
 mod library;
+mod paging;
 mod saved;
 mod narrow;
 mod scoped;

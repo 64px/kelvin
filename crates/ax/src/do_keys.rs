@@ -102,7 +102,7 @@ impl Keys {
 mod tests {
     use serde_json::json;
 
-    use crate::do_keys::Keys;
+    use crate::do_keys::{Keys, take_kept};
     use crate::do_tool::{Answer, run};
 
     struct Fake {
@@ -168,5 +168,41 @@ mod tests {
         assert_eq!(state.executes, 202);
         let kept = call(&mut state, &mut keys, json!({ "code": "place", "key": "k200", "verify": "none" })).unwrap();
         assert!(kept.contains("repeated: true") && state.executes == 202, "{kept}");
+    }
+
+    #[test]
+    fn a_cut_script_result_can_be_read_to_the_end() {
+        let full = json!({ "refs": (0..2_000).map(|n| format!("R{n}")).collect::<Vec<_>>() }).to_string();
+        assert!(full.len() > 6_000 && full.len() <= 24_000, "{}", full.len());
+        let mut reply = json!({ "result": "cut", "result_bytes": full.len(), "result_kept": full.clone() });
+        let mut keys = Keys::default();
+        take_kept(&mut reply, &mut keys);
+        assert_eq!(reply["result_id"], json!("r1"));
+        assert!(reply.get("result_kept").is_none(), "{reply}");
+        assert!(reply["hint"].as_str().is_some_and(|hint| hint.contains("do {job: \"r1\", from: 0}")), "{reply}");
+        let mut joined = String::new();
+        let mut from = 0;
+        loop {
+            let page = keys.kept_page("r1", from).unwrap();
+            joined.push_str(page["result"].as_str().unwrap());
+            match page["next_from"].as_u64() {
+                Some(next) => from = next as usize,
+                None => break,
+            }
+        }
+        assert_eq!(joined, full);
+    }
+
+    #[test]
+    fn kept_results_keep_only_the_last_eight_and_name_the_held_ones() {
+        let mut keys = Keys::default();
+        for n in 0..9 {
+            assert_eq!(keys.store_kept(format!("result {n}")), format!("r{}", n + 1));
+        }
+        let dropped = keys.kept_page("r1", 0).unwrap_err();
+        assert!(dropped.contains("no kept result r1") && dropped.contains("r2") && dropped.contains("r9"), "{dropped}");
+        assert_eq!(keys.kept_page("r9", 0).unwrap()["result"], json!("result 8"));
+        let past = keys.kept_page("r9", 99).unwrap_err();
+        assert!(past.contains("past the end"), "{past}");
     }
 }

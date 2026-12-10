@@ -4,7 +4,7 @@ use kelvin_engine::ax::{Hint, toon};
 use serde_json::{Map, Value, json};
 
 use crate::ax::{Format, Out, Syntax};
-use crate::do_keys::{Keys, key_of, take_kept};
+use crate::do_keys::{Keys, take_kept};
 
 mod long;
 mod parse;
@@ -403,7 +403,7 @@ pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> R
     let mut plan_stopped: Option<String> = None;
     let output = match &action {
         None => None,
-        Some(Action::Kept(id, from)) => Some(Answer { text: toon::to_string(&keys.kept_page(id, *from)?), png_base64: Vec::new() }),
+        Some(Action::Kept(id, from)) => Some(Answer { text: serde_json::to_string(&keys.kept_page(id, *from)?).expect("a page serializes"), png_base64: Vec::new() }),
         Some(Action::Code(code)) => Some(inner(state, "execute", with_json(json!({ "code": code, "preview": preview })))?),
         Some(Action::Plan(plan)) => match plan::run_plan(state, inner, plan, preview)? {
             plan::Ran::Pure(answer) => Some(answer),
@@ -604,6 +604,33 @@ mod tests {
         assert_eq!(names, ["execute", "save"]);
         assert_eq!(log[0].1["code"], "return 1;");
         assert_eq!(log[1].1, json!({ "format": "json" }));
+    }
+
+    fn cutting(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
+        if tool == "execute" {
+            log.push((tool.to_owned(), args));
+            return Ok(said(json!({ "result": "cut", "result_bytes": 20_000, "result_kept": "x".repeat(20_000) }).to_string()));
+        }
+        recorded(log, tool, args)
+    }
+
+    #[test]
+    fn a_cut_result_names_its_kept_id_and_the_call_that_reads_it() {
+        let mut log = Log::new();
+        let mut keys = Keys::default();
+        let reply = run(&mut log, &mut keys, cutting, json!({ "code": "return big", "verify": "none" })).unwrap().text;
+        assert!(reply.contains("result_id: r1"), "{reply}");
+        assert!(reply.contains("from: 0"), "{reply}");
+        assert!(!reply.contains("result_kept"), "{reply}");
+        let first = run(&mut log, &mut keys, cutting, json!({ "job": "r1", "from": 0 })).unwrap().text;
+        assert!(first.contains(&"x".repeat(100)), "{first}");
+        assert!(first.contains("next_from: 6000"), "{first}");
+        let second = run(&mut log, &mut keys, cutting, json!({ "job": "r1", "from": 6000 })).unwrap().text;
+        assert!(second.contains("next_from: 12000"), "{second}");
+        let missing = run(&mut log, &mut keys, cutting, json!({ "job": "r9" })).unwrap_err();
+        assert!(missing.contains("no kept result r9"), "{missing}");
+        let running = run(&mut log, &mut keys, cutting, json!({ "job": "j1" })).unwrap_err();
+        assert!(running.contains("no job j1 here"), "{running}");
     }
 
     #[test]

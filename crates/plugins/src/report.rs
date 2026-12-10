@@ -391,6 +391,19 @@ mod tests {
     }
 
     #[test]
+    fn a_cut_result_keeps_the_full_value_for_the_session_and_a_huge_one_does_not() {
+        let parts: Vec<_> = (0..800).map(|n| json!({ "ref": format!("R{n}") })).collect();
+        let result = json!({ "parts": parts });
+        assert!(bytes_of(&result) > REPLY_RESULT_BYTES && bytes_of(&result) <= RESULT_LIMIT, "{}", bytes_of(&result));
+        let report = reply(&returned(result.clone()));
+        assert_eq!(report["result_kept"], json!(result.to_string()));
+        let huge: Vec<Value> = (0..40_000).map(|n| json!(format!("R{n}"))).collect();
+        let report = reply(&returned(json!({ "refs": huge })));
+        assert!(report.get("result_kept").is_none(), "{report}");
+        assert_eq!(report["hint"], json!("too large to keep: slice in the script"));
+    }
+
+    #[test]
     fn the_budgets_hold_to_the_byte() {
         for (limit, shown) in [(REPLY_RESULT_BYTES, reply as fn(&Outcome) -> Value), (RESULT_LIMIT, outcome)] {
             let numbers = |bytes: usize| {
