@@ -185,3 +185,72 @@ symbol-new	grade	skip onboarding
 footprint-new	grade	skip onboarding	
 board-dense	grade	skip onboarding	
 project-long-name	grade	skip onboarding	
+plugin-form	shows	Distance from edge	the form fields are drawn
+plugin-form	differs	plugin-stitch-preview 0.78,0.05,0.22,0.45 5	the form replaces the preview panel
+plugin-suggestions	shows	VCC	the net suggestions are drawn
+plugin-suggestions	differs	plugin-form 0.78,0.05,0.22,0.45 5	the suggestion list opens over the form
+plugin-proposal	shows	Proposal from a plugin	the proposal card is drawn
+plugin-proposal	differs	plugin-form 0.24,0.02,0.46,0.26 5	the proposal card replaces the form centre
+plugin-form-dark	differs	plugin-form 0.78,0.05,0.22,0.45 5	the dark panel differs from the light one
+plugin-proposal-dark	differs	plugin-proposal 0.24,0.02,0.46,0.26 5	the dark card differs from the light one
+plugin-aligned	shows	Proposal accepted	the run result is confirmed
+plugin-aligned	differs	plugin-proposal 0.24,0.02,0.46,0.26 5	the proposal card is gone after accepting
+plugin-failed	shows	no part is selected	the failing check is named
+plugin-failed	differs	plugin-aligned 0.78,0.05,0.22,0.45 5	the error replaces the result
+plugins-menu	shows	Round Tracks	the plugins menu lists the plugins
+plugins-menu	differs	board 0,0,0.62,0.55 5	the menu opens over the board
+plugins-toolbar	differs	board 0.28,0.03,0.44,0.1 0.5	the plugin buttons join the tool strip
+plugins-run	shows	Round Tracks	the run result names the plugin
+plugins-run	differs	plugins-toolbar 0.62,0.72,0.38,0.28 2	the run result toast appears
+dogbone-corners	shows	Arc radius	the dogbone dialog is drawn
+dogbone-corners	differs	board 0.24,0.14,0.52,0.3 5	the dialog opens over the board
+dogbone-corners-no-slots	shows	Off	the slots switch is off
+dogbone-corners-no-slots	differs	dogbone-corners 0.38,0.24,0.24,0.1 1	the slots switch differs
+force-show-fields	differs	force-show-fields-off 0.08,0.2,0.42,0.45 5	the forced fields show on the selected footprint
+force-show-fields-off	differs	force-show-fields 0.08,0.2,0.42,0.45 5	the fields stay hidden without forcing
+craft-rubber	shows	wires follow	the move keeps the wires
+craft-rubber	differs	sheet-plain 0.1,0.1,0.8,0.7 3	the dragged symbol stretches its wires
+route-selected	shows	Track & via properties	the routed track is selected
+route-selected	differs	route-tool 0.1,0.1,0.8,0.7 5	the selected track replaces the route preview
+break-track-locked	shows	The selected item is locked	the lock is stated
+break-track-locked	differs	board 0.32,0.0,0.36,0.14 2	the confirmation card appears
+inspect-pick-clearance	shows	Select second item for clearance resolution	the pick waits for the second item
+inspect-pick-clearance	differs	board 0.15,0.1,0.7,0.75 5	the two picked tracks fill the view
+reference-image-carry	differs	board 0.05,0.1,0.6,0.6 1	the 60 mm image fills the canvas
+reference-image-carry	shows	Width: 60.0000	the carried image is 60 mm wide
+reference-image-point-editor	differs	board 0.15,0.15,0.25,0.5 0.8	the point editor opens over the image
+reference-image-point-editor	shows	Width: 60.0000	the image is 60 mm wide
+image-properties	differs	board 0.3,0.2,0.4,0.5 0.8	the properties dialog opens
+image-properties	shows	Pixels per inch of the picture:	the resolution is stated
+draw-import	differs	draw-import-commit 0.2,0.2,0.6,0.6 0.08	the graphics follow the pointer before placement
+draw-import	shows	click where the graphics go	the placement prompt is shown
+draw-import-commit	differs	draw-import 0.2,0.2,0.6,0.6 0.08	the graphics are placed
+draw-import-commit	shows	4 shapes imported as one group	the import count is stated
+draw-import-dxf	differs	draw-import 0.2,0.2,0.6,0.6 0.08	the DXF graphics follow the pointer
+draw-import-dxf	shows	outline.dxf	the DXF file is named
+draw-characteristics	differs	draw-characteristics-idle 0.08,0.15,0.5,0.5 0.08	the placed characteristics set differs from the ghost
+draw-stackup	differs	draw-stackup-idle 0.08,0.15,0.5,0.5 0.08	the placed stackup differs from the ghost
+inspect-dimension	differs	board 0.8,0.05,0.2,0.5 0.8	the dimension inspector opens
+inspect-dimension	shows	Dimension	the dimension panel is drawn
+inspect-dimension-edit	differs	inspect-dimension 0.8,0.1,0.2,0.3 0.8	the focused field opens its editor
+inspect-dimension-edit	shows	Millimeters	the unit menu is open
+inspect-footprint	differs	board 0.8,0.05,0.2,0.5 0.8	the footprint inspector opens
+inspect-footprint	shows	Footprint	the footprint panel is drawn
+inspect-footprint-edit	differs	inspect-footprint 0.8,0.2,0.2,0.25 0.8	the focused field opens its editor
+inspect-footprint-edit	shows	Reference	the reference field is focused
+inspect-zone	differs	board 0.8,0.05,0.2,0.5 0.8	the zone inspector opens
+inspect-zone	shows	Zone properties	the zone panel is drawn
+inspect-zone-edit	differs	inspect-zone 0.8,0.1,0.2,0.3 0.8	the hatch editor opens
+inspect-zone-edit	shows	Hatch pattern	the hatch field is focused
+inspect-error	differs	inspect-zone 0.8,0.1,0.2,0.3 0.8	the error replaces the field
+inspect-error	shows	must be greater than or equal	the validation error is stated
+pad-backdrill	differs	pad-properties 0.3,0.2,0.4,0.5 0.8	the backdrill section shows
+pad-backdrill	shows	Backdrill	the backdrill option is drawn
+parts-imported	differs	parts-offer 0.2,0.15,0.6,0.5 0.8	the import result replaces the offer
+parts-imported	shows	Imported C900001 as	the imported symbol is named
+parts-imported-footprint	differs	parts-imported 0.2,0.3,0.6,0.4 0.8	the footprint result differs
+parts-imported-footprint	shows	Imported C900002 as	the imported footprint is named
+parts-imported-3d	differs	parts-imported-footprint 0.7,0.2,0.3,0.4 0.08	the 3D preview differs
+parts-imported-dark	differs	parts-imported 0.2,0.3,0.6,0.4 0.8	the dark result differs
+parts-imported-dark	shows	Imported C900001 as	the imported symbol is named in the dark
+pad-backdrill	extra	wide	

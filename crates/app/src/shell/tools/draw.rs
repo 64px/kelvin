@@ -1152,6 +1152,9 @@ pub fn scene(s: &mut State, kind: Kind, state: &str) {
         (_, Kind::Characteristics | Kind::StackupTable) => {
             d.end = at(-20.0, -12.0);
             d.cursor = Some((d.end, None));
+            if state == "started" {
+                s.ui.pointer = Some(screen(s, d.end));
+            }
         }
         (_, Kind::Via | Kind::Point) => {
             d.cursor = Some((at(8.0, -3.0), None));
