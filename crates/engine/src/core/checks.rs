@@ -1,5 +1,6 @@
 use crate::core::ReadScope;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -27,7 +28,7 @@ use crate::pcb::drc::describe::item_description;
 use crate::pcb::drc::engine::{DrcEngine, RulesError};
 use crate::pcb::drc::inspection::Inspector;
 use crate::pcb::drc::interactive_courtyard_clearance::interactive_courtyard_conflicts;
-use crate::pcb::layer::F_CU;
+use crate::pcb::layer::{F_CU, PcbLayerId};
 use crate::pcb::drc::job::{BoardSettings, DrcBoard, board_drawing_sheet, schematic_netlist};
 use crate::pcb::drc::marker_list::{DrcLists, DrcMarkers, drc_lists};
 use crate::pcb::drc::phase::phase;
@@ -126,7 +127,7 @@ const UNITS: ArgDef = ArgDef::new("units", ArgKind::Text, "The units of the item
 const ALL_TRACK_ERRORS: ArgDef = ArgDef::new("all_track_errors", ArgKind::Bool, "Report all errors of each track, not only the first.").default("false");
 const SHOW_ALL_ERRORS: ArgDef = ArgDef::new("show_all_errors", ArgKind::Bool, "Mark every pin of a net that no pin drives, not only the first (the option Show all errors of the ERC window).").default("false");
 const PARITY: ArgDef =
-    ArgDef::new("parity", ArgKind::Bool, "Test the parity of the board with the schematic file beside it, as saved.").default("false");
+    ArgDef::new("parity", ArgKind::Bool, "Test the parity of the board with the open schematic, unsaved edits included; with no schematic open, with the schematic file beside the board.").default("false");
 const FORMAT: ArgDef = ArgDef::new("format", ArgKind::Text, "The report file format.").values(&["report", "json"]).default(r#""report""#);
 const MARKER: ArgDef = ArgDef::new("marker", ArgKind::Text, "The key of the marker, as the markers query gives it.").required();
 const COMMENT: ArgDef = ArgDef::new("comment", ArgKind::Text, "The comment of the exclusion.").default(r#""""#);
@@ -287,6 +288,30 @@ fn ignored_json<C: Copy>(title: &str, tests: &[(C, String)], key: impl Fn(C) -> 
     json!({ "title": title, "tests": tests.iter().map(|(code, text)| json!({ "code": key(*code), "text": text })).collect::<Vec<_>>() })
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub enum DrcRefused {
+    CustomRules(String),
+    Parity(String),
+}
+
+impl fmt::Display for DrcRefused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            DrcRefused::CustomRules(text) => write!(f, "DRC incomplete: could not compile custom design rules. {text}"),
+            DrcRefused::Parity(text) => write!(f, "parity: {text}"),
+        }
+    }
+}
+
+impl std::error::Error for DrcRefused {}
+
+fn rules_error_text(error: RulesError) -> String {
+    match error {
+        RulesError::Parse(error) => error.to_string(),
+        RulesError::Compile { rule, expression } => format!("rule '{rule}': cannot compile '{expression}'"),
+    }
+}
+
 #[derive(Clone)]
 pub struct DrcInput {
     path: PathBuf,
@@ -298,7 +323,7 @@ pub struct DrcInput {
 }
 
 impl DrcInput {
-    pub(crate) fn test_parity_with_the_open_schematic(&mut self, engine: &Engine) -> Result<(), CommandError> {
+    pub fn use_open_schematic(&mut self, engine: &Engine) -> Result<(), CommandError> {
         self.netlist = Some(super::sync::netlist_of_schematic(engine.design(), engine.project.as_ref())?);
         Ok(())
     }
@@ -339,7 +364,7 @@ impl DrcInput {
         Some((board.clone(), report.refused))
     }
 
-    pub fn run<T>(self, mut options: RunOptions, progress: Option<&ProgressReporter>, use_run: impl FnOnce(&ReportContext, &DrcEngine, &[Violation], bool) -> T) -> T {
+    pub fn run<T>(self, mut options: RunOptions, progress: Option<&ProgressReporter>, use_run: impl FnOnce(&ReportContext, &DrcEngine, &[Violation], bool) -> T) -> Result<T, DrcRefused> {
         let DrcInput { path, board, project, rules, rules_file, netlist } = self;
         let mut board = Arc::unwrap_or_clone(board);
         text_vars::set_project(&mut board, &path);
@@ -351,19 +376,23 @@ impl DrcInput {
             drc.state.netlist = netlist;
             options.test_footprints = true;
         } else if options.test_footprints {
-            match schematic_netlist(&path.with_extension("kicad_sch")) {
+            let file = path.with_extension("kicad_sch");
+            match schematic_netlist(&file) {
                 Ok(netlist) => drc.state.netlist = Some(netlist),
-                Err(_) => options.test_footprints = false,
+                Err(error) => return Err(DrcRefused::Parity(format!("cannot read {}: {error}", file.display()))),
             }
         }
         drc.finish_connectivity();
         let expr = drc.expr_board();
-        let (checker, _) = DrcEngine::with_rules_text(&expr, rules.as_deref(), &rules_file);
+        let (checker, error) = DrcEngine::with_rules_text(&expr, rules.as_deref(), &rules_file);
+        if let Some(error) = error {
+            return Err(DrcRefused::CustomRules(rules_error_text(error)));
+        }
         let exclusions = effective_exclusions(&expr);
         let mut violations = run_tests(&checker, &expr, &drc.state, options, progress);
         resolve_exclusions(&mut violations, &exclusions);
         let context = ReportContext::new(&expr, options.units, drc.state.board_uuid, BoardFile::new(&path).full_name(), DateTime::now().iso8601());
-        use_run(&context, &checker, &violations, options.test_footprints)
+        Ok(use_run(&context, &checker, &violations, options.test_footprints))
     }
 }
 
@@ -569,11 +598,7 @@ impl DrcInput {
             None => DrcEngine::with_rules_text(&expr, rules.as_deref(), &rules_file),
         };
         if let Some(error) = error {
-            let reason = match error {
-                RulesError::Parse(error) => error.to_string(),
-                RulesError::Compile { rule, expression } => format!("rule '{rule}': cannot compile '{expression}'"),
-            };
-            return Err(CommandError::argument("text", reason));
+            return Err(CommandError::argument("text", rules_error_text(error)));
         }
         expr.rebuild_from_to_cache();
         let rule = engine
@@ -617,7 +642,7 @@ impl DrcInput {
         report_text(&context, &violations, severities, json)
     }
 
-    pub fn report(self, options: RunOptions, severities: i32, json: bool, progress: Option<&ProgressReporter>) -> String {
+    pub fn report(self, options: RunOptions, severities: i32, json: bool, progress: Option<&ProgressReporter>) -> Result<String, DrcRefused> {
         self.run(options, progress, |context, _, violations, _| report_text(context, violations, severities, json))
     }
 }
@@ -647,7 +672,12 @@ fn drc_options(args: &Args) -> RunOptions {
 }
 
 fn with_drc<T>(engine: &Engine, args: &Args, use_run: impl FnOnce(&ReportContext, &DrcEngine, &[Violation], bool) -> T) -> Result<T, CommandError> {
-    Ok(DrcInput::new(engine)?.run(drc_options(args), None, use_run))
+    let mut input = DrcInput::new(engine)?;
+    let options = drc_options(args);
+    if options.test_footprints && engine.design().schematic.is_some() {
+        input.use_open_schematic(engine)?;
+    }
+    input.run(options, None, use_run).map_err(|refused| CommandError::Refused(refused.to_string()))
 }
 
 fn drc_markers(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
@@ -668,7 +698,14 @@ pub(crate) fn drc_lists_json(lists: &DrcLists) -> Value {
 }
 
 fn drc_report(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
-    let text = DrcInput::new(engine)?.report(drc_options(args), severity_bits(args)?, args.text("format") == "json", None);
+    let mut input = DrcInput::new(engine)?;
+    let options = drc_options(args);
+    if options.test_footprints && engine.design().schematic.is_some() {
+        input.use_open_schematic(engine)?;
+    }
+    let text = input
+        .report(options, severity_bits(args)?, args.text("format") == "json", None)
+        .map_err(|refused| CommandError::Refused(refused.to_string()))?;
     Ok(json!({ "format": args.text("format"), "text": text }))
 }
 
@@ -744,15 +781,56 @@ fn erc_report(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     Ok(json!({ "format": args.text("format"), "text": text }))
 }
 
+fn layer_key(text: &str) -> bool {
+    text == "undefined" || PcbLayerId::name_to_layer(text).is_some()
+}
+
+fn parse_drc_key(key: &str) -> bool {
+    use DrcCode::*;
+    let props: Vec<&str> = key.split('|').collect();
+    let Some(code) = DrcCode::from_settings_key(props.first().copied().unwrap_or_default()) else { return false };
+    let position = |index: usize| props.get(index).is_some_and(|text| text.parse::<i32>().is_ok());
+    let item = |index: usize| props.get(index).is_some_and(|text| Kiid::parse(text).is_some());
+    if !position(1) || !position(2) {
+        return false;
+    }
+    match code {
+        CopperSliver | GenericWarning | GenericError => props.len() == 5 && item(3) && layer_key(props[4]),
+        UnconnectedItems => (props.len() == 7 && layer_key(props[3]) && position(4) && item(5) && item(6)) || (props.len() == 5 && item(3) && item(4)),
+        StarvedThermal => props.len() == 6 && item(3) && item(4) && layer_key(props[5]),
+        UnresolvedVariable if props.len() == 5 && props[3].is_empty() && props[4].is_empty() => true,
+        _ => props.len() == 5 && item(3) && item(4),
+    }
+}
+
+fn parse_erc_key(key: &str) -> Option<ErcCode> {
+    let props: Vec<&str> = key.split('|').collect();
+    if props.len() != 8 {
+        return None;
+    }
+    let code = ErcCode::from_key(props[0])?;
+    if props[1].parse::<i32>().is_err() || props[2].parse::<i32>().is_err() || Kiid::parse(props[3]).is_none() {
+        return None;
+    }
+    let generic = matches!(code, ErcCode::GenericWarning | ErcCode::GenericError | ErcCode::UnresolvedVariable);
+    if !generic && Kiid::parse(props[4]).is_none() {
+        return None;
+    }
+    Some(code)
+}
+
 fn drc_marker(args: &Args) -> Result<&str, CommandError> {
     let marker = args.text("marker");
-    Violation::deserialize(marker).map(|_| marker).ok_or_else(|| CommandError::argument("marker", "not the key of a DRC marker".to_string()))
+    if parse_drc_key(marker) && Violation::deserialize(marker).is_some() {
+        Ok(marker)
+    } else {
+        Err(CommandError::argument("marker", "not the key of a DRC marker".to_string()))
+    }
 }
 
 fn erc_marker(args: &Args) -> Result<&str, CommandError> {
     let marker = args.text("marker");
-    let key = marker.split('|').next().unwrap_or_default();
-    ErcCode::from_key(key).map(|_| marker).ok_or_else(|| CommandError::argument("marker", "not the key of an ERC marker".to_string()))
+    parse_erc_key(marker).map(|_| marker).ok_or_else(|| CommandError::argument("marker", "not a marker key; use a key listed by erc.markers".to_string()))
 }
 
 fn severity_arg(args: &Args) -> i32 {

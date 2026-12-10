@@ -303,7 +303,7 @@ impl Ax<'_> {
             match region {
                 None => {
                     let mut input = DrcInput::new(self.engine).map_err(refused)?;
-                    if args.identities && self.engine.design().schematic.is_some() && input.test_parity_with_the_open_schematic(self.engine).is_err() {
+                    if args.identities && self.engine.design().schematic.is_some() && input.use_open_schematic(self.engine).is_err() {
                         unmatched_parity = Some("schematic parity: the netlist of the schematic could not be made");
                     }
                     Run::Board { input, board, items: self.engine.board_items() }
@@ -355,6 +355,9 @@ impl Ax<'_> {
 
     pub fn listed_check(&self, erc: bool) -> Result<Value, AxError> {
         let (report, lists) = self.check(&CheckArgs { erc, per_rule: Some(usize::MAX), ..CheckArgs::default() })?.run_held(true);
+        if let Some(unread) = &report.unread {
+            return Err(did_not_run(None, unread));
+        }
         let mut lists = lists.unwrap_or_default();
         number(&mut lists, &report);
         Ok(lists)
@@ -365,6 +368,9 @@ impl Ax<'_> {
             Some(report) => (report, false),
             None => (Arc::new(self.check(&CheckArgs { erc: check == Checked::Erc, per_rule: Some(usize::MAX), ..CheckArgs::default() })?.run()), true),
         };
+        if let Some(unread) = &report.unread {
+            return Err(did_not_run(Some("violation"), unread));
+        }
         let name = match check {
             Checked::Drc => "DRC",
             Checked::Erc => "ERC",
@@ -396,7 +402,7 @@ impl CheckJob {
     fn run_held(self, listing: bool) -> (Report, Option<Value>) {
         let (slots, drafted, saved) = (self.slots.clone(), self.drafted, self.saved.is_some());
         let (report, lists) = self.evaluate(listing);
-        if !saved {
+        if !saved && report.unread.is_none() {
             *slots.verdicts(drafted).last_of(report.check).lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Arc::new(report.clone()));
         }
         (report, lists)
@@ -418,11 +424,21 @@ impl CheckJob {
             Run::Board { input, board, items } => {
                 let items = Sought::with_map(board.clone(), items);
                 let options = RunOptions { report_all_track_errors: identity.is_some(), ..drc_options() };
-                let (found, capped, lists) = input.run(options, None, |context, checker, violations, parity| {
+                let (found, capped, lists) = match input.run(options, None, |context, checker, violations, parity| {
                     let markers = DrcMarkers::new(context, checker, violations, parity);
                     let lists = listing.then(|| drc_lists_json(&markers.lists(RPT_SEVERITY_ERROR | RPT_SEVERITY_WARNING)));
                     (found(&markers, parity, &board, &names, &items), capped_codes(checker, context.board.design, &markers), lists)
-                });
+                }) {
+                    Ok(found) => found,
+                    Err(refused) => {
+                        let mut report = Report::of_nothing(Checked::Drc);
+                        report.scope = scope;
+                        report.revision = revision;
+                        report.unread = Some(refused.to_string());
+                        report.took_ms = started.elapsed().as_millis() as u64;
+                        return (report, None);
+                    }
+                };
                 (Checked::Drc, found, capped, lists)
             }
             Run::Region { input, region } => {
@@ -512,6 +528,10 @@ fn library_line(engine: &Engine) -> String {
 
 fn refused(error: crate::core::CommandError) -> AxError {
     AxError::new(Fault::Refused, None, error.to_string(), "summary shows what the open design holds")
+}
+
+fn did_not_run(argument: Option<&'static str>, why: &str) -> AxError {
+    AxError::new(Fault::Refused, argument, why.to_owned(), "fix what it names, then run the check again")
 }
 
 fn drc_options() -> RunOptions {

@@ -36,7 +36,8 @@ pub(super) const NET_NAVIGATOR: QueryDef = QueryDef {
                   each sheet, the labels, pins, sheet pins and no-connect flags of the net, named as the navigator names \
                   them and sorted by that text. With net (the highlighted connection) the tree holds that net alone and \
                   the filter does not apply. The filter matches the net names as a wildcard pattern (a text without * or ? \
-                  is searched as a substring, case ignored), or as a regular expression with regex set. Each item has the \
+                  is searched as a substring, case ignored), or as a regular expression with regex set; a filter that is not a \
+                  valid regular expression comes back with an error text and no nets. Each item has the \
                   id to select, the sheet to show and the centre of its bounding box to focus on.",
     args: &[
         ArgDef::new("net", ArgKind::Text, "The highlighted connection; the tree shows this net alone."),
@@ -76,6 +77,7 @@ fn net_navigator(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     let single_sheet = schematic.hierarchy.len() == 1;
     let highlighted = args.opt_text("net").filter(|net| !net.is_empty());
     let mut nets = Vec::new();
+    let mut regex_error: Option<String> = None;
     let root = match highlighted {
         Some(net) => {
             nets.push(net_node(&graph, &resolver, engine, net, units, single_sheet));
@@ -85,7 +87,17 @@ fn net_navigator(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
             let filter = args.opt_text("filter").unwrap_or("");
             let use_wildcard = !args.opt_bool("regex").unwrap_or(false);
             let glob = if filter.contains('*') || filter.contains('?') { filter.to_string() } else { format!("*{filter}*") };
-            let regex = (!filter.is_empty() && !use_wildcard).then(|| RegexBuilder::new(filter).case_insensitive(true).build().ok()).flatten();
+            let regex = if filter.is_empty() || use_wildcard {
+                None
+            } else {
+                match RegexBuilder::new(filter).case_insensitive(true).build() {
+                    Ok(regex) => Some(regex),
+                    Err(error) => {
+                        regex_error = Some(error.to_string());
+                        None
+                    }
+                }
+            };
             for ((name, _), _) in graph.net_map.iter() {
                 if name.is_empty() {
                     continue;
@@ -106,7 +118,11 @@ fn net_navigator(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
         Some(ids) => selection_net(design, &graph, ids, args.opt_text("page"))?,
         None => String::new(),
     };
-    Ok(json!({ "root": root, "single_net": highlighted.is_some(), "selection_net": selection_net, "nets": nets }))
+    let mut reply = json!({ "root": root, "single_net": highlighted.is_some(), "selection_net": selection_net, "nets": nets });
+    if let Some(error) = regex_error {
+        reply["error"] = json!(error);
+    }
+    Ok(reply)
 }
 
 fn selection_net(design: &super::design::Design, graph: &ConnectionGraph, ids: &[Kiid], page: Option<&str>) -> Result<String, CommandError> {

@@ -72,7 +72,8 @@ fn an_exclusion_with_a_comment_moves_the_badges_survives_undo_and_redo_and_is_in
     s.run(Action::Redo);
     assert_eq!(counts(&s), after);
 
-    let at = s.checks.erc.as_ref().unwrap().markers.markers.iter().position(|m| m.node.key == key).unwrap() as u32 + 1;
+    let at_index = s.checks.erc.as_ref().unwrap().markers.markers.iter().position(|m| m.node.key == key).unwrap();
+    let at = s.checks.id_at(Checker::Electrical, at_index).unwrap();
     pick_now(&mut s, CheckPick::RemoveExclusion(at));
     assert_eq!(counts(&s), before);
     let _ = fs::remove_dir_all(dir);
@@ -322,4 +323,41 @@ fn a_saved_report_is_the_report_of_the_checker_in_the_format_of_the_file() {
     assert!(dir.join("ERC.rpt").exists());
     assert_eq!(s.checks.page(), Section::Violations);
     let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn marker_ids_survive_deletion_and_rerun() {
+    let (mut s, dir) = opened("stable-ids");
+    s.run(Action::RunErc);
+    finish(&mut s);
+    assert!(s.doc.violations.len() > 5, "the ERC lists more than five markers");
+    let third = s.doc.violations[2].clone();
+    let fifth = s.doc.violations[4].clone();
+    assert_ne!(third.id, fifth.id);
+    s.checks.picked = vec![third.id, fifth.id];
+    pick_now(&mut s, CheckPick::Delete(third.id));
+    assert_eq!(s.checks.picked, vec![fifth.id], "deleting the third marker keeps the pick on the fifth");
+    let kept = s.doc.violations.iter().find(|v| v.id == fifth.id).expect("the fifth marker is still listed");
+    assert_eq!(kept.message, fifth.message);
+    s.run(Action::RunErc);
+    finish(&mut s);
+    assert!(s.checks.picked.contains(&fifth.id), "a marker whose key reappears stays picked after a re-run");
+    assert_eq!(s.doc.violations.iter().find(|v| v.id == fifth.id).map(|v| &v.message), Some(&fifth.message));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_reopen_clears_the_check_results() {
+    let (mut s, dir) = opened("reopen");
+    s.checks.test_footprints = true;
+    s.run(Action::RunErc);
+    finish(&mut s);
+    assert!(s.checks.erc.is_some() && !s.doc.violations.is_empty());
+    s.reopen();
+    assert!(s.doc.violations.is_empty(), "the reopened document carries no old markers");
+    assert!(s.checks.erc.is_none() && s.checks.drc.is_none());
+    assert!(s.checks.problem.is_none());
+    assert_eq!(s.ui.selected_violation, None);
+    assert!(s.checks.test_footprints, "the user's options survive the reopen");
+    let _ = fs::remove_dir_all(&dir);
 }

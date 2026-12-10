@@ -593,6 +593,18 @@ fn a_render_box_refuses_nanometres_and_takes_lengths_with_their_unit() {
 }
 
 #[test]
+fn a_render_of_a_board_with_broken_rules_says_that_drc_did_not_run() {
+    let project = copied("pic_programmer", "render-broken-rules", |board| board);
+    std::fs::write(project.with_extension("kicad_dru"), "(version 1)(rule \"x\" (constraint clearance (min 0.2mm)) (condition \"A.NetClass == 'HV'\"").unwrap();
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    let reply = call(Some(&mut engine), &mut views, &docs, "render", json!({ "annotate": ["drc"], "format": "json" }), Syntax::Mcp).unwrap();
+    let picture: Value = serde_json::from_str(&reply.text).unwrap();
+    let drawn = picture["drawn"].to_string();
+    assert!(drawn.contains("drc: not checked, DRC incomplete"), "{picture}");
+}
+
+#[test]
 fn the_queries_of_the_recorded_runs_find_the_one_call_job_in_the_first_hits() {
     let docs = crate::codemode::docs();
     let mut views = Views::default();

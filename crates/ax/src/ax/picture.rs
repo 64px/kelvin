@@ -333,14 +333,18 @@ impl BoardDraw {
                         }
                         Spots::Numbered(job) => (Arc::new(job.run()), "a new DRC of this frame; violation numbers now follow it".to_owned()),
                     };
-                    let shown: Vec<(usize, V2)> = report.spots.iter().enumerate().map(|(k, spot)| (k + 1, spot.at)).filter(|&(_, at)| frame.contains(at)).collect();
-                    for &(_, at) in &shown {
-                        ring(&mut scene.scene, overlay, &mut added, at, px);
+                    if let Some(unread) = &report.unread {
+                        drawn.push(format!("drc: not checked, {unread}"));
+                    } else {
+                        let shown: Vec<(usize, V2)> = report.spots.iter().enumerate().map(|(k, spot)| (k + 1, spot.at)).filter(|&(_, at)| frame.contains(at)).collect();
+                        for &(_, at) in &shown {
+                            ring(&mut scene.scene, overlay, &mut added, at, px);
+                        }
+                        for (numbers, at) in clustered(&shown, px(80.0), px(40.0)) {
+                            label(&mut scene.scene, overlay, &mut added, &numbers, beside(at, px), px);
+                        }
+                        drawn.push(format!("drc: {} violations from {source}", shown.len()));
                     }
-                    for (numbers, at) in clustered(&shown, px(80.0), px(40.0)) {
-                        label(&mut scene.scene, overlay, &mut added, &numbers, beside(at, px), px);
-                    }
-                    drawn.push(format!("drc: {} violations from {source}", shown.len()));
                 }
             }
         }
