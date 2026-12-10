@@ -386,7 +386,7 @@ fn net_label(board: &Board, net: i32) -> String {
     }
 }
 
-fn drawing_name(board: &Board, drawing: &Drawing) -> String {
+pub(crate) fn drawing_name(board: &Board, drawing: &Drawing) -> String {
     let layer = board.layer_name(drawing.layer());
     match drawing {
         Drawing::Shape(shape) => format!("{layer} {}", shape_name(shape.base.shape)),

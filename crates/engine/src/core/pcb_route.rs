@@ -15,6 +15,8 @@ use crate::project::Project;
 use crate::router::pns_item::NetHandle;
 use crate::router::pns_kicad_iface::{net_handle, BoardChange, SizeChoice};
 use crate::router::pns_routing_settings::PnsMode;
+use crate::pcb::drc::describe::track_length;
+use crate::pcb::track::BoardTrack;
 use crate::router::router_tool::{RouteFailure, RouterTool};
 
 use super::args::{ArgDef, ArgKind, Args};
@@ -228,7 +230,22 @@ fn route(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         return Err(pcb_route_why::route(commit.design(), commit.project(), &mut tool, &request, failure));
     }
     let changes = tool.take_changes();
-    finish_command(commit, tool, changes)
+    let (length, vias) = added_copper(&changes);
+    finish_command(commit, tool, changes)?;
+    commit.output(serde_json::json!({ "length_mm": crate::ax::mm(length.round() as i64), "vias": vias }));
+    Ok(())
+}
+
+pub(super) fn added_copper(changes: &[BoardChange]) -> (f64, usize) {
+    let (mut length, mut vias) = (0.0, 0);
+    for change in changes {
+        match change {
+            BoardChange::Add { item: BoardTrack::Track(track), .. } => length += track_length(track),
+            BoardChange::Add { item: BoardTrack::Via(_), .. } => vias += 1,
+            _ => {}
+        }
+    }
+    (length, vias)
 }
 
 pub(super) fn apply(commit: &mut Commit, changes: Vec<BoardChange>) -> Result<(), CommandError> {

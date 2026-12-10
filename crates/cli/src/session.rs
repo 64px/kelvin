@@ -126,6 +126,14 @@ pub(crate) fn agent_open(session: &mut Session, _: &str, args: Value) -> Result<
     session.open_claimed(path, || ax::open(args, syntax)).map(output_of)
 }
 
+pub(crate) fn agent_create(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
+    let chosen = args["path"].as_str().map(PathBuf::from);
+    let (engine, reply) = ax::create_project(args, session.syntax)?;
+    let path = chosen.map(|path| ax::design_file(&path).unwrap_or(path));
+    session.adopt(engine, path);
+    Ok(output_of(reply))
+}
+
 fn output_of(reply: ax::Reply) -> ToolOutput {
     ToolOutput { text: reply.text, png_base64: reply.images.iter().map(|png| ax::base64(png)).collect() }
 }
@@ -522,6 +530,41 @@ mod tests {
         (change.call)(&mut session, "do", json!({ "plan": [{ "command": "board.set_page_settings", "args": { "title": "unsaved" } }], "verify": "none" })).unwrap();
         let again = (change.call)(&mut session, "do", json!({ "path": board, "code": "return 1;" }));
         assert!(again.is_ok(), "{:?}", again.err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn do_create_refuses_to_overwrite_an_existing_project() {
+        let dir = crate::replay::scratch("cli-create");
+        let project = dir.join("sensor-node.kicad_pro");
+        let plain = crate::surface::tools().into_iter().find(|tool| tool.name == "do").unwrap();
+        let mut first = super::Session::new(None);
+        let digest = (plain.call)(&mut first, "do", json!({ "path": dir.join("plain.kicad_pro"), "create": true })).unwrap();
+        assert!(digest.text.contains("created[3]") && dir.join("plain.kicad_sch").is_file(), "create with no code returns the digest: {}", digest.text);
+        let mut session = super::Session::new(None);
+        let change = crate::surface::tools().into_iter().find(|tool| tool.name == "do").unwrap();
+        let made = (change.call)(&mut session, "do", json!({ "path": project, "create": true, "code": "return kelvin.find({kind: 'part'}).length" })).unwrap();
+        assert!(made.text.contains("created[3]") && made.text.contains("sensor-node.kicad_sch"), "{}", made.text);
+        assert!(dir.join("sensor-node.kicad_sch").is_file() && dir.join("sensor-node.kicad_pcb").is_file(), "the three project files are made");
+        let refused = match (change.call)(&mut session, "do", json!({ "path": project, "create": true, "code": "return 1;" })) {
+            Ok(made) => panic!("second create succeeded: {}", made.text),
+            Err(error) => error,
+        };
+        assert!(refused.contains("already exists") && refused.contains("sensor-node.kicad_pro") && refused.contains("open it without create"), "{refused}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn open_of_a_missing_path_says_create_true_makes_it() {
+        let dir = crate::replay::scratch("cli-missing");
+        let missing = dir.join("nope.kicad_pro");
+        let mut session = super::Session::new(None);
+        let open = crate::surface::tools().into_iter().find(|tool| tool.name == "open").unwrap();
+        let refused = match (open.call)(&mut session, "open", json!({ "path": missing })) {
+            Ok(opened) => panic!("missing path opened: {}", opened.text),
+            Err(error) => error,
+        };
+        assert!(refused.contains("does not exist") && refused.contains("create: true"), "{refused}");
         std::fs::remove_dir_all(dir).unwrap();
     }
 
