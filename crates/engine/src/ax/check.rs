@@ -443,6 +443,14 @@ impl CheckJob {
             }
             Run::Region { input, region } => {
                 let scene = scene::scene(&slots, input);
+                if let Some(refused) = &scene.refused {
+                    let mut report = Report::of_nothing(Checked::Drc);
+                    report.scope = scope;
+                    report.revision = revision;
+                    report.unread = Some(refused.clone());
+                    report.took_ms = started.elapsed().as_millis() as u64;
+                    return (report, None);
+                }
                 let found = scene.global.iter().chain(&scene.local).filter(|f| region.keeps(f.position, &f.uuids)).cloned().collect();
                 (Checked::Drc, found, HashSet::new(), None)
             }

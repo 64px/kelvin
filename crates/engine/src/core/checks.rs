@@ -422,6 +422,7 @@ pub struct Ran<T> {
     pub silk: Option<Arc<SilkHits>>,
     pub courtyards: Vec<Arc<Courtyard>>,
     pub layers: Arc<ItemLayers>,
+    pub refused: Option<DrcRefused>,
 }
 
 #[derive(Default)]
@@ -518,7 +519,7 @@ impl ScopedDrc {
                 expr.carry_item_layers(&carry.previous, carry.same_drawings, &carry.tracks, &carry.footprints);
             }
             let ruling = phase("run: rules");
-            let (mut checker, _) = DrcEngine::with_rules_text(&expr, self.rules.as_deref(), &self.rules_file);
+            let (mut checker, broken) = DrcEngine::with_rules_text(&expr, self.rules.as_deref(), &self.rules_file);
             drop(ruling);
             if let Some(tracks) = narrowing.tracks {
                 checker.examine_only(tracks);
@@ -551,9 +552,9 @@ impl ScopedDrc {
             context.prime(&violations);
             drop(reporting);
             let _collecting = phase("run: collect");
-            (use_run(&context, &checker, &violations), checker.take_silk_hits(), expr.courtyards.clone(), expr.shared_item_layers())
+            (use_run(&context, &checker, &violations), checker.take_silk_hits(), expr.courtyards.clone(), expr.shared_item_layers(), broken.map(|error| DrcRefused::CustomRules(rules_error_text(error))))
         };
-        Ran { result: result.0, board: drc.board, connectivity: drc.connectivity, silk: result.1, courtyards: result.2, layers: result.3 }
+        Ran { result: result.0, board: drc.board, connectivity: drc.connectivity, silk: result.1, courtyards: result.2, layers: result.3, refused: result.4 }
     }
 }
 
