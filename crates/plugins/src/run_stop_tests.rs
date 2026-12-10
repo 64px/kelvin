@@ -31,7 +31,7 @@ fn a_long_drc_stops_at_the_wall_limit() {
     std::fs::write(&file, BOARD).unwrap();
     let mut engine = Engine::open(&file).unwrap();
     unsafe { std::env::set_var("KELVIN_SLOW_BOARD", "slow-t.kicad_pcb") };
-    let mut script = Script::agent("return kelvin.drc()");
+    let mut script = Script::agent("return kelvin.drc()", crate::Permissions::all());
     script.limits = Limits { wall: Duration::from_millis(500), ..Limits::default() };
     let started = std::time::Instant::now();
     let outcome = run(&mut engine, script, Mode::Apply);
@@ -73,7 +73,7 @@ fn a_failed_run_removes_an_imported_part() {
 #[test]
 fn a_batch_longer_than_the_script_limit_is_not_cut_off() {
     let mut engine = engine("long-batch");
-    let mut script = Script::agent(r#"kelvin.apply(Array.from({length: 15000}, () => ({command: "item.move", args: {ids: ["R1"], dx: 1000}}))); return 1"#);
+    let mut script = Script::agent(r#"kelvin.apply(Array.from({length: 15000}, () => ({command: "item.move", args: {ids: ["R1"], dx: 1000}}))); return 1"#, crate::Permissions::all());
     script.limits = Limits { cpu: Duration::from_millis(500), ..Limits::default() };
     let started = std::time::Instant::now();
     value(run(&mut engine, script, Mode::Apply));
