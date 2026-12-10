@@ -819,6 +819,8 @@ fn the_split_pauses_for_a_single_view_editor_and_resumes() {
     super::split::toggle(&mut s);
     s.set_view(View::Gerber);
     assert!(s.workspace.split.on && !super::split::active(&s));
+    s.set_view(View::Footprint);
+    assert!(s.workspace.split.on && !super::split::active(&s), "a second single view editor keeps the paused split");
     s.set_view(View::Board);
     assert!(super::split::active(&s));
 }
