@@ -60,8 +60,8 @@ pub(super) fn increment_string(name: &str, increment: i64) -> Option<String> {
         return Some(name.to_string());
     }
     let digits: String = chars[digits_start..suffix_start].iter().collect();
-    let number = digits.parse::<i32>().ok()?.wrapping_add(increment as i32);
-    if number <= -1 {
+    let number = digits.parse::<i64>().ok()?.checked_add(increment)?;
+    if number < 0 {
         return None;
     }
     let prefix: String = chars[..digits_start].iter().collect();
