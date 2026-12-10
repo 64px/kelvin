@@ -156,7 +156,7 @@ fn main() {
         hold_input: Some(shell::holds_input),
         ..AppSpec::new("Kelvin", (1440.0, 900.0), shell::init, shell::view)
     };
-    let app = rune::App::new(spec).modifier_keys().standard_menus().guard_close(shell::leaving::holds, shell::leaving::asked).on_close(shell::leaving::left).on_quit(shell::leaving::left).on_open_file(shell::os_open::open_from_os).on_reopen(|s: &mut State, has_visible_windows: bool, _: &mut rune::Tx| { if !has_visible_windows { project_manager::start(s); } false });
+    let app = rune::App::new(spec).modifier_keys().standard_menus().guard_close(shell::leaving::holds, shell::leaving::asked).on_close(shell::leaving::left).on_quit(shell::leaving::left).on_open_file(shell::os_open::open_from_os).on_reopen(shell::os_open::reopened);
     shell::leaving::connect(&app.handle());
     shell::native_menu::connect(&app.handle());
     let app = if cfg!(target_os = "macos") { app.titlebar(shell::titlebar::mac_titlebar()) } else { app };

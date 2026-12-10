@@ -20,6 +20,13 @@ pub fn open_from_os(s: &mut State, path: &Path, _tx: &mut Tx) {
     }
 }
 
+pub fn reopened(s: &mut State, has_visible_windows: bool, _tx: &mut Tx) -> bool {
+    if !has_visible_windows {
+        crate::project_manager::start(s);
+    }
+    false
+}
+
 pub(crate) fn accepts_drop(path: &Path) -> bool {
     const DROPPED: [&str; 10] = ["svg", "dxf", "kicad_pcb", "kicad_sch", "png", "jpg", "jpeg", "kicad_mod", "kicad_sym", "kicad_pro"];
     path.is_dir() || path.extension().and_then(|extension| extension.to_str()).is_some_and(|extension| DROPPED.iter().any(|known| known.eq_ignore_ascii_case(extension)))

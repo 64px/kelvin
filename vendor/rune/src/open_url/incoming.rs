@@ -3,13 +3,13 @@
 //! `App::on_open_file`.
 //!
 //! winit 0.30 doesn't forward them, so on macOS Rune listens for the get-URL Apple event itself
-//! (`kInternetEventClass`/`kAEGetURL`) and the open-documents Apple event
-//! (`kCoreEventClass`/`kAEOpenDocuments`). The event loop installs the handlers before it starts
-//! (`prepare`) and keeps the links and files that arrive until a window whose app has the hook
-//! starts (`listen`), so the link or file that launched the app arrives too, whichever window
-//! has the hook. Once every window has started (`settle`), the handlers go again if none had a
-//! hook. An app that installed its own handler before the loop keeps it unless one of its
-//! windows has the hook.
+//! (`kInternetEventClass`/`kAEGetURL`), and takes files through `application:openURLs:`, which
+//! it adds to winit's app delegate: AppKit's own open-documents handler calls it. The event loop
+//! installs both before it starts (`prepare`) and keeps the links and files that arrive until a
+//! window whose app has the hook starts (`listen`), so the link or file that launched the app
+//! arrives too, whichever window has the hook. Once every window has started (`settle`), the
+//! get-URL handler goes again if none had a hook. An app that installed its own handler before
+//! the loop keeps it unless one of its windows has the hook.
 //!
 //! The first listening window that's still running with the hook receives the arrival; when
 //! it goes the next one does. An arrival becomes an `AppHandle::update` running the hook: it
@@ -48,19 +48,16 @@ enum Incoming {
 /// hook for that kind (the inbox then keeps the arrival for a later window instead).
 type Sink = Arc<dyn Fn(Incoming) -> bool + Send + Sync>;
 
-/// The platform's get-URL and open-documents handlers.
+/// The platform's get-URL handler and file delivery.
 pub(crate) trait Glue {
     /// Something else (the app itself) already handles get-URL events.
     fn handled_elsewhere(&self) -> bool;
     /// Makes Rune's handler the one; false when it can't (off the main thread, another platform).
     fn install(&self) -> bool;
     fn remove(&self);
-    /// Something else already handles open-documents events.
-    fn documents_elsewhere(&self) -> bool { false }
-    /// Makes Rune's open-documents handler the one; false when it can't. Platforms that
-    /// deliver files without a handler (Windows, Linux) need none.
-    fn install_documents(&self) -> bool { true }
-    fn remove_documents(&self) {}
+    /// Makes the files the system opens with the app arrive here (macOS; Windows and Linux
+    /// deliver them without a handler).
+    fn install_documents(&self) {}
 }
 
 /// Where a link or file goes, from launch until every window has started.
@@ -81,7 +78,6 @@ enum Funnel {
 struct State {
     funnel: Funnel,
     next: u64,
-    documents_installed: bool,
 }
 
 /// Where links go.
@@ -91,16 +87,14 @@ pub(crate) struct Inbox {
 
 impl Inbox {
     pub(crate) const fn new() -> Self {
-        Inbox { state: Mutex::new(State { funnel: Funnel::Unprepared { kept: Vec::new() }, next: 0, documents_installed: false }) }
+        Inbox { state: Mutex::new(State { funnel: Funnel::Unprepared { kept: Vec::new() }, next: 0 }) }
     }
 
     /// Before the event loop: install the handlers and keep arrivals until a window listens,
-    /// unless something else handles them already.
+    /// unless something else handles links already.
     pub(crate) fn prepare(&self, glue: &dyn Glue) {
+        glue.install_documents();
         let mut state = self.state.lock().unwrap();
-        if !state.documents_installed && !glue.documents_elsewhere() && glue.install_documents() {
-            state.documents_installed = true;
-        }
         state.funnel = match std::mem::replace(&mut state.funnel, Funnel::Closed) {
             Funnel::Unprepared { kept } if !glue.handled_elsewhere() && glue.install() => Funnel::Launch { kept },
             funnel => funnel,
@@ -117,15 +111,13 @@ impl Inbox {
     }
 
     /// Sends arrivals to `app`'s hooks while the returned guard lives, after the arrivals
-    /// kept so far, if the app has either hook. Installs the handlers if `prepare` didn't.
+    /// kept so far, if the app has either hook. Installs the get-URL handler if `prepare`
+    /// didn't.
     pub(crate) fn listen<S: 'static>(&'static self, app: &App<S>, glue: &dyn Glue) -> Option<Listening> {
         let url_hook = app.on_open_url;
         let file_hook = app.on_open_file;
         if url_hook.is_none() && file_hook.is_none() { return None; }
         let mut state = self.state.lock().unwrap();
-        if file_hook.is_some() && !state.documents_installed && !glue.documents_elsewhere() && glue.install_documents() {
-            state.documents_installed = true;
-        }
         let (mut listeners, kept, accepting) = match std::mem::replace(&mut state.funnel, Funnel::Closed) {
             // `Listening` and `Launch` already have the handlers; `Unprepared` and `Closed`
             // install them here.
@@ -174,8 +166,8 @@ impl Inbox {
         Some(Listening { inbox: self, id })
     }
 
-    /// Every window has started: stop keeping arrivals, and remove the handlers if none
-    /// listens.
+    /// Every window has started: stop keeping arrivals, and remove the get-URL handler if
+    /// none listens.
     pub(crate) fn settle(&self, glue: &dyn Glue) {
         let mut state = self.state.lock().unwrap();
         state.funnel = match std::mem::replace(&mut state.funnel, Funnel::Closed) {
@@ -185,10 +177,6 @@ impl Inbox {
             Funnel::Launch { .. } | Funnel::Listening { .. } => { glue.remove(); Funnel::Closed },
             Funnel::Unprepared { .. } | Funnel::Closed => Funnel::Closed,
         };
-        if matches!(state.funnel, Funnel::Closed) && state.documents_installed {
-            glue.remove_documents();
-            state.documents_installed = false;
-        }
     }
 
     /// A link arrived.
@@ -247,9 +235,7 @@ impl Glue for Native {
     fn handled_elsewhere(&self) -> bool { platform::handled_elsewhere() }
     fn install(&self) -> bool { platform::install() }
     fn remove(&self) { platform::remove() }
-    fn documents_elsewhere(&self) -> bool { platform::documents_elsewhere() }
-    fn install_documents(&self) -> bool { platform::install_documents() }
-    fn remove_documents(&self) { platform::remove_documents() }
+    fn install_documents(&self) { platform::install_documents() }
 }
 
 /// Before the event loop starts (see the module docs).
@@ -284,9 +270,7 @@ mod platform {
     pub(super) fn handled_elsewhere() -> bool { false }
     pub(super) fn install() -> bool { true }
     pub(super) fn remove() {}
-    pub(super) fn documents_elsewhere() -> bool { false }
-    pub(super) fn install_documents() -> bool { true }
-    pub(super) fn remove_documents() {}
+    pub(super) fn install_documents() {}
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
@@ -294,32 +278,31 @@ mod platform {
     pub(super) fn handled_elsewhere() -> bool { false }
     pub(super) fn install() -> bool { false }
     pub(super) fn remove() {}
-    pub(super) fn documents_elsewhere() -> bool { false }
-    pub(super) fn install_documents() -> bool { false }
-    pub(super) fn remove_documents() {}
+    pub(super) fn install_documents() {}
 }
 
 #[cfg(target_os = "macos")]
 mod mac {
-    use std::ffi::c_void;
+    use std::ffi::{c_char, c_void};
     use std::sync::OnceLock;
     use objc2::rc::autoreleasepool;
-    use objc2::runtime::{AnyClass, AnyObject, ClassBuilder, NSObject, Sel};
+    use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, NSObject, Sel};
     use objc2::{ClassType, class, msg_send, sel};
-    use objc2_foundation::{MainThreadMarker, NSString};
+    use objc2_app_kit::NSApplication;
+    use objc2_foundation::{MainThreadMarker, NSString, NSURL};
 
     /// `'GURL'`: `kInternetEventClass` and `kAEGetURL`.
     const GET_URL: u32 = u32::from_be_bytes(*b"GURL");
-    /// `'aevt'`: `kCoreEventClass`.
-    const CORE: u32 = u32::from_be_bytes(*b"aevt");
-    /// `'odoc'`: `kAEOpenDocuments`.
-    const OPEN_DOCS: u32 = u32::from_be_bytes(*b"odoc");
-    /// `'----'`: `keyDirectObject`, the event's URL string or its list of file URLs.
+    /// `'----'`: `keyDirectObject`, the event's URL string.
     const DIRECT_OBJECT: u32 = u32::from_be_bytes(*b"----");
 
     #[link(name = "CoreServices", kind = "framework")]
     unsafe extern "C" {
         fn AEGetEventHandler(class: u32, id: u32, handler: *mut *const c_void, refcon: *mut *mut c_void, system: u8) -> i16;
+    }
+
+    unsafe extern "C" {
+        fn class_addMethod(class: *const AnyClass, selector: Sel, implementation: *const c_void, types: *const c_char) -> Bool;
     }
 
     /// The URL string of a get-URL event.
@@ -333,42 +316,6 @@ mod mac {
         })
     }
 
-    /// The file paths of an open-documents event: its direct object is a list of file URLs
-    /// (one item for a single file). Each item's string is a `file:` URL, turned into a path
-    /// the way a dropped file URL is (`platform::macos::drop::file_path`); a string that is
-    /// not a URL is taken as a path as given.
-    pub(super) fn files_of(event: &AnyObject) -> Vec<std::path::PathBuf> {
-        // SAFETY: `event` is an NSAppleEventDescriptor; the messages are nil-safe and return
-        // autoreleased objects or nil, released with the pool.
-        autoreleasepool(|_| unsafe {
-            let param: *mut AnyObject = msg_send![event, paramDescriptorForKeyword: DIRECT_OBJECT];
-            let Some(param) = param.as_ref() else { return Vec::new() };
-            let count: usize = msg_send![param, numberOfItems];
-            let mut items: Vec<*mut AnyObject> = Vec::new();
-            if count == 0 {
-                items.push(param as *const AnyObject as *mut AnyObject);
-            } else {
-                for i in 1..=count {
-                    let item: *mut AnyObject = msg_send![param, descriptorAtIndex: i];
-                    items.push(item);
-                }
-            }
-            items.iter().filter_map(|item| {
-                let item = item.as_ref()?;
-                let string: *mut NSString = msg_send![item, stringValue];
-                let string = string.as_ref()?;
-                let text = string.to_string();
-                if let Some(path) = crate::platform::macos::drop::file_path(string) {
-                    Some(path)
-                } else if text.starts_with("file:") {
-                    None
-                } else {
-                    Some(std::path::PathBuf::from(text))
-                }
-            }).collect()
-        })
-    }
-
     extern "C" fn get_url(_: &AnyObject, _: Sel, event: *mut AnyObject, _reply: *mut AnyObject) {
         let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             // SAFETY: AppKit passes the event, or nil.
@@ -377,14 +324,52 @@ mod mac {
         if caught.is_err() { eprintln!("rune: open-url handler panicked"); }
     }
 
-    extern "C" fn open_documents(_: &AnyObject, _: Sel, event: *mut AnyObject, _reply: *mut AnyObject) {
+    /// `application:openURLs:`. A file URL is a file; any other is a link, as AppKit sends
+    /// links here too once the delegate answers the method.
+    extern "C" fn open_urls(_: *mut AnyObject, _: Sel, _: *mut AnyObject, urls: *mut AnyObject) {
         let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            // SAFETY: AppKit passes the event, or nil.
-            if let Some(event) = unsafe { event.as_ref() } {
-                for path in files_of(event) { super::INBOX.arrive(super::Incoming::File(path)); }
-            }
+            autoreleasepool(|_| {
+                // SAFETY: AppKit passes an array of URLs, or nil.
+                let Some(urls) = (unsafe { urls.as_ref() }) else { return };
+                let count: usize = unsafe { msg_send![urls, count] };
+                for i in 0..count {
+                    let url: *mut NSURL = unsafe { msg_send![urls, objectAtIndex: i] };
+                    // SAFETY: the array holds URLs; the URL calls take a live receiver.
+                    let Some(url) = (unsafe { url.as_ref() }) else { continue };
+                    let is_file: bool = unsafe { msg_send![url, isFileURL] };
+                    if is_file {
+                        let path = unsafe { url.filePathURL() }.and_then(|url| unsafe { url.path() });
+                        if let Some(path) = path { super::INBOX.arrive(super::Incoming::File(path.to_string().into())); }
+                    } else if let Some(link) = unsafe { url.absoluteString() } {
+                        super::INBOX.receive(link.to_string());
+                    }
+                }
+            })
         }));
-        if caught.is_err() { eprintln!("rune: open-documents handler panicked"); }
+        if caught.is_err() { eprintln!("rune: open-urls handler panicked"); }
+    }
+
+    /// Adds `application:openURLs:` to the app delegate's class, unless it answers it already
+    /// (a later winit, or an app's own delegate keeps the files). Main thread only.
+    pub(super) fn install_documents() {
+        let Some(mtm) = MainThreadMarker::new() else { return };
+        let app = NSApplication::sharedApplication(mtm);
+        let selector = sel!(application:openURLs:);
+        // SAFETY: AppKit calls and a runtime change on the main thread. The added function has
+        // the selector's ABI, and adding a method the class lacks leaves its others alone.
+        unsafe {
+            let delegate: *mut AnyObject = msg_send![&app, delegate];
+            let Some(delegate) = delegate.as_ref() else { return };
+            let answers: bool = msg_send![delegate, respondsToSelector: selector];
+            if answers { return; }
+            let imp = open_urls as extern "C" fn(*mut AnyObject, Sel, *mut AnyObject, *mut AnyObject);
+            if !class_addMethod(delegate.class(), selector, imp as *const c_void, c"v@:@@".as_ptr()).as_bool() {
+                eprintln!("rune: could not add the open-files method to the app delegate");
+                return;
+            }
+            // AppKit caches which optional methods its delegate answers when it is set.
+            let _: () = msg_send![&app, setDelegate: delegate];
+        }
     }
 
     pub(super) fn handled_elsewhere() -> bool {
@@ -400,10 +385,8 @@ mod mac {
             const NAME: &str = "RuneOpenUrlHandler";
             let class = AnyClass::get(NAME).or_else(|| {
                 let mut builder = ClassBuilder::new(NAME, NSObject::class())?;
-                // SAFETY: the functions match `handleGetURLEvent:withReplyEvent:` and
-                // `handleOpenDocumentsEvent:withReplyEvent:` (two objects, void).
+                // SAFETY: the function matches `handleGetURLEvent:withReplyEvent:` (two objects, void).
                 unsafe { builder.add_method(sel!(handleGetURLEvent:withReplyEvent:), get_url as extern "C" fn(_, _, _, _)); }
-                unsafe { builder.add_method(sel!(handleOpenDocumentsEvent:withReplyEvent:), open_documents as extern "C" fn(_, _, _, _)); }
                 Some(builder.register())
             });
             let Some(class) = class else { return 0 };
@@ -438,35 +421,6 @@ mod mac {
         autoreleasepool(|_| unsafe {
             if let Some(manager) = manager().as_ref() {
                 let _: () = msg_send![manager, removeEventHandlerForEventClass: GET_URL, andEventID: GET_URL];
-            }
-        })
-    }
-
-    pub(super) fn documents_elsewhere() -> bool {
-        let (mut handler, mut refcon) = (std::ptr::null(), std::ptr::null_mut());
-        // SAFETY: reads the installed handler into the two out-pointers; 0 is noErr.
-        unsafe { AEGetEventHandler(CORE, OPEN_DOCS, &mut handler, &mut refcon, 0) == 0 }
-    }
-
-    /// Makes Rune's handler object the handler of open-documents Apple events. Main thread only.
-    pub(super) fn install_documents() -> bool {
-        if MainThreadMarker::new().is_none() { return false; }
-        let Some(handler) = handler() else { return false };
-        // SAFETY: Foundation calls on the main thread, with the handler alive for the process.
-        autoreleasepool(|_| unsafe {
-            let Some(manager) = manager().as_ref() else { return false };
-            let _: () = msg_send![manager, setEventHandler: handler, andSelector: sel!(handleOpenDocumentsEvent:withReplyEvent:),
-                forEventClass: CORE, andEventID: OPEN_DOCS];
-            true
-        })
-    }
-
-    pub(super) fn remove_documents() {
-        if MainThreadMarker::new().is_none() { return; }
-        // SAFETY: Foundation calls on the main thread.
-        autoreleasepool(|_| unsafe {
-            if let Some(manager) = manager().as_ref() {
-                let _: () = msg_send![manager, removeEventHandlerForEventClass: CORE, andEventID: OPEN_DOCS];
             }
         })
     }

@@ -66,13 +66,12 @@ fn close_settings_dialogs(s: &mut State) -> Option<(&'static str, String)> {
     if s.simulator.as_ref().is_some_and(|simulator| simulator.expanded && simulator.running.is_some()) {
         return Some(("Kelvin quits when the simulation is done", "The simulator is still running.".into()));
     }
+    if let Some(unanswered) = ask_about_dialog_edits(s) {
+        return Some(("Answer the question, then quit again", unanswered.into()));
+    }
     if s.start_wizard.is_some() { s.start_wizard_cancel(); }
     s.setup = None;
     s.manager.prompt = None;
-    if s.rule_editor.is_some() {
-        s.close_rule_editor();
-        if s.rule_editor.is_some() { s.rule_editor = None; }
-    }
     if s.fields_table.is_some() { s.close_fields_table(); }
     if s.pin_table.is_some() { s.close_pin_table(); }
     if s.symbol_checker.is_some() { s.close_symbol_checker(); }
@@ -87,10 +86,6 @@ fn close_settings_dialogs(s: &mut State) -> Option<(&'static str, String)> {
     if s.database_settings.is_some() { s.close_database_settings(); }
     if s.syntax_help.is_some() { s.close_syntax_help(); }
     if s.image_converter.is_some() { s.close_image_converter(); }
-    if s.pcm.is_some() {
-        s.close_pcm();
-        if s.pcm.is_some() { s.pcm = None; }
-    }
     if s.remote_symbols.is_some() { s.close_remote_symbols(); }
     if s.check_job.is_some() { s.check_job_close(); }
     if s.render_job.is_some() { s.render_job_close(); }
@@ -102,14 +97,27 @@ fn close_settings_dialogs(s: &mut State) -> Option<(&'static str, String)> {
     s.edit_advanced_config = None;
     if s.bom_dialog.is_some() { s.close_bom_dialog(); }
     if s.sim_model_dialog.is_some() { s.close_sim_model_dialog(); }
-    if s.assign.is_some() {
-        s.fp_close();
-        if s.assign.is_some() { s.assign = None; }
-    }
     if s.footprint_viewer.is_some() { s.fpv_close(); }
     if s.symbol_viewer.is_some() { s.sv_close(); }
     if s.viewer3d.export_dialog.is_some() { s.close_export_dialog(); }
     if s.viewer3d.models_panel.is_some() { s.close_footprint_models(); }
+    None
+}
+
+fn ask_about_dialog_edits(s: &mut State) -> Option<&'static str> {
+    if s.rule_editor.is_some() {
+        s.close_rule_editor();
+        if s.rule_editor.is_some() { s.close_rule_editor(); }
+        if s.rule_editor.is_some() { return Some("The rule editor has unsaved changes."); }
+    }
+    if s.pcm.is_some() {
+        s.close_pcm();
+        if s.pcm.is_some() { return Some("The Plugin and Content Manager has changes that are not applied."); }
+    }
+    if s.assign.is_some() {
+        s.fp_close();
+        if s.assign.is_some() { return Some("Footprint assignment has changes that are not saved."); }
+    }
     None
 }
 
