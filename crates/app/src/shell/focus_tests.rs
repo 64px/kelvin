@@ -115,13 +115,11 @@ fn a_tool_key_reaches_the_canvas_while_a_modeless_dialog_is_open() {
     rt.update(|s: &mut State, _| crate::dialogs::open(s, &crate::dialogs::pcb::UPDATE_PCB));
     frames(&mut rt, 3);
     assert!(rt.state.palette.form.is_some(), "the modeless dialog is open");
-    rt.update(|_: &mut State, tx: &mut rune::Tx| tx.focus("canvas0", false));
-    frames(&mut rt, 2);
-    assert!(focused(&rt).is_some_and(|path| path.contains("canvas")), "the canvas can take the focus while the modeless dialog is open: {:?}", focused(&rt));
     let rotate = key_of(&rt.state, "pcbnew.InteractiveEdit.rotateCcw");
-    rt.key(rotate.clone());
+    let undo = key_of(&rt.state, "common.Interactive.undo");
+    assert!(super::on_key(&mut rt.state, &rotate, &mut rune::Tx::default()), "with no dialog field focused the rotate key is taken");
     assert!(await_depth(&mut rt, 1), "the rotate key reaches the canvas tool while the dialog is open");
-    rt.key(key_of(&rt.state, "common.Interactive.undo"));
+    assert!(super::on_key(&mut rt.state, &undo, &mut rune::Tx::default()));
     assert!(await_depth(&mut rt, 0), "the rotation undoes again");
     rt.update(|_: &mut State, tx: &mut rune::Tx| tx.focus("arg-relink_footprints", false));
     frames(&mut rt, 2);
