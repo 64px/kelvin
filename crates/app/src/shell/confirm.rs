@@ -311,6 +311,24 @@ pub fn is_ok(s: &mut State, message: &str, then: impl FnOnce(&mut State, bool) +
     );
 }
 
+pub fn engine_failed(s: &mut State, what: &str, message: &str) {
+    let body = format!("While running {what}, Kelvin failed: {message}. The design in memory may be damaged. Your files on disk are untouched, and the last recovery copy was kept.");
+    show(
+        s,
+        Dialog::new("Kelvin hit an internal error", &body, |s, a| match a.reply {
+            Reply::Ok => s.request_save_board(true),
+            Reply::Yes => s.reopen(),
+            Reply::No | Reply::Cancel => {}
+        })
+        .icon(Icon::Error)
+        .buttons(&[(Reply::Ok, "Save a Copy\u{2026}"), (Reply::Yes, "Reload from Disk"), (Reply::Cancel, "Keep Working")], Some(Reply::Ok)),
+    );
+}
+
+pub fn engine_lost(s: &mut State, message: &str) {
+    show(s, Dialog::new("Kelvin hit an internal error", message, |_, _| {}).icon(Icon::Error).buttons(&[(Reply::Ok, "Close")], Some(Reply::Ok)));
+}
+
 pub fn display_error(s: &mut State, text: &str) {
     show(s, Dialog::new("Error", text, |_, _| {}).icon(Icon::Error));
 }
@@ -871,6 +889,7 @@ pub fn scene(s: &mut State, kind: &str) {
             "<p>Applied design block layout to 1 of 2 group(s).</p><p>Skipped 1 selected item(s) that are not groups linked to a design block.</p><p>The following groups could not be processed:</p><ul><li><b>Left channel</b>: design block has no saved PCB layout</li><li><b>(unnamed group)</b>: group is empty</li></ul>",
         ),
         "select" => select_single_option(s, "Choose a layer", "Move the selection to:", &["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"], |_, _| {}),
+        "engine-failed" => engine_failed(s, "moving 3 items", "index out of bounds: the len is 3 but the index is 3"),
         "do-not-show" => show(
             s,
             Dialog::of_kind(Icon::Warning, "The footprint is locked. Move it anyway?", "", |_, _| {})
