@@ -62,6 +62,8 @@ S3a, the document each host operation can return:
 
 ## Open
 
+02:29: win-pc went offline (ssh, ping, tailscale). Told the orchestrator. Batch 1 runs by itself when it answers; the breaks follow as a second seat call (`git checkout` breaks, see the S3a, S4a tests). Lanes in flight (S3c, S3d, S4c) cannot run until then and may need sending back.
+
 Batch 1 first run (02:22): engine 24 passed; the v02 merge missed `ArgKind::Length` in `plugins/src/reference.rs` (fixed). Rerun queued as two seat calls: tests, scenes and checks first, then the breaks.
 S3c sent back once (ended its turn waiting for the seat). Its `visible` half drops to KiCad parity.
 
