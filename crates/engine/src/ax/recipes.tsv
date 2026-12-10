@@ -1,1 +1,4 @@
 rename net	change the name of a net on every sheet	net.rename
+what did i change	list what differs from the saved files or from a checkpoint	kelvin.changes()
+undo everything	take back every change of this session	do {undo: "all"}
+compare before and after	pictures of what changed	render {changes: true}

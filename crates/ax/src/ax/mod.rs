@@ -298,7 +298,7 @@ fn render_changes(engine: &Engine, out: Out) -> Result<Started, AxError> {
         let (mut images, mut shown) = (Vec::new(), Vec::new());
         for target in compared {
             let Compared::Both(pair) = target else { continue };
-            let (_, picture) = crate::diff::compare(&pair, |diff| (!diff.is_empty()).then_some(StripOptions { dark: false, crops: CHANGE_CROPS }))
+            let (_, picture) = crate::diff::compare(&pair, |diff| (!diff.is_empty()).then_some(StripOptions { dark: false, crops: CHANGE_CROPS, longest: Some(picture::MAX_SIZE) }))
                 .map_err(|error| out.error(&facade::diff_fault(error)))?;
             if let Some(picture) = picture {
                 images.push(picture.map_err(|failure| out.error(&AxError::new(Fault::Refused, None, format!("no GPU device for rendering: {failure}"), "kelvin.changes() lists the changes as text")))?);

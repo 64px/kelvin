@@ -47,17 +47,15 @@ fn schematic(engine: &Engine, checkpoint: Option<&Checkpoint>) -> Result<Option<
     if !root.is_file() {
         return Ok(Some(Compared::OneSided { kind: DocKind::Schematic, file: file_name(&root), absent: SAVED.to_owned() }));
     }
-    let unchanged = |checkpoint: &Checkpoint| (0..held.screens.len()).all(|index| checkpoint.texts().get(&DocId::Screen(index)).is_some_and(|text| *text == design.render(DocId::Screen(index))));
+    let after: Vec<(PathBuf, String)> = held.screens.iter().enumerate().map(|(index, screen)| (screen.file.clone(), design.render(DocId::Screen(index)))).collect();
+    let unchanged = |checkpoint: &Checkpoint| after.iter().enumerate().all(|(index, (_, now))| checkpoint.texts().get(&DocId::Screen(index)) == Some(now));
     if checkpoint.is_some_and(unchanged) {
         return Ok(None);
     }
-    let mut after: Vec<(PathBuf, String)> = Vec::new();
     let mut before: Vec<(PathBuf, String)> = Vec::new();
     let mut from_memory = false;
     for (index, screen) in held.screens.iter().enumerate() {
-        let doc = DocId::Screen(index);
-        after.push((screen.file.clone(), design.render(doc)));
-        match checkpoint.and_then(|checkpoint| checkpoint.texts().get(&doc)) {
+        match checkpoint.and_then(|checkpoint| checkpoint.texts().get(&DocId::Screen(index))) {
             Some(text) => {
                 from_memory = true;
                 before.push((screen.file.clone(), text.clone()));

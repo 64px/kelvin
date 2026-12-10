@@ -580,6 +580,20 @@ fn a_render_is_at_most_1000_pixels_on_its_long_side() {
 }
 
 #[test]
+fn a_change_picture_is_at_most_1000_pixels_on_its_long_side() {
+    let project = copied("ecc83", "change-picture", |board| board).with_file_name("ecc83-pp.kicad_pro");
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    let footprint = engine.design().pcb().footprints[0].uuid.to_string();
+    let edit = json!({ "calls": [{ "command": "item.move", "args": { "ids": [footprint], "dx": 3_000_000 } }] });
+    call(Some(&mut engine), &mut views, &docs, "edit", edit, Syntax::Mcp).unwrap();
+    let reply = call(Some(&mut engine), &mut views, &docs, "render", json!({ "changes": true }), Syntax::Mcp).unwrap();
+    let ((width, height), _) = decode_rgba(&reply.images[0]);
+    assert_eq!(width.max(height), 1000, "{width}x{height}");
+    let _ = std::fs::remove_dir_all(project.parent().unwrap());
+}
+
+#[test]
 fn a_render_box_refuses_nanometres_and_takes_lengths_with_their_unit() {
     let project = copied("pic_programmer", "render-box", |board| board);
     let mut engine = Engine::open(&project).unwrap();
