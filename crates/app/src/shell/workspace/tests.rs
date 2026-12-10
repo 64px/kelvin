@@ -863,6 +863,7 @@ fn a_press_in_the_3d_half_takes_focus_and_keeps_the_selection() {
     let at = (x + width / 2.0, y + height / 2.0);
     rt.pointer_move(at.0, at.1);
     rt.pointer_down(at.0, at.1);
+    rt.frame(121.1);
     rt.update(|s: &mut State, _| {
         assert_eq!(s.ui.view, View::Board3d);
         assert_eq!(s.selected, selected);
