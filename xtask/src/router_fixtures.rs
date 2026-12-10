@@ -505,12 +505,8 @@ mod tests {
         Engine::open(&path).expect("open the board")
     }
 
-    fn pad_abs(footprint: &kelvin_engine::pcb::footprint::Footprint, pad: &kelvin_engine::pcb::pad::Pad) -> (i64, i64) {
-        let angle = footprint.orient.0.to_radians();
-        let (cos, sin) = (angle.cos(), angle.sin());
-        let x = pad.pos.x as f64;
-        let y = pad.pos.y as f64;
-        ((footprint.pos.x as f64 + x * cos - y * sin).round() as i64, (footprint.pos.y as f64 + x * sin + y * cos).round() as i64)
+    fn pad_abs(pad: &kelvin_engine::pcb::pad::Pad) -> (i64, i64) {
+        (i64::from(pad.pos.x), i64::from(pad.pos.y))
     }
 
     fn orient(a: (i64, i64), b: (i64, i64), c: (i64, i64)) -> i128 {
@@ -528,7 +524,7 @@ mod tests {
         for footprint in &board.footprints {
             for pad in &footprint.pads {
                 if pad.net > 0 {
-                    by_net.entry(pad.net).or_default().push(pad_abs(footprint, pad));
+                    by_net.entry(pad.net).or_default().push(pad_abs(pad));
                 }
             }
         }
