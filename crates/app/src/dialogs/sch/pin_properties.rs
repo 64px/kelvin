@@ -6,7 +6,7 @@ use kelvin_engine::sch::{pin_shape_token, pin_type_token};
 use kelvin_engine::sch::lib_symbol::{LibItem, Pin};
 use serde_json::{Value, json};
 
-use crate::dialogs::{Control, Dialog, Values, no_check, no_close, title_key};
+use crate::dialogs::{Control, Dialog, Values, no_check, no_close, title_key, subject_line};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
 use crate::shell::palette::form_alternates::{AlternatesDraft, Alternate, SECTION, sync_from_fields};
@@ -111,6 +111,7 @@ fn load(s: &State, form: &mut Form) {
     let editor = &s.symbol_editor;
     let unit = if pin.unit == 0 { editor.unit } else { pin.unit };
     let body_style = if pin.body_style == 0 { editor.body_style } else { pin.body_style };
+    form.subject = subject_line([&format!("Pin {}", pin.number), &pin.name, &symbol]);
     form.pool = vec![library, symbol, unit.to_string(), body_style.to_string()];
     form.fill("name", &pin.name);
     form.fill("number", &pin.number);

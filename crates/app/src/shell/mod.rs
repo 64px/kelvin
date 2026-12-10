@@ -1,6 +1,8 @@
 #[path = "../drawing_sheet_editor/mod.rs"]
 pub(crate) mod drawing_sheet_editor;
 mod export;
+pub(crate) mod dialog_shell;
+pub(crate) mod parts;
 pub(crate) mod board_files;
 mod background_jobs;
 mod board_outputs;
@@ -86,7 +88,6 @@ mod export_frame_tests;
 mod contrast_tests;
 #[cfg(test)]
 mod dialog_tests;
-#[cfg(test)]
 #[cfg(test)]
 mod page_settings_tests;
 #[cfg(all(test, windows))]
@@ -3328,7 +3329,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(s.bom_dialog.as_ref().map(|d| crate::bom_dialog::view(s, d, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
         .children(s.sim_model_dialog.as_ref().map(|d| crate::sim_model_dialog::view(s, d, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
         .children(s.start_wizard.as_ref().map(|p| crate::start_wizard::view(s, p, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
-        .children(confirm::view(s))
+        .children(confirm::view(s, cx.layout_size("shell").unwrap_or([1280.0, window_h])))
         .children(crate::report_dialog::view(s))
         .children(s.ui.control_states.then(|| states_scene::view(s)))
         .children(crate::intro::view(s, cx.is_reduced_motion()))

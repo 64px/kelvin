@@ -139,7 +139,7 @@ fn table_panel(table: &Table, c: &Colors) -> El {
         .children(table.rows.iter().enumerate().map(|(at, row)| cells([&row[0], &row[1], &row[2], &row[3]], false).key(format!("details-table-row-{at}"))))
 }
 
-pub(super) fn report_panel(form: &Form, room: f32, c: &Colors) -> Option<El> {
+pub(super) fn report_panel(form: &Form, c: &Colors) -> Option<El> {
     if let Some(details) = form.details.as_deref() {
         return Some(details_panel(details, c));
     }
@@ -150,11 +150,16 @@ pub(super) fn report_panel(form: &Form, room: f32, c: &Colors) -> Option<El> {
         return Some(col().px(12.0).py(crate::theme::step::S2H).gap(crate::theme::step::S1H).child(text(title).font(ty::LABEL_STRONG).color(c.ink)).child(well));
     }
     let title = form.dialog.map(|d| d.report).filter(|title| !title.is_empty())?;
+    let section = col().px(12.0).pt(8.0).pb(crate::theme::step::S2H).gap(crate::theme::step::S1H).border_sides([0.5, 0.0, 0.0, 0.0], c.rule);
+    let summary = form.summary.as_ref().map(|line| text(line.clone()).key("report-summary").font(ty::LABEL_STRONG).color(c.ink).wrap().w_full());
+    if form.messages.is_empty() {
+        let idle = form.dialog.map_or("", |d| d.idle);
+        let sentence = if idle.is_empty() { "Nothing to report." } else { idle };
+        return Some(section.child(text(title).font(ty::LABEL_STRONG).color(c.ink)).children(summary).child(text(sentence).key("report-empty").font(ty::LABEL).color(c.ink_muted).wrap().w_full()));
+    }
     let shown = shown_messages(form);
-    let shown_count = if form.messages.is_empty() { shown.len().max(IDLE_ROWS) } else { shown.len() };
-    let lines: Vec<El> = if form.messages.is_empty() {
-        vec![text(form.dialog.map_or("", |d| d.idle)).font(ty::LABEL).color(c.ink_muted).wrap().w_full()]
-    } else {
+    let shown_count = shown.len();
+    let lines: Vec<El> = {
         shown
             .into_iter()
             .map(|(severity, message)| {
@@ -194,10 +199,9 @@ pub(super) fn report_panel(form: &Form, room: f32, c: &Colors) -> Option<El> {
             .collect()
     };
     let well = col().key("arg-messages").w_full().px(crate::theme::step::S2H).py(WELL_PAD).gap(WELL_GAP).fill(c.well).radius(radius::ROW).border(0.5, c.edge).scroll(rune::ScrollSpec { stick_bottom: false }).role("log").label(title).children(lines);
-    let well = well.h(well_height(shown_count, room));
-    let summary = form.summary.as_ref().map(|line| text(line.clone()).key("report-summary").font(ty::LABEL_STRONG).color(c.ink).wrap().w_full());
-    let head = row().gap(crate::theme::step::S1H).items_center().child(text(title).font(ty::LABEL_STRONG).color(c.ink)).child(spacer()).children(form.pool.is_empty().then(|| row().gap(crate::theme::step::S1H).children(filters(form).iter().enumerate().map(|(index, (name, _))| filter_chip(form, index, name, c)))));
-    Some(col().px(12.0).pt(8.0).pb(crate::theme::step::S2H).gap(crate::theme::step::S1H).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(head).children(summary).child(well))
+    let well = well.h(well_height(shown_count));
+    let head = row().gap(crate::theme::step::S1H).items_center().child(text(title).font(ty::LABEL_STRONG).color(c.ink)).child(spacer()).children(form.pool.is_empty().then(|| row().gap(crate::theme::step::S1H).children(filters(form).iter().enumerate().filter_map(|(index, (name, _))| filter_chip(form, index, name, c)))));
+    Some(section.child(head).children(summary).child(well))
 }
 
 pub(super) fn summary_line(command: &str, output: &serde_json::Value, dry_run: bool) -> Option<String> {
@@ -228,11 +232,8 @@ pub(super) fn summary_line(command: &str, output: &serde_json::Value, dry_run: b
     }
 }
 
-const IDLE_ROWS: usize = 6;
-
-fn well_height(count: usize, room: f32) -> f32 {
-    let fits = ((room * WELL_SHARE - 2.0 * WELL_PAD + WELL_GAP) / (WELL_ROW + WELL_GAP)) as usize;
-    let rows = count.clamp(WELL_ROWS as usize, fits.max(WELL_ROWS as usize)) as f32;
+fn well_height(count: usize) -> f32 {
+    let rows = count.clamp(WELL_ROWS as usize, WELL_MOST) as f32;
     WELL_PAD * 2.0 + rows * WELL_ROW + (rows - 1.0) * WELL_GAP
 }
 
@@ -268,12 +269,15 @@ pub(in crate::shell) fn shown_messages(form: &Form) -> Vec<&(String, String)> {
     shown
 }
 
-fn filter_chip(form: &Form, index: usize, name: &'static str, c: &Colors) -> El {
+fn filter_chip(form: &Form, index: usize, name: &'static str, c: &Colors) -> Option<El> {
     let kind = filters(form)[index].1;
     let count = form.messages.iter().filter(|(severity, message)| in_filter(form, kind, severity, message)).count();
+    if count == 0 && !kind.is_empty() {
+        return None;
+    }
     let on = form.filter == index;
     let label = format!("{name} {count}");
-    row().key(format!("report-filter-{index}"))
+    Some(row().key(format!("report-filter-{index}"))
         .h(24.0)
         .px(crate::theme::step::S2H)
         .items_center()
@@ -291,7 +295,7 @@ fn filter_chip(form: &Form, index: usize, name: &'static str, c: &Colors) -> El 
             if let Some(form) = s.palette.form.as_mut() {
                 form.filter = index;
             }
-        })
+        }))
 }
 
 pub(super) fn report_line(form: &Form) -> String {
@@ -322,34 +326,56 @@ const WELL_ROWS: f32 = 4.0;
 const WELL_PAD: f32 = 4.0;
 const WELL_GAP: f32 = 4.0;
 const WELL_ROW: f32 = 16.0;
-const WELL_SHARE: f32 = 0.3;
+const WELL_MOST: usize = 10;
+
+fn noun(kinds: &[&str], count: usize) -> String {
+    match kinds {
+        ["settings"] => "settings".to_owned(),
+        [kind] if !kind.contains('_') => format!("{kind}{}", if count == 1 { "" } else { "s" }),
+        _ => format!("item{}", if count == 1 { "" } else { "s" }),
+    }
+}
 
 pub(super) fn summary(diff: &Diff, changed: Option<usize>) -> String {
     match changed {
-        Some(0) => return "No reference changes.".into(),
-        Some(n) => return format!("{n} {} changed", if n == 1 { "symbol" } else { "symbols" }),
+        Some(0) => return "No reference would change.".into(),
+        Some(n) => return format!("Will change {n} {}", if n == 1 { "symbol" } else { "symbols" }),
         None => {}
     }
-    let (added, removed, modified) = (diff.added.len(), diff.removed.len(), diff.modified.len());
-    if added + removed + modified == 0 {
-        return "No changes.".into();
-    }
-    let parts: Vec<String> = [(added, "added"), (removed, "removed"), (modified, "changed")]
+    let sets = [("add", &diff.added), ("remove", &diff.removed), ("change", &diff.modified)];
+    let parts: Vec<String> = sets
         .into_iter()
-        .filter(|(n, _)| *n > 0)
-        .map(|(n, verb)| format!("{n} {verb}"))
+        .filter(|(_, items)| !items.is_empty())
+        .enumerate()
+        .map(|(at, (verb, items))| {
+            let mut kinds: Vec<&str> = items.iter().map(|item| item.kind).collect();
+            kinds.sort_unstable();
+            kinds.dedup();
+            let count = items.len();
+            if at == 0 { format!("{verb} {count} {}", noun(&kinds, count)) } else { format!("{verb} {count}") }
+        })
         .collect();
-    let mut kinds: Vec<&str> = diff.added.iter().chain(&diff.removed).chain(&diff.modified).map(|c| c.kind).collect();
-    kinds.dedup();
-    let kinds = if kinds.len() <= 3 { format!(" \u{b7} {}", kinds.join(", ")) } else { String::new() };
-    format!("{}{kinds}", parts.join(", "))
+    if parts.is_empty() { "Nothing would change.".into() } else { format!("Will {}", parts.join(", ")) }
 }
 
 #[cfg(test)]
 mod summary_tests {
     use serde_json::json;
 
-    use super::summary_line;
+    use kelvin_engine::core::{Diff, ItemChange};
+
+    use super::{summary, summary_line};
+
+    #[test]
+    fn a_dry_run_is_counted_in_the_future_tense() {
+        let item = |kind: &'static str| ItemChange { document: "board".to_owned(), id: "1".to_owned(), kind };
+        let diff = |added: &[&'static str], modified: &[&'static str]| Diff { added: added.iter().map(|kind| item(kind)).collect(), removed: Vec::new(), modified: modified.iter().map(|kind| item(kind)).collect() };
+        assert_eq!(summary(&diff(&[], &["footprint", "footprint"]), None), "Will change 2 footprints");
+        assert_eq!(summary(&diff(&["track", "via", "track"], &["pad", "zone"]), None), "Will add 3 items, change 2");
+        assert_eq!(summary(&diff(&["gr_line"], &[]), None), "Will add 1 item");
+        assert_eq!(summary(&Diff::default(), None), "Nothing would change.");
+        assert_eq!(summary(&Diff::default(), Some(1)), "Will change 1 symbol");
+    }
 
     #[test]
     fn annotate_says_what_changed_or_that_nothing_did() {

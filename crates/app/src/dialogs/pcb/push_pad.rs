@@ -3,7 +3,8 @@
 use kelvin_engine::core::{ArgDef, ArgKind};
 use serde_json::json;
 
-use crate::dialogs::{Control, Dialog, Values, no_check, no_close, no_load, title_key, unchanged};
+use crate::dialogs::{Control, Dialog, Values, no_check, no_close, subject_line, title_key, unchanged};
+use crate::shell::State;
 use crate::shell::palette::form::Form;
 
 static CONTROLS: [Control; 4] = [
@@ -30,9 +31,15 @@ pub static PUSH_PAD: Dialog = Dialog {
     default: None,
     modeless: false,
     selection: true,
-    load: no_load,
+    load,
     closed: no_close,
 };
+
+fn load(s: &State, form: &mut Form) {
+    let Some(footprint) = s.footprint_editor.board.as_ref().and_then(|board| board.footprints.first()) else { return };
+    let Some(pad) = footprint.pads.iter().find(|pad| form.ids.first().is_some_and(|id| *id == pad.uuid.to_string())) else { return };
+    form.subject = subject_line([&format!("Pad {}", pad.number), &footprint.fpid.item]);
+}
 
 fn args(values: &Values, form: &Form) -> Values {
     let mut args = values.clone();

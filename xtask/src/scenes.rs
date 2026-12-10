@@ -311,6 +311,34 @@ fn tree_texts(path: &Path) -> Option<Vec<String>> {
     Some(out)
 }
 
+fn named_dialogs(value: &serde_json::Value) -> usize {
+    match value {
+        serde_json::Value::Object(map) => {
+            let dialog = matches!(map.get("role").and_then(|role| role.as_str()), Some("dialog" | "alertdialog"));
+            let named = map.get("name").and_then(|name| name.as_str()).is_some_and(|name| !name.is_empty());
+            usize::from(dialog && named) + map.values().map(named_dialogs).sum::<usize>()
+        }
+        serde_json::Value::Array(items) => items.iter().map(named_dialogs).sum(),
+        _ => 0,
+    }
+}
+
+fn dialog_count(path: &Path) -> Option<usize> {
+    let text = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str(&text).ok().map(|value| named_dialogs(&value))
+}
+
+fn parse_two_dialogs(text: &str) -> Result<BTreeSet<String>, String> {
+    let mut listed = BTreeSet::new();
+    for (index, line) in text.lines().enumerate().filter(|(_, line)| !line.is_empty() && !line.starts_with('#')) {
+        let Some((scene, _)) = line.split_once('\t').filter(|(scene, package)| !scene.is_empty() && !package.is_empty()) else {
+            return Err(format!("scene-two-dialogs.txt:{}: wants a scene and the package that removes the line", index + 1));
+        };
+        listed.insert(scene.to_owned());
+    }
+    Ok(listed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,6 +366,16 @@ mod tests {
             region_difference(&first, &first, 4, 4, [0.0, 0.0, 1.0, 1.0]),
             0.0
         );
+    }
+
+    #[test]
+    fn two_open_dialogs_are_counted_and_the_unnamed_scrim_is_not() {
+        let tree = serde_json::json!({"role": "window", "children": [
+            {"role": "dialog", "children": [{"role": "dialog", "name": "Preferences", "children": [
+                {"role": "dialog", "children": [{"role": "alertdialog", "name": "Confirm"}]}
+            ]}]}
+        ]});
+        assert_eq!(named_dialogs(&tree), 2);
     }
 
     #[test]

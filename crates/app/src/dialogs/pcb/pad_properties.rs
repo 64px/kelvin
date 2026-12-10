@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 use super::pad_primitives;
 use super::track_via_properties::{PADSTACK_MODES, layer_of_label, mode_of, set_edit_layers};
 use super::{ANGLE, LENGTH};
-use crate::dialogs::{Control, Dialog, Picker, Values, no_close, text};
+use crate::dialogs::{Control, Dialog, Picker, Values, no_close, text, subject_line};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
 
@@ -397,6 +397,11 @@ fn load(s: &State, form: &mut Form) {
     });
     form.fill("number", &pad.number);
     let net = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| usize::try_from(pad.net).ok().and_then(|code| board.nets.get(code)));
+    let side = match copper.ui_order().as_slice() {
+        [one] => one.name(),
+        _ => String::new(),
+    };
+    form.subject = subject_line([&format!("Pad {}", pad.number), net.map_or("", String::as_str), &side]);
     form.fill("net", net.map_or("", String::as_str));
     form.fill_length("x", i64::from(pad.pos.x));
     form.fill_length("y", i64::from(pad.pos.y));

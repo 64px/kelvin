@@ -26,8 +26,7 @@ use crate::theme::{Colors, motion, radius, space, text as ty};
 
 pub use enable::disabled;
 
-const WIDTH: f32 = 600.0;
-const DIALOG_CHROME_H: f32 = 140.0;
+pub(super) const WIDTH: f32 = 600.0;
 const ITEM_H: f32 = space::CONTROL;
 const GROUP_H: f32 = space::ROW_H;
 const RECENT: usize = 5;
@@ -80,6 +79,7 @@ pub struct Session {
     Window pub recent_lengths: std::collections::HashMap<&'static str, Vec<i32>>,
     Window pub hotkeys: Option<super::keymap::editor::Editor>,
     Window pub about: Option<about::About>,
+    Window pub more: bool,
     Window pub menu: Option<menu::Menu>,
     Window pub alt_down: Option<i64>,
     Window pub dialogs: Option<std::collections::HashMap<String, crate::dialogs::Values>>,
@@ -782,63 +782,62 @@ fn frame(s: &State, results: El, empty: Option<El>, selected: Option<&Hit>) -> E
 
 pub const DIALOG_TOP: f32 = 0.08;
 
+pub(super) fn dismiss(s: &mut State) {
+    if let Some(editor) = s.palette.hotkeys.as_mut().filter(|e| e.conflict.is_some() || e.capture.is_some()) {
+        editor.reject_conflict();
+        editor.capture = None;
+        return;
+    }
+    s.palette.more = false;
+    if s.palette.about.take().is_some() {
+        s.ui.palette_open = false;
+    } else if s.palette.hotkeys.take().is_some() {
+        s.ui.palette_open = false;
+    } else if s.palette.form.is_some() {
+        form::close(s);
+    } else {
+        s.ui.palette_open = false;
+    }
+}
+
 pub fn view(s: &State, window_h: f32) -> El {
     let c = &s.theme.c;
-    let window_w = rune::memo::layout_size("shell").map_or(1440.0, |[w, _]| w);
-    let (body, label, width, top) = match (&s.palette.hotkeys, &s.palette.form) {
-        _ if s.palette.about.is_some() => (s.palette.about.as_ref().map_or_else(el, |about| about::view(s, about)), "About", about::WIDTH, None),
-        (Some(editor), _) => (hotkeys::view(s, editor, window_h), "Hotkeys", hotkeys::WIDTH, None),
-        (None, Some(form)) if form.dialog.is_some() || form.export.is_some() => {
-            (form::view(s, form, window_h - 2.0 * space::EDGE - DIALOG_CHROME_H), s.tr(form.dialog.map_or(form.title, |d| d.title)), WIDTH, None)
-        }
-        (None, Some(form)) => {
-            let top = (window_h * 0.12).max(window_h * 0.5 - 220.0);
-            (form::view(s, form, window_h - top - DIALOG_CHROME_H), s.tr(form.title), WIDTH, Some(top))
-        }
-        (None, None) => (list(s), "Command palette", WIDTH, Some((window_h * 0.12).max(window_h * 0.5 - 220.0))),
-    };
-    let listed = s.palette.form.is_none() && s.palette.hotkeys.is_none() && s.palette.about.is_none();
+    let window = [rune::memo::layout_size("shell").map_or(1440.0, |[w, _]| w), window_h];
+    let top = (window_h * 0.12).max(window_h * 0.5 - 220.0);
+    if let Some(about) = &s.palette.about {
+        return about::view(s, about, window);
+    }
+    if let Some(editor) = &s.palette.hotkeys {
+        return hotkeys::view(s, editor, window);
+    }
+    if let Some(form) = &s.palette.form {
+        let top = (form.dialog.is_none() && form.export.is_none()).then_some(top);
+        return form::view(s, form, window, top);
+    }
     let sheet = col()
         .key("palette")
-        .w(width)
-        .max_w(window_w - 2.0 * space::EDGE)
+        .w(WIDTH)
+        .max_w(window[0] - 2.0 * space::EDGE)
         .max_h(window_h - 2.0 * space::EDGE)
-        .padding(if listed { radius::SHEET_INSET } else { 0.0 })
+        .padding(radius::SHEET_INSET)
         .fill(c.raised)
         .radius(radius::SHEET)
         .border(0.5, c.edge)
         .shadow(24.0, 64.0, c.shadow)
         .clip_rounded(radius::SHEET)
         .role("dialog")
-        .label(label)
+        .label("Command palette")
         .transition(motion::at_once())
-        .child(body);
+        .child(list(s));
     el().key("palette-scrim")
         .transition(motion::at_once())
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .fill(c.scrim)
         .modal_tx(true, |s: &mut State, tx| {
             tx.instant();
-            if let Some(editor) = s.palette.hotkeys.as_mut().filter(|e| e.conflict.is_some() || e.capture.is_some()) {
-                editor.reject_conflict();
-                editor.capture = None;
-                return;
-            }
-            if s.palette.about.take().is_some() {
-                s.ui.palette_open = false;
-            } else if s.palette.hotkeys.take().is_some() {
-                s.ui.palette_open = false;
-            } else if s.palette.form.is_some() {
-                form::close(s);
-            } else {
-                s.ui.palette_open = false;
-            }
+            dismiss(s);
         })
-        .on_wheel(|s: &mut State, e: rune::WheelEvent, tx: &mut rune::Tx| s.palette.form.is_some() && super::stage::wheel_under_dialog(s, &e, tx))
-        .child(match top {
-            Some(top) => el().w_full().pt(top).justify_center().items_start().child(sheet),
-            None => el().w_full().h_full().center().child(sheet),
-        })
+        .child(el().w_full().pt(top).justify_center().items_start().child(sheet))
 }
 
 pub mod scenes;
