@@ -822,6 +822,7 @@ Produce PCB")),
             engine.design().footprint(doc).drawings.iter().find_map(|drawing| if let kelvin_engine::pcb::item::Drawing::Table(table) = drawing { Some(table.uuid) } else { None })
         });
         s.set_selection(table.into_iter().collect());
+        s.zoom_to_selection(false);
     }),
     ("page-settings-schematic", |s| {
         s.set_view(View::Schematic);

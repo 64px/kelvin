@@ -248,11 +248,11 @@ fn title(s: &State, sel: &Selection, c: &Colors) -> El {
         .items_center()
         .child(
             col().min_w(0.0)
-                .shrink()
-                .child(row().gap(8.0).items_center().child(text(sel.reference.clone()).font(ty::BODY_STRONG).color(c.ink).truncate()).child(text(sel.kind.clone()).font(ty::LABEL).color(c.ink_muted)))
-                .children((!sel.value.is_empty()).then(|| text(sel.value.clone()).font(ty::LABEL).color(c.ink_muted).truncate())),
+                .child(text(sel.reference.clone()).font(ty::BODY_STRONG).color(c.ink).max_lines(1).truncate().help_when_truncated(sel.reference.clone()))
+                .children((!sel.value.is_empty()).then(|| text(sel.value.clone()).font(ty::LABEL).color(c.ink_muted).max_lines(1).truncate().help_when_truncated(sel.value.clone()))),
         )
         .child(spacer())
+        .child(text(sel.kind.clone()).font(ty::LABEL).color(c.ink_muted).max_lines(1).truncate())
         .child(
             icon_button(c, "inspector-hide".into(), &icons::PANEL_HIDE, space::ROW_H, false)
                 .label("Hide Inspector")

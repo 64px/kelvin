@@ -45,6 +45,13 @@ pub fn board_overlay(s: &State, d: &Draw, mut out: Vec<El>) -> Vec<El> {
         }
     }
     out.push(canvas(shape).key("draw").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
+    if let Some(start) = d.points.first() {
+        let cursor_start = to_screen(*start);
+        let table_origin = to_screen(d.end);
+        out.push(draw_marks::start_mark(s, table_origin));
+        out.push(draw_marks::value_pill(s, "Cursor start".to_owned(), [cursor_start[0] + 10.0, cursor_start[1] - 26.0]));
+        out.push(draw_marks::value_pill(s, "Table origin".to_owned(), [table_origin[0] + 10.0, table_origin[1] - 26.0]));
+    }
     out
 }
 
@@ -72,6 +79,10 @@ pub fn overlay(s: &State, d: &Draw, mut out: Vec<El>) -> Vec<El> {
         let wide = dimension_label("", f64::from((d.end.x - first.x).abs()), units(s), true);
         let tall = dimension_label("", f64::from((d.end.y - first.y).abs()), units(s), true);
         let at = to_screen(d.end);
+        let origin = to_screen(*first);
+        out.push(draw_marks::start_mark(s, origin));
+        out.push(draw_marks::value_pill(s, "Table origin".to_owned(), [origin[0] + 10.0, origin[1] - 26.0]));
+        out.push(draw_marks::value_pill(s, "Cursor start".to_owned(), [at[0] + 10.0, at[1] - 26.0]));
         out.push(draw_marks::value_pill(s, format!("{wide} \u{d7} {tall} \u{b7} {name}"), [at[0] + 10.0, at[1] + 10.0]));
     }
     out
