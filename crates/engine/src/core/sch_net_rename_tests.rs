@@ -170,11 +170,8 @@ fn a_rename_onto_an_existing_net_is_refused_and_merge_joins_them() {
 fn a_power_symbol_with_a_fixed_library_value_is_left_and_listed() {
     let mut engine = project("power");
     let before = netlist(&engine);
-    assert!(before.contains("+3V3"), "the power net before:\n{before}");
-    let tree = engine.query("schematic.net_navigator", &json!({})).unwrap();
-    let names: Vec<String> = tree["nets"].as_array().unwrap().iter().map(|net| net["name"].as_str().unwrap().to_string()).collect();
-    let power_name = names.iter().find(|name| name.contains("3V3")).cloned().unwrap_or_else(|| panic!("power net names: {names:?}"));
-    let reply = rename(&mut engine, json!({ "from": power_name, "to": "+5V" })).expect("the rename runs");
+    assert!(before.contains("(name \"+3V3\")"), "the power net before:\n{before}");
+    let reply = rename(&mut engine, json!({ "from": "+3V3", "to": "+5V" })).expect("the rename runs");
     let left = reply["left_undone"].as_array().unwrap();
     assert_eq!(left.len(), 1, "one item left: {reply}");
     assert_eq!(left[0]["kind"], "power_symbol");
@@ -183,8 +180,8 @@ fn a_power_symbol_with_a_fixed_library_value_is_left_and_listed() {
     let changed = reply["changed"].as_array().unwrap();
     assert!(changed.iter().any(|row| row["kind"] == "power_symbol" && row["id"] == id(0x30)), "the +3V3 symbol changed: {reply}");
     let after = netlist(&engine);
-    assert!(after.contains("+5V"), "the power net after:\n{after}");
-    assert!(!after.contains("+3V3"), "the old power name is gone:\n{after}");
+    assert!(after.contains("(name \"+5V\")"), "the power net after:\n{after}");
+    assert!(!after.contains("(name \"+3V3\")"), "the old power name is gone:\n{after}");
 }
 
 #[test]
