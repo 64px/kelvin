@@ -181,11 +181,12 @@ fn foot(s: &State, footer: Footer, width: f32, layer: &mut Vec<El>) -> El {
     let fixed = cancel.map(|(label, _)| label).into_iter().chain(match &primary {
         Primary::Ready { label, .. } | Primary::Risky { label, .. } | Primary::Blocked { label, .. } => Some(label.as_str()),
         Primary::None => None,
-    });
-    let collapse = extra.len() > MAX_EXTRA || extra.len() == MAX_EXTRA && !words.is_empty() && crowded(width, extra.iter().map(|action| action.label.as_str()).chain(fixed));
-    let line = sentence(words, color);
-    let bar = bar.child(if notice.is_some() { line.role("status") } else { line });
+    }).collect::<Vec<_>>();
+    let collapse = extra.len() > MAX_EXTRA || extra.len() == MAX_EXTRA && !words.is_empty() && crowded(width, extra.iter().map(|action| action.label.as_str()).chain(fixed.iter().copied()));
     let (dangerous, routine): (Vec<Action>, Vec<Action>) = extra.into_iter().partition(|action| action.danger);
+    let no_room = !dangerous.is_empty() && notice.is_none() && crowded(width, dangerous.iter().map(|action| action.label.as_str()).chain(["More"]).chain(fixed.iter().copied()));
+    let line = if no_room { spacer() } else { sentence(words, color) };
+    let bar = bar.child(if notice.is_some() { line.role("status") } else { line });
     let bar = {
         let rendered = |action: Action| {
             let press = action.press;

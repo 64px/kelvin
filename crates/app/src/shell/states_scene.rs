@@ -157,7 +157,7 @@ fn field_cell(k: &Kit, c: &Colors, column: usize) -> Option<El> {
         ),
         6 => {
             let value = el().grow(1.0).child(text("1.27").font(ty::FIGURE).color(c.ink));
-            let field = row().w(FIELD_W).h(space::ROW_H).px(space::ROW_PAD).items_center().radius(radius::ROW).border(0.5, c.edge).child(value);
+            let field = row().w(FIELD_W).h(space::CONTROL).px(space::ROW_PAD).items_center().radius(radius::ROW).border(0.5, c.edge).child(value);
             Some(field_state(field, c, FieldState::Edited))
         }
         _ => {

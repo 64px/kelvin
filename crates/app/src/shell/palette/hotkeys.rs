@@ -329,6 +329,8 @@ fn conflict(e: &Editor, t: &crate::theme::Theme) -> Option<El> {
     let conflict = e.conflict.as_ref()?;
     Some(
         row().key("hotkey-conflict")
+            .w_full()
+            .min_w(0.0)
             .gap(12.0)
             .padding(12.0)
             .items_center()
