@@ -34,6 +34,8 @@ pub fn run(args: &[&str]) -> ExitCode {
     zero_faults(&root, ellipsis_faults, "write the ellipsis character", &mut problems);
     zero_faults(&root, dialog_faults, "use space::DIALOG_HEADER_H or space::DIALOG_FOOTER_H", &mut problems);
     dialog_frame_faults(&root, &mut problems);
+    zero_faults(&root, disabled_opacity_faults, "use shell::chrome::disabled_with: the ink at 45 percent, with no fill", &mut problems);
+    muted_value_faults(&root, &mut problems);
     glyph_faults(&root, &mut problems);
     zero_faults(&root, motion_faults, "use a token of crate::theme::motion", &mut problems);
     hover_faults(&root, &mut problems);
@@ -318,6 +320,84 @@ fn presses_at_top_level(chain: &str) -> bool {
         }
     }
     false
+}
+
+fn disabled_opacity_faults(line: &str) -> Vec<&'static str> {
+    let mut found = Vec::new();
+    let mut from = 0;
+    while let Some(at) = line[from..].find(".opacity(") {
+        let rest = line[from + at + ".opacity(".len()..].trim_start();
+        let number: String = rest.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+        if number.parse::<f32>().is_ok_and(|value| value < 0.6) {
+            found.push("a control dimmed by a literal opacity under 0.6");
+        }
+        from += at + ".opacity(".len();
+    }
+    found
+}
+
+const MUTED_VALUE_BUDGET: usize = 35;
+
+fn text_shows_a_number(chain: &str) -> bool {
+    let Some(at) = chain.find("text(") else { return false };
+    let rest = &chain[at..];
+    let mut depth = 0i32;
+    for (i, ch) in rest.char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return rest[..i].contains(".to_string()");
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+fn muted_value_faults(root: &Path, problems: &mut Vec<String>) {
+    let mut files = Vec::new();
+    sources(root, &mut files);
+    let mut hits: Vec<String> = Vec::new();
+    for file in files {
+        let text = std::fs::read_to_string(&file).expect("a source file reads");
+        let code = text.split("#[cfg(test)]").next().unwrap_or(&text);
+        for (at, _) in code.match_indices("ink_muted") {
+            let Some(start) = code[..at].rfind(".color(") else { continue };
+            if code[start..at].contains(';') {
+                continue;
+            }
+            let mut depth = 0i32;
+            let mut inside = false;
+            for (i, ch) in code[start..].char_indices() {
+                match ch {
+                    '(' => depth += 1,
+                    ')' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+                if start + i == at {
+                    inside = depth >= 1;
+                }
+            }
+            if !inside {
+                continue;
+            }
+            let chain = chain_around(code, start);
+            if chain.contains("text(format!") || text_shows_a_number(chain) {
+                hits.push(format!("{}:{}: a value, count or result in ink_muted; values are full ink", file.strip_prefix(root).unwrap_or(&file).display(), code[..at].matches('\n').count() + 1));
+            }
+        }
+    }
+    if hits.len() > MUTED_VALUE_BUDGET {
+        problems.push(format!("{} values in ink_muted, {MUTED_VALUE_BUDGET} allowed; the last ones:\n{}", hits.len(), hits.iter().rev().take(5).cloned().collect::<Vec<_>>().join("\n")));
+    }
 }
 
 fn hover_faults(root: &Path, problems: &mut Vec<String>) {

@@ -136,7 +136,7 @@ fn mark_cell(t: &PinTable, shown_row: usize) -> El {
 }
 
 fn count_cell(t: &PinTable, shown_row: usize, c: &Colors) -> El {
-    row().w(COUNT_W).shrink().h(ROW_H - 2.0).px(space::ROW_PAD).items_center().child(text(t.layout[shown_row].len().to_string()).font(ty::FIGURE).color(c.ink_muted))
+    row().w(COUNT_W).shrink().h(ROW_H - 2.0).px(space::ROW_PAD).items_center().child(text(t.layout[shown_row].len().to_string()).font(ty::FIGURE).color(c.ink))
 }
 
 fn grid_row(s: &State, shown_row: usize) -> El {

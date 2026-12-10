@@ -717,7 +717,7 @@ fn rows(s: &State, chooser: &Chooser) -> El {
                 (false, true) => "pin",
                 (false, false) => "pins",
             };
-            el().w(56.0).justify_end().child(text(format!("{} {noun}", hit.pins)).font(ty::FIGURE).color(c.ink_muted))
+            el().w(56.0).justify_end().child(text(format!("{} {noun}", hit.pins)).font(ty::FIGURE).color(c.ink))
         });
         base.pl(if member || chooser.grouped() { 28.0 } else { 8.0 })
             .children(lead)
@@ -951,7 +951,7 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
     let loaded = chooser.symbols().then(|| {
         let digits = s.engine.as_ref().map_or(0, |engine| engine.libraries().loaded_symbol_count()).to_string();
         let grouped: Vec<&str> = digits.as_bytes().rchunks(3).rev().map(|group| std::str::from_utf8(group).unwrap_or_default()).collect();
-        text(format!("{} symbols", grouped.join(","))).font(ty::FIGURE).color(c.ink_muted)
+        text(format!("{} symbols", grouped.join(","))).font(ty::FIGURE).color(c.ink)
     });
     let field = row().h(space::CONTROL).px(8.0).gap(8.0).items_center().radius(radius::ROW).fill(c.well).child(icon(&glyphs::SEARCH, 14.0).color(c.ink_muted)).child(input);
     let sheet = col()

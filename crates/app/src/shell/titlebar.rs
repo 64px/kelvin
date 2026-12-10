@@ -1,6 +1,6 @@
 use rune::{Color, Cursor, Cx, El, el, icon, row, text};
 
-use super::chrome::icon_button;
+use super::chrome::{disabled_with, icon_button};
 use super::frame::{BAR_H, Frame};
 use super::keymap::{Action, alt_name};
 use super::model::Severity;
@@ -56,7 +56,7 @@ fn toggle(s: &State, key: &str, glyph: &'static rune::Icon, name: &str, on: bool
     let c = &s.theme.c;
     let button = icon_button(c, key.into(), glyph, space::ROW_H, on).fill(Color::TRANSPARENT).role("switch").label(name).checked(on);
     match off {
-        Some(reason) => button.disabled(true).opacity(0.4).help(reason),
+        Some(reason) => disabled_with(button, Some(reason)),
         None => button.help(s.action_name(action)).help_keys(s.keymap.caps(action)).on_press_tx(move |s: &mut State, tx| {
             if tx.by_keys() {
                 tx.instant();
@@ -102,7 +102,7 @@ fn title_button(s: &State, room: f32) -> El {
         .gap(GAP)
         .items_center()
         .radius(radius::ROW)
-        .fill(if open { c.active } else { Color::TRANSPARENT })
+        .fill(if open { c.selected_wash } else { Color::TRANSPARENT })
         .hover(c.hover)
         .press(c.pressed)
         .cursor(Cursor::Pointer)
@@ -142,7 +142,7 @@ fn home_button(c: &Colors) -> El {
 }
 
 fn mark(severity: Severity, count: usize, c: &Colors) -> El {
-    row().gap(step::S1H).items_center().child(checks::severity_mark(severity, c)).child(text(count.to_string()).font(ty::FIGURE).color(c.ink_muted))
+    row().gap(step::S1H).items_center().child(checks::severity_mark(severity, c)).child(text(count.to_string()).font(ty::FIGURE).color(c.ink))
 }
 
 fn checks_button(s: &State) -> El {
@@ -171,7 +171,7 @@ fn checks_button(s: &State) -> El {
         .child(text("Checks").font(ty::BODY_MEDIUM).color(c.ink))
         .children(counted.map(|(errors, warnings)| row().gap(GAP).items_center().child(mark(Severity::Error, errors, c)).child(mark(Severity::Warning, warnings, c))));
     if !live {
-        return button.disabled(true).opacity(0.4).help("Checks run on the board and the schematic");
+        return disabled_with(button, Some("Checks run on the board and the schematic"));
     }
     let button = button
         .hover(c.hover)

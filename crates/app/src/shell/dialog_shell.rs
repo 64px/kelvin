@@ -212,7 +212,10 @@ fn foot(s: &State, footer: Footer, width: f32, layer: &mut Vec<El>) -> El {
 fn primary_button(k: &Kit, primary: Primary) -> Option<El> {
     let button = match primary {
         Primary::Ready { key, label, press } | Primary::Risky { key, label, press } => chrome::button(k, key, &label, Weight::Primary).default_button().on_press(press),
-        Primary::Blocked { key, label, .. } => chrome::button_if(k, key, &label, Weight::Primary, false),
+        Primary::Blocked { key, label, reason } => {
+            let button = chrome::button_if(k, key, &label, Weight::Primary, false);
+            if reason.is_empty() { button } else { button.help(reason) }
+        }
         Primary::None => return None,
     };
     Some(button.h(space::PRIMARY_H))

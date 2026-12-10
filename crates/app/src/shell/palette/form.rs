@@ -1307,28 +1307,30 @@ pub(super) fn text_field(field: &Field, index: usize, edit: &TextEdit, units: Un
             }
         });
     let edge = if field.error.is_some() { c.error } else { c.edge };
-    row().key(format!("arg-box-{}", field.def.name))
-        .h(FIELD_H)
-        .w_full()
-        .px(crate::theme::step::S2H)
-        .gap(8.0)
-        .items_center()
-        .fill(c.well)
-        .radius(radius::ROW)
-        .border(0.5, edge)
-        .focus_within_ring(1.0, -1.0, c.accent)
-        .child(input)
-        .children(field.unit(units).map(|u| text(u).font(ty::LABEL).color(c.ink_muted)))
+    super::super::chrome::field_state(
+        row().key(format!("arg-box-{}", field.def.name))
+            .h(FIELD_H)
+            .w_full()
+            .px(crate::theme::step::S2H)
+            .gap(8.0)
+            .items_center()
+            .radius(radius::ROW)
+            .border(0.5, edge)
+            .focus_within_ring(2.0, -2.0, c.focus_ring)
+            .child(input)
+            .children(field.unit(units).map(|u| text(u).font(ty::LABEL).color(c.ink_muted))),
+        c,
+        super::super::chrome::FieldState::Editable,
+    )
 }
 
 pub(crate) fn chip(key: String, label: String, on: bool, c: &Colors) -> El {
-    el().key(key)
+    let face = el().key(key)
         .label(label.clone())
         .h(28.0)
         .px(crate::theme::step::S2H)
         .center()
         .radius(radius::ROW)
-        .fill(if on { c.active } else { Color::TRANSPARENT })
         .border(0.5, if on { c.edge } else { c.rule })
         .hover(c.hover)
         .press(c.pressed)
@@ -1337,7 +1339,8 @@ pub(crate) fn chip(key: String, label: String, on: bool, c: &Colors) -> El {
         .role("radio")
         .checked(on)
         .motion(motion::FAST)
-        .child(text(label).font(ty::LABEL_STRONG).color(if on { c.ink } else { c.ink_muted }))
+        .child(text(label).font(ty::LABEL_STRONG).color(if on { c.ink } else { c.ink_muted }));
+    super::super::chrome::row_state(face, c, if on { super::super::chrome::RowState::Selected } else { super::super::chrome::RowState::Rest })
 }
 
 fn choice_field(field: &Field, index: usize, chosen: Option<usize>, inline: Option<(usize, El)>, c: &Colors) -> El {
@@ -1583,7 +1586,7 @@ pub(super) fn dialog_row(form: &Form, index: usize, help: &'static str, inline: 
         return file;
     }
     let control = match &field.input {
-        Input::Text(edit) if field.read_only => text(edit.text.clone()).font(ty::LABEL).color(c.ink_muted).grow(1.0).min_w(0.0),
+        Input::Text(edit) if field.read_only => text(edit.text.clone()).font(ty::LABEL).color(c.read_only_ink).grow(1.0).min_w(0.0),
         Input::Text(edit) if field.has_picker() => picker_field(field, index, edit, text_field(field, index, edit, form.units, c), form.picker == Some(index), c),
         Input::Text(edit) if field.def.kind == kelvin_engine::core::ArgKind::Text => text_field(field, index, edit, form.units, c).grow(1.0).min_w(0.0),
         Input::Text(edit) => text_field(field, index, edit, form.units, c).w(DIALOG_INPUT_W),

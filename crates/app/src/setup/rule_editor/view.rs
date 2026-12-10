@@ -529,7 +529,7 @@ fn tree_row(s: &State, i: usize) -> El {
     let count = match target {
         Target::Node(TreeNode { panel: Some(panel), .. }) => {
             let n = e.tree.rules.iter().filter(|(_, rule)| rule.panel_type == panel).count();
-            (n > 0).then(|| text(n.to_string()).font(ty::FIGURE).color(c.ink_muted))
+            (n > 0).then(|| text(n.to_string()).font(ty::FIGURE).color(c.ink))
         }
         _ => None,
     };

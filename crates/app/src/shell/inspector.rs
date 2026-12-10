@@ -161,7 +161,7 @@ fn prop_row(s: &State, p: &Property, c: &Colors) -> El {
     let base = row().key(cell_key(&p.name)).min_h(space::ROW_H).px(space::ROW_PAD).py(crate::theme::step::HALF).gap(8.0).items_center().radius(radius::ROW).child(name);
     let line = match &p.edit {
         Edit::ReadOnly(reason) => {
-            let shown = el().grow(1.0).min_w(0.0).child(value(s, p, c.ink_muted, c));
+            let shown = el().grow(1.0).min_w(0.0).child(value(s, p, c.read_only_ink, c));
             let line = base.child(shown);
             match reason {
                 Some(reason) => line.help(reason.clone()),
@@ -181,7 +181,7 @@ fn prop_row(s: &State, p: &Property, c: &Colors) -> El {
             let (press, keys) = (p.name.clone(), p.name.clone());
             base.child(cell)
                 .children(chevron)
-                .fill(if editing && d.popup.is_some() { c.active } else { Color::TRANSPARENT })
+                .fill(if editing && d.popup.is_some() { c.selected_wash } else { Color::TRANSPARENT })
                 .hover(c.hover).press(c.pressed)
                 .cursor(Cursor::Pointer)
                 .focusable(!open)
