@@ -41,7 +41,7 @@ fn called<S: Recover>(session: &mut S, tool: &Tool<S>, arguments: Value) -> Resu
     })
 }
 
-pub fn serve<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, input: impl BufRead, output: impl Write) -> std::io::Result<()> {
+pub fn serve<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str, input: impl BufRead + Send, output: impl Write) -> std::io::Result<()> {
     let (send, lines) = std::sync::mpsc::channel::<std::io::Result<String>>();
     let mut outcome = Ok(());
     std::thread::scope(|scope| {
@@ -73,7 +73,7 @@ fn write_line(output: &mut impl Write, value: &Value) -> std::io::Result<()> {
     output.flush()
 }
 
-fn run<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, lines: &std::sync::mpsc::Receiver<std::io::Result<String>>, mut output: impl Write) -> std::io::Result<()> {
+fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str, lines: &std::sync::mpsc::Receiver<std::io::Result<String>>, mut output: impl Write) -> std::io::Result<()> {
     loop {
         let line = match lines.recv() {
             Ok(Ok(line)) => line,
