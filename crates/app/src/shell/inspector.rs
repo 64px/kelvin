@@ -154,12 +154,21 @@ fn field(s: &State, name: &str, c: &Colors) -> El {
 
 fn prop_row(s: &State, p: &Property, c: &Colors) -> El {
     let d = &s.ui.inspect;
-    let editing = d.row.as_deref() == Some(p.name.as_str()) && s.draft_live();
+    let locked = s.editing_object().is_some();
+    let editing = !locked && d.row.as_deref() == Some(p.name.as_str()) && s.draft_live();
     let label = s.tr(&p.name).to_owned();
     let toggle = p.edit == Edit::Toggle;
     let name = text(label.clone()).font(ty::LABEL).color(c.ink_muted).w(if toggle { WIDTH - 2.0 * space::ROW_PAD - 16.0 - SWITCH_W } else { NAME_WIDTH }).shrink().max_lines(1).truncate().help_when_truncated(label);
     let base = row().key(cell_key(&p.name)).min_h(space::ROW_H).px(space::ROW_PAD).py(crate::theme::step::HALF).gap(8.0).items_center().radius(radius::ROW).child(name);
     let line = match &p.edit {
+        _ if locked => {
+            let shown = if toggle {
+                row().grow(1.0).min_w(0.0).justify_end().child(value(s, p, c.ink_muted, c))
+            } else {
+                el().grow(1.0).min_w(0.0).child(value(s, p, c.ink_muted, c))
+            };
+            base.child(shown).disabled(true)
+        }
         Edit::ReadOnly(reason) => {
             let shown = el().grow(1.0).min_w(0.0).child(value(s, p, c.ink_muted, c));
             let line = base.child(shown);
@@ -201,6 +210,7 @@ fn action_button(s: &State, action: ItemAction, reference: &str) -> El {
     super::chrome::button(&s.theme.kit, format!("inspector-{action:?}"), action.label(), super::chrome::Weight::Secondary)
         .grow(1.0)
         .h(28.0)
+        .disabled(s.editing_object().is_some())
         .help(action.help(reference))
         .on_press(move |s: &mut State| s.item_action(action))
 }
@@ -274,6 +284,7 @@ fn action_link(s: &State, action: ItemAction, reference: &str) -> El {
         .radius(radius::ROW)
         .cursor(Cursor::Pointer)
         .hover(c.hover).press(c.pressed)
+        .disabled(s.editing_object().is_some())
         .role("button")
         .label(action.label())
         .help(action.help(reference))
@@ -371,13 +382,21 @@ pub fn view(s: &State, sel: &Selection) -> El {
             col().px(4.0).pt(4.0).pb(4.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).children(lines)
         }
     });
+    let banner = s.editing_object().map(|title| {
+        row().key("inspector-editing")
+            .h(space::ROW_H)
+            .px(space::ROW_PAD)
+            .items_center()
+            .fill(c.well)
+            .child(text(format!("Editing in {title}")).font(ty::LABEL).color(c.ink_muted).truncate())
+    });
     panel(c)
         .key("inspector")
         .w_full()
         .h_full()
         .min_h(0.0)
         .instant_changes()
-        .child(face(col().h_full().min_h(0.0), "inspector-face").child(title(s, sel, c)).children(sel.stand_in.as_ref().map(|note| stand_in_row(s, note, c))).child(list).children(actions).child(foot(s, c)))
+        .child(face(col().h_full().min_h(0.0), "inspector-face").child(title(s, sel, c)).children(banner).children(sel.stand_in.as_ref().map(|note| stand_in_row(s, note, c))).child(list).children(actions).child(foot(s, c)))
 }
 
 pub fn empty(s: &State) -> El {
@@ -398,7 +417,7 @@ pub fn empty(s: &State) -> El {
 pub fn overlay(s: &State) -> Option<El> {
     let d = &s.ui.inspect;
     let name = d.row.as_deref()?;
-    if !s.ui.panels || !s.ui.inspector_open || !s.draft_live() || super::checks::violation_owns_selection(s) {
+    if !s.ui.panels || !s.ui.inspector_open || !s.draft_live() || s.editing_object().is_some() || super::checks::violation_owns_selection(s) {
         return None;
     }
     let c = &s.theme.c;

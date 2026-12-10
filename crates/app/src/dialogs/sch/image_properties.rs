@@ -40,8 +40,8 @@ pub static IMAGE_PROPERTIES: Dialog = Dialog {
     closed: no_close,
 };
 
-fn shown(_: &Values, _: &str) -> bool {
-    true
+fn shown(_: &Values, name: &str) -> bool {
+    name != "greyscale"
 }
 
 fn args(values: &Values, form: &Form) -> Values {

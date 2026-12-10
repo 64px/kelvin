@@ -1621,11 +1621,22 @@ fn dialog_fields(s: &State, form: &Form, dialog: &Dialog, c: &Colors) -> El {
     let mut fields = col().key("arg-fields").w_full().px(space::DIALOG_PAD).py(crate::theme::step::S2H).gap(8.0);
     fields = fields.children(form_table::grid(form, c));
     let mut section = "";
+    let mut hinted: Vec<&str> = Vec::new();
     for (i, control) in dialog.controls.iter().enumerate() {
         if control.section == form_alternates::SECTION {
             continue;
         }
         if control.zone.is_some() || !(dialog.shown)(&values, control.def.name) || dialog.controls.iter().any(|other| other.beside.is_some_and(|(_, name)| name == control.def.name)) {
+            if !control.hidden_hint.is_empty() && !hinted.contains(&control.section) {
+                hinted.push(control.section);
+                if control.section != section {
+                    section = control.section;
+                    if !section.is_empty() {
+                        fields = fields.child(parts::section_heading(c, section).pt(crate::theme::step::S1H));
+                    }
+                }
+                fields = fields.child(text(control.hidden_hint).font(ty::LABEL).color(c.ink_muted).wrap());
+            }
             continue;
         }
         if control.section != section {
