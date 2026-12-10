@@ -8,7 +8,6 @@ use serde_json::{Value, json};
 
 use crate::jobs::{self, Jobs};
 
-const LIMIT_SECONDS: u64 = 120;
 const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
 #[cfg(not(test))]
@@ -205,7 +204,7 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
             }
             let job = session.begin_call();
             if tool.name == "do" && (arguments["code"].is_string() || arguments["plan"].is_array()) {
-                job.bound(Duration::from_secs(arguments["limit"].as_u64().unwrap_or(LIMIT_SECONDS).clamp(1, 900)));
+                job.bound(Duration::from_secs(arguments["limit"].as_u64().unwrap_or(kelvin_ax::do_tool::LIMIT_SECONDS).clamp(1, 900)));
             }
             let wait = (tool.name == "do").then(|| jobs::wait_of(&arguments));
             let mut detached: Option<jobs::Running> = None;
