@@ -180,7 +180,7 @@ impl State {
     fn settle(&mut self, name: &str, result: Result<(), String>, tx: &mut Tx) -> bool {
         match result {
             Ok(()) => {
-                self.ui.inspect = Draft::default();
+                *self.ui.inspect = Draft::default();
                 true
             }
             Err(message) => {
@@ -219,7 +219,7 @@ impl State {
                 tx.focus(cell_key(&p.name), tx.by_keys());
             }
             Edit::Field => {
-                self.ui.inspect = draft;
+                *self.ui.inspect = draft;
                 let text = if self.is_pin_row(&ids) {
                     match &p.value {
                         PropValue::Text(text) => text.clone(),
@@ -238,7 +238,7 @@ impl State {
                 self.ui.inspect.field = field;
             }
             Edit::Choice { list, current } => {
-                self.ui.inspect = draft;
+                *self.ui.inspect = draft;
                 let mixed = p.value == PropValue::Mixed;
                 let options = choose::options(self, list, "", mixed);
                 let index = options.iter().position(|o| Some(o.value) == current).unwrap_or(0);
@@ -248,7 +248,7 @@ impl State {
                 tx.scroll_into_view(choose::option_key(index));
             }
             Edit::Color => {
-                self.ui.inspect = draft;
+                *self.ui.inspect = draft;
                 let color = match self.front_value(&p.name) {
                     Some(Value::Color(c)) if p.value != PropValue::Mixed => c,
                     _ => Rgba { r: 0.0, g: 0.0, b: 0.0, a: 0.0 },
@@ -265,13 +265,13 @@ impl State {
         let field_open = d.popup.is_none() && self.inspected(&name).is_none_or(|p| p.edit == Edit::Field);
         let abandoned = d.error.is_some() && !d.field.focused;
         if !field_open || abandoned {
-            self.ui.inspect = Draft::default();
+            *self.ui.inspect = Draft::default();
             return true;
         }
         let text = d.field.text.clone();
         let ids = d.ids.clone();
         if self.inspected(&name).is_some_and(|p| p.value == PropValue::Mixed) && text.trim().is_empty() {
-            self.ui.inspect = Draft::default();
+            *self.ui.inspect = Draft::default();
             return true;
         }
         let doc = self.doc_kind();
@@ -289,7 +289,7 @@ impl State {
         if let Some(name) = self.ui.inspect.row.take() {
             tx.focus(cell_key(&name), true);
         }
-        self.ui.inspect = Draft::default();
+        *self.ui.inspect = Draft::default();
     }
 
     pub fn choose(&mut self, value: i32, tx: &mut Tx) {
@@ -355,7 +355,7 @@ impl State {
         let Some(name) = d.row.as_deref() else { return false };
         if !self.draft_live() {
             self.commit_edit(tx);
-            self.ui.inspect = Draft::default();
+            *self.ui.inspect = Draft::default();
             return true;
         }
         if d.popup.is_some() || d.field.focused || self.inspected(name).is_some_and(|p| p.edit != Edit::Field) {
