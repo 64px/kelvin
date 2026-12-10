@@ -16,18 +16,19 @@ use super::route_inputs_tests::a_pad_outside_a_poured_zone;
 use super::route_run_tests::{four_layers, fuzz_board};
 use super::route_safety_tests::zone_board;
 
-fn walls(layers: &str) -> String {
-    let pad = |index: u32, at: (f64, f64), net: &str, layers: &str, size: f64| {
-        format!("(footprint \"P\" (layer \"F.Cu\") (uuid \"abababab-0001-4000-8000-{index:012}\") (at {} {}) (pad \"1\" thru_hole circle (at 0 0) (size {size} {size}) (drill 0.5) (layers \"{layers}\") (net \"{net}\") (uuid \"abababab-0002-4000-8000-{index:012}\"))) ", at.0, at.1)
+fn walls(ends: &str, layers: &str) -> String {
+    let pad = |index: u32, at: (f64, f64), net: &str, kind: &str, layers: &str, size: f64| {
+        format!("(footprint \"P\" (layer \"F.Cu\") (uuid \"abababab-0001-4000-8000-{index:012}\") (at {} {}) (pad \"1\" {kind} (at 0 0) (size {size} {size}) (layers \"{layers}\") (net \"{net}\") (uuid \"abababab-0002-4000-8000-{index:012}\"))) ", at.0, at.1)
     };
-    [pad(1, (96.0, 100.0), "N", layers, 0.8), pad(2, (104.0, 100.0), "N", layers, 0.8), pad(3, (100.0, 84.225), "P", "*.Cu", 30.0), pad(4, (100.0, 115.775), "Q", "*.Cu", 30.0)].concat()
+    let wall = "thru_hole circle (drill 0.5)";
+    [pad(1, (96.0, 100.0), "N", ends, layers, 0.8), pad(2, (104.0, 100.0), "N", ends, layers, 0.8), pad(3, (100.0, 84.225), "P", wall, "*.Cu", 30.0), pad(4, (100.0, 115.775), "Q", wall, "*.Cu", 30.0)].concat()
 }
 
 const WIDE_TRACK: &str = "(version 1)\n(rule w (constraint track_width (min 0.8mm) (opt 0.8mm)))\n(rule c (constraint clearance (min 0.4mm)))\n";
 
 #[test]
 fn a_stop_inside_a_search_ends_it_within_one_batch_of_expansions() {
-    let (engine, _) = on_disk("report-stop-search", &walls("*.Cu"), WIDE_TRACK, "{}");
+    let (engine, _) = on_disk("report-stop-search", &walls("thru_hole circle (drill 0.5)", "*.Cu"), WIDE_TRACK, "{}");
     let board = engine.design().pcb().clone();
     let mut tool = RouterInputs::of(engine.design(), None, None, None).build(&board).unwrap();
     tool.use_command_settings();
@@ -135,7 +136,7 @@ fn the_reason_of_the_second_try_is_reported_when_the_first_had_no_layer() {
         "(gr_rect (start 80 60) (end 120 140) (stroke (width 0.05) (type default)) (fill no) (layer \"Edge.Cuts\") (uuid \"abababab-0004-4000-8000-000000000001\")) ".to_string(),
         pour(1, "F.Cu"),
         pour(2, "B.Cu"),
-        walls("F&B.Cu"),
+        walls("smd circle", "F&B.Cu"),
     ]
     .concat();
     let (mut engine, path) = four_layers("report-no-layer", &items);
