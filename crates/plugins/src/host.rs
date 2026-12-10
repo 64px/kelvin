@@ -422,6 +422,13 @@ impl Host<'_> {
                 let args = parse(op, args)?;
                 parts::create(self.engine, &self.state.reach, &mut self.state.outputs, args)
             }
+            "sim_run" => {
+                permissions.require(Permission::SchematicRead, "kelvin.sim.run")?;
+                permissions.require(Permission::ProgramsOpen, "kelvin.sim.run")?;
+                let args: crate::sim::SimRun = parse(op, args)?;
+                let (clock, interrupt, job) = (self.state.clock.clone(), self.state.interrupt.clone(), self.engine.run_job());
+                crate::sim::run(self.engine, args, move || job.cancelled() || interrupt.as_ref().is_some_and(|reporter| reporter.is_cancelled()) || clock.must_interrupt())
+            }
             "blender_open" => {
                 permissions.require(Permission::ProgramsOpen, "kelvin.blender.open")?;
                 permissions.require(Permission::FilesWrite, "kelvin.blender.open")?;

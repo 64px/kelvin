@@ -117,6 +117,7 @@ pub(crate) fn kelvin_name(op: &str) -> &'static str {
         "part_import" => "kelvin.parts.import",
         "part_create" => "kelvin.parts.create",
         "blender_open" => "kelvin.blender.open",
+        "sim_run" => "kelvin.sim.run",
         "zones_at" => "kelvin.board.zonesAt",
         "mark" | "release" | "rewind" => "kelvin.attempt",
         "commands" => "kelvin.commands",

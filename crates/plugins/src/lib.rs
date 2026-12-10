@@ -27,6 +27,7 @@ mod registry;
 mod report;
 mod run;
 mod sandbox;
+mod sim;
 mod scaffold;
 mod stitch;
 pub mod sugar;

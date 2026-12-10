@@ -128,6 +128,19 @@ interface KelvinPanelOptions {
   also?: string; alsoCopies?: number; output?: string; drc?: boolean;
 }
 
+/**
+ * ngspice simulation of the open schematic, in-process: no shell and no file.
+ * Needs schematic.read and programs.open: SPICE text can run programs, so a session needs level all, as for every sim.* operation.
+ * A run never changes the design. The reply is bounded: at most 3 KB by default, 12 KB with detail: true, numbers rounded to
+ * 6 significant digits, each trace cut to points evenly spaced points (first, last, minimum and maximum kept).
+ * A run that outlives the call's wait is a job; stopping it returns ok: false with cancelled: true and the points taken so far.
+ * Example: kelvin.sim.run({command: ".tran 1u 5m", signals: ["V(out)"], measure: ["max V(out)"]}) on an RC low-pass with resistor R1 and capacitor C1.
+ */
+interface KelvinSim {
+  /** One analysis such as ".op", ".tran 1u 5m" or ".ac dec 10 1 1meg". Without command: the schematic's own simulation directive. signals are names as the reply lists them (such as "V(/out)"); an unknown signal is named in problems with the nearest names. measure holds simulator measurements such as "MAX V(/out)". tune maps a reference to a value such as {R1: "4.7k"}. fourier holds "SIGNAL=FUNDAMENTAL" entries such as "V(/out)=1k". timeout is seconds (default 30, at most 300); points is per trace (default 64, at most 256); detail raises the reply cap to 12 KB; ngspice names the shared library to load. */
+  run(options: { command?: string; signals?: string[]; measure?: string[]; tune?: Record<string, string | number>; fourier?: string[]; timeout?: number; points?: number; detail?: boolean; ngspice?: string }): { type: string; command: string; ok: boolean; cancelled?: boolean; signals: string[]; operating_points: { name: string; value: number; unit: string }[]; measurements: { expr: string; value: number | null; unit: string | null; text: string }[]; traces: { signal: string; unit: string; min: number | null; max: number | null; final: number | null; points: [number, number][] }[]; problems: string[] };
+}
+
 declare namespace kelvin {
 
   /** The design in brief: board size (mm), copper layers, counts of parts, nets, tracks, vias, unrouted connections, DRC and ERC state, sheets. With of, one part, pad, net or symbol in detail. */
@@ -337,6 +350,9 @@ declare namespace kelvin {
    * Example: kelvin.datasheet({file: "sensor.pdf", find: ["thermal resistance", "pin configuration"]})
    */
   function datasheet(options: { file: string; find?: string[]; page?: number; max?: number; from?: number }): { file: string; pages: number; outline: { page: number; title: string }[] } | { file: string; pages: number; found: { phrase: string; hits: { page: number; snippet: string }[]; total: number }[]; note?: string } | { file: string; page: number; pages: number; text: string; next_from?: number };
+
+  /** ngspice simulation of the open schematic; see KelvinSim. */
+  const sim: KelvinSim;
 
   /** Panels: plan returns the geometry and the mechanical problems; write saves <board>-panel.kicad_pcb with its project, runs DRC and compares it with the boards it holds. */
   const panel: {
