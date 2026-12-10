@@ -24,12 +24,12 @@ const ROW_H: f32 = space::ROW_H;
 const DENSE_ROW_H: f32 = 24.0;
 const RULE_H: f32 = 9.0;
 
-mod bar;
+pub(super) mod bar;
 mod edit;
 mod board_tools;
 mod footprint;
 mod sch_tools;
-pub(in crate::shell) use bar::{bar_key, toggle_bar};
+pub(in crate::shell) use bar::{bar_key, checked, toggle_bar};
 pub(in crate::shell) use sch_tools::is_sheet_tool;
 
 type Condition = fn(&State) -> bool;
