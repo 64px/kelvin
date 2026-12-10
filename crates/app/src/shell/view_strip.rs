@@ -1,6 +1,6 @@
 use rune::{Color, El, Icon, el, row};
 
-use super::chrome::{action_button, disabled_with, pill, toolbar_button, underlined};
+use super::chrome::{action_button, disabled_with, pill, tool_chip, toolbar_button, underlined};
 use super::keymap::Action;
 use super::palette::{menubar, reason_for_action};
 use super::toolbar_config::{self, Slot, ToolbarEditor};
@@ -12,11 +12,16 @@ pub fn buttons(s: &State, key: &'static str, editor: ToolbarEditor, glyph: &dyn 
     let c = &s.theme.c;
     let size = toolbar_button(s);
     let mut items = Vec::new();
+    let mut chipped = false;
     for (i, slot) in toolbar_config::slots(s, editor).into_iter().enumerate() {
         match slot {
             Slot::Gap => items.push(el().key(format!("{key}-gap-{i}")).w(1.0).h(16.0).mx(3.0).fill(c.edge)),
             Slot::Spacer(width) => items.push(el().key(format!("{key}-space-{i}")).w(width.max(0) as f32).h(1.0)),
             Slot::Action(action) => {
+                if !chipped && running(action) {
+                    items.push(tool_chip(c, format!("{key}-chip"), &s.action_name(action)));
+                    chipped = true;
+                }
                 let binding = s.keymap.binding(action);
                 let name = binding.name.clone();
                 let off = reason_for_action(s, action);

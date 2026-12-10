@@ -184,3 +184,23 @@ fn a_lone_option_tap_opens_nothing_on_mac() {
     assert!(super::bar::bar_key_on(&mut s, &alt(false), &mut tx, rune::KeyPlatform::Windows));
     assert!(s.palette.menu.is_some());
 }
+
+#[test]
+fn place_popup_opens_below_the_anchor_when_it_fits() {
+    assert_eq!(place_popup([100.0, 100.0, 200.0, 140.0], [200.0, 120.0], None, [800.0, 600.0]), [100.0, 146.0]);
+}
+
+#[test]
+fn place_popup_flips_above_an_anchor_at_the_bottom_edge() {
+    assert_eq!(place_popup([100.0, 520.0, 200.0, 560.0], [200.0, 120.0], None, [800.0, 600.0]), [100.0, 394.0]);
+}
+
+#[test]
+fn place_popup_opens_beside_the_anchor_when_the_menu_is_taller_than_the_window() {
+    assert_eq!(place_popup([100.0, 100.0, 200.0, 140.0], [200.0, 700.0], None, [800.0, 600.0]), [206.0, 12.0]);
+}
+
+#[test]
+fn place_popup_moves_beside_an_avoided_rect_under_its_default_place() {
+    assert_eq!(place_popup([100.0, 100.0, 140.0, 120.0], [200.0, 120.0], Some([100.0, 120.0, 300.0, 180.0]), [800.0, 600.0]), [306.0, 100.0]);
+}

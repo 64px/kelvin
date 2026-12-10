@@ -23,6 +23,7 @@ const CHAR_W: f32 = 7.4;
 const ROW_H: f32 = space::ROW_H;
 const DENSE_ROW_H: f32 = 24.0;
 const RULE_H: f32 = 9.0;
+const REASON_H: f32 = 16.0;
 
 pub(super) mod bar;
 mod edit;
@@ -777,12 +778,22 @@ pub(crate) fn open_grid_menu(s: &mut State, at: [f32; 2]) {
     s.palette.menu = Some(Menu { at, rows: vec![row], open: None, open_sub: None, clear: None, anchor: None });
 }
 
+fn zoom_label(factor: f64) -> String {
+    let pct = factor * 100.0;
+    if (pct - pct.round()).abs() < 0.05 { format!("{pct:.0}%") } else { format!("{pct:.1}%") }
+}
+
 fn zoom_rows(s: &State) -> Vec<Row> {
     let zoom = s.zoom_indicator();
-    s.zoom_factors()
+    let factors = s.zoom_factors();
+    let nearest = factors.iter().enumerate().min_by(|a, b| {
+        let score = |factor: &f64| (factor - zoom).abs() / zoom.max(f64::MIN_POSITIVE);
+        score(a.1).total_cmp(&score(b.1)).then(a.0.cmp(&b.0))
+    }).map(|(i, _)| i);
+    factors
         .into_iter()
         .enumerate()
-        .map(|(i, factor)| Row::Item { label: format!("Zoom: {factor:.2}"), keys: Vec::new(), pick: Pick::ZoomPreset(i), disabled: None, checked: Some((factor - zoom).abs() / zoom < 0.1) })
+        .map(|(i, factor)| Row::Item { label: zoom_label(factor), keys: Vec::new(), pick: Pick::ZoomPreset(i), disabled: None, checked: Some(nearest == Some(i)) })
         .collect()
 }
 
@@ -799,7 +810,7 @@ fn gerber_rows(s: &State) -> Vec<Row> {
         sub.push(Row::Separator);
     }
     sub.extend(action_item(s, "gerbview.Control.highlightClear", None));
-    vec![Row::Submenu { title: "Highlight", rows: sub }, Row::Separator, Row::Submenu { title: "Zoom", rows: zoom_rows(s) }, Row::Submenu { title: "Grid", rows: grid_rows(s) }]
+    vec![Row::Submenu { title: "Highlight", rows: sub }, Row::Separator, Row::Submenu { title: "Zoom", rows: zoom_rows(s) }, Row::Separator, Row::Submenu { title: "Grid", rows: grid_rows(s) }]
 }
 
 pub fn rows(s: &State) -> Vec<Row> {
@@ -973,17 +984,21 @@ pub fn open(s: &mut State, at: [f32; 2]) {
 }
 
 pub(crate) fn flyout_rows(s: &State, groups: &[(&'static str, &[&'static str])]) -> Vec<Row> {
-    groups
-        .iter()
-        .filter_map(|(title, names)| {
-            let rows: Vec<Row> = names.iter().filter(|name| **name != "common.Control.toggleBoundingBoxes" || s.ui.advanced.draw_bounding_boxes)
-                .filter(|name| !super::menubar::EXTRA_ZONE_DISPLAY_MODES.contains(name) || s.ui.advanced.extra_zone_display_modes).filter_map(|name| action_item(s, name, match target_of(s, name) {
-                Some(Target::Command(action)) => super::menubar::checked(s, action),
-                _ => None,
-            })).collect();
-            (!rows.is_empty()).then_some(Row::Submenu { title, rows })
-        })
-        .collect()
+    let mut out: Vec<Row> = Vec::new();
+    for (title, names) in groups {
+        let rows: Vec<Row> = names.iter().filter(|name| **name != "common.Control.toggleBoundingBoxes" || s.ui.advanced.draw_bounding_boxes)
+            .filter(|name| !super::menubar::EXTRA_ZONE_DISPLAY_MODES.contains(name) || s.ui.advanced.extra_zone_display_modes).filter_map(|name| action_item(s, name, match target_of(s, name) {
+            Some(Target::Command(action)) => super::menubar::checked(s, action),
+            _ => None,
+        })).collect();
+        if !rows.is_empty() {
+            if !out.is_empty() {
+                out.push(Row::Separator);
+            }
+            out.push(Row::Submenu { title, rows });
+        }
+    }
+    out
 }
 
 pub fn toggle_flyout(s: &mut State, anchor: &'static str, groups: &[(&'static str, &[&'static str])]) {
@@ -1140,15 +1155,23 @@ fn close_level(s: &mut State, level: u8, tx: &mut rune::Tx) -> bool {
 
 fn width(rows: &[Row]) -> f32 {
     let wanted = rows.iter().map(|r| match r {
-        Row::Item { label, keys, .. } => label.chars().count() as f32 * CHAR_W + 52.0 + keys.iter().map(|k| k.chars().count() as f32 * CHAR_W + 14.0).sum::<f32>(),
+        Row::Item { label, keys, disabled, .. } => label.chars().count().max(disabled.map_or(0, |reason| reason.chars().count())) as f32 * CHAR_W + 52.0 + keys.iter().map(|k| k.chars().count() as f32 * CHAR_W + 14.0).sum::<f32>(),
         Row::Project(project) => (project.title.chars().count() + project.note.as_ref().map_or(0, |note| note.chars().count())) as f32 * CHAR_W + 96.0,
         _ => 0.0,
     });
     wanted.fold(WIDTH, f32::max).min(WIDEST)
 }
 
+fn item_h(row: &Row, row_h: f32) -> f32 {
+    match row {
+        Row::Separator => RULE_H,
+        Row::Item { disabled: Some(_), .. } => row_h + REASON_H,
+        _ => row_h,
+    }
+}
+
 fn height(rows: &[Row], row_h: f32) -> f32 {
-    rows.iter().map(|r| if *r == Row::Separator { RULE_H } else { row_h }).sum::<f32>() + 2.0 * radius::SHEET_INSET
+    rows.iter().map(|r| item_h(r, row_h)).sum::<f32>() + 2.0 * radius::SHEET_INSET
 }
 
 fn row_h(rows: &[Row], room: f32) -> f32 {
@@ -1166,12 +1189,17 @@ fn sheet(s: &State, key: String, rows: &[Row], path: Option<usize>, level: u8, r
             let off = disabled.is_some();
             let choice = choice.clone();
             let mark = el().w(16.0).children(checked.filter(|on| *on).map(|_| icon(&rune_kit::glyphs::CHECK, 14.0).color(c.ink)));
+            let caption = text(crate::shell::chrome::ellipsis(label)).font(ty::BODY).color(if off { c.disabled_ink } else { c.ink }).max_lines(1).truncate();
+            let cell = match disabled {
+                Some(reason) => col().grow(1.0).min_w(0.0).child(caption).child(text(*reason).font(ty::LABEL).color(c.ink_muted).max_lines(1).truncate()),
+                None => caption.grow(1.0).min_w(0.0),
+            };
             let mut item = row().key(format!("{key}-{i}"))
-                .h(row_h)
+                .h(item_h(r, row_h))
                 .px(8.0)
                 .gap(8.0)
                 .items_center()
-                .radius(radius::SHEET_ROW)
+                .radius(radius::ROW)
                 .hover_delays(CLOSE_DELAY, std::time::Duration::ZERO)
                 .on_hover_change(move |s: &mut State, inside, _tx: &mut rune::Tx| {
                     if inside {
@@ -1185,7 +1213,7 @@ fn sheet(s: &State, key: String, rows: &[Row], path: Option<usize>, level: u8, r
                 .focus_fill(c.hover)
                 .no_focus_ring()
                 .child(mark)
-                .child(text(crate::shell::chrome::ellipsis(label)).font(ty::BODY).color(if off { c.disabled_ink } else { c.ink }).max_lines(1).truncate().grow(1.0).min_w(0.0))
+                .child(cell)
                 .child(caps(c, keys));
             if let Some(reason) = disabled {
                 item = item.help(*reason);
@@ -1201,7 +1229,7 @@ fn sheet(s: &State, key: String, rows: &[Row], path: Option<usize>, level: u8, r
                 .px(8.0)
                 .gap(8.0)
                 .items_center()
-                .radius(radius::SHEET_ROW)
+                .radius(radius::ROW)
                 .role("menuitem")
                 .label(*title)
                 .fill(if open { c.selected_wash } else { Color::TRANSPARENT })
@@ -1261,7 +1289,7 @@ fn sheet(s: &State, key: String, rows: &[Row], path: Option<usize>, level: u8, r
 fn half_row_cut(rows: &[Row], room: f32, row_h: f32) -> f32 {
     let mut shown = radius::SHEET_INSET;
     for row in rows {
-        let h = if *row == Row::Separator { RULE_H } else { row_h };
+        let h = item_h(row, row_h);
         if shown + h + row_h / 2.0 > room {
             break;
         }
@@ -1270,16 +1298,53 @@ fn half_row_cut(rows: &[Row], room: f32, row_h: f32) -> f32 {
     shown + row_h / 2.0
 }
 
-fn placement(menu: &Menu, window: [f32; 2], w: f32, h: f32) -> [f32; 2] {
+pub(crate) fn place_popup(anchor: [f32; 4], size: [f32; 2], avoid: Option<[f32; 4]>, window: [f32; 2]) -> [f32; 2] {
     const GAP: f32 = 6.0;
-    let Some([left, top, right, bottom]) = menu.clear else { return menu.at };
-    let fits_right = right + GAP + w <= window[0] - space::EDGE;
-    let fits_left = left - GAP - w >= space::EDGE;
-    if fits_right || fits_left {
-        return [if fits_right { right + GAP } else { left - GAP - w }, top];
+    let edge = space::EDGE;
+    let max_x = (window[0] - size[0] - edge).max(edge);
+    let max_y = (window[1] - size[1] - edge).max(edge);
+    let below = anchor[3] + GAP;
+    let above = anchor[1] - GAP - size[1];
+    let beside_right = anchor[2] + GAP;
+    let beside_left = anchor[0] - GAP - size[0];
+    let mut at = if below + size[1] <= window[1] - edge {
+        [anchor[0], below]
+    } else if above >= edge {
+        [anchor[0], above]
+    } else if beside_right + size[0] <= window[0] - edge {
+        [beside_right, anchor[1]]
+    } else if beside_left >= edge {
+        [beside_left, anchor[1]]
+    } else {
+        [anchor[0], below]
+    };
+    at[0] = at[0].clamp(edge, max_x);
+    at[1] = at[1].clamp(edge, max_y);
+    if let Some(avoid) = avoid
+        && at[0] < avoid[2]
+        && at[0] + size[0] > avoid[0]
+        && at[1] < avoid[3]
+        && at[1] + size[1] > avoid[1]
+    {
+        let y = anchor[1].clamp(edge, max_y);
+        let right = avoid[2] + GAP;
+        let left = avoid[0] - GAP - size[0];
+        let x = if right + size[0] <= window[0] - edge { right } else if left >= edge { left } else { at[0] };
+        at = [x.clamp(edge, max_x), y];
     }
-    let below = bottom + GAP;
-    [menu.at[0], if below + h <= window[1] - space::EDGE { below } else { top - GAP - h }]
+    at
+}
+
+fn selection_rect(s: &State) -> Option<[f32; 4]> {
+    let (lo, hi) = s.selection_bounds()?;
+    let canvas = &s.canvases[s.ui.view.canvas()];
+    let origin = super::super::frame::canvas_origin(s, s.ui.view.canvas());
+    let viewport_w = canvas.viewport()[0] as f32;
+    let mirrored = canvas.scene.mirror;
+    let place = |p: [f32; 2]| [origin[0] + if mirrored { viewport_w - p[0] } else { p[0] }, origin[1] + p[1]];
+    let a = place(tools::screen(s, lo));
+    let b = place(tools::screen(s, hi));
+    Some([a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])])
 }
 
 pub fn view(s: &State, window: [f32; 2], anchor: Option<[f32; 4]>) -> Option<El> {
@@ -1289,11 +1354,14 @@ pub fn view(s: &State, window: [f32; 2], anchor: Option<[f32; 4]>) -> Option<El>
     let h = height(&menu.rows, main_h);
     let menu_width = width(&menu.rows);
     let at = match anchor.filter(|_| menu.anchor.is_some()) {
-        Some([left, top, w, h_anchor]) => [if left + w / 2.0 < window[0] / 2.0 { left } else { left + w - menu_width }, top + h_anchor + 6.0],
-        None => placement(menu, window, menu_width, h),
+        Some([left, top, w, h_anchor]) => place_popup([left, top, left + w, top + h_anchor], [menu_width, h], None, window),
+        None => {
+            let rect = menu.clear.unwrap_or([menu.at[0], menu.at[1], menu.at[0], menu.at[1]]);
+            let avoid = menu.clear.or_else(|| selection_rect(s));
+            place_popup(rect, [menu_width, h], avoid, window)
+        }
     };
-    let x = at[0].min(window[0] - menu_width - space::EDGE).max(space::EDGE);
-    let y = at[1].min(window[1] - h - space::EDGE).max(space::EDGE);
+    let [x, y] = at;
     let main = sheet(s, SHEETS[0].into(), &menu.rows, menu.open, 0, Some(room)).pin(Some(x), Some(y), None, None);
     let mut sub = Vec::new();
     if let Some((i, Row::Submenu { rows, .. })) = menu.open.map(|i| (i, &menu.rows[i])) {
