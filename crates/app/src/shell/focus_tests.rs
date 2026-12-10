@@ -54,7 +54,7 @@ fn ctrl_f_puts_the_focus_in_the_find_field_and_typed_letters_never_reach_the_can
 
 
 fn region(path: &str) -> &'static str {
-    [("/identity", "views"), ("-tools-row", "tools"), ("/search", "search"), ("/layers", "layers"), ("canvas", "canvas"), ("/right", "right"), ("/status", "status")]
+    [("/view-switch", "views"), ("-tools-row", "tools"), ("/search", "search"), ("/layers", "layers"), ("canvas", "canvas"), ("/status", "status")]
         .into_iter()
         .find(|(part, _)| path.contains(part))
         .map_or("other", |(_, name)| name)
@@ -73,8 +73,8 @@ fn tab_reaches_the_board_chrome_in_reading_order_with_the_canvas_as_one_stop() {
     assert!(focused(&rt).is_none_or(|path| path.contains("canvas")), "a project that opens leaves no control of the chrome focused: {:?}", focused(&rt));
     let walk = tab_walk(&mut rt, false, 160);
     let first = |name: &str| walk.iter().position(|path| region(path) == name).unwrap_or_else(|| panic!("Tab reaches the {name} region: {walk:#?}"));
-    let order = ["views", "tools", "search", "layers", "canvas", "right"].map(first);
-    assert!(order.windows(2).all(|pair| pair[0] < pair[1]), "reading order: views, tools, search, layers, canvas, right; first stops at {order:?}");
+    let order = ["views", "tools", "search", "layers", "canvas"].map(first);
+    assert!(order.windows(2).all(|pair| pair[0] < pair[1]), "reading order: views, tools, search, layers, canvas; first stops at {order:?}");
     let cycle = walk.iter().skip(1).position(|path| *path == walk[0]).map_or(walk.len(), |at| at + 1);
     assert_eq!(walk[..cycle].iter().filter(|path| region(path) == "canvas").count(), 1, "the canvas is one stop");
     assert!(walk[..cycle].iter().any(|path| path.contains("/eye")), "the layer eyes take the focus");

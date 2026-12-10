@@ -17,7 +17,7 @@ use kelvin_render::sch::DsHandle;
 use rune::{Cx, Drag, El, FileDialogOptions, Phase, TextEdit, Tx, el, row};
 use serde_json::{Value, json};
 
-use super::{Action, Opening, SHEET, State, palette, space, toasts};
+use super::{Action, Opening, SHEET, State, frame, palette, space, titlebar, toasts};
 use crate::theme::LayerPalette;
 use panel::{Rows, Tab};
 
@@ -232,7 +232,8 @@ fn delete_selection(s: &mut State) {
 
 fn insets(s: &State) -> [f64; 4] {
     let edge = f64::from(space::EDGE);
-    let (top, bottom) = (edge + f64::from(space::CONTROL), f64::from(space::STATUS_H));
+    let [_, fit_top, _, fit_bottom] = frame::fit_margins();
+    let (top, bottom) = (f64::from(fit_top), f64::from(fit_bottom));
     let Some(ed) = &s.ds else { return [0.0, top, 0.0, bottom] };
     if !s.ui.panels {
         return [0.0, top, 0.0, bottom];
@@ -570,11 +571,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     cx.help_look(super::tooltip(&s.theme));
     let window_h = cx.layout_size("shell").map_or(900.0, |[_, h]| h);
     let e = space::EDGE;
-    let below_top = e + space::CONTROL + 8.0;
     let bottom = space::STATUS_H + e;
     let area = el()
         .key("canvas")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(space::STATUS_H))
+        .pin(Some(0.0), Some(frame::BAR_H), Some(0.0), Some(space::STATUS_H))
         .fill(s.theme.c.ground)
         .clip_rounded(0.0)
         .child(scene::stage(primary, tools::cursor(s)))
@@ -582,14 +582,13 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(tools::cursor_overlay(s))
         .children(s.ui.marquee.map(|m| marquee(s, m)));
     let mut root = el().key("shell").w_full().h_full().fill(s.theme.c.ground).child(area);
+    root = root.child(titlebar::plain(s, cx, panel::title(s), s.doc.dirty));
     if s.ui.panels {
-        let room = window_h - below_top - bottom;
+        let room = window_h - frame::BELOW_STRIP - bottom;
         root = root
-            .child(panel::identity(s).pin(Some(e), Some(e), None, None))
-            .child(panel::search_trigger(s).pin(None, Some(e), Some(e), None))
-            .child(row().key("ds-tools-row").pin(Some(0.0), Some(e), Some(0.0), None).justify_center().child(strip::view(s)))
-            .children(tree::view(s, room).map(|t| t.pin(Some(e), Some(below_top), None, None)))
-            .children(panel::view(s, room - toasts::lane(s)).map(|p| p.pin(None, Some(below_top), Some(e), None)));
+            .child(row().key("ds-tools-row").pin(Some(0.0), Some(frame::STRIP_TOP), Some(0.0), None).justify_center().child(strip::view(s)))
+            .children(tree::view(s, room).map(|t| t.pin(Some(e), Some(frame::BELOW_STRIP), None, None)))
+            .children(panel::view(s, room - toasts::lane(s)).map(|p| p.pin(None, Some(frame::BELOW_STRIP), Some(e), None)));
     }
     root.child(toasts::view(s).pin(None, None, Some(e), Some(bottom + toasts::LIFT)))
         .child(panel::status(s).pin(Some(0.0), None, Some(0.0), Some(0.0)))

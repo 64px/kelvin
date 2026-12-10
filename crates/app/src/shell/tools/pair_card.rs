@@ -188,7 +188,7 @@ pub fn view(s: &State) -> Option<El> {
         .child(
             crate::shell::chrome::button(&s.theme.kit, "pair-done", "Done", crate::shell::chrome::Weight::Primary).mx(space::ROW_PAD).my(6.0).on_press(close),
         );
-    Some(row().key("pair-card-row").pin(Some(0.0), Some(space::TOOL_STRIP_TOP + 44.0), Some(0.0), None).justify_center().child(panel))
+    Some(row().key("pair-card-row").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP), Some(0.0), None).justify_center().child(panel))
 }
 
 fn preset_row(s: &State, layers: &[(PcbLayerId, String)], index: usize, info: &LayerPairInfo, current: bool) -> El {
