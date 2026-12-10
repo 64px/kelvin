@@ -34,11 +34,11 @@ impl State {
     pub(super) fn show_plugin_folder(&mut self, directory: PathBuf, launch: impl Fn(&Path) -> bool + 'static) {
         if directory.is_dir() {
             if let Some(message) = launch_directory(&directory, launch) {
-                self.toast("Plugin Directory", message, false);
+                self.toast("Plugin Folder", message, false);
             }
             return;
         }
-        let question = format!("The plugin directory '{}' does not exist.  Create it?", directory.display());
+        let question = format!("The plugin folder '{}' does not exist. Create it?", directory.display());
         super::confirm::is_ok(self, &question, move |s, create| {
             if create && let Some(message) = make_and_launch(&directory, launch) {
                 s.toast("Plugin Directory", message, false);

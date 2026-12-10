@@ -99,7 +99,7 @@ fn ask(s: &mut State, kind: NameKind, path: &Path, first: &str) {
 
 pub fn name_words(kind: NameKind, path: &Path) -> (&'static str, String) {
     match kind {
-        NameKind::NewDirectory => ("Create New Directory", "Directory name:".to_owned()),
+        NameKind::NewDirectory => ("Create New Folder", "Folder name:".to_owned()),
         NameKind::Rename => ("Change filename", format!("Change filename: '{}'", path.display())),
     }
 }
