@@ -91,6 +91,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 06:1x | W 2 | 6d73f45bf (merge a897e743e) | W3C, W1D, W1B. file-size.txt conflict: lower number per line. Mac `cargo check` compiled W1B's native_menu/macos.rs for the first time: ok. Not merged: 53a728a74 (carried the owner's README through e546b81be). Renders judged: blue box gone, Cmd K, fixed search width; nit, an incomplete DRC shows 0 0 0 counters. W1B and W1D by-hand Mac proofs left for L2 |
 | 2026-12-10 06:2x | U-1 3 | fff95b3f3 (merge 71c62a6e2) | U0b, U0c, U0d, U0e. Conflicts: checks.rs scene (both arms kept), file-size.txt (palette.rs off the list). Open: studio 3D speckles on the PC's Intel GPU (3d alias lines and determinism probe flaky); kicad-cli-check 3 places in xtask/src/scenes/env.rs (U0c), to U-1 |
 | 2026-12-10 06:2x | S-1 3 | a179da6b4 (merge 49e2c9d75) | S1c, S2a, S1e, S2b; S-1's packages all merged. Conflicts: support.rs (U-1's welcome::scene, S-1's helper_launch), file-size.txt (scene_table.rs 2219). theme-check fails on S1e's one kelvin.json writer (kelvin_json.rs 5 file and 1 wait places, others) and U-1's staging moves: to S-1 (batch 4) and U-1; four stale budget lines removed by the orchestrator (874e8dec0). S1b oracles on 6 boards: drc 6 equal, erc 34 equal and 19 equal apart from KiCad's pointer order, netlist 7/7 in 9 formats |
+| 2026-12-10 06:4x | A-2 5 | 95e7a6202 (merge 779c5b04f) | A8d, A8b (step 3 dropped); kicad-cli-check fix in ax/measure.rs (KiCad's printed values 0.1335 and 0.1021 mm); ten-tool list back under 6900 B (plugin tool's one-value scope property removed; the cli test failed on v02 before and passes after, seen by the orchestrator); agent-text pin 1b6940d7 (tools/list 4464 B). Deviation approved: place_footprint refuses a numbered reference the board already has |
 
 ## Daily gate passes
 
@@ -225,8 +226,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A3f | A-2 | Ember | M | 3 | merged | A-2 3 | done/A3f.md |
 | A8a | A-2 | Ember | M | 3 | merged | A-2 4 | done/A8a.md |
 | A3c | A-2 | Ember | L | 4 | todo | | |
-| A8b | A-2 | Ember | M | 4 | todo | | |
-| A8d | A-2 | Ember | S | 4 | todo | | |
+| A8b | A-2 | Ember | M | 4 | merged | A-2 5 | done/A8b.md |
+| A8d | A-2 | Ember | S | 4 | merged | A-2 5 | done/A8d.md |
 | A3b | A-2 | Ember | L | 5 | todo | | |
 | A4a | A-2 | Ember | M | 6 | todo | | |
 | A4b | A-2 | Sonnet | L | 7 | todo | | |
