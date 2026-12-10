@@ -73,14 +73,6 @@ fn caps_w(caps: &[String]) -> f32 {
     caps.iter().map(|cap| est(cap) + step::S3).sum()
 }
 
-fn action_words(label: &str, author: &str) -> String {
-    format!("{label} {author}")
-}
-
-fn undo_words(caps: &[String]) -> String {
-    caps.join("+")
-}
-
 pub fn view(s: &State, frame: &Frame) -> El {
     let c = &s.theme.c;
     let canvas = !s.manager.shown;
@@ -236,7 +228,7 @@ pub fn view(s: &State, frame: &Frame) -> El {
         let mut slot = row().key("rail-last")
             .gap(step::S2)
             .items_center()
-            .help(format!("{} \u{b7} {}", action_words(label, author), undo_words(&undo_caps)))
+            .help(format!("{label} {author} \u{b7} {}", undo_caps.join("+")))
             .child(text(label.clone()).font(ty::LABEL).color(c.ink).truncate().max_w(ACTION_MAX_W));
         if has(Slot::Author) {
             slot = slot.child(text(author.clone()).font(ty::LABEL).color(c.ink_muted));
@@ -263,6 +255,9 @@ pub fn view(s: &State, frame: &Frame) -> El {
 
 #[cfg(test)]
 mod tests {
+    use kelvin_engine::core::Call;
+    use serde_json::json;
+
     use super::*;
     use crate::shell::layout_tests::{open_pic, rect_of};
 
@@ -292,10 +287,20 @@ mod tests {
     }
 
     #[test]
-    fn the_last_action_names_who_did_it() {
-        assert_eq!(action_words("Fill all zones", "You"), "Fill all zones You");
-        assert_eq!(action_words("Fill all zones", "zone-agent"), "Fill all zones zone-agent");
-        assert_eq!(undo_words(&["\u{2318}".to_owned(), "Z".to_owned()]), "\u{2318}+Z");
+    fn the_last_action_is_the_one_the_undo_key_would_take_back() {
+        let mut rt = open_pic(1440.0, 900.0);
+        rt.update(|s: &mut State, _| {
+            s.set_view(View::Board);
+            let ids: Vec<String> = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).map(|(_, board)| board.footprints.iter().take(2).map(|footprint| footprint.uuid.to_string()).collect()).unwrap_or_default();
+            s.engine_call(Call { command: "item.delete".into(), args: json!({ "ids": [ids[0]] }) });
+            let first = history::last_action(s).expect("one step to undo");
+            s.engine_call(Call { command: "item.move".into(), args: json!({ "ids": [ids[1]], "dx": 1_000_000, "dy": 0 }) });
+            let second = history::last_action(s).expect("two steps to undo");
+            assert_eq!((first.1.as_str(), second.1.as_str()), ("You", "You"));
+            assert_ne!(first.0, second.0);
+            s.run(Action::Undo);
+            assert_eq!(history::last_action(s), Some(first), "the undone step is not the last action");
+        });
     }
 
     #[test]
