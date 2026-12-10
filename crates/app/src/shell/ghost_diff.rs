@@ -385,6 +385,29 @@ fn move_arrow(s: &State, shape: Shape, was: &Piece, now: &Piece, halo: rune::Col
     arrow(shape, from, to, OUTLINE + 0.5, color)
 }
 
+fn wire_ends_in(s: &State, bounds: (V2, V2)) -> Vec<[f32; 2]> {
+    use kelvin_engine::sch::items::LineLayer;
+    use kelvin_engine::sch::screen::SchItem;
+    let Some(engine) = s.engine.as_ref() else { return Vec::new() };
+    let Some(document) = super::palette::form::sheet_of(s).0 else { return Vec::new() };
+    let Ok(doc) = engine.design().document(&document) else { return Vec::new() };
+    let (lo, hi) = bounds;
+    let inside = |p: V2| p.x >= lo.x.min(hi.x) && p.x <= lo.x.max(hi.x) && p.y >= lo.y.min(hi.y) && p.y <= lo.y.max(hi.y);
+    let mut ends: Vec<V2> = Vec::new();
+    for item in &engine.design().screen(doc).items {
+        if let SchItem::Line(line) = item
+            && matches!(line.layer, LineLayer::Wire | LineLayer::Bus)
+        {
+            for end in [line.start, line.end] {
+                if inside(end) && !ends.contains(&end) {
+                    ends.push(end);
+                }
+            }
+        }
+    }
+    ends.into_iter().map(|p| screen(s, p)).collect()
+}
+
 fn sheet_overlay(s: &State) -> Vec<El> {
     let Some(pending) = s.agents.pending.as_ref().filter(|_| s.ui.view == View::Schematic) else { return Vec::new() };
     let (Some(Some(was)), Some(now)) = (pending.was, pending.bounds) else { return Vec::new() };
@@ -397,7 +420,8 @@ fn sheet_overlay(s: &State) -> Vec<El> {
     }
     let (was_points, now_points) = (corners(was), corners(now));
     let mut shape = dashed_outline(Shape::new(), &was_points, true, OUTLINE, c.ink_muted.alpha(0.9));
-    for point in now_points {
+    let wire_ends = wire_ends_in(s, was);
+    for point in wire_ends {
         let square = vec![
             [point[0] - 4.0, point[1] - 4.0],
             [point[0] + 4.0, point[1] - 4.0],

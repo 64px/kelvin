@@ -485,6 +485,7 @@ fn on_top(s: &State, held: Option<u64>) -> bool {
     held.is_some() && held == revision(s)
 }
 
+pub use edit::carried_offset;
 pub use edit::turn;
 
 pub use edit::delete as delete_moving;

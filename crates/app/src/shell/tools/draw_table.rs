@@ -64,7 +64,7 @@ pub fn overlay(s: &State, d: &Draw, mut out: Vec<El>) -> Vec<El> {
     for cell in &table.cells {
         let (start, end) = (cell.textbox.shape.start, cell.textbox.shape.end);
         let corners = [start, kelvin_engine::geom::V2::new(end.x, start.y), end, kelvin_engine::geom::V2::new(start.x, end.y)].map(to_screen).to_vec();
-        shape = shape.fill(corners.clone(), rune::Color { a: draw_marks::preview_style(scale).fill_alpha * 0.5, ..ink });
+        shape = shape.fill(corners.clone(), rune::Color { a: draw_marks::PREVIEW_FILL * 0.5, ..ink });
         shape = halo_stroke(shape, corners, true, stroke, ink, halo);
     }
     out.push(canvas(shape).key("draw").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));

@@ -1395,10 +1395,11 @@ pub fn overlay(s: &State, draw: &Draw) -> Vec<El> {
         && let Some((lo, hi)) = draw.staged_bounds
     {
         let corners = [lo, V2::new(hi.x, lo.y), hi, V2::new(lo.x, hi.y)].map(|q| screen(s, q)).to_vec();
-        let shape = draw_marks::dashed(Shape::new(), &corners, true, draw_marks::preview_style(0.0).outline, c.accent);
+        let shape = draw_marks::dashed(Shape::new(), &corners, true, draw_marks::PREVIEW_OUTLINE, c.accent);
         out.push(canvas(shape).key("import-staged-bounds").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
-        let wide = super::measure::dimension_label("", f64::from((hi.x - lo.x).abs()) * 100.0, kelvin_engine::libeval::units::EdaUnits::Mm, true);
-        let tall = super::measure::dimension_label("", f64::from((hi.y - lo.y).abs()) * 100.0, kelvin_engine::libeval::units::EdaUnits::Mm, true);
+        let nm = super::editor(s).nm_per_iu();
+        let wide = super::measure::dimension_label("", f64::from((hi.x - lo.x).abs()) * nm, super::measure::units(s), true);
+        let tall = super::measure::dimension_label("", f64::from((hi.y - lo.y).abs()) * nm, super::measure::units(s), true);
         let top = screen(s, lo);
         out.push(draw_marks::value_pill(s, format!("{wide} \u{d7} {tall}"), [top[0], top[1] - 24.0]));
     }

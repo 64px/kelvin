@@ -7,17 +7,11 @@ use super::{editor, screen};
 use crate::shell::State;
 use crate::theme::{radius, text as ty};
 
-pub(super) struct PreviewStyle {
-    pub outline: f32,
-    pub fill_alpha: f32,
-}
-
-pub(super) fn preview_style(_zoom: f32) -> PreviewStyle {
-    PreviewStyle { outline: 2.0, fill_alpha: 0.5 }
-}
+pub(super) const PREVIEW_OUTLINE: f32 = 2.0;
+pub(super) const PREVIEW_FILL: f32 = 0.5;
 
 pub(super) fn stroke(model_nm: f32, scale: f32) -> f32 {
-    (model_nm * scale).max(preview_style(scale).outline)
+    (model_nm * scale).max(PREVIEW_OUTLINE)
 }
 
 pub(super) fn dashed(shape: Shape, points: &[[f32; 2]], closed: bool, width: f32, color: rune::Color) -> Shape {

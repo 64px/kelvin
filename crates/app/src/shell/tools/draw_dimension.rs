@@ -119,7 +119,7 @@ pub fn overlay(s: &State, d: &Draw, mut out: Vec<El>) -> Vec<El> {
     let fallback = |out: Vec<El>| {
         let Some(&start) = d.points.first() else { return out };
         let measured = f64::from(d.end.x - start.x).hypot(f64::from(d.end.y - start.y));
-        let shape = halo_stroke(Shape::new(), vec![to_screen(start), to_screen(d.end)], false, draw_marks::preview_style(scale).outline, ink, halo);
+        let shape = halo_stroke(Shape::new(), vec![to_screen(start), to_screen(d.end)], false, draw_marks::PREVIEW_OUTLINE, ink, halo);
         let shape = draw_marks::markers(shape, &ends, ink, halo);
         let mut out = out;
         out.push(canvas(shape).key("draw").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));

@@ -45,10 +45,6 @@ pub fn hover_batch(s: &State, at: V2, keep: &dyn Fn(Kiid) -> bool) -> Constructi
     temporary_batch(&ids)
 }
 
-fn dashed(shape: Shape, points: &[[f32; 2]], width: f32, color: Color) -> Shape {
-    draw_marks::dashed(shape, points, false, width, color)
-}
-
 fn ray(shape: Shape, from: V2, toward: V2, width: f32, color: Color, s: &State) -> Shape {
     let (a, b) = (screen(s, board::mirror(s, from)), screen(s, board::mirror(s, toward)));
     let length = (b[0] - a[0]).hypot(b[1] - a[1]);
@@ -56,7 +52,7 @@ fn ray(shape: Shape, from: V2, toward: V2, width: f32, color: Color, s: &State) 
         return shape;
     }
     let far = [a[0] + (b[0] - a[0]) / length * reach(s), a[1] + (b[1] - a[1]) / length * reach(s)];
-    dashed(shape, &[a, far], width, color)
+    draw_marks::dashed(shape, &[a, far], false, width, color)
 }
 
 fn arc_points(center: V2, radius: f64, from: f64, sweep: f64, s: &State) -> Vec<[f32; 2]> {
@@ -156,7 +152,7 @@ pub fn draw(s: &State, items: &[ConstructionItem], clones: &[(Kiid, Value)], mut
                     std::f64::consts::TAU * direction
                 };
                 let from = if entry.extension_only { angle_of(end) } else { angle_of(start) };
-                shape = dashed(shape, &arc_points(center, radius, from, sweep, s), 1.0, color);
+                shape = draw_marks::dashed(shape, &arc_points(center, radius, from, sweep, s), false, 1.0, color);
                 shape = cross(s, center, color, shape);
             }
             ShapeType::Circle => shape = cross(s, start, color, shape),

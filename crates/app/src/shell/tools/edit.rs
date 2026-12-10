@@ -96,6 +96,13 @@ impl AxisLock {
     }
 }
 
+pub(in crate::shell) fn carried_offset(s: &State) -> V2 {
+    match &s.tools.active {
+        Some(Active::Move(m)) => m.shown,
+        _ => V2::ZERO,
+    }
+}
+
 #[cfg(test)]
 pub fn shown(s: &State) -> V2 {
     match &s.tools.active {

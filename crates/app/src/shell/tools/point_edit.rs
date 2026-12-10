@@ -410,6 +410,36 @@ fn arc_screen_points(start: [f32; 2], mid: [f32; 2], end: [f32; 2]) -> Vec<[f32;
         .collect()
 }
 
+fn is_arc(s: &State, id: Kiid, source: &Source) -> bool {
+    use kelvin_engine::pcb::item::Drawing;
+    use kelvin_engine::pcb::shape::ShapeType;
+    use kelvin_engine::sch::lib_symbol::LibItem;
+    use kelvin_engine::sch::screen::SchItem;
+    use kelvin_engine::sch::shape::ShapeKind;
+    match source {
+        Source::Board => board::host(s).is_some_and(|host| {
+            host.board.drawings.iter().any(|drawing| {
+                drawing.uuid() == id && matches!(drawing, Drawing::Shape(shape) if shape.base.shape == ShapeType::Arc)
+            })
+        }),
+        Source::Sheet => {
+            let Some(engine) = s.engine.as_ref() else { return false };
+            let Some(document) = super::super::palette::form::sheet_of(s).0 else { return false };
+            let Ok(doc) = engine.design().document(&document) else { return false };
+            engine.design().screen(doc).items.iter().any(|item| {
+                matches!(item, SchItem::Shape(shape) if shape.uuid == id && shape.kind == ShapeKind::Arc)
+            })
+        }
+        Source::Symbol { library, symbol } => {
+            let Some(engine) = s.engine.as_ref() else { return false };
+            let Ok(library) = engine.design().library_view(library) else { return false };
+            library.symbol(symbol).is_some_and(|symbol| {
+                symbol.items.iter().any(|item| matches!(item, LibItem::Shape(shape) if shape.uuid == id && shape.kind == ShapeKind::Arc))
+            })
+        }
+    }
+}
+
 fn reference_image_points(s: &State, id: Kiid) -> bool {
     use kelvin_engine::pcb::item::Drawing;
     s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).is_some_and(|(_, board)| {
@@ -444,17 +474,13 @@ pub fn overlay(s: &State) -> Vec<El> {
     let is_image = editable_item(s).is_some_and(|(id, _)| reference_image_points(s, id));
     let mut shape = Shape::new();
     let halo = rune::Color { a: 0.7, ..c.ground };
+    let arc = editable_item(s).is_some_and(|(id, src)| is_arc(s, id, &src));
     if is_image && points.len() >= 4 {
         let corners: Vec<[f32; 2]> = points[..4].iter().map(|&at| screen(s, at)).collect();
-        shape = halo_stroke(shape, corners, true, draw_marks::preview_style(0.0).outline, c.accent, halo);
-    } else if points.len() == 4 {
-        let shown: Vec<[f32; 2]> = points.iter().map(|&at| screen(s, at)).collect();
-        let centre = shown[3];
-        let radii: Vec<f32> = shown[..3].iter().map(|p| (p[0] - centre[0]).hypot(p[1] - centre[1])).collect();
-        let (lo, hi) = radii.iter().fold((f32::MAX, 0.0f32), |(lo, hi), &r| (lo.min(r), hi.max(r)));
-        if hi > 0.0 && hi - lo <= (hi * 0.05).max(2.0) {
-            shape = halo_stroke(shape, arc_screen_points(shown[0], shown[1], shown[2]), false, draw_marks::preview_style(0.0).outline, c.accent, halo);
-        }
+        shape = halo_stroke(shape, corners, true, draw_marks::PREVIEW_OUTLINE, c.accent, halo);
+    } else if arc && points.len() >= 3 {
+        let shown: Vec<[f32; 2]> = points[..3].iter().map(|&at| screen(s, at)).collect();
+        shape = halo_stroke(shape, arc_screen_points(shown[0], shown[1], shown[2]), false, draw_marks::PREVIEW_OUTLINE, c.accent, halo);
     }
     for (target, at) in &handles {
         let [x, y] = screen(s, *at);

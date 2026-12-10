@@ -1000,7 +1000,7 @@ fn shapes(s: &State, d: &Draw) -> Vec<El> {
     if d.kind.outline() {
         let chain: Vec<[f32; 2]> = d.points.iter().copied().chain([end]).map(to_screen).collect();
         if chain.len() >= 3 {
-            shape = shape.fill(chain.clone(), rune::Color { a: draw_marks::preview_style(scale).fill_alpha, ..ink });
+            shape = shape.fill(chain.clone(), rune::Color { a: draw_marks::PREVIEW_FILL, ..ink });
         }
         let first = chain[0];
         let last = chain[chain.len() - 1];
@@ -1022,7 +1022,7 @@ fn shapes(s: &State, d: &Draw) -> Vec<El> {
         }
         Kind::Rectangle | Kind::TextBox => {
             let corners = [origin, V2::new(end.x, origin.y), end, V2::new(origin.x, end.y)].map(to_screen).to_vec();
-            shape = shape.fill(corners.clone(), rune::Color { a: draw_marks::preview_style(scale).fill_alpha, ..ink });
+            shape = shape.fill(corners.clone(), rune::Color { a: draw_marks::PREVIEW_FILL, ..ink });
             shape = halo_stroke(shape, corners.clone(), true, stroke, ink, halo);
             shape = draw_marks::markers(shape, &corners[..2], ink, halo);
             strings = vec![dimension_label("x", dx.abs(), units(s), true), dimension_label("y", dy.abs(), units(s), true)];

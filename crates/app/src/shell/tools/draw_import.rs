@@ -92,7 +92,7 @@ pub fn overlay(s: &State, d: &Draw, mut out: Vec<El>) -> Vec<El> {
     let to_screen = |p: V2| screen(s, editor(s).mirror(s, p + delta));
     let halo = rune::Color { a: 0.7, ..c.ground };
     let ink = rune::Color { a: 0.85, ..s.layer_color(ink_layer) };
-    let body = rune::Color { a: draw_marks::preview_style(scale).fill_alpha, ..s.layer_color(ink_layer) };
+    let body = rune::Color { a: draw_marks::PREVIEW_FILL, ..s.layer_color(ink_layer) };
     let mut shape = Shape::new();
     for item in &imported.items {
         match item {
