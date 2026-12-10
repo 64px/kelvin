@@ -28,6 +28,8 @@ impl Engine {
         let path = std::path::absolute(path).map_err(|error| OpenError::Io { path: path.to_path_buf(), error })?;
         let path = sch::hierarchy::normalize(&path);
         let dir = path.parent().unwrap_or(Path::new("")).to_path_buf();
+        let seen_at_start = DiskStamps::default();
+        seen_at_start.note([path.as_path(), &path.with_extension("kicad_pro"), &path.with_extension("kicad_pcb"), &path.with_extension("kicad_sch")]);
         let extension = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_string();
         if !["kicad_pro", "kicad_sch", "kicad_pcb", "kicad_wks"].contains(&extension.as_str()) {
             return Err(OpenError::Unsupported(path));
@@ -180,9 +182,11 @@ impl Engine {
             app_requests: Vec::new(),
             first_save: Default::default(),
             ax_cache: Default::default(),
+            disk: Default::default(),
             fill_memo_owner,
         };
-        engine.note_design_files();
+        engine.disk.note(engine.stamped_files().iter().map(PathBuf::as_path));
+        engine.disk.keep_earlier(&seen_at_start);
         crate::trace::mark("engine open: done");
         Ok((engine, early))
     }
@@ -206,9 +210,14 @@ pub(super) fn read_project_settings(design: &mut Design, file: &crate::project::
 }
 
 pub(super) fn open_drawing_sheet(path: PathBuf, dir: PathBuf) -> Result<Engine, OpenError> {
+    let seen_at_start = DiskStamps::default();
+    seen_at_start.note([path.as_path()]);
     let bytes = std::fs::read(&path).map_err(|error| OpenError::Io { path: path.clone(), error })?;
     let sheet = DrawingSheet::parse(&String::from_utf8_lossy(&bytes)).map_err(|error| OpenError::DrawingSheet { path: path.clone(), message: error.to_string() })?;
-    Ok(drawing_sheet_engine(path, dir, sheet))
+    let engine = drawing_sheet_engine(path, dir, sheet);
+    engine.disk.note(engine.stamped_files().iter().map(PathBuf::as_path));
+    engine.disk.keep_earlier(&seen_at_start);
+    Ok(engine)
 }
 
 pub(super) fn drawing_sheet_engine(path: PathBuf, dir: PathBuf, sheet: DrawingSheet) -> Engine {
@@ -248,6 +257,7 @@ pub(super) fn drawing_sheet_engine(path: PathBuf, dir: PathBuf, sheet: DrawingSh
             app_requests: Vec::new(),
             first_save: Default::default(),
             ax_cache: Default::default(),
+            disk: Default::default(),
             fill_memo_owner: None,
     }
 }

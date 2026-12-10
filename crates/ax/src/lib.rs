@@ -1,5 +1,6 @@
 pub mod attach;
 pub mod ax;
+pub mod claim;
 pub mod cli;
 pub mod codemode;
 pub mod diff;

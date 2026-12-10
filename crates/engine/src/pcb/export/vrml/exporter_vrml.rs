@@ -573,8 +573,8 @@ impl<'a> ExporterPcbVrml<'a> {
             let ext = src.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
             let copied = match ext.as_str() {
                 "wrl" => fs::copy(&src, &dst).is_ok(),
-                "wrz" => fs::read(&src).ok().and_then(|bytes| gunzip(&bytes)).is_some_and(|text| fs::write(&dst, text).is_ok()),
-                _ => self.plugins.load_3d_model(&src).is_some_and(|scene| fs::write(&dst, scene.write_vrml()).is_ok()),
+                "wrz" => fs::read(&src).ok().and_then(|bytes| gunzip(&bytes)).is_some_and(|text| crate::atomic_file::write(&dst, &text).is_ok()),
+                _ => self.plugins.load_3d_model(&src).is_some_and(|scene| crate::atomic_file::write(&dst, scene.write_vrml().as_bytes()).is_ok()),
             };
             if !copied {
                 return;

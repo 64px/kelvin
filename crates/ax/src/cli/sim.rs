@@ -255,7 +255,7 @@ pub fn run(argv: &[String]) -> Outcome {
     });
     match (result, &args.output) {
         (Ok(text), Some(path)) => {
-            if let Err(error) = std::fs::write(path, text) {
+            if let Err(error) = kelvin_engine::atomic_file::write(Path::new(path), text.as_bytes()) {
                 out.err(&format!("Failed to write {path}: {error}"));
                 out.code = ERR_UNKNOWN;
                 return out;

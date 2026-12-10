@@ -80,7 +80,7 @@ fn save_as_asks_about_unsaved_schematic_edits_and_saving_them_leaves_the_old_boa
     let sheet = engine.design().file(DocId::Screen(0)).to_path_buf();
     engine.mark_unsaved(DocId::Screen(0));
     engine.mark_unsaved(DocId::Board);
-    std::fs::write(&sheet, "stale").unwrap();
+    let sheet_before = std::fs::read(&sheet).unwrap();
 
     s.save_board_to(&target.join("moved"), false);
     assert!(s.confirm.is_open(), "the unsaved sheet is gone and nobody was asked");
@@ -91,7 +91,7 @@ fn save_as_asks_about_unsaved_schematic_edits_and_saving_them_leaves_the_old_boa
 
     s.save_board_to(&target.join("moved"), false);
     confirm::answer(&mut s, Reply::Yes);
-    assert_ne!(std::fs::read(&sheet).unwrap(), b"stale", "Save writes the sheet");
+    assert_ne!(std::fs::read(&sheet).unwrap(), sheet_before, "Save writes the sheet");
     assert_eq!(std::fs::read(&board).unwrap(), board_before, "Save As leaves the old board file");
     assert!(target.join("moved.kicad_pcb").is_file());
     assert_eq!(s.pending, Some(target.join("moved.kicad_pro")));

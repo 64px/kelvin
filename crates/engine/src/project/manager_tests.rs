@@ -150,6 +150,32 @@ fn lock_files_hold_user_and_host_and_go_away() {
     assert_eq!(lock_info("a\"b", "h"), "{\"hostname\":\"h\",\"username\":\"a\\\"b\"}");
 }
 
+#[test]
+fn a_lock_held_by_a_live_handle_is_reported_and_a_dead_one_is_not() {
+    let root = crate::test_ref::scratch("lock-live");
+    let file = root.join("board.kicad_pro");
+    std::fs::write(&file, "{}").unwrap();
+    let path = lock_path(&file);
+    std::fs::write(&path, lock_info(&user_id(), &host_name())).unwrap();
+    let theirs = std::fs::File::open(&path).unwrap();
+    theirs.try_lock_shared().unwrap();
+    let live = Lockfile::new(&file);
+    assert!(!live.valid() && live.is_locked_by_me() && live.held_by_other_process());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), lock_info(&user_id(), &host_name()), "KiCad can still read who holds it");
+    drop((live, theirs));
+    let stale = Lockfile::new(&file);
+    assert!(!stale.valid() && !stale.held_by_other_process());
+    std::fs::remove_file(&path).unwrap();
+    let first = Lockfile::new(&file);
+    let mut second = Lockfile::new(&file);
+    assert!(!second.held_by_other_process(), "this process holds it");
+    assert!(second.override_lock(true));
+    drop(first);
+    assert!(path.is_file(), "the lock stays while a second holder of this process lives");
+    drop(second);
+    assert!(!path.exists());
+}
+
 fn fixture(root: &Path) -> PathBuf {
     for (name, text) in [
         ("demo.kicad_pro", "{}"),

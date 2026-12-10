@@ -347,11 +347,26 @@ fn set_properties(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
     apply_properties(&mut block, args)?;
     let mut ops = Vec::new();
     if block.name() != id.item_name {
-        if io::exists(&library.path, block.name()) && !args.bool("overwrite") {
-            return Err(CommandError::Refused(format!("Design block '{}' already exists in library '{}'.", block.name(), id.lib_nickname)));
+        let old_dir = io::block_dir(&library.path, &id.item_name);
+        let new_dir = io::block_dir(&library.path, block.name());
+        if crate::same_file_on_disk(&new_dir, &old_dir) {
+            ops.push(io::FileOp::Rename { from: old_dir.clone(), to: new_dir.clone() });
+            for extension in ["kicad_sch", "kicad_pcb", "json"] {
+                if old_dir.join(format!("{}.{extension}", id.item_name)).is_file() {
+                    ops.push(io::FileOp::Rename {
+                        from: new_dir.join(format!("{}.{extension}", id.item_name)),
+                        to: new_dir.join(format!("{}.{extension}", block.name())),
+                    });
+                }
+            }
+            ops.push(io::FileOp::Write { path: new_dir.join(format!("{}.json", block.name())), text: io::metadata_json(&block) });
+        } else {
+            if io::exists(&library.path, block.name()) && !args.bool("overwrite") {
+                return Err(CommandError::Refused(format!("Design block '{}' already exists in library '{}'.", block.name(), id.lib_nickname)));
+            }
+            ops.extend(io::save(&library.path, &block, None, None).map_err(refused)?);
+            ops.push(io::delete(&library.path, &id.item_name).map_err(refused)?);
         }
-        ops.extend(io::save(&library.path, &block, None, None).map_err(refused)?);
-        ops.push(io::delete(&library.path, &id.item_name).map_err(refused)?);
     } else {
         ops.extend(io::save(&library.path, &block, None, None).map_err(refused)?);
     }
