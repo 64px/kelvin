@@ -11,7 +11,7 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | A1a | lead | none | merged into v02 | `int/A-1`, record `done/A1a.md` |
 | A1b | Ember | A1a (merged) | batch 2 merged into v02 | `t3/a1b`, record `done/A1b.md` |
 | A9c | Ember | A1a, A1b (in int/A-1) | batch 3 handed over | `t3/a9c` from `71a6f94a6`; task `node:delegated-task:command%3Amcp%3A53da640c-68f8-484b-a3bb-f29592719674%3Adelegate-task%3Aa1-lane-a9c-1` |
-| A9a | Ember | A3d, A3c, A8c (group A-2) in v02 | waits | |
+| A9a | Ember | A3d, A3c, A8c (in v02 at 4fe61fb5f) | lane running | `t3/a9a`; task `node:delegated-task:command%3Amcp%3Ac9545b4d-5408-4ee0-b0a6-d9bc948947a0%3Adelegate-task%3Aa1-lane-a9a-1` |
 | A9b | Ember | A1a, A9a, A3d, A7b, A3f | waits; decide from `docs/audit/2026-12-09/ax-transcripts.md` or wait for the campaign | |
 | A9d | Ember | A1a, A6b, A6c, A7a, A6f | waits | |
 
