@@ -228,10 +228,12 @@ parts-imported-3d	needs	models
 place-footprint-chooser-3d	needs	models	
 workspace-split-model	needs	models	
 workspace-split-model-selected	needs	models	
-3d-appearance	alias	3d-appearance-presets	the appearance panel open with its presets expanded, staged the same way
 3d-raytraced	absent	3D models not found	
 3d-classic	absent	3D models not found	
 3d-raytraced-top	absent	3D models not found	
+3d-aa-on	alias	3d-aa-off	the studio renderer draws with a fixed sample count of 4, so the OpenGL AA mode changes nothing in the studio look
+3d-aa-2x	alias	3d-aa-off	the studio renderer draws with a fixed sample count of 4, so the OpenGL AA mode changes nothing in the studio look
+3d-aa-8x	alias	3d-aa-off	the studio renderer draws with a fixed sample count of 4, so the OpenGL AA mode changes nothing in the studio look
 3d-turned	differs	3d 0.15,0.1,0.7,0.8 5	
 3d-grid	differs	3d 0.15,0.1,0.7,0.8 5	
 3d-diffuse	differs	3d 0.15,0.1,0.7,0.8 5	
