@@ -2,6 +2,10 @@ use super::*;
 
 pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("default", |_| {}),
+    ("window-focus", |s| {
+        s.ui.panels = false;
+    }),
+    ("console-open", |s| console::scene(s)),
     ("workspace-tabs", workspace::scenes::tabs),
     ("project-menu", |s| {
         workspace::scenes::tabs(s);
