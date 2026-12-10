@@ -8,4 +8,11 @@ Tests added: the_checks_list_stays_while_an_item_is_selected (pins PANEL-04; see
 Scenes rendered and judged: none by this lane; lead renders checks, checks-drc, checks-detail, checks-problem, checks-drc-selected, checks-sheet, checks-parity, checks-ignored, checks-comment, checks-excluded, checks-filtered, checks-not-run, checks-refill, checks-menu, checks-inspect-violation, default at 1440x900, and checks-drc at 960x640 and dark, against window-checks.png
 Deviations from the package: dock_header sits on its own row below the tab row (step 2's words and the 560 pt ladder only fit that way with the five real board tabs; header_of still returns it for the Checks tab); short_item table grounded in the engine describe formats (Footprint/Pad/Track/Via/field texts in pcb/drc/describe.rs) plus the existing subject() reference lookup, not in printed pic_programmer run items; bar counts come from badges() totals so severity filters cannot shrink them; group/page rows render 26 pt inside the 28 pt virtual stride; mod.rs and scene_table.rs each gained lines only by joining existing lines (listed files stay at their counted size); step 5's Space opens the exclusion comment dialog on an open marker and removes the exclusion on an excluded one
 Unsure about: the stamp's "just now / N min ago" only refreshes on repaint; at dock widths near 560 the 280 pt detail minimum leaves the message column very narrow (location cell kept per step 3); the ... popover flips above the header when the dock is short
-Lead's verdict:
+Lead's verdict: Accepted with fixes. The three lane tests passed while the panel was wrong in the renders:
+- the header and the detail pane read the dock's height as its width, so the counts, "ignored", the time of the last run and "Delete marker" never showed (the header test now asserts the time of the last run per width, seen failing);
+- they then read the stale `s.ui.window_size`; the dock now passes the frame's width;
+- the location cell shrank and painted over the message; item and location cells keep their width;
+- the item buttons in the detail pane are left aligned.
+Accepted deviation: the dock header sits on its own row under the tabs (five board tabs leave no room beside them).
+Left for later: the History pill and the toast still float over the canvas (W4A); locations show four decimals (the mockup shows two).
+

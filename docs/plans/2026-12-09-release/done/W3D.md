@@ -16,3 +16,7 @@ Scenes rendered and judged: none by the lane (batch renders). For the lead: defa
 Deviations from the package: STATUS_H kept as an alias of the new RAIL_H (U0f already set 26, design-bar 8.2 names STATUS_H); the transient mode flash stays in the left group after the layer (step 2 does not list it, but dropping it would lose the Lines/Snap/Contrast flashes); gap 18 is written step::S4 + step::HALF for the 4 px grid rule; background_jobs::status_item gained a show_text flag so the ladder drops the jobs text and keeps the gauge; two grid_budget lines lowered for int/W drift (above).
 Unsure about: fit() mixes previous-frame memoized rects with per-char estimates (6.2 px Inter, 7.2 px mono), so at a width boundary a slot can flap for a frame until measurements settle; the zoom value width is the fixed "00000%" estimate, so ZoomLabel yields slightly early at small zooms. Both want the lead's eye in W4A.
 Lead's verdict:
+
+## Lead's verdict
+
+Accepted with one fix: the last-action test only checked a format string; it now checks that the rail names the step the Undo key would take back. The rail renders in the Mac layout as in the mockup. The cursor slot is empty in a headless picture because there is no pointer.
