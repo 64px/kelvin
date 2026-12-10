@@ -128,7 +128,7 @@ fn footprint_line(s: &State, index: usize) -> El {
             s.fpv_add_to_board();
         })
         .child(text(entry.name.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().min_w(0.0).grow(1.0))
-        .child(text(entry.pads.to_string()).font(ty::FIGURE).color(c.ink_muted).w(28.0).shrink())
+        .child(text(entry.pads.to_string()).font(ty::FIGURE).color(c.ink).w(28.0).shrink())
 }
 
 fn filter_input(v: &Viewer, key: &'static str, label: &'static str, library: bool) -> El {

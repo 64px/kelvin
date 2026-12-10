@@ -93,7 +93,7 @@ fn tree_row(s: &State, i: usize) -> El {
                 .child(el().grow(1.0).min_w(0.0).child(text(nickname.clone()).font(ty::LABEL).color(c.ink).truncate()))
                 .children(pinned.then(|| text("Pinned").font(ty::MICRO).color(c.ink_muted)))
                 .children(failed.then(|| text("Not loaded").font(ty::LABEL).color(c.error)))
-                .children(matches.map(|n| text(n.to_string()).font(ty::FIGURE).color(c.ink_muted)))
+                .children(matches.map(|n| text(n.to_string()).font(ty::FIGURE).color(c.ink)))
         }
         TreeRow::Symbol { nickname, name } => {
             let lib_id = format!("{nickname}:{name}");
@@ -197,7 +197,7 @@ pub fn panel(s: &State, room: f32) -> El {
         .on_secondary_press(|s: &mut State, at, _| crate::shell::palette::menu::open_tree_menu(s, [at.x, at.y], None, None))
         .child(text("Symbol libraries").font(ty::LABEL_STRONG).color(c.ink))
         .child(spacer())
-        .child(text(libraries.to_string()).font(ty::FIGURE).color(c.ink_muted));
+        .child(text(libraries.to_string()).font(ty::FIGURE).color(c.ink));
     let failure = failure(s);
     let body = if count == 0 {
         empty(s)

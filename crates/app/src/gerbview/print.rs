@@ -181,7 +181,7 @@ pub fn panel(s: &State) -> Option<El> {
         .pb(8.0)
         .gap(8.0)
         .items_center()
-        .child(text(file.display().to_string()).font(ty::LABEL).color(c.ink_muted).truncate().help_when_truncated(file.display().to_string()).min_w(0.0).shrink())
+        .child(text(file.display().to_string()).font(ty::LABEL).color(c.ink).truncate().help_when_truncated(file.display().to_string()).min_w(0.0).shrink())
         .child(spacer())
         .child(button(&s.theme.kit, "gerber-print-run", "Print", true, |s: &mut State| s.run_gerber_print()).help("Write one PDF page for each checked layer"));
     Some(

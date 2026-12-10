@@ -331,7 +331,7 @@ fn result_line(c: &Colors, base: El, part: &PartData) -> El {
         .child(el().w(64.0).child(text(part.number.clone()).font(ty::FIGURE).color(c.ink_muted)))
         .child(el().w(180.0).child(text(part.mpn.clone()).font(ty::LABEL).color(c.ink).truncate_middle().help_when_truncated(part.mpn.clone())))
         .child(words(part.package.clone(), c.ink_muted))
-        .child(el().w(104.0).justify_end().child(text(format!("{} in stock", grouped(part.stock))).font(ty::FIGURE).color(if part.stock == 0 { c.warning } else { c.ink_muted })))
+        .child(el().w(104.0).justify_end().child(text(format!("{} in stock", grouped(part.stock))).font(ty::FIGURE).color(if part.stock == 0 { c.warning } else { c.ink })))
 }
 
 pub fn section(s: &State, chooser: &Chooser) -> Option<El> {

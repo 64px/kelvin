@@ -93,7 +93,7 @@ fn turn_view(s: &State, k: usize, turn: &Turn, last: bool) -> El {
     let answer = match &turn.outcome {
         Outcome::Failed(cause) => Some(text(format!("{} stopped with an error: {cause}", turn.agent)).font(ty::BODY).color(c.error).max_lines(REPLY_LINES)),
         Outcome::Stopped if turn.reply.is_empty() => Some(text("Stopped. The design is as the accepted proposals left it.").font(ty::BODY).color(c.ink_muted)),
-        _ if thinking => Some(text(format!("{} is reading the design\u{2026}", turn.agent)).font(ty::BODY).color(c.ink_muted)),
+        _ if thinking => Some(text(format!("{} is reading the design\u{2026}", turn.agent)).font(ty::BODY).color(c.ink)),
         _ if turn.reply.is_empty() => None,
         _ => Some(text(turn.reply.clone()).font(ty::BODY).color(if running { c.ink_muted } else { c.ink }).max_lines(REPLY_LINES)),
     };

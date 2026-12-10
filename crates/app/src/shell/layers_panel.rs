@@ -103,7 +103,7 @@ fn layer_row(s: &State, l: &LayerRow, index: usize, hovered: bool) -> El {
         .child(
             text(format!("{}%", l.opacity))
                 .font(ty::FIGURE)
-                .color(c.ink_muted)
+                .color(c.ink)
                 .opacity(if show_opacity { 1.0 } else { 0.0 })
                 .opacity_motion(motion::flip(show_opacity)),
         )
@@ -127,7 +127,7 @@ pub fn disclosure(s: &State, key: &str, title: &str, count: Option<usize>, open:
         .on_press(toggle)
         .child(text(title.to_owned()).font(ty::LABEL).color(c.ink_muted))
         .child(spacer())
-        .children(count.map(|n| text(n.to_string()).font(ty::FIGURE).color(c.ink_muted)))
+        .children(count.map(|n| text(n.to_string()).font(ty::FIGURE).color(c.ink)))
         .child(el().size(28.0, 24.0).center().child(icon(&glyphs::CHEVRON_DOWN, 16.0).color(c.ink_muted).rotate(if open { 0.0 } else { -std::f32::consts::FRAC_PI_2 }).rotate_motion(motion::FAST)))
 }
 

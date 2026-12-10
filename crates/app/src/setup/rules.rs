@@ -232,7 +232,7 @@ impl Draft {
             .child(
                 row()
                     .gap(8.0)
-                    .child(col().key("rules-gutter").w(GUTTER_W).items_end().a11y_hidden().children((1..=line_count(&self.edit.text)).map(|n| text(n.to_string()).font(ty::MONO).color(c.ink_muted))))
+                    .child(col().key("rules-gutter").w(GUTTER_W).items_end().a11y_hidden().children((1..=line_count(&self.edit.text)).map(|n| text(n.to_string()).font(ty::MONO).color(c.ink))))
                     .child(
                         col().grow(1.0).min_w(0.0).scroll_x().child(
                             text_input(&self.edit, ty::MONO)
@@ -249,12 +249,20 @@ impl Draft {
                     ),
             );
         let messages = self.messages.iter().map(|(error, message)| text(message.clone()).font(ty::LABEL).color(if *error { c.error } else { c.ink_muted }));
+        let starter = self.edit.text.trim().is_empty().then(|| {
+            Button::new("Add rule")
+                .variant(ButtonVariant::Submit)
+                .on_press(add_rule)
+                .build(k)
+                .key("rules-add")
+        });
         col()
             .gap(12.0)
             .child(el().w_full().h(EDITOR_H).child(editor).children(self.popup(c)))
             .child(
                 row()
                     .gap(8.0)
+                    .children(starter)
                     .child(Button::new("Check rule syntax").variant(ButtonVariant::Ghost).on_press(check).build(k))
                     .child(Button::new("Syntax help").variant(ButtonVariant::Ghost).on_press(syntax_help).build(k).key("rules-syntax-help")),
             )
@@ -264,6 +272,14 @@ impl Draft {
 
 pub(super) fn syntax_help(s: &mut State) {
     s.open_syntax_help(crate::syntax_help::Document::DrcRules);
+}
+
+fn add_rule(s: &mut State) {
+    draft(s).edit.insert("(rule \"new_rule\"\n\t(constraint clearance (min 0.2))\n)\n");
+    let (Some(engine), Some(d)) = (&s.engine, s.setup.as_mut()) else { return };
+    if let Body::Rules(draft) = &mut d.pages[d.current].body {
+        draft.compile(engine);
+    }
 }
 
 fn check(s: &mut State) {

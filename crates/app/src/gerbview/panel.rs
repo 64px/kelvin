@@ -82,7 +82,7 @@ fn header(s: &State, c: &Colors) -> El {
         .items_center()
         .gap(8.0)
         .child(text("Gerber files").font(ty::LABEL_STRONG).color(c.ink))
-        .child(text(s.gerbview.loaded().to_string()).font(ty::FIGURE).color(c.ink_muted))
+        .child(text(s.gerbview.loaded().to_string()).font(ty::FIGURE).color(c.ink))
         .child(spacer())
         .child(
             icon_button(c, "gerber-layers-hide".into(), &icons::PANEL_HIDE, space::ROW_H, false)

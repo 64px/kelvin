@@ -277,7 +277,7 @@ fn tray(card: &Card, c: &Colors, size: [f32; 2]) -> El {
             .child(
                 row().pin(Some(16.0), None, Some(16.0), Some(13.0))
                     .items_center()
-                    .child(text(format!("{} \u{d7} {} mm", millimetres(shown.facts.width_nm), millimetres(shown.facts.height_nm))).font(ty::SPECIMEN).color(c.ink_muted))
+                    .child(text(format!("{} \u{d7} {} mm", millimetres(shown.facts.width_nm), millimetres(shown.facts.height_nm))).font(ty::SPECIMEN).color(c.ink))
                     .child(spacer())
                     .child(text(layers(shown.facts.copper_layers)).font(ty::SPECIMEN).color(c.ink_muted)),
             ),

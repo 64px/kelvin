@@ -390,7 +390,7 @@ fn header(s: &State, pane: &SearchPane) -> El {
         .gap(2.0)
         .items_center()
         .child(text("Search").font(ty::LABEL_STRONG).color(c.ink))
-        .child(text(pane.rows.len().to_string()).font(ty::FIGURE).color(c.ink_muted).ml(6.0))
+        .child(text(pane.rows.len().to_string()).font(ty::FIGURE).color(c.ink).ml(6.0))
         .child(spacer())
         .child(
             icon_button(c, "search-pane-hide".into(), &icons::PANEL_HIDE, space::ROW_H, false)

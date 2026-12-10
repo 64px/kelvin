@@ -371,7 +371,7 @@ pub fn view(s: &State) -> Option<El> {
         .gap(2.0)
         .items_center()
         .child(text("Design Blocks").font(ty::LABEL_STRONG).color(c.ink))
-        .child(text(panel.blocks.len().to_string()).font(ty::FIGURE).color(c.ink_muted).ml(6.0))
+        .child(text(panel.blocks.len().to_string()).font(ty::FIGURE).color(c.ink).ml(6.0))
         .child(spacer())
         .child(
             icon_button(c, "design-blocks-hide".into(), &icons::PANEL_HIDE, space::ROW_H, false)
