@@ -51,17 +51,19 @@ impl Length {
         self.edit.text != self.shown
     }
 
-    pub fn get(&self, units: EdaUnits) -> Option<i64> {
+    pub fn get(&self, units: EdaUnits) -> Result<Option<i64>, String> {
         let typed = self.edit.text.trim();
         if self.edit.text == self.shown {
-            return self.value;
+            return Ok(self.value);
         }
         if typed.is_empty() {
-            return None;
+            return Ok(None);
         }
         let mut evaluator = NumericEvaluator::new(units);
-        let value = if evaluator.process(typed) { evaluator.result().to_string() } else { typed.to_string() };
-        Some(value_from_string(self.scale, units, &value, self.kind))
+        if !evaluator.process(typed) {
+            return Err("The text is not a length.".to_owned());
+        }
+        Ok(Some(value_from_string(self.scale, units, evaluator.result(), self.kind)))
     }
 }
 
@@ -79,14 +81,23 @@ impl Number {
         Number { edit: TextEdit::new(&shown), shown, value, range }
     }
 
-    pub fn get(&self) -> f64 {
+    pub fn get(&self) -> Result<f64, String> {
         if self.edit.text == self.shown {
-            return self.value;
+            return Ok(self.value);
+        }
+        let typed = self.edit.text.trim();
+        if typed.is_empty() {
+            return Err("The text is not a number.".to_owned());
         }
         let mut evaluator = NumericEvaluator::new(EdaUnits::Unscaled);
-        let typed = self.edit.text.trim();
-        let text = if evaluator.process(typed) { evaluator.result().to_string() } else { typed.to_string() };
-        text.parse::<f64>().map_or(self.value, |value| value.clamp(self.range.0, self.range.1))
+        if !evaluator.process(typed) {
+            return Err("The text is not a number.".to_owned());
+        }
+        evaluator
+            .result()
+            .parse::<f64>()
+            .map(|value| value.clamp(self.range.0, self.range.1))
+            .map_err(|_| "The text is not a number.".to_owned())
     }
 }
 
@@ -110,12 +121,23 @@ impl Ratio {
         Ratio { edit: TextEdit::new(&shown), shown, value: fraction, units: EdaUnits::Percent }
     }
 
-    pub fn get(&self) -> f64 {
+    pub fn get(&self) -> Result<f64, String> {
         if self.edit.text == self.shown {
-            return self.value;
+            return Ok(self.value);
+        }
+        let typed = self.edit.text.trim();
+        if typed.is_empty() {
+            return Err("The text is not a number.".to_owned());
+        }
+        let mut evaluator = NumericEvaluator::new(EdaUnits::Unscaled);
+        if !evaluator.process(typed) {
+            return Err("The text is not a number.".to_owned());
         }
         let value = double_value_from_string_units(&UNITY, self.units, &self.edit.text, EdaDataType::Distance);
-        if self.units == EdaUnits::Percent { value / 100.0 } else { value }
+        if !value.is_finite() {
+            return Err("The text is not a number.".to_owned());
+        }
+        Ok(if self.units == EdaUnits::Percent { value / 100.0 } else { value })
     }
 }
 
@@ -132,9 +154,9 @@ impl Margin {
         Margin { edit: TextEdit::new(&shown), shown, offset, ratio }
     }
 
-    pub fn get(&self, units: EdaUnits) -> (Option<i64>, Option<f64>) {
+    pub fn get(&self, units: EdaUnits) -> Result<(Option<i64>, Option<f64>), String> {
         if self.edit.text == self.shown {
-            return (self.offset, self.ratio);
+            return Ok((self.offset, self.ratio));
         }
         parse_margin(&self.edit.text, units)
     }
@@ -158,7 +180,7 @@ fn format_margin(offset: Option<i64>, ratio: Option<f64>, units: EdaUnits) -> St
     result
 }
 
-fn parse_margin(input: &str, units: EdaUnits) -> (Option<i64>, Option<f64>) {
+fn parse_margin(input: &str, units: EdaUnits) -> Result<(Option<i64>, Option<f64>), String> {
     let mut normalized = String::new();
     let mut last_was_operator = true;
     for ch in input.trim().chars() {
@@ -188,20 +210,44 @@ fn parse_margin(input: &str, units: EdaUnits) -> (Option<i64>, Option<f64>) {
             _ => {}
         }
         if let Some(number) = term.strip_suffix('%') {
-            if let Ok(value) = number.trim().parse::<f64>() {
-                ratio += sign * value / 100.0;
-                has_ratio = true;
+            match number.trim().parse::<f64>() {
+                Ok(value) => {
+                    ratio += sign * value / 100.0;
+                    has_ratio = true;
+                }
+                Err(_) => return Err("The text is not a length.".to_owned()),
             }
         } else {
             let mut evaluator = NumericEvaluator::new(units);
             if evaluator.process(term) && evaluator.result().parse::<f64>().is_ok() {
                 offset += sign * value_from_string(&PCB_IU_SCALE, units, term, EdaDataType::Distance) as f64;
                 has_offset = true;
+            } else {
+                return Err("The text is not a length.".to_owned());
             }
         }
         sign = 1.0;
     }
-    (has_offset.then_some(offset as i64), has_ratio.then_some(ratio))
+    Ok((has_offset.then_some(offset as i64), has_ratio.then_some(ratio)))
+}
+
+pub fn required(length: &Length, units: EdaUnits, field: &str) -> Result<i64, (String, String)> {
+    length
+        .get(units)
+        .map_err(|message| (field.to_owned(), message))?
+        .ok_or_else(|| (field.to_owned(), "Enter a length.".to_owned()))
+}
+
+pub fn optional(length: &Length, units: EdaUnits, field: &str) -> Result<Option<i64>, (String, String)> {
+    length.get(units).map_err(|message| (field.to_owned(), message))
+}
+
+pub fn number(value: &Number, field: &str) -> Result<f64, (String, String)> {
+    value.get().map_err(|message| (field.to_owned(), message))
+}
+
+pub fn ratio(value: &Ratio, field: &str) -> Result<f64, (String, String)> {
+    value.get().map_err(|message| (field.to_owned(), message))
 }
 
 pub fn input(k: &Kit, edit: &TextEdit, key: String, invalid: bool, width: f32, on_edit: impl for<'a> Fn(&'a mut State) -> &'a mut TextEdit + 'static) -> El {

@@ -6,8 +6,8 @@ use rune::{El, TextEdit, col, text};
 use rune_kit::{Checkbox, Kit};
 use serde_json::{Map, Value, json};
 
-use super::fields::{INPUT_W, Length, Number, input, labelled, units_label};
-use super::{Body, body_mut};
+use super::fields::{INPUT_W, Length, Number, input, labelled, number, required, units_label};
+use super::{Body, Fault, body_mut};
 use crate::shell::State;
 use crate::theme::text as ty;
 
@@ -68,12 +68,13 @@ impl Draft {
     pub fn args(&self, units: EdaUnits) -> Result<Value, (String, String)> {
         let mut out = Map::new();
         for ((name, _), target) in TEARDROP_TARGETS.iter().zip(&self.targets) {
+            let field = |key: &str| format!("{name}.{key}");
             let mut entry = json!({
-                "max_length": target.max_length.get(units).unwrap_or(0),
-                "max_width": target.max_width.get(units).unwrap_or(0),
-                "length_ratio": target.best_length.get() / 100.0,
-                "width_ratio": target.best_width.get() / 100.0,
-                "width_to_size_filter_ratio": target.filter.get() / 100.0,
+                "max_length": required(&target.max_length, units, &field("max_length"))?,
+                "max_width": required(&target.max_width, units, &field("max_width"))?,
+                "length_ratio": number(&target.best_length, &field("length_ratio"))? / 100.0,
+                "width_ratio": number(&target.best_width, &field("width_ratio"))? / 100.0,
+                "width_to_size_filter_ratio": number(&target.filter, &field("width_to_size_filter_ratio"))? / 100.0,
                 "curved_edges": target.curved_edges,
                 "allow_two_tracks": target.allow_two_tracks,
             });
@@ -85,13 +86,15 @@ impl Draft {
         Ok(Value::Object(out))
     }
 
-    pub fn view(&self, s: &State, k: &Kit, units: EdaUnits) -> El {
+    pub fn view(&self, s: &State, k: &Kit, fault: Option<&Fault>, units: EdaUnits) -> El {
         let c = &s.theme.c;
         let unit = units_label(units);
         let sections = self.targets.iter().zip(TARGETS).enumerate().map(|(i, (target, (heading, hint, two_tracks)))| {
             let percent = format!("%( {hint} )");
             let number = |key: &'static str, edit: &TextEdit, pick: fn(&mut Target) -> &mut TextEdit| {
-                input(k, edit, format!("{}.{key}", TEARDROP_TARGETS[i].0), false, INPUT_W, move |s: &mut State| pick(&mut draft(s).targets[i]))
+                let field = format!("{}.{key}", TEARDROP_TARGETS[i].0);
+                let invalid = fault.is_some_and(|f| f.field == field);
+                input(k, edit, field, invalid, INPUT_W, move |s: &mut State| pick(&mut draft(s).targets[i]))
             };
             let check = |label: &'static str, on: bool, flip: fn(&mut Target)| {
                 Checkbox::new(on).label(label).on_toggle(move |s: &mut State| flip(&mut draft(s).targets[i])).build(k)
