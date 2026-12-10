@@ -62,6 +62,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 02:1x | R-2 1 | e764dcc7c | R1-S2a, R1-S2b, R1-S2c, R1-S1d; baseline on bc401fa48 (medium, large, xl still running) |
 | 2026-12-10 02:2x | T-C 2 | 7eb945184 | T1b, T1c, T3a, T3b, T3c (verified after the early merge); gate leftovers fixed by the orchestrator in e9694396c |
 | 2026-12-10 02:5x | W 1 | 078932b5a | W1A. Orchestrator's review of the renders: a blue rectangle around the traffic lights in every render; the search hint reads Ctrl K in the macOS layout (mockup: Cmd K); the search field's width changes with the project name (cut to "Search or run a com..." on ecc83-pp). Sent to lead W |
+| 2026-12-10 03:2x | S-1 1 | 754a98061 | S1a, S1d (roundtrip: 767 identical, 351 legacy, 1 failure on a 29-byte qa placeholder) |
 
 ## Daily gate passes
 
@@ -75,8 +76,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 
 | Package | Group | Builder | Size | Level | State | Batch | Record |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| S1a | S-1 | Sonnet | L | 1 | todo | | |
-| S1d | S-1 | Ember | M | 1 | todo | | |
+| S1a | S-1 | Sonnet | L | 1 | merged | S-1 1 | done/S1a.md (two deviations approved by the orchestrator) |
+| S1d | S-1 | Ember | M | 1 | merged | S-1 1 | done/S1d.md |
 | S1b | S-1 | Ember | L | 2 | todo | | |
 | S1c | S-1 | Ember | M | 3 | todo | | |
 | S2a | S-1 | Ember | M | 3 | todo | | |
