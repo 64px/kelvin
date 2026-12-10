@@ -10,15 +10,15 @@ Lane task id: `node:delegated-task:command%3Amcp%3Ac622d5d7-aa57-45f6-a204-753fd
 
 | Package | Builder | State | Branch | Batch |
 | --- | --- | --- | --- | --- |
-| S3a | lead | built; in batch 1 verification | int/S-2 | 1 |
-| S3b | Ember | done; reviewed 02:00, accepted; batch 2 | t3/S3b | 2 |
-| S3e | Ember | fixes reviewed, accepted; batch 2 | t3/S3e | 2 |
+| S3a | lead | handed over | int/S-2 | 1 |
+| S3b | Ember | accepted; lead fix (pipe reader); in batch 2 | t3/S3b | 2 |
+| S3e | Ember | accepted; in batch 2 | t3/S3e | 2 |
 | S3f | Ember | lane started 22:58 | t3/S3f | |
-| S4a | Ember | done; reviewed 01:3x, accepted; next batch | t3/S4a | 1 |
+| S4a | Ember | handed over | t3/S4a | 1 |
 | S4c | Ember | lane started 22:58 | t3/S4c | |
-| S5a | Ember | done; reviewed, accepted; merged for batch 1 | t3/S5a | 1 |
-| S5b | Ember | done; reviewed 00:55, accepted with lead fixes below; next batch | t3/S5b | 1 |
-| S3c | Ember | started 02:02 on the S3e thread, from t3/S3b | t3/S3c | |
+| S5a | Ember | handed over | t3/S5a | 1 |
+| S5b | Ember | handed over without DLG-12 | t3/S5b | 1 |
+| S3c | Ember | accepted; lead fixes (empty id, item settings); after-run in batch 2 | t3/S3c | 2 |
 | S3d | Ember | started 02:02 from int/S-2 (S3a not yet verified) | t3/S3d | |
 | S4b | Ember | waits for S4a and S4c | | |
 | S4d | Ember | waits for S4c | | |
