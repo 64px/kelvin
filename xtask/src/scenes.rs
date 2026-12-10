@@ -352,7 +352,7 @@ welcome\tgrade\tskip onboarding\t\n\
 sheet-a\tshows\tCommit\t\n\
 sheet-a\tabsent\t% s\t\n\
 sheet-a\tenv\tFOO=bar\t\n\
-sheet-a\tdesign\tpic_programmer+git+sim\t\n";
+sheet-a\tdesign\tpic_programmer+git+output\t\n";
         let rules = parse_contract(good).expect("the good lines parse");
         assert_eq!(rules["ds-line"].design(), "none");
         assert!(
@@ -374,7 +374,7 @@ sheet-a\tdesign\tpic_programmer+git+sim\t\n";
             rules["sheet-a"].envs,
             [("FOO".to_string(), "bar".to_string())]
         );
-        assert_eq!(rules["sheet-a"].seeds, ["git", "sim"]);
+        assert_eq!(rules["sheet-a"].seeds, ["git", "output"]);
         let rejected = [
             "a\talias\tb\t\n",
             "a\tbogus\tx\t\n",

@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use kelvin_engine::core::sch_drag::DragFrame;
 use kelvin_engine::core::sch_edit::group_boxes;
-use kelvin_engine::core::{Design, DocId};
+use kelvin_engine::core::{Call, Design, DocId};
 use kelvin_engine::geom::V2;
 use kelvin_engine::geom::box2::Box2I;
 use kelvin_engine::kiid::Kiid;
@@ -636,6 +636,81 @@ pub(super) fn show_sheet_with(s: &mut State, wanted: fn(&Screen, &SchItem) -> bo
         s.go_to_sheet(index);
     }
 }
+
+pub(super) fn directive_scene(s: &mut State, hidden: bool) {
+    s.set_view(View::Schematic);
+    let Some(document) = super::palette::form::sheet_of(s).0 else {
+        eprintln!("kelvin: scene set-up {}: no current sheet document", if hidden { "sheet-directive-hidden" } else { "sheet-directive" });
+        return;
+    };
+    let wire = s.engine.as_ref().and_then(|engine| {
+        let design = engine.design();
+        let schematic = design.schematic.as_ref()?;
+        let sheets = s.sheets.as_ref()?;
+        sheets.screen(schematic).items.iter().find_map(|item| match item {
+            kelvin_engine::sch::screen::SchItem::Line(line) if line.layer == kelvin_engine::sch::items::LineLayer::Wire => Some((line.start.x, line.start.y)),
+            _ => None,
+        })
+    });
+    let Some((x, y)) = wire else {
+        eprintln!("kelvin: scene set-up {}: the sheet holds no wire for the directive label", if hidden { "sheet-directive-hidden" } else { "sheet-directive" });
+        return;
+    };
+    s.engine_call(Call { command: "label.add".into(), args: serde_json::json!({ "document": document, "kind": "netclass_flag", "text": "Power", "at": [i64::from(x) * 100, i64::from(y) * 100] }) });
+    let seeded = s.engine.as_ref().and_then(|engine| {
+        let design = engine.design();
+        let schematic = design.schematic.as_ref()?;
+        let sheets = s.sheets.as_ref()?;
+        let screen = sheets.screen(schematic);
+        Some(screen.items.iter().any(|item| directive_label(screen, item)))
+    }).unwrap_or(false);
+    if !seeded {
+        eprintln!("kelvin: scene set-up {}: the directive label was not added", if hidden { "sheet-directive-hidden" } else { "sheet-directive" });
+        return;
+    }
+    s.probe_to(V2::new(x - 120_000, y - 120_000), V2::new(x + 280_000, y + 120_000), false);
+    if hidden {
+        s.run(Action::SchShowDirectiveLabels);
+    }
+}
+
+
+pub(super) fn alt_pins_scene(s: &mut State, shown: bool) {
+    s.set_view(View::Schematic);
+    let name = if shown { "sheet-alt-icons" } else { "sheet-alt-icons-off" };
+    let Some(document) = super::palette::form::sheet_of(s).0 else {
+        eprintln!("kelvin: scene set-up {name}: no current sheet document");
+        return;
+    };
+    s.engine_call(Call { command: "symbol.place".into(), args: serde_json::json!({ "document": document, "lib_id": "Analog_ADC:AD7380-4", "at": [15_000_000, 12_700_000], "annotate": false }) });
+    let at = s.engine.as_ref().and_then(|engine| {
+        let design = engine.design();
+        let schematic = design.schematic.as_ref()?;
+        let sheets = s.sheets.as_ref()?;
+        sheets.screen(schematic).items.iter().find_map(|item| match item {
+            kelvin_engine::sch::screen::SchItem::Symbol(symbol) if symbol.lib_id.format() == "Analog_ADC:AD7380-4" => Some(symbol.position),
+            _ => None,
+        })
+    });
+    match at {
+        Some(position) => s.probe_to(V2::new(position.x - 200_000, position.y - 200_000), V2::new(position.x + 400_000, position.y + 300_000), false),
+        None => eprintln!("kelvin: scene set-up {name}: the AD7380-4 symbol was not placed"),
+    }
+    let seeded = s.engine.as_ref().and_then(|engine| {
+        let design = engine.design();
+        let schematic = design.schematic.as_ref()?;
+        let sheets = s.sheets.as_ref()?;
+        let screen = sheets.screen(schematic);
+        Some(screen.items.iter().any(|item| alternate_pins(screen, item)))
+    }).unwrap_or(false);
+    if !seeded {
+        eprintln!("kelvin: scene set-up {name}: no symbol with alternate pins is on the sheet");
+    }
+    if s.ui.eeschema.appearance_show_pin_alt_icons != shown {
+        s.run(Action::SchShowPinAltIcons);
+    }
+}
+
 
 pub(super) fn directive_label(_: &Screen, item: &SchItem) -> bool {
     matches!(item, SchItem::Label(label) if label.kind == LabelKind::Directive)

@@ -1184,19 +1184,34 @@ pub fn scene_sheet_import_staged(s: &mut State) {
 
 pub fn scene_image_staged(s: &mut State) {
     s.set_view(View::Schematic);
-    let Some(dir) = s.engine.as_ref().map(|engine| engine.design().dir.clone()) else { return };
-    let side = 96u32;
+    if s.engine.is_none() {
+        eprintln!("kelvin: scene set-up image-staged: no design is open");
+        return;
+    }
+    let side = 720u32;
+    let mid = side as f32 / 2.0;
     let pixels: Vec<u8> = (0..side * side).flat_map(|i| {
         let (x, y) = (i % side, i / side);
-        let ring = ((x as f32 - 48.0).hypot(y as f32 - 48.0) as u32 / 8) % 2 == 0;
+        let ring = ((x as f32 - mid).hypot(y as f32 - mid) as u32 / 48) % 2 == 0;
         if ring { [30, 120, 200, 255] } else { [235, 235, 235, 255] }
     }).collect();
-    let file = dir.join("scene-image.png");
+    let file = std::env::temp_dir().join("kelvin-scene-image.png");
     if image::save_buffer(&file, &pixels, side, side, image::ColorType::Rgba8).is_err() {
+        eprintln!("kelvin: scene set-up image-staged: cannot write the scene image");
         return;
     }
     start(s, Kind::Image);
-    image_chosen(s, &file, V2::new(1_270_000, 1_143_000));
+    let at = V2::new(1_270_000, 1_143_000);
+    image_chosen(s, &file, at);
+    place(s, Kind::Image, at, &mut Tx::default());
+    super::selection_tool(s);
+    let ids: std::collections::HashSet<Kiid> = s.last_added.iter().copied().collect();
+    if ids.is_empty() {
+        eprintln!("kelvin: scene set-up image-staged: the image was not placed");
+        return;
+    }
+    s.set_selection(ids);
+    s.zoom_to_selection(false);
 }
 
 pub fn scene_label_staged(s: &mut State) {
@@ -1563,6 +1578,12 @@ pub fn overlay(s: &State, draw: &Draw) -> Vec<El> {
     }
     out
 }
+
+pub fn wire_zoom(s: &mut State) {
+    let scale = f64::from(s.canvases[SHEET].viewport()[0].max(1440.0)) / 1_800_000.0;
+    s.canvases[SHEET].jump_to(([1_775_000.0, 1_275_000.0], scale));
+}
+
 
 #[cfg(test)]
 mod tests {

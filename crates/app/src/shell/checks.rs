@@ -3,7 +3,7 @@ pub(crate) mod inspect;
 mod run;
 
 pub use edit::{CheckPick, pick};
-pub use run::{Checker, Checks, Row, Section};
+pub use run::{Checker, Checks, Row, Section, erc_scene_finish, seed_erc_error};
 use inspect::Block;
 
 use kelvin_engine::jobs::{RPT_SEVERITY_ERROR, RPT_SEVERITY_EXCLUSION, RPT_SEVERITY_WARNING};

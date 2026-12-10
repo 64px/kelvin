@@ -557,7 +557,7 @@ pub fn sheet_scene(s: &mut State) {
 }
 
 fn gradient_png() -> Option<std::path::PathBuf> {
-    let (width, height) = (160u32, 100u32);
+    let (width, height) = (720u32, 450u32);
     let path = std::env::temp_dir().join(format!("kelvin-point-editor-image-{}.png", std::process::id()));
     let mut pixels = Vec::with_capacity((width * height * 3) as usize);
     for y in 0..height {
@@ -574,11 +574,18 @@ fn gradient_png() -> Option<std::path::PathBuf> {
 
 fn sheet_item_scene(s: &mut State, image: bool) {
     s.set_view(View::Schematic);
-    let Some(document) = super::super::palette::form::sheet_of(s).0 else { return };
+    let name = if image { "sheet-image-point-editor" } else { "sheet-line-point-editor" };
+    let Some(document) = super::super::palette::form::sheet_of(s).0 else {
+        eprintln!("kelvin: scene set-up {name}: no current sheet document");
+        return;
+    };
     let centre = V2::new(1_905_000, 1_270_000);
     let nm = |p: V2| json!([i64::from(p.x) * 100, i64::from(p.y) * 100]);
     let call = if image {
-        let Some(file) = gradient_png() else { return };
+        let Some(file) = gradient_png() else {
+            eprintln!("kelvin: scene set-up {name}: cannot write the gradient image");
+            return;
+        };
         Call { command: "image.add".into(), args: json!({ "document": document, "file": file.to_string_lossy(), "at": nm(centre) }) }
     } else {
         let points = json!([nm(V2::new(centre.x - 300_000, centre.y + 100_000)), nm(V2::new(centre.x, centre.y - 100_000)), nm(V2::new(centre.x + 300_000, centre.y + 100_000))]);
@@ -590,13 +597,25 @@ fn sheet_item_scene(s: &mut State, image: bool) {
     s.canvases[index].jump_to(([f64::from(centre.x), f64::from(centre.y)], f64::from(viewport[0].max(1.0)) / 1_300_000.0));
     let ids: Vec<Kiid> = s.last_added.clone();
     let picked = if image { ids.first() } else { ids.get(1).or(ids.first()) };
-    let Some(&id) = picked else { return };
+    let Some(&id) = picked else {
+        eprintln!("kelvin: scene set-up {name}: the placed item was not added");
+        return;
+    };
     s.set_selection(std::collections::HashSet::from([id]));
     let handles = handles(s);
-    let Some(&(_, grabbed)) = handles.get(if image { 3 } else { 1 }) else { return };
-    let (press, target) = (screen(s, grabbed), screen(s, V2::new(grabbed.x + 90_000, grabbed.y + 60_000)));
-    if begin(s, press) {
-        moved(s, target, Mods::default());
+    let grabbed = if image {
+        handles.get(3).map(|&(_, at)| at)
+    } else {
+        handles.iter().map(|&(_, at)| at).max_by_key(|at| at.x)
+    };
+    let Some(grabbed) = grabbed else {
+        eprintln!("kelvin: scene set-up {name}: the placed item has no handles");
+        return;
+    };
+    let press = screen(s, grabbed);
+    s.ui.pointer = Some(press);
+    if !begin(s, press) {
+        eprintln!("kelvin: scene set-up {name}: the point editor did not start on the placed item");
     }
 }
 

@@ -1,16 +1,11 @@
 # scenes<TAB>package<TAB>reason; one line per group of identical pictures that no alias covers. Shrink-only: delete a line when its group stops being identical.
 board board-sketch-none checks-not-run default inspect-dimension inspect-dimension-edit	U0e	seeds land in U0e
-checks-sheet sheet-markers	U0d	seeds land in U0d
 draw-characteristics draw-characteristics-idle	U0e	seeds land in U0e
 draw-stackup draw-stackup-idle	U0e	seeds land in U0e
-ds-all ds-line	U0d	seeds land in U0d
-ds-append ds-options	U0d	seeds land in U0d
-ds-bitmap ds-choice ds-item ds-polygon ds-rect	U0d	seeds land in U0d
 gerber-cleared-all-undo gerber-cleared-undo gerber-moved gerber-page-limits	U0e	seeds land in U0e
 gerber-page-both gerber-page-sheet	U0e	seeds land in U0e
 inspect-footprint inspect-footprint-edit	U0e	seeds land in U0e
 intro start-wizard	U0b	seeds land in U0b
-item-colors-own sheet-alt-icons sheet-alt-icons-off sheet-directive sheet-directive-hidden sheet-group-entered sheet-group-inner sheet-group-selected sheet-plain	U0d	seeds land in U0d
 pad-backdrill pad-properties	U0e	seeds land in U0e
 parts-imported-3d parts-imported-footprint	U0c	seeds land in U0c
 preferences preferences-invalid	U0e	seeds land in U0e
@@ -26,5 +21,3 @@ rule-editor-new-text-height rule-editor-overlay-text-height	U0e	seeds land in U0
 rule-editor-new-via-style rule-editor-overlay-via-style	U0e	seeds land in U0e
 rule-editor-new-vias-under-smd rule-editor-overlay-vias-under-smd	U0e	seeds land in U0e
 rule-editor-new-width rule-editor-overlay-routing-width	U0e	seeds land in U0e
-sheet-net-highlight sheet-net-highlight-members	U0d	seeds land in U0d
-sheet-tool-wire sheet-tool-wire-45 sheet-tool-wire-free	U0d	seeds land in U0d

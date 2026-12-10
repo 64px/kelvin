@@ -5,39 +5,39 @@ appearance-dark	alias	board-dark	the dark appearance of the board
 default	alias	board	the base board
 default	alias	board-sketch-none	the base board with sketch off
 ds-all	design	none	
-ds-all	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-all	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-append	design	none	
-ds-append	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-append	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-bitmap	design	none	
-ds-bitmap	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-bitmap	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-choice	design	none	
-ds-choice	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-choice	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-crosshair	design	none	
-ds-crosshair	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-crosshair	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-empty	design	none	
 ds-empty	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
 ds-error	design	none	
-ds-error	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-error	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-grid	design	none	
-ds-grid	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-grid	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-item	design	none	
-ds-item	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-item	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-keywords	design	none	
-ds-keywords	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-keywords	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-light	design	none	
-ds-light	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-light	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-line	design	none	
-ds-line	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-line	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-options	design	none	
-ds-options	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-options	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-page	design	none	
-ds-page	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-page	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-polygon	design	none	
-ds-polygon	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-polygon	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-rect	design	none	
-ds-rect	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-rect	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-user-theme	design	none	
-ds-user-theme	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-user-theme	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 board-new	design	blank	
 sheet-new	design	blank	
 symbol-new	design	blank	
@@ -257,6 +257,82 @@ symbol-new	grade	skip onboarding
 footprint-new	grade	skip onboarding	
 board-dense	grade	skip onboarding	
 project-long-name	grade	skip onboarding	
+# U0d seeds: sheet, symbol and footprint scenes
+ds-line	differs	ds-empty 0.20,0.05,0.75,0.85 1	the fixture item is staged and selected
+ds-rect	differs	ds-empty 0.20,0.05,0.75,0.85 1	the fixture item is staged and selected
+ds-polygon	differs	ds-empty 0.20,0.05,0.75,0.85 1	the fixture item is staged and selected
+ds-bitmap	differs	ds-empty 0.20,0.05,0.75,0.85 1	the fixture item is staged and selected
+ds-item	differs	ds-empty 0.20,0.05,0.75,0.85 1	the fixture item is staged and selected
+ds-error	differs	ds-empty 0.20,0.05,0.75,0.85 1	the fixture item is staged and selected
+ds-choice	differs	ds-empty 0.20,0.05,0.75,0.85 1	the fixture item is staged and selected
+ds-page	differs	ds-empty 0.20,0.05,0.75,0.85 1	the fixture item is staged and selected
+ds-options	differs	ds-empty 0.20,0.05,0.75,0.85 1	the fixture item is staged and selected
+ds-keywords	differs	ds-empty 0.20,0.05,0.75,0.85 1	the fixture item is staged and selected
+ds-light	differs	ds-empty 0.20,0.05,0.75,0.85 1	the fixture item is staged and selected
+ds-user-theme	differs	ds-empty 0.20,0.05,0.75,0.85 1	the fixture item is staged and selected
+ds-append	differs	ds-empty 0.20,0.05,0.75,0.85 1	the fixture item is staged and selected
+ds-grid	differs	ds-empty 0.20,0.05,0.75,0.85 1	the fixture item is staged and selected
+ds-crosshair	differs	ds-empty 0.20,0.05,0.75,0.85 1	the fixture item is staged and selected
+ds-all	differs	ds-empty 0.20,0.05,0.75,0.85 1	every fixture item is selected
+ds-all	differs	ds-line 0.76,0.05,0.23,0.70 1	all five items selected, not only the line
+ds-choice	differs	ds-item 0.76,0.05,0.23,0.70 0.5	the justification choice is open
+ds-append	differs	ds-options 0.77,0.48,0.22,0.12 1	the append path is filled in
+ds-grid	differs	ds-line 0.28,0.25,0.48,0.50 2	the grid lines show
+ds-crosshair	differs	ds-line 0.28,0.25,0.48,0.50 1	the cursor crosshair shows
+ds-empty	shows	Drawing Sheet Editor	the drawing sheet editor is open
+ds-line	shows	Drawing Sheet Editor	the drawing sheet editor is open
+ds-rect	shows	Drawing Sheet Editor	the drawing sheet editor is open
+ds-polygon	shows	Drawing Sheet Editor	the drawing sheet editor is open
+ds-bitmap	shows	Drawing Sheet Editor	the drawing sheet editor is open
+ds-item	shows	Drawing Sheet Editor	the drawing sheet editor is open
+ds-all	shows	Drawing Sheet Editor	the drawing sheet editor is open
+ds-error	shows	Drawing Sheet Editor	the drawing sheet editor is open
+ds-choice	shows	Drawing Sheet Editor	the drawing sheet editor is open
+ds-page	shows	Drawing Sheet Editor	the drawing sheet editor is open
+ds-options	shows	Drawing Sheet Editor	the drawing sheet editor is open
+ds-keywords	shows	Drawing Sheet Editor	the drawing sheet editor is open
+ds-light	shows	Drawing Sheet Editor	the drawing sheet editor is open
+ds-user-theme	shows	Drawing Sheet Editor	the drawing sheet editor is open
+ds-append	shows	Drawing Sheet Editor	the drawing sheet editor is open
+ds-grid	shows	Drawing Sheet Editor	the drawing sheet editor is open
+ds-crosshair	shows	Drawing Sheet Editor	the drawing sheet editor is open
+sheet-image-point-editor	differs	sheet-plain 0.10,0.10,0.80,0.80 2	the large image with its corner handles
+table-cell-point-editor	differs	sheet-plain 0.10,0.10,0.80,0.80 2	the board table cell with the point editor on it
+image-staged	differs	sheet-plain 0.10,0.10,0.80,0.80 2	the placed image selected with its inspector
+item-colors-own	differs	sheet-plain 0.05,0.05,0.90,0.90 2	the colors dialog on the own colours
+item-colors-own	differs	item-colors-theme 0.05,0.05,0.90,0.90 2	the dialog, not the theme toggle toast
+sheet-alt-icons	differs	sheet-alt-icons-off 0.05,0.10,0.45,0.50 0.05	the alternate pin icons at the pins
+sheet-directive	differs	sheet-directive-hidden 0.05,0.10,0.50,0.50 0.1	the directive label on the wire
+sheet-group-selected	differs	sheet-plain 0.10,0.10,0.80,0.80 2	the group frame and its properties
+sheet-group-entered	differs	sheet-group-selected 0.10,0.10,0.80,0.85 0.5	the members selected inside the group
+sheet-group-inner	differs	sheet-group-entered 0.10,0.10,0.80,0.80 0.5	one inner symbol selected
+sheet-import-graphics	differs	sheet-plain 0.10,0.10,0.80,0.80 1	the import graphics form
+sheet-import-graphics	shows	Import Vector Graphics File	the form names itself
+sheet-import-graphics-follow	differs	sheet-import-graphics 0.10,0.10,0.80,0.80 1	the graphics following the pointer, no form
+sheet-import-graphics-follow	differs	sheet-plain 0.10,0.10,0.80,0.80 1	the graphics following the pointer
+sheet-import-graphics-placed	differs	sheet-import-graphics-follow 0.10,0.10,0.80,0.80 1	the placed graphics, no longer following
+symbol-import-graphics	differs	symbol-open 0.10,0.10,0.80,0.80 1	the import graphics form in the symbol editor
+symbol-import-graphics-follow	differs	symbol-import-graphics 0.10,0.10,0.80,0.80 1	the graphics following the pointer in the symbol editor
+footprint-import-graphics	differs	footprint-open 0.10,0.10,0.80,0.80 1	the import graphics form in the footprint editor
+footprint-import-graphics-placed	differs	footprint-import-graphics 0.10,0.10,0.80,0.80 1	the placed graphics in the footprint editor
+sheet-tool-wire	differs	sheet-tool-wire-start 0.34,0.23,0.18,0.24 0.5	the wire being drawn with its bend
+sheet-tool-wire-45	differs	sheet-tool-wire 0.34,0.23,0.18,0.24 0.5	the forty five degree bend
+sheet-tool-wire-free	differs	sheet-tool-wire 0.34,0.23,0.18,0.24 0.5	the free angle segment
+sheet-markers	differs	sheet-plain 0.10,0.10,0.80,0.80 1	the ERC error marker on the sheet
+sheet-markers-errors	differs	sheet-markers 0.10,0.10,0.80,0.80 1	only the error marker, the panel open
+sheet-errors-hidden	differs	sheet-markers 0.40,0.42,0.20,0.20 0.5	the error marker hidden at the same place
+sheet-exclusions	differs	sheet-plain 0.10,0.10,0.80,0.80 1	the excluded markers listed in the panel
+sheet-exclusions	differs	sheet-markers-errors 0.10,0.10,0.80,0.80 1	the ignored markers, not the error list
+sheet-design-blocks	differs	sheet-plain 0.05,0.15,0.20,0.70 2	the library panel with two blocks
+sheet-design-blocks-recent	differs	sheet-design-blocks 0.05,0.15,0.20,0.70 1	the recently used group
+design-block-properties	differs	sheet-design-blocks 0.10,0.10,0.80,0.80 1	the properties dialog
+board-design-blocks	differs	board-design-block-ghost 0.10,0.10,0.80,0.80 1	the library panel on the board
+board-design-block-ghost	differs	board-design-blocks 0.10,0.10,0.80,0.80 1	the block following the pointer on the board
+symbol-fields-table-probe	differs	symbol-fields-table-grouped 0.05,0.10,0.90,0.85 0.5	the cross probe selects on the other sheet
+symbol-fields-table-variants	differs	symbol-fields-table-grouped 0.05,0.10,0.90,0.85 0.5	the variants controls
+symbol-fields-table-preset-name	differs	symbol-fields-table-grouped 0.05,0.10,0.90,0.85 0.5	the preset name error
+symbol-fields-table-export-name	differs	symbol-fields-table-export 0.05,0.10,0.90,0.85 0.5	the missing output file error
+footprint-assignment-pins	differs	footprint-assignment-open 0.05,0.10,0.90,0.85 1	the matching result list and the preview with pin functions
 simulator-failed	shows	unimplemented dot command '.bogus'	
 simulator-ac	shows	Small-Signal Analysis	
 simulator-missing	shows	The simulator library is missing	
