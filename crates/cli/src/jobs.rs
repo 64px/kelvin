@@ -14,6 +14,13 @@ const REPLY_BYTES: usize = 16 * 1024;
 const STOP_PATIENCE: Duration = Duration::from_secs(10);
 const WAIT_SECONDS: u64 = 45;
 
+pub(crate) fn kept_page(keys: &kelvin_ax::do_keys::Keys, id: &str, from: usize) -> Option<Result<ToolOutput, String>> {
+    if !kept_id(id) {
+        return None;
+    }
+    Some(keys.kept_page(id, from).map(|page| ToolOutput { text: kelvin_engine::ax::toon::to_string(&page), png_base64: Vec::new() }))
+}
+
 pub(crate) fn wait_of(arguments: &Value) -> Duration {
     Duration::from_secs(arguments["wait"].as_u64().unwrap_or(WAIT_SECONDS).clamp(1, 300))
 }
