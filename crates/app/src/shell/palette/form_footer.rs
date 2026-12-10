@@ -15,7 +15,7 @@ fn matching_count(n: usize) -> String {
 
 fn missing_words(form: &Form, names: &[String]) -> String {
     match (&form.export, names) {
-        (_, []) => String::new(),
+        (_, []) => "Fill the required fields.".to_owned(),
         (Some(_), [one]) => format!("Enter the {}.", one.to_lowercase()),
         (Some(export), _) => format!("Fill {} to {}.", names.join(", "), export.verb().to_lowercase()),
         (None, _) => format!("Fill {}.", names.join(", ")),

@@ -13,6 +13,10 @@ fn has_elements(s: &State) -> bool {
     }
 }
 
+pub fn reason_for_action(s: &State, action: Action) -> Option<&'static str> {
+    disabled(s, &Target::Command(action))
+}
+
 pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
     let open = matches!(s.opening, Opening::Ready) && s.engine.is_some();
     let action = match target {

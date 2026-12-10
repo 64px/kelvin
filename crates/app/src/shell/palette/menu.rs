@@ -14,7 +14,7 @@ use super::super::keymap::{Action, Scope, command_scope};
 use super::super::tools;
 use super::super::model::Units;
 use super::super::{State, View, icons};
-use super::{Target, disabled, open_form};
+use super::{Target, disabled, open_form, reason_for_action};
 use crate::theme::{motion, radius, space, text as ty};
 
 const WIDTH: f32 = 280.0;
@@ -579,17 +579,17 @@ fn evaluate_with(s: &State, entries: &[Entry], listing: bool) -> Vec<Row> {
             }
             Kind::DiffPairCard => {
                 let keys = s.keymap.caps(Action::RoutePairDimensions);
-                rows.push(Row::Item { label: "Differential Pair Dimensions...".to_owned(), keys, pick: Pick::Run(Target::Command(Action::RoutePairDimensions)), disabled: None, checked: None });
+                rows.push(Row::Item { label: "Differential Pair Dimensions...".to_owned(), keys, pick: Pick::Run(Target::Command(Action::RoutePairDimensions)), disabled: reason_for_action(s, Action::RoutePairDimensions), checked: None });
                 count += 1;
             }
             Kind::ViaSizeCard => {
                 let keys = s.keymap.caps(Action::RouteCustomSize);
-                rows.push(Row::Item { label: "Select Via Size...".to_owned(), keys, pick: Pick::Run(Target::Command(Action::RouteCustomSize)), disabled: None, checked: None });
+                rows.push(Row::Item { label: "Select Via Size...".to_owned(), keys, pick: Pick::Run(Target::Command(Action::RouteCustomSize)), disabled: reason_for_action(s, Action::RouteCustomSize), checked: None });
                 count += 1;
             }
             Kind::SizeCard => {
                 let keys = s.keymap.caps(Action::RouteCustomSize);
-                rows.push(Row::Item { label: "Track and Via Sizes...".to_owned(), keys, pick: Pick::Run(Target::Command(Action::RouteCustomSize)), disabled: None, checked: None });
+                rows.push(Row::Item { label: "Track and Via Sizes...".to_owned(), keys, pick: Pick::Run(Target::Command(Action::RouteCustomSize)), disabled: reason_for_action(s, Action::RouteCustomSize), checked: None });
                 count += 1;
             }
             Kind::Submenu(title, build) => {
@@ -1000,7 +1000,7 @@ pub fn toggle_flyout_after(s: &mut State, anchor: &'static str, first: &[Action]
         s.palette.menu = None;
         return;
     }
-    let mut rows: Vec<Row> = first.iter().map(|&a| Row::Item { label: s.action_name(a), keys: s.keymap.caps(a), pick: Pick::Run(Target::Command(a)), disabled: None, checked: None }).collect();
+    let mut rows: Vec<Row> = first.iter().map(|&a| Row::Item { label: s.action_name(a), keys: s.keymap.caps(a), pick: Pick::Run(Target::Command(a)), disabled: reason_for_action(s, a), checked: None }).collect();
     if !rows.is_empty() {
         rows.push(Row::Separator);
     }
@@ -1185,7 +1185,7 @@ fn sheet(s: &State, key: String, rows: &[Row], path: Option<usize>, level: u8, r
                 .focus_fill(c.hover)
                 .no_focus_ring()
                 .child(mark)
-                .child(text(crate::shell::chrome::ellipsis(label)).font(ty::BODY).color(if off { c.ink_muted } else { c.ink }).max_lines(1).truncate().grow(1.0).min_w(0.0))
+                .child(text(crate::shell::chrome::ellipsis(label)).font(ty::BODY).color(if off { c.disabled_ink } else { c.ink }).max_lines(1).truncate().grow(1.0).min_w(0.0))
                 .child(caps(c, keys));
             if let Some(reason) = disabled {
                 item = item.help(*reason);
@@ -1204,7 +1204,7 @@ fn sheet(s: &State, key: String, rows: &[Row], path: Option<usize>, level: u8, r
                 .radius(radius::SHEET_ROW)
                 .role("menuitem")
                 .label(*title)
-                .fill(if open { c.active } else { Color::TRANSPARENT })
+                .fill(if open { c.selected_wash } else { Color::TRANSPARENT })
                 .hover(c.hover).press(c.pressed)
                 .hover_delays(OPEN_DELAY, std::time::Duration::ZERO)
                 .on_hover_change(move |s: &mut State, inside, _tx: &mut rune::Tx| {

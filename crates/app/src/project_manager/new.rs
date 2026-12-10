@@ -106,7 +106,7 @@ pub fn button(key: &str, label: &str, primary: bool, k: &rune_kit::Kit) -> El {
 
 fn create_button(ready: bool, k: &rune_kit::Kit) -> El {
     let shown = button("create-project", "Create", true, k);
-    if ready { shown.on_press(|s: &mut State| create(s, false)) } else { shown.disabled(true).opacity(0.4) }
+    if ready { shown.on_press(|s: &mut State| create(s, false)) } else { shown.disabled(true) }
 }
 
 fn location(s: &State, c: &Colors) -> El {

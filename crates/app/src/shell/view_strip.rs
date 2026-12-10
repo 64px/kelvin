@@ -1,8 +1,8 @@
 use rune::{El, Icon, el, row};
 
-use super::chrome::{action_button, pill, toolbar_button};
+use super::chrome::{action_button, disabled_with, pill, toolbar_button};
 use super::keymap::Action;
-use super::palette::{Target, disabled, menubar};
+use super::palette::{menubar, reason_for_action};
 use super::toolbar_config::{self, Slot, ToolbarEditor};
 use super::{State, frame};
 
@@ -19,10 +19,10 @@ pub fn buttons(s: &State, key: &'static str, editor: ToolbarEditor, glyph: &dyn 
             Slot::Action(action) => {
                 let binding = s.keymap.binding(action);
                 let name = binding.name.clone();
-                let off = disabled(s, &Target::Command(action));
+                let off = reason_for_action(s, action);
                 let mut button = action_button(c, format!("{key}-{}", binding.id), glyph(action), &name, size, running(action)).label(name.clone());
                 button = match off {
-                    Some(reason) => button.disabled(true).help(reason).opacity(0.4),
+                    Some(reason) => disabled_with(button, Some(reason)),
                     None => button.help(name).help_keys(s.keymap.caps(action)).on_press(move |s: &mut State| s.run(action)),
                 };
                 items.push(button);
