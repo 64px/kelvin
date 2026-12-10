@@ -20,7 +20,7 @@ use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::{Design, DocId, Item};
 use super::pcb_item::{BoardItem, move_footprint};
-use super::{CommandError, Engine};
+use super::{Call, CommandError, Engine, Stamp};
 
 const OVERRIDE_LOCKS: ArgDef = ArgDef::new("override_locks", ArgKind::Bool, "Move locked footprints too.").default("false");
 
@@ -164,6 +164,23 @@ fn move_placed(commit: &mut Commit, placements: &[Placement]) -> Result<(), Comm
     Ok(())
 }
 
+impl Engine {
+    pub fn hand_over_placements(&mut self, placements: Vec<Placement>, of: &Stamp) -> Result<(), CommandError> {
+        if self.stamp() != *of {
+            return Err(CommandError::Refused(
+                "the board changed while the autoplacer ran, so its result was not applied; run it again".to_string(),
+            ));
+        }
+        let list: Vec<_> = placements
+            .iter()
+            .map(|placement| serde_json::json!({ "id": placement.footprint.to_string(), "at": [placement.position.x, placement.position.y] }))
+            .collect();
+        self.apply_batch(&[Call { command: "board.place_footprints".into(), args: serde_json::json!({ "placements": list }) }])
+            .map(|_| ())
+            .map_err(|error| error.error)
+    }
+}
+
 pub(super) const PLACE_FOOTPRINTS: CommandDef = CommandDef {
     name: "board.place_footprints",
     effects: &[],
@@ -183,6 +200,20 @@ fn place_footprints(commit: &mut Commit, args: &Args) -> Result<(), CommandError
         let (Some(x), Some(y)) = at else { return Err(CommandError::argument("placements", "each entry has a position [x, y]".to_string())) };
         let position = super::pcb_draw::checked_point("placements", [x, y])?;
         placements.push(Placement { footprint: id, position });
+    }
+    let board = commit.design().pcb();
+    let mut seen: Vec<Kiid> = Vec::new();
+    for placement in &placements {
+        if seen.contains(&placement.footprint) {
+            return Err(CommandError::argument("placements", format!("{} appears more than once", placement.footprint)));
+        }
+        seen.push(placement.footprint);
+        let Some(footprint) = board.footprints.iter().find(|footprint| footprint.uuid == placement.footprint) else {
+            return Err(CommandError::argument("placements", format!("{} is not a footprint on this board", placement.footprint)));
+        };
+        if footprint.locked {
+            return Err(CommandError::argument("placements", format!("{} is locked and was not moved", footprint.reference())));
+        }
     }
     move_placed(commit, &placements)
 }

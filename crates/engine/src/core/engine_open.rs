@@ -153,7 +153,6 @@ impl Engine {
             design.rebuild_ratsnest_after_open(stale);
         }
         crate::trace::mark("engine open: design new");
-        design.net_settings = project.as_ref().map(|project| project.file.net_settings());
         design.drc_rules = match design.drc_rules_file() {
             Some(file) => match crate::richio::read_utf8_text(&file) {
                 Ok(text) => Some(text),
@@ -278,6 +277,7 @@ pub(super) fn reload_drawing_sheet(design: &mut Design, project: &mut Project) -
 }
 
 pub(super) fn read_project_settings(design: &mut Design, file: &crate::project::project_file::ProjectFile) {
+    design.net_settings = Some(file.net_settings());
     design.annotation = sch::annotate::AnnotationSettings::from_project(|key| file.get(key).and_then(|value| value.as_i64()));
     let globals = std::mem::take(&mut design.drawing.global_template_fields);
     design.drawing = sch::bounding_box::DrawingSettings::from_project(|key| file.get(key).and_then(|value| value.as_f64()));
