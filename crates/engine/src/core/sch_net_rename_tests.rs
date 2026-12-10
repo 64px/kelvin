@@ -100,6 +100,7 @@ fn project(name: &str) -> Engine {
         wire(50.8, 97.79, 101.6, 97.79, 0x43),
         placed("U", 0x47, "U1", 50.8, 127.0, &child_path, &[(1, 0x48), (2, 0x49)]),
         wire(50.8, 130.81, 101.6, 130.81, 0x4a),
+        format!("(junction (at 101.6 97.79) (diameter 0) (color 0 0 0 0) (uuid \"{}\"))", id(0x45)),
     ];
     std::fs::write(
         dir.join("s.kicad_sch"),
@@ -194,7 +195,7 @@ fn a_power_symbol_with_a_fixed_library_value_is_left_and_listed() {
     assert!(changed.iter().any(|row| row["kind"] == "power_symbol" && row["id"] == id(0x30)), "the +3V3 symbol changed: {reply}");
     let after = netlist(&engine);
     assert!(after.contains("(name \"+5V\")"), "the power net after:\n{after}");
-    assert!(!after.contains("(name \"+3V3\")"), "the old power name is gone:\n{after}");
+    assert!(!shares_a_net(&after, "R4", "U1"), "the hidden pin keeps its own +3V3 net, listed in left:\n{after}");
 }
 
 #[test]
