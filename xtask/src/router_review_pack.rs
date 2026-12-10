@@ -27,9 +27,9 @@ use crate::router_vs_freerouting::{copy_board_with_project, prepare_stripped, re
 
 const USAGE: &str = "usage: router-review-pack --stage B|C --out DIR [--boards ROW,ROW] [--seed NUMBER] [--timeout SECONDS]";
 const IMAGE_SIZE: (u32, u32) = (1600, 1000);
-const CROP_MARGIN_NM: i64 = 2_000_000;
+const CROP_MARGIN_NM: i32 = 2_000_000;
 const BUILD_ZOOM: f64 = 1e-5;
-const CELL_NM: i64 = 5_000_000;
+const CELL_NM: i32 = 5_000_000;
 const STAGE_B_COUNTED: [&str; 2] = ["sonde", "pic"];
 const STAGE_B_SHOWN: [&str; 2] = ["stickhub", "onair"];
 const STAGE_C: [&str; 8] = ["sonde", "pic", "stickhub", "mixer", "onair", "cm5", "royalblue", "vme.ddr4_24"];
@@ -170,7 +170,7 @@ fn assemble_pack(out: &Path, seed: u64, boards: &[BoardPack], missing: &[String]
 
 fn box_corners(area: &Box2I) -> (V2, V2) {
     let centre = area.centre();
-    let half = V2::new(area.width() / 2, area.height() / 2);
+    let half = V2::new((area.width() / 2) as i32, (area.height() / 2) as i32);
     (centre - half, centre + half)
 }
 
@@ -192,17 +192,17 @@ fn board_crop(board: &Board) -> Result<Box2I, String> {
 }
 
 fn zoom_crops(board: &Board, crop: Box2I) -> [Box2I; 2] {
-    let mut counts: BTreeMap<(i64, i64), usize> = BTreeMap::new();
+    let mut counts: BTreeMap<(i32, i32), usize> = BTreeMap::new();
     for track in &board.tracks {
         let BoardTrack::Track(segment) = track else { continue };
         let mid = V2::new((segment.start.x + segment.end.x) / 2, (segment.start.y + segment.end.y) / 2);
         *counts.entry((mid.x.div_euclid(CELL_NM), mid.y.div_euclid(CELL_NM))).or_default() += 1;
     }
-    let mut cells: Vec<((i64, i64), usize)> = counts.into_iter().collect();
+    let mut cells: Vec<((i32, i32), usize)> = counts.into_iter().collect();
     cells.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    let side = (crop.width().max(crop.height()) / 4).max(10_000_000);
+    let side = ((crop.width().max(crop.height()) / 4) as i32).max(10_000_000);
     let (crop_min, crop_max) = box_corners(&crop);
-    let around = |cell: (i64, i64)| {
+    let around = |cell: (i32, i32)| {
         let centre = V2::new(cell.0 * CELL_NM + CELL_NM / 2, cell.1 * CELL_NM + CELL_NM / 2);
         let half = side / 2;
         let lo_x = (centre.x - half).clamp(crop_min.x, (crop_max.x - side).max(crop_min.x));

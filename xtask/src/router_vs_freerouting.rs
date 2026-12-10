@@ -102,8 +102,8 @@ pub(crate) fn copy_board_with_project(from: &Path, dir: &Path, name: &str) -> Re
 }
 
 pub(crate) struct Prepared {
-    designer: PathBuf,
-    stripped: PathBuf,
+    pub(crate) designer: PathBuf,
+    pub(crate) stripped: PathBuf,
     seconds: f64,
 }
 
