@@ -51,8 +51,8 @@ pub struct Job {
     done: AtomicUsize,
     total: AtomicUsize,
     phase: AtomicU8,
-    created: Instant,
-    deadline: Option<Instant>,
+    started: Mutex<Instant>,
+    deadline: Mutex<Option<Instant>>,
     history: Mutex<Vec<(Phase, Duration)>>,
     reporters: Mutex<Vec<Weak<ProgressReporter>>>,
 }
@@ -68,6 +68,14 @@ impl Job {
         Job::new(Some(limit))
     }
 
+    pub fn restart(&self, limit: Option<Duration>) {
+        let now = Instant::now();
+        *self.started.lock().expect("the start lock is not poisoned") = now;
+        *self.deadline.lock().expect("the deadline lock is not poisoned") = limit.map(|limit| now + limit);
+        self.history.lock().expect("the history lock is not poisoned").clear();
+        let _ = self.cause.compare_exchange(STOPPED_BY_TIME, RUNNING, Ordering::Relaxed, Ordering::Relaxed);
+    }
+
     fn new(limit: Option<Duration>) -> Job {
         let created = Instant::now();
         Job {
@@ -76,8 +84,8 @@ impl Job {
             done: AtomicUsize::new(0),
             total: AtomicUsize::new(0),
             phase: AtomicU8::new(Phase::Reading as u8),
-            created,
-            deadline: limit.map(|limit| created + limit),
+            started: Mutex::new(created),
+            deadline: Mutex::new(limit.map(|limit| created + limit)),
             history: Mutex::new(Vec::new()),
             reporters: Mutex::new(Vec::new()),
         }
@@ -106,7 +114,7 @@ impl Job {
     }
 
     pub fn cancelled(&self) -> bool {
-        if self.deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+        if self.deadline.lock().expect("the deadline lock is not poisoned").is_some_and(|deadline| Instant::now() >= deadline) {
             let _ = self.cause.compare_exchange(RUNNING, STOPPED_BY_TIME, Ordering::Relaxed, Ordering::Relaxed);
             return true;
         }
@@ -142,7 +150,8 @@ impl Job {
 
     pub fn set_phase(&self, phase: Phase) {
         self.phase.store(phase as u8, Ordering::Relaxed);
-        self.history.lock().expect("the history lock is not poisoned").push((phase, self.created.elapsed()));
+        let at = self.elapsed();
+        self.history.lock().expect("the history lock is not poisoned").push((phase, at));
     }
 
     pub fn phase(&self) -> Phase {
@@ -166,7 +175,7 @@ impl Job {
     }
 
     pub fn elapsed(&self) -> Duration {
-        self.created.elapsed()
+        self.started.lock().expect("the start lock is not poisoned").elapsed()
     }
 
     pub fn reporter(&self) -> Arc<ProgressReporter> {
