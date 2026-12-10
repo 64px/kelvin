@@ -36,7 +36,8 @@ fn near(value: Value) -> Value {
 fn a_footprint_placed_near_a_pad_is_clear_inside_the_board_and_the_same_as_one_placed_there() {
     let text = format!("{}{}", outline(30.0, 30.0), part("F.Cu", "F.Cu"));
     let mut engine = project_with_library_and(&text);
-    place(&mut engine, near(json!("U1.1"))).unwrap();
+    let applied = engine.apply_batch(&[call("board.place_footprint", near(json!("U1.1")))]).unwrap();
+    assert!(applied.output[0]["left"].is_null(), "only the part it is placed beside is in the way, so nothing is left undone: {}", applied.output[0]);
     let found = placed(&engine).clone();
     let connected = found.pads[0].pos - V2::new(15_000_000, 15_000_000);
     assert!(connected.euclidean_norm() < 3_000_000, "pad 1 is beside U1.1: {connected:?}");

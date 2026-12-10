@@ -18,7 +18,7 @@ pub(crate) fn digest(command: &str, output: &Value) -> Option<(&'static str, Val
 const REPORTING: &[(&str, fn(&Value) -> Option<Value>)] = &[
     ("board.autoroute", autoroute),
     ("board.route", route),
-    ("board.route_diff_pair", route_pair),
+    ("board.route_diff_pair", route),
     ("board.stitch_vias", stitch),
     ("zone.fill", zone_fill),
     ("board.place_footprint", place),
@@ -91,17 +91,6 @@ fn autoroute(output: &Value) -> Option<Value> {
 
 fn route(output: &Value) -> Option<Value> {
     let mut out = json!({ "length_mm": output["length_mm"].as_f64()? });
-    if let Some(vias) = output["vias"].as_u64() {
-        out["vias"] = json!(vias);
-    }
-    Some(out)
-}
-
-fn route_pair(output: &Value) -> Option<Value> {
-    let mut out = json!({ "length_mm": output["length_mm"].as_f64()? });
-    if let Some(skew) = output["skew_mm"].as_f64() {
-        out["skew_mm"] = json!(skew);
-    }
     if let Some(vias) = output["vias"].as_u64() {
         out["vias"] = json!(vias);
     }

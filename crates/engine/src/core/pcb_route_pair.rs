@@ -13,7 +13,7 @@ use crate::router::router_tool::{LayerEvent, RouterTool};
 use super::args::{Anchor, ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
 use super::commit::Commit;
-use super::pcb_route::{apply, copper_layer, mode, net, router_tool, size, totals};
+use super::pcb_route::{added_copper, apply, copper_layer, mode, net, router_tool, size};
 use super::pcb_route_why::{item_name, mm, refusal};
 use super::CommandError;
 
@@ -138,15 +138,9 @@ fn route_diff_pair(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
         return Err(CommandError::Refused(format!("the pair reaches {} but ends on no pad, via or track of its two nets there", mm(to))));
     }
     let changes = tool.take_changes();
-    let (length, vias, by_net) = totals(&changes);
+    let (length, vias) = added_copper(&changes);
     drop(tool);
     apply(commit, changes)?;
-    let mut output = serde_json::json!({ "length_mm": crate::ax::mm(length.round() as i64), "vias": vias });
-    if by_net.len() == 2 {
-        let mut lengths = by_net.values();
-        let skew = (lengths.next().expect("two nets") - lengths.next().expect("two nets")).abs();
-        output["skew_mm"] = serde_json::json!(crate::ax::mm(skew.round() as i64));
-    }
-    commit.output(output);
+    commit.output(serde_json::json!({ "length_mm": crate::ax::mm(length.round() as i64), "vias": vias }));
     Ok(())
 }

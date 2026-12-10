@@ -131,7 +131,8 @@ fn move_near(commit: &mut Commit, id: Kiid, target: &pcb_place_near::Target, tur
     let side = if placed.is_flipped() { "back" } else { "front" };
     let mut output = json!({ "placed": placed.reference(), "at_mm": [f64::from(placed.pos.x) / 1e6, f64::from(placed.pos.y) / 1e6], "orientation": placed.orient.degrees(), "side": side });
     let far = (placed.pos - found.ideal).euclidean_norm() as f64 / 1e6;
-    if far > 0.0 || found.silk {
+    let beside = target.name.split(['.', ':']).next().unwrap_or_default();
+    if found.silk || found.blockers.iter().any(|name| name != beside) {
         let mut why = if far > 0.0 {
             format!("nearest free spot is {far:.1} mm from beside {}", target.name)
         } else {
