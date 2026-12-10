@@ -449,6 +449,8 @@ mod route_run_tests;
 #[cfg(test)]
 mod route_safety_tests;
 #[cfg(test)]
+mod route_soundness_tests;
+#[cfg(test)]
 mod sch_clipboard_tests;
 #[cfg(test)]
 mod sch_page_tests;
