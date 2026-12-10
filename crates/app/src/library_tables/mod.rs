@@ -423,13 +423,18 @@ impl State {
         tables.migration = None;
         if let Some(open) = tables.sides.iter().position(|side| side.as_ref().and_then(|side| side.path.as_deref()) == Some(path.as_path())) {
             tables.tab = open;
-        } else if let Ok(table) = LibraryTable::read(&path, table_type(kind)) {
-            tables.sides.push(Some(Side { path: Some(path), entries: table.rows.iter().map(entry_of).collect(), before: table.rows }));
-            tables.nested.push(nickname);
-            tables.tab = tables.sides.len() - 1;
         } else {
-            tables.status = Some("Unable to load library table.".to_owned());
-            return;
+            match LibraryTable::read(&path, table_type(kind)) {
+                Ok(table) => {
+                    tables.sides.push(Some(Side { path: Some(path), entries: table.rows.iter().map(entry_of).collect(), before: table.rows }));
+                    tables.nested.push(nickname);
+                    tables.tab = tables.sides.len() - 1;
+                }
+                Err(error) => {
+                    tables.status = Some(format!("The library table could not be loaded: {error}. Fix the table file, then load it again."));
+                    return;
+                }
+            }
         }
         tables.selected = None;
         tables.invalid = None;
@@ -452,9 +457,9 @@ impl State {
             }
             if new.exists() {
                 let question = match tables.kind {
-                    TableKind::Symbol => format!("File '{}' already exists. Do you want overwrite this file?", new.display()),
-                    TableKind::Footprint => format!("Folder '{}' already exists. Do you want overwrite any existing footprints?", new.display()),
-                    TableKind::DesignBlock => format!("Folder '{}' already exists. Do you want overwrite any existing design blocks?", new.display()),
+                    TableKind::Symbol => format!("File '{}' already exists. Do you want to overwrite this file?", new.display()),
+                    TableKind::Footprint => format!("Folder '{}' already exists. Do you want to overwrite any existing footprints?", new.display()),
+                    TableKind::DesignBlock => format!("Folder '{}' already exists. Do you want to overwrite any existing design blocks?", new.display()),
                 };
                 tables.migration = Some(Migration { row: migration.row, asking: Asking::Overwrite, question });
                 return;
@@ -484,7 +489,7 @@ impl State {
             tables.status = Some(match tables.kind {
                 TableKind::Symbol => format!("Failed to save symbol library file '{}'. {}", new.display(), migrated.messages.join(" ")),
                 TableKind::Footprint => format!("Failed to save footprint library file '{}'. {}", new.display(), migrated.messages.join(" ")),
-                TableKind::DesignBlock => format!("Failed to save design block library file '{}'.", new.display()),
+                TableKind::DesignBlock => format!("Failed to save design block library file '{}'. {}", new.display(), migrated.messages.join(" ")),
             });
         }
     }

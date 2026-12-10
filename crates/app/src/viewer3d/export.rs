@@ -129,7 +129,7 @@ impl State {
                 tx.copy_rich(ClipboardContent::default().with_image(image));
                 self.toast("3D image", "The image is on the clipboard.", false);
             }
-            None => self.toast("3D image", "Failed to copy image to clipboard", false),
+            None => self.toast("3D image", "The image could not be copied to the clipboard.", false),
         }
     }
 

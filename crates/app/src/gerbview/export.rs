@@ -144,7 +144,7 @@ impl State {
                 s.gerbview.export = None;
                 s.toast("Exported to PCB Editor", path.display().to_string(), false);
             }
-            Err(_) => s.toast("Export to PCB Editor", format!("Failed to create file '{}'.", path.display()), false),
+            Err(error) => s.toast("Export to PCB Editor", format!("'{}' could not be written: {error}. Choose another folder.", path.display()), false),
         });
         if let Err(refusal) = refused {
             self.toast("Export to PCB Editor", refusal, false);

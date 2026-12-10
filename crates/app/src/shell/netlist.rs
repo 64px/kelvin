@@ -121,7 +121,8 @@ fn run_plugin(engine: &Engine, args: &Value, directory: &Path) -> Result<Task, S
             notes.extend(result.output);
             notes.extend(result.errors);
             if result.code != 0 {
-                return Err(format!("{} Command error. Return code {}.", notes.join(" "), result.code));
+                let output = notes.join(" ");
+                return Err(if output.is_empty() { format!("The netlist exporter failed with code {}. Check the exporter command and try again.", result.code) } else { format!("The netlist exporter failed: {}. Check the exporter command and try again.", output.trim_end_matches('.')) });
             }
             notes.push("Done.".to_owned());
             if final_file.is_file() {

@@ -230,7 +230,7 @@ pub fn browse(s: &State, tx: &mut rune::Tx) {
 pub fn chosen(s: &mut State, path: &std::path::Path) {
     let embed = s.palette.form.as_ref().filter(|form| form.dialog.is_some_and(is_page_settings)).is_some_and(|form| form.values().get("embed_drawing_sheet") == Some(&Value::Bool(true)));
     if let Err(error) = read_drawing_sheet(Some(path)) {
-        s.toast("Error loading drawing sheet", error.to_string(), false);
+        s.toast("Drawing sheet", format!("The drawing sheet could not be loaded: {error}."), false);
         return;
     }
     let Some(project) = s.engine.as_ref().and_then(|engine| engine.project.as_ref()) else { return };
