@@ -1430,14 +1430,16 @@ Produce PCB")),
     ("collect-3d-models", |s| s.run(Action::CollectModels)),
     ("sheet-markers", |s| {
         s.set_view(View::Schematic);
+        seed_erc_error(s, "sheet-markers");
         s.run(Action::RunErc);
-        erc_scene_finish(s, true, "sheet-markers");
+        erc_scene_finish(s, true, true, "sheet-markers");
     }),
     ("sheet-markers-errors", |s| {
         s.set_view(View::Schematic);
         s.run(Action::SchShowErcWarnings);
+        seed_erc_error(s, "sheet-markers-errors");
         s.run(Action::RunErc);
-        erc_scene_finish(s, true, "sheet-markers-errors");
+        erc_scene_finish(s, false, true, "sheet-markers-errors");
     }),
     ("sheet-sim-marked", |s| sheets::sim_exclusion_scene(s, true)),
     ("sheet-sim-unmarked", |s| sheets::sim_exclusion_scene(s, false)),
@@ -1554,13 +1556,14 @@ Produce PCB")),
         s.set_view(View::Schematic);
         s.run(Action::SchShowErcExclusions);
         s.run(Action::RunErc);
-        erc_scene_finish(s, false, "sheet-exclusions");
+        erc_scene_finish(s, false, false, "sheet-exclusions");
     }),
     ("sheet-errors-hidden", |s| {
         s.set_view(View::Schematic);
         s.run(Action::SchShowErcErrors);
+        seed_erc_error(s, "sheet-errors-hidden");
         s.run(Action::RunErc);
-        erc_scene_finish(s, true, "sheet-errors-hidden");
+        erc_scene_finish(s, true, true, "sheet-errors-hidden");
     }),
     ("sheet-view-palette", |s| {
         s.set_view(View::Schematic);
