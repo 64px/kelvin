@@ -82,20 +82,25 @@ pub(super) fn command_hits(s: &State, all: Vec<Runnable>, pq: &Query, q: &str, l
             Some(with_reason(s, Hit { target: r.target, label: r.label, matched, meta, score, disabled: None }))
         })
         .collect();
-    let mut hits = name_hits;
-    for mut hit in menus {
-        if let Some(score) = runnable_scores.get(&hit.target) {
-            hit.score = hit.score.max(*score);
-        }
-        if let Some(held) = hits.iter_mut().find(|held| held.target == hit.target) {
+    let mut deduped: Vec<Hit> = Vec::new();
+    for hit in menus {
+        if let Some(held) = deduped.iter_mut().find(|held| held.target == hit.target) {
             if hit.score > held.score {
                 *held = hit;
             }
             continue;
         }
+        deduped.push(hit);
+    }
+    let mut hits = name_hits;
+    for mut hit in deduped {
+        if let Some(score) = runnable_scores.get(&hit.target) {
+            hit.score = hit.score.max(*score);
+        }
         hits.push(hit);
     }
-    hits.sort_by(|a, b| b.score.cmp(&a.score).then(a.label.len().cmp(&b.label.len())));
+    let segment = |label: &str| label.rsplit(menubar::STEP).next().unwrap_or(label).len();
+    hits.sort_by(|a, b| b.score.cmp(&a.score).then(segment(&a.label).cmp(&segment(&b.label))));
     hits.truncate(limit);
     kicad_words::merged(keyed, hits, limit)
 }

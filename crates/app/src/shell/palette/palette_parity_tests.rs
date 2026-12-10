@@ -126,7 +126,8 @@ fn every_menu_entry_resolves_and_is_listed_once_in_its_palette() {
                 failures.push(format!("{view:?} {path} {id}: resolves to the inert Menu target"));
                 continue;
             }
-            s.ui.query = TextEdit::new(&format!(">{label}"));
+            let shown = crate::shell::chrome::ellipsis(s.tr(label));
+            s.ui.query = TextEdit::new(&format!(">{shown}"));
             let hits = super::hits(&s);
             let found: Vec<_> = hits.iter().filter(|hit| hit.target == target).collect();
             if found.len() != 1 {
