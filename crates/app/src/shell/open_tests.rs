@@ -4,7 +4,7 @@ use kelvin_engine::pcb::track::BoardTrack;
 
 use super::super::State;
 use super::super::pcb::{Connected, Pcb};
-use super::{layer_rows, board_page_source, open};
+use super::{layer_rows, board_page_source, open, project_file};
 use kelvin_app::canvas::FIT_MARGIN;
 use kelvin_render::pcb::{ViewOptions, Visibility};
 
@@ -72,5 +72,14 @@ fn a_board_whose_connectivity_writes_a_net_opens_as_the_plain_engine_open_does()
     pcb.connect(&mut scene, board, Connected::from_connectivity(board, plain.design().connectivity().unwrap()));
     let (_, opened_scene) = opened.pcb.as_ref().unwrap();
     assert_eq!(opened_scene.digest(), scene.digest(), "the scene is painted from the board with the written nets");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn project_file_ignores_appledouble_siblings() {
+    let dir = crate::test_ref::scratch("open-appledouble");
+    std::fs::write(dir.join("._x.kicad_pro"), "{}").unwrap();
+    std::fs::write(dir.join("x.kicad_pro"), "{}").unwrap();
+    assert_eq!(project_file(&dir).unwrap(), dir.join("x.kicad_pro"));
     let _ = std::fs::remove_dir_all(&dir);
 }

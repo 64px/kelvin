@@ -1,0 +1,36 @@
+# Release 0.2.0, group R-2 (autorouter core, stages A and B)
+
+Lead: Sonnet 5.5 thread on the MacBook. Branch `int/R-2` (worktree link `~/Honey/kelvin-wt/int-R-2`). Seat: `seat-router`, shared with R-1.
+Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
+
+## Packages
+
+| Package | Builder | State | Lane / branch | Batch |
+| --- | --- | --- | --- | --- |
+| R1-S2a | lead | built; harness tests pass, each seen failing; baseline running | int/R-2 | 1 |
+| R1-S2b | lead | built, quality rows in the ledger; tests pass, each seen failing | int/R-2 | 1 |
+| R1-S2c (+ S2a step 9) | Ember | accepted | [lane](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A8b527d01-44a9-46be-bfad-212e688d8b32%3Adelegate-task%3Ar2-lane-s2c-1), t3/R1-S2c | 1 |
+| R1-S1d | Ember | accepted | [lane](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A8b527d01-44a9-46be-bfad-212e688d8b32%3Adelegate-task%3Ar2-lane-s1d-1), t3/R1-S1d | 1 |
+| R1-S2d | Ember | running | [lane](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A8b527d01-44a9-46be-bfad-212e688d8b32%3Adelegate-task%3Ar2-lane-s2d-1), t3/R1-S2d | |
+| R1-gate | Ember | todo, after S2a-d | | |
+| R1-S1a | lead | waits on R-1: R0a R0b | | |
+| R1-S1b, S1c, S3a, S4a, S3b, S3c, X1, S5a, S9a | lead | todo | | |
+| R1-S4b, S5b, S9b | Ember | todo | | |
+
+## Decisions
+
+- Harness lives in `xtask/src/router_bench.rs` plus `router_bench/{child,rows,strip,record,reasons,compare,ledger}.rs`; `child.rs` is one file more than the package names.
+- Stop and nudge rows run as `route-bench whole --set stop|nudge` or `--row NAME`; the package names no subcommand for them.
+- Fixture boards are `xtask/fixtures/router/<name>.kicad_pcb` with `<name>.kicad_pro` (S2c builds them).
+- `vme.ddr4_24` has 22 nets, `thor.bga32` uses J1 (no BGA-marked footprint): both noted in the ledger header.
+- `check --close` also fails on a row that was not measured (the package says "red"; an unmeasured row must not close a stage).
+- S2b: pair pitch for `coupled_share` is the P net's class width plus gap (the router tool's rule-area sizes are not opened in the scorer); the board minimum clearance for the DFM margin is read from the `.kicad_pro`; plane state at a sample is the first filled zone on either adjacent copper layer.
+- S2b: the scorer reports `bend_ratio`, `diag_cross_ratio`, `via_ratio`, `length_ratio`, `skew_mm` (worst pair), `coupled_share` (lowest pair) as scalars under `quality.result` for the ledger.
+- `seconds_check` is the route call's time minus field stamp, search and lay times (planning, checks, length closing), until R0b's phases exist.
+
+## Open
+
+- Step 10 baseline: restarted 2026-12-10 about 01:15 on the PC (harness commit bc401fa48; the first run compared nets by code and was thrown away), router code unchanged, `C:/kelvin-build/bench-r2/baseline.sh` (log `baseline.log`, one folder and `.done` marker per set; `DONE` at the end). Start it again with `ssh win-pc "bash C:/kelvin-build/bench-r2/baseline.sh"` held open from a local nohup: finished sets are skipped. Router code = v02 at d3c8364ae (before R0a; only `share_of` made public). Orchestrator, 2026-12-10: do not merge a v02 that holds R0a into int/R-2 until the baseline is `DONE`, and name the baseline commit (bc401fa48) in the batch message.
+- Batch 1: S2a, S2b, S2c, S1d merged into int/R-2. The baseline table follows in a later message.
+- Freerouting jar is not on this Mac or the PC: the head to head is "not run" (owner decision 1 default).
+- R1-S1a, S1b, S1c and every package after them wait on R0a and R0b of group R-1.

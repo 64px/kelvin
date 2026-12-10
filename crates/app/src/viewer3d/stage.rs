@@ -185,7 +185,7 @@ fn behind(s: &State) -> El {
     let words = if busy { words.looping(motion::breathe(1.0, 0.55)) } else { words };
     let reload = (!busy).then(|| crate::shell::chrome::button(&s.theme.kit, "viewer3d-pane-reload", "Reload", crate::shell::chrome::Weight::Secondary).on_press(|s: &mut State| s.start_3d_build(true)));
     let pill = crate::shell::chrome::pill(c).key("viewer3d-pane-behind").px(space::EDGE).gap(space::ROW_PAD).items_center().role("status").child(words).children(reload);
-    row().key("viewer3d-pane-status").pin(Some(0.0), Some(crate::shell::board_strip::BOTTOM + space::ROW_PAD), Some(0.0), None).justify_center().child(pill)
+    row().key("viewer3d-pane-status").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP - crate::shell::frame::BAR_H), Some(0.0), None).justify_center().child(pill)
 }
 
 fn building_detail(stage: &str) -> String {
@@ -235,7 +235,7 @@ fn missing_models(s: &State) -> Option<El> {
     Some(
         row()
             .key("viewer3d-missing")
-            .pin(Some(0.0), Some(space::TOOL_STRIP_TOP + 44.0), Some(0.0), None)
+            .pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP - crate::shell::frame::BAR_H), Some(0.0), None)
             .justify_center()
             .gap(space::BUTTON_GAP)
             .child(pill.help(lines.join("\n")))

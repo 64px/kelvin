@@ -307,7 +307,7 @@ impl State {
     }
 
     pub fn diff_selected_footprint(&mut self) {
-        let ids: Vec<Kiid> = self.selected.iter().copied().collect();
+        let ids = self.shown_selection();
         if self.ui.view != View::Board || ids.len() != 1 {
             self.toast("Compare footprint", "Select a footprint to diff with its library equivalent.", false);
             return;
@@ -386,8 +386,12 @@ impl State {
         }
     }
 
+    pub fn compared_symbol(&self) -> Option<Kiid> {
+        self.selected.iter().copied().find(|id| self.doc.components.iter().any(|c| c.symbols.iter().any(|s| s.id == *id)))
+    }
+
     pub fn diff_selected_symbol(&mut self) {
-        let Some(symbol) = self.selected.iter().copied().find(|id| self.doc.components.iter().any(|c| c.symbols.iter().any(|s| s.id == *id))) else {
+        let Some(symbol) = self.compared_symbol() else {
             self.toast("Compare symbol", "Select a symbol to diff against its library equivalent.", false);
             return;
         };

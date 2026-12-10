@@ -307,8 +307,8 @@ fn drc_jobs(engine: &mut Engine, calls: &[Call], bounds: Box2I) -> Result<(Check
 }
 
 fn unplaced_top() -> f32 {
-    let below_strip = space::TOOL_STRIP_TOP + space::CONTROL + space::STRIP_GAP;
-    rune::memo::layout("proposal").map_or(below_strip, |[_, y, _, h]| (y + h + space::BUTTON_GAP).max(below_strip))
+    let below_strip = super::frame::STRIP_TOP - super::frame::BAR_H + space::CONTROL + space::STRIP_GAP;
+    rune::memo::layout("proposal").map_or(below_strip, |[_, y, _, h]| (y + h + space::BUTTON_GAP - super::frame::BAR_H).max(below_strip))
 }
 
 fn to_screen(s: &State, at: V2) -> [f32; 2] {

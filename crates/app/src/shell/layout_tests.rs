@@ -2,7 +2,7 @@ use std::path::Path;
 
 use rune::{AppSpec, Env};
 
-use super::{State, inspector, open, space};
+use super::{State, View, inspector, open, space};
 use crate::theme;
 
 use crate::test_ref::pic_project as pic_path;
@@ -56,7 +56,7 @@ fn the_right_column_never_cuts_a_card(width: f32, height: f32, kind: &str, compa
         rt.frame(1.0 / 60.0);
     }
     let [_, inspector_y, _, inspector_h] = rect_of(&rt, "inspector");
-    let [_, checks_y, _, checks_h] = rect_of(&rt, "checks");
+    let [_, checks_y, _, checks_h] = rect_of(&rt, "checks-card");
     let floor = height - space::STATUS_H;
     assert!(inspector_y + inspector_h + 8.0 <= checks_y + 0.5, "the Checks card starts at {checks_y}, under the inspector that ends at {}", inspector_y + inspector_h);
     assert!(checks_y + checks_h <= floor + 0.5, "the Checks card ends at {} and the status bar starts at {floor}", checks_y + checks_h);
@@ -131,3 +131,66 @@ fn a_dialog_taller_than_the_window_scrolls_its_fields_and_keeps_the_report_above
     assert!(card_y + card_h - (apply_y + apply_h) <= (space::DIALOG_FOOTER_H - apply_h) / 2.0 + 0.5, "the footer ends at {} and the dialog at {}: the dialog has no empty band below the footer bar", apply_y + apply_h, card_y + card_h);
 }
 
+
+#[test]
+fn the_traffic_lights_share_the_centre_line_of_the_bar() {
+    let lights = rune::Chrome { traffic_lights: super::titlebar::mac_titlebar().traffic_lights_origin(), ..rune::Chrome::DEFAULT };
+    let [_, light_y, _, light_h] = lights.traffic_light_rects().expect("the bar places the lights")[0];
+    let rt = open_pic(WIDTH, 900.0);
+    let [_, bar_y, _, bar_h] = rect_of(&rt, "titlebar");
+    assert!((light_y + light_h / 2.0 - (bar_y + bar_h / 2.0)).abs() <= 0.5, "the lights centre at {} and the bar at {}", light_y + light_h / 2.0, bar_y + bar_h / 2.0);
+}
+
+fn overlap(a: [f32; 4], b: [f32; 4]) -> bool {
+    a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+}
+
+fn open_pic(width: f32, height: f32) -> rune::Runtime<State> {
+    let mut rt = runtime(width, height);
+    rt.update(|s: &mut State, _| {
+        s.install(open::open(Path::new(pic_path()), s.look(), None).unwrap());
+        s.manager.shown = false;
+    });
+    rt.frame(1.0 / 60.0);
+    rt
+}
+
+#[test]
+fn no_chrome_lies_over_the_canvas() {
+    let views = [View::Board, View::Schematic, View::Gerber, View::Board3d, View::Footprint, View::Symbol];
+    for (width, height) in [(1440.0, 900.0), (960.0, 640.0)] {
+        let mut rt = open_pic(width, height);
+        for view in views {
+            rt.update(move |s: &mut State, _| s.set_view(view));
+            for _ in 0..3 {
+                rt.frame(1.0 / 60.0);
+            }
+            let canvas = rect_of(&rt, "canvas");
+            assert_eq!([canvas[1], canvas[3]], [52.0, height - 52.0 - space::STATUS_H], "{view:?} at {width}: the canvas starts under the bar and ends at the status bar");
+            for key in ["titlebar", "search", "view-switch", "checks"] {
+                assert!(!overlap(rect_of(&rt, key), canvas), "{view:?} at {width}: {key} lies over the canvas");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_editor_switch_never_overlaps_the_title_or_the_right_cluster() {
+    for width in [960.0, 1100.0, 1280.0, 1440.0] {
+        for name in ["pic_programmer", "a_very_long_project_name_for_the_second_revision_of_the_programmer_board"] {
+            let mut rt = open_pic(width, 800.0);
+            rt.update(move |s: &mut State, _| s.doc.project = name.to_owned());
+            for _ in 0..4 {
+                rt.frame(1.0 / 60.0);
+            }
+            let bar = rect_of(&rt, "titlebar");
+            let [title, switch, search, checks] = ["project-title", "view-switch", "search", "checks"].map(|key| rect_of(&rt, key));
+            for rect in [title, switch, search, checks] {
+                assert!(rect[0] >= bar[0] && rect[0] + rect[2] <= bar[0] + bar[2], "{width} {name}: {rect:?} leaves the bar {bar:?}");
+            }
+            assert!(title[0] + title[2] <= switch[0], "{width} {name}: the title {title:?} runs into the switch {switch:?}");
+            assert!(switch[0] + switch[2] <= search[0], "{width} {name}: the switch {switch:?} runs into the search field {search:?}");
+            assert!(search[0] + search[2] <= checks[0], "{width} {name}: the search field runs into Checks");
+        }
+    }
+}

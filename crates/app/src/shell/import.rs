@@ -143,7 +143,16 @@ pub mod scenes {
     }
 
     pub fn refused(s: &mut State) {
-        enter_path(s, crate::test_ref::demo("pic_programmer/pic_programmer.kicad_pro"));
+        let Some(path) = s
+            .engine
+            .as_ref()
+            .and_then(|engine| engine.project.as_ref())
+            .map(|project| project.path.to_string_lossy().into_owned())
+        else {
+            eprintln!("kelvin: scene set-up import-non-kicad-refused: no project is open");
+            return;
+        };
+        enter_path(s, &path);
     }
 
     pub fn choose(s: &mut State) {
