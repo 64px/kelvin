@@ -146,6 +146,12 @@ fn a_pad_that_leaves_no_room_for_the_class_width_gets_a_narrower_track() {
     assert!(narrowed.len() == 1 && (250_000..400_000).contains(&width), "{output}");
     assert!(laid(&engine).0.iter().all(|&(_, track)| i64::from(track) == width), "{output}");
 
+    let first = [smd(3, (100.0, 104.0), (1.5, 1.5), "A"), smd(4, (97.5, 104.0), (1.0, 1.0), "A")].concat();
+    let narrow = [smd(1, (108.0, 104.0), (0.3, 0.3), "A"), smd(2, (108.95, 104.0), (1.0, 1.0), "B")].concat();
+    let (mut tracked, _) = on_disk("inputs-narrow-tracked", &format!("{}{first}{narrow}", outline((96.0, 96.0), (120.0, 112.0))), "", &project(0.5, 0.25, 0.25));
+    let output = run(&mut tracked, json!({}));
+    assert_eq!(output["routed"].as_u64(), Some(2), "{output}");
+
     let (mut strict, _) = on_disk("inputs-narrow-floor", &items, "", &project(0.5, 0.25, 0.45));
     let output = run(&mut strict, json!({}));
     assert_eq!(output["routed"].as_u64(), Some(0), "{output}");
