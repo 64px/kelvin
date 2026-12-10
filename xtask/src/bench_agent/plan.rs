@@ -13,9 +13,9 @@ use super::stats;
 use super::suite::{Expansion, Plan, Runner};
 use crate::bench_ax::{DEFAULT_BUDGET_USD, MODEL, write_json};
 
-pub(crate) const NIGHTLY_BUDGET_USD: f64 = 20.0;
-pub(crate) const NIGHTLY_ARM: &str = "kelvin";
-pub(crate) const SEEDS_POLICY: &str = "fresh each night: seeds are drawn from the operating system when the night starts, written into plan.lock.json in the suite root and into this file; a resumed night reuses the seeds in its lock file, and a new night in a new root draws new seeds";
+const NIGHTLY_BUDGET_USD: f64 = 20.0;
+const NIGHTLY_ARM: &str = "kelvin";
+const SEEDS_POLICY: &str = "fresh each night: seeds are drawn from the operating system when the night starts, written into plan.lock.json in the suite root and into this file; a resumed night reuses the seeds in its lock file, and a new night in a new root draws new seeds";
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct RunRow {
@@ -171,7 +171,7 @@ fn build_result(date: &str, model: &str, budget_usd: f64, exit_code: i32, expans
     }
 }
 
-pub(crate) fn regression_lines(previous: &[NightResult], today: &NightResult) -> Vec<String> {
+fn regression_lines(previous: &[NightResult], today: &NightResult) -> Vec<String> {
     let mut past: Vec<&NightResult> = previous.iter().filter(|run| run.date < today.date).collect();
     past.sort_by(|a, b| a.date.cmp(&b.date));
     let past: Vec<&NightResult> = past.into_iter().rev().take(5).collect::<Vec<_>>().into_iter().rev().collect();

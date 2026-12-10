@@ -9,9 +9,9 @@ const INSTRUCTIONS_CEILING: usize = 7_000;
 const ALWAYS_ON_CEILING: usize = 7_000;
 
 #[derive(Clone, Debug)]
-pub(crate) struct SourceText {
-    pub name: String,
-    pub text: String,
+struct SourceText {
+    name: String,
+    text: String,
 }
 
 #[derive(Clone, Debug)]
