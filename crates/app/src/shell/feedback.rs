@@ -241,10 +241,10 @@ pub(crate) fn saved_lit(s: &State) -> bool {
 
 pub(crate) fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let mut changed = toasts::expire(&mut s.ui.toasts, now);
-    if let Some(due) = s.ui.toasts.first().and_then(toasts::ends_at) {
+    if let Some(due) = toasts::shown(&s.ui.toasts).and_then(|at| toasts::ends_at(&s.ui.toasts[at])) {
         tx.wake_at(due);
     }
-    if let Some(head) = s.ui.toasts.first_mut() {
+    if let Some(head) = toasts::shown(&s.ui.toasts).and_then(|at| s.ui.toasts.get_mut(at)) {
         if !head.announced {
             head.announced = true;
             let how = if head.sticky { LiveRegion::Assertive } else { LiveRegion::Polite };
@@ -559,9 +559,11 @@ mod tests {
         assert!(!toasts::expire(&mut toasts, 100.0), "{label}: hover time does not run the timer");
         assert_eq!(toasts[0].title, "Second", "{label}");
         toasts::push(&mut toasts, make(3, "Broken", true), 100.0);
-        assert_eq!(toasts[0].title, "Broken", "{label}: an error takes the front");
+        let front = |toasts: &[Toast]| toasts::shown(toasts).map(|at| toasts[at].title.clone());
+        assert_eq!(front(&toasts).as_deref(), Some("Broken"), "{label}: an error takes the front");
+        assert_eq!(toasts.last().map(|toast| toast.title.as_str()), Some("Broken"), "{label}: the list stays in arrival order");
         assert!(!toasts::expire(&mut toasts, 10_000.0), "{label}: an error stays");
-        assert_eq!(toasts[0].title, "Broken", "{label}");
+        assert_eq!(front(&toasts).as_deref(), Some("Broken"), "{label}");
         assert!(toasts::dismiss(&mut toasts, 3, 10_000.0), "{label}: dismissing the error");
         assert_eq!(toasts[0].title, "Second", "{label}: the queued toast returns");
         toasts::push(&mut toasts, make(4, "Second", false), 10_000.0);

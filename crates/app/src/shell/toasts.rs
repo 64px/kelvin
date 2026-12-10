@@ -28,8 +28,12 @@ pub struct Toast {
     pub announced: bool,
 }
 
+pub fn shown(toasts: &[Toast]) -> Option<usize> {
+    toasts.iter().rposition(|toast| toast.sticky).or_else(|| (!toasts.is_empty()).then_some(0))
+}
+
 fn promote(toasts: &mut [Toast], now: f64) {
-    if let Some(head) = toasts.first_mut() {
+    if let Some(head) = shown(toasts).and_then(|at| toasts.get_mut(at)) {
         if !head.started {
             head.started = true;
             head.born = now;
@@ -40,16 +44,16 @@ fn promote(toasts: &mut [Toast], now: f64) {
 
 pub fn push(toasts: &mut Vec<Toast>, toast: Toast, now: f64) {
     toasts.retain(|held| held.title != toast.title);
-    if toast.sticky {
-        if let Some(head) = toasts.first_mut() {
-            head.started = false;
-        }
-        toasts.insert(0, toast);
-    } else {
-        toasts.push(toast);
+    if toast.sticky
+        && let Some(head) = shown(toasts).and_then(|at| toasts.get_mut(at))
+    {
+        head.started = false;
     }
+    toasts.push(toast);
     while toasts.len() > MAX_TOTAL {
-        toasts.remove(1);
+        let kept = shown(toasts);
+        let oldest = (0..toasts.len()).find(|at| Some(*at) != kept).unwrap_or(0);
+        toasts.remove(oldest);
     }
     promote(toasts, now);
 }
@@ -62,16 +66,17 @@ pub fn dismiss(toasts: &mut Vec<Toast>, id: u64, now: f64) -> bool {
 }
 
 pub fn expire(toasts: &mut Vec<Toast>, now: f64) -> bool {
+    let Some(at) = shown(toasts) else { return false };
+    let head = &mut toasts[at];
+    let running = !head.sticky && head.started && head.hover_since.is_none();
+    let age = now - head.born - head.held;
     let mut changed = false;
-    let head_gone = toasts.first().is_some_and(|head| !head.sticky && head.started && head.hover_since.is_none() && now - head.born - head.held >= LIFETIME + LEAVE);
-    if let Some(head) = toasts.first_mut() {
-        if !head.sticky && !head.leaving && head.started && head.hover_since.is_none() && now - head.born - head.held >= LIFETIME {
-            head.leaving = true;
-            changed = true;
-        }
+    if running && !head.leaving && age >= LIFETIME {
+        head.leaving = true;
+        changed = true;
     }
-    if head_gone {
-        toasts.remove(0);
+    if running && age >= LIFETIME + LEAVE {
+        toasts.remove(at);
         changed = true;
     }
     promote(toasts, now);
@@ -100,7 +105,7 @@ pub fn announce_words(toast: &Toast) -> String {
 
 pub fn view(s: &State) -> El {
     let c = &s.theme.c;
-    let Some(t) = s.ui.toasts.first() else {
+    let Some(t) = shown(&s.ui.toasts).map(|at| &s.ui.toasts[at]) else {
         return col().key("toasts");
     };
     let id = t.id;
