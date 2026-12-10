@@ -1,5 +1,6 @@
 mod chord;
 mod dispatch;
+mod lookup;
 mod platform;
 pub mod editor;
 
@@ -13,6 +14,8 @@ use kelvin_engine::project::user_settings_dir;
 use rune::{KeyPlatform, Keybind};
 use serde_json::{Value, json};
 pub use chord::kicad_chord;
+pub use lookup::pcb_action_named;
+pub(super) use lookup::{KeyHit, KeySource, action_named, differing};
 use super::{State, tools::edit_keys::Edit};
 pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name, session_settings_dir};
 use platform::{save_preset_in, saved_preset_in};
@@ -651,6 +654,7 @@ pub enum Action {
     DrawDeleteLastPoint,
     DrawCloseOutline,
     DrawDimensionArrows,
+    ComingFromKicad,
     Command(&'static str),
 }
 
@@ -1450,6 +1454,7 @@ const ROWS: &[Row] = &[
     Row(Action::Command("pcbnew.ModuleEditor.createFootprint"), "pcbnew.ModuleEditor.createFootprint", "", "File", Scope::Board, ""),
     Row(Action::Command("pcbnew.EditorControl.EditFpInFpEditor"), "pcbnew.EditorControl.EditFpInFpEditor", "", "Edit", Scope::Board, "mod+e"),
     Row(Action::Command("pcbnew.TableEditor.editTable"), "pcbnew.TableEditor.editTable", "", "Edit", Scope::Board, "mod+e"),
+    Row(Action::ComingFromKicad, "kelvin.Shell.comingFromKicad", "Coming from KiCad", "General", Scope::Everywhere, ""),
 ];
 
 fn command_of(id: &str) -> Option<&'static str> {
@@ -1491,19 +1496,11 @@ pub(super) fn kicad_hotkeys_of(bound: Vec<BoundAction<'static>>) -> UserHotkeys 
     UserHotkeys { keys, bound }
 }
 
-pub(super) fn action_named(id: &str) -> Option<Action> {
-    ROWS.iter().find(|row| !id.is_empty() && row.1 == id).map(|row| row.0)
-}
-
-pub fn pcb_action_named(id: &str) -> Option<Action> {
-    let of_board = id.starts_with("pcbnew.") || id.starts_with("common.");
-    ROWS.iter().find(|row| of_board && row.1 == id).map(|row| row.0)
-}
-
 pub struct Keymap {
     pub preset: Preset,
     pub binds: Vec<Binding>,
     user: Vec<BoundAction<'static>>,
+    by_chord: HashMap<String, Vec<KeyHit>>,
 }
 
 fn frame_of(area: Area) -> Option<FrameType> {
@@ -1527,15 +1524,16 @@ impl Keymap {
     }
 
     pub fn in_settings_dir(preset: Preset, settings_dir: Option<&Path>) -> Keymap {
-        Keymap::with_hotkeys(preset, (preset == Preset::KiCad).then(|| kicad_hotkeys(settings_dir)))
+        Keymap::with_hotkeys(preset, Some(kicad_hotkeys(settings_dir)))
     }
 
     pub(super) fn with_hotkeys(preset: Preset, user: Option<UserHotkeys>) -> Keymap {
-        let (kicad, user) = match user {
+        let (kicad, bound) = match user {
             Some(user) => (Some(user.keys), user.bound),
             None => (None, Vec::new()),
         };
-        let binds = ROWS
+        let applied = kicad.filter(|_| preset == Preset::KiCad);
+        let binds: Vec<Binding> = ROWS
             .iter()
             .map(|&Row(action, id, label, group, scope, spec)| {
                 let kicad_action = find_action(id);
@@ -1544,7 +1542,7 @@ impl Keymap {
                 if action == Action::Delete {
                     keys = keys.on(KeyPlatform::Mac, "backspace");
                 }
-                if let (Some(kicad), Some(_)) = (&kicad, kicad_action) {
+                if let (Some(kicad), Some(_)) = (&applied, kicad_action) {
                     let (primary, alternate) = kicad.get(id).copied().unwrap_or_default();
                     let chords: Vec<String> = [primary, alternate].into_iter().filter_map(kicad_chord).collect();
                     let spec = if chords.is_empty() { "none".to_owned() } else { chords.join(", ") };
@@ -1554,7 +1552,9 @@ impl Keymap {
                 Binding { action, id, command: command_of(id), name, group, scope, keys }
             })
             .collect();
-        Keymap { preset, binds, user }
+        let by_chord = lookup::index(&binds, &bound);
+        let user = if preset == Preset::KiCad { bound } else { Vec::new() };
+        Keymap { preset, binds, user, by_chord }
     }
 
     pub fn binding(&self, action: Action) -> &Binding {

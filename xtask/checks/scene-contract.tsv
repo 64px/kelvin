@@ -50,6 +50,15 @@ welcome	design	none+recents
 welcome-dark	design	none	
 welcome-first-run	design	none	
 intro	design	none	
+first-run-1	design	none	
+first-run-1-choose-parts	design	none	
+first-run-1-two-versions	design	none	
+first-run-1-old-format	design	none	
+first-run-2	design	none	
+first-run-2-no-ai	design	none	
+first-run-3	design	none	
+first-run-3-second-board	design	none	
+first-run-failed-part	design	none	
 start-wizard	design	none	
 start-wizard-agents	design	none	
 start-wizard-agents-connected	design	none	
@@ -80,6 +89,8 @@ zone-manager	extra	dark
 draw-textbox-form	extra	small	
 pcm	extra	small	
 preferences	extra	small	
+first-run-1	extra	small	
+first-run-1	extra	dark	
 start-wizard	extra	small	
 start-wizard	extra	wide	
 symbol-libraries	extra	small	
@@ -248,6 +259,15 @@ welcome	grade	skip onboarding
 welcome-dark	grade	skip onboarding	
 welcome-first-run	grade	skip onboarding	
 intro	grade	skip onboarding	
+first-run-1	grade	skip onboarding	
+first-run-1-choose-parts	grade	skip onboarding	
+first-run-1-two-versions	grade	skip onboarding	
+first-run-1-old-format	grade	skip onboarding	
+first-run-2	grade	skip onboarding	
+first-run-2-no-ai	grade	skip onboarding	
+first-run-3	grade	skip onboarding	
+first-run-3-second-board	grade	skip onboarding	
+first-run-failed-part	grade	skip onboarding	
 start-wizard	grade	skip onboarding	
 start-wizard-agents	grade	skip onboarding	
 start-wizard-agents-connected	grade	skip onboarding	
