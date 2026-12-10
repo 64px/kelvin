@@ -3377,6 +3377,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(crate::intro::view(s, cx.is_reduced_motion()))
 }
 
+fn wire_zoom(s: &mut State) {
+    let scale = f64::from(s.canvases[SHEET].viewport()[0].max(1.0)) / 1_800_000.0;
+    s.canvases[SHEET].jump_to(([1_775_000.0, 1_275_000.0], scale));
+}
+
 fn sheet_tool(s: &mut State, kind: tools::SheetDrawKind, points: &[(i32, i32)], cursor: (i32, i32), anchored: bool) {
     s.set_view(View::Schematic);
     tools::sheet_draw_scene(s, kind, points, cursor, anchored);
