@@ -105,6 +105,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 09:1x | U-1 4 | be840acc4 | U1a, the one dialog shell. Also: sch_highlight click-on-nothing (S4a's coordinate limit refused the far point and the app dropped the error; the app clamps), kicad-cli-check 0, theme-check 0 on the merged tree, full kelvin-app 1033 passed 0 failed. New shrink-only list xtask/checks/scene-two-dialogs.txt. Orchestrator judged board-footprint-properties (1440x900, 960x640) and plot-board-drc: three nits to U1b (dialog overlaps the title bar search field, Jumper groups heading off style, no scrim). Lead U-2 started; U-3 told U4j is ready |
 | 2026-12-10 09:5x | A-3 1 | 97fc8132a | A6e, A7b, A7c, A6f, A6a, A7a. Level table reviewed and accepted (default project; network, programs, Git writes, Python plugins at all; the project pin only lowers; an unlisted command needs design). Lead fixes: attached sessions refuse file-rewriting Git commands and the project imports; a reconnecting --attach session kept no level after S3f; A7a's text claimed reads in mm. agent-text pin a2a58f32 (4470 / 3851 B). All cheap gates 0 on the merged tree |
 | 2026-12-10 10:1x | W 3 | 61e3af5b9 | W3A docks (lead fixes: board cut at first open, status line over the docks, 3D offset, empty search and net-inspector rows, blank Gerber column, zoom warp beside the sidebar), W1C open from the system and drag and drop. Mac `cargo check` compiled W1C's macOS openURLs code: ok. Deviation approved: quit with a settings dialog open. Renders judged: dock layout good; the renders are Windows layout with the stand-in Mac chrome (Ctrl K; traffic lights drawn over the Menu button, cyan box back), so W owes Mac-layout renders. Checks and Autoroute tab bodies old until W3B. By-hand Mac proofs SHELL-04/06/07 for L2 |
+| 2026-12-10 10:3x | A-2 8 | a49cd691a | A4a (a client's cancel reaches the router; progress, titles, annotations; lead fixes: the router job lived as long as the engine, so max_seconds counted from open and one time-out stopped every later run; a cancel missed a design opened by the same call); A3b follow-up (one name per rail net, no ERC warning from build; duplicate PWR_FLAG and overlapping parts on a second build fixed). agent-text pin e8bd65da (4431 / 3851 B), ok on the merged tree |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -252,7 +253,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A8b | A-2 | Ember | M | 4 | merged | A-2 5 | done/A8b.md |
 | A8d | A-2 | Ember | S | 4 | merged | A-2 5 | done/A8d.md |
 | A3b | A-2 | Ember | L | 5 | merged | A-2 7 | done/A3b.md |
-| A4a | A-2 | Ember | M | 6 | todo | | |
+| A4a | A-2 | Ember | M | 6 | merged | A-2 8 | done/A4a.md |
 | A4b | A-2 | Sonnet | L | 7 | todo | | |
 | A5 | A-2 | Ember | M | 8 | todo | | |
 | A8c | A-2 | Ember | M | 8 | todo | | |
