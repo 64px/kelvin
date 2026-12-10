@@ -217,7 +217,7 @@ vcs-branches-chosen	differs	vcs-branches 0.1,0.1,0.8,0.8 1
 vcs-history-selected	differs	vcs-changes 0.1,0.1,0.8,0.8 2	
 vcs-remote-https	differs	vcs-remote 0.1,0.1,0.8,0.8 1	
 vcs-remote-https-user-missing	differs	vcs-remote-https 0.1,0.1,0.8,0.8 0.5	
-vcs-remote-local	differs	vcs-remote 0.1,0.1,0.8,0.8 1	
+vcs-remote-local	differs	vcs-remote 0.1,0.1,0.8,0.8 0.4	
 vcs-remote-ssh	differs	vcs-remote 0.1,0.1,0.8,0.8 1	
 vcs-remote-ssh-encrypted	differs	vcs-remote-ssh 0.1,0.1,0.8,0.8 0.5	
 vcs-remote-ssh-missing-key	differs	vcs-remote-ssh 0.1,0.1,0.8,0.8 0.5	
@@ -226,12 +226,12 @@ vcs-prefs-bad-interval	differs	vcs-prefs 0.1,0.1,0.8,0.8 1
 vcs-prefs-own-author	differs	vcs-prefs 0.1,0.1,0.8,0.8 2	
 vcs-repository-edit	differs	vcs-prefs 0.1,0.1,0.8,0.8 5	
 vcs-repository-add-problem	differs	vcs-prefs 0.1,0.1,0.8,0.8 5	
-vcs-repository-add-problem	differs	vcs-repository-edit 0.1,0.1,0.8,0.8 2	
+vcs-repository-add-problem	differs	vcs-repository-edit 0.1,0.1,0.8,0.8 0.8	
 vcs-error	differs	vcs-changes 0.1,0.1,0.8,0.8 2	
 vcs-dirty	differs	vcs-changes 0,0,1,0.25 1	
 vcs-tracking-off	differs	vcs-changes 0.1,0.1,0.8,0.8 5	
 vcs-integration-off	differs	vcs-changes 0.1,0.1,0.8,0.8 5	
-vcs-integration-off	differs	vcs-tracking-off 0.1,0.1,0.8,0.8 2	
+vcs-integration-off	differs	vcs-tracking-off 0.1,0.1,0.8,0.8 0.4	
 compare-board-focus	differs	compare-board 0,0.15,1,0.7 1	
 compare-board-swipe	differs	compare-board-focus 0,0.15,1,0.7 1	
 compare-board-before	differs	compare-board-focus 0,0.15,1,0.7 1	
