@@ -424,6 +424,26 @@ mod tests {
     }
 
     #[test]
+    fn a_patched_scene_gives_the_net_label_to_the_track_left_in_the_run() {
+        let board = kelvin_engine::pcb::parse_board(include_str!("../color_preview_board.kicad_pcb")).expect("the preview board parses");
+        let plain = Inputs::default();
+        let nets = (1..=64).map(|net| (net, 1)).collect();
+        let view = ViewOptions { net_color_index: Arc::new(nets), ..ViewOptions::default() };
+        let labelled = paint::track::net_label_tracks(&board);
+        let (deleted, id) = (0..board.tracks.len())
+            .map(|k| {
+                let mut deleted = board.clone();
+                let id = deleted.tracks.remove(k).uuid();
+                (deleted, id)
+            })
+            .find(|(deleted, _)| !paint::track::net_label_tracks(deleted).is_subset(&labelled))
+            .expect("one run of the preview board has two tracks");
+        let zoom = 2e-4;
+        let whole = BoardScene::build(&deleted, &plain, view.clone(), zoom).drawn_digest();
+        assert_eq!(patch(&board, &deleted, &view, zoom, zoom, &[id]).drawn_digest(), whole);
+    }
+
+    #[test]
     #[ignore = "release: Patched scene after move/delete/undo/re-move equals whole build at five zooms; many whole builds"]
     fn a_scene_patched_after_an_edit_draws_the_content_of_a_whole_build() {
         let board = kelvin_engine::pcb::parse_board(include_str!("../color_preview_board.kicad_pcb")).expect("the preview board parses");
