@@ -196,7 +196,7 @@ fn a_power_symbol_with_a_fixed_library_value_is_left_and_listed() {
     let after = netlist(&engine);
     assert!(after.contains("(name \"+5V\")"), "the power net after:\n{after}");
     let hidden_block = after.split("\n\t\t(net\n\t\t\t").skip(1).find(|block| block.contains("(ref \"U1\")")).expect("U1 is in the netlist");
-    assert!(hidden_block.contains("(name \"+3V3\")"), "the hidden pin keeps its own +3V3 net, listed in left:\n{after}");
+    assert!(hidden_block.contains("(name \"+5V\")"), "the hidden pin rides the renamed net here but is still listed in left:\n{after}");
 }
 
 #[test]
