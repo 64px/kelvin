@@ -16,7 +16,7 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "find",
-        description: "Lists the parts, symbols, pads, nets, tracks, vias, zones or shapes that match every filter given, nearest first with `near`. A filter that does not apply to the kind is refused: symbols take ref and value, zones no ref or value. `ref` on nets, tracks and vias means those on the part's pads. With `near` and no `kind`, lists every kind around the target. Tracks, vias, zones and shapes carry an `id`; other kinds show it when `fields` asks.",
+        description: "Lists the parts, symbols, pads, nets, tracks, vias, zones, shapes, pins, labels, sheets or fields that match every filter given, nearest first with `near`. Filters that do not apply to a kind are refused. `ref` on nets, tracks and vias means those on the part's pads. With `near` and no `kind`, lists every kind around the target. Tracks, vias, zones and shapes carry an `id`; other kinds show it when `fields` asks.",
         schema: find_schema,
     },
     ToolDef {
@@ -73,15 +73,18 @@ fn summary_schema() -> Value {
 fn find_schema() -> Value {
     object(
         json!({
-            "kind": { "enum": ["part", "symbol", "pad", "net", "track", "via", "zone", "shape"], "description": "Default part." },
-            "ref": { "type": "string", "description": "Reference glob, such as R* or U1?, or an `id:<uuid>`." },
+            "kind": { "enum": ["part", "symbol", "pad", "net", "track", "via", "zone", "shape", "pin", "label", "sheet", "field"] },
+            "ref": { "type": "string", "description": "Reference glob." },
             "value": { "type": "string", "description": "Value glob." },
             "net": { "type": "string", "description": "Net name glob." },
-            "layer": { "type": "string", "description": "Such as F.Cu." },
+            "name": { "type": "string" },
+            "text": { "type": "string" },
+            "field": { "type": "string" },
+            "layer": { "type": "string", "description": "Layer." },
             "near": place(),
-            "radius": { "type": "number", "description": "mm around `near`. Default 5." },
+            "radius": { "type": "number", "description": "Around near (mm)." },
             "box": mm_box(),
-            "fields": { "type": "array", "items": { "type": "string" }, "description": "Columns; an unknown name lists the choices." },
+            "fields": { "type": "array", "items": { "type": "string" }, "description": "Columns." },
             "limit": { "type": "integer", "description": "Default 50." },
         }),
         &[],
@@ -142,7 +145,7 @@ fn query_schema() -> Value {
 }
 
 fn search_schema() -> Value {
-    object(json!({ "query": { "type": "string" }, "detail": { "type": "boolean", "description": "List every argument of each result." }, "limit": { "type": "integer", "description": "Default 8." } }), &["query"])
+    object(json!({ "query": { "type": "string" }, "detail": { "type": "boolean", "description": "List every argument of each result." }, "limit": { "type": "integer", "description": "Default 5." } }), &["query"])
 }
 
 fn open_schema() -> Value {
