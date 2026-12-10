@@ -87,3 +87,5 @@ S5b review (fix at batch 1):
 - DLG-12: the palette scrim is modal, so a click on the canvas closes a modeless dialog and the finding's trigger cannot happen. The lane's rule lets keys such as Delete act behind the dimmed scrim when nothing has focus. Prove the click in the batch, then drop step 5 and tell the orchestrator.
 
 S4c: lane ended its turn while waiting for the seat (00:00); sent back with an instruction to wait in the turn.
+
+README item for the 0.2.0 release pass (left out of v02, public text waits): in the Agents section, after the `kicad-cli` command-line sentence, add "Lengths and coordinates are whole nanometres and must fit 32 bits; a move may not take an item past about 1 m from the origin."
