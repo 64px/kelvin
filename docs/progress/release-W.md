@@ -8,7 +8,7 @@ Resume from this file.
 
 | Package | Builder | State | Lane thread | Branch | Batch |
 | --- | --- | --- | --- | --- | --- |
-| W1A | lead (Sonnet) | built, tests pass; judging pictures | this thread | int/W | 1 |
+| W1A | lead (Sonnet) | done; sent in batch 1 | this thread | int/W | 1 |
 | W3C | Ember | done by lane; lead fixed 4 review findings on t3/W3C (e.g. render drew 0 violations on broken rules); needs seat run of the new tests and 6 tests seen failing | `...3b1b9a5d-6ed2-40c8-a6c9-b0f670c648b6` | t3/W3C | 2 |
 | W1B, W1D, W3A | Ember | wait for W1A | | | |
 | W1C, W3B, W3D | Ember | wait (W1B; W3A, W3C) | | | |
