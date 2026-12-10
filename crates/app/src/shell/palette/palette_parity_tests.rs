@@ -1,11 +1,9 @@
-use std::collections::BTreeSet;
-
 use kelvin_engine::action::find_action;
 use rune::TextEdit;
 
 use super::menubar::{self, Item};
 use super::menu::target_of;
-use super::{Target, listed};
+use super::Target;
 use crate::shell::keymap::Action;
 use crate::shell::{State, View};
 
@@ -32,72 +30,6 @@ fn menu_entries(s: &State) -> Vec<(String, &'static str, &'static str)> {
         entries(s, &format!("{}{}", s.tr(menu.0), menubar::STEP), menu.1, &mut out);
     }
     out
-}
-
-#[test]
-#[ignore = "measure: cargo test -p kelvin-app --bin kelvin-app measure_the_palette_and_the_menus_before_the_merge -- --ignored --nocapture"]
-fn measure_the_palette_and_the_menus_before_the_merge() {
-    let mut s = State::blank();
-    s.ui.advanced.extra_zone_display_modes = true;
-    s.ui.advanced.enable_pcb_design_blocks = true;
-    for view in VIEWS {
-        s.set_view(view);
-        let targets = listed(&s);
-        let menu_hits: Vec<_> = menubar::groups(&s, "").into_iter().flat_map(|g| g.hits).collect();
-        let menu_targets: Vec<&Target> = menu_hits.iter().map(|h| &h.target).collect();
-        let both: Vec<&Target> = targets.iter().filter(|t| menu_targets.contains(t)).collect();
-        let mut label_pairs = BTreeSet::new();
-        for target in &both {
-            let menu_label = menu_hits.iter().find(|h| h.target == **target).map(|h| h.label.clone()).unwrap_or_default();
-            label_pairs.insert(format!("{target:?} menu={menu_label:?}"));
-        }
-        let mut counts: Vec<(&Target, usize)> = Vec::new();
-        for target in targets.iter().chain(menu_hits.iter().map(|h| &h.target)) {
-            match counts.iter_mut().find(|(held, _)| held == &target) {
-                Some((_, n)) => *n += 1,
-                None => counts.push((target, 1)),
-            }
-        }
-        let duplicated: Vec<_> = counts.iter().filter(|(_, n)| *n > 1).collect();
-        let mut stubs = BTreeSet::new();
-        let mut out_of_palette = Vec::new();
-        for (path, id, label) in menu_entries(&s) {
-            match target_of(&s, id) {
-                Some(Target::Menu(_)) | None => {
-                    stubs.insert(format!("{id} ({path}) -> {:?}", target_of(&s, id)));
-                }
-                Some(target) => {
-                    if !targets.contains(&target) {
-                        out_of_palette.push(format!("{id} label={label} path={path} target={target:?}"));
-                    }
-                }
-            }
-        }
-        eprintln!("MEASURE {view:?} runnables={} menu_hits={} both={} duplicated_targets={} stubs={} resolved_not_in_runnables={}", targets.len(), menu_hits.len(), both.len(), duplicated.len(), stubs.len(), out_of_palette.len());
-        for line in &label_pairs {
-            eprintln!("MEASURE both {view:?} {line}");
-        }
-        for line in &stubs {
-            eprintln!("MEASURE stub {view:?} {line}");
-        }
-        for line in &out_of_palette {
-            eprintln!("MEASURE out {view:?} {line}");
-        }
-        for query in ["export", "netlist", "footprints"] {
-            s.ui.query = TextEdit::new(query);
-            let hits = super::hits(&s);
-            let mut seen: Vec<(&Target, usize)> = Vec::new();
-            for hit in &hits {
-                match seen.iter_mut().find(|(held, _)| *held == &hit.target) {
-                    Some((_, n)) => *n += 1,
-                    None => seen.push((&hit.target, 1)),
-                }
-            }
-            let dups: Vec<String> = seen.iter().filter(|(_, n)| *n > 1).map(|(target, n)| format!("{target:?}x{n}")).collect();
-            eprintln!("MEASURE query {view:?} {query:?} hits={} dup_targets={dups:?}", hits.len());
-        }
-        s.ui.query = TextEdit::new("");
-    }
 }
 
 const KNOWN_STUBS: [(&str, &str); 1] = [("pcbnew.EditorControl.rescueAutosave", "KiCad binds the action to no handler; Kelvin offers to recover a newer autosave when the project opens")];
