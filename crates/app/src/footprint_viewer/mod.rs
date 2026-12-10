@@ -309,7 +309,7 @@ impl State {
                     let fab = shape.base.bounding_box(max_error);
                     match &mut body {
                         None => body = Some(fab),
-                        Some(acc) => acc.merge(&fab),
+                        Some(acc) => { acc.merge(&fab); }
                     }
                 }
             }
