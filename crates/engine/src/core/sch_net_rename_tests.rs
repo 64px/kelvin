@@ -195,7 +195,7 @@ fn a_power_symbol_with_a_fixed_library_value_is_left_and_listed() {
     assert!(changed.iter().any(|row| row["kind"] == "power_symbol" && row["id"] == id(0x30)), "the +3V3 symbol changed: {reply}");
     let after = netlist(&engine);
     assert!(after.contains("(name \"+5V\")"), "the power net after:\n{after}");
-    let hidden_block = after.split("\n\t\t(net\n\t\t\t").find(|block| block.contains("(ref \"U1\")")).expect("U1 is in the netlist");
+    let hidden_block = after.split("\n\t\t(net\n\t\t\t").skip(1).find(|block| block.contains("(ref \"U1\")")).expect("U1 is in the netlist");
     assert!(hidden_block.contains("(name \"+3V3\")"), "the hidden pin keeps its own +3V3 net, listed in left:\n{after}");
 }
 
@@ -273,7 +273,7 @@ fn project_two_instances() -> Engine {
 }
 
 fn shares_a_net(text: &str, first: &str, second: &str) -> bool {
-    text.split("\n\t\t(net\n\t\t\t").any(|block| block.contains(&format!("(ref \"{first}\")")) && block.contains(&format!("(ref \"{second}\")")))
+    text.split("\n\t\t(net\n\t\t\t").skip(1).any(|block| block.contains(&format!("(ref \"{first}\")")) && block.contains(&format!("(ref \"{second}\")")))
 }
 
 #[test]
