@@ -97,7 +97,7 @@ fn an_export_form_writes_the_files_of_its_query_to_the_chosen_path_and_names_a_f
     let directory = crate::test_ref::scratch("export-form-test");
     set(&mut s, &directory.join("missing").join("board.emn"));
     form::apply(&mut s);
-    assert!(footer(&s).starts_with("Failed to create file"), "a write that fails names the file: {}", footer(&s));
+    assert!(footer(&s).contains("board.emn") && footer(&s).contains("could not be written"), "a write that fails names the file: {}", footer(&s));
     assert!(s.palette.form.is_some(), "the form stays open with its input");
     set(&mut s, &directory.join("board.emn"));
     form::apply(&mut s);

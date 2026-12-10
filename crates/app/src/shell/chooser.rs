@@ -531,12 +531,16 @@ fn refresh_preview(s: &mut State) {
     let colors = sheet_colors(s.ui.layer_colors, &s.theme.c, s.ui.user_theme.as_deref());
     let appearance = &s.ui.eeschema;
     let loaded = lib_id.clone().zip(s.engine.as_ref()).and_then(|(lib_id, engine)| engine.libraries().symbol(&lib_id).ok());
+    let load_error = lib_id.clone().zip(s.engine.as_ref()).and_then(|(lib_id, engine)| engine.libraries().symbol(&lib_id).err()).map(|error| error.to_string());
     let footprint = loaded.as_ref().and_then(|lib| lib.field_by_name("Footprint")).map(|field| field.text.text.clone()).unwrap_or_default();
     let symbol_status = match (&lib_id, &loaded) {
         (None, _) => "No symbol selected".to_owned(),
         (Some(lib_id), None) => {
             let (library, name) = lib_id.split_once(':').unwrap_or(("", lib_id));
-            format!("Error loading symbol {name} from library '{library}'.")
+            match &load_error {
+                Some(error) => format!("Could not load symbol {name} from library '{library}': {error}. Choose another symbol or library."),
+                None => format!("Could not load symbol {name} from library '{library}'. Choose another symbol or library."),
+            }
         }
         _ => String::new(),
     };

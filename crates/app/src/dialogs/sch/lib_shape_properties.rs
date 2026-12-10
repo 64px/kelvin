@@ -41,7 +41,7 @@ pub static LIB_SHAPE_PROPERTIES: Dialog = Dialog {
     changed: unchanged,
     key: title_key,
     check: no_check,
-    apply: "OK",
+    apply: "Save shape changes",
     buttons: &[],
     default: None,
     modeless: false,

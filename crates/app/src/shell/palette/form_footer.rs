@@ -30,7 +30,7 @@ pub(in crate::shell) fn primary_of(form: &Form, running: bool, risky: bool) -> P
             None if !dialog.apply.is_empty() => ("dialog-apply".to_owned(), dialog.apply),
             None => return Primary::None,
         },
-        None => ("dialog-apply".to_owned(), form.export.as_ref().map_or("Apply", |export| if finished { "Close" } else if running { "Working" } else { export.verb() })),
+        None => ("dialog-apply".to_owned(), form.export.as_ref().map_or(if form.title.is_empty() { "Apply" } else { form.title }, |export| if finished { "Close" } else if running { "Working" } else { export.verb() })),
     };
     let label = label.to_owned();
     let reason = match &form.outcome {

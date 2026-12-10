@@ -396,7 +396,7 @@ impl State {
             if viewer.built.is_none() || viewer.building() || viewer.camera.window_size[0] <= 0 {
                 if viewer.built.is_none() && !viewer.building() {
                     self.viewer3d.capture = None;
-                    self.toast("Studio capture failed", "There is no 3D view to capture.", false);
+                    self.toast("Studio picture", "There is no 3D view to capture.", false);
                     return true;
                 }
                 return false;
@@ -406,7 +406,7 @@ impl State {
                 Launch::Wait => return false,
                 Launch::Failed(reason) => {
                     self.viewer3d.capture = None;
-                    self.toast("Studio capture failed", reason, false);
+                    self.toast("Studio picture", format!("The studio picture could not be rendered: {}. Try again.", reason.trim_end_matches('.')), false);
                 }
             }
             return true;
@@ -429,7 +429,7 @@ impl State {
             (Ok(Some(path)), Shot::Still) => self.toast("Picture saved", path, false),
             (Ok(Some(path)), Shot::Turntable) => self.toast("Turntable saved", path, false),
             (Ok(None), _) => self.capture_cancelled(),
-            (Err(message), _) => self.toast("Studio capture failed", message, false),
+            (Err(message), _) => self.toast("Studio picture", message, false),
         }
         true
     }

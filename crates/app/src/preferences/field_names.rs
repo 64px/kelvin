@@ -16,7 +16,7 @@ pub const TITLE: &str = "Global Field Name Templates";
 const NAME_W: f32 = 320.0;
 const FLAG_W: f32 = 72.0;
 const ROW_H: f32 = 32.0;
-const EXTENDED: &str = "This may result in what appears to be duplicate field names but are actually unique names differing only by white space characters.  Removing the white space characters will have no effect on existing symbol field names.";
+const EXTENDED: &str = "This may result in what appears to be duplicate field names that are actually unique names differing only by white-space characters. Removing the white space characters will have no effect on existing symbol field names.";
 
 pub struct Row {
     pub name: TextEdit,

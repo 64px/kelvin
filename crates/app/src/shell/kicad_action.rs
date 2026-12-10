@@ -109,7 +109,7 @@ impl State {
 
     fn swap_pins(&mut self) {
         if !self.ui.eeschema.input_allow_unconstrained_pin_swaps {
-            return self.toast("Swap Pins", "Allow unconstrained pin swaps is off in the Eeschema editing options.", false);
+            return self.toast("Swap Pins", "Allow unconstrained pin swaps is off in the schematic preferences.", false);
         }
         let pins: Vec<String> = self.shown_selection().iter().map(ToString::to_string).collect();
         self.engine_call(Call { command: "pin.swap_pins".into(), args: json!({ "pins": pins, "allow_unconstrained_pin_swaps": true }) });

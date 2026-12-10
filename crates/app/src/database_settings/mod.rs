@@ -68,7 +68,7 @@ impl State {
         let opened = dialog(self);
         match opened.plugin.test_connection() {
             Ok(()) => {
-                opened.connection_status = "Connected to database successfully".to_owned();
+                opened.connection_status = "Connected to the database.".to_owned();
                 self.database_settings_reload();
             }
             Err(message) => opened.connection_status = format!("Database connection failed: {message}"),
@@ -77,8 +77,8 @@ impl State {
 
     pub fn database_settings_reload(&mut self) {
         let opened = dialog(self);
-        if opened.plugin.test_connection().is_err() {
-            opened.libraries_status = "No connection to database".to_owned();
+        if let Err(cause) = opened.plugin.test_connection() {
+            opened.libraries_status = format!("No connection to the database: {cause}. Check the connection settings and reconnect.");
             return;
         }
         let count = opened.plugin.get_sub_library_names().map_or(0, |names| names.len());
