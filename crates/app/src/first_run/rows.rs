@@ -110,7 +110,7 @@ fn missing_list(c: &Colors, missing: &[MissingLibrary]) -> El {
         .gap(step::S2)
         .pb(step::S2)
         .children(rows)
-        .children((more > 0).then(|| text(format!("and {more} more")).font(ty::LABEL).color(c.ink_muted)))
+        .children((more > 0).then(|| text(format!("and {more} more")).font(ty::LABEL).color(c.ink)))
 }
 
 fn libraries_under(s: &State, open: &FirstRun, found: &Found) -> Option<(El, Option<El>)> {
