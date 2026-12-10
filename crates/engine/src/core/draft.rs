@@ -185,6 +185,7 @@ impl Engine {
             return Applied { revision: self.revision, description: label.to_string(), diff: Diff::default(), output: Vec::new() };
         }
         self.drafting = None;
+        self.project_marked_in_draft = false;
         let Draft { pickers, dirty_zones, mut named, checkpoints, run, .. } = draft;
         let current = std::mem::replace(&mut self.agent_run, run);
         let diff = self.diff(&pickers);
@@ -220,6 +221,7 @@ impl Engine {
 
     fn take_back(&mut self, mut draft: Draft) -> Draft {
         let marked = self.drafting.take().unwrap_or_default();
+        let marked_project = std::mem::take(&mut self.project_marked_in_draft);
         if !draft.pickers.is_empty() {
             draft.pickers = self.put_back(std::mem::take(&mut draft.pickers));
         }
@@ -227,7 +229,7 @@ impl Engine {
             return draft;
         }
         self.modified = draft.modified.iter().chain(&marked).copied().collect();
-        self.project_modified = draft.project_modified;
+        self.project_modified = draft.project_modified || marked_project;
         self.drc_rules_modified = draft.drc_rules_modified;
         self.pending_fill = None;
         self.revision = draft.revision;
@@ -277,7 +279,7 @@ fn same(held: &Held, now: &Item) -> bool {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::super::{Author, Call, Engine, board_item_map, pcb_snap};
+    use super::super::{Author, Call, Engine, TextKind, board_item_map, pcb_snap};
     use crate::kiid::Kiid;
     use crate::pcb::expr::item::ItemId;
 
@@ -412,5 +414,21 @@ mod tests {
         assert_eq!(engine.design().pcb().current_variant, "");
         engine.commit_parked(parked, "variants", Author::Human).unwrap();
         assert_eq!(engine.design().pcb().current_variant, "Lite");
+    }
+
+    #[test]
+    fn a_project_mark_made_while_a_draft_is_open_survives_abort_and_park() {
+        for park in [false, true] {
+            let mut engine = engine(&format!("mark-{park}"));
+            assert!(!engine.project_modified());
+            let mut draft = engine.begin_draft().unwrap();
+            engine.extend_draft(&mut draft, &edit()).unwrap();
+            engine.mark_text_unsaved(TextKind::Project);
+            match park {
+                true => drop(engine.park_draft(draft)),
+                false => engine.abort_draft(draft),
+            }
+            assert!(engine.project_modified(), "park {park}");
+        }
     }
 }

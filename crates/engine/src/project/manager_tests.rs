@@ -239,10 +239,10 @@ fn archives_hold_kicads_file_list() {
 #[test]
 fn unarchive_refuses_entries_outside_the_folder() {
     let root = crate::test_ref::scratch("escape");
-    let mut writer = zip::ZipWriter::new();
-    writer.add("../evil.kicad_sch", LocalTime::now(), b"x");
+    let mut writer = zip::ZipWriter::new(Vec::new());
+    writer.add("../evil.kicad_sch", LocalTime::now(), b"x").unwrap();
     let file = root.join("evil.zip");
-    std::fs::write(&file, writer.finish()).unwrap();
+    std::fs::write(&file, writer.finish().unwrap()).unwrap();
     assert!(unarchive(&file, &root.join("out")).is_err());
     assert!(!root.join("evil.kicad_sch").exists());
 }

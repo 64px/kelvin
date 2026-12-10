@@ -74,6 +74,8 @@ mod save_tests;
 #[cfg(test)]
 mod incomplete_sheet_tests;
 #[cfg(test)]
+mod open_tests;
+#[cfg(test)]
 mod bus_aliases_tests;
 #[cfg(test)]
 mod sch_symbol_editor_tests;
@@ -707,6 +709,7 @@ pub struct Engine {
     newest_revision: u64,
     modified: BTreeSet<DocId>,
     project_modified: bool,
+    project_marked_in_draft: bool,
     settings_moved: bool,
     local_settings_moved: bool,
     board_project_pending: bool,
@@ -774,6 +777,7 @@ impl Engine {
             newest_revision: 0,
             modified: BTreeSet::new(),
             project_modified: false,
+            project_marked_in_draft: false,
             settings_moved: false,
             local_settings_moved: false,
             board_project_pending: false,
