@@ -12,7 +12,7 @@ use super::State;
 
 #[derive(Default)]
 pub(crate) struct Refresh {
-    pub(crate) handle: Option<AppHandle<State>>,
+    handle: Option<AppHandle<State>>,
     signature: u64,
     at: f64,
     failed: Option<String>,
@@ -30,7 +30,7 @@ pub(crate) fn connect(handle: &AppHandle<State>) {
     });
 }
 
-pub(crate) fn rows(s: &State) -> Vec<Row> {
+fn rows(s: &State) -> Vec<Row> {
     if s.manager.shown {
         menubar::manager_rows(s)
     } else {
