@@ -7,8 +7,8 @@ Lead thread: t3 worktree `int/R-1`. Orchestrator: thread 7251b570-c231-4f37-b982
 | R0a | lead | merged into v02 | int/R-1 | 1 |
 | R0b | lead | passed, handed over (with the `video` merge fix) | int/R-1 | 2 |
 | R0d | Ember | lead starts it after R0e and R0c (its second run and the notes describe the shipping router; R-2 holds the baseline) | | |
-| R0e | Ember | waits on S3a, S3d (S-2); R0b sent | | |
-| R0c | Ember | waits on R0e, W3A | | |
+| R0e | Ember (muse-ember-1.1) | running, thread "R0e router result reaches agent, CLI, user" (task node:delegated-task:command%3Amcp%3A65d980fe-6776-4947-9668-89c55133a291%3Adelegate-task%3Aa6c24119-a0c2-4545-8314-abc010003b80); plus the jetson preparation stop point and the plugin stop path | t3/R0e (`~/Honey/kelvin-wt/R0e`) | 3 |
+| R0c | Ember | starts when R0e is accepted (W3A is in) | | |
 | R1-S10a, S10b | lead | wait on R0e, R0c steps 1-2, R1-S1a, R1-S4a (R-2) | | |
 | R1-S10c, S11a, S11b | Ember | not started | | |
 
@@ -42,4 +42,4 @@ route-bench `--router auto --kicad-drc` (perf), before (v02 router) to after: ex
 
 ## Resume here
 
-On the orchestrator's message that S3a and S3d are in v02: start R0e (Ember, brief in LEAD-BRIEF.md), then R0c after W3A.
+On R0e's completion: review its diff and record, batch it, then start R0c (brief must add `Routed.entries`, `Routed.shoved`, `not_applied`, `warnings`).
