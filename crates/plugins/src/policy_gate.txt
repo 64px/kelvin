@@ -52,7 +52,7 @@ part.search | reads network | refused - | alone false | SearchesParts |
 plot_settings.set | reads - | refused - | alone false |  | output_directory:Target
 project.create | reads - | refused - | alone false | StagesFiles | 
 project.remap_symbols | reads - | refused - | alone false | StagesFiles | 
-project.rescue_candidates | reads any | refused - | alone false | ContactsLibraryServer | 
+project.rescue_candidates | reads schematic.read | refused - | alone false | ContactsLibraryServer | 
 project.rescue_symbols | reads - | refused - | alone false | StagesFiles,ContactsLibraryServer | 
 sch.add_embedded_file | reads - | refused file | alone false |  | file:Path
 sch.bom_generator | reads schematic.read | refused file | alone false |  | path:Path

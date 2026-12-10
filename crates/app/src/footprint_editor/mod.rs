@@ -2,6 +2,8 @@
 // shows the footprint on its own board) and common/lib_tree_model_adapter.cpp (UpdateSearchString: the rows of the
 // tree under its filter).
 
+pub mod scenes;
+
 use kelvin_app::canvas::FIT_MARGIN;
 use kelvin_engine::core::{Call, DocId};
 use kelvin_engine::kiid::Kiid;

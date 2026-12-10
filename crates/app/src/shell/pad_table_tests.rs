@@ -138,3 +138,28 @@ fn a_delay_typed_with_its_unit_is_picoseconds_and_the_cell_shows_the_unit() {
     s.pad_table_commit(0, 0, &mut tx);
     assert!(s.pad_table.as_ref().unwrap().status.as_ref().is_some_and(|(text, error)| *error && text.contains("not a delay")));
 }
+
+#[test]
+fn a_bad_cell_stays_in_edit() {
+    let mut s = footprint_editor();
+    s.run(Action::PadTable);
+    let mut tx = Tx::default();
+    s.pad_table_begin(1, 7, Some("abc"), &mut tx);
+    s.pad_table_commit(1, 0, &mut tx);
+    let t = s.pad_table.as_ref().unwrap();
+    assert_eq!(t.cell, Some((1, 7)), "a length that is not a length keeps the cell in edit");
+    assert_eq!(t.edit.text, "abc");
+    assert_eq!(t.active, (1, 7), "Enter does not move on");
+    assert!(t.status.as_ref().is_some_and(|(text, error)| *error && text == "The text is not a length."));
+    s.pad_table.as_mut().unwrap().edit = rune::TextEdit::new("0.9");
+    s.pad_table_commit(1, 0, &mut tx);
+    let t = s.pad_table.as_ref().unwrap();
+    assert_eq!(t.cell, None);
+    assert_eq!(t.rows[1].cells[7], "900000");
+    assert_eq!(t.active, (2, 7), "a valid second attempt commits and steps");
+    s.pad_table_begin(1, 7, Some("abc"), &mut tx);
+    s.pad_table_commit(1, 0, &mut tx);
+    assert_eq!(s.pad_table.as_ref().unwrap().cell, Some((1, 7)));
+    s.pad_table_cancel(&mut tx);
+    assert_eq!(s.pad_table.as_ref().unwrap().cell, None, "Esc still ends the edit");
+}

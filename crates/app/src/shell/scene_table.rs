@@ -18,6 +18,9 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("workspace-bom", workspace::scenes::bom_panel),
     ("workspace-circuit", workspace::scenes::circuit_pasted),
     ("workspace-edit", workspace::scenes::board_edits),
+    ("plugin-consent-js", plugins::scenes::consent_js),
+    ("plugin-consent-python", plugins::scenes::consent_python),
+    ("plugin-project-trusted", plugins::scenes::project_trusted),
     ("plugin-palette", plugins::scenes::palette),
     ("plugin-form", plugins::scenes::form),
     ("plugin-suggestions", plugins::scenes::suggestions),
@@ -330,6 +333,7 @@ Produce PCB")),
         s.ui.common.input_hotkey_feedback = true;
         s.run(Action::MagneticSnapAllLayers);
     }),
+    ("dialog-applying", palette::form_apply::scene_applying),
     ("zone-manager", |s| {
         overlapping_zones(s);
         s.run(Action::ZoneManager);
@@ -460,29 +464,8 @@ Produce PCB")),
     ("board-group-entered", board_group_entered_scene),
     ("footprint-wizard", |s| footprint_wizard_scene(s, false)),
     ("footprint-wizard-page-2", |s| footprint_wizard_scene(s, true)),
-    ("footprint-checker", |s| {
-        s.show_footprint_editor();
-        s.open_library_footprint("footprints:TO-92".into(), true);
-        let pad = s.footprint_editor.board.as_ref().and_then(|board| board.footprints[0].pads.get(1)).map(|pad| pad.uuid);
-        if let Some(pad) = pad {
-            s.engine_call(Call { command: "footprint_item.move".into(), args: json!({ "ids": [pad.to_string()], "dx": -1_270_000 }) });
-        }
-        s.run(Action::FootprintChecker);
-    }),
-    ("footprint-checker-chosen", |s| {
-        s.show_footprint_editor();
-        s.open_library_footprint("footprints:TO-92".into(), true);
-        let pad = s.footprint_editor.board.as_ref().and_then(|board| board.footprints[0].pads.get(1)).map(|pad| pad.uuid);
-        if let Some(pad) = pad {
-            s.engine_call(Call { command: "footprint_item.move".into(), args: json!({ "ids": [pad.to_string()], "dx": -1_270_000 }) });
-        }
-        s.run(Action::FootprintChecker);
-        let first = s.palette.form.as_ref().and_then(|form| form.targets.first().cloned());
-        if let (Some((message, at, items)), Some(checker)) = (first, s.palette.form.as_mut().and_then(|form| form.checker.as_deref_mut())) {
-            checker.selected = Some(message);
-            s.go_to_marker(at, &items);
-        }
-    }),
+    ("footprint-checker", footprint_editor::scenes::checker),
+    ("footprint-checker-chosen", footprint_editor::scenes::checker_chosen),
     ("outset-error", |s| dialog_scene(s, Action::OutsetItems, &[("width", "0")], &["round_to_grid"])),
     ("outset-presets", |s| {
         dialog_scene(s, Action::OutsetItems, &[], &["round_to_grid"]);
@@ -669,6 +652,7 @@ Produce PCB")),
     ("route-selected", |s| tools::route_scene(s, "selected")),
     ("route-autoroute-failed", |s| tools::route_scene(s, "autoroute")),
     ("route-autoroute-running", |s| tools::route_scene(s, "autoroute-running")),
+    ("route-autoroute-checking", |s| tools::route_scene(s, "autoroute-checking")),
     ("route-shove", |s| tools::route_scene(s, "shove")),
     ("route-pair", |s| tools::route_scene(s, "pair")),
     ("route-highlight", |s| tools::route_scene(s, "highlight")),
@@ -1334,6 +1318,7 @@ Produce PCB")),
     }),
     ("board-setup-maskpaste", |s| setup_page(s, Action::BoardSetup, "Solder Mask/Paste")),
     ("board-setup-teardrops", |s| setup_page(s, Action::BoardSetup, "Teardrops")),
+    ("board-setup-teardrops-error", crate::setup::scene_teardrops_error),
     ("board-setup-tuning", |s| setup_page(s, Action::BoardSetup, "Length-tuning Patterns")),
     ("board-setup-formatting", |s| setup_page(s, Action::BoardSetup, "Formatting")),
     ("board-setup-classes", crate::setup::scene_component_classes),
@@ -1939,6 +1924,7 @@ Produce PCB")),
     ("syntax-help-bus", crate::syntax_help::scenes::bus),
     ("board-statistics", crate::board_statistics::scenes::open),
     ("embedded-files", crate::embedded_files::scenes::open),
+    ("embedded-files-error", crate::embedded_files::scenes::error),
     ("database-settings", crate::database_settings::scenes::open),
     ("database-settings-unreachable", crate::database_settings::scenes::unreachable),
     ("footprint-embedded-files", crate::embedded_files::scenes::footprint),

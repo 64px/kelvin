@@ -29,7 +29,7 @@ use crate::reads::{self, Check};
 use crate::testing::{Scratch, copy_design};
 
 const OP: &str = "kelvin.export.fab";
-const BUNDLE_ENDS: [&str; 7] = ["-gerbers.zip", "-bom.csv", "-cpl.csv", "-preflight.png", "-report.json", "-top.png", "-bottom.png"];
+const BUNDLE_ENDS: [&str; 8] = ["-gerbers.zip", "-bom.csv", "-cpl.csv", "-order.txt", "-preflight.png", "-report.json", "-top.png", "-bottom.png"];
 const PLAIN_BOM_FIELDS: [&str; 4] = ["Reference", "Value", "Footprint", "${QUANTITY}"];
 const PLAIN_BOM_GROUP_BY: [&str; 2] = ["Value", "Footprint"];
 const PLAIN_BOM_REF_RANGE_DELIMITER: &str = "";
@@ -582,7 +582,7 @@ pub(crate) fn fab(engine: &Engine, reach: &Reach, written: &mut Outputs, args: F
             Err(cause) => note = json!(format!("the preflight sheet has no 3D view: {cause}")),
         }
     }
-    let bundle_paths: Vec<PathBuf> = [&bundle.zip, &bundle.bom, &bundle.cpl, &bundle.preflight, &bundle.report].into_iter().cloned().chain(bundle.sides.iter().cloned()).collect();
+    let bundle_paths: Vec<PathBuf> = [&bundle.zip, &bundle.bom, &bundle.cpl, &bundle.order, &bundle.preflight, &bundle.report].into_iter().cloned().chain(bundle.sides.iter().cloned()).collect();
     for path in &bundle_paths {
         written.record(path);
     }

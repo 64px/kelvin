@@ -188,6 +188,7 @@ impl State {
         let Some(adding) = dialog.adding.take() else { return };
         let name = adding.name.text.trim().to_owned();
         if name.is_empty() {
+            dialog.adding = Some(adding);
             return;
         }
         if dialog.entries.iter().any(|entry| entry.generator.name == name) {
@@ -195,11 +196,13 @@ impl State {
             dialog.adding = Some(adding);
             return;
         }
-        dialog.error = None;
         let mut generator = BomGenerator::new(&adding.path);
         if !generator.is_ok {
+            dialog.error = Some(generator.info.clone());
+            dialog.adding = Some(adding);
             return;
         }
+        dialog.error = None;
         generator.name = name;
         dialog.entries.push(Entry { generator, missing: false });
         dialog.selected = Some(dialog.entries.len() - 1);

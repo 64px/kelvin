@@ -17,7 +17,7 @@ use crate::pcb::track::{BoardTrack, Via};
 use crate::sexpr::FormatMode;
 
 use super::args::Args;
-use super::commit::Commit;
+use super::commit::{Commit, Extremes, board_item_extremes, check_extremes};
 use super::design::{Design, DocId, Item};
 use super::pcb_array::reannotate_duplicates;
 use super::pcb_item::{self, BoardItem};
@@ -256,7 +256,10 @@ pub(super) fn paste(commit: &mut Commit, args: &Args) -> Result<(), CommandError
         if let Some(image) = args.opt_text("image") {
             let bytes = crate::sch::items::base64_decode(image).unwrap_or_default();
             let Some(mut image) = super::pcb_image::reference_image(&bytes, V2::ZERO, F_CU) else { return Ok(()) };
-            image.pos = at.unwrap_or(V2::ZERO);
+            if let Some(at) = at {
+                check_extremes(&Extremes::point(V2::ZERO), at, "at", "at")?;
+                image.pos = at;
+            }
             return commit.add(DocId::Board, Item::Board(BoardItem::Drawing(Drawing::ReferenceImage(image))));
         }
         if text.is_empty() {
@@ -268,6 +271,8 @@ pub(super) fn paste(commit: &mut Commit, args: &Args) -> Result<(), CommandError
             .ok_or_else(|| CommandError::argument("layer", format!("{} is not a layer of the board", args.text("layer"))))?;
         let mut item = BoardItem::Drawing(Drawing::Text(Box::new(item)));
         if let Some(at) = at {
+            let extremes = board_item_extremes(commit.design().pcb(), item.as_ref(), &|_| None).unwrap_or_else(|| Extremes::point(V2::ZERO));
+            check_extremes(&extremes, at, "at", "at")?;
             pcb_item::move_item(&mut item, at);
         }
         return commit.add(DocId::Board, Item::Board(item));
@@ -305,7 +310,16 @@ pub(super) fn paste(commit: &mut Commit, args: &Args) -> Result<(), CommandError
         .collect();
     let grouped: HashSet<Kiid> = items.iter().filter_map(BoardItem::members).flatten().copied().collect();
     let pasted: Vec<Kiid> = items.iter().map(|item| item.as_ref().uuid()).filter(|id| !grouped.contains(id)).collect();
-    for item in &mut items {
+    let extremes: Vec<Extremes> = items
+        .iter()
+        .map(|item| {
+            board_item_extremes(commit.design().pcb(), item.as_ref(), &|member: Kiid| {
+                items.iter().find(|candidate| candidate.as_ref().uuid() == member).map(|candidate| candidate.as_ref())
+            })
+            .unwrap_or_else(|| Extremes::point(V2::ZERO))
+        })
+        .collect();
+    for (item, extremes) in items.iter_mut().zip(&extremes) {
         match item {
             BoardItem::Footprint(footprint) => footprint.path.clear(),
             BoardItem::Zone(zone) => {
@@ -318,6 +332,7 @@ pub(super) fn paste(commit: &mut Commit, args: &Args) -> Result<(), CommandError
         if let Some(at) = at
             && !matches!(item, BoardItem::Group(_))
         {
+            check_extremes(extremes, at, "at", "at")?;
             pcb_item::move_item(item, at);
         }
     }
