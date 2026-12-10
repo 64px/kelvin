@@ -36,6 +36,7 @@ drawing_sheet_editor/mod.rs	whole design	1
 drawing_sheet_editor/panel.rs	whole design	3
 drawing_sheet_editor/tree.rs	whole design	1
 embedded_files/mod.rs	file	1
+embedded_files/mod.rs	whole design	1
 embedded_files/scenes.rs	file	4
 fields_table/export.rs	file	2
 fields_table/export.rs	whole design	5
@@ -131,7 +132,7 @@ shell/datasheet.rs	file	2
 shell/datasheet.rs	process	1
 shell/design_blocks.rs	whole design	2
 shell/engine_away.rs	wait	4
-shell/engine_away.rs	whole design	1
+shell/engine_away.rs	whole design	2
 shell/export_3d.rs	file	4
 shell/export_3d.rs	whole design	1
 shell/export_studio.rs	file	1
@@ -140,6 +141,7 @@ shell/first_picture.rs	file	5
 shell/first_picture.rs	wait	1
 shell/gap_list.rs	file	1
 shell/import.rs	file	2
+shell/import_board.rs	file	1
 shell/import_board.rs	whole design	1
 shell/import_sheet.rs	file	2
 shell/import_sheet.rs	whole design	1
@@ -169,6 +171,7 @@ shell/open.rs	file	1
 shell/open.rs	wait	7
 shell/palette/form.rs	file	1
 shell/palette/form.rs	whole design	2
+shell/palette/form_apply.rs	whole design	1
 shell/palette/form_export.rs	file	1
 shell/palette/form_export.rs	wait	1
 shell/palette/form_export.rs	whole design	2
@@ -184,6 +187,7 @@ shell/plugin_runner.rs	file	1
 shell/plugin_runner.rs	process	1
 shell/plugins/assembly.rs	file	2
 shell/plugins/preview.rs	wait	1
+shell/plugins/scenes.rs	file	3
 shell/plugins/watch.rs	wait	2
 shell/print_board.rs	file	2
 shell/print_board.rs	process	2

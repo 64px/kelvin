@@ -13,6 +13,7 @@ use kelvin_engine::kiid::Kiid;
 use kelvin_render::Handle;
 use rune::{Drag, El, Key, KeyEvent, LineCap, Mods, Phase, Shape, Tx, canvas};
 
+use super::super::keymap::Action;
 use super::super::{State, View};
 use super::{board, clarify, edit, editor, filter, per_point, screen, world};
 
@@ -421,7 +422,7 @@ fn double_click(s: &mut State, point: [f32; 2], mods: Modifiers) {
     };
     match sheet {
         Some(index) => s.go_to_sheet(index),
-        None if !shown.is_empty() => s.ui.inspector_open = true,
+        None if !shown.is_empty() => s.run(Action::Properties),
         None => {}
     }
 }

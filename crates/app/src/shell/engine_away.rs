@@ -244,14 +244,6 @@ impl State {
         self.run(action);
     }
 
-    pub(crate) fn send_soon(&mut self, call: Call, then: impl FnOnce(&mut State) + 'static) {
-        if self.may_go_away() {
-            return self.next_frame(move |s| s.engine_send(call, Preview::None, then));
-        }
-        self.engine_call(call);
-        then(self);
-    }
-
     fn next_frame(&mut self, step: impl FnOnce(&mut State) + 'static) {
         self.next_step = Some(Box::new(step));
         if let Some(wake) = &self.waker {

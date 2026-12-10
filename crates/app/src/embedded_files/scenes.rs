@@ -28,7 +28,10 @@ pub fn error(s: &mut State) {
 pub fn footprint(s: &mut State) {
     s.show_footprint_editor();
     s.open_library_footprint("Package_SO:SOIC-8_3.9x4.9mm_P1.27mm".into(), true);
-    let Some(document) = s.footprint_editor.open.clone() else { return };
+    let Some(document) = s.footprint_editor.open.clone() else {
+        eprintln!("kelvin: scene set-up embedded-files-footprint: the footprint editor has no document open");
+        return;
+    };
     let dir = std::env::temp_dir().join(format!("kelvin-embedded-scene-fp-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("scene embedded_files footprint: create fixture directory");
     let path = dir.join("soic8_datasheet.pdf");

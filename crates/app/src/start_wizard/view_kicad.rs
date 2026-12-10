@@ -3,7 +3,7 @@ use rune::{Cursor, El, col, row, text};
 use rune_kit::TextInput;
 
 use super::StartWizard;
-use super::view::{Weight, button, note, panel, radio_mark, section, tick};
+use super::view::{Weight, button, note, panel, radio_mark, section};
 use crate::shell::State;
 use crate::shell::chrome::caps;
 use crate::shell::keymap::Action;
@@ -114,12 +114,8 @@ fn libraries(p: &StartWizard, c: &Colors) -> El {
         let face = option_row(c, option);
         list = list.child(if enabled { face.on_press(move |s: &mut State| s.start_wizard_libraries(choice)) } else { face });
     }
-    let migrate = (mode == LibrariesMode::Import).then(|| {
-        let toggle = tick(c, "wizard-migrate".into(), "Update built-in libraries to KiCad 10".into(), p.migrate_built_in).on_press(|s: &mut State| s.start_wizard_toggle_migrate());
-        row().gap(step::S2).items_center().child(toggle).child(text("Update built-in libraries to KiCad 10 (recommended)").font(ty::LABEL).color(c.ink))
-    });
     let warning = p.stock_tables_missing().then(|| note(c, "The standard library tables were not found. Kelvin was installed without the KiCad libraries; install them to use them.").color(c.error));
-    col().gap(step::S3).child(section(c, "Symbol and footprint libraries")).child(list).children(migrate).children(warning)
+    col().gap(step::S3).child(section(c, "Symbol and footprint libraries")).child(list).children(warning)
 }
 
 fn same(s: &State, c: &Colors, width: f32) -> El {

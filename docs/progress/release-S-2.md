@@ -11,15 +11,15 @@ Lane task id: `node:delegated-task:command%3Amcp%3Ac622d5d7-aa57-45f6-a204-753fd
 | Package | Builder | State | Branch | Batch |
 | --- | --- | --- | --- | --- |
 | S3a | lead | built; in batch 1 verification | int/S-2 | 1 |
-| S3b | Ember | lane started 22:58 | t3/S3b | |
+| S3b | Ember | done; reviewed 02:00, accepted; batch 2 | t3/S3b | 2 |
 | S3e | Ember | fixes reviewed, accepted; batch 2 | t3/S3e | 2 |
 | S3f | Ember | lane started 22:58 | t3/S3f | |
 | S4a | Ember | done; reviewed 01:3x, accepted; next batch | t3/S4a | 1 |
 | S4c | Ember | lane started 22:58 | t3/S4c | |
 | S5a | Ember | done; reviewed, accepted; merged for batch 1 | t3/S5a | 1 |
 | S5b | Ember | done; reviewed 00:55, accepted with lead fixes below; next batch | t3/S5b | 1 |
-| S3c | Ember | waits for S3b in a batch; then goes to the S3e lane thread | | |
-| S3d | Ember | waits for S3a | | |
+| S3c | Ember | started 02:02 on the S3e thread, from t3/S3b | t3/S3c | |
+| S3d | Ember | started 02:02 from int/S-2 (S3a not yet verified) | t3/S3d | |
 | S4b | Ember | waits for S4a and S4c | | |
 | S4d | Ember | waits for S4c | | |
 
@@ -61,6 +61,15 @@ S3a, the document each host operation can return:
 | `commands`, `help`, `selection`, `plugins`, `mark`, `release`, `rewind` | no design data | none |
 
 ## Open
+
+02:29 to 02:34: win-pc dropped off the network; it is back. seat-eng is the seat, the Mac seat is overflow after 10 busy minutes.
+
+Batch 1 handed over 05:30. int/S-2 = S3a, S4a, S5a, S5b + lead fixes + v02. After the v02 merge: build of engine, plugins, ax, api, app tests ok; plugins 127, ax 4, app 67 passed; checks comments, dead-pub, test-bar, dup-fn, swallow exit 0; file-size and theme-check fail only on files v02 itself fails (`palette/menu.rs`; grid budget of six v02 files).
+DLG-12 (S5b step 5) is not delivered: the canvas cannot be reached behind a modeless dialog's modal scrim.
+
+S3b in batch 2:
+- `nng.rs` Windows `read_exact_deadline` waits for a whole 16 KiB chunk in a pipe with a 4096-byte buffer, and loops to the deadline when the peer is gone (`PeekNamedPipe` fails). Add a test that sends a body in small writes; read what is available and return the peek error.
+- For the orchestrator: two deviation entries in `docs/deviations.md` (per-connection commits, 256 MiB cap) are proposals.
 
 S3e in batch 2: run the regression names in done/S3e.md, and see the leaving test fail with `shutdown_plugin_processes` removed from `leaving::left` (not yet seen under its own break).
 

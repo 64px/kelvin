@@ -9,12 +9,12 @@ Build: `PC_SEAT=seat-app1 ~/kelvin-build/pc-sh int-T-C 'export KELVIN_REF=D:/kel
 | Id | State | Lane | Branch | Batch |
 | --- | --- | --- | --- | --- |
 | T1a | handed to the orchestrator in batch 1 (done/T1a.md) | lead | `int/T-C` | 1 |
-| T1b | lane done, reviewed, waits for batch 2 | `...tc-lane-t1b-1` | `t3/tc-T1b` | 2 |
-| T1c | lane done, reviewed, waits for batch 2 | `...tc-lane-t1c-1` | `t3/tc-T1c` | 2 |
-| T3a, T3b, T3c | lane done, reviewed, waits for batch 2 | `...tc-lane-t3-1` | `t3/tc-T3` | 2 |
-| T2a | waits for O1 (group O-L) in v02 | | | |
-| T2c | after T1b is in v02 | | | |
-| C1 | waits for A3e (group A-2) in v02 | | | |
+| T1b | done, batch 2 | `...tc-lane-t1b-1` | `t3/tc-T1b` | 2 |
+| T1c | done, batch 2 | `...tc-lane-t1c-1` | `t3/tc-T1c` | 2 |
+| T3a, T3b, T3c | done, batch 2 | `...tc-lane-t3-1` | `t3/tc-T3` | 2 |
+| T2a | done, batch 3 (T2b joins the lane later) | `...tc-lane-t2a-1` | `t3/tc-T2a` | 3 |
+| T2c | done, batch 3 | `...tc-lane-t2c-1` | `t3/tc-T2c` | 3 |
+| C1 | back in the lane for four review fixes (order sheet clearances from the project, shared drill measurement, unused column, the package's proof run) | `...tc-lane-c1-1` | `t3/tc-C1` | 4 |
 | T4b | waits for W3A (group W) in v02 | | | |
 | C3 | after C1; also W3C, W3B | | | |
 | C2 | after C3, A3e | | | |
@@ -34,19 +34,19 @@ Lane ids are `thread:delegated-task:command%3Amcp%3Aad877be2-3b05-4573-b391-6500
 - T1a: Delete, zoom area, drill and grid origin, reference and sheet placement starts also switch tools, beyond the files the package lists.
 - `file-size` lets no listed file grow (`shell/mod.rs` is at its 3716). New code goes into new files (T1a: `tools/lifecycle.rs`, `selection_prune.rs`); batch 2 must keep `shell/mod.rs` at or under 3716 after the T1b and T3 `mod` lines.
 
-## Fixes for the batch that merges T1b (lead's, small)
+## Batches
 
-- `delete_tool::primary`: a click while the menu is open dismisses it.
-- `delete_tool::delete_at`: match on the slice, no inner `let-else`.
-- `select_hold_tests.rs`: drop the redundant `assert_ne!` after the release.
+- Batch 1: T1a at 2d496c1ae.
+- Batch 2: T1b, T1c, T3a-c. Assembled on `t-c/batch`; `int/T-C` moves only to verified commits (batch 1's merge picked up unverified lane merges from the branch tip).
 
-For T3 (batch 2):
+- Batch 3: T2a, T2c with lead cleanup. Mac build seats closed by the orchestrator (disk floor): build on the PC seats only.
+- Left for later: the macOS-only pan arm of `a_precise_scroll_zooms_when_the_pan_switch_is_off` has not been seen failing.
 
-- `diff_selected_footprint` (`shell/checks/inspect.rs`) reads `self.selected`, which holds the footprint's symbol ids too: use `self.shown_selection()`.
-- Share one `selected_schematic_symbol` helper between `diff_selected_symbol` and `enable.rs`.
-- T3c's `cargo test -p kelvin-app calculator` was not run by the lane.
+## Seen in batch 3
 
-For T1c (batch 2):
+- Ember lanes pack several statements or match arms onto one line to get under `file-size`. Reject it in review: move code to a new file.
 
-- `item_delete`: fold the nested `if` into one let chain.
-- Its nine tests were not seen failing: run them once with the five engine source files reverted (seat-eng).
+## Seen in batch 2
+
+- Lanes that build nothing sent tests that did not compile or did not hold on the real board. A batch needs a green run, then the fail-first runs.
+- A lane that touches a full file (`shell/mod.rs`, `keymap.rs`, `tools/mod.rs`, `tools/draw.rs`, `sheet_draw.rs`) must put new code and tests in new files.

@@ -64,7 +64,7 @@ impl Breach {
     }
 }
 
-fn violations(file: &Path, project: Option<&ProjectFile>, mut board: Board, codes: &[DrcCode], filled: &[u32]) -> Vec<Violation> {
+pub(super) fn violations(file: &Path, project: Option<&ProjectFile>, mut board: Board, codes: &[DrcCode], filled: &[u32]) -> Vec<Violation> {
     text_vars::set_project(&mut board, file);
     board.synchronize_properties();
     let mut drc = DrcBoard::new(file, board, project.cloned());
@@ -83,11 +83,11 @@ fn violations(file: &Path, project: Option<&ProjectFile>, mut board: Board, code
     run_tests(&checker, &expr, &drc.state, options, None).into_iter().filter(|violation| codes.contains(&violation.code)).collect()
 }
 
-fn new_items(log: &[Entry]) -> HashSet<Kiid> {
+pub(super) fn new_items(log: &[Entry]) -> HashSet<Kiid> {
     log.iter().flat_map(|entry| &entry.changes).filter_map(written).map(BoardTrack::uuid).collect()
 }
 
-fn board_with(base_board: &Board, log: &[Entry]) -> Board {
+pub(super) fn board_with(base_board: &Board, log: &[Entry]) -> Board {
     let mut board = base_board.clone();
     for entry in log {
         apply_to_board(&mut board, &entry.changes);

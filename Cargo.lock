@@ -6994,6 +6994,7 @@ dependencies = [
  "kelvin-api",
  "kelvin-ax",
  "kelvin-engine",
+ "kelvin-render",
  "miniz_oxide 0.8.9",
  "png 0.18.1",
  "prost",

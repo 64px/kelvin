@@ -4,8 +4,7 @@ use super::chrome::{action_button, pill, toolbar_button};
 use super::keymap::Action;
 use super::palette::{Target, disabled, menubar};
 use super::toolbar_config::{self, Slot, ToolbarEditor};
-use super::State;
-use crate::theme::space;
+use super::{State, frame};
 
 pub type Group = &'static [Action];
 
@@ -39,5 +38,5 @@ pub fn strip(s: &State, key: &'static str, editor: ToolbarEditor, glyph: fn(Acti
 }
 
 pub fn row_of(s: &State, key: &'static str, editor: ToolbarEditor, glyph: fn(Action) -> Option<&'static Icon>) -> El {
-    row().key(format!("{key}-row")).pin(Some(0.0), Some(space::TOOL_STRIP_TOP), Some(0.0), None).justify_center().child(strip(s, key, editor, glyph))
+    row().key(format!("{key}-row")).pin(Some(0.0), Some(frame::STRIP_TOP), Some(0.0), None).justify_center().child(strip(s, key, editor, glyph))
 }

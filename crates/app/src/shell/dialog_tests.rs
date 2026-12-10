@@ -10,6 +10,8 @@ use crate::dialogs::pcb::IMPORT_GRAPHICS;
 use crate::test_ref::installed_pic as board;
 use crate::test_ref::pic_project as pic_path;
 
+mod lifecycle;
+
 fn args(s: &State) -> Value {
     s.palette.form.as_ref().expect("a form is open").call().args
 }
@@ -873,27 +875,6 @@ fn the_zone_manager_orders_the_zones_in_one_list_and_the_move_buttons_reorder_it
 }
 
 #[test]
-fn cancel_in_the_zone_manager_undoes_the_properties_edited_while_it_was_open_and_ok_keeps_them() {
-    let path = Path::new(crate::test_ref::demo("stickhub/StickHub.kicad_pro"));
-    let mut s = State::blank();
-    s.install(open::open(path, s.look(), None).unwrap());
-    let priority_of = |s: &State, id: &str| s.engine.as_ref().unwrap().design().board.as_ref().unwrap().1.zones.iter().find(|zone| zone.uuid.to_string() == id).map(|zone| zone.priority).unwrap();
-    s.run(Action::ZoneManager);
-    let first = crate::dialogs::pcb::zone_manager::order(&s, s.palette.form.as_ref().unwrap())[0];
-    let id = s.palette.form.as_ref().unwrap().fields[first].source.as_ref().unwrap().value.clone();
-    let before = priority_of(&s, &id);
-    s.engine_call(kelvin_engine::core::Call { command: "item.set".into(), args: json!({ "id": id, "property": "Priority", "value": before + 7 }) });
-    assert_eq!(priority_of(&s, &id), before + 7, "the inspector edit applies at once: {:?}", s.ui.toasts.last().map(|t| t.detail.clone()));
-    form::close(&mut s);
-    assert_eq!(priority_of(&s, &id), before, "Cancel undoes the edit made while the manager was open");
-    s.run(Action::ZoneManager);
-    s.engine_call(kelvin_engine::core::Call { command: "item.set".into(), args: json!({ "id": id, "property": "Priority", "value": before + 7 }) });
-    (crate::dialogs::pcb::ZONE_MANAGER.buttons[0].press)(&mut s);
-    assert_eq!(priority_of(&s, &id), before + 7, "OK keeps the edit");
-}
-
-
-#[test]
 fn the_position_relative_dialog_counts_the_offset_from_the_reference_and_reset_loads_the_current_offset() {
     let mut s = board();
     select_footprints(&mut s, &["U1", "U2"]);
@@ -1176,57 +1157,4 @@ fn configure_paths_name_validation_rejects_empty_reserved_and_malformed_names() 
     crate::configure_paths::edit_of(&mut s, last, false).clone_from(&rune::TextEdit::new("my lib"));
     s.configure_paths_ok();
     assert_eq!(s.configure_paths.as_ref().unwrap().status.as_deref(), Some("A name takes upper case letters, digits and underscores only."));
-}
-
-fn stamp_companion(form: &mut super::palette::form::Form, name: &str) {
-    if name != "footprint" {
-        return;
-    }
-    let picked = form.values().get("footprint").and_then(Value::as_str).unwrap_or_default().to_owned();
-    form.fill("companion", &format!("picked:{picked}"));
-}
-
-fn no_args(_: &crate::dialogs::Values, _: &super::palette::form::Form) -> crate::dialogs::Values {
-    crate::dialogs::Values::new()
-}
-
-static PICK_CONTROLS: [crate::dialogs::Control; 2] = [
-    crate::dialogs::Control::new(kelvin_engine::core::ArgDef::new("footprint", kelvin_engine::core::ArgKind::Text, ""), "Footprint", ""),
-    crate::dialogs::Control::new(kelvin_engine::core::ArgDef::new("companion", kelvin_engine::core::ArgKind::Text, ""), "Companion", ""),
-];
-
-static PICK_DIALOG: crate::dialogs::Dialog = crate::dialogs::Dialog {
-    report: "",
-    idle: "",
-    title: "Pick Test",
-    command: "board.add_text",
-    controls: &PICK_CONTROLS,
-    args: no_args,
-    renamed: &[],
-    shown: |_, _| true,
-    changed: stamp_companion,
-    key: crate::dialogs::title_key,
-    check: crate::dialogs::no_check,
-    apply: "OK",
-    buttons: &[],
-    default: None,
-    modeless: false,
-    selection: false,
-    load: crate::dialogs::no_load,
-    closed: crate::dialogs::no_close,
-};
-
-#[test]
-fn picking_in_the_chooser_runs_the_dialogs_changed() {
-    let mut s = board();
-    s.set_view(View::Board);
-    crate::dialogs::open(&mut s, &PICK_DIALOG);
-    assert!(s.palette.form.is_some(), "the dialog is open");
-    crate::shell::chooser::open_for_field(&mut s, "footprint");
-    let chooser = s.chooser.as_mut().expect("the chooser is open for the field");
-    chooser.hits = vec![kelvin_engine::library::search::SearchHit { lib_id: "Device:R".into(), library: "Device".into(), name: "R".into(), description: String::new(), keywords: String::new(), score: 0, exact: false, unit: 0, pins: 0 }];
-    chooser.cursor = 0;
-    crate::shell::chooser::pick(&mut s, None);
-    let companion = s.palette.form.as_ref().unwrap().values().get("companion").cloned();
-    assert_eq!(companion, Some(Value::String("picked:Device:R".into())), "the pick ran the dialog's changed at once");
 }

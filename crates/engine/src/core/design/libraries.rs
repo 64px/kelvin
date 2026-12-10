@@ -169,12 +169,14 @@ impl Design {
             crate::atomic_file::write_text(&target, &crate::pcb::write_footprint(footprint))?;
             written.push(target.clone());
         }
-        let same_file = |file: &Path| file == target || (cfg!(windows) && file.to_string_lossy().to_lowercase() == target.to_string_lossy().to_lowercase());
-        let keep = in_library && (entry.footprint.is_none() || entry.on_disk.as_ref().is_none_or(|(file, _)| same_file(file)));
-        let same = |a: &Path, b: &Path| a == b || (cfg!(windows) && a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase());
+        if in_library && entry.footprint.is_some() && restyle_to_target(&target)? && !written.contains(&target) {
+            written.push(target.clone());
+        }
+        let keep =
+            in_library && (entry.footprint.is_none() || entry.on_disk.as_ref().is_none_or(|(file, _)| crate::same_file_on_disk(file, &target)));
         let claimed = |file: &Path| {
             self.library_footprints.iter().enumerate().any(|(other, entry)| {
-                other != index && entry.footprint.is_some() && entry.target.in_library && same(&entry.file(), file)
+                other != index && entry.footprint.is_some() && entry.target.in_library && crate::same_file_on_disk(&entry.file(), file)
             })
         };
         if let Some((file, _)) = entry.on_disk.as_ref().filter(|_| !keep)
@@ -217,4 +219,23 @@ impl Design {
             symbol.update_pins(screen.lib_symbols.get(&symbol.sch_symbol_library_name()));
         }
     }
+}
+
+fn restyle_to_target(target: &Path) -> std::io::Result<bool> {
+    let Some(want) = target.file_name() else { return Ok(false) };
+    let dir = target.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let Ok(entries) = std::fs::read_dir(dir) else { return Ok(false) };
+    let lower = want.to_string_lossy().to_lowercase();
+    let Some(stored) = entries
+        .filter_map(Result::ok)
+        .find(|entry| entry.file_name() != want && entry.file_name().to_string_lossy().to_lowercase() == lower && crate::same_file_on_disk(&entry.path(), target))
+    else {
+        return Ok(false);
+    };
+    let mut temporary = target.as_os_str().to_os_string();
+    temporary.push(".kelvin-rename");
+    let temporary = PathBuf::from(temporary);
+    std::fs::rename(stored.path(), &temporary)?;
+    std::fs::rename(&temporary, target)?;
+    Ok(true)
 }

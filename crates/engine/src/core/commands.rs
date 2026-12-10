@@ -758,10 +758,13 @@ fn item_delete(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         .filter(|id| pcb_item::pad_owner(commit.design(), *id).is_some_and(|owner| !board_ids.contains(&owner)))
         .collect();
     let (board_ids, inside) = super::pcb_footprint_children::split(commit, &board_ids, false)?;
-    if !deleted_schematic && fields.is_empty() && board_ids.is_empty() && inside.is_empty() {
-        if let Some(pad) = dropped_pads.first() {
-            return Err(CommandError::Refused(format!("{pad} is a pad. A pad is not deleted by itself: delete its footprint, or open the footprint editor.")));
-        }
+    if !deleted_schematic
+        && fields.is_empty()
+        && board_ids.is_empty()
+        && inside.is_empty()
+        && let Some(pad) = dropped_pads.first()
+    {
+        return Err(CommandError::Refused(format!("{pad} is a pad. A pad is not deleted by itself: delete its footprint, or open the footprint editor.")));
     }
     for child in inside {
         super::pcb_footprint_children::delete(commit, child)?;
@@ -864,8 +867,24 @@ pub(super) fn zone_fill(commit: &mut Commit, _args: &Args) -> Result<(), Command
     } else {
         crate::pcb::zone_fill::fill_board_zones(&mut filled, path)
     };
+    let zones = board.zones.iter().filter(|zone| !zone.is_rule_area).count();
+    let refused: Vec<String> = report
+        .refused
+        .iter()
+        .map(|zone| {
+            board
+                .zones
+                .iter()
+                .find(|existing| &existing.uuid == zone)
+                .map_or_else(|| zone.to_string(), |existing| if existing.name.is_empty() { zone.to_string() } else { existing.name.clone() })
+        })
+        .collect();
     merge_filled(commit, &filled)?;
-    report_refused(commit, &report);
+    let mut output = serde_json::json!({ "zones": zones, "refused": refused });
+    if !report.refused.is_empty() {
+        output["warnings"] = serde_json::json!(report.refused.iter().map(|&zone| crate::pcb::zone_fill::refused_zone_warning(zone)).collect::<Vec<_>>());
+    }
+    commit.output(output);
     Ok(())
 }
 

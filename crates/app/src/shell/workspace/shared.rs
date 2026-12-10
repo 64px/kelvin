@@ -173,6 +173,9 @@ pub(super) fn ask(s: &mut State) {
     let dialog = Dialog::new(&title, &message, |s: &mut State, answer| {
         let active = s.workspace.active;
         if answer.reply == Reply::No {
+            if let Some(engine) = &s.engine {
+                engine.accept_disk_changes();
+            }
             forget(s);
             return;
         }

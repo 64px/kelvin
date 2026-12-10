@@ -691,7 +691,7 @@ fn wire_connect(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     });
     let Some(points) = route else {
         return Err(CommandError::Refused(
-            "every straight or L-shaped route touches another connection point; give the corners to wire.add".to_string(),
+            "every straight or L-shaped route from `from` to `to` touches another connection point; give the corners to wire.add".to_string(),
         ));
     };
     let lines = polyline(design, doc, LineLayer::Wire, &points, None);

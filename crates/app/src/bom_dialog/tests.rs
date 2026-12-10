@@ -91,11 +91,11 @@ fn continue_after_the_question_writes_the_netlist_and_runs_the_generator_and_one
 #[test]
 fn adding_a_missing_script_keeps_the_form_and_says_why() {
     let (dir, mut s) = project("missing-script", "R2", false);
-    s.bom_dialog.as_mut().unwrap().adding = Some(super::Adding { path: "C:/nowhere/absent_generator.py".to_owned(), name: rune::TextEdit::new("Absent") });
+    s.bom_dialog.as_mut().unwrap().adding = Some(super::Adding { path: "/nowhere/absent_generator.py".to_owned(), name: rune::TextEdit::new("Absent") });
     s.bom_dialog_add();
     let dialog = s.bom_dialog.as_ref().unwrap();
     assert!(dialog.adding.is_some(), "the form stays open");
     assert_eq!(dialog.adding.as_ref().unwrap().name.text, "Absent");
-    assert_eq!(dialog.error.as_deref(), Some("Script file:\nC:/nowhere/absent_generator.py\nnot found. Script not available."));
+    assert_eq!(dialog.error.as_deref(), Some("Script file:\n/nowhere/absent_generator.py\nnot found. Script not available."));
     let _ = std::fs::remove_dir_all(&dir);
 }

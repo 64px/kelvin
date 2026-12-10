@@ -72,7 +72,12 @@ pub(super) const MERGE_AUTOROUTED: CommandDef = CommandDef {
     run: merge_autorouted,
 };
 
-fn merge_autorouted(commit: &mut Commit, _args: &Args) -> Result<(), CommandError> {
+fn merge_autorouted(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let routed = commit.take_pending_autoroute().ok_or_else(|| CommandError::Refused("no autoroute result waits".to_string()))?;
-    keep(commit, routed)
+    let stale = !routed.changes.is_empty() && commit.design().pcb().zones.iter().any(|zone| zone.is_filled && !zone.is_rule_area);
+    keep(commit, routed)?;
+    if stale {
+        return super::commands::zone_fill(commit, args);
+    }
+    Ok(())
 }

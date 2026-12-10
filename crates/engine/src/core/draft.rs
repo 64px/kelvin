@@ -196,6 +196,9 @@ impl Engine {
         self.drc_rules_modified = draft.drc_rules_modified;
         self.pending_fill = None;
         self.revision = draft.revision;
+        self.board_items.forget_after(self.revision);
+        self.snap_index.forget_after(self.revision);
+        self.board_children.forget_after(self.revision);
         draft
     }
 
@@ -308,6 +311,17 @@ mod tests {
             assert_eq!(cached(&engine), fresh(&engine));
             assert!(engine.revision() > drafted_revision);
         }
+    }
+
+    #[test]
+    fn the_warm_up_after_an_aborted_draft_rebuilds_the_lookups_of_the_restored_board() {
+        let mut engine = engine("warm-after-abort");
+        let mut draft = engine.begin_draft().unwrap();
+        engine.extend_draft(&mut draft, &edit()).unwrap();
+        engine.board_children.prepare(engine.revision(), Default::default);
+        engine.abort_draft(draft);
+        engine.board_children.prepare(engine.revision(), Default::default);
+        assert!(engine.board_children.peek(engine.revision()).is_some(), "the background warm-up is not skipped for a board that is older than the draft");
     }
 
     #[test]
