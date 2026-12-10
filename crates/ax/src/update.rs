@@ -38,6 +38,10 @@ pub fn run(args: &[String]) -> Outcome {
     }
     let Some(board) = board else { return failure(1, USAGE.to_string()) };
     let dry_run = options.contains_key("dry_run");
+    let _claim = match (!dry_run).then(|| crate::claim::take(Path::new(board))).transpose() {
+        Ok(claim) => claim,
+        Err(message) => return failure(1, message),
+    };
     let mut engine = match Engine::open(Path::new(board)) {
         Ok(engine) => engine,
         Err(error) => return failure(3, format!("{board}: {error}")),
@@ -58,10 +62,25 @@ pub fn run(args: &[String]) -> Outcome {
         }
     }
     if !dry_run && engine.modified().contains(&DocId::Board) {
-        if let Err(error) = engine.backup_before_first_save().map_err(|failed| failed.error).and_then(|()| kelvin_engine::atomic_file::write_text(Path::new(board), &engine.design().render(DocId::Board))) {
-            return Outcome { code: 1, stdout, stderr: format!("{board}: {error}\n"), ..Outcome::default() };
+        match engine.save() {
+            Ok(written) => written.iter().for_each(|path| stdout.push_str(&format!("Saved {}\n", path.display()))),
+            Err(error) => return Outcome { code: 1, stdout, stderr: format!("{error}\n"), ..Outcome::default() },
         }
-        stdout.push_str(&format!("Saved {board}\n"));
     }
     Outcome { code: i32::from(errors), stdout, ..Outcome::default() }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn update_given_a_project_file_writes_the_board_and_leaves_the_project_file() {
+        let project = crate::ax::tests::copied("pic_programmer", "update-project", |board| board.replacen("(property \"Value\" \"", "(property \"Value\" \"999-", 1));
+        let before = std::fs::read(&project).unwrap();
+        let outcome = super::run(&[project.to_str().unwrap().to_string()]);
+        let board = project.with_extension("kicad_pcb");
+        assert!(outcome.stdout.contains(&format!("Saved {}", board.display())), "{}{}", outcome.stdout, outcome.stderr);
+        assert!(!std::fs::read_to_string(&board).unwrap().contains("\"999-"), "the board took the value of the schematic");
+        assert!(std::fs::read(&project).unwrap() == before, "the project file is not touched");
+        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+    }
 }

@@ -1,7 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/exporters/gendrill_excellon_writer.cpp and gendrill_excellon_writer.h.
 
 use std::fmt::Write as _;
-use std::fs;
 use std::path::Path;
 
 use crate::geom::V2;
@@ -366,7 +365,7 @@ impl<'a> ExcellonWriter<'a> {
 
     pub fn gen_drill_report_file(&mut self, full_file_name: &Path, reporter: &mut Reporter) -> bool {
         let text = self.base.gen_drill_report(&|base, span, npth, merge| base.base_drill_file_name(span, npth, merge));
-        if fs::write(full_file_name, text).is_err() {
+        if crate::atomic_file::write(full_file_name, text.as_bytes()).is_err() {
             reporter.report(format!("Error creating drill report file '{}'", native(&full_file_name)), Severity::Error);
             return false;
         }

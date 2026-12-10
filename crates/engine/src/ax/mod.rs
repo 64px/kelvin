@@ -55,7 +55,6 @@ struct Slots {
     drafted: Verdicts,
     scenes: scene::Scenes,
     baselines: saved::Baselines,
-    seen: saved::Seen,
 }
 
 #[derive(Debug, Default)]
