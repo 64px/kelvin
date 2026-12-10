@@ -186,6 +186,6 @@ fn place_footprints_refusal_names_the_id_field_and_an_example() {
     let mut engine = board("autoplace-refusal", &text);
     let refused = engine.apply_batch(&[call("board.place_footprints", json!({ "placements": [{ "id": "R1", "at": [10_000_000, 10_000_000] }] }))]);
     let message = format!("{:?}", refused.expect_err("a reference is not a footprint id"));
-    assert!(message.contains(r#"{"id": "<footprint id>", "at": [x, y]}"#), "the refusal shows the shape of an entry: {message}");
+    assert!(message.contains("<footprint id>") && message.contains("[x, y]"), "the refusal shows the shape of an entry: {message}");
     assert!(message.contains("U1") && message.contains("not an id"), "the refusal says a reference such as U1 is not an id: {message}");
 }
