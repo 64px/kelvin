@@ -52,6 +52,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-09 23:3x | A-1 1 | int/A-1 68a03319a | A1a (sampled: record complete; no paid run) |
 | 2026-12-10 00:0x | T-C 1 | int/T-C 2d496c1ae | T1a (sampled: record complete, 13 new tests seen failing) |
 | 2026-12-10 00:4x | A-1 2 | 71a6f94a6 | A1b |
+| 2026-12-10 01:0x | A-2 2 | dcb22b535 | A2a, A3e, gate fix for A2b |
 
 ## Daily gate passes
 
@@ -177,8 +178,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A9b | A-1 | Ember | M | 10 | todo | | |
 | A9d | A-1 | Ember | M | 10 | todo | | |
 | A2b | A-2 | Ember | M | 1 | merged | A-2 1 | done/A2b.md |
-| A2a | A-2 | Sonnet | M | 2 | todo | | |
-| A3e | A-2 | Ember | M | 2 | todo | | |
+| A2a | A-2 | Sonnet | M | 2 | merged | A-2 2 | done/A2a.md (orchestrator-reviewed: 7b skipped on measurement, fix moved to A5's text) |
+| A3e | A-2 | Ember | M | 2 | merged | A-2 2 | done/A3e.md |
 | A3a | A-2 | Ember | M | 3 | todo | | |
 | A3d | A-2 | Ember | M | 3 | todo | | |
 | A3f | A-2 | Ember | M | 3 | todo | | |
