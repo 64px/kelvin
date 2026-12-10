@@ -131,6 +131,11 @@ fn the_canvas_is_the_free_rectangle_at_every_window_size() {
                     assert!(!overlap(rect, canvas), "{view:?} at {width}: {key} {rect:?} lies over the canvas {canvas:?}");
                 }
             }
+            for key in ["board-tools-row", "sch-tools-row", "sym-tools-row", "gerber-tools-row", "viewer3d-tools-row"] {
+                if let Some(rect) = rect_opt(&rt, key) {
+                    assert!(inside(rect, canvas), "{view:?} at {width}: the tool strip {key} {rect:?} leaves the free rectangle {canvas:?} and would cover a dock or panel control");
+                }
+            }
         }
     }
 }

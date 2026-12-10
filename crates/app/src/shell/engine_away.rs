@@ -236,7 +236,12 @@ impl State {
 
     pub(crate) fn run_soon(&mut self, action: Action) {
         if edit_tail::defers(action) && self.may_go_away() {
-            return self.next_frame(move |s| s.run_deferred(action));
+            let by_key = self.ui.action_by_key;
+            return self.next_frame(move |s| {
+                s.ui.action_by_key = by_key;
+                s.run_deferred(action);
+                s.ui.action_by_key = false;
+            });
         }
         self.run(action);
     }
