@@ -93,6 +93,9 @@ pub(crate) fn kelvin_name(op: &str) -> &'static str {
         "find" => "kelvin.find",
         "item" => "kelvin.item",
         "near" => "kelvin.near",
+        "measure" => "kelvin.measure",
+        "measure_neck" => "kelvin.measure.neck",
+        "measure_coverage" => "kelvin.measure.coverage",
         "drc_local" => "kelvin.drc.local",
         "stitch_plan" => "kelvin.board.stitchPlan",
         "pours" => "kelvin.board.pours",
@@ -335,7 +338,7 @@ mod tests {
     fn the_docs_name_every_member_of_the_prelude_and_no_other() {
         let prelude = include_str!("prelude.js");
         let object = &prelude[prelude.find("const kelvin = Object.freeze({").unwrap()..prelude.find("Object.defineProperties").unwrap()];
-        let mut wanted = vec!["kelvin.drc.local".to_string()];
+        let mut wanted = vec!["kelvin.drc.local".to_string(), "kelvin.measure.coverage".to_string(), "kelvin.measure.neck".to_string()];
         let mut group = None;
         for line in object.lines().skip(1) {
             let indent = line.len() - line.trim_start().len();

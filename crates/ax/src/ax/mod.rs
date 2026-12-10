@@ -82,9 +82,9 @@ pub fn start(engine: Option<&mut Engine>, views: &mut Views, docs: &[Doc], tool:
     answer.unwrap_or_else(|error| Started::Done(Err(out.error(&with_choices(tool, &given, error)))))
 }
 
-const ARG_NAMES: [&str; 30] = [
+const ARG_NAMES: [&str; 34] = [
     "of", "kind", "ref", "value", "net", "layer", "near", "radius", "box", "fields", "limit", "erc", "parts", "per_rule", "view", "focus", "violation", "sheet", "annotate", "size", "calls", "preview", "name", "args",
-    "query", "detail", "redo", "review", "checks", "pin",
+    "query", "detail", "redo", "review", "checks", "pin", "marks", "save", "show", "save_size",
 ];
 const LISTED_CHOICES: usize = 4;
 
@@ -278,7 +278,7 @@ fn shell_render_hints(pages: &[String], report: &mut Report) {
 
 fn render(engine: &Engine, views: &mut Views, args: Value, out: Out) -> Result<Started, AxError> {
     let args: RenderArgs = parse("render", facade::facade_lengths(args)?)?;
-    let reply = move |(picture, png): (Picture, Vec<u8>)| Reply { text: out.text(&picture, &[]), images: vec![png] };
+    let reply = move |(picture, png): (Picture, Vec<u8>)| Reply { text: out.text(&picture, &[]), images: if png.is_empty() { Vec::new() } else { vec![png] } };
     Ok(match picture::start(engine, views, args)? {
         Drawing::Done(picture, png) => Started::done(reply((picture, png))),
         board => Started::Away(Box::new(move |views| board.finish(views).map(reply).map_err(|error| out.error(&error)))),

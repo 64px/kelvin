@@ -106,7 +106,7 @@ pub fn length(measure: Measure, name: &str, value: &Value) -> Result<Option<Valu
 
 pub fn facade_lengths(mut args: Value) -> Result<Value, AxError> {
     let Some(fields) = args.as_object_mut() else { return Ok(args) };
-    for (name, value) in fields.iter_mut().filter(|(name, _)| matches!(name.as_str(), "near" | "place" | "radius" | "box")) {
+    for (name, value) in fields.iter_mut().filter(|(name, _)| matches!(name.as_str(), "near" | "place" | "radius" | "box" | "a" | "b")) {
         match value {
             Value::Array(items) => {
                 for item in items {

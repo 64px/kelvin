@@ -407,7 +407,7 @@
   const setPoints = (id, points) => {
     if (!Array.isArray(points) || points.length === 0) throw bad("kelvin.shape.setPoints", `points is ${shown(points)}; expected a list of [x, y] corners in mm`, "kelvin.shape.setPoints(id, [[100, 100], [130, 100], [130, 145]])");
     const corners = points.map((point) => {
-      if (!Array.isArray(point) || point.length !== 2) throw bad("kelvin.shape.setPoints", `a corner is ${shown(point)}; expected [x, y] in mm`, "");
+      if (!Array.isArray(point) || point.length !== 2) throw bad("kelvin.shape.setPoints", `a corner is ${shown(point)}; expected [x, y] in mm`, "kelvin.shape.setPoints(id, [[100, 100], [130, 100], [130, 145]])");
       return [finite("kelvin.shape.setPoints", point[0]), finite("kelvin.shape.setPoints", point[1])];
     });
     const row = item(id);
@@ -419,11 +419,18 @@
     const add = row.shape === "poly" ? { command: "board.add_polygon", args: { layer: row.layer, points: nmPoints, ...(width === undefined ? {} : { width }) } } : { command: "board.add_line", args: { layer: row.layer, start: nmPoints[0], end: nmPoints[1], ...(width === undefined ? {} : { width }) } };
     const applied = apply([{ command: "item.delete", args: { ids: [row.id] } }, add]);
     const added = addedId(applied);
-    if (added === undefined) throw bad("kelvin.shape.setPoints", "the new shape has no id in the reply", "");
+    if (added === undefined) throw bad("kelvin.shape.setPoints", "the new shape has no id in the reply", 'kelvin.find({kind: "shape"}) lists the shapes with their ids');
     const fillsByDefault = row.shape === "poly" && !["Edge.Cuts", "F.Courtyard", "B.Courtyard"].includes(row.layer);
     if (Boolean(row.filled) !== fillsByDefault) apply("item.set", { id: added, property: "Fill", value: row.filled ? "Solid" : "None" });
     return { id: added, old_id: row.id, id_changed: true, layer: row.layer, shape: row.shape, width: row.width, filled: Boolean(row.filled) };
   };
+  const measure = Object.freeze(Object.assign(
+    (a, b, options) => call("measure", { a, b, ...(options ?? {}) }),
+    {
+      neck: (net, options) => call("measure_neck", { net, ...(options ?? {}) }),
+      coverage: (options) => call("measure_coverage", options ?? {}),
+    },
+  ));
 
   const kelvin = Object.freeze({
     query,
@@ -443,6 +450,7 @@
     properties,
     pads,
     drc,
+    measure,
     erc: report("erc"),
     board: Object.freeze({
       outline: () => call("outline"),

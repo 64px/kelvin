@@ -135,7 +135,7 @@ fn device_name(part: &str) -> bool {
     matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") || numbered("COM") || numbered("LPT")
 }
 
-pub(crate) fn inside(engine: &Engine, op: &str, relative: &str) -> Result<PathBuf, Failure> {
+pub fn inside(engine: &Engine, op: &str, relative: &str) -> Result<PathBuf, Failure> {
     let path = Path::new(relative);
     let plain = path.components().all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
     let reserved = cfg!(windows) && (relative.contains(':') || path.components().any(|part| device_name(&part.as_os_str().to_string_lossy())));

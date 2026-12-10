@@ -33,7 +33,7 @@ mod testing;
 mod trust;
 
 pub use clock::Limits;
-pub use outputs::{Outputs, Written};
+pub use outputs::{Outputs, Written, inside};
 pub use picture::{Band, Image, stack};
 pub use error::Failure;
 pub use invoke::{Invocation, Runner, SELECTION, asks_to_open, files_of_project, params};

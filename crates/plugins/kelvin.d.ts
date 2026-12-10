@@ -6,7 +6,7 @@
  * await is accepted and not needed, and there is no .then or .catch. There are no imports, files, network
  * or timers. All lengths are integers in nanometres: write mm(1.5), read toMm(x).
  * The y axis points down. Every run is one undo step; a script that throws changes nothing.
- * The facade calls (summary, find, near, drc.local) take names and millimetres, as the MCP tools do,
+ * The facade calls (summary, find, near, measure, drc.local) take names and millimetres, as the MCP tools do,
  * or a string with its unit ("87.63mm"); turn a read into millimetres with toMm(x).
  * apply and query take names and ids; a length there is a whole number of nanometres, mm(1.27),
  * or a string with its unit ("1.27mm"), on a sheet too, where it is a multiple of 100 nm. A
@@ -176,6 +176,20 @@ declare namespace kelvin {
     (options?: object): Report;
     /** DRC of one area: box [x1, y1, x2, y2] in mm, the area around near, or the items of parts. Groups violations by rule, positions in mm. */
     local(area: { box?: [number, number, number, number]; near?: Place; radius?: number; parts?: string[]; per_rule?: number }): { check: string; scope: string; revision: number; errors: number; warnings: number; not_checked?: string; took_ms: number; rules: { rule: string; severity: string; count: number; capped?: true; hint: string; violations: { n: number; x: number; y: number; items: string; detail: string }[] }[] };
+  };
+
+  /**
+   * Edge-to-edge distance in mm between two things, as a DRC clearance would print it: a part, pad ("U1.3"),
+   * net, track or via id, a zone, "C2:courtyard", "outline", or a point [x, y] in mm. gap_mm is negative when
+   * they overlap; rule_mm is the clearance the DRC would apply on the layer of the closest pair (null on one
+   * net), margin_mm is gap minus rule, and from and to are the two nearest points in mm.
+   */
+  const measure: {
+    (a: Place, b: Place, options?: { layer?: string }): { gap_mm: number; layer: string | null; a: { id?: string; text: string }; b: { id?: string; text: string }; from: [number, number]; to: [number, number]; rule_mm: number | null; margin_mm: number | null; note?: string };
+    /** The narrowest track width of a net in mm, and the narrowest via annulus where it changes layer. zones: "not measured" when the net has a pour. */
+    neck(net: string, options?: { layer?: string }): { neck_mm: number; at: [number, number]; layer: string; item: { id: string; text: string }; vias: number; track_mm: { min: number; max: number }; length_mm: number; zones?: string };
+    /** The fraction of a box (mm) or of a zone outline covered by filled copper of a net on a layer. A stale fill says fill: "stale" instead of a number. */
+    coverage(options: { net?: string; layer: string; box?: [number, number, number, number]; zone?: string }): { coverage?: number; area_mm2?: number; covered_mm2?: number; islands?: number; largest_hole_mm2?: number; at_hole?: [number, number]; fill?: string; note?: string };
   };
 
   /** Runs the whole ERC of the schematic. */
