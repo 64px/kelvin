@@ -147,7 +147,11 @@ impl PcbHandler {
         validate_document(engine, request.board.as_ref())?;
         let severity = if request.severity() == bc::DrcSeverity::DrsWarning { "warning" } else { "error" };
         let position = unpack_vector2(request.position.as_ref(), "position")?;
-        let items: Vec<String> = request.items.iter().map(|id| Kiid::parse(&id.value).unwrap_or_else(Kiid::random).to_string()).collect();
+        let items = request
+            .items
+            .iter()
+            .map(|id| Kiid::parse(&id.value).map(|item| item.to_string()).ok_or_else(|| bad_request(format!("the item id {:?} is not a UUID", id.value))))
+            .collect::<Result<Vec<String>, _>>()?;
         let mut args = serde_json::json!({ "severity": severity, "message": request.message, "point": [position.x, position.y] });
         if !items.is_empty() {
             args["items"] = serde_json::json!(items);

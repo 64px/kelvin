@@ -61,7 +61,7 @@ fn do_schema(takes_path: bool) -> Value {
 
 fn do_description(attached: bool) -> String {
     if attached {
-        format!("{DO_HEAD}{DO_TAIL} Attached: a change is a proposal, and the call returns when the user accepts or rejects it.")
+        format!("{DO_HEAD}{DO_TAIL} Attached: a change is a proposal, and the call returns when the user accepts or rejects it. Cancelling the call withdraws the proposal.")
     } else {
         format!("{DO_HEAD}{DO_PATH}{DO_TAIL}")
     }
