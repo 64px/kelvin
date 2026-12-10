@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/zone.cpp: the ZONE geometry queries that the Python package pcbnew sends as KelvinQuery.
 
-use kelvin_engine::core::{DocId, Engine};
+use kelvin_engine::core::Engine;
 use kelvin_engine::geom::V2;
 use kelvin_engine::geom::corner_strategy::CornerStrategy;
 use kelvin_engine::geom::shape::ErrorLoc;
