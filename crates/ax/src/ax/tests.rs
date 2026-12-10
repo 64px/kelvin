@@ -592,6 +592,115 @@ fn a_render_box_refuses_nanometres_and_takes_lengths_with_their_unit() {
     assert!(corners[0] <= 86.0 && corners[2] >= 89.0 && corners[2] < 100.0 && corners[1] <= 117.0 && corners[3] < 130.0, "{picture}");
 }
 
+fn decode_rgba(png: &[u8]) -> ((u32, u32), Vec<u8>) {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(png));
+    decoder.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
+    let mut reader = decoder.read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut pixels).unwrap();
+    pixels.truncate(info.buffer_size());
+    assert_eq!(info.color_type, png::ColorType::Rgba);
+    ((info.width, info.height), pixels)
+}
+
+#[test]
+fn a_saved_picture_is_a_png_inside_the_project_and_has_the_marks() {
+    let project = copied("pic_programmer", "render-save", |board| board);
+    let dir = project.parent().unwrap().to_path_buf();
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    let reply = call(
+        Some(&mut engine),
+        &mut views,
+        &docs,
+        "render",
+        json!({ "box": [86, 117, 89, 120], "marks": [{ "at": [87.5, 118.5], "label": "gap 0.068" }, { "from": [86.5, 119.5], "to": [88.5, 119.5], "label": "span", "color": "cyan" }], "save": "review/f1.png", "save_size": 1200, "show": false, "format": "json" }),
+        Syntax::Mcp,
+    )
+    .unwrap();
+    assert!(reply.images.is_empty(), "show false returns no image");
+    let picture: Value = serde_json::from_str(&reply.text).unwrap();
+    let saved = &picture["saved"];
+    assert_eq!(saved["path"], json!("review/f1.png"), "{picture}");
+    let (width, height) = (saved["px"][0].as_u64().unwrap(), saved["px"][1].as_u64().unwrap());
+    assert_eq!(width.max(height), 1200, "{picture}");
+    let bytes = std::fs::read(dir.join("review/f1.png")).unwrap();
+    assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"), "the saved file is a PNG");
+    assert_eq!(saved["bytes"].as_u64().unwrap(), bytes.len() as u64, "{picture}");
+    let ((dw, dh), pixels) = decode_rgba(&bytes);
+    assert_eq!((u64::from(dw), u64::from(dh)), (width, height), "{picture}");
+    let corners: Vec<f64> = picture["box_mm"].as_array().unwrap().iter().map(|mm| mm.as_f64().unwrap()).collect();
+    let px = (((87.5 - corners[0]) / (corners[2] - corners[0])) * (dw as f64 - 1.0)).round() as i64;
+    let py = (((118.5 - corners[1]) / (corners[3] - corners[1])) * (dh as f64 - 1.0)).round() as i64;
+    let mut red = false;
+    for y in (py - 24).max(0)..=(py + 24).min(dh as i64 - 1) {
+        for x in (px - 24).max(0)..=(px + 24).min(dw as i64 - 1) {
+            let at = ((y as u32 * dw + x as u32) * 4) as usize;
+            let (r, g, b) = (pixels[at], pixels[at + 1], pixels[at + 2]);
+            if r > 180 && i32::from(r) > i32::from(g) + 80 && i32::from(r) > i32::from(b) + 80 {
+                red = true;
+            }
+        }
+    }
+    assert!(red, "the red ring is within 24 px of the pixel the mark millimetres convert to, at ({px}, {py})");
+}
+
+#[test]
+fn marks_on_a_schematic_sheet_are_saved_with_the_picture() {
+    let project = copied("pic_programmer", "render-schematic-marks", |board| board);
+    let dir = project.parent().unwrap().to_path_buf();
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    let reply = call(
+        Some(&mut engine),
+        &mut views,
+        &docs,
+        "render",
+        json!({ "view": "schematic", "box": [90, 100, 120, 130], "marks": [{ "at": [100, 110], "label": "here" }, { "box": [95, 105, 115, 125], "label": "zone", "color": "green" }], "save": "review/sch.png", "show": false, "format": "json" }),
+        Syntax::Mcp,
+    )
+    .unwrap();
+    let picture: Value = serde_json::from_str(&reply.text).unwrap();
+    assert_eq!(picture["saved"]["path"], json!("review/sch.png"), "{picture}");
+    let bytes = std::fs::read(dir.join("review/sch.png")).unwrap();
+    assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"), "the saved schematic is a PNG");
+}
+
+#[test]
+fn a_save_outside_the_project_is_refused() {
+    let project = copied("pic_programmer", "render-escape", |board| board);
+    let dir = project.parent().unwrap().to_path_buf();
+    std::fs::create_dir_all(dir.join("review")).unwrap();
+    std::fs::write(dir.join("review/bad.png"), b"not a picture").unwrap();
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    for (save, want) in [("../escape.png", "pictures are saved inside the project folder"), ("/tmp/escape.png", "pictures are saved inside the project folder"), ("notes.txt", ".png"), ("review/bad.png", "not a PNG"), (".git/hooks/x.png", "version control")] {
+        let refused = call(Some(&mut engine), &mut views, &docs, "render", json!({ "save": save, "format": "json" }), Syntax::Mcp).unwrap_err();
+        assert!(refused.contains(want), "{save}: {refused}");
+    }
+    assert!(!dir.join("../escape.png").exists() && !PathBuf::from("/tmp/escape.png").exists());
+}
+
+#[test]
+fn a_mark_outside_the_frame_is_listed_not_dropped() {
+    let project = copied("pic_programmer", "render-outside", |board| board);
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    let reply = call(
+        Some(&mut engine),
+        &mut views,
+        &docs,
+        "render",
+        json!({ "box": [86, 117, 89, 120], "size": 200, "marks": [{ "at": [87.5, 118.5], "label": "inside" }, { "at": [200, 200], "label": "far away" }], "format": "json" }),
+        Syntax::Mcp,
+    )
+    .unwrap();
+    let picture: Value = serde_json::from_str(&reply.text).unwrap();
+    let drawn: Vec<&str> = picture["drawn"].as_array().map_or_else(Vec::new, |items| items.iter().filter_map(Value::as_str).collect());
+    assert!(drawn.contains(&"outside the frame: far away"), "{picture}");
+    assert!(!drawn.iter().any(|line| line.contains("inside")), "{picture}");
+}
+
 #[test]
 fn a_render_of_a_board_with_broken_rules_says_that_drc_did_not_run() {
     let project = copied("pic_programmer", "render-broken-rules", |board| board);

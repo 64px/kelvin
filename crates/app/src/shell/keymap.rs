@@ -1,3 +1,4 @@
+mod chord;
 mod dispatch;
 mod platform;
 pub mod editor;
@@ -12,6 +13,7 @@ use kelvin_engine::action::{BoundAction, default_bindings, find_action};
 use kelvin_engine::project::user_settings_dir;
 use rune::{KeyPlatform, Keybind};
 use serde_json::{Value, json};
+pub use chord::kicad_chord;
 use super::State;
 use super::tools::edit_keys::Edit;
 pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name};
@@ -725,7 +727,13 @@ pub fn session_settings_dir() -> Option<PathBuf> {
 }
 
 fn saved_preset_in(dir: &Path) -> Preset {
-    section(dir, SETTINGS_SECTION).get(PRESET_KEY).and_then(Value::as_str).map_or(Preset::Kelvin, Preset::from_key)
+    let saved = section(dir, SETTINGS_SECTION).get(PRESET_KEY).cloned();
+    match saved {
+        Some(Value::String(key)) => Preset::from_key(key.as_str()),
+        Some(_) => Preset::Kelvin,
+        None if dir.join("user.hotkeys").exists() => Preset::KiCad,
+        None => Preset::Kelvin,
+    }
 }
 
 fn save_preset_in(dir: &Path, preset: Preset) {
@@ -1490,58 +1498,6 @@ pub fn command_scope(def: &kelvin_engine::core::CommandDef) -> Scope {
     } else {
         Scope::Everywhere
     }
-}
-
-pub fn kicad_chord(code: i32) -> Option<String> {
-    if code <= 0 {
-        return None;
-    }
-    let key = code & !MD_MODIFIER_MASK;
-    let name = match key {
-        WXK_BACK => "backspace".to_owned(),
-        WXK_TAB => "tab".to_owned(),
-        WXK_RETURN | WXK_NUMPAD_ENTER => "enter".to_owned(),
-        WXK_ESCAPE => "escape".to_owned(),
-        WXK_SPACE => "space".to_owned(),
-        WXK_DELETE => "delete".to_owned(),
-        WXK_END => "end".to_owned(),
-        WXK_HOME => "home".to_owned(),
-        WXK_LEFT => "left".to_owned(),
-        WXK_UP => "up".to_owned(),
-        WXK_RIGHT => "right".to_owned(),
-        WXK_DOWN => "down".to_owned(),
-        WXK_INSERT => "insert".to_owned(),
-        WXK_PAGEUP => "pageup".to_owned(),
-        WXK_PAGEDOWN => "pagedown".to_owned(),
-        WXK_F1..=WXK_F24 => format!("f{}", key - WXK_F1 + 1),
-        _ => match u8::try_from(key).ok().map(char::from)? {
-            c if c.is_ascii_alphanumeric() => c.to_ascii_lowercase().to_string(),
-            '+' => "plus".to_owned(),
-            '-' => "minus".to_owned(),
-            '=' => "equal".to_owned(),
-            ',' => "comma".to_owned(),
-            '.' => "period".to_owned(),
-            '/' => "slash".to_owned(),
-            '\\' => "backslash".to_owned(),
-            '`' => "backquote".to_owned(),
-            ';' => "semicolon".to_owned(),
-            '\'' => "quote".to_owned(),
-            '[' => "bracketleft".to_owned(),
-            ']' => "bracketright".to_owned(),
-            '{' => "shift+bracketleft".to_owned(),
-            '}' => "shift+bracketright".to_owned(),
-            '~' => "shift+backquote".to_owned(),
-            _ => return None,
-        },
-    };
-    let mut chord = String::new();
-    for (bit, word) in [(MD_CTRL, "mod+"), (MD_ALT, "alt+"), (MD_SHIFT, "shift+")] {
-        if code & bit != 0 && !name.starts_with(word) {
-            chord.push_str(word);
-        }
-    }
-    chord.push_str(&name);
-    Some(chord)
 }
 
 pub(super) struct UserHotkeys {

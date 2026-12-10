@@ -104,7 +104,7 @@ fn with_slash(path: &Path) -> String {
 }
 
 fn outcome_error(outcome: Option<JobOutcome>, what: &str) -> Result<(), Failure> {
-    let outcome = outcome.ok_or_else(|| Failure::new("the fab export failed", OP, format!("no runner for the {what} job"), ""))?;
+    let outcome = outcome.ok_or_else(|| Failure::new("the fab export failed", OP, format!("no runner for the {what} job"), "this is a fault in Kelvin; report it with the export options"))?;
     if outcome.code != 0 {
         let messages: Vec<String> = outcome
             .reporter
@@ -114,7 +114,7 @@ fn outcome_error(outcome: Option<JobOutcome>, what: &str) -> Result<(), Failure>
             .map(|(_, message)| message.trim().to_string())
             .filter(|message| !message.is_empty())
             .collect();
-        return Err(Failure::new("the fab export failed", OP, format!("{what} export failed with code {}: {}", outcome.code, messages.join("; ")), ""));
+        return Err(Failure::new("the fab export failed", OP, format!("{what} export failed with code {}: {}", outcome.code, messages.join("; ")), "fix what the job named, then run the export again"));
     }
     Ok(())
 }
@@ -177,8 +177,8 @@ fn board_bom(board: &Board, board_path: &Path) -> String {
 
 fn sorted_names(folder: &Path) -> Result<Vec<String>, Failure> {
     let mut names: Vec<String> = Vec::new();
-    for entry in std::fs::read_dir(folder).map_err(|error| Failure::new("the fab export failed", OP, format!("{}: {error}", folder.display()), ""))? {
-        let entry = entry.map_err(|error| Failure::new("the fab export failed", OP, error.to_string(), ""))?;
+    for entry in std::fs::read_dir(folder).map_err(|error| Failure::new("the fab export failed", OP, format!("{}: {error}", folder.display()), "free space in the project folder, then run the export again"))? {
+        let entry = entry.map_err(|error| Failure::new("the fab export failed", OP, error.to_string(), "free space in the project folder, then run the export again"))?;
         names.push(entry.file_name().to_string_lossy().into_owned());
     }
     names.sort();
@@ -395,7 +395,7 @@ fn put_file(engine: &Engine, written: &mut Outputs, out: &Path, name: &str, byte
 }
 
 fn copy_staged(engine: &Engine, written: &mut Outputs, out: &Path, from: &Path, name: &str, paths: &mut Vec<PathBuf>) -> Result<(), Failure> {
-    let bytes = std::fs::read(from).map_err(|error| Failure::new("the fab export failed", OP, format!("{}: {error}", from.display()), ""))?;
+    let bytes = std::fs::read(from).map_err(|error| Failure::new("the fab export failed", OP, format!("{}: {error}", from.display()), "free space in the project folder, then run the export again"))?;
     put_file(engine, written, out, name, &bytes, paths)
 }
 
@@ -416,10 +416,10 @@ fn schematic_on_disk(engine: &Engine, origin: &Path) -> Result<(Option<Scratch>,
 }
 
 fn plain_exports(args: &FabArgs, board_path: &Path, origin: &Path, schematic: &Path, staging: &Path) -> Result<(), Failure> {
-    let board = kelvin_engine::fab::bundle::load(board_path).map_err(|error| Failure::new("the fab export failed", OP, error.to_string(), ""))?;
+    let board = kelvin_engine::fab::bundle::load(board_path).map_err(|error| Failure::new("the fab export failed", OP, error.to_string(), "save the design, then run the export again"))?;
     let layers = plain_layers(&board, &args.layers)?;
     for sub in ["gerbers", "drill", "pos", "bom"] {
-        std::fs::create_dir_all(staging.join(sub)).map_err(|error| Failure::new("the fab export failed", OP, format!("{}: {error}", staging.join(sub).display()), ""))?;
+        std::fs::create_dir_all(staging.join(sub)).map_err(|error| Failure::new("the fab export failed", OP, format!("{}: {error}", staging.join(sub).display()), "free space in the project folder, then run the export again"))?;
     }
     let mut gerbers = ExportPcbGerbers::default();
     gerbers.plot.filename = board_path.to_string_lossy().into_owned();
@@ -488,7 +488,7 @@ fn plain_exports(args: &FabArgs, board_path: &Path, origin: &Path, schematic: &P
         bom.exclude_dnp = false;
         outcome_error(kelvin_engine::jobs::sch_bom::run(&Job::ExportSchBom(bom)), "BOM")?;
     } else {
-        std::fs::write(&bom_path, board_bom(&board, origin)).map_err(|error| Failure::new("the fab export failed", OP, format!("{}: {error}", bom_path.display()), ""))?;
+        std::fs::write(&bom_path, board_bom(&board, origin)).map_err(|error| Failure::new("the fab export failed", OP, format!("{}: {error}", bom_path.display()), "close the file in another program, or pick another folder"))?;
     }
     Ok(())
 }
@@ -497,10 +497,10 @@ fn plain_package(engine: &Engine, written: &mut Outputs, args: &FabArgs, out: &P
     let (_staged, board_path) = outputs::board_on_disk(engine, OP)?;
     let origin = outputs::board_path(engine, OP)?;
     let (_sheets, schematic) = schematic_on_disk(engine, &origin)?;
-    std::fs::create_dir_all(out).map_err(|error| Failure::new("the fab export failed", OP, format!("{}: {error}", out.display()), ""))?;
+    std::fs::create_dir_all(out).map_err(|error| Failure::new("the fab export failed", OP, format!("{}: {error}", out.display()), "free space in the project folder, then run the export again"))?;
     let staging = out.join(".fab-staging");
     let _ = std::fs::remove_dir_all(&staging);
-    std::fs::create_dir_all(&staging).map_err(|error| Failure::new("the fab export failed", OP, format!("{}: {error}", staging.display()), ""))?;
+    std::fs::create_dir_all(&staging).map_err(|error| Failure::new("the fab export failed", OP, format!("{}: {error}", staging.display()), "free space in the project folder, then run the export again"))?;
     let result = plain_exports(args, &board_path, &origin, &schematic, &staging).and_then(|()| {
         let mut paths = Vec::new();
         for sub in ["gerbers", "drill"] {
@@ -564,8 +564,8 @@ pub(crate) fn fab(engine: &Engine, reach: &Reach, written: &mut Outputs, args: F
     };
     let (_staged, board) = outputs::board_on_disk(engine, OP)?;
     let options = Options { house, board: board.clone(), out: out.clone(), check_zones: args.refill, smd_only: args.smd_only, drc: args.drc };
-    let bundle = build(&options).map_err(|error| Failure::new("the fab export failed", OP, error.to_string(), ""))?;
-    let mut sheet = std::fs::read(&bundle.preflight).map_err(|error| Failure::new("cannot read the preflight sheet", OP, error.to_string(), ""))?;
+    let bundle = build(&options).map_err(|error| Failure::new("the fab export failed", OP, error.to_string(), "fix what the build named, then run the export again"))?;
+    let mut sheet = std::fs::read(&bundle.preflight).map_err(|error| Failure::new("cannot read the preflight sheet", OP, error.to_string(), "run the export again; the build writes the preflight sheet just before"))?;
     let mut note = Value::Null;
     if args.view3d {
         let shot = Shot { width: 1536, height: Some(760), ..Shot::default() };

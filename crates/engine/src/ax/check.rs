@@ -384,7 +384,10 @@ impl Ax<'_> {
             None => {
                 let rules: Vec<String> = report.rules.iter().map(|group| format!("{} {}", group.rule, group.count)).collect();
                 let counts = if rules.is_empty() { String::new() } else { format!(": {}", rules.join(", ")) };
-                Err(AxError::argument("violation", format!("the {name} found {} violations{counts}", report.spots.len()), "pass a number from its list"))
+                Err(AxError::argument("violation", format!("the {name} found {} violations{counts}", report.spots.len()), match check {
+                    Checked::Drc => "run kelvin.drc() first, then pass a number from its violations, from 1 up",
+                    Checked::Erc => "run kelvin.erc() first, then pass a number from its violations, from 1 up",
+                }))
             }
         }
     }
@@ -535,7 +538,7 @@ fn library_line(engine: &Engine) -> String {
 }
 
 fn refused(error: crate::core::CommandError) -> AxError {
-    AxError::new(Fault::Refused, None, error.to_string(), "summary shows what the open design holds")
+    AxError::new(Fault::Refused, None, error.to_string(), "fix what the check named, then run the check again")
 }
 
 fn did_not_run(argument: Option<&'static str>, why: &str) -> AxError {

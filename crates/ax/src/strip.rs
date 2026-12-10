@@ -276,7 +276,7 @@ pub fn preview(engine: &Engine, shown: &Preview) -> Option<Vec<u8>> {
 }
 
 pub fn compose(first: Option<Vec<u8>>, bands: &[(&str, Option<Vec<u8>>)]) -> Result<Option<Vec<u8>>, Failure> {
-    let decode = |png: &[u8]| Image::decode(png).map_err(|cause| Failure::new("cannot compose the picture", "", cause, ""));
+    let decode = |png: &[u8]| Image::decode(png).map_err(|cause| Failure::new("cannot compose the picture", "", cause, "a picture the run returned is not a PNG; return PNG bytes"));
     let mut present = bands.iter().filter_map(|(title, png)| png.as_ref().map(|png| (*title, png)));
     let Some(first) = first.or_else(|| present.next().map(|(_, png)| png.clone())) else { return Ok(None) };
     let images: Vec<(&str, Image)> = present.map(|(title, png)| decode(png).map(|image| (title, image))).collect::<Result<_, _>>()?;
@@ -285,5 +285,5 @@ pub fn compose(first: Option<Vec<u8>>, bands: &[(&str, Option<Vec<u8>>)]) -> Res
     }
     let first = decode(&first)?;
     let bands: Vec<Band> = images.iter().map(|(title, image)| Band { title, note: "", image }).collect();
-    stack(&first, &bands).map(Some).map_err(|cause| Failure::new("cannot compose the picture", "", cause, ""))
+    stack(&first, &bands).map(Some).map_err(|cause| Failure::new("cannot compose the picture", "", cause, "the pictures could not be stacked; return fewer or smaller pictures"))
 }

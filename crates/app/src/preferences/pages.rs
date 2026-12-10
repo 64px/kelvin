@@ -76,6 +76,7 @@ pub enum Row {
     KelvinUpdates,
     KelvinModelCache,
     MoveKeepsWires,
+    Habit(&'static str, &'static str),
     Hotkeys,
 }
 
@@ -192,7 +193,7 @@ static VERSION_CONTROL: [Row; 7] = [
     Row::Text("Author e-mail", "git.authorEmail"),
 ];
 
-static MOUSE: [Row; 21] = [
+static MOUSE: [Row; 23] = [
     Row::Group("Pan and Zoom"),
     Row::Check("Center and warp cursor on zoom", "input.center_on_zoom"),
     Row::Check("Automatically pan while moving object", "input.auto_pan"),
@@ -200,6 +201,8 @@ static MOUSE: [Row; 21] = [
     Row::Check("Automatic", "input.zoom_speed_auto"),
     whole("Zoom speed", "input.zoom_speed", ""),
     whole("Auto pan speed", "input.auto_pan_acceleration", ""),
+    Row::Habit("Two-finger scroll pans", "two_finger_pans"),
+    Row::Habit("Smooth panning and zoom", "smooth_motion"),
     Row::Group("Drag Gestures"),
     Row::Pick("Left button drag", "input.mouse_left", &[(0, "Draw selection rectangle"), (-1, "Drag selected objects; otherwise draw selection rectangle"), (-2, "Drag any object (selected or not)")]),
     Row::Pick("Middle button drag", "input.mouse_middle", DRAG_ACTION),
@@ -862,7 +865,7 @@ impl Row {
             Row::MoveKeepsWires => Some(super::wires::LABEL),
             Row::TextItems => Some("Default text items for new footprints"),
             Row::Preset(label, _) | Row::Button(label, _) => Some(label),
-            Row::Check(label, _) | Row::Sketch(label, _) | Row::Inverted(label, _) | Row::Flag(label, _, _) | Row::Pick(label, _, _) | Row::Grid(label, _) | Row::Name(label, _, _) | Row::Text(label, _) | Row::Swatch(label, _, _) => Some(label),
+            Row::Check(label, _) | Row::Sketch(label, _) | Row::Inverted(label, _) | Row::Flag(label, _, _) | Row::Pick(label, _, _) | Row::Grid(label, _) | Row::Name(label, _, _) | Row::Text(label, _) | Row::Swatch(label, _, _) | Row::Habit(label, _) => Some(label),
             Row::Number { label, .. } => Some(label),
         }
     }

@@ -848,14 +848,16 @@ fn attack3_rules_are_not_written_when_the_board_file_is_gone() {
     assert_eq!(changed_files(&disk, &replay.dir), Vec::<String>::new(), "{answer}");
 }
 
-#[cfg(unix)]
 #[test]
 fn attack3_a_save_that_fails_halfway_still_says_what_was_applied() {
     let mut replay = pic("c3-half");
     let title = json!([{ "command": "board.set_page_settings", "args": { "title": "half" } }, { "command": "drc.set_severity", "args": { "code": "shorting_items", "severity": "warning" } }]);
     let pro = replay.dir.join(PIC_PRO);
-    std::fs::remove_file(&pro).unwrap();
-    std::fs::create_dir_all(pro.join("occupied")).unwrap();
+    let mut permissions = std::fs::metadata(&pro).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&pro, permissions.clone()).unwrap();
     let answer = do_call(&mut replay, json!({ "plan": title, "save": true, "verify": "none" }));
+    permissions.set_readonly(false);
+    std::fs::set_permissions(&pro, permissions).unwrap();
     assert!(answer.contains("applied: true") && answer.contains("failed") && answer.contains("stay written"), "{answer}");
 }

@@ -563,13 +563,18 @@ fn problem_note(k: &Kit, c: &Colors, problem: &run::Problem) -> El {
             .build(k)
             .key("checks-show-design-rules")
     });
+    let title = format!("{} incomplete", problem.checker.short());
+    let mut said = problem.text.strip_prefix(&format!("{title}: ")).unwrap_or(&problem.text).to_owned();
+    if let Some(first) = said.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
     col().key("checks-note")
         .transition(motion::at_once())
         .px(12.0)
         .pb(12.0)
         .gap(4.0)
-        .child(text(format!("{} incomplete", problem.checker.short())).font(ty::LABEL).color(c.ink))
-        .child(text(problem.text.clone()).font(ty::LABEL).color(c.ink_muted).wrap())
+        .child(text(title).font(ty::LABEL).color(c.ink))
+        .child(text(said).font(ty::LABEL).color(c.ink_muted).wrap())
         .children(rules)
 }
 
