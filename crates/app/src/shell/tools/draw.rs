@@ -903,7 +903,7 @@ pub fn status(s: &State, d: &Draw) -> String {
         (Kind::Arc, 1) => "click the start",
         (Kind::Arc, _) => "click the end · / flips",
         (Kind::DimAligned | Kind::DimOrthogonal, 1) => "click the second point to measure",
-        (Kind::DimAligned | Kind::DimOrthogonal, _) => "click to set the height",
+        (Kind::DimAligned | Kind::DimOrthogonal, _) => "click to place the dimension line",
         (Kind::DimCenter, _) => "click the end of an arm",
         (Kind::DimRadial, _) => "click a point on the circle",
         (Kind::DimLeader, _) => "click the end of the line · a form takes the text",
@@ -987,7 +987,7 @@ fn shapes(s: &State, d: &Draw) -> Vec<El> {
     let halo = rune::Color { a: 0.7, ..c.ground };
     let Some((_, width)) = layer(s, d) else { return out };
     let ink = rune::Color { a: 0.8, ..s.layer_color(ink_layer(s, d)) };
-    let stroke = (width as f32 * scale).max(1.0);
+    let stroke = draw_marks::stroke(width as f32, scale);
     let guide = rune::Color { a: 0.6, ..c.accent };
     let end = d.end;
     if d.kind.dimension() {
@@ -1000,12 +1000,13 @@ fn shapes(s: &State, d: &Draw) -> Vec<El> {
     if d.kind.outline() {
         let chain: Vec<[f32; 2]> = d.points.iter().copied().chain([end]).map(to_screen).collect();
         if chain.len() >= 3 {
-            shape = shape.fill(chain.clone(), rune::Color { a: 0.2, ..ink });
+            shape = shape.fill(chain.clone(), rune::Color { a: draw_marks::PREVIEW_FILL, ..ink });
         }
         let first = chain[0];
         let last = chain[chain.len() - 1];
         shape = shape.line(last, first, 1.0, LineCap::Butt, guide);
-        shape = halo_stroke(shape, chain, false, stroke.max(2.0), ink, halo);
+        shape = halo_stroke(shape, chain.clone(), false, stroke, ink, halo);
+        shape = draw_marks::markers(shape, &[first, last], ink, halo);
         out.push(canvas(shape).key("draw").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
         return out;
     }
@@ -1015,18 +1016,22 @@ fn shapes(s: &State, d: &Draw) -> Vec<El> {
     match d.kind {
         Kind::Line => {
             shape = halo_stroke(shape, vec![to_screen(origin), to_screen(end)], false, stroke, ink, halo);
+            shape = draw_marks::markers(shape, &[to_screen(origin), to_screen(end)], ink, halo);
             let angle = -dy.atan2(dx).to_degrees();
             strings = vec![dimension_label("l", dx.hypot(dy), units(s), true), dimension_label(ANGLE, angle, EdaUnits::Degrees, true)];
         }
         Kind::Rectangle | Kind::TextBox => {
             let corners = [origin, V2::new(end.x, origin.y), end, V2::new(origin.x, end.y)].map(to_screen).to_vec();
-            shape = halo_stroke(shape, corners, true, stroke, ink, halo);
+            shape = shape.fill(corners.clone(), rune::Color { a: draw_marks::PREVIEW_FILL, ..ink });
+            shape = halo_stroke(shape, corners.clone(), true, stroke, ink, halo);
+            shape = draw_marks::markers(shape, &corners[..2], ink, halo);
             strings = vec![dimension_label("x", dx.abs(), units(s), true), dimension_label("y", dy.abs(), units(s), true)];
         }
         Kind::Circle => {
             let radius = (dx.hypot(dy) as f32) * scale;
             shape = halo_stroke(shape, circle(to_screen(origin), radius), true, stroke, ink, halo);
             shape = shape.line(to_screen(origin), to_screen(end), 1.0, LineCap::Butt, guide);
+            shape = draw_marks::markers(shape, &[to_screen(origin), to_screen(end)], ink, halo);
             strings = vec![dimension_label("r", dx.hypot(dy), units(s), true)];
         }
         Kind::Polygon | Kind::Zone | Kind::RuleArea | Kind::ZoneCutout | Kind::ZoneSimilar | Kind::Text | Kind::Barcode | Kind::ReferenceImage | Kind::Via | Kind::Point | Kind::Table | Kind::Characteristics | Kind::StackupTable | Kind::ImportGraphics | Kind::DimAligned | Kind::DimOrthogonal | Kind::DimCenter | Kind::DimRadial | Kind::DimLeader => return out,
@@ -1062,6 +1067,7 @@ fn shapes(s: &State, d: &Draw) -> Vec<El> {
             shape = shape.line(to_screen(origin), to_screen(ray), 1.0, LineCap::Butt, guide);
             if let Some(points) = arc_points(origin, start, end, d.clockwise) {
                 shape = halo_stroke(shape, points.into_iter().map(to_screen).collect::<Vec<_>>(), false, stroke, ink, halo);
+                shape = draw_marks::markers(shape, &[to_screen(start), to_screen(end)], ink, halo);
             }
             let (start_angle, end_angle) = (degrees(start - origin), degrees(end - origin));
             let sweep = subtended(start_angle, end_angle, d.clockwise);
@@ -1071,6 +1077,10 @@ fn shapes(s: &State, d: &Draw) -> Vec<El> {
         }
     }
     out.push(canvas(shape).key("draw").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
+    if d.kind == Kind::TextBox && vector != V2::ZERO {
+        let centre = to_screen(V2::new((origin.x + end.x) / 2, (origin.y + end.y) / 2));
+        out.push(draw_marks::value_pill(s, "Text".to_owned(), [centre[0] - 14.0, centre[1] - 9.0]));
+    }
     if vector != V2::ZERO {
         out.push(readout(s, strings, view(origin), view(end), to_screen(end)));
     }

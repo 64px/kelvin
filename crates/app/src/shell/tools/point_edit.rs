@@ -8,6 +8,8 @@ use kelvin_engine::pcb::edit_constraints::EditConstraint;
 use rune::{Cursor, CursorImage, Drag, El, LineCap, Mods, Phase, Shape, canvas};
 use serde_json::{Value, json};
 
+use super::draw::halo_stroke;
+use super::draw_marks;
 use super::grid::{self, Snapper};
 use super::{Active, per_point, screen, world};
 use super::board;
@@ -15,9 +17,9 @@ use crate::shell::{State, View};
 
 mod polygon;
 
-const HANDLE_MARGIN: f64 = 8.0;
-const HANDLE_HALF: f32 = 4.0;
-const HANDLE_HOVER_HALF: f32 = 5.0;
+const HANDLE_MARGIN: f64 = 12.0;
+const HANDLE_HALF: f32 = 5.0;
+const HANDLE_HOVER_HALF: f32 = 7.0;
 const NWSE: CursorImage = CursorImage::png(include_bytes!("../../../assets/cursors/resize_nwse.png"), [16.0, 16.0]);
 const NESW: CursorImage = CursorImage::png(include_bytes!("../../../assets/cursors/resize_nesw.png"), [16.0, 16.0]);
 
@@ -386,22 +388,125 @@ pub fn pressed(s: &State) -> Option<Target> {
     }
 }
 
+fn arc_screen_points(start: [f32; 2], mid: [f32; 2], end: [f32; 2]) -> Vec<[f32; 2]> {
+    let (ax, ay, bx, by, cx, cy) = (start[0], start[1], mid[0], mid[1], end[0], end[1]);
+    let d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+    if d.abs() < 1.0 {
+        return vec![start, mid, end];
+    }
+    let ux = ((ax * ax + ay * ay) * (by - cy) + (bx * bx + by * by) * (cy - ay) + (cx * cx + cy * cy) * (ay - by)) / d;
+    let uy = ((ax * ax + ay * ay) * (cx - bx) + (bx * bx + by * by) * (ax - cx) + (cx * cx + cy * cy) * (bx - ax)) / d;
+    let radius = (ax - ux).hypot(ay - uy);
+    let angle = |x: f32, y: f32| (y - uy).atan2(x - ux);
+    let (a0, am, a1) = (angle(ax, ay), angle(bx, by), angle(cx, cy));
+    let tau = std::f32::consts::TAU;
+    let norm = |a: f32| a.rem_euclid(tau);
+    let sweep = if norm(am - a0) < norm(a1 - a0) { norm(a1 - a0) } else { norm(a1 - a0) - tau };
+    (0..=24)
+        .map(|k| {
+            let t = a0 + sweep * k as f32 / 24.0;
+            [ux + radius * t.cos(), uy + radius * t.sin()]
+        })
+        .collect()
+}
+
+fn is_arc(s: &State, id: Kiid, source: &Source) -> bool {
+    use kelvin_engine::pcb::item::Drawing;
+    use kelvin_engine::pcb::shape::ShapeType;
+    use kelvin_engine::sch::lib_symbol::LibItem;
+    use kelvin_engine::sch::screen::SchItem;
+    use kelvin_engine::sch::shape::ShapeKind;
+    match source {
+        Source::Board => board::host(s).is_some_and(|host| {
+            host.board.drawings.iter().any(|drawing| {
+                drawing.uuid() == id && matches!(drawing, Drawing::Shape(shape) if shape.base.shape == ShapeType::Arc)
+            })
+        }),
+        Source::Sheet => {
+            let Some(engine) = s.engine.as_ref() else { return false };
+            let Some(document) = super::super::palette::form::sheet_of(s).0 else { return false };
+            let Ok(doc) = engine.design().document(&document) else { return false };
+            engine.design().screen(doc).items.iter().any(|item| {
+                matches!(item, SchItem::Shape(shape) if shape.uuid == id && shape.kind == ShapeKind::Arc)
+            })
+        }
+        Source::Symbol { library, symbol } => {
+            let Some(engine) = s.engine.as_ref() else { return false };
+            let Ok(library) = engine.design().library_view(library) else { return false };
+            library.symbol(symbol).is_some_and(|symbol| {
+                symbol.items.iter().any(|item| matches!(item, LibItem::Shape(shape) if shape.uuid == id && shape.kind == ShapeKind::Arc))
+            })
+        }
+    }
+}
+
+fn reference_image_points(s: &State, id: Kiid) -> bool {
+    use kelvin_engine::pcb::item::Drawing;
+    s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).is_some_and(|(_, board)| {
+        board.drawings.iter().any(|drawing| matches!(drawing, Drawing::ReferenceImage(image) if image.uuid == id))
+    })
+}
+
+fn group_members(s: &State, id: Kiid) -> Option<usize> {
+    s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| board.groups.iter().find(|group| group.uuid == id)).map(|group| group.members.len())
+}
+
 pub fn overlay(s: &State) -> Vec<El> {
     let handles = handles(s);
     if handles.is_empty() {
-        return Vec::new();
+        let Some((id, _)) = editable_item(s) else { return Vec::new() };
+        let Some(count) = group_members(s, id) else { return Vec::new() };
+        let c = &s.theme.c;
+        let mut shape = Shape::new();
+        if let Some((lo, hi)) = s.selection_bounds() {
+            let corners = [lo, V2::new(hi.x, lo.y), hi, V2::new(lo.x, hi.y)].map(|p| screen(s, p)).to_vec();
+            shape = draw_marks::dashed(shape, &corners, true, 1.5, c.ink_muted.alpha(0.7));
+        }
+        let at = s.selection_bounds().map_or([24.0, 24.0], |(lo, hi)| screen(s, V2::new((lo.x + hi.x) / 2, lo.y)));
+        return vec![
+            canvas(shape).key("group-point-editor").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)),
+            draw_marks::value_pill(s, format!("Editing group · {count} members · Esc to exit"), [at[0] + 12.0, at[1] + 12.0]),
+        ];
     }
     let c = &s.theme.c;
     let (hover, pressed) = (hovered(s), pressed(s));
+    let points: Vec<V2> = handles.iter().filter(|(target, _)| matches!(target, Target::Point(_))).map(|&(_, at)| at).collect();
+    let is_image = editable_item(s).is_some_and(|(id, _)| reference_image_points(s, id));
     let mut shape = Shape::new();
-    for (target, at) in handles {
-        let [x, y] = screen(s, at);
-        let half = if hover == Some(target) || pressed == Some(target) { HANDLE_HOVER_HALF } else { HANDLE_HALF };
-        let fill = if pressed == Some(target) { c.accent } else if hover == Some(target) { c.accent.alpha(0.55) } else { c.overlay };
+    let halo = rune::Color { a: 0.7, ..c.ground };
+    let arc = editable_item(s).is_some_and(|(id, src)| is_arc(s, id, &src));
+    if is_image && points.len() >= 4 {
+        let corners: Vec<[f32; 2]> = points[..4].iter().map(|&at| screen(s, at)).collect();
+        shape = halo_stroke(shape, corners, true, draw_marks::PREVIEW_OUTLINE, c.accent, halo);
+    } else if arc && points.len() >= 3 {
+        let shown: Vec<[f32; 2]> = points[..3].iter().map(|&at| screen(s, at)).collect();
+        shape = halo_stroke(shape, arc_screen_points(shown[0], shown[1], shown[2]), false, draw_marks::PREVIEW_OUTLINE, c.accent, halo);
+    }
+    for (target, at) in &handles {
+        let [x, y] = screen(s, *at);
+        let half = if hover == Some(*target) || pressed == Some(*target) { HANDLE_HOVER_HALF } else { HANDLE_HALF };
+        let fill = if pressed == Some(*target) { c.accent } else if hover == Some(*target) { c.accent.alpha(0.55) } else { c.overlay };
         let square = vec![[x - half, y - half], [x + half, y - half], [x + half, y + half], [x - half, y + half]];
         shape = shape.fill(square.clone(), fill).stroke_with(square, true, 1.5, LineCap::Butt, c.accent);
     }
+    if let Some((_, row_point)) = s.vertex_pane.as_ref().and_then(|pane| pane.active_point()) {
+        let wanted = super::editor(s).mirror(s, row_point);
+        for (target, at) in &handles {
+            if matches!(target, Target::Point(_)) && *at == wanted {
+                let [x, y] = screen(s, *at);
+                let ring: Vec<[f32; 2]> = (0..24).map(|k| {
+                    let t = std::f32::consts::TAU * k as f32 / 24.0;
+                    [x + 11.0 * t.cos(), y + 11.0 * t.sin()]
+                }).collect();
+                shape = shape.stroke_with(ring, true, 2.0, LineCap::Round, c.accent);
+            }
+        }
+    }
     let mut out = vec![canvas(shape).key("point-handles").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))];
+    if is_image && !points.is_empty() {
+        let at = screen(s, points[0]);
+        out.push(draw_marks::value_pill(s, "Drag a corner".to_owned(), [at[0] + 12.0, at[1] + 12.0]));
+    }
     if let Some(Active::PointEdit(edit)) = &s.tools.active {
         out.extend(grid::guides(s, &edit.snapper));
         out.extend(edit.cursor.map(|anchor| grid::marker(s, anchor)));

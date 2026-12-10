@@ -22,7 +22,7 @@ use super::chrome::{face, group_label, icon_button, surface};
 use super::keymap::Action;
 use super::model::{PropValue, Property, Selection, StandInNote, ItemAction};
 use super::props::Edit;
-use super::{LayerId, State, icons};
+use super::{LayerId, State, View, icons};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
 pub const WIDTH: f32 = 296.0;
@@ -378,6 +378,87 @@ pub fn natural_height(sel: &Selection) -> f32 {
     TITLE_H + 4.0 + stand_in_height(sel) + space::ROW_H * entries(sel).count().min(VISIBLE_ROWS as usize) as f32 + actions_height(sel)
 }
 
+fn selected_group(s: &State) -> Option<(usize, kelvin_engine::geom::V2)> {
+    use kelvin_engine::sch::screen::SchItem;
+    let [id] = s.shown_selection()[..] else { return None };
+    let count = match s.ui.view {
+        View::Schematic => {
+            let engine = s.engine.as_ref()?;
+            let document = super::palette::form::sheet_of(s).0?;
+            let doc = engine.design().document(&document).ok()?;
+            engine.design().screen(doc).items.iter().find_map(|item| match item {
+                SchItem::Group(group) if group.uuid == id => Some(group.members.len()),
+                _ => None,
+            })?
+        }
+        View::Footprint => s.footprint_editor.board.as_ref().and_then(|board| board.groups.iter().find(|group| group.uuid == id)).map(|group| group.members.len())?,
+        View::Board => {
+            let board = &s.engine.as_ref()?.design().board.as_ref()?.1;
+            board.groups.iter().find(|group| group.uuid == id).map(|group| group.members.len())?
+        }
+        _ => return None,
+    };
+    let (lo, _) = s.selection_bounds()?;
+    Some((count, lo))
+}
+
+fn kv_row(s: &State, label: &str, shown: String, unit: Option<&'static str>, c: &Colors) -> El {
+    let value = match unit {
+        Some(unit) => row().gap(4.0).items_center().child(text(shown).font(ty::FIGURE).color(c.ink)).child(text(unit.to_owned()).font(ty::LABEL).color(c.ink_muted)),
+        None => text(shown).font(ty::FIGURE).color(c.ink),
+    };
+    row()
+        .key(format!("group-{label}"))
+        .min_h(space::ROW_H)
+        .px(space::ROW_PAD)
+        .gap(8.0)
+        .items_center()
+        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink_muted).w(NAME_WIDTH).shrink().max_lines(1).truncate())
+        .child(value)
+}
+
+fn group_section(s: &State, c: &Colors) -> Option<El> {
+    let (count, lo) = selected_group(s)?;
+    let schematic = s.ui.view == View::Schematic;
+    let coord = |v: i32| {
+        let (figure, unit) = super::model::length(if schematic { i64::from(v) * 100 } else { i64::from(v) }, s.doc.cursor.units);
+        (figure, unit)
+    };
+    let (x, xu) = coord(lo.x);
+    let (y, yu) = coord(lo.y);
+    let done = super::chrome::button(&s.theme.kit, "group-done", "Done", super::chrome::Weight::Secondary)
+        .grow(1.0)
+        .h(28.0)
+        .on_press(|s: &mut State| {
+            if s.vertex_pane.is_some() {
+                s.toggle_vertex_pane();
+            }
+            s.set_selection(Default::default());
+        });
+    Some(
+        col()
+            .key("group-section")
+            .w_full()
+            .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
+            .child(group_label(c, "Group"))
+            .child(kv_row(s, "Members", count.to_string(), None, c))
+            .child(kv_row(s, "Origin X", x, Some(xu), c))
+            .child(kv_row(s, "Origin Y", y, Some(yu), c))
+            .child(row().px(8.0).py(8.0).child(done)),
+    )
+}
+
+pub fn extra_height(s: &State) -> f32 {
+    let mut height = 0.0;
+    if let Some(rows) = super::vertex_pane::rows_len(s) {
+        height += space::ROW_H + 30.0 + rows.max(1).min(8) as f32 * space::ROW_H + 45.0;
+    }
+    if selected_group(s).is_some() {
+        height += space::ROW_H + 3.0 * space::ROW_H + 44.0;
+    }
+    height
+}
+
 pub fn view(s: &State, sel: &Selection, rows: usize) -> El {
     let c = &s.theme.c;
     let count = entries(sel).count();
@@ -403,7 +484,7 @@ pub fn view(s: &State, sel: &Selection, rows: usize) -> El {
         .instant_changes()
         .clip_rounded(radius::PANEL)
         .motion(motion::MODERATE)
-        .child(face(col(), "inspector-face").shrink().child(title(s, sel, c)).children(sel.stand_in.as_ref().map(|note| stand_in_row(s, note, c))).children(list).children(actions))
+        .child(face(col(), "inspector-face").shrink().child(title(s, sel, c)).children(sel.stand_in.as_ref().map(|note| stand_in_row(s, note, c))).children(list).children(super::vertex_pane::section(s)).children(group_section(s, c)).children(actions))
 }
 
 pub fn overlay(s: &State) -> Option<El> {

@@ -128,6 +128,14 @@ pub fn added(s: &mut State) {
     let track = format!("(segment (start {x} {y}) (end {} {y}) (width 0.5) (layer \"F.Cu\") (net \"VCC\") (uuid \"eeeeeeee-0000-4000-8000-000000000001\"))", x + 12.0);
     let call = Call { command: "item.add".into(), args: json!({ "document": file, "text": track }) };
     proposed(s, vec![call.clone()], vec![call]);
+    tick_until(s, |s| s.agents.ghost.is_some());
+    if let Some(bounds) = s.agents.ghost.as_ref().and_then(|ghost| ghost.bounds()) {
+        let (lo, hi) = (bounds.origin(), bounds.end());
+        let centre = [f64::from(lo.x + hi.x) / 2.0, f64::from(lo.y + hi.y) / 2.0];
+        let wide = f64::from((hi.x - lo.x).abs()).max(20_000_000.0) * 2.5;
+        let viewport = s.canvases[super::super::BOARD].viewport();
+        s.canvases[super::super::BOARD].jump_to((centre, viewport[0].max(1.0) / wide));
+    }
 }
 
 pub fn removed(s: &mut State) {

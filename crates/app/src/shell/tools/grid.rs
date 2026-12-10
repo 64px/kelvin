@@ -22,11 +22,11 @@ use kelvin_engine::pcb::layer::PcbLayerId;
 use kelvin_engine::pcb::shape::{EdaShape, ShapeType};
 use kelvin_engine::properties::ItemRef;
 use kelvin_render::{Handle, Scene, SlotsStamp};
-use rune::{Color, El, LineCap, Mods, Shape, canvas, el, text};
+use rune::{Color, El, LineCap, Mods, Shape, canvas, col, el, text};
 
 use super::super::{State, View};
 use super::{Active, board, construction, per_point, screen};
-use crate::theme::text as ty;
+use crate::theme::{radius, text as ty};
 
 const SNAP_SIZE: f64 = 25.0;
 const SNAP_HYSTERESIS: f64 = 5.0;
@@ -556,10 +556,17 @@ pub fn indicator(s: &State, anchor: Anchor, color: Color) -> Shape {
     shape
 }
 
+fn debug_handles(s: &State) -> bool {
+    static ENV: OnceLock<bool> = OnceLock::new();
+    *ENV.get_or_init(|| std::env::var("KELVIN_DEBUG_HANDLES").is_ok_and(|value| value == "1"))
+        || s.ui.advanced.enable_snap_anchors_debug
+}
+
 pub fn guides(s: &State, snapper: &Snapper) -> Option<El> {
     const DASH: f32 = 8.0;
-    const REACH: f32 = 3000.0;
-    let debug = s.ui.advanced.enable_snap_anchors_debug && snapper.debug.as_ref().is_some_and(|debug| !debug.anchors.is_empty());
+    let [width, height] = super::canvas(s).viewport();
+    let reach = ((f64::from(width) * f64::from(width) + f64::from(height) * f64::from(height)).sqrt() * 0.75) as f32;
+    let debug = debug_handles(s) && snapper.debug.as_ref().is_some_and(|debug| !debug.anchors.is_empty());
     if snapper.lines.get_snap_line_origin().is_none() && !snapper.construction.has_active_construction() && !debug {
         return None;
     }
@@ -572,8 +579,8 @@ pub fn guides(s: &State, snapper: &Snapper) -> Option<El> {
         let unit = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
         let middle = [(from[0] + to[0]) / 2.0, (from[1] + to[1]) / 2.0];
         let at = |along: f32| [middle[0] + unit[0] * along, middle[1] + unit[1] * along];
-        (0..(REACH / DASH) as i32).fold(shape, |shape, step| {
-            let start = -REACH + step as f32 * 2.0 * DASH;
+        (0..(reach / DASH) as i32).fold(shape, |shape, step| {
+            let start = -reach + step as f32 * 2.0 * DASH;
             shape.line(at(start), at(start + DASH), width, LineCap::Butt, color)
         })
     });
@@ -607,7 +614,21 @@ fn anchor_debug(s: &State, snapper: &Snapper, shape: Shape) -> (Shape, Vec<El>) 
         labels.push(text(count.to_string()).key(format!("anchor-count-{x}-{y}")).font(ty::MICRO).color(color).pin(Some(p[0] + 6.0), Some(p[1] - 6.0), None, None));
     }
     let total = debug.anchors.len();
-    labels.push(text(format!("Current snap anchors: {total}")).key("anchor-total").font(ty::LABEL).color(s.theme.c.ink).pin(Some(20.0), None, None, Some(48.0)));
+    let c = &s.theme.c;
+    labels.push(
+        el().key("anchor-debug-panel")
+            .pin(Some(20.0), Some(48.0), None, None)
+            .px(8.0)
+            .py(6.0)
+            .radius(radius::KEYCAP)
+            .fill(c.panel)
+            .border(0.5, c.edge)
+            .child(
+                col()
+                    .child(text("Show snap anchors (debug)").font(ty::LABEL).color(c.ink))
+                    .child(text(format!("Current snap anchors: {total}")).font(ty::LABEL).color(c.ink_muted)),
+            ),
+    );
     (shape, labels)
 }
 

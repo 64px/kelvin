@@ -3165,15 +3165,16 @@ fn right(s: &State, room: f32) -> El {
             collapsed(s, "inspector", &icons::INSPECT, format!("Inspector \u{b7} {}", sel.reference), Action::ToggleInspector).on_press(|s: &mut State| s.ui.selected_violation = None)
         } else if s.ui.inspector_open && !plugged {
             const GAP: f32 = 8.0;
+            let extra = inspector::extra_height(s);
             let below = match (checks_shown, s.ui.checks_open) {
                 (false, _) | (true, false) => 0.0,
-                (true, true) if room - inspector::natural_height(sel) - GAP >= checks::FULL_H => GAP + checks::FULL_H,
+                (true, true) if room - inspector::natural_height(sel) - extra - GAP >= checks::FULL_H => GAP + checks::FULL_H,
                 (true, true) => {
                     compact_checks = true;
                     GAP + checks::COMPACT_H
                 }
             };
-            inspector::view(s, sel, inspector::rows_within(sel, room - below).min(s.ui.inspector_rows))
+            inspector::view(s, sel, inspector::rows_within(sel, room - below - extra).min(s.ui.inspector_rows))
         } else {
             collapsed(s, "inspector", &icons::INSPECT, format!("Inspector \u{b7} {}", sel.reference), Action::ToggleInspector)
         });
@@ -3253,7 +3254,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(strips.then(|| viewer3d::strip::row_of(s)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(find_bar::view(s).map(|bar| bar.tab_index(2)))
         .children(console::view(s))
-        .children(vertex_pane::overlay(s))
         .children(workspace::sync::view(s).filter(|_| !workspace::split::showing_both(s) && !s.manager.shown).map(|badge| row().key("sync-row").pin(Some(0.0), Some(frame::BELOW_STRIP), Some(0.0), None).justify_center().child(badge)))
         .children(autoplace::panel(s).map(|p| row().key("autoplace").pin(Some(0.0), Some(frame::BELOW_STRIP), Some(0.0), None).justify_center().child(p)))
         .children(proposal_card(s, &frame, window_w))

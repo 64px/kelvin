@@ -17,7 +17,9 @@ use serde_json::json;
 use super::super::engine_away::Preview;
 use super::super::palette::form::sheet_of;
 use super::super::{SHEET, State, View};
+use super::draw_marks;
 use super::grid::{self, Anchor, Snapper};
+use super::measure::{dimension_label, units};
 use super::select::{self, Modifiers};
 use super::smart_guides;
 use super::{Active, editor, on_top, per_point, pick, revision, screen, world};
@@ -762,13 +764,35 @@ pub(in crate::shell) fn commit(s: &mut State) {
     }
 }
 
+fn carry_overlay(s: &State, m: &Move) -> Vec<El> {
+    let Some((cursor, _)) = m.cursor else { return Vec::new() };
+    if m.shown == V2::ZERO {
+        return Vec::new();
+    }
+    let c = &s.theme.c;
+    let at = screen(s, cursor);
+    let mut shape = Shape::new();
+    if let Some((lo, hi)) = s.selection_bounds() {
+        let corners = [lo + m.shown, V2::new(hi.x + m.shown.x, lo.y + m.shown.y), hi + m.shown, V2::new(lo.x + m.shown.x, hi.y + m.shown.y)].map(|p| screen(s, p)).to_vec();
+        shape = draw_marks::dashed(shape, &corners, true, 2.0, c.accent);
+    }
+    let arm = 9.0;
+    shape = shape.line([at[0] - arm, at[1]], [at[0] + arm, at[1]], 2.0, LineCap::Round, c.accent).line([at[0], at[1] - arm], [at[0], at[1] + arm], 2.0, LineCap::Round, c.accent);
+    let mut out = vec![canvas(shape).key("carry").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))];
+    let nm = editor(s).nm_per_iu();
+    let words = format!("{} \u{b7} {}", dimension_label("x", f64::from(cursor.x) * nm, units(s), true), dimension_label("y", f64::from(cursor.y) * nm, units(s), true));
+    out.push(draw_marks::value_pill(s, words, [at[0] + 12.0, at[1] + 12.0]));
+    out
+}
+
 pub fn overlay(s: &State, m: &Move) -> Vec<El> {
-    let mut out = super::courtyard::overlay(s, &m.shades);
+    let mut out = carry_overlay(s, m);
+    out.extend(super::courtyard::overlay(s, &m.shades));
     out.extend(super::inline_drag::overlay(s, &m.dynamic_ratsnest));
     out.extend(m.pattern_preview.iter().map(|moved| super::meander::moved_overlay(s, moved)));
     out.extend(super::net_collision::overlay(s, &m.net_collision));
     out.extend(grid::guides(s, &m.snapper));
-    out.extend(smart_guides::overlay(s, &m.guides.shown));
+    out.extend(smart_guides::overlay(s, &m.guides.shown, m.guides.smart.as_ref().map(|smart| smart.placed(m.guides.shown.by))));
     if let Some((_, Some(anchor))) = m.cursor {
         out.push(grid::marker(s, anchor));
     }
