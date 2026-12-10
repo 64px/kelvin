@@ -74,7 +74,7 @@ pub fn fit(window: [f32; 2], width: &Width, header_h: f32, footer_h: f32) -> (f3
         Width::Fixed(ideal) => ideal,
         Width::Wide { ideal, max } => (window[0] * WIDE_SHARE).min(max).max(ideal),
     };
-    let body = window[1] - BAR_H - space::EDGE - header_h - footer_h - 1.0;
+    let body = window[1] - BAR_H - space::STATUS_H - header_h - footer_h - 1.0;
     (ideal.clamp(MIN_WIDTH.min(widest), widest), body.max(0.0))
 }
 
@@ -126,7 +126,7 @@ pub fn dialog(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Foote
         .on_wheel(|s: &mut State, e: rune::WheelEvent, tx: &mut Tx| s.palette.form.is_some() && super::stage::wheel_under_dialog(s, &e, tx))
         .child(match spec.top {
             Some(top) => el().w_full().pt(top).justify_center().items_start().child(sheet),
-            None => el().w_full().h_full().pt(BAR_H).pb(space::EDGE).center().child(sheet),
+            None => el().w_full().h_full().pt(BAR_H).pb(space::STATUS_H).center().child(sheet),
         })
         .children(layer)
 }
@@ -214,12 +214,12 @@ mod tests {
 
     #[test]
     fn a_dialog_keeps_its_width_and_the_footer_in_the_window() {
-        assert_eq!(fit([960.0, 640.0], &Width::Fixed(600.0), 40.0, 56.0), (600.0, 475.0));
-        assert_eq!(fit([1440.0, 900.0], &Width::Fixed(300.0), 40.0, 56.0), (480.0, 735.0));
-        assert_eq!(fit([500.0, 640.0], &Width::Fixed(600.0), 40.0, 56.0), (436.0, 475.0));
-        assert_eq!(fit([2200.0, 1200.0], &Width::Wide { ideal: 860.0, max: 1400.0 }, 40.0, 56.0), (1400.0, 1035.0));
-        assert_eq!(fit([1440.0, 900.0], &Width::Wide { ideal: 860.0, max: 1400.0 }, 40.0, 56.0), (1036.8, 735.0));
-        assert_eq!(fit([960.0, 640.0], &Width::Wide { ideal: 860.0, max: 1400.0 }, 40.0, 56.0), (860.0, 475.0));
+        assert_eq!(fit([960.0, 640.0], &Width::Fixed(600.0), 40.0, 56.0), (600.0, 465.0));
+        assert_eq!(fit([1440.0, 900.0], &Width::Fixed(300.0), 40.0, 56.0), (480.0, 725.0));
+        assert_eq!(fit([500.0, 640.0], &Width::Fixed(600.0), 40.0, 56.0), (436.0, 465.0));
+        assert_eq!(fit([2200.0, 1200.0], &Width::Wide { ideal: 860.0, max: 1400.0 }, 40.0, 56.0), (1400.0, 1025.0));
+        assert_eq!(fit([1440.0, 900.0], &Width::Wide { ideal: 860.0, max: 1400.0 }, 40.0, 56.0), (1036.8, 725.0));
+        assert_eq!(fit([960.0, 640.0], &Width::Wide { ideal: 860.0, max: 1400.0 }, 40.0, 56.0), (860.0, 465.0));
     }
 
     #[test]
