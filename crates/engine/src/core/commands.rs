@@ -678,7 +678,27 @@ pub static COMMANDS: &[CommandDef] = &[
     super::parts_library::PART_IMPORT,
 ];
 
+#[cfg(debug_assertions)]
+static TEST_PANIC: CommandDef = CommandDef {
+    name: "test.panic",
+    effects: &[],
+    title: "Test panic",
+    description: "Panics inside the command, so tests can prove the failure path.",
+    args: &[],
+    kicad_actions: &[],
+    run: test_panic,
+};
+
+#[cfg(debug_assertions)]
+fn test_panic(_commit: &mut Commit, _args: &Args) -> Result<(), CommandError> {
+    panic!("test.panic: a command that panics")
+}
+
 pub fn find_command(name: &str) -> Option<&'static CommandDef> {
+    #[cfg(debug_assertions)]
+    if name == TEST_PANIC.name {
+        return Some(&TEST_PANIC);
+    }
     COMMANDS.iter().find(|def| def.name == name)
 }
 

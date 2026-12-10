@@ -23,6 +23,22 @@ use super::{BOARD, BoardChange, SHEET, State, View, board_change, board_only, bu
 const RATSNEST_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
 const COMMAND_STACK: usize = 8 << 20;
 
+#[cfg(test)]
+thread_local! {
+    static SPAWN_FAILURE: std::cell::Cell<bool> = std::cell::Cell::new(false);
+    static PREPARE_PANIC: std::cell::Cell<bool> = std::cell::Cell::new(false);
+}
+
+#[cfg(test)]
+pub(super) fn set_spawn_failure_for_test(on: bool) {
+    SPAWN_FAILURE.with(|flag| flag.set(on));
+}
+
+#[cfg(test)]
+pub(super) fn set_prepare_panic_for_test(on: bool) {
+    PREPARE_PANIC.with(|flag| flag.set(on));
+}
+
 pub(crate) struct EngineCommand {
     pub(crate) sent: Vec<Call>,
     pub(crate) append_undo: bool,
@@ -97,6 +113,7 @@ pub(super) struct Shown {
     components: Vec<ComponentEntry>,
     nets: Vec<NetEntry>,
     classes: Option<NetClassCache>,
+    panic_in_prepare: bool,
 }
 
 pub(super) struct SheetJob {
@@ -142,7 +159,10 @@ pub(super) struct Back {
 
 impl Shown {
     fn prepare(self, engine: &Engine, returned: &Returned, wake: impl Fn()) -> Back {
-        let Shown { mut board, mut sheet, preview, paths, doc_board, components, nets, mut classes } = self;
+        let Shown { mut board, mut sheet, preview, paths, doc_board, components, nets, mut classes, panic_in_prepare } = self;
+        if panic_in_prepare {
+            panic!("test: scene preparation panics");
+        }
         if let Some((pcb, scene)) = board.as_mut() {
             match preview {
                 Preview::None => {}
@@ -329,9 +349,13 @@ impl State {
         let Some(mut engine) = self.engine.take() else { return };
         let wake = self.waker.clone();
         let (hand, shown) = channel::<Shown>();
+        #[cfg(test)]
+        let stack_size = if SPAWN_FAILURE.with(|flag| flag.get()) { usize::MAX >> 1 } else { COMMAND_STACK };
+        #[cfg(not(test))]
+        let stack_size = COMMAND_STACK;
         let running = std::thread::Builder::new()
             .name("kelvin-engine-command".into())
-            .stack_size(COMMAND_STACK)
+            .stack_size(stack_size)
             .spawn(move || {
                 let started = std::time::Instant::now();
                 let returned = command(&mut engine);
@@ -390,7 +414,11 @@ impl State {
         {
             away.first = Some(first);
         }
-        let shown = Shown { board, sheet, preview, paths, doc_board: self.doc_board.clone(), components: self.doc.components.clone(), nets: self.doc.nets.clone(), classes: self.net_classes.take() };
+        #[cfg(test)]
+        let panic_in_prepare = PREPARE_PANIC.with(|flag| flag.get());
+        #[cfg(not(test))]
+        let panic_in_prepare = false;
+        let shown = Shown { board, sheet, preview, paths, doc_board: self.doc_board.clone(), components: self.doc.components.clone(), nets: self.doc.nets.clone(), classes: self.net_classes.take(), panic_in_prepare };
         if let Err(SendError(shown)) = hand.send(shown) {
             self.net_classes = shown.classes;
             if let Some((pcb, scene)) = shown.board {

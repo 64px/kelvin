@@ -115,6 +115,9 @@ impl Engine {
     }
 
     pub fn undo(&mut self) -> Option<Applied> {
+        if self.panic_in_undo {
+            panic!("test: undo panics");
+        }
         if self.drafting.is_some() {
             return None;
         }
