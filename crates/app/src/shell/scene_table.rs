@@ -774,10 +774,8 @@ Produce PCB")),
         s.open_library_footprint("footprints:TO-92".into(), true);
         let Some(document) = s.footprint_editor.open.clone() else { return };
         s.engine_call(kelvin_engine::core::Call { command: "board.add_arc".into(), args: serde_json::json!({ "document": document, "layer": "F.SilkS", "center": [0, 0], "start": [2_000_000, 0], "end": [0, 2_000_000], "clockwise": true }) });
-        let arc = s.last_added.first().copied();
-        s.set_selection(arc.into_iter().collect());
-        let viewport = s.canvases[FOOTPRINT].viewport();
-        s.canvases[FOOTPRINT].jump_to(([0.0, 0.0], viewport[0].max(1.0) / 12_000_000.0));
+        s.set_selection(s.last_added.first().copied().into_iter().collect());
+        s.canvases[FOOTPRINT].jump_to(([0.0, 0.0], s.canvases[FOOTPRINT].viewport()[0].max(1.0) / 12_000_000.0));
     }),
     ("footprint-pad-point-editor", |s| {
         s.show_footprint_editor();

@@ -700,9 +700,12 @@ fn sheet_item_scene(s: &mut State, image: bool) {
     let index = super::super::SHEET;
     let viewport = s.canvases[index].viewport();
     s.canvases[index].jump_to(([f64::from(centre.x), f64::from(centre.y)], f64::from(viewport[0].max(1.0)) / 1_300_000.0));
-    let ids: Vec<Kiid> = s.last_added.clone();
-    let picked = if image { ids.first() } else { ids.get(1).or(ids.first()) };
-    let Some(&id) = picked else {
+    let picked = s.engine.as_ref().and_then(|engine| {
+        let design = engine.design();
+        let doc = design.document(&document).ok()?;
+        design.screen(doc).items.iter().rev().map(kelvin_engine::sch::screen::SchItem::uuid).find(|id| s.last_added.contains(id))
+    });
+    let Some(id) = picked else {
         eprintln!("kelvin: scene set-up {name}: the placed item was not added");
         return;
     };

@@ -12,7 +12,7 @@ use kelvin_engine::pcb::layer::F_CU;
 use kelvin_engine::pcb::track::BoardTrack;
 use rune::{El, LineCap, Shape, canvas, el, row, text};
 
-use super::tools::{board as board_tool, dashed_outline, screen};
+use super::tools::{board as board_tool, draw_marks, screen};
 use super::{State, View};
 use crate::theme::{motion, radius, size, space, text as ty};
 
@@ -419,7 +419,7 @@ fn sheet_overlay(s: &State) -> Vec<El> {
         return Vec::new();
     }
     let (was_points, now_points) = (corners(was), corners(now));
-    let mut shape = dashed_outline(Shape::new(), &was_points, true, OUTLINE, c.ink_muted.alpha(0.9));
+    let mut shape = draw_marks::dashed(Shape::new(), &was_points, true, OUTLINE, c.ink_muted.alpha(0.9));
     let wire_ends = wire_ends_in(s, was);
     for point in wire_ends {
         let square = vec![

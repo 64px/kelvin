@@ -189,10 +189,7 @@ impl Painter<'_> {
                     at = V2::new((f64::from(mid.x) + f64::from(radial.x) / rl * dist).round() as i32, (f64::from(mid.y) + f64::from(radial.y) / rl * dist).round() as i32);
                 }
             }
-            if !self.st.net_color_index.is_empty() {
-                self.netname_pill(at, orientation, size * 0.55, name.chars().count());
-            }
-            self.bitmap_text(&name, at, orientation, size * 0.55, size / 12.0, false);
+            self.track_label(&name, at, orientation, size);
             return;
         }
         if is_copper_layer(layer) || is_solder_mask_layer(layer) || layer == LAYER_LOCKED_ITEM_SHADOW {
@@ -254,9 +251,18 @@ impl Painter<'_> {
                 let dist = 0.95 * size;
                 pos = V2::new((f64::from(pos.x) + px * dist).round() as i32, (f64::from(pos.y) + py * dist).round() as i32);
             }
-            self.netname_pill(pos, orientation, size * 0.55, num_char.max(0) as usize);
         }
-        self.bitmap_text(name, pos, orientation, size * 0.55, size / 12.0, false);
+        self.track_label(name, pos, orientation, size);
+    }
+
+    fn track_label(&mut self, name: &str, at: V2, orientation: f64, width: f64) {
+        let keep = self.gal.paint;
+        if !self.st.net_color_index.is_empty() {
+            self.netname_pill(at, orientation, width * 0.55, name.chars().count());
+            self.gal.paint.layer = F_SILKS;
+        }
+        self.bitmap_text(name, at, orientation, width * 0.55, width / 12.0, false, None);
+        self.gal.paint = keep;
     }
 
     pub fn paint_via(&mut self, via: &Via) {
@@ -455,13 +461,13 @@ impl Painter<'_> {
         }
         let at = |y: f64| V2::new(via.pos.x, via.pos.y + y.round() as i32);
         if show_nets {
-            self.bitmap_text(&net, at(y), 0.0, tsize, tsize / 10.0, false);
+            self.bitmap_text(&net, at(y), 0.0, tsize, tsize / 10.0, false, None);
         }
         if show_layers {
             if show_nets {
                 y -= tsize * 1.3;
             }
-            self.bitmap_text(&layer_ids, at(y), 0.0, tsize, tsize / 10.0, false);
+            self.bitmap_text(&layer_ids, at(y), 0.0, tsize, tsize / 10.0, false, None);
         }
     }
 

@@ -292,14 +292,12 @@ impl State {
     }
 
     fn fpv_overlay_dimensions(&self, shown: &mut Preview, footprint: &Footprint) {
-        const PEN: i32 = 60_000;
-        const GAP: i32 = 1_200_000;
-        const TICK: i32 = 300_000;
-        const TEXT_H: i32 = 1_000_000;
+        let px = |points: f64| (points / shown.camera.pixels_per_nm).round() as i32;
+        let (pen, gap, tick, text_h) = (px(1.0), px(16.0), px(4.0), px(11.0));
         let ink = self.theme.c.ink;
         let layer = shown.scene.add_layer(LayerStyle { color: [ink.r, ink.g, ink.b], opacity: 1.0, visible: true });
         let seg = |scene: &mut Scene, a: V2, b: V2| {
-            scene.insert(layer, &Shape::Segment { a, b, width: PEN });
+            scene.insert(layer, &Shape::Segment { a, b, width: pen });
         };
         let max_error = Board::default().design.max_error;
         let mut body: Option<Box2I> = None;
@@ -316,12 +314,12 @@ impl State {
         }
         if let Some(body) = body {
             if body.width() > 0 && body.height() > 0 {
-                let y = body.bottom() + GAP;
+                let y = body.bottom() + gap;
                 seg(&mut shown.scene, V2::new(body.left(), y), V2::new(body.right(), y));
-                seg(&mut shown.scene, V2::new(body.left(), y - TICK), V2::new(body.left(), y + TICK));
-                seg(&mut shown.scene, V2::new(body.right(), y - TICK), V2::new(body.right(), y + TICK));
+                seg(&mut shown.scene, V2::new(body.left(), y - tick), V2::new(body.left(), y + tick));
+                seg(&mut shown.scene, V2::new(body.right(), y - tick), V2::new(body.right(), y + tick));
                 let label = format!("{:.2} x {:.2} mm", body.width() as f64 / 1e6, body.height() as f64 / 1e6);
-                dim_text(&mut shown.scene, layer, &label, V2::new(body.centre().x, y - TEXT_H), TEXT_H);
+                dim_text(&mut shown.scene, layer, &label, V2::new(body.centre().x, y - text_h), text_h);
             }
         }
         let mut numbered: Vec<(u32, V2)> = footprint.pads.iter().filter_map(|pad| pad.number.parse::<u32>().ok().map(|n| (n, pad.pos))).collect();
@@ -347,12 +345,12 @@ impl State {
                 py = -py;
             }
             let off = |p: V2, k: f64| V2::new((f64::from(p.x) + px * k).round() as i32, (f64::from(p.y) + py * k).round() as i32);
-            let (a2, b2) = (off(a, f64::from(GAP)), off(b, f64::from(GAP)));
+            let (a2, b2) = (off(a, f64::from(gap)), off(b, f64::from(gap)));
             seg(&mut shown.scene, a2, b2);
-            seg(&mut shown.scene, off(a, f64::from(GAP - TICK)), off(a, f64::from(GAP + TICK)));
-            seg(&mut shown.scene, off(b, f64::from(GAP - TICK)), off(b, f64::from(GAP + TICK)));
+            seg(&mut shown.scene, off(a, f64::from(gap - tick)), off(a, f64::from(gap + tick)));
+            seg(&mut shown.scene, off(b, f64::from(gap - tick)), off(b, f64::from(gap + tick)));
             let mid = V2::new((a.x + b.x) / 2, (a.y + b.y) / 2);
-            dim_text(&mut shown.scene, layer, &format!("{:.2} mm", dist / 1e6), off(mid, f64::from(GAP) + f64::from(TEXT_H)), TEXT_H);
+            dim_text(&mut shown.scene, layer, &format!("{:.2} mm", dist / 1e6), off(mid, f64::from(gap) + f64::from(text_h)), text_h);
         }
     }
 

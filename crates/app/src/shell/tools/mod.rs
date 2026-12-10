@@ -40,8 +40,7 @@ pub mod grid_view;
 mod inline_drag;
 mod net_collision;
 mod draw_dimension;
-mod draw_marks;
-pub use draw_marks::dashed as dashed_outline;
+pub(super) mod draw_marks;
 mod draw_import;
 mod draw_table;
 mod pair_card;
@@ -106,8 +105,7 @@ use kelvin_render::Handle;
 use rune::{Drag, El, KeyEvent, Mods, Phase, PointerEvent, Tx};
 
 use lifecycle::{cancel_variant, close_cards, end_active, same_tool, take_over};
-use super::keymap::Action;
-use super::{BOARD, FOOTPRINT, State, View};
+use super::{BOARD, FOOTPRINT, State, View, keymap::Action};
 
 pub use board::{BoardEditor, description, engine_item};
 pub use draw::set_angle_snap_mode;
