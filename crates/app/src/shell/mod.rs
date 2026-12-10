@@ -62,6 +62,7 @@ mod history;
 mod hud;
 pub(crate) mod frame;
 pub(crate) mod titlebar;
+pub(crate) mod native_menu;
 mod project_menu;
 pub(crate) mod icons;
 pub(crate) mod inspector;
@@ -566,6 +567,7 @@ pub struct State {
     Tab parts_job: Option<chooser_online::PartsJob>,
     Handed pub waker: Option<Waker>,
     Handed pub(crate) leaving: leaving::Leaving,
+    Window pub(crate) native_menu: native_menu::Refresh,
     Window pub(crate) updates: crate::update_notice::Updates,
     Window pub navlib: crate::navlib::Navlib,
     Window adapter: u64,
@@ -955,6 +957,7 @@ impl State {
             vcs: Box::default(),
             autosave: Default::default(),
             leaving: Default::default(),
+            native_menu: Default::default(),
             find_bar: None,
             agent_bar: agentbar::Bar::default(),
             console: None,
@@ -3050,6 +3053,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         s.hand_shown_board_over();
         return s.show_first_sheet();
     }
+    native_menu::refresh(s);
     let queued = s.next_step.is_some();
     if s.run_queued() {
         return true;

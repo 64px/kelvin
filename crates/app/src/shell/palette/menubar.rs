@@ -963,6 +963,26 @@ pub const GERBVIEW: &[Menu] = &[
     HELP,
 ];
 
+pub const MANAGER: &[Menu] = &[
+    Menu(
+        "File",
+        &[A("kicad.Control.newProject"), A("kicad.Control.openProject"), A("kicad.Control.closeProject")],
+    ),
+    Menu(
+        "Edit",
+        &[
+            A("common.Interactive.undo"),
+            A("common.Interactive.redo"),
+            Sep,
+            A("common.Interactive.cut"),
+            A("common.Interactive.copy"),
+            A("common.Interactive.paste"),
+            A("common.Interactive.selectAll"),
+        ],
+    ),
+    HELP,
+];
+
 pub fn bar(s: &State) -> &'static [Menu] {
     match s.ui.view {
         View::Schematic => SCHEMATIC,
@@ -1140,6 +1160,34 @@ pub fn bar_rows(s: &State) -> Vec<Row> {
     if !selection.is_empty() {
         let edit = rows.iter().position(|row| matches!(row, Row::Submenu { title: "Edit", .. })).map_or(rows.len(), |at| at + 1);
         rows.insert(edit, Row::Submenu { title: super::menu::SELECTION_MENU, rows: selection });
+    }
+    rows
+}
+
+pub fn manager_rows(s: &State) -> Vec<Row> {
+    let mut rows: Vec<Row> = MANAGER
+        .iter()
+        .map(|menu| Row::Submenu { title: menu.0, rows: menu_rows(s, menu.1) })
+        .filter(|row| !matches!(row, Row::Submenu { rows, .. } if rows.is_empty()))
+        .collect();
+    let recent: Vec<Row> = if s.manager.recent.is_empty() {
+        vec![Row::Item { label: "No Recent Projects".to_owned(), keys: Vec::new(), pick: Pick::OpenRecent(std::path::PathBuf::new()), disabled: Some("No recent projects"), checked: None }]
+    } else {
+        s.manager
+            .recent
+            .iter()
+            .map(|recent| Row::Item {
+                label: recent.name.clone(),
+                keys: Vec::new(),
+                pick: Pick::OpenRecent(recent.file.clone()),
+                disabled: (!recent.exists).then_some("The file is not there anymore"),
+                checked: None,
+            })
+            .collect()
+    };
+    if let Some(Row::Submenu { rows: file, .. }) = rows.iter_mut().find(|row| matches!(row, Row::Submenu { title: "File", .. })) {
+        let at = 2.min(file.len());
+        file.insert(at, Row::Submenu { title: "Open Recent", rows: recent });
     }
     rows
 }

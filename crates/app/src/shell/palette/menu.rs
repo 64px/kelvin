@@ -1089,18 +1089,27 @@ pub fn toggle_bar(s: &mut State, tx: Option<&mut rune::Tx>) {
 }
 
 pub fn bar_key(s: &mut State, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
+    bar_key_on(s, ev, tx, rune::KeyPlatform::current())
+}
+
+fn bar_key_on(s: &mut State, ev: &rune::KeyEvent, tx: &mut rune::Tx, platform: rune::KeyPlatform) -> bool {
+    let mac = platform == rune::KeyPlatform::Mac;
     let alt = |modifier: &rune::Modifier| matches!(modifier, rune::Modifier::AltLeft | rune::Modifier::AltRight);
     match &ev.key {
         rune::Key::Modifier { modifier, pressed: true } if alt(modifier) && !ev.mods.ctrl && !ev.mods.shift && !ev.mods.logo => {
+            if mac {
+                s.palette.alt_down = None;
+                return false;
+            }
             s.palette.alt_down = Some(tools::now_ms() as i64);
             true
         }
         rune::Key::Modifier { modifier, pressed: false } if alt(modifier) => {
             let alone = s.palette.alt_down.take().is_some_and(|at| tools::now_ms() as i64 - at < ALT_TAP_MS);
-            if alone && !s.ui.palette_open {
+            if alone && !mac && !s.ui.palette_open {
                 toggle_bar(s, Some(tx));
             }
-            true
+            !mac
         }
         rune::Key::Modifier { .. } => {
             s.palette.alt_down = None;
@@ -1108,8 +1117,12 @@ pub fn bar_key(s: &mut State, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
         }
         rune::Key::Function(10) if !ev.mods.ctrl && !ev.mods.alt && !ev.mods.shift && !s.ui.palette_open => {
             s.palette.alt_down = None;
-            toggle_bar(s, Some(tx));
-            true
+            if mac {
+                false
+            } else {
+                toggle_bar(s, Some(tx));
+                true
+            }
         }
         _ => {
             s.palette.alt_down = None;
@@ -1534,6 +1547,26 @@ mod tests {
         assert_eq!(zone_menu(&s).iter().map(|(_, on)| *on).collect::<Vec<_>>(), [false, false, true, true], "over a lower zone: lower and move to bottom");
         pick(&mut s, &Pick::ZonePriority("bottom"), &mut rune::Tx::default());
         assert_eq!((priority_of(&s, original), priority_of(&s, copy)), (1, 0), "the zone moves below the other without a form");
+    }
+
+    #[test]
+    fn a_lone_option_tap_opens_nothing_on_mac() {
+        let alt = |pressed: bool| rune::KeyEvent {
+            key: rune::Key::Modifier { modifier: rune::Modifier::AltLeft, pressed },
+            mods: rune::Mods { alt: pressed, ..rune::Mods::default() },
+        };
+        let mut s = State::blank();
+        let mut tx = rune::Tx::default();
+        assert!(!bar_key_on(&mut s, &alt(true), &mut tx, rune::KeyPlatform::Mac));
+        assert!(!bar_key_on(&mut s, &alt(false), &mut tx, rune::KeyPlatform::Mac));
+        assert!(s.palette.menu.is_none());
+        let f10 = rune::KeyEvent { key: rune::Key::Function(10), mods: rune::Mods::default() };
+        assert!(!bar_key_on(&mut s, &f10, &mut tx, rune::KeyPlatform::Mac));
+        assert!(s.palette.menu.is_none());
+        let mut s = State::blank();
+        assert!(bar_key_on(&mut s, &alt(true), &mut tx, rune::KeyPlatform::Windows));
+        assert!(bar_key_on(&mut s, &alt(false), &mut tx, rune::KeyPlatform::Windows));
+        assert!(s.palette.menu.is_some());
     }
 
 }
