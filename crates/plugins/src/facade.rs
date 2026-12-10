@@ -285,9 +285,11 @@ mod tests {
         }
         let mut engine = kelvin_engine::core::Engine::open(&dir.join("pic_programmer.kicad_pro")).unwrap();
         let rules = value(go(&mut engine, "return kelvin.rules()", Mode::Apply));
-        assert!(rules["min_track_mm"].as_f64().unwrap_or(0.0) > 0.0, "{rules}");
-        assert!(rules["min_clearance_mm"].as_f64().unwrap_or(0.0) > 0.0, "{rules}");
-        assert!(rules["classes"].as_array().is_some_and(|classes| !classes.is_empty()), "{rules}");
+        for (key, in_file) in [("min_track_mm", 0.25), ("min_clearance_mm", 0.0), ("min_via_diameter_mm", 0.9), ("min_hole_to_hole_mm", 0.25), ("min_copper_edge_mm", 0.01)] {
+            assert_eq!(rules[key].as_f64(), Some(in_file), "{key}: {rules}");
+        }
+        let classes: Vec<_> = rules["classes"].as_array().into_iter().flatten().map(|class| (class["name"].as_str(), class["clearance_mm"].as_f64(), class["track_mm"].as_f64())).collect();
+        assert_eq!(classes, [(Some("Default"), Some(0.25), Some(0.5)), (Some("POWER"), Some(0.28), Some(0.8))], "{rules}");
         assert!(rules["layers"].as_u64().unwrap_or(0) >= 1, "{rules}");
         assert!(rules["stackup"].as_array().is_some_and(|items| !items.is_empty()), "{rules}");
     }

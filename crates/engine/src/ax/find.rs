@@ -448,7 +448,7 @@ fn candidates(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Resu
         }
     }
     let mut candidates = match kind {
-        Kind::Symbol => symbols(engine, names, query)?,
+        Kind::Symbol => super::find_sch::symbols(engine, names, query)?,
         Kind::Pin => super::find_sch::pins(engine, names, query)?,
         Kind::Label => super::find_sch::labels(engine, names, query)?,
         Kind::Sheet => super::find_sch::sheets(engine, names, query)?,
@@ -949,10 +949,6 @@ fn shape_numbers(shape: &Shape) -> (Vec<f64>, usize) {
     let more = all.len().saturating_sub(200);
     all.truncate(200);
     (all, more)
-}
-
-fn symbols(engine: &Engine, names: &Names, query: &Query) -> Result<Vec<Candidate>, AxError> {
-    super::find_sch::symbols(engine, names, query)
 }
 
 #[derive(Debug, Clone, Copy)]

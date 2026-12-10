@@ -365,7 +365,7 @@ pub fn rules(engine: &Engine) -> Result<Value, Failure> {
     use kelvin_engine::pcb::board_stackup::board_stackup;
     use kelvin_engine::pcb::design_settings::BoardDesignSettings;
     use kelvin_engine::pcb::drc::code::DrcCode;
-        use kelvin_engine::sch::connectivity::netclass::NetClasses;
+    use kelvin_engine::sch::connectivity::netclass::NetClasses;
 
     let design = engine.design();
     let board = design.board.as_ref().map(|(_, board)| &**board).ok_or_else(|| Failure::example("no board", "kelvin.rules", "the open design has no board", "open a design with a board, then ask again", "kelvin.summary()"))?;
@@ -440,25 +440,28 @@ pub fn rules(engine: &Engine) -> Result<Value, Failure> {
     changed.truncate(10);
     let mut card = json!({
         "min_track_mm": kelvin_engine::ax::mm(i64::from(settings.track_min_width)),
-        "min_clearance_mm": kelvin_engine::ax::mm(i64::from(if settings.min_clearance > 0 { settings.min_clearance } else { kelvin_engine::pcb::netclass::default_clearance() })),
+        "min_clearance_mm": kelvin_engine::ax::mm(i64::from(settings.min_clearance)),
         "min_via_diameter_mm": kelvin_engine::ax::mm(i64::from(settings.vias_min_size)),
         "min_via_drill_mm": kelvin_engine::ax::mm(i64::from(settings.min_through_drill)),
         "min_annular_mm": kelvin_engine::ax::mm(i64::from(settings.vias_min_annular_width)),
         "min_hole_to_hole_mm": kelvin_engine::ax::mm(i64::from(settings.hole_to_hole_min)),
         "min_copper_edge_mm": kelvin_engine::ax::mm(i64::from(settings.copper_edge_clearance)),
         "min_silk_clearance_mm": kelvin_engine::ax::mm(i64::from(settings.silk_clearance)),
-        "classes": class_rows.clone(),
-        "patterns": patterns.clone(),
+        "classes": &class_rows,
+        "patterns": &patterns,
         "layers": board.copper_layer_count,
         "stackup": stackup,
         "custom_rules": custom,
         "severities_changed": changed,
     });
+    let totals = [("patterns_more", patterns.len()), ("classes_more", class_rows.len())];
     while card.to_string().len() > 1500 {
         if patterns.pop().is_some() {
             card["patterns"] = json!(patterns);
+            card[totals[0].0] = json!(totals[0].1 - patterns.len());
         } else if class_rows.pop().is_some() {
             card["classes"] = json!(class_rows);
+            card[totals[1].0] = json!(totals[1].1 - class_rows.len());
         } else {
             break;
         }

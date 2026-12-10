@@ -139,12 +139,12 @@ fn is_one(value: &usize) -> bool {
     *value == 1
 }
 
-fn not_found(lib_id: &str, error: impl std::fmt::Display) -> AxError {
+fn not_found(lib_id: &str, kind: LibraryKind, error: impl std::fmt::Display) -> AxError {
     AxError::new(
         Fault::NotFound,
         Some(lib_id),
         error.to_string(),
-        format!("kelvin.lib.find({lib_id:?}, {{kind: \"symbol\"}}) searches the libraries; kelvin.lib.libraries() lists them"),
+        format!("kelvin.lib.find({lib_id:?}, {{kind: {:?}}}) searches the libraries; kelvin.lib.libraries() lists them", kind.name()),
     )
 }
 
@@ -182,10 +182,10 @@ fn bytes_of<T: Serialize>(value: &T) -> usize {
 }
 
 pub fn symbol_card(manager: &LibraryManager, lib_id: &str, pin_pattern: Option<&str>) -> Result<SymbolCard, AxError> {
-    let (nickname, name) = split_lib_id(lib_id).map_err(|error| not_found(lib_id, error))?;
-    let library = manager.symbol_library(nickname).map_err(|error| not_found(lib_id, error))?;
-    let detail = library.detail(name).map_err(|error| not_found(lib_id, error))?;
-    let flat = library.flattened(name).map_err(|error| not_found(lib_id, error))?;
+    let (nickname, name) = split_lib_id(lib_id).map_err(|error| not_found(lib_id, LibraryKind::Symbol, error))?;
+    let library = manager.symbol_library(nickname).map_err(|error| not_found(lib_id, LibraryKind::Symbol, error))?;
+    let detail = library.detail(name).map_err(|error| not_found(lib_id, LibraryKind::Symbol, error))?;
+    let flat = library.flattened(name).map_err(|error| not_found(lib_id, LibraryKind::Symbol, error))?;
     let mut pins: Vec<PinRow> = flat
         .items
         .iter()
@@ -226,20 +226,17 @@ pub fn symbol_card(manager: &LibraryManager, lib_id: &str, pin_pattern: Option<&
 }
 
 pub fn footprint_card(manager: &LibraryManager, lib_id: &str) -> Result<FootprintCard, AxError> {
-    let (nickname, name) = split_lib_id(lib_id).map_err(|error| not_found(lib_id, error))?;
-    let library = manager.footprint_library(nickname).map_err(|error| not_found(lib_id, error))?;
-    let detail = library.detail(name).map_err(|error| not_found(lib_id, error))?;
-    let footprint = library.footprint(name).map_err(|error| not_found(lib_id, error))?;
+    let (nickname, name) = split_lib_id(lib_id).map_err(|error| not_found(lib_id, LibraryKind::Footprint, error))?;
+    let library = manager.footprint_library(nickname).map_err(|error| not_found(lib_id, LibraryKind::Footprint, error))?;
+    let detail = library.detail(name).map_err(|error| not_found(lib_id, LibraryKind::Footprint, error))?;
+    let footprint = library.footprint(name).map_err(|error| not_found(lib_id, LibraryKind::Footprint, error))?;
     let mut grouped: Vec<LibPadRow> = Vec::new();
     for pad in &detail.pads {
         let kind = match pad.pad_type {
             "thru_hole" => "thru",
             "np_thru_hole" => "npth",
-            other => match other {
-                "smd" => "smd",
-                "connect" => "connect",
-                _ => "smd",
-            },
+            "connect" => "connect",
+            _ => "smd",
         };
         let drill = (pad.drill_width > 0).then(|| mm(pad.drill_width));
         let row = LibPadRow {
@@ -317,7 +314,7 @@ pub fn footprint_card(manager: &LibraryManager, lib_id: &str) -> Result<Footprin
 pub fn find_cards(manager: &LibraryManager, kind: &str, text: &str, limit: usize, for_symbol: Option<&str>) -> Result<LibHits, AxError> {
     let kind = LibraryKind::parse(kind).ok_or_else(|| AxError::argument("kind", format!("{kind:?} is not a library kind"), "pass kind: \"symbol\" or kind: \"footprint\""))?;
     let filter = match for_symbol {
-        Some(lib_id) if kind == LibraryKind::Footprint => Some(FootprintFilter::for_symbol(manager, lib_id).map_err(|error| not_found(lib_id, error))?),
+        Some(lib_id) if kind == LibraryKind::Footprint => Some(FootprintFilter::for_symbol(manager, lib_id).map_err(|error| not_found(lib_id, LibraryKind::Symbol, error))?),
         Some(_) => return Err(AxError::argument("for", "only a footprint search takes for", "pass for only with kind: \"footprint\", such as for: \"Device:R\"")),
         None => None,
     };
@@ -410,7 +407,8 @@ fn closest(manager: &LibraryManager, kind: LibraryKind, text: &str) -> Vec<Strin
 
 fn miss(manager: &LibraryManager, what: &str, wanted: &str, kind: LibraryKind, text: &str) -> AxError {
     let near = closest(manager, kind, text);
-    AxError::new(Fault::NotFound, Some(what), format!("{wanted} is not in the libraries"), "pass a closest name, or search with kelvin.lib.find(need, {kind})".to_owned()).choices(near)
+    let hint = format!("pass a closest name, or search with kelvin.lib.find({text:?}, {{kind: {:?}}})", kind.name());
+    AxError::new(Fault::NotFound, Some(what), format!("{wanted} is not in the libraries"), hint).choices(near)
 }
 
 pub fn pick(manager: &LibraryManager, need: &str) -> Result<Pick, AxError> {
@@ -419,7 +417,6 @@ pub fn pick(manager: &LibraryManager, need: &str) -> Result<Pick, AxError> {
     let plain = |word: &str| -> String { word.replace(['-', '_'], "") };
     let at = |word: &str| lower.iter().position(|held| plain(held) == plain(word));
     let package = lower.iter().find(|word| metric_of(word).is_some()).cloned();
-    let _ = package.as_deref().and_then(metric_of);
     let (symbol, footprint, kind_words): (String, String, &[&str]) = if at("cap").is_some() || at("capacitor").is_some() {
         let footprint = package.as_deref().map_or_else(String::new, |token| format!("Capacitor_SMD:{}", smd_name("C", token)));
         (
@@ -490,7 +487,7 @@ pub fn pick(manager: &LibraryManager, need: &str) -> Result<Pick, AxError> {
         ));
     };
     if !symbol_exists(manager, &symbol) {
-        return Err(miss(manager, "symbol", &symbol, LibraryKind::Symbol, &symbol.rsplit(':').next().unwrap_or(&symbol).to_owned()));
+        return Err(miss(manager, "symbol", &symbol, LibraryKind::Symbol, symbol.rsplit(':').next().unwrap_or(&symbol)));
     }
     if !footprint.is_empty() && !footprint_exists(manager, &footprint) {
         let text = package.clone().unwrap_or_else(|| symbol.clone());

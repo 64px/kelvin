@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::*;
 
@@ -167,11 +167,6 @@ fn find_cards_stay_in_their_byte_budget() {
     assert!(!found.hits.is_empty());
 }
 
-fn stock_file(name: &str) -> PathBuf {
-    crate::project::env_vars::stock_data_dir().expect("stock data").join("symbols").join(name)
-}
-
-
 fn text_of(row: &Row, key: &str) -> String {
     match row.0.iter().find(|(name, _)| *name == key).map(|(_, cell)| cell) {
         Some(Cell::Text(text)) => text.clone(),
@@ -236,7 +231,13 @@ fn label_sheet_and_field_finds_list_a_demo_schematic() {
     let file = whole_project("pic_programmer");
     let engine = Engine::open(&file).unwrap();
     let labels = engine.ax().find( &Query { kind: Some(Kind::Label), limit: Some(100000), ..Query::default() }).unwrap();
-    assert!(labels.matches > 0, "labels");
+    let in_files: usize = std::fs::read_dir(file.parent().unwrap())
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.path().extension().is_some_and(|extension| extension == "kicad_sch"))
+        .map(|entry| std::fs::read_to_string(entry.path()).unwrap().lines().filter(|line| ["(label ", "(global_label ", "(hierarchical_label "].iter().any(|head| line.trim_start().starts_with(head))).count())
+        .sum();
+    assert_eq!(labels.matches, in_files, "label rows and labels in the files");
     assert!(labels.rows.iter().all(|row| ["local", "global", "hier"].contains(&text_of(row, "scope").as_str())), "{:?}", labels.rows[0]);
     let sheets = engine.ax().find( &Query { kind: Some(Kind::Sheet), ..Query::default() }).unwrap();
     assert_eq!(sheets.matches, sheets.rows.len());

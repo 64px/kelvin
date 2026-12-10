@@ -797,3 +797,8 @@ fn an_agent_save_names_the_half_loaded_sheet_and_leaves_its_file() {
     assert_eq!(std::fs::read(dir.join("sub.kicad_sch")).unwrap(), before);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_long_type_text_with_two_byte_letters_is_cut_between_letters() {
+    assert_eq!(super::block_of(&format!("a{}", "é".repeat(700))), format!("a{}…", "é".repeat(599)));
+}

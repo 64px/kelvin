@@ -128,7 +128,6 @@ pub fn search<'d>(docs: &'d [Doc], query: &str, limit: usize) -> (usize, Vec<&'d
 }
 
 const RECIPES: &str = include_str!("recipes.tsv");
-const SEARCH_NEEDS: &str = include_str!("search_needs.tsv");
 
 fn query_words(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_alphanumeric())
@@ -234,6 +233,8 @@ mod tests {
         assert_eq!(names("board_item.move", 1), ["board_item.move_exact"]);
     }
 
+    const SEARCH_NEEDS: &str = include_str!("search_needs.tsv");
+
     #[test]
     fn search_finds_the_command_for_a_need_in_the_top_three() {
         let docs = engine_docs();
@@ -265,7 +266,6 @@ mod tests {
         for line in RECIPES.lines() {
             assert_eq!(line.split('\t').count(), 3, "recipe row: {line:?}");
         }
-        let (title, calls) = recipe_for("create a new project and add a symbol").expect("a recipe");
-        assert!(title.contains("design") || calls.contains("kelvin.lib"), "{title} {calls}");
+        assert_eq!(recipe_for("create a new project and add a symbol").map(|(title, _)| title), Some("start a design"));
     }
 }

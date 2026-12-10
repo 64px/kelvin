@@ -23,3 +23,4 @@ delete remove tracks items unroute	remove routing	board.unroute_selected; board.
 move rotate flip place footprint position align	place parts	board.place_footprint; item.move; board_item.rotate; board_item.flip
 save write project files	save the design	kelvin.drc; save
 undo redo revert history	take back a change	do {undo:"undo"}; do {undo:"redo"}
+retry call safely again timeout	retry a call safely	do {key: "k1", code, save: true}

@@ -504,7 +504,8 @@ fn block_of(text: &str) -> String {
     if text.len() <= 1200 {
         return text.to_owned();
     }
-    let cut = text[..1200].rfind([' ', ';']).unwrap_or(1200);
+    let end = text.floor_char_boundary(1200);
+    let cut = text[..end].rfind([' ', ';']).unwrap_or(end);
     format!("{}\u{2026}", &text[..cut])
 }
 
