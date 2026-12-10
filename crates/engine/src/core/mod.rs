@@ -230,6 +230,7 @@ mod pcb_route_why;
 mod pcb_route_pairs;
 mod pcb_route_plan;
 mod pcb_route_check;
+mod pcb_route_report;
 mod pcb_route_limits;
 mod pcb_route_spec;
 mod pcb_route_tune;
@@ -967,5 +968,7 @@ pub fn describe(calls: &[Call]) -> String {
 mod route_critic_tests;
 #[cfg(test)]
 mod route_inputs_tests;
+#[cfg(test)]
+mod route_report_tests;
 #[cfg(test)]
 mod route_tune_run_tests;

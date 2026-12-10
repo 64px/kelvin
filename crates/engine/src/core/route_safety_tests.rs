@@ -127,6 +127,11 @@ fn across_a_zone(name: &str, end: (f64, f64)) -> Value {
 }
 
 fn zone_run(name: &str, end: (f64, f64), more: &[String], nets: &[&str]) -> Value {
+    let (mut engine, _) = zone_board(name, end, more);
+    engine.apply_batch(&[call("board.autoroute", json!({ "nets": nets, "vias": false }))]).unwrap().output[0].clone()
+}
+
+pub(super) fn zone_board(name: &str, end: (f64, f64), more: &[String]) -> (Engine, PathBuf) {
     let mut items = vec![
         "(gr_rect (start 100 96) (end 120 114) (stroke (width 0.05) (type default)) (fill no) (layer \"Edge.Cuts\") (uuid \"eeeeeeee-0000-4000-8000-000000000401\")) ".to_string(),
         "(zone (net \"GND\") (layer \"F.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000402\") (hatch edge 0.5) (connect_pads yes (clearance 0.2)) (min_thickness 0.2) (filled_areas_thickness no) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 100 100) (xy 120 100) (xy 120 110) (xy 100 110)))) ".to_string(),
@@ -136,8 +141,7 @@ fn zone_run(name: &str, end: (f64, f64), more: &[String], nets: &[&str]) -> Valu
         pad(4, end, "A"),
     ];
     items.extend_from_slice(more);
-    let (mut engine, _) = on_disk(name, &items.concat(), "", "{}");
-    engine.apply_batch(&[call("board.autoroute", json!({ "nets": nets, "vias": false }))]).unwrap().output[0].clone()
+    on_disk(name, &items.concat(), "", "{}")
 }
 
 #[test]
@@ -402,8 +406,9 @@ fn a_patched_world_gives_the_answers_of_a_rebuilt_world_on_a_board_with_rules() 
     };
     let inputs = super::pcb_route::RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
     let base = pcb.clone();
-    let mut patched = super::pcb_route_auto::Worlds::new(inputs.build(&base).unwrap(), &inputs, base.clone());
-    let mut rebuilt = super::pcb_route_auto::Worlds::new(inputs.build(&base).unwrap(), &inputs, base.clone());
+    let job = super::job::Job::default();
+    let mut patched = super::pcb_route_auto::Worlds::new(inputs.build(&base).unwrap(), &inputs, base.clone(), &job);
+    let mut rebuilt = super::pcb_route_auto::Worlds::new(inputs.build(&base).unwrap(), &inputs, base.clone(), &job);
     patched.tool.use_command_settings();
     rebuilt.tool.use_command_settings();
     let mut items: Vec<Kiid> = pcb.footprints.iter().flat_map(|fp| fp.pads.iter()).map(|pad| pad.uuid).collect();
