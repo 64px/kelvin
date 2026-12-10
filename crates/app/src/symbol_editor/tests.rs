@@ -939,3 +939,30 @@ fn a_symbol_save_to_the_schematic_that_fails_says_so_and_not_saved() {
     assert!(said.iter().any(|(title, detail)| *title == "Not saved" && detail.contains("backup")) && !said.iter().any(|(title, _)| *title == "Saved"), "{said:?}");
 }
 
+#[test]
+fn a_symbol_saved_without_its_library_copy_is_not_reported_saved() {
+    let source = Path::new(pic_path()).parent().unwrap();
+    let directory = crate::test_ref::scratch("symbol-copy-missing");
+    for entry in std::fs::read_dir(source).unwrap().flatten().filter(|entry| entry.path().is_file()) {
+        std::fs::copy(entry.path(), directory.join(entry.file_name())).unwrap();
+    }
+    let mut s = State::blank();
+    s.open_for_test(&directory.join("pic_programmer.kicad_pro"));
+    let engine = s.engine.as_mut().unwrap();
+    let id = engine.design().schematic().screens.iter().flat_map(|loaded| &loaded.screen.items).find_map(|item| match item {
+        kelvin_engine::sch::screen::SchItem::Symbol(symbol) => Some(symbol.uuid),
+        _ => None,
+    });
+    let id = id.expect("the sheet has a symbol");
+    let name = engine.open_schematic_symbol(id).unwrap();
+    let args = serde_json::json!({ "library": "Schematic Copy", "symbol": name, "field": "Value", "text": "edited" });
+    engine.apply_batch(&[kelvin_engine::core::Call { command: "lib_field.set".into(), args }]).unwrap();
+    s.symbol_editor.edited = true;
+    s.engine.take();
+    s.save_symbol_to_schematic(id);
+    let said: Vec<(&str, &str)> = s.ui.toasts.iter().map(|toast| (toast.title.as_str(), toast.detail.as_str())).collect();
+    assert!(said.iter().any(|(title, detail)| *title == "Not saved" && *detail == "The schematic's library copy is not loaded; reload the project and try again."), "{said:?}");
+    assert!(!said.iter().any(|(title, _)| *title == "Saved"), "{said:?}");
+    assert!(s.symbol_editor.edited, "the edit is still there to save");
+}
+

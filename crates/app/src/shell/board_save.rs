@@ -41,7 +41,7 @@ impl State {
         tx.save_file(options, move |s: &mut State, result: rune::FileDialogResult, _: &mut Tx| {
             if let Ok(Some(path)) = result {
                 if schematic {
-                    s.save_schematic_to(&path);
+                    s.save_schematic_to(&path, copy);
                 } else {
                     s.save_board_to(&path, copy);
                 }
@@ -50,7 +50,8 @@ impl State {
         true
     }
 
-    pub fn save_schematic_to(&mut self, path: &Path) {
+    pub fn save_schematic_to(&mut self, path: &Path, copy: bool) {
+        let _ = copy;
         let Some(engine) = self.engine.as_ref() else { return };
         match engine.save_schematic_copy(path) {
             Ok((written, kept)) => {
