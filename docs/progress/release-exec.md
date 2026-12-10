@@ -46,7 +46,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | W | MacBook | `seat-app1` | [W](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3Aa18e7428-7288-4b69-a754-184766951023) task `a18e7428-7288-4b69-a754-184766951023` | started 2026-12-09 22:5x |
 | T-C | MacBook | `seat-app1` | [T-C](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A0ccfb9ed-2821-41ca-b222-cfb3d4d264c4) task `0ccfb9ed-2821-41ca-b222-cfb3d4d264c4` | started 2026-12-09 22:5x |
 | U-1 | MacBook | `seat-app2` | [U-1](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A4cd26e71-a6b8-48b9-8a79-b8f51ef3cd29) task `4cd26e71-a6b8-48b9-8a79-b8f51ef3cd29` | started 2026-12-09 22:5x |
-| U-2 | MacBook | `seat-app2` | not started | |
+| U-2 | MacBook | `seat-app2` | running since 2026-12-10 09:1x (U2b, U2a, U2e) | d2597adf-2600-496d-8374-349f93b661ff |
 | U-3 | MacBook | `seat-app2` | running since 2026-12-10 06:3x (U4a, U4b) | de517a96-ccb9-4798-8c15-f42b807ab425 |
 | O-L | MacBook | `seat-app1` | [O-L](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A15c85449-3296-4689-9513-2741283cd42e) task `15c85449-3296-4689-9513-2741283cd42e` | started 2026-12-09 22:5x |
 | A-1 | MacBook | `seat-mac` | [A-1](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3Ac6066488-9a96-44de-a2cb-f189dd3b3a2b) task `c6066488-9a96-44de-a2cb-f189dd3b3a2b` | started 2026-12-09 22:5x |
@@ -102,6 +102,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 08:1x | A-1 4 | 2ed612562 | Fix from the full suite: KiCad's stock .kicad_sym files on the PC use CRLF and A1a's symbol check matched a bare LF, so every design job failed to generate on Windows; test fails against the old check on the Mac too. `cargo test -p xtask` 111 passed |
 | 2026-12-10 08:2x | T-C 5 | 4dbfa9c5d | Two stale app tests from the full suite: view_control zoom (W1A's 52 pt title bar: warp is canvas middle + BAR_H), symbol_text (unsized canvas clicked 6.4 m away, refused by S4a's length limit). kelvin-app 1023 passed, 1 failed (sch_highlight, U-1). Note to W: the no-pointer warp fallback ignores the sidebar width |
 | 2026-12-10 08:3x | A-2 7 | 4185f8388 | A3b kelvin.build (lead fixes: a second build moved hand-placed footprints back; a no-connect under a wired GND pin; large symbols could lose pins). Follow-up to A-2: rail pins get a local label and a power symbol, 3 ERC same_local_global_label warnings from build itself, against the package's KiCad-clean goal. Flaky plugins test a_stepped_run_blocks_nothing_and_can_be_cancelled (2 of 8), to S-2 |
+| 2026-12-10 09:1x | U-1 4 | be840acc4 | U1a, the one dialog shell. Also: sch_highlight click-on-nothing (S4a's coordinate limit refused the far point and the app dropped the error; the app clamps), kicad-cli-check 0, theme-check 0 on the merged tree, full kelvin-app 1033 passed 0 failed. New shrink-only list xtask/checks/scene-two-dialogs.txt. Orchestrator judged board-footprint-properties (1440x900, 960x640) and plot-board-drc: three nits to U1b (dialog overlaps the title bar search field, Jumper groups heading off style, no scrim). Lead U-2 started; U-3 told U4j is ready |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -183,7 +184,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | U0c | U-1 | Ember | M | 3 | merged | U-1 3 | done/U0c.md |
 | U0d | U-1 | Ember | L | 3 | merged | U-1 3 | done/U0d.md |
 | U0e | U-1 | Ember | L | 3 | merged | U-1 3 | done/U0e.md |
-| U1a | U-1 | Sonnet | L | 3 | todo | | |
+| U1a | U-1 | Sonnet | L | 3 | merged | U-1 4 | done/U1a.md |
 | U1b | U-1 | Ember | L | 4 | todo | | |
 | U1e | U-1 | Ember | M | 4 | todo | | |
 | U1c | U-1 | Ember | L | 5 | todo | | |

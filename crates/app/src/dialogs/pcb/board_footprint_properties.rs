@@ -7,7 +7,7 @@ use kelvin_engine::pcb::layer::B_CU;
 use serde_json::{Value, json};
 
 use super::{ANGLE, LENGTH};
-use crate::dialogs::{Button, Control, Dialog, Values, no_check, no_close, unchanged};
+use crate::dialogs::{Button, Control, Dialog, Values, no_check, no_close, unchanged, subject_line};
 use crate::shell::State;
 use crate::shell::keymap::Action;
 use crate::shell::palette::form::Form;
@@ -119,6 +119,7 @@ fn selected<'a>(s: &'a State, ids: &[String]) -> Option<&'a Footprint> {
 
 fn load(s: &State, form: &mut Form) {
     let Some(footprint) = selected(s, &form.ids) else { return };
+    form.subject = subject_line([footprint.reference(), footprint.value(), &footprint.layer.name()]);
     form.fill_length("x", i64::from(footprint.pos.x));
     form.fill_length("y", i64::from(footprint.pos.y));
     form.fill_number("orientation", { let mut angle = footprint.orient; angle.normalize180().degrees() });
