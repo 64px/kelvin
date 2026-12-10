@@ -20,9 +20,9 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | A8d | Ember | 4 | A8a (shares a lane with A6f of A-3 only if convenient) | merged into v02 (batch 5) | `t3/a8d`, thread `…command%3Amcp%3Aaa8bfda1-…%3Aa2-lane-a8d-1` |
 | A3b | Ember | 5 | A3a, A3c, A2a | merged into v02 (batch 7); follow-up in batch 8 | `t3/a3b`, record `done/A3b.md` |
 | A4a | Ember | 6 | R0b, S3f, S2b | merged into v02 (batch 8) | `t3/a4a`, record `done/A4a.md` |
-| A4b | lead | 7 | A4a, R0b, S3f, A2a, S1b | batch 9 handed over at `500732101` | int/A-2 `126e642f7..419e0ca69`, record `done/A4b.md` |
-| A5 | Ember | 8 | A1a, A1b, A2a, A3a to A3f, A4a, A4b | next lane, cut from int/A-2 after batch 10 |
-| A8c | Ember | 8 | A3c, A3f, A4b | batch 10 handed over | `t3/a8c`, record `done/A8c.md` |
+| A4b | lead | 7 | A4a, R0b, S3f, A2a, S1b | merged into v02 (batch 9; fixes in batch 10) | int/A-2 `126e642f7..419e0ca69`, record `done/A4b.md` |
+| A5 | Ember | 8 | A1a, A1b, A2a, A3a to A3f, A4a, A4b | reviewed, fixed, batch 11 handed over | `t3/a5`, record `done/A5.md`; step 6 (measurement) waits on the campaign |
+| A8c | Ember | 8 | A3c, A3f, A4b | merged into v02 (batch 10) | `t3/a8c`, record `done/A8c.md` |
 
 `crates/ax/src/do_tool.rs` (15 packages) and `crates/cli/src/surface.rs` (11): lanes on them run one after another.
 
@@ -45,7 +45,6 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 
 - v02, not from this group (reported with batch 2): `core::checks_tests::drc_exclusion_with_comment_undoes_and_saves` and `erc_markers_report_and_exclusion` fail; `file-size` fails on `keymap.rs`, `shell/mod.rs`, `tools/draw.rs`.
 - `plugins tests::a_stepped_run_blocks_nothing_and_can_be_cancelled` failed once (left 2, right 1) and passed on the rerun.
-- For A5: the `do` instructions should say to run `zone.fill` once before save, not after each routing call (A2a step 7b).
 
 - For lead A-1 (from A2b step 12, `bench-agent.md` does not exist yet): `kicad-cli` 10.0.7 on `pic_programmer` gives 41 `lib_footprint_issues` and 44 `footprint_link_issues` with an empty config home, 0 and 0 with the stock global tables; Kelvin gives the same. The audit's library warnings came from the grading environment.
 
@@ -53,4 +52,5 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 - Router (for the orchestrator, from A4b): on jetson without copper the autorouter's preparation has no stop point and no count: `phase: working`, a stop lands about 40 s after it is asked, zero connections routed after 60 s.
 - A4b added `crates/cli/src/jobs.rs` and `recovery.rs`; `do_tool.rs` is at 1000 lines and `session.rs` near it.
 - Batch 10 also fixes A4b: a command running when the sandbox wall passes now hands back its result (batch 9 could discard a routed result when the router's closing check ran more than 15 s past `limit`).
-- `dead-pub` is red on v02 (S-1 batch 3, `set_panic_in_undo_for_test`); reported with batch 10.
+- A5: the legacy ten-tool surface is at 6889 of 6900 B and shares `render` and `search` descriptions with the default one; the default surface is at 4370 of 4500 B tools/list and 2499 of 2500 instruction characters. A new word in the instructions needs a cut.
+- All 15 packages of the group are built. After batch 11 is merged: remove the a5 lane worktree; nothing else is startable. Waits on the post-release campaign: A5 step 6 and every live-agent measurement.
