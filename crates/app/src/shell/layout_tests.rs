@@ -477,3 +477,19 @@ fn the_find_bar_and_the_autoplace_panel_do_not_intersect() {
     assert!(!overlap(find, autoplace), "the find bar {find:?} and the autoplace panel {autoplace:?} share one anchor row");
 }
 
+
+#[test]
+fn a_zoom_warp_without_a_window_pointer_lands_in_the_middle_of_the_canvas_beside_the_sidebar() {
+    let mut rt = open_pic(1280.0, 720.0);
+    frames(&mut rt, 3);
+    let mut warped = None;
+    rt.update(|s: &mut State, _| {
+        s.canvases[BOARD].set_viewport([764.0, 642.0]);
+        s.ui.common.input_center_on_zoom = true;
+        s.ui.pointer = Some([200.0, 150.0]);
+        s.ui.pointer_window = None;
+        s.run(super::keymap::Action::ZoomIn);
+        warped = s.pointer_warp;
+    });
+    assert_eq!(warped, Some([626.0, 373.0]), "244 sidebar and half of the 764 wide canvas; 52 bar and half of the 642 high one");
+}

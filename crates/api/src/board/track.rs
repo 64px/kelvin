@@ -27,10 +27,10 @@ fn pack_solder_mask(has_solder_mask: bool, margin: Option<i32>) -> Option<bt::So
     has_solder_mask.then(|| bt::SolderMaskOverrides { solder_mask_margin: margin.and_then(pack_distance), expose_copper: true })
 }
 
-fn unpack_solder_mask(overrides: Option<&bt::SolderMaskOverrides>) -> (bool, Option<i32>) {
+fn unpack_solder_mask(overrides: Option<&bt::SolderMaskOverrides>) -> Result<(bool, Option<i32>), OutOfRange> {
     match overrides {
-        Some(overrides) => (overrides.expose_copper, overrides.solder_mask_margin.as_ref().map(|m| unpack_distance(Some(m)))),
-        None => (false, None),
+        Some(overrides) => Ok((overrides.expose_copper, overrides.solder_mask_margin.as_ref().map(|m| unpack_distance(Some(m), "solder_mask_margin")).transpose()?)),
+        None => Ok((false, None)),
     }
 }
 
@@ -48,20 +48,20 @@ pub fn pack_track(ctx: &BoardCtx, track: &Track) -> bt::Track {
     }
 }
 
-pub fn unpack_track(msg: &bt::Track, nets: &mut Nets) -> Track {
-    let (has_solder_mask, local_solder_mask_margin) = unpack_solder_mask(msg.solder_mask.as_ref());
-    Track {
-        start: unpack_vector2(msg.start.as_ref()),
+pub fn unpack_track(msg: &bt::Track, nets: &mut Nets) -> Result<Track, UnpackError> {
+    let (has_solder_mask, local_solder_mask_margin) = unpack_solder_mask(msg.solder_mask.as_ref())?;
+    Ok(Track {
+        start: unpack_vector2(msg.start.as_ref(), "start")?,
         mid: None,
-        end: unpack_vector2(msg.end.as_ref()),
-        width: unpack_distance(msg.width.as_ref()),
+        end: unpack_vector2(msg.end.as_ref(), "end")?,
+        width: unpack_distance(msg.width.as_ref(), "width")?,
         layer: layer_from_proto(msg.layer),
         has_solder_mask,
         local_solder_mask_margin,
         net: nets.unpack(msg.net.as_ref()),
         locked: is_locked(msg.locked),
-        uuid: unpack_kiid(msg.id.as_ref()),
-    }
+        uuid: new_kiid_if_missing(msg.id.as_ref())?,
+    })
 }
 
 pub fn pack_arc(ctx: &BoardCtx, arc: &Track) -> bt::Arc {
@@ -79,20 +79,20 @@ pub fn pack_arc(ctx: &BoardCtx, arc: &Track) -> bt::Arc {
     }
 }
 
-pub fn unpack_arc(msg: &bt::Arc, nets: &mut Nets) -> Track {
-    let (has_solder_mask, local_solder_mask_margin) = unpack_solder_mask(msg.solder_mask.as_ref());
-    Track {
-        start: unpack_vector2(msg.start.as_ref()),
-        mid: Some(unpack_vector2(msg.mid.as_ref())),
-        end: unpack_vector2(msg.end.as_ref()),
-        width: unpack_distance(msg.width.as_ref()),
+pub fn unpack_arc(msg: &bt::Arc, nets: &mut Nets) -> Result<Track, UnpackError> {
+    let (has_solder_mask, local_solder_mask_margin) = unpack_solder_mask(msg.solder_mask.as_ref())?;
+    Ok(Track {
+        start: unpack_vector2(msg.start.as_ref(), "start")?,
+        mid: Some(unpack_vector2(msg.mid.as_ref(), "mid")?),
+        end: unpack_vector2(msg.end.as_ref(), "end")?,
+        width: unpack_distance(msg.width.as_ref(), "width")?,
         layer: layer_from_proto(msg.layer),
         has_solder_mask,
         local_solder_mask_margin,
         net: nets.unpack(msg.net.as_ref()),
         locked: is_locked(msg.locked),
-        uuid: unpack_kiid(msg.id.as_ref()),
-    }
+        uuid: new_kiid_if_missing(msg.id.as_ref())?,
+    })
 }
 
 pub fn pack_via(ctx: &BoardCtx, via: &Via) -> bt::Via {
@@ -113,24 +113,24 @@ pub fn pack_via(ctx: &BoardCtx, via: &Via) -> bt::Via {
     }
 }
 
-pub fn unpack_via(msg: &bt::Via, mut via: Via, nets: &mut Nets) -> Option<Via> {
-    via.uuid = unpack_kiid(msg.id.as_ref());
-    via.pos = unpack_vector2(msg.position.as_ref());
-    if !unpack_padstack(&mut via.padstack, &msg.pad_stack.clone().unwrap_or_default(), nets) {
-        return None;
+pub fn unpack_via(msg: &bt::Via, mut via: Via, nets: &mut Nets) -> Result<Option<Via>, UnpackError> {
+    via.uuid = new_kiid_if_missing(msg.id.as_ref())?;
+    via.pos = unpack_vector2(msg.position.as_ref(), "position")?;
+    if !unpack_padstack(&mut via.padstack, &msg.pad_stack.clone().unwrap_or_default(), nets)? {
+        return Ok(None);
     }
     via.padstack.layer_set = Lset::EMPTY;
     via.via_type = via_type_from_proto(msg.r#type());
     via.net = nets.unpack(msg.net.as_ref());
     via.locked = is_locked(msg.locked);
     match &msg.teardrop {
-        Some(teardrop) => unpack_teardrop(&mut via.teardrop, teardrop),
+        Some(teardrop) => unpack_teardrop(&mut via.teardrop, teardrop)?,
         None => via.teardrop.enabled = false,
     }
     via.is_free = msg.is_free;
     via.zone_layer_overrides.clear();
     unpack_zone_layer_overrides(&mut via.zone_layer_overrides, &msg.zone_layer_overrides);
-    Some(via)
+    Ok(Some(via))
 }
 
 fn unpack_optional(value: i32, (true_value, false_value): (i32, i32)) -> Option<bool> {
@@ -168,13 +168,14 @@ fn pack_drill(drill: &DrillProps) -> bt::DrillProperties {
     }
 }
 
-fn unpack_drill(drill: &mut DrillProps, proto: &bt::DrillProperties) {
-    drill.size = unpack_vector2(proto.diameter.as_ref());
+fn unpack_drill(drill: &mut DrillProps, proto: &bt::DrillProperties) -> Result<(), OutOfRange> {
+    drill.size = unpack_vector2(proto.diameter.as_ref(), "diameter")?;
     drill.start = layer_from_proto(proto.start_layer);
     drill.end = layer_from_proto(proto.end_layer);
     drill.shape = drill_shape_from_proto(proto.shape());
     drill.is_capped = unpack_optional(proto.capped, CAPPED);
     drill.is_filled = unpack_optional(proto.filled, FILLED);
+    Ok(())
 }
 
 fn clear_drill(drill: &mut DrillProps) {
@@ -310,25 +311,25 @@ fn thermals(settings: &mut Option<bt::ZoneConnectionSettings>) -> &mut bt::Therm
     settings.get_or_insert_with(Default::default).thermal_spokes.get_or_insert_with(Default::default)
 }
 
-fn unpack_copper_layer(padstack: &mut Padstack, proto: &bt::PadStackLayer, nets: &mut Nets) -> bool {
+fn unpack_copper_layer(padstack: &mut Padstack, proto: &bt::PadStackLayer, nets: &mut Nets) -> Result<bool, UnpackError> {
     let layer = layer_from_proto(proto.layer);
     if padstack.mode == PadstackMode::Normal && layer != F_CU {
-        return false;
+        return Ok(false);
     }
     if padstack.mode == PadstackMode::FrontInnerBack && layer != F_CU && layer != INNER_LAYERS && layer != B_CU {
-        return false;
+        return Ok(false);
     }
-    padstack.set_size(unpack_vector2(proto.size.as_ref()), layer);
+    padstack.set_size(unpack_vector2(proto.size.as_ref(), "size")?, layer);
     let props = padstack.copper_layer_mut(layer);
     props.shape.shape = pad_shape_from_proto(proto.shape());
-    props.shape.offset = unpack_vector2(proto.offset.as_ref());
+    props.shape.offset = unpack_vector2(proto.offset.as_ref(), "offset")?;
     props.shape.anchor_shape = pad_shape_from_proto(proto.custom_anchor_shape());
     props.shape.chamfered_rect_ratio = proto.chamfer_ratio;
     props.shape.round_rect_radius_ratio = proto.corner_rounding_ratio;
     if props.shape.shape == PadShape::Trapezoid
         && let Some(delta) = &proto.trapezoid_delta
     {
-        props.shape.trapezoid_delta_size = unpack_vector2(Some(delta));
+        props.shape.trapezoid_delta_size = unpack_vector2(Some(delta), "trapezoid_delta")?;
     }
     let corners = proto.chamfered_corners.unwrap_or_default();
     for (set, bit) in [
@@ -341,15 +342,19 @@ fn unpack_copper_layer(padstack: &mut Padstack, proto: &bt::PadStackLayer, nets:
             props.shape.chamfered_rect_positions |= bit;
         }
     }
-    props.custom_shapes = proto.custom_shapes.iter().map(|shape| Primitive { shape: unpack_board_shape(shape, nets), proxy: false }).collect();
-    true
+    let mut custom_shapes = Vec::new();
+    for shape in &proto.custom_shapes {
+        custom_shapes.push(Primitive { shape: unpack_board_shape(shape, nets)?, proxy: false });
+    }
+    props.custom_shapes = custom_shapes;
+    Ok(true)
 }
 
-pub fn unpack_padstack(padstack: &mut Padstack, proto: &bt::PadStack, nets: &mut Nets) -> bool {
+pub fn unpack_padstack(padstack: &mut Padstack, proto: &bt::PadStack, nets: &mut Nets) -> Result<bool, UnpackError> {
     padstack.mode = padstack_mode_from_proto(proto.r#type());
     padstack.layer_set = unpack_layer_set(&proto.layers);
     padstack.orientation = unpack_angle(proto.angle.as_ref());
-    unpack_drill(&mut padstack.drill, &proto.drill.clone().unwrap_or_default());
+    unpack_drill(&mut padstack.drill, &proto.drill.clone().unwrap_or_default())?;
     if let Some(front) = &proto.front_post_machining {
         unpack_post_machining(&mut padstack.front_post_machining, front);
     }
@@ -357,16 +362,16 @@ pub fn unpack_padstack(padstack: &mut Padstack, proto: &bt::PadStack, nets: &mut
         unpack_post_machining(&mut padstack.back_post_machining, back);
     }
     match &proto.secondary_drill {
-        Some(secondary) => unpack_drill(&mut padstack.secondary_drill, secondary),
+        Some(secondary) => unpack_drill(&mut padstack.secondary_drill, secondary)?,
         None => clear_drill(&mut padstack.secondary_drill),
     }
     match &proto.tertiary_drill {
-        Some(tertiary) => unpack_drill(&mut padstack.tertiary_drill, tertiary),
+        Some(tertiary) => unpack_drill(&mut padstack.tertiary_drill, tertiary)?,
         None => clear_drill(&mut padstack.tertiary_drill),
     }
     for layer in &proto.copper_layers {
-        if !unpack_copper_layer(padstack, layer, nets) {
-            return false;
+        if !unpack_copper_layer(padstack, layer, nets)? {
+            return Ok(false);
         }
     }
     let all = padstack.copper_layer_mut(F_CU);
@@ -376,8 +381,8 @@ pub fn unpack_padstack(padstack: &mut Padstack, proto: &bt::PadStack, nets: &mut
         Some(settings) => {
             all.zone_connection = Some(zone_connection_from_proto(settings.zone_connection()));
             if let Some(thermals) = &settings.thermal_spokes {
-                all.thermal_gap = thermals.gap.as_ref().map(|gap| unpack_distance(Some(gap)));
-                all.thermal_spoke_width = thermals.width.as_ref().map(|width| unpack_distance(Some(width)));
+                all.thermal_gap = thermals.gap.as_ref().map(|gap| unpack_distance(Some(gap), "gap")).transpose()?;
+                all.thermal_spoke_width = thermals.width.as_ref().map(|width| unpack_distance(Some(width), "width")).transpose()?;
                 padstack.set_thermal_spoke_angle(unpack_angle(thermals.angle.as_ref()), F_CU);
             }
         }
@@ -395,13 +400,13 @@ pub fn unpack_padstack(padstack: &mut Padstack, proto: &bt::PadStack, nets: &mut
     padstack.back_covering = unpack_optional(back.covering_mode, COVERED);
     padstack.front_plugging = unpack_optional(front.plugging_mode, PLUGGED);
     padstack.back_plugging = unpack_optional(back.plugging_mode, PLUGGED);
-    padstack.solder_mask_margin = front.solder_mask_settings.and_then(|s| s.solder_mask_margin).map(|m| unpack_distance(Some(&m)));
+    padstack.solder_mask_margin = front.solder_mask_settings.and_then(|s| s.solder_mask_margin).map(|m| unpack_distance(Some(&m), "solder_mask_margin")).transpose()?;
     let paste = front.solder_paste_settings.unwrap_or_default();
-    padstack.solder_paste_margin = paste.solder_paste_margin.map(|m| unpack_distance(Some(&m)));
+    padstack.solder_paste_margin = paste.solder_paste_margin.map(|m| unpack_distance(Some(&m), "solder_paste_margin")).transpose()?;
     padstack.solder_paste_margin_ratio = paste.solder_paste_margin_ratio.map(|r| r.value);
-    padstack.back_solder_mask_margin = back.solder_mask_settings.and_then(|s| s.solder_mask_margin).map(|m| unpack_distance(Some(&m)));
+    padstack.back_solder_mask_margin = back.solder_mask_settings.and_then(|s| s.solder_mask_margin).map(|m| unpack_distance(Some(&m), "solder_mask_margin")).transpose()?;
     let back_paste = back.solder_paste_settings.unwrap_or_default();
-    padstack.back_solder_paste_margin = back_paste.solder_paste_margin.map(|m| unpack_distance(Some(&m)));
+    padstack.back_solder_paste_margin = back_paste.solder_paste_margin.map(|m| unpack_distance(Some(&m), "solder_paste_margin")).transpose()?;
     padstack.back_solder_paste_margin_ratio = back_paste.solder_paste_margin_ratio.map(|r| r.value);
-    true
+    Ok(true)
 }

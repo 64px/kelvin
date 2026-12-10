@@ -6,7 +6,6 @@ use super::{Preferences, panel};
 use crate::dialogs::session_only;
 use crate::shell::State;
 
-const FILE: &str = "kelvin.json";
 const NAME: &str = "WGPU_ADAPTER_NAME";
 const POWER: &str = "WGPU_POWER_PREF";
 
@@ -43,19 +42,13 @@ impl Adapter {
     }
 }
 
-fn read(dir: &Path) -> Value {
-    std::fs::read_to_string(dir.join(FILE)).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_else(|| json!({}))
-}
-
 pub fn load(dir: &Path) -> Adapter {
-    Adapter::from_setting(read(dir).pointer("/rendering/adapter").and_then(Value::as_str).unwrap_or_default())
+    Adapter::from_setting(crate::kelvin_json::read(dir).pointer("/rendering/adapter").and_then(Value::as_str).unwrap_or_default())
 }
 
 pub fn save(dir: &Path, adapter: &Adapter) -> std::io::Result<()> {
-    let mut settings = read(dir);
-    settings["rendering"] = json!({ "adapter": adapter.setting() });
-    std::fs::create_dir_all(dir)?;
-    kelvin_engine::atomic_file::write(&dir.join(FILE), serde_json::to_string_pretty(&settings).expect("a JSON value serializes").as_bytes())
+    let setting = adapter.setting().to_owned();
+    crate::kelvin_json::update(dir, |settings| settings["rendering"] = json!({ "adapter": setting })).map_err(std::io::Error::other)
 }
 
 pub fn start_up_environment(dir: &Path, is_set: impl Fn(&str) -> bool) -> Option<(&'static str, String)> {

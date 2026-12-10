@@ -395,9 +395,30 @@ pub fn view(s: &State) -> Option<El> {
     )
 }
 
+fn second_block(s: &mut State) {
+    let symbols: Vec<String> = s.engine.as_ref().and_then(|engine| {
+        let design = engine.design();
+        let schematic = design.schematic.as_ref()?;
+        let sheets = s.sheets.as_ref()?;
+        Some(sheets.screen(schematic).items.iter().filter_map(|item| match item {
+            kelvin_engine::sch::screen::SchItem::Symbol(symbol) => Some(symbol.uuid.to_string()),
+            _ => None,
+        }).take(3).collect())
+    }).unwrap_or_default();
+    if symbols.len() < 3 {
+        eprintln!("kelvin: scene set-up sheet-design-blocks: the sheet holds fewer than three symbols to save");
+        return;
+    }
+    s.engine_call(kelvin_engine::core::Call { command: "design_block.save_selection".into(), args: json!({ "ids": symbols, "library": "Blocks", "name": "Programmer", "description": "The first three symbols of the programmer", "keywords": "pic programmer", "overwrite": true }) });
+}
+
 pub fn scene(s: &mut State) {
     super::chooser::make_blocks(s);
+    second_block(s);
     toggle(s);
+    if s.design_blocks.as_ref().is_some_and(|panel| panel.blocks.is_empty()) {
+        eprintln!("kelvin: scene set-up sheet-design-blocks: the Blocks library holds no design block");
+    }
     let first = s.design_blocks.as_ref().and_then(|panel| panel.blocks.first()).map(|block| block.id.clone());
     if let Some(id) = first {
         select(s, &id);
@@ -439,6 +460,7 @@ pub fn board_ghost_scene(s: &mut State) {
 
 pub fn recent_scene(s: &mut State) {
     super::chooser::make_blocks(s);
+    second_block(s);
     toggle(s);
     let ids: Vec<String> = s.design_blocks.as_ref().map(|panel| panel.blocks.iter().map(|block| block.id.clone()).collect()).unwrap_or_default();
     s.tools.design_block_history = ids.iter().rev().take(2).cloned().collect();

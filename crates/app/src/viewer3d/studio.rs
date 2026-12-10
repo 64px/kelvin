@@ -17,13 +17,11 @@ use rune::{El, el, row, text};
 use serde_json::{Value, json};
 
 use super::Viewer3d;
-use super::parts::read;
 use crate::shell::State;
 use crate::shell::chrome::{Weight, button_if, pill};
 use crate::shell::keymap::Action;
 use crate::theme::{motion, size as sizes, space, text as ty};
 
-const FILE: &str = "kelvin.json";
 pub const STILL_SIZE: (u32, u32) = (3840, 2160);
 pub const TURNTABLE_SIZE: (u32, u32) = (1920, 1080);
 pub const TURNTABLE_FRAMES: u32 = 120;
@@ -41,18 +39,16 @@ impl Default for Look {
 }
 
 pub fn load(dir: &Path) -> Look {
-    let settings = read(dir).unwrap_or_else(|_| json!({}));
+    let settings = crate::kelvin_json::read(dir);
     let studio = settings.pointer("/viewer3d/look").and_then(Value::as_str) != Some("classic");
     let preset = settings.pointer("/viewer3d/lighting").and_then(Value::as_str).and_then(Preset::from_key).unwrap_or_default();
     Look { studio, preset }
 }
 
 pub fn save(dir: &Path, look: Look) -> Result<(), String> {
-    let mut settings = read(dir)?;
-    settings["viewer3d"] = json!({ "look": if look.studio { "studio" } else { "classic" }, "lighting": look.preset.key() });
-    std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
-    let path = dir.join(FILE);
-    kelvin_engine::atomic_file::write(&path, serde_json::to_string_pretty(&settings).expect("a JSON value serializes").as_bytes()).map_err(|error| format!("{}: {error}", path.display()))
+    crate::kelvin_json::update(dir, |settings| {
+        settings["viewer3d"] = json!({ "look": if look.studio { "studio" } else { "classic" }, "lighting": look.preset.key() });
+    })
 }
 
 pub fn at_start() -> Look {

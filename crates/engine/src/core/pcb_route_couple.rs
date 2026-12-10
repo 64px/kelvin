@@ -1,9 +1,10 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use serde_json::{Value, json};
 
 use crate::geom::V2;
 use crate::geom::seg::Seg;
+use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::drc::describe::track_length;
 use crate::pcb::drc::dp_suffix::match_dp_suffix;
@@ -19,6 +20,7 @@ use super::pcb_route_auto::{Connection, Entry, Layers, Plan, Worlds, lands};
 use super::pcb_route_connect::{FieldStats, field_leg, field_route};
 use super::pcb_route_field::Bias;
 use super::pcb_route_limits::{apply_to_board, built_on, written};
+use super::pcb_route_verify::{BaseFills, Breach, breaches};
 use super::pcb_route_pairs::{PairLeg, match_pairs};
 use super::pcb_route_spec::{Spec, Window};
 use super::pcb_route_tune::{MIN_GAIN, Tuned, tune};
@@ -311,23 +313,66 @@ pub(super) fn route_group(worlds: &mut Worlds, board: &Board, plan: &Plan, layer
     Ok(best.entries)
 }
 
-pub(super) fn match_lengths(plan: &Plan, board: &Board, inputs: &RouterInputs, spec: &Spec, log: &mut [Entry], job: &Job) -> Vec<Value> {
-    let mut report = Vec::new();
+struct Pair {
+    nets: [i32; 2],
+    connection: usize,
+    limit: i64,
+    tuned: Vec<usize>,
+    unmet: Option<String>,
+}
+
+pub(super) fn match_lengths(plan: &Plan, board: &Board, inputs: &RouterInputs, spec: &Spec, log: &mut [Entry], fills: &mut BaseFills, job: &Job) -> Vec<Value> {
+    let before = log.to_vec();
+    let mut pairs = tune_pairs(plan, board, inputs, spec, log, job);
+    while pairs.iter().any(|pair| !pair.tuned.is_empty()) {
+        let found = breaches(plan, board, inputs, log, fills, job);
+        let tuned: Vec<&[usize]> = pairs.iter().map(|pair| pair.tuned.as_slice()).collect();
+        let restored = settle_tuned(log, &before, &tuned, &found);
+        if restored.is_empty() {
+            break;
+        }
+        for (pair, reason) in restored {
+            pairs[pair].tuned.clear();
+            pairs[pair].unmet = Some(reason);
+        }
+    }
     let mut tool = inputs.build(board).ok();
+    let kept: Vec<BoardChange> = log.iter().flat_map(|entry| entry.changes.clone()).collect();
+    pairs
+        .into_iter()
+        .map(|pair| {
+            let after = pair.nets.map(|net| length_of(board, &kept, net));
+            let vias = pair.nets.map(|net| tracks_of(board, &kept, net).filter(|track| matches!(track, BoardTrack::Via(_))).count());
+            let mut row = json!({
+                "pair": pair.nets.map(|net| board.nets[net as usize].clone()),
+                "length_nm": after,
+                "skew_nm": (after[0] - after[1]).abs(),
+                "skew_limit_nm": pair.limit,
+                "vias": vias,
+            });
+            if let Some(Ok(pitch)) = tool.as_mut().map(|tool| pitch_at(tool, &plan.connections[pair.connection], &plan.layers_for[pair.connection])) {
+                row["coupled_share"] = json!((share_of(board, &kept, pair.nets, pitch) * 100.0).round() / 100.0);
+            }
+            if let Some(reason) = pair.unmet {
+                row["skew_unmet"] = json!(reason);
+            }
+            row
+        })
+        .collect()
+}
+
+fn tune_pairs(plan: &Plan, board: &Board, inputs: &RouterInputs, spec: &Spec, log: &mut [Entry], job: &Job) -> Vec<Pair> {
+    let mut pairs = Vec::new();
     for group in groups(&plan.connections, &board.nets) {
         let slots: Vec<usize> = (0..log.len()).filter(|&slot| log[slot].of.iter().any(|index| group.connections.contains(index))).collect();
         let routed: usize = slots.iter().map(|&slot| log[slot].of.len()).sum();
         if routed < group.connections.len() {
             continue;
         }
-        let all = |log: &[Entry]| log.iter().flat_map(|entry| entry.changes.clone()).collect::<Vec<_>>();
-        let lengths = |log: &[Entry]| {
-            let kept = all(log);
-            group.nets.map(|net| length_of(board, &kept, net))
-        };
+        let kept: Vec<BoardChange> = log.iter().flat_map(|entry| entry.changes.clone()).collect();
         let limit = plan.skew.or_else(|| group.nets.iter().find_map(|&net| spec.net(net)?.skew.as_ref()?.window.max)).unwrap_or(DEFAULT_SKEW);
-        let before = lengths(log);
-        let mut unmet = None;
+        let before = group.nets.map(|net| length_of(board, &kept, net));
+        let mut pair = Pair { nets: group.nets, connection: group.connections[0], limit, tuned: Vec::new(), unmet: None };
         if (before[0] - before[1]).abs() > limit {
             let short = group.nets[usize::from(before[1] < before[0])];
             let long = before[0].max(before[1]);
@@ -345,29 +390,26 @@ pub(super) fn match_lengths(plan: &Plan, board: &Board, inputs: &RouterInputs, s
                         log[slot].changes.clear();
                     }
                     log[last].changes = changes;
+                    pair.tuned = own;
                 }
-                Ok((_, Tuned::Short { reason, .. } | Tuned::Long { reason, .. })) => unmet = Some(reason),
-                Err(reason) => unmet = Some(reason),
+                Ok((_, Tuned::Short { reason, .. } | Tuned::Long { reason, .. })) => pair.unmet = Some(reason),
+                Err(reason) => pair.unmet = Some(reason),
             }
         }
-        let after = lengths(log);
-        let kept = all(log);
-        let vias = group.nets.map(|net| tracks_of(board, &kept, net).filter(|track| matches!(track, BoardTrack::Via(_))).count());
-        let mut row = json!({
-            "pair": group.nets.map(|net| board.nets[net as usize].clone()),
-            "length_nm": after,
-            "skew_nm": (after[0] - after[1]).abs(),
-            "skew_limit_nm": limit,
-            "vias": vias,
-        });
-        let first = group.connections[0];
-        if let Some(Ok(pitch)) = tool.as_mut().map(|tool| pitch_at(tool, &plan.connections[first], &plan.layers_for[first])) {
-            row["coupled_share"] = json!((share_of(board, &kept, group.nets, pitch) * 100.0).round() / 100.0);
-        }
-        if let Some(reason) = unmet {
-            row["skew_unmet"] = json!(reason);
-        }
-        report.push(row);
+        pairs.push(pair);
     }
-    report
+    pairs
+}
+
+pub(super) fn settle_tuned(log: &mut [Entry], before: &[Entry], tuned: &[&[usize]], found: &[(usize, Breach)]) -> Vec<(usize, String)> {
+    let mut restored = Vec::new();
+    for (pair, slots) in tuned.iter().enumerate() {
+        let copper: HashSet<Kiid> = slots.iter().flat_map(|&slot| &log[slot].changes).filter_map(written).map(BoardTrack::uuid).collect();
+        let Some((_, breach)) = found.iter().find(|(at, breach)| slots.contains(at) || breach.items.iter().any(|item| copper.contains(item))) else { continue };
+        for &slot in *slots {
+            log[slot] = before[slot].clone();
+        }
+        restored.push((pair, breach.reason.clone()));
+    }
+    restored
 }

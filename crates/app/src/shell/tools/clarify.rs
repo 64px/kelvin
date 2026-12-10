@@ -190,7 +190,7 @@ pub fn highlight_scene(s: &mut State) {
     for (f, footprint) in board.footprints.iter().enumerate() {
         let Some((k, field)) = footprint.fields.iter().enumerate().find(|(_, field)| field.id == FieldId::Reference && field.text.base.visible) else { continue };
         let centre = field.text.base.pos;
-        s.canvases[super::super::BOARD].jump_to(([f64::from(centre.x), f64::from(centre.y)], 90.0 / 1_000_000.0));
+        s.canvases[super::super::BOARD].jump_to(([f64::from(centre.x), f64::from(centre.y)], 14.0 / 1_000_000.0));
         let accuracy = 3.0 * super::per_point(s);
         let on_a_stroke = (-40..=40).flat_map(|dx| (-10..=10).map(move |dy| centre + kelvin_engine::geom::V2::new(dx * 50_000, dy * 50_000))).find(|&at| {
             let under = super::board::under(s, at, accuracy);

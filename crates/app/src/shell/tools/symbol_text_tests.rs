@@ -15,6 +15,9 @@ fn texts(s: &State) -> Vec<(String, [i64; 2])> {
 fn a_symbol_text_follows_the_cursor_after_its_form_and_the_second_click_places_it_once() {
     let mut s = editor();
     s.open_library_symbol("Device:R".into(), true);
+    let canvas = &mut s.canvases[s.ui.view.canvas()];
+    canvas.set_viewport([800.0, 600.0]);
+    canvas.jump_to(([0.0, 0.0], 5e-4));
     let known = texts(&s);
     let before = known.len();
 

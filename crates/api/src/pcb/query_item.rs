@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/board_design_settings.cpp (GetBiggestClearanceValue) and pcbnew/board.cpp (GetMaxClearanceValue, FillItemMap): the item and clearance queries that the Python package pcbnew sends as KelvinQuery.
 
-use kelvin_engine::core::{DocId, Engine};
+use kelvin_engine::core::Engine;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::libeval::units::EdaUnits;
 use kelvin_engine::pcb::board::Board;
@@ -118,17 +118,17 @@ fn clearances(engine: &Engine, board: &Board, connectivity: &ConnectivityData) -
 }
 
 fn clearances_of(engine: &Engine, expr: &ExprBoard) -> Value {
-    let rules_path = engine.design().file(DocId::Board).with_extension("kicad_dru");
-    let (drc, _) = DrcEngine::new(expr, rules_path.is_file().then_some(rules_path.as_path()));
+    let rules = engine.design().rules_source();
+    let (drc, _) = DrcEngine::with_rules_text(expr, rules.text, &rules.name);
     json!({ "biggest": biggest_clearance_value(&drc, expr), "max": max_clearance_value(&drc, expr) })
 }
 
 fn own_clearance(engine: &Engine, board: &Board, connectivity: &ConnectivityData, arguments: &Arguments) -> Result<Value, ApiResponseStatus> {
     let item = item_of(board, arguments)?;
     let layer = PcbLayerId(arguments.integer("layer") as i32);
-    let rules_path = engine.design().file(DocId::Board).with_extension("kicad_dru");
+    let rules = engine.design().rules_source();
     Ok(with_expr(engine, board, connectivity, |expr| {
-        let (drc, _) = DrcEngine::new(expr, rules_path.is_file().then_some(rules_path.as_path()));
+        let (drc, _) = DrcEngine::with_rules_text(expr, rules.text, &rules.name);
         json!({ "value": drc.cached_own_clearance(expr, item, layer) })
     }))
 }

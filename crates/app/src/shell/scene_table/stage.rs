@@ -1,0 +1,227 @@
+use super::*;
+
+fn two_plugins(s: &mut State) {
+    let entry = |index: usize, name: &str| plugin_runner::Entry { index, name: name.to_owned(), category: String::new(), class_name: String::new(), description: String::new(), path: name.to_owned(), show_toolbar_button: true };
+    s.plugins.entries = vec![entry(0, "Round Tracks"), entry(1, "Nudge R1")];
+}
+
+pub fn set_image_width_60mm(s: &mut State, png: &[u8]) {
+    let header = kelvin_engine::drawing_sheet::PngHeader::read(png).expect("the reference image is a PNG");
+    let scale = 60_000_000.0 * f64::from(header.ppi) / (25_400_000.0 * f64::from(header.width));
+    let image = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| board.drawings.iter().rev().find_map(|drawing| match drawing {
+        kelvin_engine::pcb::item::Drawing::ReferenceImage(image) => Some(image.uuid),
+        _ => None,
+    }));
+    if let Some(id) = image {
+        s.engine_call(kelvin_engine::core::Call { command: "image.edit".into(), args: serde_json::json!({ "ids": [id.to_string()], "scale": scale }) });
+    }
+}
+
+pub fn plugins_menu(s: &mut State) {
+    s.set_view(View::Board);
+    two_plugins(s);
+    palette::menu::toggle_bar(s, None);
+    if let Some(menu) = s.palette.menu.as_mut() {
+        let tools = menu.rows.iter().position(|row| matches!(row, palette::menu::Row::Submenu { title, .. } if *title == "Tools"));
+        menu.open = tools;
+        if let Some(tools) = tools
+            && let Some(palette::menu::Row::Submenu { rows, .. }) = menu.rows.get(tools)
+        {
+            menu.open_sub = rows.iter().position(|row| matches!(row, palette::menu::Row::Submenu { title, .. } if *title == "External Plugins"));
+        }
+    }
+}
+
+pub fn plugins_toolbar(s: &mut State) {
+    s.set_view(View::Board);
+    s.ui.pcbnew.action_plugins = serde_json::json!([]);
+    two_plugins(s);
+    let file = std::env::temp_dir().join("kelvin-plugin-scene-icon.png");
+    let picture = image::RgbaImage::from_fn(24, 24, |x, y| if (x / 6 + y / 6) % 2 == 0 { image::Rgba([232, 120, 90, 255]) } else { image::Rgba([90, 140, 232, 255]) });
+    if picture.save(&file).is_ok() {
+        s.plugins.set_icons(vec![("Round Tracks".to_owned(), file.clone()), ("Nudge R1".to_owned(), file)]);
+    }
+}
+
+pub fn plugins_run(s: &mut State) {
+    s.set_view(View::Board);
+    s.ui.pcbnew.action_plugins = serde_json::json!([]);
+    two_plugins(s);
+    s.run_plugin(0);
+    for _ in 0..600 {
+        if s.take_plugin_run() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+pub fn dogbone_corners_no_slots(s: &mut State) {
+    dogbone_corners(s);
+    if let Some(form) = s.palette.form.as_mut() {
+        form.toggle("add_slots", false);
+    }
+    palette::form::check(s);
+}
+
+pub fn reference_image_carry(s: &mut State) {
+    s.ui.view = View::Board;
+    let (file, png) = reference_picture();
+    tools::draw_action(s, Action::DrawReferenceImage);
+    if let Some(form) = s.palette.form.as_mut() {
+        form.fill("file", &file);
+    }
+    palette::form::check(s);
+    palette::form::apply(s);
+    set_image_width_60mm(s, &png);
+    tools::moved(s, [720.0, 420.0], &mut Tx::default());
+}
+
+pub fn reference_image_point_editor(s: &mut State) {
+    s.set_view(View::Board);
+    let (file, png) = reference_picture();
+    s.engine_call(kelvin_engine::core::Call { command: "board.add_reference_image".into(), args: serde_json::json!({ "layer": "F.Fab", "at": [93_000_000, 52_000_000], "file": file }) });
+    let image = s.last_added.first().copied();
+    set_image_width_60mm(s, &png);
+    s.set_selection(image.into_iter().collect());
+}
+
+pub fn paste_image_carry(s: &mut State) {
+    s.ui.view = View::Board;
+    let (_, png) = reference_picture();
+    s.ui.pointer = Some([720.0, 420.0]);
+    s.paste_content("", Some(kelvin_engine::sch::items::base64_encode(&png)));
+    tools::moved(s, [720.0, 420.0], &mut Tx::default());
+    set_image_width_60mm(s, &png);
+}
+
+fn reference_picture() -> (String, Vec<u8>) {
+    let file = tools::gradient_png().expect("the reference picture is written");
+    let png = std::fs::read(&file).expect("the reference picture is read");
+    (file.to_string_lossy().into_owned(), png)
+}
+
+fn select_board_outline(s: &mut State) {
+    let ids = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).map(|(_, board)| board.drawings.iter().filter_map(|drawing| match drawing {
+        kelvin_engine::pcb::item::Drawing::Shape(shape) if shape.layer == kelvin_engine::pcb::layer::EDGE_CUTS => Some(shape.uuid),
+        _ => None,
+    }).collect()).unwrap_or_default();
+    s.set_selection(ids);
+}
+
+pub fn dogbone_corners(s: &mut State) {
+    select_board_outline(s);
+    fill_dialog(s, Action::Command("pcbnew.InteractiveEdit.dogboneCorners"), &[("radius", "0.4")], &[]);
+}
+
+pub fn pad_backdrill(s: &mut State) {
+    s.set_view(View::Board);
+    let pad = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| board.footprints.iter().flat_map(|footprint| footprint.pads.iter()).find(|pad| pad.attribute == kelvin_engine::pcb::pad::PadAttrib::Pth && pad.padstack.drill.shape != kelvin_engine::pcb::padstack::DrillShape::Oblong).map(|pad| pad.uuid));
+    s.set_selection(pad.into_iter().collect());
+    s.item_action(model::ItemAction::PadProperties);
+    if let Some(form) = s.palette.form.as_mut() {
+        let changed = form.dialog.map(|dialog| dialog.changed);
+        form.choose("backdrill", "both");
+        changed.map(|changed| changed(form, "backdrill"));
+        form.fill("top_backdrill_size", "1.4");
+        form.fill("bottom_backdrill_size", "1.3");
+        form.choose("top_post_machining", "counterbore");
+        form.fill("top_post_machining_size", "1.8");
+        form.fill("top_post_machining_depth", "0.3");
+    }
+    palette::form::check(s);
+}
+
+pub fn item_colors_own(s: &mut State) {
+    s.set_view(View::Schematic);
+    if s.override_item_colors() {
+        s.run(Action::ToggleOverrideItemColors);
+    }
+    crate::preferences::scenes::schematic_colors(s);
+}
+
+pub fn sheet_tool_wire(s: &mut State) {
+    s.ui.eeschema.drawing_line_mode = 1;
+    sheet_tool(s, tools::SheetDrawKind::Wire, &[(1_270_000, 1_016_000)], (2_286_000, 1_524_000), true);
+    tools::wire_zoom(s);
+    tools::sheet_draw_scene_cursor(s, (2_286_000, 1_524_000));
+    tools::refresh_sheet_draw(s);
+}
+
+pub fn sheet_tool_wire_45(s: &mut State) {
+    s.ui.eeschema.drawing_line_mode = 2;
+    sheet_tool(s, tools::SheetDrawKind::Wire, &[(1_270_000, 1_016_000)], (2_286_000, 1_524_000), true);
+    tools::wire_zoom(s);
+    tools::sheet_draw_scene_cursor(s, (2_286_000, 1_524_000));
+    tools::refresh_sheet_draw(s);
+}
+
+pub fn sheet_tool_wire_free(s: &mut State) {
+    s.ui.eeschema.drawing_line_mode = 0;
+    sheet_tool(s, tools::SheetDrawKind::Wire, &[(1_270_000, 1_016_000)], (2_286_000, 1_524_000), true);
+    tools::wire_zoom(s);
+    tools::sheet_draw_scene_cursor(s, (2_286_000, 1_524_000));
+    tools::refresh_sheet_draw(s);
+}
+
+pub fn gerber_moved(s: &mut State) {
+    if let Some(slot) = s.gerbview.roles().iter().find(|(_, role)| role.name == "F.Cu").map(|(slot, _)| *slot) {
+        s.activate_gerber_slot(slot);
+    }
+    s.run(Action::GerbMoveUp);
+}
+
+pub fn gerber_page_limits(s: &mut State) {
+    if s.gerbview_checked(Action::GerbBorderTitleBlock) == Some(true) {
+        s.run(Action::GerbBorderTitleBlock);
+    }
+    if s.gerbview_checked(Action::GerbPageLimits) != Some(true) {
+        s.run(Action::GerbPageLimits);
+    }
+    let page = kelvin_engine::drawing_sheet::PageInfo::standard(s.gerbview.page_size, false);
+    let corner = V2::new((page.width_mils * 25_400.0) as i32, (page.height_mils * 25_400.0) as i32);
+    let insets = s.panel_insets(View::Gerber);
+    s.canvases[GERBER].fit(V2::ZERO, corner, insets);
+}
+
+pub fn gerber_page_sheet(s: &mut State) {
+    if s.gerbview_checked(Action::GerbBorderTitleBlock) != Some(true) {
+        s.run(Action::GerbBorderTitleBlock);
+    }
+    if s.gerbview_checked(Action::GerbPageLimits) == Some(true) {
+        s.run(Action::GerbPageLimits);
+    }
+    s.run(Action::GerbZoomPage);
+}
+
+pub fn gerber_page_both(s: &mut State) {
+    if s.gerbview_checked(Action::GerbBorderTitleBlock) != Some(true) {
+        s.run(Action::GerbBorderTitleBlock);
+    }
+    if s.gerbview_checked(Action::GerbPageLimits) != Some(true) {
+        s.run(Action::GerbPageLimits);
+    }
+    s.run(Action::GerbZoomPage);
+}
+
+pub fn board_group_entered(s: &mut State) {
+    s.set_view(View::Board);
+    let mut ids = Vec::new();
+    for (y, width) in [(90_000_000_i64, 250_000_i64), (93_000_000, 400_000)] {
+        s.engine_call(Call { command: "board.add_track".into(), args: json!({ "layer": "F.Cu", "start": [150_000_000, y], "end": [160_000_000, y], "width": width }) });
+        ids.extend(std::mem::take(&mut s.last_added));
+    }
+    let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
+    s.engine_call(Call { command: "board_item.group".into(), args: json!({ "ids": ids }) });
+    let group = s.engine.as_ref().and_then(|engine| engine.design().pcb().groups.last().map(|group| group.uuid));
+    s.engine_call(Call { command: "board_group.set".into(), args: json!({ "id": group.map(|id| id.to_string()), "name": "Power stage" }) });
+    s.set_selection(group.into_iter().collect());
+    s.run(Action::GroupEnter);
+    s.zoom_to_selection(false);
+}
+
+pub fn language_german(s: &mut State) {
+    s.select_language(language::languages().find(|(_, label)| *label == "Deutsch").map_or(0, |(index, _)| index));
+    s.ui.palette_open = true;
+    s.ui.query = TextEdit::new("/Sprache");
+}

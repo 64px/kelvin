@@ -45,7 +45,7 @@ pub fn run(tally: &mut Tally, name: &str, copy: &Path, scratch: &Path) {
     let original = api.engine.design().board.as_ref().map(|(_, board)| write_board(board)).unwrap_or_default();
 
     let save_string = |document: &ct::DocumentSpecifier| request(&token, &cmd::SaveDocumentToString { document: Some(document.clone()) });
-    let response = api.handle(&save_string(&document));
+    let response = api.handle(1, &save_string(&document));
     let contents = ApiResponse::decode(response.as_slice())
         .ok()
         .and_then(|response| response.message)
@@ -64,12 +64,12 @@ pub fn run(tally: &mut Tally, name: &str, copy: &Path, scratch: &Path) {
         || "the text does not start with the board header".to_string(),
     );
     tally.check(name, "SaveDocumentToString (parses back to the same item counts)", reparsed.is_some() && reparsed == held, || format!("parsed {reparsed:?}, board {held:?}"));
-    let response = api.handle(&save_string(&other));
+    let response = api.handle(1, &save_string(&other));
     tally.response(name, "SaveDocumentToString (other board)", &response, &error(&token, ApiStatusCode::AsBadRequest, missing));
 
     let parse = |document: &ct::DocumentSpecifier| request(&token, &cmd::ParseAndCreateItemsFromString { document: Some(document.clone()), contents: "(footprint \"x\")".to_string() });
-    tally.response(name, "ParseAndCreateItemsFromString", &api.handle(&parse(&document)), &ok(&token, &cmd::CreateItemsResponse::default()));
-    tally.response(name, "ParseAndCreateItemsFromString (other board)", &api.handle(&parse(&other)), &error(&token, ApiStatusCode::AsBadRequest, missing));
+    tally.response(name, "ParseAndCreateItemsFromString", &api.handle(1, &parse(&document)), &ok(&token, &cmd::CreateItemsResponse::default()));
+    tally.response(name, "ParseAndCreateItemsFromString (other board)", &api.handle(1, &parse(&other)), &error(&token, ApiStatusCode::AsBadRequest, missing));
 
     let copies = scratch.join("copies");
     fs::create_dir_all(&copies).expect("the copy directory is created");
@@ -78,7 +78,7 @@ pub fn run(tally: &mut Tally, name: &str, copy: &Path, scratch: &Path) {
     };
     let target = copies.join("copy.kicad_pcb");
     let shown = |path: &Path| path.display().to_string();
-    let response = api.handle(&save_copy(&document, &shown(&target), None));
+    let response = api.handle(1, &save_copy(&document, &shown(&target), None));
     tally.response(name, "SaveCopyOfDocument", &response, &ok(&token, &()));
     let written = fs::read_to_string(&target).unwrap_or_default();
     tally.check(name, "SaveCopyOfDocument (board file, text mode: CRLF on Windows)", written.replace("\r\n", "\n") == original.replace("\r\n", "\n"), || "the copied board differs from the board".to_string());
@@ -115,24 +115,24 @@ pub fn run(tally: &mut Tally, name: &str, copy: &Path, scratch: &Path) {
         );
     }
     let exists = format!("save path '{}' exists and cannot be overwritten", shown(&target));
-    tally.response(name, "SaveCopyOfDocument (exists)", &api.handle(&save_copy(&document, &shown(&target), None)), &error(&token, ApiStatusCode::AsBadRequest, &exists));
+    tally.response(name, "SaveCopyOfDocument (exists)", &api.handle(1, &save_copy(&document, &shown(&target), None)), &error(&token, ApiStatusCode::AsBadRequest, &exists));
     let no_overwrite = Some(cmd::SaveOptions { overwrite: false, include_project: true });
-    tally.response(name, "SaveCopyOfDocument (exists, options)", &api.handle(&save_copy(&document, &shown(&target), no_overwrite)), &error(&token, ApiStatusCode::AsBadRequest, &exists));
+    tally.response(name, "SaveCopyOfDocument (exists, options)", &api.handle(1, &save_copy(&document, &shown(&target), no_overwrite)), &error(&token, ApiStatusCode::AsBadRequest, &exists));
     let overwrite = Some(cmd::SaveOptions { overwrite: true, include_project: false });
-    tally.response(name, "SaveCopyOfDocument (overwrite)", &api.handle(&save_copy(&document, &shown(&target), overwrite)), &ok(&token, &()));
+    tally.response(name, "SaveCopyOfDocument (overwrite)", &api.handle(1, &save_copy(&document, &shown(&target), overwrite)), &ok(&token, &()));
     let bare = copies.join("bare.kicad_pcb");
     let options = Some(cmd::SaveOptions { overwrite: false, include_project: false });
-    tally.response(name, "SaveCopyOfDocument (no project)", &api.handle(&save_copy(&document, &shown(&bare), options)), &ok(&token, &()));
+    tally.response(name, "SaveCopyOfDocument (no project)", &api.handle(1, &save_copy(&document, &shown(&bare), options)), &ok(&token, &()));
     tally.check(name, "SaveCopyOfDocument (no project file written)", !bare.with_extension("kicad_pro").exists(), || "a project file was written".to_string());
     let wrong_extension = copies.join("copy.txt");
     let message = format!("save path '{}' must have a kicad_pcb extension", shown(&wrong_extension));
-    tally.response(name, "SaveCopyOfDocument (extension)", &api.handle(&save_copy(&document, &shown(&wrong_extension), None)), &error(&token, ApiStatusCode::AsBadRequest, &message));
+    tally.response(name, "SaveCopyOfDocument (extension)", &api.handle(1, &save_copy(&document, &shown(&wrong_extension), None)), &error(&token, ApiStatusCode::AsBadRequest, &message));
     let nowhere = copies.join("no such directory").join("copy.kicad_pcb");
     let message = format!("save path '{}' could not be opened", shown(&nowhere));
-    tally.response(name, "SaveCopyOfDocument (no directory)", &api.handle(&save_copy(&document, &shown(&nowhere), None)), &error(&token, ApiStatusCode::AsBadRequest, &message));
-    tally.response(name, "SaveCopyOfDocument (other board)", &api.handle(&save_copy(&other, &shown(&target), None)), &error(&token, ApiStatusCode::AsBadRequest, missing));
+    tally.response(name, "SaveCopyOfDocument (no directory)", &api.handle(1, &save_copy(&document, &shown(&nowhere), None)), &error(&token, ApiStatusCode::AsBadRequest, &message));
+    tally.response(name, "SaveCopyOfDocument (other board)", &api.handle(1, &save_copy(&other, &shown(&target), None)), &error(&token, ApiStatusCode::AsBadRequest, missing));
     let relative = save_copy(&document, "relative.kicad_pcb", None);
-    tally.response(name, "SaveCopyOfDocument (relative path)", &api.handle(&relative), &ok(&token, &()));
+    tally.response(name, "SaveCopyOfDocument (relative path)", &api.handle(1, &relative), &ok(&token, &()));
     tally.check(name, "SaveCopyOfDocument (relative path is under the project)", scratch.join("relative.kicad_pcb").exists(), || "the copy is not beside the board".to_string());
 
     let inject = request(
@@ -145,7 +145,7 @@ pub fn run(tally: &mut Tally, name: &str, copy: &Path, scratch: &Path) {
             items: Vec::new(),
         },
     );
-    let answered = ApiResponse::decode(api.handle(&inject).as_slice())
+    let answered = ApiResponse::decode(api.handle(1, &inject).as_slice())
         .ok()
         .and_then(|response| response.message)
         .and_then(|any| kelvin_api::utils::unpack_any::<bc::InjectDrcErrorResponse>(&any))
@@ -158,7 +158,7 @@ pub fn run(tally: &mut Tally, name: &str, copy: &Path, scratch: &Path) {
         matches!((&answered, &stored), (Some(id), Some((stored_id, message, layer))) if id == stored_id && message == "api-compare marker" && *layer == kelvin_engine::settings::layer_ids::LAYER_DRC_WARNING),
         || format!("answered {answered:?}, stored {stored:?}"),
     );
-    tally.response(name, "InjectDrcError (other board)", &api.handle(&request(&token, &bc::InjectDrcError { board: Some(other.clone()), ..Default::default() })), &error(&token, ApiStatusCode::AsBadRequest, missing));
+    tally.response(name, "InjectDrcError (other board)", &api.handle(1, &request(&token, &bc::InjectDrcError { board: Some(other.clone()), ..Default::default() })), &error(&token, ApiStatusCode::AsBadRequest, missing));
 
     let shape = |api: &ApiServer| {
         api.engine.design().board.as_ref().map(|(_, board)| (board.design.grid_origin, board.tracks.len(), board.footprints.len(), board.zones.len(), board.drawings.len()))
@@ -169,21 +169,21 @@ pub fn run(tally: &mut Tally, name: &str, copy: &Path, scratch: &Path) {
         r#type: bc::BoardOriginType::BotGrid as i32,
         origin: Some(ct::Vector2 { x_nm: 7_000_000, y_nm: 8_000_000 }),
     };
-    tally.response(name, "SetBoardOrigin (before revert)", &api.handle(&request(&token, &origin)), &ok(&token, &()));
+    tally.response(name, "SetBoardOrigin (before revert)", &api.handle(1, &request(&token, &origin)), &ok(&token, &()));
     let revert = |document: &ct::DocumentSpecifier| request(&token, &cmd::RevertDocument { document: Some(document.clone()) });
-    tally.response(name, "RevertDocument (other board)", &api.handle(&revert(&other)), &error(&token, ApiStatusCode::AsBadRequest, missing));
-    tally.response(name, "RevertDocument", &api.handle(&revert(&document)), &ok(&token, &()));
+    tally.response(name, "RevertDocument (other board)", &api.handle(1, &revert(&other)), &error(&token, ApiStatusCode::AsBadRequest, missing));
+    tally.response(name, "RevertDocument", &api.handle(1, &revert(&document)), &ok(&token, &()));
     let after = shape(&api);
     tally.check(name, "RevertDocument (board is the file again)", after == before, || format!("the board is {after:?}, the file holds {before:?}"));
 
     let refill = |document: &ct::DocumentSpecifier, zones: Vec<ct::Kiid>| request(&token, &bc::RefillZones { board: Some(document.clone()), zones });
-    tally.response(name, "RefillZones (other board)", &api.handle(&refill(&other, Vec::new())), &error(&token, ApiStatusCode::AsBadRequest, missing));
+    tally.response(name, "RefillZones (other board)", &api.handle(1, &refill(&other, Vec::new())), &error(&token, ApiStatusCode::AsBadRequest, missing));
     let one = vec![ct::Kiid { value: Kiid::random().to_string() }];
-    tally.response(name, "RefillZones (some zones)", &api.handle(&refill(&document, one)), &error(&token, ApiStatusCode::AsUnimplemented, ""));
+    tally.response(name, "RefillZones (some zones)", &api.handle(1, &refill(&document, one)), &error(&token, ApiStatusCode::AsUnimplemented, ""));
     let zones = api.engine.design().board.as_ref().map_or(0, |(_, board)| board.zones.len());
     let zone_ids: std::collections::BTreeSet<Kiid> = api.engine.design().board.as_ref().map(|(_, board)| board.zones.iter().map(|zone| zone.uuid).collect()).unwrap_or_default();
     if zones <= 3 && zone_ids.len() == zones {
-        let response = api.handle(&refill(&document, Vec::new()));
+        let response = api.handle(1, &refill(&document, Vec::new()));
         let reused = ApiResponse::decode(response.as_slice()).ok().and_then(|response| response.status).is_some_and(|status| {
             status.status == ApiStatusCode::AsBadRequest as i32 && status.error_message.starts_with("calls[0] (zone.fill): id ") && status.error_message.ends_with(" is already in use")
         });

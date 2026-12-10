@@ -521,17 +521,14 @@ impl State {
         let monitor = self.background_jobs.clone();
         let job = monitor.create("Loading Gerber files");
         job.report("Reading the plot and drill files");
-        std::thread::Builder::new()
-            .name("kelvin-gerbers".into())
-            .spawn(move || {
-                let steps = read();
-                monitor.remove(&job);
-                let _ = send.send(steps);
-                if let Some(waker) = waker {
-                    waker();
-                }
-            })
-            .expect("the Gerber reading thread starts");
+        kelvin_engine::threads::run_on_thread_or_here("kelvin-gerbers", move || {
+            let steps = read();
+            monitor.remove(&job);
+            let _ = send.send(steps);
+            if let Some(waker) = waker {
+                waker();
+            }
+        });
         self.gerbview.loading = Some(receive);
     }
 

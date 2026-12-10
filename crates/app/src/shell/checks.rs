@@ -5,7 +5,7 @@ mod run;
 
 pub use edit::{CheckPick, pick};
 pub use panel::{dock_body, dock_header, overlay};
-pub use run::{Checker, Checks, Row, Section};
+pub use run::{Checker, Checks, Row, Section, erc_scene_finish, seed_erc_error};
 use inspect::Block;
 
 use rune::{Color, Cursor, Drag, El, Phase, ScrollSpec, col, el, row, spacer, text};
@@ -168,7 +168,10 @@ pub(super) fn inspection(s: &State, k: &Kit, c: &Colors) -> Option<El> {
 
 pub fn scene(s: &mut State, name: &str) {
     match name {
-        "not-run" => s.show_checker(Checker::Design),
+        "not-run" => {
+            s.show_checker(Checker::Design);
+            s.ui.checks_open = true;
+        }
         "sheet" => {
             s.set_view(super::View::Schematic);
             s.run(Action::RunErc);

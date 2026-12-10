@@ -713,6 +713,7 @@ pub use point_edit::corner_under_pointer;
 
 pub use point_edit::cycle_arc_edit_mode;
 
+pub use point_edit::gradient_png;
 pub use point_edit::sheet_scene as sheet_point_edit_scene;
 
 pub use point_edit::sheet_image_scene as sheet_image_point_edit_scene;
@@ -983,6 +984,7 @@ pub fn sheet_drawing_kind(s: &State) -> Option<SheetDrawKind> {
 }
 
 pub use sheet_draw::scene_sheet_form as sheet_form_scene;
+pub use sheet_draw::wire_zoom;
 
 pub fn sheet_draw_scene(s: &mut State, kind: SheetDrawKind, points: &[(i32, i32)], cursor: (i32, i32), anchored: bool) {
     let to = |&(x, y): &(i32, i32)| V2::new(x, y);
@@ -1362,10 +1364,8 @@ pub use smart_guides::scene as guides_scene;
 
 pub use smart_guides::gap_scene as gap_guides_scene;
 
-pub fn sheet_scene_at(s: &mut State, at: [f64; 2], points_per_mm: f64) {
-    s.set_view(View::Schematic);
-    s.canvases[super::SHEET].jump_to(([at[0] * 1e4, at[1] * 1e4], points_per_mm * 1e-4));
-}
+mod stage;
+pub use stage::sheet_scene_at;
 
 pub use size_card::scene as sizes_scene;
 

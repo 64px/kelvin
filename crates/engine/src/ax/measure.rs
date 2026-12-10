@@ -935,32 +935,22 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "oracle: needs KICAD_CLI"]
-    fn measure_matches_the_actual_kicad_drc_prints_for_two_close_tracks() {
-        let cli = std::env::var_os("KICAD_CLI").expect("KICAD_CLI names kicad-cli; this test runs only with --ignored where it is set");
-        let mut seed = Board::default();
-        *seed.tracks = vec![track(1, [10.0, 10.0], [20.0, 10.0], 0.25, 1), track(2, [10.0, 10.318], [20.0, 10.318], 0.25, 2)];
-        let (engine, dir) = opened("measure-oracle", seed);
-        let board_file = dir.join("b.kicad_pcb").to_string_lossy().into_owned();
-        let out_file = dir.join("drc.json");
-        let config = dir.join("kicad-config");
-        std::fs::create_dir_all(&config).unwrap();
-        let status = std::process::Command::new(&cli)
-            .args(["pcb", "drc", "--format", "json", "-o"])
-            .arg(&out_file)
-            .arg(&board_file)
-            .env("KICAD_CONFIG_HOME", &config)
-            .env("KICAD_CACHE_HOME", dir.join("kicad-cache"))
-            .status();
-        assert!(status.is_ok(), "kicad-cli runs");
-        let text = std::fs::read_to_string(&out_file).expect("the drc json");
-        let actual_at = text.find("actual ").expect("the drc prints an actual clearance");
-        let rest = &text[actual_at + "actual ".len()..];
-        let number: String = rest.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
-        let printed_nm = (number.parse::<f64>().expect("the printed actual") * 1e6).round() as i64;
-        let gap = engine.ax().measure(&Place::Name(uuid(1).to_string()), &Place::Name(uuid(2).to_string()), None).unwrap();
-        let measured_nm = (gap.gap_mm * 1e6).round() as i64;
-        assert!((measured_nm - printed_nm).abs() <= 1, "measured {measured_nm} nm, kicad prints {printed_nm} nm: {text}");
+    fn rotated_pads_measure_what_kicad_drc_prints_as_actual() {
+        let board = crate::pcb::parse_board(r#"(kicad_pcb (version 20260206) (generator "pcbnew") (generator_version "10.0") (general (thickness 1.6)) (paper "A4") (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+            (footprint "R" (layer "F.Cu") (uuid "00000040-0000-4000-8000-000000000040") (at 10 10 30)
+                (property "Reference" "R1" (at 0 -3 30) (layer "F.SilkS") (uuid "00000041-0000-4000-8000-000000000041") (effects (font (size 1 1))))
+                (pad "1" smd roundrect (at 0 0 30) (size 2 1) (layers "F.Cu") (roundrect_rratio 0.25) (net "NETA") (uuid "00000042-0000-4000-8000-000000000042")))
+            (footprint "C" (layer "F.Cu") (uuid "00000050-0000-4000-8000-000000000050") (at 20 10)
+                (property "Reference" "C1" (at 0 -3 0) (layer "F.SilkS") (uuid "00000051-0000-4000-8000-000000000051") (effects (font (size 1 1))))
+                (pad "1" smd oval (at 0 0 45) (size 2 1) (layers "F.Cu") (net "NETA") (uuid "00000052-0000-4000-8000-000000000052"))
+                (pad "2" smd circle (at 0.9 0.8) (size 1.2 1.2) (layers "F.Cu") (net "NETB") (uuid "00000053-0000-4000-8000-000000000053")))
+            (segment (start 9.91 11.18) (end 12.61 9.03) (width 0.25) (layer "F.Cu") (net "NETB") (uuid "00000044-0000-4000-8000-000000000044")))"#).expect("the board text");
+        let (engine, _dir) = opened("measure-kicad", board);
+        let actual_of_kicad_10 = [("R1.1", "00000044-0000-4000-8000-000000000044", 0.1335), ("C1.1", "C1.2", 0.1021)];
+        for (a, b, actual) in actual_of_kicad_10 {
+            let gap = engine.ax().measure(&Place::Name(a.to_owned()), &Place::Name(b.to_owned()), None).unwrap();
+            assert!((gap.gap_mm - actual).abs() < 0.0006, "{a} to {b}: kicad prints {actual}, measured {gap:?}");
+        }
     }
 }
 

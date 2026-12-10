@@ -4,8 +4,8 @@
 // domain, on the router of pcbnew/tools/generator_tool_pns_proxy.cpp.
 
 use std::collections::BTreeSet;
-use std::path::Path;
 
+use crate::core::design::RulesText;
 use crate::geom::corner_strategy::CornerStrategy;
 use crate::geom::seg::Seg;
 use crate::geom::shape::{Shape, ARC_LOW_DEF};
@@ -821,7 +821,7 @@ pub fn edit_points(generator: &Generator) -> [V2; 4] {
 pub fn regenerate(
     board: &Board,
     project: Option<&ProjectFile>,
-    rules_path: Option<&Path>,
+    rules: Option<&RulesText>,
     use_connected_track_width: bool,
     generator: &Generator,
     edit: PatternEdit,
@@ -833,7 +833,7 @@ pub fn regenerate(
         return Err("it tunes in the time domain, which the port does not tune".into());
     }
 
-    let mut tool = ToolBase::new(board, project, rules_path, |board, rules| {
+    let mut tool = ToolBase::new(board, project, rules, |board, rules| {
         Ok(KicadIface::new(board, rules, project, use_connected_track_width)?.into_generator(generator.uuid))
     })
     .map_err(|e| e.to_string())?;
@@ -864,13 +864,13 @@ pub fn regenerate(
 pub fn remove(
     board: &Board,
     project: Option<&ProjectFile>,
-    rules_path: Option<&Path>,
+    rules: Option<&RulesText>,
     use_connected_track_width: bool,
     generator: &Generator,
 ) -> Result<Vec<PatternChange>, String> {
     let pattern = PcbTuningPattern::new(generator);
 
-    let mut tool = ToolBase::new(board, project, rules_path, |board, rules| {
+    let mut tool = ToolBase::new(board, project, rules, |board, rules| {
         Ok(KicadIface::new(board, rules, project, use_connected_track_width)?.into_generator(generator.uuid))
     })
     .map_err(|e| e.to_string())?;
