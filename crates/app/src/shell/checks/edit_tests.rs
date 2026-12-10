@@ -184,6 +184,8 @@ fn kux_after_every_marker_path_the_shown_sheet_equals_a_sheet_built_new() {
     s.set_selection([symbol].into_iter().collect());
     s.run(Action::RunDrc);
     finish(&mut s);
+    s.set_view(View::Schematic);
+    s.catch_up_sheet_emphasis();
     check(&mut s, "DRC with a symbol selected");
     s.delete_board_markers();
     check(&mut s, "board markers deleted");
