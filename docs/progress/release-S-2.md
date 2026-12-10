@@ -14,7 +14,7 @@ Lane task id: `node:delegated-task:command%3Amcp%3Ac622d5d7-aa57-45f6-a204-753fd
 | S3b | Ember | lane started 22:58 | t3/S3b | |
 | S3e | Ember | reviewed, sent back once: quit and project close kill nothing, stale pids, UTF-8 reader | t3/S3e | |
 | S3f | Ember | lane started 22:58 | t3/S3f | |
-| S4a | Ember | lane started 22:58 | t3/S4a | |
+| S4a | Ember | done; reviewed 01:3x, accepted; next batch | t3/S4a | 1 |
 | S4c | Ember | lane started 22:58 | t3/S4c | |
 | S5a | Ember | lane started 22:58 | t3/S5a | |
 | S5b | Ember | done; reviewed 00:55, accepted with lead fixes below; next batch | t3/S5b | 1 |
@@ -61,6 +61,11 @@ S3a, the document each host operation can return:
 | `commands`, `help`, `selection`, `plugins`, `mark`, `release`, `rewind` | no design data | none |
 
 ## Open
+
+S4a review:
+- Fix at batch: `pcb_array.rs::options` keeps an unused `_commit` parameter.
+- Break in the batch the tests the lane never saw fail: huge table (drop the cell cap), length (cast), translate (flip the inside test), no-default (a bad default).
+- For the orchestrator: a 10,000-place array did not finish in 18 minutes (`reannotate_duplicates` is quadratic), so the package's cap does not keep the command answering. Position X/Y through item properties is still unchecked (S4b).
 
 S5b review (fix at batch 1):
 - `applying` only dims the fields; the package asks for disabled. Make them `inert()` while applying.
