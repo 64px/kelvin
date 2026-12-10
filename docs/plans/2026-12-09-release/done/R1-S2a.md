@@ -1,0 +1,19 @@
+# R1-S2a The router benchmark: whole board, partial sets, synthetic boards, and the ledger
+Lane: group R-2 lead thread   Model: Sonnet 5.5   Branch: int/R-2   Commits: 5db6e8bb2..dea16586d
+Files changed: 14, child.rs 374, router_bench.rs 340, ledger.rs 294, record.rs 190, strip.rs 123
+Steps done: 1-8, 11.   Steps not done: 9 (Ember lane of R1-S2c seeds the rows), 10 (baseline runs now on the PC; result goes in the batch message).
+Anchors that had moved or were gone: none that blocked; the app stack size was copied as 8 MB.
+Ran: cargo test -p xtask router_bench (seat-router) -> 6 harness tests passed.
+Ran: cargo build --profile perf -p xtask; route-bench whole --row ecc83 --determinism -> completion 1.0 (14 -> 0 open), 0.44 s, overclaim 0, file hash differs between two runs.
+Tests added: stripping_named_nets_removes_their_tracks_and_vias_zoned_or_not_and_keeps_the_rest (partial strip), seen failing: yes
+Tests added: completion_is_kicads_count_and_a_larger_claim_is_an_overclaim, seen failing: yes
+Tests added: failures_that_differ_only_in_their_numbers_and_names_share_a_bucket, seen failing: yes
+Tests added: a_row_that_was_green_and_is_red_fails_the_check, record_never_lowers_last_green, an_overclaim_makes_every_row_red, seen failing: yes
+Scenes rendered and judged: none (no app or render change)
+Deviations from the package: child.rs is one file more than named; stop and nudge rows run through `whole --set stop|nudge`.
+Deviations from the package: Step 10 runs on the Windows PC (owner's lead brief), not on a quiet Mac, so seconds are indicative; the PC also builds other seats.
+Deviations from the package: every_cell_of_the_spec_table_has_a_ledger_row belongs to step 9 and lands with the seeding.
+Deviations from the package: check --close also fails on an unmeasured row; vme.ddr4_24 has 22 nets; thor.bga32 uses J1.
+Unsure about: the stage columns and "red" for unmeasured rows (package asks Neon); first_copper_s before checkpoints is the first connection the job reports done.
+Unsure about: a PC run must stay attached to its SSH session: detached with nohup on the PC, later child processes die with 0xC0000142.
+Lead's verdict: built by the lead; accepted in batch 1 once the baseline matches the spec within tolerance

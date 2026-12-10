@@ -2,6 +2,20 @@
 # row_id is <row>.<metric>. check --stage B holds the stage_b value, else the stage_a value. last_green only ratchets forward.
 # stage_c holds targets that no release of stage A or B checks.
 # vme.byte0: /DDR4-PS.DQ0..DQ7 and DM0 (9 nets). vme.ddr4_24: 22 nets, not 24 as the spec says: DQ0..DQ15, DM0, DM1, DQS_P0, DQS_P1, DQS_N0, DQS_N1.
-# thor.bga32: the board has no footprint with pad_prop_bga, so J1 (the 699-pad module connector) stands in: the first 32 of its 146 differential-pair nets in net-name order, all /CSI/.
+# thor.bga32: the board has no footprint with pad_prop_bga, so J1 (the 699-pad module connector) stands in: the first 32 of its 146 differential-pair nets in net-name order, all under /CSI/:
+#   CAM0.CSI2_{CLK,D0,D1}+-, CAM0.CSI3_{D0,D1}+-, CAM1.CSI0_{CLK,D0,D1}+-, CAM1.CSI1_{D0,D1}+-, CAM2.CSI4_{CLK,D0,D1}+-, CAM2.CSI5_{D0,D1}+-, CAM3.CSI6_CLK+-.
 # first_copper_s is the time to the first connection that the job reports done, until R1-S3b's checkpoints exist.
+# Quality metrics (quality.designer and quality.result). Lengths are mm of copper on the saved and reopened board; arcs count at arc length.
+# hv_share: straight segments with dx == 0 or dy == 0 over total length. diag45_share: |dx| == |dy|. other_share: the rest, arcs included.
+# segment_count; bend_count: points per net and layer where the copper changes direction.
+# acute_junctions: points where segments of one net and layer leave at under 89 degrees, once per point; entry into a pad is not counted.
+# courtyard_diagonal_crossing_mm: length of segments that touch a courtyard and either have no pad on that part (45 degrees counts) or are not at a multiple of 45 degrees to the part.
+# courtyard_unrelated_segments, courtyard_off_angle_segments: segments caught by each of those two rules.
+# via_count, via_in_pad (via centre inside an SMD pad of any net), non_through_vias, length_mm, layer_mm. self_crossings: proper intersections, one net, one layer.
+# plane_gap_crossings: segments of unpoured nets beside a poured layer, sampled every 0.25 mm; one event per segment that starts in a gap, per entry into a gap, per change of pour net.
+# dfm_margin_median, dfm_margin_p10: per segment, gap to other-net tracks, vias and pads over the board minimum clearance (Default class clearance if 0), capped at 3.0.
+# tombstone: advisory findings of the thermal review (one per pour that joins one pad of small two-pad parts solidly). tombstone_new: result minus designer.
+# skew_mm: the worst pair's |P - N| with pad-to-die lengths. coupled_share: the lowest pair's coupled share by the router's own share_of, pitch = class pair width + gap.
+# bend_ratio, diag_cross_ratio, via_ratio, length_ratio: result over designer. detour_worst, detour_p95: per completed net, result length over designer length.
+# A target that the designer's own board fails is not a gate on that board (reported, never red).
 row_id	metric	op	today	stage_a	stage_b	designer	last_green	machine	stage_c
