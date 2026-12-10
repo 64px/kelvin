@@ -207,7 +207,8 @@ pub struct Checks {
     pub(super) saving: Vec<Receiver<super::edit::SavedReport>>,
     pub picked: Vec<u32>,
     pub problem: Option<Problem>,
-    ids: HashMap<(Checker, String), u32>,
+    ids: HashMap<(Checker, String, u32), u32>,
+    listed: [Vec<u32>; 2],
     next_id: u32,
 }
 
@@ -235,6 +236,7 @@ impl Default for Checks {
             picked: Vec::new(),
             problem: None,
             ids: HashMap::new(),
+            listed: Default::default(),
             next_id: 1,
         }
     }
@@ -242,33 +244,34 @@ impl Default for Checks {
 
 impl Checks {
     pub(in crate::shell) fn cleared(&self) -> Checks {
-        Checks { severities: self.severities, pages: self.pages, refill_zones: self.refill_zones, test_footprints: self.test_footprints, options_open: self.options_open, ..Checks::default() }
+        Checks { severities: self.severities, pages: self.pages, refill_zones: self.refill_zones, test_footprints: self.test_footprints, options_open: self.options_open, next_id: self.next_id, ..Checks::default() }
     }
 
-    fn id_of(&mut self, checker: Checker, key: &str) -> u32 {
-        if let Some(&id) = self.ids.get(&(checker, key.to_owned())) {
-            return id;
+    fn list_ids(&mut self, checker: Checker) {
+        let keys: Vec<&str> = match checker {
+            Checker::Electrical => self.erc.iter().flat_map(|f| f.markers.markers.iter().map(|m| m.node.key.as_str())).collect(),
+            Checker::Design => self.drc.iter().flat_map(|f| f.markers.markers.iter().map(|m| m.node.key.as_str())).collect(),
+        };
+        let mut seen: HashMap<&str, u32> = HashMap::new();
+        let mut listed = Vec::with_capacity(keys.len());
+        for key in keys {
+            let nth = seen.entry(key).or_insert(0);
+            let id = *self.ids.entry((checker, key.to_owned(), *nth)).or_insert_with(|| {
+                self.next_id += 1;
+                self.next_id - 1
+            });
+            *nth += 1;
+            listed.push(id);
         }
-        let id = self.next_id;
-        self.next_id += 1;
-        self.ids.insert((checker, key.to_owned()), id);
-        id
+        self.listed[checker.index()] = listed;
     }
 
     pub(super) fn id_at(&self, checker: Checker, index: usize) -> Option<u32> {
-        let key = match checker {
-            Checker::Electrical => self.erc.as_ref()?.markers.markers.get(index)?.node.key.clone(),
-            Checker::Design => self.drc.as_ref()?.markers.markers.get(index)?.node.key.clone(),
-        };
-        self.ids.get(&(checker, key)).copied()
+        self.listed[checker.index()].get(index).copied()
     }
 
     pub(super) fn index_of(&self, checker: Checker, id: u32) -> Option<usize> {
-        let key = self.ids.iter().find(|((held, _), held_id)| *held == checker && **held_id == id).map(|((_, key), _)| key.clone())?;
-        match checker {
-            Checker::Electrical => self.erc.as_ref()?.markers.markers.iter().position(|marker| marker.node.key == key),
-            Checker::Design => self.drc.as_ref()?.markers.markers.iter().position(|marker| marker.node.key == key),
-        }
+        self.listed[checker.index()].iter().position(|&held| held == id)
     }
 
     pub fn severities(&self) -> i32 {
@@ -639,7 +642,7 @@ impl State {
     pub(in crate::shell) fn forget_missing(&mut self) {
         let present: HashSet<u32> = self.doc.violations.iter().map(|v| v.id).collect();
         self.checks.picked.retain(|id| present.contains(id));
-        if self.checks.comment.as_ref().is_some_and(|comment| !present.contains(&comment.id)) {
+        if self.checks.comment.as_ref().is_some_and(|comment| self.checks.index_of(self.checks.shown, comment.id).is_none()) {
             self.checks.comment = None;
         }
         if self.ui.selected_violation.is_some_and(|id| !present.contains(&id)) {
@@ -649,13 +652,7 @@ impl State {
 
     pub(in crate::shell) fn sync_checks(&mut self) {
         let checker = self.checks.shown;
-        let keys: Vec<String> = match checker {
-            Checker::Electrical => self.checks.erc.iter().flat_map(|f| f.markers.markers.iter().map(|m| m.node.key.clone())).collect(),
-            Checker::Design => self.checks.drc.iter().flat_map(|f| f.markers.markers.iter().map(|m| m.node.key.clone())).collect(),
-        };
-        for key in &keys {
-            self.checks.id_of(checker, key);
-        }
+        self.checks.list_ids(checker);
         let checks = &self.checks;
         let severities = checks.severities();
         let shown = |node: &MarkerNode| node.severity & severities != 0;
@@ -663,13 +660,13 @@ impl State {
         match checks.shown {
             Checker::Electrical => {
                 for (i, m) in checks.erc.iter().flat_map(|f| f.markers.markers.iter().enumerate()).filter(|(_, m)| shown(&m.node)) {
-                    let id = checks.id_at(checker, i).expect("sync allocates the id of every marker");
+                    let id = checks.id_at(checker, i).expect("sync lists the id of every marker");
                     violations.push(violation(id, &m.node, m.code.title(), Place::Sheet(m.sheet.clone()), m.position, m.sheets.clone()));
                 }
             }
             Checker::Design => {
                 for (i, m) in checks.drc.iter().flat_map(|f| f.markers.markers.iter().enumerate()).filter(|(_, m)| shown(&m.node)) {
-                    let id = checks.id_at(checker, i).expect("sync allocates the id of every marker");
+                    let id = checks.id_at(checker, i).expect("sync lists the id of every marker");
                     violations.push(violation(id, &m.node, m.code.title(), Place::Board { marker: m.drawn() }, m.position, Vec::new()));
                 }
             }

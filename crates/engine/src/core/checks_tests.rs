@@ -335,6 +335,12 @@ fn an_exclusion_key_must_parse() {
     let trailing = format!("{:?}", engine.apply_batch(&[Call { command: "erc.exclude".to_string(), args: json!({ "marker": format!("{key}|garbage") }) }]).unwrap_err());
     assert!(trailing.contains("not a marker key"), "{trailing}");
     assert_eq!(engine.revision(), revision, "a rejected key changes nothing");
+    for (query, command) in [("erc.markers", "erc.exclude"), ("drc.markers", "drc.exclude")] {
+        let listed = engine.query(query, &json!({})).unwrap();
+        for key in listed["pages"].as_array().into_iter().flatten().flat_map(|page| page["markers"].as_array().into_iter().flatten()).filter_map(|marker| marker["key"].as_str()) {
+            engine.apply_batch(&[Call { command: command.to_string(), args: json!({ "marker": key }) }]).unwrap_or_else(|refused| panic!("{command} takes the listed key {key}: {refused:?}"));
+        }
+    }
     let _ = fs::remove_dir_all(&dir);
 }
 
