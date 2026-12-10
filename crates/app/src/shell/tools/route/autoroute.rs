@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use kelvin_engine::core::{Autorouted, Call};
-use kelvin_engine::core::job::Job;
+use kelvin_engine::core::job::{Job, Stop};
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use serde_json::{Value, json};
@@ -103,7 +103,11 @@ fn start(s: &mut State, selected: &[Kiid], shove: bool) {
 
 pub fn stop(s: &mut State) -> bool {
     let Some(run) = s.tools.autoroute_run.as_ref() else { return false };
-    run.job.cancel();
+    if run.job.stop() == Stop::Run {
+        run.job.cancel();
+    } else {
+        run.job.discard();
+    }
     true
 }
 
@@ -150,11 +154,13 @@ fn finished(s: &mut State, items: Vec<Kiid>, shove: bool) {
     let output = std::mem::take(&mut s.last_output);
     let routed = output["routed"].as_u64().unwrap_or(0);
     let failed: Vec<Value> = output["failed"].as_array().cloned().unwrap_or_default();
-    s.last_output = json!({ "routed": routed, "failed": failed });
+    let stopped = output["cancelled"].as_bool().unwrap_or(false);
+    let not_tried = output["not_tried_count"].as_u64().unwrap_or(0);
+    s.last_output = output;
     autoroute_card::report(s, routed, &failed);
     autoroute_card::offer_again(s, items, shove);
-    if output["cancelled"].as_bool().unwrap_or(false) {
-        s.toast("Autoroute", format!("Stopped: {routed} connections routed."), false);
+    if stopped {
+        s.toast("Autoroute", format!("Stopped: {routed} routed, {not_tried} not tried."), false);
         return;
     }
     if !failed.is_empty() {
