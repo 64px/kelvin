@@ -131,5 +131,5 @@ pub fn view(s: &State) -> Option<El> {
         .child(row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text(title).font(ty::LABEL_STRONG).color(c.ink)).child(spacer()))
         .child(el().h(1.0).mx(space::ROW_PAD).my(4.0).fill(c.rule))
         .children(rows);
-    Some(row().key("switcher3d-row").pin(Some(0.0), Some(space::TOOL_STRIP_TOP + 44.0), Some(0.0), None).justify_center().child(panel))
+    Some(row().key("switcher3d-row").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP), Some(0.0), None).justify_center().child(panel))
 }

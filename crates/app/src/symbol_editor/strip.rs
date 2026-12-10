@@ -6,8 +6,8 @@ use crate::shell::icons;
 use crate::shell::keymap::Action;
 use crate::shell::toolbar_config::ToolbarEditor;
 use crate::shell::view_strip;
-use crate::shell::{State, View};
-use crate::theme::{space, text as ty};
+use crate::shell::{State, View, frame};
+use crate::theme::text as ty;
 
 const BUTTON: f32 = 28.0;
 
@@ -59,5 +59,5 @@ pub fn strip(s: &State) -> Option<El> {
 }
 
 pub fn row_of(s: &State) -> Option<El> {
-    strip(s).map(|strip| row().key("sym-tools-row").pin(Some(0.0), Some(space::TOOL_STRIP_TOP), Some(0.0), None).justify_center().child(strip))
+    strip(s).map(|strip| row().key("sym-tools-row").pin(Some(0.0), Some(frame::STRIP_TOP), Some(0.0), None).justify_center().child(strip))
 }

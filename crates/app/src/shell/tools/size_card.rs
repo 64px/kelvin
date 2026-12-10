@@ -342,7 +342,7 @@ pub fn view(s: &State, card: &SizeCard) -> Option<El> {
         .child(list)
         .child(el().h(1.0).mx(space::ROW_PAD).my(4.0).fill(c.rule))
         .child(custom);
-    Some(row().key("size-card-row").pin(Some(0.0), Some(space::TOOL_STRIP_TOP + 44.0), Some(0.0), None).justify_center().child(panel))
+    Some(row().key("size-card-row").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP), Some(0.0), None).justify_center().child(panel))
 }
 
 pub fn scene(s: &mut State, kind: &str) {
