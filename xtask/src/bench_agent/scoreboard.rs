@@ -120,6 +120,18 @@ fn execute_at(args: &[&str], repo: &Path) -> Result<ExitCode, String> {
     }
 }
 
+pub(crate) fn check_file(root: &Path) -> Vec<String> {
+    let runs_dir = root.join("docs/ax/runs");
+    let out = root.join("docs/ax/scoreboard.md");
+    match load_runs(&runs_dir) {
+        Err(error) => vec![error],
+        Ok(runs) => match fs::read_to_string(&out) {
+            Err(error) => vec![format!("read {}: {error}", out.display())],
+            Ok(page) => check_against(&page, &runs),
+        },
+    }
+}
+
 pub(crate) fn execute(args: &[&str]) -> Result<ExitCode, String> {
     let repo = super::repo_top()?;
     execute_at(args, &repo)

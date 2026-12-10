@@ -14,12 +14,31 @@ cargo xtask bench-agent run <family> --arm kelvin --kelvin BIN --root DIR [--see
 cargo xtask bench-agent grade <run dir>
 cargo xtask bench-agent report --out FILE <label>=<root>...
 cargo xtask bench-agent suite --plan FILE [--root DIR] [--dry]
+cargo xtask bench-agent nightly [--kelvin BIN] [--model MODEL] [--root DIR] [--runs DIR] [--date DATE] [--budget USD] [--dry]
+cargo xtask bench-agent scoreboard [--check] [--runs DIR] [--out FILE]
 cargo xtask bench-agent claim --baseline kicad-skill --candidate kelvin <results>...
+cargo xtask agent-text [--update]
 ```
 
 A seed drawn from the operating system is used unless `--seed` is given, and it is written into the result. The same seed gives the same job. `--dry` does everything up to starting the agent and prints the command that would run.
 
 `make` writes `job.json` beside the work folder. For a review job it holds the injected defects. `run` writes it only after the agent has ended.
+
+## The nightly plan and the scoreboard
+
+`cargo xtask bench-agent nightly` is one fixed plan: the four families with three seeds each, the `kelvin` arm only, one worker at a time. The total budget defaults to 20 USD (`--budget` changes it; `--budget 0` runs nothing). The plan runs through the suite runner, so the suite's total cap and its resume from `run.json` files apply, and three runs in a row that fail the same way (the same setup error, the same grade error, or the same non-passing stop) end the night instead of spending the rest of the budget. `--dry` expands the plan, writes the lock file with the drawn seeds, and prints the first run's command without starting an agent.
+
+Seeds are fresh each night: they are drawn from the operating system when the night starts and written into the suite root's `plan.lock.json` and into the result file. A resumed night reuses the seeds in its lock file; a new night in a new root draws new ones.
+
+After the runs, `nightly` writes `docs/ax/runs/<date>.json`: the date, the Kelvin commit, the model, the arm, the budget and the spend, the seeds policy, and per family the seeds and one row per run (seed, pass, calls, shell calls, tool errors, cost). Against the median of the previous five nights per family, a pass-rate drop of 20 points or more, or a cost more than 50% above the median, appends one entry per family to `docs/progress/agent-regression.md`. No scheduler is created here; the command is run by whoever schedules it.
+
+`cargo xtask bench-agent scoreboard` writes the nightly section of `docs/ax/scoreboard.md` (between the `nightly scoreboard` markers) from `docs/ax/runs/*.json`: per family the last night, the last pass count, the median pass rate of the last five nights, and calls, shell calls, tool errors and cost for the last night, each row marked `unseen` (generated or sealed jobs) or `tuning set`. The bench-ax tables below keep their own markers and are untouched. `--check` fails when the file differs from the generated section; `cargo xtask agent-text` runs the same comparison.
+
+## The agent-text gate
+
+`cargo xtask agent-text` is a merge gate over the text an agent reads. Its collector in `xtask/src/agent_text.rs` is the one place that lists the sources: the instructions (the default surface's `do` instructions and the legacy `codemode` ones), the tool descriptions and schemas `crates/cli` serves on its default surface and the legacy surface (including `execute` and `plugin`), the search documents, the skill text, and `crates/plugins/kelvin.d.ts`. `xtask` may not depend on `crates/cli`, so the collector reads what that crate serves another way: it takes the render and search tools and all legacy tool descriptions and schemas from `kelvin-ax`, and reads `crates/cli/src/surface.rs` from the worktree (found with `git rev-parse --show-toplevel`) for the `open` and `do` descriptions and schemas, decoding the string literals and the `json!` schemas into values. It then builds the `tools/list` JSON exactly as the server does (`{"tools": [...]}` with name, description and inputSchema per tool, in `open`, `do`, `render`, `search` order) and serializes it with `serde_json`; the hash covers those served bytes plus the instructions bytes, never the source formatting of `surface.rs`.
+
+The gate fails when any collected text contains a denied name from `xtask/checks/agent-text-deny.txt` (parts, nets, footprints, files and command strings of the bench-ax tasks and the frozen jobs, matched on token boundaries, case-insensitively), when the SHA-256 of the served `tools/list` bytes followed by the instructions bytes differs from `xtask/checks/agent-text-hash.txt`, when no line of `docs/ax/text-changes.md` names the pinned hash, or when a byte ceiling is crossed (instructions over 7,000 B, the always-on sum over its pinned ceiling, or `tools/list` over its pinned ceiling, first set at the pinned size plus 5%). To change served text on purpose: edit the text, run `cargo xtask agent-text --update`, and add a one-line reason naming the new hash to `docs/ax/text-changes.md`, all in the same commit.
 
 ## Families
 

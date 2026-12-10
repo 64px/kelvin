@@ -5,6 +5,7 @@ mod alloc_count;
 static ALLOCATOR: alloc_count::Counting = alloc_count::Counting;
 mod action_audit;
 mod actions;
+mod agent_text;
 mod barcode;
 mod bench;
 mod bench_agent;
@@ -267,6 +268,7 @@ fn run() -> ExitCode {
         ["dead-pub"] => dead_pub::run(&[]),
         ["dup-fn"] => dup_fn::run(&[]),
         ["theme-check"] => theme_scan::run(&[]),
+        ["agent-text", rest @ ..] => agent_text::run(rest),
         ["package", rest @ ..] => package::run(rest),
         ["package-check", folder] => package::check(folder),
         ["kicad-cli-check"] => kicad_cli::check(),

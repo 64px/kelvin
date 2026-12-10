@@ -5,7 +5,7 @@ mod design;
 mod grade;
 mod plan;
 mod prng;
-mod scoreboard;
+pub(crate) mod scoreboard;
 mod report;
 mod review;
 mod route;
