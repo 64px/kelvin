@@ -568,6 +568,10 @@ pub struct State {
     Handed pub(crate) leaving: leaving::Leaving,
     Window pub(crate) updates: crate::update_notice::Updates,
     Window pub navlib: crate::navlib::Navlib,
+    Window window_title: Option<(String, bool, Option<PathBuf>)>,
+    Window window_handle: Option<rune::WindowHandle>,
+    Window frame_saved: Option<frame::SavedFrame>,
+    Window frame_saved_at: Option<f64>,
     Window adapter: u64,
     Window presses_seen: u64,
     Window pub background_jobs: kelvin_engine::background_jobs::BackgroundJobsMonitor,
@@ -871,6 +875,10 @@ impl State {
             presses_seen: 0,
             updates: Default::default(),
             navlib: crate::navlib::Navlib::default(),
+            window_title: None,
+            window_handle: None,
+            frame_saved: None,
+            frame_saved_at: None,
             pending: None,
             clipboard: None,
             pointer_warp: None,
@@ -3048,7 +3056,9 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     s.ui.now = now;
     if s.engine_running() {
         s.hand_shown_board_over();
-        return s.show_first_sheet();
+        let shown = s.show_first_sheet();
+        frame::sync_window(s, tx, now);
+        return shown;
     }
     let queued = s.next_step.is_some();
     if s.run_queued() {
@@ -3104,6 +3114,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     if toasts_expired || toasts_before != (s.ui.toasts.len(), s.ui.next_toast) || tools::autoroute_running(s) {
         tx.animated();
     }
+    frame::sync_window(s, tx, now);
     finished || opened || connected || copied || checked || versioned || asked || built || called || ticked || detailed || tooled || flashed || gerbers || toasts_expired || inspected
 }
 
