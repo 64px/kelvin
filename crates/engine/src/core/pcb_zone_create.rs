@@ -216,8 +216,19 @@ fn unique_priority(board: &Board) -> u32 {
     priority
 }
 
+fn settings_object(args: &Args) -> Result<Option<Value>, CommandError> {
+    match args.opt_json("settings") {
+        None | Some(Value::Null) => Ok(None),
+        Some(value @ Value::Object(_)) => Ok(Some(value.clone())),
+        Some(_) => Err(CommandError::argument(
+            "settings",
+            "an object is expected, such as {\"clearance\": 300000}; a string of JSON is not read".to_string(),
+        )),
+    }
+}
+
 fn place_in_footprint(commit: &mut Commit, args: &Args, document: &str) -> Result<(), CommandError> {
-    if args.opt_json("settings").is_some() {
+    if settings_object(args)?.is_some() {
         return Err(CommandError::argument("settings", "a rule area of a library footprint takes the defaults".to_string()));
     }
     let doc = super::footprint_edit::footprint_document(commit.design(), document)?;
@@ -240,6 +251,7 @@ fn place_zone(commit: &mut Commit, args: &Args, rule_area: bool) -> Result<(), C
     if rule_area && args.declares("document") && let Some(document) = args.opt_text("document") {
         return place_in_footprint(commit, args, document);
     }
+    let settings = settings_object(args)?;
     let layer = drawing_layer(commit, args)?;
     let outline = outline(args, "points")?;
     let board = commit.design().pcb();
@@ -254,8 +266,8 @@ fn place_zone(commit: &mut Commit, args: &Args, rule_area: bool) -> Result<(), C
     zone.outline = vec![outline];
     let id = zone.uuid;
     commit.add(DocId::Board, Item::Board(BoardItem::Zone(zone)))?;
-    let Some(Value::Object(settings)) = args.opt_json("settings") else { return Ok(()) };
-    let mut edit = settings.clone();
+    let Some(Value::Object(settings)) = settings else { return Ok(()) };
+    let mut edit = settings;
     edit.insert("selection".to_string(), json!([id.to_string()]));
     edit_zones(commit, &Args::parse(EDIT_ZONE.args, &Value::Object(edit))?, vec![id])
 }

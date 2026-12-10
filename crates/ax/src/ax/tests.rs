@@ -6,7 +6,61 @@ use kelvin_engine::core::Engine;
 use serde_json::{Map, Value, json};
 
 use super::shell::{COMMANDS, parse_flags};
-use super::{Format, Out, Syntax, Views, call};
+use super::{Format, Out, Syntax, Views, briefly, call};
+
+#[cfg(unix)]
+#[test]
+fn a_bad_flag_prints_on_stderr_and_exits_two() {
+    if std::env::var_os("KELVIN_AX18_CHILD").is_some() {
+        std::process::exit(super::shell::run(&["check".to_owned(), "--nope".to_owned()]));
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["a_bad_flag_prints_on_stderr_and_exits_two", "--nocapture", "--test-threads=1"])
+        .env("KELVIN_AX18_CHILD", "1")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stderr.contains("unknown flag --nope"), "{stderr}");
+    assert!(!stdout.contains("unknown flag"), "{stdout}");
+}
+
+#[test]
+fn check_with_fail_on_error_exits_one_on_a_board_with_errors() {
+    let dir = scratch("fail-on");
+    let board = dir.join("crossing.kicad_pcb");
+    std::fs::write(
+        &board,
+        r#"(kicad_pcb
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(general (thickness 1.6))
+	(paper "A4")
+	(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+	(net 0 "")
+	(net 1 "VCC")
+	(net 2 "GND")
+	(segment (start 100 100) (end 140 130) (width 0.25) (layer "F.Cu") (net 1) (uuid "aaaaaaaa-0000-4000-8000-0000000000b1"))
+	(segment (start 100 130) (end 140 100) (width 0.25) (layer "F.Cu") (net 2) (uuid "aaaaaaaa-0000-4000-8000-0000000000b2"))
+)
+"#,
+    )
+    .unwrap();
+    let path = board.to_string_lossy().into_owned();
+    assert_eq!(super::shell::run(&["check".to_owned(), "--project".to_owned(), path.clone()]), 0);
+    assert_eq!(super::shell::run(&["check".to_owned(), "--project".to_owned(), path, "--fail-on".to_owned(), "error".to_owned()]), 1);
+}
+
+#[test]
+fn undo_of_a_hundred_item_change_says_ninety_two_more() {
+    let listed: Vec<Value> = (0..20).map(|n| json!({ "change": "added", "item": format!("R{n}"), "kind": "footprint" })).collect();
+    let reply = json!({ "added": 100, "changed": 0, "removed": 0, "items": listed });
+    let shortened = briefly(&reply);
+    assert_eq!(shortened["items"].as_array().unwrap().len(), 8);
+    assert_eq!(shortened["items_more"], json!(92));
+}
 
 pub(crate) fn scratch(name: &str) -> PathBuf {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -96,7 +150,7 @@ impl Crawl {
         let hint = Hint { tool: leak(tool), why: "", args: args.as_object().expect("hint arguments are a map").iter().map(|(name, value)| (leak(name), value.clone())).collect() };
         let text = Out { format: Format::Toon, syntax: self.syntax }.call(&hint);
         let read = match self.syntax {
-            Syntax::Mcp => mcp_call(&text)?,
+            Syntax::Mcp | Syntax::Do => mcp_call(&text)?,
             Syntax::Shell => shell_call(&text)?,
         };
         if read.0 != tool || !same(&read.1, args) {
@@ -107,7 +161,7 @@ impl Crawl {
 }
 
 fn internal(tool: &str, args: &Value) -> Result<(String, Value), String> {
-    if tool != "execute" {
+    if tool != "execute" && !(tool == "do" && args.get("code").is_some()) {
         return Ok((tool.to_owned(), args.clone()));
     }
     let code = args["code"].as_str().ok_or("an execute hint holds code")?;
@@ -288,7 +342,7 @@ fn shell_call(text: &str) -> Result<(String, Value), String> {
 fn reads_back(syntax: Syntax, hint: Hint) -> (String, Value) {
     let text = Out { format: Format::Toon, syntax }.call(&hint);
     match syntax {
-        Syntax::Mcp => mcp_call(&text),
+        Syntax::Mcp | Syntax::Do => mcp_call(&text),
         Syntax::Shell => shell_call(&text),
     }
     .unwrap()
@@ -300,7 +354,7 @@ fn printed_calls_read_back_as_the_same_call() {
     for name in tricky {
         let hint = Hint::new("find", "").arg("near", name).arg("radius", 0.5).arg("fields", json!(["net", "id"])).arg("box", json!([1.5, -2, 3e-3, 4]));
         let args = json!({ "near": name, "radius": 0.5, "fields": ["net", "id"], "box": [1.5, -2, 3e-3, 4] });
-        for syntax in [Syntax::Mcp, Syntax::Shell] {
+        for syntax in [Syntax::Mcp, Syntax::Do, Syntax::Shell] {
             let (tool, read) = reads_back(syntax, hint.clone());
             let (tool, read) = internal(&tool, &read).unwrap();
             assert!(tool == "find" && same(&read, &args), "{syntax:?} {name}: {read}");
@@ -310,6 +364,51 @@ fn printed_calls_read_back_as_the_same_call() {
     assert_eq!((tool.as_str(), read), ("edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": ["U1"], "dx": 1 } }] })));
     let (tool, read) = reads_back(Syntax::Mcp, Hint::new("query", "").arg("name", "item.properties").arg("args", json!({ "id": "it's", "Sim.Device": "a\\b" })));
     assert_eq!(internal(&tool, &read).unwrap(), ("query".to_owned(), json!({ "name": "item.properties", "args": { "id": "it's", "Sim.Device": "a\\b" } })));
+}
+
+#[test]
+fn every_hint_of_the_default_surface_names_a_tool_of_the_default_surface() {
+    let project = copied("pic_programmer", "do-hints", |board| board);
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    let moved = json!([{ "command": "item.move", "args": { "ids": ["U1"], "dx": 1_000_000 } }]);
+    let missing_pin = json!([{ "command": "item.move", "args": { "ids": ["sch:U1.99"], "dx": 1_000_000 } }]);
+    let seeds = [
+        ("summary", json!({})),
+        ("summary", json!({ "of": "NOPE" })),
+        ("find", json!({ "kind": "net" })),
+        ("find", json!({ "near": "U1" })),
+        ("find", json!({ "kind": "zone", "ref": "U1" })),
+        ("check", json!({ "per_rule": 1 })),
+        ("check", json!({ "parts": ["U1"] })),
+        ("check", json!({ "erc": true, "per_rule": 1 })),
+        ("edit", json!({ "calls": missing_pin })),
+        ("edit", json!({ "preview": true, "calls": moved })),
+        ("edit", json!({ "calls": moved })),
+        ("undo", json!({})),
+        ("render", json!({ "violation": 999 })),
+        ("query", json!({ "name": "nope" })),
+    ];
+    let mut hints: Vec<(String, Value)> = Vec::new();
+    for (tool, mut args) in seeds {
+        args["format"] = json!("json");
+        let text = match call(Some(&mut engine), &mut views, &docs, tool, args, Syntax::Do) {
+            Ok(reply) => reply.text,
+            Err(error) => error,
+        };
+        let reply: Value = serde_json::from_str(&text).unwrap();
+        hints.extend(reply["next"].as_array().into_iter().flatten().map(|hint| (hint["tool"].as_str().unwrap().to_owned(), hint["args"].clone())));
+    }
+    let strays: Vec<&(String, Value)> = hints.iter().filter(|(tool, _)| !["open", "do", "render", "search"].contains(&tool.as_str())).collect();
+    assert!(strays.is_empty(), "{strays:?}");
+    let codes: std::collections::BTreeSet<&str> = hints.iter().filter(|(tool, _)| tool == "do").filter_map(|(_, args)| args["code"].as_str()).collect();
+    for start in ["return kelvin.find(", "return kelvin.drc.local(", "return kelvin.summary("] {
+        assert!(codes.iter().any(|code| code.starts_with(start)), "no hint starts with {start}: {codes:?}");
+    }
+    for code in codes {
+        let ran = kelvin_plugins::run(&mut engine, kelvin_plugins::Script::agent(code), kelvin_plugins::Mode::Preview);
+        assert!(ran.result.is_ok(), "{code}: {:?}", ran.result.err().map(|failure| failure.to_string()));
+    }
 }
 
 #[test]

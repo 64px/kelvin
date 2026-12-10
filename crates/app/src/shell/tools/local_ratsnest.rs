@@ -9,6 +9,7 @@ use crate::shell::{State, View};
 
 pub fn start(s: &mut State) {
     if matches!(s.ui.view, View::Board) {
+        super::end_active(s);
         s.tools.select.cancel();
         s.tools.active = Some(Active::LocalRatsnest);
     }

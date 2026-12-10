@@ -171,6 +171,8 @@ pub struct CheckedSave {
     pub revision: Option<u64>,
     #[serde(default)]
     pub project: Option<String>,
+    #[serde(default)]
+    pub uncovered: bool,
 }
 
 impl Engine {
@@ -219,7 +221,7 @@ impl Engine {
         if checked.revision != Some(self.revision()) {
             return Err("the design changed after it was checked".to_owned());
         }
-        if self.modified().iter().any(|doc| !matches!(doc, DocId::Board | DocId::Screen(_))) {
+        if !checked.uncovered && self.modified().iter().any(|doc| !matches!(doc, DocId::Board | DocId::Screen(_))) {
             return Err("the save would write a file that no check covers".to_owned());
         }
         let seen = self.ax_cache.0.seen.0.lock().unwrap_or_else(PoisonError::into_inner);

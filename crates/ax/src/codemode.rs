@@ -15,10 +15,10 @@ const SLOW: std::time::Duration = std::time::Duration::from_secs(1);
 pub const INSTRUCTIONS: &str = "Kelvin edits KiCad 10 designs: open, then execute (one script per job: read, change, check, return a short answer), then save.\n\
 In execute every kelvin.* call is synchronous and returns plain data (no await, .then or .catch). find kinds: part (a footprint), symbol, pad, net, track, via, zone. Names: R1, U3.14, +3V3, F.Cu. find, summary and drc take mm; apply and query whole nm or mm(1.27). Names in one apply are read before it runs: place in one apply, route in the next.\n\
 One call does each of these jobs (search \"name\" shows the arguments); do not write your own algorithm for them:\n\
-- place: board.place_footprint {footprint, near:\"U2.14\" (free spot) or at, reference, value, nets:{\"1\":\"VCC\"}, side:\"back\"}; route: board.route {from:\"C50.1\", to:\"U2.14\", net}; pair: board.route_diff_pair {from:\"J1:2\", to:\"U1:30\", gap}; then zone.fill\n\
+- place: board.place_footprint {footprint, near:\"U7.3\" (free spot) or at, reference, value, nets:{\"1\":\"SIG\"}, side:\"back\"}; route: board.route {from:\"R4.1\", to:\"U7.3\", net}; pair: board.route_diff_pair {from:\"J1:2\", to:\"U1:30\", gap}; then zone.fill\n\
 - stitching vias: board.stitch_vias {net, spacing, offset}; swap a footprint: board.exchange_footprints {mode:\"change\", match:\"reference\", pattern, footprint}\n\
 - schematic: schematic.annotate, wire.add, field.set; board from schematic: board.update_from_schematic; copy a channel: board.repeat_layout\n\
-- board-house package (Gerbers, drill, BOM, placement): kelvin.export.fab({house, folder}); check a change: kelvin.drc.local({parts:[\"C50\"]})";
+- board-house package (Gerbers, drill, BOM, placement): kelvin.export.fab({house, folder}); check a change: kelvin.drc.local({parts:[\"Q2\"]})";
 
 pub const EXECUTE: &str = "Runs JavaScript on the open design and returns what the script returns. \
 Do a whole task in one script: read, apply, check (.drc.local), return a short answer. kelvin.* calls are synchronous. \
@@ -26,7 +26,7 @@ API (`search` finds more): kelvin.find({kind, ref, value, net, layer, near, radi
 .drc(), .erc(), .footprints(\"R*\"), .footprint(ref), .pads(refs), .symbols(), .layers(), .items({kind, box}), .properties(id), .board.outline(), .board.zonesAt(points), \
 .apply(calls, {preview}), .query(name, args), .commands(words), .help(name); mm, toMm; a failure throws {error, cause, hint}. \
 find, summary and drc take mm or \"87.63mm\" (toMm(x) for a read). apply and query take names (U1, U1.3, id:<uuid>) and lengths as whole nm, mm(1.27) or \"1.27mm\". Reads give nm and ids. All changes of a run are one undo step; a throw changes nothing. \
-Limits: 5 s of script, 30 s in all. A result over 6 KB comes back with long lists cut.";
+Limits: 5 s of script, 120 s in all. A result over 6 KB comes back with long lists cut.";
 
 pub const PLUGIN: &str = "Plugins: a folder with kelvin-plugin.toml and a JS or Python script. list; scaffold {id} writes a working plugin; test {id or dir, params} runs it on a copy and gives errors, the DRC change and a picture; run applies it (one undo step); reload. \
 Python has no sandbox, also in test; a project's Python plugin runs only after the user runs `kelvin plugin trust DIR`.";
@@ -89,6 +89,12 @@ pub fn docs() -> Vec<Doc> {
     for (name, words) in SYNONYMS {
         if let Some(doc) = docs.iter_mut().find(|doc| doc.name == name) {
             doc.about.push_str(&format!("{} {words}.", crate::ax::KEYWORDS));
+        }
+    }
+    for (name, _, text) in kelvin_plugins::sugar::SUGAR {
+        if let Some(doc) = docs.iter_mut().find(|doc| doc.name == name) {
+            doc.about.push(' ');
+            doc.about.push_str(text);
         }
     }
     docs
@@ -366,6 +372,16 @@ mod tests {
         assert!(reply["result"].to_string().len() <= REPLY_RESULT_BYTES, "{text}");
         assert_eq!((&reply["result_bytes"], &reply["result"]["count"]), (&json!(bytes), &json!(40_000)));
         assert!(reply.get("result_start").is_none() && reply.get("ok").is_none(), "{text}");
+    }
+
+    #[test]
+    fn the_documented_limits_are_the_limits_of_the_sandbox() {
+        let limits = kelvin_plugins::Limits::agent();
+        let cpu = format!("{} s of script", limits.cpu.as_secs());
+        let wall = format!("{} s in all", limits.wall.as_secs());
+        assert!(super::EXECUTE.contains(&cpu) && super::EXECUTE.contains(&wall), "{}", super::EXECUTE);
+        let types = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../plugins/kelvin.d.ts")).unwrap();
+        assert!(types.contains(&cpu) && types.contains(&wall), "{types}");
     }
 
     #[test]

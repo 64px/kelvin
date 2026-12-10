@@ -7,6 +7,7 @@ mod action_audit;
 mod actions;
 mod barcode;
 mod bench;
+mod bench_agent;
 mod bench_ax;
 
 #[global_allocator]
@@ -205,6 +206,7 @@ fn run() -> ExitCode {
         ["sch-scene-compare", filter @ ..] => sch_scene::compare(filter.first().copied()),
         ["frame-times", rest @ ..] => frame_times::run(rest),
         ["bench-app", rest @ ..] => bench_app::run(rest),
+        ["bench-agent", rest @ ..] => bench_agent::run(rest),
         ["bench-ax", rest @ ..] => bench_ax::run(rest),
         ["bench", rest @ ..] => bench::run(rest),
         ["bench-phases", rest @ ..] => bench::phases(rest),

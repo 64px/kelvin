@@ -69,7 +69,7 @@ interface ItemChange { document: string; id: string; kind: string }
 interface Diff { added: ItemChange[]; removed: ItemChange[]; modified: ItemChange[] }
 interface Applied { revision: number; description: string; diff: Diff; output?: any[] }
 
-interface Violation { rule: string; severity: "error" | "warning"; text: string; items: { id: string; text: string }[] }
+interface Violation { n?: number; rule: string; severity: "error" | "warning"; text: string; items: { id: string; text: string }[] }
 interface Report { errors: number; warnings: number; exclusions: number; rules: { rule: string; severity: "error" | "warning"; count: number }[]; violations: Violation[]; unconnected: Violation[]; parity: Violation[] }
 
 interface Polygon { outline: [number, number][]; holes: [number, number][][] }
@@ -88,8 +88,8 @@ type Row = Record<string, string | number | boolean>;
  * in a preview. Paths are relative to the project folder, and a link must not lead out of it. No output replaces a KiCad design or library file. A run that writes files lists them in its reply.
  */
 interface KelvinExport {
-  /** Gerbers, drill files, zip, BOM, placement file, preflight sheet (with a 3D view) and report for a board house: "jlcpcb", "pcbway" or "oshpark". */
-  fab(options: { house: string; smd_only?: boolean; drc?: boolean; refill?: boolean; view3d?: boolean; folder?: string }): { house: string; folder: string; files: string[]; bom_lines: number; placements: number; passed: number; warnings: number; failed: number; problems: { level: "warn" | "fail"; check: string; detail: string }[] };
+  /** Gerbers, drill files, zip, BOM, placement file, preflight sheet (with a 3D view) and report for a board house: "jlcpcb", "pcbway" or "oshpark". Same call as kelvin.fab; with house "kicad" it writes the plain KiCad package instead. */
+  fab(options: { house: string; smd_only?: boolean; drc?: boolean; refill?: boolean; view3d?: boolean; folder?: string }): { house: string; folder: string; files: { path: string; bytes: number }[]; files_more?: number; bom_lines: number; placements: number; passed: number; warnings: number; failed: number; problems: { level: "warn" | "fail"; check: string; detail: string }[]; ready: boolean; preflight: { check: string; status: string; detail: string }[]; next: string[]; would_write?: string };
   /** One offline HTML assembly view with its BOM. */
   ibom(options?: { file?: string; tracks?: boolean }): { file: string; bytes: number; parts: number; bom_lines: number };
   /** A binary glTF (.glb) or a .pcb3d archive of the board. */
@@ -187,7 +187,10 @@ declare namespace kelvin {
    * With preview the diff is returned and nothing changes.
    * apply("item.move", {ids: [id], dx: mm(1)}) is short for one call.
    * Arguments are read as in the edit tool: ids or names (U1, U1.3, id:<uuid>), lengths as whole nanometres or with a unit ("10mil").
-   * board.route takes pad names for from and to: {from: "C50.1", to: "U2.14"}.
+   * board.route takes pad names for from and to: {from: "R4.1", to: "U7.3"}.
+   * board.add_track also takes net, checked against the net at its start.
+   * board.route also takes waypoints [[x,y],...] in nm, laid as straight segments with no router.
+   * symbol.assign_footprints also takes assignments as a map {"R1": "Lib:Name"}.
    */
   function apply(calls: Call | Call[], options?: { preview?: boolean }): Applied;
   function apply(command: string, args: object, options?: { preview?: boolean }): Applied;
@@ -248,6 +251,14 @@ declare namespace kelvin {
     plan(options?: KelvinPanelOptions): { panel: [number, number, number, number]; size: [number, number]; boards: { source: number; rings: [number, number][][]; box: [number, number, number, number] }[]; rails: [number, number, number, number][]; tabs: { box: [number, number, number, number]; bites: [number, number][] }[]; material: [number, number][][]; scores: [number, number][][]; fiducials: [number, number][]; tooling: [number, number][]; biteDrill: number; toolingDrill: number; problems: { level: "error" | "warn"; text: string; at?: [number, number] }[] };
     write(options: KelvinPanelOptions): { board: string; files: string[]; size: [number, number]; notes: string[]; dropped: string[]; drc?: { panel: number; inherited: number; new: number; added: { title: string; count: number; example: string }[]; lost: number; missing: { title: string; count: number; example: string }[] }; problems: { level: "error" | "warn"; text: string; at?: [number, number] }[] };
   };
+
+  /**
+   * Writes a fab package into folder (default "fab") and returns its files and a preflight verdict: ready is true only when no preflight row failed.
+   * The default house "kicad" writes plain KiCad files: Gerbers with a job file, Excellon PTH and NPTH drill files, bom.csv and cpl.csv.
+   * A board house ("jlcpcb", "pcbway", "oshpark") writes that house's bundle instead, as kelvin.export.fab does.
+   * Example: kelvin.fab({folder: "fab"}) for the plain package on the open board; layers names the Gerber layers for the plain package.
+   */
+  function fab(options?: { house?: "kicad" | "jlcpcb" | "pcbway" | "oshpark"; folder?: string; layers?: string[]; refill?: boolean; drc?: boolean; smd_only?: boolean }): { house: string; folder: string; files: { path: string; bytes: number }[]; files_more?: number; ready: boolean; preflight: { check: string; status: string; detail: string }[]; next: string[]; would_write?: string };
 
   function log(...values: any[]): void;
 }

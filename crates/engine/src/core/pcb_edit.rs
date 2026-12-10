@@ -481,7 +481,7 @@ fn item_move_exact(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
         for &member in &members {
             modify_board(commit, member, |item| pcb_item::move_item(item, translation))?;
         }
-        let centre = if anchor == "item" { position(commit.design(), id)? } else { centre };
+        let centre = if angle.0 == 0.0 { centre } else if anchor == "item" { position(commit.design(), id)? } else { centre };
         for member in members {
             if pcb_transform::refusal(&board_item(commit, member)?, Some(angle)).is_none() {
                 modify_board(commit, member, |item| pcb_transform::rotate_item(item, centre, angle, max_error))?;

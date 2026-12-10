@@ -1,0 +1,145 @@
+# Agent benchmark on unseen jobs
+
+`cargo xtask bench-agent` makes a job from a seed, runs one agent on it and grades the saved files with `kicad-cli`. Kelvin never grades its own work.
+
+Tasks 1 to 12 of `cargo xtask bench-ax` are the tuning set. Their text and solutions have been in this repository since 2026-12-04, and three engine verbs were added for tasks 9 to 12. `bench-ax` stays as the cheap regression run for engine behaviour. It makes no claim about agents.
+
+## Commands
+
+```
+cargo xtask bench-agent list
+cargo xtask bench-agent list-arms
+cargo xtask bench-agent make <family> [--seed N] [--variant frozen] <dir>
+cargo xtask bench-agent run <family> --arm kelvin --kelvin BIN --root DIR [--seed N] [--model MODEL] [--dry]
+cargo xtask bench-agent grade <run dir>
+cargo xtask bench-agent report --out FILE <label>=<root>...
+cargo xtask bench-agent suite --plan FILE [--root DIR] [--dry]
+cargo xtask bench-agent claim --baseline kicad-skill --candidate kelvin <results>...
+```
+
+A seed drawn from the operating system is used unless `--seed` is given, and it is written into the result. The same seed gives the same job. `--dry` does everything up to starting the agent and prints the command that would run.
+
+`make` writes `job.json` beside the work folder. For a review job it holds the injected defects. `run` writes it only after the agent has ended.
+
+## Families
+
+| Family | The job | Graded on |
+| --- | --- | --- |
+| `design` | a board from a drawn specification: module, power input, regulator, sensors, LEDs, buttons, header, layers, size, holes | the netlist (parts and connections), board size, copper layers, holes, fab files, DRC and ERC |
+| `route` | one of 8 corpus boards with all routing, its multi-pad nets or one net class removed | DRC with no new error, no unconnected item, footprints unmoved, schematic unchanged |
+| `review` | one of 6 corpus boards with 100 parts or more, with 4 to 6 planted defects | design files unchanged, `review.md` written, half of the planted defects named in `findings.json`; recall and precision are recorded |
+| `change` | a second session on a finished design job: put the power input on the left edge with the LED or header beside it | DRC and ERC, and the two positions |
+
+`--variant frozen` runs the three jobs of 2026-12-09 (design `sensor-node`, route `pic_programmer`, review `cm5_minima`) with their prompts verbatim, from `xtask/src/bench_agent/frozen/`.
+
+For route and review jobs the DRC and ERC are compared with the board before the agent started (route) or the untouched corpus board (review), because most corpus boards carry errors of their own. A finding is matched to a planted defect when it names one of its parts or nets, or points within 3 mm of it, and uses a word of the defect's kind. A finding that matches nothing planted but sits on a violation of the untouched board is not scored.
+
+A planted defect is not always a DRC violation: a narrow track on a board with a low minimum width, for example, is only visible to a reader.
+
+## The grading environment
+
+The grader gives `kicad-cli` a settings folder of its own with KiCad's stock global library tables. Without them every library reference is a warning. Measured on 2026-12-09 with KiCad 10.0.7 on an untouched copy of `pic_programmer`:
+
+| Settings folder | DRC `lib_footprint_issues` | ERC `footprint_link_issues` |
+| --- | --- | --- |
+| no global tables | 41 | 44 |
+| stock global tables | 0 | 0 |
+
+The 41 and 56 library warnings of the audit of 2026-12-09 came from the grading environment. Kelvin's own checks gave the same counts as `kicad-cli` under both settings folders (package A2b, finding AXT-13), so there is no fault in Kelvin's checks.
+
+## What is held out
+
+`generated` and `sealed` jobs rank. `frozen` jobs and `bench-ax` are printed under "tuning numbers". The generators are in this repository, so a tuner can read them: a generated job is unseen, not secret.
+
+A sealed pool is a folder outside the repository with one `*.json` file per job:
+
+```json
+{"family": "route", "name": "my_board", "project": "my_board", "prompt": "...", "expect": {"route": {"nets": [], "track_mm": 0, "vias": 0}}}
+```
+
+`project` is a folder relative to the pool, or `null`. `--sealed DIR` picks one job of the family by the seed. No sealed pool exists yet, and the report says so.
+
+## Cost
+
+Estimated from the three real jobs of 2026-12-09 on Sonnet 5.5, not measured with this suite: `design` about 1.9 USD, `route` about 0.5, `review` about 2.0, `change` about 0.4. Four families with three seeds are 12 runs, about 15 USD for one arm.
+
+## Limits
+
+- The agent is told to work only inside its folder. Nothing stops it from reading the corpus.
+- The `route` family measures the router; it does not rank pair routing.
+
+## Arms
+
+Seven arms run the same job on the same model with the same limits. `list-arms` prints, for each arm, the exact prompt tail it receives, the tool list, the skill (path and byte size) and the MCP servers, so a reviewer can read them side by side.
+
+Equal footing, for every arm: the prompt is the job text, then one sentence naming the tools, then the closing sentence. The tool sentence has the same shape everywhere ("Your tools: ... KiCad's stock libraries are in ...") and the sentences differ in length by less than 20 %. The built-in tools are `Bash,Read,Write,Edit,Glob,Grep` on every arm, plus `Skill` only where a skill is installed. `--max-budget-usd` is 6 on every arm (the suite plan sets it per run), the wall limit is 1,800 s, auto-memory is off, and no arm gets a hint about the job.
+
+| Arm | Surface | Skill | MCP servers | Host |
+| --- | --- | --- | --- | --- |
+| `kelvin` | the Kelvin MCP tools and the `kelvin` shell command | installed by `kelvin ax setup --install claude-code` | `kelvin` | any |
+| `kelvin-bare` | the same MCP tools, server started with `KELVIN_MCP_INSTRUCTIONS=none` | none | `kelvin` | any |
+| `kelvin-cli` | the `kelvin` shell commands only (there is no CLI edit verb; this arm measures that) | the shell flavour installed by `kelvin ax setup` | none | any |
+| `kicad-bare` | `kicad-cli` and KiCad's Python (`kipython`), files edited directly | none | none | any |
+| `kicad-skill` | `kicad-bare` plus the skill in `xtask/src/bench_agent/arms/kicad-skill/` | that folder | none | any |
+| `kicad-mcp` | `kicad-bare` plus a public KiCad MCP server, pinned | none | the pinned server below | any |
+| `kicad-ipc` | a running KiCad board editor through `kipy`, plus `kicad-cli` | the `kicad-skill` and `kicad-ipc` folders (the skill plus a note on kipy) | none | Mac mini, manual |
+
+`kicad` stays valid as an alias of `kicad-bare`, so `bench-ax` runs unchanged. The `kelvin-bare` ablation uses the `KELVIN_MCP_INSTRUCTIONS=none` switch in `crates/cli/src/session.rs`, which empties the server instructions; it measures what the always-on text buys.
+
+The model comes from `--model` on `run` and the `model` field of a suite plan; the default is Sonnet 5.5. A release comparison runs Sonnet 5.5 as the headline, Haiku 5.5 as a description-quality canary (`kelvin` and `kelvin-bare` only), and the strongest model the account has. A second client (Codex) is not part of this suite; a second adapter needs its own MCP config file, its headless flag, and a transcript parser that produces the same `run.json` fields. `BENCH_AX_CLAUDE` stays the seam for the client program.
+
+### The public KiCad MCP server
+
+Pinned: `oaslananka/kicad-mcp-pro` at `1266eb8eb33e68a60c88262eae9b1a3d3495de61`, profile `build` with write mode: 18 tools, 30,111 bytes of `tools/list` measured on 2026-12-09. It is installed once into a private virtualenv and never into a global environment:
+
+```sh
+git clone https://github.com/oaslananka/kicad-mcp-pro <src> && git -C <src> checkout 1266eb8eb33e68a60c88262eae9b1a3d3495de61
+python3 -m venv ~/kelvin-build/tmp-seat-mac/kicad-mcp/1266eb8eb33e68a60c88262eae9b1a3d3495de61
+~/kelvin-build/tmp-seat-mac/kicad-mcp/1266eb8eb33e68a60c88262eae9b1a3d3495de61/bin/pip install <src>
+```
+
+`arms()` looks for the server there, or under `$KELVIN_KICAD_MCP_HOME` (the venv folder). Each `run.json` of this arm records the server name, SHA, profile, tool count and `tools/list` byte size under `kicad_mcp`. The server starts through the private KiCad config wrappers, so it never touches the user's KiCad settings. If the executable is missing, the arm refuses to start instead of silently running as `kicad-bare`.
+
+Candidates considered on 2026-12-09 (stars, last commit): `mixelpixx/KiCAD-MCP-Server` (3,860 stars, 2026-12-06) — could not run: its server is Node (`dist/index.js`) with a Python worker, outside the Python-venv rule for this arm, so it was not installed. `lamaalrajih/kicad-mcp` (541 stars, last commit 2025-10-17, more than 12 months before the search) — not taken, by the recency rule. `oaslananka/kicad-mcp-pro` (292 stars, active) — taken, above.
+
+### The IPC arm
+
+`kicad-ipc` needs a GUI session: the board editor must be running on the Mac mini with its IPC API server enabled and the job's board open. `bench-agent run --arm kicad-ipc --dry` prints the claude command and writes `ipc-launch.txt` in the run folder with the manual steps; a real run refuses and leaves those steps. The arm stays manual until the GUI can be driven unattended; the report must say so when it is used.
+
+Families: `route`, `review` and `change` (board only). On `design` the arm is not applicable: KiCad 10.0.x exposes schematic types over IPC (`kiapi.schematic.types` in this repository's port of the API, `crates/api/src/lib.rs`) but no schematic commands module was found in the installed surface, so schematic editing over IPC is treated as unavailable until it is shown. Every run records the KiCad version in `run.json` (`kicad_version`); the claim refuses to compare runs of different KiCad versions. The version on the mini was not verified by this lane and must be checked there (`kicad-cli version`) before a comparison; the harness on the MacBook recorded 10.0.7 on 2026-12-09.
+
+## Running it unattended
+
+`cargo xtask bench-agent suite --plan plan.json --root DIR` expands a JSON plan (no TOML dependency; the sealed pool is JSON for the same reason) into runs `(arm, family, seed, repeat)`, runs them with a worker pool, grades each one, and writes `report.md`, `regression.md`, `baseline.json`, `suite.log` and `plan.lock.json` in the root. Results live outside the repository: the default root is `~/kelvin-build/bench-agent/<date>/` on a Mac and `C:/kelvin-build/bench-agent/<date>/` on the PC.
+
+Plan fields: `arms`, `families`, `jobs_per_family`, `repeats` (default 1), `model`, `max_run_usd` (default 6), `max_total_usd` (required, no default), `timeout_s` (default 1,800), `concurrency` (default 2), `baseline` (path of a stored `baseline.json`), `kelvin` (the binary for the Kelvin arms), `variant`, `sealed` (the sealed pool folder), `change_from` (the root holding finished design runs).
+
+Behaviour: seeds for generated jobs are drawn from the operating system once (design seeds first, whatever the plan order) and written to `plan.lock.json`, so every arm gets the same jobs and a restart gets the same ones; a resumed root whose lock file differs from the plan in arms, families, jobs per family or repeats is an error, not a silent reuse. The `change` family reuses the `design` seeds and runs in a second phase, after every other family has finished; its source is the design run with the same seed under `change_from` — name the suite root itself there to chain design runs made by the same suite. A run whose `run.json` exists is skipped and its cost counts against the total; a folder left by a killed run (no `run.json`) has its `work/`, `seed/`, `client/` and `bin/` cleared before it is reused. Each finished run's cost is added to the total; when the total passes `max_total_usd` no new run starts and `suite.log` says so. If grading fails after the agent ran, the record keeps its real cost with grade null and a `grade_error` message, and `work/` and `seed/` stay for regrading (`bench-agent grade <run dir>`); only a failure to start the agent at all is a `setup_error`. After grading, a run folder keeps its `run.json`, `job.json` and prompt; `work/`, `seed/` and the scratch folders are deleted, and the transcript is kept only for failed runs. Design runs keep `work/` and `seed/` until their change runs have finished, then the same cleanup runs — and not at all when runs remain after a cap stop, so a resume can still run the change jobs.
+
+Exit codes: 0 done, no regression; 1 regression (the `kelvin` arm's finished-and-clean rate fell more than 10 points below the stored baseline, or its median cost-weighted tokens rose more than 25 %); 2 runner error (a bad plan, a lock file that differs from the plan in arms, families, jobs per family or repeats, or a suite where every record is a setup error); 3 stopped by the total cap. Every suite writes its own `baseline.json` (the kelvin summary of that run) for the next comparison to store.
+
+For sealed jobs the transcript goes to `<root>/private/<arm>/<run>/` and only `run.json` (numbers, no text) also lands in `<root>/results/<arm>/<run>/`. Lane agents read `results/` only. This is a convention backed by an orchestrator rule, not a technical barrier: the files are on the same disk.
+
+The three standing plans (the schedule itself is created by the orchestrator; this suite delivers the files and the command lines):
+
+```json
+{"arms": ["kelvin"], "families": ["design", "route", "review", "change"], "jobs_per_family": 1, "repeats": 1, "max_total_usd": 40, "kelvin": "<kelvin binary>", "change_from": "<suite root>"}
+{"arms": ["kelvin", "kicad-skill"], "families": ["design", "route", "review", "change"], "jobs_per_family": 3, "repeats": 1, "max_total_usd": 400, "kelvin": "<kelvin binary>", "change_from": "<suite root>"}
+{"arms": ["kelvin", "kelvin-bare", "kelvin-cli", "kicad-bare", "kicad-skill"], "families": ["design", "route", "review", "change"], "jobs_per_family": 8, "repeats": 2, "max_total_usd": 2000, "kelvin": "<kelvin binary>", "change_from": "<suite root>"}
+```
+
+These are `smoke` (4 runs, daily), `weekly` (24 runs) and `release` (320 runs); the `kelvin` binary and the roots differ per machine and are filled in when the schedule is created. Machine: the Mac mini for everything (it has Claude Code and a GUI for `kicad-ipc`); the PC only for `kicad-cli`-only arms if the mini lacks a KiCad 10 install. `suite --dry` expands the plan, writes the lock file and prints the first run's command without starting an agent.
+
+## The claim
+
+Written before the first comparison run, and committed here first. `cargo xtask bench-agent claim --baseline <arm> --candidate <arm> <results>...` loads every `run.json` under the results paths, keeps only `generated` and `sealed` jobs, pairs runs by (variant, family, seed, repeat), and prints a sentence only when all of these hold:
+
+- (a) at least 12 paired unseen jobs in each family the sentence speaks about, and at least 3 such families. Families below 12 pairs stay out of the sentence and the rates.
+- (b) non-inferiority, tested exactly: with `b` jobs only the candidate finished clean, `c` jobs only the baseline, `n` paired jobs and margin `d = 0.10`, the score statistic of an outcome is computed at that outcome's restricted MLE of the baseline-only probability `q` (maximising `b·ln(q−d) + c·ln(q) + (n−b−c)·ln(1−2q+d)` over `q ∈ (d, (1+d)/2)`), and `p` is the maximum over `q` of the multinomial probability of all outcomes scoring at least the observed one. The claim passes this condition only when `p < 0.05`. Checked values at `n = 36`: no discordant jobs `p = 0.0236` (allowed), one loss `p = 0.1126` (refused), two losses `p = 0.2879`, four candidate-only jobs `p = 0.0027`.
+- (c) efficiency words are earned separately: "cheaper" only when the upper end of the 90 % bootstrap interval of the cost-weighted-token ratio is below 1.0, "fewer calls" likewise for calls. Without them the sentence still prints the ratios.
+- (d) shell calls and tool errors are reported, not gated.
+- (e) only `generated` and `sealed` jobs count. Frozen and bench-ax records are ignored.
+
+Only a baseline job that failed to start (a `setup_error` record), or has no grade, is excluded from the claim, and the excluded jobs are listed after the sentence. A candidate record without a grade refuses the claim ("re-run these first"). In the statistics, a run whose grading failed (grade null, `grade_error` set) is excluded from both arms and listed. An unfinished run counts at its full spend: when the transcript has no result event, `cost_usd` is estimated from the per-turn usage (input ×1, cache write ×1.25, cache read ×0.1, output ×5, at 2e-6 USD per token) and marked `cost_estimated: true`. Ratios are ratios of medians over the paired jobs, with 90 % bootstrap intervals (2,000 resamples of jobs, seeded); the suite report also gives the ratio over jobs both arms finished clean, labelled as biased towards easy jobs. Printed ratios and interval ends are rounded up, never down. Mixed KiCad versions refuse the claim.
+
+The sentence is generated, never rounded in the candidate's favour, for example: "On 36 unseen jobs (families design, route, review, claude-sonnet-5-5, seeds 1..9 (9 seeds)), kelvin finished clean on 30 of 36 and kicad-skill on 28 of 36; cost-weighted tokens 0.72 times (90% interval 0.61 to 0.85) cheaper, calls 0.90 times; shell calls 210 against 260, tool errors 12 against 20." Shell calls and tool errors are totals over the paired jobs. A release note quotes this output; nothing else may be said instead of it.
