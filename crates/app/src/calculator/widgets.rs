@@ -2,7 +2,7 @@ use rune::{Align, Cursor, El, Side, col, el, icon, row, spacer, text, text_input
 use rune_kit::glyphs;
 
 use super::form::{Access, Alert, Form, Row};
-use super::{Calculator, Menu, calc};
+use super::{Calculator, Menu, calc, report};
 use crate::shell::State;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
@@ -186,7 +186,7 @@ fn check_row(s: &State, form: &Form, choice: usize) -> El {
 }
 
 pub fn button(s: &State, label: &str, id: usize) -> El {
-    crate::shell::chrome::button(&s.theme.kit, format!("button-{id}"), label, crate::shell::chrome::Weight::Secondary).on_press(move |s: &mut State| calc(s).pressed(id))
+    crate::shell::chrome::button(&s.theme.kit, format!("button-{id}"), label, crate::shell::chrome::Weight::Secondary).on_press(move |s: &mut State| report(s, calc(s).pressed(id)))
 }
 
 pub fn copy_button(s: &State, label: &str, content: String) -> El {
@@ -256,7 +256,7 @@ pub fn menu(s: &State, calculator: &Calculator, form: &Form, open: Menu) -> El {
             .fill(if on { c.accent_wash } else { rune::Color::TRANSPARENT })
             .hover(c.hover).press(c.pressed)
             .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut State| calc(s).picked(open, index))
+            .on_press(move |s: &mut State| report(s, calc(s).picked(open, index)))
             .child(text(item).font(ty::LABEL).color(c.ink).truncate())
     });
     col().key("calculator-menu")

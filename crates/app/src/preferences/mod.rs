@@ -426,7 +426,7 @@ impl Preferences {
     }
 }
 
-fn save_viewer3d_options(preferences: &Preferences, dir: &std::path::Path) {
+fn save_viewer3d_options(preferences: &Preferences, dir: &std::path::Path) -> Result<(), String> {
     let mut file = loaded(new_eda_3d_viewer_settings);
     for path in &preferences.changed_viewer3d {
         if let Some(value) = preferences.viewer3d.doc.get_json(path) {
@@ -434,12 +434,68 @@ fn save_viewer3d_options(preferences: &Preferences, dir: &std::path::Path) {
         }
     }
     file.load();
-    file.save_to_file(Some(dir), false);
+    file.try_save_to_file(Some(dir), false).map(|_| ()).map_err(|error| error.to_string())
 }
 
-pub(crate) fn save_hotkeys(preferences: &mut Preferences, dir: &std::path::Path) -> bool {
-    let Some(editor) = preferences.hotkeys.as_mut() else { return false };
-    std::fs::create_dir_all(dir).is_ok() && editor.write(&dir.join("user.hotkeys")).is_ok()
+pub(crate) fn save_hotkeys(preferences: &mut Preferences, dir: &std::path::Path) -> Result<bool, String> {
+    let Some(editor) = preferences.hotkeys.as_mut() else { return Ok(false) };
+    let file = dir.join("user.hotkeys");
+    std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+    editor.write(&file).map_err(|error| format!("{}: {error}", file.display()))?;
+    Ok(true)
+}
+
+impl Preferences {
+    pub fn write_all(&mut self, dir: &std::path::Path) -> Vec<String> {
+        let mut failures = Vec::new();
+        if self.touched[File::Common as usize] {
+            self.common.values.fill_session_values();
+            if let Err(error) = self.common.try_save_to_file(Some(dir), false) {
+                failures.push(error.to_string());
+            }
+        }
+        if self.touched[File::Pcbnew as usize]
+            && let Err(error) = self.pcbnew.try_save_to_file(Some(dir), false)
+        {
+            failures.push(error.to_string());
+        }
+        if self.touched[File::Eeschema as usize]
+            && let Err(error) = self.eeschema.try_save_to_file(Some(dir), false)
+        {
+            failures.push(error.to_string());
+        }
+        if self.touched[File::SymbolEditor as usize]
+            && let Err(error) = self.symbol_editor.try_save_to_file(Some(dir), false)
+        {
+            failures.push(error.to_string());
+        }
+        if self.touched[File::Gerbview as usize]
+            && let Err(error) = self.gerbview.try_save_to_file(Some(dir), false)
+        {
+            failures.push(error.to_string());
+        }
+        if self.touched[File::Kicad as usize]
+            && let Err(error) = self.kicad.try_save_to_file(Some(dir), false)
+        {
+            failures.push(error.to_string());
+        }
+        if self.touched[File::FootprintEditor as usize]
+            && let Err(error) = self.footprint_editor.try_save_to_file(Some(dir), false)
+        {
+            failures.push(error.to_string());
+        }
+        if self.touched[File::DrawingSheetEditor as usize]
+            && let Err(error) = self.pl_editor.try_save_to_file(Some(dir), false)
+        {
+            failures.push(error.to_string());
+        }
+        if !self.changed_viewer3d.is_empty()
+            && let Err(error) = save_viewer3d_options(self, dir)
+        {
+            failures.push(error);
+        }
+        failures
+    }
 }
 
 fn panel(s: &mut State) -> &mut Preferences {
@@ -699,68 +755,54 @@ impl State {
         if self.preferences_ask_white_space() {
             return;
         }
+        let dir = if session_only() { None } else { user_settings_dir() };
+        self.preferences_ok_in(dir.as_deref());
+    }
+
+    fn preferences_ok_in(&mut self, dir: Option<&std::path::Path>) {
         let Some(mut preferences) = self.preferences.take() else { return };
         if !preferences.invalid.is_empty() {
             self.preferences = Some(preferences);
             return;
         }
         let interpreter = preferences.json(File::Common, plugin_status::PATH).and_then(Value::as_str).unwrap_or_default().to_owned();
-        if !interpreter.is_empty() && interpreter != preferences.interpreter_before {
-            if preferences.interpreter_valid(&interpreter) {
-                self.plugins.interpreter_changed(std::path::Path::new(&interpreter));
-            } else {
-                let before = preferences.interpreter_before.clone();
-                preferences.put(File::Common, plugin_status::PATH, Value::String(before));
-            }
+        let interpreter_changed = !interpreter.is_empty() && interpreter != preferences.interpreter_before;
+        if interpreter_changed && !preferences.interpreter_valid(&interpreter) {
+            self.toast("Python interpreter not changed", format!("{interpreter} is not a usable Python 3. Fix the path or press Cancel."), false);
+            self.preferences = Some(preferences);
+            return;
         }
+        let mut failures: Vec<String> = Vec::new();
         let mut hotkeys_written = false;
-        if !session_only()
-            && let Some(dir) = user_settings_dir()
-        {
-            hotkeys_written = save_hotkeys(&mut preferences, &dir);
-            if preferences.touched[File::Common as usize] {
-                preferences.common.values.fill_session_values();
-                preferences.common.save_to_file(Some(&dir), false);
+        if let Some(dir) = dir {
+            match save_hotkeys(&mut preferences, dir) {
+                Ok(written) => hotkeys_written = written,
+                Err(error) => failures.push(error),
             }
-            if preferences.touched[File::Pcbnew as usize] {
-                preferences.pcbnew.save_to_file(Some(&dir), false);
-            }
-            if preferences.touched[File::Eeschema as usize] {
-                preferences.eeschema.save_to_file(Some(&dir), false);
-            }
-            if preferences.touched[File::SymbolEditor as usize] {
-                preferences.symbol_editor.save_to_file(Some(&dir), false);
-            }
-            if preferences.touched[File::Gerbview as usize] {
-                preferences.gerbview.save_to_file(Some(&dir), false);
-            }
-            if preferences.touched[File::Kicad as usize] {
-                preferences.kicad.save_to_file(Some(&dir), false);
-            }
-            if preferences.touched[File::FootprintEditor as usize] {
-                preferences.footprint_editor.save_to_file(Some(&dir), false);
-            }
-            if preferences.touched[File::DrawingSheetEditor as usize] {
-                preferences.pl_editor.save_to_file(Some(&dir), false);
-            }
-            if !preferences.changed_viewer3d.is_empty() {
-                save_viewer3d_options(&preferences, &dir);
-            }
-            if preferences.save_adapter(&dir).is_err() {
+            failures.extend(preferences.write_all(dir));
+            if preferences.save_adapter(dir).is_err() {
                 self.toast("Preferences", "The graphics adapter could not be saved to kelvin.json.", false);
             }
             if preferences.updates != preferences.updates_before {
-                crate::update_notice::set_answer(&dir, preferences.updates);
+                crate::update_notice::set_answer(dir, preferences.updates);
             }
-            if self.appearance_choice() != preferences.appearance_before && appearance::save_choice(&dir, self.appearance_choice()).is_err() {
+            if self.appearance_choice() != preferences.appearance_before && appearance::save_choice(dir, self.appearance_choice()).is_err() {
                 self.toast("Preferences", "The appearance could not be saved to kelvin.json.", false);
             }
-            if self.ui.move_keeps_wires != preferences.move_keeps_wires && wires::save(&dir, preferences.move_keeps_wires).is_err() {
+            if self.ui.move_keeps_wires != preferences.move_keeps_wires && wires::save(dir, preferences.move_keeps_wires).is_err() {
                 self.toast("Schematic", "The move setting could not be saved to kelvin.json.", false);
             }
         }
+        if let Some(first) = failures.first() {
+            self.toast("Preferences not saved", format!("{first}. Fix the folder or press Cancel"), false);
+            self.preferences = Some(preferences);
+            return;
+        }
         if hotkeys_written {
             self.keymap = crate::shell::keymap::Keymap::new(self.keymap.preset);
+        }
+        if interpreter_changed {
+            self.plugins.interpreter_changed(std::path::Path::new(&interpreter));
         }
         self.apply_preferences(&preferences);
     }

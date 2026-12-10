@@ -60,6 +60,21 @@ pub fn symbol_editing(s: &mut State) {
     page(s, 4);
 }
 
+pub fn not_saved(s: &mut State) {
+    page(s, 0);
+    let row = super::pages::PAGES[0].rows.iter().position(|row| matches!(row, super::pages::Row::Check(_, _))).expect("a check row");
+    s.preferences_toggle(0, row);
+    let mut preferences = s.preferences.take().expect("open");
+    let dir = std::env::temp_dir().join("kelvin-preferences-not-saved-scene");
+    let blocked = dir.join("kicad_common.json");
+    let _ = std::fs::create_dir_all(&blocked);
+    let failures = preferences.write_all(&dir);
+    s.preferences = Some(preferences);
+    if let Some(first) = failures.first() {
+        s.toast("Preferences not saved", format!("{first}. Fix the folder or press Cancel"), false);
+    }
+}
+
 pub fn invalid(s: &mut State) {
     page(s, 0);
     s.preferences.as_mut().expect("open").edits[6][15] = TextEdit::new("wide");

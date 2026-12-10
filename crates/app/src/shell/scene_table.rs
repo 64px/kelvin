@@ -1861,6 +1861,7 @@ Produce PCB")),
         s.ui.query = TextEdit::new(">layer");
     }),
     ("preferences", crate::preferences::scenes::open),
+    ("preferences-not-saved", crate::preferences::scenes::not_saved),
     ("preferences-hotkey-options", crate::preferences::scenes::hotkey_options),
     ("preferences-dimming", crate::preferences::scenes::dimming),
     ("preferences-mouse", crate::preferences::scenes::mouse),
