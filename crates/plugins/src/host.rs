@@ -4,11 +4,16 @@ use kelvin_engine::pcb::board_outline::board_polygon_outlines;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
+
+use kelvin_engine::parts::datasheet::text::Page;
 
 use kelvin_engine::progress_reporter::ProgressReporter;
 
 use crate::clock::{Clock, Limits};
+use crate::datasheet;
 use crate::error::Failure;
 use crate::export;
 use crate::facade;
@@ -38,6 +43,7 @@ pub(crate) struct HostState {
     pub(crate) calls: usize,
     pub(crate) changes: usize,
     pub(crate) reach: Reach,
+    pub(crate) datasheets: HashMap<PathBuf, Vec<Page>>,
     pub(crate) outputs: Outputs,
     pub(crate) clock: Arc<Clock>,
     pub(crate) interrupt: Option<Arc<ProgressReporter>>,
@@ -65,6 +71,7 @@ impl HostState {
             calls: 0,
             changes: 0,
             reach: Reach { external: script.external, dry: mode == Mode::Preview, reads: script.reads.clone() },
+            datasheets: HashMap::new(),
             outputs: Outputs::default(),
             clock,
             interrupt: None,
@@ -398,6 +405,11 @@ impl Host<'_> {
             "datasheet" => {
                 permissions.require(Permission::FilesRead, "kelvin.parts.datasheet")?;
                 parts::datasheet(self.engine, &self.state.reach, parse(op, args)?)
+            }
+            "datasheet_read" => {
+                permissions.require(Permission::FilesRead, "kelvin.datasheet")?;
+                let args = parse(op, args)?;
+                datasheet::datasheet(self.engine, &self.state.reach, &mut self.state.datasheets, permissions, args)
             }
             "part_import" => {
                 permissions.require(Permission::Network, "kelvin.parts.import")?;

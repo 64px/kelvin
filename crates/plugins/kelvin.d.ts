@@ -328,6 +328,16 @@ declare namespace kelvin {
 
   const parts: KelvinParts;
 
+  /**
+   * Reads a datasheet PDF in the project folder: with neither page nor find, the outline (headings with page numbers);
+   * with find, for each phrase the pages holding it and a snippet of each hit (at most max hits per phrase, default 5);
+   * with page, the text of one page in reading order, where a table row joins its cells with " | ". A page text over
+   * 3 KB is cut at a line boundary; pass next_from back as from with the same page for the rest. Needs files.read;
+   * a file outside the project folder needs level all.
+   * Example: kelvin.datasheet({file: "sensor.pdf", find: ["thermal resistance", "pin configuration"]})
+   */
+  function datasheet(options: { file: string; find?: string[]; page?: number; max?: number; from?: number }): { file: string; pages: number; outline: { page: number; title: string }[] } | { file: string; pages: number; found: { phrase: string; hits: { page: number; snippet: string }[]; total: number }[]; note?: string } | { file: string; page: number; pages: number; text: string; next_from?: number };
+
   /** Panels: plan returns the geometry and the mechanical problems; write saves <board>-panel.kicad_pcb with its project, runs DRC and compares it with the boards it holds. */
   const panel: {
     plan(options?: KelvinPanelOptions): { panel: [number, number, number, number]; size: [number, number]; boards: { source: number; rings: [number, number][][]; box: [number, number, number, number] }[]; rails: [number, number, number, number][]; tabs: { box: [number, number, number, number]; bites: [number, number][] }[]; material: [number, number][][]; scores: [number, number][][]; fiducials: [number, number][]; tooling: [number, number][]; biteDrill: number; toolingDrill: number; problems: { level: "error" | "warn"; text: string; at?: [number, number] }[] };

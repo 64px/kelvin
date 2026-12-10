@@ -483,6 +483,7 @@
       datasheet: (options) => call("datasheet", options ?? {}),
       create: (options) => call("part_create", options ?? {}),
     }),
+    datasheet: (options) => call("datasheet_read", options ?? {}),
     export: Object.freeze({
       fab: (options) => call("export_fab", options ?? {}),
       ibom: (options) => call("export_ibom", options ?? {}),
