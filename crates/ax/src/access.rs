@@ -2,6 +2,7 @@ use std::path::{Component, Path, PathBuf};
 
 use kelvin_engine::core::{Call, Engine};
 pub use kelvin_plugins::Level;
+pub use kelvin_plugins::project_needs;
 use kelvin_plugins::{Failure, level_for, operation};
 use serde_json::Value;
 

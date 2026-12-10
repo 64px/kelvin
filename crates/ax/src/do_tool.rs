@@ -16,7 +16,7 @@ pub struct Answer {
 
 const START_LOCAL: &str = "Kelvin edits KiCad 10 designs. Do a whole task in one or two `do` calls: {path, code, save: true}. path (a project folder, .kicad_pro, .kicad_pcb or .kicad_sch) opens the design (`open` is only for the digest). ";
 const START_ATTACHED: &str = "Kelvin edits KiCad 10 designs through the app that has the design open. Do a whole task in one or two `do` calls: {code, save: true}. `open` returns the digest of the open design. ";
-const BODY: &str = "The reply lists what changed (`changed` names the properties), the DRC and ERC rules that got worse or better, and the files written with their revision: that is the proof. All below is exact: no `search` needed. Unsaved changes stay for the next call; do {undo:\"undo\"|\"all\"|\"to:NAME\"} takes them back.\n\
+const BODY: &str = "The reply lists what changed (`changed` names the properties), the DRC and ERC rules that got worse or better, and the files written with their revision: that is the proof. All below is exact: no `search` needed. Unsaved changes stay for the next call; do {undo:\"undo\"|\"all\"|\"to:NAME\"} takes them back. A plan step that a script refuses (files, Git, a project operation) runs as its own step; the reply then lists `steps`.\n\
 code is a JavaScript function body; return a short answer. kelvin.* is synchronous (no await). find, summary and drc.local take and give mm; apply, query and board.* take and give whole nm: write mm(1.27). Names: R1, U3.14 or U3:14, +3V3, F.Cu, a #handle or id from a result.\n\
 READ\n\
 kelvin.find({kind, ref, value, net, layer, near:\"U1\", radius, box:[x1,y1,x2,y2], fields:[..], limit}) is an ARRAY of rows (r.matches is the count); ref, value, net take *. By kind, default fields (or fields:[\"*\"]):\n\
