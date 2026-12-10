@@ -4,10 +4,18 @@ use serde_json::json;
 
 use crate::dialogs::{Button, Dialog, Values, no_check, title_key, unchanged};
 use crate::shell::State;
-use crate::shell::palette::form::{Form, Removed};
+use crate::shell::palette::form::Form;
 
 const DELETED_ONE: &str = "Marker deleted";
 const DELETED_ALL: &str = "Markers deleted";
+
+pub struct Removed {
+    pub messages: Vec<(String, String)>,
+    pub targets: Vec<(String, [i64; 2], Vec<String>)>,
+    pub descriptions: Vec<(String, Vec<String>)>,
+    pub excluded: Vec<String>,
+    pub selected: Option<String>,
+}
 
 pub static FOOTPRINT_CHECKER: Dialog = Dialog {
     report: "Markers",

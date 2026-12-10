@@ -336,7 +336,7 @@ fn disabled_opacity_faults(line: &str) -> Vec<&'static str> {
     found
 }
 
-const MUTED_VALUE_BUDGET: usize = 35;
+const MUTED_VALUE_BUDGET: usize = 34;
 
 fn text_shows_a_number(chain: &str) -> bool {
     let Some(at) = chain.find("text(") else { return false };

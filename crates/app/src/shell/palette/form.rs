@@ -123,15 +123,7 @@ pub struct Checker {
     pub excluded: Vec<String>,
     pub selected: Option<String>,
     pub descriptions: Vec<(String, Vec<String>)>,
-    pub removed: Option<Removed>,
-}
-
-pub struct Removed {
-    pub messages: Vec<(String, String)>,
-    pub targets: Vec<(String, [i64; 2], Vec<String>)>,
-    pub descriptions: Vec<(String, Vec<String>)>,
-    pub excluded: Vec<String>,
-    pub selected: Option<String>,
+    pub removed: Option<crate::dialogs::pcb::footprint_checker::Removed>,
 }
 
 pub struct Export {
@@ -1318,10 +1310,7 @@ pub(super) fn text_field(field: &Field, index: usize, edit: &TextEdit, units: Un
             .border(0.5, edge)
             .focus_within_ring(2.0, -2.0, c.focus_ring)
             .child(input)
-            .children(field.unit(units).map(|u| text(u).font(ty::LABEL).color(c.ink_muted))),
-        c,
-        super::super::chrome::FieldState::Editable,
-    )
+            .children(field.unit(units).map(|u| text(u).font(ty::LABEL).color(c.ink_muted))), c, super::super::chrome::FieldState::Editable)
 }
 
 pub(crate) fn chip(key: String, label: String, on: bool, c: &Colors) -> El {
@@ -1332,8 +1321,7 @@ pub(crate) fn chip(key: String, label: String, on: bool, c: &Colors) -> El {
         .center()
         .radius(radius::ROW)
         .border(0.5, if on { c.edge } else { c.rule })
-        .hover(c.hover)
-        .press(c.pressed)
+        .hover(c.hover).press(c.pressed)
         .cursor(Cursor::Pointer)
         .focusable(true)
         .role("radio")
