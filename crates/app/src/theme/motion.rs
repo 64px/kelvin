@@ -1,12 +1,13 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rune::{Anim, Curve, Easing, LoopSpec, Spring, SpringPair, Transition};
+use rune::{Anim, Curve, Easing, Edge, LoopSpec, Spring, SpringPair, Transition};
 
 pub const AT_ONCE: Spring = Spring::NONE;
 pub const FAST: Spring = Spring::new(0.08, 0.0);
 pub const MODERATE: Spring = Spring::new(0.16, 0.0);
 pub const SLOW: Spring = Spring::new(0.17, 0.0);
 pub const PANEL_SECS: f32 = 0.24;
+pub const DRAWER: Spring = Spring::new(PANEL_SECS, 0.0);
 pub const PANEL: Curve = Curve::tween(PANEL_SECS, Easing::cubic(0.32, 0.72, 0.0, 1.0));
 pub const TIP_DELAY: f64 = 0.45;
 pub const RING_SECS: f32 = 0.26;
@@ -100,6 +101,11 @@ fn rise_r(reduced: bool, enter: Spring, exit: f32, dy: f32) -> Transition {
     } else {
         Transition::offset(0.0, dy).combined(Transition::opacity()).springs(pair(enter, exit))
     }
+}
+
+pub fn drawer_aside() -> Transition {
+    let travel = if reduced() { Transition::opacity() } else { Transition::move_edge(Edge::Leading) };
+    travel.springs(SpringPair::new(DRAWER, DRAWER))
 }
 
 pub fn rise(enter: Spring, exit: f32, dy: f32) -> Transition {

@@ -39,6 +39,7 @@ pub mod radius {
     pub const CHIP: f32 = 8.0;
     pub const SEGMENTED: f32 = 9.0;
     pub const SEGMENT: f32 = 7.0;
+    pub const CHOICE: f32 = 11.0;
 }
 
 pub mod space {

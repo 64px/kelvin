@@ -47,6 +47,7 @@ mod interactive_bench;
 mod kelvin_json;
 mod simulator;
 mod start_wizard;
+mod first_run;
 mod support;
 mod intro;
 mod theme;

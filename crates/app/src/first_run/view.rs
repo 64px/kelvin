@@ -1,0 +1,311 @@
+use kelvin_app::canvas;
+use kelvin_ax::ax::Link;
+use rune::{Cursor, Drag, El, ScrollSpec, Tx, col, el, icon, row, spacer, text};
+use rune_kit::glyphs;
+
+use super::boards::{self, Board, Plate};
+use super::{FirstRun, Step, rows};
+use crate::project_manager::wordmark::wordmark;
+use crate::shell::{BOARD, State, agentbar, canvases};
+use crate::theme::{Colors, motion, radius, space, step, stroke, text as ty};
+
+const PANEL_W: f32 = 440.0;
+const PAD_TOP: f32 = 88.0;
+const PAD_SIDE: f32 = 52.0;
+const PAD_BOTTOM: f32 = 36.0;
+const BRAND_W: f32 = 64.0;
+const DOT: [f32; 2] = [18.0, 2.0];
+const DOT_GAP: f32 = 5.0;
+const CONTENT_TOP: f32 = 44.0;
+const HEADING_GAP: f32 = 12.0;
+const LEAD_GAP: f32 = 30.0;
+const TRAVEL: f32 = 14.0;
+const PRIMARY_H: f32 = 38.0;
+const ALT_BLEED: f32 = -10.0;
+const MARK_SIZE: f32 = 16.0;
+const MARK_RING: f32 = 5.0;
+const AGENT_NAME_W: f32 = 104.0;
+const BAR_BOTTOM: f32 = 44.0;
+const ROW_GAP: f32 = 6.0;
+const NAME_CHARS: usize = 28;
+
+pub fn link(c: &Colors, key: &str, label: &str) -> El {
+    row().key(key.to_owned())
+        .h(space::BUTTON_H)
+        .px(step::S2H)
+        .items_center()
+        .radius(radius::BUTTON)
+        .role("button")
+        .label(label.to_owned())
+        .cursor(Cursor::Pointer)
+        .hover(c.hover).press(c.pressed)
+        .press(c.pressed)
+        .press_scale(motion::PRESS_SCALE)
+        .motion(motion::FAST)
+        .focus_ring(2.0, 0.0, c.accent)
+        .child(text(label.to_owned()).font(ty::LABEL_STRONG).color(c.ink_muted))
+}
+
+fn middle(name: &str) -> String {
+    let count = name.chars().count();
+    if count <= NAME_CHARS {
+        return name.to_owned();
+    }
+    let half = (NAME_CHARS - 1) / 2;
+    let head: String = name.chars().take(NAME_CHARS - 1 - half).collect();
+    let tail: String = name.chars().skip(count - half).collect();
+    format!("{head}\u{2026}{tail}")
+}
+
+fn heading(c: &Colors, title: &str, lead: &str) -> El {
+    col().child(text(title.to_owned()).font(ty::ONBOARD).color(c.ink).wrap())
+        .child(text(lead.to_owned()).font(ty::ONBOARD_LEAD).color(c.ink_muted).wrap().mt(HEADING_GAP))
+}
+
+fn radio(c: &Colors, on: bool) -> El {
+    let mark = el().size(MARK_SIZE, MARK_SIZE).radius(radius::FULL).a11y_hidden().motion(motion::FAST);
+    if on { mark.border(MARK_RING, c.ink) } else { mark.border(stroke::RING, c.edge) }
+}
+
+fn choice(c: &Colors, key: &str, title: &str, words: &str, on: bool) -> El {
+    let face = col().key(key.to_owned())
+        .padding(step::S4)
+        .radius(radius::CHOICE)
+        .role("radio")
+        .label(title.to_owned())
+        .checked(on)
+        .cursor(Cursor::Pointer)
+        .press_scale(motion::CARD_PRESS_SCALE)
+        .motion(motion::FAST)
+        .focus_ring(2.0, 2.0, c.accent)
+        .child(
+            row().gap(step::S3)
+                .child(col().grow(1.0).min_w(0.0).child(text(title.to_owned()).font(ty::BODY_STRONG).color(c.ink)).child(text(words.to_owned()).font(ty::LABEL).color(c.ink_muted).wrap().mt(space::STRIP_GAP)))
+                .child(radio(c, on)),
+        );
+    if on { face.border(stroke::RING, c.ink) } else { face.border(stroke::HAIRLINE, c.edge).hover(c.hover).press(c.pressed) }
+}
+
+fn agent_lines(open: &FirstRun, c: &Colors) -> El {
+    let found: Vec<_> = open.agents.found().collect();
+    let list = col().mt(step::S3).pt(step::S2H).gap(ROW_GAP).border_sides([stroke::HAIRLINE, 0.0, 0.0, 0.0], c.rule);
+    if found.is_empty() {
+        return list.child(text("None found yet. Kelvin is ready when you install one.").font(ty::LABEL).color(c.ink_muted).wrap());
+    }
+    let list = list.children(found.into_iter().map(|agent| {
+        let kept = matches!(agent.seen.link, Link::Different(_)).then(|| text("keeps its own entry").font(ty::LABEL).color(c.ink_muted));
+        row().key(format!("first-run-agent-{}", agent.seen.client.id()))
+            .gap(step::S4)
+            .items_center()
+            .child(text(agent.seen.client.name()).font(ty::LABEL_STRONG).color(c.ink).w(AGENT_NAME_W))
+            .child(col().grow(1.0).min_w(0.0).child(crate::shell::chrome::cut(text(agent.config.clone()).font(ty::MONO).color(c.ink_muted), &agent.config, crate::shell::chrome::Cut::Middle)).children(kept))
+    }));
+    let missing_exe = open.agents.exe.is_none().then(|| text("Kelvin's command was not found, so nothing is added to them.").font(ty::LABEL).color(c.warning).wrap());
+    list.children(missing_exe)
+}
+
+fn ai_step(open: &FirstRun, c: &Colors) -> El {
+    let here = if cfg!(target_os = "macos") { "this Mac" } else { "this computer" };
+    let with = choice(c, "first-run-ai-on", "Use AI agents", &format!("Kelvin adds itself to the agents on {here}."), open.ai)
+        .child(agent_lines(open, c))
+        .on_press(|s: &mut State| s.first_run_ai(true));
+    let without = choice(c, "first-run-ai-off", "No AI", "No agent bar, no agent commands, no MCP. You can turn it on later in Preferences.", !open.ai).on_press(|s: &mut State| s.first_run_ai(false));
+    col().gap(step::S2H).role("radiogroup").label("AI in Kelvin").child(with).child(without)
+}
+
+fn tray(c: &Colors, board: &Board) -> El {
+    let tray = el().size(boards::TRAY[0], boards::TRAY[1]).center().radius(radius::BUTTON).fill(c.ground).border(stroke::HAIRLINE, c.rule);
+    match &board.plate {
+        Plate::Drawing => tray,
+        Plate::Shown(thumb) => tray.child(el().size(thumb.size[0], thumb.size[1]).pixels(&thumb.pixels).key(format!("first-run-thumb-{}", board.name)).transition(motion::enter_only(motion::SLOW)).role("img").label(format!("{}, top side", board.name))),
+        Plate::Missing => tray.child(text("No picture").font(ty::MICRO).color(c.ink_muted)),
+        Plate::Denied => tray.child(text("Kelvin cannot read this folder.").font(ty::MICRO).color(c.ink_muted).wrap().px(step::S1H)),
+    }
+}
+
+fn facts(board: &Board) -> String {
+    let Plate::Shown(thumb) = &board.plate else {
+        return match board.plate {
+            Plate::Denied => "Allow it in System Settings, Privacy and Security, Files and Folders.".to_owned(),
+            _ => board.edited.clone(),
+        };
+    };
+    let footprints = thumb.facts.footprints;
+    let plural = if footprints == 1 { "" } else { "s" };
+    let layers = thumb.facts.copper_layers;
+    let edited = if board.edited.is_empty() { String::new() } else { format!(", {}", board.edited) };
+    format!("{footprints} footprint{plural}, {layers} copper layers{edited}")
+}
+
+fn board_row(c: &Colors, at: usize, board: &Board, on: bool) -> El {
+    let face = row().key(format!("first-run-board-{at}"))
+        .padding(step::S2)
+        .gap(step::S3)
+        .items_center()
+        .radius(radius::PANEL)
+        .role("radio")
+        .label(board.name.clone())
+        .checked(on)
+        .cursor(Cursor::Pointer)
+        .press_scale(motion::CARD_PRESS_SCALE)
+        .motion(motion::FAST)
+        .focus_ring(2.0, 2.0, c.accent)
+        .on_press(move |s: &mut State| s.first_run_pick_board(at))
+        .child(tray(c, board))
+        .child(col().grow(1.0).min_w(0.0).child(crate::shell::chrome::cut(text(board.name.clone()).font(ty::BODY_MEDIUM).color(c.ink), &board.name, crate::shell::chrome::Cut::Middle)).child(text(facts(board)).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3)));
+    if on { face.border(stroke::RING, c.ink) } else { face.border(stroke::RING, rune::Color::TRANSPARENT).hover(c.hover).press(c.pressed) }
+}
+
+fn boards_step(open: &FirstRun, c: &Colors) -> El {
+    col().gap(ROW_GAP)
+        .role("radiogroup")
+        .label("Open a board")
+        .children(open.boards.iter().enumerate().map(|(at, board)| board_row(c, at, board, at == open.chosen)))
+}
+
+fn failed_step(open: &FirstRun, c: &Colors) -> El {
+    col().gap(step::S3).children(open.failures.iter().enumerate().map(|(at, failure)| {
+        let file = std::path::Path::new(&failure.file).file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+        let words = if file.is_empty() { format!("{}.", failure.cause) } else { format!("Could not copy {file}: {}.", failure.cause) };
+        row().key(format!("first-run-failure-{at}"))
+            .gap(step::S2H)
+            .pt(step::S3)
+            .border_sides([stroke::HAIRLINE, 0.0, 0.0, 0.0], c.rule)
+            .child(icon(&glyphs::CIRCLE_X, 14.0).color(c.warning).a11y_hidden())
+            .child(
+                col().grow(1.0).min_w(0.0)
+                    .child(text(failure.what.clone()).font(ty::BODY_MEDIUM).color(c.ink))
+                    .child(text(words).font(ty::LABEL).color(c.ink).wrap())
+                    .children((!failure.file.is_empty()).then(|| crate::shell::chrome::cut(text(failure.file.clone()).font(ty::MONO).color(c.ink_muted), &failure.file, crate::shell::chrome::Cut::Middle))),
+            )
+    }))
+}
+
+fn step_column(s: &State, open: &FirstRun, shown: Step, which: Step) -> El {
+    let c = &s.theme.c;
+    let (title, lead, body) = match which {
+        Step::Kicad => ("We found your KiCad.", "All of this comes with you. Kelvin only reads your KiCad folder and never changes it.".to_owned(), rows::view(s, open)),
+        Step::Ai => ("Use AI in Kelvin?", "Agents can read your design, run the checks and propose edits. Kelvin works the same without them.".to_owned(), ai_step(open, c)),
+        Step::Boards => {
+            let lead = if open.boards.is_empty() { "Kelvin found no recent board." } else { "Your last boards from KiCad. Pick one." };
+            ("Open a board.", lead.to_owned(), boards_step(open, c))
+        }
+        Step::Failed => ("Some of it did not come over.", "The rest is in place. Your KiCad folder is unchanged.".to_owned(), failed_step(open, c)),
+    };
+    let current = which == shown;
+    let side = if current { 0.0 } else if which < shown { -TRAVEL } else { TRAVEL };
+    let column = col().key(format!("first-run-step-{which:?}"))
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .offset(side, 0.0)
+        .offset_motion(if motion::reduced() { motion::AT_ONCE } else { motion::DRAWER })
+        .opacity(if current { 1.0 } else { 0.0 })
+        .opacity_motion(motion::MODERATE)
+        .scroll(ScrollSpec { stick_bottom: false })
+        .scroll_edge_fade(2.0 * space::ROW_PAD)
+        .child(heading(c, title, &lead))
+        .child(body.mt(LEAD_GAP));
+    if current { column } else { column.inert().a11y_hidden() }
+}
+
+fn primary(c: &Colors, label: String, enabled: bool) -> El {
+    let face = row().key("first-run-primary")
+        .h(PRIMARY_H)
+        .items_center()
+        .justify_center()
+        .radius(radius::CONTROL)
+        .fill(c.primary)
+        .role("button")
+        .label(label.clone())
+        .focus_ring(2.0, 2.0, c.accent)
+        .child(crate::shell::chrome::cut(text(label.clone()).font(ty::BODY_MEDIUM).color(c.primary_ink), &label, crate::shell::chrome::Cut::Middle));
+    if enabled {
+        face.cursor(Cursor::Pointer).hover(c.ground.alpha(0.1)).press(c.ground.alpha(0.18)).press_scale(motion::PRESS_SCALE).motion(motion::FAST)
+    } else {
+        face.disabled(true).group_opacity(motion::DISABLED_OPACITY, motion::DISABLED_OPACITY)
+    }
+}
+
+fn footer(s: &State, open: &FirstRun) -> El {
+    let c = &s.theme.c;
+    let board = open.board().map(|board| middle(&board.name));
+    let slow = open.bringing_slowly(s.ui.now);
+    let label = match open.step {
+        Step::Kicad | Step::Ai => "Continue".to_owned(),
+        Step::Boards | Step::Failed if slow => "Bringing it over\u{2026}".to_owned(),
+        Step::Boards => board.map_or_else(|| "Bring it over".to_owned(), |name| format!("Open {name}")),
+        Step::Failed if open.everything_failed => "Try again".to_owned(),
+        Step::Failed => board.map_or_else(|| "Continue".to_owned(), |name| format!("Open {name}")),
+    };
+    let back = || Some(link(c, "first-run-back", "Back").on_press(|s: &mut State| s.first_run_back()));
+    let fresh = || Some(link(c, "first-run-fresh", "Start fresh").on_press(|s: &mut State| s.first_run_start_fresh()));
+    let (left, right): (Option<El>, Option<El>) = match open.step {
+        Step::Kicad => (None, fresh()),
+        Step::Ai => ((open.first_step() < Step::Ai).then(back).flatten(), None),
+        Step::Boards => (back(), Some(link(c, "first-run-other", "Open another project").on_press_tx(|s: &mut State, tx| s.first_run_browse_project(tx)))),
+        Step::Failed => ((!open.everything_failed).then(|| link(c, "first-run-retry", "Try again").on_press(|s: &mut State| s.first_run_retry(true))), fresh()),
+    };
+    col().key("first-run-footer")
+        .pt(step::S3)
+        .gap(step::S2)
+        .child(primary(c, label, !open.busy()).on_press(|s: &mut State| s.first_run_primary(true)))
+        .child(row().h(space::BUTTON_H).mx(ALT_BLEED).items_center().children(left).child(spacer()).children(right))
+}
+
+fn masthead(c: &Colors, step: Step) -> El {
+    let lit = match step {
+        Step::Kicad => 1,
+        Step::Ai => 2,
+        Step::Boards | Step::Failed => 3,
+    };
+    let marks = row().gap(DOT_GAP).a11y_hidden().children((0..3).map(|at| el().key(format!("first-run-dot-{at}")).size(DOT[0], DOT[1]).radius(radius::MARK).fill(if at < lit { c.ink } else { c.pressed }).motion(motion::MODERATE)));
+    row().key("first-run-masthead").items_center().child(wordmark(BRAND_W, c.ink)).child(spacer()).child(marks)
+}
+
+fn panel(s: &State, open: &FirstRun) -> El {
+    let c = &s.theme.c;
+    let steps = [Step::Kicad, Step::Ai, Step::Boards, Step::Failed].into_iter().filter(|which| match which {
+        Step::Kicad => open.source().is_some(),
+        Step::Failed => open.step == Step::Failed,
+        _ => true,
+    });
+    col().key("first-run-panel")
+        .pin(Some(0.0), Some(0.0), None, Some(0.0))
+        .w(PANEL_W)
+        .pt(PAD_TOP)
+        .px(PAD_SIDE)
+        .pb(PAD_BOTTOM)
+        .fill(c.panel)
+        .border_sides([0.0, stroke::HAIRLINE, 0.0, 0.0], c.rule)
+        .transition(motion::drawer_aside())
+        .role("region")
+        .label("Set up Kelvin")
+        .child(el().pin(Some(0.0), Some(0.0), Some(0.0), None).h(PAD_TOP).window_drag())
+        .child(masthead(c, open.step))
+        .child(el().grow(1.0).min_h(0.0).mt(CONTENT_TOP).children(steps.map(|which| step_column(s, open, open.step, which))))
+        .child(footer(s, open))
+}
+
+fn no_drag(_: &mut State, _: &Drag, _: &mut Tx) {}
+
+fn stage(s: &State, open: &FirstRun) -> Vec<El> {
+    let c = &s.theme.c;
+    let area = |key: &str| el().key(key.to_owned()).pin(Some(PANEL_W), Some(0.0), Some(0.0), Some(0.0));
+    let mut layers = Vec::new();
+    let preview = open.preview.shown.is_some();
+    let board = open.board().map(|board| board.project.with_extension("kicad_pcb"));
+    if preview {
+        layers.push(area("first-run-canvas").inert().child(canvas::slot(BOARD, canvases, no_drag).key("canvas0").label("Preview of the board")));
+    }
+    if preview && open.preview.shown != board {
+        layers.push(area("first-run-cover").fill(c.ground).transition(motion::fade(motion::FAST, motion::MODERATE_EXIT)));
+    }
+    if open.step == Step::Ai && open.ai && s.agent_bar.open {
+        let bar = col().key("first-run-agent").pin(Some(PANEL_W), None, Some(0.0), Some(BAR_BOTTOM)).inert().transition(motion::fade(motion::MODERATE, motion::MODERATE_EXIT));
+        layers.push(bar.children(agentbar::view(s)));
+    }
+    layers
+}
+
+pub fn view(s: &State, open: &FirstRun) -> El {
+    el().key("shell").w_full().h_full().fill(s.theme.c.ground).children(stage(s, open)).child(panel(s, open))
+}
