@@ -44,7 +44,7 @@ fn input(p: &ConfigurePaths, index: usize, value: bool) -> El {
 fn line(s: &State, p: &ConfigurePaths, c: &Colors, index: usize) -> El {
     let variable = &p.rows[index];
     let on = p.selected == Some(index);
-    let marker = row().key(format!("paths-select-{index}")).w(SELECT_W).shrink().h(ROW_H).items_center().justify_center().cursor(Cursor::Pointer).focusable(true).role("row").checked(on).label("Select row").on_press(move |s: &mut State| s.configure_paths_select(index)).child(text((index + 1).to_string()).font(ty::MONO).color(c.ink));
+    let marker = row().key(format!("paths-select-{index}")).w(SELECT_W).shrink().h(ROW_H).items_center().justify_center().cursor(Cursor::Pointer).focusable(true).role("row").checked(on).label("Select row").on_press(move |s: &mut State| s.configure_paths_select(index)).child(text((index + 1).to_string()).font(ty::MONO).color(if on { c.ink } else { c.ink_muted }));
     let name = if variable.immutable {
         row().w(NAME_W).shrink().px(12.0).items_center().child(text(variable.name.text.clone()).font(ty::MONO).color(c.ink_muted).truncate().min_w(0.0))
     } else {

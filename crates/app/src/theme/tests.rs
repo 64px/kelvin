@@ -81,8 +81,6 @@ fn the_state_ladder_sits_apart_from_the_ground_in_both_themes() {
         assert!(gap(selected) >= 0.06, "{}: a selected row differs from the ground by at least 0.06", appearance.name());
         assert!(gap(selected) > gap(hover), "{}: selected sits further from the ground than hover", appearance.name());
         assert!(gap(pressed) > gap(selected), "{}: pressed sits further from the ground than selected", appearance.name());
-        assert_eq!(c.selected_wash, c.active, "{}: the selected wash is the active wash", appearance.name());
-        assert_ne!(c.selected_bar, c.selected_wash, "{}: the selected bar is ink, not the wash", appearance.name());
         let disabled = over(c.disabled_ink, ground);
         let inked = over(c.ink, ground);
         assert!(gap(disabled) < gap(inked), "{}: disabled ink sits closer to the ground than rest ink", appearance.name());

@@ -190,7 +190,7 @@ fn primary_button(k: &Kit, primary: Primary) -> Option<El> {
         Primary::Ready { key, label, press } | Primary::Risky { key, label, press } => chrome::button(k, key, &label, Weight::Primary).default_button().on_press(press),
         Primary::Blocked { key, label, reason } => {
             let button = chrome::button_if(k, key, &label, Weight::Primary, false);
-            if reason.is_empty() { button } else { chrome::disabled_with(button, Some(&reason)) }
+            if reason.is_empty() { button } else { button.help(reason) }
         }
         Primary::None => return None,
     };

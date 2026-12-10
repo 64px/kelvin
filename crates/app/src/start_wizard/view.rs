@@ -121,7 +121,7 @@ fn steps(p: &StartWizard, c: &Colors) -> El {
         } else if done {
             badge.fill(c.active).child(icon(&glyphs::CHECK_SMALL, step::S3).color(c.ink))
         } else {
-            badge.border(stroke::HAIRLINE, c.edge).child(text((at + 1).to_string()).font(ty::MICRO).color(c.ink))
+            badge.border(stroke::HAIRLINE, c.edge).child(text((at + 1).to_string()).font(ty::MICRO).color(c.ink_muted))
         };
         row().key(format!("wizard-step-{at}"))
             .gap(step::S2)

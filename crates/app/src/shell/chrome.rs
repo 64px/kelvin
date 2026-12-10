@@ -64,7 +64,6 @@ pub enum RowState {
     Rest,
     Selected,
     SelectedBar,
-    Disabled,
 }
 
 pub fn row_state(e: El, c: &Colors, state: RowState) -> El {
@@ -78,7 +77,6 @@ pub fn row_state(e: El, c: &Colors, state: RowState) -> El {
                 .fill(c.selected_bar)
                 .a11y_hidden(),
         ),
-        RowState::Disabled => e.disabled(true),
     }
 }
 
@@ -100,9 +98,10 @@ pub fn field_state(e: El, c: &Colors, state: FieldState) -> El {
 }
 
 pub fn disabled_with(e: El, reason: Option<&str>) -> El {
+    let e = e.group_opacity(motion::DISABLED_OPACITY, motion::DISABLED_OPACITY).disabled(true);
     match reason {
-        Some(reason) => e.disabled(true).help(reason),
-        None => e.disabled(true),
+        Some(reason) => e.help(reason),
+        None => e,
     }
 }
 

@@ -76,7 +76,7 @@ fn details(s: &State, c: &Colors) -> El {
     col().gap(6.0)
         .child(text(t.title.clone()).font(ty::BODY_STRONG).color(c.ink))
         .child(text(description).font(ty::LABEL).color(c.ink_muted).wrap())
-        .child(text(t.base_path.display().to_string()).font(ty::MICRO).color(c.ink).truncate())
+        .child(text(t.base_path.display().to_string()).font(ty::MICRO).color(c.ink_muted).truncate())
 }
 
 pub(super) fn field(label: &str, input: El, c: &Colors) -> El {
@@ -105,8 +105,8 @@ pub fn button(key: &str, label: &str, primary: bool, k: &rune_kit::Kit) -> El {
 }
 
 fn create_button(ready: bool, k: &rune_kit::Kit) -> El {
-    let shown = button("create-project", "Create", true, k);
-    if ready { shown.on_press(|s: &mut State| create(s, false)) } else { shown.disabled(true) }
+    let shown = crate::shell::chrome::button_if(k, "create-project", "Create", crate::shell::chrome::Weight::Primary, ready);
+    if ready { shown.on_press(|s: &mut State| create(s, false)) } else { shown }
 }
 
 fn location(s: &State, c: &Colors) -> El {

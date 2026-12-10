@@ -1,8 +1,8 @@
 use rune::{Color, El, TextEdit, col, el, icon, row, text};
-use rune_kit::{Checkbox, Kit, RadioItem, State as Look, Switch, TextInput, glyphs};
+use rune_kit::{Button, ButtonVariant, Checkbox, Kit, RadioItem, State as Look, Switch, TextInput, glyphs};
 
 use super::State;
-use super::chrome::{FieldState, RowState, disabled_with, field_state, row_state};
+use super::chrome::{FieldState, RowState, Weight, button, button_if, caps, disabled_with, field_state, icon_button, pill, row_state, weighted};
 use crate::theme::{Colors, radius, size, space, step, text as ty};
 
 const COLUMNS: [&str; 8] = ["Rest", "Hover", "Selected", "Pressed", "Disabled", "Read-only", "Edited", "Focused"];
@@ -30,67 +30,47 @@ fn ring(e: El, c: &Colors, corner: f32) -> El {
     el().padding(space::STRIP_GAP).border(2.0, c.focus_ring).radius(corner).child(e)
 }
 
-fn caption(words: &str, c: &Colors) -> El {
-    text(words).font(ty::MICRO).color(c.ink_muted).truncate()
-}
-
-fn button_face(c: &Colors, column: usize) -> Option<El> {
-    let ink = if column == 4 { c.disabled_ink } else { c.ink };
-    let fill = match column {
-        1 => c.hover,
-        3 => c.pressed,
-        _ => c.raised,
-    };
-    let mut face = row()
-        .h(space::BUTTON_H)
-        .px(space::EDGE)
-        .gap(space::ROW_PAD)
-        .items_center()
-        .radius(radius::BUTTON)
-        .border(0.5, c.edge)
-        .fill(fill)
-        .child(text("Label").font(ty::LABEL_STRONG).color(ink))
-        .children((column == 6).then(|| dot(c)));
-    face = match column {
-        2 => row_state(face, c, RowState::Selected),
-        4 => disabled_with(face, Some("Open a project first.")),
-        5 => return None,
-        7 => ring(face, c, radius::BUTTON + 2.0),
-        _ => face,
-    };
-    Some(col().gap(space::STRIP_GAP).items_center().child(face).children((column == 4).then(|| caption("Open a project first.", c))))
-}
-
-fn icon_face(c: &Colors, column: usize) -> El {
-    let ink = match column {
-        4 => c.disabled_ink,
-        2 => c.ink,
-        _ => c.ink_muted,
-    };
-    let fill = match column {
+fn forced(c: &Colors, column: usize) -> Color {
+    match column {
         1 => c.hover,
         3 => c.pressed,
         _ => Color::TRANSPARENT,
+    }
+}
+
+fn button_cell(k: &Kit, c: &Colors, column: usize) -> Option<El> {
+    let face = match column {
+        0 => button(k, "states-button", "Label", Weight::Secondary),
+        1 | 3 | 7 => Button::new("Label").variant(ButtonVariant::Neutral).state(look(column)?).build(k),
+        2 => row_state(button(k, "states-button", "Label", Weight::Secondary), c, RowState::Selected),
+        4 => button_if(k, "states-button", "Label", Weight::Secondary, false).help("Open a project first."),
+        5 => return None,
+        _ => button(k, "states-button", "Label", Weight::Secondary).child(dot(c)),
     };
-    let mut face = el()
-        .size(space::ICON_BUTTON, space::ICON_BUTTON)
-        .center()
-        .radius(radius::BUTTON)
-        .fill(fill)
-        .child(icon(&glyphs::CHEVRON_DOWN, 16.0).color(ink));
-    face = match column {
-        2 => row_state(face, c, RowState::Selected),
+    if column == 4 {
+        Some(col().gap(space::STRIP_GAP).items_center().child(face).child(text("Open a project first.").font(ty::MICRO).color(c.ink_muted).truncate()))
+    } else {
+        Some(face)
+    }
+}
+
+fn icon_cell(c: &Colors, column: usize) -> Option<El> {
+    let face = icon_button(c, "states-icon".to_owned(), &glyphs::CHEVRON_DOWN, space::ICON_BUTTON, column == 2);
+    let face = match column {
+        1 | 3 => face.fill(forced(c, column)),
         4 => disabled_with(face, Some("Open a project first.")),
+        5 => return None,
+        6 => return Some(row().gap(step::S1H).items_center().child(face).child(dot(c))),
         7 => ring(face, c, radius::BUTTON + 2.0),
         _ => face,
     };
-    face
+    Some(face)
 }
 
-fn list_row(c: &Colors, column: usize) -> El {
-    let ink = if column == 4 { c.disabled_ink } else { c.ink };
-    let name = text("Value").font(if column == 2 { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).grow(1.0).min_w(0.0).truncate();
-    let tail = text("12 mm").font(ty::FIGURE).color(if column == 4 { c.disabled_ink } else { c.ink_muted });
+fn list_cell(c: &Colors, column: usize) -> El {
+    let ink = if column == 4 { c.disabled_ink } else if column == 5 { c.read_only_ink } else { c.ink };
+    let name = weighted("Value", ty::LABEL, ty::LABEL_STRONG, column == 2, ink);
+    let tail = text("12 mm").font(ty::FIGURE).color(if column == 4 || column == 5 { ink } else { c.ink_muted });
     let mut face = row()
         .w_full()
         .h(space::ROW_H)
@@ -98,8 +78,8 @@ fn list_row(c: &Colors, column: usize) -> El {
         .gap(space::ROW_PAD)
         .items_center()
         .radius(radius::ROW)
-        .fill(face_fill(c, column))
-        .child(name)
+        .fill(forced(c, column))
+        .child(el().grow(1.0).min_w(0.0).child(name))
         .child(tail)
         .children((column == 6).then(|| dot(c)));
     face = match column {
@@ -111,15 +91,7 @@ fn list_row(c: &Colors, column: usize) -> El {
     face
 }
 
-fn face_fill(c: &Colors, column: usize) -> Color {
-    match column {
-        1 => c.hover,
-        3 => c.pressed,
-        _ => Color::TRANSPARENT,
-    }
-}
-
-fn tab_face(c: &Colors, column: usize) -> Option<El> {
+fn tab_cell(c: &Colors, column: usize) -> Option<El> {
     let on = column == 2;
     let ink = match column {
         4 => c.disabled_ink,
@@ -131,12 +103,12 @@ fn tab_face(c: &Colors, column: usize) -> Option<El> {
         .px(space::ROW_PAD)
         .center()
         .radius(radius::ROW)
-        .fill(face_fill(c, column))
+        .fill(forced(c, column))
         .child(
             row()
                 .gap(step::S1H)
                 .items_center()
-                .child(text("Tab").font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(ink))
+                .child(weighted("Tab", ty::LABEL, ty::LABEL_STRONG, on, ink))
                 .children((column == 6).then(|| dot(c))),
         );
     face = match column {
@@ -149,40 +121,35 @@ fn tab_face(c: &Colors, column: usize) -> Option<El> {
     Some(face)
 }
 
-fn pill_face(c: &Colors, column: usize) -> El {
+fn pill_cell(c: &Colors, column: usize) -> El {
     let ink = match column {
         4 => c.disabled_ink,
         5 => c.read_only_ink,
         _ => c.ink,
     };
-    let fill = match column {
-        1 => c.hover,
-        3 => c.pressed,
-        5 => Color::TRANSPARENT,
-        _ => c.raised,
-    };
-    let mut face = row()
-        .h(space::BUTTON_H)
+    let mut face = pill(c)
         .px(step::S2H)
         .gap(step::S1H)
-        .items_center()
-        .radius(radius::FULL)
-        .border(0.5, c.edge)
-        .fill(fill)
         .child(text("12 mm").font(ty::FIGURE).color(ink))
         .children((column == 6).then(|| dot(c)));
     face = match column {
+        1 | 3 => face.fill(forced(c, column)),
         2 => row_state(face, c, RowState::Selected),
         4 => disabled_with(face, Some("Select a footprint first.")),
+        5 => face.fill(Color::TRANSPARENT),
         7 => ring(face, c, radius::FULL),
         _ => face,
     };
     face
 }
 
-fn field_face(k: &Kit, c: &Colors, column: usize) -> Option<El> {
+fn field_cell(k: &Kit, c: &Colors, column: usize) -> Option<El> {
     match column {
         2 => None,
+        4 => {
+            let edit = TextEdit::new("1.27");
+            Some(TextInput::new(&edit).width(Some(FIELD_W)).state(Look::Disabled).build(k).help("Open a document first."))
+        }
         5 => Some(
             row()
                 .h(24.0)
@@ -202,7 +169,7 @@ fn field_face(k: &Kit, c: &Colors, column: usize) -> Option<El> {
     }
 }
 
-fn check_face(k: &Kit, c: &Colors, column: usize) -> Option<El> {
+fn check_cell(k: &Kit, c: &Colors, column: usize) -> Option<El> {
     match column {
         5 => None,
         6 => Some(row().gap(step::S1H).items_center().child(Checkbox::new(true).label("Label").state(Look::Rest).build(k)).child(dot(c))),
@@ -210,7 +177,7 @@ fn check_face(k: &Kit, c: &Colors, column: usize) -> Option<El> {
     }
 }
 
-fn radio_face(k: &Kit, c: &Colors, column: usize) -> Option<El> {
+fn radio_cell(k: &Kit, c: &Colors, column: usize) -> Option<El> {
     match column {
         5 => None,
         6 => Some(row().gap(step::S1H).items_center().child(RadioItem::new("Label", true).state(Look::Rest).build(k)).child(dot(c))),
@@ -218,7 +185,7 @@ fn radio_face(k: &Kit, c: &Colors, column: usize) -> Option<El> {
     }
 }
 
-fn switch_face(k: &Kit, c: &Colors, column: usize) -> Option<El> {
+fn switch_cell(k: &Kit, c: &Colors, column: usize) -> Option<El> {
     match column {
         5 => None,
         6 => Some(row().gap(step::S1H).items_center().child(Switch::new(true).label("Label").state(Look::Rest).build(k)).child(dot(c))),
@@ -226,10 +193,12 @@ fn switch_face(k: &Kit, c: &Colors, column: usize) -> Option<El> {
     }
 }
 
-fn menu_row(c: &Colors, column: usize) -> El {
+fn menu_cell(c: &Colors, column: usize) -> Option<El> {
+    if column == 5 {
+        return None;
+    }
     let ink = if column == 4 { c.disabled_ink } else { c.ink };
     let mark = el().w(16.0).center().child(if column == 2 { icon(&glyphs::CHECK, 14.0).color(c.ink) } else { el().size(14.0, 14.0) });
-    let keys = text("Ctrl+P").font(ty::LABEL).color(if column == 4 { c.disabled_ink } else { c.ink_muted });
     let mut face = row()
         .w_full()
         .h(space::ROW_H)
@@ -237,10 +206,10 @@ fn menu_row(c: &Colors, column: usize) -> El {
         .gap(space::ROW_PAD)
         .items_center()
         .radius(radius::SHEET_ROW)
-        .fill(face_fill(c, column))
+        .fill(forced(c, column))
         .child(mark)
         .child(text("Menu item").font(ty::BODY).color(ink).grow(1.0).min_w(0.0).truncate())
-        .child(keys)
+        .child(caps(c, &["Ctrl+P".to_owned()]))
         .children((column == 6).then(|| dot(c)));
     face = match column {
         2 => row_state(face, c, RowState::Selected),
@@ -248,21 +217,21 @@ fn menu_row(c: &Colors, column: usize) -> El {
         7 => ring(face, c, radius::SHEET_ROW + 2.0),
         _ => face,
     };
-    face
+    Some(face)
 }
 
 fn cell(k: &Kit, c: &Colors, r: usize, column: usize) -> Option<El> {
     let content = match r {
-        0 => button_face(c, column),
-        1 => Some(icon_face(c, column)),
-        2 => Some(list_row(c, column)),
-        3 => tab_face(c, column),
-        4 => Some(pill_face(c, column)),
-        5 => field_face(k, c, column),
-        6 => check_face(k, c, column),
-        7 => radio_face(k, c, column),
-        8 => switch_face(k, c, column),
-        _ => Some(menu_row(c, column)),
+        0 => button_cell(k, c, column),
+        1 => icon_cell(c, column),
+        2 => Some(list_cell(c, column)),
+        3 => tab_cell(c, column),
+        4 => Some(pill_cell(c, column)),
+        5 => field_cell(k, c, column),
+        6 => check_cell(k, c, column),
+        7 => radio_cell(k, c, column),
+        8 => switch_cell(k, c, column),
+        _ => menu_cell(c, column),
     };
     content.map(|e| el().key(format!("cell-{r}-{column}")).w(CELL_W).px(step::S1H).h(CELL_H).center().child(e))
 }
