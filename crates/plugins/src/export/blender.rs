@@ -192,6 +192,7 @@ pub(crate) fn blender(engine: &Engine, reach: &Reach, may_start: bool, written: 
     if args.render {
         let gltf = model.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("glb"));
         written.provisional(OP, &picture)?;
+        written.provisional(OP, &picture.with_extension("log"))?;
         let device = render(&program, &rig, &picture, gltf)?;
         written.record(&picture);
         written.picture = std::fs::read(&picture).ok();

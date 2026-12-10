@@ -321,10 +321,11 @@ impl Session {
                 }
             }
         }));
+        let cancelled = self.state.interrupt.as_ref().is_some_and(|interrupt| interrupt.is_cancelled());
         engine.set_interrupt(None);
         self.state.interrupt = None;
         frame.clock.add_host(started.elapsed());
-        let stopped = reporter.is_cancelled() || frame.clock.must_stop() || self.clock.must_stop();
+        let stopped = cancelled || frame.clock.must_stop() || self.clock.must_stop();
         let timed = frame.clock.over().is_some() || self.clock.over().is_some();
         match reply {
             Ok(Ok(Ok(_))) | Ok(Err(_)) if stopped && op != "plugin" => {
