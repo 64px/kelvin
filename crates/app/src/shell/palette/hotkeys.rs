@@ -338,12 +338,12 @@ fn conflict(e: &Editor, t: &crate::theme::Theme) -> Option<El> {
             .role("alertdialog")
             .label("Hotkey conflict")
             .child(text(conflict.message.clone()).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
-            .child(button("hk-conflict-no", "No", false, &t.kit).on_press(|s: &mut State| {
+            .child(button("hk-conflict-no", "Cancel", false, &t.kit).on_press(|s: &mut State| {
                 if let Some(e) = editor(s) {
                     e.reject_conflict();
                 }
             }))
-            .child(button("hk-conflict-yes", "Yes", true, &t.kit).on_press(|s: &mut State| {
+            .child(button("hk-conflict-yes", "Continue", false, &t.kit).on_press(|s: &mut State| {
                 if let Some(e) = editor(s) {
                     e.accept_conflict();
                 }

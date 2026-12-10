@@ -4,7 +4,7 @@ use rune_kit::glyphs;
 use super::files::{Files, context_menu, mark, press};
 use super::new::{button, pane};
 use super::{Pane, Prompt, Recent};
-use crate::shell::chrome::{caps, face, glide, hovered, surface};
+use crate::shell::chrome::{Weight, caps, face, glide, hovered, surface};
 use crate::shell::keymap::Action;
 use crate::shell::{List, State, frame, icons};
 use crate::theme::{Colors, motion, radius, space, text as ty};
@@ -249,8 +249,8 @@ fn prompt_card(s: &State, p: &Prompt) -> El {
                 file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
             ),
             vec![
-                button("prompt-cancel", "Cancel", false, &s.theme.kit).on_press(|s: &mut State| s.manager.prompt = None),
-                button("prompt-anyway", "Open Anyway", true, &s.theme.kit).on_press(|s: &mut State| {
+                crate::shell::chrome::button(&s.theme.kit, "prompt-cancel", "Cancel", Weight::Primary).default_button().on_press(|s: &mut State| s.manager.prompt = None),
+                crate::shell::chrome::button(&s.theme.kit, "prompt-anyway", "Open Anyway", Weight::Danger).on_press(|s: &mut State| {
                     if let Some(Prompt::Locked { file, .. }) = s.manager.prompt.take() {
                         super::open(s, &file, true);
                     }
@@ -261,8 +261,8 @@ fn prompt_card(s: &State, p: &Prompt) -> El {
             "Confirm".into(),
             format!("Similar files already exist in the destination folder.\n\nOverwriting files:\n{}", files.join("\n")),
             vec![
-                button("prompt-cancel", "Cancel", false, &s.theme.kit).on_press(|s: &mut State| s.manager.prompt = None),
-                button("prompt-overwrite", "Overwrite", true, &s.theme.kit).on_press(|s: &mut State| super::new::create(s, true)),
+                crate::shell::chrome::button(&s.theme.kit, "prompt-cancel", "Cancel", Weight::Primary).default_button().on_press(|s: &mut State| s.manager.prompt = None),
+                crate::shell::chrome::button(&s.theme.kit, "prompt-overwrite", &format!("Overwrite {} {}", files.len(), if files.len() == 1 { "file" } else { "files" }), Weight::Danger).on_press(|s: &mut State| super::new::create(s, true)),
             ],
         ),
         Prompt::Missing { file } => (
@@ -286,7 +286,7 @@ fn prompt_card(s: &State, p: &Prompt) -> El {
                     s.manager.prompt = None;
                     s.manager.pane = Pane::Jobset;
                 }),
-                button("prompt-discard", "Discard changes", false, &s.theme.kit).on_press(|s: &mut State| super::jobset::open_after_unsaved(s, false)),
+                crate::shell::chrome::button(&s.theme.kit, "prompt-discard", "Discard changes", Weight::Danger).on_press(|s: &mut State| super::jobset::open_after_unsaved(s, false)),
                 button("prompt-save", "Save", true, &s.theme.kit).on_press(|s: &mut State| super::jobset::open_after_unsaved(s, true)),
             ],
         ),
