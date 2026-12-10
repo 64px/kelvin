@@ -297,6 +297,17 @@ pub fn assembly_checks(house: House, assembly: &Assembly) -> Vec<Check> {
     if !assembly.left_out.is_empty() {
         checks.push(Check::new(Level::Warn, "Left out of assembly", format!("with pads but excluded from the BOM or placement files: {}", listed(&assembly.left_out))));
     }
+    if !assembly.ambiguous.is_empty() {
+        checks.push(Check::new(Level::Warn, "Same part?", format!("the assembler cannot tell these apart without a part number: {}", listed(&assembly.ambiguous))));
+    }
+    if house == House::Jlcpcb {
+        if !assembly.rotated.is_empty() {
+            checks.push(Check::new(Level::Info, "Rotations", format!("{} turned by the JLCPCB table: {}", counted(assembly.rotated.len(), "part"), listed(&assembly.rotated))));
+        }
+        if !assembly.rotation_unchecked.is_empty() {
+            checks.push(Check::new(Level::Warn, "Rotation not in the table", format!("check these in the assembler's 3D preview: {}. To turn one, put the degrees to add in its symbol field ft_rotation_offset", listed(&assembly.rotation_unchecked))));
+        }
+    }
     if !house.assembles() {
         checks.push(Check::new(Level::Warn, "Assembly", format!("{} does not assemble boards: the BOM and placement files are for another assembler", house.name())));
     }

@@ -79,6 +79,11 @@ fn entries() -> &'static [Entry] {
     })
 }
 
+pub fn matched(footprint: &str, library: &str) -> bool {
+    let find = |text: &str| entries().iter().any(|entry| entry.matcher.matches(text));
+    find(footprint) || (!library.is_empty() && find(library))
+}
+
 pub fn lookup(footprint: &str, library: &str) -> Option<Correction> {
     let find = |text: &str| entries().iter().find(|entry| entry.matcher.matches(text)).map(|entry| entry.correction);
     find(footprint).or_else(|| (!library.is_empty()).then(|| find(library)).flatten())

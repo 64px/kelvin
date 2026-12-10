@@ -30,6 +30,7 @@ const ROTATION_KEYS: &[&str] = &["ftrotationoffset", "rotationoffset", "rotoffse
 const OFFSET_KEYS: &[&str] = &["ftpositionoffset", "positionoffset", "posoffset"];
 const ORIGIN_KEYS: &[&str] = &["ftorigin", "origin"];
 const SIDE_KEYS: &[&str] = &["ftlayeroverride", "layeroverride"];
+const DISTINGUISHING: &[(&str, &[&str])] = &[("tolerance", &["tolerance"]), ("voltage", &["voltage", "voltagerating", "ratedvoltage"]), ("dielectric", &["dielectric", "temperaturecoefficient", "tempco"]), ("power", &["power", "powerrating", "wattage"])];
 const ROW_LIMIT: usize = 200;
 const UTF8_MARK: &str = "\u{feff}";
 
@@ -61,6 +62,19 @@ pub struct Part {
 impl Part {
     fn field(&self, keys: &[&str]) -> Option<&str> {
         keys.iter().find_map(|key| self.fields.get(*key)).map(String::as_str).filter(|value| !value.trim().is_empty())
+    }
+
+    fn distinguishing(&self) -> Vec<String> {
+        DISTINGUISHING.iter().filter_map(|(_, keys)| self.field(keys)).map(|value| value.trim().to_string()).filter(|value| !value.is_empty()).collect()
+    }
+
+    fn is_polar(&self) -> bool {
+        const POLAR_PACKAGES: &[&str] = &["SOT", "SOIC", "SSOP", "TSSOP", "QFN", "QFP", "DFN", "BGA", "LGA", "SOD", "SMA", "SMB", "SMC"];
+        if ["U", "Q", "D", "IC", "LED"].iter().any(|prefix| self.reference.starts_with(prefix)) {
+            return true;
+        }
+        let footprint = self.footprint.to_ascii_uppercase();
+        POLAR_PACKAGES.iter().any(|name| footprint.contains(name))
     }
 
     fn named_field(&self, name: &str) -> Option<&str> {
@@ -110,6 +124,9 @@ pub struct Assembly {
     pub not_populated: Vec<String>,
     pub left_out: Vec<String>,
     pub not_placed: Vec<String>,
+    pub ambiguous: Vec<String>,
+    pub rotated: Vec<String>,
+    pub rotation_unchecked: Vec<String>,
 }
 
 fn normalized(name: &str) -> String {
@@ -343,16 +360,43 @@ fn grouped<'a>(parts: &[(String, &'a Part)], key: impl Fn(&Part) -> Vec<String>)
 
 fn jlc(board_parts: &[Part], smd_only: bool) -> Result<Assembly, String> {
     let Selection { parts, mut report } = select(board_parts, |part| !part.excluded_from_pos && (!smd_only || part.smd));
-    let groups = grouped(&parts, |part| vec![value_key(&part.value), jlc_footprint_name(&part.footprint), part.jlc_number().to_string()]);
+    let groups = grouped(&parts, |part| {
+        let mut key = vec![value_key(&part.value), jlc_footprint_name(&part.footprint)];
+        key.extend(part.distinguishing());
+        key.push(part.jlc_number().to_string());
+        key
+    });
     report.bom = format!("{UTF8_MARK}{}", super::csv_row(&["Comment", "Designator", "Footprint", "LCSC Part #"]));
     for group in &groups {
         let part = group.part;
-        report.bom.push_str(&super::csv_row(&[&part.value, &group.designators.join(","), &jlc_footprint_name(&part.footprint), part.jlc_number()]));
+        let distinguishing = part.distinguishing();
+        let comment = if distinguishing.is_empty() { part.value.clone() } else { format!("{} {}", part.value, distinguishing.join(" ")) };
+        report.bom.push_str(&super::csv_row(&[&comment, &group.designators.join(","), &jlc_footprint_name(&part.footprint), part.jlc_number()]));
     }
     report.bom_lines = groups.len();
+    let mut pairs = Vec::new();
+    for (first_at, first) in groups.iter().enumerate() {
+        for second in &groups[first_at + 1..] {
+            let (a, b) = (first.part, second.part);
+            if value_key(&a.value) == value_key(&b.value) && jlc_footprint_name(&a.footprint) == jlc_footprint_name(&b.footprint) && (a.jlc_number().is_empty() || b.jlc_number().is_empty()) {
+                pairs.push(format!("{} and {} ({} {})", first.designators[0], second.designators[0], a.value, jlc_footprint_name(&a.footprint)));
+            }
+        }
+    }
+    report.ambiguous = pairs.iter().take(6).cloned().collect();
+    if pairs.len() > 6 {
+        report.ambiguous.push(format!("+{} more", pairs.len() - 6));
+    }
     report.cpl = super::csv_row(&["Designator", "Mid X", "Mid Y", "Layer", "Rotation"]);
     for (designator, part) in &parts {
         let placement = jlc_placement(part)?;
+        let correction = rotations::lookup(&part.footprint, &part.library).unwrap_or_default();
+        if correction.rotation != 0.0 || correction.offset != (0.0, 0.0) {
+            report.rotated.push(format!("{designator} ({})", part.footprint));
+        }
+        if part.smd && part.has_pads && part.is_polar() && !rotations::matched(&part.footprint, &part.library) {
+            report.rotation_unchecked.push(format!("{designator} ({})", part.footprint));
+        }
         report.cpl.push_str(&super::csv_row(&[designator, &number(placement.x), &number(placement.y), if placement.bottom { "Bottom" } else { "Top" }, &number(placement.rotation)]));
         let found = part.jlc_number();
         if found.is_empty() {
@@ -365,10 +409,15 @@ fn jlc(board_parts: &[Part], smd_only: bool) -> Result<Assembly, String> {
     Ok(report)
 }
 
-fn generic(board: &Board, board_parts: &[Part], smd_only: bool) -> Assembly {
+fn generic(house: House, board: &Board, board_parts: &[Part], smd_only: bool) -> Assembly {
     let Selection { parts, mut report } = select(board_parts, |part| !smd_only || part.smd);
     let groups = grouped(&parts, |part| vec![value_key(&part.value), part.footprint.clone(), part.mpn.clone(), part.manufacturer.clone()]);
-    report.bom = format!("{UTF8_MARK}{}", super::csv_row(&["Item #", "Designator", "Qty", "Manufacturer", "Mfg Part #", "Description / Value", "Package/Footprint", "Type", "Notes"]));
+    let header: &[&str] = if house == House::Pcbway {
+        &["Item #", "*Designator", "*Qty", "Manufacturer", "*Mfg Part #", "Description / Value", "*Package/Footprint", "Type", "Your Instructions / Notes"]
+    } else {
+        &["Item #", "Designator", "Qty", "Manufacturer", "Mfg Part #", "Description / Value", "Package/Footprint", "Type", "Notes"]
+    };
+    report.bom = format!("{UTF8_MARK}{}", super::csv_row(header));
     for (index, group) in groups.iter().enumerate() {
         let part = group.part;
         let description = match part.description.trim() {
@@ -427,7 +476,7 @@ fn fitted_only(board: &Board, parts: &[(String, &Part)]) -> Board {
 pub fn assembly(house: House, board: &Board, parts: &[Part], smd_only: bool) -> Result<Assembly, String> {
     match house {
         House::Jlcpcb => jlc(parts, smd_only),
-        House::Pcbway | House::Oshpark => Ok(generic(board, parts, smd_only)),
+        House::Pcbway | House::Oshpark => Ok(generic(house, board, parts, smd_only)),
     }
 }
 
