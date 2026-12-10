@@ -1,17 +1,14 @@
 // Port of KiCad 10.0.8 include/html_message_box.h (HTML_MESSAGE_BOX): the Syntax Help window in Kelvin's look.
 
-use rune::{El, ScrollSpec, col, el, row, spacer, text};
-use rune_kit::{Button, ButtonVariant};
+use rune::{El, ScrollSpec, col, el, row, text};
 
 use super::{Line, Span, SyntaxHelp};
 use crate::shell::State;
-use crate::shell::chrome::caps;
+use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
 use crate::theme::{Colors, radius, space, text as ty};
 
 const WIDTH: f32 = 760.0;
 const HEIGHT: f32 = 640.0;
-const HEADER_H: f32 = space::DIALOG_HEADER_H;
-const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const MARKUP_W: f32 = 330.0;
 const ROW_H: f32 = 22.0;
 const BULLET: &str = "\u{2022}";
@@ -44,32 +41,26 @@ fn line(c: &Colors, item: &Line) -> El {
 
 pub fn view(s: &State, p: &SyntaxHelp, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let h = HEIGHT.min(window[1] - 2.0 * space::EDGE);
-    let title = row().h(HEADER_H).px(16.0).gap(16.0).items_center().child(text(p.document.title()).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
-    let body = col().key("syntax-help-body").grow(1.0).min_h(0.0).px(16.0).py(12.0).gap(4.0).scroll(ScrollSpec { stick_bottom: false }).children(p.document.lines().iter().map(|item| line(c, item)));
-    let footer = row().h(FOOTER_H).px(16.0).gap(12.0).items_center().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(spacer()).child(Button::new("Close").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_syntax_help()).build(&p.kit).key("syntax-help-close"));
-    let sheet = col()
-        .key("syntax-help")
-        .w(w)
-        .h(h)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(p.document.title())
-        .child(title)
-        .child(body)
-        .child(footer);
-    el().key("syntax-help-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.close_syntax_help();
-        })
-        .center()
-        .child(sheet)
+    let body = col().key("syntax-help-body").w_full().grow(1.0).min_h(0.0).px(16.0).py(12.0).gap(4.0).scroll(ScrollSpec { stick_bottom: false }).children(p.document.lines().iter().map(|item| line(c, item)));
+    let spec = Spec {
+        key: "syntax-help",
+        scrim: "syntax-help-scrim",
+        content: "syntax-help-content",
+        role: "dialog",
+        title: p.document.title().to_owned(),
+        subject: None,
+        width: Width::Fixed(WIDTH),
+        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        top: None,
+        click_outside: false,
+        close: Some(State::close_syntax_help),
+    };
+    let footer = Footer::Actions {
+        summary: None,
+        error: false,
+        extra: Vec::new(),
+        cancel: None,
+        primary: Primary::Ready { key: "syntax-help-close".to_owned(), label: "Close".to_owned(), press: State::close_syntax_help },
+    };
+    dialog(s, window, spec, Body::Fill(body), footer)
 }
