@@ -18,7 +18,7 @@ use super::commit::Commit;
 use super::design::{DocId, Item};
 use super::pcb_align::{Children, hierarchy, parent_footprint, top_items};
 use super::pcb_edit::{board_item, deep_duplicate, expanded, modify_board};
-use super::pcb_item::{self, BoardItem, BoardRef};
+use super::pcb_item::{BoardItem, BoardRef};
 use super::pcb_array_numbering::ArrayAxis;
 use super::pcb_swap::{position, set_position};
 use super::pcb_transform;

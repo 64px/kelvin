@@ -551,7 +551,7 @@ mod tests {
     #[test]
     fn a_length_of_2_pow_32_plus_1_is_refused() {
         static LENGTH_DEFS: &[ArgDef] = &[ArgDef::new("len", ArgKind::Length, "A length.")];
-        let error = Args::parse(LENGTH_DEFS, &json!({ "len": 4_294_967_297 })).unwrap_err();
+        let error = Args::parse(LENGTH_DEFS, &json!({ "len": 4_294_967_297i64 })).unwrap_err();
         assert!(matches!(error, CommandError::Argument { ref name, .. } if name == "len"), "{error:?}");
         let args = Args::parse(LENGTH_DEFS, &json!({ "len": 2_147_483_647 })).unwrap();
         assert_eq!(args.length("len"), i32::MAX);
