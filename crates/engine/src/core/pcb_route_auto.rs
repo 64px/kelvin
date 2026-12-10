@@ -55,7 +55,7 @@ pub(super) struct Worlds<'a> {
 
 impl<'a> Worlds<'a> {
     pub(super) fn new(mut tool: RouterTool, inputs: &'a RouterInputs, base: Board, job: &'a Job) -> Worlds<'a> {
-        tool.keep_vias_at_board_minimum();
+        tool.keep_vias_at_board_minimum(true);
         Worlds { tool, inputs, base, job, kept: Vec::new(), untouchable: HashSet::new(), rebuilt: false, rules: None }
     }
 
@@ -102,7 +102,7 @@ impl<'a> Worlds<'a> {
         apply_to_board(&mut board, &self.kept);
         self.tool = self.inputs.build(&board).map_err(|error| error.to_string())?;
         self.tool.use_command_settings();
-        self.tool.keep_vias_at_board_minimum();
+        self.tool.keep_vias_at_board_minimum(true);
         self.rebuilt = true;
         Ok(())
     }

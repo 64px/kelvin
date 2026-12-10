@@ -320,8 +320,8 @@ impl RouterTool {
         self.with(|_, router, _| router.update_sizes(&super::pns_sizes_settings::SizesSettings::default()));
     }
 
-    pub fn keep_vias_at_board_minimum(&mut self) {
-        self.with(|_, _, state| state.vias_at_least_board_minimum = true);
+    pub fn keep_vias_at_board_minimum(&mut self, keep: bool) {
+        self.with(|_, _, state| state.vias_at_least_board_minimum = keep);
     }
 
     pub fn reset_session(&mut self, size_choice: SizeChoice, layer_pairs: LayerPairSettings, settings: super::pns_routing_settings::RoutingSettings) {

@@ -37,8 +37,9 @@ fn in_the_way(nets: &[String], failure: &crate::router::router_tool::RouteFailur
     })
 }
 
-fn size_via(tool: &mut RouterTool, size: Option<(i32, i32)>) {
+fn size_via(tool: &mut RouterTool, size: Option<(i32, i32)>, plain: (i32, i32)) {
     let Some((diameter, drill)) = size else { return };
+    tool.keep_vias_at_board_minimum((diameter, drill) == plain);
     let width = tool.route_sizes().0;
     tool.change_sizes(|choice| {
         choice.use_custom_sizes(Some(width), Some(diameter), Some(drill));
@@ -47,7 +48,7 @@ fn size_via(tool: &mut RouterTool, size: Option<(i32, i32)>) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn follow(tool: &mut RouterTool, nets: &[String], connection: &Connection, start_layer: PcbLayerId, points: &[Waypoint], width: Option<i32>, on_target: &dyn Fn(V2) -> bool, stuck: &mut Option<V2>) -> Result<(), String> {
+fn follow(tool: &mut RouterTool, nets: &[String], connection: &Connection, start_layer: PcbLayerId, points: &[Waypoint], width: Option<i32>, plain_via: (i32, i32), on_target: &dyn Fn(V2) -> bool, stuck: &mut Option<V2>) -> Result<(), String> {
     tool.set_active_layer(start_layer);
     tool.start(connection.from, net_handle(connection.net)).map_err(|failure| failure.reason)?;
     if width.is_some_and(|width| tool.route_sizes().0 != width) {
@@ -70,7 +71,7 @@ fn follow(tool: &mut RouterTool, nets: &[String], connection: &Connection, start
         }
         if let Some(to) = point.via_to {
             last_via = Some(point.at);
-            size_via(tool, point.via_size);
+            size_via(tool, point.via_size, plain_via);
             tool.layer_event(LayerEvent::Via { via_type: ViaType::Through, select_layer: Some(to) }).map_err(|failure| failure.reason)?;
         }
         if tool.fix(point.at) {
@@ -244,9 +245,10 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
                     choice.use_connected_track_width = false;
                 });
             }
-            let outcome = follow(&mut worlds.tool, &board.nets, connection, found.start_layer, points, sizes.map(|sizes| sizes.0), &on_target, &mut stuck);
+            let outcome = follow(&mut worlds.tool, &board.nets, connection, found.start_layer, points, sizes.map(|sizes| sizes.0), (diameter, drill), &on_target, &mut stuck);
             if let Some(chosen) = chosen {
                 worlds.tool.change_sizes(|choice| *choice = chosen);
+                worlds.tool.keep_vias_at_board_minimum(true);
             }
             worlds.tool.change_settings(|settings| {
                 settings.snap_to_pads = true;
@@ -365,7 +367,7 @@ fn neck_report(board: &Board, neck: &field::Neck, (width, diameter, drill): (i32
 
 const PAIR_TRIM: i64 = 1_000_000;
 
-fn follow_pair(tool: &mut RouterTool, from: V2, to: V2, start_layer: PcbLayerId, points: &[Waypoint]) -> Result<(), String> {
+fn follow_pair(tool: &mut RouterTool, from: V2, to: V2, start_layer: PcbLayerId, points: &[Waypoint], plain_via: (i32, i32)) -> Result<(), String> {
     tool.reset_sizes();
     tool.set_mode(PnsMode::Walkaround);
     tool.set_diff_pair(true);
@@ -378,7 +380,7 @@ fn follow_pair(tool: &mut RouterTool, from: V2, to: V2, start_layer: PcbLayerId,
     for point in points {
         tool.move_to(point.at);
         if let Some(layer) = point.via_to {
-            size_via(tool, point.via_size);
+            size_via(tool, point.via_size, plain_via);
             tool.layer_event(LayerEvent::Via { via_type: ViaType::Through, select_layer: Some(layer) }).map_err(|failure| failure.reason)?;
         }
         if !tool.pair_head_fixable() {
@@ -464,9 +466,10 @@ pub(super) fn field_leg(worlds: &mut Worlds, board: &Board, plan: &Plan, leg: &s
     let last_kept = found.points.len() - found.points[first_kept..].iter().rev().take_while(|point| !far(point, to)).count();
     let started = std::time::Instant::now();
     let chosen = sized.is_some().then(|| worlds.tool.size_choice());
-    let outcome = follow_pair(&mut worlds.tool, p.from, p.to, found.start_layer, &found.points[first_kept..last_kept]);
+    let outcome = follow_pair(&mut worlds.tool, p.from, p.to, found.start_layer, &found.points[first_kept..last_kept], (via, drill));
     if let Some(chosen) = chosen {
         worlds.tool.change_sizes(|choice| *choice = chosen);
+        worlds.tool.keep_vias_at_board_minimum(true);
     }
     worlds.tool.set_diff_pair(false);
     stats.lay_ns += started.elapsed().as_nanos() as u64;

@@ -422,8 +422,9 @@ fn a_rule_area_that_asks_for_a_smaller_via_sizes_the_search_and_the_laid_via() {
     for (index, (layer, (from, to))) in ["F.Cu", "B.Cu"].into_iter().flat_map(|layer| walls.map(|wall| (layer, wall))).enumerate() {
         items.push(format!("(segment (start {} {}) (end {} {}) (width 0.2) (layer \"{layer}\") (net \"W\") {}) ", from.0, from.1, to.0, to.1, uuid(15, index as u32)));
     }
-    let rules = "(version 1)\n(rule \"small_via_here\" (constraint via_diameter (min 0.4mm) (opt 0.4mm)) (constraint hole_size (min 0.2mm) (opt 0.2mm)) (condition \"A.intersectsArea('zone1')\"))\n";
-    let (mut engine, _) = on_disk("area-via", &items.concat(), rules, FINE);
+    let rules = "(version 1)\n(rule \"small_via_here\" (constraint via_diameter (min 0.4mm)) (constraint hole_size (min 0.2mm)) (condition \"A.intersectsArea('zone1')\"))\n";
+    let above_the_rule = FINE.replace("\"min_through_hole_diameter\":0.2", "\"min_through_hole_diameter\":0.3");
+    let (mut engine, _) = on_disk("area-via", &items.concat(), rules, &above_the_rule);
     let output = engine.apply_batch(&[call("board.autoroute", json!({ "nets": ["A"] }))]).unwrap().output.remove(0);
     assert_eq!(output["routed"], 1, "{output}");
     let sizes: Vec<(i32, i32)> = engine
