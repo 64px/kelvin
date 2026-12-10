@@ -62,6 +62,9 @@ S3a, the document each host operation can return:
 
 ## Open
 
+Batch 1 first run (02:22): engine 24 passed; the v02 merge missed `ArgKind::Length` in `plugins/src/reference.rs` (fixed). Rerun queued as two seat calls: tests, scenes and checks first, then the breaks.
+S3c sent back once (ended its turn waiting for the seat). Its `visible` half drops to KiCad parity.
+
 S3b in batch 2:
 - `nng.rs` Windows `read_exact_deadline` waits for a whole 16 KiB chunk in a pipe with a 4096-byte buffer, and loops to the deadline when the peer is gone (`PeekNamedPipe` fails). Add a test that sends a body in small writes; read what is available and return the peek error.
 - For the orchestrator: two deviation entries in `docs/deviations.md` (per-connection commits, 256 MiB cap) are proposals.
