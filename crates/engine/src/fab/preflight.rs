@@ -68,6 +68,10 @@ fn classify(attribute: &str) -> Function {
     }
 }
 
+pub fn drill_hits(produced: &[Produced]) -> usize {
+    produced.iter().filter(|file| file.function == Function::Drill).map(|file| file.image.holes().len()).sum()
+}
+
 pub fn read(files: &[(String, Vec<u8>)]) -> Vec<Produced> {
     files
         .iter()

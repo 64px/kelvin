@@ -343,7 +343,37 @@ pub fn board_checks(house: House, board: &Board) -> Vec<Check> {
         };
         checks.push(check);
     }
+    if let Some(web) = limits.mask_web {
+        let found = board.design.solder_mask_min_width;
+        if found >= web {
+            checks.push(Check::new(Level::Pass, "Mask web", format!("{} mm, minimum {} mm", millimetres(found), millimetres(web))));
+        } else {
+            checks.push(Check::new(
+                Level::Warn,
+                "Mask web",
+                format!(
+                    "the board's minimum mask web is {} mm, under {}'s {} mm: the plotted mask can keep slivers that the fab cannot make. Set it in Board Setup > Solder Mask/Paste",
+                    millimetres(found),
+                    house.name(),
+                    millimetres(web)
+                ),
+            ));
+        }
+    }
     checks
+}
+
+fn board_holes(board: &Board) -> usize {
+    let pads = board.footprints.iter().flat_map(|footprint| &footprint.pads).filter(|pad| pad.padstack.drill.size.x > 0).count();
+    let vias = board.tracks.iter().filter(|item| matches!(item, BoardTrack::Via(_))).count();
+    pads + vias
+}
+
+pub fn produced_checks(board: &Board, produced: &[super::preflight::Produced]) -> Vec<Check> {
+    let files = super::preflight::drill_hits(produced);
+    let holes = board_holes(board);
+    let detail = format!("{} in the files, {} on the board", counted(files, "hole"), counted(holes, "hole"));
+    vec![Check::new(if files == holes { Level::Pass } else { Level::Warn }, "Drill holes", detail)]
 }
 
 #[derive(Clone, Copy)]
@@ -588,5 +618,32 @@ mod tests {
         for title in ["Zone minimum width", "Copper graphic width", "Silkscreen line width", "Silkscreen text size"] {
             assert!(row(&bare, title).is_none(), "no {title} row without items of that kind");
         }
+    }
+
+    #[test]
+    fn a_mask_web_under_the_house_minimum_warns() {
+        let (_, mut board) = super::super::house_rules::tests::board("mask-web", None, &[]);
+        let row = |board: &Board| board_checks(House::Jlcpcb, board).into_iter().find(|check| check.title == "Mask web").expect("a Mask web row");
+        let under = row(&board);
+        assert_eq!((under.level, under.detail.contains("is 0 mm"), under.detail.contains("0.1 mm")), (Level::Warn, true, true), "{}", under.detail);
+        board.design.solder_mask_min_width = 200_000;
+        let over = row(&board);
+        assert_eq!((over.level, over.detail.contains("0.2 mm")), (Level::Pass, true), "{}", over.detail);
+    }
+
+    #[test]
+    fn the_drill_count_matches_a_board_with_a_slot_and_a_via() {
+        let via = |at: i32, uuid: &str| format!("(via (at {at} {at}) (size 0.7) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (uuid \"{uuid}\"))");
+        let pad = |n: u32| format!("(pad \"{n}\" thru_hole circle (at {} 20) (size 1.2 1.2) (drill 0.8) (layers \"*.Cu\") (uuid \"eeeeeeee-0000-4000-8000-0000000001{n:02}\"))", 20 + n * 10);
+        let footprint = format!("(footprint \"T\" (layer \"F.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000100\") (at 0 0) {} {} {} {})", pad(1), pad(2), pad(3), pad(4));
+        let items = [via(10, "eeeeeeee-0000-4000-8000-000000000201").as_str(), via(30, "eeeeeeee-0000-4000-8000-000000000202").as_str(), footprint.as_str()];
+        let (_, mut board) = super::super::house_rules::tests::board("drill-count", None, &items);
+        board.footprints[0].pads[3].padstack.drill.size = V2::new(1_600_000, 800_000);
+        let excellon = "M48\nINCH,LZ\nT1F00S00C0.032\n%\nG05\nT1\nX100Y100\nX200Y100\nX300Y100\nX400Y100\nX500Y100\nG85X600Y100\nM30\n";
+        let produced = super::super::preflight::read(&[("board.drl".to_owned(), excellon.as_bytes().to_vec())]);
+        assert_eq!(super::super::preflight::drill_hits(&produced), 6);
+        let checks = produced_checks(&board, &produced);
+        assert_eq!(checks.len(), 1);
+        assert_eq!((checks[0].level, checks[0].detail.as_str()), (Level::Pass, "6 holes in the files, 6 on the board"), "{}", checks[0].detail);
     }
 }
