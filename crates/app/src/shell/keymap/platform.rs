@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use kelvin_engine::action::find_action;
 use kelvin_engine::project::user_settings_dir;

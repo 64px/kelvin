@@ -552,7 +552,7 @@ pub fn splitter(s: &State, side: Side, frame: &Frame) -> El {
         .cursor(if vertical { Cursor::ResizeColumn } else { Cursor::ResizeRow })
         .focusable(true)
         .tab_index(9)
-        .focus_ring(2.0, 0.0, c.accent)
+        .focus_ring(crate::theme::step::HALF, 0.0, c.accent)
         .preserve_focus_on_press(true)
         .hover(c.hover)
         .press(c.pressed)
@@ -795,7 +795,7 @@ pub fn bottom(s: &State, frame: &Frame) -> Option<El> {
     let c = &s.theme.c;
     let layout = &s.ui.docks[kind_of(s.ui.view)];
     let active = if tabs.contains(&layout.tab) { layout.tab } else { tabs[0] };
-    let mut header = row().key("bottom-dock-header").h(space::HEADER_H).pl(16.0).pr(8.0).gap(18.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule);
+    let mut header = row().key("bottom-dock-header").h(space::HEADER_H).pl(16.0).pr(8.0).gap(crate::theme::step::S4 + crate::theme::step::HALF).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule);
     for tab in tabs.iter().copied() {
         let selected = tab == active;
         let mut item = row()
@@ -824,7 +824,7 @@ pub fn bottom(s: &State, frame: &Frame) -> Option<El> {
             })
             .child(text(tab.label().to_owned()).font(if selected { ty::BODY_STRONG } else { ty::BODY }).color(if selected { c.ink } else { c.ink_muted }));
         if selected && tab.on_demand() {
-            item = item.child(icon(&rune_kit::glyphs::CLOSE, 10.0).color(c.ink_muted).a11y_hidden());
+            item = item.child(icon(&rune_kit::glyphs::CLOSE, crate::theme::step::S2H).color(c.ink_muted).a11y_hidden());
         }
         header = header.child(item);
     }
