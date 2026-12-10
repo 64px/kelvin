@@ -185,7 +185,7 @@ fn field_face(k: &Kit, c: &Colors, column: usize) -> Option<El> {
         2 => None,
         5 => Some(
             row()
-                .h(space::FIELD_H)
+                .h(24.0)
                 .px(space::ROW_PAD)
                 .items_center()
                 .child(text("1.27").font(ty::FIGURE).color(c.read_only_ink)),
