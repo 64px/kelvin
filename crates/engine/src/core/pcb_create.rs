@@ -39,7 +39,7 @@ pub(super) const PLACE_FOOTPRINT: CommandDef = CommandDef {
     args: &[
         ArgDef::new("footprint", ArgKind::Text, "The library footprint, as Nickname:Name.").required(),
         ArgDef::new("at", ArgKind::Point, "The position of the footprint's anchor, [x, y] in nanometres; give `at` or `near`."),
-        ArgDef::new("near", ArgKind::Json, "Instead of `at`: a pad such as \"U2.14\", a part such as \"U2\", or [x, y] in mm. The footprint goes to the nearest free spot there, on the part's side unless `side` is given; without `orientation`, a footprint that shares two nets with that part is also turned to face them."),
+        ArgDef::new("near", ArgKind::Json, "Instead of `at`: a pad such as \"U7.3\", a part such as \"U7\", or [x, y] in mm. The footprint goes to the nearest free spot there, on the part's side unless `side` is given; without `orientation`, a footprint that shares two nets with that part is also turned to face them."),
         ArgDef::new("reference", ArgKind::Text, "The reference designator, such as C12."),
         ArgDef::new("value", ArgKind::Text, "The value, such as 100nF."),
         ArgDef::new("nets", ArgKind::Json, "Pad nets, {\"pad number\": \"net name\"}; each net is on the board already."),

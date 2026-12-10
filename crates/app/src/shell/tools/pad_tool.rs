@@ -127,12 +127,9 @@ fn ready(s: &State) -> bool {
 }
 
 fn begin(s: &mut State, mode: Mode) {
-    if s.tools.active.is_some() {
-        super::cancel(s);
-        s.tools.active = None;
-    }
+    super::end_active(s);
     s.tools.select.cancel();
-    std::sync::Arc::make_mut(&mut s.selected).clear();
+    s.set_selection(Default::default());
     s.tools.active = Some(Active::Pad(PadTool { mode, cursor: V2::ZERO, snapper: Snapper::default(), hover: None, ghost: None, clicks: Vec::new() }));
     if let Some(point) = s.ui.pointer {
         moved(s, point, Mods::default());
@@ -375,9 +372,9 @@ pub fn scene(s: &mut State, state: &str) {
         "edit" => {
             let Some(first) = footprint_pads(s).first().map(|pad| pad.uuid) else { return };
             s.engine_call(Call { command: "footprint.set_pad_properties".into(), args: json!({ "selection": [first.to_string()], "shape": "custom_rectangle" }) });
-            s.selected = std::sync::Arc::new([first].into_iter().collect());
+            s.set_selection([first].into_iter().collect());
             explode(s);
-            std::sync::Arc::make_mut(&mut s.selected).clear();
+            s.set_selection(Default::default());
         }
         _ => {
             start_place(s);

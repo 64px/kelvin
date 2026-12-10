@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
 use kelvin_ax::attach::tool_name;
-use kelvin_ax::ax::{Out, Reply, Started, Syntax, TOOLS, Views, base64, format_of};
+use kelvin_ax::ax::{Out, Reply, Started, Syntax, TOOLS, Views, base64, format_of, syntax_of};
 use kelvin_engine::ax::{self as facade, AxError, CheckedSave, Doc, Fault, batch_error};
 use kelvin_engine::core::{Applied, Author, COMMANDS, Call, DocId, Editor, Engine, QUERIES, describe};
 use kelvin_engine::geom::V2;
@@ -370,10 +370,11 @@ impl State {
         let engine = self.engine.as_mut().expect("calls arrive only with a project open");
         let answer = match tool {
             "open" | "edit" | "undo" => {
+                let syntax = syntax_of(&mut args, Syntax::Mcp);
                 let out = match format_of(&mut args) {
-                    Ok(format) => Out { format, syntax: Syntax::Mcp },
+                    Ok(format) => Out { format, syntax },
                     Err(error) => {
-                        let _ = reply.send(Err(Out { format: Default::default(), syntax: Syntax::Mcp }.error(&error)));
+                        let _ = reply.send(Err(Out { format: Default::default(), syntax }.error(&error)));
                         return;
                     }
                 };

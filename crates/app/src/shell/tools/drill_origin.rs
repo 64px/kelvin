@@ -10,7 +10,8 @@ use crate::shell::{State, View};
 
 pub fn start(s: &mut State, kind: &'static str) {
     let places = s.ui.view == View::Board || (s.ui.view == View::Footprint && kind == "grid" && s.footprint_editor.board.is_some());
-    if places && s.engine.is_some() && s.tools.active.is_none() {
+    if places && s.engine.is_some() {
+        super::end_active(s);
         s.tools.select.cancel();
         s.tools.active = Some(Active::Origin(kind));
     }

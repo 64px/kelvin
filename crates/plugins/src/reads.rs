@@ -298,7 +298,12 @@ pub fn report(engine: &Engine, check: Check, options: Value) -> Result<Value, Fa
         Check::Drc => "drc.markers",
         Check::Erc => "erc.markers",
     };
-    let mut report = query(engine, name, if options.is_null() { json!({}) } else { options })?;
+    let plain = options.is_null() || options.as_object().is_some_and(serde_json::Map::is_empty);
+    let mut report = if plain {
+        engine.ax().listed_check(matches!(check, Check::Erc)).map_err(|error| Failure::new("query failed", name, error.cause, format!("kelvin.help({name:?}) lists the arguments")))?
+    } else {
+        query(engine, name, options)?
+    };
     let mut pages = take_list(&mut report, "pages").into_iter().map(|mut page| {
         take_list(&mut page, "markers")
             .into_iter()
@@ -311,6 +316,9 @@ pub fn report(engine: &Engine, check: Check, options: Value) -> Result<Value, Fa
                     items.iter_mut().for_each(|item| place(engine, item));
                 }
                 let mut violation = json!({ "rule": rule, "severity": marker["severity"].take(), "text": marker["text"].take(), "items": items });
+                if let Some(n) = marker.get("n") {
+                    violation["n"] = n.clone();
+                }
                 if let (Check::Erc, [x, y]) = (check, at.as_slice()) {
                     violation["at"] = json!([x, y]);
                 }

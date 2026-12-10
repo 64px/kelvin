@@ -28,7 +28,7 @@ const refill = (command) => {
 };
 const move = () => {
   if (moves.length === 0) return;
-  kelvin.apply(moves.map(({ part, dx, dy }) => ({ command: "item.move", args: { ids: [part.id], dx, dy } })));
+  kelvin.apply(moves.map(({ part, dx, dy }) => ({ command: "item.move", args: { ids: [part.id], dx: `${dx}nm`, dy: `${dy}nm` } })));
   refill("zone.fill_dirty");
 };
 

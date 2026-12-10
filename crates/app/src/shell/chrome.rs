@@ -181,7 +181,7 @@ fn glyph_button(c: &Colors, key: String, glyph: &'static Icon, size: f32, glyph_
 }
 
 fn button_face(c: &Colors, key: String, size: f32, active: bool) -> El {
-    let r = if size >= space::CONTROL { radius::ROW } else { radius::TIP };
+    let r = if (space::ICON_BUTTON..space::CONTROL).contains(&size) { radius::BUTTON } else { radius::ROW };
     el().key(key)
         .size(size, size)
         .center()

@@ -528,7 +528,7 @@ mod tests {
         std::fs::write(&api, "stale").unwrap();
         with_skill(&path, &skill, false, || Ok("registered".to_owned())).unwrap();
         assert_eq!(std::fs::read_to_string(&api).unwrap(), kelvin_plugins::reference::TYPES);
-        assert!(skill.contains("`open`, `do`, `render` and `search`") && skill.contains(crate::do_tool::INSTRUCTIONS));
+        assert!(skill.contains("`open`, `do`, `render` and `search`") && skill.contains(&crate::do_tool::instructions(false)));
         std::fs::remove_dir_all(dir).unwrap();
     }
 

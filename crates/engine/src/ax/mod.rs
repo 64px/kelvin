@@ -49,6 +49,7 @@ pub struct Cache(Arc<Slots>);
 #[derive(Debug, Default)]
 struct Slots {
     names: RevisionCache<Names>,
+    handles: RevisionCache<handles::HandleIndex>,
     committed: Verdicts,
     drafted: Verdicts,
     scenes: scene::Scenes,
@@ -60,7 +61,17 @@ struct Slots {
 struct Verdicts {
     drc: RevisionCache<Totals>,
     erc: RevisionCache<Totals>,
-    last: Mutex<Option<Arc<Report>>>,
+    last_drc: Mutex<Option<Arc<Report>>>,
+    last_erc: Mutex<Option<Arc<Report>>>,
+}
+
+impl Verdicts {
+    fn last_of(&self, check: Checked) -> &Mutex<Option<Arc<Report>>> {
+        match check {
+            Checked::Drc => &self.last_drc,
+            Checked::Erc => &self.last_erc,
+        }
+    }
 }
 
 impl Slots {

@@ -124,6 +124,7 @@ pub fn start(s: &mut State, kind: Kind) {
         s.toast("The drawing is not editable", reason, false);
         return;
     }
+    super::end_active(s);
     s.tools.select.cancel();
     s.tools.active = Some(Active::SymbolDraw(Draw::new(kind)));
 }
@@ -163,7 +164,12 @@ pub fn primary(s: &mut State, d: &Drag, tx: &mut Tx) {
             }
         }
         Phase::Move => {}
-        Phase::Up if d.cancelled() => {}
+        Phase::Up if d.cancelled() => {
+            if draw.drawing() {
+                cancel(s);
+            }
+            return;
+        }
         Phase::Up if two_point && dragged && draw.points.len() == 1 => draw.points.push(at),
         Phase::Up if open_ended && d.clicks >= 2 => {
             finish(s, tx);

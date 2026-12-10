@@ -6,9 +6,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
+use crate::bench_agent::arms::{ArmSpec, Host, Instructions, McpServer};
+
 pub const MODEL: &str = "claude-sonnet-5-5";
-const BUILT_IN_TOOLS: &str = "Bash,Read,Write,Edit,Glob,Grep";
-const BUDGET_USD: &str = "15";
+pub(crate) const DEFAULT_BUDGET_USD: f64 = 6.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Arm {
@@ -33,27 +34,12 @@ impl Arm {
     }
 
     pub fn tools_note(self) -> String {
-        let stock = stock_dir(self).map(|path| path.display().to_string()).unwrap_or_else(|| "not installed".into());
-        match self {
-            Arm::Kelvin => format!(
-                "Your tools: Kelvin, a design engine that reads and writes KiCad 10 files: the `kelvin` MCP tools, and the `kelvin` shell command on PATH. Do not use KiCad's own programs (kicad-cli, pcbnew), even if you find them. KiCad's stock libraries are in {stock} (footprints, symbols, 3dmodels)."
-            ),
-            Arm::Kicad => format!(
-                "Your tools: KiCad 10.0.8 without its GUI: `kicad-cli` and KiCad's Python with the `pcbnew` module (`kipython script.py`), both on PATH. KiCad's stock libraries are in {stock} (footprints, symbols, 3dmodels)."
-            ),
-        }
+        crate::bench_agent::arms::by_name(self.name()).expect("the bench-ax arms are in the arm list").note
     }
 }
 
 pub fn mcp_tools() -> &'static str {
     if std::env::var("KELVIN_MCP_TOOLS").is_ok_and(|word| word == "legacy") { "legacy" } else { "default" }
-}
-
-fn stock_dir(arm: Arm) -> Option<PathBuf> {
-    match arm {
-        Arm::Kelvin => kelvin_engine::project::env_vars::stock_data_dir(),
-        Arm::Kicad => Some(crate::kicad_cli::install().join("share").join("kicad")),
-    }
 }
 
 fn install_kelvin(client: &Path, kelvin: &Path) -> Result<Value, String> {
@@ -69,21 +55,37 @@ fn install_kelvin(client: &Path, kelvin: &Path) -> Result<Value, String> {
     Ok(json!({"mcpServers": registered["mcpServers"]}))
 }
 
-fn tool_path(arm: Arm, run_dir: &Path, kelvin: Option<&Path>) -> Result<PathBuf, String> {
+fn tool_path(spec: &ArmSpec, run_dir: &Path, kelvin: Option<&Path>) -> Result<PathBuf, String> {
     let bin = run_dir.join("bin");
     fs::create_dir_all(&bin).map_err(|e| e.to_string())?;
-    match (arm, kelvin) {
-        (Arm::Kelvin, Some(kelvin)) => {
-            let script = format!("#!/bin/sh\nexec \"{}\" \"$@\"\n", kelvin.display());
-            write_script(&bin.join("kelvin"), &script)?;
-        }
-        _ => {
-            for (name, script) in crate::kicad_cli::agent_wrappers() {
-                write_script(&bin.join(name), &script)?;
-            }
+    for (name, script) in &spec.path_tools {
+        if name == "kelvin" && script.is_empty() {
+            let kelvin = kelvin.ok_or("this arm needs the kelvin binary (--kelvin BIN)")?;
+            write_script(&bin.join(name), &format!("#!/bin/sh\nexec \"{}\" \"$@\"\n", kelvin.display()))?;
+        } else {
+            write_script(&bin.join(name), script)?;
         }
     }
     Ok(bin)
+}
+
+fn copy_skill(skill: &Path, client: &Path) -> Result<(), String> {
+    let folder = skill.file_name().ok_or_else(|| format!("{} has no folder name", skill.display()))?;
+    let dest = client.join(".claude/skills").join(folder);
+    crate::fs_util::copy_tree(skill, &dest).map_err(|e| format!("copy skill {}: {e}", skill.display()))
+}
+
+fn budget_text(budget_usd: f64) -> String {
+    if budget_usd.fract() == 0.0 { format!("{}", budget_usd as i64) } else { format!("{budget_usd}") }
+}
+
+fn kicad_version() -> String {
+    let mut command = crate::kicad_cli::command();
+    command.arg("version");
+    match command.output() {
+        Ok(out) => String::from_utf8_lossy(&out.stdout).lines().next().unwrap_or_default().trim().to_string(),
+        Err(_) => String::new(),
+    }
 }
 
 fn write_script(path: &Path, text: &str) -> Result<(), String> {
@@ -96,50 +98,100 @@ fn write_script(path: &Path, text: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn run(arm: Arm, run_dir: &Path, kelvin: Option<&Path>, limit: Duration) -> Result<Value, String> {
+pub fn command(spec: &ArmSpec, run_dir: &Path, kelvin: Option<&Path>, model: &str, budget_usd: f64) -> Result<Command, String> {
     let work = run_dir.join("work");
     let config = run_dir.join("mcp.json");
     let client = run_dir.join("client");
-    let servers = match (arm, kelvin) {
-        (Arm::Kelvin, Some(kelvin)) => install_kelvin(&client, kelvin)?,
-        _ => json!({"mcpServers": {}}),
-    };
+    let mut servers = json!({"mcpServers": {}});
+    for server in &spec.mcp {
+        match server {
+            McpServer::Kelvin | McpServer::KelvinSkill => {
+                let kelvin = kelvin.ok_or("this arm needs the kelvin binary (--kelvin BIN)")?;
+                let installed = install_kelvin(&client, kelvin)?;
+                if matches!(server, McpServer::Kelvin) {
+                    servers = installed;
+                }
+            }
+            McpServer::External { name, command: exe, args, env, pin } => {
+                if !exe.is_file() {
+                    return Err(format!("the kicad-mcp server {} at {} is not installed at {}; install it as docs/ax/bench-agent.md describes", pin.name, pin.sha, exe.display()));
+                }
+                let args: Vec<String> = args.iter().map(|arg| arg.replace("{work}", &work.display().to_string())).collect();
+                let env: serde_json::Map<String, Value> = env.iter().map(|(key, value)| (key.clone(), json!(value))).collect();
+                servers["mcpServers"][name] = json!({"command": exe.display().to_string(), "args": args, "env": env});
+            }
+        }
+    }
+    if spec.mcp.iter().any(|server| matches!(server, McpServer::Kelvin)) && spec.instructions == Instructions::None {
+        if let Some(entries) = servers["mcpServers"].as_object_mut() {
+            for entry in entries.values_mut() {
+                entry["env"]["KELVIN_MCP_INSTRUCTIONS"] = json!("none");
+            }
+        }
+        let installed_skill = client.join(".claude/skills/kelvin");
+        if installed_skill.exists() {
+            fs::remove_dir_all(&installed_skill).map_err(|e| format!("remove the installed kelvin skill for the bare arm: {e}"))?;
+        }
+    }
+    for skill in &spec.skill {
+        copy_skill(skill, &client)?;
+    }
     crate::bench_ax::write_json(&config, &servers)?;
-    let bin = tool_path(arm, run_dir, kelvin)?;
+    let bin = tool_path(spec, run_dir, kelvin)?;
     let path = std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())))
         .map_err(|e| e.to_string())?;
-    let transcript = run_dir.join("transcript.jsonl");
     let mut command = Command::new(claude_program());
     command
         .current_dir(&work)
-        .args(["-p", "--model", MODEL, "--output-format", "stream-json", "--verbose"])
+        .args(["-p", "--model", model, "--output-format", "stream-json", "--verbose"])
         .args(["--strict-mcp-config", "--mcp-config"])
         .arg(&config)
-        .args(["--permission-mode", "bypassPermissions", "--no-session-persistence", "--max-budget-usd", BUDGET_USD])
+        .args(["--permission-mode", "bypassPermissions", "--no-session-persistence", "--max-budget-usd", &budget_text(budget_usd)])
+        .args(&spec.claude_flags)
+        .args(["--tools", &spec.tool_list()])
         .env("PATH", path)
-        .env("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1")
+        .env("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1");
+    if spec.has_skill_tool() {
+        command.arg("--add-dir").arg(&client);
+        command.env("CLAUDE_CODE_DISABLE_BUNDLED_SKILLS", "1");
+    }
+    if spec.uses_kicad_wrappers() {
+        command.envs(crate::kicad_cli::private_environment());
+    }
+    Ok(command)
+}
+
+fn ipc_launcher(run_dir: &Path) -> Result<(), String> {
+    let text = "kicad-ipc is manual. On the Mac mini, in a GUI session:\n1. Start the KiCad board editor and enable its IPC API server in KiCad's settings (the API server must be on).\n2. Open the .kicad_pcb file in this run's work folder.\n3. Check the connection from this folder with kipython: import kipy; kipy.KiCad() must connect to the open editor.\n4. Run the claude command that bench-agent run --dry prints, from this run's work folder, with prompt.txt on stdin.\nThe agent edits the open board through kipy; save the board in place when it finishes.\n";
+    fs::write(run_dir.join("ipc-launch.txt"), text).map_err(|e| format!("write {}: {e}", run_dir.join("ipc-launch.txt").display()))
+}
+
+pub fn run(spec: &ArmSpec, run_dir: &Path, kelvin: Option<&Path>, model: &str, budget_usd: f64, limit: Duration) -> Result<Value, String> {
+    if spec.host == Host::Mini {
+        ipc_launcher(run_dir)?;
+        return Err("kicad-ipc runs manually on the Mac mini: follow ipc-launch.txt in the run folder and run the command that --dry prints".into());
+    }
+    let transcript = run_dir.join("transcript.jsonl");
+    let mut command = command(spec, run_dir, kelvin, model, budget_usd)?;
+    command
         .stdin(File::open(run_dir.join("prompt.txt")).map_err(|e| e.to_string())?)
         .stdout(File::create(&transcript).map_err(|e| e.to_string())?)
         .stderr(File::create(run_dir.join("stderr.txt")).map_err(|e| e.to_string())?);
-    match arm {
-        Arm::Kicad => {
-            command.args(["--setting-sources", "", "--disable-slash-commands", "--tools", BUILT_IN_TOOLS]);
-            command.envs(crate::kicad_cli::private_environment());
-        }
-        Arm::Kelvin => {
-            command.args(["--setting-sources", "project", "--tools", &format!("{BUILT_IN_TOOLS},Skill"), "--add-dir"]).arg(&client);
-            command.env("CLAUDE_CODE_DISABLE_BUNDLED_SKILLS", "1");
-        }
-    }
     let started_at = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let started = Instant::now();
     let ended = crate::oracle_run::run_child(&mut command, limit);
     let wall_s = started.elapsed().as_secs_f64();
     let text = fs::read_to_string(&transcript).map_err(|e| e.to_string())?;
     let mut record = summarize(&text);
-    record["arm"] = json!(arm.name());
-    if arm == Arm::Kelvin {
+    record["arm"] = json!(spec.name);
+    record["model_requested"] = json!(model);
+    record["kicad_version"] = json!(kicad_version());
+    if spec.mcp.iter().any(|server| matches!(server, McpServer::Kelvin)) {
         record["mcp_tools"] = json!(mcp_tools());
+        record["mcp_instructions"] = json!(if spec.instructions == Instructions::Full { "full" } else { "none" });
+    }
+    if let Some(pin) = spec.pin() {
+        record["kicad_mcp"] = json!({"name": pin.name, "sha": pin.sha, "profile": pin.profile, "tools": pin.tools, "tools_list_bytes": pin.tools_list_bytes});
     }
     record["wall_s"] = json!((wall_s * 10.0).round() / 10.0);
     record["started_unix"] = json!(started_at);
@@ -158,6 +210,10 @@ fn claude_program() -> PathBuf {
 pub fn summarize(transcript: &str) -> Value {
     let mut tools: BTreeMap<String, u64> = BTreeMap::new();
     let mut result_bytes = 0usize;
+    let mut errors = 0u64;
+    let mut shell_calls = 0u64;
+    let mut shell_into_install = 0u64;
+    let mut turns_usage: Vec<(String, Value)> = Vec::new();
     let mut init = Value::Null;
     let mut result = Value::Null;
     for line in transcript.lines() {
@@ -165,9 +221,19 @@ pub fn summarize(transcript: &str) -> Value {
         match event["type"].as_str() {
             Some("system") if event["subtype"] == "init" => init = event,
             Some("assistant") => {
+                let id = event["message"]["id"].as_str().unwrap_or_default().to_string();
+                let usage = &event["message"]["usage"];
+                if usage.is_object() && !turns_usage.iter().any(|(known, _)| *known == id) {
+                    turns_usage.push((id, json!({"input": usage["input_tokens"], "cache_write": usage["cache_creation_input_tokens"], "cache_read": usage["cache_read_input_tokens"], "output": usage["output_tokens"]})));
+                }
                 for block in event["message"]["content"].as_array().into_iter().flatten() {
                     if block["type"] == "tool_use" {
-                        *tools.entry(block["name"].as_str().unwrap_or("?").to_string()).or_default() += 1;
+                        let name = block["name"].as_str().unwrap_or("?");
+                        *tools.entry(name.to_string()).or_default() += 1;
+                        if name == "Bash" {
+                            shell_calls += 1;
+                            shell_into_install += u64::from(reaches_into_install(block["input"]["command"].as_str().unwrap_or_default()));
+                        }
                     }
                 }
             }
@@ -175,6 +241,7 @@ pub fn summarize(transcript: &str) -> Value {
                 for block in event["message"]["content"].as_array().into_iter().flatten() {
                     if block["type"] == "tool_result" {
                         result_bytes += tool_result_bytes(&block["content"]);
+                        errors += u64::from(block["is_error"] == true);
                     }
                 }
             }
@@ -196,6 +263,17 @@ pub fn summarize(transcript: &str) -> Value {
         cost += usage["costUSD"].as_f64().unwrap_or(0.0);
         models.push(model.clone());
     }
+    let mut cost_estimated = false;
+    if result["modelUsage"].as_object().is_none() {
+        cost_estimated = true;
+        for (_, usage) in &turns_usage {
+            input += usage["input"].as_u64().unwrap_or(0);
+            cache_write += usage["cache_write"].as_u64().unwrap_or(0);
+            cache_read += usage["cache_read"].as_u64().unwrap_or(0);
+            output += usage["output"].as_u64().unwrap_or(0);
+            cost += (usage["input"].as_f64().unwrap_or(0.0) + usage["cache_write"].as_f64().unwrap_or(0.0) * 1.25 + usage["cache_read"].as_f64().unwrap_or(0.0) * 0.1 + usage["output"].as_f64().unwrap_or(0.0) * 5.0) * 2.0e-6;
+        }
+    }
     let calls: u64 = tools.values().sum();
     let mcp_calls: u64 = tools.iter().filter(|(name, _)| name.starts_with("mcp__")).map(|(_, n)| n).sum();
     json!({
@@ -212,13 +290,22 @@ pub fn summarize(transcript: &str) -> Value {
             "total": input + cache_read + cache_write + output,
         },
         "cost_usd": (cost * 10000.0).round() / 10000.0,
+        "cost_estimated": cost_estimated,
         "turns": result["num_turns"],
         "tool_calls": {"total": calls, "mcp": mcp_calls, "by_tool": tools},
         "tool_result_bytes": result_bytes,
+        "errors": errors,
+        "shell_calls": shell_calls,
+        "shell_into_install": shell_into_install,
+        "turns_usage": turns_usage.into_iter().map(|(_, usage)| usage).collect::<Vec<_>>(),
         "stop": result["subtype"],
         "is_error": result["is_error"],
         "final": result["result"],
     })
+}
+
+fn reaches_into_install(command: &str) -> bool {
+    ["SharedSupport", ".kicad_sym", ".kicad_mod", "kicad-cli", "/Applications/KiCad", "KiCad/share"].iter().any(|word| command.contains(word))
 }
 
 fn tool_result_bytes(content: &Value) -> usize {
@@ -246,8 +333,8 @@ mod tests {
             r#"{"type":"system","subtype":"init","model":"claude-sonnet-5-5","claude_code_version":"2.1.336","tools":["Bash","mcp__kelvin__find"],"mcp_servers":[]}"#,
             r#"{"type":"assistant","message":{"content":[{"type":"text","text":"x"},{"type":"tool_use","name":"mcp__kelvin__find","input":{}}]}}"#,
             r#"{"type":"user","message":{"content":[{"type":"tool_result","content":[{"type":"text","text":"12345"}]}]}}"#,
-            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{}}]}}"#,
-            r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"abc"}]}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"grep SCL /usr/share/kicad/symbols/Sensor.kicad_sym"}}]}}"#,
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"abc","is_error":true}]}}"#,
             r#"{"type":"result","subtype":"success","is_error":false,"num_turns":3,"result":"done","modelUsage":{"claude-sonnet-5-5":{"inputTokens":10,"outputTokens":5,"cacheReadInputTokens":100,"cacheCreationInputTokens":20,"costUSD":0.5},"claude-haiku-5-5":{"inputTokens":7,"outputTokens":1,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"costUSD":0.01}}}"#,
         ]
         .join("\n");
@@ -257,5 +344,21 @@ mod tests {
         assert_eq!(record["tool_calls"]["mcp"], 1);
         assert_eq!(record["tool_result_bytes"], 8);
         assert_eq!(record["turns"], 3);
+        assert_eq!((record["errors"].as_u64(), record["shell_calls"].as_u64(), record["shell_into_install"].as_u64()), (Some(1), Some(1), Some(1)));
+        assert_eq!(record["cost_estimated"], false);
+    }
+
+    #[test]
+    fn an_unfinished_run_estimates_its_cost_from_turns_usage() {
+        let turn = |id: &str, input: u64, cache_write: u64, cache_read: u64, output: u64| {
+            serde_json::json!({"type": "assistant", "message": {"id": id, "content": [], "usage": {"input_tokens": input, "cache_creation_input_tokens": cache_write, "cache_read_input_tokens": cache_read, "output_tokens": output}}}).to_string()
+        };
+        let transcript = [turn("a", 1000, 200, 1000, 100), turn("b", 500, 0, 4000, 50)].join("\n");
+        let record = summarize(&transcript);
+        assert_eq!(record["cost_estimated"], true);
+        let expected: f64 = ((1500.0f64 + 200.0 * 1.25 + 5000.0 * 0.1 + 150.0 * 5.0) * 2.0e-6 * 10000.0).round() / 10000.0;
+        assert!((record["cost_usd"].as_f64().unwrap_or(0.0) - expected).abs() < 1e-12, "got {}", record["cost_usd"]);
+        assert!((expected - 0.006).abs() < 1e-12);
+        assert_eq!(record["tokens"]["total"], 6850);
     }
 }

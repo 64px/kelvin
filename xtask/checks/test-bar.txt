@@ -82,10 +82,6 @@ crates/cli/src/replay.rs::attack_lowering_a_rule_in_the_same_plan_does_not_open_
 crates/cli/src/replay.rs::attack_open_with_check_keeps_the_unsaved_work	the test prints what it measures; seeded 2026-12-09
 crates/cli/src/replay.rs::gate_a_fill_still_marks_the_footprints_whose_pads_changed	the test prints what it measures; seeded 2026-12-09
 crates/cli/src/replay.rs::gate_do_writes_nothing_outside_the_project_and_no_design_file	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::replay_t02	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::replay_t05	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::replay_t11	the test prints what it measures; seeded 2026-12-09
-crates/cli/src/replay.rs::replay_t12	the test prints what it measures; seeded 2026-12-09
 crates/cli/src/replay.rs::stitching_vias_are_one_edit_call	the test prints what it measures; seeded 2026-12-09
 crates/cli/src/replay.rs::swapped_pad_nets_are_reported_as_a_parity_fault_and_not_saved	the test prints what it measures; seeded 2026-12-09
 crates/cli/src/replay.rs::the_digest_of_open_names_pours_classes_and_references	the test prints what it measures; seeded 2026-12-09

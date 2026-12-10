@@ -27,6 +27,7 @@ mod run;
 mod sandbox;
 mod scaffold;
 mod stitch;
+pub mod sugar;
 mod testing;
 mod trust;
 
