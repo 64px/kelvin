@@ -2045,6 +2045,9 @@ impl State {
             Action::RunErc => self.run_erc(),
             Action::CancelCheck => self.cancel_check(),
             Action::CancelAutoplace => self.cancel_autoplace(),
+            Action::StopPlugin => {
+                self.stop_plugin();
+            }
             Action::PrevMarker => self.step_marker(false),
             Action::NextMarker => self.step_marker(true),
             Action::ExcludeMarker => checks::edit::exclude_selected(self),
@@ -3646,6 +3649,7 @@ fn setup_page(s: &mut State, action: Action, title: &str) {
 
 impl State {
     pub fn switch_project(&mut self, path: Option<PathBuf>) {
+        self.kill_plugin_processes();
         let mut fresh = State::blank();
         workspace::hand_app_to(self, &mut fresh);
         *self = fresh;
