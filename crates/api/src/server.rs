@@ -112,8 +112,12 @@ impl ApiServer {
     }
 
     pub fn handle_with(&mut self, engine: &mut Engine, connection: u64, bytes: &[u8]) -> Vec<u8> {
+        self.answer_with(engine, |server| server.handle(connection, bytes))
+    }
+
+    pub(crate) fn answer_with(&mut self, engine: &mut Engine, answer: impl FnOnce(&mut ApiServer) -> Vec<u8>) -> Vec<u8> {
         std::mem::swap(&mut self.engine, engine);
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.handle(connection, bytes)));
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| answer(self)));
         std::mem::swap(&mut self.engine, engine);
         match result {
             Ok(reply) => reply,

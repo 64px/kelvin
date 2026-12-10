@@ -197,6 +197,39 @@ fn a_client_without_a_token_is_told_that_it_is_older_than_the_app() {
 }
 
 #[test]
+fn a_second_call_during_a_wait_is_refused_not_queued() {
+    let app = listening(None);
+    let mut client = joined(&app);
+    client.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+    let mut reader = BufReader::new(client.try_clone().unwrap());
+    writeln!(client, "{}", json!({ "tool": "summary", "args": {} })).unwrap();
+    let Ok(Event::Call { reply, .. }) = app.events.recv_timeout(WAIT) else { panic!("expected a call") };
+    writeln!(client, "{}", json!({ "tool": "save", "args": {} })).unwrap();
+    let mut refused = String::new();
+    let read = reader.read_line(&mut refused);
+    let _ = reply.send(Ok(json!({ "n": 1 })));
+    let said_refused = read.is_ok_and(|read| read > 0) && serde_json::from_str::<Value>(&refused).is_ok_and(|value| value == json!({ "error": "a call is already waiting; cancel it first" }));
+    let mut answered = String::new();
+    let _ = reader.read_line(&mut answered);
+    let said_n = serde_json::from_str::<Value>(&answered).is_ok_and(|value| value == json!({ "ok": { "n": 1 } }));
+    let deadline = Instant::now() + Duration::from_secs(1);
+    let mut queued = false;
+    while Instant::now() < deadline {
+        match app.events.try_recv() {
+            Ok(Event::Call { .. }) => {
+                queued = true;
+                break;
+            }
+            Ok(_) => break,
+            Err(_) => std::thread::sleep(Duration::from_millis(10)),
+        }
+    }
+    assert!(said_refused, "the second call was not refused at once: line {refused:?}");
+    assert!(said_n, "the first call was not answered: {answered:?}");
+    assert!(!queued, "the second call was queued behind the first");
+}
+
+#[test]
 fn silent_connections_do_not_lock_out_a_client_with_the_token() {
     let app = listening(None);
     let mut silent: Vec<TcpStream> = (0..3 * MAX_CONNECTIONS).map(|_| connect(&app)).collect();

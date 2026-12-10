@@ -498,6 +498,7 @@
     commands: (filter) => call("commands", { filter: filter ?? "" }),
     help: (name) => call("help", { name }),
     log,
+    build: (spec) => globalThis.__kelvinBuildFn(spec),
     ...units,
   });
 

@@ -121,6 +121,8 @@ pub use revision_cache::RevisionCache;
 #[cfg(test)]
 mod pcb_courtyard_conflicts_tests;
 #[cfg(test)]
+mod pcb_rules_tests;
+#[cfg(test)]
 mod pcb_multichannel_tests;
 mod pcb_clipboard;
 mod pcb_copy_text;

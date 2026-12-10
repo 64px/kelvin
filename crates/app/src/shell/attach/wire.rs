@@ -22,6 +22,7 @@ const HANDSHAKE_TIME: Duration = Duration::from_secs(5);
 pub enum Event {
     Connected { session: u64, name: String, run: Option<String>, level: Option<Level> },
     Call { session: u64, tool: String, args: Value, reply: Sender<Result<Value, String>> },
+    Cancel { session: u64 },
     Disconnected { session: u64 },
 }
 
@@ -29,7 +30,7 @@ impl Event {
     pub(super) fn session(&self) -> Option<u64> {
         match self {
             Event::Connected { .. } => None,
-            Event::Call { session, .. } | Event::Disconnected { session } => Some(*session),
+            Event::Call { session, .. } | Event::Cancel { session } | Event::Disconnected { session } => Some(*session),
         }
     }
 }
@@ -222,6 +223,58 @@ fn turn_away(writer: &mut TcpStream, reader: &mut BufReader<TcpStream>) {
     }
 }
 
+fn is_cancel(message: &Value) -> bool {
+    message.get("cancel") == Some(&Value::Bool(true))
+}
+
+enum Poll {
+    Line(Vec<u8>),
+    Waiting,
+    Closed,
+}
+
+fn poll_line(reader: &mut BufReader<TcpStream>, partial: &mut Vec<u8>, timeout: Option<Duration>) -> Poll {
+    loop {
+        if reader.get_ref().set_read_timeout(timeout).is_err() {
+            return Poll::Closed;
+        }
+        let chunk = match reader.fill_buf() {
+            Ok(chunk) => chunk,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) if timeout.is_some() && matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => return Poll::Waiting,
+            Err(_) => return Poll::Closed,
+        };
+        if chunk.is_empty() {
+            return Poll::Closed;
+        }
+        if let Some(end) = chunk.iter().position(|&byte| byte == b'\n') {
+            if partial.len() + end > MAX_LINE_BYTES {
+                return Poll::Closed;
+            }
+            partial.extend_from_slice(&chunk[..end]);
+            reader.consume(end + 1);
+            return Poll::Line(std::mem::take(partial));
+        }
+        if partial.len() + chunk.len() > MAX_LINE_BYTES {
+            return Poll::Closed;
+        }
+        let taken = chunk.len();
+        partial.extend_from_slice(chunk);
+        reader.consume(taken);
+        return Poll::Waiting;
+    }
+}
+
+fn next_line(reader: &mut BufReader<TcpStream>, partial: &mut Vec<u8>) -> Option<Vec<u8>> {
+    loop {
+        match poll_line(reader, partial, None) {
+            Poll::Line(line) => return Some(line),
+            Poll::Waiting => continue,
+            Poll::Closed => return None,
+        }
+    }
+}
+
 fn serve(session: u64, stream: TcpStream, expected: &str, (waiting, open): (&Waiting, &Arc<AtomicUsize>), send: &Sender<Event>, waker: &Waker) {
     let Ok(mut writer) = stream.try_clone() else { return };
     let mut reader = BufReader::new(stream);
@@ -239,18 +292,54 @@ fn serve(session: u64, stream: TcpStream, expected: &str, (waiting, open): (&Wai
         return;
     }
     waker();
-    while let Some(message) = read_line(&mut reader, None).and_then(|line| serde_json::from_slice::<Value>(&line).ok()) {
+    let mut partial: Vec<u8> = Vec::new();
+    while let Some(line) = next_line(&mut reader, &mut partial) {
+        let Some(message) = serde_json::from_slice::<Value>(&line).ok() else { break };
+        if is_cancel(&message) {
+            if send.send(Event::Cancel { session }).is_err() {
+                break;
+            }
+            waker();
+            continue;
+        }
         let (reply, answer) = channel();
         let tool = message["tool"].as_str().unwrap_or_default().to_owned();
         if send.send(Event::Call { session, tool, args: message["args"].clone(), reply }).is_err() {
             break;
         }
         waker();
-        let response = match answer.recv() {
-            Ok(Ok(value)) => json!({ "ok": value }),
-            Ok(Err(message)) => json!({ "error": message }),
-            Err(_) => json!({ "error": "the app closed" }),
+        let mut closed = false;
+        let response = loop {
+            match answer.recv_timeout(Duration::from_millis(100)) {
+                Ok(Ok(value)) => break json!({ "ok": value }),
+                Ok(Err(message)) => break json!({ "error": message }),
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break json!({ "error": "the app closed" }),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => match poll_line(&mut reader, &mut partial, Some(Duration::from_millis(20))) {
+                    Poll::Waiting => continue,
+                    Poll::Closed => {
+                        closed = true;
+                        break json!({ "error": "the app closed" });
+                    }
+                    Poll::Line(line) => {
+                        if serde_json::from_slice::<Value>(&line).is_ok_and(|message| is_cancel(&message)) {
+                            if send.send(Event::Cancel { session }).is_err() {
+                                closed = true;
+                                break json!({ "error": "the app closed" });
+                            }
+                            waker();
+                            continue;
+                        }
+                        if writeln!(writer, "{}", json!({ "error": "a call is already waiting; cancel it first" })).and_then(|()| writer.flush()).is_err() {
+                            closed = true;
+                            break json!({ "error": "the app closed" });
+                        }
+                    }
+                },
+            }
         };
+        if closed {
+            break;
+        }
         if writeln!(writer, "{response}").and_then(|()| writer.flush()).is_err() {
             break;
         }

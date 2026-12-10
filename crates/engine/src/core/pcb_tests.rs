@@ -175,7 +175,7 @@ fn custom_padstack_flip_keeps_a_shape() {
 
 const TRACK: &str = "cccccccc-0000-4000-8000-000000000010";
 
-fn track() -> String {
+pub(super) fn track() -> String {
     format!("(segment (start 0 0) (end 10 0) (width 0.25) (layer \"F.Cu\") (net \"N1\") (uuid \"{TRACK}\"))")
 }
 

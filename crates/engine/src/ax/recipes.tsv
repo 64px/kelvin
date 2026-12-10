@@ -1,4 +1,4 @@
-start new design project create	start a design	do {path, create:true}; kelvin.lib.find; kelvin.lib.pick; kelvin.board.setOutline
+start new design project create	start a design	do {path, create:true}; kelvin.lib.find; kelvin.lib.pick; kelvin.board.setOutline; kelvin.build
 route board tracks vias autoroute	route the board	board.autoroute; board.route; kelvin.drc.local
 fab gerber drill bom export package	make a fab package	kelvin.drc; kelvin.fab
 library symbol pins footprint pads find part	look up a part	kelvin.lib.find; kelvin.lib.symbol; kelvin.lib.footprint

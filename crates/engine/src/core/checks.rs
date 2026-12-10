@@ -356,7 +356,7 @@ impl DrcInput {
         progress.advance_phase("Refilling all zones...");
         let board = Arc::make_mut(&mut self.board);
         let unfilled = board.clone();
-        let report = crate::pcb::zone_fill::fill_board_zones_with_progress(board, &self.path, progress);
+        let report = crate::pcb::zone_fill::fill_board_zones_with_progress(board, &self.path, progress, self.rules.as_deref(), &self.rules_file);
         if progress.is_cancelled() {
             *board = unfilled;
             return None;

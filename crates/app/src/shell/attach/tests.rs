@@ -1,0 +1,269 @@
+    use std::path::PathBuf;
+    use std::sync::mpsc::channel;
+
+    use kelvin_engine::core::Transaction;
+
+    use super::*;
+    use crate::shell::open;
+
+    pub(super) fn pic_programmer(test: &str) -> PathBuf {
+        demo("pic_programmer", test)
+    }
+
+    fn demo(name: &str, test: &str) -> PathBuf {
+        let source = PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set")).join("kicad/demos").join(name);
+        let dir = crate::test_ref::scratch(&format!("attach-{test}-{name}"));
+        for entry in std::fs::read_dir(&source).unwrap().flatten().filter(|entry| entry.path().is_file()) {
+            std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
+        }
+        dir.join(format!("{name}.kicad_pro"))
+    }
+
+    pub(super) fn ask(s: &mut State, tool: &str, args: Value) -> Receiver<Result<Value, String>> {
+        let (reply, answer) = channel();
+        s.agent_call(1, tool, &args, reply);
+        previewed(s);
+        answer
+    }
+
+    fn previewed(s: &mut State) {
+        let started = std::time::Instant::now();
+        while s.agents.proposing.is_some() {
+            assert!(started.elapsed() < std::time::Duration::from_secs(60), "the proposal's preview did not end");
+            s.agent_events();
+            std::thread::yield_now();
+        }
+    }
+
+    fn text(answer: &Receiver<Result<Value, String>>) -> String {
+        match answer.recv().unwrap() {
+            Ok(value) => value["text"].as_str().unwrap_or_default().to_owned(),
+            Err(error) => error,
+        }
+    }
+
+    fn u1_x(s: &State) -> i32 {
+        let engine = s.engine.as_ref().unwrap();
+        let index = engine.ax().names().part("U1").unwrap() as usize;
+        engine.design().board.as_ref().unwrap().1.footprints[index].pos.x
+    }
+
+    #[test]
+    fn a_save_by_an_agent_is_a_saved_state_and_not_a_change_from_outside() {
+        let project = pic_programmer(&format!("agent-save-{}", std::process::id()));
+        let directory = project.parent().unwrap().to_path_buf();
+        let _ = std::fs::remove_dir_all(directory.join(".history"));
+        let mut s = State::blank();
+        s.install(open::open(&project, s.look(), None).unwrap());
+        s.agents.sessions.push((1, "Probe".into(), 0.0));
+        let history = kelvin_engine::vcs::HistoryConfig::load();
+        let retitle = |s: &mut State, title: &str| {
+            s.engine.as_mut().unwrap().apply_batch(&[Call { command: "schematic.set_page_settings".into(), args: json!({ "title": title }) }]).unwrap();
+        };
+        retitle(&mut s, "First edit");
+        assert!(s.run_autosave(&history));
+        text(&ask(&mut s, "save", json!({})));
+        s.finish_autosave_for_test();
+        retitle(&mut s, "Edited after the agent's save");
+        assert!(s.run_autosave(&history));
+        std::mem::forget(s);
+        let mut s = State::blank();
+        s.check_autosave(&directory, |_, _| {});
+        let shown = crate::shell::confirm::shown_texts(&s).expect("the edit is offered");
+        assert_eq!(shown.buttons, ["Restore", "Discard"], "{:?}", shown.extra);
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn an_agent_takes_back_only_its_own_change_and_a_stale_proposal_is_shown_again() {
+        let project = pic_programmer("own-undo");
+        let mut s = State::blank();
+        s.install(open::open(&project, s.look(), None).unwrap());
+        s.agents.sessions.push((1, "Probe".into(), 0.0));
+        let start = u1_x(&s);
+        let answer = ask(&mut s, "edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": ["pcb:U1"], "dx": "1mm" } }] }));
+        let engine = s.engine.as_mut().unwrap();
+        let uuid = engine.design().board.as_ref().unwrap().1.footprints[engine.ax().names().part("U1").unwrap() as usize].uuid;
+        engine.apply(Transaction { label: "user move".into(), author: Author::Human, calls: vec![Call { command: "item.move".into(), args: json!({ "ids": [uuid.to_string()], "dx": 5_000_000 }) }] }).unwrap();
+        s.settle_proposal(true);
+        previewed(&mut s);
+        assert!(answer.try_recv().is_err(), "a proposal made before the user's change is not applied on the first accept");
+        assert!(s.agents.pending.as_ref().is_some_and(|pending| pending.revision == s.engine.as_ref().unwrap().revision()) && s.doc.agent.proposal.is_some());
+        assert!(s.ui.toasts.iter().any(|toast| toast.title == "The design changed"));
+        assert_eq!(u1_x(&s), start + 5_000_000);
+        s.settle_proposal(true);
+        assert!(text(&answer).contains("applied: true"));
+        assert_eq!(u1_x(&s), start + 6_000_000);
+        assert!(text(&ask(&mut s, "undo", json!({}))).contains("description: Undo Move items"));
+        assert_eq!(u1_x(&s), start + 5_000_000);
+        let refused = text(&ask(&mut s, "undo", json!({})));
+        assert!(refused.contains("user move") && refused.contains("is by the user, not by this agent"), "{refused}");
+        assert_eq!(u1_x(&s), start + 5_000_000);
+        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_project_switch_forgets_the_agents_check_and_its_proposal() {
+        let (first, second) = (pic_programmer("switch"), demo("complex_hierarchy", "switch"));
+        let mut s = State::blank();
+        s.install(open::open(&first, s.look(), None).unwrap());
+        s.agents.sessions.push((1, "Probe".into(), 0.0));
+        assert!(text(&ask(&mut s, "check", json!({}))).contains("warnings:"));
+        let checked = text(&ask(&mut s, "render", json!({ "violation": 1 })));
+        assert!(checked.contains("view: board") && checked.contains("violation 1 of the DRC at revision 0: "), "{checked}");
+        let waiting = ask(&mut s, "edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": ["pcb:U1"], "dx": "1mm" } }] }));
+        assert!(s.agents.pending.is_some());
+        s.install(open::open(&second, s.look(), None).unwrap());
+        assert!(s.agents.pending.is_none() && s.doc.agent.proposal.is_none());
+        assert!(text(&waiting).contains("the user opened another project"));
+        let fresh = text(&ask(&mut s, "render", json!({ "violation": 1 })));
+        assert!(fresh.contains("violation 1 of a new DRC"), "{fresh}");
+        for project in [first, second] {
+            std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_project_switch_answers_the_running_check_and_the_queued_calls() {
+        let (first, second) = (pic_programmer("switch-running"), demo("complex_hierarchy", "switch-running"));
+        let mut s = State::blank();
+        s.install(open::open(&first, s.look(), None).unwrap());
+        let (send, events) = channel();
+        s.agents.events = Some(events);
+        send.send(Event::Connected { session: 1, name: "Probe".into(), run: None, level: None }).unwrap();
+        let (reply, checked) = channel();
+        send.send(Event::Call { session: 1, tool: "check".into(), args: json!({}), reply }).unwrap();
+        let (reply, summed) = channel();
+        send.send(Event::Call { session: 1, tool: "summary".into(), args: json!({}), reply }).unwrap();
+        s.agent_events();
+        assert!(s.agents.running.is_some() && s.agents.queued.len() == 1);
+        let mut switched = s.agents.project.lock().unwrap();
+        *switched += 1;
+        drop(switched);
+        s.install(open::open(&second, s.look(), None).unwrap());
+        assert_eq!(summed.recv().unwrap(), Err(OTHER_PROJECT.to_string()));
+        assert_eq!(checked.recv().unwrap(), Err(OTHER_PROJECT.to_string()));
+        for project in [first, second] {
+            std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+        }
+    }
+
+    #[test]
+    fn two_agents_with_one_name_cannot_undo_each_others_changes() {
+        let (mut s, symbol) = opened("twins");
+        s.agents.sessions.clear();
+        let (send, events) = channel();
+        s.agents.events = Some(events);
+        send.send(Event::Connected { session: 1, name: "Agent".into(), run: None, level: None }).unwrap();
+        send.send(Event::Connected { session: 2, name: "Agent".into(), run: None, level: None }).unwrap();
+        s.agent_events();
+        assert_eq!(s.agents.sessions.iter().map(|session| session.1.as_str()).collect::<Vec<_>>(), ["Agent", "Agent 2"]);
+        let answer = move_call(&mut s, symbol);
+        s.settle_proposal(true);
+        assert_eq!(answer.recv().unwrap().unwrap()["revision"], 1);
+        let (reply, undone) = channel();
+        s.agent_call(2, "undo", &json!({}), reply);
+        assert!(undone.recv().unwrap().is_err());
+        assert_eq!(s.engine.as_ref().unwrap().query("history", &json!({})).unwrap()["revision"], 1);
+    }
+
+
+    #[test]
+    fn a_check_runs_beside_the_frame_and_later_calls_wait_their_turn() {
+        let project = pic_programmer("worker");
+        let mut s = State::blank();
+        s.install(open::open(&project, s.look(), None).unwrap());
+        let (send, events) = channel();
+        s.agents.events = Some(events);
+        send.send(Event::Connected { session: 1, name: "Probe".into(), run: None, level: None }).unwrap();
+        let (reply, checked) = channel();
+        send.send(Event::Call { session: 1, tool: "check".into(), args: json!({}), reply }).unwrap();
+        let (reply, summed) = channel();
+        send.send(Event::Call { session: 1, tool: "summary".into(), args: json!({}), reply }).unwrap();
+        s.agent_events();
+        assert!(s.agents.running.is_some(), "the check runs on its own thread");
+        assert_eq!(s.agents.queued.len(), 1, "the summary waits for the check");
+        assert!(checked.recv().unwrap().unwrap()["text"].as_str().unwrap().contains("check: drc"));
+        while s.agents.running.as_ref().is_some_and(|running| !running.is_finished()) {
+            std::thread::yield_now();
+        }
+        s.agent_events();
+        assert!(s.agents.running.is_none() && s.agents.queued.is_empty());
+        assert!(summed.recv().unwrap().unwrap()["text"].as_str().unwrap().contains("parts: 63"));
+        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+    }
+
+    fn opened(test: &str) -> (State, Kiid) {
+        let mut s = State::blank();
+        s.install(open::open(&pic_programmer(test), s.look(), None).unwrap());
+        let current = s.sheets.as_ref().unwrap().current;
+        let symbol = s.doc.components.iter().flat_map(|c| &c.symbols).find(|r| r.sheet == current).unwrap().id;
+        s.agents.sessions.push((1, "Probe".into(), 0.0));
+        (s, symbol)
+    }
+
+    fn move_call(s: &mut State, symbol: Kiid) -> Receiver<Result<Value, String>> {
+        let (reply, answer) = channel();
+        s.agent_call(1, "item_move", &json!({ "ids": [symbol.to_string()], "dx": 2_540_000 }), reply);
+        previewed(s);
+        answer
+    }
+
+    #[test]
+    fn an_agent_edit_waits_for_the_user_and_applies_as_the_agent() {
+        let (mut s, symbol) = opened("applies");
+        let answer = move_call(&mut s, symbol);
+        assert!(s.agents.pending.as_ref().is_some_and(|p| p.changed.contains(&symbol)));
+        assert!(s.doc.agent.proposal.is_some());
+        assert!(answer.try_recv().is_err());
+        let (second, refused) = channel();
+        s.agent_call(1, "item_delete", &json!({ "ids": [symbol.to_string()] }), second);
+        assert_eq!(refused.recv().unwrap(), Err("another proposal waits for review".to_string()));
+        s.settle_proposal(true);
+        assert_eq!(answer.recv().unwrap().unwrap()["revision"], 1);
+        assert!(s.agents.pending.is_none() && s.doc.agent.proposal.is_none());
+        let history = s.engine.as_ref().unwrap().query("history", &json!({})).unwrap();
+        assert_eq!(history["entries"][0]["author"], json!({ "kind": "agent", "name": "Probe" }));
+    }
+
+    #[test]
+    fn a_batch_preview_runs_beside_the_frame_and_answers_what_the_engine_answers() {
+        let (mut s, symbol) = opened("batch-preview");
+        let calls = json!([{ "command": "item.move", "args": { "ids": [symbol.to_string()], "dx": 2_540_000 } }]);
+        let expected = s.engine.as_mut().unwrap().preview_batch(&serde_json::from_value::<Vec<Call>>(calls.clone()).unwrap()).unwrap();
+        let (reply, answer) = channel();
+        s.agent_call(1, "preview_batch", &json!({ "calls": calls }), reply);
+        assert!(s.agents.running.is_some(), "the preview has its own thread");
+        assert_eq!(answer.recv().unwrap().unwrap(), json!({ "diff": expected }));
+        assert_eq!(s.engine.as_ref().unwrap().query("history", &json!({})).unwrap()["revision"], 0);
+    }
+
+    #[test]
+    fn a_rejected_edit_changes_nothing() {
+        let (mut s, symbol) = opened("rejected");
+        let answer = move_call(&mut s, symbol);
+        s.settle_proposal(false);
+        assert_eq!(answer.recv().unwrap(), Err("the user rejected the proposal".to_string()));
+        assert_eq!(s.engine.as_ref().unwrap().query("history", &json!({})).unwrap()["revision"], 0);
+    }
+
+    #[test]
+    fn an_attached_agent_reads_renders_and_proposes_with_names() {
+        let project = pic_programmer("names");
+        let mut s = State::blank();
+        s.install(open::open(&project, s.look(), None).unwrap());
+        s.agents.sessions.push((1, "Probe".into(), 0.0));
+        let summary = ask(&mut s, "summary", json!({})).recv().unwrap().unwrap();
+        assert!(summary["text"].as_str().unwrap().contains("parts: 63"), "{summary}");
+        let picture = ask(&mut s, "render", json!({ "focus": "U1" })).recv().unwrap().unwrap();
+        assert!(picture["png_base64"][0].as_str().unwrap().starts_with("iVBORw0KGgo"), "{}", picture["text"]);
+        let answer = ask(&mut s, "edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": ["pcb:U1"], "dx": "1mm" } }] }));
+        assert!(s.agents.pending.is_some());
+        s.settle_proposal(true);
+        let edited = answer.recv().unwrap().unwrap();
+        let text = edited["text"].as_str().unwrap();
+        assert!(text.contains("applied: true") && text.contains("U1"), "{text}");
+        let undone = ask(&mut s, "undo", json!({})).recv().unwrap().unwrap();
+        assert!(undone["text"].as_str().unwrap().contains("revision"), "{undone}");
+        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+    }

@@ -43,6 +43,7 @@ Lane ids are `thread:delegated-task:command%3Amcp%3Aad877be2-3b05-4573-b391-6500
 - Left for later: the macOS-only pan arm of `a_precise_scroll_zooms_when_the_pan_switch_is_off` has not been seen failing.
 
 - Batch 4: C1. After it, all nine other packages wait on groups W (W1B, W3A, W3B, W3C) and O-L (O2a, O3a): T2b (O3a, W1B), T3d (O3a), T4a (O2a, O3a, T2b), T4b (W3A), C3 (W3C, W3B), C2 and C6 (C3), C4 (W3C, C2), C5 (C4).
+- Batch 5: two app tests the orchestrator's full run found failing on v02. Neither was a code fault: `view_control_tests` expected the pointer warp without W1A's title bar (window y is canvas y + `frame::BAR_H`), `symbol_text_tests` clicked on a never-sized canvas, 6.4 m out, which S4a's 2.1 m length limit now refuses. Both tests changed and seen failing. W3C is in v02; C3 still waits on W3B.
 
 ## Seen in batch 3
 
