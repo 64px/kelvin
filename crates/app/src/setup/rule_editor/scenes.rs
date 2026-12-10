@@ -155,16 +155,6 @@ pub fn new_clearance(s: &mut State) {
     new_rule(s, ConstraintName::MinimumClearance);
 }
 
-
-
-
-
-
-
-
-
-
-
 pub fn new_custom(s: &mut State) {
     new_rule(s, ConstraintName::CustomRule);
 }

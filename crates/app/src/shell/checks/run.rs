@@ -701,7 +701,6 @@ pub fn seed_erc_error(s: &mut State, scene_name: &str) {
     s.engine_call(Call { command: "symbol.place".into(), args: serde_json::json!({ "document": document, "lib_id": "power:GND", "at": [20_000_000, 100_000_000], "annotate": false }) });
 }
 
-
 pub fn erc_scene_finish(s: &mut State, close_panel: bool, zoom_error: bool, scene_name: &str) {
     s.wait_for_check();
     if s.checks.erc.is_none() {
@@ -728,7 +727,6 @@ pub fn erc_scene_finish(s: &mut State, close_panel: bool, zoom_error: bool, scen
         s.run(super::super::keymap::Action::ToggleChecks);
     }
 }
-
 
 #[cfg(test)]
 #[path = "run_tests.rs"]

@@ -182,11 +182,8 @@ pub fn poll(s: &mut State) -> bool {
     changed
 }
 
-pub fn scene(s: &mut State, first_run: bool) {
+pub fn scene(s: &mut State) {
     open(s);
-    if first_run {
-        s.manager.welcome.cards.clear();
-    }
     for card in &mut s.manager.welcome.cards {
         let picture = plate::draw(&card.board, ROOM, MARGIN);
         place(card, picture);

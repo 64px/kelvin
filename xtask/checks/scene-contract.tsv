@@ -320,11 +320,15 @@ pad-backdrill	differs	pad-properties 0.3,0.2,0.4,0.5 0.8	the backdrill section s
 pad-backdrill	shows	Backdrill	the backdrill option is drawn
 parts-imported	differs	parts-offer 0.2,0.15,0.6,0.5 0.8	the import result replaces the offer
 parts-imported	shows	Imported C900001 as	the imported symbol is named
+parts-imported	env	KELVIN_PARTS_CACHE=xtask/fixtures/parts-cache
 parts-imported-footprint	differs	parts-imported 0.2,0.3,0.6,0.4 0.8	the footprint result differs
 parts-imported-footprint	shows	Imported C900002 as	the imported footprint is named
+parts-imported-footprint	env	KELVIN_PARTS_CACHE=xtask/fixtures/parts-cache
 parts-imported-3d	differs	parts-imported-footprint 0.7,0.2,0.3,0.4 0.08	the 3D preview differs
+parts-imported-3d	env	KELVIN_PARTS_CACHE=xtask/fixtures/parts-cache
 parts-imported-dark	differs	parts-imported 0.2,0.3,0.6,0.4 0.8	the dark result differs
 parts-imported-dark	shows	Imported C900001 as	the imported symbol is named in the dark
+parts-imported-dark	env	KELVIN_PARTS_CACHE=xtask/fixtures/parts-cache
 pad-backdrill	extra	wide	
 gerber-page-limits	differs	gerber-front 0.08,0.08,0.84,0.84 0.08	the dashed limit rectangle is drawn
 gerber-page-sheet	differs	gerber-front 0.08,0.08,0.84,0.84 0.08	the sheet border is drawn

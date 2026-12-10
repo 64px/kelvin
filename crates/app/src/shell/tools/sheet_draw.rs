@@ -1584,7 +1584,6 @@ pub fn wire_zoom(s: &mut State) {
     s.canvases[SHEET].jump_to(([1_775_000.0, 1_275_000.0], scale));
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

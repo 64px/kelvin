@@ -674,7 +674,6 @@ pub(super) fn directive_scene(s: &mut State, hidden: bool) {
     }
 }
 
-
 pub(super) fn alt_pins_scene(s: &mut State, shown: bool) {
     s.set_view(View::Schematic);
     let name = if shown { "sheet-alt-icons" } else { "sheet-alt-icons-off" };
@@ -710,7 +709,6 @@ pub(super) fn alt_pins_scene(s: &mut State, shown: bool) {
         s.run(Action::SchShowPinAltIcons);
     }
 }
-
 
 pub(super) fn directive_label(_: &Screen, item: &SchItem) -> bool {
     matches!(item, SchItem::Label(label) if label.kind == LabelKind::Directive)

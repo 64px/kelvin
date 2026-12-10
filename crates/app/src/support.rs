@@ -122,7 +122,7 @@ pub fn card(s: &State) -> Option<El> {
 }
 
 pub fn scene(s: &mut State) {
-    crate::project_manager::welcome::scene(s, false);
+    crate::project_manager::welcome::scene(s);
     s.support = Support { due: Some((FIRST_AT, std::env::temp_dir().join("kelvin-support-scene"))) };
 }
 

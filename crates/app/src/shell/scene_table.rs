@@ -1430,11 +1430,11 @@ Produce PCB")),
         s.show_appearance_of_app(crate::theme::Appearance::Cold);
     }),
     ("welcome-dark", |s| {
-        crate::project_manager::welcome::scene(s, false);
+        crate::project_manager::welcome::scene(s);
         s.show_appearance_of_app(crate::theme::Appearance::Cold);
     }),
-    ("welcome", |s| crate::project_manager::welcome::scene(s, false)),
-    ("welcome-first-run", |s| crate::project_manager::welcome::scene(s, true)),
+    ("welcome", crate::project_manager::welcome::scene),
+    ("welcome-first-run", crate::project_manager::welcome::scene),
     ("manager", |s| crate::project_manager::scene(s, "manager")),
     ("manager-jobset-unsaved", |s| crate::project_manager::scene(s, "jobset-unsaved")),
     ("manager-files", |s| crate::project_manager::scene(s, "files")),
