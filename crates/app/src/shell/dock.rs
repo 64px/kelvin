@@ -711,7 +711,6 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
             .key("sidebar")
             .pin(Some(0.0), Some(0.0), None, Some(0.0))
             .w(frame.sidebar)
-            .h_full()
             .fill(c.panel)
             .border_sides([0.0, 0.5, 0.0, 0.0], c.rule)
             .child(col().key("sidebar-body").h_full().w_full().pt(BAR_H).min_w(0.0).child(body)),
@@ -741,7 +740,6 @@ pub fn right(s: &State, frame: &Frame) -> Option<El> {
             .key("inspector-dock")
             .pin(None, Some(BAR_H), Some(0.0), Some(0.0))
             .w(frame.inspector)
-            .h_full()
             .fill(c.panel)
             .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
             .child(col().key("inspector-body").h_full().w_full().min_w(0.0).child(body)),

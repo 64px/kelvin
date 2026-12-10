@@ -121,7 +121,7 @@ fn the_canvas_is_the_free_rectangle_at_every_window_size() {
                 rt.frame(1.0 / 60.0);
             }
             let mut expected = [0.0; 4];
-            rt.update(move |s: &mut State, _| {
+            rt.update(|s: &mut State, _| {
                 expected = Frame::of(s, [width, height]).free();
             });
             let canvas = rect_of(&rt, "canvas");
@@ -248,7 +248,7 @@ fn the_fitted_board_is_centred_in_the_free_rectangle_after_each_toggle() {
         for inspector in [true, false] {
             for bottom in [true, false] {
                 let mut measured = ([0.0f32; 4], [0.0f32; 2]);
-                rt.update(move |s: &mut State, _| {
+                rt.update(|s: &mut State, _| {
                     let kind = super::dock::kind_of(View::Board);
                     s.ui.docks[kind].sidebar = sidebar;
                     s.ui.docks[kind].inspector = inspector;
