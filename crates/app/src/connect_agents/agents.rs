@@ -87,16 +87,8 @@ impl Agents {
         self.rows.iter().filter(|row| row.ticked && matches!(row.progress, Progress::Waiting)).count()
     }
 
-    pub fn connected(&self) -> usize {
-        self.rows.iter().filter(|row| row.progress == Progress::Connected).count()
-    }
-
     pub fn busy(&self) -> bool {
         self.running.is_some()
-    }
-
-    pub fn leave(&mut self) {
-        self.advance = false;
     }
 
     fn row(&mut self, client: Client) -> Option<&mut Row> {
@@ -198,29 +190,30 @@ impl State {
 }
 
 pub fn poll(s: &mut State) -> bool {
-    let Some(open) = s.connect_agents.as_mut() else { return false };
-    let agents = &mut open.agents;
     let mut changed = false;
     let mut close = false;
-    loop {
-        let Some(running) = agents.running.as_ref() else { break };
-        match running.try_recv() {
-            Ok((client, result)) => {
-                agents.settle(client, result);
-                changed = true;
-            }
-            Err(TryRecvError::Empty) => break,
-            Err(TryRecvError::Disconnected) => {
-                agents.running = None;
-                changed = true;
-                if std::mem::take(&mut agents.advance) && !agents.failed() {
-                    close = true;
+    {
+        let Some(open) = s.connect_agents.as_mut() else { return false };
+        let agents = &mut open.agents;
+        loop {
+            let Some(running) = agents.running.as_ref() else { break };
+            match running.try_recv() {
+                Ok((client, result)) => {
+                    agents.settle(client, result);
+                    changed = true;
                 }
-                break;
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => {
+                    agents.running = None;
+                    changed = true;
+                    if std::mem::take(&mut agents.advance) && !agents.failed() {
+                        close = true;
+                    }
+                    break;
+                }
             }
         }
     }
-    drop(agents);
     if close {
         s.connect_agents = None;
     }
