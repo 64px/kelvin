@@ -32,7 +32,7 @@ pub mod sugar;
 mod testing;
 mod trust;
 
-pub use clock::Limits;
+pub use clock::{Clock, Limits};
 pub use outputs::{Outputs, Written, inside};
 pub use picture::{Band, Image, stack};
 pub use error::Failure;
