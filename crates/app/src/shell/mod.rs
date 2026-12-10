@@ -635,6 +635,7 @@ pub struct State {
     Window pub follow_system: bool,
     Window pub system_dark: std::cell::Cell<Option<bool>>,
     Window pub support: crate::support::Support,
+    Window pub helper_launch: bool,
     Tab pub intro: Option<crate::intro::Intro>,
     Tab pub check_job: Option<Box<crate::check_job::CheckJob>>,
     Tab pub render_job: Option<Box<crate::render_job::RenderJob>>,
@@ -722,6 +723,7 @@ pub fn init() -> State {
         }
     }
     let paths: Vec<PathBuf> = extra.iter().map(PathBuf::from).collect();
+    s.helper_launch = new_drawing_sheet || s.calculator.is_some() || gerbview::is_gerber_set(&paths);
     if gerbview::is_gerber_set(&paths) {
         s.queue_gerbers(paths);
         return s;
@@ -936,6 +938,7 @@ impl State {
             follow_system: false,
             system_dark: std::cell::Cell::new(None),
             support: Default::default(),
+            helper_launch: false,
             intro: None,
             check_job: None,
             render_job: None,
@@ -971,7 +974,7 @@ impl State {
 
 pub fn setup(s: &mut State, waker: Waker) {
     crate::intro::wake(s, waker.clone());
-    if !rune::is_headless() || std::env::var_os(attach::PORT_VAR).is_some() {
+    if !s.helper_launch && (!rune::is_headless() || std::env::var_os(attach::PORT_VAR).is_some()) {
         match attach::listen(attach::port(), kelvin_engine::project::user_settings_dir().as_deref(), waker.clone()) {
             Ok(listening) => s.agents.listening(listening),
             Err(error) if !cfg!(test) => eprintln!("kelvin: agents cannot attach on port {}: {error}", attach::port()),
@@ -982,10 +985,12 @@ pub fn setup(s: &mut State, waker: Waker) {
         s.open_project(path, waker.clone());
     }
     s.background_jobs.set_notify(Some(waker.clone()));
-    if s.start_wizard.is_none() {
+    if !s.helper_launch && s.start_wizard.is_none() {
         crate::update_notice::start(&mut s.updates, waker.clone());
     }
-    s.count_start_for_support();
+    if !s.helper_launch {
+        s.count_start_for_support();
+    }
     s.waker = Some(waker);
     s.start_first_save_backup();
     s.sync_api_server();
