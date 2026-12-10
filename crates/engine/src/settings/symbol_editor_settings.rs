@@ -23,7 +23,7 @@ settings_struct! {
         param repeat_pin_step: i32 = Param::new("repeat.pin_step", 100),
         param show_pin_electrical_type: bool = Param::new("show_pin_electrical_type", true),
         param show_pin_alt_icons: bool = Param::new("show_pin_alt_icons", true),
-        param show_hidden_lib_fields: bool = Param::new("show_hidden_lib_fields", false),
+        param show_hidden_lib_fields: bool = Param::new("show_hidden_lib_fields", true),
         param show_hidden_lib_pins: bool = Param::new("show_hidden_lib_pins", true),
         param drag_pins_along_with_edges: bool = Param::new("drag_pins_along_with_edges", true),
         param lib_table_width: i32 = Param::new("lib_table_width", 250),

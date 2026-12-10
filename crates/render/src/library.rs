@@ -20,7 +20,7 @@ use kelvin_engine::sch::LibSymbol;
 
 use crate::pcb::{BoardScene, Inputs, Palette, ViewOptions};
 use crate::sch::{build_sheet_scene, Connectivity, PartHandles, SchRenderSettings, SchematicSettings, SheetContext};
-use crate::{Camera, Handle, Scene};
+use crate::{Camera, Handle, Scene, fit_margin_px};
 
 pub struct Preview {
     pub scene: Scene,
@@ -30,7 +30,7 @@ pub struct Preview {
 pub fn symbol_preview(lib: &LibSymbol, unit: i32, body_style: i32, size: (u32, u32), style: impl FnOnce(&mut SchRenderSettings)) -> Option<Preview> {
     let mut camera = None;
     let drawn = symbol_scene(lib, unit, body_style, style, |min, max| {
-        let fitted = Camera::fit(min, max, size, preview_margin(size));
+        let fitted = Camera::fit(min, max, size, fit_margin_px([f64::from(size.0), f64::from(size.1)]));
         camera = Some(fitted);
         1.0 / fitted.pixels_per_nm
     })?;
@@ -48,7 +48,7 @@ pub fn schematic_preview(file: &std::path::Path, size: (u32, u32), style: impl F
     settings.show_page_limits = false;
     let first = build_sheet_scene(&context, &settings, &schematic_settings, &connectivity);
     let (min, max) = first.bounds?;
-    let camera = Camera::fit(min, max, size, preview_margin(size));
+    let camera = Camera::fit(min, max, size, fit_margin_px([f64::from(size.0), f64::from(size.1)]));
     settings.world_per_pixel = 1.0 / camera.pixels_per_nm;
     let built = build_sheet_scene(&context, &settings, &schematic_settings, &connectivity);
     Some(Preview { scene: built.scene, camera })
@@ -78,7 +78,7 @@ pub fn page_preview(page: &PageInfo, title_block: &TitleBlock, drawing_sheet: Dr
     let connectivity = Connectivity::defaults(&schematic_settings);
     let mut settings = SchRenderSettings::editor(&schematic_settings);
     settings.show_page_limits = true;
-    let camera = Camera::fit(V2 { x: 0, y: 0 }, context.page_size(), size, preview_margin(size));
+    let camera = Camera::fit(V2 { x: 0, y: 0 }, context.page_size(), size, fit_margin_px([f64::from(size.0), f64::from(size.1)]));
     settings.world_per_pixel = 1.0 / camera.pixels_per_nm;
     let built = build_sheet_scene(&context, &settings, &schematic_settings, &connectivity);
     Some(Preview { scene: built.scene, camera })
@@ -109,7 +109,7 @@ pub fn color_preview_sheet(drawing_sheet: DrawingSheet, size: (u32, u32), style:
     let mut settings = SchRenderSettings::editor(&schematic_settings);
     settings.show_page_limits = true;
     style(&mut settings);
-    let camera = Camera::fit(V2 { x: 0, y: 0 }, context.page_size(), size, preview_margin(size));
+    let camera = Camera::fit(V2 { x: 0, y: 0 }, context.page_size(), size, fit_margin_px([f64::from(size.0), f64::from(size.1)]));
     settings.world_per_pixel = 1.0 / camera.pixels_per_nm;
     let built = build_sheet_scene(&context, &settings, &schematic_settings, &connectivity);
     Some(Preview { scene: built.scene, camera })
@@ -273,15 +273,11 @@ pub fn board_preview(file: &std::path::Path, palette: Palette, size: (u32, u32))
     Some(Preview { scene, camera })
 }
 
-fn preview_margin(size: (u32, u32)) -> f64 {
-    (0.06 * f64::from(size.0.min(size.1))).max(16.0)
-}
-
 fn fit(bbox: &Box2I, size: (u32, u32)) -> Option<Camera> {
     if bbox.width() <= 0 || bbox.height() <= 0 {
         return None;
     }
-    let margin = preview_margin(size);
+    let margin = fit_margin_px([f64::from(size.0), f64::from(size.1)]);
     let room = [(f64::from(size.0) - 2.0 * margin).max(1.0), (f64::from(size.1) - 2.0 * margin).max(1.0)];
     let scale = (room[0] / bbox.width() as f64).min(room[1] / bbox.height() as f64);
     let centre = bbox.centre();

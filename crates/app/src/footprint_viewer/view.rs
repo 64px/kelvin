@@ -253,9 +253,6 @@ fn preview(s: &State, v: &Viewer) -> El {
     if let (Some(entry), Some(lib_id)) = (v.current(), lib_id) {
         let pads = format!("{} {}", entry.pads, if entry.pads == 1 { "pad" } else { "pads" });
         details = details.child(col().gap(1.0).child(text(entry.name.clone()).font(ty::LABEL_STRONG).color(c.ink).wrap()).child(text(format!("{lib_id} \u{b7} {pads}")).font(ty::LABEL).color(c.ink_muted).wrap()));
-        if !v.dimensions.is_empty() {
-            details = details.child(line("Dimensions", v.dimensions.clone()));
-        }
         if !entry.description.is_empty() {
             details = details.child(line("Description", entry.description.clone()));
         }

@@ -318,12 +318,6 @@ impl Painter<'_> {
             }
         }
         let glyphs = font.draw(text, pos, V2::ZERO, attrs, &Metrics::DEFAULT);
-        if !self.st.display.plotting && !self.st.display.printing {
-            let keep = self.gal.paint;
-            self.gal.paint.layer = LAYER_PCB_BACKGROUND;
-            self.draw_glyphs(&glyphs, f64::from(attrs.stroke_width) + 0.3 * f64::from(attrs.size.y));
-            self.gal.paint = keep;
-        }
         self.draw_glyphs(&glyphs, f64::from(attrs.stroke_width));
     }
 
@@ -373,10 +367,11 @@ impl Painter<'_> {
             keep_upright: false,
         };
         let glyphs = get_font("", bold, false, &[]).draw(text, pos, V2::ZERO, &attrs, &Metrics::DEFAULT);
-        if !self.st.display.plotting && !self.st.display.printing {
+        let extra = 4.0 * self.st.world_per_pixel;
+        if extra > 0.0 && !self.st.display.plotting && !self.st.display.printing {
             let keep = self.gal.paint;
             self.gal.paint.layer = LAYER_PCB_BACKGROUND;
-            self.draw_glyphs(&glyphs, pen.max(1.0) + 0.3 * size);
+            self.draw_glyphs(&glyphs, pen.max(1.0) + extra);
             self.gal.paint = keep;
         }
         self.draw_glyphs(&glyphs, pen.max(1.0));

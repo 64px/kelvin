@@ -1,10 +1,14 @@
 // Port of KiCad 10.0.8 pcbnew/pcb_painter.cpp (draw PCB_TRACK, PCB_ARC, PCB_VIA, renderNetNameForSegment, drawBackdrillIndicator)
 // and pcbnew/pcb_track.cpp (ViewGetLayers, ViewGetLOD).
 
+use std::collections::{HashMap, HashSet};
+
 use kelvin_engine::core::sch_label_orientation::normalize90;
 use kelvin_engine::geom::V2;
+use kelvin_engine::kiid::Kiid;
+use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::layer::{PcbLayerId, B_CU, F_CU};
-use kelvin_engine::pcb::track::{Track, Via, ViaType};
+use kelvin_engine::pcb::track::{BoardTrack, Track, Via, ViaType};
 use kelvin_engine::pcb::trigo::calc_arc_center;
 use kelvin_engine::settings::layer_ids::*;
 
@@ -12,6 +16,50 @@ use super::geometry::*;
 use super::{deps, lod_scale_for_threshold, Painter, TrackClearanceMode, LOD_HIDE, LOD_SHOW};
 use crate::pcb::color::ItemClass;
 use crate::pcb::layers::*;
+
+pub(crate) fn net_label_tracks(board: &Board) -> HashSet<Kiid> {
+    let tracks: Vec<&Track> = board.tracks.iter().filter_map(|t| match t { BoardTrack::Track(t) if t.net > 0 => Some(t), _ => None }).collect();
+    let mut by_point: HashMap<(i32, i32, i32), Vec<usize>> = HashMap::new();
+    for (i, t) in tracks.iter().enumerate() {
+        by_point.entry((t.net, t.start.x, t.start.y)).or_default().push(i);
+        by_point.entry((t.net, t.end.x, t.end.y)).or_default().push(i);
+    }
+    let length = |t: &Track| -> f64 {
+        let seg = |a: V2, b: V2| { let d = b - a; (f64::from(d.x).powi(2) + f64::from(d.y).powi(2)).sqrt() };
+        match t.mid {
+            Some(mid) => seg(t.start, mid) + seg(mid, t.end),
+            None => seg(t.start, t.end),
+        }
+    };
+    let mut seen = vec![false; tracks.len()];
+    let mut out = HashSet::new();
+    for i in 0..tracks.len() {
+        if seen[i] {
+            continue;
+        }
+        let mut comp = Vec::new();
+        let mut stack = vec![i];
+        seen[i] = true;
+        while let Some(k) = stack.pop() {
+            comp.push(k);
+            let t = tracks[k];
+            for p in [t.start, t.end] {
+                if let Some(ns) = by_point.get(&(t.net, p.x, p.y)) {
+                    for &n in ns {
+                        if !seen[n] && tracks[n].layer == t.layer {
+                            seen[n] = true;
+                            stack.push(n);
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(&best) = comp.iter().max_by(|&&a, &&b| length(tracks[a]).partial_cmp(&length(tracks[b])).unwrap_or(std::cmp::Ordering::Equal)) {
+            out.insert(tracks[best].uuid);
+        }
+    }
+    out
+}
 
 fn track_mask_expansion(track: &Track, solder_mask_expansion: i32) -> i32 {
     let margin = track.local_solder_mask_margin.unwrap_or(solder_mask_expansion);
@@ -54,6 +102,9 @@ impl Painter<'_> {
         let primary = self.st.active_layer;
         if is_netname_layer(view_layer) {
             if track.net <= 0 || (self.high_contrast() && track.layer.0 != primary) {
+                return LOD_HIDE;
+            }
+            if !self.st.net_color_index.is_empty() && !self.st.net_labels.contains(&track.uuid) {
                 return LOD_HIDE;
             }
             if track.mid.is_none() {
@@ -138,6 +189,9 @@ impl Painter<'_> {
                     at = V2::new((f64::from(mid.x) + f64::from(radial.x) / rl * dist).round() as i32, (f64::from(mid.y) + f64::from(radial.y) / rl * dist).round() as i32);
                 }
             }
+            if !self.st.net_color_index.is_empty() {
+                self.netname_pill(at, orientation, size * 0.55, name.chars().count());
+            }
             self.bitmap_text(&name, at, orientation, size * 0.55, size / 12.0, false);
             return;
         }
@@ -162,6 +216,15 @@ impl Painter<'_> {
                 self.gal.draw_arc_segment(center, radius, start, sweep, f64::from(width + clearance * 2));
             }
         }
+    }
+
+    fn netname_pill(&mut self, center: V2, orientation_deg: f64, text_height: f64, chars: usize) {
+        let text_w = chars as f64 * text_height * 0.62;
+        let (pw, ph) = (text_w + text_height * 1.4, text_height * 2.0);
+        let keep = self.gal.paint;
+        self.gal.paint.layer = LAYER_PCB_BACKGROUND;
+        self.gal.emit(crate::scene::Shape::RoundRect { center, size: V2::new(pw.round() as i32, ph.round() as i32), radius: (ph / 2.0).round() as i32, rotation: orientation_deg.to_radians() });
+        self.gal.paint = keep;
     }
 
     pub fn render_net_name_for_segment(&mut self, a: V2, b: V2, width: i32, name: &str) {
@@ -191,6 +254,7 @@ impl Painter<'_> {
                 let dist = 0.95 * size;
                 pos = V2::new((f64::from(pos.x) + px * dist).round() as i32, (f64::from(pos.y) + py * dist).round() as i32);
             }
+            self.netname_pill(pos, orientation, size * 0.55, num_char.max(0) as usize);
         }
         self.bitmap_text(name, pos, orientation, size * 0.55, size / 12.0, false);
     }

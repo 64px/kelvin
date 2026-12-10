@@ -4,13 +4,18 @@
 pub mod scenes;
 pub mod view;
 
-use kelvin_engine::geom::V2;
+use kelvin_engine::font::attributes::{HAlign, Metrics, TextAttributes, VAlign};
+use kelvin_engine::font::geometry::Angle;
+use kelvin_engine::font::get_font;
+use kelvin_engine::geom::{Box2I, V2};
 use kelvin_engine::library::pattern::CombinedMatcher;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::footprint::Footprint;
-use kelvin_engine::pcb::item_bbox::footprint_bbox;
+use kelvin_engine::pcb::item::Drawing;
+use kelvin_engine::pcb::layer::F_FAB;
 use kelvin_engine::sch::lib_symbol::str_num_cmp_ignore_case;
-use kelvin_render::library::footprint_preview;
+use kelvin_render::library::{Preview, footprint_preview};
+use kelvin_render::{LayerId, LayerStyle, Scene, Shape};
 use rune::TextEdit;
 use rune_kit::Kit;
 
@@ -46,7 +51,6 @@ pub struct Viewer {
     pub tab3d: bool,
     pub drawn: bool,
     pub reveal: bool,
-    pub dimensions: String,
     pub fit_ppn: f64,
     pub kit: Kit,
 }
@@ -73,32 +77,31 @@ fn tool(s: &mut State) -> &mut Viewer {
     s.footprint_viewer.as_mut().expect("the footprint viewer is open")
 }
 
-fn dimensions_of(footprint: &Footprint) -> String {
-    let mut board = Board::default();
-    board.footprints = vec![footprint.clone().into()];
-    let mut parts: Vec<String> = Vec::new();
-    if let Some(body) = footprint_bbox(&board, footprint, false) {
-        parts.push(format!("Body {:.2} × {:.2} mm", body.width() as f64 / 1e6, body.height() as f64 / 1e6));
-    }
-    let mut centres: Vec<V2> = footprint.pads.iter().map(|pad| pad.pos).collect();
-    centres.sort_by_key(|p| (p.x, p.y));
-    let mut pitch: Option<f64> = None;
-    for i in 0..centres.len() {
-        for j in (i + 1)..=(i + 8).min(centres.len().saturating_sub(1)) {
-            if j >= centres.len() {
-                break;
-            }
-            let d = centres[j] - centres[i];
-            let dist = (f64::from(d.x).powi(2) + f64::from(d.y).powi(2)).sqrt();
-            if dist > 0.0 && pitch.is_none_or(|best| dist < best) {
-                pitch = Some(dist);
+fn dim_text(scene: &mut Scene, layer: LayerId, text: &str, centre: V2, height: i32) {
+    let attrs = TextAttributes {
+        font_name: String::new(),
+        halign: HAlign::Center,
+        valign: VAlign::Center,
+        angle: Angle::from_degrees(0.0),
+        line_spacing: 1.0,
+        stroke_width: height / 12,
+        italic: false,
+        bold: false,
+        underlined: false,
+        mirrored: false,
+        multiline: false,
+        size: V2::new(height, height),
+        keep_upright: false,
+    };
+    let glyphs = get_font("", false, false, &[]).draw(text, centre, V2::ZERO, &attrs, &Metrics::DEFAULT);
+    for glyph in glyphs {
+        if let kelvin_engine::font::Glyph::Stroke(stroke) = glyph {
+            let points: Vec<V2> = stroke.iter().map(|p| V2::new(p.x.round() as i32, p.y.round() as i32)).collect();
+            if points.len() >= 2 {
+                scene.insert(layer, &Shape::Polyline { points, width: height / 12 });
             }
         }
     }
-    if let Some(pitch) = pitch {
-        parts.push(format!("Pitch {:.2} mm", pitch / 1e6));
-    }
-    parts.join(" · ")
 }
 
 fn terms(filter: &str) -> impl Iterator<Item = String> + '_ {
@@ -121,7 +124,6 @@ impl State {
             tab3d: false,
             drawn: false,
             reveal: true,
-            dimensions: String::new(),
             fit_ppn: 0.0,
             kit,
         }));
@@ -270,8 +272,10 @@ impl State {
             self.start_footprint_3d(lib_id);
         }
         let footprint = lib_id.as_ref().zip(self.engine.as_ref()).and_then(|(lib_id, engine)| engine.libraries().footprint(lib_id).ok());
-        let dimensions = footprint.as_ref().map(dimensions_of).unwrap_or_default();
-        let shown = footprint.as_ref().and_then(|footprint| footprint_preview(footprint, palette, PREVIEW_SIZE));
+        let mut shown = footprint.as_ref().and_then(|footprint| footprint_preview(footprint, palette, PREVIEW_SIZE));
+        if let (Some(shown), Some(footprint)) = (shown.as_mut(), footprint.as_ref()) {
+            self.fpv_overlay_dimensions(shown, footprint);
+        }
         let drawn = shown.is_some();
         let fit_ppn = shown.as_ref().map_or(0.0, |shown| shown.camera.pixels_per_nm);
         if let Some(shown) = shown {
@@ -281,8 +285,72 @@ impl State {
         }
         let viewer = tool(self);
         viewer.drawn = drawn;
-        viewer.dimensions = dimensions;
         viewer.fit_ppn = fit_ppn;
+    }
+
+    fn fpv_overlay_dimensions(&self, shown: &mut Preview, footprint: &Footprint) {
+        const PEN: i32 = 60_000;
+        const GAP: i32 = 1_200_000;
+        const TICK: i32 = 300_000;
+        const TEXT_H: i32 = 1_000_000;
+        let ink = self.theme.c.ink;
+        let layer = shown.scene.add_layer(LayerStyle { color: [ink.r, ink.g, ink.b], opacity: 1.0, visible: true });
+        let seg = |scene: &mut Scene, a: V2, b: V2| {
+            scene.insert(layer, &Shape::Segment { a, b, width: PEN });
+        };
+        let max_error = Board::default().design.max_error;
+        let mut body: Option<Box2I> = None;
+        for drawing in &footprint.drawings {
+            if let Drawing::Shape(shape) = drawing {
+                if shape.layer == F_FAB {
+                    let fab = shape.base.bounding_box(max_error);
+                    match &mut body {
+                        None => body = Some(fab),
+                        Some(acc) => acc.merge(&fab),
+                    }
+                }
+            }
+        }
+        if let Some(body) = body {
+            if body.width() > 0 && body.height() > 0 {
+                let y = body.bottom() + GAP;
+                seg(&mut shown.scene, V2::new(body.left(), y), V2::new(body.right(), y));
+                seg(&mut shown.scene, V2::new(body.left(), y - TICK), V2::new(body.left(), y + TICK));
+                seg(&mut shown.scene, V2::new(body.right(), y - TICK), V2::new(body.right(), y + TICK));
+                let label = format!("{:.2} x {:.2} mm", body.width() as f64 / 1e6, body.height() as f64 / 1e6);
+                dim_text(&mut shown.scene, layer, &label, V2::new(body.centre().x, y - TEXT_H), TEXT_H);
+            }
+        }
+        let mut numbered: Vec<(u32, V2)> = footprint.pads.iter().filter_map(|pad| pad.number.parse::<u32>().ok().map(|n| (n, pad.pos))).collect();
+        numbered.sort_by_key(|&(n, _)| n);
+        let mut pitch_pair: Option<(V2, V2, f64)> = None;
+        for w in numbered.windows(2) {
+            let (n0, a) = w[0];
+            let (n1, b) = w[1];
+            if n1 == n0 + 1 {
+                let d = b - a;
+                let dist = (f64::from(d.x).powi(2) + f64::from(d.y).powi(2)).sqrt();
+                if dist > 0.0 && pitch_pair.is_none_or(|(_, _, best)| dist < best) {
+                    pitch_pair = Some((a, b, dist));
+                }
+            }
+        }
+        if let Some((a, b, dist)) = pitch_pair {
+            let d = b - a;
+            let len = (f64::from(d.x).powi(2) + f64::from(d.y).powi(2)).sqrt();
+            let (mut px, mut py) = (-f64::from(d.y) / len, f64::from(d.x) / len);
+            if py > 0.0 || (py == 0.0 && px > 0.0) {
+                px = -px;
+                py = -py;
+            }
+            let off = |p: V2, k: f64| V2::new((f64::from(p.x) + px * k).round() as i32, (f64::from(p.y) + py * k).round() as i32);
+            let (a2, b2) = (off(a, f64::from(GAP)), off(b, f64::from(GAP)));
+            seg(&mut shown.scene, a2, b2);
+            seg(&mut shown.scene, off(a, f64::from(GAP - TICK)), off(a, f64::from(GAP + TICK)));
+            seg(&mut shown.scene, off(b, f64::from(GAP - TICK)), off(b, f64::from(GAP + TICK)));
+            let mid = V2::new((a.x + b.x) / 2, (a.y + b.y) / 2);
+            dim_text(&mut shown.scene, layer, &format!("{:.2} mm", dist / 1e6), off(mid, f64::from(GAP) + f64::from(TEXT_H)), TEXT_H);
+        }
     }
 
     pub fn fpv_set_preview_zoom(&mut self, hundred: bool) {

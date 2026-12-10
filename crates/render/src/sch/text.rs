@@ -254,7 +254,7 @@ impl Painter<'_> {
             }
             attrs.valign = font::VAlign::Center;
             if !shadows {
-                self.halo_behind(&mut gal, &bbox, attrs.stroke_width);
+                self.halo_stroke(&mut gal, &face, &t.shown, pos.round(), &attrs);
             }
             stroke_text(&mut gal, &face, &t.shown, pos.round(), &attrs);
         } else {
@@ -276,28 +276,26 @@ impl Painter<'_> {
                 offset = offset + self.offset_to_match_field(&item_text, &face);
             }
             if !shadows && matches!(t.kind, TextKind::Text { .. }) {
-                let mut hb = self.text_bounding_box(&item_text);
-                hb.offset(offset);
-                self.halo_behind(&mut gal, &hb, attrs.stroke_width);
+                self.halo_stroke(&mut gal, &face, &t.shown, t.text.pos + offset, &attrs);
             }
             stroke_text(&mut gal, &face, &t.shown, t.text.pos + offset, &attrs);
         }
     }
 
-    fn halo_behind(&self, gal: &mut Gal, bbox: &Box2I, stroke_width: i32) {
+    fn halo_stroke(&self, gal: &mut Gal, face: &Font, shown: &str, pos: V2, attrs: &TextAttributes) {
         if self.settings.is_printing {
             return;
         }
-        let two_px = (2.0 * self.settings.world_per_pixel).round() as i32;
-        let inflate = two_px.max(stroke_width / 2).max(1);
-        let keep = (gal.is_fill, gal.is_stroke, gal.fill_color.clone(), gal.stroke_color.clone());
-        gal.is_fill = true;
-        gal.is_stroke = false;
-        gal.fill_color = self.settings.background();
-        let mut rect = *bbox;
-        rect.inflate(inflate, inflate);
-        gal.draw_rectangle(V2D::from(rect.origin()), V2D::from(rect.end()));
-        (gal.is_fill, gal.is_stroke, gal.fill_color, gal.stroke_color) = keep;
+        let extra = (4.0 * self.settings.world_per_pixel).round() as i32;
+        let extra = if extra > 0 { extra } else { (attrs.stroke_width / 2).max(1) };
+        let keep = (gal.stroke_color.clone(), gal.fill_color.clone());
+        gal.stroke_color = self.settings.background();
+        gal.fill_color = gal.stroke_color.clone();
+        let mut wide = attrs.clone();
+        wide.stroke_width += extra;
+        stroke_text(gal, face, shown, pos, &wide);
+        gal.stroke_color = keep.0;
+        gal.fill_color = keep.1;
     }
 
     pub fn label_vars(&self, label: &Label) -> LabelVars<'_> {
@@ -653,7 +651,7 @@ impl Painter<'_> {
             if shadows {
                 attrs.stroke_width += self.shadow_width(!state.selected) as i32;
             } else {
-                self.halo_behind(&mut gal, &bbox, attrs.stroke_width);
+                self.halo_stroke(&mut gal, &face, &shown, bbox.centre(), &attrs);
             }
             stroke_text(&mut gal, &face, &shown, bbox.centre(), &attrs);
         }
