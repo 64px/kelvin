@@ -247,7 +247,6 @@ fn the_fitted_board_is_centred_in_the_free_rectangle_after_each_toggle() {
     for sidebar in [true, false] {
         for inspector in [true, false] {
             for bottom in [true, false] {
-                let mut measured = ([0.0f32; 4], [0.0f32; 2]);
                 rt.update(|s: &mut State, _| {
                     let kind = super::dock::kind_of(View::Board);
                     s.ui.docks[kind].sidebar = sidebar;
@@ -256,6 +255,10 @@ fn the_fitted_board_is_centred_in_the_free_rectangle_after_each_toggle() {
                     s.ui.docks[kind].tab = BottomTab::Checks;
                     super::dock::reflect(s);
                     super::dock::refit_fitted(s);
+                });
+                frames(&mut rt, 3);
+                let mut measured = ([0.0f32; 4], [0.0f32; 2]);
+                rt.update(|s: &mut State, _| {
                     let (lo, hi) = s.view_extent(View::Board).expect("the board extent");
                     let canvas = &s.canvases[BOARD];
                     let [vw, vh] = canvas.viewport();
@@ -264,9 +267,11 @@ fn the_fitted_board_is_centred_in_the_free_rectangle_after_each_toggle() {
                     let bbox = [a[0].min(b[0]), a[1].min(b[1]), (a[0] - b[0]).abs(), (a[1] - b[1]).abs()];
                     measured = (bbox, [bbox[0] + bbox[2] / 2.0, bbox[1] + bbox[3] / 2.0]);
                 });
-                frames(&mut rt, 3);
+                frames(&mut rt, 1);
                 let canvas = rect_of(&rt, "canvas");
-                let (bbox, centre) = measured;
+                let (local, local_centre) = measured;
+                let bbox = [canvas[0] + local[0], canvas[1] + local[1], local[2], local[3]];
+                let centre = [canvas[0] + local_centre[0], canvas[1] + local_centre[1]];
                 let area = [canvas[0] + 30.0, canvas[1] + 64.0, canvas[2] - 60.0, canvas[3] - 86.0];
                 assert!(inside(bbox, area), "sidebar={sidebar} inspector={inspector} bottom={bottom}: the board {bbox:?} leaves the fit area {area:?} of the canvas {canvas:?}");
                 assert!((centre[0] - (canvas[0] + canvas[2] / 2.0)).abs() <= 1.0, "centred in x: board centre {} canvas centre {}", centre[0], canvas[0] + canvas[2] / 2.0);

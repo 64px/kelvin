@@ -24,12 +24,13 @@ fn zoom_in_keeps_the_point_under_the_pointer_and_with_the_center_on_zoom_setting
 
     let mut s = board_state();
     s.ui.pointer = Some([200.0, 150.0]);
+    s.ui.pointer_window = Some([200.0, 150.0]);
     s.ui.common.input_center_on_zoom = true;
     s.run(Action::ZoomIn);
     let (center, _) = s.canvases[BOARD].destination();
     assert!((center[0] - under[0]).abs() < 1.0 && (center[1] - under[1]).abs() < 1.0, "the view centres on the point: {center:?} {under:?}");
     let [width, height] = s.canvases[BOARD].viewport();
-    assert_eq!(s.pointer_warp, Some([width as f32 / 2.0, height as f32 / 2.0 + crate::shell::frame::BAR_H]), "and the pointer goes to the middle of the canvas, in window points below the bar");
+    assert_eq!(s.pointer_warp, Some([width as f32 / 2.0, height as f32 / 2.0]), "and the pointer goes to the middle of the canvas");
     assert_eq!(s.ui.pointer, s.pointer_warp);
     s.ui.pointer = Some([200.0, 150.0]);
     s.ui.pointer_window = Some([260.0, 190.0]);
