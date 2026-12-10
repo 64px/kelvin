@@ -171,6 +171,7 @@ pub fn status(s: &State) -> El {
     let right = row()
         .gap(20.0)
         .items_center()
+        .children((!s.manager.shown).then(|| super::mode_chip::chips(s)).unwrap_or_default())
         .children(super::background_jobs::status_item(s))
         .children((s.ui.view == View::Schematic).then(|| s.sheets.as_ref().and_then(|sheets| sheets.status_text.clone())).flatten().map(|t| text(t).font(ty::LABEL).color(c.ink_muted)))
         .children(super::tools::status(s).map(|t| text(t).font(ty::LABEL).color(c.ink)))

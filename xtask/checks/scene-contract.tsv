@@ -617,3 +617,20 @@ plot-board-drc	extra	small
 confirm-unsaved	extra	small	
 hotkeys	extra	small	
 board-footprint-properties	extra	dark	
+autoplace-progress	shows	Autoplacing footprints	progress row names the job and its count
+autoplace-progress	shows	Cancel	progress row cancel works
+route-autoroute-running	shows	Routing 5 of 12	progress row count
+route-autoroute-running	shows	Cancel	progress row cancel works
+remote-panel-preparing	shows	Contacting	progress row names the provider host
+remote-panel-preparing	shows	Cancel	preparing can be canceled
+remote-panel-showing	shows	Showing the Example Parts page	showing names the provider
+remote-symbols-signing-in	shows	Signing in	progress row names the sign-in
+remote-symbols-signing-in	shows	Cancel	sign-in can be canceled
+sheet-net-highlight	shows	Highlight	mode chip names the highlighted net
+sheet-net-highlight	shows	Esc clears	mode chip names the way out
+gerber-highlight	shows	Highlight Net	mode chip names the Gerber highlight
+gerber-ghost	shows	Ghost negatives	mode chip names ghost display
+gerber-high-contrast	shows	High contrast	mode chip names high contrast
+gerber-dcode	shows	Highlight D code	mode chip names the D-code highlight
+footprint-rule-area	shows	Rule area	mode chip names the rule area hatch
+board-zone-triangulated	shows	Zone mesh	mode chip names the zone mesh display
