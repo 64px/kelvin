@@ -1,7 +1,7 @@
 // Port of KiCad 10.0.8 common/dialogs/git/dialog_git_commit.cpp, dialog_git_switch.cpp and dialog_git_repository.cpp and
 // kicad/local_history_pane.cpp: their fields, labels and checks, laid out as Kelvin's version control panel.
 
-use rune::{Cursor, El, TextEdit, GrowthSpec, ScrollSpec, col, el, icon, row, spacer, text};
+use rune::{Cursor, El, TextEdit, GrowthSpec, col, el, icon, row, spacer, text};
 use kelvin_engine::vcs::{Repository, UPDATE_INTERVAL_MAX};
 use rune_kit::{Button, ButtonVariant, Checkbox, Kit, SegmentedControl, Switch, TextArea, TextInput};
 use serde_json::json;
@@ -222,7 +222,7 @@ fn changes(s: &State, info: &Info, k: &Kit, c: &Colors) -> El {
                 change_row(&s.vcs, &info.changes[i], i, &kit(&s.theme.c), &s.theme.c)
             },
         );
-        rows.max_h(space::ROW_H * (count as f32).min(VISIBLE_CHANGES)).scroll(ScrollSpec { stick_bottom: false })
+        crate::shell::chrome::scrolled(rows.max_h(space::ROW_H * (count as f32).min(VISIBLE_CHANGES)))
     };
     let selected = v.selected().len();
     let published = v.amend && info.head_published();
@@ -339,9 +339,9 @@ fn history(s: &State, info: &Info, k: &Kit, c: &Colors) -> El {
     } else {
         let rows = col().children(info.snapshots.iter().enumerate().map(|(i, snapshot)| snapshot_row(s, snapshot, i, c)));
         let tall = info.snapshots.len() as f32 > VISIBLE_SNAPSHOTS;
-        let list = if tall { rows.max_h(space::CONTROL * VISIBLE_SNAPSHOTS).scroll(ScrollSpec { stick_bottom: false }) } else { rows };
+        let list = if tall { crate::shell::chrome::scrolled(rows.max_h(space::CONTROL * VISIBLE_SNAPSHOTS)) } else { rows };
         let selected = s.vcs.selected_snapshot();
-        let details = col().key("vcs-snapshot-details")
+        let details = crate::shell::chrome::scrolled(col().key("vcs-snapshot-details")
             .px(8.0)
             .py(6.0)
             .min_h(space::CONTROL * 2.0)
@@ -349,7 +349,7 @@ fn history(s: &State, info: &Info, k: &Kit, c: &Colors) -> El {
             .radius(radius::ROW)
             .fill(c.well)
             .border(0.5, c.edge)
-            .scroll(ScrollSpec { stick_bottom: false })
+            )
             .child(text(selected.map_or_else(String::new, Snapshot::details)).font(ty::FIGURE).color(c.ink).wrap());
         let hash = selected.map(|snapshot| snapshot.hash.clone());
         let restore = Button::new("Restore")
@@ -443,7 +443,7 @@ fn branches(s: &State, info: &Info, k: &Kit, c: &Colors) -> El {
     let list = col().children(info.all_branches.iter().enumerate().map(|(i, branch)| branch_row(s, info, branch, i, c)));
     let tall = info.all_branches.len() as f32 > VISIBLE_BRANCHES;
     col().child(section_label(c, "Branches"))
-        .child(if tall { list.max_h(space::CONTROL * VISIBLE_BRANCHES).scroll(ScrollSpec { stick_bottom: false }) } else { list })
+        .child(if tall { crate::shell::chrome::scrolled(list.max_h(space::CONTROL * VISIBLE_BRANCHES)) } else { list })
         .child(row().px(PAD).pt(8.0).pb(PAD).gap(8.0).items_center().child(col().grow(1.0).min_w(0.0).child(field)).child(create))
 }
 
@@ -798,6 +798,6 @@ pub fn view(s: &State, _room: f32) -> Option<El> {
             .w_full()
             .h_full()
             .min_h(0.0)
-            .child(body.grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false })),
+            .child(crate::shell::chrome::scrolled(body.grow(1.0).min_h(0.0))),
     )
 }

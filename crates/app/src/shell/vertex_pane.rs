@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 
 use kelvin_engine::core::Call;
-use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, row, spacer, text, text_input};
+use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, TextEdit, Tx, col, el, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use serde_json::json;
 
@@ -258,7 +258,7 @@ pub(super) fn overlay(s: &State) -> Option<El> {
         col().grow(1.0).center().px(16.0).child(text("Select a zone or a polygon to edit its corners.").font(ty::LABEL).color(c.ink_muted).wrap())
     } else {
         let rows = col().key(ROWS).growth(GrowthSpec::default()).virtual_rows(p.rows.len(), ROW_H, grid_key, grid_row);
-        col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows)
+        crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows)
     };
     let close = Button::new("Close").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.toggle_vertex_pane()).build(&k).key("vertex-pane-close");
     let title = row().h(40.0).px(12.0).items_center().child(text("Edit Corners").font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(close);

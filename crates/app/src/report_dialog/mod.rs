@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 common/dialogs/dialog_HTML_reporter_base.cpp (DIALOG_HTML_REPORTER: the dialog Report with a message box and OK), common/dialogs/dialog_book_reporter.cpp (DIALOG_BOOK_REPORTER: a notebook of message boxes, AddHTMLPage, DeleteAllPages, OnErrorLinkClicked) and common/widgets/wx_html_report_box.cpp (Report, Flush, Clear), with the Clear button of STATUSBAR_WARNING_REPORTER_DIALOG of common/widgets/kistatusbar.cpp.
 
-use rune::{Cursor, El, ScrollSpec, col, el, row, spacer, text};
+use rune::{Cursor, El, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
 use crate::shell::State;
@@ -97,7 +97,7 @@ pub fn view(s: &State) -> Option<El> {
     let messages = if shown.is_empty() {
         col().key("report-box").h(BOX_H).padding(10.0).child(text("No messages.").font(ty::LABEL).color(c.ink_muted))
     } else {
-        col().key("report-box").h(BOX_H).padding(10.0).gap(4.0).scroll(ScrollSpec { stick_bottom: false }).children(shown.iter().map(|block| report_block(block, k, c)))
+        crate::shell::chrome::scrolled(col().key("report-box").h(BOX_H).padding(10.0).gap(4.0)).children(shown.iter().map(|block| report_block(block, k, c)))
     };
     let clear = report.clearable.then(|| Button::new("Clear").variant(ButtonVariant::Ghost).control_size(ControlSize::Regular).on_press(State::clear_report).build(k).key("report-clear"));
     let ok = Button::new("Close").variant(ButtonVariant::Submit).on_press(State::close_report).build(k).key("report-ok");

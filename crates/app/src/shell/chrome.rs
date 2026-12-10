@@ -1,4 +1,4 @@
-use rune::{Color, Cursor, El, Icon, Shadow, TextStyle, col, el, icon, row, text};
+use rune::{Color, Cursor, El, Icon, ScrollSpec, Shadow, TextStyle, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Kit};
 
 use super::{List, State};
@@ -287,11 +287,24 @@ pub fn group_label(c: &Colors, title: &str) -> El {
     row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text(title.to_owned()).font(ty::MICRO).color(c.ink_muted))
 }
 
+pub fn scrolled(e: El) -> El {
+    e.scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0)
+}
+
+fn rows_height(room: f32, row_h: f32, count: usize) -> f32 {
+    let rows = (room / row_h).floor().max(0.0) as usize;
+    rows.min(count) as f32 * row_h
+}
+
+pub fn scrolled_rows(e: El, room: f32, row_h: f32, count: usize) -> El {
+    e.h(rows_height(room, row_h, count)).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0)
+}
+
 #[cfg(test)]
 mod tests {
     use rune::{Cx, El, Env, Runtime, col, row, text};
 
-    use super::{Cut, cut};
+    use super::{Cut, cut, rows_height};
     use crate::theme::text as ty;
 
     const LONG: &str = "a-very-long-footprint-name-for-kelvin";
@@ -314,5 +327,13 @@ mod tests {
         rt.frame(0.0);
         let cell = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("cell")).expect("the cell is in the tree");
         assert_eq!(cell.help, None, "the whole text shows in 380 pt, so no tooltip");
+    }
+
+    #[test]
+    fn rows_height_floors_to_whole_rows_and_caps_at_the_count() {
+        assert_eq!(rows_height(300.0, 28.0, 20), 280.0);
+        assert_eq!(rows_height(100.0, 28.0, 20), 84.0);
+        assert_eq!(rows_height(300.0, 28.0, 4), 112.0);
+        assert_eq!(rows_height(27.0, 28.0, 20), 0.0);
     }
 }

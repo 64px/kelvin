@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text, text_input};
+use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant};
 
 use super::{COLUMNS, Kind, NUMBER, PadTable, cell_key, row_key, table};
@@ -160,7 +160,7 @@ fn grid(t: &PadTable, c: &Colors) -> El {
             .child(text("Place pads in the footprint editor to list them here.").font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("pads-rows").growth(GrowthSpec::default()).virtual_rows(count, ROW_H, grid_key, grid_row);
-    col().grow(1.0).min_h(0.0).child(header(c)).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows))
+    col().grow(1.0).min_h(0.0).child(header(c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows))
 }
 
 fn summary(t: &PadTable, c: &Colors) -> El {

@@ -1,4 +1,4 @@
-use rune::{Color, Cursor, El, ScrollSpec, col, el, icon, row, spacer, text};
+use rune::{Color, Cursor, El, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
 use super::super::chrome::{caps, face, glide, hovered, icon_button, panel, pill, swap, weighted};
@@ -236,7 +236,7 @@ pub fn view(s: &State, room: f32) -> El {
         .collect();
     let fixed = space::CONTROL + if switch.is_some() { space::ROW_H + 4.0 } else { 0.0 } + footer.len() as f32 * space::ROW_H + 8.0;
     let list = col().key("gerber-rows").px(4.0).pb(4.0).child(glide(List::Gerbers, hover, space::ROW_H, count, rows, c));
-    let list = list.max_h((room - fixed).max(space::ROW_H)).scroll(ScrollSpec { stick_bottom: false });
+    let list = crate::shell::chrome::scrolled(list.max_h((room - fixed).max(space::ROW_H)));
     panel(c)
         .key("gerber-layers")
         .w_full()

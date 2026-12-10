@@ -1,7 +1,7 @@
 // Port of KiCad 10.0.8 kicad/dialogs/dialog_edit_cfg.cpp: the filter and the grid Key and Value in Kelvin's look.
 
 use kelvin_engine::project::advanced_entries::{ENTRIES, Kind};
-use rune::{El, ScrollSpec, col, el, row, spacer, text};
+use rune::{El, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 
 use super::{EditAdvancedConfig, TITLE, edit_of, filter_of};
@@ -77,7 +77,7 @@ pub fn view(s: &State, p: &EditAdvancedConfig, window: [f32; 2]) -> El {
         .child(title)
         .child(filter)
         .child(head)
-        .child(col().key("advanced-rows").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(rows))
+        .child(crate::shell::chrome::scrolled(col().key("advanced-rows").grow(1.0).min_h(0.0)).children(rows))
         .child(footer);
     el().key("edit-advanced-config-scrim")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))

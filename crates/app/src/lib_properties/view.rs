@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_lib_symbol_properties_base.cpp: the tabs, fields grid and buttons of the dialog in Kelvin's look.
 
-use rune::{El, ScrollSpec, col, el, row, spacer, text};
+use rune::{El, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, SegmentedControl, TextInput};
 
 use super::fields;
@@ -146,7 +146,7 @@ fn fields_tab(p: &LibProperties, c: &Colors) -> El {
         .child(head("Rotated", Some(fields_w::FLAG)))
         .child(head(&format!("Size ({})", p.length_unit()), Some(fields_w::SIZE)))
         .child(el().w(fields_w::ACTIONS).shrink());
-    let rows = col().key("libprops-fields").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children((0..p.fields.len()).map(|at| field_row(p, c, at)));
+    let rows = crate::shell::chrome::scrolled(col().key("libprops-fields").grow(1.0).min_h(0.0)).children((0..p.fields.len()).map(|at| field_row(p, c, at)));
     let add = row()
         .h(48.0)
         .px(12.0)
@@ -216,11 +216,11 @@ fn units(p: &LibProperties, c: &Colors) -> El {
 
 fn tab_body(p: &LibProperties, c: &Colors) -> El {
     match p.tab {
-        Tab::General => col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(general(p, c)),
+        Tab::General => crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(general(p, c)),
         Tab::Fields => fields_tab(p, c),
-        Tab::Units => col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(units(p, c)),
-        Tab::Filters => col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(list(p, c, "filters", &p.filters, "Footprint filter", super::filter_edit, "Add filter", Some("A filter limits the footprints that the chooser offers for this symbol. * and ? match.")).child(el())),
-        Tab::Jumpers => col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(
+        Tab::Units => crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(units(p, c)),
+        Tab::Filters => crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(list(p, c, "filters", &p.filters, "Footprint filter", super::filter_edit, "Add filter", Some("A filter limits the footprints that the chooser offers for this symbol. * and ? match.")).child(el())),
+        Tab::Jumpers => crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(
             col().child(row().px(24.0).py(12.0).child(flag(p, p.jumpers, "All pins with duplicate numbers are jumpers", "libprops-jumpers", false, |s| s.lib_properties_flip("jumpers")))).child(list(
                 p,
                 c,

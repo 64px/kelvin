@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, spacer, text, text_input};
+use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, icon, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Select, SelectAppearance, TextInput};
 
 use super::export::Tab;
@@ -173,7 +173,7 @@ fn grid(_s: &State, t: &FieldsTable, c: &Colors) -> El {
         return col().grow(1.0).center().gap(4.0).child(text("No column is shown").font(ty::BODY_STRONG).color(c.ink)).child(text("Tick Show next to a field to see its column.").font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("fields-rows").growth(GrowthSpec::default()).virtual_rows(t.rows.len(), ROW_H, grid_key, grid_row);
-    col().grow(1.0).min_h(0.0).child(header(t, c)).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows))
+    col().grow(1.0).min_h(0.0).child(header(t, c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows))
 }
 
 fn toolbar(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>) -> El {

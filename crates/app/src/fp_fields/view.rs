@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text, text_input};
+use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant};
 
 use super::{COLUMNS, FpFields, Kind, ORIENTATION, cell_key, pick, row_key, table};
@@ -156,7 +156,7 @@ fn grid(t: &FpFields, c: &Colors) -> El {
             .child(text("Add Field puts the first one in.").font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("fpf-rows").growth(GrowthSpec::default()).virtual_rows(count, ROW_H, grid_key, grid_row);
-    col().grow(1.0).min_h(0.0).child(header(c)).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows))
+    col().grow(1.0).min_h(0.0).child(header(c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows))
 }
 
 fn summary(t: &FpFields, c: &Colors) -> El {

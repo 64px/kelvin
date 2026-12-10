@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use kelvin_engine::core::Call;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::sch::screen::SchItem;
-use rune::{Cursor, El, ScrollSpec, col, el, row, spacer, text};
+use rune::{Cursor, El, col, el, row, spacer, text};
 use serde_json::{Value, json};
 
 use super::State;
@@ -303,7 +303,7 @@ fn pair_list(s: &State, pairs: &[Pair], on: &BTreeSet<usize>) -> El {
             .child(text(pair.label.shape.replace('_', " ")).font(ty::LABEL).color(c.ink_muted))
     });
     let empty = pairs.is_empty().then(|| text("None").font(ty::LABEL).color(c.ink_muted));
-    col().grow(1.0).min_w(0.0).gap(4.0).child(text("Matching sheet pins and hierarchical labels".to_owned()).font(ty::LABEL_STRONG).color(c.ink)).child(col().h(96.0).scroll(ScrollSpec { stick_bottom: false }).gap(2.0).children(rows).children(empty))
+    col().grow(1.0).min_w(0.0).gap(4.0).child(text("Matching sheet pins and hierarchical labels".to_owned()).font(ty::LABEL_STRONG).color(c.ink)).child(crate::shell::chrome::scrolled(col().h(96.0)).gap(2.0).children(rows).children(empty))
 }
 
 fn list(s: &State, title: &str, entries: &[Entry], on: &BTreeSet<usize>, labels: bool) -> El {
@@ -329,7 +329,7 @@ fn list(s: &State, title: &str, entries: &[Entry], on: &BTreeSet<usize>, labels:
             .child(text(entry.shape.replace('_', " ")).font(ty::LABEL).color(c.ink_muted))
     });
     let empty = entries.is_empty().then(|| text("None").font(ty::LABEL).color(c.ink_muted));
-    col().grow(1.0).min_w(0.0).gap(4.0).child(text(title.to_owned()).font(ty::LABEL_STRONG).color(c.ink)).child(col().h(132.0).scroll(ScrollSpec { stick_bottom: false }).gap(2.0).children(rows).children(empty))
+    col().grow(1.0).min_w(0.0).gap(4.0).child(text(title.to_owned()).font(ty::LABEL_STRONG).color(c.ink)).child(crate::shell::chrome::scrolled(col().h(132.0)).gap(2.0).children(rows).children(empty))
 }
 
 pub fn view(s: &State, window_h: f32) -> Option<El> {

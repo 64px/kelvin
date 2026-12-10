@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/dialog_generators_base.cpp in Kelvin's look: the notebook of pages, the data view of each page and the three rebuild buttons.
 
-use rune::{Color, Cursor, El, ScrollSpec, TextStyle, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, TextStyle, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
 use super::{GeneratorsDialog, TITLE, Table};
@@ -51,7 +51,7 @@ fn line(c: &Colors, panel: &GeneratorsDialog, row_of: &super::Row) -> El {
 
 fn page(c: &Colors, panel: &GeneratorsDialog, table: &Table) -> El {
     let rows = table.rows.iter().map(|row_of| line(c, panel, row_of));
-    col().child(header(c)).child(col().key("generators-rows").gap(1.0).max_h(280.0).scroll(ScrollSpec { stick_bottom: false }).children(rows))
+    col().child(header(c)).child(crate::shell::chrome::scrolled(col().key("generators-rows").gap(1.0).max_h(280.0)).children(rows))
 }
 
 pub fn view(s: &State, panel: &GeneratorsDialog, window: [f32; 2]) -> El {

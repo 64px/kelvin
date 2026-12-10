@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 kicad/dialogs/dialog_copyfiles_job_settings_base.cpp and dialog_executecommand_job_settings_base.cpp (the layout of the constructors) in Kelvin's look.
 
-use rune::{Cursor, El, ScrollSpec, col, el, row, spacer, text};
+use rune::{Cursor, El, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextArea, TextInput};
 
 use super::{JobSettings, Kind, RUNTIME_VALUE};
@@ -28,7 +28,7 @@ fn form(s: &mut State) -> &mut JobSettings {
 }
 
 fn variables(p: &JobSettings, c: &Colors) -> El {
-    let mut rows = col().key("job-variables").h(220.0).scroll(ScrollSpec { stick_bottom: false }).border(0.5, c.edge).radius(radius::ROW);
+    let mut rows = crate::shell::chrome::scrolled(col().key("job-variables").h(220.0)).border(0.5, c.edge).radius(radius::ROW);
     rows = rows.child(row().h(ROW_H).px(10.0).gap(8.0).items_center().child(text("Name").font(ty::MICRO).color(c.ink_muted).w(240.0)).child(text("Value").font(ty::MICRO).color(c.ink_muted)));
     for (at, (name, value)) in p.variables.iter().enumerate() {
         let runtime = value == RUNTIME_VALUE;

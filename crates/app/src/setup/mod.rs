@@ -37,7 +37,7 @@ use kelvin_engine::core::setup::read_page;
 use kelvin_engine::core::{Author, Call, Transaction};
 use kelvin_engine::libeval::units::EdaUnits;
 use kelvin_engine::project::project_file::ProjectFile;
-use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Kit};
 use serde_json::{Value, json};
 
@@ -560,7 +560,7 @@ fn tree(s: &State, d: &Dialog, c: &Colors) -> El {
     }
     let hover = hovered(s, List::Setup).filter(|&i| pages_at.get(i).copied().flatten().is_some_and(|page| page != d.current));
     let count = rows.len();
-    col()
+    crate::shell::chrome::scrolled(col()
         .key("setup-tree")
         .w(TREE_W)
         .grow(1.0)
@@ -568,7 +568,7 @@ fn tree(s: &State, d: &Dialog, c: &Colors) -> El {
         .px(radius::SHEET_INSET)
         .pb(8.0)
         .child(glide(List::Setup, hover, space::ROW_H, count, rows, c))
-        .scroll(ScrollSpec { stick_bottom: false })
+        )
 }
 
 const RESETTABLE: [&str; 2] = ["schematic_annotation", "pin_map"];
@@ -666,7 +666,7 @@ fn page_view(s: &State, d: &Dialog, room: f32, layer: &mut Vec<El>) -> El {
         .min_w(0.0)
         .h(room)
         .child(row().h(HEADER_H).px(24.0).items_center().child(text(page.title).font(ty::BODY_STRONG).color(s.theme.c.ink)))
-        .child(col().key(format!("setup-scroll-{}", d.current)).grow(1.0).min_h(0.0).px(24.0).pb(24.0).scroll(ScrollSpec { stick_bottom: false }).child(content))
+        .child(crate::shell::chrome::scrolled(col().key(format!("setup-scroll-{}", d.current)).grow(1.0).min_h(0.0).px(24.0).pb(24.0)).child(content))
 }
 
 pub fn view(s: &State, d: &Dialog, window: [f32; 2]) -> El {

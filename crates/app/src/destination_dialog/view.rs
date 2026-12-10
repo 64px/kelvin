@@ -1,7 +1,7 @@
 // Port of KiCad 10.0.8 kicad/dialogs/dialog_destination_base.cpp (the layout of the constructor) in Kelvin's look.
 
 use kelvin_engine::jobs::jobset::DestinationType;
-use rune::{El, ScrollSpec, col, edit_access, el, row, spacer, text, text_input};
+use rune::{El, col, edit_access, el, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, ControlSize, Checkbox, TextInput};
 
 use super::DestinationDialog;
@@ -26,7 +26,7 @@ fn dest_path(s: &mut State) -> &mut rune::TextEdit {
 }
 
 fn jobs(p: &DestinationDialog, c: &Colors) -> El {
-    let mut rows = col().key("destination-jobs").h(180.0).scroll(ScrollSpec { stick_bottom: false }).border(0.5, c.edge).radius(radius::ROW).px(8.0).py(4.0);
+    let mut rows = crate::shell::chrome::scrolled(col().key("destination-jobs").h(180.0)).border(0.5, c.edge).radius(radius::ROW).px(8.0).py(4.0);
     for (at, (_, label, on)) in p.jobs.iter().enumerate() {
         rows = rows.child(row().min_h(ROW_H).items_center().child(Checkbox::new(*on).label(label.clone()).on_toggle(move |s: &mut State| s.destination_set(move |p| p.jobs[at].2 = !p.jobs[at].2)).build(&p.kit).key(format!("destination-job-{at}"))));
     }

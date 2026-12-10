@@ -259,7 +259,7 @@ pub fn menu(s: &State, calculator: &Calculator, form: &Form, open: Menu) -> El {
             .on_press(move |s: &mut State| report(calc(s).picked(open, index), s))
             .child(text(item).font(ty::LABEL).color(c.ink).truncate())
     });
-    col().key("calculator-menu")
+    crate::shell::chrome::scrolled(col().key("calculator-menu")
         .min_w(width)
         .max_h(320.0)
         .padding(4.0)
@@ -268,7 +268,7 @@ pub fn menu(s: &State, calculator: &Calculator, form: &Form, open: Menu) -> El {
         .border(0.5, c.edge)
         .shadow(8.0, 24.0, c.shadow)
         .role("listbox")
-        .scroll(rune::ScrollSpec { stick_bottom: false })
+        )
         .children(rows)
         .modal(true, |s: &mut State| calc(s).menu = None)
         .anchored(anchor, Side::Bottom, Align::Start, 4.0)

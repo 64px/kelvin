@@ -14,7 +14,7 @@ use kelvin_engine::core::Engine;
 use kelvin_engine::settings::json_settings::JsonSettings;
 use kelvin_engine::settings::pcb_calculator_settings::{PcbCalculatorSettings, new_pcb_calculator_settings};
 use kelvin_engine::settings::settings_manager::{Platform, calculate_user_settings_path};
-use rune::{Cursor, El, ScrollSpec, col, el, icon, row, spacer, text};
+use rune::{Cursor, El, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
 use crate::shell::State;
@@ -217,7 +217,7 @@ fn nav_item(s: &State, index: usize, panel: &'static Panel, current: bool) -> El
 
 fn nav(s: &State, calculator: &Calculator) -> El {
     let c = &s.theme.c;
-    let mut column = col().key("calculator-nav").w(NAV_W).h_full().padding(space::EDGE).gap(2.0).fill(c.substrate).border_sides([0.0, 0.0, 0.5, 0.0], c.rule).scroll(ScrollSpec { stick_bottom: false });
+    let mut column = crate::shell::chrome::scrolled(col().key("calculator-nav").w(NAV_W).h_full().padding(space::EDGE).gap(2.0).fill(c.substrate).border_sides([0.0, 0.0, 0.5, 0.0], c.rule));
     column = column.child(row().h(space::CONTROL).px(space::ROW_PAD).items_center().child(text("Calculator Tools").font(ty::BODY_STRONG).color(c.ink)));
     let mut index = 0;
     for (group, pages) in panels::GROUPS {
@@ -266,7 +266,7 @@ fn body(s: &State, calculator: &Calculator) -> El {
                         .child(icon(&glyphs::CLOSE, 14.0).color(c.ink_muted))
                 })),
         )
-        .child(col().key("calculator-scroll").grow(1.0).min_h(0.0).px(space::EDGE * 2.0).pb(space::EDGE * 2.0).scroll(ScrollSpec { stick_bottom: false }).child(content))
+        .child(crate::shell::chrome::scrolled(col().key("calculator-scroll").grow(1.0).min_h(0.0).px(space::EDGE * 2.0).pb(space::EDGE * 2.0)).child(content))
 }
 
 pub fn view(s: &State, calculator: &Calculator) -> El {

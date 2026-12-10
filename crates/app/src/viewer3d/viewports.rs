@@ -3,8 +3,8 @@
 
 use kelvin_engine::core::{Call, Engine};
 use kelvin_engine::project::viewports_3d::{Viewport3d, viewports_3d};
-use rune::{Cursor, El, Key, col, el, icon, row, spacer, text, text_input};
-use rune_kit::glyphs;
+use rune::{Cursor, El, Key, col, el, row, spacer, text, text_input};
+use rune_kit::{RadioItem, glyphs};
 use serde_json::json;
 
 use crate::shell::State;
@@ -80,6 +80,7 @@ fn viewport_row(s: &State, viewport: &Viewport3d, current: bool) -> El {
     let c = &s.theme.c;
     let name = viewport.name.clone();
     let applied = name.clone();
+    let chosen = name.clone();
     let removed = name.clone();
     row().key(format!("viewport3d-{name}"))
         .h(space::ROW_H)
@@ -91,8 +92,7 @@ fn viewport_row(s: &State, viewport: &Viewport3d, current: bool) -> El {
         .cursor(Cursor::Pointer)
         .hover(c.hover).press(c.pressed)
         .on_press(move |s: &mut State| s.apply_viewport_3d(&applied))
-        .child(el().size(16.0, 16.0).child(icon(&glyphs::CHECK_SMALL, 16.0).color(c.ink).opacity(if current { 1.0 } else { 0.0 }).opacity_motion(motion::flip(current))))
-        .child(text(name.clone()).font(ty::LABEL).color(c.ink))
+        .child(RadioItem::new(name.clone(), current).on_select(move |s: &mut State| s.apply_viewport_3d(&chosen)).build(&s.theme.kit).key(format!("viewport3d-{name}-box")))
         .child(spacer())
         .child(
             icon_button(c, format!("viewport3d-delete-{name}"), &glyphs::CLOSE, 24.0, false)

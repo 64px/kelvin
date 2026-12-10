@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 common/tool/embed_tool.cpp: the list of embedded files and the three actions in Kelvin's look.
 
-use rune::{Cursor, El, FileDialogOptions, ScrollSpec, Tx, col, el, row, spacer, text};
+use rune::{Cursor, El, FileDialogOptions, Tx, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize};
 
 use super::{EmbeddedFilesDialog, TITLE};
@@ -74,7 +74,7 @@ pub fn view(s: &State, d: &EmbeddedFilesDialog, window: [f32; 2]) -> El {
         let on = d.selected.as_deref() == Some(name.as_str());
         file_row(s, c, index, name, kind, on)
     });
-    let list = col().key("embedded-rows").h(LIST_H).mx(16.0).my(12.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).role("list").label(TITLE).scroll(ScrollSpec { stick_bottom: false }).children(rows).children(empty);
+    let list = crate::shell::chrome::scrolled(col().key("embedded-rows").h(LIST_H).mx(16.0).my(12.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).role("list").label(TITLE)).children(rows).children(empty);
     let fonts = s.embedded_fonts().map(|on| {
         row().h(TOOLBAR_H).px(16.0).items_center().child(Checkbox::new(on).label("Embed fonts").on_toggle(move |s: &mut State| s.embedded_files_set_fonts(!on)).build(&d.kit).key("embedded-fonts"))
     });

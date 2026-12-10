@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_remote_symbol_config.cpp (the controls of the constructor), arranged for the task: add a provider by its address, act on the row of a provider, say where the libraries go.
 
-use rune::{Cursor, El, ScrollSpec, col, el, row, spacer, text};
+use rune::{Cursor, El, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, SegmentedControl, TextInput};
 
 use super::{RemoteSymbols, TITLE, signed_in, status_of, title_of};
@@ -84,7 +84,7 @@ fn provider_row(p: &RemoteSymbols, c: &Colors, at: usize) -> El {
 fn providers(p: &RemoteSymbols, c: &Colors) -> El {
     let open = p.selected.is_some() as usize;
     let height = (p.settings.providers.len().max(1) as f32 * ROW_H_LIST + open as f32 * (OPEN_EXTRA + if p.row_notice.is_some() { 26.0 } else { 0.0 })).clamp(96.0, LIST_H);
-    let mut list = col().key("remote-provider-rows").h(height).scroll(ScrollSpec { stick_bottom: false }).border_sides([0.5, 0.0, 0.5, 0.0], c.rule);
+    let mut list = crate::shell::chrome::scrolled(col().key("remote-provider-rows").h(height)).border_sides([0.5, 0.0, 0.5, 0.0], c.rule);
     for at in 0..p.settings.providers.len() {
         list = list.child(provider_row(p, c, at));
     }

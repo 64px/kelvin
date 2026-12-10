@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use rune::{El, GrowthSpec, ScrollSpec, col, el, row, spacer, text};
+use rune::{El, GrowthSpec, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
 
 use super::{BoardStatistics, Options, TITLE};
@@ -58,7 +58,7 @@ fn body(p: &BoardStatistics, c: &Colors, room: f32) -> El {
     let toolbar = row().h(TOOLBAR_H).px(16.0).gap(12.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(text("Report file").font(ty::LABEL).color(c.ink_muted)).child(output.grow(1.0).min_w(0.0)).child(write);
     let lines = p.report.lines().count();
     let rows = col().key("statistics-rows").growth(GrowthSpec::default()).virtual_rows(lines, LINE_H, line_key, line);
-    let report = col().grow(1.0).min_h(0.0).mx(12.0).my(12.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).py(6.0).role("log").label("Board statistics report").child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows));
+    let report = col().grow(1.0).min_h(0.0).mx(12.0).my(12.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).py(6.0).role("log").label("Board statistics report").child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows));
     col().grow(1.0).min_w(0.0).h(room).child(toolbar).child(report)
 }
 

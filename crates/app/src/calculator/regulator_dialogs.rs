@@ -110,7 +110,7 @@ fn regulator_body(s: &State, dialog: &RegulatorForm) -> El {
 
 fn remove_body(s: &State, form: &Form) -> El {
     let c = &s.theme.c;
-    col().gap(2.0).max_h(280.0).scroll(rune::ScrollSpec { stick_bottom: false }).children(form.regulators.list.list.iter().enumerate().map(|(index, item)| {
+    crate::shell::chrome::scrolled(col().gap(2.0).max_h(280.0)).children(form.regulators.list.list.iter().enumerate().map(|(index, item)| {
         row().key(format!("regulator-remove-{index}"))
             .h(space::ROW_H)
             .px(10.0)
