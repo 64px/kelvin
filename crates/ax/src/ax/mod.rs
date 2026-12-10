@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 pub use clients::{Client, Link, Machine, Os, Seen, find_program, search_dirs, survey};
 pub use install::connect;
 pub use picture::{Drawing, Picture, RenderArgs, Views};
-pub use reply::{Format, Out, Syntax, format_of, parse};
+pub use reply::{Format, Out, Syntax, format_of, parse, syntax_of};
 pub use surface::{SCRIPTED, TOOLS, ToolDef};
 
 const DEFAULT_SEARCH_LIMIT: usize = 8;
@@ -53,6 +53,7 @@ pub fn call(engine: Option<&mut Engine>, views: &mut Views, docs: &[Doc], tool: 
 }
 
 pub fn start(engine: Option<&mut Engine>, views: &mut Views, docs: &[Doc], tool: &str, mut args: Value, syntax: Syntax) -> Started {
+    let syntax = syntax_of(&mut args, syntax);
     let format = match format_of(&mut args) {
         Ok(format) => format,
         Err(error) => return Started::Done(Err(Out { format: Format::Toon, syntax }.error(&error))),
@@ -116,7 +117,7 @@ impl Started {
 
 fn no_design(syntax: Syntax) -> AxError {
     let hint = match syntax {
-        Syntax::Mcp => "open {path: \"board.kicad_pro\"} opens a project, a schematic or a board",
+        Syntax::Mcp | Syntax::Do => "open {path: \"board.kicad_pro\"} opens a project, a schematic or a board",
         Syntax::Shell => "run in a folder that holds one .kicad_pro, or pass --project PATH",
     };
     AxError::new(Fault::NoDesign, None, "no design is open", hint)

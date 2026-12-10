@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::core::{BoardItems, Engine};
 use super::sought::Sought;
-use crate::core::checks::{DrcInput, erc_input, run_erc};
+use crate::core::checks::{DrcInput, drc_lists_json, erc_input, erc_lists_json, run_erc};
 use crate::geom::V2;
 use crate::geom::box2::Box2I;
 use crate::jobs::{RPT_SEVERITY_ERROR, RPT_SEVERITY_WARNING};
@@ -147,13 +147,14 @@ pub struct Totals {
     pub capped: Vec<&'static str>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Violation {
     pub check: Checked,
     pub n: usize,
     pub sheet: Option<usize>,
     pub at: V2,
     pub frame: Box2I,
+    pub said: String,
 }
 
 #[derive(Clone)]
@@ -347,18 +348,38 @@ impl Ax<'_> {
         Ok(self.check(&CheckArgs { erc: true, per_rule: Some(per_rule), ..CheckArgs::default() })?.run())
     }
 
-    pub fn last_check(&self) -> Option<Arc<Report>> {
+    pub fn last_check(&self, check: Checked) -> Option<Arc<Report>> {
         let revision = self.engine.revision();
-        self.engine.ax_cache.0.held(self.engine.drafting(), |verdicts| verdicts.last.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone().filter(|report| report.revision == revision))
+        self.engine.ax_cache.0.held(self.engine.drafting(), |verdicts| verdicts.last_of(check).lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone().filter(|report| report.revision == revision))
     }
 
-    pub fn violation(&self, n: usize) -> Result<Violation, AxError> {
-        let Some(report) = self.last_check() else {
-            return Err(AxError::new(Fault::NotFound, Some("violation"), format!("no check ran on revision {} of the design", self.engine.revision()), "check numbers the violations; run it first"));
+    pub fn listed_check(&self, erc: bool) -> Result<Value, AxError> {
+        let (report, lists) = self.check(&CheckArgs { erc, per_rule: Some(usize::MAX), ..CheckArgs::default() })?.run_held(true);
+        let mut lists = lists.unwrap_or_default();
+        number(&mut lists, &report);
+        Ok(lists)
+    }
+
+    pub fn violation(&self, n: usize, check: Checked) -> Result<Violation, AxError> {
+        let (report, fresh) = match self.last_check(check) {
+            Some(report) => (report, false),
+            None => (Arc::new(self.check(&CheckArgs { erc: check == Checked::Erc, per_rule: Some(usize::MAX), ..CheckArgs::default() })?.run()), true),
+        };
+        let name = match check {
+            Checked::Drc => "DRC",
+            Checked::Erc => "ERC",
         };
         match report.spots.get(n.wrapping_sub(1)) {
-            Some(spot) => Ok(Violation { check: report.check, n, sheet: spot.sheet, at: spot.at, frame: spot.frame }),
-            None => Err(AxError::argument("violation", format!("the last check found {} violations", report.spots.len()), "pass a number from its list")),
+            Some(spot) => {
+                let named = report.rules.iter().find_map(|group| group.violations.iter().find(|violation| violation.n == n).map(|violation| format!(": {}: {}", group.rule, violation.detail)));
+                let source = if fresh { format!("a new {name}") } else { format!("the {name} at revision {}", report.revision) };
+                Ok(Violation { check, n, sheet: spot.sheet, at: spot.at, frame: spot.frame, said: format!("violation {n} of {source}{}", named.unwrap_or_default()) })
+            }
+            None => {
+                let rules: Vec<String> = report.rules.iter().map(|group| format!("{} {}", group.rule, group.count)).collect();
+                let counts = if rules.is_empty() { String::new() } else { format!(": {}", rules.join(", ")) };
+                Err(AxError::argument("violation", format!("the {name} found {} violations{counts}", report.spots.len()), "pass a number from its list"))
+            }
         }
     }
 }
@@ -369,39 +390,50 @@ fn mm_area([x1, y1, x2, y2]: [f64; 4]) -> Box2I {
 
 impl CheckJob {
     pub fn run(self) -> Report {
+        self.run_held(false).0
+    }
+
+    fn run_held(self, listing: bool) -> (Report, Option<Value>) {
         let (slots, drafted, saved) = (self.slots.clone(), self.drafted, self.saved.is_some());
-        let report = self.run_aside();
-        if saved {
-            return report;
+        let (report, lists) = self.evaluate(listing);
+        if !saved {
+            *slots.verdicts(drafted).last_of(report.check).lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Arc::new(report.clone()));
         }
-        *slots.verdicts(drafted).last.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Arc::new(report.clone()));
-        report
+        (report, lists)
     }
 
     pub fn run_aside(self) -> Report {
+        self.evaluate(false).0
+    }
+
+    fn evaluate(self, listing: bool) -> (Report, Option<Value>) {
         let started = Instant::now();
         let CheckJob { run, per_rule, scope, scope_args, revision, names, slots, drafted, identity, handles, unmatched_parity, saved, library_checks } = self;
         if let Some(saved) = saved {
             let mut report = saved.report(&slots.baselines);
             report.library_checks = library_checks;
-            return report;
+            return (report, None);
         }
-        let (check, found, capped) = match run {
+        let (check, found, capped, lists) = match run {
             Run::Board { input, board, items } => {
                 let items = Sought::with_map(board.clone(), items);
                 let options = RunOptions { report_all_track_errors: identity.is_some(), ..drc_options() };
-                let (found, capped) = input.run(options, None, |context, checker, violations, parity| {
+                let (found, capped, lists) = input.run(options, None, |context, checker, violations, parity| {
                     let markers = DrcMarkers::new(context, checker, violations, parity);
-                    (found(&markers, parity, &board, &names, &items), capped_codes(checker, context.board.design, &markers))
+                    let lists = listing.then(|| drc_lists_json(&markers.lists(RPT_SEVERITY_ERROR | RPT_SEVERITY_WARNING)));
+                    (found(&markers, parity, &board, &names, &items), capped_codes(checker, context.board.design, &markers), lists)
                 });
-                (Checked::Drc, found, capped)
+                (Checked::Drc, found, capped, lists)
             }
             Run::Region { input, region } => {
                 let scene = scene::scene(&slots, input);
                 let found = scene.global.iter().chain(&scene.local).filter(|f| region.keeps(f.position, &f.uuids)).cloned().collect();
-                (Checked::Drc, found, HashSet::new())
+                (Checked::Drc, found, HashSet::new(), None)
             }
-            Run::Erc(loaded) => (Checked::Erc, erc_run(&loaded), HashSet::new()),
+            Run::Erc(loaded) => {
+                let (found, lists) = erc_run(&loaded, listing);
+                (Checked::Erc, found, HashSet::new(), lists)
+            }
         };
         let mut report = report(check, scope, revision, found, &capped, per_rule, &names, &handles, identity.is_some(), started);
         report.library_checks = library_checks;
@@ -425,7 +457,30 @@ impl CheckJob {
                 Checked::Erc => verdicts.erc.put(revision, totals),
             }
         }
-        report
+        (report, lists)
+    }
+}
+
+fn number(lists: &mut Value, report: &Report) {
+    let mut numbers: HashMap<(String, u64, u64), VecDeque<usize>> = HashMap::new();
+    for group in &report.rules {
+        for spot in &group.violations {
+            numbers.entry((group.rule.to_owned(), spot.x.to_bits(), spot.y.to_bits())).or_default().push_back(spot.n);
+        }
+    }
+    let unit = match report.check {
+        Checked::Drc => mm,
+        Checked::Erc => sch_mm,
+    };
+    for marker in lists["pages"].as_array_mut().into_iter().flatten().filter_map(|page| page["markers"].as_array_mut()).flatten() {
+        let text = marker["key"].as_str().unwrap_or_default().to_owned();
+        let mut key = text.split('|');
+        let rule = key.next().unwrap_or_default().to_owned();
+        let mut at = key.map_while(|part| part.parse::<i64>().ok()).map(|iu| unit(iu).to_bits());
+        let found = at.next().zip(at.next()).and_then(|(x, y)| numbers.get_mut(&(rule, x, y)).and_then(VecDeque::pop_front));
+        if let Some(n) = found {
+            marker["n"] = json!(n);
+        }
     }
 }
 
@@ -530,12 +585,13 @@ fn spot_frame(board: &Board, names: &Names, at: V2, items: &[ItemId]) -> Box2I {
     frame.intersect(&Box2I::by_corners(V2::new(at.x - FRAME_REACH_NM, at.y - FRAME_REACH_NM), V2::new(at.x + FRAME_REACH_NM, at.y + FRAME_REACH_NM)))
 }
 
-fn erc_run(loaded: &LoadedSchematic) -> Vec<Found> {
+fn erc_run(loaded: &LoadedSchematic, listing: bool) -> (Vec<Found>, Option<Value>) {
     let found = run_erc(loaded, None, false, |netlist, settings, markers| {
         let listed = ErcMarkers::new(netlist, settings, markers, Units::Mm);
+        let lists = listing.then(|| erc_lists_json(&listed.lists(RPT_SEVERITY_ERROR | RPT_SEVERITY_WARNING)));
         let schematic = &netlist.loaded.schematic;
         let sheet_of = |path: &str| schematic.hierarchy.iter().position(|sheet| sheet.path.as_string() == path);
-        listed
+        let found = listed
             .markers
             .iter()
             .filter(|marker| marker.node.severity & (RPT_SEVERITY_ERROR | RPT_SEVERITY_WARNING) != 0)
@@ -554,7 +610,8 @@ fn erc_run(loaded: &LoadedSchematic) -> Vec<Found> {
                     provider: crate::pcb::drc::report::NO_PROVIDER,
                 }
             })
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        (found, lists)
     });
     found.unwrap_or_default()
 }

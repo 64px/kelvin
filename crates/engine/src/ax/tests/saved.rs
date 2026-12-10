@@ -108,7 +108,7 @@ fn facade_undo(engine: &mut Engine) {
 
 fn stamped(engine: &Engine) -> crate::ax::CheckedSave {
     let report = checked(engine, identities(false, true));
-    crate::ax::CheckedSave { clean: false, revision: Some(report.revision), project: report.project }
+    crate::ax::CheckedSave { clean: false, revision: Some(report.revision), project: report.project, uncovered: false }
 }
 
 #[test]
