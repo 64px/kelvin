@@ -38,7 +38,8 @@ const SPEC: &str = r##"return kelvin.build({
 })"##;
 
 fn netlist(engine: &Engine) -> String {
-    engine.query("schematic.kicad_netlist", &json!({})).unwrap()["text"].as_str().unwrap().to_owned()
+    let reply = engine.query("schematic.kicad_netlist", &json!({})).unwrap();
+    reply["text"].as_str().unwrap().lines().filter(|line| !line.trim_start().starts_with("(date ")).collect::<Vec<_>>().join("\n")
 }
 
 fn value_after(text: &str, marker: &str) -> Option<String> {

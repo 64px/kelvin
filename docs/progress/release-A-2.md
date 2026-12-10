@@ -18,8 +18,8 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | A3c | Ember | 4 | A2b, A3a | batch 6 handed over | `t3/a3c`, thread `…command%3Amcp%3Aaa8bfda1-…%3Aa2-lane-a3c-1` (step 6 ruled out: unmeasured, does not fit the ceiling) |
 | A8b | Ember | 4 | A2a, A8a | merged into v02 (batch 5); step 3 dropped (orchestrator ruling) | `t3/a8b`; deviations.md entry waits for the orchestrator |
 | A8d | Ember | 4 | A8a (shares a lane with A6f of A-3 only if convenient) | merged into v02 (batch 5) | `t3/a8d`, thread `…command%3Amcp%3Aaa8bfda1-…%3Aa2-lane-a8d-1` |
-| A3b | Ember | 5 | A3a, A3c, A2a | lane running | `t3/a3b`, thread `…command%3Amcp%3Afae6d81d-…%3Aa2-lane-a3b-1`, cut from int/A-2 `61c255bc2` |
-| A4a | Ember | 6 | R0b, S3f, S2b | waits: S3f not in v02 (R0b, S2b are) | |
+| A3b | Ember | 5 | A3a, A3c, A2a | batch 7 handed over | `t3/a3b`, record `done/A3b.md` |
+| A4a | Ember | 6 | R0b, S3f, S2b | next: S3f is in v02 (S-2 batch 3) | |
 | A4b | lead | 7 | A4a, R0b, S3f, A2a, S1b (load `architect` first) | todo | |
 | A5 | Ember | 8 | A1a, A1b, A2a, A3a to A3f, A4a, A4b (new text ships on design grounds, no measurement run) | todo | |
 | A8c | Ember | 8 | A3c, A3f, A4b | todo | |
@@ -48,3 +48,5 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 - For A5: the `do` instructions should say to run `zone.fill` once before save, not after each routing call (A2a step 7b).
 
 - For lead A-1 (from A2b step 12, `bench-agent.md` does not exist yet): `kicad-cli` 10.0.7 on `pic_programmer` gives 41 `lib_footprint_issues` and 44 `footprint_link_issues` with an empty config home, 0 and 0 with the stock global tables; Kelvin gives the same. The audit's library warnings came from the grading environment.
+
+- `plugins tests::a_stepped_run_blocks_nothing_and_can_be_cancelled` is flaky: 2 of 8 runs at batch 7 (`heavy` counts 2, expected 1). Older than this group's packages (first seen at batch 2); reported to the orchestrator.
