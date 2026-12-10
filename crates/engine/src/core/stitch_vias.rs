@@ -107,6 +107,19 @@ fn stitch_vias(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     if !stitched.refused.is_empty() {
         report["warnings"] = stitched.refused.iter().map(|&zone| crate::pcb::zone_fill::refused_zone_warning(zone)).collect::<Vec<_>>().into();
     }
+    if stitched.vias.is_empty() {
+        let counts = &stitched.counts;
+        let why = if counts.gave_up {
+            format!("gave up after {} rounds: a new violation kept taking vias out", counts.rounds)
+        } else if !counts.removed_for.is_empty() {
+            format!("every candidate via was taken out by DRC ({})", counts.removed_for.keys().copied().collect::<Vec<_>>().join(", "))
+        } else if counts.candidates == 0 {
+            "no place along the edge or zone outline had room for a via".to_string()
+        } else {
+            format!("no via fit: {} places tried, {} without room, {} removed by DRC", counts.candidates, counts.no_room, counts.removed_by_drc)
+        };
+        report["left"] = json!([{ "what": format!("stitching vias on {}", board.net_name(net)), "why": why, "fix": "try fill_gaps: true or a larger spacing" }]);
+    }
     if let Some(filled) = &stitched.filled {
         let (connected, isolated) = connections(filled, net, &stitched.vias);
         report["connected"] = connected;
