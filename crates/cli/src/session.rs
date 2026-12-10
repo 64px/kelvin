@@ -9,7 +9,8 @@ use kelvin_ax::claim::{self, Claim};
 use kelvin_ax::codemode;
 use kelvin_ax::do_tool;
 use kelvin_engine::ax::Doc;
-use kelvin_engine::core::{COMMANDS, Call, Engine, PROJECT_OPS, QUERIES, REWRITES, ROUTE_STEPS, VCS_COMMANDS, VCS_QUERIES, args, find_project_op, find_vcs_command, project_op, vcs_command as run_vcs_command};
+use kelvin_engine::core::project::find_project_op;
+use kelvin_engine::core::{COMMANDS, Call, Engine, PROJECT_OPS, QUERIES, REWRITES, ROUTE_STEPS, VCS_COMMANDS, VCS_QUERIES, args, find_vcs_command, project_op, vcs_command as run_vcs_command};
 use serde_json::{Value, json};
 
 use crate::plugin_tools;

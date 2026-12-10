@@ -247,20 +247,24 @@ mod tests {
         std::fs::write(outside.join("x.net"), "(export (version D))").unwrap();
         let mut session = Session::new(None);
         let tools = super::tools();
-        let mut call = |name: &str, args: Value| (tools.iter().find(|tool| tool.name == name).unwrap().call)(&mut session, name, args).map(|out| out.text);
-        call("open", json!({ "path": board })).unwrap();
         let plan = |netlist: &str| json!({ "plan": [{ "command": "board.import_netlist", "args": { "netlist": netlist } }], "verify": "none" });
-        let refused = call("do", plan("../x.net")).unwrap();
+        let refused = {
+            let mut call = |name: &str, args: Value| (tools.iter().find(|tool| tool.name == name).unwrap().call)(&mut session, name, args).map(|out| out.text);
+            call("open", json!({ "path": board })).unwrap();
+            call("do", plan("../x.net")).unwrap()
+        };
         assert!(refused.contains("board.import_netlist") && refused.contains("inside the project folder") && refused.contains("stopped at step 1"), "{refused}");
         #[cfg(unix)]
         {
             let link = dir.join("link.net");
             std::os::unix::fs::symlink(outside.join("x.net"), &link).unwrap();
+            let mut call = |name: &str, args: Value| (tools.iter().find(|tool| tool.name == name).unwrap().call)(&mut session, name, args).map(|out| out.text);
             let refused = call("do", plan(&link.display().to_string())).unwrap();
             assert!(refused.contains("inside the project folder"), "{refused}");
         }
         session.access = Access::new(Level::All);
         let missing = outside.join("missing.net");
+        let mut call = |name: &str, args: Value| (tools.iter().find(|tool| tool.name == name).unwrap().call)(&mut session, name, args).map(|out| out.text);
         let allowed = call("do", plan(&missing.display().to_string())).unwrap();
         assert!(!allowed.contains("inside the project folder") && !allowed.contains("needs level"), "{allowed}");
         assert!(allowed.contains("board.import_netlist") && allowed.contains("stopped at step 1"), "{allowed}");
