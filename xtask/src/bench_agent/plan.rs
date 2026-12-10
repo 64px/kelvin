@@ -87,8 +87,8 @@ pub(crate) fn failure_signature(record: &Value) -> Option<String> {
     }
     if let Some(servers) = record["mcp_servers"].as_array() {
         for server in servers {
-            if server["status"].as_str().is_some_and(|status| status != "connected") {
-                return Some(format!("mcp server not connected: {}", normalize_setup_error(server["name"].as_str().unwrap_or_default())));
+            if server["status"] == "failed" {
+                return Some(format!("mcp server failed to connect: {}", normalize_setup_error(server["name"].as_str().unwrap_or_default())));
             }
         }
     }
@@ -403,6 +403,8 @@ mod tests {
         assert_eq!(code, 0);
         let log = fs::read_to_string(root.join("suite.log")).unwrap();
         assert!(!log.contains("runs in a row failed the same way"), "{log}");
+        let served = |status: &str| failure_signature(&serde_json::json!({"stop": "success", "grade": {"pass": false}, "mcp_servers": [{"name": "kelvin", "status": status}]}));
+        assert!(served("failed").is_some() && served("pending").is_none());
         let result: NightResult = serde_json::from_str(&fs::read_to_string(runs.join("2026-12-10.json")).unwrap()).unwrap();
         assert_eq!(result.families.iter().map(|family| family.runs.len()).sum::<usize>(), 12);
         fs::remove_dir_all(&base).unwrap();
