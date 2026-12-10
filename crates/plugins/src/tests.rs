@@ -1030,6 +1030,7 @@ fn a_script_parks_no_change_that_would_be_saved_outside_the_project() {
 #[test]
 fn set_outline_replaces_the_old_outline_in_one_undo_step() {
     let board_text = |engine: &Engine| kelvin_engine::pcb::write_board(&engine.design().board.as_ref().unwrap().1);
+    let mut cut = engine("set-outline-cut");
     let mut engine = engine("set-outline");
     let before = board_text(&engine);
     let reply = value(go(&mut engine, "kelvin.board.setOutline({rect: [90, 90, 150, 140]})", Mode::Apply));
@@ -1045,7 +1046,6 @@ fn set_outline_replaces_the_old_outline_in_one_undo_step() {
     assert!(corners.contains(&json!([90_000_000, 90_000_000])) && corners.contains(&json!([150_000_000, 140_000_000])), "{outline}");
     engine.undo().unwrap();
     assert_eq!(board_text(&engine), before, "undo restores the old outline byte for byte");
-    let mut cut = engine("set-outline-cut");
     let refused = error(go(&mut cut, "kelvin.board.setOutline({rect: [120, 120, 130, 130]})", Mode::Apply));
     assert!(refused.contains("R1") && refused.contains("outside the new outline"), "{refused}");
     assert!(!cut.can_undo(), "a refused outline changes nothing");
