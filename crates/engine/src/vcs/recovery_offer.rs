@@ -208,6 +208,12 @@ impl LocalHistory {
         Some(RecoveryOffer { head, autosaved: at(autosaved), saved: at(saved), changed_since, left_alone })
     }
 
+    pub fn files_of_the_offer(&self, offer: &RecoveryOffer) -> Vec<String> {
+        let Some(held) = self.blobs(&offer.head) else { return Vec::new() };
+        let Some(on_disk) = self.blobs_on_disk(held.keys()) else { return Vec::new() };
+        held.iter().filter(|(path, blob)| !path.ends_with(VIEW_STATE_EXTENSION) && !offer.left_alone.contains(path) && on_disk.get(path.as_str()) != Some(blob)).map(|(path, _)| path.clone()).collect()
+    }
+
     pub fn is_locked(&self) -> bool {
         self.history.join(".repo.lock").exists()
     }
