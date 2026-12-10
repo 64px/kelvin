@@ -13,7 +13,7 @@ use kelvin_engine::core::{COMMANDS, Call, Engine, PROJECT_OPS, QUERIES, REWRITES
 use serde_json::{Value, json};
 
 use crate::plugin_tools;
-use crate::mcp::{self, Tool, ToolOutput};
+use crate::mcp::{self, Hints, Tool, ToolOutput};
 use crate::render;
 
 pub struct Session {
@@ -25,6 +25,7 @@ pub struct Session {
     pub(crate) opened: Option<PathBuf>,
     claim: Option<Claim>,
     pub(crate) syntax: Syntax,
+    late_note: Option<String>,
 }
 
 pub struct Extension {
@@ -35,7 +36,7 @@ pub const EXTENSIONS: &[Extension] = &[Extension { tools: plugin_tools::tools }]
 
 impl Session {
     pub(crate) fn new(engine: Option<Engine>) -> Session {
-        Session { engine, views: Views::default(), docs: kelvin_ax::codemode::docs(), plugins: Default::default(), keys: Default::default(), opened: None, claim: None, syntax: Syntax::Mcp }
+        Session { engine, views: Views::default(), docs: kelvin_ax::codemode::docs(), plugins: Default::default(), keys: Default::default(), opened: None, claim: None, syntax: Syntax::Mcp, late_note: None }
     }
 
     pub(crate) fn for_project(engine: Option<Engine>, project: Option<&str>) -> Session {
@@ -110,8 +111,20 @@ pub(crate) fn agent_tools() -> Vec<Tool<Session>> {
         .filter(|def| !SCRIPTED.contains(&def.name))
         .map(|def| Tool {
             name: def.name.to_owned(),
+            title: match def.name {
+                "summary" => "Summary",
+                "check" => "Check",
+                "render" => "Render",
+                "edit" => "Edit",
+                "search" => "Search",
+                "open" => "Open",
+                "save" => "Save",
+                "undo" => "Undo",
+                other => other,
+            },
             description: def.description.to_owned(),
             input_schema: (def.schema)(),
+            hints: Hints::unspecified(),
             call: if def.name == "open" { agent_open } else { agent_call },
         })
         .collect();
@@ -202,6 +215,27 @@ impl mcp::Recover for Session {
         self.views = Views::default();
         self.plugins = Default::default();
         self.keys = Default::default();
+        self.late_note = None;
+    }
+
+    fn begin_call(&mut self) -> Arc<kelvin_engine::core::job::Job> {
+        let job = Arc::new(kelvin_engine::core::job::Job::default());
+        if let Some(engine) = &mut self.engine {
+            engine.set_run_job(job.clone());
+        }
+        job
+    }
+
+    fn revision(&self) -> u64 {
+        self.engine.as_ref().map_or(0, Engine::revision)
+    }
+
+    fn store_late_note(&mut self, note: String) {
+        self.late_note = Some(note);
+    }
+
+    fn take_late_note(&mut self) -> Option<String> {
+        self.late_note.take()
     }
 }
 
@@ -280,7 +314,7 @@ fn attached_legacy_tools() -> Vec<Tool<Remote>> {
     agent_tools()
         .into_iter()
         .filter(|tool| tool.name != "open")
-        .map(|tool| Tool { description: format!("{}{}", tool.description, attached_note(&tool.name)), name: tool.name, input_schema: tool.input_schema, call: forward })
+        .map(|tool| Tool { description: format!("{}{}", tool.description, attached_note(&tool.name)), name: tool.name, title: tool.title, input_schema: tool.input_schema, hints: tool.hints, call: forward })
         .collect()
 }
 
@@ -388,15 +422,18 @@ pub fn tools() -> Vec<Tool<Session>> {
         "required": ["calls"],
         "additionalProperties": false,
     });
-    let tool = |name: &str, description: &str, input_schema: Value, call| Tool {
+    let tool = |name: &str, title: &'static str, description: &str, input_schema: Value, call| Tool {
         name: name.to_string(),
+        title,
         description: description.to_string(),
         input_schema,
+        hints: Hints::unspecified(),
         call,
     };
     let mut tools = vec![
         tool(
             "open",
+            "Open",
             "Opens a KiCad project (.kicad_pro), schematic (.kicad_sch), or board (.kicad_pcb) and returns its summary. A project holds its schematic and its board. A project that is open closes without a save.",
             json!({
                 "type": "object",
@@ -408,38 +445,41 @@ pub fn tools() -> Vec<Tool<Session>> {
         ),
         tool(
             "save",
+            "Save",
             "Writes each document that a change touched since the last save, as KiCad writes it, and returns the documents written. A schematic without a project file loses its bus aliases on the save, as in KiCad; `warnings` names them and the command that keeps them.",
             no_args(),
             save,
         ),
-        tool("undo", "Undoes the last change and returns its revision and diff.", no_args(), undo),
-        tool("redo", "Redoes the last undone change and returns its revision and diff.", no_args(), redo),
+        tool("undo", "Undo", "Undoes the last change and returns its revision and diff.", no_args(), undo),
+        tool("redo", "Redo", "Redoes the last undone change and returns its revision and diff.", no_args(), redo),
         tool(
             "apply_batch",
+            "Apply batch",
             "Runs commands as one change and one undo step, and returns the revision and the diff. If a call fails, nothing changes and the error names the call. The command names have a dot where the tool names have an underscore.",
             calls_schema.clone(),
             apply_batch,
         ),
         tool(
             "preview_batch",
+            "Preview batch",
             "Returns the diff that apply_batch would return for the same calls, and changes nothing.",
             calls_schema,
             preview_batch,
         ),
     ];
-    tools.push(tool("render", render::DESCRIPTION, render::schema(), render));
+    tools.push(tool("render", "Render", render::DESCRIPTION, render::schema(), render));
     tools.extend(EXTENSIONS.iter().flat_map(|extension| (extension.tools)()));
-    tools.extend(QUERIES.iter().chain(VCS_QUERIES).map(|def| tool(&tool_name(def.name), def.description, args::schema(def.args), query)));
+    tools.extend(QUERIES.iter().chain(VCS_QUERIES).map(|def| tool(&tool_name(def.name), def.title, def.description, args::schema(def.args), query)));
     tools.extend(VCS_COMMANDS.iter().map(|def| {
         let mut schema = args::schema(def.args);
         if REWRITES.contains(&def.name) {
             schema["properties"]["discard"] = json!({ "type": "boolean", "description": "Lose the unsaved changes of the open design." });
         }
-        tool(&tool_name(def.name), def.description, schema, vcs_command)
+        tool(&tool_name(def.name), def.title, def.description, schema, vcs_command)
     }));
-    tools.extend(COMMANDS.iter().map(|def| tool(&tool_name(def.name), def.description, args::schema(def.args), command)));
-    tools.extend(PROJECT_OPS.iter().map(|def| tool(&tool_name(def.name), def.description, args::schema(def.args), project)));
-    tools.extend(ROUTE_STEPS.iter().map(|def| tool(&tool_name(def.name), def.description, args::schema(def.args), route_step)));
+    tools.extend(COMMANDS.iter().map(|def| tool(&tool_name(def.name), def.title, def.description, args::schema(def.args), command)));
+    tools.extend(PROJECT_OPS.iter().map(|def| tool(&tool_name(def.name), def.title, def.description, args::schema(def.args), project)));
+    tools.extend(ROUTE_STEPS.iter().map(|def| tool(&tool_name(def.name), def.title, def.description, args::schema(def.args), route_step)));
     tools
 }
 
@@ -547,7 +587,7 @@ mod tests {
         let tools = super::agent_tools();
         let names: Vec<&str> = tools.iter().map(|tool| tool.name.as_str()).collect();
         assert_eq!(names, ["summary", "check", "render", "edit", "search", "open", "save", "undo", "execute", "plugin"]);
-        let listed: Vec<Value> = tools.iter().map(|tool| json!({ "name": tool.name, "description": tool.description, "inputSchema": tool.input_schema })).collect();
+        let listed: Vec<Value> = tools.iter().map(crate::mcp::list_entry).collect();
         let bytes = serde_json::to_vec(&json!({ "tools": listed })).unwrap().len();
         assert!(bytes <= 6_000, "tools/list is {bytes} B");
         let instructions = kelvin_ax::codemode::INSTRUCTIONS.len();
@@ -565,7 +605,7 @@ mod tests {
         assert!(said("edit").contains("runs without review"));
         assert!(said("execute").contains("file writes are not reviewed"));
         assert!(said("plugin").contains("A Python plugin's own use of files, network and programs is not reviewed."));
-        let listed: Vec<Value> = tools.iter().map(|tool| json!({ "name": tool.name, "description": tool.description, "inputSchema": tool.input_schema })).collect();
+        let listed: Vec<Value> = tools.iter().map(crate::mcp::list_entry).collect();
         let bytes = serde_json::to_vec(&json!({ "tools": listed })).unwrap().len();
         assert!(bytes <= 6_500, "attached tools/list is {bytes} B");
     }
@@ -734,8 +774,8 @@ mod tests {
     fn the_default_surface_is_four_tools_within_4600_bytes() {
         let local = crate::surface::tools();
         let attached = crate::surface::attached();
-        let local: Vec<(&str, Value)> = local.iter().map(|tool| (tool.name.as_str(), json!({ "name": tool.name, "description": tool.description, "inputSchema": tool.input_schema }))).collect();
-        let attached: Vec<(&str, Value)> = attached.iter().map(|tool| (tool.name.as_str(), json!({ "name": tool.name, "description": tool.description, "inputSchema": tool.input_schema }))).collect();
+        let local: Vec<(&str, Value)> = local.iter().map(|tool| (tool.name.as_str(), crate::mcp::list_entry(tool))).collect();
+        let attached: Vec<(&str, Value)> = attached.iter().map(|tool| (tool.name.as_str(), crate::mcp::list_entry(tool))).collect();
         for (tools, is_attached) in [(local, false), (attached, true)] {
             assert_eq!(tools.iter().map(|tool| tool.0).collect::<Vec<_>>(), ["open", "do", "render", "search"]);
             let bytes = serde_json::to_vec(&json!({ "tools": tools.iter().map(|tool| &tool.1).collect::<Vec<_>>() })).unwrap().len();

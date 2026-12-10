@@ -26,7 +26,7 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "render",
-        description: "Draws the board or a schematic sheet as a PNG. `focus` crops to a part, pad, net or symbol and highlights it; `violation` to one of the last check; `box` to an area.",
+        description: "Draws board or schematic sheet as PNG. `focus` crops to part/pad/net/symbol, highlighted; `violation` to one of last check; `box` to area.",
         schema: render_schema,
     },
     ToolDef {
@@ -37,7 +37,7 @@ pub const TOOLS: [ToolDef; 10] = [
     ToolDef { name: "query", description: "Runs a read-only engine query by name, such as one that `search` lists with `via: query`. Ids and lengths in `args` are read as in `edit`.", schema: query_schema },
     ToolDef {
         name: "search",
-        description: "Finds engine commands, queries and kelvin API calls by words; one line each with its signature. Separate needs with `;` or `,`. An exact name, or `detail: true` (a hit per need), explains the arguments.",
+        description: "Finds commands, queries, kelvin API calls by words; one line each, with signature. Separate needs with `;` or `,`. An exact name or `detail: true` (a hit per need) explains the arguments.",
         schema: search_schema,
     },
     ToolDef {
@@ -117,7 +117,7 @@ fn render_schema() -> Value {
             "box": mm_box(),
             "sheet": { "type": "string", "description": "Page number." },
             "annotate": { "type": "array", "items": { "enum": ["refs", "nets", "drc", "ratsnest", "pads"] } },
-            "size": { "type": "integer", "description": "Long side in px, at most 1000. Default 800." },
+            "size": { "type": "integer", "description": "Long side px, max 1000. Default 800." },
             "marks": { "type": "array", "description": "{at|from,to|box, label, color?} in mm." },
             "save": { "type": "string", "description": "Project .png path." },
             "show": { "type": "boolean" },
@@ -145,7 +145,7 @@ fn query_schema() -> Value {
 }
 
 fn search_schema() -> Value {
-    object(json!({ "query": { "type": "string" }, "detail": { "type": "boolean", "description": "List every argument of each result." }, "limit": { "type": "integer", "description": "Default 5." } }), &["query"])
+    object(json!({ "query": { "type": "string" }, "detail": { "type": "boolean", "description": "Every argument of each result." }, "limit": { "type": "integer", "description": "Default 5." } }), &["query"])
 }
 
 fn open_schema() -> Value {
