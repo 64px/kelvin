@@ -44,7 +44,7 @@ impl Outputs {
         let before = match std::fs::read(path) {
             Ok(bytes) => Some(bytes),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(error) => return Err(Failure::new("cannot replace the file", op, format!("{}: {error}", path.display()), "")),
+            Err(error) => return Err(Failure::new("cannot replace the file", op, format!("{}: {error}", path.display()), "close the file in another program, or pick another name inside the project folder")),
         };
         self.replaced.push((path.to_path_buf(), before));
         Ok(())
@@ -158,7 +158,7 @@ pub(crate) fn replaceable(engine: &Engine, op: &str, target: &Path, writes: &str
                 false => Ok(()),
             };
         }
-        Err(error) => return Err(Failure::new("cannot replace the file", op, format!("{}: {error}", target.display()), "")),
+        Err(error) => return Err(Failure::new("cannot replace the file", op, format!("{}: {error}", target.display()), "close the file in another program, or pick another name inside the project folder")),
     };
     let name = plain_name(real.file_name());
     let design = engine.design();
@@ -189,7 +189,7 @@ pub(crate) fn board_on_disk(engine: &Engine, op: &str) -> Result<(Option<Scratch
         return Ok((None, path));
     }
     let (scratch, copy) = copy_design(&path)?;
-    std::fs::write(&copy, engine.design().render(DocId::Board)).map_err(|error| Failure::new("cannot stage the board", op, error.to_string(), ""))?;
+    std::fs::write(&copy, engine.design().render(DocId::Board)).map_err(|error| Failure::new("cannot stage the board", op, error.to_string(), "free space where temp files go, then run again"))?;
     Ok((Some(scratch), copy))
 }
 
@@ -198,11 +198,11 @@ pub(crate) fn stem(path: &Path) -> String {
 }
 
 pub(crate) fn write_text(op: &str, path: &Path, text: &str) -> Result<(), Failure> {
-    kelvin_engine::atomic_file::write_text(path, text).map_err(|error| Failure::new("cannot write the file", op, format!("{}: {error}", path.display()), ""))
+    kelvin_engine::atomic_file::write_text(path, text).map_err(|error| Failure::new("cannot write the file", op, format!("{}: {error}", path.display()), "close the file in another program, or pick another name inside the project folder"))
 }
 
 pub(crate) fn write(op: &str, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
-    let failed = |error: std::io::Error| Failure::new("cannot write the file", op, format!("{}: {error}", path.display()), "");
+    let failed = |error: std::io::Error| Failure::new("cannot write the file", op, format!("{}: {error}", path.display()), "close the file in another program, or pick another name inside the project folder");
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(failed)?;
     }

@@ -27,8 +27,8 @@ pub(crate) struct PlanArgs {
 }
 
 pub(crate) fn stitch_plan(engine: &Engine, args: PlanArgs) -> Result<Value, Failure> {
-    let Some((path, board)) = engine.design().board.as_ref() else { return Err(Failure::new("no board", OP, "the open design has no board", "")) };
-    let refused = |error: kelvin_engine::fab::FabError| Failure::new("cannot plan the vias", OP, error.to_string(), "");
+    let Some((path, board)) = engine.design().board.as_ref() else { return Err(Failure::example("no board", OP, "the open design has no board", "open a design with a board first; kelvin.summary() shows what is open", "kelvin.summary()")) };
+    let refused = |error: kelvin_engine::fab::FabError| Failure::new("cannot plan the vias", OP, error.to_string(), "check the net or zone named; kelvin.find({kind: \"net\"}) lists the nets");
     let (net, along) = match &args.zone {
         Some(zone) => {
             let id = Kiid::parse(zone).ok_or_else(|| Failure::new("bad arguments", OP, format!("{zone:?} is not an id"), "ids come from kelvin.items({kind: \"zone\"})"))?;
@@ -36,14 +36,20 @@ pub(crate) fn stitch_plan(engine: &Engine, args: PlanArgs) -> Result<Value, Fail
             (net, Along::Zone(zone))
         }
         None => {
-            let name = args.net.as_deref().ok_or_else(|| Failure::new("bad arguments", OP, "name the net of the vias", ""))?;
+            let names: Vec<String> = board.nets.iter().filter(|net| !net.is_empty()).cloned().collect();
+            let name = args.net.as_deref().ok_or_else(|| Failure::choices("bad arguments", OP, "name the net of the vias", "name the net of the vias", &names))?;
             (net_code(board, name).map_err(refused)?, Along::Edge)
         }
     };
     let size = match (args.diameter, args.drill) {
         (Some(diameter), Some(drill)) => Some((diameter, drill)),
         (None, None) => None,
-        _ => return Err(Failure::new("bad arguments", OP, "give the diameter with the drill", "")),
+        _ => {
+            return Err(match &args.net {
+                Some(net) => Failure::example("bad arguments", OP, "give the diameter with the drill", "give the diameter with the drill, both in nm", format!("kelvin.board.stitchPlan({{net: {net:?}, diameter: 600000, drill: 300000}})")),
+                None => Failure::new("bad arguments", OP, "give the diameter with the drill", "give the diameter with the drill, both in nm"),
+            })
+        }
     };
     let project = engine.project.as_ref().map(|project| &project.file);
     let setting = Setting { path, project, rules: None, rules_file: "", teardrops: false };
@@ -54,8 +60,9 @@ pub(crate) fn stitch_plan(engine: &Engine, args: PlanArgs) -> Result<Value, Fail
 }
 
 pub(crate) fn pours(engine: &Engine, net: &str) -> Result<Value, Failure> {
-    let Some((_, board)) = engine.design().board.as_ref() else { return Err(Failure::new("no board", "kelvin.board.pours", "the open design has no board", "")) };
-    net_code(board, net).map_err(|error| Failure::new("no such net", "kelvin.board.pours", error.to_string(), ""))?;
+    let Some((_, board)) = engine.design().board.as_ref() else { return Err(Failure::example("no board", "kelvin.board.pours", "the open design has no board", "open a design with a board first; kelvin.summary() shows what is open", "kelvin.summary()")) };
+    let names: Vec<String> = board.nets.iter().filter(|name| !name.is_empty()).cloned().collect();
+    net_code(board, net).map_err(|error| Failure::choices("no such net", "kelvin.board.pours", error.to_string(), "name a net of the board", &names))?;
     let mut seen: Vec<Vec<[i32; 2]>> = Vec::new();
     let mut pours = Vec::new();
     for zone in board.zones.iter().filter(|zone| !zone.is_rule_area && !zone.is_teardrop_area() && board.net_name(zone.net) == net) {

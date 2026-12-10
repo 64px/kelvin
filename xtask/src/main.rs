@@ -28,6 +28,7 @@ mod comments;
 mod release_tests;
 mod test_bar;
 mod file_size;
+mod empty_hint;
 mod swallow;
 mod dead_pub;
 mod dup_fn;
@@ -266,6 +267,7 @@ fn run() -> ExitCode {
         ["swallow"] => swallow::run(&[]),
         ["dead-pub"] => dead_pub::run(&[]),
         ["dup-fn"] => dup_fn::run(&[]),
+        ["empty-hint"] => empty_hint::run(&[]),
         ["theme-check"] => theme_scan::run(&[]),
         ["package", rest @ ..] => package::run(rest),
         ["package-check", folder] => package::check(folder),

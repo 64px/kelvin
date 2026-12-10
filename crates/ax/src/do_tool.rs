@@ -314,10 +314,10 @@ impl Held {
 
     fn why(self) -> &'static str {
         match self {
-            Held::NewError => "an error is new; fix what verify names and save again",
+            Held::NewError => "nothing was written; an error is new; fix what verify names and save again, or pass save with verify: none to write anyway",
             Held::Capped => "a rule has more errors than are listed, so a new one cannot be ruled out",
             Held::RulesChanged => "the design rules differ from the saved files",
-            Held::NotChecked => "a check did not run; fix what is named and save again",
+            Held::NotChecked => "nothing was written; a check did not run; fix what is named and save again, or pass save with verify: none to write anyway",
             Held::Parity => "a pad's net no longer matches the schematic; fix the net or update the schematic",
             Held::NoCheck => "the save would write a file that no check covers",
             Held::Moved => "the design changed while it was checked; save again",
@@ -644,6 +644,20 @@ mod tests {
         let reply = run(&mut log, recorded, json!({ "code": "return 1;", "save": true })).unwrap().text;
         assert!(reply.contains("clearance") && reply.contains("#abc123") && reply.contains("an error is new"), "{reply}");
         assert!(log.iter().all(|call| call.0 != "save"));
+    }
+
+    #[test]
+    fn a_refusal_that_stops_the_save_names_verify_none_and_the_parse_errors_teach() {
+        let mut log = Log::new();
+        let reply = run(&mut log, recorded, json!({ "code": "return 1;", "save": true })).unwrap().text;
+        assert!(reply.contains("nothing was written") && reply.contains("verify: none") && reply.contains("write anyway"), "{reply}");
+        let mut log = Log::new();
+        let refused = run(&mut log, recorded, json!({})).unwrap_err();
+        assert!(refused.contains("do takes one of code, plan, plugin or undo") && refused.contains("Example: do {code:"), "{refused}");
+        let mut log = Log::new();
+        let previewed = run(&mut log, recorded, json!({ "preview": true, "plugin": { "action": "install" } })).unwrap_err();
+        assert!(previewed.contains("preview goes with plugin action run or list"), "{previewed}");
+        assert!(log.is_empty());
     }
 
     #[test]

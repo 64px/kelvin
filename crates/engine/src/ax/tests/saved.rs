@@ -103,7 +103,7 @@ fn every_override_that_changes_what_a_check_finds_is_a_change_of_rules() {
 }
 
 fn facade_undo(engine: &mut Engine) {
-    crate::ax::undo(engine, false, None).unwrap_or_else(|error| panic!("{}", error.cause));
+    crate::ax::undo(engine, false, None, false).unwrap_or_else(|error| panic!("{}", error.cause));
 }
 
 fn stamped(engine: &Engine) -> crate::ax::CheckedSave {

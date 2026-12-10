@@ -378,7 +378,10 @@ impl Ax<'_> {
             None => {
                 let rules: Vec<String> = report.rules.iter().map(|group| format!("{} {}", group.rule, group.count)).collect();
                 let counts = if rules.is_empty() { String::new() } else { format!(": {}", rules.join(", ")) };
-                Err(AxError::argument("violation", format!("the {name} found {} violations{counts}", report.spots.len()), "pass a number from its list"))
+                Err(AxError::argument("violation", format!("the {name} found {} violations{counts}", report.spots.len()), match check {
+                    Checked::Drc => "run kelvin.drc() first; pass a number from its violations, from 1 up, such as kelvin.drc()",
+                    Checked::Erc => "run kelvin.erc() first; pass a number from its violations, from 1 up, such as kelvin.erc()",
+                }))
             }
         }
     }
@@ -511,7 +514,7 @@ fn library_line(engine: &Engine) -> String {
 }
 
 fn refused(error: crate::core::CommandError) -> AxError {
-    AxError::new(Fault::Refused, None, error.to_string(), "summary shows what the open design holds")
+    AxError::new(Fault::Refused, None, error.to_string(), "fix what the check named, then run the check again")
 }
 
 fn drc_options() -> RunOptions {
@@ -699,5 +702,18 @@ fn rule_hint(check: Checked, code: &str) -> &'static str {
         (Checked::Erc, "power_pin_not_driven" | "pin_not_driven") => "drive the net (a power flag or a source pin)",
         (Checked::Erc, "pin_to_pin" | "label_dangling" | "wire_dangling") => "inspect the items; fix the wiring or the pin types",
         _ => "inspect the items named; render the violation to see it",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refused_check_names_running_it_again_not_the_summary() {
+        let error = refused(crate::core::CommandError::Refused("the design has no board to check".to_string()));
+        assert!(error.hint.contains("run the check again") && error.hint.contains("fix what the check named"), "{}", error.hint);
+        assert!(!error.hint.contains("summary shows"), "{}", error.hint);
+        assert_ne!(error.hint, error.cause);
     }
 }

@@ -51,7 +51,7 @@
   globalThis.console = Object.freeze({ log, info: log, debug: log, warn: logger("warning: "), error: logger("error: ") });
 
   const finite = (name, value) => {
-    if (typeof value !== "number" || !Number.isFinite(value)) throw bad(name, `expected a number, found ${shown(value)}`, "");
+    if (typeof value !== "number" || !Number.isFinite(value)) throw bad(name, `expected a number, found ${shown(value)}`, `${name}(1.27) takes a number of millimetres`);
     return value;
   };
   const units = {

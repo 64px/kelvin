@@ -335,7 +335,7 @@ impl State {
                 Ok(None) => unreachable!("apply_batch has calls"),
                 Err(message) => Err(message),
             },
-            "undo" | "redo" => match facade::undo(engine, tool == "redo", Some(&author)) {
+            "undo" | "redo" => match facade::undo(engine, tool == "redo", Some(&author), true) {
                 Ok((_, applied)) => {
                     let board = self.board_change(&applied.diff);
                     self.refresh(board);
@@ -393,7 +393,7 @@ impl State {
                     }
                     _ => {
                         let redo = args["redo"].as_bool() == Some(true);
-                        match facade::undo(engine, redo, Some(&author)) {
+                        match facade::undo(engine, redo, Some(&author), out.syntax != Syntax::Do) {
                             Ok((edited, applied)) => {
                                 let text = out.text(&edited, &edited.next);
                                 let board = self.board_change(&applied.diff);

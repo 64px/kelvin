@@ -252,7 +252,7 @@ pub(crate) fn trust_in(file: &Path, dir: &Path) -> Result<(), Failure> {
     let (kept_list, aside_bytes, damaged) = read_list(file);
     let mut trusted: Vec<Trusted> = kept_list.into_iter().filter(|old| old.dir != entry.dir).collect();
     trusted.push(entry);
-    let failed = |error: std::io::Error| Failure::new("cannot save the trust list", file.display().to_string(), error.to_string(), "");
+    let failed = |error: std::io::Error| Failure::new("cannot save the trust list", file.display().to_string(), error.to_string(), "free space, or make the folder of the trust list writable, then trust the plugin again"));
     if let Some(parent) = file.parent() {
         std::fs::create_dir_all(parent).map_err(failed)?;
     }

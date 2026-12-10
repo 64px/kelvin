@@ -64,8 +64,8 @@ pub(crate) fn render3d(engine: &Engine, reach: &Reach, written: &mut Outputs, ar
         return Ok(json!({ "would_write": file }));
     }
     let width = args.width.clamp(200, 4000);
-    let image = picture(engine, args.side, width, args.angled).map_err(|cause| Failure::new("the 3D render failed", OP, cause, ""))?;
-    let png = crate::picture::stack(&image, &[]).map_err(|cause| Failure::new("the 3D render failed", OP, cause, ""))?;
+    let image = picture(engine, args.side, width, args.angled).map_err(|cause| Failure::new("the 3D render failed", OP, cause, "try again with a smaller width"))?;
+    let png = crate::picture::stack(&image, &[]).map_err(|cause| Failure::new("the 3D render failed", OP, cause, "try again with a smaller width"))?;
     outputs::write(OP, &target, &png)?;
     written.record(&target);
     if args.picture {

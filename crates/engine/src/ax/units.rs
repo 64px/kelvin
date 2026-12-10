@@ -145,8 +145,8 @@ pub fn raw_integer(name: &str, value: &Value) -> Result<Option<Value>, AxError> 
     let Value::String(text) = value else { return Ok(None) };
     match text.trim().parse::<i64>() {
         Ok(number) => Ok(Some(Value::from(number))),
-        Err(_) if nm_of(text).is_some() => Err(AxError::argument(name, format!("`{name}` is a number, not a length"), "pass a whole number")),
-        Err(_) => Err(AxError::argument(name, format!("{text:?} is not a whole number"), "pass a whole number")),
+        Err(_) if nm_of(text).is_some() => Err(AxError::argument(name, format!("`{name}` is a number, not a length"), format!("pass a whole number such as 12 or 12.0, not a length such as {text:?}"))),
+        Err(_) => Err(AxError::argument(name, format!("{text:?} is not a whole number"), format!("pass a whole number such as 12 or 12.0, not {text:?}"))),
     }
 }
 

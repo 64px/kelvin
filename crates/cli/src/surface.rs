@@ -172,3 +172,19 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
 fn do_remote(remote: &mut Remote, _: &str, args: Value) -> Result<ToolOutput, String> {
     do_tool::run(remote, |remote, tool, args| forward_do(remote, tool, args).map(answer_of), args).map(output_of)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_unsaved_refusal_names_only_calls_of_the_do_surface() {
+        for call in ["do {save: true}", "do {undo: \"undo\"}"] {
+            assert!(UNSAVED.contains(call), "{call} in {UNSAVED}");
+        }
+        assert!(UNSAVED.contains("discard: true"), "{UNSAVED}");
+        for key in ["code", "plan", "plugin"] {
+            assert!(!UNSAVED.contains(&format!("do {{{key}:")), "{UNSAVED}");
+        }
+    }
+}

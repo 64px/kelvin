@@ -50,6 +50,9 @@ pub use run::{Mode, Outcome, Progress, Report, Script, Session, Timing, run};
 pub use trust::trust;
 
 #[cfg(test)]
+mod error_tests;
+
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]

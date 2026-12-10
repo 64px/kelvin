@@ -80,6 +80,80 @@ pub fn usage(name: &str) -> Option<String> {
     policy::operation(name).map(|op| signature(op.name, op.args))
 }
 
+pub(crate) fn kelvin_name(op: &str) -> &'static str {
+    match op {
+        "query" => "kelvin.query",
+        "apply" => "kelvin.apply",
+        "items" => "kelvin.items",
+        "parts" => "kelvin.footprints",
+        "pads" => "kelvin.pads",
+        "properties" => "kelvin.properties",
+        "report" => "kelvin.drc",
+        "summary" => "kelvin.summary",
+        "find" => "kelvin.find",
+        "item" => "kelvin.item",
+        "near" => "kelvin.near",
+        "drc_local" => "kelvin.drc.local",
+        "stitch_plan" => "kelvin.board.stitchPlan",
+        "pours" => "kelvin.board.pours",
+        "export_fab" => "kelvin.export.fab",
+        "export_ibom" => "kelvin.export.ibom",
+        "export_model" => "kelvin.export.model",
+        "export_layers" => "kelvin.export.layers",
+        "export_render3d" => "kelvin.export.render3d",
+        "panel_plan" => "kelvin.panel.plan",
+        "panel_write" => "kelvin.panel.write",
+        "datasheet" => "kelvin.parts.datasheet",
+        "part_import" => "kelvin.parts.import",
+        "part_create" => "kelvin.parts.create",
+        "blender_open" => "kelvin.blender.open",
+        "zones_at" => "kelvin.board.zonesAt",
+        "mark" | "release" | "rewind" => "kelvin.attempt",
+        "commands" => "kelvin.commands",
+        "help" => "kelvin.help",
+        "outline" => "kelvin.board.outline",
+        "selection" => "kelvin.selection",
+        "plugins" => "kelvin.plugins",
+        _ => "",
+    }
+}
+
+pub(crate) fn signature_of(name: &str) -> Option<String> {
+    let segment = name.rsplit('.').next()?;
+    if segment.is_empty() {
+        return None;
+    }
+    let mut lines = TYPES.lines().map(str::trim);
+    let declaration = loop {
+        let line = lines.next()?;
+        let opens = [format!("function {segment}("), format!("function {segment}<"), format!("{segment}("), format!("{segment}<")];
+        if opens.iter().any(|open| line.starts_with(open.as_str())) {
+            break line.to_string();
+        }
+        if line == format!("const {segment}: {{") {
+            break lines.find(|next| next.starts_with('('))?.to_string();
+        }
+    };
+    let open = declaration.find('(')?;
+    let mut depth = 0i32;
+    let mut close = None;
+    for (at, ch) in declaration.char_indices().skip_while(|(at, _)| *at < open) {
+        match ch {
+            '(' | '{' | '[' => depth += 1,
+            ')' | '}' | ']' => {
+                depth -= 1;
+                if depth == 0 && ch == ')' {
+                    close = Some(at);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let close = close?;
+    Some(format!("{name}{}", &declaration[open..=close]))
+}
+
 pub fn sdk(name: &str) -> Option<Doc> {
     let wanted = name.strip_prefix("kelvin.").unwrap_or(name);
     docs().into_iter().find(|doc| doc.name.strip_prefix("kelvin.").is_some_and(|own| own.eq_ignore_ascii_case(wanted)))

@@ -24,7 +24,22 @@ fn plain<T: Serialize>(value: T) -> Value {
 }
 
 fn parse<T: serde::de::DeserializeOwned>(target: &str, args: Value) -> Result<T, Failure> {
-    serde_json::from_value(args).map_err(|error| Failure::new("bad arguments", target, error.to_string(), "kelvin.d.ts declares the options"))
+    serde_json::from_value(args).map_err(|error| {
+        let said = error.to_string();
+        let said = said.split(" at line ").next().unwrap_or(&said);
+        let cause = match said.strip_prefix("missing field ") {
+            Some(field) => format!("{field} is missing"),
+            None => match said.strip_prefix("unknown field ") {
+                Some(field) => format!("{} is not an argument of {target}", field.split(',').next().unwrap_or(field)),
+                None => said.to_string(),
+            },
+        };
+        let hint = match crate::reference::signature_of(target) {
+            Some(signature) => format!("{signature}; kelvin.help({target:?}) describes each argument"),
+            None => "kelvin.d.ts declares the options".to_string(),
+        };
+        Failure::new("bad arguments", target, cause, hint)
+    })
 }
 
 #[derive(Deserialize)]
