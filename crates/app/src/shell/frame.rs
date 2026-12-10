@@ -1,5 +1,10 @@
-use super::State;
+use std::time::Duration;
+
+use rune::Tx;
+use serde_json::{Value, json};
+
 use crate::theme::space;
+use super::State;
 
 pub const BAR_H: f32 = 52.0;
 pub const STRIP_TOP: f32 = BAR_H + 12.0;
@@ -37,31 +42,26 @@ pub fn canvas_origin(canvas: usize) -> [f32; 2] {
     rune::memo::layout(&format!("canvas{canvas}")).map_or([0.0, BAR_H], |[x, y, ..]| [x, y])
 }
 
-use std::time::Duration;
-
-use rune::Tx;
-use serde_json::{Value, json};
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SavedFrame {
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-    pub maximized: bool,
-    pub full_screen: bool,
+pub(crate) struct SavedFrame {
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    maximized: bool,
+    full_screen: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Placement {
-    pub position: Option<(i32, i32)>,
-    pub size: (u32, u32),
-    pub maximized: bool,
-    pub full_screen: bool,
+struct Placement {
+    position: Option<(i32, i32)>,
+    size: (u32, u32),
+    maximized: bool,
+    full_screen: bool,
 }
 
 impl SavedFrame {
-    pub fn from_placement(placement: &rune::WindowPlacement) -> SavedFrame {
+    fn from_placement(placement: &rune::WindowPlacement) -> SavedFrame {
         let (position, size) = if placement.maximized || placement.minimized {
             placement.restore.unwrap_or((placement.position, placement.content_size))
         } else {
@@ -71,7 +71,7 @@ impl SavedFrame {
     }
 }
 
-pub fn load() -> Option<SavedFrame> {
+pub(crate) fn load() -> Option<SavedFrame> {
     if crate::dialogs::session_only() {
         return None;
     }
@@ -93,19 +93,21 @@ pub fn load() -> Option<SavedFrame> {
     })
 }
 
-pub fn save(frame: &SavedFrame) {
+fn save(frame: &SavedFrame) {
     if crate::dialogs::session_only() {
         return;
     }
     let Some(dir) = kelvin_engine::project::user_settings_dir() else {
         return;
     };
-    for (key, value) in [("x", json!(frame.x)), ("y", json!(frame.y)), ("width", json!(frame.width)), ("height", json!(frame.height)), ("maximized", json!(frame.maximized)), ("full_screen", json!(frame.full_screen))] {
+    let bounds = [("x", json!(frame.x)), ("y", json!(frame.y)), ("width", json!(frame.width)), ("height", json!(frame.height))];
+    let state = [("maximized", json!(frame.maximized)), ("full_screen", json!(frame.full_screen))];
+    for (key, value) in bounds.into_iter().filter(|_| !frame.full_screen).chain(state) {
         crate::update_notice::remember_in(&dir, "window", key, value);
     }
 }
 
-pub fn clamp(saved: &SavedFrame, displays: &[rune::Display]) -> Option<Placement> {
+fn clamp(saved: &SavedFrame, displays: &[rune::Display]) -> Option<Placement> {
     fn shown_top(saved: &SavedFrame, display: &rune::Display) -> i64 {
         let (x, y, width) = (i64::from(saved.x), i64::from(saved.y), i64::from(saved.width));
         let (dx, dy, dw, dh) = (i64::from(display.position.0), i64::from(display.position.1), i64::from(display.size.0), i64::from(display.size.1));
@@ -114,9 +116,8 @@ pub fn clamp(saved: &SavedFrame, displays: &[rune::Display]) -> Option<Placement
         }
         (x + width).min(dx + dw).saturating_sub(x.max(dx)).max(0)
     }
-    let shown = displays.iter().map(|display| shown_top(saved, display)).max()?;
-    let (target, position) = match displays.iter().filter(|display| shown_top(saved, display) >= 120).max_by_key(|display| shown_top(saved, display)) {
-        Some(display) if shown >= 120 => (display, Some((saved.x, saved.y))),
+    let (target, position) = match displays.iter().max_by_key(|display| shown_top(saved, display)) {
+        Some(display) if shown_top(saved, display) >= 120 => (display, Some((saved.x, saved.y))),
         _ => (displays.iter().find(|display| display.primary).or_else(|| displays.first())?, None),
     };
     let scale = if target.scale.is_finite() && target.scale > 0.0 { target.scale } else { 1.0 };
@@ -176,7 +177,7 @@ pub(crate) fn save_current(s: &mut State) {
     s.frame_saved = Some(frame);
 }
 
-pub fn window_title(tab: &str, macos: bool) -> String {
+fn window_title(tab: &str, macos: bool) -> String {
     if tab == "Kelvin" || tab == "New tab" || tab.is_empty() {
         return "Kelvin".to_owned();
     }
