@@ -409,9 +409,11 @@ fn board_and_schematic_reads_are_separate_permissions() {
         script.permissions = Permissions::of(&[Permission::SchematicRead]);
         assert!(error(run(&mut engine, script, Mode::Apply)).contains("board.read"), "{source}");
     }
-    let mut script = Script::agent("kelvin.summary().board.parts");
-    script.permissions = Permissions::of(&[Permission::SchematicRead]);
-    assert_eq!(value(run(&mut engine, script, Mode::Apply)), json!(1));
+    for (permission, seen) in [(Permission::SchematicRead, json!(null)), (Permission::BoardRead, json!(1))] {
+        let mut script = Script::agent("return kelvin.summary().board?.parts ?? null");
+        script.permissions = Permissions::of(&[permission]);
+        assert_eq!(value(run(&mut engine, script, Mode::Apply)), seen, "{permission:?}");
+    }
 }
 
 #[test]
@@ -1136,7 +1138,7 @@ fn a_board_only_plugin_cannot_read_a_schematic_symbol() {
     let symbol = "aaaaaaaa-0000-4000-8000-000000000003";
     let reads = [
         format!("return kelvin.item('{symbol}')"),
-        "return kelvin.summary({of: 'R2'})".to_string(),
+        "return kelvin.summary('R2')".to_string(),
         "return kelvin.find({kind: 'wire'})".to_string(),
         "return kelvin.find({kind: 'symbol'})".to_string(),
         format!("return kelvin.query('item', {{id: '{symbol}'}})"),

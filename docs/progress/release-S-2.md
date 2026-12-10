@@ -17,7 +17,7 @@ Lane task id: `node:delegated-task:command%3Amcp%3Ac622d5d7-aa57-45f6-a204-753fd
 | S4a | Ember | lane started 22:58 | t3/S4a | |
 | S4c | Ember | lane started 22:58 | t3/S4c | |
 | S5a | Ember | lane started 22:58 | t3/S5a | |
-| S5b | Ember | lane started 22:58 | t3/S5b | |
+| S5b | Ember | done; reviewed 00:55, accepted with lead fixes below; next batch | t3/S5b | 1 |
 | S3c | Ember | waits for S3b in a batch; then goes to the S3e lane thread | | |
 | S3d | Ember | waits for S3a | | |
 | S4b | Ember | waits for S4a and S4c | | |
@@ -61,3 +61,11 @@ S3a, the document each host operation can return:
 | `commands`, `help`, `selection`, `plugins`, `mark`, `release`, `rewind` | no design data | none |
 
 ## Open
+
+S5b review (fix at batch 1):
+- `applying` only dims the fields; the package asks for disabled. Make them `inert()` while applying.
+- `footer` match is left unindented inside an `if`; make `applying` a match arm.
+- `refill` repeats `engine_send`'s own synchronous path; drop `dialog_change`.
+- DLG-12: the palette scrim is modal, so a click on the canvas closes a modeless dialog and the finding's trigger cannot happen. The lane's rule lets keys such as Delete act behind the dimmed scrim when nothing has focus. Prove the click in the batch, then drop step 5 and tell the orchestrator.
+
+S4c: lane ended its turn while waiting for the seat (00:00); sent back with an instruction to wait in the turn.
