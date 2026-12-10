@@ -67,7 +67,7 @@ pub fn project_file(arg: &Path) -> Result<PathBuf, String> {
         return Ok(arg.to_path_buf());
     }
     let entries = std::fs::read_dir(arg).map_err(|error| format!("{}: {error}", arg.display()))?;
-    let mut projects: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "kicad_pro")).collect();
+    let mut projects: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| kelvin_engine::vcs::is_project_file(p)).collect();
     projects.sort();
     projects.into_iter().next().ok_or_else(|| format!("{} holds no .kicad_pro file", arg.display()))
 }

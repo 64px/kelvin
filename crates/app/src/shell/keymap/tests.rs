@@ -2,6 +2,20 @@ use super::*;
 use rune::{KeyEvent, Tx};
 
 #[test]
+fn a_saved_kicad_choice_brings_the_users_keys_back_at_start() {
+    let dir = crate::test_ref::scratch("keymap-at-start");
+    std::fs::write(dir.join("user.hotkeys"), "pcbnew.InteractiveRouter.SingleTrack\tQ\t\n").unwrap();
+    let routes_on_q = |keymap: &Keymap| keymap.actions(&key_event("q"), &Tx::default(), Area::Board).contains(&Action::RouteSingleTrack);
+    assert!(!routes_on_q(&Keymap::at_start(Some(&dir))), "nothing saved starts on the keys of Kelvin");
+    save_preset_in(&dir, Preset::KiCad);
+    let start = Keymap::at_start(Some(&dir));
+    assert_eq!(start.preset, Preset::KiCad);
+    assert!(routes_on_q(&start), "the start reads the saved choice and then the user's hotkey file");
+    save_preset_in(&dir, Preset::Kelvin);
+    assert!(!routes_on_q(&Keymap::at_start(Some(&dir))));
+}
+
+#[test]
 fn kicad_key_codes_become_chords() {
     assert_eq!(kicad_chord(MD_CTRL + 'Z' as i32).as_deref(), Some("mod+z"));
     assert_eq!(kicad_chord(MD_ALT + WXK_LEFT).as_deref(), Some("alt+left"));

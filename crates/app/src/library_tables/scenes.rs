@@ -65,7 +65,10 @@ pub fn options(s: &mut State) {
 pub fn nested(s: &mut State) {
     s.open_library_tables(LibraryKind::Symbol);
     s.library_tables_tab(1);
-    let Some(directory) = s.engine.as_ref().and_then(|engine| engine.project.as_ref()).and_then(|project| project.path.parent().map(std::path::Path::to_path_buf)) else { return };
+    let Some(directory) = s.engine.as_ref().and_then(|engine| engine.project.as_ref()).and_then(|project| project.path.parent().map(std::path::Path::to_path_buf)) else {
+        eprintln!("kelvin: scene set-up symbol-libraries-nested: no project is open");
+        return;
+    };
     let inner = LibraryTableRow { nickname: "vendor_parts".into(), library_type: "KiCad".into(), uri: "${KIPRJMOD}/vendor_parts.kicad_sym".into(), description: "Parts from the vendor".into(), ..LibraryTableRow::default() };
     let table = LibraryTable { table_type: LibraryTableType::Symbol, version: Some(7), rows: vec![inner] };
     std::fs::write(directory.join("vendor-sym-table"), table.write()).expect("scene library_tables nested: write vendor-sym-table");

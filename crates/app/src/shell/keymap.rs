@@ -2,7 +2,7 @@ mod dispatch;
 pub mod editor;
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use kelvin_engine::action::hotkey_store::HotkeyStore;
 use kelvin_engine::action::hotkeys_basic::*;
@@ -10,7 +10,14 @@ use kelvin_engine::action::action_manager::FrameType;
 use kelvin_engine::action::{BoundAction, default_bindings, find_action};
 use kelvin_engine::project::user_settings_dir;
 use rune::{KeyPlatform, Keybind};
+use serde_json::{Value, json};
+use super::State;
 use super::tools::edit_keys::Edit;
+use crate::dialogs::session_only;
+use crate::update_notice::{remember_in, section};
+
+const SETTINGS_SECTION: &str = "keymap";
+const PRESET_KEY: &str = "preset";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
@@ -696,6 +703,38 @@ impl Preset {
         match self {
             Preset::Kelvin => "Kelvin keys",
             Preset::KiCad => "KiCad keys",
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Preset::Kelvin => "kelvin",
+            Preset::KiCad => "kicad",
+        }
+    }
+
+    fn from_key(key: &str) -> Preset {
+        if key == Preset::KiCad.key() { Preset::KiCad } else { Preset::Kelvin }
+    }
+}
+
+pub fn session_settings_dir() -> Option<PathBuf> {
+    (!session_only()).then(user_settings_dir).flatten()
+}
+
+fn saved_preset_in(dir: &Path) -> Preset {
+    section(dir, SETTINGS_SECTION).get(PRESET_KEY).and_then(Value::as_str).map_or(Preset::Kelvin, Preset::from_key)
+}
+
+fn save_preset_in(dir: &Path, preset: Preset) {
+    remember_in(dir, SETTINGS_SECTION, PRESET_KEY, json!(preset.key()));
+}
+
+impl State {
+    pub fn use_keymap(&mut self, preset: Preset) {
+        self.keymap = Keymap::new(preset);
+        if let Some(dir) = session_settings_dir() {
+            save_preset_in(&dir, preset);
         }
     }
 }
@@ -1562,6 +1601,10 @@ fn frame_of(area: Area) -> Option<FrameType> {
 impl Keymap {
     pub fn new(preset: Preset) -> Keymap {
         Keymap::in_settings_dir(preset, user_settings_dir().as_deref())
+    }
+
+    pub fn at_start(settings_dir: Option<&Path>) -> Keymap {
+        Keymap::in_settings_dir(settings_dir.map_or(Preset::Kelvin, saved_preset_in), settings_dir)
     }
 
     pub fn in_settings_dir(preset: Preset, settings_dir: Option<&Path>) -> Keymap {
