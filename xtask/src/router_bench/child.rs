@@ -125,14 +125,6 @@ fn lengths(board: &Board, names: Option<&BTreeSet<String>>) -> (f64, usize, BTre
     (total, vias, per_net)
 }
 
-fn copper(board: &Board) -> BTreeMap<String, BoardTrack> {
-    board.tracks.iter().map(|track| (track.uuid().to_string(), track.clone())).collect()
-}
-
-fn changed(before: &BTreeMap<String, BoardTrack>, after: &BTreeMap<String, BoardTrack>) -> usize {
-    before.iter().filter(|(uuid, track)| after.get(*uuid) != Some(*track)).count()
-}
-
 fn open_nets(board: &Board, report: &Value) -> BTreeSet<String> {
     let ids: BTreeSet<&str> = report["unconnected_items"].as_array().into_iter().flatten().flat_map(|item| item["items"].as_array().into_iter().flatten()).filter_map(|item| item["uuid"].as_str()).collect();
     let mut nets = BTreeSet::new();
@@ -235,7 +227,6 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
 
     crate::route_bench::counting(true);
     let mut engine = Engine::open(&trial).map_err(|e| format!("reopen: {e}"))?;
-    let before = copper(engine.design().pcb());
     let waits = Waits {
         timeout: limit,
         cancel_after: match row.scope {
@@ -325,8 +316,9 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     record.phases = report["phases"].clone();
     record.repeat.result_hash = Some(crate::route_bench::result_hash(board));
     record.repeat.file_sha256 = Some(sha256_hex(&std::fs::read(&routed_board).map_err(|e| e.to_string())?));
-    let kept = copper(board);
-    record.existing = Some(Existing { existing_changed: changed(&before, &kept) });
+    let was = Engine::open(&stripped_board).map_err(|e| format!("open the stripped board: {e}"))?;
+    let now = Engine::open(&routed_board).map_err(|e| format!("open the routed board: {e}"))?;
+    record.existing = Some(Existing { existing_changed: score::changed(was.design().pcb(), now.design().pcb()) });
     if let Scope::Nudge { footprint } = row.scope {
         record.nudge = Some(nudge_report(designer_board, board, footprint, routed.seconds)?);
     }
@@ -349,7 +341,7 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
 
 fn nudge_report(designer: &Board, routed: &Board, reference: &str, repair_s: f64) -> Result<Nudge, String> {
     let moved: BTreeSet<String> = designer.footprints.iter().find(|f| f.reference() == reference).ok_or_else(|| format!("the board has no footprint {reference}"))?.pads.iter().map(|pad| designer.nets[pad.net as usize].clone()).collect();
-    let unrelated = |board: &Board| copper(board).into_values().map(|track| (&board.nets[crate::route_bench::track_net(&track) as usize], shape(&track))).filter(|(net, _)| !moved.contains(*net)).map(|(net, shape)| format!("{net} {shape}")).collect::<BTreeSet<String>>();
+    let unrelated = |board: &Board| board.tracks.iter().map(|track| (&board.nets[crate::route_bench::track_net(track) as usize], shape(track))).filter(|(net, _)| !moved.contains(*net)).map(|(net, shape)| format!("{net} {shape}")).collect::<BTreeSet<String>>();
     let before = unrelated(designer);
     let after = unrelated(routed);
     let gone = before.difference(&after).count();

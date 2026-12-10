@@ -37,6 +37,24 @@ pub(super) fn codes(board: &Board, names: &BTreeSet<String>) -> BTreeSet<i32> {
     names.iter().filter_map(|name| board.find_net_by_name(name)).collect()
 }
 
+pub(super) fn changed(before: &Board, after: &Board) -> usize {
+    let codes: BTreeMap<&str, i32> = before.nets.iter().enumerate().map(|(code, name)| (name.as_str(), code as i32)).collect();
+    let now: BTreeMap<_, BoardTrack> = after
+        .tracks
+        .iter()
+        .map(|track| {
+            let code = codes.get(after.nets[track.net() as usize].as_str()).copied().unwrap_or(-1);
+            let mut track = track.clone();
+            match &mut track {
+                BoardTrack::Track(t) => t.net = code,
+                BoardTrack::Via(v) => v.net = code,
+            }
+            (track.uuid(), track)
+        })
+        .collect();
+    before.tracks.iter().filter(|track| now.get(&track.uuid()) != Some(*track)).count()
+}
+
 fn pieces(board: &Board, nets: Option<&BTreeSet<i32>>) -> Vec<Piece> {
     let mut found = Vec::new();
     for track in &board.tracks {
@@ -418,6 +436,17 @@ mod tests {
         assert_eq!(scored["result"]["detour_worst"], json!(1.0));
         drop((designer, result));
         for dir in [designer_dir, result_dir] {
+            std::fs::remove_dir_all(&dir).expect("remove the scratch folder");
+        }
+    }
+
+    #[test]
+    fn only_copper_that_moved_counts_as_changed_when_two_files_number_their_nets_differently() {
+        let (before_dir, before) = board_file("before", "(net 1 \"A\") (net 2 \"B\")", &format!("{}{}", segment_of(1, 1, (0.0, 0.0), (10.0, 0.0)), segment_of(2, 2, (0.0, 5.0), (2.0, 5.0))));
+        let (after_dir, after) = board_file("after", "(net 1 \"B\") (net 2 \"A\")", &format!("{}{}", segment_of(1, 2, (0.0, 0.0), (10.0, 0.0)), segment_of(2, 1, (0.0, 5.0), (3.0, 5.0))));
+        assert_eq!(changed(before.design().pcb(), after.design().pcb()), 1);
+        drop((before, after));
+        for dir in [before_dir, after_dir] {
             std::fs::remove_dir_all(&dir).expect("remove the scratch folder");
         }
     }
