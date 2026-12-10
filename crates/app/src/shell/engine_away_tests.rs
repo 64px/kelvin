@@ -496,17 +496,12 @@ fn a_panic_in_history_poisons_the_engine_and_blocks_saves_to_the_original() {
     let dir = crate::test_ref::scratch("panic-copy");
     let written = rt.state.engine.as_ref().unwrap().save_board_copy(&dir.join("copy.kicad_pcb"), true).unwrap();
     assert!(kelvin_engine::core::Engine::open(&written[0]).is_ok(), "{label}");
+    rt.state.waker = None;
     super::confirm::answer(&mut rt.state, super::confirm::Reply::Yes);
-    let mut healthy = false;
-    for _ in 0..2000 {
-        rt.frame(1.0 / 60.0);
-        if rt.state.engine.as_ref().is_some_and(|engine| engine.poisoned().is_none()) && matches!(rt.state.opening, super::Opening::Ready) {
-            healthy = true;
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(2));
-    }
-    assert!(healthy, "{label}: reload from disk restores a healthy engine");
+    assert!(rt.state.engine.as_ref().is_some_and(|engine| engine.poisoned().is_none()), "{label}: reload from disk restores a healthy engine");
+    editing(&mut rt);
+    rt.state.engine_send(move_call(&rt), super::engine_away::Preview::None, |_| {});
+    settle(&mut rt);
     rt.state.engine.as_mut().unwrap().set_panic_in_undo_for_test(true);
     rt.state.defer_refresh = true;
     assert!(rt.state.send_history_away(false), "{label}");
