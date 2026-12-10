@@ -295,7 +295,7 @@ declare namespace kelvin {
      */
     function setOutline(spec: { rect?: [number, number, number, number]; points?: [number, number][]; width?: number; radius?: number; keep_cutouts?: boolean; allow_cut?: boolean }): { outline_mm: [number, number, number, number]; size_mm: [number, number]; removed: number; deleted: string[]; added: string };
 
-    /** For each point, the filled copper zones that cover it, one entry per net and layer. */
+    /** For each point, the filled copper zones that cover it, one entry per net and layer. Points are [x, y] or {x, y} in whole nanometres. */
     function zonesAt(points: [number, number][]): { net: string; layer: string }[][];
 
     /** The copper zones of a net, one per distinct outline. */

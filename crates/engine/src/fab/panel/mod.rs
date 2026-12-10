@@ -189,6 +189,15 @@ fn checked(sources: &[Source], spec: &Spec) -> Result<u32, FabError> {
             return invalid("mouse bite holes need a drill and a pitch above zero");
         }
     }
+    if spec.bite_drill > mm_to_iu(10.0) || spec.tooling_drill > mm_to_iu(10.0) {
+        return invalid("a drill is at most 10 mm");
+    }
+    if spec.bite_pitch > mm_to_iu(100.0) {
+        return invalid("a bite pitch is at most 100 mm");
+    }
+    if spec.tooling_drill < 0 {
+        return invalid("a tooling drill is not negative");
+    }
     if spec.rails != Rails::None && (spec.rail < mm_to_iu(2.0) || spec.rail > mm_to_iu(50.0)) {
         return invalid("a rail is between 2 and 50 mm wide");
     }
@@ -292,7 +301,7 @@ pub fn plan(sources: &[Source], spec: &Spec) -> Result<Plan, FabError> {
             }
         }
     }
-    let pitch = spec.bite_pitch.max(spec.bite_drill + settings[0].hole_to_hole_min + 50_000);
+    let pitch = spec.bite_pitch.max(spec.bite_drill.saturating_add(settings[0].hole_to_hole_min).saturating_add(50_000));
     if !vscore && pitch != spec.bite_pitch {
         problems.push(Problem { weight: Weight::Warn, text: format!("mouse bite pitch widened to {} mm to keep the board's {} mm between holes", millimetres(pitch.into()), millimetres(settings[0].hole_to_hole_min.into())), at: None });
     }
@@ -348,8 +357,8 @@ fn marks(spec: &Spec, panel: &Box2I, problems: &mut Vec<Problem>) -> (Vec<V2>, V
     }
     let mut tooling = Vec::new();
     if spec.tooling_drill > 0 {
-        if spec.rail < spec.tooling_drill + mm_to_iu(1.0) {
-            problems.push(Problem { weight: Weight::Fail, text: format!("a {} mm tooling hole needs a rail of at least {} mm", millimetres(spec.tooling_drill.into()), millimetres((spec.tooling_drill + mm_to_iu(1.0)).into())), at: None });
+        if spec.rail < spec.tooling_drill.saturating_add(mm_to_iu(1.0)) {
+            problems.push(Problem { weight: Weight::Fail, text: format!("a {} mm tooling hole needs a rail of at least {} mm", millimetres(spec.tooling_drill.into()), millimetres(spec.tooling_drill.saturating_add(mm_to_iu(1.0)).into()), at: None });
         } else {
             tooling = vec![point(start, near), point(end, near), point(start, far), point(end, far)];
         }

@@ -201,8 +201,8 @@ fn a_panel_with_a_huge_drill_is_refused() {
         (Spec { bite_pitch: mm_to_iu(2147.0), ..Spec::default() }, "a bite pitch is at most 100 mm"),
         (Spec { tooling_drill: -1, ..Spec::default() }, "a tooling drill is not negative"),
     ] {
-        let refusal = plan(&sources, &spec).unwrap_err();
-        assert_eq!(refusal.to_string(), text, "{refusal:?}");
+        let refusal = plan(&sources, &spec).err().expect("the spec is refused");
+        assert_eq!(refusal.to_string(), text);
     }
     let usual = plan(&sources, &Spec::default()).expect("the usual spec still plans");
     assert_eq!(usual.placements.len(), 4);
