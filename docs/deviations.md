@@ -824,7 +824,7 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 - Why: a backup that cannot be read back is worse than none, because the first save proceeds as if the user's files were held safely.
 - Test: `a_zip_of_more_than_65535_entries_or_a_name_too_long_is_refused`.
 - Outputs: for every folder that fits, the archive has the same entries and bytes as before; a folder that does not fit is refused with a message that offers saving without a backup.
-- Decided: pending: orchestrator
+- Decided: the orchestrator, 2026-12-10: approved (KiCad also refuses through wxZip; Kelvin no longer truncates; no archive that fits changes).
 
 ### A settings file that does not parse is kept before it is written over
 
