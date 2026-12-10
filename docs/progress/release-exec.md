@@ -15,6 +15,8 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 
 ## Surprises
 
+- **The Windows PC went offline at about 02:30 on 2026-12-10** (Tailscale: offline; LAN ping fails). Fallback until it returns: MacBook seats through `MAC_SEAT=<seat-mac|seat-mac-app|seat-mac-eng> ~/kelvin-build/mac-seat`; scene renders, router timings and Freerouting wait for the PC; v02 pushes to `pcv02` wait. `target-seat-mac` (33 GB of stale copies) wiped, `target-orch` deleted (MacBook was at 14 GB free).
+
 - Freerouting 2.6.0 jar at `~/kelvin-build/freerouting/` and `C:/kelvin-build/freerouting/` (sha256 a2929fe3...); it needs Java 25: portable Temurin 25.0.5.1 at `~/kelvin-build/jdk25/Contents/Home/bin/java` and `C:/kelvin-build/jdk25/bin/java` (no system change). Run Freerouting only on the PC, headless: it is a GUI program.
 
 - For the final benchmark campaign (lead A-1): bench-agent reads its arm skills from the build checkout at run time, so run it from a private build, not the shared mac-seat copy; gates cannot run inside mac-seat's copy (no .git), run the built xtask from the worktree.
@@ -58,6 +60,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 01:5x | O-L 1 | ab714526a | O1, L1 (README change left out) |
 | 2026-12-10 02:0x | U-1 2 | c1e482fb7 | U0a |
 | 2026-12-10 02:1x | R-2 1 | e764dcc7c | R1-S2a, R1-S2b, R1-S2c, R1-S1d; baseline on bc401fa48 (medium, large, xl still running) |
+| 2026-12-10 02:2x | T-C 2 | 7eb945184 | T1b, T1c, T3a, T3b, T3c (verified after the early merge); gate leftovers fixed by the orchestrator in e9694396c |
 
 ## Daily gate passes
 
@@ -104,14 +107,14 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | W4B | W | Ember | L | 5 | todo | | |
 | W5C | W | Ember | M | 5 | todo | | |
 | T1a | T-C | Sonnet | M | 1 | merged | T-C 1 | done/T1a.md |
-| T1b | T-C | Ember | S | 1 | todo | | |
-| T1c | T-C | Ember | S | 1 | todo | | |
-| T3a | T-C | Ember | S | 1 | todo | | |
+| T1b | T-C | Ember | S | 1 | merged | T-C 2 | done/T1b.md |
+| T1c | T-C | Ember | S | 1 | merged | T-C 2 | done/T1c.md |
+| T3a | T-C | Ember | S | 1 | merged | T-C 2 | done/T3a.md |
 | T2a | T-C | Ember | S | 2 | todo | | |
 | T2c | T-C | Ember | M | 2 | todo | | |
-| T3b | T-C | Ember | S | 2 | todo | | |
+| T3b | T-C | Ember | S | 2 | merged | T-C 2 | done/T3b.md |
 | C1 | T-C | Ember | M | 3 | todo | | |
-| T3c | T-C | Ember | S | 3 | todo | | |
+| T3c | T-C | Ember | S | 3 | merged | T-C 2 | done/T3c.md |
 | T4b | T-C | Ember | S | 3 | todo | | |
 | C3 | T-C | Ember | M | 4 | todo | | |
 | C2 | T-C | Ember | L | 5 | todo | | |
