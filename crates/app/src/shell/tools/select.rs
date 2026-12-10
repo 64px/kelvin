@@ -115,7 +115,6 @@ pub struct Select {
     pub lasso: Option<Lasso>,
     pub clarify: Option<clarify::Menu>,
     pub filter: filter::Filters,
-    pub filter_open: bool,
     pub entered: Option<Kiid>,
     pub autostart: Option<super::sheet_draw::Kind>,
     pub cursor: rune::Cursor,

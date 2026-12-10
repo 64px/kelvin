@@ -63,7 +63,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | --- | --- |
 | O-L | woken 2026-12-10 10:2x for O2a (W3A in) |
 | A-1 | A3c, A3d (in), A8c (A9a); A7b (A9b); A6b, A6c, A6f, A7a (A9d) |
-| R-1 | S3d (S3a is in): starts R0e; then R0c after R0e and W3A |
+| R-1 | woken 2026-12-10 11:1x for R0e (S3d in) |
 | T-C | O3a: T2b (also W1B), T3d, T4a (also O2a); W3A: T4b; W3B and W3C: C3, then C2, C4, C5, C6 |
 
 ## Batches merged into v02
@@ -108,6 +108,10 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 09:5x | A-3 1 | 97fc8132a | A6e, A7b, A7c, A6f, A6a, A7a. Level table reviewed and accepted (default project; network, programs, Git writes, Python plugins at all; the project pin only lowers; an unlisted command needs design). Lead fixes: attached sessions refuse file-rewriting Git commands and the project imports; a reconnecting --attach session kept no level after S3f; A7a's text claimed reads in mm. agent-text pin a2a58f32 (4470 / 3851 B). All cheap gates 0 on the merged tree |
 | 2026-12-10 10:1x | W 3 | 61e3af5b9 | W3A docks (lead fixes: board cut at first open, status line over the docks, 3D offset, empty search and net-inspector rows, blank Gerber column, zoom warp beside the sidebar), W1C open from the system and drag and drop. Mac `cargo check` compiled W1C's macOS openURLs code: ok. Deviation approved: quit with a settings dialog open. Renders judged: dock layout good; the renders are Windows layout with the stand-in Mac chrome (Ctrl K; traffic lights drawn over the Menu button, cyan box back), so W owes Mac-layout renders. Checks and Autoroute tab bodies old until W3B. By-hand Mac proofs SHELL-04/06/07 for L2 |
 | 2026-12-10 10:3x | A-2 8 | a49cd691a | A4a (a client's cancel reaches the router; progress, titles, annotations; lead fixes: the router job lived as long as the engine, so max_seconds counted from open and one time-out stopped every later run; a cancel missed a design opened by the same call); A3b follow-up (one name per rail net, no ERC warning from build; duplicate PWR_FLAG and overlapping parts on a second build fixed). agent-text pin e8bd65da (4431 / 3851 B), ok on the merged tree |
+| 2026-12-10 10:5x | R-2 4 | b6a9c0446 | R1-S1b: the search keeps off its own net's copper (StickHub D19-1/D20-1/D21-1 6 of 6, 0 self-crossings; cm5 completion 0.8125 to 0.8029, others equal; existing_changed 0); steps 2 and 5 dropped on measurement (step 5 cost StickHub 3 of 6). R1-S2d step 7: Freerouting 2.6.0 head to head on five boards (docs/progress/release-R-2-router-vs-freerouting.md): Freerouting completes more on every board, Kelvin adds far fewer DRC errors and vias |
+| 2026-12-10 11:0x | A-2 9 | 500732101 | A4b (lead-built): a long `do` returns a job to poll, wait for or stop; a stopped route says what is left; `kelvin mcp` keeps a recovery copy of unsaved work that the next session offers, and creates .history/ in a project it changes, as the app does. agent-text pin d530846f (4388 B), ok on the merged tree. Router fault to R-1: on jetson with copper removed the autorouter's preparation has no stop point and no count (a stop at 20 s landed 40 s later, phase: working) |
+| 2026-12-10 11:1x | S-2 4 | 201c1d1cf | S3d (lead fixes: a failed fab run could delete files it did not write; batches and nested calls cut by the 5 s limit; a stopped DRC kept as the result; single-threaded DRC under plugins), S4c follow-up (S4c complete), schematic bad container or delete id refused, flaky stepped-run test fixed (race in the test, 0 of 20), route_report no_layer test fixed, plugins scratch removed at exit. Orchestrator after the merge: two empty hints in plugins run.rs filled, autosave.rs file budget 10 to 8; all cheap gates 0, agent-text ok. Open: zone.fill, plot and bundle jobs and the router have no Cancel from a plugin; engine and app test_ref scratch not cleaned |
+| 2026-12-10 12:1x | T-C 6 | aac388f8d | T4b: the Selection Filter is a panel at the foot of the right dock, open state per editor, the canvas overlay gone (lead fixes: Alt+F on a hidden dock collapsed the panel; the collapsed line disagreed with All items). Adds 16 B to State (28,944, over the 28,864 limit with W3A's growth; W boxes in batch 4) |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -121,6 +125,7 @@ Since 2026-12-10 07:5x the orchestrator also runs `cargo test --workspace --no-f
 
 | Date | v02 head | check | cheap gates |
 | --- | --- | --- | --- |
+| 2026-12-10 12:07 full suite (seat-app1) | 4c9f37838 (after S-2 4) | engine 2631 passed 0 failed, app 1041 passed 5 failed, cli 72 passed 1 failed, plugins 151, xtask 112, all other crates passed | app: the five W3A failures, fixes pending in W batch 4. cli: jobs stop_on_a_job (A4b) depends on a 3 s wait, nothing routed on a loaded PC; to A-2. Engine clean (route_report fixed by S-2 4) |
 | 2026-12-10 10:31 full suite (seat-eng) | ae8861ead (after W 3) | engine 2620 passed 1 failed, app 1040 passed 5 failed, plugins 146, xtask 112, all other crates passed | app, from W3A (docks): State size over 28,864 B, first_picture canvas slot, two Esc-during-drag lifecycle tests, point_edit polygon drag; to W for batch 4. engine: route_report no_layer, fixed in S-2's pending batch 4. sch_highlight fixed (U-1 4) |
 | 2026-12-10 08:57 full suite (seat-app2) | 1ee04a82c | engine 2608 passed 1 failed, app 1026 passed 1 failed, xtask 111 passed, plugins 141 passed, all other crates passed | engine: route_report_tests no_layer (S4c reads the open design's rules; the test writes .kicad_dru after open), to S-2; app: sch_highlight click-on-nothing, still with U-1. Four failures of the 07:52 run fixed (T-C 5, A-1 4) |
 | 2026-12-10 07:52 full suite (seat-eng) | about ce1b50ef3 | engine 2594 passed, app 1021 passed 3 failed, xtask 108 passed 2 failed, all other crates passed | app: sch_highlight click-on-nothing (U-1, U0d), view_control center-on-zoom (T-C, T3a), symbol_text second click (T-C, T1a); xtask: bench_agent design arm 'kelvin' and stock parts (A-1, A1a/A1b). All sent |
@@ -146,11 +151,11 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | S3e | S-2 | Ember | M | 1 | merged | S-2 2 | done/S3e.md |
 | S3f | S-2 | Ember | M | 1 | merged | S-2 3 | done/S3f.md |
 | S4a | S-2 | Ember | L | 1 | merged | S-2 1 | done/S4a.md |
-| S4c | S-2 | Ember | M | 1 | partial | S-2 3 | done/S4c.md |
+| S4c | S-2 | Ember | M | 1 | merged | S-2 3, 4 | done/S4c.md |
 | S5a | S-2 | Ember | L | 1 | merged | S-2 1 | done/S5a.md |
 | S5b | S-2 | Ember | L | 1 | merged | S-2 1 | done/S5b.md |
 | S3c | S-2 | Ember | M | 2 | merged | S-2 2 | done/S3c.md |
-| S3d | S-2 | Ember | L | 2 | todo | | |
+| S3d | S-2 | Ember | L | 2 | merged | S-2 4 | done/S3d.md |
 | S4b | S-2 | Ember | L | 2 | todo | | |
 | S4d | S-2 | Ember | M | 2 | todo | | |
 | W1A | W | Sonnet | L | 1 | merged | W 1 | done/W1A.md (orchestrator judged 15 mac renders: scope met; three faults sent back, see batch row) |
@@ -175,7 +180,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | T3b | T-C | Ember | S | 2 | merged | T-C 2 | done/T3b.md |
 | C1 | T-C | Ember | M | 3 | merged | T-C 4 | done/C1.md |
 | T3c | T-C | Ember | S | 3 | merged | T-C 2 | done/T3c.md |
-| T4b | T-C | Ember | S | 3 | todo | | |
+| T4b | T-C | Ember | S | 3 | merged | T-C 6 | done/T4b.md |
 | C3 | T-C | Ember | M | 4 | todo | | |
 | C2 | T-C | Ember | L | 5 | todo | | |
 | C6 | T-C | Ember | M | 5 | todo | | |
@@ -257,7 +262,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A8d | A-2 | Ember | S | 4 | merged | A-2 5 | done/A8d.md |
 | A3b | A-2 | Ember | L | 5 | merged | A-2 7 | done/A3b.md |
 | A4a | A-2 | Ember | M | 6 | merged | A-2 8 | done/A4a.md |
-| A4b | A-2 | Sonnet | L | 7 | todo | | |
+| A4b | A-2 | Sonnet | L | 7 | merged | A-2 9 | done/A4b.md |
 | A5 | A-2 | Ember | M | 8 | todo | | |
 | A8c | A-2 | Ember | M | 8 | todo | | |
 | A7c | A-3 | Sonnet | M | 2 | merged | A-3 1 | done/A7c.md |
@@ -287,7 +292,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | R1-S2d | R-2 | Ember | M | 3 | merged | R-2 2 | done/R1-S2d.md |
 | R1-S1a | R-2 | Sonnet | M | 4 | merged | R-2 3 | done/R1-S1a.md |
 | R1-gate | R-2 | Ember | S | 4 | merged | R-2 2 | done/R1-gate.md |
-| R1-S1b | R-2 | Sonnet | M | 5 | todo | | |
+| R1-S1b | R-2 | Sonnet | M | 5 | merged | R-2 4 | done/R1-S1b.md |
 | R1-S1c | R-2 | Sonnet | L | 6 | todo | | |
 | R1-S3a | R-2 | Sonnet | M | 7 | todo | | |
 | R1-S4a | R-2 | Sonnet | L | 7 | todo | | |

@@ -396,3 +396,42 @@ fn a_panel_of_a_removed_plugin_says_so() {
     let said = panel.said.as_ref().and_then(|said| said.failure.as_ref()).expect("the panel says what happened");
     assert_eq!((said.error.as_str(), s.native.plugin("mover").is_none()), ("plugin removed", true));
 }
+
+#[test]
+fn cancel_during_a_long_call_ends_the_run_promptly() {
+    let dir = crate::test_ref::scratch("slow-cancel");
+    let board = dir.join("slow-t.kicad_pcb");
+    std::fs::write(&board, BOARD).unwrap();
+    let plugin = kelvin_plugins::scaffold(&kelvin_plugins::project_plugins(&dir), "mover", None, "", kelvin_plugins::Runtime::Js).unwrap().dir;
+    std::fs::write(plugin.join("index.js"), "kelvin.drc(); return 1").unwrap();
+    let mut s = State::blank();
+    s.install(open::open(&board, s.look(), None).unwrap());
+    s.set_view(crate::shell::View::Board);
+    s.first_frame = true;
+    s.waker = Some(std::sync::Arc::new(|| {}));
+    let mut panel = Panel::of(&s.native, "mover", None);
+    panel.fields[0].text = rune::TextEdit::new("R1");
+    s.native.panel = Some(panel);
+    unsafe { std::env::set_var("KELVIN_SLOW_BOARD", "slow-t.kicad_pcb") };
+    s.run_panel_plugin();
+    let started = std::time::Instant::now();
+    loop {
+        assert!(started.elapsed().as_secs() < 30, "the script never reached an engine call");
+        s.step_plugin();
+        if s.away.is_some() {
+            break;
+        }
+    }
+    let pressed = std::time::Instant::now();
+    s.cancel_plugin_run();
+    assert!(s.native.run.as_ref().is_some_and(|run| run.stopping()), "the panel must say Stopping while the worker is away");
+    while s.native.running() {
+        assert!(pressed.elapsed().as_secs() < 30, "the cancelled run never ended");
+        s.take_engine_back();
+        s.step_plugin();
+    }
+    let elapsed = pressed.elapsed();
+    unsafe { std::env::remove_var("KELVIN_SLOW_BOARD") };
+    assert!(elapsed < std::time::Duration::from_secs(1), "the run ended {elapsed:?} after Cancel");
+    assert!(s.native.panel.as_ref().unwrap().said.as_ref().unwrap().cancelled, "the panel must say Stopped");
+}

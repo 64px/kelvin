@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 use crate::ax::{Format, Out, Syntax};
 use crate::do_keys::{Keys, key_of};
 
+mod long;
 mod plan;
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -106,7 +107,8 @@ struct Request {
     key: Option<String>,
 }
 
-const TAKES: [&str; 10] = ["code", "plan", "plugin", "undo", "checkpoint", "preview", "verify", "save", "accept", "key"];
+pub const LIMIT_SECONDS: u64 = 120;
+const TAKES: [&str; 15] = ["code", "plan", "plugin", "undo", "checkpoint", "preview", "verify", "save", "accept", "key", "limit", "wait", "job", "stop", "discard"];
 
 fn flag(given: &Map<String, Value>, name: &str) -> Result<bool, String> {
     match given.get(name) {
@@ -125,6 +127,10 @@ fn parse(args: &Value) -> Result<Request, String> {
     if !unknown.is_empty() {
         return Err(format!("do has no argument {}; it takes {}", unknown.join(", "), TAKES.join(", ")));
     }
+    if let Some(job) = given.get("job").and_then(Value::as_str) {
+        return Err(format!("do: no job {job} here; a job is polled on the server that ran it"));
+    }
+    long::bounds(given)?;
     let (preview, save) = (flag(given, "preview")?, flag(given, "save")?);
     let named: Vec<&str> = TAKES[..4].iter().copied().filter(|key| given.get(*key).is_some_and(|value| !value.is_null())).collect();
     if named.len() > 1 || (named.is_empty() && !save && !given.get("checkpoint").is_some_and(|name| !name.is_null())) {
@@ -472,6 +478,7 @@ fn stamp_of(report: &Value) -> Stamp {
 pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> Result<Answer, String> {
     let Request { action, checkpoint, preview, verify, save, accept, key } = parse(&args)?;
     if !preview && let Some(answer) = key.as_deref().and_then(|key| keys.repeated(key)) { return Ok(answer); }
+    let limit = args["limit"].as_u64().unwrap_or(LIMIT_SECONDS);
     if let Some(name) = &checkpoint {
         let code = format!("kelvin.checkpoint({})", Value::from(name.as_str()));
         inner(state, "execute", with_json(json!({ "code": code, "preview": false })))?;
@@ -607,6 +614,7 @@ pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> R
         }
     };
     let hints = next_hints(&reply, &verified, applied, save_ok, &action);
+    long::report(&mut reply, limit);
     if let Some(object) = reply.as_object_mut() {
         if !verified.is_empty() {
             object.insert("verify".into(), Value::Object(verified));

@@ -3384,12 +3384,6 @@ fn sheet_tools_flyout_scene(s: &mut State) {
     }
 }
 
-fn sch_selection_filter_scene(s: &mut State) {
-    s.set_view(View::Schematic);
-    s.tools.select.filter_open = true;
-    tools::turn_filter_off(s, &[tools::Row::Symbols, tools::Row::Text]);
-}
-
 fn filter_selection_scene(s: &mut State) {
     let ids: std::collections::HashSet<_> = s.engine.as_ref().and_then(|e| e.design().board.as_ref()).map(|(_, board)| {
         let track = board.tracks.iter().find_map(|item| match item {
