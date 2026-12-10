@@ -11,10 +11,10 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | A2b | Ember | 1 | none | merged into v02 (batch 1) | `t3/a2b` (`b6defdace`), thread `…command%3Amcp%3A66a814e9-…%3Aa2-lane-a2b-1` |
 | A2a | lead | 2 | A1a in v02 | batch 2 handed over | int/A-2, record `done/A2a.md` |
 | A3e | Ember | 2 | A1a in v02 | batch 2 handed over | `t3/a3e` (`705d3b174`), thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3e-1` |
-| A3a | Ember | 3 | A2a | todo | |
-| A3d | Ember | 3 | A2a | todo | |
-| A3f | Ember | 3 | A2a | todo | |
-| A8a | Ember | 3 | A2a | todo | |
+| A3a | Ember | 3 | A2a | lane running | `t3/a3a`, thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3a-1` |
+| A3d | Ember | 3 | A2a | lane running | `t3/a3d`, thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3d-1` |
+| A3f | Ember | 3 | A2a | lane running | `t3/a3f`, thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3f-1` |
+| A8a | Ember | 3 | A2a | starts when A3f is merged (shares `do_tool.rs`, `host.rs`) | |
 | A3c | Ember | 4 | A2b, A3a | todo | |
 | A8b | Ember | 4 | A2a, A8a; needs a deviation ruling on deterministic ids from the orchestrator | todo | |
 | A8d | Ember | 4 | A8a (shares a lane with A6f of A-3 only if convenient) | todo | |
