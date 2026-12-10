@@ -121,6 +121,20 @@ pub fn place(s: &State, point: [f32; 2], size: [f32; 2], viewport: [f64; 2]) -> 
     fallback.unwrap_or([EDGE, EDGE])
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shell::State;
+
+    #[test]
+    fn the_hint_flips_away_from_the_item_at_the_edge() {
+        let label = "the_hint_flips_away_from_the_item_at_the_edge";
+        let s = State::blank();
+        assert_eq!(place(&s, [390.0, 290.0], [120.0, 28.0], [400.0, 300.0]), [250.0, 264.0], "{label}: at the corner the hint takes the free side");
+        assert_eq!(place(&s, [100.0, 100.0], [120.0, 28.0], [400.0, 300.0]), [120.0, 128.0], "{label}: in the open it keeps the near side");
+    }
+}
+
 pub fn view(s: &State) -> Option<El> {
     if matches!(&s.tools.active, Some(Active::Route(r)) if r.hud_shown()) {
         return None;
