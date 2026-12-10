@@ -57,3 +57,6 @@ mod policy_tests;
 
 #[cfg(test)]
 mod tests_agent;
+
+#[cfg(test)]
+mod tests_outline;
