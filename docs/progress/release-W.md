@@ -12,7 +12,7 @@ Resume from this file.
 | W3C | Ember | done; lead fixes | `...W-lane-W3C` | t3/W3C | 2 |
 | W1D | Ember | done; lead fixes | `...W-lane-W1D-1` | t3/W1D | 2 |
 | W1B | Ember | done; lead fixes; macos.rs not compiled on a Mac | `...W-lane-W1B-1` | t3/w1b-native-menu-bar | 2 |
-| W3A | Ember | lane done, never built green (record has the command); next batch | `...W-lane-W3A-1` | t3/W3A | 3 |
+| W3A | Ember | sent back to merge int/W (6d73f45bf) and build green; ruled: keyboard palette/menu picks are instant, `header_of` stub accepted | `...W-lane-W3A-1` | t3/W3A | 3 |
 | W1C | Ember | running | `...W-lane-W1C-1` | t3/W1C | 3 |
 | W3B, W3D | Ember | wait for W3A | | | |
 | W5A | lead (Sonnet) | after W1A, W3A | | | |
@@ -30,3 +30,4 @@ Resume from this file.
 - Batch 3: merge t3/W3A onto int/W, fix its build, run the command in done/W3A.md, rule its two deviations (menu keyboard activation slides; `header_of` stub until W3B/R0c).
 - Proofs that need a Mac window (W1B menu bar, W1D frame and edited dot) go to L2.
 - Run `cargo xtask file-size` and `theme-check` in every batch.
+- Batch 2 sent to the orchestrator at 6d73f45bf (all green on seat-app1). Open there: macos.rs of W1B needs a Mac compile.
