@@ -3,7 +3,7 @@ use rune::{Cursor, El, col, row, text};
 use rune_kit::TextInput;
 
 use super::StartWizard;
-use super::view::{Weight, button, note, panel, radio_mark, section, tick};
+use super::view::{Weight, button, note, panel, radio_mark, section};
 use crate::shell::State;
 use crate::shell::chrome::caps;
 use crate::shell::keymap::Action;

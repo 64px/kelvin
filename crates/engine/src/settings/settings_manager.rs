@@ -6,7 +6,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use super::color_settings::{create_builtin_color_settings, new_color_settings, split_footprint_theme, ColorSettingsFile, COLOR_BUILTIN_CLASSIC, COLOR_BUILTIN_DEFAULT};
-use super::common_settings::new_common_settings;
 use super::json_settings::SettingsLoc;
 
 pub const KICAD_CONFIG_DIR: &str = "kicad";
