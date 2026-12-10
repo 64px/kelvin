@@ -835,10 +835,6 @@ impl Engine {
         }
     }
 
-    pub fn open(path: &Path) -> Result<Engine, OpenError> {
-        Engine::open_early(path, None::<fn(Early<'_>)>).map(|(engine, _)| engine)
-    }
-
     pub fn open_with<T: Send>(path: &Path, early: impl FnOnce(Early<'_>) -> T + Send) -> Result<(Engine, Option<T>), OpenError> {
         Engine::open_early(path, Some(early))
     }

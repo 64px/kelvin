@@ -22,6 +22,10 @@ impl BoardItems {
 }
 
 impl Engine {
+    pub fn open(path: &Path) -> Result<Engine, OpenError> {
+        Engine::open_early(path, None::<fn(Early<'_>)>).map(|(engine, _)| engine)
+    }
+
     pub(super) fn open_early<T: Send>(path: &Path, early: Option<impl FnOnce(Early<'_>) -> T + Send>) -> Result<(Engine, Option<T>), OpenError> {
         crate::trace::mark("engine open: start");
         let mut load_errors = Vec::new();
