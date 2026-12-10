@@ -376,64 +376,64 @@ fn execute_plan(plan: &Plan, root: &Path, runner: &Runner) -> Result<i32, String
         }
         let queue: Arc<Mutex<VecDeque<Expansion>>> = Arc::new(Mutex::new(items));
         std::thread::scope(|scope| {
-        for _ in 0..plan.concurrency {
-            let (queue, total, stopped, log) = (Arc::clone(&queue), Arc::clone(&total), Arc::clone(&stopped), Arc::clone(&log));
-            let ctx_ref = &ctx;
-            scope.spawn(move || loop {
-                if stopped.load(Ordering::Relaxed) {
-                    break;
-                }
-                let expansion = { queue.lock().expect("queue mutex").pop_front() };
-                let Some(expansion) = expansion else { break };
-                let folder = match folder_of(root, &expansion) {
-                    Ok(folder) => folder,
-                    Err(error) => {
-                        log.lock().expect("log mutex").push(format!("{} {} seed {}: {error}", expansion.arm, expansion.family, expansion.seed));
-                        continue;
-                    }
-                };
-                if folder.join("run.json").is_file() {
-                    log.lock().expect("log mutex").push(format!("skip {} {} seed {} repeat {}: run.json exists", expansion.arm, expansion.family, expansion.seed, expansion.repeat));
-                    continue;
-                }
-                {
-                    let spent_now = *total.lock().expect("total mutex");
-                    if spent_now >= plan.total_cap() {
-                        stopped.store(true, Ordering::Relaxed);
-                        let not_started = queue.lock().expect("queue mutex").len() + 1;
-                        log.lock().expect("log mutex").push(format!("stop: spent {spent_now:.2} USD reaches the total cap {:.2} USD; {not_started} runs not started", plan.total_cap()));
+            for _ in 0..plan.concurrency {
+                let (queue, total, stopped, log) = (Arc::clone(&queue), Arc::clone(&total), Arc::clone(&stopped), Arc::clone(&log));
+                let ctx_ref = &ctx;
+                scope.spawn(move || loop {
+                    if stopped.load(Ordering::Relaxed) {
                         break;
                     }
-                }
-                log.lock().expect("log mutex").push(format!("start {} {} seed {} repeat {}", expansion.arm, expansion.family, expansion.seed, expansion.repeat));
-                match runner(&expansion, root, ctx_ref) {
-                    Ok(record) => {
-                        cleanup(&folder, &record, &log);
-                        let cost = record["cost_usd"].as_f64().unwrap_or(0.0);
-                        let total_now = {
-                            let mut spent_now = total.lock().expect("total mutex");
-                            *spent_now += cost;
-                            *spent_now
-                        };
-                        log.lock().expect("log mutex").push(format!("done {} {} seed {} repeat {}: {:.2} USD, total {:.2} USD", expansion.arm, expansion.family, expansion.seed, expansion.repeat, cost, total_now));
-                        if total_now > plan.total_cap() && !queue.lock().expect("queue mutex").is_empty() {
+                    let expansion = { queue.lock().expect("queue mutex").pop_front() };
+                    let Some(expansion) = expansion else { break };
+                    let folder = match folder_of(root, &expansion) {
+                        Ok(folder) => folder,
+                        Err(error) => {
+                            log.lock().expect("log mutex").push(format!("{} {} seed {}: {error}", expansion.arm, expansion.family, expansion.seed));
+                            continue;
+                        }
+                    };
+                    if folder.join("run.json").is_file() {
+                        log.lock().expect("log mutex").push(format!("skip {} {} seed {} repeat {}: run.json exists", expansion.arm, expansion.family, expansion.seed, expansion.repeat));
+                        continue;
+                    }
+                    {
+                        let spent_now = *total.lock().expect("total mutex");
+                        if spent_now >= plan.total_cap() {
                             stopped.store(true, Ordering::Relaxed);
+                            let not_started = queue.lock().expect("queue mutex").len() + 1;
+                            log.lock().expect("log mutex").push(format!("stop: spent {spent_now:.2} USD reaches the total cap {:.2} USD; {not_started} runs not started", plan.total_cap()));
+                            break;
                         }
                     }
-                    Err(error) => {
-                        let record = json!({"arm": expansion.arm, "family": expansion.family, "variant": expansion.variant, "seed": expansion.seed, "repeat": expansion.repeat, "setup_error": true, "error": error, "cost_usd": 0.0, "grade": Value::Null});
-                        let note = match fs::create_dir_all(&folder) {
-                            Ok(()) => match write_json(&folder.join("run.json"), &record) {
-                                Ok(()) => String::new(),
+                    log.lock().expect("log mutex").push(format!("start {} {} seed {} repeat {}", expansion.arm, expansion.family, expansion.seed, expansion.repeat));
+                    match runner(&expansion, root, ctx_ref) {
+                        Ok(record) => {
+                            cleanup(&folder, &record, &log);
+                            let cost = record["cost_usd"].as_f64().unwrap_or(0.0);
+                            let total_now = {
+                                let mut spent_now = total.lock().expect("total mutex");
+                                *spent_now += cost;
+                                *spent_now
+                            };
+                            log.lock().expect("log mutex").push(format!("done {} {} seed {} repeat {}: {:.2} USD, total {:.2} USD", expansion.arm, expansion.family, expansion.seed, expansion.repeat, cost, total_now));
+                            if total_now > plan.total_cap() && !queue.lock().expect("queue mutex").is_empty() {
+                                stopped.store(true, Ordering::Relaxed);
+                            }
+                        }
+                        Err(error) => {
+                            let record = json!({"arm": expansion.arm, "family": expansion.family, "variant": expansion.variant, "seed": expansion.seed, "repeat": expansion.repeat, "setup_error": true, "error": error, "cost_usd": 0.0, "grade": Value::Null});
+                            let note = match fs::create_dir_all(&folder) {
+                                Ok(()) => match write_json(&folder.join("run.json"), &record) {
+                                    Ok(()) => String::new(),
+                                    Err(write_error) => format!(" (could not write run.json: {write_error})"),
+                                },
                                 Err(write_error) => format!(" (could not write run.json: {write_error})"),
-                            },
-                            Err(write_error) => format!(" (could not write run.json: {write_error})"),
-                        };
-                        log.lock().expect("log mutex").push(format!("setup error {} {} seed {}: {error}{note}", expansion.arm, expansion.family, expansion.seed));
+                            };
+                            log.lock().expect("log mutex").push(format!("setup error {} {} seed {}: {error}{note}", expansion.arm, expansion.family, expansion.seed));
+                        }
                     }
-                }
-            });
-        }
+                });
+            }
         });
         remaining += queue.lock().expect("queue mutex").len();
     }
