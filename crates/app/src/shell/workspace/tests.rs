@@ -842,6 +842,7 @@ fn a_press_in_the_3d_half_takes_focus_and_keeps_the_selection() {
     let mut selected = std::sync::Arc::default();
     rt.update(|s: &mut State, _| {
         open_here(s, &file);
+        s.manager.shown = false;
         s.set_view(View::Board);
         super::split::toggle_model(s);
         let part = s.doc.components.iter().find(|component| component.reference == "R1").and_then(|component| component.footprint_id);
