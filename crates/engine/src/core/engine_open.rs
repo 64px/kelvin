@@ -39,39 +39,51 @@ impl Engine {
         }
         let project_file = path.with_extension("kicad_pro");
         let (project, schematic, board) = if project_file.is_file() {
-            let guess = project_file.with_extension("kicad_pcb");
-            let prefetch = std::thread::spawn(move || std::fs::read(&guess).map(|bytes| (guess, bytes)));
-            let project = Project::open(&project_file).map_err(OpenError::Project)?;
-            crate::trace::mark("engine open: project opened");
-            let json = std::fs::read_to_string(&project_file).map_err(|error| OpenError::Io { path: project_file.clone(), error })?;
-            let sheets = sch::project_top_level_sheets(&json, &dir, &project.name);
-            let root = match sheets.is_empty() {
-                true => Some(project_file.with_extension("kicad_sch")).filter(|file| file.is_file()),
-                false => sheets.iter().map(|sheet| dir.join(&sheet.file_name)).find(|file| file.is_file()),
-            };
-            let (schematic, board) = rayon::join(
-                || root.map(|root| load_fixed(&root)),
-                || {
-                    let prefetched = prefetch.join().ok().and_then(Result::ok);
-                    project.board_file.clone().map(|file| load_board(file, prefetched))
-                },
-            );
-            crate::trace::mark("engine open: schematic and board loaded");
-            let schematic = match (schematic, extension.as_str()) {
-                (None, _) => None,
-                (Some(schematic), "kicad_sch") => Some(schematic.map_err(OpenError::Schematic)?),
-                (Some(schematic), _) => schematic.map_err(|error| load_errors.push(error.to_string())).ok(),
-            };
-            let board = match board {
-                Some(Ok(board)) => Some(board),
-                Some(Err(error)) if extension == "kicad_pcb" => return Err(error),
-                Some(Err(error)) => {
-                    load_errors.push(error.to_string());
-                    None
+            match Project::open(&project_file) {
+                Ok(project) => {
+                    let guess = project_file.with_extension("kicad_pcb");
+                    let prefetch = std::thread::spawn(move || std::fs::read(&guess).map(|bytes| (guess, bytes)));
+                    crate::trace::mark("engine open: project opened");
+                    let json = std::fs::read_to_string(&project_file).map_err(|error| OpenError::Io { path: project_file.clone(), error })?;
+                    let sheets = sch::project_top_level_sheets(&json, &dir, &project.name);
+                    let root = match sheets.is_empty() {
+                        true => Some(project_file.with_extension("kicad_sch")).filter(|file| file.is_file()),
+                        false => sheets.iter().map(|sheet| dir.join(&sheet.file_name)).find(|file| file.is_file()),
+                    };
+                    let (schematic, board) = rayon::join(
+                        || root.map(|root| load_fixed(&root)),
+                        || {
+                            let prefetched = prefetch.join().ok().and_then(Result::ok);
+                            project.board_file.clone().map(|file| load_board(file, prefetched))
+                        },
+                    );
+                    crate::trace::mark("engine open: schematic and board loaded");
+                    let schematic = match (schematic, extension.as_str()) {
+                        (None, _) => None,
+                        (Some(schematic), "kicad_sch") => Some(schematic.map_err(OpenError::Schematic)?),
+                        (Some(schematic), _) => schematic.map_err(|error| load_errors.push(error.to_string())).ok(),
+                    };
+                    let board = match board {
+                        Some(Ok(board)) => Some(board),
+                        Some(Err(error)) if extension == "kicad_pcb" => return Err(error),
+                        Some(Err(error)) => {
+                            load_errors.push(error.to_string());
+                            None
+                        }
+                        None => None,
+                    };
+                    (Some(project), schematic, board)
                 }
-                None => None,
-            };
-            (Some(project), schematic, board)
+                Err(error) if project_file_damage(&error, &project_file) => {
+                    load_errors.push(format!("{error}. Kelvin opened the design files without the project; the project file is left as it is."));
+                    match open_without_project(&path, &extension, &mut load_errors) {
+                        Ok((None, None)) => return Err(OpenError::Project(error)),
+                        Ok((schematic, board)) => (None, schematic, board),
+                        Err(error) => return Err(error),
+                    }
+                }
+                Err(error) => return Err(OpenError::Project(error)),
+            }
         } else if !path.is_file() {
             return Err(OpenError::Io { path, error: std::io::Error::from(std::io::ErrorKind::NotFound) });
         } else if extension == "kicad_sch" {
@@ -131,6 +143,9 @@ impl Engine {
         drop(seen);
         crate::trace::mark("engine open: early joined");
         load_errors.extend(library_manager.problems().iter().map(|problem| format!("{}: {}", problem.table.display(), problem.message)));
+        if let Some(project) = &project {
+            load_errors.extend(project.problems.iter().cloned());
+        }
         let (connectivity, stale) = connectivity.unzip();
         let board = board.zip(connectivity).map(|((file, board), connectivity)| (file, board, connectivity));
         let mut design = Design::new(dir, schematic, board, library_manager);
@@ -190,6 +205,41 @@ impl Engine {
         crate::trace::mark("engine open: done");
         Ok((engine, early))
     }
+}
+
+fn project_file_damage(error: &ProjectError, project_file: &Path) -> bool {
+    match error {
+        ProjectError::ProjectFile { path, .. } | ProjectError::Io { path, .. } => path == project_file,
+        ProjectError::LocalSettings { .. } | ProjectError::LibraryTable { .. } => false,
+    }
+}
+
+fn open_without_project(path: &Path, extension: &str, load_errors: &mut Vec<String>) -> Result<(Option<sch::Schematic>, Option<(PathBuf, Board)>), OpenError> {
+    let schematic_file = (extension == "kicad_sch").then(|| path.to_path_buf()).or_else(|| Some(path.with_extension("kicad_sch"))).filter(|file| file.is_file());
+    let board_file = (extension == "kicad_pcb").then(|| path.to_path_buf()).or_else(|| Some(path.with_extension("kicad_pcb"))).filter(|file| file.is_file());
+    let schematic = match schematic_file {
+        Some(file) => match load_fixed(&file) {
+            Ok(loaded) => Some(loaded),
+            Err(error) if extension == "kicad_sch" => return Err(OpenError::Schematic(error)),
+            Err(error) => {
+                load_errors.push(error.to_string());
+                None
+            }
+        },
+        None => None,
+    };
+    let board = match board_file {
+        Some(file) => match load_board(file, None) {
+            Ok(board) => Some(board),
+            Err(error) if extension == "kicad_pcb" => return Err(error),
+            Err(error) => {
+                load_errors.push(error.to_string());
+                None
+            }
+        },
+        None => None,
+    };
+    Ok((schematic, board))
 }
 
 pub(super) fn reload_drawing_sheet(design: &mut Design, project: &mut Project) {
