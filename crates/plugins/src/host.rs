@@ -12,7 +12,7 @@ use crate::logs::LogSink;
 use crate::outputs::{Outputs, Reach};
 use crate::outside;
 use crate::panel;
-use crate::policy::{self, Permission, Permissions};
+use crate::policy::{self, Level, Permission, Permissions};
 use crate::parts;
 use crate::reads::{self, Check, PartKind};
 use crate::reference;
@@ -89,6 +89,18 @@ struct Apply {
     calls: Vec<Call>,
     #[serde(default)]
     preview: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Named {
+    name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Since {
+    since: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -180,9 +192,20 @@ fn no_preview_download(target: &str) -> Failure {
     )
 }
 
+pub(crate) fn plan_hint(name: &str) -> String {
+    let args = policy::operation(name)
+        .and_then(|op| op.args.iter().find(|def| def.required).map(|def| def.name))
+        .map_or_else(|| "{...}".to_owned(), |arg| format!("{{{arg}: ...}}"));
+    format!("run it as a plan step: do {{plan: [{{command: {name:?}, args: {args}}}]}}")
+}
+
 fn no_file_read(op: &policy::Operation, args: &Value, target: &str) -> Result<(), Failure> {
     match policy::read_argument(op, args) {
-        Some(arg) => Err(Failure::new("not allowed in a script", target, format!("`{arg}` names a file, and scripts have no file system"), format!("leave `{arg}` out"))),
+        Some(arg) => {
+            let required = op.args.iter().any(|def| def.name == arg && def.required);
+            let hint = if required { plan_hint(op.name) } else { format!("leave `{arg}` out") };
+            Err(Failure::new("not allowed in a script", target, format!("`{arg}` names a file, and scripts have no file system"), hint))
+        }
         None => Ok(()),
     }
 }
@@ -255,7 +278,7 @@ impl Host<'_> {
             }
             "summary" => {
                 permissions.require_any_read("kelvin.summary")?;
-                facade::summary(self.engine, parse(op, args)?)
+                facade::summary(self.engine, permissions, parse(op, args)?)
             }
             "find" => {
                 permissions.require(facade::find_needs(&args), "kelvin.find")?;
@@ -263,7 +286,7 @@ impl Host<'_> {
             }
             "item" => {
                 permissions.require_any_read("kelvin.item")?;
-                facade::item(self.engine, parse(op, args)?)
+                facade::item(self.engine, permissions, parse(op, args)?)
             }
             "near" => {
                 permissions.require(Permission::BoardRead, "kelvin.near")?;
@@ -280,6 +303,30 @@ impl Host<'_> {
             "measure_coverage" => {
                 permissions.require(Permission::BoardRead, "kelvin.measure.coverage")?;
                 facade::coverage(self.engine, parse(op, facade::lengths("kelvin.measure.coverage", args)?)?)
+            }
+            "lib_find" => {
+                permissions.require_any_read("kelvin.lib.find")?;
+                facade::lib_find(self.engine, parse(op, args)?)
+            }
+            "lib_symbol" => {
+                permissions.require_any_read("kelvin.lib.symbol")?;
+                facade::lib_symbol(self.engine, parse(op, args)?)
+            }
+            "lib_footprint" => {
+                permissions.require_any_read("kelvin.lib.footprint")?;
+                facade::lib_footprint(self.engine, parse(op, args)?)
+            }
+            "lib_pick" => {
+                permissions.require_any_read("kelvin.lib.pick")?;
+                facade::lib_pick(self.engine, parse(op, args)?)
+            }
+            "lib_libraries" => {
+                permissions.require_any_read("kelvin.lib.libraries")?;
+                facade::lib_libraries(self.engine, parse(op, args)?)
+            }
+            "rules" => {
+                permissions.require(Permission::BoardRead, "kelvin.rules")?;
+                facade::rules(self.engine, parse(op, args)?)
             }
             "drc_local" => {
                 permissions.require(Permission::BoardRead, "kelvin.drc.local")?;
@@ -383,6 +430,21 @@ impl Host<'_> {
                 self.state.mark_reports.pop();
                 Ok(Value::Null)
             }
+            "checkpoint" => {
+                permissions.require_any_read("kelvin.checkpoint")?;
+                let Named { name } = parse(op, args)?;
+                self.engine.checkpoint_draft(&mut self.state.draft, &name);
+                Ok(Value::Null)
+            }
+            "changes" => {
+                for (needed, held) in [(Permission::BoardRead, self.engine.design().board.is_some()), (Permission::SchematicRead, self.engine.design().schematic.is_some())] {
+                    if held {
+                        permissions.require(needed, "kelvin.changes")?;
+                    }
+                }
+                let Since { since } = parse(op, args)?;
+                kelvin_engine::ax::changes::since(self.engine, since.as_deref(), Some(&self.state.draft)).map_err(|error| script_failure(error, "kelvin.changes"))
+            }
             "rewind" => {
                 let index = self.mark_index(parse(op, args)?)?;
                 let mark = self.state.marks[index];
@@ -418,17 +480,20 @@ impl Host<'_> {
             self.state.permissions.require(permission, op.name)?;
         }
         if let Some(reason) = op.refusal() {
-            return Err(Failure::new("not allowed in a script", op.name, reason, ""));
+            return Err(Failure::new("not allowed in a script", op.name, reason, &plan_hint(op.name)));
         }
         let given = if query.args.is_null() { json!({}) } else { query.args };
         let args = self.engine.ax().resolve_query(op.name, &given).map_err(|error| script_failure(error, "kelvin.query"))?;
         no_file_read(&op, &args, op.name)?;
+        for permission in reads::query_needs(self.engine, op.name, &args)? {
+            self.state.permissions.require(permission, op.name)?;
+        }
         let value = self.engine.query(op.name, &args).map_err(|error| {
             let cause = error.to_string();
             let hint = argument_hint(&cause, &args).unwrap_or_else(|| usage_hint(op.name));
             Failure::new("query failed", op.name, cause, hint)
         })?;
-        Ok(kelvin_engine::ax::answer(op.name, &args, value))
+        Ok(kelvin_engine::ax::answer(op.name, &args, reads::within(&self.state.permissions, op.name, value)))
     }
 
     fn apply(&mut self, mut apply: Apply) -> Result<Value, Failure> {
@@ -450,12 +515,12 @@ impl Host<'_> {
             let Some(def) = COMMANDS.iter().find(|def| def.name == call.command) else {
                 return Err(match policy::operation(&call.command) {
                     Some(op) if !op.command => Failure::new("not a command", target, "it is a query", format!("use kelvin.query({:?}, {{...}})", op.name)),
-                    Some(op) => Failure::new("not allowed in a script", target, op.refusal().unwrap_or("it works outside the design"), ""),
+                    Some(op) => Failure::new("not allowed in a script", target, op.refusal().unwrap_or("it works outside the design"), &plan_hint(op.name)),
                     None => Failure { target, ..unknown(&call.command, "command") },
                 });
             };
             if let Some(reason) = policy::refusal(def.effects, def.args) {
-                return Err(Failure::new("not allowed in a script", target, reason, ""));
+                return Err(Failure::new("not allowed in a script", target, reason, &plan_hint(def.name)));
             }
         }
         let mut asked_nets = crate::sugar::rewrite(&mut apply.calls);
@@ -465,6 +530,12 @@ impl Host<'_> {
         for (index, call) in calls.iter().enumerate() {
             if let Some(op) = policy::operation(&call.command) {
                 let target = format!("calls[{index}] {}", call.command);
+                let needed = policy::level_for(&op, &call.args);
+                if let Some(level) = self.state.permissions.level()
+                    && !(apply.preview && needed <= Level::Design)
+                {
+                    level.require(needed, &target)?;
+                }
                 no_file_read(&op, &call.args, &target)?;
                 if self.state.for_agent() {
                     outside::worksheet_inside(&op, &call.args, &target)?;
@@ -484,7 +555,12 @@ impl Host<'_> {
             });
             Failure::new("command failed", format!("calls[{}] {}", error.index, error.command), cause, hint)
         })?;
-        if let Err(denied) = crate::sugar::check_nets(self.engine, &apply.calls, &asked_nets, &applied) {
+        let allowed = if apply.preview {
+            self.state.permissions.require_reads(self.engine, "kelvin.apply", &applied.diff)
+        } else {
+            self.state.permissions.require_writes(self.engine, "kelvin.apply", &applied.diff)
+        };
+        if let Err(denied) = allowed.and_then(|()| crate::sugar::check_nets(self.engine, &apply.calls, &asked_nets, &applied)) {
             self.engine.rewind_draft(&mut self.state.draft, mark);
             return Err(denied);
         }
@@ -492,9 +568,6 @@ impl Host<'_> {
         let touched = old.as_ref().and_then(|old| kelvin_engine::ax::touched_box(old, self.engine, &applied.diff));
         if apply.preview {
             self.engine.rewind_draft(&mut self.state.draft, mark);
-        } else if let Err(denied) = self.state.permissions.require_writes(self.engine, "kelvin.apply", &applied.diff) {
-            self.engine.rewind_draft(&mut self.state.draft, mark);
-            return Err(denied);
         }
         if !apply.preview {
             let mut cursor = 0;
@@ -570,6 +643,10 @@ fn argument_hint(cause: &str, args: &Value) -> Option<String> {
     if cause.contains("expected an integer, found") && cause.rsplit("found ").next().is_some_and(|found| found.contains('.')) {
         return Some("kelvin.query and kelvin.apply take lengths and positions in whole nanometres: write mm(117.5) or \"117.5mm\", not 117.5".to_string());
     }
+    if cause.contains("is already on the board at (") {
+        let reference = args.get("reference").and_then(Value::as_str).map(str::to_owned).unwrap_or_else(|| cause.rsplit("argument `reference`: ").next().unwrap_or_default().split(" is already").next().unwrap_or_default().to_string());
+        return Some(format!("kelvin.apply([{{command: \"item.move\", args: {{ids: [{reference:?}], dx: mm(1)}}}}]) moves the part that is there; or place this one with another reference"));
+    }
     if !(cause.contains("is not a UUID") || cause.contains("no item has id")) {
         return None;
     }
@@ -622,5 +699,7 @@ mod tests {
             assert!(declared.iter().any(|known| known == name), "{name}");
         }
         assert_eq!(argument_hint("no net has this name", &json!({ "net": "GND" })), None);
+        let duplicate = argument_hint("argument `reference`: U3 is already on the board at (12, 8.5) mm; item.move moves it, or give another reference", &json!({ "reference": "U3" })).unwrap();
+        assert!(duplicate.contains("item.move") && duplicate.contains("\"U3\""), "{duplicate}");
     }
 }

@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use crate::project::project_file::Viewport2d;
+use crate::project::project_file::{ProjectFile, Viewport2d};
 
 use super::super::CommandError;
 use super::super::args::{ArgDef, ArgKind, Args};
@@ -10,6 +10,17 @@ use super::super::commands::CommandDef;
 use super::super::commit::Commit;
 
 pub const PATH: &str = "board.viewports";
+
+pub fn read_viewports(file: &ProjectFile) -> Value {
+    let mut viewports: Vec<Viewport2d> = Vec::new();
+    for viewport in file.viewports_2d() {
+        if !viewports.iter().any(|existing| existing.name == viewport.name) {
+            viewports.push(viewport);
+        }
+    }
+    viewports.sort_by(|a, b| a.name.cmp(&b.name));
+    Value::Array(viewports.iter().map(|viewport| json!({ "name": viewport.name, "x": viewport.x, "y": viewport.y, "w": viewport.w, "h": viewport.h })).collect())
+}
 
 pub const VIEWPORTS_2D: CommandDef = CommandDef {
     name: "viewports_2d.set",

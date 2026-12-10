@@ -160,6 +160,13 @@ pub fn scene(s: &mut State, state: &str) {
         d.cursor = Some((at, None));
         d.end = at;
     }
+    if state == "started" {
+        s.probe_to(
+            V2::new((centre[0] - 35.0e6) as i32, (centre[1] - 25.0e6) as i32),
+            V2::new((centre[0] + 45.0e6) as i32, (centre[1] + 35.0e6) as i32),
+            false,
+        );
+    }
     if state == "commit" {
         place(s);
     }

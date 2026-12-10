@@ -24,7 +24,7 @@ use crate::sch::symbol::{Symbol, SymbolInstance};
 use crate::sch::text::Text;
 use crate::sch::{std_sort, wires, write_selection};
 
-use super::args::{ArgDef, ArgKind, Args};
+use super::args::{ArgDef, ArgKind, Args, document_arg};
 use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::{Design, DocId, Item};
@@ -47,7 +47,7 @@ const AUTO_ANNOTATE: ArgDef = ArgDef::new(
 pub(super) const CLIPBOARD_COPY: QueryDef = QueryDef {
     name: "clipboard.copy",
     effects: &[],
-    scope: ReadScope::Any,
+    scope: ReadScope::Schematic,
     title: "Copy",
     description: "Returns the text that KiCad's Copy puts on the clipboard for schematic items: the cached library \
                   symbols of the selected symbols, then the items with every member of a selected group. A symbol \
@@ -74,7 +74,7 @@ pub(super) const CLIPBOARD_PASTE: CommandDef = CommandDef {
                   is left out. With `at`, the items move so that the top-left connectable item, else the top-left \
                   item, lands there.",
     args: &[
-        ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it.").required(),
+        ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it; leave it out when the design has one."),
         ArgDef::new("text", ArgKind::Text, "The clipboard text.").required(),
         PAGE,
         ArgDef::new("mode", ArgKind::Text, "The choice of the Paste Special dialog; left out, a plain paste.").values(&["unique", "keep", "remove"]),
@@ -207,13 +207,22 @@ fn clipboard_copy(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
 }
 
 fn clipboard_paste(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    if matches!(commit.design().document(args.text("document"))?, DocId::Footprint(_)) {
+    let (doc, inferred) = document_arg(commit.design(), args)?;
+    let owned;
+    let args = match &inferred {
+        Some(name) => {
+            commit.output(json!({ "document": name.clone() }));
+            owned = args.with_text("document", name);
+            &owned
+        }
+        None => args,
+    };
+    if matches!(doc, DocId::Footprint(_)) {
         return footprint_edit::clipboard::paste(commit, args);
     }
-    if commit.design().document(args.text("document"))? == DocId::Board {
+    if doc == DocId::Board {
         return pcb_clipboard::paste(commit, args);
     }
-    let doc = sch_create::screen_document(commit.design(), args.text("document"))?;
     let current = current_sheet(commit.design(), doc, args.opt_text("page"))?;
     let special = args.opt_text("mode").map(|mode| match mode {
         "keep" => PasteMode::Keep,
@@ -544,10 +553,13 @@ pub(super) fn paste(
 
     let Some((at, anchor)) = placement else { return Ok(renamed) };
     let Some(reference_point) = reference_point(commit.design(), doc, &selection, anchor) else { return Ok(renamed) };
-    let delta = at - reference_point;
+    let delta = V2::new(
+        i32::try_from(i64::from(at.x) - i64::from(reference_point.x)).map_err(|_| CommandError::argument("at", "the move is too large".to_string()))?,
+        i32::try_from(i64::from(at.y) - i64::from(reference_point.y)).map_err(|_| CommandError::argument("at", "the move is too large".to_string()))?,
+    );
     if delta != V2::ZERO {
         for id in moved {
-            commit.modify(doc, id, |item| item.move_by(delta))?;
+            commit.translate(doc, id, delta)?;
         }
     }
     Ok(renamed)

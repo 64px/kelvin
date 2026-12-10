@@ -230,6 +230,8 @@ pub(crate) fn merge(tx: &mut Tx, one: Tx) {
     if one.warp_pointer.is_some() { tx.warp_pointer = one.warp_pointer; }
     tx.keys.extend(one.keys);
     if one.title.is_some() { tx.title = one.title; }
+    if one.document_edited.is_some() { tx.document_edited = one.document_edited; }
+    if one.represented_file.is_some() { tx.represented_file = one.represented_file; }
     if one.announce.is_some() { tx.announce = one.announce; }
     tx.playground.extend(one.playground);
     tx.open_urls.extend(one.open_urls);

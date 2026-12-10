@@ -39,7 +39,7 @@ impl State {
     }
 
     pub fn warp_pointer(&mut self, point: [f32; 2]) {
-        let offset = self.ui.pointer.zip(self.ui.pointer_window).map_or([0.0, crate::shell::frame::BAR_H], |(local, window)| [window[0] - local[0], window[1] - local[1]]);
+        let offset = self.ui.pointer.zip(self.ui.pointer_window).map_or_else(|| crate::shell::frame::canvas_origin(self, self.ui.view.canvas()), |(local, window)| [window[0] - local[0], window[1] - local[1]]);
         let window = [point[0] + offset[0], point[1] + offset[1]];
         self.ui.pointer = Some(point);
         self.ui.pointer_window = Some(window);

@@ -25,7 +25,7 @@ use kelvin_render::{Camera, Emphasis, Handle, Headless, LayerId, LayerStyle, Sce
 use serde::{Deserialize, Serialize};
 
 const DEFAULT_SIZE: u32 = 800;
-const MAX_SIZE: u32 = 1000;
+pub(super) const MAX_SIZE: u32 = 1000;
 const MAX_SAVE_SIZE: u32 = 2400;
 const MARGIN: f64 = 0.15;
 const MIN_SPAN_MM: f64 = 4.0;
@@ -112,6 +112,8 @@ pub struct RenderArgs {
     show: Option<bool>,
     #[serde(default)]
     save_size: Option<u32>,
+    #[serde(default)]
+    pub(super) changes: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -405,6 +407,12 @@ impl BoardDraw {
                             Spots::Ran(report) => (report.clone(), "a new DRC of this frame; violation numbers now follow it".to_owned()),
                             Spots::Numbered(_) | Spots::Empty => continue,
                         };
+                        if let Some(unread) = &report.unread {
+                            if round == 0 {
+                                drawn.push(format!("drc: not checked, {unread}"));
+                            }
+                            continue;
+                        }
                         let shown: Vec<(usize, V2)> = report.spots.iter().enumerate().map(|(k, spot)| (k + 1, spot.at)).filter(|&(_, at)| frame.contains(at)).collect();
                         for &(_, at) in &shown {
                             ring(&mut scene.scene, overlay, &mut added, at, px);

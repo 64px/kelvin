@@ -191,6 +191,7 @@ const MOVE_THEN_BOM: &str = "kelvin.apply('item.move', {ids: ['R1'], dx: mm(1)})
 fn writes_files(s: &mut State, plugin: &std::path::Path) -> PathBuf {
     let manifest = std::fs::read_to_string(plugin.join("kelvin-plugin.toml")).unwrap();
     std::fs::write(plugin.join("kelvin-plugin.toml"), manifest.replace("\"board.write\"]", "\"board.write\", \"files.write\"]")).unwrap();
+    kelvin_plugins::trust(plugin).unwrap();
     let project = plugin.parent().unwrap().parent().unwrap().parent().unwrap().to_path_buf();
     let registry = kelvin_plugins::Registry::new(Some(&project));
     s.native.adopt(super::watch::Found::of(&registry, vec!["mover".into()], Vec::new()));
@@ -232,7 +233,7 @@ fn a_run_the_user_starts_writes_its_files_while_its_change_waits_for_review() {
 fn a_proposal_that_cannot_be_inspected_answers_its_agent() {
     let (mut s, _) = opened("unseen", MOVE);
     let engine = s.engine.as_mut().unwrap();
-    let parked = kelvin_plugins::run(engine, kelvin_plugins::Script::agent(MOVE), kelvin_plugins::Mode::Park).parked.unwrap();
+    let parked = kelvin_plugins::run(engine, kelvin_plugins::Script::agent(MOVE, kelvin_plugins::Permissions::all()), kelvin_plugins::Mode::Park).parked.unwrap();
     let edit = Call { command: "item.move".into(), args: json!({ "ids": ["22222222-2222-2222-2222-222222222222"], "dy": 1_000_000 }) };
     engine.apply_batch(&[edit]).unwrap();
     let (reply, answer) = channel();
@@ -247,6 +248,7 @@ fn tested(s: &mut State, plugin: &std::path::Path, script: &str) -> String {
     let manifest = std::fs::read_to_string(plugin.join("kelvin-plugin.toml")).unwrap();
     std::fs::write(plugin.join("kelvin-plugin.toml"), manifest.replace("\"board.write\"]", "\"board.write\", \"files.write\", \"programs.open\"]")).unwrap();
     std::fs::write(plugin.join("index.js"), script).unwrap();
+    kelvin_plugins::trust(plugin).unwrap();
     let (reply, answer) = channel();
     s.plugin_agent_call(1, "plugin", &json!({ "action": "test", "dir": plugin, "params": { "refs": "R1" } }), reply);
     while !s.native.tests.is_empty() {
@@ -260,6 +262,7 @@ fn tested(s: &mut State, plugin: &std::path::Path, script: &str) -> String {
 fn a_test_an_attached_agent_asks_for_goes_through_the_gate_of_its_runs() {
     let (mut s, plugin) = opened("test-gate", MOVE);
     s.agents.sessions.push((1, "Probe".into(), 0.0));
+    crate::shell::attach::level::allow_every_level(&mut s);
     let said = tested(&mut s, &plugin, "kelvin.export.model({format: 'glb'}); return kelvin.blender.open({model: '3d/t.glb', render: true}).script");
     assert!(said.contains("not allowed for an attached agent"), "{said}");
     let said = tested(&mut s, &plugin, "const r = kelvin.footprint('R1'); kelvin.apply('item.move', {ids: [r.id], dx: mm(1)}); return kelvin.export.ibom().file");
@@ -296,6 +299,7 @@ fn an_attached_agent_names_only_files_of_the_project_and_the_user_names_any() {
     let manifest = std::fs::read_to_string(plugin.join("kelvin-plugin.toml")).unwrap();
     let manifest = manifest.split("[[params]]").next().unwrap().replace("\"board.write\"]", "\"board.write\", \"files.read\"]");
     std::fs::write(plugin.join("kelvin-plugin.toml"), format!("{manifest}[[params]]\nname = \"other\"\nkind = \"file\"\n")).unwrap();
+    kelvin_plugins::trust(&plugin).unwrap();
     let registry = kelvin_plugins::Registry::new(Some(&project));
     s.native.adopt(super::watch::Found::of(&registry, vec!["mover".into()], Vec::new()));
     s.agents.sessions.push((1, "Probe".into(), 0.0));
@@ -362,4 +366,33 @@ fn a_plugin_step_asks_for_no_frame_of_its_own_while_the_engine_is_away() {
         s.step_plugin();
     }
     assert!(s.agents.pending.is_some(), "the run still ends as a proposal");
+}
+
+fn reread(s: &mut State, plugin: &std::path::Path, removed: Vec<String>) {
+    let project = plugin.parent().unwrap().parent().unwrap().parent().unwrap();
+    let registry = kelvin_plugins::Registry::new(Some(project));
+    s.native.adopt(super::watch::Found::of(&registry, Vec::new(), removed));
+}
+
+#[test]
+fn opening_the_panel_of_a_project_plugin_with_no_fields_does_not_run_it() {
+    let (mut s, plugin) = opened("no-auto-run", MOVE);
+    let manifest = std::fs::read_to_string(plugin.join("kelvin-plugin.toml")).unwrap();
+    std::fs::write(plugin.join("kelvin-plugin.toml"), manifest.split("[[params]]").next().unwrap()).unwrap();
+    reread(&mut s, &plugin, Vec::new());
+    s.open_plugin("mover", &mut rune::Tx::default());
+    let panel = s.native.panel.as_ref().expect("the panel is open");
+    assert!(panel.fields.is_empty() && panel.said.is_none() && !s.native.running());
+}
+
+#[test]
+fn a_panel_of_a_removed_plugin_says_so() {
+    let (mut s, plugin) = opened("removed", MOVE);
+    reread(&mut s, &plugin, Vec::new());
+    s.native.panel = Some(Panel::of(&s.native, "mover", None));
+    std::fs::remove_dir_all(&plugin).unwrap();
+    reread(&mut s, &plugin, vec!["mover".into()]);
+    let panel = s.native.panel.as_ref().expect("the panel stays");
+    let said = panel.said.as_ref().and_then(|said| said.failure.as_ref()).expect("the panel says what happened");
+    assert_eq!((said.error.as_str(), s.native.plugin("mover").is_none()), ("plugin removed", true));
 }

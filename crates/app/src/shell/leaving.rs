@@ -59,14 +59,79 @@ pub fn after_the_command(s: &mut State) -> bool {
     true
 }
 
+fn close_settings_dialogs(s: &mut State) -> Option<(&'static str, String)> {
+    if s.pcm.as_ref().is_some_and(|pcm| pcm.progress.as_ref().is_some_and(|progress| !progress.finished)) {
+        return Some(("Kelvin quits when the install is done", "The Plugin and Content Manager is still installing.".into()));
+    }
+    if s.simulator.as_ref().is_some_and(|simulator| simulator.expanded && simulator.running.is_some()) {
+        return Some(("Kelvin quits when the simulation is done", "The simulator is still running.".into()));
+    }
+    if let Some(unanswered) = ask_about_dialog_edits(s) {
+        return Some(("Answer the question, then quit again", unanswered.into()));
+    }
+    if s.start_wizard.is_some() { s.start_wizard_cancel(); }
+    s.setup = None;
+    s.manager.prompt = None;
+    if s.fields_table.is_some() { s.close_fields_table(); }
+    if s.pin_table.is_some() { s.close_pin_table(); }
+    if s.symbol_checker.is_some() { s.close_symbol_checker(); }
+    if s.lib_properties.is_some() { s.close_lib_properties(); }
+    if s.pad_table.is_some() { s.close_pad_table(); }
+    if s.fp_fields.is_some() { s.close_fp_fields(); }
+    if s.lib_links.is_some() { s.close_lib_links(); }
+    if s.lib_fields.is_some() { s.close_lib_fields(); }
+    if s.simulator.as_ref().is_some_and(|simulator| simulator.expanded) { s.close_simulator(); }
+    if s.board_statistics.is_some() { s.close_board_statistics(); }
+    if s.embedded_files.is_some() { s.close_embedded_files(); }
+    if s.database_settings.is_some() { s.close_database_settings(); }
+    if s.syntax_help.is_some() { s.close_syntax_help(); }
+    if s.image_converter.is_some() { s.close_image_converter(); }
+    if s.remote_symbols.is_some() { s.close_remote_symbols(); }
+    if s.check_job.is_some() { s.check_job_close(); }
+    if s.render_job.is_some() { s.render_job_close(); }
+    if s.job_settings.is_some() { s.job_settings_close(); }
+    if s.destination_dialog.is_some() { s.destination_close(); }
+    if s.preferences.is_some() { s.close_preferences(); }
+    if s.library_tables.is_some() { s.close_library_tables(); }
+    if s.configure_paths.is_some() { s.close_configure_paths(); }
+    s.edit_advanced_config = None;
+    if s.bom_dialog.is_some() { s.close_bom_dialog(); }
+    if s.sim_model_dialog.is_some() { s.close_sim_model_dialog(); }
+    if s.footprint_viewer.is_some() { s.fpv_close(); }
+    if s.symbol_viewer.is_some() { s.sv_close(); }
+    if s.viewer3d.export_dialog.is_some() { s.close_export_dialog(); }
+    if s.viewer3d.models_panel.is_some() { s.close_footprint_models(); }
+    None
+}
+
+fn ask_about_dialog_edits(s: &mut State) -> Option<&'static str> {
+    if s.rule_editor.is_some() {
+        s.close_rule_editor();
+        if s.rule_editor.is_some() { s.close_rule_editor(); }
+        if s.rule_editor.is_some() { return Some("The rule editor has unsaved changes."); }
+    }
+    if s.pcm.is_some() {
+        s.close_pcm();
+        if s.pcm.is_some() { return Some("The Plugin and Content Manager has changes that are not applied."); }
+    }
+    if s.assign.is_some() {
+        s.fp_close();
+        if s.assign.is_some() { return Some("Footprint assignment has changes that are not saved."); }
+    }
+    None
+}
+
 fn ask(s: &mut State) {
     if a_command_is_not_done(s) {
         s.leaving.after_command = true;
         return;
     }
-    if a_dialog_is_open(s) {
+    if s.confirm.is_open() {
+        return;
+    }
+    if let Some((title, detail)) = close_settings_dialogs(s) {
         bell::ring();
-        s.toast("Close the open dialog first, then quit", "Kelvin is still open.", false);
+        s.toast(title, detail, false);
         return;
     }
     if let Some(running) = s.palette.exports.first() {
@@ -85,6 +150,8 @@ fn ask(s: &mut State) {
 }
 
 pub fn left(s: &mut State, _: &mut Tx) {
+    super::frame::save_current(s);
+    s.shutdown_plugin_processes();
     if s.away.is_some() {
         s.waker = None;
         s.take_engine_back();
@@ -93,6 +160,7 @@ pub fn left(s: &mut State, _: &mut Tx) {
     super::palette::form_export::finish(s);
     s.finish_saving();
     let keep = s.unsaved_work() && !s.leaving.discarded;
+    s.write_view_settings();
     s.close_autosave(keep);
     crate::project_manager::release(s, keep);
     super::workspace::left(s);
@@ -119,19 +187,27 @@ impl State {
     }
 
     pub(crate) fn before_dropping_the_project(&mut self, doing: &'static str, save: impl FnOnce(&mut State) -> bool + 'static, then: impl FnOnce(&mut State) + 'static) {
+        self.ask_to_save(doing, save, move |s| {
+            s.forget_work_beside_the_frame();
+            s.write_view_settings();
+            s.close_autosave(false);
+            then(s);
+        });
+    }
+
+    pub(crate) fn before_quitting_the_tab(&mut self, then: impl FnOnce(&mut State) + 'static) {
+        self.ask_to_save("closing", |s| s.save_now() && !s.unsaved_work(), then);
+    }
+
+    fn ask_to_save(&mut self, doing: &'static str, save: impl FnOnce(&mut State) -> bool + 'static, leave: impl FnOnce(&mut State) + 'static) {
         if self.waits_for_the_backup() {
-            self.after_the_backup("Backup running", "Kelvin goes on as soon as its backup of the project as it was is ready.", move |s| s.before_dropping_the_project(doing, save, then));
+            self.after_the_backup("Backup running", "Kelvin goes on as soon as its backup of the project as it was is ready.", move |s| s.ask_to_save(doing, save, leave));
             return;
         }
         self.finish_saving();
         if self.symbol_editor.schematic_symbol.is_some() && self.symbol_editor.edited {
-            return self.can_close_symbol_from_schematic(move |s| s.before_dropping_the_project(doing, save, then));
+            return self.can_close_symbol_from_schematic(move |s| s.ask_to_save(doing, save, leave));
         }
-        let leave = move |s: &mut State| {
-            s.forget_work_beside_the_frame();
-            s.close_autosave(false);
-            then(s);
-        };
         if !self.unsaved_work() {
             return leave(self);
         }
@@ -256,23 +332,70 @@ mod tests {
 
 
     #[test]
-    fn a_quit_while_a_dialog_is_open_is_refused_with_the_bell_as_kicad_does() {
+    fn quitting_with_a_dialog_open_closes_it_and_asks_about_the_work() {
         let mut s = State::blank();
-        let quits = Rc::new(Cell::new(0));
-        let counted = quits.clone();
-        s.leaving.quit = Some(Rc::new(move || counted.set(counted.get() + 1)));
-        assert!(!holds(&s), "nothing keeps a project without edits and dialogs");
+        let quits = counted(&mut s);
         s.open_preferences();
-        assert!(holds(&s), "an open dialog holds the quit");
-        let rung = bell::RUNG.get();
         asked(&mut s, &mut Tx::default());
-        assert_eq!((quits.get(), bell::RUNG.get() - rung, s.preferences.is_some()), (0, 1, true));
-        s.preferences = None;
-        confirm::display_error_message(&mut s, "A message", "");
+        assert!(s.preferences.is_none(), "the dialog closes as cancelled");
+        assert_eq!(quits.get(), 1, "a clean project quits");
+        let (directory, mut s) = board_copy("rv-quit-dialog");
+        retitle(&mut s);
+        let quits = counted(&mut s);
+        s.open_preferences();
         asked(&mut s, &mut Tx::default());
-        assert_eq!((quits.get(), bell::RUNG.get() - rung), (0, 2));
-        s.confirm = Default::default();
-        asked(&mut s, &mut Tx::default());
-        assert_eq!((quits.get(), bell::RUNG.get() - rung), (1, 2));
+        assert!(s.preferences.is_none(), "the dialog closes as cancelled");
+        assert!(s.confirm.is_open(), "the unsaved-work question follows");
+        assert_eq!(quits.get(), 0, "the question decides");
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn a_lingering_plugin_process_is_gone_after_the_window_is_left() {
+        let (directory, mut s) = board_copy("window-plugin-left");
+        s.waker = Some(std::sync::Arc::new(|| {}));
+        s.ui.common.api_enable_server = false;
+        let folder = directory.join("window");
+        std::fs::create_dir_all(&folder).unwrap();
+        let (script_name, script) = if cfg!(windows) {
+            ("runner.cmd", "@echo off\r\npowershell -NoProfile -Command \"$d='%~dp0'; [IO.File]::WriteAllText($d+'pid.txt', [string][Diagnostics.Process]::GetCurrentProcess().Id); [Console]::Error.WriteLine('KELVIN-PLUGIN-RETURNED'); Start-Sleep 3600\"\r\n")
+        } else {
+            ("runner.sh", "#!/bin/sh\necho $$ > \"$(dirname \"$0\")/pid.txt\"\necho KELVIN-PLUGIN-RETURNED >&2\nsleep 3600\n")
+        };
+        let script_path = folder.join(script_name);
+        std::fs::write(&script_path, script).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&script_path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        s.ui.common.api_interpreter_path = script_path.to_string_lossy().into_owned();
+        s.plugins.entries = vec![crate::shell::plugin_runner::Entry { index: 0, name: "Window plugin".to_owned(), category: String::new(), class_name: String::new(), description: String::new(), path: String::new(), show_toolbar_button: false }];
+        s.run_plugin(0);
+        let started = std::time::Instant::now();
+        while s.plugin_runs() && started.elapsed() < std::time::Duration::from_secs(5) {
+            s.take_plugin_run();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(!s.plugin_runs(), "the run finishes at the marker");
+        assert!(!s.plugins.lingering.is_empty(), "the process is lingering");
+        let pid: u32 = std::fs::read_to_string(folder.join("pid.txt")).expect("the process wrote its pid").trim().parse().expect("the pid is a number");
+        left(&mut s, &mut Tx::default());
+        let alive = |pid: u32| -> bool {
+            #[cfg(unix)]
+            {
+                std::process::Command::new("kill").args(["-0", &pid.to_string()]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|status| status.success())
+            }
+            #[cfg(windows)]
+            {
+                std::process::Command::new("tasklist").args(["/FI", &format!("PID eq {pid}"), "/NH"]).output().is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains(&pid.to_string()))
+            }
+        };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while std::time::Instant::now() < deadline && alive(pid) {
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        assert!(!alive(pid), "the lingering process ended when the window was left");
+        let _ = std::fs::remove_dir_all(&directory);
     }
 }

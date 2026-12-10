@@ -19,12 +19,23 @@ impl State {
     }
 
     pub fn dropped_file(&mut self, file: &std::path::Path) {
+        if file.is_dir()
+            && let super::os_open::OsOpen::Open(project) = super::os_open::classify(file) {
+            crate::project_manager::open(self, &project, false);
+            return;
+        }
         let Some(extension) = file.extension().and_then(|extension| extension.to_str()) else {
-            self.toast_cannot_use(file);
+            if file.is_dir() {
+                super::os_open::toast_no_project(self, file);
+            } else {
+                self.toast_cannot_use(file);
+            }
             return;
         };
         match (self.ui.view, extension) {
-            (View::Board, "kicad_pcb") => self.append_board_file(file),
+            (_, "kicad_pro") => crate::project_manager::open(self, file, false),
+            (_, "kicad_pcb" | "kicad_sch") if self.engine.is_none() => crate::project_manager::open(self, file, false),
+            (View::Board, "kicad_pcb") => self.ask_open_or_append_board(file),
             (View::Board | View::Footprint | View::Schematic | View::Symbol, "dxf" | "svg") => self.drop_graphics_file(file),
             (View::Footprint, "pretty") => {
                 self.dropped_footprint_library(file);
@@ -35,6 +46,18 @@ impl State {
             (View::Symbol, "kicad_sym") => self.drop_form_file("symbol_library.add", "path", file),
             _ => self.toast_cannot_use(file),
         }
+    }
+
+    fn ask_open_or_append_board(&mut self, file: &std::path::Path) {
+        let path = file.to_path_buf();
+        let name = file.file_name().map_or_else(|| file.display().to_string(), |name| name.to_string_lossy().into_owned());
+        super::confirm::show(self, super::confirm::Dialog::new("Open board file", &format!("Open {name} or add it to this board?"), move |s, answer| {
+            match answer.reply {
+                super::confirm::Reply::Ok => crate::project_manager::open(s, &path, false),
+                super::confirm::Reply::Yes => s.append_board_file(&path),
+                _ => {}
+            }
+        }).icon(super::confirm::Icon::Question).buttons(&[(super::confirm::Reply::Ok, "Open"), (super::confirm::Reply::Yes, "Append"), (super::confirm::Reply::Cancel, "Cancel")], Some(super::confirm::Reply::Ok)));
     }
 
     fn toast_cannot_use(&mut self, file: &std::path::Path) {
@@ -110,16 +133,24 @@ const SCENE_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="30mm"
 </svg>
 "##;
 
+fn scene_file(name: &str, svg: &str) -> Option<std::path::PathBuf> {
+    let dir = std::env::temp_dir().join("kelvin-scene-import");
+    std::fs::create_dir_all(&dir).ok()?;
+    let file = dir.join(name);
+    std::fs::write(&file, svg).ok()?;
+    Some(file)
+}
+
 pub fn scene(s: &mut State, state: &str) {
     s.set_view(View::Schematic);
-    let Some(dir) = s.engine.as_ref().map(|engine| engine.design().dir.clone()) else { return };
-    let file = dir.join("logo.svg");
-    if std::fs::write(&file, SCENE_SVG).is_err() {
+    let Some(file) = scene_file("logo.svg", SCENE_SVG) else {
+        eprintln!("kelvin: scene set-up sheet-import-graphics-{state}: cannot write the scene SVG");
         return;
-    }
+    };
+    let file = file.to_string_lossy().into_owned();
     s.run(crate::shell::keymap::Action::ImportSheetGraphics);
     if let Some(form) = s.palette.form.as_mut() {
-        form.fill("file", "logo.svg");
+        form.fill("file", &file);
         if state != "follow" {
             form.choose("placement", "position");
             form.fill("x", "50");
@@ -130,6 +161,7 @@ pub fn scene(s: &mut State, state: &str) {
     if state == "follow" {
         super::palette::form::apply(s);
         tools::sheet_cursor(s, kelvin_engine::geom::V2::new(1_200_000, 700_000));
+        s.probe_to(kelvin_engine::geom::V2::new(1_000_000, 500_000), kelvin_engine::geom::V2::new(1_450_000, 950_000), false);
     }
     if state == "placed" {
         super::palette::form::apply(s);
@@ -137,17 +169,24 @@ pub fn scene(s: &mut State, state: &str) {
     }
 }
 
+const SCENE_SYMBOL_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="6mm" height="4mm" viewBox="0 0 6 4">
+  <rect x="0.3" y="0.3" width="5.4" height="3.4" fill="none" stroke="#000000" stroke-width="0.2"/>
+  <circle cx="3" cy="2" r="0.8" fill="none" stroke="#000000" stroke-width="0.2"/>
+</svg>
+"##;
+
 pub fn symbol_scene(s: &mut State, follow: bool) {
     s.show_symbol_editor();
     s.open_library_symbol("Device:R".into(), true);
-    let Some(dir) = s.engine.as_ref().map(|engine| engine.design().dir.clone()) else { return };
-    if std::fs::write(dir.join("logo.svg"), SCENE_SVG).is_err() {
+    let Some(file) = scene_file("symbol-mark.svg", SCENE_SYMBOL_SVG) else {
+        eprintln!("kelvin: scene set-up symbol-import-graphics: cannot write the scene SVG");
         return;
-    }
+    };
+    let file = file.to_string_lossy().into_owned();
     s.ui.pointer = Some([760.0, 360.0]);
     s.run(crate::shell::keymap::Action::ImportSheetGraphics);
     if let Some(form) = s.palette.form.as_mut() {
-        form.fill("file", "logo.svg");
+        form.fill("file", &file);
     }
     super::palette::form::check(s);
     if follow {
@@ -158,4 +197,24 @@ pub fn symbol_scene(s: &mut State, follow: bool) {
 
 pub fn is_sheet_import(command: &str) -> bool {
     matches!(command, "graphics.import" | "lib_graphics.import")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_dropped_board_on_an_open_board_asks_before_merging() {
+        let (directory, mut s) = crate::shell::plot_board_tests::board_copy("w1c-drop-board");
+        let board = s.engine.as_ref().unwrap().design().board.as_ref().map(|(file, _)| file.clone());
+        assert!(board.is_some(), "the copied project has a board open");
+        let other = directory.join("other.kicad_pcb");
+        s.dropped_files(&[other]);
+        assert!(s.confirm.is_open(), "dropping a board on an open board asks first");
+        assert_eq!(s.engine.as_ref().unwrap().design().board.as_ref().map(|(file, _)| file.clone()), board, "nothing merges before the answer");
+        super::super::confirm::answer(&mut s, super::super::confirm::Reply::Cancel);
+        assert!(!s.confirm.is_open());
+        assert_eq!(s.engine.as_ref().unwrap().design().board.as_ref().map(|(file, _)| file.clone()), board, "cancel leaves the board unchanged");
+        let _ = std::fs::remove_dir_all(directory);
+    }
 }

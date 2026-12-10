@@ -6,7 +6,7 @@ use kelvin_engine::libeval::units::EdaUnits;
 use kelvin_engine::pcb::drc::describe::{item_description, item_map};
 use serde_json::json;
 
-use crate::dialogs::{Button, Control, Dialog, Values, no_check, no_close, title_key, unchanged};
+use crate::dialogs::{Button, Control, Dialog, Values, no_check, no_close, title_key, unchanged, subject_line};
 use crate::shell::State;
 use crate::shell::model::Units;
 use crate::shell::palette::form::Form;
@@ -58,6 +58,8 @@ fn load(s: &State, form: &mut Form) {
     let board = engine.design().pcb();
     let id = form.ids.first().and_then(|id| Kiid::parse(id));
     let Some(group) = board.groups.iter().find(|group| Some(group.uuid) == id) else { return };
+    let items = format!("{} item{}", group.members.len(), if group.members.len() == 1 { "" } else { "s" });
+    form.subject = subject_line([if group.name.is_empty() { "Unnamed group" } else { &group.name }, &items]);
     form.fill("name", &group.name);
     form.fill("library_link", group.lib_id.as_deref().unwrap_or_default());
     form.toggle("locked", group.locked);

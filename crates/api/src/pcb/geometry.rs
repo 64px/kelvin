@@ -26,7 +26,7 @@ use crate::server::{bad_request, status, unhandled};
 use crate::utils::{pack_box2, pack_poly_line, unpack_vector2};
 
 pub(super) fn with_expr_board<R>(engine: &Engine, look: impl FnOnce(&ExprBoard, &BoardDesignSettings) -> R) -> Result<R, ApiResponseStatus> {
-    let (_, board) = board(engine);
+    let (_, board) = board(engine)?;
     let file = engine.project.as_ref().map(|project| &project.file);
     let settings = BoardDesignSettings::load(file, board);
     let net_settings = NetSettings::load(file, &board.legacy);
@@ -60,7 +60,7 @@ impl PcbHandler {
         if Self::validate_item_header_document(engine, request.header.as_ref()).is_err() {
             return Err(unhandled());
         }
-        let position = unpack_vector2(request.position.as_ref());
+        let position = unpack_vector2(request.position.as_ref(), "position")?;
         let accuracy = request.tolerance;
         let hit = with_expr_board(engine, |expr, _| {
             let board = expr.board;

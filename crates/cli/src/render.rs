@@ -14,7 +14,7 @@ use crate::mcp::ToolOutput;
 const SCH_IU_PER_MM: f64 = 10_000.0;
 const PCB_IU_PER_MM: f64 = 1_000_000.0;
 const FIT_PIXELS: f64 = 1600.0;
-const MAX_PIXELS: f64 = 8192.0;
+const MAX_PIXELS: f64 = kelvin_render::MAX_PICTURE_SIDE as f64;
 
 pub const DESCRIPTION: &str = "Draws one schematic sheet or the board as a PNG in KiCad's default colours and returns the picture with the sheet, the region, and the size.";
 

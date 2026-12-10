@@ -97,6 +97,12 @@ pub(crate) fn kelvin_name(op: &str) -> &'static str {
         "measure_neck" => "kelvin.measure.neck",
         "measure_coverage" => "kelvin.measure.coverage",
         "drc_local" => "kelvin.drc.local",
+        "lib_find" => "kelvin.lib.find",
+        "lib_symbol" => "kelvin.lib.symbol",
+        "lib_footprint" => "kelvin.lib.footprint",
+        "lib_pick" => "kelvin.lib.pick",
+        "lib_libraries" => "kelvin.lib.libraries",
+        "rules" => "kelvin.rules",
         "stitch_plan" => "kelvin.board.stitchPlan",
         "pours" => "kelvin.board.pours",
         "export_fab" => "kelvin.export.fab",
@@ -122,6 +128,26 @@ pub(crate) fn kelvin_name(op: &str) -> &'static str {
 }
 
 pub(crate) fn signature_of(name: &str) -> Option<String> {
+    if name.contains('.')
+        && let Some(doc) = docs().iter().find(|doc| doc.name == name)
+        && let Some(at) = doc.about.find("function ")
+        && let Some(open) = doc.about[at..].find('(')
+    {
+        let decl = &doc.about[at + open..];
+        let mut depth = 0i32;
+        for (index, ch) in decl.char_indices() {
+            match ch {
+                '(' | '{' | '[' => depth += 1,
+                ')' | '}' | ']' => {
+                    depth -= 1;
+                    if depth == 0 && ch == ')' {
+                        return Some(format!("{name}{}", &decl[..=index]));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
     let segment = name.rsplit('.').next()?;
     if segment.is_empty() {
         return None;
@@ -273,7 +299,7 @@ fn type_name(def: &ArgDef) -> String {
         ArgKind::Ids => "id[]",
         ArgKind::Text => "string",
         ArgKind::Texts => "string[]",
-        ArgKind::Integer => "int",
+        ArgKind::Integer | ArgKind::Length => "int",
         ArgKind::Number => "number",
         ArgKind::Box => "[x1,y1,x2,y2]",
         ArgKind::Json => "json",
@@ -355,7 +381,7 @@ mod tests {
                 }
             }
         }
-        wanted.retain(|name| name != "kelvin.board" && name != "kelvin.shape");
+        wanted.retain(|name| name != "kelvin.board" && name != "kelvin.shape" && name != "kelvin.lib");
         wanted.sort();
         let docs = docs();
         let mut named: Vec<String> = docs.iter().map(|doc| doc.name.clone()).filter(|name| name.starts_with("kelvin.")).collect();
@@ -376,5 +402,24 @@ mod tests {
         for global in ["params", "mm", "mil", "toMm", "toMil", "Place", "Row", "Net"] {
             about(global);
         }
+    }
+
+    #[test]
+    fn every_call_a_recipe_names_exists() {
+        let recipes = include_str!("../../engine/src/ax/recipes.tsv");
+        let docs = docs();
+        let mut known: Vec<String> = docs.iter().map(|doc| doc.name.clone()).collect();
+        known.extend(kelvin_engine::ax::engine_docs().iter().map(|doc| doc.name.clone()));
+        known.extend(["do", "render", "search", "save", "undo", "open", "find", "query", "check", "summary", "edit", "kelvin", "kelvin.lib", "kelvin.board", "kelvin.measure", "kelvin.export", "kelvin.parts", "kelvin.panel", "kelvin.shape", "kelvin.blender", "kelvin.drc"].into_iter().map(str::to_owned));
+        for line in recipes.lines() {
+            let calls = line.split('\t').nth(2).unwrap_or_default();
+            for call in calls.split(';') {
+                let call = call.trim();
+                let name = call.split([' ', '{', '(']).next().unwrap_or_default();
+                assert!(known.iter().any(|held| held == name), "recipe names {call:?} in {line:?}");
+            }
+        }
+        assert!(docs.iter().any(|doc| doc.name == "kelvin.lib.find" && doc.about.contains("function find(")), "the lib.find typed block");
+        assert!(docs.iter().any(|doc| doc.name == "kelvin.rules" && doc.about.contains("function rules()")), "the rules typed block");
     }
 }

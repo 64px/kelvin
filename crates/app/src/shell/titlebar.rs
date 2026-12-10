@@ -2,11 +2,11 @@ use rune::{Color, Cursor, Cx, El, el, icon, row, text};
 
 use super::chrome::icon_button;
 use super::frame::{BAR_H, Frame};
-use super::keymap::Action;
+use super::keymap::{Action, alt_name};
 use super::model::Severity;
 use super::open::Opening;
 use super::{State, View, agent, checks, hud, icons, project_menu, workspace};
-use crate::theme::{Colors, motion, radius, size, space, text as ty};
+use crate::theme::{Colors, motion, radius, size, space, step, text as ty};
 
 const ITEM_Y: f32 = (BAR_H - space::ROW_H) / 2.0;
 const GAP: f32 = 8.0;
@@ -25,8 +25,14 @@ pub fn leading(cx: &Cx<State>) -> f32 {
     cx.chrome_insets().leading
 }
 
+const MENU_UNMEASURED: f32 = 76.0;
+
+fn menu_w(cx: &Cx<State>) -> f32 {
+    cx.layout_size(super::palette::menubar::BUTTON).map_or(MENU_UNMEASURED, |[w, _]| w)
+}
+
 fn lead_start(cx: &Cx<State>) -> f32 {
-    if cfg!(target_os = "macos") { (leading(cx) + 4.0).max(space::EDGE) } else { space::EDGE + TOGGLE_BESIDE_TITLE + 4.0 }
+    if cfg!(target_os = "macos") { (leading(cx) + 4.0).max(space::EDGE) } else { space::EDGE + menu_w(cx) + 4.0 }
 }
 
 fn bare_title_x(cx: &Cx<State>, menu: bool) -> f32 {
@@ -52,9 +58,26 @@ fn toggle(s: &State, key: &str, glyph: &'static rune::Icon, name: &str, on: bool
     match off {
         Some(reason) => button.disabled(true).opacity(0.4).help(reason),
         None => button.help(s.action_name(action)).help_keys(s.keymap.caps(action)).on_press_tx(move |s: &mut State, tx| {
-            tx.instant();
-            s.run(action);
+            if tx.by_keys() {
+                tx.instant();
+            }
+            super::dock::run_by_key(s, tx.by_keys(), action);
         }),
+    }
+}
+
+fn dock_toggle(s: &State, key: &str, glyph: &'static rune::Icon, name: &str, side: super::dock::Side, action: Action, off: Option<&'static str>) -> El {
+    let on = super::dock::stored_open(s, side);
+    toggle(s, key, glyph, name, on, action, off)
+}
+
+fn hidden_reason(s: &State, side: super::dock::Side, width: f32, none: &'static str) -> Option<&'static str> {
+    if !super::dock::has_content(s, side) {
+        Some(none)
+    } else if super::dock::stored_open(s, side) && width <= 0.0 {
+        Some("Hidden while the window is this narrow")
+    } else {
+        None
     }
 }
 
@@ -119,7 +142,7 @@ fn home_button(c: &Colors) -> El {
 }
 
 fn mark(severity: Severity, count: usize, c: &Colors) -> El {
-    row().gap(5.0).items_center().child(checks::severity_mark(severity, c)).child(text(count.to_string()).font(ty::FIGURE).color(c.ink_muted))
+    row().gap(step::S1H).items_center().child(checks::severity_mark(severity, c)).child(text(count.to_string()).font(ty::FIGURE).color(c.ink_muted))
 }
 
 fn checks_button(s: &State) -> El {
@@ -137,11 +160,11 @@ fn checks_button(s: &State) -> El {
         .key("checks")
         .h(space::ROW_H)
         .pl(8.0)
-        .pr(10.0)
+        .pr(step::S2H)
         .gap(GAP)
         .items_center()
         .radius(radius::CHIP)
-        .fill(if live && s.ui.checks_open { c.active } else { Color::TRANSPARENT })
+        .fill(if live && super::dock::stored_open(s, super::dock::Side::Bottom) && super::dock::bottom_tab(s) == super::dock::BottomTab::Checks { c.active } else { Color::TRANSPARENT })
         .role("button")
         .label(label)
         .child(icon(&icons::CHECKS, 16.0).color(c.ink_muted))
@@ -157,8 +180,10 @@ fn checks_button(s: &State) -> El {
         .cursor(Cursor::Pointer)
         .motion(motion::FAST)
         .on_press_tx(|s: &mut State, tx| {
-            tx.instant();
-            s.run(Action::ToggleChecks);
+            if tx.by_keys() {
+                tx.instant();
+            }
+            super::dock::run_by_key(s, tx.by_keys(), Action::ToggleChecks);
         });
     match counted {
         Some(_) => button.help(s.action_name(Action::ToggleChecks)).help_keys(s.keymap.caps(Action::ToggleChecks)),
@@ -166,9 +191,9 @@ fn checks_button(s: &State) -> El {
     }
 }
 
-fn right_cluster(s: &State, window_w: f32, editing: bool) -> El {
+fn right_cluster(s: &State, window_w: f32, editing: bool, frame: &Frame) -> El {
     let presence = s.doc.agent.session.as_ref().filter(|_| editing && window_w >= NARROW).map(|session| agent::presence(s, session));
-    let no_panel = matches!(s.ui.view, View::Board3d | View::Gerber).then_some("This view has no inspector");
+    let no_panel = hidden_reason(s, super::dock::Side::Right, frame.inspector, "This view has no inspector");
     stop(row().key("bar-right"), 3)
         .pin(None, Some(ITEM_Y), Some(space::EDGE), None)
         .h(space::ROW_H)
@@ -177,7 +202,7 @@ fn right_cluster(s: &State, window_w: f32, editing: bool) -> El {
         .children(presence)
         .child(hud::search_trigger(s).mr(4.0))
         .children(editing.then(|| checks_button(s)))
-        .children(editing.then(|| toggle(s, "bar-inspector", &icons::INSPECTOR, "Inspector", s.ui.inspector_open, Action::ToggleInspector, no_panel)))
+        .children(editing.then(|| dock_toggle(s, "bar-inspector", &icons::INSPECTOR, "Inspector", super::dock::Side::Right, Action::ToggleInspector, no_panel)))
 }
 
 pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
@@ -197,21 +222,35 @@ pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
     let title = if home { home_button(c) } else { title_button(s, room) };
     let menu = (!cfg!(target_os = "macos") && !home).then(|| {
         let open = s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(super::palette::menubar::BUTTON));
-        let button = icon_button(c, super::palette::menubar::BUTTON.into(), &icons::MENU, space::ROW_H, open)
+        let button = row()
+            .key(super::palette::menubar::BUTTON)
+            .h(space::ROW_H)
+            .px(8.0)
+            .gap(step::S1H)
+            .items_center()
+            .radius(radius::ROW)
+            .fill(if open { c.active } else { Color::TRANSPARENT })
+            .hover(c.hover)
+            .press(c.pressed)
+            .cursor(Cursor::Pointer)
+            .motion(motion::FAST)
             .role("button")
-            .label("Menus")
-            .help("Menus")
-            .help_keys(["Alt"])
-            .on_press(|s: &mut State| super::palette::menu::toggle_bar(s, None));
+            .label("Menu")
+            .help("Menu")
+            .help_keys([alt_name()])
+            .on_press(|s: &mut State| super::palette::menu::toggle_bar(s, None))
+            .child(icon(&icons::MENU, 16.0).color(c.ink_muted))
+            .child(text("Menu").font(ty::BODY_MEDIUM).color(c.ink));
         stop(button, 1).absolute(local(space::EDGE), ITEM_Y)
     });
-    let sidebar = editing.then(|| stop(toggle(s, "bar-sidebar", &icons::SIDEBAR, "Sidebar", s.ui.layers_open, Action::ToggleLayers, None), 1).absolute(local(toggle_x), ITEM_Y));
+    let sidebar_off = hidden_reason(s, super::dock::Side::Left, frame.sidebar, "This view has no sidebar");
+    let sidebar = editing.then(|| stop(dock_toggle(s, "bar-sidebar", &icons::SIDEBAR, "Sidebar", super::dock::Side::Left, Action::ToggleLeftDock, sidebar_off), 1).absolute(local(toggle_x), ITEM_Y));
     band(c, frame.bar_x())
         .children(menu)
         .children(sidebar)
         .child(stop(title, 1).absolute(local(title_x), ITEM_Y))
         .children((!home).then(|| stop(hud::switch(s), 1).absolute(local(switch_x), ITEM_Y)))
-        .child(right_cluster(s, window_w, editing))
+        .child(right_cluster(s, window_w, editing, frame))
 }
 
 pub fn plain(s: &State, cx: &Cx<State>, name: String, edited: bool) -> El {

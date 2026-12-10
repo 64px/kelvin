@@ -61,7 +61,7 @@ pub(super) const PLACE_AS_SHEET: CommandDef = CommandDef {
                   document. A file that the schematic uses or that exists is refused, where KiCad asks to link to it.",
     args: &[
         BLOCK,
-        ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it.").required(),
+        ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it; leave it out when the design has one."),
         ArgDef::new("page", ArgKind::Text, "The page number of the sheet when several sheets use the document's file."),
         ArgDef::new("at", ArgKind::Point, "The top left corner in nanometres.").required(),
         ArgDef::new("size", ArgKind::Point, "The width and height in nanometres.").required(),
@@ -422,7 +422,7 @@ fn unique_sheet_name(design: &Design, doc: DocId, base: &str) -> String {
 fn place_as_sheet(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let id = parse_block_id(args, "block")?;
     let block = super::linked_block(commit, &id)?;
-    let doc = commit.design().document(args.text("document"))?;
+    let doc = super::super::args::schematic_document_for_commit(commit, args)?;
     if !matches!(doc, DocId::Screen(_)) {
         return Err(CommandError::argument("document", "a sheet from a design block goes on a schematic document".to_string()));
     }

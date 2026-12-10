@@ -60,6 +60,16 @@ pub enum Kind {
     Schematic,
 }
 
+pub(crate) fn setup_page(s: &mut crate::shell::State, action: crate::shell::keymap::Action, title: &str) {
+    if action == crate::shell::keymap::Action::SchematicSetup {
+        s.set_view(crate::shell::View::Schematic);
+    }
+    s.run(action);
+    if let Some(d) = s.setup.as_mut() {
+        d.current = d.page_index(title);
+    }
+}
+
 impl Kind {
     pub fn title(self) -> &'static str {
         match self {
@@ -239,17 +249,17 @@ impl Body {
             Body::Teardrops(d) => d.args(units),
             Body::Tuning(d) => d.args(units),
             Body::MaskPaste(d) => d.args(units),
-            Body::Formatting(d) => Ok(d.args()),
+            Body::Formatting(d) => d.args(),
             Body::ComponentClasses(d) => Ok(d.args()),
             Body::Layers(d) => Ok(d.args()),
             Body::Rules(d) => Ok(d.args()),
             Body::Defaults(d) => d.args(units),
             Body::Stackup(d) => d.args(units),
             Body::Finish(d) => Ok(d.args()),
-            Body::Hatch(d) => Ok(d.args(units)),
-            Body::Profiles(d) => Ok(d.args(units)),
-            Body::SchFormatting(d) => Ok(d.args()),
-            Body::SchAnnotation(d) => Ok(d.args()),
+            Body::Hatch(d) => d.args(units),
+            Body::Profiles(d) => d.args(units),
+            Body::SchFormatting(d) => d.args(),
+            Body::SchAnnotation(d) => d.args(),
             Body::FieldNames(d) => Ok(d.args()),
             Body::PinMap(d) => Ok(d.args()),
             Body::Buses(d) => d.args(),
@@ -484,6 +494,10 @@ pub fn scene_field_names_space(s: &mut State) {
     s.apply_setup();
 }
 
+pub fn scene_teardrops_error(s: &mut State) {
+    teardrops::scene_error(s);
+}
+
 pub fn scene_tuning_profiles(s: &mut State) {
     s.open_setup(Kind::Board);
     let Some(d) = s.setup.as_mut() else { return };
@@ -626,20 +640,20 @@ fn page_view(s: &State, d: &Dialog, room: f32, layer: &mut Vec<El>) -> El {
         Body::Severities(draft) => draft.view(),
         Body::Constraints(draft) => draft.view(s, k, fault, d.units),
         Body::Sizes(draft) => draft.view(s, k, fault, d.units),
-        Body::Teardrops(draft) => draft.view(s, k, d.units),
-        Body::Tuning(draft) => draft.view(s, k, d.units),
-        Body::MaskPaste(draft) => draft.view(s, k, d.units),
-        Body::Formatting(draft) => draft.view(s, k),
+        Body::Teardrops(draft) => draft.view(s, k, fault, d.units),
+        Body::Tuning(draft) => draft.view(s, k, fault, d.units),
+        Body::MaskPaste(draft) => draft.view(s, k, fault, d.units),
+        Body::Formatting(draft) => draft.view(s, k, fault),
         Body::ComponentClasses(draft) => draft.view(s, k, fault, layer),
         Body::Layers(draft) => draft.view(s, k, fault, layer),
         Body::Rules(draft) => draft.view(s, k),
         Body::Defaults(draft) => draft.view(s, k, fault, d.units, layer),
         Body::Stackup(draft) => draft.view(s, k, fault, d.units, layer),
         Body::Finish(draft) => draft.view(s, k, layer),
-        Body::Hatch(draft) => draft.view(s, k, d.units),
-        Body::Profiles(draft) => draft.view(s, k, d.units, layer),
-        Body::SchFormatting(draft) => draft.view(s, k, layer),
-        Body::SchAnnotation(draft) => draft.view(s, k, layer),
+        Body::Hatch(draft) => draft.view(s, k, fault, d.units),
+        Body::Profiles(draft) => draft.view(s, k, fault, d.units, layer),
+        Body::SchFormatting(draft) => draft.view(s, k, fault, layer),
+        Body::SchAnnotation(draft) => draft.view(s, k, fault, layer),
         Body::FieldNames(draft) => draft.view(s, k),
         Body::PinMap(draft) => draft.view(s),
         Body::Buses(draft) => draft.view(s, k, fault),

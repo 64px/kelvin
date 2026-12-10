@@ -3,12 +3,15 @@ use std::path::Path;
 
 use kelvin_engine::geom::md5_hash::Md5Hash;
 
+mod env;
 mod run;
+mod seed_config;
+mod seed_git;
 
 pub use run::run;
 
-const DESIGNS: [&str; 5] = ["pic_programmer", "none", "blank", "cm5_minima", "longname"];
-const SEEDS: [&str; 4] = ["git", "autosave", "recents", "sim"];
+const DESIGNS: [&str; 6] = ["pic_programmer", "none", "blank", "cm5_minima", "longname", "sim-rc"];
+const SEEDS: [&str; 5] = ["git", "autosave", "recents", "templates", "output"];
 const EXTRAS: [&str; 4] = ["small", "wide", "dark", "x2"];
 const NEED_VALUES: [&str; 2] = ["ngspice", "models"];
 const FAIL_LINE: &str = "kelvin: scene set-up";
@@ -308,6 +311,46 @@ fn tree_texts(path: &Path) -> Option<Vec<String>> {
     Some(out)
 }
 
+fn named_dialogs(value: &serde_json::Value) -> usize {
+    match value {
+        serde_json::Value::Object(map) => {
+            let dialog = matches!(map.get("role").and_then(|role| role.as_str()), Some("dialog" | "alertdialog"));
+            let named = map.get("name").and_then(|name| name.as_str()).is_some_and(|name| !name.is_empty());
+            usize::from(dialog && named) + map.values().map(named_dialogs).sum::<usize>()
+        }
+        serde_json::Value::Array(items) => items.iter().map(named_dialogs).sum(),
+        _ => 0,
+    }
+}
+
+fn has_modal(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Object(map) => map.get("states").and_then(|states| states.as_array()).is_some_and(|states| states.iter().any(|state| state == "modal")) || map.values().any(has_modal),
+        serde_json::Value::Array(items) => items.iter().any(has_modal),
+        _ => false,
+    }
+}
+
+fn stacked_dialogs(tree: &serde_json::Value) -> usize {
+    if has_modal(tree) { named_dialogs(tree) } else { 0 }
+}
+
+fn dialog_count(path: &Path) -> Option<usize> {
+    let text = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str(&text).ok().map(|value| stacked_dialogs(&value))
+}
+
+fn parse_two_dialogs(text: &str) -> Result<BTreeSet<String>, String> {
+    let mut listed = BTreeSet::new();
+    for (index, line) in text.lines().enumerate().filter(|(_, line)| !line.is_empty() && !line.starts_with('#')) {
+        let Some((scene, _)) = line.split_once('\t').filter(|(scene, package)| !scene.is_empty() && !package.is_empty()) else {
+            return Err(format!("scene-two-dialogs.txt:{}: wants a scene and the package that removes the line", index + 1));
+        };
+        listed.insert(scene.to_owned());
+    }
+    Ok(listed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,6 +381,18 @@ mod tests {
     }
 
     #[test]
+    fn a_dialog_over_a_modal_dialog_is_counted_and_floating_cards_are_not() {
+        let stacked = serde_json::json!({"role": "window", "children": [
+            {"role": "dialog", "states": ["modal"], "children": [{"role": "dialog", "name": "Preferences", "children": [
+                {"role": "dialog", "children": [{"role": "alertdialog", "name": "Confirm"}]}
+            ]}]}
+        ]});
+        assert_eq!(stacked_dialogs(&stacked), 2);
+        let floating = serde_json::json!({"role": "window", "children": [{"role": "dialog", "name": "Proposal"}, {"role": "dialog", "name": "Ask an agent"}]});
+        assert_eq!(stacked_dialogs(&floating), 0);
+    }
+
+    #[test]
     fn contract_lines_parse_and_reject() {
         let good = "vcs-changes\talias\tvcs-clean\tsame state on purpose\n\
 ds-line\targ\t--new-drawing-sheet\topens the editor\n\
@@ -349,7 +404,7 @@ welcome\tgrade\tskip onboarding\t\n\
 sheet-a\tshows\tCommit\t\n\
 sheet-a\tabsent\t% s\t\n\
 sheet-a\tenv\tFOO=bar\t\n\
-sheet-a\tdesign\tpic_programmer+git+sim\t\n";
+sheet-a\tdesign\tpic_programmer+git+output\t\n";
         let rules = parse_contract(good).expect("the good lines parse");
         assert_eq!(rules["ds-line"].design(), "none");
         assert!(
@@ -371,7 +426,7 @@ sheet-a\tdesign\tpic_programmer+git+sim\t\n";
             rules["sheet-a"].envs,
             [("FOO".to_string(), "bar".to_string())]
         );
-        assert_eq!(rules["sheet-a"].seeds, ["git", "sim"]);
+        assert_eq!(rules["sheet-a"].seeds, ["git", "output"]);
         let rejected = [
             "a\talias\tb\t\n",
             "a\tbogus\tx\t\n",

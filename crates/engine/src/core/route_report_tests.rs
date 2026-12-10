@@ -39,7 +39,7 @@ fn a_stop_inside_a_search_ends_it_within_one_batch_of_expansions() {
     let net = board.find_net_by_name("N").unwrap();
     let job = Job::default();
     job.cancel();
-    let request = Request { job: &job, world: WorldStamp::of(&[]), no_via: &|_| true, net: net_handle(net), partner: None, from: V2::new(96_000_000, 100_000_000), to: V2::new(104_000_000, 100_000_000), source: vec![F_CU], target: vec![F_CU], layers: vec![F_CU], width: 800_000, diameter: 600_000, drill: 300_000, vias: false, via_cost: 0, at_end: &|_| false, bias: None };
+    let request = Request { job: &job, world: WorldStamp::of(&[]), no_via: &|_| true, net: net_handle(net), partner: None, from: V2::new(96_000_000, 100_000_000), to: V2::new(104_000_000, 100_000_000), source: vec![F_CU], target: vec![F_CU], layers: vec![F_CU], width: 800_000, diameter: 600_000, drill: 300_000, vias: false, via_cost: 0, at_end: &|_| false, own: None, bias: None };
     let Err(blocked) = search(&mut tool, &request, false, &[], &mut TileStore::default()) else { panic!("the walls leave no room") };
     assert!(blocked.cancelled);
     assert!(blocked.work.expanded <= 4096, "{}", blocked.work.expanded);
@@ -77,6 +77,46 @@ fn max_seconds_stops_a_run_and_keeps_a_valid_partial_result() {
     assert!(output["connections"].as_u64().is_some_and(|count| count > 0), "{output}");
     assert_eq!(output["not_tried_count"], output["connections"], "{output}");
     assert_eq!(crate::pcb::write_board(engine.design().pcb()), text);
+}
+
+#[test]
+fn an_agent_run_of_the_router_stops_when_the_engine_job_is_discarded() {
+    let (mut engine, _) = on_disk("report-engine-job", &fuzz_board(3), "", "{}");
+    let text = crate::pcb::write_board(engine.design().pcb());
+    let job = engine.run_job();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(50));
+        job.discard();
+    });
+    let output = engine.apply_batch(&[call("board.autoroute", json!({}))]).unwrap().output.remove(0);
+    assert_eq!(output["stopped"], "discarded", "{output}");
+    assert_eq!(crate::pcb::write_board(engine.design().pcb()), text);
+}
+
+#[test]
+fn each_agent_run_of_the_router_reports_only_its_own_phases() {
+    let (mut engine, _) = on_disk("report-two-runs", &fuzz_board(3), "", "{}");
+    for run in 0..2 {
+        let output = engine.apply_batch(&[call("board.autoroute", json!({ "timing": true }))]).unwrap().output.remove(0);
+        let readings = output["timing"]["phases"].as_array().unwrap().iter().filter(|phase| phase["phase"] == "reading").count();
+        assert_eq!(readings, 1, "run {run}: {output}");
+        engine.undo().unwrap();
+    }
+}
+
+#[test]
+fn a_restarted_job_counts_its_limit_from_now_and_keeps_a_discard() {
+    let job = Job::default();
+    std::thread::sleep(Duration::from_millis(80));
+    job.restart(Some(Duration::from_millis(60)));
+    assert!(!job.cancelled(), "the limit counts from the restart, not from when the job was made");
+    std::thread::sleep(Duration::from_millis(80));
+    assert!(job.cancelled());
+    job.restart(None);
+    assert!(!job.cancelled() && job.stopped_because().is_none(), "a time limit does not stop the next run");
+    job.discard();
+    job.restart(None);
+    assert!(job.discarded(), "a client's cancel outlives a restart");
 }
 
 fn referenced(items: &str) -> String {

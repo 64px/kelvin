@@ -1,6 +1,21 @@
 use super::*;
 
 impl Engine {
+    pub fn poison(&mut self, why: String) {
+        if self.poisoned.is_none() {
+            self.poisoned = Some(why);
+        }
+    }
+
+    pub fn poisoned(&self) -> Option<&str> {
+        self.poisoned.as_deref()
+    }
+
+    #[cfg(any(test, debug_assertions))]
+    pub fn set_panic_in_undo_for_test(&mut self, on: bool) {
+        self.panic_in_undo = on;
+    }
+
     pub fn apply_batch(&mut self, calls: &[Call]) -> Result<Applied, BatchError> {
         crate::frame_guard::touch("edit", || describe(calls));
         self.apply(Transaction { label: describe(calls), author: Author::Human, calls: calls.to_vec() })
@@ -22,6 +37,33 @@ impl Engine {
     }
 
     pub fn apply_typed(&mut self, tx: Transaction, typed: typed_items::Typed) -> Result<Applied, BatchError> {
+        if let Some((_, board)) = &self.design.board {
+            for item in &typed.items {
+                let lookup = |member: Kiid| {
+                    self.design
+                        .board_items()
+                        .find(|(_, candidate)| candidate.uuid() == member)
+                        .map(|(_, candidate)| candidate)
+                        .or_else(|| (member == item.as_ref().uuid()).then(|| item.as_ref()))
+                };
+                let Some(extremes) = commit::board_item_extremes(board, item.as_ref(), &lookup) else { continue };
+                if !extremes.outside() {
+                    continue;
+                }
+                let replaced = self
+                    .design
+                    .locate(DocId::Board, item.as_ref().uuid())
+                    .and_then(|slot| commit::board_item_extremes(board, self.design.board_ref(slot), &lookup));
+                if replaced.is_some_and(|old| old.outside()) {
+                    continue;
+                }
+                return Err(BatchError {
+                    index: 0,
+                    command: tx.calls.first().map_or_else(|| typed_items::ADD_TYPED.to_string(), |call| call.command.clone()),
+                    error: CommandError::argument("index", "the item would leave the board range of about 1 m".to_string()),
+                });
+            }
+        }
         self.apply_with(tx, typed, false)
     }
 
@@ -93,7 +135,7 @@ impl Engine {
                 previous.pickers.extend(pickers);
                 previous.named.join(Named::of(&tx.calls));
             }
-            _ => self.undo.push(Entry { label: tx.label.clone(), author: tx.author, pickers, named: Named::of(&tx.calls) }),
+            _ => self.push_entry(tx.label.clone(), tx.author, pickers, Named::of(&tx.calls)),
         }
         self.redo.clear();
         Ok(Applied { revision: self.revision, description: tx.label, diff, output })
@@ -103,11 +145,11 @@ impl Engine {
         self.preview_batch_with(calls, |_, _| ()).map(|(diff, ())| diff)
     }
 
-    pub fn preview_batch_output(&mut self, calls: &[Call]) -> Result<(Diff, Vec<Value>), BatchError> {
-        let (pickers, output, _) = self.run(calls, typed_items::Typed::default())?;
+    pub fn preview_batch_output(&mut self, calls: &[Call]) -> Result<(Diff, Vec<Value>, bool), BatchError> {
+        let (pickers, output, files) = self.run(calls, typed_items::Typed::default())?;
         let diff = self.diff(&pickers);
         self.put_back(pickers);
-        Ok((diff, output))
+        Ok((diff, output, !files.is_empty()))
     }
 
     pub fn preview_batch_with<R>(&mut self, calls: &[Call], look: impl FnOnce(&Design, &Diff) -> R) -> Result<(Diff, R), BatchError> {
@@ -115,6 +157,10 @@ impl Engine {
     }
 
     pub fn undo(&mut self) -> Option<Applied> {
+        #[cfg(debug_assertions)]
+        if self.panic_in_undo {
+            panic!("test: undo panics");
+        }
         if self.drafting.is_some() {
             return None;
         }
@@ -179,7 +225,7 @@ impl Engine {
         let mut lent = if lend { self.route.tool.take() } else { None };
         let saved = lent.as_mut().map(|tool| (tool.size_choice(), tool.layer_pairs(), tool.settings()));
         let shape = (reuses && self.design.board.is_some()).then(|| route_steps::BoardShape::of(self.design.pcb()));
-        let mut commit = Commit::new(&mut self.design, self.project.as_ref()).with_typed(typed).with_autoplace_hooks(self.autoplace_hooks.clone()).with_current_track_width(current_track_width).with_free_pads(self.free_pads).with_pending_fill(self.pending_fill.take()).with_pending_autoroute(self.pending_autoroute.take()).with_route_tool(lent.take());
+        let mut commit = Commit::new(&mut self.design, self.project.as_ref()).with_typed(typed).with_autoplace_hooks(self.autoplace_hooks.clone()).with_current_track_width(current_track_width).with_free_pads(self.free_pads).with_pending_fill(self.pending_fill.take()).with_pending_autoroute(self.pending_autoroute.take()).with_route_tool(lent.take()).with_run_job(self.run_job.clone());
         match catch_unwind(AssertUnwindSafe(|| run_calls(&mut commit, calls))) {
             Ok(Ok(())) => {}
             Ok(Err(error)) => {
@@ -189,9 +235,16 @@ impl Engine {
                 return Err(error);
             }
             Err(panic) => {
+                let index = commit.current_call;
+                let command = calls.get(index).map_or_else(String::new, |call| call.command.clone());
+                let text = crate::threads::panic_message(&panic);
+                eprintln!("kelvin: command {command} panicked: {text}");
                 commit.revert();
                 self.route.restore(saved);
-                resume_unwind(panic)
+                if self.drafting.is_some() {
+                    self.poison(text.clone());
+                }
+                return Err(BatchError { index, command, error: CommandError::Internal(text) });
             }
         }
         let kept = commit.take_route_tool();
@@ -251,12 +304,12 @@ impl Engine {
         pickers
     }
 
-    pub(super) fn restore(&mut self, entry: Entry, verb: &str, redo: bool) -> Applied {
-        let pickers = self.put_back(entry.pickers);
+    pub(super) fn restore(&mut self, mut entry: Entry, verb: &str, redo: bool) -> Applied {
+        let pickers = self.put_back(std::mem::take(&mut entry.pickers));
         let diff = self.diff(&pickers);
         self.record(&pickers, &diff);
         let description = format!("{verb} {}", entry.label);
-        let entry = Entry { label: entry.label, author: entry.author, pickers, named: entry.named };
+        let entry = Entry { pickers, ..entry };
         if redo { self.undo.push(entry) } else { self.redo.push(entry) }
         Applied { revision: self.revision, description, diff, output: Vec::new() }
     }
@@ -289,6 +342,7 @@ impl Engine {
 
 pub(super) fn run_calls(commit: &mut Commit, calls: &[Call]) -> Result<(), BatchError> {
     for (index, call) in calls.iter().enumerate() {
+        commit.current_call = index;
         let result = match typed_items::run(commit, &call.command, &call.args) {
             Some(result) => result,
             None => match find_command(&call.command) {

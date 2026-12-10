@@ -4,16 +4,17 @@ use kelvin_plugins::{ParamKind, Runtime, Scope};
 use rune::{Color, Cursor, El, FileDialogOptions, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text, text_input};
 use rune_kit::glyphs;
 
-use super::super::chrome::{self, Weight, surface};
+use super::super::chrome::{self, Weight, panel};
 use super::super::keymap::Action;
 use super::super::{State, inspector};
-use super::params::Field;
+use super::params::{Consent, Field, abilities};
 use crate::project_manager::files;
-use crate::theme::{Colors, motion, radius, space, text as ty};
+use crate::theme::{Colors, motion, radius, space, step, text as ty};
 
 const NAME_W: f32 = 112.0;
 const UNIT_W: f32 = 20.0;
 const RUN: &str = "plugin-run";
+const SHOW_FILES: &str = "plugin-show-files";
 const WRITTEN: usize = 5;
 const SEGMENT_PAD: f32 = 8.0;
 const SEGMENT_GAP: f32 = 2.0;
@@ -39,10 +40,13 @@ impl State {
         self.close_assembly();
         let panel = super::Panel::of(&self.native, id, self.native.panel.as_ref().filter(|panel| panel.id == id));
         let first = panel.fields.iter().position(|field| field.param.kind != ParamKind::Bool).or_else(|| (!panel.fields.is_empty()).then_some(0));
-        let direct = panel.fields.is_empty() && panel.said.is_none();
+        let from_project = self.native.plugin(id).is_some_and(|plugin| plugin.scope == Scope::Project);
+        let direct = panel.fields.is_empty() && panel.said.is_none() && !from_project;
+        let asking = panel.consent.is_some();
         self.native.panel = Some(panel);
         self.ui.panels = true;
         match first {
+            _ if asking => tx.focus_when_shown(SHOW_FILES, true),
             Some(at) => tx.focus_when_shown(field_key(at), true),
             None => tx.focus_when_shown(RUN, true),
         }
@@ -111,7 +115,12 @@ impl State {
     fn trust_and_run(&mut self) {
         let Some(dir) = self.native.panel.as_ref().and_then(|panel| self.native.plugin(&panel.id)).map(|plugin| plugin.dir.clone()) else { return };
         match kelvin_plugins::trust(&dir) {
-            Ok(()) => self.run_panel_plugin(),
+            Ok(()) => {
+                if let Some(panel) = self.native.panel.as_mut() {
+                    panel.consent = None;
+                }
+                self.run_panel_plugin();
+            }
             Err(failure) => self.toast("Not trusted", failure.to_string(), false),
         }
     }
@@ -342,26 +351,19 @@ fn report(s: &State, c: &Colors) -> Option<El> {
         let picture = said.picture.as_ref().map(|picture| row().key("plugin-picture").pb(4.0).child(el().w_full().radius(radius::TIP).border(0.5, c.edge).pixels(picture).role("img").label("The result of the run")));
         return Some(block.children(said.summary.iter().map(|words| line(words.clone(), c.ink, ty::LABEL))).children(said.lines.iter().map(|words| line(words.clone(), c.ink_muted, ty::MONO))).children(written(&said.files, c)).children(picture));
     };
-    let untrusted = failure.error == "plugin not trusted";
     let mut letters = failure.error.chars();
     let error: String = letters.next().map(char::to_uppercase).into_iter().flatten().chain(letters).collect();
     let field = panel.fields.iter().find(|field| field.param.name == failure.target);
     let target = field.map_or_else(|| failure.target.clone(), |field| field.param.title());
     let title = if target.is_empty() { error } else { format!("{error} \u{b7} {target}") };
     let hinted_by_field = field.is_some_and(|field| field.param.kind == ParamKind::Ref && field.text.text.trim().is_empty() && s.selected_references().is_empty());
-    let hint = match (untrusted, hinted_by_field) {
-        (true, _) => "Read the script first. A trusted Python plugin can do anything you can.".to_string(),
-        (false, true) => String::new(),
-        (false, false) => failure.hint.clone(),
-    };
-    let trust = untrusted.then(|| row().pt(4.0).child(chrome::button(&s.theme.kit, "plugin-trust", "Trust and run", Weight::Secondary).on_press(|s: &mut State| s.trust_and_run())));
+    let hint = if hinted_by_field { String::new() } else { failure.hint.clone() };
     Some(
         block
             .role("alert")
             .child(line(title, c.error, ty::LABEL_STRONG))
             .child(line(failure.cause.split("\n  at line:").next().unwrap_or_default().to_string(), c.ink, ty::MONO))
-            .children((!hint.is_empty()).then(|| line(hint, c.ink_muted, ty::LABEL)))
-            .children(trust),
+            .children((!hint.is_empty()).then(|| line(hint, c.ink_muted, ty::LABEL))),
     )
 }
 
@@ -403,6 +405,33 @@ fn written(found: &[PathBuf], c: &Colors) -> Option<El> {
     )
 }
 
+fn consent_text(name: &str, id: &str, consent: &Consent, c: &Colors) -> El {
+    let line = |words: String, ink: Color, font: rune::TextStyle| row().child(text(words).font(font).color(ink).wrap().grow(1.0).min_w(0.0));
+    let asks = consent.asks.iter().map(|ask| line((*ask).to_string(), c.ink, ty::LABEL).pl(space::ROW_PAD));
+    col()
+        .key("plugin-consent")
+        .px(12.0)
+        .py(8.0)
+        .gap(step::HALF)
+        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
+        .child(line(format!("{name} ({id}) came with the project. It asks to:"), c.ink, ty::LABEL_STRONG).pb(4.0))
+        .children(asks)
+        .children(consent.python.then(|| line("Python is not sandboxed. It can do anything you can.".to_string(), c.ink, ty::LABEL).pt(4.0)))
+        .children(consent.changed.then(|| line("Its files changed since you trusted it.".to_string(), c.warning, ty::LABEL).pt(4.0)))
+}
+
+fn consent_footer(s: &State, folder: PathBuf, c: &Colors) -> El {
+    let trust = chrome::button(&s.theme.kit, "plugin-trust", "Trust and run", Weight::Primary).on_press(|s: &mut State| s.trust_and_run());
+    row().px(8.0)
+        .py(8.0)
+        .gap(8.0)
+        .items_center()
+        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
+        .child(link(SHOW_FILES.into(), "Show files".into(), folder, c))
+        .child(spacer())
+        .child(trust)
+}
+
 fn footer(s: &State, known: bool, c: &Colors) -> El {
     let foot = row().px(8.0).py(8.0).gap(8.0).items_center().border_sides([0.5, 0.0, 0.0, 0.0], c.rule);
     let status = |words: String| row().pl(4.0).child(text(words).font(ty::FIGURE).color(c.ink_muted));
@@ -424,6 +453,7 @@ pub(in crate::shell) fn view(s: &State) -> Option<El> {
             let language = if plugin.manifest.runtime == Runtime::Python { "Python" } else { "JavaScript" };
             let kind = match plugin.scope {
                 Scope::BuiltIn => "Built into Kelvin".to_string(),
+                Scope::Project if panel.consent.is_none() => format!("Project plugin, {language}. {}", abilities(plugin)),
                 Scope::Project => format!("Project plugin \u{b7} {language}"),
                 Scope::User => format!("User plugin \u{b7} {language}"),
             };
@@ -431,7 +461,8 @@ pub(in crate::shell) fn view(s: &State) -> Option<El> {
         }
         None => (panel.id.clone(), "Plugin".to_string(), String::new()),
     };
-    let head = row().h(space::CONTROL + 8.0)
+    let head = row().min_h(space::CONTROL + 8.0)
+        .py(step::HALF)
         .pl(12.0)
         .pr(4.0)
         .gap(8.0)
@@ -440,7 +471,7 @@ pub(in crate::shell) fn view(s: &State) -> Option<El> {
             col().min_w(0.0)
                 .shrink()
                 .child(text(name.clone()).font(ty::BODY_STRONG).color(c.ink).truncate())
-                .child(text(kind).font(ty::LABEL).color(c.ink_muted).truncate()),
+                .child(text(kind).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3)),
         )
         .child(spacer())
         .child(
@@ -452,7 +483,8 @@ pub(in crate::shell) fn view(s: &State) -> Option<El> {
                 .on_press(|s: &mut State| s.close_plugin()),
         );
     let about = (!description.is_empty()).then(|| row().px(12.0).pb(8.0).child(text(description).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3).grow(1.0).min_w(0.0)));
-    let fields = (!panel.fields.is_empty()).then(|| {
+    let consent = panel.consent.as_ref().zip(plugin);
+    let fields = (!panel.fields.is_empty() && consent.is_none()).then(|| {
         col().px(4.0)
             .py(4.0)
             .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
@@ -465,23 +497,25 @@ pub(in crate::shell) fn view(s: &State) -> Option<El> {
         .scroll(ScrollSpec { stick_bottom: false })
         .scroll_edge_fade(24.0)
         .children(about)
+        .children(consent.map(|(consent, plugin)| consent_text(&name, &plugin.manifest.id, consent, c)))
         .children(fields);
     let outcome = report(s, c)
         .or_else(|| super::preview::block(s, c))
         .map(|outcome| col().key("plugin-outcome").max_h(OUTCOME_H).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(outcome));
     Some(
-        surface(c)
+        chrome::panel(c)
             .key("plugin")
-            .w(inspector::WIDTH)
-            .shrink()
+            .w_full()
+            .h_full()
             .min_h(0.0)
-            .clip_rounded(radius::PANEL)
-            .motion(motion::MODERATE)
             .role("region")
             .label(format!("Plugin {name}"))
             .child(head)
             .child(body)
             .children(outcome)
-            .child(footer(s, plugin.is_some(), c)),
+            .child(match consent {
+                Some((_, plugin)) => consent_footer(s, plugin.dir.clone(), c),
+                None => footer(s, plugin.is_some(), c),
+            }),
     )
 }

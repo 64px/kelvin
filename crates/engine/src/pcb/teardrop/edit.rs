@@ -114,7 +114,7 @@ pub fn update_teardrops_after_edit(board: &mut Board, rules: &FillRules, anchors
 fn max_clearance(board: &mut Board, rules: &FillRules) -> i32 {
     let connectivity = ConnectivityData::build(board);
     let expr = expr_board(board, rules, &connectivity);
-    let engine = DrcEngine::new(&expr, rules.rules_path).0;
+    let engine = DrcEngine::with_rules_text(&expr, rules.rules_text, rules.rules_name).0;
     max_clearance_value(&engine, &expr)
 }
 

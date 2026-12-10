@@ -1,10 +1,10 @@
-use kelvin_engine::ax::{AxError, CheckArgs, DEFAULT_RADIUS_MM, Place, Query, facade_lengths};
+use kelvin_engine::ax::{AxError, CheckArgs, DEFAULT_RADIUS_MM, Inspected, Place, Query, facade_lengths};
 use kelvin_engine::core::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::Failure;
-use crate::policy::Permission;
+use crate::policy::{Permission, Permissions};
 
 fn failed(target: &str, error: AxError) -> Failure {
     let fault = serde_json::to_value(error.error).ok().and_then(|value| value.as_str().map(|name| name.replace('_', " "))).unwrap_or_default();
@@ -12,7 +12,8 @@ fn failed(target: &str, error: AxError) -> Failure {
         Some(own) => format!("{target} {own}"),
         None => target.to_string(),
     };
-    Failure::new(&fault, target, error.cause, error.hint)
+    let hint = if error.choices.is_empty() { error.hint } else { format!("{}; choices: {}", error.hint, error.choices.join(", ")) };
+    Failure::new(&fault, target, error.cause, hint)
 }
 
 fn plain<T: Serialize>(value: T) -> Value {
@@ -34,12 +35,29 @@ pub(crate) struct SummaryOf {
     of: Option<String>,
 }
 
-pub(crate) fn summary(engine: &Engine, args: SummaryOf) -> Result<Value, Failure> {
+pub(crate) fn summary(engine: &Engine, permissions: &Permissions, args: SummaryOf) -> Result<Value, Failure> {
     let ax = engine.ax();
-    match args.of {
-        Some(name) => ax.inspect(&name).map(|(facts, _)| plain(facts)).map_err(|error| failed("kelvin.summary", error)),
-        None => Ok(plain(ax.summary())),
+    let Some(name) = args.of else {
+        let mut whole = plain(ax.summary());
+        if let Some(parts) = whole.as_object_mut() {
+            for (part, needed) in [("board", Permission::BoardRead), ("schematic", Permission::SchematicRead)] {
+                if !permissions.has(needed) {
+                    parts.remove(part);
+                }
+            }
+        }
+        return Ok(whole);
+    };
+    let (facts, _) = ax.inspect(&name).map_err(|error| failed("kelvin.summary", error))?;
+    let needed = if matches!(facts, Inspected::Symbol(_)) { Permission::SchematicRead } else { Permission::BoardRead };
+    permissions.require(needed, "kelvin.summary")?;
+    let mut value = plain(facts);
+    if !permissions.has(Permission::SchematicRead)
+        && let Some(part) = value.as_object_mut()
+    {
+        part.remove("sheet");
     }
+    Ok(value)
 }
 
 pub(crate) fn lengths(target: &str, args: Value) -> Result<Value, Failure> {
@@ -47,7 +65,8 @@ pub(crate) fn lengths(target: &str, args: Value) -> Result<Value, Failure> {
 }
 
 pub(crate) fn find_needs(args: &Value) -> Permission {
-    if args["kind"] == "symbol" { Permission::SchematicRead } else { Permission::BoardRead }
+    let schematic = args["kind"].as_str().is_some_and(|kind| crate::reads::SCHEMATIC_ONLY.contains(&kind));
+    if schematic { Permission::SchematicRead } else { Permission::BoardRead }
 }
 
 pub(crate) fn find(engine: &Engine, args: Value) -> Result<Value, Failure> {
@@ -62,9 +81,10 @@ pub(crate) struct ItemOf {
     id: String,
 }
 
-pub(crate) fn item(engine: &Engine, args: ItemOf) -> Result<Value, Failure> {
+pub(crate) fn item(engine: &Engine, permissions: &Permissions, args: ItemOf) -> Result<Value, Failure> {
     let ax = engine.ax();
     let uuid = ax.id_named(&args.id).map_err(|error| failed("kelvin.item", error))?;
+    permissions.require(crate::reads::document_of(engine, &uuid.to_string()), "kelvin.item")?;
     if let Some((kind, row)) = ax.row_of(uuid).map_err(|error| failed("kelvin.item", error))? {
         let mut value = plain(row);
         value["kind"] = Value::from(kind.singular());
@@ -134,6 +154,81 @@ pub(crate) fn coverage(engine: &Engine, args: CoverageOf) -> Result<Value, Failu
     engine.ax().coverage(args.net.as_deref(), &args.layer, args.area, args.zone.as_deref()).map(plain).map_err(|error| failed("kelvin.measure.coverage", error))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LibFindOf {
+    text: String,
+    #[serde(default)]
+    kind: Option<String>,
+    #[serde(default)]
+    limit: Option<usize>,
+    #[serde(default, rename = "for")]
+    for_symbol: Option<String>,
+}
+
+pub(crate) fn lib_find(engine: &Engine, args: LibFindOf) -> Result<Value, Failure> {
+    if args.limit == Some(0) {
+        return Err(Failure::example("bad arguments", "kelvin.lib.find limit", "the limit is 1 or more", "leave it out for 5", "kelvin.lib.find(\"resistor\", {kind: \"symbol\"})"));
+    }
+    let kind = args.kind.as_deref().unwrap_or("symbol");
+    kelvin_engine::ax::find_cards(engine.libraries(), kind, &args.text, args.limit.unwrap_or(5).min(10), args.for_symbol.as_deref())
+        .map(plain)
+        .map_err(|error| failed("kelvin.lib.find", error))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LibSymbolOf {
+    id: String,
+    #[serde(default)]
+    pins: Option<String>,
+}
+
+pub(crate) fn lib_symbol(engine: &Engine, args: LibSymbolOf) -> Result<Value, Failure> {
+    kelvin_engine::ax::symbol_card(engine.libraries(), &args.id, args.pins.as_deref()).map(plain).map_err(|error| failed("kelvin.lib.symbol", error))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LibFootprintOf {
+    id: String,
+}
+
+pub(crate) fn lib_footprint(engine: &Engine, args: LibFootprintOf) -> Result<Value, Failure> {
+    kelvin_engine::ax::footprint_card(engine.libraries(), &args.id).map(plain).map_err(|error| failed("kelvin.lib.footprint", error))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LibPickOf {
+    need: String,
+}
+
+pub(crate) fn lib_pick(engine: &Engine, args: LibPickOf) -> Result<Value, Failure> {
+    kelvin_engine::ax::pick(engine.libraries(), &args.need).map(plain).map_err(|error| failed("kelvin.lib.pick", error))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LibLibrariesOf {
+    #[serde(default, rename = "match")]
+    needle: Option<String>,
+    #[serde(default)]
+    kind: Option<String>,
+}
+
+pub(crate) fn lib_libraries(engine: &Engine, args: LibLibrariesOf) -> Result<Value, Failure> {
+    kelvin_engine::ax::libraries_list(engine.libraries(), args.kind.as_deref(), args.needle.as_deref()).map(plain).map_err(|error| failed("kelvin.lib.libraries", error))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RulesOf {}
+
+pub(crate) fn rules(engine: &Engine, _args: RulesOf) -> Result<Value, Failure> {
+    crate::reads::rules(engine)
+}
+
 pub(crate) fn drc_local(engine: &Engine, mut args: CheckArgs) -> Result<Value, Failure> {
     args.per_rule.get_or_insert(usize::MAX);
     engine.ax().check(&args).map(|job| plain(job.run_aside())).map_err(|error| failed("kelvin.drc.local", error))
@@ -160,5 +255,42 @@ mod tests {
         assert!(nanometres.contains("nanometres"), "{nanometres}");
         let refused = error(go(&mut engine, "return kelvin.measure('no such net', 'R1')", Mode::Apply));
         assert!(refused.contains("kelvin.measure"), "{refused}");
+    }
+
+    #[test]
+    fn lib_ops_return_cards_picks_and_libraries() {
+        let mut engine = engine("measure");
+        let card = value(go(&mut engine, "return kelvin.lib.symbol('Device:R')", Mode::Apply));
+        assert_eq!(card["pins"].as_array().map(Vec::len), Some(2), "{card}");
+        assert_eq!(card["pins"][0]["n"], json!("1"), "{card}");
+        let picked = value(go(&mut engine, "return kelvin.lib.pick('cap 100nF 0603')", Mode::Apply));
+        assert_eq!(picked["symbol"], json!("Device:C"), "{picked}");
+        assert_eq!(picked["footprint"], json!("Capacitor_SMD:C_0603_1608Metric"), "{picked}");
+        let footprint = value(go(&mut engine, "return kelvin.lib.footprint('Capacitor_SMD:C_0603_1608Metric')", Mode::Apply));
+        assert!(footprint["pads"].as_array().is_some_and(|pads| pads.len() >= 2), "{footprint}");
+        let found = value(go(&mut engine, "return kelvin.lib.find('resistor', {kind: 'symbol'})", Mode::Apply));
+        assert!(found["total"].as_u64().unwrap_or(0) >= 1, "{found}");
+        let libraries = value(go(&mut engine, "return kelvin.lib.libraries({match: 'device'})", Mode::Apply));
+        assert!(libraries["libraries"].as_array().is_some_and(|rows| rows.iter().any(|row| row["name"] == "Device")), "{libraries}");
+        let refused = error(go(&mut engine, "return kelvin.lib.pick('flux')", Mode::Apply));
+        assert!(refused.contains("kelvin.lib.find"), "{refused}");
+    }
+
+    #[test]
+    fn rules_returns_the_board_minima_and_net_classes() {
+        let source = std::path::PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set")).join("kicad/demos/pic_programmer");
+        let dir = crate::testing::scratch("rules-demo");
+        for entry in std::fs::read_dir(&source).unwrap().flatten().filter(|entry| entry.path().is_file()) {
+            std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
+        }
+        let mut engine = kelvin_engine::core::Engine::open(&dir.join("pic_programmer.kicad_pro")).unwrap();
+        let rules = value(go(&mut engine, "return kelvin.rules()", Mode::Apply));
+        for (key, in_file) in [("min_track_mm", 0.25), ("min_clearance_mm", 0.0), ("min_via_diameter_mm", 0.9), ("min_hole_to_hole_mm", 0.25), ("min_copper_edge_mm", 0.01)] {
+            assert_eq!(rules[key].as_f64(), Some(in_file), "{key}: {rules}");
+        }
+        let classes: Vec<_> = rules["classes"].as_array().into_iter().flatten().map(|class| (class["name"].as_str(), class["clearance_mm"].as_f64(), class["track_mm"].as_f64())).collect();
+        assert_eq!(classes, [(Some("Default"), Some(0.25), Some(0.5)), (Some("POWER"), Some(0.28), Some(0.8))], "{rules}");
+        assert!(rules["layers"].as_u64().unwrap_or(0) >= 1, "{rules}");
+        assert!(rules["stackup"].as_array().is_some_and(|items| !items.is_empty()), "{rules}");
     }
 }

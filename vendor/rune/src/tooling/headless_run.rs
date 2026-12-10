@@ -129,6 +129,8 @@ pub enum ScriptEvent {
     Reopen,
     /// `{"open_url": …}`: a link the system opened with the app (`App::on_open_url`).
     OpenUrl(String),
+    /// `{"open_file": …}`: a file the system opened with the app (`App::on_open_file`).
+    OpenFile(std::path::PathBuf),
     /// `{"type": "resize", "dw": …, "dh": …, "dur": …}`: a person resizing the window, one step
     /// a frame, (dw, dh) points from its size when the resize began.
     Resize { dw: f32, dh: f32 },

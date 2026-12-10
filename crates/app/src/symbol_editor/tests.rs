@@ -320,6 +320,32 @@ fn the_pin_table_groups_the_ticked_rows_shows_mixed_values_and_sets_a_cell_in_al
 }
 
 #[test]
+fn a_bad_cell_stays_in_edit() {
+    let mut s = editor();
+    s.open_library_symbol("Amplifier_Operational:LM2904".into(), true);
+    s.open_pin_table();
+    let mut tx = rune::Tx::default();
+    s.pin_table_begin(0, 7, Some("abc"), &mut tx);
+    s.pin_table_commit(1, 0, &mut tx);
+    let t = s.pin_table.as_ref().unwrap();
+    assert_eq!(t.cell, Some((0, 7)), "a length that is not a length keeps the cell in edit");
+    assert_eq!(t.edit.text, "abc");
+    assert_eq!(t.active, (0, 7), "Enter does not move on");
+    assert!(t.status.as_ref().is_some_and(|(text, error)| *error && text == "The text is not a length."));
+    s.pin_table.as_mut().unwrap().edit = TextEdit::new("5.08");
+    s.pin_table_commit(1, 0, &mut tx);
+    let t = s.pin_table.as_ref().unwrap();
+    assert_eq!(t.cell, None);
+    assert_eq!(t.rows[t.layout[0][0]].cells[7], "5080000");
+    assert_eq!(t.active, (1, 7), "a valid second attempt commits and steps");
+    s.pin_table_begin(0, 7, Some("abc"), &mut tx);
+    s.pin_table_commit(1, 0, &mut tx);
+    assert_eq!(s.pin_table.as_ref().unwrap().cell, Some((0, 7)));
+    s.pin_table_cancel(&mut tx);
+    assert_eq!(s.pin_table.as_ref().unwrap().cell, None, "Esc still ends the edit");
+}
+
+#[test]
 fn the_pin_table_filters_by_unit_body_style_and_selection() {
     use crate::pin_table::{BODY, Filter};
     let mut s = editor();
@@ -937,5 +963,32 @@ fn a_symbol_save_to_the_schematic_that_fails_says_so_and_not_saved() {
     s.save_symbol_to_schematic(id);
     let said: Vec<(&str, &str)> = s.ui.toasts.iter().map(|toast| (toast.title.as_str(), toast.detail.as_str())).collect();
     assert!(said.iter().any(|(title, detail)| *title == "Not saved" && detail.contains("backup")) && !said.iter().any(|(title, _)| *title == "Saved"), "{said:?}");
+}
+
+#[test]
+fn a_symbol_saved_without_its_library_copy_is_not_reported_saved() {
+    let source = Path::new(pic_path()).parent().unwrap();
+    let directory = crate::test_ref::scratch("symbol-copy-missing");
+    for entry in std::fs::read_dir(source).unwrap().flatten().filter(|entry| entry.path().is_file()) {
+        std::fs::copy(entry.path(), directory.join(entry.file_name())).unwrap();
+    }
+    let mut s = State::blank();
+    s.open_for_test(&directory.join("pic_programmer.kicad_pro"));
+    let engine = s.engine.as_mut().unwrap();
+    let id = engine.design().schematic().screens.iter().flat_map(|loaded| &loaded.screen.items).find_map(|item| match item {
+        kelvin_engine::sch::screen::SchItem::Symbol(symbol) => Some(symbol.uuid),
+        _ => None,
+    });
+    let id = id.expect("the sheet has a symbol");
+    let name = engine.open_schematic_symbol(id).unwrap();
+    let args = serde_json::json!({ "library": "Schematic Copy", "symbol": name, "field": "Value", "text": "edited" });
+    engine.apply_batch(&[kelvin_engine::core::Call { command: "lib_field.set".into(), args }]).unwrap();
+    s.symbol_editor.edited = true;
+    drop(s.engine.take());
+    s.save_symbol_to_schematic(id);
+    let said: Vec<(&str, &str)> = s.ui.toasts.iter().map(|toast| (toast.title.as_str(), toast.detail.as_str())).collect();
+    assert!(said.iter().any(|(title, detail)| *title == "Not saved" && *detail == "The schematic's library copy is not loaded; reload the project and try again."), "{said:?}");
+    assert!(!said.iter().any(|(title, _)| *title == "Saved"), "{said:?}");
+    assert!(s.symbol_editor.edited, "the edit is still there to save");
 }
 

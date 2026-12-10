@@ -1,0 +1,82 @@
+use std::path::{Path, PathBuf};
+
+use kelvin_engine::action::find_action;
+use kelvin_engine::project::user_settings_dir;
+use serde_json::{Value, json};
+
+use crate::dialogs::session_only;
+use crate::update_notice::{remember_in, section};
+use rune::{KeyPlatform, Keybind};
+
+use super::{Action, Preset, kicad_chord};
+
+pub const MAC_RESERVED: &[&str] = &[
+    "mod+h", "mod+m", "mod+w", "mod+q", "mod+space", "ctrl+space", "mod+tab", "mod+backquote", "mod+shift+3", "mod+shift+4",
+    "mod+shift+5", "mod+f5", "mod+ctrl+f", "mod+comma",
+];
+
+pub fn mod_name() -> &'static str {
+    if KeyPlatform::current() == KeyPlatform::Mac { "Cmd" } else { "Ctrl" }
+}
+
+pub fn alt_name() -> &'static str {
+    if KeyPlatform::current() == KeyPlatform::Mac { "Option" } else { "Alt" }
+}
+
+pub(super) fn mac_keys(action: Action, keys: Keybind) -> Keybind {
+    let mac = KeyPlatform::Mac;
+    match action {
+        Action::RouteCorner45 => keys.on(mac, "ctrl+alt+w"),
+        Action::MoveIndividually | Action::PluginContentManager => keys.on(mac, "ctrl+alt+m"),
+        Action::CycleArcEditMode => keys.on(mac, "alt+shift+space"),
+        Action::ZoomTool | Action::Hotkeys => keys.on(mac, "none"),
+        Action::ToggleHierarchy => keys.on(mac, "alt+h"),
+        Action::CloseProject => keys.on(mac, "mod+w"),
+        _ => keys,
+    }
+}
+
+pub fn kicad_caps(name: &str) -> Vec<String> {
+    let platform = KeyPlatform::current();
+    let Some(chord) = find_action(name).and_then(|a| kicad_chord(a.get_default_hot_key())) else { return Vec::new() };
+    Keybind::new(&chord).chords_on(platform).first().map(|c| c.keycaps_on(platform)).unwrap_or_default()
+}
+
+impl Preset {
+    pub fn name(self) -> &'static str {
+        match self {
+            Preset::Kelvin => "Kelvin keys",
+            Preset::KiCad => "KiCad keys",
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Preset::Kelvin => "kelvin",
+            Preset::KiCad => "kicad",
+        }
+    }
+
+    fn from_key(key: &str) -> Preset {
+        if key == Preset::KiCad.key() { Preset::KiCad } else { Preset::Kelvin }
+    }
+}
+
+pub fn session_settings_dir() -> Option<PathBuf> {
+    (!session_only()).then(user_settings_dir).flatten()
+}
+
+pub(super) fn saved_preset_in(dir: &Path) -> Preset {
+    let saved = section(dir, super::SETTINGS_SECTION).get(super::PRESET_KEY).cloned();
+    match saved {
+        Some(Value::String(key)) => Preset::from_key(key.as_str()),
+        Some(_) => Preset::Kelvin,
+        None if dir.join("user.hotkeys").exists() => Preset::KiCad,
+        None => Preset::Kelvin,
+    }
+}
+
+pub(super) fn save_preset_in(dir: &Path, preset: Preset) {
+    remember_in(dir, super::SETTINGS_SECTION, super::PRESET_KEY, json!(preset.key()));
+}
+

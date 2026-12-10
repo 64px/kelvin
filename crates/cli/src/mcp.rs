@@ -1,17 +1,44 @@
 use std::io::{BufRead, Write};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
+use kelvin_engine::core::job::Job;
 use serde_json::{Value, json};
+
+use crate::jobs::{self, Jobs};
 
 const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
+#[cfg(not(test))]
+const PROGRESS_TICK: Duration = Duration::from_secs(2);
+#[cfg(test)]
+const PROGRESS_TICK: Duration = Duration::from_millis(50);
+
 pub struct Tool<S> {
     pub name: String,
+    pub title: &'static str,
     pub description: String,
     pub input_schema: Value,
+    pub hints: Hints,
     pub call: fn(&mut S, &str, Value) -> Result<ToolOutput, String>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Hints {
+    pub read_only: bool,
+    pub destructive: bool,
+    pub idempotent: bool,
+    pub open_world: bool,
+}
+
+impl Hints {
+    pub const fn unspecified() -> Hints {
+        Hints { read_only: false, destructive: true, idempotent: false, open_world: true }
+    }
+}
+
+#[derive(Clone, Default)]
 pub struct ToolOutput {
     pub text: String,
     pub png_base64: Vec<String>,
@@ -25,6 +52,19 @@ impl ToolOutput {
 
 pub trait Recover {
     fn recover(&mut self);
+    fn canceller(&self) -> Option<Arc<dyn Fn() + Send + Sync>> {
+        None
+    }
+    fn begin_call(&mut self) -> Arc<Job> {
+        Arc::new(Job::default())
+    }
+    fn revision(&self) -> u64 {
+        0
+    }
+    fn store_late_note(&mut self, _note: String) {}
+    fn take_late_note(&mut self) -> Option<String> {
+        None
+    }
 }
 
 fn called<S: Recover>(session: &mut S, tool: &Tool<S>, arguments: Value) -> Result<ToolOutput, String> {
@@ -35,22 +75,324 @@ fn called<S: Recover>(session: &mut S, tool: &Tool<S>, arguments: Value) -> Resu
     })
 }
 
-pub fn serve<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, input: impl BufRead, mut output: impl Write) -> std::io::Result<()> {
-    for line in input.lines() {
-        let line = line?;
+enum Incoming {
+    Line(String),
+    TooLarge,
+    InvalidUtf8,
+}
+
+pub fn serve<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str, input: impl BufRead + Send, output: impl Write) -> std::io::Result<()> {
+    let (send, lines) = std::sync::mpsc::channel::<std::io::Result<Incoming>>();
+    let mut outcome = Ok(());
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            let mut input = input;
+            loop {
+                let mut buffer: Vec<u8> = Vec::new();
+                let mut too_large = false;
+                let mut at_eof = false;
+                let mut lined = false;
+                while !lined {
+                    let available = match input.fill_buf() {
+                        Ok(available) => available,
+                        Err(error) => {
+                            let _ = send.send(Err(error));
+                            return;
+                        }
+                    };
+                    if available.is_empty() {
+                        at_eof = true;
+                        break;
+                    }
+                    let newline = available.iter().position(|&byte| byte == b'\n');
+                    let take = newline.map_or(available.len(), |at| at + 1);
+                    if !too_large && buffer.len() + take > kelvin_ax::attach::MAX_LINE_BYTES {
+                        too_large = true;
+                        buffer.clear();
+                    }
+                    if !too_large {
+                        buffer.extend_from_slice(&available[..take]);
+                    }
+                    lined = newline.is_some();
+                    input.consume(take);
+                }
+                if at_eof && buffer.is_empty() && !too_large {
+                    break;
+                }
+                let item = if too_large {
+                    Incoming::TooLarge
+                } else {
+                    match std::str::from_utf8(&buffer) {
+                        Err(_) => Incoming::InvalidUtf8,
+                        Ok(text) => Incoming::Line(text.to_owned()),
+                    }
+                };
+                if send.send(Ok(item)).is_err() {
+                    break;
+                }
+            }
+        });
+        outcome = run(session, tools, instructions, &lines, output);
+    });
+    outcome
+}
+
+fn progress_note(job: &Job, called: Instant, token: &Value, next_tick: &mut Duration) -> Option<Value> {
+    let elapsed = called.elapsed();
+    if token.is_null() || elapsed < *next_tick {
+        return None;
+    }
+    *next_tick += PROGRESS_TICK;
+    let (done, total) = job.progress();
+    let base = if total > 0 { format!("{} {done} of {total}", job.label()) } else { job.label().to_string() };
+    let message = format!("{base} ({} s)", elapsed.as_secs());
+    let millis = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
+    Some(json!({ "jsonrpc": "2.0", "method": "notifications/progress", "params": { "progressToken": token.clone(), "progress": millis, "message": message } }))
+}
+
+fn write_line(output: &mut impl Write, value: &Value) -> std::io::Result<()> {
+    writeln!(output, "{value}")?;
+    output.flush()
+}
+
+fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str, lines: &std::sync::mpsc::Receiver<std::io::Result<Incoming>>, mut output: impl Write) -> std::io::Result<()> {
+    let mut pending: std::collections::VecDeque<Incoming> = std::collections::VecDeque::new();
+    let mut jobs = Jobs::default();
+    loop {
+        let incoming = match pending.pop_front() {
+            Some(incoming) => incoming,
+            None => match lines.recv() {
+                Ok(Ok(incoming)) => incoming,
+                Ok(Err(error)) => return Err(error),
+                Err(_) => return Ok(()),
+            },
+        };
+        let line = match incoming {
+            Incoming::Line(line) => line,
+            Incoming::TooLarge => {
+                write_line(&mut output, &error_response(Value::Null, -32600, "request too large"))?;
+                continue;
+            }
+            Incoming::InvalidUtf8 => {
+                write_line(&mut output, &error_response(Value::Null, -32700, "the request is not valid UTF-8"))?;
+                continue;
+            }
+        };
         if line.trim().is_empty() {
             continue;
         }
-        let response = match serde_json::from_str::<Value>(&line) {
-            Ok(request) => handle(session, tools, instructions, &request),
-            Err(error) => Some(error_response(Value::Null, -32700, &error.to_string())),
+        let request: Value = match serde_json::from_str(&line) {
+            Ok(request) => request,
+            Err(error) => {
+                write_line(&mut output, &error_response(Value::Null, -32700, &error.to_string()))?;
+                continue;
+            }
         };
-        if let Some(response) = response {
-            writeln!(output, "{response}")?;
-            output.flush()?;
+        if request["method"].as_str() == Some("tools/call") && request.get("id").is_some() {
+            let id = request["id"].clone();
+            let name = request["params"]["name"].as_str().unwrap_or_default();
+            let Some(tool) = tools.iter().find(|tool| tool.name == name) else {
+                if let Some(response) = handle_message(session, tools, instructions, &request) {
+                    write_line(&mut output, &response)?;
+                }
+                continue;
+            };
+            let arguments = request["params"].get("arguments").cloned().unwrap_or_else(|| json!({}));
+            if tool.name == "do" && let Some(wanted) = arguments["job"].as_str() {
+                write_line(&mut output, &call_response(&id, jobs.answer(wanted)))?;
+                continue;
+            }
+            let job = session.begin_call();
+            if tool.name == "do" && (arguments["code"].is_string() || arguments["plan"].is_array()) {
+                job.bound(Duration::from_secs(arguments["limit"].as_u64().unwrap_or(kelvin_ax::do_tool::LIMIT_SECONDS).clamp(1, 900)));
+            }
+            let wait = (tool.name == "do").then(|| jobs::wait_of(&arguments));
+            let mut detached: Option<jobs::Running> = None;
+            let called_at = Instant::now();
+            let revision = session.revision();
+            let progress_token = request["params"]["_meta"]["progressToken"].clone();
+            let call_label = match &id {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            };
+            let canceller = session.canceller();
+            let cancelled = Arc::new(AtomicBool::new(false));
+            let flag = cancelled.clone();
+            let (answer, input_error, output_error) = std::thread::scope(|scope| {
+                let session = &mut *session;
+                let worker = scope.spawn(move || called(session, tool, arguments));
+                let mut next_tick = PROGRESS_TICK;
+                let mut input_error: Option<std::io::Error> = None;
+                let mut output_error: Option<std::io::Error> = None;
+                while !worker.is_finished() {
+                    match lines.recv_timeout(Duration::from_millis(20)) {
+                        Ok(Ok(Incoming::TooLarge)) => {
+                            if let Err(error) = write_line(&mut output, &error_response(Value::Null, -32600, "request too large")) {
+                                output_error = Some(error);
+                                break;
+                            }
+                        }
+                        Ok(Ok(Incoming::InvalidUtf8)) => {
+                            if let Err(error) = write_line(&mut output, &error_response(Value::Null, -32700, "the request is not valid UTF-8")) {
+                                output_error = Some(error);
+                                break;
+                            }
+                        }
+                        Ok(Ok(Incoming::Line(text))) => {
+                            if text.trim().is_empty() {
+                                continue;
+                            }
+                            let failed = match serde_json::from_str::<Value>(&text) {
+                                Ok(next) => {
+                                    let method = next["method"].as_str().unwrap_or_default();
+                                    if method == "ping" {
+                                        match next.get("id").cloned() {
+                                            Some(next_id) => write_line(&mut output, &json!({ "jsonrpc": "2.0", "id": next_id, "result": {} })).err(),
+                                            None => None,
+                                        }
+                                    } else if method == "notifications/cancelled" {
+                                        if detached.is_none() && next["params"]["requestId"] == id {
+                                            flag.store(true, Ordering::SeqCst);
+                                            job.discard();
+                                            if let Some(cancel) = &canceller {
+                                                cancel();
+                                            }
+                                        }
+                                        None
+                                    } else if let Some(running) = &mut detached {
+                                        answer_beside(running, &jobs, tools, &next).and_then(|response| write_line(&mut output, &response).err())
+                                    } else {
+                                        let mut waited = Duration::ZERO;
+                                        while !worker.is_finished() && waited < Duration::from_millis(20) {
+                                            std::thread::sleep(Duration::from_millis(1));
+                                            waited += Duration::from_millis(1);
+                                        }
+                                        if worker.is_finished() || flag.load(Ordering::SeqCst) {
+                                            pending.push_back(Incoming::Line(text));
+                                            None
+                                        } else {
+                                            match next.get("id").cloned() {
+                                                Some(next_id) => write_line(&mut output, &error_response(next_id, -32000, "a call is in progress")).err(),
+                                                None => None,
+                                            }
+                                        }
+                                    }
+                                }
+                                Err(error) => write_line(&mut output, &error_response(Value::Null, -32700, &error.to_string())).err(),
+                            };
+                            if let Some(error) = failed {
+                                output_error = Some(error);
+                                break;
+                            }
+                        }
+                        Ok(Err(error)) => {
+                            input_error = Some(error);
+                            break;
+                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                            if detached.is_none() && let Some(note) = progress_note(&job, called_at, &progress_token, &mut next_tick) && let Err(error) = write_line(&mut output, &note) {
+                                output_error = Some(error);
+                                break;
+                            }
+                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                            if worker.is_finished() {
+                                break;
+                            }
+                            std::thread::sleep(Duration::from_millis(20));
+                            if detached.is_none() && let Some(note) = progress_note(&job, called_at, &progress_token, &mut next_tick) && let Err(error) = write_line(&mut output, &note) {
+                                output_error = Some(error);
+                                break;
+                            }
+                        }
+                    }
+                    let mut due = Vec::new();
+                    match &mut detached {
+                        Some(running) => due = running.overdue(),
+                        None if wait.is_some_and(|wait| called_at.elapsed() >= wait) && !flag.load(Ordering::SeqCst) && !worker.is_finished() => {
+                            let running = jobs.detach(called_at, job.clone());
+                            due.push((id.clone(), Ok(running.status())));
+                            detached = Some(running);
+                        }
+                        None => {}
+                    }
+                    if let Some(error) = due.into_iter().find_map(|(request, reply)| write_line(&mut output, &call_response(&request, reply)).err()) {
+                        output_error = Some(error);
+                        break;
+                    }
+                }
+                let answer = worker.join().unwrap_or_else(|_| Err("the call did not finish".to_string()));
+                (answer, input_error, output_error)
+            });
+            if let Some(error) = output_error {
+                return Err(error);
+            }
+            if cancelled.load(Ordering::SeqCst) && detached.is_none() && session.revision() != revision {
+                session.store_late_note(format!("call {call_label} was cancelled after it had changed the design; the change is still there. do {{undo: \"undo\"}} takes it back"));
+            }
+            let cancelled = cancelled.load(Ordering::SeqCst);
+            let named = matches!(tool.name.as_str(), "do" | "open");
+            let late = (named && !cancelled).then(|| session.take_late_note()).flatten();
+            let answer = match late {
+                Some(note) => answer.map(|out| ToolOutput { text: format!("{note}\n{}", out.text), ..out }).map_err(|message| format!("{note}\n{message}")),
+                None => answer,
+            };
+            if let Some(running) = detached {
+                for (request, reply) in jobs.file(running, answer) {
+                    write_line(&mut output, &call_response(&request, reply))?;
+                }
+            } else {
+                let answer = if tool.name == "do" { jobs.notable(called_at, &job, cancelled, answer) } else { answer };
+                if !cancelled {
+                    write_line(&mut output, &call_response(&id, answer))?;
+                }
+            }
+            if let Some(error) = input_error {
+                return Err(error);
+            }
+            continue;
+        }
+        if let Some(response) = handle_message(session, tools, instructions, &request) {
+            write_line(&mut output, &response)?;
         }
     }
-    Ok(())
+}
+
+fn call_response(id: &Value, reply: Result<ToolOutput, String>) -> Value {
+    let result = match reply {
+        Ok(out) => tool_result(out),
+        Err(text) => json!({ "content": [{ "type": "text", "text": text }], "isError": true }),
+    };
+    json!({ "jsonrpc": "2.0", "id": id, "result": result })
+}
+
+fn listed<S>(tools: &[Tool<S>]) -> Value {
+    json!({ "tools": tools.iter().map(list_entry).collect::<Vec<Value>>() })
+}
+
+fn answer_beside<S>(running: &mut jobs::Running, jobs: &Jobs, tools: &[Tool<S>], message: &Value) -> Option<Value> {
+    let id = message.get("id")?.clone();
+    match message["method"].as_str() {
+        Some("tools/list") => Some(json!({ "jsonrpc": "2.0", "id": id, "result": listed(tools) })),
+        Some("tools/call") => {
+            let name = message["params"]["name"].as_str().unwrap_or_default();
+            running.take_call(jobs, id, name, &message["params"]["arguments"]).map(|(request, reply)| call_response(&request, reply))
+        }
+        _ => Some(error_response(id, -32601, "only tools/list, tools/call and ping are answered while a job runs")),
+    }
+}
+
+fn handle_message<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, message: &Value) -> Option<Value> {
+    match message {
+        Value::Array(items) => {
+            if items.is_empty() {
+                return Some(error_response(Value::Null, -32600, "empty batch"));
+            }
+            let replies: Vec<Value> = items.iter().filter_map(|item| handle(session, tools, instructions, item)).collect();
+            (!replies.is_empty()).then_some(Value::Array(replies))
+        }
+        single => handle(session, tools, instructions, single),
+    }
 }
 
 fn handle<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, request: &Value) -> Option<Value> {
@@ -72,13 +414,7 @@ fn handle<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, re
             reply
         }
         "ping" => json!({}),
-        "tools/list" => {
-            let listed: Vec<Value> = tools
-                .iter()
-                .map(|tool| json!({ "name": tool.name, "description": tool.description, "inputSchema": tool.input_schema }))
-                .collect();
-            json!({ "tools": listed })
-        }
+        "tools/list" => listed(tools),
         "tools/call" => {
             let name = params["name"].as_str().unwrap_or_default();
             let listed: Vec<&str> = tools.iter().map(|tool| tool.name.as_str()).collect();
@@ -101,6 +437,31 @@ fn handle<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, re
         _ => return Some(error_response(id, -32601, &format!("method not found: {method}"))),
     };
     Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
+}
+
+pub(crate) fn list_entry<S>(tool: &Tool<S>) -> Value {
+    let mut entry = json!({ "name": tool.name, "description": tool.description, "inputSchema": tool.input_schema });
+    if !tool.title.is_empty() {
+        entry["title"] = json!(tool.title);
+    }
+    let hints = tool.hints;
+    let mut annotations = json!({});
+    if hints.read_only {
+        annotations["readOnlyHint"] = json!(true);
+    }
+    if !hints.destructive {
+        annotations["destructiveHint"] = json!(false);
+    }
+    if hints.idempotent {
+        annotations["idempotentHint"] = json!(true);
+    }
+    if !hints.open_world {
+        annotations["openWorldHint"] = json!(false);
+    }
+    if !annotations.as_object().is_none_or(|fields| fields.is_empty()) {
+        entry["annotations"] = annotations;
+    }
+    entry
 }
 
 fn tool_result(out: ToolOutput) -> Value {
@@ -144,7 +505,7 @@ mod tests {
 
     #[test]
     fn a_tool_that_panics_is_an_error_reply_and_the_server_goes_on() {
-        let tool = |name: &str, call| Tool { name: name.to_string(), description: String::new(), input_schema: add_schema(), call };
+        let tool = |name: &str, call| Tool { name: name.to_string(), title: "", description: String::new(), input_schema: add_schema(), hints: Hints::unspecified(), call };
         let tools = [tool("fails", fails), tool("add", add)];
         let input = [r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"fails"}}"#, r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add","arguments":{"by":5}}}"#].join("\n");
         let (mut total, mut output) = (7, Vec::new());
@@ -155,9 +516,278 @@ mod tests {
         assert_eq!(replies[1]["result"]["content"][0]["text"], "total: 5");
     }
 
+    struct Blocker {
+        started: std::sync::mpsc::Sender<()>,
+        release: std::sync::mpsc::Receiver<()>,
+    }
+
+    impl Recover for Blocker {
+        fn recover(&mut self) {}
+    }
+
+    fn blocks(session: &mut Blocker, _: &str, _: Value) -> Result<ToolOutput, String> {
+        let _ = session.started.send(());
+        let _ = session.release.recv();
+        Ok(ToolOutput { text: "unblocked".to_string(), png_base64: Vec::new() })
+    }
+
+    struct Shared(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Shared {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    struct CallSession {
+        held: Option<Arc<Job>>,
+        shared: Arc<std::sync::Mutex<Option<Arc<Job>>>>,
+        counter: u64,
+        late_note: Option<String>,
+        started: std::sync::mpsc::Sender<()>,
+        release: std::sync::mpsc::Receiver<()>,
+    }
+
+    impl Recover for CallSession {
+        fn recover(&mut self) {
+            self.counter = 0;
+        }
+
+        fn begin_call(&mut self) -> Arc<Job> {
+            let job = Arc::new(Job::default());
+            *self.shared.lock().unwrap() = Some(job.clone());
+            self.held = Some(job.clone());
+            job
+        }
+
+        fn revision(&self) -> u64 {
+            self.counter
+        }
+
+        fn store_late_note(&mut self, note: String) {
+            self.late_note = Some(note);
+        }
+
+        fn take_late_note(&mut self) -> Option<String> {
+            self.late_note.take()
+        }
+    }
+
+    fn waits_until_discarded(session: &mut CallSession, _: &str, _: Value) -> Result<ToolOutput, String> {
+        let _ = session.started.send(());
+        let job = session.held.clone().unwrap();
+        while !job.cancelled() {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        Ok(ToolOutput { text: "stopped".to_string(), png_base64: Vec::new() })
+    }
+
+    fn changes_when_released(session: &mut CallSession, _: &str, _: Value) -> Result<ToolOutput, String> {
+        let _ = session.started.send(());
+        let _ = session.release.recv();
+        session.counter += 1;
+        Ok(ToolOutput { text: "changed".to_string(), png_base64: Vec::new() })
+    }
+
+    fn waits_when_released(session: &mut CallSession, _: &str, _: Value) -> Result<ToolOutput, String> {
+        let job = session.held.clone().unwrap();
+        job.begin_phase(kelvin_engine::core::job::Phase::Routing, 10);
+        job.step();
+        let _ = session.started.send(());
+        let _ = session.release.recv();
+        Ok(ToolOutput { text: "done".to_string(), png_base64: Vec::new() })
+    }
+
+    fn plain_done(_: &mut CallSession, _: &str, _: Value) -> Result<ToolOutput, String> {
+        Ok(ToolOutput { text: "done".to_string(), png_base64: Vec::new() })
+    }
+
+    fn call_session() -> (CallSession, Arc<std::sync::Mutex<Option<Arc<Job>>>>, std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
+        let shared = Arc::new(std::sync::Mutex::new(None));
+        let (started_send, started) = std::sync::mpsc::channel();
+        let (release_send, release) = std::sync::mpsc::channel();
+        (CallSession { held: None, shared: shared.clone(), counter: 0, late_note: None, started: started_send, release }, shared, started, release_send)
+    }
+
+    #[test]
+    fn a_cancel_for_a_running_call_discards_its_job_and_sends_no_reply() {
+        use kelvin_engine::core::job::Stop;
+
+        let (mut session, shared, _started, _release) = call_session();
+        let tools = [Tool { name: "waits".to_string(), title: "", description: String::new(), input_schema: add_schema(), hints: Hints::unspecified(), call: waits_until_discarded }];
+        let input = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"waits\"}}\n{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":1}}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\n";
+        let mut output = Vec::new();
+        serve(&mut session, &tools, "", input.as_bytes(), &mut output).unwrap();
+        let text = String::from_utf8(output).unwrap();
+        let replies: Vec<Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(replies.len(), 1, "the cancelled call is not answered: {text}");
+        assert_eq!(replies[0]["id"], 2, "{text}");
+        let job = shared.lock().unwrap().clone().expect("begin_call handed out a job");
+        assert_eq!(job.stop(), Stop::Discard);
+    }
+
+    #[test]
+    fn a_cancelled_call_that_changed_the_design_is_named_in_the_next_reply() {
+        use std::time::Duration;
+
+        let (mut session, _shared, started, release) = call_session();
+        let tools = [
+            Tool { name: "change".to_string(), title: "", description: String::new(), input_schema: add_schema(), hints: Hints::unspecified(), call: changes_when_released },
+            Tool { name: "do".to_string(), title: "", description: String::new(), input_schema: add_schema(), hints: Hints::unspecified(), call: plain_done },
+        ];
+        let output = Shared(std::sync::Arc::new(std::sync::Mutex::new(Vec::new())));
+        let written = output.0.clone();
+        let input = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"change\"}}\n{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":1}}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"do\"}}\n";
+        std::thread::scope(|scope| {
+            let server = scope.spawn(move || serve(&mut session, &tools, "", input.as_bytes(), output));
+            started.recv_timeout(Duration::from_secs(10)).expect("the changing tool started");
+            std::thread::sleep(Duration::from_millis(200));
+            let _ = release.send(());
+            server.join().unwrap().unwrap();
+        });
+        let text = String::from_utf8(written.lock().unwrap().clone()).unwrap();
+        let replies: Vec<Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(replies.len(), 1, "the cancelled call is not answered: {text}");
+        assert_eq!(replies[0]["id"], 2, "{text}");
+        assert!(replies[0]["result"]["content"][0]["text"].as_str().unwrap().starts_with("call 1 was cancelled"), "{text}");
+    }
+
+    #[test]
+    fn progress_notifications_increase_and_stop_with_the_reply() {
+        use std::time::Duration;
+
+        let (mut session, _shared, started, release) = call_session();
+        let tools = [
+            Tool { name: "waits".to_string(), title: "", description: String::new(), input_schema: add_schema(), hints: Hints::unspecified(), call: waits_when_released },
+            Tool { name: "quick".to_string(), title: "", description: String::new(), input_schema: add_schema(), hints: Hints::unspecified(), call: plain_done },
+        ];
+        let output = Shared(std::sync::Arc::new(std::sync::Mutex::new(Vec::new())));
+        let written = output.0.clone();
+        let input = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"quick\"}}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"waits\",\"_meta\":{\"progressToken\":\"tok\"}}}\n";
+        std::thread::scope(|scope| {
+            let server = scope.spawn(move || serve(&mut session, &tools, "", input.as_bytes(), output));
+            started.recv_timeout(Duration::from_secs(10)).expect("the waiting tool started");
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let seen = |written: &Arc<std::sync::Mutex<Vec<u8>>>| {
+                let text = String::from_utf8(written.lock().unwrap().clone()).unwrap();
+                text.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()).filter(|reply| reply["method"] == "notifications/progress").count()
+            };
+            while Instant::now() < deadline && seen(&written) < 2 {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let _ = release.send(());
+            server.join().unwrap().unwrap();
+        });
+        let text = String::from_utf8(written.lock().unwrap().clone()).unwrap();
+        let lines: Vec<Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        let progress: Vec<&Value> = lines.iter().filter(|reply| reply["method"] == "notifications/progress").collect();
+        assert!(progress.len() >= 2, "at least two progress notifications: {text}");
+        assert!(progress.iter().all(|reply| reply["params"]["progressToken"] == "tok"), "{text}");
+        assert!(progress.iter().all(|reply| reply["params"].get("total").is_none()), "{text}");
+        let values: Vec<u64> = progress.iter().map(|reply| reply["params"]["progress"].as_u64().unwrap()).collect();
+        assert!(values.windows(2).all(|pair| pair[0] < pair[1]), "progress increases: {values:?}");
+        assert!(progress.iter().any(|reply| reply["params"]["message"].as_str().unwrap().starts_with("Routing 1 of 10 (")), "{text}");
+        let reply_at = |id: u64| lines.iter().position(|reply| reply["id"] == id).expect("a reply");
+        let progress_at: Vec<usize> = lines.iter().enumerate().filter(|(_, reply)| reply["method"] == "notifications/progress").map(|(at, _)| at).collect();
+        assert!(progress_at.iter().all(|&at| reply_at(1) < at && at < reply_at(2)), "no progress without a token or after the reply: {text}");
+    }
+
+    #[test]
+    fn tools_list_marks_only_search_read_only() {
+        let list = |tools: &Vec<Tool<crate::session::Session>>| {
+            let mut session = crate::session::Session::new(None);
+            let input = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}\n";
+            let mut output = Vec::new();
+            serve(&mut session, tools, "", input.as_bytes(), &mut output).unwrap();
+            let text = String::from_utf8(output).unwrap();
+            let reply: Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
+            reply["result"]["tools"].clone()
+        };
+        let tools = crate::surface::tools();
+        let listed = list(&tools);
+        let by_name = |name: &str| listed.as_array().unwrap().iter().find(|tool| tool["name"] == name).unwrap().clone();
+        assert_eq!(by_name("open")["annotations"], json!({ "idempotentHint": true, "openWorldHint": false }));
+        assert_eq!(by_name("do")["annotations"], json!({ "destructiveHint": false, "openWorldHint": false }));
+        assert_eq!(by_name("render")["annotations"], json!({ "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }));
+        assert_eq!(by_name("search")["annotations"], json!({ "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }));
+        for name in ["open", "do", "render", "search"] {
+            assert!(!by_name(name)["title"].as_str().unwrap_or_default().is_empty(), "{name} carries a title");
+        }
+        let read_only: Vec<&str> = listed.as_array().unwrap().iter().filter(|tool| tool["annotations"]["readOnlyHint"] == true).map(|tool| tool["name"].as_str().unwrap()).collect();
+        assert_eq!(read_only, ["search"]);
+        let legacy = crate::session::agent_tools();
+        let legacy = list(&legacy);
+        assert!(legacy.as_array().unwrap().iter().all(|tool| tool.get("annotations").is_none()), "the legacy surface carries no annotations: {legacy}");
+    }
+
+    #[test]
+    fn the_request_after_a_cancel_is_answered_not_refused() {
+        use std::time::Duration;
+
+        let tools = [Tool { name: "blocks".to_string(), title: "", description: String::new(), input_schema: add_schema(), hints: Hints::unspecified(), call: blocks }];
+        let (started_send, started) = std::sync::mpsc::channel();
+        let (release_send, release) = std::sync::mpsc::channel();
+        let mut blocker = Blocker { started: started_send, release };
+        let output = Shared(std::sync::Arc::new(std::sync::Mutex::new(Vec::new())));
+        let written = output.0.clone();
+        let input = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"blocks\"}}\n{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":1}}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}\n";
+        std::thread::scope(|scope| {
+            let server = scope.spawn(move || serve(&mut blocker, &tools, "", input.as_bytes(), output));
+            started.recv_timeout(Duration::from_secs(10)).expect("the blocking tool started");
+            std::thread::sleep(Duration::from_millis(200));
+            let _ = release_send.send(());
+            server.join().unwrap().unwrap();
+        });
+        let text = String::from_utf8(written.lock().unwrap().clone()).unwrap();
+        let replies: Vec<Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(replies.len(), 1, "the cancelled call is not answered: {text}");
+        assert_eq!(replies[0]["id"], 2);
+        assert_eq!(replies[0]["result"]["tools"][0]["name"], "blocks", "{text}");
+    }
+
+    #[test]
+    fn ping_is_answered_while_a_call_waits() {
+        use std::time::{Duration, Instant};
+
+        let tools = [Tool { name: "blocks".to_string(), title: "", description: String::new(), input_schema: add_schema(), hints: Hints::unspecified(), call: blocks }];
+        let (started_send, started) = std::sync::mpsc::channel();
+        let (release_send, release) = std::sync::mpsc::channel();
+        let mut blocker = Blocker { started: started_send, release };
+        let output = Shared(std::sync::Arc::new(std::sync::Mutex::new(Vec::new())));
+        let written = output.0.clone();
+        let input = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"blocks\"}}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\n";
+        std::thread::scope(|scope| {
+            let server = scope.spawn(move || serve(&mut blocker, &tools, "", input.as_bytes(), output));
+            started.recv_timeout(Duration::from_secs(10)).expect("the blocking tool started");
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let mut ping_first = false;
+            while Instant::now() < deadline {
+                let text = String::from_utf8(written.lock().unwrap().clone()).unwrap();
+                if text.lines().any(|line| serde_json::from_str::<Value>(line).is_ok_and(|reply| reply["id"] == 2)) {
+                    ping_first = true;
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let _ = release_send.send(());
+            server.join().unwrap().unwrap();
+            let text = String::from_utf8(written.lock().unwrap().clone()).unwrap();
+            let replies: Vec<Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+            assert!(ping_first, "the ping was not answered while the call waited: {text}");
+            assert_eq!(replies[0]["id"], 2);
+            assert_eq!(replies[1]["id"], 1);
+            assert_eq!(replies[1]["result"]["content"][0]["text"], "unblocked");
+        });
+    }
+
     #[test]
     fn a_client_session_lists_and_calls_tools() {
-        let tools = [Tool { name: "add".to_string(), description: "Adds to the total.".to_string(), input_schema: add_schema(), call: add }];
+        let tools = [Tool { name: "add".to_string(), title: "", description: "Adds to the total.".to_string(), input_schema: add_schema(), hints: Hints::unspecified(), call: add }];
         let input = [
             r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}"#,
             r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
@@ -186,5 +816,43 @@ mod tests {
         assert_eq!(replies[4]["result"]["content"][0]["text"], "unknown tool: missing. The tools of this session are: add. Call one of those");
         assert_eq!(replies[5]["error"]["code"], -32700);
         assert_eq!(total, 5);
+    }
+
+    #[test]
+    fn a_line_that_is_not_utf8_gets_a_parse_error_and_the_next_line_is_served() {
+        let tools: [Tool<i64>; 0] = [];
+        let mut input: Vec<u8> = vec![0xff, b'\n'];
+        input.extend_from_slice(br#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#);
+        input.push(b'\n');
+        let mut total = 0;
+        let mut output = Vec::new();
+        serve(&mut total, &tools, "", input.as_slice(), &mut output).unwrap();
+        let replies: Vec<Value> = String::from_utf8(output).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(replies.len(), 2);
+        assert_eq!(replies[0]["error"]["code"], -32700);
+        assert_eq!(replies[0]["error"]["message"], "the request is not valid UTF-8");
+        assert_eq!(replies[1], json!({ "jsonrpc": "2.0", "id": 1, "result": {} }));
+    }
+
+    #[test]
+    fn a_batch_is_answered_element_by_element() {
+        let tools: [Tool<i64>; 0] = [];
+        let input = concat!(
+            r#"[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"ping"}]"#,
+            "\n",
+            "[]\n",
+            r#"[{"jsonrpc":"2.0","method":"notifications/initialized"}]"#,
+            "\n",
+        );
+        let mut total = 0;
+        let mut output = Vec::new();
+        serve(&mut total, &tools, "", input.as_bytes(), &mut output).unwrap();
+        let replies: Vec<Value> = String::from_utf8(output).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(replies.len(), 2, "a batch of only notifications gets no reply");
+        assert_eq!(replies[0].as_array().unwrap().len(), 2);
+        assert_eq!(replies[0][0]["id"], 1);
+        assert_eq!(replies[0][1]["id"], 2);
+        assert_eq!(replies[1]["error"]["code"], -32600);
+        assert_eq!(replies[1]["error"]["message"], "empty batch");
     }
 }

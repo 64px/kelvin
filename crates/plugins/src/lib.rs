@@ -40,20 +40,23 @@ pub use invoke::{Invocation, Runner, SELECTION, asks_to_open, files_of_project, 
 pub use logs::Logs;
 pub use manifest::{FILE_NAME, Manifest, Mount, Param, ParamKind, Runtime, valid_id};
 pub use outside::{admit, barred_query, refused_in_preview, runs_alone, staged_inside};
-pub use policy::{Permission, Permissions, file_arguments};
+pub use policy::{Level, Operation, Permission, Permissions, Route, file_arguments, level_for, operation, project_needs, route_of};
 pub use reads::{matches, wanted};
 pub use report::{REPLY_RESULT_BYTES, changes, listing, outcome, reply};
 pub use scaffold::{Scaffolded, scaffold};
 pub use testing::{Delta, RuleCount, Scratch, Test, copy_design, test};
 pub use registry::{Broken, Changes, Plugin, Registry, Scope, Stamp, config_dir, project_plugins, scope_of, user_plugins};
 pub use run::{Mode, Outcome, Progress, Report, Script, Session, Timing, run};
-pub use trust::trust;
+pub use trust::{State as Trust, needs_trust, state as trust_state, trust, untrust};
 
 #[cfg(test)]
 mod error_tests;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod trust_run_tests;
 
 #[cfg(test)]
 mod policy_tests;
@@ -63,3 +66,6 @@ mod tests_agent;
 
 #[cfg(test)]
 mod tests_outline;
+
+#[cfg(test)]
+mod tests_build;

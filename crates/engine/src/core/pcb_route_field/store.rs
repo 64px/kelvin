@@ -53,6 +53,7 @@ pub(super) struct Key {
     pub(super) partner: Option<NetHandle>,
     pub(super) probe: FieldProbe,
     pub(super) corner: V2,
+    pub(super) ends: u64,
 }
 
 pub(super) struct Kept {

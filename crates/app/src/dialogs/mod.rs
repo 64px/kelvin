@@ -172,6 +172,19 @@ pub fn no_check(_: &Values) -> Option<(&'static str, String)> {
     None
 }
 
+pub fn subject_line<const N: usize>(parts: [&str; N]) -> String {
+    parts.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" \u{b7} ")
+}
+
+pub fn layers_word<'a>(s: &'a State, contains: impl Fn(i32) -> bool) -> String {
+    let names: Vec<&'a str> = s.doc.layers.iter().filter(|layer| contains(i32::from(layer.id.0))).map(|layer| layer.name.as_str()).collect();
+    match names.as_slice() {
+        [] => String::new(),
+        [one] => (*one).to_owned(),
+        many => format!("{} layers", many.len()),
+    }
+}
+
 pub fn title_key(form: &Form) -> String {
     form.dialog.map_or_else(String::new, |d| d.title.to_owned())
 }
@@ -200,11 +213,17 @@ pub(crate) fn show(s: &mut State, dialog: &'static Dialog, mut form: Form) {
         form.restore(saved);
     }
     (dialog.load)(s, &mut form);
-    form.undo_depth = s.engine.as_ref().map_or(0, |engine| engine.undo_depth());
     s.ui.palette_open = true;
     s.palette.form = Some(form);
     form::check(s);
     sch::assign_netclass::sync_highlight(s);
+}
+
+pub(crate) fn record_dialog_step(s: &mut State, before: usize) {
+    let after = s.engine.as_ref().map_or(before, |engine| engine.undo_depth());
+    if after > before && let Some(form) = s.palette.form.as_mut() {
+        form.own_steps.push((before, after));
+    }
 }
 
 pub fn remember(s: &mut State) {

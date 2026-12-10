@@ -35,6 +35,41 @@ fn ran(s: &mut State) {
     }
 }
 
+fn from_the_project(s: &mut State, id: &str, manifest: &str, entry: &str, trusted: bool) {
+    let root = std::env::temp_dir().join(format!("kelvin-scene-plugins-{id}"));
+    let dir = root.join(id);
+    if std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(dir.join("kelvin-plugin.toml"), manifest)).and_then(|()| std::fs::write(dir.join(entry), "")).is_err() {
+        return;
+    }
+    if trusted && kelvin_plugins::trust(&dir).is_err() {
+        return;
+    }
+    let registry = Registry::at(Some(root), std::env::temp_dir().join("kelvin-no-user-plugins"));
+    s.native.adopt(watch::Found::of(&registry, Vec::new(), Vec::new()));
+    s.native.watch = None;
+    s.native.panel = Some(Panel::of(&s.native, id, None));
+    s.ui.panels = true;
+    s.set_view(View::Board);
+}
+
+const UPLOADER: &str = "id = \"fab-upload\"\nname = \"Fab upload\"\nversion = \"1.0.0\"\ndescription = \"Exports the board and sends it to the board house.\"\nentry = \"index.js\"\nmounts = [\"palette\", \"panel\"]\npermissions = [\"board.read\", \"files.write\", \"network\"]\n";
+
+const CHECKER: &str = "id = \"bom-check\"\nname = \"BOM check\"\nversion = \"1.0.0\"\ndescription = \"Compares the BOM with a supplier list.\"\nruntime = \"python\"\nentry = \"check.py\"\nmounts = [\"palette\", \"panel\"]\npermissions = [\"board.read\", \"schematic.read\", \"files.read\"]\n";
+
+const TIDY: &str = "id = \"silk-tidy\"\nname = \"Silkscreen tidy\"\nversion = \"1.0.0\"\ndescription = \"Hides the values of the chosen parts.\"\nentry = \"index.js\"\nmounts = [\"palette\", \"panel\"]\npermissions = [\"board.read\", \"board.write\", \"files.write\"]\n\n[[params]]\nname = \"refs\"\nkind = \"ref\"\ndefault = \"R*\"\n";
+
+pub fn consent_js(s: &mut State) {
+    from_the_project(s, "fab-upload", UPLOADER, "index.js", false);
+}
+
+pub fn consent_python(s: &mut State) {
+    from_the_project(s, "bom-check", CHECKER, "check.py", false);
+}
+
+pub fn project_trusted(s: &mut State) {
+    from_the_project(s, "silk-tidy", TIDY, "index.js", true);
+}
+
 pub fn palette(s: &mut State) {
     installed(s);
     s.ui.palette_open = true;
@@ -66,6 +101,10 @@ pub fn failed(s: &mut State) {
 pub fn aligned(s: &mut State) {
     opened(s, "align-to-grid", &[("refs", "*"), ("grid_mm", "2.54")]);
     ran(s);
+    s.settle_proposal(true);
+    while s.native.running() {
+        s.step_plugin();
+    }
 }
 
 pub fn sheet(s: &mut State) {
@@ -86,7 +125,7 @@ pub fn running(s: &mut State) {
         eprintln!("kelvin: scene set-up plugin-running: no engine is open");
         return;
     };
-    let Ok(session) = Session::start(engine, Script::agent("for (;;) {}"), Mode::Park) else {
+    let Ok(session) = Session::start(engine, Script::agent("for (;;) {}", kelvin_plugins::Permissions::all()), Mode::Park) else {
         eprintln!("kelvin: scene set-up plugin-running: the plugin session did not start");
         return;
     };

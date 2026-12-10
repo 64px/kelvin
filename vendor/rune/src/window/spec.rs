@@ -270,6 +270,8 @@ impl<S> WindowSpec<S> {
     pub fn on_reopen(mut self, f: fn(&mut S, bool, &mut crate::Tx) -> bool) -> Self { self.app = self.app.on_reopen(f); self }
     /// Receives links opened with the app, like `App::on_open_url`.
     pub fn on_open_url(mut self, f: fn(&mut S, &str, &mut crate::Tx)) -> Self { self.app = self.app.on_open_url(f); self }
+    /// Receives files opened with the app, like `App::on_open_file`.
+    pub fn on_open_file(mut self, f: fn(&mut S, &std::path::Path, &mut crate::Tx)) -> Self { self.app = self.app.on_open_file(f); self }
     /// Send `Key::Modifier` presses and releases to this window, like `App::modifier_keys`.
     pub fn modifier_keys(mut self) -> Self { self.app = self.app.modifier_keys(); self }
     /// Tab visits every focusable control in this window, like `App::tab_visits_controls`.

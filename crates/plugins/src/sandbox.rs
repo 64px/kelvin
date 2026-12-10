@@ -12,7 +12,7 @@ use crate::guest::{Event, Guest};
 use crate::heap::{Counted, Heap, Meter};
 use crate::logs::LogSink;
 
-const PRELUDE: &str = include_str!("prelude.js");
+const PRELUDE: &str = concat!(include_str!("prelude.js"), "\n;\n", include_str!("build.js"));
 const PRELUDE_NAME: &str = "kelvin.js";
 const WRAPPER_LINES: u32 = 1;
 const SPARE_WORKERS: usize = 2;
@@ -191,7 +191,7 @@ pub(crate) fn timed_out(clock: &Clock, file: &str) -> Failure {
             "time limit",
             file,
             format!("the run took longer than {} s including engine calls", limits.wall.as_secs()),
-            "do less in one run, or batch calls in one kelvin.apply",
+            "nothing of this run is kept; do takes a longer limit (seconds, up to 900), or do less in one run",
         ),
         _ => Failure::new(
             "time limit",

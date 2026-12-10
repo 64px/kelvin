@@ -14,7 +14,7 @@ impl PcbHandler {
         if Self::validate_item_header_document(engine, request.header.as_ref()).is_err() {
             return Err(unhandled());
         }
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         let drawings = board.drawings.iter().chain(board.footprints.iter().flat_map(|footprint| footprint.drawings.iter()));
         let arcs = drawings
             .filter_map(|drawing| match drawing {

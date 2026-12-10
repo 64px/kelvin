@@ -3,14 +3,14 @@ pub(crate) mod inspect;
 mod run;
 
 pub use edit::{CheckPick, pick};
-pub use run::{Checker, Checks, Row, Section};
+pub use run::{Checker, Checks, Row, Section, erc_scene_finish, seed_erc_error};
 use inspect::Block;
 
 use kelvin_engine::jobs::{RPT_SEVERITY_ERROR, RPT_SEVERITY_EXCLUSION, RPT_SEVERITY_WARNING};
 use rune::{Color, Cursor, Drag, El, GrowthSpec, Phase, Icon, Key, ScrollSpec, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Kit, Progress, SegmentedControl, TextInput};
 
-use super::chrome::{face, glide, hovered, icon_button, surface};
+use super::chrome::{face, glide, hovered, icon_button, panel};
 use super::keymap::Action;
 use super::model::{Severity, Violation};
 use super::{List, State, icons};
@@ -18,8 +18,6 @@ use crate::theme::{Colors, kit, motion, radius, space, text as ty};
 
 const VISIBLE_ROWS: f32 = 12.0;
 const MIN_ROWS: f32 = 5.0;
-pub const FULL_H: f32 = 220.0;
-pub const COMPACT_H: f32 = space::CONTROL + space::ROW_H + 4.0;
 const CHECKERS: [Checker; 2] = [Checker::Electrical, Checker::Design];
 
 static PREVIOUS: Icon = Icon {
@@ -534,16 +532,48 @@ fn note(title: &str, line: String, c: &Colors) -> El {
     col().key("checks-note").transition(motion::at_once()).px(12.0).pb(12.0).gap(4.0).child(text(title.to_owned()).font(ty::LABEL).color(c.ink)).child(text(line).font(ty::LABEL).color(c.ink_muted).wrap())
 }
 
-fn empty_page(s: &State) -> &'static str {
-    match s.checks.page() {
-        Section::Ignored => "No test is set to ignore.",
-        Section::Parity if s.checks.drc.as_ref().is_some_and(|f| !f.markers.footprint_tests_run) => {
-            "The parity test did not run. Open Options, check \u{201c}Test for parity between PCB and schematic\u{201d} and run DRC again."
+fn empty_page(s: &State) -> String {
+    if s.checks.page() == Section::Parity {
+        if let Some(problem) = s.checks.problem.as_ref().filter(|problem| problem.checker == Checker::Design) {
+            return problem.text.clone();
         }
-        _ if s.checks.hides_markers() => "The filter hides the markers of this page. Press a severity above to show them.",
-        Section::Unconnected => "Every connection is routed.",
-        _ => "No errors or warnings.",
+        if !s.checks.test_footprints {
+            return "The parity test did not run. Open Options, check \u{201c}Test for parity between PCB and schematic\u{201d} and run DRC again.".to_owned();
+        }
+        if s.checks.drc.as_ref().is_some_and(|f| !f.markers.footprint_tests_run) {
+            return "The parity test did not run.".to_owned();
+        }
     }
+    match s.checks.page() {
+        Section::Ignored => "No test is set to ignore.".to_owned(),
+        _ if s.checks.hides_markers() => "The filter hides the markers of this page. Press a severity above to show them.".to_owned(),
+        Section::Unconnected => "Every connection is routed.".to_owned(),
+        _ => "No errors or warnings.".to_owned(),
+    }
+}
+
+fn problem_note(k: &Kit, c: &Colors, problem: &run::Problem) -> El {
+    let rules = problem.rules.then(|| {
+        Button::new("Show design rules")
+            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Regular)
+            .on_press(|s: &mut State| s.run(Action::DrcRuleEditor))
+            .build(k)
+            .key("checks-show-design-rules")
+    });
+    let title = format!("{} incomplete", problem.checker.short());
+    let mut said = problem.text.strip_prefix(&format!("{title}: ")).unwrap_or(&problem.text).to_owned();
+    if let Some(first) = said.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    col().key("checks-note")
+        .transition(motion::at_once())
+        .px(12.0)
+        .pb(12.0)
+        .gap(4.0)
+        .child(text(title).font(ty::LABEL).color(c.ink))
+        .child(text(said).font(ty::LABEL).color(c.ink_muted).wrap())
+        .children(rules)
 }
 
 fn status(s: &State, k: &Kit, c: &Colors) -> Option<El> {
@@ -573,9 +603,20 @@ fn list(s: &State, c: &Colors) -> El {
     list.shrink().min_h(height((count as f32).min(MIN_ROWS))).max_h(height(VISIBLE_ROWS)).scroll(ScrollSpec { stick_bottom: false })
 }
 
+pub(super) fn violation_owns_selection(s: &State) -> bool {
+    s.ui.checks_open && s.ui.selected_violation.and_then(|id| s.doc.violations.iter().find(|v| v.id == id)).is_some_and(|v| !v.ids.is_empty() && v.ids.iter().all(|id| s.selected.contains(id)))
+}
+
 pub fn scene(s: &mut State, name: &str) {
     match name {
-        "not-run" => s.show_checker(Checker::Design),
+        "not-run" => {
+            s.show_checker(Checker::Design);
+            s.ui.checks_open = true;
+        }
+        "sheet" => {
+            s.set_view(super::View::Schematic);
+            s.run(Action::RunErc);
+        }
         "filtered" => {
             s.run(Action::RunErc);
             s.toggle_severity(RPT_SEVERITY_ERROR);
@@ -602,8 +643,9 @@ pub fn scene(s: &mut State, name: &str) {
             s.wait_for_check();
             let paths = |s: &State, apart: bool| s.checks.drc.as_ref().and_then(|f| f.markers.markers.iter().position(|m| m.drawn() && m.path.is_some_and(|(a, b)| (a != b) == apart)));
             if let Some(index) = paths(s, true).or_else(|| paths(s, false)) {
-                s.travel_to_violation(index as u32 + 1);
-                let at = s.doc.violations.iter().find(|v| v.id == index as u32 + 1).map(|v| v.at);
+                let Some(id) = s.checks.id_at(Checker::Design, index) else { return };
+                s.travel_to_violation(id);
+                let at = s.doc.violations.iter().find(|v| v.id == id).map(|v| v.at);
                 if let Some(at) = at {
                     let reach = kelvin_engine::geom::V2::new(PATH_REACH_NM, PATH_REACH_NM);
                     s.probe_to(at - reach, at + reach, false);
@@ -700,18 +742,6 @@ fn marked(s: &mut State, name: &str) {
     }
 }
 
-pub fn compact(s: &State) -> El {
-    let c = &s.theme.c;
-    let k = panel_kit(c);
-    surface(c)
-        .key("checks-card")
-        .w(super::inspector::WIDTH)
-        .h(COMPACT_H)
-        .clip_rounded(radius::PANEL)
-        .motion(motion::MODERATE)
-        .child(face(col(), "checks-face").child(header(s, &k, c)).child(filter(s, &k, c)))
-}
-
 pub fn view(s: &State) -> El {
     let c = &s.theme.c;
     let k = panel_kit(c);
@@ -731,6 +761,8 @@ pub fn view(s: &State) -> El {
             Checker::Design => ("No board", "The project has no board to check. Open a project with a board to run the DRC."),
         };
         note(title, what.to_owned(), c)
+    } else if let Some(problem) = s.checks.problem.as_ref().filter(|problem| problem.checker == shown) {
+        problem_note(&k, c, problem)
     } else if !s.checks.ran() {
         note("Not checked yet", format!("Run {} to show the {} markers here and on the canvas.", shown.short(), shown.name()), c)
     } else {
@@ -742,12 +774,10 @@ pub fn view(s: &State) -> El {
     let (detail, inspection) = (selected.map(|v| detail(s, v, &k, c)), inspection(s, &k, c));
     let lower = (detail.is_some() || inspection.is_some())
         .then(|| col().key("checks-lower").shrink().min_h(160.0).scroll(ScrollSpec { stick_bottom: false }).children(inspection).children(detail));
-    surface(c)
+    panel(c)
         .key("checks-card")
-        .w(super::inspector::WIDTH)
-        .shrink().min_h(0.0)
-        .clip_rounded(radius::PANEL)
-        .motion(motion::MODERATE)
+        .w_full()
+        .grow(1.0).min_h(0.0)
         .child(face.child(body))
         .children(lower)
 }

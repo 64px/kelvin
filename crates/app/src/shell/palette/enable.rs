@@ -41,10 +41,11 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         Action::RunErc | Action::RunDrc if s.checks.running.is_some() => Some("A check is running. Cancel it or wait for it."),
         Action::CancelCheck if s.checks.running.is_none() && s.checks.fill.is_none() => Some("No check or zone fill is running."),
         Action::CancelAutoplace if s.autoplace_run.is_none() => Some("The autoplacer is not running."),
+        Action::StopPlugin if !s.can_stop_plugin() => Some("No plugin is running."),
         Action::AutoplaceSelected | Action::AutoplaceOffboard if s.autoplace_run.is_some() => Some("The autoplacer is running."),
         Action::PrevMarker | Action::NextMarker if s.doc.violations.is_empty() => Some("The checks panel lists no marker. Run ERC or DRC first."),
         Action::ExcludeMarker if !super::super::checks::edit::can_exclude_selected(s) => Some("Select a marker of the checks panel that is not excluded yet."),
-        Action::FindNextMarker if s.doc.violations.is_empty() => Some("The checks panel lists no marker. Run ERC first."),
+        Action::FindNextMarker if !(s.checks.shown == super::super::checks::Checker::Electrical && !s.doc.violations.is_empty()) => Some("Run the schematic checks first."),
         Action::RouteViaSizeNext | Action::RouteViaSizePrev if super::super::tools::via_tool(s) => None,
         Action::RouteWidthNext | Action::RouteWidthPrev | Action::RouteViaSizeNext | Action::RouteViaSizePrev if super::super::tools::steppable_selection(s) => None,
         Action::RoutePlaceVia
@@ -76,6 +77,9 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
             Some("Start the routing tool first.")
         }
         Action::FinishInteractive if !super::super::tools::finishing_tool(s) => Some("Start a tool that draws several points first."),
+        Action::ToggleBottomDock if !super::super::dock::has_content(s, super::super::dock::Side::Bottom) => Some("This view has no bottom panel."),
+        Action::ToggleLeftDock if !super::super::dock::has_content(s, super::super::dock::Side::Left) => Some("This view has no sidebar."),
+        Action::ToggleInspector if !super::super::dock::has_content(s, super::super::dock::Side::Right) => Some("This view has no inspector."),
         Action::RouteAutoroute if s.ui.view != View::Board => Some("The board editor routes."),
         Action::RouteAutoroute if s.engine.as_ref().is_none_or(|engine| engine.routable_items(&s.shown_selection()).is_empty()) => Some("Select pads, footprints, tracks or vias first."),
         Action::RouteSettings | Action::RoutePairDimensions if s.ui.view != View::Board => Some("The board editor sets up the router."),

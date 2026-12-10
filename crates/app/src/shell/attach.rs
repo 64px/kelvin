@@ -1,9 +1,10 @@
-use std::collections::{BTreeSet, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
+use kelvin_ax::access::Level;
 use kelvin_ax::attach::tool_name;
 use kelvin_ax::ax::{Out, Reply, Started, Syntax, TOOLS, Views, base64, format_of, syntax_of};
 use kelvin_engine::ax::{self as facade, AxError, CheckedSave, Doc, Fault, batch_error};
@@ -19,6 +20,7 @@ use super::{BoardChange, State, View};
 
 #[cfg(test)]
 mod do_tests;
+pub(super) mod level;
 mod outside;
 mod sheet_ghost;
 mod wire;
@@ -63,6 +65,8 @@ pub struct Agents {
     pub pending: Option<Pending>,
     views: Views,
     docs: Vec<Doc>,
+    cancelled: Arc<Mutex<Vec<u64>>>,
+    running_session: Option<u64>,
     running: Option<JoinHandle<Views>>,
     queued: VecDeque<Event>,
     project: Arc<Mutex<u64>>,
@@ -70,7 +74,9 @@ pub struct Agents {
     pub(super) wake_window: Option<Waker>,
     denied: Vec<u64>,
     stopped_runs: Vec<String>,
+    levels: BTreeMap<u64, level::SessionLevel>,
 }
+
 
 pub(super) struct Proposing {
     session: u64,
@@ -118,6 +124,7 @@ impl Agents {
             Event::Call { reply, .. } => {
                 let _ = reply.send(Err("the user stopped this agent in Kelvin; it can do nothing more".into()));
             }
+            Event::Cancel { .. } => {}
             Event::Disconnected { session } => self.denied.retain(|known| *known != session),
         }
     }
@@ -200,14 +207,28 @@ impl State {
         let fresh: Vec<Event> = self.agents.events.as_ref().map(|events| events.try_iter().collect()).unwrap_or_default();
         changed |= !fresh.is_empty();
         for event in fresh {
-            if let Some(event) = super::workspace::route_agent_event(self, event) {
-                self.agents.queued.push_back(event);
+            match super::workspace::route_agent_event(self, event) {
+                Some(Event::Cancel { session }) => self.agent_cancel(session),
+                Some(event) => self.agents.queued.push_back(event),
+                None => {}
             }
         }
+        let mut queued: VecDeque<Event> = VecDeque::new();
+        for event in std::mem::take(&mut self.agents.queued) {
+            match event {
+                Event::Cancel { session } => {
+                    self.agent_cancel(session);
+                    changed = true;
+                }
+                other => queued.push_back(other),
+            }
+        }
+        self.agents.queued = queued;
         while self.agents.running.is_none() {
             let Some(event) = self.agents.queued.pop_front() else { break };
             match event {
-                Event::Connected { session, name, run } => {
+                Event::Connected { session, name, run, level } => {
+                    self.agents.levels.insert(session, level::SessionLevel::asked(level));
                     let taken = self.agents.named.iter().filter(|known| **known == name).count();
                     self.agents.named.push(name.clone());
                     let shown = if taken == 0 { name } else { format!("{name} {}", taken + 1) };
@@ -215,6 +236,7 @@ impl State {
                     super::agentbar::joined(self, session, run.as_deref());
                 }
                 Event::Disconnected { session } => self.agent_left(session),
+                Event::Cancel { session } => self.agent_cancel(session),
                 Event::Call { session, tool, args, reply } => {
                     let activity = tool.replace('_', " ");
                     if let Some(s) = self.agents.sessions.iter().position(|s| s.0 == session) {
@@ -244,11 +266,46 @@ impl State {
         if let Ok(views) = running.join() {
             self.agents.views = views;
         }
+        self.agents.running_session = None;
         true
+    }
+
+    fn agent_cancel(&mut self, session: u64) {
+        if let Some(pending) = self.agents.pending.take_if(|pending| pending.session == session) {
+            let author = pending.author.clone();
+            self.doc.agent.proposal = None;
+            if let Some(reply) = pending.reply {
+                let _ = reply.send(Err("cancelled by the client".to_owned()));
+            }
+            self.toast("The agent withdrew its proposal.", format!("{author} withdrew a proposal; the design is as it was."), false);
+            match pending.change {
+                Change::Parked(change) if !change.on_board.is_empty() => self.rebuild_board(BoardChange::Items(change.on_board)),
+                _ => self.rebuild_sheet(),
+            }
+            return;
+        }
+        if let Some(proposing) = self.agents.proposing.take_if(|proposing| proposing.session == session) {
+            let _ = proposing.reply.send(Err("cancelled by the client".to_owned()));
+            return;
+        }
+        if let Some(at) = self.agents.queued.iter().position(|event| matches!(event, Event::Call { session: queued, .. } if *queued == session)) {
+            if let Some(Event::Call { reply, .. }) = self.agents.queued.remove(at) {
+                let _ = reply.send(Err("cancelled by the client".to_owned()));
+            }
+            return;
+        }
+        self.cancel_agent_run(session);
+        if self.agents.running_session == Some(session) {
+            let mut cancelled = self.agents.cancelled.lock().unwrap_or_else(PoisonError::into_inner);
+            if !cancelled.contains(&session) {
+                cancelled.push(session);
+            }
+        }
     }
 
     fn agent_left(&mut self, session: u64) {
         self.agents.sessions.retain(|s| s.0 != session);
+        self.agents.levels.remove(&session);
         self.cancel_agent_run(session);
         self.drop_proposal_in_flight(Some(&[session]), "the agent left");
         if let Some(pending) = self.agents.pending.take_if(|pending| pending.session == session) {
@@ -265,6 +322,8 @@ impl State {
         super::agentbar::stop(self);
         *self.agents.project.lock().unwrap_or_else(PoisonError::into_inner) += 1;
         self.agents.running = None;
+        self.agents.running_session = None;
+        self.agents.cancelled.lock().unwrap_or_else(PoisonError::into_inner).clear();
         self.agents.views = Views::default();
         for event in std::mem::take(&mut self.agents.queued) {
             match event {
@@ -311,15 +370,26 @@ impl State {
             let _ = reply.send(Err("the app has no project open".into()));
             return;
         };
-        if matches!(tool, "execute" | "plugin") {
-            return self.plugin_agent_call(session, tool, args, reply);
-        }
+        engine.set_agent_run(Some(session));
         if let Some(refusal) = outside::barred(tool, args) {
             let _ = reply.send(Err(refusal));
             return;
         }
+        let mut args = args.clone();
+        if let Err(refusal) = self.admit_agent(session, tool, &mut args) {
+            let _ = reply.send(Err(refusal));
+            return;
+        }
+        let args = &args;
+        if matches!(tool, "execute" | "plugin") {
+            return self.plugin_agent_call(session, tool, args, reply);
+        }
+        let engine = self.engine.as_mut().expect("admission needs the open project");
         if TOOLS.iter().any(|def| def.name == tool) {
             return self.agent_tool(session, tool, args.clone(), reply);
+        }
+        if matches!(tool, "vcs" | "project") {
+            return self.agent_step(session, tool, args, reply);
         }
         if let Some(def) = QUERIES.iter().find(|def| tool_name(def.name) == tool) {
             let _ = reply.send(engine.query(def.name, args).map_err(|error| error.to_string()));
@@ -330,7 +400,7 @@ impl State {
             "preview_batch" => match calls_of("apply_batch", args) {
                 Ok(Some(calls)) => {
                     let mut aside = engine.aside();
-                    return self.agent_away(reply, move |_| aside.preview_batch(&calls).map(|diff| json!({ "diff": diff })).map_err(|error| error.to_string()));
+                    return self.agent_away(session, reply, move |_| aside.preview_batch(&calls).map(|diff| json!({ "diff": diff })).map_err(|error| error.to_string()));
                 }
                 Ok(None) => unreachable!("apply_batch has calls"),
                 Err(message) => Err(message),
@@ -366,7 +436,8 @@ impl State {
     }
 
     fn agent_tool(&mut self, session: u64, tool: &str, mut args: Value, reply: Sender<Result<Value, String>>) {
-        let author = Author::Agent { name: self.agent_name(session) };
+        let name = self.agent_name(session);
+        let author = Author::Agent { name: name.clone() };
         let engine = self.engine.as_mut().expect("calls arrive only with a project open");
         let answer = match tool {
             "open" | "edit" | "undo" => {
@@ -389,7 +460,7 @@ impl State {
                     }
                     "edit" => {
                         args["format"] = serde_json::to_value(out.format).expect("formats serialize");
-                        return self.agent_start(tool, args, reply);
+                        return self.agent_start(session, tool, args, reply);
                     }
                     _ => {
                         let redo = args["redo"].as_bool() == Some(true);
@@ -406,9 +477,10 @@ impl State {
                 }
             }
             "save" => {
+                let title = engine.run_title(&name);
                 let writing = about_to_write(engine);
                 let before = super::workspace::shared::unsaved(self);
-                self.agent_start(tool, args, reply);
+                self.agent_start(session, tool, args, reply);
                 let after = super::workspace::shared::unsaved(self);
                 let saved: Vec<std::path::PathBuf> = before.into_iter().filter(|file| !after.contains(file)).collect();
                 super::workspace::shared::written(self, &saved);
@@ -416,17 +488,20 @@ impl State {
                 let kept = self.engine.as_ref().map(|engine| engine.kept_sheets().to_vec()).unwrap_or_default();
                 self.warn_of_kept_sheets(&kept);
                 if !written.is_empty() {
+                    if let Some(title) = title {
+                        self.autosave.title_next_save(title);
+                    }
                     self.autosave_saved(&written);
                 }
                 self.refresh(BoardChange::None);
                 return;
             }
-            _ => return self.agent_start(tool, args, reply),
+            _ => return self.agent_start(session, tool, args, reply),
         };
         let _ = reply.send(answer);
     }
 
-    fn agent_start(&mut self, tool: &str, args: Value, reply: Sender<Result<Value, String>>) {
+    fn agent_start(&mut self, session: u64, tool: &str, args: Value, reply: Sender<Result<Value, String>>) {
         if self.agents.docs.is_empty() {
             self.agents.docs = kelvin_ax::codemode::docs();
         }
@@ -437,21 +512,35 @@ impl State {
             }
             Started::Away(job) => job,
         };
-        self.agent_away(reply, move |views| job(views).map(reply_value));
+        self.agent_away(session, reply, move |views| job(views).map(reply_value));
     }
 
-    fn agent_away(&mut self, reply: Sender<Result<Value, String>>, job: impl FnOnce(&mut Views) -> Result<Value, String> + Send + 'static) {
+    fn agent_away(&mut self, session: u64, reply: Sender<Result<Value, String>>, job: impl FnOnce(&mut Views) -> Result<Value, String> + Send + 'static) {
         let mut views = std::mem::take(&mut self.agents.views);
         let waker = self.waker.clone().or_else(|| self.agents.wake_window.clone());
         let project = self.agents.project.clone();
+        let cancelled = self.agents.cancelled.clone();
+        self.agents.running_session = Some(session);
         let started_on = *project.lock().unwrap_or_else(PoisonError::into_inner);
         let running = std::thread::Builder::new()
             .name("kelvin-agent-call".into())
             .spawn(move || {
                 let answer = job(&mut views);
-                let open = project.lock().unwrap_or_else(PoisonError::into_inner);
-                let _ = reply.send(if *open == started_on { answer } else { Err(OTHER_PROJECT.into()) });
-                drop(open);
+                let was_cancelled = {
+                    let mut cancelled = cancelled.lock().unwrap_or_else(PoisonError::into_inner);
+                    let was = cancelled.contains(&session);
+                    cancelled.retain(|known| *known != session);
+                    was
+                };
+                let sent = if was_cancelled {
+                    Err("cancelled by the client".to_owned())
+                } else {
+                    let open = project.lock().unwrap_or_else(PoisonError::into_inner);
+                    let value = if *open == started_on { answer } else { Err(OTHER_PROJECT.into()) };
+                    drop(open);
+                    value
+                };
+                let _ = reply.send(sent);
                 if let Some(wake) = waker {
                     wake();
                 }
@@ -654,6 +743,7 @@ impl State {
             return;
         }
         let engine = self.engine.as_mut().expect("a proposal needs a project");
+        engine.set_agent_run(Some(session));
         if engine.revision() != revision {
             self.toast("The design changed", "The proposal now shows what it does to the current design. Review it again.", false);
             return self.propose(session, calls, Some(asked), named, reply);
@@ -685,274 +775,4 @@ fn refused(named: Option<Out>, cause: &str, hint: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::path::PathBuf;
-    use std::sync::mpsc::channel;
-
-    use kelvin_engine::core::Transaction;
-
-    use super::*;
-    use crate::shell::open;
-
-    fn pic_programmer(test: &str) -> PathBuf {
-        demo("pic_programmer", test)
-    }
-
-    fn demo(name: &str, test: &str) -> PathBuf {
-        let source = PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set")).join("kicad/demos").join(name);
-        let dir = crate::test_ref::scratch(&format!("attach-{test}-{name}"));
-        for entry in std::fs::read_dir(&source).unwrap().flatten().filter(|entry| entry.path().is_file()) {
-            std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
-        }
-        dir.join(format!("{name}.kicad_pro"))
-    }
-
-    fn ask(s: &mut State, tool: &str, args: Value) -> Receiver<Result<Value, String>> {
-        let (reply, answer) = channel();
-        s.agent_call(1, tool, &args, reply);
-        previewed(s);
-        answer
-    }
-
-    fn previewed(s: &mut State) {
-        let started = std::time::Instant::now();
-        while s.agents.proposing.is_some() {
-            assert!(started.elapsed() < std::time::Duration::from_secs(60), "the proposal's preview did not end");
-            s.agent_events();
-            std::thread::yield_now();
-        }
-    }
-
-    fn text(answer: &Receiver<Result<Value, String>>) -> String {
-        match answer.recv().unwrap() {
-            Ok(value) => value["text"].as_str().unwrap_or_default().to_owned(),
-            Err(error) => error,
-        }
-    }
-
-    fn u1_x(s: &State) -> i32 {
-        let engine = s.engine.as_ref().unwrap();
-        let index = engine.ax().names().part("U1").unwrap() as usize;
-        engine.design().board.as_ref().unwrap().1.footprints[index].pos.x
-    }
-
-    #[test]
-    fn a_save_by_an_agent_is_a_saved_state_and_not_a_change_from_outside() {
-        let project = pic_programmer(&format!("agent-save-{}", std::process::id()));
-        let directory = project.parent().unwrap().to_path_buf();
-        let _ = std::fs::remove_dir_all(directory.join(".history"));
-        let mut s = State::blank();
-        s.install(open::open(&project, s.look(), None).unwrap());
-        s.agents.sessions.push((1, "Probe".into(), 0.0));
-        let history = kelvin_engine::vcs::HistoryConfig::load();
-        let retitle = |s: &mut State, title: &str| {
-            s.engine.as_mut().unwrap().apply_batch(&[Call { command: "schematic.set_page_settings".into(), args: json!({ "title": title }) }]).unwrap();
-        };
-        retitle(&mut s, "First edit");
-        assert!(s.run_autosave(&history));
-        text(&ask(&mut s, "save", json!({})));
-        s.finish_autosave_for_test();
-        retitle(&mut s, "Edited after the agent's save");
-        assert!(s.run_autosave(&history));
-        std::mem::forget(s);
-        let mut s = State::blank();
-        s.check_autosave(&directory, |_, _| {});
-        let shown = crate::shell::confirm::shown_texts(&s).expect("the edit is offered");
-        assert_eq!(shown.buttons, ["Restore", "Discard"], "{:?}", shown.extra);
-        std::fs::remove_dir_all(&directory).unwrap();
-    }
-
-    #[test]
-    fn an_agent_takes_back_only_its_own_change_and_a_stale_proposal_is_shown_again() {
-        let project = pic_programmer("own-undo");
-        let mut s = State::blank();
-        s.install(open::open(&project, s.look(), None).unwrap());
-        s.agents.sessions.push((1, "Probe".into(), 0.0));
-        let start = u1_x(&s);
-        let answer = ask(&mut s, "edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": ["pcb:U1"], "dx": "1mm" } }] }));
-        let engine = s.engine.as_mut().unwrap();
-        let uuid = engine.design().board.as_ref().unwrap().1.footprints[engine.ax().names().part("U1").unwrap() as usize].uuid;
-        engine.apply(Transaction { label: "user move".into(), author: Author::Human, calls: vec![Call { command: "item.move".into(), args: json!({ "ids": [uuid.to_string()], "dx": 5_000_000 }) }] }).unwrap();
-        s.settle_proposal(true);
-        previewed(&mut s);
-        assert!(answer.try_recv().is_err(), "a proposal made before the user's change is not applied on the first accept");
-        assert!(s.agents.pending.as_ref().is_some_and(|pending| pending.revision == s.engine.as_ref().unwrap().revision()) && s.doc.agent.proposal.is_some());
-        assert!(s.ui.toasts.iter().any(|toast| toast.title == "The design changed"));
-        assert_eq!(u1_x(&s), start + 5_000_000);
-        s.settle_proposal(true);
-        assert!(text(&answer).contains("applied: true"));
-        assert_eq!(u1_x(&s), start + 6_000_000);
-        assert!(text(&ask(&mut s, "undo", json!({}))).contains("description: Undo Move items"));
-        assert_eq!(u1_x(&s), start + 5_000_000);
-        let refused = text(&ask(&mut s, "undo", json!({})));
-        assert!(refused.contains("user move") && refused.contains("is by the user, not by this agent"), "{refused}");
-        assert_eq!(u1_x(&s), start + 5_000_000);
-        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
-    }
-
-    #[test]
-    fn a_project_switch_forgets_the_agents_check_and_its_proposal() {
-        let (first, second) = (pic_programmer("switch"), demo("complex_hierarchy", "switch"));
-        let mut s = State::blank();
-        s.install(open::open(&first, s.look(), None).unwrap());
-        s.agents.sessions.push((1, "Probe".into(), 0.0));
-        assert!(text(&ask(&mut s, "check", json!({}))).contains("warnings:"));
-        let checked = text(&ask(&mut s, "render", json!({ "violation": 1 })));
-        assert!(checked.contains("view: board") && checked.contains("violation 1 of the DRC at revision 0: "), "{checked}");
-        let waiting = ask(&mut s, "edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": ["pcb:U1"], "dx": "1mm" } }] }));
-        assert!(s.agents.pending.is_some());
-        s.install(open::open(&second, s.look(), None).unwrap());
-        assert!(s.agents.pending.is_none() && s.doc.agent.proposal.is_none());
-        assert!(text(&waiting).contains("the user opened another project"));
-        let fresh = text(&ask(&mut s, "render", json!({ "violation": 1 })));
-        assert!(fresh.contains("violation 1 of a new DRC"), "{fresh}");
-        for project in [first, second] {
-            std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
-        }
-    }
-
-    #[test]
-    fn a_project_switch_answers_the_running_check_and_the_queued_calls() {
-        let (first, second) = (pic_programmer("switch-running"), demo("complex_hierarchy", "switch-running"));
-        let mut s = State::blank();
-        s.install(open::open(&first, s.look(), None).unwrap());
-        let (send, events) = channel();
-        s.agents.events = Some(events);
-        send.send(Event::Connected { session: 1, name: "Probe".into(), run: None }).unwrap();
-        let (reply, checked) = channel();
-        send.send(Event::Call { session: 1, tool: "check".into(), args: json!({}), reply }).unwrap();
-        let (reply, summed) = channel();
-        send.send(Event::Call { session: 1, tool: "summary".into(), args: json!({}), reply }).unwrap();
-        s.agent_events();
-        assert!(s.agents.running.is_some() && s.agents.queued.len() == 1);
-        let mut switched = s.agents.project.lock().unwrap();
-        *switched += 1;
-        drop(switched);
-        s.install(open::open(&second, s.look(), None).unwrap());
-        assert_eq!(summed.recv().unwrap(), Err(OTHER_PROJECT.to_string()));
-        assert_eq!(checked.recv().unwrap(), Err(OTHER_PROJECT.to_string()));
-        for project in [first, second] {
-            std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
-        }
-    }
-
-    #[test]
-    fn two_agents_with_one_name_cannot_undo_each_others_changes() {
-        let (mut s, symbol) = opened("twins");
-        s.agents.sessions.clear();
-        let (send, events) = channel();
-        s.agents.events = Some(events);
-        send.send(Event::Connected { session: 1, name: "Agent".into(), run: None }).unwrap();
-        send.send(Event::Connected { session: 2, name: "Agent".into(), run: None }).unwrap();
-        s.agent_events();
-        assert_eq!(s.agents.sessions.iter().map(|session| session.1.as_str()).collect::<Vec<_>>(), ["Agent", "Agent 2"]);
-        let answer = move_call(&mut s, symbol);
-        s.settle_proposal(true);
-        assert_eq!(answer.recv().unwrap().unwrap()["revision"], 1);
-        let (reply, undone) = channel();
-        s.agent_call(2, "undo", &json!({}), reply);
-        assert!(undone.recv().unwrap().is_err());
-        assert_eq!(s.engine.as_ref().unwrap().query("history", &json!({})).unwrap()["revision"], 1);
-    }
-
-
-    #[test]
-    fn a_check_runs_beside_the_frame_and_later_calls_wait_their_turn() {
-        let project = pic_programmer("worker");
-        let mut s = State::blank();
-        s.install(open::open(&project, s.look(), None).unwrap());
-        let (send, events) = channel();
-        s.agents.events = Some(events);
-        send.send(Event::Connected { session: 1, name: "Probe".into(), run: None }).unwrap();
-        let (reply, checked) = channel();
-        send.send(Event::Call { session: 1, tool: "check".into(), args: json!({}), reply }).unwrap();
-        let (reply, summed) = channel();
-        send.send(Event::Call { session: 1, tool: "summary".into(), args: json!({}), reply }).unwrap();
-        s.agent_events();
-        assert!(s.agents.running.is_some(), "the check runs on its own thread");
-        assert_eq!(s.agents.queued.len(), 1, "the summary waits for the check");
-        assert!(checked.recv().unwrap().unwrap()["text"].as_str().unwrap().contains("check: drc"));
-        while s.agents.running.as_ref().is_some_and(|running| !running.is_finished()) {
-            std::thread::yield_now();
-        }
-        s.agent_events();
-        assert!(s.agents.running.is_none() && s.agents.queued.is_empty());
-        assert!(summed.recv().unwrap().unwrap()["text"].as_str().unwrap().contains("parts: 63"));
-        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
-    }
-
-    fn opened(test: &str) -> (State, Kiid) {
-        let mut s = State::blank();
-        s.install(open::open(&pic_programmer(test), s.look(), None).unwrap());
-        let current = s.sheets.as_ref().unwrap().current;
-        let symbol = s.doc.components.iter().flat_map(|c| &c.symbols).find(|r| r.sheet == current).unwrap().id;
-        s.agents.sessions.push((1, "Probe".into(), 0.0));
-        (s, symbol)
-    }
-
-    fn move_call(s: &mut State, symbol: Kiid) -> Receiver<Result<Value, String>> {
-        let (reply, answer) = channel();
-        s.agent_call(1, "item_move", &json!({ "ids": [symbol.to_string()], "dx": 2_540_000 }), reply);
-        previewed(s);
-        answer
-    }
-
-    #[test]
-    fn an_agent_edit_waits_for_the_user_and_applies_as_the_agent() {
-        let (mut s, symbol) = opened("applies");
-        let answer = move_call(&mut s, symbol);
-        assert!(s.agents.pending.as_ref().is_some_and(|p| p.changed.contains(&symbol)));
-        assert!(s.doc.agent.proposal.is_some());
-        assert!(answer.try_recv().is_err());
-        let (second, refused) = channel();
-        s.agent_call(1, "item_delete", &json!({ "ids": [symbol.to_string()] }), second);
-        assert_eq!(refused.recv().unwrap(), Err("another proposal waits for review".to_string()));
-        s.settle_proposal(true);
-        assert_eq!(answer.recv().unwrap().unwrap()["revision"], 1);
-        assert!(s.agents.pending.is_none() && s.doc.agent.proposal.is_none());
-        let history = s.engine.as_ref().unwrap().query("history", &json!({})).unwrap();
-        assert_eq!(history["entries"][0]["author"], json!({ "kind": "agent", "name": "Probe" }));
-    }
-
-    #[test]
-    fn a_batch_preview_runs_beside_the_frame_and_answers_what_the_engine_answers() {
-        let (mut s, symbol) = opened("batch-preview");
-        let calls = json!([{ "command": "item.move", "args": { "ids": [symbol.to_string()], "dx": 2_540_000 } }]);
-        let expected = s.engine.as_mut().unwrap().preview_batch(&serde_json::from_value::<Vec<Call>>(calls.clone()).unwrap()).unwrap();
-        let (reply, answer) = channel();
-        s.agent_call(1, "preview_batch", &json!({ "calls": calls }), reply);
-        assert!(s.agents.running.is_some(), "the preview has its own thread");
-        assert_eq!(answer.recv().unwrap().unwrap(), json!({ "diff": expected }));
-        assert_eq!(s.engine.as_ref().unwrap().query("history", &json!({})).unwrap()["revision"], 0);
-    }
-
-    #[test]
-    fn a_rejected_edit_changes_nothing() {
-        let (mut s, symbol) = opened("rejected");
-        let answer = move_call(&mut s, symbol);
-        s.settle_proposal(false);
-        assert_eq!(answer.recv().unwrap(), Err("the user rejected the proposal".to_string()));
-        assert_eq!(s.engine.as_ref().unwrap().query("history", &json!({})).unwrap()["revision"], 0);
-    }
-
-    #[test]
-    fn an_attached_agent_reads_renders_and_proposes_with_names() {
-        let project = pic_programmer("names");
-        let mut s = State::blank();
-        s.install(open::open(&project, s.look(), None).unwrap());
-        s.agents.sessions.push((1, "Probe".into(), 0.0));
-        let summary = ask(&mut s, "summary", json!({})).recv().unwrap().unwrap();
-        assert!(summary["text"].as_str().unwrap().contains("parts: 63"), "{summary}");
-        let picture = ask(&mut s, "render", json!({ "focus": "U1" })).recv().unwrap().unwrap();
-        assert!(picture["png_base64"][0].as_str().unwrap().starts_with("iVBORw0KGgo"), "{}", picture["text"]);
-        let answer = ask(&mut s, "edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": ["pcb:U1"], "dx": "1mm" } }] }));
-        assert!(s.agents.pending.is_some());
-        s.settle_proposal(true);
-        let edited = answer.recv().unwrap().unwrap();
-        let text = edited["text"].as_str().unwrap();
-        assert!(text.contains("applied: true") && text.contains("U1"), "{text}");
-        let undone = ask(&mut s, "undo", json!({})).recv().unwrap().unwrap();
-        assert!(undone["text"].as_str().unwrap().contains("revision"), "{undone}");
-        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
-    }
-}
+mod tests;

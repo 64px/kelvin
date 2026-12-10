@@ -6,7 +6,7 @@ use kelvin_app::canvas::CANVAS_MARK;
 use rune::{Color, Cursor, El, ScrollSpec, TextEdit, col, edit_access, el, row, spacer, text, text_input};
 use serde_json::{Value, json};
 
-use super::chrome::{face, group_label, icon_button, surface};
+use super::chrome::{face, group_label, icon_button, panel};
 use super::keymap::Action;
 use super::palette;
 use super::{PREVIEW, State, View, icons, tools};
@@ -388,17 +388,37 @@ pub fn view(s: &State) -> Option<El> {
         .caret(c.accent, c.accent_wash)
         .on_edit(edit_access(|s: &mut State| &mut s.design_blocks.as_mut().expect("the panel is open while its input shows").filter));
     Some(
-        surface(c)
+        super::chrome::panel(c)
             .key("design-blocks")
-            .w(WIDTH)
-            .clip_rounded(radius::PANEL)
+            .w_full()
             .child(face(col(), "design-blocks-face").child(header).child(col().px(8.0).pb(4.0).child(row().h(space::CONTROL - 8.0).px(8.0).items_center().radius(radius::ROW).fill(c.well).child(filter.grow(1.0)))).child(tree(s, panel)).children(detail(s, panel)).child(actions(s, panel))),
     )
 }
 
+fn second_block(s: &mut State) {
+    let symbols: Vec<String> = s.engine.as_ref().and_then(|engine| {
+        let design = engine.design();
+        let schematic = design.schematic.as_ref()?;
+        let sheets = s.sheets.as_ref()?;
+        Some(sheets.screen(schematic).items.iter().filter_map(|item| match item {
+            kelvin_engine::sch::screen::SchItem::Symbol(symbol) => Some(symbol.uuid.to_string()),
+            _ => None,
+        }).take(3).collect())
+    }).unwrap_or_default();
+    if symbols.len() < 3 {
+        eprintln!("kelvin: scene set-up sheet-design-blocks: the sheet holds fewer than three symbols to save");
+        return;
+    }
+    s.engine_call(kelvin_engine::core::Call { command: "design_block.save_selection".into(), args: json!({ "ids": symbols, "library": "Blocks", "name": "Programmer", "description": "The first three symbols of the programmer", "keywords": "pic programmer", "overwrite": true }) });
+}
+
 pub fn scene(s: &mut State) {
     super::chooser::make_blocks(s);
+    second_block(s);
     toggle(s);
+    if s.design_blocks.as_ref().is_some_and(|panel| panel.blocks.is_empty()) {
+        eprintln!("kelvin: scene set-up sheet-design-blocks: the Blocks library holds no design block");
+    }
     let first = s.design_blocks.as_ref().and_then(|panel| panel.blocks.first()).map(|block| block.id.clone());
     if let Some(id) = first {
         select(s, &id);
@@ -440,6 +460,7 @@ pub fn board_ghost_scene(s: &mut State) {
 
 pub fn recent_scene(s: &mut State) {
     super::chooser::make_blocks(s);
+    second_block(s);
     toggle(s);
     let ids: Vec<String> = s.design_blocks.as_ref().map(|panel| panel.blocks.iter().map(|block| block.id.clone()).collect()).unwrap_or_default();
     s.tools.design_block_history = ids.iter().rev().take(2).cloned().collect();

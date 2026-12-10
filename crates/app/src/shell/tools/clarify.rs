@@ -165,7 +165,7 @@ pub fn view(s: &State, menu: &Menu) -> El {
     let height = rows * space::ROW_H + 9.0 + 8.0;
     let canvas = super::editor(s).canvas();
     let viewport = s.canvases[canvas].viewport();
-    let [left, top] = crate::shell::frame::canvas_origin(canvas);
+    let [left, top] = crate::shell::frame::canvas_origin(s, canvas);
     let x = left + menu.at[0].min(viewport[0] as f32 - MENU_W - space::EDGE).max(space::EDGE);
     let y = top + menu.at[1].min(viewport[1] as f32 - height - space::EDGE).max(space::EDGE);
     surface(c)
@@ -190,7 +190,7 @@ pub fn highlight_scene(s: &mut State) {
     for (f, footprint) in board.footprints.iter().enumerate() {
         let Some((k, field)) = footprint.fields.iter().enumerate().find(|(_, field)| field.id == FieldId::Reference && field.text.base.visible) else { continue };
         let centre = field.text.base.pos;
-        s.canvases[super::super::BOARD].jump_to(([f64::from(centre.x), f64::from(centre.y)], 90.0 / 1_000_000.0));
+        s.canvases[super::super::BOARD].jump_to(([f64::from(centre.x), f64::from(centre.y)], 14.0 / 1_000_000.0));
         let accuracy = 3.0 * super::per_point(s);
         let on_a_stroke = (-40..=40).flat_map(|dx| (-10..=10).map(move |dy| centre + kelvin_engine::geom::V2::new(dx * 50_000, dy * 50_000))).find(|&at| {
             let under = super::board::under(s, at, accuracy);

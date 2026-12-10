@@ -31,7 +31,7 @@ impl Engine {
             revision: self.revision,
             board: self.design.board_snapshot()?,
             file: self.project.as_ref().map(|project| project.file.clone()),
-            rules_path: self.design.file(DocId::Board).with_extension("kicad_dru"),
+            rules: self.design.rules_source().to_owned(),
         })
     }
 

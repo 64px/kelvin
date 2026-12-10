@@ -37,7 +37,7 @@ use super::pcb_route_plan::{Skipped, describe, end_name, skipped};
 use super::pcb_route_spec::Window;
 use super::pcb_route_explain::explain;
 use super::pcb_route_limits::{Limit, ViaBan, apart, apply_to_board, built_on, limit, narrowed, refuse};
-use super::pcb_route_verify::{BaseFills, Remedy, breaches, warnings};
+use super::pcb_route_verify::{BaseFills, Breach, Remedy, breaches, warnings};
 use super::pcb_route::{apply, command_tool, RouterInputs};
 use super::CommandError;
 
@@ -193,6 +193,7 @@ pub(super) struct Layers {
     pub(super) bias: Option<Bias>,
 }
 
+#[derive(Clone)]
 pub(super) struct Entry {
     pub(super) of: Vec<usize>,
     pub(super) changes: Vec<BoardChange>,
@@ -545,9 +546,9 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         drop(commit.take_route_tool());
         None
     };
-    let limit = u64::try_from(args.int("max_seconds")).ok().filter(|&seconds| seconds > 0);
-    let job = limit.map_or_else(Job::default, |seconds| Job::with_limit(std::time::Duration::from_secs(seconds)));
-    let (routed, tool) = route(&plan, &base, &inputs, tool, &job)?;
+    let job = commit.run_job();
+    job.restart(u64::try_from(args.int("max_seconds")).ok().filter(|&seconds| seconds > 0).map(std::time::Duration::from_secs));
+    let (routed, tool) = route(&plan, &base, &inputs, tool, job)?;
     let stale = !routed.changes.is_empty() && base.zones.iter().any(|zone| zone.is_filled && !zone.is_rule_area);
     keep(commit, routed)?;
     if stale {
@@ -590,8 +591,8 @@ pub(super) fn keep(commit: &mut Commit, mut routed: Routed) -> Result<(), Comman
     Ok(())
 }
 
-struct Laid {
-    log: Vec<Entry>,
+pub(super) struct Laid {
+    pub(super) log: Vec<Entry>,
     failed: BTreeMap<usize, String>,
     passes: Vec<Value>,
     spent: BTreeMap<usize, [u64; 2]>,
@@ -618,7 +619,7 @@ fn build_world(plan: &Plan, base_board: &Board, inputs: &RouterInputs) -> Result
     Ok((tool, board))
 }
 
-fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, limits: &BTreeMap<usize, Limit>, before: Option<Laid>, progress: Option<&Job>, job: &Job) -> Result<Laid, CommandError> {
+pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, limits: &BTreeMap<usize, Limit>, before: Option<Laid>, progress: Option<&Job>, job: &Job) -> Result<Laid, CommandError> {
     let Plan { connections, net_names, pairs, shove, .. } = plan;
     let layers = narrowed(plan, limits);
     let mut field_stats = FieldStats::default();
@@ -656,7 +657,7 @@ fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<Rout
             if cancelled() {
                 break;
             }
-            let open: Vec<usize> = group.connections.iter().copied().filter(|index| !done.contains(index) && !limits.get(index).is_some_and(|limit| limit.refused) && !layers[*index].source.is_empty() && !layers[*index].target.is_empty()).collect();
+            let open: Vec<usize> = group.connections.iter().copied().filter(|index| !done.contains(index) && !limits.get(index).is_some_and(|limit| limit.refused || limit.no_pair) && !layers[*index].source.is_empty() && !layers[*index].target.is_empty()).collect();
             if open.is_empty() {
                 continue;
             }
@@ -778,10 +779,16 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
             continue;
         }
         let mut limited = BTreeSet::new();
+        let mut progressed = false;
         for (at, breach) in &found {
             if limited.insert(*at) {
-                limit(&mut limits, &laid.log[*at], breach);
+                progressed |= limit(&mut limits, &laid.log[*at], breach);
             }
+        }
+        if !progressed {
+            let found: Vec<(usize, Breach)> = found.into_iter().map(|(at, breach)| (at, Breach { remedy: Remedy::Refuse, ..breach })).collect();
+            refuse(&mut laid.log, &mut laid.failed, connections, &closed, &found);
+            continue;
         }
         let first = lowered(&laid.log, connections, &closed, first);
         let again = laid.log[first..].iter().flat_map(|entry| entry.of.iter().copied()).min().unwrap_or(0);
@@ -798,7 +805,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let Laid { mut log, mut failed, passes, spent, stages, necks, field: field_stats, per_connection, rebuilt, tool } = laid;
     let pairs = if plan.pairs && !job.cancelled() {
         job.set_phase(Phase::Tuning);
-        match_lengths(plan, base_board, inputs, &spec, &mut log, job)
+        match_lengths(plan, base_board, inputs, &spec, &mut log, &mut fills, job)
     } else {
         Vec::new()
     };

@@ -4,6 +4,10 @@ use kelvin_engine::ax::{Hint, toon};
 use serde_json::{Map, Value, json};
 
 use crate::ax::{Format, Out, Syntax};
+use crate::do_keys::{Keys, key_of};
+
+mod long;
+mod plan;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Answer {
@@ -13,7 +17,7 @@ pub struct Answer {
 
 const START_LOCAL: &str = "Kelvin edits KiCad 10 designs. Do a whole task in one or two `do` calls: {path, code, save: true}. path (a project folder, .kicad_pro, .kicad_pcb or .kicad_sch) opens the design (`open` is only for the digest). ";
 const START_ATTACHED: &str = "Kelvin edits KiCad 10 designs through the app that has the design open. Do a whole task in one or two `do` calls: {code, save: true}. `open` returns the digest of the open design. ";
-const BODY: &str = "The reply lists what changed (`changed` names the properties), the DRC and ERC rules that got worse or better, and the files written with their revision: that is the proof. All below is exact: no `search` needed. Without save a change stays in memory for the next call; do {undo:\"undo\"} takes it back.\n\
+const BODY: &str = "The reply lists what changed (`changed` names the properties), the DRC and ERC rules that got worse or better, and the files written with their revision: that is the proof. All below is exact: no `search` needed. Unsaved changes stay for the next call; do {undo:\"undo\"|\"all\"|\"to:NAME\"} takes them back.\n\
 code is a JavaScript function body; return a short answer. kelvin.* is synchronous (no await). find, summary and drc.local take and give mm; apply, query and board.* take and give whole nm: write mm(1.27). Names: R1, U3.14 or U3:14, +3V3, F.Cu, a #handle or id from a result.\n\
 READ\n\
 kelvin.find({kind, ref, value, net, layer, near:\"U1\", radius, box:[x1,y1,x2,y2], fields:[..], limit}) is an ARRAY of rows (r.matches is the count); ref, value, net take *. By kind, default fields (or fields:[\"*\"]):\n\
@@ -64,7 +68,25 @@ enum Action {
     Code(String),
     Plan(Vec<Value>),
     Plugin(Map<String, Value>),
-    Undo { redo: bool },
+    Undo(Undo),
+}
+
+enum Undo {
+    Last,
+    Redo,
+    All,
+    To(String),
+}
+
+impl Undo {
+    fn args(&self) -> Value {
+        match self {
+            Undo::Last => json!({ "redo": false }),
+            Undo::Redo => json!({ "redo": true }),
+            Undo::All => json!({ "all": true }),
+            Undo::To(name) => json!({ "to": name }),
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -77,13 +99,16 @@ enum Verify {
 
 struct Request {
     action: Option<Action>,
+    checkpoint: Option<String>,
     preview: bool,
     verify: Verify,
     save: bool,
     accept: Vec<String>,
+    key: Option<String>,
 }
 
-const TAKES: [&str; 8] = ["code", "plan", "plugin", "undo", "preview", "verify", "save", "accept"];
+pub const LIMIT_SECONDS: u64 = 120;
+const TAKES: [&str; 15] = ["code", "plan", "plugin", "undo", "checkpoint", "preview", "verify", "save", "accept", "key", "limit", "wait", "job", "stop", "discard"];
 
 fn flag(given: &Map<String, Value>, name: &str) -> Result<bool, String> {
     match given.get(name) {
@@ -102,9 +127,13 @@ fn parse(args: &Value) -> Result<Request, String> {
     if !unknown.is_empty() {
         return Err(format!("do has no argument {}; it takes {}", unknown.join(", "), TAKES.join(", ")));
     }
+    if let Some(job) = given.get("job").and_then(Value::as_str) {
+        return Err(format!("do: no job {job} here; a job is polled on the server that ran it"));
+    }
+    long::bounds(given)?;
     let (preview, save) = (flag(given, "preview")?, flag(given, "save")?);
     let named: Vec<&str> = TAKES[..4].iter().copied().filter(|key| given.get(*key).is_some_and(|value| !value.is_null())).collect();
-    if named.len() > 1 || (named.is_empty() && !save) {
+    if named.len() > 1 || (named.is_empty() && !save && !given.get("checkpoint").is_some_and(|name| !name.is_null())) {
         return Err(format!("do takes one of code, plan, plugin or undo{}; got {}. Example: do {{code: \"return kelvin.find({{kind: 'part', ref: 'R1'}})\"}}", if save { "" } else { ", or save alone" }, if named.is_empty() { "none".to_owned() } else { named.join(" and ") }));
     }
     let action = match named.first().copied() {
@@ -112,16 +141,20 @@ fn parse(args: &Value) -> Result<Request, String> {
         Some("code") => Some(Action::Code(given["code"].as_str().ok_or("do: code is the text of a function body")?.to_owned())),
         Some("plan") => Some(Action::Plan(given["plan"].as_array().filter(|plan| !plan.is_empty() && plan.iter().all(Value::is_object)).ok_or("do: plan is a list of {command, args}, at least one")?.clone())),
         Some("plugin") => Some(Action::Plugin(given["plugin"].as_object().ok_or("do: plugin is an object such as {action: \"list\"}")?.clone())),
-        _ => Some(Action::Undo {
-            redo: match given["undo"].as_str() {
-                Some("undo") => false,
-                Some("redo") => true,
-                _ => return Err(format!("do: undo takes \"undo\" or \"redo\", not {}", given["undo"])),
-            },
-        }),
+        _ => Some(Action::Undo(match given["undo"].as_str() {
+            Some("undo") => Undo::Last,
+            Some("redo") => Undo::Redo,
+            Some("all") => Undo::All,
+            Some(word) if word.strip_prefix("to:").is_some_and(|name| !name.is_empty()) => Undo::To(word["to:".len()..].to_owned()),
+            _ => return Err(format!("do: undo takes \"undo\", \"redo\", \"all\" or \"to:NAME\", not {}", given["undo"])),
+        })),
+    };
+    let checkpoint = match given.get("checkpoint").filter(|value| !value.is_null()) {
+        None => None,
+        Some(name) => Some(name.as_str().filter(|name| !name.is_empty()).ok_or("do: checkpoint is a name")?.to_owned()),
     };
     match &action {
-        Some(Action::Undo { .. }) if preview => return Err("do: undo and redo have no preview; do one and take it back with the other".to_owned()),
+        Some(Action::Undo(_)) if preview => return Err("do: undo and redo have no preview; do one and take it back with the other".to_owned()),
         Some(Action::Plugin(plugin)) if preview && !matches!(plugin.get("action").and_then(Value::as_str), Some("run" | "list")) => {
             return Err("do: preview goes with plugin action run or list; the other actions write files".to_owned());
         }
@@ -142,7 +175,8 @@ fn parse(args: &Value) -> Result<Request, String> {
             .and_then(|words| words.iter().map(|word| word.as_str().filter(|word| Held::ACCEPTED.iter().any(|held| held.accept_word() == Some(*word))).map(str::to_owned)).collect::<Option<Vec<_>>>())
             .ok_or_else(|| format!("do: accept is a list of rules, capped and no_check, not {value}"))?,
     };
-    Ok(Request { action, preview, verify, save, accept })
+    let key = key_of(given)?;
+    Ok(Request { action, checkpoint, preview, verify, save, accept, key })
 }
 
 struct Facts {
@@ -412,8 +446,8 @@ fn next_hints(reply: &Value, verified: &Map<String, Value>, applied: bool, save_
         }
         if applied {
             match action {
-                Some(Action::Undo { redo: false }) => hints.push(Hint::new("undo", "put the change back").arg("redo", true)),
-                Some(Action::Undo { redo: true }) => {}
+                Some(Action::Undo(Undo::Last | Undo::All | Undo::To(_))) => hints.push(Hint::new("undo", "put the change back").arg("redo", true)),
+                Some(Action::Undo(Undo::Redo)) => {}
                 _ => hints.push(Hint::new("undo", "take the change back")),
             }
         }
@@ -441,12 +475,25 @@ fn stamp_of(report: &Value) -> Stamp {
     (report["revision"].as_u64(), report["project"].as_str().map(str::to_owned))
 }
 
-pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, String> {
-    let Request { action, preview, verify, save, accept } = parse(&args)?;
+pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> Result<Answer, String> {
+    let Request { action, checkpoint, preview, verify, save, accept, key } = parse(&args)?;
+    if !preview && let Some(answer) = key.as_deref().and_then(|key| keys.repeated(key)) { return Ok(answer); }
+    let limit = args["limit"].as_u64().unwrap_or(LIMIT_SECONDS);
+    if let Some(name) = &checkpoint {
+        let code = format!("kelvin.checkpoint({})", Value::from(name.as_str()));
+        inner(state, "execute", with_json(json!({ "code": code, "preview": false })))?;
+    }
+    let mut plan_stopped: Option<String> = None;
     let output = match &action {
         None => None,
         Some(Action::Code(code)) => Some(inner(state, "execute", with_json(json!({ "code": code, "preview": preview })))?),
-        Some(Action::Plan(plan)) => Some(inner(state, "execute", with_json(json!({ "code": script_of(plan)?, "preview": preview })))?),
+        Some(Action::Plan(plan)) => match plan::run_plan(state, inner, plan, preview)? {
+            plan::Ran::Pure(answer) => Some(answer),
+            plan::Ran::Mixed(outcome) => {
+                plan_stopped = outcome.stopped;
+                Some(outcome.answer)
+            }
+        },
         Some(Action::Plugin(plugin)) => {
             let mut plugin = Value::Object(plugin.clone());
             if preview {
@@ -454,7 +501,7 @@ pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, Str
             }
             Some(inner(state, "plugin", with_json(plugin))?)
         }
-        Some(Action::Undo { redo }) => Some(inner(state, "undo", with_json(json!({ "redo": redo })))?),
+        Some(Action::Undo(undo)) => Some(inner(state, "undo", with_json(undo.args()))?),
     };
     let png_base64 = output.as_ref().map(|output| output.png_base64.clone()).unwrap_or_default();
     let mut reply = match &output {
@@ -464,7 +511,7 @@ pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, Str
     if let Some(object) = reply.as_object_mut() {
         object.remove("ok");
     }
-    let applied = !preview && (reply["applied"] == true || matches!(action, Some(Action::Undo { .. })));
+    let applied = !preview && (reply["applied"] == true || matches!(action, Some(Action::Undo(_))));
     let checks = !preview && if save { verify != Verify::Off } else { applied && verify != Verify::Off };
     let facts = checks.then(|| facts_of(state, inner));
     let unwritten = (applied && !save)
@@ -544,6 +591,8 @@ pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, Str
         (None, false)
     } else if preview {
         (Some(json!({ "no": "a preview changes nothing" })), false)
+    } else if let Some(stopped) = &plan_stopped {
+        (Some(json!({ "no": stopped })), false)
     } else if blocked {
         (Some(refusal(&holds)), false)
     } else {
@@ -565,6 +614,7 @@ pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, Str
         }
     };
     let hints = next_hints(&reply, &verified, applied, save_ok, &action);
+    long::report(&mut reply, limit);
     if let Some(object) = reply.as_object_mut() {
         if !verified.is_empty() {
             object.insert("verify".into(), Value::Object(verified));
@@ -583,7 +633,14 @@ pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, Str
             );
         }
     }
-    Ok(Answer { text: toon::to_string(&reply), png_base64 })
+    let mut answer = Answer { text: toon::to_string(&reply), png_base64 };
+    if !preview && let Some(key) = key && (applied || save_ok || matches!(action, Some(Action::Undo { .. }))) {
+        if let Some(dropped) = keys.store(key, &reply, answer.png_base64.clone()) {
+            reply["dropped_key"] = json!(dropped);
+            answer.text = toon::to_string(&reply);
+        }
+    }
+    Ok(answer)
 }
 
 #[cfg(test)]
@@ -623,7 +680,7 @@ mod tests {
     #[test]
     fn a_do_with_code_sends_the_tools_the_same_calls_one_by_one_would() {
         let mut log = Log::new();
-        run(&mut log, recorded, json!({ "code": "return 1;", "save": true, "verify": "none" })).unwrap();
+        run(&mut log, &mut Keys::default(), recorded, json!({ "code": "return 1;", "save": true, "verify": "none" })).unwrap();
         let names: Vec<&str> = log.iter().map(|call| call.0.as_str()).collect();
         assert_eq!(names, ["execute", "save"]);
         assert_eq!(log[0].1["code"], "return 1;");
@@ -633,7 +690,7 @@ mod tests {
     #[test]
     fn the_refusal_of_the_gate_comes_back_unchanged() {
         let mut log = Log::new();
-        let error = run(&mut log, refused, json!({ "code": "kelvin.apply({})" })).err().unwrap();
+        let error = run(&mut log, &mut Keys::default(), refused, json!({ "code": "kelvin.apply({})" })).err().unwrap();
         assert_eq!(error, "error: the design has unaccepted changes");
         assert!(log.iter().all(|call| call.0 != "save"));
     }
@@ -641,7 +698,7 @@ mod tests {
     #[test]
     fn a_new_error_stops_the_save_and_names_the_rule() {
         let mut log = Log::new();
-        let reply = run(&mut log, recorded, json!({ "code": "return 1;", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), recorded, json!({ "code": "return 1;", "save": true })).unwrap().text;
         assert!(reply.contains("clearance") && reply.contains("#abc123") && reply.contains("an error is new") && !reply.contains("verify: none"), "{reply}");
         assert!(log.iter().all(|call| call.0 != "save"));
     }
@@ -657,7 +714,7 @@ mod tests {
         }
         let call = |accept: Value| {
             let mut log = Log::new();
-            let reply = run(&mut log, capped, json!({ "code": "return 1;", "save": true, "accept": accept })).map(|answer| answer.text);
+            let reply = run(&mut log, &mut Keys::default(), capped, json!({ "code": "return 1;", "save": true, "accept": accept })).map(|answer| answer.text);
             (reply, log.iter().any(|call| call.0 == "save"))
         };
         let (refusal, saved) = call(Value::Null);
@@ -715,23 +772,23 @@ mod tests {
     #[test]
     fn next_after_a_worse_check_names_only_calls_of_the_default_surface() {
         let mut log = Log::new();
-        let reply = run(&mut log, worse_drc, json!({ "code": "x", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), worse_drc, json!({ "code": "x", "save": true })).unwrap().text;
         assert!(reply.contains("next[3]{call,why}"), "{reply}");
         assert!(reply.contains("render {violation: 7}"), "{reply}");
         assert!(reply.contains("kelvin.drc.local({parts: ['U1']})"), "{reply}");
         assert!(reply.contains("do {undo: undo}"), "{reply}");
         assert!(!reply.contains("check {"), "{reply}");
         let mut log = Log::new();
-        let reply = run(&mut log, worse_erc, json!({ "code": "x", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), worse_erc, json!({ "code": "x", "save": true })).unwrap().text;
         assert!(reply.contains("render {violation: 3, view: schematic}"), "{reply}");
         assert!(!reply.contains("check {"), "{reply}");
         let mut log = Log::new();
-        let reply = run(&mut log, left_behind, json!({ "code": "x" })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), left_behind, json!({ "code": "x" })).unwrap().text;
         assert!(reply.contains("render {box:"), "{reply}");
         assert!(reply.contains("ratsnest"), "{reply}");
         assert!(!reply.contains("violation:"), "{reply}");
         let mut log = Log::new();
-        let reply = run(&mut log, clean_save, json!({ "code": "x", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), clean_save, json!({ "code": "x", "save": true })).unwrap().text;
         assert!(log.iter().any(|call| call.0 == "save"), "{reply}");
         assert!(!reply.contains("next["), "{reply}");
     }
@@ -739,15 +796,71 @@ mod tests {
     #[test]
     fn a_preview_runs_no_check_and_no_save() {
         let mut log = Log::new();
-        run(&mut log, recorded, json!({ "code": "return 1;", "preview": true, "save": true })).unwrap();
+        run(&mut log, &mut Keys::default(), recorded, json!({ "code": "return 1;", "preview": true, "save": true })).unwrap();
         assert_eq!(log.iter().map(|call| call.0.as_str()).collect::<Vec<_>>(), ["execute"]);
+    }
+
+    fn mixed_plan(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
+        match tool {
+            "execute" => {
+                log.push((tool.to_owned(), args));
+                Ok(said(json!({ "applied": true, "changed": 1 }).to_string()))
+            }
+            "project" => {
+                log.push((tool.to_owned(), args));
+                Ok(said(json!({ "templates": ["default"] }).to_string()))
+            }
+            "edit" => {
+                log.push((tool.to_owned(), args));
+                Err("error: the netlist file cannot be read".to_owned())
+            }
+            _ => recorded(log, tool, args),
+        }
+    }
+
+    #[test]
+    fn a_plan_step_that_a_script_refuses_runs_as_its_own_step() {
+        let mut log = Log::new();
+        let plan = json!([
+            { "command": "item.move", "args": { "ids": ["R1"], "dx": 1000 } },
+            { "command": "project.templates", "args": {} },
+            { "command": "board.import_netlist", "args": { "netlist": "x.net" } },
+        ]);
+        let reply = run(&mut log, &mut Keys::default(), mixed_plan, json!({ "plan": plan, "verify": "none" })).unwrap().text;
+        let tools: Vec<&str> = log.iter().map(|call| call.0.as_str()).collect();
+        assert_eq!(&tools[..tools.len().min(3)], ["execute", "project", "edit"], "{reply}");
+        assert!(log[0].1["code"].as_str().is_some_and(|code| code.contains("item.move")), "{:?}", log[0].1);
+        assert_eq!(log[2].1["calls"][0]["command"], "board.import_netlist");
+        assert!(reply.contains("steps[3]"), "{reply}");
+        assert!(reply.contains("project.templates") && reply.contains("default"), "{reply}");
+        assert!(reply.contains("board.import_netlist") && reply.contains("netlist file cannot be read"), "{reply}");
+        assert!(reply.contains("stopped at step 3; steps before it ran and stay"), "{reply}");
+    }
+
+    #[test]
+    fn a_plan_of_script_steps_alone_takes_the_old_path() {
+        let mut log = Log::new();
+        let plan = json!([{ "command": "item.move", "args": { "ids": ["R1"] } }, { "command": "item.set", "args": { "id": "R1" } }]);
+        let reply = run(&mut log, &mut Keys::default(), recorded, json!({ "plan": plan, "save": true, "verify": "none" })).unwrap().text;
+        assert_eq!(log.iter().map(|call| call.0.as_str()).collect::<Vec<_>>(), ["execute", "save"], "{reply}");
+        assert!(log[0].1["code"].as_str().is_some_and(|code| code.contains("item.move") && code.contains("item.set")), "{:?}", log[0].1);
+        assert!(!reply.contains("steps"), "{reply}");
+    }
+
+    #[test]
+    fn a_preview_does_not_run_a_project_step() {
+        let mut log = Log::new();
+        let plan = json!([{ "command": "project.templates", "args": {} }]);
+        let reply = run(&mut log, &mut Keys::default(), mixed_plan, json!({ "plan": plan, "preview": true })).unwrap().text;
+        assert!(!log.iter().any(|call| call.0 == "project"), "{reply}");
+        assert!(reply.contains("preview changes nothing") && reply.contains("was not run") && reply.contains("stopped at step 1"), "{reply}");
     }
 
     #[test]
     fn a_wrong_argument_says_what_do_takes() {
         let mut log = Log::new();
         for args in [json!({ "script": "x" }), json!({ "code": "x", "plan": [] }), json!({}), json!({ "code": "x", "verify": "all" })] {
-            let error = run(&mut log, recorded, args).err().unwrap();
+            let error = run(&mut log, &mut Keys::default(), recorded, args).err().unwrap();
             assert!(error.contains("do ") || error.contains("verify"), "{error}");
         }
         assert!(log.is_empty());
@@ -775,7 +888,7 @@ mod tests {
     #[test]
     fn a_save_that_would_write_a_library_is_held_back() {
         let mut log = Log::new();
-        let reply = run(&mut log, writes_a_library, json!({ "code": "x", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), writes_a_library, json!({ "code": "x", "save": true })).unwrap().text;
         assert!(reply.contains("no check covers") && reply.contains("parts.kicad_sym") && log.iter().all(|call| call.0 != "save"), "{reply}");
     }
 
@@ -794,7 +907,7 @@ mod tests {
     #[test]
     fn a_save_that_moves_a_pad_off_its_schematic_net_is_held_though_the_rule_only_warns() {
         let mut log = Log::new();
-        let reply = run(&mut log, repoints_a_pad, json!({ "code": "x", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), repoints_a_pad, json!({ "code": "x", "save": true })).unwrap().text;
         assert!(reply.contains("no longer matches the schematic") && log.iter().all(|call| call.0 != "save"), "{reply}");
     }
 
@@ -811,123 +924,21 @@ mod tests {
     #[test]
     fn a_save_is_held_while_parity_cannot_be_checked_even_if_it_never_could() {
         let mut log = Log::new();
-        let reply = run(&mut log, never_matches_parity, json!({ "code": "x", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), never_matches_parity, json!({ "code": "x", "save": true })).unwrap().text;
         assert!(reply.contains("a check did not run") && reply.contains("netlist") && log.iter().all(|call| call.0 != "save"), "{reply}");
     }
 
     #[test]
     fn a_check_that_fails_only_after_the_change_stops_the_save() {
         let mut log = Log::new();
-        let reply = run(&mut log, breaks, json!({ "code": "return 1;", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), breaks, json!({ "code": "return 1;", "save": true })).unwrap().text;
         assert!(reply.contains("failed_after_the_change") && log.iter().all(|call| call.0 != "save"), "{reply}");
     }
 
 }
 
 #[cfg(test)]
-mod attack {
-    use super::*;
-
-    fn spot(items: &str, ids: &str, sheet: &str, x: f64) -> Value {
-        json!({ "items": items, "ids": ids, "sheet": sheet, "x": x, "y": 1.0, "detail": "d" })
-    }
-
-    fn one_rule(spots: Vec<Value>, capped: bool) -> Value {
-        json!({ "errors": spots.len(), "warnings": 0, "rules": [{ "rule": "r", "severity": "error", "count": spots.len(), "capped": capped, "violations": spots }] })
-    }
-
-    #[test]
-    fn delta_matches_new_errors_over_swaps_moves_and_renames() {
-        let report = |items: &[(&str, &str)]| {
-            let violations: Vec<Value> = items.iter().map(|(items, detail)| json!({ "items": items, "detail": detail })).collect();
-            json!({ "errors": items.len(), "warnings": 0, "rules": [{ "rule": "clearance", "severity": "error", "count": items.len(), "violations": violations }] })
-        };
-        let at = |segment: &str, x: f64| json!({ "errors": 1, "warnings": 0, "rules": [{ "rule": "clearance", "severity": "error", "count": 1, "violations": [{ "items": "C11.1, track N B.Cu", "uuids": ["pad", segment], "x": x, "y": 1.0, "detail": "d" }] }] });
-        let pairs = |rows: &[(&str, [&str; 2], f64)]| {
-            let violations: Vec<Value> = rows.iter().map(|(items, uuids, x)| json!({ "items": items, "uuids": uuids, "x": x, "y": 1.0, "detail": "d" })).collect();
-            json!({ "errors": rows.len(), "warnings": 0, "rules": [{ "rule": "clearance", "severity": "error", "count": rows.len(), "violations": violations }] })
-        };
-        let via = |id: &str, x: f64| spot("via GND, track VCC F.Cu", id, "", x);
-        let held = vec![spot("U1.1, U1.2", "", "", 1.0); 3];
-        let cases: Vec<(&str, Value, Value, bool, Option<fn(&str, &Value)>)> = vec![
-            ("an_error_that_takes_the_place_of_another_of_its_rule_is_new", report(&[("A, B", "actual 0.10 mm")]), report(&[("C, D", "actual 0.10 mm")]), true, Some(|label, verdict| assert_eq!((verdict["worse"][0]["more"].as_u64(), verdict["better"][0]["fewer"].as_u64()), (Some(1), Some(1)), "{label}: {verdict}"))),
-            ("another_segment_of_the_same_pair_at_the_same_place_is_not_new", at("one", 5.0), at("other", 5.0), false, Some(|label, verdict| assert!(verdict.get("worse").is_none() && verdict.get("better").is_none(), "{label}: {verdict}"))),
-            ("another_segment_of_the_same_pair_at_the_same_place_is_not_new/moved", at("one", 5.0), at("other", 9.0), true, None),
-            ("the_same_items_with_another_measure_are_the_same_error", report(&[("A, B", "actual 0.10 mm"), ("E, F", "x")]), report(&[("A, B", "actual 0.20 mm")]), false, Some(|label, verdict| {
-                assert!(verdict.get("worse").is_none(), "{label}: {verdict}");
-                assert_eq!(verdict["better"][0]["fewer"].as_u64(), Some(1), "{label}: {verdict}");
-            })),
-            ("attack_an_error_on_two_other_tracks_of_the_same_nets_is_new", one_rule(vec![spot("track GND F.Cu, track VCC F.Cu", "#aaaaaa #bbbbbb", "", 10.0)], false), one_rule(vec![spot("track GND F.Cu, track VCC F.Cu", "#cccccc #dddddd", "", 90.0)], false), true, None),
-            ("attack_a_second_error_of_a_known_name_that_replaces_another_is_new", one_rule(vec![via("#a1a1a1 #b1b1b1", 1.0), via("#a2a2a2 #b2b2b2", 2.0), spot("R1.1, R2.1", "", "", 5.0)], false), one_rule(vec![via("#a1a1a1 #b1b1b1", 1.0), via("#a2a2a2 #b2b2b2", 2.0), via("#a3a3a3 #b3b3b3", 3.0)], false), true, None),
-            ("attack_an_erc_error_that_moves_to_another_sheet_is_new", one_rule(vec![spot("wire", "#aaaaaa", "/A/", 10.0)], false), one_rule(vec![spot("wire", "#eeeeee", "/B/", 10.0)], false), true, None),
-            ("attack_a_capped_rule_cannot_prove_that_nothing_is_new", one_rule(held.clone(), true), one_rule(held, true), true, None),
-            ("attack_a_renamed_part_does_not_turn_its_old_errors_into_new_ones", one_rule(vec![spot("R1.1, R2.1", "", "", 5.0)], false), one_rule(vec![spot("R101.1, R2.1", "", "", 5.0)], false), false, None),
-            ("gate2_two_errors_that_swap_partners_are_new", pairs(&[("A, B", ["a", "b"], 1.0), ("C, D", ["c", "d"], 50.0)]), pairs(&[("A, D", ["a", "d"], 1.0), ("C, B", ["c", "b"], 50.0)]), true, None),
-        ];
-        for (label, before, after, expected_new, check) in cases {
-            let verdict = delta(&before, &after);
-            let mut holds = Holds::new();
-            gate_holds(&mut holds, &before, &after, &verdict);
-            assert_eq!(!holds.is_empty(), expected_new, "{label}: {verdict}");
-            if let Some(check) = check {
-                check(label, &verdict);
-            }
-        }
-    }
-
-    type Log = Vec<(String, Value)>;
-
-    fn clean(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
-        log.push((tool.to_owned(), args.clone()));
-        Ok(said(match tool {
-            "check" => json!({ "errors": 0, "warnings": 0, "rules": [] }).to_string(),
-            "execute" => json!({ "applied": args["preview"] != true }).to_string(),
-            "undo" => json!({ "applied": true }).to_string(),
-            "save" => json!({ "written": ["a.kicad_pcb"] }).to_string(),
-            _ => "{}".to_owned(),
-        }))
-    }
-
-    fn names(log: &Log) -> Vec<&str> {
-        log.iter().map(|call| call.0.as_str()).collect()
-    }
-
-    #[test]
-    fn attack_undo_false_or_null_undoes_nothing() {
-        for undo in [json!(false), json!(null), json!("no")] {
-            let mut log = Log::new();
-            let _ = run(&mut log, clean, json!({ "undo": undo, "save": true }));
-            assert!(log.iter().all(|call| call.0 != "undo"), "undo {undo}: {:?}", names(&log));
-        }
-    }
-
-    fn no_board(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
-        if tool == "check" && args["erc"] != true {
-            log.push((tool.to_owned(), args));
-            return Err("error: the project has no board".to_owned());
-        }
-        clean(log, tool, args)
-    }
-
-    #[test]
-    fn attack_a_save_that_no_check_looked_at_is_held_back() {
-        let mut log = Log::new();
-        let reply = run(&mut log, no_board, json!({ "code": "x", "save": true })).unwrap().text;
-        assert!(log.iter().all(|call| call.0 != "save"), "{reply}");
-    }
-
-    #[test]
-    fn attack_a_plugin_that_is_not_an_object_is_an_error_not_a_panic() {
-        for plugin in [json!("list"), json!(["list"]), json!(7), json!(true)] {
-            for preview in [false, true] {
-                let mut log = Log::new();
-                let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&mut log, clean, json!({ "plugin": plugin, "preview": preview })).map(|answer| answer.text)));
-                assert!(outcome.is_ok(), "plugin {plugin} preview {preview} panics");
-                assert!(outcome.unwrap().is_err() && log.is_empty(), "plugin {plugin} preview {preview} reaches a tool: {log:?}");
-            }
-        }
-    }
-}
+mod attack;
 
 #[cfg(test)]
 mod attack2 {
@@ -959,13 +970,13 @@ mod attack2 {
                 }
                 args[name] = value.clone();
                 let mut log = Log::new();
-                let answer = run(&mut log, clean, args.clone()).map(|answer| answer.text);
+                let answer = run(&mut log, &mut Keys::default(), clean, args.clone()).map(|answer| answer.text);
                 assert!(answer.is_err() && log.is_empty(), "{args} was taken: {answer:?} {log:?}");
             }
         }
         for args in [json!({ "code": "x", "Save": true }), json!({ "code": "x", "verify_": "none" }), json!([1]), json!("save"), json!(null), json!({ "save": null })] {
             let mut log = Log::new();
-            assert!(run(&mut log, clean, args.clone()).is_err() && log.is_empty(), "{args}");
+            assert!(run(&mut log, &mut Keys::default(), clean, args.clone()).is_err() && log.is_empty(), "{args}");
         }
     }
 
@@ -981,7 +992,7 @@ mod attack2 {
     fn attack2_a_script_that_only_reads_runs_no_full_check() {
         let mut log = Log::new();
         for _ in 0..3 {
-            run(&mut log, reads, json!({ "code": "return 1;" })).unwrap();
+            run(&mut log, &mut Keys::default(), reads, json!({ "code": "return 1;" })).unwrap();
         }
         let checks = log.iter().filter(|call| call.0 == "check").count();
         assert_eq!(checks, 0, "three reads ran {checks} full DRC and ERC runs");

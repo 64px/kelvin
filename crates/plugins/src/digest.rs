@@ -23,6 +23,7 @@ const REPORTING: &[(&str, fn(&Value) -> Option<Value>)] = &[
     ("zone.fill", zone_fill),
     ("board.place_footprint", place),
     ("board.exchange_footprints", exchange),
+    ("net.rename", rename),
 ];
 
 fn left_of(output: &Value) -> Option<Value> {
@@ -85,6 +86,12 @@ fn autoroute(output: &Value) -> Option<Value> {
     });
     if more > 0 {
         out["left_more"] = json!(more);
+    }
+    if let Some(stopped) = output["stopped"].as_str() {
+        out["stopped"] = json!(stopped);
+        let untried: std::collections::BTreeSet<&str> = output["not_tried"].as_array().into_iter().flatten().filter_map(|entry| entry["net"].as_str()).collect();
+        out["not_tried"] = json!(output["not_tried_count"].as_u64().unwrap_or(0));
+        out["not_tried_nets"] = json!(untried);
     }
     Some(out)
 }
@@ -149,6 +156,16 @@ fn place(output: &Value) -> Option<Value> {
         return Some(with_left(out.as_object().expect("a digest is an object").clone(), output));
     }
     Some(out)
+}
+
+fn rename(output: &Value) -> Option<Value> {
+    let changed = output["changed"].as_array()?;
+    let total = changed.len() + output["more"].as_u64().unwrap_or(0) as usize;
+    let mut out = json!({ "changed": total });
+    if let Some(joined) = output.get("joined") {
+        out["joined"] = joined.clone();
+    }
+    Some(with_left(out.as_object().expect("a digest is an object").clone(), output))
 }
 
 fn exchange(output: &Value) -> Option<Value> {

@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 use super::pad_primitives;
 use super::track_via_properties::{PADSTACK_MODES, layer_of_label, mode_of, set_edit_layers};
 use super::{ANGLE, LENGTH};
-use crate::dialogs::{Control, Dialog, Picker, Values, no_close, text};
+use crate::dialogs::{Control, Dialog, Picker, Values, no_close, text, subject_line};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
 
@@ -214,10 +214,26 @@ pub static FOOTPRINT_PAD_PROPERTIES: Dialog = Dialog {
 };
 
 fn check(values: &Values) -> Option<(&'static str, String)> {
-    if !shown(values, "primitives") {
-        return None;
+    if shown(values, "primitives") {
+        if let Err(reason) = pad_primitives::parse(text(values, "primitives")) {
+            return Some(("primitives", reason));
+        }
     }
-    pad_primitives::parse(text(values, "primitives")).err().map(|reason| ("primitives", reason))
+    if text(values, "padstack_mode") != "normal" {
+        let editing = text(values, "editing");
+        let store: Map<String, Value> = serde_json::from_str(text(values, "layer_values")).unwrap_or_default();
+        for (layer, shape) in store.iter().filter(|(layer, _)| layer.as_str() != editing) {
+            let mut merged = values.clone();
+            merged.extend(shape.as_object().into_iter().flatten().map(|(name, value)| (name.clone(), value.clone())));
+            if !shown(&merged, "primitives") {
+                continue;
+            }
+            if let Err(reason) = pad_primitives::parse(text(&merged, "primitives")) {
+                return Some(("primitives", format!("layer {layer}: {reason}")));
+            }
+        }
+    }
+    None
 }
 
 fn key_of(form: &Form) -> String {
@@ -381,6 +397,11 @@ fn load(s: &State, form: &mut Form) {
     });
     form.fill("number", &pad.number);
     let net = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| usize::try_from(pad.net).ok().and_then(|code| board.nets.get(code)));
+    let side = match copper.ui_order().as_slice() {
+        [one] => one.name(),
+        _ => String::new(),
+    };
+    form.subject = subject_line([&format!("Pad {}", pad.number), net.map_or("", String::as_str), &side]);
     form.fill("net", net.map_or("", String::as_str));
     form.fill_length("x", i64::from(pad.pos.x));
     form.fill_length("y", i64::from(pad.pos.y));
@@ -522,7 +543,7 @@ fn args(values: &Values, form: &Form) -> Values {
         }
     }
     if shown(values, "primitives") {
-        args.insert("primitives".into(), Value::Array(pad_primitives::parse(text(values, "primitives")).unwrap_or_default()));
+        args.insert("primitives".into(), Value::Array(pad_primitives::parse(text(values, "primitives")).expect("check refused primitives text that does not parse")));
     }
     if text(values, "padstack_mode") != "normal" {
         let editing = text(values, "editing");
@@ -533,7 +554,7 @@ fn args(values: &Values, form: &Form) -> Values {
             merged.extend(shape.as_object().into_iter().flatten().map(|(name, value)| (name.clone(), value.clone())));
             let mut kept: Map<String, Value> = SHAPE_FIELDS.iter().filter(|name| **name != "primitives" && shown(&merged, name)).filter_map(|name| merged.get(*name).filter(|value| !value.is_null() && value.as_str() != Some("")).map(|value| ((*name).to_owned(), value.clone()))).collect();
             if shown(&merged, "primitives") {
-                kept.insert("primitives".into(), Value::Array(pad_primitives::parse(text(&merged, "primitives")).unwrap_or_default()));
+                kept.insert("primitives".into(), Value::Array(pad_primitives::parse(text(&merged, "primitives")).expect("check refused primitives text that does not parse")));
             }
             layers.insert(layer.clone(), Value::Object(kept));
         }
@@ -554,4 +575,25 @@ fn args(values: &Values, form: &Form) -> Values {
     let layers: Vec<String> = TECHNICAL.iter().filter(|(name, ..)| values.get(*name) == Some(&Value::Bool(true))).map(|(_, layer, _)| layer_name(layer.0)).collect();
     args.insert("technical_layers".into(), json!(layers));
     args
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_typo_in_another_layers_primitives_refuses_ok() {
+        let mut values = Values::new();
+        values.insert("type".into(), json!("through_hole"));
+        values.insert("shape".into(), json!("custom_circle"));
+        values.insert("primitives".into(), json!("circle 0 0 0.5 0 0.25 filled"));
+        values.insert("padstack_mode".into(), json!("custom"));
+        values.insert("editing".into(), json!("B.Cu"));
+        let store = json!({
+            "F.Cu": { "primitives": "segmnt 0 0 1 1 0.5", "shape": "custom_circle" },
+            "B.Cu": { "primitives": "circle 0 0 0.5 0 0.25 filled", "shape": "custom_circle" },
+        });
+        values.insert("layer_values".into(), json!(store.to_string()));
+        assert_eq!(check(&values), Some(("primitives", "layer F.Cu: segmnt is not segment, rect, circle, arc or poly".to_owned())));
+    }
 }

@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use super::palette::menu::{Menu, Pick, Row};
 use super::palette::Target;
-use super::chrome::{caps, face, glide, hovered, icon_button, pill, surface, weighted};
+use super::chrome::{face, glide, hovered, icon_button, panel, weighted};
 use super::keymap::Action;
 use super::sheets::{SheetEntry, Sheets};
 use super::{List, State, icons};
@@ -143,35 +143,10 @@ pub fn view(s: &State, sheets: &Sheets) -> El {
     let rows_len = rows.len();
     let list = col().px(4.0).pb(4.0).child(glide(List::Sheets, hover, space::ROW_H, rows_len, rows, c));
     let list = if rows_len as f32 > VISIBLE_ROWS { list.max_h(space::ROW_H * VISIBLE_ROWS).scroll(ScrollSpec { stick_bottom: false }) } else { list };
-    surface(c)
+    panel(c)
         .key("hierarchy")
-        .w(WIDTH)
-        .clip_rounded(radius::PANEL)
-        .motion(motion::MODERATE)
+        .w_full()
         .child(face(col(), "hierarchy-face").child(header(s, sheets, c)).child(list))
-}
-
-pub fn collapsed(s: &State, sheets: &Sheets) -> El {
-    let c = &s.theme.c;
-    let entry = &sheets.entries[sheets.current];
-    pill(c)
-        .key("hierarchy")
-        .clip_rounded(radius::PANEL)
-        .motion(motion::MODERATE)
-        .px(12.0)
-        .cursor(Cursor::Pointer)
-        .help("Show Sheets")
-        .help_keys(s.keymap.caps(Action::ToggleHierarchy))
-        .on_press(|s: &mut State| s.run(Action::ToggleHierarchy))
-        .child(
-            face(row(), "hierarchy-pill-face")
-                .gap(8.0)
-                .items_center()
-                .child(icon(&icons::SHEETS, 16.0).color(c.ink_muted))
-                .child(text(entry.name.clone()).font(ty::LABEL_STRONG).color(c.ink).truncate().max_w(WIDTH))
-                .child(text(entry.page.clone()).font(ty::FIGURE).color(c.ink_muted))
-                .child(caps(c, &s.keymap.caps(Action::ToggleHierarchy))),
-        )
 }
 
 #[cfg(test)]

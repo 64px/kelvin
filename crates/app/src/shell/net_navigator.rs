@@ -7,7 +7,7 @@ use rune::{Cursor, El, Key, ScrollSpec, TextEdit, col, edit_access, el, icon, ro
 use rune_kit::glyphs;
 use serde_json::{Value, json};
 
-use super::chrome::{face, icon_button, surface};
+use super::chrome::{face, icon_button, panel};
 use super::keymap::Action;
 use super::{State, icons};
 use crate::theme::{motion, radius, space, text as ty};
@@ -47,6 +47,7 @@ pub struct NetNavigator {
     pub regex: bool,
     pub flipped: HashSet<String>,
     pub selected: Option<Kiid>,
+    pub error: Option<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -149,6 +150,11 @@ pub fn refresh(s: &mut State) {
     }
     let Ok(reply) = engine.query("schematic.net_navigator", &args) else { return };
     navigator.single_sheet = engine.design().schematic.as_ref().is_some_and(|schematic| schematic.hierarchy.len() == 1);
+    if let Some(error) = reply["error"].as_str() {
+        navigator.error = Some(error.to_owned());
+        return;
+    }
+    navigator.error = None;
     read_tree(&reply, navigator);
 }
 
@@ -370,7 +376,9 @@ fn filter_row(s: &State, navigator: &NetNavigator) -> El {
         })
         .child(text(".*").font(ty::FIGURE).color(c.ink));
     let field = row().grow(1.0).min_w(0.0).h(28.0).px(8.0).items_center().radius(radius::ROW).fill(c.well).child(input);
-    row().h(space::CONTROL).px(8.0).gap(6.0).items_center().child(field).child(regex)
+    let field_row = row().h(space::CONTROL).px(8.0).gap(6.0).items_center().child(field).child(regex);
+    let error = navigator.error.as_ref().map(|error| row().px(12.0).pb(4.0).child(text(error.clone()).font(ty::LABEL).color(c.error).wrap()));
+    col().child(field_row).children(error)
 }
 
 pub fn view(s: &State) -> Option<El> {
@@ -381,11 +389,9 @@ pub fn view(s: &State) -> Option<El> {
     let list = col().px(4.0).pb(LIST_PAD).gap(ROW_GAP).children(rows);
     let list = if nodes.len() as f32 > VISIBLE_ROWS { list.max_h((space::ROW_H + ROW_GAP) * VISIBLE_ROWS + LIST_PAD - ROW_GAP).scroll(ScrollSpec { stick_bottom: false }) } else { list };
     Some(
-        surface(c)
+        panel(c)
             .key("net-navigator")
-            .w(WIDTH)
-            .clip_rounded(radius::PANEL)
-            .motion(motion::MODERATE)
+            .w_full()
             .child(face(col(), "net-navigator-face").child(header(s, navigator)).child(filter_row(s, navigator)).child(list)),
     )
 }

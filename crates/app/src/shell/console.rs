@@ -7,7 +7,7 @@ use std::sync::mpsc::{Receiver, channel};
 
 use rune::{El, Key, ScrollSpec, TextEdit, col, edit_access, row, text, text_input};
 
-use super::chrome::surface;
+use super::chrome::panel;
 use super::console_syntax::{self, Palette};
 use super::plugin_runner::package_folder;
 use super::{State, View};
@@ -18,8 +18,6 @@ const PROMPT_MARK: char = '\u{1}';
 const COMPLETE_MARK: char = '\u{2}';
 const KEPT_LINES: usize = 2000;
 const API_TIMEOUT_MS: &str = "10000";
-const WIDTH: f32 = 860.0;
-const HEIGHT: f32 = 280.0;
 
 pub struct Console {
     child: Child,
@@ -97,6 +95,10 @@ fn start(python: PathBuf, socket: Option<String>, waker: Option<rune::Waker>) ->
 }
 
 impl Console {
+    pub(super) fn running(&self) -> bool {
+        !self.ended
+    }
+
     fn take_output(&mut self) -> bool {
         let mut changed = false;
         while let Ok(line) = self.output.try_recv() {
@@ -190,16 +192,28 @@ impl State {
 
     fn toggle_python_console_with(&mut self, python: PathBuf) {
         if self.console.take().is_some() {
+            if super::dock::bottom_tab(self) == super::dock::BottomTab::Console {
+                let via = super::dock::via_of(self);
+                super::dock::toggle(self, super::dock::Side::Bottom, via);
+            }
             return;
         }
         match start(python, self.api_socket(), self.waker.clone()) {
-            Ok(console) => self.console = Some(Box::new(console)),
+            Ok(console) => {
+                self.console = Some(Box::new(console));
+                let via = super::dock::via_of(self);
+                super::dock::open_tab(self, super::dock::BottomTab::Console, via);
+            }
             Err(message) => self.toast(TITLE, message, false),
         }
     }
 
     pub fn take_console_output(&mut self) -> bool {
         self.console.as_mut().is_some_and(|console| console.take_output())
+    }
+
+    pub fn console_alive(&self) -> bool {
+        self.console.as_ref().is_some_and(|console| console.running())
     }
 }
 
@@ -272,8 +286,7 @@ pub fn view(s: &State) -> Option<El> {
         .spans(console_syntax::spans(&console.edit.text, &palette, 0))
         .on_input_key(on_key);
     let line = row().h(32.0).px(12.0).gap(6.0).items_center().child(text(console.prompt.clone()).font(ty::MONO).color(c.accent)).child(input);
-    let panel = surface(c).key("console-panel").w(WIDTH).h(HEIGHT).children(summary).child(output).child(line);
-    Some(row().key("console").pin(Some(0.0), None, Some(0.0), Some(space::STATUS_H + space::EDGE + 8.0)).justify_center().child(panel))
+    Some(panel(c).key("console-panel").w_full().h_full().min_h(0.0).children(summary).child(output).child(line))
 }
 
 pub fn scene(s: &mut State) {
@@ -360,6 +373,42 @@ mod tests {
         assert!(s.console.is_none(), "the second press closes the console");
     }
 
+    fn fake_console() -> Console {
+        let mut command = std::process::Command::new(if cfg!(windows) { "cmd" } else { "/bin/sleep" });
+        if cfg!(windows) {
+            command.args(["/C", "pause"]);
+        } else {
+            command.arg("60");
+        }
+        command.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+        let mut child = command.spawn().expect("the stand-in process starts");
+        let stdin = child.stdin.take().expect("stdin is piped");
+        let (_sender, output) = channel();
+        Console {
+            child,
+            stdin,
+            output,
+            lines: Vec::new(),
+            edit: TextEdit::new(""),
+            history: Vec::new(),
+            recall: None,
+            prompt: String::new(),
+            ready: false,
+            ended: false,
+            completing: None,
+            failure: None,
+            details: false,
+        }
+    }
 
-
+    #[test]
+    fn a_tab_cannot_be_left_while_its_console_is_open() {
+        let mut s = State::blank();
+        assert!(!super::super::workspace::busy(&s), "a blank tab is not busy");
+        s.console = Some(Box::new(fake_console()));
+        assert!(s.console_alive(), "the console of the tab is alive");
+        assert!(super::super::workspace::busy(&s), "the open console refuses leaving the tab");
+        s.console = None;
+        assert!(!super::super::workspace::busy(&s), "the closed console leaves the tab free");
+    }
 }

@@ -16,7 +16,7 @@ use super::{
     pcb_autoplace, pcb_convert, pcb_convert_polys, pcb_create, pcb_delete, pcb_dimension, pcb_table_board, pcb_draw, pcb_edit, pcb_edit_attributes, pcb_fillet_tracks, pcb_group, pcb_item,
     pcb_embedded, sch_embedded, pcb_modify_lines, pcb_marker, pcb_origin, pcb_outset, pcb_properties, pcb_page, pcb_pack, pcb_polygon_boolean, pcb_property, pcb_route, pcb_route_pair, pcb_shape_edit, pcb_swap, pcb_text,
     pcb_append, pcb_increment, pcb_microwave, pcb_repair, pcb_point, pcb_table_cells, pcb_table_create, pcb_table_edit, pcb_track, pcb_unroute, pcb_via, pcb_zone_create, pcb_zone_derived, project_ipc2581, sch_align, sch_annotate, sch_clipboard, sch_create, sch_cvpcb, sch_delete, sch_draw, sch_import_graphics, sch_move_to_sheet,
-    sch_edit, sch_fields, sch_find, sch_global_edit, sch_increment, sch_item, sch_justify, sch_label, sch_properties, sch_repeat, sch_sheet,
+    sch_edit, sch_fields, sch_find, sch_global_edit, sch_increment, sch_item, sch_justify, sch_label, sch_net_rename, sch_properties, sch_repeat, sch_sheet,
     sch_pin_helper, sch_remap, sch_rescue, sch_swap, sch_swap_labels, sch_swap_pins, sch_symbol, symbol_edit, sync, variants,
 };
 
@@ -53,7 +53,7 @@ pub static COMMANDS: &[CommandDef] = &[
                       KiCad's sheet dialog does for a file that the schematic already uses. On a board, a net name that \
                       the board lacks is added. Every uuid must be new to the document.",
         args: &[
-            ArgDef::new("document", ArgKind::Text, "The document, as summary names it.").required(),
+            ArgDef::new("document", ArgKind::Text, "The document, as summary names it; leave it out when the design has one."),
             ArgDef::new("text", ArgKind::Text, "One or more items in KiCad file syntax, such as (wire (pts (xy 0 0) (xy 10 0)) (uuid \"…\")).")
                 .required(),
         ],
@@ -146,6 +146,7 @@ pub static COMMANDS: &[CommandDef] = &[
     sch_sheet::SHEET_ADD_LABELS,
     sch_sheet::SHEET_SAVE_COPY,
     sch_label::LABEL_CONVERT,
+    sch_net_rename::NET_RENAME,
     sch_justify::TEXT_JUSTIFY,
     sch_global_edit::SCH_EDIT_TEXT_AND_GRAPHICS,
     sch_increment::TEXT_INCREMENT,
@@ -678,7 +679,27 @@ pub static COMMANDS: &[CommandDef] = &[
     super::parts_library::PART_IMPORT,
 ];
 
+#[cfg(debug_assertions)]
+static TEST_PANIC: CommandDef = CommandDef {
+    name: "test.panic",
+    effects: &[],
+    title: "Test panic",
+    description: "Panics inside the command, so tests can prove the failure path.",
+    args: &[],
+    kicad_actions: &[],
+    run: test_panic,
+};
+
+#[cfg(debug_assertions)]
+fn test_panic(_commit: &mut Commit, _args: &Args) -> Result<(), CommandError> {
+    panic!("test.panic: a command that panics")
+}
+
 pub fn find_command(name: &str) -> Option<&'static CommandDef> {
+    #[cfg(debug_assertions)]
+    if name == TEST_PANIC.name {
+        return Some(&TEST_PANIC);
+    }
     COMMANDS.iter().find(|def| def.name == name)
 }
 
@@ -728,7 +749,7 @@ fn stage_lib_symbols(commit: &mut Commit, doc: DocId, items: &[Item], lib_symbol
 }
 
 fn item_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let doc = commit.design().document(args.text("document"))?;
+    let doc = super::args::document_for_commit(commit, args)?;
     let parsed = parse_text(commit, doc, args.text("text"))?;
     if parsed.items.is_empty() {
         return Err(CommandError::argument("text", "the text holds no item".to_string()));
@@ -795,7 +816,7 @@ fn item_move(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     };
     for (doc, id) in commit.expand_groups(&others)? {
         let delta = commit.design().offset(doc, args.int("dx"), args.int("dy"))?;
-        commit.modify(doc, id, |item| item.move_by(delta))?;
+        commit.translate(doc, id, delta)?;
     }
     for pad in pads {
         let owner = pcb_item::pad_owner(commit.design(), pad).expect("a pad has an owner");
@@ -803,6 +824,7 @@ fn item_move(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
             continue;
         }
         let delta = commit.design().offset(DocId::Board, args.int("dx"), args.int("dy"))?;
+        commit.check_pad_move(owner, pad, delta)?;
         commit.modify(DocId::Board, owner, |item| {
             if let Item::Board(BoardItem::Footprint(footprint)) = item {
                 pcb_item::move_pad(footprint, pad, delta);

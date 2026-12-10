@@ -88,6 +88,7 @@ fn table_of_cell(s: &State, cell: Kiid) -> Option<&Table> {
 fn load(s: &State, form: &mut Form) {
     let Some(table) = form.ids.first().and_then(|id| Kiid::parse(id)).and_then(|id| table_of_cell(s, id)) else { return };
     let Some(engine) = s.engine.as_ref() else { return };
+    form.subject = format!("{} \u{d7} {} table", table.row_count(), table.column_count);
     form.toggle("external_border", table.stroke_external);
     form.toggle("header_border", table.stroke_header_separator);
     form.toggle("row_lines", table.stroke_rows && table.separators_stroke.width >= 0);

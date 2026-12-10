@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use kelvin_engine::core::{DocId, Engine};
 use kelvin_engine::kiid::Kiid;
-use kelvin_plugins::{FILE_NAME, Failure, Invocation, Mode, Plugin, Registry, Runner, Runtime, Scope, Test, listing, outcome, scope_of};
+use kelvin_plugins::{FILE_NAME, Failure, Invocation, Level, Mode, Plugin, Registry, Runner, Runtime, Scope, Test, listing, outcome, scope_of};
 use serde_json::{Map, Value, json};
 
 use crate::strip::Camera;
@@ -17,7 +17,8 @@ const USAGE: &str = "usage: kelvin plugin <command>
       [--param NAME=VALUE]... [--select R1,C*] [--preview]
   preview PLUGIN --board FILE               the live preview of a plugin that has one, drawn over the board
       [--param NAME=VALUE]... [--png OUT.png]
-  trust DIR                                 let a Python plugin of a project run
+  trust DIR                                 let a plugin of a project run
+  untrust DIR                               take that trust back
   api                                       the TypeScript declarations of the script API
 PLUGIN is a plugin folder or the id of an installed or built-in plugin.";
 
@@ -27,10 +28,10 @@ pub struct Tested {
     pub passed: bool,
 }
 
-pub fn test(runner: &mut Runner, plugin: &Plugin, board: &Path, params: &Map<String, Value>, selection: &[String]) -> Result<Tested, Failure> {
+pub fn test(runner: &mut Runner, plugin: &Plugin, board: &Path, params: &Map<String, Value>, selection: &[String], level: Level) -> Result<Tested, Failure> {
     let mut before = None;
     let mut previewed = None;
-    let run = kelvin_plugins::test(runner, plugin, board, params, selection, |engine| {
+    let run = kelvin_plugins::test(runner, plugin, board, params, selection, level, |engine| {
         before = Camera::of(engine).and_then(|camera| camera.picture(engine).map(|picture| (camera, picture, crate::strip::boxes(engine))));
     })?;
     if plugin.preview.is_some() {
@@ -171,10 +172,15 @@ fn command(args: &[String]) -> Result<Ran, String> {
             kelvin_plugins::trust(&dir).map_err(said)?;
             ok(format!("trusted {} at {}\n", plugin.manifest.id, dir.display()))
         }
+        "untrust" => {
+            let dir = PathBuf::from(argument()?);
+            let known = kelvin_plugins::untrust(&dir).map_err(said)?;
+            ok(format!("{} {}\n", if known { "no longer trusted:" } else { "was not trusted:" }, dir.display()))
+        }
         "test" => {
             let board = board()?;
             let plugin = find(&argument()?, options.project.as_deref().or_else(|| board.parent())).map_err(said)?;
-            let mut tested = test(&mut Runner::default(), &plugin, &board, &options.params, &options.select).map_err(said)?;
+            let mut tested = test(&mut Runner::default(), &plugin, &board, &options.params, &options.select, Level::All).map_err(said)?;
             if let Some(png) = &tested.png {
                 let id = tested.report["plugin"].as_str().unwrap_or("plugin").split(' ').next().unwrap_or("plugin").to_string();
                 let path = options.png.clone().unwrap_or_else(|| std::env::temp_dir().join(format!("kelvin-plugin-{id}.png")));
@@ -189,7 +195,7 @@ fn command(args: &[String]) -> Result<Ran, String> {
             let _claim = (!options.preview).then(|| crate::claim::take(&board)).transpose()?;
             let mut engine = open(&board).map_err(said)?;
             let mode = if options.preview { Mode::Preview } else { Mode::Apply };
-            let invocation = Invocation { params: &options.params, selection: &options.select, callable: Vec::new(), mode, limits: None, external: true };
+            let invocation = Invocation { params: &options.params, selection: &options.select, callable: Vec::new(), mode, limits: None, external: true, level: Level::All };
             let ran = Runner::default().run(&mut engine, &plugin, invocation).map_err(said)?;
             let mut report = outcome(&ran);
             if ran.result.is_ok() && !options.preview && !ran.diff.is_empty() {

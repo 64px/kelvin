@@ -1,20 +1,21 @@
 // Port of KiCad 10.0.8 common/confirm.cpp and common/kidialog.cpp.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use kelvin_engine::library::pattern::PatternMatch;
 use kelvin_engine::sch::lib_symbol::str_num_cmp_ignore_case;
 use rune::{Cursor, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, edit_access, el, icon, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, Checkbox, RadioGroup, RadioItem, glyphs};
 
-use super::chrome::{Weight, button_caps_if, button_if};
+use super::chrome::{Weight, button_if};
 
 use super::State;
 use super::confirm_html::{self, Block};
+use super::dialog_shell::{self, Body, Footer, Spec, Width};
 use super::reorderable::Reorderable;
 use crate::theme::{Colors, kit, radius, space, text as ty};
 
-const CARD_W: f32 = 440.0;
+const CARD_W: f32 = dialog_shell::MIN_WIDTH;
 const CARD_W_MANY_BUTTONS: f32 = 600.0;
 const ICON_SIZE: f32 = 32.0;
 const ENTRY_W: f32 = 300.0;
@@ -111,6 +112,7 @@ pub struct Dialog {
 #[derive(Default)]
 pub struct Confirm {
     open: Option<Box<Dialog>>,
+    queue: VecDeque<Box<Dialog>>,
     do_not_show_again: HashMap<(String, u32), Reply>,
     apply_to_all: bool,
     last_unsaved_changes: Option<Reply>,
@@ -118,7 +120,7 @@ pub struct Confirm {
 
 impl Confirm {
     pub fn is_open(&self) -> bool {
-        self.open.is_some()
+        self.open.is_some() || !self.queue.is_empty()
     }
 
     pub fn clear_do_not_show_again_dialogs(&mut self) {
@@ -249,6 +251,10 @@ pub fn show(s: &mut State, dialog: Dialog) {
         (dialog.then)(s, Answer { reply, checked: false, choice: None, marked: Vec::new(), text: None, enabled: None });
         return;
     }
+    if s.confirm.open.is_some() {
+        s.confirm.queue.push_back(Box::new(dialog));
+        return;
+    }
     s.confirm.open = Some(Box::new(dialog));
 }
 
@@ -282,6 +288,9 @@ pub(crate) fn answer(s: &mut State, reply: Reply) {
     let text = dialog.entry.map(|entry| entry.edit.text.clone()).filter(|_| reply == Reply::Ok);
     let enabled = dialog.reorder.map(|lists| lists.enabled).filter(|_| reply == Reply::Ok);
     (dialog.then)(s, Answer { reply, checked, choice, marked, text, enabled });
+    if s.confirm.open.is_none() {
+        s.confirm.open = s.confirm.queue.pop_front();
+    }
 }
 
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -309,6 +318,24 @@ pub fn is_ok(s: &mut State, message: &str, then: impl FnOnce(&mut State, bool) +
             .icon(Icon::Question)
             .buttons(&[(Reply::Ok, "Yes"), (Reply::Cancel, "No")], Some(Reply::Ok)),
     );
+}
+
+pub fn engine_failed(s: &mut State, what: &str, message: &str) {
+    let body = format!("Kelvin failed while running {what}: {message}. The design in memory may be damaged. Your files on disk are untouched, and the last recovery copy was kept.");
+    show(
+        s,
+        Dialog::new("Kelvin hit an internal error", &body, |s, a| match a.reply {
+            Reply::Ok => s.request_save_board(true),
+            Reply::Yes => s.reopen(),
+            Reply::No | Reply::Cancel => {}
+        })
+        .icon(Icon::Error)
+        .buttons(&[(Reply::Ok, "Save a Copy\u{2026}"), (Reply::Yes, "Reload from Disk"), (Reply::Cancel, "Keep Working")], Some(Reply::Ok)),
+    );
+}
+
+pub fn engine_lost(s: &mut State, message: &str) {
+    show(s, Dialog::new("Kelvin hit an internal error", message, |_, _| {}).icon(Icon::Error).buttons(&[(Reply::Ok, "Close")], Some(Reply::Ok)));
 }
 
 pub fn display_error(s: &mut State, text: &str) {
@@ -700,7 +727,7 @@ pub fn shown_texts(s: &State) -> Option<Shown> {
     })
 }
 
-pub fn view(s: &State) -> Option<rune::El> {
+pub fn view(s: &State, window: [f32; 2]) -> Option<rune::El> {
     let dialog = s.confirm.open.as_ref()?;
     let c = &s.theme.c;
     let k = &kit(c);
@@ -793,7 +820,7 @@ pub fn view(s: &State) -> Option<rune::El> {
         let button = if dialog.default == Some(reply) && destructive(&label) {
             button_if(k, key, &label, Weight::Primary, enabled)
         } else if dialog.default == Some(reply) {
-            button_caps_if(k, c, key, &label, vec!["Enter".to_owned()], Weight::Primary, enabled).default_button()
+            button_if(k, key, &label, Weight::Primary, enabled).default_button()
         } else {
             button_if(k, key, &label, Weight::Secondary, enabled)
         };
@@ -811,36 +838,28 @@ pub fn view(s: &State) -> Option<rune::El> {
     } else {
         shown.title.clone()
     };
-    let header = row().h(space::DIALOG_HEADER_H).px(space::DIALOG_PAD).items_center().child(text(heading).font(ty::BODY_STRONG).color(c.ink));
-    let footer = row().h(space::DIALOG_FOOTER_H).px(space::DIALOG_PAD).gap(space::BUTTON_GAP).items_center().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(spacer()).children(buttons);
-    let card = col()
-        .key("confirm-card")
-        .w(if dialog.entry.as_ref().is_some_and(|entry| entry.wide) { ENTRY_W_WIDE + 40.0 } else if dialog.buttons.len() > 3 || dialog.list.is_some() || dialog.reorder.is_some() { CARD_W_MANY_BUTTONS } else { CARD_W })
-        .fill(c.overlay)
-        .radius(radius::PANEL)
-        .border(0.5, c.edge)
-        .shadow(16.0, 48.0, c.shadow)
-        .clip_rounded(radius::PANEL)
-        .role("alertdialog")
-        .label(shown.title)
-        .child(header)
-        .child(el().h(0.5).fill(c.rule))
-        .child(row().gap(space::ROW_PAD + 4.0).items_start().px(space::DIALOG_PAD).py(space::DIALOG_PAD).children(glyph(c, dialog.icon)).child(body))
-        .child(footer);
-    let escape = dialog.escape_reply();
-    Some(
-        el().key("confirm-scrim")
-            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .fill(c.scrim)
-            .modal_tx(false, move |s: &mut State, tx| {
-                if let Some(reply) = escape {
-                    tx.instant();
-                    answer(s, reply);
-                }
-            })
-            .center()
-            .child(card),
-    )
+    let width = if dialog.entry.as_ref().is_some_and(|entry| entry.wide) { ENTRY_W_WIDE + 40.0 } else if dialog.buttons.len() > 3 || dialog.list.is_some() || dialog.reorder.is_some() { CARD_W_MANY_BUTTONS } else { CARD_W };
+    let spec = Spec {
+        key: "confirm-card",
+        scrim: "confirm-scrim",
+        content: "confirm-content",
+        role: "alertdialog",
+        title: heading,
+        subject: None,
+        width: Width::Fixed(width),
+        height_hint: None,
+        top: None,
+        click_outside: false,
+        close: dialog.escape_reply().map(|_| cancel as fn(&mut State)),
+    };
+    let content = row().gap(space::ROW_PAD + 4.0).items_start().px(space::DIALOG_PAD).py(space::DIALOG_PAD).children(glyph(c, dialog.icon)).child(body);
+    Some(dialog_shell::dialog(s, window, spec, Body::Scroll(content), Footer::Buttons(buttons.collect())))
+}
+
+fn cancel(s: &mut State) {
+    if let Some(reply) = s.confirm.open.as_ref().and_then(|dialog| dialog.escape_reply()) {
+        answer(s, reply);
+    }
 }
 
 pub fn scene(s: &mut State, kind: &str) {
@@ -850,6 +869,14 @@ pub fn scene(s: &mut State, kind: &str) {
         "error" => display_save_error(s, &super::words::save_failure("pic_programmer.kicad_pcb: Access is denied. (os error 5)", false)),
         "override-lock" => ask_override_lock(s, "The board file is open in another instance (user 'pcb' on 'workshop').", ignore),
         "revert" => confirm_revert(s, "Revert \"pic_programmer.kicad_pcb\" to the last saved state?", ignore),
+        "disk-changed" => {
+            let held = super::workspace::shared::held(s);
+            if let Some(file) = held.iter().find(|file| file.extension().is_some_and(|extension| extension == "kicad_pcb")).or_else(|| held.first()) {
+                let file = file.clone();
+                super::workspace::shared::external(s, &[file]);
+                super::workspace::shared::ask(s);
+            }
+        }
         "unsaved" => unsaved_changes(s, "Save changes to \"pic_programmer.kicad_pcb\" before closing?", true, |_, _, _| {}),
         "text-entry" => ask_text(s, "Footprint name:", "Create Microwave Footprint", "MS", false, |_, _| {}),
         "list" => ask_list(
@@ -871,6 +898,7 @@ pub fn scene(s: &mut State, kind: &str) {
             "<p>Applied design block layout to 1 of 2 group(s).</p><p>Skipped 1 selected item(s) that are not groups linked to a design block.</p><p>The following groups could not be processed:</p><ul><li><b>Left channel</b>: design block has no saved PCB layout</li><li><b>(unnamed group)</b>: group is empty</li></ul>",
         ),
         "select" => select_single_option(s, "Choose a layer", "Move the selection to:", &["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"], |_, _| {}),
+        "engine-failed" => engine_failed(s, "item.move", "index out of bounds: the len is 3 but the index is 3"),
         "do-not-show" => show(
             s,
             Dialog::of_kind(Icon::Warning, "The footprint is locked. Move it anyway?", "", |_, _| {})

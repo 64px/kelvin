@@ -106,6 +106,37 @@ fn a_frame_action_that_the_user_bound_to_a_key_goes_before_a_common_action_on_th
 
 
 #[test]
+fn no_key_in_either_preset_is_reserved_on_mac() {
+    for (preset, keymap) in [
+        (Preset::Kelvin, Keymap::with_hotkeys(Preset::Kelvin, None)),
+        (Preset::KiCad, Keymap::with_hotkeys(Preset::KiCad, Some(kicad_hotkeys_of(default_bindings())))),
+    ] {
+        for bind in &keymap.binds {
+            for chord in bind.keys.chords_on(KeyPlatform::Mac) {
+                let spec = chord.to_string();
+                if !MAC_RESERVED.contains(&spec.as_str()) {
+                    continue;
+                }
+                let allowed = (bind.action == Action::CloseProject && spec == "mod+w")
+                    || (bind.action == Action::OpenPreferences && spec == "mod+comma");
+                assert!(allowed, "{} holds {spec} on the Mac ({preset:?})", bind.name);
+            }
+        }
+        let specs = |action: Action| {
+            keymap
+                .binding(action)
+                .keys
+                .chords_on(KeyPlatform::Mac)
+                .iter()
+                .map(|chord| chord.to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(specs(Action::CloseProject), ["mod+w"], "{preset:?}");
+        assert_eq!(specs(Action::OpenPreferences), ["mod+comma"], "{preset:?}");
+    }
+}
+
+#[test]
 fn no_two_rows_of_one_view_share_a_key() {
     use kelvin_engine::action::ActionScope;
     const DOUBLE_BOUND: &[&[&str]] = &[
