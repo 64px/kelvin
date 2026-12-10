@@ -415,6 +415,8 @@ mod pcb_zone_merge_tests;
 #[cfg(test)]
 mod pcb_microwave_tests;
 #[cfg(test)]
+mod pcb_edit_gaps_tests;
+#[cfg(test)]
 mod pcb_increment_tests;
 #[cfg(test)]
 mod pcb_group_members_tests;

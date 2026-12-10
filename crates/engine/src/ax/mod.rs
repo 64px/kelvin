@@ -49,6 +49,7 @@ pub struct Cache(Arc<Slots>);
 #[derive(Debug, Default)]
 struct Slots {
     names: RevisionCache<Names>,
+    handles: RevisionCache<handles::HandleIndex>,
     committed: Verdicts,
     drafted: Verdicts,
     scenes: scene::Scenes,

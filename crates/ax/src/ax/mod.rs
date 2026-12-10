@@ -563,10 +563,11 @@ fn briefly<T: Serialize>(reply: &T) -> Value {
         warnings.truncate(WARNINGS_SHOWN);
         warnings.push(json!(format!("+{} more of {total}", total - WARNINGS_SHOWN)));
     }
+    let total: usize = ["added", "changed", "removed"].iter().filter_map(|name| fields.get(*name)).filter_map(Value::as_u64).map(|count| count as usize).sum();
     if let Some(Value::Array(items)) = fields.get_mut("items")
         && items.len() > CHANGES_SHOWN + 1
     {
-        let more = items.len() - CHANGES_SHOWN;
+        let more = if total > 0 { total.saturating_sub(CHANGES_SHOWN) } else { items.len() - CHANGES_SHOWN };
         items.truncate(CHANGES_SHOWN);
         fields.insert("items_more".to_owned(), json!(more));
     }

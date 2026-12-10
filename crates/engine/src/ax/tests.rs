@@ -59,6 +59,21 @@ fn copied_from(folder: &str, stem: &str, name: &str) -> PathBuf {
     dir.join(format!("{stem}.kicad_pcb"))
 }
 
+#[test]
+fn a_check_without_library_tables_says_that_the_library_checks_were_skipped() {
+    let dir = scratch("no-lib-tables");
+    assert_eq!(super::check::library_line_at(None, Some(&dir), true), "skipped (no library table)");
+    let with_table = scratch("one-lib-table");
+    std::fs::write(with_table.join("sym-lib-table"), "(sym_lib_table\n\t(version 7)\n\t(lib (name \"Mine\") (type \"KiCad\") (uri \"libs\") (options \"\") (descr \"Mine d\"))\n)\n").unwrap();
+    assert_eq!(super::check::library_line_at(None, Some(&with_table), true), "ran against 1 symbol and 0 footprint libraries");
+    let file = dir.join("b.kicad_pcb");
+    std::fs::write(&file, crate::pcb::write_board(&crate::pcb::board::Board::default())).unwrap();
+    let engine = Engine::open(&file).unwrap();
+    let report = checked(&engine, CheckArgs::default());
+    let expected = super::check::library_line_at(crate::project::user_settings_dir().as_deref(), Some(&dir), false);
+    assert_eq!(report.library_checks, Some(expected));
+}
+
 fn checked(engine: &Engine, args: CheckArgs) -> Report {
     engine.ax().check(&CheckArgs { per_rule: Some(usize::MAX), ..args }).unwrap().run()
 }

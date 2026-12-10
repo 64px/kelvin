@@ -85,7 +85,7 @@ pub fn serve(project: Option<&str>, full_tools: bool) -> i32 {
     session.claim = claim;
     let tools = if full_tools { tools() } else if legacy_surface() { agent_tools() } else { crate::surface::tools() };
     let stdin = std::io::stdin();
-    let instructions = if full_tools || legacy_surface() { codemode::INSTRUCTIONS } else { crate::surface::INSTRUCTIONS };
+    let instructions = if bare_instructions() { "" } else if full_tools || legacy_surface() { codemode::INSTRUCTIONS } else { crate::surface::INSTRUCTIONS };
     match mcp::serve(&mut session, &tools, instructions, stdin.lock(), std::io::stdout().lock()) {
         Ok(()) => 0,
         Err(error) => {
@@ -191,7 +191,7 @@ pub fn attach(port: Option<&str>) -> i32 {
     }
     let tools = attached_tools();
     let stdin = std::io::stdin();
-    let instructions = if legacy_surface() { codemode::INSTRUCTIONS } else { crate::surface::INSTRUCTIONS };
+    let instructions = if bare_instructions() { "" } else if legacy_surface() { codemode::INSTRUCTIONS } else { crate::surface::INSTRUCTIONS };
     match mcp::serve(&mut remote, &tools, instructions, stdin.lock(), std::io::stdout().lock()) {
         Ok(()) => 0,
         Err(error) => {
@@ -199,6 +199,10 @@ pub fn attach(port: Option<&str>) -> i32 {
             1
         }
     }
+}
+
+fn bare_instructions() -> bool {
+    std::env::var("KELVIN_MCP_INSTRUCTIONS").is_ok_and(|word| word == "none")
 }
 
 fn legacy_surface() -> bool {

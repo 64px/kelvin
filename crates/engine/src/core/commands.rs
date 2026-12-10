@@ -1,5 +1,5 @@
 use crate::core::Effect;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::kiid::Kiid;
 use crate::pcb::track::BoardTrack;
@@ -751,7 +751,18 @@ fn item_delete(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let (ids, fields) = super::sch_field_items::split(commit.design(), args.ids("ids"));
     super::sch_field_items::hide(commit, &fields)?;
     let board_ids = sch_delete::delete_schematic_items(commit, &ids)?;
+    let deleted_schematic = ids.len() != board_ids.len();
+    let dropped_pads: Vec<Kiid> = board_ids
+        .iter()
+        .copied()
+        .filter(|id| pcb_item::pad_owner(commit.design(), *id).is_some_and(|owner| !board_ids.contains(&owner)))
+        .collect();
     let (board_ids, inside) = super::pcb_footprint_children::split(commit, &board_ids, false)?;
+    if !deleted_schematic && fields.is_empty() && board_ids.is_empty() && inside.is_empty() {
+        if let Some(pad) = dropped_pads.first() {
+            return Err(CommandError::Refused(format!("{pad} is a pad. A pad is not deleted by itself: delete its footprint, or open the footprint editor.")));
+        }
+    }
     for child in inside {
         super::pcb_footprint_children::delete(commit, child)?;
     }
@@ -775,6 +786,10 @@ fn item_move(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         super::pcb_footprint_children::move_by(commit, child, delta)?;
     }
     let (pads, others): (Vec<Kiid>, Vec<Kiid>) = ids.iter().partition(|&&id| pcb_item::pad_owner(commit.design(), id).is_some());
+    let pads: Vec<Kiid> = {
+        let mut seen = BTreeSet::new();
+        pads.into_iter().filter(|id| seen.insert(*id)).collect()
+    };
     for (doc, id) in commit.expand_groups(&others)? {
         let delta = commit.design().offset(doc, args.int("dx"), args.int("dy"))?;
         commit.modify(doc, id, |item| item.move_by(delta))?;

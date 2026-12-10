@@ -77,6 +77,7 @@ struct Press {
     at: [f32; 2],
     due: f64,
     mods: Modifiers,
+    fired: bool,
 }
 
 enum Stage {
@@ -138,7 +139,7 @@ impl Select {
     }
 
     pub fn press_due(&self) -> Option<f64> {
-        self.press.as_ref().map(|p| p.due)
+        self.press.as_ref().filter(|p| !p.fired).map(|p| p.due)
     }
 
     pub fn busy(&self, now: f64) -> bool {
@@ -176,12 +177,13 @@ pub fn primary(s: &mut State, d: &Drag, tx: &mut rune::Tx) {
                 s.emphasize();
                 return;
             }
-            s.tools.select.press = Some(Press { at: [d.x, d.y], due: tx.clock() + DISAMBIGUATION_DELAY, mods });
+            s.tools.select.press = Some(Press { at: [d.x, d.y], due: tx.clock() + DISAMBIGUATION_DELAY, mods, fired: false });
             tx.wake_at(tx.clock() + DISAMBIGUATION_DELAY);
             tx.live_only();
         }
         Phase::Move if s.tools.select.cells.is_some() => update_cells(s, world(s, [d.x, d.y])),
         Phase::Move if s.ui.marquee.is_some() => s.ui.marquee = Some([d.start_x, d.start_y, d.x, d.y]),
+        Phase::Move if s.tools.select.clarify.is_some() => tx.live_only(),
         Phase::Move if d.dx.hypot(d.dy) > DRAG_SLOP && s.tools.select.press.take().is_some() => {
             s.finish_board_rebuild();
             let start = [d.start_x, d.start_y];
@@ -204,7 +206,7 @@ pub fn primary(s: &mut State, d: &Drag, tx: &mut rune::Tx) {
         Phase::Up => {
             let marquee = s.ui.marquee.take();
             let area = s.tools.select.area.take();
-            let pressed = s.tools.select.press.take();
+            let pressed = s.tools.select.press.take().filter(|p| !p.fired);
             if d.cancelled() {
                 return;
             }
@@ -363,15 +365,16 @@ pub fn moved(s: &mut State, point: [f32; 2]) -> bool {
 }
 
 pub fn poll(s: &mut State, now: f64) -> bool {
-    let due = s.tools.select.press.as_ref().is_some_and(|p| now >= p.due);
-    if !due {
+    let Some(press) = s.tools.select.press.as_mut() else { return false };
+    if press.fired || now < press.due {
         return false;
     }
-    let press = s.tools.select.press.take().expect("the press is due");
-    if s.shown_selection().len() >= 2 && !press.mods.any() {
+    press.fired = true;
+    let (at, mods) = (press.at, press.mods);
+    if s.shown_selection().len() >= 2 && !mods.any() {
         return false;
     }
-    select_point(s, press.at, Modifiers { skip_heuristics: true, ..press.mods });
+    select_point(s, at, Modifiers { skip_heuristics: true, ..mods });
     true
 }
 
