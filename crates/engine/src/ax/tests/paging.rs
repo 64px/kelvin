@@ -31,7 +31,7 @@ fn a_page_two_of_find_has_the_rows_after_page_one_and_nothing_twice() {
             assert_eq!(page.matches, unpaged.len());
             joined.extend(refs(&page));
             match page.next_from {
-                Some(next) => from = next,
+                Some(next) => from = Some(next).filter(|next| *next > from).expect("a page moves on"),
                 None => break,
             }
         }
@@ -61,7 +61,7 @@ fn a_check_page_two_continues_the_numbered_violations() {
         assert_eq!(page.errors + page.warnings, all.len());
         joined.extend(page.rules.iter().flat_map(|group| group.violations.iter().map(|spot| spot.n)));
         match page.next_from {
-            Some(next) => from = next,
+            Some(next) => from = Some(next).filter(|next| *next > from).expect("a page moves on"),
             None => break,
         }
     }
