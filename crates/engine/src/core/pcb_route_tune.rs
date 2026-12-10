@@ -1,6 +1,6 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::geom::V2;
 use crate::geom::seg::Seg;
@@ -27,6 +27,7 @@ use crate::router::pcb_tuning_pattern::{self, PatternChange, PlaceOptions};
 use crate::router::pns_kicad_iface::BoardChange;
 use crate::router::time_limit;
 
+use super::design::RulesSource;
 use super::job::Job;
 use super::pcb_route::RouterInputs;
 use super::pcb_route_limits::apart;
@@ -73,7 +74,7 @@ struct Measured {
 struct Sheet<'a> {
     file: &'a Path,
     project: Option<&'a ProjectFile>,
-    rules: Option<&'a Path>,
+    rules: RulesSource<'a>,
 }
 
 impl Sheet<'_> {
@@ -90,7 +91,7 @@ impl Sheet<'_> {
         }
         let drc = self.load(&of_net(board, net));
         let expr = drc.expr_board();
-        let engine = DrcEngine::new(&expr, self.rules).0;
+        let engine = DrcEngine::with_rules_text(&expr, self.rules.text, &self.rules.name).0;
         expr.rebuild_from_to_cache();
         let mut items = Vec::new();
         let copper = Lset::all_cu_mask(drc.board.copper_layer_count);
@@ -142,7 +143,7 @@ impl Sheet<'_> {
         let stale = drc.board.zones.iter().map(|zone| !zone.is_rule_area).collect();
         let mut expr = drc.expr_board();
         expr.hide_zones(stale);
-        let mut checker = DrcEngine::new(&expr, self.rules).0;
+        let mut checker = DrcEngine::with_rules_text(&expr, self.rules.text, &self.rules.name).0;
         checker.report_every_error();
         checker.skip_ignored_providers();
         let options = RunOptions { units: EdaUnits::Mm, report_all_track_errors: true, test_footprints: false };
@@ -186,9 +187,8 @@ fn around(board: &Board, new: &HashSet<Kiid>) -> Board {
     near
 }
 
-pub(super) fn measure(board: &Board, file: &Path, project: Option<&ProjectFile>, net: i32, window: &Window) -> Option<i64> {
-    let rules = file.with_extension("kicad_dru");
-    let sheet = Sheet { file, project, rules: rules.is_file().then_some(rules.as_path()) };
+pub(super) fn measure(board: &Board, file: &Path, project: Option<&ProjectFile>, rules: &RulesSource, net: i32, window: &Window) -> Option<i64> {
+    let sheet = Sheet { file, project, rules: rules.clone() };
     sheet.lengths(board, net, std::slice::from_ref(window)).ok()?.first().map(|found| found.length)
 }
 
@@ -343,7 +343,7 @@ impl Attempt<'_> {
         let placed = pcb_tuning_pattern::place(
             &scratch,
             self.inputs.project_file(),
-            self.inputs.rules_path(),
+            self.inputs.rules(),
             self.inputs.auto_track_width(),
             self.stretch,
             TuningMode::Single,
@@ -400,8 +400,8 @@ pub(super) fn tune(board: &Board, inputs: &RouterInputs, laid: &[BoardChange], n
         return Err("tuning needs a length window".to_string());
     }
     let _deterministic = time_limit::deterministic();
-    let file = inputs.rules_path().map_or_else(|| PathBuf::from("untitled.kicad_pcb"), |rules| rules.with_extension("kicad_pcb"));
-    let sheet = Sheet { file: &file, project: inputs.project_file(), rules: inputs.rules_path() };
+    let rules = inputs.rules().map_or_else(|| RulesSource { text: None, name: String::new() }, |rules| rules.source());
+    let sheet = Sheet { file: inputs.board_file(), project: inputs.project_file(), rules };
     let routed = applied(board, laid);
     let windows: Vec<Window> = windows.iter().filter(|window| sheet.lengths(&routed, net, std::slice::from_ref(*window)).is_ok()).cloned().collect();
     let windows = windows.as_slice();

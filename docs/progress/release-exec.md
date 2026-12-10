@@ -98,6 +98,10 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 07:0x | S-1 4 | e850763bc | S1e follow-up: the kelvin.json lock waited on the frame thread; now try_lock, fails at once with a message (test seen failing with a waiting lock). The small read and atomic write stay on the frame thread, as before S1e (accepted). theme-check now fails only on U-1's 4 staging files; file-size 0; kicad-cli-check 3 (scenes/env.rs, U-1) |
 | 2026-12-10 07:1x | S-2 2 | f6568e131 | S3b, S3c, S3e. Deviations approved: API commits per connection; 256 MiB message cap with one answer. Test API servers bind their own socket path (replaces the orchestrator's one-server lock). Follow-ups to S-2: sch.rs `expect`s a schematic in two handlers; InjectDrcError maps a bad id to a random one; on Windows a second Kelvin's API server stays off silently. Open: S3e Unix process-group kill not exercised; Stop Plugin row and toasts not rendered. Gates: theme-check only U-1's 4 staging files, kicad-cli-check only scenes/env.rs (U-1), the rest 0, agent-text ok |
 | 2026-12-10 07:5x | A-2 6 | 61c255bc2 | A3c (step 6 not built, by ruling); agent-text pin 9542688a (4464 / 3850 B), ok on the merged tree. Lead fixes: pick hint printed a literal `{kind}`, kelvin.rules() invented a 0.2 mm board clearance, card byte cap dropped items without a count. Open: ranked() recomputes word frequencies per search |
+| 2026-12-10 08:0x | S-2 3 | 4412ec6d3 | S3f, S4c (partial: zone_fill and autoroute verification still read the saved .kicad_dru; back with the lane), batch-2 rulings (schematic handlers and InjectDrcError refuse; Windows second instance: log line and an "API server is off" notice, as KiCad gives no second pipe; Stop Plugin row and toasts judged; Unix group kill tested on seat-mac). Theme budget shell/attach.rs wait 6 to 9 accepted: short locks on the cancelled set, never across I/O. Next for S-2: sch.rs maps a bad container or delete id to a random one |
+| 2026-12-10 08:1x | A-1 4 | 2ed612562 | Fix from the full suite: KiCad's stock .kicad_sym files on the PC use CRLF and A1a's symbol check matched a bare LF, so every design job failed to generate on Windows; test fails against the old check on the Mac too. `cargo test -p xtask` 111 passed |
+| 2026-12-10 08:2x | T-C 5 | 4dbfa9c5d | Two stale app tests from the full suite: view_control zoom (W1A's 52 pt title bar: warp is canvas middle + BAR_H), symbol_text (unsized canvas clicked 6.4 m away, refused by S4a's length limit). kelvin-app 1023 passed, 1 failed (sch_highlight, U-1). Note to W: the no-pointer warp fallback ignores the sidebar width |
+| 2026-12-10 08:3x | A-2 7 | 4185f8388 | A3b kelvin.build (lead fixes: a second build moved hand-placed footprints back; a no-connect under a wired GND pin; large symbols could lose pins). Follow-up to A-2: rail pins get a local label and a power symbol, 3 ERC same_local_global_label warnings from build itself, against the package's KiCad-clean goal. Flaky plugins test a_stepped_run_blocks_nothing_and_can_be_cancelled (2 of 8), to S-2 |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -132,9 +136,9 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | S3a | S-2 | Sonnet | L | 1 | merged | S-2 1 | done/S3a.md |
 | S3b | S-2 | Ember | L | 1 | merged | S-2 2 | done/S3b.md |
 | S3e | S-2 | Ember | M | 1 | merged | S-2 2 | done/S3e.md |
-| S3f | S-2 | Ember | M | 1 | todo | | |
+| S3f | S-2 | Ember | M | 1 | merged | S-2 3 | done/S3f.md |
 | S4a | S-2 | Ember | L | 1 | merged | S-2 1 | done/S4a.md |
-| S4c | S-2 | Ember | M | 1 | todo | | |
+| S4c | S-2 | Ember | M | 1 | partial | S-2 3 | done/S4c.md |
 | S5a | S-2 | Ember | L | 1 | merged | S-2 1 | done/S5a.md |
 | S5b | S-2 | Ember | L | 1 | merged | S-2 1 | done/S5b.md |
 | S3c | S-2 | Ember | M | 2 | merged | S-2 2 | done/S3c.md |
@@ -243,7 +247,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A3c | A-2 | Ember | L | 4 | merged | A-2 6 | done/A3c.md |
 | A8b | A-2 | Ember | M | 4 | merged | A-2 5 | done/A8b.md |
 | A8d | A-2 | Ember | S | 4 | merged | A-2 5 | done/A8d.md |
-| A3b | A-2 | Ember | L | 5 | todo | | |
+| A3b | A-2 | Ember | L | 5 | merged | A-2 7 | done/A3b.md |
 | A4a | A-2 | Ember | M | 6 | todo | | |
 | A4b | A-2 | Sonnet | L | 7 | todo | | |
 | A5 | A-2 | Ember | M | 8 | todo | | |

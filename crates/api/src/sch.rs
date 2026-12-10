@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use kelvin_engine::core::Engine;
 use kelvin_engine::kiid::Kiid;
+use kelvin_engine::sch::Schematic;
 
 use crate::editor::{reject_if_multiple_editors, Commits};
 use crate::enums::KicadT;
@@ -83,7 +84,7 @@ impl SchHandler {
     ) -> Result<Vec<(cmd::ItemStatus, prost_types::Any)>, ApiResponseStatus> {
         let container = validate_item_header_document(&header.cloned().unwrap_or_default())?;
         if let Some(id) = container {
-            let schematic = engine.design().schematic.as_ref().expect("the schematic handler serves a schematic");
+            let schematic = schematic(engine)?;
             let screen = schematic.top_levels.first().map(|top| &schematic.screens[top.screen].screen);
             if !screen.is_some_and(|screen| screen.items.iter().any(|item| item.uuid() == id)) {
                 return Err(bad_request(format!("The requested container {id} does not exist in this document")));
@@ -162,11 +163,15 @@ fn handle_hit_test(request: &cmd::HitTest) -> Result<cmd::HitTestResponse, ApiRe
     Err(bad_request("the requested item ID is not present in the given document"))
 }
 
+fn schematic(engine: &Engine) -> Result<&Schematic, ApiResponseStatus> {
+    engine.design().schematic.as_ref().ok_or_else(|| bad_request("the schematic is not open"))
+}
+
 fn handle_get_open_documents(engine: &Engine, request: &cmd::GetOpenDocuments) -> Result<cmd::GetOpenDocumentsResponse, ApiResponseStatus> {
     if request.r#type() != ct::DocumentType::DoctypeSchematic {
         return Err(unhandled());
     }
-    let schematic = engine.design().schematic.as_ref().expect("the schematic handler serves a schematic");
+    let schematic = schematic(engine)?;
     let root = schematic.top_levels.first().map(|top| &schematic.screens[top.screen].file);
     let name = root.and_then(|file| file.file_name()).map_or(String::new(), |name| name.to_string_lossy().into_owned());
     let document = ct::DocumentSpecifier {

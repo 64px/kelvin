@@ -3,7 +3,7 @@
 use crate::core::ReadScope;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
@@ -25,7 +25,7 @@ use crate::pcb::zone::Zone;
 use crate::project::project_file::ProjectFile;
 
 use super::args::{ArgDef, ArgKind, Args};
-use super::design::DocId;
+use super::design::RulesText;
 use super::pcb_item::move_footprint;
 use super::queries::QueryDef;
 use super::CommandError;
@@ -53,13 +53,13 @@ pub(super) const COURTYARD_CONFLICTS: QueryDef = QueryDef {
 pub(super) struct Cached {
     pub(super) revision: u64,
     used: Instant,
-    rules_stamp: Option<SystemTime>,
+    rules_stamp: u64,
     board: Board,
     design: BoardDesignSettings,
     net_settings: NetSettings,
     connectivity: ConnectivityData,
     state: Option<ExprState>,
-    largest: i32,
+    pub(super) largest: i32,
     footprint_bboxes: Vec<Box2I>,
     displaced: Vec<usize>,
     shifted: Vec<(usize, V2)>,
@@ -67,7 +67,7 @@ pub(super) struct Cached {
 }
 
 impl Cached {
-    fn serves(&self, revision: u64, rules_stamp: Option<SystemTime>) -> bool {
+    fn serves(&self, revision: u64, rules_stamp: u64) -> bool {
         self.revision == revision && self.rules_stamp == rules_stamp && self.state.is_some()
     }
 }
@@ -86,7 +86,7 @@ pub(super) struct Request {
     pub(super) revision: u64,
     pub(super) board: Arc<Board>,
     pub(super) file: Option<ProjectFile>,
-    pub(super) rules_path: std::path::PathBuf,
+    pub(super) rules: RulesText,
 }
 
 type Built = Box<dyn FnOnce() + Send>;
@@ -159,10 +159,10 @@ fn keep_warm(cache: &CourtyardCache) {
             }
         };
         let mut slot = cache.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let stamp = rules_stamp(&request.rules_path);
+        let stamp = request.rules.stamp();
         match slot.as_mut() {
             Some(cached) if cached.serves(request.revision, stamp) => cached.used = Instant::now(),
-            _ => *slot = Some(fresh(request.revision, &request.board, request.file.as_ref(), &request.rules_path)),
+            _ => *slot = Some(fresh(request.revision, &request.board, request.file.as_ref(), &request.rules)),
         }
         drop(slot);
         let waiting = std::mem::take(&mut *cache.1.waiting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()));
@@ -176,11 +176,7 @@ impl std::fmt::Debug for CourtyardCache {
     }
 }
 
-fn rules_stamp(path: &std::path::Path) -> Option<SystemTime> {
-    std::fs::metadata(path).and_then(|meta| meta.modified()).ok()
-}
-
-fn fresh(revision: u64, source: &Board, file: Option<&ProjectFile>, rules_path: &std::path::Path) -> Cached {
+fn fresh(revision: u64, source: &Board, file: Option<&ProjectFile>, rules: &RulesText) -> Cached {
     let zones: Vec<Zone> = source.zones.iter().map(|zone| Zone { fills: Default::default(), ..zone.clone() }).collect();
     let board = Board { tracks: Default::default(), zones: zones.into(), markers: Vec::new(), zone_triangulations: Default::default(), ..source.clone() };
     let design = BoardDesignSettings::load(file, &board);
@@ -190,7 +186,7 @@ fn fresh(revision: u64, source: &Board, file: Option<&ProjectFile>, rules_path: 
     let mut expr = ExprBoard::with_courtyards(&board, &design, &net_settings, &connectivity, courtyards);
     let classes = combined_component_classes(&expr, &ComponentClassSettings::load(file));
     expr.set_component_classes(classes);
-    let (drc, _) = DrcEngine::new(&expr, rules_path.is_file().then_some(rules_path));
+    let (drc, _) = DrcEngine::with_rules_text(&expr, rules.text.as_deref(), &rules.name);
     let largest = worst_courtyard_clearance(&drc);
     let footprint_bboxes = (0..board.footprints.len()).map(|index| expr.bounding_box(ItemId::Footprint(index as u32))).collect();
     let state = Some(expr.into_state());
@@ -201,7 +197,7 @@ fn fresh(revision: u64, source: &Board, file: Option<&ProjectFile>, rules_path: 
     Cached {
         revision,
         used: Instant::now(),
-        rules_stamp: rules_stamp(rules_path),
+        rules_stamp: rules.stamp(),
         board,
         design,
         net_settings,
@@ -233,11 +229,11 @@ fn indices(source: &Board, items: &[Kiid]) -> Result<Vec<usize>, Kiid> {
 pub(super) fn moving_conflicts(engine: &Engine, items: &[Kiid], offset: V2, highlight_moved: bool) -> Result<Vec<Conflict>, Kiid> {
     let source = engine.design().pcb();
     let moving = indices(source, items)?;
-    let rules_path = engine.design().file(DocId::Board).with_extension("kicad_dru");
+    let rules = engine.design().rules_source().to_owned();
     let mut guard = engine.courtyard_cache.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let stamp = rules_stamp(&rules_path);
+    let stamp = rules.stamp();
     if !guard.as_ref().is_some_and(|cached| cached.serves(engine.revision(), stamp)) {
-        *guard = Some(fresh(engine.revision(), source, engine.project.as_ref().map(|project| &project.file), &rules_path));
+        *guard = Some(fresh(engine.revision(), source, engine.project.as_ref().map(|project| &project.file), &rules));
     }
     let cached = guard.as_mut().expect("the cache was just filled");
     Ok(answer(cached, source, moving, items, offset, highlight_moved))
@@ -249,7 +245,7 @@ pub(super) fn moving_conflicts_if_built(engine: &Engine, items: &[Kiid], offset:
         Ok(moving) => moving,
         Err(id) => return Some(Err(id)),
     };
-    let stamp = rules_stamp(&engine.design().file(DocId::Board).with_extension("kicad_dru"));
+    let stamp = engine.design().rules_source().stamp();
     let mut guard = engine.courtyard_cache.0.try_lock().ok()?;
     let cached = guard.as_mut().filter(|cached| cached.serves(engine.revision(), stamp))?;
     Some(Ok(answer(cached, source, moving, items, offset, highlight_moved)))

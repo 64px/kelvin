@@ -140,7 +140,7 @@ fn file_tunings(path: &Path, board: &Board) -> HashMap<Kiid, i64> {
     let mut measured = HashMap::new();
     let project = fs::read_to_string(path.with_extension("kicad_pro")).ok().and_then(|text| ProjectFile::parse(&text).ok());
     let rules_path = path.with_extension("kicad_dru");
-    let rules = BoardRules::new(board, project.as_ref(), rules_path.exists().then_some(rules_path.as_path()));
+    let rules = BoardRules::from_file(board, project.as_ref(), rules_path.exists().then_some(rules_path.as_path()));
     let Ok(iface) = KicadIface::new(board, &rules, project.as_ref(), true) else { return measured };
     let mut router = Router::new(&iface);
     router.load_settings(RoutingSettings::default());

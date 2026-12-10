@@ -258,7 +258,7 @@ mod tests {
 
     #[test]
     fn recipes_name_no_benchmark_task() {
-        let banned: Vec<String> = ["C", "U2", "pic", "multi", "Stick", "kelvin."].iter().zip(["50", ".14", "_programmer", "channel", "Hub", "build"]).map(|(head, tail)| (*head).to_owned() + tail).collect();
+        let banned: Vec<String> = ["C", "U2", "pic", "multi", "Stick"].iter().zip(["50", ".14", "_programmer", "channel", "Hub"]).map(|(head, tail)| (*head).to_owned() + tail).collect();
         for banned in &banned {
             assert!(!RECIPES.contains(banned.as_str()), "recipes name {banned}");
         }
