@@ -9,7 +9,7 @@ The owner's words: "can you just pause all the subagents? like literally just st
 
 - Every lead task was cancelled (or had finished its turn); the hourly liveness cron (da14d87b) is deleted. At 15:3x no thread ran on the MacBook, the mini or MMHV except the orchestrator. Ember lanes stopped with their leads or had ended; their branches and worktrees are kept.
 - To resume: send each lead a message in its own thread (resume, never restart); each lead re-reads its progress file and its lanes' branches. Re-create the liveness cron.
-- v02 at the pause: see the last row of "Batches merged". 91 packages merged.
+- v02 at the pause: 64948ca0b. 88 of 165 packages merged (O2a part 1 also in).
 - Open first tasks when work resumes (from the 14:51 full suite, which tested about 83e81a60a):
   - U-2: U3e broke two engine tests: drawing_sheet out-of-range text ("The property 'Line width': ..." against "property \"Line width\": ...") and pcb_footprint_fields "Fields must have a name." comes back empty (a real fault). Run the whole engine lib suite. Also U-2's theme rule flags 5 lines (theme-check 1).
   - U-3: fit test fixed (ec454cc6c), preview fit reversal and dimension labels (fa40a70db) not yet sent; the open, rebuild, dock.rs and first_run paths to use fit_margin_px (one margin); box sheet_draw staged_bounds (State).
