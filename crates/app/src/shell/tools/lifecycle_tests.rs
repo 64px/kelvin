@@ -64,9 +64,12 @@ fn moving_u1(s: &mut State) -> (Vec<kelvin_render::Handle>, Vec<(V2, V2)>) {
 }
 
 fn window_point(rt: &mut Runtime<State>, at: V2) -> (f32, f32) {
-    rt.update(|s: &mut State, _| s.canvases[BOARD].center = [f64::from(at.x), f64::from(at.y)]);
-    rt.frame(1.0 / 60.0);
     let rect = rect_of(rt, &format!("canvas{BOARD}"));
+    rt.update(|s: &mut State, _| {
+        s.canvases[BOARD].set_viewport([f64::from(rect[2]), f64::from(rect[3])]);
+        s.canvases[BOARD].center = [f64::from(at.x), f64::from(at.y)];
+    });
+    rt.frame(1.0 / 60.0);
     let mut local = [0.0; 2];
     rt.update(|s: &mut State, _| local = super::screen(s, at));
     (rect[0] + local[0], rect[1] + local[1])

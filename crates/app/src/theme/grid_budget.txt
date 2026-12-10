@@ -60,7 +60,7 @@ shell/agentbar/view.rs	14
 shell/autoplace.rs	2
 shell/background_jobs.rs	2
 shell/board_strip.rs	4
-shell/checks.rs	29
+shell/checks.rs	9
 shell/chooser.rs	6
 shell/chooser_columns.rs	3
 shell/chooser_online.rs	5

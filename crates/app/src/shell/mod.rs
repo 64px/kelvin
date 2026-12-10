@@ -61,7 +61,7 @@ pub(crate) mod words;
 pub(crate) mod workspace;
 pub use engine_away::{holds, holds_input};
 mod history;
-mod hud;
+mod hud; mod rail;
 pub(crate) mod dock;
 pub(crate) mod frame;
 pub(crate) mod titlebar;
@@ -471,7 +471,7 @@ pub struct Ui {
     Window pub panels: bool,
     Window pub layers_open: bool,
     Window pub inspector_open: bool,
-    Window pub docks: [dock::Layout; 6],
+    Window pub docks: Box<[dock::Layout; 6]>,
     Window pub slide: Option<dock::Slide>,
     Window pub action_by_key: bool,
     Window pub window_size: [f32; 2],
@@ -796,7 +796,7 @@ impl State {
                 panels: true,
                 layers_open: true,
                 inspector_open: true,
-                docks: dock::Layout::all_defaults(),
+                docks: Box::new(dock::Layout::all_defaults()),
                 slide: None,
                 action_by_key: false,
                 window_size: [1440.0, 900.0],
@@ -3196,7 +3196,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(proposal_card(s, &frame))
         .children(agentbar::view(s).map(|bar| frame.pin_in_free(row().key("agent-bar-row").justify_center().child(bar.tab_index(2)), None, Some(0.0), Some(agent_bottom), Some(0.0))))
         .child(col().key("notices").pin(None, None, Some(frame.inspector + e), Some(frame.dock + frame.rail + if welcome && s.support.due.is_some() { e } else { toasts::LIFT })).gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)))
-        .children((!welcome).then(|| chrome_stop(hud::status(s).key("status"), 8).pin(Some(frame.sidebar), None, Some(frame.inspector), Some(0.0))))
+        .children((!welcome).then(|| chrome_stop(rail::view(s, &frame), 8)))
         .children(tools::layer(s))
         .children(s.calculator.as_ref().map(|calculator| crate::calculator::view(s, calculator)))
         .children(s.ui.palette_open.then(|| palette::view(s, window_h)))
@@ -3205,6 +3205,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(sheet_sync::view(s, window_h))
         .children(palette::menu::view(s, cx.layout_size("shell").unwrap_or([1440.0, window_h]), s.palette.menu.as_ref().and_then(|menu| menu.anchor).and_then(|key| cx.layout(key))).filter(|_| !simulator_over))
         .children(inspector::overlay(s))
+        .children(checks::overlay(s))
         .children(layers_panel::colors::overlay(s))
         .children(viewer3d::appearance::overlay(s))
         .children(background_jobs::overlay(s))
@@ -3268,22 +3269,6 @@ fn select_footprints(s: &mut State, references: &[&str]) {
 fn dialog_scene(s: &mut State, action: Action, typed: &[(&str, &str)], switched: &[&'static str]) {
     select_footprints(s, &["U1", "U2"]);
     fill_dialog(s, action, typed, switched);
-}
-
-fn board_group_entered_scene(s: &mut State) {
-    s.set_view(View::Board);
-    let mut ids = Vec::new();
-    for (y, width) in [(90_000_000_i64, 250_000_i64), (93_000_000, 400_000)] {
-        s.engine_call(Call { command: "board.add_track".into(), args: json!({ "layer": "F.Cu", "start": [150_000_000, y], "end": [160_000_000, y], "width": width }) });
-        ids.extend(std::mem::take(&mut s.last_added));
-    }
-    let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
-    s.engine_call(Call { command: "board_item.group".into(), args: json!({ "ids": ids }) });
-    let group = s.engine.as_ref().and_then(|engine| engine.design().pcb().groups.last().map(|group| group.uuid));
-    s.engine_call(Call { command: "board_group.set".into(), args: json!({ "id": group.map(|id| id.to_string()), "name": "Power stage" }) });
-    s.set_selection(group.into_iter().collect());
-    s.run(Action::GroupEnter);
-    s.zoom_to_selection(false);
 }
 
 fn footprint_wizard_scene(s: &mut State, second_page: bool) {
