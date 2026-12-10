@@ -14,6 +14,7 @@ const GAP: f32 = step::S4 + step::HALF;
 const PAD_L: f32 = step::S4;
 const PAD_R: f32 = step::S3;
 const SWATCH: f32 = 8.0;
+const TOOL_MIN_W: f32 = 160.0;
 const TOOL_MAX_W: f32 = 320.0;
 const ACTION_MAX_W: f32 = 280.0;
 const GAUGE_W: f32 = 96.0;
@@ -43,7 +44,7 @@ enum Slot {
     Edited,
 }
 
-const DROP_ORDER: [Slot; 9] = [Slot::Tool, Slot::Update, Slot::Keymap, Slot::Author, Slot::UndoCaps, Slot::LastAction, Slot::Page, Slot::JobsText, Slot::ZoomLabel];
+const DROP_ORDER: [Slot; 11] = [Slot::Tool, Slot::Update, Slot::Keymap, Slot::Author, Slot::UndoCaps, Slot::LastAction, Slot::Page, Slot::JobsText, Slot::ZoomLabel, Slot::Grid, Slot::Zoom];
 
 fn fit(widths: &[(Slot, f32)], room: f32) -> Vec<Slot> {
     let mut kept: Vec<Slot> = widths.iter().map(|(slot, _)| *slot).collect();
@@ -127,7 +128,7 @@ pub fn view(s: &State, frame: &Frame) -> El {
         widths.push((Slot::Transient, measured("status-note", TRANSIENT_W)));
     }
     if let Some(words) = &tool_words {
-        widths.push((Slot::Tool, measured("rail-tool", est(words).min(TOOL_MAX_W))));
+        widths.push((Slot::Tool, est(words).min(TOOL_MIN_W)));
     }
     if let Some(job) = &job {
         widths.push((Slot::JobsText, est(&job.status).min(240.0) + step::S2));
@@ -191,7 +192,7 @@ pub fn view(s: &State, frame: &Frame) -> El {
         }
     }
     if let Some(words) = tool_words && has(Slot::Tool) {
-        items.push(text(words).font(ty::LABEL).color(c.ink_muted).truncate().max_w(TOOL_MAX_W).key("rail-tool"));
+        items.push(text(words).font(ty::LABEL).color(c.ink_muted).truncate().max_w(TOOL_MAX_W).min_w(0.0).shrink().key("rail-tool"));
     }
     items.push(spacer());
     if job.is_some() {
@@ -303,7 +304,7 @@ mod tests {
         assert_eq!(fit(&widths, 1200.0), vec![Slot::Grid, Slot::Zoom, Slot::ZoomLabel, Slot::Cursor, Slot::Layer, Slot::JobsText, Slot::Jobs, Slot::Page, Slot::LastAction, Slot::UndoCaps, Slot::Edited], "1200 keeps everything but the tool sentence, the update notice, the keymap chip and the author");
         assert_eq!(fit(&widths, 900.0), vec![Slot::Grid, Slot::Zoom, Slot::ZoomLabel, Slot::Cursor, Slot::Layer, Slot::JobsText, Slot::Jobs, Slot::Edited], "900 also drops the undo caps, the last action and the page");
         assert_eq!(fit(&widths, 700.0), vec![Slot::Grid, Slot::Zoom, Slot::Cursor, Slot::Layer, Slot::Jobs, Slot::Edited], "700 also drops the jobs text and the zoom label");
-        assert_eq!(fit(&widths, 500.0), vec![Slot::Grid, Slot::Zoom, Slot::Cursor, Slot::Layer, Slot::Jobs, Slot::Edited], "500: the cursor, the layer and Edited never drop");
+        assert_eq!(fit(&widths, 500.0), vec![Slot::Cursor, Slot::Layer, Slot::Jobs, Slot::Edited], "500 drops the grid and the zoom last; the cursor, the layer and Edited never drop");
     }
 
     #[test]
