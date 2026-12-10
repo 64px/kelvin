@@ -67,7 +67,7 @@ fn edited(kind: &str) -> Option<(&'static str, Option<&'static str>)> {
         "track" | "mixed" => ("Width", None),
         "error" => ("Clearance", Some("-1")),
         "via" => ("Net", None),
-        "footprint" => ("Keywords", None),
+        "footprint" => ("Reference", None),
         "zone" => ("Fill Mode", None),
         "dimension" => ("Units", None),
         "text" => ("Text", None),
@@ -82,6 +82,9 @@ fn edited(kind: &str) -> Option<(&'static str, Option<&'static str>)> {
 pub fn scene(s: &mut State, kind: &str, edit: bool) {
     let schematic = matches!(kind, "symbol" | "symbol-field" | "label" | "sheet" | "note");
     s.set_view(if schematic { View::Schematic } else { View::Board });
+    if kind == "dimension" {
+        s.engine_call(kelvin_engine::core::Call { command: "board.add_dimension_aligned".into(), args: serde_json::json!({ "layer": "F.Silkscreen", "start": [100_000_000, 60_000_000], "end": [112_000_000, 60_000_000], "height": 2_800_000 }) });
+    }
     let ids = match (&s.engine, &s.sheets) {
         (Some(engine), Some(sheets)) if schematic => engine.design().schematic.as_ref().map(|sch| on_screen(sheets.screen(sch), kind)),
         (Some(engine), _) => engine.design().board.as_ref().map(|(_, board)| on_board(board, engine.design().schematic.as_ref(), kind)),
