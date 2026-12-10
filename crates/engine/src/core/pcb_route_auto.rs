@@ -36,7 +36,7 @@ use super::pcb_route_report::{AutorouteReport, Verified, added_length, not_tried
 use super::pcb_route_plan::{Skipped, describe, end_name, skipped};
 use super::pcb_route_spec::Window;
 use super::pcb_route_explain::explain;
-use super::pcb_route_limits::{Limit, ViaBan, apart, apply_to_board, limit, narrowed, refuse};
+use super::pcb_route_limits::{Limit, ViaBan, apart, apply_to_board, built_on, limit, narrowed, refuse};
 use super::pcb_route_verify::{BaseFills, Remedy, breaches, warnings};
 use super::pcb_route::{apply, command_tool, RouterInputs};
 use super::CommandError;
@@ -219,9 +219,25 @@ fn neck_point(neck: &Value) -> Option<V2> {
     Some(V2::new(neck["at"][0].as_i64()? as i32, neck["at"][1].as_i64()? as i32))
 }
 
+pub(super) fn rippable(log: &[Entry], neck: V2) -> Vec<usize> {
+    let mut ripped = Vec::new();
+    for (slot, entry) in log.iter().enumerate().rev() {
+        if ripped.len() == RIPS_PER_NECK {
+            break;
+        }
+        if entry.of.len() == 1 && near(&entry.changes, neck) {
+            ripped.push(slot);
+            if built_on(log, &ripped) {
+                ripped.pop();
+            }
+        }
+    }
+    ripped
+}
+
 #[allow(clippy::too_many_arguments)]
 fn reroute_around(worlds: &mut Worlds, board: &Board, plan: &Plan, layers: &[Layers], index: usize, neck: V2, log: &mut Vec<Entry>, stats: &mut FieldStats) -> Result<bool, String> {
-    let ripped: Vec<usize> = log.iter().enumerate().rev().filter(|(_, entry)| entry.of.len() == 1 && near(&entry.changes, neck)).map(|(slot, _)| slot).take(RIPS_PER_NECK).collect();
+    let ripped = rippable(log, neck);
     if ripped.is_empty() {
         return Ok(false);
     }
@@ -509,7 +525,7 @@ impl Plan {
 #[derive(Debug)]
 pub(super) struct Routed {
     pub(super) changes: Vec<BoardChange>,
-    output: Value,
+    pub(super) output: Value,
 }
 
 fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
@@ -543,7 +559,32 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     Ok(())
 }
 
-pub(super) fn keep(commit: &mut Commit, routed: Routed) -> Result<(), CommandError> {
+fn drop_stale(board: &Board, changes: &mut Vec<BoardChange>) -> Vec<String> {
+    let mut known: HashSet<Kiid> = board.tracks.iter().map(BoardTrack::uuid).chain(board.footprints.iter().map(|footprint| footprint.uuid)).collect();
+    let mut stale = Vec::new();
+    changes.retain(|change| {
+        let (id, found) = match change {
+            BoardChange::Add { item, .. } => {
+                known.insert(item.uuid());
+                (item.uuid(), true)
+            }
+            BoardChange::Remove(uuid) => (*uuid, known.remove(uuid)),
+            BoardChange::Modify(item) => (item.uuid(), known.contains(&item.uuid())),
+            BoardChange::MoveFootprint { uuid, .. } => (*uuid, known.contains(uuid)),
+        };
+        if !found {
+            stale.push(id.to_string());
+        }
+        found
+    });
+    stale
+}
+
+pub(super) fn keep(commit: &mut Commit, mut routed: Routed) -> Result<(), CommandError> {
+    let stale = drop_stale(commit.design().pcb(), &mut routed.changes);
+    if !stale.is_empty() {
+        routed.output["not_applied"] = json!(stale);
+    }
     apply(commit, routed.changes)?;
     commit.output(routed.output);
     Ok(())

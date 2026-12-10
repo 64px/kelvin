@@ -3,12 +3,16 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::geom::V2;
+use crate::kiid::Kiid;
 use crate::pcb::connectivity::ConnectivityData;
 use crate::pcb::layer::F_CU;
+use crate::pcb::track::{BoardTrack, Track};
+use crate::router::pns_kicad_iface::BoardChange;
 use crate::router::pns_kicad_iface::net_handle;
 
 use super::job::{Job, Phase};
 use super::pcb_route::RouterInputs;
+use super::pcb_route_auto::{Entry, Routed, rippable};
 use super::pcb_route_field::{Request, TileStore, WorldStamp, search};
 use super::pcb_tests::call;
 use super::route_critic_tests::{on_disk, run_with};
@@ -144,4 +148,35 @@ fn the_reason_of_the_second_try_is_reported_when_the_first_had_no_layer() {
     let output = engine.apply_batch(&[call("board.autoroute", json!({ "nets": ["N"], "variants": false }))]).unwrap().output.remove(0);
     let reason = output["failed"][0]["reason"].as_str().unwrap_or_default();
     assert!(!reason.contains("no signal layer") && reason.contains("too narrow"), "{output}");
+}
+
+fn segment(from: (i32, i32), to: (i32, i32)) -> BoardTrack {
+    BoardTrack::Track(Track { start: V2::new(from.0, from.1), mid: None, end: V2::new(to.0, to.1), width: 200_000, layer: F_CU, has_solder_mask: false, local_solder_mask_margin: None, net: 0, locked: false, uuid: Kiid::random() })
+}
+
+fn add(item: &BoardTrack) -> BoardChange {
+    BoardChange::Add { item: item.clone(), group: None }
+}
+
+#[test]
+fn a_rip_leaves_the_track_that_a_later_connection_was_built_on() {
+    let neck = V2::new(0, 0);
+    let near = segment((0, 0), (1_000_000, 0));
+    let entry = |of, changes| Entry { of: vec![of], changes, narrowed: None };
+    let mut log = vec![entry(0, vec![add(&near)]), entry(1, vec![BoardChange::Remove(near.uuid()), add(&segment((50_000_000, 0), (60_000_000, 0)))])];
+    assert_eq!(rippable(&log, neck), Vec::<usize>::new());
+    log[1].changes.push(add(&segment((0, 100_000), (1_000_000, 100_000))));
+    assert_eq!(rippable(&log, neck), [1, 0]);
+}
+
+#[test]
+fn a_merge_skips_and_reports_a_change_that_names_a_missing_item() {
+    let (mut engine, _) = on_disk("report-stale", &fuzz_board(1), "", "{}");
+    let missing = Kiid::random();
+    let changed = segment((101_000_000, 101_000_000), (102_000_000, 101_000_000));
+    let kept = segment((101_000_000, 103_000_000), (102_000_000, 103_000_000));
+    engine.pending_autoroute = Some(Routed { changes: vec![BoardChange::Remove(missing), BoardChange::Modify(changed.clone()), add(&kept)], output: json!({}) });
+    let output = engine.apply_batch(&[call("board.merge_autorouted", json!({}))]).unwrap().output.remove(0);
+    assert_eq!(output["not_applied"], json!([missing.to_string(), changed.uuid().to_string()]));
+    assert!(engine.design().pcb().tracks.iter().any(|track| track.uuid() == kept.uuid()));
 }
