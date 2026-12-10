@@ -12,7 +12,7 @@ use super::{State, View, checks, design_blocks, footprint_editor, gerbview, hier
 use crate::theme::{motion, space, text as ty};
 
 const DRAWER_TIME: f64 = 0.24;
-const MIN_CANVAS_W: f32 = 0.0;
+const MIN_CANVAS_W: f32 = 480.0;
 const MIN_CANVAS_H: f32 = 240.0;
 const SIDEBAR_MIN: f32 = 200.0;
 const SIDEBAR_MAX: f32 = 360.0;
