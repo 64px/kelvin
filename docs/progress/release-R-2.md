@@ -36,4 +36,4 @@ Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
 - Batch 2 sent 2026-12-10 04:16 at int/R-2 with S2d (without the step 7 table) and the gate.
 - Batch 2 is merged into v02 (1478229ce). Rulings: no per-merge router run; the `video` merge_autorouted failure went to R-1 (R0b); xtask's kelvin-render dependency is logged for the final pass.
 - Batch 1 is merged into v02. Freerouting is on the PC now (`C:/kelvin-build/freerouting/freerouting-2.6.0.jar`, Java at `C:/kelvin-build/jdk25`): the S2d lane runs step 7. It runs only on the PC, headless, never on the MacBook.
-- R1-S1a, S1b, S1c and every package after them wait on R0a and R0b of group R-1.
+- R0a and R0b are in v02 since 2026-12-10; R1-S1a is built, R1-S1b is next.
