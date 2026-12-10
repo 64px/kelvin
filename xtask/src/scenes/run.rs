@@ -200,6 +200,7 @@ fn render_one(
         .arg("--tree")
         .arg(out_tree)
         .env("KELVIN_OFFLINE", "1")
+        .env("KELVIN_SCENE_DIR", scratch.join("scene-dir"))
         .env("KICAD_CONFIG_HOME", &config)
         .env("KICAD_CACHE_HOME", scratch.join("cache"))
         .stdout(Stdio::null())

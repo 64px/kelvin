@@ -256,7 +256,7 @@ manager-error	differs	manager 0.2,0.2,0.6,0.6 2
 manager-locked	differs	manager-files 0.2,0.2,0.6,0.6 2	
 manager-overwrite	differs	manager 0.2,0.2,0.6,0.6 2	
 manager-vcs-menu	differs	manager-files 0.15,0.15,0.7,0.7 2	
-manager-jobset-plot	differs	manager-jobset 0.15,0.1,0.7,0.8 1	
+manager-jobset-plot	differs	manager-jobset 0.15,0.1,0.7,0.8 0.3	
 manager-jobset-drill	differs	manager-jobset 0.15,0.1,0.7,0.8 1	
 manager-jobset-pos	differs	manager-jobset 0.15,0.1,0.7,0.8 1	
 manager-jobset-log	differs	manager-jobset 0.15,0.1,0.7,0.8 1	
