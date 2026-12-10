@@ -397,12 +397,20 @@ pub fn view(s: &State) -> Option<El> {
 }
 
 fn second_block(s: &mut State) {
-    let root = s.engine.as_ref().and_then(|engine| engine.design().schematic().hierarchy.first().map(|sheet| sheet.path.as_string()));
-    let Some(root) = root else {
-        eprintln!("kelvin: scene set-up sheet-design-blocks: the schematic has no root sheet to save");
+    let symbols: Vec<String> = s.engine.as_ref().and_then(|engine| {
+        let design = engine.design();
+        let schematic = design.schematic.as_ref()?;
+        let sheets = s.sheets.as_ref()?;
+        Some(sheets.screen(schematic).items.iter().filter_map(|item| match item {
+            kelvin_engine::sch::screen::SchItem::Symbol(symbol) => Some(symbol.uuid.to_string()),
+            _ => None,
+        }).take(3).collect())
+    }).unwrap_or_default();
+    if symbols.len() < 3 {
+        eprintln!("kelvin: scene set-up sheet-design-blocks: the sheet holds fewer than three symbols to save");
         return;
-    };
-    s.engine_call(kelvin_engine::core::Call { command: "design_block.save_sheet".into(), args: json!({ "sheet": root, "library": "Blocks", "name": "Programmer", "description": "The whole programmer schematic", "keywords": "pic programmer", "overwrite": true }) });
+    }
+    s.engine_call(kelvin_engine::core::Call { command: "design_block.save_selection".into(), args: json!({ "ids": symbols, "library": "Blocks", "name": "Programmer", "description": "The first three symbols of the programmer", "keywords": "pic programmer", "overwrite": true }) });
 }
 
 pub fn scene(s: &mut State) {
