@@ -17,6 +17,7 @@ const WIDTH: f32 = 320.0;
 #[derive(Default)]
 pub struct Support {
     pub due: Option<(u64, PathBuf)>,
+    pub helper_launch: bool,
 }
 
 pub fn count_start(dir: &Path) -> Support {
@@ -26,12 +27,12 @@ pub fn count_start(dir: &Path) -> Support {
     crate::update_notice::remember_in(dir, "support", "opens", json!(opens));
     let never = held.get("never").and_then(Value::as_bool) == Some(true);
     let due = !never && opens >= number("next").unwrap_or(FIRST_AT);
-    Support { due: due.then(|| (opens, dir.to_path_buf())) }
+    Support { due: due.then(|| (opens, dir.to_path_buf())), helper_launch: false }
 }
 
 impl State {
     pub fn start_launch_services(&mut self, waker: rune::Waker) {
-        if self.helper_launch {
+        if self.support.helper_launch {
             return;
         }
         if self.start_wizard.is_none() {
@@ -133,7 +134,7 @@ pub fn card(s: &State) -> Option<El> {
 
 pub fn scene(s: &mut State) {
     crate::project_manager::welcome::scene(s, false);
-    s.support = Support { due: Some((FIRST_AT, std::env::temp_dir().join("kelvin-support-scene"))) };
+    s.support = Support { due: Some((FIRST_AT, std::env::temp_dir().join("kelvin-support-scene"))), helper_launch: false };
 }
 
 #[cfg(test)]

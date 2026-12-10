@@ -238,17 +238,10 @@ impl State {
                     engine.mark_text_unsaved(*kind);
                 }
             }
-        } else {
-            for (doc, file) in documents {
-                if !written.contains(file) {
-                    self.pending_unsaved.push((Some(*doc), None));
-                }
-            }
-            for (kind, file) in texts {
-                if !written.contains(file) {
-                    self.pending_unsaved.push((None, Some(*kind)));
-                }
-            }
+        } else if let Some(away) = self.away.as_mut() {
+            let documents = documents.iter().filter(|(_, file)| !written.contains(file)).map(|(doc, _)| (Some(*doc), None));
+            let texts = texts.iter().filter(|(_, file)| !written.contains(file)).map(|(kind, _)| (None, Some(*kind)));
+            away.marks.extend(documents.chain(texts));
         }
         if written.is_empty() {
             self.mark_the_window_unsaved_or_saved();
@@ -259,8 +252,8 @@ impl State {
         super::confirm::display_save_error(self, &failure_message(&error, written));
     }
 
-    pub(super) fn apply_pending_unsaved(&mut self) {
-        for (doc, kind) in std::mem::take(&mut self.pending_unsaved) {
+    pub(super) fn apply_pending_unsaved(&mut self, marks: Vec<(Option<DocId>, Option<TextKind>)>) {
+        for (doc, kind) in marks {
             if let Some(engine) = self.engine.as_mut() {
                 if let Some(doc) = doc {
                     engine.mark_unsaved(doc);
@@ -625,7 +618,7 @@ mod tests {
             &[],
             "the save failed".into(),
         );
-        assert_eq!(s.pending_unsaved.len(), 2);
+        assert_eq!(s.away.as_ref().unwrap().marks.len(), 2);
         assert!(s.take_engine_back());
         let engine = s.engine.as_ref().unwrap();
         assert!(engine.modified().contains(&DocId::Board));

@@ -566,7 +566,6 @@ pub struct State {
     Tab pub(crate) defer_refresh: bool,
     Tab net_colors: Option<Box<board_display::NetColors>>,
     Tab saving: Option<saving::Saving>,
-    Tab pending_unsaved: Vec<(Option<kelvin_engine::core::DocId>, Option<kelvin_engine::core::TextKind>)>,
     Tab after_backup: Option<saving::Deferred>,
     Tab library_load: Option<library_load::LibraryLoad>,
     Tab parts_job: Option<chooser_online::PartsJob>,
@@ -641,7 +640,6 @@ pub struct State {
     Window pub follow_system: bool,
     Window pub system_dark: std::cell::Cell<Option<bool>>,
     Window pub support: crate::support::Support,
-    Window pub helper_launch: bool,
     Tab pub intro: Option<crate::intro::Intro>,
     Tab pub check_job: Option<Box<crate::check_job::CheckJob>>,
     Tab pub render_job: Option<Box<crate::render_job::RenderJob>>,
@@ -731,7 +729,7 @@ pub fn init() -> State {
         }
     }
     let paths: Vec<PathBuf> = extra.iter().map(PathBuf::from).collect();
-    s.helper_launch = new_drawing_sheet || s.calculator.is_some() || gerbview::is_gerber_set(&paths);
+    s.support.helper_launch = new_drawing_sheet || s.calculator.is_some() || gerbview::is_gerber_set(&paths);
     if gerbview::is_gerber_set(&paths) {
         s.queue_gerbers(paths);
         return s;
@@ -874,7 +872,6 @@ impl State {
             defer_refresh: false,
             net_colors: None,
             saving: None,
-            pending_unsaved: Vec::new(),
             after_backup: None,
             library_load: None,
             parts_job: None,
@@ -948,7 +945,6 @@ impl State {
             follow_system: false,
             system_dark: std::cell::Cell::new(None),
             support: Default::default(),
-            helper_launch: false,
             intro: None,
             check_job: None,
             render_job: None,
@@ -984,7 +980,7 @@ impl State {
 
 pub fn setup(s: &mut State, waker: Waker) {
     crate::intro::wake(s, waker.clone());
-    if !s.helper_launch && (!rune::is_headless() || std::env::var_os(attach::PORT_VAR).is_some()) {
+    if !s.support.helper_launch && (!rune::is_headless() || std::env::var_os(attach::PORT_VAR).is_some()) {
         match attach::listen(attach::port(), kelvin_engine::project::user_settings_dir().as_deref(), waker.clone()) {
             Ok(listening) => s.agents.listening(listening),
             Err(error) if !cfg!(test) => eprintln!("kelvin: agents cannot attach on port {}: {error}", attach::port()),

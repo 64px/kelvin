@@ -116,6 +116,7 @@ pub(super) enum Running {
 
 pub(crate) struct Away {
     running: Running,
+    pub(super) marks: Vec<(Option<kelvin_engine::core::DocId>, Option<kelvin_engine::core::TextKind>)>,
     since: std::time::Instant,
     preview: Preview,
     then: Option<Then>,
@@ -443,7 +444,7 @@ impl State {
                 Running::Done(Box::new(work()))
             }
         };
-        self.away = Some(Away { running, since: std::time::Instant::now(), preview, then, checked, shown: Some(hand), first: None });
+        self.away = Some(Away { running, marks: Vec::new(), since: std::time::Instant::now(), preview, then, checked, shown: Some(hand), first: None });
         if let Some(wake) = &self.waker {
             wake();
         }
@@ -607,7 +608,7 @@ impl State {
 
     pub(crate) fn take_engine_back(&mut self) -> bool {
         self.hand_shown_board_over();
-        let Some(Away { running, since, preview, then, checked, .. }) = self.away.take() else { return false };
+        let Some(Away { running, marks, since, preview, then, checked, .. }) = self.away.take() else { return false };
         let waited = std::time::Instant::now();
         let joined = match running {
             Running::Thread(handle) => handle.join(),
@@ -636,7 +637,7 @@ impl State {
         }
         eprintln!("kelvin: engine command {ran_ms:.1} ms, back after {:.1} ms", since.elapsed().as_secs_f64() * 1000.0);
         self.engine = Some(engine);
-        self.apply_pending_unsaved();
+        self.apply_pending_unsaved(marks);
         let mut prepared = None;
         if let Some(Back { board, sheets, classes, prepared: ready }) = back {
             self.net_classes = classes;
