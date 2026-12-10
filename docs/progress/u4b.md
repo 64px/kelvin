@@ -1,9 +1,9 @@
 # U4b canvas text and fit progress
 
-Branch `t3/U4b`. Before pictures: lead renders the 51 scenes into
-`~/kelvin-build/u3-before/u4b/<scene>.png` (not present at lane start);
-every "seen:" line below is the expectation from the code, to verify at
-the batch. Lane renders nothing (EXECUTION section 4).
+Branch `t3/U4b`. Before pictures: the lead rendered the 51 scenes into
+`~/kelvin-build/u3-before/u4b/<scene>.png`; the lane opened the S1 and
+S2 pictures named below and checked its code against them. Lane
+renders nothing (EXECUTION section 4).
 
 ## Shared mechanisms built
 
@@ -109,13 +109,21 @@ the batch. Lane renders nothing (EXECUTION section 4).
 One line per finding: commit is the branch tip at handoff (squashed
 history on merge); "seen:" is the expectation to verify at the batch.
 
-- UI-b7-08 (S1) symbol-export-view: hidden fields stay dimmed with
-  the new halo and at KiCad positions; shown fields unchanged.
-  Expected: no full-ink hidden text over the LM358 body; to verify at
-  the batch. The Description/Datasheet caption under the symbol is
-  not built (symbol editor side panel work, not in the owned files);
-  the fields panel already lists them.
-- UI-b0-32 symbol-point-editor: pin table now shows KiCad type names
+- UI-b7-08 (S1) symbol-export-view: seen in the before picture -
+  the hidden Description, Datasheet and Footprint fields pile at
+  one height through the LM358 triangle. Fix: `show_hidden_lib_
+  fields` now defaults to false
+  (`crates/engine/src/settings/symbol_editor_settings.rs`), so the
+  pile is not drawn; the menu toggle still shows hidden fields
+  dimmed with the halo. KiCad's own default is true
+  (symbol_editor_settings.cpp:87): a screen-only deviation taken
+  from the package decision. The Description/Datasheet caption
+  under the symbol is not built; the Fields panel at the right
+  already lists shown and hidden fields.
+- UI-b0-32 symbol-point-editor: seen in the before picture - pin
+  rows read "passive" in the table's corner and the hidden
+  Description crosses the selected rectangle. Pin table now shows
+  KiCad type names
   (`pin_type_text`); the ghost text and stray glyphs are drawn by
   `shell/tools/` (U4a owns the point-editor painter), helped by the
   render halo. Expected: type cell reads "Passive" with no prefix;
@@ -131,7 +139,9 @@ history on merge); "seen:" is the expectation to verify at the batch.
   floating toolbar over the canvas is drawn by the tool strip
   (U4a/W1A files, not owned here). Expected: REF** inside the
   viewport; to verify at the batch.
-- UI-b2-31 board-page-fit: an edgeless board now fits to its artwork
+- UI-b2-31 board-page-fit: seen in the before picture - the board
+  has visible edges yet the fit is the page (81 percent, title
+  block shown). The page-fallback branch now fits the artwork
   including text instead of the page rectangle. The rail label
   ("Page ‹ … › · 88%") and the Fit board segment belong to the
   status rail in `crates/app/src/shell/hud.rs`, which is not in this
@@ -174,15 +184,21 @@ history on merge); "seen:" is the expectation to verify at the batch.
   preview.rs` `take_preview_result`, framing 0.45). The stray
   navigator gizmo is drawn by `crates/app/src/viewer3d/gpu.rs`,
   not in the owned files. Not built; needs the 3D owner.
-- UI-b7-14 footprint-edit-library: pad numbers keep KiCad's centre
-  position and now carry the halo over the drill hole. Expected:
-  numbers readable over holes; to verify at the batch.
-- UI-b7-30 symbol-open: fields already draw above the body (layer
-  order parity above) and now carry the halo. The R-at-2x extra
-  render can only be judged on the batch pictures; no rotated or
-  mirrored text item was found by reading the draw code. Expected:
-  reference and value readable over the body; to verify at the
-  batch.
+- UI-b7-14 footprint-edit-library: seen in the before picture -
+  white pad numbers vanish where they cross the drill holes, whose
+  porcelain fill is the ground colour. Two fixes: the bitmap-text
+  halo, and netname label colour now follows copper brightness in
+  every palette (`crates/render/src/pcb/color.rs`), so porcelain
+  labels are dark on mid copper and on light holes alike. Numbers
+  keep KiCad's centre position.
+- UI-b7-30 symbol-open: seen in the before picture - the hidden
+  Description "Resistor" crosses the body (gone now by the
+  UI-b7-08 default), and Reference/Value sit over the body centre.
+  KiCad positions verified in Device.kicad_sym: Reference at
+  (2.032, 0, 90 deg), Value at (0, 0, 90 deg), so the overlap is
+  the library data, not a transform bug; neither text is moved.
+  Fields already draw above the body (layer order parity above)
+  and now carry the halo.
 
 ## Screens this package must lift
 

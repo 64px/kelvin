@@ -78,7 +78,7 @@ fn dimensions_of(footprint: &Footprint) -> String {
     board.footprints = vec![footprint.clone().into()];
     let mut parts: Vec<String> = Vec::new();
     if let Some(body) = footprint_bbox(&board, footprint, false) {
-        parts.push(format!("Body {:.2} × {:.2} mm", f64::from(body.width()) / 1e6, f64::from(body.height()) / 1e6));
+        parts.push(format!("Body {:.2} × {:.2} mm", body.width() as f64 / 1e6, body.height() as f64 / 1e6));
     }
     let mut centres: Vec<V2> = footprint.pads.iter().map(|pad| pad.pos).collect();
     centres.sort_by_key(|p| (p.x, p.y));
