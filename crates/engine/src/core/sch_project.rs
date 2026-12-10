@@ -138,6 +138,7 @@ impl Engine {
     pub(super) fn adopt_created_project(&mut self, project_file: &Path) -> Result<(), SaveError> {
         let project = crate::project::Project::open(project_file).map_err(|error| SaveError { path: project_file.to_path_buf(), error: std::io::Error::other(error.to_string()) })?;
         super::read_project_settings(&mut self.design, &project.file);
+        self.disk.note([project_file]);
         self.project = Some(project);
         self.project_modified = false;
         self.settings_moved = false;

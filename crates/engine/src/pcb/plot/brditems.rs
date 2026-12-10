@@ -78,7 +78,7 @@ impl BoardPlotter {
     pub fn write_output(&mut self, path: &std::path::Path) -> std::io::Result<()> {
         let binary = matches!(self.plotter, AnyPlotter::Pdf(_));
         let output = self.take_output();
-        if binary { std::fs::write(path, output) } else { crate::richio::write_text(path, &output) }
+        if binary { crate::atomic_file::write(path, &output) } else { crate::richio::write_text(path, &output) }
     }
 
     pub fn take_output(&mut self) -> Vec<u8> {

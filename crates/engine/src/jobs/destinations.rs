@@ -227,7 +227,7 @@ pub fn handle_archive_outputs(temp_path: &Path, output_path: &str) -> Option<Pat
     }
     let mut zip = ZipWriter::default();
     let added = add_directory_to_zip(&mut zip, temp_path, "");
-    let written = fs::write(&output, zip.finish()).is_ok();
+    let written = crate::atomic_file::write(&output, &zip.finish()).is_ok();
     (added && written).then_some(output)
 }
 
