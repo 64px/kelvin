@@ -31,6 +31,7 @@ Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
 ## Open
 
 - Step 10 baseline: restarted 2026-12-10 about 01:15 on the PC (harness commit bc401fa48; the first run compared nets by code and was thrown away), router code unchanged, `C:/kelvin-build/bench-r2/baseline.sh` (log `baseline.log`, one folder and `.done` marker per set; `DONE` at the end). Start it again with `ssh win-pc "bash C:/kelvin-build/bench-r2/baseline.sh"` held open from a local nohup: finished sets are skipped. Router code = v02 at d3c8364ae (before R0a; only `share_of` made public). Orchestrator, 2026-12-10: do not merge a v02 that holds R0a into int/R-2 until the baseline is `DONE`, and name the baseline commit (bc401fa48) in the batch message.
-- Batch 1: S2a, S2b, S2c, S1d merged into int/R-2. The baseline table follows in a later message.
+- Batch 1 sent to the orchestrator at e764dcc7c: S2a, S2b, S2c, S1d. v02 up to A-2 batch 2 is in it.
+- When the baseline is DONE: re-run the three partial rows on a harness holding d58a1ae4f built over bc401fa48 (router unchanged), write `docs/release/router-bench-baseline.jsonl`, send the table.
 - Freerouting jar is not on this Mac or the PC: the head to head is "not run" (owner decision 1 default).
 - R1-S1a, S1b, S1c and every package after them wait on R0a and R0b of group R-1.
