@@ -546,9 +546,11 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         drop(commit.take_route_tool());
         None
     };
-    let limit = u64::try_from(args.int("max_seconds")).ok().filter(|&seconds| seconds > 0);
-    let job = limit.map_or_else(Job::default, |seconds| Job::with_limit(std::time::Duration::from_secs(seconds)));
-    let (routed, tool) = route(&plan, &base, &inputs, tool, &job)?;
+    let job = commit.run_job();
+    if let Some(seconds) = u64::try_from(args.int("max_seconds")).ok().filter(|&seconds| seconds > 0) {
+        job.set_limit(std::time::Duration::from_secs(seconds));
+    }
+    let (routed, tool) = route(&plan, &base, &inputs, tool, job)?;
     let stale = !routed.changes.is_empty() && base.zones.iter().any(|zone| zone.is_filled && !zone.is_rule_area);
     keep(commit, routed)?;
     if stale {

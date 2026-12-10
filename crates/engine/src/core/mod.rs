@@ -745,6 +745,7 @@ pub struct Engine {
     app_requests: Vec<AppRequest>,
     first_save: crate::project::first_save::FirstSave,
     pub(crate) ax_cache: crate::ax::Cache,
+    run_job: std::sync::Arc<job::Job>,
     disk: DiskStamps,
     identity: Arc<()>,
 }
@@ -813,6 +814,7 @@ impl Engine {
             app_requests: Vec::new(),
             first_save: Default::default(),
             ax_cache: Default::default(),
+            run_job: std::sync::Arc::new(job::Job::default()),
             disk: Default::default(),
             fill_memo_owner: None,
         }
@@ -881,6 +883,7 @@ impl Engine {
     pub fn revision(&self) -> u64 {
         self.revision
     }
+
 
     pub fn host_app(&mut self, knows_action: fn(&str) -> bool) {
         self.app_host = Some(knows_action);

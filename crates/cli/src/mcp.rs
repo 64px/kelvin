@@ -3,15 +3,37 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use kelvin_engine::core::job::Job;
 use serde_json::{Value, json};
 
 const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
+#[cfg(not(test))]
+const PROGRESS_TICK: Duration = Duration::from_secs(2);
+#[cfg(test)]
+const PROGRESS_TICK: Duration = Duration::from_millis(50);
+
 pub struct Tool<S> {
     pub name: String,
+    pub title: &'static str,
     pub description: String,
     pub input_schema: Value,
+    pub hints: Hints,
     pub call: fn(&mut S, &str, Value) -> Result<ToolOutput, String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Hints {
+    pub read_only: bool,
+    pub destructive: bool,
+    pub idempotent: bool,
+    pub open_world: bool,
+}
+
+impl Hints {
+    pub const fn unspecified() -> Hints {
+        Hints { read_only: false, destructive: true, idempotent: false, open_world: true }
+    }
 }
 
 #[derive(Default)]
@@ -29,6 +51,16 @@ impl ToolOutput {
 pub trait Recover {
     fn recover(&mut self);
     fn canceller(&self) -> Option<Arc<dyn Fn() + Send + Sync>> {
+        None
+    }
+    fn begin_call(&mut self) -> Arc<Job> {
+        Arc::new(Job::default())
+    }
+    fn revision(&self) -> u64 {
+        0
+    }
+    fn store_late_note(&mut self, _note: String) {}
+    fn take_late_note(&mut self) -> Option<String> {
         None
     }
 }
@@ -103,6 +135,18 @@ pub fn serve<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions
     outcome
 }
 
+fn progress_note(job: &Job, token: &Value, next_tick: &mut Duration) -> Option<Value> {
+    if token.is_null() || job.elapsed() < *next_tick {
+        return None;
+    }
+    *next_tick += PROGRESS_TICK;
+    let (done, total) = job.progress();
+    let base = if total > 0 { format!("{} {done} of {total}", job.label()) } else { job.label().to_string() };
+    let message = format!("{base} ({} s)", job.elapsed().as_secs());
+    let millis = u64::try_from(job.elapsed().as_millis()).unwrap_or(u64::MAX);
+    Some(json!({ "jsonrpc": "2.0", "method": "notifications/progress", "params": { "progressToken": token.clone(), "progress": millis, "message": message } }))
+}
+
 fn write_line(output: &mut impl Write, value: &Value) -> std::io::Result<()> {
     writeln!(output, "{value}")?;
     output.flush()
@@ -150,12 +194,20 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                 continue;
             };
             let arguments = request["params"].get("arguments").cloned().unwrap_or_else(|| json!({}));
+            let job = session.begin_call();
+            let revision = session.revision();
+            let progress_token = request["params"]["_meta"]["progressToken"].clone();
+            let call_label = match &id {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            };
             let canceller = session.canceller();
             let cancelled = Arc::new(AtomicBool::new(false));
             let flag = cancelled.clone();
             let (answer, input_error, output_error) = std::thread::scope(|scope| {
                 let session = &mut *session;
                 let worker = scope.spawn(move || called(session, tool, arguments));
+                let mut next_tick = PROGRESS_TICK;
                 let mut input_error: Option<std::io::Error> = None;
                 let mut output_error: Option<std::io::Error> = None;
                 while !worker.is_finished() {
@@ -187,6 +239,7 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                                     } else if method == "notifications/cancelled" {
                                         if next["params"]["requestId"] == id {
                                             flag.store(true, Ordering::SeqCst);
+                                            job.discard();
                                             if let Some(cancel) = &canceller {
                                                 cancel();
                                             }
@@ -220,8 +273,22 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                             input_error = Some(error);
                             break;
                         }
-                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                            if let Some(note) = progress_note(&job, &progress_token, &mut next_tick) && let Err(error) = write_line(&mut output, &note) {
+                                output_error = Some(error);
+                                break;
+                            }
+                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                            if worker.is_finished() {
+                                break;
+                            }
+                            std::thread::sleep(Duration::from_millis(20));
+                            if let Some(note) = progress_note(&job, &progress_token, &mut next_tick) && let Err(error) = write_line(&mut output, &note) {
+                                output_error = Some(error);
+                                break;
+                            }
+                        }
                     }
                 }
                 let answer = worker.join().unwrap_or_else(|_| Err("the call did not finish".to_string()));
@@ -230,10 +297,23 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
             if let Some(error) = output_error {
                 return Err(error);
             }
+            if cancelled.load(Ordering::SeqCst) && session.revision() != revision {
+                session.store_late_note(format!("call {call_label} was cancelled after it had changed the design; the change is still there. do {{undo: \"undo\"}} takes it back"));
+            }
             if !cancelled.load(Ordering::SeqCst) {
+                let named = matches!(tool.name.as_str(), "do" | "open");
                 let result = match answer {
-                    Ok(out) => tool_result(out),
-                    Err(message) => json!({ "content": [{ "type": "text", "text": message }], "isError": true }),
+                    Ok(out) => {
+                        let mut out = out;
+                        if named && let Some(note) = session.take_late_note() {
+                            out.text = format!("{note}\n{}", out.text);
+                        }
+                        tool_result(out)
+                    }
+                    Err(message) => {
+                        let text = if named && let Some(note) = session.take_late_note() { format!("{note}\n{message}") } else { message };
+                        json!({ "content": [{ "type": "text", "text": text }], "isError": true })
+                    }
                 };
                 write_line(&mut output, &json!({ "jsonrpc": "2.0", "id": id, "result": result }))?;
             }
@@ -281,10 +361,7 @@ fn handle<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, re
         }
         "ping" => json!({}),
         "tools/list" => {
-            let listed: Vec<Value> = tools
-                .iter()
-                .map(|tool| json!({ "name": tool.name, "description": tool.description, "inputSchema": tool.input_schema }))
-                .collect();
+            let listed: Vec<Value> = tools.iter().map(list_entry).collect();
             json!({ "tools": listed })
         }
         "tools/call" => {
@@ -309,6 +386,31 @@ fn handle<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, re
         _ => return Some(error_response(id, -32601, &format!("method not found: {method}"))),
     };
     Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
+}
+
+pub(crate) fn list_entry<S>(tool: &Tool<S>) -> Value {
+    let mut entry = json!({ "name": tool.name, "description": tool.description, "inputSchema": tool.input_schema });
+    if !tool.title.is_empty() {
+        entry["title"] = json!(tool.title);
+    }
+    let hints = tool.hints;
+    let mut annotations = json!({});
+    if hints.read_only {
+        annotations["readOnlyHint"] = json!(true);
+    }
+    if !hints.destructive {
+        annotations["destructiveHint"] = json!(false);
+    }
+    if hints.idempotent {
+        annotations["idempotentHint"] = json!(true);
+    }
+    if !hints.open_world {
+        annotations["openWorldHint"] = json!(false);
+    }
+    if !annotations.as_object().is_none_or(|fields| fields.is_empty()) {
+        entry["annotations"] = annotations;
+    }
+    entry
 }
 
 fn tool_result(out: ToolOutput) -> Value {
@@ -352,7 +454,7 @@ mod tests {
 
     #[test]
     fn a_tool_that_panics_is_an_error_reply_and_the_server_goes_on() {
-        let tool = |name: &str, call| Tool { name: name.to_string(), description: String::new(), input_schema: add_schema(), call };
+        let tool = |name: &str, call| Tool { name: name.to_string(), title: "", description: String::new(), input_schema: add_schema(), hints: Hints::unspecified(), call };
         let tools = [tool("fails", fails), tool("add", add)];
         let input = [r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"fails"}}"#, r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add","arguments":{"by":5}}}"#].join("\n");
         let (mut total, mut output) = (7, Vec::new());
@@ -391,11 +493,192 @@ mod tests {
         }
     }
 
+    struct CallSession {
+        held: Option<Arc<Job>>,
+        shared: Arc<std::sync::Mutex<Option<Arc<Job>>>>,
+        counter: u64,
+        late_note: Option<String>,
+        started: std::sync::mpsc::Sender<()>,
+        release: std::sync::mpsc::Receiver<()>,
+    }
+
+    impl Recover for CallSession {
+        fn recover(&mut self) {
+            self.counter = 0;
+        }
+
+        fn begin_call(&mut self) -> Arc<Job> {
+            let job = Arc::new(Job::default());
+            *self.shared.lock().unwrap() = Some(job.clone());
+            self.held = Some(job.clone());
+            job
+        }
+
+        fn revision(&self) -> u64 {
+            self.counter
+        }
+
+        fn store_late_note(&mut self, note: String) {
+            self.late_note = Some(note);
+        }
+
+        fn take_late_note(&mut self) -> Option<String> {
+            self.late_note.take()
+        }
+    }
+
+    fn waits_until_discarded(session: &mut CallSession, _: &str, _: Value) -> Result<ToolOutput, String> {
+        let _ = session.started.send(());
+        let job = session.held.clone().unwrap();
+        while !job.cancelled() {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        Ok(ToolOutput { text: "stopped".to_string(), png_base64: Vec::new() })
+    }
+
+    fn changes_when_released(session: &mut CallSession, _: &str, _: Value) -> Result<ToolOutput, String> {
+        let _ = session.started.send(());
+        let _ = session.release.recv();
+        session.counter += 1;
+        Ok(ToolOutput { text: "changed".to_string(), png_base64: Vec::new() })
+    }
+
+    fn waits_when_released(session: &mut CallSession, _: &str, _: Value) -> Result<ToolOutput, String> {
+        let job = session.held.clone().unwrap();
+        job.begin_phase(kelvin_engine::core::job::Phase::Routing, 10);
+        job.step();
+        let _ = session.started.send(());
+        let _ = session.release.recv();
+        Ok(ToolOutput { text: "done".to_string(), png_base64: Vec::new() })
+    }
+
+    fn plain_done(_: &mut CallSession, _: &str, _: Value) -> Result<ToolOutput, String> {
+        Ok(ToolOutput { text: "done".to_string(), png_base64: Vec::new() })
+    }
+
+    fn call_session() -> (CallSession, Arc<std::sync::Mutex<Option<Arc<Job>>>>, std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
+        let shared = Arc::new(std::sync::Mutex::new(None));
+        let (started_send, started) = std::sync::mpsc::channel();
+        let (release_send, release) = std::sync::mpsc::channel();
+        (CallSession { held: None, shared: shared.clone(), counter: 0, late_note: None, started: started_send, release }, shared, started, release_send)
+    }
+
+    #[test]
+    fn a_cancel_for_a_running_call_discards_its_job_and_sends_no_reply() {
+        use kelvin_engine::core::job::Stop;
+
+        let (mut session, shared, _started, _release) = call_session();
+        let tools = [Tool { name: "waits".to_string(), title: "", description: String::new(), input_schema: add_schema(), hints: Hints::unspecified(), call: waits_until_discarded }];
+        let input = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"waits\"}}\n{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":1}}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\n";
+        let mut output = Vec::new();
+        serve(&mut session, &tools, "", input.as_bytes(), &mut output).unwrap();
+        let text = String::from_utf8(output).unwrap();
+        let replies: Vec<Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(replies.len(), 1, "the cancelled call is not answered: {text}");
+        assert_eq!(replies[0]["id"], 2, "{text}");
+        let job = shared.lock().unwrap().clone().expect("begin_call handed out a job");
+        assert_eq!(job.stop(), Stop::Discard);
+    }
+
+    #[test]
+    fn a_cancelled_call_that_changed_the_design_is_named_in_the_next_reply() {
+        use std::time::Duration;
+
+        let (mut session, _shared, started, release) = call_session();
+        let tools = [
+            Tool { name: "change".to_string(), title: "", description: String::new(), input_schema: add_schema(), hints: Hints::unspecified(), call: changes_when_released },
+            Tool { name: "do".to_string(), title: "", description: String::new(), input_schema: add_schema(), hints: Hints::unspecified(), call: plain_done },
+        ];
+        let output = Shared(std::sync::Arc::new(std::sync::Mutex::new(Vec::new())));
+        let written = output.0.clone();
+        let input = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"change\"}}\n{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":1}}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"do\"}}\n";
+        std::thread::scope(|scope| {
+            let server = scope.spawn(move || serve(&mut session, &tools, "", input.as_bytes(), output));
+            started.recv_timeout(Duration::from_secs(10)).expect("the changing tool started");
+            std::thread::sleep(Duration::from_millis(200));
+            let _ = release.send(());
+            server.join().unwrap().unwrap();
+        });
+        let text = String::from_utf8(written.lock().unwrap().clone()).unwrap();
+        let replies: Vec<Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(replies.len(), 1, "the cancelled call is not answered: {text}");
+        assert_eq!(replies[0]["id"], 2, "{text}");
+        assert!(replies[0]["result"]["content"][0]["text"].as_str().unwrap().starts_with("call 1 was cancelled"), "{text}");
+    }
+
+    #[test]
+    fn progress_notifications_increase_and_stop_with_the_reply() {
+        use std::time::{Duration, Instant};
+
+        let (mut session, _shared, started, release) = call_session();
+        let tools = [
+            Tool { name: "waits".to_string(), title: "", description: String::new(), input_schema: add_schema(), hints: Hints::unspecified(), call: waits_when_released },
+            Tool { name: "quick".to_string(), title: "", description: String::new(), input_schema: add_schema(), hints: Hints::unspecified(), call: plain_done },
+        ];
+        let output = Shared(std::sync::Arc::new(std::sync::Mutex::new(Vec::new())));
+        let written = output.0.clone();
+        let input = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"quick\"}}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"waits\",\"_meta\":{\"progressToken\":\"tok\"}}}\n";
+        std::thread::scope(|scope| {
+            let server = scope.spawn(move || serve(&mut session, &tools, "", input.as_bytes(), output));
+            started.recv_timeout(Duration::from_secs(10)).expect("the waiting tool started");
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let seen = |written: &Arc<std::sync::Mutex<Vec<u8>>>| {
+                let text = String::from_utf8(written.lock().unwrap().clone()).unwrap();
+                text.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()).filter(|reply| reply["method"] == "notifications/progress").count()
+            };
+            while Instant::now() < deadline && seen(&written) < 2 {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let _ = release.send(());
+            server.join().unwrap().unwrap();
+        });
+        let text = String::from_utf8(written.lock().unwrap().clone()).unwrap();
+        let lines: Vec<Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        let progress: Vec<&Value> = lines.iter().filter(|reply| reply["method"] == "notifications/progress").collect();
+        assert!(progress.len() >= 2, "at least two progress notifications: {text}");
+        assert!(progress.iter().all(|reply| reply["params"]["progressToken"] == "tok"), "{text}");
+        assert!(progress.iter().all(|reply| reply["params"].get("total").is_none()), "{text}");
+        let values: Vec<u64> = progress.iter().map(|reply| reply["params"]["progress"].as_u64().unwrap()).collect();
+        assert!(values.windows(2).all(|pair| pair[0] < pair[1]), "progress increases: {values:?}");
+        assert!(progress.iter().any(|reply| reply["params"]["message"].as_str().unwrap().starts_with("Routing 1 of 10 (")), "{text}");
+        let reply_at = |id: u64| lines.iter().position(|reply| reply["id"] == id).expect("a reply");
+        let progress_at: Vec<usize> = lines.iter().enumerate().filter(|(_, reply)| reply["method"] == "notifications/progress").map(|(at, _)| at).collect();
+        assert!(progress_at.iter().all(|&at| reply_at(1) < at && at < reply_at(2)), "no progress without a token or after the reply: {text}");
+    }
+
+    #[test]
+    fn tools_list_marks_only_search_read_only() {
+        let list = |tools: &Vec<Tool<crate::session::Session>>| {
+            let mut session = crate::session::Session::new(None);
+            let input = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}\n";
+            let mut output = Vec::new();
+            serve(&mut session, tools, "", input.as_bytes(), &mut output).unwrap();
+            let text = String::from_utf8(output).unwrap();
+            let reply: Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
+            reply["result"]["tools"].clone()
+        };
+        let tools = crate::surface::tools();
+        let listed = list(&tools);
+        let by_name = |name: &str| listed.as_array().unwrap().iter().find(|tool| tool["name"] == name).unwrap().clone();
+        assert_eq!(by_name("open")["annotations"], json!({ "idempotentHint": true, "openWorldHint": false }));
+        assert_eq!(by_name("do")["annotations"], json!({ "destructiveHint": false, "openWorldHint": false }));
+        assert_eq!(by_name("render")["annotations"], json!({ "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }));
+        assert_eq!(by_name("search")["annotations"], json!({ "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }));
+        for name in ["open", "do", "render", "search"] {
+            assert!(!by_name(name)["title"].as_str().unwrap_or_default().is_empty(), "{name} carries a title");
+        }
+        let read_only: Vec<&str> = listed.as_array().unwrap().iter().filter(|tool| tool["annotations"]["readOnlyHint"] == true).map(|tool| tool["name"].as_str().unwrap()).collect();
+        assert_eq!(read_only, ["search"]);
+        let legacy = crate::session::agent_tools();
+        let legacy = list(&legacy);
+        assert!(legacy.as_array().unwrap().iter().all(|tool| tool.get("annotations").is_none()), "the legacy surface carries no annotations: {legacy}");
+    }
+
     #[test]
     fn the_request_after_a_cancel_is_answered_not_refused() {
         use std::time::Duration;
 
-        let tools = [Tool { name: "blocks".to_string(), description: String::new(), input_schema: add_schema(), call: blocks }];
+        let tools = [Tool { name: "blocks".to_string(), title: "", description: String::new(), input_schema: add_schema(), hints: Hints::unspecified(), call: blocks }];
         let (started_send, started) = std::sync::mpsc::channel();
         let (release_send, release) = std::sync::mpsc::channel();
         let mut blocker = Blocker { started: started_send, release };
@@ -420,7 +703,7 @@ mod tests {
     fn ping_is_answered_while_a_call_waits() {
         use std::time::{Duration, Instant};
 
-        let tools = [Tool { name: "blocks".to_string(), description: String::new(), input_schema: add_schema(), call: blocks }];
+        let tools = [Tool { name: "blocks".to_string(), title: "", description: String::new(), input_schema: add_schema(), hints: Hints::unspecified(), call: blocks }];
         let (started_send, started) = std::sync::mpsc::channel();
         let (release_send, release) = std::sync::mpsc::channel();
         let mut blocker = Blocker { started: started_send, release };
@@ -453,7 +736,7 @@ mod tests {
 
     #[test]
     fn a_client_session_lists_and_calls_tools() {
-        let tools = [Tool { name: "add".to_string(), description: "Adds to the total.".to_string(), input_schema: add_schema(), call: add }];
+        let tools = [Tool { name: "add".to_string(), title: "", description: "Adds to the total.".to_string(), input_schema: add_schema(), hints: Hints::unspecified(), call: add }];
         let input = [
             r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}"#,
             r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,

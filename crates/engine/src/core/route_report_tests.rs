@@ -79,6 +79,20 @@ fn max_seconds_stops_a_run_and_keeps_a_valid_partial_result() {
     assert_eq!(crate::pcb::write_board(engine.design().pcb()), text);
 }
 
+#[test]
+fn an_agent_run_of_the_router_stops_when_the_engine_job_is_discarded() {
+    let (mut engine, _) = on_disk("report-engine-job", &fuzz_board(3), "", "{}");
+    let text = crate::pcb::write_board(engine.design().pcb());
+    let job = engine.run_job();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(50));
+        job.discard();
+    });
+    let output = engine.apply_batch(&[call("board.autoroute", json!({}))]).unwrap().output.remove(0);
+    assert_eq!(output["stopped"], "discarded", "{output}");
+    assert_eq!(crate::pcb::write_board(engine.design().pcb()), text);
+}
+
 fn referenced(items: &str) -> String {
     let mut parts = items.split("(footprint \"P\" ");
     let mut out = parts.next().unwrap_or_default().to_string();

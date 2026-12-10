@@ -52,7 +52,7 @@ pub struct Job {
     total: AtomicUsize,
     phase: AtomicU8,
     created: Instant,
-    deadline: Option<Instant>,
+    deadline: Mutex<Option<Instant>>,
     history: Mutex<Vec<(Phase, Duration)>>,
     reporters: Mutex<Vec<Weak<ProgressReporter>>>,
 }
@@ -68,6 +68,10 @@ impl Job {
         Job::new(Some(limit))
     }
 
+    pub fn set_limit(&self, limit: Duration) {
+        *self.deadline.lock().expect("the deadline lock is not poisoned") = Some(self.created + limit);
+    }
+
     fn new(limit: Option<Duration>) -> Job {
         let created = Instant::now();
         Job {
@@ -77,7 +81,7 @@ impl Job {
             total: AtomicUsize::new(0),
             phase: AtomicU8::new(Phase::Reading as u8),
             created,
-            deadline: limit.map(|limit| created + limit),
+            deadline: Mutex::new(limit.map(|limit| created + limit)),
             history: Mutex::new(Vec::new()),
             reporters: Mutex::new(Vec::new()),
         }
@@ -106,7 +110,7 @@ impl Job {
     }
 
     pub fn cancelled(&self) -> bool {
-        if self.deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+        if self.deadline.lock().expect("the deadline lock is not poisoned").is_some_and(|deadline| Instant::now() >= deadline) {
             let _ = self.cause.compare_exchange(RUNNING, STOPPED_BY_TIME, Ordering::Relaxed, Ordering::Relaxed);
             return true;
         }
