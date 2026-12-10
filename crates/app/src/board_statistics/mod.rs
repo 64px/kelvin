@@ -12,7 +12,6 @@ use serde_json::json;
 
 pub use view::view;
 
-use crate::shell::model::Units;
 use crate::shell::State;
 use crate::theme::kit;
 
@@ -64,7 +63,7 @@ impl State {
 
     fn board_statistics_refresh(&mut self) {
         let options = statistics(self).options;
-        let units = if self.doc.cursor.units == Units::Mm { "mm" } else { "in" };
+        let units = self.doc.cursor.units.short_name();
         let args = json!({
             "format": "text",
             "units": units,

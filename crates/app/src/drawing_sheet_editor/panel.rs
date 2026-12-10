@@ -503,7 +503,9 @@ pub fn status(s: &State) -> El {
     let live = |label: &str, sizing: &str, value: &rune::LiveText| {
         row().gap(6.0).items_center().child(text(label.to_owned()).font(ty::LABEL).color(c.ink_muted)).child(text(sizing.to_owned()).live_text(value).font(ty::FIGURE).color(c.ink))
     };
-    let page = format!("{} {:.0} x {:.0} mm", state.page.type_as_string(), state.page.width_mm(), state.page.height_mm());
+    let (width, unit) = crate::shell::model::length((state.page.width_mm() * 1e6).round() as i64, s.doc.cursor.units);
+    let height = crate::shell::model::length((state.page.height_mm() * 1e6).round() as i64, s.doc.cursor.units).0;
+    let page = format!("{} {width} x {height} {unit}", state.page.type_as_string());
     row().key("status")
         .h(space::STATUS_H)
         .px(space::EDGE)
@@ -514,7 +516,7 @@ pub fn status(s: &State) -> El {
             row().gap(20.0)
                 .items_center()
                 .child(live("Zoom", "00000%", &s.zoom))
-                .child(text("X 00000.000  Y 00000.000  mm").live_text(&s.cursor).font(ty::FIGURE).color(c.ink))
+                .child(text(format!("X 00000.000  Y 00000.000  {}", s.doc.cursor.units.short_name())).live_text(&s.cursor).font(ty::MONO).color(c.ink))
                 .child(row().gap(6.0).items_center().child(text("Grid").font(ty::LABEL).color(c.ink_muted)).child(text(super::tools::grid_label(s)).font(ty::FIGURE).color(c.ink))),
         )
         .child(spacer())

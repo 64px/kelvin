@@ -50,7 +50,7 @@ const ARGS: [ArgDef; 45] = [
     ArgDef::new("back_fp_property_popups", ArgKind::Bool, "").default("true"),
     ArgDef::new("x_scale_factor", ArgKind::Number, "Global X scale adjust for exact scale PostScript output").default("1.0"),
     ArgDef::new("y_scale_factor", ArgKind::Number, "Global Y scale adjust for exact scale PostScript output").default("1.0"),
-    ArgDef::new("track_width_correction", ArgKind::Number, "Compensates the size of tracks, pads and vias for exact width PostScript output").default("0.0"),
+    ArgDef::new("track_width_correction", ArgKind::Integer, "Compensates the size of tracks, pads and vias for exact width PostScript output. A length in nanometres.").default("0"),
     ArgDef::new("force_a4", ArgKind::Bool, "").default("false"),
     ArgDef::new("plot_drawing_sheet", ArgKind::Bool, "").default("false"),
     ArgDef::new("subtract_solder_mask_from_silk", ArgKind::Bool, "Remove silkscreen from areas without soldermask").default("false"),
@@ -133,7 +133,7 @@ pub(super) const SPEC: ExportSpec = ExportSpec {
         ("back_fp_property_popups", "Generate property popups for back footprints"),
         ("x_scale_factor", "X scale factor"),
         ("y_scale_factor", "Y scale factor"),
-        ("track_width_correction", "Track width correction (mm)"),
+        ("track_width_correction", "Track width correction"),
         ("force_a4", "Force A4 output"),
         ("variant", "Design variant"),
     ],
@@ -324,6 +324,7 @@ fn job_settings(args: &Value) -> Value {
     settings.insert("crossout_dnp_footprints_on_fab_layers".into(), json!(text("dnp") == "crossout"));
     settings.insert("black_and_white".into(), json!(text("black_and_white") == "Black and white" || args["black_and_white"].as_bool() == Some(true)));
     settings.insert("scale".into(), json!(number("scale")));
+    settings.insert("track_width_correction".into(), json!(args["track_width_correction"].as_f64().unwrap_or(0.0) / 1e6));
     match format {
         "gerber" => {
             settings.insert("precision".into(), json!(text("gerber_precision").parse::<i64>().unwrap_or(5)));

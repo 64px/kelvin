@@ -2746,7 +2746,7 @@ impl State {
                 if polar {
                     let [dx, dy] = shown.to_display_rel([(w[0] - f64::from(origin.x)) * unit_nm * mirror, (w[1] - f64::from(origin.y)) * unit_nm]);
                     let theta = (-dy).atan2(dx).to_degrees();
-                    format!("X {x}  Y {y}  {unit}  r {}  theta {theta:.3}", length(dx.hypot(dy).round() as i64, units).0)
+                    format!("X {x}  Y {y}  {unit}  r {}  theta {}", length(dx.hypot(dy).round() as i64, units).0, model::angle_text(theta))
                 } else if origin != V2::ZERO {
                     let [dx, dy] = shown.to_display_rel([(w[0] * unit_nm - f64::from(origin.x) * unit_nm) * mirror, w[1] * unit_nm - f64::from(origin.y) * unit_nm]);
                     format!("X {x}  Y {y}  {unit}  dx {}  dy {}", length(dx.round() as i64, units).0, length(dy.round() as i64, units).0)

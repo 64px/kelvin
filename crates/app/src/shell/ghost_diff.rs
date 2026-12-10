@@ -414,7 +414,7 @@ fn sheet_overlay(s: &State) -> Vec<El> {
             .radius(radius::KEYCAP)
             .fill(c.accent)
             .transition(motion::at_once())
-            .child(text(format!("{label} {moved:.2} mm")).font(ty::MICRO).color(c.accent_ink)),
+            .child(text(format!("{label} {}", super::model::length_text((moved * 1e6).round() as i64, s.doc.cursor.units))).font(ty::MICRO).color(c.accent_ink)),
     ]
 }
 
@@ -456,7 +456,7 @@ pub fn overlay(s: &State) -> Vec<El> {
                 .radius(radius::KEYCAP)
                 .fill(c.accent)
                 .transition(motion::at_once())
-                .child(text(format!("{} {:.2} mm", now.label, moved)).font(ty::MICRO).color(c.accent_ink)),
+                .child(text(format!("{} {}", now.label, super::model::length_text((moved * 1e6).round() as i64, s.doc.cursor.units))).font(ty::MICRO).color(c.accent_ink)),
         );
     }
     if let Some(words) = ghost.stale.clone().map(|cause| format!("No longer applies: {cause}")).or_else(|| ghost.words()) {

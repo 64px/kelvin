@@ -115,7 +115,7 @@ pub fn view(s: &State, frame: &Frame) -> El {
         widths.push((Slot::ZoomLabel, est(zoom_label) + step::S1H));
     }
     if show_cursor {
-        widths.push((Slot::Cursor, measured("rail-cursor", est_mono(hud::cursor_sizing(s)))));
+        widths.push((Slot::Cursor, measured("rail-cursor", est_mono(&hud::cursor_sizing(s)))));
     }
     if board {
         widths.push((Slot::Layer, measured("status-layer", SWATCH + step::S2 + est(&active))));

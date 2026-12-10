@@ -278,6 +278,18 @@ impl Preferences {
         self.json(File::FootprintEditor, "appearance.color_theme").and_then(Value::as_str).unwrap_or("_builtin_default").to_owned()
     }
 
+    fn length_units(&self, file: File) -> Option<crate::shell::model::Units> {
+        self.grid_units.iter().find(|(entry, _)| *entry == file).map(|(_, units)| *units)
+    }
+
+    pub fn shown_unit(&self, file: File, unit: &'static str) -> &'static str {
+        if unit == "mils" {
+            self.length_units(file).map_or(unit, crate::shell::model::Units::short_name)
+        } else {
+            unit
+        }
+    }
+
     fn json(&self, file: File, path: &str) -> Option<&Value> {
         match file {
             File::Common => self.common.doc.get_json(path),
@@ -394,9 +406,13 @@ impl Preferences {
                 page.rows
                     .iter()
                     .map(|row| match row {
-                        Row::Number { path, scale, .. } => {
+                        Row::Number { path, scale, unit, .. } => {
                             let value = self.json(page.file, path).and_then(Value::as_f64).unwrap_or_default() * scale;
-                            TextEdit::new(if *path == "appearance.hicontrast_dimming_factor" { format!("{value:.0}") } else { shown(value) })
+                            match (*unit, self.length_units(page.file)) {
+                                ("mils", Some(units)) => TextEdit::new(crate::shell::model::field_length((value * 25_400.0).round() as i64, units)),
+                                _ if *path == "appearance.hicontrast_dimming_factor" => TextEdit::new(format!("{value:.0}")),
+                                _ => TextEdit::new(shown(value)),
+                            }
                         }
                         Row::Text(_, path @ ("git.authorName" | "git.authorEmail")) => {
                             let stored = self.json(page.file, path).and_then(Value::as_str).unwrap_or_default();
@@ -743,16 +759,25 @@ impl State {
         preferences.invalid.retain(|bad| *bad != (page, row));
         match &PAGES[page].rows[row] {
             Row::Text(_, path) => preferences.put(file, path, Value::String(preferences.edits[page][row].text.clone())),
-            Row::Number { path, scale, whole, range, .. } => match text.parse::<f64>() {
-                Ok(typed) if typed.is_finite() => {
-                    let typed = range.map_or(typed, |(min, max)| typed.clamp(min, max));
-                    preferences.edits[page][row] = TextEdit::new(shown(typed));
-                    let stored = typed / scale;
-                    let integer = *whole || preferences.json(file, path).is_some_and(Value::is_i64);
-                    let value = if integer { Value::from(stored.round() as i64) } else { Value::from((stored * 1e6).round() / 1e6) };
-                    preferences.put(file, path, value);
-                }
-                _ => preferences.invalid.push((page, row)),
+            Row::Number { path, scale, whole, range, unit } => match (*unit, preferences.length_units(file)) {
+                ("mils", Some(units)) => match crate::shell::palette::form::length_nm(&text, units) {
+                    Some(nm) => {
+                        preferences.edits[page][row] = TextEdit::new(crate::shell::model::field_length(nm, units));
+                        preferences.put(file, path, Value::from((nm as f64 / 25_400.0).round() as i64));
+                    }
+                    None => preferences.invalid.push((page, row)),
+                },
+                _ => match text.parse::<f64>() {
+                    Ok(typed) if typed.is_finite() => {
+                        let typed = range.map_or(typed, |(min, max)| typed.clamp(min, max));
+                        preferences.edits[page][row] = TextEdit::new(shown(typed));
+                        let stored = typed / scale;
+                        let integer = *whole || preferences.json(file, path).is_some_and(Value::is_i64);
+                        let value = if integer { Value::from(stored.round() as i64) } else { Value::from((stored * 1e6).round() / 1e6) };
+                        preferences.put(file, path, value);
+                    }
+                    _ => preferences.invalid.push((page, row)),
+                },
             },
             _ => {}
         }

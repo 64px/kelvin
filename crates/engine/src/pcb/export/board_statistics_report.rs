@@ -30,6 +30,7 @@ use super::{DateTime, BUILD_VERSION};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Units {
     Mm,
+    Mil,
     Inch,
 }
 
@@ -507,10 +508,16 @@ fn message_text_from_value(units: Units, value: f64, data_type: DataType) -> Str
     let short_form = data_type == DataType::Area;
     let to_user = |v: f64| match units {
         Units::Mm => v / IU_PER_MM,
+        Units::Mil => v / IU_PER_MILS,
         Units::Inch => v / IU_PER_MILS / 1000.0,
     };
     let value = if short_form { to_user(to_user(value)) } else { to_user(value) };
-    let decimals = if short_form { 3 } else { 4 };
+    let decimals = match (units, short_form) {
+        (Units::Mil, true) => 0,
+        (Units::Mil, false) => 2,
+        (_, true) => 3,
+        (_, false) => 4,
+    };
     let mut text = format!("{value:.decimals$}");
     if value != 0.0 && !text.chars().any(|ch| ('1'..='9').contains(&ch)) {
         text = exponent3(value);
@@ -524,6 +531,7 @@ fn message_text_from_value(units: Units, value: f64, data_type: DataType) -> Str
     }
     text.push_str(match units {
         Units::Mm => " mm",
+        Units::Mil => " mils",
         Units::Inch => " in",
     });
     if short_form {

@@ -129,7 +129,7 @@ fn reset(s: &mut State) {
         let r = (dx as f64).hypot(dy as f64);
         let q = if r != 0.0 { EdaAngle::from_vector_d(V2D::new(dx as f64, dy as f64)).as_degrees() } else { 0.0 };
         form.fill_length("distance", r.round() as i64);
-        form.fill_number("theta", q);
+        form.fill_angle("theta", q);
     } else {
         form.fill_length("x", dx);
         form.fill_length("y", dy);

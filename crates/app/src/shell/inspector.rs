@@ -132,24 +132,36 @@ fn cell_keys(s: &mut State, name: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-fn field(s: &State, name: &str, c: &Colors) -> El {
+fn field_unit(s: &State, p: &Property) -> Option<String> {
+    match &p.value {
+        PropValue::Distance { area: true, .. } => Some(format!("{}\u{b2}", s.doc.cursor.units.short_name())),
+        PropValue::Distance { .. } => Some(s.doc.cursor.units.short_name().to_owned()),
+        PropValue::Time { .. } => Some("ps".to_owned()),
+        _ => None,
+    }
+}
+
+fn field(s: &State, name: &str, c: &Colors, unit: Option<String>) -> El {
     let refused = s.ui.inspect.error.is_some();
     let keys_for = name.to_owned();
-    text_input(&s.ui.inspect.field, ty::FIGURE).color(c.ink)
+    let input = text_input(&s.ui.inspect.field, ty::FIGURE).color(c.ink)
         .key(FIELD)
         .label(name.to_owned())
         .single_line()
         .grow(1.0)
         .min_w(0.0)
+        .caret(c.accent, c.accent_wash)
+        .on_edit(|s: &mut State| &mut s.ui.inspect.field)
+        .on_input_change(|s: &mut State, _| s.ui.inspect.error = None)
+        .on_input_key(move |s: &mut State, ev, tx| field_keys(s, &keys_for, ev, tx));
+    row().items_center()
         .px(space::ROW_PAD)
         .py(3.0)
         .radius(radius::TIP)
         .fill(c.well)
         .border(1.0, if refused { c.error } else { c.accent })
-        .caret(c.accent, c.accent_wash)
-        .on_edit(|s: &mut State| &mut s.ui.inspect.field)
-        .on_input_change(|s: &mut State, _| s.ui.inspect.error = None)
-        .on_input_key(move |s: &mut State, ev, tx| field_keys(s, &keys_for, ev, tx))
+        .child(input)
+        .children(unit.map(|unit| text(unit).font(ty::LABEL).color(c.ink_muted)))
 }
 
 fn prop_row(s: &State, p: &Property, c: &Colors) -> El {
@@ -171,7 +183,7 @@ fn prop_row(s: &State, p: &Property, c: &Colors) -> El {
         edit => {
             let open = editing && d.popup.is_none() && *edit == Edit::Field;
             let cell = if open {
-                field(s, &p.name, c)
+                field(s, &p.name, c, field_unit(s, p))
             } else if toggle {
                 row().grow(1.0).min_w(0.0).justify_end().child(value(s, p, c.ink, c))
             } else {

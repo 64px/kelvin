@@ -93,7 +93,7 @@ fn changed(form: &mut Form, name: &str) {
                 let r = x.hypot(y);
                 let q = if r != 0.0 { EdaAngle::from_vector_d(V2D::new(x, y)).as_degrees() } else { 0.0 };
                 form.fill_length("distance", r.round() as i64);
-                form.fill_number("theta", q);
+                form.fill_angle("theta", q);
             } else {
                 let (x, y) = offset(&values);
                 form.fill_length("x", x);

@@ -6,7 +6,7 @@
 use kelvin_engine::geom::V2;
 use kelvin_engine::geom::geometry_utils::get_vector_snapped45;
 use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, PCB_IU_SCALE};
-use kelvin_engine::properties::units::{get_text, to_user_unit};
+use kelvin_engine::properties::units::message_text_from_value;
 use rune::{Drag, El, LineCap, Mods, Phase, Shape, canvas, col, text};
 
 use super::super::State;
@@ -175,17 +175,9 @@ pub(super) fn units(s: &State) -> EdaUnits {
 }
 
 pub fn dimension_label(prefix: &str, value: f64, units: EdaUnits, include_units: bool) -> String {
-    let user = to_user_unit(&PCB_IU_SCALE, units, value);
-    let number = match units {
-        EdaUnits::Um => format!("{user:.0}"),
-        EdaUnits::Mm => format!("{user:.3}"),
-        EdaUnits::Cm | EdaUnits::Inch => format!("{user:.4}"),
-        EdaUnits::Mils | EdaUnits::Degrees | EdaUnits::Percent => format!("{user:.1}"),
-        _ => format!("{user:.6}"),
-    };
+    let number = message_text_from_value(&PCB_IU_SCALE, units, value, include_units, EdaDataType::Distance);
     let prefix = if prefix.is_empty() { String::new() } else { format!("{prefix}: ") };
-    let unit = if include_units { get_text(units, EdaDataType::Distance) } else { String::new() };
-    format!("{prefix}{number}{unit}")
+    format!("{prefix}{number}")
 }
 
 pub fn dimension_strings(origin: V2, end: V2, units: EdaUnits) -> [String; 4] {

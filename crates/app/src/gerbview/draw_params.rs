@@ -8,7 +8,7 @@ use rune_kit::{RadioItem, glyphs};
 use super::super::chrome::{face, icon_button};
 use super::super::State;
 use super::export::button;
-use super::inspect::scale;
+use super::inspect::{scale, shown};
 use crate::theme::{radius, space, text as ty};
 
 const SCOPES: [&str; 3] = ["Active layer", "All layers", "All visible layers"];
@@ -21,14 +21,8 @@ pub struct DrawParams {
     scope: usize,
 }
 
-fn in_units(iu: i32, per_unit: f64) -> String {
-    let text = format!("{:.5}", f64::from(iu) / per_unit);
-    text.trim_end_matches('0').trim_end_matches('.').to_owned()
-}
-
-fn degrees(value: f64) -> String {
-    let text = format!("{value:.3}");
-    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+fn in_units(iu: i32, units: crate::shell::model::Units) -> String {
+    shown(iu, units)
 }
 
 fn number(field: &TextEdit, name: &str) -> Result<f64, String> {
@@ -65,14 +59,14 @@ impl super::Gerbview {
 
 impl State {
     pub fn open_draw_params(&mut self) {
-        let (per_unit, _) = scale(self.doc.cursor.units);
+        let units = self.doc.cursor.units;
         let g = &self.gerbview;
         let Some(file) = g.file_at(g.active) else { return };
         let image = &file.image;
         self.gerbview.draw_params = Some(DrawParams {
-            offset_x: TextEdit::new(in_units(image.display_offset.x, per_unit)),
-            offset_y: TextEdit::new(in_units(image.display_offset.y, per_unit)),
-            rotation: TextEdit::new(degrees(image.display_rotation)),
+            offset_x: TextEdit::new(in_units(image.display_offset.x, units)),
+            offset_y: TextEdit::new(in_units(image.display_offset.y, units)),
+            rotation: TextEdit::new(crate::shell::model::field_angle(image.display_rotation)),
             scope: 0,
         });
     }

@@ -119,18 +119,19 @@ pub(super) fn live(label: &str, sizing: &str, value: &LiveText, c: &Colors) -> E
         .child(text(sizing.to_owned()).live_text(value).font(ty::FIGURE).color(c.ink))
 }
 
-pub(super) fn cursor_sizing(s: &State) -> &'static str {
+pub(super) fn cursor_sizing(s: &State) -> String {
+    let unit = s.doc.cursor.units.short_name();
     let polar = match s.ui.view {
         View::Board => s.ui.pcbnew.editing_polar_coords,
         View::Footprint => s.ui.footprint_editor.editing_polar_coords,
         _ => false,
     };
     if polar {
-        "X 00000.0000  Y 00000.0000  mil  r 00000.0000  theta -000.000"
+        format!("X 00000.0000  Y 00000.0000  {unit}  r 00000.0000  theta -000.000")
     } else if s.local_origin() != V2::ZERO {
-        "X 00000.0000  Y 00000.0000  mil  dx 00000.0000  dy 00000.0000"
+        format!("X 00000.0000  Y 00000.0000  {unit}  dx 00000.0000  dy 00000.0000")
     } else {
-        "X 00000.0000  Y 00000.0000  mil"
+        format!("X 00000.0000  Y 00000.0000  {unit}")
     }
 }
 

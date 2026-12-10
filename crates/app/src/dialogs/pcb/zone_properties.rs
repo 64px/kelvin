@@ -69,8 +69,8 @@ const COPPER_CONTROLS: [Control; COPPER_ONLY] = [
     length("spoke_width", "Thermal relief spoke width", "Electrical"),
     choice("island_removal", &["always", "never", "area"], &["Always", "Never", "Below area limit"], "Remove islands", "Electrical"),
     Control::new(ArgDef::new("min_island_area", ArgKind::Number, "Square millimetres."), "Minimum island area", "Electrical"),
-    Control::new(ArgDef::new("hatch_offsets", ArgKind::Text, "Layer, x and y in millimetres, one entry per layer, separated by semicolons."), "Hatch offsets", "Fill")
-        .help("A layer name, then x and y in mm, for each layer with an offset: F.Cu 0.5 0.25; B.Cu 0 1. A layer that is not named has no offset."),
+    Control::new(ArgDef::new("hatch_offsets", ArgKind::Text, "Layer, x and y in the Units setting, one entry per layer, separated by semicolons."), "Hatch offsets", "Fill")
+        .help("A layer name, then x and y in the Units setting, for each layer with an offset: F.Cu 0.5 0.25; B.Cu 0 1. A layer that is not named has no offset."),
 ];
 
 const COPPER_COUNT: usize = HEAD + 1 + COPPER + 1 + COPPER_ONLY + SHARED;
@@ -356,7 +356,7 @@ fn args(values: &Values, form: &Form) -> Values {
         }
     }
     if copper && shown(values, "hatch_offsets") {
-        args.insert("hatch_offsets".into(), parse_offsets(text(values, "hatch_offsets")));
+        args.insert("hatch_offsets".into(), parse_offsets(text(values, "hatch_offsets"), form.units));
     }
     if copper && !args.contains_key("net") {
         args.insert("net".into(), json!(""));
@@ -382,22 +382,23 @@ fn convert_args(values: &Values, form: &Form) -> Values {
 }
 
 fn offsets_text(s: &State, zone: &Zone) -> String {
-    let mm = |nm: i32| format!("{}", f64::from(nm) / 1e6);
+    let units = s.doc.cursor.units;
+    let shown = |nm: i32| crate::shell::model::field_length(i64::from(nm), units);
     zone.layer_properties
         .iter()
         .filter_map(|(layer, at)| Some((s.doc.layers.iter().find(|row| i32::from(row.id.0) == layer.0)?, (*at)?)))
-        .map(|(row, at)| format!("{} {} {}", row.name, mm(at.x), mm(at.y)))
+        .map(|(row, at)| format!("{} {} {}", row.name, shown(at.x), shown(at.y)))
         .collect::<Vec<_>>()
         .join("; ")
 }
 
-fn parse_offsets(text: &str) -> Value {
+fn parse_offsets(text: &str, units: crate::shell::model::Units) -> Value {
     let mut rows = serde_json::Map::new();
     for entry in text.split(';').map(str::trim).filter(|entry| !entry.is_empty()) {
         let parts: Vec<&str> = entry.rsplitn(3, ' ').collect();
         let [y, x, layer] = parts[..] else { return json!(text) };
-        let (Ok(x), Ok(y)) = (x.trim().parse::<f64>(), y.trim().parse::<f64>()) else { return json!(text) };
-        rows.insert(layer.trim().to_owned(), json!([(x * 1e6).round() as i64, (y * 1e6).round() as i64]));
+        let (Some(x), Some(y)) = (crate::shell::palette::form::length_nm(x.trim(), units), crate::shell::palette::form::length_nm(y.trim(), units)) else { return json!(text) };
+        rows.insert(layer.trim().to_owned(), json!([x, y]));
     }
     Value::Object(rows)
 }

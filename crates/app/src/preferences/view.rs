@@ -141,7 +141,7 @@ fn body_row(p: &Preferences, at: (usize, usize), t: &crate::theme::Theme) -> El 
             });
             labelled(c, label, row().role("radiogroup").label(*label).flex_wrap().gap(6.0).grow(1.0).min_w(0.0).children(chips)).pb(8.0)
         }
-        Row::Number { label, unit, .. } => labelled(c, label, field(p, at, unit, FIELD_W, c)),
+        Row::Number { label, unit, .. } => labelled(c, label, field(p, at, p.shown_unit(file, unit), FIELD_W, c)),
         Row::Text(label, _) => labelled(c, label, field(p, at, "", TEXT_W, c)),
         Row::Preset(label, _) => row().px(space::ROW_PAD).py(2.0).child(chip(format!("preferences-preset-{page}-{index}"), (*label).to_owned(), false, c).on_press(move |s: &mut State| s.preferences_preset(page, index))),
         Row::Button(label, kind) => {

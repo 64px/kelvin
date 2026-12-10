@@ -14,6 +14,14 @@ const PREVIEW_H: f32 = 180.0;
 
 const MOVES: [(&str, &str, Move); 4] = [("zone-move-top", "Top", Move::Top), ("zone-move-up", "Up", Move::Up), ("zone-move-down", "Down", Move::Down), ("zone-move-bottom", "Bottom", Move::Bottom)];
 
+fn zone_place(facts: &zone_manager::Facts, units: crate::shell::model::Units) -> String {
+    use kelvin_engine::libeval::units::{EdaDataType, PCB_IU_SCALE};
+    use kelvin_engine::properties::units::message_text_from_value;
+    let area = message_text_from_value(&PCB_IU_SCALE, units.eda(), facts.area_mm2 * 1.0e12, true, EdaDataType::Area);
+    let at = |mm: f64| crate::shell::model::length_text((mm * 1e6).round() as i64, units);
+    format!("{area} at {}, {}", at(facts.centre_mm.0), at(facts.centre_mm.1))
+}
+
 pub(super) fn toolbar(t: &crate::theme::Theme) -> El {
     let c = &t.c;
     col().gap(crate::theme::step::S1H).w_full()
@@ -38,7 +46,7 @@ pub(super) fn zone_row(s: &State, form: &Form, index: usize, c: &Colors) -> El {
             facts.name.clone(),
             if facts.net.is_empty() { "no net".to_owned() } else { crate::shell::net_name::display_net(&facts.net) },
             facts.layers.clone(),
-            format!("{:.1} mm\u{b2} at {:.1}, {:.1}", facts.area_mm2, facts.centre_mm.0, facts.centre_mm.1),
+            zone_place(&facts, form.units),
         ),
         None => (String::new(), String::new(), Vec::new(), String::new()),
     };

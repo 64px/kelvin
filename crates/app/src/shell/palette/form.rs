@@ -20,7 +20,7 @@ use super::form_alternates::{self, AlternatesDraft};
 use super::form_table::{self, TableDraft};
 pub use super::form_report::Details;
 use super::form_report::report_panel;
-use super::super::model::{Units, field_length, length};
+use super::super::model::{Units, field_angle, field_length, length};
 use super::super::origin::OriginTransforms;
 use super::super::{PREVIEW, State, View};
 use kelvin_app::canvas::CANVAS_MARK;
@@ -366,10 +366,6 @@ fn is_point_list(schema: &Value) -> bool {
     schema.get("type").and_then(Value::as_str) == Some("array") && schema.pointer("/items/type").and_then(Value::as_str) == Some("integer")
 }
 
-pub(crate) fn exact_length(nm: i64, units: Units) -> String {
-    field_length(nm, units)
-}
-
 fn trim_zeros(number: &str) -> String {
     if number.contains('.') { number.trim_end_matches('0').trim_end_matches('.').to_owned() } else { number.to_owned() }
 }
@@ -439,7 +435,7 @@ fn apply_editing_options(s: &State, command: &str, fields: &mut [Field]) {
             if let Some(at) = field("angle", fields)
                 && let Input::Text(edit) = &mut fields[at].input
             {
-                *edit = TextEdit::new(&trim_zeros(&format!("{:.1}", f64::from(decidegrees) / 10.0)));
+                *edit = TextEdit::new(&field_angle(f64::from(decidegrees) / 10.0));
             }
         }
         "board_item.set_vertices" => {
@@ -674,7 +670,7 @@ impl Form {
                         field.picks = values
                             .into_iter()
                             .map(|nm| {
-                                let value = exact_length(i64::from(nm), units);
+                                let value = field_length(i64::from(nm), units);
                                 Pick { label: value.clone(), value, color: None }
                             })
                             .collect();
@@ -748,7 +744,7 @@ impl Form {
             match (&mut f.input, saved.get(f.def.name)) {
                 (Input::Text(edit), Some(Value::Number(n))) if is_length => {
                     if let Some(nm) = n.as_i64() {
-                        *edit = TextEdit::new(&exact_length(nm, units));
+                        *edit = TextEdit::new(&field_length(nm, units));
                     }
                 }
                 (Input::Text(edit), Some(Value::String(text))) if !is_length => *edit = TextEdit::new(text),
@@ -768,12 +764,16 @@ impl Form {
             Some((origin, coord)) => origin.to_display(nm as f64, coord).round() as i64,
             None => nm,
         };
-        let text = exact_length(shown, self.units);
+        let text = field_length(shown, self.units);
         self.fill(name, &text);
     }
 
     pub fn fill_number(&mut self, name: &str, value: f64) {
         self.fill(name, &trim_zeros(&format!("{value:.6}")));
+    }
+
+    pub fn fill_angle(&mut self, name: &str, degrees: f64) {
+        self.fill(name, &field_angle(degrees));
     }
 
     pub fn toggle(&mut self, name: &str, on: bool) {
