@@ -4,15 +4,63 @@ use rune::{KeyEvent, Tx};
 #[test]
 fn a_saved_kicad_choice_brings_the_users_keys_back_at_start() {
     let dir = crate::test_ref::scratch("keymap-at-start");
-    std::fs::write(dir.join("user.hotkeys"), "pcbnew.InteractiveRouter.SingleTrack\tQ\t\n").unwrap();
     let routes_on_q = |keymap: &Keymap| keymap.actions(&key_event("q"), &Tx::default(), Area::Board).contains(&Action::RouteSingleTrack);
     assert!(!routes_on_q(&Keymap::at_start(Some(&dir))), "nothing saved starts on the keys of Kelvin");
+    std::fs::write(dir.join("user.hotkeys"), "pcbnew.InteractiveRouter.SingleTrack\tQ\t\n").unwrap();
     save_preset_in(&dir, Preset::KiCad);
     let start = Keymap::at_start(Some(&dir));
     assert_eq!(start.preset, Preset::KiCad);
     assert!(routes_on_q(&start), "the start reads the saved choice and then the user's hotkey file");
     save_preset_in(&dir, Preset::Kelvin);
     assert!(!routes_on_q(&Keymap::at_start(Some(&dir))));
+}
+
+#[test]
+fn a_settings_folder_with_user_hotkeys_starts_in_kicad_keys_when_nothing_is_saved() {
+    let dir = crate::test_ref::scratch("veteran-default");
+    assert_eq!(Keymap::at_start(Some(&dir)).preset, Preset::Kelvin, "an empty folder starts on the keys of Kelvin");
+    std::fs::write(dir.join("user.hotkeys"), "pcbnew.InteractiveRouter.SingleTrack\tQ\t\n").unwrap();
+    assert_eq!(Keymap::at_start(Some(&dir)).preset, Preset::KiCad, "a folder with the user's KiCad hotkeys starts on KiCad keys");
+    std::fs::write(dir.join("kelvin.json"), "{\"keymap\":{\"preset\":42}}").unwrap();
+    assert_eq!(Keymap::at_start(Some(&dir)).preset, Preset::Kelvin, "a bad saved value starts on the keys of Kelvin");
+    save_preset_in(&dir, Preset::Kelvin);
+    assert_eq!(Keymap::at_start(Some(&dir)).preset, Preset::Kelvin, "a saved choice of Kelvin keys wins over the folder");
+}
+
+fn bound_chord(keymap: &Keymap, id: &str) -> Option<rune::Chord> {
+    keymap.binds.iter().find(|bind| bind.id == id).unwrap().keys.chords_on(KeyPlatform::Windows).first().copied()
+}
+
+#[test]
+fn the_via_keys_with_less_than_bind_in_the_kicad_preset() {
+    let dir = crate::test_ref::scratch("less-than-via-keys");
+    let keymap = Keymap::in_settings_dir(Preset::KiCad, Some(&dir));
+    assert_eq!(bound_chord(&keymap, "pcbnew.InteractiveRouter.SelLayerAndPlaceVia"), rune::Chord::parse("shift+comma").ok());
+    assert_eq!(bound_chord(&keymap, "pcbnew.InteractiveRouter.SelLayerAndPlaceBlindVia"), rune::Chord::parse("alt+shift+comma").ok());
+    assert_eq!(bound_chord(&keymap, "pcbnew.InteractiveRouter.SettingsDialog"), rune::Chord::parse("mod+shift+comma").ok());
+}
+
+#[test]
+fn a_user_key_on_a_shifted_symbol_is_kept() {
+    let dir = crate::test_ref::scratch("user-shifted-symbol");
+    std::fs::write(dir.join("user.hotkeys"), "common.Control.zoomRedraw\t?\t\n").unwrap();
+    let keymap = Keymap::in_settings_dir(Preset::KiCad, Some(&dir));
+    assert_eq!(bound_chord(&keymap, "common.Control.zoomRedraw"), rune::Chord::parse("shift+slash").ok());
+}
+
+#[test]
+fn kicad_chord_converts_every_default_key_of_the_action_table() {
+    let numpad = |code: i32| matches!(code & !MD_MODIFIER_MASK, WXK_NUMPAD0..=WXK_NUMPAD9 | WXK_NUMPAD_F1..=WXK_NUMPAD_F4 | WXK_NUMPAD_MULTIPLY | WXK_NUMPAD_ADD | WXK_NUMPAD_SEPARATOR | WXK_NUMPAD_SUBTRACT | WXK_NUMPAD_DIVIDE);
+    for action in kelvin_engine::action::table::ACTIONS {
+        for code in [action.default_hotkey, action.default_hotkey_mac.unwrap_or(0), action.default_hotkey_alt] {
+            assert!(code == 0 || numpad(code) || kicad_chord(code).is_some(), "{} has key code {}", action.name, code);
+        }
+    }
+    for bound in default_bindings() {
+        for code in [bound.hot_key, bound.hot_key_alt] {
+            assert!(code == 0 || numpad(code) || kicad_chord(code).is_some(), "{} has key code {}", bound.action.name, code);
+        }
+    }
 }
 
 #[test]
