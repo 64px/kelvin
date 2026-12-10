@@ -110,18 +110,25 @@ fn await_depth(rt: &mut rune::Runtime<State>, want: usize) -> bool {
 #[test]
 fn a_tool_key_reaches_the_canvas_while_a_modeless_dialog_is_open() {
     let (mut rt, _) = board();
-    let footprint = rt.state.engine.as_ref().unwrap().design().pcb().footprints[0].uuid;
+    let footprint = rt.state.engine.as_ref().unwrap().design().pcb().footprints.iter().max_by_key(|f| f.pads.len()).unwrap().uuid;
     rt.state.set_selection(HashSet::from([footprint]));
+    assert!(tab_to(&mut rt, "canvas"), "Tab reaches the canvas stop: {:?}", focused(&rt));
     rt.update(|s: &mut State, _| crate::dialogs::open(s, &crate::dialogs::pcb::UPDATE_PCB));
     frames(&mut rt, 3);
     assert!(rt.state.palette.form.is_some(), "the modeless dialog is open");
-    assert!(tab_to(&mut rt, "canvas"), "Tab reaches the canvas stop: {:?}", focused(&rt));
+    assert!(focused(&rt).is_some_and(|path| path.contains("canvas")), "the canvas keeps the focus when the modeless dialog opens: {:?}", focused(&rt));
     let rotate = key_of(&rt.state, "pcbnew.InteractiveEdit.rotateCcw");
     rt.key(rotate.clone());
     assert!(await_depth(&mut rt, 1), "the rotate key reaches the canvas tool while the dialog is open");
     rt.key(key_of(&rt.state, "common.Interactive.undo"));
     assert!(await_depth(&mut rt, 0), "the rotation undoes again");
-    assert!(tab_to(&mut rt, "arg-"), "Tab reaches a dialog field: {:?}", focused(&rt));
+    let field = super::layout_tests::rect_of(&rt, "arg-relink_footprints");
+    let (fx, fy) = (field[0] + field[2] / 2.0, field[1] + field[3] / 2.0);
+    rt.pointer_move(fx, fy);
+    rt.pointer_down(fx, fy);
+    rt.pointer_up(fx, fy);
+    frames(&mut rt, 2);
+    assert!(focused(&rt).is_some_and(|path| path.contains("arg-")), "the click puts the focus in the dialog field: {:?}", focused(&rt));
     rt.key(rotate);
     frames(&mut rt, 10);
     assert_eq!(rt.state.engine.as_ref().unwrap().undo_depth(), 0, "with focus in the dialog the key does not rotate");
