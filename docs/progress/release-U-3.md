@@ -9,7 +9,7 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | --- | --- | --- | --- | --- |
 | U4a | accepted after one send-back, merged into `int/U-3`; batch 1 running (lead fixed: carry drawing for carried items only) | `...delegate-task:u3-u4a-1` | `t3/U4a` | |
 | U4b | accepted after one send-back, merged into `int/U-3`; batch 1 running (lead fixed: net labels follow a patched scene, test seen failing) | `...delegate-task:u3-u4b-1` | `t3/U4b` | |
-| U4j | lane running (started 2026-12-10 09:2x, base `int/U-3` with U4a, U4b, `v02` 5a23a4ec2) | `...delegate-task:u3-u4j-1` | `t3/U4j` | |
+| U4j | code read and accepted, pictures pending; batch 2 | `...delegate-task:u3-u4j-1` | `t3/U4j` | |
 | U4c1 | lane running (started 2026-12-10 09:2x, base `int/U-3` with U4a, U4b, `v02` 5a23a4ec2) | `...delegate-task:u3-u4c1-1` | `t3/U4c1` | |
 | U4d | lane running (started 2026-12-10 09:2x, base `int/U-3` with U4a, U4b, `v02` 5a23a4ec2) | `...delegate-task:u3-u4d-1` | `t3/U4d` | |
 | U4e | waits on U1a, U2e, U4b | | | |
