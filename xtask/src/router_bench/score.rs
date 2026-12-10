@@ -394,7 +394,7 @@ fn shown(measured: &Measured) -> Value {
     out
 }
 
-pub(super) fn score(designer: &Engine, result: &Engine, project: &Path, nets: Option<&BTreeSet<String>>, open: &BTreeSet<String>) -> Value {
+pub(crate) fn score(designer: &Engine, result: &Engine, project: &Path, nets: Option<&BTreeSet<String>>, open: &BTreeSet<String>) -> Value {
     let started = std::time::Instant::now();
     let clearance = minimum_clearance(project);
     let reference = measure(designer, clearance, nets);

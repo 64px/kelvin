@@ -26,7 +26,7 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "render",
-        description: "Draws the board or a schematic sheet as a PNG. `focus` crops to a part, pad, net or symbol and highlights it; `violation` to a violation of the last check; `box` to an area.",
+        description: "Draws the board or a schematic sheet as a PNG. `focus` crops to a part, pad, net or symbol and highlights it; `violation` to one of the last check; `box` to an area.",
         schema: render_schema,
     },
     ToolDef {
@@ -115,6 +115,10 @@ fn render_schema() -> Value {
             "sheet": { "type": "string", "description": "Page number." },
             "annotate": { "type": "array", "items": { "enum": ["refs", "nets", "drc", "ratsnest", "pads"] } },
             "size": { "type": "integer", "description": "Long side in px, at most 1000. Default 800." },
+            "marks": { "type": "array", "description": "{at|from,to|box, label, color?} in mm." },
+            "save": { "type": "string", "description": "Project .png path." },
+            "show": { "type": "boolean" },
+            "save_size": { "type": "integer" },
         }),
         &[],
     )

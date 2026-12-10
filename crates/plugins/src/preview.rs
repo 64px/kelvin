@@ -90,6 +90,6 @@ impl Preview {
 }
 
 pub fn of(id: &str, ran: &Outcome) -> Result<Preview, Failure> {
-    let value = ran.result.clone()?.ok_or_else(|| Failure::new("bad preview", id, "the preview script returned nothing", ""))?;
+    let value = ran.result.clone()?.ok_or_else(|| Failure::new("bad preview", id, "the preview script returned nothing", "the preview script must return {shapes, facts, problems}"))?;
     serde_json::from_value(value).map_err(|error| Failure::new("bad preview", id, error.to_string(), "return {shapes, facts, problems}"))
 }

@@ -500,6 +500,7 @@ pub(super) fn scroll(s: &State) -> canvas::Scroll {
         reverse_zoom: common.input_reverse_scroll_zoom,
         reverse_pan_horizontal: common.input_reverse_scroll_pan_h,
         horizontal_pan: common.input_horizontal_pan,
+        touchpad_pans: s.ui.habits.two_finger_pans,
     }
 }
 

@@ -1,4 +1,4 @@
-pub(super) struct Row {
+pub(crate) struct Row {
     pub name: &'static str,
     pub set: &'static str,
     pub scope: Scope,
@@ -8,7 +8,7 @@ pub(super) struct Row {
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum Scope {
+pub(crate) enum Scope {
     Whole,
     Partial(&'static [&'static str]),
     Synthetic,
@@ -60,7 +60,7 @@ const fn pairs(name: &'static str, set: &'static str, scope: Scope, board: &'sta
     Row { name, set, scope, board, args: PAIRS, timeout_s: 900 }
 }
 
-pub(super) const ROWS: &[Row] = &[
+pub(crate) const ROWS: &[Row] = &[
     row("ecc83", "small", Scope::Whole, ECC83),
     row("sonde", "small", Scope::Whole, SONDE),
     row("pic", "small", Scope::Whole, PIC),
@@ -94,6 +94,6 @@ pub(super) const ROWS: &[Row] = &[
     pairs("stickhub.nudge", "nudge", Scope::Nudge { footprint: "J1" }, STICKHUB),
 ];
 
-pub(super) fn named(name: &str) -> Option<&'static Row> {
+pub(crate) fn named(name: &str) -> Option<&'static Row> {
     ROWS.iter().find(|row| row.name == name)
 }

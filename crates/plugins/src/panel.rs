@@ -63,11 +63,12 @@ pub(crate) struct PanelArgs {
 }
 
 fn bad(op: &str, message: impl Into<String>) -> Failure {
-    Failure::new("bad arguments", op, message, "")
+    let hint = crate::reference::signature_of(op).unwrap_or_else(|| "kelvin.d.ts declares the panel options".to_string());
+    Failure::new("bad arguments", op, message, hint)
 }
 
 fn refused(op: &str, error: kelvin_engine::fab::FabError) -> Failure {
-    Failure::new("the panel cannot be made", op, error.to_string(), "")
+    Failure::new("the panel cannot be made", op, error.to_string(), "fix what the panel build named, then plan it again")
 }
 
 fn spec(op: &str, args: &PanelArgs) -> Result<Spec, Failure> {
@@ -135,7 +136,7 @@ fn rules_beside(op: &str, board: &Path) -> Result<Option<String>, Failure> {
     match std::fs::read_to_string(&path) {
         Ok(rules) => Ok(Some(rules)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(Failure::new("cannot read the custom rules", op, format!("{}: {error}", path.display()), "")),
+        Err(error) => Err(Failure::new("cannot read the custom rules", op, format!("{}: {error}", path.display()), "close the rules file in another program, or move it aside")),
     }
 }
 
@@ -275,7 +276,7 @@ pub(crate) fn write(engine: &mut Engine, reach: &Reach, written: &mut Outputs, a
     drop(sources);
     let name = |path: &Path| path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     panel.project.set("meta.filename", json!(name(&path.with_extension("kicad_pro"))));
-    panel.board = kelvin_engine::pcb::parse_board(&kelvin_engine::pcb::write_board(&panel.board)).map_err(|error| Failure::new("the panel cannot be made", OP, format!("it does not read back: {error}"), ""))?;
+    panel.board = kelvin_engine::pcb::parse_board(&kelvin_engine::pcb::write_board(&panel.board)).map_err(|error| Failure::new("the panel cannot be made", OP, format!("it does not read back: {error}"), "this is a fault in Kelvin and nothing was written; report it with the panel options"))?;
     panel.board.file_name = path.display().to_string();
     let mut files = vec![path.clone(), path.with_extension("kicad_pro")];
     if panel.rules.is_some() {

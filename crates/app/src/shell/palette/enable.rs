@@ -77,7 +77,7 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         }
         Action::FinishInteractive if !super::super::tools::finishing_tool(s) => Some("Start a tool that draws several points first."),
         Action::RouteAutoroute if s.ui.view != View::Board => Some("The board editor routes."),
-        Action::RouteAutoroute if s.shown_selection().is_empty() => Some("Select pads, footprints, tracks or vias first."),
+        Action::RouteAutoroute if s.engine.as_ref().is_none_or(|engine| engine.routable_items(&s.shown_selection()).is_empty()) => Some("Select pads, footprints, tracks or vias first."),
         Action::RouteSettings | Action::RoutePairDimensions if s.ui.view != View::Board => Some("The board editor sets up the router."),
         Action::DrawArcPosture | Action::DrawWidthUp | Action::DrawWidthDown | Action::DrawDeleteLastPoint | Action::DrawCloseOutline | Action::DrawDimensionArrows if !super::super::tools::drawing_tool(s) => Some("Start a drawing tool first."),
         Action::DrawRuleArea if s.ui.view == View::Footprint && s.footprint_editor.open.is_none() => Some("Open a footprint first."),
