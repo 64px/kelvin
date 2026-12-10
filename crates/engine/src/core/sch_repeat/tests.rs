@@ -118,3 +118,33 @@ fn a_saved_copy_repeats_after_its_source_is_deleted_and_undo_restores_the_saved_
     engine.undo().unwrap();
     assert_eq!(engine.design().repeat_items[0].0.uuid().to_string(), SYMBOL, "the first save came back");
 }
+
+#[test]
+fn increment_string_steps_numbers_past_i32() {
+    assert_eq!(increment_string("ADDR3000000000", 1).as_deref(), Some("ADDR3000000001"));
+    assert_eq!(increment_string("ADDR9223372036854775807", 1), None);
+    assert_eq!(increment_string("ADDR99999999999999999999", 1), None);
+    assert_eq!(increment_string("ADDR3000000000", -1).as_deref(), Some("ADDR2999999999"));
+}
+
+const LABEL: &str = "dddddddd-1111-4000-8000-0000000000bb";
+
+#[test]
+fn a_repeated_label_past_i32_gets_the_next_number() {
+    let label = format!("(label \"ADDR3000000000\" (at 50.8 50.8 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid \"{LABEL}\"))");
+    let mut engine = symbol_engine_with("big-label", &label);
+    let call = super::super::Call { command: "item.repeat".to_string(), args: serde_json::json!({ "ids": [LABEL] }) };
+    engine.apply_batch(&[call]).unwrap();
+    let mut texts: Vec<String> = engine
+        .design()
+        .screen(engine.design().documents()[0])
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            crate::sch::screen::SchItem::Label(label) => Some(label.text.text.clone()),
+            _ => None,
+        })
+        .collect();
+    texts.sort();
+    assert_eq!(texts, ["ADDR3000000000", "ADDR3000000001"]);
+}

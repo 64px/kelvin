@@ -190,3 +190,20 @@ fn component_classes_assigned_by_reference_follow_the_renamed_footprints() {
     let error = run(&classed("{\"ROTATION\":{\"primary\":\"0\"}}"), 1).err().expect("turned copies leave the class");
     assert!(error.contains("custom rule \"r\"") && error.contains("RES"), "{error}");
 }
+
+#[test]
+fn a_panel_with_a_huge_drill_is_refused() {
+    let board = sample(false);
+    let sources = one(&board, 4);
+    for (spec, text) in [
+        (Spec { bite_drill: mm_to_iu(2147.0), ..Spec::default() }, "a drill is at most 10 mm"),
+        (Spec { tooling_drill: mm_to_iu(2147.0), ..Spec::default() }, "a drill is at most 10 mm"),
+        (Spec { bite_pitch: mm_to_iu(2147.0), ..Spec::default() }, "a bite pitch is at most 100 mm"),
+        (Spec { tooling_drill: -1, ..Spec::default() }, "a tooling drill is not negative"),
+    ] {
+        let refusal = plan(&sources, &spec).err().expect("the spec is refused");
+        assert_eq!(refusal.to_string(), text);
+    }
+    let usual = plan(&sources, &Spec::default()).expect("the usual spec still plans");
+    assert_eq!(usual.placements.len(), 4);
+}

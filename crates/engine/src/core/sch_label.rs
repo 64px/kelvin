@@ -40,11 +40,11 @@ pub(super) const LABEL_CONVERT: CommandDef = CommandDef {
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "The labels, texts, and text boxes.").required(),
         ArgDef::new("kind", ArgKind::Text, "The new kind.").values(KINDS).required(),
-        ArgDef::new("grid_current", ArgKind::Number, "The size of the current grid in nanometres; by default 50 mils."),
-        ArgDef::new("grid_connectable", ArgKind::Number, "The size of the grid of connectable items in nanometres; by default 50 mils."),
-        ArgDef::new("grid_wires", ArgKind::Number, "The size of the grid of wires in nanometres; by default 50 mils."),
-        ArgDef::new("grid_text", ArgKind::Number, "The size of the grid of text in nanometres; by default 10 mils."),
-        ArgDef::new("grid_graphics", ArgKind::Number, "The size of the grid of graphics in nanometres; by default the current grid."),
+        ArgDef::new("grid_current", ArgKind::Length, "The size of the current grid in nanometres; by default 50 mils."),
+        ArgDef::new("grid_connectable", ArgKind::Length, "The size of the grid of connectable items in nanometres; by default 50 mils."),
+        ArgDef::new("grid_wires", ArgKind::Length, "The size of the grid of wires in nanometres; by default 50 mils."),
+        ArgDef::new("grid_text", ArgKind::Length, "The size of the grid of text in nanometres; by default 10 mils."),
+        ArgDef::new("grid_graphics", ArgKind::Length, "The size of the grid of graphics in nanometres; by default the current grid."),
     ],
     kicad_actions: &[
         "eeschema.InteractiveEdit.toLabel",

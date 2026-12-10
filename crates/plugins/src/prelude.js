@@ -139,8 +139,11 @@
 
   const inNm = (point) => {
     const pair = Array.isArray(point) ? point : [point?.x, point?.y];
-    const millimetres = !Array.isArray(point) || pair.some((v) => !Number.isInteger(v)) || pair.every((v) => Math.abs(v) < 2000);
-    return millimetres ? pair.map((v) => Math.round(v * 1e6)) : pair;
+    return pair.map((v) => {
+      if (!Number.isInteger(v)) throw bad("kelvin.board.zonesAt", `${v} is not a whole number of nanometres`, "board coordinates are whole nanometres; write 12.5 mm as 12500000, or round");
+      if (v !== 0 && Math.abs(v) < 1000) throw bad("kelvin.board.zonesAt", `${v} looks like millimetres`, "this looks like millimetres; zonesAt takes nanometres, write 50 mm as 50000000");
+      return v;
+    });
   };
 
   const item = (id) => (Array.isArray(id) ? id.map(item) : call("item", { id }));

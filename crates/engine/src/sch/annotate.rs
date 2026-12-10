@@ -571,7 +571,7 @@ pub fn annotate(
     }
     let mut index = index_references(list);
     let mut first = 0;
-    let mut min_ref_id = if use_sheet_num { list[first].sheet_num * sheet_interval_id + 1 } else { start_number + 1 };
+    let mut min_ref_id = if use_sheet_num { list[first].sheet_num * sheet_interval_id + 1 } else { start_number.saturating_add(1) };
     for ii in 0..list.len() {
         if list[ii].flag {
             continue;
@@ -580,7 +580,7 @@ pub fn annotate(
             locked_units.values().find(|locked| locked.iter().any(|this_ref| this_ref.is_same_instance(&list[ii])));
         if list[first].compare_ref(&list[ii]) != 0 || (use_sheet_num && list[first].sheet_num != list[ii].sheet_num) {
             first = ii;
-            min_ref_id = if use_sheet_num { list[ii].sheet_num * sheet_interval_id + 1 } else { start_number + 1 };
+            min_ref_id = if use_sheet_num { list[ii].sheet_num * sheet_interval_id + 1 } else { start_number.saturating_add(1) };
         }
         if start_at_current && list[ii].num_ref > 0 {
             min_ref_id = list[ii].num_ref;
