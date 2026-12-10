@@ -22,7 +22,7 @@ pub struct Toast {
     pub born: f64,
     pub leaving: bool,
     pub sticky: bool,
-    pub hovered: bool,
+    pub hover_since: Option<f64>,
     pub held: f64,
     pub started: bool,
     pub announced: bool,
@@ -63,9 +63,9 @@ pub fn dismiss(toasts: &mut Vec<Toast>, id: u64, now: f64) -> bool {
 
 pub fn expire(toasts: &mut Vec<Toast>, now: f64) -> bool {
     let mut changed = false;
-    let head_gone = toasts.first().is_some_and(|head| !head.sticky && head.started && now - head.born - head.held >= LIFETIME + LEAVE);
+    let head_gone = toasts.first().is_some_and(|head| !head.sticky && head.started && head.hover_since.is_none() && now - head.born - head.held >= LIFETIME + LEAVE);
     if let Some(head) = toasts.first_mut() {
-        if !head.sticky && !head.leaving && head.started && now - head.born - head.held >= LIFETIME {
+        if !head.sticky && !head.leaving && head.started && head.hover_since.is_none() && now - head.born - head.held >= LIFETIME {
             head.leaving = true;
             changed = true;
         }
@@ -76,6 +76,18 @@ pub fn expire(toasts: &mut Vec<Toast>, now: f64) -> bool {
     }
     promote(toasts, now);
     changed
+}
+
+pub fn hover(toast: &mut Toast, inside: bool, now: f64) {
+    if inside {
+        toast.hover_since.get_or_insert(now);
+    } else if let Some(since) = toast.hover_since.take() {
+        toast.held += now - since;
+    }
+}
+
+pub fn ends_at(toast: &Toast) -> Option<f64> {
+    (!toast.sticky && toast.started && toast.hover_since.is_none()).then(|| toast.born + toast.held + if toast.leaving { LIFETIME + LEAVE } else { LIFETIME })
 }
 
 pub fn announce_words(toast: &Toast) -> String {
@@ -104,8 +116,9 @@ pub fn view(s: &State) -> El {
         .opacity_motion(motion::exit_tween(motion::MODERATE_EXIT))
         .transition(motion::rise(motion::MODERATE, motion::MODERATE_EXIT, 8.0))
         .on_hover_change(move |s: &mut State, inside, _tx: &mut Tx| {
+            let now = s.ui.now;
             if let Some(toast) = s.ui.toasts.iter_mut().find(|toast| toast.id == id) {
-                toast.hovered = inside;
+                hover(toast, inside, now);
             }
         })
         .child(row().gap(8.0).items_start().child(text(t.title.clone()).font(ty::LABEL_STRONG).color(c.ink).max_lines(2).min_w(0.0).shrink()).child(spacer()).children(t.undo.then(|| {

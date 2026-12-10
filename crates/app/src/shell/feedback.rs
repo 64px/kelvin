@@ -92,7 +92,6 @@ pub struct Feedback {
     pub caption_at: Option<f64>,
     pub saved_at: Option<f64>,
     pub inline: Option<(String, String)>,
-    pub last_poll: f64,
 }
 
 fn joined(title: &str, detail: &str) -> String {
@@ -213,7 +212,7 @@ impl State {
                 born: now,
                 leaving: false,
                 sticky,
-                hovered: false,
+                hover_since: None,
                 held: 0.0,
                 started: false,
                 announced: false,
@@ -241,15 +240,10 @@ pub(crate) fn saved_lit(s: &State) -> bool {
 }
 
 pub(crate) fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
-    let mut changed = false;
-    let dt = (now - s.ui.feedback.last_poll).max(0.0);
-    s.ui.feedback.last_poll = now;
-    if let Some(head) = s.ui.toasts.first_mut() {
-        if head.hovered && head.started && !head.leaving {
-            head.held += dt;
-        }
+    let mut changed = toasts::expire(&mut s.ui.toasts, now);
+    if let Some(due) = s.ui.toasts.first().and_then(toasts::ends_at) {
+        tx.wake_at(due);
     }
-    changed |= toasts::expire(&mut s.ui.toasts, now);
     if let Some(head) = s.ui.toasts.first_mut() {
         if !head.announced {
             head.announced = true;
@@ -542,7 +536,7 @@ mod tests {
             born: 0.0,
             leaving: false,
             sticky,
-            hovered: false,
+            hover_since: None,
             held: 0.0,
             started: false,
             announced: false,
@@ -559,7 +553,9 @@ mod tests {
         assert_eq!(toasts.len(), 1, "{label}");
         assert_eq!(toasts[0].title, "Second", "{label}: the queued toast follows");
         assert!((toasts[0].born - 4.2).abs() < 1e-9, "{label}: the queued toast starts when it is shown, born {}", toasts[0].born);
-        toasts[0].held = 95.0;
+        toasts::hover(&mut toasts[0], true, 5.0);
+        assert!(!toasts::expire(&mut toasts, 99.0), "{label}: a hovered toast stays");
+        toasts::hover(&mut toasts[0], false, 100.0);
         assert!(!toasts::expire(&mut toasts, 100.0), "{label}: hover time does not run the timer");
         assert_eq!(toasts[0].title, "Second", "{label}");
         toasts::push(&mut toasts, make(3, "Broken", true), 100.0);

@@ -57,7 +57,7 @@ The orchestrator's reading: the depth goes into interaction (what each action an
 | `CheckResult` | ERC or DRC finished | the Checks button in the bar (counts) and the dock header's stamp (W3B) | toast |
 | `Progress` | zone fill, autoplace, library load, export | the rail's job item (`background_jobs::status_item`) and the panel's own progress | toast "started" |
 | `Saved` | Cmd+S | the rail's "Edited"/"Saved" word, with a 1.2 s highlight | toast |
-| `SaveFailed`, `LoadFailed` | disk full, unreadable file | one error toast, stays | status line |
+| `SaveFailed`, `LoadFailed` | disk full, unreadable file | one error toast, stays; a failed project save keeps KiCad's error box with Save As | status line |
 | `Mode` | grid, snap, active layer, line mode changed | the rail field flashes (`status_flash`) | toast |
 | `ToolInstruction` | "Draw Lines, click the first point" | for the first three uses of a tool: the pointer hint, and the rail's tool slot shows only the tool name; afterwards the slot shows the sentence | both sentences at once |
 | `Info` | "Copied 3 items to the clipboard" for an action with no visible result | one toast, 4 s | status line |

@@ -186,7 +186,7 @@ impl State {
                     super::workspace::shared::ask(self);
                     false
                 } else {
-                    self.say_save_failed(&error.to_string());
+                    self.show_save_failed(&error.to_string());
                     false
                 }
             }
@@ -249,7 +249,7 @@ impl State {
             self.written(written);
         }
         eprintln!("kelvin: save failed: {error}");
-        self.say(super::feedback::Kind::SaveFailed, "Not saved", failure_message(&error, written));
+        super::confirm::display_save_error(self, &failure_message(&error, written));
     }
 
     pub(super) fn apply_pending_unsaved(&mut self, marks: Vec<(Option<DocId>, Option<TextKind>)>) {

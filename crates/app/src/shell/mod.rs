@@ -2852,6 +2852,10 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if confirm::on_key(s, ev, tx) {
         return true;
     }
+    if s.ui.feedback.history_open && ev.key == rune::Key::Escape {
+        history::close(s);
+        return true;
+    }
     if viewer3d::switcher::on_key(s, ev, tx) {
         return true;
     }
@@ -3166,7 +3170,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(vertex_pane::overlay(s))
         .children(proposal_card(s, &frame))
         .children(agentbar::view(s).map(|bar| frame.pin_in_free(row().key("agent-bar-row").justify_center().child(bar.tab_index(2)), None, Some(0.0), Some(agent_bottom), Some(0.0))))
-        .children(history::popover(s).map(|p| chrome_stop(frame.pin_in_free(row().key("history-popover-row").justify_end().child(p), None, Some(e), Some(8.0), None), 7)))
+        .children(history::popover(s, &frame).map(|p| chrome_stop(p, 7)))
         .child(frame.pin_in_free(col().key("notices").gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)), None, Some(e), Some(12.0), None))
         .children((!welcome).then(|| chrome_stop(rail::view(s, &frame), 8)))
         .children(tools::layer(s))

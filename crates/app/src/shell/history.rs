@@ -7,6 +7,7 @@ use serde_json::json;
 use kelvin_engine::core::{Applied, Author, Call, Engine, Stamp};
 
 use super::engine_away::{Preview, Returned};
+use super::frame::Frame;
 use super::State;
 use super::View;
 use super::chrome::{caps, surface};
@@ -140,7 +141,7 @@ fn track(s: &State, kept: &Kept) -> El {
         .child(knob)
 }
 
-pub fn popover(s: &State) -> Option<El> {
+pub fn popover(s: &State, frame: &Frame) -> Option<El> {
     if !s.ui.feedback.history_open {
         return None;
     }
@@ -176,8 +177,8 @@ pub fn popover(s: &State) -> Option<El> {
         .collect();
     let list_h = (entries.len() as f32 * space::ROW_H).min(LIST_MAX_H).max(space::ROW_H);
     let list = col().key("history-list").h(list_h).scroll(rune::ScrollSpec { stick_bottom: false }).child(col().children(rows));
-    Some(
-        surface(c)
+    let card = surface(c)
+            .on_press(|_: &mut State| {})
             .key("history-popover")
             .w(352.0)
             .px(10.0)
@@ -197,8 +198,13 @@ pub fn popover(s: &State) -> Option<El> {
                     .child(row().gap(4.0).child(caps(c, &s.keymap.caps(Action::Undo))).child(caps(c, &s.keymap.caps(Action::Redo)))),
             )
             .child(row().key("history-track-row").justify_center().child(track(s, &kept)))
-            .child(list),
-    )
+            .child(list);
+    let placed = frame.pin_in_free(row().key("history-popover-row").justify_end().child(card), None, Some(space::EDGE), Some(8.0), None);
+    Some(el().key("history-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).on_press(close).child(placed))
+}
+
+pub fn close(s: &mut State) {
+    s.ui.feedback.history_open = false;
 }
 
 pub(crate) fn scene_open(s: &mut State) {

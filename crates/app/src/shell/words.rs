@@ -110,9 +110,9 @@ impl State {
         refusal(&self.names(), &message)
     }
 
-    pub(crate) fn say_save_failed(&mut self, error: &str) {
+    pub(crate) fn show_save_failed(&mut self, error: &str) {
         eprintln!("kelvin: save failed: {error}");
-        self.say(super::feedback::Kind::SaveFailed, "Not saved", save_failure(error, false));
+        super::confirm::display_save_error(self, &save_failure(error, false));
     }
 }
 
