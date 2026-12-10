@@ -1422,7 +1422,7 @@ impl State {
             rebuild = self.prepare_board_rebuild_beside(board, &mut documents);
             self.viewer3d.board_changed();
             tools::autoroute_follow_board(self);
-            if (self.ui.view == View::Board3d || workspace::split::model_beside(self)) && self.ui.pcbnew.pcb_display_live_3d_refresh {
+            if workspace::split::shows(self, View::Board3d) && self.ui.pcbnew.pcb_display_live_3d_refresh {
                 self.start_3d_build(false);
             }
         }
@@ -1728,10 +1728,15 @@ impl State {
         if self.ui.view == view {
             return;
         }
+        let split_open = self.workspace.split.on;
+        workspace::split::on_view_chosen(self, view);
         tools::selection_tool(self);
         self.idle_units[self.ui.view as usize] = (self.doc.cursor.units, self.imperial_unit);
         (self.doc.cursor.units, self.imperial_unit) = self.idle_units[view as usize];
         self.ui.view = view;
+        if split_open {
+            workspace::split::settle(self, false);
+        }
         self.checks_follow_view(view);
         self.ui.marquee = None;
         self.doc.selection = None;
@@ -1755,16 +1760,6 @@ impl State {
 
     pub(crate) fn editor_units(&self, view: View) -> Units {
         if view == self.ui.view { self.doc.cursor.units } else { self.idle_units[view as usize].0 }
-    }
-
-    fn go_to_selected_sheet(&mut self) {
-        let Some(current) = self.sheets.as_ref().map(|s| s.current) else { return };
-        let sheets: Vec<usize> = self.doc.components.iter().flat_map(|c| &c.symbols).filter(|r| self.selected.contains(&r.id)).map(|r| r.sheet).collect();
-        if let Some(&sheet) = sheets.first()
-            && !sheets.contains(&current)
-        {
-            self.go_to_sheet(sheet);
-        }
     }
 
     pub(crate) fn engine_apply(&mut self, call: Call) -> Result<Option<(String, usize)>, String> {
@@ -2171,7 +2166,7 @@ impl State {
                     self.symbol_pin_library(pinned);
                 }
             }
-            Action::NewTab | Action::NextTab | Action::PreviousTab | Action::SplitView | Action::SplitViewModel | Action::FullWidthPane | Action::ToggleBoardCheck | Action::ToggleBom | Action::CopyCircuit | Action::PasteCircuit => workspace::run(self, a),
+            Action::NewTab | Action::NextTab | Action::PreviousTab | Action::SplitView | Action::SplitViewModel | Action::SplitSchematic3d | Action::SwapSplitSides | Action::FullWidthPane | Action::ToggleBoardCheck | Action::ToggleBom | Action::CopyCircuit | Action::PasteCircuit => workspace::run(self, a),
             Action::ViewBoard => self.set_view(View::Board),
             Action::ViewSchematic => self.set_view(View::Schematic),
             Action::FootprintEditor => self.show_footprint_editor(),
@@ -3122,7 +3117,7 @@ fn proposal_card(s: &State, frame: &frame::Frame) -> Option<El> {
     let proposal = s.doc.agent.proposal.as_ref()?;
     let [_, _, free_w, _] = frame.free();
     let width = agent::CARD_W.min((free_w - 2.0 * space::EDGE).max(0.0));
-    Some(frame.pin_in_free(row().key("proposal-row").justify_center().child(agent::proposal(s, proposal, (width - workspace::split::beside_focused(s)).max(0.0))), Some(56.0), Some(space::EDGE), None, Some(space::EDGE + workspace::split::beside_focused(s))))
+    Some(frame.pin_in_free(row().key("proposal-row").justify_center().child(agent::proposal(s, proposal, width)), Some(56.0), Some(space::EDGE), None, Some(space::EDGE)))
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {

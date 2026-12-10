@@ -13,6 +13,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("workspace-split-board", workspace::scenes::split_board),
     ("workspace-split-model", workspace::scenes::split_model),
     ("workspace-split-model-selected", workspace::scenes::split_model_selected),
+    ("workspace-split-schematic-3d", workspace::scenes::split_schematic_3d),
+    ("workspace-split-3d-focused", workspace::scenes::split_3d_focused),
+    ("workspace-split-swapped", workspace::scenes::split_swapped),
+    ("split-schematic-board", workspace::scenes::split_view),
+    ("split-board-3d", workspace::scenes::split_model),
     ("workspace-sync-off", workspace::scenes::sync_off),
     ("workspace-sync-off-open", workspace::scenes::sync_off_open),
     ("workspace-sync-off-checked", workspace::scenes::sync_off_checked),
@@ -2198,14 +2203,8 @@ Produce PCB")),
         footprint_editor::scene(s, "open");
         tools::pad_scene(s, "edit");
     }),
-    ("footprint-anchor", |s| {
-        footprint_editor::scene(s, "open");
-        tools::pad_scene(s, "anchor");
-    }),
+    ("footprint-anchor", |s| { footprint_editor::scene(s, "open"); tools::pad_scene(s, "anchor"); }),
     ("footprint-edit-library", |s| footprint_editor::scene(s, "edit-library")),
     ("footprint-pad-inspector", |s| footprint_editor::scene(s, "pad-selected")),
-    ("footprint-pad-form", |s| {
-        footprint_editor::scene(s, "pad-selected");
-        s.item_action(model::ItemAction::PadProperties);
-    }),
+    ("footprint-pad-form", |s| { footprint_editor::scene(s, "pad-selected"); s.item_action(model::ItemAction::PadProperties); }),
 ];
