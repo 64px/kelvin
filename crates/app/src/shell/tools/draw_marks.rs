@@ -1,10 +1,84 @@
 // Port of KiCad 10.0.8 pcbnew/tools/drawing_tool.cpp (PlaceVia and PlacePoint: the item that follows the cursor).
 
-use rune::{El, Shape, canvas};
+use rune::{El, LineCap, Shape, canvas, el, text};
 
 use super::draw::{Draw, circle, halo_stroke};
 use super::{editor, screen};
 use crate::shell::State;
+use crate::theme::{radius, text as ty};
+
+pub(super) struct PreviewStyle {
+    pub outline: f32,
+    pub fill_alpha: f32,
+}
+
+pub(super) fn preview_style(_zoom: f32) -> PreviewStyle {
+    PreviewStyle { outline: 2.0, fill_alpha: 0.5 }
+}
+
+pub(super) fn stroke(model_nm: f32, scale: f32) -> f32 {
+    (model_nm * scale).max(preview_style(scale).outline)
+}
+
+pub(super) fn dashed(shape: Shape, points: &[[f32; 2]], closed: bool, width: f32, color: rune::Color) -> Shape {
+    const DASH: f32 = 8.0;
+    let segments: Vec<([f32; 2], [f32; 2])> = if closed && points.len() > 2 {
+        points.windows(2).map(|pair| (pair[0], pair[1])).chain(std::iter::once((points[points.len() - 1], points[0]))).collect()
+    } else {
+        points.windows(2).map(|pair| (pair[0], pair[1])).collect()
+    };
+    let (mut on, mut left) = (true, DASH);
+    let mut shape = shape;
+    for (a, b) in segments {
+        let length = (b[0] - a[0]).hypot(b[1] - a[1]);
+        if length == 0.0 {
+            continue;
+        }
+        let unit = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+        let at = |along: f32| [a[0] + unit[0] * along, a[1] + unit[1] * along];
+        let mut done = 0.0;
+        while done < length {
+            let step = left.min(length - done);
+            if on {
+                shape = shape.line(at(done), at(done + step), width, LineCap::Butt, color);
+            }
+            done += step;
+            left -= step;
+            if left <= 0.0 {
+                on = !on;
+                left = DASH;
+            }
+        }
+    }
+    shape
+}
+
+pub(super) fn markers(shape: Shape, points: &[[f32; 2]], ink: rune::Color, halo: rune::Color) -> Shape {
+    const HALF: f32 = 3.0;
+    let mut shape = shape;
+    for point in points {
+        let square = vec![
+            [point[0] - HALF, point[1] - HALF],
+            [point[0] + HALF, point[1] - HALF],
+            [point[0] + HALF, point[1] + HALF],
+            [point[0] - HALF, point[1] + HALF],
+        ];
+        shape = shape.fill(square.clone(), ink).stroke_with(square, true, 3.0, LineCap::Round, halo);
+    }
+    shape
+}
+
+pub(super) fn value_pill(s: &State, words: String, at: [f32; 2]) -> El {
+    let c = &s.theme.c;
+    el().key("preview-value")
+        .pin(Some(at[0].round()), Some(at[1].round()), None, None)
+        .px(4.0)
+        .radius(radius::KEYCAP)
+        .fill(c.panel)
+        .border(0.5, c.edge)
+        .transition(crate::theme::motion::at_once())
+        .child(text(words).font(ty::MICRO).color(c.ink))
+}
 
 pub fn point(s: &State, d: &Draw, mut out: Vec<El>) -> Vec<El> {
     if d.cursor.is_none() {

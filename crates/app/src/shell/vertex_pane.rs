@@ -34,6 +34,11 @@ impl VertexPane {
         Self { id: None, rows: Vec::new(), active: (0, 0), cell: None, edit: TextEdit::new(""), status: None }
     }
 
+    pub(super) fn active_point(&self) -> Option<(usize, kelvin_engine::geom::V2)> {
+        let (row, _) = self.cell.unwrap_or(self.active);
+        self.rows.get(row).map(|point| (row, kelvin_engine::geom::V2::new(point[0] as i32, point[1] as i32)))
+    }
+
     #[cfg(test)]
     pub(super) fn corners(&self) -> &[[i64; 2]] {
         &self.rows
@@ -145,6 +150,48 @@ impl State {
             Some(_) => {}
         }
         self.vertex_step(rows, columns, tx);
+    }
+
+    pub(super) fn vertex_insert(&mut self) {
+        let pane = open_pane(self);
+        let Some(id) = pane.id.clone() else { return };
+        if pane.rows.is_empty() {
+            return;
+        }
+        let row = pane.active.0.min(pane.rows.len() - 1);
+        let mut corners = pane.rows.clone();
+        corners.insert(row + 1, corners[row]);
+        match self.engine_apply(Call { command: "board_item.set_vertices".into(), args: json!({ "id": id, "vertices": corners }) }) {
+            Ok(_) => {
+                let pane = open_pane(self);
+                pane.rows = corners;
+                pane.active.0 = row + 1;
+                pane.status = None;
+            }
+            Err(reason) => open_pane(self).status = Some(reason),
+        }
+    }
+
+    pub(super) fn vertex_delete(&mut self) {
+        let pane = open_pane(self);
+        let Some(id) = pane.id.clone() else { return };
+        if pane.rows.len() <= 3 {
+            pane.status = Some("A shape needs at least three corners.".to_owned());
+            return;
+        }
+        let row = pane.active.0.min(pane.rows.len() - 1);
+        let mut corners = pane.rows.clone();
+        corners.remove(row);
+        match self.engine_apply(Call { command: "board_item.set_vertices".into(), args: json!({ "id": id, "vertices": corners }) }) {
+            Ok(_) => {
+                let pane = open_pane(self);
+                let len = corners.len();
+                pane.rows = corners;
+                pane.active.0 = row.min(len.saturating_sub(1));
+                pane.status = None;
+            }
+            Err(reason) => open_pane(self).status = Some(reason),
+        }
     }
 
     fn vertex_cancel(&mut self, tx: &mut Tx) {
@@ -260,10 +307,19 @@ pub(super) fn overlay(s: &State) -> Option<El> {
         let rows = col().key(ROWS).growth(GrowthSpec::default()).virtual_rows(p.rows.len(), ROW_H, grid_key, grid_row);
         col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows)
     };
-    let close = Button::new("Close").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.toggle_vertex_pane()).build(&k).key("vertex-pane-close");
-    let title = row().h(40.0).px(12.0).items_center().child(text("Edit Corners").font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(close);
+    let title = row().h(40.0).px(12.0).items_center().child(text("Edit Corners").font(ty::BODY_STRONG).color(c.ink));
     let status = p.status.as_ref().map(|message| row().px(12.0).py(6.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(text(message.clone()).font(ty::LABEL).color(c.error).wrap()));
-    let sheet = surface(c).key("vertex-pane").w(WIDTH).h(HEIGHT).role("dialog").label("Edit Corners").child(title).child(header).child(body).children(status);
+    let footer = row()
+        .key("vertex-pane-actions")
+        .px(12.0)
+        .py(8.0)
+        .gap(6.0)
+        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
+        .child(Button::new("Insert corner").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.vertex_insert()).build(&k).key("vertex-pane-insert"))
+        .child(Button::new("Delete corner").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.vertex_delete()).build(&k).key("vertex-pane-delete"))
+        .child(spacer())
+        .child(Button::new("Done").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.toggle_vertex_pane()).build(&k).key("vertex-pane-close"));
+    let sheet = surface(c).key("vertex-pane").w(WIDTH).h(HEIGHT).role("dialog").label("Edit Corners").child(title).child(header).child(body).children(status).child(footer);
     let beside_inspector = if s.ui.panels && s.ui.inspector_open { super::inspector::WIDTH + 8.0 } else { 0.0 };
     Some(el().key("vertex-pane-anchor").pin(None, Some(crate::shell::frame::BELOW_STRIP), Some(space::EDGE + beside_inspector), None).child(sheet))
 }

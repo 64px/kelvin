@@ -550,3 +550,16 @@ fn the_footprint_editor_drags_a_point_of_a_shape_and_keeps_its_own_arc_edit_mode
     assert_eq!(s.footprint_editor.arc_edit_mode, 2, "the footprint editor steps its own mode");
     assert_eq!(s.ui.pcbnew.editing_arc_edit_mode, 0, "the board editor keeps its mode");
 }
+
+#[test]
+fn the_keep_radius_arc_stroke_follows_the_circle_through_its_midpoint() {
+    let label = "UI-b0-15: the arc stroke points exist and lie on the circle";
+    let stroke = arc_screen_points([100.0, 0.0], [70.7, 70.7], [0.0, 100.0]);
+    assert_eq!(stroke.len(), 25, "{label}");
+    assert!((stroke[0][0] - 100.0).abs() < 0.5 && (stroke[0][1]).abs() < 0.5, "{label}: {:?}", stroke[0]);
+    assert!((stroke[24][0]).abs() < 0.5 && (stroke[24][1] - 100.0).abs() < 0.5, "{label}: {:?}", stroke[24]);
+    for point in &stroke {
+        let radius = point[0].hypot(point[1]);
+        assert!((radius - 100.0).abs() < 1.0, "{label}: {point:?} leaves the circle");
+    }
+}
