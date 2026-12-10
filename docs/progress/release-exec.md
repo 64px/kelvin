@@ -15,6 +15,8 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 
 ## Surprises
 
+- For the final benchmark campaign (lead A-1): bench-agent reads its arm skills from the build checkout at run time, so run it from a private build, not the shared mac-seat copy; gates cannot run inside mac-seat's copy (no .git), run the built xtask from the worktree.
+
 - **Merge rule since 2026-12-10 00:40:** merge the exact sha a BATCH message names, never the branch tip. The T-C 1 merge took tip 8ef7a8a4b instead of 2d496c1ae, so v02 got T1b, T1c, T3a-c lane merges before their batch build; T-C batch 2 verifies and fixes them (lead T-C, not reverted).
 
 - `~/kelvin-build/kicad-install/bin/kicad-cli` on the MacBook was a 0-byte file (since 2026-11-23). Replaced 2026-12-09 23:2x by a link to `/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli` (10.0.7); the empty file is kept as `kicad-cli.empty-1123`.
@@ -49,6 +51,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-09 23:2x | A-2 1 | int/A-2 b984fac7f | A2b (sampled: record complete, sent back once by the lead, each new test seen failing) |
 | 2026-12-09 23:3x | A-1 1 | int/A-1 68a03319a | A1a (sampled: record complete; no paid run) |
 | 2026-12-10 00:0x | T-C 1 | int/T-C 2d496c1ae | T1a (sampled: record complete, 13 new tests seen failing) |
+| 2026-12-10 00:4x | A-1 2 | 71a6f94a6 | A1b |
 
 ## Daily gate passes
 
@@ -167,7 +170,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | O3d | O-L | Ember | M | 6 | todo | | |
 | L2 | O-L | owner | S | 7 | todo | | |
 | A1a | A-1 | Sonnet | L | 1 | merged | A-1 1 | done/A1a.md |
-| A1b | A-1 | Ember | L | 2 | todo | | |
+| A1b | A-1 | Ember | L | 2 | merged | A-1 2 | done/A1b.md |
 | A9c | A-1 | Ember | M | 3 | todo | | |
 | A9a | A-1 | Ember | M | 9 | todo | | |
 | A9b | A-1 | Ember | M | 10 | todo | | |
