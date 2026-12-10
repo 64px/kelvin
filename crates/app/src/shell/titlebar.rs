@@ -58,8 +58,10 @@ fn toggle(s: &State, key: &str, glyph: &'static rune::Icon, name: &str, on: bool
     match off {
         Some(reason) => button.disabled(true).opacity(0.4).help(reason),
         None => button.help(s.action_name(action)).help_keys(s.keymap.caps(action)).on_press_tx(move |s: &mut State, tx| {
-            let _ = tx;
-            s.run(action);
+            if tx.by_keys() {
+                tx.instant();
+            }
+            super::dock::run_by_key(s, tx.by_keys(), action);
         }),
     }
 }
