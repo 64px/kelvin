@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use serde::ser::SerializeMap;
+use serde::ser::{SerializeMap, SerializeSeq};
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Value, json};
 
@@ -14,7 +14,9 @@ use crate::pcb::drc::describe::track_length;
 use crate::pcb::expr::item::ItemId;
 use crate::pcb::footprint::Footprint;
 use crate::pcb::footprint_courtyard::courtyard;
+use crate::pcb::item::Drawing;
 use crate::pcb::item_bbox::{pad_bbox, track_bbox};
+use crate::pcb::shape::{FillType, Shape, ShapeType};
 use crate::pcb::layer::{B_CRTYD, B_CU, F_CRTYD, F_CU, PcbLayerId};
 use crate::pcb::track::BoardTrack;
 use crate::sch::field::FieldId;
@@ -22,7 +24,7 @@ use crate::sch::screen::SchItem;
 
 use super::error::{AxError, Fault};
 use super::geometry::{point_box_distance, track_box_distance};
-use super::names::{Names, id_of, layer, natural, pad_label, shown_net};
+use super::names::{Names, drawing_name, id_of, layer, natural, pad_label, shown_net};
 use super::{Hint, mm, nm, sch_mm};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -37,6 +39,7 @@ pub enum Kind {
     Via,
     #[serde(alias = "rule_area", alias = "keepout")]
     Zone,
+    Shape,
 }
 
 impl Kind {
@@ -49,6 +52,7 @@ impl Kind {
             Kind::Track => "tracks",
             Kind::Via => "vias",
             Kind::Zone => "zones",
+            Kind::Shape => "shapes",
         }
     }
 
@@ -65,6 +69,7 @@ impl Kind {
             Kind::Track => (&["id", "net", "layer", "width", "x1", "y1", "x2", "y2", "xm", "ym"], &["length"]),
             Kind::Via => (&["id", "net", "x", "y", "size", "drill"], &["layers"]),
             Kind::Zone => (&["id", "net", "layers", "priority"], &["name", "keepout", "x1", "y1", "x2", "y2"]),
+            Kind::Shape => (&["id", "layer", "shape", "width"], &["x1", "y1", "x2", "y2", "points", "points_more", "closed", "filled", "name"]),
         }
     }
 
@@ -73,6 +78,7 @@ impl Kind {
             Kind::Part | Kind::Pad => &["ref", "value", "net", "layer", "near", "box"],
             Kind::Net | Kind::Track | Kind::Via => &["ref", "net", "layer", "near", "box"],
             Kind::Zone => &["net", "layer", "near", "box"],
+            Kind::Shape => &["layer", "near", "box"],
             Kind::Symbol => &["ref", "value"],
         }
     }
@@ -128,6 +134,7 @@ pub enum Cell {
     Number(f64),
     Count(usize),
     Flag(bool),
+    Numbers(Vec<f64>),
     Empty,
 }
 
@@ -138,6 +145,13 @@ impl Serialize for Cell {
             Cell::Number(number) => serializer.serialize_f64(*number),
             Cell::Count(count) => serializer.serialize_u64(*count as u64),
             Cell::Flag(flag) => serializer.serialize_bool(*flag),
+            Cell::Numbers(numbers) => {
+                let mut seq = serializer.serialize_seq(Some(numbers.len()))?;
+                for number in numbers {
+                    seq.serialize_element(number)?;
+                }
+                seq.end()
+            }
             Cell::Empty => serializer.serialize_none(),
         }
     }
@@ -408,6 +422,7 @@ fn candidates(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Resu
                 Kind::Net => nets(engine, board, &filter),
                 Kind::Track | Kind::Via => tracks(board, &filter, kind),
                 Kind::Zone => zones(board, &filter),
+                Kind::Shape => shapes(board, &filter),
                 Kind::Symbol => unreachable!("symbols are listed above"),
             };
             if let Some((target, _)) = &filter.near {
@@ -785,6 +800,7 @@ pub fn row_of(engine: &Engine, names: &Names, uuid: Kiid) -> Result<Option<(Kind
         ItemId::Footprint(_) => Kind::Part,
         ItemId::Pad { .. } => Kind::Pad,
         ItemId::Zone(_) => Kind::Zone,
+        ItemId::Drawing(_) => Kind::Shape,
         ItemId::Track(index) => match &board.tracks[index as usize] {
             BoardTrack::Via(_) => Kind::Via,
             BoardTrack::Track(_) => Kind::Track,
@@ -826,6 +842,73 @@ fn zones(board: &Board, filter: &Filter) -> Vec<Candidate> {
             Some(Candidate { distance, uuid: zone.uuid, part: None, net: Some(zone.net), row })
         })
         .collect()
+}
+
+fn shapes(board: &Board, filter: &Filter) -> Vec<Candidate> {
+    board
+        .drawings
+        .iter()
+        .filter_map(|drawing| {
+            let Drawing::Shape(shape) = drawing else { return None };
+            if filter.layer.is_some_and(|layer| shape.layer != layer) {
+                return None;
+            }
+            let bbox = shape.base.bounding_box(board.design.max_error);
+            let distance = filter.keep(&bbox, |target| target.distance_box(&bbox))?;
+            let (points, more) = shape_numbers(shape);
+            let mut row = vec![
+                ("id", Cell::Text(shape.uuid.to_string())),
+                ("layer", Cell::Text(shape.layer.standard_name())),
+                ("shape", Cell::Text(shape_kind(shape.base.shape).to_owned())),
+                ("width", Cell::Number(mm(shape.base.stroke.width.into()))),
+                ("x1", Cell::Number(mm(bbox.left().into()))),
+                ("y1", Cell::Number(mm(bbox.top().into()))),
+                ("x2", Cell::Number(mm(bbox.right().into()))),
+                ("y2", Cell::Number(mm(bbox.bottom().into()))),
+                ("points", Cell::Numbers(points)),
+                ("closed", Cell::Flag(shape_closed(shape))),
+                ("filled", Cell::Flag(shape.base.fill != FillType::NoFill)),
+                ("name", Cell::Text(drawing_name(board, drawing))),
+            ];
+            if more > 0 {
+                row.push(("points_more", Cell::Count(more)));
+            }
+            Some(Candidate { distance, uuid: shape.uuid, part: None, net: None, row })
+        })
+        .collect()
+}
+
+fn shape_kind(shape: ShapeType) -> &'static str {
+    match shape {
+        ShapeType::Segment => "line",
+        ShapeType::Rectangle => "rect",
+        ShapeType::Arc => "arc",
+        ShapeType::Circle => "circle",
+        ShapeType::Poly => "poly",
+        ShapeType::Bezier => "bezier",
+    }
+}
+
+fn shape_closed(shape: &Shape) -> bool {
+    match shape.base.shape {
+        ShapeType::Rectangle | ShapeType::Circle => true,
+        ShapeType::Poly => shape.base.poly.first().and_then(|chains| chains.first()).is_some_and(|chain| chain.closed),
+        _ => false,
+    }
+}
+
+fn shape_numbers(shape: &Shape) -> (Vec<f64>, usize) {
+    let base = &shape.base;
+    let flat = |points: &[V2]| -> Vec<f64> { points.iter().flat_map(|point| [mm(point.x.into()), mm(point.y.into())]).collect() };
+    let mut all = match base.shape {
+        ShapeType::Poly => base.poly.first().and_then(|chains| chains.first()).map_or_else(Vec::new, |chain| flat(&chain.points)),
+        ShapeType::Segment | ShapeType::Rectangle | ShapeType::Circle => flat(&[base.start, base.end]),
+        ShapeType::Arc => flat(&[base.start, base.arc_mid(), base.end]),
+        ShapeType::Bezier => flat(&[base.start, base.bezier_c1, base.bezier_c2, base.end]),
+    };
+    let more = all.len().saturating_sub(200);
+    all.truncate(200);
+    (all, more)
 }
 
 fn symbols(engine: &Engine, names: &Names, query: &Query) -> Result<Vec<Candidate>, AxError> {

@@ -64,6 +64,12 @@ pub enum Mode {
     Park,
 }
 
+pub struct Report {
+    pub command: String,
+    pub digest: Value,
+    pub output: Value,
+}
+
 pub struct Outcome {
     pub result: Result<Option<Value>, Failure>,
     pub logs: Logs,
@@ -72,6 +78,7 @@ pub struct Outcome {
     pub parked: Option<Parked>,
     pub timing: Timing,
     pub outputs: Outputs,
+    pub reports: Vec<Report>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -90,7 +97,7 @@ pub fn run(engine: &mut Engine, script: Script, mode: Mode) -> Outcome {
 
 impl Outcome {
     pub fn refused(engine: &Engine, failure: Failure) -> Outcome {
-        Outcome { result: Err(failure), logs: Logs::default(), diff: Diff::default(), revision: engine.revision(), parked: None, timing: Timing::default(), outputs: Outputs::default() }
+        Outcome { result: Err(failure), logs: Logs::default(), diff: Diff::default(), revision: engine.revision(), parked: None, timing: Timing::default(), outputs: Outputs::default(), reports: Vec::new() }
     }
 }
 
@@ -111,6 +118,8 @@ struct Frame {
 struct Outer {
     permissions: Permissions,
     marks: Vec<DraftMark>,
+    mark_reports: Vec<usize>,
+    reports: Vec<Report>,
     mark: DraftMark,
     asked: Instant,
 }
@@ -258,7 +267,8 @@ impl Session {
             Mode::Apply | Mode::Park | Mode::Preview => engine.abort_draft(draft),
         }
         let timing = Timing { script: self.clock.script(), engine: self.clock.host(), total: self.clock.total() };
-        Outcome { result, logs: self.state.logs.take(), diff, revision: engine.revision(), parked, timing, outputs: std::mem::take(&mut self.state.outputs) }
+        let reports = if result.is_ok() { std::mem::take(&mut self.state.reports) } else { Vec::new() };
+        Outcome { result, logs: self.state.logs.take(), diff, revision: engine.revision(), parked, timing, outputs: std::mem::take(&mut self.state.outputs), reports }
     }
 
     fn answer(&mut self, engine: &mut Engine, op: String, args: String, sent: Instant) {
@@ -322,10 +332,16 @@ impl Session {
         self.state.depth -= 1;
         self.state.permissions = outer.permissions;
         self.state.marks = outer.marks;
+        self.state.mark_reports = outer.mark_reports;
+        let inner_reports = std::mem::take(&mut self.state.reports);
+        self.state.reports = outer.reports;
         let value = result.and_then(|text| match text.as_str() {
             "" => Ok(Value::Null),
             text => serde_json::from_str(text).map_err(|error| Failure::new("unreadable result", &frame.file, error.to_string(), "return plain data")),
         });
+        if value.is_ok() {
+            self.state.reports.extend(inner_reports);
+        }
         let reply = match value {
             Ok(value) => json!({ "ok": value }),
             Err(failure) => {
@@ -375,6 +391,8 @@ fn nested(engine: &mut Engine, state: &mut HostState, args: Value, clock: &Clock
     let outer = Outer {
         permissions: std::mem::replace(&mut state.permissions, narrowed),
         marks: std::mem::take(&mut state.marks),
+        mark_reports: std::mem::take(&mut state.mark_reports),
+        reports: std::mem::take(&mut state.reports),
         mark: state.draft.mark(),
         asked,
     };

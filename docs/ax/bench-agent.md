@@ -14,12 +14,31 @@ cargo xtask bench-agent run <family> --arm kelvin --kelvin BIN --root DIR [--see
 cargo xtask bench-agent grade <run dir>
 cargo xtask bench-agent report --out FILE <label>=<root>...
 cargo xtask bench-agent suite --plan FILE [--root DIR] [--dry]
+cargo xtask bench-agent nightly [--kelvin BIN] [--model MODEL] [--root DIR] [--runs DIR] [--date DATE] [--budget USD] [--dry]
+cargo xtask bench-agent scoreboard [--check] [--runs DIR] [--out FILE]
 cargo xtask bench-agent claim --baseline kicad-skill --candidate kelvin <results>...
+cargo xtask agent-text [--kelvin BIN] [--update]
 ```
 
 A seed drawn from the operating system is used unless `--seed` is given, and it is written into the result. The same seed gives the same job. `--dry` does everything up to starting the agent and prints the command that would run.
 
 `make` writes `job.json` beside the work folder. For a review job it holds the injected defects. `run` writes it only after the agent has ended.
+
+## The nightly plan and the scoreboard
+
+`cargo xtask bench-agent nightly` is one fixed plan: the four families with three seeds each, the `kelvin` arm only, one worker at a time. The total budget defaults to 20 USD (`--budget` changes it; `--budget 0` runs nothing). The default suite root is the suite's own default root with a `nightly` subfolder, so nightly runs never share a root with hand-run suites. The plan runs through the suite runner, so the suite's total cap and its resume from `run.json` files apply. Three runs in a row that fail the same way end the night, where a run counts only when it did not work as a run: a setup error (compared with its digits dropped, so seed-bearing paths compare equal), a grade error, a stop other than success, or an MCP server that failed to connect. A graded failure whose agent stopped with success and whose servers did not fail does not count and resets the streak; that is what the benchmark measures. `--dry` expands the plan, writes the lock file with the drawn seeds, and prints the first run's command without starting an agent.
+
+Seeds are fresh each night: they are drawn from the operating system when the night starts and written into the suite root's `plan.lock.json` and into the result file. A resumed night reuses the seeds in its lock file; a new night in a new root draws new ones.
+
+After the runs, `nightly` writes `docs/ax/runs/<date>.json`: the date, the Kelvin commit, the model, the arm, the budget and the spend, the seeds policy, and per family the seeds and one row per run (seed, pass, calls, shell calls, tool errors, cost). Against the median of the previous five nights per family, a pass-rate drop of 20 points or more, or a cost more than 50% above the median, appends one entry per family to `docs/progress/agent-regression.md`. No scheduler is created here; the command is run by whoever schedules it.
+
+`cargo xtask bench-agent scoreboard` writes the nightly section of `docs/ax/scoreboard.md` (between the `nightly scoreboard` markers) from `docs/ax/runs/*.json`: per family the last night, the last pass count, the median pass rate of the last five nights, and calls, shell calls, tool errors and cost for the last night, each row marked `unseen` (generated or sealed jobs) or `tuning set`. The bench-ax tables below keep their own markers and are untouched. `--check` fails when the file differs from the generated section; `cargo xtask agent-text` runs the same comparison.
+
+## The agent-text gate
+
+`cargo xtask agent-text` is a merge gate over the text an agent reads. Its collector in `xtask/src/agent_text.rs` is the one place that lists the sources: the instructions and tool descriptions and schemas the kelvin server itself serves, the `kelvin-ax` tool constants, the search documents, the skill text, `crates/plugins/kelvin.d.ts`, and, for text that no served value reaches (the attached tools and the hint sentences), the whole text of `crates/cli/src/surface.rs` and of the source files that hold the hint sentences, scanned as plain text. `xtask` may not depend on `crates/cli`, so the gate takes what `crates/cli` serves from the server itself: it spawns the kelvin binary in `mcp` mode, sends `initialize` then `tools/list`, and hashes the served tools (serialized with `serde_json`) plus the instructions from the initialize reply. By default it builds and runs the server with cargo (`cargo run -q -p kelvin-cli --bin kelvin -- mcp`, the cargo from `$CARGO`); `--kelvin BIN` uses a built binary instead. The child's `KELVIN_MCP_INSTRUCTIONS` and `KELVIN_MCP_TOOLS` are removed from its environment, and the server is spawned a second time with `KELVIN_MCP_TOOLS=legacy` so the deny list also covers the legacy surface. The worktree is found with `git rev-parse --show-toplevel`.
+
+The gate fails when any collected text contains a denied name from `xtask/checks/agent-text-deny.txt` (parts, nets, footprints, files and command strings of the bench-ax tasks and the frozen jobs, matched on token boundaries, case-insensitively), when the SHA-256 of the served `tools/list` bytes followed by the instructions bytes differs from `xtask/checks/agent-text-hash.txt`, when no line of `docs/ax/text-changes.md` names the pinned hash, or when a byte ceiling is crossed (the always-on sum of `tools/list` plus instructions over its pinned ceiling, or `tools/list` over its pinned ceiling). Every field of the pin file is required. The two pinned ceilings start at the pinned size plus 5%; A5 lowers the always-on ceiling to 7,000 B when it cuts the text to fit. To change served text on purpose: edit the text, run `cargo xtask agent-text --update`, and add a one-line reason naming the new hash to `docs/ax/text-changes.md`, all in the same commit.
 
 ## Families
 

@@ -29,7 +29,7 @@ find, summary and drc take mm or \"87.63mm\" (toMm(x) for a read). apply and que
 Limits: 5 s of script, 120 s in all. A result over 6 KB comes back with long lists cut.";
 
 pub const PLUGIN: &str = "Plugins: a folder with kelvin-plugin.toml and a JS or Python script. list; scaffold {id} writes a working plugin; test {id or dir, params} runs it on a copy and gives errors, the DRC change and a picture; run applies it (one undo step); reload. \
-Python has no sandbox, also in test. A project plugin that is Python or asks for files, the network or programs runs only after the user trusts it in its panel or with `kelvin plugin trust DIR`.";
+Python plugins run with the user's permissions and are not sandboxed, also in test. A project plugin that is Python or asks for files, the network or programs runs only after the user trusts it in its panel or with `kelvin plugin trust DIR`.";
 
 pub fn execute_schema() -> Value {
     json!({
@@ -374,7 +374,7 @@ mod tests {
         let refs: Vec<Value> = (0..40_000).map(|n| json!(format!("R{n}"))).collect();
         let result = json!({ "count": 40_000, "refs": refs });
         let bytes = result.to_string().len();
-        let ran = Outcome { result: Ok(Some(result)), logs: Default::default(), diff: Default::default(), revision: 0, parked: None, timing: Default::default(), outputs: Default::default() };
+        let ran = Outcome { result: Ok(Some(result)), logs: Default::default(), diff: Default::default(), revision: 0, parked: None, timing: Default::default(), outputs: Default::default(), reports: Vec::new() };
         let text = answer(&ran, false, Out { format: Format::Json, syntax: Syntax::Mcp }).unwrap();
         let reply: Value = serde_json::from_str(&text).unwrap();
         assert!(reply["result"].to_string().len() <= REPLY_RESULT_BYTES, "{text}");

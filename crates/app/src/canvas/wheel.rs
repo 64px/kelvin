@@ -85,6 +85,7 @@ pub struct Scroll {
     pub reverse_zoom: bool,
     pub reverse_pan_horizontal: bool,
     pub horizontal_pan: bool,
+    pub touchpad_pans: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -103,7 +104,7 @@ pub fn modifier_held(modifier: i32, mods: &rune::Mods) -> bool {
 }
 
 impl Scroll {
-    pub const MOUSE: Scroll = Scroll { zoom: ZoomController::Constant(0.005), zoom_speed: 1.0, middle_drag: DragAction::Pan, right_drag: DragAction::Pan, zoom_modifier: 0, pan_horizontal_modifier: CONTROL, reverse_zoom: false, reverse_pan_horizontal: false, horizontal_pan: false };
+    pub const MOUSE: Scroll = Scroll { zoom: ZoomController::Constant(0.005), zoom_speed: 1.0, middle_drag: DragAction::Pan, right_drag: DragAction::Pan, zoom_modifier: 0, pan_horizontal_modifier: CONTROL, reverse_zoom: false, reverse_pan_horizontal: false, horizontal_pan: false, touchpad_pans: false };
 
     pub fn gestures(&self, e: &WheelEvent) -> Vec<Gesture> {
         let mut gestures = Vec::new();
@@ -111,7 +112,7 @@ impl Scroll {
         let modifiers = held.iter().filter(|(down, _)| *down).count();
         let modifier = held.iter().find(|(down, _)| *down).map_or(0, |(_, code)| *code);
         let dy = f64::from(e.dy);
-        let touchpad = cfg!(target_os = "macos") && e.precise && self.zoom_modifier == 0;
+        let touchpad = cfg!(target_os = "macos") && e.precise && self.touchpad_pans && self.zoom_modifier == 0;
         if touchpad && modifiers == 0 {
             if e.dx != 0.0 || e.dy != 0.0 {
                 gestures.push(Gesture::Pan(f64::from(e.dx), dy));
@@ -155,7 +156,7 @@ mod tests {
         assert_eq!(mouse.gestures(&wheel(10.0, Mods { ctrl: true, ..Mods::default() })), [Gesture::Pan(10.0, 0.0)]);
         assert_eq!(mouse.gestures(&wheel(10.0, Mods { shift: true, ..Mods::default() })), [Gesture::Pan(0.0, 10.0)]);
         assert!(mouse.gestures(&wheel(10.0, Mods { shift: true, ctrl: true, ..Mods::default() })).is_empty(), "two modifiers belong to the tools");
-        let trackpad = Scroll { zoom: ZoomController::Constant(0.005), zoom_speed: 1.0, middle_drag: DragAction::Pan, right_drag: DragAction::Pan, zoom_modifier: CONTROL, pan_horizontal_modifier: SHIFT, reverse_zoom: true, reverse_pan_horizontal: true, horizontal_pan: true };
+        let trackpad = Scroll { zoom: ZoomController::Constant(0.005), zoom_speed: 1.0, middle_drag: DragAction::Pan, right_drag: DragAction::Pan, zoom_modifier: CONTROL, pan_horizontal_modifier: SHIFT, reverse_zoom: true, reverse_pan_horizontal: true, horizontal_pan: true, touchpad_pans: false };
         assert_eq!(trackpad.gestures(&wheel(10.0, Mods::default())), [Gesture::Pan(0.0, 10.0)]);
         assert_eq!(trackpad.gestures(&wheel(10.0, Mods { ctrl: true, ..Mods::default() })), [Gesture::Zoom(-30)]);
         assert_eq!(trackpad.gestures(&wheel(10.0, Mods { shift: true, ..Mods::default() })), [Gesture::Pan(-10.0, 0.0)]);
@@ -187,9 +188,17 @@ mod tests {
     fn a_precise_scroll_pans_and_command_scroll_zooms_on_macos_while_a_notched_wheel_keeps_the_scroll_settings() {
         let precise = |dx: f32, dy: f32, mods: Mods| WheelEvent::new(dx, dy).mods(mods).precise(true);
         let command = Mods { cmd: true, ..Mods::default() };
-        assert_eq!(Scroll::MOUSE.gestures(&precise(3.0, 10.0, Mods::default())), [Gesture::Pan(3.0, 10.0)]);
+        assert_eq!(Scroll { touchpad_pans: true, ..Scroll::MOUSE }.gestures(&precise(3.0, 10.0, Mods::default())), [Gesture::Pan(3.0, 10.0)]);
         assert_eq!(Scroll::MOUSE.gestures(&precise(0.0, 10.0, command)), [Gesture::Zoom(30)]);
         assert_eq!(Scroll::MOUSE.gestures(&wheel(10.0, Mods::default())), [Gesture::Zoom(30)]);
+    }
+
+    #[test]
+    fn a_precise_scroll_zooms_when_the_pan_switch_is_off() {
+        let precise = WheelEvent::new(0.0, 10.0).precise(true);
+        assert_eq!(Scroll { touchpad_pans: false, ..Scroll::MOUSE }.gestures(&precise), [Gesture::Zoom(30)], "10 points at 3 rotation per point, the hand value");
+        #[cfg(target_os = "macos")]
+        assert_eq!(Scroll { touchpad_pans: true, ..Scroll::MOUSE }.gestures(&precise), [Gesture::Pan(0.0, 10.0)]);
     }
 
 

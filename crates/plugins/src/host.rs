@@ -25,6 +25,8 @@ pub(crate) struct HostState {
     pub(crate) permissions: Permissions,
     pub(crate) selection: Vec<String>,
     pub(crate) marks: Vec<DraftMark>,
+    pub(crate) mark_reports: Vec<usize>,
+    pub(crate) reports: Vec<crate::run::Report>,
     pub(crate) callable: Vec<Plugin>,
     pub(crate) logs: LogSink,
     pub(crate) depth: u32,
@@ -48,6 +50,8 @@ impl HostState {
             permissions: script.permissions.clone(),
             selection: script.selection.clone(),
             marks: Vec::new(),
+            mark_reports: Vec::new(),
+            reports: Vec::new(),
             callable: script.callable.clone(),
             logs,
             depth: 0,
@@ -322,11 +326,13 @@ impl Host<'_> {
             }
             "mark" => {
                 self.state.marks.push(self.state.draft.mark());
+                self.state.mark_reports.push(self.state.reports.len());
                 Ok(json!(self.state.marks.len() - 1))
             }
             "release" => {
                 self.mark_index(parse(op, args)?)?;
                 self.state.marks.pop();
+                self.state.mark_reports.pop();
                 Ok(Value::Null)
             }
             "rewind" => {
@@ -334,6 +340,10 @@ impl Host<'_> {
                 let mark = self.state.marks[index];
                 self.engine.rewind_draft(&mut self.state.draft, mark);
                 self.state.marks.truncate(index);
+                if let Some(count) = self.state.mark_reports.get(index).copied() {
+                    self.state.reports.truncate(count);
+                }
+                self.state.mark_reports.truncate(index);
                 Ok(Value::Null)
             }
             other => Err(Failure::new("unknown operation", other, "the kelvin object has no such operation", "")),
@@ -442,6 +452,24 @@ impl Host<'_> {
         let touched = old.as_ref().and_then(|old| kelvin_engine::ax::touched_box(old, self.engine, &applied.diff));
         if apply.preview {
             self.engine.rewind_draft(&mut self.state.draft, mark);
+        }
+        if !apply.preview {
+            let mut cursor = 0;
+            for call in &calls {
+                if !crate::digest::reports(&call.command) {
+                    continue;
+                }
+                let hit = applied
+                    .output
+                    .iter()
+                    .enumerate()
+                    .skip(cursor)
+                    .find_map(|(index, output)| crate::digest::digest(&call.command, output).map(|(name, value)| (index, name, value, output.clone())));
+                if let Some((index, name, value, output)) = hit {
+                    cursor = index + 1;
+                    self.state.reports.push(crate::run::Report { command: name.to_string(), digest: value, output });
+                }
+            }
         }
         let mut value = serde_json::to_value(applied).expect("engine results serialize");
         if !warnings.is_empty() {

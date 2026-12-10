@@ -143,7 +143,7 @@ declare namespace kelvin {
    * Globs in ref, value and net (R*, U1?, /USB*). Returns every match unless limit is given.
    * kelvin.find({kind: "pad", net: "GND", fields: ["pad", "x", "y", "layers"]})
    */
-  function find(query?: { kind?: "part" | "symbol" | "pad" | "net" | "track" | "via" | "zone"; ref?: string; value?: string; net?: string; layer?: string; near?: Place; radius?: number; box?: [number, number, number, number]; fields?: string[]; limit?: number }): Row[] & { matches: number; showing?: string; parts?: Row[]; symbols?: Row[]; pads?: Row[]; nets?: Row[]; tracks?: Row[]; vias?: Row[]; zones?: Row[] };
+  function find(query?: { kind?: "part" | "symbol" | "pad" | "net" | "track" | "via" | "zone" | "shape"; ref?: string; value?: string; net?: string; layer?: string; near?: Place; radius?: number; box?: [number, number, number, number]; fields?: string[]; limit?: number }): Row[] & { matches: number; showing?: string; parts?: Row[]; symbols?: Row[]; pads?: Row[]; nets?: Row[]; tracks?: Row[]; vias?: Row[]; zones?: Row[]; shapes?: Row[] };
 
   /** Everything within radius mm (default 5) of a place, grouped by kind, nearest first. */
   function near(place: Place, options?: { radius?: number; limit?: number }): { near: string; radius_mm: number; [kind: string]: any };
@@ -223,6 +223,15 @@ declare namespace kelvin {
     /** The board outline from Edge.Cuts: polygons with their holes (cutouts). closed is false when the edges do not close. */
     function outline(): { closed: boolean; polygons: Polygon[] };
 
+    /**
+     * Replaces the board outline (the Edge.Cuts shapes on the board) with one rectangle or polygon in mm, in one undo step:
+     * {rect: [x1, y1, x2, y2]} or {points: [[x, y], ...]}, optional width in mm (default: the current Edge.Cuts width).
+     * Cutouts inside the new outline are deleted too, unless keep_cutouts: true keeps them. An outline that leaves a
+     * footprint courtyard outside is refused unless allow_cut: true. radius (rounded corners) is not supported yet.
+     * Example: kelvin.board.setOutline({rect: [100, 100, 130, 145]}) sets a 30 by 45 mm board outline on Edge.Cuts.
+     */
+    function setOutline(spec: { rect?: [number, number, number, number]; points?: [number, number][]; width?: number; radius?: number; keep_cutouts?: boolean; allow_cut?: boolean }): { outline_mm: [number, number, number, number]; size_mm: [number, number]; removed: number; deleted: string[]; added: string };
+
     /** For each point, the filled copper zones that cover it, one entry per net and layer. */
     function zonesAt(points: [number, number][]): { net: string; layer: string }[][];
 
@@ -234,6 +243,16 @@ declare namespace kelvin {
      * Along the board edge for net, or along the outline of the zone id.
      */
     function stitchPlan(options: { net?: string; zone?: string; spacing?: number; offset?: number; diameter?: number; drill?: number }): { places: [number, number, boolean][]; diameter: number; drill: number; offset: number; clearance: number };
+  }
+
+  namespace shape {
+    /**
+     * Replaces the corners of one polygon or line shape with points [[x, y], ...] in mm, keeping its layer, width and fill:
+     * the old shape is deleted and a new one added, so the id changes (id_changed: true in the reply).
+     * Rectangles and circles need no verb: kelvin.apply("item.set", ...) edits them by property, such as "Start X", "End Y" or "Radius".
+     * Example: kelvin.shape.setPoints(id, [[100, 100], [130, 100], [130, 145]]) moves a polygon's corners.
+     */
+    function setPoints(id: string, points: [number, number][]): { id: string; old_id: string; id_changed: true; layer: string; shape: string; width: number; filled: boolean };
   }
 
   const blender: {

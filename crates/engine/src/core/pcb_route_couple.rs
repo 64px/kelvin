@@ -107,7 +107,7 @@ fn coupled_share(board: &Board, kept: &[BoardChange], net: i32, partner: i32, re
     if total > 0.0 { coupled / total } else { 0.0 }
 }
 
-fn share_of(board: &Board, kept: &[BoardChange], nets: [i32; 2], pitch: i32) -> f64 {
+pub fn share_of(board: &Board, kept: &[BoardChange], nets: [i32; 2], pitch: i32) -> f64 {
     let reach = COUPLED_PITCHES * pitch;
     coupled_share(board, kept, nets[0], nets[1], reach).min(coupled_share(board, kept, nets[1], nets[0], reach))
 }
@@ -174,7 +174,7 @@ fn trunks(worlds: &mut Worlds, board: &Board, plan: &Plan, legs: &[PairLeg], sta
         let Ok(changes) = field_leg(worlds, board, plan, leg, stats) else { continue };
         if lands(&changes, &plan.connections[leg.p], &plan.connections[leg.n], leg) {
             done.extend([leg.p, leg.n]);
-            entries.push(Entry { of: vec![leg.p, leg.n], changes });
+            entries.push(Entry { of: vec![leg.p, leg.n], changes, narrowed: None });
         } else if worlds.kept.len() > before && worlds.forget(&changes).is_err() {
             break;
         }
@@ -233,7 +233,7 @@ impl Duet<'_> {
             let ahead = self.lay(worlds, first, &necks, laid, stats)?;
             stats.narrow = None;
             let why = match self.lay(worlds, second, &[], laid, stats) {
-                Ok(behind) => return Ok([Entry { of: vec![first], changes: ahead }, Entry { of: vec![second], changes: behind }]),
+                Ok(behind) => return Ok([Entry { of: vec![first], changes: ahead, narrowed: None }, Entry { of: vec![second], changes: behind, narrowed: None }]),
                 Err(why) => why,
             };
             let Some(neck) = stats.narrow.take() else { return Err(why) };
@@ -280,7 +280,7 @@ pub(super) fn route_group(worlds: &mut Worlds, board: &Board, plan: &Plan, layer
                 }),
                 None => duet.lay(worlds, index, &[], &entries, stats).map(|changes| {
                     done.push(index);
-                    entries.push(Entry { of: vec![index], changes });
+                    entries.push(Entry { of: vec![index], changes, narrowed: None });
                 }),
             };
             if let Err(why) = outcome {

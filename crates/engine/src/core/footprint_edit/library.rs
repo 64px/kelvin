@@ -337,6 +337,13 @@ fn retarget(footprint: &mut Footprint, nickname: &str, old_name: &str, new_name:
 }
 
 pub(super) fn make_room(commit: &mut Commit, nickname: &str, dir: &Path, name: &str, overwrite: bool, except: Option<DocId>) -> Result<(), CommandError> {
+    if let Some(doc) = except {
+        let entry = commit.design().library_footprint(doc);
+        let current = entry.on_disk.as_ref().map(|(file, _)| file.clone()).or_else(|| entry.target.in_library.then(|| entry.file()));
+        if current.is_some_and(|current| crate::same_file_on_disk(&file_in(dir, name), &current)) {
+            return Ok(());
+        }
+    }
     if !footprint_exists(commit.design(), nickname, dir, name) {
         return Ok(());
     }
@@ -371,7 +378,7 @@ fn save_as(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let mut footprint = commit.design().footprint(doc).clone();
     let id = footprint.uuid;
     commit.remove(doc, id)?;
-    make_room(commit, nickname, &dir, name, args.bool("overwrite"), None)?;
+    make_room(commit, nickname, &dir, name, args.bool("overwrite"), Some(doc))?;
     retarget(&mut footprint, nickname, &old.name, name);
     open_new(commit, nickname, &dir, name, footprint)?;
     Ok(())

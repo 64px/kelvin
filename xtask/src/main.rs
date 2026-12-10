@@ -5,6 +5,7 @@ mod alloc_count;
 static ALLOCATOR: alloc_count::Counting = alloc_count::Counting;
 mod action_audit;
 mod actions;
+mod agent_text;
 mod barcode;
 mod bench;
 mod bench_agent;
@@ -29,6 +30,7 @@ mod release_tests;
 mod test_bar;
 mod file_size;
 mod swallow;
+mod scenes;
 mod dead_pub;
 mod dup_fn;
 mod theme_scan;
@@ -101,6 +103,10 @@ mod idf;
 mod step;
 mod render3d;
 mod route_bench;
+mod router_bench;
+mod router_fixtures;
+mod router_vs_freerouting;
+mod router_review_pack;
 mod router;
 mod sim;
 mod specctra;
@@ -264,9 +270,11 @@ fn run() -> ExitCode {
         ["release-tests"] => release_tests::run(&[]),
         ["file-size"] => file_size::run(&[]),
         ["swallow"] => swallow::run(&[]),
+        ["scenes", rest @ ..] => scenes::run(rest),
         ["dead-pub"] => dead_pub::run(&[]),
         ["dup-fn"] => dup_fn::run(&[]),
         ["theme-check"] => theme_scan::run(&[]),
+        ["agent-text", rest @ ..] => agent_text::run(rest),
         ["package", rest @ ..] => package::run(rest),
         ["package-check", folder] => package::check(folder),
         ["kicad-cli-check"] => kicad_cli::check(),
@@ -291,8 +299,11 @@ fn run() -> ExitCode {
         ["render3d-compare-presets", rest @ ..] if rest.len() <= 1 => render3d::compare(render3d::Gate::Presets, rest.first().copied()),
         ["render3d-compare-quality", rest @ ..] if rest.len() <= 1 => render3d::compare(render3d::Gate::Quality, rest.first().copied()),
         ["render3d-bench", rest @ ..] if rest.len() <= 1 => render3d::bench(rest.first().copied()),
+        ["router-vs-freerouting", rest @ ..] => router_vs_freerouting::run(rest),
+        ["router-review-pack", rest @ ..] => router_review_pack::run(rest),
         ["route-oracle", rest @ ..] if rest.len() <= 2 => router::route_oracle(rest),
         ["route-bench", rest @ ..] => route_bench::run(rest),
+        ["router-fixtures", rest @ ..] => router_fixtures::run(rest),
         ["import-cadstar", rest @ ..] => import_cadstar_sch::run(rest),
         ["import-pads", rest @ ..] => import_pads_sch::run(rest),
         ["import-project-sch", rest @ ..] => import_project_sch::run(rest),

@@ -3,10 +3,6 @@ use super::super::open::Opening;
 use super::super::{State, View};
 use super::Target;
 
-fn schematic_symbol_selected(s: &State) -> bool {
-    s.selected.iter().any(|id| s.doc.components.iter().any(|component| component.symbols.iter().any(|symbol| symbol.id == *id)))
-}
-
 fn has_elements(s: &State) -> bool {
     match (s.ui.view, &s.sheets, s.engine.as_ref().and_then(|e| e.design().board.as_ref())) {
         (View::Schematic, Some(sheets), _) => !sheets.items.is_empty(),
@@ -81,7 +77,7 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         }
         Action::FinishInteractive if !super::super::tools::finishing_tool(s) => Some("Start a tool that draws several points first."),
         Action::RouteAutoroute if s.ui.view != View::Board => Some("The board editor routes."),
-        Action::RouteAutoroute if s.shown_selection().is_empty() => Some("Select pads, footprints, tracks or vias first."),
+        Action::RouteAutoroute if s.engine.as_ref().is_none_or(|engine| engine.routable_items(&s.shown_selection()).is_empty()) => Some("Select pads, footprints, tracks or vias first."),
         Action::RouteSettings | Action::RoutePairDimensions if s.ui.view != View::Board => Some("The board editor sets up the router."),
         Action::DrawArcPosture | Action::DrawWidthUp | Action::DrawWidthDown | Action::DrawDeleteLastPoint | Action::DrawCloseOutline | Action::DrawDimensionArrows if !super::super::tools::drawing_tool(s) => Some("Start a drawing tool first."),
         Action::DrawRuleArea if s.ui.view == View::Footprint && s.footprint_editor.open.is_none() => Some("Open a footprint first."),
@@ -178,7 +174,7 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         Action::DiffFootprint if s.selected_footprint().is_none() => Some("Select a footprint first."),
         Action::BoardEdit(super::super::tools::edit_keys::Edit::AutoplaceFields) if s.ui.view == View::Schematic && s.shown_selection().is_empty() && s.ui.pointer.is_none() => Some("Select a symbol, sheet or label first."),
         Action::Properties if s.shown_selection().is_empty() && s.ui.pointer.is_none() => Some("Select an item first."),
-        Action::DiffSymbol if !schematic_symbol_selected(s) => Some("Select a symbol first."),
+        Action::DiffSymbol if s.compared_symbol().is_none() => Some("Select a symbol first."),
         Action::SheetDeleteLastPoint | Action::SheetCloseOutline if !matches!(super::super::tools::sheet_drawing_kind(s), Some(super::super::tools::SheetDrawKind::RuleArea)) => Some("The rule area tool has points to delete and an outline to close."),
         Action::Command(id) => super::super::kicad_action::disabled(s, id),
         _ => None,

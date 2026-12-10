@@ -3,6 +3,10 @@ use super::*;
 pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("default", |_| {}),
     ("workspace-tabs", workspace::scenes::tabs),
+    ("project-menu", |s| {
+        workspace::scenes::tabs(s);
+        project_menu::toggle(s);
+    }),
     ("workspace-split", workspace::scenes::split_view),
     ("workspace-split-full", workspace::scenes::split_full),
     ("workspace-split-board", workspace::scenes::split_board),
@@ -1745,6 +1749,12 @@ Produce PCB")),
         }
     }),
     ("board-sketch-none", |s| s.set_view(View::Board)),
+    ("board-new", |s| s.set_view(View::Board)),
+    ("sheet-new", |s| s.set_view(View::Schematic)),
+    ("symbol-new", |s| s.show_symbol_editor()),
+    ("footprint-new", |s| s.show_footprint_editor()),
+    ("board-dense", |s| s.set_view(View::Board)),
+    ("project-long-name", |s| s.set_view(View::Board)),
     ("board-zone-fractured", |s| {
         s.set_view(View::Board);
         s.run(Action::ZoneFractured);

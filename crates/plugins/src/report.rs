@@ -201,15 +201,20 @@ pub fn reply(outcome: &Outcome) -> Value {
 fn reported(outcome: &Outcome, shown: fn(&Value, &mut Map<String, Value>)) -> Value {
     let mut out = Map::new();
     out.insert("ok".into(), json!(outcome.result.is_ok()));
-    match &outcome.result {
-        Ok(Some(value)) => shown(value, &mut out),
+    let returned = match &outcome.result {
+        Ok(Some(value)) => {
+            shown(value, &mut out);
+            Some(value.clone())
+        }
         Ok(None) => {
             out.insert("result".into(), Value::Null);
+            None
         }
         Err(failure) => {
             out.insert("failure".into(), serde_json::to_value(failure).expect("a failure serializes"));
+            None
         }
-    }
+    };
     if !outcome.logs.lines.is_empty() {
         out.insert("logs".into(), json!(outcome.logs.lines));
     }
@@ -218,6 +223,43 @@ fn reported(outcome: &Outcome, shown: fn(&Value, &mut Map<String, Value>)) -> Va
     }
     if !outcome.diff.is_empty() {
         out.insert("changes".into(), changes(&outcome.diff));
+    }
+    let left_entries = |report: &crate::run::Report| report.digest["left"].as_array().cloned().unwrap_or_default();
+    let undone: usize = outcome
+        .reports
+        .iter()
+        .map(|report| left_entries(report).len() + report.digest["left_more"].as_u64().unwrap_or(0) as usize)
+        .sum();
+    if undone > 0 {
+        let left: Vec<Value> = outcome
+            .reports
+            .iter()
+            .flat_map(|report| {
+                left_entries(report).into_iter().map(|entry| {
+                    let mut entry = entry.as_object().cloned().unwrap_or_default();
+                    entry.insert("command".to_string(), json!(report.command));
+                    Value::Object(entry)
+                })
+            })
+            .take(5)
+            .collect();
+        out.insert("left".into(), json!(left));
+        out.insert("left_undone".into(), json!(undone));
+    }
+    let reports: Vec<Value> = outcome
+        .reports
+        .iter()
+        .filter(|report| returned.as_ref() != Some(&report.output))
+        .map(|report| {
+            let mut row = json!({ "command": report.command });
+            if let Some(fields) = report.digest.as_object() {
+                row.as_object_mut().expect("a report row is an object").extend(fields.iter().map(|(key, value)| (key.clone(), value.clone())));
+            }
+            row
+        })
+        .collect();
+    if !reports.is_empty() {
+        out.insert("reports".into(), json!(reports));
     }
     if !outcome.outputs.changed.is_empty() {
         out.insert("changed".into(), json!(outcome.outputs.changed));
@@ -267,7 +309,7 @@ mod tests {
     use super::*;
 
     fn returned(value: Value) -> Outcome {
-        Outcome { result: Ok(Some(value)), logs: Default::default(), diff: Default::default(), revision: 0, parked: None, timing: Default::default(), outputs: Default::default() }
+        Outcome { result: Ok(Some(value)), logs: Default::default(), diff: Default::default(), revision: 0, parked: None, timing: Default::default(), outputs: Default::default(), reports: Vec::new() }
     }
 
     fn bytes_of(value: &Value) -> usize {

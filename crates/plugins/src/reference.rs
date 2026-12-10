@@ -278,7 +278,7 @@ mod tests {
                 }
             }
         }
-        wanted.retain(|name| name != "kelvin.board");
+        wanted.retain(|name| name != "kelvin.board" && name != "kelvin.shape");
         wanted.sort();
         let docs = docs();
         let mut named: Vec<String> = docs.iter().map(|doc| doc.name.clone()).filter(|name| name.starts_with("kelvin.")).collect();

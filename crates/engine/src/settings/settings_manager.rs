@@ -6,7 +6,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use super::color_settings::{create_builtin_color_settings, new_color_settings, split_footprint_theme, ColorSettingsFile, COLOR_BUILTIN_CLASSIC, COLOR_BUILTIN_DEFAULT};
-use super::common_settings::new_common_settings;
 use super::json_settings::SettingsLoc;
 
 pub const KICAD_CONFIG_DIR: &str = "kicad";
@@ -85,13 +84,12 @@ pub struct SettingsManager {
     pub settings_path: PathBuf,
     pub stock_colors_path: Option<PathBuf>,
     pub third_party_colors_path: Option<PathBuf>,
-    pub migrate_library_tables: bool,
     pub color_settings: BTreeMap<String, ColorSettingsFile>,
 }
 
 impl SettingsManager {
     pub fn new(settings_path: PathBuf) -> SettingsManager {
-        let mut manager = SettingsManager { settings_path, stock_colors_path: None, third_party_colors_path: None, migrate_library_tables: true, color_settings: BTreeMap::new() };
+        let mut manager = SettingsManager { settings_path, stock_colors_path: None, third_party_colors_path: None, color_settings: BTreeMap::new() };
         manager.register_builtin_color_settings();
         manager
     }
@@ -292,28 +290,9 @@ impl SettingsManager {
         });
         found
     }
-
-    pub fn migrate_from_previous_version(&self, source: &Path) -> io::Result<bool> {
-        if source.as_os_str().is_empty() {
-            return Ok(false);
-        }
-        copy_settings_tree(source, &self.settings_path, self.migrate_library_tables)?;
-
-        if !self.migrate_library_tables {
-            let mut common = new_common_settings();
-            let _ = common.load_from_file(Some(&self.settings_path));
-            if let Some(variables) = common.values.environment_vars.as_object_mut() {
-                for key in LIBRARY_VARIABLES {
-                    variables.remove(key);
-                }
-            }
-            common.save_to_file(Some(&self.settings_path), false);
-        }
-        Ok(true)
-    }
 }
 
-const LIBRARY_VARIABLES: [&str; 16] = [
+pub const LIBRARY_VARIABLES: [&str; 16] = [
     "KICAD6_SYMBOL_DIR",
     "KICAD6_3DMODEL_DIR",
     "KICAD6_FOOTPRINT_DIR",
@@ -332,28 +311,43 @@ const LIBRARY_VARIABLES: [&str; 16] = [
     "KICAD_SYMBOL_DIR",
 ];
 
-fn copy_settings_tree(source: &Path, destination: &Path, migrate_tables: bool) -> io::Result<()> {
-    fs::create_dir_all(destination)?;
-    for entry in fs::read_dir(source)?.filter_map(Result::ok) {
+#[derive(Debug, Default)]
+pub struct Migrated {
+    pub files: Vec<PathBuf>,
+    pub unreadable: Vec<(PathBuf, io::Error)>,
+}
+
+pub fn migrated_files(source: &Path) -> Migrated {
+    let mut migrated = Migrated::default();
+    traverse_migration(source, Path::new(""), &mut migrated);
+    migrated.files.sort();
+    migrated
+}
+
+fn traverse_migration(source: &Path, relative: &Path, migrated: &mut Migrated) {
+    let directory = source.join(relative);
+    let entries = match fs::read_dir(&directory) {
+        Ok(entries) => entries,
+        Err(error) => return migrated.unreadable.push((relative.to_path_buf(), error)),
+    };
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                migrated.unreadable.push((relative.to_path_buf(), error));
+                continue;
+            }
+        };
+        let name = entry.file_name();
         let path = entry.path();
-        let name = entry.file_name().to_string_lossy().into_owned();
         if path.is_dir() {
             if name == "colors" || name == "3d" {
-                copy_settings_tree(&path, &destination.join(&name), migrate_tables)?;
+                traverse_migration(source, &relative.join(&name), migrated);
             }
-            continue;
+        } else if name != "installed_packages.json" && path.extension().is_none_or(|extension| extension != "hotkeys") {
+            migrated.files.push(relative.join(name));
         }
-        let stem = path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
-        let extension = path.extension().map(|ext| ext.to_string_lossy().into_owned()).unwrap_or_default();
-        if !migrate_tables && (stem == "sym-lib-table" || stem == "fp-lib-table") {
-            continue;
-        }
-        if name == "installed_packages.json" || extension == "hotkeys" {
-            continue;
-        }
-        fs::copy(&path, destination.join(&name))?;
     }
-    Ok(())
 }
 
 #[cfg(test)]

@@ -34,11 +34,13 @@ pub mod radius {
     pub const MARK: f32 = 2.0;
     pub const CHECK: f32 = KEYCAP;
     pub const FULL: f32 = 1000.0;
+    pub const CHIP: f32 = 8.0;
+    pub const SEGMENTED: f32 = 9.0;
+    pub const SEGMENT: f32 = 7.0;
 }
 
 pub mod space {
     pub const EDGE: f32 = 12.0;
-    pub const TOOL_STRIP_TOP: f32 = EDGE + 46.0;
     pub const CONTROL: f32 = 36.0;
     pub const ROW_H: f32 = 28.0;
     pub const ROW_PAD: f32 = 8.0;
@@ -78,9 +80,6 @@ pub mod size {
     pub const STATUS_DOT: f32 = 8.0;
     pub const PANE_MARK: f32 = 2.0;
     pub const POPOVER_W: f32 = 460.0;
-    pub const TAB_W: f32 = 168.0;
-    pub const TAB_MIN_W: f32 = 112.0;
-    pub const TAB_CLOSE: f32 = 18.0;
     pub const DRAWER_H: f32 = 264.0;
     pub const DRAWER_W: f32 = 820.0;
     pub const TRANSCRIPT_H: f32 = 360.0;

@@ -8,14 +8,23 @@ use crate::shell::{State, View};
 fn open_on(s: &mut State, reference: &str) {
     s.set_view(View::Schematic);
     let found = {
-        let Some(schematic) = s.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref()) else { return };
-        let Some(sheets) = s.sheets.as_ref() else { return };
+        let Some(schematic) = s.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref()) else {
+            eprintln!("kelvin: scene set-up sim-model-dialog: no schematic is open");
+            return;
+        };
+        let Some(sheets) = s.sheets.as_ref() else {
+            eprintln!("kelvin: scene set-up sim-model-dialog: no sheet screen is loaded");
+            return;
+        };
         sheets.screen(schematic).items.iter().find_map(|item| match item {
             SchItem::Symbol(symbol) if symbol.fields.iter().any(|field| field.name == "Reference" && field.text.text == reference) => Some(symbol.uuid),
             _ => None,
         })
     };
-    let Some(id) = found else { return };
+    let Some(id) = found else {
+        eprintln!("kelvin: scene set-up sim-model-dialog: no symbol {reference} on the sheet");
+        return;
+    };
     s.set_selection(HashSet::from([id]));
     s.open_sim_model_dialog();
 }

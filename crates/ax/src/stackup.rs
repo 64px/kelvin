@@ -202,6 +202,11 @@ pub fn run(args: &[String]) -> Outcome {
         let stdout = options.preset.map(|preset| table(preset, &options.planes, options.gap.unwrap_or(DEFAULT_GAP))).unwrap_or_default();
         return Outcome { stdout, ..Outcome::default() };
     };
+    let writes = options.preset.is_some() || !options.targets.is_empty();
+    let _claim = match writes.then(|| crate::claim::take(board)).transpose() {
+        Ok(claim) => claim,
+        Err(message) => return failure(1, message),
+    };
     let mut engine = match Engine::open(board) {
         Ok(engine) => engine,
         Err(error) => return failure(3, format!("{}: {error}", board.display())),
@@ -229,21 +234,23 @@ pub fn run(args: &[String]) -> Outcome {
     for output in &reports {
         stdout.push_str(&impedance_report(output));
     }
-    if options.preset.is_some() {
-        let output = options.output.as_ref().unwrap_or(board);
-        if let Err(message) = crate::stitch::save(&mut engine, output) {
-            return failure(1, message);
-        }
-        stdout.push_str(&format!("\nSaved {}\n", output.display()));
-    }
+    let mut project_line = String::new();
     if !options.targets.is_empty() {
         match engine.save_project() {
-            Ok(Some(project)) => stdout.push_str(&format!("Saved {}\n", project.display())),
-            Ok(None) if engine.project.is_some() => stdout.push_str("The project already holds these profiles\n"),
+            Ok(Some(project)) => project_line = format!("Saved {}\n", project.display()),
+            Ok(None) if engine.project.is_some() => project_line = "The project already holds these profiles\n".to_string(),
             Ok(None) => return failure(1, "the board has no project file to hold the tuning profiles".to_string()),
             Err(error) => return failure(1, error.to_string()),
         }
     }
+    if options.preset.is_some() {
+        match crate::stitch::save(&mut engine, options.output.as_deref()) {
+            Ok(written) if written.is_empty() => stdout.push_str("\nThe board already holds this stackup\n"),
+            Ok(written) => written.iter().for_each(|path| stdout.push_str(&format!("\nSaved {}\n", path.display()))),
+            Err(message) => return failure(1, message),
+        }
+    }
+    stdout.push_str(&project_line);
     Outcome { stdout, ..Outcome::default() }
 }
 

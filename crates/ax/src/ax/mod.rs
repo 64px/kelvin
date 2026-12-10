@@ -11,7 +11,8 @@ pub(crate) mod tests;
 use std::path::Path;
 
 use kelvin_engine::ax::{self as facade, AxError, CheckArgs, DEFAULT_RADIUS_MM, Doc, Fault, Hint, Query, Report, ReviewArgs, SaveArgs, mm, sch_mm};
-use kelvin_engine::core::{Author, CREATE_PROJECT_CALL, Call, CommandError, Engine};
+use kelvin_engine::core::{Author, CREATE_PROJECT_CALL, Call, CommandError, Engine, project_op};
+use kelvin_engine::project::create::new_project_file;
 use kelvin_engine::sch::items::base64_encode;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -147,11 +148,45 @@ pub fn open(mut args: Value, syntax: Syntax) -> Result<(Engine, Reply), String> 
     if let Some(file) = design_file(Path::new(&args.path)) {
         args.path = file.to_string_lossy().into_owned();
     }
+    if !Path::new(&args.path).exists() {
+        return Err(out.error(&AxError::new(Fault::NotFound, Some(&args.path), format!("{} does not exist", args.path), "do {path, create: true} makes a new project there")));
+    }
     let engine = Engine::open(Path::new(&args.path))
         .map_err(|error| out.error(&AxError::new(Fault::Refused, Some(&args.path), error.to_string(), "pass the path of a .kicad_pro, .kicad_sch or .kicad_pcb file")))?;
     let ax = engine.ax();
     ax.prepare_check();
     let summary = ax.summary();
+    let text = out.text(&summary, &[]);
+    Ok((engine, Reply::text(text)))
+}
+
+pub fn create_project(mut args: Value, syntax: Syntax) -> Result<(Engine, Reply), String> {
+    let format = format_of(&mut args).map_err(|error| Out { format: Format::Toon, syntax }.error(&error))?;
+    let out = Out { format, syntax };
+    let args: OpenArgs = parse("open", args).map_err(|error| out.error(&error))?;
+    let chosen = Path::new(&args.path);
+    let create_folder = match chosen.extension() {
+        None => true,
+        Some(extension) if extension == "kicad_pro" => false,
+        Some(_) => {
+            return Err(out.error(&AxError::argument("path", format!("{} is not a .kicad_pro path or a name with no extension", args.path), "pass a .kicad_pro path, or a new folder name with no extension, with create: true")));
+        }
+    };
+    let project_file = new_project_file(chosen, create_folder);
+    let files: Vec<std::path::PathBuf> = ["kicad_pro", "kicad_sch", "kicad_pcb"].into_iter().map(|extension| project_file.with_extension(extension)).collect();
+    let existing: Vec<String> = files.iter().filter(|file| file.exists()).map(|file| file.file_name().map_or_else(|| file.to_string_lossy().into_owned(), |name| name.to_string_lossy().into_owned())).collect();
+    if !existing.is_empty() {
+        return Err(out.error(&AxError::new(Fault::Refused, Some(&args.path), format!("{} already exists", existing.join(", ")), "open it without create")));
+    }
+    let made = project_op("project.new", &json!({ "path": args.path, "create_folder": create_folder }))
+        .map_err(|error| out.error(&AxError::new(Fault::Refused, Some(&args.path), error.to_string(), "check that the folder can be written")))?;
+    let project = made["project"].as_str().map(Path::new).unwrap_or(&project_file);
+    let engine = Engine::open(project)
+        .map_err(|error| out.error(&AxError::new(Fault::Refused, Some(&args.path), error.to_string(), "pass the path of a .kicad_pro, .kicad_sch or .kicad_pcb file")))?;
+    let ax = engine.ax();
+    ax.prepare_check();
+    let mut summary = ax.summary();
+    summary.created = files.iter().map(|file| file.file_name().map_or_else(|| file.to_string_lossy().into_owned(), |name| name.to_string_lossy().into_owned())).collect();
     let text = out.text(&summary, &[]);
     Ok((engine, Reply::text(text)))
 }
@@ -499,12 +534,30 @@ fn older_schematic_format(engine: &Engine) -> Option<i32> {
     (version < kelvin_engine::sch::SEXPR_SCHEMATIC_FILE_VERSION).then_some(version)
 }
 
+fn read_again(engine: &Engine, changed: &[std::path::PathBuf]) -> String {
+    let design = engine.project.as_ref().map(|project| &project.path).or_else(|| changed.first());
+    let design = design.map(|file| file.display().to_string()).unwrap_or_default();
+    format!("open {design} with discard: true to read the files from disk again, then repeat the change")
+}
+
 fn save(engine: &mut Engine, args: Value, out: Out) -> Result<Reply, AxError> {
     if let Some(checked) = parse::<SaveArgs>("save", args)?.checked {
-        engine.checked_save_holds(&checked).map_err(|why| AxError::new(Fault::Refused, None, format!("nothing was written: {why}"), "save again, which checks what is there now"))?;
+        engine.checked_save_holds(&checked).map_err(|why| {
+            let changed = engine.disk_changes();
+            let next = if changed.is_empty() { "save again, which checks what is there now".to_owned() } else { read_again(engine, &changed) };
+            AxError::new(Fault::Refused, None, format!("nothing was written: {why}"), next)
+        })?;
     }
     let older = older_schematic_format(engine);
-    let written = engine.save().map_err(|error| AxError::new(Fault::Refused, None, error.to_string(), "the files written before the error stay written; fix the cause and save again"))?;
+    let written = match engine.save() {
+        Ok(written) => written,
+        Err(error) => {
+            return Err(match error.changed_on_disk() {
+                Some(changed) => AxError::new(Fault::Refused, None, format!("nothing was written: {error}"), read_again(engine, changed)),
+                None => AxError::new(Fault::Refused, None, error.to_string(), "the files written before the error stay written; fix the cause and save again"),
+            });
+        }
+    };
     let upgraded = older.filter(|_| written.iter().any(|path| path.extension().is_some_and(|ext| ext == "kicad_sch"))).map(|version| {
         format!("the schematic was in the older file format {version}; as in KiCad 10, a changed schematic writes every sheet in format {}", kelvin_engine::sch::SEXPR_SCHEMATIC_FILE_VERSION)
     });
