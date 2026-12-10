@@ -66,19 +66,19 @@ const FIELDS: &[FieldSpec] = &[
 const CHOICES: &[ChoiceSpec] = &[
     ChoiceSpec {
         label: "Overvoltage category:",
-        tip: "OVC I: Equipment with no direct connection to mains supply\n\nOVC II: Energy-consuming equipment to be supplied from the fixed installation. (eg: appliances, portable tools, household loads). OVCIII applies if there are reliability and availability requirements\n\nOVC III :  Equipment in fixed installations with reliability and availability requirements. (eg: electrical switches, equipment for industrial use)\n\nOVC IV: Equipment at the origin of the installation (eg: electricity meters, primary overcurrent protection devices)",
+        tip: "OVC I: Equipment with no direct connection to mains supply\n\nOVC II: Energy-consuming equipment to be supplied from the fixed installation. (e.g. appliances, portable tools, household loads). OVC III applies if there are reliability and availability requirements\n\nOVC III: Equipment in fixed installations with reliability and availability requirements. (e.g. electrical switches, equipment for industrial use)\n\nOVC IV: Equipment at the origin of the installation (e.g. electricity meters, primary overcurrent protection devices)",
         options: &["OVC I", "OVC II", "OVC III", "OVC IV"],
         default: 0,
     },
     ChoiceSpec {
         label: "Type of insulation:",
-        tip: "Functional: insulation is necessary only for the functioning of the equipment\n\nBasic: Insulation of hazardous-live parts.\n\nReinforced: Single insulation that provides a degree of protection equivalent to a double insulation. ( which is two separate basic insulations, in case one of them fails  ).",
+        tip: "Functional: insulation is necessary only for the functioning of the equipment\n\nBasic: Insulation of hazardous-live parts.\n\nReinforced: Single insulation that provides a degree of protection equivalent to a double insulation. (which is two separate basic insulations, in case one of them fails).",
         options: &["Functional", "Basic", "Reinforced"],
         default: 0,
     },
     ChoiceSpec {
         label: "Pollution Degree:",
-        tip: "PD1: No pollution or only dry, non-conductive pollution occurs\n\nPD2: Only non-conductive pollution occurs . Condensation may occur.\n\nPD3: Conductive pollution occurs, or non-conductive pollution occurs which becomes conductive due to expected condensation.\n\nPD4: Continuous conductivity occurs due to conductive dust, rain, ...",
+        tip: "PD1: No pollution or only dry, non-conductive pollution occurs\n\nPD2: Only non-conductive pollution occurs . Condensation may occur.\n\nPD3: Conductive pollution occurs, or non-conductive pollution occurs which becomes conductive due to expected condensation.\n\nPD4: Continuous conductivity occurs due to conductive dust or rain.",
         options: &["PD1", "PD2", "PD3", "PD4"],
         default: 0,
     },
@@ -88,7 +88,7 @@ const CHOICES: &[ChoiceSpec] = &[
         options: &["I", "II", "IIIa", "IIIb"],
         default: 0,
     },
-    ChoiceSpec { label: "PCB material:", tip: "Printed wiring material can benefit of a creepage distance reduction for RMS voltages lower than 1000V", options: &["Off", "On"], default: 0 },
+    ChoiceSpec { label: "PCB material:", tip: "Printed wiring material can benefit from a creepage distance reduction for RMS voltages lower than 1000 V.", options: &["Off", "On"], default: 0 },
 ];
 
 const ROWS: &[&[Row]] = &[
@@ -122,7 +122,7 @@ fn strict(form: &Form, field: usize) -> Option<f64> {
 fn show(form: &mut Form, field: usize, value: Option<f64>, scale: f64) {
     match value.filter(|v| *v >= 0.0) {
         Some(v) => form.set_text(field, g(v * scale)),
-        None => form.set_text(field, "Error"),
+        None => form.set_text(field, "Could not calculate. Check the inputs and try again."),
     }
 }
 
@@ -138,7 +138,7 @@ fn distances(form: &mut Form, engine: &Engine) {
     let values = [RMS, TRANSIENT, PEAK, ALTITUDE].map(|field| strict(form, field));
     let [Some(rms), Some(transient), Some(peak), Some(altitude)] = values else {
         for field in [GROOVE, CREEPAGE, CLEARANCE] {
-            form.set_text(field, "Error");
+            form.set_text(field, "Could not calculate. Fill in every input and try again.");
         }
         return;
     };
