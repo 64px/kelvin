@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use kelvin_engine::core::Call;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::sch::screen::SchItem;
-use rune::{Cursor, El, ScrollSpec, col, el, row, spacer, text};
+use rune::{Cursor, El, Key, ScrollSpec, col, el, row, spacer, text};
 use serde_json::{Value, json};
 
 use super::State;
@@ -20,6 +20,7 @@ pub struct Entry {
     pub id: Kiid,
     pub text: String,
     pub shape: String,
+    pub side: String,
 }
 
 pub struct Pair {
@@ -62,6 +63,7 @@ fn entries(reply: &Value, key: &str) -> Vec<Entry> {
                 id: Kiid::parse(entry["id"].as_str()?)?,
                 text: entry["text"].as_str().unwrap_or_default().to_owned(),
                 shape: entry["shape"].as_str().unwrap_or("input").to_owned(),
+                side: String::new(),
             })
         })
         .collect()
@@ -84,7 +86,7 @@ fn load(s: &State, sheet: Kiid, broken: &[(Kiid, Kiid)]) -> Option<Page> {
         let (Some(label), Some(pin)) = (pair["label"].as_str().and_then(Kiid::parse), pair["pin"].as_str().and_then(Kiid::parse)) else { continue };
         let text = pair["text"].as_str().unwrap_or_default().to_owned();
         let shape = pair["shape"].as_str().unwrap_or("input").to_owned();
-        let pair = Pair { label: Entry { id: label, text: text.clone(), shape: shape.clone() }, pin: Entry { id: pin, text, shape } };
+        let pair = Pair { label: Entry { id: label, text: text.clone(), shape: shape.clone(), side: String::new() }, pin: Entry { id: pin, text, shape, side: String::new() } };
         if broken.contains(&(label, pin)) {
             labels.push(pair.label);
             pins.push(pair.pin);
@@ -92,6 +94,28 @@ fn load(s: &State, sheet: Kiid, broken: &[(Kiid, Kiid)]) -> Option<Page> {
         } else {
             matched.push(pair);
         }
+    }
+    let side_of = |id: Kiid| {
+        let item = design.screen(doc).items.iter().find_map(|item| match item {
+            SchItem::Sheet(found) if found.uuid == sheet => found.pins.iter().find(|pin| pin.uuid == id).map(|pin| pin.side),
+            _ => None,
+        });
+        match item {
+            Some(kelvin_engine::sch::sheet::SheetSide::Left) => "Left",
+            Some(kelvin_engine::sch::sheet::SheetSide::Right) => "Right",
+            Some(kelvin_engine::sch::sheet::SheetSide::Top) => "Top",
+            Some(kelvin_engine::sch::sheet::SheetSide::Bottom) => "Bottom",
+            None => "",
+        }
+        .to_owned()
+    };
+    let mut pins = pins;
+    for pin in &mut pins {
+        pin.side = side_of(pin.id);
+    }
+    let mut matched = matched;
+    for pair in &mut matched {
+        pair.pin.side = side_of(pair.pin.id);
     }
     Some(Page { sheet, name, file, matched, broken: kept, labels, pins, labels_on: BTreeSet::new(), pins_on: BTreeSet::new(), pairs_on: BTreeSet::new() })
 }
@@ -280,38 +304,37 @@ fn button(s: &State, key: &'static str, label: &'static str, enabled: bool, chan
     if enabled { button.on_press(move |s: &mut State| apply(s, change)) } else { button }
 }
 
-fn pair_list(s: &State, pairs: &[Pair], on: &BTreeSet<usize>) -> El {
-    let c = &s.theme.c;
-    let rows = pairs.iter().enumerate().map(|(i, pair)| {
-        let lit = on.contains(&i);
-        row()
-            .key(format!("sheet-sync-pair-{i}"))
-            .h(space::ROW_H)
-            .px(8.0)
-            .gap(8.0)
-            .items_center()
-            .radius(radius::ROW)
-            .motion(motion::FAST)
-            .cursor(Cursor::Pointer)
-            .role("checkbox")
-            .checked(lit)
-            .label(pair.label.text.clone())
-            .fill(if lit { c.accent_wash } else { rune::Color::TRANSPARENT })
-            .hover(c.hover).press(c.pressed)
-            .on_press(move |s: &mut State| toggle_pair(s, i))
-            .child(el().grow(1.0).min_w(0.0).child(text(pair.label.text.clone()).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate()))
-            .child(text(pair.label.shape.replace('_', " ")).font(ty::LABEL).color(c.ink_muted))
-    });
-    let empty = pairs.is_empty().then(|| text("None").font(ty::LABEL).color(c.ink_muted));
-    col().grow(1.0).min_w(0.0).gap(4.0).child(text("Matching sheet pins and hierarchical labels".to_owned()).font(ty::LABEL_STRONG).color(c.ink)).child(col().h(96.0).scroll(ScrollSpec { stick_bottom: false }).gap(2.0).children(rows).children(empty))
+const COL_PIN: f32 = 110.0;
+const COL_LABEL: f32 = 150.0;
+const COL_STATE: f32 = 120.0;
+
+#[derive(Clone, Copy)]
+enum SyncRow {
+    Matched(usize),
+    Label(usize),
+    Pin(usize),
 }
 
-fn list(s: &State, title: &str, entries: &[Entry], on: &BTreeSet<usize>, labels: bool) -> El {
+fn sync_table(s: &State, page: &Page) -> El {
     let c = &s.theme.c;
-    let rows = entries.iter().enumerate().map(|(i, entry)| {
-        let lit = on.contains(&i);
+    let shape_words = |shape: &str| shape.replace('_', " ");
+    let rows: Vec<(SyncRow, String, String, String, String, bool)> = page
+        .matched
+        .iter()
+        .enumerate()
+        .map(|(i, pair)| (SyncRow::Matched(i), pair.label.text.clone(), pair.pin.side.clone(), shape_words(&pair.label.shape), "Matched".to_owned(), page.pairs_on.contains(&i)))
+        .chain(page.labels.iter().enumerate().map(|(i, entry)| (SyncRow::Label(i), entry.text.clone(), "\u{2014}".to_owned(), shape_words(&entry.shape), "Label only".to_owned(), page.labels_on.contains(&i))))
+        .chain(page.pins.iter().enumerate().map(|(i, entry)| (SyncRow::Pin(i), entry.text.clone(), entry.side.clone(), "\u{2014}".to_owned(), "Pin only".to_owned(), page.pins_on.contains(&i))))
+        .collect();
+    let header = row().key("sheet-sync-head").h(24.0).px(8.0).gap(8.0).items_center()
+        .child(el().grow(1.0).min_w(0.0).child(text("Name").font(ty::LABEL_STRONG).color(c.ink_muted)))
+        .child(el().w(COL_PIN).child(text("Pin side").font(ty::LABEL_STRONG).color(c.ink_muted)))
+        .child(el().w(COL_LABEL).child(text("Label side").font(ty::LABEL_STRONG).color(c.ink_muted)))
+        .child(el().w(COL_STATE).child(text("State").font(ty::LABEL_STRONG).color(c.ink_muted)));
+    let body = rows.iter().enumerate().map(|(i, (kind, name, pin_side, label_side, state, lit))| {
+        let (kind, lit) = (*kind, *lit);
         row()
-            .key(format!("sheet-sync-{}-{i}", if labels { "label" } else { "pin" }))
+            .key(format!("sheet-sync-row-{i}"))
             .h(space::ROW_H)
             .px(8.0)
             .gap(8.0)
@@ -321,15 +344,23 @@ fn list(s: &State, title: &str, entries: &[Entry], on: &BTreeSet<usize>, labels:
             .cursor(Cursor::Pointer)
             .role("checkbox")
             .checked(lit)
-            .label(entry.text.clone())
+            .label(name.clone())
             .fill(if lit { c.accent_wash } else { rune::Color::TRANSPARENT })
             .hover(c.hover).press(c.pressed)
-            .on_press(move |s: &mut State| if labels { toggle_label(s, i) } else { toggle_pin(s, i) })
-            .child(el().grow(1.0).min_w(0.0).child(text(entry.text.clone()).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate()))
-            .child(text(entry.shape.replace('_', " ")).font(ty::LABEL).color(c.ink_muted))
+            .on_press(move |s: &mut State| match kind {
+                SyncRow::Matched(k) => toggle_pair(s, k),
+                SyncRow::Label(k) => toggle_label(s, k),
+                SyncRow::Pin(k) => toggle_pin(s, k),
+            })
+            .child(el().grow(1.0).min_w(0.0).child(text(name.clone()).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate()))
+            .child(el().w(COL_PIN).child(text(pin_side.clone()).font(ty::LABEL).color(c.ink_muted)))
+            .child(el().w(COL_LABEL).child(text(label_side.clone()).font(ty::LABEL).color(c.ink_muted)))
+            .child(el().w(COL_STATE).child(text(state.clone()).font(ty::LABEL).color(c.ink_muted)))
     });
-    let empty = entries.is_empty().then(|| text("None").font(ty::LABEL).color(c.ink_muted));
-    col().grow(1.0).min_w(0.0).gap(4.0).child(text(title.to_owned()).font(ty::LABEL_STRONG).color(c.ink)).child(col().h(132.0).scroll(ScrollSpec { stick_bottom: false }).gap(2.0).children(rows).children(empty))
+    let empty = rows.is_empty().then(|| row().px(8.0).py(8.0).child(text("No sheet pins or hierarchical labels on this sheet.".to_owned()).font(ty::LABEL).color(c.ink_muted)));
+    col().key("sheet-sync-table").w_full().gap(2.0)
+        .child(header)
+        .child(col().h(216.0).scroll(ScrollSpec { stick_bottom: false }).gap(2.0).children(body).children(empty))
 }
 
 pub fn view(s: &State, window_h: f32) -> Option<El> {
@@ -368,34 +399,41 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
         .shadow(24.0, 64.0, c.shadow)
         .role("dialog")
         .label(title)
-        .child(col().px(8.0).py(4.0).gap(2.0).child(text(title).font(ty::LABEL_STRONG).color(c.ink)).child(text("Changes made in this dialog occur immediately, use Undo in each affected document to undo them.").font(ty::LABEL).color(c.ink_muted).wrap()))
+        .focusable(true)
+        .on_key(|s: &mut State, ev: &rune::KeyEvent, _| {
+            if ev.key == Key::Escape {
+                close(s);
+                true
+            } else {
+                false
+            }
+        })
+        .child(col().px(8.0).py(4.0).gap(2.0).child(text(title).font(ty::LABEL_STRONG).color(c.ink)))
         .children((dialog.pages.len() > 1).then(|| row().gap(6.0).px(8.0).children(tabs)))
         .child(row().px(8.0).child(text(summary).font(ty::LABEL).color(c.ink_muted)))
+        .child(row().px(8.0).child(sync_table(s, page)))
         .child(
             row()
                 .px(8.0)
                 .gap(12.0)
-                .child(list(s, "Hierarchical labels without a sheet pin", &page.labels, &page.labels_on, true))
-                .child(list(s, "Sheet pins without a hierarchical label", &page.pins, &page.pins_on, false)),
+                .child(col().gap(2.0).child(text("Sheet pins").font(ty::LABEL_STRONG).color(c.ink_muted)).child(row().gap(6.0).child(button(s, "sheet-sync-add-pins", "Add Sheet Pins", labels_chosen, Change::AddSheetPins)).child(button(s, "sheet-sync-delete-pins", "Delete Sheet Pins", pins_chosen, Change::DeletePins))))
+                .child(col().gap(2.0).child(text("Hierarchical labels").font(ty::LABEL_STRONG).color(c.ink_muted)).child(row().gap(6.0).child(button(s, "sheet-sync-add-labels", "Add Hierarchical Labels", pins_chosen, Change::AddLabels)).child(button(s, "sheet-sync-delete-labels", "Delete Hierarchical Labels", labels_chosen, Change::DeleteLabels))))
+                .child(spacer())
+                .child(button(s, "sheet-sync-break-pairs", "Break association", pairs_chosen, Change::BreakPairs)),
         )
         .child(
             row()
                 .px(8.0)
                 .gap(6.0)
-                .child(button(s, "sheet-sync-add-pins", "Add Sheet Pins", labels_chosen, Change::AddSheetPins))
-                .child(button(s, "sheet-sync-delete-labels", "Delete Hierarchical Labels", labels_chosen, Change::DeleteLabels))
-                .child(spacer())
-                .child(button(s, "sheet-sync-add-labels", "Add Hierarchical Labels", pins_chosen, Change::AddLabels))
-                .child(button(s, "sheet-sync-delete-pins", "Delete Sheet Pins", pins_chosen, Change::DeletePins)),
+                .child(button(s, "sheet-sync-label-template", "Copy label name to pin", labels_chosen && pins_chosen, Change::UseLabelAsTemplate))
+                .child(button(s, "sheet-sync-pin-template", "Copy pin name to label", labels_chosen && pins_chosen, Change::UsePinAsTemplate)),
         )
-        .child(row().px(8.0).gap(6.0).items_end().child(pair_list(s, &page.matched, &page.pairs_on)).child(button(s, "sheet-sync-break-pairs", "Break association", pairs_chosen, Change::BreakPairs)))
         .child(
             row()
                 .px(8.0)
                 .gap(6.0)
-                .child(button(s, "sheet-sync-label-template", "Use label as template", labels_chosen && pins_chosen, Change::UseLabelAsTemplate))
-                .child(button(s, "sheet-sync-pin-template", "Use pin as template", labels_chosen && pins_chosen, Change::UsePinAsTemplate))
-                .child(spacer())
+                .items_center()
+                .child(text("Changes apply at once. Undo in the sheet undoes them.").font(ty::LABEL).color(c.ink_muted).grow(1.0))
                 .child(
                     row()
                         .key("sheet-sync-close")
