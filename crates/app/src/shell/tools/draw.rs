@@ -589,7 +589,8 @@ fn click(s: &mut State, double: bool) {
             EdaUnits::Mils => "mils",
             _ => "mm",
         };
-        commit(s, json!({ "at": at_json(end), "units": units }));
+        let at = draw_table::fitted_at(s, kind, end);
+        commit(s, json!({ "at": at_json(at), "units": units }));
         s.tools.active = None;
         return;
     }

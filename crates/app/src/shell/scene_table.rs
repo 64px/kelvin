@@ -613,6 +613,7 @@ Produce PCB")),
             s.take_connected();
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
+        s.ui.toasts.clear();
         tools::courtyard_scene(s);
     }),
     ("move-track-ratsnest", |s| {

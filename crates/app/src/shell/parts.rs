@@ -15,6 +15,6 @@ pub fn header_bar(c: &Colors, title: El, trailing: El) -> El {
 }
 
 pub fn field_row(label: El, control: El, tall: bool) -> El {
-    let line = row().gap(12.0);
+    let line = row().gap(16.0);
     if tall { line.items_start() } else { line.items_center() }.child(label).child(control)
 }

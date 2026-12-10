@@ -7,7 +7,7 @@ use kelvin_engine::pcb::item::Drawing;
 use rune::{Color, Cursor, El, col, el, row, text};
 use serde_json::{Value, json};
 
-use super::form::{DIALOG_LABEL_W, FIELD_H, Form, Input, Outcome, text_field};
+use super::form::{DIALOG_LABEL_W, FIELD_H, Form, Input, Outcome, dialog_label_w, text_field};
 use super::hotkeys::button;
 use super::super::State;
 use super::super::model::{Units, field_length};
@@ -194,7 +194,14 @@ pub fn summary(form: &Form) -> String {
         Units::Inch => "in",
     };
     let after = if form.values().get("placement").and_then(Value::as_str) == Some("position") {
-        format!("They land at X {} {unit}, Y {} {unit}.", text_of(form, "x").trim(), text_of(form, "y").trim())
+        let base = format!("They land at X {} {unit}, Y {} {unit}.", text_of(form, "x").trim(), text_of(form, "y").trim());
+        match (draft.native, scale_of(form), form.values().get("x").and_then(Value::as_i64), form.values().get("y").and_then(Value::as_i64)) {
+            (Some((width, height)), Some(scale), Some(x), Some(y)) => {
+                let at = |nm: f64| trim(&field_length(nm.round() as i64, units));
+                format!("{base} Bounding box {} to {} {unit} by {} to {} {unit}.", at(x as f64), at(x as f64 + width * scale), at(y as f64), at(y as f64 + height * scale), unit)
+            }
+            _ => base,
+        }
     } else if sheet {
         "They land at the last point of the pointer on the sheet.".to_owned()
     } else {
@@ -359,6 +366,7 @@ pub fn file_row(form: &Form, index: usize, t: &crate::theme::Theme) -> Option<El
             .children(field.def.required.then(|| text("required").font(ty::LABEL).color(c.ink_muted)));
         return Some(col().key("field-file").gap(crate::theme::step::S1H).w_full().child(head).child(body));
     }
-    let label = row().w(DIALOG_LABEL_W).h(FIELD_H).items_center().help(field.def.description).child(text(field.label.clone()).font(ty::LABEL).color(c.ink).w_full().wrap());
+    let label_w = form.dialog.map_or(DIALOG_LABEL_W, |dialog| dialog_label_w(dialog, form));
+    let label = row().w(label_w).h(FIELD_H).items_center().help(field.def.description).child(text(field.label.clone()).font(ty::LABEL).color(c.ink).w_full().wrap());
     Some(col().key("field-file").w_full().child(row().gap(12.0).items_start().child(label).child(body)))
 }

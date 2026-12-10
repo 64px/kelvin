@@ -32,7 +32,7 @@ pub static IMAGE_PROPERTIES: Dialog = Dialog {
     key: title_key,
     check: no_check,
     apply: "OK",
-    buttons: &[Button { label: "Convert to Greyscale", press: convert_to_greyscale }],
+    buttons: &[Button { label: "Convert to Greyscale", press: convert_to_greyscale }, Button { label: "Set minimum size", press: set_minimum_size }],
     default: None,
     modeless: false,
     selection: true,
@@ -50,6 +50,38 @@ fn args(values: &Values, form: &Form) -> Values {
         args.insert("ids".into(), json!([id]));
     }
     args
+}
+
+fn image_pixels(s: &State, id: Kiid) -> Option<(u32, u32)> {
+    let engine = s.engine.as_ref()?;
+    let design = engine.design();
+    let header = |data: &str| base64_decode(data).and_then(|bytes| PngHeader::read(&bytes));
+    design
+        .schematic()
+        .screens
+        .iter()
+        .flat_map(|loaded| loaded.screen.items.iter())
+        .find_map(|item| match item {
+            SchItem::Bitmap(bitmap) if bitmap.uuid == id => header(&bitmap.data),
+            _ => None,
+        })
+        .or_else(|| {
+            design.pcb().drawings.iter().find_map(|drawing| match drawing {
+                Drawing::ReferenceImage(image) if image.uuid == id => header(&image.data),
+                _ => None,
+            })
+        })
+        .map(|header| (header.width, header.height))
+}
+
+fn set_minimum_size(s: &mut State) {
+    let Some(id) = s.palette.form.as_ref().and_then(|form| form.ids.first().and_then(|id| Kiid::parse(id))) else { return };
+    let Some((width, height)) = image_pixels(s, id) else { return };
+    let scale = 15.0 / f64::from(width.min(height)).max(1.0);
+    if let Some(form) = s.palette.form.as_mut() {
+        form.fill_number("scale", scale);
+    }
+    crate::shell::palette::form::check(s);
 }
 
 fn convert_to_greyscale(s: &mut State) {

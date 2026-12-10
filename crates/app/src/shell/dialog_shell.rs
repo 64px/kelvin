@@ -181,7 +181,7 @@ fn foot(s: &State, footer: Footer, width: f32, layer: &mut Vec<El>) -> El {
             chrome::button(k, action.key, &action.label, Weight::Secondary).h(space::BUTTON_H).on_press_tx(move |s: &mut State, tx| press(s, tx))
         }))
     };
-    let cancel = cancel.map(|(label, press)| chrome::button(k, "dialog-cancel", label, Weight::Secondary).h(space::BUTTON_H).on_press(press));
+    let cancel = cancel.map(|(label, press)| chrome::button(k, "dialog-cancel", label, Weight::Secondary).h(space::BUTTON_H).help(format!("{label} (Esc)")).on_press(press));
     bar.children(cancel).children(primary_button(k, primary))
 }
 

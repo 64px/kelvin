@@ -75,7 +75,7 @@ pub fn shown(s: &State) -> Option<String> {
         return None;
     }
     let (_, rest) = split(s)?;
-    let clauses: Vec<&str> = rest.split("; ").take(CLAUSES).collect();
+    let clauses: Vec<&str> = rest.split("; ").map(|clause| clause.trim_end_matches(" \u{b7} Esc ends").trim()).filter(|clause| !clause.is_empty() && *clause != "Esc ends").take(CLAUSES).collect();
     Some(clauses.join(" \u{b7} "))
 }
 

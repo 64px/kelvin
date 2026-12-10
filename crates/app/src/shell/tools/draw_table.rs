@@ -16,6 +16,54 @@ pub fn args(grid: i64, d: &Draw) -> Option<Value> {
     Some(json!({ "start": [start.x, start.y], "end": [d.end.x, d.end.y], "grid": [grid, grid] }))
 }
 
+fn page_size(s: &State) -> Option<(i64, i64)> {
+    let board = s.engine.as_ref()?.design().board.as_ref().map(|(_, board)| &**board)?;
+    Some(((board.page.width_mils * 25_400.0).round() as i64, (board.page.height_mils * 25_400.0).round() as i64))
+}
+
+fn table_span(table: &kelvin_engine::pcb::table::Table) -> (kelvin_engine::geom::V2, kelvin_engine::geom::V2) {
+    let mut lo = kelvin_engine::geom::V2::new(i32::MAX, i32::MAX);
+    let mut hi = kelvin_engine::geom::V2::new(i32::MIN, i32::MIN);
+    let mut extend = |p: kelvin_engine::geom::V2| {
+        lo.x = lo.x.min(p.x);
+        lo.y = lo.y.min(p.y);
+        hi.x = hi.x.max(p.x);
+        hi.y = hi.y.max(p.y);
+    };
+    for (a, b, _) in table_borders(table) {
+        extend(a);
+        extend(b);
+    }
+    for cell in &table.cells {
+        extend(cell.textbox.shape.start);
+        extend(cell.textbox.shape.end);
+    }
+    (lo, hi)
+}
+
+fn fit_first(s: &State, want: kelvin_engine::geom::V2, table: &kelvin_engine::pcb::table::Table) -> kelvin_engine::geom::V2 {
+    let Some(first) = table.cells.first().map(|cell| cell.textbox.shape.start) else { return want };
+    let Some((page_w, page_h)) = page_size(s) else { return want };
+    let (lo, hi) = table_span(table);
+    let axis = |want_axis: i32, first_axis: i32, lo_axis: i32, hi_axis: i32, page: i64| -> i32 {
+        let rel = i64::from(lo_axis - first_axis);
+        let span = i64::from(hi_axis) - i64::from(lo_axis);
+        let desired_min = i64::from(want_axis) + rel;
+        let clamped_min = if page - span <= 0 { 0 } else { desired_min.clamp(0, page - span) };
+        (clamped_min - rel) as i32
+    };
+    kelvin_engine::geom::V2::new(axis(want.x, first.x, lo.x, hi.x, page_w), axis(want.y, first.y, lo.y, hi.y, page_h))
+}
+
+pub fn fitted_at(s: &State, kind: super::draw::Kind, want: kelvin_engine::geom::V2) -> kelvin_engine::geom::V2 {
+    let Some(engine) = s.engine.as_ref() else { return want };
+    let Some(row) = s.doc.layer(s.doc.active_layer) else { return want };
+    let name = if s.ui.view == crate::shell::View::Footprint { kelvin_engine::pcb::layer::PcbLayerId(i32::from(row.id.0)).name() } else { row.name.clone() };
+    let args = json!({ "layer": name, "at": [0, 0] });
+    let Ok(table) = engine.board_table_preview(kind.command(), &args) else { return want };
+    fit_first(s, want, &table)
+}
+
 pub fn board_overlay(s: &State, d: &Draw, mut out: Vec<El>) -> Vec<El> {
     if d.cursor.is_none() {
         return out;
@@ -29,7 +77,7 @@ pub fn board_overlay(s: &State, d: &Draw, mut out: Vec<El>) -> Vec<El> {
     }
     let Some((_, table)) = cache.as_ref() else { return out };
     let Some(first) = table.cells.first().map(|cell| cell.textbox.shape.start) else { return out };
-    let shift = d.end - first;
+    let shift = fit_first(s, d.end, table) - first;
     let scale = super::canvas(s).points_per_nm as f32;
     let to_screen = |p: kelvin_engine::geom::V2| screen(s, editor(s).mirror(s, p + shift));
     let ink = rune::Color { a: 0.9, ..s.layer_color(s.doc.active_layer) };
