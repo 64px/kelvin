@@ -866,8 +866,24 @@ pub(super) fn zone_fill(commit: &mut Commit, _args: &Args) -> Result<(), Command
     } else {
         crate::pcb::zone_fill::fill_board_zones(&mut filled, path)
     };
+    let zones = board.zones.iter().filter(|zone| !zone.is_rule_area).count();
+    let refused: Vec<String> = report
+        .refused
+        .iter()
+        .map(|zone| {
+            board
+                .zones
+                .iter()
+                .find(|existing| &existing.uuid == zone)
+                .map_or_else(|| zone.to_string(), |existing| if existing.name.is_empty() { zone.to_string() } else { existing.name.clone() })
+        })
+        .collect();
     merge_filled(commit, &filled)?;
-    report_refused(commit, &report);
+    let mut output = serde_json::json!({ "zones": zones, "refused": refused });
+    if !report.refused.is_empty() {
+        output["warnings"] = serde_json::json!(report.refused.iter().map(|&zone| crate::pcb::zone_fill::refused_zone_warning(zone)).collect::<Vec<_>>());
+    }
+    commit.output(output);
     Ok(())
 }
 
