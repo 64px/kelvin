@@ -70,7 +70,7 @@ pub(super) fn markers(shape: Shape, points: &[[f32; 2]], ink: rune::Color, halo:
 
 pub(super) fn value_pill(s: &State, words: String, at: [f32; 2]) -> El {
     let c = &s.theme.c;
-    el().key("preview-value")
+    el().key(format!("preview-value-{words}"))
         .pin(Some(at[0].round()), Some(at[1].round()), None, None)
         .px(4.0)
         .radius(radius::KEYCAP)

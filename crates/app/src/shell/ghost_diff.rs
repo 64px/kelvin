@@ -12,14 +12,14 @@ use kelvin_engine::pcb::layer::F_CU;
 use kelvin_engine::pcb::track::BoardTrack;
 use rune::{El, LineCap, Shape, canvas, el, row, text};
 
-use super::tools::{board as board_tool, screen};
+use super::tools::{board as board_tool, dashed_outline, screen};
 use super::{State, View};
 use crate::theme::{motion, radius, size, space, text as ty};
 
 const ARC_STEPS: usize = 16;
 const CIRCLE_STEPS: usize = 20;
 const DRC_MARGIN_NM: i32 = 1_000_000;
-const OUTLINE: f32 = 1.5;
+const OUTLINE: f32 = 2.0;
 const ARROW_HEAD: f32 = 8.0;
 const ARROW_GAP: f32 = 10.0;
 const ARROW_HALO: f32 = 3.0;
@@ -396,7 +396,16 @@ fn sheet_overlay(s: &State) -> Vec<El> {
         return Vec::new();
     }
     let (was_points, now_points) = (corners(was), corners(now));
-    let mut shape = outline(Shape::new().fill(was_points.to_vec(), c.ink.alpha(0.06)), &was_points, c.ink_muted.alpha(0.7));
+    let mut shape = dashed_outline(Shape::new(), &was_points, true, OUTLINE, c.ink_muted.alpha(0.9));
+    for point in now_points {
+        let square = vec![
+            [point[0] - 4.0, point[1] - 4.0],
+            [point[0] + 4.0, point[1] - 4.0],
+            [point[0] + 4.0, point[1] + 4.0],
+            [point[0] - 4.0, point[1] + 4.0],
+        ];
+        shape = shape.fill(square.clone(), c.accent).stroke_with(square, true, 1.5, LineCap::Round, c.panel);
+    }
     let below = was_points.iter().chain(&now_points).map(|p| p[1]).fold(f32::MIN, f32::max) + ARROW_GAP;
     let (a, b) = (screen(s, from), screen(s, to));
     let shift = below - a[1].min(b[1]);
@@ -424,7 +433,7 @@ pub fn overlay(s: &State) -> Vec<El> {
     }
     let Some(ghost) = s.agents.ghost.as_ref().filter(|_| s.ui.view == View::Board && s.agents.pending.is_some()) else { return Vec::new() };
     let c = &s.theme.c;
-    let (add_fill, add_edge) = (c.accent.alpha(0.28), c.accent);
+    let (add_fill, add_edge) = (c.accent.alpha(0.5), c.accent);
     let (cut_fill, cut_edge) = (c.error.alpha(0.12), c.error);
     let was_fill = c.ink.alpha(0.06);
     let was_edge = c.ink_muted.alpha(0.7);

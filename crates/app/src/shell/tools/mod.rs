@@ -41,6 +41,7 @@ mod inline_drag;
 mod net_collision;
 mod draw_dimension;
 mod draw_marks;
+pub use draw_marks::dashed as dashed_outline;
 mod draw_import;
 mod draw_table;
 mod pair_card;
@@ -1448,6 +1449,7 @@ pub fn status(s: &State) -> Option<String> {
         Some(Active::Route(r)) if r.routing() => format!("{name} · {}{}", s.tools.router_mode.label(), pair_card::suffix(s)),
         Some(Active::Route(_)) => format!("{name} · {}{} · click a pad, via or track to start", s.tools.router_mode.label(), pair_card::suffix(s)),
         Some(Active::SymbolDraw(d)) => format!("{name} · {}", d.hint()),
+        Some(Active::SheetDraw(d)) if d.has_ghost() => name,
         Some(Active::SheetDraw(d)) => match super::sheet_sync::template(s, true) {
             Some((_, pin, _)) if sheet_drawing_kind(s) == Some(SheetDrawKind::SheetPin) => format!("{name} · click on the edge of the sheet to place {pin}"),
             _ => format!("{name} · {}", d.hint()),
