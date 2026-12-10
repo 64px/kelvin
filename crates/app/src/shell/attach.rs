@@ -4,7 +4,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
-use kelvin_ax::access::{Access, Level};
+use kelvin_ax::access::Level;
 use kelvin_ax::attach::tool_name;
 use kelvin_ax::ax::{Out, Reply, Started, Syntax, TOOLS, Views, base64, format_of, syntax_of};
 use kelvin_engine::ax::{self as facade, AxError, CheckedSave, Doc, Fault, batch_error};
@@ -15,12 +15,12 @@ use rune::Waker;
 use serde_json::{Value, json};
 
 use super::model::{AgentSession, Proposal};
-use super::agentbar;
 use super::plugins::Change;
 use super::{BoardChange, State, View};
 
 #[cfg(test)]
 mod do_tests;
+mod level;
 mod outside;
 mod sheet_ghost;
 mod wire;
@@ -72,14 +72,9 @@ pub struct Agents {
     pub(super) wake_window: Option<Waker>,
     denied: Vec<u64>,
     stopped_runs: Vec<String>,
-    levels: BTreeMap<u64, SessionLevel>,
+    levels: BTreeMap<u64, level::SessionLevel>,
 }
 
-#[derive(Default)]
-struct SessionLevel {
-    asked: Option<Level>,
-    entered: Option<(PathBuf, Access)>,
-}
 
 pub(super) struct Proposing {
     session: u64,
@@ -217,7 +212,7 @@ impl State {
             let Some(event) = self.agents.queued.pop_front() else { break };
             match event {
                 Event::Connected { session, name, run, level } => {
-                    self.agents.levels.insert(session, SessionLevel { asked: level, entered: None });
+                    self.agents.levels.insert(session, level::SessionLevel::asked(level));
                     let taken = self.agents.named.iter().filter(|known| **known == name).count();
                     self.agents.named.push(name.clone());
                     let shown = if taken == 0 { name } else { format!("{name} {}", taken + 1) };
@@ -313,40 +308,6 @@ impl State {
             let elapsed_s = (self.ui.now - last.2).max(0.0) as u32;
             self.doc.agent.session = Some(AgentSession { name: last.1.clone(), activity, elapsed_s });
         }
-    }
-
-    pub(super) fn level_of(&self, session: u64) -> Level {
-        self.agents.levels.get(&session).and_then(|held| held.entered.as_ref()).map(|(_, access)| access.level()).unwrap_or_default()
-    }
-
-    fn access_of(&mut self, session: u64) -> Result<Access, String> {
-        let dir = self.engine.as_ref().ok_or("the app has no project open")?.design().dir.clone();
-        let held = self.agents.levels.entry(session).or_default();
-        if let Some((root, access)) = &held.entered
-            && *root == dir
-        {
-            return Ok(access.clone());
-        }
-        let configured = self.agent_bar.home.as_ref().map(|home| agentbar::agents::level(&home.config)).transpose().map_err(|error| error.to_string())?.unwrap_or_default();
-        let level = held.asked.map_or(configured, |asked| asked.min(configured));
-        let access = Access::new(level).entering(&dir).map_err(|failure| failure.to_string())?;
-        held.entered = Some((dir, access.clone()));
-        Ok(access)
-    }
-
-    fn admit_agent(&mut self, session: u64, tool: &str, args: &mut Value) -> Result<(), String> {
-        let access = self.access_of(session)?;
-        let engine = self.engine.as_mut().ok_or("the app has no project open")?;
-        let said = |failure: kelvin_plugins::Failure| failure.to_string();
-        if let Some(def) = QUERIES.iter().find(|def| tool_name(def.name) == tool) {
-            return access.admit(Some(engine), "query", &mut json!({ "name": def.name, "args": args })).map_err(said);
-        }
-        if !TOOLS.iter().any(|def| def.name == tool)
-            && let Ok(Some(mut calls)) = calls_of(tool, args)
-        {
-            return access.calls(engine, &mut calls, tool == "preview_batch").map_err(said);
-        }
-        access.admit(Some(engine), tool, args).map_err(said)
     }
 
     fn agent_call(&mut self, session: u64, tool: &str, args: &Value, reply: Sender<Result<Value, String>>) {
@@ -753,7 +714,7 @@ mod tests {
     use super::*;
     use crate::shell::open;
 
-    fn pic_programmer(test: &str) -> PathBuf {
+    pub(super) fn pic_programmer(test: &str) -> PathBuf {
         demo("pic_programmer", test)
     }
 
@@ -766,7 +727,7 @@ mod tests {
         dir.join(format!("{name}.kicad_pro"))
     }
 
-    fn ask(s: &mut State, tool: &str, args: Value) -> Receiver<Result<Value, String>> {
+    pub(super) fn ask(s: &mut State, tool: &str, args: Value) -> Receiver<Result<Value, String>> {
         let (reply, answer) = channel();
         s.agent_call(1, tool, &args, reply);
         previewed(s);
@@ -782,7 +743,7 @@ mod tests {
         }
     }
 
-    fn text(answer: &Receiver<Result<Value, String>>) -> String {
+    pub(super) fn text(answer: &Receiver<Result<Value, String>>) -> String {
         match answer.recv().unwrap() {
             Ok(value) => value["text"].as_str().unwrap_or_default().to_owned(),
             Err(error) => error,
