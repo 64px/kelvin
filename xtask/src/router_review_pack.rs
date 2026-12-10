@@ -175,7 +175,7 @@ fn box_corners(area: &Box2I) -> (V2, V2) {
 }
 
 fn content_box(board: &Board) -> Option<Box2I> {
-    let mut boxes: Vec<Box2I> = board.footprints.iter().filter_map(|footprint| footprint_bbox(board, footprint)).collect();
+    let mut boxes: Vec<Box2I> = board.footprints.iter().filter_map(|footprint| footprint_bbox(board, footprint, false)).collect();
     boxes.extend(board.tracks.iter().map(|track| track_bbox(board, track)));
     boxes.extend(board.drawings.iter().filter_map(|drawing| drawing_bbox(board, None, drawing)));
     boxes.into_iter().reduce(|mut hull, next| {

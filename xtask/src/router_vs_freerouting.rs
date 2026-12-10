@@ -88,7 +88,7 @@ fn load_board(path: &Path) -> Result<Board, String> {
     Ok(engine.design().pcb().clone())
 }
 
-fn copy_board_with_project(from: &Path, dir: &Path, name: &str) -> Result<PathBuf, String> {
+pub(crate) fn copy_board_with_project(from: &Path, dir: &Path, name: &str) -> Result<PathBuf, String> {
     fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
     let target = dir.join(name);
     fs::copy(from, &target).map_err(|e| format!("copy {}: {e}", from.display()))?;
@@ -121,7 +121,6 @@ pub(crate) fn prepare_stripped(source: &Path, dir: &Path) -> Result<Prepared, St
 pub(crate) struct Pair {
     kelvin: PathBuf,
     freerouting_board: PathBuf,
-    dsn: String,
 }
 
 pub(crate) fn prepare_pair(stripped: &Path, dir: &Path) -> Result<Pair, String> {
@@ -131,7 +130,7 @@ pub(crate) fn prepare_pair(stripped: &Path, dir: &Path) -> Result<Pair, String> 
     let project = project_of(&freerouting_board);
     let exported = export_board_to_specctra_file(&board, project.as_ref(), "board.dsn");
     fs::write(dir.join("freerouting/board.dsn"), &exported.text).map_err(|e| format!("write the DSN: {e}"))?;
-    Ok(Pair { kelvin, freerouting_board, dsn: exported.text })
+    Ok(Pair { kelvin, freerouting_board })
 }
 
 pub(crate) fn strip_pours(stripped: &Path, dir: &Path) -> Result<PathBuf, String> {
@@ -645,7 +644,8 @@ mod tests {
         assert!(!kelvin_board.zones.is_empty(), "the pair lost its zones");
         let project = project_of(&pair.kelvin);
         let kelvin_dsn = export_board_to_specctra_file(&kelvin_board, project.as_ref(), "board.dsn");
-        assert_eq!(kelvin_dsn.text, pair.dsn, "the two copies export different rule text");
+        let freerouting_dsn = fs::read_to_string(dir.join("pair/freerouting/board.dsn")).expect("the Freerouting DSN is written");
+        assert_eq!(kelvin_dsn.text, freerouting_dsn, "the two copies export different rule text");
         let _ = fs::remove_dir_all(&dir);
     }
 }
