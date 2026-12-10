@@ -1022,4 +1022,4 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 - Why: Kelvin's dialogs are sheets inside one window, and macOS expects Cmd+Q to quit.
 - Test: `quitting_with_a_dialog_open_closes_it_and_asks_about_the_work`.
 - Outputs: no file Kelvin writes differs.
-- Decided: 2026-12-09, package W1C (release plan, SHELL-06); for the orchestrator to confirm.
+- Decided: 2026-12-10, the orchestrator (rule 37): approved. A dialog that would discard edits asks first, so no work is lost.
