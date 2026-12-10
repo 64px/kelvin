@@ -1824,8 +1824,7 @@ impl State {
                 self.last_changed = 0;
                 self.last_output = applied.output.first().cloned().unwrap_or_default();
                 if let [call] = calls
-                    && call.args["dry_run"] != true
-                    && let Some(title) = words::no_op_title(&call.command)
+                    && let Some(title) = words::no_op_title(&call.command).filter(|_| call.args["dry_run"] != true)
                 {
                     self.toast(title, words::NOTHING_CHANGED, false);
                 }

@@ -6,7 +6,7 @@ use rune_kit::{Kit, TextInput};
 use super::export::Request;
 use crate::shell::State;
 use crate::shell::chrome::group_label;
-use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
+use crate::shell::dialog_shell::{self, Body, Footer, Primary, Spec, Width};
 use crate::shell::palette::form::chip;
 use crate::theme::{Colors, kit, space, text as ty};
 
@@ -265,7 +265,7 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         cancel: Some(("Cancel", State::close_export_dialog)),
         primary,
     };
-    Some(dialog(s, window, spec, Body::Scroll(content), footer).on_key(|s: &mut State, ev, tx| {
+    Some(dialog_shell::dialog(s, window, spec, Body::Scroll(content), footer).on_key(|s: &mut State, ev, tx| {
         let ok = ev.key == Key::Enter && s.viewer3d.export_dialog.as_ref().is_some_and(|d| d.valid_size().is_some());
         if ok {
             tx.instant();

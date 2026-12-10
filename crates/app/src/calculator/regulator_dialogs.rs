@@ -7,7 +7,7 @@ use super::panels::regulators::{CANCEL, OK};
 use super::regulator_book::{Dialog, REMOVE_AT, RegulatorForm};
 use super::{calc, report, widgets};
 use crate::shell::State;
-use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
+use crate::shell::dialog_shell::{self, Body, Footer, Primary, Spec, Width};
 use crate::theme::{radius, space, text as ty};
 
 const SHEET_W: f32 = 440.0;
@@ -171,5 +171,5 @@ pub fn view(s: &State, form: &Form, window: [f32; 2]) -> Option<El> {
         cancel: Some(("Cancel", cancel)),
         primary,
     };
-    Some(dialog(s, window, spec, Body::Scroll(content), footer))
+    Some(dialog_shell::dialog(s, window, spec, Body::Scroll(content), footer))
 }

@@ -11,7 +11,7 @@ use rune::{Cursor, El, ScrollSpec, col, el, row, spacer, text};
 use serde_json::{Value, json};
 
 use super::State;
-use super::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
+use super::dialog_shell::{self, Body, Footer, Primary, Spec, Width};
 use crate::theme::{motion, radius, space, text as ty};
 
 const WIDTH: f32 = 720.0;
@@ -410,7 +410,7 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         cancel: None,
         primary: Primary::Ready { key: "sheet-sync-close".to_owned(), label: "Close".to_owned(), press: close },
     };
-    Some(dialog(s, window, spec, Body::Scroll(sheet), footer))
+    Some(dialog_shell::dialog(s, window, spec, Body::Scroll(sheet), footer))
 }
 
 pub fn scene(s: &mut State) {

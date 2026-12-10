@@ -6,7 +6,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, SegmentedControl, TextInput};
 use super::{RemoteSymbols, TITLE, signed_in, status_of, title_of};
 use crate::shell::State;
 use crate::shell::chrome::group_label;
-use crate::shell::dialog_shell::{Action, Body, Footer, Primary, Spec, Width, dialog};
+use crate::shell::dialog_shell::{self, Action, Body, Footer, Primary, Spec, Width};
 use crate::theme::{Colors, text as ty};
 
 const WIDTH: f32 = 580.0;
@@ -159,5 +159,5 @@ pub fn view(s: &State, p: &RemoteSymbols, window: [f32; 2]) -> El {
         cancel: Some(("Cancel", State::close_remote_symbols)),
         primary,
     };
-    dialog(s, window, spec, Body::Scroll(content), footer)
+    dialog_shell::dialog(s, window, spec, Body::Scroll(content), footer)
 }

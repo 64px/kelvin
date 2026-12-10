@@ -12,7 +12,7 @@ use super::models_panel::Browse;
 use super::preview;
 use crate::shell::State;
 use crate::shell::chrome::group_label;
-use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
+use crate::shell::dialog_shell::{self, Body, Footer, Primary, Spec, Width};
 use crate::theme::{kit, radius, space, text as ty};
 
 pub const TITLE: &str = "Select 3D Model";
@@ -369,7 +369,7 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         cancel: Some(("Cancel", State::select_model_close)),
         primary,
     };
-    Some(dialog(s, window, spec, Body::Fill(content), footer).children(layer).on_key(|s: &mut State, ev, tx| {
+    Some(dialog_shell::dialog(s, window, spec, Body::Fill(content), footer).children(layer).on_key(|s: &mut State, ev, tx| {
         let handled = match ev.key {
             Key::Down | Key::Up => {
                 s.select_model_step(ev.key == Key::Down);
