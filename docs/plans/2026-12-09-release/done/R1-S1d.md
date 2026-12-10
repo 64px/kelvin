@@ -14,3 +14,5 @@ Evidence (seat-router, tests run in the foreground under the seat lock):
 Not met: the 5ms stage A lay rows are not green on the partial rows. The rebuild per accepted connection is gone (vme lay 490.04 to 14.41); what remains is search time on failing nets in these rows, and thor times out in both paths.
 
 Open: length-rule answers through `LengthDelayCalculation` rest on the bench hash equality above (vme length rules with `fromTo` included), not on a unit equivalence for tuning patterns. Files past the package list: `sync.rs` (bound), `rule_resolver.rs` (board split), `pcb/expr/mod.rs` (cache reset), `pcb_route_auto.rs` (rebuilt, warnings), `router_tool.rs` (warning accessor, test probe).
+
+Lead's verdict: accepted in batch 1; fixed by the lead: removed the explicit-rule clearance bound (max_clearance_value already takes it) and the fromTo rebuild fallback (a patched and a rebuilt world answer fromTo alike). The 5 ms lay rows are not met, and the audit's 15-net walk was not measured.

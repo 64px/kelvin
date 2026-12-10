@@ -7,10 +7,10 @@ Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
 
 | Package | Builder | State | Lane / branch | Batch |
 | --- | --- | --- | --- | --- |
-| R1-S2a | lead | built; 6 tests pass, each seen failing; smoke ecc83 ok; baseline pending | int/R-2 | 1 |
-| R1-S2b | lead | built; 2 tests pass, each seen failing; gate run in the baseline | int/R-2 | 1 |
-| R1-S2c (+ S2a step 9) | Ember | running | [lane](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A8b527d01-44a9-46be-bfad-212e688d8b32%3Adelegate-task%3Ar2-lane-s2c-1), t3/R1-S2c | |
-| R1-S1d | Ember | running | [lane](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A8b527d01-44a9-46be-bfad-212e688d8b32%3Adelegate-task%3Ar2-lane-s1d-1), t3/R1-S1d | |
+| R1-S2a | lead | built; harness tests pass, each seen failing; baseline running | int/R-2 | 1 |
+| R1-S2b | lead | built, quality rows in the ledger; tests pass, each seen failing | int/R-2 | 1 |
+| R1-S2c (+ S2a step 9) | Ember | accepted | [lane](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A8b527d01-44a9-46be-bfad-212e688d8b32%3Adelegate-task%3Ar2-lane-s2c-1), t3/R1-S2c | 1 |
+| R1-S1d | Ember | accepted | [lane](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A8b527d01-44a9-46be-bfad-212e688d8b32%3Adelegate-task%3Ar2-lane-s1d-1), t3/R1-S1d | 1 |
 | R1-S2d | Ember | running | [lane](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A8b527d01-44a9-46be-bfad-212e688d8b32%3Adelegate-task%3Ar2-lane-s2d-1), t3/R1-S2d | |
 | R1-gate | Ember | todo, after S2a-d | | |
 | R1-S1a | lead | waits on R-1: R0a R0b | | |
@@ -31,6 +31,6 @@ Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
 ## Open
 
 - Step 10 baseline: restarted 2026-12-10 about 01:15 on the PC (harness commit bc401fa48; the first run compared nets by code and was thrown away), router code unchanged, `C:/kelvin-build/bench-r2/baseline.sh` (log `baseline.log`, one folder and `.done` marker per set; `DONE` at the end). Start it again with `ssh win-pc "bash C:/kelvin-build/bench-r2/baseline.sh"` held open from a local nohup: finished sets are skipped. Router code = v02 at d3c8364ae (before R0a; only `share_of` made public). Orchestrator, 2026-12-10: do not merge a v02 that holds R0a into int/R-2 until the baseline is `DONE`, and name the baseline commit (bc401fa48) in the batch message.
-- Step 9 ledger seeding: R1-S2c lane. S2b step 5 quality rows: after that lane is merged.
+- Batch 1: S2a, S2b, S2c, S1d merged into int/R-2. The baseline table follows in a later message.
 - Freerouting jar is not on this Mac or the PC: the head to head is "not run" (owner decision 1 default).
 - R1-S1a, S1b, S1c and every package after them wait on R0a and R0b of group R-1.

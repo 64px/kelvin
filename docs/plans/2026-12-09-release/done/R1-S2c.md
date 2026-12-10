@@ -14,4 +14,4 @@ Deviations: synth_mixed_analog J1 pad 1.5x1.5 -> 1.5x0.4 (1.5 tall overlaps J1b 
 Deviations: synth_1l_planar file keeps 2 copper layers in (layers) with a 1-layer F.Cu-only stackup (engine/KiCad parser rejects layer count 1: "1 is not a valid layer count"); synth_so8_powerpad pin rows at +-2.1 mm so the 2.4x3.1 exposed pad clears pin pads; footprint names lib-less (KiCad DRC lib_footprint_issues on an unconfigured library)
 Deviations: ledger thor.bga32 stage_a seconds "-" (step 8's "jetson 12 nets <= 2 s" has no 32-net row; v1 30 s sits in stage_b per step 9); tinytapeout/video and whole thor/vme rows omitted (no spec 3.2 cells); byte test normalizes CRLF (Windows writer) against repo LF
 Unsure about: the stage_a column for timeout boards (onair/kit_dev/cm5/royalblue) is empty except via/length/plane targets in stage_c — check the lead agrees stage A should not gate their seconds/completion; synth_mixed_analog TP1 reference name is mine, the package names only J1b/U1b
-Lead's verdict:
+Lead's verdict: accepted in batch 1; fixed by the lead: stage A drc_added on sonde, pic, mixer, stickhub is today's count, not 0 (stage A only promises no new DRC code).

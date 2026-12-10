@@ -16,4 +16,5 @@ Deviations from the package: every_cell_of_the_spec_table_has_a_ledger_row belon
 Deviations from the package: check --close also fails on an unmeasured row; vme.ddr4_24 has 22 nets; thor.bga32 uses J1.
 Unsure about: the stage columns and "red" for unmeasured rows (package asks Neon); first_copper_s before checkpoints is the first connection the job reports done.
 Unsure about: a PC run must stay attached to its SSH session: detached with nohup on the PC, later child processes die with 0xC0000142.
+Fixed after the first baseline run: boards were compared by net code, which differs per file; now by name (test boards_that_number_their_nets_differently_are_compared_by_net_name, seen failing: yes).
 Lead's verdict: built by the lead; accepted in batch 1 once the baseline matches the spec within tolerance

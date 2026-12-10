@@ -1,7 +1,7 @@
 # R1-S2b The quality scorer: what a designer would see, counted
 Lane: group R-2 lead thread   Model: Sonnet 5.5   Branch: int/R-2   Commits: 5b392ccba..dea16586d
 Files changed: 6, score.rs 424, geometry.rs 144, ledger.rs (calibration), router-targets.tsv (definitions), pcb_route_couple.rs 2
-Steps done: 1, 2, 3, 4, 6.   Steps not done: 5 (quality rows are appended after R1-S2c's seeding of the same file is merged).
+Steps done: 1-6.   Steps not done: none (step 5's quality rows were appended with the batch 1 merge).
 Anchors that had moved or were gone: pitch_at is not used (it needs the router tool); pitch is the net class's pair width plus gap, so only share_of is public.
 Ran: cargo test -p xtask router_bench (seat-router) -> 8 passed.
 Ran: perf smoke pic -> designer hv_share 0.735 and result 0.617 (audit 73.5 and 61.7); StickHub result 0.431 (audit 40.3), designer 0.446 (audit 50.1).
