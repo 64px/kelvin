@@ -120,6 +120,10 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 13:1x | U-2 1 | 719aecf09 | U2b state ladder (one send-back), U2e confirm family, U3a app copy (135 rows, 56 left to U1b/U1c), U3e engine and agent copy. Deviation confirmed: a destructive reply is never the Enter default. file-size conflict: lower numbers. On the merged tree U-2's new theme rule (values in full ink) flags 5 lines that are the same in its own tree (for example a hint sentence built with format!): sent back. Rulings: checked checks, radios and switches become an ink mark in U2c (plan: colour is for data only); the clock time in appearance-dark-dialog to U-1; the rail text under the Selection Filter to W (W3D) |
 | 2026-12-10 13:2x | A-2 10 | 799eec125 | A8c (find, check and search take `from` and return `next_from`; a cut script result up to 24,000 B is kept and paged with `do {job, from}`; byte budget table), A4b fixes: a command still running at the sandbox wall hands its result back (batch 9 could discard a routed result); the cli stop test waits for the third routed connection, 900 s limit (10 clean runs). agent-text pin f24521a0 (4440 B, instructions 3876 B), ok on the merged tree; all cheap gates 0 except U-2's theme rule (1). A-2's dead-pub red was stale: 0 on v02 |
 | 2026-12-10 14:0x | O-L 2 | 8e245904c | O3a steps 1 to 4 (lead fixes; step 5 and the ledger call wait for O2b), O2a part one (lead-built): the new first run replaces the old setup wizard at launch, three roomy steps with opening motion. O2a stays open for batch 3: no-KiCad, unreadable and too-new states, "Bring in KiCad settings again", wizard removal. Screens judged (O-L/batch2 r1, r2): ledger, AI question, board list match the approved look. Ruling: the sample agent talk keeps pic_programmer's parts (illustration, the package's text). Gates on the merged tree as v02 (theme-check 1, U-2's five lines); agent-text f24521a0 |
+| 2026-12-10 14:3x | A-2 11 | 803e2ea2b | A5: shorter always-on agent text (instructions 2499 of 2500 B, tools/list 4370 of 4500, legacy ten-tool surface 6889 of 6900). Lead fixes: undo all and to:NAME and checkpoint named again; the name-exists test fails on a made-up board.* name; legacy size test green. Step 6 (measurement) waits for the campaign. agent-text pin 73beb384. All 15 A-2 packages merged. Follow-up sent as batch 12: a retried `{create: true}` with a key answers "already exists" before the key is checked (A8b safe retry broken) |
+| 2026-12-10 14:3x | U-3 1 | 9d7af5307 | U4a previews, ghosts and point editor (Edit Corners and the group section inside W3A's docked inspector), U4b canvas text and fit. Checked together with A-2 11 (one Mac check). Judged: edit-vertices good; footprint-viewer shows the F.Fab value of R_0603 cut at the bottom edge, from the orchestrator's earlier ruling. Ruling reversed: the preview fit covers every text it draws plus pads, graphics and courtyard; U-3's first task, with the viewer's dimension labels over the pads. Gates as v02 (theme-check 1, U-2's lines) |
+| 2026-12-10 15:0x | A-2 12 | fc66b490f | A8b follow-up: a retried keyed `do {create: true}` returns the first result with `repeated: true` instead of "already exists"; a keyed create whose script failed runs the script again on retry without creating again (same key and path). New test seen failing on the old order. A-2 complete; only the live-agent measurements remain, after the full merge |
+| 2026-12-10 15:1x | A-3 2 | f155434eb | SECURITY (A-3 found, A7c): at the default level `project` an agent could run any shell command through SPICE text (`sim.run` with a .control block, or a measurement with `; shell`), reproduced with a harmless touch. Fix: all 15 RunsSimulator rows need `all`; `kelvin sch sim` refuses below `all` under KELVIN_LEVEL; test over every RunsSimulator operation, both new tests seen failing. Other ngspice paths: JS plugins refuse RunsSimulator at any level, agent-started Python plugins need `all`, IPC API has no simulator. No SPICE filtering (ruling). Simulation at `project` (netlist check or sandboxed ngspice) goes to a later version. Follow-up asked: `kelvin jobset run` runs special_execute programs under any KELVIN_LEVEL |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -225,8 +229,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | U3d | U-2 | Ember | S | 7 | todo | | |
 | U3e | U-2 | Ember | M | 7 | merged | U-2 1 | done/U3e.md |
 | U3b | U-2 | Ember | M | 8 | todo | | |
-| U4a | U-3 | Ember | L | 4 | todo | | |
-| U4b | U-3 | Ember | M | 4 | todo | | |
+| U4a | U-3 | Ember | L | 4 | merged | U-3 1 | done/U4a.md |
+| U4b | U-3 | Ember | M | 4 | merged | U-3 1 | done/U4b.md (fit fix pending) |
 | U4j | U-3 | Ember | S | 4 | todo | | |
 | U4c1 | U-3 | Ember | L | 5 | todo | | |
 | U4d | U-3 | Ember | M | 5 | todo | | |
@@ -272,7 +276,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A3b | A-2 | Ember | L | 5 | merged | A-2 7 | done/A3b.md |
 | A4a | A-2 | Ember | M | 6 | merged | A-2 8 | done/A4a.md |
 | A4b | A-2 | Sonnet | L | 7 | merged | A-2 9 | done/A4b.md |
-| A5 | A-2 | Ember | M | 8 | todo | | |
+| A5 | A-2 | Ember | M | 8 | merged | A-2 11 | done/A5.md |
 | A8c | A-2 | Ember | M | 8 | merged | A-2 10 | done/A8c.md |
 | A7c | A-3 | Sonnet | M | 2 | merged | A-3 1 | done/A7c.md |
 | A6a | A-3 | Ember | L | 4 | merged | A-3 1 | done/A6a.md |
