@@ -1,13 +1,13 @@
 crates/app/src/shell/chooser.rs	1036
 crates/app/src/shell/dialog_tests.rs	1160
 crates/app/src/shell/keymap.rs	1571
-crates/app/src/shell/mod.rs	3569
+crates/app/src/shell/mod.rs	3563
 crates/app/src/shell/palette/form.rs	1821
 crates/app/src/shell/palette/menu.rs	1330
 crates/app/src/shell/palette/menubar.rs	1135
-crates/app/src/shell/scene_table.rs	2215
+crates/app/src/shell/scene_table.rs	2210
 crates/app/src/shell/tools/draw.rs	1101
-crates/app/src/shell/tools/mod.rs	1506
+crates/app/src/shell/tools/mod.rs	1501
 crates/app/src/shell/tools/sheet_draw.rs	2084
 crates/engine/src/core/pcb_select_point.rs	1056
 crates/engine/src/core/pcb_tests.rs	2318

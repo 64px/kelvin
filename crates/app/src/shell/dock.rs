@@ -89,6 +89,7 @@ pub struct Layout {
     pub inspector: bool,
     pub bottom: bool,
     pub tab: BottomTab,
+    pub filter_open: bool,
 }
 
 impl Layout {
@@ -101,6 +102,7 @@ impl Layout {
             inspector: true,
             bottom: false,
             tab: if kind >= 4 { BottomTab::Search } else { BottomTab::Checks },
+            filter_open: false,
         }
     }
 
@@ -117,6 +119,7 @@ impl Layout {
             "inspector": self.inspector,
             "bottom": self.bottom,
             "tab": self.tab.id(),
+            "filter_open": self.filter_open,
         })
     }
 
@@ -130,6 +133,7 @@ impl Layout {
         if let Some(open) = object.get("inspector").and_then(Value::as_bool) { layout.inspector = open }
         if let Some(open) = object.get("bottom").and_then(Value::as_bool) { layout.bottom = open }
         if let Some(tab) = object.get("tab").and_then(Value::as_str).and_then(BottomTab::from_id) { layout.tab = tab }
+        if let Some(open) = object.get("filter_open").and_then(Value::as_bool) { layout.filter_open = open }
         layout
     }
 }
@@ -752,6 +756,11 @@ pub fn right(s: &State, frame: &Frame) -> Option<El> {
             }
         }
     };
+    let filter = super::tools::filter::panel(s, s.ui.now);
+    let mut column = col().key("inspector-body").h_full().w_full().min_w(0.0).child(col().w_full().grow(1.0).min_h(0.0).min_w(0.0).child(body));
+    if let Some(filter) = filter {
+        column = column.child(filter);
+    }
     Some(
         el()
             .key("inspector-dock")
@@ -759,7 +768,7 @@ pub fn right(s: &State, frame: &Frame) -> Option<El> {
             .w(frame.inspector)
             .fill(c.panel)
             .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
-            .child(col().key("inspector-body").h_full().w_full().min_w(0.0).child(body)),
+            .child(column),
     )
 }
 

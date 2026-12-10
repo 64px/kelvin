@@ -67,14 +67,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("background-jobs", background_jobs::scene),
     ("zone-fill-jobs", background_jobs::fill_scene),
     ("pf-ux-notices", background_jobs::notices_scene),
-    ("nets", |s| {
-        s.set_view(View::Board);
-        s.appearance.tab = layers_panel::appearance::Tab::Nets;
-        let hidden: Vec<String> = s.doc.nets.iter().filter(|net| !net.name.is_empty()).map(|net| net.name.clone()).skip(2).take(3).collect();
-        for name in hidden {
-            s.toggle_net_ratsnest(&name);
-        }
-    }),
+    ("nets", stage::nets_scene),
     ("net-row-colors", |s| {
         s.set_view(View::Board);
         s.appearance.tab = layers_panel::appearance::Tab::Nets;
@@ -211,7 +204,9 @@ Produce PCB")),
     ("zone-properties-hatched", |s| zone_scene(s, true)),
     ("convert-to-zone", convert_zone_scene),
     ("filter-selection", filter_selection_scene),
-    ("schematic-selection-filter", sch_selection_filter_scene),
+    ("schematic-selection-filter", tools::filter::schematic_scene),
+    ("selection-filter-docked", tools::filter::docked_scene),
+    ("selection-filter-collapsed", tools::filter::collapsed_scene),
     ("board-bounding-boxes", |s| {
         s.set_view(View::Board);
         s.ui.advanced.draw_bounding_boxes = true;
