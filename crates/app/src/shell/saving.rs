@@ -61,7 +61,7 @@ impl State {
 
     pub(super) fn after_the_backup(&mut self, title: &str, detail: &str, then: impl FnOnce(&mut State) + 'static) {
         self.after_backup = Some(Box::new(then));
-        self.toast(title, detail, false);
+        self.say(super::feedback::Kind::Info, title, detail);
     }
 
     fn save_after_the_backup(&mut self, then: impl FnOnce(&mut State) + 'static) -> bool {
@@ -90,7 +90,7 @@ impl State {
         let editor = super::project_less_save::editor(self);
         if let Some(saving) = self.saving.as_mut().filter(|saving| saving.writing.as_ref().is_some_and(|writing| !writing.is_finished())) {
             saving.again = Some(editor);
-            self.toast("Saving", "Kelvin saves again as soon as the running save ends.", false);
+            self.say(super::feedback::Kind::Info, "Saving", "Kelvin saves again as soon as the running save ends.");
             return true;
         }
         self.save_without_waiting(editor)
@@ -124,7 +124,7 @@ impl State {
                 true
             }
             Ok((files, None, None)) if files.is_empty() => {
-                self.toast("Nothing to save", "No document changed since the last save.", false);
+                self.say(super::feedback::Kind::Info, "Nothing to save", "No document changed since the last save.");
                 true
             }
             Ok((files, None, None)) => {
@@ -186,7 +186,7 @@ impl State {
                     super::workspace::shared::ask(self);
                     false
                 } else {
-                    self.toast_save_failed(&error.to_string());
+                    self.say_save_failed(&error.to_string());
                     false
                 }
             }
@@ -195,7 +195,7 @@ impl State {
 
     pub(crate) fn warn_of_kept_sheets(&mut self, kept: &[String]) {
         if !kept.is_empty() {
-            self.toast(KEPT_SHEET_TITLE, kept.join("\n"), false);
+            self.say(super::feedback::Kind::Refusal { near: None }, KEPT_SHEET_TITLE, kept.join("\n"));
         }
     }
 
@@ -210,7 +210,7 @@ impl State {
     }
 
     fn saved(&mut self, files: &[PathBuf]) {
-        self.toast("Saved", names_of(files), false);
+        self.say(super::feedback::Kind::Saved, "Saved", names_of(files));
         self.written(files);
     }
 
@@ -249,7 +249,7 @@ impl State {
             self.written(written);
         }
         eprintln!("kelvin: save failed: {error}");
-        super::confirm::display_save_error(self, &failure_message(&error, written));
+        self.say(super::feedback::Kind::SaveFailed, "Not saved", failure_message(&error, written));
     }
 
     pub(super) fn apply_pending_unsaved(&mut self, marks: Vec<(Option<DocId>, Option<TextKind>)>) {
@@ -304,7 +304,7 @@ impl State {
             None => {
                 self.saved(&saving.files);
                 if let Some(error) = written.unrecorded {
-                    self.toast("Recovery record not written", format!("Your files are saved. Kelvin could not write the record it uses to recover an interrupted save.\n{error}"), false);
+                    self.say(super::feedback::Kind::Refusal { near: None }, "Recovery record not written", format!("Your files are saved. Kelvin could not write the record it uses to recover an interrupted save.\n{error}"));
                 }
                 saving.again
             }
@@ -362,12 +362,12 @@ impl State {
                 self.autosave_saved(&written);
                 self.refresh(BoardChange::None);
             }
-            return self.toast("Not saved", message, false);
+            return self.say(super::feedback::Kind::SaveFailed, "Not saved", message);
         }
         if written.is_empty() {
-            return self.toast("Nothing to save", "No library changed since the last save.", false);
+            return self.say(super::feedback::Kind::Info, "Nothing to save", "No library changed since the last save.");
         }
-        self.toast("Saved", names_of(&written), false);
+        self.say(super::feedback::Kind::Saved, "Saved", names_of(&written));
         self.autosave_saved(&written);
         self.refresh(BoardChange::None);
     }

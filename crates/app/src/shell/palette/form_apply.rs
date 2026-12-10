@@ -32,7 +32,7 @@ pub(super) fn send_checked(s: &mut State, call: Call, then_steps: impl FnOnce(&m
         return match applied {
             Ok(applied) => {
                 let name = call.command.clone();
-                s.toast_applied(&[name.as_str()], Ok(applied));
+                s.say_applied(&[name.as_str()], Ok(applied));
                 then_ok(s)
             }
             Err(error) => then_failed(s, error),

@@ -679,6 +679,7 @@ Produce PCB")),
         palette::open_form(s, "board_defaults.set");
         s.ui.palette_open = true;
     }),
+    ("history-open", |s| history::scene_open(s)),
     ("paste-carry", |s| {
         s.ui.view = View::Board;
         select_footprints(s, &["U1"]);

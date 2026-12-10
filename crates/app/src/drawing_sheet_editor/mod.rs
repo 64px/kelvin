@@ -598,9 +598,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         root = root
             .child(row().key("ds-tools-row").pin(Some(0.0), Some(frame::STRIP_TOP), Some(0.0), None).justify_center().child(strip::view(s)))
             .children(tree::view(s, room).map(|t| t.pin(Some(e), Some(frame::BELOW_STRIP), None, None)))
-            .children(panel::view(s, room - toasts::lane(s)).map(|p| p.pin(None, Some(frame::BELOW_STRIP), Some(e), None)));
+            .children(panel::view(s, room - toasts::RESERVE).map(|p| p.pin(None, Some(frame::BELOW_STRIP), Some(e), None)));
     }
-    root.child(toasts::view(s).pin(None, None, Some(e), Some(bottom + toasts::LIFT)))
+    root.child(toasts::view(s).pin(None, None, Some(e), Some(bottom + 12.0 - e)))
         .child(panel::status(s).pin(Some(0.0), None, Some(0.0), Some(0.0)))
         .children(s.calculator.as_ref().map(|calculator| crate::calculator::view(s, calculator)))
         .children(s.ui.palette_open.then(|| palette::view(s, window_h)))

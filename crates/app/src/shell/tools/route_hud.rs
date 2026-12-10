@@ -307,10 +307,6 @@ pub fn card(s: &State, hud: &Hud, cursor: V2, items: &[PreviewItem]) -> Option<E
         }
     }
     rows.push((SMALL_ROW, one_line(lines.model, ty::MICRO, c.ink_muted)));
-    if let Some(hint) = super::hint::shown(s) {
-        rows.push((RULE_ROW, col().justify_center().child(el().h(1.0).fill(c.rule).a11y_hidden())));
-        rows.push((ROW, one_line(hint.to_string(), ty::LABEL, c.ink)));
-    }
     let height = 2.0 * PAD_Y + rows.iter().map(|(h, _)| h).sum::<f32>() + GAP * rows.len().saturating_sub(1) as f32;
     let (spot, at) = place(&around(s, hud, meter, cursor, items), [WIDTH, height], hud.spot.get())?;
     hud.spot.set(Some(spot));
