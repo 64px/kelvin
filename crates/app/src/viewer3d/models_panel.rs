@@ -215,7 +215,7 @@ impl State {
             footprint.models = models;
             Ok(footprint)
         });
-        self.start_preview(&key, footprint, true);
+        self.start_preview(&key, footprint);
     }
 
     pub fn close_footprint_models(&mut self) {

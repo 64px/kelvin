@@ -134,10 +134,10 @@ impl State {
             return;
         }
         let footprint = self.engine.as_ref().map(|engine| engine.libraries().footprint(lib_id).map_err(|error| error.to_string()));
-        self.start_preview(lib_id, footprint, false);
+        self.start_preview(lib_id, footprint);
     }
 
-    pub(super) fn start_preview(&mut self, key: &str, footprint: Option<Result<Footprint, String>>, _wide: bool) {
+    pub(super) fn start_preview(&mut self, key: &str, footprint: Option<Result<Footprint, String>>) {
         let viewer = &mut self.viewer3d;
         viewer.preview.running = None;
         viewer.preview.built = None;
@@ -209,17 +209,10 @@ impl State {
                 built.adapter.cfg = cfg;
                 let window = preview.camera.window_size;
                 preview.camera = TrackBall::new(2.0 * RANGE_SCALE_3D);
-                let mut min = [f32::INFINITY; 3];
-                let mut max = [f32::NEG_INFINITY; 3];
-                let mut any = false;
-                for vertex in &built.studio.faces {
-                    any = true;
-                    for axis in 0..3 {
-                        min[axis] = min[axis].min(vertex.position[axis]);
-                        max[axis] = max[axis].max(vertex.position[axis]);
-                    }
-                }
-                let (center, radius) = if any { sphere(min, max) } else { sphere(built.adapter.board_bounding_box.min, built.adapter.board_bounding_box.max) };
+                let (center, radius) = match kelvin_render::model3d::pbr::model_bounds(&built.adapter, &built.studio) {
+                    Some((min, max)) => sphere(min, max),
+                    None => sphere(built.adapter.board_bounding_box.min, built.adapter.board_bounding_box.max),
+                };
                 preview.camera.set_board_look_at_pos(center);
                 preview.camera.rotate_x(TILT);
                 preview.camera.rotate_z(TURN);
