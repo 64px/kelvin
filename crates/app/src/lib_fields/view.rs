@@ -9,7 +9,7 @@ use super::{Column, LibFields, Scope, Step, TITLE, cell_key, row_key, table};
 use crate::shell::chrome::{caps, group_label};
 use crate::shell::model::typed_text;
 use crate::shell::{State, icons};
-use crate::theme::{Colors, motion, radius, space, text as ty};
+use crate::theme::{Colors, motion, radius, size, space, text as ty};
 
 const WIDTH: f32 = 1320.0;
 const HEIGHT: f32 = 700.0;
@@ -102,7 +102,7 @@ fn cell(t: &LibFields, shown_row: usize, at: usize, column_at: usize, column: &C
         }
     });
     let active = t.active == (shown_row, column_at);
-    let ink = if changed { c.accent } else if column.read_only() { c.ink_muted } else { c.ink };
+    let ink = if column.read_only() { c.read_only_ink } else { c.ink };
     let label = if column.check {
         match raw {
             "1" => "Yes",
@@ -136,8 +136,8 @@ fn cell(t: &LibFields, shown_row: usize, at: usize, column_at: usize, column: &C
     } else {
         None
     };
-    sized(row().key(cell_key(shown_row, column_at)).h(ROW_H - 2.0).px(space::ROW_PAD).items_center().radius(radius::TIP).children(lead).child(body), column, wide)
-        .fill(if active { c.active } else { rune::Color::TRANSPARENT })
+    sized(row().key(cell_key(shown_row, column_at)).h(ROW_H - 2.0).px(space::ROW_PAD).items_center().radius(radius::TIP).children(lead).child(body).children(changed.then(|| el().size(size::DOT, size::DOT).radius(radius::FULL).fill(c.edited_dot).a11y_hidden())), column, wide)
+        .fill(if active { c.selected_wash } else { rune::Color::TRANSPARENT })
         .hover(c.hover).press(c.pressed)
         .cursor(if column.read_only() { Cursor::Default } else if column.check { Cursor::Pointer } else { Cursor::Text })
         .motion(motion::FAST)

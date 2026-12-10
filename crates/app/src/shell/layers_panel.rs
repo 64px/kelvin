@@ -10,7 +10,7 @@ use kelvin_render::pcb::HighContrastMode;
 use rune::{Color, Cursor, El, ScrollSpec, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
-use super::chrome::{caps, face, glide, hovered, icon_button, pill, surface, swap, weighted};
+use super::chrome::{RowState, caps, face, glide, hovered, icon_button, pill, row_state, surface, swap, weighted};
 use super::keymap::Action;
 use super::model::{LayerId, LayerRow};
 use super::{List, State, icons};
@@ -244,7 +244,7 @@ fn display_options(s: &State) -> Vec<El> {
 fn tab(s: &State, which: Tab, label: &str) -> El {
     let c = &s.theme.c;
     let on = s.appearance.tab == which;
-    el().key(format!("tab-{label}"))
+    let face = el().key(format!("tab-{label}"))
         .h(space::ROW_H)
         .px(8.0)
         .center()
@@ -258,7 +258,8 @@ fn tab(s: &State, which: Tab, label: &str) -> El {
             tx.instant();
             s.appearance.tab = which;
         })
-        .child(weighted(label, ty::LABEL, ty::LABEL_STRONG, on, if on { c.ink } else { c.ink_muted }))
+        .child(weighted(label, ty::LABEL, ty::LABEL_STRONG, on, if on { c.ink } else { c.ink_muted }));
+    row_state(face, c, if on { RowState::SelectedBar } else { RowState::Rest })
 }
 
 fn header(s: &State) -> El {
