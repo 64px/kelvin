@@ -5,8 +5,8 @@ Every agent session pays for the MCP `instructions` and the `tools/list` reply b
 | Text | Cap | A5 measured | Before A5 (int/A-2) |
 | --- | --- | --- | --- |
 | `instructions` | 2,500 characters | 2,499 B (2,499 chars, local) | 3,876 B |
-| `tools/list` | 4,500 bytes | 4,481 B | 4,440 B |
-| Sum | 7,000 bytes | 6,980 B | 8,316 B |
+| `tools/list` | 4,500 bytes | 4,370 B | 4,440 B |
+| Sum | 7,000 bytes | 6,869 B | 8,316 B |
 
 Why 2,500: Claude Code is reported to cut MCP server instructions at about 4,096 characters (unverified here). 2,500 stays well under that cut with room for the local and attached starts to differ. The old cap was 4,096 characters; A5 lowered it to 2,500 because the text it replaced spent its extra length on reference detail (default fields by kind, DRC item shapes, query names, schematic commands, shell export lines) that `search` now returns on demand.
 
