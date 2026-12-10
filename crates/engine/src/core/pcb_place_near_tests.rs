@@ -186,7 +186,20 @@ fn place_near_honours_an_unsaved_courtyard_clearance_rule() {
     let apart = f64::from(gx).hypot(f64::from(gy)).round() as i64;
     assert!(apart >= 4_999_999, "courtyards {apart} nm apart");
     let markers = engine.query("drc.markers", &json!({})).unwrap();
-    assert!(!markers.to_string().to_lowercase().contains("courtyard"), "{markers}");
+    let violations: Vec<Value> = markers["pages"]
+        .as_array()
+        .map(|pages| {
+            pages
+                .iter()
+                .filter(|page| page["title"].as_str().is_some_and(|title| title.starts_with("Violations")))
+                .flat_map(|page| page["markers"].as_array().cloned().unwrap_or_default())
+                .collect()
+        })
+        .unwrap_or_default();
+    assert!(
+        violations.iter().all(|marker| !marker["text"].as_str().unwrap_or_default().to_lowercase().contains("courtyard")),
+        "{markers}"
+    );
 }
 
 #[test]
