@@ -224,6 +224,10 @@ fn reported(outcome: &Outcome, shown: fn(&Value, &mut Map<String, Value>)) -> Va
     if !outcome.diff.is_empty() {
         out.insert("changes".into(), changes(&outcome.diff));
     }
+    if !outcome.outputs.autoroute.is_empty() {
+        let autoroute = if outcome.outputs.autoroute.len() == 1 { outcome.outputs.autoroute[0].clone() } else { json!(outcome.outputs.autoroute) };
+        out.insert("autoroute".into(), autoroute);
+    }
     let left_entries = |report: &crate::run::Report| report.digest["left"].as_array().cloned().unwrap_or_default();
     let undone: usize = outcome
         .reports

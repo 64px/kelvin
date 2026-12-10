@@ -1,10 +1,12 @@
-use kelvin_engine::core::{COMMANDS, Call, Draft, DraftMark, Engine, args::schema};
+use kelvin_engine::core::job::Job;
+use kelvin_engine::core::{COMMANDS, Call, Draft, DraftMark, Engine, args::schema, autoroute_digest};
 use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::board_outline::board_polygon_outlines;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use kelvin_engine::progress_reporter::ProgressReporter;
 
@@ -198,6 +200,18 @@ fn no_preview_download(target: &str) -> Failure {
         "an import downloads the part and keeps it in the parts cache before it can say what it would write",
         "run it without preview: true",
     )
+}
+
+fn watch_stop(job: Arc<Job>, done: Arc<AtomicBool>, stop: impl Fn() -> bool + Send + 'static) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        while !done.load(Ordering::Relaxed) {
+            if stop() {
+                job.cancel();
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    })
 }
 
 pub(crate) fn plan_hint(name: &str) -> String {
@@ -553,8 +567,16 @@ impl Host<'_> {
         let mark = self.state.draft.mark();
         let old = self.engine.design().board.as_ref().map(|(_, board)| board.clone());
         let (clock, interrupt) = (self.state.clock.clone(), self.state.interrupt.clone());
+        let done = Arc::new(AtomicBool::new(false));
+        let watcher = watch_stop(self.engine.run_job(), done.clone(), {
+            let (clock, interrupt) = (clock.clone(), interrupt.clone());
+            move || clock.must_interrupt() || interrupt.as_ref().is_some_and(|interrupt| interrupt.is_cancelled())
+        });
         let stop = || clock.must_interrupt() || interrupt.as_ref().is_some_and(|interrupt| interrupt.is_cancelled());
-        let applied = self.engine.extend_draft_until(&mut self.state.draft, &calls, &stop).map_err(|error| {
+        let ran = self.engine.extend_draft_until(&mut self.state.draft, &calls, &stop);
+        done.store(true, Ordering::Relaxed);
+        let _ = watcher.join();
+        let applied = ran.map_err(|error| {
             let cause = error.error.to_string();
             let given = apply.calls.get(error.index).map_or(&Value::Null, |call| &call.args);
             let hint = argument_hint(&cause, given).unwrap_or_else(|| match &error.error {
@@ -595,6 +617,17 @@ impl Host<'_> {
                     cursor = index + 1;
                     self.state.reports.push(crate::run::Report { command: name.to_string(), digest: value, output });
                 }
+            }
+        }
+        let mut cursor = 0;
+        for call in &calls {
+            if call.command != "board.autoroute" {
+                continue;
+            }
+            let hit = applied.output.iter().enumerate().skip(cursor).find_map(|(index, output)| output.get("connections").map(|_| (index, output)));
+            if let Some((index, output)) = hit {
+                cursor = index + 1;
+                self.state.outputs.autoroute.push(autoroute_digest(output, 20));
             }
         }
         let mut value = serde_json::to_value(applied).expect("engine results serialize");
@@ -693,6 +726,18 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_stop_seen_by_the_watcher_cancels_the_run_job() {
+        let job = Arc::new(Job::default());
+        let seen = Arc::new(AtomicBool::new(false));
+        let done = Arc::new(AtomicBool::new(false));
+        let flag = seen.clone();
+        let watcher = watch_stop(job.clone(), done, move || flag.load(Ordering::Relaxed));
+        seen.store(true, Ordering::Relaxed);
+        watcher.join().unwrap();
+        assert_eq!(job.stopped_because(), Some("stopped"));
+    }
 
     #[test]
     fn an_argument_hint_names_only_calls_the_script_api_declares() {
