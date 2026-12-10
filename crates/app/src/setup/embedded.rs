@@ -81,7 +81,7 @@ impl Draft {
                 .child(text(name).font(ty::LABEL).color(c.ink).truncate().grow(1.0).min_w(0.0))
                 .child(text(label).font(ty::LABEL).color(c.ink_muted).w(TYPE_W))
         });
-        let empty = none.then(|| text("No files are embedded.").font(ty::LABEL).color(c.ink_muted).px(12.0).py(6.0));
+        let empty = none.then(|| text("No files are embedded. Add a file with Add File\u{2026}").font(ty::LABEL).color(c.ink_muted).px(12.0).py(6.0));
         let list = col().key("setup-embedded-files").w(LIST_W).max_h(LIST_H).radius(radius::ROW).fill(c.well).border(0.5, c.edge).role("list").label("Embedded Files").scroll(ScrollSpec { stick_bottom: false }).children(rows).children(empty);
         let button = |key: &str, label: &str| Button::new(label.to_owned()).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular);
         let none_selected = self.selected.is_none();

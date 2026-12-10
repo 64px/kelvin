@@ -1023,3 +1023,17 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 - Test: `quitting_with_a_dialog_open_closes_it_and_asks_about_the_work`.
 - Outputs: no file Kelvin writes differs.
 - Decided: 2026-12-10, the orchestrator (rule 37): approved. A dialog that would discard edits asks first, so no work is lost.
+
+## Lane U2e (v0.2 release): confirm dialogs
+
+### A reply marked destructive is never the Enter default
+
+- Lane: release U2e (confirm family)
+- Reason class: loses or corrupts work
+- KiCad source: `common/confirm.cpp` lines 137 to 147 (`ConfirmRevertDialog`: `wxOK_DEFAULT` with the OK button labelled "Revert" and the extended message "Your current changes will be permanently lost.")
+- KiCad does: the default button answers on Enter, so in the revert dialog one Enter press discards the current changes.
+- Kelvin does: `Dialog::destructive(Reply)` (`crates/app/src/shell/confirm.rs`) marks a reply whose action discards work, as data, not by its label. `enter_reply` drops a destructive default, so Enter has no default there, and `view` draws that reply as a quiet danger button without the primary style or the Enter key cap. Dialogs whose default is the safe reply (for example the unsaved-changes dialog, whose KiCad default is Save, `common/confirm.cpp` lines 65 to 88) keep their Enter default.
+- Why: a default that loses the user's work on one keystroke is the harm the exact port would do; package U2e owner decision 1.
+- Test: `a_destructive_default_has_no_enter_binding` (`crates/app/src/shell/confirm_tests.rs`).
+- Outputs: no file Kelvin writes differs and no number or order in an output differs. Only which reply Enter picks in a dialog whose default reply discards work differs.
+- Decided: 2026-12-10, package U2e (owner decision 1), through the U-2 lead.

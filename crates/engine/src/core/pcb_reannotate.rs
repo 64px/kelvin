@@ -371,12 +371,12 @@ fn reannotate(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let mut run = Run::default();
     let mut bad = Vec::new();
     if !build_footprint_list(commit, &options, &mut run, &mut bad) {
-        run.report("error", "Selected options resulted in errors! Change them and try again.".to_owned());
+        run.report("error", "The selected options gave errors. Change them and try again.".to_owned());
         commit.output(json!({ "report": run.rows, "applied": false }));
         return Ok(());
     }
     if !bad.is_empty() {
-        run.report("warning", format!("PCB has {} empty or invalid reference designations.", bad.len()));
+        run.report("warning", format!("The board has {} empty or invalid reference designations.", bad.len()));
         run.report("warning", "You may wish to run DRC with 'Test for parity between PCB and schematic' checked.".to_owned());
         for footprint in &bad {
             let fpid = if footprint.fpid.is_empty() { "unknown" } else { footprint.fpid.as_str() };
@@ -401,7 +401,7 @@ fn reannotate(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
                 }
             })?;
         }
-        run.report("action", "PCB successfully reannotated".to_owned());
+        run.report("action", "Board reannotated".to_owned());
         run.report("warning", "PCB annotation changes should be synchronized with schematic using \"Update Schematic from PCB\".".to_owned());
     }
     commit.output(json!({ "report": run.rows, "applied": !args.bool("dry_run") }));

@@ -343,7 +343,7 @@ fn line_row(at: usize, assembly: &Assembly, c: &Colors) -> El {
         .child(
             col().min_w(0.0)
                 .grow(1.0)
-                .child(row().gap(6.0).items_center().child(text(value.clone()).font(ty::BODY_MEDIUM).color(ink).truncate()).children(tag).child(spacer()).child(text(format!("\u{d7}{all}")).font(ty::FIGURE).color(c.ink_muted)))
+                .child(row().gap(6.0).items_center().child(text(value.clone()).font(ty::BODY_MEDIUM).color(ink).truncate()).children(tag).child(spacer()).child(text(format!("\u{d7}{all}")).font(ty::FIGURE).color(c.ink)))
                 .child(text(listed(line, assembly)).font(ty::MONO).color(c.ink_muted).truncate())
                 .child(text(line.footprint.clone()).font(ty::LABEL).color(c.ink_muted).truncate().help_when_truncated(line.footprint.clone())),
         );
@@ -394,7 +394,7 @@ pub(super) fn view(s: &State) -> Option<El> {
         .pr(4.0)
         .gap(8.0)
         .items_center()
-        .child(col().min_w(0.0).shrink().child(text("Assembly").font(ty::BODY_STRONG).color(c.ink)).child(text(format!("{done} of {total} lines placed")).font(ty::FIGURE).color(c.ink_muted)))
+        .child(col().min_w(0.0).shrink().child(text("Assembly").font(ty::BODY_STRONG).color(c.ink)).child(text(format!("{done} of {total} lines placed")).font(ty::FIGURE).color(c.ink)))
         .child(spacer())
         .child(chrome::icon_button(c, "assembly-close".into(), &glyphs::CLOSE, space::ROW_H, false).focusable(true).role("button").label("Close the assembly view").help("Close").on_press(|s: &mut State| s.close_assembly()));
     let share = if total == 0 { 0.0 } else { done as f32 / total as f32 };

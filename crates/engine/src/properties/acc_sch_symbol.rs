@@ -184,7 +184,7 @@ fn reference_error(reference: &str) -> Option<String> {
         return Some(format!("The reference designator cannot contain {joined} character(s)."));
     }
     if reference.contains("${") {
-        return Some("The reference designator cannot contain text variable references".to_string());
+        return Some("The reference designator cannot contain text variable references.".to_string());
     }
     if ref_des_prefix(reference).is_empty() {
         return Some("References must start with a letter.".to_string());

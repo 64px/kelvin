@@ -109,7 +109,8 @@ pub fn create(s: &mut State, args: Value) {
             done(s, args);
         }
     })
-    .buttons(&[(Reply::Ok, "Overwrite"), (Reply::Cancel, "Cancel")], None);
+    .buttons(&[(Reply::Ok, "Overwrite"), (Reply::Cancel, "Cancel")], None)
+    .destructive(Reply::Ok);
     confirm::show(s, dialog);
 }
 

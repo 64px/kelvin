@@ -117,7 +117,7 @@ impl Theme {
 }
 
 pub fn kit(c: &Colors) -> Kit {
-    let mut kit = Kit::from_palette_focus(PaletteSeed { bg: c.raised, fg: c.ink, accent: c.accent }, PaletteFocus::Accent);
+    let mut kit = Kit::from_palette_focus(PaletteSeed { bg: c.raised, fg: c.ink, accent: c.accent }, PaletteFocus::Ink);
     kit.c.submit_fg = c.primary_ink;
     kit.c.submit_icon = c.primary_ink;
     kit.c.bg_icon_button_contrast = c.primary;

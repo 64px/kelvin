@@ -32,7 +32,7 @@ impl State {
                 tx.copy_rich(ClipboardContent::default().with_image(picture));
                 self.toast(NAME, "The drawing of the sheet is on the clipboard.", false);
             }
-            None => self.toast(NAME, "Failed to copy image to clipboard", false),
+            None => self.toast(NAME, "The image could not be copied to the clipboard.", false),
         }
     }
 }

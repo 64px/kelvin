@@ -69,7 +69,8 @@ impl Draft {
                         .build(k),
                 )
         });
-        let empty = self.rows.is_empty().then(|| text("The project has no text variables.").font(ty::BODY).color(c.ink_muted));
+        let no_rows = self.rows.is_empty();
+        let empty = no_rows.then(|| text("The project has no text variables.").font(ty::BODY).color(c.ink_muted));
         col()
             .gap(8.0)
             .children((!self.rows.is_empty()).then_some(header))
@@ -77,9 +78,9 @@ impl Draft {
             .children(empty)
             .child(
                 row().pt(4.0).child(
-                    Button::new("Add Text Variable")
+                    Button::new(if no_rows { "Add variable" } else { "Add Text Variable" })
                         .icon(&icons::ADD)
-                        .variant(ButtonVariant::Ghost)
+                        .variant(if no_rows { ButtonVariant::Submit } else { ButtonVariant::Ghost })
                         .on_press(|s: &mut State| draft(s).rows.push((TextEdit::new(""), TextEdit::new(""))))
                         .build(k),
                 ),

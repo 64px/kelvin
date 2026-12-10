@@ -8,7 +8,7 @@ use crate::shell::State;
 use crate::shell::palette::form::Form;
 
 const fn kind(name: &'static str, label: &'static str) -> Control {
-    Control::new(ArgDef::new(name, ArgKind::Bool, "").default("false"), label, "Items to Delete")
+    Control::new(ArgDef::new(name, ArgKind::Bool, "").default("false"), label, "Items to delete")
 }
 
 const fn filter(name: &'static str, default: &'static str, label: &'static str) -> Control {

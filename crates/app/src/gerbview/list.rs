@@ -142,7 +142,7 @@ pub fn display_name(slot: usize, file_name: &str, function: Option<&FileFunction
     const MAX_LEN: usize = 30;
     let chars: Vec<char> = file_name.chars().collect();
     let file_name = if chars.len() > MAX_LEN {
-        format!("{}...{}", chars[..2].iter().collect::<String>(), chars[chars.len() - (MAX_LEN - 5)..].iter().collect::<String>())
+        format!("{}\u{2026}{}", chars[..2].iter().collect::<String>(), chars[chars.len() - (MAX_LEN - 3)..].iter().collect::<String>())
     } else {
         file_name.to_owned()
     };

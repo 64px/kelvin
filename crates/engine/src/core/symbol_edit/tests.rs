@@ -473,7 +473,7 @@ fn save_as_copies_a_symbol_with_its_parents_and_refuses_cycles_and_unanswered_co
     let ancestry = refused(&mut engine, "lib_symbol.save_as", save_as(json!({ "symbol": "C", "new_name": "P" })));
     assert!(ancestry.contains("Symbol 'C' cannot replace another symbol 'P' that it descends from"), "{ancestry}");
     let descendent = refused(&mut engine, "lib_symbol.save_as", save_as(json!({ "symbol": "P", "new_name": "C" })));
-    assert!(descendent.contains("Symbol 'P' cannot replace another symbol 'C' that is a descendent of it."), "{descendent}");
+    assert!(descendent.contains("Symbol 'P' cannot replace another symbol 'C' that is a descendant of it."), "{descendent}");
     let itself = refused(&mut engine, "lib_symbol.save_as", save_as(json!({ "symbol": "C", "conflicts": "rename" })));
     assert!(itself.contains("Symbol 'C' already exists in library 'Lib'. Do you want to overwrite it?"), "{itself}");
     apply(&mut engine, "lib_symbol.save_as", save_as(json!({ "symbol": "C", "new_library": "Other" })));

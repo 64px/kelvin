@@ -125,7 +125,7 @@ fn options(p: &ImageConverter, c: &Colors) -> El {
                 .gap(8.0)
                 .items_center()
                 .child(text("Black / white threshold").font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).truncate())
-                .child(text(p.settings.threshold.to_string()).font(ty::FIGURE).color(c.ink_muted)),
+                .child(text(p.settings.threshold.to_string()).font(ty::FIGURE).color(c.ink)),
         )
         .child(row().px(space::ROW_PAD).items_center().child(slider(p, c)))
         .child(row().min_h(ROW_H + 4.0).px(space::ROW_PAD).items_center().child(negative))

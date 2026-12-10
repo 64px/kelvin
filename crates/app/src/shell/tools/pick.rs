@@ -87,7 +87,7 @@ pub fn cancel(s: &mut State) {
 
 pub fn hint(pick: &Pick) -> &'static str {
     if pick.area {
-        "Select a reference Rule Area to copy from... · click a rule area · Esc cancels"
+        "Select a reference Rule Area to copy from\u{2026} · click a rule area · Esc cancels"
     } else if pick.member {
         "Select Item · click an item to add it to the group · Esc returns to the dialog"
     } else if pick.item { "Select Item · click an item to use its position · Esc returns to the dialog" } else { "Select Point · click a point · Esc returns to the dialog" }

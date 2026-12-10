@@ -247,7 +247,7 @@ fn preset_row(s: &State, layers: &[(PcbLayerId, String)], index: usize, info: &L
         .hover(c.hover).press(c.pressed)
         .cursor(Cursor::Pointer)
         .role("button")
-        .label("Remove preset")
+        .label("Delete preset")
         .on_press(move |s: &mut State| remove(s, index))
         .child(icon(&rune_kit::glyphs::CLOSE, 14.0).color(c.ink_muted));
     row().px(space::ROW_PAD).gap(6.0).items_center().child(enable).child(activate).child(name_box).child(remove_button)
