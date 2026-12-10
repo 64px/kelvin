@@ -41,13 +41,13 @@ pub(super) const EDIT_TRACKS_AND_VIAS: CommandDef = CommandDef {
         ArgDef::new("filter_net", ArgKind::Text, "Only items of this net."),
         ArgDef::new("filter_netclass", ArgKind::Text, "Only items whose net class is, or contains, this net class."),
         ArgDef::new("filter_layer", ArgKind::Text, "Only items on this layer: a layer name of the board."),
-        ArgDef::new("filter_track_width", ArgKind::Integer, "Only tracks of this width in nanometres."),
-        ArgDef::new("filter_via_diameter", ArgKind::Integer, "Only vias of this diameter in nanometres."),
+        ArgDef::new("filter_track_width", ArgKind::Length, "Only tracks of this width in nanometres."),
+        ArgDef::new("filter_via_diameter", ArgKind::Length, "Only vias of this diameter in nanometres."),
         ArgDef::new("selection", ArgKind::Ids, "Only these items and the items of these groups."),
         ArgDef::new("action", ArgKind::Text, "Set to the specified values, or to the values of the net class.").values(&["specified", "netclass"]).default("\"specified\""),
-        ArgDef::new("track_width", ArgKind::Integer, "The track width in nanometres."),
-        ArgDef::new("via_diameter", ArgKind::Integer, "The via diameter in nanometres."),
-        ArgDef::new("via_drill", ArgKind::Integer, "The via drill in nanometres."),
+        ArgDef::new("track_width", ArgKind::Length, "The track width in nanometres."),
+        ArgDef::new("via_diameter", ArgKind::Length, "The via diameter in nanometres."),
+        ArgDef::new("via_drill", ArgKind::Length, "The via drill in nanometres."),
         ArgDef::new("annular_rings", ArgKind::Text, "The copper rings that vias keep.").values(&["keep_all", "remove_unused_except_start_and_end", "remove_all_unused", "start_and_end_only"]),
         ArgDef::new("layer", ArgKind::Text, "Move the tracks to this copper layer: a layer name of the board."),
         ArgDef::new("protection", ArgKind::Text, "The IPC-4761 via protection preset of the vias.").values(&via_protection::KEYS),
@@ -103,8 +103,8 @@ fn edit_tracks_and_vias(commit: &mut Commit, args: &Args) -> Result<(), CommandE
             || chosen.as_ref().is_some_and(|chosen| !chosen_or_in_chosen(board.groups.iter(), chosen, id))
             || filter_net.is_some_and(|code| code != net)
             || filter_layer.is_some_and(|wanted| layer != Some(wanted))
-            || (!is_via && args.opt_int("filter_track_width").is_some_and(|width| i64::from(size) != width))
-            || (is_via && args.opt_int("filter_via_diameter").is_some_and(|width| i64::from(size) != width))
+            || (!is_via && args.opt_length("filter_track_width").is_some_and(|width| size != width))
+            || (is_via && args.opt_length("filter_via_diameter").is_some_and(|width| size != width))
         {
             continue;
         }
@@ -123,8 +123,7 @@ fn edit_tracks_and_vias(commit: &mut Commit, args: &Args) -> Result<(), CommandE
                 None => (None, None, None),
             }
         } else {
-            let nanometres = |name: &str| args.opt_int(name).map(|value| value as i32);
-            (nanometres("track_width"), nanometres("via_diameter"), nanometres("via_drill"))
+            (args.opt_length("track_width"), args.opt_length("via_diameter"), args.opt_length("via_drill"))
         };
         work.push(Work { id, is_via, width, diameter, drill });
     }

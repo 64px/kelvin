@@ -40,8 +40,8 @@ pub(super) const SHEET_DROP_TARGET: QueryDef = QueryDef {
         ArgDef::new("ids", ArgKind::Ids, "The moved items, all on one sheet.").required(),
         ArgDef::new("dx", ArgKind::Integer, "The move in x, in nanometres.").required(),
         ArgDef::new("dy", ArgKind::Integer, "The move in y, in nanometres.").required(),
-        ArgDef::new("x", ArgKind::Integer, "The cursor position in x after the move, in nanometres.").required(),
-        ArgDef::new("y", ArgKind::Integer, "The cursor position in y after the move, in nanometres.").required(),
+        ArgDef::new("x", ArgKind::Length, "The cursor position in x after the move, in nanometres.").required(),
+        ArgDef::new("y", ArgKind::Length, "The cursor position in y after the move, in nanometres.").required(),
         ArgDef::new("ctrl", ArgKind::Bool, "Whether Ctrl is held; a drop of graphics alone needs it.").default("false"),
     ],
     run: sheet_drop_target,
@@ -202,7 +202,7 @@ fn sheet_drop_target(engine: &Engine, args: &Args) -> Result<Value, CommandError
     let design = engine.design();
     let target = match selection(design, args.ids("ids"), args.int("dx"), args.int("dy"))? {
         Some(selection) => {
-            let cursor = V2::new((args.int("x") / 100) as i32, (args.int("y") / 100) as i32);
+            let cursor = V2::new(args.length("x") / 100, args.length("y") / 100);
             find_target_sheet(design, &selection, cursor, args.bool("ctrl"))
         }
         None => None,
