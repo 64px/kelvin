@@ -17,7 +17,7 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | U5 | U2b, U2d | waits | | | |
 | U3c | W4A, W4B, U3a | waits | | | |
 | U3d | T2b (T-C) | waits | | | |
-| U3e | U3a | lane running | `u2-lead-U3e-1` | `t3/U3e` | |
+| U3e | U3a | accepted, merged into `int/U-2` with lead fixes (argument template, step numbers from 1, two app readers); needs `cargo xtask agent-text --update` at the batch | `u2-lead-U3e-1` | `t3/U3e` | 1 |
 | U3b | U3a, U3d | waits | | | |
 
 Group U-3 waits on U2b, U2d, U2e, U2f, U2g: those come first.

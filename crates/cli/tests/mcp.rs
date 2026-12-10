@@ -118,7 +118,7 @@ fn an_agent_opens_changes_undoes_and_saves_a_demo_project() {
         { "command": "item.move", "args": { "ids": [first], "dx": 1_270_000 } },
         { "command": "item.move", "args": { "ids": [first], "dx": "far" } },
     ] }));
-    assert!(failed.unwrap_err().starts_with("Step 1 (item.move) failed: The argument 'dx'"));
+    assert!(failed.unwrap_err().starts_with("Step 2 (item.move) failed: The argument 'dx'"));
 
     let undone = client.call("undo", json!({})).unwrap();
     assert_eq!(undone["revision"], 2);

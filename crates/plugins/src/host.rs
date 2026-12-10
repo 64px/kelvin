@@ -644,7 +644,7 @@ fn argument_hint(cause: &str, args: &Value) -> Option<String> {
         return Some("kelvin.query and kelvin.apply take lengths and positions in whole nanometres: write mm(117.5) or \"117.5mm\", not 117.5".to_string());
     }
     if cause.contains("is already on the board at (") {
-        let reference = args.get("reference").and_then(Value::as_str).map(str::to_owned).unwrap_or_else(|| cause.rsplit("The argument 'reference' ").next().unwrap_or_default().split(" is already").next().unwrap_or_default().to_string());
+        let reference = args.get("reference").and_then(Value::as_str).map(str::to_owned).unwrap_or_else(|| cause.rsplit("The argument 'reference': ").next().unwrap_or_default().split(" is already").next().unwrap_or_default().to_string());
         return Some(format!("kelvin.apply([{{command: \"item.move\", args: {{ids: [{reference:?}], dx: mm(1)}}}}]) moves the part that is there; or place this one with another reference"));
     }
     if !(cause.contains("is not an item id") || cause.contains("is no longer in the design")) {
@@ -687,8 +687,8 @@ mod tests {
     #[test]
     fn an_argument_hint_names_only_calls_the_script_api_declares() {
         let hints = [
-            argument_hint("The argument 'x' expected an integer, found 117.5.", &json!({})).unwrap(),
-            argument_hint("The argument 'id' 'U1' is not an item id.", &json!({ "id": "U1" })).unwrap(),
+            argument_hint("The argument 'x': expected an integer, found 117.5.", &json!({})).unwrap(),
+            argument_hint("The argument 'id': 'U1' is not an item id.", &json!({ "id": "U1" })).unwrap(),
         ];
         assert!(hints[0].contains("kelvin.apply") && hints[0].contains("mm(117.5)"), "{}", hints[0]);
         assert!(hints[1].contains("kelvin.footprint(\"U1\").id"), "{}", hints[1]);
@@ -699,7 +699,7 @@ mod tests {
             assert!(declared.iter().any(|known| known == name), "{name}");
         }
         assert_eq!(argument_hint("no net has this name", &json!({ "net": "GND" })), None);
-        let duplicate = argument_hint("The argument 'reference' U3 is already on the board at (12, 8.5) mm; item.move moves it, or give another reference", &json!({ "reference": "U3" })).unwrap();
+        let duplicate = argument_hint("The argument 'reference': U3 is already on the board at (12, 8.5) mm; item.move moves it, or give another reference", &json!({ "reference": "U3" })).unwrap();
         assert!(duplicate.contains("item.move") && duplicate.contains("\"U3\""), "{duplicate}");
     }
 }

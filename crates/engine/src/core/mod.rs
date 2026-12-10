@@ -617,7 +617,7 @@ impl fmt::Display for CommandError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             CommandError::UnknownCommand(name) => write!(f, "There is no command or query named '{name}'."),
-            CommandError::Argument { name, reason } => write!(f, "The argument '{name}' {}.", reason.trim_end_matches('.')),
+            CommandError::Argument { name, reason } => write!(f, "The argument '{name}': {}.", reason.trim_end_matches('.')),
             CommandError::UnknownDocument(name) => write!(f, "No document is named '{name}'. List the open documents with the summary query."),
             CommandError::UnknownItem(id) => write!(f, "The item {id} is no longer in the design."),
             CommandError::InsideItem { id, parent } => {
@@ -647,7 +647,7 @@ pub struct BatchError {
 
 impl fmt::Display for BatchError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Step {} ({}) failed: {}", self.index, self.command, self.error)
+        write!(f, "Step {} ({}) failed: {}", self.index + 1, self.command, self.error)
     }
 }
 
