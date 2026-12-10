@@ -41,7 +41,7 @@ impl State {
         let question = format!("The plugin folder '{}' does not exist. Create it?", directory.display());
         super::confirm::is_ok(self, &question, move |s, create| {
             if create && let Some(message) = make_and_launch(&directory, launch) {
-                s.toast("Plugin Directory", message, false);
+                s.toast("Plugin Folder", message, false);
             }
         });
     }

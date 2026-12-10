@@ -48,7 +48,7 @@ pub(super) const JOB: JobSpec = JobSpec {
     file: false,
     options,
     verb: "Plot",
-    placeholder: "Path of the directory to write",
+    placeholder: "Path of the output folder",
     preview: no_preview,
     suffix: |_| None,
     asks_before_replacing: None,
