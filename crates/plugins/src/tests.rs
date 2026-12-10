@@ -152,7 +152,9 @@ fn endless_scripts_and_memory_hogs_are_stopped() {
         assert!(started.elapsed() < Duration::from_secs(3), "{source}: {:?}", started.elapsed());
     }
     for source in ["const all = []; for (;;) all.push('x'.repeat(1 << 20) + all.length)", "globalThis.all = []; for (;;) all.push({a: [1, 2, 3]})"] {
-        let text = error(run(&mut engine, limited(source), Mode::Apply));
+        let mut script = limited(source);
+        script.limits.cpu = Duration::from_secs(10);
+        let text = error(run(&mut engine, script, Mode::Apply));
         assert!(text.contains("memory limit"), "{source}: {text}");
     }
     let thrown = error(go(&mut engine, "throw null", Mode::Apply));
@@ -300,7 +302,7 @@ fn a_stepped_run_blocks_nothing_and_can_be_cancelled() {
             Progress::Done => panic!("an endless script finished"),
         }
     }
-    assert_eq!(heavy, 1);
+    assert!((1..=2).contains(&heavy), "one hand-over at most for each of the two engine calls, got {heavy}");
     assert!(engine.drafting() && engine.undo().is_none() && engine.save().is_err());
     assert!(Session::start(&mut engine, Script::agent("1"), Mode::Apply).err().unwrap().to_string().contains("busy"));
     assert!(engine.begin_draft().is_err() && engine.route_step("route.cancel", &json!({})).is_err());
@@ -883,11 +885,9 @@ fn an_attached_run_writes_only_while_no_design_change_waits_for_the_user() {
     assert!(started.as_str().unwrap().ends_with("t-blender.py"), "{started}");
     std::fs::remove_dir_all(folder.join("3d")).unwrap();
     let kept = error(go(&mut engine, "kelvin.export.ibom(); kelvin.apply('item.move', {ids: ['R1'], dx: mm(1)}); kelvin.export.ibom({file: 'second.html'})", Mode::Park));
-    assert!(kept.contains("these files it wrote stay") && kept.contains("t-bom.html") && !kept.contains("second.html,"), "{kept}");
-    std::fs::remove_file(folder.join("t-bom.html")).unwrap();
+    assert!(kept.contains("t-bom.html removed") && !kept.contains("files it wrote stay") && !kept.contains("second.html,"), "{kept}");
     assert_eq!(listed(&folder), before);
     assert_eq!(value(go(&mut engine, "return kelvin.footprint('R1').x", Mode::Apply)), json!(110_130_000));
-
     let taken_back = "try { kelvin.attempt(() => { kelvin.apply('item.move', {ids: ['R1'], dx: mm(1)}); throw new Error('back') }) } catch {} \
                       kelvin.apply({command: 'item.move', args: {ids: ['R1'], dx: mm(1)}}, {preview: true}); return kelvin.export.ibom().file";
     assert_eq!(value(go(&mut engine, taken_back, Mode::Park)), json!("t-bom.html"));
@@ -1034,69 +1034,4 @@ fn a_3d_migration_query_without_a_board_is_refused_and_does_not_fault() {
     let engine = Engine::open(&dir.join("t.kicad_sch")).unwrap();
     let said = engine.query("board.migrate_3d_models_missing", &json!({})).unwrap_err().to_string();
     assert!(said.contains("no board"), "{said}");
-}
-
-pub(crate) fn folder_bytes(root: &std::path::Path) -> std::collections::BTreeMap<String, Vec<u8>> {
-    fn walk(dir: &std::path::Path, root: &std::path::Path, out: &mut std::collections::BTreeMap<String, Vec<u8>>) {
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let entry = entry.unwrap();
-            let path = entry.path();
-            if path.is_dir() {
-                walk(&path, root, out);
-            } else {
-                out.insert(path.strip_prefix(root).unwrap().display().to_string(), std::fs::read(&path).unwrap());
-            }
-        }
-    }
-    let mut out = std::collections::BTreeMap::new();
-    if root.is_dir() {
-        walk(root, root, &mut out);
-    }
-    out
-}
-
-#[test]
-fn a_long_drc_stops_at_the_wall_limit() {
-    let dir = crate::testing::scratch("slow-drc-timeout");
-    let file = dir.join("slow-t.kicad_pcb");
-    std::fs::write(&file, BOARD).unwrap();
-    let mut engine = Engine::open(&file).unwrap();
-    unsafe { std::env::set_var("KELVIN_SLOW_BOARD", "slow-t.kicad_pcb") };
-    let mut script = Script::agent("return kelvin.drc()");
-    script.limits = Limits { wall: Duration::from_millis(500), ..Limits::default() };
-    let started = std::time::Instant::now();
-    let outcome = run(&mut engine, script, Mode::Apply);
-    let elapsed = started.elapsed();
-    unsafe { std::env::remove_var("KELVIN_SLOW_BOARD") };
-    let text = error(outcome);
-    assert!(text.contains("time limit"), "{text}");
-    assert!(elapsed < Duration::from_millis(1500), "the run failed after {elapsed:?}");
-    assert!(!engine.drafting() && engine.modified().is_empty() && engine.undo_depth() == 0);
-}
-
-#[test]
-fn a_failed_run_removes_an_imported_part() {
-    let mut engine = engine("part-rollback");
-    let folder = engine.design().dir.clone();
-    std::fs::write(folder.join("t.kicad_pro"), "{}\n").unwrap();
-    let cache = crate::testing::scratch("part-rollback-cache");
-    for sub in ["component", "data", "model"] {
-        std::fs::create_dir_all(cache.join(sub)).unwrap();
-    }
-    std::fs::write(cache.join("component/C900001.json"), include_bytes!("../../engine/src/parts/fixtures/component/C900001.json")).unwrap();
-    std::fs::write(cache.join("data/C900001.json"), include_bytes!("../../engine/src/parts/fixtures/data/C900001.json")).unwrap();
-    let cube = include_str!("../../engine/src/pcb/model3d/step/cube.step");
-    for model in ["model01", "model02", "model03", "model04", "model07"] {
-        std::fs::write(cache.join(format!("model/{model}.step")), cube).unwrap();
-    }
-    std::fs::write(cache.join("model/model06.step"), format!("{cube}/* another body */\n")).unwrap();
-    unsafe { std::env::set_var("KELVIN_PARTS_CACHE", &cache) };
-    let before = folder_bytes(&folder);
-    let failed = error(go(&mut engine, "kelvin.parts.import({number: 'C900001'}); throw new Error('boom')", Mode::Apply));
-    assert!(failed.contains("boom"), "{failed}");
-    assert_eq!(folder_bytes(&folder), before, "the failed run left imported part files behind");
-    let imported = value(go(&mut engine, "return kelvin.parts.import({number: 'C900001'})", Mode::Apply));
-    unsafe { std::env::remove_var("KELVIN_PARTS_CACHE") };
-    assert!(imported["symbol_id"].as_str().is_some_and(|id| !id.is_empty()), "{imported:#}");
-    assert_ne!(folder_bytes(&folder), before, "the same import wrote nothing on success");
 }

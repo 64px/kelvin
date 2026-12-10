@@ -291,8 +291,8 @@ impl Session {
         let heap = self.heap.clone();
         let frame = self.frames.last_mut().expect("a call comes from a script");
         frame.clock.add_host(sent.elapsed());
-        if frame.clock.must_stop() || self.clock.must_stop() {
-            if frame.clock.over().is_some() || self.clock.over().is_some() {
+        if frame.clock.must_stop() || self.clock.must_interrupt() {
+            if frame.clock.over().is_some() || self.clock.over() == Some(Over::Total) {
                 frame.guest.abandon();
                 let failure = sandbox::timed_out(&frame.clock, &frame.file);
                 return self.end(engine, Err(failure));
@@ -301,9 +301,9 @@ impl Session {
             return self.abandon(Failure::new("cancelled", file, "the run was stopped before it finished", ""));
         }
         let frame_clock = frame.clock.clone();
-        let root_clock = self.clock.clone();
         self.state.clock = frame_clock.clone();
-        let reporter = Arc::new(ProgressReporter::new(1));
+        let (watched, root) = (frame_clock, self.clock.clone());
+        let reporter = Arc::new(ProgressReporter::watching(move || watched.must_interrupt() || root.must_interrupt()));
         self.state.interrupt = Some(reporter.clone());
         engine.set_interrupt(Some(reporter.clone()));
         let started = Instant::now();
@@ -312,31 +312,15 @@ impl Session {
             let args = serde_json::from_str(&args).map_err(|error| crate::host::bad_arguments(&op, &error))?;
             match op.as_str() {
                 "plugin" => nested(engine, state, args, &frame.clock, heap).map(Err),
-                _ => {
-                    let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
-                    let (frame_clock, root_clock, reporter) = (&frame_clock, &root_clock, &reporter);
-                    let called = std::thread::scope(|scope| {
-                        scope.spawn(move || {
-                            while done_rx.recv_timeout(Duration::from_millis(50)) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
-                                if frame_clock.stop_requested() || root_clock.stop_requested() || frame_clock.over() == Some(Over::Total) || root_clock.over() == Some(Over::Total) {
-                                    reporter.cancel();
-                                }
-                            }
-                        });
-                        let called = Host { engine, state }.call(&op, args);
-                        drop(done_tx);
-                        called
-                    });
-                    called.map(Ok)
-                }
+                _ => Host { engine, state }.call(&op, args).map(Ok),
             }
         }));
         let cancelled = self.state.interrupt.as_ref().is_some_and(|interrupt| interrupt.is_cancelled());
         engine.set_interrupt(None);
         self.state.interrupt = None;
         frame.clock.add_host(started.elapsed());
-        let stopped = cancelled || frame.clock.must_stop() || self.clock.must_stop();
-        let timed = frame.clock.over().is_some() || self.clock.over().is_some();
+        let stopped = cancelled || frame.clock.must_stop() || self.clock.must_interrupt();
+        let timed = frame.clock.over().is_some() || self.clock.over() == Some(Over::Total);
         match reply {
             Ok(Ok(Ok(_))) | Ok(Err(_)) if stopped && op != "plugin" => {
                 if timed {

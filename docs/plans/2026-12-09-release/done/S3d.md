@@ -22,3 +22,16 @@ Watchdog checks stop-requested or wall over mid-call, not full must_stop (host t
 ## Follow-ups
 
 Plot and bundle jobs in the fab build take no reporter, nor do the model mesh builder, the zone.fill command path (fill rules progress), or the router on the command path. kelvin.panel.write, kelvin.export.render3d, kelvin.blender, kelvin.export.ibom, kelvin.parts.import/create, kelvin.drc.local inner phases, kelvin.near, and board.route were not timed (see the table notes in docs/progress/S3d.md).
+
+## Lead's verdict
+
+Accepted with lead fixes. The lane's tree had these faults:
+
+- A failed fab run removed every new file under the output folder. With `folder: "."` that is the whole project, including files the run never wrote, and a project with more than 2,000 files could not export at all. The sweep now covers only new files in `out` and `out/gerbers` whose names start with the board name and are not design files (`a_failed_run_removes_only_the_bundle_files_it_added`).
+- The batch loop and the nested-plugin check counted engine time against the 5 s script limit. Mid-call checks now use `Clock::must_interrupt`: a stop request or the wall limit (`a_batch_longer_than_the_script_limit_is_not_cut_off`).
+- A stopped DRC or ERC was kept as the last report and its totals (`a_stopped_check_is_not_kept_as_the_last_report`).
+- The reporter had one phase, which makes DRC run its providers one at a time.
+- A watchdog thread per call slowed a loop of engine calls past the time-limit test's 3 s. `ProgressReporter::watching` reads the clock instead.
+- Two files over 1,000 lines and one S3d test that still expected written files to stay.
+
+Plain `cargo test -p kelvin-plugins` also had a memory-limit assertion that lost to the 0.2 s script limit under load; the memory cases now allow 10 s.

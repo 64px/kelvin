@@ -89,7 +89,7 @@ impl Clock {
         self.stopped.load(Ordering::Relaxed) || self.over().is_some()
     }
 
-    pub fn stop_requested(&self) -> bool {
-        self.stopped.load(Ordering::Relaxed)
+    pub fn must_interrupt(&self) -> bool {
+        self.stopped.load(Ordering::Relaxed) || self.over() == Some(Over::Total)
     }
 }

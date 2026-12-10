@@ -140,3 +140,16 @@ fn a_project_whose_checked_file_is_gone_has_no_baseline() {
     let report = checked(&engine, identities(false, true));
     assert!(report.unread.is_some_and(|why| why.contains("rules cannot be compared")));
 }
+
+#[test]
+fn a_stopped_check_is_not_kept_as_the_last_report() {
+    let mut engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
+    let stopped = std::sync::Arc::new(crate::progress_reporter::ProgressReporter::new(0));
+    stopped.cancel();
+    engine.set_interrupt(Some(stopped));
+    let report = checked(&engine, CheckArgs::default());
+    engine.set_interrupt(None);
+    assert!(report.unread.is_some(), "a stopped check read as a result");
+    assert!(engine.ax().last_check(Checked::Drc).is_none());
+    assert_eq!(drc_status(&engine), None);
+}

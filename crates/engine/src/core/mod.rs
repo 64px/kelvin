@@ -822,14 +822,6 @@ impl Engine {
         }
     }
 
-    pub fn interrupt(&self) -> Option<Arc<crate::progress_reporter::ProgressReporter>> {
-        self.interrupt.clone()
-    }
-
-    pub fn set_interrupt(&mut self, interrupt: Option<Arc<crate::progress_reporter::ProgressReporter>>) {
-        self.interrupt = interrupt;
-    }
-
     pub fn open(path: &Path) -> Result<Engine, OpenError> {
         Engine::open_early(path, None::<fn(Early<'_>)>).map(|(engine, _)| engine)
     }

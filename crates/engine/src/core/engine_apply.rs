@@ -1,6 +1,14 @@
 use super::*;
 
 impl Engine {
+    pub fn interrupt(&self) -> Option<std::sync::Arc<crate::progress_reporter::ProgressReporter>> {
+        self.interrupt.clone()
+    }
+
+    pub fn set_interrupt(&mut self, interrupt: Option<std::sync::Arc<crate::progress_reporter::ProgressReporter>>) {
+        self.interrupt = interrupt;
+    }
+
     pub fn poison(&mut self, why: String) {
         if self.poisoned.is_none() {
             self.poisoned = Some(why);

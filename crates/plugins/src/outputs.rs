@@ -35,25 +35,22 @@ struct FolderGuard {
     dir: PathBuf,
     shown: String,
     existed: bool,
+    prefix: String,
     files: Vec<PathBuf>,
-    dirs: Vec<PathBuf>,
 }
 
 const GUARD_FILES: usize = 2000;
 const GUARD_BYTES: u64 = 256 << 20;
 
-fn collect(dir: &Path, files: &mut Vec<PathBuf>, dirs: &mut Vec<PathBuf>) {
-    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let path = entry.path();
-        match entry.file_type().ok() {
-            Some(kind) if kind.is_dir() && !kind.is_symlink() => {
-                dirs.push(path.clone());
-                collect(&path, files, dirs);
-            }
-            Some(_) => files.push(path),
-            None => {}
-        }
-    }
+fn guarded(dir: &Path, prefix: &str) -> Vec<PathBuf> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+        .map(|entry| entry.path())
+        .filter(|path| path.file_name().is_some_and(|name| name.to_string_lossy().starts_with(prefix)) && !names_a_design_file(&plain_name(path.file_name())))
+        .collect()
 }
 
 #[derive(Debug, Clone)]
@@ -93,23 +90,12 @@ impl Outputs {
             }
             self.files.retain(|file| file.path != path);
         }
-        for guard in std::mem::take(&mut self.folders) {
-            let mut now_files = Vec::new();
-            let mut now_dirs = Vec::new();
-            if guard.dir.is_dir() {
-                collect(&guard.dir, &mut now_files, &mut now_dirs);
-            }
+        for guard in std::mem::take(&mut self.folders).into_iter().rev() {
             let mut removed = 0usize;
-            for path in &now_files {
-                if !guard.files.contains(path) && std::fs::remove_file(path).is_ok() {
+            for path in guarded(&guard.dir, &guard.prefix) {
+                if !guard.files.contains(&path) && std::fs::remove_file(&path).is_ok() {
                     removed += 1;
-                    self.files.retain(|file| &file.path != path);
-                }
-            }
-            now_dirs.sort_by_key(|path| std::cmp::Reverse(path.components().count()));
-            for dir in &now_dirs {
-                if !guard.dirs.contains(dir) {
-                    let _ = std::fs::remove_dir(dir);
+                    self.files.retain(|file| file.path != path);
                 }
             }
             if !guard.existed {
@@ -122,31 +108,21 @@ impl Outputs {
         (!said.is_empty()).then(|| format!("The run failed, so its files were not kept: {}", said.join(", ")))
     }
 
-    pub(crate) fn guard_folder(&mut self, op: &str, dir: &Path) -> Result<(), Failure> {
+    pub(crate) fn guard_folder(&mut self, op: &str, dir: &Path, prefix: &str) -> Result<(), Failure> {
         if self.folders.iter().any(|guard| guard.dir == dir) {
             return Ok(());
         }
         let existed = dir.symlink_metadata().is_ok_and(|data| data.file_type().is_dir());
-        let (mut files, mut dirs) = (Vec::new(), Vec::new());
-        if existed {
-            collect(dir, &mut files, &mut dirs);
-        }
-        let mut bytes = 0u64;
-        for file in &files {
-            if file.symlink_metadata().is_ok_and(|data| data.file_type().is_file()) {
-                bytes += file.symlink_metadata().map(|data| data.len()).unwrap_or(0);
-            }
-        }
+        let files = if existed { guarded(dir, prefix) } else { Vec::new() };
+        let bytes: u64 = files.iter().map(|file| file.symlink_metadata().map_or(0, |data| data.len())).sum();
         if files.len() > GUARD_FILES || bytes > GUARD_BYTES {
-            return Err(Failure::new("the folder cannot be guarded", op, format!("{} holds {} files and {bytes} bytes; the limit is {GUARD_FILES} files and {GUARD_BYTES} bytes", dir.display(), files.len()), "choose a smaller folder"));
+            return Err(Failure::new("the folder cannot be guarded", op, format!("{} holds {} files and {bytes} bytes of this board; the limit is {GUARD_FILES} files and {GUARD_BYTES} bytes", dir.display(), files.len()), "choose a smaller folder"));
         }
         for file in &files {
-            if file.symlink_metadata().is_ok_and(|data| data.file_type().is_file()) {
-                self.provisional(op, file)?;
-            }
+            self.provisional(op, file)?;
         }
         let shown = dir.components().rev().take(2).collect::<Vec<_>>().into_iter().rev().map(|part| part.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/");
-        self.folders.push(FolderGuard { dir: dir.to_path_buf(), shown, existed, files, dirs });
+        self.folders.push(FolderGuard { dir: dir.to_path_buf(), shown, existed, prefix: prefix.to_owned(), files });
         Ok(())
     }
 
@@ -302,4 +278,25 @@ pub(crate) fn write_staged(op: &str, path: &Path, bytes: &[u8]) -> Result<(), Fa
         std::fs::create_dir_all(parent).map_err(failed)?;
     }
     kelvin_engine::atomic_file::write(path, bytes).map_err(failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_run_removes_only_the_bundle_files_it_added() {
+        let scratch = crate::testing::scratch("guard-user-files");
+        std::fs::write(scratch.join("t-gerbers.zip"), b"old").unwrap();
+        let mut written = Outputs::default();
+        written.guard_folder("test", &scratch, "t").unwrap();
+        for name in ["t-gerbers.zip", "t-bom.csv", "notes.txt", "t.kicad_prl", "_autosave-t.kicad_pcb"] {
+            std::fs::write(scratch.join(name), b"new").unwrap();
+        }
+        written.withdraw();
+        let mut left: Vec<String> = std::fs::read_dir(&scratch).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        left.sort();
+        assert_eq!(left, ["_autosave-t.kicad_pcb", "notes.txt", "t-gerbers.zip", "t.kicad_prl"]);
+        assert_eq!(std::fs::read(scratch.join("t-gerbers.zip")).unwrap(), b"old");
+    }
 }

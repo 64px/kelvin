@@ -99,3 +99,7 @@ Lanes: S3d implemented on t3/S3d, finishing its proofs; S3f and S4c running; S4b
 ## Batch 3 (08:3x)
 
 Orchestrator rulings: schematic handlers and InjectDrcError refuse with typed errors; a log line and notice when the API server cannot start (KiCad gives no second Windows instance a pipe either: `api_server.cpp` picks a pid name only when the socket file exists); Stop Plugin row and toasts rendered and judged; Unix process-group kill proven on seat-mac. S3f and S4c in. Open: S4c follow-up (zone_fill command and route verification still read the saved rules file), S3d, S4d; S4b after the S4c follow-up.
+
+## Batch 4
+
+S3d in, with the lead fixes in its record. Also: a schematic container or delete id that is not a UUID is refused; `a_stepped_run_blocks_nothing_and_can_be_cancelled` allows one hand-over for each of the script's two calls; the two tests that wrote a `.kicad_dru` after open now set the rules through `drc_rules.set`. Open: S4c follow-up, S4d, S4b.

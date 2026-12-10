@@ -4,7 +4,7 @@ use kelvin_engine::core::{DocId, Engine};
 use kelvin_engine::core::checks::DrcInput;
 use kelvin_engine::fab::bundle::{Options, build};
 use kelvin_engine::fab::checks::{Level, outline as board_outline};
-use kelvin_engine::fab::house::{House, layer_list};
+use kelvin_engine::fab::house::{House, layer_list, safe_name};
 use kelvin_engine::jobs::{
     DrillFormat, DrillOrigin, DrillUnits, ExportPcbDrill, ExportPcbGerbers, ExportPcbPos, ExportSchBom, Job, PosFormat, PosSide, PosUnits, ZerosFormat,
 };
@@ -201,7 +201,7 @@ fn first_text(violation: &kelvin_engine::pcb::drc::report::Violation) -> String 
 
 fn drc_rows(engine: &Engine, refill: bool) -> Result<(Value, Value), String> {
     let mut input = DrcInput::new(engine).map_err(|error| error.to_string())?;
-    let reporter = engine.interrupt().unwrap_or_else(|| std::sync::Arc::new(ProgressReporter::new(1)));
+    let reporter = engine.interrupt().unwrap_or_else(|| std::sync::Arc::new(ProgressReporter::new(0)));
     if refill {
         match input.refill_zones(&reporter) {
             Some((filled, _)) => input = DrcInput::with_board(engine, filled).map_err(|error| error.to_string())?,
@@ -563,8 +563,9 @@ pub(crate) fn fab(engine: &Engine, reach: &Reach, written: &mut Outputs, args: F
     };
     let (_staged, board) = outputs::board_on_disk(engine, OP)?;
     let options = Options { house, board: board.clone(), out: out.clone(), check_zones: args.refill, smd_only: args.smd_only, drc: args.drc };
-    written.guard_folder(OP, &out)?;
-    written.guard_folder(OP, &out.join("gerbers"))?;
+    let prefix = safe_name(&board.file_stem().unwrap_or_default().to_string_lossy());
+    written.guard_folder(OP, &out, &prefix)?;
+    written.guard_folder(OP, &out.join("gerbers"), &prefix)?;
     let bundle = build(&options).map_err(|error| Failure::new("the fab export failed", OP, error.to_string(), "fix what the build named, then run the export again"))?;
     let mut sheet = std::fs::read(&bundle.preflight).map_err(|error| Failure::new("cannot read the preflight sheet", OP, error.to_string(), "run the export again; the build writes the preflight sheet just before"))?;
     let mut note = Value::Null;
@@ -640,7 +641,8 @@ mod tests {
     use serde_json::json;
 
     use crate::Mode;
-    use crate::tests::{BOARD, engine, error, folder_bytes, go, value};
+    use crate::run_stop_tests::folder_bytes;
+    use crate::tests::{BOARD, engine, error, go, value};
 
     use super::*;
 

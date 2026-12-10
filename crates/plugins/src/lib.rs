@@ -53,6 +53,9 @@ pub use trust::{State as Trust, needs_trust, state as trust_state, trust, untrus
 mod error_tests;
 
 #[cfg(test)]
+mod run_stop_tests;
+
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]

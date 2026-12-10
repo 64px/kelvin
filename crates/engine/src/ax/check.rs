@@ -464,6 +464,14 @@ impl CheckJob {
                 (Checked::Erc, found, HashSet::new(), lists)
             }
         };
+        if progress.is_some_and(|progress| progress.is_cancelled()) {
+            let mut report = Report::of_nothing(check);
+            report.scope = scope;
+            report.revision = revision;
+            report.unread = Some("the check was stopped before it finished".to_owned());
+            report.took_ms = started.elapsed().as_millis() as u64;
+            return (report, None);
+        }
         let mut report = report(check, scope, revision, found, &capped, per_rule, &names, &handles, identity.is_some(), started);
         report.library_checks = library_checks;
         let identities = identity.is_some();
