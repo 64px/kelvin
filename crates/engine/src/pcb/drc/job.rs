@@ -299,6 +299,10 @@ impl DrcBoard {
         DrcEngine::new(board, rules.exists().then_some(rules.as_path())).0
     }
 
+    pub fn engine_with_rules(&self, board: &ExprBoard, rules_text: Option<&str>, rules_name: &str) -> DrcEngine {
+        DrcEngine::with_rules_text(board, rules_text, rules_name).0
+    }
+
     pub fn refill_zones(&mut self) -> FillReport {
         fill_board_zones(&mut self.board, &absolute(&self.path))
     }

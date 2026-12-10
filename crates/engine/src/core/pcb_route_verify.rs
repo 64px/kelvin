@@ -22,9 +22,10 @@ use crate::pcb::layer::Lset;
 use crate::pcb::text_vars;
 use crate::pcb::track::BoardTrack;
 use crate::pcb::zone::{TeardropType, Zone};
-use crate::pcb::zone_fill::fill_board_zones_subset_with_progress;
+use crate::pcb::zone_fill::{fill_board_zones_subset, fill_board_zones_subset_with_progress};
 use crate::project::project_file::ProjectFile;
 
+use super::design::RulesText;
 use super::job::Job;
 use super::pcb_route::RouterInputs;
 use super::pcb_route_auto::{Entry, Plan};
@@ -68,7 +69,7 @@ impl Breach {
     }
 }
 
-pub(super) fn violations(file: &Path, project: Option<&ProjectFile>, mut board: Board, codes: Option<&[DrcCode]>, filled: &[u32], job: &Job) -> Vec<Violation> {
+pub(super) fn violations(file: &Path, project: Option<&ProjectFile>, rules: Option<&RulesText>, mut board: Board, codes: Option<&[DrcCode]>, filled: &[u32], job: &Job) -> Vec<Violation> {
     text_vars::set_project(&mut board, file);
     board.synchronize_properties();
     let mut drc = DrcBoard::new(file, board, project.cloned());
@@ -83,7 +84,10 @@ pub(super) fn violations(file: &Path, project: Option<&ProjectFile>, mut board: 
     let fills_are_stale = drc.board.zones.iter().enumerate().map(|(index, zone)| !zone.is_rule_area && !filled.contains(&(index as u32))).collect();
     let mut expr = drc.expr_board();
     expr.hide_zones(fills_are_stale);
-    let mut checker = drc.engine(&expr);
+    let mut checker = match rules {
+        Some(rules) => drc.engine_with_rules(&expr, rules.text.as_deref(), &rules.name),
+        None => drc.engine(&expr),
+    };
     checker.report_every_error();
     checker.skip_ignored_providers();
     let options = RunOptions { units: EdaUnits::Mm, report_all_track_errors: true, test_footprints: false };
@@ -128,8 +132,15 @@ fn first_prefix(len: usize, mut broken: impl FnMut(usize) -> bool) -> usize {
     first
 }
 
-fn missing_connections(file: &Path, mut board: Board, zones: &[u32], job: &Job) -> (BTreeMap<i32, usize>, Board) {
-    fill_board_zones_subset_with_progress(&mut board, file, zones, &job.reporter());
+fn missing_connections(file: &Path, mut board: Board, zones: &[u32], rules: Option<&RulesText>, job: &Job) -> (BTreeMap<i32, usize>, Board) {
+    match rules {
+        Some(rules) => {
+            fill_board_zones_subset_with_progress(&mut board, file, zones, &job.reporter(), rules.text.as_deref(), &rules.name);
+        }
+        None => {
+            fill_board_zones_subset(&mut board, file, zones);
+        }
+    }
     let mut missing = BTreeMap::new();
     for edge in ConnectivityData::build(&mut board).unconnected_edges() {
         *missing.entry(edge.net).or_insert(0) += 1;
@@ -204,7 +215,7 @@ impl<'a> After<'a> {
         refused
     }
 
-    fn added(&self, file: &Path, project: Option<&ProjectFile>, before: &[Violation], found: &[Violation]) -> Vec<(usize, Breach)> {
+    fn added(&self, file: &Path, project: Option<&ProjectFile>, rules: Option<&RulesText>, before: &[Violation], found: &[Violation]) -> Vec<(usize, Breach)> {
         let had: BTreeSet<Identity> = before.iter().map(identity).collect();
         let flagged: BTreeSet<(DrcCode, Option<&str>, i32)> = before.iter().flat_map(|violation| self.nets(violation).into_iter().map(move |net| (violation.code, rule_name(violation), net))).collect();
         let mut refused = Vec::new();
@@ -219,7 +230,7 @@ impl<'a> After<'a> {
                 continue;
             }
             let targets = match violation.code {
-                DrcCode::SkewOutOfRange => self.in_skew_rule(file, project, rule_name(violation), &named),
+                DrcCode::SkewOutOfRange => self.in_skew_rule(file, project, rules, rule_name(violation), &named),
                 _ => named,
             };
             for net in targets {
@@ -239,13 +250,16 @@ impl<'a> After<'a> {
         self.log.iter().rposition(|entry| entry.changes.iter().filter_map(written).any(|item| matches!(item, BoardTrack::Via(via) if via.net == net)))
     }
 
-    fn in_skew_rule(&self, file: &Path, project: Option<&ProjectFile>, rule: Option<&str>, named: &BTreeSet<i32>) -> BTreeSet<i32> {
+    fn in_skew_rule(&self, file: &Path, project: Option<&ProjectFile>, rules: Option<&RulesText>, rule: Option<&str>, named: &BTreeSet<i32>) -> BTreeSet<i32> {
         let mut board = self.board.clone();
         text_vars::set_project(&mut board, file);
         board.synchronize_properties();
         let drc = DrcBoard::new(file, board, project.cloned());
         let expr = drc.expr_board();
-        let engine = drc.engine(&expr);
+        let engine = match rules {
+            Some(rules) => drc.engine_with_rules(&expr, rules.text.as_deref(), &rules.name),
+            None => drc.engine(&expr),
+        };
         expr.rebuild_from_to_cache();
         let within_pairs = engine.rules.iter().filter(|found| Some(found.name.as_str()) == rule).filter_map(|found| found.find_constraint(DrcConstraintType::Skew)).any(|skew| skew.options() >> ConstraintOption::SkewWithinDiffPairs as u8 & 1 == 1);
         if within_pairs {
@@ -281,11 +295,11 @@ impl BaseFills {
         self.refilled
     }
 
-    fn missing(&mut self, file: &Path, base_board: &Board, zones: &[u32], own: Vec<BoardTrack>, job: &Job) -> &BTreeMap<i32, usize> {
+    fn missing(&mut self, file: &Path, base_board: &Board, zones: &[u32], own: Vec<BoardTrack>, rules: Option<&RulesText>, job: &Job) -> &BTreeMap<i32, usize> {
         self.fills.entry((zones.to_vec(), format!("{own:?}"))).or_insert_with(|| {
             let mut board = base_board.clone();
             board.tracks.extend(own);
-            missing_connections(file, board, zones, job).0
+            missing_connections(file, board, zones, rules, job).0
         })
     }
 }
@@ -300,7 +314,7 @@ struct Pours {
     zones: Vec<u32>,
 }
 
-fn pours_of(file: &Path, base_board: &Board, log: &[Entry], fills: &mut BaseFills, job: &Job) -> Option<Pours> {
+fn pours_of(file: &Path, base_board: &Board, log: &[Entry], fills: &mut BaseFills, rules: Option<&RulesText>, job: &Job) -> Option<Pours> {
     let new = new_items(log);
     let after = board_with(base_board, log);
     let laid: Vec<(&BoardTrack, _)> = after.tracks.iter().filter(|track| new.contains(&track.uuid())).map(|track| (track, track_bbox(&after, track))).collect();
@@ -337,7 +351,7 @@ fn pours_of(file: &Path, base_board: &Board, log: &[Entry], fills: &mut BaseFill
     }
     zones.sort_unstable();
     fills.refilled = true;
-    let (is, filled) = missing_connections(file, after.clone(), &zones, job);
+    let (is, filled) = missing_connections(file, after.clone(), &zones, rules, job);
     let nets: BTreeSet<i32> = touched.iter().map(|&(zone, _)| base_board.zones[zone as usize].net).filter(|&net| net > 0).collect();
     let of = |counts: &BTreeMap<i32, usize>, net: i32| counts.get(&net).copied().unwrap_or(0);
     let cut = nets
@@ -345,7 +359,7 @@ fn pours_of(file: &Path, base_board: &Board, log: &[Entry], fills: &mut BaseFill
         .filter(|&net| of(&is, net) > 0)
         .filter(|&net| {
             let own: Vec<BoardTrack> = laid.iter().filter(|(track, _)| track.net() == net).map(|(track, _)| (*track).clone()).collect();
-            of(&is, net) > of(fills.missing(file, base_board, &zones, own, job), net)
+            of(&is, net) > of(fills.missing(file, base_board, &zones, own, rules, job), net)
         })
         .map(|net| (net, touched.iter().filter(|&&(zone, _)| base_board.zones[zone as usize].net == net).flat_map(|(_, items)| items.iter().copied()).collect()))
         .collect();
@@ -365,7 +379,7 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
     if new.is_empty() {
         return Vec::new();
     }
-    let (file, project) = (plan.file.as_path(), inputs.project_file());
+    let (file, project, rules) = (plan.file.as_path(), inputs.project_file(), inputs.rules());
     let of_new = |violation: &Violation| violation.items.iter().any(|id| new.contains(id));
     let attributed = |found: Vec<Violation>| -> Vec<(usize, Breach)> {
         found
@@ -381,31 +395,31 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
             .collect()
     };
     let codes: Vec<DrcCode> = PLACEMENT.iter().chain(&PAIRED).chain(&SIZES).chain(&MEASURED).copied().collect();
-    let found = violations(file, project, board_with(base_board, log), Some(&codes), &[], job);
+    let found = violations(file, project, rules, board_with(base_board, log), Some(&codes), &[], job);
     let placed: Vec<Violation> = found.iter().filter(|violation| (PLACEMENT.contains(&violation.code) || PAIRED.contains(&violation.code) || SIZES.contains(&violation.code)) && of_new(violation)).cloned().collect();
     if !placed.is_empty() {
         return attributed(placed);
     }
     if found.iter().any(|violation| MEASURED.contains(&violation.code) || PAIRED.contains(&violation.code)) {
         let between: Vec<DrcCode> = MEASURED.iter().chain(&PAIRED).copied().collect();
-        let before = fills.violations.get_or_insert_with(|| violations(file, project, base_board.clone(), Some(&between), &[], job));
+        let before = fills.violations.get_or_insert_with(|| violations(file, project, rules, base_board.clone(), Some(&between), &[], job));
         let after = After::of(plan, base_board, log);
         let mut refused = after.outside_lengths(before, &found);
-        refused.extend(after.added(file, project, before, &found));
+        refused.extend(after.added(file, project, rules, before, &found));
         if !refused.is_empty() {
             return refused;
         }
     }
-    let Some(poured) = pours_of(file, base_board, log, fills, job) else { return Vec::new() };
+    let Some(poured) = pours_of(file, base_board, log, fills, rules, job) else { return Vec::new() };
     if poured.cut.is_empty() {
-        return attributed(violations(file, project, poured.filled, Some(&[DrcCode::SoldermaskBridge]), &poured.zones, job).into_iter().filter(of_new).collect());
+        return attributed(violations(file, project, rules, poured.filled, Some(&[DrcCode::SoldermaskBridge]), &poured.zones, job).into_iter().filter(of_new).collect());
     }
     let mut cut_at: BTreeMap<usize, Vec<i32>> = BTreeMap::new();
     poured
         .cut
         .into_iter()
         .filter_map(|(net, items)| {
-            let first = first_prefix(log.len(), |len| job.discarded() || cut_at.entry(len).or_insert_with(|| pours_of(file, base_board, &log[..len], fills, job).map_or_else(Vec::new, |poured| poured.cut.iter().map(|&(other, _)| other).collect())).contains(&net));
+            let first = first_prefix(log.len(), |len| job.discarded() || cut_at.entry(len).or_insert_with(|| pours_of(file, base_board, &log[..len], fills, rules, job).map_or_else(Vec::new, |poured| poured.cut.iter().map(|&(other, _)| other).collect())).contains(&net));
             let at = log[..first].iter().rposition(|entry| names(entry, &items))?;
             let reason = format!("the route would cut a zone of {} off from its net", base_board.nets[net as usize]);
             Some((at, Breach { reason, items, remedy: Remedy::Elsewhere }))
@@ -429,16 +443,16 @@ pub(super) fn warnings(plan: &Plan, base_board: &Board, inputs: &RouterInputs, l
     if new_items(log).is_empty() {
         return Vec::new();
     }
-    let (file, project) = (plan.file.as_path(), inputs.project_file());
-    let (after, zones) = pours_of(file, base_board, log, fills, job).map_or_else(|| (board_with(base_board, log), Vec::new()), |poured| (poured.filled, poured.zones));
-    let before = missing_connections(file, base_board.clone(), &zones, job).1;
+    let (file, project, rules) = (plan.file.as_path(), inputs.project_file(), inputs.rules());
+    let (after, zones) = pours_of(file, base_board, log, fills, rules, job).map_or_else(|| (board_with(base_board, log), Vec::new()), |poured| (poured.filled, poured.zones));
+    let before = missing_connections(file, base_board.clone(), &zones, rules, job).1;
     let mut excess: BTreeMap<Identity, usize> = BTreeMap::new();
-    for violation in violations(file, project, before, None, &zones, job) {
+    for violation in violations(file, project, rules, before, None, &zones, job) {
         *excess.entry(identity(&violation)).or_insert(0) += 1;
     }
     let guaranteed = guaranteed_codes();
     let mut found: BTreeMap<DrcCode, Warning> = BTreeMap::new();
-    for violation in violations(file, project, after, None, &zones, job) {
+    for violation in violations(file, project, rules, after, None, &zones, job) {
         if violation.code == DrcCode::UnconnectedItems || guaranteed.contains(&violation.code) {
             continue;
         }
@@ -515,7 +529,8 @@ mod tests {
         let mut engine = board("verify-missing-connections", &items);
         engine.apply_batch(&[call("drc_rules.set", json!({"text": "(version 1)\n(rule \"wide\" (constraint clearance (min 5mm)))\n"}))]).unwrap();
         let file = engine.design().file(DocId::Board).to_path_buf();
-        let (missing, _) = missing_connections(&file, engine.design().pcb().clone(), &[0], &Job::default());
+        let rules = engine.design().rules_source().to_owned();
+        let (missing, _) = missing_connections(&file, engine.design().pcb().clone(), &[0], Some(&rules), &Job::default());
         let gnd = engine.design().pcb().nets.iter().position(|net| net == "GND").unwrap() as i32;
         assert!(missing.get(&gnd).copied().unwrap_or(0) >= 1, "GND still connects around the track: {missing:?}");
     }
@@ -526,7 +541,8 @@ mod tests {
         let mut engine = board("verify-length", &items);
         engine.apply_batch(&[call("drc_rules.set", json!({"text": "(version 1)\n(rule \"short\" (constraint length (max 10mm)))\n"}))]).unwrap();
         let file = engine.design().file(DocId::Board).to_path_buf();
-        let found = violations(&file, None, engine.design().pcb().clone(), Some(&[DrcCode::LengthOutOfRange]), &[], &Job::default());
+        let rules = engine.design().rules_source().to_owned();
+        let found = violations(&file, None, Some(&rules), engine.design().pcb().clone(), Some(&[DrcCode::LengthOutOfRange]), &[], &Job::default());
         assert!(found.iter().any(|violation| violation.code == DrcCode::LengthOutOfRange), "{:?}", found.iter().map(|violation| violation.code).collect::<Vec<_>>());
     }
 }
