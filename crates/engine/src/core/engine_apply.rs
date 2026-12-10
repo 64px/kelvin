@@ -1,6 +1,14 @@
 use super::*;
 
 impl Engine {
+    pub fn interrupt(&self) -> Option<std::sync::Arc<crate::progress_reporter::ProgressReporter>> {
+        self.interrupt.clone()
+    }
+
+    pub fn set_interrupt(&mut self, interrupt: Option<std::sync::Arc<crate::progress_reporter::ProgressReporter>>) {
+        self.interrupt = interrupt;
+    }
+
     pub fn poison(&mut self, why: String) {
         if self.poisoned.is_none() {
             self.poisoned = Some(why);
@@ -11,7 +19,7 @@ impl Engine {
         self.poisoned.as_deref()
     }
 
-    #[cfg(any(test, debug_assertions))]
+    #[cfg(debug_assertions)]
     pub fn set_panic_in_undo_for_test(&mut self, on: bool) {
         self.panic_in_undo = on;
     }
@@ -89,7 +97,7 @@ impl Engine {
                 }
             }
         }
-        let (pickers, output, files) = self.run_with(&tx.calls, typed, lend)?;
+        let (pickers, output, files) = self.run_with(&tx.calls, typed, lend, &|| false)?;
         if fills_dirty {
             self.dirty_zones.clear();
         }
@@ -135,7 +143,7 @@ impl Engine {
                 previous.pickers.extend(pickers);
                 previous.named.join(Named::of(&tx.calls));
             }
-            _ => self.undo.push(Entry { label: tx.label.clone(), author: tx.author, pickers, named: Named::of(&tx.calls) }),
+            _ => self.push_entry(tx.label.clone(), tx.author, pickers, Named::of(&tx.calls)),
         }
         self.redo.clear();
         Ok(Applied { revision: self.revision, description: tx.label, diff, output })
@@ -199,7 +207,11 @@ impl Engine {
     }
 
     pub(super) fn run(&mut self, calls: &[Call], typed: typed_items::Typed) -> Result<(Vec<Picker>, Vec<Value>, Vec<crate::design_block::FileOp>), BatchError> {
-        self.run_with(calls, typed, false)
+        self.run_with(calls, typed, false, &|| false)
+    }
+
+    pub(super) fn run_stopping(&mut self, calls: &[Call], typed: typed_items::Typed, stop: &dyn Fn() -> bool) -> Result<(Vec<Picker>, Vec<Value>, Vec<crate::design_block::FileOp>), BatchError> {
+        self.run_with(calls, typed, false, stop)
     }
 
     pub(super) fn lends_route_tool(&mut self, calls: &[Call]) -> bool {
@@ -216,7 +228,7 @@ impl Engine {
         known && self.route.tool.as_mut().is_some_and(|tool| tool.idle())
     }
 
-    pub(super) fn run_with(&mut self, calls: &[Call], typed: typed_items::Typed, lend: bool) -> Result<(Vec<Picker>, Vec<Value>, Vec<crate::design_block::FileOp>), BatchError> {
+    pub(super) fn run_with(&mut self, calls: &[Call], typed: typed_items::Typed, lend: bool, stop: &dyn Fn() -> bool) -> Result<(Vec<Picker>, Vec<Value>, Vec<crate::design_block::FileOp>), BatchError> {
         let current_track_width = self.route_sizes().chosen_track_width();
         let reuses = calls.iter().all(|call| pcb_route::REUSING_COMMANDS.contains(&call.command.as_str())) && !calls.is_empty();
         if !lend {
@@ -225,8 +237,8 @@ impl Engine {
         let mut lent = if lend { self.route.tool.take() } else { None };
         let saved = lent.as_mut().map(|tool| (tool.size_choice(), tool.layer_pairs(), tool.settings()));
         let shape = (reuses && self.design.board.is_some()).then(|| route_steps::BoardShape::of(self.design.pcb()));
-        let mut commit = Commit::new(&mut self.design, self.project.as_ref()).with_typed(typed).with_autoplace_hooks(self.autoplace_hooks.clone()).with_current_track_width(current_track_width).with_free_pads(self.free_pads).with_pending_fill(self.pending_fill.take()).with_pending_autoroute(self.pending_autoroute.take()).with_route_tool(lent.take());
-        match catch_unwind(AssertUnwindSafe(|| run_calls(&mut commit, calls))) {
+        let mut commit = Commit::new(&mut self.design, self.project.as_ref()).with_typed(typed).with_autoplace_hooks(self.autoplace_hooks.clone()).with_current_track_width(current_track_width).with_free_pads(self.free_pads).with_pending_fill(self.pending_fill.take()).with_pending_autoroute(self.pending_autoroute.take()).with_route_tool(lent.take()).with_run_job(self.run_job.clone());
+        match catch_unwind(AssertUnwindSafe(|| run_calls(&mut commit, calls, stop))) {
             Ok(Ok(())) => {}
             Ok(Err(error)) => {
                 commit.revert();
@@ -304,12 +316,12 @@ impl Engine {
         pickers
     }
 
-    pub(super) fn restore(&mut self, entry: Entry, verb: &str, redo: bool) -> Applied {
-        let pickers = self.put_back(entry.pickers);
+    pub(super) fn restore(&mut self, mut entry: Entry, verb: &str, redo: bool) -> Applied {
+        let pickers = self.put_back(std::mem::take(&mut entry.pickers));
         let diff = self.diff(&pickers);
         self.record(&pickers, &diff);
         let description = format!("{verb} {}", entry.label);
-        let entry = Entry { label: entry.label, author: entry.author, pickers, named: entry.named };
+        let entry = Entry { pickers, ..entry };
         if redo { self.undo.push(entry) } else { self.redo.push(entry) }
         Applied { revision: self.revision, description, diff, output: Vec::new() }
     }
@@ -340,9 +352,12 @@ impl Engine {
     }
 }
 
-pub(super) fn run_calls(commit: &mut Commit, calls: &[Call]) -> Result<(), BatchError> {
+pub(super) fn run_calls(commit: &mut Commit, calls: &[Call], stop: &dyn Fn() -> bool) -> Result<(), BatchError> {
     for (index, call) in calls.iter().enumerate() {
         commit.current_call = index;
+        if stop() {
+            return Err(BatchError { index, command: call.command.clone(), error: CommandError::Interrupted });
+        }
         let result = match typed_items::run(commit, &call.command, &call.args) {
             Some(result) => result,
             None => match find_command(&call.command) {

@@ -245,6 +245,7 @@ mod pcb_route;
 mod pcb_route_pair;
 mod route_loans;
 mod route_steps;
+mod runs;
 mod save;
 pub use save::{Editor, LaterWrites, TextKind};
 pub mod pcb_transform;
@@ -301,6 +302,7 @@ mod sch_pin_display;
 pub mod sch_global_edit;
 pub mod sch_justify;
 pub mod sch_label;
+pub mod sch_net_rename;
 pub mod sch_point_editor;
 pub mod sch_properties;
 pub mod sch_repeat;
@@ -475,6 +477,8 @@ mod sch_wire_label_tests;
 #[cfg(test)]
 mod sch_text_tests;
 #[cfg(test)]
+mod sch_net_rename_tests;
+#[cfg(test)]
 mod sch_net_navigator_tests;
 #[cfg(test)]
 mod tests;
@@ -483,7 +487,7 @@ mod variant_tests;
 #[cfg(test)]
 mod vcs_tests;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -511,6 +515,7 @@ pub use commit::Commit;
 pub use board_save_as::ensure_board_extension;
 pub use design::{Design, DocId, Item};
 pub use draft::{Draft, DraftMark, Parked, Stale};
+pub use runs::{Checkpoint, RunUndoError, RunUndone};
 pub use sch_project::CREATE_PROJECT_CALL;
 pub use pcb_property::completed as board_property_completed;
 pub use pcb_teardrops::{free_teardrop_ids, teardrop_edit, teardrops_possible};
@@ -587,6 +592,7 @@ pub enum CommandError {
     ReadOnlyProperty(String),
     PropertyNotAvailable(String),
     PropertyOutOfRange { name: String, reason: String },
+    Interrupted,
     Internal(String),
 }
 
@@ -626,6 +632,7 @@ impl fmt::Display for CommandError {
             CommandError::ReadOnlyProperty(name) => write!(f, "property {name:?} is read-only"),
             CommandError::PropertyNotAvailable(name) => write!(f, "property {name:?} is not available for this item now"),
             CommandError::PropertyOutOfRange { name, reason } => write!(f, "property {name:?}: {reason}"),
+            CommandError::Interrupted => f.write_str("the run was stopped, so the batch did not finish"),
             CommandError::Internal(message) => write!(f, "internal error: {message}. The design was put back as it was before the command"),
         }
     }
@@ -702,6 +709,8 @@ struct Entry {
     author: Author,
     pickers: Vec<Picker>,
     named: Named,
+    run: Option<u64>,
+    after: Vec<String>,
 }
 
 const EMPTY_DRAWING_SHEET_FILE: &str = "empty.kicad_wks";
@@ -732,6 +741,9 @@ pub struct Engine {
     pending_fill: Option<Board>,
     pending_autoroute: Option<pcb_route_auto::Routed>,
     drafting: Option<BTreeSet<DocId>>,
+    agent_run: Option<u64>,
+    pending_marks: Vec<String>,
+    checkpoints: BTreeMap<String, Checkpoint>,
     poisoned: Option<String>,
     #[cfg(debug_assertions)]
     panic_in_undo: bool,
@@ -745,8 +757,10 @@ pub struct Engine {
     app_requests: Vec<AppRequest>,
     first_save: crate::project::first_save::FirstSave,
     pub(crate) ax_cache: crate::ax::Cache,
+    run_job: std::sync::Arc<job::Job>,
     disk: DiskStamps,
     identity: Arc<()>,
+    interrupt: Option<Arc<crate::progress_reporter::ProgressReporter>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -800,6 +814,9 @@ impl Engine {
             pending_fill: None,
             pending_autoroute: None,
             drafting: None,
+            agent_run: None,
+            pending_marks: Vec::new(),
+            checkpoints: BTreeMap::new(),
             poisoned: None,
             #[cfg(debug_assertions)]
             panic_in_undo: false,
@@ -813,13 +830,11 @@ impl Engine {
             app_requests: Vec::new(),
             first_save: Default::default(),
             ax_cache: Default::default(),
+            run_job: std::sync::Arc::new(job::Job::default()),
             disk: Default::default(),
             fill_memo_owner: None,
+            interrupt: None,
         }
-    }
-
-    pub fn open(path: &Path) -> Result<Engine, OpenError> {
-        Engine::open_early(path, None::<fn(Early<'_>)>).map(|(engine, _)| engine)
     }
 
     pub fn open_with<T: Send>(path: &Path, early: impl FnOnce(Early<'_>) -> T + Send) -> Result<(Engine, Option<T>), OpenError> {
@@ -924,20 +939,6 @@ impl Engine {
         entry.map_or_else(Named::default, |entry| entry.named.clone())
     }
 
-    pub fn merge_undo_since(&mut self, depth: usize, label: &str) {
-        if self.drafting.is_some() || self.undo.len() <= depth + 1 || self.undo[depth..].iter().any(|entry| matches!(entry.author, Author::Human)) {
-            return;
-        }
-        let mut merged = self.undo.drain(depth..);
-        let first = merged.next().expect("an entry above the depth");
-        let (author, mut pickers, mut named) = (first.author, first.pickers, first.named);
-        for entry in merged {
-            pickers.extend(entry.pickers);
-            named.join(entry.named);
-        }
-        self.undo.push(Entry { label: label.to_owned(), author, pickers, named });
-    }
-
     pub fn can_redo(&self) -> bool {
         !self.redo.is_empty()
     }
@@ -994,3 +995,5 @@ mod route_inputs_tests;
 mod route_report_tests;
 #[cfg(test)]
 mod route_tune_run_tests;
+#[cfg(test)]
+mod runs_tests;

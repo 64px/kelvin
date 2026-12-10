@@ -2,13 +2,13 @@ use kelvin_ax::ax;
 use kelvin_ax::codemode::{self, EXECUTE, PLUGIN};
 use serde_json::Value;
 
-use crate::mcp::{Tool, ToolOutput};
+use crate::mcp::{Hints, Tool, ToolOutput};
 use crate::session::Session;
 
 pub fn tools() -> Vec<Tool<Session>> {
     vec![
-        Tool { name: "execute".to_string(), description: EXECUTE.to_string(), input_schema: codemode::execute_schema(), call: execute },
-        Tool { name: "plugin".to_string(), description: PLUGIN.to_string(), input_schema: codemode::plugin_schema(), call: plugin },
+        Tool { name: "execute".to_string(), title: "Execute", description: EXECUTE.to_string(), input_schema: codemode::execute_schema(), hints: Hints::unspecified(), call: execute },
+        Tool { name: "plugin".to_string(), title: "Plugin", description: PLUGIN.to_string(), input_schema: codemode::plugin_schema(), hints: Hints::unspecified(), call: plugin },
     ]
 }
 
@@ -17,9 +17,9 @@ fn output(reply: ax::Reply) -> ToolOutput {
 }
 
 fn execute(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
-    codemode::execute(&mut session.plugins, session.engine.as_mut(), args).map(output)
+    codemode::execute(&mut session.plugins, session.engine.as_mut(), args, session.access.level()).map(output)
 }
 
 fn plugin(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
-    codemode::plugin(&mut session.plugins, session.engine.as_mut(), args).map(output)
+    codemode::plugin(&mut session.plugins, session.engine.as_mut(), args, session.access.level()).map(output)
 }

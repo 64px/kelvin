@@ -5,7 +5,7 @@ use crate::kiid::Kiid;
 
 use super::commit::Picker;
 use super::design::{Design, DocId, Held, Item};
-use super::{Applied, Author, BatchError, Call, CommandError, Diff, Engine, Entry, Named, pcb_zone_damage, typed_items};
+use super::{Applied, Author, BatchError, Call, Checkpoint, CommandError, Diff, Engine, Named, pcb_zone_damage, typed_items};
 
 #[derive(Debug)]
 pub struct Draft {
@@ -17,6 +17,8 @@ pub struct Draft {
     revision: u64,
     named: Named,
     design_files: BTreeSet<PathBuf>,
+    checkpoints: Vec<(DraftMark, String, Checkpoint)>,
+    run: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +58,14 @@ impl Draft {
     pub fn mark(&self) -> DraftMark {
         DraftMark(self.pickers.len(), self.named.ids.len(), self.named.renets_connected)
     }
+
+    pub fn has_checkpoints(&self) -> bool {
+        !self.checkpoints.is_empty()
+    }
+
+    pub(super) fn checkpoint(&self, name: &str) -> Option<&Checkpoint> {
+        self.checkpoints.iter().rev().find(|(_, known, _)| known == name).map(|(_, _, checkpoint)| checkpoint)
+    }
 }
 
 impl Engine {
@@ -82,7 +92,15 @@ impl Engine {
             revision: self.revision,
             named: Named::default(),
             design_files: self.design_files(),
+            checkpoints: Vec::new(),
+            run: self.agent_run,
         })
+    }
+
+    pub fn checkpoint_draft(&self, draft: &mut Draft, name: &str) {
+        draft.checkpoints.retain(|(_, known, _)| known != name);
+        let mark = draft.mark();
+        draft.checkpoints.push((mark, name.to_owned(), self.checkpoint_now()));
     }
 
     pub fn draft_targets(&self, draft: &Draft) -> Vec<PathBuf> {
@@ -90,6 +108,10 @@ impl Engine {
     }
 
     pub fn extend_draft(&mut self, draft: &mut Draft, calls: &[Call]) -> Result<Applied, BatchError> {
+        self.extend_draft_until(draft, calls, &|| false)
+    }
+
+    pub fn extend_draft_until(&mut self, draft: &mut Draft, calls: &[Call], stop: &dyn Fn() -> bool) -> Result<Applied, BatchError> {
         let mut calls = calls.to_vec();
         let fills_dirty = calls.iter().any(|call| call.command == "zone.fill_dirty");
         if fills_dirty && !draft.dirty_zones.is_empty() {
@@ -100,7 +122,7 @@ impl Engine {
                 }
             }
         }
-        let (pickers, output, files) = self.run(&calls, typed_items::Typed::default())?;
+        let (pickers, output, files) = self.run_stopping(&calls, typed_items::Typed::default(), stop)?;
         if !files.is_empty() {
             self.put_back(pickers);
             let index = calls.len().saturating_sub(1);
@@ -152,22 +174,43 @@ impl Engine {
             return;
         }
         let tail = draft.pickers.split_off(mark.0);
+        draft.checkpoints.retain(|(taken, ..)| taken.0 <= mark.0);
         self.put_back(tail);
         self.next_revision();
     }
 
     pub fn commit_draft(&mut self, draft: Draft, label: &str, author: Author) -> Applied {
         if draft.pickers.is_empty() {
+            let checkpoints = draft.checkpoints.clone();
             self.take_back(draft);
+            for (_, name, checkpoint) in checkpoints {
+                self.keep_checkpoint(name, checkpoint);
+            }
             return Applied { revision: self.revision, description: label.to_string(), diff: Diff::default(), output: Vec::new() };
         }
         self.drafting = None;
         self.project_marked_in_draft = false;
-        let Draft { pickers, dirty_zones, named, .. } = draft;
+        let Draft { pickers, dirty_zones, mut named, checkpoints, run, .. } = draft;
+        let current = std::mem::replace(&mut self.agent_run, run);
         let diff = self.diff(&pickers);
         self.dirty_zones = dirty_zones;
-        self.undo.push(Entry { label: label.to_string(), author, pickers, named });
-        self.redo.clear();
+        let mut head = pickers;
+        let mut segments = Vec::new();
+        for (mark, name, checkpoint) in checkpoints.into_iter().rev() {
+            let tail = head.split_off(mark.0.min(head.len()));
+            let tail_named = Named { ids: named.ids.split_off(mark.1.min(named.ids.len())), renets_connected: named.renets_connected };
+            segments.push((Some((name, checkpoint)), tail, tail_named));
+        }
+        segments.push((None, head, named));
+        for (mark, pickers, named) in segments.into_iter().rev() {
+            if let Some((name, checkpoint)) = mark {
+                self.keep_checkpoint(name, checkpoint);
+            }
+            if !pickers.is_empty() {
+                self.push_entry(label.to_string(), author.clone(), pickers, named);
+            }
+        }
+        self.agent_run = current;
         Applied { revision: self.revision, description: label.to_string(), diff, output: Vec::new() }
     }
 
@@ -240,7 +283,7 @@ fn same(held: &Held, now: &Item) -> bool {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::super::{Author, Call, Engine, TextKind, board_item_map, pcb_snap};
+    use super::super::{Author, Call, CommandError, Engine, TextKind, board_item_map, pcb_snap};
     use crate::kiid::Kiid;
     use crate::pcb::expr::item::ItemId;
 
@@ -362,6 +405,23 @@ mod tests {
             assert_eq!(engine.revision(), before, "commit {commit}");
             assert!(engine.undo().is_none());
         }
+    }
+
+    #[test]
+    fn a_batch_stops_between_commands() {
+        let mut engine = engine("batch-stop");
+        let before = engine.revision();
+        let mut draft = engine.begin_draft().unwrap();
+        let calls: Vec<Call> = (0..1_000).map(|_| call("item.move", json!({ "ids": [TRACKS[0]], "dx": 1 }))).collect();
+        let seen = std::sync::atomic::AtomicUsize::new(0);
+        let error = engine.extend_draft_until(&mut draft, &calls, &|| seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) >= 10).unwrap_err();
+        assert_eq!(error.index, 10, "{error}");
+        assert_eq!(error.error, CommandError::Interrupted, "{error}");
+        assert!(engine.draft_diff(&draft).is_empty(), "the stopped batch left changes in the draft");
+        engine.abort_draft(draft);
+        assert_eq!(engine.revision(), before);
+        assert!(engine.undo().is_none());
+        assert_eq!(cached(&engine), fresh(&engine));
     }
 
     #[test]

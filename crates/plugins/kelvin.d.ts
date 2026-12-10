@@ -88,11 +88,11 @@ type Row = Record<string, string | number | boolean>;
  * in a preview. Paths are relative to the project folder, and a link must not lead out of it. No output replaces a KiCad design or library file. A run that writes files lists them in its reply.
  */
 interface KelvinExport {
-  /** Gerbers, drill files, zip, BOM, placement file, preflight sheet (with a 3D view) and report for a board house: "jlcpcb", "pcbway" or "oshpark". Same call as kelvin.fab; with house "kicad" it writes the plain KiCad package instead. */
+  /** Gerbers, drill files, zip, BOM, placement file, preflight sheet (with a 3D view) and report for a board house: "jlcpcb", "pcbway" or "oshpark". Same call as kelvin.fab; with house "kicad" it writes the plain KiCad package instead. kelvin.export.fab cannot be stopped while it runs. */
   fab(options: { house: string; smd_only?: boolean; drc?: boolean; refill?: boolean; view3d?: boolean; folder?: string }): { house: string; folder: string; files: { path: string; bytes: number }[]; files_more?: number; bom_lines: number; placements: number; passed: number; warnings: number; failed: number; problems: { level: "warn" | "fail"; check: string; detail: string }[]; ready: boolean; preflight: { check: string; status: string; detail: string }[]; next: string[]; would_write?: string };
   /** One offline HTML assembly view with its BOM. */
   ibom(options?: { file?: string; tracks?: boolean }): { file: string; bytes: number; parts: number; bom_lines: number };
-  /** A binary glTF (.glb) or a .pcb3d archive of the board. */
+  /** A binary glTF (.glb) or a .pcb3d archive of the board. kelvin.export.model cannot be stopped while it runs. */
   model(options: { format: "glb" | "pcb3d"; file?: string; components?: boolean; picture?: boolean }): { file: string; bytes: number };
   /** A PNG of board layers seen from the top, not mirrored: render copper, silkscreen or mask layers to png. layers are KiCad names such as ["F.Cu","Edge.Cuts"]; width 200 to 6000 px (default 2000); margin in mm around the outline (default 3 %), or box [x1,y1,x2,y2] in mm; file defaults to layers/<board>-<layers>.png. */
   layers(options: { layers: string[] | string; file?: string; width?: number; margin?: number; box?: [number, number, number, number]; picture?: boolean }): { file: string; layers: string[]; size: [number, number] };
@@ -255,6 +255,12 @@ declare namespace kelvin {
   /** Runs body; takes its changes back if it throws a KelvinError or returns false. For try-and-keep-if-valid loops. */
   function attempt<T>(body: () => T): { ok: true; value: T } | { ok: false; value?: T; error?: KelvinError };
 
+  /** Names this point. do {undo: "to:NAME"} takes back everything after it; changes(NAME) compares with it. */
+  function checkpoint(name: string): void;
+
+  /** What differs from the saved files, or from a checkpoint: items added, removed and changed, at most 2.5 KB. */
+  function changes(since?: "disk" | string): any;
+
   /** Runs one engine query by name, such as query("item", {id}) for the KiCad text of an item. */
   function query(name: string, args?: object): any;
 
@@ -333,13 +339,14 @@ declare namespace kelvin {
    * The default house "kicad" writes plain KiCad files: Gerbers with a job file, Excellon PTH and NPTH drill files, bom.csv and cpl.csv.
    * A board house ("jlcpcb", "pcbway", "oshpark") writes that house's bundle instead, as kelvin.export.fab does.
    * Example: kelvin.fab({folder: "fab"}) for the plain package on the open board; layers names the Gerber layers for the plain package.
+   * kelvin.fab cannot be stopped while it runs.
    */
   function fab(options?: { house?: "kicad" | "jlcpcb" | "pcbway" | "oshpark"; folder?: string; layers?: string[]; refill?: boolean; drc?: boolean; smd_only?: boolean }): { house: string; folder: string; files: { path: string; bytes: number }[]; files_more?: number; ready: boolean; preflight: { check: string; status: string; detail: string }[]; next: string[]; would_write?: string };
 
   /**
    * Makes a connected schematic (and with board, a first board) from parts and nets in one call:
-   * picks resolve through kelvin.lib.pick, symbols are placed on a grid, every pin gets the label of its net,
-   * rails get a power symbol (and a PWR_FLAG when no pin drives the rail), unused pins get no-connects, footprints
+   * picks resolve through kelvin.lib.pick, symbols are placed on a grid, every pin of a signal net gets its label,
+   * each rail pin gets the power symbol of its name, or a global label where the library has none (and the rail one PWR_FLAG when no pin drives it), unused pins get no-connects, footprints
    * come from the library card, and board.place "auto" sets an outline, mounting holes and a first legal placement.
    * A pin is "REF.PIN", by number or by pin name; a power_in pin in no net is refused unless listed in ignore.
    * A second call with the same spec changes nothing; any problem is returned before anything changes as

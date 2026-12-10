@@ -406,7 +406,7 @@ fn every_hint_of_the_default_surface_names_a_tool_of_the_default_surface() {
         assert!(codes.iter().any(|code| code.starts_with(start)), "no hint starts with {start}: {codes:?}");
     }
     for code in codes {
-        let ran = kelvin_plugins::run(&mut engine, kelvin_plugins::Script::agent(code), kelvin_plugins::Mode::Preview);
+        let ran = kelvin_plugins::run(&mut engine, kelvin_plugins::Script::agent(code, kelvin_plugins::Permissions::all()), kelvin_plugins::Mode::Preview);
         assert!(ran.result.is_ok(), "{code}: {:?}", ran.result.err().map(|failure| failure.to_string()));
     }
 }
@@ -566,6 +566,17 @@ fn a_search_reply_gives_one_signature_line_per_hit_and_detail_stays_within_its_b
 }
 
 #[test]
+fn a_search_hit_that_a_script_refuses_prints_the_plan_form() {
+    let docs = engine_docs();
+    let mut views = Views::default();
+    let reply = call(None, &mut views, &docs, "search", json!({ "query": "archive the project", "format": "json" }), Syntax::Mcp).unwrap();
+    let found: Value = serde_json::from_str(&reply.text).unwrap();
+    let lines = found["results"].as_array().unwrap();
+    assert!(lines[0].as_str().is_some_and(|line| line.contains("project.archive") && line.contains("[plan]")), "{found}");
+    assert!(lines[0].as_str().unwrap().contains("do {plan: [{command: \"project.archive\", args: {...}}]}"), "{found}");
+}
+
+#[test]
 fn a_render_is_at_most_1000_pixels_on_its_long_side() {
     let project = copied("pic_programmer", "render-cap", |board| board);
     let mut engine = Engine::open(&project).unwrap();
@@ -577,6 +588,20 @@ fn a_render_is_at_most_1000_pixels_on_its_long_side() {
     let png = &reply.images[0];
     let (width, height) = (u32::from_be_bytes(png[16..20].try_into().unwrap()), u32::from_be_bytes(png[20..24].try_into().unwrap()));
     assert_eq!(width.max(height), 1000);
+}
+
+#[test]
+fn a_change_picture_is_at_most_1000_pixels_on_its_long_side() {
+    let project = copied("ecc83", "change-picture", |board| board).with_file_name("ecc83-pp.kicad_pro");
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    let footprint = engine.design().pcb().footprints[0].uuid.to_string();
+    let edit = json!({ "calls": [{ "command": "item.move", "args": { "ids": [footprint], "dx": 3_000_000 } }] });
+    call(Some(&mut engine), &mut views, &docs, "edit", edit, Syntax::Mcp).unwrap();
+    let reply = call(Some(&mut engine), &mut views, &docs, "render", json!({ "changes": true }), Syntax::Mcp).unwrap();
+    let ((width, height), _) = decode_rgba(&reply.images[0]);
+    assert_eq!(width.max(height), 1000, "{width}x{height}");
+    let _ = std::fs::remove_dir_all(project.parent().unwrap());
 }
 
 #[test]
@@ -796,6 +821,39 @@ fn an_agent_save_names_the_half_loaded_sheet_and_leaves_its_file() {
     assert!(done.text.contains("not_written") && done.text.contains("sub.kicad_sch"), "{}", done.text);
     assert_eq!(std::fs::read(dir.join("sub.kicad_sch")).unwrap(), before);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_agent_save_titles_the_local_history_and_writes_the_same_bytes_as_an_untitled_save() {
+    let save = |test: &str, author: Option<&str>| {
+        let project = copied("ecc83", test, |board| board).with_file_name("ecc83-pp.kicad_pro");
+        let mut engine = Engine::open(&project).unwrap();
+        engine.set_agent_run(Some(1));
+        let (mut views, docs) = (Views::default(), engine_docs());
+        let footprint = engine.design().pcb().footprints[0].uuid.to_string();
+        let mut ask = |engine: &mut Engine, tool: &str, mut args: Value| -> Value {
+            args["format"] = json!("json");
+            let reply = call(Some(engine), &mut views, &docs, tool, args, Syntax::Mcp).unwrap_or_else(|error| panic!("{tool}: {error}"));
+            serde_json::from_str(&reply.text).unwrap()
+        };
+        ask(&mut engine, "edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": [footprint], "dx": 1_000_000 } }] }));
+        let args = author.map_or_else(|| json!({}), |author| json!({ "author": author }));
+        let saved = ask(&mut engine, "save", args);
+        let dir = project.parent().unwrap().to_path_buf();
+        let board = std::fs::read(project.with_extension("kicad_pcb")).unwrap();
+        (saved, board, dir)
+    };
+    let (plain, plain_board, plain_dir) = save("untitled", None);
+    let (titled, titled_board, titled_dir) = save("titled", Some("Claude"));
+    assert_eq!(plain_board, titled_board);
+    assert!(plain.get("history").is_none(), "{plain}");
+    let title = titled["history"].as_str().expect("the save says what it recorded");
+    assert!(title.starts_with("Agent Claude: ") && title.ends_with(" (1 step)"), "{titled}");
+    let history = kelvin_engine::vcs::LocalHistory::with_config(&titled_dir, kelvin_engine::vcs::HistoryConfig::load());
+    let latest = history.snapshots().first().map(|snapshot| snapshot.message.clone()).unwrap_or_default();
+    assert!(latest.starts_with(title), "the local history holds {latest:?}, not {title:?}");
+    let _ = std::fs::remove_dir_all(&plain_dir);
+    let _ = std::fs::remove_dir_all(&titled_dir);
 }
 
 #[test]

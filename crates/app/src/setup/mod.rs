@@ -60,6 +60,16 @@ pub enum Kind {
     Schematic,
 }
 
+pub(crate) fn setup_page(s: &mut crate::shell::State, action: crate::shell::keymap::Action, title: &str) {
+    if action == crate::shell::keymap::Action::SchematicSetup {
+        s.set_view(crate::shell::View::Schematic);
+    }
+    s.run(action);
+    if let Some(d) = s.setup.as_mut() {
+        d.current = d.page_index(title);
+    }
+}
+
 impl Kind {
     pub fn title(self) -> &'static str {
         match self {

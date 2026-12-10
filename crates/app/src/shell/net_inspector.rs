@@ -4,18 +4,15 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
-use rune::{Cursor, El, GrowthSpec, Key, ScrollSpec, TextEdit, col, edit_access, el, row, spacer, text, text_input};
+use rune::{Cursor, El, GrowthSpec, Key, ScrollSpec, TextEdit, col, edit_access, el, row, text, text_input};
 use serde_json::{Value, json};
 
-use super::chrome::{face, icon_button, surface};
+use super::chrome::{face, panel};
 use crate::theme::Colors;
-use super::keymap::Action;
-use super::{State, icons};
+use super::State;
 use crate::theme::{motion, radius, space, text as ty};
 
-pub const WIDTH: f32 = 730.0;
 const ROW_H: f32 = space::ROW_H;
-const LIST_H: f32 = ROW_H * 14.0;
 const FILTER: &str = "net-inspector-filter";
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -218,6 +215,10 @@ pub fn refresh(s: &mut State) {
 
 pub fn toggle(s: &mut State) {
     if s.net_inspector.take().is_some() {
+        if super::dock::bottom_tab(s) == super::dock::BottomTab::NetInspector {
+            let via = super::dock::via_of(s);
+            super::dock::toggle(s, super::dock::Side::Bottom, via);
+        }
         return;
     }
     if s.ui.view != super::View::Board || s.engine.as_ref().is_none_or(|engine| engine.design().board.is_none()) {
@@ -225,6 +226,8 @@ pub fn toggle(s: &mut State) {
     }
     s.net_inspector = Some(Box::default());
     refresh(s);
+    let via = super::dock::via_of(s);
+    super::dock::open_tab(s, super::dock::BottomTab::NetInspector, via);
 }
 
 fn change(s: &mut State, edit: impl FnOnce(&mut NetInspector)) {
@@ -331,26 +334,6 @@ fn line_key(s: &State, position: usize) -> Cow<'_, str> {
     Cow::Owned(format!("net-inspector-row-{position}-{}", s.net_inspector.as_ref().map_or(0, |inspector| inspector.rows.len())))
 }
 
-fn header(s: &State, inspector: &NetInspector) -> El {
-    let c = &s.theme.c;
-    row()
-        .h(space::CONTROL)
-        .pl(12.0)
-        .pr(4.0)
-        .gap(2.0)
-        .items_center()
-        .child(text("Net Inspector").font(ty::LABEL_STRONG).color(c.ink))
-        .child(text(inspector.rows.len().to_string()).font(ty::FIGURE).color(c.ink_muted).ml(6.0))
-        .child(spacer())
-        .child(
-            icon_button(c, "net-inspector-hide".into(), &icons::PANEL_HIDE, space::ROW_H, false)
-                .label("Hide Net Inspector")
-                .help("Hide Net Inspector")
-                .help_keys(s.keymap.caps(Action::ToggleNetInspector))
-                .on_press(|s: &mut State| s.run(Action::ToggleNetInspector)),
-        )
-}
-
 fn chip(key: &'static str, label: &'static str, on: bool, c: &Colors) -> El {
     row().key(key)
         .h(24.0)
@@ -423,21 +406,21 @@ pub fn view(s: &State) -> Option<El> {
     let list = if inspector.lines() == 0 {
         row().h(ROW_H * 2.0).px(12.0).items_center().child(text("No net matches.").font(ty::LABEL).color(c.ink_muted))
     } else {
-        col().key("net-inspector-list").w(WIDTH - 8.0).h(LIST_H.min(ROW_H * inspector.lines() as f32)).scroll(ScrollSpec { stick_bottom: false }).child(rows)
+        col().key("net-inspector-list").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows)
     };
     Some(
-        surface(c)
+        panel(c)
             .key("net-inspector")
-            .w(WIDTH)
-            .clip_rounded(radius::PANEL)
-            .motion(motion::MODERATE)
-            .child(face(col(), "net-inspector-face").child(header(s, inspector)).child(options(s, inspector)).child(columns(s, inspector)).child(list).pb(4.0)),
+            .w_full()
+            .h_full()
+            .child(face(col().h_full().min_h(0.0), "net-inspector-face").child(options(s, inspector)).child(columns(s, inspector)).child(list).pb(4.0)),
     )
 }
 
 pub fn scene(s: &mut State, grouped: bool) {
     s.set_view(super::View::Board);
     toggle(s);
+    super::dock::open_tab(s, super::dock::BottomTab::NetInspector, super::dock::Via::Key);
     if grouped {
         change(s, |inspector| inspector.group_by_class = true);
     }

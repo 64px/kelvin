@@ -205,3 +205,12 @@ pub fn gerber_page_both(s: &mut State) {
     }
     s.run(Action::GerbZoomPage);
 }
+
+pub fn nets_scene(s: &mut State) {
+    s.set_view(View::Board);
+    s.appearance.tab = layers_panel::appearance::Tab::Nets;
+    let hidden: Vec<String> = s.doc.nets.iter().filter(|net| !net.name.is_empty()).map(|net| net.name.clone()).skip(2).take(3).collect();
+    for name in hidden {
+        s.toggle_net_ratsnest(&name);
+    }
+}

@@ -15,6 +15,10 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 
 ## Surprises
 
+- MacBook disk, 2026-12-10 12:4x: target-seat-mac regrows about 5 GB in 20 minutes (incremental plus stale deps of other build configurations), and about 90 finished T3 lane worktrees hold 10 to 12 GB. mac-seat clears its incremental cache over 6 GB and its whole debug folder over 14 GB (one cold build), under the seat lock. Leads may remove their own finished lanes' worktrees.
+- My error, 2026-12-10 12:2x: during the S-2 5 merge a `&&` chain stopped at an empty check output, and the following `git stash pop` ran in the base worktree and applied the owner's old stash ("unverified: restored KiCad-parity/logic tests") there. Nothing reached v02. The base worktree was reset to its own commit, and the stash is still in the list, unchanged. Since then v02 is landed only through ~/kelvin-build/release-exec/land.sh (set -e, explicit paths, no stash: the README is restored from /tmp/owner-README-backup.md).
+- tmp-v02-seat-eng held 16 GB on 2026-12-10 10:4x: crates/plugins/src/testing.rs scratch() never removes its folders (2,262 kelvin-bad-call, 91 kelvin-trust-said-large of 66 MB each, more). Sent to S-2. pc-sh now removes scratch entries older than three hours once a seat's scratch passes 2 GB.
+- PC drive C fell to 2 GB free at 10:31 on 2026-12-10 (four warm seat targets, 12 to 22 GB each, mostly incremental; pc-sh's under-floor clean-up skips seats used in the last hour). The orchestrator cleared the idle seats' incremental caches under their locks (48 GB free) and pc-sh now clears a seat's own incremental cache over 15 GB (backup pc-sh.bak-1210-inccap). mac-seat does the same over 20 GB, and clears its scratch over 1 GB.
 - Ruling 2026-12-10 07:5x (U4b, UI-b7-08): the symbol editor keeps KiCad's default show_hidden_lib_fields = true, hidden fields drawn dimmed. Hiding them by default would change symbol_editor.json, which a deviation may not do (AGENTS.md). UI-b7-08 stays open as KiCad parity.
 - Engine tests failing on v02 (found by lead A-3, 2026-12-10 07:1x): the effects site list (S1d added 2 legitimate writes in design/libraries.rs: fixed 1eca4b54c); cleanup_tracks with refill returned three outputs, two from zone_fill since A3f (fixed by the orchestrator, the fill's result kept as `zones`); three core::checks_tests fail on the MacBook only and pass on the PC (Mac environment, not a fault).
 - project-roundtrip (S-1's run): qa/data/pcbnew/keepout_disallow/keepout_disallow.kicad_pro re-saves different at line 86: a save adds the default keepout_disallow param. Cause 69ce4dbd8 of 2026-11-23 (apply_defaults adds every missing param on project save), before this release. For the L3 roundtrip gate: KiCad does not add it, so it is a port fault.
@@ -59,9 +63,9 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 
 | Lead | Wake when in v02 |
 | --- | --- |
-| O-L | W3A (W1A and U0f are in): starts O2a |
+| O-L | woken 2026-12-10 10:2x for O2a (W3A in) |
 | A-1 | A3c, A3d (in), A8c (A9a); A7b (A9b); A6b, A6c, A6f, A7a (A9d) |
-| R-1 | S3d (S3a is in): starts R0e; then R0c after R0e and W3A |
+| R-1 | woken 2026-12-10 11:1x for R0e (S3d in) |
 | T-C | O3a: T2b (also W1B), T3d, T4a (also O2a); W3A: T4b; W3B and W3C: C3, then C2, C4, C5, C6 |
 
 ## Batches merged into v02
@@ -103,6 +107,14 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 08:2x | T-C 5 | 4dbfa9c5d | Two stale app tests from the full suite: view_control zoom (W1A's 52 pt title bar: warp is canvas middle + BAR_H), symbol_text (unsized canvas clicked 6.4 m away, refused by S4a's length limit). kelvin-app 1023 passed, 1 failed (sch_highlight, U-1). Note to W: the no-pointer warp fallback ignores the sidebar width |
 | 2026-12-10 08:3x | A-2 7 | 4185f8388 | A3b kelvin.build (lead fixes: a second build moved hand-placed footprints back; a no-connect under a wired GND pin; large symbols could lose pins). Follow-up to A-2: rail pins get a local label and a power symbol, 3 ERC same_local_global_label warnings from build itself, against the package's KiCad-clean goal. Flaky plugins test a_stepped_run_blocks_nothing_and_can_be_cancelled (2 of 8), to S-2 |
 | 2026-12-10 09:1x | U-1 4 | be840acc4 | U1a, the one dialog shell. Also: sch_highlight click-on-nothing (S4a's coordinate limit refused the far point and the app dropped the error; the app clamps), kicad-cli-check 0, theme-check 0 on the merged tree, full kelvin-app 1033 passed 0 failed. New shrink-only list xtask/checks/scene-two-dialogs.txt. Orchestrator judged board-footprint-properties (1440x900, 960x640) and plot-board-drc: three nits to U1b (dialog overlaps the title bar search field, Jumper groups heading off style, no scrim). Lead U-2 started; U-3 told U4j is ready |
+| 2026-12-10 09:5x | A-3 1 | 97fc8132a | A6e, A7b, A7c, A6f, A6a, A7a. Level table reviewed and accepted (default project; network, programs, Git writes, Python plugins at all; the project pin only lowers; an unlisted command needs design). Lead fixes: attached sessions refuse file-rewriting Git commands and the project imports; a reconnecting --attach session kept no level after S3f; A7a's text claimed reads in mm. agent-text pin a2a58f32 (4470 / 3851 B). All cheap gates 0 on the merged tree |
+| 2026-12-10 10:1x | W 3 | 61e3af5b9 | W3A docks (lead fixes: board cut at first open, status line over the docks, 3D offset, empty search and net-inspector rows, blank Gerber column, zoom warp beside the sidebar), W1C open from the system and drag and drop. Mac `cargo check` compiled W1C's macOS openURLs code: ok. Deviation approved: quit with a settings dialog open. Renders judged: dock layout good; the renders are Windows layout with the stand-in Mac chrome (Ctrl K; traffic lights drawn over the Menu button, cyan box back), so W owes Mac-layout renders. Checks and Autoroute tab bodies old until W3B. By-hand Mac proofs SHELL-04/06/07 for L2 |
+| 2026-12-10 10:3x | A-2 8 | a49cd691a | A4a (a client's cancel reaches the router; progress, titles, annotations; lead fixes: the router job lived as long as the engine, so max_seconds counted from open and one time-out stopped every later run; a cancel missed a design opened by the same call); A3b follow-up (one name per rail net, no ERC warning from build; duplicate PWR_FLAG and overlapping parts on a second build fixed). agent-text pin e8bd65da (4431 / 3851 B), ok on the merged tree |
+| 2026-12-10 10:5x | R-2 4 | b6a9c0446 | R1-S1b: the search keeps off its own net's copper (StickHub D19-1/D20-1/D21-1 6 of 6, 0 self-crossings; cm5 completion 0.8125 to 0.8029, others equal; existing_changed 0); steps 2 and 5 dropped on measurement (step 5 cost StickHub 3 of 6). R1-S2d step 7: Freerouting 2.6.0 head to head on five boards (docs/progress/release-R-2-router-vs-freerouting.md): Freerouting completes more on every board, Kelvin adds far fewer DRC errors and vias |
+| 2026-12-10 11:0x | A-2 9 | 500732101 | A4b (lead-built): a long `do` returns a job to poll, wait for or stop; a stopped route says what is left; `kelvin mcp` keeps a recovery copy of unsaved work that the next session offers, and creates .history/ in a project it changes, as the app does. agent-text pin d530846f (4388 B), ok on the merged tree. Router fault to R-1: on jetson with copper removed the autorouter's preparation has no stop point and no count (a stop at 20 s landed 40 s later, phase: working) |
+| 2026-12-10 11:1x | S-2 4 | 201c1d1cf | S3d (lead fixes: a failed fab run could delete files it did not write; batches and nested calls cut by the 5 s limit; a stopped DRC kept as the result; single-threaded DRC under plugins), S4c follow-up (S4c complete), schematic bad container or delete id refused, flaky stepped-run test fixed (race in the test, 0 of 20), route_report no_layer test fixed, plugins scratch removed at exit. Orchestrator after the merge: two empty hints in plugins run.rs filled, autosave.rs file budget 10 to 8; all cheap gates 0, agent-text ok. Open: zone.fill, plot and bundle jobs and the router have no Cancel from a plugin; engine and app test_ref scratch not cleaned |
+| 2026-12-10 12:1x | T-C 6 | aac388f8d | T4b: the Selection Filter is a panel at the foot of the right dock, open state per editor, the canvas overlay gone (lead fixes: Alt+F on a hidden dock collapsed the panel; the collapsed line disagreed with All items). Adds 16 B to State (28,944, over the 28,864 limit with W3A's growth; W boxes in batch 4) |
+| 2026-12-10 12:2x | S-2 5 | 28099006a | S4d: stale autoplace refused, placement list validated, net classes follow the project, fab preflight zones, graphics and silk, thickness tolerance. Lead fix: the autoplace result skipped the app's edit path (no redraw, no auto-fill, no plugin lock), now through engine_apply. Ruling: preflight silk rows keep skipping footprint silkscreen graphics (package text; KiCad stock footprints use 0.12 mm lines, under JLCPCB's 0.15, so adding them would fail most boards). Fab bundle gate not run (EXECUTION section 4: the release gate) |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -116,6 +128,8 @@ Since 2026-12-10 07:5x the orchestrator also runs `cargo test --workspace --no-f
 
 | Date | v02 head | check | cheap gates |
 | --- | --- | --- | --- |
+| 2026-12-10 12:07 full suite (seat-app1) | 4c9f37838 (after S-2 4) | engine 2631 passed 0 failed, app 1041 passed 5 failed, cli 72 passed 1 failed, plugins 151, xtask 112, all other crates passed | app: the five W3A failures, fixes pending in W batch 4. cli: jobs stop_on_a_job (A4b) depends on a 3 s wait, nothing routed on a loaded PC; to A-2. Engine clean (route_report fixed by S-2 4) |
+| 2026-12-10 10:31 full suite (seat-eng) | ae8861ead (after W 3) | engine 2620 passed 1 failed, app 1040 passed 5 failed, plugins 146, xtask 112, all other crates passed | app, from W3A (docks): State size over 28,864 B, first_picture canvas slot, two Esc-during-drag lifecycle tests, point_edit polygon drag; to W for batch 4. engine: route_report no_layer, fixed in S-2's pending batch 4. sch_highlight fixed (U-1 4) |
 | 2026-12-10 08:57 full suite (seat-app2) | 1ee04a82c | engine 2608 passed 1 failed, app 1026 passed 1 failed, xtask 111 passed, plugins 141 passed, all other crates passed | engine: route_report_tests no_layer (S4c reads the open design's rules; the test writes .kicad_dru after open), to S-2; app: sch_highlight click-on-nothing, still with U-1. Four failures of the 07:52 run fixed (T-C 5, A-1 4) |
 | 2026-12-10 07:52 full suite (seat-eng) | about ce1b50ef3 | engine 2594 passed, app 1021 passed 3 failed, xtask 108 passed 2 failed, all other crates passed | app: sch_highlight click-on-nothing (U-1, U0d), view_control center-on-zoom (T-C, T3a), symbol_text second click (T-C, T1a); xtask: bench_agent design arm 'kelvin' and stock parts (A-1, A1a/A1b). All sent |
 | 2026-12-10 06:27 (seat-mac) | 49e2c9d75 (= 874e8dec0 less the budget lines) | ok | file-size 0, empty-hint 0, comments 0, dead-pub 0, dup-fn 0, swallow 0, test-bar 0, agent-text ok; theme-check: S1e and U-1 staging files (sent); kicad-cli-check 4 (scenes/env.rs to U-1, ax/measure.rs to A-2) |
@@ -140,19 +154,19 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | S3e | S-2 | Ember | M | 1 | merged | S-2 2 | done/S3e.md |
 | S3f | S-2 | Ember | M | 1 | merged | S-2 3 | done/S3f.md |
 | S4a | S-2 | Ember | L | 1 | merged | S-2 1 | done/S4a.md |
-| S4c | S-2 | Ember | M | 1 | partial | S-2 3 | done/S4c.md |
+| S4c | S-2 | Ember | M | 1 | merged | S-2 3, 4 | done/S4c.md |
 | S5a | S-2 | Ember | L | 1 | merged | S-2 1 | done/S5a.md |
 | S5b | S-2 | Ember | L | 1 | merged | S-2 1 | done/S5b.md |
 | S3c | S-2 | Ember | M | 2 | merged | S-2 2 | done/S3c.md |
-| S3d | S-2 | Ember | L | 2 | todo | | |
+| S3d | S-2 | Ember | L | 2 | merged | S-2 4 | done/S3d.md |
 | S4b | S-2 | Ember | L | 2 | todo | | |
-| S4d | S-2 | Ember | M | 2 | todo | | |
+| S4d | S-2 | Ember | M | 2 | merged | S-2 5 | done/S4d.md |
 | W1A | W | Sonnet | L | 1 | merged | W 1 | done/W1A.md (orchestrator judged 15 mac renders: scope met; three faults sent back, see batch row) |
 | W3C | W | Ember | M | 1 | merged | W 2 | done/W3C.md |
 | W1B | W | Ember | L | 2 | merged | W 2 | done/W1B.md |
 | W1D | W | Ember | M | 2 | merged | W 2 | done/W1D.md |
-| W3A | W | Ember | L | 2 | todo | | |
-| W1C | W | Ember | M | 3 | todo | | |
+| W3A | W | Ember | L | 2 | merged | W 3 | done/W3A.md |
+| W1C | W | Ember | M | 3 | merged | W 3 | done/W1C.md |
 | W3B | W | Ember | L | 3 | todo | | |
 | W3D | W | Ember | M | 3 | todo | | |
 | W5A | W | Sonnet | L | 3 | todo | | |
@@ -169,7 +183,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | T3b | T-C | Ember | S | 2 | merged | T-C 2 | done/T3b.md |
 | C1 | T-C | Ember | M | 3 | merged | T-C 4 | done/C1.md |
 | T3c | T-C | Ember | S | 3 | merged | T-C 2 | done/T3c.md |
-| T4b | T-C | Ember | S | 3 | todo | | |
+| T4b | T-C | Ember | S | 3 | merged | T-C 6 | done/T4b.md |
 | C3 | T-C | Ember | M | 4 | todo | | |
 | C2 | T-C | Ember | L | 5 | todo | | |
 | C6 | T-C | Ember | M | 5 | todo | | |
@@ -250,16 +264,16 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A8b | A-2 | Ember | M | 4 | merged | A-2 5 | done/A8b.md |
 | A8d | A-2 | Ember | S | 4 | merged | A-2 5 | done/A8d.md |
 | A3b | A-2 | Ember | L | 5 | merged | A-2 7 | done/A3b.md |
-| A4a | A-2 | Ember | M | 6 | todo | | |
-| A4b | A-2 | Sonnet | L | 7 | todo | | |
+| A4a | A-2 | Ember | M | 6 | merged | A-2 8 | done/A4a.md |
+| A4b | A-2 | Sonnet | L | 7 | merged | A-2 9 | done/A4b.md |
 | A5 | A-2 | Ember | M | 8 | todo | | |
 | A8c | A-2 | Ember | M | 8 | todo | | |
-| A7c | A-3 | Sonnet | M | 2 | todo | | |
-| A6a | A-3 | Ember | L | 4 | todo | | |
-| A6e | A-3 | Ember | M | 4 | todo | | |
-| A7a | A-3 | Ember | M | 4 | todo | | |
-| A7b | A-3 | Sonnet | L | 4 | todo | | |
-| A6f | A-3 | Ember | S | 5 | todo | | |
+| A7c | A-3 | Sonnet | M | 2 | merged | A-3 1 | done/A7c.md |
+| A6a | A-3 | Ember | L | 4 | merged | A-3 1 | done/A6a.md |
+| A6e | A-3 | Ember | M | 4 | merged | A-3 1 | done/A6e.md |
+| A7a | A-3 | Ember | M | 4 | merged | A-3 1 | done/A7a.md |
+| A7b | A-3 | Sonnet | L | 4 | merged | A-3 1 | done/A7b.md |
+| A6f | A-3 | Ember | S | 5 | merged | A-3 1 | done/A6f.md |
 | A7d | A-3 | Ember | L | 5 | todo | | |
 | A6b | A-3 | Ember | M | 9 | todo | | |
 | A6c | A-3 | Ember | M | 9 | todo | | |
@@ -281,7 +295,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | R1-S2d | R-2 | Ember | M | 3 | merged | R-2 2 | done/R1-S2d.md |
 | R1-S1a | R-2 | Sonnet | M | 4 | merged | R-2 3 | done/R1-S1a.md |
 | R1-gate | R-2 | Ember | S | 4 | merged | R-2 2 | done/R1-gate.md |
-| R1-S1b | R-2 | Sonnet | M | 5 | todo | | |
+| R1-S1b | R-2 | Sonnet | M | 5 | merged | R-2 4 | done/R1-S1b.md |
 | R1-S1c | R-2 | Sonnet | L | 6 | todo | | |
 | R1-S3a | R-2 | Sonnet | M | 7 | todo | | |
 | R1-S4a | R-2 | Sonnet | L | 7 | todo | | |

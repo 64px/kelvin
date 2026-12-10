@@ -87,6 +87,11 @@ pub struct Limits {
     pub inner_drill_gap: Option<i32>,
     pub min_board: (i32, i32),
     pub max_board: (i32, i32),
+    pub zone_width: Option<i32>,
+    pub copper_graphic: Option<i32>,
+    pub silk_stroke: Option<i32>,
+    pub silk_text_height: Option<i32>,
+    pub thickness_tolerance_percent: f64,
 }
 
 const fn um(value: i32) -> i32 {
@@ -137,6 +142,11 @@ fn jlc_limits(copper: Copper) -> Limits {
             4 => mm(663_000, 593_000),
             _ => mm(656_000, 586_000),
         },
+        zone_width: Some(if copper.layers <= 2 { 101_600 } else { 88_900 }),
+        copper_graphic: Some(if copper.layers <= 2 { 101_600 } else { 88_900 }),
+        silk_stroke: Some(um(150)),
+        silk_text_height: Some(1_000_000),
+        thickness_tolerance_percent: 10.0,
     }
 }
 
@@ -173,6 +183,11 @@ fn pcbway_limits(copper: Copper) -> Limits {
         inner_drill_gap: None,
         min_board: mm(3000, 3000),
         max_board: if multi { mm(560_000, 1_150_000) } else { mm(600_000, 1_200_000) },
+        zone_width: Some(127_000),
+        copper_graphic: Some(127_000),
+        silk_stroke: Some(um(150)),
+        silk_text_height: Some(800_000),
+        thickness_tolerance_percent: 10.0,
     }
 }
 
@@ -196,6 +211,11 @@ fn oshpark_limits(copper: Copper) -> Limits {
         inner_drill_gap: multi.then_some(um(254)),
         min_board: mm(6350, 6350),
         max_board: mm(406_400, 558_800),
+        zone_width: Some(space),
+        copper_graphic: Some(space),
+        silk_stroke: Some(127_000),
+        silk_text_height: None,
+        thickness_tolerance_percent: 10.0,
     }
 }
 

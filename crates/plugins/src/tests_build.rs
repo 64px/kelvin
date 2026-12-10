@@ -110,8 +110,8 @@ fn build_gives_exactly_the_nets_of_the_spec_as_kicad_reads_them() {
     assert_eq!(reply["parts"], json!(6), "{reply}");
     assert_eq!(reply["placed"], json!(6), "{reply}");
     assert_eq!(reply["kept"], json!(0), "{reply}");
-    assert_eq!(reply["labels"], json!(14), "{reply}");
-    assert_eq!(reply["power_symbols"], json!(4), "one power symbol and one flag per rail: {reply}");
+    assert_eq!(reply["labels"], json!(5), "signal pins only: {reply}");
+    assert_eq!(reply["power_symbols"], json!(9), "one per rail pin place and one flag per rail: {reply}");
     assert_eq!(reply["no_connects"], json!(3), "J1 A5, B5 and SH: {reply}");
     assert_eq!(reply["nets"], json!(4), "{reply}");
     assert_eq!(reply["rails"], json!(["+5V", "GND"]), "{reply}");
@@ -167,14 +167,28 @@ fn a_failing_build_changes_nothing() {
 }
 
 #[test]
-fn a_rail_without_a_driver_gets_one_power_flag() {
+fn a_built_schematic_has_one_name_per_rail_and_no_erc_error() {
     let (_dir, mut engine) = project("build-flag");
-    let reply = value(go(&mut engine, SPEC, Mode::Apply));
-    assert_eq!(reply["power_symbols"], json!(4), "GND and +5V each get a power symbol and one PWR_FLAG: {reply}");
-    let erc = value(go(&mut engine, "return kelvin.erc()", Mode::Apply));
-    let rules: Vec<&str> = erc["rules"].as_array().unwrap().iter().filter_map(|rule| rule["rule"].as_str()).collect();
-    assert!(!rules.contains(&"power_pin_not_driven"), "{erc}");
-    assert!(netlist(&engine).contains("LED_A"), "the netlist is read, not empty");
+    value(go(&mut engine, SPEC, Mode::Apply));
+    let grown = SPEC
+        .replace("{ref: \"C1\", pick: \"cap 100nF 0603\"},", "{ref: \"C1\", pick: \"cap 100nF 0603\"}, {ref: \"C2\", pick: \"cap 100nF 0603\"},")
+        .replace("\"R2.1\"]", "\"R2.1\", \"C2.1\"]")
+        .replace("\"SW1.2\"]", "\"SW1.2\", \"C2.2\"]");
+    for spec in [None, Some(&grown)] {
+        if let Some(spec) = spec {
+            let reply = value(go(&mut engine, spec, Mode::Apply));
+            assert_eq!(reply["placed"], json!(1), "{reply}");
+        }
+        let erc = value(go(&mut engine, "return kelvin.erc()", Mode::Apply));
+        assert_eq!(erc["errors"], json!(0), "{erc}");
+        let rules: Vec<&str> = erc["rules"].as_array().unwrap().iter().filter_map(|rule| rule["rule"].as_str()).collect();
+        assert!(!rules.contains(&"same_local_global_label") && !rules.contains(&"power_pin_not_driven"), "{erc}");
+    }
+    let nets = nets_of(&netlist(&engine));
+    assert!(nets["+5V"].contains("C2.1") && nets["+5V"].contains("R1.1"), "{nets:?}");
+    let gap = value(go(&mut engine, "const pins = kelvin.find({kind: \"pin\", fields: [\"ref\", \"y\"], limit: 1000}); const ys = (added) => pins.filter((pin) => (pin.ref === \"C2\") === added).map((pin) => pin.y); return [Math.min(...ys(false)), Math.max(...ys(false)), Math.min(...ys(true))]", Mode::Apply));
+    assert!(gap[0].as_f64().unwrap() > 0.0, "the first parts are on the sheet: {gap}");
+    assert!(gap[2].as_f64().unwrap() > gap[1].as_f64().unwrap(), "the added part is below the earlier ones: {gap}");
 }
 
 const BOARD_SPEC: &str = r##"const r = kelvin.build({

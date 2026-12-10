@@ -3,7 +3,7 @@
 // the tool loops of common/tool/selection_tool.cpp and pcbnew/tools/pcb_viewer_tools.cpp do them, and the tool name
 // in the status bar (`EDA_DRAW_FRAME::PushTool`).
 
-mod autoroute_card;
+pub(super) mod autoroute_card;
 pub mod hover;
 mod cursors;
 pub mod edit_keys;
@@ -52,7 +52,7 @@ mod size_card;
 mod smart_guides;
 pub mod zone_settings;
 pub(in crate::shell) mod edit;
-mod filter;
+pub(crate) mod filter;
 pub(in crate::shell) mod grid;
 mod delete_tool;
 mod highlight_net;
@@ -1217,9 +1217,7 @@ pub fn filter_rows_of_view(s: &State) -> &'static [filter::Row] {
 
 pub use filter::turn_off as turn_filter_off;
 
-pub fn toggle_filter(s: &mut State) {
-    s.tools.select.filter_open = !s.tools.select.filter_open;
-}
+pub use filter::toggle_filter;
 
 pub use select::select_net;
 
@@ -1342,9 +1340,6 @@ fn tool_overlay(s: &State) -> Vec<El> {
 
 pub fn layer(s: &State) -> Vec<El> {
     let mut out = Vec::new();
-    if s.tools.select.filter_open {
-        out.push(filter::view(s, s.ui.now));
-    }
     if let Some(menu) = &s.tools.select.clarify {
         out.push(clarify::view(s, menu));
     }
@@ -1356,7 +1351,6 @@ pub fn layer(s: &State) -> Vec<El> {
     out.extend(super::layers_panel::presets::view(s));
     out.extend(via_card::view(s));
     out.extend(via_net_card::view(s));
-    out.extend(autoroute_card::view(s));
     out
 }
 

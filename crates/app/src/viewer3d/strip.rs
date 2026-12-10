@@ -43,6 +43,6 @@ fn glyph(action: Action) -> Option<&'static Icon> {
     }
 }
 
-pub fn row_of(s: &State) -> Option<El> {
-    (s.ui.view == View::Board3d && s.engine.as_ref().is_some_and(|engine| engine.design().board.is_some())).then(|| view_strip::row_of(s, "viewer3d-tools", ToolbarEditor::Viewer3d, glyph))
+pub fn row_of(s: &State, frame: &crate::shell::frame::Frame) -> Option<El> {
+    (s.ui.view == View::Board3d && s.engine.as_ref().is_some_and(|engine| engine.design().board.is_some())).then(|| view_strip::row_of(s, frame, "viewer3d-tools", ToolbarEditor::Viewer3d, glyph))
 }

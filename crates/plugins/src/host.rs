@@ -4,7 +4,11 @@ use kelvin_engine::pcb::board_outline::board_polygon_outlines;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::clock::Limits;
+use std::sync::Arc;
+
+use kelvin_engine::progress_reporter::ProgressReporter;
+
+use crate::clock::{Clock, Limits};
 use crate::error::Failure;
 use crate::export;
 use crate::facade;
@@ -12,7 +16,7 @@ use crate::logs::LogSink;
 use crate::outputs::{Outputs, Reach};
 use crate::outside;
 use crate::panel;
-use crate::policy::{self, Permission, Permissions};
+use crate::policy::{self, Level, Permission, Permissions};
 use crate::parts;
 use crate::reads::{self, Check, PartKind};
 use crate::reference;
@@ -35,6 +39,8 @@ pub(crate) struct HostState {
     pub(crate) changes: usize,
     pub(crate) reach: Reach,
     pub(crate) outputs: Outputs,
+    pub(crate) clock: Arc<Clock>,
+    pub(crate) interrupt: Option<Arc<ProgressReporter>>,
     mode: Mode,
     pub(crate) by_user: bool,
     pub(crate) attached: bool,
@@ -42,7 +48,7 @@ pub(crate) struct HostState {
 }
 
 impl HostState {
-    pub(crate) fn new(engine: &mut Engine, script: &Script, mode: Mode, logs: LogSink) -> Result<HostState, Failure> {
+    pub(crate) fn new(engine: &mut Engine, script: &Script, mode: Mode, logs: LogSink, clock: Arc<Clock>) -> Result<HostState, Failure> {
         let draft = engine.begin_draft().map_err(|busy| Failure::new("the design is busy", &script.label, busy.to_string(), "run it again when the other run ends"))?;
         let clean = draft.mark();
         Ok(HostState {
@@ -60,6 +66,8 @@ impl HostState {
             changes: 0,
             reach: Reach { external: script.external, dry: mode == Mode::Preview, reads: script.reads.clone() },
             outputs: Outputs::default(),
+            clock,
+            interrupt: None,
             mode,
             by_user: false,
             attached: false,
@@ -89,6 +97,18 @@ struct Apply {
     calls: Vec<Call>,
     #[serde(default)]
     preview: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Named {
+    name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Since {
+    since: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -180,9 +200,20 @@ fn no_preview_download(target: &str) -> Failure {
     )
 }
 
+pub(crate) fn plan_hint(name: &str) -> String {
+    let args = policy::operation(name)
+        .and_then(|op| op.args.iter().find(|def| def.required).map(|def| def.name))
+        .map_or_else(|| "{...}".to_owned(), |arg| format!("{{{arg}: ...}}"));
+    format!("run it as a plan step: do {{plan: [{{command: {name:?}, args: {args}}}]}}")
+}
+
 fn no_file_read(op: &policy::Operation, args: &Value, target: &str) -> Result<(), Failure> {
     match policy::read_argument(op, args) {
-        Some(arg) => Err(Failure::new("not allowed in a script", target, format!("`{arg}` names a file, and scripts have no file system"), format!("leave `{arg}` out"))),
+        Some(arg) => {
+            let required = op.args.iter().any(|def| def.name == arg && def.required);
+            let hint = if required { plan_hint(op.name) } else { format!("leave `{arg}` out") };
+            Err(Failure::new("not allowed in a script", target, format!("`{arg}` names a file, and scripts have no file system"), hint))
+        }
         None => Ok(()),
     }
 }
@@ -407,6 +438,21 @@ impl Host<'_> {
                 self.state.mark_reports.pop();
                 Ok(Value::Null)
             }
+            "checkpoint" => {
+                permissions.require_any_read("kelvin.checkpoint")?;
+                let Named { name } = parse(op, args)?;
+                self.engine.checkpoint_draft(&mut self.state.draft, &name);
+                Ok(Value::Null)
+            }
+            "changes" => {
+                for (needed, held) in [(Permission::BoardRead, self.engine.design().board.is_some()), (Permission::SchematicRead, self.engine.design().schematic.is_some())] {
+                    if held {
+                        permissions.require(needed, "kelvin.changes")?;
+                    }
+                }
+                let Since { since } = parse(op, args)?;
+                kelvin_engine::ax::changes::since(self.engine, since.as_deref(), Some(&self.state.draft)).map_err(|error| script_failure(error, "kelvin.changes"))
+            }
             "rewind" => {
                 let index = self.mark_index(parse(op, args)?)?;
                 let mark = self.state.marks[index];
@@ -442,7 +488,7 @@ impl Host<'_> {
             self.state.permissions.require(permission, op.name)?;
         }
         if let Some(reason) = op.refusal() {
-            return Err(Failure::new("not allowed in a script", op.name, reason, ""));
+            return Err(Failure::new("not allowed in a script", op.name, reason, &plan_hint(op.name)));
         }
         let given = if query.args.is_null() { json!({}) } else { query.args };
         let args = self.engine.ax().resolve_query(op.name, &given).map_err(|error| script_failure(error, "kelvin.query"))?;
@@ -477,12 +523,12 @@ impl Host<'_> {
             let Some(def) = COMMANDS.iter().find(|def| def.name == call.command) else {
                 return Err(match policy::operation(&call.command) {
                     Some(op) if !op.command => Failure::new("not a command", target, "it is a query", format!("use kelvin.query({:?}, {{...}})", op.name)),
-                    Some(op) => Failure::new("not allowed in a script", target, op.refusal().unwrap_or("it works outside the design"), ""),
+                    Some(op) => Failure::new("not allowed in a script", target, op.refusal().unwrap_or("it works outside the design"), &plan_hint(op.name)),
                     None => Failure { target, ..unknown(&call.command, "command") },
                 });
             };
             if let Some(reason) = policy::refusal(def.effects, def.args) {
-                return Err(Failure::new("not allowed in a script", target, reason, ""));
+                return Err(Failure::new("not allowed in a script", target, reason, &plan_hint(def.name)));
             }
         }
         let mut asked_nets = crate::sugar::rewrite(&mut apply.calls);
@@ -492,6 +538,12 @@ impl Host<'_> {
         for (index, call) in calls.iter().enumerate() {
             if let Some(op) = policy::operation(&call.command) {
                 let target = format!("calls[{index}] {}", call.command);
+                let needed = policy::level_for(&op, &call.args);
+                if let Some(level) = self.state.permissions.level()
+                    && !(apply.preview && needed <= Level::Design)
+                {
+                    level.require(needed, &target)?;
+                }
                 no_file_read(&op, &call.args, &target)?;
                 if self.state.for_agent() {
                     outside::worksheet_inside(&op, &call.args, &target)?;
@@ -500,7 +552,9 @@ impl Host<'_> {
         }
         let mark = self.state.draft.mark();
         let old = self.engine.design().board.as_ref().map(|(_, board)| board.clone());
-        let applied = self.engine.extend_draft(&mut self.state.draft, &calls).map_err(|error| {
+        let (clock, interrupt) = (self.state.clock.clone(), self.state.interrupt.clone());
+        let stop = || clock.must_interrupt() || interrupt.as_ref().is_some_and(|interrupt| interrupt.is_cancelled());
+        let applied = self.engine.extend_draft_until(&mut self.state.draft, &calls, &stop).map_err(|error| {
             let cause = error.error.to_string();
             let given = apply.calls.get(error.index).map_or(&Value::Null, |call| &call.args);
             let hint = argument_hint(&cause, given).unwrap_or_else(|| match &error.error {

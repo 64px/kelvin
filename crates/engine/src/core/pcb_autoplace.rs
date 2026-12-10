@@ -184,5 +184,19 @@ fn place_footprints(commit: &mut Commit, args: &Args) -> Result<(), CommandError
         let position = super::pcb_draw::checked_point("placements", [x, y])?;
         placements.push(Placement { footprint: id, position });
     }
+    let board = commit.design().pcb();
+    let mut seen: Vec<Kiid> = Vec::new();
+    for placement in &placements {
+        if seen.contains(&placement.footprint) {
+            return Err(CommandError::argument("placements", format!("{} appears more than once", placement.footprint)));
+        }
+        seen.push(placement.footprint);
+        let Some(footprint) = board.footprints.iter().find(|footprint| footprint.uuid == placement.footprint) else {
+            return Err(CommandError::argument("placements", format!("{} is not a footprint on this board", placement.footprint)));
+        };
+        if footprint.locked {
+            return Err(CommandError::argument("placements", format!("{} is locked and was not moved", footprint.reference())));
+        }
+    }
     move_placed(commit, &placements)
 }

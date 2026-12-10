@@ -26,7 +26,7 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "render",
-        description: "Draws the board or a schematic sheet as a PNG. `focus` crops to a part, pad, net or symbol and highlights it; `violation` to one of the last check; `box` to an area.",
+        description: "PNG of the board or a sheet. `focus` crops to and marks a part, pad, net or symbol; `violation` one of the last check; `box` an area; `changes` before and after.",
         schema: render_schema,
     },
     ToolDef {
@@ -37,7 +37,7 @@ pub const TOOLS: [ToolDef; 10] = [
     ToolDef { name: "query", description: "Runs a read-only engine query by name, such as one that `search` lists with `via: query`. Ids and lengths in `args` are read as in `edit`.", schema: query_schema },
     ToolDef {
         name: "search",
-        description: "Finds engine commands, queries and kelvin API calls by words; one line each with its signature. Separate needs with `;` or `,`. An exact name, or `detail: true` (a hit per need), explains the arguments.",
+        description: "Finds commands, queries, kelvin API calls by words; one line each, with signature. Separate needs with `;` or `,`. An exact name or `detail: true` (a hit per need) explains the arguments.",
         schema: search_schema,
     },
     ToolDef {
@@ -45,7 +45,7 @@ pub const TOOLS: [ToolDef; 10] = [
         description: "Opens a .kicad_pro, .kicad_sch or .kicad_pcb and returns its summary; unsaved changes are dropped.",
         schema: open_schema,
     },
-    ToolDef { name: "save", description: "Writes each changed document as KiCad writes it; a change to any sheet writes every sheet, as eeschema does.", schema: save_schema },
+    ToolDef { name: "save", description: "Writes changed documents as KiCad does; a change to any sheet writes every sheet.", schema: save_schema },
     ToolDef { name: "undo", description: "Takes back the last change; with `redo: true`, makes it again.", schema: undo_schema },
 ];
 
@@ -117,11 +117,12 @@ fn render_schema() -> Value {
             "box": mm_box(),
             "sheet": { "type": "string", "description": "Page number." },
             "annotate": { "type": "array", "items": { "enum": ["refs", "nets", "drc", "ratsnest", "pads"] } },
-            "size": { "type": "integer", "description": "Long side in px, at most 1000. Default 800." },
+            "size": { "type": "integer", "description": "Long side px, max 1000. Default 800." },
             "marks": { "type": "array", "description": "{at|from,to|box, label, color?} in mm." },
             "save": { "type": "string", "description": "Project .png path." },
             "show": { "type": "boolean" },
             "save_size": { "type": "integer" },
+            "changes": { "type": "boolean" },
         }),
         &[],
     )
@@ -145,7 +146,7 @@ fn query_schema() -> Value {
 }
 
 fn search_schema() -> Value {
-    object(json!({ "query": { "type": "string" }, "detail": { "type": "boolean", "description": "List every argument of each result." }, "limit": { "type": "integer", "description": "Default 5." } }), &["query"])
+    object(json!({ "query": { "type": "string" }, "detail": { "type": "boolean", "description": "Every argument of each result." }, "limit": { "type": "integer", "description": "Default 5." } }), &["query"])
 }
 
 fn open_schema() -> Value {

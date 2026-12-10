@@ -32,7 +32,7 @@ pub mod sugar;
 mod testing;
 mod trust;
 
-pub use clock::Limits;
+pub use clock::{Clock, Limits};
 pub use outputs::{Outputs, Written, inside};
 pub use picture::{Band, Image, stack};
 pub use error::Failure;
@@ -40,7 +40,7 @@ pub use invoke::{Invocation, Runner, SELECTION, asks_to_open, files_of_project, 
 pub use logs::Logs;
 pub use manifest::{FILE_NAME, Manifest, Mount, Param, ParamKind, Runtime, valid_id};
 pub use outside::{admit, barred_query, refused_in_preview, runs_alone, staged_inside};
-pub use policy::{Permission, Permissions, file_arguments};
+pub use policy::{Level, Operation, Permission, Permissions, Route, file_arguments, level_for, operation, project_needs, route_of};
 pub use reads::{matches, wanted};
 pub use report::{REPLY_RESULT_BYTES, changes, listing, outcome, reply};
 pub use scaffold::{Scaffolded, scaffold};
@@ -51,6 +51,9 @@ pub use trust::{State as Trust, needs_trust, state as trust_state, trust, untrus
 
 #[cfg(test)]
 mod error_tests;
+
+#[cfg(test)]
+mod run_stop_tests;
 
 #[cfg(test)]
 mod tests;

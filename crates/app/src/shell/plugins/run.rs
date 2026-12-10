@@ -1,10 +1,11 @@
+use std::sync::Arc;
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 use kelvin_ax::ax::Out;
 use kelvin_ax::codemode;
 use kelvin_engine::core::Author;
-use kelvin_plugins::{Failure, Invocation, Mode, Outcome, Progress, Session};
+use kelvin_plugins::{Failure, Invocation, Level, Mode, Outcome, Progress, Session};
 use serde_json::Value;
 
 use super::super::engine_away::{Preview, Returned};
@@ -27,6 +28,13 @@ pub(in crate::shell) struct Run {
     pub(super) author: String,
     pub(super) started: f64,
     cancel: bool,
+    stop: Arc<kelvin_plugins::Clock>,
+}
+
+impl Run {
+    pub(super) fn stopping(&self) -> bool {
+        self.cancel && self.session.is_none()
+    }
 }
 
 impl State {
@@ -53,7 +61,7 @@ impl State {
         self.settle_tools();
         let external = self.opens_programs();
         let Some(engine) = self.engine.as_mut() else { return };
-        let invocation = Invocation { params: &params, selection: &selection, callable, mode: Mode::Park, limits: None, external };
+        let invocation = Invocation { params: &params, selection: &selection, callable, mode: Mode::Park, limits: None, external, level: Level::All };
         match self.native.runner.start(engine, &plugin, invocation) {
             Ok(mut session) => {
                 if let Some(panel) = self.native.panel.as_mut() {
@@ -79,7 +87,8 @@ impl State {
             panel.said = None;
             panel.listing = None;
         }
-        self.native.run = Some(super::Run { session: Some(Box::new(session)), origin, title, author, started: self.ui.now, cancel: false });
+        let stop = session.stop_handle();
+        self.native.run = Some(super::Run { session: Some(Box::new(session)), origin, title, author, started: self.ui.now, cancel: false, stop });
         if let Some(wake) = &self.waker {
             wake();
         }
@@ -129,6 +138,7 @@ impl State {
 
     pub fn cancel_plugin_run(&mut self) {
         let Some(run) = self.native.run.as_mut() else { return };
+        run.stop.stop();
         run.cancel = true;
         if run.session.is_some() {
             self.finish_plugin_run();
@@ -192,7 +202,7 @@ impl State {
                     let _ = reply.send(Err(codemode::failed(&cancelled, &ran.logs.lines, out)));
                 }
                 None => {
-                    let _ = reply.send(codemode::answer(&ran, preview, out).map(super::agent::text));
+                    let _ = reply.send(codemode::answer(&ran, preview, None, out).map(super::agent::text));
                 }
             },
         }

@@ -233,7 +233,7 @@ fn a_run_the_user_starts_writes_its_files_while_its_change_waits_for_review() {
 fn a_proposal_that_cannot_be_inspected_answers_its_agent() {
     let (mut s, _) = opened("unseen", MOVE);
     let engine = s.engine.as_mut().unwrap();
-    let parked = kelvin_plugins::run(engine, kelvin_plugins::Script::agent(MOVE), kelvin_plugins::Mode::Park).parked.unwrap();
+    let parked = kelvin_plugins::run(engine, kelvin_plugins::Script::agent(MOVE, kelvin_plugins::Permissions::all()), kelvin_plugins::Mode::Park).parked.unwrap();
     let edit = Call { command: "item.move".into(), args: json!({ "ids": ["22222222-2222-2222-2222-222222222222"], "dy": 1_000_000 }) };
     engine.apply_batch(&[edit]).unwrap();
     let (reply, answer) = channel();
@@ -262,6 +262,7 @@ fn tested(s: &mut State, plugin: &std::path::Path, script: &str) -> String {
 fn a_test_an_attached_agent_asks_for_goes_through_the_gate_of_its_runs() {
     let (mut s, plugin) = opened("test-gate", MOVE);
     s.agents.sessions.push((1, "Probe".into(), 0.0));
+    crate::shell::attach::level::allow_every_level(&mut s);
     let said = tested(&mut s, &plugin, "kelvin.export.model({format: 'glb'}); return kelvin.blender.open({model: '3d/t.glb', render: true}).script");
     assert!(said.contains("not allowed for an attached agent"), "{said}");
     let said = tested(&mut s, &plugin, "const r = kelvin.footprint('R1'); kelvin.apply('item.move', {ids: [r.id], dx: mm(1)}); return kelvin.export.ibom().file");
@@ -394,4 +395,43 @@ fn a_panel_of_a_removed_plugin_says_so() {
     let panel = s.native.panel.as_ref().expect("the panel stays");
     let said = panel.said.as_ref().and_then(|said| said.failure.as_ref()).expect("the panel says what happened");
     assert_eq!((said.error.as_str(), s.native.plugin("mover").is_none()), ("plugin removed", true));
+}
+
+#[test]
+fn cancel_during_a_long_call_ends_the_run_promptly() {
+    let dir = crate::test_ref::scratch("slow-cancel");
+    let board = dir.join("slow-t.kicad_pcb");
+    std::fs::write(&board, BOARD).unwrap();
+    let plugin = kelvin_plugins::scaffold(&kelvin_plugins::project_plugins(&dir), "mover", None, "", kelvin_plugins::Runtime::Js).unwrap().dir;
+    std::fs::write(plugin.join("index.js"), "kelvin.drc(); return 1").unwrap();
+    let mut s = State::blank();
+    s.install(open::open(&board, s.look(), None).unwrap());
+    s.set_view(crate::shell::View::Board);
+    s.first_frame = true;
+    s.waker = Some(std::sync::Arc::new(|| {}));
+    let mut panel = Panel::of(&s.native, "mover", None);
+    panel.fields[0].text = rune::TextEdit::new("R1");
+    s.native.panel = Some(panel);
+    unsafe { std::env::set_var("KELVIN_SLOW_BOARD", "slow-t.kicad_pcb") };
+    s.run_panel_plugin();
+    let started = std::time::Instant::now();
+    loop {
+        assert!(started.elapsed().as_secs() < 30, "the script never reached an engine call");
+        s.step_plugin();
+        if s.away.is_some() {
+            break;
+        }
+    }
+    let pressed = std::time::Instant::now();
+    s.cancel_plugin_run();
+    assert!(s.native.run.as_ref().is_some_and(|run| run.stopping()), "the panel must say Stopping while the worker is away");
+    while s.native.running() {
+        assert!(pressed.elapsed().as_secs() < 30, "the cancelled run never ended");
+        s.take_engine_back();
+        s.step_plugin();
+    }
+    let elapsed = pressed.elapsed();
+    unsafe { std::env::remove_var("KELVIN_SLOW_BOARD") };
+    assert!(elapsed < std::time::Duration::from_secs(1), "the run ended {elapsed:?} after Cancel");
+    assert!(s.native.panel.as_ref().unwrap().said.as_ref().unwrap().cancelled, "the panel must say Stopped");
 }

@@ -294,10 +294,6 @@ fn grid_key(_: &State, at: usize) -> Cow<'_, str> {
     Cow::Owned(row_key(at))
 }
 
-pub(super) fn rows_len(s: &State) -> Option<usize> {
-    s.vertex_pane.as_ref().map(|pane| pane.rows.len())
-}
-
 pub(super) fn section(s: &State) -> Option<El> {
     let p = s.vertex_pane.as_ref()?;
     let c = &s.theme.c;

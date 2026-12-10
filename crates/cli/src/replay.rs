@@ -673,6 +673,9 @@ fn contents(dir: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
     let mut open = vec![dir.to_path_buf()];
     while let Some(next) = open.pop() {
         for entry in std::fs::read_dir(&next).into_iter().flatten().flatten() {
+            if entry.file_name() == ".history" {
+                continue;
+            }
             if entry.path().is_dir() {
                 found.insert(format!("{}/", entry.path().strip_prefix(dir).unwrap().display()), Vec::new());
                 open.push(entry.path());

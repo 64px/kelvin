@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::error::Failure;
 use crate::invoke::{Invocation, Runner};
+use crate::policy::Level;
 use crate::reads::{self, Check};
 use crate::registry::Plugin;
 use crate::run::{Mode, Outcome};
@@ -15,10 +16,30 @@ use crate::run::{Mode, Outcome};
 #[cfg(test)]
 pub fn scratch(name: &str) -> PathBuf {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let folder = std::env::temp_dir().join(format!("kelvin-{name}-{}-{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let folder = scratch_root().join(format!("{name}-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     folder
+}
+
+#[cfg(test)]
+fn scratch_root() -> &'static Path {
+    static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    unsafe extern "C" {
+        fn atexit(run: extern "C" fn()) -> std::ffi::c_int;
+    }
+    extern "C" fn remove() {
+        if let Some(root) = ROOT.get() {
+            let _ = std::fs::remove_dir_all(root);
+        }
+        let python = std::env::temp_dir().join("kelvin-plugins-tests");
+        let _ = std::fs::remove_dir_all(python.join(format!("cache-{}", std::process::id())));
+        let _ = std::fs::remove_dir(python);
+    }
+    ROOT.get_or_init(|| {
+        assert_eq!(unsafe { atexit(remove) }, 0, "the scratch folder would be left behind");
+        std::env::temp_dir().join(format!("kelvin-plugins-test-{}", std::process::id()))
+    })
 }
 
 const COPY_LIMIT: u64 = 200 << 20;
@@ -162,7 +183,7 @@ pub struct Test {
     _scratch: Scratch,
 }
 
-pub fn test(runner: &mut Runner, plugin: &Plugin, design: &Path, params: &Map<String, Value>, selection: &[String], before: impl FnOnce(&Engine)) -> Result<Test, Failure> {
+pub fn test(runner: &mut Runner, plugin: &Plugin, design: &Path, params: &Map<String, Value>, selection: &[String], level: Level, before: impl FnOnce(&Engine)) -> Result<Test, Failure> {
     let plugin = plugin.clone();
     let (scratch, copy) = copy_design(design)?;
     let mut engine = Engine::open(&copy).map_err(|error| Failure::new("cannot open the design", design.display().to_string(), error.to_string(), "pass a .kicad_pcb, .kicad_sch or .kicad_pro that exists"))?;
@@ -170,7 +191,7 @@ pub fn test(runner: &mut Runner, plugin: &Plugin, design: &Path, params: &Map<St
     let drc_before = engine.design().board.is_some().then(|| findings(&engine, Check::Drc)).transpose()?;
     let uses_schematic = plugin.manifest.permissions.iter().any(|permission| permission.name().starts_with("schematic"));
     let erc_before = (engine.design().schematic.is_some() && (uses_schematic || engine.design().board.is_none())).then(|| findings(&engine, Check::Erc)).transpose()?;
-    let outcome = runner.run(&mut engine, &plugin, Invocation { params, selection, callable: Vec::new(), mode: Mode::Apply, limits: None, external: false })?;
+    let outcome = runner.run(&mut engine, &plugin, Invocation { params, selection, callable: Vec::new(), mode: Mode::Apply, limits: None, external: false, level })?;
     let drc = drc_before.map(|before| findings(&engine, Check::Drc).map(|after| delta(&before, &after))).transpose()?;
     let erc = erc_before.map(|before| findings(&engine, Check::Erc).map(|after| delta(&before, &after))).transpose()?;
     Ok(Test { plugin, engine, outcome, drc, erc, _scratch: scratch })

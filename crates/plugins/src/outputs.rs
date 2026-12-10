@@ -12,7 +12,7 @@ const DESIGN_EXTENSIONS: [&str; 18] = [
     "pro", "sch", "lib", "dcm", "brd", "mod",
 ];
 const LIBRARY_TABLES: [&str; 3] = ["sym-lib-table", "fp-lib-table", "design-block-lib-table"];
-const KEPT_FOLDERS: [&str; 2] = [".git", ".history"];
+const KEPT_FOLDERS: [&str; 3] = [".git", ".history", ".kelvin"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Written {
@@ -27,6 +27,30 @@ pub struct Outputs {
     pub asked_to_show: bool,
     pub changed: Vec<String>,
     replaced: Vec<(PathBuf, Option<Vec<u8>>)>,
+    folders: Vec<FolderGuard>,
+}
+
+#[derive(Debug, Clone)]
+struct FolderGuard {
+    dir: PathBuf,
+    shown: String,
+    existed: bool,
+    prefix: String,
+    files: Vec<PathBuf>,
+}
+
+const GUARD_FILES: usize = 2000;
+const GUARD_BYTES: u64 = 256 << 20;
+
+fn guarded(dir: &Path, prefix: &str) -> Vec<PathBuf> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+        .map(|entry| entry.path())
+        .filter(|path| path.file_name().is_some_and(|name| name.to_string_lossy().starts_with(prefix)) && !names_a_design_file(&plain_name(path.file_name())))
+        .collect()
 }
 
 #[derive(Debug, Clone)]
@@ -66,7 +90,58 @@ impl Outputs {
             }
             self.files.retain(|file| file.path != path);
         }
+        for guard in std::mem::take(&mut self.folders).into_iter().rev() {
+            let mut removed = 0usize;
+            for path in guarded(&guard.dir, &guard.prefix) {
+                if !guard.files.contains(&path) && std::fs::remove_file(&path).is_ok() {
+                    removed += 1;
+                    self.files.retain(|file| file.path != path);
+                }
+            }
+            if !guard.existed {
+                let _ = std::fs::remove_dir(&guard.dir);
+            }
+            if removed > 0 {
+                said.push(if removed == 1 { format!("1 file removed from {}", guard.shown) } else { format!("{removed} files removed from {}", guard.shown) });
+            }
+        }
         (!said.is_empty()).then(|| format!("The run failed, so its files were not kept: {}", said.join(", ")))
+    }
+
+    pub(crate) fn guard_folder(&mut self, op: &str, dir: &Path, prefix: &str) -> Result<(), Failure> {
+        if self.folders.iter().any(|guard| guard.dir == dir) {
+            return Ok(());
+        }
+        let existed = dir.symlink_metadata().is_ok_and(|data| data.file_type().is_dir());
+        let files = if existed { guarded(dir, prefix) } else { Vec::new() };
+        let bytes: u64 = files.iter().map(|file| file.symlink_metadata().map_or(0, |data| data.len())).sum();
+        if files.len() > GUARD_FILES || bytes > GUARD_BYTES {
+            return Err(Failure::new("the folder cannot be guarded", op, format!("{} holds {} files and {bytes} bytes of this board; the limit is {GUARD_FILES} files and {GUARD_BYTES} bytes", dir.display(), files.len()), "choose a smaller folder"));
+        }
+        for file in &files {
+            self.provisional(op, file)?;
+        }
+        let shown = dir.components().rev().take(2).collect::<Vec<_>>().into_iter().rev().map(|part| part.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/");
+        self.folders.push(FolderGuard { dir: dir.to_path_buf(), shown, existed, prefix: prefix.to_owned(), files });
+        Ok(())
+    }
+
+    pub(crate) fn write(&mut self, op: &str, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
+        self.provisional(op, path)?;
+        let failed = |error: std::io::Error| Failure::new("cannot write the file", op, format!("{}: {error}", path.display()), "close the file in another program, or pick another name inside the project folder");
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(failed)?;
+        }
+        kelvin_engine::atomic_file::write(path, bytes).map_err(failed)?;
+        self.record(path);
+        Ok(())
+    }
+
+    pub(crate) fn write_text(&mut self, op: &str, path: &Path, text: &str) -> Result<(), Failure> {
+        self.provisional(op, path)?;
+        kelvin_engine::atomic_file::write_text(path, text).map_err(|error| Failure::new("cannot write the file", op, format!("{}: {error}", path.display()), "close the file in another program, or pick another name inside the project folder"))?;
+        self.record(path);
+        Ok(())
     }
 
     pub fn record(&mut self, path: &Path) {
@@ -98,7 +173,7 @@ pub(crate) fn confined(engine: &Engine, op: &str, full: &Path) -> Result<(), Fai
     };
     let named = full.strip_prefix(&root).unwrap_or(Path::new(""));
     if named.components().chain(resolved.components()).any(|part| KEPT_FOLDERS.contains(&plain_name(Some(part.as_os_str())).as_str())) {
-        return Err(refused_path(op, format!("{} is inside a version control or history folder", full.display())));
+        return Err(refused_path(op, format!("{} is inside a version control or history folder, or .kelvin", full.display())));
     }
     Ok(())
 }
@@ -197,14 +272,31 @@ pub(crate) fn stem(path: &Path) -> String {
     path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-pub(crate) fn write_text(op: &str, path: &Path, text: &str) -> Result<(), Failure> {
-    kelvin_engine::atomic_file::write_text(path, text).map_err(|error| Failure::new("cannot write the file", op, format!("{}: {error}", path.display()), "close the file in another program, or pick another name inside the project folder"))
-}
-
-pub(crate) fn write(op: &str, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
+pub(crate) fn write_staged(op: &str, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
     let failed = |error: std::io::Error| Failure::new("cannot write the file", op, format!("{}: {error}", path.display()), "close the file in another program, or pick another name inside the project folder");
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(failed)?;
     }
     kelvin_engine::atomic_file::write(path, bytes).map_err(failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_run_removes_only_the_bundle_files_it_added() {
+        let scratch = crate::testing::scratch("guard-user-files");
+        std::fs::write(scratch.join("t-gerbers.zip"), b"old").unwrap();
+        let mut written = Outputs::default();
+        written.guard_folder("test", &scratch, "t").unwrap();
+        for name in ["t-gerbers.zip", "t-bom.csv", "notes.txt", "t.kicad_prl", "_autosave-t.kicad_pcb"] {
+            std::fs::write(scratch.join(name), b"new").unwrap();
+        }
+        written.withdraw();
+        let mut left: Vec<String> = std::fs::read_dir(&scratch).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        left.sort();
+        assert_eq!(left, ["_autosave-t.kicad_pcb", "notes.txt", "t-gerbers.zip", "t.kicad_prl"]);
+        assert_eq!(std::fs::read(scratch.join("t-gerbers.zip")).unwrap(), b"old");
+    }
 }
