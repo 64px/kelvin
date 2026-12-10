@@ -62,7 +62,7 @@ fn swatched(fill: Color, label: &str, ink: Color, c: &Colors) -> El {
         .child(plain(label, ink).shrink())
 }
 
-pub(super) fn switch(on: Option<bool>, c: &Colors) -> El {
+pub(crate) fn switch(on: Option<bool>, c: &Colors) -> El {
     let lit = on == Some(true);
     let x = match on {
         Some(true) => 12.0,

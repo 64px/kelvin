@@ -645,6 +645,7 @@ pub struct State {
     Tab pub remote_symbols: Option<Box<crate::remote_symbols::RemoteSymbols>>,
     Tab pub remote_panel: Option<Box<crate::remote_panel::RemotePanel>>,
     Tab pub start_wizard: Option<Box<crate::start_wizard::StartWizard>>,
+    Window pub first_run: Option<Box<crate::first_run::FirstRun>>,
     Window pub follow_system: bool,
     Window pub system_dark: std::cell::Cell<Option<bool>>,
     Window pub(crate) reduced_motion: std::cell::Cell<bool>,
@@ -700,6 +701,23 @@ fn protect_user_settings() {
     }
 }
 
+impl State {
+    pub(crate) fn load_app_settings(&mut self) {
+        self.ui.common = Box::new(crate::dialogs::app_settings(new_common_settings));
+        self.ui.habits = habits::Habits::load(kelvin_engine::project::user_settings_dir().as_deref());
+        self.apply_habits();
+        self.ui.toolbars = Box::new(toolbar_config::Toolbars::load());
+        self.ui.eeschema = Box::new(crate::dialogs::app_settings(new_eeschema_settings));
+        self.ui.pcbnew = Box::new(crate::dialogs::app_settings(new_pcbnew_settings));
+        self.appearance.set_visible(kelvin_engine::settings::layer_ids::LAYER_RATSNEST, self.ui.pcbnew.pcb_display_ratsnest_global);
+        self.follow_system = crate::preferences::appearance::follows_system_at_start();
+        *self.ui.symbol_editor = crate::dialogs::app_settings(new_symbol_editor_settings);
+        *self.ui.footprint_editor = crate::dialogs::app_settings(new_footprint_editor_settings);
+        *self.ui.pl_editor = crate::dialogs::app_settings(new_pl_editor_settings);
+        self.symbol_editor.hide_electrical_types = !self.ui.symbol_editor.show_pin_electrical_type;
+    }
+}
+
 pub fn init() -> State {
     protect_user_settings();
     let args = rune::tooling::Args::parse();
@@ -719,19 +737,8 @@ pub fn init() -> State {
     }
     s.calculator = calculator.map(Box::new);
     s.ui.advanced = kelvin_engine::project::advanced_config::AdvancedConfig::from_user_settings();
-    s.ui.common = Box::new(crate::dialogs::app_settings(new_common_settings));
-    s.ui.habits = habits::Habits::load(kelvin_engine::project::user_settings_dir().as_deref());
-    s.apply_habits();
-    s.ui.toolbars = Box::new(toolbar_config::Toolbars::load());
-    s.ui.eeschema = Box::new(crate::dialogs::app_settings(new_eeschema_settings));
-    s.ui.pcbnew = Box::new(crate::dialogs::app_settings(new_pcbnew_settings));
-    s.appearance.set_visible(kelvin_engine::settings::layer_ids::LAYER_RATSNEST, s.ui.pcbnew.pcb_display_ratsnest_global);
-    s.follow_system = crate::preferences::appearance::follows_system_at_start();
-    s.check_start_wizard();
-    *s.ui.symbol_editor = crate::dialogs::app_settings(new_symbol_editor_settings);
-    *s.ui.footprint_editor = crate::dialogs::app_settings(new_footprint_editor_settings);
-    *s.ui.pl_editor = crate::dialogs::app_settings(new_pl_editor_settings);
-    s.symbol_editor.hide_electrical_types = !s.ui.symbol_editor.show_pin_electrical_type;
+    s.load_app_settings();
+    s.check_first_run();
     if let (true, Some((width, height))) = (args.headless(), args.size) {
         let [_, _, free_w, free_h] = frame::Frame::of(&s, [width, height]).free();
         for canvas in &mut s.canvases {
@@ -961,6 +968,7 @@ impl State {
             remote_symbols: None,
             remote_panel: None,
             start_wizard: None,
+            first_run: None,
             follow_system: false,
             system_dark: std::cell::Cell::new(None),
             reduced_motion: std::cell::Cell::new(false),
@@ -2880,6 +2888,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if confirm::on_key(s, ev, tx) {
         return true;
     }
+    if s.first_run.is_some() {
+        return crate::first_run::on_key(s, ev, tx);
+    }
     if viewer3d::switcher::on_key(s, ev, tx) {
         return true;
     }
@@ -3043,6 +3054,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         return drawing_sheet_editor::poll(s, now, tx);
     }
     crate::intro::poll(s, now, tx);
+    let first_run = crate::first_run::poll(s, now, tx);
     let restyled = s.follow_system_appearance();
     s.ui.now = now;
     let sliding = dock::poll(s, now);
@@ -3074,7 +3086,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let copied = s.take_clipboard(tx) | s.take_footprint_export(tx) | s.take_workbook_save_as(tx) | s.take_symbol_svg(tx) | s.take_symbol_import(tx) | s.take_symbol_view_png(tx) | s.take_footprint_view_png(tx) | s.take_append_board(tx) | s.take_migrate_3d_file(tx) | s.take_datasheet_choice(tx) | s.take_save_board(tx) | tools::take_sheet_file(s, tx) | drawing_sheet_editor::take_save_as(s, tx);
     let checked = s.take_check(tx) | s.take_simulation(tx) | s.take_footprints(tx) | s.take_autoplace(tx);
     let versioned = s.take_saved() | s.poll_backup() | s.vcs_take() | s.vcs_tick() | s.autosave_tick(now) | find_bar::poll(s) | s.take_zone_fill() | s.catch_up_sheet_emphasis() | tools::take_autoroute(s) | s.poll_stand_in_note() | workspace::poll(s, now);
-    let asked = crate::project_manager::poll(s, now, tx) | s.take_python_check() | palette::form_export::poll(s) | crate::pcm_dialog::poll(s) | crate::update_notice::poll(&mut s.updates) | crate::start_wizard::poll(s) | restyled | crate::remote_symbols::poll(s) | crate::remote_panel::poll(s);
+    let asked = crate::project_manager::poll(s, now, tx) | s.take_python_check() | palette::form_export::poll(s) | crate::pcm_dialog::poll(s) | crate::update_notice::poll(&mut s.updates) | crate::start_wizard::poll(s) | first_run | restyled | crate::remote_symbols::poll(s) | crate::remote_panel::poll(s);
     let built = s.take_3d_build(now) | s.take_studio_capture() | s.take_stock_models() | s.take_footprint_3d(now) | s.take_3d_export(tx) | s.take_models_browse(tx) | s.take_3d_scene_aim() | s.take_3d_scene_viewports() | s.viewer3d.step_move(now);
     let gerbers = s.take_gerbers(tx) | s.track_measure() | crate::navlib::poll(s);
     let called = s.agent_events() | agentbar::poll(s) | s.plugins_poll() | s.take_plugin_run() | s.take_api() | s.take_console_output();
@@ -3145,6 +3157,12 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         return compare;
     }
     let [window_w, window_h] = cx.layout_size("shell").unwrap_or([1440.0, 900.0]);
+    if let Some(open) = &s.first_run {
+        return crate::first_run::view(s, open)
+            .child(col().key("notices").pin(None, None, Some(space::EDGE), Some(space::EDGE)).gap(8.0).items_end().child(toasts::view(s)))
+            .children(confirm::view(s, [window_w, window_h]))
+            .children(crate::intro::view(s, cx.is_reduced_motion()));
+    }
     let (width, height) = cx.viewport();
     let frame = frame::Frame::of(s, [width, height]);
     let e = space::EDGE;

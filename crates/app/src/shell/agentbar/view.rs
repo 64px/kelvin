@@ -264,7 +264,7 @@ pub fn view(s: &State) -> Option<El> {
     }
     let c = &s.theme.c;
     let turns = &bar.conversation.turns;
-    let project = s.engine.is_some();
+    let project = s.engine.is_some() || s.first_run.is_some();
     let waiting = super::waiting(s);
     let talked = project && !turns.is_empty();
     let problem = bar.problem.as_ref().filter(|_| project).map(|problem| row().key("agent-problem").px(space::DIALOG_PAD).py(8.0).gap(8.0).items_start().child(icon(&glyphs::CIRCLE_X, 14.0).color(c.warning)).child(text(problem.clone()).font(ty::LABEL).color(c.ink).max_lines(3).shrink()));
