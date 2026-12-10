@@ -52,7 +52,7 @@ impl Draft {
             if cells[0].edit.text.trim().is_empty() {
                 continue;
             }
-            tracks.push(json!(optional(&cells[0], units, &format!("track_widths[{index}].width")?));
+            tracks.push(json!(optional(&cells[0], units, &format!("track_widths[{index}].width"))?));
         }
         let mut vias = Vec::new();
         for (index, cells) in self.grids[1].iter().enumerate() {
