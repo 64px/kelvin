@@ -226,6 +226,6 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         click_outside: true,
         close: Some(close),
     };
-    let footer = Footer::Actions { summary: None, error: false, extra: Vec::new(), cancel: None, primary: Primary::None };
+    let footer = Footer::Actions { summary: None, error: false, extra: Vec::new(), cancel: Some(("Cancel", close)), primary: Primary::None };
     Some(dialog(s, window, spec, Body::Scroll(content), footer))
 }

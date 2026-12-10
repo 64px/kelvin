@@ -61,6 +61,7 @@ pub enum Primary {
     Ready { key: String, label: String, press: fn(&mut State) },
     Risky { key: String, label: String, press: fn(&mut State) },
     Blocked { key: String, label: String, reason: String },
+    Built(El),
     None,
 }
 
@@ -171,7 +172,7 @@ fn foot(s: &State, footer: Footer, width: f32, layer: &mut Vec<El>) -> El {
     let color = if notice.is_some() { c.ink } else { color };
     let fixed = cancel.map(|(label, _)| label).into_iter().chain(match &primary {
         Primary::Ready { label, .. } | Primary::Risky { label, .. } | Primary::Blocked { label, .. } => Some(label.as_str()),
-        Primary::None => None,
+        Primary::Built(_) | Primary::None => None,
     });
     let collapse = extra.len() > MAX_EXTRA || extra.len() == MAX_EXTRA && !words.is_empty() && crowded(width, extra.iter().map(|action| action.label.as_str()).chain(fixed));
     let line = sentence(words, color);
@@ -192,6 +193,7 @@ fn primary_button(k: &Kit, primary: Primary) -> Option<El> {
     let button = match primary {
         Primary::Ready { key, label, press } | Primary::Risky { key, label, press } => chrome::button(k, key, &label, Weight::Primary).default_button().on_press(press),
         Primary::Blocked { key, label, .. } => chrome::button_if(k, key, &label, Weight::Primary, false),
+        Primary::Built(button) => button,
         Primary::None => return None,
     };
     Some(button.h(space::PRIMARY_H))

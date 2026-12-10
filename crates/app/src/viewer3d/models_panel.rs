@@ -455,7 +455,7 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
     let primary = if valid {
         Primary::Ready { key: "models-ok".to_owned(), label: "OK".to_owned(), press: State::footprint_models_ok }
     } else {
-        Primary::Blocked { key: "models-ok".to_owned(), label: "OK".to_owned(), reason: "No valid model file.".to_owned() }
+        Primary::Blocked { key: "models-ok".to_owned(), label: "OK".to_owned(), reason: "Enter numbers only; opacity is 0 to 1.".to_owned() }
     };
     let footer = Footer::Actions {
         summary: None,

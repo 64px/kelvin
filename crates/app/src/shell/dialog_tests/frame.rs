@@ -9,6 +9,7 @@ fn primary(s: &State, risky: bool) -> String {
         Primary::Ready { label, .. } => format!("ready {label}"),
         Primary::Risky { label, .. } => format!("risky {label}"),
         Primary::Blocked { label, reason, .. } => format!("blocked {label}: {reason}"),
+        Primary::Built(_) => "built".to_owned(),
         Primary::None => "none".to_owned(),
     }
 }

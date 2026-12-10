@@ -5,7 +5,7 @@ use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, RadioGroup, RadioIt
 
 use super::{Axis, Format, ImageConverter, Tab, TITLE, UNITS};
 use crate::shell::State;
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{self, Weight, group_label};
 use crate::shell::dialog_shell::{Action, Body, Footer, Primary, Spec, Width, dialog};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 use kelvin_engine::bitmap2component::image::{FOOTPRINT_LAYERS, SizeUnit};
@@ -206,12 +206,9 @@ pub fn view(s: &State, p: &ImageConverter, window: [f32; 2]) -> El {
     let footer = Footer::Actions {
         summary,
         error,
-        extra: vec![
-            Action::new("image-export-file", "Export to File\u{2026}", |s: &mut State, tx| s.image_converter_export_file(tx)),
-            Action::new("image-export-clipboard", "Export to Clipboard", |s: &mut State, tx| s.image_converter_export_clipboard(tx)),
-        ],
-        cancel: None,
-        primary: Primary::Ready { key: "image-close".to_owned(), label: "Close".to_owned(), press: State::close_image_converter },
+        extra: p.image.iter().map(|_| Action::new("image-export-clipboard", "Export to Clipboard", |s: &mut State, tx| s.image_converter_export_clipboard(tx))).collect(),
+        cancel: Some(("Close", State::close_image_converter)),
+        primary: Primary::Built(chrome::button_if(&s.theme.kit, "image-export-file", "Export to File\u{2026}", Weight::Primary, p.image.is_some()).default_button().on_press_tx(|s: &mut State, tx| s.image_converter_export_file(tx))),
     };
     dialog(s, window, spec, Body::Fill(content), footer).children(layer)
 }
