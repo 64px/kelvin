@@ -45,7 +45,8 @@ fn the_selection_filter_is_a_panel_of_the_right_dock_in_the_board() {
     assert_eq!(collapsed.len(), 1, "one selection filter panel root when collapsed: {collapsed:?}");
     let [dx, dy, dw, dh] = dock[0];
     let [x, y, w, h] = collapsed[0];
-    assert!(x >= dx && x + w <= dx + dw + 0.5 && y >= dy && y + h <= dy + dh + 0.5, "the panel {[x, y, w, h]:?} sits inside the right dock {dock:?}");
+    let rect = [x, y, w, h];
+    assert!(x >= dx && x + w <= dx + dw + 0.5 && y >= dy && y + h <= dy + dh + 0.5, "the panel {rect:?} sits inside the right dock {dock:?}");
     rt.update(|s: &mut State, _| {
         s.set_view(View::Board);
         s.ui.docks[kind_of(View::Board)].filter_open = true;
@@ -54,7 +55,8 @@ fn the_selection_filter_is_a_panel_of_the_right_dock_in_the_board() {
     let expanded = keys(&rt, "selection-filter");
     assert_eq!(expanded.len(), 1, "one selection filter panel root when expanded, no overlay beside it: {expanded:?}");
     let [x, y, w, h] = expanded[0];
-    assert!(x >= dx && x + w <= dx + dw + 0.5 && y >= dy && y + h <= dy + dh + 0.5, "the expanded panel {[x, y, w, h]:?} sits inside the right dock");
+    let rect = [x, y, w, h];
+    assert!(x >= dx && x + w <= dx + dw + 0.5 && y >= dy && y + h <= dy + dh + 0.5, "the expanded panel {rect:?} sits inside the right dock");
     assert_eq!(keys(&rt, "filter-Tracks").len(), 1, "the expanded panel shows the board rows");
 }
 
