@@ -117,6 +117,7 @@ pub struct Autosave {
     reading: Option<Receiver<Loaded>>,
     read_at: f64,
     checking: Option<Checking>,
+    next_title: Option<String>,
 }
 
 struct Checking {
@@ -128,7 +129,6 @@ struct Checking {
 struct Found {
     history: LocalHistory,
     offer: Option<RecoveryOffer>,
-    next_title: Option<String>,
 }
 
 pub struct JournalJob {
