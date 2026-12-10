@@ -63,6 +63,8 @@ pub struct Agents {
     pub pending: Option<Pending>,
     views: Views,
     docs: Vec<Doc>,
+    cancelled: Arc<Mutex<Vec<u64>>>,
+    running_session: Option<u64>,
     running: Option<JoinHandle<Views>>,
     queued: VecDeque<Event>,
     project: Arc<Mutex<u64>>,
@@ -118,6 +120,7 @@ impl Agents {
             Event::Call { reply, .. } => {
                 let _ = reply.send(Err("the user stopped this agent in Kelvin; it can do nothing more".into()));
             }
+            Event::Cancel { .. } => {}
             Event::Disconnected { session } => self.denied.retain(|known| *known != session),
         }
     }
@@ -200,10 +203,23 @@ impl State {
         let fresh: Vec<Event> = self.agents.events.as_ref().map(|events| events.try_iter().collect()).unwrap_or_default();
         changed |= !fresh.is_empty();
         for event in fresh {
-            if let Some(event) = super::workspace::route_agent_event(self, event) {
-                self.agents.queued.push_back(event);
+            match super::workspace::route_agent_event(self, event) {
+                Some(Event::Cancel { session }) => self.agent_cancel(session),
+                Some(event) => self.agents.queued.push_back(event),
+                None => {}
             }
         }
+        let mut queued: VecDeque<Event> = VecDeque::new();
+        for event in std::mem::take(&mut self.agents.queued) {
+            match event {
+                Event::Cancel { session } => {
+                    self.agent_cancel(session);
+                    changed = true;
+                }
+                other => queued.push_back(other),
+            }
+        }
+        self.agents.queued = queued;
         while self.agents.running.is_none() {
             let Some(event) = self.agents.queued.pop_front() else { break };
             match event {
@@ -215,6 +231,7 @@ impl State {
                     super::agentbar::joined(self, session, run.as_deref());
                 }
                 Event::Disconnected { session } => self.agent_left(session),
+                Event::Cancel { session } => self.agent_cancel(session),
                 Event::Call { session, tool, args, reply } => {
                     let activity = tool.replace('_', " ");
                     if let Some(s) = self.agents.sessions.iter().position(|s| s.0 == session) {
@@ -244,7 +261,41 @@ impl State {
         if let Ok(views) = running.join() {
             self.agents.views = views;
         }
+        self.agents.running_session = None;
         true
+    }
+
+    fn agent_cancel(&mut self, session: u64) {
+        if let Some(pending) = self.agents.pending.take_if(|pending| pending.session == session) {
+            let author = pending.author.clone();
+            self.doc.agent.proposal = None;
+            if let Some(reply) = pending.reply {
+                let _ = reply.send(Err("cancelled by the client".to_owned()));
+            }
+            self.toast("The agent withdrew its proposal.", format!("{author} withdrew a proposal; the design is as it was."), false);
+            match pending.change {
+                Change::Parked(change) if !change.on_board.is_empty() => self.rebuild_board(BoardChange::Items(change.on_board)),
+                _ => self.rebuild_sheet(),
+            }
+            return;
+        }
+        if let Some(proposing) = self.agents.proposing.take_if(|proposing| proposing.session == session) {
+            let _ = proposing.reply.send(Err("cancelled by the client".to_owned()));
+            return;
+        }
+        if let Some(at) = self.agents.queued.iter().position(|event| matches!(event, Event::Call { session: queued, .. } if *queued == session)) {
+            if let Some(Event::Call { reply, .. }) = self.agents.queued.remove(at) {
+                let _ = reply.send(Err("cancelled by the client".to_owned()));
+            }
+            return;
+        }
+        self.cancel_agent_run(session);
+        if self.agents.running_session == Some(session) {
+            let mut cancelled = self.agents.cancelled.lock().unwrap_or_else(PoisonError::into_inner);
+            if !cancelled.contains(&session) {
+                cancelled.push(session);
+            }
+        }
     }
 
     fn agent_left(&mut self, session: u64) {
@@ -265,6 +316,8 @@ impl State {
         super::agentbar::stop(self);
         *self.agents.project.lock().unwrap_or_else(PoisonError::into_inner) += 1;
         self.agents.running = None;
+        self.agents.running_session = None;
+        self.agents.cancelled.lock().unwrap_or_else(PoisonError::into_inner).clear();
         self.agents.views = Views::default();
         for event in std::mem::take(&mut self.agents.queued) {
             match event {
@@ -330,7 +383,7 @@ impl State {
             "preview_batch" => match calls_of("apply_batch", args) {
                 Ok(Some(calls)) => {
                     let mut aside = engine.aside();
-                    return self.agent_away(reply, move |_| aside.preview_batch(&calls).map(|diff| json!({ "diff": diff })).map_err(|error| error.to_string()));
+                    return self.agent_away(session, reply, move |_| aside.preview_batch(&calls).map(|diff| json!({ "diff": diff })).map_err(|error| error.to_string()));
                 }
                 Ok(None) => unreachable!("apply_batch has calls"),
                 Err(message) => Err(message),
@@ -388,7 +441,7 @@ impl State {
                     }
                     "edit" => {
                         args["format"] = serde_json::to_value(out.format).expect("formats serialize");
-                        return self.agent_start(tool, args, reply);
+                        return self.agent_start(session, tool, args, reply);
                     }
                     _ => {
                         let redo = args["redo"].as_bool() == Some(true);
@@ -407,7 +460,7 @@ impl State {
             "save" => {
                 let writing = about_to_write(engine);
                 let before = super::workspace::shared::unsaved(self);
-                self.agent_start(tool, args, reply);
+                self.agent_start(session, tool, args, reply);
                 let after = super::workspace::shared::unsaved(self);
                 let saved: Vec<std::path::PathBuf> = before.into_iter().filter(|file| !after.contains(file)).collect();
                 super::workspace::shared::written(self, &saved);
@@ -420,12 +473,12 @@ impl State {
                 self.refresh(BoardChange::None);
                 return;
             }
-            _ => return self.agent_start(tool, args, reply),
+            _ => return self.agent_start(session, tool, args, reply),
         };
         let _ = reply.send(answer);
     }
 
-    fn agent_start(&mut self, tool: &str, args: Value, reply: Sender<Result<Value, String>>) {
+    fn agent_start(&mut self, session: u64, tool: &str, args: Value, reply: Sender<Result<Value, String>>) {
         if self.agents.docs.is_empty() {
             self.agents.docs = kelvin_ax::codemode::docs();
         }
@@ -436,21 +489,35 @@ impl State {
             }
             Started::Away(job) => job,
         };
-        self.agent_away(reply, move |views| job(views).map(reply_value));
+        self.agent_away(session, reply, move |views| job(views).map(reply_value));
     }
 
-    fn agent_away(&mut self, reply: Sender<Result<Value, String>>, job: impl FnOnce(&mut Views) -> Result<Value, String> + Send + 'static) {
+    fn agent_away(&mut self, session: u64, reply: Sender<Result<Value, String>>, job: impl FnOnce(&mut Views) -> Result<Value, String> + Send + 'static) {
         let mut views = std::mem::take(&mut self.agents.views);
         let waker = self.waker.clone().or_else(|| self.agents.wake_window.clone());
         let project = self.agents.project.clone();
+        let cancelled = self.agents.cancelled.clone();
+        self.agents.running_session = Some(session);
         let started_on = *project.lock().unwrap_or_else(PoisonError::into_inner);
         let running = std::thread::Builder::new()
             .name("kelvin-agent-call".into())
             .spawn(move || {
                 let answer = job(&mut views);
-                let open = project.lock().unwrap_or_else(PoisonError::into_inner);
-                let _ = reply.send(if *open == started_on { answer } else { Err(OTHER_PROJECT.into()) });
-                drop(open);
+                let was_cancelled = {
+                    let mut cancelled = cancelled.lock().unwrap_or_else(PoisonError::into_inner);
+                    let was = cancelled.contains(&session);
+                    cancelled.retain(|known| *known != session);
+                    was
+                };
+                let sent = if was_cancelled {
+                    Err("cancelled by the client".to_owned())
+                } else {
+                    let open = project.lock().unwrap_or_else(PoisonError::into_inner);
+                    let value = if *open == started_on { answer } else { Err(OTHER_PROJECT.into()) };
+                    drop(open);
+                    value
+                };
+                let _ = reply.send(sent);
                 if let Some(wake) = waker {
                     wake();
                 }
