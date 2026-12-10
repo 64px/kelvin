@@ -338,7 +338,7 @@ fn checked_coordinate(value: i64) -> Result<i64, String> {
 
 fn parse_point(value: &Value) -> Result<[i64; 2], String> {
     let list = value.as_array().filter(|list| list.len() == 2).ok_or_else(|| format!("expected [x, y], found {value}"))?;
-    Ok([checked_coordinate(parse_integer(&list[0])?)?, checked_coordinate(parse_integer(&list[1])?)])
+    Ok([checked_coordinate(parse_integer(&list[0])?)?, checked_coordinate(parse_integer(&list[1])?)?])
 }
 
 fn parse_anchor(value: &Value) -> Result<Anchor, String> {
@@ -550,14 +550,14 @@ mod tests {
 
     #[test]
     fn a_length_of_2_pow_32_plus_1_is_refused() {
-        let defs = [ArgDef::new("len", ArgKind::Length, "A length.")];
-        let error = Args::parse(&defs, &json!({ "len": 4_294_967_297 })).unwrap_err();
+        static LENGTH_DEFS: &[ArgDef] = &[ArgDef::new("len", ArgKind::Length, "A length.")];
+        let error = Args::parse(LENGTH_DEFS, &json!({ "len": 4_294_967_297 })).unwrap_err();
         assert!(matches!(error, CommandError::Argument { ref name, .. } if name == "len"), "{error:?}");
-        let args = Args::parse(&defs, &json!({ "len": 2_147_483_647 })).unwrap();
+        let args = Args::parse(LENGTH_DEFS, &json!({ "len": 2_147_483_647 })).unwrap();
         assert_eq!(args.length("len"), i32::MAX);
         assert_eq!(args.opt_length("len"), Some(i32::MAX));
-        let point_defs = [ArgDef::new("at", ArgKind::Point, "A point."), ArgDef::new("pts", ArgKind::Points, "Points.")];
-        let args = Args::parse(&point_defs, &json!({ "at": [3, -4], "pts": [[0, 0], [1, 1]] })).unwrap();
+        static POINT_DEFS: &[ArgDef] = &[ArgDef::new("at", ArgKind::Point, "A point."), ArgDef::new("pts", ArgKind::Points, "Points.")];
+        let args = Args::parse(POINT_DEFS, &json!({ "at": [3, -4], "pts": [[0, 0], [1, 1]] })).unwrap();
         assert_eq!(args.v2("at"), V2::new(3, -4));
         assert_eq!(args.opt_v2("at"), Some(V2::new(3, -4)));
         assert_eq!(args.points_v2("pts"), vec![V2::ZERO, V2::new(1, 1)]);
