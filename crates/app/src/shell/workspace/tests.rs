@@ -102,11 +102,12 @@ fn a_quit_cancelled_on_a_later_tab_keeps_the_recovery_copy_of_an_earlier_discard
     let (mut s, first, second) = two_projects("quit-cancel");
     let first_dir = first.parent().unwrap().to_path_buf();
     let second_dir = second.parent().unwrap().to_path_buf();
+    let copies_as_files = HistoryConfig::from_settings(true, 1, 0, first_dir.join("settings"));
     delete_first_footprint(&mut s);
-    assert!(s.run_autosave(&HistoryConfig::load()), "the recovery copy of the second tab is written");
+    assert!(s.run_autosave(&copies_as_files), "the recovery copy of the second tab is written");
     assert!(activate(&mut s, 0));
     delete_first_footprint(&mut s);
-    assert!(s.run_autosave(&HistoryConfig::load()), "the recovery copy of the first tab is written");
+    assert!(s.run_autosave(&copies_as_files), "the recovery copy of the first tab is written");
     assert!(!recovery_copies(&first_dir).is_empty() && !recovery_copies(&second_dir).is_empty(), "both tabs hold a recovery copy");
     assert!(activate(&mut s, 1));
     let quits = Rc::new(Cell::new(0));

@@ -480,6 +480,7 @@ fn a_panic_in_history_poisons_the_engine_and_blocks_saves_to_the_original() {
     settle(&mut rt);
     assert_eq!(rt.state.engine.as_ref().unwrap().undo_depth(), 1, "{label}");
     rt.state.engine.as_mut().unwrap().set_panic_in_undo_for_test(true);
+    rt.state.defer_refresh = true;
     assert!(rt.state.send_history_away(false), "{label}");
     settle(&mut rt);
     assert!(rt.state.engine.as_ref().unwrap().poisoned().is_some(), "{label}");
@@ -506,10 +507,12 @@ fn a_panic_in_history_poisons_the_engine_and_blocks_saves_to_the_original() {
     }
     assert!(healthy, "{label}: reload from disk restores a healthy engine");
     rt.state.engine.as_mut().unwrap().set_panic_in_undo_for_test(true);
+    rt.state.defer_refresh = true;
     assert!(rt.state.send_history_away(false), "{label}");
     settle(&mut rt);
     assert!(rt.state.confirm.is_open(), "{label}: a fresh failure is reported again");
     super::confirm::answer(&mut rt.state, super::confirm::Reply::Cancel);
+    rt.state.defer_refresh = true;
     assert!(rt.state.send_history_away(false), "{label}");
     settle(&mut rt);
     assert!(!rt.state.confirm.is_open(), "{label}: the same failure is reported once");

@@ -498,7 +498,7 @@ mod tests {
         s.open_for_test(&directory.join("pic_programmer.kicad_pro"));
         let mut hidden = Vec::new();
         for row in &mut s.doc.layers {
-            if row.name == "F.Silkscreen" || row.name == "F.CrtYd" {
+            if row.id == crate::shell::model::LayerId::F_SILKS || i32::from(row.id.0) == kelvin_engine::pcb::layer::F_CRTYD.0 {
                 row.visible = false;
                 hidden.push(row.id.0);
             }
