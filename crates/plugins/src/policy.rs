@@ -1,6 +1,6 @@
 use std::path::{Component, Path};
 
-use kelvin_engine::core::{ArgDef, COMMANDS, Diff, Effect, Engine, FileArg, QUERIES, ReadScope, VCS_COMMANDS, VCS_QUERIES};
+use kelvin_engine::core::{ArgDef, COMMANDS, Diff, Effect, Engine, FileArg, PROJECT_OPS, QUERIES, ReadScope, VCS_COMMANDS, VCS_QUERIES};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -48,35 +48,112 @@ impl Permission {
     }
 }
 
+const GATE: &str = include_str!("policy_gate.txt");
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    Read,
+    Design,
+    #[default]
+    Project,
+    All,
+}
+
+impl Level {
+    const EVERY: [Level; 4] = [Level::Read, Level::Design, Level::Project, Level::All];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Level::Read => "read",
+            Level::Design => "design",
+            Level::Project => "project",
+            Level::All => "all",
+        }
+    }
+
+    pub fn parse(word: &str) -> Result<Level, String> {
+        Level::EVERY.into_iter().find(|level| level.name() == word).ok_or_else(|| format!("{word:?} is not a level; the levels are read, design, project and all"))
+    }
+
+    pub fn permissions(self) -> Permissions {
+        use Permission::{BoardRead, BoardWrite, FilesRead, FilesWrite, Network, ProgramsOpen, ProjectWrite, SchematicRead, SchematicWrite};
+        let mut list = vec![BoardRead, SchematicRead, FilesRead];
+        if self >= Level::Design {
+            list.extend([BoardWrite, SchematicWrite]);
+        }
+        if self >= Level::Project {
+            list.extend([ProjectWrite, FilesWrite]);
+        }
+        if self >= Level::All {
+            list.extend([Network, ProgramsOpen]);
+        }
+        Permissions { list, level: Some(self) }
+    }
+
+    pub fn require(self, needed: Level, target: &str) -> Result<(), Failure> {
+        if self >= needed {
+            return Ok(());
+        }
+        let error = match needed {
+            Level::Read => "needs level read",
+            Level::Design => "needs level design",
+            Level::Project => "needs level project",
+            Level::All => "needs level all",
+        };
+        Err(Failure::new(
+            error,
+            target,
+            format!("this session runs at level {}", self.name()),
+            format!("ask the user to start the server with `kelvin mcp --level {}`; a project's .kelvin/agent-level can hold it lower", needed.name()),
+        ))
+    }
+}
+
+pub fn level_for(op: &Operation, args: &Value) -> Level {
+    let row = GATE.lines().find(|line| line.split(" | ").next() == Some(op.name));
+    let listed = row.and_then(|line| line.rsplit(" | ").next()).and_then(|word| Level::parse(word).ok());
+    let level = listed.unwrap_or(if op.command { Level::Design } else { Level::Read });
+    let touches_files = op.args.iter().any(|def| matches!(def.file, Some(FileArg::Reads | FileArg::Path)) && given(args, def).is_some()) || args["copy_models"] == Value::Bool(true);
+    if touches_files { level.max(Level::Project) } else { level }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Permissions(Vec<Permission>);
+pub struct Permissions {
+    list: Vec<Permission>,
+    level: Option<Level>,
+}
 
 impl Permissions {
     pub fn all() -> Permissions {
         use Permission::{BoardRead, BoardWrite, FilesRead, FilesWrite, Network, ProgramsOpen, ProjectWrite, SchematicRead, SchematicWrite};
-        Permissions(vec![BoardRead, BoardWrite, SchematicRead, SchematicWrite, ProjectWrite, FilesRead, FilesWrite, Network, ProgramsOpen])
+        Permissions::of(&[BoardRead, BoardWrite, SchematicRead, SchematicWrite, ProjectWrite, FilesRead, FilesWrite, Network, ProgramsOpen])
     }
 
     pub fn of(list: &[Permission]) -> Permissions {
-        Permissions(list.to_vec())
+        Permissions { list: list.to_vec(), level: None }
+    }
+
+    pub fn level(&self) -> Option<Level> {
+        self.level
     }
 
     pub fn within(&self, outer: &Permissions) -> Permissions {
-        Permissions(self.0.iter().copied().filter(|permission| outer.has(*permission)).collect())
+        Permissions { list: self.list.iter().copied().filter(|permission| outer.has(*permission)).collect(), level: outer.level.or(self.level) }
     }
 
     pub fn has(&self, wanted: Permission) -> bool {
         use Permission::{BoardRead, BoardWrite, SchematicRead, SchematicWrite};
-        self.0.contains(&wanted)
+        self.list.contains(&wanted)
             || match wanted {
-                BoardRead => self.0.contains(&BoardWrite),
-                SchematicRead => self.0.contains(&SchematicWrite),
+                BoardRead => self.list.contains(&BoardWrite),
+                SchematicRead => self.list.contains(&SchematicWrite),
                 _ => false,
             }
     }
 
     pub fn require(&self, wanted: Permission, target: &str) -> Result<(), Failure> {
-        if self.has(wanted) { Ok(()) } else { Err(denied(target, wanted)) }
+        if self.has(wanted) { Ok(()) } else { Err(self.denied(target, wanted)) }
     }
 
     pub fn require_any_read(&self, target: &str) -> Result<(), Failure> {
@@ -94,10 +171,25 @@ impl Permissions {
                 _ => Permission::ProjectWrite,
             };
             if !self.has(needed) {
-                return Err(denied(target, needed));
+                return Err(self.denied(target, needed));
             }
         }
         Ok(())
+    }
+
+    fn denied(&self, target: &str, needed: Permission) -> Failure {
+        let by_level = self.level.and_then(|level| {
+            let lowest = Level::EVERY.into_iter().find(|lowest| lowest.permissions().has(needed))?;
+            level.require(lowest, target).err()
+        });
+        by_level.unwrap_or_else(|| {
+            Failure::new(
+                "permission denied",
+                target,
+                format!("the plugin does not have the permission {:?}", needed.name()),
+                format!("add {:?} to permissions in kelvin-plugin.toml", needed.name()),
+            )
+        })
     }
 
     pub fn require_reads(&self, engine: &Engine, target: &str, diff: &Diff) -> Result<(), Failure> {
@@ -112,15 +204,6 @@ impl Permissions {
         }
         Ok(())
     }
-}
-
-fn denied(target: &str, needed: Permission) -> Failure {
-    Failure::new(
-        "permission denied",
-        target,
-        format!("the plugin does not have the permission {:?}", needed.name()),
-        format!("add {:?} to permissions in kelvin-plugin.toml", needed.name()),
-    )
 }
 
 fn given<'a>(args: &'a Value, def: &ArgDef) -> Option<&'a Value> {
@@ -162,20 +245,119 @@ pub fn file_arguments<'a>(command: &str, args: &'a Value) -> Vec<(&'static str, 
     op.args.iter().filter(|def| def.file.is_some()).filter_map(|def| given(args, def).map(|value| (def.name, value))).collect()
 }
 
-pub fn refusal(effects: &[Effect], args: &[ArgDef]) -> Option<&'static str> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefusalKind {
+    Simulator,
+    Git,
+    Download,
+    File,
+}
+
+pub fn refusal_kind(effects: &[Effect], args: &[ArgDef]) -> Option<RefusalKind> {
     if effects.contains(&Effect::RunsSimulator) {
-        return Some("it starts the simulator, a separate program");
+        return Some(RefusalKind::Simulator);
     }
     if effects.contains(&Effect::RunsGit) {
-        return Some("it runs Git on the project folder");
+        return Some(RefusalKind::Git);
     }
     if effects.contains(&Effect::DownloadsPart) {
-        return Some("it downloads a part from the network; use kelvin.parts.import");
+        return Some(RefusalKind::Download);
     }
     if args.iter().any(|def| matches!(def.file, Some(FileArg::Path | FileArg::TextPath))) {
-        return Some("it reads or writes a file, and scripts have no file system");
+        return Some(RefusalKind::File);
     }
     None
+}
+
+pub fn refusal(effects: &[Effect], args: &[ArgDef]) -> Option<&'static str> {
+    match refusal_kind(effects, args) {
+        None => None,
+        Some(RefusalKind::Simulator) => Some("it starts the simulator, a separate program"),
+        Some(RefusalKind::Git) => Some("it runs Git on the project folder"),
+        Some(RefusalKind::Download) => Some("it downloads a part from the network; use kelvin.parts.import"),
+        Some(RefusalKind::File) => Some("it reads or writes a file, and scripts have no file system"),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Route {
+    Script,
+    Step { needs: Level },
+    Project,
+}
+
+pub fn route_of(command: &str) -> Route {
+    if PROJECT_OPS.iter().any(|def| def.name == command) {
+        return Route::Project;
+    }
+    match operation(command) {
+        Some(op) if refusal_kind(op.effects, op.args).is_some() => Route::Step { needs: level_for(&op, &Value::Null) },
+        _ => Route::Script,
+    }
+}
+
+fn resolved(path: &Path) -> std::path::PathBuf {
+    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let Some((ancestor, mut real)) = absolute.ancestors().find_map(|ancestor| Some((ancestor, std::fs::canonicalize(ancestor).ok()?))) else { return absolute };
+    for part in absolute.strip_prefix(ancestor).expect("an ancestor is a prefix").components() {
+        match part {
+            Component::ParentDir => {
+                real.pop();
+            }
+            Component::CurDir => {}
+            other => real.push(other.as_os_str()),
+        }
+    }
+    real
+}
+
+pub fn inside_project(project: &Path, path: &Path) -> bool {
+    if project.as_os_str().is_empty() {
+        return false;
+    }
+    let joined;
+    let named = match path.strip_prefix("${KIPRJMOD}/") {
+        Ok(rest) => {
+            joined = project.join(rest);
+            &joined
+        }
+        Err(_) => path,
+    };
+    resolved(named).starts_with(resolved(project))
+}
+
+fn project_level(name: &str) -> Level {
+    match name {
+        "pcm.install" | "pcm.install_file" | "pcm.uninstall" | "pcm.pin" | "project.remember" | "project.forget" | "project.new" | "project.from_template" | "project.import" | "project.unarchive" => Level::All,
+        _ => Level::Project,
+    }
+}
+
+fn project_file_args(name: &str) -> &'static [&'static str] {
+    match name {
+        "project.archive" => &["project", "output"],
+        "project.tree" => &["project", "dir"],
+        "project.backup" => &["project"],
+        "project.lock" => &["file"],
+        "project.import_schematic" | "project.import_board" => &["project", "input"],
+        "project.import_board_layers" => &["input"],
+        "project.templates" => &["browsed"],
+        _ => &[],
+    }
+}
+
+pub fn project_needs(name: &str, args: &Value, project: &Path) -> Level {
+    let level = project_level(name);
+    if level == Level::All {
+        return level;
+    }
+    for arg in project_file_args(name) {
+        let Some(named) = args.get(arg).and_then(Value::as_str).filter(|named| !named.is_empty()) else { continue };
+        if !inside_project(project, Path::new(named)) {
+            return Level::All;
+        }
+    }
+    level
 }
 
 pub struct Operation {
@@ -232,4 +414,52 @@ pub fn similar(name: &str, limit: usize) -> Vec<&'static str> {
         .collect();
     scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.len().cmp(&b.1.len())).then(a.1.cmp(b.1)));
     scored.into_iter().take(limit).map(|(_, name)| name).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn every_engine_doc_says_the_route_the_policy_decides() {
+        for doc in kelvin_engine::ax::engine_docs() {
+            match (route_of(&doc.name), doc.via) {
+                (Route::Step { .. } | Route::Project, "plan") => {}
+                (Route::Script, "query" | "edit") => {}
+                (route, via) => panic!("{}: route {route:?} but the docs say via {via}", doc.name),
+            }
+        }
+        assert_eq!(route_of("vcs.commit"), Route::Step { needs: Level::All });
+        assert_eq!(route_of("vcs.log"), Route::Step { needs: Level::Project });
+        assert_eq!(route_of("project.templates"), Route::Project);
+        assert_eq!(route_of("item.move"), Route::Script);
+        assert_eq!(route_of("no.such.thing"), Route::Script);
+    }
+
+    #[test]
+    fn a_path_leaves_the_project_through_dots_or_a_link() {
+        let dir = std::env::temp_dir().join(format!("kelvin-inside-{}", std::process::id()));
+        let inner = dir.join("proj");
+        let outer = dir.join("outer");
+        std::fs::create_dir_all(&inner).unwrap();
+        std::fs::create_dir_all(&outer).unwrap();
+        std::fs::write(outer.join("x.net"), "x").unwrap();
+        assert!(inside_project(&inner, &inner.join("a/b.net")));
+        assert!(!inside_project(&inner, &inner.join("../outer/x.net")));
+        assert!(!inside_project(&inner, &outer.join("x.net")));
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&outer, inner.join("link")).unwrap();
+            assert!(!inside_project(&inner, &inner.join("link/x.net")));
+        }
+        assert_eq!(project_needs("project.templates", &json!({}), &inner), Level::Project);
+        assert_eq!(project_needs("project.templates", &json!({ "browsed": outer.display().to_string() }), &inner), Level::All);
+        assert_eq!(project_needs("pcm.install", &json!({}), &inner), Level::All);
+        assert!(inside_project(&inner, Path::new("${KIPRJMOD}/a.net")));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

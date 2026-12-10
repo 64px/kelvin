@@ -25,7 +25,7 @@ use kelvin_render::{Camera, Emphasis, Handle, Headless, LayerId, LayerStyle, Sce
 use serde::{Deserialize, Serialize};
 
 const DEFAULT_SIZE: u32 = 800;
-const MAX_SIZE: u32 = 1000;
+pub(super) const MAX_SIZE: u32 = 1000;
 const MAX_SAVE_SIZE: u32 = 2400;
 const MARGIN: f64 = 0.15;
 const MIN_SPAN_MM: f64 = 4.0;
@@ -112,6 +112,8 @@ pub struct RenderArgs {
     show: Option<bool>,
     #[serde(default)]
     save_size: Option<u32>,
+    #[serde(default)]
+    pub(super) changes: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]

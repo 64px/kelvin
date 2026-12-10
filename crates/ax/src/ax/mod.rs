@@ -10,7 +10,9 @@ pub(crate) mod tests;
 
 use std::path::Path;
 
-use kelvin_engine::ax::{self as facade, AxError, CheckArgs, DEFAULT_RADIUS_MM, Doc, Fault, Hint, Query, Report, ReviewArgs, SaveArgs, mm, sch_mm};
+use kelvin_engine::ax::{self as facade, AxError, CheckArgs, Compared, DEFAULT_RADIUS_MM, Doc, Fault, Hint, Query, Report, ReviewArgs, SaveArgs, mm, sch_mm};
+use kelvin_engine::vcs::{HistoryConfig, LocalHistory};
+use kelvin_render::diff::StripOptions;
 use kelvin_engine::core::{Author, CREATE_PROJECT_CALL, Call, CommandError, Engine, project_op};
 use kelvin_engine::project::create::new_project_file;
 use kelvin_engine::sch::items::base64_encode;
@@ -83,9 +85,9 @@ pub fn start(engine: Option<&mut Engine>, views: &mut Views, docs: &[Doc], tool:
     answer.unwrap_or_else(|error| Started::Done(Err(out.error(&with_choices(tool, &given, error)))))
 }
 
-const ARG_NAMES: [&str; 34] = [
+const ARG_NAMES: [&str; 35] = [
     "of", "kind", "ref", "value", "net", "layer", "near", "radius", "box", "fields", "limit", "erc", "parts", "per_rule", "view", "focus", "violation", "sheet", "annotate", "size", "calls", "preview", "name", "args",
-    "query", "detail", "redo", "review", "checks", "pin", "marks", "save", "show", "save_size",
+    "query", "detail", "redo", "review", "checks", "pin", "marks", "save", "show", "save_size", "changes",
 ];
 const LISTED_CHOICES: usize = 4;
 
@@ -279,11 +281,37 @@ fn shell_render_hints(pages: &[String], report: &mut Report) {
 
 fn render(engine: &Engine, views: &mut Views, args: Value, out: Out) -> Result<Started, AxError> {
     let args: RenderArgs = parse("render", facade::facade_lengths(args)?)?;
+    if args.changes {
+        return render_changes(engine, out);
+    }
     let reply = move |(picture, png): (Picture, Vec<u8>)| Reply { text: out.text(&picture, &[]), images: if png.is_empty() { Vec::new() } else { vec![png] } };
     Ok(match picture::start(engine, views, args)? {
         Drawing::Done(picture, png) => Started::done(reply((picture, png))),
         board => Started::Away(Box::new(move |views| board.finish(views).map(reply).map_err(|error| out.error(&error)))),
     })
+}
+
+const CHANGE_CROPS: usize = 6;
+
+fn render_changes(engine: &Engine, out: Out) -> Result<Started, AxError> {
+    let compared = facade::changes::compared(engine, None, None)?;
+    Ok(Started::Away(Box::new(move |_| {
+        let (mut images, mut shown) = (Vec::new(), Vec::new());
+        for target in compared {
+            let Compared::Both(pair) = target else { continue };
+            let (_, picture) = crate::diff::compare(&pair, |diff| (!diff.is_empty()).then_some(StripOptions { dark: false, crops: CHANGE_CROPS, longest: Some(picture::MAX_SIZE) }))
+                .map_err(|error| out.error(&facade::diff_fault(error)))?;
+            if let Some(picture) = picture {
+                images.push(picture.map_err(|failure| out.error(&AxError::new(Fault::Refused, None, format!("no GPU device for rendering: {failure}"), "kelvin.changes() lists the changes as text")))?);
+                shown.push(pair.name());
+            }
+        }
+        let text = match shown.is_empty() {
+            true => out.text(&json!({ "changes": "nothing differs from the saved files" }), &[]),
+            false => out.text(&json!({ "changes": shown, "pictures": "before and after, one per document" }), &[]),
+        };
+        Ok(Reply { text, images })
+    })))
 }
 
 #[derive(Deserialize)]
@@ -299,7 +327,7 @@ fn edit(engine: &mut Engine, args: Value, out: Out) -> Result<Reply, AxError> {
     if args.calls.is_empty() {
         return Err(AxError::argument("calls", "the batch is empty", "pass at least one {command, args}"));
     }
-    let author = Author::Agent { name: std::env::var("KELVIN_AGENT_NAME").unwrap_or_else(|_| "Agent".to_owned()) };
+    let author = Author::Agent { name: crate::codemode::agent_name() };
     let edited = facade::edit(engine, &args.calls, args.preview, author)?;
     let next = out.hints(&edited.next, |hint| !edited.applied && hint.tool == "edit");
     Ok(Reply::text(out.text(&briefly(&edited), &next)))
@@ -570,7 +598,13 @@ fn search(docs: &[Doc], args: Value, out: Out) -> Result<Reply, AxError> {
         return Ok(Reply::text(out.text(&Detailed { matches, showing, results }, &[])));
     }
     let showing = showing_for(matches, results.len());
-    let lines = results.iter().map(|doc| format!("{} [{}] {}", signature(doc), doc.via, gist(&doc.about))).collect();
+    let lines = results
+        .iter()
+        .map(|doc| {
+            let line = format!("{} [{}] {}", signature(doc), doc.via, gist(&doc.about));
+            if doc.via == "plan" { format!("{line}; run it as a plan step: do {{plan: [{{command: {:?}, args: {{...}}}}]}}", doc.name) } else { line }
+        })
+        .collect();
     let recipe = facade::recipe_for(&args.query).map(|(title, calls)| format!("{title}: {calls}"));
     Ok(Reply::text(out.text(&Searched { matches, showing, recipe, results: lines }, &[])))
 }
@@ -585,6 +619,19 @@ struct Saved {
     warning: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     not_written: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    history: Option<String>,
+}
+
+fn record_in_history(engine: &Engine, written: &[std::path::PathBuf], title: String) -> String {
+    let config = HistoryConfig::load();
+    if !config.enabled {
+        return "not recorded: the project's local history is switched off".to_owned();
+    }
+    match LocalHistory::with_config(&engine.design().dir, config).commit_snapshot(written, &title) {
+        true => title,
+        false => "not recorded: Git committed nothing".to_owned(),
+    }
 }
 
 fn older_schematic_format(engine: &Engine) -> Option<i32> {
@@ -600,7 +647,8 @@ fn read_again(engine: &Engine, changed: &[std::path::PathBuf]) -> String {
 }
 
 fn save(engine: &mut Engine, args: Value, out: Out) -> Result<Reply, AxError> {
-    if let Some(checked) = parse::<SaveArgs>("save", args)?.checked {
+    let SaveArgs { checked, author } = parse("save", args)?;
+    if let Some(checked) = checked {
         engine.checked_save_holds(&checked).map_err(|why| {
             let changed = engine.disk_changes();
             let next = if changed.is_empty() { "save again, which checks what is there now".to_owned() } else { read_again(engine, &changed) };
@@ -621,11 +669,12 @@ fn save(engine: &mut Engine, args: Value, out: Out) -> Result<Reply, AxError> {
         format!("the schematic was in the older file format {version}; as in KiCad 10, a changed schematic writes every sheet in format {}", kelvin_engine::sch::SEXPR_SCHEMATIC_FILE_VERSION)
     });
     let warning = engine.save_warning(&written);
+    let history = author.and_then(|author| engine.run_title(&author)).map(|title| record_in_history(engine, &written, title));
     let next: Vec<Hint> = warning.iter().map(|_| Hint::new("edit", "create the project file, then save again").arg("calls", json!([{ "command": CREATE_PROJECT_CALL }]))).collect();
     let dir = engine.design().dir.clone();
     let written = written.iter().map(|path| path.strip_prefix(&dir).unwrap_or(path).to_string_lossy().replace('\\', "/")).collect();
     let not_written = engine.kept_sheets().to_vec();
-    Ok(Reply::text(out.text(&Saved { written, revision: engine.revision(), upgraded, warning, not_written }, &next)))
+    Ok(Reply::text(out.text(&Saved { written, revision: engine.revision(), upgraded, warning, not_written, history }, &next)))
 }
 
 #[derive(Deserialize)]
@@ -637,11 +686,18 @@ struct NoArgs {}
 struct UndoArgs {
     #[serde(default)]
     redo: bool,
+    #[serde(default)]
+    all: bool,
+    #[serde(default)]
+    to: Option<String>,
 }
 
 fn undo(engine: &mut Engine, args: Value, out: Out) -> Result<Reply, AxError> {
     let args: UndoArgs = parse("undo", args)?;
-    let (edited, _) = facade::undo(engine, args.redo, None, out.syntax != Syntax::Do)?;
+    let (edited, _) = match args.all || args.to.is_some() {
+        true => facade::undo_run(engine, args.to.as_deref())?,
+        false => facade::undo(engine, args.redo, None, out.syntax != Syntax::Do)?,
+    };
     Ok(Reply::text(out.text(&briefly(&edited), &out.hints(&edited.next, |_| false))))
 }
 

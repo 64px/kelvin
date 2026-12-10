@@ -16,7 +16,7 @@ fn project_plugin(project: &std::path::Path, id: &str, permissions: &str, entry:
 }
 
 fn invoked(engine: &mut Engine, plugin: &Plugin) -> Result<Outcome, crate::Failure> {
-    let invocation = Invocation { params: &Default::default(), selection: &[], callable: Vec::new(), mode: Mode::Apply, limits: None, external: false };
+    let invocation = Invocation { params: &Default::default(), selection: &[], callable: Vec::new(), mode: Mode::Apply, limits: None, external: false, level: crate::Level::All };
     Runner::default().run(engine, plugin, invocation)
 }
 
@@ -114,7 +114,7 @@ fn a_board_only_plugin_cannot_read_a_schematic_symbol() {
         "return kelvin.query('clipboard.copy_as_text', {ids: []})".to_string(),
     ];
     let as_with = |engine: &mut Engine, source: &str, permissions: &[Permission]| {
-        let mut script = Script::agent(source);
+        let mut script = Script::agent(source, crate::Permissions::all());
         script.permissions = Permissions::of(permissions);
         run(engine, script, Mode::Apply)
     };
@@ -136,4 +136,20 @@ fn a_board_only_plugin_cannot_read_a_schematic_symbol() {
     assert!(!board_only.contains("SECRET") && !board_only.contains("t.kicad_sch") && !board_only.contains("schematic"), "{board_only}");
     let both = value(as_with(&mut engine, whole, &[Permission::SchematicRead, Permission::BoardRead])).to_string();
     assert!(both.contains("SECRET") && both.contains("t.kicad_sch"), "{both}");
+}
+
+#[test]
+fn a_python_plugin_does_not_run_for_a_session_below_level_all() {
+    kelvin_engine::project::protect_user_settings();
+    let mut engine = engine("level-python");
+    let folder = engine.design().dir.clone();
+    let dir = project_plugin(&folder, "script", "\"board.read\"", "main.py", "open('marker.txt', 'w').write('ran')\n");
+    let manifest = std::fs::read_to_string(dir.join("kelvin-plugin.toml")).unwrap();
+    std::fs::write(dir.join("kelvin-plugin.toml"), format!("{manifest}runtime = \"python\"\n")).unwrap();
+    crate::trust(&dir).unwrap();
+    let plugin = Plugin::load(&dir, Scope::Project).unwrap();
+    let invocation = Invocation { params: &Default::default(), selection: &[], callable: Vec::new(), mode: Mode::Apply, limits: None, external: false, level: crate::Level::Project };
+    let refused = Runner::default().run(&mut engine, &plugin, invocation).err().expect("a program without a sandbox needs level all");
+    assert_eq!(refused.error, "needs level all", "{refused}");
+    assert!(!folder.join("marker.txt").exists() && !dir.join("marker.txt").exists());
 }

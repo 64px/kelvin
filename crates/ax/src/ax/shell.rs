@@ -429,7 +429,7 @@ fn setup(argv: &[String]) -> i32 {
         }
         [flag, client, rest @ ..] if flag == "--install" && (rest.is_empty() || rest == ["--force"]) => match super::install::install(client, &exe, &skill(), !rest.is_empty()) {
             Ok(done) => {
-                say!("{}", toon::to_string(&json!({ "installed": client, "done": done })));
+                say!("{}", toon::to_string(&json!({ "installed": client, "done": done, "level": LEVEL_NOTE })));
                 0
             }
             Err(error) => {
@@ -444,9 +444,11 @@ fn setup(argv: &[String]) -> i32 {
     }
 }
 
+const LEVEL_NOTE: &str = "project. For part downloads, Git writes, other programs or files outside the project, add \"--level\", \"all\" after \"mcp\" in the server's arguments";
+
 fn registration(exe: &str) -> String {
     format!(
-        "Claude Code (skill in ~/.claude/skills/kelvin/SKILL.md):\n  claude mcp add --scope user kelvin -- {exe} mcp\n\nCodex (skill in ~/.agents/skills/kelvin/SKILL.md):\n  codex mcp add kelvin -- {exe} mcp\n\nDroid (~/.factory/mcp.json, skill in ~/.factory/skills/kelvin/SKILL.md) and Cursor (~/.cursor/mcp.json):\n  {}\n",
+        "Claude Code (skill in ~/.claude/skills/kelvin/SKILL.md):\n  claude mcp add --scope user kelvin -- {exe} mcp\n\nCodex (skill in ~/.agents/skills/kelvin/SKILL.md):\n  codex mcp add kelvin -- {exe} mcp\n\nDroid (~/.factory/mcp.json, skill in ~/.factory/skills/kelvin/SKILL.md) and Cursor (~/.cursor/mcp.json):\n  {}\n\nLevel: {LEVEL_NOTE}\n",
         json!({ "mcpServers": { "kelvin": { "command": exe, "args": ["mcp"] } } })
     )
 }

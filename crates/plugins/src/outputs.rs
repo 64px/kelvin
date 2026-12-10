@@ -12,7 +12,7 @@ const DESIGN_EXTENSIONS: [&str; 18] = [
     "pro", "sch", "lib", "dcm", "brd", "mod",
 ];
 const LIBRARY_TABLES: [&str; 3] = ["sym-lib-table", "fp-lib-table", "design-block-lib-table"];
-const KEPT_FOLDERS: [&str; 2] = [".git", ".history"];
+const KEPT_FOLDERS: [&str; 3] = [".git", ".history", ".kelvin"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Written {
@@ -98,7 +98,7 @@ pub(crate) fn confined(engine: &Engine, op: &str, full: &Path) -> Result<(), Fai
     };
     let named = full.strip_prefix(&root).unwrap_or(Path::new(""));
     if named.components().chain(resolved.components()).any(|part| KEPT_FOLDERS.contains(&plain_name(Some(part.as_os_str())).as_str())) {
-        return Err(refused_path(op, format!("{} is inside a version control or history folder", full.display())));
+        return Err(refused_path(op, format!("{} is inside a version control or history folder, or .kelvin", full.display())));
     }
     Ok(())
 }

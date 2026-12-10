@@ -118,6 +118,7 @@ pub struct Autosave {
     reading: Option<Receiver<Loaded>>,
     read_at: f64,
     checking: Option<Checking>,
+    next_title: Option<String>,
 }
 
 struct Checking {
@@ -168,6 +169,10 @@ impl Autosave {
                 }
             }
         }
+    }
+
+    pub fn title_next_save(&mut self, title: String) {
+        self.next_title = Some(title);
     }
 
     pub fn opened(&mut self, as_opened: AsOpened) {
@@ -529,6 +534,7 @@ impl State {
             engine.modified().iter().filter(|doc| matches!(doc, DocId::Screen(_) | DocId::Board)).map(|&doc| engine.design().file(doc).to_path_buf()).collect()
         };
         let commits = config.enabled && !saved.is_empty();
+        let agent_title = self.autosave.next_title.take();
         if saved.is_empty() {
             self.autosave.writing = previous;
             return;
@@ -560,6 +566,9 @@ impl State {
                 .collect();
             if tags.is_empty() {
                 tags.push(("Project Save", "project"));
+            }
+            if let Some(title) = &agent_title {
+                tags[0].0 = title;
             }
             let committed = commit_save(&dir, config.clone(), history_files, not_written, baseline, &tags);
             if let Some(unsaved) = unsaved {

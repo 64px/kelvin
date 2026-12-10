@@ -77,7 +77,35 @@ pub struct Side {
 }
 
 impl Side {
-    fn on_disk(path: PathBuf, version: Version) -> Result<Side, DiffError> {
+    pub fn from_text(shown: PathBuf, text: String) -> Side {
+        Side { file: shown.clone(), shown, version: Version::Working, contents: Some(text.into_bytes()), _scratch: None }
+    }
+
+    pub fn from_sheets(project: &Path, root: &Path, sheets: &[(PathBuf, String)]) -> Result<Side, DiffError> {
+        let scratch = Scratch::new()?;
+        let placed = |file: &Path| match file.strip_prefix(project) {
+            Ok(relative) => scratch.0.join(relative),
+            Err(_) => scratch.0.join(file.file_name().unwrap_or_default()),
+        };
+        let write = |to: &Path, bytes: &[u8]| {
+            let made = to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(to, bytes));
+            made.map_err(|error| DiffError::Io { path: to.to_path_buf(), error })
+        };
+        for (file, text) in sheets {
+            write(&placed(file), text.as_bytes())?;
+        }
+        for beside in [root.with_extension("kicad_pro"), project.join("sym-lib-table")] {
+            match std::fs::read(&beside) {
+                Ok(bytes) => write(&placed(&beside), &bytes)?,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(DiffError::Io { path: beside, error }),
+            }
+        }
+        let file = placed(root);
+        Ok(Side { shown: root.to_path_buf(), file, version: Version::Working, contents: None, _scratch: Some(scratch) })
+    }
+
+    pub(crate) fn on_disk(path: PathBuf, version: Version) -> Result<Side, DiffError> {
         if !path.is_file() {
             return Err(DiffError::Argument(format!("{} does not exist", path.display())));
         }
