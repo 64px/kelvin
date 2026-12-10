@@ -7,9 +7,12 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 
 | Package | Builder | State | Lane | Branch | Batch |
 | --- | --- | --- | --- | --- | --- |
-| U0f | lead | handed over (batch 1 at `eb5cec75c`, record `done/U0f.md`), waits for the merge into `v02` | | `int/U-1` | 1 |
-| U0a | Ember | lane running | task `U0a scene contract and sweep gate` | `t3/U0a` | |
-| U0b, U0c, U0d, U0e | Ember | wait on U0a | | | |
+| U0f | lead | merged into `v02` | | `int/U-1` | 1 |
+| U0a | Ember | accepted, handed over (batch 2 at `c1e482fb7`) | task `U0a scene contract and sweep gate` | `t3/U0a` | 2 |
+| U0b | Ember | lane running | `U0b seeds git compare manager` (`...993956e8`) | `t3/U0b` | |
+| U0c | Ember | lane running | `U0c seeds simulator 3D machine` (`...62dff9fb`) | `t3/U0c` | |
+| U0d | Ember | lane running | `U0d seeds sheet symbol footprint` (`...66d30df5`) | `t3/U0d` | |
+| U0e | Ember | lane running | `U0e seeds board Gerber rules plugins` (`...1d6dabdd`) | `t3/U0e` | |
 | U1a | lead | waits on U0a and S5b (group S-2) in `v02` | | | |
 | U1b | Ember | waits on U1a | | | |
 | U1e | Ember | waits on U1a and W3A (group W) | | | |
@@ -23,4 +26,6 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 
 ## Open
 
-- Next: review the U0a lane when it reports; then start U0b, U0c, U0d, U0e from it. U1a starts when S5b (and U0a) are in `v02`.
+- Next: review U0b to U0e as they report and batch them. U1a starts when S5b is in `v02` (U0a is in `int/U-1`).
+- `cargo xtask file-size` fails on `v02` itself (keymap.rs, shell/mod.rs, tools/draw.rs, not from this group); reported to the orchestrator with batch 2.
+- The runner runs no seeds yet: U0b and U0c wire theirs into `xtask/src/scenes/run.rs`.
