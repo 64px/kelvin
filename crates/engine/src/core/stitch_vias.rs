@@ -175,6 +175,17 @@ mod tests {
     }
 
     #[test]
+    fn stitching_that_places_no_via_says_so_in_left() {
+        let mut engine = stitched_board();
+        let applied = engine.apply_batch(&[call("board.stitch_vias", json!({ "net": "GND", "offset": 20_000_000 }))]).unwrap();
+        let report = &applied.output[0];
+        assert_eq!(report["placed"], 0, "{report}");
+        assert_eq!(report["left"][0]["what"], "stitching vias on GND", "{report}");
+        assert!(report["left"][0]["why"].as_str().unwrap().contains("room"), "{report}");
+        assert!(report["left"][0]["fix"].as_str().unwrap().starts_with("try fill_gaps"), "{report}");
+    }
+
+    #[test]
     fn a_net_poured_on_one_layer_is_refused() {
         let mut engine = stitched_board();
         let error = engine.apply_batch(&[call("board.stitch_vias", json!({ "net": "SIG" }))]).unwrap_err();
