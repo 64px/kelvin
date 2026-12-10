@@ -1,7 +1,5 @@
 // Port of KiCad 10.0.8 eeschema/api/api_handler_sch.cpp, with the editor requests of common/api/api_handler_editor.cpp.
 
-use std::collections::BTreeMap;
-
 use kelvin_engine::core::Engine;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::sch::Schematic;
@@ -133,33 +131,31 @@ fn validate_item_header_document(header: &ct::ItemHeader) -> Result<Option<Kiid>
     if !header.document.as_ref().is_some_and(|document| document.r#type() == ct::DocumentType::DoctypeSchematic) {
         return Err(unhandled());
     }
-    Ok(header.container.as_ref().map(|container| Kiid::parse(&container.value).unwrap_or_else(Kiid::random)))
+    header
+        .container
+        .as_ref()
+        .map(|container| Kiid::parse(&container.value).ok_or_else(|| bad_request(format!("the container id {:?} is not a UUID", container.value))))
+        .transpose()
 }
 
 fn handle_delete_items(request: &cmd::DeleteItems) -> Result<cmd::DeleteItemsResponse, ApiResponseStatus> {
-    if validate_item_header_document(&request.header.clone().unwrap_or_default()).is_err() {
-        return Err(unhandled());
-    }
-    let items: BTreeMap<Kiid, cmd::ItemDeletionStatus> = request
-        .item_ids
-        .iter()
-        .filter(|id| !id.value.is_empty())
-        .map(|id| (Kiid::parse(&id.value).unwrap_or_else(Kiid::random), cmd::ItemDeletionStatus::IdsNonexistent))
-        .collect();
-    if items.is_empty() {
+    validate_item_header_document(&request.header.clone().unwrap_or_default())?;
+    let wanted: Vec<(&String, Option<Kiid>)> = request.item_ids.iter().filter(|id| !id.value.is_empty()).map(|id| (&id.value, Kiid::parse(&id.value))).collect();
+    if wanted.iter().all(|(_, id)| id.is_none()) {
         return Err(bad_request("no valid items to delete were given"));
     }
-    let deleted_items = items
+    let deleted_items = wanted
         .into_iter()
-        .map(|(id, status)| cmd::ItemDeletionResult { id: Some(ct::Kiid { value: id.to_string() }), status: status as i32 })
+        .map(|(text, id)| {
+            let value = id.map_or_else(|| text.clone(), |id| id.to_string());
+            cmd::ItemDeletionResult { id: Some(ct::Kiid { value }), status: cmd::ItemDeletionStatus::IdsNonexistent as i32 }
+        })
         .collect();
     Ok(cmd::DeleteItemsResponse { header: None, status: ct::ItemRequestStatus::IrsOk as i32, deleted_items })
 }
 
 fn handle_hit_test(request: &cmd::HitTest) -> Result<cmd::HitTestResponse, ApiResponseStatus> {
-    if validate_item_header_document(&request.header.clone().unwrap_or_default()).is_err() {
-        return Err(unhandled());
-    }
+    validate_item_header_document(&request.header.clone().unwrap_or_default())?;
     Err(bad_request("the requested item ID is not present in the given document"))
 }
 
