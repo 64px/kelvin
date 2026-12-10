@@ -220,7 +220,7 @@ impl Painter<'_> {
         let (pw, ph) = (text_w + text_height * 1.4, text_height * 2.0);
         let keep = self.gal.paint;
         self.gal.paint.layer = LAYER_PCB_BACKGROUND;
-        self.gal.emit(crate::scene::Shape::RoundRect { center, size: V2::new(pw.round() as i32, ph.round() as i32), radius: (ph / 2.0).round() as i32, rotation: orientation_deg.to_radians() });
+        self.gal.emit(crate::scene::Shape::RoundRect { center, size: V2::new(pw.round() as i32, ph.round() as i32), radius: (ph / 2.0).round() as i32, rotation: -orientation_deg.to_radians() });
         self.gal.paint = keep;
     }
 
@@ -258,7 +258,10 @@ impl Painter<'_> {
     fn track_label(&mut self, name: &str, at: V2, orientation: f64, width: f64) {
         let keep = self.gal.paint;
         if !self.st.net_color_index.is_empty() {
+            let names = self.gal.layer;
+            self.gal.layer = names - NETNAMES_LAYER_ID_START;
             self.netname_pill(at, orientation, width * 0.55, name.chars().count());
+            self.gal.layer = names;
             self.gal.paint.layer = F_SILKS;
         }
         self.bitmap_text(name, at, orientation, width * 0.55, width / 12.0, false, None);
