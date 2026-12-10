@@ -89,6 +89,11 @@
     if (!Array.isArray(spec.parts) || spec.parts.length === 0) {
       problem({ part: "spec", why: "parts is missing or empty", fix: 'give parts: [{ref: "U1", symbol: "Device:R"}] or {ref: "R1", pick: "res 10k 0603"}' });
     }
+    const existingByRef = new Map();
+    for (const row of k.find({ kind: "symbol", fields: ["ref", "lib", "unit"], limit: 1000000 })) {
+      if (!existingByRef.has(row.ref)) existingByRef.set(row.ref, []);
+      existingByRef.get(row.ref).push(row.lib);
+    }
     for (const [index, raw] of (Array.isArray(spec.parts) ? spec.parts : []).entries()) {
       const at = `parts[${index}]`;
       if (!isObject(raw)) {
@@ -138,9 +143,9 @@
       part.card = card;
       part.footprint = raw.footprint !== undefined && raw.footprint !== null ? String(raw.footprint) : picked ? picked.footprint || card.footprint || "" : card.footprint || "";
       part.value = raw.value !== undefined && raw.value !== null ? String(raw.value) : picked ? picked.value || "" : "";
-      const existing = k.find({ kind: "symbol", ref, fields: ["ref", "lib", "unit"], limit: 1000000 }).filter((row) => row.ref === ref);
+      const existing = existingByRef.get(ref) || [];
       if (existing.length) {
-        const libs = [...new Set(existing.map((row) => row.lib))];
+        const libs = [...new Set(existing)];
         if (libs.length === 1 && libs[0] === symbol) {
           part.kept = true;
         } else {
@@ -305,7 +310,7 @@
     const pinRowsOf = (refs) => {
       const rows = [];
       for (const ref of refs) {
-        for (const row of k.find({ kind: "pin", ref, fields: ["pin", "name", "net", "type", "ref", "x", "y", "unit"], limit: 1000000 })) {
+        for (const row of k.find({ kind: "pin", ref, fields: ["*"], limit: 1000000 })) {
           if (row.ref === ref) rows.push({ ...row, pin: row.pin !== undefined ? row.pin : row.pad });
         }
       }
@@ -353,7 +358,7 @@
           for (let unit = 1; unit <= units; unit += 1) {
             const args = {
               lib_id: part.symbol,
-              at: [mm100(30 + col * cellW), mm100(30 + row * cellH + (unit - 1) * ((part.card.h_mm || 5) + 5))],
+              at: [mm100(Math.round((30 + col * cellW) / 1.27) * 1.27), mm100(Math.round((30 + row * cellH + (unit - 1) * ((part.card.h_mm || 5) + 5)) / 1.27) * 1.27)],
               reference: part.ref,
               annotate: false,
               unit,
@@ -366,7 +371,7 @@
       }
       if (calls.length) k.apply(calls);
 
-      const rows = [...k.find({ kind: "pin", fields: ["pin", "name", "net", "type", "ref", "x", "y", "unit"], limit: 1000000 })].map((row) => ({ ...row, pin: row.pin !== undefined ? row.pin : row.pad }));
+      const rows = [...k.find({ kind: "pin", fields: ["*"], limit: 1000000 })].map((row) => ({ ...row, pin: row.pin !== undefined ? row.pin : row.pad }));
       const countByNumber = new Map();
       for (const row of rows) {
         const key = `${row.ref}.${String(row.pin).slice(String(row.pin).lastIndexOf(".") + 1)}`;
@@ -525,16 +530,14 @@
             }
           }
           const connectors = onBoard.filter((part) => rankOf(part.ref) === 1).sort(byClass);
-          let stripW = 0;
           if (connectors.length) {
             let cy = usable[1];
             for (const part of connectors) {
               const [w, h] = sizeOf(part);
-              stripW = Math.max(stripW, w);
               const card = fpCardOf(part.footprint);
               const notes = card && card.notes ? card.notes.join(" ") : "";
               const degrees = /(-?\d+(?:\.\d+)?)\s*(?:deg|°|degree)/i.exec(notes);
-              const angle = degrees ? Number(degrees[1]) : 0;
+              const angle = degrees ? Number(degrees[1]) : w > 2 * h ? 90 : 0;
               const cw = angle === 90 || angle === -90 ? h : w;
               const ch = angle === 90 || angle === -90 ? w : h;
               const cx = usable[0] + cw / 2;
@@ -544,38 +547,16 @@
               cy = centerY + ch / 2 + 3;
             }
           }
-          const shelfLeft = usable[0] + (stripW > 0 ? stripW + 2 : 0);
-          let shelfX = shelfLeft;
-          let shelfY = usable[1];
-          let shelfH = 0;
           const shelf = (part) => {
             const [w, h] = sizeOf(part);
-            if (shelfX > shelfLeft && shelfX + w > usable[2]) {
-              shelfX = shelfLeft;
-              shelfY += shelfH + 2;
-              shelfH = 0;
-            }
-            if (shelfY + h > usable[3] + 1e-9 || shelfX + w > usable[2] + 1e-9) {
-              outside.push(part.ref);
-              return false;
-            }
-            const cx = shelfX + w / 2;
-            const cy = shelfY + h / 2;
-            const rect = rectAt(w, h, cx, cy);
-            if (hits(rect)) {
-              shelfX = shelfLeft;
-              shelfY += shelfH + 2;
-              shelfH = 0;
-              if (shelfY + h > usable[3] + 1e-9) {
-                outside.push(part.ref);
-                return false;
+            for (let y = usable[1]; y + h <= usable[3] + 1e-9; y += 0.5) {
+              for (let x = usable[0]; x + w <= usable[2] + 1e-9; x += 0.5) {
+                const rect = rectAt(w, h, x + w / 2, y + h / 2);
+                if (!hits(rect)) return placeAt(part, x + w / 2, y + h / 2, w, h, 0);
               }
-              return shelf(part);
             }
-            placeAt(part, shelfX + w / 2, shelfY + h / 2, w, h, 0);
-            shelfX += w + 2;
-            shelfH = Math.max(shelfH, h);
-            return true;
+            outside.push(part.ref);
+            return false;
           };
           const nearPassives = [];
           const nearTarget = new Map();
