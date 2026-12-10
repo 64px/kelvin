@@ -26,7 +26,7 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "render",
-        description: "Draws the board or a schematic sheet as a PNG. `focus` crops to a part, pad, net or symbol and highlights it; `violation` to a violation of the last check; `box` to an area. `marks` call out points, lines and boxes; `save` writes inside the project.",
+        description: "Draws the board or a schematic sheet as a PNG. `focus` crops to a part, pad, net or symbol and highlights it; `violation` to a violation of the last check; `box` to an area.",
         schema: render_schema,
     },
     ToolDef {
@@ -115,17 +115,10 @@ fn render_schema() -> Value {
             "sheet": { "type": "string", "description": "Page number." },
             "annotate": { "type": "array", "items": { "enum": ["refs", "nets", "drc", "ratsnest", "pads"] } },
             "size": { "type": "integer", "description": "Long side in px, at most 1000. Default 800." },
-            "marks": { "type": "array", "items": object(json!({
-                "at": { "type": "array", "items": { "type": "number" } },
-                "from": { "type": "array", "items": { "type": "number" } },
-                "to": { "type": "array", "items": { "type": "number" } },
-                "box": { "type": "array", "items": { "type": "number" } },
-                "label": { "type": "string" },
-                "color": { "enum": ["red", "orange", "yellow", "green", "cyan", "magenta"] },
-            }), &["label"]) },
-            "save": { "type": "string", "description": "Relative .png path in the project folder." },
-            "show": { "type": "boolean", "description": "Default true." },
-            "save_size": { "type": "integer", "description": "Saved long side, at most 2400. Default size." },
+            "marks": { "type": "array", "items": { "type": "object" }, "description": "{at|from,to|box, label, color?} in mm." },
+            "save": { "type": "string", "description": ".png path in the project." },
+            "show": { "type": "boolean" },
+            "save_size": { "type": "integer" },
         }),
         &[],
     )
