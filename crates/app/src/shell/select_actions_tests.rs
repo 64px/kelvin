@@ -73,21 +73,27 @@ fn reset_local_coordinates_keeps_one_origin_for_each_editor_at_the_snapped_point
 
 
 #[test]
-fn revert_asks_for_a_second_press_then_reloads_the_saved_project_and_any_other_command_cancels_it() {
+fn revert_never_discards_without_the_dialog_answer() {
+    use super::confirm::{self, Reply};
     let mut s = board_state();
     let origin = |s: &State| s.engine.as_ref().unwrap().design().board.as_ref().unwrap().1.design.grid_origin.x;
     s.run(Action::Revert);
     assert_eq!(s.ui.toasts.last().map(|t| t.title.as_str()), Some("Nothing to revert"));
+    assert!(!s.confirm.is_open(), "nothing to revert asks nothing");
     s.engine_call(kelvin_engine::core::Call { command: "board.set_origin".into(), args: serde_json::json!({ "type": "grid", "point": [4_000_000, 0] }) });
     assert_eq!(origin(&s), 4_000_000);
     s.run(Action::Revert);
-    assert!(s.revert_armed && origin(&s) == 4_000_000, "the first press only asks");
-    s.run(Action::ViewSchematic);
-    assert!(!s.revert_armed, "another command cancels the question");
-    s.run(Action::ViewBoard);
+    assert!(s.confirm.is_open(), "revert asks in a dialog");
+    assert_eq!(origin(&s), 4_000_000, "the dialog alone discards nothing");
+    s.ui.now += 10.0;
     s.run(Action::Revert);
+    assert_eq!(origin(&s), 4_000_000, "a second press after a pause discards nothing");
+    confirm::answer(&mut s, Reply::Cancel);
+    assert_eq!(origin(&s), 4_000_000, "cancel keeps the changes");
+    assert!(!s.confirm.is_open());
     s.run(Action::Revert);
-    assert_eq!(origin(&s), 0, "the second press reloads the file");
+    confirm::answer(&mut s, Reply::Ok);
+    assert_eq!(origin(&s), 0, "only the dialog answer reloads the file");
     assert_eq!(s.ui.view, View::Board, "the editor stays");
     assert!(!s.engine.as_ref().is_some_and(super::plot::unsaved), "nothing is unsaved after the reload");
     assert_eq!(s.ui.toasts.last().map(|t| t.title.as_str()), Some("Reverted"));

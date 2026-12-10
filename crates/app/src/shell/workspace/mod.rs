@@ -22,6 +22,7 @@ pub struct Workspace {
     pub bom: bom::Bom,
     pub circuit: Option<circuit::Clip>,
     pub written: Vec<PathBuf>,
+    last_disk_poll: f64,
 }
 
 #[derive(Default)]
@@ -377,7 +378,7 @@ fn ask_next(s: &mut State, quit: Box<dyn FnOnce(&mut State)>) {
     let active = s.workspace.active;
     if !s.workspace.tabs[active].asked {
         s.workspace.tabs[active].asked = true;
-        return s.before_leaving_the_project(move |s| ask_next(s, quit));
+        return s.before_quitting_the_tab(move |s| ask_next(s, quit));
     }
     let waiting = s.workspace.tabs.iter().position(|tab| !tab.asked && tab.parked.as_deref().is_some_and(State::unsaved_work));
     match waiting {
@@ -396,6 +397,7 @@ pub fn left(s: &mut State) {
     for tab in &mut s.workspace.tabs {
         let Some(parked) = tab.parked.as_deref_mut() else { continue };
         parked.finish_saving();
+        parked.write_view_settings();
         let keep = parked.unsaved_work() && !tab.asked;
         parked.close_autosave(keep);
         crate::project_manager::release(parked, keep);
@@ -406,6 +408,7 @@ pub fn poll(s: &mut State, now: f64) -> bool {
     measure(s);
     bom::refresh(s);
     let mut changed = split::follow(s) | split::build_model(s) | sync::poll(s, now) | shared::spread(s);
+    changed |= poll_disk(s, now);
     shared::announce(s);
     shared::ask_when_due(s);
     for tab in &mut s.workspace.tabs {
@@ -414,6 +417,19 @@ pub fn poll(s: &mut State, now: f64) -> bool {
         }
     }
     changed
+}
+
+fn poll_disk(s: &mut State, now: f64) -> bool {
+    if rune::is_headless() || !matches!(s.opening, Opening::Ready) || s.confirm.is_open() || s.away.is_some() || s.saving.is_some() {
+        return false;
+    }
+    if now - s.workspace.last_disk_poll < 2.0 {
+        return false;
+    }
+    s.workspace.last_disk_poll = now;
+    let Some(engine) = s.engine.as_ref() else { return false };
+    let files = engine.disk_changes();
+    !files.is_empty() && shared::external(s, &files)
 }
 
 pub fn run(s: &mut State, action: Action) {

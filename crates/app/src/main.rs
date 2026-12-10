@@ -44,6 +44,7 @@ mod test_ref;
 mod package_window_tests;
 #[cfg(all(test, windows))]
 mod interactive_bench;
+mod kelvin_json;
 mod simulator;
 mod start_wizard;
 mod support;

@@ -11,6 +11,7 @@ use kelvin_engine::settings::layer_ids::*;
 use kelvin_engine::settings::layer_settings_utils::VISIBILITY_LAYERS;
 use kelvin_render::pcb::{HighContrastMode, Opacities, ZoneDisplayMode};
 
+use super::super::State;
 use super::super::model::LayerRow;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -228,4 +229,35 @@ pub fn local_settings(engine: &mut Engine, appearance: &Appearance, layers: &[La
     local.set_board(&saved);
     let path = project.path.with_extension("kicad_prl");
     Ok(Some((path, local.clone())))
+}
+
+impl State {
+    pub(crate) fn write_view_settings(&mut self) {
+        if rune::is_headless() {
+            return;
+        }
+        if let Some(failure) = self.take_view_settings_failure() {
+            eprintln!("kelvin: the layer view could not be saved: {failure}");
+            self.toast("Layer view not saved", format!("{failure}. The view shows as it did when the project was opened."), false);
+        }
+    }
+
+    fn take_view_settings_failure(&mut self) -> Option<String> {
+        let engine = self.engine.as_mut()?;
+        let existed = engine.project.as_ref().is_some_and(|project| project.local_settings.is_some());
+        let file_name = engine.project.as_ref().map(|project| format!("{}.kicad_prl", project.name));
+        match local_settings(engine, &self.appearance, &self.doc.layers, i32::from(self.doc.active_layer.0)) {
+            Ok(Some((path, local))) => {
+                if !existed && file_name.as_deref().is_some_and(|name| local.board() == LocalSettings::new_default(name).board()) {
+                    if let Some(project) = engine.project.as_mut() {
+                        project.local_settings = None;
+                    }
+                    return None;
+                }
+                kelvin_engine::atomic_file::write(&path, local.write().as_bytes()).err().map(|error| format!("{}: {error}", path.display()))
+            }
+            Ok(None) => None,
+            Err(error) => Some(error),
+        }
+    }
 }
