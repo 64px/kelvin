@@ -94,6 +94,12 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 06:4x | A-2 5 | 95e7a6202 (merge 779c5b04f) | A8d, A8b (step 3 dropped); kicad-cli-check fix in ax/measure.rs (KiCad's printed values 0.1335 and 0.1021 mm); ten-tool list back under 6900 B (plugin tool's one-value scope property removed; the cli test failed on v02 before and passes after, seen by the orchestrator); agent-text pin 1b6940d7 (tools/list 4464 B). Deviation approved: place_footprint refuses a numbered reference the board already has |
 | 2026-12-10 06:5x | R-2 3 | 586b829a8 | R1-S1a: same input writes the same file (sonde, ecc83, pic twice with 1 and 4 threads identical); pair breaches end; tuned pair copper passes the gate or is taken back; roundtrip on routed outputs 40 identical. Package difference accepted by the orchestrator without Neon: no id-renaming pass, new ids from their copper through unused_id (checks board, written, pending and generator ids, so no collision) |
 
+## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
+
+| Run | Router | Result (completion % / median s / vias router:designer) |
+| --- | --- | --- |
+| Baseline, done 2026-12-10 06:5x (seat-router, PC shared, seconds indicative; records docs/release/router-bench-baseline.jsonl on int/R-2) | bc401fa48 | small: ecc83 100/0.3/0:0, sonde 95.8/5.2/1:3, pic 93.0/26.6/0:6. medium: mixer 90.8/57.8/0:29 (3 DRC errors added), interf 77.4/356/0:84, stickhub 78.9/178/27:87, cm5 74.5/563/58:444. large: onair 69.9/586/13:410, tinytapeout 59.1/901 (timeout)/8:405, kit_dev 72.6/92/26:253, royalblue 51.4/532/12:183, video failed at merge (fixed in R0b). xl: thor, vme no result in 3600 s. Partial: vme.byte0 11.1/59, vme.ddr4_24 0/90, thor.bga32 15.6/908 (timeout). Cancel: onair 13.0-23.6 s, cm5 3.4-5.4 s. Nudge: pic, stickhub change 100 % of unrelated copper. 0 overclaim, 0 existing copper changed, 0 new DRC errors except mixer; repeated runs not byte-identical (fixed by R1-S1a) |
+
 ## Daily gate passes
 
 | Date | v02 head | check | cheap gates |
