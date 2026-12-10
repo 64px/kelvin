@@ -26,7 +26,7 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "render",
-        description: "Draws the board or a schematic sheet as a PNG. `focus` crops to a part, pad, net or symbol and highlights it; `violation` to a violation of the last check; `box` to an area.",
+        description: "Draws the board or a schematic sheet as a PNG. `focus` crops to a part, pad, net or symbol and highlights it; `violation` to a violation of the last check; `box` to an area. `marks` call out points, lines and boxes; `save` writes the PNG inside the project folder.",
         schema: render_schema,
     },
     ToolDef {
@@ -115,6 +115,17 @@ fn render_schema() -> Value {
             "sheet": { "type": "string", "description": "Page number." },
             "annotate": { "type": "array", "items": { "enum": ["refs", "nets", "drc", "ratsnest", "pads"] } },
             "size": { "type": "integer", "description": "Long side in px, at most 1000. Default 800." },
+            "marks": { "type": "array", "description": "At most 24 callouts in mm: {at, label}, {from, to, label} or {box, label}, each with an optional color red, orange, yellow, green, cyan or magenta.", "items": object(json!({
+                "at": { "type": "array", "items": { "type": "number" }, "description": "[x, y] mm." },
+                "from": { "type": "array", "items": { "type": "number" }, "description": "[x, y] mm." },
+                "to": { "type": "array", "items": { "type": "number" }, "description": "[x, y] mm." },
+                "box": mm_box(),
+                "label": { "type": "string", "description": "At most 24 characters." },
+                "color": { "enum": ["red", "orange", "yellow", "green", "cyan", "magenta"] },
+            }), &["label"]) },
+            "save": { "type": "string", "description": "Relative .png path inside the project folder; the same picture is written there." },
+            "show": { "type": "boolean", "description": "Default true. False returns no image to the model." },
+            "save_size": { "type": "integer", "description": "Long side in px of the saved picture, at most 2400. Default size." },
         }),
         &[],
     )

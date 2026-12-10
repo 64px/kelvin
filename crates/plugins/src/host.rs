@@ -229,6 +229,18 @@ impl Host<'_> {
                 permissions.require(Permission::BoardRead, "kelvin.near")?;
                 facade::near(self.engine, parse(op, facade::lengths("kelvin.near", args)?)?)
             }
+            "measure" => {
+                permissions.require(Permission::BoardRead, "kelvin.measure")?;
+                facade::measure(self.engine, parse(op, args)?)
+            }
+            "measure_neck" => {
+                permissions.require(Permission::BoardRead, "kelvin.measure.neck")?;
+                facade::neck(self.engine, parse(op, args)?)
+            }
+            "measure_coverage" => {
+                permissions.require(Permission::BoardRead, "kelvin.measure.coverage")?;
+                facade::coverage(self.engine, parse(op, facade::lengths("kelvin.measure.coverage", args)?)?)
+            }
             "drc_local" => {
                 permissions.require(Permission::BoardRead, "kelvin.drc.local")?;
                 facade::drc_local(self.engine, parse(op, facade::lengths("kelvin.drc.local", args)?)?)

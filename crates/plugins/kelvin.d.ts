@@ -178,6 +178,20 @@ declare namespace kelvin {
     local(area: { box?: [number, number, number, number]; near?: Place; radius?: number; parts?: string[]; per_rule?: number }): { check: string; scope: string; revision: number; errors: number; warnings: number; not_checked?: string; took_ms: number; rules: { rule: string; severity: string; count: number; capped?: true; hint: string; violations: { n: number; x: number; y: number; items: string; detail: string }[] }[] };
   };
 
+  /**
+   * Edge-to-edge distance in mm between two things, as a DRC clearance would print it: a part, pad ("U1.3"),
+   * net, track or via id, a zone, "C2:courtyard", "outline", or a point [x, y] in mm. gap_mm is negative when
+   * they overlap; rule_mm is the clearance the DRC would apply on the layer of the closest pair (null on one
+   * net), margin_mm is gap minus rule, and from and to are the two nearest points in mm.
+   */
+  const measure: {
+    (a: Place, b: Place, options?: { layer?: string }): { gap_mm: number; layer: string | null; a: { id?: string; text: string }; b: { id?: string; text: string }; from: [number, number]; to: [number, number]; rule_mm: number | null; margin_mm: number | null; note?: string };
+    /** The narrowest track width of a net in mm, and the narrowest via annulus where it changes layer. zones: "not measured" when the net has a pour. */
+    neck(net: string, options?: { layer?: string }): { neck_mm: number; at: [number, number]; layer: string; item: { id: string; text: string }; vias: number; track_mm: { min: number; max: number }; length_mm: number; zones?: string };
+    /** The fraction of a box (mm) or of a zone outline covered by filled copper of a net on a layer. A stale fill says fill: "stale" instead of a number. */
+    coverage(options: { net?: string; layer: string; box?: [number, number, number, number]; zone?: string }): { coverage?: number; area_mm2?: number; covered_mm2?: number; islands?: number; largest_hole_mm2?: number; at_hole?: [number, number]; fill?: string; note?: string };
+  };
+
   /** Runs the whole ERC of the schematic. */
   function erc(options?: object): Report;
 

@@ -320,6 +320,19 @@
   };
   const drc = Object.freeze(Object.assign(report("drc"), { local: (options) => call("drc_local", options ?? {}) }));
 
+  const placeMm = (value) => {
+    if (!Array.isArray(value)) return value;
+    const nanometres = value.every((part) => Number.isInteger(part)) && value.some((part) => Math.abs(part) >= 2000);
+    return nanometres ? value.map((part) => part / 1e6) : value;
+  };
+  const measure = Object.freeze(Object.assign(
+    (a, b, options) => call("measure", { a: placeMm(a), b: placeMm(b), ...(options ?? {}) }),
+    {
+      neck: (net, options) => call("measure_neck", { net, ...(options ?? {}) }),
+      coverage: (options) => call("measure_coverage", options ?? {}),
+    },
+  ));
+
   const kelvin = Object.freeze({
     query,
     apply,
@@ -338,6 +351,7 @@
     properties,
     pads,
     drc,
+    measure,
     erc: report("erc"),
     board: Object.freeze({
       outline: () => call("outline"),
