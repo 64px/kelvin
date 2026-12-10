@@ -1568,7 +1568,10 @@ Produce PCB")),
         s.run(Action::V3dViewBottom);
     }),
     ("3d-turned", |s| turned_3d(s, &[])),
-    ("3d-appearance", |s| s.run(Action::View3d)),
+    ("3d-appearance", |s| {
+        s.run(Action::View3d);
+        s.viewer3d.presets_open = true;
+    }),
     ("3d-filled", |s| {
         s.run(Action::View3d);
         s.run(Action::V3dClassicLook);

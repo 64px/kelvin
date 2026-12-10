@@ -88,38 +88,99 @@ sim-model-editor-button	needs	ngspice
 sim-model-editor-embedded	needs	ngspice	
 sim-model-editor-ibis	needs	ngspice	
 sim-model-editor-library	needs	ngspice	
+simulator	design	sim-rc	
 simulator	needs	ngspice	
-simulator-ac	needs	ngspice	
-simulator-analysis	needs	ngspice	
-simulator-analysis-new	needs	ngspice	
-simulator-cursor-format	needs	ngspice	
-simulator-cursors	needs	ngspice	
-simulator-dark	needs	ngspice	
-simulator-dock	needs	ngspice	
-simulator-failed	needs	ngspice	
-simulator-fixed-scale	needs	ngspice	
-simulator-focus	needs	ngspice	
-simulator-format	needs	ngspice	
-simulator-measure	needs	ngspice	
-simulator-missing	needs	ngspice	
-simulator-op	needs	ngspice	
-simulator-op-pins	needs	ngspice	
-simulator-op-zoom	needs	ngspice	
-simulator-power	needs	ngspice	
-simulator-probe	needs	ngspice	
+simulator-run	design	sim-rc	
 simulator-run	needs	ngspice	
-simulator-signal-menu	needs	ngspice	
+simulator-run	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-dock	design	sim-rc	
+simulator-dock	needs	ngspice	
+simulator-dock	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-op	design	sim-rc	
+simulator-op	needs	ngspice	
+simulator-op	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-op-zoom	design	sim-rc	
+simulator-op-zoom	needs	ngspice	
+simulator-op-zoom	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-op-pins	design	sim-rc	
+simulator-op-pins	needs	ngspice	
+simulator-op-pins	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-tabs	design	sim-rc	
 simulator-tabs	needs	ngspice	
-simulator-tran	needs	ngspice	
+simulator-tabs	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-cursors	design	sim-rc	
+simulator-cursors	needs	ngspice	
+simulator-cursors	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-probe	design	sim-rc	
+simulator-probe	needs	ngspice	
+simulator-probe	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-tune	design	sim-rc	
 simulator-tune	needs	ngspice	
+simulator-tune	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-tune-multi	design	sim-rc	
 simulator-tune-multi	needs	ngspice	
+simulator-tune-multi	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-tune-wide	design	sim-rc	
 simulator-tune-wide	needs	ngspice	
-simulator-user-signal	needs	ngspice	
-simulator-user-signal-complete	needs	ngspice	
-simulator-user-signal-edit	needs	ngspice	
-simulator-user-signal-help	needs	ngspice	
+simulator-tune-wide	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-tran	design	sim-rc	
+simulator-tran	needs	ngspice	
+simulator-tran	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-tran	shows	Transient Analysis	
+simulator-power	design	sim-rc	
+simulator-power	needs	ngspice	
+simulator-power	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-ac	design	sim-rc	
+simulator-ac	needs	ngspice	
+simulator-failed	design	sim-rc	
+simulator-failed	needs	ngspice	
+simulator-dark	design	sim-rc	
+simulator-dark	needs	ngspice	
+simulator-dark	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-dark	extra	dark	
+simulator-missing	design	sim-rc	
+simulator-focus	design	sim-rc	
+simulator-focus	needs	ngspice	
+simulator-focus	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-measure	design	sim-rc	
+simulator-measure	needs	ngspice	
+simulator-measure	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-cursor-format	design	sim-rc	
+simulator-cursor-format	needs	ngspice	
+simulator-cursor-format	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-analysis	design	sim-rc	
+simulator-analysis	needs	ngspice	
+simulator-analysis	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-analysis-new	design	sim-rc	
+simulator-analysis-new	needs	ngspice	
+simulator-analysis-new	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-fixed-scale	design	sim-rc	
+simulator-fixed-scale	needs	ngspice	
+simulator-fixed-scale	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-wheel	design	sim-rc	
 simulator-wheel	needs	ngspice	
+simulator-wheel	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-zoom	design	sim-rc	
 simulator-zoom	needs	ngspice	
+simulator-zoom	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-signal-menu	design	sim-rc	
+simulator-signal-menu	needs	ngspice	
+simulator-signal-menu	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-format	design	sim-rc	
+simulator-format	needs	ngspice	
+simulator-format	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-user-signal	design	sim-rc	
+simulator-user-signal	needs	ngspice	
+simulator-user-signal	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-user-signal-help	design	sim-rc	
+simulator-user-signal-help	needs	ngspice	
+simulator-user-signal-help	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-user-signal-edit	design	sim-rc	
+simulator-user-signal-edit	needs	ngspice	
+simulator-user-signal-edit	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-user-signal-complete	design	sim-rc	
+simulator-user-signal-complete	needs	ngspice	
+simulator-user-signal-complete	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
 3d	needs	models	
 3d-aa-2x	needs	models	
 3d-aa-8x	needs	models	
@@ -167,6 +228,10 @@ parts-imported-3d	needs	models
 place-footprint-chooser-3d	needs	models	
 workspace-split-model	needs	models	
 workspace-split-model-selected	needs	models	
+3d-appearance	alias	3d-appearance-presets	the appearance panel open with its presets expanded, staged the same way
+3d-raytraced	absent	3D models not found	
+3d-classic	absent	3D models not found	
+3d-raytraced-top	absent	3D models not found	
 welcome	grade	skip onboarding	
 welcome-dark	grade	skip onboarding	
 welcome-first-run	grade	skip onboarding	
