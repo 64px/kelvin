@@ -115,6 +115,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 11:1x | S-2 4 | 201c1d1cf | S3d (lead fixes: a failed fab run could delete files it did not write; batches and nested calls cut by the 5 s limit; a stopped DRC kept as the result; single-threaded DRC under plugins), S4c follow-up (S4c complete), schematic bad container or delete id refused, flaky stepped-run test fixed (race in the test, 0 of 20), route_report no_layer test fixed, plugins scratch removed at exit. Orchestrator after the merge: two empty hints in plugins run.rs filled, autosave.rs file budget 10 to 8; all cheap gates 0, agent-text ok. Open: zone.fill, plot and bundle jobs and the router have no Cancel from a plugin; engine and app test_ref scratch not cleaned |
 | 2026-12-10 12:1x | T-C 6 | aac388f8d | T4b: the Selection Filter is a panel at the foot of the right dock, open state per editor, the canvas overlay gone (lead fixes: Alt+F on a hidden dock collapsed the panel; the collapsed line disagreed with All items). Adds 16 B to State (28,944, over the 28,864 limit with W3A's growth; W boxes in batch 4) |
 | 2026-12-10 12:2x | S-2 5 | 28099006a | S4d: stale autoplace refused, placement list validated, net classes follow the project, fab preflight zones, graphics and silk, thickness tolerance. Lead fix: the autoplace result skipped the app's edit path (no redraw, no auto-fill, no plugin lock), now through engine_apply. Ruling: preflight silk rows keep skipping footprint silkscreen graphics (package text; KiCad stock footprints use 0.12 mm lines, under JLCPCB's 0.15, so adding them would fail most boards). Fab bundle gate not run (EXECUTION section 4: the release gate) |
+| 2026-12-10 13:0x | W 4 | 3833201b1 | W3B (Checks tab in the dock; lead fixes: the panel read the dock height and then a stale window width as its width; the list message painted over coordinates), W3D (readout rail), the five full-suite failures (dock layouts boxed, State 28,848 B with T4b; the first picture now covers the canvas between the docks, a real fault since W3A; drag tests sized). Whole kelvin-app target 1059 passed 0 failed. Mac-layout renders judged (W-batch4): Cmd K, no Menu button, no stand-in box, Checks once, list beside a detail pane. Note: at 960 px the empty properties dock takes over a quarter of the width. Orchestrator after the merge: panic_in_undo cfg aligned (dead-pub 0, perf tests build) |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -167,8 +168,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | W1D | W | Ember | M | 2 | merged | W 2 | done/W1D.md |
 | W3A | W | Ember | L | 2 | merged | W 3 | done/W3A.md |
 | W1C | W | Ember | M | 3 | merged | W 3 | done/W1C.md |
-| W3B | W | Ember | L | 3 | todo | | |
-| W3D | W | Ember | M | 3 | todo | | |
+| W3B | W | Ember | L | 3 | merged | W 4 | done/W3B.md |
+| W3D | W | Ember | M | 3 | merged | W 4 | done/W3D.md |
 | W5A | W | Sonnet | L | 3 | todo | | |
 | W4A | W | Ember | L | 4 | todo | | |
 | W5B | W | Ember | M | 4 | todo | | |
