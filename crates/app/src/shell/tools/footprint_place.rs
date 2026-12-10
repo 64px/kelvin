@@ -86,7 +86,6 @@ pub fn scene(s: &mut State, state: &str) {
     }
     if state == "follow" {
         let [x, y] = s.canvases[super::super::BOARD].center;
-        s.canvases[super::super::BOARD].points_per_nm *= 4.0;
         s.ui.pointer = Some(screen(s, V2::new(x as i32, y as i32)));
         super::super::chooser::pick(s, None);
     }

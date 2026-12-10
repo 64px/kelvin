@@ -1015,7 +1015,6 @@ pub mod scenes {
 
     pub fn context_table_cell(s: &mut State) {
         s.set_view(super::super::View::Schematic);
-        s.canvases[super::super::SHEET].points_per_nm = 0.01;
         let document = s.engine.as_ref().map(|engine| {
             let schematic = engine.design().schematic();
             schematic.screens[schematic.hierarchy[0].screen].file.file_name().unwrap_or_default().to_string_lossy().into_owned()
@@ -1034,6 +1033,7 @@ pub mod scenes {
         if let Some((columns, ids)) = table {
             s.set_selection([ids[0], ids[1], ids[columns], ids[columns + 1]].into_iter().collect());
         }
+        s.probe_to(kelvin_engine::geom::V2::new(200_000, 200_000), kelvin_engine::geom::V2::new(1_400_000, 600_000), false);
         super::menu::open(s, [720.0, 60.0]);
     }
 
@@ -1120,6 +1120,10 @@ pub mod scenes {
 
     pub fn tune_menu(s: &mut State) {
         super::super::tools::tune_scene(s, "hover");
+        let canvas = &mut s.canvases[super::super::BOARD];
+        if canvas.points_per_nm > 14.0 / 1_000_000.0 {
+            canvas.points_per_nm = 14.0 / 1_000_000.0;
+        }
         super::menu::open(s, [720.0, 420.0]);
     }
 

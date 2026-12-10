@@ -1165,7 +1165,7 @@ pub fn scene_drag_collision(s: &mut State) {
     let Some(stub) = Kiid::parse("3b4eed65-c7c5-4efe-babc-151ad52f99ad") else { return };
     s.set_selection([stub].into_iter().collect());
     s.canvases[SHEET].set_viewport([1440.0, 900.0]);
-    s.canvases[SHEET].fit(V2::new(1_400_000, 1_100_000), V2::new(1_900_000, 1_400_000), Default::default());
+    s.canvases[SHEET].fit(V2::new(1_100_000, 900_000), V2::new(2_100_000, 1_700_000), Default::default());
     let start = screen(s, V2::new(1_524_000, 1_244_600));
     let end = screen(s, V2::new(1_689_100, 1_244_600));
     s.ui.pointer = Some(start);

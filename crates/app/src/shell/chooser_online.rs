@@ -431,9 +431,18 @@ pub fn scene(s: &mut State, text: &str, footprints: bool, run: bool) {
     }
     chooser::search_again(s);
     if run {
+        unsafe { std::env::set_var("KELVIN_PARTS_CACHE", parts_cache()) };
         activate(s, 0);
         while s.parts_job.is_some() {
             s.take_part();
         }
+    }
+}
+
+fn parts_cache() -> std::path::PathBuf {
+    if cfg!(debug_assertions) {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../xtask/fixtures/parts-cache")
+    } else {
+        std::path::PathBuf::from("xtask/fixtures/parts-cache")
     }
 }

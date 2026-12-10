@@ -134,23 +134,43 @@ Produce PCB")),
     ("symbol-point-editor", tools::symbol_point_edit_scene),
     ("sheet-resize-editor", tools::hierarchical_sheet_point_edit_scene),
     ("plugins-menu", |s| {
-        s.refresh_plugins();
-        s.ui.palette_open = true;
-        s.ui.query = TextEdit::new("/Nudge");
+        s.set_view(View::Board);
+        let entry = |index: usize, name: &str| plugin_runner::Entry { index, name: name.to_owned(), category: String::new(), class_name: String::new(), description: String::new(), path: name.to_owned(), show_toolbar_button: true };
+        s.plugins.entries = vec![entry(0, "Round Tracks"), entry(1, "Nudge R1")];
+        palette::menu::toggle_bar(s, None);
+        if let Some(menu) = s.palette.menu.as_mut() {
+            let tools = menu.rows.iter().position(|row| matches!(row, palette::menu::Row::Submenu { title, .. } if *title == "Tools"));
+            menu.open = tools;
+            if let Some(tools) = tools
+                && let Some(palette::menu::Row::Submenu { rows, .. }) = menu.rows.get(tools)
+            {
+                menu.open_sub = rows.iter().position(|row| matches!(row, palette::menu::Row::Submenu { title, .. } if *title == "External Plugins"));
+            }
+        }
     }),
     ("plugins-toolbar", |s| {
         s.set_view(View::Board);
+        s.ui.pcbnew.action_plugins = serde_json::json!([]);
         let entry = |index: usize, name: &str| plugin_runner::Entry { index, name: name.to_owned(), category: String::new(), class_name: String::new(), description: String::new(), path: name.to_owned(), show_toolbar_button: true };
         s.plugins.entries = vec![entry(0, "Round Tracks"), entry(1, "Nudge R1")];
         let file = std::env::temp_dir().join("kelvin-plugin-scene-icon.png");
         let picture = image::RgbaImage::from_fn(24, 24, |x, y| if (x / 6 + y / 6) % 2 == 0 { image::Rgba([232, 120, 90, 255]) } else { image::Rgba([90, 140, 232, 255]) });
         if picture.save(&file).is_ok() {
-            s.plugins.set_icons(vec![("Nudge R1".to_owned(), file)]);
+            s.plugins.set_icons(vec![("Round Tracks".to_owned(), file.clone()), ("Nudge R1".to_owned(), file)]);
         }
     }),
     ("plugins-run", |s| {
-        s.refresh_plugins();
+        s.set_view(View::Board);
+        s.ui.pcbnew.action_plugins = serde_json::json!([]);
+        let entry = |index: usize, name: &str| plugin_runner::Entry { index, name: name.to_owned(), category: String::new(), class_name: String::new(), description: String::new(), path: name.to_owned(), show_toolbar_button: true };
+        s.plugins.entries = vec![entry(0, "Round Tracks"), entry(1, "Nudge R1")];
         s.run_plugin(0);
+        for _ in 0..600 {
+            if s.take_plugin_run() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
     }),
     ("control-states", |s| s.ui.control_states = true),
     ("palette-empty", |s| s.ui.palette_open = true),
@@ -165,10 +185,10 @@ Produce PCB")),
     ("grid-menu", |s| palette::menu::open_grid_menu(s, [40.0, 1040.0])),
     ("chooser-header", |s| chooser::scene(s, "resistor", false)),
     ("parts-offer", |s| chooser_online::scene(s, "C25804", false, false)),
-    ("parts-imported", |s| chooser_online::scene(s, "C25804", false, true)),
-    ("parts-imported-footprint", |s| chooser_online::scene(s, "C165948", true, true)),
+    ("parts-imported", |s| chooser_online::scene(s, "C900001", false, true)),
+    ("parts-imported-footprint", |s| chooser_online::scene(s, "C900002", true, true)),
     ("parts-imported-3d", |s| {
-        chooser_online::scene(s, "C165948", true, true);
+        chooser_online::scene(s, "C900002", true, true);
         chooser::show_3d(s, true);
     }),
     ("parts-waiting", chooser_online::waiting_scene),
@@ -183,7 +203,7 @@ Produce PCB")),
         s.show_appearance_of_app(crate::theme::Appearance::Cold);
     }),
     ("parts-imported-dark", |s| {
-        chooser_online::scene(s, "C20917", false, true);
+        chooser_online::scene(s, "C900001", false, true);
         s.show_appearance_of_app(crate::theme::Appearance::Cold);
     }),
     ("chooser-columns", |s| {
@@ -207,7 +227,13 @@ Produce PCB")),
     ("pick-tool-done", |s| pick_scene(s, true)),
     ("create-array-error", |s| dialog_scene(s, Action::CreateArray, &[("nx", "five")], &[])),
     ("dogbone-corners", |s| dialog_scene(s, Action::Command("pcbnew.InteractiveEdit.dogboneCorners"), &[("radius", "0.4")], &[])),
-    ("dogbone-corners-no-slots", |s| dialog_scene(s, Action::Command("pcbnew.InteractiveEdit.dogboneCorners"), &[], &["add_slots"])),
+    ("dogbone-corners-no-slots", |s| {
+        dialog_scene(s, Action::Command("pcbnew.InteractiveEdit.dogboneCorners"), &[], &[]);
+        if let Some(form) = s.palette.form.as_mut() {
+            form.toggle("add_slots", false);
+        }
+        palette::form::check(s);
+    }),
     ("edit-text-graphics", |s| dialog_scene(s, Action::EditTextAndGraphics, &[("filter_reference", "U*"), ("text_height", "1.2")], &["selected_only"])),
     ("edit-text-graphics-defaults", |s| dialog_scene(s, Action::EditTextAndGraphics, &[], &["action"])),
     ("delete-items", |s| dialog_scene(s, Action::DeleteItems, &[], &["graphics", "layer_scope"])),
@@ -773,21 +799,24 @@ Produce PCB")),
     }),
     ("reference-image-carry", |s| {
         s.ui.view = View::Board;
+        let file = crate::test_ref::corpus("kicad/qa/tests/cli/resources/square_base.png");
         tools::draw_action(s, Action::DrawReferenceImage);
         if let Some(form) = s.palette.form.as_mut() {
-            form.fill("file", crate::test_ref::corpus("kicad/qa/tests/cli/resources/square_base.png"));
+            form.fill("file", file);
         }
         palette::form::check(s);
         palette::form::apply(s);
         tools::moved(s, [720.0, 420.0], &mut Tx::default());
+        let png = std::fs::read(file).expect("the reference image is read");
+        set_last_image_scale(s, image_scale_60mm(&png));
     }),
     ("reference-image-point-editor", |s| {
         s.set_view(View::Board);
-        s.engine_call(kelvin_engine::core::Call { command: "board.add_reference_image".into(), args: serde_json::json!({ "layer": "F.Fab", "at": [93_000_000, 52_000_000], "file": crate::test_ref::corpus("kicad/qa/tests/cli/resources/square_base.png") }) });
+        let file = crate::test_ref::corpus("kicad/qa/tests/cli/resources/square_base.png");
+        s.engine_call(kelvin_engine::core::Call { command: "board.add_reference_image".into(), args: serde_json::json!({ "layer": "F.Fab", "at": [93_000_000, 52_000_000], "file": file }) });
         let image = s.last_added.first().copied();
-        if let Some(id) = image {
-            s.engine_call(kelvin_engine::core::Call { command: "image.edit".into(), args: serde_json::json!({ "ids": [id.to_string()], "scale": 0.25 }) });
-        }
+        let png = std::fs::read(file).expect("the reference image is read");
+        set_last_image_scale(s, image_scale_60mm(&png));
         s.set_selection(image.into_iter().collect());
     }),
     ("paste-image-carry", |s| {
@@ -796,6 +825,7 @@ Produce PCB")),
         s.ui.pointer = Some([720.0, 420.0]);
         s.paste_content("", Some(kelvin_engine::sch::items::base64_encode(&png)));
         tools::moved(s, [720.0, 420.0], &mut Tx::default());
+        set_last_image_scale(s, image_scale_60mm(&png));
     }),
     ("table-cells-selected", tools::table_cells_scene),
     ("table-cell-point-editor", tools::table_cell_point_editor_scene),
@@ -1260,16 +1290,21 @@ Produce PCB")),
         }
     }),
     ("pad-backdrill", |s| {
-        inspector::scene(s, "pad", false);
+        s.set_view(View::Board);
+        let pad = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| board.footprints.iter().flat_map(|footprint| footprint.pads.iter()).find(|pad| pad.attribute == kelvin_engine::pcb::pad::PadAttrib::Pth && pad.padstack.drill.shape != kelvin_engine::pcb::padstack::DrillShape::Oblong).map(|pad| pad.uuid));
+        s.set_selection(pad.into_iter().collect());
         s.item_action(model::ItemAction::PadProperties);
         if let Some(form) = s.palette.form.as_mut() {
+            let changed = form.dialog.map(|dialog| dialog.changed);
             form.choose("backdrill", "both");
+            changed.map(|changed| changed(form, "backdrill"));
             form.fill("top_backdrill_size", "1.4");
             form.fill("bottom_backdrill_size", "1.3");
             form.choose("top_post_machining", "counterbore");
             form.fill("top_post_machining_size", "1.8");
             form.fill("top_post_machining_depth", "0.3");
         }
+        palette::form::check(s);
     }),
     ("pad-padstack", |s| {
         inspector::scene(s, "pad", false);
@@ -1529,12 +1564,19 @@ Produce PCB")),
     ("sheet-pin-form", |s| tools::sheet_pin_scene(s, true, "")),
     ("sheet-sync", sheet_sync::scene),
     ("sheet-sync-placing", tools::sheet_pin_template_scene),
-    ("sheet-pin-selected", |s| sheets::scene_inside(s, false)),
+    ("sheet-pin-selected", |s| {
+        sheets::scene_inside(s, false);
+        s.probe_to(V2::ZERO, V2::new(600_000, 600_000), false);
+    }),
     ("sheet-pin-font-list", |s| {
         sheets::scene_inside(s, false);
         s.begin_edit("Font", &mut rune::Tx::default());
+        s.probe_to(V2::ZERO, V2::new(600_000, 600_000), false);
     }),
-    ("table-cell-selected", |s| sheets::scene_inside(s, true)),
+    ("table-cell-selected", |s| {
+        sheets::scene_inside(s, true);
+        s.probe_to(V2::new(350_000, 650_000), V2::new(1_250_000, 1_350_000), false);
+    }),
     ("sch-table-properties", |s| {
         sheets::scene_inside(s, true);
         s.item_action(model::ItemAction::TableProperties);
@@ -1765,7 +1807,12 @@ Produce PCB")),
             s.show_only_gerber_file(file);
         }
     }),
-    ("gerber-moved", |s| s.run(Action::GerbMoveUp)),
+    ("gerber-moved", |s| {
+        if let Some(slot) = s.gerbview.roles().iter().find(|(_, role)| role.name == "F.Cu").map(|(slot, _)| *slot) {
+            s.activate_gerber_slot(slot);
+        }
+        s.run(Action::GerbMoveUp);
+    }),
     ("gerber-collapsed", |s| s.ui.layers_open = false),
     ("gerber-measure", gerbview::measure_across),
     ("gerber-export", |s| s.run(Action::GerbExportToPcbnew)),
@@ -1833,11 +1880,35 @@ Produce PCB")),
         s.run(Action::Palette);
         s.ui.query = TextEdit::new(">sketch");
     }),
-    ("gerber-page-limits", |s| s.run(Action::GerbPageLimits)),
-    ("gerber-page-sheet", |s| s.run(Action::GerbBorderTitleBlock)),
+    ("gerber-page-limits", |s| {
+        if s.gerbview_checked(Action::GerbBorderTitleBlock) == Some(true) {
+            s.run(Action::GerbBorderTitleBlock);
+        }
+        if s.gerbview_checked(Action::GerbPageLimits) != Some(true) {
+            s.run(Action::GerbPageLimits);
+        }
+        let page = kelvin_engine::drawing_sheet::PageInfo::standard(s.gerbview.page_size, false);
+        let corner = V2::new((page.width_mils * 25_400.0) as i32, (page.height_mils * 25_400.0) as i32);
+        let insets = s.panel_insets(View::Gerber);
+        s.canvases[GERBER].fit(V2::ZERO, corner, insets);
+    }),
+    ("gerber-page-sheet", |s| {
+        if s.gerbview_checked(Action::GerbBorderTitleBlock) != Some(true) {
+            s.run(Action::GerbBorderTitleBlock);
+        }
+        if s.gerbview_checked(Action::GerbPageLimits) == Some(true) {
+            s.run(Action::GerbPageLimits);
+        }
+        s.run(Action::GerbZoomPage);
+    }),
     ("gerber-page-both", |s| {
-        s.run(Action::GerbBorderTitleBlock);
-        s.run(Action::GerbPageLimits);
+        if s.gerbview_checked(Action::GerbBorderTitleBlock) != Some(true) {
+            s.run(Action::GerbBorderTitleBlock);
+        }
+        if s.gerbview_checked(Action::GerbPageLimits) != Some(true) {
+            s.run(Action::GerbPageLimits);
+        }
+        s.run(Action::GerbZoomPage);
     }),
     ("gerber-page-zoom", |s| {
         s.run(Action::GerbBorderTitleBlock);
@@ -2165,16 +2236,6 @@ Produce PCB")),
     ("rule-editor-overlay-mask-expansion", |s| crate::setup::rule_editor::scenes::new_numeric(s, "SoldermaskExpansion")),
     ("rule-editor-overlay-paste-expansion", |s| crate::setup::rule_editor::scenes::new_numeric(s, "SolderpasteExpansion")),
     ("rule-editor-overlay-via-count", |s| crate::setup::rule_editor::scenes::new_numeric(s, "MaximumViaCount")),
-    ("rule-editor-new-width", crate::setup::rule_editor::scenes::new_width),
-    ("rule-editor-new-diff-pair", crate::setup::rule_editor::scenes::new_diff_pair),
-    ("rule-editor-new-via-style", crate::setup::rule_editor::scenes::new_via_style),
-    ("rule-editor-new-length", crate::setup::rule_editor::scenes::new_length),
-    ("rule-editor-new-matched-length", crate::setup::rule_editor::scenes::new_matched_length),
-    ("rule-editor-new-orientation", crate::setup::rule_editor::scenes::new_orientation),
-    ("rule-editor-new-permitted-layers", crate::setup::rule_editor::scenes::new_permitted_layers),
-    ("rule-editor-new-vias-under-smd", crate::setup::rule_editor::scenes::new_vias_under_smd),
-    ("rule-editor-new-text-height", crate::setup::rule_editor::scenes::new_text_height),
-    ("rule-editor-new-spoke-count", crate::setup::rule_editor::scenes::new_spoke_count),
     ("rule-editor-new-custom", crate::setup::rule_editor::scenes::new_custom),
     ("rule-editor-menu", crate::setup::rule_editor::scenes::menu),
     ("vcs-changes", crate::vcs::scenes::changes),

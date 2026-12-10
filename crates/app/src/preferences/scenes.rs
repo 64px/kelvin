@@ -61,9 +61,9 @@ pub fn symbol_editing(s: &mut State) {
 }
 
 pub fn invalid(s: &mut State) {
-    page(s, 0);
-    s.preferences.as_mut().expect("open").edits[6][15] = TextEdit::new("wide");
-    s.preferences_edited(6, 15);
+    page(s, 1);
+    s.preferences.as_mut().expect("open").edits[1][5] = TextEdit::new("wide");
+    s.preferences_edited(1, 5);
 }
 
 pub fn pcb_display(s: &mut State) {
@@ -114,7 +114,7 @@ pub fn viewer3d_lights(s: &mut State) {
 
 pub fn viewer3d_swatch(s: &mut State) {
     page(s, 15);
-    s.press_preference_swatch(14, 5);
+    s.press_preference_swatch(15, 5);
 }
 
 pub fn search(s: &mut State) {
