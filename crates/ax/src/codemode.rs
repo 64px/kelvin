@@ -314,6 +314,8 @@ pub fn agent_name() -> String {
     std::env::var("KELVIN_AGENT_NAME").unwrap_or_else(|_| "Agent".to_owned())
 }
 
+const REPORTING: std::time::Duration = std::time::Duration::from_secs(15);
+
 pub fn execute(plugins: &mut Plugins, engine: Option<&mut Engine>, args: Value, level: Level) -> Result<Reply, String> {
     let (args, out): (ExecuteArgs, Out) = parse("execute", args)?;
     let callable = callable(plugins.refresh(project_folder(engine.as_deref())));
@@ -323,6 +325,9 @@ pub fn execute(plugins: &mut Plugins, engine: Option<&mut Engine>, args: Value, 
     script.callable = callable;
     script.external = true;
     script.limits = Limits::agent();
+    if let Some(left) = engine.run_job().time_left() {
+        script.limits.wall = left + REPORTING;
+    }
     let ran = kelvin_plugins::run(engine, script, if args.preview { Mode::Preview } else { Mode::Apply });
     let images = ran.outputs.picture.iter().filter(|_| ran.outputs.asked_to_show).cloned().collect();
     answer(&ran, args.preview, engine.run_changes(), out).map(|text| Reply { text, images })
