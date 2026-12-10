@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 use crate::geom::V2;
 use crate::pcb::track::BoardTrack;
 
+use super::pcb_item::BoardItem;
 use super::pcb_tests::{FOOTPRINT, board, call, footprint};
 use super::*;
 

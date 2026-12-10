@@ -62,10 +62,14 @@ S3a, the document each host operation can return:
 
 ## Open
 
-02:29: win-pc went offline (ssh, ping, tailscale). Told the orchestrator. Batch 1 runs by itself when it answers; the breaks follow as a second seat call (`git checkout` breaks, see the S3a, S4a tests). Lanes in flight (S3c, S3d, S4c) cannot run until then and may need sending back.
+02:29 to 02:34: win-pc dropped off the network; it is back. seat-eng is the seat, the Mac seat is overflow after 10 busy minutes.
 
-Batch 1 first run (02:22): engine 24 passed; the v02 merge missed `ArgKind::Length` in `plugins/src/reference.rs` (fixed). Rerun queued as two seat calls: tests, scenes and checks first, then the breaks.
-S3c sent back once (ended its turn waiting for the seat). Its `visible` half drops to KiCad parity.
+Batch 1 second run (02:35): engine 24 passed, ax 1 passed, plugins 121 of 122, app 73 of 74; 13 of 15 breaks proven. Fixed in `9ba52bd74`, re-running (02:5x):
+- my own plugin test read `.removed` where the preview answers `.diff.removed`, so the item and preview breaks proved nothing;
+- DLG-12 step 5 is restored: the click proof showed a click beside a modeless dialog leaves it open and the focus empty, so the canvas keys are reachable. My earlier removal was wrong;
+- the Zone Manager test that expected Cancel to undo another actor's edit is removed (DLG-04 calls that behaviour the bug);
+- files the batch grew past their allowance are split; the Embedded Files error wraps; unused `send_soon` is gone.
+For the orchestrator: `shell/mod.rs`, `keymap.rs`, `tools/draw.rs` are over their file-size allowance on v02 itself.
 
 S3b in batch 2:
 - `nng.rs` Windows `read_exact_deadline` waits for a whole 16 KiB chunk in a pipe with a 4096-byte buffer, and loops to the deadline when the peer is gone (`PeekNamedPipe` fails). Add a test that sends a body in small writes; read what is available and return the peek error.
