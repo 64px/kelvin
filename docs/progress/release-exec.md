@@ -55,7 +55,9 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | Lead | Wake when in v02 |
 | --- | --- |
 | O-L | W3A (W1A and U0f are in): starts O2a |
-| A-1 | A3c, A3d, A8c (A9a); A7b (A9b); A6b, A6c, A6f, A7a (A9d) |
+| A-1 | A3c, A3d (in), A8c (A9a); A7b (A9b); A6b, A6c, A6f, A7a (A9d) |
+| R-1 | S3d (S3a is in): starts R0e; then R0c after R0e and W3A |
+| T-C | O3a: T2b (also W1B), T3d, T4a (also O2a); W3A: T4b; W3B and W3C: C3, then C2, C4, C5, C6 |
 
 ## Batches merged into v02
 
