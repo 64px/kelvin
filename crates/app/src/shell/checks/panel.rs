@@ -10,7 +10,7 @@ use super::super::frame::Frame;
 use super::super::keymap::Action;
 use super::super::model::{Place, Severity, Violation, length};
 use super::super::{List, SCH_IU_NM, State, icons};
-use crate::theme::{Colors, motion, radius, space, step, text as ty};
+use crate::theme::{Colors, motion, radius, space, step, stroke, text as ty};
 
 const DETAIL_DEFAULT: f32 = 340.0;
 const DETAIL_MIN: f32 = 280.0;
@@ -315,7 +315,7 @@ pub fn overlay(s: &State) -> Option<El> {
             .key(key.to_owned())
     };
     menu = menu
-        .child(el().h(step::HAIRLINE).fill(c.rule).my(step::S1))
+        .child(el().h(stroke::HAIRLINE).fill(c.rule).my(step::S1))
         .child(action("checks-more-save", "Save report", CheckPick::Save, &k))
         .child(action("checks-more-delete-all", "Delete all markers", CheckPick::DeleteAll(false), &k));
     if s.checks.problem.as_ref().is_some_and(|problem| problem.rules) {
@@ -378,7 +378,7 @@ fn ignored_row(s: &State, index: usize, c: &Colors) -> El {
         .label(title.clone())
         .on_secondary_press(move |s: &mut State, at, _| super::edit::ignored_menu(s, index, [at.x, at.y]))
         .help("Right-click to change the severity of this test")
-        .child(el().size(step::S2H, step::S2H).center().child(el().size(6.0, step::RING).radius(radius::FULL).fill(c.ink_muted)))
+        .child(el().size(step::S2H, step::S2H).center().child(el().size(6.0, 1.5).radius(radius::FULL).fill(c.ink_muted)))
         .child(text(title).font(ty::LABEL).color(c.ink_muted).truncate().shrink())
 }
 
@@ -805,7 +805,7 @@ fn detail_splitter(s: &State, dock_w: f32) -> El {
             }
             s.checks.detail_w = clamp(d.data - d.dx);
         })
-        .child(el().w(step::HAIRLINE).grow(1.0).fill(c.rule))
+        .child(el().w(stroke::HAIRLINE).grow(1.0).fill(c.rule))
 }
 
 pub fn dock_body(s: &State) -> El {
