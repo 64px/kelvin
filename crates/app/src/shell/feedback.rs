@@ -42,6 +42,7 @@ pub enum Surface {
     Hint,
 }
 
+#[cfg(test)]
 pub(crate) const ROUTES: &[(&str, Surface)] = &[
     ("CanvasEdit", Surface::Nowhere),
     ("HiddenEdit", Surface::ToastOnce),
@@ -222,6 +223,7 @@ impl State {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn inline_note<'a>(s: &'a State, near: &str) -> Option<&'a str> {
     s.ui.feedback.inline.as_ref().filter(|(key, _)| key == near).map(|(_, note)| note.as_str())
 }
@@ -347,7 +349,7 @@ mod tests {
         let count = |pill: bool, sentence: bool, s: &State| -> usize {
             (!s.ui.toasts.is_empty()) as usize + caption_override(s).is_some() as usize + pill as usize + sentence as usize
         };
-        let mut case = |rt: &mut rune::Runtime<State>, name: &str| {
+        let case = |rt: &mut rune::Runtime<State>, name: &str| {
             frames(rt, 3);
             let mut seen = 0usize;
             let mut toast_undo = false;
@@ -520,6 +522,10 @@ mod tests {
             assert_eq!(surface(&kind_named(name)), *routed_surface, "{label}: ROUTES agrees with surface() for {name}");
         }
         assert_eq!(surface(&Kind::Refusal { near: Some("field".to_owned()) }), Surface::Inline, "{label}: a refusal with a field speaks inline");
+        let mut blank = State::blank();
+        blank.say(Kind::Refusal { near: Some("field".to_owned()) }, "Not done", "Locked.");
+        assert_eq!(inline_note(&blank, "field"), Some("Not done: Locked."), "{label}: the inline refusal waits at its field");
+        assert!(blank.ui.toasts.is_empty(), "{label}: an inline refusal shows no toast");
         assert_eq!(surface(&Kind::HiddenEdit { undo: false }), Surface::ToastOnce, "{label}");
     }
 

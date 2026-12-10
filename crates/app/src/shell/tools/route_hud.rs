@@ -26,7 +26,6 @@ const PAD_Y: f32 = 7.0;
 const GAP: f32 = 2.0;
 const ROW: f32 = 16.0;
 const SMALL_ROW: f32 = 14.0;
-const RULE_ROW: f32 = 7.0;
 const VIOLATION: i32 = -100;
 const SMALLEST_CLEARANCE: f64 = 1.0;
 const LOOK_BACK: f32 = 60.0;
