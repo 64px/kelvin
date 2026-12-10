@@ -3377,21 +3377,6 @@ fn dialog_scene(s: &mut State, action: Action, typed: &[(&str, &str)], switched:
     fill_dialog(s, action, typed, switched);
 }
 
-fn image_scale_60mm(bytes: &[u8]) -> f64 {
-    let header = kelvin_engine::drawing_sheet::PngHeader::read(bytes).expect("the reference image is a PNG");
-    60_000_000.0 * f64::from(header.ppi) / (25_400_000.0 * f64::from(header.width))
-}
-
-fn set_last_image_scale(s: &mut State, scale: f64) {
-    let image = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| board.drawings.iter().rev().find_map(|drawing| match drawing {
-        kelvin_engine::pcb::item::Drawing::ReferenceImage(image) => Some(image.uuid),
-        _ => None,
-    }));
-    if let Some(id) = image {
-        s.engine_call(Call { command: "image.edit".into(), args: json!({ "ids": [id.to_string()], "scale": scale }) });
-    }
-}
-
 fn board_group_entered_scene(s: &mut State) {
     s.set_view(View::Board);
     let mut ids = Vec::new();

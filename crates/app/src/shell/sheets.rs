@@ -623,6 +623,7 @@ impl State {
     }
 }
 
+#[cfg(test)]
 pub(super) fn show_sheet_with(s: &mut State, wanted: fn(&Screen, &SchItem) -> bool) {
     s.set_view(View::Schematic);
     let schematic = s.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref());

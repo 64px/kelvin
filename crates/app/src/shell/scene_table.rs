@@ -1,5 +1,7 @@
 use super::*;
 
+mod stage;
+
 pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("default", |_| {}),
     ("workspace-tabs", workspace::scenes::tabs),
@@ -133,45 +135,9 @@ Produce PCB")),
     ("sheet-line-point-editor", tools::sheet_line_point_edit_scene),
     ("symbol-point-editor", tools::symbol_point_edit_scene),
     ("sheet-resize-editor", tools::hierarchical_sheet_point_edit_scene),
-    ("plugins-menu", |s| {
-        s.set_view(View::Board);
-        let entry = |index: usize, name: &str| plugin_runner::Entry { index, name: name.to_owned(), category: String::new(), class_name: String::new(), description: String::new(), path: name.to_owned(), show_toolbar_button: true };
-        s.plugins.entries = vec![entry(0, "Round Tracks"), entry(1, "Nudge R1")];
-        palette::menu::toggle_bar(s, None);
-        if let Some(menu) = s.palette.menu.as_mut() {
-            let tools = menu.rows.iter().position(|row| matches!(row, palette::menu::Row::Submenu { title, .. } if *title == "Tools"));
-            menu.open = tools;
-            if let Some(tools) = tools
-                && let Some(palette::menu::Row::Submenu { rows, .. }) = menu.rows.get(tools)
-            {
-                menu.open_sub = rows.iter().position(|row| matches!(row, palette::menu::Row::Submenu { title, .. } if *title == "External Plugins"));
-            }
-        }
-    }),
-    ("plugins-toolbar", |s| {
-        s.set_view(View::Board);
-        s.ui.pcbnew.action_plugins = serde_json::json!([]);
-        let entry = |index: usize, name: &str| plugin_runner::Entry { index, name: name.to_owned(), category: String::new(), class_name: String::new(), description: String::new(), path: name.to_owned(), show_toolbar_button: true };
-        s.plugins.entries = vec![entry(0, "Round Tracks"), entry(1, "Nudge R1")];
-        let file = std::env::temp_dir().join("kelvin-plugin-scene-icon.png");
-        let picture = image::RgbaImage::from_fn(24, 24, |x, y| if (x / 6 + y / 6) % 2 == 0 { image::Rgba([232, 120, 90, 255]) } else { image::Rgba([90, 140, 232, 255]) });
-        if picture.save(&file).is_ok() {
-            s.plugins.set_icons(vec![("Round Tracks".to_owned(), file.clone()), ("Nudge R1".to_owned(), file)]);
-        }
-    }),
-    ("plugins-run", |s| {
-        s.set_view(View::Board);
-        s.ui.pcbnew.action_plugins = serde_json::json!([]);
-        let entry = |index: usize, name: &str| plugin_runner::Entry { index, name: name.to_owned(), category: String::new(), class_name: String::new(), description: String::new(), path: name.to_owned(), show_toolbar_button: true };
-        s.plugins.entries = vec![entry(0, "Round Tracks"), entry(1, "Nudge R1")];
-        s.run_plugin(0);
-        for _ in 0..600 {
-            if s.take_plugin_run() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-    }),
+    ("plugins-menu", stage::plugins_menu),
+    ("plugins-toolbar", stage::plugins_toolbar),
+    ("plugins-run", stage::plugins_run),
     ("control-states", |s| s.ui.control_states = true),
     ("palette-empty", |s| s.ui.palette_open = true),
     ("palette-commands", |s| {
@@ -227,13 +193,7 @@ Produce PCB")),
     ("pick-tool-done", |s| pick_scene(s, true)),
     ("create-array-error", |s| dialog_scene(s, Action::CreateArray, &[("nx", "five")], &[])),
     ("dogbone-corners", |s| dialog_scene(s, Action::Command("pcbnew.InteractiveEdit.dogboneCorners"), &[("radius", "0.4")], &[])),
-    ("dogbone-corners-no-slots", |s| {
-        dialog_scene(s, Action::Command("pcbnew.InteractiveEdit.dogboneCorners"), &[], &[]);
-        if let Some(form) = s.palette.form.as_mut() {
-            form.toggle("add_slots", false);
-        }
-        palette::form::check(s);
-    }),
+    ("dogbone-corners-no-slots", stage::dogbone_corners_no_slots),
     ("edit-text-graphics", |s| dialog_scene(s, Action::EditTextAndGraphics, &[("filter_reference", "U*"), ("text_height", "1.2")], &["selected_only"])),
     ("edit-text-graphics-defaults", |s| dialog_scene(s, Action::EditTextAndGraphics, &[], &["action"])),
     ("delete-items", |s| dialog_scene(s, Action::DeleteItems, &[], &["graphics", "layer_scope"])),
@@ -797,35 +757,15 @@ Produce PCB")),
         palette::form::apply(s);
         tools::moved(s, [720.0, 380.0], &mut Tx::default());
     }),
-    ("reference-image-carry", |s| {
-        s.ui.view = View::Board;
-        let file = crate::test_ref::corpus("kicad/qa/tests/cli/resources/square_base.png");
-        tools::draw_action(s, Action::DrawReferenceImage);
-        if let Some(form) = s.palette.form.as_mut() {
-            form.fill("file", file);
-        }
-        palette::form::check(s);
-        palette::form::apply(s);
-        tools::moved(s, [720.0, 420.0], &mut Tx::default());
-        let png = std::fs::read(file).expect("the reference image is read");
-        set_last_image_scale(s, image_scale_60mm(&png));
-    }),
-    ("reference-image-point-editor", |s| {
-        s.set_view(View::Board);
-        let file = crate::test_ref::corpus("kicad/qa/tests/cli/resources/square_base.png");
-        s.engine_call(kelvin_engine::core::Call { command: "board.add_reference_image".into(), args: serde_json::json!({ "layer": "F.Fab", "at": [93_000_000, 52_000_000], "file": file }) });
-        let image = s.last_added.first().copied();
-        let png = std::fs::read(file).expect("the reference image is read");
-        set_last_image_scale(s, image_scale_60mm(&png));
-        s.set_selection(image.into_iter().collect());
-    }),
+    ("reference-image-carry", stage::reference_image_carry),
+    ("reference-image-point-editor", stage::reference_image_point_editor),
     ("paste-image-carry", |s| {
         s.ui.view = View::Board;
         let png = std::fs::read(crate::test_ref::corpus("kicad/qa/tests/cli/resources/square_base.png")).expect("the reference image is read");
         s.ui.pointer = Some([720.0, 420.0]);
         s.paste_content("", Some(kelvin_engine::sch::items::base64_encode(&png)));
         tools::moved(s, [720.0, 420.0], &mut Tx::default());
-        set_last_image_scale(s, image_scale_60mm(&png));
+        stage::set_image_width_60mm(s, &png);
     }),
     ("table-cells-selected", tools::table_cells_scene),
     ("table-cell-point-editor", tools::table_cell_point_editor_scene),
@@ -1178,13 +1118,7 @@ Produce PCB")),
         }
         s.run(Action::ZoomSelection);
     }),
-    ("item-colors-own", |s| {
-        s.set_view(View::Schematic);
-        if s.override_item_colors() {
-            s.run(Action::ToggleOverrideItemColors);
-        }
-        crate::preferences::scenes::schematic_colors(s);
-    }),
+    ("item-colors-own", stage::item_colors_own),
     ("item-colors-theme", |s| {
         s.set_view(View::Schematic);
         s.run(Action::ToggleOverrideItemColors);
@@ -1289,23 +1223,7 @@ Produce PCB")),
             form.fill("primitives", "circle 0 0 0.5 0 0 filled; segment 0 0 2 0 0.2; poly 0.1 outline 0 0 1 0 0 1");
         }
     }),
-    ("pad-backdrill", |s| {
-        s.set_view(View::Board);
-        let pad = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| board.footprints.iter().flat_map(|footprint| footprint.pads.iter()).find(|pad| pad.attribute == kelvin_engine::pcb::pad::PadAttrib::Pth && pad.padstack.drill.shape != kelvin_engine::pcb::padstack::DrillShape::Oblong).map(|pad| pad.uuid));
-        s.set_selection(pad.into_iter().collect());
-        s.item_action(model::ItemAction::PadProperties);
-        if let Some(form) = s.palette.form.as_mut() {
-            let changed = form.dialog.map(|dialog| dialog.changed);
-            form.choose("backdrill", "both");
-            changed.map(|changed| changed(form, "backdrill"));
-            form.fill("top_backdrill_size", "1.4");
-            form.fill("bottom_backdrill_size", "1.3");
-            form.choose("top_post_machining", "counterbore");
-            form.fill("top_post_machining_size", "1.8");
-            form.fill("top_post_machining_depth", "0.3");
-        }
-        palette::form::check(s);
-    }),
+    ("pad-backdrill", stage::pad_backdrill),
     ("pad-padstack", |s| {
         inspector::scene(s, "pad", false);
         s.item_action(model::ItemAction::PadProperties);
@@ -1527,28 +1445,10 @@ Produce PCB")),
     ("sheet-form-browse", |s| tools::sheet_form_scene(s, true)),
     ("sheet-tool-bus-entry", |s| sheet_tool(s, tools::SheetDrawKind::BusEntry, &[], (1_905_000, 1_397_000), false)),
     ("sheet-tool-wire-start", |s| sheet_tool(s, tools::SheetDrawKind::Wire, &[], (1_905_000, 1_397_000), false)),
-    ("sheet-tool-wire", |s| {
-        s.ui.eeschema.drawing_line_mode = 1;
-        sheet_tool(s, tools::SheetDrawKind::Wire, &[(1_270_000, 1_016_000)], (2_286_000, 1_524_000), true);
-        tools::wire_zoom(s);
-        tools::sheet_draw_scene_cursor(s, (2_286_000, 1_524_000));
-        tools::refresh_sheet_draw(s);
-    }),
+    ("sheet-tool-wire", stage::sheet_tool_wire),
     ("sheet-tool-wire-bent", |s| sheet_tool(s, tools::SheetDrawKind::Wire, &[(1_270_000, 1_016_000), (1_905_000, 1_397_000)], (2_286_000, 1_905_000), false)),
-    ("sheet-tool-wire-45", |s| {
-        s.ui.eeschema.drawing_line_mode = 2;
-        sheet_tool(s, tools::SheetDrawKind::Wire, &[(1_270_000, 1_016_000)], (2_286_000, 1_524_000), true);
-        tools::wire_zoom(s);
-        tools::sheet_draw_scene_cursor(s, (2_286_000, 1_524_000));
-        tools::refresh_sheet_draw(s);
-    }),
-    ("sheet-tool-wire-free", |s| {
-        s.ui.eeschema.drawing_line_mode = 0;
-        sheet_tool(s, tools::SheetDrawKind::Wire, &[(1_270_000, 1_016_000)], (2_286_000, 1_524_000), true);
-        tools::wire_zoom(s);
-        tools::sheet_draw_scene_cursor(s, (2_286_000, 1_524_000));
-        tools::refresh_sheet_draw(s);
-    }),
+    ("sheet-tool-wire-45", stage::sheet_tool_wire_45),
+    ("sheet-tool-wire-free", stage::sheet_tool_wire_free),
     ("sheet-tool-bus", |s| sheet_tool(s, tools::SheetDrawKind::Bus, &[(1_270_000, 1_016_000)], (1_905_000, 1_397_000), false)),
     ("sheet-tool-junction", |s| sheet_tool(s, tools::SheetDrawKind::Junction, &[], (1_905_000, 1_397_000), true)),
     ("sheet-tool-no-connect", |s| sheet_tool(s, tools::SheetDrawKind::NoConnect, &[], (1_905_000, 1_397_000), true)),
@@ -1807,12 +1707,7 @@ Produce PCB")),
             s.show_only_gerber_file(file);
         }
     }),
-    ("gerber-moved", |s| {
-        if let Some(slot) = s.gerbview.roles().iter().find(|(_, role)| role.name == "F.Cu").map(|(slot, _)| *slot) {
-            s.activate_gerber_slot(slot);
-        }
-        s.run(Action::GerbMoveUp);
-    }),
+    ("gerber-moved", stage::gerber_moved),
     ("gerber-collapsed", |s| s.ui.layers_open = false),
     ("gerber-measure", gerbview::measure_across),
     ("gerber-export", |s| s.run(Action::GerbExportToPcbnew)),
@@ -1880,36 +1775,9 @@ Produce PCB")),
         s.run(Action::Palette);
         s.ui.query = TextEdit::new(">sketch");
     }),
-    ("gerber-page-limits", |s| {
-        if s.gerbview_checked(Action::GerbBorderTitleBlock) == Some(true) {
-            s.run(Action::GerbBorderTitleBlock);
-        }
-        if s.gerbview_checked(Action::GerbPageLimits) != Some(true) {
-            s.run(Action::GerbPageLimits);
-        }
-        let page = kelvin_engine::drawing_sheet::PageInfo::standard(s.gerbview.page_size, false);
-        let corner = V2::new((page.width_mils * 25_400.0) as i32, (page.height_mils * 25_400.0) as i32);
-        let insets = s.panel_insets(View::Gerber);
-        s.canvases[GERBER].fit(V2::ZERO, corner, insets);
-    }),
-    ("gerber-page-sheet", |s| {
-        if s.gerbview_checked(Action::GerbBorderTitleBlock) != Some(true) {
-            s.run(Action::GerbBorderTitleBlock);
-        }
-        if s.gerbview_checked(Action::GerbPageLimits) == Some(true) {
-            s.run(Action::GerbPageLimits);
-        }
-        s.run(Action::GerbZoomPage);
-    }),
-    ("gerber-page-both", |s| {
-        if s.gerbview_checked(Action::GerbBorderTitleBlock) != Some(true) {
-            s.run(Action::GerbBorderTitleBlock);
-        }
-        if s.gerbview_checked(Action::GerbPageLimits) != Some(true) {
-            s.run(Action::GerbPageLimits);
-        }
-        s.run(Action::GerbZoomPage);
-    }),
+    ("gerber-page-limits", stage::gerber_page_limits),
+    ("gerber-page-sheet", stage::gerber_page_sheet),
+    ("gerber-page-both", stage::gerber_page_both),
     ("gerber-page-zoom", |s| {
         s.run(Action::GerbBorderTitleBlock);
         s.run(Action::GerbZoomPage);
