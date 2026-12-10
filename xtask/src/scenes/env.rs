@@ -1,5 +1,30 @@
 use std::path::{Path, PathBuf};
 
+fn ngspice_usable(path: &Path) -> bool {
+    path.is_file()
+        && !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+}
+
+fn set_ngspice(candidates: &[&str]) {
+    if let Some(current) = std::env::var_os("KELVIN_NGSPICE") {
+        let path = PathBuf::from(&current);
+        if ngspice_usable(&path) {
+            println!("scenes: env KELVIN_NGSPICE={}", path.display());
+            return;
+        }
+    }
+    for candidate in candidates {
+        if ngspice_usable(Path::new(candidate)) {
+            unsafe { std::env::set_var("KELVIN_NGSPICE", candidate) };
+            println!("scenes: env KELVIN_NGSPICE={candidate}");
+            return;
+        }
+    }
+    println!("scenes: env KELVIN_NGSPICE not set (nothing found)");
+}
+
 fn set_from_candidates(key: &str, candidates: &[&str]) {
     if let Some(current) = std::env::var_os(key) {
         let path = PathBuf::from(&current);
@@ -21,13 +46,10 @@ fn set_from_candidates(key: &str, candidates: &[&str]) {
 
 pub(super) fn apply_machine_env() {
     if cfg!(target_os = "macos") {
-        set_from_candidates(
-            "KELVIN_NGSPICE",
-            &[
-                "/opt/homebrew/lib/libngspice.dylib",
-                "/Applications/KiCad/KiCad.app/Contents/PlugIns/sim/libngspice.dylib",
-            ],
-        );
+        set_ngspice(&[
+            "/opt/homebrew/lib/libngspice.dylib",
+            "/Applications/KiCad/KiCad.app/Contents/PlugIns/sim/libngspice.dylib",
+        ]);
         set_from_candidates(
             "KICAD_CLI",
             &["/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"],
@@ -45,7 +67,7 @@ pub(super) fn apply_machine_env() {
             &["/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints"],
         );
     } else if cfg!(windows) {
-        set_from_candidates("KELVIN_NGSPICE", &["D:/KiCad/bin/ngspice.dll"]);
+        set_ngspice(&["D:/KiCad/bin/ngspice.dll"]);
         set_from_candidates("KICAD_CLI", &["D:/KiCad/bin/kicad-cli.exe"]);
         set_from_candidates(
             "KICAD10_3DMODEL_DIR",
@@ -78,7 +100,7 @@ pub(super) fn apply_machine_env() {
 pub(super) fn needs_met(need: &str) -> bool {
     match need {
         "ngspice" => std::env::var_os("KELVIN_NGSPICE")
-            .is_some_and(|path| Path::new(&path).is_file()),
+            .is_some_and(|path| ngspice_usable(Path::new(&path))),
         "models" => [
             "KICAD10_3DMODEL_DIR",
             "KICAD3DMOD",
