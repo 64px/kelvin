@@ -59,7 +59,7 @@ pub(super) struct Cached {
     net_settings: NetSettings,
     connectivity: ConnectivityData,
     state: Option<ExprState>,
-    largest: i32,
+    pub(super) largest: i32,
     footprint_bboxes: Vec<Box2I>,
     displaced: Vec<usize>,
     shifted: Vec<(usize, V2)>,
