@@ -358,7 +358,7 @@ fn marks(spec: &Spec, panel: &Box2I, problems: &mut Vec<Problem>) -> (Vec<V2>, V
     let mut tooling = Vec::new();
     if spec.tooling_drill > 0 {
         if spec.rail < spec.tooling_drill.saturating_add(mm_to_iu(1.0)) {
-            problems.push(Problem { weight: Weight::Fail, text: format!("a {} mm tooling hole needs a rail of at least {} mm", millimetres(spec.tooling_drill.into()), millimetres(spec.tooling_drill.saturating_add(mm_to_iu(1.0)).into()), at: None });
+            problems.push(Problem { weight: Weight::Fail, text: format!("a {} mm tooling hole needs a rail of at least {} mm", millimetres(spec.tooling_drill.into()), millimetres(spec.tooling_drill.saturating_add(mm_to_iu(1.0)).into())), at: None });
         } else {
             tooling = vec![point(start, near), point(end, near), point(start, far), point(end, far)];
         }
