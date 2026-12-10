@@ -29,6 +29,8 @@ pub struct Summary {
     pub schematic: Option<SchematicFacts>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub load_errors: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub created: Vec<String>,
     #[serde(skip)]
     pub next: Vec<Hint>,
 }
@@ -214,6 +216,7 @@ pub fn summary(engine: &Engine, names: &Names) -> Summary {
         board,
         schematic,
         load_errors: engine.load_errors(),
+        created: Vec::new(),
         next,
     }
 }
