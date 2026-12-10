@@ -208,7 +208,6 @@ fn the_first_placement_puts_decoupling_near_its_pin() {
     let vin = reply["c1_vin"].as_f64().unwrap();
     let gnd = reply["c2_gnd"].as_f64().unwrap();
     let vout = reply["c2_vout"].as_f64().unwrap();
-    eprintln!("c1 to U1.1: {vin:.2} mm, c2 to U1.2: {gnd:.2} mm, c2 to U1.5: {vout:.2} mm");
     assert!(vin <= 6.0, "C1 ends {vin} mm from U1.1");
     assert!(gnd.min(vout) <= 6.0, "C2 ends {} mm from its U1 pin", gnd.min(vout));
 }
