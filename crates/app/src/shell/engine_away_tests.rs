@@ -442,3 +442,113 @@ fn a_schematic_edit_shows_its_sheet_before_the_nets_and_ends_as_a_full_rebuild()
     }
     assert!(ran > 0, "a corpus project ran");
 }
+
+fn move_call(rt: &rune::Runtime<State>) -> kelvin_engine::core::Call {
+    let footprint = rt.state.selected.iter().next().copied().unwrap();
+    kelvin_engine::core::Call { command: "item.move".into(), args: serde_json::json!({ "ids": [footprint.to_string()], "dx": 1_000_000, "dy": 0 }) }
+}
+
+#[test]
+#[cfg(debug_assertions)]
+fn a_command_that_panics_is_undone_and_reported_and_the_document_stays() {
+    let label = "a_command_that_panics_is_undone_and_reported_and_the_document_stays";
+    let (mut rt, _) = board();
+    editing(&mut rt);
+    let (revision, undo_depth, text) = (rt.state.engine.as_ref().unwrap().revision(), rt.state.engine.as_ref().unwrap().undo_depth(), board_text(&rt));
+    rt.state.engine_send(kelvin_engine::core::Call { command: "test.panic".into(), args: serde_json::json!({}) }, super::engine_away::Preview::None, |_| {});
+    assert!(rt.state.away.is_some(), "{label}: the call went to the command thread");
+    settle(&mut rt);
+    let engine = rt.state.engine.as_ref().expect(label);
+    assert_eq!(engine.revision(), revision, "{label}");
+    assert_eq!(engine.undo_depth(), undo_depth, "{label}");
+    assert!(engine.poisoned().is_none(), "{label}");
+    assert!(!rt.state.confirm.is_open(), "{label}");
+    assert!(rt.state.ui.toasts.iter().any(|toast| toast.title == "Not done" && toast.detail.contains("test.panic") && toast.detail.contains("Nothing changed")), "{label}: {:?}", rt.state.ui.toasts.iter().map(|t| (t.title.clone(), t.detail.clone())).collect::<Vec<_>>());
+    rt.state.engine_send(move_call(&rt), super::engine_away::Preview::None, |_| {});
+    settle(&mut rt);
+    assert_ne!(rt.state.engine.as_ref().unwrap().revision(), revision, "{label}: the next command works");
+    assert_ne!(board_text(&rt), text, "{label}");
+}
+
+#[test]
+#[cfg(debug_assertions)]
+fn a_panic_in_history_poisons_the_engine_and_blocks_saves_to_the_original() {
+    let label = "a_panic_in_history_poisons_the_engine_and_blocks_saves_to_the_original";
+    let (mut rt, _) = board();
+    editing(&mut rt);
+    rt.state.engine_send(move_call(&rt), super::engine_away::Preview::None, |_| {});
+    settle(&mut rt);
+    assert_eq!(rt.state.engine.as_ref().unwrap().undo_depth(), 1, "{label}");
+    rt.state.engine.as_mut().unwrap().set_panic_in_undo_for_test(true);
+    assert!(rt.state.send_history_away(false), "{label}");
+    settle(&mut rt);
+    assert!(rt.state.engine.as_ref().unwrap().poisoned().is_some(), "{label}");
+    assert!(rt.state.confirm.is_open(), "{label}");
+    let shown = super::confirm::shown_texts(&rt.state).unwrap();
+    assert_eq!(shown.title, "Kelvin hit an internal error", "{label}");
+    assert!(shown.message.contains("may be damaged") && shown.message.contains("files on disk are untouched"), "{label}: {}", shown.message);
+    assert_eq!(shown.buttons, ["Save a Copy\u{2026}", "Reload from Disk", "Keep Working"], "{label}");
+    assert_eq!(shown.default, Some(super::confirm::Reply::Ok), "{label}");
+    let refused = rt.state.engine.as_mut().unwrap().save();
+    assert!(refused.is_err_and(|error| error.to_string().contains("Save a copy under another name")), "{label}: {refused:?}");
+    let dir = crate::test_ref::scratch("panic-copy");
+    let written = rt.state.engine.as_ref().unwrap().save_board_copy(&dir.join("copy.kicad_pcb"), true).unwrap();
+    assert!(kelvin_engine::core::Engine::open(&written[0]).is_ok(), "{label}");
+    super::confirm::answer(&mut rt.state, super::confirm::Reply::Yes);
+    let mut healthy = false;
+    for _ in 0..2000 {
+        rt.frame(1.0 / 60.0);
+        if rt.state.engine.is_some_and(|engine| engine.poisoned().is_none()) && matches!(rt.state.opening, super::Opening::Ready) {
+            healthy = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert!(healthy, "{label}: reload from disk restores a healthy engine");
+    rt.state.engine.as_mut().unwrap().set_panic_in_undo_for_test(true);
+    assert!(rt.state.send_history_away(false), "{label}");
+    settle(&mut rt);
+    assert!(rt.state.confirm.is_open(), "{label}: a fresh failure is reported again");
+    super::confirm::answer(&mut rt.state, super::confirm::Reply::Cancel);
+    assert!(rt.state.send_history_away(false), "{label}");
+    settle(&mut rt);
+    assert!(!rt.state.confirm.is_open(), "{label}: the same failure is reported once");
+    rt.state.engine.as_mut().unwrap().set_panic_in_undo_for_test(false);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+#[cfg(debug_assertions)]
+fn a_panic_in_scene_preparation_poisons_the_engine_and_the_board_is_shown_again() {
+    let label = "a_panic_in_scene_preparation_poisons_the_engine_and_the_board_is_shown_again";
+    let (mut rt, _) = board();
+    editing(&mut rt);
+    let text = board_text(&rt);
+    super::engine_away::set_prepare_panic_for_test(true);
+    rt.state.engine_send(move_call(&rt), super::engine_away::Preview::None, |_| {});
+    settle(&mut rt);
+    super::engine_away::set_prepare_panic_for_test(false);
+    assert_ne!(board_text(&rt), text, "{label}: the command ran");
+    assert!(rt.state.engine.as_ref().unwrap().poisoned().is_some(), "{label}");
+    assert!(rt.state.confirm.is_open(), "{label}");
+    assert!(rt.state.pcb.is_some(), "{label}: the board is shown again");
+}
+
+#[test]
+fn a_failed_command_thread_runs_the_command_inline_and_keeps_the_engine() {
+    let label = "a_failed_command_thread_runs_the_command_inline_and_keeps_the_engine";
+    let (mut rt, _) = board();
+    editing(&mut rt);
+    let (revision, text) = (rt.state.engine.as_ref().unwrap().revision(), board_text(&rt));
+    super::engine_away::set_spawn_failure_for_test(true);
+    rt.state.engine_send(move_call(&rt), super::engine_away::Preview::None, |_| {});
+    let away = rt.state.away.is_some();
+    settle(&mut rt);
+    super::engine_away::set_spawn_failure_for_test(false);
+    assert!(away, "{label}");
+    assert!(rt.state.engine.is_some(), "{label}");
+    assert_ne!(rt.state.engine.as_ref().unwrap().revision(), revision, "{label}: the command ran");
+    assert_ne!(board_text(&rt), text, "{label}");
+    assert_eq!(rt.state.engine.as_ref().unwrap().undo_depth(), 1, "{label}");
+    assert!(!rt.state.confirm.is_open(), "{label}");
+}

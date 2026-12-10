@@ -605,6 +605,7 @@ pub struct State {
     Tab pub design_blocks: Option<Box<design_blocks::Panel>>,
     Tab pub sheet_pin: Option<sheet_pin::Prompt>,
     Tab pub confirm: confirm::Confirm,
+    Tab panic_reported: bool,
     Tab pub focus_items: Vec<Kiid>,
     Tab pub sheet_sync: Option<sheet_sync::Dialog>,
     Tab pub ds: Option<Box<drawing_sheet_editor::Editor>>,
@@ -911,6 +912,7 @@ impl State {
             design_blocks: None,
             sheet_pin: None,
             confirm: confirm::Confirm::default(),
+            panic_reported: false,
             focus_items: Vec::new(),
             sheet_sync: None,
             ds: None,
@@ -1025,6 +1027,7 @@ impl State {
         self.rebuilding = None;
         self.board_waiting = None;
         self.board_view_replay = false;
+        self.panic_reported = false;
         if std::mem::take(&mut self.empty_drawing_sheet_pending) {
             opened.engine.use_empty_drawing_sheet();
             opened.doc.dirty = true;

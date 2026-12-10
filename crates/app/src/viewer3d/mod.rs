@@ -91,6 +91,16 @@ struct Running {
     stage: Arc<AtomicU8>,
 }
 
+#[cfg(test)]
+thread_local! {
+    static SPAWN_FAILURE: std::cell::Cell<bool> = std::cell::Cell::new(false);
+}
+
+#[cfg(test)]
+fn set_spawn_failure_for_test(on: bool) {
+    SPAWN_FAILURE.with(|flag| flag.set(on));
+}
+
 pub struct Viewer3d {
     pub camera: TrackBall,
     pub built: Option<Built>,
@@ -497,15 +507,24 @@ impl State {
         let stage = Arc::new(AtomicU8::new(0));
         let waker = self.waker.clone();
         let reported = stage.clone();
-        std::thread::Builder::new()
-            .name("kelvin-3d-view".into())
-            .spawn(move || {
-                let _ = send.send(build(board, project, cfg, colors, chrome, &cache, parts, &reported));
-                if let Some(waker) = waker {
-                    waker();
-                }
-            })
-            .expect("the 3D view thread starts");
+        let work = move || {
+            let _ = send.send(build(board, project, cfg, colors, chrome, &cache, parts, &reported));
+            if let Some(waker) = waker {
+                waker();
+            }
+        };
+        #[cfg(test)]
+        let started = if SPAWN_FAILURE.with(|flag| flag.get()) {
+            kelvin_engine::threads::spawn_or_give_back_with_stack("kelvin-3d-view", usize::MAX >> 1, work)
+        } else {
+            kelvin_engine::threads::spawn_or_give_back("kelvin-3d-view", work)
+        };
+        #[cfg(not(test))]
+        let started = kelvin_engine::threads::spawn_or_give_back("kelvin-3d-view", work);
+        if started.is_err() {
+            viewer.failed = Some("Kelvin could not start a thread for the 3D view. Close other programs and try again.".to_owned());
+            return;
+        }
         viewer.stale = false;
         viewer.failed = None;
         viewer.running = Some(Running { result, stage });
@@ -975,5 +994,20 @@ mod tests {
         wait(&mut s);
         assert_eq!(s.viewer3d.generation, first + 1, "a second press while the build runs starts no second build");
         assert!(s.viewer3d.built.is_some());
+    }
+
+    #[test]
+    fn a_3d_build_that_cannot_start_a_thread_shows_the_failed_state() {
+        let label = "a_3d_build_that_cannot_start_a_thread_shows_the_failed_state";
+        use crate::shell::{State, View, open};
+        let path = std::path::Path::new(crate::test_ref::demo("pic_programmer/pic_programmer.kicad_pro"));
+        let mut s = State::blank();
+        s.install(open::open(path, s.look(), None).unwrap());
+        s.set_view(View::Board3d);
+        set_spawn_failure_for_test(true);
+        s.start_3d_build(true);
+        set_spawn_failure_for_test(false);
+        assert_eq!(s.viewer3d.failed.as_deref(), Some("Kelvin could not start a thread for the 3D view. Close other programs and try again."), "{label}");
+        assert!(s.viewer3d.running.is_none(), "{label}");
     }
 }

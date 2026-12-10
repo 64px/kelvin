@@ -991,3 +991,23 @@ fn an_edit_that_reaches_the_revision_of_the_last_autosave_is_autosaved_after_a_r
     assert!(tick(&mut s, 10.0), "the same revision number of the reloaded project is not taken as done");
     let _ = std::fs::remove_dir_all(&directory);
 }
+
+#[test]
+fn a_poisoned_engine_never_replaces_the_recovery_copy() {
+    let label = "a_poisoned_engine_never_replaces_the_recovery_copy";
+    let directory = copied_pic("poisoned-recovery");
+    let mut s = opened(&directory);
+    retitle(&mut s, "The last good recovery copy");
+    let config = HistoryConfig::from_settings(true, 1, 0, directory.join("settings"));
+    assert!(s.run_autosave(&config), "{label}");
+    let autosave = directory.join("_autosave-pic_programmer.kicad_sch");
+    let kept = std::fs::read(&autosave).unwrap();
+    assert!(!kept.is_empty(), "{label}");
+    s.engine.as_mut().unwrap().poison("test: the design may be damaged".into());
+    retitle(&mut s, "An edit made after the failure");
+    assert!(!s.run_autosave(&config), "{label}: no new recovery copy is written");
+    assert!(!s.autosave_tick(1.0e9), "{label}");
+    s.finish_autosave_for_test();
+    assert_eq!(std::fs::read(&autosave).unwrap(), kept, "{label}");
+    let _ = std::fs::remove_dir_all(&directory);
+}
