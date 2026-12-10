@@ -30,3 +30,17 @@ Notes:
 - inspector::overlay is gated on !checks::violation_owns_selection, restoring the old collapsed-inspector behaviour while a violation owns the selection. split::beside_focused offsets the proposal card in split view again.
 - toasts::lane stays for the drawing sheet editor's tree pin, outside this package's Owns list; the lane use in the old shell::right is deleted with right() itself.
 - inspector::WIDTH changed 296 to 272 (the dock default).
+
+## Lead's verdict
+
+Accepted with fixes. Renders of the lane head showed faults that the tests did not catch:
+
+- The board was cut on the first open, because the fit was made for a stale canvas size (`Canvas::fit` now refits once when the size arrives; test added, seen failing when broken).
+- The status line covered the foot of both docks (now pinned between them).
+- The 3D view was offset by a second appearance inset.
+- The search and net inspector tabs showed no rows, and had a second header.
+- The Gerber viewer had a blank inspector column.
+- The tab's count read as the Console's.
+- The zoom warp without a window pointer now lands in the middle of the canvas beside the sidebar (T-C's finding; test added, seen failing with the old fallback).
+
+The Checks and Autoroute tab bodies still show their old layout until W3B and R0c. No scene or proof of this package needs a Mac.

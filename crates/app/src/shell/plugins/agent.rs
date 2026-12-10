@@ -3,7 +3,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use kelvin_ax::ax::{Out, base64};
 use kelvin_ax::codemode::{self, Action, ExecuteArgs, PluginArgs, TESTS_AT_ONCE};
 use kelvin_engine::core::Author;
-use kelvin_plugins::{Invocation, Limits, Mode, Plugin, Registry, Runner, Script};
+use kelvin_plugins::{Invocation, Level, Limits, Mode, Plugin, Registry, Runner, Script};
 use serde_json::{Map, Value, json};
 
 use super::super::State;
@@ -53,7 +53,7 @@ impl State {
     fn agent_execute(&mut self, session: u64, args: ExecuteArgs, out: Out, reply: &Sender<Result<Value, String>>) -> Result<(), String> {
         self.agent_busy()?;
         let author = self.author_of(session);
-        let mut script = Script::agent(args.code);
+        let mut script = Script::agent(args.code, self.level_of(session).permissions());
         script.author = Author::Agent { name: author.clone() };
         script.callable = self.native.callable();
         script.selection = self.selected_references();
@@ -76,6 +76,7 @@ impl State {
                 let _ = reply.send(Ok(text(listed)));
             }
             Action::Scaffold => {
+                self.level_of(session).require(Level::Project, "plugin scaffold").map_err(|failure| codemode::failed(&failure, &[], out))?;
                 let made = codemode::scaffold(project.as_deref(), &args, out)?;
                 let registry = Registry::new(project.as_deref());
                 self.native.adopt(super::watch::Found::of(&registry, args.id.iter().cloned().collect(), Vec::new()));
@@ -85,13 +86,14 @@ impl State {
                 self.agent_busy()?;
                 let plugin = codemode::runnable(&registry, &args, out)?;
                 let params = self.agent_params(&plugin, &args.params, out)?;
+                let level = self.level_of(session);
                 let author = self.author_of(session);
                 let selection = self.agent_selection(&args.selection);
                 let callable = self.native.callable();
                 self.settle_tools();
                 let external = self.opens_programs() && kelvin_plugins::asks_to_open(&args.params);
                 let engine = self.engine.as_mut().ok_or("the app has no project open")?;
-                let invocation = Invocation { params: &params, selection: &selection, callable, mode: args.mode(Mode::Park), limits: None, external };
+                let invocation = Invocation { params: &params, selection: &selection, callable, mode: args.mode(Mode::Park), limits: None, external, level };
                 let run = self.native.runner.start(engine, &plugin, invocation).map_err(|failure| codemode::failed(&failure, &[], out))?;
                 self.run_session(run, Origin::Agent { session, reply: reply.clone(), out, preview: args.preview }, plugin.manifest.name.clone(), author);
             }
@@ -107,13 +109,14 @@ impl State {
                 let selection = self.agent_selection(&args.selection);
                 let params = self.agent_params(&found, &args.params, out)?;
                 let args = PluginArgs { selection, params, ..args };
+                let level = self.level_of(session);
                 let (send, done) = channel();
                 let wake = self.waker.clone();
                 std::thread::Builder::new()
                     .name("kelvin-plugin-test".into())
                     .spawn(move || {
                         let mut runner = Runner { attached: true, ..Runner::default() };
-                        let tested = codemode::test(&mut runner, &found, &board, unsaved, &args, out)
+                        let tested = codemode::test(&mut runner, &found, &board, unsaved, &args, level, out)
                             .map(|reply| json!({ "text": reply.text, "png_base64": reply.images.iter().map(|png| base64(png)).collect::<Vec<_>>() }));
                         let _ = send.send(tested);
                         if let Some(wake) = wake {

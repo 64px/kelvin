@@ -17,9 +17,9 @@ fn output(reply: ax::Reply) -> ToolOutput {
 }
 
 fn execute(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
-    codemode::execute(&mut session.plugins, session.engine.as_mut(), args).map(output)
+    codemode::execute(&mut session.plugins, session.engine.as_mut(), args, session.access.level()).map(output)
 }
 
 fn plugin(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
-    codemode::plugin(&mut session.plugins, session.engine.as_mut(), args).map(output)
+    codemode::plugin(&mut session.plugins, session.engine.as_mut(), args, session.access.level()).map(output)
 }

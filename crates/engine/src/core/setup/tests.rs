@@ -877,3 +877,92 @@ fn the_rule_syntax_check_expands_the_text_variables_of_the_board_as_the_panel_of
 ");
     assert_eq!(unknown.as_array().unwrap().last().unwrap()["severity"], "error", "a variable that nothing resolves stays an error");
 }
+
+#[test]
+fn setup_page_round_trips_what_the_setter_wrote() {
+    let (mut engine, _, _) = open_copy("pic_programmer", "roundtrip-pages");
+    let plot = json!({
+        "format": "svg", "layers": ["F.Cu", "B.Cu", "Edge.Cuts"], "layers_to_include_on_all_layers": ["F.Fab", "Edge.Cuts"],
+        "output_directory": "gerbers/out", "drill_shape": "full", "scale_selection": 3, "dnp": "crossout",
+        "black_and_white": false, "gerber_precision": 5, "svg_precision": 3, "dxf_units": "mm",
+        "plot_drawing_sheet": true, "subtract_solder_mask_from_silk": true, "sketch_pads_on_fab_layers": false,
+        "plot_pad_numbers": true, "use_drill_origin": true, "mirror": true, "negative": true,
+        "use_x2_format": false, "include_netlist_attributes": false, "use_protel_file_extension": true,
+        "create_gerber_job_file": false, "disable_aperture_macros": true, "fit_page_to_board": true,
+        "polygon_mode": false, "single_file": true, "pdf_metadata": false, "front_fp_property_popups": false,
+        "back_fp_property_popups": true, "force_a4": true,
+    });
+    apply(&mut engine, "plot_settings.set", plot.clone());
+    let first = engine.query("setup", &json!({ "page": "plot_settings" })).unwrap();
+    let mut expected = plot;
+    let named = |name: &str| crate::pcb::layer::PcbLayerId::name_to_layer(name).unwrap();
+    let wanted = crate::pcb::layer::Lset::of(&[named("F.Cu"), named("B.Cu"), named("Edge.Cuts")]).or(crate::pcb::layer::Lset::all_cu().without(engine.design().pcb().enabled_layers));
+    expected["layers"] = json!((0..crate::pcb::layer::PCB_LAYER_ID_COUNT).filter(|id| wanted.contains(crate::pcb::layer::PcbLayerId(*id))).map(|id| crate::pcb::layer::PcbLayerId(id).name()).collect::<Vec<_>>());
+    assert_eq!(first, expected);
+    let again = engine.apply_batch(&[Call { command: "plot_settings.set".into(), args: first.clone() }]).unwrap();
+    assert!(again.diff.is_empty(), "setting the read plot settings back changes nothing");
+    assert_eq!(engine.query("setup", &json!({ "page": "plot_settings" })).unwrap(), first);
+    apply(&mut engine, "layer_presets.set", json!({ "presets": [
+        { "name": "Zed", "activeLayer": 31, "flipBoard": true, "layers": [0, 31], "renderLayers": ["tracks", "bogus"] },
+        { "name": "Alpha", "activeLayer": -2, "flipBoard": false, "layers": [], "renderLayers": [] },
+        { "name": "Zed", "activeLayer": 0, "flipBoard": false, "layers": [1], "renderLayers": [] },
+    ] }));
+    let first = engine.query("setup", &json!({ "page": "layer_presets" })).unwrap();
+    assert_eq!(first, json!({ "presets": [
+        { "name": "Alpha", "activeLayer": -2, "flipBoard": false, "layers": [], "renderLayers": [] },
+        { "name": "Zed", "activeLayer": 31, "flipBoard": true, "layers": [0, 31], "renderLayers": ["tracks"] },
+    ] }));
+    apply(&mut engine, "layer_presets.set", first.clone());
+    assert_eq!(engine.query("setup", &json!({ "page": "layer_presets" })).unwrap(), first);
+    apply(&mut engine, "viewports_2d.set", json!({ "viewports": [
+        { "name": "Right", "x": 10.0, "y": 20.0, "w": 30.0, "h": 40.0 },
+        { "name": "Left", "x": 1.0, "y": 2.0, "w": 3.0, "h": 4.0 },
+        { "name": "Right", "x": 9.0, "y": 9.0, "w": 9.0, "h": 9.0 },
+    ] }));
+    apply(&mut engine, "viewports_3d.set", json!({ "viewports": [
+        { "name": "Side", "xx": 0.0, "yy": 1.0, "zz": 0.0, "xz": -1.0, "wz": -90.0 },
+        { "name": "Bare" },
+        { "name": "Side", "xx": 7.0 },
+    ] }));
+    let first = engine.query("setup", &json!({ "page": "viewports" })).unwrap();
+    assert_eq!(first, json!({
+        "viewports_2d": [
+            { "name": "Left", "x": 1.0, "y": 2.0, "w": 3.0, "h": 4.0 },
+            { "name": "Right", "x": 10.0, "y": 20.0, "w": 30.0, "h": 40.0 },
+        ],
+        "viewports_3d": [
+            { "name": "Bare", "xx": 1.0, "xy": 0.0, "xz": 0.0, "xw": 0.0, "yx": 0.0, "yy": 1.0, "yz": 0.0, "yw": 0.0, "zx": 0.0, "zy": 0.0, "zz": 1.0, "zw": 0.0, "wx": 0.0, "wy": 0.0, "wz": 0.0, "ww": 1.0 },
+            { "name": "Side", "xx": 0.0, "xy": 0.0, "xz": -1.0, "xw": 0.0, "yx": 0.0, "yy": 1.0, "yz": 0.0, "yw": 0.0, "zx": 0.0, "zy": 0.0, "zz": 0.0, "zw": 0.0, "wx": 0.0, "wy": 0.0, "wz": -90.0, "ww": 1.0 },
+        ],
+    }));
+    apply(&mut engine, "viewports_2d.set", json!({ "viewports": first["viewports_2d"].clone() }));
+    apply(&mut engine, "viewports_3d.set", json!({ "viewports": first["viewports_3d"].clone() }));
+    assert_eq!(engine.query("setup", &json!({ "page": "viewports" })).unwrap(), first);
+    let block = json!({ "title": "Filter", "date": "2026-12-09", "revision": "C", "company": "Kelvin", "comment1": "one", "comment2": "two", "comment3": "three", "comment4": "four", "comment5": "five", "comment6": "six", "comment7": "seven", "comment8": "eight", "comment9": "nine" });
+    apply(&mut engine, "board.set_title_block", block.clone());
+    let first = engine.query("setup", &json!({ "page": "title_block" })).unwrap();
+    assert_eq!(first, block);
+    apply(&mut engine, "board.set_title_block", first.clone());
+    assert_eq!(engine.query("setup", &json!({ "page": "title_block" })).unwrap(), first);
+}
+
+#[test]
+fn plot_settings_read_names_layers_not_numbers() {
+    let (mut engine, _, _) = open_copy("pic_programmer", "plotnames");
+    apply(&mut engine, "plot_settings.set", json!({ "layers": ["F.Cu", "B.Cu"], "layers_to_include_on_all_layers": ["Edge.Cuts"] }));
+    let page = engine.query("setup", &json!({ "page": "plot_settings" })).unwrap();
+    for key in ["layers", "layers_to_include_on_all_layers"] {
+        let names = page[key].as_array().unwrap();
+        assert!(names.iter().all(|name| name.is_string()), "{key}: {names:?}");
+        assert!(names.iter().all(|name| crate::pcb::layer::PcbLayerId::name_to_layer(name.as_str().unwrap()).is_some()), "{key}: {names:?}");
+    }
+    assert!(page["layers"].as_array().unwrap().iter().any(|name| name == "F.Cu"));
+    assert_eq!(page["layers_to_include_on_all_layers"], json!(["Edge.Cuts"]));
+}
+
+#[test]
+fn plot_and_title_block_pages_say_board_only_without_a_board() {
+    let file = ProjectFile::parse("{}").unwrap();
+    assert_eq!(super::read_page("plot_settings", &file, None), Some(json!({ "board_only": true })));
+    assert_eq!(super::read_page("title_block", &file, None), Some(json!({ "board_only": true })));
+}
