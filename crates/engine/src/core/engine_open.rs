@@ -154,12 +154,27 @@ impl Engine {
         }
         crate::trace::mark("engine open: design new");
         design.net_settings = project.as_ref().map(|project| project.file.net_settings());
-        design.drc_rules = design.drc_rules_file().and_then(|file| std::fs::read_to_string(file).ok());
+        design.drc_rules = match design.drc_rules_file() {
+            Some(file) => match crate::richio::read_utf8_text(&file) {
+                Ok(text) => Some(text),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                Err(error) => {
+                    load_errors.push(format!("{}: {error}. DRC runs without its custom rules.", file.display()));
+                    None
+                }
+            },
+            None => None,
+        };
         if let Some(project) = project.as_mut() {
             read_project_settings(&mut design, &project.file);
             settings_moved |= sch_project::update_project_bus_aliases(&design, &mut project.file);
-            design.drawing_sheet = crate::project::read_drawing_sheet(project.schematic_drawing_sheet_file.as_deref())
-                .unwrap_or_else(|_| crate::project::drawing_sheet::DrawingSheet::default_sheet());
+            match crate::project::read_drawing_sheet(project.schematic_drawing_sheet_file.as_deref()) {
+                Ok(sheet) => design.drawing_sheet = sheet,
+                Err(error) => {
+                    load_errors.push(format!("{error}. Kelvin uses the default drawing sheet for page output."));
+                    design.drawing_sheet = crate::project::drawing_sheet::DrawingSheet::default_sheet();
+                }
+            }
             design.refdes_tracker.deserialize(project.file.get("schematic.used_designators").and_then(|value| value.as_str()).unwrap_or_default());
         }
         let fill_memo_owner = design.board.as_ref().map(|(file, _)| crate::pcb::zone_fill::FillMemoOwner::new(file.clone()));
@@ -242,10 +257,20 @@ fn open_without_project(path: &Path, extension: &str, load_errors: &mut Vec<Stri
     Ok((schematic, board))
 }
 
-pub(super) fn reload_drawing_sheet(design: &mut Design, project: &mut Project) {
+pub(super) fn reload_drawing_sheet(design: &mut Design, project: &mut Project) -> Option<String> {
     if project.resolve_drawing_sheets() {
-        design.drawing_sheet = crate::project::read_drawing_sheet(project.schematic_drawing_sheet_file.as_deref()).unwrap_or_else(|_| DrawingSheet::default_sheet());
+        return match crate::project::read_drawing_sheet(project.schematic_drawing_sheet_file.as_deref()) {
+            Ok(sheet) => {
+                design.drawing_sheet = sheet;
+                None
+            }
+            Err(error) => {
+                design.drawing_sheet = DrawingSheet::default_sheet();
+                Some(format!("{error}. Kelvin uses the default drawing sheet for page output."))
+            }
+        };
     }
+    None
 }
 
 pub(super) fn read_project_settings(design: &mut Design, file: &crate::project::project_file::ProjectFile) {

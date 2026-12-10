@@ -221,10 +221,14 @@ impl Engine {
             read_project_settings(&mut self.design, &project.file);
             sch_project::reload_bus_aliases(&mut self.design, &project.file);
             embedded_sheets::sync_embedded_sheets(&self.design, project);
-            reload_drawing_sheet(&mut self.design, project);
+            if let Some(message) = reload_drawing_sheet(&mut self.design, project) {
+                self.load_errors.push(message);
+            }
         } else if let (true, Some(project)) = (embedded_changed, self.project.as_mut()) {
             embedded_sheets::sync_embedded_sheets(&self.design, project);
-            reload_drawing_sheet(&mut self.design, project);
+            if let Some(message) = reload_drawing_sheet(&mut self.design, project) {
+                self.load_errors.push(message);
+            }
         }
         Ok((pickers, outputs, files))
     }
@@ -239,7 +243,9 @@ impl Engine {
             }
             if pickers.iter().any(|picker| matches!(picker, Picker::Project { .. } | Picker::BoardEmbeddedFiles { .. } | Picker::SchEmbeddedFiles { .. })) {
                 embedded_sheets::sync_embedded_sheets(&self.design, project);
-                reload_drawing_sheet(&mut self.design, project);
+                if let Some(message) = reload_drawing_sheet(&mut self.design, project) {
+                    self.load_errors.push(message);
+                }
             }
         }
         pickers
