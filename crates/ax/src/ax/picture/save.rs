@@ -107,7 +107,9 @@ pub(crate) fn to_draw(marks: &[MarkArg], per_mm: f64) -> Vec<MarkDraw> {
 pub(crate) fn marks_bbox(marks: &[MarkDraw]) -> Option<Box2I> {
     let mut bbox: Option<Box2I> = None;
     let mut add = |at: V2| match &mut bbox {
-        Some(held) => held.merge_point(at),
+        Some(held) => {
+            held.merge_point(at);
+        }
         None => bbox = Some(Box2I::by_corners(at, at)),
     };
     for mark in marks {
