@@ -12,6 +12,7 @@ use crate::pcb::board::Board;
 use super::assembly::{assembly, parts, Assembly};
 use super::checks::{assembly_checks, board_checks, drc_checks, outline, Check, Level};
 use super::house::{safe_name, House};
+use super::order_sheet::order_sheet;
 use super::preflight::{self, Sheet};
 use super::{mm, write, FabError, Staging};
 
@@ -29,6 +30,7 @@ pub struct Bundle {
     pub zipped: Vec<String>,
     pub bom: PathBuf,
     pub cpl: PathBuf,
+    pub order: PathBuf,
     pub preflight: PathBuf,
     pub sides: [PathBuf; 2],
     pub report: PathBuf,
@@ -135,6 +137,9 @@ pub fn build(options: &Options) -> Result<Bundle, FabError> {
     let (bom, cpl) = (output("-bom.csv"), output("-cpl.csv"));
     write(&bom, assembly.bom.as_bytes())?;
     write(&cpl, assembly.cpl.as_bytes())?;
+    let order = output("-order.txt");
+    let sheet_text: String = order_sheet(house, &board).iter().map(|(label, value)| format!("{label}: {value}\r\n")).collect();
+    write(&order, sheet_text.as_bytes())?;
 
     let produced = preflight::read(&files);
     let mut checks = board_checks(house, &board);
@@ -181,6 +186,7 @@ pub fn build(options: &Options) -> Result<Bundle, FabError> {
         "zip_contents": zipped,
         "bom": file_name(&bom),
         "placements": file_name(&cpl),
+        "order": file_name(&order),
         "bom_lines": assembly.bom_lines,
         "placement_count": assembly.placements,
         "preflight": file_name(&preflight),
@@ -190,7 +196,7 @@ pub fn build(options: &Options) -> Result<Bundle, FabError> {
         "kicad_cli_equivalent": equivalent,
     });
     write(&report, format!("{summary:#}\n").as_bytes())?;
-    Ok(Bundle { zip, zipped, bom, cpl, preflight, sides, report, checks, assembly })
+    Ok(Bundle { zip, zipped, bom, cpl, order, preflight, sides, report, checks, assembly })
 }
 
 #[cfg(test)]
@@ -232,6 +238,9 @@ mod tests {
         assert!(rows.iter().any(|row| row["title"] == "Assembly files" && row["level"] == "info"), "{report:#}");
         assert!(rows.iter().any(|row| row["title"] == "Left out of assembly" && row["level"] == "warn"), "{report:#}");
         assert_eq!(report["counts"], json!({ "pass": graded("pass"), "info": graded("info"), "warn": graded("warn"), "fail": graded("fail") }), "{report:#}");
+        assert!(built.order.is_file(), "{}", built.order.display());
+        let order_text = std::fs::read_to_string(&built.order).unwrap();
+        assert!(order_text.lines().next().is_some_and(|line| line.starts_with("Layers: ")), "{order_text}");
         std::fs::remove_dir_all(&directory).unwrap();
     }
 }
