@@ -75,14 +75,14 @@ shell/layers_panel.rs	4
 shell/layers_panel/nets.rs	3
 shell/layers_panel/objects.rs	1
 shell/layers_panel/presets.rs	1
-shell/net_inspector.rs	4
+shell/net_inspector.rs	2
 shell/net_navigator.rs	3
 shell/netlist.rs	1
 shell/palette/form_report.rs	1
 shell/plot_board.rs	1
 shell/plugins/assembly.rs	8
 shell/plugins/panel.rs	4
-shell/search_pane.rs	4
+shell/search_pane.rs	2
 shell/sheet_pin.rs	5
 shell/sheet_strip.rs	4
 shell/sheet_sync.rs	9

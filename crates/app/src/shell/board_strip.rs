@@ -1,6 +1,6 @@
 use rune::{El, Icon, el, row};
 
-use super::chrome::{action_button, picture_button, pill, tool_button};
+use super::chrome::{action_button, picture_button, pill, tool_button, underlined};
 use super::icons;
 use super::keymap::Action;
 use super::palette;
@@ -8,8 +8,6 @@ use super::tools;
 use super::toolbar_config::{self, Slot, ToolbarEditor};
 use super::{State, View, frame};
 use crate::theme::space;
-
-pub const WIDTH: f32 = 471.0;
 
 pub(super) const GROUPS: [&[Action]; 4] = [
     &[Action::RouteSingleTrack, Action::RouteDiffPair],
@@ -221,10 +219,12 @@ pub fn strip(s: &State) -> Option<El> {
         .help("Select")
         .help_keys(s.keymap.caps(Action::ClearSelection))
         .on_press(|s: &mut State| tools::selection_tool(s));
+    let layer = s.layer_color(s.doc.active_layer);
+    let creating = |action: Action| matches!(action, Action::RouteSingleTrack | Action::RouteDiffPair | Action::DrawLine | Action::DrawRectangle | Action::DrawCircle | Action::DrawArc | Action::DrawBezier | Action::DrawPolygon | Action::DrawZone | Action::DrawRuleArea | Action::DrawText | Action::PlacePad);
     let button = |action: Action| {
         let name = s.keymap.binding(action).name.clone();
         let shown = s.action_name(action);
-        action_button(c, format!("board-tool-{name}"), glyph(action), &shown, size, running == Some(action))
+        underlined(action_button(c, format!("board-tool-{name}"), glyph(action), &shown, size, running == Some(action)), layer, running == Some(action) && creating(action))
             .label(shown.clone())
             .help(shown)
             .help_keys(s.keymap.caps(action))
@@ -264,11 +264,7 @@ pub fn strip(s: &State) -> Option<El> {
     Some(pill(c).key("board-tools").px(4.0).gap(2.0).children(items))
 }
 
-pub fn row_of(s: &State) -> Option<El> {
-    strip(s).map(|strip| row().key("board-tools-row").pin(Some(0.0), Some(frame::STRIP_TOP), Some(0.0), None).justify_center().child(strip))
-}
-
-pub fn crowds_right_column(s: &State, window_w: f32) -> bool {
-    strip(s).is_some() && (window_w + WIDTH * super::chrome::toolbar_button(s) / 28.0) / 2.0 + 8.0 > window_w - space::EDGE - super::inspector::WIDTH
+pub fn row_of(s: &State, frame: &frame::Frame) -> Option<El> {
+    strip(s).map(|strip| frame.pin_in_free(row().key("board-tools-row").justify_center().child(strip), Some(12.0), Some(0.0), None, Some(0.0)))
 }
 

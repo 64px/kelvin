@@ -1,6 +1,6 @@
-use rune::{El, Icon, el, row};
+use rune::{Color, El, Icon, el, row};
 
-use super::chrome::{action_button, pill, toolbar_button};
+use super::chrome::{action_button, pill, toolbar_button, underlined};
 use super::keymap::Action;
 use super::palette::{Target, disabled, menubar};
 use super::toolbar_config::{self, Slot, ToolbarEditor};
@@ -8,7 +8,7 @@ use super::{State, frame};
 
 pub type Group = &'static [Action];
 
-pub fn buttons(s: &State, key: &'static str, editor: ToolbarEditor, glyph: &dyn Fn(Action) -> Option<&'static Icon>, running: &dyn Fn(Action) -> bool) -> Vec<El> {
+pub fn buttons(s: &State, key: &'static str, editor: ToolbarEditor, glyph: &dyn Fn(Action) -> Option<&'static Icon>, running: &dyn Fn(Action) -> bool, mark: &dyn Fn(Action) -> Option<Color>) -> Vec<El> {
     let c = &s.theme.c;
     let size = toolbar_button(s);
     let mut items = Vec::new();
@@ -20,7 +20,7 @@ pub fn buttons(s: &State, key: &'static str, editor: ToolbarEditor, glyph: &dyn 
                 let binding = s.keymap.binding(action);
                 let name = binding.name.clone();
                 let off = disabled(s, &Target::Command(action));
-                let mut button = action_button(c, format!("{key}-{}", binding.id), glyph(action), &name, size, running(action)).label(name.clone());
+                let mut button = underlined(action_button(c, format!("{key}-{}", binding.id), glyph(action), &name, size, running(action)), mark(action).unwrap_or(Color::TRANSPARENT), running(action) && mark(action).is_some()).label(name.clone());
                 button = match off {
                     Some(reason) => button.disabled(true).help(reason).opacity(0.4),
                     None => button.help(name).help_keys(s.keymap.caps(action)).on_press(move |s: &mut State| s.run(action)),
@@ -33,10 +33,10 @@ pub fn buttons(s: &State, key: &'static str, editor: ToolbarEditor, glyph: &dyn 
 }
 
 pub fn strip(s: &State, key: &'static str, editor: ToolbarEditor, glyph: fn(Action) -> Option<&'static Icon>) -> El {
-    let items = buttons(s, key, editor, &glyph, &|action| menubar::checked(s, action) == Some(true));
+    let items = buttons(s, key, editor, &glyph, &|action| menubar::checked(s, action) == Some(true), &|_| None);
     pill(&s.theme.c).key(key).px(4.0).gap(2.0).children(items)
 }
 
-pub fn row_of(s: &State, key: &'static str, editor: ToolbarEditor, glyph: fn(Action) -> Option<&'static Icon>) -> El {
-    row().key(format!("{key}-row")).pin(Some(0.0), Some(frame::STRIP_TOP), Some(0.0), None).justify_center().child(strip(s, key, editor, glyph))
+pub fn row_of(s: &State, frame: &frame::Frame, key: &'static str, editor: ToolbarEditor, glyph: fn(Action) -> Option<&'static Icon>) -> El {
+    frame.pin_in_free(row().key(format!("{key}-row")).justify_center().child(strip(s, key, editor, glyph)), Some(12.0), Some(0.0), None, Some(0.0))
 }

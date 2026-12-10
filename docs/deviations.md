@@ -1011,3 +1011,15 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 - Test: `no_key_in_either_preset_is_reserved_on_mac` (the binding); the close paths are the existing `workspace::close_active` and `leaving::asked` behaviour.
 - Outputs: no file Kelvin writes differs. Windows and Linux are unchanged (no chord in the Kelvin preset, KiCad's none in theirs). Only macOS gains the chord and the last-project close.
 - Decided: 2026-12-09, package W1B.
+
+### Quit with a settings dialog open
+
+- Lane: window (W1C)
+- Reason class: cannot exist outside KiCad
+- KiCad source: wxWidgets modality; a wx modal dialog blocks the frame's close.
+- KiCad does: refuses to quit while a modal dialog is open.
+- Kelvin does: Cmd+Q and the close button close the open settings dialog as its Cancel button does, then ask about unsaved work (`close_settings_dialogs` in `crates/app/src/shell/leaving.rs`). A dialog that asks before it discards edits (rule editor, Plugin and Content Manager, footprint assignment) shows its question and Kelvin stays open. A running install or simulation keeps Kelvin open and says so.
+- Why: Kelvin's dialogs are sheets inside one window, and macOS expects Cmd+Q to quit.
+- Test: `quitting_with_a_dialog_open_closes_it_and_asks_about_the_work`.
+- Outputs: no file Kelvin writes differs.
+- Decided: 2026-12-10, the orchestrator (rule 37): approved. A dialog that would discard edits asks first, so no work is lost.
