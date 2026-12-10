@@ -353,6 +353,8 @@ pub(crate) enum Kind {
     Reopen,
     /// A link the system opened with the app (`App::on_open_url`).
     OpenUrl(String),
+    /// A file the system opened with the app (`App::on_open_file`).
+    OpenFile(PathBuf),
     Menu(String),
     /// Answers the open pop-up menu: an item's id, or `None` to dismiss it.
     PopupMenu(Option<String>),
@@ -467,6 +469,7 @@ impl Ev {
             Kind::Focus(focused) => ScriptEvent::Focus(*focused),
             Kind::Reopen => ScriptEvent::Reopen,
             Kind::OpenUrl(url) => ScriptEvent::OpenUrl(url.clone()),
+            Kind::OpenFile(path) => ScriptEvent::OpenFile(path.clone()),
             Kind::Menu(item) => ScriptEvent::Menu(item.clone()),
             Kind::PopupMenu(picked) => ScriptEvent::PopupMenu(picked.clone()),
             Kind::FileDialog(path) => ScriptEvent::FileDialog(path.clone()),
