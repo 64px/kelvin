@@ -9,7 +9,7 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | Package | Builder | Level | After | State | Lane / branch / batch |
 | --- | --- | --- | --- | --- | --- |
 | A7c | lead | 2 | S3a (S-2, not in v02 yet), S1a (in v02) | preparing; builds when S3a is in v02 | int/A-3 |
-| A6e | Ember | 4 | A2b, A3f (in v02) | lane running | `t3/A6e`, thread `thread:delegated-task:command%3Amcp%3A5f869713-5ce7-4aa5-856c-005849612fe5%3Adelegate-task%3Aa3-lane-a6e-1` |
+| A6e | Ember | 4 | A2b, A3f (in v02) | reviewed once, sent back (shared-sheet split, hidden power pins, `left` convention, preview arg, pad count) | `t3/A6e`, thread `thread:delegated-task:command%3Amcp%3A5f869713-5ce7-4aa5-856c-005849612fe5%3Adelegate-task%3Aa3-lane-a6e-1` |
 | A7b | lead | 4 | A2a, A3f (in v02), A3d (A-2 next batch) | waits on A3d | |
 | A6a | Ember | 4 | A2a, A3a (in v02), A7c | waits on A7c | |
 | A7a | Ember | 4 | A1a, A2a, A3a (in v02), A7c | waits on A7c | |
