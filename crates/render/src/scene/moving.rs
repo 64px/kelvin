@@ -1,7 +1,14 @@
 use super::*;
 
 impl Scene {
+    pub(super) fn knows(&self, handle: Handle) -> bool {
+        (handle.0 as usize) < self.slots.len()
+    }
+
     pub fn translate(&mut self, handle: Handle, by: V2) {
+        if !self.knows(handle) {
+            return;
+        }
         self.settle();
         self.damage_slot(handle.0);
         self.shift_slot(handle.0, by);
@@ -10,6 +17,9 @@ impl Scene {
 
     pub fn translate_all(&mut self, handles: &[Handle], by: V2) {
         if by == V2::ZERO {
+            return;
+        }
+        if handles.iter().any(|&handle| !self.knows(handle)) {
             return;
         }
         let same = self.moving.as_ref().is_some_and(|m| m.ids.len() == handles.len() && m.ids.iter().zip(handles).all(|(&id, h)| id == h.0));
@@ -27,6 +37,9 @@ impl Scene {
     }
 
     pub(super) fn start_moving(&mut self, handles: &[Handle]) -> bool {
+        if handles.iter().any(|&handle| !self.knows(handle)) {
+            return false;
+        }
         for (k, h) in handles.iter().enumerate() {
             if self.is_moving(h.0) {
                 handles[..k].iter().for_each(|h| self.set_moving(h.0, false));
@@ -107,7 +120,7 @@ impl Scene {
 
     pub(super) fn shift_slot(&mut self, id: u32, by: V2) {
         let slot = self.slot(id);
-        let layer = &mut self.layers[slot.layer as usize];
+        let Some(layer) = self.layers.get_mut(slot.layer as usize) else { return };
         let shift = |p: &mut [i32; 2]| {
             p[0] = p[0].saturating_add(by.x);
             p[1] = p[1].saturating_add(by.y);
@@ -134,5 +147,32 @@ impl Scene {
             layer.images_dirty = true;
         }
         self.place_box(id);
+    }
+
+    pub(super) fn is_moving(&self, id: u32) -> bool {
+        self.emphasis.items.get(id as usize / 4).is_some_and(|&word| (word >> ((id % 4) * 8)) & MOVING != 0)
+    }
+
+    fn set_moving(&mut self, id: u32, on: bool) {
+        let (word, bit) = ((id / 4) as usize, MOVING << ((id % 4) * 8));
+        let Some(&current) = self.emphasis.items.get(word) else { return };
+        let value = if on { current | bit } else { current & !bit };
+        if value != current {
+            if current == 0 {
+                self.note_lit(word as u32);
+            }
+            self.emphasis.write(word as u32, value);
+        }
+    }
+
+    pub(super) fn damage_slot(&mut self, id: u32) {
+        let Some(slot) = self.slots.get(id as usize).copied() else { return };
+        let (layer, bounds) = (slot.layer(), self.bounds(Handle(id)));
+        if let (Some(list), Some(bounds)) = (self.damage.as_mut(), bounds) {
+            list.push((layer, bounds));
+            if list.len() > DAMAGE_LIMIT {
+                self.damage = None;
+            }
+        }
     }
 }

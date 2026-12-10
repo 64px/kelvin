@@ -380,7 +380,7 @@ impl PcbHandler {
         items: &[Any],
     ) -> Result<Vec<(cmd::ItemStatus, Any)>, ApiResponseStatus> {
         let container_id = Self::validate_item_header_document(engine, header)?;
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         let container = match container_id {
             None => Container::Board,
             Some(id) => match resolve_item(board, self.board_uuid, id) {
@@ -528,7 +528,7 @@ impl PcbHandler {
         client: &str,
         items_to_delete: &mut BTreeMap<Kiid, cmd::ItemDeletionStatus>,
     ) -> Result<(), ApiResponseStatus> {
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         let pending = self.commits.current(client);
         for (id, status) in items_to_delete.iter_mut() {
             let Some(item) = resolve_item(board, self.board_uuid, *id) else { continue };

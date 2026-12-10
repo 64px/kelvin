@@ -477,7 +477,7 @@ mod vcs_tests;
 
 use std::collections::BTreeSet;
 use std::fmt;
-use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -579,6 +579,7 @@ pub enum CommandError {
     ReadOnlyProperty(String),
     PropertyNotAvailable(String),
     PropertyOutOfRange { name: String, reason: String },
+    Internal(String),
 }
 
 impl CommandError {
@@ -617,6 +618,7 @@ impl fmt::Display for CommandError {
             CommandError::ReadOnlyProperty(name) => write!(f, "property {name:?} is read-only"),
             CommandError::PropertyNotAvailable(name) => write!(f, "property {name:?} is not available for this item now"),
             CommandError::PropertyOutOfRange { name, reason } => write!(f, "property {name:?}: {reason}"),
+            CommandError::Internal(message) => write!(f, "internal error: {message}. The design was put back as it was before the command"),
         }
     }
 }
@@ -722,6 +724,9 @@ pub struct Engine {
     pending_fill: Option<Board>,
     pending_autoroute: Option<pcb_route_auto::Routed>,
     drafting: Option<BTreeSet<DocId>>,
+    poisoned: Option<String>,
+    #[cfg(debug_assertions)]
+    panic_in_undo: bool,
     courtyard_cache: std::sync::Arc<pcb_courtyard_conflicts::CourtyardCache>,
     courtyard_facts: std::sync::Arc<std::sync::Mutex<Option<(u64, Arc<CourtyardFacts>)>>>,
     snap_index: std::sync::Arc<revision_cache::RevisionCache<pcb_snap::SnapIndex>>,
@@ -787,6 +792,9 @@ impl Engine {
             pending_fill: None,
             pending_autoroute: None,
             drafting: None,
+            poisoned: None,
+            #[cfg(debug_assertions)]
+            panic_in_undo: false,
             courtyard_cache: Default::default(),
             courtyard_facts: Default::default(),
             snap_index: Default::default(),

@@ -128,3 +128,29 @@ pub fn section(form: &Form, dialog: &Dialog, t: &crate::theme::Theme) -> Option<
     let editors = dialog.controls.iter().enumerate().filter(|(_, control)| control.section == SECTION && (dialog.shown)(&values, control.def.name)).map(|(at, control)| dialog_row(form, at, control.help, control.beside, control.browse, t));
     Some(col().key("alternates").gap(crate::theme::step::S1H).w_full().child(text(SECTION).font(ty::LABEL_STRONG).color(c.ink_muted).pt(crate::theme::step::S1H)).child(head).child(el().radius(radius::ROW).w_full().child(col().w_full().children(rows))).children(empty).child(buttons).children(editors))
 }
+
+pub mod scenes {
+    use super::*;
+
+    pub fn open(s: &mut State) {
+        s.show_symbol_editor();
+        s.open_library_symbol("Device:R".into(), true);
+        let pin = s.symbol_view("Device", "R").ok().and_then(|view| view.items.iter().find_map(|item| match item {
+            kelvin_engine::sch::lib_symbol::LibItem::Pin(pin) if pin.unit == 1 => Some(pin.uuid),
+            _ => None,
+        }));
+        if let Some(pin) = pin {
+            s.set_selection([pin].into_iter().collect());
+            s.run(crate::shell::keymap::Action::Properties);
+            for (name, kind) in [("SDA", "bidirectional"), ("MOSI", "output")] {
+                add(s);
+                if let Some(form) = s.palette.form.as_mut() {
+                    form.fill("alt_name", name);
+                    form.choose("alt_type", kind);
+                }
+                changed(s, "alt_name");
+            }
+            select(s, 0);
+        }
+    }
+}
