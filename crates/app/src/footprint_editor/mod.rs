@@ -14,7 +14,7 @@ use kelvin_engine::pcb::footprint::Footprint;
 use kelvin_engine::pcb::footprint_editor::holder_board;
 use kelvin_engine::sch::lib_symbol::str_num_cmp_ignore_case;
 use kelvin_render::pcb::ViewOptions;
-use rune::{Color, Cursor, FileDialogOptions, El, GrowthSpec, Key, ScrollSpec, TextEdit, Tx, col, edit_access, el, icon, row, spacer, text, text_input};
+use rune::{Color, Cursor, FileDialogOptions, El, GrowthSpec, Key, TextEdit, Tx, col, edit_access, el, icon, row, spacer, text, text_input};
 use rune_kit::glyphs;
 use serde_json::json;
 
@@ -628,7 +628,7 @@ pub fn panel(s: &State, room: f32) -> El {
         let lit = hovered(s, List::Footprints).or(fe.keyed.then_some(fe.cursor));
         let rows = col().key("fp-rows").growth(GrowthSpec::default()).virtual_rows(count, space::ROW_H, |s: &State, i| s.footprint_editor.rows.get(i).map(TreeRow::key).unwrap_or_default().into(), tree_row);
         let room = room - 2.0 * space::CONTROL - 16.0;
-        col().px(4.0).pb(4.0).child(glide(List::Footprints, lit, space::ROW_H, count, [rows], c)).max_h(room.max(space::ROW_H)).scroll(ScrollSpec { stick_bottom: false })
+        crate::shell::chrome::scrolled(col().px(4.0).pb(4.0).child(glide(List::Footprints, lit, space::ROW_H, count, [rows], c)).max_h(room.max(space::ROW_H)))
     };
     crate::shell::chrome::panel(c)
         .key(TREE)

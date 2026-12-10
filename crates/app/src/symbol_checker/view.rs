@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 common/html_message_box.cpp (HTML_MESSAGE_BOX: the text of the messages and the Close button) in Kelvin's look.
 
-use rune::{El, ScrollSpec, col, el, row, spacer, text};
+use rune::{El, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant};
 
 use super::{NO_ISSUES, SymbolChecker, WARNINGS};
@@ -42,7 +42,7 @@ pub fn view(s: &State, p: &SymbolChecker, window: [f32; 2]) -> El {
         });
         row().key(format!("symbol-checker-line-{at}")).min_h(LINE_H).px(12.0).flex_wrap().items_center().children(words)
     });
-    let body = col().grow(1.0).min_h(0.0).mx(12.0).my(12.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).py(6.0).role("log").label(title_text).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(lines));
+    let body = col().grow(1.0).min_h(0.0).mx(12.0).my(12.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).py(6.0).role("log").label(title_text).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).children(lines));
     let footer = row()
         .h(FOOTER_H)
         .px(16.0)

@@ -41,6 +41,7 @@ pub fn run(args: &[&str]) -> ExitCode {
     hover_faults(&root, &mut problems);
     text_input_faults(&root, &mut problems);
     tab_faults(&root, &mut problems);
+    scroll_no_fade_faults(&root, &mut problems);
     grid_budget_faults(&root, &mut problems);
     frame_touch_faults(&root, &mut problems);
     for problem in &problems {
@@ -525,6 +526,24 @@ fn frame_touch_faults(root: &Path, problems: &mut Vec<String>) {
     }
     if !found.is_empty() {
         problems.push(format!("{}\nthe budget as it stands now (theme/frame_touch_budget.txt):\n{table}", found.join("\n")));
+    }
+}
+
+fn scroll_no_fade_faults(root: &Path, problems: &mut Vec<String>) {
+    let mut files = Vec::new();
+    sources(root, &mut files);
+    for file in files {
+        let rel = file.strip_prefix(root).unwrap_or(&file).display().to_string().replace('\\', "/");
+        if rel == "shell/chrome.rs" {
+            continue;
+        }
+        let text = std::fs::read_to_string(&file).expect("a source file reads");
+        let code = text.split("#[cfg(test)]").next().unwrap_or(&text);
+        for (at, _) in code.match_indices(".scroll(").chain(code.match_indices(".scroll_x(")).chain(code.match_indices(".scroll_xy(")) {
+            if !chain_around(code, at).contains(".scroll_edge_fade(") {
+                problems.push(format!("{rel}:{}: a scroll region with no edge fade; wrap it with shell::chrome::scrolled", code[..at].matches('\n').count() + 1));
+            }
+        }
     }
 }
 

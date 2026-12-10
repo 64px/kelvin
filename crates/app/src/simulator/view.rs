@@ -106,7 +106,7 @@ fn signals(s: &State, c: &Colors, w: f32, bordered: bool, rows: Option<usize>) -
         Some(_) => col().px(16.0).child(text("This analysis offers no signal.").font(ty::LABEL).color(c.ink_muted).wrap()),
         None => col().px(16.0).child(text("Run the simulation to list its signals.").font(ty::LABEL).color(c.ink_muted).wrap()),
     };
-    let list = col().min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(body);
+    let list = crate::shell::chrome::scrolled(col().min_h(0.0)).child(body);
     let list = match rows {
         Some(rows) => list.h(rows as f32 * ROW_H),
         None => list.grow(1.0),
@@ -211,7 +211,7 @@ fn tabs(s: &State, c: &Colors) -> El {
 
 fn point_rows(c: &Colors, points: &[(String, String)], h: f32) -> El {
     let rows = ((h / POINT_H).floor().max(1.0)) * POINT_H;
-    col().h(rows).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(col().px(12.0).children(points.iter().map(|(signal, value)| {
+    crate::shell::chrome::scrolled(col().h(rows).min_h(0.0)).child(col().px(12.0).children(points.iter().map(|(signal, value)| {
         row().h(POINT_H).gap(12.0).items_center().child(text(signal.clone()).font(ty::FIGURE).color(c.ink).w(180.0).shrink()).child(text(value.clone()).font(ty::FIGURE).color(c.ink_muted))
     })))
 }
@@ -311,7 +311,7 @@ pub(crate) fn cursor_rows(run: &Run, cursors: &[Option<f64>], signals: &[Option<
 
 fn cursor_table(c: &Colors, lines: Vec<CursorLine>, h: f32) -> El {
     let rows = ((h / POINT_H).floor().max(1.0)) * POINT_H;
-    col().h(rows).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(col().px(12.0).children(lines.into_iter().enumerate().map(|(at, line)| {
+    crate::shell::chrome::scrolled(col().h(rows).min_h(0.0)).child(col().px(12.0).children(lines.into_iter().enumerate().map(|(at, line)| {
         let CursorLine { label, value, format } = line;
         let mut shown = row().key(format!("sim-cursor-row-{at}")).h(POINT_H).gap(12.0).items_center().child(text(label).font(ty::FIGURE).color(c.ink).w(180.0).shrink()).child(text(value).font(ty::FIGURE).color(c.ink_muted));
         if let Some((axis, kind)) = format {
@@ -352,12 +352,12 @@ fn format_form(s: &State, c: &Colors) -> El {
         .gap(8.0)
         .child(Button::new("Cancel").control_size(ControlSize::Regular).on_press(|s: &mut State| s.simulator_format_cancel()).build(k).key("sim-format-cancel"))
         .child(Button::new("OK").variant(ButtonVariant::Submit).control_size(ControlSize::Regular).on_press(|s: &mut State| s.simulator_format_apply()).build(k).key("sim-format-ok"));
-    col().grow(1.0)
+    crate::shell::chrome::scrolled(col().grow(1.0)
         .min_h(0.0)
         .px(12.0)
         .pt(6.0)
         .gap(6.0)
-        .scroll(ScrollSpec { stick_bottom: false })
+        )
         .child(text(s.simulator_format_title()).font(ty::LABEL_STRONG).color(c.ink))
         .child(row().gap(8.0).items_center().child(text("Significant digits:").font(ty::LABEL).color(c.ink_muted)).child(digits))
         .child(row().gap(8.0).items_center().child(text("Range:").font(ty::LABEL).color(c.ink_muted)).child(ranges))
@@ -469,7 +469,7 @@ fn bottom_body(s: &State, c: &Colors, h: f32) -> El {
         return col().grow(1.0).center().child(text(note).font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("sim-lines").growth(GrowthSpec::default()).virtual_rows(lines.len(), ROW_H - 8.0, line_key, line_row);
-    col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows)
+    crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows)
 }
 
 fn zoom_pills(c: &Colors, simulator: &Simulator) -> El {

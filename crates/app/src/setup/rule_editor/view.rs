@@ -6,7 +6,7 @@ use kelvin_engine::pcb::drc::rule_editor::constraint_data::ViaStyleType;
 use kelvin_engine::pcb::drc::rule_editor::enums::ConstraintName;
 use kelvin_engine::pcb::drc::rule_editor::rule_tree::{Target, TreeNode, is_read_only};
 use kelvin_engine::pcb::drc::rule_editor::validators::{NumericCtrlState, validate_numeric_text, wx_to_double};
-use rune::{Color, Cursor, El, GrowthSpec, ScrollSpec, TextEdit, Tx, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, GrowthSpec, TextEdit, Tx, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconButtonVariant, Select, SelectAppearance, TextArea, TextInput};
 
 use super::bitmaps::{self, Overlay};
@@ -585,7 +585,7 @@ fn tree(s: &State, e: &RuleEditor, c: &Colors) -> El {
         },
         tree_row,
     );
-    let list = col().key("rule-tree").grow(1.0).min_h(0.0).px(radius::SHEET_INSET).scroll(ScrollSpec { stick_bottom: false }).child(glide(List::RuleEditor, hover, space::ROW_H, count, [rows], c));
+    let list = crate::shell::chrome::scrolled(col().key("rule-tree").grow(1.0).min_h(0.0).px(radius::SHEET_INSET)).child(glide(List::RuleEditor, hover, space::ROW_H, count, [rows], c));
     let can_add = match e.selected {
         Some(Target::Node(TreeNode { panel: Some(panel), .. })) => !is_read_only(panel),
         Some(Target::Rule(id)) => e.tree.rule(id).is_some_and(|rule| !is_read_only(rule.panel_type)),
@@ -731,14 +731,14 @@ pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
         .min_w(0.0)
         .h(room)
         .child(
-            col()
+            crate::shell::chrome::scrolled(col()
                 .key("rule-scroll")
                 .grow(1.0)
                 .min_h(0.0)
                 .px(24.0)
                 .pt(20.0)
                 .pb(24.0)
-                .scroll(ScrollSpec { stick_bottom: false })
+                )
                 .child(content),
         );
     let sheet = col()

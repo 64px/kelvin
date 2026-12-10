@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
-use rune::{Cursor, El, GrowthSpec, Key, ScrollSpec, TextEdit, col, edit_access, el, row, text, text_input};
+use rune::{Cursor, El, GrowthSpec, Key, TextEdit, col, edit_access, el, row, text, text_input};
 use serde_json::{Value, json};
 
 use super::chrome::{face, panel};
@@ -406,7 +406,7 @@ pub fn view(s: &State) -> Option<El> {
     let list = if inspector.lines() == 0 {
         row().h(ROW_H * 2.0).px(12.0).items_center().child(text("No net matches.").font(ty::LABEL).color(c.ink_muted))
     } else {
-        col().key("net-inspector-list").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows)
+        crate::shell::chrome::scrolled(col().key("net-inspector-list").w_full().grow(1.0).min_h(0.0)).child(rows)
     };
     Some(
         panel(c)

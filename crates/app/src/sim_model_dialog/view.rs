@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_sim_model_base.cpp: the source, device and type lists, the parameter grid, the pin assignments, the code preview and the Value option of the Simulation Model Editor in Kelvin's look.
 
-use rune::{Color, Cursor, El, FileDialogOptions, ScrollSpec, Tx, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, FileDialogOptions, Tx, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
 use serde_json::{Value, json};
 
@@ -46,11 +46,11 @@ fn choice_row(c: &Colors, key: String, label: String, on: bool, edit: Value) -> 
 
 fn whole_rows_list(key: &'static str, rows: Vec<El>, visible: usize) -> El {
     let shown = rows.len().clamp(1, visible.max(1));
-    col().key(key).h(shown as f32 * ROW_H).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(rows)
+    crate::shell::chrome::scrolled(col().key(key).h(shown as f32 * ROW_H).min_h(0.0)).children(rows)
 }
 
 fn scroll_list(key: &'static str, rows: Vec<El>) -> El {
-    col().key(key).grow(rows.len().max(1) as f32).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(rows)
+    crate::shell::chrome::scrolled(col().key(key).grow(rows.len().max(1) as f32).min_h(0.0)).children(rows)
 }
 
 fn source_switch(d: &SimModelDialog, c: &Colors) -> El {
@@ -289,7 +289,7 @@ fn params_list(d: &SimModelDialog, c: &Colors) -> El {
             );
         }
     }
-    col().key("sim-params").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(sections)
+    crate::shell::chrome::scrolled(col().key("sim-params").grow(1.0).min_h(0.0)).children(sections)
 }
 
 fn pins(d: &SimModelDialog, c: &Colors) -> El {
@@ -318,7 +318,7 @@ fn pins(d: &SimModelDialog, c: &Colors) -> El {
         })
         .collect();
     let height = (ROW_H + 8.0 + lines.len() as f32 * (ROW_H + 4.0)).min(PINS_H);
-    col().h(height).shrink().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(group_label(c, "Pin assignments")).child(col().key("sim-pins").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(lines))
+    col().h(height).shrink().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(group_label(c, "Pin assignments")).child(crate::shell::chrome::scrolled(col().key("sim-pins").grow(1.0).min_h(0.0)).children(lines))
 }
 
 fn code(d: &SimModelDialog, c: &Colors) -> El {
@@ -326,7 +326,7 @@ fn code(d: &SimModelDialog, c: &Colors) -> El {
     let enabled = d.view["store_enabled"] == true;
     let label = text_of(&d.view, "store_label").to_owned();
     let check = Checkbox::new(store).disabled(!enabled).on_toggle(move |s: &mut State| s.sim_model_edit(json!({ "op": "set_stored_in_value", "on": !store }))).build(&d.kit).key("sim-store-in-value").label(label.clone());
-    let preview = col()
+    let preview = crate::shell::chrome::scrolled(col()
         .key("sim-code")
         .h(if d.view["ibis"].is_object() { IBIS_CODE_H } else { CODE_H })
         .shrink()
@@ -335,7 +335,7 @@ fn code(d: &SimModelDialog, c: &Colors) -> El {
         .border(0.5, c.edge)
         .px(8.0)
         .py(8.0)
-        .scroll(ScrollSpec { stick_bottom: false })
+        )
         .child(text(text_of(&d.view, "code").to_owned()).font(ty::FIGURE).color(c.ink).wrap());
     col()
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)

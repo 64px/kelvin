@@ -349,7 +349,7 @@ fn progress(p: &Pcm, c: &Colors) -> Option<El> {
     let download_text = if progress.download_total == 0 { "No download in progress".to_owned() } else { format!("Downloaded {}/{} kB", (progress.downloaded + 999) / 1000, (progress.download_total + 999) / 1000) };
     let downloading = col().child(group_label(c, "Download progress").px(20.0)).child(row().h(20.0).px(20.0).items_center().child(text(download_text).font(ty::FIGURE).color(c.ink_muted))).child(gauge(c, "pcm-download-fill", download_fraction, c.accent));
     let overall = col().child(group_label(c, "Overall progress").px(20.0)).child(gauge(c, "pcm-progress-fill", fraction, if failed { c.error } else { c.accent }));
-    let reports = col().key("pcm-reports").max_h(160.0).scroll(ScrollSpec { stick_bottom: true }).px(20.0).py(8.0).gap(2.0).children(progress.reports.iter().map(|report| match report {
+    let reports = col().key("pcm-reports").max_h(160.0).scroll(ScrollSpec { stick_bottom: true }).scroll_edge_fade(24.0).px(20.0).py(8.0).gap(2.0).children(progress.reports.iter().map(|report| match report {
         kelvin_engine::project::archiver::Report::Info(message) => text(message.clone()).font(ty::LABEL).color(c.ink_muted).wrap(),
         kelvin_engine::project::archiver::Report::Error(message) => text(error_words(p, message)).font(ty::LABEL).color(c.error).wrap(),
     }));
@@ -393,7 +393,7 @@ fn confirm_close(p: &Pcm, c: &Colors) -> Option<El> {
 }
 
 fn repositories(p: &Pcm, m: &Manage, c: &Colors) -> El {
-    let mut rows = col().key("pcm-repository-rows").h(220.0).scroll(ScrollSpec { stick_bottom: false }).mx(20.0).border(0.5, c.edge).radius(radius::ROW);
+    let mut rows = crate::shell::chrome::scrolled(col().key("pcm-repository-rows").h(220.0)).mx(20.0).border(0.5, c.edge).radius(radius::ROW);
     for (index, (name, url)) in m.rows.iter().enumerate() {
         let selected = m.selected == Some(index);
         rows = rows.child(

@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, spacer, text, text_input};
+use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, icon, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Select, SelectAppearance, TextInput};
 
 use super::{Column, LibFields, Scope, Step, TITLE, cell_key, row_key, table};
@@ -191,9 +191,9 @@ fn grid(t: &LibFields, c: &Colors, height: f32) -> El {
         return col().grow(1.0).center().gap(4.0).child(text("No column is shown").font(ty::BODY_STRONG).color(c.ink)).child(text("Tick a field in the list to see its column.").font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("libfields-rows").growth(GrowthSpec::default()).virtual_rows(t.shown_rows.len(), ROW_H, grid_key, grid_row);
-    let content = col().h(height).child(header(t, c)).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows));
+    let content = col().h(height).child(header(t, c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows));
     if total_width(t) > ROOM_W {
-        return col().scroll_x().w_full().h(height).child(content.w(total_width(t)));
+        return col().scroll_x().scroll_edge_fade(24.0).w_full().h(height).child(content.w(total_width(t)));
     }
     content.w_full()
 }
@@ -329,7 +329,7 @@ fn add_field(t: &LibFields, c: &Colors) -> El {
 fn side(t: &LibFields, c: &Colors) -> El {
     let rows = t.columns.iter().enumerate().map(|(at, column)| field_row(t, at, column, c));
     let heads = row().h(20.0).px(space::ROW_PAD + 4.0).gap(8.0).items_center().child(text("Show").font(ty::LABEL).color(c.ink_muted).w(28.0)).child(text("Group").font(ty::LABEL).color(c.ink_muted).w(36.0)).child(text("Field").font(ty::LABEL).color(c.ink_muted));
-    col().w(SIDE_W).border_sides([0.0, 0.5, 0.0, 0.0], c.rule).child(group_label(c, "Fields")).child(heads).child(col().grow(1.0).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).children(rows)).child(add_field(t, c))
+    col().w(SIDE_W).border_sides([0.0, 0.5, 0.0, 0.0], c.rule).child(group_label(c, "Fields")).child(heads).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0).px(4.0)).children(rows)).child(add_field(t, c))
 }
 
 fn footer(t: &LibFields, c: &Colors) -> El {

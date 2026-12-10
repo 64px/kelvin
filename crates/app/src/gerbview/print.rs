@@ -3,7 +3,7 @@
 use kelvin_engine::print::gerber::{GerbviewPrintoutSettings, PrintLayer, gerbview_print_plan, plot_pdf};
 use kelvin_engine::print::{MAX_SCALE, MIN_SCALE, PaperSize, ScaleChoice};
 use kelvin_engine::settings::color4d::Color4d;
-use rune::{Cursor, El, Key, ScrollSpec, TextEdit, col, row, spacer, text, text_input};
+use rune::{Cursor, El, Key, TextEdit, col, row, spacer, text, text_input};
 use rune_kit::{Checkbox, RadioItem, glyphs};
 
 use super::super::chrome::{face, icon_button};
@@ -115,7 +115,7 @@ pub fn panel(s: &State) -> Option<El> {
             }
         }).build(&s.theme.kit).key(format!("gerber-print-layer{slot}-box")))
     });
-    let list = col().px(4.0).children(layers).max_h(space::ROW_H * LIST_ROWS).scroll(ScrollSpec { stick_bottom: false });
+    let list = crate::shell::chrome::scrolled(col().px(4.0).children(layers).max_h(space::ROW_H * LIST_ROWS));
     let all = |on: bool| {
         move |s: &mut State| {
             let loaded: Vec<bool> = s.gerbview.slots.iter().map(|file| file.is_some()).collect();

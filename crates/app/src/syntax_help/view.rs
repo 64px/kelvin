@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 include/html_message_box.h (HTML_MESSAGE_BOX): the Syntax Help window in Kelvin's look.
 
-use rune::{El, ScrollSpec, col, el, row, spacer, text};
+use rune::{El, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant};
 
 use super::{Line, Span, SyntaxHelp};
@@ -47,7 +47,7 @@ pub fn view(s: &State, p: &SyntaxHelp, window: [f32; 2]) -> El {
     let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
     let h = HEIGHT.min(window[1] - 2.0 * space::EDGE);
     let title = row().h(HEADER_H).px(16.0).gap(16.0).items_center().child(text(p.document.title()).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
-    let body = col().key("syntax-help-body").grow(1.0).min_h(0.0).px(16.0).py(12.0).gap(4.0).scroll(ScrollSpec { stick_bottom: false }).children(p.document.lines().iter().map(|item| line(c, item)));
+    let body = crate::shell::chrome::scrolled(col().key("syntax-help-body").grow(1.0).min_h(0.0).px(16.0).py(12.0).gap(4.0)).children(p.document.lines().iter().map(|item| line(c, item)));
     let footer = row().h(FOOTER_H).px(16.0).gap(12.0).items_center().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(spacer()).child(Button::new("Close").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_syntax_help()).build(&p.kit).key("syntax-help-close"));
     let sheet = col()
         .key("syntax-help")

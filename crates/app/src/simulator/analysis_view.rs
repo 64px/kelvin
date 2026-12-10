@@ -1,4 +1,4 @@
-use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, row, spacer, text};
+use rune::{El, Key, KeyEvent, Tx, col, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea, TextInput};
 
 use super::analysis::{Form, MARGIN_SIDES, OPTION_FLAGS};
@@ -199,6 +199,6 @@ pub fn panel(s: &State, c: &Colors, w: f32, h: f32) -> El {
     let body = col().px(16.0).py(12.0).gap(10.0).child(text(f.title.clone()).font(ty::BODY_STRONG).color(c.ink)).children(kinds).children(page(s, c)).children(settings(s, c)).children(error);
     col().w(w)
         .h(h)
-        .child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(body))
+        .child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(body))
         .child(buttons.h(48.0).px(16.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule))
 }

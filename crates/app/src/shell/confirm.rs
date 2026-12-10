@@ -4,7 +4,7 @@ use std::collections::{HashMap, VecDeque};
 
 use kelvin_engine::library::pattern::PatternMatch;
 use kelvin_engine::sch::lib_symbol::str_num_cmp_ignore_case;
-use rune::{Cursor, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, edit_access, el, icon, row, spacer, text, text_input};
+use rune::{Cursor, El, Key, KeyEvent, TextEdit, Tx, col, edit_access, el, icon, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, Checkbox, RadioGroup, RadioItem, glyphs};
 
 use super::chrome::{Weight, button_if};
@@ -651,7 +651,7 @@ fn list_view(s: &State, list: &List) -> El {
                 }
             })
     }));
-    let body = if count > LIST_ROWS { body.max_h((space::ROW_H + 2.0) * LIST_ROWS as f32).scroll(ScrollSpec { stick_bottom: false }) } else { body };
+    let body = if count > LIST_ROWS { crate::shell::chrome::scrolled(body.max_h((space::ROW_H + 2.0) * LIST_ROWS as f32)) } else { body };
     let tools = marks.map(|marks| {
         let selected = marks.iter().filter(|marked| **marked).count();
         let pill = |key: &'static str, label: &'static str, on: bool| Button::new(s.tr(label).to_owned()).variant(ButtonVariant::Ghost).on_press(move |s: &mut State| mark_rows(s, None, on)).build(&kit).key(key);
@@ -698,7 +698,7 @@ fn reorder_view(s: &State, lists: &Reorderable) -> El {
                 .child(el().grow(1.0).min_w(0.0).child(text(item.clone()).font(ty::LABEL).color(c.ink).truncate()))
         });
         let body = col().gap(2.0).children(rows);
-        let body = if items.len() > LIST_ROWS { body.max_h((space::ROW_H + 2.0) * LIST_ROWS as f32).scroll(ScrollSpec { stick_bottom: false }) } else { body };
+        let body = if items.len() > LIST_ROWS { crate::shell::chrome::scrolled(body.max_h((space::ROW_H + 2.0) * LIST_ROWS as f32)) } else { body };
         col().grow(1.0).min_w(0.0).gap(6.0).child(text(s.tr(title).to_owned()).font(ty::LABEL_STRONG).color(c.ink_muted)).child(body.min_h(space::ROW_H * 6.0))
     };
     let button = |label: &'static str, on: bool, press: fn(&mut State)| {
@@ -816,7 +816,7 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<rune::El> {
     if let Some(extra) = shown.extra {
         let long = extra.lines().count() > EXTRA_LINES;
         let block = col().child(text(extra).font(ty::LABEL).color(c.ink_muted).wrap_anywhere());
-        body = body.child(if long { block.max_h(space::ROW_H * LIST_ROWS as f32).scroll(ScrollSpec { stick_bottom: false }).key("confirm-extra") } else { block });
+        body = body.child(if long { crate::shell::chrome::scrolled(block.max_h(space::ROW_H * LIST_ROWS as f32)).key("confirm-extra") } else { block });
     }
     if !dialog.options.is_empty() {
         let mut group = RadioGroup::new();

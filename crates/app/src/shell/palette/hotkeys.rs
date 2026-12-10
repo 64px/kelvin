@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use kelvin_engine::project::user_settings_dir;
-use rune::{Color, Cursor, El, FileDialogOptions, GrowthSpec, Key, ScrollSpec, TextEdit, Tx, col, edit_access, el, row, text, text_input};
+use rune::{Color, Cursor, El, FileDialogOptions, GrowthSpec, Key, TextEdit, Tx, col, edit_access, el, row, text, text_input};
 
 use super::super::keymap::editor::{Editor, Line, keycode_of};
 use super::super::keymap::{Keymap, Preset};
@@ -255,7 +255,7 @@ fn list(e: &Editor) -> El {
             line,
         )
         .virtual_rows_version(version);
-    col().key("hotkey-list").px(8.0).grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows)
+    crate::shell::chrome::scrolled(col().key("hotkey-list").px(8.0).grow(1.0).min_h(0.0)).child(rows)
 }
 
 fn row_actions(e: &Editor, t: &crate::theme::Theme) -> El {

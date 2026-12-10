@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use kelvin_engine::kiid::Kiid;
-use rune::{Cursor, El, Key, ScrollSpec, TextEdit, col, edit_access, el, icon, row, spacer, text, text_input};
+use rune::{Cursor, El, Key, TextEdit, col, edit_access, el, icon, row, spacer, text, text_input};
 use rune_kit::glyphs;
 use serde_json::{Value, json};
 
@@ -387,7 +387,7 @@ pub fn view(s: &State) -> Option<El> {
     let nodes = navigator.visible();
     let rows: Vec<El> = nodes.iter().enumerate().map(|(i, node)| node_row(s, navigator, i, *node)).collect();
     let list = col().px(4.0).pb(LIST_PAD).gap(ROW_GAP).children(rows);
-    let list = if nodes.len() as f32 > VISIBLE_ROWS { list.max_h((space::ROW_H + ROW_GAP) * VISIBLE_ROWS + LIST_PAD - ROW_GAP).scroll(ScrollSpec { stick_bottom: false }) } else { list };
+    let list = if nodes.len() as f32 > VISIBLE_ROWS { crate::shell::chrome::scrolled(list.max_h((space::ROW_H + ROW_GAP) * VISIBLE_ROWS + LIST_PAD - ROW_GAP)) } else { list };
     Some(
         panel(c)
             .key("net-navigator")

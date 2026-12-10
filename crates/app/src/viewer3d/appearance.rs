@@ -13,7 +13,7 @@ use kelvin_engine::settings::eda_3d_viewer_settings::{Eda3dViewerSettings, Layer
 use kelvin_engine::settings::layer_id::map_3d_layer_to_pcb_layer;
 use kelvin_engine::settings::json_settings::JsonSettings;
 use kelvin_engine::settings::layer_ids::*;
-use rune::{Align, Cursor, El, Key, ScrollSpec, Side, col, el, icon, row, spacer, text, text_input};
+use rune::{Align, Cursor, El, Key, Side, col, el, icon, row, spacer, text, text_input};
 use rune_kit::{RadioItem, glyphs};
 
 use super::{Parts, Viewer3d};
@@ -621,7 +621,7 @@ pub fn view(s: &State, room: f32) -> Option<El> {
         .child(presets(s, adapter))
         .child(super::viewports::section(s))
         .child(options);
-    let list = list.max_h(room - space::CONTROL).scroll(ScrollSpec { stick_bottom: false });
+    let list = crate::shell::chrome::scrolled(list.max_h(room - space::CONTROL));
     Some(
         panel(c)
             .key("appearance3d")

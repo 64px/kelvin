@@ -1,7 +1,7 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/panel_setup_rules.cpp, and of common/scintilla_tricks.cpp (SCINTILLA_TRICKS::onScintillaUpdateUI: the brace highlight of "()"; onCharHook: the keys of the completion list and Ctrl+/) and pcbnew/dialogs/panel_setup_rules_base.cpp (the line number margin).
 
 use kelvin_engine::core::Engine;
-use rune::{Color, Cursor, El, Key, ScrollSpec, Span, TextEdit, col, el, row, text, text_input};
+use rune::{Color, Cursor, El, Key, Span, TextEdit, col, el, row, text, text_input};
 use rune_kit::{Button, ButtonVariant, Kit};
 use serde_json::{Value, json};
 
@@ -220,7 +220,7 @@ impl Draft {
 
     pub fn view(&self, s: &State, k: &Kit) -> El {
         let c = &s.theme.c;
-        let editor = col()
+        let editor = crate::shell::chrome::scrolled(col()
             .key("rules-editor")
             .w_full()
             .h(EDITOR_H)
@@ -228,13 +228,13 @@ impl Draft {
             .radius(radius::TIP)
             .fill(c.well)
             .border(1.0, c.edge)
-            .scroll(ScrollSpec { stick_bottom: false })
+            )
             .child(
                 row()
                     .gap(8.0)
                     .child(col().key("rules-gutter").w(GUTTER_W).items_end().a11y_hidden().children((1..=line_count(&self.edit.text)).map(|n| text(n.to_string()).font(ty::MONO).color(c.ink_muted))))
                     .child(
-                        col().grow(1.0).min_w(0.0).scroll_x().child(
+                        col().grow(1.0).min_w(0.0).scroll_x().scroll_edge_fade(24.0).child(
                             text_input(&self.edit, ty::MONO)
                                 .key("custom-rules")
                                 .label("Custom rules")

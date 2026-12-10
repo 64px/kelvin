@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, Select, SelectAppearance, TextInput};
 
 use super::{TITLE, Viewer};
@@ -156,7 +156,7 @@ fn libraries(s: &State, v: &Viewer) -> El {
         .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
         .child(group_label(c, "Libraries"))
         .child(filter_input(v, LIBRARY_FILTER, "Filter libraries", true))
-        .child(col().grow(1.0).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).child(rows).children(empty))
+        .child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0).px(4.0)).child(rows).children(empty))
 }
 
 fn symbols(s: &State, v: &Viewer) -> El {
@@ -171,7 +171,7 @@ fn symbols(s: &State, v: &Viewer) -> El {
         .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
         .child(group_label(c, "Symbols"))
         .child(filter_input(v, SYMBOL_FILTER, "Filter symbols", false))
-        .child(col().grow(1.0).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).child(rows).children(empty))
+        .child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0).px(4.0)).child(rows).children(empty))
 }
 
 fn preview(s: &State, v: &Viewer) -> El {

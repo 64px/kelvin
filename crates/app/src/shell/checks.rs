@@ -7,7 +7,7 @@ pub use run::{Checker, Checks, Row, Section, erc_scene_finish, seed_erc_error};
 use inspect::Block;
 
 use kelvin_engine::jobs::{RPT_SEVERITY_ERROR, RPT_SEVERITY_EXCLUSION, RPT_SEVERITY_WARNING};
-use rune::{Color, Cursor, Drag, El, GrowthSpec, Phase, Icon, Key, ScrollSpec, col, el, row, spacer, text};
+use rune::{Color, Cursor, Drag, El, GrowthSpec, Phase, Icon, Key, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Kit, Progress, SegmentedControl, TextInput};
 
 use super::chrome::{face, glide, hovered, icon_button, panel};
@@ -507,7 +507,7 @@ fn inspection(s: &State, k: &Kit, c: &Colors) -> Option<El> {
     let answer = report.answer();
     let answer = (!answer.is_empty()).then(|| col().key("checks-inspection-answer").gap(2.0).children(answer.into_iter().map(|line| text(line).font(ty::LABEL_STRONG).color(c.ink).wrap())));
     let trace = col().key("checks-inspection-trace").gap(2.0).children(page.shown(report.layer).iter().map(|block| report_block(block, k, c)));
-    let trace = col().shrink().max_h(260.0).scroll(ScrollSpec { stick_bottom: false }).child(trace);
+    let trace = crate::shell::chrome::scrolled(col().shrink().max_h(260.0)).child(trace);
     let visual = (page.title == "Visual").then(|| visual_diff(report, c)).flatten();
     let trace = if visual.is_some() { None } else { Some(trace) };
     Some(
@@ -600,7 +600,7 @@ fn list(s: &State, c: &Colors) -> El {
     let rows = col().key("violations").growth(GrowthSpec::default()).virtual_rows(count, space::ROW_H, |s: &State, i| list_key(s, i).into(), list_row);
     let list = col().px(4.0).pb(4.0).child(glide(List::Checks, hover, space::ROW_H, count, [rows], c));
     let height = |n: f32| space::ROW_H * n + 4.0;
-    list.shrink().min_h(height((count as f32).min(MIN_ROWS))).max_h(height(VISIBLE_ROWS)).scroll(ScrollSpec { stick_bottom: false })
+    crate::shell::chrome::scrolled(list.shrink().min_h(height((count as f32).min(MIN_ROWS))).max_h(height(VISIBLE_ROWS)))
 }
 
 pub(super) fn violation_owns_selection(s: &State) -> bool {
@@ -773,7 +773,7 @@ pub fn view(s: &State) -> El {
     let face = if available == Some(true) { face.child(options(s, &k)) } else { face };
     let (detail, inspection) = (selected.map(|v| detail(s, v, &k, c)), inspection(s, &k, c));
     let lower = (detail.is_some() || inspection.is_some())
-        .then(|| col().key("checks-lower").shrink().min_h(160.0).scroll(ScrollSpec { stick_bottom: false }).children(inspection).children(detail));
+        .then(|| crate::shell::chrome::scrolled(col().key("checks-lower").shrink().min_h(160.0)).children(inspection).children(detail));
     panel(c)
         .key("checks-card")
         .w_full()

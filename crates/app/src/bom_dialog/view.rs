@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_bom_base.cpp: the generator list, the Name and Command line fields and the Messages of the Bill of Materials dialog in Kelvin's look.
 
-use rune::{Cursor, El, FileDialogOptions, ScrollSpec, Tx, col, el, row, spacer, text};
+use rune::{Cursor, El, FileDialogOptions, Tx, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 
 use super::help::{self, BLOCKS, Block};
@@ -59,7 +59,7 @@ fn list(d: &BomDialog, c: &Colors) -> El {
         .border_sides([0.0, 0.0, 0.5, 0.0], c.rule)
         .child(group_label(c, "Generators"))
         .child(toolbar)
-        .child(col().key("bom-generators").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(rows))
+        .child(crate::shell::chrome::scrolled(col().key("bom-generators").grow(1.0).min_h(0.0)).children(rows))
 }
 
 fn field(d: &BomDialog, c: &Colors, label: &'static str, key: &'static str, edit: fn(&mut State) -> &mut rune::TextEdit, changed: fn(&mut State)) -> El {
@@ -89,7 +89,7 @@ fn command_edit(s: &mut State) -> &mut rune::TextEdit {
 }
 
 fn details(d: &BomDialog, c: &Colors) -> El {
-    let messages = col().key("bom-messages").grow(1.0).min_h(0.0).fill(c.well).radius(radius::ROW).border(0.5, c.edge).px(8.0).py(8.0).scroll(ScrollSpec { stick_bottom: false }).child(text(d.messages.clone()).font(ty::FIGURE).color(c.ink).wrap());
+    let messages = crate::shell::chrome::scrolled(col().key("bom-messages").grow(1.0).min_h(0.0).fill(c.well).radius(radius::ROW).border(0.5, c.edge).px(8.0).py(8.0)).child(text(d.messages.clone()).font(ty::FIGURE).color(c.ink).wrap());
     col()
         .grow(1.0)
         .min_w(0.0)
@@ -111,14 +111,14 @@ fn block(c: &Colors, block: &Block) -> El {
 }
 
 fn help_panel(c: &Colors) -> El {
-    col()
+    crate::shell::chrome::scrolled(col()
         .key("bom-help")
         .grow(1.0)
         .min_w(0.0)
         .px(16.0)
         .py(16.0)
         .gap(8.0)
-        .scroll(ScrollSpec { stick_bottom: false })
+        )
         .child(text(help::TITLE).font(ty::BODY_STRONG).color(c.ink_muted))
         .children(BLOCKS.iter().map(|item| block(c, item)))
 }

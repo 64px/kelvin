@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::sch::lib_symbol::str_num_cmp_ignore_case;
-use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, row, text};
+use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, TextEdit, Tx, col, el, row, text};
 use kelvin_engine::settings::app_settings_params::AppSettingsParams;
 use rune_kit::TextInput;
 use serde_json::{Value, json};
@@ -460,7 +460,7 @@ pub fn view(s: &State) -> Option<El> {
     let list = if pane.rows.is_empty() {
         row().h(ROW_H * 2.0).px(12.0).items_center().child(text("Nothing matches.").font(ty::LABEL).color(c.ink_muted))
     } else {
-        col().key("search-pane-list").w_full().grow(1.0).min_h(0.0).focusable(true).on_key(list_keys).scroll(ScrollSpec { stick_bottom: false }).child(rows)
+        crate::shell::chrome::scrolled(col().key("search-pane-list").w_full().grow(1.0).min_h(0.0).focusable(true).on_key(list_keys)).child(rows)
     };
     Some(
         panel(c)

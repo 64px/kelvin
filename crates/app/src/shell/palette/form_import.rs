@@ -308,7 +308,7 @@ fn browse_panel(form: &Form, dir: &Path, c: &Colors) -> El {
         .w_full()
         .gap(4.0)
         .child(text(dir.to_string_lossy().into_owned()).font(ty::LABEL).color(c.ink_muted).truncate())
-        .child(col().key("import-browse-list").w_full().h(LIST_H).px(4.0).py(4.0).fill(c.well).radius(radius::ROW).border(0.5, c.edge).scroll(rune::ScrollSpec { stick_bottom: false }).children(rows))
+        .child(crate::shell::chrome::scrolled(col().key("import-browse-list").w_full().h(LIST_H).px(4.0).py(4.0).fill(c.well).radius(radius::ROW).border(0.5, c.edge)).children(rows))
 }
 
 fn recent_chip(at: usize, file: &str, c: &Colors) -> El {

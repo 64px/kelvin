@@ -4,7 +4,7 @@
 use kelvin_engine::core::Engine;
 use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, IuScale};
 use kelvin_engine::properties::units::{string_from_value, value_from_string};
-use rune::{Color, Cursor, El, Icon, ScrollSpec, TextEdit, col, edit_access, el, icon, row, spacer, text, text_input};
+use rune::{Color, Cursor, El, Icon, TextEdit, col, edit_access, el, icon, row, spacer, text, text_input};
 use serde_json::{Value, json};
 
 use crate::shell::chrome::{caps, face, group_label, icon_button, pill, surface};
@@ -487,7 +487,7 @@ pub fn view(s: &State, room: f32) -> Option<El> {
         return Some(collapsed(s, "ds-panel-pill", &icons::INSPECT, "Properties".into(), Action::ToggleInspector));
     }
     let most = (room - space::CONTROL).max(space::ROW_H * 4.0);
-    let list = col().key("ds-panel-list").px(4.0).pb(8.0).max_h(most).scroll(ScrollSpec { stick_bottom: false }).children(tab_content(s));
+    let list = crate::shell::chrome::scrolled(col().key("ds-panel-list").px(4.0).pb(8.0).max_h(most)).children(tab_content(s));
     Some(surface(c).key("ds-panel").w(WIDTH).clip_rounded(radius::PANEL).motion(motion::MODERATE).child(face(col(), "ds-panel-face").child(tabs(s, c)).child(list)))
 }
 

@@ -8,7 +8,7 @@ use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::layer::{B_CU, F_CU, PcbLayerId};
 use kelvin_engine::sch::common::unescape_string;
 use kelvin_engine::sch::lib_symbol::str_num_cmp_ignore_case;
-use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, row, text, text_input};
+use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, row, text, text_input};
 
 use super::super::props::ChoiceList;
 use super::super::{LayerId, State};
@@ -178,7 +178,7 @@ pub fn view(s: &State, anchor: &str, c: &Colors) -> Option<El> {
     let body = if count == 0 {
         row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text(if list == ChoiceList::Nets { "No net matches the filter." } else { "No font matches the filter." }).font(ty::LABEL).color(c.ink_muted))
     } else {
-        col().max_h(space::ROW_H * VISIBLE_ROWS).shrink().min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows)
+        crate::shell::chrome::scrolled(col().max_h(space::ROW_H * VISIBLE_ROWS).shrink().min_h(0.0)).child(rows)
     };
     let popup = col()
         .key("choose")

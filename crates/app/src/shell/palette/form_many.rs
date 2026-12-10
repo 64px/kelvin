@@ -2,7 +2,7 @@
 
 use kelvin_engine::pcb::layer::{Lset, PcbLayerId};
 use kelvin_engine::pcb::plot::layers::seq_stackup_for_plotting;
-use rune::{Color, Cursor, El, ScrollSpec, col, el, icon, row, text};
+use rune::{Color, Cursor, El, col, el, icon, row, text};
 use rune_kit::{Checkbox, Kit, glyphs};
 
 use super::super::State;
@@ -174,7 +174,7 @@ pub fn many_field(field: &Field, index: usize, ticked: &[bool], kit: &Kit, c: &C
             .child(arrow(format!("arg-{name}-up-{i}"), &glyphs::CHEVRON_UP, "Move up", i > 0, c).on_press(move |s: &mut State| shift(s, index, name, i, true)))
             .child(arrow(format!("arg-{name}-down-{i}"), &glyphs::CHEVRON_DOWN, "Move down", i < last, c).on_press(move |s: &mut State| shift(s, index, name, i, false)))
         });
-        return col().role("group").label(field.label.clone()).gap(8.0).w_full().child(quick_row).child(col().key(format!("arg-{name}-list")).max_h(196.0).scroll(ScrollSpec { stick_bottom: false }).children(rows));
+        return col().role("group").label(field.label.clone()).gap(8.0).w_full().child(quick_row).child(crate::shell::chrome::scrolled(col().key(format!("arg-{name}-list")).max_h(196.0)).children(rows));
     }
     let items = field.picks.iter().zip(ticked).enumerate().map(|(i, (pick, on))| {
         item(format!("arg-{name}-{i}"), &pick.label, pick.color, *on, kit, index, name, i, c)

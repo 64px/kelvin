@@ -323,7 +323,7 @@ pub fn view(s: &State, card: &SizeCard) -> Option<El> {
         let row = menu_row(s, entry.key, entry.label, entry.on, move |s: &mut State| choose(s, args.clone()));
         list = list.child(if walked { row.fill(c.accent_wash) } else { row });
     }
-    let list = list.shrink().min_h(0.0).max_h(space::ROW_H * VISIBLE_ROWS).scroll(rune::ScrollSpec { stick_bottom: false });
+    let list = crate::shell::chrome::scrolled(list.shrink().min_h(0.0).max_h(space::ROW_H * VISIBLE_ROWS));
     let error = card.error.as_ref().map(|(_, message)| row().px(space::ROW_PAD).child(text(message.clone()).font(ty::MICRO).color(c.error)));
     let custom = col()
         .gap(2.0)

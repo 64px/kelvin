@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_edit_symbols_libid_base.cpp: the grid of Symbols, Current Library Reference and New Library Reference with its buttons in Kelvin's look.
 
-use rune::{El, ScrollSpec, col, el, row, spacer, text};
+use rune::{El, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
 
 use super::{LibLinks, TITLE, edit_of};
@@ -93,7 +93,7 @@ pub fn view(s: &State, links: &LibLinks, window: [f32; 2]) -> El {
     let body = if links.rows.is_empty() {
         col().grow(1.0).center().gap(4.0).child(text("The schematic has no symbol").font(ty::BODY_STRONG).color(c.ink)).child(text("Place a symbol to see its library reference here.").font(ty::LABEL).color(c.ink_muted))
     } else {
-        col().key("links-rows").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children((0..links.rows.len()).map(|index| line(links, c, index)))
+        crate::shell::chrome::scrolled(col().key("links-rows").grow(1.0).min_h(0.0)).children((0..links.rows.len()).map(|index| line(links, c, index)))
     };
     let sheet = col()
         .key("lib-links")

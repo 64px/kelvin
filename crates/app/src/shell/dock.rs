@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use kelvin_app::canvas::{FIT_MARGIN, fit_scale};
-use rune::{Cursor, Drag, El, Key, Phase, ScrollSpec, Tx, col, el, icon, row, spacer, text};
+use rune::{Cursor, Drag, El, Key, Phase, Tx, col, el, icon, row, spacer, text};
 use serde_json::{Value, json};
 
 use super::chrome::{disclosure, icon_button};
@@ -698,7 +698,7 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
                         .child(layers_panel::foot(s))
                 }
             }
-            View::Schematic => col().key("sidebar-scroll").grow(1.0).min_h(0.0).min_w(0.0).scroll(ScrollSpec { stick_bottom: false }).child(schematic_stack(s, frame.sidebar)),
+            View::Schematic => crate::shell::chrome::scrolled(col().key("sidebar-scroll").grow(1.0).min_h(0.0).min_w(0.0)).child(schematic_stack(s, frame.sidebar)),
             View::Gerber => col().grow(1.0).min_h(96.0).min_w(0.0).child(gerbview::panel(s, content_h)),
             View::Board3d => {
                 if s.viewer3d.panel_shown() {
