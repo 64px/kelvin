@@ -224,7 +224,9 @@ fn pack_view(layers: &[PcbLayerId]) -> ViewOptions {
     let mut display = kelvin_render::pcb::DisplayOptions::default();
     display.pad_clearance = false;
     display.show_page_limits = false;
-    ViewOptions { display, visibility: Visibility { layers: Lset::of(layers), hidden_elements: std::collections::HashSet::new() }, palette: Palette::Kelvin, opacity: Opacities { zone: 0.4, ..Opacities::default() }, ..ViewOptions::default() }
+    display.net_names = 0;
+    display.pad_numbers = false;
+    ViewOptions { display, visibility: Visibility { layers: Lset::of(layers), hidden_elements: std::collections::HashSet::new() }, palette: Palette::Porcelain, opacity: Opacities { zone: 0.4, ..Opacities::default() }, ..ViewOptions::default() }
 }
 
 fn render_scene(headless: &mut Headless, board: &Board, inputs: &Inputs, layers: &[PcbLayerId], crop: Box2I) -> Vec<u8> {
