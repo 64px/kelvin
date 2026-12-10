@@ -2,7 +2,7 @@
 // layer display options) and of the board keys that common/project/project_local_settings.cpp keeps for it.
 
 use std::collections::{BTreeSet, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use kelvin_engine::core::Engine;
 use kelvin_engine::pcb::layer::{Lset, parse_hex_bits};
@@ -194,8 +194,12 @@ pub fn project_layer_bits(engine: &Engine) -> u128 {
 
 pub fn save_local(engine: &mut Engine, appearance: &Appearance, layers: &[LayerRow], active: i32) -> Result<Option<PathBuf>, String> {
     let Some((path, text)) = local_text(engine, appearance, layers, active)? else { return Ok(None) };
-    kelvin_engine::atomic_file::write(&path, text.as_bytes()).map_err(|error| format!("{}: {error}", path.display()))?;
+    write_local(&path, &text)?;
     Ok(Some(path))
+}
+
+fn write_local(path: &Path, text: &str) -> Result<(), String> {
+    kelvin_engine::atomic_file::write(path, text.as_bytes()).map_err(|error| format!("{}: {error}", path.display()))
 }
 
 pub fn local_text(engine: &mut Engine, appearance: &Appearance, layers: &[LayerRow], active: i32) -> Result<Option<(PathBuf, String)>, String> {
@@ -254,7 +258,7 @@ impl State {
                     }
                     return None;
                 }
-                kelvin_engine::atomic_file::write(&path, local.write().as_bytes()).err().map(|error| format!("{}: {error}", path.display()))
+                write_local(&path, &local.write()).err()
             }
             Ok(None) => None,
             Err(error) => Some(error),
