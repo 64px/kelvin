@@ -76,10 +76,6 @@ pub fn compare_versions(first: &str, second: &str) -> i32 {
     }
 }
 
-pub fn is_settings_path_valid(path: &Path) -> bool {
-    path.join("kicad_common").exists() || path.join("kicad_common.json").exists()
-}
-
 pub struct SettingsManager {
     pub settings_path: PathBuf,
     pub stock_colors_path: Option<PathBuf>,
