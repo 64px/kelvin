@@ -251,3 +251,17 @@ fn choices_name_at_most_eight_names() {
     let bare = Failure::choices("no such net", "kelvin.board.pours", "no net", "name a net of the board", &[] as &[&str]);
     assert_eq!(bare.hint, "name a net of the board");
 }
+
+#[test]
+fn the_refusal_in_a_script_names_the_plan_route() {
+    let mut engine = crate::tests::engine("plan-hint");
+    let refused = crate::tests::error(crate::tests::go(&mut engine, "kelvin.apply('board.import_netlist', {netlist: 'x.net'})", Mode::Apply));
+    assert!(refused.contains("not allowed in a script"), "{refused}");
+    assert!(refused.contains("run it as a plan step: do {plan: [{command: \"board.import_netlist\", args: {netlist: ...}}]}"), "{refused}");
+    let refused = crate::tests::error(crate::tests::go(&mut engine, "kelvin.apply('vcs.commit', {})", Mode::Apply));
+    assert!(refused.contains("run it as a plan step: do {plan: [{command: \"vcs.commit\", args: {message: ...}}]}"), "{refused}");
+    let refused = crate::tests::error(crate::tests::go(&mut engine, "kelvin.query('vcs.diff', {})", Mode::Apply));
+    assert!(refused.contains("run it as a plan step: do {plan: [{command: \"vcs.diff\", args: {...}}]}"), "{refused}");
+    let refused = crate::tests::error(crate::tests::go(&mut engine, "kelvin.query('sch.bom_generator', {path: 'x.csv'})", Mode::Apply));
+    assert!(refused.contains("do {plan: [{command: \"sch.bom_generator\", args: {path: ...}}]}"), "{refused}");
+}
