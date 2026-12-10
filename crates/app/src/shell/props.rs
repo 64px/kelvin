@@ -4,6 +4,7 @@ use kelvin_engine::kiid::Kiid;
 use kelvin_engine::libeval::layers::layer_name;
 use kelvin_engine::libeval::units::format_g;
 use kelvin_engine::pcb::board::Board;
+use kelvin_engine::pcb::dimension::{Dimension, DimensionKind};
 use kelvin_engine::pcb::item::Drawing;
 use kelvin_engine::pcb::layer::PcbLayerId;
 use kelvin_engine::pcb::track::BoardTrack;
@@ -227,6 +228,14 @@ pub fn groups(items: &[Picked], board: Option<&Board>, origin: Option<OriginTran
             shown.push((prop.group, Property { name: prop.name.into(), value, edit }));
         }
     }
+    if let [Picked { item: ItemRef::Dimension(dimension), .. }] = items
+        && let Some(measured) = measured_row(dimension)
+    {
+        match shown.iter().position(|(_, p)| p.name == "Units") {
+            Some(at) => shown.insert(at + 1, ("Dimension Properties", measured)),
+            None => shown.push(("Dimension Properties", measured)),
+        }
+    }
     let fields = field_rows(items);
     if !fields.is_empty() && !group_order.contains(&FIELDS) {
         group_order.push(FIELDS);
@@ -245,6 +254,20 @@ pub fn groups(items: &[Picked], board: Option<&Board>, origin: Option<OriginTran
             (!props.is_empty()).then(|| PropertyGroup { title: title.into(), props })
         })
         .collect()
+}
+
+fn measured_row(dimension: &Dimension) -> Option<Property> {
+    let vector = dimension.end - dimension.start;
+    let measured = match dimension.kind {
+        DimensionKind::Aligned { .. } | DimensionKind::Radial { .. } => (f64::from(vector.x).powi(2) + f64::from(vector.y).powi(2)).sqrt(),
+        DimensionKind::Orthogonal { vertical: true, .. } => f64::from(vector.y.abs()),
+        DimensionKind::Orthogonal { vertical: false, .. } => f64::from(vector.x.abs()),
+        DimensionKind::Leader { .. } | DimensionKind::Center => return None,
+    };
+    if measured <= 0.0 {
+        return None;
+    }
+    Some(Property { name: "Measured".into(), value: PropValue::Text(format!("{:.4} in \u{b7} {:.4} mm", measured / 25_400_000.0, measured / 1_000_000.0)), edit: Edit::ReadOnly(None) })
 }
 
 const FIELDS: &str = "Fields";
