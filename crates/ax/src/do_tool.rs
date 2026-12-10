@@ -99,7 +99,7 @@ fn parse(args: &Value) -> Result<Request, String> {
         None | Some(Value::Null) => Vec::new(),
         Some(value) => value
             .as_array()
-            .and_then(|files| files.iter().map(Value::as_str).map(str::to_owned).collect::<Option<Vec<_>>>())
+            .and_then(|files| files.iter().map(|file| file.as_str().map(str::to_owned)).collect::<Option<Vec<_>>>())
             .ok_or_else(|| format!("do: created is internal and takes a list of file names, not {value}"))?,
     };
     let unknown: Vec<&str> = given.keys().map(String::as_str).filter(|key| !TAKES.contains(key) && *key != "created").collect();
