@@ -443,7 +443,8 @@ fn parse_pin(text: &str) -> Result<Pinned, String> {
 
 fn pin_text(sha256: &str, tools_bytes: usize, instructions_bytes: usize, existing: Option<&Pinned>) -> String {
     let tools_ceiling = existing.map_or((tools_bytes * 105 + 99) / 100, |pin| pin.tools_list_ceiling_bytes);
-    format!("sha256={sha256}\ntools_list_bytes={tools_bytes}\ninstructions_bytes={instructions_bytes}\ntools_list_ceiling_bytes={tools_ceiling}\ninstructions_ceiling_bytes={}\nalways_on_ceiling_bytes={}\n", existing.map_or(INSTRUCTIONS_CEILING, |pin| pin.instructions_ceiling_bytes), existing.map_or(ALWAYS_ON_CEILING, |pin| pin.always_on_ceiling_bytes))
+    let always_on_ceiling = existing.map_or_else(|| ((tools_bytes + instructions_bytes) * 105 + 99) / 100, |pin| pin.always_on_ceiling_bytes).max(ALWAYS_ON_CEILING);
+    format!("sha256={sha256}\ntools_list_bytes={tools_bytes}\ninstructions_bytes={instructions_bytes}\ntools_list_ceiling_bytes={tools_ceiling}\ninstructions_ceiling_bytes={}\nalways_on_ceiling_bytes={always_on_ceiling}\n", existing.map_or(INSTRUCTIONS_CEILING, |pin| pin.instructions_ceiling_bytes))
 }
 
 fn evaluate_hash(sha256: &str, tools_bytes: usize, instructions_bytes: usize, pin: &Pinned, text_changes: &str) -> Vec<String> {
