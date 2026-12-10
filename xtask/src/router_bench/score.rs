@@ -33,6 +33,10 @@ struct Piece {
     last: V2,
 }
 
+pub(super) fn codes(board: &Board, names: &BTreeSet<String>) -> BTreeSet<i32> {
+    names.iter().filter_map(|name| board.find_net_by_name(name)).collect()
+}
+
 fn pieces(board: &Board, nets: Option<&BTreeSet<i32>>) -> Vec<Piece> {
     let mut found = Vec::new();
     for track in &board.tracks {
@@ -248,10 +252,10 @@ fn tombstones(engine: &Engine) -> Option<usize> {
     Some(review.all.iter().filter(|finding| finding.severity == Severity::Advisory).count())
 }
 
-fn net_lengths(board: &Board) -> BTreeMap<i32, f64> {
-    let mut found: BTreeMap<i32, f64> = BTreeMap::new();
+fn net_lengths(board: &Board) -> BTreeMap<String, f64> {
+    let mut found: BTreeMap<String, f64> = BTreeMap::new();
     for track in board.tracks.iter().filter(|track| matches!(track, BoardTrack::Track(_))) {
-        *found.entry(track.net()).or_default() += track_length(track);
+        *found.entry(board.nets[track.net() as usize].clone()).or_default() += track_length(track);
     }
     found
 }
@@ -278,7 +282,7 @@ fn pairs(engine: &Engine, nets: Option<&BTreeSet<i32>>) -> Vec<Value> {
         let (polarity, complement, _) = match_dp_suffix(name);
         let Some(partner) = board.find_net_by_name(&complement).filter(|_| polarity > 0) else { continue };
         let code = code as i32;
-        let (Some(p), Some(n)) = (lengths.get(&code), lengths.get(&partner)) else { continue };
+        let (Some(p), Some(n)) = (lengths.get(name), lengths.get(&complement)) else { continue };
         if nets.is_some_and(|nets| !nets.contains(&code) || !nets.contains(&partner)) {
             continue;
         }
@@ -293,11 +297,13 @@ struct Measured {
     values: BTreeMap<&'static str, f64>,
     layer_mm: BTreeMap<String, f64>,
     pairs: Vec<Value>,
-    lengths: BTreeMap<i32, f64>,
+    lengths: BTreeMap<String, f64>,
 }
 
-fn measure(engine: &Engine, clearance: Option<i32>, nets: Option<&BTreeSet<i32>>) -> Measured {
+fn measure(engine: &Engine, clearance: Option<i32>, names: Option<&BTreeSet<String>>) -> Measured {
     let board = engine.design().pcb();
+    let codes = names.map(|names| codes(board, names));
+    let nets = codes.as_ref();
     let pieces = pieces(board, nets);
     let mut values = BTreeMap::new();
     shares(&pieces, &mut values);
@@ -344,7 +350,7 @@ fn measure(engine: &Engine, clearance: Option<i32>, nets: Option<&BTreeSet<i32>>
     Measured { values, layer_mm, pairs: found_pairs, lengths }
 }
 
-fn relative(result: &mut Measured, designer: &Measured, open: &BTreeSet<i32>) {
+fn relative(result: &mut Measured, designer: &Measured, open: &BTreeSet<String>) {
     for (name, of) in [("bend_ratio", "bend_count"), ("diag_cross_ratio", "courtyard_diagonal_crossing_mm"), ("length_ratio", "length_mm"), ("via_ratio", "via_count")] {
         if let (Some(&part), Some(&whole)) = (result.values.get(of), designer.values.get(of))
             && let Some(ratio) = super::record::ratio(part, whole)
@@ -355,7 +361,7 @@ fn relative(result: &mut Measured, designer: &Measured, open: &BTreeSet<i32>) {
     if let (Some(&after), Some(&before)) = (result.values.get("tombstone"), designer.values.get("tombstone")) {
         result.values.insert("tombstone_new", after - before);
     }
-    let mut detours: Vec<f64> = result.lengths.iter().filter(|(net, _)| !open.contains(net)).filter_map(|(net, length)| super::record::ratio(*length, *designer.lengths.get(net)?)).collect();
+    let mut detours: Vec<f64> = result.lengths.iter().filter(|(net, _)| !open.contains(*net)).filter_map(|(net, length)| super::record::ratio(*length, *designer.lengths.get(net)?)).collect();
     detours.sort_by(f64::total_cmp);
     if let Some(&worst) = detours.last() {
         result.values.insert("detour_worst", worst);
@@ -370,7 +376,7 @@ fn shown(measured: &Measured) -> Value {
     out
 }
 
-pub(super) fn score(designer: &Engine, result: &Engine, project: &Path, nets: Option<&BTreeSet<i32>>, open: &BTreeSet<i32>) -> Value {
+pub(super) fn score(designer: &Engine, result: &Engine, project: &Path, nets: Option<&BTreeSet<String>>, open: &BTreeSet<String>) -> Value {
     let started = std::time::Instant::now();
     let clearance = minimum_clearance(project);
     let reference = measure(designer, clearance, nets);
@@ -383,11 +389,11 @@ pub(super) fn score(designer: &Engine, result: &Engine, project: &Path, nets: Op
 mod tests {
     use super::*;
 
-    fn board_file(items: &str) -> (std::path::PathBuf, Engine) {
+    fn board_file(name: &str, nets: &str, items: &str) -> (std::path::PathBuf, Engine) {
         let text = format!(
-            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n(general (thickness 1.6)) (paper \"A4\")\n(layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal) (44 \"Edge.Cuts\" user))\n(net 0 \"\") (net 1 \"A\")\n{items})\n"
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n(general (thickness 1.6)) (paper \"A4\")\n(layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal) (44 \"Edge.Cuts\" user))\n(net 0 \"\") {nets}\n{items})\n"
         );
-        let dir = std::env::temp_dir().join(format!("router-bench-score-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("router-bench-score-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a scratch folder");
         let path = dir.join("score.kicad_pcb");
         std::fs::write(&path, text).expect("write the scratch board");
@@ -395,8 +401,25 @@ mod tests {
         (dir, engine)
     }
 
+    fn segment_of(n: u8, net: u8, from: (f64, f64), to: (f64, f64)) -> String {
+        format!("(segment (start {} {}) (end {} {}) (width 0.2) (layer \"F.Cu\") (net {net}) (uuid \"00000000-0000-0000-0000-00000000000{n}\"))\n", from.0, from.1, to.0, to.1)
+    }
+
     fn segment(n: u8, from: (f64, f64), to: (f64, f64)) -> String {
-        format!("(segment (start {} {}) (end {} {}) (width 0.2) (layer \"F.Cu\") (net 1) (uuid \"00000000-0000-0000-0000-00000000000{n}\"))\n", from.0, from.1, to.0, to.1)
+        segment_of(n, 1, from, to)
+    }
+
+    #[test]
+    fn boards_that_number_their_nets_differently_are_compared_by_net_name() {
+        let wire = |name: &str, nets: &str, long: u8, short: u8| board_file(name, nets, &format!("{}{}", segment_of(1, long, (0.0, 0.0), (10.0, 0.0)), segment_of(2, short, (0.0, 5.0), (2.0, 5.0))));
+        let (designer_dir, designer) = wire("designer", "(net 1 \"A\") (net 2 \"B\")", 1, 2);
+        let (result_dir, result) = wire("result", "(net 1 \"B\") (net 2 \"A\")", 2, 1);
+        let scored = score(&designer, &result, &result_dir.join("none.kicad_pro"), None, &BTreeSet::new());
+        assert_eq!(scored["result"]["detour_worst"], json!(1.0));
+        drop((designer, result));
+        for dir in [designer_dir, result_dir] {
+            std::fs::remove_dir_all(&dir).expect("remove the scratch folder");
+        }
     }
 
     #[test]
@@ -411,7 +434,7 @@ mod tests {
             "(via (at 30 0) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net 1) (uuid \"00000000-0000-0000-0000-000000000008\"))\n".to_string(),
         ]
         .concat();
-        let (dir, engine) = board_file(&items);
+        let (dir, engine) = board_file("paper", "(net 1 \"A\")", &items);
         let measured = measure(&engine, None, None);
         let value = |name: &str| measured.values[name];
         assert!((value("hv_share") - 20.0 / 30.2334).abs() < 1e-4, "{}", value("hv_share"));

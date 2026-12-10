@@ -105,12 +105,13 @@ fn route(engine: &Engine, args: &Value, waits: &Waits) -> Result<Routed, String>
     Ok(Routed { done, seconds, peak, alloc_bytes, first_copper_s, stop, timed_out })
 }
 
-fn lengths(board: &Board, nets: Option<&BTreeSet<i32>>) -> (f64, usize, BTreeMap<i32, f64>) {
-    let mut per_net: BTreeMap<i32, f64> = BTreeMap::new();
+fn lengths(board: &Board, names: Option<&BTreeSet<String>>) -> (f64, usize, BTreeMap<String, f64>) {
+    let nets = names.map(|names| score::codes(board, names));
+    let mut per_net: BTreeMap<String, f64> = BTreeMap::new();
     let (mut total, mut vias) = (0.0, 0);
     for track in &board.tracks {
         let net = crate::route_bench::track_net(track);
-        if nets.is_some_and(|nets| !nets.contains(&net)) {
+        if nets.as_ref().is_some_and(|nets| !nets.contains(&net)) {
             continue;
         }
         if matches!(track, BoardTrack::Via(_)) {
@@ -118,7 +119,7 @@ fn lengths(board: &Board, nets: Option<&BTreeSet<i32>>) -> (f64, usize, BTreeMap
         } else {
             let length = crate::route_bench::track_length(track);
             total += length;
-            *per_net.entry(net).or_default() += length;
+            *per_net.entry(board.nets[net as usize].clone()).or_default() += length;
         }
     }
     (total, vias, per_net)
@@ -132,7 +133,7 @@ fn changed(before: &BTreeMap<String, BoardTrack>, after: &BTreeMap<String, Board
     before.iter().filter(|(uuid, track)| after.get(*uuid) != Some(*track)).count()
 }
 
-fn open_nets(board: &Board, report: &Value) -> BTreeSet<i32> {
+fn open_nets(board: &Board, report: &Value) -> BTreeSet<String> {
     let ids: BTreeSet<&str> = report["unconnected_items"].as_array().into_iter().flatten().flat_map(|item| item["items"].as_array().into_iter().flatten()).filter_map(|item| item["uuid"].as_str()).collect();
     let mut nets = BTreeSet::new();
     for footprint in &board.footprints {
@@ -140,16 +141,16 @@ fn open_nets(board: &Board, report: &Value) -> BTreeSet<i32> {
     }
     nets.extend(board.tracks.iter().filter(|track| ids.contains(track.uuid().to_string().as_str())).map(crate::route_bench::track_net));
     nets.extend(board.zones.iter().filter(|zone| ids.contains(zone.uuid.to_string().as_str())).map(|zone| zone.net));
-    nets
+    nets.into_iter().map(|net| board.nets[net as usize].clone()).collect()
 }
 
-fn worst_net(board: &Board, routed: &BTreeMap<i32, f64>, designer: &BTreeMap<i32, f64>, open: &BTreeSet<i32>) -> Option<NetRatio> {
+fn worst_net(routed: &BTreeMap<String, f64>, designer: &BTreeMap<String, f64>, open: &BTreeSet<String>) -> Option<NetRatio> {
     routed
         .iter()
-        .filter(|(net, _)| !open.contains(net))
-        .filter_map(|(net, length)| Some((record::ratio(*length, *designer.get(net)?)?, *net)))
+        .filter(|(net, _)| !open.contains(*net))
+        .filter_map(|(net, length)| Some((record::ratio(*length, *designer.get(net)?)?, net)))
         .max_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(ratio, net)| NetRatio { ratio, net: board.nets[net as usize].clone() })
+        .map(|(ratio, net)| NetRatio { ratio, net: net.clone() })
 }
 
 fn write(run: &Run, record: &Record) -> Result<(), String> {
@@ -175,10 +176,13 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     let designer_board = designer.design().pcb();
     let trial = strip::snapshot(source, &dir.join("trial"));
     let mut engine = Engine::open(&trial).map_err(|e| format!("open: {e}"))?;
-    let named: Option<BTreeSet<i32>> = match row.scope {
+    let named: Option<BTreeSet<String>> = match row.scope {
         Scope::Partial(names) => {
             let board = engine.design().pcb();
-            Some(names.iter().map(|name| board.find_net_by_name(name).ok_or_else(|| format!("the board has no net {name}"))).collect::<Result<_, _>>()?)
+            if let Some(missing) = names.iter().find(|name| board.find_net_by_name(name).is_none()) {
+                return Err(format!("the board has no net {missing}"));
+            }
+            Some(names.iter().map(|name| name.to_string()).collect())
         }
         _ => None,
     };
@@ -186,7 +190,8 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
         strip::nudge(&mut engine, footprint, NUDGE_NM)?;
     }
     let (designer_length, designer_vias, designer_nets) = lengths(designer_board, named.as_ref());
-    strip::strip_copper(&mut engine, named.as_ref())?;
+    let stripped_nets = named.as_ref().map(|names| score::codes(engine.design().pcb(), names));
+    strip::strip_copper(&mut engine, stripped_nets.as_ref())?;
     strip::apply(&mut engine, "zone.fill", json!({}))?;
     engine.save().map_err(|e| format!("save the stripped board: {e}"))?;
     let board = engine.design().pcb();
@@ -214,7 +219,6 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     };
     record.input = Some(input(stripped.as_ref().map(|c| c.unconnected)));
     write(run, record)?;
-    let before = copper(engine.design().pcb());
     drop(engine);
 
     let mut args: Value = serde_json::from_str(row.args).map_err(|e| e.to_string())?;
@@ -231,6 +235,7 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
 
     crate::route_bench::counting(true);
     let mut engine = Engine::open(&trial).map_err(|e| format!("reopen: {e}"))?;
+    let before = copper(engine.design().pcb());
     let waits = Waits {
         timeout: limit,
         cancel_after: match row.scope {
@@ -298,7 +303,7 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     record.length = Some(Length { total_nm: total, designer_nm: designer_length, ratio: record::ratio(total, designer_length), floor_nm: floor, ratio_to_floor: floor.and_then(|f| record::ratio(total, f)) });
     let open = after_report.as_ref().map(|report| open_nets(board, report));
     if let Some(open) = &open {
-        record.worst_net_ratio = worst_net(board, &nets, &designer_nets, open);
+        record.worst_net_ratio = worst_net(&nets, &designer_nets, open);
     }
     let stages = report["timing"]["stages"].clone();
     let millis = |key: &str| stages[key].as_f64().map(|ms| ms / 1000.0);
@@ -343,8 +348,8 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
 }
 
 fn nudge_report(designer: &Board, routed: &Board, reference: &str, repair_s: f64) -> Result<Nudge, String> {
-    let moved: BTreeSet<i32> = designer.footprints.iter().find(|f| f.reference() == reference).ok_or_else(|| format!("the board has no footprint {reference}"))?.pads.iter().map(|pad| pad.net).collect();
-    let unrelated = |board: &Board| copper(board).into_values().filter(|track| !moved.contains(&crate::route_bench::track_net(track))).map(|track| shape(&track)).collect::<BTreeSet<String>>();
+    let moved: BTreeSet<String> = designer.footprints.iter().find(|f| f.reference() == reference).ok_or_else(|| format!("the board has no footprint {reference}"))?.pads.iter().map(|pad| designer.nets[pad.net as usize].clone()).collect();
+    let unrelated = |board: &Board| copper(board).into_values().map(|track| (&board.nets[crate::route_bench::track_net(&track) as usize], shape(&track))).filter(|(net, _)| !moved.contains(*net)).map(|(net, shape)| format!("{net} {shape}")).collect::<BTreeSet<String>>();
     let before = unrelated(designer);
     let after = unrelated(routed);
     let gone = before.difference(&after).count();
@@ -353,8 +358,8 @@ fn nudge_report(designer: &Board, routed: &Board, reference: &str, repair_s: f64
 
 fn shape(track: &BoardTrack) -> String {
     match track {
-        BoardTrack::Track(t) => format!("T {} {} {} {:?} {:?} {:?}", t.net, t.layer.0, t.width, t.start, t.mid, t.end),
-        BoardTrack::Via(v) => format!("V {} {:?} {:?}", v.net, v.pos, v.via_type),
+        BoardTrack::Track(t) => format!("T {} {} {:?} {:?} {:?}", t.layer.0, t.width, t.start, t.mid, t.end),
+        BoardTrack::Via(v) => format!("V {:?} {:?}", v.pos, v.via_type),
     }
 }
 
