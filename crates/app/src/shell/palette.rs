@@ -1,6 +1,7 @@
 pub(in crate::shell) mod enable;
 pub mod about;
 pub mod form;
+pub(in crate::shell) mod form_footer;
 pub mod form_apply;
 pub mod form_export;
 pub mod form_many;

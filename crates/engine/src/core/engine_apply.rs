@@ -145,11 +145,7 @@ impl Engine {
         self.preview_batch_with(calls, |_, _| ()).map(|(diff, ())| diff)
     }
 
-    pub fn preview_batch_output(&mut self, calls: &[Call]) -> Result<(Diff, Vec<Value>), BatchError> {
-        self.preview_batch_effect(calls).map(|(diff, output, _)| (diff, output))
-    }
-
-    pub fn preview_batch_effect(&mut self, calls: &[Call]) -> Result<(Diff, Vec<Value>, bool), BatchError> {
+    pub fn preview_batch_output(&mut self, calls: &[Call]) -> Result<(Diff, Vec<Value>, bool), BatchError> {
         let (pickers, output, files) = self.run(calls, typed_items::Typed::default())?;
         let diff = self.diff(&pickers);
         self.put_back(pickers);

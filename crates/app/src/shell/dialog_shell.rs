@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use rune::{El, ScrollSpec, Tx, col, el, row, spacer, text};
+use rune::{Color, El, ScrollSpec, Tx, col, el, row, spacer, text};
 use rune_kit::{Kit, Menu, MenuItem, glyphs};
 
 use super::State;
@@ -141,8 +141,14 @@ fn foot(s: &State, footer: Footer, layer: &mut Vec<El>) -> El {
     let c = &s.theme.c;
     let k = &s.theme.kit;
     let bar = row().h(space::DIALOG_FOOTER_H).px(space::DIALOG_PAD).gap(space::BUTTON_GAP).items_center().border_sides([0.5, 0.0, 0.0, 0.0], c.rule);
+    let notice = s.ui.toasts.iter().rev().find(|toast| !toast.leaving).map(|toast| format!("{}. {}", toast.title, toast.detail));
+    let line = |words: String, color: Color| text(words.clone()).key("dialog-summary").font(ty::LABEL).color(color).grow(1.0).min_w(0.0).truncate().help_when_truncated(words);
     let (summary, error, extra, cancel, primary) = match footer {
-        Footer::Buttons(buttons) => return bar.child(spacer()).children(buttons),
+        Footer::Buttons(buttons) => return bar.child(match notice {
+            Some(notice) => line(notice, c.ink).role("status"),
+            None => spacer(),
+        })
+        .children(buttons),
         Footer::Actions { summary, error, extra, cancel, primary } => (summary, error, extra, cancel, primary),
     };
     let (words, color) = match &primary {
@@ -150,8 +156,10 @@ fn foot(s: &State, footer: Footer, layer: &mut Vec<El>) -> El {
         Primary::Risky { .. } => (summary, c.warning),
         _ => (summary, if error { c.error } else { c.ink }),
     };
-    let words = words.unwrap_or_default();
-    let bar = bar.child(text(words.clone()).key("dialog-summary").font(ty::LABEL).color(color).grow(1.0).min_w(0.0).truncate().help_when_truncated(words));
+    let bar = bar.child(match notice {
+        Some(notice) => line(notice, c.ink).role("status"),
+        None => line(words.unwrap_or_default(), color),
+    });
     let bar = if extra.len() > MAX_EXTRA {
         bar.child(more(s, extra, layer))
     } else {

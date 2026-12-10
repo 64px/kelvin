@@ -362,8 +362,7 @@ pub(crate) mod viewer3d;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::OnceLock;
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::{OnceLock, mpsc::{Receiver, TryRecvError}};
 use std::time::Instant;
 
 use kelvin_app::canvas::{Canvas, FIT_MARGIN};

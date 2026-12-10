@@ -11,6 +11,7 @@ use crate::test_ref::installed_pic as board;
 use crate::test_ref::pic_project as pic_path;
 
 mod lifecycle;
+mod frame;
 
 fn args(s: &State) -> Value {
     s.palette.form.as_ref().expect("a form is open").call().args
@@ -66,7 +67,6 @@ fn footer(s: &State) -> String {
         Outcome::Failed(message) => message.clone(),
     }
 }
-
 
 
 #[test]
@@ -634,38 +634,6 @@ fn the_board_footprint_dialog_sets_dnp_for_the_current_variant_and_leaves_the_ba
     assert_eq!(args(&s)["dnp"], json!(true), "the dialog loads the value of the current variant");
 }
 
-
-fn primary(s: &State, risky: bool) -> String {
-    use super::dialog_shell::Primary;
-    match form::primary_of(s.palette.form.as_ref().expect("a form is open"), false, risky) {
-        Primary::Ready { label, .. } => format!("ready {label}"),
-        Primary::Risky { label, .. } => format!("risky {label}"),
-        Primary::Blocked { label, reason, .. } => format!("blocked {label}: {reason}"),
-        Primary::None => "none".to_owned(),
-    }
-}
-
-#[test]
-fn the_primary_button_of_a_form_follows_what_the_dry_run_found() {
-    let mut s = board();
-    crate::dialogs::open(&mut s, &crate::dialogs::pcb::CLEANUP_GRAPHICS);
-    assert_eq!(primary(&s, false), "blocked Update PCB: Nothing would change.");
-    form::close(&mut s);
-    select_footprints(&mut s, &["U1"]);
-    crate::dialogs::open(&mut s, &crate::dialogs::pcb::BOARD_FOOTPRINT_PROPERTIES);
-    assert_eq!(primary(&s, false), "ready OK", "OK closes an unchanged properties dialog, as in KiCad");
-    assert_eq!(primary(&s, true), "risky OK Anyway");
-    fill(&mut s, "x", "abc");
-    assert_eq!(primary(&s, false), "blocked OK: Enter a length such as 2.54, 100mil or 1.5in.");
-}
-
-#[test]
-fn a_properties_dialog_names_the_footprint_that_it_edits() {
-    let mut s = board();
-    select_footprints(&mut s, &["C1"]);
-    crate::dialogs::open(&mut s, &crate::dialogs::pcb::BOARD_FOOTPRINT_PROPERTIES);
-    assert_eq!(s.palette.form.as_ref().expect("a form is open").subject, "C1 \u{b7} 100\u{b5}F \u{b7} F.Cu");
-}
 
 #[test]
 fn a_project_installed_after_a_non_kicad_schematic_import_shows_the_empty_drawing_sheet_and_leaves_the_save_to_write_it() {
