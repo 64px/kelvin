@@ -180,6 +180,9 @@ pub fn start_individually(s: &mut State, point: [f32; 2]) {
 }
 
 fn begin(s: &mut State, point: [f32; 2], from_drag: bool, reference: Option<V2>) {
+    if super::refused_while_autorouting(s) {
+        return;
+    }
     let hover = s.shown_selection().is_empty();
     if hover {
         select::select_point_where(s, point, Modifiers::default(), |s, c| !from_drag || drag_candidate(s, c));

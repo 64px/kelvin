@@ -8,6 +8,9 @@ use crate::shell::keymap::Action;
 use crate::shell::State;
 
 pub fn start(s: &mut State) {
+    if super::refused_while_autorouting(s) {
+        return;
+    }
     if super::editing(s) {
         super::end_active(s);
         s.tools.select.cancel();

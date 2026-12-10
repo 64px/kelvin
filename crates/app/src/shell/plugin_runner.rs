@@ -500,6 +500,10 @@ impl State {
         self.plugins.running.as_ref().is_some_and(|run| run.live_from_undo_depth.is_some())
     }
 
+    pub(crate) fn autoroute_locks_board(&self) -> bool {
+        super::tools::autoroute_running(self)
+    }
+
     pub fn python_interpreter(&self) -> PathBuf {
         let configured = &self.ui.common.api_interpreter_path;
         if configured.is_empty() { python_program() } else { PathBuf::from(configured) }
