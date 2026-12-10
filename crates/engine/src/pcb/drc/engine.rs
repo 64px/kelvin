@@ -436,6 +436,12 @@ impl DrcEngine {
         self.board_max_clearances
     }
 
+    pub fn invalidate_item(&self, uuid: Kiid) {
+        self.own_clearance_cache.retain(|(id, _)| *id != uuid);
+        self.rule_memo.clear();
+        self.rule_memo_size.store(0, std::sync::atomic::Ordering::Relaxed);
+    }
+
     pub fn keep_silk_hits(&mut self, carry: Option<super::silk_clearance::SilkCarry>) {
         self.silk_carry = carry;
         self.silk_hits = Some(Mutex::new(None));

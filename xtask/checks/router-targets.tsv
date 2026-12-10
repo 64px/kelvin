@@ -19,3 +19,5 @@
 # bend_ratio, diag_cross_ratio, via_ratio, length_ratio: result over designer. detour_worst, detour_p95: per completed net, result length over designer length.
 # A target that the designer's own board fails is not a gate on that board (reported, never red).
 row_id	metric	op	today	stage_a	stage_b	designer	last_green	machine	stage_c
+vme.byte0.lay_ms_per_conn	lay_ms_per_conn	<=	490.04	5	-	-	-	-	-
+thor.bga32.lay_ms_per_conn	lay_ms_per_conn	<=	705.57	5	-	-	-	-	-

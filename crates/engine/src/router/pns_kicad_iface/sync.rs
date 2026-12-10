@@ -495,7 +495,7 @@ impl KicadIface<'_> {
 
     pub(super) fn sync(&self, world: &mut World<'_>, node: NodeId) {
         self.resolver.clear_caches();
-        let mut worst_clearance = self.rules.with(|expr| max_clearance_value(self.rules.engine(), expr));
+        let mut worst_clearance = self.rules.with(|expr| max_clearance_value(self.rules.engine(), expr)).max(self.rules.rule_clearance_bound());
 
         let other_span = crate::router::pns_counters::span(crate::router::pns_counters::Counter::NsSyncOther);
         for drawing in &self.board.drawings {

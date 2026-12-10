@@ -90,7 +90,7 @@ impl<'a> Worlds<'a> {
         self.rebuild()
     }
 
-    fn rebuild(&mut self) -> Result<(), String> {
+    pub(super) fn rebuild(&mut self) -> Result<(), String> {
         let mut board = self.base.clone();
         apply_to_board(&mut board, &self.kept);
         self.tool = self.inputs.build(&board).map_err(|error| error.to_string())?;
@@ -510,6 +510,8 @@ struct Laid {
     necks: BTreeMap<usize, Value>,
     field: FieldStats,
     per_connection: Value,
+    rebuilt: bool,
+    warnings: Vec<String>,
     tool: Option<RouterTool>,
 }
 
@@ -645,8 +647,10 @@ fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<Rout
         passes.push(json!({ "pass": "shove", "routed": routed }));
     }
     let keeps_its_world = *shove && !main.rebuilt;
+    let rebuilt = main.rebuilt;
+    let warnings = main.tool.rebuild_warning().into_iter().collect();
     let tool = keeps_its_world.then_some(main.tool).and_then(|mut tool| tool.idle().then_some(tool));
-    Ok(Laid { log, failed, passes, spent, stages, necks, field: field_stats, per_connection, tool })
+    Ok(Laid { log, failed, passes, spent, stages, necks, field: field_stats, per_connection, rebuilt, warnings, tool })
 }
 
 pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, job: &Job) -> Result<(Routed, Option<RouterTool>), CommandError> {
@@ -689,7 +693,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         close_lengths(plan, base_board, inputs, &windows, &mut laid.log, &mut laid.failed, &mut closed, job);
         laid.tool = None;
     }
-    let Laid { mut log, failed, passes, spent, stages, necks, field: field_stats, per_connection, tool } = laid;
+    let Laid { mut log, failed, passes, spent, stages, necks, field: field_stats, per_connection, rebuilt, warnings, tool } = laid;
     let cancelled = || job.cancelled();
     let pairs = if plan.pairs { match_lengths(plan, base_board, inputs, &spec, &mut log, job) } else { Vec::new() };
 
@@ -720,8 +724,11 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     if !pairs.is_empty() {
         output["pairs"] = json!(pairs);
     }
+    if !warnings.is_empty() {
+        output["warnings"] = json!(warnings);
+    }
     if plan.timing {
-        output["timing"] = json!({ "stages": field_stats.times(), "per_connection": per_connection });
+        output["timing"] = json!({ "stages": field_stats.times(), "per_connection": per_connection, "rebuilt": rebuilt });
     }
     Ok((Routed { changes, output }, tool))
 }

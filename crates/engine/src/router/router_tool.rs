@@ -238,6 +238,10 @@ impl RouterTool {
         self.iface().committed(changes)
     }
 
+    pub fn rebuild_warning(&self) -> Option<String> {
+        self.iface().rebuild_warning()
+    }
+
     pub fn idle(&mut self) -> bool {
         !self.routing_in_progress() && !self.iface().has_commits() && !self.state.dirty
     }
@@ -262,6 +266,16 @@ impl RouterTool {
             let layers = PnsLayerRange::new(iface.get_pns_layer_from_board_layer(F_CU.0), iface.get_pns_layer_from_board_layer(B_CU.0));
             let via = super::pns_via::Via::new(at, layers, diameter, drill, net, ViaType::Through);
             router.get_world().check_colliding(super::pns_node::World::ROOT, ItemRef::from(&via), ANY_T).is_none()
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn clearance_between(&mut self, a: Kiid, b: Kiid) -> Option<i32> {
+        self.with(|_, router, _| {
+            let world = router.get_world();
+            let item = |uuid: Kiid| world.find_items_by_uuid(super::pns_node::World::ROOT, uuid).into_iter().next().map(|id| world.item(id));
+            let (Some(a), Some(b)) = (item(a), item(b)) else { return None };
+            Some(world.get_clearance(a, b, false))
         })
     }
 
