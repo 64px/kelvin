@@ -397,6 +397,7 @@ pub fn left(s: &mut State) {
     for tab in &mut s.workspace.tabs {
         let Some(parked) = tab.parked.as_deref_mut() else { continue };
         parked.finish_saving();
+        parked.write_view_settings();
         let keep = parked.unsaved_work() && !tab.asked;
         parked.close_autosave(keep);
         crate::project_manager::release(parked, keep);

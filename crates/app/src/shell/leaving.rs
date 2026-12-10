@@ -93,6 +93,7 @@ pub fn left(s: &mut State, _: &mut Tx) {
     super::palette::form_export::finish(s);
     s.finish_saving();
     let keep = s.unsaved_work() && !s.leaving.discarded;
+    s.write_view_settings();
     s.close_autosave(keep);
     crate::project_manager::release(s, keep);
     super::workspace::left(s);
@@ -121,6 +122,7 @@ impl State {
     pub(crate) fn before_dropping_the_project(&mut self, doing: &'static str, save: impl FnOnce(&mut State) -> bool + 'static, then: impl FnOnce(&mut State) + 'static) {
         self.ask_to_save(doing, save, move |s| {
             s.forget_work_beside_the_frame();
+            s.write_view_settings();
             s.close_autosave(false);
             then(s);
         });
