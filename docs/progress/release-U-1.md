@@ -9,12 +9,12 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | --- | --- | --- | --- | --- | --- |
 | U0f | lead | merged into `v02` | | `int/U-1` | 1 |
 | U0a | Ember | merged into `v02` (batch 2) | task `U0a scene contract and sweep gate` | `t3/U0a` | 2 |
-| U0b | Ember | lane running | `U0b seeds git compare manager` (`...993956e8`) | `t3/U0b` | |
-| U0c | Ember | lane running | `U0c seeds simulator 3D machine` (`...62dff9fb`) | `t3/U0c` | |
-| U0d | Ember | lane running | `U0d seeds sheet symbol footprint` (`...66d30df5`) | `t3/U0d` | |
-| U0e | Ember | lane running | `U0e seeds board Gerber rules plugins` (`...1d6dabdd`) | `t3/U0e` | |
-| U1a | lead | waits on U0a and S5b (group S-2) in `v02` | | | |
-| U1b | Ember | waits on U1a | | | |
+| U0b | Ember | merged into `v02` | `U0b seeds git compare manager` (`...993956e8`) | `t3/U0b` | 3 |
+| U0c | Ember | merged into `v02` | `U0c seeds simulator 3D machine` (`...62dff9fb`) | `t3/U0c` | 3 |
+| U0d | Ember | merged into `v02` | `U0d seeds sheet symbol footprint` (`...66d30df5`) | `t3/U0d` | 3 |
+| U0e | Ember | merged into `v02` | `U0e seeds board Gerber rules plugins` (`...1d6dabdd`) | `t3/U0e` | 3 |
+| U1a | lead | done, handed over |  | `t3/U1a` | 4 |
+| U1b | Ember | next, once U1a is in `v02` | | | |
 | U1e | Ember | waits on U1a and W3A (group W) | | | |
 | U1c | Ember | waits on U1a, U1b | | | |
 | U1d | Ember | waits on U1a, U1b, U1c, U2h (group U-2) | | | |
