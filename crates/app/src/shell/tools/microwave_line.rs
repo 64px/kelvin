@@ -39,6 +39,7 @@ pub fn start(s: &mut State) {
     if s.ui.view != super::super::View::Board || matches!(s.tools.active, Some(Active::MicrowaveLine(_))) {
         return;
     }
+    super::end_active(s);
     s.tools.select.cancel();
     s.tools.active = Some(Active::MicrowaveLine(Line::default()));
 }

@@ -31,7 +31,7 @@ fn confirm(s: &mut State) {
 }
 
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if s.tools.break_ask.is_none() {
+    if s.tools.break_ask.is_none() || s.ui.view != View::Board {
         return false;
     }
     match ev.key {

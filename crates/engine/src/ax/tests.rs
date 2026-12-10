@@ -59,6 +59,21 @@ fn copied_from(folder: &str, stem: &str, name: &str) -> PathBuf {
     dir.join(format!("{stem}.kicad_pcb"))
 }
 
+#[test]
+fn a_check_without_library_tables_says_that_the_library_checks_were_skipped() {
+    let dir = scratch("no-lib-tables");
+    assert_eq!(super::check::library_line_at(None, Some(&dir), true), "skipped (no library table)");
+    let with_table = scratch("one-lib-table");
+    std::fs::write(with_table.join("sym-lib-table"), "(sym_lib_table\n\t(version 7)\n\t(lib (name \"Mine\") (type \"KiCad\") (uri \"libs\") (options \"\") (descr \"Mine d\"))\n)\n").unwrap();
+    assert_eq!(super::check::library_line_at(None, Some(&with_table), true), "ran against 1 symbol and 0 footprint libraries");
+    let file = dir.join("b.kicad_pcb");
+    std::fs::write(&file, crate::pcb::write_board(&crate::pcb::board::Board::default())).unwrap();
+    let engine = Engine::open(&file).unwrap();
+    let report = checked(&engine, CheckArgs::default());
+    let expected = super::check::library_line_at(crate::project::user_settings_dir().as_deref(), Some(&dir), false);
+    assert_eq!(report.library_checks, Some(expected));
+}
+
 fn checked(engine: &Engine, args: CheckArgs) -> Report {
     engine.ax().check(&CheckArgs { per_rule: Some(usize::MAX), ..args }).unwrap().run()
 }
@@ -829,14 +844,14 @@ fn a_check_inside_a_draft_leaves_the_committed_report_in_place() {
     engine.extend_draft(&mut draft, &calls).unwrap();
     let drafted = checked(&engine, CheckArgs::default());
     assert_ne!(drafted.revision, committed.revision);
-    assert_eq!(engine.ax().last_check().expect("the draft reads its own report").revision, drafted.revision);
+    assert_eq!(engine.ax().last_check(Checked::Drc).expect("the draft reads its own report").revision, drafted.revision);
     assert_eq!(drc_status(&engine).map(|status| status.0), Some(drafted.revision));
-    assert!(engine.ax().violation(1).is_ok());
+    assert!(engine.ax().violation(1, Checked::Drc).is_ok());
     engine.abort_draft(draft);
 
-    assert_eq!(engine.ax().last_check().map(|report| report.revision), Some(committed.revision));
+    assert_eq!(engine.ax().last_check(Checked::Drc).map(|report| report.revision), Some(committed.revision));
     assert_eq!(drc_status(&engine), Some(status));
-    assert_eq!(engine.ax().violation(1).ok().map(|violation| violation.at), Some(committed.spots[0].at));
+    assert_eq!(engine.ax().violation(1, Checked::Drc).ok().map(|violation| violation.at), Some(committed.spots[0].at));
 }
 
 #[test]
@@ -849,7 +864,7 @@ fn a_check_inside_a_draft_that_is_applied_stays_the_report_of_the_applied_design
     engine.extend_draft(&mut draft, &calls).unwrap();
     let drafted = checked(&engine, CheckArgs::default());
     engine.commit_draft(draft, "move U1", crate::core::Author::Human);
-    assert_eq!(engine.ax().last_check().map(|report| report.revision), Some(drafted.revision));
+    assert_eq!(engine.ax().last_check(Checked::Drc).map(|report| report.revision), Some(drafted.revision));
     assert_eq!(drc_status(&engine), Some((drafted.revision, drafted.errors, drafted.warnings)));
 }
 

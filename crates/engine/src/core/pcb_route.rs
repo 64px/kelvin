@@ -38,8 +38,8 @@ pub(super) const ROUTE: CommandDef = CommandDef {
                   default); else the track width of the net class. A route that does not reach `to` is refused with \
                   the point where it stops in mm, the item that blocks it by name, and what to try next.",
     args: &[
-        ArgDef::new("from", ArgKind::Anchor, "The start: a pad name such as C50.1, or [x, y] in nanometres on a pad, via or track.").required(),
-        ArgDef::new("to", ArgKind::Anchor, "The end: a pad name such as U2.14, or [x, y] in nanometres on a pad, via or track.").required(),
+        ArgDef::new("from", ArgKind::Anchor, "The start: a pad name such as R4.1, or [x, y] in nanometres on a pad, via or track.").required(),
+        ArgDef::new("to", ArgKind::Anchor, "The end: a pad name such as U7.3, or [x, y] in nanometres on a pad, via or track.").required(),
         ArgDef::new("net", ArgKind::Text, "A net name: only an item of this net starts the route."),
         ArgDef::new(
             "layer",

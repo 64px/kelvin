@@ -40,7 +40,7 @@ fn pick(s: &mut State, index: usize) {
 }
 
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if s.tools.via_nets.is_none() {
+    if s.tools.via_nets.is_none() || s.ui.view != View::Board {
         return false;
     }
     tx.instant();

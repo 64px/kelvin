@@ -9,21 +9,27 @@ pub struct Answer {
     pub png_base64: Vec<String>,
 }
 
-pub const INSTRUCTIONS: &str = "Kelvin edits KiCad 10 designs. Do a whole task in one or two `do` calls: {path, code, save: true}. path (a project folder, .kicad_pro, .kicad_pcb or .kicad_sch) opens the design (`open` is only for the digest). The reply lists what changed (`changed` names the properties), the DRC and ERC rules that got worse or better, and the files written with their revision: that is the proof. All below is exact: no `search` needed. Without save a change stays in memory for the next call; do {undo:\"undo\"} takes it back.\n\
+const START_LOCAL: &str = "Kelvin edits KiCad 10 designs. Do a whole task in one or two `do` calls: {path, code, save: true}. path (a project folder, .kicad_pro, .kicad_pcb or .kicad_sch) opens the design (`open` is only for the digest). ";
+const START_ATTACHED: &str = "Kelvin edits KiCad 10 designs through the app that has the design open. Do a whole task in one or two `do` calls: {code, save: true}. `open` returns the digest of the open design. ";
+const BODY: &str = "The reply lists what changed (`changed` names the properties), the DRC and ERC rules that got worse or better, and the files written with their revision: that is the proof. All below is exact: no `search` needed. Without save a change stays in memory for the next call; do {undo:\"undo\"} takes it back.\n\
 code is a JavaScript function body; return a short answer. kelvin.* is synchronous (no await). find, summary and drc.local take and give mm; apply, query and board.* take and give whole nm: write mm(1.27). Names: R1, U3.14 or U3:14, +3V3, F.Cu, a #handle or id from a result.\n\
 READ\n\
 kelvin.find({kind, ref, value, net, layer, near:\"U1\", radius, box:[x1,y1,x2,y2], fields:[..], limit}) is an ARRAY of rows (r.matches is the count); ref, value, net take *. By kind, default fields (or fields:[\"*\"]):\n\
  part {ref,value,x,y,side} (footprint angle pads id x1 y1 x2 y2 courtyard) | pad {pad:\"U3.14\",net,x,y} (layers w h shape drill id) | net {net,pads,unrouted} (class length vias)\n\
  track {id,net,layer,width,x1,y1,x2,y2} (length) | via {id,net,x,y,size,drill} | zone {id,net,layers,priority} (name keepout x1 y1 x2 y2) | symbol {ref,value,sheet,x,y} (lib unit id)\n\
-kelvin.drc() and kelvin.erc() -> {errors, warnings, rules:[{rule,severity,count}], violations:[{rule,severity,text,items:[{id,text}]}], unconnected, parity} (mm: drc items have at, box, tracks from,to,width; erc violations at; item.set Position X/Y moves at). kelvin.drc.local({parts:[\"C50\"]}) checks around a change -> {errors, warnings, rules:[{rule,severity,count,violations:[{x,y,items,detail}]}]}. kelvin.item(\"R1\" or id). kelvin.properties(id). kelvin.board.outline() -> {polygons:[{outline:[[x,y]],holes}]}; kelvin.board.zonesAt([[x,y]]) -> per point the filled copper [{net,layer}].\n\
-kelvin.query(name, args): \"board.net_inspector\" {filter} -> {nets:[{name,total_length,track_length,vias,pads}]}; \"design.audit\" {check:\"rail_mismatch\", net} or {check:\"missing_3d\"} -> {rows} (complete, trust it); \"board.footprint_field_table\" {footprint:\"R1\"} -> {fields:[{id,name,text,x,y,layer,shown,width,height,thickness}]}; \"schematic.kicad_netlist\".\n\
+kelvin.drc() and kelvin.erc() -> {errors, warnings, rules:[{rule,severity,count}], violations:[{rule,severity,text,items:[{id,text}]}], unconnected, parity} (mm: drc items have at, box, tracks from,to,width; erc violations at; item.set Position X/Y moves at). kelvin.drc.local({parts:[\"Q2\"]}) checks around a change -> {errors, warnings, rules:[{rule,severity,count,violations:[{x,y,items,detail}]}]}. kelvin.item(\"R1\" or id). kelvin.properties(id). kelvin.board.outline() -> {polygons:[{outline:[[x,y]],holes}]}; kelvin.board.zonesAt([[x,y]]) -> per point the filled copper [{net,layer}].\n\
+kelvin.query(name, args): \"board.net_inspector\" {filter} -> {nets:[{name,total_length,track_length,vias,pads}]}; \"board.footprint_field_table\" {footprint:\"R1\"} -> {fields:[{id,name,text,x,y,layer,shown,width,height,thickness}]}; \"schematic.kicad_netlist\".\n\
 EDIT: kelvin.apply(command, args) -> {description, output}; or kelvin.apply([{command,args}]). A script that throws changes nothing. Names in one apply are read before it runs: place in one apply, route in the next. Run zone.fill after placing or routing (autoroute does) on a board with pours. Use these, not your own code:\n\
- board.place_footprint {footprint:\"Lib:Name\", near:\"U2.14\" (a free spot beside it) or at:[x,y], reference, value, nets:{\"1\":\"VCC\"}, side:\"front\"|\"back\", orientation}\n\
- board.route {from:\"C50.1\", to:\"U2.14\", net, layer, width} | board.add_track {layer, start:[x,y], end:[x,y], width} | board.add_via {at:[x,y], net, diameter, drill} | board.autoroute {nets:[\"GND\"]} or {nets:[\"D+\",\"D-\"],pairs:true}\n\
+ board.place_footprint {footprint:\"Lib:Name\", near:\"U7.3\" (a free spot beside it) or at:[x,y], reference, value, nets:{\"1\":\"SIG\"}, side:\"front\"|\"back\", orientation}\n\
+ board.route {from:\"R4.1\", to:\"U7.3\", net, layer, width} | board.add_track {layer, start:[x,y], end:[x,y], width} | board.add_via {at:[x,y], net, diameter, drill} | board.autoroute {nets:[\"GND\"]} or {nets:[\"D+\",\"D-\"],pairs:true}\n\
  board.route_diff_pair {from:\"J1:2\", to:\"U1:30\", gap, layer, waypoints:[[x,y]], vias:[[x,y]]} | zone.fill {} | board.stitch_vias {net, spacing, offset, diameter, drill, fill_gaps:true} (refills zones; fill_gaps takes every spot with room, add none by hand; output {placed, removed_for})\n\
  item.move {ids:[\"R1\"], dx, dy} | item.delete {ids} | item.set {id, property, value} with property \"Position X\", \"Width\", \"Visible\", ... (field table ids work, to move a reference text)\n\
  board.edit_text_and_graphics {selection:[\"R1\"], references, values, text_width, text_height, thickness, visible, layer} | board.exchange_footprints {mode:\"change\", match:\"reference\", pattern:\"C6\", footprint:\"Lib:Name\"}\n\
  schematic: field.set {id:\"C6\", field:\"Value\", text, at, visible} | schematic.annotate {scope} | wire.add {document, points} | board.update_from_schematic {} | board.repeat_layout | board.repeat_sheet {from_sheet, to_sheet, offset}";
+
+pub fn instructions(attached: bool) -> String {
+    format!("{}{BODY}", if attached { START_ATTACHED } else { START_LOCAL })
+}
 
 const LISTED: usize = 1_000;
 const CHECKED_FILES: [&str; 4] = [".kicad_pcb", ".kicad_sch", ".kicad_pro", ".kicad_dru"];
@@ -48,7 +54,7 @@ fn with_json(mut args: Value) -> Value {
 fn script_of(plan: &[Value]) -> Result<String, String> {
     let steps = serde_json::to_string(plan).map_err(|error| error.to_string())?;
     Ok(format!(
-        "const plan = {steps}; const made = [];\nplan.forEach((step, at) => {{ try {{ const done = kelvin.apply(step); if (done.output !== undefined) made.push(done.output); }} catch (e) {{ if (e && typeof e === 'object') e.target = 'plan[' + at + '] ' + step.command; throw e; }} }});\nreturn made.length ? made : undefined;"
+        "const plan = {steps}; const made = [];\nplan.forEach((step, at) => {{ try {{ const done = kelvin.apply(step); if (done.output !== undefined) made.push({{step: at, command: step.command, output: done.output}}); }} catch (e) {{ if (e && typeof e === 'object') e.target = 'plan[' + at + '] ' + step.command; throw e; }} }});\nreturn made.length ? made : undefined;"
     ))
 }
 
@@ -72,9 +78,10 @@ struct Request {
     preview: bool,
     verify: Verify,
     save: bool,
+    accept: Vec<String>,
 }
 
-const TAKES: [&str; 7] = ["code", "plan", "plugin", "undo", "preview", "verify", "save"];
+const TAKES: [&str; 8] = ["code", "plan", "plugin", "undo", "preview", "verify", "save", "accept"];
 
 fn flag(given: &Map<String, Value>, name: &str) -> Result<bool, String> {
     match given.get(name) {
@@ -87,6 +94,9 @@ fn flag(given: &Map<String, Value>, name: &str) -> Result<bool, String> {
 fn parse(args: &Value) -> Result<Request, String> {
     let Some(given) = args.as_object() else { return Err("do takes an object: {code}, {plan}, {plugin} or {undo}".to_owned()) };
     let unknown: Vec<&str> = given.keys().map(String::as_str).filter(|key| !TAKES.contains(key)).collect();
+    if unknown.contains(&"path") {
+        return Err(format!("do has no argument path: this server is attached to the app, which holds the design; {} are all it takes", TAKES.join(", ")));
+    }
     if !unknown.is_empty() {
         return Err(format!("do has no argument {}; it takes {}", unknown.join(", "), TAKES.join(", ")));
     }
@@ -123,7 +133,14 @@ fn parse(args: &Value) -> Result<Request, String> {
         Some(Ok("none")) => Verify::Off,
         Some(other) => return Err(format!("do: verify {} is not drc, erc, both or none", other.map_or_else(ToString::to_string, |text| format!("{text:?}")))),
     };
-    Ok(Request { action, preview, verify, save })
+    let accept = match given.get("accept").filter(|value| !value.is_null()) {
+        None => Vec::new(),
+        Some(value) => value
+            .as_array()
+            .and_then(|words| words.iter().map(|word| word.as_str().filter(|word| Held::ACCEPTED.iter().any(|held| held.accept_word() == Some(*word))).map(str::to_owned)).collect::<Option<Vec<_>>>())
+            .ok_or_else(|| format!("do: accept is a list of rules, capped and no_check, not {value}"))?,
+    };
+    Ok(Request { action, preview, verify, save, accept })
 }
 
 struct Facts {
@@ -221,12 +238,11 @@ fn unmatched<'a>(before: &[Value], after: &'a [Value]) -> (Vec<&'a Value>, usize
     (open.into_iter().map(|(value, _)| value).collect(), taken.iter().filter(|taken| !**taken).count())
 }
 
-fn delta(before: &Value, after: &Value) -> (Value, bool) {
+fn delta(before: &Value, after: &Value) -> Value {
     let ((was, [errors_before, warnings_before]), (now, [errors_after, warnings_after])) = (counts(before), counts(after));
     let mut worse = Vec::new();
     let mut better = Vec::new();
     let mut unproven = Vec::new();
-    let mut new_errors = false;
     let none = (0, false, Vec::new());
     let keys: BTreeSet<&(String, String)> = was.keys().chain(now.keys()).collect();
     for key in keys {
@@ -235,11 +251,9 @@ fn delta(before: &Value, after: &Value) -> (Value, bool) {
         let (fresh, gone) = unmatched(listed_before, listed_after);
         let (more, fewer) = if complete { (fresh.len(), gone) } else { (count.saturating_sub(*old), old.saturating_sub(*count)) };
         if !complete && key.1 == "error" && *count > 0 {
-            new_errors = true;
             unproven.push(json!(key.0));
         }
         if more > 0 {
-            new_errors |= key.1 == "error";
             let sample: Vec<Value> = fresh
                 .into_iter()
                 .take(3)
@@ -265,16 +279,97 @@ fn delta(before: &Value, after: &Value) -> (Value, bool) {
             verify.insert(name.into(), Value::Array(rows));
         }
     }
-    (Value::Object(verify), new_errors)
+    Value::Object(verify)
 }
 
-const NEW_ERROR: &str = "an error is new";
-const UNCOUNTED: &str = "a rule has more errors than are listed, so a new one cannot be ruled out";
-const RULES_CHANGED: &str = "the design rules changed too";
-const NOT_CHECKED: &str = "a check did not run";
-const PARITY: &str = "a pad's net no longer matches the schematic";
-const NO_CHECK_FOR_THE_FILE: &str = "the save would write a file that no check covers";
-const MOVED: &str = "the design changed while it was checked";
+const DIFFERS_SHOWN: usize = 5;
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Held {
+    NewError,
+    Capped,
+    RulesChanged,
+    NotChecked,
+    Parity,
+    NoCheck,
+    Moved,
+}
+
+impl Held {
+    const ACCEPTED: [Held; 3] = [Held::RulesChanged, Held::Capped, Held::NoCheck];
+
+    fn word(self) -> &'static str {
+        match self {
+            Held::NewError => "new_error",
+            Held::Capped => "capped",
+            Held::RulesChanged => "rules_changed",
+            Held::NotChecked => "not_checked",
+            Held::Parity => "parity",
+            Held::NoCheck => "no_check",
+            Held::Moved => "moved",
+        }
+    }
+
+    fn why(self) -> &'static str {
+        match self {
+            Held::NewError => "an error is new; fix what verify names and save again",
+            Held::Capped => "a rule has more errors than are listed, so a new one cannot be ruled out",
+            Held::RulesChanged => "the design rules differ from the saved files",
+            Held::NotChecked => "a check did not run; fix what is named and save again",
+            Held::Parity => "a pad's net no longer matches the schematic; fix the net or update the schematic",
+            Held::NoCheck => "the save would write a file that no check covers",
+            Held::Moved => "the design changed while it was checked; save again",
+        }
+    }
+
+    fn accept_word(self) -> Option<&'static str> {
+        match self {
+            Held::RulesChanged => Some("rules"),
+            Held::Capped => Some("capped"),
+            Held::NoCheck => Some("no_check"),
+            Held::NewError | Held::NotChecked | Held::Parity | Held::Moved => None,
+        }
+    }
+}
+
+type Holds = BTreeMap<Held, Vec<String>>;
+
+fn gate_holds(holds: &mut Holds, before: &Value, after: &Value, verdict: &Value) {
+    let (was, _) = counts(before);
+    let (now, _) = counts(after);
+    let shown = |counts: &Counts, rule: &str| counts.get(&(rule.to_owned(), "error".to_owned())).map_or(0, |group| group.0);
+    for rule in verdict["not_countable"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        holds.entry(Held::Capped).or_default().push(format!("{rule}: {} before, {} after", shown(&was, rule), shown(&now, rule)));
+    }
+    for row in verdict["worse"].as_array().into_iter().flatten().filter(|row| row["severity"] == "error") {
+        holds.entry(Held::NewError).or_default().push(format!("{}: {} more", row["rule"].as_str().unwrap_or_default(), row["more"]));
+    }
+}
+
+fn refusal(holds: &Holds) -> Value {
+    let accept: Vec<String> = holds.keys().filter_map(|held| held.accept_word()).map(|word| format!("\"{word}\"")).collect();
+    let blocks: Vec<Value> = holds
+        .iter()
+        .map(|(held, differs)| {
+            let mut block = json!({ "no": held.word(), "why": held.why() });
+            if !differs.is_empty() {
+                let mut lines: Vec<String> = differs.iter().take(DIFFERS_SHOWN).cloned().collect();
+                if differs.len() > DIFFERS_SHOWN {
+                    lines.push(format!("(and {} more)", differs.len() - DIFFERS_SHOWN));
+                }
+                block["differs"] = json!(lines);
+            }
+            if held.accept_word().is_some() {
+                block["accept"] = json!(format!("do {{save: true, accept: [{}]}}", accept.join(", ")));
+            }
+            block
+        })
+        .collect();
+    match <[Value; 1]>::try_from(blocks) {
+        Ok([block]) => block,
+        Err(blocks) => Value::Array(blocks),
+    }
+}
 
 type Stamp = (Option<u64>, Option<String>);
 
@@ -283,7 +378,7 @@ fn stamp_of(report: &Value) -> Stamp {
 }
 
 pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, String> {
-    let Request { action, preview, verify, save } = parse(&args)?;
+    let Request { action, preview, verify, save, accept } = parse(&args)?;
     let output = match &action {
         None => None,
         Some(Action::Code(code)) => Some(inner(state, "execute", with_json(json!({ "code": code, "preview": preview })))?),
@@ -315,18 +410,19 @@ pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, Str
         })
         .filter(|files| !files.is_empty());
     let mut verified = Map::new();
-    let mut held: Vec<&str> = Vec::new();
-    let mut unchecked = Vec::new();
+    let mut holds = Holds::new();
     let mut seen: Vec<Stamp> = Vec::new();
     let mut clean = false;
     if save && let Some(Ok(facts)) = &facts {
-        unchecked = unchecked_files(&facts.unsaved).into_iter().map(str::to_owned).collect();
+        let unchecked = unchecked_files(&facts.unsaved);
         if !unchecked.is_empty() {
-            held.push(NO_CHECK_FOR_THE_FILE);
+            holds.insert(Held::NoCheck, unchecked.into_iter().map(str::to_owned).collect());
         }
     }
     match &facts {
-        Some(Err(_)) => held.push(NOT_CHECKED),
+        Some(Err(why)) => {
+            holds.entry(Held::NotChecked).or_default().push(why.lines().next().unwrap_or_default().to_owned());
+        }
         Some(Ok(facts)) if applied || !facts.unsaved.is_empty() => {
             for (name, erc, present, asked) in [("drc", false, facts.board, Verify::Drc), ("erc", true, facts.schematic, Verify::Erc)] {
                 let gated = save && present;
@@ -340,32 +436,33 @@ pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, Str
                 let verdict = match before.map(|before| (before, check(state, inner, erc, false))) {
                     Ok((before, Ok(after))) => {
                         seen.extend([stamp_of(&before), stamp_of(&after)]);
-                        let (mut verdict, new_errors) = delta(&before, &after);
-                        if verdict.get("not_countable").is_some() {
-                            held.push(UNCOUNTED);
-                        } else if new_errors {
-                            held.push(NEW_ERROR);
-                        }
+                        let mut verdict = delta(&before, &after);
+                        gate_holds(&mut holds, &before, &after, &verdict);
                         if breaks_parity(&verdict, &facts.unsaved) {
-                            held.push(PARITY);
+                            holds.entry(Held::Parity).or_default();
                         }
-                        if !after["not_checked"].is_null() {
-                            held.push(NOT_CHECKED);
-                            verdict["not_checked"] = after["not_checked"].clone();
+                        if let Some(why) = after["not_checked"].as_str() {
+                            holds.entry(Held::NotChecked).or_default().push(why.to_owned());
+                            verdict["not_checked"] = json!(why);
                         }
-                        if before["rules_changed"].as_array().is_some_and(|changed| !changed.is_empty()) {
-                            held.push(RULES_CHANGED);
+                        if let Some(changed) = before["rules_changed"].as_array().filter(|changed| !changed.is_empty()) {
+                            holds.entry(Held::RulesChanged).or_default().extend(changed.iter().filter_map(Value::as_str).map(str::to_owned));
                             verdict["rules_changed"] = before["rules_changed"].clone();
+                        }
+                        if erc && verdict.get("worse").is_some() {
+                            verdict["render"] = json!("view: schematic");
                         }
                         verdict
                     }
                     Ok((_, Err(why))) => {
-                        held.push(NOT_CHECKED);
-                        json!({ "failed_after_the_change": why.lines().next().unwrap_or_default() })
+                        let why = why.lines().next().unwrap_or_default();
+                        holds.entry(Held::NotChecked).or_default().push(format!("{name} after the change: {why}"));
+                        json!({ "failed_after_the_change": why })
                     }
                     Err(why) => {
-                        held.push(NOT_CHECKED);
-                        json!({ "skipped": why.lines().next().unwrap_or_default() })
+                        let why = why.lines().next().unwrap_or_default();
+                        holds.entry(Held::NotChecked).or_default().push(format!("{name}: {why}"));
+                        json!({ "skipped": why })
                     }
                 };
                 verified.insert(name.to_owned(), verdict);
@@ -376,23 +473,29 @@ pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, Str
     }
     seen.dedup();
     if save && seen.len() > 1 {
-        held.push(MOVED);
+        holds.entry(Held::Moved).or_default();
     }
+    let blocked = holds.keys().any(|held| held.accept_word().is_none_or(|word| !accept.iter().any(|accepted| accepted == word)));
     let saved = if !save {
         None
     } else if preview {
         Some(json!({ "no": "a preview changes nothing" }))
-    } else if !held.is_empty() {
-        held.dedup();
-        Some(json!({ "no": format!("{}. Nothing was written; fix what is named, or leave it unsaved for the user to review", held.join("; ")) }))
+    } else if blocked {
+        Some(refusal(&holds))
     } else {
+        let accepted: Vec<&str> = holds.keys().filter_map(|held| held.accept_word()).collect();
         let mut args = json!({});
         if checks {
             let (revision, project) = seen.pop().unwrap_or_default();
-            args["checked"] = if clean { json!({ "clean": true }) } else { json!({ "revision": revision.unwrap_or_default(), "project": project }) };
+            args["checked"] = if clean { json!({ "clean": true }) } else { json!({ "revision": revision.unwrap_or_default(), "project": project, "uncovered": holds.contains_key(&Held::NoCheck) }) };
         }
         match inner(state, "save", with_json(args)).and_then(as_json) {
-            Ok(saved) => Some(saved),
+            Ok(mut saved) => {
+                if !accepted.is_empty() {
+                    saved["accepted"] = json!(accepted);
+                }
+                Some(saved)
+            }
             Err(why) if verified.is_empty() && reply.as_object().is_some_and(Map::is_empty) => return Err(why),
             Err(why) => Some(json!({ "failed": why })),
         }
@@ -401,14 +504,11 @@ pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, Str
         if !verified.is_empty() {
             object.insert("verify".into(), Value::Object(verified));
         }
-        if !unchecked.is_empty() {
-            object.insert("no_check_covers".into(), json!(unchecked));
-        }
         if let Some(saved) = saved {
             object.insert("saved".into(), saved);
         }
         if let Some(files) = unwritten {
-            object.insert("not_written_yet".into(), json!(format!("{}; do {{save: true}} writes the change", files.join(", "))));
+            object.insert("unsaved".into(), json!(files.join(", ")));
         }
     }
     Ok(Answer { text: toon::to_string(&reply), png_base64 })
@@ -442,8 +542,10 @@ mod tests {
 
     #[test]
     fn the_instructions_fit_what_claude_code_passes_on() {
-        let length = super::INSTRUCTIONS.chars().count();
-        assert!(length < 4_096, "Claude Code cuts MCP server instructions at about 4,096 characters: {length}");
+        for attached in [false, true] {
+            let length = super::instructions(attached).chars().count();
+            assert!(length < 4_096, "Claude Code cuts MCP server instructions at about 4,096 characters: {length}");
+        }
     }
 
     #[test]
@@ -470,6 +572,29 @@ mod tests {
         let reply = run(&mut log, recorded, json!({ "code": "return 1;", "save": true })).unwrap().text;
         assert!(reply.contains("clearance") && reply.contains("#abc123") && reply.contains("an error is new"), "{reply}");
         assert!(log.iter().all(|call| call.0 != "save"));
+    }
+
+    #[test]
+    fn a_capped_rule_names_itself_and_can_be_accepted() {
+        fn capped(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
+            if tool != "check" {
+                return recorded(log, tool, args);
+            }
+            let pair = json!({ "items": "#abc123", "detail": "x" });
+            Ok(said(json!({ "errors": 499, "warnings": 0, "rules": [{ "rule": "unconnected_items", "severity": "error", "count": 499, "capped": true, "violations": [pair] }] }).to_string()))
+        }
+        let call = |accept: Value| {
+            let mut log = Log::new();
+            let reply = run(&mut log, capped, json!({ "code": "return 1;", "save": true, "accept": accept })).map(|answer| answer.text);
+            (reply, log.iter().any(|call| call.0 == "save"))
+        };
+        let (refusal, saved) = call(Value::Null);
+        let refusal = refusal.unwrap();
+        assert!(!saved && refusal.contains("unconnected_items") && refusal.contains("accept: [\\\"capped\\\"]"), "{refusal}");
+        let (accepted, saved) = call(json!(["capped"]));
+        let accepted = accepted.unwrap();
+        assert!(saved && accepted.contains("accepted[1]: capped"), "{accepted}");
+        assert!(call(json!(["parity"])).0.is_err());
     }
 
     #[test]
@@ -601,8 +726,10 @@ mod attack {
             ("gate2_two_errors_that_swap_partners_are_new", pairs(&[("A, B", ["a", "b"], 1.0), ("C, D", ["c", "d"], 50.0)]), pairs(&[("A, D", ["a", "d"], 1.0), ("C, B", ["c", "b"], 50.0)]), true, None),
         ];
         for (label, before, after, expected_new, check) in cases {
-            let (verdict, new_errors) = delta(&before, &after);
-            assert_eq!(new_errors, expected_new, "{label}: {verdict}");
+            let verdict = delta(&before, &after);
+            let mut holds = Holds::new();
+            gate_holds(&mut holds, &before, &after, &verdict);
+            assert_eq!(!holds.is_empty(), expected_new, "{label}: {verdict}");
             if let Some(check) = check {
                 check(label, &verdict);
             }

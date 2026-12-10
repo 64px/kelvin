@@ -1,0 +1,43 @@
+# Release 0.2.0, group A-2 (Agents: the tool surface)
+
+Lead: thread `thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A7e8be061-a575-4f16-ac1d-224b0770659c` (Sonnet 5.5), MacBook.
+Integration branch `int/A-2` (worktree link `~/Honey/kelvin-wt/int-A-2`), cut from `v02` at `737c7623b`. Seat: `seat-mac` (`seat-eng` if busy).
+Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `EXECUTION.md`.
+
+## Packages
+
+| Package | Builder | Level | After | State | Lane / branch / batch |
+| --- | --- | --- | --- | --- | --- |
+| A2b | Ember | 1 | none | merged into v02 (batch 1) | `t3/a2b` (`b6defdace`), thread `…command%3Amcp%3A66a814e9-…%3Aa2-lane-a2b-1` |
+| A2a | lead | 2 | A1a in v02 | batch 2 handed over | int/A-2, record `done/A2a.md` |
+| A3e | Ember | 2 | A1a in v02 | batch 2 handed over | `t3/a3e` (`705d3b174`), thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3e-1` |
+| A3a | Ember | 3 | A2a | todo | |
+| A3d | Ember | 3 | A2a | todo | |
+| A3f | Ember | 3 | A2a | todo | |
+| A8a | Ember | 3 | A2a | todo | |
+| A3c | Ember | 4 | A2b, A3a | todo | |
+| A8b | Ember | 4 | A2a, A8a; needs a deviation ruling on deterministic ids from the orchestrator | todo | |
+| A8d | Ember | 4 | A8a (shares a lane with A6f of A-3 only if convenient) | todo | |
+| A3b | Ember | 5 | A3a, A3c, A2a | todo | |
+| A4a | Ember | 6 | R0b, S3f, S2b | todo | |
+| A4b | lead | 7 | A4a, R0b, S3f, A2a, S1b (load `architect` first) | todo | |
+| A5 | Ember | 8 | A1a, A1b, A2a, A3a to A3f, A4a, A4b (new text ships on design grounds, no measurement run) | todo | |
+| A8c | Ember | 8 | A3c, A3f, A4b | todo | |
+
+`crates/ax/src/do_tool.rs` (15 packages) and `crates/cli/src/surface.rs` (11): lanes on them run one after another.
+
+## Decisions
+
+- Builds go through `~/kelvin-build/mac-seat` (run from the worktree): `lane-cargo seat-mac` from two worktrees mixed their artifacts. The `xtask` gates need git, so run the built `target-seat-mac/debug/xtask <gate>` from the worktree with `KELVIN_KICAD_CONFIG` set.
+- Gate fix `9fd199d16` (file-size, test-bar on batch 1) goes in batch 2.
+
+- A2b started before A2a: its step 5 edits `script_of` in `do_tool.rs` as a minimal change; A2a is built on top of it.
+- The audit job folders (`~/kelvin-build/audit/ax-runs/`) are gone: by-hand replays use copies of corpus projects.
+
+## Open
+
+- v02, not from this group (reported with batch 2): `core::checks_tests::drc_exclusion_with_comment_undoes_and_saves` and `erc_markers_report_and_exclusion` fail; `file-size` fails on `keymap.rs`, `shell/mod.rs`, `tools/draw.rs`.
+- `plugins tests::a_stepped_run_blocks_nothing_and_can_be_cancelled` failed once (left 2, right 1) and passed on the rerun.
+- For A5: the `do` instructions should say to run `zone.fill` once before save, not after each routing call (A2a step 7b).
+
+- For lead A-1 (from A2b step 12, `bench-agent.md` does not exist yet): `kicad-cli` 10.0.7 on `pic_programmer` gives 41 `lib_footprint_issues` and 44 `footprint_link_issues` with an empty config home, 0 and 0 with the stock global tables; Kelvin gives the same. The audit's library warnings came from the grading environment.

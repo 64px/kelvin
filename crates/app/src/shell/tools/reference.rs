@@ -21,9 +21,10 @@ pub struct Reference {
 }
 
 pub fn start(s: &mut State, then: Then) {
-    if !super::editing(s) || s.tools.active.is_some() {
+    if !super::editing(s) || s.tools.active.as_ref().is_some_and(|active| super::same_tool(active, "move")) {
         return;
     }
+    super::end_active(s);
     s.tools.select.cancel();
     let hover = s.shown_selection().is_empty();
     if hover && let Some(point) = s.ui.pointer {
