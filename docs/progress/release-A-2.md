@@ -29,6 +29,7 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 ## Decisions
 
 - Builds go through `~/kelvin-build/mac-seat` (run from the worktree): `lane-cargo seat-mac` from two worktrees mixed their artifacts. The `xtask` gates need git, so run the built `target-seat-mac/debug/xtask <gate>` from the worktree with `KELVIN_KICAD_CONFIG` set.
+- Batch 3 carries a fix for the app test A2a broke (`shell::attach::tests::a_project_switch_forgets_...`, found by lead W): `render {violation}` now runs the check, so the test asserts "a new DRC" after the switch. Run app tests with `MAC_SEAT=seat-mac-app`, not only `check`, when the agent surface changes.
 - Gate fix `9fd199d16` (file-size, test-bar on batch 1) goes in batch 2.
 
 - A2b started before A2a: its step 5 edits `script_of` in `do_tool.rs` as a minimal change; A2a is built on top of it.
