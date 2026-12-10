@@ -8,7 +8,7 @@ pub mod job_specs;
 pub mod scene_dir;
 mod netlist;
 mod selection_prune;
-mod zoom_keys;
+pub(crate) mod habits; mod zoom_keys;
 mod fab_board;
 mod export_3d;
 mod export_studio;
@@ -142,7 +142,7 @@ mod settings_events_tests;
 #[cfg(test)]
 mod view_events_tests;
 #[cfg(test)]
-mod click_tests;
+mod click_tests; #[cfg(test)] mod select_hover_tests;
 #[cfg(test)]
 mod palette_rank_tests;
 #[cfg(test)]
@@ -506,7 +506,7 @@ pub struct Ui {
     Window pub pcbnew: Box<PcbnewSettings>,
     Window pub symbol_editor: Box<SymbolEditorSettings>,
     Window pub footprint_editor: Box<FootprintEditorSettings>,
-    Window pub pl_editor: Box<PlEditorSettings>,
+    Window pub pl_editor: Box<PlEditorSettings>, Window pub habits: habits::Habits,
 }
 }
 
@@ -701,7 +701,7 @@ pub fn init() -> State {
     }
     s.calculator = calculator.map(Box::new);
     s.ui.advanced = kelvin_engine::project::advanced_config::AdvancedConfig::from_user_settings();
-    s.ui.common = Box::new(crate::dialogs::app_settings(new_common_settings));
+    s.ui.common = Box::new(crate::dialogs::app_settings(new_common_settings)); s.ui.habits = habits::Habits::load(kelvin_engine::project::user_settings_dir().as_deref()); s.apply_habits();
     s.ui.toolbars = Box::new(toolbar_config::Toolbars::load());
     s.ui.eeschema = Box::new(crate::dialogs::app_settings(new_eeschema_settings));
     s.ui.pcbnew = Box::new(crate::dialogs::app_settings(new_pcbnew_settings));
@@ -814,7 +814,7 @@ impl State {
                 pcbnew: Box::default(),
                 symbol_editor: Box::default(),
                 footprint_editor: Box::default(),
-                pl_editor: Box::default(),
+                pl_editor: Box::default(), habits: habits::Habits::load(None),
             },
             doc: Document::default(),
             doc_board: None,
@@ -2045,7 +2045,7 @@ impl State {
                     crate::dialogs::sch::lib_shape_properties::open(self);
                 }
             }
-            Action::Properties => {
+            Action::Properties => { tools::edit_keys::target(self);
                 let dialog = self.doc.selection.as_ref().and_then(|selection| selection.actions.iter().copied().find(|action| action.is_properties_dialog()));
                 if let Some(action) = dialog {
                     self.item_action(action);
@@ -2337,20 +2337,20 @@ impl State {
             Action::HelpOnline | Action::GettingStarted | Action::GetInvolved | Action::Donate => self.open_help(a),
             Action::ReportBug => self.report_bug(),
             Action::Redo | Action::Cut | Action::Paste | Action::PasteSpecial if tools::moving(self) => bell::ring(),
-            Action::Copy => self.request_clipboard(clipboard::Clip::Copy),
+            Action::Copy => { tools::edit_keys::target(self); self.request_clipboard(clipboard::Clip::Copy) },
             Action::DrawSheetOnClipboard => self.request_clipboard(clipboard::Clip::SheetImage),
             Action::CopyAsText => self.request_clipboard(clipboard::Clip::CopyAsText),
-            Action::Cut => self.request_clipboard(clipboard::Clip::Cut),
+            Action::Cut => { tools::edit_keys::target(self); self.request_clipboard(clipboard::Clip::Cut) },
             Action::Paste => self.request_clipboard(clipboard::Clip::Paste),
             Action::PasteSpecial => self.request_clipboard(clipboard::Clip::PasteSpecial),
             Action::Delete if tools::moving(self) => tools::delete_moving(self),
-            Action::Delete if self.ui.view == View::Symbol => {
+            Action::Delete if self.ui.view == View::Symbol => { tools::edit_keys::target(self);
                 if self.symbol_edit_selection("lib_item.delete", json!({})) {
                     std::sync::Arc::make_mut(&mut self.selected).clear();
                 }
             }
             Action::Delete => {
-                let ids: Vec<String> = self.shown_selection().iter().map(Kiid::to_string).collect();
+                tools::edit_keys::target(self); let ids: Vec<String> = self.shown_selection().iter().map(Kiid::to_string).collect();
                 if !ids.is_empty() {
                     std::sync::Arc::make_mut(&mut self.selected).clear();
                     let command = if self.ui.view == View::Footprint { "footprint_item.delete" } else { "item.delete" };
