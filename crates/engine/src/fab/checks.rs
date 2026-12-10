@@ -372,7 +372,7 @@ fn board_holes(board: &Board) -> usize {
 pub fn produced_checks(board: &Board, produced: &[super::preflight::Produced]) -> Vec<Check> {
     let files = super::preflight::drill_hits(produced);
     let holes = board_holes(board);
-    let detail = format!("{} in the files, {} on the board", counted(files, "hole"), counted(holes, "hole"));
+    let detail = format!("{} in the files, {holes} on the board", counted(files, "hole"));
     vec![Check::new(if files == holes { Level::Pass } else { Level::Warn }, "Drill holes", detail)]
 }
 
