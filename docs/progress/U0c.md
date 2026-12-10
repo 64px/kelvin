@@ -20,3 +20,5 @@ Simulator renders (seat-app2, U0c-sim): 31 selected + tran before = 32 scenes, 0
 Fixture fixes after judging: instance cached values now 1k/159.155n (were 1m/100u in the instances block, cutoff was 1.4MHz not 1kHz); .tran directive text added so simulator-run is a finished default run; op-pins zoomed out twice to frame V1 pins.
 Remaining: re-render simulator set (final, incl. the open scene via --only simulator), all 3D renders and aa decision, mutation check (unset KELVIN_NGSPICE in runner -> skipped + non-zero without --allow-skip), done/U0c.md.
 Seat: seat-app2 shared with U0b/U0d/U0e; exit 76 while they run, retry. PC had a 3-minute drop ~02:30, back since.
+
+Stopped 2026-12-10 on the lead's order: no more renders; the lead renders all lanes in one batch sweep. Waiting pc-sh loops killed by session (none remain). Last code commit 6548de662 compiled on seat-app2 (Finished 40.42s); commits after it are contract data only. done/U0c.md written with the batch (lead) list and every unverified item.
