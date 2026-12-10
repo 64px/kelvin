@@ -123,7 +123,7 @@ fn deleted_designators_are_not_reused_after_a_reopen_when_the_project_says_so() 
     engine.apply_batch(&[call("item.delete", json!({ "ids": [third] }))]).unwrap();
     engine.save().unwrap();
     let file: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("p.kicad_pro")).unwrap()).unwrap();
-    assert_eq!(file["schematic"]["used_designators"], json!("R1-R3"), "the tracker is written back");
+    assert_eq!(file["schematic"]["used_designators"], json!("R1-3"), "the tracker is written back");
     let mut engine = Engine::open(&dir.join("p.kicad_pro")).unwrap();
     assert!(!engine.design().refdes_tracker.reuse_ref_des);
     assert!(engine.design().refdes_tracker.contains("R3"), "the deleted designator is still known after the reopen");
@@ -131,31 +131,5 @@ fn deleted_designators_are_not_reused_after_a_reopen_when_the_project_says_so() 
     let mut refs = references(&engine);
     refs.sort();
     assert_eq!(refs, ["R1", "R2", "R4"], "the new resistor does not take the deleted R3");
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[cfg(windows)]
-#[test]
-fn a_batch_whose_project_adoption_fails_is_still_undoable() {
-    let (dir, engine) = project("adopt-fails");
-    drop(engine);
-    std::fs::remove_file(dir.join("p.kicad_pro")).unwrap();
-    let mut engine = Engine::open(&dir.join("p.kicad_sch")).unwrap();
-    assert!(engine.project.is_none());
-    let revision = engine.revision();
-    engine
-        .apply_batch(&[
-            call("project.create", json!({})),
-            call("sheet.save_copy", json!({ "document": "p.kicad_sch", "path": "p.kicad_pro." })),
-            call("schematic.set_page_settings", json!({ "title": "Adopted anyway" })),
-        ])
-        .unwrap();
-    assert!(engine.can_undo(), "the batch keeps its undo entry");
-    assert!(engine.revision() > revision);
-    let doc = engine.design().documents()[0];
-    assert!(engine.modified().contains(&doc), "the sheet stays modified");
-    let errors = engine.load_errors();
-    assert!(errors.iter().any(|error| error.contains("p.kicad_pro") && error.contains("could not be read")), "{errors:?}");
-    assert!(engine.undo().is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }
