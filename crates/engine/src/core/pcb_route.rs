@@ -200,7 +200,7 @@ impl RouterInputs {
     pub(super) fn build(&self, board: &Board) -> Result<RouterTool, CommandError> {
         let project_file = self.project_file.as_ref();
         let layer_pairs = self.layer_pairs.clone().unwrap_or_else(|| LayerPairSettings::from_project(project_file));
-        RouterTool::new(board, project_file, self.rules.as_deref(), self.auto_track_width, self.size_choice.clone(), layer_pairs)
+        RouterTool::new(board, project_file, self.rules.as_ref(), self.auto_track_width, self.size_choice.clone(), layer_pairs)
             .map_err(|e| CommandError::Refused(e.to_string()))
     }
 }

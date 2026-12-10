@@ -124,7 +124,7 @@ fn run_edit(commit: &mut Commit, uuid: Kiid, edit: PatternEdit) -> Result<Json, 
     let board = commit.design().pcb();
     let generator = board.generators.iter().find(|generator| generator.uuid == uuid).expect("the generator is on the board");
     let project_file = commit.project().map(|p| &p.file);
-    let regenerated = regenerate(board, project_file, rules.as_deref(), use_connected_track_width, generator, edit)
+    let regenerated = regenerate(board, project_file, rules.as_ref(), use_connected_track_width, generator, edit)
         .map_err(|reason| CommandError::Refused(format!("generator {uuid}: {reason}")))?;
 
     let members = stage_changes(commit, regenerated.changes)?;
@@ -210,7 +210,7 @@ pub(super) fn remove_generators(commit: &mut Commit, ids: &[Kiid]) -> Result<(),
         let board = commit.design().pcb();
         let generator = board.generators.iter().find(|generator| generator.uuid == uuid).expect("the generator is on the board");
         let project_file = commit.project().map(|p| &p.file);
-        let changes = pcb_tuning_pattern::remove(board, project_file, rules.as_deref(), use_connected_track_width, generator)
+        let changes = pcb_tuning_pattern::remove(board, project_file, rules.as_ref(), use_connected_track_width, generator)
             .map_err(|reason| CommandError::Refused(format!("generator {uuid}: {reason}")))?;
 
         commit.remove(DocId::Board, uuid)?;
@@ -291,7 +291,7 @@ fn place_tuning_pattern(commit: &mut Commit, args: &Args) -> Result<(), CommandE
     let placed = pcb_tuning_pattern::place(
         board,
         project_file,
-        rules.as_deref(),
+        rules.as_ref(),
         use_connected_track_width,
         picked,
         mode,
