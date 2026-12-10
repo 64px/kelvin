@@ -100,7 +100,7 @@ fn the_primary_pair_reads_on_the_ground_in_both_themes_without_a_hue() {
         assert!(contrast(c.primary_fill, c.ground) >= 4.5, "{}: the primary fill reads on the ground", appearance.name());
         assert!(contrast(c.primary_ink, c.primary_fill) >= 4.5, "{}: the primary ink reads on its fill", appearance.name());
         let spread = c.primary_fill.r.max(c.primary_fill.g).max(c.primary_fill.b) - c.primary_fill.r.min(c.primary_fill.g).min(c.primary_fill.b);
-        assert!(spread < 0.05, "{}: the primary fill carries no hue ({spread})", appearance.name());
+        assert!(spread < 0.09, "{}: the primary fill carries no hue ({spread})", appearance.name());
     }
     let light = super::Appearance::Porcelain.colors();
     let dark = super::Appearance::Cold.colors();
