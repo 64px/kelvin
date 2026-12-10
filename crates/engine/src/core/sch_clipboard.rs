@@ -47,7 +47,7 @@ const AUTO_ANNOTATE: ArgDef = ArgDef::new(
 pub(super) const CLIPBOARD_COPY: QueryDef = QueryDef {
     name: "clipboard.copy",
     effects: &[],
-    scope: ReadScope::Any,
+    scope: ReadScope::Schematic,
     title: "Copy",
     description: "Returns the text that KiCad's Copy puts on the clipboard for schematic items: the cached library \
                   symbols of the selected symbols, then the items with every member of a selected group. A symbol \
@@ -544,10 +544,13 @@ pub(super) fn paste(
 
     let Some((at, anchor)) = placement else { return Ok(renamed) };
     let Some(reference_point) = reference_point(commit.design(), doc, &selection, anchor) else { return Ok(renamed) };
-    let delta = at - reference_point;
+    let delta = V2::new(
+        i32::try_from(i64::from(at.x) - i64::from(reference_point.x)).map_err(|_| CommandError::argument("at", "the move is too large".to_string()))?,
+        i32::try_from(i64::from(at.y) - i64::from(reference_point.y)).map_err(|_| CommandError::argument("at", "the move is too large".to_string()))?,
+    );
     if delta != V2::ZERO {
         for id in moved {
-            commit.modify(doc, id, |item| item.move_by(delta))?;
+            commit.translate(doc, id, delta)?;
         }
     }
     Ok(renamed)

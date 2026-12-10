@@ -1,6 +1,7 @@
 pub(in crate::shell) mod enable;
 pub mod about;
 pub mod form;
+pub mod form_apply;
 pub mod form_export;
 pub mod form_many;
 pub mod form_import;
@@ -16,11 +17,10 @@ pub mod menubar;
 use kelvin_engine::core::{COMMANDS, CommandDef, find_command};
 use rune::{Cursor, El, Icon, Key, Span, TextEdit, Tx, col, el, icon, rich, row, spacer, text, text_input};
 
-use super::chrome::caps;
 use super::classified::classified;
 use super::keymap::{Action, Binding, Preset, Scope, command_scope, kicad_caps};
 use super::model::{ComponentEntry, Place};
-use super::{List, State, View, checks, icons};
+use super::{List, State, View, checks, chrome::caps, icons};
 use crate::dialogs::Dialog;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 

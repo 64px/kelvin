@@ -2,7 +2,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 
 use kelvin_engine::sch::common::unescape_string;
-use kelvin_plugins::{Failure, Image, Outcome, Param, ParamKind, SELECTION};
+use kelvin_plugins::{Failure, Image, Outcome, Param, ParamKind, Permission, Plugin, Runtime, SELECTION, Trust};
 use rune::{Pixels, TextEdit};
 use serde_json::{Map, Value};
 
@@ -70,9 +70,67 @@ impl Field {
     }
 }
 
+pub struct Consent {
+    pub asks: Vec<&'static str>,
+    pub python: bool,
+    pub changed: bool,
+}
+
+impl Consent {
+    pub(super) fn of(plugin: &Plugin) -> Option<Consent> {
+        let changed = match kelvin_plugins::trust_state(plugin) {
+            Trust::Untrusted => false,
+            Trust::Changed => true,
+            Trust::NotNeeded | Trust::Trusted => return None,
+        };
+        let asks = plugin.manifest.permissions.iter().map(|&permission| words(permission)).collect();
+        Some(Consent { asks, python: plugin.manifest.runtime == Runtime::Python, changed })
+    }
+}
+
+fn words(permission: Permission) -> &'static str {
+    match permission {
+        Permission::BoardRead => "read the board",
+        Permission::BoardWrite => "change the board",
+        Permission::SchematicRead => "read the schematic",
+        Permission::SchematicWrite => "change the schematic",
+        Permission::ProjectWrite => "change the project settings",
+        Permission::FilesRead => "read files on this computer",
+        Permission::FilesWrite => "write files in the project folder",
+        Permission::Network => "use the network",
+        Permission::ProgramsOpen => "start other programs",
+    }
+}
+
+pub(super) fn abilities(plugin: &Plugin) -> String {
+    if plugin.manifest.runtime == Runtime::Python {
+        return "Not sandboxed: it can do anything you can.".to_string();
+    }
+    let permissions = &plugin.manifest.permissions;
+    let document = |read, write, name: &str| match (permissions.contains(&write), permissions.contains(&read)) {
+        (true, _) => Some(format!("read and change the {name}")),
+        (false, true) => Some(format!("read the {name}")),
+        (false, false) => None,
+    };
+    let documents = [document(Permission::BoardRead, Permission::BoardWrite, "board"), document(Permission::SchematicRead, Permission::SchematicWrite, "schematic")];
+    let others = [Permission::ProjectWrite, Permission::FilesRead, Permission::FilesWrite, Permission::Network, Permission::ProgramsOpen]
+        .into_iter()
+        .filter(|permission| permissions.contains(permission))
+        .map(|permission| words(permission).to_string());
+    let can: Vec<String> = documents.into_iter().flatten().chain(others).collect();
+    match can.split_last() {
+        None => "Asks for no permissions.".to_string(),
+        Some((only, [])) => format!("Can {only}."),
+        Some((last, rest)) if rest.len() == 1 && !rest[0].contains(" and ") && !last.contains(" and ") => format!("Can {} and {last}.", rest[0]),
+        Some((last, rest)) => format!("Can {}, and {last}.", rest.join(", ")),
+    }
+}
+
 pub struct Panel {
     pub id: String,
     pub fields: Vec<Field>,
+    pub consent: Option<Consent>,
+    pub(super) started: bool,
     pub said: Option<Said>,
     pub listing: Option<usize>,
     pub pick: usize,
@@ -83,6 +141,8 @@ impl Panel {
     pub(super) fn of(native: &Native, id: &str, old: Option<&Panel>) -> Panel {
         let broken = native.broken.iter().find(|broken| broken.id == id).map(|broken| Said::failed(broken.failure.clone()));
         let params = native.plugin(id).map(|plugin| plugin.manifest.params.as_slice()).unwrap_or_default();
+        let consent = native.plugin(id).and_then(Consent::of);
+        let started = old.is_some_and(|panel| panel.started);
         let fields = params
             .iter()
             .map(|param| {
@@ -94,7 +154,7 @@ impl Panel {
                 field
             })
             .collect();
-        Panel { id: id.to_string(), fields, said: broken, listing: None, pick: 0, looking: Default::default() }
+        Panel { id: id.to_string(), fields, consent, started, said: broken, listing: None, pick: 0, looking: Default::default() }
     }
 
     pub(super) fn fingerprint(&self) -> u64 {

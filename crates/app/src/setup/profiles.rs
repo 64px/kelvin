@@ -8,8 +8,8 @@ use rune::{Color, Cursor, El, TextEdit, col, row, spacer, text};
 use rune_kit::{Checkbox, IconButton, IconButtonVariant, Kit, Select};
 use serde_json::{Value, json};
 
-use super::fields::{Length, input, units_label};
-use super::{Body, body_mut, dialog, toggle_menu};
+use super::fields::{Length, input, required, units_label};
+use super::{Body, Fault, body_mut, dialog, toggle_menu};
 use crate::shell::{State, icons};
 use crate::theme::{Colors, radius, text as ty};
 
@@ -156,59 +156,51 @@ impl Draft {
         self.layers.iter().find(|(_, n)| n == name).map(|(l, _)| l.clone())
     }
 
-    pub fn args(&self, units: EdaUnits) -> Value {
-        let profiles: Vec<Value> = self
-            .profiles
-            .iter()
-            .map(|p| {
-                let tracks: Vec<Value> = p
-                    .tracks
-                    .iter()
-                    .map(|t| {
-                        json!({
-                            "signal_layer": t.signal,
-                            "top_reference_layer": t.top,
-                            "bottom_reference_layer": t.bottom,
-                            "width": t.width.get(units).unwrap_or(0),
-                            "diff_pair_gap": t.gap.get(units).unwrap_or(0),
-                            "delay": t.delay.get(delay_units(units)).unwrap_or(0),
-                        })
-                    })
-                    .collect();
-                let vias: Vec<Value> = p
-                    .vias
-                    .iter()
-                    .map(|v| {
-                        json!({
-                            "signal_layer_from": v.layers[0],
-                            "signal_layer_to": v.layers[1],
-                            "via_layer_from": v.layers[2],
-                            "via_layer_to": v.layers[3],
-                            "delay": v.delay.get(EdaUnits::Ps).unwrap_or(0),
-                        })
-                    })
-                    .collect();
-                json!({
-                    "name": p.name.text,
-                    "type": if p.differential { "differential" } else { "single" },
-                    "target_impedance": impedance(&p.impedance.text).unwrap_or(0.0),
-                    "enable_time_domain_tuning": p.time_domain,
-                    "via_prop_delay": p.via_delay.get(delay_units(units)).unwrap_or(0),
-                    "tracks": tracks,
-                    "via_overrides": vias,
-                })
-            })
-            .collect();
+    pub fn args(&self, units: EdaUnits) -> Result<Value, (String, String)> {
+        let mut profiles = Vec::new();
+        for (p, profile) in self.profiles.iter().enumerate() {
+            let impedance = impedance(&profile.impedance.text).ok_or_else(|| (format!("tuning-{p}-impedance"), "The text is not a number.".to_owned()))?;
+            let mut tracks = Vec::new();
+            for (r, t) in profile.tracks.iter().enumerate() {
+                tracks.push(json!({
+                    "signal_layer": t.signal,
+                    "top_reference_layer": t.top,
+                    "bottom_reference_layer": t.bottom,
+                    "width": required(&t.width, units, &format!("tuning-{p}-track-{r}-width"))?,
+                    "diff_pair_gap": required(&t.gap, units, &format!("tuning-{p}-track-{r}-gap"))?,
+                    "delay": required(&t.delay, delay_units(units), &format!("tuning-{p}-track-{r}-delay"))?,
+                }));
+            }
+            let mut vias = Vec::new();
+            for (r, v) in profile.vias.iter().enumerate() {
+                vias.push(json!({
+                    "signal_layer_from": v.layers[0],
+                    "signal_layer_to": v.layers[1],
+                    "via_layer_from": v.layers[2],
+                    "via_layer_to": v.layers[3],
+                    "delay": required(&v.delay, EdaUnits::Ps, &format!("tuning-{p}-via-{r}-delay"))?,
+                }));
+            }
+            profiles.push(json!({
+                "name": profile.name.text,
+                "type": if profile.differential { "differential" } else { "single" },
+                "target_impedance": impedance,
+                "enable_time_domain_tuning": profile.time_domain,
+                "via_prop_delay": required(&profile.via_delay, delay_units(units), &format!("tuning-{p}-via-delay"))?,
+                "tracks": tracks,
+                "via_overrides": vias,
+            }));
+        }
         let renames: BTreeMap<&str, &str> = self
             .profiles
             .iter()
             .filter(|p| !p.name.text.is_empty() && !p.synced.is_empty() && p.synced != p.name.text)
             .map(|p| (p.synced.as_str(), p.name.text.as_str()))
             .collect();
-        json!({ "profiles": profiles, "renames": renames })
+        Ok(json!({ "profiles": profiles, "renames": renames }))
     }
 
-    pub fn view(&self, s: &State, k: &Kit, units: EdaUnits, layer: &mut Vec<El>) -> El {
+    pub fn view(&self, s: &State, k: &Kit, fault: Option<&Fault>, units: EdaUnits, layer: &mut Vec<El>) -> El {
         let c = &s.theme.c;
         let current = self.current.min(self.profiles.len().saturating_sub(1));
         let tabs = self.profiles.iter().enumerate().map(|(i, p)| {
@@ -233,7 +225,7 @@ impl Draft {
                 .child(text(label).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(if on { c.ink } else { c.ink_muted }))
         });
         let body = match self.profiles.get(current) {
-            Some(profile) => self.profile_view(s, k, units, layer, current, profile),
+            Some(profile) => self.profile_view(s, k, fault, units, layer, current, profile),
             None => text("No tuning profiles.").font(ty::LABEL).color(c.ink_muted),
         };
         let actions = row()
@@ -260,7 +252,7 @@ impl Draft {
             .child(actions)
     }
 
-    fn profile_view(&self, s: &State, k: &Kit, units: EdaUnits, layer: &mut Vec<El>, p: usize, profile: &Profile) -> El {
+    fn profile_view(&self, s: &State, k: &Kit, fault: Option<&Fault>, units: EdaUnits, layer: &mut Vec<El>, p: usize, profile: &Profile) -> El {
         let c = &s.theme.c;
         let menu = s.setup.as_ref().and_then(|d| d.menu.clone());
         let label = |t: &'static str| text(t).font(ty::LABEL).color(c.ink);
@@ -288,7 +280,7 @@ impl Draft {
             .child(kind)
             .child(row().w(8.0))
             .child(label("Target impedance:"))
-            .child(input(k, &profile.impedance, format!("tuning-{p}-impedance"), false, IMPEDANCE_W, move |s: &mut State| &mut draft(s).profiles[p].impedance))
+            .child(input(k, &profile.impedance, format!("tuning-{p}-impedance"), fault.is_some_and(|f| f.field == format!("tuning-{p}-impedance")), IMPEDANCE_W, move |s: &mut State| &mut draft(s).profiles[p].impedance))
             .child(text("ohms").font(ty::LABEL).color(c.ink_muted));
         let time_domain = Checkbox::new(profile.time_domain)
             .label("Enable time domain tuning")
@@ -301,7 +293,7 @@ impl Draft {
             .gap(8.0)
             .items_center()
             .child(label("Global unit delay:"))
-            .child(input(k, &profile.via_delay.edit, format!("tuning-{p}-via-delay"), false, VALUE_W, move |s: &mut State| &mut draft(s).profiles[p].via_delay.edit))
+            .child(input(k, &profile.via_delay.edit, format!("tuning-{p}-via-delay"), fault.is_some_and(|f| f.field == format!("tuning-{p}-via-delay")), VALUE_W, move |s: &mut State| &mut draft(s).profiles[p].via_delay.edit))
             .child(text(delay_label(units)).font(ty::LABEL).color(c.ink_muted));
         col()
             .gap(10.0)
@@ -309,12 +301,12 @@ impl Draft {
             .child(time_domain)
             .child(row().w_full().h(1.0).fill(c.rule))
             .child(text("Track Propagation").font(ty::LABEL_STRONG).color(c.ink))
-            .child(self.tracks_view(s, k, units, layer, p, profile))
+            .child(self.tracks_view(s, k, fault, units, layer, p, profile))
             .children(self.notice.clone().map(|notice| text(notice).font(ty::LABEL).color(c.error)))
             .child(row().w_full().h(1.0).fill(c.rule))
             .child(row().items_center().child(text("Via Propagation").font(ty::LABEL_STRONG).color(c.ink)).child(spacer()).child(via_delay))
             .child(label("Via delay overrides:"))
-            .child(self.vias_view(s, k, layer, p, profile))
+            .child(self.vias_view(s, k, fault, layer, p, profile))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -340,7 +332,7 @@ impl Draft {
         row().w(LAYER_W).min_w(LAYER_W).child(select)
     }
 
-    fn tracks_view(&self, s: &State, k: &Kit, units: EdaUnits, layer: &mut Vec<El>, p: usize, profile: &Profile) -> El {
+    fn tracks_view(&self, s: &State, k: &Kit, fault: Option<&Fault>, units: EdaUnits, layer: &mut Vec<El>, p: usize, profile: &Profile) -> El {
         let c = &s.theme.c;
         let head = |label, unit, w| head(c, label, unit, w);
         let value_w = VALUE_W + BUTTON_W + 2.0;
@@ -355,12 +347,14 @@ impl Draft {
             .child(head("Unit Delay", Some(delay_label(units)), value_w));
         let rows = profile.tracks.iter().enumerate().map(|(r, track)| {
             let value = |key: &str, length: &Length, pick: fn(&mut Track) -> &mut Length, solve: &'static str| {
+                let field = format!("tuning-{p}-track-{r}-{key}");
+                let invalid = fault.is_some_and(|f| f.field == field);
                 row()
                     .w(value_w)
                     .min_w(value_w)
                     .gap(2.0)
                     .items_center()
-                    .child(input(k, &length.edit, format!("tuning-{p}-track-{r}-{key}"), false, VALUE_W, move |s: &mut State| &mut pick(&mut draft(s).profiles[p].tracks[r]).edit))
+                    .child(input(k, &length.edit, field, invalid, VALUE_W, move |s: &mut State| &mut pick(&mut draft(s).profiles[p].tracks[r]).edit))
                     .child(
                         IconButton::new(&icons::REFRESH)
                             .variant(IconButtonVariant::Ghost)
@@ -393,7 +387,7 @@ impl Draft {
             .child(row().child(add(k, "Add Track Row", move |s: &mut State| add_track(s, p))))
     }
 
-    fn vias_view(&self, s: &State, k: &Kit, layer: &mut Vec<El>, p: usize, profile: &Profile) -> El {
+    fn vias_view(&self, s: &State, k: &Kit, fault: Option<&Fault>, layer: &mut Vec<El>, p: usize, profile: &Profile) -> El {
         let c = &s.theme.c;
         let head = |label, unit, w| head(c, label, unit, w);
         const TITLES: [&str; 4] = ["Signal Layer From", "Signal Layer To", "Via Layer From", "Via Layer To"];
@@ -410,7 +404,7 @@ impl Draft {
                 .gap(GAP)
                 .items_center()
                 .children(selects.collect::<Vec<_>>())
-                .child(input(k, &via.delay.edit, format!("tuning-{p}-via-{r}-delay"), false, VALUE_W, move |s: &mut State| &mut draft(s).profiles[p].vias[r].delay.edit))
+                .child(input(k, &via.delay.edit, format!("tuning-{p}-via-{r}-delay"), fault.is_some_and(|f| f.field == format!("tuning-{p}-via-{r}-delay")), VALUE_W, move |s: &mut State| &mut draft(s).profiles[p].vias[r].delay.edit))
                 .child(remove(k, "Remove Via Override", move |s: &mut State| {
                     draft(s).profiles[p].vias.remove(r);
                 }))
@@ -509,14 +503,21 @@ fn calculate(s: &mut State, p: usize, r: usize, solve: &'static str) {
     let Body::Profiles(draft) = &d.pages[d.current].body else { return };
     let profile = &draft.profiles[p];
     let track = &profile.tracks[r];
+    let (width, gap) = match (track.width.get(units), track.gap.get(units)) {
+        (Ok(width), Ok(gap)) => (width, gap),
+        (Err(message), _) | (_, Err(message)) => {
+            self::draft(s).notice = Some(message);
+            return;
+        }
+    };
     let args = json!({
         "type": if profile.differential { "differential" } else { "single" },
         "target_impedance": impedance(&profile.impedance.text).unwrap_or(-1.0),
         "signal_layer": track.signal,
         "top_reference_layer": track.top,
         "bottom_reference_layer": track.bottom,
-        "width": track.width.get(units),
-        "diff_pair_gap": track.gap.get(units),
+        "width": width,
+        "diff_pair_gap": gap,
         "solve": solve,
     });
     let Some(engine) = s.engine.as_ref() else { return };
@@ -537,5 +538,28 @@ fn calculate(s: &mut State, p: usize, r: usize, solve: &'static str) {
                 track.delay = Length::of(Some(delay), delay_units(units), EdaDataType::LengthDelay);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tuning_profile_length_that_is_not_a_length_is_an_error_not_zero() {
+        let value = json!({
+            "layers": [{ "layer": "F.Cu", "name": "Front" }, { "layer": "In1.Cu", "name": "Inner" }],
+            "profiles": [{
+                "name": "P", "type": "single", "target_impedance": 50, "enable_time_domain_tuning": false, "via_prop_delay": 0,
+                "tracks": [{ "signal_layer": "F.Cu", "top_reference_layer": null, "bottom_reference_layer": "In1.Cu", "width": 100_000, "diff_pair_gap": 0, "delay": 0 }],
+                "via_overrides": [],
+            }],
+        });
+        let mut draft = Draft::load(&value, EdaUnits::Mm);
+        draft.profiles[0].impedance = TextEdit::new("abc");
+        assert_eq!(draft.args(EdaUnits::Mm), Err(("tuning-0-impedance".to_owned(), "The text is not a number.".to_owned())));
+        draft.profiles[0].impedance = TextEdit::new("50");
+        draft.profiles[0].tracks[0].width.edit = TextEdit::new("abc");
+        assert_eq!(draft.args(EdaUnits::Mm), Err(("tuning-0-track-0-width".to_owned(), "The text is not a length.".to_owned())));
     }
 }

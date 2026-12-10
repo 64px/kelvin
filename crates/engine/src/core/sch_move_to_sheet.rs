@@ -15,7 +15,7 @@ use crate::sch::wires;
 
 use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
-use super::commit::Commit;
+use super::commit::{Commit, Extremes, check_extremes};
 use super::design::{Design, DocId, Item};
 use super::queries::QueryDef;
 use super::sch_clipboard::test_for_recursion;
@@ -118,6 +118,10 @@ fn selection(design: &Design, ids: &[Kiid], dx: i64, dy: i64) -> Result<Option<S
     }
     let doc = doc.ok_or_else(|| CommandError::argument("ids", "no item is given".to_string()))?;
     let delta = design.offset(doc, dx, dy)?;
+    let work = Work::new(design, doc);
+    for item in &items {
+        check_extremes(&Extremes::of_box(&work.bbox(item)), delta, "dx", "dy")?;
+    }
     for item in &mut items {
         sch_item::move_item(item, delta);
     }

@@ -320,6 +320,32 @@ fn the_pin_table_groups_the_ticked_rows_shows_mixed_values_and_sets_a_cell_in_al
 }
 
 #[test]
+fn a_bad_cell_stays_in_edit() {
+    let mut s = editor();
+    s.open_library_symbol("Amplifier_Operational:LM2904".into(), true);
+    s.open_pin_table();
+    let mut tx = rune::Tx::default();
+    s.pin_table_begin(0, 7, Some("abc"), &mut tx);
+    s.pin_table_commit(1, 0, &mut tx);
+    let t = s.pin_table.as_ref().unwrap();
+    assert_eq!(t.cell, Some((0, 7)), "a length that is not a length keeps the cell in edit");
+    assert_eq!(t.edit.text, "abc");
+    assert_eq!(t.active, (0, 7), "Enter does not move on");
+    assert!(t.status.as_ref().is_some_and(|(text, error)| *error && text == "The text is not a length."));
+    s.pin_table.as_mut().unwrap().edit = TextEdit::new("5.08");
+    s.pin_table_commit(1, 0, &mut tx);
+    let t = s.pin_table.as_ref().unwrap();
+    assert_eq!(t.cell, None);
+    assert_eq!(t.rows[t.layout[0][0]].cells[7], "5080000");
+    assert_eq!(t.active, (1, 7), "a valid second attempt commits and steps");
+    s.pin_table_begin(0, 7, Some("abc"), &mut tx);
+    s.pin_table_commit(1, 0, &mut tx);
+    assert_eq!(s.pin_table.as_ref().unwrap().cell, Some((0, 7)));
+    s.pin_table_cancel(&mut tx);
+    assert_eq!(s.pin_table.as_ref().unwrap().cell, None, "Esc still ends the edit");
+}
+
+#[test]
 fn the_pin_table_filters_by_unit_body_style_and_selection() {
     use crate::pin_table::{BODY, Filter};
     let mut s = editor();

@@ -53,10 +53,10 @@ pub fn measure(command_text: &str, arg: &ArgDef, schematic: bool) -> Measure {
             if says_sch(&text, schematic) || (!says_nm(&text, schematic) && says_sch(&command, schematic)) { Measure::Sch } else { Measure::Nm }
         }
         ArgKind::Integer if enumerated(&text) => Measure::Raw,
-        ArgKind::Integer if says_sch(&text, schematic) => Measure::Sch,
-        ArgKind::Integer if says_nm(&text, schematic) => Measure::Nm,
-        ArgKind::Integer if length_named(arg.name) && says_sch(&command, schematic) => Measure::Sch,
-        ArgKind::Integer if length_named(arg.name) && (command.contains("in nanometres") || command.contains("are in nanometres") || command.contains("lengths are in nanometres")) => Measure::Nm,
+        ArgKind::Integer | ArgKind::Length if says_sch(&text, schematic) => Measure::Sch,
+        ArgKind::Integer | ArgKind::Length if says_nm(&text, schematic) => Measure::Nm,
+        ArgKind::Integer | ArgKind::Length if length_named(arg.name) && says_sch(&command, schematic) => Measure::Sch,
+        ArgKind::Integer | ArgKind::Length if length_named(arg.name) && (command.contains("in nanometres") || command.contains("are in nanometres") || command.contains("lengths are in nanometres")) => Measure::Nm,
         _ => Measure::Raw,
     }
 }
@@ -65,7 +65,7 @@ pub fn doc_kind(measure: Measure, kind: ArgKind) -> Option<&'static str> {
     Some(match (measure, kind) {
         (Measure::Raw, _) => return None,
         (Measure::Mm, _) => "nm",
-        (_, ArgKind::Integer) => "nm",
+        (_, ArgKind::Integer | ArgKind::Length) => "nm",
         (_, ArgKind::Point) => "[x,y] nm",
         (_, ArgKind::Points) => "[x,y][] nm",
         (_, ArgKind::Box) => "[x1,y1,x2,y2] nm",

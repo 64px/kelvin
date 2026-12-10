@@ -392,8 +392,13 @@ impl State {
                 },
                 _ => Some(value),
             };
+            let Some(raw) = raw else {
+                table(self).cell = Some((row, column));
+                tx.focus_when_shown(view::EDIT, true);
+                return;
+            };
             let (current, mixed) = t.row_value(row, column);
-            if let Some(raw) = raw.filter(|raw| mixed || (*raw != current && t.shown_text(column, raw) != t.shown_text(column, &current))) {
+            if mixed || (raw != current && t.shown_text(column, &raw) != t.shown_text(column, &current)) {
                 self.pin_table_set(row, column, &raw);
             }
         }
