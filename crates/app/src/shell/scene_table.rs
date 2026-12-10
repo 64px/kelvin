@@ -776,6 +776,8 @@ Produce PCB")),
         s.engine_call(kelvin_engine::core::Call { command: "board.add_arc".into(), args: serde_json::json!({ "document": document, "layer": "F.SilkS", "center": [0, 0], "start": [4_000_000, 0], "end": [0, 4_000_000], "clockwise": false }) });
         let arc = s.last_added.first().copied();
         s.set_selection(arc.into_iter().collect());
+        let viewport = s.canvases[FOOTPRINT].viewport();
+        s.canvases[FOOTPRINT].jump_to(([0.0, 0.0], viewport[0].max(1.0) / 14_000_000.0));
     }),
     ("footprint-pad-point-editor", |s| {
         s.show_footprint_editor();
