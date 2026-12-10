@@ -122,7 +122,7 @@ fn rotate_flip_lock_and_swap_keys_change_the_selected_footprints_and_say_why_whe
 fn page() -> super::keymap::editor::Editor {
     use kelvin_engine::action::default_bindings;
     use kelvin_engine::action::hotkey_store::HotkeyStore;
-    let mut editor = super::keymap::editor::Editor { store: HotkeyStore::init(default_bindings(), true), filter: rune::TextEdit::new(""), shown: Vec::new(), selected: None, capture: None, conflict: None, notice: None, translations: kelvin_engine::i18n::Translations::english() };
+    let mut editor = super::keymap::editor::Editor { store: HotkeyStore::init(default_bindings(), true), filter: rune::TextEdit::new(""), shown: Vec::new(), selected: None, capture: None, conflict: None, differs: false, notice: None, translations: kelvin_engine::i18n::Translations::english() };
     editor.update_shown_items();
     editor
 }
