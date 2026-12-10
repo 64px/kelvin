@@ -378,7 +378,7 @@ fn ask_next(s: &mut State, quit: Box<dyn FnOnce(&mut State)>) {
     let active = s.workspace.active;
     if !s.workspace.tabs[active].asked {
         s.workspace.tabs[active].asked = true;
-        return s.before_leaving_the_project(move |s| ask_next(s, quit));
+        return s.before_quitting_the_tab(move |s| ask_next(s, quit));
     }
     let waiting = s.workspace.tabs.iter().position(|tab| !tab.asked && tab.parked.as_deref().is_some_and(State::unsaved_work));
     match waiting {

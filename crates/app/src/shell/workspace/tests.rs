@@ -41,6 +41,15 @@ fn delete_first_footprint(s: &mut State) {
     s.engine_call(Call { command: "item.delete".into(), args: json!({ "ids": [id.to_string()] }) });
 }
 
+fn recovery_copies(dir: &std::path::Path) -> Vec<String> {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with("_autosave-"))
+        .collect()
+}
+
 #[test]
 fn each_tab_keeps_its_own_engine_undo_and_dirty_state() {
     let (mut s, first, second) = two_projects("own");
@@ -80,6 +89,54 @@ fn closing_a_tab_with_unsaved_work_asks_and_a_clean_tab_closes_at_once() {
     assert_eq!(tabs(&s).len(), 1);
     assert_eq!(tab_of(&s, &second), Some(0));
     assert_eq!(s.workspace.active(), 0);
+}
+
+#[test]
+fn a_quit_cancelled_on_a_later_tab_keeps_the_recovery_copy_of_an_earlier_discard() {
+    use kelvin_engine::project::history::HistoryConfig;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use super::super::confirm::{Reply, answer};
+
+    let (mut s, first, second) = two_projects("quit-cancel");
+    let first_dir = first.parent().unwrap().to_path_buf();
+    let second_dir = second.parent().unwrap().to_path_buf();
+    delete_first_footprint(&mut s);
+    assert!(s.run_autosave(&HistoryConfig::load()), "the recovery copy of the second tab is written");
+    assert!(activate(&mut s, 0));
+    delete_first_footprint(&mut s);
+    assert!(s.run_autosave(&HistoryConfig::load()), "the recovery copy of the first tab is written");
+    assert!(!recovery_copies(&first_dir).is_empty() && !recovery_copies(&second_dir).is_empty(), "both tabs hold a recovery copy");
+    assert!(activate(&mut s, 1));
+    let quits = Rc::new(Cell::new(0));
+    let ask_quit = |s: &mut State| {
+        let counted = quits.clone();
+        ask_before_quit(s, move |_| counted.set(counted.get() + 1));
+    };
+    ask_quit(&mut s);
+    assert!(s.confirm.is_open(), "the quit asks about the active tab");
+    answer(&mut s, Reply::No);
+    assert!(s.confirm.is_open(), "the quit asks about the other tab");
+    answer(&mut s, Reply::Cancel);
+    assert_eq!(quits.get(), 0, "a cancelled quit does not quit");
+    assert!(
+        !recovery_copies(&first_dir).is_empty() && !recovery_copies(&second_dir).is_empty(),
+        "the discarded tab keeps its recovery copy while the quit is cancelled"
+    );
+    ask_quit(&mut s);
+    assert!(s.confirm.is_open() && quits.get() == 0, "the next quit asks again instead of taking the earlier answers as settled");
+    answer(&mut s, Reply::Cancel);
+    assert!(!recovery_copies(&first_dir).is_empty() && !recovery_copies(&second_dir).is_empty(), "the recovery copies survive the second cancel too");
+    ask_quit(&mut s);
+    answer(&mut s, Reply::No);
+    answer(&mut s, Reply::No);
+    assert_eq!(quits.get(), 1, "discarding both tabs lets the quit go ahead");
+    s.close_autosave(false);
+    left(&mut s);
+    assert!(recovery_copies(&first_dir).is_empty() && recovery_copies(&second_dir).is_empty(), "the quit that goes ahead removes every recovery copy");
+    let _ = std::fs::remove_dir_all(&first_dir);
+    let _ = std::fs::remove_dir_all(&second_dir);
 }
 
 #[test]
