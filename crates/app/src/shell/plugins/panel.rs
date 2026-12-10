@@ -9,7 +9,7 @@ use super::super::keymap::Action;
 use super::super::{State, inspector};
 use super::params::{Consent, Field, abilities};
 use crate::project_manager::files;
-use crate::theme::{Colors, motion, radius, space, text as ty};
+use crate::theme::{Colors, motion, radius, space, step, text as ty};
 
 const NAME_W: f32 = 112.0;
 const UNIT_W: f32 = 20.0;
@@ -412,7 +412,7 @@ fn consent_text(name: &str, id: &str, consent: &Consent, c: &Colors) -> El {
         .key("plugin-consent")
         .px(12.0)
         .py(8.0)
-        .gap(2.0)
+        .gap(step::HALF)
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
         .child(line(format!("{name} ({id}) came with the project. It asks to:"), c.ink, ty::LABEL_STRONG).pb(4.0))
         .children(asks)
@@ -462,7 +462,7 @@ pub(in crate::shell) fn view(s: &State) -> Option<El> {
         None => (panel.id.clone(), "Plugin".to_string(), String::new()),
     };
     let head = row().min_h(space::CONTROL + 8.0)
-        .py(2.0)
+        .py(step::HALF)
         .pl(12.0)
         .pr(4.0)
         .gap(8.0)
