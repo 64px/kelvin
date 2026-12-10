@@ -1,5 +1,5 @@
 # U0d seeds sheet symbol footprint
-Lane: delegated-task command:mcp:ecd49ecc-e32f-4985-8129-a149e4b0dc7a:delegate-task:4cd26e71-a6b8-48b9-8a79-b8f51ef3cd29   Model: Ember 1.1   Branch: t3/U0d   Commits: dc73e11e1..093f0b977
+Lane: thread:delegated-task:command%3Amcp%3A366a3a01-6a28-4273-9ad9-4b7f85ed380a%3Adelegate-task%3A66d30df5-f30e-4154-9af7-bde839fd949d   Model: Ember 1.1   Branch: t3/U0d   Commits: dc73e11e1..093f0b977
 Files changed: 19, 543 insertions, 79 deletions; largest: scene-contract.tsv 108, sheets.rs 77, sch_highlight.rs 72, groups.rs 59, scene_table.rs 43
 Steps done: 1, 2, 4, 5, 6 (partly, see unsure)   Steps not done: 3 image-staged and symbol/footprint imports (batch), 7 design blocks after save-selection fix (batch), 8 fields probe/export-name and fp pins (batch), 9 item-colors-own (batch), Proof full-prefix renders, mutation proof, xtask gates file-size/dead-pub/dup-fn/comments/theme-check (seat queue; lead batch)
 Anchors that had moved or were gone: none gone; all functions found by name. Helpers first added to shell/mod.rs, moved to sheets.rs, checks/run.rs, tools/sheet_draw.rs on review.

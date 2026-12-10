@@ -26,11 +26,8 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 
 ## Open
 
-- 12-10 about 04:00: U0b to U0e have their code committed. Lanes no longer render (four of them queued for one seat). Batch 3: merge the four branches, build once, one full `cargo xtask scenes` sweep on the merged tree (the stale lines of `scene-identical.txt` need it), then send each failure to its lane.
-- Muse lanes end their turn when a seat run is in the background: say foreground only in every brief.
-
-- Next: review U0b to U0e as they report and batch them. U1a starts when S5b is in `v02` (U0a is in `int/U-1`).
-- Batch checks include `cargo xtask theme-check`: the U0a batch missed it and the orchestrator fixed a budget count on `v02`.
-- 02:30 on 2026-12-10 the PC dropped for a few minutes. The Mac overflow seats were closed at 03:10 the same night (MacBook out of disk): build only on `seat-app2`.
-- `cargo xtask file-size` failed on `v02` (fixed there by T-C batch 2); it was (keymap.rs, shell/mod.rs, tools/draw.rs, not from this group); reported to the orchestrator with batch 2.
-- The runner runs no seeds yet: U0b and U0c wire theirs into `xtask/src/scenes/run.rs`.
+- 12-10: U0b to U0e are merged into `int/U-1` with `v02` at 68813efb6. Review fixes by the lead: `welcome-first-run` shows the demo cards again; the parts cache path comes from the contract, not from `set_var` in the app; scene staging moved into child modules (`scene_table/stage.rs`, `tools/stage.rs`, `tools/draw/scenes.rs`, `tools/sheet_draw/scenes.rs`, `palette/scenes.rs`). Build and test targets compile; comments, test-bar, dead-pub, dup-fn, swallow: 0 problems; `cargo test -p xtask scenes::` 2 passed.
+- Running now: the one full sweep, `$TMP/batch3` on `seat-app2` (log `batch3.log`). Then: send each failure to its lane, shrink `scene-identical.txt`, fill the verdict lines, send BATCH U-1 3.
+- From `v02` itself, to report with batch 3: `theme-check` 2 problems (`shell/hud.rs`, `shell/titlebar.rs`, 2 off the grid, none allowed); `file-size` 1 problem (`shell/palette/menu.rs` 1539, 1523 listed).
+- U1a starts when S5b is in `v02` (not there yet on 12-10).
+- Batch checks include `cargo xtask theme-check`. Build only on `seat-app2`. Muse lanes end their turn when a seat run is in the background: say foreground only in every brief.

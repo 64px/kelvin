@@ -1,5 +1,5 @@
 # U0e Seeds: board, Gerber, rule editor, plugin and dialog scenes
-Lane: thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a479e4b0dc7a%3Adelegate-task%3A4cd26e71-a6b8-48b9-8a79-b8f51ef3cd29   Model: Ember 1.1   Branch: t3/U0e   Commits: 251fffbac..c6829c91d
+Lane: thread:delegated-task:command%3Amcp%3A366a3a01-6a28-4273-9ad9-4b7f85ed380a%3Adelegate-task%3A1d6dabdd-f3b8-48f4-82fe-42a37cfcd70b   Model: Ember 1.1   Branch: t3/U0e   Commits: 251fffbac..c6829c91d
 Files changed: 25, largest crates/app/src/shell/scene_table.rs (127), xtask/fixtures/parts-cache/model/model02.step (152), xtask/checks/scene-contract.tsv (121), crates/app/src/setup/rule_editor/scenes.rs (76), crates/app/src/shell/tools/mod.rs (35)
 Steps done: 1, 2, 3, 4, 5   Steps not done: 6 (every picture opened: only the judged list below; the rest go to the lead batch), 7 (no split scenes added: workspace-split-board and workspace-split-model already register the W5A names)
 Anchors that had moved or were gone: none gone; every named function found by name

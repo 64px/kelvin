@@ -1,5 +1,5 @@
 # U0b Seeds: a Git repository, two revisions, recent projects, an autosave file
-Lane: thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A4cd26e71-a6b8-48b9-8a79-b8f51ef3cd29   Model: Ember 1.1   Branch: t3/U0b   Commits: 1bbbc4b54..2573fd485
+Lane: thread:delegated-task:command%3Amcp%3A366a3a01-6a28-4273-9ad9-4b7f85ed380a%3Adelegate-task%3A993956e8-3b76-4f7c-990a-48a8f1e1a32a   Model: Ember 1.1   Branch: t3/U0b   Commits: 1bbbc4b54..2573fd485
 Files changed: 11, largest xtask/src/scenes/seed_git.rs (280), xtask/checks/scene-contract.tsv (146), xtask/src/scenes/seed_config.rs (110), xtask/src/scenes/run.rs (49), crates/app/src/vcs/scenes.rs (23)
 Steps done: 1, 2, 3, 4, 5, 6 (partly, see unsure)   Steps not done: 6 completion and the Proof mutation (stopped by the lead for a batch render); 7 faults noted below, not fixed
 Anchors that had moved or were gone: none gone; `remote_local` still typed a Windows path, welcome `scene` overwrote recents cards with demos, autosave `recovery` wrote and deleted its own file, tree arms already staged their states in `project_manager::scene`
