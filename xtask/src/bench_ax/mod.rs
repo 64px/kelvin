@@ -1,13 +1,12 @@
 mod agent;
-mod board;
+pub(crate) mod board;
 mod fab_check;
-mod oracle;
+pub(crate) mod oracle;
 mod picture;
 mod plugin_check;
 mod report;
-mod seed;
+pub(crate) mod seed;
 mod tasks;
-mod tasks_held_out;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -17,6 +16,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 pub use agent::Arm;
+pub(crate) use agent::{command as agent_command, run as agent_run};
 
 const USAGE: &str = "usage: cargo xtask bench-ax tasks
        cargo xtask bench-ax prepare <task> <arm> <dir>
@@ -50,15 +50,15 @@ impl Checking<'_> {
     }
 
     pub fn now<'b>(&'b self, label: &'b str) -> oracle::Run<'b> {
-        oracle::Run { project: self.work, rules: Some(&self.seeded), scratch: &self.scratch, label, kept: None }
+        oracle::Run { project: self.work, rules: Some(&self.seeded), scratch: &self.scratch, label, kept: None, config: None }
     }
 
     pub fn original_run<'b>(&'b self, label: &'b str, kept: &'b Path) -> oracle::Run<'b> {
-        oracle::Run { project: &self.original, rules: None, scratch: &self.scratch, label, kept: Some(kept) }
+        oracle::Run { project: &self.original, rules: None, scratch: &self.scratch, label, kept: Some(kept), config: None }
     }
 
     pub fn seeded_run<'b>(&'b self, label: &'b str, kept: &'b Path) -> oracle::Run<'b> {
-        oracle::Run { project: &self.seeded, rules: None, scratch: &self.scratch, label, kept: Some(kept) }
+        oracle::Run { project: &self.seeded, rules: None, scratch: &self.scratch, label, kept: Some(kept), config: None }
     }
 }
 
@@ -143,7 +143,7 @@ impl Verdict {
 pub fn run(args: &[&str]) -> ExitCode {
     let outcome = match args {
         ["tasks"] => {
-            for task in all_tasks() {
+            for task in tasks::dev() {
                 println!("{:>2} {:<22} {}", task.number, task.project, task.title);
             }
             Ok(())
@@ -163,15 +163,9 @@ pub fn run(args: &[&str]) -> ExitCode {
     }
 }
 
-pub fn all_tasks() -> Vec<Task> {
-    let mut tasks = tasks::dev();
-    tasks.extend(tasks_held_out::held_out());
-    tasks
-}
-
 fn task_by(number: &str) -> Result<Task, String> {
     let wanted: u32 = number.parse().map_err(|_| format!("task {number:?} is not a number from 1 to 12"))?;
-    all_tasks().into_iter().find(|task| task.number == wanted).ok_or_else(|| format!("there is no task {wanted}"))
+    tasks::dev().into_iter().find(|task| task.number == wanted).ok_or_else(|| format!("there is no task {wanted}"))
 }
 
 pub fn corpus() -> PathBuf {
@@ -190,7 +184,7 @@ pub fn prepare(task: &Task, arm: Arm, run_dir: &Path) -> Result<String, String> 
     Ok(prompt)
 }
 
-const CLOSING: &str = "Work only inside the current folder. Save your changes to the project files in place, under their present names. The saved files are checked automatically when you finish. End with one short line that says what you did.";
+pub(crate) const CLOSING: &str = "Work only inside the current folder. Save your changes to the project files in place, under their present names. The saved files are checked automatically when you finish. End with one short line that says what you did.";
 
 fn run_one(task: &str, arm: &str, rest: &[&str]) -> Result<(), String> {
     let task = task_by(task)?;

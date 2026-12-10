@@ -15,30 +15,37 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 
 ## Surprises
 
+- `~/kelvin-build/kicad-install/bin/kicad-cli` on the MacBook was a 0-byte file (since 2026-11-23). Replaced 2026-12-09 23:2x by a link to `/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli` (10.0.7); the empty file is kept as `kicad-cli.empty-1123`.
+
+- A child task on a linked machine cannot get its own worktree ("isolation worktree is not supported there"), so every lead runs on the MacBook. The mini stays ready (repo, project) for groups started with `t3_thread_launch` if the MacBook runs short.
+
 - `~/kelvin-build/audit/ui/` (snapshots, `snap-scene.sh`), `bench-runs/`, `ax-runs/`, `build/` and `~/kelvin-build/target-install/` were gone on 2026-12-09 22:48. `build/` restored from `plan-backup-20261209-1855.tgz`. The 163 benchmark transcripts are not on any machine; A9b decides from `docs/audit/2026-12-09/ax-transcripts.md` or waits for the campaign.
 
 ## Groups
 
 | Group | Machine | Seat | Lead thread | State |
 | --- | --- | --- | --- | --- |
-| S-1 | MacBook | `seat-eng` | not started | |
-| S-2 | MacBook | `seat-eng` | not started | |
-| W | MacBook | `seat-app1` | not started | |
-| T-C | MacBook | `seat-app1` | not started | |
-| U-1 | mini | `seat-app2` | not started | |
-| U-2 | mini | `seat-app2` | not started | |
-| U-3 | mini | `seat-app2` | not started | |
-| O-L | MacBook | `seat-app1` | not started | |
-| A-1 | MacBook | `seat-mac` | not started | |
-| A-2 | MacBook | `seat-mac` | not started | |
+| S-1 | MacBook | `seat-eng` | [S-1](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3Aef65f59f-468d-4410-a384-145077d11fed) task `ef65f59f-468d-4410-a384-145077d11fed` | started 2026-12-09 22:5x |
+| S-2 | MacBook | `seat-eng` | [S-2](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A1eba2ca9-6fb1-4994-9de3-4c2bdc1577da) task `1eba2ca9-6fb1-4994-9de3-4c2bdc1577da` | started 2026-12-09 22:5x |
+| W | MacBook | `seat-app1` | [W](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3Aa18e7428-7288-4b69-a754-184766951023) task `a18e7428-7288-4b69-a754-184766951023` | started 2026-12-09 22:5x |
+| T-C | MacBook | `seat-app1` | [T-C](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A0ccfb9ed-2821-41ca-b222-cfb3d4d264c4) task `0ccfb9ed-2821-41ca-b222-cfb3d4d264c4` | started 2026-12-09 22:5x |
+| U-1 | MacBook | `seat-app2` | [U-1](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A4cd26e71-a6b8-48b9-8a79-b8f51ef3cd29) task `4cd26e71-a6b8-48b9-8a79-b8f51ef3cd29` | started 2026-12-09 22:5x |
+| U-2 | MacBook | `seat-app2` | not started | |
+| U-3 | MacBook | `seat-app2` | not started | |
+| O-L | MacBook | `seat-app1` | [O-L](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A15c85449-3296-4689-9513-2741283cd42e) task `15c85449-3296-4689-9513-2741283cd42e` | started 2026-12-09 22:5x |
+| A-1 | MacBook | `seat-mac` | [A-1](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3Ac6066488-9a96-44de-a2cb-f189dd3b3a2b) task `c6066488-9a96-44de-a2cb-f189dd3b3a2b` | started 2026-12-09 22:5x |
+| A-2 | MacBook | `seat-mac` | [A-2](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A7e8be061-a575-4f16-ac1d-224b0770659c) task `7e8be061-a575-4f16-ac1d-224b0770659c` | started 2026-12-09 22:5x |
 | A-3 | MacBook | `seat-mac` | not started | |
 | R-1 | MacBook | `seat-router` | not started | |
-| R-2 | MacBook | `seat-router` | not started | |
+| R-2 | MacBook | `seat-router` | [R-2](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A1f03433f-a5d8-420e-8952-5dd04631f349) task `1f03433f-a5d8-420e-8952-5dd04631f349` | started 2026-12-09 22:5x |
 
 ## Batches merged into v02
 
 | Date | Batch | Head | Packages |
 | --- | --- | --- | --- |
+| 2026-12-09 23:2x | U-1 1 | int/U-1 eb5cec75c | U0f (sampled by the orchestrator: diff and record match the package) |
+| 2026-12-09 23:2x | A-2 1 | int/A-2 b984fac7f | A2b (sampled: record complete, sent back once by the lead, each new test seen failing) |
+| 2026-12-09 23:3x | A-1 1 | int/A-1 68a03319a | A1a (sampled: record complete; no paid run) |
 
 ## Daily gate passes
 
@@ -101,7 +108,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | T3d | T-C | Ember | M | 6 | todo | | |
 | C5 | T-C | Ember | M | 7 | todo | | |
 | T4a | T-C | Ember | S | 7 | todo | | |
-| U0f | U-1 | Sonnet | S | 1 | todo | | |
+| U0f | U-1 | Sonnet | S | 1 | merged | U-1 1 | done/U0f.md |
 | U0a | U-1 | Ember | M | 2 | todo | | |
 | U0b | U-1 | Ember | M | 3 | todo | | |
 | U0c | U-1 | Ember | M | 3 | todo | | |
@@ -156,13 +163,13 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | O3c | O-L | Ember | M | 6 | todo | | |
 | O3d | O-L | Ember | M | 6 | todo | | |
 | L2 | O-L | owner | S | 7 | todo | | |
-| A1a | A-1 | Sonnet | L | 1 | todo | | |
+| A1a | A-1 | Sonnet | L | 1 | merged | A-1 1 | done/A1a.md |
 | A1b | A-1 | Ember | L | 2 | todo | | |
 | A9c | A-1 | Ember | M | 3 | todo | | |
 | A9a | A-1 | Ember | M | 9 | todo | | |
 | A9b | A-1 | Ember | M | 10 | todo | | |
 | A9d | A-1 | Ember | M | 10 | todo | | |
-| A2b | A-2 | Ember | M | 1 | todo | | |
+| A2b | A-2 | Ember | M | 1 | merged | A-2 1 | done/A2b.md |
 | A2a | A-2 | Sonnet | M | 2 | todo | | |
 | A3e | A-2 | Ember | M | 2 | todo | | |
 | A3a | A-2 | Ember | M | 3 | todo | | |

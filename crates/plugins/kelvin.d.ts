@@ -187,7 +187,10 @@ declare namespace kelvin {
    * With preview the diff is returned and nothing changes.
    * apply("item.move", {ids: [id], dx: mm(1)}) is short for one call.
    * Arguments are read as in the edit tool: ids or names (U1, U1.3, id:<uuid>), lengths as whole nanometres or with a unit ("10mil").
-   * board.route takes pad names for from and to: {from: "C50.1", to: "U2.14"}.
+   * board.route takes pad names for from and to: {from: "R4.1", to: "U7.3"}.
+   * board.add_track also takes net, checked against the net at its start.
+   * board.route also takes waypoints [[x,y],...] in nm, laid as straight segments with no router.
+   * symbol.assign_footprints also takes assignments as a map {"R1": "Lib:Name"}.
    */
   function apply(calls: Call | Call[], options?: { preview?: boolean }): Applied;
   function apply(command: string, args: object, options?: { preview?: boolean }): Applied;

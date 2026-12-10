@@ -108,7 +108,7 @@ pub(super) fn target(board: &Board, value: &Value) -> Result<Target, CommandErro
         return Ok(Target { name: value.to_string(), at, footprint: None, net: 0 });
     }
     let Some(text) = value.as_str() else {
-        return Err(wrong(format!("expected a pad such as \"U2.14\", a part such as \"U2\", or [x, y] in mm, found {value}")));
+        return Err(wrong(format!("expected a pad such as \"U7.3\", a part such as \"U7\", or [x, y] in mm, found {value}")));
     };
     if let Ok(footprint) = named_footprint(board, "near", text) {
         let center = footprint_bbox(board, footprint, false).map_or(footprint.pos, |bbox| bbox.center());
