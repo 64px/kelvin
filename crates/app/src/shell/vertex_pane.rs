@@ -314,8 +314,8 @@ pub(super) fn section(s: &State) -> Option<El> {
         .py(8.0)
         .gap(8.0)
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(Button::new("Insert corner").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.vertex_insert()).build(&k).key("vertex-pane-insert"))
-        .child(Button::new("Delete corner").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.vertex_delete()).build(&k).key("vertex-pane-delete"))
+        .child(Button::new("Insert").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.vertex_insert()).build(&k).key("vertex-pane-insert"))
+        .child(Button::new("Delete").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.vertex_delete()).build(&k).key("vertex-pane-delete"))
         .child(spacer())
         .child(Button::new("Done").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.toggle_vertex_pane()).build(&k).key("vertex-pane-close"));
     Some(
