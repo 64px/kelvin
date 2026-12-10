@@ -5,6 +5,7 @@
 1 crates/app/src/dialogs/page_settings.rs
 1 crates/app/src/dialogs/pcb/cleanup_graphics.rs
 1 crates/app/src/dialogs/pcb/cleanup_tracks.rs
+3 crates/app/src/dialogs/pcb/footprint_checker.rs
 1 crates/app/src/dialogs/pcb/get_footprint.rs
 3 crates/app/src/dialogs/pcb/group_properties.rs
 1 crates/app/src/dialogs/pcb/import_netlist.rs
@@ -126,7 +127,6 @@
 3 crates/app/src/shell/workspace/mod.rs
 2 crates/app/src/shell/workspace/scenes.rs
 2 crates/app/src/shell/workspace/shared.rs
-2 crates/app/src/shell/workspace/split.rs
 3 crates/app/src/shell/workspace/sync.rs
 1 crates/app/src/shell/workspace/tests.rs
 3 crates/app/src/sim_model_dialog/mod.rs
