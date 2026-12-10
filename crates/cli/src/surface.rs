@@ -10,7 +10,7 @@ use crate::session::{Remote, Session, agent_create, agent_open, agent_tools, for
 
 type Inner<S> = fn(&mut S, &str, Value) -> Result<ToolOutput, String>;
 
-const OPEN: &str = "Opens a .kicad_pro, .kicad_sch or .kicad_pcb; returns its digest: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. `do` opens a path itself; this is only for the digest. Reopening keeps undo. `focus` adds one part/pad/net/symbol; `check` adds violations (DRC, ERC with `erc`). Lengths are mm.";
+const OPEN: &str = "Opens a .kicad_pro, .kicad_sch or .kicad_pcb; returns its digest: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. `do` opens a path itself. Reopening keeps undo. `focus` adds one part/pad/net/symbol; `check` adds violations (DRC, ERC with `erc`). Lengths are mm.";
 
 const DO_HEAD: &str = "Changes the design in one call; give code, plan, plugin or undo";
 const DO_PATH: &str = ", and path on the first call (create: true makes a new empty project there)";

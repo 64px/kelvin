@@ -94,17 +94,29 @@ fn an_agent_run_of_the_router_stops_when_the_engine_job_is_discarded() {
 }
 
 #[test]
-fn each_agent_run_of_the_router_has_its_own_time_limit_and_phases() {
+fn each_agent_run_of_the_router_reports_only_its_own_phases() {
     let (mut engine, _) = on_disk("report-two-runs", &fuzz_board(3), "", "{}");
-    std::thread::sleep(Duration::from_millis(1100));
     for run in 0..2 {
-        let output = engine.apply_batch(&[call("board.autoroute", json!({ "max_seconds": 1, "timing": true }))]).unwrap().output.remove(0);
-        assert!(output["stopped"].is_null(), "run {run}: {output}");
+        let output = engine.apply_batch(&[call("board.autoroute", json!({ "timing": true }))]).unwrap().output.remove(0);
         let readings = output["timing"]["phases"].as_array().unwrap().iter().filter(|phase| phase["phase"] == "reading").count();
         assert_eq!(readings, 1, "run {run}: {output}");
         engine.undo().unwrap();
-        std::thread::sleep(Duration::from_millis(1100));
     }
+}
+
+#[test]
+fn a_restarted_job_counts_its_limit_from_now_and_keeps_a_discard() {
+    let job = Job::default();
+    std::thread::sleep(Duration::from_millis(80));
+    job.restart(Some(Duration::from_millis(60)));
+    assert!(!job.cancelled(), "the limit counts from the restart, not from when the job was made");
+    std::thread::sleep(Duration::from_millis(80));
+    assert!(job.cancelled());
+    job.restart(None);
+    assert!(!job.cancelled() && job.stopped_because().is_none(), "a time limit does not stop the next run");
+    job.discard();
+    job.restart(None);
+    assert!(job.discarded(), "a client's cancel outlives a restart");
 }
 
 fn referenced(items: &str) -> String {
