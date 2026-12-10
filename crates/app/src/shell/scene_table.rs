@@ -2,6 +2,8 @@ use super::*;
 
 pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("default", |_| {}),
+    ("window-focus", |s| s.ui.panels = false),
+    ("console-open", |s| console::scene(s)),
     ("workspace-tabs", workspace::scenes::tabs),
     ("project-menu", workspace::scenes::project_menu),
     ("workspace-split", workspace::scenes::split_view),
@@ -46,10 +48,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         plugins::scenes::fab_written(s);
         s.show_appearance_of_app(crate::theme::Appearance::Cold);
     }),
-    ("assembly-dark", |s| {
-        plugins::scenes::assembly(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
+    ("assembly-dark", |s| { plugins::scenes::assembly(s); s.show_appearance_of_app(crate::theme::Appearance::Cold); }),
     ("plugin-proposal-dark", |s| {
         plugins::scenes::proposal(s);
         s.show_appearance_of_app(crate::theme::Appearance::Cold);

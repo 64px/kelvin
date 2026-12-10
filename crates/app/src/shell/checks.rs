@@ -10,7 +10,7 @@ use kelvin_engine::jobs::{RPT_SEVERITY_ERROR, RPT_SEVERITY_EXCLUSION, RPT_SEVERI
 use rune::{Color, Cursor, Drag, El, GrowthSpec, Phase, Icon, Key, ScrollSpec, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Kit, Progress, SegmentedControl, TextInput};
 
-use super::chrome::{face, glide, hovered, icon_button, surface};
+use super::chrome::{face, glide, hovered, icon_button, panel};
 use super::keymap::Action;
 use super::model::{Severity, Violation};
 use super::{List, State, icons};
@@ -18,8 +18,6 @@ use crate::theme::{Colors, kit, motion, radius, space, text as ty};
 
 const VISIBLE_ROWS: f32 = 12.0;
 const MIN_ROWS: f32 = 5.0;
-pub const FULL_H: f32 = 220.0;
-pub const COMPACT_H: f32 = space::CONTROL + space::ROW_H + 4.0;
 const CHECKERS: [Checker; 2] = [Checker::Electrical, Checker::Design];
 
 static PREVIOUS: Icon = Icon {
@@ -741,18 +739,6 @@ fn marked(s: &mut State, name: &str) {
     }
 }
 
-pub fn compact(s: &State) -> El {
-    let c = &s.theme.c;
-    let k = panel_kit(c);
-    surface(c)
-        .key("checks-card")
-        .w(super::inspector::WIDTH)
-        .h(COMPACT_H)
-        .clip_rounded(radius::PANEL)
-        .motion(motion::MODERATE)
-        .child(face(col(), "checks-face").child(header(s, &k, c)).child(filter(s, &k, c)))
-}
-
 pub fn view(s: &State) -> El {
     let c = &s.theme.c;
     let k = panel_kit(c);
@@ -785,12 +771,10 @@ pub fn view(s: &State) -> El {
     let (detail, inspection) = (selected.map(|v| detail(s, v, &k, c)), inspection(s, &k, c));
     let lower = (detail.is_some() || inspection.is_some())
         .then(|| col().key("checks-lower").shrink().min_h(160.0).scroll(ScrollSpec { stick_bottom: false }).children(inspection).children(detail));
-    surface(c)
+    panel(c)
         .key("checks-card")
-        .w(super::inspector::WIDTH)
-        .shrink().min_h(0.0)
-        .clip_rounded(radius::PANEL)
-        .motion(motion::MODERATE)
+        .w_full()
+        .grow(1.0).min_h(0.0)
         .child(face.child(body))
         .children(lower)
 }

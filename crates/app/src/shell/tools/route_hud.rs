@@ -168,7 +168,7 @@ fn around(s: &State, hud: &Hud, meter: &RouteMeter, cursor: V2, items: &[Preview
             PreviewShape::Solid { .. } => {}
         }
     }
-    let [left, top] = crate::shell::frame::canvas_origin(super::editor(s).canvas());
+    let [left, top] = crate::shell::frame::canvas_origin(s, super::editor(s).canvas());
     around.panels = FLOATING.iter().filter_map(|key| rune::memo::layout(key)).filter(|r| r[2] > 0.0 && r[3] > 0.0).map(|[x, y, w, h]| [x - left, y - top, x - left + w, y - top + h]).collect();
     let Some(host) = board::host(s) else { return around };
     let [x, y] = around.cursor;

@@ -264,6 +264,6 @@ pub(super) fn overlay(s: &State) -> Option<El> {
     let title = row().h(40.0).px(12.0).items_center().child(text("Edit Corners").font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(close);
     let status = p.status.as_ref().map(|message| row().px(12.0).py(6.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(text(message.clone()).font(ty::LABEL).color(c.error).wrap()));
     let sheet = surface(c).key("vertex-pane").w(WIDTH).h(HEIGHT).role("dialog").label("Edit Corners").child(title).child(header).child(body).children(status);
-    let beside_inspector = if s.ui.panels && s.ui.inspector_open { super::inspector::WIDTH + 8.0 } else { 0.0 };
-    Some(el().key("vertex-pane-anchor").pin(None, Some(crate::shell::frame::BELOW_STRIP), Some(space::EDGE + beside_inspector), None).child(sheet))
+    let frame = super::frame::Frame::of(s, s.ui.window_size);
+    Some(frame.pin_in_free(el().key("vertex-pane-anchor").child(sheet), Some(56.0), Some(space::EDGE), None, None))
 }

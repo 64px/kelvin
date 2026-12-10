@@ -24,6 +24,7 @@ fn zoom_in_keeps_the_point_under_the_pointer_and_with_the_center_on_zoom_setting
 
     let mut s = board_state();
     s.ui.pointer = Some([200.0, 150.0]);
+    s.ui.pointer_window = Some([200.0, 150.0]);
     s.ui.common.input_center_on_zoom = true;
     s.run(Action::ZoomIn);
     let (center, _) = s.canvases[BOARD].destination();

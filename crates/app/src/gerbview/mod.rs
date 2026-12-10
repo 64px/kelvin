@@ -43,7 +43,7 @@ pub mod zoom;
 pub use load::Kind;
 pub use measure::Measure;
 pub use inspect::right;
-pub use panel::{WIDTH, collapsed, stage, view as panel};
+pub use panel::{WIDTH, stage, view as panel};
 pub use roles::Side;
 
 pub const GERBER_DRAWLAYERS_COUNT: usize = 128;
@@ -752,7 +752,7 @@ impl State {
             Action::GerbOpenJob => self.gerbview.dialog = Some(Dialog::Job),
             Action::GerbOpenZip => self.gerbview.dialog = Some(Dialog::Zip),
             Action::GerbShowSource => self.show_source(),
-            Action::GerbToggleLayers => self.ui.layers_open = !self.ui.layers_open,
+            Action::GerbToggleLayers => crate::shell::dock::toggle(self, crate::shell::dock::Side::Left, crate::shell::dock::via_of(self)),
             Action::GerbLayerNext | Action::GerbLayerPrev => {
                 let order: Vec<(usize, roles::Place)> = self.gerbview.roles().into_iter().map(|(slot, role)| (slot, role.place)).collect();
                 let at = order.iter().position(|(slot, _)| *slot == active);

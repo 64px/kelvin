@@ -78,6 +78,7 @@ pub struct Canvas {
     pub drawn_whole: bool,
     pub stager: Option<Stager>,
     pub center: [f64; 2],
+    pub fitted: bool,
     pub points_per_nm: f64,
     pub pixels_per_point: f64,
     pub timing: Timing,
@@ -115,6 +116,7 @@ impl Canvas {
             drawn_whole: false,
             stager: None,
             center,
+            fitted: false,
             points_per_nm,
             pixels_per_point: 1.0,
             timing: Timing::default(),
@@ -226,6 +228,7 @@ impl Canvas {
     }
 
     pub fn zoom_about(&mut self, point: [f64; 2], factor: f64) {
+        self.fitted = false;
         self.halt();
         self.flight = None;
         let fixed = self.world_at(point);
@@ -252,6 +255,7 @@ impl Canvas {
     }
 
     pub fn pan_by(&mut self, dx: f64, dy: f64) {
+        self.fitted = false;
         self.halt();
         self.flight = None;
         self.center = [self.center[0] - self.mirror_x() * dx / self.points_per_nm, self.center[1] - dy / self.points_per_nm];
@@ -260,6 +264,7 @@ impl Canvas {
     pub fn zoom_drag(&mut self, drag: &Drag, zoom_speed: f64) {
         match drag.phase {
             Phase::Down => {
+                self.fitted = false;
                 self.flight = None;
                 self.zoom_drag = Some(1.0);
             }
@@ -276,6 +281,7 @@ impl Canvas {
     pub fn drag(&mut self, drag: &Drag, clock: f64) {
         match drag.phase {
             Phase::Down => {
+                self.fitted = false;
                 self.flight = None;
                 self.grab = Some(self.center);
                 self.velocity = [0.0; 2];

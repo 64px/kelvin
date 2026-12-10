@@ -2,7 +2,11 @@ use std::path::Path;
 
 use rune::{AppSpec, Env};
 
-use super::{State, View, inspector, open, space};
+use serde_json::json;
+
+use super::dock::{BottomTab, Layout, Resolved, Side, Via, resolve};
+use super::frame::Frame;
+use super::{BOARD, State, View, inspector, net_inspector, net_navigator, open, search_pane, space};
 use crate::theme;
 
 use crate::test_ref::pic_project as pic_path;
@@ -42,71 +46,6 @@ pub(super) fn tab_and_return(rt: &mut rune::Runtime<State>, key: &str) {
 pub(super) fn rect_of(rt: &rune::Runtime<State>, key: &str) -> [f32; 4] {
     rt.elements().iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("{key} is on screen")).rect
 }
-
-fn the_right_column_never_cuts_a_card(width: f32, height: f32, kind: &str, compact: bool) {
-    let path = Path::new(pic_path());
-    let mut rt = runtime(width, height);
-    rt.update(|s: &mut State, _| {
-        s.install(open::open(path, s.look(), None).unwrap());
-        s.manager.shown = false;
-        s.ui.checks_open = true;
-        inspector::scene(s, kind, false);
-    });
-    for _ in 0..90 {
-        rt.frame(1.0 / 60.0);
-    }
-    let [_, inspector_y, _, inspector_h] = rect_of(&rt, "inspector");
-    let [_, checks_y, _, checks_h] = rect_of(&rt, "checks-card");
-    let floor = height - space::STATUS_H;
-    assert!(inspector_y + inspector_h + 8.0 <= checks_y + 0.5, "the Checks card starts at {checks_y}, under the inspector that ends at {}", inspector_y + inspector_h);
-    assert!(checks_y + checks_h <= floor + 0.5, "the Checks card ends at {} and the status bar starts at {floor}", checks_y + checks_h);
-    assert_eq!(checks_h == super::checks::COMPACT_H, compact, "the Checks card is {checks_h} points high");
-    let right = rect_of(&rt, "right");
-    let strip = rect_of(&rt, "board-tools");
-    assert!(strip[2] <= super::board_strip::WIDTH, "the tool strip is {} points wide", strip[2]);
-    let apart = strip[0] + strip[2] <= right[0] || strip[1] + strip[3] <= right[1];
-    assert!(apart, "the tool strip {strip:?} lies over the right column {right:?}");
-    let [_, list_y, _, list_h] = rect_of(&rt, "inspector-list");
-    assert!(list_y + list_h <= inspector_y + inspector_h + 0.5, "the list ends at {} outside its card", list_y + list_h);
-    for e in rt.elements() {
-        let [x, y, w, h] = e.rect;
-        let inside = x >= right[0] - 0.5 && x + w <= right[0] + right[2] + 0.5 && y >= checks_y - 0.5 && y < checks_y + checks_h;
-        let [_, _, _, shown] = e.visible;
-        if inside && h <= space::ROW_H * 2.0 && shown > 0.5 && shown < h - 0.5 && !e.virtual_extent {
-            panic!("{} at {y} is cut: {shown} of {h} points show", e.key.as_deref().or(e.text.as_deref()).unwrap_or(e.role));
-        }
-    }
-}
-
-#[test]
-fn right_column_no_cut_cases() {
-    let cases: &[(&str, fn())] = &[
-        ("the_right_column_never_cuts_a_card_at_1440_by_900", || {
-    the_right_column_never_cuts_a_card(1440.0, 900.0, "footprint", true);
-    the_right_column_never_cuts_a_card(1440.0, 900.0, "track", false);
-}),
-        ("the_right_column_never_cuts_a_card_at_960_by_640", || {
-    the_right_column_never_cuts_a_card(960.0, 640.0, "footprint", true);
-    the_right_column_never_cuts_a_card(960.0, 640.0, "track", true);
-}),
-    ];
-    for (label, case) in cases {
-        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(*case)) {
-            let message = if let Some(text) = payload.downcast_ref::<String>() {
-                text.clone()
-            } else if let Some(text) = payload.downcast_ref::<&str>() {
-                (*text).to_owned()
-            } else {
-                String::new()
-            };
-            panic!("{label}: {message}");
-        }
-    }
-}
-
-
-
-
 
 #[test]
 fn a_dialog_taller_than_the_window_scrolls_its_fields_and_keeps_the_report_above_the_footer() {
@@ -155,20 +94,49 @@ fn open_pic(width: f32, height: f32) -> rune::Runtime<State> {
     rt
 }
 
+fn rect_opt(rt: &rune::Runtime<State>, key: &str) -> Option<[f32; 4]> {
+    rt.elements().iter().find(|e| e.key.as_deref() == Some(key)).map(|e| e.rect)
+}
+
+fn inside(inner: [f32; 4], outer: [f32; 4]) -> bool {
+    inner[0] >= outer[0] - 0.6 && inner[1] >= outer[1] - 0.6 && inner[0] + inner[2] <= outer[0] + outer[2] + 0.6 && inner[1] + inner[3] <= outer[1] + outer[3] + 0.6
+}
+
+fn frames(rt: &mut rune::Runtime<State>, count: usize) {
+    for _ in 0..count {
+        rt.frame(1.0 / 60.0);
+    }
+}
+
 #[test]
-fn no_chrome_lies_over_the_canvas() {
+fn the_canvas_is_the_free_rectangle_at_every_window_size() {
     let views = [View::Board, View::Schematic, View::Gerber, View::Board3d, View::Footprint, View::Symbol];
-    for (width, height) in [(1440.0, 900.0), (960.0, 640.0)] {
+    for (width, height) in [(1440.0, 900.0), (1280.0, 720.0), (960.0, 640.0)] {
         let mut rt = open_pic(width, height);
         for view in views {
-            rt.update(move |s: &mut State, _| s.set_view(view));
+            rt.update(move |s: &mut State, _| {
+                s.set_view(view);
+            });
             for _ in 0..3 {
                 rt.frame(1.0 / 60.0);
             }
+            let mut expected = [0.0; 4];
+            rt.update(|s: &mut State, _| {
+                expected = Frame::of(s, [width, height]).free();
+            });
             let canvas = rect_of(&rt, "canvas");
-            assert_eq!([canvas[1], canvas[3]], [52.0, height - 52.0 - space::STATUS_H], "{view:?} at {width}: the canvas starts under the bar and ends at the status bar");
-            for key in ["titlebar", "search", "view-switch", "checks"] {
-                assert!(!overlap(rect_of(&rt, key), canvas), "{view:?} at {width}: {key} lies over the canvas");
+            for i in 0..4 {
+                assert!((canvas[i] - expected[i]).abs() <= 0.6, "{view:?} at {width}x{height}: canvas {canvas:?} is not the free rectangle {expected:?}");
+            }
+            for key in ["sidebar", "inspector-dock", "bottom-dock", "titlebar", "status", "search", "view-switch", "checks"] {
+                if let Some(rect) = rect_opt(&rt, key) {
+                    assert!(!overlap(rect, canvas), "{view:?} at {width}: {key} {rect:?} lies over the canvas {canvas:?}");
+                }
+            }
+            for key in ["board-tools-row", "sch-tools-row", "sym-tools-row", "gerber-tools-row", "viewer3d-tools-row"] {
+                if let Some(rect) = rect_opt(&rt, key) {
+                    assert!(inside(rect, canvas), "{view:?} at {width}: the tool strip {key} {rect:?} leaves the free rectangle {canvas:?} and would cover a dock or panel control");
+                }
             }
         }
     }
@@ -194,3 +162,230 @@ fn the_editor_switch_never_overlaps_the_title_or_the_right_cluster() {
         }
     }
 }
+
+#[test]
+fn the_dock_sizes_clamp_and_give_way_to_the_canvas() {
+    let content = [true, true, true];
+    let layout = Layout::defaults(0);
+    let at = |layout: &Layout, w: f32, h: f32| resolve(layout, [w, h], space::STATUS_H, (None, None), content, false);
+    assert_eq!(at(&layout, 1440.0, 900.0), Resolved { sidebar: 244.0, inspector: 272.0, dock: 0.0 });
+    assert_eq!(at(&layout, 1280.0, 720.0), Resolved { sidebar: 244.0, inspector: 272.0, dock: 0.0 });
+    assert_eq!(at(&layout, 2560.0, 900.0), Resolved { sidebar: 244.0, inspector: 272.0, dock: 0.0 });
+    assert_eq!(at(&layout, 960.0, 640.0), Resolved { sidebar: 0.0, inspector: 272.0, dock: 0.0 }, "960 wide: 960-244-272=444 is under 480, so the sidebar gives way");
+    assert_eq!(at(&layout, 700.0, 900.0), Resolved { sidebar: 0.0, inspector: 0.0, dock: 0.0 }, "700 wide: the inspector gives way next");
+    let mut open_bottom = layout;
+    open_bottom.bottom = true;
+    assert_eq!(at(&open_bottom, 1440.0, 640.0), Resolved { sidebar: 244.0, inspector: 272.0, dock: 248.0 });
+    assert_eq!(at(&open_bottom, 900.0, 500.0), Resolved { sidebar: 0.0, inspector: 272.0, dock: 0.0 }, "500 high: 500-52-26-248=174 is under 240, so the bottom dock gives way");
+    let mut clamped = layout;
+    clamped.sidebar_w = 999.0;
+    clamped.inspector_w = 999.0;
+    assert_eq!(at(&clamped, 1440.0, 900.0), Resolved { sidebar: 360.0, inspector: 400.0, dock: 0.0 });
+    clamped.sidebar_w = 10.0;
+    clamped.inspector_w = 10.0;
+    assert_eq!(at(&clamped, 1440.0, 900.0), Resolved { sidebar: 200.0, inspector: 240.0, dock: 0.0 });
+    let mut tall_bottom = open_bottom;
+    tall_bottom.bottom_h = 9999.0;
+    let resolved = at(&tall_bottom, 1440.0, 900.0);
+    assert!((resolved.dock - 493.2).abs() < 0.01, "the bottom dock clamps to 60% of the height left: {}", resolved.dock);
+    let wanted = resolve(&layout, [1440.0, 900.0], space::STATUS_H, (Some(360.0), Some(520.0)), content, false);
+    assert_eq!(wanted, Resolved { sidebar: 360.0, inspector: 520.0, dock: 0.0 });
+    let wanted_narrow = resolve(&layout, [960.0, 900.0], space::STATUS_H, (None, Some(520.0)), content, false);
+    assert_eq!(wanted_narrow, Resolved { sidebar: 0.0, inspector: 384.0, dock: 0.0 }, "want width clamps to 40% of the window");
+    assert_eq!(resolve(&layout, [1440.0, 900.0], space::STATUS_H, (None, None), content, true), Resolved { sidebar: 0.0, inspector: 0.0, dock: 0.0 }, "focus closes every dock");
+    assert_eq!(resolve(&layout, [1440.0, 900.0], space::STATUS_H, (None, None), [false, true, true], false).sidebar, 0.0, "an editor with no sidebar content collapses it");
+}
+
+#[test]
+fn docks_section_round_trips() {
+    for kind in 0..6 {
+        let layout = Layout::defaults(kind);
+        assert_eq!(Layout::from_value(&layout.to_value(), kind), layout, "kind {kind} round-trips");
+    }
+    let mut layout = Layout::defaults(0);
+    layout.sidebar_w = 300.0;
+    layout.bottom = true;
+    layout.tab = BottomTab::Search;
+    let stored = json!({ "sidebar_w": 300.0, "tab": "search", "bottom": true, "unknown-key": 42 });
+    assert_eq!(Layout::from_value(&stored, 0), layout, "unknown keys are ignored");
+}
+
+#[test]
+fn a_keyboard_toggle_does_not_animate_and_a_pointer_toggle_does() {
+    let mut rt = open_pic(WIDTH, 900.0);
+    let mut seen = (0.0f32, 0.0f32, 0.0f32, true, 0.0f32);
+    rt.update(|s: &mut State, _| {
+        s.set_view(View::Board);
+        super::dock::toggle(s, Side::Left, Via::Key);
+        let after_key = Frame::of(s, [WIDTH, 900.0]).sidebar;
+        let key_sliding = s.ui.slide.is_some();
+        super::dock::toggle(s, Side::Left, Via::Key);
+        super::dock::toggle(s, Side::Left, Via::Pointer);
+        let started = s.ui.slide.map_or(0.0, |slide| slide.started);
+        let at_start = Frame::of(s, [WIDTH, 900.0]).sidebar;
+        s.ui.now = started + 0.12;
+        let at_mid = Frame::of(s, [WIDTH, 900.0]).sidebar;
+        s.ui.now = started + 0.24;
+        let at_end = Frame::of(s, [WIDTH, 900.0]).sidebar;
+        seen = (after_key, at_start, at_mid, key_sliding, at_end);
+    });
+    let (after_key, at_start, at_mid, key_sliding, at_end) = seen;
+    assert!(!key_sliding && after_key == 0.0, "a keyboard toggle is instant: sliding={key_sliding}, width={after_key}");
+    assert_eq!(at_start, 244.0, "a pointer toggle starts at the old width");
+    assert!(at_mid > 0.0 && at_mid < 244.0, "halfway through, the width is strictly between: {at_mid}");
+    assert_eq!(at_end, 0.0, "a pointer toggle ends at the new width");
+}
+
+#[test]
+fn the_fitted_board_is_centred_in_the_free_rectangle_after_each_toggle() {
+    let mut rt = open_pic(WIDTH, 900.0);
+    rt.update(|s: &mut State, _| {
+        s.set_view(View::Board);
+        s.fit(View::Board, false);
+    });
+    frames(&mut rt, 3);
+    for sidebar in [true, false] {
+        for inspector in [true, false] {
+            for bottom in [true, false] {
+                rt.update(|s: &mut State, _| {
+                    let kind = super::dock::kind_of(View::Board);
+                    s.ui.docks[kind].sidebar = sidebar;
+                    s.ui.docks[kind].inspector = inspector;
+                    s.ui.docks[kind].bottom = bottom;
+                    s.ui.docks[kind].tab = BottomTab::Checks;
+                    super::dock::reflect(s);
+                    super::dock::refit_fitted(s);
+                });
+                frames(&mut rt, 3);
+                let mut measured = (0_i32, 0_i32, 0_i32, 0_i32, [0.0f64; 2], 0.0f64, false);
+                rt.update(|s: &mut State, _| {
+                    let (lo, hi) = s.view_extent(View::Board).expect("the board extent");
+                    measured = (lo.x, lo.y, hi.x, hi.y, s.canvases[BOARD].center, s.canvases[BOARD].points_per_nm, s.appearance.flipped);
+                });
+                let canvas = rect_of(&rt, "canvas");
+                let (lox, loy, hix, hiy, world_centre, ppn, flipped) = measured;
+                let mirror = if flipped { -1.0 } else { 1.0 };
+                let screen = |x: i32, y: i32| [canvas[0] + canvas[2] / 2.0 + mirror * (f64::from(x) - world_centre[0]) as f32 * ppn as f32, canvas[1] + canvas[3] / 2.0 + (f64::from(y) - world_centre[1]) as f32 * ppn as f32];
+                let (a, b) = (screen(lox, loy), screen(hix, hiy));
+                let bbox = [a[0].min(b[0]), a[1].min(b[1]), (a[0] - b[0]).abs(), (a[1] - b[1]).abs()];
+                let centre = [bbox[0] + bbox[2] / 2.0, bbox[1] + bbox[3] / 2.0];
+                let area = [canvas[0] + 30.0, canvas[1] + 64.0, canvas[2] - 60.0, canvas[3] - 86.0];
+                assert!(inside(bbox, area), "sidebar={sidebar} inspector={inspector} bottom={bottom}: the board {bbox:?} leaves the fit area {area:?} of the canvas {canvas:?}");
+                assert!((centre[0] - (canvas[0] + canvas[2] / 2.0)).abs() <= 1.0, "centred in x: board centre {} canvas centre {}", centre[0], canvas[0] + canvas[2] / 2.0);
+                assert!((centre[1] - (area[1] + area[3] / 2.0)).abs() <= 1.0, "centred below the strip: board centre {} area centre {}", centre[1], area[1] + area[3] / 2.0);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_zoomed_camera_keeps_its_scale_when_a_dock_toggles() {
+    let mut rt = open_pic(WIDTH, 900.0);
+    let mut seen = (0.0f64, [0.0; 2], 0.0f64, [0.0; 2], true);
+    rt.update(|s: &mut State, _| {
+        s.set_view(View::Board);
+        s.fit(View::Board, false);
+        s.canvases[BOARD].zoom_about([200.0, 200.0], 2.0);
+        let before = (s.canvases[BOARD].points_per_nm, s.canvases[BOARD].center);
+        super::dock::toggle(s, Side::Right, Via::Key);
+        seen = (before.0, before.1, s.canvases[BOARD].points_per_nm, s.canvases[BOARD].center, s.ui.slide.is_some());
+    });
+    let (scale_before, centre_before, scale_after, centre_after, sliding) = seen;
+    assert!(!sliding, "a keyboard toggle does not animate");
+    assert_eq!(scale_after, scale_before, "the zoomed scale survives an inspector toggle");
+    assert_eq!(centre_after, centre_before, "the world point at the centre stays at the centre");
+}
+
+#[test]
+fn the_docks_never_cut_a_panel() {
+    let mut rt = open_pic(WIDTH, 900.0);
+    rt.update(|s: &mut State, _| {
+        inspector::scene(s, "footprint", false);
+    });
+    frames(&mut rt, 90);
+    let dock = rect_of(&rt, "inspector-dock");
+    assert_eq!([dock[1], dock[1] + dock[3]], [52.0, 900.0], "the inspector dock runs from below the bar to the bottom of the window: {dock:?}");
+    let card = rect_of(&rt, "inspector");
+    assert!(inside(card, dock), "the inspector card {card:?} leaves its dock {dock:?}");
+    let list = rect_of(&rt, "inspector-list");
+    assert!(inside(list, card), "the list {list:?} leaves its card {card:?}");
+    let visible_rows = rt.elements().iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("prop-")) && inside(e.rect, list)).count();
+    assert!(visible_rows >= 4, "the inspector keeps its first four rows: {visible_rows} show");
+    for e in rt.elements() {
+        let [x, y, w, h] = e.rect;
+        let within = x >= card[0] - 0.5 && x + w <= card[0] + card[2] + 0.5 && y >= card[1] - 0.5 && y + h <= card[1] + card[3] + 0.5;
+        let shown = e.visible[3];
+        if within && h <= space::ROW_H * 2.0 && shown > 0.5 && shown < h - 0.5 && !e.virtual_extent {
+            panic!("{} at {y} is cut: {shown} of {h} points show", e.key.as_deref().or(e.text.as_deref()).unwrap_or(e.role));
+        }
+    }
+}
+
+#[test]
+fn the_right_dock_runs_to_the_bottom_of_the_window() {
+    let mut rt = open_pic(1280.0, 720.0);
+    frames(&mut rt, 3);
+    let dock = rect_of(&rt, "inspector-dock");
+    assert!((dock[3] - 668.0).abs() <= 0.6, "at 1280x720 with no toast the right dock is 668 high (720-52): {dock:?}");
+    assert!((dock[1] - 52.0).abs() <= 0.6, "it starts below the bar: {dock:?}");
+}
+
+#[test]
+fn a_panel_never_exceeds_its_dock() {
+    let mut rt = open_pic(WIDTH, 900.0);
+    rt.update(|s: &mut State, _| s.set_view(View::Board));
+    frames(&mut rt, 3);
+    assert!(inside(rect_of(&rt, "layers"), rect_of(&rt, "sidebar")), "the layers panel stays in the sidebar");
+    rt.update(|s: &mut State, _| {
+        s.set_view(View::Schematic);
+        net_navigator::toggle(s);
+    });
+    frames(&mut rt, 10);
+    assert!(inside(rect_of(&rt, "net-navigator"), rect_of(&rt, "sidebar")), "the net navigator stays in the sidebar");
+    rt.update(|s: &mut State, _| {
+        s.set_view(View::Board);
+        search_pane::scene(s, View::Board, 0);
+    });
+    frames(&mut rt, 10);
+    let pane = rect_of(&rt, "search-pane");
+    assert!(inside(pane, rect_of(&rt, "bottom-dock")), "the search pane {pane:?} stays in the bottom dock");
+    assert!(!overlap(pane, rect_of(&rt, "canvas")), "the search pane does not lie over the canvas");
+    rt.update(|s: &mut State, _| {
+        s.search_pane = None;
+        net_inspector::scene(s, false);
+    });
+    frames(&mut rt, 10);
+    let inspector = rect_of(&rt, "net-inspector");
+    assert!(inside(inspector, rect_of(&rt, "bottom-dock")), "the net inspector {inspector:?} stays in the bottom dock");
+    assert!(!overlap(inspector, rect_of(&rt, "canvas")), "the net inspector does not lie over the canvas");
+    let mut narrow = open_pic(960.0, 640.0);
+    narrow.update(|s: &mut State, _| {
+        s.set_view(View::Schematic);
+        net_navigator::toggle(s);
+        search_pane::scene(s, View::Schematic, 0);
+    });
+    frames(&mut narrow, 10);
+    let canvas = rect_of(&narrow, "canvas");
+    for key in ["search-pane", "net-navigator", "net-inspector"] {
+        if let Some(rect) = rect_opt(&narrow, key) {
+            assert!(rect[0] >= -0.6 && rect[1] >= -0.6 && rect[0] + rect[2] <= 960.6 && rect[1] + rect[3] <= 640.6, "{key} {rect:?} leaves the window");
+            assert!(!overlap(rect, canvas), "{key} {rect:?} lies over the canvas {canvas:?}");
+        }
+    }
+    assert!(rect_opt(&narrow, "search-pane").is_some(), "the search pane shows at 960x640");
+}
+
+#[test]
+fn the_find_bar_and_the_autoplace_panel_do_not_intersect() {
+    let mut rt = open_pic(WIDTH, 900.0);
+    rt.update(|s: &mut State, _| {
+        s.set_view(View::Board);
+        super::find_bar::open(s);
+        super::autoplace::progress_scene(s);
+    });
+    frames(&mut rt, 3);
+    let find = rect_of(&rt, "find-bar");
+    let autoplace = rect_of(&rt, "autoplace-progress");
+    assert!(!overlap(find, autoplace), "the find bar {find:?} and the autoplace panel {autoplace:?} share one anchor row");
+}
+

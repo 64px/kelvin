@@ -288,6 +288,7 @@ impl State {
         }
         let canvas = &mut self.canvases[self.ui.view.canvas()];
         let scale = canvas.points_per_nm;
+        canvas.fitted = false;
         canvas.jump_to(([at[0] as f64, at[1] as f64], scale));
     }
 
@@ -316,6 +317,7 @@ impl State {
         let band = dialog.map(|[_, y0, _, y1]| [screen[0], y0, screen[2], y1]);
         let free = unobscured_centre(screen, band.as_slice());
         let scale = canvas.points_per_nm;
+        canvas.fitted = false;
         canvas.jump_to(([at[0] - mirror * (free[0] - width / 2.0) / scale, at[1] - (free[1] - height / 2.0) / scale], scale));
     }
 
@@ -360,6 +362,7 @@ impl State {
         let editor = if view == View::Board { &probe::BOARD } else { &probe::SCHEMATIC };
         let scale = editor.ratio(lo, hi, screen).filter(|_| zoom).map_or(canvas.points_per_nm, |ratio| canvas.points_per_nm / ratio);
         let target = (canvas.centring(lo, hi, insets, scale), scale);
+        canvas.fitted = false;
         if animate { canvas.fly_to(target, motion::SLOW) } else { canvas.jump_to(target) }
     }
 
@@ -378,33 +381,15 @@ impl State {
         let now = canvas.points_per_nm;
         let scale = if now <= target && now >= target / GO_TO_KEEP { now } else { target };
         let target = (canvas.centring(lo, hi, insets, scale), scale);
+        canvas.fitted = false;
         if animate { canvas.fly_to(target, motion::SLOW) } else { canvas.jump_to(target) }
     }
 
-    pub(super) fn panel_insets(&self, view: View) -> Insets {
-        let edge = f64::from(space::EDGE);
-        let [_, fit_top, _, fit_bottom] = fit_margins();
-        let (top, bottom) = (f64::from(fit_top.max(super::agentbar::covered_above(self))), f64::from(fit_bottom + super::agentbar::covered_below(self)));
-        if !self.ui.panels {
-            return [0.0, top, 0.0, bottom];
-        }
-        let (left_open, left_width) = match view {
-            View::Board => (self.ui.layers_open, layers_panel::WIDTH),
-            View::Schematic => (self.ui.hierarchy_open || self.design_blocks.is_some(), hierarchy::WIDTH),
-            View::Gerber => (self.ui.layers_open && self.gerbview.loaded() > 0, gerbview::WIDTH),
-            View::Board3d => (self.viewer3d.built.is_some() && self.viewer3d.panel_shown(), viewer3d::appearance::WIDTH),
-            View::Footprint => (self.engine.is_some() && self.ui.library_tree_open, footprint_editor::WIDTH),
-            View::Symbol => (self.engine.is_some() && self.ui.library_tree_open, symbol_editor::WIDTH),
-        };
-        let right_open = !matches!(view, View::Gerber | View::Board3d) && ((self.ui.checks_open && !matches!(view, View::Footprint | View::Symbol)) || (self.ui.inspector_open && self.doc.selection.is_some() && view != View::Footprint) || (view == View::Symbol && self.symbol_editor.open.is_some()));
-        let side = |open: bool, width: f32| if open { edge + f64::from(width) } else { 0.0 };
-        let (left_open, right_open) = match view {
-            View::Schematic if super::workspace::split::showing_both(self) => (left_open && self.ui.view == view, right_open && self.ui.view == view),
-            View::Board if super::workspace::split::sheet_beside(self) => (false, right_open && self.ui.view == view),
-            View::Board if super::workspace::split::model_beside(self) => (left_open, false),
-            _ => (left_open, right_open),
-        };
-        [side(left_open, left_width), top, side(right_open, inspector::WIDTH), bottom]
+    pub(super) fn panel_insets(&self, _view: View) -> Insets {
+        let [left, fit_top, right, fit_bottom] = fit_margins();
+        let top = f64::from(fit_top.max(super::agentbar::covered_above(self)));
+        let bottom = f64::from(fit_bottom + super::agentbar::covered_below(self));
+        [f64::from(left), top, f64::from(right), bottom]
     }
 
     pub fn view_extent(&self, view: View) -> Option<(V2, V2)> {
@@ -422,6 +407,7 @@ impl State {
         let document = self.pcb.as_ref().filter(|_| view == View::Board).map(|pcb| pcb.zoom_to_fit_extent());
         let Some(extent) = document.or_else(|| self.view_extent(view)) else { return };
         self.frame(view.canvas(), extent.0, extent.1, animate);
+        self.canvases[view.canvas()].fitted = true;
     }
 
     pub fn objects_extent(&self) -> Option<(V2, V2)> {

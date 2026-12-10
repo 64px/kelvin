@@ -11,14 +11,13 @@ use kelvin_engine::settings::app_settings_params::AppSettingsParams;
 use rune_kit::TextInput;
 use serde_json::{Value, json};
 
-use super::chrome::{face, icon_button, surface};
+use super::chrome::{face, icon_button, panel};
 use super::keymap::Action;
 use super::{State, View, icons};
 use crate::theme::Colors;
 use crate::theme::{motion, radius, space, text as ty};
 
 const ROW_H: f32 = space::ROW_H;
-const LIST_H: f32 = ROW_H * 14.0;
 const FIELD: &str = "search-pane-text";
 const LIBRARY_NAMES: [&str; 2] = ["Footprint", "Library Link"];
 
@@ -31,10 +30,6 @@ const SHEET_TABS: [(&str, &str); 5] = [("Symbols", "symbols"), ("Power", "power"
 
 pub fn tabs_of(view: View) -> &'static [(&'static str, &'static str)] {
     if view == View::Schematic { &SHEET_TABS } else { &BOARD_TABS }
-}
-
-fn panel_width(view: View) -> f32 {
-    if view == View::Schematic { 1000.0 } else { 730.0 }
 }
 
 fn params(s: &State) -> &AppSettingsParams {
@@ -174,6 +169,10 @@ pub fn refresh(s: &mut State) {
 
 pub fn toggle(s: &mut State) {
     if s.search_pane.take().is_some_and(|pane| pane.view == s.ui.view) {
+        if super::dock::bottom_tab(s) == super::dock::BottomTab::Search {
+            let via = super::dock::via_of(s);
+            super::dock::toggle(s, super::dock::Side::Bottom, via);
+        }
         return;
     }
     let has = |engine: &kelvin_engine::core::Engine| if s.ui.view == View::Schematic { engine.design().schematic.is_some() } else { engine.design().board.is_some() };
@@ -182,6 +181,8 @@ pub fn toggle(s: &mut State) {
     }
     s.search_pane = Some(Box::new(SearchPane { view: s.ui.view, ..SearchPane::default() }));
     refresh(s);
+    let via = super::dock::via_of(s);
+    super::dock::open_tab(s, super::dock::BottomTab::Search, via);
 }
 
 fn change(s: &mut State, edit: impl FnOnce(&mut SearchPane)) {
@@ -475,19 +476,17 @@ fn columns(s: &State, pane: &SearchPane) -> El {
 pub fn view(s: &State) -> Option<El> {
     let pane = s.search_pane.as_ref().filter(|pane| pane.view == s.ui.view)?;
     let c = &s.theme.c;
-    let width = panel_width(pane.view);
     let rows = col().key("search-pane-rows").growth(GrowthSpec::default()).virtual_rows(pane.rows.len(), ROW_H, line_key, line);
     let list = if pane.rows.is_empty() {
         row().h(ROW_H * 2.0).px(12.0).items_center().child(text("Nothing matches.").font(ty::LABEL).color(c.ink_muted))
     } else {
-        col().key("search-pane-list").w(width - 8.0).h(LIST_H.min(ROW_H * pane.rows.len() as f32)).focusable(true).on_key(list_keys).scroll(ScrollSpec { stick_bottom: false }).child(rows)
+        col().key("search-pane-list").w_full().grow(1.0).min_h(0.0).focusable(true).on_key(list_keys).scroll(ScrollSpec { stick_bottom: false }).child(rows)
     };
     Some(
-        surface(c)
+        panel(c)
             .key("search-pane")
-            .w(width)
-            .clip_rounded(radius::PANEL)
-            .motion(motion::MODERATE)
+            .w_full()
+            .h_full()
             .child(face(col(), "search-pane-face").child(header(s, pane)).child(tabs(s, pane)).child(options(s, pane)).child(columns(s, pane)).child(list).pb(4.0)),
     )
 }
@@ -495,6 +494,7 @@ pub fn view(s: &State) -> Option<El> {
 pub fn scene(s: &mut State, view: View, tab: usize) {
     s.set_view(view);
     toggle(s);
+    super::dock::open_tab(s, super::dock::BottomTab::Search, super::dock::Via::Key);
     if tab > 0 {
         set_tab(s, tab);
     }
