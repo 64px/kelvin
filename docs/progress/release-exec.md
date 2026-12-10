@@ -80,10 +80,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 04:2x | R-2 2 | 477ae7282 | R1-S2d (Freerouting table not run yet: after the baseline), R1-gate (step 5, a router run per merge wired into AGENTS.md, not done: EXECUTION.md section 6 runs the suite three times and AGENTS.md is not edited for this plan); kicad-cli-check fixed |
 | 2026-12-10 05:0x | A-2 4 | 2fcee0535 | A8a (new gate `empty-hint`), A3d, text trim (ten-tool list 5 B under 6900, always-on text 32 B under its ceiling). Rulings: A3c step 6 (schema examples, +600 B) not built, an arm of the final campaign; A8b step 3 (opt-in deterministic ids) dropped, A8b starts now with steps 1 and 2 |
 | 2026-12-10 05:1x | S-1 2 | 1fbe53d9c | S1b, the attack3 test fix |
-| 2026-12-10 04:1x | T-C 3 | 16c16fa03 | T2a, T2c (macOS pan arm of one test not seen failing: Mac seats closed) |
-| 2026-12-10 04:2x | R-2 2 | 477ae7282 | R1-S2d (Freerouting table not run yet: after the baseline), R1-gate (step 5, a router run per merge wired into AGENTS.md, not done: EXECUTION.md section 6 runs the suite three times and AGENTS.md is not edited for this plan); kicad-cli-check fixed |
-| 2026-12-10 05:0x | A-2 4 | 2fcee0535 | A8a (new gate `empty-hint`), A3d, text trim (ten-tool list 5 B under 6900, always-on text 32 B under its ceiling). Rulings: A3c step 6 (schema examples, +600 B) not built, an arm of the final campaign; A8b step 3 (opt-in deterministic ids) dropped, A8b starts now with steps 1 and 2 |
-| 2026-12-10 05:1x | S-1 2 | 1fbe53d9c | S1b, the attack3 test fix |
+| 2026-12-10 05:4x | S-2 1 | bac5e8e65 (merge b35e09bdc) | S3a, S4a, S5a, S5b. Orchestrator resolved conflicts with A8a in plugins invoke.rs, python.rs, trust.rs (S3a's structure, A8a's hints). S-2's README line (32-bit length limit) left out until 0.2.0. Open: DLG-12 not delivered; S3a Python cold start 572 ms against 300 ms, no pool; S4a 10,000-place array slow (quadratic reannotate_duplicates); theme budget raised in 4 files (embedded_files/mod.rs, engine_away.rs, form_apply.rs, plugins/scenes.rs), accepted for now, to lower in U1a and U2; Footprint Properties footer cut at 1440x900, to U1a; consent render shows the pre-W1A top bar (render base older than W1A) |
 
 ## Daily gate passes
 
@@ -104,14 +101,14 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | S2a | S-1 | Ember | M | 3 | todo | | |
 | S1e | S-1 | Ember | L | 4 | todo | | |
 | S2b | S-1 | Ember | M | 5 | todo | | |
-| S3a | S-2 | Sonnet | L | 1 | todo | | |
+| S3a | S-2 | Sonnet | L | 1 | merged | S-2 1 | done/S3a.md |
 | S3b | S-2 | Ember | L | 1 | todo | | |
 | S3e | S-2 | Ember | M | 1 | todo | | |
 | S3f | S-2 | Ember | M | 1 | todo | | |
-| S4a | S-2 | Ember | L | 1 | todo | | |
+| S4a | S-2 | Ember | L | 1 | merged | S-2 1 | done/S4a.md |
 | S4c | S-2 | Ember | M | 1 | todo | | |
-| S5a | S-2 | Ember | L | 1 | todo | | |
-| S5b | S-2 | Ember | L | 1 | todo | | |
+| S5a | S-2 | Ember | L | 1 | merged | S-2 1 | done/S5a.md |
+| S5b | S-2 | Ember | L | 1 | merged | S-2 1 | done/S5b.md |
 | S3c | S-2 | Ember | M | 2 | todo | | |
 | S3d | S-2 | Ember | L | 2 | todo | | |
 | S4b | S-2 | Ember | L | 2 | todo | | |
