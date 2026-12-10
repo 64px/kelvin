@@ -762,10 +762,13 @@ fn note(message: &str, c: &crate::theme::Colors) -> El {
     row().px(16.0).py(12.0).child(text(message.to_owned()).font(ty::LABEL).color(c.ink_muted))
 }
 
-fn header_of(tab: BottomTab) -> El {
-    match tab {
-        BottomTab::Checks | BottomTab::Autoroute | BottomTab::Search | BottomTab::NetInspector | BottomTab::Console => spacer(),
-    }
+fn header_of(s: &State, tab: BottomTab) -> Option<El> {
+    let count = match tab {
+        BottomTab::Search => s.search_pane.as_ref().map(|pane| pane.rows.len()),
+        BottomTab::NetInspector => s.net_inspector.as_ref().map(|inspector| inspector.rows.len()),
+        BottomTab::Checks | BottomTab::Autoroute | BottomTab::Console => None,
+    };
+    count.map(|count| text(count.to_string()).font(ty::FIGURE).color(s.theme.c.ink_muted))
 }
 
 fn body_of(s: &State, tab: BottomTab) -> El {
@@ -828,7 +831,7 @@ pub fn bottom(s: &State, frame: &Frame) -> Option<El> {
         }
         header = header.child(item);
     }
-    header = header.child(header_of(active)).child(spacer()).child(
+    header = header.children(header_of(s, active)).child(spacer()).child(
         icon_button(c, "bottom-dock-hide".into(), &icons::PANEL_HIDE, space::ICON_BUTTON, false)
             .label("Hide bottom panel")
             .help("Hide bottom panel")

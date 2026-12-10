@@ -4,13 +4,12 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
-use rune::{Cursor, El, GrowthSpec, Key, ScrollSpec, TextEdit, col, edit_access, el, row, spacer, text, text_input};
+use rune::{Cursor, El, GrowthSpec, Key, ScrollSpec, TextEdit, col, edit_access, el, row, text, text_input};
 use serde_json::{Value, json};
 
-use super::chrome::{face, icon_button, panel};
+use super::chrome::{face, panel};
 use crate::theme::Colors;
-use super::keymap::Action;
-use super::{State, icons};
+use super::State;
 use crate::theme::{motion, radius, space, text as ty};
 
 const ROW_H: f32 = space::ROW_H;
@@ -335,26 +334,6 @@ fn line_key(s: &State, position: usize) -> Cow<'_, str> {
     Cow::Owned(format!("net-inspector-row-{position}-{}", s.net_inspector.as_ref().map_or(0, |inspector| inspector.rows.len())))
 }
 
-fn header(s: &State, inspector: &NetInspector) -> El {
-    let c = &s.theme.c;
-    row()
-        .h(space::CONTROL)
-        .pl(12.0)
-        .pr(4.0)
-        .gap(2.0)
-        .items_center()
-        .child(text("Net Inspector").font(ty::LABEL_STRONG).color(c.ink))
-        .child(text(inspector.rows.len().to_string()).font(ty::FIGURE).color(c.ink_muted).ml(6.0))
-        .child(spacer())
-        .child(
-            icon_button(c, "net-inspector-hide".into(), &icons::PANEL_HIDE, space::ROW_H, false)
-                .label("Hide Net Inspector")
-                .help("Hide Net Inspector")
-                .help_keys(s.keymap.caps(Action::ToggleNetInspector))
-                .on_press(|s: &mut State| s.run(Action::ToggleNetInspector)),
-        )
-}
-
 fn chip(key: &'static str, label: &'static str, on: bool, c: &Colors) -> El {
     row().key(key)
         .h(24.0)
@@ -434,7 +413,7 @@ pub fn view(s: &State) -> Option<El> {
             .key("net-inspector")
             .w_full()
             .h_full()
-            .child(face(col(), "net-inspector-face").child(header(s, inspector)).child(options(s, inspector)).child(columns(s, inspector)).child(list).pb(4.0)),
+            .child(face(col().h_full().min_h(0.0), "net-inspector-face").child(options(s, inspector)).child(columns(s, inspector)).child(list).pb(4.0)),
     )
 }
 
