@@ -174,9 +174,7 @@ pub fn start(s: &mut State, diff_pair: bool) {
         return;
     }
     if !matches!(s.tools.active, Some(Active::Route(_))) {
-        if s.tools.active.is_some() {
-            return;
-        }
+        super::end_active(s);
         s.tools.select.cancel();
         s.tools.active = Some(Active::Route(Route::default()));
     }
@@ -193,9 +191,10 @@ pub fn start(s: &mut State, diff_pair: bool) {
 }
 
 pub fn route_selected(s: &mut State, from_end: bool) {
-    if !matches!(s.ui.view, super::super::View::Board) || s.engine.is_none() || s.tools.active.is_some() {
+    if !matches!(s.ui.view, super::super::View::Board) || s.engine.is_none() || s.tools.active.as_ref().is_some_and(|active| super::same_tool(active, "route")) {
         return;
     }
+    super::end_active(s);
     let mut shown = s.shown_selection();
     shown.sort_by_key(|id| s.selection_order.iter().position(|other| other == id).unwrap_or(usize::MAX));
     let items: Vec<String> = shown.iter().map(Kiid::to_string).collect();
@@ -310,9 +309,10 @@ pub fn breakable(s: &State) -> bool {
 
 pub fn break_track(s: &mut State) {
     let Some(point) = s.ui.pointer else { return };
-    if !matches!(s.ui.view, super::super::View::Board) || s.engine.is_none() || s.tools.active.is_some() {
+    if !matches!(s.ui.view, super::super::View::Board) || s.engine.is_none() || s.tools.active.as_ref().is_some_and(|active| super::same_tool(active, "route")) {
         return;
     }
+    super::end_active(s);
     let Some(id) = break_target(s) else { return };
     if track_locked(s, id) {
         super::break_card::ask(s, id, point);
@@ -346,9 +346,10 @@ pub fn break_at(s: &mut State, id: Kiid, point: [f32; 2]) {
 }
 
 pub fn drag(s: &mut State, point: [f32; 2], free_angle: bool) -> bool {
-    if !matches!(s.ui.view, super::super::View::Board) || s.engine.is_none() || s.tools.active.is_some() {
+    if !matches!(s.ui.view, super::super::View::Board) || s.engine.is_none() || s.tools.active.as_ref().is_some_and(|active| super::same_tool(active, "route")) {
         return false;
     }
+    super::end_active(s);
     let hover = s.shown_selection().is_empty();
     if hover {
         super::select::select_point_trimmed(s, point, super::select::Modifiers::default(), super::edit::drag_candidate, super::inline_drag::neighboring_segment);
@@ -501,6 +502,12 @@ pub fn action(s: &mut State, a: Action) -> bool {
         Action::RouteCornerArc45 => ("route.corner_mode", json!({ "mode": "rounded_45" })),
         Action::RouteCornerArc90 => ("route.corner_mode", json!({ "mode": "rounded_90" })),
         Action::RouteUndoSegment => ("route.undo_segment", json!({})),
+        Action::Undo if route(s).is_some_and(|r| r.dragging) => {
+            cancel(s);
+            return true;
+        }
+        Action::Undo if routing => ("route.undo_segment", json!({})),
+        Action::Undo if route(s).is_some() => return true,
         Action::RouteAttemptFinish => ("route.attempt_finish", json!({})),
         Action::RouteContinueFromEnd => ("route.continue_from_end", json!({})),
         Action::RouteFinish => ("route.finish", json!({})),
@@ -659,6 +666,9 @@ fn shown(s: &mut State, name: &str, result: Result<kelvin_engine::core::RouteSte
             if let Some(row) = s.doc.layers.iter().find(|l| l.name == step.layer) {
                 s.doc.active_layer = row.id;
             }
+            if route(s).is_some_and(|r| r.routing) && !step.routing {
+                super::close_cards(s);
+            }
             if let Some(r) = route(s) {
                 r.routing = step.routing;
                 r.placing_via = step.placing_via;
@@ -815,7 +825,11 @@ pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
         Phase::Move => {
             moved(s, [d.x, d.y], mods);
         }
-        Phase::Up if d.cancelled() => {}
+        Phase::Up if d.cancelled() => {
+            if route(s).is_some_and(|r| r.dragging) {
+                cancel(s);
+            }
+        }
         Phase::Up if lent(s) => wait(s, Waiting::Release(*d, mods)),
         Phase::Up if fix_lent(s, [d.x, d.y], mods, d.clicks) => {}
         Phase::Up => {
@@ -824,7 +838,7 @@ pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
             let Some(&(cursor, _)) = r.cursor.as_ref() else { return };
             if r.dragging {
                 if r.moved {
-                    step(s, "route.drag_fix", json!({ "at": at(s, cursor), "commit_anyway": mods.ctrl }));
+                    step(s, "route.drag_fix", drag_fix_args(at(s, cursor), mods));
                 }
             } else if !r.routing {
                 begin(s);
@@ -835,6 +849,10 @@ pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
             }
         }
     }
+}
+
+pub(super) fn drag_fix_args(at: Value, mods: Mods) -> Value {
+    json!({ "at": at, "commit_anyway": mods.cmd })
 }
 
 pub fn cancel(s: &mut State) {

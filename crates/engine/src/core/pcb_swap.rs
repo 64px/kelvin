@@ -41,7 +41,7 @@ pub(super) fn position(design: &Design, id: Kiid) -> Result<V2, CommandError> {
     let items = top_items(design);
     let item = items.get(&id).copied().ok_or(CommandError::UnknownItem(id))?;
     let position = match item {
-        BoardRef::Track(BoardTrack::Track(track)) => track.mid.map(|mid| calc_arc_center(track.start, mid, track.end)),
+        BoardRef::Track(BoardTrack::Track(track)) => Some(track.mid.map_or(track.start, |mid| calc_arc_center(track.start, mid, track.end))),
         BoardRef::Group(group) => group_bbox(design.pcb(), &|id| items.get(&id).copied(), &group.members).map(|bbox| bbox.centre()),
         BoardRef::Generator(_) => None,
         _ => pcb_item::position(item),

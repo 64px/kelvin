@@ -583,7 +583,7 @@ pub(super) fn item_bbox<'a>(board: &'a Board, lookup: &dyn Fn(Kiid) -> Option<Bo
         BoardRef::Zone(zone) => Some(zone_bbox(zone)),
         BoardRef::Point(point) => Some(point_bbox(point)),
         BoardRef::Group(group) => group_bbox(board, lookup, &group.members),
-        BoardRef::Generator(_) => None,
+        BoardRef::Generator(generator) => group_bbox(board, lookup, &generator.members),
     }
 }
 
