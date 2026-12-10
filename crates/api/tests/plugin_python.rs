@@ -220,7 +220,7 @@ fn an_action_that_prints_two_mebibytes_finishes() {
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         handle.join().expect("the watcher ends");
-        drop(sender.send(()));
+        let _ = sender.send(());
     });
     receiver.recv_timeout(std::time::Duration::from_secs(10)).expect("the action finishes within 10 seconds");
     let messages = reported.lock().expect("the lock is free");
@@ -272,7 +272,7 @@ fn a_running_action_can_be_stopped() {
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         handle.join().expect("the watcher ends");
-        drop(sender.send(()));
+        let _ = sender.send(());
     });
     receiver.recv_timeout(std::time::Duration::from_secs(2)).expect("the watcher ends within 2 seconds of the stop");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
