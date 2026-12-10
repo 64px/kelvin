@@ -214,7 +214,9 @@ fn drc_rows(engine: &Engine, refill: bool) -> Result<(Value, Value), String> {
         parity_why = Some("not checked: no schematic beside the board".to_string());
     }
     let (violations, footprint_tests) = input.run(options, None, |_, _, found, run| (found.to_vec(), run));
-    let design = &engine.design().pcb().design;
+    let project = engine.project.as_ref().map(|project| project.file.clone());
+    let settings = kelvin_engine::pcb::design_settings::BoardDesignSettings::load(project.as_ref(), engine.design().pcb());
+    let design = &settings;
     let (mut errors, mut unconnected, mut warnings, mut first) = (0usize, 0usize, 0usize, None::<String>);
     let (mut parity_errors, mut parity_warnings, mut parity_first) = (0usize, 0usize, None::<String>);
     for violation in &violations {
@@ -629,6 +631,16 @@ mod tests {
 	(gr_rect (start 100 100) (end 140 130) (stroke (width 0.1) (type default)) (fill no) (layer "Edge.Cuts") (uuid "11111111-1111-1111-1111-111111111111"))
 	(segment (start 105 110) (end 120 110) (width 0.5) (layer "F.Cu") (net 1) (uuid "22222222-2222-2222-2222-222222222222"))
 	(segment (start 105 110.3) (end 120 110.3) (width 0.5) (layer "F.Cu") (net 2) (uuid "33333333-3333-3333-3333-333333333333"))
+	(footprint "R" (layer "F.Cu") (uuid "44444444-4444-4444-4444-444444444444") (at 105 120)
+		(property "Reference" "R1" (at 0 0 0) (layer "F.SilkS") (uuid "55555555-5555-5555-5555-555555555555") (effects (font (size 1 1))))
+		(property "Value" "10k" (at 0 1 0) (layer "F.Fab") (uuid "66666666-6666-6666-6666-666666666666") (effects (font (size 1 1))))
+		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "A") (uuid "77777777-7777-7777-7777-777777777777"))
+	)
+	(footprint "R" (layer "F.Cu") (uuid "88888888-8888-8888-8888-888888888888") (at 130 120)
+		(property "Reference" "R2" (at 0 0 0) (layer "F.SilkS") (uuid "99999999-9999-9999-9999-999999999999") (effects (font (size 1 1))))
+		(property "Value" "10k" (at 0 1 0) (layer "F.Fab") (uuid "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa") (effects (font (size 1 1))))
+		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "A") (uuid "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"))
+	)
 )
 "#;
 
@@ -651,7 +663,7 @@ mod tests {
         let drc = preflight_row(&reply, "drc");
         assert_eq!(drc["status"], json!("FAIL"), "{reply:#}");
         let detail = drc["detail"].as_str().unwrap_or_default();
-        assert!(detail.contains("errors") && detail.contains("first:"), "{detail}");
+        assert!(detail.contains("errors") && detail.contains("first:") && !detail.contains("0 unconnected"), "{detail}");
         assert!(folder.join("fab").join("bom.csv").is_file(), "{reply:#}");
         assert!(folder.join("fab").join("cpl.csv").is_file(), "{reply:#}");
     }
