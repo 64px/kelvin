@@ -8,7 +8,7 @@ pub mod job_specs;
 pub mod scene_dir;
 mod netlist;
 mod selection_prune;
-mod habits; mod zoom_keys;
+pub(crate) mod habits; mod zoom_keys;
 mod fab_board;
 mod export_3d;
 mod export_studio;
