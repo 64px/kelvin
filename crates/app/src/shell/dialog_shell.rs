@@ -13,6 +13,9 @@ const SIDE: f32 = 32.0;
 const FADE: f32 = 24.0;
 const MAX_EXTRA: usize = 2;
 const WIDE_SHARE: f32 = 0.72;
+const CHAR_W: f32 = 6.5;
+const BUTTON_PAD: f32 = 24.0;
+const WORDS_MIN: f32 = 140.0;
 
 pub enum Width {
     Fixed(f32),
@@ -74,6 +77,11 @@ pub fn fit(window: [f32; 2], width: &Width, header_h: f32, footer_h: f32) -> (f3
     (ideal.clamp(MIN_WIDTH.min(widest), widest), body.max(0.0))
 }
 
+fn crowded<'a>(width: f32, labels: impl IntoIterator<Item = &'a str>) -> bool {
+    let buttons: f32 = labels.into_iter().map(|label| label.chars().count() as f32 * CHAR_W + BUTTON_PAD + space::BUTTON_GAP).sum();
+    width - 2.0 * space::DIALOG_PAD - buttons < WORDS_MIN
+}
+
 pub fn dialog(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Footer) -> El {
     let c = &s.theme.c;
     let (width, mut body_max) = fit(window, &spec.width, space::HEADER_H, space::DIALOG_FOOTER_H);
@@ -102,7 +110,7 @@ pub fn dialog(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Foote
                 .w_full()
                 .child(header(c, spec.title, spec.subject, close))
                 .child(body)
-                .child(foot(s, footer, &mut layer)),
+                .child(foot(s, footer, width, &mut layer)),
         );
     el().key(spec.scrim)
         .transition(motion::at_once())
@@ -137,15 +145,15 @@ fn header(c: &Colors, title: String, subject: Option<String>, close: Option<fn(&
     parts::header_bar(c, col().min_w(0.0).child(name).children(named), button)
 }
 
-fn foot(s: &State, footer: Footer, layer: &mut Vec<El>) -> El {
+fn foot(s: &State, footer: Footer, width: f32, layer: &mut Vec<El>) -> El {
     let c = &s.theme.c;
     let k = &s.theme.kit;
     let bar = row().h(space::DIALOG_FOOTER_H).px(space::DIALOG_PAD).gap(space::BUTTON_GAP).items_center().border_sides([0.5, 0.0, 0.0, 0.0], c.rule);
     let notice = s.ui.toasts.iter().rev().find(|toast| !toast.leaving).map(|toast| format!("{}. {}", toast.title, toast.detail));
-    let line = |words: String, color: Color| text(words.clone()).key("dialog-summary").font(ty::LABEL).color(color).grow(1.0).min_w(0.0).truncate().help_when_truncated(words);
+    let sentence = |words: String, color: Color| text(words.clone()).key("dialog-summary").font(ty::LABEL).color(color).grow(1.0).min_w(0.0).truncate().help_when_truncated(words);
     let (summary, error, extra, cancel, primary) = match footer {
         Footer::Buttons(buttons) => return bar.child(match notice {
-            Some(notice) => line(notice, c.ink).role("status"),
+            Some(notice) => sentence(notice, c.ink).role("status"),
             None => spacer(),
         })
         .children(buttons),
@@ -156,11 +164,16 @@ fn foot(s: &State, footer: Footer, layer: &mut Vec<El>) -> El {
         Primary::Risky { .. } => (summary, c.warning),
         _ => (summary, if error { c.error } else { c.ink }),
     };
-    let bar = bar.child(match notice {
-        Some(notice) => line(notice, c.ink).role("status"),
-        None => line(words.unwrap_or_default(), color),
+    let words = notice.clone().or(words).unwrap_or_default();
+    let color = if notice.is_some() { c.ink } else { color };
+    let fixed = cancel.map(|(label, _)| label).into_iter().chain(match &primary {
+        Primary::Ready { label, .. } | Primary::Risky { label, .. } | Primary::Blocked { label, .. } => Some(label.as_str()),
+        Primary::None => None,
     });
-    let bar = if extra.len() > MAX_EXTRA {
+    let collapse = extra.len() > MAX_EXTRA || extra.len() == MAX_EXTRA && !words.is_empty() && crowded(width, extra.iter().map(|action| action.label.as_str()).chain(fixed));
+    let line = sentence(words, color);
+    let bar = bar.child(if notice.is_some() { line.role("status") } else { line });
+    let bar = if collapse {
         bar.child(more(s, extra, layer))
     } else {
         bar.children(extra.into_iter().map(|action| {
@@ -196,7 +209,7 @@ fn more(s: &State, extra: Vec<Action>, layer: &mut Vec<El>) -> El {
 
 #[cfg(test)]
 mod tests {
-    use super::{Width, fit};
+    use super::{Width, crowded, fit};
 
     #[test]
     fn a_dialog_keeps_its_width_and_the_footer_in_the_window() {
@@ -206,5 +219,11 @@ mod tests {
         assert_eq!(fit([2200.0, 1200.0], &Width::Wide { ideal: 860.0, max: 1400.0 }, 40.0, 56.0), (1400.0, 1079.0));
         assert_eq!(fit([1440.0, 900.0], &Width::Wide { ideal: 860.0, max: 1400.0 }, 40.0, 56.0), (1036.8, 779.0));
         assert_eq!(fit([960.0, 640.0], &Width::Wide { ideal: 860.0, max: 1400.0 }, 40.0, 56.0), (860.0, 519.0));
+    }
+
+    #[test]
+    fn a_footer_collapses_its_extra_buttons_when_they_would_hide_the_reason() {
+        assert!(crowded(600.0, ["Add Search Folder", "Open External File\u{2026}", "Cancel", "Replace Models"]));
+        assert!(!crowded(600.0, ["Load and Test Netlist", "Cancel", "Update PCB"]));
     }
 }

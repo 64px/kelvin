@@ -323,9 +323,21 @@ fn named_dialogs(value: &serde_json::Value) -> usize {
     }
 }
 
+fn has_modal(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Object(map) => map.get("states").and_then(|states| states.as_array()).is_some_and(|states| states.iter().any(|state| state == "modal")) || map.values().any(has_modal),
+        serde_json::Value::Array(items) => items.iter().any(has_modal),
+        _ => false,
+    }
+}
+
+fn stacked_dialogs(tree: &serde_json::Value) -> usize {
+    if has_modal(tree) { named_dialogs(tree) } else { 0 }
+}
+
 fn dialog_count(path: &Path) -> Option<usize> {
     let text = std::fs::read_to_string(path).ok()?;
-    serde_json::from_str(&text).ok().map(|value| named_dialogs(&value))
+    serde_json::from_str(&text).ok().map(|value| stacked_dialogs(&value))
 }
 
 fn parse_two_dialogs(text: &str) -> Result<BTreeSet<String>, String> {
@@ -369,13 +381,15 @@ mod tests {
     }
 
     #[test]
-    fn two_open_dialogs_are_counted_and_the_unnamed_scrim_is_not() {
-        let tree = serde_json::json!({"role": "window", "children": [
-            {"role": "dialog", "children": [{"role": "dialog", "name": "Preferences", "children": [
+    fn a_dialog_over_a_modal_dialog_is_counted_and_floating_cards_are_not() {
+        let stacked = serde_json::json!({"role": "window", "children": [
+            {"role": "dialog", "states": ["modal"], "children": [{"role": "dialog", "name": "Preferences", "children": [
                 {"role": "dialog", "children": [{"role": "alertdialog", "name": "Confirm"}]}
             ]}]}
         ]});
-        assert_eq!(named_dialogs(&tree), 2);
+        assert_eq!(stacked_dialogs(&stacked), 2);
+        let floating = serde_json::json!({"role": "window", "children": [{"role": "dialog", "name": "Proposal"}, {"role": "dialog", "name": "Ask an agent"}]});
+        assert_eq!(stacked_dialogs(&floating), 0);
     }
 
     #[test]

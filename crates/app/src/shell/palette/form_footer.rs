@@ -62,7 +62,7 @@ fn footer_words(s: &State, form: &Form) -> Option<String> {
         Outcome::Preview(_) if form.import.as_ref().is_some_and(|draft| draft.imports_graphics()) => Some(form_import::summary(form)),
         Outcome::Preview(_) if form.creating.is_some() => Some(creating_summary(form)),
         Outcome::Preview(_) if form.dialog.is_some_and(|dialog| dialog.command == "clipboard.paste") => None,
-        Outcome::Preview(_) if form.dialog.is_some_and(|dialog| dialog.selection) && form.ids.len() <= 1 => None,
+        Outcome::Preview(_) if form.dialog.is_some_and(|dialog| dialog.selection || dialog.apply == "OK") && form.ids.len() <= 1 => None,
         Outcome::Preview(diff) => Some(summary(diff, form.changed)),
         Outcome::Ready(words) => Some(words.clone()),
         Outcome::Failed(message) if form.export.is_some() => Some(message.clone()),

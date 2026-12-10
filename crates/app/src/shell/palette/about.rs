@@ -43,7 +43,7 @@ pub fn build_version() -> String {
     format!("Version: {}", kelvin_engine::pcb::export::BUILD_VERSION)
 }
 
-pub fn lib_version() -> String {
+fn lib_version() -> String {
     format!("kelvin-engine {0}, kelvin-render {0}, kelvin-app {0}", env!("CARGO_PKG_VERSION"))
 }
 
@@ -93,7 +93,6 @@ pub fn view(s: &State, about: &About, window: [f32; 2]) -> El {
     let content = col().key("about")
         .w_full()
         .pt(12.0)
-        .child(el().px(space::DIALOG_PAD).pb(8.0).child(text(lib_version()).font(ty::LABEL).color(c.ink_muted).wrap()))
         .child(el().px(space::DIALOG_PAD).pb(8.0).child(tabs))
         .child(body(about.tab, c).mb(12.0));
     let spec = Spec {
