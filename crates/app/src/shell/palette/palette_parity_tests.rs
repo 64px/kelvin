@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use kelvin_engine::action::find_action;
 use rune::TextEdit;
@@ -44,23 +44,26 @@ fn measure_the_palette_and_the_menus_before_the_merge() {
         s.set_view(view);
         let targets = listed(&s);
         let menu_hits: Vec<_> = menubar::groups(&s, "").into_iter().flat_map(|g| g.hits).collect();
-        let menu_targets: BTreeSet<&Target> = menu_hits.iter().map(|h| &h.target).collect();
+        let menu_targets: Vec<&Target> = menu_hits.iter().map(|h| &h.target).collect();
         let both: Vec<&Target> = targets.iter().filter(|t| menu_targets.contains(t)).collect();
         let mut label_pairs = BTreeSet::new();
         for target in &both {
-            let menu_label = menu_hits.iter().find(|h| h.target == *target).map(|h| h.label.clone()).unwrap_or_default();
+            let menu_label = menu_hits.iter().find(|h| h.target == **target).map(|h| h.label.clone()).unwrap_or_default();
             label_pairs.insert(format!("{target:?} menu={menu_label:?}"));
         }
-        let mut counts: BTreeMap<&Target, usize> = BTreeMap::new();
+        let mut counts: Vec<(&Target, usize)> = Vec::new();
         for target in targets.iter().chain(menu_hits.iter().map(|h| &h.target)) {
-            *counts.entry(target).or_default() += 1;
+            match counts.iter_mut().find(|(held, _)| held == &target) {
+                Some((_, n)) => *n += 1,
+                None => counts.push((target, 1)),
+            }
         }
-        let duplicated: Vec<_> = counts.iter().filter(|(_, n)| **n > 1).collect();
+        let duplicated: Vec<_> = counts.iter().filter(|(_, n)| *n > 1).collect();
         let mut stubs = BTreeSet::new();
         let mut out_of_palette = Vec::new();
         for (path, id, label) in menu_entries(&s) {
             match target_of(&s, id) {
-                Some(target @ Target::Menu(_)) | None => {
+                Some(Target::Menu(_)) | None => {
                     stubs.insert(format!("{id} ({path}) -> {:?}", target_of(&s, id)));
                 }
                 Some(target) => {
@@ -83,11 +86,14 @@ fn measure_the_palette_and_the_menus_before_the_merge() {
         for query in ["export", "netlist", "footprints"] {
             s.ui.query = TextEdit::new(query);
             let hits = super::hits(&s);
-            let seen: BTreeMap<&Target, usize> = hits.iter().fold(BTreeMap::new(), |mut seen, hit| {
-                *seen.entry(&hit.target).or_default() += 1;
-                seen
-            });
-            let dups: Vec<String> = seen.iter().filter(|(_, n)| **n > 1).map(|(target, n)| format!("{target:?}x{n}")).collect();
+            let mut seen: Vec<(&Target, usize)> = Vec::new();
+            for hit in &hits {
+                match seen.iter_mut().find(|(held, _)| *held == &hit.target) {
+                    Some((_, n)) => *n += 1,
+                    None => seen.push((&hit.target, 1)),
+                }
+            }
+            let dups: Vec<String> = seen.iter().filter(|(_, n)| *n > 1).map(|(target, n)| format!("{target:?}x{n}")).collect();
             eprintln!("MEASURE query {view:?} {query:?} hits={} dup_targets={dups:?}", hits.len());
         }
         s.ui.query = TextEdit::new("");
@@ -275,7 +281,7 @@ fn the_words_of_a_kicad_user_find_their_command() {
     let mut failures = Vec::new();
     for (view, query, wanted, label) in WORDS.iter().chain(WORDS_MORE.iter()) {
         s.set_view(*view);
-        s.ui.query = TextEdit::new(query);
+        s.ui.query = TextEdit::new(*query);
         let hits = super::hits(&s);
         let at = hits.iter().position(|hit| &hit.target == wanted && hit.label.contains(label));
         if !at.is_some_and(|at| at < 3) {

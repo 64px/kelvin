@@ -47,7 +47,7 @@ const SUGGESTED: [Action; 8] = [
     Action::SwitchKeymap,
 ];
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Target {
     Command(Action),
     Engine(&'static str),
