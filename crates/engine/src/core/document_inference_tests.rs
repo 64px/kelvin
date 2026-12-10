@@ -118,7 +118,7 @@ fn a_command_without_document_runs_on_the_only_schematic() {
     runs_without_document(
         &mut engine,
         "sheet.add_from_file",
-        json!({ "source": "src.kicad_sch", "at": point, "size": [25_400_000, 12_700_000] }),
+        json!({ "source": "src.kicad_sch", "file": "fromfile.kicad_sch", "at": point, "size": [25_400_000, 12_700_000] }),
     );
 
     let (_dir, mut engine) = one_schematic("sheet-save-copy");
