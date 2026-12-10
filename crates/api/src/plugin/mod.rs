@@ -309,7 +309,7 @@ fn report_result(name: &str, result: &python::ProcessResult, report: &dyn Fn(Str
 }
 
 impl PluginManager {
-    fn shutdown_jobs(&self) {
+    pub fn shutdown_jobs(&self) {
         if let Ok(mut shared) = self.state.lock() {
             let pids = shared.shutdown();
             drop(shared);

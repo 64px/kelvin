@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-const JOB_TIME_LIMIT: Duration = Duration::from_secs(15 * 60);
-
 use super::manifest::{ApiPlugin, PluginRuntimeType};
 use super::python::{self, ProcessResult};
+
+const JOB_TIME_LIMIT: Duration = Duration::from_secs(15 * 60);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum JobType {

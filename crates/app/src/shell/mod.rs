@@ -3687,6 +3687,7 @@ fn setup_page(s: &mut State, action: Action, title: &str) {
 
 impl State {
     pub fn switch_project(&mut self, path: Option<PathBuf>) {
+        self.kill_plugin_processes();
         let mut fresh = State::blank();
         workspace::hand_app_to(self, &mut fresh);
         *self = fresh;

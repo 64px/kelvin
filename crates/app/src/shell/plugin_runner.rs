@@ -1,7 +1,7 @@
 // Port of KiCad 10.0.8 pcbnew/python/scripting/pcb_scripting_tool.cpp (SCRIPTING_TOOL::reloadPlugins, the External Plugins menu) and pcbnew/action_plugin.cpp (ACTION_PLUGINS::register_action, GetActionByMenu).
 
 use std::collections::{BTreeMap, HashMap};
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -54,7 +54,7 @@ pub struct Plugins {
     api_actions: BTreeMap<usize, String>,
     icons: Option<Box<HashMap<String, rune::Pixels>>>,
     api_run: Option<Box<ApiRun>>,
-    lingering: Vec<Killer>,
+    pub(crate) lingering: Vec<Killer>,
     #[cfg(test)]
     pub(crate) third_party: Option<PathBuf>,
 }
@@ -254,24 +254,23 @@ fn run_swig(mut spawned: Spawned, sender: Sender<Result<(), String>>, lingering:
         let mut returned = false;
         if let Some(stderr) = stderr {
             let mut reader = BufReader::new(stderr);
-            let mut line = String::new();
+            let mut chunk: Vec<u8> = Vec::new();
             loop {
-                line.clear();
-                match reader.read_line(&mut line) {
+                chunk.clear();
+                match reader.by_ref().take(64 * 1024).read_until(b'\n', &mut chunk) {
                     Ok(0) | Err(_) => break,
                     Ok(_) => {
-                        if !returned && line.trim() == "KELVIN-PLUGIN-RETURNED" {
+                        if !returned && String::from_utf8_lossy(&chunk).trim() == "KELVIN-PLUGIN-RETURNED" {
                             returned = true;
                             let _ = events.send(StderrEvent::Returned);
                             kept.clear();
                             discarded = 0;
                             continue;
                         }
-                        let bytes = line.as_bytes();
                         let room = (MAX_OUTPUT_LEN as usize).saturating_sub(kept.len());
-                        let taken = room.min(bytes.len());
-                        kept.extend_from_slice(&bytes[..taken]);
-                        discarded += (bytes.len() - taken) as u64;
+                        let taken = room.min(chunk.len());
+                        kept.extend_from_slice(&chunk[..taken]);
+                        discarded += (chunk.len() - taken) as u64;
                     }
                 }
             }
@@ -440,7 +439,28 @@ impl State {
     }
 
     pub(crate) fn can_stop_plugin(&self) -> bool {
-        self.plugins.running.is_some() || self.plugins.api_run.is_some() || !self.plugins.lingering.is_empty()
+        self.plugins.running.is_some() || self.plugins.api_run.is_some() || self.plugins.lingering.iter().any(|killer| !killer.exited())
+    }
+
+    pub(crate) fn kill_plugin_processes(&mut self) {
+        if let Some(run) = &self.plugins.api_run {
+            run.handle.kill();
+        }
+        if let Some(run) = &self.plugins.running {
+            if let Some(killer) = &run.killer {
+                killer.kill();
+            }
+        }
+        for killer in self.plugins.lingering.drain(..) {
+            killer.kill();
+        }
+    }
+
+    pub(crate) fn shutdown_plugin_processes(&mut self) {
+        self.kill_plugin_processes();
+        if let Some(manager) = &self.plugins.api {
+            manager.shutdown_jobs();
+        }
     }
 
     pub fn stop_plugin(&mut self) -> bool {
@@ -457,11 +477,15 @@ impl State {
             return true;
         }
         if !self.plugins.lingering.is_empty() {
+            let mut live = false;
             for killer in self.plugins.lingering.drain(..) {
+                live |= !killer.exited();
                 killer.kill();
             }
-            self.toast(REFRESH_TITLE, "Stopped.", false);
-            return true;
+            if live {
+                self.toast(REFRESH_TITLE, "Stopped.", false);
+                return true;
+            }
         }
         false
     }

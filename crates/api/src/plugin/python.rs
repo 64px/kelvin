@@ -105,16 +105,24 @@ pub const PROCESS_NOT_CREATED: &str = "Process could not be created";
 pub struct Killer {
     pid: u32,
     stopped: Arc<AtomicBool>,
+    exited: Arc<AtomicBool>,
 }
 
 impl Killer {
     pub fn kill(&self) {
+        if self.exited() {
+            return;
+        }
         self.stopped.store(true, Ordering::SeqCst);
         kill_tree(self.pid);
     }
 
     pub fn stopped(&self) -> bool {
         self.stopped.load(Ordering::SeqCst)
+    }
+
+    pub fn exited(&self) -> bool {
+        self.exited.load(Ordering::SeqCst)
     }
 }
 
@@ -142,7 +150,7 @@ pub struct Spawned {
 
 impl Spawned {
     pub fn from_child(child: Child) -> Spawned {
-        Spawned { killer: Killer { pid: child.id(), stopped: Arc::new(AtomicBool::new(false)) }, child }
+        Spawned { killer: Killer { pid: child.id(), stopped: Arc::new(AtomicBool::new(false)), exited: Arc::new(AtomicBool::new(false)) }, child }
     }
 
     pub fn killer(&self) -> Killer {
@@ -162,7 +170,9 @@ impl Spawned {
     }
 
     pub fn wait_code(&mut self) -> i32 {
-        self.child.wait().ok().and_then(|status| status.code()).unwrap_or(-1)
+        let code = self.child.wait().ok().and_then(|status| status.code()).unwrap_or(-1);
+        self.killer.exited.store(true, Ordering::SeqCst);
+        code
     }
 
     pub fn finish(self) -> ProcessResult {
@@ -183,19 +193,35 @@ impl Spawned {
             }
         });
         let mut timed_out = false;
+        let mut reaped = false;
         let code = match limit {
-            None => self.child.wait().ok().and_then(|status| status.code()).unwrap_or(-1),
+            None => match self.child.wait() {
+                Ok(status) => {
+                    reaped = true;
+                    status.code().unwrap_or(-1)
+                }
+                Err(_) => -1,
+            },
             Some(limit) => {
                 let deadline = Instant::now() + limit;
                 loop {
                     match self.child.try_wait() {
-                        Ok(Some(status)) => break status.code().unwrap_or(-1),
+                        Ok(Some(status)) => {
+                            reaped = true;
+                            break status.code().unwrap_or(-1);
+                        }
                         Ok(None) => {
                             if Instant::now() >= deadline {
                                 timed_out = true;
                                 self.killer.stopped.store(true, Ordering::SeqCst);
                                 kill_tree(self.killer.pid);
-                                break self.child.wait().ok().and_then(|status| status.code()).unwrap_or(-1);
+                                match self.child.wait() {
+                                    Ok(status) => {
+                                        reaped = true;
+                                        break status.code().unwrap_or(-1);
+                                    }
+                                    Err(_) => break -1,
+                                }
                             }
                             std::thread::sleep(Duration::from_millis(25));
                         }
@@ -204,6 +230,9 @@ impl Spawned {
                 }
             }
         };
+        if reaped {
+            self.killer.exited.store(true, Ordering::SeqCst);
+        }
         let _ = output_reader.join();
         let error = error_reader.join().unwrap_or_default();
         ProcessResult { code, error, stopped: self.killer.stopped(), timed_out }

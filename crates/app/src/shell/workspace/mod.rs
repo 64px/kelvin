@@ -396,6 +396,7 @@ fn ask_next(s: &mut State, quit: Box<dyn FnOnce(&mut State)>) {
 pub fn left(s: &mut State) {
     for tab in &mut s.workspace.tabs {
         let Some(parked) = tab.parked.as_deref_mut() else { continue };
+        parked.shutdown_plugin_processes();
         parked.finish_saving();
         let keep = parked.unsaved_work() && !tab.asked;
         parked.close_autosave(keep);
