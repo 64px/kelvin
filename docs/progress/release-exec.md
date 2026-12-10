@@ -15,6 +15,8 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 
 ## Surprises
 
+- Freerouting 2.6.0 jar at `~/kelvin-build/freerouting/` and `C:/kelvin-build/freerouting/` (sha256 a2929fe3...); it needs Java 25: portable Temurin 25.0.5.1 at `~/kelvin-build/jdk25/Contents/Home/bin/java` and `C:/kelvin-build/jdk25/bin/java` (no system change). Run Freerouting only on the PC, headless: it is a GUI program.
+
 - For the final benchmark campaign (lead A-1): bench-agent reads its arm skills from the build checkout at run time, so run it from a private build, not the shared mac-seat copy; gates cannot run inside mac-seat's copy (no .git), run the built xtask from the worktree.
 
 - **Merge rule since 2026-12-10 00:40:** merge the exact sha a BATCH message names, never the branch tip. The T-C 1 merge took tip 8ef7a8a4b instead of 2d496c1ae, so v02 got T1b, T1c, T3a-c lane merges before their batch build; T-C batch 2 verifies and fixes them (lead T-C, not reverted).
@@ -55,6 +57,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 01:0x | A-2 2 | dcb22b535 | A2a, A3e, gate fix for A2b |
 | 2026-12-10 01:5x | O-L 1 | ab714526a | O1, L1 (README change left out) |
 | 2026-12-10 02:0x | U-1 2 | c1e482fb7 | U0a |
+| 2026-12-10 02:1x | R-2 1 | e764dcc7c | R1-S2a, R1-S2b, R1-S2c, R1-S1d; baseline on bc401fa48 (medium, large, xl still running) |
 
 ## Daily gate passes
 
@@ -214,10 +217,10 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | R1-S10c | R-1 | Ember | M | 11 | todo | | |
 | R1-S11a | R-1 | Ember | M | 12 | todo | | |
 | R1-S11b | R-1 | Ember | L | 13 | todo | | |
-| R1-S2a | R-2 | Sonnet | L | 1 | todo | | |
-| R1-S1d | R-2 | Ember | S | 2 | todo | | |
-| R1-S2b | R-2 | Sonnet | M | 2 | todo | | |
-| R1-S2c | R-2 | Ember | M | 2 | todo | | |
+| R1-S2a | R-2 | Sonnet | L | 1 | merged | R-2 1 | done/R1-S2a.md |
+| R1-S1d | R-2 | Ember | S | 2 | merged | R-2 1 | done/R1-S1d.md |
+| R1-S2b | R-2 | Sonnet | M | 2 | merged | R-2 1 | done/R1-S2b.md |
+| R1-S2c | R-2 | Ember | M | 2 | merged | R-2 1 | done/R1-S2c.md |
 | R1-S2d | R-2 | Ember | M | 3 | todo | | |
 | R1-S1a | R-2 | Sonnet | M | 4 | todo | | |
 | R1-gate | R-2 | Ember | S | 4 | todo | | |
