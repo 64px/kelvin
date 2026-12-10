@@ -37,3 +37,27 @@ FOOTPRINT_DIFF_WIDGET as ported is recorded in docs/parity/02-actions-pcb.md
 the board footprint fades, at 50 both are opaque. UI-b2-93's decision overrides the
 centre (never both at full opacity), so the mapping changes only around the centre;
 the endpoints 0 and 100 are unchanged.
+
+UI-b2-92 (compare-symbol): the compare report now renders as its own panel card
+beside the checks card (inspection() in shell/checks.rs takes the surface panel
+when report.visual is present; view() stacks it under the checks card instead of
+inside it). Verdict line under the panel title from the Summary page
+(Inspection::compare_verdict in shell/checks/inspect.rs): "Identical — 0
+differences" when the summary carries "No relevant differences detected.", else
+the count of differing lines; the Summary page still lists them. Caption under
+the drawing at LABEL size (VisualDiff::caption: library nickname:item). Shown::Both
+with identical verdicts draws the schematic symbol once (refresh_visual_diff).
+Seen: not rendered by this lane (batch-built, EXECUTION section 4); no before
+picture was available to compare against (see step 1 note).
+
+UI-b2-93 (compare-footprint, compare-footprint-blend): one mode state
+(VisualDiff.shown) drives the segmented chips; the blend slider shows only in
+Both and carries a "%" readout (blend_slider in shell/checks.rs), and dragging
+or arrow-keying it sets Both (set_visual_blend), so slider and segmented control
+cannot disagree. forced_transparency dips at the centre ([0,100] at 0, [10,60]
+at 25, [20,20] at 50, [60,10] at 75, [100,0] at 100): never both at full
+opacity. Board and library footprints are tinted toward the theme error and
+accent colours respectively (Paint.tint in crates/render pcb/color.rs, carried
+by ViewOptions.footprint_tints and footprints_preview_tinted), with a Board/
+Library legend in the same colours under the drawing. Seen: not rendered by
+this lane.

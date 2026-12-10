@@ -32,6 +32,7 @@ pub fn paint_item(painter: &mut Painter, item: ItemId) -> (Vec<Prim>, u8) {
     let board = painter.st.board;
     painter.net_color = 0;
     painter.transparency = footprint_index(item).and_then(|f| painter.st.forced_transparency.get(f)).copied().unwrap_or(0);
+    painter.tint = footprint_index(item).and_then(|f| painter.st.footprint_tints.get(f)).copied().unwrap_or(0);
     match item {
         ItemId::Track(i) => match &board.tracks[i] {
             BoardTrack::Track(t) => {

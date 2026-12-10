@@ -153,6 +153,7 @@ pub struct PaintState<'a> {
     pub net_color_index: &'a HashMap<i32, u16>,
     pub selected_footprints: &'a HashSet<Kiid>,
     pub forced_transparency: &'a [u8],
+    pub footprint_tints: &'a [u32],
     pub world_per_pixel: f64,
     pub net_labels: std::sync::Arc<HashSet<Kiid>>,
 }
@@ -193,6 +194,7 @@ pub struct Painter<'a> {
     pub class: ItemClass,
     pub net_color: u16,
     pub transparency: u8,
+    pub tint: u32,
 }
 
 impl<'a> Painter<'a> {
@@ -210,6 +212,7 @@ impl<'a> Painter<'a> {
             class: ItemClass::Other,
             net_color: 0,
             transparency: 0,
+            tint: 0,
         }
     }
 
@@ -225,7 +228,7 @@ impl<'a> Painter<'a> {
 
     pub fn on(&mut self, layer: i32, color_layer: i32, lod: f64) {
         self.gal.layer = layer;
-        self.gal.paint = Paint { layer: color_layer, class: self.class, inactive: false, opaque: false, net_color: if takes_net_color(color_layer) { self.net_color } else { 0 }, transparency: self.transparency };
+        self.gal.paint = Paint { layer: color_layer, class: self.class, inactive: false, opaque: false, net_color: if takes_net_color(color_layer) { self.net_color } else { 0 }, transparency: self.transparency, tint: self.tint };
         self.gal.lod = lod;
         self.gal.fade = 0.0;
     }
