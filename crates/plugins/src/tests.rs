@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::{Invocation, Limits, Mode, Outcome, Permission, Permissions, Plugin, Progress, Runner, Scope, Script, Session, run};
 
-const BOARD: &str = r#"(kicad_pcb
+pub(crate) const BOARD: &str = r#"(kicad_pcb
 	(version 20260206)
 	(generator "pcbnew")
 	(generator_version "10.0")
@@ -36,24 +36,24 @@ const ZONES: &str = r#"(kicad_pcb
 )
 "#;
 
-fn engine(name: &str) -> Engine {
+pub(crate) fn engine(name: &str) -> Engine {
     let file = crate::testing::scratch(name).join("t.kicad_pcb");
     std::fs::write(&file, BOARD).unwrap();
     Engine::open(&file).unwrap()
 }
 
-fn go(engine: &mut Engine, source: &str, mode: Mode) -> Outcome {
+pub(crate) fn go(engine: &mut Engine, source: &str, mode: Mode) -> Outcome {
     run(engine, Script::agent(source), mode)
 }
 
-fn value(outcome: Outcome) -> Value {
+pub(crate) fn value(outcome: Outcome) -> Value {
     match outcome.result {
         Ok(value) => value.unwrap_or(Value::Null),
         Err(failure) => panic!("{failure}"),
     }
 }
 
-fn error(outcome: Outcome) -> String {
+pub(crate) fn error(outcome: Outcome) -> String {
     match outcome.result {
         Ok(value) => panic!("the script succeeded with {value:?}"),
         Err(failure) => failure.to_string(),
