@@ -64,6 +64,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 02:5x | W 1 | 078932b5a | W1A. Orchestrator's review of the renders: a blue rectangle around the traffic lights in every render; the search hint reads Ctrl K in the macOS layout (mockup: Cmd K); the search field's width changes with the project name (cut to "Search or run a com..." on ecc83-pp). Sent to lead W |
 | 2026-12-10 03:2x | S-1 1 | 754a98061 | S1a, S1d (roundtrip: 767 identical, 351 legacy, 1 failure on a 29-byte qa placeholder) |
 | 2026-12-10 03:4x | A-2 3 | 1235f9ca1 | A3f, A3a, attach test fix |
+| 2026-12-10 03:5x | A-1 3 | e8e2e898a | A9c (new merge gate `cargo xtask agent-text`) |
 
 ## Daily gate passes
 
@@ -184,7 +185,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | L2 | O-L | owner | S | 7 | todo | | |
 | A1a | A-1 | Sonnet | L | 1 | merged | A-1 1 | done/A1a.md |
 | A1b | A-1 | Ember | L | 2 | merged | A-1 2 | done/A1b.md |
-| A9c | A-1 | Ember | M | 3 | todo | | |
+| A9c | A-1 | Ember | M | 3 | merged | A-1 3 | done/A9c.md |
 | A9a | A-1 | Ember | M | 9 | todo | | |
 | A9b | A-1 | Ember | M | 10 | todo | | |
 | A9d | A-1 | Ember | M | 10 | todo | | |
