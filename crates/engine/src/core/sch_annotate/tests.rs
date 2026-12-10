@@ -130,3 +130,20 @@ fn symbols_of_a_sheet_added_in_the_same_batch_are_found_and_annotated_without_a_
     assert_eq!(lines, ["Annotated R as R1.", "Annotated R as R2.", "Annotation complete."]);
     assert_eq!(changed, 2);
 }
+
+#[test]
+fn annotate_refuses_a_start_number_out_of_range() {
+    let (_dir, mut engine) = project("start-number-range");
+    engine.apply_batch(&[call("symbol.place", json!({ "document": "p.kicad_sch", "lib_id": "Device:R", "at": [25_400_000, 25_400_000] }))]).unwrap();
+    let depth = engine.undo_depth();
+    for start_number in [2_147_483_647i64, -5, 1_000_000] {
+        let refusal = engine.apply_batch(&[call("schematic.annotate", json!({ "start_number": start_number }))]).unwrap_err();
+        assert!(
+            matches!(refusal.error, crate::core::CommandError::Argument { ref name, .. } if name == "start_number"),
+            "{start_number}: {refusal:?}"
+        );
+        assert_eq!(engine.undo_depth(), depth, "{start_number}");
+    }
+    let lines = messages(&mut engine, "schematic.annotate", json!({ "start_number": 999_999 }));
+    assert_eq!(lines, ["Annotated R as R1000000.", "Annotation complete."]);
+}

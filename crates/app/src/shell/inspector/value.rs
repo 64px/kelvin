@@ -251,6 +251,14 @@ mod tests {
         assert_eq!(parse(&prop(ValueKind::OptDouble, Display::Ratio), "", MM), Ok(Value::OptDouble(None)));
         assert_eq!(parse(&prop(ValueKind::Str, Display::Default), "say \"hi\"", MM), Ok(Value::Str("say {dblquote}hi{dblquote}".into())));
     }),
+            ("plain_integers_refuse_overflow", || {
+        assert_eq!(plain(ValueKind::Int, "4294967297"), Err(NOT_A_VALUE.to_owned()));
+        assert_eq!(plain(ValueKind::OptInt, "4294967297"), Err(NOT_A_VALUE.to_owned()));
+        assert_eq!(plain(ValueKind::Uint, "-1"), Err(NOT_A_VALUE.to_owned()));
+        assert_eq!(plain(ValueKind::Uint, "4294967297"), Err(NOT_A_VALUE.to_owned()));
+        assert_eq!(plain(ValueKind::Int, "2147483647"), Ok(Value::Int(i32::MAX)));
+        assert_eq!(plain(ValueKind::Uint, "4294967295"), Ok(Value::Uint(u32::MAX)));
+    }),
             ("json_is_in_nanometres", || {
         assert_eq!(to_json(&prop(ValueKind::Int, Display::Size), &Value::Int(12_700), SCH_MILS), json!(1_270_000));
         assert_eq!(to_json(&prop(ValueKind::OptInt, Display::Size), &Value::OptInt(None), MM), Json::Null);
