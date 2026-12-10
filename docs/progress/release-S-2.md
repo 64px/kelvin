@@ -118,3 +118,7 @@ S4b (Ember lane, `t3/S4b` from int/S-2): steps 1 to 10 implemented; record in `d
 - ENGE-15 was already refused by `settings_object` before the zone is added; the test pins it.
 - Remaining `as i32` in `crates/engine/src/core` after the sweep, each safe: `args.rs` point casts (parse-checked), generator step and percentage casts (clamped to ±1000 and 0..100 first), range-checked choices in `setup/sch_formatting.rs` and `setup/sch_annotation.rs`, board-rules teardrop casts (clamped; the command path is validated), net and index counts, float angles (the cast saturates, never wraps), and internal report values in `pcb_route_auto.rs` and `stitch_vias.rs`. One more was not safe and is fixed: the drawing-sheet `increment_label` property cast.
 - `zonesAt` documentation lives in `kelvin.d.ts` (consumed by `reference.rs`); that comment now says whole nanometres. The Python worker passes points through unchanged and needed nothing.
+
+## Batch 6
+
+S4b in, with one lead fix (the zero-area sum cannot overflow). All S-2 packages are handed over. Not delivered: DLG-12 (S5b step 5). For the orchestrator: ENGE-12 refusal ruling, footprint silkscreen graphics in the preflight.
