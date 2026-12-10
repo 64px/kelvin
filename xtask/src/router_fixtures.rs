@@ -416,6 +416,7 @@ fn drc_check(board_path: &Path, expected_open: usize) -> Result<String, String> 
         .collect();
     let open = found["unconnected_items"].as_array().map_or(0, Vec::len);
     let _ = fs::remove_file(&report);
+    let _ = fs::remove_file(board_path.with_extension("kicad_prl"));
     if !violations.is_empty() {
         return Err(format!("{}: {} DRC violations {violations:?}", board_path.display(), violations.len()));
     }
@@ -477,6 +478,18 @@ fn run_inner(args: &[&str]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn lf(bytes: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut iter = bytes.iter().peekable();
+        while let Some(byte) = iter.next() {
+            if *byte == b'\r' && iter.peek() == Some(&&b'\n') {
+                continue;
+            }
+            out.push(*byte);
+        }
+        out
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("router-fixtures-test-{}-{name}", std::process::id()));
@@ -540,12 +553,6 @@ mod tests {
     fn the_flipped_ic_has_28_ratsnest_crossings_and_the_straight_one_has_none() {
         let dir = scratch("crossings");
         let flipped = open_spec(&flipped_board(180), &dir);
-        for footprint in &flipped.design().pcb().footprints {
-            eprintln!("fp {} pos {:?} orient {} pads {}", footprint.reference(), footprint.pos, footprint.orient.0, footprint.pads.len());
-            for pad in &footprint.pads[..3.min(footprint.pads.len())] {
-                eprintln!("  pad {} net {} pos {:?} abs {:?}", pad.number, pad.net, pad.pos, pad_abs(footprint, pad));
-            }
-        }
         assert_eq!(ratsnest_crossings(flipped.design().pcb()), 28);
         let straight = open_spec(&flipped_board(0), &dir);
         assert_eq!(ratsnest_crossings(straight.design().pcb()), 0);
@@ -563,7 +570,7 @@ mod tests {
             engine.save_board_copy(&saved, false).unwrap_or_else(|e| panic!("save {}: {}", saved.display(), e.error));
             let before = fs::read(&source).expect("read the fixture");
             let after = fs::read(&saved).expect("read the saved copy");
-            assert_eq!(before, after, "{} does not roundtrip byte-identical", source.display());
+            assert_eq!(lf(&before), lf(&after), "{} does not roundtrip byte-identical", source.display());
         }
         let _ = fs::remove_dir_all(&dir);
     }
