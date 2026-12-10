@@ -12,7 +12,7 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | A2a | lead | 2 | A1a in v02 | merged into v02 (batch 2) | int/A-2, record `done/A2a.md` |
 | A3e | Ember | 2 | A1a in v02 | merged into v02 (batch 2) | `t3/a3e` (`705d3b174`), thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3e-1` |
 | A3a | Ember | 3 | A2a | batch 3 handed over | `t3/a3a`, thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3a-1` |
-| A3d | Ember | 3 | A2a | lane running | `t3/a3d`, thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3d-1` |
+| A3d | Ember | 3 | A2a | cut off before its record; sent back 01:50 | `t3/a3d`, thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3d-1` |
 | A3f | Ember | 3 | A2a | batch 3 handed over | `t3/a3f`, thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3f-1` |
 | A8a | Ember | 3 | A2a | lane running | `t3/a8a`, thread `thread:delegated-task:command%3Amcp%3Accc5b0bc-6bfe-43eb-a92a-2abe63184065%3Adelegate-task%3Aa2-lane-a8a-1` |
 | A3c | Ember | 4 | A2b, A3a | todo | |
