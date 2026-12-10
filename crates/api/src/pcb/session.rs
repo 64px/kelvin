@@ -107,16 +107,17 @@ impl PcbHandler {
         self.session.selection.clone()
     }
 
-    fn selected_items(&self, engine: &Engine, filter: &BTreeSet<KicadT>) -> Vec<prost_types::Any> {
-        let (_, board) = board(engine);
+    fn selected_items(&self, engine: &Engine, filter: &BTreeSet<KicadT>) -> Result<Vec<prost_types::Any>, ApiResponseStatus> {
+        let (_, board) = board(engine)?;
         let ctx = BoardCtx::new(board, self.board_uuid);
-        self.session
+        Ok(self
+            .session
             .selection
             .iter()
             .filter_map(|id| resolve_item(board, self.board_uuid, *id))
             .filter(|item| !matches!(item, ItemRef::Board) && (filter.is_empty() || item.kicad_type().is_some_and(|kind| filter.contains(&kind))))
             .map(|item| item.pack(&ctx))
-            .collect()
+            .collect())
     }
 
     fn selection_document(&self, engine: &Engine, header: Option<&crate::kiapi::common::types::ItemHeader>) -> Result<(), ApiResponseStatus> {
@@ -129,7 +130,7 @@ impl PcbHandler {
     pub(super) fn handle_get_selection(&self, engine: &Engine, request: &cmd::GetSelection) -> Result<cmd::SelectionResponse, ApiResponseStatus> {
         self.selection_document(engine, request.header.as_ref())?;
         let filter: BTreeSet<KicadT> = parse_requested_item_types(&request.types).into_iter().collect();
-        Ok(cmd::SelectionResponse { items: self.selected_items(engine, &filter) })
+        Ok(cmd::SelectionResponse { items: self.selected_items(engine, &filter)? })
     }
 
     pub(super) fn handle_save_selection_to_string(&self, engine: &Engine) -> Result<cmd::SavedSelectionResponse, ApiResponseStatus> {
@@ -149,7 +150,7 @@ impl PcbHandler {
 
     pub(super) fn handle_add_to_selection(&mut self, engine: &Engine, request: &cmd::AddToSelection) -> Result<cmd::SelectionResponse, ApiResponseStatus> {
         self.selection_document(engine, request.header.as_ref())?;
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         for id in &request.items {
             let Some(uuid) = Kiid::parse(&id.value) else { continue };
             let Some(item) = resolve_item(board, self.board_uuid, uuid) else { continue };
@@ -162,39 +163,39 @@ impl PcbHandler {
             }
             self.session.selection.push(uuid);
         }
-        Ok(cmd::SelectionResponse { items: self.selected_items(engine, &BTreeSet::new()) })
+        Ok(cmd::SelectionResponse { items: self.selected_items(engine, &BTreeSet::new())? })
     }
 
     pub(super) fn handle_remove_from_selection(&mut self, engine: &Engine, request: &cmd::RemoveFromSelection) -> Result<cmd::SelectionResponse, ApiResponseStatus> {
         self.selection_document(engine, request.header.as_ref())?;
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         let removed: BTreeSet<Kiid> =
             request.items.iter().filter_map(|id| Kiid::parse(&id.value)).map(|id| resolve_item(board, self.board_uuid, id).map_or(id, |item| selected_id(item, id))).collect();
         self.session.selection.retain(|id| !removed.contains(id));
-        Ok(cmd::SelectionResponse { items: self.selected_items(engine, &BTreeSet::new()) })
+        Ok(cmd::SelectionResponse { items: self.selected_items(engine, &BTreeSet::new())? })
     }
 
-    fn visible_layers(&self, engine: &Engine) -> Lset {
+    fn visible_layers(&self, engine: &Engine) -> Result<Lset, ApiResponseStatus> {
         if let Some(visible) = self.session.visible {
-            return visible;
+            return Ok(visible);
         }
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         let enabled = board.enabled_layers.seq();
         if enabled.iter().any(|layer| !board.layers[layer.0 as usize].visible) {
-            return Lset::of(&enabled.into_iter().filter(|layer| board.layers[layer.0 as usize].visible).collect::<Vec<_>>());
+            return Ok(Lset::of(&enabled.into_iter().filter(|layer| board.layers[layer.0 as usize].visible).collect::<Vec<_>>()));
         }
         let bits = local_board_settings(engine).and_then(|local| parse_hex_bits(&local.visible_layers, 128));
-        Lset(bits.unwrap_or(u128::MAX))
+        Ok(Lset(bits.unwrap_or(u128::MAX)))
     }
 
     pub(super) fn handle_get_visible_layers(&self, engine: &Engine, request: &bc::GetVisibleLayers) -> Result<bc::BoardLayers, ApiResponseStatus> {
         validate_document(engine, request.board.as_ref())?;
-        Ok(bc::BoardLayers { layers: pack_layer_set(self.visible_layers(engine)) })
+        Ok(bc::BoardLayers { layers: pack_layer_set(self.visible_layers(engine)?) })
     }
 
     pub(super) fn handle_set_visible_layers(&mut self, engine: &Engine, request: &bc::SetVisibleLayers) -> Result<(), ApiResponseStatus> {
         validate_document(engine, request.board.as_ref())?;
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         let mut visible = Lset::EMPTY;
         for &value in &request.layers {
             let layer = layer_from_proto(value);
@@ -218,13 +219,13 @@ impl PcbHandler {
         if request.copper_layer_count > 32 {
             return Err(bad_request("copper_layer_count must be below %d".to_string()));
         }
-        let visible = self.visible_layers(engine);
-        let previous = board(engine).1.enabled_layers;
+        let visible = self.visible_layers(engine)?;
+        let previous = board(engine)?.1.enabled_layers;
         let names: Vec<String> = unpack_layer_set(&request.layers).seq().into_iter().map(PcbLayerId::name).collect();
         let call = Call { command: "board.set_enabled_layers".to_string(), args: serde_json::json!({ "layers": names, "copper_layers": request.copper_layer_count }) };
         let applied = engine.apply_batch(&[call]).map_err(|error| bad_request(error.to_string()))?;
         let removed = applied.output.iter().any(|output| output["removed_layers"].as_array().is_some_and(|layers| !layers.is_empty()));
-        let enabled = board(engine).1.enabled_layers;
+        let enabled = board(engine)?.1.enabled_layers;
         let changed = enabled.without(previous).or(previous.without(enabled));
         self.session.visible = Some(visible.or(changed));
         if removed {
@@ -245,7 +246,7 @@ impl PcbHandler {
     pub(super) fn handle_set_active_layer(&mut self, engine: &Engine, request: &bc::SetActiveLayer) -> Result<(), ApiResponseStatus> {
         validate_document(engine, request.board.as_ref())?;
         let layer = layer_from_proto(request.layer);
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         if !board.enabled_layers.contains(layer) {
             return Err(bad_request(format!("Layer {} is not a valid layer for the given board", kicad_layer_name(layer))));
         }

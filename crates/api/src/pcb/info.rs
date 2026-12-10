@@ -142,7 +142,7 @@ fn get_layer_id(board: &Board, name: &str) -> PcbLayerId {
 impl PcbHandler {
     pub(super) fn handle_get_nets(&self, engine: &Engine, request: &bc::GetNets) -> Result<bc::NetsResponse, ApiResponseStatus> {
         validate_document(engine, request.board.as_ref())?;
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         let filter: BTreeSet<String> = request.netclass_filter.iter().cloned().collect();
         let settings = (!filter.is_empty()).then(|| net_settings(engine, board));
         let nets = nets_by_name(board)
@@ -158,7 +158,7 @@ impl PcbHandler {
             return Err(unhandled());
         }
         let types = net_item_types(&request.types)?;
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         let ctx = BoardCtx::new(board, self.board_uuid);
         let codes = request.nets.iter().filter_map(|net| board.nets.iter().position(|name| *name == net.name).map(|code| code as i32));
         let items = net_items(engine, &ctx, board, codes, &types);
@@ -175,7 +175,7 @@ impl PcbHandler {
             return Err(bad_request("none of the requested types are valid for a Board object"));
         }
         let filter: BTreeSet<i32> = parsed.into_iter().filter_map(connectivity_type).collect();
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         let sources: Vec<ConnectedRef> =
             request.items.iter().filter_map(|id| Kiid::parse(&id.value)).filter_map(|uuid| connected_ref_by_uuid(board, uuid)).collect();
         if sources.is_empty() {
@@ -208,7 +208,7 @@ impl PcbHandler {
             return Err(unhandled());
         }
         let types = net_item_types(&request.types)?;
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         let classes: BTreeSet<String> = request.net_classes.iter().cloned().collect();
         let settings = net_settings(engine, board);
         let ctx = BoardCtx::new(board, self.board_uuid);
@@ -226,7 +226,7 @@ impl PcbHandler {
         request: &bc::GetBoardEnabledLayers,
     ) -> Result<bc::BoardEnabledLayersResponse, ApiResponseStatus> {
         validate_document(engine, request.board.as_ref())?;
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         let mut enabled = board.enabled_layers;
         enabled.reset(RESCUE);
         let enabled = enabled.or(Lset::all_cu_mask(board.copper_layer_count));
@@ -235,7 +235,7 @@ impl PcbHandler {
 
     pub(super) fn handle_get_board_origin(&self, engine: &Engine, request: &bc::GetBoardOrigin) -> Result<ct::Vector2, ApiResponseStatus> {
         validate_document(engine, request.board.as_ref())?;
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         let origin = match request.r#type() {
             bc::BoardOriginType::BotGrid => board.design.grid_origin,
             bc::BoardOriginType::BotDrill => board.design.aux_origin,
@@ -246,13 +246,13 @@ impl PcbHandler {
 
     pub(super) fn handle_get_board_layer_name(&self, engine: &Engine, request: &bc::GetBoardLayerName) -> Result<bc::BoardLayerNameResponse, ApiResponseStatus> {
         validate_document(engine, request.board.as_ref())?;
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         Ok(bc::BoardLayerNameResponse { name: board.layer_name(layer_from_proto(request.layer)) })
     }
 
     pub(super) fn handle_get_board_layer_by_name(&self, engine: &Engine, request: &bc::GetBoardLayerByName) -> Result<bc::BoardLayerResponse, ApiResponseStatus> {
         validate_document(engine, request.board.as_ref())?;
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         Ok(bc::BoardLayerResponse { layer: layer_to_proto(get_layer_id(board, &request.name)) })
     }
 }
@@ -260,7 +260,7 @@ impl PcbHandler {
 impl PcbHandler {
     pub(super) fn handle_get_title_block_info(&self, engine: &Engine, request: &cmd::GetTitleBlockInfo) -> Result<ct::TitleBlockInfo, ApiResponseStatus> {
         validate_document(engine, request.document.as_ref())?;
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         let block = &board.title_block;
         let [comment1, comment2, comment3, comment4, comment5, comment6, comment7, comment8, comment9] = block.comments.clone();
         Ok(ct::TitleBlockInfo {
@@ -282,7 +282,7 @@ impl PcbHandler {
 
     pub(super) fn handle_get_variants(&self, engine: &Engine, request: &cmd::GetVariants) -> Result<cmd::VariantsResponse, ApiResponseStatus> {
         validate_document(engine, request.document.as_ref())?;
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         let variants =
             board.variants.iter().map(|variant| ct::DesignVariant { name: variant.name.clone(), description: variant.description.clone() }).collect();
         Ok(cmd::VariantsResponse { document: request.document.clone(), variants })
@@ -318,7 +318,7 @@ impl PcbHandler {
 
     pub(super) fn handle_expand_text_variables(&self, engine: &Engine, request: &cmd::ExpandTextVariables) -> Result<cmd::ExpandTextVariablesResponse, ApiResponseStatus> {
         validate_document(engine, request.document.as_ref())?;
-        let (path, board) = board(engine);
+        let (path, board) = board(engine)?;
         let mut board = board.clone();
         set_project(&mut board, path);
         let vars = board.project.as_ref().map(|project| project.vars.clone()).unwrap_or_default();

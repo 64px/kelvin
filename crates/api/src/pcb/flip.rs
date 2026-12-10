@@ -64,7 +64,7 @@ impl PcbHandler {
         let mut parents: BTreeMap<Kiid, Footprint> = BTreeMap::new();
         let direction_name = if direction == FlipDirection::LeftRight { "left_right" } else { "top_bottom" };
         {
-            let (_, board) = board(engine);
+            let (_, board) = board(engine)?;
             let context = FlipContext::new(board);
             let ctx = BoardCtx::new(board, self.board_uuid);
             for id in &request.items {
@@ -124,7 +124,7 @@ impl PcbHandler {
         }
         flips.extend(parents.into_values().map(BoardItem::Footprint));
         if !flips.is_empty() || !group_calls.is_empty() {
-            let (_, board) = board(engine);
+            let (_, board) = board(engine)?;
             let pending = self.commits.current(client);
             for item in flips {
                 stage_replacement(pending, board, item);

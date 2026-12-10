@@ -26,7 +26,7 @@ use crate::server::{bad_request, status, unhandled};
 fn base_directory(engine: &Engine) -> PathBuf {
     match &engine.project {
         Some(project) => project.path.parent().map(Path::to_path_buf).unwrap_or_default(),
-        None => board(engine).0.parent().map(Path::to_path_buf).unwrap_or_default(),
+        None => board(engine).ok().and_then(|(path, _)| path.parent().map(Path::to_path_buf)).unwrap_or_default(),
     }
 }
 
@@ -45,7 +45,7 @@ pub(super) fn project_texts(engine: &Engine, name: &str, visible_layers: Option<
     }
     let (mut file, source_stem) = match project {
         Some(project) => (project.file.clone(), project.path.file_stem()),
-        None => (ProjectFile::parse("{}").ok()?, board(engine).0.file_stem()),
+        None => (ProjectFile::parse("{}").ok()?, board(engine).ok()?.0.file_stem()),
     };
     file.set("meta.filename", serde_json::json!(format!("{name}.kicad_pro")));
     if project.is_none() {
@@ -56,7 +56,8 @@ pub(super) fn project_texts(engine: &Engine, name: &str, visible_layers: Option<
             file.set(path, value.clone());
         }
     }
-    let legacy = &board(engine).1.legacy;
+    let Some((_, board)) = board(engine).ok() else { return None };
+    let legacy = &board.legacy;
     if !legacy.net_classes.is_empty() {
         apply_loaded_net_settings(&mut file, NetSettings::load(None, legacy).loaded(), -1);
     }
@@ -82,7 +83,7 @@ pub(super) fn project_texts(engine: &Engine, name: &str, visible_layers: Option<
 }
 
 fn write_copy(engine: &Engine, destination: &Path, include_project: bool) -> std::io::Result<()> {
-    let (source, board) = board(engine);
+    let (source, board) = board(engine).map_err(|_| std::io::Error::new(std::io::ErrorKind::NotFound, "the board is not open"))?;
     write_text(destination, write_board(board).as_bytes())?;
     let project_file = destination.with_extension("kicad_pro");
     if include_project
@@ -117,7 +118,7 @@ impl PcbHandler {
         if destination.extension().is_none_or(|extension| extension != "kicad_pcb") {
             return Err(bad_request(format!("save path '{shown}' must have a kicad_pcb extension")));
         }
-        if board(engine).0 == destination {
+        if board(engine)?.0 == destination {
             return engine.save().map(|_| ()).map_err(|error| bad_request(error.to_string()));
         }
         let include_project = request.options.as_ref().is_none_or(|options| options.include_project);
@@ -126,7 +127,7 @@ impl PcbHandler {
 
     pub(super) fn handle_revert_document(&self, engine: &mut Engine, request: &cmd::RevertDocument) -> Result<(), ApiResponseStatus> {
         validate_document(engine, request.document.as_ref())?;
-        let path = board(engine).0.to_path_buf();
+        let path = board(engine)?.0.to_path_buf();
         *engine = Engine::open(&path).map_err(|error| bad_request(error.to_string()))?;
         Ok(())
     }
@@ -167,7 +168,7 @@ impl PcbHandler {
 
     pub(super) fn handle_save_document_to_string(&self, engine: &Engine, request: &cmd::SaveDocumentToString) -> Result<cmd::SavedDocumentResponse, ApiResponseStatus> {
         validate_document(engine, request.document.as_ref())?;
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         Ok(cmd::SavedDocumentResponse { document: request.document.clone(), contents: write_board_for_clipboard(board) })
     }
 
