@@ -491,14 +491,16 @@ pub(super) fn search(tool: &mut RouterTool, request: &Request<'_>, strict: bool,
     let mut reach = REACH;
     let mut outcome = loop {
         let mut outcome = search_at(tool, request, strict, closed, store, (EFFORTS[0], reach), false);
+        let mut spent = false;
         if let Err(blocked) = &outcome {
             if blocked.spent {
+                spent = true;
                 before.add(blocked.work);
                 outcome = search_at(tool, request, strict, closed, store, (EFFORTS[1], reach), true);
             }
         }
         match outcome {
-            Err(blocked) if blocked.window && reach < WIDEST_REACH => {
+            Err(blocked) if blocked.window && !spent && reach < WIDEST_REACH => {
                 before.add(blocked.work);
                 reach *= 2;
             }
