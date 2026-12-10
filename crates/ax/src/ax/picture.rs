@@ -407,6 +407,12 @@ impl BoardDraw {
                             Spots::Ran(report) => (report.clone(), "a new DRC of this frame; violation numbers now follow it".to_owned()),
                             Spots::Numbered(_) | Spots::Empty => continue,
                         };
+                        if let Some(unread) = &report.unread {
+                            if round == 0 {
+                                drawn.push(format!("drc: not checked, {unread}"));
+                            }
+                            continue;
+                        }
                         let shown: Vec<(usize, V2)> = report.spots.iter().enumerate().map(|(k, spot)| (k + 1, spot.at)).filter(|&(_, at)| frame.contains(at)).collect();
                         for &(_, at) in &shown {
                             ring(&mut scene.scene, overlay, &mut added, at, px);

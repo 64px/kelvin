@@ -82,6 +82,10 @@ impl ProgressReporter {
         self.message.lock().expect("the message lock is not poisoned").clone()
     }
 
+    pub fn shows_progress(&self) -> bool {
+        self.num_phases.load(Ordering::Relaxed) > 0
+    }
+
     pub fn cancel(&self) {
         self.cancelled.store(true, Ordering::Relaxed);
     }

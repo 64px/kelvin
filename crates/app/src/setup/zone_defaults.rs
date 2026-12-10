@@ -5,8 +5,8 @@ use rune::{El, col, text};
 use rune_kit::{Checkbox, Kit, Select};
 use serde_json::{Map, Value, json};
 
-use super::fields::{INPUT_W, Length, Number, Ratio, input_enabled, labelled_at, units_label};
-use super::{dialog, toggle_menu};
+use super::fields::{INPUT_W, Length, Number, Ratio, input_enabled, labelled_at, number, ratio, required, units_label};
+use super::{Fault, dialog, toggle_menu};
 use crate::shell::State;
 use crate::theme::text as ty;
 
@@ -75,28 +75,29 @@ impl Zones {
         self.hatched = hatched;
     }
 
-    pub fn put(&self, out: &mut Map<String, Value>, units: EdaUnits) {
-        let length = |length: &Length| json!(length.get(units).unwrap_or(0));
+    pub fn put(&self, out: &mut Map<String, Value>, units: EdaUnits) -> Result<(), (String, String)> {
+        let length = |field: &str, length: &Length| required(length, units, field).map(|value| json!(value));
         out.insert("zone_fill_mode".into(), json!(i64::from(self.hatched)));
         out.insert("zone_corner_smoothing".into(), json!(self.corner));
-        out.insert("zone_corner_radius".into(), length(&self.radius));
-        out.insert("zone_min_clearance".into(), length(&self.clearance));
-        out.insert("zone_min_thickness".into(), length(&self.min_width));
+        out.insert("zone_corner_radius".into(), length("zone_corner_radius", &self.radius)?);
+        out.insert("zone_min_clearance".into(), length("zone_min_clearance", &self.clearance)?);
+        out.insert("zone_min_thickness".into(), length("zone_min_thickness", &self.min_width)?);
         out.insert("zone_pad_connection".into(), json!(CONNECTION_VALUES[self.connection as usize]));
-        out.insert("zone_thermal_relief_gap".into(), length(&self.thermal_gap));
-        out.insert("zone_thermal_relief_spoke_width".into(), length(&self.spoke_width));
-        out.insert("zone_hatch_orientation".into(), json!(self.orientation.get()));
-        out.insert("zone_hatch_thickness".into(), length(&self.hatch_width));
-        out.insert("zone_hatch_gap".into(), length(&self.hatch_gap));
-        out.insert("zone_hatch_smoothing_level".into(), json!(self.smoothing_effort.get() as i64));
-        out.insert("zone_hatch_smoothing_value".into(), json!(self.smoothing_amount.get()));
+        out.insert("zone_thermal_relief_gap".into(), length("zone_thermal_relief_gap", &self.thermal_gap)?);
+        out.insert("zone_thermal_relief_spoke_width".into(), length("zone_thermal_relief_spoke_width", &self.spoke_width)?);
+        out.insert("zone_hatch_orientation".into(), json!(ratio(&self.orientation, "zone_hatch_orientation")?));
+        out.insert("zone_hatch_thickness".into(), length("zone_hatch_thickness", &self.hatch_width)?);
+        out.insert("zone_hatch_gap".into(), length("zone_hatch_gap", &self.hatch_gap)?);
+        out.insert("zone_hatch_smoothing_level".into(), json!(number(&self.smoothing_effort, "zone_hatch_smoothing_level")? as i64));
+        out.insert("zone_hatch_smoothing_value".into(), json!(ratio(&self.smoothing_amount, "zone_hatch_smoothing_value")?));
         out.insert("zone_remove_islands".into(), json!(self.islands));
-        out.insert("zone_min_island_area".into(), json!(self.island_area.get()));
+        out.insert("zone_min_island_area".into(), json!(ratio(&self.island_area, "zone_min_island_area")?));
         out.insert("zone_border_display_style".into(), json!(OUTLINE_VALUES[self.outline as usize]));
-        out.insert("zone_border_hatch_pitch".into(), length(&self.outline_pitch));
+        out.insert("zone_border_hatch_pitch".into(), length("zone_border_hatch_pitch", &self.outline_pitch)?);
+        Ok(())
     }
 
-    pub fn view(&self, s: &State, k: &Kit, units: EdaUnits, layer: &mut Vec<El>) -> El {
+    pub fn view(&self, s: &State, k: &Kit, fault: Option<&Fault>, units: EdaUnits, layer: &mut Vec<El>) -> El {
         let c = &s.theme.c;
         let unit = units_label(units);
         let menu = s.setup.as_ref().and_then(|d| d.menu.clone());
@@ -124,11 +125,13 @@ impl Zones {
         let hatched_on = self.hatched;
         let length = |label: &'static str, key: &'static str, value: &Length, edit: fn(&mut Zones) -> &mut rune::TextEdit| {
             let enabled = hatched_on || !key.starts_with("zone_hatch_");
-            labelled_at(c, label, LABEL_W, input_enabled(k, &value.edit, key.to_owned(), false, INPUT_W, enabled, move |s: &mut State| edit(zones(s))), Some(unit))
+            let invalid = fault.is_some_and(|f| f.field == key);
+            labelled_at(c, label, LABEL_W, input_enabled(k, &value.edit, key.to_owned(), invalid, INPUT_W, enabled, move |s: &mut State| edit(zones(s))), Some(unit))
         };
         let plain = |label: &'static str, key: &'static str, value: &rune::TextEdit, edit: fn(&mut Zones) -> &mut rune::TextEdit, suffix: Option<&'static str>| {
             let enabled = hatched_on || !key.starts_with("zone_hatch_");
-            labelled_at(c, label, LABEL_W, input_enabled(k, value, key.to_owned(), false, INPUT_W, enabled, move |s: &mut State| edit(zones(s))), suffix)
+            let invalid = fault.is_some_and(|f| f.field == key);
+            labelled_at(c, label, LABEL_W, input_enabled(k, value, key.to_owned(), invalid, INPUT_W, enabled, move |s: &mut State| edit(zones(s))), suffix)
         };
         let hatched = Checkbox::new(self.hatched).label("Hatched fill").on_toggle(|s: &mut State| zones(s).hatched = !zones(s).hatched).build(k);
         col()

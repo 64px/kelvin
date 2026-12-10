@@ -27,7 +27,7 @@ const BESIDE_BOARD: i32 = 10_000_000;
 pub(super) const CIRCUIT_COPY: QueryDef = QueryDef {
     name: "circuit.copy",
     effects: &[],
-    scope: ReadScope::Any,
+    scope: ReadScope::Both,
     title: "Copy a circuit with its layout",
     description: "Copies schematic items of one sheet together with the board layout of their symbols, for circuit.paste \
                   in another project. The board part holds the footprints of the copied symbols and each connected \

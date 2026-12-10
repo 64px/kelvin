@@ -263,6 +263,8 @@ impl<S: 'static> Runtime<S> {
         self.titlebar.toggle_maximized |= std::mem::take(&mut tx.toggle_maximized);
         self.titlebar.toggle_full_screen |= std::mem::take(&mut tx.toggle_full_screen);
         if let Some(point) = tx.warp_pointer.take() { self.titlebar.warp_pointer = Some(point); }
+        if let Some(edited) = tx.document_edited.take() { self.titlebar.document_edited = Some(edited); }
+        if let Some(file) = tx.represented_file.take() { self.titlebar.represented_file = Some(file); }
         for ev in std::mem::take(&mut tx.keys) { self.key(ev); }
         self.latch_playground(tx);
         for prefix in std::mem::take(&mut tx.evict_memos) { self.invalidate_memos_by_prefix(&prefix); }

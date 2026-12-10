@@ -267,7 +267,7 @@ impl Host<'_> {
             }
             "summary" => {
                 permissions.require_any_read("kelvin.summary")?;
-                facade::summary(self.engine, parse(op, args)?)
+                facade::summary(self.engine, permissions, parse(op, args)?)
             }
             "find" => {
                 permissions.require(facade::find_needs(&args), "kelvin.find")?;
@@ -275,7 +275,7 @@ impl Host<'_> {
             }
             "item" => {
                 permissions.require_any_read("kelvin.item")?;
-                facade::item(self.engine, parse(op, args)?)
+                facade::item(self.engine, permissions, parse(op, args)?)
             }
             "near" => {
                 permissions.require(Permission::BoardRead, "kelvin.near")?;
@@ -450,12 +450,15 @@ impl Host<'_> {
         let given = if query.args.is_null() { json!({}) } else { query.args };
         let args = self.engine.ax().resolve_query(op.name, &given).map_err(|error| script_failure(error, "kelvin.query"))?;
         no_file_read(&op, &args, op.name)?;
+        for permission in reads::query_needs(self.engine, op.name, &args)? {
+            self.state.permissions.require(permission, op.name)?;
+        }
         let value = self.engine.query(op.name, &args).map_err(|error| {
             let cause = error.to_string();
             let hint = argument_hint(&cause, &args).unwrap_or_else(|| usage_hint(op.name));
             Failure::new("query failed", op.name, cause, hint)
         })?;
-        Ok(kelvin_engine::ax::answer(op.name, &args, value))
+        Ok(kelvin_engine::ax::answer(op.name, &args, reads::within(&self.state.permissions, op.name, value)))
     }
 
     fn apply(&mut self, mut apply: Apply) -> Result<Value, Failure> {
@@ -511,7 +514,12 @@ impl Host<'_> {
             });
             Failure::new("command failed", format!("calls[{}] {}", error.index, error.command), cause, hint)
         })?;
-        if let Err(denied) = crate::sugar::check_nets(self.engine, &apply.calls, &asked_nets, &applied) {
+        let allowed = if apply.preview {
+            self.state.permissions.require_reads(self.engine, "kelvin.apply", &applied.diff)
+        } else {
+            self.state.permissions.require_writes(self.engine, "kelvin.apply", &applied.diff)
+        };
+        if let Err(denied) = allowed.and_then(|()| crate::sugar::check_nets(self.engine, &apply.calls, &asked_nets, &applied)) {
             self.engine.rewind_draft(&mut self.state.draft, mark);
             return Err(denied);
         }
@@ -519,9 +527,6 @@ impl Host<'_> {
         let touched = old.as_ref().and_then(|old| kelvin_engine::ax::touched_box(old, self.engine, &applied.diff));
         if apply.preview {
             self.engine.rewind_draft(&mut self.state.draft, mark);
-        } else if let Err(denied) = self.state.permissions.require_writes(self.engine, "kelvin.apply", &applied.diff) {
-            self.engine.rewind_draft(&mut self.state.draft, mark);
-            return Err(denied);
         }
         if !apply.preview {
             let mut cursor = 0;

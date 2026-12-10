@@ -12,7 +12,7 @@ mod watch;
 
 use std::path::PathBuf;
 
-use kelvin_plugins::{Broken, Mount, Plugin, Registry, Runner};
+use kelvin_plugins::{Broken, Failure, Mount, Plugin, Registry, Runner};
 
 pub use ghost::Change;
 pub(super) use ghost::{Seen, Settled};
@@ -68,9 +68,6 @@ impl Native {
     }
 
     fn adopt(&mut self, found: watch::Found) {
-        for plugin in self.found.iter().filter(|plugin| found.changed.contains(&plugin.manifest.id) || found.removed.contains(&plugin.manifest.id)) {
-            self.runner.python.stop(&plugin.dir);
-        }
         self.found = found.plugins;
         self.broken = found.broken;
         let Some(panel) = &self.panel else { return };
@@ -78,7 +75,11 @@ impl Native {
             return;
         }
         let id = panel.id.clone();
-        let reread = Panel::of(self, &id, self.panel.as_ref());
+        let mut reread = Panel::of(self, &id, self.panel.as_ref());
+        let gone = found.removed.contains(&id) && self.plugin(&id).is_none() && !self.broken.iter().any(|broken| broken.id == id);
+        if gone {
+            reread.said = Some(params::Said::failed(Failure::new("plugin removed", &id, "its folder is gone", "close this panel")));
+        }
         self.panel = Some(reread);
     }
 }

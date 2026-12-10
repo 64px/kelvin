@@ -10,7 +10,7 @@ use serde_json::Value;
 use super::super::engine_away::{Preview, Returned};
 use super::super::{State, tools};
 use super::ghost::{Seen, inspect, result_lines};
-use super::params::Said;
+use super::params::{Consent, Said};
 
 const STEP: Duration = Duration::from_micros(1500);
 const AWAY: Duration = Duration::from_millis(5);
@@ -56,13 +56,18 @@ impl State {
         let invocation = Invocation { params: &params, selection: &selection, callable, mode: Mode::Park, limits: None, external };
         match self.native.runner.start(engine, &plugin, invocation) {
             Ok(mut session) => {
+                if let Some(panel) = self.native.panel.as_mut() {
+                    panel.started = true;
+                }
                 session.started_by_user();
                 let name = plugin.manifest.name.clone();
                 self.run_session(session, Origin::User { id: plugin.manifest.id.clone() }, name.clone(), name);
             }
             Err(failure) => {
+                let consent = (failure.error == "plugin not trusted").then(|| Consent::of(&plugin)).flatten();
                 if let Some(panel) = self.native.panel.as_mut() {
-                    panel.said = Some(Said::failed(failure));
+                    panel.said = consent.is_none().then(|| Said::failed(failure));
+                    panel.consent = consent;
                 }
             }
         }

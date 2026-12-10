@@ -568,7 +568,7 @@ fn marquee(s: &State, rect: [f32; 4]) -> El {
 pub use tools::{cursor_overlay, grid_overlay, snap};
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
-    cx.help_look(super::tooltip(&s.theme));
+    cx.help_look(crate::theme::help_look(&s.theme));
     let window_h = cx.layout_size("shell").map_or(900.0, |[_, h]| h);
     let e = space::EDGE;
     let bottom = space::STATUS_H + e;

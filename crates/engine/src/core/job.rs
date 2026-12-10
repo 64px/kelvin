@@ -1,31 +1,182 @@
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, Weak};
+use std::time::{Duration, Instant};
 
-#[derive(Debug, Default)]
+use crate::progress_reporter::ProgressReporter;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Stop {
+    Run,
+    Finish,
+    Discard,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    Reading,
+    Routing,
+    Checking,
+    RoutingAgain,
+    Tuning,
+    Finishing,
+}
+
+impl Phase {
+    const ALL: [Phase; 6] = [Phase::Reading, Phase::Routing, Phase::Checking, Phase::RoutingAgain, Phase::Tuning, Phase::Finishing];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Phase::Reading => "reading",
+            Phase::Routing => "routing",
+            Phase::Checking => "checking",
+            Phase::RoutingAgain => "routing_again",
+            Phase::Tuning => "tuning",
+            Phase::Finishing => "finishing",
+        }
+    }
+
+    pub fn counts_connections(self) -> bool {
+        matches!(self, Phase::Routing | Phase::RoutingAgain)
+    }
+}
+
+const RUNNING: u8 = 0;
+const STOPPED_BY_USER: u8 = 1;
+const STOPPED_BY_TIME: u8 = 2;
+
+#[derive(Debug)]
 pub struct Job {
-    cancelled: AtomicBool,
+    stop: AtomicU8,
+    cause: AtomicU8,
     done: AtomicUsize,
     total: AtomicUsize,
+    phase: AtomicU8,
+    created: Instant,
+    deadline: Option<Instant>,
+    history: Mutex<Vec<(Phase, Duration)>>,
+    reporters: Mutex<Vec<Weak<ProgressReporter>>>,
+}
+
+impl Default for Job {
+    fn default() -> Job {
+        Job::new(None)
+    }
 }
 
 impl Job {
+    pub fn with_limit(limit: Duration) -> Job {
+        Job::new(Some(limit))
+    }
+
+    fn new(limit: Option<Duration>) -> Job {
+        let created = Instant::now();
+        Job {
+            stop: AtomicU8::new(Stop::Run as u8),
+            cause: AtomicU8::new(RUNNING),
+            done: AtomicUsize::new(0),
+            total: AtomicUsize::new(0),
+            phase: AtomicU8::new(Phase::Reading as u8),
+            created,
+            deadline: limit.map(|limit| created + limit),
+            history: Mutex::new(Vec::new()),
+            reporters: Mutex::new(Vec::new()),
+        }
+    }
+
     pub fn cancel(&self) {
-        self.cancelled.store(true, Ordering::Relaxed);
+        self.stop.fetch_max(Stop::Finish as u8, Ordering::Relaxed);
+        let _ = self.cause.compare_exchange(RUNNING, STOPPED_BY_USER, Ordering::Relaxed, Ordering::Relaxed);
+    }
+
+    pub fn discard(&self) {
+        self.stop.store(Stop::Discard as u8, Ordering::Relaxed);
+        let _ = self.cause.compare_exchange(RUNNING, STOPPED_BY_USER, Ordering::Relaxed, Ordering::Relaxed);
+        let reporters = self.reporters.lock().expect("the reporter lock is not poisoned");
+        for reporter in reporters.iter().filter_map(Weak::upgrade) {
+            reporter.cancel();
+        }
+    }
+
+    pub fn stop(&self) -> Stop {
+        match self.stop.load(Ordering::Relaxed) {
+            0 => Stop::Run,
+            1 => Stop::Finish,
+            _ => Stop::Discard,
+        }
     }
 
     pub fn cancelled(&self) -> bool {
-        self.cancelled.load(Ordering::Relaxed)
+        if self.deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            let _ = self.cause.compare_exchange(RUNNING, STOPPED_BY_TIME, Ordering::Relaxed, Ordering::Relaxed);
+            return true;
+        }
+        self.stop() != Stop::Run
+    }
+
+    pub fn discarded(&self) -> bool {
+        self.stop() == Stop::Discard
+    }
+
+    pub fn stopped_because(&self) -> Option<&'static str> {
+        match (self.stop(), self.cause.load(Ordering::Relaxed)) {
+            (Stop::Discard, _) => Some("discarded"),
+            (_, STOPPED_BY_TIME) => Some("time_limit"),
+            (_, STOPPED_BY_USER) => Some("stopped"),
+            _ => None,
+        }
     }
 
     pub fn progress(&self) -> (usize, usize) {
         (self.done.load(Ordering::Relaxed), self.total.load(Ordering::Relaxed))
     }
 
-    pub fn begin(&self, total: usize) {
+    pub fn begin_phase(&self, phase: Phase, total: usize) {
+        self.set_phase(phase);
         self.done.store(0, Ordering::Relaxed);
         self.total.store(total, Ordering::Relaxed);
     }
 
     pub fn step(&self) {
         self.done.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn set_phase(&self, phase: Phase) {
+        self.phase.store(phase as u8, Ordering::Relaxed);
+        self.history.lock().expect("the history lock is not poisoned").push((phase, self.created.elapsed()));
+    }
+
+    pub fn phase(&self) -> Phase {
+        Phase::ALL[usize::from(self.phase.load(Ordering::Relaxed))]
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self.phase() {
+            Phase::Reading => "Reading the board",
+            Phase::Routing => "Routing",
+            Phase::Checking if self.stop() != Stop::Run => "Checking what is routed so far",
+            Phase::Checking => "Checking the result",
+            Phase::RoutingAgain => "Routing again",
+            Phase::Tuning => "Tuning lengths",
+            Phase::Finishing => "Finishing",
+        }
+    }
+
+    pub fn history(&self) -> Vec<(Phase, Duration)> {
+        self.history.lock().expect("the history lock is not poisoned").clone()
+    }
+
+    pub fn elapsed(&self) -> Duration {
+        self.created.elapsed()
+    }
+
+    pub fn reporter(&self) -> Arc<ProgressReporter> {
+        let reporter = Arc::new(ProgressReporter::default());
+        let mut reporters = self.reporters.lock().expect("the reporter lock is not poisoned");
+        reporters.retain(|known| known.strong_count() > 0);
+        reporters.push(Arc::downgrade(&reporter));
+        if self.discarded() {
+            reporter.cancel();
+        }
+        reporter
     }
 }

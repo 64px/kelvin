@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 common/confirm.cpp and common/kidialog.cpp.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use kelvin_engine::library::pattern::PatternMatch;
 use kelvin_engine::sch::lib_symbol::str_num_cmp_ignore_case;
@@ -111,6 +111,7 @@ pub struct Dialog {
 #[derive(Default)]
 pub struct Confirm {
     open: Option<Box<Dialog>>,
+    queue: VecDeque<Box<Dialog>>,
     do_not_show_again: HashMap<(String, u32), Reply>,
     apply_to_all: bool,
     last_unsaved_changes: Option<Reply>,
@@ -118,7 +119,7 @@ pub struct Confirm {
 
 impl Confirm {
     pub fn is_open(&self) -> bool {
-        self.open.is_some()
+        self.open.is_some() || !self.queue.is_empty()
     }
 
     pub fn clear_do_not_show_again_dialogs(&mut self) {
@@ -249,6 +250,10 @@ pub fn show(s: &mut State, dialog: Dialog) {
         (dialog.then)(s, Answer { reply, checked: false, choice: None, marked: Vec::new(), text: None, enabled: None });
         return;
     }
+    if s.confirm.open.is_some() {
+        s.confirm.queue.push_back(Box::new(dialog));
+        return;
+    }
     s.confirm.open = Some(Box::new(dialog));
 }
 
@@ -282,6 +287,9 @@ pub(crate) fn answer(s: &mut State, reply: Reply) {
     let text = dialog.entry.map(|entry| entry.edit.text.clone()).filter(|_| reply == Reply::Ok);
     let enabled = dialog.reorder.map(|lists| lists.enabled).filter(|_| reply == Reply::Ok);
     (dialog.then)(s, Answer { reply, checked, choice, marked, text, enabled });
+    if s.confirm.open.is_none() {
+        s.confirm.open = s.confirm.queue.pop_front();
+    }
 }
 
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {

@@ -26,6 +26,10 @@ pub(super) struct Titlebar {
     pub(super) toggle_full_screen: bool,
     /// `Tx::warp_pointer`, for the shell.
     pub(super) warp_pointer: Option<[f32; 2]>,
+    /// `Tx::set_document_edited`, for the shell.
+    pub(super) document_edited: Option<bool>,
+    /// `Tx::set_represented_file`, for the shell.
+    pub(super) represented_file: Option<Option<std::path::PathBuf>>,
     /// `Cx::set_titlebar` and `Cx::titlebar_height`, as the last view set them, and whether the
     /// shell has yet to see them.
     set: crate::titlebar::TitlebarSet,
@@ -265,6 +269,18 @@ impl<S: 'static> Runtime<S> {
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) fn take_toggle_full_screen(&mut self) -> bool {
         std::mem::take(&mut self.titlebar.toggle_full_screen)
+    }
+
+    /// Takes a `Tx::set_document_edited`, for the shell to carry out.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub(crate) fn take_document_edited(&mut self) -> Option<bool> {
+        self.titlebar.document_edited.take()
+    }
+
+    /// Takes a `Tx::set_represented_file`, for the shell to carry out.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub(crate) fn take_represented_file(&mut self) -> Option<Option<std::path::PathBuf>> {
+        self.titlebar.represented_file.take()
     }
 
     /// The window menu a secondary click on a drag region or an unclaimed Alt+Space asked for,

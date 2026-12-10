@@ -13,6 +13,9 @@ use crate::sch::variants::SchematicVariants;
 
 use crate::pcb::footprint::Footprint;
 
+mod range;
+pub(super) use range::{Extremes, board_item_extremes, check_extremes};
+
 use super::design::{BoardOrigin, BoardSettings, Design, DocId, DsState, Held, Item, LibraryFootprint, LibraryTarget, Slot, ScreenSettings};
 use super::pcb_item::{BoardItem, BoardRef};
 use crate::pcb::item::Drawing;
