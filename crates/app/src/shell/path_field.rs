@@ -62,13 +62,14 @@ pub fn path_field(c: &Colors, key: &str, input: El, value: &str, kind: PathKind,
     let button = icon_button(c, format!("{key}-browse"), &glyphs::FOLDER_OPEN, space::ICON_BUTTON, false)
         .help("Browse\u{2026}")
         .on_press_tx(browse);
-    let line = row().gap(space::BUTTON_GAP).items_center().child(boxed.grow(1.0).min_w(0.0)).child(button);
+    let line = row().w_full().gap(space::BUTTON_GAP).items_center().child(boxed.grow(1.0).min_w(0.0)).child(button);
     match message(value, &kind) {
         Some(words) => col()
             .key(format!("{key}-field"))
+            .w_full()
             .gap(step::S1H)
             .child(line)
             .child(text(words).key(format!("{key}-message")).font(ty::LABEL).color(c.warning).wrap()),
-        None => col().key(format!("{key}-field")).child(line),
+        None => col().key(format!("{key}-field")).w_full().child(line),
     }
 }
