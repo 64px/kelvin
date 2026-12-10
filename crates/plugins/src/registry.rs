@@ -72,7 +72,7 @@ impl Plugin {
     pub fn load(dir: &Path, scope: Scope) -> Result<Plugin, Failure> {
         let stamp = Stamp::of(dir);
         let read = |name: &str| {
-            std::fs::read_to_string(dir.join(name)).map_err(|error| Failure::new("cannot read the plugin", dir.join(name).display().to_string(), error.to_string(), ""))
+            std::fs::read_to_string(dir.join(name)).map_err(|error| Failure::new("cannot read the plugin", dir.join(name).display().to_string(), error.to_string(), "the plugin folder holds kelvin-plugin.toml beside its script; check the folder"))
         };
         let manifest = Manifest::parse(&read(FILE_NAME)?)?;
         let resolved = |path: &Path| std::fs::canonicalize(path).ok();

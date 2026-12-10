@@ -117,7 +117,21 @@ pub fn params(engine: &Engine, manifest: &Manifest, given: &Map<String, Value>, 
         let selection_default = (param.kind == ParamKind::Ref).then(|| json!(SELECTION));
         let value = given.get(&param.name).filter(|value| !value.is_null()).or(param.default.as_ref()).or(selection_default.as_ref());
         let Some(value) = value else {
-            return Err(Failure::new("missing parameter", param.name.clone(), format!("it is a {} without a default", param.kind.name()), ""));
+            let filled = match param.kind {
+                ParamKind::Net => "\"GND\"".to_string(),
+                ParamKind::Layer => "\"F.Cu\"".to_string(),
+                ParamKind::LengthMm => "1.5".to_string(),
+                ParamKind::Int => "1".to_string(),
+                ParamKind::Bool => "true".to_string(),
+                ParamKind::Choice => param.choices.first().map_or_else(|| "\"a\"".to_string(), |choice| format!("{choice:?}")),
+                ParamKind::String => "\"text\"".to_string(),
+                ParamKind::Ref => "\"R1\"".to_string(),
+                ParamKind::File => "\"file.txt\"".to_string(),
+            };
+            return Err(match param.choices.is_empty() {
+                true => Failure::example("missing parameter", param.name.clone(), format!("it is a {} without a default", param.kind.name()), format!("pass `{}` (a {}) in the plugin params", param.name, param.kind.name()), format!("{{{}: {filled}}}", param.name)),
+                false => Failure::choices("missing parameter", param.name.clone(), format!("it is a {} without a default", param.kind.name()), format!("pass `{}` (a {}) in the plugin params", param.name, param.kind.name()), &param.choices),
+            });
         };
         let mut value = param.coerce(value)?;
         if let Some(name) = value.as_str() {
@@ -160,7 +174,7 @@ impl Runner {
 
     pub fn start_preview(&mut self, engine: &mut Engine, plugin: &Plugin, given: &Map<String, Value>, selection: &[String]) -> Result<Session, Failure> {
         trust::check(plugin)?;
-        let source = plugin.preview.clone().ok_or_else(|| Failure::new("no preview", plugin.manifest.id.clone(), "this plugin has no preview script", ""))?;
+        let source = plugin.preview.clone().ok_or_else(|| Failure::new("no preview", plugin.manifest.id.clone(), "this plugin has no preview script", "give the plugin a preview script, or run it without preview"))?;
         let invocation = Invocation { params: given, selection, callable: Vec::new(), mode: Mode::Preview, limits: None, external: false };
         let mut script = script(engine, plugin, invocation)?;
         script.source = source;
