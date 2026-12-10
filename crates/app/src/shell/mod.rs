@@ -1069,6 +1069,11 @@ impl State {
         self.start_first_save_backup();
         workspace::sync::baseline(self);
         self.checks = self.checks.cleared();
+        match self.ui.view {
+            View::Board => self.show_checker(checks::Checker::Design),
+            View::Schematic => self.show_checker(checks::Checker::Electrical),
+            _ => {}
+        }
         self.ui.selected_violation = None;
         self.doc.violations.clear();
         kelvin_engine::trace::mark("install: done");

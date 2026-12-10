@@ -40,7 +40,7 @@ use crate::theme::motion;
 const HEADLESS_WAIT: f64 = 0.25;
 pub(super) const PROGRESS_REPAINT: Duration = Duration::from_millis(100);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Checker {
     Electrical,
     Design,
