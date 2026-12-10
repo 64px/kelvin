@@ -40,6 +40,7 @@ pub struct Spec {
 pub enum Body {
     Scroll(El),
     Fill(El),
+    Pinned(El, El),
 }
 
 pub type Press = Rc<dyn Fn(&mut State, &mut Tx)>;
@@ -94,6 +95,7 @@ pub fn dialog(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Foote
     let body = match body {
         Body::Scroll(content) => col().key("dialog-body").w_full().max_h(body_max).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(FADE).child(content),
         Body::Fill(content) => col().key("dialog-body").w_full().h(spec.height_hint.map_or(body_max, |hint| hint.min(body_max))).child(content),
+        Body::Pinned(content, below) => col().key("dialog-body").w_full().max_h(body_max).child(col().w_full().min_h(0.0).shrink().scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(FADE).child(content)).child(below),
     };
     let sheet = col()
         .key(spec.key)

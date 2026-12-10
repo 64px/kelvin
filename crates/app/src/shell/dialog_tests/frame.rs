@@ -52,3 +52,13 @@ fn a_notice_raised_while_a_dialog_is_open_is_shown_inside_the_dialog() {
     let dialog = dialog_node(&tree, "Cleanup Graphics").expect("the dialog is in the tree");
     assert!(dialog.to_string().contains("Python interpreter not changed. The file is not a program."));
 }
+
+#[test]
+fn a_preview_of_a_cleanup_does_not_say_that_nothing_changed() {
+    let mut s = board();
+    s.engine_call(kelvin_engine::core::Call { command: "board.add_track".into(), args: serde_json::json!({ "layer": "F.Cu", "start": [100_000_000, 90_000_000], "end": [105_000_000, 90_000_000], "width": 250_000 }) });
+    crate::dialogs::open(&mut s, &crate::dialogs::pcb::CLEANUP_TRACKS_AND_VIAS);
+    (crate::dialogs::pcb::CLEANUP_TRACKS_AND_VIAS.buttons[0].press)(&mut s);
+    assert!(s.palette.form.as_ref().is_some_and(|form| !form.messages.is_empty()), "the preview lists changes");
+    assert!(s.ui.toasts.iter().all(|toast| toast.detail != super::super::words::NOTHING_CHANGED), "a preview that lists changes does not say that nothing changed");
+}

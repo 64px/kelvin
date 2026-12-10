@@ -3,6 +3,7 @@ use rune::{Color, Cursor, El, col, el, row, spacer, text};
 use kelvin_engine::core::Diff;
 
 use super::form::Form;
+use crate::shell::dialog_shell::Body;
 use crate::shell::{State, parts};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
@@ -139,7 +140,14 @@ fn table_panel(table: &Table, c: &Colors) -> El {
         .children(table.rows.iter().enumerate().map(|(at, row)| cells([&row[0], &row[1], &row[2], &row[3]], false).key(format!("details-table-row-{at}"))))
 }
 
-pub(super) fn report_panel(form: &Form, c: &Colors) -> Option<El> {
+pub(super) fn with_report(form: &Form, content: El, c: &Colors) -> Body {
+    match report_panel(form, c) {
+        Some(report) if form.details.is_none() => Body::Pinned(content, report),
+        report => Body::Scroll(content.children(report)),
+    }
+}
+
+fn report_panel(form: &Form, c: &Colors) -> Option<El> {
     if let Some(details) = form.details.as_deref() {
         return Some(details_panel(details, c));
     }
