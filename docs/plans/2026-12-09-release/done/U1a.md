@@ -1,0 +1,12 @@
+# U1a One dialog shell
+Lane: U-1 lead (Sonnet 5.5), no child lane   Branch: t3/U1a   Commits: 864dbb17e..HEAD
+Steps done: 0 (without `parts::section`), 1 to 13
+Steps not done: `parts::section`: no dialog or inspector part has a section component to share, and the one heading line in `dialog_fields` has one user
+Anchors that had moved or were gone: none
+Component API: `shell::dialog_shell::{dialog, Spec, Width, Body, Footer, Action, Primary}`; rows `shell::parts::{header_bar, field_row}`. U1b and U1c call `dialog()` and lower `HAND_BUILT_DIALOG_FRAMES` in `xtask/src/theme_scan.rs` (43 now).
+Ran (PC seats): `cargo test -p kelvin-app` (whole target); `cargo xtask scenes` (full sweep, 1224 renders, then the changed scenes again); theme-check, kicad-cli-check, comments, dead-pub, dup-fn, swallow, file-size, test-bar, agent-text: 0 problems; `cargo test -p xtask -- scenes:: theme_scan` 4 passed
+Tests added: `fit` and `crowded` (sizes by hand), `primary_of` as a table over real dialogs, the C1 subject line, a notice inside an open dialog, the future-tense summary, the one-dialog count. Each was seen to fail with its behaviour broken, except `crowded`.
+Scenes opened and judged: board-footprint-properties (1440x900, 960x640, dark), footprint-properties, reannotate, update-footprints, change-symbols, migrate-3d-models, plot-board, plot-board-drc, produce-pcb, confirm-unsaved, confirm-text-entry, hotkeys, hotkeys-capture, about-version, import-netlist, edit-text-graphics, pad-properties, zone-properties, palette-form-error, cancel-open, welcome-first-run, workspace-circuit
+Decisions: 1) A primary labelled OK stays live when the dry run finds nothing, as KiCad's OK closes an unchanged dialog; "Nothing would change." blocks action buttons only. 2) The one-dialog rule counts named dialogs only while a modal layer is open, so the agent bar beside a proposal card does not count. `scene-two-dialogs.txt` lists 5 scenes for U1d. 3) A notice raised while a dialog is open replaces the footer summary for its 4 seconds. 4) A footer with a reason and two long extra buttons moves them under More. 5) "Plot Anyway" for known DRC violations, the mask warning or unsaved changes.
+Seen and not fixed: produce-pcb shows the raw format strings "from %s" and "Details: %s"; plot-board-drc and workspace-circuit fail the determinism probe on some runs (the "Completed in 0.96 s" line of the checks panel is the differing patch of plot-board-drc); the PC's KiCad has no demos folder, so no scene shows the demo cards of the first run
+Lead's verdict: accepted
