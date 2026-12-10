@@ -912,7 +912,7 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 - Why: a crashed script locks its name out of the API for the life of the process, and one script can commit another script's staged items with its own message. Both lose or corrupt the user's work silently.
 - Test: `a_commit_dies_with_its_connection` and `two_connections_with_one_name_do_not_share_a_commit` (`crates/api/src/tests.rs`).
 - Outputs: no file or number differs because a commit that is ended by the same connection behaves as before. Only what happens after a disconnect or with a name clash on two connections differs.
-- Decided: 2026-12-09, lane S-2 proposed (package S3b step 1); the orchestrator confirms.
+- Decided: 2026-12-10, the orchestrator (rule 37): approved, as proposed by lane S-2 (package S3b step 1).
 
 ### IPC API messages over 256 MiB are answered, and the connection is closed
 
@@ -924,7 +924,7 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 - Why: Kelvin cannot copy the unlimited allocation either: a head that claims a huge length must not allocate it before anything arrives. And a listener thread that ends on one bad message leaves the user without the API and without a word.
 - Test: `an_oversize_request_gets_an_error_response` (`crates/api/src/nng.rs`) and `a_request_above_1_mib_is_served` (`crates/api/src/tests.rs`).
 - Outputs: every message at or under the cap is served as in KiCad. Above the cap KiCad gives no answer and stops listening; Kelvin answers once and closes one connection.
-- Decided: 2026-12-09, lane S-2 proposed (package S3b step 2); the orchestrator confirms. The cap value and the answer together are the proposal; until ruled, the cap replaces the previous 1 MiB, which was also not KiCad's value.
+- Decided: 2026-12-10, the orchestrator (rule 37): approved, the 256 MiB cap and the one answer before the close, as proposed by lane S-2 (package S3b step 2).
 
 ## Lane window (0.2.0 release, W1B): keys macOS keeps for itself
 
