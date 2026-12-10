@@ -388,7 +388,7 @@ pub fn view(s: &State) -> Option<El> {
         .caret(c.accent, c.accent_wash)
         .on_edit(edit_access(|s: &mut State| &mut s.design_blocks.as_mut().expect("the panel is open while its input shows").filter));
     Some(
-        panel(c)
+        super::chrome::panel(c)
             .key("design-blocks")
             .w_full()
             .child(face(col(), "design-blocks-face").child(header).child(col().px(8.0).pb(4.0).child(row().h(space::CONTROL - 8.0).px(8.0).items_center().radius(radius::ROW).fill(c.well).child(filter.grow(1.0)))).child(tree(s, panel)).children(detail(s, panel)).child(actions(s, panel))),

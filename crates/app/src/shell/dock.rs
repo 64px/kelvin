@@ -755,8 +755,8 @@ fn inspector_body(s: &State) -> El {
     }
 }
 
-fn note(text: &str, c: &crate::theme::Colors) -> El {
-    row().px(16.0).py(12.0).child(text(text.to_owned()).font(ty::LABEL).color(c.ink_muted))
+fn note(message: &str, c: &crate::theme::Colors) -> El {
+    row().px(16.0).py(12.0).child(text(message.to_owned()).font(ty::LABEL).color(c.ink_muted))
 }
 
 fn header_of(tab: BottomTab) -> El {

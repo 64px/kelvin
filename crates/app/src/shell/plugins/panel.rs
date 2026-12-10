@@ -470,7 +470,7 @@ pub(in crate::shell) fn view(s: &State) -> Option<El> {
         .or_else(|| super::preview::block(s, c))
         .map(|outcome| col().key("plugin-outcome").max_h(OUTCOME_H).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(outcome));
     Some(
-        panel(c)
+        chrome::panel(c)
             .key("plugin")
             .w_full()
             .h_full()
