@@ -273,7 +273,7 @@ fn pane(s: &State, view: View, width: Option<f32>) -> El {
     };
     let body = el().key(format!("pane-{}", view.name())).h_full().clip_rounded(0.0).child(content);
     let body = match width {
-        Some(width) => body.w(width).shrink_0(),
+        Some(width) => body.w(width),
         None => body.grow(1.0).min_w(0.0),
     };
     let body = if focused && view != View::Board3d { body.children(stage::canvas_overlays(s, true)) } else { body };
@@ -329,7 +329,6 @@ fn divider(s: &State) -> El {
     rune::col().key("split-divider")
         .w(DIVIDER)
         .h_full()
-        .shrink_0()
         .items_center()
         .gap(space::STRIP_GAP)
         .role("separator")
