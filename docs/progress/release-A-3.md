@@ -23,6 +23,7 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 
 ## Decisions
 
+- From the orchestrator (v02 `097c81ad0`, A9c): a batch that changes what an agent reads runs `cargo xtask agent-text --update` and adds a line with the new hash to `docs/ax/text-changes.md` in the same commit. Applies to A6e (new command) and A7c (tool refusals, setup text).
 - No paid agent runs (EXECUTION.md section 5). A7a's launch path is proven by test and `--dry`.
 
 ## A7c design (prepared; build when S3a is in v02)
