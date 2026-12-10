@@ -5,7 +5,7 @@ use kelvin_engine::gerber::IU_PER_MM;
 use rune::{Cursor, El, Key, TextEdit, col, el, icon, row, spacer, text, text_input};
 use rune_kit::glyphs;
 
-use super::super::chrome::{face, icon_button, panel};
+use super::super::chrome::{face, icon_button};
 use super::super::State;
 use super::export::button;
 use super::inspect::scale;
@@ -156,7 +156,7 @@ pub fn panel(s: &State) -> Option<El> {
     let layer = row().px(12.0).pb(4.0).child(text(name.clone()).font(ty::LABEL).color(c.ink_muted).truncate().help_when_truncated(name).min_w(0.0).shrink());
     let footer = row().px(8.0).pt(4.0).pb(8.0).gap(8.0).items_center().child(spacer()).child(button(&s.theme.kit, "gerber-draw-apply", "Apply", true, |s: &mut State| s.apply_draw_params()));
     Some(
-        panel(c).key("gerber-draw").w_full().child(
+        crate::shell::chrome::panel(c).key("gerber-draw").w_full().child(
             face(col(), "gerber-draw-face")
                 .gap(4.0)
                 .child(title)

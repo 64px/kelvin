@@ -67,11 +67,11 @@ pub fn panel(c: &Colors) -> El {
     col().fill(c.panel)
 }
 
-pub fn underlined(el: El, color: Color, on: bool) -> El {
+pub fn underlined(button: El, color: Color, on: bool) -> El {
     if on {
-        el.child(el().pin(Some(9.0), None, Some(9.0), Some(2.0)).h(2.0).fill(color).a11y_hidden())
+        button.child(el().pin(Some(9.0), None, Some(9.0), Some(2.0)).h(2.0).fill(color).a11y_hidden())
     } else {
-        el
+        button
     }
 }
 

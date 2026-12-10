@@ -34,7 +34,7 @@ pub fn view(s: &State) -> El {
         .help_keys(s.keymap.caps(Action::ClearSelection))
         .on_press(|s: &mut State| tools::stop(s));
     let glyph_of = |action: Action| Some(Kind::of(action).map_or(&icons::LAYERS, glyph));
-    let buttons = view_strip::buttons(s, "ds-tool", ToolbarEditor::DrawingSheetEditor, &glyph_of, &|action| running.is_some_and(|kind| kind.action() == action));
+    let buttons = view_strip::buttons(s, "ds-tool", ToolbarEditor::DrawingSheetEditor, &glyph_of, &|action| running.is_some_and(|kind| kind.action() == action), &|_| None);
     let tools_pill = pill(c).key("ds-tools").px(4.0).gap(2.0).child(select).children(buttons);
     let hint = tools::hint(s).map(|hint| text(hint).font(ty::LABEL).color(c.ink_muted));
     let mut strip = col().key("ds-strip").gap(6.0).items_center().child(tools_pill).children(hint);

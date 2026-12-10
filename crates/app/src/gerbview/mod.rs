@@ -43,7 +43,7 @@ pub mod zoom;
 pub use load::Kind;
 pub use measure::Measure;
 pub use inspect::right;
-pub use panel::{WIDTH, collapsed, stage, view as panel};
+pub use panel::{WIDTH, stage, view as panel};
 pub use roles::Side;
 
 pub const GERBER_DRAWLAYERS_COUNT: usize = 128;

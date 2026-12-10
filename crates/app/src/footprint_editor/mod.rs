@@ -16,7 +16,7 @@ use rune::{Color, Cursor, FileDialogOptions, El, GrowthSpec, Key, ScrollSpec, Te
 use rune_kit::glyphs;
 use serde_json::json;
 
-use super::chrome::{face, glide, hovered, icon_button, panel};
+use super::chrome::{face, glide, hovered, icon_button};
 use super::icons;
 use super::keymap::Action;
 use super::palette::menubar;
@@ -628,7 +628,7 @@ pub fn panel(s: &State, room: f32) -> El {
         let room = room - 2.0 * space::CONTROL - 16.0;
         col().px(4.0).pb(4.0).child(glide(List::Footprints, lit, space::ROW_H, count, [rows], c)).max_h(room.max(space::ROW_H)).scroll(ScrollSpec { stick_bottom: false })
     };
-    panel(c)
+    crate::shell::chrome::panel(c)
         .key(TREE)
         .w_full()
         .h_full()
