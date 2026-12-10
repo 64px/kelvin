@@ -9,7 +9,7 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | --- | --- | --- | --- | --- | --- |
 | U2a | nothing | lane running since 12-10 09:25 | `u2-lead-U2a-1` | `t3/U2a` | |
 | U2b | nothing | lane running since 12-10 09:25 | `u2-lead-U2b-1` | `t3/U2b` | |
-| U2e | nothing | lane running since 12-10 09:25 | `u2-lead-U2e-1` | `t3/U2e` | |
+| U2e | nothing | accepted, merged into `int/U-2` with lead fixes (checker Ctrl+Z, destructive left of safe, conflict button words); 5b open | `u2-lead-U2e-1` | `t3/U2e` | 1 |
 | U3a | U1a | accepted, merged into `int/U-2` with lead fixes (135 rows; 56 left for a second pass) | `u2-lead-U3a-1` | `t3/U3a` | 1 |
 | U2c, U2d | U2b | waits (one lane for U2c and U2d, EXECUTION 9.3) | | | |
 | U2g, U2h, U2j | U2b | waits | | | |
@@ -30,5 +30,6 @@ Group U-3 waits on U2b, U2d, U2e, U2f, U2g: those come first.
 
 ## Open
 
+- At the batch: switch U2e's `.disabled(true)` + `.help` sites (`dialog_shell.rs` `foot`, `pin_table/view.rs` `footer`) to `disabled_with` once U2b is in; see `ctrl_z_in_the_footprint_checker_brings_a_deleted_marker_back` fail without the lines in `shell/mod.rs` `on_key`.
 - After U1b, U1c and U2e are in `v02`: the skipped U3a rows.
 - Calculator error rows put a full sentence into a narrow output field (`calculator/panels/*`, strings the table mandates): not seen on screen; for the audit at the end.
