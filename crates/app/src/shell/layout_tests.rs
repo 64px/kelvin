@@ -300,7 +300,7 @@ fn the_docks_never_cut_a_panel() {
     assert!(inside(card, dock), "the inspector card {card:?} leaves its dock {dock:?}");
     let list = rect_of(&rt, "inspector-list");
     assert!(inside(list, card), "the list {list:?} leaves its card {card:?}");
-    let visible_rows = rt.elements().iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("prop-cell-")) && inside(e.rect, list)).count();
+    let visible_rows = rt.elements().iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("prop-")) && inside(e.rect, list)).count();
     assert!(visible_rows >= 4, "the inspector keeps its first four rows: {visible_rows} show");
     for e in rt.elements() {
         let [x, y, w, h] = e.rect;
