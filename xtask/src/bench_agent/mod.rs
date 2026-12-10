@@ -3,7 +3,9 @@ mod change;
 mod claim;
 mod design;
 mod grade;
+mod plan;
 mod prng;
+mod scoreboard;
 mod report;
 mod review;
 mod route;
@@ -27,6 +29,8 @@ const USAGE: &str = "usage: cargo xtask bench-agent list
        cargo xtask bench-agent grade <run dir>
        cargo xtask bench-agent report --out FILE <label>=<root>...
        cargo xtask bench-agent suite --plan FILE [--root DIR] [--dry]
+       cargo xtask bench-agent nightly [--kelvin BIN] [--model MODEL] [--root DIR] [--runs DIR] [--date DATE] [--budget USD] [--dry]
+       cargo xtask bench-agent scoreboard [--check] [--runs DIR] [--out FILE]
        cargo xtask bench-agent claim --baseline ARM --candidate ARM <results>...
   <family> is design, route, review or change; ARM is kelvin, kelvin-bare, kelvin-cli, kicad-bare (alias kicad), kicad-skill, kicad-mcp or kicad-ipc.";
 
@@ -41,6 +45,14 @@ struct Flags<'a> {
     timeout: u64,
     dry: bool,
     rest: Vec<&'a str>,
+}
+
+pub(crate) fn repo_top() -> Result<PathBuf, String> {
+    let out = std::process::Command::new("git").args(["rev-parse", "--show-toplevel"]).output().map_err(|e| format!("git rev-parse --show-toplevel: {e}"))?;
+    if !out.status.success() {
+        return Err("git rev-parse --show-toplevel failed: run inside the repository worktree".into());
+    }
+    Ok(PathBuf::from(String::from_utf8_lossy(&out.stdout).trim()))
 }
 
 fn absolute(path: &str) -> Result<PathBuf, String> {
@@ -152,6 +164,8 @@ fn execute(args: &[&str]) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         ["suite", rest @ ..] => suite::execute(rest),
+        ["nightly", rest @ ..] => plan::execute(rest),
+        ["scoreboard", rest @ ..] => scoreboard::execute(rest),
         ["claim", rest @ ..] => claim::execute(rest),
         _ => Err(USAGE.to_string()),
     }
