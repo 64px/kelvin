@@ -901,7 +901,7 @@ impl Engine {
         self.poisoned.as_deref()
     }
 
-    #[cfg(debug_assertions)]
+    #[cfg(any(test, debug_assertions))]
     pub fn set_panic_in_undo_for_test(&mut self, on: bool) {
         self.panic_in_undo = on;
     }
