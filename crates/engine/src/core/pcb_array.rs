@@ -292,7 +292,7 @@ pub(super) fn reannotate_duplicates(commit: &mut Commit, board_footprints: &[Kii
     Ok(())
 }
 
-fn options(_commit: &Commit, args: &Args) -> Result<ArrayOptions, CommandError> {
+fn options(args: &Args) -> Result<ArrayOptions, CommandError> {
     let int = |name: &str| {
         i32::try_from(args.int(name)).map_err(|_| CommandError::argument(name, "the value does not fit a coordinate".to_string()))
     };
@@ -369,7 +369,7 @@ fn create_array(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     if selection.is_empty() {
         return Err(CommandError::argument("ids", "no board item to array".to_string()));
     }
-    let options = options(commit, args)?;
+    let options = options(args)?;
     let places = i64::from(options.array_size());
     let made = places * selection.len() as i64;
     if made > 100_000 {

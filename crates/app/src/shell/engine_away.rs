@@ -79,7 +79,7 @@ pub(crate) enum Preview {
 
 pub(crate) type Then = Box<dyn FnOnce(&mut State)>;
 
-pub(crate) type Checked = Box<dyn FnOnce(&mut State, Result<(), String>)>;
+type Checked = Box<dyn FnOnce(&mut State, Result<(), String>)>;
 
 pub(crate) struct Away {
     running: JoinHandle<(Engine, Returned, f64, Option<Back>)>,

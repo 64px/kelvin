@@ -429,21 +429,20 @@ impl Host<'_> {
             });
             Failure::new("command failed", format!("calls[{}] {}", error.index, error.command), cause, hint)
         })?;
-        if let Err(denied) = crate::sugar::check_nets(self.engine, &apply.calls, &asked_nets, &applied) {
-            self.engine.rewind_draft(&mut self.state.draft, mark);
-            return Err(denied);
-        }
-        let warnings = old.as_ref().map_or_else(Vec::new, |old| kelvin_engine::ax::net_warnings(old, self.engine, &applied.diff, &calls));
-        let touched = old.as_ref().and_then(|old| kelvin_engine::ax::touched_box(old, self.engine, &applied.diff));
         let allowed = if apply.preview {
             self.state.permissions.require_reads(self.engine, "kelvin.apply", &applied.diff)
         } else {
             self.state.permissions.require_writes(self.engine, "kelvin.apply", &applied.diff)
         };
-        if apply.preview || allowed.is_err() {
+        if let Err(denied) = allowed.and_then(|()| crate::sugar::check_nets(self.engine, &apply.calls, &asked_nets, &applied)) {
+            self.engine.rewind_draft(&mut self.state.draft, mark);
+            return Err(denied);
+        }
+        let warnings = old.as_ref().map_or_else(Vec::new, |old| kelvin_engine::ax::net_warnings(old, self.engine, &applied.diff, &calls));
+        let touched = old.as_ref().and_then(|old| kelvin_engine::ax::touched_box(old, self.engine, &applied.diff));
+        if apply.preview {
             self.engine.rewind_draft(&mut self.state.draft, mark);
         }
-        allowed?;
         let mut value = serde_json::to_value(applied).expect("engine results serialize");
         if !warnings.is_empty() {
             value["warnings"] = json!(warnings);

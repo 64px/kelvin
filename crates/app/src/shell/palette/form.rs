@@ -1691,10 +1691,8 @@ fn matching_count(n: usize) -> String {
 
 fn footer(s: &State, form: &Form) -> El {
     let c = &s.theme.c;
-    let (words, color) = if form.applying {
-        ("Applying…".to_owned(), c.ink_muted)
-    } else {
-        match &form.outcome {
+    let (words, color) = match &form.outcome {
+        _ if form.applying => ("Applying…".to_owned(), c.ink_muted),
         Outcome::Missing(names) if names.is_empty() => (String::new(), c.ink_muted),
         Outcome::Missing(names) => (
             match (&form.export, names.as_slice()) {
@@ -1719,7 +1717,6 @@ fn footer(s: &State, form: &Form) -> El {
         Outcome::Ready(words) => (words.clone(), c.ink),
         Outcome::Invalid => ("Correct the marked field.".into(), c.error),
         Outcome::Failed(message) => (message.clone(), c.error),
-        }
     };
     let ready = !form.applying && (matches!(form.outcome, Outcome::Preview(_) | Outcome::Ready(_)) || (form.export.is_some() && matches!(form.outcome, Outcome::Failed(_))));
     let k = &s.theme.kit;
@@ -1779,7 +1776,7 @@ pub fn view(s: &State, form: &Form, room: f32) -> El {
             fields.max_h(room - below_h - if about.is_some() { ABOUT_H } else { 0.0 }).scroll(rune::ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0)
         }
     };
-    let fields = fields.opacity(if form.applying { 0.5 } else { 1.0 });
+    let fields = if form.applying { fields.inert().opacity(crate::theme::motion::DISABLED_OPACITY) } else { fields };
     let empty = (form.fields.is_empty() && form.export.is_none() && form.dialog.is_none_or(|d| d.report.is_empty())).then(|| el().px(space::DIALOG_PAD).py(crate::theme::step::S2H).child(text("This command takes no arguments.").font(ty::BODY).color(c.ink_muted)));
     let card = col().key("arg-form")
         .w_full()

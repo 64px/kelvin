@@ -158,18 +158,13 @@ fn auto_assign(s: &mut State) {
 }
 
 fn refill(s: &mut State) {
-    let call = Call { command: "zone.fill".into(), args: json!({}) };
-    if s.may_go_away() {
-        let before = s.engine.as_ref().map_or(0, |engine| engine.undo_depth());
-        s.engine_send(call, crate::shell::engine_away::Preview::None, move |s| {
-            let still = s.palette.form.as_ref().is_some_and(|form| form.dialog.is_some_and(|dialog| std::ptr::eq(dialog, &ZONE_MANAGER)));
-            if still {
-                crate::dialogs::record_dialog_step(s, before);
-            }
-        });
-        return;
-    }
-    s.dialog_change(|s| s.engine_call(call));
+    let before = s.engine.as_ref().map_or(0, |engine| engine.undo_depth());
+    s.engine_send(Call { command: "zone.fill".into(), args: json!({}) }, crate::shell::engine_away::Preview::None, move |s| {
+        let still = s.palette.form.as_ref().is_some_and(|form| form.dialog.is_some_and(|dialog| std::ptr::eq(dialog, &ZONE_MANAGER)));
+        if still {
+            crate::dialogs::record_dialog_step(s, before);
+        }
+    });
 }
 
 pub struct Facts {

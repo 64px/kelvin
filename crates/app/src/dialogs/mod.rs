@@ -206,14 +206,6 @@ pub(crate) fn show(s: &mut State, dialog: &'static Dialog, mut form: Form) {
     sch::assign_netclass::sync_highlight(s);
 }
 
-impl State {
-    pub(crate) fn dialog_change(&mut self, act: impl FnOnce(&mut State)) {
-        let before = self.engine.as_ref().map_or(0, |engine| engine.undo_depth());
-        act(self);
-        record_dialog_step(self, before);
-    }
-}
-
 pub(crate) fn record_dialog_step(s: &mut State, before: usize) {
     let after = s.engine.as_ref().map_or(before, |engine| engine.undo_depth());
     if after > before && let Some(form) = s.palette.form.as_mut() {

@@ -158,11 +158,7 @@ impl State {
         let Some(dialog) = self.embedded_files.as_ref() else { return };
         let target = dialog.target.clone();
         let mut calls: Vec<Call> = dialog.ops.iter().map(|op| op_call(&target, op)).collect();
-        if let Some(embed) = dialog.fonts.filter(|embed| self.engine_embedded_fonts(&target) != Some(*embed)) {
-            if let Some(call) = embedded_fonts_call(&target, embed) {
-                calls.push(call);
-            }
-        }
+        calls.extend(dialog.fonts.filter(|embed| self.engine_embedded_fonts(&target) != Some(*embed)).and_then(|embed| embedded_fonts_call(&target, embed)));
         match self.engine_apply_all(&calls) {
             Ok(_) => {
                 self.embedded_files = None;
@@ -226,7 +222,7 @@ impl State {
     }
 }
 
-pub(crate) fn embedded_fonts_call(target: &Target, embed: bool) -> Option<Call> {
+fn embedded_fonts_call(target: &Target, embed: bool) -> Option<Call> {
     let (command, args) = match target {
         Target::Board => ("board.set_embedded_fonts", json!({ "embed": embed })),
         Target::Schematic => ("sch.set_embedded_fonts", json!({ "embed": embed })),
