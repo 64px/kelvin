@@ -743,3 +743,10 @@ fn a_bad_container_id_is_named() {
     assert!(message.contains("bogus-container"), "{message}");
     let _ = fs::remove_dir_all(&directory);
 }
+
+#[test]
+fn an_empty_id_makes_a_new_item_each_time() {
+    let empty = ct::Kiid { value: String::new() };
+    let made = || crate::utils::new_kiid_if_missing(Some(&empty)).expect("an empty id is a missing id");
+    assert_ne!(made(), made());
+}

@@ -69,7 +69,7 @@ impl From<UnpackError> for crate::kiapi::common::ApiResponseStatus {
 }
 
 pub fn new_kiid_if_missing(id: Option<&ct::Kiid>) -> Result<Kiid, UnpackError> {
-    match id {
+    match id.filter(|id| !id.value.is_empty()) {
         None => Ok(Kiid::random()),
         Some(id) => Kiid::parse(&id.value).ok_or_else(|| UnpackError::BadId(id.value.clone())),
     }

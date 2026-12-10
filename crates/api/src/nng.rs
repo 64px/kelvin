@@ -360,18 +360,24 @@ mod platform {
 
         fn read_exact_deadline(&mut self, buf: &mut [u8], deadline: Instant) -> io::Result<()> {
             let handle = self.as_raw_handle() as HANDLE;
-            loop {
-                let mut available: u32 = 0;
-                let ok = unsafe { PeekNamedPipe(handle, std::ptr::null_mut(), 0, std::ptr::null_mut(), &mut available, std::ptr::null_mut()) };
-                if ok != 0 && available >= buf.len() as u32 {
-                    break;
-                }
+            let mut filled = 0;
+            while filled < buf.len() {
                 if Instant::now() >= deadline {
                     return Err(io::Error::new(io::ErrorKind::TimedOut, "the read deadline passed"));
                 }
-                std::thread::sleep(Duration::from_millis(10));
+                let mut available: u32 = 0;
+                if unsafe { PeekNamedPipe(handle, std::ptr::null_mut(), 0, std::ptr::null_mut(), &mut available, std::ptr::null_mut()) } == 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                if available == 0 {
+                    std::thread::sleep(Duration::from_millis(10));
+                    continue;
+                }
+                let end = buf.len().min(filled + available as usize);
+                self.read_exact(&mut buf[filled..end])?;
+                filled = end;
             }
-            self.read_exact(buf)
+            Ok(())
         }
     }
 
@@ -508,6 +514,30 @@ mod tests {
         assert_eq!(reply, b"B");
         assert!(elapsed < Duration::from_secs(1), "the fast client waited for the slow one: {elapsed:?}");
         assert_eq!(slow.join().expect("the slow client ends"), b"A".to_vec());
+        stop.stop();
+        drop(std::fs::remove_file(&path));
+    }
+
+    #[test]
+    fn a_body_larger_than_the_pipe_buffer_sent_in_pieces_arrives_whole() {
+        let timeouts = Timeouts { body: Duration::from_secs(5), ..Timeouts::default() };
+        let (stop, path, _closed) = serve_with_timeouts("pieces", Box::new(|_, bytes: &[u8]| (bytes.len() as u64).to_le_bytes().to_vec()), timeouts);
+        let mut stream = platform::dial(&path).expect("the client connects");
+        negotiate(&mut stream, NNG_PROTO_REQ0, NNG_PROTO_REP0, Duration::from_secs(5)).expect("the handshake");
+        let body = vec![7u8; 24 * 1024];
+        let mut frame = vec![MESSAGE_TYPE];
+        frame.extend_from_slice(&(4 + body.len() as u64).to_be_bytes());
+        frame.extend_from_slice(&(REQUEST_ID_FLAG | 1).to_be_bytes());
+        frame.extend_from_slice(&body);
+        for piece in frame.chunks(1000) {
+            stream.write_all(piece).expect("the server takes the piece");
+            stream.flush().expect("the piece flushes");
+        }
+        let mut head = [0u8; 9];
+        stream.read_exact(&mut head).expect("a reply arrives");
+        let mut reply = vec![0u8; u64::from_be_bytes(head[1..].try_into().unwrap()) as usize];
+        stream.read_exact(&mut reply).expect("the reply body arrives");
+        assert_eq!(reply[4..], (24 * 1024u64).to_le_bytes());
         stop.stop();
         drop(std::fs::remove_file(&path));
     }

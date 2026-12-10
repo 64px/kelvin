@@ -234,6 +234,20 @@ fn class_name(kind: KicadT) -> &'static str {
     }
 }
 
+fn apply_item_settings(all: &mut BTreeMap<Kiid, ItemSettings>, item: &mut NewItem) -> Result<(), OutOfRange> {
+    if let Some(settings) = all.remove(&item.uuid()) {
+        item.apply_settings(&settings)?;
+    }
+    if let NewItem::Footprint(footprint) = item {
+        for drawing in &mut footprint.drawings {
+            if let Some(settings) = all.remove(&drawing.uuid()) {
+                apply_drawing_settings(drawing, &settings)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 enum Unpacked {
     Item(NewItem),
     Invalid(String),
@@ -495,15 +509,9 @@ impl PcbHandler {
                     return Err(bad_request(format!("could not unpack {} from request", class_name(kind))));
                 }
             };
-            if let Some(settings) = self.item_settings.remove(&item.uuid()) {
-                item.apply_settings(&settings)?;
-            }
-            if let NewItem::Footprint(footprint) = &mut item {
-                for drawing in &mut footprint.drawings {
-                    if let Some(settings) = self.item_settings.remove(&drawing.uuid()) {
-                        apply_drawing_settings(drawing, &settings)?;
-                    }
-                }
+            if let Err(error) = apply_item_settings(&mut self.item_settings, &mut item) {
+                results.push((item_status(cmd::ItemStatusCode::IscInvalidData, error.to_string()), any.clone()));
+                continue;
             }
             let existing = resolve_item(board, self.board_uuid, item.uuid());
             if create && existing.is_some() {
