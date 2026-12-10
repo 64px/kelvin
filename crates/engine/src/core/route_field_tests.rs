@@ -189,7 +189,7 @@ fn the_field_and_the_router_agree_at_every_cell() {
         for tx in 0..5 {
             let corner = V2::new(tx * TILE * pitch, ty * TILE * pitch);
             let mut cells = vec![CAP; (TILE * TILE) as usize];
-            tool.visit_obstacles(net, None, FieldProbe::Track { layer, width }, V2::new(corner.x + half, corner.y + half), radius, &mut |shape, reach, _| {
+            tool.visit_obstacles(net, None, None, FieldProbe::Track { layer, width }, V2::new(corner.x + half, corner.y + half), radius, &mut |shape, reach, _| {
                 stamp(&mut cells, corner, pitch, &shape, reach);
             });
             for iy in 0..TILE {
