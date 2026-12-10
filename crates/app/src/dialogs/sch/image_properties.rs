@@ -8,13 +8,13 @@ use kelvin_engine::sch::items::base64_decode;
 use kelvin_engine::sch::screen::SchItem;
 use serde_json::json;
 
-use crate::dialogs::{Button, Control, Dialog, Values, no_check, no_close, title_key, unchanged};
+use crate::dialogs::{Control, Dialog, Values, no_check, no_close, title_key, unchanged};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
 
 static CONTROLS: [Control; 3] = [
     Control::new(ArgDef::new("scale", ArgKind::Number, "").required(), "Scale", ""),
-    Control::new(ArgDef::new("greyscale", ArgKind::Bool, "").default("false"), "Convert to greyscale", "").help("Set by the Convert to Greyscale button; the pixels turn grey when you press OK."),
+    Control::new(ArgDef::new("greyscale", ArgKind::Bool, "").default("false"), "Convert to greyscale", "").help("The pixels turn grey when you press OK."),
     Control::new(ArgDef::new("confirm_large", ArgKind::Bool, "").default("false"), "Accept a very large image", "")
         .help("Needed when the scale makes the longer side more than 6000 pixels (20 inches)."),
 ];
@@ -32,7 +32,7 @@ pub static IMAGE_PROPERTIES: Dialog = Dialog {
     key: title_key,
     check: no_check,
     apply: "Save image changes",
-    buttons: &[Button { label: "Convert to Greyscale", press: convert_to_greyscale }],
+    buttons: &[],
     default: None,
     modeless: false,
     selection: true,
@@ -50,12 +50,6 @@ fn args(values: &Values, form: &Form) -> Values {
         args.insert("ids".into(), json!([id]));
     }
     args
-}
-
-fn convert_to_greyscale(s: &mut State) {
-    if let Some(form) = s.palette.form.as_mut() {
-        form.toggle("greyscale", true);
-    }
 }
 
 fn load(s: &State, form: &mut Form) {
