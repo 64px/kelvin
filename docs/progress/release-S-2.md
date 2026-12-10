@@ -103,3 +103,7 @@ Orchestrator rulings: schematic handlers and InjectDrcError refuse with typed er
 ## Batch 4
 
 S3d in, with the lead fixes in its record. Also: a schematic container or delete id that is not a UUID is refused; `a_stepped_run_blocks_nothing_and_can_be_cancelled` allows one hand-over for each of the script's two calls; the two tests that wrote a `.kicad_dru` after open now set the rules through `drc_rules.set`. The S4c follow-up is in: zone.fill and the route verification use the open design's rules. Plugins test scratch folders and the Python test cache are removed when the test process ends; the fixed-name `kelvin-protected-settings` folder stays. Open: S4d (lane done, review pending), S4b.
+
+## Batch 5
+
+S4d in, with one lead fix (the autoplace result goes through the app's own edit path). Open: S4b.
