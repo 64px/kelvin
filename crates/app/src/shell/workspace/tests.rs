@@ -742,3 +742,19 @@ fn keep_this_copy_lets_the_next_save_write_once() {
     assert!(!s.confirm.is_open());
     let _ = std::fs::remove_dir_all(project.parent().unwrap());
 }
+
+#[test]
+fn a_tab_with_a_running_fill_cannot_be_left() {
+    let (mut s, _, _) = two_projects("fill-busy");
+    assert!(activate(&mut s, 0));
+    s.waker = Some(std::sync::Arc::new(|| {}));
+    s.fill_all_zones();
+    assert!(s.checks.fill.is_some(), "the fill runs in the active tab");
+    assert!(!show(&mut s, 1));
+    assert_eq!(s.workspace.active(), 0);
+    let toast = s.ui.toasts.last().expect("the refusal is told");
+    assert_eq!(toast.title, "Not now");
+    assert_eq!(toast.detail, "A zone fill still runs in this tab. Try again when it ends.");
+    s.cancel_zone_fill();
+    s.finish_zone_fill_for_test();
+}

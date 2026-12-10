@@ -219,6 +219,16 @@ fn why_busy(s: &State) -> Option<&'static str> {
         Some("A command still runs in this tab. Try again when it ends.")
     } else if s.saving.is_some() {
         Some("This tab is saving. Try again when the save ends.")
+    } else if s.checks.fill.is_some() {
+        Some("A zone fill still runs in this tab. Try again when it ends.")
+    } else if s.checks.running.is_some() {
+        Some("A check still runs in this tab. Try again when it ends.")
+    } else if s.autoplace_run.is_some() {
+        Some("The autoplacer still runs in this tab. Try again when it ends.")
+    } else if s.library_load.is_some() {
+        Some("A library is still loading in this tab. Try again when it ends.")
+    } else if matches!(s.opening, Opening::Loading { .. }) {
+        Some("This tab is still opening its project. Try again when it ends.")
     } else if super::modal_open(s) || s.confirm.is_open() {
         Some("A dialog is open in this tab. Close it first.")
     } else {
