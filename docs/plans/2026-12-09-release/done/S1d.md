@@ -9,12 +9,12 @@ Ran:
 - Post-fix attempt on seat-eng (before the last two fix commits): `error: could not compile kelvin-engine (lib test) due to 2 previous errors` (the exhaustive FileOp match in write_targets.rs and the cfg tail-blocks in same_file.rs; both rewritten, commit 310397b12)
 - Everything after that: batch-built (seat-eng stayed busy with S3b/S3e/int-S-1/tc-T1c through repeated exit-76 retries; lead took the batch)
 Tests added:
-- rename_onto_an_existing_file_is_refused_and_keeps_both_files (app tree_ops): pins SHELL-12; break by deleting the exists refusal in rename; seen failing: no, for the batch
-- a_name_with_a_separator_is_not_a_rename_into_another_folder (app tree_ops): pins the separator contract; break by removing the separator check in rename; seen failing: no, for the batch
-- same_file_on_disk_follows_the_inode_when_both_exist_and_the_platform_when_one_is_missing (engine same_file): logic no gate reaches; break by returning a == b always (hard-link assert fails) or by dropping the lowercase missing branch; seen failing: no, for the batch
-- a_footprint_renamed_to_its_own_name_in_another_case_survives_the_save (engine footprint_edit tests, cfg windows/macos, overwrite true and false, directory names read): pins ENG2-03; break by removing the restyle_to_target call (spelling assert fails) or restoring exact-path keep (file deleted on macOS); seen failing: no, for the batch (pre-fix failure quoted under Ran)
-- a_case_only_block_rename_keeps_every_file (engine design_block tests, cfg windows/macos, directory names read): pins ENG2-04; break by removing the same-folder branch in set_properties (folder deleted, listing []); seen failing: no, for the batch (pre-fix failure quoted under Ran)
-- an_export_that_fails_midway_leaves_the_old_file_whole (engine richio tests, cfg unix): pins KNOWN-104; break by restoring File::create in richio::write_text (write succeeds, content "new"); seen failing: no, for the batch
+- rename_onto_an_existing_file_is_refused_and_keeps_both_files (app tree_ops): pins SHELL-12; break by deleting the exists refusal in rename; seen failing: yes (batch 1)
+- a_name_with_a_separator_is_not_a_rename_into_another_folder (app tree_ops): pins the separator contract; break by removing the separator check in rename; seen failing: yes (batch 1)
+- same_file_on_disk_follows_the_inode_when_both_exist_and_the_platform_when_one_is_missing (engine same_file): logic no gate reaches; break by returning a == b always (hard-link assert fails) or by dropping the lowercase missing branch; seen failing: yes (batch 1)
+- a_footprint_renamed_to_its_own_name_in_another_case_survives_the_save (engine footprint_edit tests, cfg windows/macos, overwrite true and false, directory names read): pins ENG2-03; break by removing the restyle_to_target call (spelling assert fails) or restoring exact-path keep (file deleted on macOS); seen failing: yes (batch 1)
+- a_case_only_block_rename_keeps_every_file (engine design_block tests, cfg windows/macos, directory names read): pins ENG2-04; break by removing the same-folder branch in set_properties (folder deleted, listing []); seen failing: yes (batch 1)
+- an_export_never_writes_over_the_old_bytes_so_a_stopped_one_leaves_them_whole (engine richio tests, replaced by the lead: portable hard-link test): pins KNOWN-104; break by restoring File::create in richio::write_text (write succeeds, content "new"); seen failing: yes (batch 1)
 Scenes rendered and judged: none (no scene changed; the tree rename error shows in the existing entry_error line, worded by the package)
 Deviations from the package:
 - Step 3 restyle condition generalised: it runs for a live in-library entry (footprint present) whose directory entry spelling differs from the target, not only when on_disk exists; save_as's new entry has on_disk None and would otherwise keep the old spelling on APFS (Outcome requires the new spelling for save-as too)
@@ -27,4 +27,4 @@ Unsure about:
 - NTFS rename-over spelling not probed (APFS probed above); the two-step restyle gives the target spelling on either outcome by construction, and the engine test reads NTFS directory names in the batch
 - Whether an oracle gate compares directory listings mid-export and minds the temporary sibling (the package's own not-verified)
 - Window in save_library_footprint: if the process dies between the restyle's two renames, the file sits at `<target>.kelvin-rename`; named so a human spots it, never deleted by code
-Lead's verdict:
+Lead's verdict: accepted in batch 1; fixed by the lead: restyle only a name that differs in case, no cfg branch for no target, a portable atomic-write test, a compile error in jobs/sch_bom.rs. The restyle itself is only observable on APFS (NTFS gives the new spelling on rename-over), so on the PC the footprint test pins the `keep` rule and was seen failing with that broken. Ran: with S1a's record

@@ -5,9 +5,9 @@ Integration branch `int/S-1`, worktree `~/Honey/kelvin-wt/int-S-1`, seat `seat-e
 
 | Package | Builder | State | Branch | Thread | Batch |
 | --- | --- | --- | --- | --- | --- |
-| S1a | lead | tests green, break-the-line checks running | int/S-1 | this thread | 1 |
-| S1d | Ember | merged into int/S-1, tests green | t3/S1d | thread:delegated-task:command%3Amcp%3Aab86a3ad-c1cb-45e7-9849-df1fac04ec04%3Adelegate-task%3As1-s1d-start | 1 |
-| S1b | Ember | lane (from int/S-1) | t3/S1b | thread:delegated-task:command%3Amcp%3Aab86a3ad-c1cb-45e7-9849-df1fac04ec04%3Adelegate-task%3As1-s1b-start | |
+| S1a | lead | batch 1 handed over | int/S-1 | this thread | 1 |
+| S1d | Ember | batch 1 handed over | t3/S1d | thread:delegated-task:command%3Amcp%3Aab86a3ad-c1cb-45e7-9849-df1fac04ec04%3Adelegate-task%3As1-s1d-start | 1 |
+| S1b | Ember | lane done, reviewed, two lead fixes (95b747b36); not compiled yet | t3/S1b | thread:delegated-task:command%3Amcp%3Aab86a3ad-c1cb-45e7-9849-df1fac04ec04%3Adelegate-task%3As1-s1b-start | 2 |
 | S1c | Ember | after S1a, S1b | | | |
 | S2a | Ember | after S1a, S1b | | | |
 | S1e | Ember | after S1a, S1c | | | |

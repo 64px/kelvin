@@ -1,12 +1,14 @@
 # S1a Disk stamps and the project lock
-Lane: lead thread delegated-task ecd49ecc-e32f-4985-8129-a149e4b0dc7a/ef65f59f-468d-4410-a384-145077d11fed   Model: Sonnet 5.5   Branch: int/S-1   Commits: 122f261d4..5416ca58a (S1a commits)
+Lane: lead thread delegated-task ecd49ecc-e32f-4985-8129-a149e4b0dc7a/ef65f59f-468d-4410-a384-145077d11fed   Model: Sonnet 5.5   Branch: int/S-1   Commits: 122f261d4..5416ca58a (S1a commits), v02 conflicts resolved in 1f6fb3185
 Files changed: 33, +716 -148; largest: crates/cli/src/session.rs, crates/engine/src/core/save.rs, core/save_tests.rs, core/disk_stamps.rs, project/lockfile.rs
 Steps done: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10   Steps not done: none
 Anchors that had moved or were gone: none
 Ran:
-- RAN_ENG
-- RAN_APP
-- RAN_REPRO
+- seat-eng at 1f6fb3185, `cargo test --no-fail-fast -p kelvin-engine -p kelvin-ax -p kelvin-cli -- <changed areas>`: engine `536 passed; 0 failed; 37 ignored`, cli `47 passed; 0 failed; 6 ignored`, ax `28 passed; 0 failed`, mcp `3 passed; 0 failed`; 23 result lines, none failed
+- seat-app1 before the last v02 merge (A-2 batch 2), `cargo test -p kelvin-app -- <changed areas>`: `287 passed; 0 failed; 27 ignored`
+- `cargo xtask roundtrip`: `byte-identical: 767, legacy format: 351, failed: 1` (qa `fakeboard.kicad_pcb`, a 29-byte placeholder that is not a board)
+- `cargo xtask` comments, dead-pub, dup-fn, swallow: 0 problems; file-size (5) and test-bar (1) name v02 files this branch does not touch
+- Two processes on Windows, copy of pic_programmer: with `kelvin mcp` holding it, `kelvin pcb update` exits 1 `is open in Kelvin (locked by mukes on MMHV). Use `kelvin mcp --attach``; after an outside write `do {save:true, verify:"none"}` answers `nothing was written: ... was written on disk after Kelvin read it`, board unchanged; after the first process was killed `pcb update` takes the stale lock, exit 0, `.kicad_pro` unchanged
 Tests added (each seen failing with the named line broken, seat-eng):
 - a_save_refuses_a_design_file_that_changed_on_disk_and_writes_nothing: the disk check at the save funnel (ENGL-02): seen failing: yes
 - a_background_write_leaves_a_stamp_so_the_next_save_is_checked: stamps of background writes (ENGL-02): seen failing: yes
