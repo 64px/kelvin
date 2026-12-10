@@ -6,10 +6,10 @@ Lead thread: t3 worktree `int/R-1`. Orchestrator: thread 7251b570-c231-4f37-b982
 | --- | --- | --- | --- | --- |
 | R0a | lead | merged into v02 | int/R-1 | 1 |
 | R0b | lead | passed, handed over (with the `video` merge fix) | int/R-1 | 2 |
-| R0d | Ember | waits on R1-S2a (R-2), R0a, R0b | | |
-| R0e | Ember | waits on R0b, S3a, S3d (S-2) | | |
-| R0c | Ember | waits on R0a, R0b, R0e, W3A | | |
-| R1-S10a, S10b | lead | not started | | |
+| R0d | Ember | lead starts it after R0e and R0c (its second run and the notes describe the shipping router; R-2 holds the baseline) | | |
+| R0e | Ember | waits on S3a, S3d (S-2); R0b sent | | |
+| R0c | Ember | waits on R0e, W3A | | |
+| R1-S10a, S10b | lead | wait on R0e, R0c steps 1-2, R1-S1a, R1-S4a (R-2) | | |
 | R1-S10c, S11a, S11b | Ember | not started | | |
 
 ## Decisions
@@ -39,3 +39,7 @@ route-bench `--router auto --kicad-drc` (perf), before (v02 router) to after: ex
 
 - `video` with all tracks stripped, R0b fix (seat-eng, perf): merge ok, 1209 of 1345 routed, nothing in `not_applied`; 1,899 s, of which routing 1,108 s and three re-routes about 700 s.
 - Remove the `~/Honey/kelvin-wt/r1-r0b` worktree after batch 2 is merged.
+
+## Resume here
+
+On the orchestrator's message that S3a and S3d are in v02: start R0e (Ember, brief in LEAD-BRIEF.md), then R0c after W3A.
