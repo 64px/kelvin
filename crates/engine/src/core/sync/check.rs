@@ -153,7 +153,7 @@ mod tests {
     fn engine_report(engine: &mut Engine, args: serde_json::Value) -> serde_json::Value {
         let mut args = args;
         args["dry_run"] = json!(true);
-        let (_, output) = engine.preview_batch_output(&[Call { command: "board.update_from_schematic".into(), args }]).unwrap();
+        let (_, output, _) = engine.preview_batch_output(&[Call { command: "board.update_from_schematic".into(), args }]).unwrap();
         output[0]["report"].clone()
     }
 

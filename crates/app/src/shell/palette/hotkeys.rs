@@ -1,15 +1,17 @@
 use std::path::PathBuf;
 
 use kelvin_engine::project::user_settings_dir;
-use rune::{Color, Cursor, El, FileDialogOptions, GrowthSpec, Key, ScrollSpec, TextEdit, Tx, col, edit_access, el, row, spacer, text, text_input};
+use rune::{Color, Cursor, El, FileDialogOptions, GrowthSpec, Key, ScrollSpec, TextEdit, Tx, col, edit_access, el, row, text, text_input};
 
-use super::super::chrome::caps;
 use super::super::keymap::editor::{Editor, Line, keycode_of};
 use super::super::keymap::{Keymap, Preset};
 use super::super::State;
+use super::super::dialog_shell::{Action, Body, Footer, Primary, Spec, Width, dialog};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
-pub const WIDTH: f32 = 860.0;
+const WIDTH: f32 = 860.0;
+const MAX_WIDTH: f32 = 1_100.0;
+const HEIGHT: f32 = 760.0;
 const ROW_H: f32 = space::ROW_H;
 const KEY_W: f32 = 132.0;
 const COMMAND_W: f32 = 300.0;
@@ -120,7 +122,7 @@ pub(super) fn chip(key: &str, label: &str, on: bool, c: &Colors) -> El {
         .child(text(label.to_owned()).font(ty::LABEL_STRONG).color(if on { c.ink } else { c.ink_muted }))
 }
 
-fn header(s: &State, c: &Colors) -> El {
+fn presets(s: &State, c: &Colors) -> El {
     let preset = s.keymap.preset;
     let pick = |p: Preset| {
         chip(&format!("preset-{p:?}"), p.name(), preset == p, c).on_press(move |s: &mut State| {
@@ -129,14 +131,7 @@ fn header(s: &State, c: &Colors) -> El {
             }
         })
     };
-    row().h(space::DIALOG_HEADER_H)
-        .px(space::DIALOG_PAD)
-        .gap(8.0)
-        .items_center()
-        .child(text("Hotkey List").font(ty::BODY_STRONG).color(c.ink))
-        .child(spacer())
-        .child(row().role("radiogroup").label("Keymap preset").gap(4.0).child(pick(Preset::Kelvin)).child(pick(Preset::KiCad)))
-        .child(caps(c, &["Esc".into()]).ml(8.0))
+    row().role("radiogroup").label("Keymap preset").gap(4.0).child(pick(Preset::Kelvin)).child(pick(Preset::KiCad))
 }
 
 fn filter(e: &Editor, c: &Colors) -> El {
@@ -242,7 +237,7 @@ fn line(s: &State, index: usize) -> El {
     }
 }
 
-fn list(e: &Editor, room: f32) -> El {
+fn list(e: &Editor) -> El {
     let count = e.shown.len();
     let version = (e.filter.text.clone(), e.selected);
     let rows = col()
@@ -260,7 +255,7 @@ fn list(e: &Editor, room: f32) -> El {
             line,
         )
         .virtual_rows_version(version);
-    col().key("hotkey-list").px(8.0).h(room).scroll(ScrollSpec { stick_bottom: false }).child(rows)
+    col().key("hotkey-list").px(8.0).grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows)
 }
 
 fn row_actions(e: &Editor, t: &crate::theme::Theme) -> El {
@@ -356,33 +351,29 @@ fn conflict(e: &Editor, t: &crate::theme::Theme) -> Option<El> {
     )
 }
 
-fn footer(e: &Editor, t: &crate::theme::Theme) -> El {
-    let c = &t.c;
-    let notice = e.notice.clone().map(|n| text(n).font(ty::LABEL).color(c.warning).max_lines(2).grow(1.0).min_w(0.0));
-    row().h(space::DIALOG_FOOTER_H)
-        .px(space::DIALOG_PAD)
-        .gap(space::BUTTON_GAP)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(button("hk-undo-all", "Undo All Changes", false, &t.kit).on_press(|s: &mut State| {
+fn footer(e: &Editor) -> Footer {
+    let reset = |defaults: bool| {
+        move |s: &mut State, _: &mut Tx| {
             if let Some(e) = editor(s) {
-                e.reset_all(false);
+                e.reset_all(defaults);
             }
-        }))
-        .child(button("hk-reset-all", "Reset to Defaults", false, &t.kit).on_press(|s: &mut State| {
-            if let Some(e) = editor(s) {
-                e.reset_all(true);
-            }
-        }))
-        .child(button("hk-import", "Import Hotkeys\u{2026}", false, &t.kit).on_press_tx(import))
-        .child(button("hk-export", "Export Hotkeys\u{2026}", false, &t.kit).on_press_tx(export))
-        .children(notice)
-        .child(spacer())
-        .child(button("hk-cancel", "Cancel", false, &t.kit).on_press(|s: &mut State| {
+        }
+    };
+    Footer::Actions {
+        summary: e.notice.clone(),
+        error: false,
+        extra: vec![
+            Action::new("hk-undo-all", "Undo All Changes", reset(false)),
+            Action::new("hk-reset-all", "Reset to Defaults", reset(true)),
+            Action::new("hk-import", "Import Hotkeys\u{2026}", import),
+            Action::new("hk-export", "Export Hotkeys\u{2026}", export),
+        ],
+        cancel: Some(("Cancel", |s: &mut State| {
             s.palette.hotkeys = None;
             s.ui.palette_open = false;
-        }))
-        .child(button("hk-save", "Save", true, &t.kit).on_press(save))
+        })),
+        primary: Primary::Ready { key: "hk-save".to_owned(), label: "Save".to_owned(), press: save },
+    }
 }
 
 fn escape(s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx) -> bool {
@@ -427,33 +418,44 @@ pub fn page(e: &Editor, t: &crate::theme::Theme) -> El {
         .on_key(escape)
         .child(filter(e, c))
         .child(columns_head(c))
-        .child(list(e, PAGE_LIST_H))
+        .child(col().h(PAGE_LIST_H).child(list(e)))
         .child(el().px(space::DIALOG_PAD).child(middle))
         .child(el().px(space::DIALOG_PAD).child(buttons))
 }
 
-pub fn view(s: &State, e: &Editor, window_h: f32) -> El {
+pub fn view(s: &State, e: &Editor, window: [f32; 2]) -> El {
     let c = &s.theme.c;
     let preset_note = match s.keymap.preset {
         Preset::KiCad => "KiCad's hotkeys, kept in KiCad's user.hotkeys. The KiCad keys preset uses them.",
         Preset::Kelvin => "KiCad's hotkeys, kept in KiCad's user.hotkeys. They apply when the KiCad keys preset is on.",
     };
-    let room = (window_h * 0.82 - 300.0).clamp(ROW_H * 6.0, 560.0);
     let middle = match (&e.capture, conflict(e, &s.theme)) {
         (Some(_), _) => prompt(e, &s.theme),
         (None, Some(conflict)) => conflict,
         (None, None) => row_actions(e, &s.theme),
     };
-    col().key("hotkeys")
+    let content = col().key("hotkeys")
         .w_full()
-        .on_key(escape)
-        .child(header(s, c))
-        .child(el().px(space::DIALOG_PAD).pb(8.0).child(text(preset_note).font(ty::LABEL).color(c.ink_muted)))
+        .h_full()
+        .child(row().px(space::DIALOG_PAD).py(8.0).gap(8.0).items_center().child(text(preset_note).font(ty::LABEL).color(c.ink_muted).grow(1.0).min_w(0.0)).child(presets(s, c)))
         .child(filter(e, c))
         .child(columns_head(c).mt(crate::theme::step::S1H))
-        .child(list(e, room))
-        .child(el().px(space::DIALOG_PAD).py(8.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(middle))
-        .child(footer(e, &s.theme))
+        .child(list(e))
+        .child(el().px(space::DIALOG_PAD).py(8.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(middle));
+    let spec = Spec {
+        key: "palette",
+        scrim: "palette-scrim",
+        content: "hotkey-dialog",
+        role: "dialog",
+        title: "Hotkey List".to_owned(),
+        subject: None,
+        width: Width::Wide { ideal: WIDTH, max: MAX_WIDTH },
+        height_hint: Some(HEIGHT),
+        top: None,
+        click_outside: true,
+        close: Some(super::dismiss),
+    };
+    dialog(s, window, spec, Body::Fill(content), footer(e)).on_key(escape)
 }
 
 pub fn scene(s: &mut State) {
