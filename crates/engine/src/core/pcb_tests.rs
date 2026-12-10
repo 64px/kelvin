@@ -507,16 +507,6 @@ fn a_placed_footprint_takes_its_reference_value_pad_nets_orientation_and_side_in
     assert!(refused(&mut engine, json!({ "9": "GND" })).contains("no pad 9"));
 }
 
-#[test]
-fn a_second_place_with_the_same_reference_is_refused_and_names_the_first() {
-    let mut engine = project_with_library();
-    let place = |engine: &mut Engine, at: [i64; 2]| engine.apply_batch(&[call("board.place_footprint", json!({ "footprint": "Test:R", "at": at, "reference": "C5" }))]);
-    place(&mut engine, [12_000_000, 8_500_000]).unwrap();
-    let refused = format!("{:?}", place(&mut engine, [20_000_000, 8_500_000]).unwrap_err());
-    assert!(refused.contains("C5 is already on the board at (12, 8.5) mm") && refused.contains("item.move moves it"), "{refused}");
-    assert_eq!(engine.design().pcb().footprints.len(), 1);
-}
-
 fn filled_zone(net: &str, layer: &str, x: i32, uuid: &str) -> String {
     let pts = format!("(pts (xy {x} 20) (xy {} 20) (xy {} 30) (xy {x} 30))", x + 10, x + 10);
     format!(

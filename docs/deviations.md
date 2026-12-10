@@ -67,7 +67,7 @@ Each lane edits only its own section, so that merges stay clean.
 - KiCad does: the interactive tool places the picked library footprint at the cursor with the reference the library carries (such as `REF**`); annotation assigns numbers later and DRC reports duplicates. No check compares the reference with the board.
 - Kelvin does: `place_footprint` (`crates/engine/src/core/pcb_create.rs`) refuses a placement whose effective reference (the `reference` argument, else the library's) a footprint on the board already has, naming the existing part's position: `argument \`reference\`: <ref> is already on the board at (<x>, <y>) mm; item.move moves it, or give another reference`. The placeholder `REF**` stays allowed, as KiCad allows it.
 - Why: an agent call retried after a timeout placed a second copy of the part with no sign; two footprints with one reference corrupt the board against the schematic parity that a save relies on.
-- Test: `a_second_place_with_the_same_reference_is_refused_and_names_the_first` (`crates/engine/src/core/pcb_tests.rs`); the two `REF**` placements of `place_footprint_from_library` pin the exemption.
+- Test: `a_second_place_with_the_same_reference_is_refused_and_names_the_first` (`crates/engine/src/core/pcb_create_tests.rs`); the two `REF**` placements of `place_footprint_from_library` pin the exemption.
 - Outputs: a placement that Kelvin accepts writes the same file as KiCad's tool for the same footprint and position. Only the refused placement differs: Kelvin writes nothing where KiCad adds a duplicate.
 - Decided: proposed 2026-12-10 by A8b; pending the orchestrator (rule 37).
 
