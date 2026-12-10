@@ -91,7 +91,9 @@ impl Shared {
     pub(super) fn shutdown(&mut self) -> Vec<u32> {
         self.stopped = true;
         self.jobs.clear();
-        self.running_pids.drain().map(|(_, pid)| pid).collect()
+        let pids: Vec<u32> = self.running_pids.values().copied().collect();
+        self.running_pids.clear();
+        pids
     }
 
     pub(super) fn clear_busy_without_a_job(&mut self) {
