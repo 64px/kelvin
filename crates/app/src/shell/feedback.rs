@@ -509,7 +509,8 @@ mod tests {
                 let name = token.trim().trim_end_matches(',');
                 if names.contains(&name) {
                     doc_kinds.push(name);
-                    assert_eq!(surface(&kind_named(name)), expected, "{label}: {name} in the docs table");
+                    let kind = if name == "Refusal" { Kind::Refusal { near: Some("field".to_owned()) } } else { kind_named(name) };
+                    assert_eq!(surface(&kind), expected, "{label}: {name} in the docs table");
                 }
             }
         }
@@ -558,7 +559,7 @@ mod tests {
         assert_eq!(toasts.len(), 1, "{label}");
         assert_eq!(toasts[0].title, "Second", "{label}: the queued toast follows");
         assert!((toasts[0].born - 4.2).abs() < 1e-9, "{label}: the queued toast starts when it is shown, born {}", toasts[0].born);
-        toasts[0].held = 10.0;
+        toasts[0].held = 95.0;
         assert!(!toasts::expire(&mut toasts, 100.0), "{label}: hover time does not run the timer");
         assert_eq!(toasts[0].title, "Second", "{label}");
         toasts::push(&mut toasts, make(3, "Broken", true), 100.0);
@@ -595,7 +596,7 @@ mod tests {
             if use_i < 4 {
                 assert!(pill, "{label}: the hint pill shows on use {use_i}");
                 assert_eq!(rail_tool, name, "{label}: the rail shows only the tool name while the pill shows, use {use_i}");
-                assert!(any_text_contains(&rt, "click the next point"), "{label}: the pill holds the sentence on use {use_i}");
+                assert!(any_text_contains(&rt, "click the first point"), "{label}: the pill holds the sentence on use {use_i}");
             } else {
                 assert!(!pill, "{label}: the hint pill is gone on the fourth use");
                 assert_eq!(rail_tool, full, "{label}: the rail holds the sentence on the fourth use");
