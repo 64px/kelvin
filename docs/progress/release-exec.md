@@ -109,6 +109,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 10:1x | W 3 | 61e3af5b9 | W3A docks (lead fixes: board cut at first open, status line over the docks, 3D offset, empty search and net-inspector rows, blank Gerber column, zoom warp beside the sidebar), W1C open from the system and drag and drop. Mac `cargo check` compiled W1C's macOS openURLs code: ok. Deviation approved: quit with a settings dialog open. Renders judged: dock layout good; the renders are Windows layout with the stand-in Mac chrome (Ctrl K; traffic lights drawn over the Menu button, cyan box back), so W owes Mac-layout renders. Checks and Autoroute tab bodies old until W3B. By-hand Mac proofs SHELL-04/06/07 for L2 |
 | 2026-12-10 10:3x | A-2 8 | a49cd691a | A4a (a client's cancel reaches the router; progress, titles, annotations; lead fixes: the router job lived as long as the engine, so max_seconds counted from open and one time-out stopped every later run; a cancel missed a design opened by the same call); A3b follow-up (one name per rail net, no ERC warning from build; duplicate PWR_FLAG and overlapping parts on a second build fixed). agent-text pin e8bd65da (4431 / 3851 B), ok on the merged tree |
 | 2026-12-10 10:5x | R-2 4 | b6a9c0446 | R1-S1b: the search keeps off its own net's copper (StickHub D19-1/D20-1/D21-1 6 of 6, 0 self-crossings; cm5 completion 0.8125 to 0.8029, others equal; existing_changed 0); steps 2 and 5 dropped on measurement (step 5 cost StickHub 3 of 6). R1-S2d step 7: Freerouting 2.6.0 head to head on five boards (docs/progress/release-R-2-router-vs-freerouting.md): Freerouting completes more on every board, Kelvin adds far fewer DRC errors and vias |
+| 2026-12-10 11:0x | A-2 9 | 500732101 | A4b (lead-built): a long `do` returns a job to poll, wait for or stop; a stopped route says what is left; `kelvin mcp` keeps a recovery copy of unsaved work that the next session offers, and creates .history/ in a project it changes, as the app does. agent-text pin d530846f (4388 B), ok on the merged tree. Router fault to R-1: on jetson with copper removed the autorouter's preparation has no stop point and no count (a stop at 20 s landed 40 s later, phase: working) |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -258,7 +259,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A8d | A-2 | Ember | S | 4 | merged | A-2 5 | done/A8d.md |
 | A3b | A-2 | Ember | L | 5 | merged | A-2 7 | done/A3b.md |
 | A4a | A-2 | Ember | M | 6 | merged | A-2 8 | done/A4a.md |
-| A4b | A-2 | Sonnet | L | 7 | todo | | |
+| A4b | A-2 | Sonnet | L | 7 | merged | A-2 9 | done/A4b.md |
 | A5 | A-2 | Ember | M | 8 | todo | | |
 | A8c | A-2 | Ember | M | 8 | todo | | |
 | A7c | A-3 | Sonnet | M | 2 | merged | A-3 1 | done/A7c.md |
