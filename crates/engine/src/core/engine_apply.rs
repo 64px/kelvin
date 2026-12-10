@@ -69,7 +69,7 @@ impl Engine {
             _ => None,
         }));
         if let Some(project_file) = self.created_project(&files) {
-            self.adopt_created_project(&project_file).map_err(|error| refuse(error.to_string()))?;
+            self.adopt_created_project_warn(&project_file);
         }
         let table_written = |op: &crate::design_block::FileOp| {
             matches!(op, crate::design_block::FileOp::Write { path, .. } | crate::design_block::FileOp::WriteText { path, .. } if path.file_name().is_some_and(|name| name == "sym-lib-table" || name == "fp-lib-table"))
