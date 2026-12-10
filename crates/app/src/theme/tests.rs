@@ -58,7 +58,39 @@ fn guides_and_their_labels_read_against_their_ground_in_both_themes() {
 }
 
 #[test]
-#[ignore = "fails until the cold `pressed` alpha of 0.115 (branch t3/pf-ux-contrast) replaces 0.1"]
+fn the_state_ladder_sits_apart_from_the_ground_in_both_themes() {
+    let over = |top: rune::Color, bottom: rune::Color| rune::Color {
+        r: top.r * top.a + bottom.r * (1.0 - top.a),
+        g: top.g * top.a + bottom.g * (1.0 - top.a),
+        b: top.b * top.a + bottom.b * (1.0 - top.a),
+        a: 1.0,
+    };
+    let luminance = |c: rune::Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    let ratio = |a: rune::Color, b: rune::Color| {
+        let (x, y) = (luminance(a), luminance(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    };
+    for appearance in super::Appearance::ALL {
+        let c = appearance.colors();
+        let ground = c.panel;
+        let gap = |x: rune::Color| (luminance(x) - luminance(ground)).abs();
+        let hover = over(c.hover, ground);
+        let selected = over(c.selected_wash, ground);
+        let pressed = over(c.pressed, ground);
+        assert!(gap(hover) >= 0.03, "{}: a hovered row differs from the ground by at least 0.03", appearance.name());
+        assert!(gap(selected) >= 0.06, "{}: a selected row differs from the ground by at least 0.06", appearance.name());
+        assert!(gap(selected) > gap(hover), "{}: selected sits further from the ground than hover", appearance.name());
+        assert!(gap(pressed) > gap(selected), "{}: pressed sits further from the ground than selected", appearance.name());
+        assert_eq!(c.selected_wash, c.active, "{}: the selected wash is the active wash", appearance.name());
+        assert_ne!(c.selected_bar, c.selected_wash, "{}: the selected bar is ink, not the wash", appearance.name());
+        let disabled = over(c.disabled_ink, ground);
+        let inked = over(c.ink, ground);
+        assert!(gap(disabled) < gap(inked), "{}: disabled ink sits closer to the ground than rest ink", appearance.name());
+        assert!(ratio(over(c.focus_ring, selected), selected) >= 3.0, "{}: the focus ring reads on a selected row at 3:1", appearance.name());
+    }
+}
+
+#[test]
 fn the_cold_theme_tells_a_pressed_control_from_an_active_one() {
     for appearance in super::Appearance::ALL {
         let c = appearance.colors();
