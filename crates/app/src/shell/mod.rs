@@ -8,7 +8,9 @@ pub mod job_specs;
 pub mod scene_dir;
 mod netlist;
 mod selection_prune;
-pub(crate) mod habits; mod zoom_keys;
+pub(crate) mod habits;
+mod quit_editor;
+mod zoom_keys;
 mod fab_board;
 mod export_3d;
 mod export_studio;
@@ -142,7 +144,9 @@ mod settings_events_tests;
 #[cfg(test)]
 mod view_events_tests;
 #[cfg(test)]
-mod click_tests; #[cfg(test)] mod select_hover_tests;
+mod click_tests;
+#[cfg(test)]
+mod select_hover_tests;
 #[cfg(test)]
 mod palette_rank_tests;
 #[cfg(test)]
@@ -506,7 +510,8 @@ pub struct Ui {
     Window pub pcbnew: Box<PcbnewSettings>,
     Window pub symbol_editor: Box<SymbolEditorSettings>,
     Window pub footprint_editor: Box<FootprintEditorSettings>,
-    Window pub pl_editor: Box<PlEditorSettings>, Window pub habits: habits::Habits,
+    Window pub pl_editor: Box<PlEditorSettings>,
+    Window pub habits: habits::Habits,
 }
 }
 
@@ -701,7 +706,9 @@ pub fn init() -> State {
     }
     s.calculator = calculator.map(Box::new);
     s.ui.advanced = kelvin_engine::project::advanced_config::AdvancedConfig::from_user_settings();
-    s.ui.common = Box::new(crate::dialogs::app_settings(new_common_settings)); s.ui.habits = habits::Habits::load(kelvin_engine::project::user_settings_dir().as_deref()); s.apply_habits();
+    s.ui.common = Box::new(crate::dialogs::app_settings(new_common_settings));
+    s.ui.habits = habits::Habits::load(kelvin_engine::project::user_settings_dir().as_deref());
+    s.apply_habits();
     s.ui.toolbars = Box::new(toolbar_config::Toolbars::load());
     s.ui.eeschema = Box::new(crate::dialogs::app_settings(new_eeschema_settings));
     s.ui.pcbnew = Box::new(crate::dialogs::app_settings(new_pcbnew_settings));
@@ -814,7 +821,8 @@ impl State {
                 pcbnew: Box::default(),
                 symbol_editor: Box::default(),
                 footprint_editor: Box::default(),
-                pl_editor: Box::default(), habits: habits::Habits::load(None),
+                pl_editor: Box::default(),
+                habits: habits::Habits::load(None),
             },
             doc: Document::default(),
             doc_board: None,
@@ -1940,46 +1948,6 @@ impl State {
         }
     }
 
-    fn quit_editor(&mut self) {
-        if self.ui.view == View::Board3d {
-            self.set_view(View::Board);
-            return;
-        }
-        if self.symbol_editor.schematic_symbol.is_some() && self.symbol_editor.edited {
-            return self.can_close_symbol_from_schematic(State::quit_editor);
-        }
-        let Some(engine) = self.engine.as_ref() else { return };
-        if !plot::unsaved(engine) {
-            self.manager.shown = true;
-            return;
-        }
-        let name = self.manager.project().and_then(|project| project.file_name()).map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-        let close = |s: &mut State| {
-            if s.engine.as_ref().is_some_and(plot::unsaved) {
-                s.reopen();
-            }
-            s.manager.shown = true;
-        };
-        confirm::handle_unsaved_changes(
-            self,
-            &format!("Save changes to \"{name}\" before closing?"),
-            move |s| {
-                if project_less_save::drops_bus_aliases(s) {
-                    project_less_save::save_then(s, kelvin_engine::core::Editor::Board, move |s| {
-                        s.save_now();
-                        if s.engine.as_ref().is_some_and(|engine| !plot::unsaved(engine)) {
-                            close(s);
-                        }
-                    });
-                    return false;
-                }
-                s.save_now();
-                s.engine.as_ref().is_some_and(|engine| !plot::unsaved(engine))
-            },
-            close,
-        );
-    }
-
     pub fn run(&mut self, a: Action) {
         let before = self.ui.common.input_hotkey_feedback.then(|| status_flash::shown(self));
         self.run_unflashed(a);
@@ -2023,6 +1991,9 @@ impl State {
         if self.toggle_appearance(a) {
             return;
         }
+        if matches!(a, Action::Properties | Action::Copy | Action::Cut | Action::Delete) {
+            tools::edit_keys::target(self);
+        }
         match a {
             Action::Find
                 if (self.ui.view == View::Schematic && self.sheets.is_some())
@@ -2045,7 +2016,7 @@ impl State {
                     crate::dialogs::sch::lib_shape_properties::open(self);
                 }
             }
-            Action::Properties => { tools::edit_keys::target(self);
+            Action::Properties => {
                 let dialog = self.doc.selection.as_ref().and_then(|selection| selection.actions.iter().copied().find(|action| action.is_properties_dialog()));
                 if let Some(action) = dialog {
                     self.item_action(action);
@@ -2337,20 +2308,20 @@ impl State {
             Action::HelpOnline | Action::GettingStarted | Action::GetInvolved | Action::Donate => self.open_help(a),
             Action::ReportBug => self.report_bug(),
             Action::Redo | Action::Cut | Action::Paste | Action::PasteSpecial if tools::moving(self) => bell::ring(),
-            Action::Copy => { tools::edit_keys::target(self); self.request_clipboard(clipboard::Clip::Copy) },
+            Action::Copy => self.request_clipboard(clipboard::Clip::Copy),
             Action::DrawSheetOnClipboard => self.request_clipboard(clipboard::Clip::SheetImage),
             Action::CopyAsText => self.request_clipboard(clipboard::Clip::CopyAsText),
-            Action::Cut => { tools::edit_keys::target(self); self.request_clipboard(clipboard::Clip::Cut) },
+            Action::Cut => self.request_clipboard(clipboard::Clip::Cut),
             Action::Paste => self.request_clipboard(clipboard::Clip::Paste),
             Action::PasteSpecial => self.request_clipboard(clipboard::Clip::PasteSpecial),
             Action::Delete if tools::moving(self) => tools::delete_moving(self),
-            Action::Delete if self.ui.view == View::Symbol => { tools::edit_keys::target(self);
+            Action::Delete if self.ui.view == View::Symbol => {
                 if self.symbol_edit_selection("lib_item.delete", json!({})) {
                     std::sync::Arc::make_mut(&mut self.selected).clear();
                 }
             }
             Action::Delete => {
-                tools::edit_keys::target(self); let ids: Vec<String> = self.shown_selection().iter().map(Kiid::to_string).collect();
+                let ids: Vec<String> = self.shown_selection().iter().map(Kiid::to_string).collect();
                 if !ids.is_empty() {
                     std::sync::Arc::make_mut(&mut self.selected).clear();
                     let command = if self.ui.view == View::Footprint { "footprint_item.delete" } else { "item.delete" };
