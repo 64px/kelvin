@@ -26,6 +26,9 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 
 ## Open
 
+- 12-10 about 04:00: U0b to U0e have their code committed. Lanes no longer render (four of them queued for one seat). Batch 3: merge the four branches, build once, one full `cargo xtask scenes` sweep on the merged tree (the stale lines of `scene-identical.txt` need it), then send each failure to its lane.
+- Muse lanes end their turn when a seat run is in the background: say foreground only in every brief.
+
 - Next: review U0b to U0e as they report and batch them. U1a starts when S5b is in `v02` (U0a is in `int/U-1`).
 - Batch checks include `cargo xtask theme-check`: the U0a batch missed it and the orchestrator fixed a budget count on `v02`.
 - 02:30 on 2026-12-10 the PC dropped for a few minutes. The Mac overflow seats were closed at 03:10 the same night (MacBook out of disk): build only on `seat-app2`.
