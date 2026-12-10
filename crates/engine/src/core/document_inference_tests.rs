@@ -30,7 +30,7 @@ fn three_schematics(name: &str) -> Engine {
             .apply_batch(&[call(
                 "sheet.add",
                 json!({ "document": "t.kicad_sch", "name": sheet.trim_end_matches(".kicad_sch"), "file": sheet, "at": [25_400_000, 25_400_000], "size": [25_400_000, 12_700_000] }),
-            ])
+            )])
             .unwrap();
     }
     engine
@@ -142,7 +142,7 @@ fn queries_without_document_run_on_the_only_schematic() {
         .apply_batch(&[call(
             "item.add",
             json!({ "document": "t.kicad_sch", "text": format!("(wire (pts (xy 0 0) (xy 100 0)) (stroke (width 0) (type default)) (uuid \"{WIRE}\"))") }),
-        ])
+        )])
         .unwrap();
 
     let grid = engine.query("grid.snap", &json!({ "at": [25_400_000, 25_400_000] })).unwrap();
