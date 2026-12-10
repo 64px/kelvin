@@ -202,6 +202,27 @@ fn tab(key: &'static str, label: &'static str, on: bool, three: bool, c: &Colors
         .child(text(label).font(ty::LABEL_STRONG).color(if on { c.ink } else { c.ink_muted }))
 }
 
+fn zoom_button(key: &'static str, label: &'static str, hundred: bool, c: &Colors) -> El {
+    row().key(key)
+        .h(TAB_H)
+        .px(10.0)
+        .items_center()
+        .radius(radius::ROW)
+        .fill(Color::TRANSPARENT)
+        .border(0.5, c.rule)
+        .hover(c.hover).press(c.pressed)
+        .motion(motion::FAST)
+        .cursor(Cursor::Pointer)
+        .focusable(true)
+        .role("button")
+        .label(label)
+        .on_press_tx(move |s: &mut State, tx| {
+            tx.instant();
+            s.fpv_set_preview_zoom(hundred);
+        })
+        .child(text(label).font(ty::LABEL_STRONG).color(c.ink_muted))
+}
+
 fn preview(s: &State, v: &Viewer) -> El {
     let c = &s.theme.c;
     let lib_id = v.lib_id();
@@ -226,7 +247,7 @@ fn preview(s: &State, v: &Viewer) -> El {
         .center()
         .children(picture)
         .children(note);
-    let tabs = row().gap(6.0).child(tab("fpv-tab-2d", "Footprint", !v.tab3d, false, c)).child(tab("fpv-tab-3d", "3D", v.tab3d, true, c));
+    let tabs = row().gap(6.0).child(tab("fpv-tab-2d", "Footprint", !v.tab3d, false, c)).child(tab("fpv-tab-3d", "3D", v.tab3d, true, c)).child(spacer()).child(zoom_button("fpv-fit", "Fit", false, c)).child(zoom_button("fpv-100", "100%", true, c));
     let line = |label: &'static str, value: String| col().gap(1.0).child(text(label).font(ty::LABEL).color(c.ink_muted)).child(text(value).font(ty::LABEL).color(c.ink).wrap());
     let mut details = col().key("fpv-detail").gap(8.0).w(super::PREVIEW_SIZE.0 as f32);
     if let (Some(entry), Some(lib_id)) = (v.current(), lib_id) {
