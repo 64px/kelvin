@@ -10,11 +10,12 @@ use crate::session::{Remote, Session, agent_create, agent_open, agent_project, a
 
 type Inner<S> = fn(&mut S, &str, Value) -> Result<ToolOutput, String>;
 
-const OPEN: &str = "Opens a .kicad_pro, .kicad_sch or .kicad_pcb; returns its digest: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. `do` opens a path itself. Reopening keeps undo. `focus` adds one part/pad/net/symbol; `check` adds violations (DRC, ERC with `erc`). Lengths are mm.";
+const OPEN: &str = "The digest of a design: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. Only for the digest: `do` opens a design itself when given path. `focus` adds one part/pad/net/symbol; `check` adds the violations (`erc` for the schematic). Lengths are mm.";
 
-const DO_HEAD: &str = "Changes the design in one call; give code, plan, plugin or undo";
-const DO_PATH: &str = ", and path on the first call";
-const DO_TAIL: &str = ". `code`: JavaScript body, kelvin.* API (`search` finds calls). `plan`: engine commands in order, each seeing earlier names. After a change, DRC+ERC run (verify narrows, none skips); returns what is worse/better than files on disk, new violations as #handles any name arg takes. `save: true` writes only if no error gained, design rules kept and no pad leaves its schematic net; verify none writes unchecked. `preview: true` changes nothing (try geometry so, not apply and undo). Plugin {action:\"scaffold\",id} gives two files to overwrite, then test or run it. In code: kelvin.export.layers({layers,file?,width?,picture:true}) shows a PNG of board layers; kelvin.export.fab({house,folder}): a board-house package. 3D render: `kelvin pcb render` in a shell.";
+const DO_HEAD: &str = "Changes or reads the design in one call: code (JavaScript body, kelvin.*: see instructions), plan (engine commands in order), plugin, or undo. ";
+const DO_PATH: &str = "path opens a design on the first call; create: true makes a new project there. ";
+const DO_ATTACHED: &str = "A change is a proposal: the call returns when the user accepts or rejects it, and cancelling the call withdraws the proposal. ";
+const DO_TAIL: &str = "After a change it runs DRC and ERC and returns what got worse or better than the saved files, new violations as #handles any name takes. save: true writes only if files gain no error, keep design rules, and no pad leaves its net; a refusal says why and, where allowed on purpose, the accept: [..] that allows it. preview: true changes nothing. verify narrows checks; none skips them and the save guards. wait/limit/job/stop/discard/from: long runs, see instructions. plugin scaffold returns two files' text; overwrite them, then test or run {id, params}, with save: true on the run.";
 
 fn object(properties: Value, required: &[&str]) -> Value {
     let mut schema = json!({ "type": "object", "properties": properties });
@@ -68,11 +69,7 @@ fn do_schema(takes_path: bool) -> Value {
 }
 
 fn do_description(attached: bool) -> String {
-    if attached {
-        format!("{DO_HEAD}{DO_TAIL} Attached: a change is a proposal, and the call returns when the user accepts or rejects it. Cancelling the call withdraws the proposal.")
-    } else {
-        format!("{DO_HEAD}{DO_PATH}{DO_TAIL}")
-    }
+    format!("{DO_HEAD}{}{DO_TAIL}", if attached { DO_ATTACHED } else { DO_PATH })
 }
 
 fn default_hints(name: &str) -> Hints {

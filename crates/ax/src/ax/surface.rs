@@ -26,7 +26,7 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "render",
-        description: "PNG of the board or a sheet. `focus` crops to and marks a part, pad, net or symbol; `violation` one of the last check; `box` an area; `changes` before and after.",
+        description: "Draws the board or a sheet as PNG. `focus` crops to a part, pad, net or symbol; `violation` to the last check's violation; `box` to an area; `marks` adds labelled callouts; `save` writes the file in the project.",
         schema: render_schema,
     },
     ToolDef {
@@ -37,7 +37,7 @@ pub const TOOLS: [ToolDef; 10] = [
     ToolDef { name: "query", description: "Runs a read-only engine query by name, such as one that `search` lists with `via: query`. Ids and lengths in `args` are read as in `edit`.", schema: query_schema },
     ToolDef {
         name: "search",
-        description: "Finds commands, queries, kelvin API calls by words; one line each, with signature. Separate needs with `;` or `,`. An exact name or `detail: true` (a hit per need) explains the arguments.",
+        description: "Finds kelvin API calls, engine commands and queries by words: at most 5 per need, one line each with signature. Separate needs with `;`. How-to words (start a design, route a board) return a recipe. Exact name (kelvin.find): full signature.",
         schema: search_schema,
     },
     ToolDef {
