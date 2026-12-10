@@ -16,4 +16,7 @@ Remaining:
 - PC KiCad 3D folder is partial (after Transformer_THT missing): note in done record what could not render there.
 - done/U0c.md in EXECUTION section 7 format.
 
-Seat: seat-app2 held by U0d since 02:14 on 2026-12-10 (exit 76 retries); renders pending.
+Simulator renders (seat-app2, U0c-sim): 31 selected + tran before = 32 scenes, 0 skipped; failures only the 5 differs calibrations (tran 4.9, cursors 2.0, cursor-format 2.0, fixed-scale 2.4, zoom 2.3 vs preset 5) and the stale cursors/wheel identical line. All pictures judged: plots drawn in tran/ac/power/user-signal*/measure/signal-menu; failed shows the .bogus reason; missing shows the missing card with the no-such path; dark main has the dark plot panel, dark-dark the full dark theme; focus hides side+console. Contract minima calibrated to measured values with margin; shows added for failed/ac/missing; cursors-wheel line removed.
+Fixture fixes after judging: instance cached values now 1k/159.155n (were 1m/100u in the instances block, cutoff was 1.4MHz not 1kHz); .tran directive text added so simulator-run is a finished default run; op-pins zoomed out twice to frame V1 pins.
+Remaining: re-render simulator set (final, incl. the open scene via --only simulator), all 3D renders and aa decision, mutation check (unset KELVIN_NGSPICE in runner -> skipped + non-zero without --allow-skip), done/U0c.md.
+Seat: seat-app2 shared with U0b/U0d/U0e; exit 76 while they run, retry. PC had a 3-minute drop ~02:30, back since.
