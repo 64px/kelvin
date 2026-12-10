@@ -1449,6 +1449,13 @@ pub fn status(s: &State) -> Option<String> {
         Some(Active::Route(r)) if r.routing() => format!("{name} · {}{}", s.tools.router_mode.label(), pair_card::suffix(s)),
         Some(Active::Route(_)) => format!("{name} · {}{} · click a pad, via or track to start", s.tools.router_mode.label(), pair_card::suffix(s)),
         Some(Active::SymbolDraw(d)) => format!("{name} · {}", d.hint()),
+        Some(Active::SheetDraw(d)) if d.unfold_member().is_some() => {
+            let member = d.unfold_member().expect("the guard keeps a member");
+            match d.unfold_bus_label(s) {
+                Some(bus) => format!("Unfold {bus} \u{b7} place the {member} label \u{b7} Esc cancels"),
+                None => format!("Unfold from bus \u{b7} place the {member} label \u{b7} Esc cancels"),
+            }
+        }
         Some(Active::SheetDraw(d)) if d.has_ghost() => name,
         Some(Active::SheetDraw(d)) => match super::sheet_sync::template(s, true) {
             Some((_, pin, _)) if sheet_drawing_kind(s) == Some(SheetDrawKind::SheetPin) => format!("{name} · click on the edge of the sheet to place {pin}"),
