@@ -9,7 +9,7 @@ use super::super::language;
 use super::super::model::Units;
 use super::super::{State, View};
 use super::menu::{Pick, Row, target_of};
-use super::{Group, Hit, Target, disabled, fuzzy};
+use super::{Group, Hit, Target, disabled};
 
 #[derive(Clone, Copy)]
 pub enum Item {

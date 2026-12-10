@@ -1,6 +1,7 @@
 use kelvin_engine::i18n::DEFAULT_LABEL;
 
 use super::super::aliases;
+use super::super::fuzzy;
 use super::*;
 
 pub(super) fn walk(s: &State, q: &str, path: &str, items: &'static [Item], hits: &mut Vec<Hit>) {
