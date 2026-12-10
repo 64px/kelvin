@@ -282,7 +282,7 @@
       }
     }
 
-    const targetNet = (net) => (net.rail && powerOf(net.name) ? net.name : `/${net.name}`);
+    const targetNet = (net) => (net.rail ? net.name : `/${net.name}`);
     const pinRowsOf = (refs) => {
       const rows = [];
       for (const ref of refs) {
@@ -327,6 +327,9 @@
           return units * Math.max(1, part.card.h_mm || 5) + (units - 1) * 5;
         };
         const cellH = Math.max(5, ...fresh.map(stackH)) + 15;
+        const halfH = Math.max(5, ...fresh.map((part) => part.card.h_mm || 5)) / 2;
+        const below = [...k.find({ kind: "pin", fields: ["y"], limit: 1000000 })].reduce((low, row) => Math.max(low, row.y + 15), 30);
+        const grid = (mm) => mm100(Math.round(mm / 1.27) * 1.27);
         fresh.forEach((part, index) => {
           const col = index % 6;
           const row = Math.floor(index / 6);
@@ -334,7 +337,7 @@
           for (let unit = 1; unit <= units; unit += 1) {
             const args = {
               lib_id: part.symbol,
-              at: [mm100(Math.round((30 + col * cellW) / 1.27) * 1.27), mm100(Math.round((30 + row * cellH + (unit - 1) * ((part.card.h_mm || 5) + 5)) / 1.27) * 1.27)],
+              at: [grid(30 + (cellW - 15) / 2 + col * cellW), grid(below + halfH + row * cellH + (unit - 1) * ((part.card.h_mm || 5) + 5))],
               reference: part.ref,
               annotate: false,
               unit,
@@ -364,31 +367,30 @@
       for (const net of nets) {
         const target = targetNet(net);
         const powerId = net.rail ? powerOf(net.name) : null;
+        const powered = new Set();
+        const unflagged = net.rail && !net.pins.some((pin) => pin.kind === "power_out" || pin.kind === "output" || rowFor(rows, pin)?.net === target);
         for (const pin of net.pins) {
           const { row, at } = anchorOf(pin);
           if (row && row.net === target) continue;
-          connect.push({ command: "label.add", args: { text: net.name, at, auto_rotate: true } });
-          labels += 1;
-        }
-        if (powerId && net.pins.length) {
-          const allOnNet = net.pins.every((pin) => {
-            const row = rowFor(rows, pin);
-            return row && row.net === target;
-          });
-          if (!allOnNet) {
-            const first = anchorOf(net.pins[0]);
-            const point = Array.isArray(first.at) ? first.at : first.row ? [mm100(first.row.x), mm100(first.row.y)] : first.at;
-            if (Array.isArray(point)) {
-              connect.push({ command: "symbol.place", args: { lib_id: powerId, at: point } });
+          if (!powerId) {
+            connect.push({ command: "label.add", args: { kind: net.rail ? "global_label" : "label", text: net.name, at, auto_rotate: true } });
+            labels += 1;
+          }
+          if (!net.rail || !row) continue;
+          const point = [mm100(row.x), mm100(row.y)];
+          if (powered.has(String(point))) continue;
+          if (powerId) {
+            connect.push({ command: "symbol.place", args: { lib_id: powerId, at: point } });
+            powerSymbols += 1;
+          }
+          if (unflagged && !powered.size) {
+            const flag = powerOf("PWR_FLAG");
+            if (flag) {
+              connect.push({ command: "symbol.place", args: { lib_id: flag, at: point } });
               powerSymbols += 1;
-              const driven = net.pins.some((pin) => pin.kind === "power_out" || pin.kind === "output");
-              const flag = driven ? null : powerOf("PWR_FLAG");
-              if (flag) {
-                connect.push({ command: "symbol.place", args: { lib_id: flag, at: point } });
-                powerSymbols += 1;
-              }
             }
           }
+          powered.add(String(point));
         }
       }
       let noConnects = 0;
