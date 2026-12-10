@@ -10,4 +10,4 @@ Tests added: a_teardrop_max_length_that_is_not_a_length_is_an_error_not_zero + a
 Scenes rendered and judged: none (lane does not render); added board-setup-teardrops-error (crate::setup::scene_teardrops_error) for the lead to render
 Deviations from the package: DLG-14 closed as parity (dialog_shim.cpp:1871 OnCharHook, plain Return falls through at :2032, Shift+Return non-multiline posts OK at :1912-1915, Ctrl+Return OK at :1951; no wxTE_PROCESS_ENTER in unit_binder); fault field names use view input keys; stackup thickness empty-after-typing errors but untouched empty stays 0; BOM empty nickname also keeps the form; scene_table.rs one-line registration (outside Owns)
 Unsure about: Ratio::get validates with the evaluator but computes with the old prefix parser, so "1.5abc" for a ratio follows evaluator acceptance (untested on seat beyond "abc"); stackup display sums still read garbage as 0 for the on-screen total (args refuses at OK)
-Lead's verdict:
+Lead's verdict: accepted in batch 1 as built; lead fix: the drive-letter literal in one test; scene board-setup-teardrops-error judged (the error shows, focus stays on the first field)
