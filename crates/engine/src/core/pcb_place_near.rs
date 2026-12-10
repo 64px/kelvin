@@ -110,7 +110,7 @@ fn nanometres(value: &Value) -> Result<i32, CommandError> {
         Value::String(text) => crate::ax::nm_of(text)
             .and_then(|nm| i32::try_from(nm).ok())
             .ok_or_else(|| refused("write a length with units such as \"50mm\", or whole nanometres")),
-        _ => Err(refused("write [x, y] in nanometres, with units such as \"50mm\", a pad such as \"U2.14\", or a part such as \"U2\"")),
+        _ => Err(refused("write [x, y] in nanometres, with units such as \"50mm\", a pad such as \"U7.3\", or a part such as \"U7\"")),
     }
 }
 
@@ -120,7 +120,7 @@ pub(super) fn target(board: &Board, value: &Value) -> Result<Target, CommandErro
         return Ok(Target { name: value.to_string(), at, footprint: None, net: 0 });
     }
     let Some(text) = value.as_str() else {
-        return Err(wrong(format!("expected a pad such as \"U2.14\", a part such as \"U2\", or [x, y] in nanometres or with units such as \"50mm\", found {value}")));
+        return Err(wrong(format!("expected a pad such as \"U7.3\", a part such as \"U7\", or [x, y] in nanometres or with units such as \"50mm\", found {value}")));
     };
     if let Ok(footprint) = named_footprint(board, "near", text) {
         let center = footprint_bbox(board, footprint, false).map_or(footprint.pos, |bbox| bbox.center());
