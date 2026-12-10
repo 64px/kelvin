@@ -207,6 +207,7 @@ impl State {
         match result {
             Ok(mut built) => {
                 built.adapter.cfg = cfg;
+                let window = preview.camera.window_size;
                 preview.camera = TrackBall::new(2.0 * RANGE_SCALE_3D);
                 let mut min = [f32::INFINITY; 3];
                 let mut max = [f32::NEG_INFINITY; 3];
@@ -222,7 +223,7 @@ impl State {
                 preview.camera.set_board_look_at_pos(center);
                 preview.camera.rotate_x(TILT);
                 preview.camera.rotate_z(TURN);
-                preview.camera.zoom(fit_factor(preview.camera.window_size, radius));
+                preview.camera.zoom(fit_factor(window, radius));
                 preview.generation += 1;
                 preview.built = Some(built);
             }
