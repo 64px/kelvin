@@ -139,7 +139,7 @@ fn strip_tags(text: &str) -> String {
             _ => {}
         }
     }
-    unescape(&plain)
+    crate::shell::net_name::display_net(&unescape(&plain))
 }
 
 pub fn blocks(lines: &[String]) -> Vec<Block> {

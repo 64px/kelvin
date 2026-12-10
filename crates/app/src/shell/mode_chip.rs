@@ -41,7 +41,7 @@ impl State {
         let mut modes: Vec<(String, String)> = Vec::new();
         let sheet_net = self.sheets.as_ref().map_or_else(String::new, |sheets| sheets.highlighted.clone());
         if !sheet_net.is_empty() {
-            modes.push((format!("Highlight {}", sheet_net.trim_start_matches('/')), self.net_highlight_exit()));
+            modes.push((format!("Highlight {}", super::net_name::display_net(&sheet_net).trim_start_matches('/').to_owned()), self.net_highlight_exit()));
         } else if let Some(code) = self.net {
             let name = self.doc.nets.iter().find(|net| net.code == code).map_or_else(|| "net".to_owned(), |net| net.label());
             let more = if self.also_nets.is_empty() { String::new() } else { format!(" +{}", self.also_nets.len()) };
@@ -57,7 +57,7 @@ impl State {
             let highlight = &g.highlight;
             let mut shown: Vec<String> = Vec::new();
             if !highlight.net.is_empty() {
-                shown.push(format!("Net {}", highlight.net));
+                shown.push(format!("Net {}", super::net_name::display_net(&highlight.net)));
             }
             if !highlight.component.is_empty() {
                 shown.push(format!("Component {}", highlight.component));

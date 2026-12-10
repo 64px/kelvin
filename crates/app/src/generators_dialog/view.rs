@@ -40,8 +40,8 @@ fn line(c: &Colors, panel: &GeneratorsDialog, row_of: &super::Row) -> El {
         .focusable(true)
         .role("option")
         .checked(on)
-        .label(format!("{} {}", row_of.net, row_of.tuning))
-        .child(cell(row_of.net.clone(), Some(NET_W), c.ink, ty::LABEL))
+        .label(format!("{} {}", crate::shell::net_name::display_net(&row_of.net), row_of.tuning))
+        .child(cell(crate::shell::net_name::display_net(&row_of.net), Some(NET_W), c.ink, ty::LABEL))
         .child(cell(row_of.tuning.clone(), None, c.ink, ty::LABEL))
         .on_press_tx(move |s: &mut State, tx| {
             let mods = tx.mods();

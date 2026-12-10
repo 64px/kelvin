@@ -189,7 +189,7 @@ impl State {
             if self.doc.nets.iter().any(|net| net.name == typed) {
                 continue;
             }
-            if let Some(net) = self.doc.nets.iter().find(|net| unescape_string(&net.name) == typed) {
+            if let Some(net) = self.doc.nets.iter().find(|net| super::super::net_name::display_net(&net.name) == typed) {
                 values.insert(field.param.name.clone(), Value::String(net.name.clone()));
             }
         }
@@ -199,7 +199,7 @@ impl State {
     pub(super) fn plugin_suggestions(&self, at: usize) -> Vec<String> {
         let Some(field) = self.native.panel.as_ref().and_then(|panel| panel.fields.get(at)) else { return Vec::new() };
         let names: Box<dyn Iterator<Item = String> + '_> = match field.param.kind {
-            ParamKind::Net => Box::new(self.doc.nets.iter().map(|net| unescape_string(&net.name))),
+            ParamKind::Net => Box::new(self.doc.nets.iter().map(|net| super::super::net_name::display_net(&net.name))),
             ParamKind::Layer => Box::new(self.doc.layers.iter().map(|layer| layer.name.to_string())),
             _ => return Vec::new(),
         };

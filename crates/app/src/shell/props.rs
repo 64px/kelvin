@@ -505,11 +505,11 @@ fn shown(prop: &Prop, value: Value, cx: &Cx, board: Option<&Board>, schematic: b
         Display::Size => PropValue::Distance { iu: n.round() as i64, schematic, area: false },
         Display::Area => PropValue::Distance { iu: n.round() as i64, schematic, area: true },
         Display::Time => PropValue::Time { iu: n.round() as i64 },
-        Display::Degree | Display::Decidegree if matches!(value, Value::Angle(_)) => text(format!("{}\u{b0}", format_g(n, 6))),
-        Display::Degree => text(format!("{}\u{b0}", format_g(n, 6))),
-        Display::Decidegree => text(format!("{}\u{b0}", format_g(n / 10.0, 6))),
+        Display::Degree | Display::Decidegree if matches!(value, Value::Angle(_)) => text(super::model::angle_text(n)),
+        Display::Degree => text(super::model::angle_text(n)),
+        Display::Decidegree => text(super::model::angle_text(n / 10.0)),
         Display::Ratio => text(format_g(n, 6)),
-        Display::Net => text(cx.nets.get(n as usize).map(|net| unescape_string(net)).unwrap_or_default()),
+        Display::Net => text(cx.nets.get(n as usize).map(|net| super::net_name::display_net(net)).unwrap_or_default()),
         Display::Default => default(prop.kind, value, cx, board),
     }
 }
@@ -521,7 +521,7 @@ fn default(kind: ValueKind, value: Value, cx: &Cx, board: Option<&Board>) -> Pro
         }
         (ValueKind::Enum(choices), Value::Enum(v)) => text(match choices {
             Choices::Fixed(list) => list.iter().find(|(c, _)| *c == v).map_or_else(|| v.to_string(), |(_, label)| choice_label(list, label)),
-            Choices::Nets => cx.nets.get(v as usize).map(|net| unescape_string(net)).unwrap_or_default(),
+            Choices::Nets => cx.nets.get(v as usize).map(|net| super::net_name::display_net(net)).unwrap_or_default(),
             _ => v.to_string(),
         }),
         (_, Value::Bool(b)) => PropValue::Flag(b),
@@ -532,7 +532,7 @@ fn default(kind: ValueKind, value: Value, cx: &Cx, board: Option<&Board>) -> Pro
         (_, Value::Int(v) | Value::Enum(v) | Value::OptInt(Some(v))) => text(v.to_string()),
         (_, Value::Long(v)) => text(v.to_string()),
         (_, Value::Uint(v)) => text(v.to_string()),
-        (_, Value::Angle(v)) => text(format!("{}\u{b0}", format_g(v, 6))),
+        (_, Value::Angle(v)) => text(super::model::angle_text(v)),
     }
 }
 

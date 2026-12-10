@@ -140,7 +140,7 @@ fn why(failure: &Failure) -> String {
     match failure.open_neck() {
         Some(neck) => {
             let place = neck.layer.as_ref().map_or_else(|| "for a via".to_owned(), |layer| format!("on {layer}"));
-            let by = neck.blocker.as_ref().map(|net| format!(" by {net}")).unwrap_or_default();
+            let by = neck.blocker.as_ref().map(|net| format!(" by {}", super::super::net_name::display_net(net))).unwrap_or_default();
             format!("no room {place}{by} ({} µm)", neck.short_um)
         }
         None if failure.reason.is_empty() => "no route found".to_owned(),
@@ -150,7 +150,7 @@ fn why(failure: &Failure) -> String {
 
 #[cfg(test)]
 fn label(failure: &Failure) -> String {
-    if failure.net.is_empty() { why(failure) } else { format!("{} · {}", failure.net, why(failure)) }
+    if failure.net.is_empty() { why(failure) } else { format!("{} · {}", super::super::net_name::display_net(&failure.net), why(failure)) }
 }
 
 fn failure_row(s: &State, index: usize, failure: &Failure) -> El {
@@ -169,7 +169,7 @@ fn failure_row(s: &State, index: usize, failure: &Failure) -> El {
         .motion(motion::FAST)
         .help(failure.reason.clone())
         .on_press(move |s: &mut State| reach(s, index))
-        .children((!failure.net.is_empty()).then(|| text(failure.net.clone()).font(ty::MONO).color(c.ink)))
+        .children((!failure.net.is_empty()).then(|| text(super::super::net_name::display_net(&failure.net)).font(ty::MONO).color(c.ink)))
         .child(text(why(failure)).font(ty::FIGURE).color(c.ink_muted).truncate())
 }
 

@@ -89,7 +89,7 @@ pub fn msg_panel_info(s: &State, slot: usize, image: &GerberImage, item: &DrawIt
     list.push(("Mirror".to_owned(), format!("A:{} B:{}", yes(params.mirror_a), yes(params.mirror_b))));
     list.push(("AB axis".to_owned(), if params.swap_axis { "A=Y B=X" } else { "A=X B=Y" }.to_owned()));
     let Some(net) = net_attributes(image, item).filter(|n| n.kind != 0) else { return list };
-    let net_msg = if net.kind & NET_NET != 0 { format!("Net: {}", if net.net_name.is_empty() { "<no net>" } else { &net.net_name }) } else { String::new() };
+    let net_msg = if net.kind & NET_NET != 0 { format!("Net: {}", if net.net_name.is_empty() { "<no net>".to_owned() } else { crate::shell::net_name::display_net(&net.net_name) }) } else { String::new() };
     let cmp_pad_msg = if net.kind & NET_PAD != 0 {
         if net.pad_pin_function.is_empty() {
             format!("Cmp: {}  Pad: {}", net.component, net.pad_name)

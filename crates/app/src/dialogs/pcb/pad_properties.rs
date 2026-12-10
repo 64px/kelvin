@@ -401,7 +401,7 @@ fn load(s: &State, form: &mut Form) {
         [one] => one.name(),
         _ => String::new(),
     };
-    form.subject = subject_line([&format!("Pad {}", pad.number), net.map_or("", String::as_str), &side]);
+    form.subject = subject_line([&format!("Pad {}", pad.number), &net.map_or_else(String::new, |name| crate::shell::net_name::display_net(name)), &side]);
     form.fill("net", net.map_or("", String::as_str));
     form.fill_length("x", i64::from(pad.pos.x));
     form.fill_length("y", i64::from(pad.pos.y));

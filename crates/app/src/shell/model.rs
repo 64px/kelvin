@@ -194,7 +194,7 @@ pub struct NetEntry {
 
 impl NetEntry {
     pub fn label(&self) -> String {
-        kelvin_engine::sch::common::unescape_string(&self.name)
+        super::net_name::display_net(&self.name)
     }
 }
 
@@ -512,4 +512,40 @@ pub fn field_length(nm: i64, units: Units) -> String {
 pub fn length_text(nm: i64, units: Units) -> String {
     let (value, unit) = length(nm, units);
     format!("{value} {unit}")
+}
+
+pub fn angle_text(degrees: f64) -> String {
+    use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, PCB_IU_SCALE};
+    use kelvin_engine::properties::units::message_text_from_value;
+    message_text_from_value(&PCB_IU_SCALE, EdaUnits::Degrees, degrees, true, EdaDataType::Unitless)
+}
+
+pub fn field_angle(degrees: f64) -> String {
+    use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, PCB_IU_SCALE};
+    use kelvin_engine::properties::units::string_from_value;
+    string_from_value(&PCB_IU_SCALE, EdaUnits::Degrees, degrees, false, EdaDataType::Unitless)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Units, angle_text, field_angle, field_length, length_text};
+
+    #[test]
+    fn field_and_message_lengths_use_kicad_digits() {
+        assert_eq!(field_length(1_000_000, Units::Mm), "1");
+        assert_eq!(length_text(1_000_000, Units::Mm), "1.0000 mm");
+        assert_eq!(field_length(254_000, Units::Mil), "10");
+        assert_eq!(length_text(254_000, Units::Mil), "10.00 mil");
+        assert_eq!(field_length(0, Units::Mm), "0");
+        assert_eq!(length_text(25_400_000, Units::Inch), "1.0000 in");
+    }
+
+    #[test]
+    fn angle_text_uses_three_digits_and_the_degree_sign() {
+        assert_eq!(angle_text(90.0), "90.000\u{b0}");
+        assert_eq!(angle_text(45.5), "45.500\u{b0}");
+        assert_eq!(angle_text(-12.25), "-12.250\u{b0}");
+        assert_eq!(field_angle(90.0), "90");
+        assert_eq!(field_angle(45.5), "45.5");
+    }
 }

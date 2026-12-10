@@ -185,7 +185,7 @@ fn page_rows(s: &State) -> Vec<El> {
 fn highlight_row(s: &State) -> Option<El> {
     let c = &s.theme.c;
     let h = &s.gerbview.highlight;
-    let what = [("Net", h.net.clone()), ("Component", h.component.clone()), ("Attribute", h.attribute.clone()), ("D code", if h.dcode > 0 { format!("D{}", h.dcode) } else { String::new() })];
+    let what = [("Net", crate::shell::net_name::display_net(&h.net)), ("Component", h.component.clone()), ("Attribute", h.attribute.clone()), ("D code", if h.dcode > 0 { format!("D{}", h.dcode) } else { String::new() })];
     let shown: Vec<String> = what.into_iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| format!("{k} {v}")).collect();
     (!shown.is_empty()).then(|| {
         row().key("gerber-highlight")

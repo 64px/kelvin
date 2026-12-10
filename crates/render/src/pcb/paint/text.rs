@@ -245,9 +245,9 @@ impl Painter<'_> {
                 let Some(pad) = fp.pads.iter().find(|p| p.number == number) else { return self.board_text_var(token) };
                 let name = self.net_name(pad.net);
                 *token = if t.starts_with("SHORT_NET_NAME") {
-                    name.rsplit('/').next().unwrap_or("").to_string()
+                    kelvin_engine::font::strings::unescape_string(name.rsplit('/').next().unwrap_or(""))
                 } else if t.starts_with("NET_NAME") {
-                    name
+                    kelvin_engine::font::strings::unescape_string(&name)
                 } else if t.starts_with("NET_CLASS") {
                     "Default".into()
                 } else {

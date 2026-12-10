@@ -36,7 +36,7 @@ pub(super) fn zone_row(s: &State, form: &Form, index: usize, c: &Colors) -> El {
     let (name, net, layers, place) = match &facts {
         Some(facts) => (
             facts.name.clone(),
-            if facts.net.is_empty() { "no net".to_owned() } else { facts.net.clone() },
+            if facts.net.is_empty() { "no net".to_owned() } else { crate::shell::net_name::display_net(&facts.net) },
             facts.layers.clone(),
             format!("{:.1} mm\u{b2} at {:.1}, {:.1}", facts.area_mm2, facts.centre_mm.0, facts.centre_mm.1),
         ),

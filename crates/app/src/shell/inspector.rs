@@ -247,7 +247,7 @@ fn title(s: &State, sel: &Selection, c: &Colors) -> El {
         .child(
             col().min_w(0.0)
                 .shrink()
-                .child(row().gap(8.0).items_center().child(text(sel.reference.clone()).font(ty::BODY_STRONG).color(c.ink).truncate()).child(text(sel.kind.clone()).font(ty::LABEL).color(c.ink_muted)))
+                .child(row().gap(8.0).items_center().child(text(super::net_name::display_net(&sel.reference)).font(ty::BODY_STRONG).color(c.ink).truncate()).child(text(sel.kind.clone()).font(ty::LABEL).color(c.ink_muted)))
                 .children((!sel.value.is_empty()).then(|| text(sel.value.clone()).font(ty::LABEL).color(c.ink_muted).truncate())),
         )
         .child(spacer())
