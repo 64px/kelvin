@@ -465,7 +465,7 @@ fn edit_of(items: &[Picked], prop: &'static Prop, value: &PropValue, current: Op
         if listed.prop.read_only || !is_writable(class, &listed, &cx, &picked.item) {
             return Edit::ReadOnly(None);
         }
-        if let Some(_) = accessor.filter(|a| !a.incomplete.is_empty() && !(on_board && kelvin_engine::core::board_property_completed(picked.item.kind(), prop.name))) {
+        if accessor.is_some_and(|a| !a.incomplete.is_empty() && !(on_board && kelvin_engine::core::board_property_completed(picked.item.kind(), prop.name))) {
             return Edit::ReadOnly(Some("Kelvin cannot set this property yet.".into()));
         }
     }

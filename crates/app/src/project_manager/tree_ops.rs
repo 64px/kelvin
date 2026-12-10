@@ -155,7 +155,7 @@ pub fn delete(s: &mut State, path: &Path) {
         }
         Err(cause) => {
             let place = if cfg!(target_os = "windows") { "recycle bin" } else { "trash" };
-            s.manager.prompt = Some(Prompt::Failed { title: format!("Could not move '{}'", path.display()), message: format!("Can not move '{}' to {place}.\n{cause}", path.display()) });
+            s.manager.prompt = Some(Prompt::Failed { title: format!("Could not move '{}'", path.file_name().unwrap_or(path.as_os_str()).to_string_lossy()), message: format!("Can not move '{}' to {place}.\n{cause}", path.display()) });
         }
     }
 }
