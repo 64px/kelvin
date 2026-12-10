@@ -89,6 +89,14 @@ fn the_state_ladder_sits_apart_from_the_ground_in_both_themes() {
 }
 
 #[test]
+fn kit_controls_draw_focus_in_the_ring_ink_not_the_accent() {
+    for appearance in super::Appearance::ALL {
+        let theme = super::Theme::of(appearance);
+        assert_eq!(theme.kit.c.border_focus, theme.c.focus_ring, "{}: a focus ring is never a colour", appearance.name());
+    }
+}
+
+#[test]
 fn the_cold_theme_tells_a_pressed_control_from_an_active_one() {
     for appearance in super::Appearance::ALL {
         let c = appearance.colors();

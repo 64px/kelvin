@@ -337,7 +337,7 @@ fn conflict(e: &Editor, t: &crate::theme::Theme) -> Option<El> {
             .border(0.5, c.warning)
             .role("alertdialog")
             .label("Hotkey conflict")
-            .child(text(conflict.message.clone()).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
+            .child(text(conflict.message.clone()).font(ty::LABEL).color(c.ink).wrap().grow(1.0).shrink().min_w(0.0))
             .child(button("hk-conflict-no", "Keep the old binding", false, &t.kit).on_press(|s: &mut State| {
                 if let Some(e) = editor(s) {
                     e.reject_conflict();

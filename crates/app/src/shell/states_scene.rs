@@ -121,12 +121,11 @@ fn tab_cell(c: &Colors, column: usize) -> Option<El> {
     Some(face)
 }
 
-fn pill_cell(c: &Colors, column: usize) -> El {
-    let ink = match column {
-        4 => c.disabled_ink,
-        5 => c.read_only_ink,
-        _ => c.ink,
-    };
+fn pill_cell(c: &Colors, column: usize) -> Option<El> {
+    if column == 5 {
+        return None;
+    }
+    let ink = if column == 4 { c.disabled_ink } else { c.ink };
     let mut face = pill(c)
         .px(step::S2H)
         .gap(step::S1H)
@@ -136,11 +135,10 @@ fn pill_cell(c: &Colors, column: usize) -> El {
         1 | 3 => face.fill(forced(c, column)),
         2 => row_state(face, c, RowState::Selected),
         4 => disabled_with(face, Some("Select a footprint first.")),
-        5 => face.fill(Color::TRANSPARENT),
         7 => ring(face, c, radius::FULL),
         _ => face,
     };
-    face
+    Some(face)
 }
 
 fn field_cell(k: &Kit, c: &Colors, column: usize) -> Option<El> {
@@ -158,9 +156,9 @@ fn field_cell(k: &Kit, c: &Colors, column: usize) -> Option<El> {
                 .child(text("1.27").font(ty::FIGURE).color(c.read_only_ink)),
         ),
         6 => {
-            let edit = TextEdit::new("1.27");
-            let field = TextInput::new(&edit).width(Some(FIELD_W)).state(Look::Rest).build(k);
-            Some(field_state(row().items_center().gap(step::S1H).child(field), c, FieldState::Edited))
+            let value = el().grow(1.0).child(text("1.27").font(ty::FIGURE).color(c.ink));
+            let field = row().w(FIELD_W).h(space::ROW_H).px(space::ROW_PAD).items_center().radius(radius::ROW).border(0.5, c.edge).child(value);
+            Some(field_state(field, c, FieldState::Edited))
         }
         _ => {
             let edit = TextEdit::new("1.27");
@@ -208,7 +206,7 @@ fn menu_cell(c: &Colors, column: usize) -> Option<El> {
         .radius(radius::SHEET_ROW)
         .fill(forced(c, column))
         .child(mark)
-        .child(text("Menu item").font(ty::BODY).color(ink).grow(1.0).min_w(0.0).truncate())
+        .child(text("Item").font(ty::BODY).color(ink).grow(1.0).min_w(0.0).truncate())
         .child(caps(c, &["Ctrl+P".to_owned()]))
         .children((column == 6).then(|| dot(c)));
     face = match column {
@@ -226,7 +224,7 @@ fn cell(k: &Kit, c: &Colors, r: usize, column: usize) -> Option<El> {
         1 => icon_cell(c, column),
         2 => Some(list_cell(c, column)),
         3 => tab_cell(c, column),
-        4 => Some(pill_cell(c, column)),
+        4 => pill_cell(c, column),
         5 => field_cell(k, c, column),
         6 => check_cell(k, c, column),
         7 => radio_cell(k, c, column),
