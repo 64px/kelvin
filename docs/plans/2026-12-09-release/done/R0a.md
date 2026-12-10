@@ -16,8 +16,10 @@ Beyond the package, found by the tests and the probe:
 
 Anchors moved: `signal_layers` is `search_layers`.
 
-Ran: seat-mac `cargo test -p kelvin-engine -- core::route_ core::pcb_autoroute router::` at HEAD: "212 passed; 0 failed; 17 ignored".
-seat-app1 `cargo test -p kelvin-app autoroute`: "11 passed; 0 failed; 5 ignored" (the 5 are release tests, not run).
+Ran on int/R-1 with v02 097c81ad0 merged: seat-mac `cargo test -p kelvin-engine -- core::route_ core::pcb_autoroute router::`: "212 passed; 0 failed; 17 ignored".
+seat-router `cargo test -p kelvin-app autoroute`: "11 passed; 0 failed; 5 ignored" (the 5 are release tests, not run).
+xtask: comments, dup-fn, swallow, dead-pub, test-bar 0 problems; agent-text ok, hash unchanged (87237c95).
+The step 1 probe test is deleted after use: `test-bar` rejects a printing test.
 Probe on seat-router (debug), pic_programmer from nothing: before (R-2 baseline, dea16586d) 80/86, 0 vias, 6 failed;
 after 83/86, 2 vias, 3 failed, bottom 81 / top 175 segments, JP1.2 narrowed to 0.35 mm, read_back 0 unjoined 0 dangling, 68.5 s.
 KiCad DRC of the routed board: 3 unconnected (the 3 failed), 41 lib_footprint_issues (library table, not copper), no copper violation.
