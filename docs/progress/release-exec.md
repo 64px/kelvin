@@ -47,6 +47,13 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | R-1 | MacBook | `seat-router` | [R-1](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A65f4dcd5-18b0-4429-b0cf-d60f0d6041b4) task `65f4dcd5-18b0-4429-b0cf-d60f0d6041b4` | started 2026-12-10 00:32 |
 | R-2 | MacBook | `seat-router` | [R-2](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A1f03433f-a5d8-420e-8952-5dd04631f349) task `1f03433f-a5d8-420e-8952-5dd04631f349` | started 2026-12-09 22:5x |
 
+## Idle leads to wake
+
+| Lead | Wake when in v02 |
+| --- | --- |
+| O-L | W3A (W1A and U0f are in): starts O2a |
+| A-1 | A3c, A3d, A8c (A9a); A7b (A9b); A6b, A6c, A6f, A7a (A9d) |
+
 ## Batches merged into v02
 
 | Date | Batch | Head | Packages |
