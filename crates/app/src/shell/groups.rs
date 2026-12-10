@@ -4,12 +4,14 @@
 
 use std::collections::{HashMap, HashSet};
 
+use kelvin_engine::core::Call;
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::expr::item::ItemId;
 use kelvin_engine::pcb::group::Group;
 use kelvin_engine::sch::screen::{SchItem, Screen};
+use serde_json::json;
 
 use super::tools::board;
 use super::{State, View};
@@ -178,15 +180,66 @@ impl State {
 
 pub(super) fn scene(s: &mut State, inner: bool, entered: bool) {
     s.set_view(View::Schematic);
-    let Some(sheets) = s.sheets.as_ref() else { return };
-    let mut groups: Vec<Kiid> = sheets.groups.members.keys().copied().filter(|&id| sheets.groups.parent(id).is_some() == inner).collect();
-    groups.sort_by_key(|id| id.to_string());
-    let Some(&group) = groups.first() else { return };
-    s.set_selection(HashSet::from([group]));
-    if entered {
-        s.enter_group();
+    let scene_name = if inner { "sheet-group-inner" } else if entered { "sheet-group-entered" } else { "sheet-group-selected" };
+    if s.sheets.is_none() {
+        eprintln!("kelvin: scene set-up {scene_name}: no schematic is open");
+        return;
     }
+    if s.sheets.as_ref().is_some_and(|sheets| sheets.groups.members.is_empty()) {
+        super::chooser::make_blocks(s);
+        let symbols: Vec<Kiid> = s.engine.as_ref().and_then(|engine| {
+            let design = engine.design();
+            let schematic = design.schematic.as_ref()?;
+            let sheets = s.sheets.as_ref()?;
+            Some(sheets.screen(schematic).items.iter().filter_map(|item| match item {
+                SchItem::Symbol(symbol) => Some(symbol.uuid),
+                _ => None,
+            }).take(3).collect())
+        }).unwrap_or_default();
+        if symbols.len() < 3 {
+            eprintln!("kelvin: scene set-up {scene_name}: the sheet holds fewer than three symbols to group");
+            return;
+        }
+        s.engine_call(Call { command: "design_block.save_selection".into(), args: json!({ "ids": symbols.iter().map(ToString::to_string).collect::<Vec<_>>(), "library": "Blocks", "name": "SceneGroup", "description": "Three symbols grouped for the scene", "keywords": "group scene", "overwrite": true }) });
+        s.rebuild_sheet();
+    }
+    let Some(sheets) = s.sheets.as_ref() else { return };
+    let mut groups: Vec<Kiid> = sheets.groups.members.keys().copied().filter(|&id| sheets.groups.parent(id).is_none()).collect();
+    groups.sort_by_key(|id| id.to_string());
+    let Some(&group) = groups.first() else {
+        eprintln!("kelvin: scene set-up {scene_name}: no group on the sheet after seeding");
+        return;
+    };
+    let members: HashSet<Kiid> = sheets.groups.members(group).iter().copied().collect();
+    if inner {
+        s.set_selection(HashSet::from([group]));
+        s.enter_group();
+        let first = members.into_iter().find(|id| {
+            s.engine.as_ref().and_then(|engine| {
+                let design = engine.design();
+                let schematic = design.schematic.as_ref()?;
+                let sheets = s.sheets.as_ref()?;
+                sheets.screen(schematic).items.iter().any(|item| matches!(item, SchItem::Symbol(symbol) if symbol.uuid == *id))
+            }).unwrap_or(false)
+        });
+        match first {
+            Some(id) => {
+                s.set_selection(HashSet::from([id]));
+                s.zoom_to_selection(false);
+            }
+            None => eprintln!("kelvin: scene set-up {scene_name}: the group holds no symbol to select inside it"),
+        }
+        return;
+    }
+    if entered {
+        s.set_selection(HashSet::from([group]));
+        s.enter_group();
+        s.zoom_to_selection(false);
+        return;
+    }
+    s.set_selection(members);
     s.zoom_to_selection(false);
+    s.set_selection(HashSet::from([group]));
 }
 
 #[cfg(test)]

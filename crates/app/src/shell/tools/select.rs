@@ -790,6 +790,30 @@ pub fn table_cells_scene(s: &mut State) {
 
 pub fn table_cell_point_editor_scene(s: &mut State) {
     table_scene(s, |columns| vec![columns + 1]);
+    if s.selected.is_empty() {
+        eprintln!("kelvin: scene set-up table-cell-point-editor: no table cell is selected");
+        return;
+    }
+    s.probe_to(V2::new(40_000_000, 100_000_000), V2::new(170_000_000, 160_000_000), false);
+    let Some(host) = board::host(s) else {
+        eprintln!("kelvin: scene set-up table-cell-point-editor: no board is open");
+        return;
+    };
+    let Some((table, cell)) = s.selected.iter().next().and_then(|id| board::cell_of(host.board, *id)) else {
+        eprintln!("kelvin: scene set-up table-cell-point-editor: the selection is not a table cell");
+        return;
+    };
+    let Some(b) = board::cell_box(host.board, table, cell) else {
+        eprintln!("kelvin: scene set-up table-cell-point-editor: the cell has no box");
+        return;
+    };
+    let corner = b.origin();
+    let press = screen(s, corner);
+    if super::point_edit::begin(s, press) {
+        super::point_edit::moved(s, screen(s, V2::new(corner.x + 5_000_000, corner.y + 3_000_000)), Mods::default());
+    } else {
+        eprintln!("kelvin: scene set-up table-cell-point-editor: the point editor did not start on the cell corner");
+    }
 }
 
 fn table_scene(s: &mut State, picks: impl FnOnce(usize) -> Vec<usize>) {

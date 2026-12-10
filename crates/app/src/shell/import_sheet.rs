@@ -102,16 +102,24 @@ const SCENE_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="30mm"
 </svg>
 "##;
 
+fn scene_file(name: &str, svg: &str) -> Option<std::path::PathBuf> {
+    let dir = std::env::temp_dir().join("kelvin-scene-import");
+    std::fs::create_dir_all(&dir).ok()?;
+    let file = dir.join(name);
+    std::fs::write(&file, svg).ok()?;
+    Some(file)
+}
+
 pub fn scene(s: &mut State, state: &str) {
     s.set_view(View::Schematic);
-    let Some(dir) = s.engine.as_ref().map(|engine| engine.design().dir.clone()) else { return };
-    let file = dir.join("logo.svg");
-    if std::fs::write(&file, SCENE_SVG).is_err() {
+    let Some(file) = scene_file("logo.svg", SCENE_SVG) else {
+        eprintln!("kelvin: scene set-up sheet-import-graphics-{state}: cannot write the scene SVG");
         return;
-    }
+    };
+    let file = file.to_string_lossy().into_owned();
     s.run(crate::shell::keymap::Action::ImportSheetGraphics);
     if let Some(form) = s.palette.form.as_mut() {
-        form.fill("file", "logo.svg");
+        form.fill("file", &file);
         if state != "follow" {
             form.choose("placement", "position");
             form.fill("x", "50");
@@ -122,6 +130,7 @@ pub fn scene(s: &mut State, state: &str) {
     if state == "follow" {
         super::palette::form::apply(s);
         tools::sheet_cursor(s, kelvin_engine::geom::V2::new(1_200_000, 700_000));
+        s.probe_to(kelvin_engine::geom::V2::new(1_000_000, 500_000), kelvin_engine::geom::V2::new(1_450_000, 950_000), false);
     }
     if state == "placed" {
         super::palette::form::apply(s);
@@ -129,17 +138,24 @@ pub fn scene(s: &mut State, state: &str) {
     }
 }
 
+const SCENE_SYMBOL_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="6mm" height="4mm" viewBox="0 0 6 4">
+  <rect x="0.3" y="0.3" width="5.4" height="3.4" fill="none" stroke="#000000" stroke-width="0.2"/>
+  <circle cx="3" cy="2" r="0.8" fill="none" stroke="#000000" stroke-width="0.2"/>
+</svg>
+"##;
+
 pub fn symbol_scene(s: &mut State, follow: bool) {
     s.show_symbol_editor();
     s.open_library_symbol("Device:R".into(), true);
-    let Some(dir) = s.engine.as_ref().map(|engine| engine.design().dir.clone()) else { return };
-    if std::fs::write(dir.join("logo.svg"), SCENE_SVG).is_err() {
+    let Some(file) = scene_file("symbol-mark.svg", SCENE_SYMBOL_SVG) else {
+        eprintln!("kelvin: scene set-up symbol-import-graphics: cannot write the scene SVG");
         return;
-    }
+    };
+    let file = file.to_string_lossy().into_owned();
     s.ui.pointer = Some([760.0, 360.0]);
     s.run(crate::shell::keymap::Action::ImportSheetGraphics);
     if let Some(form) = s.palette.form.as_mut() {
-        form.fill("file", "logo.svg");
+        form.fill("file", &file);
     }
     super::palette::form::check(s);
     if follow {

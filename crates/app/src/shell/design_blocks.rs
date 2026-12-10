@@ -396,9 +396,22 @@ pub fn view(s: &State) -> Option<El> {
     )
 }
 
+fn second_block(s: &mut State) {
+    let root = s.engine.as_ref().and_then(|engine| engine.design().schematic().hierarchy.first().map(|sheet| sheet.path.as_string()));
+    let Some(root) = root else {
+        eprintln!("kelvin: scene set-up sheet-design-blocks: the schematic has no root sheet to save");
+        return;
+    };
+    s.engine_call(kelvin_engine::core::Call { command: "design_block.save_sheet".into(), args: json!({ "sheet": root, "library": "Blocks", "name": "Programmer", "description": "The whole programmer schematic", "keywords": "pic programmer", "overwrite": true }) });
+}
+
 pub fn scene(s: &mut State) {
     super::chooser::make_blocks(s);
+    second_block(s);
     toggle(s);
+    if s.design_blocks.as_ref().is_some_and(|panel| panel.blocks.is_empty()) {
+        eprintln!("kelvin: scene set-up sheet-design-blocks: the Blocks library holds no design block");
+    }
     let first = s.design_blocks.as_ref().and_then(|panel| panel.blocks.first()).map(|block| block.id.clone());
     if let Some(id) = first {
         select(s, &id);
@@ -440,6 +453,7 @@ pub fn board_ghost_scene(s: &mut State) {
 
 pub fn recent_scene(s: &mut State) {
     super::chooser::make_blocks(s);
+    second_block(s);
     toggle(s);
     let ids: Vec<String> = s.design_blocks.as_ref().map(|panel| panel.blocks.iter().map(|block| block.id.clone()).collect()).unwrap_or_default();
     s.tools.design_block_history = ids.iter().rev().take(2).cloned().collect();

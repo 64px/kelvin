@@ -5,39 +5,39 @@ appearance-dark	alias	board-dark	the dark appearance of the board
 default	alias	board	the base board
 default	alias	board-sketch-none	the base board with sketch off
 ds-all	design	none	
-ds-all	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-all	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-append	design	none	
-ds-append	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-append	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-bitmap	design	none	
-ds-bitmap	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-bitmap	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-choice	design	none	
-ds-choice	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-choice	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-crosshair	design	none	
-ds-crosshair	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-crosshair	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-empty	design	none	
 ds-empty	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
 ds-error	design	none	
-ds-error	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-error	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-grid	design	none	
-ds-grid	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-grid	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-item	design	none	
-ds-item	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-item	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-keywords	design	none	
-ds-keywords	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-keywords	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-light	design	none	
-ds-light	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-light	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-line	design	none	
-ds-line	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-line	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-options	design	none	
-ds-options	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-options	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-page	design	none	
-ds-page	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-page	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-polygon	design	none	
-ds-polygon	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-polygon	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-rect	design	none	
-ds-rect	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-rect	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 ds-user-theme	design	none	
-ds-user-theme	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
+ds-user-theme	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
 board-new	design	blank	
 sheet-new	design	blank	
 symbol-new	design	blank	

@@ -3382,6 +3382,101 @@ fn sheet_tool(s: &mut State, kind: tools::SheetDrawKind, points: &[(i32, i32)], 
     tools::sheet_draw_scene(s, kind, points, cursor, anchored);
 }
 
+fn erc_scene_finish(s: &mut State, close_panel: bool, scene_name: &str) {
+    s.wait_for_check();
+    if s.checks.erc.is_none() {
+        eprintln!("kelvin: scene set-up {scene_name}: the ERC run produced no markers");
+        return;
+    }
+    if !close_panel && let Some(finished) = &mut s.checks.erc {
+        finished.seconds = 0.0;
+    }
+    let current = s.sheets.as_ref().map(|sheets| sheets.entries[sheets.current].path.clone());
+    let at = s.checks.erc.as_ref().and_then(|finished| {
+        finished.markers.markers.iter().find(|marker| Some(&marker.sheet) == current.as_ref()).map(|marker| marker.position)
+            .or_else(|| finished.markers.markers.first().map(|marker| marker.position))
+    });
+    if let Some(at) = at {
+        s.probe_to(V2::new(at.x - 60_000, at.y - 60_000), V2::new(at.x + 60_000, at.y + 60_000), false);
+    }
+    if close_panel {
+        s.run(Action::ToggleChecks);
+    }
+}
+
+fn directive_scene(s: &mut State, hidden: bool) {
+    s.set_view(View::Schematic);
+    let Some(document) = palette::form::sheet_of(s).0 else {
+        eprintln!("kelvin: scene set-up {}: no current sheet document", if hidden { "sheet-directive-hidden" } else { "sheet-directive" });
+        return;
+    };
+    let wire = s.engine.as_ref().and_then(|engine| {
+        let design = engine.design();
+        let schematic = design.schematic.as_ref()?;
+        let sheets = s.sheets.as_ref()?;
+        sheets.screen(schematic).items.iter().find_map(|item| match item {
+            kelvin_engine::sch::screen::SchItem::Line(line) if line.layer == kelvin_engine::sch::items::LineLayer::Wire => Some((line.start.x, line.start.y)),
+            _ => None,
+        })
+    });
+    let Some((x, y)) = wire else {
+        eprintln!("kelvin: scene set-up {}: the sheet holds no wire for the directive label", if hidden { "sheet-directive-hidden" } else { "sheet-directive" });
+        return;
+    };
+    s.engine_call(Call { command: "label.add".into(), args: serde_json::json!({ "document": document, "kind": "netclass_flag", "text": "Power", "at": [i64::from(x) * 100, i64::from(y) * 100] }) });
+    let seeded = s.engine.as_ref().and_then(|engine| {
+        let design = engine.design();
+        let schematic = design.schematic.as_ref()?;
+        let sheets = s.sheets.as_ref()?;
+        let screen = sheets.screen(schematic);
+        Some(screen.items.iter().any(|item| sheets::directive_label(screen, item)))
+    }).unwrap_or(false);
+    if !seeded {
+        eprintln!("kelvin: scene set-up {}: the directive label was not added", if hidden { "sheet-directive-hidden" } else { "sheet-directive" });
+        return;
+    }
+    s.probe_to(V2::new(x - 120_000, y - 120_000), V2::new(x + 280_000, y + 120_000), false);
+    if hidden {
+        s.run(Action::SchShowDirectiveLabels);
+    }
+}
+
+fn alt_pins_scene(s: &mut State, shown: bool) {
+    s.set_view(View::Schematic);
+    let name = if shown { "sheet-alt-icons" } else { "sheet-alt-icons-off" };
+    let Some(document) = palette::form::sheet_of(s).0 else {
+        eprintln!("kelvin: scene set-up {name}: no current sheet document");
+        return;
+    };
+    s.engine_call(Call { command: "symbol.place".into(), args: serde_json::json!({ "document": document, "lib_id": "Analog_ADC:AD7380-4", "at": [15_000_000, 12_700_000], "annotate": false }) });
+    let at = s.engine.as_ref().and_then(|engine| {
+        let design = engine.design();
+        let schematic = design.schematic.as_ref()?;
+        let sheets = s.sheets.as_ref()?;
+        sheets.screen(schematic).items.iter().find_map(|item| match item {
+            kelvin_engine::sch::screen::SchItem::Symbol(symbol) if symbol.lib_id.format() == "Analog_ADC:AD7380-4" => Some(symbol.position),
+            _ => None,
+        })
+    });
+    match at {
+        Some(position) => s.probe_to(V2::new(position.x - 200_000, position.y - 200_000), V2::new(position.x + 400_000, position.y + 300_000), false),
+        None => eprintln!("kelvin: scene set-up {name}: the AD7380-4 symbol was not placed"),
+    }
+    let seeded = s.engine.as_ref().and_then(|engine| {
+        let design = engine.design();
+        let schematic = design.schematic.as_ref()?;
+        let sheets = s.sheets.as_ref()?;
+        let screen = sheets.screen(schematic);
+        Some(screen.items.iter().any(|item| sheets::alternate_pins(screen, item)))
+    }).unwrap_or(false);
+    if !seeded {
+        eprintln!("kelvin: scene set-up {name}: no symbol with alternate pins is on the sheet");
+    }
+    if s.ui.eeschema.appearance_show_pin_alt_icons != shown {
+        s.run(Action::SchShowPinAltIcons);
+    }
+}
+
 fn select_footprints(s: &mut State, references: &[&str]) {
     s.set_view(View::Board);
     let Some((_, board)) = s.engine.as_ref().and_then(|e| e.design().board.as_ref()) else { return };

@@ -418,6 +418,7 @@ pub fn scene(s: &mut State, name: &str) {
         }
         "append" => {
             run(s, Action::DsAppend);
+            editor(s).append_path = TextEdit::new("xtask/fixtures/drawing-sheet/items.kicad_wks");
         }
         "all" => {
             run(s, Action::SelectAll);
@@ -439,6 +440,9 @@ pub fn scene(s: &mut State, name: &str) {
         }
         "empty" => {
             let count = engine(s).design().drawing_sheet_doc().state.sheet.items.len();
+            if count == 0 {
+                eprintln!("kelvin: scene set-up drawing-sheet {name}: the sheet holds no item to delete");
+            }
             select(s, (0..count).collect());
             delete_selection(s);
         }
@@ -446,17 +450,23 @@ pub fn scene(s: &mut State, name: &str) {
             if let Some(index) = first(s, "Line") {
                 select(s, vec![index]);
                 panel::type_into(s, Tab::Item, "line_width", "11");
+            } else {
+                eprintln!("kelvin: scene set-up drawing-sheet {name}: no Line item in the sheet");
             }
         }
         "choice" => {
             if let Some(index) = first(s, "Text") {
                 select(s, vec![index]);
                 panel::open_choice(s, Tab::Item, "h_justify");
+            } else {
+                eprintln!("kelvin: scene set-up drawing-sheet {name}: no Text item in the sheet");
             }
         }
         kind => {
             if let Some(index) = first(s, kind) {
                 select(s, vec![index]);
+            } else {
+                eprintln!("kelvin: scene set-up drawing-sheet {name}: no {kind} item in the sheet");
             }
         }
     }
