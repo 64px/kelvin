@@ -180,8 +180,10 @@ fn checks_button(s: &State) -> El {
         .cursor(Cursor::Pointer)
         .motion(motion::FAST)
         .on_press_tx(|s: &mut State, tx| {
-            let _ = tx;
-            s.run(Action::ToggleChecks);
+            if tx.by_keys() {
+                tx.instant();
+            }
+            super::dock::run_by_key(s, tx.by_keys(), Action::ToggleChecks);
         });
     match counted {
         Some(_) => button.help(s.action_name(Action::ToggleChecks)).help_keys(s.keymap.caps(Action::ToggleChecks)),
