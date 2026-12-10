@@ -64,12 +64,8 @@ S3a, the document each host operation can return:
 
 02:29 to 02:34: win-pc dropped off the network; it is back. seat-eng is the seat, the Mac seat is overflow after 10 busy minutes.
 
-Batch 1 second run (02:35): engine 24 passed, ax 1 passed, plugins 121 of 122, app 73 of 74; 13 of 15 breaks proven. Fixed in `9ba52bd74`, re-running (02:5x):
-- my own plugin test read `.removed` where the preview answers `.diff.removed`, so the item and preview breaks proved nothing;
-- DLG-12 step 5 is restored: the click proof showed a click beside a modeless dialog leaves it open and the focus empty, so the canvas keys are reachable. My earlier removal was wrong;
-- the Zone Manager test that expected Cancel to undo another actor's edit is removed (DLG-04 calls that behaviour the bug);
-- files the batch grew past their allowance are split; the Embedded Files error wraps; unused `send_soon` is gone.
-For the orchestrator: `shell/mod.rs`, `keymap.rs`, `tools/draw.rs` are over their file-size allowance on v02 itself.
+Batch 1 handed over 05:30. int/S-2 = S3a, S4a, S5a, S5b + lead fixes + v02. After the v02 merge: build of engine, plugins, ax, api, app tests ok; plugins 127, ax 4, app 67 passed; checks comments, dead-pub, test-bar, dup-fn, swallow exit 0; file-size and theme-check fail only on files v02 itself fails (`palette/menu.rs`; grid budget of six v02 files).
+DLG-12 (S5b step 5) is not delivered: the canvas cannot be reached behind a modeless dialog's modal scrim.
 
 S3b in batch 2:
 - `nng.rs` Windows `read_exact_deadline` waits for a whole 16 KiB chunk in a pipe with a 4096-byte buffer, and loops to the deadline when the peer is gone (`PeekNamedPipe` fails). Add a test that sends a body in small writes; read what is available and return the peek error.
