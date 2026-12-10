@@ -3,6 +3,10 @@ use super::*;
 pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("default", |_| {}),
     ("workspace-tabs", workspace::scenes::tabs),
+    ("project-menu", |s| {
+        workspace::scenes::tabs(s);
+        project_menu::toggle(s);
+    }),
     ("workspace-split", workspace::scenes::split_view),
     ("workspace-split-full", workspace::scenes::split_full),
     ("workspace-split-board", workspace::scenes::split_board),

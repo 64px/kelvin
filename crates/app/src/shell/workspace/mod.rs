@@ -5,7 +5,6 @@ pub(crate) mod scenes;
 pub(crate) mod shared;
 pub(crate) mod split;
 pub(crate) mod sync;
-pub(crate) mod tab_strip;
 
 use std::path::{Path, PathBuf};
 
