@@ -1350,6 +1350,46 @@ fn choice_field(field: &Field, index: usize, chosen: Option<usize>, inline: Opti
     row().role("radiogroup").label(field.label.clone()).flex_wrap().gap(crate::theme::step::S1H).children(chips)
 }
 
+fn paper_list(field: &Field, index: usize, chosen: Option<usize>, c: &Colors) -> El {
+    let count = field.choices().len();
+    let half = count.div_ceil(2);
+    let item = |i: usize| {
+        let label = field.choice_labels.get(i).cloned().unwrap_or_default();
+        let (name, dims) = label.split_once(" (").map_or((label.as_str(), ""), |(name, dims)| (name, dims.trim_end_matches(')')));
+        let on = chosen == Some(i);
+        row().key(format!("arg-paper-{i}"))
+            .h(space::ROW_H)
+            .w(181.0)
+            .px(8.0)
+            .gap(6.0)
+            .items_center()
+            .radius(radius::ROW)
+            .fill(if on { c.active } else { Color::TRANSPARENT })
+            .hover(c.hover).press(c.pressed)
+            .cursor(Cursor::Pointer)
+            .focusable(true)
+            .role("radio")
+            .checked(on)
+            .label(name.to_owned())
+            .motion(motion::FAST)
+            .on_press(move |s: &mut State| {
+                if let Some(Input::Choice(chosen)) = s.palette.form.as_mut().map(|f| &mut f.fields[index].input) {
+                    *chosen = Some(i);
+                }
+                changed(s, "paper");
+            })
+            .child(el().w(16.0).children(on.then(|| icon(&glyphs::CHECK, 14.0).color(c.ink))))
+            .child(text(name.to_owned()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate())
+            .child(el().grow(1.0))
+            .child(text(dims.to_owned()).font(ty::FIGURE).color(c.ink_muted))
+    };
+    col().key("arg-paper-list")
+        .role("radiogroup")
+        .label(field.label.clone())
+        .gap(2.0)
+        .children((0..half).map(|r| row().gap(8.0).child(item(r)).children((r + half < count).then(|| item(r + half)))))
+}
+
 fn toggle_field(field: &Field, index: usize, on: Option<bool>, c: &Colors) -> El {
     let lit = on == Some(true);
     let knob = el().size(12.0, 12.0).radius(radius::FULL).fill(if lit { c.accent_ink } else { c.ink_muted }).pin(Some(if lit { 14.0 } else { 2.0 }), Some(2.0), None, None).motion(motion::FAST);
@@ -1579,6 +1619,7 @@ pub(super) fn dialog_row(form: &Form, index: usize, help: &'static str, inline: 
         Input::Text(edit) if field.def.kind == kelvin_engine::core::ArgKind::Text => text_field(field, index, edit, form.units, c).grow(1.0).min_w(0.0),
         Input::Text(edit) => text_field(field, index, edit, form.units, c).w(DIALOG_INPUT_W),
         Input::Choice(chosen) if field.three_state => three_state_field(field, index, *chosen, c),
+        Input::Choice(chosen) if field.def.name == "paper" && form.dialog.is_some_and(crate::dialogs::page_settings::is_page_settings) => paper_list(field, index, *chosen, c),
         Input::Choice(chosen) => choice_field(field, index, *chosen, inline.map(|(at, input)| (at, inline_input(form, input, c))), c).grow(1.0).min_w(0.0),
         Input::Toggle(on) => toggle_field(field, index, *on, c),
         Input::Many(ticked) => col().grow(1.0).min_w(0.0).child(super::form_many::many_field(field, index, ticked, c)),
