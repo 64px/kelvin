@@ -226,7 +226,11 @@ fn an_autoroute_beside_the_engine_ends_like_the_command_and_is_one_undo_step() {
     assert_eq!(tracks(&engine), (0, 0), "the run does not touch the engine");
     assert!(engine.hand_over_autorouted(done));
     let merged = engine.apply_batch(&[call("board.merge_autorouted", json!({}))]).unwrap();
-    assert_eq!(merged.output[0], applied.output[0]);
+    let timeless = |mut output: serde_json::Value| {
+        output.as_object_mut().unwrap().remove("elapsed_ms");
+        output
+    };
+    assert_eq!(timeless(merged.output[0].clone()), timeless(applied.output[0].clone()));
     assert_eq!(track_snapshot(&engine), track_snapshot(&by_command));
     engine.undo().unwrap();
     assert_eq!(tracks(&engine), (0, 0));

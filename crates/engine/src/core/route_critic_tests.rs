@@ -313,7 +313,6 @@ fn crit_a_refused_route_leaves_the_board_text_identical() {
 }
 
 fn cancel_after(engine: &mut Engine, args: Value, steps: usize) -> Value {
-    let input = engine.autoroute_input(&args).unwrap();
     let job = Arc::new(Job::default());
     let watched = job.clone();
     let watcher = std::thread::spawn(move || {
@@ -326,8 +325,13 @@ fn cancel_after(engine: &mut Engine, args: Value, steps: usize) -> Value {
             std::hint::spin_loop();
         }
     });
-    let done = input.run(&job).unwrap();
+    let output = run_with(engine, args, &job);
     watcher.join().unwrap();
+    output
+}
+
+pub(super) fn run_with(engine: &mut Engine, args: Value, job: &Job) -> Value {
+    let done = engine.autoroute_input(&args).unwrap().run(job).unwrap();
     assert!(engine.hand_over_autorouted(done));
     engine.apply_batch(&[call("board.merge_autorouted", json!({}))]).unwrap().output.remove(0)
 }

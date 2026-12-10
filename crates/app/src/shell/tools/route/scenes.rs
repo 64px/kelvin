@@ -1,3 +1,5 @@
+use kelvin_engine::core::job::Phase;
+
 use super::*;
 
 pub fn unrouted_pad(s: &mut State) -> (Kiid, usize) {
@@ -30,7 +32,8 @@ pub fn scene(s: &mut State, kind: &str) {
         "idle" => {}
         "selected" => scene_selected(s),
         "autoroute" => scene_autoroute(s),
-        "autoroute-running" => scene_autoroute_running(s),
+        "autoroute-running" => scene_autoroute_running(s, Phase::Routing),
+        "autoroute-checking" => scene_autoroute_running(s, Phase::Checking),
         "pair" => scene_pair(s, &layer, mode),
         "drag" | "drag-free" => scene_drag(s, kind == "drag-free", mode),
         "drag-footprint" => scene_drag_footprint(s, &layer, mode),
@@ -77,12 +80,12 @@ fn scene_autoroute(s: &mut State) {
     }
 }
 
-fn scene_autoroute_running(s: &mut State) {
+fn scene_autoroute_running(s: &mut State, phase: Phase) {
     s.tools.active = None;
     let (id, _) = unrouted_pad(s);
     s.set_selection(std::collections::HashSet::from([id]));
     let job = std::sync::Arc::new(kelvin_engine::core::job::Job::default());
-    job.begin(12);
+    job.begin_phase(phase, 12);
     for _ in 0..5 {
         job.step();
     }

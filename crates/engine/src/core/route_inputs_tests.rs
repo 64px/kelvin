@@ -168,10 +168,13 @@ fn read_back_removes_a_dangling_stub_and_reports_an_unjoined_connection() {
     assert_eq!(failed.get(&0).map(String::as_str), Some("the laid copper does not join its two ends"));
 }
 
+pub(super) fn a_pad_outside_a_poured_zone() -> String {
+    [outline((96.0, 96.0), (120.0, 112.0)), pour(1, "GND", "F.Cu", (100.0, 100.0), (106.0, 108.0)), smd(1, (101.0, 104.0), (1.0, 1.0), "GND"), smd(2, (112.0, 104.0), (1.0, 1.0), "GND")].concat()
+}
+
 #[test]
 fn a_connection_that_ends_in_a_zone_is_listed_as_skipped() {
-    let items = [outline((96.0, 96.0), (120.0, 112.0)), pour(1, "GND", "F.Cu", (100.0, 100.0), (106.0, 108.0)), smd(1, (101.0, 104.0), (1.0, 1.0), "GND"), smd(2, (112.0, 104.0), (1.0, 1.0), "GND")].concat();
-    let (mut engine, _) = on_disk("inputs-zone", &items, "", "{}");
+    let (mut engine, _) = on_disk("inputs-zone", &a_pad_outside_a_poured_zone(), "", "{}");
     engine.apply_batch(&[call("zone.fill", json!({}))]).unwrap();
     let output = run(&mut engine, json!({}));
     let skipped = output["skipped"].as_array().unwrap();

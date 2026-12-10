@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 
+use kelvin_engine::core::job::{Job, Stop};
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::board_connected_item::ItemRef;
@@ -209,9 +210,22 @@ pub fn running(s: &State) -> bool {
     s.tools.autoroute_run.is_some()
 }
 
-fn progress_view(s: &State, done: usize, total: usize) -> El {
+fn progress_view(s: &State, job: &Job) -> El {
     let c = &s.theme.c;
-    let share = if total == 0 { 0.0 } else { (done as f32 / total as f32).clamp(0.0, 1.0) };
+    let (done, total) = job.progress();
+    let counted = job.stop() == Stop::Run && job.phase().counts_connections() && total > 0;
+    let title = match job.stop() {
+        Stop::Run if counted => format!("{} {done} of {total}", job.label()),
+        Stop::Run => job.label().to_owned(),
+        Stop::Finish => "Stopping: checking what is routed (Esc again to drop it)".to_owned(),
+        Stop::Discard => "Stopping".to_owned(),
+    };
+    let bar = el().h(2.0).mx(space::ROW_PAD).my(4.0).fill(c.rule);
+    let bar = if counted {
+        bar.child(el().h(2.0).w((CARD_W - 2.0 * space::ROW_PAD - 8.0) * (done as f32 / total as f32).clamp(0.0, 1.0)).fill(c.ink))
+    } else {
+        bar.looping(motion::breathe(1.0, 0.35))
+    };
     let panel = surface(c)
         .key("autoroute-progress")
         .w(CARD_W)
@@ -219,16 +233,16 @@ fn progress_view(s: &State, done: usize, total: usize) -> El {
         .role("status")
         .child(
             row()
-                .h(space::ROW_H)
+                .min_h(space::ROW_H)
                 .px(space::ROW_PAD)
                 .items_center()
-                .child(text(if total == 0 { "Autoroute: reading the board".to_owned() } else { format!("Autoroute: {done} of {total} connections") }).font(ty::LABEL_STRONG).color(c.ink))
+                .child(col().shrink().child(text(title).font(ty::LABEL_STRONG).color(c.ink).wrap()))
                 .child(spacer())
                 .child(icon_button(c, "autoroute-stop".into(), &glyphs::CLOSE, 24.0, false).help("Stop (Esc)").label("Stop").on_press(|s: &mut State| {
                     stop_autoroute(s);
                 })),
         )
-        .child(el().h(2.0).mx(space::ROW_PAD).my(4.0).fill(c.rule).child(el().h(2.0).w((CARD_W - 2.0 * space::ROW_PAD - 8.0) * share).fill(c.ink)));
+        .child(bar);
     row().key("autoroute-row").pin(Some(0.0), Some(space::TOOL_STRIP_TOP + 44.0), Some(0.0), None).justify_center().child(panel)
 }
 
@@ -248,8 +262,7 @@ pub fn view(s: &State) -> Option<El> {
         if run.ready() && s.tools.active.is_some() {
             return Some(held_view(s));
         }
-        let (done, total) = run.job.progress();
-        return Some(progress_view(s, done, total));
+        return Some(progress_view(s, &run.job));
     }
     let card = s.tools.autoroute_card.as_ref()?;
     if s.ui.view != View::Board {
