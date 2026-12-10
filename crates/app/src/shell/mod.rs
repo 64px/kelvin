@@ -142,7 +142,7 @@ mod settings_events_tests;
 #[cfg(test)]
 mod view_events_tests;
 #[cfg(test)]
-mod click_tests;
+mod click_tests; #[cfg(test)] mod select_hover_tests;
 #[cfg(test)]
 mod palette_rank_tests;
 #[cfg(test)]
