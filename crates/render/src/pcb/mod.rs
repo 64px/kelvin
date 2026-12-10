@@ -196,6 +196,7 @@ pub struct BoardScene {
     items: Arc<HashMap<Owner, Entry>>,
     owners: Arc<Vec<Owner>>,
     bounds: Option<(V2, V2)>,
+    net_labels: Arc<HashSet<Kiid>>,
     board_page: BoardPage,
     page: Page,
     built: rebuild::Built,
@@ -323,6 +324,7 @@ impl BoardScene {
             items: Arc::default(),
             owners: Arc::default(),
             bounds: None,
+            net_labels: Arc::new(paint::track::net_label_tracks(board)),
             board_page: board_page,
             page: Page::default(),
             built,
@@ -479,6 +481,8 @@ impl BoardScene {
             net_color_index: &view.net_color_index,
             selected_footprints: &view.selected_footprints,
             forced_transparency: &view.forced_transparency,
+            world_per_pixel: if self.pixels_per_nm > 0.0 { 1.0 / self.pixels_per_nm } else { 0.0 },
+            net_labels: self.net_labels.clone(),
         }
     }
 
