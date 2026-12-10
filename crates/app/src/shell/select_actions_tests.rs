@@ -89,7 +89,8 @@ fn revert_never_discards_without_the_dialog_answer() {
     s.run(Action::Revert);
     assert_eq!(origin(&s), 4_000_000, "a second press after a pause discards nothing");
     confirm::answer(&mut s, Reply::Cancel);
-    assert_eq!(origin(&s), 4_000_000, "cancel keeps the changes");
+    confirm::answer(&mut s, Reply::Cancel);
+    assert_eq!(origin(&s), 4_000_000, "cancelling both questions keeps the changes");
     assert!(!s.confirm.is_open());
     s.run(Action::Revert);
     confirm::answer(&mut s, Reply::Ok);

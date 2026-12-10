@@ -894,21 +894,6 @@ impl Engine {
         std::mem::take(&mut self.app_requests)
     }
 
-    pub fn poison(&mut self, why: String) {
-        if self.poisoned.is_none() {
-            self.poisoned = Some(why);
-        }
-    }
-
-    pub fn poisoned(&self) -> Option<&str> {
-        self.poisoned.as_deref()
-    }
-
-    #[cfg(any(test, debug_assertions))]
-    pub fn set_panic_in_undo_for_test(&mut self, on: bool) {
-        self.panic_in_undo = on;
-    }
-
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }

@@ -1,6 +1,21 @@
 use super::*;
 
 impl Engine {
+    pub fn poison(&mut self, why: String) {
+        if self.poisoned.is_none() {
+            self.poisoned = Some(why);
+        }
+    }
+
+    pub fn poisoned(&self) -> Option<&str> {
+        self.poisoned.as_deref()
+    }
+
+    #[cfg(any(test, debug_assertions))]
+    pub fn set_panic_in_undo_for_test(&mut self, on: bool) {
+        self.panic_in_undo = on;
+    }
+
     pub fn apply_batch(&mut self, calls: &[Call]) -> Result<Applied, BatchError> {
         crate::frame_guard::touch("edit", || describe(calls));
         self.apply(Transaction { label: describe(calls), author: Author::Human, calls: calls.to_vec() })
