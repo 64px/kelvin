@@ -74,6 +74,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 03:5x | A-1 3 | e8e2e898a | A9c (new merge gate `cargo xtask agent-text`) |
 | 2026-12-10 04:0x | R-1 1 | 822977f4e | R0a (pic_programmer from nothing 80/86 to 83/86; the R-2 baseline runs from its own copied binary of bc401fa48 and is not affected) |
 | 2026-12-10 04:1x | T-C 3 | 16c16fa03 | T2a, T2c (macOS pan arm of one test not seen failing: Mac seats closed) |
+| 2026-12-10 04:1x | T-C 3 | 16c16fa03 | T2a, T2c (macOS pan arm of one test not seen failing: Mac seats closed) |
 
 ## Daily gate passes
 
