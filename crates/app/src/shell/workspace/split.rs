@@ -1,25 +1,46 @@
 use rune::{Cursor, Drag, El, Key, KeyEvent, Phase, PointerEvent, Tx, el, row};
 
+use super::super::dock::{self, Via};
+use super::super::frame::{BAR_H, BELOW_STRIP, Frame};
 use super::super::open::Opening;
 use super::super::{BOARD, SHEET, State, View, stage, tools, viewer3d};
 use crate::theme::{motion, radius, size, space, stroke};
 
 pub const DIVIDER: f32 = 9.0;
+pub const MIN_HALF: f32 = 320.0;
+pub const SPLITTABLE: [View; 3] = [View::Schematic, View::Board, View::Board3d];
 const NARROWEST: f32 = 0.18;
 const NUDGE: f32 = 0.05;
-const SYNC_TOP: f32 = super::super::frame::BELOW_STRIP - super::super::frame::BAR_H;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Split {
     pub on: bool,
-    pub model: bool,
-    pub left_share: f32,
+    pub left: View,
+    pub right: View,
+    pub share: f32,
     pub full: Option<View>,
+    pub sliding: Option<(f64, View)>,
 }
 
 impl Default for Split {
     fn default() -> Split {
-        Split { on: false, model: false, left_share: 0.5, full: None }
+        Split { on: false, left: View::Schematic, right: View::Board, share: 0.5, full: None, sliding: None }
+    }
+}
+
+impl Split {
+    pub fn open(focused: View, partner: View) -> Split {
+        let rank = |view| SPLITTABLE.iter().position(|v| *v == view);
+        let (left, right) = if rank(focused) <= rank(partner) { (focused, partner) } else { (partner, focused) };
+        Split { on: true, left, right, ..Split::default() }
+    }
+
+    pub fn holds(&self, view: View) -> bool {
+        self.left == view || self.right == view
+    }
+
+    fn other(&self, view: View) -> View {
+        if self.left == view { self.right } else { self.left }
     }
 }
 
@@ -27,70 +48,149 @@ fn split(s: &State) -> Split {
     s.workspace.split
 }
 
-pub fn possible(s: &State) -> bool {
-    matches!(s.opening, Opening::Ready) && s.sheets.is_some() && s.board_drawn()
+pub fn available(s: &State, view: View) -> bool {
+    matches!(s.opening, Opening::Ready)
+        && match view {
+            View::Board | View::Board3d => s.board_drawn(),
+            View::Schematic => s.sheets.is_some(),
+            View::Gerber | View::Footprint | View::Symbol => false,
+        }
 }
 
-fn model_possible(s: &State) -> bool {
-    matches!(s.opening, Opening::Ready) && s.board_drawn()
+pub fn possible(s: &State) -> bool {
+    SPLITTABLE.iter().filter(|view| available(s, **view)).count() >= 2
 }
 
 pub fn active(s: &State) -> bool {
-    let Split { on, model, .. } = split(s);
-    on && if model { model_possible(s) && s.ui.view == View::Board } else { possible(s) && matches!(s.ui.view, View::Board | View::Schematic) }
+    let split = split(s);
+    split.on && split.holds(s.ui.view) && available(s, split.left) && available(s, split.right) && wide_enough(s)
+}
+
+fn wide_enough(s: &State) -> bool {
+    Frame::of(s, s.ui.window_size).free()[2] >= 2.0 * MIN_HALF + DIVIDER
 }
 
 pub fn showing_both(s: &State) -> bool {
     active(s) && split(s).full.is_none()
 }
 
-pub fn sheet_beside(s: &State) -> bool {
-    showing_both(s) && !split(s).model
-}
-
-pub fn model_beside(s: &State) -> bool {
-    showing_both(s) && split(s).model
-}
-
 pub fn shows(s: &State, view: View) -> bool {
-    s.ui.view == view || (sheet_beside(s) && matches!(view, View::Board | View::Schematic))
+    s.ui.view == view || (showing_both(s) && split(s).holds(view))
 }
 
-pub fn toggle(s: &mut State) {
-    if active(s) && split(s).model {
-        s.workspace.split.on = false;
-        return;
+pub fn halves([x, y, width, height]: [f32; 4], share: f32) -> [[f32; 4]; 2] {
+    let room = (width - DIVIDER).max(0.0);
+    let least = MIN_HALF.min(room / 2.0);
+    let left = (room * share).round().clamp(least.ceil(), (room - least).floor().max(least.ceil()));
+    [[x, y, left, height], [x + left + DIVIDER, y, room - left, height]]
+}
+
+pub fn rects(s: &State, free: [f32; 4]) -> Vec<(View, [f32; 4])> {
+    if !showing_both(s) {
+        return vec![(s.ui.view, free)];
     }
-    if !possible(s) {
-        let why = if s.engine.is_none() { "Open a project with a schematic and a board." } else if s.sheets.is_none() { "This project has no schematic." } else { "This project has no board." };
-        s.toast("Split view needs both editors", why, false);
-        return;
+    let split = split(s);
+    let [left, right] = halves(free, split.share);
+    vec![(split.left, left), (split.right, right)]
+}
+
+pub fn settle(s: &mut State, animate: bool) {
+    let free = Frame::of(s, s.ui.window_size).free();
+    for (view, [_, _, width, height]) in rects(s, free) {
+        if view != View::Board3d && width > 0.0 && height > 0.0 {
+            s.canvases[view.canvas()].set_viewport([f64::from(width), f64::from(height)]);
+        }
     }
-    let on = !(split(s).on && !split(s).model);
-    s.workspace.split = Split { on, model: false, full: None, ..s.workspace.split };
-    if on && !matches!(s.ui.view, View::Board | View::Schematic) {
-        s.set_view(View::Board);
+    dock::refit_shown(s, animate);
+}
+
+fn open_pair(s: &mut State, focused: View, partner: View) {
+    let animate = dock::via_of(s) == Via::Pointer && !s.reduced_motion.get();
+    let sliding = animate.then_some((s.ui.now, partner));
+    s.workspace.split = Split { share: split(s).share, sliding, ..Split::open(focused, partner) };
+    s.set_view(focused);
+    if s.workspace.split.holds(View::Board3d) {
+        s.start_3d_build(false);
     }
+    settle(s, animate);
     s.catch_up_sheet_emphasis();
 }
 
+fn close(s: &mut State) {
+    s.workspace.split.on = false;
+    s.workspace.split.sliding = None;
+    settle(s, false);
+}
+
+fn partner_of(s: &State, focused: View) -> View {
+    let remembered = split(s);
+    if remembered.holds(focused) && available(s, remembered.other(focused)) {
+        return remembered.other(focused);
+    }
+    match focused {
+        View::Board if available(s, View::Schematic) => View::Schematic,
+        View::Board => View::Board3d,
+        _ => View::Board,
+    }
+}
+
+fn refuse(s: &mut State, title: &str) {
+    let why = if s.engine.is_none() {
+        "Open a project with a board."
+    } else if !s.board_drawn() {
+        "This project has no board."
+    } else {
+        "This project has no schematic."
+    };
+    s.toast(title, why, false);
+}
+
+pub fn toggle(s: &mut State) {
+    if active(s) {
+        return close(s);
+    }
+    if !possible(s) {
+        return refuse(s, "Split view needs two editors");
+    }
+    let focused = if available(s, s.ui.view) { s.ui.view } else { View::Board };
+    let partner = partner_of(s, focused);
+    open_pair(s, focused, partner);
+    if !wide_enough(s) {
+        s.toast("The window is too narrow for two editors", "Make the window wider.", false);
+    }
+}
+
+fn toggle_pair(s: &mut State, focused: View, partner: View, title: &str) {
+    let split = split(s);
+    if active(s) && split.holds(focused) && split.holds(partner) {
+        return close(s);
+    }
+    if !(available(s, focused) && available(s, partner)) {
+        return refuse(s, title);
+    }
+    open_pair(s, focused, partner);
+}
+
 pub fn toggle_model(s: &mut State) {
-    if active(s) && split(s).model {
-        s.workspace.split.on = false;
+    toggle_pair(s, View::Board, View::Board3d, "Split view with 3D needs a board");
+}
+
+pub fn toggle_schematic_model(s: &mut State) {
+    toggle_pair(s, View::Schematic, View::Board3d, "This split needs a schematic and a board");
+}
+
+pub fn swap(s: &mut State) {
+    if !active(s) {
         return;
     }
-    if !model_possible(s) {
-        let why = if s.engine.is_none() { "Open a project with a board." } else { "This project has no board." };
-        s.toast("Split view with 3D needs a board", why, false);
-        return;
-    }
-    s.workspace.split = Split { on: true, model: true, full: None, ..s.workspace.split };
-    s.set_view(View::Board);
-    s.start_3d_build(false);
+    let split = &mut s.workspace.split;
+    std::mem::swap(&mut split.left, &mut split.right);
+    split.share = 1.0 - split.share;
+    settle(s, false);
 }
 
 pub fn build_model(s: &mut State) -> bool {
-    if !model_beside(s) || s.viewer3d.built.is_some() || s.viewer3d.failed.is_some() || s.viewer3d.building() {
+    if !(showing_both(s) && split(s).holds(View::Board3d)) || s.viewer3d.built.is_some() || s.viewer3d.failed.is_some() || s.viewer3d.building() {
         return false;
     }
     s.start_3d_build(false);
@@ -103,19 +203,41 @@ pub fn full_width(s: &mut State) {
     }
     let view = s.ui.view;
     s.workspace.split.full = if s.workspace.split.full == Some(view) { None } else { Some(view) };
+    s.workspace.split.sliding = None;
+    settle(s, false);
     s.catch_up_sheet_emphasis();
 }
 
-pub fn beside_focused(s: &State) -> f32 {
-    let board = rune::memo::layout_size(&format!("pane-{}", View::Board.name()));
-    match board {
-        Some([width, _]) if sheet_beside(s) && s.ui.view == View::Schematic && !super::super::hud::compact() => width + DIVIDER,
-        _ => 0.0,
+pub fn on_view_chosen(s: &mut State, view: View) {
+    let split = split(s);
+    if !split.on || !SPLITTABLE.contains(&view) {
+        return;
+    }
+    if !split.holds(view) {
+        if !active(s) {
+            s.workspace.split.on = false;
+            return;
+        }
+        if !available(s, view) {
+            return;
+        }
+        let focused = s.ui.view;
+        if split.left == focused {
+            s.workspace.split.left = view;
+        } else {
+            s.workspace.split.right = view;
+        }
+    }
+    if split.full.is_some() {
+        s.workspace.split.full = Some(view);
     }
 }
 
 pub fn focus(s: &mut State, view: View) {
-    if s.ui.view != view && active(s) {
+    if s.ui.view != view && active(s) && split(s).holds(view) {
+        if split(s).holds(View::Board3d) {
+            s.probe_other = false;
+        }
         s.set_view(view);
     }
 }
@@ -142,20 +264,26 @@ pub fn takes_pointer(s: &State, index: usize) -> bool {
     !active(s) || s.ui.view == index_view(index)
 }
 
-fn pane(s: &State, view: View, share: Option<f32>) -> El {
-    let index = if view == View::Schematic { SHEET } else { BOARD };
+fn pane(s: &State, view: View, width: Option<f32>) -> El {
     let focused = s.ui.view == view;
-    let canvas = stage::slot(s, index).secondary_on_down(stage::menu_on_press(s));
-    let body = el().key(format!("pane-{}", view.name())).h_full().clip_rounded(0.0).child(canvas);
-    let body = match share {
-        Some(share) => body.w_frac(share),
+    let content = match view {
+        View::Board3d if focused => viewer3d::stage(s),
+        View::Board3d => viewer3d::pane(s),
+        _ => stage::slot(s, view.canvas()).secondary_on_down(stage::menu_on_press(s)),
+    };
+    let body = el().key(format!("pane-{}", view.name())).h_full().clip_rounded(0.0).child(content);
+    let body = match width {
+        Some(width) => body.w(width).shrink_0(),
         None => body.grow(1.0).min_w(0.0),
     };
-    let body = if focused { body.children(stage::canvas_overlays(s, true)) } else { body };
+    let body = if focused && view != View::Board3d { body.children(stage::canvas_overlays(s, true)) } else { body };
+    let body = if view == View::Board3d { body.on_press(|s: &mut State| focus(s, View::Board3d)) } else { body };
     let body = body.children((focused && showing_both(s)).then(|| active_mark(s)));
-    let room = rune::memo::layout_size(&format!("pane-{}", View::Board.name())).map_or(size::POPOVER_W, |[width, _]| (width - space::EDGE * 2.0).min(size::POPOVER_W));
-    let sync = (view == View::Board).then(|| super::sync::view(s)).flatten().map(|badge| badge.max_w(room));
-    body.children(sync.map(|badge| row().key("sync-row").pin(Some(space::EDGE), Some(SYNC_TOP), Some(space::EDGE), None).justify_center().child(badge)))
+    let sync = (view == View::Board).then(|| super::sync::view(s)).flatten().map(|badge| {
+        let room = rune::memo::layout_size(&format!("pane-{}", View::Board.name())).map_or(size::POPOVER_W, |[width, _]| (width - space::EDGE * 2.0).min(size::POPOVER_W));
+        badge.max_w(room)
+    });
+    body.children(sync.map(|badge| row().key("sync-row").pin(Some(space::EDGE), Some(BELOW_STRIP - BAR_H), Some(space::EDGE), None).justify_center().child(badge)))
 }
 
 fn active_mark(s: &State) -> El {
@@ -167,15 +295,19 @@ fn active_mark(s: &State) -> El {
         .a11y_hidden()
 }
 
-fn model_pane(s: &State) -> El {
-    el().key(format!("pane-{}", View::Board3d.name())).h_full().grow(1.0).min_w(0.0).clip_rounded(0.0).child(viewer3d::pane(s))
+fn resize(s: &mut State, share: f32) {
+    let total = Frame::of(s, s.ui.window_size).free()[2];
+    let least = NARROWEST.max(MIN_HALF / total.max(1.0)).min(0.5);
+    s.workspace.split.share = share.clamp(least, 1.0 - least);
+    s.workspace.split.sliding = None;
+    settle(s, false);
 }
 
 fn divider_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.mods.cmd || event.mods.ctrl || event.mods.alt {
         return false;
     }
-    let share = s.workspace.split.left_share;
+    let share = s.workspace.split.share;
     let next = match &event.key {
         Key::Left => share - NUDGE,
         Key::Right => share + NUDGE,
@@ -183,7 +315,7 @@ fn divider_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Text(text) if text == " " => 0.5,
         _ => return false,
     };
-    s.workspace.split.left_share = next.clamp(NARROWEST, 1.0 - NARROWEST);
+    resize(s, next);
     tx.instant();
     true
 }
@@ -192,10 +324,12 @@ fn divider(s: &State) -> El {
     let c = &s.theme.c;
     let line = || el().w(stroke::HAIRLINE).grow(1.0).fill(c.rule);
     let grip = el().key("split-grip").size(size::GRIP_W, size::GRIP_H).radius(radius::FULL).fill(c.ink_muted);
-    let total = rune::memo::layout_size("split").map_or(0.0, |[width, _]| width);
+    let lit = el().key("split-lit").pin(Some((DIVIDER - size::PANE_MARK) / 2.0), Some(0.0), None, Some(0.0)).w(size::PANE_MARK).fill(c.accent).group_opacity(0.0, 1.0).a11y_hidden();
+    let total = Frame::of(s, s.ui.window_size).free()[2];
     rune::col().key("split-divider")
         .w(DIVIDER)
         .h_full()
+        .shrink_0()
         .items_center()
         .gap(space::STRIP_GAP)
         .role("separator")
@@ -207,6 +341,7 @@ fn divider(s: &State) -> El {
         .focus_ring(2.0, 0.0, c.accent)
         .preserve_focus_on_press(true)
         .on_key(divider_key)
+        .hover_group()
         .hover(c.hover)
         .press(c.pressed)
         .motion(motion::FAST)
@@ -216,38 +351,57 @@ fn divider(s: &State) -> El {
                 return;
             }
             if d.phase == Phase::Down {
-                d.data = s.workspace.split.left_share * total;
+                d.data = s.workspace.split.share * total;
                 if d.clicks == 2 {
-                    s.workspace.split.left_share = 0.5;
+                    resize(s, 0.5);
+                    d.data = 0.5 * total;
                     return;
                 }
             }
-            s.workspace.split.left_share = ((d.data + d.dx) / total).clamp(NARROWEST, 1.0 - NARROWEST);
+            resize(s, (d.data + d.dx) / total);
         })
+        .child(lit)
         .child(line())
         .child(grip)
         .child(line())
 }
 
+fn entering(s: &State, left: f32, total: f32) -> f32 {
+    let split = split(s);
+    let Some((started, partner)) = split.sliding else { return left };
+    let from = if partner == split.right { total } else { 0.0 };
+    from + (left - from) * dock::slide_progress(s.ui.now, started)
+}
+
 pub fn view(s: &State) -> El {
-    let Split { model, left_share, full, .. } = split(s);
+    let split = split(s);
     let both = row().key("split").w_full().h_full();
-    match full {
-        Some(view) => both.child(pane(s, view, None)),
-        None if model => both.child(pane(s, View::Board, Some(left_share))).child(divider(s)).child(model_pane(s)),
-        None => both.child(pane(s, View::Schematic, Some(left_share))).child(divider(s)).child(pane(s, View::Board, None)),
+    if let Some(view) = split.full {
+        return both.child(pane(s, view, None));
     }
+    let free = Frame::of(s, s.ui.window_size).free();
+    let [[_, _, left, _], _] = halves(free, split.share);
+    both.child(pane(s, split.left, Some(entering(s, left, free[2])))).child(divider(s)).child(pane(s, split.right, None))
+}
+
+pub fn poll(s: &mut State, now: f64) -> bool {
+    let Some((started, _)) = s.workspace.split.sliding else { return false };
+    if dock::slide_progress(now, started) >= 1.0 {
+        s.workspace.split.sliding = None;
+    }
+    true
 }
 
 pub fn follow(s: &mut State) -> bool {
-    if !sheet_beside(s) || !s.probe_other {
+    let split = split(s);
+    if !showing_both(s) || split.holds(View::Board3d) || !s.probe_other {
         return false;
     }
     s.probe_other = false;
     if !s.cross_probing().cross_probing_on_selection {
         return false;
     }
-    let other = if s.ui.view == View::Board { View::Schematic } else { View::Board };
+    let other = split.other(s.ui.view);
     let receiver = if other == View::Board { &s.ui.pcbnew.base.params } else { &s.ui.eeschema.base.params };
     let (center, zoom) = (receiver.cross_probing_center_on_items, receiver.cross_probing_zoom_to_fit);
     if other == View::Schematic {

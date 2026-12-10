@@ -759,3 +759,106 @@ fn a_tab_with_a_running_fill_cannot_be_left() {
     s.cancel_zone_fill();
     s.finish_zone_fill_for_test();
 }
+
+fn split_project(tag: &str) -> State {
+    let mut s = State::blank();
+    open_here(&mut s, &demo_copy("pic_programmer", tag));
+    s.set_view(View::Board);
+    s
+}
+
+fn pair(s: &State) -> (View, View) {
+    (s.workspace.split.left, s.workspace.split.right)
+}
+
+#[test]
+fn the_halves_fill_the_free_rectangle_and_keep_their_minimum() {
+    use super::split::{DIVIDER, halves};
+    let cases = [
+        (1168.0, 0.5, 580.0, 579.0), (1168.0, 0.1, 320.0, 839.0), (1168.0, 0.9, 839.0, 320.0),
+        (924.0, 0.5, 458.0, 457.0), (924.0, 0.1, 320.0, 595.0), (924.0, 0.9, 595.0, 320.0),
+        (688.0, 0.5, 340.0, 339.0), (688.0, 0.1, 320.0, 359.0), (688.0, 0.9, 359.0, 320.0),
+    ];
+    for (width, share, left, right) in cases {
+        let [a, b] = halves([244.0, 52.0, width, 600.0], share);
+        assert_eq!((a, b), ([244.0, 52.0, left, 600.0], [244.0 + left + DIVIDER, 52.0, right, 600.0]), "{width} at {share}");
+    }
+}
+
+#[test]
+fn choosing_an_editor_in_a_split_follows_one_rule() {
+    use View::{Board, Board3d, Gerber, Schematic};
+    let cases: [(&[View], bool, (View, View), View, bool); 5] = [
+        (&[Schematic], true, (Schematic, Board3d), Schematic, true),
+        (&[Board3d], true, (Board, Board3d), Board3d, true),
+        (&[Gerber], true, (Board, Board3d), Gerber, false),
+        (&[Gerber, Board], true, (Board, Board3d), Board, true),
+        (&[Gerber, Schematic], false, (Board, Board3d), Schematic, false),
+    ];
+    for (chosen, on, sides, focused, shown) in cases {
+        let mut s = split_project("split-rule");
+        super::split::toggle_model(&mut s);
+        chosen.iter().for_each(|view| s.set_view(*view));
+        assert_eq!((s.workspace.split.on, pair(&s), s.ui.view, super::split::active(&s)), (on, sides, focused, shown), "chose {chosen:?}");
+    }
+}
+
+#[test]
+fn the_full_width_half_follows_the_focus() {
+    let mut s = split_project("split-full");
+    super::split::toggle(&mut s);
+    super::split::full_width(&mut s);
+    assert_eq!(s.workspace.split.full, Some(View::Board));
+    s.set_view(View::Schematic);
+    assert_eq!(s.workspace.split.full, Some(View::Schematic), "the focused half is never the hidden one");
+}
+
+#[test]
+fn the_split_pauses_for_a_single_view_editor_and_resumes() {
+    let mut s = split_project("split-pause");
+    super::split::toggle(&mut s);
+    s.set_view(View::Gerber);
+    assert!(s.workspace.split.on && !super::split::active(&s));
+    s.set_view(View::Board);
+    assert!(super::split::active(&s));
+}
+
+#[test]
+fn a_split_needs_two_available_views() {
+    let mut s = split_project("split-needs");
+    s.sheets = None;
+    super::split::toggle(&mut s);
+    assert_eq!((pair(&s), super::split::active(&s)), ((View::Board, View::Board3d), true), "without a schematic the board pairs with the 3D view");
+    super::split::toggle(&mut s);
+    s.canvases[crate::shell::BOARD].scene = kelvin_render::Scene::new(kelvin_render::Rgb::default());
+    super::split::toggle(&mut s);
+    assert!(!s.workspace.split.on, "with no board there is nothing to split");
+}
+
+#[test]
+fn a_press_in_the_3d_half_takes_focus_and_keeps_the_selection() {
+    let file = demo_copy("pic_programmer", "split-3d-press");
+    let mut rt = crate::shell::layout_tests::runtime(1440.0, 900.0);
+    let mut selected = std::sync::Arc::default();
+    rt.update(|s: &mut State, _| {
+        open_here(s, &file);
+        s.set_view(View::Board);
+        super::split::toggle_model(s);
+        let part = s.doc.components.iter().find(|component| component.reference == "R1").and_then(|component| component.footprint_id);
+        s.set_selection(part.into_iter().collect());
+        selected = s.selected.clone();
+    });
+    assert!(!selected.is_empty());
+    for at in [1.0, 5.0, 10.0, 10.5] {
+        rt.frame(at);
+    }
+    let [x, y, width, height] = crate::shell::layout_tests::rect_of(&rt, "viewer3d");
+    let at = (x + width / 2.0, y + height / 2.0);
+    rt.pointer_move(at.0, at.1);
+    rt.pointer_down(at.0, at.1);
+    rt.update(|s: &mut State, _| {
+        assert_eq!(s.ui.view, View::Board3d);
+        assert_eq!(s.selected, selected);
+        assert!(s.tools.active.is_none());
+    });
+}
