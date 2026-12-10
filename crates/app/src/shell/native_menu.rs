@@ -21,8 +21,7 @@ pub(crate) struct Refresh {
 fn noop(_: &mut State, _: &mut rune::Tx) {}
 
 pub(crate) fn connect(handle: &AppHandle<State>) {
-    let handle = handle.clone();
-    handle.update_if(move |s, _| {
+    handle.clone().update_if(move |s, _| {
         if s.native_menu.handle.is_none() {
             s.native_menu.handle = Some(handle.clone());
         }
