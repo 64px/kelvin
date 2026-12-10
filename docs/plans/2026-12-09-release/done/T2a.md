@@ -14,4 +14,4 @@ Deviations from the package:
 - `saved_preset_in` treats a present non-string preset as a bad value (Kelvin); only an absent key takes the veteran default
 - O1's `a_saved_kicad_choice_brings_the_users_keys_back_at_start` updated: its `user.hotkeys` write moved after the empty-folder assert, which the veteran default would otherwise flip to KiCad keys
 Unsure about: tests were not compiled by the lane (batch-built), so a signature slip could still surface in the batch; a malformed `kelvin.json` reads as absent through `section()` and takes the veteran default, which the package does not name
-Lead's verdict: pending batch review
+Lead's verdict: accepted in batch 3. The lane built nothing; on seat-app1 the merged tree passes, and all four new tests were seen failing (the '<' and '?' arms removed; the user.hotkeys check removed). Lead fix: the arm pairs were packed to stay under the size list, so kicad_chord moved to shell/keymap/chord.rs, one arm per line; keymap.rs 1651 -> 1607.
