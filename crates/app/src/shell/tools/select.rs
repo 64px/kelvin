@@ -804,15 +804,19 @@ pub fn table_cell_point_editor_scene(s: &mut State) {
         eprintln!("kelvin: scene set-up table-cell-point-editor: the selection is not a table cell");
         return;
     };
-    let Some(b) = board::cell_box(host.board, table, cell) else {
+    if board::cell_box(host.board, table, cell).is_none() {
         eprintln!("kelvin: scene set-up table-cell-point-editor: the cell has no box");
         return;
+    }
+    let handles = super::point_edit::handles(s);
+    let Some(&(_, corner)) = handles.first() else {
+        eprintln!("kelvin: scene set-up table-cell-point-editor: the selected cell has no handles");
+        return;
     };
-    let corner = b.origin();
     let press = screen(s, corner);
     s.ui.pointer = Some(press);
     if !super::point_edit::begin(s, press) {
-        eprintln!("kelvin: scene set-up table-cell-point-editor: the point editor did not start on the cell corner");
+        eprintln!("kelvin: scene set-up table-cell-point-editor: the point editor did not start on the cell");
     }
 }
 
