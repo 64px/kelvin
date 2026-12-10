@@ -10,14 +10,14 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | U2a | nothing | lane running since 12-10 09:25 | `u2-lead-U2a-1` | `t3/U2a` | |
 | U2b | nothing | lane running since 12-10 09:25 | `u2-lead-U2b-1` | `t3/U2b` | |
 | U2e | nothing | lane running since 12-10 09:25 | `u2-lead-U2e-1` | `t3/U2e` | |
-| U3a | U1a | lane running; skips U1b/U1c files and `shell/confirm.rs` | `u2-lead-U3a-1` | `t3/U3a` | |
+| U3a | U1a | accepted, merged into `int/U-2` with lead fixes (135 rows; 56 left for a second pass) | `u2-lead-U3a-1` | `t3/U3a` | 1 |
 | U2c, U2d | U2b | waits (one lane for U2c and U2d, EXECUTION 9.3) | | | |
 | U2g, U2h, U2j | U2b | waits | | | |
 | U2f, U2i | U2a | waits | | | |
 | U5 | U2b, U2d | waits | | | |
 | U3c | W4A, W4B, U3a | waits | | | |
 | U3d | T2b (T-C) | waits | | | |
-| U3e | U3a | waits | | | |
+| U3e | U3a | lane running | `u2-lead-U3e-1` | `t3/U3e` | |
 | U3b | U3a, U3d | waits | | | |
 
 Group U-3 waits on U2b, U2d, U2e, U2f, U2g: those come first.
@@ -31,3 +31,4 @@ Group U-3 waits on U2b, U2d, U2e, U2f, U2g: those come first.
 ## Open
 
 - After U1b, U1c and U2e are in `v02`: the skipped U3a rows.
+- Calculator error rows put a full sentence into a narrow output field (`calculator/panels/*`, strings the table mandates): not seen on screen; for the audit at the end.
