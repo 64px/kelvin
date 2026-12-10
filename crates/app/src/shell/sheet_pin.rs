@@ -29,6 +29,7 @@ pub struct Prompt {
     pub filter: TextEdit,
     pub cursor: usize,
     pub shape: usize,
+    pub at: Option<[f32; 4]>,
 }
 
 enum Row<'a> {
@@ -76,7 +77,8 @@ pub fn open(s: &mut State, sheet: Kiid, name: String, side: &'static str, offset
         .map(|entry| Label { name: named(entry), shape: entry["shape"].as_str().unwrap_or("input").to_owned() })
         .filter(|label| !has_pin.contains(&label.name))
         .collect();
-    s.sheet_pin = Some(Prompt { sheet, sheet_name: name, side, offset, labels, filter: TextEdit::new(""), cursor: 0, shape: 0 });
+    let at = s.ui.pointer_window.map(|p| [p[0], p[1], p[0], p[1]]);
+    s.sheet_pin = Some(Prompt { sheet, sheet_name: name, side, offset, labels, filter: TextEdit::new(""), cursor: 0, shape: 0, at });
 }
 
 pub fn close(s: &mut State) {
@@ -157,6 +159,11 @@ fn shapes(s: &State, prompt: &Prompt) -> Option<El> {
     Some(col().gap(4.0).px(8.0).pt(8.0).child(text("Shape of the new pin").font(ty::LABEL).color(c.ink_muted)).child(row().gap(6.0).children(chips)))
 }
 
+fn placed_h(prompt: &Prompt) -> f32 {
+    let shapes = if matches!(prompt.rows().get(prompt.cursor), Some(Row::New(_))) { 58.0 } else { 0.0 };
+    176.0 + prompt.rows().len() as f32 * 30.0 + shapes
+}
+
 fn note(s: &State, prompt: &Prompt) -> El {
     let c = &s.theme.c;
     let line = match (prompt.labels.is_empty(), prompt.filter.text.trim().is_empty()) {
@@ -227,6 +234,11 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
         .child(list(s, prompt))
         .children(shapes(s, prompt))
         .child(note(s, prompt));
+    let placed = prompt.at.zip(rune::memo::layout_size("shell")).map(|(anchor, window)| super::palette::menu::place_popup(anchor, [WIDTH, placed_h(prompt)], None, window));
+    let body = match placed {
+        Some([x, y]) => el().pin(Some(x), Some(y), None, None).child(sheet),
+        None => el().w_full().pt((window_h * 0.14).max(48.0)).justify_center().items_start().child(sheet),
+    };
     Some(
         el().key("sheet-pin-scrim")
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
@@ -235,6 +247,6 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
                 tx.instant();
                 close(s);
             })
-            .child(el().w_full().pt((window_h * 0.14).max(48.0)).justify_center().items_start().child(sheet)),
+            .child(body),
     )
 }

@@ -1,7 +1,7 @@
 use rune::{El, Icon, el, row};
 
 use super::tools::{self, SheetDrawKind as DrawKind};
-use super::chrome::{action_button, pill, step_button, tool_button, underlined};
+use super::chrome::{action_button, pill, step_button, tool_button, tool_chip, underlined};
 use super::icons;
 use super::keymap::Action;
 use super::toolbar_config::{self, Slot, ToolbarEditor};
@@ -129,7 +129,13 @@ fn strip(s: &State, free_w: f32) -> Option<El> {
     };
     let room = free_w;
     let fits = if room >= FULL_WIDTH * size / 28.0 { usize::MAX } else { (((room - 8.0) / (size + 2.0)).floor() as usize).max(8) - 6 };
-    let mut items = vec![select];
+    let mut items: Vec<El> = Vec::new();
+    let mut chipped = false;
+    if running.is_none() {
+        items.push(tool_chip(c, "sch-tool-chip".into(), "Select"));
+        chipped = true;
+    }
+    items.push(select);
     let mut hidden = Vec::new();
     let mut ends_on_gap = false;
     for (i, slot) in toolbar_config::slots(s, ToolbarEditor::Schematic).into_iter().enumerate() {
@@ -145,10 +151,20 @@ fn strip(s: &State, free_w: f32) -> Option<El> {
                 ends_on_gap = false;
             }
             Slot::Action(action) => {
+                let kind = GROUPS.iter().flat_map(|group| group.iter()).copied().find(|kind| kind.action() == action);
+                if kind.is_some() && running == kind {
+                    items.push(tool_chip(c, "sch-tool-chip".into(), &s.action_name(action)));
+                    chipped = true;
+                }
                 items.push(button(action));
                 ends_on_gap = false;
             }
         }
+    }
+    if let Some(kind) = running
+        && !chipped
+    {
+        items.insert(1, tool_chip(c, "sch-tool-chip".into(), &s.action_name(kind.action())));
     }
     if ends_on_gap && !hidden.is_empty() {
         items.pop();

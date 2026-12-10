@@ -50,6 +50,7 @@ pub struct Chooser {
     pub footprint_drawn: bool,
     pub units_open: Vec<String>,
     pub online: super::chooser_online::Online,
+    pub at: Option<[f32; 2]>,
     previewed: Option<(String, i32, bool)>,
     preview_due: u8,
 }
@@ -68,7 +69,7 @@ pub struct Unfold {
 impl Chooser {
     fn new(power: bool) -> Chooser {
         let start = if power { "power " } else { "" };
-        Chooser { filter: TextEdit::new(start), hits: Vec::new(), total: 0, cursor: 0, power, unfold: None, blocks: None, footprint: String::new(), drawn: false, footprints: false, for_field: None, tab3d: false, expanded: Vec::new(), columns: None, keep: false, all_units: true, symbol_status: String::new(), footprint_status: "", footprint_drawn: false, units_open: Vec::new(), online: Default::default(), previewed: None, preview_due: 0 }
+        Chooser { filter: TextEdit::new(start), hits: Vec::new(), total: 0, cursor: 0, power, unfold: None, blocks: None, footprint: String::new(), drawn: false, footprints: false, for_field: None, tab3d: false, expanded: Vec::new(), columns: None, keep: false, all_units: true, symbol_status: String::new(), footprint_status: "", footprint_drawn: false, units_open: Vec::new(), online: Default::default(), at: None, previewed: None, preview_due: 0 }
     }
 
     pub fn hit(&self) -> Option<&SearchHit> {
@@ -101,7 +102,9 @@ pub fn open(s: &mut State, power: bool) {
         return;
     }
     tools::selection_tool(s);
-    s.chooser = Some(Chooser::new(power));
+    let mut chooser = Chooser::new(power);
+    chooser.at = s.ui.pointer_window;
+    s.chooser = Some(chooser);
     check_libraries(s, LibraryKind::Symbol);
     search_again(s);
 }
@@ -112,6 +115,7 @@ pub fn open_footprints(s: &mut State) {
     }
     let mut chooser = Chooser::new(false);
     chooser.footprints = true;
+    chooser.at = s.ui.pointer_window;
     s.chooser = Some(chooser);
     check_libraries(s, LibraryKind::Footprint);
     search_again(s);
@@ -124,6 +128,7 @@ pub fn open_for_field(s: &mut State, field: &'static str) {
     let mut chooser = Chooser::new(false);
     chooser.footprints = true;
     chooser.for_field = Some(field);
+    chooser.at = s.ui.pointer_window;
     s.chooser = Some(chooser);
     check_libraries(s, LibraryKind::Footprint);
     search_again(s);
@@ -159,6 +164,7 @@ pub fn open_blocks(s: &mut State, sheet: bool) {
     tools::selection_tool(s);
     let mut chooser = Chooser::new(false);
     chooser.blocks = Some(Blocks { sheet, pool });
+    chooser.at = s.ui.pointer_window;
     s.chooser = Some(chooser);
     search_again(s);
 }
@@ -205,6 +211,7 @@ pub fn open_unfold(s: &mut State) {
     tools::selection_tool(s);
     let mut chooser = Chooser::new(false);
     chooser.unfold = Some(Unfold { bus, at, members });
+    chooser.at = s.ui.pointer_window;
     s.chooser = Some(chooser);
     search_again(s);
 }
@@ -975,6 +982,12 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
             row().gap(16.0).items_start().min_h(BODY_MIN_H).child(col().grow(1.0).min_w(0.0).child(rows(s, chooser)).child(detail(s, chooser))).child(preview(s, chooser))
         })
         .children(chooser.symbols().then(|| buttons(s, chooser)));
+    let sheet_w = if chooser.unfold.is_some() { WIDTH } else { WIDTH_WITH_PREVIEW };
+    let placed = chooser.at.zip(rune::memo::layout_size("shell")).map(|(point, window)| super::palette::menu::place_popup([point[0], point[1], point[0], point[1]], [sheet_w, BODY_MIN_H + 160.0], None, window));
+    let body = match placed {
+        Some([x, y]) => el().pin(Some(x), Some(y), None, None).child(sheet),
+        None => el().w_full().pt((window_h * 0.14).max(48.0)).justify_center().items_start().child(sheet),
+    };
     Some(
         el().key("chooser-scrim")
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
@@ -983,7 +996,7 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
                 tx.instant();
                 close(s);
             })
-            .child(el().w_full().pt((window_h * 0.14).max(48.0)).justify_center().items_start().child(sheet)),
+            .child(body),
     )
 }
 

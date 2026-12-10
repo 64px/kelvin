@@ -236,6 +236,16 @@ pub fn icon_button(c: &Colors, key: String, glyph: &'static Icon, size: f32, act
     glyph_button(c, key, glyph, size, 16.0, active)
 }
 
+pub fn tool_chip(c: &Colors, key: String, name: &str) -> El {
+    row().key(key)
+        .h(24.0)
+        .px(space::ROW_PAD)
+        .items_center()
+        .radius(radius::CHIP)
+        .fill(c.active)
+        .child(text(ellipsis(name)).font(ty::LABEL_STRONG).color(c.ink).max_lines(1).truncate())
+}
+
 fn glyph_button(c: &Colors, key: String, glyph: &'static Icon, size: f32, glyph_size: f32, active: bool) -> El {
     button_face(c, key, size, active).child(icon(glyph, glyph_size).color(if active { c.ink } else { c.ink_muted }))
 }
