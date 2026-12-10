@@ -104,3 +104,17 @@ fn a_global_label_with_auto_rotate_faces_away_from_the_wire_end_it_is_placed_on(
         [SpinStyle::Right, SpinStyle::Left, SpinStyle::Bottom, SpinStyle::Up, SpinStyle::Right, SpinStyle::Right]
     );
 }
+
+#[test]
+fn a_wire_connect_whose_routes_are_blocked_names_from_and_to() {
+    let (_dir, mut engine) = project("wire-connect-blocked");
+    engine
+        .apply_batch(&[
+            call("wire.add", json!({ "document": "p.kicad_sch", "points": [[19_000_000, 10_000_000], [21_000_000, 10_000_000]] })),
+            call("wire.add", json!({ "document": "p.kicad_sch", "points": [[10_000_000, 19_000_000], [10_000_000, 21_000_000]] })),
+        ])
+        .unwrap();
+    let refused = engine.apply_batch(&[call("wire.connect", json!({ "document": "p.kicad_sch", "from": [10_000_000, 10_000_000], "to": [20_000_000, 20_000_000] }))]);
+    let message = format!("{:?}", refused.expect_err("both L-shaped routes touch a connection point"));
+    assert!(message.contains("`from`") && message.contains("`to`"), "the refusal names from and to: {message}");
+}

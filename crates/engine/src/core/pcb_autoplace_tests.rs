@@ -179,3 +179,13 @@ fn a_job_runs_on_another_thread_and_place_footprints_moves_the_footprints_in_one
     engine.undo().unwrap();
     assert_eq!((position(&engine, MOVING), position(&engine, FIXED)), before, "one undo takes both back");
 }
+
+#[test]
+fn place_footprints_refusal_names_the_id_field_and_an_example() {
+    let text = format!("{}\n{}\n{}", outline(), part(MOVING, 1, (10, 10), false), part(FIXED, 2, (20, 10), false));
+    let mut engine = board("autoplace-refusal", &text);
+    let refused = engine.apply_batch(&[call("board.place_footprints", json!({ "placements": [{ "id": "R1", "at": [10_000_000, 10_000_000] }] }))]);
+    let message = format!("{:?}", refused.expect_err("a reference is not a footprint id"));
+    assert!(message.contains("<footprint id>") && message.contains("[x, y]"), "the refusal shows the shape of an entry: {message}");
+    assert!(message.contains("U1") && message.contains("not an id"), "the refusal says a reference such as U1 is not an id: {message}");
+}
