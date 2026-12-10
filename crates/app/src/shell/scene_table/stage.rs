@@ -103,7 +103,7 @@ fn reference_picture() -> (String, Vec<u8>) {
 
 fn select_board_outline(s: &mut State) {
     let ids = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).map(|(_, board)| board.drawings.iter().filter_map(|drawing| match drawing {
-        kelvin_engine::pcb::item::Drawing::Shape(shape) if shape.layer == kelvin_engine::pcb::layer::PcbLayerId::EdgeCuts => Some(shape.uuid),
+        kelvin_engine::pcb::item::Drawing::Shape(shape) if shape.layer == kelvin_engine::pcb::layer::EDGE_CUTS => Some(shape.uuid),
         _ => None,
     }).collect()).unwrap_or_default();
     s.set_selection(ids);
