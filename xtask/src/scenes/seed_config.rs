@@ -46,15 +46,11 @@ pub fn apply_recents(
 ) -> Result<(), String> {
     let demos = reference.join("kicad").join("demos");
     let first = match design {
-        Some(dir) => super::run::project_file(dir)
-            .ok_or("the design copy holds no .kicad_pro")?,
-        None => {
-            let file = demos.join("pic_programmer").join("pic_programmer.kicad_pro");
-            if !file.is_file() {
-                return Err(format!("{} is missing", file.display()));
-            }
-            file
+        Some(dir) => {
+            super::run::project_file(dir).ok_or("the design copy holds no .kicad_pro")?
         }
+        None => super::run::project_file(&demos.join("pic_programmer"))
+            .ok_or("demos/pic_programmer holds no .kicad_pro")?,
     };
     let second = match design {
         Some(_) => {
@@ -64,13 +60,8 @@ pub fn apply_recents(
             std::fs::write(&file, "{}\n").map_err(|error| error.to_string())?;
             file
         }
-        None => {
-            let file = demos.join("cm5_minima").join("cm5_minima.kicad_pro");
-            if !file.is_file() {
-                return Err(format!("{} is missing", file.display()));
-            }
-            file
-        }
+        None => super::run::project_file(&demos.join("cm5_minima"))
+            .ok_or("demos/cm5_minima holds no .kicad_pro")?,
     };
     let missing = scratch.join("gone").join("missing-board.kicad_pro");
     let settings_dir = config.join("10.0");

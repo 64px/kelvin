@@ -320,11 +320,9 @@ welcome	shows	pic_programmer
 vcs-changes	extra	small	
 vcs-changes	extra	dark	
 compare-board	extra	small	
-compare-board	extra	dark	
 manager	extra	small	
 manager	extra	dark	
 welcome	extra	small	
-welcome	extra	dark	
 welcome-first-run	extra	small	
 welcome-first-run	extra	dark	
 autosave-recovery	design	pic_programmer+autosave	
