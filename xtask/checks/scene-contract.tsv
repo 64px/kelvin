@@ -254,3 +254,55 @@ parts-imported-3d	differs	parts-imported-footprint 0.7,0.2,0.3,0.4 0.08	the 3D p
 parts-imported-dark	differs	parts-imported 0.2,0.3,0.6,0.4 0.8	the dark result differs
 parts-imported-dark	shows	Imported C900001 as	the imported symbol is named in the dark
 pad-backdrill	extra	wide	
+gerber-page-limits	differs	gerber-front 0.08,0.08,0.84,0.84 0.08	the dashed limit rectangle is drawn
+gerber-page-sheet	differs	gerber-front 0.08,0.08,0.84,0.84 0.08	the sheet border is drawn
+gerber-page-both	differs	gerber-front 0.08,0.08,0.84,0.84 0.08	sheet and limits are drawn
+gerber-page-both	differs	gerber-page-sheet 0.08,0.08,0.84,0.84 0.08	the limits add to the sheet
+gerber-page-limits	differs	gerber-page-sheet 0.08,0.08,0.84,0.84 0.08	limits without the sheet border
+gerber-moved	differs	gerber-front 0.08,0.08,0.84,0.84 0.08	the moved layer shifts
+gerber-cleared-undo	differs	gerber-cleared 0.08,0.08,0.84,0.84 0.08	the layer is back after undo
+gerber-cleared-all-undo	differs	gerber-cleared-all 0.08,0.08,0.84,0.84 0.08	all layers are back after undo
+preferences-3d-swatch	differs	preferences-3d-opengl 0.35,0.35,0.3,0.3 0.08	the colour picker opens over the swatch
+rule-editor-first-rule	differs	rule-editor 0.35,0.1,0.3,0.4 0.08	one rule is created and selected
+rule-editor-hole-size	differs	rule-editor 0.35,0.1,0.3,0.4 0.08	the hole-size form opens
+rule-editor-delete	differs	rule-editor 0.35,0.1,0.3,0.4 0.08	the delete confirmation opens
+rule-editor-unsaved	differs	rule-editor-first-rule 0.35,0.1,0.3,0.4 0.08	the edited marker appears
+rule-editor-menu	differs	rule-editor 0.35,0.1,0.3,0.4 0.08	the add-rule menu opens
+checks-not-run	differs	board 0.1,0.75,0.5,0.2 0.08	the checks tab shows before any run
+checks-not-run	shows	Run	the run button is drawn
+import-non-kicad-done	differs	import-non-kicad 0.3,0.3,0.4,0.4 0.08	the wizard closes with a confirmation
+import-non-kicad-done	shows	Imported into	the import is confirmed
+import-non-kicad-done	differs	import-non-kicad-report 0.3,0.3,0.4,0.4 0.08	done replaces the report
+import-non-kicad-board-ready	differs	import-non-kicad-board 0.3,0.2,0.4,0.5 0.08	the Eagle board is ready to import
+import-non-kicad-board-layers	differs	import-non-kicad-board-ready 0.3,0.2,0.4,0.5 0.08	the layer mapping opens
+export-empty	differs	export-idf 0.3,0.25,0.4,0.5 0.08	the empty state replaces the form
+export-failed	differs	export-empty 0.3,0.25,0.4,0.5 0.08	the failure replaces the empty state
+clarify-highlight	differs	sheet-plain 0.08,0.08,0.84,0.84 0.08	the highlighted pin differs
+clarify-highlight	shows	Zoom	the zoom readout is in range
+place-footprint	differs	board 0.05,0.05,0.9,0.9 0.08	the carried footprint differs
+place-footprint	shows	Zoom	the zoom readout is in range
+context-table-cell	differs	sheet-plain 0.08,0.08,0.84,0.84 0.08	the table menu differs
+context-table-cell	shows	Zoom	the zoom readout is in range
+draw-menu	differs	board 0.05,0.05,0.9,0.9 0.08	the draw menu differs
+draw-menu	shows	Zoom	the zoom readout is in range
+tune-menu	differs	board 0.05,0.05,0.9,0.9 0.08	the tune menu differs
+tune-menu	shows	Zoom	the zoom readout is in range
+via-menu	differs	board 0.05,0.05,0.9,0.9 0.08	the via menu differs
+via-menu	shows	Zoom	the zoom readout is in range
+draw-zone-cutout	differs	board 0.05,0.05,0.9,0.9 0.08	the cutout preview differs
+draw-zone-cutout	shows	Zoom	the zoom readout is in range
+draw-zone-cutout-commit	differs	draw-zone-cutout 0.05,0.05,0.9,0.9 0.08	the placed cutout differs
+draw-zone-cutout-commit	shows	Zoom	the zoom readout is in range
+draw-zone-similar	differs	board 0.05,0.05,0.9,0.9 0.08	the similar zones differ
+draw-zone-similar	shows	Zoom	the zoom readout is in range
+route-menu	differs	route-tool 0.05,0.05,0.9,0.9 0.08	the route menu differs
+route-menu	shows	Zoom	the zoom readout is in range
+sheet-pin-selected	differs	sheet-plain 0.08,0.08,0.84,0.84 0.08	the selected pin differs
+sheet-pin-selected	shows	Zoom	the zoom readout is in range
+sheet-pin-font-list	differs	sheet-pin-selected 0.8,0.05,0.2,0.5 0.08	the font list floods the inspector
+sheet-pin-font-list	shows	Zoom	the zoom readout is in range
+table-cell-selected	differs	sheet-plain 0.08,0.08,0.84,0.84 0.08	the selected cell differs
+table-cell-selected	shows	Zoom	the zoom readout is in range
+sheet-tool-drag-collision	differs	sheet-plain 0.08,0.08,0.84,0.84 0.08	the colliding pair differs
+sheet-tool-drag-collision	shows	Zoom	the zoom readout is in range
+preferences-invalid	differs	preferences 0.3,0.3,0.4,0.4 0.08	the invalid value is stated
