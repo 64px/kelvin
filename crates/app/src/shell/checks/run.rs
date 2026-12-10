@@ -681,6 +681,23 @@ impl State {
         self.forget_missing();
     }
 
+    pub(in crate::shell) fn checks_follow_view(&mut self, view: View) {
+        if self.checks.running.is_none() {
+            match view {
+                View::Schematic => self.show_checker(Checker::Electrical),
+                View::Board => self.show_checker(Checker::Design),
+                _ => {}
+            }
+        }
+    }
+
+    pub(in crate::shell) fn clear_checks_for_a_new_document(&mut self) {
+        self.checks = self.checks.cleared();
+        self.checks_follow_view(self.ui.view);
+        self.ui.selected_violation = None;
+        self.doc.violations.clear();
+    }
+
     pub(in crate::shell) fn show_checker(&mut self, checker: Checker) {
         if self.checks.shown != checker {
             self.checks.shown = checker;

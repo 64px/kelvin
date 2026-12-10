@@ -603,6 +603,10 @@ fn list(s: &State, c: &Colors) -> El {
 pub fn scene(s: &mut State, name: &str) {
     match name {
         "not-run" => s.show_checker(Checker::Design),
+        "sheet" => {
+            s.set_view(super::View::Schematic);
+            s.run(Action::RunErc);
+        }
         "filtered" => {
             s.run(Action::RunErc);
             s.toggle_severity(RPT_SEVERITY_ERROR);

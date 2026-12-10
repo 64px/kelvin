@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::time::Duration;
 
 use rune::Tx;
@@ -50,6 +51,14 @@ pub(crate) struct SavedFrame {
     height: u32,
     maximized: bool,
     full_screen: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct WindowMemory {
+    title: Option<(String, bool, Option<PathBuf>)>,
+    handle: Option<rune::WindowHandle>,
+    saved: Option<SavedFrame>,
+    saved_at: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -156,25 +165,25 @@ pub(crate) fn window_hook(handle: rune::AppHandle<State>) -> impl FnMut(&rune::W
         crate::remote_panel::host::on_window(window);
         let stored = window.clone();
         handle.update_if(move |s, _| {
-            s.window_handle = Some(stored);
+            s.window_memory.handle = Some(stored);
             false
         });
     }
 }
 
 fn current(s: &State) -> Option<SavedFrame> {
-    s.window_handle.as_ref().and_then(|handle| handle.placement()).map(|placement| SavedFrame::from_placement(&placement))
+    s.window_memory.handle.as_ref().and_then(|handle| handle.placement()).map(|placement| SavedFrame::from_placement(&placement))
 }
 
 pub(crate) fn save_current(s: &mut State) {
     let Some(frame) = current(s) else {
         return;
     };
-    if s.frame_saved == Some(frame) {
+    if s.window_memory.saved == Some(frame) {
         return;
     }
     save(&frame);
-    s.frame_saved = Some(frame);
+    s.window_memory.saved = Some(frame);
 }
 
 fn window_title(tab: &str, macos: bool) -> String {
@@ -192,24 +201,24 @@ pub(crate) fn sync_window(s: &mut State, tx: &mut Tx, now: f64) {
     let tabs = super::workspace::tabs(s);
     let name = tabs.iter().find(|tab| tab.active).map_or("Kelvin", |tab| tab.title.as_str());
     let next = (window_title(name, cfg!(target_os = "macos")), super::hud::unsaved(s), super::workspace::opened_file(s));
-    if s.window_title.as_ref() != Some(&next) {
+    if s.window_memory.title.as_ref() != Some(&next) {
         tx.set_title(next.0.clone());
         tx.set_document_edited(next.1);
         tx.set_represented_file(next.2.clone());
-        s.window_title = Some(next);
+        s.window_memory.title = Some(next);
     }
     let Some(frame) = current(s) else {
         return;
     };
-    if s.frame_saved == Some(frame) {
+    if s.window_memory.saved == Some(frame) {
         return;
     }
-    match s.frame_saved_at {
+    match s.window_memory.saved_at {
         Some(at) if now - at < 2.0 => tx.wake_after(Duration::from_secs_f64((2.0 - (now - at)).max(0.0))),
         _ => {
             save(&frame);
-            s.frame_saved = Some(frame);
-            s.frame_saved_at = Some(now);
+            s.window_memory.saved = Some(frame);
+            s.window_memory.saved_at = Some(now);
         }
     }
 }
