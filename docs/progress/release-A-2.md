@@ -11,10 +11,10 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | A2b | Ember | 1 | none | merged into v02 (batch 1) | `t3/a2b` (`b6defdace`), thread `…command%3Amcp%3A66a814e9-…%3Aa2-lane-a2b-1` |
 | A2a | lead | 2 | A1a in v02 | merged into v02 (batch 2) | int/A-2, record `done/A2a.md` |
 | A3e | Ember | 2 | A1a in v02 | merged into v02 (batch 2) | `t3/a3e` (`705d3b174`), thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3e-1` |
-| A3a | Ember | 3 | A2a | batch 3 handed over | `t3/a3a`, thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3a-1` |
-| A3d | Ember | 3 | A2a | cut off before its record; sent back 01:50 | `t3/a3d`, thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3d-1` |
-| A3f | Ember | 3 | A2a | batch 3 handed over | `t3/a3f`, thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3f-1` |
-| A8a | Ember | 3 | A2a | lane running | `t3/a8a`, thread `thread:delegated-task:command%3Amcp%3Accc5b0bc-6bfe-43eb-a92a-2abe63184065%3Adelegate-task%3Aa2-lane-a8a-1` |
+| A3a | Ember | 3 | A2a | merged into v02 (batch 3) | `t3/a3a`, thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3a-1` |
+| A3d | Ember | 3 | A2a | accepted with lead fixes, batch 4 | `t3/a3d`, thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3d-1` |
+| A3f | Ember | 3 | A2a | merged into v02 (batch 3) | `t3/a3f`, thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3f-1` |
+| A8a | Ember | 3 | A2a | accepted with lead fixes, batch 4 | `t3/a8a`, thread `thread:delegated-task:command%3Amcp%3Accc5b0bc-6bfe-43eb-a92a-2abe63184065%3Adelegate-task%3Aa2-lane-a8a-1` |
 | A3c | Ember | 4 | A2b, A3a | todo | |
 | A8b | Ember | 4 | A2a, A8a; needs a deviation ruling on deterministic ids from the orchestrator | todo | |
 | A8d | Ember | 4 | A8a (shares a lane with A6f of A-3 only if convenient) | todo | |
@@ -37,9 +37,9 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 
 ## Open
 
-- Batch 4 and every later batch that changes agent-read text (tool list, instructions, hints, error text): merge v02 (A9c, `097c81ad0`), then `cargo xtask agent-text --update` (run the built `xtask` from the worktree) and a line with the new hash in `docs/ax/text-changes.md`, in the same commit.
-
-- Tool-list budgets (orchestrator, with batch 3: mine, no cap raise): legacy instructions cut to 1050 B (6706 of 6900), in batch 4. Default list 4446 of 4600 before A3d: A3d may add about 150 to 220 B to `render`, and any rest comes out of the other texts.
+- Every batch that changes agent-read text (tool list, instructions, hints, error text): `cargo xtask agent-text --kelvin <built kelvin> --update` (built `xtask`, from the worktree) and a line with the new hash in `docs/ax/text-changes.md`, same commit. Ceilings in `xtask/checks/agent-text-hash.txt`: tool list 4514 B, with instructions 8322 B; batch 4 stands at 4440 and 8290. A3c, A4b and A8c have about 30 B left: they cut text for text.
+- Batch 4 gates: `empty-hint` is new (A8a) and belongs in the merge gate list.
+- The seat-mac-app seat is closed since 2026-12-10 03:10: app tests run with `PC_SEAT=seat-app1 ~/kelvin-build/pc-sh int-A-2 ...` (exit 76: busy, retry).
 
 - v02 after S-1 and W batch 1 (reported with batch 3): cli `session::tests::the_agent_tool_list_is_ten_tools_within_6000_bytes` (5656 + 1276 B) and `replay::attack3_a_save_that_fails_halfway_still_says_what_was_applied` fail without any A-2 change; `file-size` fails on `shell/mod.rs` (lower the entry), `palette/menu.rs`, `scene_table.rs`.
 

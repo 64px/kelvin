@@ -179,7 +179,7 @@ declare namespace kelvin {
   };
 
   /**
-   * Edge-to-edge distance in mm between two things, as a DRC clearance would print it: a part, pad ("U1.3"),
+   * Edge-to-edge distance in mm between two things, as a DRC clearance would print it: a part (its pads), pad ("U1.3"),
    * net, track or via id, a zone, "C2:courtyard", "outline", or a point [x, y] in mm. gap_mm is negative when
    * they overlap; rule_mm is the clearance the DRC would apply on the layer of the closest pair (null on one
    * net), margin_mm is gap minus rule, and from and to are the two nearest points in mm.

@@ -177,7 +177,12 @@ fn resolve(ax: &Ax, place: &Place) -> Result<Target, AxError> {
             if ax.names().is_net(name) && !ax.names().is_part(name) {
                 return Ok(Target::Net(ax.names().net(name)?));
             }
-            Ok(Target::Items(ax.board_items_named(name)?))
+            let (_, board) = ax.engine.design().board.as_ref().ok_or_else(AxError::no_board)?;
+            let copper = |item: ItemId| match item {
+                ItemId::Footprint(footprint) => (0..board.footprints[footprint as usize].pads.len() as u32).map(|pad| ItemId::Pad { footprint, pad }).collect(),
+                other => vec![other],
+            };
+            Ok(Target::Items(ax.board_items_named(name)?.into_iter().flat_map(copper).collect()))
         }
     }
 }
@@ -863,6 +868,20 @@ mod tests {
         let gap = engine.ax().measure(&Place::Name("NETA".to_owned()), &Place::Name("NETB".to_owned()), None).unwrap();
         assert_eq!((gap.gap_mm * 1000.0).round() as i64, 2750, "{gap:?}");
         assert_eq!(gap.b.id.as_deref(), Some(uuid(3).to_string().as_str()), "{gap:?}");
+    }
+
+    #[test]
+    fn a_part_is_measured_by_its_pads() {
+        let mut board = crate::pcb::parse_board(r#"(kicad_pcb (version 20260206) (generator "pcbnew") (generator_version "10.0") (general (thickness 1.6)) (paper "A4") (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+            (footprint "R" (layer "F.Cu") (uuid "00000040-0000-4000-8000-000000000040") (at 10 10)
+                (property "Reference" "R1" (at 0 -3 0) (layer "F.SilkS") (uuid "00000041-0000-4000-8000-000000000041") (effects (font (size 1 1))))
+                (pad "1" smd rect (at -1 0) (size 1 1) (layers "F.Cu") (uuid "00000042-0000-4000-8000-000000000042"))
+                (pad "2" smd rect (at 1 0) (size 1 1) (layers "F.Cu") (uuid "00000043-0000-4000-8000-000000000043"))))"#).expect("the board text");
+        *board.tracks = vec![track(1, [13.0, 8.0], [13.0, 12.0], 0.25, 44)];
+        let (engine, _dir) = opened("measure-part", board);
+        let gap = engine.ax().measure(&Place::Name("R1".to_owned()), &Place::Name(uuid(44).to_string()), None).unwrap();
+        assert_eq!((gap.gap_mm * 1000.0).round() as i64, 1375, "{gap:?}");
+        assert_eq!(gap.a.text, "R1.2", "{gap:?}");
     }
 
     #[test]
