@@ -214,7 +214,7 @@ fn drc_rows(engine: &Engine, refill: bool) -> Result<(Value, Value), String> {
     if !beside {
         parity_why = Some("not checked: no schematic beside the board".to_string());
     }
-    let (violations, footprint_tests) = input.run(options, None, |_, _, found, run| (found.to_vec(), run));
+    let (violations, footprint_tests) = input.run(options, None, |_, _, found, run| (found.to_vec(), run)).map_err(|refused| refused.to_string())?;
     let project = engine.project.as_ref().map(|project| project.file.clone());
     let settings = kelvin_engine::pcb::design_settings::BoardDesignSettings::load(project.as_ref(), engine.design().pcb());
     let design = &settings;
