@@ -626,24 +626,23 @@ fn a_missing_board_is_a_bad_request() {
 fn a_panic_in_a_handler_leaves_the_engine_where_it_was() {
     let directory = pic_programmer_copy("panic-board");
     let mut board_engine = Engine::open(&directory.join("pic_programmer.kicad_pcb")).expect("the board opens");
-    let mut server = ApiServer::for_session(&board_engine, "test-token");
+    let mut schematic_engine = Engine::open(&directory.join("pic_programmer.kicad_sch")).expect("the schematic opens");
+    let mut server = ApiServer::for_session(&schematic_engine, "test-token");
     let token = server.token().to_owned();
-    let mut caller = Engine::empty();
-    let request = crate::server::request_bytes(&token, "test", &cmd::GetOpenDocuments { r#type: ct::DocumentType::DoctypePcb as i32 });
-    let reply = ApiResponse::decode(server.handle_with(&mut caller, 3, &request).as_slice()).expect("the response decodes");
+    let request = crate::server::request_bytes(&token, "test", &cmd::GetOpenDocuments { r#type: ct::DocumentType::DoctypeSchematic as i32 });
+    let reply = ApiResponse::decode(server.handle_with(&mut board_engine, 3, &request).as_slice()).expect("the response decodes");
     assert_eq!(status_of(&reply), ApiStatusCode::AsBadRequest as i32, "{:?}", reply.status);
     assert!(
         reply.status.expect("a status").error_message.starts_with("internal error in the API server"),
         "the panic is an error response"
     );
-    assert!(caller.design().board.is_none(), "the caller engine is unchanged");
-    assert!(server.engine.design().board.is_none(), "the placeholder engine is still inside the server");
+    assert!(board_engine.design().board.is_some(), "the caller engine is back with the caller");
+    assert!(server.engine.design().board.is_none(), "the placeholder engine is back in the server");
     let ping = ApiResponse::decode(
-        server.handle_with(&mut board_engine, 3, &crate::server::request_bytes(&token, "test", &cmd::Ping {})).as_slice(),
+        server.handle_with(&mut schematic_engine, 3, &crate::server::request_bytes(&token, "test", &cmd::Ping {})).as_slice(),
     )
     .expect("the response decodes");
     assert_eq!(status_of(&ping), ApiStatusCode::AsOk as i32);
-    assert!(board_engine.design().board.is_some(), "the caller engine kept its board");
     let _ = fs::remove_dir_all(&directory);
 }
 
