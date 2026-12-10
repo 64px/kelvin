@@ -186,6 +186,7 @@ fn command(args: &[String]) -> Result<Ran, String> {
         "run" => {
             let board = board()?;
             let plugin = find(&argument()?, options.project.as_deref().or_else(|| board.parent())).map_err(said)?;
+            let _claim = (!options.preview).then(|| crate::claim::take(&board)).transpose()?;
             let mut engine = open(&board).map_err(said)?;
             let mode = if options.preview { Mode::Preview } else { Mode::Apply };
             let invocation = Invocation { params: &options.params, selection: &options.select, callable: Vec::new(), mode, limits: None, external: true };

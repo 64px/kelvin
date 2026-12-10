@@ -460,8 +460,10 @@ mod tests {
         s.open_for_test(&directory.join("pic_programmer.kicad_pro"));
         s.engine.as_mut().unwrap().backup_before_first_save().unwrap();
         retitle(&mut s, "Partly saved");
-        std::fs::remove_file(&second).unwrap();
-        std::fs::create_dir(&second).unwrap();
+        let writable = std::fs::metadata(&second).unwrap().permissions();
+        let mut locked = writable.clone();
+        locked.set_readonly(true);
+        std::fs::set_permissions(&second, locked).unwrap();
 
         s.save_without_waiting(Editor::Board);
         assert!(std::fs::read_to_string(directory.join(SCHEMATIC)).unwrap().contains("Partly saved"), "the first sheet was written");
@@ -469,6 +471,7 @@ mod tests {
         assert_eq!(unsaved, 1, "only the sheet that failed is still unsaved");
         assert!(s.confirm.is_open(), "the user is told");
 
+        std::fs::set_permissions(&second, writable).unwrap();
         let _ = std::fs::remove_dir_all(&directory);
     }
 

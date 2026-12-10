@@ -103,7 +103,7 @@ pub fn job_export_vrml(job: &ExportPcb3d, reporter: &mut Reporter) -> i32 {
     }
     let project = Project::open(&board_file.path.with_extension("kicad_pro")).ok();
     let written = board_vrml_text(&board, &board_file.path, project.as_ref(), job, &out_path, true, reporter)
-        .map(|text| text.is_some_and(|text| fs::write(&out_path, text).is_ok()));
+        .map(|text| text.is_some_and(|text| crate::atomic_file::write(&out_path, text.as_bytes()).is_ok()));
     match written {
         Ok(true) => {
             reporter.report(format!("Successfully exported VRML to {}", out_path.to_string_lossy()), Severity::Info);

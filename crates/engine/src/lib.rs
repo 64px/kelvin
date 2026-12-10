@@ -45,6 +45,8 @@ pub mod rc_tree;
 pub mod remote_provider;
 pub mod richio;
 pub mod router;
+pub mod same_file;
+pub use same_file::same_file_on_disk;
 pub mod sch;
 pub mod settings;
 pub mod sexpr;

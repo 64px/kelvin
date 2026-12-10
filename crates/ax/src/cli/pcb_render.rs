@@ -334,7 +334,7 @@ fn deg2rad(deg: f64) -> f64 {
 }
 
 fn write(path: &Path, bytes: &[u8]) -> bool {
-    fs::write(path, bytes).is_ok()
+    kelvin_engine::atomic_file::write(path, bytes).is_ok()
 }
 
 fn side_index(side: RenderSide) -> i32 {
