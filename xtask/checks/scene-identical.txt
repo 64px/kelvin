@@ -32,6 +32,5 @@ rule-editor-new-vias-under-smd rule-editor-overlay-vias-under-smd	U0e	seeds land
 rule-editor-new-width rule-editor-overlay-routing-width	U0e	seeds land in U0e
 sheet-net-highlight sheet-net-highlight-members	U0d	seeds land in U0d
 sheet-tool-wire sheet-tool-wire-45 sheet-tool-wire-free	U0d	seeds land in U0d
-simulator-cursors simulator-wheel	U0c	seeds land in U0c
 vcs-amend vcs-branches vcs-branches-chosen vcs-changes vcs-history-selected vcs-none vcs-prefs vcs-prefs-bad-interval vcs-prefs-own-author vcs-ready vcs-remote vcs-remote-https vcs-remote-https-user-missing vcs-remote-local vcs-remote-ssh vcs-remote-ssh-encrypted vcs-remote-ssh-missing-key vcs-repository-add-problem vcs-repository-edit	U0b	seeds land in U0b
 welcome welcome-first-run	U0b	seeds land in U0b

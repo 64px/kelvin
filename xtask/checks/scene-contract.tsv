@@ -110,7 +110,7 @@ simulator-tabs	needs	ngspice
 simulator-tabs	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
 simulator-cursors	design	sim-rc	
 simulator-cursors	needs	ngspice	
-simulator-cursors	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-cursors	differs	simulator-ac 0.05,0.15,0.7,0.5 1.5	
 simulator-probe	design	sim-rc	
 simulator-probe	needs	ngspice	
 simulator-probe	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
@@ -125,7 +125,7 @@ simulator-tune-wide	needs	ngspice
 simulator-tune-wide	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
 simulator-tran	design	sim-rc	
 simulator-tran	needs	ngspice	
-simulator-tran	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-tran	differs	simulator-ac 0.05,0.15,0.7,0.5 4	
 simulator-tran	shows	Transient Analysis	
 simulator-power	design	sim-rc	
 simulator-power	needs	ngspice	
@@ -147,7 +147,7 @@ simulator-measure	needs	ngspice
 simulator-measure	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
 simulator-cursor-format	design	sim-rc	
 simulator-cursor-format	needs	ngspice	
-simulator-cursor-format	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-cursor-format	differs	simulator-ac 0.05,0.15,0.7,0.5 1.5	
 simulator-analysis	design	sim-rc	
 simulator-analysis	needs	ngspice	
 simulator-analysis	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
@@ -156,13 +156,13 @@ simulator-analysis-new	needs	ngspice
 simulator-analysis-new	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
 simulator-fixed-scale	design	sim-rc	
 simulator-fixed-scale	needs	ngspice	
-simulator-fixed-scale	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-fixed-scale	differs	simulator-ac 0.05,0.15,0.7,0.5 2	
 simulator-wheel	design	sim-rc	
 simulator-wheel	needs	ngspice	
 simulator-wheel	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
 simulator-zoom	design	sim-rc	
 simulator-zoom	needs	ngspice	
-simulator-zoom	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
+simulator-zoom	differs	simulator-ac 0.05,0.15,0.7,0.5 1.5	
 simulator-signal-menu	design	sim-rc	
 simulator-signal-menu	needs	ngspice	
 simulator-signal-menu	differs	simulator-ac 0.05,0.15,0.7,0.5 5	
@@ -253,3 +253,6 @@ symbol-new	grade	skip onboarding
 footprint-new	grade	skip onboarding	
 board-dense	grade	skip onboarding	
 project-long-name	grade	skip onboarding	
+simulator-failed	shows	unimplemented dot command '.bogus'	
+simulator-ac	shows	Small-Signal Analysis	
+simulator-missing	shows	The simulator library is missing	
