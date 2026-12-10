@@ -7,6 +7,7 @@ pub struct Limits {
     pub stack: usize,
     pub cpu: Duration,
     pub wall: Duration,
+    pub grace: Duration,
     pub log_bytes: usize,
     pub calls: usize,
     pub changes: usize,
@@ -19,6 +20,7 @@ impl Default for Limits {
             stack: 1 << 20,
             cpu: Duration::from_secs(5),
             wall: Duration::from_secs(120),
+            grace: Duration::ZERO,
             log_bytes: 32 << 10,
             calls: 100_000,
             changes: 20_000,
@@ -44,11 +46,12 @@ pub struct Clock {
     started: Instant,
     host_nanos: AtomicU64,
     stopped: AtomicBool,
+    allowed_nanos: AtomicU64,
 }
 
 impl Clock {
     pub fn start(limits: Limits) -> Clock {
-        Clock { limits, started: Instant::now(), host_nanos: AtomicU64::new(0), stopped: AtomicBool::new(false) }
+        Clock { limits, started: Instant::now(), host_nanos: AtomicU64::new(0), stopped: AtomicBool::new(false), allowed_nanos: AtomicU64::new(0) }
     }
 
     pub fn total(&self) -> Duration {
@@ -67,8 +70,21 @@ impl Clock {
         self.host_nanos.fetch_add(u64::try_from(spent.as_nanos()).unwrap_or(u64::MAX), Ordering::Relaxed);
     }
 
+    fn wall(&self) -> Duration {
+        self.limits.wall.max(Duration::from_nanos(self.allowed_nanos.load(Ordering::Relaxed)))
+    }
+
+    pub fn allow_to_report(&self) {
+        if !self.limits.grace.is_zero() && self.total() >= self.limits.wall {
+            let until = u64::try_from((self.total() + self.limits.grace).as_nanos()).unwrap_or(u64::MAX);
+            if self.allowed_nanos.load(Ordering::Relaxed) == 0 {
+                self.allowed_nanos.store(until, Ordering::Relaxed);
+            }
+        }
+    }
+
     pub fn over(&self) -> Option<Over> {
-        if self.total() >= self.limits.wall {
+        if self.total() >= self.wall() {
             Some(Over::Total)
         } else if self.script() >= self.limits.cpu {
             Some(Over::Script)
@@ -78,7 +94,7 @@ impl Clock {
     }
 
     pub fn remaining(&self) -> Duration {
-        self.limits.cpu.saturating_sub(self.script()).min(self.limits.wall.saturating_sub(self.total()))
+        self.limits.cpu.saturating_sub(self.script()).min(self.wall().saturating_sub(self.total()))
     }
 
     pub fn stop(&self) {
@@ -90,6 +106,6 @@ impl Clock {
     }
 
     pub fn must_interrupt(&self) -> bool {
-        self.stopped.load(Ordering::Relaxed) || self.over() == Some(Over::Total)
+        self.stopped.load(Ordering::Relaxed) || self.total() >= self.wall().max(self.limits.wall.saturating_add(self.limits.grace))
     }
 }

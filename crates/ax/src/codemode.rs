@@ -329,7 +329,8 @@ pub fn execute(plugins: &mut Plugins, engine: Option<&mut Engine>, args: Value, 
     script.external = true;
     script.limits = Limits::agent();
     if let Some(left) = engine.run_job().time_left() {
-        script.limits.wall = left + REPORTING;
+        script.limits.wall = left + std::time::Duration::from_secs(1);
+        script.limits.grace = REPORTING;
     }
     let ran = kelvin_plugins::run(engine, script, if args.preview { Mode::Preview } else { Mode::Apply });
     let images = ran.outputs.picture.iter().filter(|_| ran.outputs.asked_to_show).cloned().collect();
