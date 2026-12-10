@@ -739,6 +739,63 @@ fn a_render_of_a_board_with_broken_rules_says_that_drc_did_not_run() {
 }
 
 #[test]
+fn render_3d_returns_a_png_of_the_requested_side() {
+    let project = copied("pic_programmer", "render-3d", |board| board);
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    let mut images = Vec::new();
+    for side in ["top", "bottom"] {
+        let reply = call(Some(&mut engine), &mut views, &docs, "render", json!({ "view": "3d", "side": side, "size": 200, "format": "json" }), Syntax::Mcp).unwrap();
+        let picture: Value = serde_json::from_str(&reply.text).unwrap();
+        assert_eq!(picture["view"], json!("3d"), "{picture}");
+        let png = &reply.images[0];
+        let (width, height) = (u32::from_be_bytes(png[16..20].try_into().unwrap()), u32::from_be_bytes(png[20..24].try_into().unwrap()));
+        assert_eq!(picture["size"], json!([width, height]), "{picture}");
+        assert!(width <= 200 && width >= 100, "{picture}");
+        images.push(png.clone());
+    }
+    assert_ne!(images[0], images[1], "the top and the bottom differ");
+}
+
+#[test]
+fn a_layers_render_returns_a_picture_and_writes_no_file() {
+    let project = copied("pic_programmer", "render-layers", |board| board);
+    let dir = project.parent().unwrap().to_path_buf();
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    let listing = || {
+        let mut names: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        names
+    };
+    let before = listing();
+    let reply = call(Some(&mut engine), &mut views, &docs, "render", json!({ "layers": ["F.Cu"], "size": 200, "format": "json" }), Syntax::Mcp).unwrap();
+    assert_eq!(listing(), before, "no file was written");
+    let full = call(Some(&mut engine), &mut views, &docs, "render", json!({ "size": 200, "format": "json" }), Syntax::Mcp).unwrap();
+    assert_ne!(reply.images[0], full.images[0], "one copper layer is not the whole board");
+    let refused = call(Some(&mut engine), &mut views, &docs, "render", json!({ "layers": ["NoSuchLayer"], "format": "json" }), Syntax::Mcp).unwrap_err();
+    assert!(refused.contains("no layer is named NoSuchLayer"), "{refused}");
+}
+
+#[test]
+fn a_footprint_and_a_symbol_render_from_their_library_names() {
+    let project = copied("pic_programmer", "render-library", |board| board);
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    for (view, of) in [("footprint", "Capacitor_SMD:C_0603_1608Metric"), ("symbol", "Device:R")] {
+        let reply = call(Some(&mut engine), &mut views, &docs, "render", json!({ "view": view, "of": of, "size": 200, "format": "json" }), Syntax::Mcp).unwrap();
+        let picture: Value = serde_json::from_str(&reply.text).unwrap();
+        assert_eq!(picture["view"], json!(view), "{picture}");
+        assert_eq!(picture["size"], json!([200, 200]), "{picture}");
+        assert_eq!(reply.images[0][16..20], [0, 0, 0, 200], "the picture is the size asked");
+    }
+    let refused = call(Some(&mut engine), &mut views, &docs, "render", json!({ "view": "footprint", "of": "Device:NoSuchPart", "format": "json" }), Syntax::Mcp).unwrap_err();
+    assert!(refused.contains("footprint"), "{refused}");
+    let refused = call(Some(&mut engine), &mut views, &docs, "render", json!({ "view": "symbol", "format": "json" }), Syntax::Mcp).unwrap_err();
+    assert!(refused.contains("of"), "{refused}");
+}
+
+#[test]
 fn the_queries_of_the_recorded_runs_find_the_one_call_job_in_the_first_hits() {
     let docs = crate::codemode::docs();
     let mut views = Views::default();

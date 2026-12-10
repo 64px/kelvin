@@ -179,6 +179,7 @@ fn parse<T: serde::de::DeserializeOwned>(op: &str, args: Value) -> Result<T, Fai
 fn writes_or_starts(op: &str) -> Option<&'static str> {
     Some(match op {
         "export_fab" => "kelvin.export.fab",
+        "fab_check" => "kelvin.fab.check",
         "export_ibom" => "kelvin.export.ibom",
         "export_model" => "kelvin.export.model",
         "export_render3d" => "kelvin.export.render3d",
@@ -354,6 +355,15 @@ impl Host<'_> {
                 permissions.require(Permission::FilesWrite, "kelvin.export.fab")?;
                 let args = parse(op, args)?;
                 export::fab(self.engine, &self.state.reach, &mut self.state.outputs, args)
+            }
+            "fab_check" => {
+                let args: export::FabCheckArgs = parse(op, args)?;
+                permissions.require(Permission::BoardRead, "kelvin.fab.check")?;
+                permissions.require(Permission::FilesRead, "kelvin.fab.check")?;
+                if args.picture {
+                    permissions.require(Permission::FilesWrite, "kelvin.fab.check")?;
+                }
+                export::fab_check(self.engine, &self.state.reach, &mut self.state.outputs, args)
             }
             "export_ibom" => {
                 permissions.require(Permission::BoardRead, "kelvin.export.ibom")?;

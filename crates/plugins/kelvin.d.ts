@@ -96,7 +96,7 @@ interface KelvinExport {
   model(options: { format: "glb" | "pcb3d"; file?: string; components?: boolean; picture?: boolean }): { file: string; bytes: number };
   /** A PNG of board layers seen from the top, not mirrored: render copper, silkscreen or mask layers to png. layers are KiCad names such as ["F.Cu","Edge.Cuts"]; width 200 to 6000 px (default 2000); margin in mm around the outline (default 3 %), or box [x1,y1,x2,y2] in mm; file defaults to layers/<board>-<layers>.png. */
   layers(options: { layers: string[] | string; file?: string; width?: number; margin?: number; box?: [number, number, number, number]; picture?: boolean }): { file: string; layers: string[]; size: [number, number] };
-  /** The studio picture of the board; for a plain 3D render run `kelvin pcb render` in a shell instead (KiCad's renderer, with copper, mask and silkscreen). Seen from the top or the bottom, straight on (angled: true tilts it), width 200 to 4000 px; file defaults to 3d/<board>-<side>.png. */
+  /** The studio picture of the board; for a plain 3D render use render {view: "3d"} instead (KiCad's renderer, with copper, mask and silkscreen). Seen from the top or the bottom, straight on (angled: true tilts it), width 200 to 4000 px; file defaults to 3d/<board>-<side>.png. */
   render3d(options?: { side?: "top" | "bottom"; file?: string; width?: number; angled?: boolean; picture?: boolean }): { file: string; side: string; size: [number, number] };
 }
 
@@ -342,6 +342,14 @@ declare namespace kelvin {
    * kelvin.fab cannot be stopped while it runs.
    */
   function fab(options?: { house?: "kicad" | "jlcpcb" | "pcbway" | "oshpark"; folder?: string; layers?: string[]; refill?: boolean; drc?: boolean; smd_only?: boolean }): { house: string; folder: string; files: { path: string; bytes: number }[]; files_more?: number; ready: boolean; preflight: { check: string; status: string; detail: string }[]; next: string[]; would_write?: string };
+
+  namespace fab {
+    /**
+     * Reads a fab package folder (default "fab") file by file and compares it with the open board, never with the board file on disk: per file its kind, layer function, bounding box in mm, flash, draw and region counts, and drill holes by diameter and plating. problems names a missing copper layer, a moved outline, a wrong drill count, an empty layer or an unreadable file, each with its fix; ok is true only when no problem was found, and never for a folder with no Gerber. With picture: true each Gerber is also drawn to <folder>/check/<file>.png (black on white, at most 1000 px on a side) and the first four pictures are shown; files limits the pictures to those file names. Files over 64 MB are listed as skipped with their size.
+     * Example: kelvin.fab.check({folder: "fab"}) after kelvin.fab wrote the folder.
+     */
+    function check(options?: { folder?: string; picture?: boolean; files?: string[] }): { folder: string; ok: boolean; problems: { check: string; detail: string; fix: string }[]; files: { file: string; kind: string; bytes: number; skipped?: boolean; function: string | null; units: string | null; bbox_mm: [number, number, number, number] | null; flashes: number; draws: number; regions: number; apertures: number; problems: string[]; holes?: { diameter_mm: number; count: number; plated: boolean | null }[]; total?: number; job_files?: number }[]; pictures?: string[]; pictures_shown?: number; would_write?: string[] };
+  }
 
   /**
    * Makes a connected schematic (and with board, a first board) from parts and nets in one call:
