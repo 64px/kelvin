@@ -41,6 +41,9 @@ fn promote(toasts: &mut [Toast], now: f64) {
 pub fn push(toasts: &mut Vec<Toast>, toast: Toast, now: f64) {
     toasts.retain(|held| held.title != toast.title);
     if toast.sticky {
+        if let Some(head) = toasts.first_mut() {
+            head.started = false;
+        }
         toasts.insert(0, toast);
     } else {
         toasts.push(toast);
@@ -60,15 +63,17 @@ pub fn dismiss(toasts: &mut Vec<Toast>, id: u64, now: f64) -> bool {
 
 pub fn expire(toasts: &mut Vec<Toast>, now: f64) -> bool {
     let mut changed = false;
+    let head_gone = toasts.first().is_some_and(|head| !head.sticky && head.started && now - head.born - head.held >= LIFETIME + LEAVE);
     if let Some(head) = toasts.first_mut() {
         if !head.sticky && !head.leaving && head.started && now - head.born - head.held >= LIFETIME {
             head.leaving = true;
             changed = true;
         }
     }
-    let before = toasts.len();
-    toasts.retain(|toast| toast.sticky || !toast.started || now - toast.born - toast.held < LIFETIME + LEAVE);
-    changed |= toasts.len() != before;
+    if head_gone {
+        toasts.remove(0);
+        changed = true;
+    }
     promote(toasts, now);
     changed
 }

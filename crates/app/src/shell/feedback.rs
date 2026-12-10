@@ -576,7 +576,7 @@ mod tests {
     #[test]
     fn the_hint_never_repeats_the_status_sentence() {
         let label = "the_hint_never_repeats_the_status_sentence";
-        let mut rt = open_pic(1440.0, 900.0);
+        let mut rt = open_pic(1920.0, 900.0);
         rt.update(|s: &mut State, _| {
             s.set_view(View::Board);
             s.canvases[BOARD].set_viewport([1200.0, 700.0]);
@@ -599,7 +599,7 @@ mod tests {
                 assert!(any_text_contains(&rt, "click the first point"), "{label}: the pill holds the sentence on use {use_i}");
             } else {
                 assert!(!pill, "{label}: the hint pill is gone on the fourth use");
-                assert_eq!(rail_tool, full, "{label}: the rail holds the sentence on the fourth use");
+                assert_eq!(rail_tool, full, "{label}: the rail holds the sentence on the fourth use (slot present: {})", has(&rt, "rail-tool"));
             }
             rt.update(|s: &mut State, _| super::super::tools::selection_tool(s));
             frames(&mut rt, 3);
