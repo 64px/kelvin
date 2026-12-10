@@ -85,6 +85,7 @@ fn ask(s: &mut State) {
 }
 
 pub fn left(s: &mut State, _: &mut Tx) {
+    super::frame::save_current(s);
     if s.away.is_some() {
         s.waker = None;
         s.take_engine_back();

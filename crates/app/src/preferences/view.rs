@@ -102,7 +102,17 @@ fn body_row(p: &Preferences, at: (usize, usize), t: &crate::theme::Theme) -> El 
     match item {
         Row::Group(title) => group_label(c, title).mt(10.0),
         Row::Note(note) => text(*note).font(ty::LABEL).color(c.ink_muted).wrap().px(space::ROW_PAD),
-        Row::Check(label, _) | Row::Inverted(label, _) | Row::Flag(label, _, _) | Row::Sketch(label, _) => {
+        Row::Check(label, path) => {
+            let on = p.flag(item, file);
+            let shown = if *path == "editing.ctrl_click_highlight" {
+                format!("{}: {}", crate::shell::keymap::mod_name(), label)
+            } else {
+                (*label).to_owned()
+            };
+            let check = Checkbox::new(on).disabled(p.greyed(page, index)).on_toggle(move |s: &mut State| s.preferences_toggle(page, index)).build(&p.kit).key(format!("preferences-check-{page}-{index}")).label(shown.clone());
+            row().gap(8.0).items_center().px(space::ROW_PAD).min_h(ROW_H).child(check).child(text(shown).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
+        }
+        Row::Inverted(label, _) | Row::Flag(label, _, _) | Row::Sketch(label, _) => {
             let on = p.flag(item, file);
             let check = Checkbox::new(on).disabled(p.greyed(page, index)).on_toggle(move |s: &mut State| s.preferences_toggle(page, index)).build(&p.kit).key(format!("preferences-check-{page}-{index}")).label(*label);
             row().gap(8.0).items_center().px(space::ROW_PAD).min_h(ROW_H).child(check).child(text(*label).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
