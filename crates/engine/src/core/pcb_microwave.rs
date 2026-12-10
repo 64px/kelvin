@@ -213,7 +213,7 @@ fn add_inductor(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         Ok(corners) => corners,
         Err(SShapeFailure::TooLong) => return Err(CommandError::Refused("Requested length too large".to_string())),
         Err(SShapeFailure::TooShort) => return Err(CommandError::Refused("Requested length too small".to_string())),
-        Err(SShapeFailure::NoRepresentation) => return Err(CommandError::Refused("Requested length can't be represented".to_string())),
+        Err(SShapeFailure::NoRepresentation) => return Err(CommandError::Refused("Requested length can't be represented.".to_string())),
     };
     let name = args.text("name");
     if name.is_empty() {

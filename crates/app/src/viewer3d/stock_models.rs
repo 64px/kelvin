@@ -39,7 +39,7 @@ fn plural(count: usize, one: &str, many: &str) -> String {
 pub fn summary(outcome: &Outcome) -> (String, String) {
     let cache = stock::cache_dir().map(|dir| format!(" The cache holds {} in {}.", megabytes(stock::cache_size(&dir)), dir.display())).unwrap_or_default();
     if outcome.offline() {
-        return ("3D models not fetched".to_owned(), format!("Kelvin could not reach KiCad's model library ({}). The stand-ins stay until you try again.", outcome.failed[0].1));
+        return ("3D models not fetched".to_owned(), format!("Kelvin could not reach KiCad's model library ({}). Simple placeholder models stay until you try again.", outcome.failed[0].1));
     }
     let mut detail = format!("{} from KiCad's library {} ({}) in {:.1} s.", plural(outcome.fetched.len(), "model", "models"), stock::LIBRARY_TAG, megabytes(outcome.bytes()), outcome.seconds);
     if outcome.present > 0 {
@@ -68,7 +68,7 @@ impl State {
             return;
         };
         let Some(dir) = stock::cache_dir() else {
-            self.toast("3D models not fetched", "This machine has no user cache folder (HOME is not set).", false);
+            self.toast("3D models not fetched", "Kelvin has no folder for downloaded 3D models on this machine.", false);
             return;
         };
         let installed = self.viewer3d.installed_model_dirs();
@@ -119,14 +119,14 @@ impl State {
     }
 
     pub fn forget_absent_stock_models(&mut self) -> Result<usize, String> {
-        let dir = stock::cache_dir().ok_or("This machine has no user cache folder (HOME is not set).")?;
+        let dir = stock::cache_dir().ok_or("Kelvin has no folder for downloaded 3D models on this machine.")?;
         let forgotten = stock::forget_absent(&dir).map_err(|error| format!("{}: {error}", dir.display()))?;
         self.viewer3d.forget_models();
         Ok(forgotten)
     }
 
     pub fn clear_stock_models(&mut self) -> Result<u64, String> {
-        let dir = stock::cache_dir().ok_or("This machine has no user cache folder (HOME is not set).")?;
+        let dir = stock::cache_dir().ok_or("Kelvin has no folder for downloaded 3D models on this machine.")?;
         let freed = stock::clear(&dir).map_err(|error| format!("{}: {error}", dir.display()))?;
         self.viewer3d.forget_models();
         Ok(freed)

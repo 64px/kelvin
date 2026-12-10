@@ -108,7 +108,8 @@ fn lib_item_paste(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
             vec![LibItem::Text(graphic)]
         }
     };
-    let (unit, body_style) = (args.int("unit") as i32, args.int("body_style") as i32);
+    let (unit_count, body_style_count) = (edit.symbol.unit_count, edit.symbol.body_style_count());
+    let (unit, body_style) = super::draw::placement(args, unit_count, body_style_count)?;
     for item in &mut pasted {
         item.set_unit(if item.unit() != 0 { unit } else { 0 });
         item.set_body_style(if item.body_style() != 0 { body_style } else { 0 });

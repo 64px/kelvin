@@ -64,7 +64,7 @@ fn calculate(form: &mut Form, engine: &Engine) {
     let solved = SOLVED[form.choices[SOLVE]];
     form.note(COMMENT, "");
     let Ok(out) = ask(engine, "calc.fusing_current", json!({ "inputs": inputs })) else {
-        form.set_text(solved, "Error");
+        form.set_text(solved, "Could not calculate. Check the inputs and try again.");
         return;
     };
     match solved {

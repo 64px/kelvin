@@ -210,7 +210,7 @@ impl Engine {
             pending_marks: Vec::new(),
             checkpoints: Default::default(),
             poisoned: None,
-            #[cfg(debug_assertions)]
+            #[cfg(any(test, debug_assertions))]
             panic_in_undo: false,
             courtyard_cache: Default::default(),
             courtyard_facts: Default::default(),
@@ -340,7 +340,7 @@ pub(super) fn drawing_sheet_engine(path: PathBuf, dir: PathBuf, sheet: DrawingSh
             pending_marks: Vec::new(),
             checkpoints: Default::default(),
             poisoned: None,
-            #[cfg(debug_assertions)]
+            #[cfg(any(test, debug_assertions))]
             panic_in_undo: false,
             courtyard_cache: Default::default(),
             courtyard_facts: Default::default(),

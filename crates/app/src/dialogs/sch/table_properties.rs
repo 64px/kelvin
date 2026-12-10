@@ -51,7 +51,7 @@ pub static TABLE_PROPERTIES: Dialog = Dialog {
     changed: unchanged,
     key: title_key,
     check: no_check,
-    apply: "OK",
+    apply: "Save table changes",
     buttons: &BUTTONS,
     default: None,
     modeless: false,

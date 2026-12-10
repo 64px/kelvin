@@ -172,6 +172,6 @@ pub fn view(s: &State, form: &ColumnsForm) -> El {
             row()
                 .gap(6.0)
                 .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| cancel(s)).build(&k).key("chooser-columns-cancel"))
-                .child(Button::new("OK").variant(ButtonVariant::Submit).on_press(|s: &mut State| ok(s)).build(&k).key("chooser-columns-ok")),
+                .child(Button::new("Show columns").variant(ButtonVariant::Submit).on_press(|s: &mut State| ok(s)).build(&k).key("chooser-columns-ok")),
         )
 }

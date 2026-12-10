@@ -55,7 +55,7 @@ pub fn view(s: &State, d: &DatabaseSettingsDialog, window: [f32; 2]) -> El {
         .gap(12.0)
         .items_center()
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(text(d.path.display().to_string()).font(ty::LABEL).color(c.ink_muted).truncate().min_w(0.0).shrink())
+        .child(text(d.path.display().to_string()).font(ty::LABEL).color(c.ink).truncate().min_w(0.0).shrink())
         .child(spacer())
         .child(Button::new("Close").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_database_settings()).build(&d.kit).key("database-close"));
     let sheet = col()

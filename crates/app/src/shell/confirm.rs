@@ -96,6 +96,7 @@ pub struct Dialog {
     icon: Icon,
     buttons: Vec<(Reply, String)>,
     default: Option<Reply>,
+    destructive: Vec<Reply>,
     check: Option<Check>,
     options: Vec<String>,
     selected: usize,
@@ -141,6 +142,7 @@ impl Dialog {
             icon: Icon::None,
             buttons: vec![(Reply::Ok, "OK".to_string())],
             default: Some(Reply::Ok),
+            destructive: Vec::new(),
             check: None,
             options: Vec::new(),
             selected: 0,
@@ -203,6 +205,11 @@ impl Dialog {
         self
     }
 
+    pub fn destructive(mut self, reply: Reply) -> Dialog {
+        self.destructive.push(reply);
+        self
+    }
+
     pub fn show_check_box(mut self, label: &'static str, checked: bool) -> Dialog {
         self.check = Some(Check { label, checked, remember: None });
         self
@@ -234,6 +241,14 @@ impl Dialog {
 
     fn nothing_marked(&self) -> bool {
         self.mark_required && matches!(&self.list, Some(List { marks: Some(marks), .. }) if !marks.iter().any(|marked| *marked))
+    }
+
+    fn is_destructive(&self, reply: Reply) -> bool {
+        self.destructive.contains(&reply)
+    }
+
+    fn enter_reply(&self) -> Option<Reply> {
+        self.default.filter(|reply| !self.is_destructive(*reply))
     }
 
     fn escape_reply(&self) -> Option<Reply> {
@@ -297,7 +312,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(dialog) = s.confirm.open.as_ref() else { return false };
     let reply = match ev.key {
         Key::Escape => dialog.escape_reply(),
-        Key::Enter => dialog.default.or_else(|| dialog.buttons.first().map(|(reply, _)| *reply)),
+        Key::Enter => dialog.enter_reply(),
         Key::Up | Key::Down if dialog.list.is_some() => {
             step_list(s, if ev.key == Key::Down { 1 } else { -1 });
             None
@@ -309,6 +324,20 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         answer(s, reply);
     }
     true
+}
+
+fn display_rank(reply: Reply) -> u8 {
+    match reply {
+        Reply::Cancel => 0,
+        Reply::No => 1,
+        Reply::Yes | Reply::Ok => 2,
+    }
+}
+
+fn display_order(buttons: &[(Reply, String)], destructive: &[Reply]) -> Vec<(Reply, String)> {
+    let mut shown: Vec<(Reply, String)> = buttons.to_vec();
+    shown.sort_by_key(|(reply, _)| (display_rank(*reply), !destructive.contains(reply)));
+    shown
 }
 
 pub fn is_ok(s: &mut State, message: &str, then: impl FnOnce(&mut State, bool) + 'static) {
@@ -330,7 +359,8 @@ pub fn engine_failed(s: &mut State, what: &str, message: &str) {
             Reply::No | Reply::Cancel => {}
         })
         .icon(Icon::Error)
-        .buttons(&[(Reply::Ok, "Save a Copy\u{2026}"), (Reply::Yes, "Reload from Disk"), (Reply::Cancel, "Keep Working")], Some(Reply::Ok)),
+        .buttons(&[(Reply::Ok, "Save a Copy\u{2026}"), (Reply::Yes, "Reload from Disk"), (Reply::Cancel, "Keep Working")], Some(Reply::Ok))
+        .destructive(Reply::Yes),
     );
 }
 
@@ -344,10 +374,6 @@ pub fn display_error(s: &mut State, text: &str) {
 
 pub fn display_error_message(s: &mut State, text: &str, extra_info: &str) {
     show(s, Dialog::new("Error", text, |_, _| {}).icon(Icon::Error).extra(extra_info));
-}
-
-pub(crate) fn destructive(label: &str) -> bool {
-    ["delete", "remove", "discard", "clear", "erase", "revert", "overwrite"].iter().any(|word| label.to_lowercase().contains(word))
 }
 
 pub fn display_save_error(s: &mut State, message: &str) {
@@ -400,9 +426,10 @@ pub fn ask_override_lock(s: &mut State, message: &str, then: impl FnOnce(&mut St
     show(
         s,
         Dialog::new("File Open Warning", message, move |s, a| then(s, a.reply == Reply::No))
-            .icon(Icon::Error)
+            .icon(Icon::Warning)
             .extra("Interleaved saves may produce very unexpected results.")
-            .buttons(&[(Reply::Yes, "Cancel"), (Reply::No, "Open Anyway")], Some(Reply::Yes)),
+            .buttons(&[(Reply::Cancel, "Cancel"), (Reply::No, "Open Anyway")], Some(Reply::Cancel))
+            .destructive(Reply::No),
     );
 }
 
@@ -412,7 +439,8 @@ pub fn confirm_revert(s: &mut State, message: &str, then: impl FnOnce(&mut State
         Dialog::new("", message, move |s, a| then(s, a.reply == Reply::Ok))
             .icon(Icon::Warning)
             .extra("Your current changes will be permanently lost.")
-            .buttons(&[(Reply::Ok, "Revert"), (Reply::Cancel, "Cancel")], Some(Reply::Ok)),
+            .buttons(&[(Reply::Ok, "Revert"), (Reply::Cancel, "Cancel")], Some(Reply::Ok))
+            .destructive(Reply::Ok),
     );
 }
 
@@ -425,7 +453,8 @@ pub fn unsaved_changes(s: &mut State, message: &str, apply_to_all: bool, then: i
     })
     .icon(Icon::Warning)
     .extra("If you don't save, all your changes will be permanently lost.")
-    .buttons(&[(Reply::Yes, "Save"), (Reply::No, "Discard Changes"), (Reply::Cancel, "Cancel")], Some(Reply::Yes));
+    .buttons(&[(Reply::Yes, "Save"), (Reply::No, "Discard Changes"), (Reply::Cancel, "Cancel")], Some(Reply::Yes))
+    .destructive(Reply::No);
     if apply_to_all {
         dialog = dialog.show_check_box("Apply to all", s.confirm.apply_to_all);
     }
@@ -700,7 +729,7 @@ pub fn select_single_option(s: &mut State, title: &str, message: &str, options: 
 fn glyph(c: &Colors, icon: Icon) -> Option<rune::El> {
     let (mark, color) = match icon {
         Icon::None => return None,
-        Icon::Information => ("i", c.accent),
+        Icon::Information => ("i", c.ink),
         Icon::Question => ("?", c.accent),
         Icon::Warning => ("!", c.warning),
         Icon::Error => ("\u{d7}", c.error),
@@ -813,13 +842,14 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<rune::El> {
                 .key("confirm-check"),
         );
     }
-    let buttons = dialog.buttons.iter().zip(shown.buttons).map(|((reply, _), label)| {
-        let reply = *reply;
+    let stored: Vec<(Reply, String)> = dialog.buttons.iter().map(|(reply, _)| *reply).zip(shown.buttons.iter().cloned()).collect();
+    let enter = dialog.enter_reply();
+    let buttons = display_order(&stored, &dialog.destructive).into_iter().map(|(reply, label)| {
         let key = format!("confirm-{reply:?}");
         let enabled = reply == Reply::Cancel || !dialog.nothing_marked();
-        let button = if dialog.default == Some(reply) && destructive(&label) {
-            button_if(k, key, &label, Weight::Primary, enabled)
-        } else if dialog.default == Some(reply) {
+        let button = if dialog.is_destructive(reply) {
+            button_if(k, key, &label, Weight::Danger, enabled)
+        } else if enter == Some(reply) {
             button_if(k, key, &label, Weight::Primary, enabled).default_button()
         } else {
             button_if(k, key, &label, Weight::Secondary, enabled)

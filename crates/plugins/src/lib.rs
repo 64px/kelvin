@@ -71,4 +71,7 @@ mod tests_agent;
 mod tests_outline;
 
 #[cfg(test)]
+mod tests_zones_at;
+
+#[cfg(test)]
 mod tests_build;

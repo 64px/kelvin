@@ -278,7 +278,7 @@ pub(super) const CONNECTION_AT: QueryDef = QueryDef {
     args: &[
         ArgDef::new("sheet", ArgKind::Integer, "The index of the sheet in the hierarchy.").required(),
         ArgDef::new("at", ArgKind::Point, "The point, in schematic units.").required(),
-        ArgDef::new("slop", ArgKind::Integer, "The reach of a hit in schematic units."),
+        ArgDef::new("slop", ArgKind::Length, "The reach of a hit in schematic units."),
     ],
     run: connection_at,
 };
@@ -287,9 +287,11 @@ fn connection_at(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     let design = engine.design();
     let schematic = design.schematic();
     let sheet = usize::try_from(args.int("sheet")).ok().filter(|&sheet| sheet < schematic.hierarchy.len()).ok_or_else(|| CommandError::argument("sheet", "no such sheet".to_string()))?;
-    let [x, y] = args.point("at");
-    let point = V2::new(x as i32, y as i32);
-    let slop = args.opt_int("slop").unwrap_or(0) as i32;
+    let point = args.v2("at");
+    let slop = args.opt_length("slop").unwrap_or(0);
+    if slop < 0 {
+        return Err(CommandError::argument("slop", "the reach is not negative".to_string()));
+    }
     let resolver = Resolver::new(schematic, Vec::new(), design.text_vars.clone());
     let graph = recalculate(design, &resolver);
     let screen_index = schematic.hierarchy[sheet].screen;

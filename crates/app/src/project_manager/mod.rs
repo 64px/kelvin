@@ -479,7 +479,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                             s.toast("Text editor", format!("Could not start the text editor: {error}"), false);
                         }
                     }
-                    _ => s.manager.prompt = Some(Prompt::Failed { title: "Message".to_owned(), message: "No text editor selected in KiCad.  Please choose one.".to_owned() }),
+                    _ => s.manager.prompt = Some(Prompt::Failed { title: "No text editor selected".to_owned(), message: "No text editor is selected. Choose one in Preferences.".to_owned() }),
                 }
             });
         }

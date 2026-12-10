@@ -215,8 +215,8 @@ fn welcome(s: &State, p: &StartWizard, c: &Colors, width: f32, window_h: f32) ->
 
 fn question(s: &State, p: &StartWizard) -> El {
     let c = &s.theme.c;
-    let keep = Button::new("Keep going").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.start_wizard_keep_going()).build(&p.kit).key("wizard-keep-going");
-    let defaults = Button::new("Use default settings").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.start_wizard_cancel()).build(&p.kit).key("wizard-use-defaults");
+    let keep = Button::new("Continue setup").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.start_wizard_keep_going()).build(&p.kit).key("wizard-keep-going");
+    let defaults = Button::new("Cancel setup and use defaults").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.start_wizard_cancel()).build(&p.kit).key("wizard-use-defaults");
     let sheet = col()
         .key("start-wizard-question")
         .w(440.0)

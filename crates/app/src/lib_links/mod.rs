@@ -120,7 +120,7 @@ impl State {
                 }
             }
             Err(message) => {
-                let reason = message.strip_prefix("argument `").and_then(|rest| rest.split_once("`: ")).map_or(message.clone(), |(_, reason)| reason.to_owned());
+                let reason = message.strip_prefix("The argument '").and_then(|rest| rest.split_once("': ")).map_or(message.clone(), |(_, reason)| reason.to_owned());
                 panel(self).status = Some((reason, true));
             }
         }
