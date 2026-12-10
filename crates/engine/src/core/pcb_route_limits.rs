@@ -1,5 +1,5 @@
 use std::cell::OnceCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use rustc_hash::FxHashMap;
 
@@ -142,6 +142,11 @@ pub(super) fn written(change: &BoardChange) -> Option<&BoardTrack> {
         BoardChange::Add { item, .. } | BoardChange::Modify(item) => Some(item),
         _ => None,
     }
+}
+
+pub(super) fn built_on(log: &[Entry], slots: &[usize]) -> bool {
+    let own: HashSet<Kiid> = slots.iter().flat_map(|&slot| &log[slot].changes).filter_map(written).map(BoardTrack::uuid).collect();
+    log.iter().enumerate().any(|(slot, entry)| !slots.contains(&slot) && entry.changes.iter().filter_map(replaced).any(|id| own.contains(&id)))
 }
 
 pub(super) fn apply_to_board(board: &mut Board, changes: &[BoardChange]) {

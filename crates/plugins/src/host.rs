@@ -116,8 +116,44 @@ struct Query {
     args: Value,
 }
 
+pub(crate) fn bad_arguments(op: &str, error: &serde_json::Error) -> Failure {
+    let name = reference::kelvin_name(op);
+    let target = if name.is_empty() { format!("kelvin.{op}") } else { name.to_string() };
+    unreadable(&target, reference::signature_of(name), error)
+}
+
+pub(crate) fn unreadable(target: &str, signature: Option<String>, error: &serde_json::Error) -> Failure {
+    let said = error.to_string();
+    let said = said.split(" at line ").next().unwrap_or(&said);
+    let cause = match said.strip_prefix("missing field ") {
+        Some(field) => format!("{field} is missing"),
+        None => match said.strip_prefix("unknown field ") {
+            Some(field) => format!("{} is not an argument of {target}", field.split(',').next().unwrap_or(field)),
+            None => said.to_string(),
+        },
+    };
+    let hint = match signature {
+        Some(signature) => format!("{signature}; kelvin.help({target:?}) describes each argument"),
+        None => "kelvin.commands(\"words\") lists the calls and kelvin.help(name) describes each argument".to_string(),
+    };
+    Failure::new("bad arguments", target, cause, hint)
+}
+
 fn parse<T: serde::de::DeserializeOwned>(op: &str, args: Value) -> Result<T, Failure> {
-    serde_json::from_value(args).map_err(|error| Failure::new("bad arguments", format!("kelvin.{op}"), error.to_string(), ""))
+    T::deserialize(&args).map_err(|error| {
+        let mut failure = bad_arguments(op, &error);
+        if let Some(object) = args.as_object() {
+            let culprit = object.keys().find(|name| {
+                let mut rest = object.clone();
+                rest.remove(*name);
+                serde_json::from_value::<T>(Value::Object(rest)).is_ok()
+            });
+            if let Some(name) = culprit && !failure.cause.starts_with(&format!("`{name}`")) {
+                failure.cause = format!("`{name}`: {}", failure.cause);
+            }
+        }
+        failure
+    })
 }
 
 fn writes_or_starts(op: &str) -> Option<&'static str> {
@@ -219,7 +255,7 @@ impl Host<'_> {
             }
             "summary" => {
                 permissions.require_any_read("kelvin.summary")?;
-                facade::summary(self.engine, parse(op, args)?)
+                facade::summary(self.engine, permissions, parse(op, args)?)
             }
             "find" => {
                 permissions.require(facade::find_needs(&args), "kelvin.find")?;
@@ -227,11 +263,23 @@ impl Host<'_> {
             }
             "item" => {
                 permissions.require_any_read("kelvin.item")?;
-                facade::item(self.engine, parse(op, args)?)
+                facade::item(self.engine, permissions, parse(op, args)?)
             }
             "near" => {
                 permissions.require(Permission::BoardRead, "kelvin.near")?;
                 facade::near(self.engine, parse(op, facade::lengths("kelvin.near", args)?)?)
+            }
+            "measure" => {
+                permissions.require(Permission::BoardRead, "kelvin.measure")?;
+                facade::measure(self.engine, parse(op, facade::lengths("kelvin.measure", args)?)?)
+            }
+            "measure_neck" => {
+                permissions.require(Permission::BoardRead, "kelvin.measure.neck")?;
+                facade::neck(self.engine, parse(op, args)?)
+            }
+            "measure_coverage" => {
+                permissions.require(Permission::BoardRead, "kelvin.measure.coverage")?;
+                facade::coverage(self.engine, parse(op, facade::lengths("kelvin.measure.coverage", args)?)?)
             }
             "drc_local" => {
                 permissions.require(Permission::BoardRead, "kelvin.drc.local")?;
@@ -346,13 +394,13 @@ impl Host<'_> {
                 self.state.mark_reports.truncate(index);
                 Ok(Value::Null)
             }
-            other => Err(Failure::new("unknown operation", other, "the kelvin object has no such operation", "")),
+            other => Err(Failure::choices("unknown operation", other, "the kelvin object has no such operation", "call an operation of the kelvin object; kelvin.commands(\"words\") searches them by words", &policy::similar(other, 8))),
         }
     }
 
     fn mark_index(&self, Mark { mark }: Mark) -> Result<usize, Failure> {
         if mark.checked_add(1) != Some(self.state.marks.len()) {
-            return Err(Failure::new("bad savepoint", "kelvin.attempt", "attempts must end in the reverse order of their start", ""));
+            return Err(Failure::example("bad savepoint", "kelvin.attempt", "attempts must end in the reverse order of their start", "end the newest attempt first", "kelvin.attempt(() => { /* the work */ })"));
         }
         Ok(mark)
     }
@@ -375,12 +423,15 @@ impl Host<'_> {
         let given = if query.args.is_null() { json!({}) } else { query.args };
         let args = self.engine.ax().resolve_query(op.name, &given).map_err(|error| script_failure(error, "kelvin.query"))?;
         no_file_read(&op, &args, op.name)?;
+        for permission in reads::query_needs(self.engine, op.name, &args)? {
+            self.state.permissions.require(permission, op.name)?;
+        }
         let value = self.engine.query(op.name, &args).map_err(|error| {
             let cause = error.to_string();
             let hint = argument_hint(&cause, &args).unwrap_or_else(|| usage_hint(op.name));
             Failure::new("query failed", op.name, cause, hint)
         })?;
-        Ok(kelvin_engine::ax::answer(op.name, &args, value))
+        Ok(kelvin_engine::ax::answer(op.name, &args, reads::within(&self.state.permissions, op.name, value)))
     }
 
     fn apply(&mut self, mut apply: Apply) -> Result<Value, Failure> {
@@ -395,7 +446,7 @@ impl Host<'_> {
         }
         self.state.changes += apply.calls.len();
         if apply.calls.is_empty() {
-            return Err(Failure::new("nothing to apply", "kelvin.apply", "the list of calls is empty", ""));
+            return Err(Failure::example("nothing to apply", "kelvin.apply", "the list of calls is empty", "pass at least one call in the list", "kelvin.apply([{command: \"item.move\", args: {ids: [\"R1\"], dx: mm(1)}}])"));
         }
         for (index, call) in apply.calls.iter().enumerate() {
             let target = format!("calls[{index}] {}", call.command);
@@ -432,11 +483,16 @@ impl Host<'_> {
                 _ if cause.contains("the pair does not fit") => "the pair router starts straight or at 45 degrees from a pad: give waypoints that lie on those lines, or route each net with board.route {from, to, net}".to_string(),
                 kelvin_engine::core::CommandError::Argument { .. } => usage_hint(&error.command),
                 kelvin_engine::core::CommandError::UnknownItem(_) => "ids come from kelvin.footprints(), kelvin.items() or the diff of an earlier apply".to_string(),
-                _ => String::new(),
+                _ => usage_hint(&error.command),
             });
             Failure::new("command failed", format!("calls[{}] {}", error.index, error.command), cause, hint)
         })?;
-        if let Err(denied) = crate::sugar::check_nets(self.engine, &apply.calls, &asked_nets, &applied) {
+        let allowed = if apply.preview {
+            self.state.permissions.require_reads(self.engine, "kelvin.apply", &applied.diff)
+        } else {
+            self.state.permissions.require_writes(self.engine, "kelvin.apply", &applied.diff)
+        };
+        if let Err(denied) = allowed.and_then(|()| crate::sugar::check_nets(self.engine, &apply.calls, &asked_nets, &applied)) {
             self.engine.rewind_draft(&mut self.state.draft, mark);
             return Err(denied);
         }
@@ -444,9 +500,6 @@ impl Host<'_> {
         let touched = old.as_ref().and_then(|old| kelvin_engine::ax::touched_box(old, self.engine, &applied.diff));
         if apply.preview {
             self.engine.rewind_draft(&mut self.state.draft, mark);
-        } else if let Err(denied) = self.state.permissions.require_writes(self.engine, "kelvin.apply", &applied.diff) {
-            self.engine.rewind_draft(&mut self.state.draft, mark);
-            return Err(denied);
         }
         if !apply.preview {
             let mut cursor = 0;
@@ -487,7 +540,7 @@ impl Host<'_> {
     fn outline(&mut self) -> Result<Value, Failure> {
         self.state.permissions.require(Permission::BoardRead, "kelvin.board.outline")?;
         let Some((_, board)) = self.engine.design().board.as_ref() else {
-            return Err(Failure::new("no board", "kelvin.board.outline", "the open design has no board", ""));
+            return Err(Failure::example("no board", "kelvin.board.outline", "the open design has no board", "open a design with a board first; kelvin.summary() shows what is open", "kelvin.summary()"));
         };
         let (closed, set) = board_polygon_outlines(board, false);
         let points = |chain: &kelvin_engine::geom::shape_line_chain::ShapeLineChain| -> Vec<[i32; 2]> { chain.cpoints().iter().map(|&V2 { x, y }| [x, y]).collect() };

@@ -1,5 +1,4 @@
-use std::path::PathBuf;
-use std::time::Duration;
+use std::{path::PathBuf, time::Duration};
 
 use kelvin_engine::core::Engine;
 use serde_json::{Value, json};
@@ -409,9 +408,10 @@ fn board_and_schematic_reads_are_separate_permissions() {
         script.permissions = Permissions::of(&[Permission::SchematicRead]);
         assert!(error(run(&mut engine, script, Mode::Apply)).contains("board.read"), "{source}");
     }
-    let mut script = Script::agent("kelvin.summary().board.parts");
-    script.permissions = Permissions::of(&[Permission::SchematicRead]);
-    assert_eq!(value(run(&mut engine, script, Mode::Apply)), json!(1));
+    for (permission, seen) in [(Permission::SchematicRead, json!(null)), (Permission::BoardRead, json!(1))] {
+        let script = Script { permissions: Permissions::of(&[permission]), ..Script::agent("return kelvin.summary().board?.parts ?? null") };
+        assert_eq!(value(run(&mut engine, script, Mode::Apply)), seen, "{permission:?}");
+    }
 }
 
 #[test]
@@ -778,7 +778,7 @@ fn a_panel_creates_a_board_and_replaces_only_a_panel_kelvin_wrote() {
     assert_eq!(std::fs::read_to_string(folder.join("other.kicad_pcb")).unwrap(), BOARD);
     assert_eq!(std::fs::read_to_string(folder.join("lone.kicad_pro")).unwrap(), "kept");
     assert!(!folder.join("lone.kicad_pcb").exists());
-    assert!(error(go(&mut engine, "kelvin.panel.write({rows: 1, columns: 2, replace: true, output: 'other'})", Mode::Apply)).contains("unknown field"));
+    assert!(error(go(&mut engine, "kelvin.panel.write({rows: 1, columns: 2, replace: true, output: 'other'})", Mode::Apply)).contains("`replace` is not an argument of kelvin.panel.write"));
     for _ in 0..2 {
         value(go(&mut engine, &panel("sheet"), Mode::Apply));
     }

@@ -1,7 +1,7 @@
 // Port of KiCad 10.0.8 pcbnew/drc/drc_engine.cpp (RunTests). The component classes are computed when the
 // expression board is built, so the recalculation that KiCad does here has nothing to do. With a progress
 // reporter, each provider reports the first phase of its `Run` (`reportPhase`), and a cancel stops the run before
-// the next provider.
+// the next provider. A reporter that shows no progress only carries a cancel: the providers run as without one.
 
 use std::collections::HashMap;
 
@@ -74,7 +74,7 @@ pub fn run_tests(engine: &DrcEngine, board: &ExprBoard, state: &BoardState, opti
             eprintln!("provider {}: {:.2} s, {} violations", provider.name, started.elapsed().as_secs_f64(), run.violations.len());
         }
     };
-    if progress.is_some() {
+    if progress.is_some_and(ProgressReporter::shows_progress) {
         for unit in &providers {
             run_provider(&mut run, unit);
             if run.cancelled {

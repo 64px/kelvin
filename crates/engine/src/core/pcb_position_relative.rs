@@ -8,8 +8,7 @@ use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::Design;
 use super::pcb_align::refuse_locked;
-use super::pcb_edit::{expanded, modify_board};
-use super::pcb_item;
+use super::pcb_edit::expanded;
 use super::pcb_swap::position;
 use super::CommandError;
 
@@ -27,10 +26,10 @@ pub(super) const POSITION_RELATIVE: CommandDef = CommandDef {
         ArgDef::new("ids", ArgKind::Ids, "The board items to move.").required(),
         ArgDef::new("reference", ArgKind::Text, "What the offset counts from: grid_origin, item or point.").values(&["grid_origin", "item", "point"]).default("\"grid_origin\""),
         ArgDef::new("reference_item", ArgKind::Id, "The reference item, for reference item."),
-        ArgDef::new("reference_x", ArgKind::Integer, "The x of the reference point in nanometres, for reference point."),
-        ArgDef::new("reference_y", ArgKind::Integer, "The y of the reference point in nanometres, for reference point."),
-        ArgDef::new("dx", ArgKind::Integer, "The offset to the right of the reference, in nanometres.").default("0"),
-        ArgDef::new("dy", ArgKind::Integer, "The offset down from the reference, in nanometres.").default("0"),
+        ArgDef::new("reference_x", ArgKind::Length, "The x of the reference point in nanometres, for reference point."),
+        ArgDef::new("reference_y", ArgKind::Length, "The y of the reference point in nanometres, for reference point."),
+        ArgDef::new("dx", ArgKind::Length, "The offset to the right of the reference, in nanometres.").default("0"),
+        ArgDef::new("dy", ArgKind::Length, "The offset down from the reference, in nanometres.").default("0"),
     ],
     kicad_actions: &["pcbnew.PositionRelative.positionRelative"],
     run: position_relative,
@@ -45,8 +44,8 @@ pub(super) const OFFSET: CommandDef = CommandDef {
                   refused.",
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "The board items to move.").required(),
-        ArgDef::new("dx", ArgKind::Integer, "The move to the right, in nanometres.").default("0"),
-        ArgDef::new("dy", ArgKind::Integer, "The move down, in nanometres.").default("0"),
+        ArgDef::new("dx", ArgKind::Length, "The move to the right, in nanometres.").default("0"),
+        ArgDef::new("dy", ArgKind::Length, "The move down, in nanometres.").default("0"),
     ],
     kicad_actions: &["pcbnew.PositionRelative.interactiveOffsetTool"],
     run: offset,
@@ -98,14 +97,20 @@ fn position_relative(commit: &mut Commit, args: &Args) -> Result<(), CommandErro
             let id = args.opt_id("reference_item").ok_or_else(|| CommandError::argument("reference_item", "Give the reference item.".to_string()))?;
             entry(design, id)?.1
         }
-        "point" => match (args.opt_int("reference_x"), args.opt_int("reference_y")) {
-            (Some(x), Some(y)) => design.offset(super::design::DocId::Board, x, y)?,
+        "point" => match (args.opt_length("reference_x"), args.opt_length("reference_y")) {
+            (Some(x), Some(y)) => design.offset(super::design::DocId::Board, i64::from(x), i64::from(y))?,
             _ => return Err(CommandError::argument("reference_x", "Give the x and y of the reference point.".to_string())),
         },
         _ => design.pcb().design.grid_origin,
     };
-    let offset = design.offset(super::design::DocId::Board, args.int("dx"), args.int("dy"))?;
-    let translation = reference + offset - selection_anchor(design, &ids)?;
+    let offset = design.offset(super::design::DocId::Board, i64::from(args.length("dx")), i64::from(args.length("dy")))?;
+    let anchor = selection_anchor(design, &ids)?;
+    let translation = V2::new(
+        i32::try_from(i64::from(reference.x) + i64::from(offset.x) - i64::from(anchor.x))
+            .map_err(|_| CommandError::argument("dx", "the item would leave the board range of about 1 m; move it less".to_string()))?,
+        i32::try_from(i64::from(reference.y) + i64::from(offset.y) - i64::from(anchor.y))
+            .map_err(|_| CommandError::argument("dy", "the item would leave the board range of about 1 m; move it less".to_string()))?,
+    );
     translate(commit, &ids, translation)
 }
 
@@ -114,7 +119,7 @@ fn offset(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     if ids.is_empty() {
         return Err(CommandError::Refused("no item to move".to_string()));
     }
-    let translation = commit.design().offset(super::design::DocId::Board, args.int("dx"), args.int("dy"))?;
+    let translation = commit.design().offset(super::design::DocId::Board, i64::from(args.length("dx")), i64::from(args.length("dy")))?;
     translate(commit, &ids, translation)
 }
 
@@ -133,7 +138,7 @@ fn translate(commit: &mut Commit, ids: &[Kiid], translation: V2) -> Result<(), C
     }
     for id in moved {
         for member in expanded(commit, &[id])? {
-            modify_board(commit, member, |item| pcb_item::move_item(item, translation))?;
+            commit.translate(super::design::DocId::Board, member, translation)?;
         }
     }
     Ok(())

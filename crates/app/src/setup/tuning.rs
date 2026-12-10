@@ -6,8 +6,8 @@ use rune::{El, TextEdit, col, text};
 use rune_kit::{Checkbox, Kit, SegmentedControl};
 use serde_json::{Map, Value, json};
 
-use super::fields::{INPUT_W, Length, Number, input, labelled, units_label};
-use super::{Body, body_mut};
+use super::fields::{INPUT_W, Length, Number, input, labelled, number, required, units_label};
+use super::{Body, Fault, body_mut};
 use crate::shell::State;
 use crate::theme::text as ty;
 
@@ -55,30 +55,30 @@ impl Draft {
     }
 
     pub fn args(&self, units: EdaUnits) -> Result<Value, (String, String)> {
-        let out: Map<String, Value> = TUNING_KINDS
-            .iter()
-            .zip(&self.kinds)
-            .map(|((name, _, _), kind)| {
-                let entry = json!({
-                    "min_amplitude": kind.min_amplitude.get(units).unwrap_or(0),
-                    "max_amplitude": kind.max_amplitude.get(units).unwrap_or(0),
-                    "spacing": kind.spacing.get(units).unwrap_or(0),
-                    "corner_style": if kind.fillet { "fillet" } else { "chamfer" },
-                    "corner_radius_percentage": kind.radius.get().round() as i64,
-                    "single_sided": kind.single_sided,
-                });
-                ((*name).to_owned(), entry)
-            })
-            .collect();
+        let mut out = Map::new();
+        for ((name, _, _), kind) in TUNING_KINDS.iter().zip(&self.kinds) {
+            let field = |key: &str| format!("{name}.{key}");
+            let entry = json!({
+                "min_amplitude": required(&kind.min_amplitude, units, &field("min_amplitude"))?,
+                "max_amplitude": required(&kind.max_amplitude, units, &field("max_amplitude"))?,
+                "spacing": required(&kind.spacing, units, &field("spacing"))?,
+                "corner_style": if kind.fillet { "fillet" } else { "chamfer" },
+                "corner_radius_percentage": number(&kind.radius, &field("corner_radius_percentage"))?.round() as i64,
+                "single_sided": kind.single_sided,
+            });
+            out.insert((*name).to_owned(), entry);
+        }
         Ok(Value::Object(out))
     }
 
-    pub fn view(&self, s: &State, k: &Kit, units: EdaUnits) -> El {
+    pub fn view(&self, s: &State, k: &Kit, fault: Option<&Fault>, units: EdaUnits) -> El {
         let c = &s.theme.c;
         let unit = units_label(units);
         let sections = self.kinds.iter().zip(HEADINGS).enumerate().map(|(i, (kind, heading))| {
             let field = |key: &'static str, edit: &TextEdit, pick: fn(&mut Kind) -> &mut TextEdit| {
-                input(k, edit, format!("{}.{key}", TUNING_KINDS[i].0), false, INPUT_W, move |s: &mut State| pick(&mut draft(s).kinds[i]))
+                let name = format!("{}.{key}", TUNING_KINDS[i].0);
+                let invalid = fault.is_some_and(|f| f.field == name);
+                input(k, edit, name, invalid, INPUT_W, move |s: &mut State| pick(&mut draft(s).kinds[i]))
             };
             let corner = SegmentedControl::new(&CORNERS, Some(usize::from(kind.fillet)))
                 .label("Corner style")
@@ -104,5 +104,28 @@ impl Draft {
                 )
         });
         col().gap(24.0).children(sections)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tuning_amplitude_that_is_not_a_length_is_an_error_not_zero() {
+        let mut draft = Draft::load(&json!({}), EdaUnits::Mm);
+        for kind in &mut draft.kinds {
+            kind.min_amplitude.edit = TextEdit::new("1");
+            kind.max_amplitude.edit = TextEdit::new("1");
+            kind.spacing.edit = TextEdit::new("1");
+        }
+        draft.kinds[0].min_amplitude.edit = TextEdit::new("abc");
+        assert_eq!(draft.args(EdaUnits::Mm), Err(("single_track.min_amplitude".to_owned(), "The text is not a length.".to_owned())));
+        draft.kinds[0].min_amplitude.edit = TextEdit::new("0.5");
+        draft.kinds[0].min_amplitude.edit = TextEdit::new("");
+        assert_eq!(draft.args(EdaUnits::Mm), Err(("single_track.min_amplitude".to_owned(), "Enter a length.".to_owned())));
+        draft.kinds[0].min_amplitude.edit = TextEdit::new("1");
+        draft.kinds[0].radius.edit = TextEdit::new("abc");
+        assert_eq!(draft.args(EdaUnits::Mm), Err(("single_track.corner_radius_percentage".to_owned(), "The text is not a number.".to_owned())));
     }
 }

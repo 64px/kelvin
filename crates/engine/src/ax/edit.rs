@@ -103,7 +103,7 @@ fn whole_lengths(about: &str, defs: &[ArgDef], side: Side, given: &Value) -> Res
     let mut args = given.clone();
     for arg in defs {
         let unit = measure(about, arg, side == Side::Schematic);
-        let is_length = unit == Measure::Mm || matches!(arg.kind, ArgKind::Integer | ArgKind::Point | ArgKind::Points | ArgKind::Box | ArgKind::Anchor | ArgKind::Anchors);
+        let is_length = unit == Measure::Mm || matches!(arg.kind, ArgKind::Integer | ArgKind::Length | ArgKind::Point | ArgKind::Points | ArgKind::Box | ArgKind::Anchor | ArgKind::Anchors);
         if unit == Measure::Raw {
             continue;
         }
@@ -207,8 +207,8 @@ fn resolve_args(engine: &Engine, names: &Names, about: &str, defs: &[ArgDef], si
                 }
                 None => None,
             },
-            ArgKind::Integer | ArgKind::Point | ArgKind::Points | ArgKind::Box | ArgKind::Anchor | ArgKind::Anchors => match measure(about, arg, side == Side::Schematic) {
-                Measure::Raw if arg.kind == ArgKind::Integer => raw_integer(arg.name, value)?,
+            ArgKind::Integer | ArgKind::Length | ArgKind::Point | ArgKind::Points | ArgKind::Box | ArgKind::Anchor | ArgKind::Anchors => match measure(about, arg, side == Side::Schematic) {
+                Measure::Raw if matches!(arg.kind, ArgKind::Integer | ArgKind::Length) => raw_integer(arg.name, value)?,
                 Measure::Raw => None,
                 unit => anchored_length(engine, names, side, unit, arg.name, value)?,
             },
@@ -613,11 +613,13 @@ pub fn named(engine: &Engine, applied: &Applied) -> Edited {
     edited(applied.revision, true, applied.description.clone(), &applied.diff, applied.output.clone(), name)
 }
 
-pub fn undo(engine: &mut Engine, redo: bool, only: Option<&Author>) -> Result<(Edited, Applied), AxError> {
+pub fn undo(engine: &mut Engine, redo: bool, only: Option<&Author>, legacy: bool) -> Result<(Edited, Applied), AxError> {
     let Some((label, author)) = engine.history_top(redo) else {
-        return Err(match redo {
-            true => AxError::new(Fault::Refused, None, "there is nothing to make again", "undo takes a change back; redo then makes it again"),
-            false => AxError::new(Fault::Refused, None, "there is nothing to take back", "edit makes a change that undo can take back"),
+        return Err(match (redo, legacy) {
+            (true, true) => AxError::new(Fault::Refused, None, "there is nothing to make again", "the undo tool takes a change back; undo with redo: true then makes it again"),
+            (true, false) => AxError::new(Fault::Refused, None, "there is nothing to make again", "do {undo: \"redo\"} makes a change again; do {undo: \"undo\"} takes a change back"),
+            (false, true) => AxError::new(Fault::Refused, None, "there is nothing to take back", "edit makes a change that the undo tool can take back"),
+            (false, false) => AxError::new(Fault::Refused, None, "there is nothing to take back", "make a change first; do {undo: \"undo\"} then takes it back"),
         });
     };
     if let Some(only) = only

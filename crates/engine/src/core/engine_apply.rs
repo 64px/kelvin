@@ -22,6 +22,33 @@ impl Engine {
     }
 
     pub fn apply_typed(&mut self, tx: Transaction, typed: typed_items::Typed) -> Result<Applied, BatchError> {
+        if let Some((_, board)) = &self.design.board {
+            for item in &typed.items {
+                let lookup = |member: Kiid| {
+                    self.design
+                        .board_items()
+                        .find(|(_, candidate)| candidate.uuid() == member)
+                        .map(|(_, candidate)| candidate)
+                        .or_else(|| (member == item.as_ref().uuid()).then(|| item.as_ref()))
+                };
+                let Some(extremes) = commit::board_item_extremes(board, item.as_ref(), &lookup) else { continue };
+                if !extremes.outside() {
+                    continue;
+                }
+                let replaced = self
+                    .design
+                    .locate(DocId::Board, item.as_ref().uuid())
+                    .and_then(|slot| commit::board_item_extremes(board, self.design.board_ref(slot), &lookup));
+                if replaced.is_some_and(|old| old.outside()) {
+                    continue;
+                }
+                return Err(BatchError {
+                    index: 0,
+                    command: tx.calls.first().map_or_else(|| typed_items::ADD_TYPED.to_string(), |call| call.command.clone()),
+                    error: CommandError::argument("index", "the item would leave the board range of about 1 m".to_string()),
+                });
+            }
+        }
         self.apply_with(tx, typed, false)
     }
 
@@ -69,7 +96,7 @@ impl Engine {
             _ => None,
         }));
         if let Some(project_file) = self.created_project(&files) {
-            self.adopt_created_project(&project_file).map_err(|error| refuse(error.to_string()))?;
+            self.adopt_created_project_warn(&project_file);
         }
         let table_written = |op: &crate::design_block::FileOp| {
             matches!(op, crate::design_block::FileOp::Write { path, .. } | crate::design_block::FileOp::WriteText { path, .. } if path.file_name().is_some_and(|name| name == "sym-lib-table" || name == "fp-lib-table"))
@@ -221,10 +248,14 @@ impl Engine {
             read_project_settings(&mut self.design, &project.file);
             sch_project::reload_bus_aliases(&mut self.design, &project.file);
             embedded_sheets::sync_embedded_sheets(&self.design, project);
-            reload_drawing_sheet(&mut self.design, project);
+            if let Some(message) = reload_drawing_sheet(&mut self.design, project) {
+                self.load_errors.push(message);
+            }
         } else if let (true, Some(project)) = (embedded_changed, self.project.as_mut()) {
             embedded_sheets::sync_embedded_sheets(&self.design, project);
-            reload_drawing_sheet(&mut self.design, project);
+            if let Some(message) = reload_drawing_sheet(&mut self.design, project) {
+                self.load_errors.push(message);
+            }
         }
         Ok((pickers, outputs, files))
     }
@@ -239,7 +270,9 @@ impl Engine {
             }
             if pickers.iter().any(|picker| matches!(picker, Picker::Project { .. } | Picker::BoardEmbeddedFiles { .. } | Picker::SchEmbeddedFiles { .. })) {
                 embedded_sheets::sync_embedded_sheets(&self.design, project);
-                reload_drawing_sheet(&mut self.design, project);
+                if let Some(message) = reload_drawing_sheet(&mut self.design, project) {
+                    self.load_errors.push(message);
+                }
             }
         }
         pickers

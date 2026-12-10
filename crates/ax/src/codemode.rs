@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use kelvin_engine::ax::{AxError, Doc, Fault, engine_docs};
 use kelvin_engine::core::{DocId, Engine};
-use kelvin_plugins::{Failure, Invocation, Limits, Mode, Mount, Outcome, Plugin, Registry, Runner, Runtime, Scope, Script, scope_of};
+use kelvin_plugins::{Failure, Invocation, Limits, Mode, Mount, Outcome, Plugin, Registry, Runner, Runtime, Script, scope_of};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -12,13 +12,13 @@ use crate::plugin;
 pub const TESTS_AT_ONCE: usize = 2;
 const SLOW: std::time::Duration = std::time::Duration::from_secs(1);
 
-pub const INSTRUCTIONS: &str = "Kelvin edits KiCad 10 designs: open, then execute (one script per job: read, change, check, return a short answer), then save.\n\
-In execute every kelvin.* call is synchronous and returns plain data (no await, .then or .catch). find kinds: part (a footprint), symbol, pad, net, track, via, zone. Names: R1, U3.14, +3V3, F.Cu. find, summary and drc take mm; apply and query whole nm or mm(1.27). Names in one apply are read before it runs: place in one apply, route in the next.\n\
-One call does each of these jobs (search \"name\" shows the arguments); do not write your own algorithm for them:\n\
-- place: board.place_footprint {footprint, near:\"U7.3\" (free spot) or at, reference, value, nets:{\"1\":\"SIG\"}, side:\"back\"}; route: board.route {from:\"R4.1\", to:\"U7.3\", net}; pair: board.route_diff_pair {from:\"J1:2\", to:\"U1:30\", gap}; then zone.fill\n\
-- stitching vias: board.stitch_vias {net, spacing, offset}; swap a footprint: board.exchange_footprints {mode:\"change\", match:\"reference\", pattern, footprint}\n\
-- schematic: schematic.annotate, wire.add, field.set; board from schematic: board.update_from_schematic; copy a channel: board.repeat_layout\n\
-- board-house package (Gerbers, drill, BOM, placement): kelvin.export.fab({house, folder}); check a change: kelvin.drc.local({parts:[\"Q2\"]})";
+pub const INSTRUCTIONS: &str = "Kelvin edits KiCad 10 designs: open, execute (one script per job: read, change, check, return a short answer), save.\n\
+In execute, kelvin.* calls are synchronous (no await). find kinds: part, symbol, pad, net, track, via, zone, shape. Names: R1, U3.14, +3V3, F.Cu. find, summary and drc take mm; apply and query nm or mm(1.27). Names in one apply are read before it runs: place in one, route in the next.\n\
+One call does each of these (search \"name\" shows the arguments); write no algorithm of your own:\n\
+- board.place_footprint {footprint, near:\"U7.3\" or at, reference, value, nets:{\"1\":\"SIG\"}, side}; board.route {from:\"R4.1\", to:\"U7.3\", net}; board.route_diff_pair {from:\"J1:2\", to:\"U1:30\", gap}; then zone.fill\n\
+- board.stitch_vias {net, spacing, offset}; board.exchange_footprints {mode:\"change\", match:\"reference\", pattern, footprint}\n\
+- schematic.annotate, wire.add, field.set; board.update_from_schematic; copy a channel: board.repeat_layout\n\
+- board-house package: kelvin.export.fab({house, folder}); check a change: kelvin.drc.local({parts:[\"Q2\"]})";
 
 pub const EXECUTE: &str = "Runs JavaScript on the open design and returns what the script returns. \
 Do a whole task in one script: read, apply, check (.drc.local), return a short answer. kelvin.* calls are synchronous. \
@@ -29,7 +29,7 @@ find, summary and drc take mm or \"87.63mm\" (toMm(x) for a read). apply and que
 Limits: 5 s of script, 120 s in all. A result over 6 KB comes back with long lists cut.";
 
 pub const PLUGIN: &str = "Plugins: a folder with kelvin-plugin.toml and a JS or Python script. list; scaffold {id} writes a working plugin; test {id or dir, params} runs it on a copy and gives errors, the DRC change and a picture; run applies it (one undo step); reload. \
-Python plugins run with the user's permissions and are not sandboxed; only trusted plugins run. Python also runs unsandboxed in test, and a project's Python plugin runs only after the user runs `kelvin plugin trust DIR`.";
+Python plugins run with the user's permissions and are not sandboxed, also in test. A project plugin that is Python or asks for files, the network or programs runs only after the user trusts it in its panel or with `kelvin plugin trust DIR`.";
 
 pub fn execute_schema() -> Value {
     json!({
@@ -56,7 +56,7 @@ pub fn plugin_schema() -> Value {
             "name": { "type": "string" },
             "description": { "type": "string" },
             "runtime": { "enum": ["js", "python"] },
-            "scope": { "enum": ["project", "user"] },
+            "scope": { "enum": ["project"] },
         },
         "required": ["action"],
     })
@@ -217,12 +217,11 @@ pub fn listing(registry: &Registry, out: Out) -> String {
 
 pub fn scaffold(project: Option<&Path>, args: &PluginArgs, out: Out) -> Result<String, String> {
     let id = args.id().map_err(|error| refused(out, error))?;
-    let scope = args.scope.unwrap_or(if project.is_some() { Where::Project } else { Where::User });
-    let root = match (scope, project) {
-        (Where::Project, Some(project)) => kelvin_plugins::project_plugins(project),
-        (Where::Project, None) => return Err(refused(out, AxError::new(Fault::NoDesign, Some("scope"), "no project is open", "open one first, or pass scope: user"))),
-        (Where::User, _) => kelvin_plugins::user_plugins(),
-    };
+    if args.scope == Some(Where::User) {
+        return Err(refused(out, AxError::new(Fault::Refused, Some("scope"), "an agent writes plugins into the project only; the user folder is for plugins you installed yourself", "leave scope out")));
+    }
+    let project = project.ok_or_else(|| refused(out, AxError::new(Fault::NoDesign, Some("scope"), "no project is open", "open one first")))?;
+    let root = kelvin_plugins::project_plugins(project);
     let runtime = args.runtime.unwrap_or_default();
     let made = kelvin_plugins::scaffold(&root, id, args.name.as_deref(), args.description.as_deref().unwrap_or_default(), runtime).map_err(said(out))?;
     let entry = made.dir.join(made.files[1]);
@@ -231,7 +230,7 @@ pub fn scaffold(project: Option<&Path>, args: &PluginArgs, out: Out) -> Result<S
         format!("plugin {{action: test, id: {id}, params: {{refs: \"R*\"}}}} checks it on a copy of the board"),
         format!("plugin {{action: run, id: {id}, params: {{...}}}} applies it"),
     ];
-    if runtime == Runtime::Python && scope_of(&made.dir) == Scope::Project {
+    if Plugin::load(&made.dir, scope_of(&made.dir)).is_ok_and(|plugin| kelvin_plugins::needs_trust(&plugin)) {
         next.insert(1, format!("the user reads it and runs `kelvin plugin trust {}`; until then test and run refuse it", made.dir.display()));
     }
     let content: Map<String, Value> = made.files.iter().take(2).filter_map(|name| Some(((*name).to_string(), json!(std::fs::read_to_string(made.dir.join(name)).ok()?)))).collect();
@@ -300,7 +299,6 @@ impl Plugins {
         }
         let (_, registry) = self.known.as_mut().expect("the registry was made above");
         registry.refresh();
-        self.runner.python.keep_only(registry.plugins().iter().map(|plugin| plugin.dir.as_path()));
         registry
     }
 }
@@ -358,8 +356,18 @@ mod tests {
     use kelvin_plugins::{Outcome, REPLY_RESULT_BYTES};
     use serde_json::{Value, json};
 
-    use super::{answer, docs};
+    use super::{PluginArgs, answer, docs, scaffold};
     use crate::ax::{Format, Out, Syntax};
+
+    #[test]
+    fn an_agent_cannot_scaffold_into_the_user_folder() {
+        kelvin_engine::project::protect_user_settings();
+        let id = format!("scaffold-refused-{}", std::process::id());
+        let args: PluginArgs = serde_json::from_value(json!({ "action": "scaffold", "id": id, "scope": "user" })).unwrap();
+        let refused = scaffold(None, &args, Out { format: Format::Json, syntax: Syntax::Mcp }).unwrap_err();
+        assert!(refused.contains("into the project only"), "{refused}");
+        assert!(!kelvin_plugins::user_plugins().join(&id).exists());
+    }
 
     #[test]
     fn an_execute_reply_cuts_a_large_result_to_the_budget_it_names() {

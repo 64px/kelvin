@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
@@ -249,10 +250,35 @@ pub fn trust(dir: &Path) -> Result<(), Failure> {
 pub(crate) fn trust_in(file: &Path, dir: &Path) -> Result<(), Failure> {
     let script = Plugin::load(dir, Scope::Project)?.manifest.entry;
     let entry = Trusted { dir: canonical(dir), sha256: content(dir, &script)?.sha256 };
-    let (kept_list, aside_bytes, damaged) = read_list(file);
-    let mut trusted: Vec<Trusted> = kept_list.into_iter().filter(|old| old.dir != entry.dir).collect();
-    trusted.push(entry);
-    let failed = |error: std::io::Error| Failure::new("cannot save the trust list", file.display().to_string(), error.to_string(), "");
+    rewrite(file, |trusted| {
+        trusted.retain(|old| old.dir != entry.dir);
+        trusted.push(entry);
+    })
+}
+
+pub fn untrust(dir: &Path) -> Result<bool, Failure> {
+    untrust_in(&list(), dir)
+}
+
+pub(crate) fn untrust_in(file: &Path, dir: &Path) -> Result<bool, Failure> {
+    let dir = canonical(dir);
+    let mut found = false;
+    rewrite(file, |trusted| {
+        trusted.retain(|old| {
+            found |= old.dir == dir;
+            old.dir != dir
+        });
+    })?;
+    Ok(found)
+}
+
+fn rewrite(file: &Path, change: impl FnOnce(&mut Vec<Trusted>)) -> Result<(), Failure> {
+    static WRITING: Mutex<()> = Mutex::new(());
+    let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+    let (mut trusted, aside_bytes, damaged) = read_list(file);
+    change(&mut trusted);
+    trusted.retain(|entry| Path::new(&entry.dir).is_dir());
+    let failed = |error: std::io::Error| Failure::new("cannot save the trust list", file.display().to_string(), error.to_string(), "free space, or make the folder of the trust list writable, then trust the plugin again");
     if let Some(parent) = file.parent() {
         std::fs::create_dir_all(parent).map_err(failed)?;
     }
@@ -267,6 +293,59 @@ pub(crate) fn trust_in(file: &Path, dir: &Path) -> Result<(), Failure> {
     kelvin_engine::atomic_file::write(file, text.as_bytes()).map_err(failed)
 }
 
+pub fn needs_trust(plugin: &Plugin) -> bool {
+    plugin.scope == Scope::Project && (plugin.manifest.runtime == Runtime::Python || plugin.manifest.permissions.iter().any(|permission| permission.is_reach()))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    NotNeeded,
+    Trusted,
+    Untrusted,
+    Changed,
+}
+
+impl State {
+    pub fn name(self) -> &'static str {
+        match self {
+            State::NotNeeded => "not needed",
+            State::Trusted => "trusted",
+            State::Untrusted => "needs trust",
+            State::Changed => "changed",
+        }
+    }
+}
+
+enum Found {
+    NotNeeded,
+    Trusted(Content),
+    Untrusted,
+    Changed,
+}
+
+fn found(file: &Path, plugin: &Plugin) -> Result<Found, Failure> {
+    if !needs_trust(plugin) {
+        return Ok(Found::NotNeeded);
+    }
+    let dir = canonical(&plugin.dir);
+    let Some(entry) = read(file).into_iter().find(|entry| entry.dir == dir) else { return Ok(Found::Untrusted) };
+    let live = content(&plugin.dir, &plugin.manifest.entry)?;
+    Ok(if entry.sha256 == live.sha256 { Found::Trusted(live) } else { Found::Changed })
+}
+
+pub fn state(plugin: &Plugin) -> State {
+    state_in(&list(), plugin)
+}
+
+fn state_in(file: &Path, plugin: &Plugin) -> State {
+    match found(file, plugin) {
+        Ok(Found::NotNeeded) => State::NotNeeded,
+        Ok(Found::Trusted(_)) => State::Trusted,
+        Ok(Found::Untrusted) => State::Untrusted,
+        Ok(Found::Changed) | Err(_) => State::Changed,
+    }
+}
+
 pub fn check(plugin: &Plugin) -> Result<Option<String>, Failure> {
     check_in(&list(), plugin)
 }
@@ -275,8 +354,8 @@ pub(crate) fn check_in(file: &Path, plugin: &Plugin) -> Result<Option<String>, F
     Ok(verified(file, plugin)?.map(|content| content.sha256))
 }
 
-pub(crate) fn admit_in(file: &Path, plugin: &Plugin) -> Result<Option<String>, Failure> {
-    let Some(content) = verified(file, plugin)? else { return Ok(None) };
+pub(crate) fn admit_in(file: &Path, plugin: &Plugin) -> Result<(), Failure> {
+    let Some(content) = verified(file, plugin)? else { return Ok(()) };
     for path in content.compiled {
         if let Err(error) = std::fs::remove_file(&path)
             && error.kind() != std::io::ErrorKind::NotFound
@@ -289,23 +368,22 @@ pub(crate) fn admit_in(file: &Path, plugin: &Plugin) -> Result<Option<String>, F
             ));
         }
     }
-    Ok(Some(content.sha256))
+    Ok(())
+}
+
+fn asks(plugin: &Plugin) -> String {
+    plugin.manifest.permissions.iter().filter(|permission| permission.is_reach()).map(|permission| permission.name()).collect::<Vec<_>>().join(", ")
 }
 
 fn verified(file: &Path, plugin: &Plugin) -> Result<Option<Content>, Failure> {
-    if plugin.manifest.runtime == Runtime::Js || plugin.scope == Scope::User {
-        return Ok(None);
-    }
-    let dir = canonical(&plugin.dir);
-    let cause = match read(file).into_iter().find(|entry| entry.dir == dir) {
-        Some(entry) => {
-            let live = content(&plugin.dir, &plugin.manifest.entry)?;
-            if entry.sha256 == live.sha256 {
-                return Ok(Some(live));
-            }
-            "its files differ from what was trusted (this version of Kelvin also checks hidden files and deep folders), and Python runs without a sandbox"
-        }
-        None => "it is a Python plugin that came with the project, and Python runs without a sandbox",
+    let python = plugin.manifest.runtime == Runtime::Python;
+    let cause = match found(file, plugin)? {
+        Found::NotNeeded => return Ok(None),
+        Found::Trusted(live) => return Ok(Some(live)),
+        Found::Changed if python => "its files differ from what was trusted (this version of Kelvin also checks hidden files and deep folders), and Python runs without a sandbox".to_string(),
+        Found::Changed => format!("its files differ from what was trusted, and it asks for {}", asks(plugin)),
+        Found::Untrusted if python => "it is a Python plugin that came with the project, and Python runs without a sandbox".to_string(),
+        Found::Untrusted => format!("it came with the project and asks for {}", asks(plugin)),
     };
     Err(Failure::new(
         "plugin not trusted",

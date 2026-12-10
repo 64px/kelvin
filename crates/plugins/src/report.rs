@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 
 use crate::registry::Registry;
 use crate::run::Outcome;
+use crate::trust;
 
 const RESULT_LIMIT: usize = 24_000;
 pub const REPLY_RESULT_BYTES: usize = 6_000;
@@ -286,6 +287,7 @@ pub fn listing(registry: &Registry) -> Value {
                 "runtime": manifest.runtime,
                 "mounts": manifest.mounts,
                 "scope": plugin.scope.name(),
+                "trust": trust::state(plugin).name(),
                 "params": params.join(", "),
                 "dir": plugin.dir.display().to_string(),
             })

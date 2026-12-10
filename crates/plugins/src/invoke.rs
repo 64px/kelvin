@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,7 +15,7 @@ use crate::logs::LogSink;
 use crate::manifest::{Manifest, Param, ParamKind, Runtime};
 use crate::policy::Permissions;
 use crate::preview::Preview;
-use crate::python::{self, Python};
+use crate::python;
 use crate::reads::{self, PartKind};
 use crate::registry::{Plugin, Scope};
 use crate::run::{Mode, Outcome, Script, Session};
@@ -117,7 +118,21 @@ pub fn params(engine: &Engine, manifest: &Manifest, given: &Map<String, Value>, 
         let selection_default = (param.kind == ParamKind::Ref).then(|| json!(SELECTION));
         let value = given.get(&param.name).filter(|value| !value.is_null()).or(param.default.as_ref()).or(selection_default.as_ref());
         let Some(value) = value else {
-            return Err(Failure::new("missing parameter", param.name.clone(), format!("it is a {} without a default", param.kind.name()), ""));
+            let filled = match param.kind {
+                ParamKind::Net => "\"GND\"".to_string(),
+                ParamKind::Layer => "\"F.Cu\"".to_string(),
+                ParamKind::LengthMm => "1.5".to_string(),
+                ParamKind::Int => "1".to_string(),
+                ParamKind::Bool => "true".to_string(),
+                ParamKind::Choice => param.choices.first().map_or_else(|| "\"a\"".to_string(), |choice| format!("{choice:?}")),
+                ParamKind::String => "\"text\"".to_string(),
+                ParamKind::Ref => "\"R1\"".to_string(),
+                ParamKind::File => "\"file.txt\"".to_string(),
+            };
+            return Err(match param.choices.is_empty() {
+                true => Failure::example("missing parameter", param.name.clone(), format!("it is a {} without a default", param.kind.name()), format!("pass `{}` (a {}) in the plugin params", param.name, param.kind.name()), format!("{{{}: {filled}}}", param.name)),
+                false => Failure::choices("missing parameter", param.name.clone(), format!("it is a {} without a default", param.kind.name()), format!("pass `{}` (a {}) in the plugin params", param.name, param.kind.name()), &param.choices),
+            });
         };
         let mut value = param.coerce(value)?;
         if let Some(name) = value.as_str() {
@@ -136,8 +151,16 @@ pub fn params(engine: &Engine, manifest: &Manifest, given: &Map<String, Value>, 
 
 #[derive(Default)]
 pub struct Runner {
-    pub python: Python,
     pub attached: bool,
+}
+
+pub(crate) fn checked(plugin: &Plugin) -> Result<Cow<'_, Plugin>, Failure> {
+    if plugin.scope != Scope::Project {
+        return Ok(Cow::Borrowed(plugin));
+    }
+    let current = Plugin::load(&plugin.dir, Scope::Project)?;
+    trust::check(&current)?;
+    Ok(Cow::Owned(current))
 }
 
 pub fn asks_to_open(params: &Map<String, Value>) -> bool {
@@ -159,10 +182,10 @@ impl Runner {
     }
 
     pub fn start_preview(&mut self, engine: &mut Engine, plugin: &Plugin, given: &Map<String, Value>, selection: &[String]) -> Result<Session, Failure> {
-        trust::check(plugin)?;
-        let source = plugin.preview.clone().ok_or_else(|| Failure::new("no preview", plugin.manifest.id.clone(), "this plugin has no preview script", ""))?;
+        let plugin = checked(plugin)?;
+        let source = plugin.preview.clone().ok_or_else(|| Failure::new("no preview", plugin.manifest.id.clone(), "this plugin has no preview script", "give the plugin a preview script, or run it without preview"))?;
         let invocation = Invocation { params: given, selection, callable: Vec::new(), mode: Mode::Preview, limits: None, external: false };
-        let mut script = script(engine, plugin, invocation)?;
+        let mut script = script(engine, &plugin, invocation)?;
         script.source = source;
         script.file = plugin.manifest.preview.clone().unwrap_or_default();
         Session::start(engine, script, Mode::Preview)
@@ -174,9 +197,9 @@ impl Runner {
     }
 
     pub fn start(&mut self, engine: &mut Engine, plugin: &Plugin, invocation: Invocation<'_>) -> Result<Session, Failure> {
-        trust::check(plugin)?;
+        let plugin = checked(plugin)?;
         let mode = invocation.mode;
-        let script = script(engine, plugin, invocation)?;
+        let script = script(engine, &plugin, invocation)?;
         let mut session = match plugin.manifest.runtime {
             Runtime::Js => Session::start(engine, script, mode)?,
             Runtime::Python => {
@@ -184,7 +207,7 @@ impl Runner {
                 let state = HostState::new(engine, &script, mode, logs.clone())?;
                 let clock = Arc::new(Clock::start(script.limits));
                 let heap = Heap::new(script.limits.memory);
-                let guest = self.python.guest(plugin, &script.params, logs).map(|guest| Box::new(guest) as Box<dyn Guest>);
+                let guest = python::guest(&plugin, &script.params, logs).map(|guest| Box::new(guest) as Box<dyn Guest>);
                 Session::over(state, script, mode, clock, heap, guest)
             }
         };

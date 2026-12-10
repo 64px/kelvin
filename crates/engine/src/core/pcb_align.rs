@@ -139,6 +139,7 @@ fn selections(design: &Design, ids: &[Kiid], free_pads: bool) -> Result<(Vec<Ent
 
 fn move_item(commit: &mut Commit, id: Kiid, delta: V2) -> Result<(), CommandError> {
     if let Some(owner) = pcb_item::pad_owner(commit.design(), id) {
+        commit.check_pad_move(owner, id, delta)?;
         return commit.modify(DocId::Board, owner, |item| {
             if let super::design::Item::Board(pcb_item::BoardItem::Footprint(footprint)) = item {
                 pcb_item::move_pad(footprint, id, delta);
@@ -146,7 +147,7 @@ fn move_item(commit: &mut Commit, id: Kiid, delta: V2) -> Result<(), CommandErro
         });
     }
     for (doc, id) in commit.expand_groups(&[id])? {
-        commit.modify(doc, id, |item| item.move_by(delta))?;
+        commit.translate(doc, id, delta)?;
     }
     Ok(())
 }
@@ -177,7 +178,8 @@ fn align(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     };
     let horizontal = matches!(edge, "left" | "right" | "center_x");
     for entry in &items {
-        let difference = target - value(&entry.bbox);
+        let difference = i32::try_from(i64::from(target) - i64::from(value(&entry.bbox)))
+            .map_err(|_| CommandError::argument("edge", "the move is too large".to_string()))?;
         move_item(commit, entry.id, if horizontal { V2::new(difference, 0) } else { V2::new(0, difference) })?;
     }
     Ok(())

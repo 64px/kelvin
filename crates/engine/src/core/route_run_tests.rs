@@ -41,7 +41,7 @@ fn pad(index: u32, at: (f64, f64), net: &str, tht: bool, w: f64, h: f64) -> Stri
     )
 }
 
-fn fuzz_board(seed: u64) -> String {
+pub(super) fn fuzz_board(seed: u64) -> String {
     scattered(seed, false)
 }
 
@@ -245,7 +245,7 @@ fn a_from_to_rule_on_an_open_connection_ends() {
     println!("{:?} in {:?}", found, started.elapsed());
 }
 
-fn four_layers(name: &str, items: &str) -> (Engine, PathBuf) {
+pub(super) fn four_layers(name: &str, items: &str) -> (Engine, PathBuf) {
     let dir = crate::test_ref::scratch(&format!("route-run-{name}"));
     let file = dir.join("b.kicad_pcb");
     let text = format!(

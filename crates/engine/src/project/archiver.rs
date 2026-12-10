@@ -36,6 +36,7 @@ pub enum ArchiveError {
     OpenDir(PathBuf),
     Read { path: PathBuf, error: ZipError },
     Escapes(String),
+    TooLarge(String),
 }
 
 impl fmt::Display for ArchiveError {
@@ -47,6 +48,7 @@ impl fmt::Display for ArchiveError {
             ArchiveError::Escapes(name) => {
                 write!(f, "Refusing to extract file '{name}': the archive entry points outside of the destination directory.")
             }
+            ArchiveError::TooLarge(message) => f.write_str(message),
         }
     }
 }
@@ -105,29 +107,54 @@ pub fn archive(src_dir: &Path, dest_file: &Path, verbose: bool, include_extra: b
         return Err(ArchiveError::OpenDir(src_dir.to_path_buf()));
     }
     let mut reports = Vec::new();
-    let mut zip = ZipWriter::new();
     let mut uncompressed = 0u64;
-    for (name, path) in files_to_archive(src_dir, include_extra) {
-        let read = std::fs::read(&path).and_then(|data| Ok((data, std::fs::metadata(&path)?.modified()?)));
-        match read {
-            Ok((data, modified)) => {
-                zip.add(&name, local_time(modified), &data);
-                uncompressed += data.len() as u64;
-                if verbose {
-                    reports.push(Report::Info(format!("Archived file '{name}'.")));
+    let mut failure: Option<ArchiveError> = None;
+    let files = files_to_archive(src_dir, include_extra);
+    let written = crate::atomic_file::write_with(dest_file, |file| {
+        let mut zip = ZipWriter::new(file);
+        for (name, path) in &files {
+            let read = std::fs::read(path).and_then(|data| Ok((data, std::fs::metadata(path)?.modified()?)));
+            match read {
+                Ok((data, modified)) => {
+                    if let Err(error) = zip.add(name, local_time(modified), &data) {
+                        failure = Some(match error {
+                            ZipError::TooLarge(message) => ArchiveError::TooLarge(message),
+                            ZipError::Io(io) => ArchiveError::Create { path: dest_file.to_path_buf(), error: io },
+                            other => ArchiveError::Read { path: path.clone(), error: other },
+                        });
+                        return Err(std::io::Error::other("the archive could not be written"));
+                    }
+                    uncompressed += data.len() as u64;
+                    if verbose {
+                        reports.push(Report::Info(format!("Archived file '{name}'.")));
+                    }
                 }
+                Err(error) => reports.push(Report::Error(format!("Failed to archive file '{name}': {error}"))),
             }
-            Err(error) => reports.push(Report::Error(format!("Failed to archive file '{name}': {error}"))),
         }
+        match zip.finish() {
+            Ok(_) => Ok(()),
+            Err(error) => {
+                failure = Some(match error {
+                    ZipError::TooLarge(message) => ArchiveError::TooLarge(message),
+                    ZipError::Io(io) => ArchiveError::Create { path: dest_file.to_path_buf(), error: io },
+                    other => ArchiveError::Read { path: dest_file.to_path_buf(), error: other },
+                });
+                Err(std::io::Error::other("the archive could not be written"))
+            }
+        }
+    });
+    if let Some(failure) = failure {
+        return Err(failure);
     }
-    let bytes = zip.finish();
-    crate::atomic_file::write(dest_file, &bytes).map_err(|error| ArchiveError::Create { path: dest_file.to_path_buf(), error })?;
+    written.map_err(|error| ArchiveError::Create { path: dest_file.to_path_buf(), error })?;
     if verbose {
+        let compressed = std::fs::metadata(dest_file).map(|meta| meta.len()).unwrap_or(0);
         reports.push(Report::Info(format!(
             "Zip archive '{}' created ({} uncompressed, {} compressed).",
             dest_file.display(),
             report_size(uncompressed),
-            report_size(bytes.len() as u64)
+            report_size(compressed)
         )));
     }
     Ok(reports)
