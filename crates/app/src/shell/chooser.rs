@@ -97,14 +97,16 @@ impl Chooser {
     }
 }
 
+fn show(s: &mut State, chooser: Chooser) {
+    s.chooser = Some(Chooser { at: s.ui.pointer_window, ..chooser });
+}
+
 pub fn open(s: &mut State, power: bool) {
     if s.ui.view != View::Schematic || s.engine.is_none() {
         return;
     }
     tools::selection_tool(s);
-    let mut chooser = Chooser::new(power);
-    chooser.at = s.ui.pointer_window;
-    s.chooser = Some(chooser);
+    show(s, Chooser::new(power));
     check_libraries(s, LibraryKind::Symbol);
     search_again(s);
 }
@@ -113,10 +115,7 @@ pub fn open_footprints(s: &mut State) {
     if s.ui.view != View::Board || s.engine.is_none() {
         return;
     }
-    let mut chooser = Chooser::new(false);
-    chooser.footprints = true;
-    chooser.at = s.ui.pointer_window;
-    s.chooser = Some(chooser);
+    show(s, Chooser { footprints: true, ..Chooser::new(false) });
     check_libraries(s, LibraryKind::Footprint);
     search_again(s);
 }
@@ -125,11 +124,7 @@ pub fn open_for_field(s: &mut State, field: &'static str) {
     if s.engine.is_none() {
         return;
     }
-    let mut chooser = Chooser::new(false);
-    chooser.footprints = true;
-    chooser.for_field = Some(field);
-    chooser.at = s.ui.pointer_window;
-    s.chooser = Some(chooser);
+    show(s, Chooser { footprints: true, for_field: Some(field), ..Chooser::new(false) });
     check_libraries(s, LibraryKind::Footprint);
     search_again(s);
 }
@@ -162,10 +157,7 @@ pub fn open_blocks(s: &mut State, sheet: bool) {
         return;
     }
     tools::selection_tool(s);
-    let mut chooser = Chooser::new(false);
-    chooser.blocks = Some(Blocks { sheet, pool });
-    chooser.at = s.ui.pointer_window;
-    s.chooser = Some(chooser);
+    show(s, Chooser { blocks: Some(Blocks { sheet, pool }), ..Chooser::new(false) });
     search_again(s);
 }
 
@@ -209,10 +201,7 @@ pub fn open_unfold(s: &mut State) {
         return;
     }
     tools::selection_tool(s);
-    let mut chooser = Chooser::new(false);
-    chooser.unfold = Some(Unfold { bus, at, members });
-    chooser.at = s.ui.pointer_window;
-    s.chooser = Some(chooser);
+    show(s, Chooser { unfold: Some(Unfold { bus, at, members }), ..Chooser::new(false) });
     search_again(s);
 }
 
@@ -974,9 +963,7 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
             row().gap(16.0).items_start().min_h(BODY_MIN_H).child(col().grow(1.0).min_w(0.0).child(rows(s, chooser)).child(detail(s, chooser))).child(preview(s, chooser))
         })
         .children(chooser.symbols().then(|| buttons(s, chooser)));
-    let sheet_w = if chooser.unfold.is_some() { WIDTH } else { WIDTH_WITH_PREVIEW };
-    let placed = chooser.at.zip(rune::memo::layout_size("shell")).map(|(point, window)| super::palette::menu::place_popup([point[0], point[1], point[0], point[1]], [sheet_w, BODY_MIN_H + 160.0], None, window));
-    let body = match placed {
+    let body = match chooser.at.zip(rune::memo::layout_size("shell")).map(|(point, window)| super::palette::menu::place_popup([point[0], point[1], point[0], point[1]], [if chooser.unfold.is_some() { WIDTH } else { WIDTH_WITH_PREVIEW }, BODY_MIN_H + 160.0], None, window)) {
         Some([x, y]) => el().pin(Some(x), Some(y), None, None).child(sheet),
         None => el().w_full().pt((window_h * 0.14).max(48.0)).justify_center().items_start().child(sheet),
     };

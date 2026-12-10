@@ -2876,19 +2876,13 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !modal_open(s) && !s.confirm.is_open() && let Some(taken) = crate::vcs::compare::on_key(s, ev, tx) {
         return taken;
     }
-    if palette::menu::bar_key(s, ev, tx) {
-        return true;
-    }
+    if palette::menu::bar_key(s, ev, tx) { return true; }
     s.finish_edit();
     if !key_beside_rebuild(s, ev, tx) {
         s.finish_board_rebuild();
     }
-    if confirm::on_key(s, ev, tx) {
-        return true;
-    }
-    if viewer3d::switcher::on_key(s, ev, tx) {
-        return true;
-    }
+    if confirm::on_key(s, ev, tx) { return true; }
+    if viewer3d::switcher::on_key(s, ev, tx) { return true; }
     if let Some(calculator) = s.calculator.as_mut() {
         if ev.key != rune::Key::Escape {
             return false;
@@ -2919,9 +2913,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !s.ui.palette_open && !modal && ev.key != rune::Key::Escape && s.auto_repeat.stale(&ev.key, tools::now_ms() as i64) {
         return true;
     }
-    if !s.ui.palette_open && !modal && tools::on_key(s, ev, tx) {
-        return true;
-    }
+    if !s.ui.palette_open && !modal && tools::on_key(s, ev, tx) { return true; }
     let candidates = s.keymap.actions(ev, tx, s.area());
     let Some(a) = candidates.iter().copied().find(|a| palette::disabled(s, &palette::Target::Command(*a)).is_none()).or_else(|| candidates.first().copied()) else { return false };
     if candidates.contains(&Action::Undo) && crate::dialogs::pcb::footprint_checker::restore_deleted(s) { return true; }
