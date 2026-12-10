@@ -52,16 +52,48 @@ pub(crate) fn jar_path() -> PathBuf {
     Path::new(&home).join("kelvin-build/freerouting").join(JAR_NAME)
 }
 
+pub(crate) fn java_path() -> PathBuf {
+    if let Ok(home) = env::var("JAVA_HOME") {
+        let exe = Path::new(&home).join("bin/java.exe");
+        if exe.is_file() {
+            return exe;
+        }
+        let plain = Path::new(&home).join("bin/java");
+        if plain.is_file() {
+            return plain;
+        }
+        return exe;
+    }
+    PathBuf::from("java")
+}
+
+fn java_major(text: &str) -> Option<u32> {
+    let quoted = text.split('"').nth(1)?;
+    let first = quoted.split('.').next()?;
+    let major: u32 = first.parse().ok()?;
+    Some(if major == 1 { quoted.split('.').nth(1)?.parse().ok()? } else { major })
+}
+
 pub(crate) fn java_version() -> Result<String, String> {
-    let output = Command::new("java").arg("-version").output().map_err(|e| {
-        format!("no Java runtime can be started ({e}); install a real Java runtime (17 or newer) for the head to head")
+    let java = java_path();
+    let output = Command::new(&java).arg("-version").output().map_err(|e| {
+        format!("no Java runtime can be started at {} ({e}); install a real Java runtime (25 or newer) for the head to head, or set JAVA_HOME", java.display())
     })?;
     let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
     let line = text.lines().next().unwrap_or_default().trim().to_string();
     if !output.status.success() || text.contains("Unable to locate a Java Runtime") || line.is_empty() {
         return Err(format!(
-            "the java on PATH is not a working Java runtime ({}); install a real Java runtime (17 or newer) for the head to head; the runner never downloads it",
+            "the java at {} is not a working Java runtime ({}); install a real Java runtime (25 or newer) for the head to head, or set JAVA_HOME; the runner never downloads it",
+            java.display(),
             if line.is_empty() { "no version output".to_string() } else { line }
+        ));
+    }
+    if let Some(major) = java_major(&text)
+        && major < 25
+    {
+        return Err(format!(
+            "the java at {} is Java {major} ({line}); Freerouting 2.6.0 needs Java 25 or newer; set JAVA_HOME to a Java 25 or newer install; the runner never downloads it",
+            java.display()
         ));
     }
     Ok(line)
@@ -175,8 +207,8 @@ fn stderr_tail(path: &Path) -> String {
 fn java_once(jar: &Path, dsn: &Path, ses: &Path, extra: &[String], timeout: Duration, stderr_file: &Path) -> Result<JavaRun, String> {
     let _ = fs::remove_file(stderr_file);
     let stderr = fs::File::create(stderr_file).map_err(|e| format!("create {}: {e}", stderr_file.display()))?;
-    let mut command = Command::new("java");
-    command.arg("-Xmx8g").arg("-jar").arg(jar).arg("-de").arg(dsn).arg("-do").arg(ses).args(extra);
+    let mut command = Command::new(java_path());
+    command.arg("-Xmx8g").arg("-Djava.awt.headless=true").arg("-jar").arg(jar).arg("-de").arg(dsn).arg("-do").arg(ses).args(extra);
     command.arg("--gui.enabled=false").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::from(stderr));
     let started = Instant::now();
     let mut child = command.spawn().map_err(|e| format!("start java: {e}"))?;
