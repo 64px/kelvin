@@ -15,6 +15,7 @@ struct DesignSources {
     blank: PathBuf,
     longname: PathBuf,
     reference: PathBuf,
+    sim_rc: PathBuf,
 }
 
 pub(super) fn project_file(dir: &Path) -> Option<PathBuf> {
@@ -38,27 +39,8 @@ fn make_project(dir: &Path, stem: &str) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
-fn which(program: &str) -> bool {
-    std::env::var_os("PATH").is_some_and(|paths| {
-        std::env::split_paths(&paths)
-            .any(|dir| dir.join(program).is_file() || dir.join(format!("{program}.exe")).is_file())
-    })
-}
-
 fn needs_met(need: &str) -> bool {
-    match need {
-        "ngspice" => {
-            std::env::var_os("KELVIN_NGSPICE").is_some_and(|path| Path::new(&path).is_file())
-                || Path::new("D:/KiCad/bin/ngspice.dll").is_file()
-                || which("ngspice")
-        }
-        "models" => {
-            Path::new("D:/KiCad/share/kicad/3dmodels").is_dir()
-                || std::env::var_os("KICAD3DMOD").is_some_and(|path| Path::new(&path).is_dir())
-                || std::env::var_os("KISYS3DMOD").is_some_and(|path| Path::new(&path).is_dir())
-        }
-        _ => false,
-    }
+    super::env::needs_met(need)
 }
 
 fn machine_name() -> String {
@@ -116,6 +98,7 @@ fn render_one(
                 "cm5_minima" => &designs.cm5_minima,
                 "blank" => &designs.blank,
                 "longname" => &designs.longname,
+                "sim-rc" => &designs.sim_rc,
                 _ => &designs.pic_programmer,
             };
             let copy = scratch.join("design");
@@ -353,6 +336,7 @@ impl AliasSets {
 }
 
 pub fn run(args: &[&str]) -> ExitCode {
+    super::env::apply_machine_env();
     let started = Instant::now();
     let mut only: Option<String> = None;
     let mut jobs: usize = 2;
@@ -464,6 +448,10 @@ pub fn run(args: &[&str]) -> ExitCode {
         pic_programmer: demos.join("pic_programmer"),
         cm5_minima: demos.join("cm5_minima"),
         reference: reference.clone(),
+        sim_rc: checks
+            .parent()
+            .map(|xtask| xtask.join("fixtures").join("sim-rc"))
+            .unwrap_or_default(),
         blank: work.join("blank"),
         longname: work
             .join("longname")

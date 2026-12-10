@@ -1,7 +1,4 @@
 # scenes<TAB>package<TAB>reason; one line per group of identical pictures that no alias covers. Shrink-only: delete a line when its group stops being identical.
-3d 3d-appearance	U0c	seeds land in U0c
-3d-aa-2x 3d-aa-8x 3d-aa-off 3d-aa-on 3d-while-moving	U0c	seeds land in U0c
-3d-diffuse 3d-grid 3d-turned	U0c	seeds land in U0c
 board board-sketch-none checks-not-run default inspect-dimension inspect-dimension-edit	U0e	seeds land in U0e
 checks-sheet sheet-markers	U0d	seeds land in U0d
 draw-characteristics draw-characteristics-idle	U0e	seeds land in U0e
@@ -31,4 +28,3 @@ rule-editor-new-vias-under-smd rule-editor-overlay-vias-under-smd	U0e	seeds land
 rule-editor-new-width rule-editor-overlay-routing-width	U0e	seeds land in U0e
 sheet-net-highlight sheet-net-highlight-members	U0d	seeds land in U0d
 sheet-tool-wire sheet-tool-wire-45 sheet-tool-wire-free	U0d	seeds land in U0d
-simulator-cursors simulator-wheel	U0c	seeds land in U0c

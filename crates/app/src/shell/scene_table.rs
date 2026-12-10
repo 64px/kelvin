@@ -1572,7 +1572,11 @@ Produce PCB")),
         s.run(Action::V3dViewBottom);
     }),
     ("3d-turned", |s| turned_3d(s, &[])),
-    ("3d-appearance", |s| s.run(Action::View3d)),
+    ("3d-appearance", |s| {
+        s.viewer3d.presets_open = true;
+        s.run(Action::View3d);
+        s.viewer3d.presets_open = true;
+    }),
     ("3d-filled", |s| {
         s.run(Action::View3d);
         s.run(Action::V3dClassicLook);
@@ -1600,10 +1604,10 @@ Produce PCB")),
         s.run(Action::View3d);
         s.run(Action::V3dShowLayersManager);
     }),
-    ("3d-grid", |s| turned_3d(s, &[Action::V3dGrid10mm])),
+    ("3d-grid", |s| turned_3d(s, &[Action::V3dClassicLook, Action::V3dGrid10mm])),
     ("3d-bboxes", |s| turned_3d(s, &[Action::V3dShowBboxes])),
     ("3d-cad", |s| turned_3d(s, &[Action::V3dMaterialCad])),
-    ("3d-diffuse", |s| turned_3d(s, &[Action::V3dMaterialDiffuse])),
+    ("3d-diffuse", |s| turned_3d(s, &[Action::V3dClassicLook, Action::V3dMaterialDiffuse])),
     ("3d-no-tht", |s| turned_3d(s, &[Action::V3dShowTht])),
     ("3d-no-navigator", |s| turned_3d(s, &[Action::V3dShowNavigator])),
     ("3d-menu", |s| {
