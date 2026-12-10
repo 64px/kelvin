@@ -57,7 +57,7 @@ pub struct PcbHandler {
 }
 
 fn board(engine: &Engine) -> Result<(&Path, &Board), ApiResponseStatus> {
-    engine.design().board.as_ref().map(|(path, board)| (path.as_path(), board)).ok_or_else(|| bad_request("the board is not open"))
+    engine.design().board.as_ref().map(|(path, board)| (path.as_path(), &**board)).ok_or_else(|| bad_request("the board is not open"))
 }
 
 fn file_name(path: &Path) -> String {
