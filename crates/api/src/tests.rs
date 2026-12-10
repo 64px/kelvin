@@ -624,8 +624,11 @@ fn a_missing_board_is_a_bad_request() {
 
 #[test]
 fn a_panic_in_a_handler_leaves_the_engine_where_it_was() {
-    let directory = pic_programmer_copy("panic-board");
-    let mut board_engine = Engine::open(&directory.join("pic_programmer.kicad_pcb")).expect("the board opens");
+    let directory = pic_programmer_copy("panic-schematic");
+    let board_only = pic_programmer_copy("panic-board");
+    fs::remove_file(board_only.join("pic_programmer.kicad_sch")).expect("the root sheet is removed");
+    let mut board_engine = Engine::open(&board_only.join("pic_programmer.kicad_pcb")).expect("the board opens");
+    assert!(board_engine.design().schematic.is_none(), "the caller holds a board and no schematic");
     let mut schematic_engine = Engine::open(&directory.join("pic_programmer.kicad_sch")).expect("the schematic opens");
     let mut server = ApiServer::for_session(&schematic_engine, "test-token");
     let token = server.token().to_owned();
@@ -643,6 +646,7 @@ fn a_panic_in_a_handler_leaves_the_engine_where_it_was() {
     )
     .expect("the response decodes");
     assert_eq!(status_of(&ping), ApiStatusCode::AsOk as i32);
+    let _ = fs::remove_dir_all(&board_only);
     let _ = fs::remove_dir_all(&directory);
 }
 
