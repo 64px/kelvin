@@ -13,7 +13,7 @@ use crate::heap::Heap;
 use crate::host::HostState;
 use crate::logs::LogSink;
 use crate::manifest::{Manifest, Param, ParamKind, Runtime};
-use crate::policy::Permissions;
+use crate::policy::{Level, Permissions};
 use crate::preview::Preview;
 use crate::python;
 use crate::reads::{self, PartKind};
@@ -174,6 +174,7 @@ pub struct Invocation<'a> {
     pub mode: Mode,
     pub limits: Option<Limits>,
     pub external: bool,
+    pub level: Level,
 }
 
 impl Runner {
@@ -184,7 +185,7 @@ impl Runner {
     pub fn start_preview(&mut self, engine: &mut Engine, plugin: &Plugin, given: &Map<String, Value>, selection: &[String]) -> Result<Session, Failure> {
         let plugin = checked(plugin)?;
         let source = plugin.preview.clone().ok_or_else(|| Failure::new("no preview", plugin.manifest.id.clone(), "this plugin has no preview script", "give the plugin a preview script, or run it without preview"))?;
-        let invocation = Invocation { params: given, selection, callable: Vec::new(), mode: Mode::Preview, limits: None, external: false };
+        let invocation = Invocation { params: given, selection, callable: Vec::new(), mode: Mode::Preview, limits: None, external: false, level: Level::All };
         let mut script = script(engine, &plugin, invocation)?;
         script.source = source;
         script.file = plugin.manifest.preview.clone().unwrap_or_default();
@@ -198,6 +199,7 @@ impl Runner {
 
     pub fn start(&mut self, engine: &mut Engine, plugin: &Plugin, invocation: Invocation<'_>) -> Result<Session, Failure> {
         let plugin = checked(plugin)?;
+        sandboxed(invocation.level, &plugin)?;
         let mode = invocation.mode;
         let script = script(engine, &plugin, invocation)?;
         let mut session = match plugin.manifest.runtime {
@@ -215,6 +217,13 @@ impl Runner {
             session.attached();
         }
         Ok(session)
+    }
+}
+
+pub(crate) fn sandboxed(level: Level, plugin: &Plugin) -> Result<(), Failure> {
+    match plugin.manifest.runtime {
+        Runtime::Python => level.require(Level::All, &plugin.manifest.id),
+        Runtime::Js => Ok(()),
     }
 }
 
@@ -238,7 +247,10 @@ fn script(engine: &Engine, plugin: &Plugin, invocation: Invocation<'_>) -> Resul
         params,
         label: manifest.name.clone(),
         author: Author::Agent { name: manifest.name.clone() },
-        permissions: Permissions::of(&manifest.permissions),
+        permissions: match invocation.level {
+            Level::All => Permissions::of(&manifest.permissions),
+            level => Permissions::of(&manifest.permissions).within(&level.permissions()),
+        },
         selection: invocation.selection.to_vec(),
         limits: invocation.limits.unwrap_or(default_limits),
         callable: invocation.callable,

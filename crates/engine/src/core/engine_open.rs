@@ -203,6 +203,9 @@ impl Engine {
             pending_fill: None,
             pending_autoroute: None,
             drafting: None,
+            agent_run: None,
+            pending_marks: Vec::new(),
+            checkpoints: Default::default(),
             poisoned: None,
             #[cfg(debug_assertions)]
             panic_in_undo: false,
@@ -327,6 +330,9 @@ pub(super) fn drawing_sheet_engine(path: PathBuf, dir: PathBuf, sheet: DrawingSh
             pending_fill: None,
             pending_autoroute: None,
             drafting: None,
+            agent_run: None,
+            pending_marks: Vec::new(),
+            checkpoints: Default::default(),
             poisoned: None,
             #[cfg(debug_assertions)]
             panic_in_undo: false,

@@ -83,6 +83,24 @@ fn a_change_through_do_waits_on_the_same_card_and_is_refused_in_the_same_words()
 }
 
 #[test]
+fn a_changing_do_call_is_a_proposal_and_a_read_is_not() {
+    let mut changing = driven("do-proposal-change", false);
+    let untouched = board(&changing);
+    let refused = do_tool::run(&mut changing, &mut kelvin_ax::do_keys::Keys::default(), through, json!({ "code": MOVE })).expect_err("the change waits for the person");
+    assert_eq!(changing.cards.len(), 1, "{refused}");
+    assert!(refused.contains("rejected the proposal"), "{refused}");
+    assert_eq!(board(&changing), untouched);
+    let mut reading = driven("do-proposal-read", true);
+    let revision = reading.s.engine.as_ref().unwrap().revision();
+    let answer = do_tool::run(&mut reading, &mut kelvin_ax::do_keys::Keys::default(), through, json!({ "code": "return kelvin.footprint('U1').reference" })).unwrap();
+    assert!(reading.cards.is_empty(), "a read through do makes no proposal: {:?}", reading.cards);
+    assert!(answer.text.contains("U1"), "{}", answer.text);
+    through(&mut reading, "summary", json!({})).unwrap();
+    assert!(reading.cards.is_empty(), "the read behind the attached open makes no proposal: {:?}", reading.cards);
+    assert_eq!(reading.s.engine.as_ref().unwrap().revision(), revision);
+}
+
+#[test]
 fn a_file_written_after_a_change_is_refused_through_do_as_through_execute() {
     let code = MOVE.replace("return r.reference", "kelvin.export.fab({house: 'jlcpcb', folder: 'fab'}); return r.reference");
     let (legacy, new, refusal) = both("export", &code);

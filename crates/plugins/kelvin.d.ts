@@ -255,6 +255,12 @@ declare namespace kelvin {
   /** Runs body; takes its changes back if it throws a KelvinError or returns false. For try-and-keep-if-valid loops. */
   function attempt<T>(body: () => T): { ok: true; value: T } | { ok: false; value?: T; error?: KelvinError };
 
+  /** Names this point. do {undo: "to:NAME"} takes back everything after it; changes(NAME) compares with it. */
+  function checkpoint(name: string): void;
+
+  /** What differs from the saved files, or from a checkpoint: items added, removed and changed, at most 2.5 KB. */
+  function changes(since?: "disk" | string): any;
+
   /** Runs one engine query by name, such as query("item", {id}) for the KiCad text of an item. */
   function query(name: string, args?: object): any;
 

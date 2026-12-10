@@ -437,6 +437,8 @@
     query,
     apply,
     attempt,
+    checkpoint: (name) => call("checkpoint", { name }),
+    changes: (since) => call("changes", since === undefined || since === "disk" ? {} : { since }),
     summary: (of) => call("summary", of === undefined ? {} : { of }),
     find,
     item,

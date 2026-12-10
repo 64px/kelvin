@@ -32,7 +32,7 @@ pub(crate) fn engine(name: &str) -> Engine {
 }
 
 pub(crate) fn go(engine: &mut Engine, source: &str) -> Outcome {
-    run(engine, Script::agent(source), Mode::Apply)
+    run(engine, Script::agent(source, crate::Permissions::all()), Mode::Apply)
 }
 
 fn value(outcome: Outcome) -> Value {
@@ -235,4 +235,50 @@ fn an_autoroute_that_fails_some_connections_says_which_even_if_the_script_return
     assert!(left["reason"].as_str().unwrap().contains("cut a zone"), "{report}");
     assert_eq!(report["left"][0]["command"], "board.autoroute", "{report}");
     assert!(report["reports"].to_string().len() < 700, "{}", report["reports"].to_string().len());
+}
+
+const POWER_SCH: &str = r##"(kicad_sch (version 20260306) (generator "eeschema") (generator_version "10.0")
+(uuid "aaaaaaaa-0000-4000-8000-0000000000ff") (paper "A4")
+(lib_symbols
+(symbol "Lib:R" (exclude_from_sim no) (in_bom yes) (on_board yes)
+(property "Reference" "R" (at 2.032 0 90) (effects (font (size 1.27 1.27)))) (property "Value" "R" (at 0 0 90) (effects (font (size 1.27 1.27))))
+(symbol "R_1_1" (rectangle (start -1.016 -2.54) (end 1.016 2.54) (stroke (width 0.254) (type default)) (fill (type none)))
+(pin passive line (at 0 3.81 270) (length 1.27) (name "~" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))
+(pin passive line (at 0 -3.81 90) (length 1.27) (name "~" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27)))))))
+(symbol "Lib:+3V3" (power global) (exclude_from_sim no) (in_bom yes) (on_board yes)
+(property "Reference" "#PWR" (at 0 -3.81 0) (effects (font (size 1.27 1.27)))) (property "Value" "+3V3" (at 0 3.81 0) (effects (font (size 1.27 1.27))))
+(symbol "+3V3_1_1" (pin power_in line (at 0 0 0) (length 1.27) (name "+3V3" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))))
+(symbol "Lib:PWR_FLAG" (power global) (exclude_from_sim no) (in_bom yes) (on_board yes)
+(property "Reference" "#FLG" (at 0 -3.81 0) (effects (font (size 1.27 1.27)))) (property "Value" "PWR_FLAG" (at 0 3.81 0) (effects (font (size 1.27 1.27))))
+(symbol "PWR_FLAG_1_1" (pin power_in line (at 0 0 0) (length 1.27) (name "PWR_FLAG" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27))))))))
+(symbol (lib_id "Lib:R") (at 50.8 93.98 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no)
+(uuid "aaaaaaaa-0000-4000-8000-000000000001") (property "Reference" "R1" (at 0 0 0) (effects (font (size 1.27 1.27)))) (property "Value" "R" (at 0 0 0) (effects (font (size 1.27 1.27))))
+(pin "1" (uuid "aaaaaaaa-0000-4000-8000-000000000002")) (pin "2" (uuid "aaaaaaaa-0000-4000-8000-000000000003"))
+(instances (project "t" (path "/aaaaaaaa-0000-4000-8000-0000000000ff" (reference "R1") (unit 1)))))
+(symbol (lib_id "Lib:+3V3") (at 101.6 25.4 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no)
+(uuid "aaaaaaaa-0000-4000-8000-000000000004") (property "Reference" "#PWR01" (at 0 0 0) (effects (font (size 1.27 1.27)))) (property "Value" "+3V3" (at 0 0 0) (effects (font (size 1.27 1.27))))
+(pin "1" (uuid "aaaaaaaa-0000-4000-8000-000000000005"))
+(instances (project "t" (path "/aaaaaaaa-0000-4000-8000-0000000000ff" (reference "#PWR01") (unit 1)))))
+(symbol (lib_id "Lib:PWR_FLAG") (at 101.6 50.8 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no)
+(uuid "aaaaaaaa-0000-4000-8000-000000000006") (property "Reference" "#FLG01" (at 0 0 0) (effects (font (size 1.27 1.27)))) (property "Value" "PWR_FLAG" (at 0 0 0) (effects (font (size 1.27 1.27))))
+(pin "1" (uuid "aaaaaaaa-0000-4000-8000-000000000007"))
+(instances (project "t" (path "/aaaaaaaa-0000-4000-8000-0000000000ff" (reference "#FLG01") (unit 1)))))
+(wire (pts (xy 101.6 25.4) (xy 101.6 97.79)) (stroke (width 0) (type default)) (uuid "aaaaaaaa-0000-4000-8000-000000000008"))
+(junction (at 101.6 50.8) (diameter 0) (color 0 0 0 0) (uuid "aaaaaaaa-0000-4000-8000-000000000009"))
+(wire (pts (xy 50.8 97.79) (xy 101.6 97.79)) (stroke (width 0) (type default)) (uuid "aaaaaaaa-0000-4000-8000-00000000000a"))
+(embedded_fonts no))
+"##;
+
+#[test]
+fn a_rename_that_leaves_a_power_flag_says_so_in_the_script_reply() {
+    let file = crate::testing::scratch("rename-left").join("t.kicad_sch");
+    std::fs::write(&file, POWER_SCH).unwrap();
+    let mut engine = Engine::open(&file).unwrap();
+    let outcome = go(&mut engine, "kelvin.apply('net.rename', {from: '+3V3', to: '+5V'}); return 1;");
+    let report = crate::reply(&outcome);
+    let renamed = &report["reports"][0];
+    assert_eq!(renamed["command"], "net.rename", "{report}");
+    assert_eq!(renamed["changed"].as_u64(), Some(1), "{report}");
+    assert_eq!(report["left_undone"].as_u64(), Some(1), "{report}");
+    assert_eq!(renamed["left"][0]["why"], "its name is the library's", "{report}");
 }

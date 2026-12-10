@@ -103,6 +103,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 08:2x | T-C 5 | 4dbfa9c5d | Two stale app tests from the full suite: view_control zoom (W1A's 52 pt title bar: warp is canvas middle + BAR_H), symbol_text (unsized canvas clicked 6.4 m away, refused by S4a's length limit). kelvin-app 1023 passed, 1 failed (sch_highlight, U-1). Note to W: the no-pointer warp fallback ignores the sidebar width |
 | 2026-12-10 08:3x | A-2 7 | 4185f8388 | A3b kelvin.build (lead fixes: a second build moved hand-placed footprints back; a no-connect under a wired GND pin; large symbols could lose pins). Follow-up to A-2: rail pins get a local label and a power symbol, 3 ERC same_local_global_label warnings from build itself, against the package's KiCad-clean goal. Flaky plugins test a_stepped_run_blocks_nothing_and_can_be_cancelled (2 of 8), to S-2 |
 | 2026-12-10 09:1x | U-1 4 | be840acc4 | U1a, the one dialog shell. Also: sch_highlight click-on-nothing (S4a's coordinate limit refused the far point and the app dropped the error; the app clamps), kicad-cli-check 0, theme-check 0 on the merged tree, full kelvin-app 1033 passed 0 failed. New shrink-only list xtask/checks/scene-two-dialogs.txt. Orchestrator judged board-footprint-properties (1440x900, 960x640) and plot-board-drc: three nits to U1b (dialog overlaps the title bar search field, Jumper groups heading off style, no scrim). Lead U-2 started; U-3 told U4j is ready |
+| 2026-12-10 09:5x | A-3 1 | 97fc8132a | A6e, A7b, A7c, A6f, A6a, A7a. Level table reviewed and accepted (default project; network, programs, Git writes, Python plugins at all; the project pin only lowers; an unlisted command needs design). Lead fixes: attached sessions refuse file-rewriting Git commands and the project imports; a reconnecting --attach session kept no level after S3f; A7a's text claimed reads in mm. agent-text pin a2a58f32 (4470 / 3851 B). All cheap gates 0 on the merged tree |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -254,12 +255,12 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A4b | A-2 | Sonnet | L | 7 | todo | | |
 | A5 | A-2 | Ember | M | 8 | todo | | |
 | A8c | A-2 | Ember | M | 8 | todo | | |
-| A7c | A-3 | Sonnet | M | 2 | todo | | |
-| A6a | A-3 | Ember | L | 4 | todo | | |
-| A6e | A-3 | Ember | M | 4 | todo | | |
-| A7a | A-3 | Ember | M | 4 | todo | | |
-| A7b | A-3 | Sonnet | L | 4 | todo | | |
-| A6f | A-3 | Ember | S | 5 | todo | | |
+| A7c | A-3 | Sonnet | M | 2 | merged | A-3 1 | done/A7c.md |
+| A6a | A-3 | Ember | L | 4 | merged | A-3 1 | done/A6a.md |
+| A6e | A-3 | Ember | M | 4 | merged | A-3 1 | done/A6e.md |
+| A7a | A-3 | Ember | M | 4 | merged | A-3 1 | done/A7a.md |
+| A7b | A-3 | Sonnet | L | 4 | merged | A-3 1 | done/A7b.md |
+| A6f | A-3 | Ember | S | 5 | merged | A-3 1 | done/A6f.md |
 | A7d | A-3 | Ember | L | 5 | todo | | |
 | A6b | A-3 | Ember | M | 9 | todo | | |
 | A6c | A-3 | Ember | M | 9 | todo | | |

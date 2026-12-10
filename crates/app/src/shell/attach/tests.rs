@@ -6,7 +6,7 @@
     use super::*;
     use crate::shell::open;
 
-    fn pic_programmer(test: &str) -> PathBuf {
+    pub(super) fn pic_programmer(test: &str) -> PathBuf {
         demo("pic_programmer", test)
     }
 
@@ -19,7 +19,7 @@
         dir.join(format!("{name}.kicad_pro"))
     }
 
-    fn ask(s: &mut State, tool: &str, args: Value) -> Receiver<Result<Value, String>> {
+    pub(super) fn ask(s: &mut State, tool: &str, args: Value) -> Receiver<Result<Value, String>> {
         let (reply, answer) = channel();
         s.agent_call(1, tool, &args, reply);
         previewed(s);
@@ -130,7 +130,7 @@
         s.install(open::open(&first, s.look(), None).unwrap());
         let (send, events) = channel();
         s.agents.events = Some(events);
-        send.send(Event::Connected { session: 1, name: "Probe".into(), run: None }).unwrap();
+        send.send(Event::Connected { session: 1, name: "Probe".into(), run: None, level: None }).unwrap();
         let (reply, checked) = channel();
         send.send(Event::Call { session: 1, tool: "check".into(), args: json!({}), reply }).unwrap();
         let (reply, summed) = channel();
@@ -154,8 +154,8 @@
         s.agents.sessions.clear();
         let (send, events) = channel();
         s.agents.events = Some(events);
-        send.send(Event::Connected { session: 1, name: "Agent".into(), run: None }).unwrap();
-        send.send(Event::Connected { session: 2, name: "Agent".into(), run: None }).unwrap();
+        send.send(Event::Connected { session: 1, name: "Agent".into(), run: None, level: None }).unwrap();
+        send.send(Event::Connected { session: 2, name: "Agent".into(), run: None, level: None }).unwrap();
         s.agent_events();
         assert_eq!(s.agents.sessions.iter().map(|session| session.1.as_str()).collect::<Vec<_>>(), ["Agent", "Agent 2"]);
         let answer = move_call(&mut s, symbol);
@@ -175,7 +175,7 @@
         s.install(open::open(&project, s.look(), None).unwrap());
         let (send, events) = channel();
         s.agents.events = Some(events);
-        send.send(Event::Connected { session: 1, name: "Probe".into(), run: None }).unwrap();
+        send.send(Event::Connected { session: 1, name: "Probe".into(), run: None, level: None }).unwrap();
         let (reply, checked) = channel();
         send.send(Event::Call { session: 1, tool: "check".into(), args: json!({}), reply }).unwrap();
         let (reply, summed) = channel();
