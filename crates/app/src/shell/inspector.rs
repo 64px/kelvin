@@ -157,7 +157,7 @@ fn field(s: &State, name: &str, c: &Colors) -> El {
 fn prop_row(s: &State, p: &Property, c: &Colors) -> El {
     let d = &s.ui.inspect;
     let editing = d.row.as_deref() == Some(p.name.as_str()) && s.draft_live();
-    let label = s.tr(&p.name).to_owned();
+    let label = s.tr(p.label.as_deref().unwrap_or(&p.name)).to_owned();
     let toggle = p.edit == Edit::Toggle;
     let name = text(label.clone()).font(ty::LABEL).color(c.ink_muted).w(if toggle { WIDTH - 2.0 * space::ROW_PAD - 16.0 - SWITCH_W } else { NAME_WIDTH }).shrink().max_lines(1).truncate().help_when_truncated(label);
     let base = row().key(cell_key(&p.name)).min_h(space::ROW_H).px(space::ROW_PAD).py(crate::theme::step::HALF).gap(8.0).items_center().radius(radius::ROW).child(name);
