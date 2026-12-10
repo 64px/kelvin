@@ -191,7 +191,8 @@ fn the_delete_tool_asks_when_two_items_overlap() {
     assert_eq!(kept.len(), 2, "two candidates overlap at the crossing");
     super::tools::start_delete_tool(&mut s);
     assert!(matches!(s.tools.active, Some(Active::Delete)), "the delete tool runs");
-    assert!(super::tools::delete_at_for_tests(&mut s, screen(&s, at)), "the click asks which item");
+    let click = screen(&s, at);
+    assert!(super::tools::delete_at_for_tests(&mut s, click), "the click asks which item");
     assert!(s.tools.select.clarify.is_some(), "two kept candidates open the menu");
     let ev = KeyEvent { key: Key::Text("1".to_owned()), mods: Mods::default() };
     assert!(super::tools::on_key(&mut s, &ev, &mut Tx::default()), "the digit chooses the first item");
@@ -208,7 +209,7 @@ fn the_delete_tool_deletes_a_lone_item_without_a_menu() {
     let mut s = board_state();
     let (track, at) = lone_track_point(&s);
     super::tools::start_delete_tool(&mut s);
-    assert!(super::tools::delete_at_for_tests(&mut s, screen(&s, at)), "the lone track is deleted");
+    assert!(super::tools::delete_at_for_tests(&mut s, at), "the lone track is deleted");
     assert!(s.tools.select.clarify.is_none(), "one candidate needs no menu");
     assert!(matches!(s.tools.active, Some(Active::Delete)), "the delete tool stays active");
     assert!(!track_ids(&s).contains(&track), "the track is gone");
