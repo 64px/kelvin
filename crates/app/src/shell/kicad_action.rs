@@ -201,10 +201,10 @@ impl State {
 
     pub(super) fn run_kicad_action(&mut self, id: &'static str) {
         if id == "common.Interactive.duplicate" && self.ui.view == View::Schematic {
-            return tools::duplicate(self);
+            tools::edit_keys::target(self); return tools::duplicate(self);
         }
         if id == "common.Interactive.duplicate" && self.ui.view == View::Symbol {
-            return self.symbol_duplicate();
+            tools::edit_keys::target(self); return self.symbol_duplicate();
         }
         if matches!(self.ui.view, View::Schematic | View::Symbol) && matches!(id, "eeschema.PointEditor.addCorner" | "eeschema.PointEditor.removeCorner") {
             return self.point_editor_corner(id);
@@ -236,7 +236,7 @@ impl State {
             "pcbnew.InteractiveEdit.editVertices" => return self.toggle_vertex_pane(),
             "pcbnew.InteractiveEdit.moveCorner" | "pcbnew.InteractiveEdit.moveMidpoint" => return crate::dialogs::pcb::move_point::open(self, id.ends_with("Midpoint")),
             "pcbnew.InteractiveEdit.deleteFull" => return self.delete_full(),
-            "common.Interactive.duplicate" if matches!(self.ui.view, View::Board | View::Footprint | View::Schematic) => return tools::duplicate(self),
+            "common.Interactive.duplicate" if matches!(self.ui.view, View::Board | View::Footprint | View::Schematic) => { tools::edit_keys::target(self); return tools::duplicate(self) }
             "pcbnew.GlobalEdit.updateFootprint" => return self.run(Action::UpdateFootprints),
             "pcbnew.GlobalEdit.changeFootprint" => return self.run(Action::ChangeFootprints),
             _ => {}

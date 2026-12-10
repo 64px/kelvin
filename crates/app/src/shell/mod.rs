@@ -2045,7 +2045,7 @@ impl State {
                     crate::dialogs::sch::lib_shape_properties::open(self);
                 }
             }
-            Action::Properties => {
+            Action::Properties => { tools::edit_keys::target(self);
                 let dialog = self.doc.selection.as_ref().and_then(|selection| selection.actions.iter().copied().find(|action| action.is_properties_dialog()));
                 if let Some(action) = dialog {
                     self.item_action(action);
@@ -2337,20 +2337,20 @@ impl State {
             Action::HelpOnline | Action::GettingStarted | Action::GetInvolved | Action::Donate => self.open_help(a),
             Action::ReportBug => self.report_bug(),
             Action::Redo | Action::Cut | Action::Paste | Action::PasteSpecial if tools::moving(self) => bell::ring(),
-            Action::Copy => self.request_clipboard(clipboard::Clip::Copy),
+            Action::Copy => { tools::edit_keys::target(self); self.request_clipboard(clipboard::Clip::Copy) },
             Action::DrawSheetOnClipboard => self.request_clipboard(clipboard::Clip::SheetImage),
             Action::CopyAsText => self.request_clipboard(clipboard::Clip::CopyAsText),
-            Action::Cut => self.request_clipboard(clipboard::Clip::Cut),
+            Action::Cut => { tools::edit_keys::target(self); self.request_clipboard(clipboard::Clip::Cut) },
             Action::Paste => self.request_clipboard(clipboard::Clip::Paste),
             Action::PasteSpecial => self.request_clipboard(clipboard::Clip::PasteSpecial),
             Action::Delete if tools::moving(self) => tools::delete_moving(self),
-            Action::Delete if self.ui.view == View::Symbol => {
+            Action::Delete if self.ui.view == View::Symbol => { tools::edit_keys::target(self);
                 if self.symbol_edit_selection("lib_item.delete", json!({})) {
                     std::sync::Arc::make_mut(&mut self.selected).clear();
                 }
             }
             Action::Delete => {
-                let ids: Vec<String> = self.shown_selection().iter().map(Kiid::to_string).collect();
+                tools::edit_keys::target(self); let ids: Vec<String> = self.shown_selection().iter().map(Kiid::to_string).collect();
                 if !ids.is_empty() {
                     std::sync::Arc::make_mut(&mut self.selected).clear();
                     let command = if self.ui.view == View::Footprint { "footprint_item.delete" } else { "item.delete" };
