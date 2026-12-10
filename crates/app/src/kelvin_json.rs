@@ -1,4 +1,4 @@
-use std::fs::OpenOptions;
+use std::fs::{OpenOptions, TryLockError};
 use std::path::Path;
 
 use serde_json::{Value, json};
@@ -14,8 +14,11 @@ pub fn update(dir: &Path, change: impl FnOnce(&mut Value)) -> Result<(), String>
     std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     let lock_path = dir.join(LOCK);
     let lock = OpenOptions::new().create(true).write(true).open(&lock_path).map_err(|error| format!("{}: {error}", lock_path.display()))?;
-    lock.lock().map_err(|error| format!("{}: {error}", lock_path.display()))?;
     let path = dir.join(FILE);
+    lock.try_lock().map_err(|error| match error {
+        TryLockError::WouldBlock => format!("{}: another Kelvin is writing it, try again", path.display()),
+        TryLockError::Error(error) => format!("{}: {error}", lock_path.display()),
+    })?;
     let mut settings = match std::fs::read_to_string(&path) {
         Ok(text) if text.trim().is_empty() => json!({}),
         Ok(text) => serde_json::from_str(&text).map_err(|error| format!("{}: not valid JSON; Kelvin left it as it is ({error})", path.display()))?,
@@ -42,7 +45,7 @@ mod tests {
             let dir = dir.clone();
             move || {
                 for round in 0..rounds {
-                    update(&dir, |settings| settings["first"] = json!({ "round": round })).unwrap();
+                    while update(&dir, |settings| settings["first"] = json!({ "round": round })).is_err() {}
                 }
             }
         });
@@ -50,7 +53,7 @@ mod tests {
             let dir = dir.clone();
             move || {
                 for round in 0..rounds {
-                    update(&dir, |settings| settings["second"] = json!({ "round": round })).unwrap();
+                    while update(&dir, |settings| settings["second"] = json!({ "round": round })).is_err() {}
                 }
             }
         });
@@ -59,6 +62,24 @@ mod tests {
         let settings = read(&dir);
         assert_eq!(settings["first"]["round"], json!(rounds - 1), "the first section survived the interleaving");
         assert_eq!(settings["second"]["round"], json!(rounds - 1), "the second section survived the interleaving");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_update_fails_at_once_while_another_holds_the_lock() {
+        let dir = crate::test_ref::scratch("kelvin-json-held");
+        std::fs::create_dir_all(&dir).unwrap();
+        let lock = OpenOptions::new().create(true).write(true).open(dir.join(LOCK)).unwrap();
+        lock.lock().unwrap();
+        let holder = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            drop(lock);
+        });
+        let error = update(&dir, |settings| settings["appearance"] = json!({ "theme": "dark" })).unwrap_err();
+        assert!(error.contains("another Kelvin") && error.contains(FILE), "{error}");
+        holder.join().unwrap();
+        assert!(!dir.join(FILE).exists(), "nothing was written while the lock was held");
+        update(&dir, |settings| settings["appearance"] = json!({ "theme": "dark" })).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
     }
 
