@@ -28,6 +28,6 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 
 - Next: review U0b to U0e as they report and batch them. U1a starts when S5b is in `v02` (U0a is in `int/U-1`).
 - Batch checks include `cargo xtask theme-check`: the U0a batch missed it and the orchestrator fixed a budget count on `v02`.
-- 02:30 on 2026-12-10 the PC dropped for a few minutes. When it is gone: `MAC_SEAT=seat-mac-app ~/kelvin-build/mac-seat <cargo args>` for builds and tests; scene renders wait for the PC.
+- 02:30 on 2026-12-10 the PC dropped for a few minutes. The Mac overflow seats were closed at 03:10 the same night (MacBook out of disk): build only on `seat-app2`.
 - `cargo xtask file-size` failed on `v02` (fixed there by T-C batch 2); it was (keymap.rs, shell/mod.rs, tools/draw.rs, not from this group); reported to the orchestrator with batch 2.
 - The runner runs no seeds yet: U0b and U0c wire theirs into `xtask/src/scenes/run.rs`.
