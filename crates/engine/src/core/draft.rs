@@ -162,6 +162,7 @@ impl Engine {
             return Applied { revision: self.revision, description: label.to_string(), diff: Diff::default(), output: Vec::new() };
         }
         self.drafting = None;
+        self.project_marked_in_draft = false;
         let Draft { pickers, dirty_zones, named, .. } = draft;
         let diff = self.diff(&pickers);
         self.dirty_zones = dirty_zones;
@@ -181,6 +182,7 @@ impl Engine {
 
     fn take_back(&mut self, mut draft: Draft) -> Draft {
         let marked = self.drafting.take().unwrap_or_default();
+        let marked_project = std::mem::take(&mut self.project_marked_in_draft);
         if !draft.pickers.is_empty() {
             draft.pickers = self.put_back(std::mem::take(&mut draft.pickers));
         }
@@ -188,7 +190,7 @@ impl Engine {
             return draft;
         }
         self.modified = draft.modified.iter().chain(&marked).copied().collect();
-        self.project_modified = draft.project_modified;
+        self.project_modified = draft.project_modified || marked_project;
         self.drc_rules_modified = draft.drc_rules_modified;
         self.pending_fill = None;
         self.revision = draft.revision;

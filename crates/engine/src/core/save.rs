@@ -237,7 +237,12 @@ impl Engine {
 
     pub fn mark_text_unsaved(&mut self, kind: TextKind) {
         match kind {
-            TextKind::Project => self.project_modified = true,
+            TextKind::Project => {
+                self.project_modified = true;
+                if self.drafting.is_some() {
+                    self.project_marked_in_draft = true;
+                }
+            }
             TextKind::Local => self.local_settings_moved = true,
         }
     }

@@ -228,6 +228,17 @@ impl State {
                     engine.mark_text_unsaved(*kind);
                 }
             }
+        } else {
+            for (doc, file) in documents {
+                if !written.contains(file) {
+                    self.pending_unsaved.push((Some(*doc), None));
+                }
+            }
+            for (kind, file) in texts {
+                if !written.contains(file) {
+                    self.pending_unsaved.push((None, Some(*kind)));
+                }
+            }
         }
         if written.is_empty() {
             self.mark_the_window_unsaved_or_saved();
@@ -236,6 +247,19 @@ impl State {
         }
         eprintln!("kelvin: save failed: {error}");
         super::confirm::display_save_error(self, &failure_message(&error, written));
+    }
+
+    pub(super) fn apply_pending_unsaved(&mut self) {
+        for (doc, kind) in std::mem::take(&mut self.pending_unsaved) {
+            if let Some(engine) = self.engine.as_mut() {
+                if let Some(doc) = doc {
+                    engine.mark_unsaved(doc);
+                }
+                if let Some(kind) = kind {
+                    engine.mark_text_unsaved(kind);
+                }
+            }
+        }
     }
 
     pub(super) fn take_saved(&mut self) -> bool {
