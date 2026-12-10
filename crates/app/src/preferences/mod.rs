@@ -86,6 +86,8 @@ pub struct Preferences {
     pub appearance_before: appearance::Choice,
     pub appearance: appearance::Choice,
     pub move_keeps_wires: bool,
+    pub habits: crate::shell::habits::Habits,
+    pub habits_before: crate::shell::habits::Habits,
     pub adapters: Vec<String>,
     pub colors_before: (LayerPalette, String, Option<crate::shell::layers_panel::colors::Theme>),
     pub grid_selected: usize,
@@ -378,6 +380,7 @@ impl Preferences {
             Row::Check(_, path) | Row::Flag(_, path, _) => self.number_of(file, path) != 0,
             Row::Inverted(_, path) => self.number_of(file, path) == 0,
             Row::Sketch(_, index) => !self.sketch[*index],
+            Row::Habit(_, key) => self.habits.value(key),
             _ => false,
         }
     }
@@ -483,6 +486,8 @@ impl State {
             appearance_before: self.appearance_choice(),
             appearance: self.appearance_choice(),
             move_keeps_wires: self.ui.move_keeps_wires,
+            habits: self.ui.habits,
+            habits_before: self.ui.habits,
             adapters,
             colors_before: (self.ui.layer_colors, self.ui.user_theme_file.clone(), self.ui.user_theme.clone()),
             grid_selected: 0,
@@ -615,6 +620,10 @@ impl State {
                 preferences.sketch_changed = true;
             }
             Row::KelvinUpdates => preferences.updates = !preferences.updates,
+            Row::Habit(_, key) => {
+                let on = !preferences.flag(item, file);
+                preferences.habits.set_value(*key, on);
+            }
             Row::Flag(_, path, on) => {
                 let now = preferences.number_of(file, path) != 0;
                 preferences.put(file, path, Value::from(if now { 0 } else { *on }));
@@ -758,6 +767,9 @@ impl State {
             if self.ui.move_keeps_wires != preferences.move_keeps_wires && wires::save(&dir, preferences.move_keeps_wires).is_err() {
                 self.toast("Schematic", "The move setting could not be saved to kelvin.json.", false);
             }
+            if preferences.habits != preferences.habits_before {
+                preferences.habits.save(&dir);
+            }
         }
         if hotkeys_written {
             self.keymap = crate::shell::keymap::Keymap::new(self.keymap.preset);
@@ -766,6 +778,8 @@ impl State {
     }
 
     fn apply_preferences(&mut self, preferences: &Preferences) {
+        self.ui.habits = preferences.habits;
+        self.apply_habits();
         self.ui.move_keeps_wires = preferences.move_keeps_wires;
         self.apply_toolbar_preferences(preferences);
         if !preferences.changed_viewer3d.is_empty() {

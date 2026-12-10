@@ -10,18 +10,20 @@ use self::ledger::{Ledger, Stage, State};
 use self::record::{Identity, Machine, Record, SCHEMA};
 use self::rows::{ROWS, Row};
 
-mod child;
+pub(crate) mod child;
 mod compare;
+mod gate;
 mod ledger;
 mod reasons;
 mod record;
-mod rows;
-mod score;
+pub(crate) mod rows;
+pub(crate) mod score;
 mod geometry;
-mod strip;
+pub(crate) mod strip;
 
 const USAGE: &str = "usage: route-bench whole|partial|synthetic [--set small|medium|large|xl|stop|nudge]... [--row NAME] [--board SUBSTRING] [--repeat N] [--timeout SECONDS] [--args JSON] [--cancel-after S] [--discard-after S] [--keep DIR] [--out-dir DIR] [--no-kicad-drc] [--determinism] [--threads N] [--require-release]
        route-bench check|record --stage A|B --from RUN.jsonl [--ledger FILE] [--close]
+       route-bench check-ledger --base REV [--ledger FILE]
        route-bench compare A.jsonl B.jsonl [--board SUBSTRING]";
 
 pub(super) struct Options {
@@ -113,6 +115,27 @@ fn ram_gb() -> Option<u64> {
     Some((bytes + (1 << 29)) >> 30)
 }
 
+fn load_average_1m() -> f64 {
+    if let Ok(text) = fs::read_to_string("/proc/loadavg")
+        && let Some(load) = text.split_whitespace().next().and_then(|first| first.parse::<f64>().ok())
+    {
+        return load;
+    }
+    if cfg!(target_os = "macos")
+        && let Ok(output) = Command::new("sysctl").args(["-n", "vm.loadavg"]).output()
+        && let Some(load) = String::from_utf8_lossy(&output.stdout).split_whitespace().nth(1).and_then(|text| text.parse::<f64>().ok())
+    {
+        return load;
+    }
+    0.0
+}
+
+fn slots_in_use() -> u32 {
+    let Some(home) = env::var_os("HOME").or_else(|| env::var_os("USERPROFILE")) else { return 0 };
+    let count = fs::read_dir(PathBuf::from(home).join("kelvin-build").join("slots")).map_or(0, |entries| entries.count());
+    u32::try_from(count).unwrap_or(u32::MAX)
+}
+
 fn identity(options: &Options) -> Result<Identity, String> {
     let (commit, dirty) = commit_of_tree()?;
     let build = if cfg!(debug_assertions) { "debug" } else { "optimised" };
@@ -125,7 +148,10 @@ fn identity(options: &Options) -> Result<Identity, String> {
         kicad_cli_version = String::from_utf8_lossy(&output.stdout).trim().to_string();
     }
     let machine = Machine { os: env::consts::OS.to_string(), arch: env::consts::ARCH.to_string(), cpus: std::thread::available_parallelism().map_or(0, usize::from), ram_gb: ram_gb() };
-    Ok(Identity { schema: SCHEMA, commit, dirty, build: build.to_string(), machine, kicad_cli_version, ..Identity::default() })
+    let load_average_1m = load_average_1m();
+    let slots_in_use = slots_in_use();
+    let quiet = slots_in_use == 0 && (machine.cpus == 0 || load_average_1m < machine.cpus as f64);
+    Ok(Identity { schema: SCHEMA, commit, dirty, build: build.to_string(), machine, kicad_cli_version, quiet, load_average_1m, slots_in_use, ..Identity::default() })
 }
 
 fn corpus() -> Result<PathBuf, String> {
@@ -292,6 +318,7 @@ fn ledger_command(command: &str, rest: &[&str]) -> Result<bool, String> {
             State::Red => "red",
             State::NotMeasured => "n/a",
             State::NotCalibrated => "uncalibrated",
+            State::Indicative => "indicative",
         };
         if command == "check" {
             println!("{state}\t{}\t{}\t{}{}", verdict.row_id, verdict.measured.map_or_else(|| "-".to_string(), |v| v.to_string()), verdict.target, if verdict.was_green && verdict.state == State::Red { "\tREGRESSED" } else { "" });
@@ -307,8 +334,31 @@ fn ledger_command(command: &str, rest: &[&str]) -> Result<bool, String> {
         return Ok(report.overclaimed.is_empty());
     }
     let count = |state| report.verdicts.iter().filter(|v| v.state == state).count();
-    println!("check: {} green, {} red, {} n/a", count(State::Green), count(State::Red), count(State::NotMeasured));
+    println!("check: {} green, {} red, {} n/a, {} indicative", count(State::Green), count(State::Red), count(State::NotMeasured), count(State::Indicative));
     Ok(!report.fails(close))
+}
+
+fn check_ledger_command(rest: &[&str]) -> Result<bool, String> {
+    let (mut base, mut file) = (None, Path::new(env!("CARGO_MANIFEST_DIR")).join("checks/router-targets.tsv"));
+    let mut iter = rest.iter();
+    while let Some(arg) = iter.next() {
+        match *arg {
+            "--base" => base = iter.next(),
+            "--ledger" => file = PathBuf::from(iter.next().ok_or("--ledger needs a file")?),
+            other => return Err(format!("unknown option {other}")),
+        }
+    }
+    let base_rev = base.ok_or("--base REV is required")?;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().ok_or("the manifest folder has no parent")?.to_string_lossy().into_owned();
+    let spec = format!("{base_rev}:xtask/checks/router-targets.tsv");
+    let base_text = git(&["-C", &root, "show", &spec])?;
+    let current_text = fs::read_to_string(&file).map_err(|e| format!("read {}: {e}", file.display()))?;
+    let (lines, loosened) = gate::check(&base_text, &current_text)?;
+    for line in &lines {
+        println!("{line}");
+    }
+    println!("check-ledger: {} loosening change(s) against {base_rev}", lines.iter().filter(|line| line.starts_with("loosening:")).count());
+    Ok(!loosened)
 }
 
 fn compare_command(rest: &[&str]) -> Result<bool, String> {
@@ -326,6 +376,7 @@ pub fn run(args: &[&str]) -> ExitCode {
         ["child", rest @ ..] => child_run(rest).map(|()| true),
         [command @ ("whole" | "partial" | "synthetic"), rest @ ..] => suite(command, rest),
         [command @ ("check" | "record"), rest @ ..] => ledger_command(command, rest),
+        ["check-ledger", rest @ ..] => check_ledger_command(rest),
         ["compare", rest @ ..] => compare_command(rest),
         _ => Err("unknown command".to_string()),
     };

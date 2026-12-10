@@ -125,7 +125,7 @@ fn lengths(board: &Board, names: Option<&BTreeSet<String>>) -> (f64, usize, BTre
     (total, vias, per_net)
 }
 
-fn open_nets(board: &Board, report: &Value) -> BTreeSet<String> {
+pub(crate) fn open_nets(board: &Board, report: &Value) -> BTreeSet<String> {
     let ids: BTreeSet<&str> = report["unconnected_items"].as_array().into_iter().flatten().flat_map(|item| item["items"].as_array().into_iter().flatten()).filter_map(|item| item["uuid"].as_str()).collect();
     let mut nets = BTreeSet::new();
     for footprint in &board.footprints {
@@ -363,7 +363,7 @@ pub(super) fn finish(run: &Run, mut record: Record, outcome: Result<(), String>)
     Ok(())
 }
 
-pub(super) fn source_of(row: &Row, corpus: &Path) -> PathBuf {
+pub(crate) fn source_of(row: &Row, corpus: &Path) -> PathBuf {
     match row.scope {
         Scope::Synthetic => Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/router").join(row.board),
         _ => corpus.join(row.board),
