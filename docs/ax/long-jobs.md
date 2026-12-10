@@ -9,6 +9,7 @@ This page covers `kelvin mcp`. A server attached to the app (`--attach`) leaves 
 | `wait` | Seconds this call waits for its own run, 1 to 300. | 45 |
 | `limit` | Seconds the run may take, 1 to 900. | 120 |
 | `job` | A job id. The call reports that job and runs nothing. | |
+| `from` | With `job: "r1"`: byte offset into a kept script result. | 0 |
 | `stop` | With `job`: stop it and keep what is checked. | |
 | `discard` | With `job` and `stop`: drop what the router laid. | |
 | `recover` | Write the unsaved work of an earlier session over the files. | |
@@ -27,6 +28,17 @@ next: do {job: "j3", wait: 120} waits; do {job: "j3", stop: true} stops it and k
 ```
 
 The server holds one design on one thread, so until the job ends every other tool call answers `the design is busy with job j3`. `ping`, `tools/list` and notifications are answered as usual.
+
+## Kept script results
+
+A script result cut at 6,000 bytes is kept whole when it is at most 24,000 bytes, as `r1`, `r2` and so on; the last 8 are kept. The reply that cut it says `result_id` and the call that reads it:
+
+```
+result_id: r1
+hint: do {job: "r1", from: 0} reads the full result in pages of at most 6000 bytes
+```
+
+`do {job: "r1", from: n}` answers with at most 6,000 bytes of the result from byte `n`, with `result_bytes` and `next_from` while more remains. The pages joined are the full result. A result over 24,000 bytes is not kept; its reply says to slice it in the script. Opening another design drops the kept results.
 
 `do {job: "j3"}` returns `state: done`, `stopped` or `cancelled` and then the reply of the call. The server keeps the last 8 runs that took more than 3 s, did not end well or went on in the background, 16 KB of each. A quick call has no `job` line.
 

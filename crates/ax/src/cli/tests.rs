@@ -313,8 +313,8 @@ fn a_jobset_of_a_missing_project_is_refused() {
 #[test]
 fn search_finds_the_shell_exports_by_their_words() {
     let docs = shell_docs();
-    assert_eq!(kelvin_engine::ax::search(&docs, "gerber", 1).1[0].name, "kelvin pcb export gerbers");
-    assert_eq!(kelvin_engine::ax::search(&docs, "drill file excellon", 1).1[0].name, "kelvin pcb export drill");
+    assert_eq!(kelvin_engine::ax::search(&docs, "gerber", 1, 0).1[0].name, "kelvin pcb export gerbers");
+    assert_eq!(kelvin_engine::ax::search(&docs, "drill file excellon", 1, 0).1[0].name, "kelvin pcb export drill");
     assert!(docs.iter().all(|doc| doc.via == "shell" && doc.about.contains("--help")));
 }
 
