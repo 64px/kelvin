@@ -7,6 +7,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, Checkbox, TextInput};
 use super::DestinationDialog;
 use crate::shell::State;
 use crate::shell::chrome::caps;
+use crate::shell::path_field::{PathKind, path_field};
 use crate::theme::{Colors, radius, space, text as ty};
 
 const ROW_H: f32 = 28.0;
@@ -37,8 +38,9 @@ pub fn view(s: &State, p: &DestinationDialog, window: [f32; 2]) -> El {
     let title = p.title();
     let head = row().h(48.0).px(20.0).gap(16.0).items_center().child(text(title.clone()).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
     let description = TextInput::new(&p.description).width(None).label("Description").text_style(ty::LABEL).height(ROW_H + 4.0).on_edit(|s: &mut State| &mut form(s).description).build(&p.kit).key("destination-description");
-    let browse = Button::new("Browse…").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press_tx(|s: &mut State, tx| s.destination_browse(tx)).build(&p.kit).key("destination-browse");
-    let path = TextInput::new(&p.path).width(None).label("Destination path").text_style(ty::LABEL).height(ROW_H + 4.0).on_edit(|s: &mut State| &mut form(s).path).build(&p.kit).key("destination-path");
+    let path = TextInput::new(&p.path).width(None).label("Destination path").text_style(ty::LABEL).height(ROW_H + 4.0).on_edit(|s: &mut State| &mut form(s).path).build(&p.kit).key("destination-path").grow(1.0).min_w(0.0);
+    let kind = if p.destination.destination_type == DestinationType::Folder { PathKind::Folder } else { PathKind::Save };
+    let path = path_field(c, "destination", path, &p.path.text, kind, State::destination_browse);
     let archive = (p.destination.destination_type == DestinationType::Archive).then(|| line(c, "Format", text("Zip").font(ty::LABEL).color(c.ink_muted)));
     let relative = p.relative.is_some().then(|| {
         let yes = Button::new("Yes").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.destination_use_relative(true)).build(&p.kit).key("destination-relative-yes");
@@ -61,7 +63,7 @@ pub fn view(s: &State, p: &DestinationDialog, window: [f32; 2]) -> El {
         .child(head)
         .child(line(c, "Description", description))
         .children(archive)
-        .child(line(c, "Destination path", row().gap(8.0).items_center().child(path.grow(1.0).min_w(0.0)).child(browse)))
+        .child(line(c, "Destination path", path))
         .children(relative)
         .child(jobs(p, c))
         .children(error)

@@ -7,7 +7,8 @@ use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
 
 use super::{DESCRIPTION, FORMAT, LibraryTables, NICKNAME, OPTIONS, TableKind, URI, edit_of, filter_of};
 use crate::shell::State;
-use crate::shell::chrome::{caps, group_label};
+use crate::shell::chrome::{Cut, caps, cut, group_label};
+use crate::shell::home::shown;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
 const WIDTH: f32 = 1240.0;
@@ -167,7 +168,7 @@ fn grid(p: &LibraryTables, c: &Colors) -> El {
 
 fn substitutions(p: &LibraryTables, c: &Colors) -> El {
     let rows = p.substitutions.iter().enumerate().map(|(index, (name, value))| {
-        row().key(format!("library-sub-{index}")).h(24.0).px(16.0).gap(16.0).items_center().child(text(name.clone()).font(ty::MONO).color(c.ink).w(260.0).shrink()).child(text(value.clone()).font(ty::MONO).color(c.ink_muted).truncate().grow(1.0).min_w(0.0))
+        row().key(format!("library-sub-{index}")).h(24.0).px(16.0).gap(16.0).items_center().child(text(name.clone()).font(ty::MONO).color(c.ink).w(260.0).shrink()).child(cut(text(shown(std::path::Path::new(&value))).font(ty::MONO).color(c.ink_muted), &value, Cut::Middle).grow(1.0).min_w(0.0))
     });
     col().h(SUBS_H).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(group_label(c, "Available path substitutions")).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(rows))
 }

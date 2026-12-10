@@ -6,14 +6,13 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use kelvin_engine::atomic_file;
 use kelvin_engine::core::args::schema;
 use kelvin_engine::core::{Call, Engine, find_query};
-use rune::{El, Key, TextEdit, col, edit_access, row, text, text_input};
+use rune::{El, FileDialogOptions, Key, TextEdit, Tx, col, edit_access, row, text, text_input};
 use serde_json::{Map, Value};
 
 use super::super::State;
+use super::super::path_field::{PathKind, path_field};
 use super::form::{Export, ExportSpec, Field, Form, Input, JobSpec, Outcome, Pick, Runner, Running, Task, Then, Written};
-use crate::theme::{Colors, radius, text as ty};
-
-const FIELD_H: f32 = 32.0;
+use crate::theme::{Colors, text as ty};
 const OUTPUT_KEY: &str = "arg-output";
 const OUTPUT_STACK: usize = 8 << 20;
 
@@ -580,6 +579,28 @@ fn plain(message: &str) -> String {
     words
 }
 
+fn browse_output(s: &mut State, tx: &mut Tx) {
+    let Some(export) = s.palette.form.as_ref().and_then(|form| form.export.as_ref()) else { return };
+    let current = PathBuf::from(&export.path.text);
+    let (label, extension) = export.spec.files[0];
+    let options = FileDialogOptions {
+        title: "Select output file".into(),
+        directory: current.parent().filter(|parent| parent.is_dir()).map(Path::to_path_buf),
+        file_name: current.file_name().map(|name| name.to_string_lossy().into_owned()),
+        ..FileDialogOptions::default()
+    }
+    .filter(label, &[extension]);
+    tx.save_file(options, |s: &mut State, result, _| {
+        if let Ok(Some(path)) = result {
+            if let Some(export) = s.palette.form.as_mut().and_then(|form| form.export.as_mut()) {
+                export.path.replace_text(&path.to_string_lossy());
+                export.replace = false;
+            }
+            super::form::check(s);
+        }
+    });
+}
+
 pub fn output_field(form: &Form, c: &Colors) -> Option<El> {
     let export = form.export.as_ref()?;
     let (label, about) = match export.spec.job {
@@ -619,18 +640,7 @@ pub fn output_field(form: &Form, c: &Colors) -> Option<El> {
             }
             _ => false,
         });
-    let boxed = row()
-        .key("arg-box-output")
-        .h(FIELD_H)
-        .w_full()
-        .px(crate::theme::step::S2H)
-        .gap(8.0)
-        .items_center()
-        .fill(c.well)
-        .radius(radius::ROW)
-        .border(0.5, c.edge)
-        .focus_within_ring(1.0, -1.0, c.accent)
-        .child(input);
+    let boxed = path_field(c, OUTPUT_KEY, input, &export.path.text, PathKind::Save, browse_output);
     let also = export.spec.files.get(1..).unwrap_or_default();
     let note = if !about.is_empty() {
         about

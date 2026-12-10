@@ -14,6 +14,7 @@ use kelvin_engine::sch::erc::settings::ErcSettings;
 use rune::{FileDialogOptions, PointerEvent, TextEdit, Tx};
 use serde_json::json;
 
+use super::super::home::shown;
 use super::super::keymap::Action;
 use super::super::palette::menu::{Menu, Pick, Row};
 use super::super::{SHEET, State, View};
@@ -483,7 +484,7 @@ impl State {
         std::thread::Builder::new()
             .name("kelvin-report".into())
             .spawn(move || {
-                let written = text().and_then(|text| kelvin_engine::richio::write_text(&path, text.as_bytes()).map_err(|e| format!("Cannot write {}: {e}", path.display())));
+                let written = text().and_then(|text| kelvin_engine::richio::write_text(&path, text.as_bytes()).map_err(|e| format!("Cannot write {}: {e}", shown(&path))));
                 let _ = send.send(written.map(|()| path));
                 if let Some(waker) = waker {
                     waker();
@@ -513,7 +514,7 @@ impl State {
 
     fn report_saved(&mut self, saved: SavedReport) {
         match saved {
-            Ok(path) => self.toast("Report saved", path.display().to_string(), false),
+            Ok(path) => self.toast("Report saved", shown(&path), false),
             Err(message) => self.toast("Report not saved", message, false),
         }
     }

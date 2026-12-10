@@ -4,7 +4,7 @@ use kelvin_plugins::{ParamKind, Runtime, Scope};
 use rune::{Color, Cursor, El, FileDialogOptions, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text, text_input};
 use rune_kit::glyphs;
 
-use super::super::chrome::{self, Weight, surface};
+use super::super::chrome::{self, Cut, Weight, cut, surface};
 use super::super::keymap::Action;
 use super::super::{State, inspector};
 use super::params::{Consent, Field, abilities};
@@ -385,12 +385,12 @@ fn link(key: String, words: String, target: PathBuf, c: &Colors) -> El {
         .role("button")
         .help(target.display().to_string())
         .on_press(move |_: &mut State| files::launch(&target))
-        .child(text(words).font(ty::LABEL).color(c.accent).truncate())
+        .child(cut(text(words.clone()).font(ty::LABEL).color(c.accent), &words, Cut::Tail))
 }
 
 fn written(found: &[PathBuf], c: &Colors) -> Option<El> {
     let folder = found.first()?.parent()?.to_path_buf();
-    let names = found.iter().take(WRITTEN).map(|path| row().child(text(file_name(path)).font(ty::MONO).color(c.ink).truncate()));
+    let names = found.iter().take(WRITTEN).map(|path| { let name = file_name(path); row().child(cut(text(name.clone()).font(ty::MONO).color(c.ink), &name, Cut::Tail)) });
     let more = found.len().saturating_sub(WRITTEN);
     let openable = found.iter().find(|path| path.extension().is_some_and(|extension| extension == "html")).or_else(|| found.iter().find(|path| path.extension().is_some_and(|extension| extension == "png")));
     let open = openable.map(|path| link("plugin-open-file".into(), format!("Open {}", file_name(path)), path.clone(), c));
