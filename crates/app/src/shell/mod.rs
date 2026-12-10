@@ -8,6 +8,7 @@ pub mod job_specs;
 pub mod scene_dir;
 mod netlist;
 mod selection_prune;
+mod zoom_keys;
 mod fab_board;
 mod export_3d;
 mod export_studio;
@@ -771,7 +772,7 @@ impl State {
         gerbview.board_colors = gerbview::board_colors(false, LayerPalette::Kelvin, theme.c.appearance);
         State {
             theme,
-            keymap: Keymap::new(Preset::Kelvin),
+            keymap: Keymap::at_start(keymap::session_settings_dir().as_deref()),
             ui: Ui {
                 view: View::Board,
                 panels: true,
@@ -2387,19 +2388,7 @@ impl State {
             Action::ZoomRedraw => self.refresh(if self.ui.view == View::Board { BoardChange::Whole } else { BoardChange::None }),
             Action::ZoomFitObjects => self.zoom_to_objects(!self.ui.by_key),
             Action::ZoomSelection => self.zoom_to_selection(!self.ui.by_key),
-            Action::ZoomIn | Action::ZoomOut | Action::V3dZoomInCenter | Action::V3dZoomOutCenter => {
-                let at_pointer = matches!(a, Action::ZoomIn | Action::ZoomOut);
-                let factor = self.zoom_step_factor(matches!(a, Action::ZoomIn | Action::V3dZoomInCenter));
-                let pointer = if at_pointer { self.ui.pointer.map(|point| [f64::from(point[0]), f64::from(point[1])]) } else { None };
-                let canvas = &mut self.canvases[view];
-                let inside = pointer.filter(|point| point[0] >= 0.0 && point[1] >= 0.0 && point[0] <= canvas.viewport()[0] && point[1] <= canvas.viewport()[1]);
-                let target = canvas.zoom_target(inside, factor, self.ui.common.input_center_on_zoom);
-                if self.ui.by_key { canvas.jump_to(target) } else { canvas.fly_to(target, motion::MODERATE) }
-                if at_pointer && self.ui.common.input_center_on_zoom {
-                    let [width, height] = self.canvases[view].viewport();
-                    self.warp_pointer([width as f32 / 2.0, height as f32 / 2.0]);
-                }
-            }
+            Action::ZoomIn | Action::ZoomOut | Action::V3dZoomInCenter | Action::V3dZoomOutCenter => self.zoom_by_step(a),
             Action::ToggleUnits => {
                 self.doc.cursor.units = if self.doc.cursor.units == Units::Mm { self.imperial_unit } else { Units::Mm };
             }
@@ -2610,7 +2599,7 @@ impl State {
             Action::VersionControl | Action::LocalHistory | Action::RestoreLocalHistory => self.vcs_toggle(crate::vcs::Section::Changes),
             Action::SwitchKeymap => {
                 let preset = if self.keymap.preset == Preset::Kelvin { Preset::KiCad } else { Preset::Kelvin };
-                self.keymap = Keymap::new(preset);
+                self.use_keymap(preset);
                 self.toast("Keymap", format!("{}. Every tooltip and hint follows it.", preset.name()), false);
             }
             Action::RunDrc => self.run_drc(),

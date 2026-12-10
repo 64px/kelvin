@@ -78,21 +78,29 @@ fn grow(size: u64) {
 }
 
 #[derive(Clone, Copy, Default)]
-struct AllocMark {
+pub(crate) struct AllocMark {
     total: u64,
     calls: u64,
 }
 
-fn alloc_mark() -> AllocMark {
+pub(crate) fn counting(on: bool) {
+    ON.store(on, Ordering::Relaxed);
+}
+
+pub(crate) fn peak_bytes() -> u64 {
+    PEAK.load(Ordering::Relaxed)
+}
+
+pub(crate) fn alloc_mark() -> AllocMark {
     AllocMark { total: TOTAL.load(Ordering::Relaxed), calls: CALLS.load(Ordering::Relaxed) }
 }
 
-fn alloc_since(mark: AllocMark) -> Value {
+pub(crate) fn alloc_since(mark: AllocMark) -> Value {
     let now = alloc_mark();
     json!({ "bytes": now.total - mark.total, "calls": now.calls - mark.calls })
 }
 
-fn peak_reset() {
+pub(crate) fn peak_reset() {
     PEAK.store(LIVE.load(Ordering::Relaxed), Ordering::Relaxed);
 }
 
@@ -116,7 +124,7 @@ const PARTIAL: [&str; 11] = [
     "cm5_minima/CM5_MINIMA_3.kicad_pcb",
 ];
 const OPENAIR: [&str; 1] = ["openair-max/One-Air-Max.kicad_pcb"];
-const DDR4_NETS: [&str; 9] = ["/DDR4-PS.DQ0", "/DDR4-PS.DQ1", "/DDR4-PS.DQ2", "/DDR4-PS.DQ3", "/DDR4-PS.DQ4", "/DDR4-PS.DQ5", "/DDR4-PS.DQ6", "/DDR4-PS.DQ7", "/DDR4-PS.DM0"];
+pub(crate) const DDR4_NETS: [&str; 9] = ["/DDR4-PS.DQ0", "/DDR4-PS.DQ1", "/DDR4-PS.DQ2", "/DDR4-PS.DQ3", "/DDR4-PS.DQ4", "/DDR4-PS.DQ5", "/DDR4-PS.DQ6", "/DDR4-PS.DQ7", "/DDR4-PS.DM0"];
 
 fn boards_of(set: &str) -> Vec<(&'static str, &'static str)> {
     let list: Vec<(&str, &str)> = [("small", SMALL.as_slice()), ("medium", MEDIUM.as_slice()), ("jetson", JETSON.as_slice()), ("pairs", PAIRS.as_slice()), ("ddr4", DDR4.as_slice()), ("partial", PARTIAL.as_slice()), ("openair", OPENAIR.as_slice())]
@@ -189,11 +197,11 @@ fn fnv(name: &str, seed: u64) -> u64 {
     hash
 }
 
-fn track_net(track: &BoardTrack) -> i32 {
+pub(crate) fn track_net(track: &BoardTrack) -> i32 {
     track.net()
 }
 
-fn track_length(track: &BoardTrack) -> f64 {
+pub(crate) fn track_length(track: &BoardTrack) -> f64 {
     match track {
         BoardTrack::Track(t) => match t.mid {
             Some(mid) => ShapeArc::new(t.start, mid, t.end, t.width).length(),
@@ -254,7 +262,7 @@ fn existing_changed(before: &Existing, after: &Existing, nets: &BTreeSet<i32>) -
     changed + strangers + regrouped
 }
 
-fn result_hash(board: &Board) -> String {
+pub(crate) fn result_hash(board: &Board) -> String {
     let mut lines: Vec<String> = board.tracks.iter().map(track_line).collect();
     lines.sort();
     let mut hash = 0xcbf2_9ce4_8422_2325u64;
@@ -328,7 +336,7 @@ fn edges_of(engine: &Engine, nets: &BTreeSet<i32>) -> Vec<Edge> {
         .collect()
 }
 
-fn percentile(sorted: &[f64], p: f64) -> f64 {
+pub(crate) fn percentile(sorted: &[f64], p: f64) -> f64 {
     if sorted.is_empty() {
         return 0.0;
     }
@@ -558,13 +566,17 @@ fn run_board(options: &Options, set: &str, name: &str, root: &Path, scratch: &Pa
     }))
 }
 
-fn kicad_drc(board: &Path, report: &Path) -> Result<BTreeMap<String, usize>, String> {
+pub(crate) fn kicad_drc_report(board: &Path, report: &Path, limit: std::time::Duration) -> Result<Value, String> {
     let mut command = crate::kicad_cli::command();
     command.args(["pcb", "drc", "--format", "json", "--severity-all", "--refill-zones", "--output"]).arg(report).arg(board);
     command.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    crate::oracle_run::run_oracle(&mut command, std::time::Duration::from_secs(900), &[0]).and_then(|()| crate::oracle_run::json_output(report))?;
+    crate::oracle_run::run_oracle(&mut command, limit, &[0]).and_then(|()| crate::oracle_run::json_output(report))?;
     let text = fs::read_to_string(report).map_err(|e| e.to_string())?;
-    let found: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    serde_json::from_str(&text).map_err(|e| e.to_string())
+}
+
+fn kicad_drc(board: &Path, report: &Path) -> Result<BTreeMap<String, usize>, String> {
+    let found = kicad_drc_report(board, report, std::time::Duration::from_secs(900))?;
     let mut counts = BTreeMap::new();
     for list in ["violations", "unconnected_items"] {
         for item in found[list].as_array().into_iter().flatten() {
@@ -646,6 +658,9 @@ fn step_record(engine: &mut Engine, edges: &[Edge], mode: &str) -> Result<Value,
 }
 
 pub fn run(args: &[&str]) -> ExitCode {
+    if matches!(args.first(), Some(&("whole" | "partial" | "synthetic" | "check" | "record" | "compare" | "child"))) {
+        return crate::router_bench::run(args);
+    }
     let options = match parse(args) {
         Ok(options) => options,
         Err(message) => {

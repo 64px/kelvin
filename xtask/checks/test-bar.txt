@@ -158,7 +158,6 @@ crates/engine/src/project/manager_tests.rs::archiving_keeps_the_partial_archive_
 crates/engine/src/project/manager_tests.rs::every_stock_template_creates_a_project_by_kicads_rules	the test prints what it measures; seeded 2026-12-09
 crates/engine/src/project/pcm_tests.rs::archive_entry_names_split_as_wx_filename_does	the test spells a drive-letter corpus path; seeded 2026-12-09
 crates/engine/src/project/start_wizard_tests.rs::migrate_built_in_libraries_cases	the test spells a drive-letter corpus path; seeded 2026-12-09
-crates/engine/src/project/start_wizard_tests.rs::the_settings_page_imports_a_previous_version_or_writes_the_defaults	the test spells a drive-letter corpus path; seeded 2026-12-09
 crates/engine/src/remote_provider/stand_in_tests.rs::interactive_sign_in_against_a_real_provider	the test prints what it measures; seeded 2026-12-09
 crates/engine/src/sch/bom_plugins.rs::an_xsl_generator_runs_xsltproc_and_a_missing_script_says_so	the test spells a drive-letter corpus path; seeded 2026-12-09
 crates/engine/src/sch/bom_plugins.rs::the_command_line_expands_the_four_symbols_and_the_command_runs	the test spells a drive-letter corpus path; seeded 2026-12-09

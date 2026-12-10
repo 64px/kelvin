@@ -54,6 +54,8 @@ Every message says what happened, to which item, and what to do next, in the use
 
 ## Wave 4: tools answer at once (done: PG, merged 2026-12-01; open: via ring one frame late, tool started from the strip has no pointer, both in PK)
 
+Partials carried over: via ring one frame late; tool started from the strip has no pointer (both in PK).
+
 | Item | Source |
 | --- | --- |
 | A tool that starts shows it at the pointer in the same frame: the wire's first point, the symbol or footprint that is being placed, the via that will be placed | F7, F25, F6 |
@@ -66,6 +68,8 @@ Every message says what happened, to which item, and what to do next, in the use
 | Frequent commands of the schematic (annotate, ERC, assign footprints) have a visible control | F22 |
 
 ## Wave 5: find things (done: PD, merged 2026-12-01; dialogs that do not block: partial)
+
+Partials carried over: dialogs that do not block: partial; arrow-key stepping in the Checks list (the view still glides there; that path has no key flag).
 
 | Item | Source |
 | --- | --- |
@@ -80,6 +84,8 @@ Every message says what happened, to which item, and what to do next, in the use
 
 ## Wave 6: feel (done: PH, PL, PK, merged 2026-12-02; open: via ring one frame late, hover cost 1 to 3 ms)
 
+Partials carried over: via ring one frame late; hover cost 1 to 3 ms.
+
 The user's direction of 2026-12-01: extreme polish of interaction, with motion in the right amount. Every state of every control and every canvas interaction is judged frame by frame.
 
 | Item | Source |
@@ -92,7 +98,6 @@ The user's direction of 2026-12-01: extreme polish of interaction, with motion i
 
 ## For the user to decide (not polish; product features)
 
-- A light theme. The app has only the dark one today (`--theme light` gives the same pixels).
 - One library entry for a part with symbol, footprint, 3D model and part number; adding a part by its part number (pains 1, 2, 10).
 - Schematic wires that stay attached when a symbol moves (pain 3). KiCad's behaviour is the port's behaviour today.
 - Several projects open at once; a read-only review mode; panelization (pains 20, 23, 24).

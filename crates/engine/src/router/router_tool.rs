@@ -265,6 +265,16 @@ impl RouterTool {
         })
     }
 
+    #[cfg(test)]
+    pub(crate) fn clearance_between(&mut self, a: Kiid, b: Kiid) -> Option<i32> {
+        self.with(|_, router, _| {
+            let world = router.get_world();
+            let item = |uuid: Kiid| world.find_items_by_uuid(super::pns_node::World::ROOT, uuid).into_iter().next().map(|id| world.item(id));
+            let (Some(a), Some(b)) = (item(a), item(b)) else { return None };
+            Some(world.get_clearance(a, b, false))
+        })
+    }
+
     pub fn segment_free(&mut self, from: V2, to: V2, layer: PcbLayerId, net: NetHandle, width: i32) -> bool {
         self.with(|iface, router, _| {
             let mut segment = Segment::new(Seg::new(from, to), net);

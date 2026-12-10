@@ -16,7 +16,10 @@ fn select_first_rule(s: &mut State, panel: Option<ConstraintName>) -> bool {
 
 fn new_rule(s: &mut State, panel: ConstraintName) {
     s.open_rule_editor();
-    let Some(node) = s.rule_editor.as_ref().and_then(|e| e.tree.node_of(panel)) else { return };
+    let Some(node) = s.rule_editor.as_ref().and_then(|e| e.tree.node_of(panel)) else {
+        eprintln!("kelvin: scene set-up rule-editor: the panel node is missing");
+        return;
+    };
     s.select_rule_target(Some(Target::Node(node)));
     s.add_rule();
 }
@@ -42,7 +45,10 @@ pub fn syntax_help(s: &mut State) {
 
 pub fn group(s: &mut State) {
     s.open_rule_editor();
-    let Some(node) = s.rule_editor.as_ref().and_then(|e| e.tree.node_of(ConstraintName::MinimumClearance)) else { return };
+    let Some(node) = s.rule_editor.as_ref().and_then(|e| e.tree.node_of(ConstraintName::MinimumClearance)) else {
+        eprintln!("kelvin: scene set-up rule-editor-group: the MinimumClearance node is missing");
+        return;
+    };
     s.select_rule_target(Some(Target::Node(node)));
 }
 

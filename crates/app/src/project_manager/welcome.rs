@@ -119,7 +119,7 @@ fn demos() -> Vec<PathBuf> {
 }
 
 fn demo_in(folder: &Path, name: &str) -> Option<PathBuf> {
-    std::fs::read_dir(folder.join(name)).ok()?.flatten().map(|entry| entry.path()).find(|path| path.extension().is_some_and(|e| e == "kicad_pro") && path.with_extension("kicad_pcb").is_file())
+    std::fs::read_dir(folder.join(name)).ok()?.flatten().map(|entry| entry.path()).find(|path| kelvin_engine::vcs::is_project_file(path) && path.with_extension("kicad_pcb").is_file())
 }
 
 pub fn demo_project(name: &str) -> Option<PathBuf> {

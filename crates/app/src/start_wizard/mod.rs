@@ -15,10 +15,11 @@ mod tests;
 
 use std::path::{Path, PathBuf};
 
+use kelvin_engine::project::carry_over::{Part, Parts, bring_over};
 use kelvin_engine::project::env_vars::Environment;
 use kelvin_engine::project::library_table::LibraryTableType;
 use kelvin_engine::project::start_wizard::{
-    LibrariesMode, SourceContents, apply_library_defaults, apply_settings_defaults, finish_libraries, finish_settings, installed_kicad, invalid_global_tables, is_kicad_source,
+    LibrariesMode, SourceContents, apply_library_defaults, apply_settings_defaults, finish_libraries, installed_kicad, invalid_global_tables, is_kicad_source,
     previous_version_paths, settings_need_user_input, source_contents, source_name, stock_tables_missing,
 };
 use kelvin_engine::project::user_settings_dir;
@@ -28,7 +29,7 @@ use rune_kit::Kit;
 
 use crate::dialogs::session_only;
 use crate::shell::State;
-use crate::shell::keymap::Action;
+use crate::shell::keymap::{Action, Preset};
 use crate::theme::kit;
 
 pub use agents::Agents;
@@ -58,7 +59,6 @@ pub struct StartWizard {
     pub import_settings: bool,
     pub path: TextEdit,
     chosen_libraries: Option<LibrariesMode>,
-    pub migrate_built_in: bool,
     pub missing: Vec<LibraryTableType>,
     pub asking_cancel: bool,
     pub agents: Agents,
@@ -89,7 +89,6 @@ impl StartWizard {
             needs_settings,
             import_settings,
             chosen_libraries: None,
-            migrate_built_in: true,
             missing,
             asking_cancel: false,
             agents: Agents::default(),
@@ -148,16 +147,26 @@ impl StartWizard {
         stock_tables_missing(&self.environment, &self.missing)
     }
 
-    fn finish_all(&self) -> Vec<String> {
-        if self.needs_settings {
-            let import_from = self.import_settings.then(|| PathBuf::from(self.path.text.trim()));
-            finish_settings(&self.dir, import_from.as_deref());
+    fn finish_all(&self) -> (Vec<String>, bool) {
+        let mode = self.libraries_mode();
+        let mut failures = Vec::new();
+        if mode == LibrariesMode::CreateBlank && !self.missing.is_empty() {
+            failures = finish_libraries(&self.dir, &self.environment, mode);
         }
-        if !self.missing.is_empty() {
-            let mode = self.libraries_mode();
-            return finish_libraries(&self.dir, &self.environment, mode, self.migrate_built_in && mode == LibrariesMode::Import);
+        let mut keys_came = false;
+        if self.needs_settings && self.import_settings {
+            let libraries = mode == LibrariesMode::Import && !self.missing.is_empty();
+            let report = bring_over(&self.dir, Path::new(self.path.text.trim()), Parts { settings: true, keys: true, colours: true, libraries });
+            keys_came = !report.failed.iter().any(|failed| failed.part == Part::Keys);
+            failures.extend(report.failed.into_iter().map(|failed| format!("{}: {}", failed.path.display(), failed.error)));
+            failures.extend(report.library_failures);
+        } else if self.needs_settings {
+            apply_settings_defaults(&self.dir);
         }
-        Vec::new()
+        if !self.missing.is_empty() && mode == LibrariesMode::UseDefaults {
+            failures.extend(finish_libraries(&self.dir, &self.environment, mode));
+        }
+        (failures, keys_came)
     }
 
     fn apply_defaults(&self) -> Vec<String> {
@@ -229,9 +238,12 @@ impl State {
         if !open.can_go_on() || !open.last() {
             return;
         }
-        let failures = open.finish_all();
+        let (failures, keys_came) = open.finish_all();
         self.close_start_wizard();
-        self.warn_of_library_tables(&failures);
+        if keys_came {
+            self.use_keymap(Preset::KiCad);
+        }
+        self.warn_of_incomplete_setup(&failures);
     }
 
     pub fn start_wizard_open_project(&mut self, project: &Path) {
@@ -259,12 +271,12 @@ impl State {
     pub fn start_wizard_cancel(&mut self) {
         let failures = wizard(self).apply_defaults();
         self.close_start_wizard();
-        self.warn_of_library_tables(&failures);
+        self.warn_of_incomplete_setup(&failures);
     }
 
-    fn warn_of_library_tables(&mut self, failures: &[String]) {
+    fn warn_of_incomplete_setup(&mut self, failures: &[String]) {
         if !failures.is_empty() {
-            self.toast("Library tables not written", failures.join("\n"), false);
+            self.toast("Some files were not written", failures.join("\n"), false);
         }
     }
 
@@ -304,11 +316,6 @@ impl State {
 
     pub fn start_wizard_libraries(&mut self, mode: LibrariesMode) {
         wizard(self).chosen_libraries = Some(mode);
-    }
-
-    pub fn start_wizard_toggle_migrate(&mut self) {
-        let open = wizard(self);
-        open.migrate_built_in = !open.migrate_built_in;
     }
 }
 

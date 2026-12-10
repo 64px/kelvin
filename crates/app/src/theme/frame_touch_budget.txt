@@ -140,6 +140,7 @@ shell/first_picture.rs	file	5
 shell/first_picture.rs	wait	1
 shell/gap_list.rs	file	1
 shell/import.rs	file	2
+shell/import_board.rs	file	1
 shell/import_board.rs	whole design	1
 shell/import_sheet.rs	file	2
 shell/import_sheet.rs	whole design	1

@@ -136,6 +136,10 @@ impl<'b> PcbnewRuleResolver<'b> {
         parent.and_then(|p| self.item_of(p.uuid))
     }
 
+    fn rules_id(&self, parent: Option<BoardItemRef>) -> Option<BoardId> {
+        parent.and_then(|p| self.item_of(p.uuid).or_else(|| self.rules.appended_track(p.uuid).map(BoardId::Track)))
+    }
+
     pub fn item_of(&self, uuid: Kiid) -> Option<BoardId> {
         self.items.get(&uuid).copied()
     }
@@ -162,7 +166,10 @@ impl<'b> PcbnewRuleResolver<'b> {
             None => true,
             Some(parent) => match self.board_id(Some(parent)) {
                 Some(id) => is_on_copper_layer(self.board, id),
-                None => PcbLayerId(parent.layer).is_copper(),
+                None => match self.rules.appended_track(parent.uuid) {
+                    Some(index) => self.rules.with(|expr| is_on_copper_layer(expr.board, BoardId::Track(index))),
+                    None => PcbLayerId(parent.layer).is_copper(),
+                },
             },
         }
     }
@@ -390,7 +397,7 @@ impl RuleResolver for PcbnewRuleResolver<'_> {
     }
 
     fn is_net_tie_exclusion(&self, item: ItemRef<'_>, collision_pos: V2, colliding_item: ItemRef<'_>) -> bool {
-        let colliding = self.board_id(colliding_item.board_item()).expect("a colliding net-tie item has a board item");
+        let colliding = self.rules_id(colliding_item.board_item()).expect("a colliding net-tie item has a board item");
         let colliding_fp = colliding.parent_footprint();
         let item_fp = self.board_id(item.board_item()).and_then(BoardId::parent_footprint);
 
@@ -405,7 +412,14 @@ impl RuleResolver for PcbnewRuleResolver<'_> {
     }
 
     fn is_drilled_hole(&self, item: ItemRef<'_>) -> bool {
-        is_hole(Some(item)) && self.hole_parent(item).is_some_and(|p| has_drilled_hole(self.board, p))
+        if !is_hole(Some(item)) {
+            return false;
+        }
+        if let Some(parent) = self.hole_parent(item) {
+            return has_drilled_hole(self.board, parent);
+        }
+        let parent = item.parent().or_else(|| item.parent_pad_via().and_then(|pv| pv.parent()));
+        parent.and_then(|p| self.rules.appended_track(p.uuid)).is_some_and(|index| self.rules.with(|expr| has_drilled_hole(expr.board, BoardId::Track(index))))
     }
 
     fn is_non_plated_slot(&self, item: ItemRef<'_>) -> bool {
@@ -450,8 +464,8 @@ impl RuleResolver for PcbnewRuleResolver<'_> {
         constraint: &mut Constraint,
     ) -> bool {
         let host = host_type(ty);
-        let mut parent_a = self.board_id(item_a.and_then(|a| a.board_item())).map(RuleItem::Board);
-        let mut parent_b = self.board_id(item_b.and_then(|b| b.board_item())).map(RuleItem::Board);
+        let mut parent_a = self.rules_id(item_a.and_then(|a| a.board_item())).map(RuleItem::Board);
+        let mut parent_b = self.rules_id(item_b.and_then(|b| b.board_item())).map(RuleItem::Board);
         let board_layer = self.board_layer(layer);
 
         let is_multi_segment_line = |item: Option<ItemRef<'_>>, parent: Option<RuleItem>| {

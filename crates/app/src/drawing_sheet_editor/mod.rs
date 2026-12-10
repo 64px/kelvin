@@ -404,6 +404,7 @@ fn save(s: &mut State) {
 
 pub fn scene(s: &mut State, name: &str) {
     if s.ds.is_none() {
+        eprintln!("kelvin: scene set-up drawing-sheet {name}: no drawing sheet editor is open");
         return;
     }
     let first = |s: &State, kind: &str| s.ds.as_ref().and_then(|ed| ed.tree.iter().find(|r| r.kind == kind).and_then(|r| r.index));
