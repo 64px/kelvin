@@ -113,6 +113,7 @@ pub struct Autosave {
     reported: bool,
     unmarked: Option<JoinHandle<Stored>>,
     files_at_open: Arc<[String]>,
+    pub(crate) copied_at: Option<SystemTime>,
     settings: Option<Loaded>,
     reading: Option<Receiver<Loaded>>,
     read_at: f64,
@@ -183,6 +184,7 @@ impl Autosave {
         self.reading = None;
         self.done_at_revision = None;
         self.due = None;
+        self.copied_at = None;
     }
 
     pub fn writer(&mut self) -> &mut Worker {
@@ -496,6 +498,7 @@ impl State {
                 let config = self.autosave.config();
                 self.autosave.writing = Some(self.autosave.history().queue(move || write(snapshot, &config, baseline, &files_at_open)));
                 self.autosave.writing_for_tick = true;
+                self.autosave.copied_at = Some(SystemTime::now());
                 false
             }
             Some(_) => false,

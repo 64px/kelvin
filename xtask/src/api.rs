@@ -178,11 +178,18 @@ pub fn compare(filter: Option<&str>) -> ExitCode {
     let shared: Arc<Mutex<Option<ApiServer>>> = Arc::new(Mutex::new(None));
     let server = RequestServer::bind(&socket).unwrap_or_else(|e| panic!("{}: {e}", socket.display()));
     let served = Arc::clone(&shared);
+    let closed = Arc::clone(&shared);
     std::thread::spawn(move || {
-        server.run(Box::new(move |request| {
+        let callback = move |connection: u64, request: &[u8]| {
             let mut guard = served.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            guard.as_mut().map_or_else(Vec::new, |api| api.handle(request))
-        }))
+            guard.as_mut().map_or_else(Vec::new, |api| api.handle(connection, request))
+        };
+        let closed = move |connection| {
+            if let Some(api) = closed.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).as_mut() {
+                api.connection_closed(connection);
+            }
+        };
+        server.run(Box::new(callback), Box::new(closed))
     });
     let mut client = RequestClient::dial(&socket).unwrap_or_else(|e| panic!("{}: {e}", socket.display()));
     client.recv_max_size = 0;
@@ -304,23 +311,17 @@ fn round_trip_board(tally: &mut Tally, name: &str, board: &Board) {
         match track {
             BoardTrack::Track(track) if track.mid.is_some() => {
                 let first = pack_any(&pack_arc(&ctx, track));
-                let second = unpack_any::<bt::Arc>(&first).map(|msg| {
-                    let arc = unpack_arc(&msg, &mut Nets(&mut nets));
-                    (pack_any(&pack_arc(&ctx, &arc)), difference(&arc, track))
-                });
+                let second = unpack_any::<bt::Arc>(&first).and_then(|msg| unpack_arc(&msg, &mut Nets(&mut nets)).ok()).map(|arc| (pack_any(&pack_arc(&ctx, &arc)), difference(&arc, track)));
                 tally.round_trip(name, "arc", first, second);
             }
             BoardTrack::Track(track) => {
                 let first = pack_any(&pack_track(&ctx, track));
-                let second = unpack_any::<bt::Track>(&first).map(|msg| {
-                    let new = unpack_track(&msg, &mut Nets(&mut nets));
-                    (pack_any(&pack_track(&ctx, &new)), difference(&new, track))
-                });
+                let second = unpack_any::<bt::Track>(&first).and_then(|msg| unpack_track(&msg, &mut Nets(&mut nets)).ok()).map(|new| (pack_any(&pack_track(&ctx, &new)), difference(&new, track)));
                 tally.round_trip(name, "track", first, second);
             }
             BoardTrack::Via(via) => {
                 let first = pack_any(&pack_via(&ctx, via));
-                let second = unpack_any::<bt::Via>(&first).and_then(|msg| unpack_via(&msg, Via::new(), &mut Nets(&mut nets))).map(|new| (pack_any(&pack_via(&ctx, &new)), difference(&new, via)));
+                let second = unpack_any::<bt::Via>(&first).and_then(|msg| unpack_via(&msg, Via::new(), &mut Nets(&mut nets)).ok().flatten()).map(|new| (pack_any(&pack_via(&ctx, &new)), difference(&new, via)));
                 tally.round_trip(name, "via", first, second);
             }
         }
@@ -329,13 +330,13 @@ fn round_trip_board(tally: &mut Tally, name: &str, board: &Board) {
     for (footprint, kept) in board.footprints.iter().zip(&kept.footprints) {
         let kept = footprint_without_render_caches(kept);
         let second = unpack_any::<bt::FootprintInstance>(&pack_any(&pack_footprint(&ctx, footprint)))
-            .and_then(|msg| unpack_footprint(&msg, board.copper_layer_count, &mut Nets(&mut nets)))
+            .and_then(|msg| unpack_footprint(&msg, board.copper_layer_count, &mut Nets(&mut nets)).ok().flatten())
             .map(|new| (pack_any(&pack_footprint(&ctx, &new)), difference(&new, &kept)));
         tally.round_trip(name, "footprint", pack_any(&pack_footprint(&ctx, &kept)), second);
     }
     for (zone, kept) in board.zones.iter().zip(&kept.zones) {
         let second = unpack_any::<bt::Zone>(&pack_any(&pack_zone(&ctx, zone, None)))
-            .and_then(|msg| unpack_zone(&msg, false, &mut Nets(&mut nets)))
+            .and_then(|msg| unpack_zone(&msg, false, &mut Nets(&mut nets)).ok().flatten())
             .map(|new| (pack_any(&pack_zone(&ctx, &new, None)), difference(&new, kept)));
         tally.round_trip(name, "zone", pack_any(&pack_zone(&ctx, kept, None)), second);
     }
@@ -353,7 +354,7 @@ fn round_trip_board(tally: &mut Tally, name: &str, board: &Board) {
             _ => "dimension",
         };
         let kept = without_render_caches(kept);
-        let second = unpack_drawing(&pack_drawing(&ctx, drawing, None), None, &mut Nets(&mut nets)).map(|new| (pack_drawing(&ctx, &new, None), difference(&new, &kept)));
+        let second = unpack_drawing(&pack_drawing(&ctx, drawing, None), None, &mut Nets(&mut nets)).ok().flatten().map(|new| (pack_drawing(&ctx, &new, None), difference(&new, &kept)));
         tally.round_trip(name, kind, pack_drawing(&ctx, &kept, None), second);
     }
 }

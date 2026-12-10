@@ -368,7 +368,7 @@ impl PcbHandler {
             bc::BoardOriginType::BotDrill => "drill",
             bc::BoardOriginType::BotUnknown => return Err(bad_request("Unexpected origin type")),
         };
-        let origin = unpack_vector2(request.origin.as_ref());
+        let origin = unpack_vector2(request.origin.as_ref(), "origin")?;
         let args = serde_json::json!({ "type": kind, "point": [origin.x, origin.y] });
         engine.apply_batch(&[Call { command: "board.set_origin".to_string(), args }]).map(|_| ()).map_err(|error| bad_request(error.to_string()))
     }

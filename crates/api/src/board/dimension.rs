@@ -96,12 +96,12 @@ pub fn new_dimension(msg: &bt::Dimension) -> Option<Dimension> {
     Some(Dimension::new(kind))
 }
 
-pub fn unpack_dimension(msg: &bt::Dimension, mut dimension: Dimension) -> Option<Dimension> {
+pub fn unpack_dimension(msg: &bt::Dimension, mut dimension: Dimension) -> Result<Option<Dimension>, UnpackError> {
     use bt::dimension::DimensionStyle;
     dimension.text.layer = layer_from_proto(msg.layer);
-    dimension.text.uuid = unpack_kiid(msg.id.as_ref());
+    dimension.text.uuid = new_kiid_if_missing(msg.id.as_ref())?;
     dimension.text.locked = is_locked(msg.locked);
-    unpack_text(&mut dimension.text.base, &msg.text.clone().unwrap_or_default());
+    unpack_text(&mut dimension.text.base, &msg.text.clone().unwrap_or_default())?;
     dimension.override_text = msg.override_text_enabled.then(|| msg.override_text.clone());
     dimension.prefix = msg.prefix.clone();
     dimension.suffix = msg.suffix.clone();
@@ -111,42 +111,43 @@ pub fn unpack_dimension(msg: &bt::Dimension, mut dimension: Dimension) -> Option
         if msg.arrow_direction() == bt::DimensionArrowDirection::DadInward { ArrowDirection::Inward } else { ArrowDirection::Outward };
     dimension.precision = shifted_from_proto(msg.precision, PRECISION_V_VV);
     dimension.suppress_zeroes = msg.suppress_trailing_zeroes;
-    dimension.line_thickness = unpack_distance(msg.line_thickness.as_ref());
-    dimension.arrow_length = unpack_distance(msg.arrow_length.as_ref());
-    dimension.extension_offset = unpack_distance(msg.extension_offset.as_ref());
+    dimension.line_thickness = unpack_distance(msg.line_thickness.as_ref(), "line_thickness")?;
+    dimension.arrow_length = unpack_distance(msg.arrow_length.as_ref(), "arrow_length")?;
+    dimension.extension_offset = unpack_distance(msg.extension_offset.as_ref(), "extension_offset")?;
     dimension.text_position = shifted_from_proto(msg.text_position, TEXT_POSITION_OUTSIDE);
     dimension.keep_text_aligned = msg.keep_text_aligned;
     dimension.update();
-    match (&mut dimension.kind, msg.dimension_style.as_ref()?) {
+    let Some(style) = msg.dimension_style.as_ref() else { return Ok(None) };
+    match (&mut dimension.kind, style) {
         (DimensionKind::Aligned { height, extension_height }, DimensionStyle::Aligned(aligned)) => {
-            dimension.start = unpack_vector2(aligned.start.as_ref());
-            dimension.end = unpack_vector2(aligned.end.as_ref());
-            *height = unpack_distance(aligned.height.as_ref());
-            *extension_height = unpack_distance(aligned.extension_height.as_ref());
+            dimension.start = unpack_vector2(aligned.start.as_ref(), "start")?;
+            dimension.end = unpack_vector2(aligned.end.as_ref(), "end")?;
+            *height = unpack_distance(aligned.height.as_ref(), "height")?;
+            *extension_height = unpack_distance(aligned.extension_height.as_ref(), "extension_height")?;
         }
         (DimensionKind::Orthogonal { height, extension_height, vertical }, DimensionStyle::Orthogonal(orthogonal)) => {
-            dimension.start = unpack_vector2(orthogonal.start.as_ref());
-            dimension.end = unpack_vector2(orthogonal.end.as_ref());
-            *height = unpack_distance(orthogonal.height.as_ref());
-            *extension_height = unpack_distance(orthogonal.extension_height.as_ref());
+            dimension.start = unpack_vector2(orthogonal.start.as_ref(), "start")?;
+            dimension.end = unpack_vector2(orthogonal.end.as_ref(), "end")?;
+            *height = unpack_distance(orthogonal.height.as_ref(), "height")?;
+            *extension_height = unpack_distance(orthogonal.extension_height.as_ref(), "extension_height")?;
             *vertical = orthogonal.alignment() == ct::AxisAlignment::AaYAxis;
         }
         (DimensionKind::Radial { leader_length }, DimensionStyle::Radial(radial)) => {
-            dimension.start = unpack_vector2(radial.center.as_ref());
-            dimension.end = unpack_vector2(radial.radius_point.as_ref());
-            *leader_length = unpack_distance(radial.leader_length.as_ref());
+            dimension.start = unpack_vector2(radial.center.as_ref(), "center")?;
+            dimension.end = unpack_vector2(radial.radius_point.as_ref(), "radius_point")?;
+            *leader_length = unpack_distance(radial.leader_length.as_ref(), "leader_length")?;
         }
         (DimensionKind::Leader { text_border }, DimensionStyle::Leader(leader)) => {
-            dimension.start = unpack_vector2(leader.start.as_ref());
-            dimension.end = unpack_vector2(leader.end.as_ref());
+            dimension.start = unpack_vector2(leader.start.as_ref(), "start")?;
+            dimension.end = unpack_vector2(leader.end.as_ref(), "end")?;
             *text_border = shifted_from_proto(leader.border_style, TEXT_BORDER_NONE);
         }
         (DimensionKind::Center, DimensionStyle::Center(center)) => {
-            dimension.start = unpack_vector2(center.center.as_ref());
-            dimension.end = unpack_vector2(center.end.as_ref());
+            dimension.start = unpack_vector2(center.center.as_ref(), "center")?;
+            dimension.end = unpack_vector2(center.end.as_ref(), "end")?;
         }
-        _ => return None,
+        _ => return Ok(None),
     }
     dimension.update();
-    Some(dimension)
+    Ok(Some(dimension))
 }

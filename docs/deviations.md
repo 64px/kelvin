@@ -900,6 +900,32 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 - Outputs: the report bytes are unchanged on success, and the success line is unchanged. Only the report of a failed write differs.
 - Decided: 2026-12-09, the orchestrator (package `slop-ab.md`, lane B item 1).
 
+## Lane S-2 (v0.2 release)
+
+### IPC API commits are per connection, and die with the connection
+
+- Lane: S-2 (S3b; `crates/api/src/editor.rs` `Commits`, `crates/api/src/nng.rs` `RequestServer::run`)
+- Reason class: loses or corrupts work
+- KiCad source: `common/api/api_handler_editor.cpp` (`API_HANDLER_EDITOR::m_commits`, `m_activeClients`, `HandleBeginCommit`, `HandleEndCommit`)
+- KiCad does: commits are keyed by the client name from the request header. A client that disconnects with a commit open leaves it in the map for ever: a later client with the same name is refused ("already has a commit in progress"), and two live clients with one name share one commit, so either can end the other's commit under its own message and the staged items land in the wrong undo entry.
+- Kelvin does: a commit is keyed by (connection, client name). The transport gives each accepted connection an id and reports its end; `Commits::drop_connection` removes that connection's pending commits and active marks without touching the engine. A commit ended by the same connection behaves as before.
+- Why: a crashed script locks its name out of the API for the life of the process, and one script can commit another script's staged items with its own message. Both lose or corrupt the user's work silently.
+- Test: `a_commit_dies_with_its_connection` and `two_connections_with_one_name_do_not_share_a_commit` (`crates/api/src/tests.rs`).
+- Outputs: no file or number differs because a commit that is ended by the same connection behaves as before. Only what happens after a disconnect or with a name clash on two connections differs.
+- Decided: 2026-12-10, the orchestrator (rule 37): approved, as proposed by lane S-2 (package S3b step 1).
+
+### IPC API messages over 256 MiB are answered, and the connection is closed
+
+- Lane: S-2 (S3b; `crates/api/src/nng.rs` `read_message`, `RequestServer::serve_pipe`, `RequestClient::dial`)
+- Reason class: crashes
+- KiCad source: `libs/kinng/src/kinng.cpp` (`KINNG_REQUEST_SERVER::listenThread`: `nng_rep0_open`, only `NNG_OPT_RECVTIMEO` set to 500 ms, no `NNG_OPT_RECVMAXSZ`; on a receive error other than timeout the loop breaks and the listener thread ends); nng 1.x default for `NNG_OPT_RECVMAXSZ` is unlimited.
+- KiCad does: sets no receive limit. A message that nng refuses ends the listener thread, so the API server stops accepting connections for the rest of the process, with no answer to the client.
+- Kelvin does: caps a message at 256 MiB in both directions (`MAX_MESSAGE_SIZE`). A head that names more reads no body: the server answers an `ApiResponse` with `AS_BAD_REQUEST` ("the request is N bytes and the limit is M bytes; split it into several requests") and closes that one connection. `RequestClient::recv_max_size` follows the same value.
+- Why: Kelvin cannot copy the unlimited allocation either: a head that claims a huge length must not allocate it before anything arrives. And a listener thread that ends on one bad message leaves the user without the API and without a word.
+- Test: `an_oversize_request_gets_an_error_response` (`crates/api/src/nng.rs`) and `a_request_above_1_mib_is_served` (`crates/api/src/tests.rs`).
+- Outputs: every message at or under the cap is served as in KiCad. Above the cap KiCad gives no answer and stops listening; Kelvin answers once and closes one connection.
+- Decided: 2026-12-10, the orchestrator (rule 37): approved, the 256 MiB cap and the one answer before the close, as proposed by lane S-2 (package S3b step 2).
+
 ## Lane window (0.2.0 release, W1B): keys macOS keeps for itself
 
 ### Route Corner 45 on macOS: Ctrl+Option+W

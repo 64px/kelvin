@@ -146,7 +146,7 @@ impl PcbHandler {
     pub(super) fn handle_inject_drc_error(&self, engine: &mut Engine, request: &bc::InjectDrcError) -> Result<bc::InjectDrcErrorResponse, ApiResponseStatus> {
         validate_document(engine, request.board.as_ref())?;
         let severity = if request.severity() == bc::DrcSeverity::DrsWarning { "warning" } else { "error" };
-        let position = unpack_vector2(request.position.as_ref());
+        let position = unpack_vector2(request.position.as_ref(), "position")?;
         let items: Vec<String> = request.items.iter().map(|id| Kiid::parse(&id.value).unwrap_or_else(Kiid::random).to_string()).collect();
         let mut args = serde_json::json!({ "severity": severity, "message": request.message, "point": [position.x, position.y] });
         if !items.is_empty() {

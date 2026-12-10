@@ -2,8 +2,9 @@
 // one open project, without the GUI that hosts it in KiCad.
 
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
-use kelvin_api::nng::{default_socket_path, RequestServer};
+use kelvin_api::nng::{default_socket_path, Callback, ConnectionClosed, RequestServer};
 use kelvin_api::server::ApiServer;
 use kelvin_engine::core::Engine;
 
@@ -76,10 +77,18 @@ pub fn run(args: &[String]) -> i32 {
             return ERR_UNKNOWN;
         }
     };
-    let mut api = ApiServer::new(engine);
+    let api = Arc::new(Mutex::new(ApiServer::new(engine)));
     println!("KICAD_API_SOCKET={}", server.socket_url());
-    println!("KICAD_API_TOKEN={}", api.token());
-    match server.run(Box::new(move |request| api.handle(request))) {
+    println!("KICAD_API_TOKEN={}", api.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).token());
+    let callback_api = Arc::clone(&api);
+    let callback: Box<Callback> = Box::new(move |connection, bytes| {
+        callback_api.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).handle(connection, bytes)
+    });
+    let closed_api = Arc::clone(&api);
+    let closed: Box<ConnectionClosed> = Box::new(move |connection| {
+        closed_api.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).connection_closed(connection);
+    });
+    match server.run(callback, closed) {
         Ok(()) => EXIT_OK,
         Err(error) => {
             eprintln!("{error}");

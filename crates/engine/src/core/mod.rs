@@ -453,6 +453,8 @@ mod route_run_tests;
 #[cfg(test)]
 mod route_safety_tests;
 #[cfg(test)]
+mod route_soundness_tests;
+#[cfg(test)]
 mod sch_clipboard_tests;
 #[cfg(test)]
 mod sch_page_tests;
@@ -757,7 +759,7 @@ pub struct Engine {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppRequest {
-    MoveItems { ids: Vec<Kiid>, client: String },
+    MoveItems { ids: Vec<Kiid>, client: String, connection: u64 },
     RunAction(String),
 }
 
