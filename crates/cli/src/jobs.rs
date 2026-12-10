@@ -322,6 +322,32 @@ mod tests {
     }
 
     #[test]
+    fn a_sim_run_plan_step_runs_and_its_reply_is_capped() {
+        if kelvin_engine::sim::simulator::ngspice::Ngspice::locate_with(None).is_err() {
+            for candidate in ["/opt/homebrew/lib/libngspice.dylib", "/opt/homebrew/lib/libngspice.0.dylib", "/usr/local/lib/libngspice.dylib"] {
+                if Path::new(candidate).is_file() {
+                    unsafe { std::env::set_var("KELVIN_NGSPICE", candidate) };
+                    break;
+                }
+            }
+        }
+        if kelvin_engine::sim::simulator::ngspice::Ngspice::locate_with(None).is_err() {
+            eprintln!("ngspice not found; skipping");
+            return;
+        }
+        let project = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../plugins/tests/fixtures/sim-divider/sim-divider.kicad_pro");
+        against(&mut crate::session::Session::new(None), &crate::surface::tools(), |client| {
+            opened(client, &project);
+            let (reply, failed) = client.call("do", json!({ "plan": [{ "command": "sim.run", "args": { "command": ".tran 1u 1m", "signals": ["V(/out)"] } }] }));
+            assert!(!failed, "{reply}");
+            assert!(reply.contains("command: sim.run"), "{reply}");
+            assert!(reply.contains("ok: true"), "{reply}");
+            assert!(reply.contains("truncated: true"), "{reply}");
+            assert!(reply.len() <= 8_192, "{}", reply.len());
+        });
+    }
+
+    #[test]
     fn a_limit_stops_the_router_and_says_so() {
         let project = crossed_board("jobs-limit", 60);
         against(&mut crate::session::Session::new(None), &crate::surface::tools(), |client| {

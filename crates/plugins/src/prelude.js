@@ -492,6 +492,9 @@
     }),
     fab: (options) => call("export_fab", { house: "kicad", ...(options ?? {}) }),
     blender: Object.freeze({ open: (options) => call("blender_open", options ?? {}) }),
+    sim: Object.freeze({
+      run: (options) => call("sim_run", options ?? {}),
+    }),
     shape: Object.freeze({
       setPoints,
     }),
