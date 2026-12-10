@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use kelvin_engine::core::sch_drag::DragFrame;
 use kelvin_engine::core::sch_edit::group_boxes;
-use kelvin_engine::core::{Design, DocId};
+use kelvin_engine::core::{Call, Design, DocId};
 use kelvin_engine::geom::V2;
 use kelvin_engine::geom::box2::Box2I;
 use kelvin_engine::kiid::Kiid;

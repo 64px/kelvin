@@ -693,7 +693,7 @@ impl State {
     }
 }
 
-pub(super) fn seed_erc_error(s: &mut State, scene_name: &str) {
+pub fn seed_erc_error(s: &mut State, scene_name: &str) {
     let Some(document) = super::super::palette::form::sheet_of(s).0 else {
         eprintln!("kelvin: scene set-up {scene_name}: no current sheet document");
         return;
@@ -702,7 +702,7 @@ pub(super) fn seed_erc_error(s: &mut State, scene_name: &str) {
 }
 
 
-pub(super) fn erc_scene_finish(s: &mut State, close_panel: bool, zoom_error: bool, scene_name: &str) {
+pub fn erc_scene_finish(s: &mut State, close_panel: bool, zoom_error: bool, scene_name: &str) {
     s.wait_for_check();
     if s.checks.erc.is_none() {
         eprintln!("kelvin: scene set-up {scene_name}: the ERC run produced no markers");
