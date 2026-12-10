@@ -40,7 +40,7 @@ struct Running {
 #[cfg(test)]
 pub(crate) fn lock_board_for_test(s: &mut State) {
     let (_sender, receiver) = channel();
-    s.plugins.running = Some(Running { name: "Plugin".to_owned(), receiver, live_from_undo_depth: Some(0) });
+    s.plugins.running = Some(Running { name: "Plugin".to_owned(), receiver, lingering_receiver: None, killer: None, stopped: false, live_from_undo_depth: Some(0) });
 }
 
 struct ApiRun {

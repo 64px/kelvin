@@ -178,11 +178,18 @@ pub fn compare(filter: Option<&str>) -> ExitCode {
     let shared: Arc<Mutex<Option<ApiServer>>> = Arc::new(Mutex::new(None));
     let server = RequestServer::bind(&socket).unwrap_or_else(|e| panic!("{}: {e}", socket.display()));
     let served = Arc::clone(&shared);
+    let closed = Arc::clone(&shared);
     std::thread::spawn(move || {
-        server.run(Box::new(move |request| {
+        let callback = move |connection: u64, request: &[u8]| {
             let mut guard = served.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            guard.as_mut().map_or_else(Vec::new, |api| api.handle(request))
-        }))
+            guard.as_mut().map_or_else(Vec::new, |api| api.handle(connection, request))
+        };
+        let closed = move |connection| {
+            if let Some(api) = closed.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).as_mut() {
+                api.connection_closed(connection);
+            }
+        };
+        server.run(Box::new(callback), Box::new(closed))
     });
     let mut client = RequestClient::dial(&socket).unwrap_or_else(|e| panic!("{}: {e}", socket.display()));
     client.recv_max_size = 0;
