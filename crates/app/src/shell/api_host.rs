@@ -55,9 +55,19 @@ pub struct ApiHost {
     connections: HashMap<u64, PathBuf>,
 }
 
+fn socket_path() -> std::io::Result<PathBuf> {
+    let path = default_socket_path()?;
+    #[cfg(test)]
+    let path = {
+        static HOSTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        path.with_file_name(format!("api-test-{}-{}.sock", std::process::id(), HOSTS.fetch_add(1, Ordering::Relaxed)))
+    };
+    Ok(path)
+}
+
 impl ApiHost {
     fn start(waker: Waker) -> Option<ApiHost> {
-        let path = default_socket_path().ok()?;
+        let path = socket_path().ok()?;
         let listener = RequestServer::bind(&path).ok()?;
         let socket = listener.socket_url();
         let stop = listener.stop_handle();
@@ -102,9 +112,6 @@ impl ApiHost {
     }
 
 }
-
-#[cfg(test)]
-pub(crate) static ONE_API_SERVER_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 impl Drop for ApiHost {
     fn drop(&mut self) {
@@ -298,7 +305,6 @@ mod tests {
 
     #[test]
     fn a_client_on_the_socket_runs_an_action_and_starts_the_move_tool_in_the_app() {
-        let _one_server = super::ONE_API_SERVER_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         use kelvin_api::kiapi::board::commands as bc;
         use kelvin_api::kiapi::common::ApiStatusCode;
         use kelvin_api::kiapi::common::commands as cmd;
@@ -336,7 +342,6 @@ mod tests {
 
     #[test]
     fn a_move_that_a_client_starts_is_staged_in_its_commit_and_becomes_one_undo_entry_when_the_commit_ends() {
-        let _one_server = super::ONE_API_SERVER_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         use kelvin_api::kiapi::board::commands as bc;
         use kelvin_api::kiapi::common::ApiStatusCode;
         use kelvin_api::kiapi::common::commands as cmd;
@@ -420,7 +425,6 @@ mod tests {
 
     #[test]
     fn the_token_survives_a_document_switch() {
-        let _one_server = super::ONE_API_SERVER_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let (directory, mut s) = board_copy("api-token-switch");
         let (token, _) = started_api(&mut s);
         let (other_directory, mut other) = board_copy("api-token-other");
@@ -433,7 +437,6 @@ mod tests {
 
     #[test]
     fn a_session_cannot_edit_the_project_in_front_if_it_is_another() {
-        let _one_server = super::ONE_API_SERVER_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         use kelvin_api::kiapi::board::commands as bc;
         use kelvin_api::kiapi::common::ApiStatusCode;
         use kelvin_api::kiapi::common::commands as cmd;
@@ -482,7 +485,6 @@ mod tests {
 
     #[test]
     fn a_commit_begun_before_a_document_switch_answers_that_its_project_was_closed() {
-        let _one_server = super::ONE_API_SERVER_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         use kelvin_api::kiapi::common::ApiStatusCode;
         use kelvin_api::kiapi::common::commands as cmd;
         use kelvin_api::kiapi::common::types as ct;

@@ -29,7 +29,7 @@ pub(crate) mod chrome;
 #[path = "../gerbview/mod.rs"]
 pub(crate) mod gerbview;
 mod api_actions;
-pub(crate) mod api_host;
+mod api_host;
 mod groups;
 mod auto_repeat;
 mod console;

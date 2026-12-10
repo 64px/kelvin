@@ -642,7 +642,6 @@ mod tests {
 
     #[test]
     fn an_api_plugin_is_listed_after_the_swig_plugins_and_runs_with_the_socket_and_the_token_of_the_session() {
-        let _one_server = crate::shell::api_host::ONE_API_SERVER_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let schema = stock_data_dir().map(|stock| stock.join("schemas").join("api.v1.schema.json")).filter(|schema| schema.is_file()).expect("the stock data holds the API schema");
         let (directory, mut s) = crate::shell::plot_board_tests::board_copy("api-plugin");
         s.waker = Some(std::sync::Arc::new(|| {}));
@@ -693,7 +692,6 @@ exit 3
     #[test]
     #[ignore = "presses the toolbar button of an API plugin with a pointer in a window; run it from C:/kelvin-build/run-interactive-tests.cmd"]
     fn a_pointer_press_on_the_toolbar_button_of_an_api_plugin_starts_it() {
-        let _one_server = crate::shell::api_host::ONE_API_SERVER_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         use crate::shell::layout_tests::{rect_of, runtime};
         let schema = stock_data_dir().map(|stock| stock.join("schemas").join("api.v1.schema.json")).filter(|schema| schema.is_file()).expect("the stock data holds the API schema");
         let (directory, source) = crate::shell::plot_board_tests::board_copy("api-plugin-click");
