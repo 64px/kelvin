@@ -27,17 +27,16 @@ pub(super) const NET_RENAME: CommandDef = CommandDef {
     effects: &[],
     title: "Rename a net everywhere",
     description: "Renames the net named by `from` (as find prints it, without escapes) to `to` on every sheet in one undo \
-                  step: every label, power symbol and sheet pin that carries the name is set, a sheet pin and its \
-                  hierarchical label together. A carrier with another name on the same net is left and listed in \
-                  `warnings`; a power flag, whose name is the library's, is listed in `left_undone`. The board is not \
-                  touched; when the design has a board the reply's `next` is board.update_from_schematic. Refuses when \
-                  `to` already names another net, unless `merge` is true, which joins the nets. With `preview` the \
-                  reply lists what would change and nothing changes.",
+                  step: every label, power symbol and sheet pin that carries the name is set. A sheet pin and its \
+                  hierarchical label are renamed together, on every instance of a reused sheet. A carrier with another \
+                  name on the same net is left and listed in `warnings`; what cannot be renamed (a power flag, a \
+                  hidden power pin) is listed in `left`. The board is not touched; when the design has a board the \
+                  reply's `next` is board.update_from_schematic. Refuses when `to` already names another net, unless \
+                  `merge` is true, which joins the nets.",
     args: &[
         ArgDef::new("from", ArgKind::Text, "The net name, as find prints it.").required(),
         ArgDef::new("to", ArgKind::Text, "The new net name.").required(),
         ArgDef::new("merge", ArgKind::Bool, "Join the renamed net with the net that already has the new name.").default("false"),
-        ArgDef::new("preview", ArgKind::Bool, "List the changes without applying them.").default("false"),
     ],
     kicad_actions: &[],
     run: net_rename,
@@ -56,6 +55,10 @@ struct Carrier {
     kind: &'static str,
     at: V2,
     id: Kiid,
+    old: String,
+    local: String,
+    screen: usize,
+    child_screen: Option<usize>,
 }
 
 fn sheet_prefix(resolver: &Resolver, sheet: usize) -> String {
@@ -82,12 +85,18 @@ fn global_part(to: &str) -> String {
     if to.starts_with('/') { to.rsplit('/').next().unwrap_or(to).to_string() } else { to.to_string() }
 }
 
-fn pads(graph: &ConnectionGraph, sgs: &[SgId]) -> usize {
+fn pads(graph: &ConnectionGraph, resolver: &Resolver, sgs: &[SgId]) -> usize {
     let mut seen = std::collections::BTreeSet::new();
     let mut count = 0;
     for &sg in sgs {
+        let sheet = graph.subgraphs[sg].sheet;
         for &item in &graph.subgraphs[sg].items {
-            if graph.item(item).ty == ItemType::Pin && seen.insert(item) {
+            let pin = graph.item(item);
+            if pin.ty != ItemType::Pin || !seen.insert(item) {
+                continue;
+            }
+            let symbol = resolver.symbol(pin.screen, pin.index);
+            if !resolver.symbol_ref(pin.screen, symbol, sheet, false).starts_with('#') {
                 count += 1;
             }
         }
@@ -117,7 +126,6 @@ fn net_rename(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let from = args.text("from").to_string();
     let to = args.text("to").to_string();
     let merge = args.bool("merge");
-    let preview = args.bool("preview");
     if from.is_empty() {
         return Err(CommandError::argument("from", "the name is empty".to_string()));
     }
@@ -156,7 +164,7 @@ fn net_rename(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let mut hit: Option<(String, usize)> = None;
     for (name, sgs) in &names {
         if candidates.contains(name) && !sgs.iter().all(|sg| matched.contains(sg)) {
-            hit = Some((name.clone(), pads(&graph, sgs)));
+            hit = Some((name.clone(), pads(&graph, &resolver, sgs)));
             break;
         }
     }
@@ -170,7 +178,7 @@ fn net_rename(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         if merge {
             joined = Some(json!({ "with": hit_name, "pads": hit_pads }));
         } else {
-            let mut message = format!("net {hit_name} exists with {hit_pads} pads; rename would join it with {from} ({} pads)", pads(&graph, &matched_names));
+            let mut message = format!("net {hit_name} exists with {hit_pads} pads; rename would join it with {from} ({} pads)", pads(&graph, &resolver, &matched_names));
             if let Some(other) = near.first() {
                 message.push_str(&format!("; {other} differs only by case and is a different net"));
             }
@@ -181,8 +189,9 @@ fn net_rename(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
 
     let mut carriers: BTreeMap<String, Carrier> = BTreeMap::new();
     let mut warnings: Vec<Value> = Vec::new();
-    let mut left_undone: Vec<Value> = Vec::new();
+    let mut left: Vec<Value> = Vec::new();
     let mut seen_power: BTreeSet<Kiid> = BTreeSet::new();
+    let mut seen_hidden: BTreeSet<(Kiid, usize)> = BTreeSet::new();
     let mut seen_warning: BTreeSet<Kiid> = BTreeSet::new();
 
     for &sg in &matched {
@@ -219,7 +228,18 @@ fn net_rename(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
                         let stored = escape_string(&local, EscapeContext::NetName);
                         carriers.insert(
                             label.uuid.to_string(),
-                            Carrier { doc, edit: Edit::Label { holder: label.uuid, stored }, sheet: sheet_name.clone(), kind: kind_name, at: label.text.pos, id: label.uuid },
+                            Carrier {
+                                doc,
+                                edit: Edit::Label { holder: label.uuid, stored },
+                                sheet: sheet_name.clone(),
+                                kind: kind_name,
+                                at: label.text.pos,
+                                id: label.uuid,
+                                old: shown.clone(),
+                                local,
+                                screen: item.screen,
+                                child_screen: None,
+                            },
                         );
                     } else if seen_warning.insert(label.uuid) {
                         warnings.push(json!({ "sheet": sheet_name, "kind": kind_name, "at": at, "id": label.uuid.to_string(), "text": shown, "reason": "another name on the same net" }));
@@ -231,14 +251,24 @@ fn net_rename(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
                     let shown = unescape_string(&pin.text.text);
                     let at = [f64::from(pin.text.pos.x) / 10_000.0, f64::from(pin.text.pos.y) / 10_000.0];
                     if shown == match_name {
-                        let child_prefix = resolver
-                            .child_sheet(sheet, (item.screen, item.index))
-                            .map_or_else(|| "/".to_string(), |child| sheet_prefix(&resolver, child));
+                        let child = resolver.child_sheet(sheet, (item.screen, item.index));
+                        let child_prefix = child.map_or_else(|| "/".to_string(), |child| sheet_prefix(&resolver, child));
                         let local = local_part(&to, &child_prefix);
                         let stored = escape_string(&local, EscapeContext::NetName);
                         carriers.insert(
                             pin.uuid.to_string(),
-                            Carrier { doc, edit: Edit::SheetPin { holder: sheet_item.uuid, pin: pin.uuid, stored }, sheet: sheet_name.clone(), kind: "sheet_pin", at: pin.text.pos, id: pin.uuid },
+                            Carrier {
+                                doc,
+                                edit: Edit::SheetPin { holder: sheet_item.uuid, pin: pin.uuid, stored },
+                                sheet: sheet_name.clone(),
+                                kind: "sheet_pin",
+                                at: pin.text.pos,
+                                id: pin.uuid,
+                                old: shown.clone(),
+                                local,
+                                screen: item.screen,
+                                child_screen: child.map(|child| resolver.sheets[child].screen),
+                            },
                         );
                     } else if seen_warning.insert(pin.uuid) {
                         warnings.push(json!({ "sheet": sheet_name, "kind": "sheet_pin", "at": at, "id": pin.uuid.to_string(), "text": shown, "reason": "another name on the same net" }));
@@ -250,16 +280,28 @@ fn net_rename(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
                         continue;
                     }
                     let symbol = resolver.symbol(item.screen, item.index);
-                    let Some(lib) = resolver.lib_symbol(item.screen, symbol) else { continue };
-                    if lib.power == PowerKind::Normal {
-                        continue;
-                    }
-                    if !seen_power.insert(symbol.uuid) {
-                        continue;
-                    }
                     let at = [f64::from(item.start.x) / 10_000.0, f64::from(item.start.y) / 10_000.0];
-                    if symbol.lib_id.item_name.eq_ignore_ascii_case("PWR_FLAG") {
-                        left_undone.push(json!({ "sheet": sheet_name, "kind": "power_symbol", "at": at, "id": symbol.uuid.to_string(), "reason": "its name is the library's" }));
+                    let lib = resolver.lib_symbol(item.screen, symbol).filter(|lib| lib.power != PowerKind::Normal);
+                    let Some(lib) = lib else {
+                        if pin_data.is_global_power() && seen_hidden.insert((symbol.uuid, item.sub)) {
+                            let reference = resolver.symbol_ref(item.screen, symbol, sheet, false);
+                            let pin_uuid = match &resolver.screen(item.screen).items[item.index] {
+                                SchItem::Symbol(placed) => placed.pins[item.sub].uuid,
+                                _ => symbol.uuid,
+                            };
+                            left.push(json!({
+                                "sheet": sheet_name,
+                                "kind": "pin",
+                                "at": at,
+                                "id": pin_uuid.to_string(),
+                                "what": format!("hidden power pin {reference}:{}", pin_data.number),
+                                "why": "its name is the library pin's",
+                                "fix": "rename the pin in the library symbol",
+                            }));
+                        }
+                        continue;
+                    };
+                    if !seen_power.insert(symbol.uuid) {
                         continue;
                     }
                     let value = symbol
@@ -267,11 +309,34 @@ fn net_rename(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
                         .iter()
                         .find(|field| field.id == FieldId::Value)
                         .map_or_else(String::new, |field| unescape_string(&field.text.text));
+                    if symbol.lib_id.item_name.eq_ignore_ascii_case("PWR_FLAG") {
+                        left.push(json!({
+                            "sheet": sheet_name,
+                            "kind": "power_symbol",
+                            "at": at,
+                            "id": symbol.uuid.to_string(),
+                            "what": format!("power flag {value}"),
+                            "why": "its name is the library's",
+                            "fix": "rename the flag in its library symbol",
+                        }));
+                        continue;
+                    }
                     if value == match_name {
                         let local = if lib.power == PowerKind::Global { global_part(&to) } else { local_part(&to, &prefix) };
                         carriers.insert(
                             symbol.uuid.to_string(),
-                            Carrier { doc, edit: Edit::PowerSymbol { holder: symbol.uuid, stored: local }, sheet: sheet_name.clone(), kind: "power_symbol", at: item.start, id: symbol.uuid },
+                            Carrier {
+                                doc,
+                                edit: Edit::PowerSymbol { holder: symbol.uuid, stored: local.clone() },
+                                sheet: sheet_name.clone(),
+                                kind: "power_symbol",
+                                at: item.start,
+                                id: symbol.uuid,
+                                old: value,
+                                local,
+                                screen: item.screen,
+                                child_screen: None,
+                            },
                         );
                     } else if seen_warning.insert(symbol.uuid) {
                         warnings.push(json!({ "sheet": sheet_name, "kind": "power_symbol", "at": at, "id": symbol.uuid.to_string(), "text": value, "reason": "another name on the same net" }));
@@ -282,43 +347,148 @@ fn net_rename(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         }
     }
 
+    let mut hier_by_screen_text: BTreeMap<(usize, String), Vec<(Kiid, V2)>> = BTreeMap::new();
+    let mut pins_by_child_text: BTreeMap<(usize, String), Vec<(usize, Kiid, Kiid, V2, usize)>> = BTreeMap::new();
+    for (screen_idx, loaded) in resolver.schematic.screens.iter().enumerate() {
+        for item in &loaded.screen.items {
+            match item {
+                SchItem::Label(label) if label.kind == LabelKind::Hierarchical => {
+                    hier_by_screen_text.entry((screen_idx, unescape_string(&label.text.text))).or_default().push((label.uuid, label.text.pos));
+                }
+                SchItem::Sheet(sheet_item) => {
+                    let Some(parent) = resolver.sheets.iter().position(|sheet| sheet.screen == screen_idx) else { continue };
+                    let Some(child) = resolver.child_sheet(parent, (screen_idx, loaded.screen.items.iter().position(|candidate| candidate.uuid() == sheet_item.uuid).unwrap_or(usize::MAX))) else { continue };
+                    let child_screen = resolver.sheets[child].screen;
+                    for pin in &sheet_item.pins {
+                        pins_by_child_text
+                            .entry((child_screen, unescape_string(&pin.text.text)))
+                            .or_default()
+                            .push((screen_idx, sheet_item.uuid, pin.uuid, pin.text.pos, parent));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    loop {
+        let mut added = false;
+        let seeds: Vec<(bool, bool, String, String, usize, Option<usize>)> = carriers
+            .values()
+            .filter_map(|carrier| match &carrier.edit {
+                Edit::Label { .. } if carrier.kind == "hierarchical_label" => Some((true, false, carrier.old.clone(), carrier.local.clone(), carrier.screen, None)),
+                Edit::SheetPin { .. } => Some((false, true, carrier.old.clone(), carrier.local.clone(), carrier.screen, carrier.child_screen)),
+                _ => None,
+            })
+            .collect();
+        for (is_label, is_pin, old, local, screen_idx, child_screen) in seeds {
+            if is_label {
+                let Some(pins) = pins_by_child_text.get(&(screen_idx, old.clone())) else { continue };
+                for &(parent_screen, holder, pin_uuid, at, parent_sheet) in pins {
+                    if carriers.contains_key(&pin_uuid.to_string()) {
+                        continue;
+                    }
+                    carriers.insert(
+                        pin_uuid.to_string(),
+                        Carrier {
+                            doc: DocId::Screen(parent_screen),
+                            edit: Edit::SheetPin { holder, pin: pin_uuid, stored: escape_string(&local, EscapeContext::NetName) },
+                            sheet: sheet_text(&resolver, parent_sheet),
+                            kind: "sheet_pin",
+                            at,
+                            id: pin_uuid,
+                            old: old.clone(),
+                            local: local.clone(),
+                            screen: parent_screen,
+                            child_screen: Some(screen_idx),
+                        },
+                    );
+                    added = true;
+                }
+            }
+            if is_pin {
+                let Some(child_screen) = child_screen else { continue };
+                let Some(labels) = hier_by_screen_text.get(&(child_screen, old.clone())) else { continue };
+                let sheet_idx = resolver.sheets.iter().position(|sheet| sheet.screen == child_screen).unwrap_or(0);
+                for &(label_uuid, at) in labels {
+                    if carriers.contains_key(&label_uuid.to_string()) {
+                        continue;
+                    }
+                    carriers.insert(
+                        label_uuid.to_string(),
+                        Carrier {
+                            doc: DocId::Screen(child_screen),
+                            edit: Edit::Label { holder: label_uuid, stored: escape_string(&local, EscapeContext::NetName) },
+                            sheet: sheet_text(&resolver, sheet_idx),
+                            kind: "hierarchical_label",
+                            at,
+                            id: label_uuid,
+                            old: old.clone(),
+                            local: local.clone(),
+                            screen: child_screen,
+                            child_screen: None,
+                        },
+                    );
+                    added = true;
+                }
+            }
+        }
+        if !added {
+            break;
+        }
+    }
+    let mut warned_screens: BTreeSet<usize> = BTreeSet::new();
+    for carrier in carriers.values() {
+        if carrier.kind != "hierarchical_label" || !warned_screens.insert(carrier.screen) {
+            continue;
+        }
+        let instances = resolver.sheets.iter().filter(|sheet| sheet.screen == carrier.screen).count();
+        if instances > 1 {
+            warnings.push(json!({
+                "sheet": carrier.sheet,
+                "kind": "hierarchical_label",
+                "at": [f64::from(carrier.at.x) / 10_000.0, f64::from(carrier.at.y) / 10_000.0],
+                "id": carrier.id.to_string(),
+                "text": carrier.old,
+                "reason": format!("the sheet is used by {instances} sheet instances; the pair was renamed on every instance"),
+            }));
+        }
+    }
+
     if hit.is_none() {
         for other in &near {
             warnings.push(json!({ "text": other, "reason": "differs only by case; the names are different nets" }));
         }
     }
 
-    if !preview {
-        for carrier in carriers.values() {
-            match &carrier.edit {
-                Edit::Label { holder, stored } => {
-                    let stored = stored.clone();
-                    commit.modify(carrier.doc, *holder, |item| {
-                        if let Item::Sch(SchItem::Label(label)) = item {
-                            label.text.text = stored;
-                        }
-                    })?;
-                }
-                Edit::SheetPin { holder, pin, stored } => {
-                    let (pin, stored) = (*pin, stored.clone());
-                    commit.modify(carrier.doc, *holder, |item| {
-                        if let Item::Sch(SchItem::Sheet(sheet)) = item
-                            && let Some(found) = sheet.pins.iter_mut().find(|candidate| candidate.uuid == pin)
-                        {
-                            found.text.text = stored;
-                        }
-                    })?;
-                }
-                Edit::PowerSymbol { holder, stored } => {
-                    let stored = stored.clone();
-                    commit.modify(carrier.doc, *holder, |item| {
-                        if let Item::Sch(SchItem::Symbol(symbol)) = item
-                            && let Some(field) = symbol.fields.iter_mut().find(|field| field.id == FieldId::Value)
-                        {
-                            field.set_text(&stored);
-                        }
-                    })?;
-                }
+    for carrier in carriers.values() {
+        match &carrier.edit {
+            Edit::Label { holder, stored } => {
+                let stored = stored.clone();
+                commit.modify(carrier.doc, *holder, |item| {
+                    if let Item::Sch(SchItem::Label(label)) = item {
+                        label.text.text = stored;
+                    }
+                })?;
+            }
+            Edit::SheetPin { holder, pin, stored } => {
+                let (pin, stored) = (*pin, stored.clone());
+                commit.modify(carrier.doc, *holder, |item| {
+                    if let Item::Sch(SchItem::Sheet(sheet)) = item
+                        && let Some(found) = sheet.pins.iter_mut().find(|candidate| candidate.uuid == pin)
+                    {
+                        found.text.text = stored;
+                    }
+                })?;
+            }
+            Edit::PowerSymbol { holder, stored } => {
+                let stored = stored.clone();
+                commit.modify(carrier.doc, *holder, |item| {
+                    if let Item::Sch(SchItem::Symbol(symbol)) = item
+                        && let Some(field) = symbol.fields.iter_mut().find(|field| field.id == FieldId::Value)
+                    {
+                        field.set_text(&stored);
+                    }
+                })?;
             }
         }
     }
@@ -333,7 +503,7 @@ fn net_rename(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         "to": to,
         "changed": rows,
         "warnings": warnings,
-        "left_undone": left_undone,
+        "left": left,
     });
     if total > 40 {
         reply["more"] = json!(total - 40);

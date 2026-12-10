@@ -24,7 +24,12 @@ const LIBS: &str = "\
 (symbol \"+3V3_1_1\" (pin power_in line (at 0 0 0) (length 1.27) (name \"+3V3\" {FONT}) (number \"1\" {FONT})))) \
 (symbol \"Lib:PWR_FLAG\" (power global) (exclude_from_sim no) (in_bom yes) (on_board yes) \
 (property \"Reference\" \"#FLG\" (at 0 -3.81 0) {FONT}) (property \"Value\" \"PWR_FLAG\" (at 0 3.81 0) {FONT}) \
-(symbol \"PWR_FLAG_1_1\" (pin power_in line (at 0 0 0) (length 1.27) (name \"PWR_FLAG\" {FONT}) (number \"1\" {FONT}))))";
+(symbol \"PWR_FLAG_1_1\" (pin power_in line (at 0 0 0) (length 1.27) (name \"PWR_FLAG\" {FONT}) (number \"1\" {FONT})))) \
+(symbol \"Lib:U\" (exclude_from_sim no) (in_bom yes) (on_board yes) \
+(property \"Reference\" \"U\" (at 2.032 0 90) {FONT}) (property \"Value\" \"U\" (at 0 0 90) {FONT}) \
+(symbol \"U_1_1\" (rectangle (start -1.016 -2.54) (end 1.016 2.54) (stroke (width 0.254) (type default)) (fill (type none))) \
+(pin passive line (at 0 3.81 270) (length 1.27) (name \"~\" {FONT}) (number \"1\" {FONT})) \
+(pin power_in line (at 0 -3.81 90) (length 1.27) hide (name \"+3V3\" {FONT}) (number \"2\" {FONT}))))";
 
 fn wire(x1: f64, y1: f64, x2: f64, y2: f64, n: u32) -> String {
     format!("(wire (pts (xy {x1} {y1}) (xy {x2} {y2})) (stroke (width 0) (type default)) (uuid \"{}\"))", id(n))
@@ -89,10 +94,12 @@ fn project(name: &str) -> Engine {
         tag("label", "SDA", None, 69.85, 46.99, 0, 0x28),
         placed("+3V3", 0x30, "#PWR01", 101.6, 25.4, &child_path, &[(1, 0x31)]),
         placed("PWR_FLAG", 0x32, "#FLG01", 101.6, 50.8, &child_path, &[(1, 0x33)]),
-        wire(101.6, 25.4, 101.6, 97.79, 0x34),
+        wire(101.6, 25.4, 101.6, 130.81, 0x34),
         format!("(junction (at 101.6 50.8) (diameter 0) (color 0 0 0 0) (uuid \"{}\"))", id(0x44)),
         placed("R", 0x40, "R4", 50.8, 101.6, &child_path, &[(1, 0x41), (2, 0x42)]),
         wire(50.8, 97.79, 101.6, 97.79, 0x43),
+        placed("U", 0x47, "U1", 50.8, 127.0, &child_path, &[(1, 0x48), (2, 0x49)]),
+        wire(50.8, 130.81, 101.6, 130.81, 0x4a),
     ];
     std::fs::write(
         dir.join("s.kicad_sch"),
@@ -153,6 +160,8 @@ fn a_net_has_one_name_on_every_sheet_after_a_rename() {
 #[test]
 fn a_rename_onto_an_existing_net_is_refused_and_merge_joins_them() {
     let mut engine = project("collision");
+    let refused = rename(&mut engine, json!({ "from": "+3V3", "to": "SDA" })).unwrap_err();
+    assert!(refused.contains("rename would join it with +3V3 (2 pads)"), "power symbol and flag pins do not count: {refused}");
     let refused = rename(&mut engine, json!({ "from": "SDA", "to": "SCL" })).unwrap_err();
     assert!(refused.contains("net SCL exists with 1 pads"), "both nets counted: {refused}");
     assert!(refused.contains("rename would join it with SDA (4 pads)"), "the from net counted: {refused}");
@@ -172,11 +181,15 @@ fn a_power_symbol_with_a_fixed_library_value_is_left_and_listed() {
     let before = netlist(&engine);
     assert!(before.contains("(name \"+3V3\")"), "the power net before:\n{before}");
     let reply = rename(&mut engine, json!({ "from": "+3V3", "to": "+5V" })).expect("the rename runs");
-    let left = reply["left_undone"].as_array().unwrap();
-    assert_eq!(left.len(), 1, "one item left: {reply}");
-    assert_eq!(left[0]["kind"], "power_symbol");
-    assert_eq!(left[0]["id"], id(0x32), "the power flag: {reply}");
-    assert_eq!(left[0]["reason"], "its name is the library's");
+    let left = reply["left"].as_array().unwrap();
+    assert_eq!(left.len(), 2, "the flag and the hidden pin: {reply}");
+    let flag = left.iter().find(|entry| entry["id"] == id(0x32)).expect("the power flag is listed");
+    assert_eq!(flag["kind"], "power_symbol");
+    assert!(flag["what"].as_str().unwrap().contains("power flag"), "{flag}");
+    assert_eq!(flag["why"], "its name is the library's");
+    let hidden = left.iter().find(|entry| entry["kind"] == "pin").expect("the hidden pin is listed");
+    assert_eq!(hidden["what"], "hidden power pin U1:2", "{hidden}");
+    assert_eq!(hidden["why"], "its name is the library pin's");
     let changed = reply["changed"].as_array().unwrap();
     assert!(changed.iter().any(|row| row["kind"] == "power_symbol" && row["id"] == id(0x30)), "the +3V3 symbol changed: {reply}");
     let after = netlist(&engine);
@@ -187,7 +200,10 @@ fn a_power_symbol_with_a_fixed_library_value_is_left_and_listed() {
 #[test]
 fn a_rename_is_one_undo_step_and_preview_changes_nothing() {
     let mut engine = project("preview");
-    let reply = rename(&mut engine, json!({ "from": "SDA", "to": "I2C_SDA", "preview": true })).expect("the preview runs");
+    let (_, outputs) = engine
+        .preview_batch_output(&[Call { command: "net.rename".to_string(), args: json!({ "from": "SDA", "to": "I2C_SDA" }) }])
+        .unwrap();
+    let reply = &outputs[0];
     assert_eq!(reply["changed"].as_array().unwrap().len(), 5, "the preview lists every carrier: {reply}");
     assert!(label_texts(&engine).iter().all(|text| !text.contains("I2C_SDA")), "the preview changes no text: {:?}", label_texts(&engine));
     assert!(netlist(&engine).contains("(name \"SDA\")"), "the preview changes no net");
@@ -196,4 +212,77 @@ fn a_rename_is_one_undo_step_and_preview_changes_nothing() {
     engine.undo().unwrap();
     assert!(label_texts(&engine).iter().filter(|text| text.contains("SDA")).count() == 5, "one undo step gives every name back: {:?}", label_texts(&engine));
     assert!(netlist(&engine).contains("(name \"SDA\")"), "the net is SDA again");
+}
+
+const SHEET_A: &str = "ffffffff-0000-4000-8000-000000000050";
+const SHEET_B: &str = "ffffffff-0000-4000-8000-000000000052";
+
+fn sheet_item(uuid: &str, name: &str, page: &str, y: f64, pin_uuid: &str, pin_y: f64) -> String {
+    format!(
+        "(sheet (at 101.6 {y}) (size 25.4 12.7) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) \
+         (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0.0000)) (uuid \"{uuid}\") \
+         (property \"Sheetname\" \"{name}\" (at 101.6 50.0884 0) (effects (font (size 1.27 1.27)) (justify left bottom))) \
+         (property \"Sheetfile\" \"s.kicad_sch\" (at 101.6 64.0846 0) (effects (font (size 1.27 1.27)) (justify left top))) \
+         (pin \"SDA\" input (at 101.6 {pin_y} 180) (uuid \"{pin_uuid}\") (effects (font (size 1.27 1.27)) (justify left))) \
+         (instances (project \"t\" (path \"/{ROOT}\" (page \"{page}\")))))"
+    )
+}
+
+fn project_two_instances() -> Engine {
+    let dir = crate::test_ref::scratch("sch-net-rename-two-instances");
+    let libs = LIBS.replace("{FONT}", FONT);
+    let root_items = [
+        placed("R", 0x54, "R1", 50.8, 50.8, &format!("/{ROOT}"), &[(1, 0x55), (2, 0x56)]),
+        wire(50.8, 54.61, 101.6, 54.61, 0x57),
+        placed("R", 0x58, "R6", 50.8, 88.9, &format!("/{ROOT}"), &[(1, 0x59), (2, 0x5a)]),
+        wire(50.8, 85.09, 101.6, 85.09, 0x5b),
+        tag("label", "MOTOR", None, 63.5, 85.09, 0, 0x5c),
+        sheet_item(SHEET_A, "S", "2", 50.8, &id(0x51), 54.61),
+        sheet_item(SHEET_B, "T", "3", 76.2, &id(0x53), 85.09),
+    ];
+    std::fs::write(
+        dir.join("t.kicad_sch"),
+        format!(
+            "(kicad_sch (version 20260306) (generator \"eeschema\") (generator_version \"10.0\") (uuid \"{ROOT}\") \
+             (paper \"A4\") (lib_symbols {libs}) {} (embedded_fonts no))\n",
+            root_items.join(" ")
+        ),
+    )
+    .unwrap();
+    let child_path = format!("/{ROOT}/{SHEET_A}");
+    let child_items = [
+        placed("R", 0x60, "R3", 50.8, 50.8, &child_path, &[(1, 0x61), (2, 0x62)]),
+        wire(50.8, 46.99, 76.2, 46.99, 0x63),
+        wire(76.2, 46.99, 76.2, 54.61, 0x64),
+        wire(50.8, 54.61, 76.2, 54.61, 0x65),
+        tag("hierarchical_label", "SDA", Some("output"), 63.5, 46.99, 0, 0x66),
+        tag("label", "SDA", None, 69.85, 46.99, 0, 0x67),
+    ];
+    std::fs::write(
+        dir.join("s.kicad_sch"),
+        format!(
+            "(kicad_sch (version 20260306) (generator \"eeschema\") (generator_version \"10.0\") (uuid \"{CHILD}\") \
+             (paper \"A4\") (lib_symbols {libs}) {} (embedded_fonts no))\n",
+            child_items.join(" ")
+        ),
+    )
+    .unwrap();
+    Engine::open(&dir.join("t.kicad_sch")).unwrap()
+}
+
+fn shares_a_net(text: &str, first: &str, second: &str) -> bool {
+    text.split("\n\t\t(net\n\t\t\t").any(|block| block.contains(&format!("(ref \"{first}\")")) && block.contains(&format!("(ref \"{second}\")")))
+}
+
+#[test]
+fn a_rename_through_one_instance_renames_the_pair_on_every_instance() {
+    let mut engine = project_two_instances();
+    let before = netlist(&engine);
+    assert!(shares_a_net(&before, "R1", "R3") && shares_a_net(&before, "R6", "R3"), "both instances connected before:\n{before}");
+    let reply = rename(&mut engine, json!({ "from": "/S/SDA", "to": "/S/I2C_SDA" })).expect("the rename through one instance runs");
+    let warned: Vec<&Value> = reply["warnings"].as_array().unwrap().iter().filter(|entry| entry["reason"].as_str().is_some_and(|reason| reason.contains("sheet instances"))).collect();
+    assert_eq!(warned.len(), 1, "warned once about the reused sheet: {reply}");
+    let after = netlist(&engine);
+    assert!(shares_a_net(&after, "R1", "R3"), "instance S part still shares its net with the child part:\n{after}");
+    assert!(shares_a_net(&after, "R6", "R3"), "instance T part still shares its net with the child part:\n{after}");
 }
