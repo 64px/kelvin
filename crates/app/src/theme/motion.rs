@@ -41,10 +41,6 @@ pub fn panel_progress(t: f32) -> f32 {
     }
 }
 
-pub fn panel_curve() -> Curve {
-    if reduced() { Curve::Instant } else { PANEL }
-}
-
 pub fn ring_pose(t: f32) -> (f32, f32) {
     let e = match RING {
         Curve::Tween { easing, .. } => easing.eval(t.clamp(0.0, 1.0)),
@@ -77,22 +73,12 @@ pub fn hand_over() -> Transition {
     Transition::opacity().springs(SpringPair::new(Spring::NONE, Spring::new(HAND_OVER, 0.0)))
 }
 
-fn fade_r(reduced: bool, enter: Spring, exit: f32) -> Transition {
-    let _ = reduced;
+pub fn fade(enter: Spring, exit: f32) -> Transition {
     Transition::opacity().springs(pair(enter, exit))
 }
 
-pub fn fade(enter: Spring, exit: f32) -> Transition {
-    fade_r(reduced(), enter, exit)
-}
-
-fn enter_only_r(reduced: bool, enter: Spring) -> Transition {
-    let _ = reduced;
-    Transition::opacity().springs(SpringPair::new(enter, Spring::NONE))
-}
-
 pub fn enter_only(enter: Spring) -> Transition {
-    enter_only_r(reduced(), enter)
+    Transition::opacity().springs(SpringPair::new(enter, Spring::NONE))
 }
 
 fn rise_r(reduced: bool, enter: Spring, exit: f32, dy: f32) -> Transition {
@@ -124,19 +110,5 @@ mod tests {
         let moving = rise_r(false, MODERATE, FAST_EXIT, 8.0);
         assert_eq!(moving.insertion.offset.y, 8.0, "a rise at rest keeps its travel");
         assert_eq!(moving.insertion.opacity, 0.0);
-        let faded = fade_r(true, FAST, FAST_EXIT);
-        assert_eq!(faded.insertion.opacity, 0.0);
-        assert_eq!(faded.insertion.offset.y, 0.0);
-        let entered = enter_only_r(true, FAST);
-        assert_eq!(entered.insertion.opacity, 0.0);
-        assert_eq!(entered.insertion.offset.y, 0.0);
-        set_reduced(true);
-        assert_eq!(panel_curve(), Curve::Instant, "reduced panel jumps at once");
-        set_reduced(false);
-        assert_eq!(panel_curve(), PANEL);
-        assert_eq!(panel_progress(0.0), 0.0);
-        assert_eq!(panel_progress(1.0), 1.0);
-        let mid = panel_progress(0.5);
-        assert!(mid > 0.0 && mid < 1.0, "halfway through the drawer curve: {mid}");
     }
 }

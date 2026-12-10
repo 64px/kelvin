@@ -109,7 +109,7 @@ impl State {
                 ZoneDisplayMode::ShowTriangulation => modes.push(("Zone mesh".to_owned(), "Filled zones".to_owned())),
             }
         }
-        if self.ui.view == View::Footprint && self.footprint_editor.board.as_ref().is_some_and(|board| board.zones.iter().any(|zone| zone.is_rule_area)) {
+        if self.ui.view == View::Footprint && self.footprint_editor.board.as_ref().is_some_and(|board| board.footprints.iter().flat_map(|footprint| &footprint.zones).any(|zone| zone.is_rule_area)) {
             modes.push(("Rule area".to_owned(), "keep-out hatch".to_owned()));
         }
         modes
