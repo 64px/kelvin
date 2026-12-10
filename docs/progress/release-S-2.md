@@ -89,3 +89,9 @@ S5b review (fix at batch 1):
 S4c: lane ended its turn while waiting for the seat (00:00); sent back with an instruction to wait in the turn.
 
 README item for the 0.2.0 release pass (left out of v02, public text waits): in the Agents section, after the `kicad-cli` command-line sentence, add "Lengths and coordinates are whole nanometres and must fit 32 bits; a move may not take an item past about 1 m from the origin."
+
+## Batch 2 (07:00)
+
+int/S-2 = S3b, S3c, S3e + lead fixes + v02 `c6e5a775f`. After the merge: workspace check ok; api 36 and 8, plugins 130, ax 4, app 52 passed (the app filter passed four runs in a row before the merge and one after); comments, network-check, dead-pub, file-size, dup-fn, swallow, test-bar exit 0; agent-text ok on v02's pin `1b6940d7`. theme-check fails on frame-budget lines that v02 `c6e5a775f` itself carries.
+Breaks seen failing: range cast, distance cast, delete echo, random container id, empty id, whole-chunk pipe read, leaving without the kill, serial accept loop, no swap-back after a panic.
+Lanes: S3d implemented on t3/S3d, finishing its proofs; S3f and S4c running; S4b waits for S4c, S4d after S4c.
