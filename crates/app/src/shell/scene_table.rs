@@ -128,6 +128,8 @@ Produce PCB")),
     ("plugins-run", stage::plugins_run),
     ("control-states", |s| s.ui.control_states = true),
     ("palette-empty", |s| s.ui.palette_open = true),
+    ("palette-kicad-word", palette::scenes::kicad_word),
+    ("palette-key-search", palette::scenes::key_search),
     ("palette-commands", |s| {
         s.set_view(View::Schematic);
         s.ui.palette_open = true;
@@ -1003,6 +1005,7 @@ Produce PCB")),
     ("about-version", palette::about::scene_version),
     ("about-license", palette::about::scene_license),
     ("hotkeys", palette::hotkeys::scene),
+    ("hotkey-differs", palette::hotkeys::scene_differs),
     ("hotkeys-conflict", palette::hotkeys::scene_conflict),
     ("hotkeys-capture", palette::hotkeys::scene_capture),
     ("hotkeys-changed", palette::hotkeys::scene_changed),
@@ -1066,24 +1069,7 @@ Produce PCB")),
     ("update-schematic-from-pcb", |s| s.run(Action::UpdateSchematicFromPcb)),
     ("rescue-symbols", |s| s.run(Action::RescueSymbols)),
     ("remap-symbols", |s| s.run(Action::RemapSymbols)),
-    ("select-connection-pins", |s| {
-        s.set_view(View::Schematic);
-        let (wires, pins): (Vec<Kiid>, HashSet<Kiid>) = {
-            let Some(schematic) = s.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref()) else { return };
-            let screen = s.sheets.as_ref().expect("sheets").screen(schematic);
-            let wires = screen.items.iter().filter_map(|item| match item { kelvin_engine::sch::screen::SchItem::Line(line) if line.layer == kelvin_engine::sch::items::LineLayer::Wire => Some(item.uuid()), _ => None }).collect();
-            let pins = screen.items.iter().filter_map(|item| match item { kelvin_engine::sch::screen::SchItem::Symbol(symbol) => Some(symbol.pins.iter().map(|pin| pin.uuid)), _ => None }).flatten().collect();
-            (wires, pins)
-        };
-        for wire in wires {
-            s.set_selection([wire].into_iter().collect());
-            s.run(Action::SelectConnection);
-            if s.selected.iter().any(|id| pins.contains(id)) {
-                break;
-            }
-        }
-        s.run(Action::ZoomSelection);
-    }),
+    ("select-connection-pins", stage::select_connection_pins),
     ("item-colors-own", stage::item_colors_own),
     ("item-colors-theme", |s| {
         s.set_view(View::Schematic);
@@ -1884,6 +1870,15 @@ Produce PCB")),
     ("remote-panel-showing", crate::remote_panel::scenes::showing),
     ("remote-panel-preparing", crate::remote_panel::scenes::preparing),
     ("remote-panel-failed", crate::remote_panel::scenes::failed),
+    ("first-run-1", crate::first_run::scenes::kicad),
+    ("first-run-1-choose-parts", crate::first_run::scenes::choose_parts),
+    ("first-run-1-two-versions", crate::first_run::scenes::two_versions),
+    ("first-run-1-old-format", crate::first_run::scenes::old_format),
+    ("first-run-2", crate::first_run::scenes::ai),
+    ("first-run-2-no-ai", crate::first_run::scenes::no_ai),
+    ("first-run-3", crate::first_run::scenes::board_list),
+    ("first-run-3-second-board", crate::first_run::scenes::second_board),
+    ("first-run-failed-part", crate::first_run::scenes::failed_part),
     ("start-wizard", crate::start_wizard::scenes::welcome),
     ("start-wizard-kicad", crate::start_wizard::scenes::kicad),
     ("start-wizard-kicad-none", crate::start_wizard::scenes::kicad_none),

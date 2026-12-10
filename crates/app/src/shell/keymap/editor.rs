@@ -30,6 +30,7 @@ pub struct Editor {
     pub selected: Option<(usize, usize)>,
     pub capture: Option<((usize, usize), bool)>,
     pub conflict: Option<Conflict>,
+    pub differs: bool,
     pub notice: Option<String>,
     pub translations: kelvin_engine::i18n::Translations,
 }
@@ -98,6 +99,7 @@ impl Editor {
             selected: None,
             capture: None,
             conflict: None,
+            differs: false,
             notice: None,
             translations: kelvin_engine::i18n::Translations::english(),
         };
@@ -273,6 +275,7 @@ mod tests {
             selected: None,
             capture: None,
             conflict: None,
+            differs: false,
             notice: None,
             translations: kelvin_engine::i18n::Translations::english(),
         };

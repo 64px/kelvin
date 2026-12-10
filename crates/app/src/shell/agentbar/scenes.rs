@@ -37,7 +37,14 @@ pub fn no_project(s: &mut State) {
 
 pub fn bar(s: &mut State) {
     s.set_view(View::Board);
-    opened(s, vec![agent(Like::Claude, "Claude"), agent(Like::Codex, "Codex")]);
+    opened(s, Vec::new());
+    sample(s);
+}
+
+pub fn sample(s: &mut State) {
+    s.agent_bar.open = true;
+    s.agent_bar.agents = vec![agent(Like::Claude, "Claude"), agent(Like::Codex, "Codex")];
+    s.agent_bar.chosen = 0;
     s.agent_bar.conversation.turns = vec![
         turn(
             "Review the power and decoupling",

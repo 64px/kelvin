@@ -65,6 +65,17 @@ impl Agents {
         Machine::here().map_or_else(Agents::default, |machine| Agents::of(machine, exe))
     }
 
+    pub fn to_connect(&self) -> Option<(Machine, String, Vec<(Client, String)>)> {
+        let clients: Vec<(Client, String)> = self.rows.iter().filter(|row| row.ticked && row.progress == Progress::Waiting).map(|row| (row.seen.client, row.config.clone())).collect();
+        (!clients.is_empty()).then(|| Some((self.machine.clone()?, self.exe.clone()?, clients))).flatten()
+    }
+
+    pub fn keep_only(&mut self, clients: &[Client]) {
+        for row in &mut self.rows {
+            row.ticked = clients.contains(&row.seen.client);
+        }
+    }
+
     pub fn found(&self) -> impl Iterator<Item = &Row> {
         self.rows.iter().filter(|row| row.seen.found)
     }
