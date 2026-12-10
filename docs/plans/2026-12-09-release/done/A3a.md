@@ -1,0 +1,33 @@
+# A3a New project, and outline edits
+
+Lane: A-2 Ember lane (this thread)   Model: Muse Ember 1.1   Branch: t3/a3a   Commits: the commit that adds this record and the commits below it on t3/a3a
+Files changed: crates/ax/src/ax/mod.rs, crates/ax/src/ax/surface.rs, crates/ax/src/do_tool.rs, crates/cli/src/session.rs, crates/cli/src/surface.rs, crates/engine/src/ax/find.rs, crates/engine/src/ax/names.rs, crates/engine/src/ax/summary.rs, crates/engine/src/ax/tests.rs, crates/plugins/kelvin.d.ts, crates/plugins/src/lib.rs, crates/plugins/src/prelude.js, crates/plugins/src/reference.rs, crates/plugins/src/tests.rs, crates/plugins/src/tests_outline.rs (new)
+Steps done: 1 `do {path, create: true}` makes the three project files via `project.new`, opens them, puts `created: [files]` in the reply (digest with no code); a missing `open` path refuses `not_found` with "do {path, create: true} makes a new project there"; 2 measured with kicad-cli on the PC (below), shipped; 3 `find {kind: shape}` over board drawings (layer, shape, width, box, points capped at 200 numbers with `points_more`, closed, filled, name); 4 `kelvin.board.setOutline({rect|points, width?, keep_cutouts?, allow_cut?})`, radius refused; 5 `kelvin.shape.setPoints(id, points)` for poly and line, id changes; 6 d.ts docs for setOutline, setPoints and the shape kind
+Steps not done: none. One literal check in step 6 does not hold (search order, below)
+Anchors that had moved or were gone: `TAKES`/`Syntax::Do` as A2a left them; `board.add_rectangle` has no corner_radius argument (steps 4 refuses radius, as the package directs); pic_programmer's outline is five Edge.Cuts `gr_line`s, not a polygon; shape layer names in find rows are `standard_name` values (`F.Silkscreen`, `F.Courtyard`) like every other kind; the summary type is in crates/engine/src/ax/summary.rs
+Ran (`~/kelvin-build/mac-seat`):
+- test -p kelvin-engine --lib -- find_lists_the_edge_cuts_shapes_of_a_board_with_their_corners: "ok. 1 passed"
+- test -p kelvin-plugins --lib -- set_outline_replaces_the_old_outline_in_one_undo_step set_points_keeps_layer_width_and_fill: "ok. 2 passed" (twice, the second time from tests_outline.rs)
+- test -p kelvin-plugins --lib -- the_docs_name_every_member_of_the_prelude_and_no_other a_search_finds_the_api_and_the_command: pass
+- test -p kelvin-cli --bin kelvin -- do_create_refuses_to_overwrite_an_existing_project open_of_a_missing_path_says_create_true_makes_it the_default_surface_is_four_tools_within_4600_bytes: "ok. 3 passed"
+- test -p kelvin-ax --lib -- gate2_every_flag_of_do_refuses_other_types_and_unknown_fields_reach_no_tool (create added to its flag list): "ok. 1 passed"
+- gates from the worktree (KELVIN_KICAD_CONFIG set): file-size "3 problems" (app keymap.rs, shell/mod.rs, tools/draw.rs — the known base failures; plugins tests.rs is back to its listed 1037 lines after moving the two new tests to tests_outline.rs); test-bar, dead-pub, comments, swallow, dup-fn: "0 problems" (comments: "0 forbidden")
+- step 2 on win-pc (C:/kelvin-build/a3a-step2, files replicated from create_new_project stubs plus one real Device:R instance transplanted from KiCad's amplifier-ac demo): sch erc empty config home "Found 3 violations", stock config home "Found 3 violations" — both 2 pin_not_connected errors and 1 lib_symbol_issues warning ("does not include the symbol library 'Device'"), 1 library mention each; pcb drc both configs "Found 1 violations" (invalid_outline, no Edge.Cuts), 0 library mentions. Identical counts, so no side branch; user-files-check passed after every kcli call. My first hand-written schematic failed to load in kicad-cli; the transplanted instance loads
+- breaks, each seen failing then restored: drop the find layer filter ("left: 5, right: 0" on the silk count); skip setOutline's delete (2 Edge.Cuts shapes remain, want 1); drop setPoints' width (width 0.1, want 0.15); delete create's existence check ("second create succeeded")
+Tests added (each seen failing: yes, by breaking one line):
+- `find_lists_the_edge_cuts_shapes_of_a_board_with_their_corners`: AXT-01 (part)
+- `set_outline_replaces_the_old_outline_in_one_undo_step`: AXT-11
+- `set_points_keeps_layer_width_and_fill`: AXT-11 (part)
+- `do_create_refuses_to_overwrite_an_existing_project`: AXT-01
+- `open_of_a_missing_path_says_create_true_makes_it`: word 1 (missing path)
+Scenes rendered and judged: none (no screen changed)
+Deviations from the package:
+- Shape kind values use the package's short list (line, rect, circle, arc, poly, bezier); the engine's shape_name uses rectangle/polygon/curve. The `name` field still uses the engine's drawing_name
+- `points` is populated for every shape kind as its defining points (line/rect/circle start+end, arc start/mid/end, bezier start/c1/c2/end), not only for polygon; polygon points are the first chain's corners
+- The `created` list reaches the do reply through an internal `created` argument that do_local sets after a real create and strips from user input on both surfaces; `create` itself is in TAKES and in do_schema only where path is taken, and the attached surface refuses it like path. With no code/plan/plugin/undo/save, do returns the create digest directly
+- setPoints preserves fill at boolean level: board.add_polygon fills except on Edge.Cuts/courtyards, so an unfilled poly elsewhere (or filled on those layers) gets a follow-up item.set Fill "None"/"Solid" in the same script run (still one undo step). Hatch fills collapse to Solid
+- setOutline's cutouts are matched to board.outline() hole boxes (within stroke/2 + 0.002 mm) and kept only when also inside the new outline; a cutout drawn from several segments whose boxes do not match a hole box is deleted even with keep_cutouts: true
+- Search "outline" returns kelvin.board.outline first, not setOutline: the engine ranking gives an exact name-part match 10 points and an about-text match 2, and both names contain "outline". setOutline is found by the same search through its doc words; I did not change the ranking (not this package's file)
+- Step 2's one lib_symbol_issues warning appears under the stock config too (neither config as loaded by kicad-cli provides the Device library), so it is not caused by create or by the empty config home; a GUI project gains project sym-lib-table entries only when symbols are placed and saved, which is kelvin's existing save behaviour for every project, not measured here
+Unsure about: width round-trips through mm find rows are quantized to 0.0001 mm (the mm() row rounding), so an odd width like 0.123456 mm comes back as 0.1235 mm after setPoints; and the hole-box tolerance above for wide-stroke cutouts
+Lead's verdict: pending (Ember lane; orchestrator reviews)
