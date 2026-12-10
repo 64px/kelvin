@@ -94,6 +94,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 06:4x | A-2 5 | 95e7a6202 (merge 779c5b04f) | A8d, A8b (step 3 dropped); kicad-cli-check fix in ax/measure.rs (KiCad's printed values 0.1335 and 0.1021 mm); ten-tool list back under 6900 B (plugin tool's one-value scope property removed; the cli test failed on v02 before and passes after, seen by the orchestrator); agent-text pin 1b6940d7 (tools/list 4464 B). Deviation approved: place_footprint refuses a numbered reference the board already has |
 | 2026-12-10 06:5x | R-2 3 | 586b829a8 | R1-S1a: same input writes the same file (sonde, ecc83, pic twice with 1 and 4 threads identical); pair breaches end; tuned pair copper passes the gate or is taken back; roundtrip on routed outputs 40 identical. Package difference accepted by the orchestrator without Neon: no id-renaming pass, new ids from their copper through unused_id (checks board, written, pending and generator ids, so no collision) |
 | 2026-12-10 07:0x | S-1 4 | e850763bc | S1e follow-up: the kelvin.json lock waited on the frame thread; now try_lock, fails at once with a message (test seen failing with a waiting lock). The small read and atomic write stay on the frame thread, as before S1e (accepted). theme-check now fails only on U-1's 4 staging files; file-size 0; kicad-cli-check 3 (scenes/env.rs, U-1) |
+| 2026-12-10 07:1x | S-2 2 | f6568e131 | S3b, S3c, S3e. Deviations approved: API commits per connection; 256 MiB message cap with one answer. Test API servers bind their own socket path (replaces the orchestrator's one-server lock). Follow-ups to S-2: sch.rs `expect`s a schematic in two handlers; InjectDrcError maps a bad id to a random one; on Windows a second Kelvin's API server stays off silently. Open: S3e Unix process-group kill not exercised; Stop Plugin row and toasts not rendered. Gates: theme-check only U-1's 4 staging files, kicad-cli-check only scenes/env.rs (U-1), the rest 0, agent-text ok |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -123,14 +124,14 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | S1e | S-1 | Ember | L | 4 | merged | S-1 3 | done/S1e.md |
 | S2b | S-1 | Ember | M | 5 | merged | S-1 3 | done/S2b.md |
 | S3a | S-2 | Sonnet | L | 1 | merged | S-2 1 | done/S3a.md |
-| S3b | S-2 | Ember | L | 1 | todo | | |
-| S3e | S-2 | Ember | M | 1 | todo | | |
+| S3b | S-2 | Ember | L | 1 | merged | S-2 2 | done/S3b.md |
+| S3e | S-2 | Ember | M | 1 | merged | S-2 2 | done/S3e.md |
 | S3f | S-2 | Ember | M | 1 | todo | | |
 | S4a | S-2 | Ember | L | 1 | merged | S-2 1 | done/S4a.md |
 | S4c | S-2 | Ember | M | 1 | todo | | |
 | S5a | S-2 | Ember | L | 1 | merged | S-2 1 | done/S5a.md |
 | S5b | S-2 | Ember | L | 1 | merged | S-2 1 | done/S5b.md |
-| S3c | S-2 | Ember | M | 2 | todo | | |
+| S3c | S-2 | Ember | M | 2 | merged | S-2 2 | done/S3c.md |
 | S3d | S-2 | Ember | L | 2 | todo | | |
 | S4b | S-2 | Ember | L | 2 | todo | | |
 | S4d | S-2 | Ember | M | 2 | todo | | |
