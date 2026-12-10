@@ -1,6 +1,6 @@
 # U2cd (U2c + U2d)
 
-Branch t3/U2cd. U2c committed 571437c32, U2d committed f732c2f81. Seat verification pending (both app seats busy with lead batches at 11:20).
+Branch t3/U2cd. U2c committed 571437c32, U2d committed f732c2f81, records in done/U2c.md and done/U2d.md. Seat verification done: kelvin-app test rows_height passed, floor->ceil mutation failed (308 vs 280), restored passed, cargo check -p kelvin-app -p xtask --all-targets Finished in 41.94s exit 0 (seat-app2).
 
 ## U2c
 
