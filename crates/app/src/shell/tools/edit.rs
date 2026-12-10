@@ -585,9 +585,9 @@ fn drop_target(s: &State, ctrl: bool) -> Option<(Kiid, [V2; 2])> {
 
 pub(super) fn refresh_shades(s: &mut State) {
     let Some(Active::Move(m)) = &s.tools.active else { return };
-    let shades = super::courtyard::shades(s, &m.ids, offset(s, m), true);
     let (ids, shown) = (m.ids.clone(), editor(s).mirror(s, m.shown));
-    let shade_label = super::courtyard::conflict_label(s, &ids, offset(s, m)).unwrap_or_default();
+    let (shades, shade_label) = super::courtyard::shades_and_label(s, &ids, offset(s, m), true);
+    let shade_label = shade_label.unwrap_or_default();
     let ratsnest = super::inline_drag::move_lines(s, &ids, shown);
     let Some(Active::Move(m)) = &mut s.tools.active else { return };
     m.shades = shades;
@@ -779,9 +779,11 @@ pub(super) fn duplicate_outside(s: &State, m: &Move) -> bool {
     }
     let Some((lo, hi)) = s.selection_bounds() else { return false };
     let Some(board) = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).map(|(_, board)| &**board) else { return false };
-    let page_w = (board.page.width_mils * 25_400.0).round() as i64;
-    let page_h = (board.page.height_mils * 25_400.0).round() as i64;
-    i64::from(lo.x + m.shown.x) < 0 || i64::from(lo.y + m.shown.y) < 0 || i64::from(hi.x + m.shown.x) > page_w || i64::from(hi.y + m.shown.y) > page_h
+    let outline = kelvin_engine::pcb::board_bbox::board_edges_bbox(board);
+    if outline.width() == 0 || outline.height() == 0 {
+        return false;
+    }
+    lo.x + m.shown.x < outline.left() || lo.y + m.shown.y < outline.top() || hi.x + m.shown.x > outline.right() || hi.y + m.shown.y > outline.bottom()
 }
 
 fn carry_overlay(s: &State, m: &Move) -> Vec<El> {

@@ -292,7 +292,7 @@ pub(super) fn reannotate_duplicates(commit: &mut Commit, board_footprints: &[Kii
     Ok(())
 }
 
-fn options(args: &Args) -> Result<ArrayOptions, CommandError> {
+pub(super) fn options(args: &Args) -> Result<ArrayOptions, CommandError> {
     let int = |name: &str| {
         i32::try_from(args.int(name)).map_err(|_| CommandError::argument(name, "the value does not fit a coordinate".to_string()))
     };

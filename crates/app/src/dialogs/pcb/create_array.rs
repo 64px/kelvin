@@ -95,7 +95,7 @@ fn shown(values: &Values, name: &str) -> bool {
     }
 }
 
-fn args(values: &Values, form: &Form) -> Values {
+pub(crate) fn args(values: &Values, form: &Form) -> Values {
     let copy = |names: &[&str], args: &mut Values| {
         for name in names {
             if let Some(value) = values.get(*name) {

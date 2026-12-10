@@ -49,14 +49,9 @@ pub fn shades(s: &State, ids: &[Kiid], offset: (i64, i64), highlight_moved: bool
     conflicts_of(s, ids, offset, highlight_moved).into_iter().flat_map(|conflict| conflict.outlines).collect()
 }
 
-pub fn conflict_label(s: &State, ids: &[Kiid], offset: (i64, i64)) -> Option<String> {
-    let conflicts = conflicts_of(s, ids, offset, true);
-    let conflict = conflicts.first()?;
-    let board = s.engine.as_ref()?.design().board.as_ref().map(|(_, board)| &**board)?;
-    let other = board.footprints.iter().find(|footprint| footprint.uuid == conflict.item)?;
-    let moving = board.footprints.iter().find(|footprint| ids.contains(&footprint.uuid))?;
+fn outline_box(outlines: &[Vec<V2>]) -> Option<(V2, V2)> {
     let (mut lo, mut hi) = (V2::new(i32::MAX, i32::MAX), V2::new(i32::MIN, i32::MIN));
-    for outline in &conflict.outlines {
+    for outline in outlines {
         for point in outline {
             lo.x = lo.x.min(point.x);
             lo.y = lo.y.min(point.y);
@@ -64,19 +59,37 @@ pub fn conflict_label(s: &State, ids: &[Kiid], offset: (i64, i64)) -> Option<Str
             hi.y = hi.y.max(point.y);
         }
     }
-    if hi.x < lo.x || hi.y < lo.y {
-        return None;
-    }
-    let moving_at = V2::new(moving.pos.x + offset.0 as i32, moving.pos.y + offset.1 as i32);
-    let (distance, dir) = if hi.x - lo.x <= hi.y - lo.y {
-        (hi.x - lo.x, if moving_at.x >= other.pos.x { "right" } else { "left" })
-    } else {
-        (hi.y - lo.y, if moving_at.y >= other.pos.y { "down" } else { "up" })
-    };
+    (hi.x >= lo.x && hi.y >= lo.y).then_some((lo, hi))
+}
+
+fn push_out(moved: (V2, V2), other: (V2, V2)) -> Option<(i64, &'static str)> {
+    let (mlo, mhi) = moved;
+    let (olo, ohi) = other;
+    let candidates = [
+        (i64::from(ohi.x) - i64::from(mlo.x), "right"),
+        (i64::from(mhi.x) - i64::from(olo.x), "left"),
+        (i64::from(ohi.y) - i64::from(mlo.y), "down"),
+        (i64::from(mhi.y) - i64::from(olo.y), "up"),
+    ];
+    candidates.into_iter().filter(|(distance, _)| *distance > 0).min_by_key(|(distance, _)| *distance)
+}
+
+fn label_of(s: &State, conflicts: &[Conflict], ids: &[Kiid]) -> Option<String> {
+    let moved = conflicts.iter().find(|conflict| ids.contains(&conflict.item))?;
+    let other_conflict = conflicts.iter().find(|conflict| !ids.contains(&conflict.item))?;
+    let (distance, dir) = push_out(outline_box(&moved.outlines)?, outline_box(&other_conflict.outlines)?)?;
+    let board = s.engine.as_ref()?.design().board.as_ref().map(|(_, board)| &**board)?;
+    let other = board.footprints.iter().find(|footprint| footprint.uuid == other_conflict.item)?;
     let reference = other.reference();
     let name = if reference.is_empty() { "another footprint".to_owned() } else { reference.to_owned() };
-    let shown = dimension_label("", f64::from(distance) * editor(s).nm_per_iu(), units(s), true);
+    let shown = dimension_label("", distance as f64 * editor(s).nm_per_iu(), units(s), true);
     Some(format!("Overlapping {name} courtyard by {shown} \u{2014} move {dir} to clear"))
+}
+
+pub fn shades_and_label(s: &State, ids: &[Kiid], offset: (i64, i64), highlight_moved: bool) -> (Vec<Vec<V2>>, Option<String>) {
+    let conflicts = conflicts_of(s, ids, offset, highlight_moved);
+    let label = label_of(s, &conflicts, ids);
+    (conflicts.into_iter().flat_map(|conflict| conflict.outlines).collect(), label)
 }
 
 pub fn warm(s: &State) {
@@ -91,44 +104,37 @@ pub fn landed(s: &State) -> bool {
     s.tools.courtyards.landed.swap(false, Ordering::AcqRel) && s.tools.courtyards.wanted.get()
 }
 
-fn inside(pts: &[[f32; 2]], p: [f32; 2]) -> bool {
-    let mut inside = false;
-    let mut j = pts.len() - 1;
-    for i in 0..pts.len() {
-        let (xi, yi) = (pts[i][0], pts[i][1]);
-        let (xj, yj) = (pts[j][0], pts[j][1]);
-        if (yi > p[1]) != (yj > p[1]) && p[0] < (xj - xi) * (p[1] - yi) / (yj - yi) + xi {
-            inside = !inside;
-        }
-        j = i;
-    }
-    inside
-}
-
-fn hatch(mut shape: Shape, pts: &[[f32; 2]], color: rune::Color) -> Shape {
-    let (mut min_x, mut min_y, mut max_x, mut max_y) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-    for p in pts {
-        min_x = min_x.min(p[0]);
-        min_y = min_y.min(p[1]);
-        max_x = max_x.max(p[0]);
-        max_y = max_y.max(p[1]);
-    }
-    let mut y = min_y + 4.0;
-    while y < max_y {
-        let mut x = min_x;
-        let mut run: Option<[f32; 2]> = None;
-        while x <= max_x {
-            if inside(pts, [x, y]) {
-                if run.is_none() {
-                    run = Some([x, y]);
+fn hatch_runs(mut shape: Shape, outlines: &[Vec<[f32; 2]>], lo: [f32; 2], hi: [f32; 2], color: rune::Color) -> Shape {
+    let mut y = lo[1] + 4.0;
+    while y < hi[1] {
+        let mut events: Vec<(f32, i32)> = Vec::new();
+        for pts in outlines {
+            let mut crossings: Vec<f32> = Vec::new();
+            for i in 0..pts.len() {
+                let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
+                if (a[1] > y) != (b[1] > y) {
+                    crossings.push(a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]));
                 }
-            } else if let Some(a) = run.take() {
-                shape = shape.line(a, [x - 4.0, y], 1.0, LineCap::Round, color);
             }
-            x += 4.0;
+            crossings.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            for pair in crossings.chunks_exact(2) {
+                events.push((pair[0].clamp(lo[0], hi[0]), 1));
+                events.push((pair[1].clamp(lo[0], hi[0]), -1));
+            }
         }
-        if let Some(a) = run {
-            shape = shape.line(a, [max_x, y], 1.0, LineCap::Round, color);
+        events.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        let (mut coverage, mut start) = (0i32, None::<f32>);
+        for (x, delta) in events {
+            let before = coverage;
+            coverage += delta;
+            if before < 2 && coverage >= 2 {
+                start = Some(x);
+            } else if before >= 2 && coverage < 2 && let Some(a) = start.take() {
+                shape = shape.line([a, y], [x, y], 1.0, LineCap::Round, color);
+            }
+        }
+        if let Some(a) = start {
+            shape = shape.line([a, y], [hi[0], y], 1.0, LineCap::Round, color);
         }
         y += 8.0;
     }
@@ -137,19 +143,52 @@ fn hatch(mut shape: Shape, pts: &[[f32; 2]], color: rune::Color) -> Shape {
 
 pub fn overlay(s: &State, shades: &[Vec<V2>]) -> Vec<El> {
     let Some(color) = s.element_color(LAYER_CONFLICTS_SHADOW).filter(|_| !shades.is_empty()) else { return Vec::new() };
-    let fill = rune::Color { a: 0.18, ..color };
+    let fill = rune::Color { a: 0.1, ..color };
     let ink = rune::Color { a: 0.95, ..color };
     let mut shape = Shape::new();
+    let mut outlines: Vec<Vec<[f32; 2]>> = Vec::new();
     for outline in shades {
         if outline.len() < 3 {
             continue;
         }
         let pts: Vec<[f32; 2]> = outline.iter().map(|&point| screen(s, editor(s).mirror(s, point))).collect();
         shape = shape.fill(pts.clone(), fill);
-        shape = hatch(shape, &pts, ink);
         shape = super::draw_marks::dashed(shape, &pts, true, 1.5, ink);
+        outlines.push(pts);
+    }
+    if outlines.len() >= 2 {
+        let viewport = s.canvases[BOARD].viewport();
+        let (mut lo, mut hi) = ([f32::MAX, f32::MAX], [f32::MIN, f32::MIN]);
+        for pts in &outlines {
+            for p in pts {
+                lo[0] = lo[0].min(p[0]);
+                lo[1] = lo[1].min(p[1]);
+                hi[0] = hi[0].max(p[0]);
+                hi[1] = hi[1].max(p[1]);
+            }
+        }
+        let lo = [lo[0].max(0.0), lo[1].max(0.0)];
+        let hi = [hi[0].min(viewport[0] as f32), hi[1].min(viewport[1] as f32)];
+        if hi[0] > lo[0] && hi[1] > lo[1] {
+            shape = hatch_runs(shape, &outlines, lo, hi, ink);
+        }
     }
     vec![canvas(shape).key("courtyard-conflicts").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn push_out_picks_the_smallest_exit() {
+        let moved = (V2::new(0, 0), V2::new(10, 10));
+        let other = (V2::new(8, 2), V2::new(20, 12));
+        assert_eq!(push_out(moved, other), Some((2, "left")));
+        let moved = (V2::new(5, 5), V2::new(15, 12));
+        let other = (V2::new(0, 0), V2::new(20, 20));
+        assert_eq!(push_out(moved, other), Some((12, "up")));
+    }
 }
 
 pub fn conflicting_pair(s: &State) -> Option<(Kiid, V2, V2)> {

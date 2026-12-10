@@ -1,7 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/tools/board_editor_control.cpp BOARD_EDITOR_CONTROL::PlaceFootprint (a click opens the footprint chooser, the chosen footprint follows the cursor on the front side at orientation 0 with no nets, a click places it as one "Place Footprint" step and the tool waits for the next click, Esc puts a footprint back and a second Esc ends the tool).
 
 use kelvin_engine::geom::V2;
-use kelvin_engine::pcb::trigo::{EdaAngle, rotate_point_about};
 use rune::{Drag, Mods, Phase, Shape, TextEdit, canvas};
 use serde_json::Value;
 
@@ -93,81 +92,20 @@ pub fn scene(s: &mut State, state: &str) {
     }
 }
 
-const ARRAY_GHOST_MAX: usize = 1000;
-
-fn array_offsets(s: &State, lo: V2, hi: V2) -> Vec<V2> {
-    let Some(form) = s.palette.form.as_ref() else { return Vec::new() };
-    let values = form.values();
-    let text = |name: &str| values.get(name).and_then(Value::as_str).unwrap_or_default().to_owned();
-    let int = |name: &str| values.get(name).and_then(Value::as_i64);
-    let number = |name: &str| values.get(name).and_then(Value::as_f64).unwrap_or(0.0);
-    if text("kind") == "circular" {
-        let (Some(count), Some(centre_x), Some(centre_y)) = (int("count"), int("centre_x"), int("centre_y")) else { return Vec::new() };
-        if count < 1 {
-            return Vec::new();
-        }
-        let full = values.get("full_circle") == Some(&Value::Bool(true));
-        let centre = V2::new(centre_x as i32, centre_y as i32);
-        let pos = V2::new(((i64::from(lo.x) + i64::from(hi.x)) / 2) as i32, ((i64::from(lo.y) + i64::from(hi.y)) / 2) as i32);
-        let mut offsets = Vec::new();
-        for n in 0..count.min(ARRAY_GHOST_MAX as i64) {
-            let mut step = if full { 360.0 * n as f64 / count as f64 } else { number("angle") * n as f64 };
-            step += number("angle_offset");
-            if text("direction") != "clockwise" {
-                step = -step;
-            }
-            let moved = rotate_point_about(pos, centre, EdaAngle(step));
-            let off = moved - pos;
-            if off != V2::ZERO {
-                offsets.push(off);
-            }
-        }
-        return offsets;
-    }
-    let (Some(nx), Some(ny)) = (int("nx"), int("ny")) else { return Vec::new() };
-    if nx < 1 || ny < 1 || nx > 1000 || ny > 1000 {
-        return Vec::new();
-    }
-    let value = |name: &str| int(name).unwrap_or(0);
-    let (dx, dy, ox, oy) = (value("dx"), value("dy"), value("offset_x"), value("offset_y"));
-    let stagger = value("stagger");
-    let stagger_rows = text("stagger_along") != "columns";
-    let centred = text("position") != "in_place";
-    let half = if centred {
-        (((nx - 1) * dx + (ny - 1) * ox) as f64 / 2.0).round() as i64,
-        (((ny - 1) * dy + (nx - 1) * oy) as f64 / 2.0).round() as i64,
-    } else {
-        (0, 0)
-    };
-    let mut offsets = Vec::new();
-    for n in 0..nx * ny {
-        if offsets.len() >= ARRAY_GHOST_MAX {
-            break;
-        }
-        let (x, y) = (n % nx, n / nx);
-        let mut point = (x * dx + y * ox, y * dy + x * oy);
-        if stagger.abs() > 1 {
-            let period = stagger.abs();
-            let index = (if stagger_rows { y } else { x }) % period;
-            let delta = if stagger_rows { (dx, oy) } else { (ox, dy) };
-            let factor = index as f64 * stagger.signum() as f64 / period as f64;
-            point.0 += (delta.0 as f64 * factor) as i64;
-            point.1 += (delta.1 as f64 * factor) as i64;
-        }
-        let off = V2::new((point.0 - half.0) as i32, (point.1 - half.1) as i32);
-        if off != V2::ZERO {
-            offsets.push(off);
-        }
-    }
-    offsets
-}
-
 pub fn array_overlay(s: &State) -> Vec<rune::El> {
     if s.ui.view != View::Board {
         return Vec::new();
     }
+    let Some(form) = s.palette.form.as_ref() else { return Vec::new() };
+    if !form.dialog.is_some_and(|dialog| std::ptr::eq(dialog, &crate::dialogs::pcb::CREATE_ARRAY)) {
+        return Vec::new();
+    }
     let Some((lo, hi)) = s.selection_bounds() else { return Vec::new() };
-    let offsets = array_offsets(s, lo, hi);
+    let Some(engine) = s.engine.as_ref() else { return Vec::new() };
+    let args = Value::Object(crate::dialogs::pcb::create_array_args(&form.values(), form));
+    let centre = V2::new(((i64::from(lo.x) + i64::from(hi.x)) / 2) as i32, ((i64::from(lo.y) + i64::from(hi.y)) / 2) as i32);
+    let Ok(offsets) = engine.create_array_preview(&args, centre) else { return Vec::new() };
+    let offsets: Vec<V2> = offsets.into_iter().filter(|off| *off != V2::ZERO).collect();
     if offsets.is_empty() {
         return Vec::new();
     }

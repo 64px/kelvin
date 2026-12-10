@@ -18,7 +18,10 @@ moves items that reach A out of this list.
 - `reference-image-point-editor` (UI-b2-14): inspector scale numbers live
   in the inspector (U4c3 and U4a lift this screen too). Cause: other
   packages; dialog-side inline error and recovery button are in this batch.
-- `rehatch` (UI-b2-07): the filled zones' drawn opacity is the render
-  painter's zone fill (solid in ShowFilled mode from the layer opacity),
-  not app code. Cause: render package; toast and history naming are fixed
-  in this batch. Confirm legibility on the batch picture.
+- `rehatch` (UI-b2-07): KiCad parity, not a defect. The scene is a hatched
+  graphic rectangle, and KiCad draws a PCB_SHAPE hatch at the full layer
+  colour with no reduced opacity: `pcbnew/pcb_painter.cpp:2051` takes the
+  colour from `GetColor(aShape, aLayer)` and 2435-2447 strokes the hatch
+  lines at `GetHatchLineWidth()` in that colour. Kelvin's render port does
+  the same (`crates/render/src/pcb/paint/shape.rs:456`). The heavy hatch
+  over the board is what KiCad draws; no code change in U4c1.

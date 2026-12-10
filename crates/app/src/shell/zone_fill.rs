@@ -109,8 +109,6 @@ impl State {
             self.engine_call(Call { command: "zone.merge_filled".into(), args: json!({}) });
             if !refused.is_empty() {
                 self.toast("Hatched zone not filled", refused.into_iter().map(refused_zone_warning).collect::<Vec<_>>().join(" "), false);
-            } else {
-                self.toast("Zone re-hatched", "The zones are filled again.", true);
             }
         } else {
             self.toast("Fill all zones", format!("The board changed during the {seconds:.1} s of the fill, so the new fills were not kept. Fill again."), false);

@@ -929,22 +929,22 @@ pub fn status(s: &State, d: &Draw) -> String {
         "click for another · Esc to finish"
     } else {
         match (d.kind, d.points.len()) {
-        (_, 0) => d.kind.first(),
-        (Kind::Polygon | Kind::Zone | Kind::RuleArea | Kind::ZoneCutout | Kind::ZoneSimilar, _) => "click the next corner · double-click closes",
-        (Kind::Line, _) => "click the next point · Esc ends",
-        (Kind::Rectangle | Kind::TextBox | Kind::Table, _) => "click the opposite corner",
-        (Kind::Circle, _) => "click a point on the circle",
-        (Kind::Arc, 1) => "click the start",
-        (Kind::Arc, _) => "click the end · / flips",
-        (Kind::DimAligned | Kind::DimOrthogonal, 1) => "click the second point to measure",
-        (Kind::DimAligned | Kind::DimOrthogonal, _) => "click to place the dimension line",
-        (Kind::DimCenter, _) => "click the end of an arm",
-        (Kind::DimRadial, _) => "click a point on the circle",
-        (Kind::DimLeader, _) => "click the end of the line · a form takes the text",
-        (Kind::Bezier, 1) => "click the first control point",
-        (Kind::Bezier, 2) => "click the end",
-        (Kind::Bezier, _) => "click the second control point · double-click ends",
-        (Kind::Text | Kind::Barcode | Kind::ReferenceImage | Kind::Via | Kind::Point | Kind::Characteristics | Kind::StackupTable | Kind::ImportGraphics, _) => d.kind.first(),
+            (_, 0) => d.kind.first(),
+            (Kind::Polygon | Kind::Zone | Kind::RuleArea | Kind::ZoneCutout | Kind::ZoneSimilar, _) => "click the next corner · double-click closes",
+            (Kind::Line, _) => "click the next point · Esc ends",
+            (Kind::Rectangle | Kind::TextBox | Kind::Table, _) => "click the opposite corner",
+            (Kind::Circle, _) => "click a point on the circle",
+            (Kind::Arc, 1) => "click the start",
+            (Kind::Arc, _) => "click the end · / flips",
+            (Kind::DimAligned | Kind::DimOrthogonal, 1) => "click the second point to measure",
+            (Kind::DimAligned | Kind::DimOrthogonal, _) => "click to place the dimension line",
+            (Kind::DimCenter, _) => "click the end of an arm",
+            (Kind::DimRadial, _) => "click a point on the circle",
+            (Kind::DimLeader, _) => "click the end of the line · a form takes the text",
+            (Kind::Bezier, 1) => "click the first control point",
+            (Kind::Bezier, 2) => "click the end",
+            (Kind::Bezier, _) => "click the second control point · double-click ends",
+            (Kind::Text | Kind::Barcode | Kind::ReferenceImage | Kind::Via | Kind::Point | Kind::Characteristics | Kind::StackupTable | Kind::ImportGraphics, _) => d.kind.first(),
         }
     };
     if d.kind == Kind::Zone {

@@ -76,7 +76,11 @@ fn image_pixels(s: &State, id: Kiid) -> Option<(u32, u32)> {
 fn set_minimum_size(s: &mut State) {
     let Some(id) = s.palette.form.as_ref().and_then(|form| form.ids.first().and_then(|id| Kiid::parse(id))) else { return };
     let Some((width, height)) = image_pixels(s, id) else { return };
-    let scale = 15.0 / f64::from(width.min(height)).max(1.0);
+    let shortest = f64::from(width.min(height)).max(1.0);
+    let mut scale = (15_000.0 / shortest).ceil() / 1000.0;
+    while shortest * scale < 15.0 {
+        scale += 0.001;
+    }
     if let Some(form) = s.palette.form.as_mut() {
         form.fill_number("scale", scale);
     }
