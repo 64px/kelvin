@@ -61,7 +61,7 @@ pub(crate) mod words;
 pub(crate) mod workspace;
 pub use engine_away::{holds, holds_input};
 mod history;
-mod hud;
+mod hud; mod rail;
 pub(crate) mod dock;
 pub(crate) mod frame;
 pub(crate) mod titlebar;
@@ -3196,7 +3196,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(proposal_card(s, &frame))
         .children(agentbar::view(s).map(|bar| frame.pin_in_free(row().key("agent-bar-row").justify_center().child(bar.tab_index(2)), None, Some(0.0), Some(agent_bottom), Some(0.0))))
         .child(col().key("notices").pin(None, None, Some(frame.inspector + e), Some(frame.dock + frame.rail + if welcome && s.support.due.is_some() { e } else { toasts::LIFT })).gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)))
-        .children((!welcome).then(|| chrome_stop(hud::status(s).key("status"), 8).pin(Some(frame.sidebar), None, Some(frame.inspector), Some(0.0))))
+        .children((!welcome).then(|| chrome_stop(rail::view(s, &frame), 8)))
         .children(tools::layer(s))
         .children(s.calculator.as_ref().map(|calculator| crate::calculator::view(s, calculator)))
         .children(s.ui.palette_open.then(|| palette::view(s, window_h)))
