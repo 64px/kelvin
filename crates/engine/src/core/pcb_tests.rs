@@ -2449,3 +2449,4 @@ fn translate_is_ok_exactly_when_the_box_stays_inside() {
         }
     }
 }
+

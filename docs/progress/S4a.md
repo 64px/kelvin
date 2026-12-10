@@ -68,8 +68,18 @@ router or scratch buffers; no user JSON delta reaches them):
 
 ## Timing
 
-- 10,000-place array of one footprint: measured on seat-eng after the fix, recorded
-  in done/S4a.md.
+- 10,000-place grid array of one footprint (defaults, reannotate on), seat-eng
+  2026-12-10: test binary started 01:02:03 and still ran at full CPU at 01:20
+  (about 18 minutes, unfinished). Killed on the lead's instruction after verifying
+  pid 79040 was kelvin_engine (taskkill /PID 79040 /F /T, cargo pid 75944); seat
+  released. The renumbering in the array path
+  (`reannotate_duplicates`, pcb_array.rs) rebuilds the used-reference list over
+  all board footprints for every copy and linear-searches it for each reference
+  increment, so a default 10,000-place array is super-linear and did not finish.
+  That code is unchanged by this package. Per the lead, the cap is taken from the
+  package (10,000 places, 100,000 items) and 10,000 items were not timed again.
+  Neighbours in the same run passed: 13 ok lines (sch_place suite,
+  lengths_are_told_from_counts, grid/circular/naming geometry cases).
 
 ## Runs
 
