@@ -3115,8 +3115,6 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     finished || opened || connected || copied || checked || versioned || asked || built || called || ticked || detailed || tooled || flashed || gerbers || toasts_expired || inspected || sliding
 }
 
-}
-
 fn chrome_stop(region: El, rank: i32) -> El {
     region.tab_index(rank).preserve_focus_on_press(true)
 }
