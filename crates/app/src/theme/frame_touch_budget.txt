@@ -106,11 +106,11 @@ shell/agentbar/run.rs	process	1
 shell/agentbar/run.rs	wait	2
 shell/agentbar/store.rs	file	6
 shell/append_board.rs	whole design	1
-shell/attach.rs	wait	6
+shell/attach.rs	wait	9
 shell/attach.rs	whole design	1
 shell/attach/sheet_ghost.rs	wait	1
 shell/attach/wire.rs	file	7
-shell/attach/wire.rs	wait	3
+shell/attach/wire.rs	wait	2
 shell/autoplace.rs	wait	4
 shell/autoplace.rs	whole design	1
 shell/board_display.rs	whole design	1
@@ -198,7 +198,8 @@ shell/saving.rs	wait	2
 shell/scene_dir.rs	file	3
 shell/scene_table.rs	file	1
 shell/scene_table.rs	whole design	1
-shell/sch_highlight.rs	whole design	2
+shell/scene_table/stage.rs	file	1
+shell/sch_highlight.rs	whole design	3
 shell/search_pane.rs	whole design	1
 shell/sheet_pin.rs	whole design	1
 shell/sheet_sync.rs	whole design	1
@@ -224,10 +225,11 @@ shell/tools/point_edit/polygon.rs	whole design	1
 shell/tools/probe.rs	whole design	1
 shell/tools/route.rs	whole design	1
 shell/tools/route/autoroute.rs	whole design	1
-shell/tools/route/scenes.rs	whole design	3
+shell/tools/route/scenes.rs	whole design	2
 shell/tools/select.rs	wait	1
 shell/tools/select.rs	whole design	3
 shell/tools/sheet_draw.rs	whole design	3
+shell/tools/sheet_draw/scenes.rs	file	1
 shell/tools/unconnected.rs	whole design	1
 shell/vertex_pane.rs	whole design	2
 shell/workspace/bom.rs	file	2

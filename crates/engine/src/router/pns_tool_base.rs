@@ -1,11 +1,10 @@
 // Port of KiCad 10.0.8 pcbnew/router/pns_tool_base.cpp (TOOL_BASE::Reset, pickSingleItem and snapToItem), with PCB_GRID_HELPER::AlignToSegment and AlignToArc of pcbnew/tools/pcb_grid_helper.cpp, for a
 // caller without a view: every layer is visible, the contrast is normal, and the grid does not align a point.
 
-use std::path::Path;
-
 use self_cell::self_cell;
 
 use crate::action::grid_helper::GridHelper;
+use crate::core::design::RulesText;
 use crate::action::pcb_grid_helper;
 use crate::geom::seg::Seg;
 use crate::geom::shape_arc::ShapeArc;
@@ -49,14 +48,14 @@ impl ToolBase {
     pub fn new(
         board: &Board,
         project: Option<&ProjectFile>,
-        rules_path: Option<&Path>,
+        rules: Option<&RulesText>,
         make_iface: impl for<'b> FnOnce(&'b Board, &'b BoardRules) -> Result<KicadIface<'b>, KicadIfaceError>,
     ) -> Result<ToolBase, KicadIfaceError> {
         crate::router::pns_counters::bump(crate::router::pns_counters::Counter::BoardClones);
         let cloned = crate::router::pns_counters::span(crate::router::pns_counters::Counter::NsBoardClone);
         let session_board = board.clone();
         drop(cloned);
-        let rules = BoardRules::new(board, project, rules_path);
+        let rules = BoardRules::new(board, project, rules);
         let owner = SessionBoard { board: session_board, rules };
         let iface = {
             let _span = crate::router::pns_counters::span(crate::router::pns_counters::Counter::NsIfaceNew);

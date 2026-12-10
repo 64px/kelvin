@@ -181,6 +181,109 @@ fn the_user_opens_another_project_before_the_save(driven: &mut Driven, tool: &st
     through(driven, tool, args)
 }
 
+fn pump_line(driven: &mut Driven, client: &mut std::net::TcpStream, received: &mut Vec<u8>, wait: Duration) -> bool {
+    use std::io::Read as _;
+
+    let deadline = Instant::now() + wait;
+    loop {
+        driven.s.agent_events();
+        driven.s.plugins_poll();
+        driven.s.take_plugin_run();
+        if received.contains(&b'\n') {
+            return true;
+        }
+        let mut chunk = [0u8; 1024];
+        match client.read(&mut chunk) {
+            Ok(0) => return received.contains(&b'\n'),
+            Ok(read) => received.extend_from_slice(&chunk[..read]),
+            Err(error) if matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+            Err(_) => return received.contains(&b'\n'),
+        }
+        if Instant::now() >= deadline {
+            return received.contains(&b'\n');
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn pump_until_pending(driven: &mut Driven, wait: Duration) -> bool {
+    let deadline = Instant::now() + wait;
+    loop {
+        driven.s.agent_events();
+        driven.s.plugins_poll();
+        driven.s.take_plugin_run();
+        if driven.s.agents.pending.is_some() {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return driven.s.agents.pending.is_some();
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn first_line(received: &[u8]) -> Option<Value> {
+    let text = std::str::from_utf8(received).ok()?;
+    let line = text.lines().next()?;
+    serde_json::from_str(line).ok()
+}
+
+#[test]
+fn cancelling_a_waiting_do_withdraws_the_proposal() {
+    use std::io::Write as _;
+    use std::net::TcpStream;
+
+    let mut driven = driven("cancel-do", false);
+    let before = driven.s.engine.as_ref().unwrap().revision();
+    let u1_before = {
+        let engine = driven.s.engine.as_ref().unwrap();
+        let index = engine.ax().names().part("U1").unwrap() as usize;
+        engine.design().board.as_ref().unwrap().1.footprints[index].pos.x
+    };
+    let listening = crate::shell::attach::listen(0, None, std::sync::Arc::new(|| {})).unwrap();
+    let port = listening.port;
+    let token = listening.token.text().to_owned();
+    driven.s.agents.events = Some(listening.events);
+    let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    client.set_read_timeout(Some(Duration::from_millis(50))).unwrap();
+    writeln!(client, "{}", json!({ "hello": "Probe", "token": token })).unwrap();
+    writeln!(client, "{}", json!({ "tool": "execute", "args": { "code": MOVE, "preview": false, "format": "json" } })).unwrap();
+    assert!(pump_until_pending(&mut driven, Duration::from_secs(30)), "the proposal never waited for the user");
+    writeln!(client, "{}", json!({ "cancel": true })).unwrap();
+    let mut received: Vec<u8> = Vec::new();
+    let answered = pump_line(&mut driven, &mut client, &mut received, Duration::from_secs(15));
+    let pending_after = driven.s.agents.pending.is_some();
+    let proposal_after = driven.s.doc.agent.proposal.is_some();
+    let revision_after = driven.s.engine.as_ref().unwrap().revision();
+    let withdrew = driven.s.ui.toasts.iter().any(|toast| toast.title == "The agent withdrew its proposal.");
+    let refusal = first_line(&received);
+    if driven.s.agents.pending.is_some() {
+        driven.s.settle_proposal(false);
+        let _ = pump_line(&mut driven, &mut client, &mut received, Duration::from_secs(15));
+    }
+    writeln!(client, "{}", json!({ "tool": "execute", "args": { "code": MOVE, "preview": false, "format": "json" } })).unwrap();
+    assert!(pump_until_pending(&mut driven, Duration::from_secs(30)), "the next proposal never waited for the user");
+    driven.s.settle_proposal(true);
+    let mut second: Vec<u8> = Vec::new();
+    let second_answered = pump_line(&mut driven, &mut client, &mut second, Duration::from_secs(15));
+    let revision_final = driven.s.engine.as_ref().unwrap().revision();
+    let u1_final = {
+        let engine = driven.s.engine.as_ref().unwrap();
+        let index = engine.ax().names().part("U1").unwrap() as usize;
+        engine.design().board.as_ref().unwrap().1.footprints[index].pos.x
+    };
+    let accepted = first_line(&second);
+    assert!(answered, "the client never read an answer to the cancelled call");
+    assert!(!pending_after, "the proposal stayed pending after the cancel");
+    assert!(!proposal_after, "the proposal card stayed after the cancel");
+    assert_eq!(revision_after, before, "the design changed although the proposal was withdrawn");
+    assert!(withdrew, "the app did not toast the withdrawal: {:?}", driven.s.ui.toasts.iter().map(|toast| &toast.title).collect::<Vec<_>>());
+    assert_eq!(refusal, Some(json!({ "error": "cancelled by the client" })));
+    assert!(second_answered, "the next call was not answered");
+    assert!(accepted.as_ref().is_some_and(|line| line.get("ok").is_some()), "the next call did not succeed: {accepted:?}");
+    assert_eq!(u1_final, u1_before + 1_000_000, "the retried change was not applied exactly once (revision {revision_final} from {before})");
+}
+
 #[test]
 fn attack3_the_save_of_a_do_does_not_write_a_project_it_never_checked() {
     let mut new = driven("c3-switch", true);

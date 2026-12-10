@@ -151,6 +151,7 @@ fn load(s: &State, form: &mut Form) {
         form.fill("block", &chosen);
         block = chosen;
     }
+    form.subject.clone_from(&block);
     let Ok(info) = engine.query("design_block.info", &json!({ "block": block })) else { return };
     let text = |name: &str| info[name].as_str().unwrap_or_default().to_owned();
     form.fill("name", block.split_once(':').map_or(block.as_str(), |(_, name)| name));

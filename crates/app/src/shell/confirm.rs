@@ -7,14 +7,15 @@ use kelvin_engine::sch::lib_symbol::str_num_cmp_ignore_case;
 use rune::{Cursor, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, edit_access, el, icon, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, Checkbox, RadioGroup, RadioItem, glyphs};
 
-use super::chrome::{Weight, button_caps_if, button_if};
+use super::chrome::{Weight, button_if};
 
 use super::State;
 use super::confirm_html::{self, Block};
+use super::dialog_shell::{self, Body, Footer, Spec, Width};
 use super::reorderable::Reorderable;
 use crate::theme::{Colors, kit, radius, space, text as ty};
 
-const CARD_W: f32 = 440.0;
+const CARD_W: f32 = dialog_shell::MIN_WIDTH;
 const CARD_W_MANY_BUTTONS: f32 = 600.0;
 const ICON_SIZE: f32 = 32.0;
 const ENTRY_W: f32 = 300.0;
@@ -726,7 +727,7 @@ pub fn shown_texts(s: &State) -> Option<Shown> {
     })
 }
 
-pub fn view(s: &State) -> Option<rune::El> {
+pub fn view(s: &State, window: [f32; 2]) -> Option<rune::El> {
     let dialog = s.confirm.open.as_ref()?;
     let c = &s.theme.c;
     let k = &kit(c);
@@ -819,7 +820,7 @@ pub fn view(s: &State) -> Option<rune::El> {
         let button = if dialog.default == Some(reply) && destructive(&label) {
             button_if(k, key, &label, Weight::Primary, enabled)
         } else if dialog.default == Some(reply) {
-            button_caps_if(k, c, key, &label, vec!["Enter".to_owned()], Weight::Primary, enabled).default_button()
+            button_if(k, key, &label, Weight::Primary, enabled).default_button()
         } else {
             button_if(k, key, &label, Weight::Secondary, enabled)
         };
@@ -837,36 +838,28 @@ pub fn view(s: &State) -> Option<rune::El> {
     } else {
         shown.title.clone()
     };
-    let header = row().h(space::DIALOG_HEADER_H).px(space::DIALOG_PAD).items_center().child(text(heading).font(ty::BODY_STRONG).color(c.ink));
-    let footer = row().h(space::DIALOG_FOOTER_H).px(space::DIALOG_PAD).gap(space::BUTTON_GAP).items_center().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(spacer()).children(buttons);
-    let card = col()
-        .key("confirm-card")
-        .w(if dialog.entry.as_ref().is_some_and(|entry| entry.wide) { ENTRY_W_WIDE + 40.0 } else if dialog.buttons.len() > 3 || dialog.list.is_some() || dialog.reorder.is_some() { CARD_W_MANY_BUTTONS } else { CARD_W })
-        .fill(c.overlay)
-        .radius(radius::PANEL)
-        .border(0.5, c.edge)
-        .shadow(16.0, 48.0, c.shadow)
-        .clip_rounded(radius::PANEL)
-        .role("alertdialog")
-        .label(shown.title)
-        .child(header)
-        .child(el().h(0.5).fill(c.rule))
-        .child(row().gap(space::ROW_PAD + 4.0).items_start().px(space::DIALOG_PAD).py(space::DIALOG_PAD).children(glyph(c, dialog.icon)).child(body))
-        .child(footer);
-    let escape = dialog.escape_reply();
-    Some(
-        el().key("confirm-scrim")
-            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .fill(c.scrim)
-            .modal_tx(false, move |s: &mut State, tx| {
-                if let Some(reply) = escape {
-                    tx.instant();
-                    answer(s, reply);
-                }
-            })
-            .center()
-            .child(card),
-    )
+    let width = if dialog.entry.as_ref().is_some_and(|entry| entry.wide) { ENTRY_W_WIDE + 40.0 } else if dialog.buttons.len() > 3 || dialog.list.is_some() || dialog.reorder.is_some() { CARD_W_MANY_BUTTONS } else { CARD_W };
+    let spec = Spec {
+        key: "confirm-card",
+        scrim: "confirm-scrim",
+        content: "confirm-content",
+        role: "alertdialog",
+        title: heading,
+        subject: None,
+        width: Width::Fixed(width),
+        height_hint: None,
+        top: None,
+        click_outside: false,
+        close: dialog.escape_reply().map(|_| cancel as fn(&mut State)),
+    };
+    let content = row().gap(space::ROW_PAD + 4.0).items_start().px(space::DIALOG_PAD).py(space::DIALOG_PAD).children(glyph(c, dialog.icon)).child(body);
+    Some(dialog_shell::dialog(s, window, spec, Body::Scroll(content), Footer::Buttons(buttons.collect())))
+}
+
+fn cancel(s: &mut State) {
+    if let Some(reply) = s.confirm.open.as_ref().and_then(|dialog| dialog.escape_reply()) {
+        answer(s, reply);
+    }
 }
 
 pub fn scene(s: &mut State, kind: &str) {

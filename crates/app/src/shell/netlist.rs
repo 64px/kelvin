@@ -50,7 +50,7 @@ const JOB: JobSpec = JobSpec {
     extras: Some(&EXTRAS),
 };
 
-static EXTRAS: Extras = Extras { remember: |_, _, _| None, movable: &[], below };
+static EXTRAS: Extras = Extras { remember: |_, _, _| None, movable: &[], below, risk: |_| None };
 
 const SPEC: ExportSpec = ExportSpec {
     shown,
