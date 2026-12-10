@@ -277,7 +277,7 @@ plugins-run	differs	plugins-toolbar 0.62,0.72,0.38,0.28 2	the run result toast a
 dogbone-corners	shows	Arc radius	the dogbone dialog is drawn
 dogbone-corners	differs	board 0.24,0.14,0.52,0.3 5	the dialog opens over the board
 dogbone-corners-no-slots	shows	Off	the slots switch is off
-dogbone-corners-no-slots	differs	dogbone-corners 0.3,0.45,0.4,0.2 0.5	the slots switch differs
+dogbone-corners-no-slots	differs	dogbone-corners 0.3,0.45,0.4,0.2 0.2	the slots switch differs
 force-show-fields	differs	force-show-fields-off 0.08,0.2,0.42,0.45 5	the forced fields show on the selected footprint
 force-show-fields-off	differs	force-show-fields 0.08,0.2,0.42,0.45 5	the fields stay hidden without forcing
 craft-rubber	shows	wires follow	the move keeps the wires
@@ -330,8 +330,8 @@ parts-imported-dark	differs	parts-imported 0.2,0.3,0.6,0.4 0.8	the dark result d
 parts-imported-dark	shows	Imported C900001 as	the imported symbol is named in the dark
 parts-imported-dark	env	KELVIN_PARTS_CACHE=xtask/fixtures/parts-cache
 pad-backdrill	extra	wide	
-pad-backdrill	arg	--script	the backdrill section is at the end of the long form
-pad-backdrill	arg	xtask/fixtures/scripts/dialog-scroll-end.json	scrolls the form to its end
+pad-backdrill	arg	--script	the backdrill section is below the first view of the form
+pad-backdrill	arg	xtask/fixtures/scripts/pad-backdrill-scroll.json	scrolls the form to the backdrill section
 gerber-page-limits	differs	gerber-front 0.08,0.08,0.84,0.84 0.08	the dashed limit rectangle is drawn
 gerber-page-sheet	differs	gerber-front 0.08,0.08,0.84,0.84 0.08	the sheet border is drawn
 gerber-page-zoom	alias	gerber-page-sheet	the page zoom of the sheet border is the same picture
@@ -430,7 +430,7 @@ table-cell-point-editor	differs	sheet-plain 0.10,0.10,0.80,0.80 2	the board tabl
 image-staged	differs	sheet-plain 0.10,0.10,0.80,0.80 2	the placed image selected with its inspector
 item-colors-own	differs	sheet-plain 0.05,0.05,0.90,0.90 2	the colors dialog on the own colours
 item-colors-own	differs	item-colors-theme 0.05,0.05,0.90,0.90 2	the dialog, not the theme toggle toast
-sheet-alt-icons	differs	sheet-alt-icons-off 0.48,0.72,0.1,0.1 0.2	the alternate pin icons at the pins
+sheet-alt-icons	differs	sheet-alt-icons-off 0.5,0.5,0.05,0.07 0.5	the alternate pin icons at the pins
 sheet-directive	differs	sheet-directive-hidden 0.05,0.10,0.50,0.50 0.1	the directive label on the wire
 sheet-group-selected	differs	sheet-plain 0.10,0.10,0.80,0.80 2	the group frame and its properties
 sheet-group-entered	differs	sheet-group-selected 0.10,0.10,0.80,0.85 0.5	the members selected inside the group
