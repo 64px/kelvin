@@ -139,12 +139,11 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     tool.reset_sizes();
     tool.set_mode(PnsMode::Walkaround);
     tool.set_active_layer(first);
-    let started = tool.start(connection.from, net_handle(connection.net));
+    let _ = tool.start(connection.from, net_handle(connection.net));
     let at_source = tool.route_sizes();
     let board_min = tool.board_min_track_width();
     tool.abort();
     worlds.clean()?;
-    started.map_err(|failure| failure.reason)?;
     let at_target = target_sizes(&mut worlds.tool, connection, layers, &route_layers);
     worlds.clean()?;
     let class_width = at_target.map_or(at_source.0, |sizes| at_source.0.min(sizes.0));
@@ -284,6 +283,11 @@ fn target_sizes(tool: &mut RouterTool, connection: &Connection, layers: &Layers,
 
 fn exit_width(tool: &mut RouterTool, connection: &Connection, layers: &Layers, route_layers: &[PcbLayerId], class_width: i32, floor: i32) -> Option<(i32, ItemRef)> {
     let ends = [(connection.from, connection.to, connection.source, &layers.source), (connection.to, connection.from, connection.target, &layers.target)];
+    let floor = ends
+        .iter()
+        .flat_map(|&(at, _, _, end_layers)| end_layers.iter().filter(|layer| route_layers.contains(layer)).map(move |&layer| (at, layer)))
+        .filter_map(|(at, layer)| tool.width_rule_min(at, net_handle(connection.net), layer))
+        .fold(floor, i32::max);
     let mut narrowest: Option<(i32, ItemRef)> = None;
     for (at, other, item, end_layers) in ends {
         let along = f64::from(other.x - at.x).hypot(f64::from(other.y - at.y)).max(1.0);

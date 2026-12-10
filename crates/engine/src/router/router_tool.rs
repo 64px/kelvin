@@ -261,6 +261,10 @@ impl RouterTool {
         self.with(|_, router, _| router.sizes().board_min_track_width)
     }
 
+    pub fn width_rule_min(&mut self, at: V2, net: NetHandle, layer: PcbLayerId) -> Option<i32> {
+        self.with(|iface, _, _| iface.width_rule_min(net, at, iface.get_pns_layer_from_board_layer(layer.0)))
+    }
+
     pub fn via_free(&mut self, at: V2, net: NetHandle, diameter: i32, drill: i32) -> bool {
         self.with(|iface, router, _| {
             let layers = PnsLayerRange::new(iface.get_pns_layer_from_board_layer(F_CU.0), iface.get_pns_layer_from_board_layer(B_CU.0));

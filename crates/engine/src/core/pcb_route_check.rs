@@ -25,7 +25,8 @@ pub(super) struct ReadBack {
 pub(super) fn settle(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &mut Vec<Entry>, failed: &mut BTreeMap<usize, String>) -> ReadBack {
     let mut report = ReadBack::default();
     loop {
-        let removed = prune(log, &dangling(plan, base_board, inputs, log));
+        let found = dangling(plan, base_board, inputs, log);
+        let removed = prune(log, &found);
         report.dangling_removed += removed;
         if removed == 0 {
             break;
