@@ -7,7 +7,7 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 
 | Package | After | State | Lane task id suffix | Branch | Batch |
 | --- | --- | --- | --- | --- | --- |
-| U2a | nothing | lane running since 12-10 09:25 | `u2-lead-U2a-1` | `t3/U2a` | |
+| U2a | nothing | sent back once in its thread (field look, `~` form and lost keystroke, Windows read-only warning, paths in titles) | `u2-lead-U2a-1` | `t3/U2a` | |
 | U2b | nothing | sent back once in its thread: disabled controls lost their dim, gallery draws fakes, labels made full ink, two tautology asserts, new-symbol | `u2-lead-U2b-1` | `t3/U2b` | |
 | U2e | nothing | accepted, merged into `int/U-2` with lead fixes (checker Ctrl+Z, destructive left of safe, conflict button words); 5b open | `u2-lead-U2e-1` | `t3/U2e` | 1 |
 | U3a | U1a | accepted, merged into `int/U-2` with lead fixes (135 rows; 56 left for a second pass) | `u2-lead-U3a-1` | `t3/U3a` | 1 |
