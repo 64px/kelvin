@@ -183,8 +183,8 @@ fn the_reason_of_the_second_try_is_reported_when_the_first_had_no_layer() {
         walls("smd circle", "F&B.Cu"),
     ]
     .concat();
-    let (mut engine, path) = four_layers("report-no-layer", &items);
-    std::fs::write(path.with_extension("kicad_dru"), WIDE_TRACK).unwrap();
+    let (mut engine, _) = four_layers("report-no-layer", &items);
+    engine.apply_batch(&[call("drc_rules.set", json!({ "text": WIDE_TRACK }))]).unwrap();
     let output = engine.apply_batch(&[call("board.autoroute", json!({ "nets": ["N"], "variants": false }))]).unwrap().output.remove(0);
     let reason = output["failed"][0]["reason"].as_str().unwrap_or_default();
     assert!(!reason.contains("no signal layer") && reason.contains("too narrow"), "{output}");

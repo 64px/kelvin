@@ -15,9 +15,19 @@ impl std::fmt::Debug for Mirror {
     }
 }
 
+#[derive(Default)]
+struct Watch(Option<Box<dyn Fn() -> bool + Send + Sync>>);
+
+impl std::fmt::Debug for Watch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Watch")
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct ProgressReporter {
     mirror: Mirror,
+    watch: Watch,
     phase: AtomicI32,
     num_phases: AtomicI32,
     progress: AtomicI32,
@@ -33,6 +43,10 @@ impl ProgressReporter {
 
     pub fn mirrored_to(num_phases: i32, job: Arc<BackgroundJob>) -> ProgressReporter {
         ProgressReporter { mirror: Mirror(Some(job)), ..ProgressReporter::new(num_phases) }
+    }
+
+    pub fn watching(stop: impl Fn() -> bool + Send + Sync + 'static) -> ProgressReporter {
+        ProgressReporter { watch: Watch(Some(Box::new(stop))), ..ProgressReporter::new(0) }
     }
 
     fn mirrored(&self) {
@@ -91,7 +105,7 @@ impl ProgressReporter {
     }
 
     pub fn is_cancelled(&self) -> bool {
-        self.cancelled.load(Ordering::Relaxed)
+        self.cancelled.load(Ordering::Relaxed) || self.watch.0.as_ref().is_some_and(|stop| stop())
     }
 
     pub fn keep_refreshing(&self) -> bool {

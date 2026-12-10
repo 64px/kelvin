@@ -32,7 +32,7 @@ pub mod sugar;
 mod testing;
 mod trust;
 
-pub use clock::Limits;
+pub use clock::{Clock, Limits};
 pub use outputs::{Outputs, Written, inside};
 pub use picture::{Band, Image, stack};
 pub use error::Failure;
@@ -51,6 +51,9 @@ pub use trust::{State as Trust, needs_trust, state as trust_state, trust, untrus
 
 #[cfg(test)]
 mod error_tests;
+
+#[cfg(test)]
+mod run_stop_tests;
 
 #[cfg(test)]
 mod tests;
