@@ -490,8 +490,8 @@ mod tests {
     fn zone_fill_uses_an_unsaved_clearance_rule() {
         let items = format!("{ZONE}{}", pad(1, (110.0, 105.0), "A"));
         let mut engine = board("verify-zone-fill", &items);
-        call(&mut engine, "drc_rules.set", json!({"text": "(rule \"wide\" (condition \"A.Net == 'A'\") (constraint clearance (min 2mm)))"}));
-        call(&mut engine, "zone.fill", json!({}));
+        engine.apply_batch(&[call("drc_rules.set", json!({"text": "(rule \"wide\" (condition \"A.Net == 'A'\") (constraint clearance (min 2mm)))"}))]).unwrap();
+        engine.apply_batch(&[call("zone.fill", json!({}))]).unwrap();
         let zone = &engine.design().pcb().zones[0];
         let fill = zone.fills.values().next().expect("the zone filled on its layer");
         assert!(!fill.outlines.is_empty());
@@ -513,7 +513,7 @@ mod tests {
     fn verification_fill_uses_an_unsaved_clearance_rule() {
         let items = format!("{ZONE}{}{}{}", pad(1, (103.0, 105.0), "GND"), pad(2, (117.0, 105.0), "GND"), segment(3, (110.0, 100.0), (110.0, 108.0)));
         let mut engine = board("verify-missing-connections", &items);
-        call(&mut engine, "drc_rules.set", json!({"text": "(rule \"wide\" (condition \"A.Net == 'A'\") (constraint clearance (min 5mm)))"}));
+        engine.apply_batch(&[call("drc_rules.set", json!({"text": "(rule \"wide\" (condition \"A.Net == 'A'\") (constraint clearance (min 5mm)))"}))]).unwrap();
         let file = engine.design().file(DocId::Board).to_path_buf();
         let (missing, _) = missing_connections(&file, engine.design().pcb().clone(), &[0], &Job::default());
         let gnd = engine.design().pcb().nets.iter().position(|net| net == "GND").unwrap() as i32;
@@ -524,7 +524,7 @@ mod tests {
     fn verification_drc_uses_an_unsaved_length_rule() {
         let items = format!("{}{}{}", pad(1, (100.0, 105.0), "A"), pad(2, (125.0, 105.0), "A"), segment(3, (100.0, 105.0), (125.0, 105.0)));
         let mut engine = board("verify-length", &items);
-        call(&mut engine, "drc_rules.set", json!({"text": "(rule \"short\" (condition \"A.Net == 'A'\") (constraint length (max 10mm)))"}));
+        engine.apply_batch(&[call("drc_rules.set", json!({"text": "(rule \"short\" (condition \"A.Net == 'A'\") (constraint length (max 10mm)))"}))]).unwrap();
         let file = engine.design().file(DocId::Board).to_path_buf();
         let found = violations(&file, None, engine.design().pcb().clone(), Some(&[DrcCode::LengthOutOfRange]), &[], &Job::default());
         assert!(found.iter().any(|violation| violation.code == DrcCode::LengthOutOfRange), "{:?}", found.iter().map(|violation| violation.code).collect::<Vec<_>>());
