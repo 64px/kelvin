@@ -10,13 +10,13 @@ Lane task id: `node:delegated-task:command%3Amcp%3Ac622d5d7-aa57-45f6-a204-753fd
 
 | Package | Builder | State | Branch | Batch |
 | --- | --- | --- | --- | --- |
-| S3a | lead | building | int/S-2 | |
+| S3a | lead | built; in batch 1 verification | int/S-2 | 1 |
 | S3b | Ember | lane started 22:58 | t3/S3b | |
 | S3e | Ember | reviewed, sent back once: quit and project close kill nothing, stale pids, UTF-8 reader | t3/S3e | |
 | S3f | Ember | lane started 22:58 | t3/S3f | |
 | S4a | Ember | done; reviewed 01:3x, accepted; next batch | t3/S4a | 1 |
 | S4c | Ember | lane started 22:58 | t3/S4c | |
-| S5a | Ember | lane started 22:58 | t3/S5a | |
+| S5a | Ember | done; reviewed, accepted; merged for batch 1 | t3/S5a | 1 |
 | S5b | Ember | done; reviewed 00:55, accepted with lead fixes below; next batch | t3/S5b | 1 |
 | S3c | Ember | waits for S3b in a batch; then goes to the S3e lane thread | | |
 | S3d | Ember | waits for S3a | | |
@@ -61,6 +61,8 @@ S3a, the document each host operation can return:
 | `commands`, `help`, `selection`, `plugins`, `mark`, `release`, `rewind` | no design data | none |
 
 ## Open
+
+Batch 1 (01:5x): int/S-2 = v02 `d66245078` + S3a, S4a, S5a, S5b + lead fixes `f58905a0d`. One seat run: tests, six scenes, checks, breaks. DLG-12 step 5 is taken out until the click proof answers.
 
 S4a review:
 - Fix at batch: `pcb_array.rs::options` keeps an unused `_commit` parameter.
