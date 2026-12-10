@@ -40,7 +40,7 @@ pub fn pin_functions(s: &mut State) {
         Some(at) => s.fp_select(at),
         None => eprintln!("kelvin: scene set-up footprint-assignment-pins: no component carries a pin function"),
     }
-    let word = s.assign.as_ref().and_then(|assign| assign.model.netlist.components.get(assign.cursor)).map(|component| component.fpid.item_name.clone()).filter(|name| !name.is_empty()).unwrap_or_else(|| "SOD".to_string());
+    let word = s.assign.as_ref().and_then(|assign| assign.model.netlist.components.get(assign.cursor)).map(|component| component.fpid.item.clone()).filter(|name| !name.is_empty()).unwrap_or_else(|| "SOD".to_string());
     s.assign.as_mut().expect("the tool is open").search = rune::TextEdit::new(&word);
     s.fp_refresh(false);
     if s.assign.as_ref().is_some_and(|assign| assign.candidates.is_empty()) {

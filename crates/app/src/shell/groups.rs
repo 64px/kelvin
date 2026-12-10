@@ -219,7 +219,7 @@ pub(super) fn scene(s: &mut State, inner: bool, entered: bool) {
                 let design = engine.design();
                 let schematic = design.schematic.as_ref()?;
                 let sheets = s.sheets.as_ref()?;
-                sheets.screen(schematic).items.iter().any(|item| matches!(item, SchItem::Symbol(symbol) if symbol.uuid == *id))
+                Some(sheets.screen(schematic).items.iter().any(|item| matches!(item, SchItem::Symbol(symbol) if symbol.uuid == *id)))
             }).unwrap_or(false)
         });
         match first {
