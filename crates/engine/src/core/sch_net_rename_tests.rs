@@ -202,7 +202,7 @@ fn a_power_symbol_with_a_fixed_library_value_is_left_and_listed() {
 #[test]
 fn a_rename_is_one_undo_step_and_preview_changes_nothing() {
     let mut engine = project("preview");
-    let (_, outputs) = engine
+    let (_, outputs, _) = engine
         .preview_batch_output(&[Call { command: "net.rename".to_string(), args: json!({ "from": "SDA", "to": "I2C_SDA" }) }])
         .unwrap();
     let reply = &outputs[0];
