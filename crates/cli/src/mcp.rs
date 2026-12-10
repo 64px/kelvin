@@ -1,7 +1,7 @@
 use std::io::{BufRead, Write};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use kelvin_engine::core::job::Job;
 use serde_json::{Value, json};
@@ -135,15 +135,16 @@ pub fn serve<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions
     outcome
 }
 
-fn progress_note(job: &Job, token: &Value, next_tick: &mut Duration) -> Option<Value> {
-    if token.is_null() || job.elapsed() < *next_tick {
+fn progress_note(job: &Job, called: Instant, token: &Value, next_tick: &mut Duration) -> Option<Value> {
+    let elapsed = called.elapsed();
+    if token.is_null() || elapsed < *next_tick {
         return None;
     }
     *next_tick += PROGRESS_TICK;
     let (done, total) = job.progress();
     let base = if total > 0 { format!("{} {done} of {total}", job.label()) } else { job.label().to_string() };
-    let message = format!("{base} ({} s)", job.elapsed().as_secs());
-    let millis = u64::try_from(job.elapsed().as_millis()).unwrap_or(u64::MAX);
+    let message = format!("{base} ({} s)", elapsed.as_secs());
+    let millis = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
     Some(json!({ "jsonrpc": "2.0", "method": "notifications/progress", "params": { "progressToken": token.clone(), "progress": millis, "message": message } }))
 }
 
@@ -195,6 +196,7 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
             };
             let arguments = request["params"].get("arguments").cloned().unwrap_or_else(|| json!({}));
             let job = session.begin_call();
+            let called_at = Instant::now();
             let revision = session.revision();
             let progress_token = request["params"]["_meta"]["progressToken"].clone();
             let call_label = match &id {
@@ -274,7 +276,7 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                             break;
                         }
                         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                            if let Some(note) = progress_note(&job, &progress_token, &mut next_tick) && let Err(error) = write_line(&mut output, &note) {
+                            if let Some(note) = progress_note(&job, called_at, &progress_token, &mut next_tick) && let Err(error) = write_line(&mut output, &note) {
                                 output_error = Some(error);
                                 break;
                             }
@@ -284,7 +286,7 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                                 break;
                             }
                             std::thread::sleep(Duration::from_millis(20));
-                            if let Some(note) = progress_note(&job, &progress_token, &mut next_tick) && let Err(error) = write_line(&mut output, &note) {
+                            if let Some(note) = progress_note(&job, called_at, &progress_token, &mut next_tick) && let Err(error) = write_line(&mut output, &note) {
                                 output_error = Some(error);
                                 break;
                             }
@@ -608,7 +610,7 @@ mod tests {
 
     #[test]
     fn progress_notifications_increase_and_stop_with_the_reply() {
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
 
         let (mut session, _shared, started, release) = call_session();
         let tools = [

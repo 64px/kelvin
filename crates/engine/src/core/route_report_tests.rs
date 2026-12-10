@@ -93,6 +93,20 @@ fn an_agent_run_of_the_router_stops_when_the_engine_job_is_discarded() {
     assert_eq!(crate::pcb::write_board(engine.design().pcb()), text);
 }
 
+#[test]
+fn each_agent_run_of_the_router_has_its_own_time_limit_and_phases() {
+    let (mut engine, _) = on_disk("report-two-runs", &fuzz_board(3), "", "{}");
+    std::thread::sleep(Duration::from_millis(1100));
+    for run in 0..2 {
+        let output = engine.apply_batch(&[call("board.autoroute", json!({ "max_seconds": 1, "timing": true }))]).unwrap().output.remove(0);
+        assert!(output["stopped"].is_null(), "run {run}: {output}");
+        let readings = output["timing"]["phases"].as_array().unwrap().iter().filter(|phase| phase["phase"] == "reading").count();
+        assert_eq!(readings, 1, "run {run}: {output}");
+        engine.undo().unwrap();
+        std::thread::sleep(Duration::from_millis(1100));
+    }
+}
+
 fn referenced(items: &str) -> String {
     let mut parts = items.split("(footprint \"P\" ");
     let mut out = parts.next().unwrap_or_default().to_string();

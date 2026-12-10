@@ -884,7 +884,6 @@ impl Engine {
         self.revision
     }
 
-
     pub fn host_app(&mut self, knows_action: fn(&str) -> bool) {
         self.app_host = Some(knows_action);
     }

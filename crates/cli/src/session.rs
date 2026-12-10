@@ -10,6 +10,7 @@ use kelvin_ax::codemode;
 use kelvin_ax::do_tool;
 use kelvin_engine::ax::Doc;
 use kelvin_engine::core::{COMMANDS, Call, Engine, PROJECT_OPS, QUERIES, REWRITES, ROUTE_STEPS, VCS_COMMANDS, VCS_QUERIES, args, project_op, vcs_command as run_vcs_command};
+use kelvin_engine::core::job::Job;
 use serde_json::{Value, json};
 
 use crate::plugin_tools;
@@ -26,6 +27,7 @@ pub struct Session {
     claim: Option<Claim>,
     pub(crate) syntax: Syntax,
     late_note: Option<String>,
+    run_job: Arc<Job>,
 }
 
 pub struct Extension {
@@ -36,7 +38,7 @@ pub const EXTENSIONS: &[Extension] = &[Extension { tools: plugin_tools::tools }]
 
 impl Session {
     pub(crate) fn new(engine: Option<Engine>) -> Session {
-        Session { engine, views: Views::default(), docs: kelvin_ax::codemode::docs(), plugins: Default::default(), keys: Default::default(), opened: None, claim: None, syntax: Syntax::Mcp, late_note: None }
+        Session { engine, views: Views::default(), docs: kelvin_ax::codemode::docs(), plugins: Default::default(), keys: Default::default(), opened: None, claim: None, syntax: Syntax::Mcp, late_note: None, run_job: Default::default() }
     }
 
     pub(crate) fn for_project(engine: Option<Engine>, project: Option<&str>) -> Session {
@@ -44,7 +46,8 @@ impl Session {
         Session { opened, ..Session::new(engine) }
     }
 
-    fn adopt(&mut self, engine: Engine, path: Option<PathBuf>) {
+    fn adopt(&mut self, mut engine: Engine, path: Option<PathBuf>) {
+        engine.set_run_job(self.run_job.clone());
         self.engine = Some(engine);
         self.opened = path;
         self.views = Views::default();
@@ -208,12 +211,12 @@ impl mcp::Recover for Session {
         self.late_note = None;
     }
 
-    fn begin_call(&mut self) -> Arc<kelvin_engine::core::job::Job> {
-        let job = Arc::new(kelvin_engine::core::job::Job::default());
+    fn begin_call(&mut self) -> Arc<Job> {
+        self.run_job = Default::default();
         if let Some(engine) = &mut self.engine {
-            engine.set_run_job(job.clone());
+            engine.set_run_job(self.run_job.clone());
         }
-        job
+        self.run_job.clone()
     }
 
     fn revision(&self) -> u64 {
@@ -758,6 +761,16 @@ mod tests {
         }
         let refused = kelvin_ax::do_tool::run(&mut (), &mut kelvin_ax::do_keys::Keys::default(), |(), _, _| unreachable!("a refused call reaches no tool"), json!({ "path": "board", "code": "return 1;" })).unwrap_err();
         assert!(refused.contains("attached"), "{refused}");
+    }
+
+    #[test]
+    fn a_cancel_reaches_a_design_that_the_same_call_opened() {
+        let path = std::path::PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set")).join("kicad/demos/pic_programmer/pic_programmer.kicad_pro");
+        let mut session = super::Session::new(None);
+        let job = crate::mcp::Recover::begin_call(&mut session);
+        session.adopt(kelvin_engine::core::Engine::open(&path).unwrap(), Some(path));
+        job.discard();
+        assert!(session.engine.as_ref().is_some_and(|engine| engine.run_job().discarded()));
     }
 
     #[test]
