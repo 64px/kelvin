@@ -290,16 +290,10 @@ pub(crate) fn write(engine: &mut Engine, reach: &Reach, written: &mut Outputs, a
             outputs::replaceable(engine, OP, file, &writes)?;
         }
     }
-    for file in &files {
-        written.provisional(OP, file)?;
-    }
-    outputs::write_text(OP, &path, &kelvin_engine::pcb::write_board(&panel.board))?;
-    outputs::write_text(OP, &path.with_extension("kicad_pro"), &panel.project.write())?;
+    written.write_text(OP, &path, &kelvin_engine::pcb::write_board(&panel.board))?;
+    written.write_text(OP, &path.with_extension("kicad_pro"), &panel.project.write())?;
     if let Some(rules) = &panel.rules {
-        outputs::write(OP, &path.with_extension("kicad_dru"), rules.as_bytes())?;
-    }
-    for file in &files {
-        written.record(file);
+        written.write(OP, &path.with_extension("kicad_dru"), rules.as_bytes())?;
     }
     if args.drc.unwrap_or(true) {
         let compared = checked(&job, engine, &path, &panel);

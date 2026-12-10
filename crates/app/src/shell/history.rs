@@ -52,6 +52,12 @@ fn entries(s: &State) -> Option<Kept> {
     (!kept.0.is_empty()).then_some(kept)
 }
 
+pub(super) fn last_action(s: &State) -> Option<(String, String)> {
+    let kept = entries(s)?;
+    let entry = kept.0.get(kept.1.checked_sub(1)?)?;
+    Some((entry.label.clone(), entry.author.clone()))
+}
+
 #[cfg(test)]
 pub(super) fn labels(s: &State) -> Vec<String> {
     entries(s).map(|kept| kept.0.iter().map(|entry| entry.label.clone()).collect()).unwrap_or_default()

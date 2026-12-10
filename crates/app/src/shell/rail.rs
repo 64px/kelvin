@@ -1,0 +1,355 @@
+use rune::{Cursor, El, el, row, spacer, text};
+
+use super::chrome::caps;
+use super::frame::Frame;
+use super::history;
+use super::hud;
+use super::keymap::Action;
+use super::model::length;
+use super::status_flash::{Field, lit, mark, transient};
+use super::{State, View, viewer3d};
+use crate::theme::{motion, radius, space, step, text as ty};
+
+const GAP: f32 = step::S4 + step::HALF;
+const PAD_L: f32 = step::S4;
+const PAD_R: f32 = step::S3;
+const SWATCH: f32 = 8.0;
+const TOOL_MAX_W: f32 = 320.0;
+const ACTION_MAX_W: f32 = 280.0;
+const GAUGE_W: f32 = 96.0;
+const VIEWER_W: f32 = 240.0;
+const UPDATE_W: f32 = 180.0;
+const TRANSIENT_W: f32 = 120.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Slot {
+    Grid,
+    Zoom,
+    ZoomLabel,
+    Cursor,
+    Layer,
+    Transient,
+    Tool,
+    Jobs,
+    JobsText,
+    SchematicText,
+    Page,
+    Viewer3d,
+    Keymap,
+    Update,
+    LastAction,
+    Author,
+    UndoCaps,
+    Edited,
+}
+
+const DROP_ORDER: [Slot; 9] = [Slot::Tool, Slot::Update, Slot::Keymap, Slot::Author, Slot::UndoCaps, Slot::LastAction, Slot::Page, Slot::JobsText, Slot::ZoomLabel];
+
+fn fit(widths: &[(Slot, f32)], room: f32) -> Vec<Slot> {
+    let mut kept: Vec<Slot> = widths.iter().map(|(slot, _)| *slot).collect();
+    let width_of = |slot: Slot| widths.iter().find(|(s, _)| *s == slot).map_or(0.0, |(_, w)| *w);
+    for drop in DROP_ORDER {
+        if kept.iter().map(|s| width_of(*s)).sum::<f32>() <= room {
+            break;
+        }
+        kept.retain(|s| *s != drop);
+    }
+    kept
+}
+
+fn est(words: &str) -> f32 {
+    words.chars().count() as f32 * 6.2
+}
+
+fn est_mono(words: &str) -> f32 {
+    words.chars().count() as f32 * 7.2
+}
+
+fn measured(key: &str, estimate: f32) -> f32 {
+    rune::memo::layout(key).map_or(estimate, |rect| if rect[2] > 0.0 { rect[2] } else { estimate })
+}
+
+fn caps_w(caps: &[String]) -> f32 {
+    caps.iter().map(|cap| est(cap) + step::S3).sum()
+}
+
+pub fn view(s: &State, frame: &Frame) -> El {
+    let c = &s.theme.c;
+    let canvas = !s.manager.shown;
+    let (grid, unit) = length(s.grid(), s.doc.cursor.units);
+    let grid_value = format!("{grid} {unit}");
+    let grid_label = s.tr("Grid");
+    let zoom_label = s.tr("Zoom");
+    let board = canvas && s.ui.view == View::Board && !s.doc.layers.is_empty();
+    let active = s.doc.layer(s.doc.active_layer).map(|l| l.name.clone()).unwrap_or_default();
+    let drawn = canvas && match s.ui.view {
+        View::Board => s.board_drawn(),
+        View::Schematic => s.sheets.is_some(),
+        View::Gerber => s.gerbview.loaded() > 0,
+        View::Board3d => s.viewer3d.built.is_some(),
+        View::Footprint => s.footprint_editor.pcb.is_some(),
+        View::Symbol => s.symbol_editor.drawn,
+    };
+    let show_grid = canvas && s.ui.view != View::Board3d;
+    let show_cursor = drawn && s.ui.view != View::Board3d;
+    let job = s.background_jobs.front();
+    let tool_words = super::tools::status(s);
+    let sheet_text = (s.ui.view == View::Schematic).then(|| s.sheets.as_ref().and_then(|sheets| sheets.status_text.clone())).flatten();
+    let page = match (s.ui.view, &s.sheets) {
+        (View::Schematic, Some(sheets)) if canvas => Some(format!("Page {} of {}", sheets.entries[sheets.current].page, sheets.entries.len())),
+        _ => None,
+    };
+    let viewer = viewer3d::status(s);
+    let show_keymap = s.keymap.preset != super::keymap::Preset::Kelvin;
+    let update = crate::update_notice::notice(s);
+    let last = history::last_action(s);
+    let undo_caps: Vec<String> = if last.is_some() { s.keymap.caps(Action::Undo) } else { Vec::new() };
+    let saved = if hud::unsaved(s) { "Edited" } else { "Saved" };
+    let mut widths: Vec<(Slot, f32)> = Vec::new();
+    if show_grid {
+        widths.push((Slot::Grid, measured("status-grid", est(grid_label) + step::S1H + est(&grid_value))));
+    }
+    if drawn {
+        widths.push((Slot::Zoom, est("00000%")));
+        widths.push((Slot::ZoomLabel, est(zoom_label) + step::S1H));
+    }
+    if show_cursor {
+        widths.push((Slot::Cursor, measured("rail-cursor", est_mono(hud::cursor_sizing(s)))));
+    }
+    if board {
+        widths.push((Slot::Layer, measured("status-layer", SWATCH + step::S2 + est(&active))));
+    }
+    if transient(s).is_some() {
+        widths.push((Slot::Transient, measured("status-note", TRANSIENT_W)));
+    }
+    if let Some(words) = &tool_words {
+        widths.push((Slot::Tool, measured("rail-tool", est(words).min(TOOL_MAX_W))));
+    }
+    if let Some(job) = &job {
+        widths.push((Slot::JobsText, est(&job.status).min(240.0) + step::S2));
+        widths.push((Slot::Jobs, GAUGE_W + step::S2));
+    }
+    if let Some(words) = &sheet_text {
+        widths.push((Slot::SchematicText, est(words)));
+    }
+    if let Some(words) = &page {
+        widths.push((Slot::Page, measured("rail-page", est(words))));
+    }
+    if viewer.is_some() {
+        widths.push((Slot::Viewer3d, VIEWER_W));
+    }
+    if show_keymap {
+        widths.push((Slot::Keymap, measured("status-keymap", est(s.keymap.preset.name()) + step::S3)));
+    }
+    if update.is_some() {
+        widths.push((Slot::Update, measured("status-update", UPDATE_W)));
+    }
+    if let Some((label, author)) = &last {
+        widths.push((Slot::LastAction, est(label).min(ACTION_MAX_W)));
+        widths.push((Slot::Author, est(author)));
+        widths.push((Slot::UndoCaps, caps_w(&undo_caps)));
+    }
+    if s.engine.is_some() {
+        widths.push((Slot::Edited, measured("rail-edited", est(saved))));
+    }
+    widths.iter_mut().for_each(|(_, w)| *w += GAP);
+    let room = frame.free()[2] - PAD_L - PAD_R + GAP;
+    let kept = fit(&widths, room);
+    let has = |slot: Slot| kept.contains(&slot);
+    let mut items: Vec<El> = Vec::new();
+    if show_grid && has(Slot::Grid) {
+        items.push(
+            mark(hud::field(grid_label, grid_value, c), lit(s, Field::Grid), c)
+                .key("status-grid")
+                .on_secondary_press(|s: &mut State, at, _| super::palette::menu::open_grid_menu(s, [at.x, at.y])),
+        );
+    }
+    if drawn && has(Slot::Zoom) {
+        if has(Slot::ZoomLabel) {
+            items.push(hud::live(zoom_label, "00000%", &s.zoom, c).key("rail-zoom"));
+        } else {
+            items.push(text("00000%").live_text(&s.zoom).font(ty::FIGURE).color(c.ink).key("rail-zoom"));
+        }
+    }
+    if show_cursor && has(Slot::Cursor) {
+        items.push(text(hud::cursor_sizing(s)).live_text(&s.cursor).font(ty::MONO).color(c.ink).key("rail-cursor"));
+    }
+    if board && has(Slot::Layer) {
+        let layer = row().gap(step::S2)
+            .items_center()
+            .child(el().size(SWATCH, SWATCH).radius(radius::MARK).fill(s.layer_color(s.doc.active_layer)).motion(motion::AT_ONCE))
+            .child(text(active.clone()).font(ty::LABEL).color(c.ink));
+        items.push(mark(layer, lit(s, Field::Layer), c).key("status-layer"));
+    }
+    if has(Slot::Transient) {
+        if let Some(note) = transient(s) {
+            items.push(note);
+        }
+    }
+    if let Some(words) = tool_words && has(Slot::Tool) {
+        items.push(text(words).font(ty::LABEL).color(c.ink_muted).truncate().max_w(TOOL_MAX_W).key("rail-tool"));
+    }
+    items.push(spacer());
+    if job.is_some() {
+        if let Some(item) = super::background_jobs::status_item(s, has(Slot::JobsText)) {
+            items.push(item);
+        }
+    }
+    if let Some(words) = sheet_text && has(Slot::SchematicText) {
+        items.push(text(words).font(ty::LABEL).color(c.ink_muted));
+    }
+    if let Some(words) = page && has(Slot::Page) {
+        items.push(text(words).font(ty::LABEL).color(c.ink_muted).key("rail-page"));
+    }
+    if let Some(viewer) = viewer && has(Slot::Viewer3d) {
+        items.push(viewer);
+    }
+    if show_keymap && has(Slot::Keymap) {
+        items.push(
+            row().key("status-keymap")
+                .px(step::S1H)
+                .h(space::RAIL_H - step::S1)
+                .items_center()
+                .radius(radius::ROW)
+                .hover(c.hover).press(c.pressed)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label(s.keymap.preset.name())
+                .help(s.action_name(Action::SwitchKeymap))
+                .help_keys(s.keymap.caps(Action::SwitchKeymap))
+                .on_press(|s: &mut State| s.run(Action::SwitchKeymap))
+                .child(text(s.keymap.preset.name()).font(ty::LABEL).color(c.ink_muted)),
+        );
+    }
+    if let Some(update) = update && has(Slot::Update) {
+        items.push(update);
+    }
+    if let Some((label, author)) = &last && has(Slot::LastAction) {
+        let mut slot = row().key("rail-last")
+            .gap(step::S2)
+            .items_center()
+            .help(format!("{label} {author} \u{b7} {}", undo_caps.join("+")))
+            .child(text(label.clone()).font(ty::LABEL).color(c.ink).truncate().max_w(ACTION_MAX_W));
+        if has(Slot::Author) {
+            slot = slot.child(text(author.clone()).font(ty::LABEL).color(c.ink_muted));
+        }
+        if has(Slot::UndoCaps) {
+            slot = slot.child(caps(c, &undo_caps));
+        }
+        items.push(slot);
+    }
+    if s.engine.is_some() && has(Slot::Edited) {
+        items.push(text(saved).font(ty::LABEL).color(c.ink_muted).key("rail-edited"));
+    }
+    row().key("rail")
+        .h(space::RAIL_H)
+        .pl(PAD_L)
+        .pr(PAD_R)
+        .gap(GAP)
+        .items_center()
+        .fill(c.panel)
+        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
+        .children(items)
+        .pin(Some(frame.sidebar), None, Some(frame.inspector), Some(0.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use kelvin_engine::core::Call;
+    use serde_json::json;
+
+    use super::*;
+    use crate::shell::layout_tests::{open_pic, rect_of};
+
+    #[test]
+    fn the_rail_drops_its_least_important_parts_first() {
+        let widths: Vec<(Slot, f32)> = vec![
+            (Slot::Grid, 120.0),
+            (Slot::Zoom, 80.0),
+            (Slot::ZoomLabel, 40.0),
+            (Slot::Cursor, 220.0),
+            (Slot::Layer, 100.0),
+            (Slot::Tool, 300.0),
+            (Slot::JobsText, 130.0),
+            (Slot::Jobs, 104.0),
+            (Slot::Page, 90.0),
+            (Slot::Keymap, 80.0),
+            (Slot::Update, 200.0),
+            (Slot::LastAction, 180.0),
+            (Slot::Author, 45.0),
+            (Slot::UndoCaps, 55.0),
+            (Slot::Edited, 55.0),
+        ];
+        assert_eq!(fit(&widths, 1200.0), vec![Slot::Grid, Slot::Zoom, Slot::ZoomLabel, Slot::Cursor, Slot::Layer, Slot::JobsText, Slot::Jobs, Slot::Page, Slot::LastAction, Slot::UndoCaps, Slot::Edited], "1200 keeps everything but the tool sentence, the update notice, the keymap chip and the author");
+        assert_eq!(fit(&widths, 900.0), vec![Slot::Grid, Slot::Zoom, Slot::ZoomLabel, Slot::Cursor, Slot::Layer, Slot::JobsText, Slot::Jobs, Slot::Edited], "900 also drops the undo caps, the last action and the page");
+        assert_eq!(fit(&widths, 700.0), vec![Slot::Grid, Slot::Zoom, Slot::Cursor, Slot::Layer, Slot::Jobs, Slot::Edited], "700 also drops the jobs text and the zoom label");
+        assert_eq!(fit(&widths, 500.0), vec![Slot::Grid, Slot::Zoom, Slot::Cursor, Slot::Layer, Slot::Jobs, Slot::Edited], "500: the cursor, the layer and Edited never drop");
+    }
+
+    #[test]
+    fn the_last_action_is_the_one_the_undo_key_would_take_back() {
+        let mut rt = open_pic(1440.0, 900.0);
+        rt.update(|s: &mut State, _| {
+            s.set_view(View::Board);
+            let ids: Vec<String> = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).map(|(_, board)| board.footprints.iter().take(2).map(|footprint| footprint.uuid.to_string()).collect()).unwrap_or_default();
+            s.engine_call(Call { command: "item.delete".into(), args: json!({ "ids": [ids[0]] }) });
+            let first = history::last_action(s).expect("one step to undo");
+            s.engine_call(Call { command: "item.move".into(), args: json!({ "ids": [ids[1]], "dx": 1_000_000, "dy": 0 }) });
+            let second = history::last_action(s).expect("two steps to undo");
+            assert_eq!((first.1.as_str(), second.1.as_str()), ("You", "You"));
+            assert_ne!(first.0, second.0);
+            s.run(Action::Undo);
+            assert_eq!(history::last_action(s), Some(first), "the undone step is not the last action");
+        });
+    }
+
+    #[test]
+    fn the_rail_spans_the_centre_column() {
+        for (width, height) in [(1440.0, 900.0), (1280.0, 720.0), (960.0, 640.0)] {
+            let mut rt = open_pic(width, height);
+            let (mut sidebar, mut free_w) = (0.0, 0.0);
+            rt.update(|s: &mut State, _| {
+                let frame = Frame::of(s, [width, height]);
+                sidebar = frame.sidebar;
+                free_w = frame.free()[2];
+            });
+            let rect = rect_of(&rt, "rail");
+            assert!((rect[0] - sidebar).abs() <= 0.6, "{width}x{height}: the rail starts at {} and the sidebar ends at {sidebar}", rect[0]);
+            assert!((rect[2] - free_w).abs() <= 0.6, "{width}x{height}: the rail is {} wide and the free column is {free_w}", rect[2]);
+            assert!((rect[3] - space::RAIL_H).abs() <= 0.6, "{width}x{height}: the rail is {} high", rect[3]);
+        }
+    }
+
+    #[test]
+    fn the_rail_shows_the_fields_of_the_editor_in_front() {
+        let mut rt = open_pic(1440.0, 900.0);
+        let has = |rt: &rune::Runtime<State>, key: &str| rt.elements().iter().any(|e| e.key.as_deref() == Some(key));
+        rt.update(|s: &mut State, _| s.set_view(View::Board));
+        let mut board_shown = false;
+        for _ in 0..120 {
+            rt.frame(1.0 / 60.0);
+            if has(&rt, "status-layer") && has(&rt, "rail-cursor") {
+                board_shown = true;
+                break;
+            }
+        }
+        assert!(board_shown, "the board rail shows the layer and the cursor");
+        rt.update(|s: &mut State, _| s.set_view(View::Schematic));
+        let mut page_shown = false;
+        for _ in 0..120 {
+            rt.frame(1.0 / 60.0);
+            if has(&rt, "rail-page") {
+                page_shown = true;
+                break;
+            }
+        }
+        assert!(page_shown, "the schematic rail shows the page");
+        assert!(!has(&rt, "status-layer"), "the schematic rail has no layer");
+        rt.update(|s: &mut State, _| s.set_view(View::Board3d));
+        for _ in 0..3 {
+            rt.frame(1.0 / 60.0);
+        }
+        assert!(!has(&rt, "status-grid"), "the 3D rail has no grid");
+        assert!(!has(&rt, "rail-cursor"), "the 3D rail has no cursor");
+    }
+}

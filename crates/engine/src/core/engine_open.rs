@@ -22,6 +22,10 @@ impl BoardItems {
 }
 
 impl Engine {
+    pub fn open(path: &Path) -> Result<Engine, OpenError> {
+        Engine::open_early(path, None::<fn(Early<'_>)>).map(|(engine, _)| engine)
+    }
+
     pub(super) fn open_early<T: Send>(path: &Path, early: Option<impl FnOnce(Early<'_>) -> T + Send>) -> Result<(Engine, Option<T>), OpenError> {
         crate::trace::mark("engine open: start");
         let mut load_errors = Vec::new();
@@ -219,8 +223,10 @@ impl Engine {
             app_requests: Vec::new(),
             first_save: Default::default(),
             ax_cache: Default::default(),
+            run_job: Arc::new(job::Job::default()),
             disk: Default::default(),
             fill_memo_owner,
+            interrupt: None,
         };
         engine.disk.note(engine.stamped_files().iter().map(PathBuf::as_path));
         engine.disk.keep_earlier(&seen_at_start);
@@ -346,8 +352,10 @@ pub(super) fn drawing_sheet_engine(path: PathBuf, dir: PathBuf, sheet: DrawingSh
             app_requests: Vec::new(),
             first_save: Default::default(),
             ax_cache: Default::default(),
+            run_job: Arc::new(job::Job::default()),
             disk: Default::default(),
             fill_memo_owner: None,
+            interrupt: None,
     }
 }
 
@@ -389,5 +397,15 @@ pub(super) fn load_board(path: PathBuf, prefetched: Option<(PathBuf, Vec<u8>)>) 
     match parsed {
         Ok(board) => Ok((path, board)),
         Err(error) => Err(OpenError::Board { path, error }),
+    }
+}
+
+impl Engine {
+    pub fn set_run_job(&mut self, job: std::sync::Arc<job::Job>) {
+        self.run_job = job;
+    }
+
+    pub fn run_job(&self) -> std::sync::Arc<job::Job> {
+        self.run_job.clone()
     }
 }

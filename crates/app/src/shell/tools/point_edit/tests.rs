@@ -152,6 +152,7 @@ fn a_polygon_side_dragged_with_the_pointer_to_the_neighbourhood_of_an_anchor_put
     let (mut id, mut start, mut aim, mut anchor) = (None, (0.0f32, 0.0f32), (0.0f32, 0.0f32), V2::ZERO);
     rt.update(|s: &mut State, _| {
         let middle = s.engine.as_ref().unwrap().design().pcb().footprints[0].pos;
+        s.canvases[crate::shell::BOARD].set_viewport([f64::from(canvas[2]), f64::from(canvas[3])]);
         s.canvases[crate::shell::BOARD].jump_to(([f64::from(middle.x), f64::from(middle.y)], 2e-5));
         let at = |x: i32, y: i32| json!([middle.x + x, middle.y + y]);
         let layer = s.doc.layer(s.doc.active_layer).map(|row| row.name.clone()).expect("an active layer");

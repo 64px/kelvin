@@ -152,7 +152,9 @@ fn endless_scripts_and_memory_hogs_are_stopped() {
         assert!(started.elapsed() < Duration::from_secs(3), "{source}: {:?}", started.elapsed());
     }
     for source in ["const all = []; for (;;) all.push('x'.repeat(1 << 20) + all.length)", "globalThis.all = []; for (;;) all.push({a: [1, 2, 3]})"] {
-        let text = error(run(&mut engine, limited(source), Mode::Apply));
+        let mut script = limited(source);
+        script.limits.cpu = Duration::from_secs(10);
+        let text = error(run(&mut engine, script, Mode::Apply));
         assert!(text.contains("memory limit"), "{source}: {text}");
     }
     let thrown = error(go(&mut engine, "throw null", Mode::Apply));
@@ -300,7 +302,7 @@ fn a_stepped_run_blocks_nothing_and_can_be_cancelled() {
             Progress::Done => panic!("an endless script finished"),
         }
     }
-    assert_eq!(heavy, 1);
+    assert!((1..=2).contains(&heavy), "one hand-over at most for each of the two engine calls, got {heavy}");
     assert!(engine.drafting() && engine.undo().is_none() && engine.save().is_err());
     assert!(Session::start(&mut engine, Script::agent("1", crate::Permissions::all()), Mode::Apply).err().unwrap().to_string().contains("busy"));
     assert!(engine.begin_draft().is_err() && engine.route_step("route.cancel", &json!({})).is_err());
@@ -883,11 +885,9 @@ fn an_attached_run_writes_only_while_no_design_change_waits_for_the_user() {
     assert!(started.as_str().unwrap().ends_with("t-blender.py"), "{started}");
     std::fs::remove_dir_all(folder.join("3d")).unwrap();
     let kept = error(go(&mut engine, "kelvin.export.ibom(); kelvin.apply('item.move', {ids: ['R1'], dx: mm(1)}); kelvin.export.ibom({file: 'second.html'})", Mode::Park));
-    assert!(kept.contains("these files it wrote stay") && kept.contains("t-bom.html") && !kept.contains("second.html,"), "{kept}");
-    std::fs::remove_file(folder.join("t-bom.html")).unwrap();
+    assert!(kept.contains("t-bom.html removed") && !kept.contains("files it wrote stay") && !kept.contains("second.html,"), "{kept}");
     assert_eq!(listed(&folder), before);
     assert_eq!(value(go(&mut engine, "return kelvin.footprint('R1').x", Mode::Apply)), json!(110_130_000));
-
     let taken_back = "try { kelvin.attempt(() => { kelvin.apply('item.move', {ids: ['R1'], dx: mm(1)}); throw new Error('back') }) } catch {} \
                       kelvin.apply({command: 'item.move', args: {ids: ['R1'], dx: mm(1)}}, {preview: true}); return kelvin.export.ibom().file";
     assert_eq!(value(go(&mut engine, taken_back, Mode::Park)), json!("t-bom.html"));

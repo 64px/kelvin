@@ -1,13 +1,20 @@
 use std::cmp::Reverse;
+use std::collections::HashSet;
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 use crate::geom::seg::Seg;
 use crate::geom::V2;
+use crate::kiid::Kiid;
+use crate::pcb::board::Board;
 use crate::pcb::layer::PcbLayerId;
+use crate::pcb::track::BoardTrack;
+use crate::router::pns_kicad_iface::BoardChange;
 use crate::router::pns_item::NetHandle;
 use crate::router::router_tool::{FieldProbe, RouterTool};
 
 use super::job::Job;
 use super::pcb_route_connect::STOPPED;
+use super::pcb_route_limits::{apart, replaced, written};
 
 mod grid;
 mod levels;
@@ -59,8 +66,50 @@ pub(super) struct Request<'r> {
     pub(super) via_cost: i64,
     pub(super) world: WorldStamp,
     pub(super) at_end: &'r dyn Fn(V2) -> bool,
+    pub(super) own: Option<Own<'r>>,
     pub(super) bias: Option<&'r Bias>,
     pub(super) job: &'r Job,
+}
+
+pub(super) struct Own<'r> {
+    pub(super) gap: i32,
+    pub(super) free: &'r dyn Fn(V2) -> bool,
+    pub(super) ends: u64,
+}
+
+pub(super) struct OwnEnds {
+    gap: i32,
+    ends: [V2; 2],
+    near: f64,
+}
+
+impl OwnEnds {
+    pub(super) fn of(board: &Board, kept: &[BoardChange], net: i32, ends: [V2; 2], gap: i32, width: i32, floor: i64) -> Option<OwnEnds> {
+        let gone: HashSet<Kiid> = kept.iter().filter_map(replaced).collect();
+        let widest = board
+            .tracks
+            .iter()
+            .filter(|track| !gone.contains(&track.uuid()))
+            .chain(kept.iter().filter_map(written))
+            .filter(|track| track.net() == net)
+            .map(|track| match track {
+                BoardTrack::Track(track) => track.width,
+                BoardTrack::Via(via) => via.width(via.top_layer()),
+            })
+            .max()?;
+        let near = floor.max(i64::from(gap + width / 2 + widest / 2)) as f64;
+        Some(OwnEnds { gap, ends, near })
+    }
+
+    pub(super) fn free(&self, at: V2) -> bool {
+        self.ends.iter().any(|&end| apart(at, end) <= self.near)
+    }
+
+    pub(super) fn probe<'r>(&self, free: &'r dyn Fn(V2) -> bool) -> Own<'r> {
+        let mut hasher = DefaultHasher::new();
+        self.ends.hash(&mut hasher);
+        Own { gap: self.gap, free, ends: hasher.finish() }
+    }
 }
 
 const UNCOUPLED: u32 = 100;
@@ -222,10 +271,23 @@ impl Field<'_> {
         let mut cells = vec![CAP; CELLS].into_boxed_slice();
         let (mut obstacles, mut stamped) = (0, 0);
         let started = std::time::Instant::now();
-        self.tool.visit_obstacles(self.request.net, self.request.partner, probe, V2::new(corner.x + half, corner.y + half), radius, &mut |shape, reach, _| {
+        let centre = V2::new(corner.x + half, corner.y + half);
+        self.tool.visit_obstacles(self.request.net, self.request.partner, None, probe, centre, radius, &mut |shape, reach, _| {
             obstacles += 1;
             stamped += stamp(&mut cells, corner, pitch, &shape, reach);
         });
+        if let Some(own) = &self.request.own {
+            let mut mine = vec![CAP; CELLS];
+            self.tool.visit_obstacles(self.request.net, None, Some(own.gap), probe, centre, radius, &mut |shape, reach, _| {
+                obstacles += 1;
+                stamped += stamp(&mut mine, corner, pitch, &shape, reach);
+            });
+            for (index, (cell, slack)) in cells.iter_mut().zip(mine).enumerate() {
+                if slack < *cell && !(own.free)(V2::new(corner.x + index as i32 % TILE * pitch, corner.y + index as i32 / TILE * pitch)) {
+                    *cell = slack;
+                }
+            }
+        }
         self.work.stamp_ns += started.elapsed().as_nanos() as u64;
         self.work.tiles += 1;
         self.work.obstacles += obstacles;
@@ -238,7 +300,7 @@ impl Field<'_> {
         if !self.reuse {
             return self.raster(probe, corner, self.pitch, reach);
         }
-        let key = Key { world: self.request.world, net: self.request.net, partner: self.request.partner, probe, corner };
+        let key = Key { world: self.request.world, net: self.request.net, partner: self.request.partner, probe, corner, ends: self.request.own.as_ref().map_or(0, |own| own.ends) };
         if let Some(kept) = self.store.get(&key) {
             self.work.tiles += 1;
             self.work.obstacles += kept.obstacles;
@@ -341,7 +403,7 @@ impl Field<'_> {
         let centre = V2::new((a.x + b.x) / 2, (a.y + b.y) / 2);
         let radius = (f64::from(b.x - a.x).hypot(f64::from(b.y - a.y)) / 2.0).ceil() as i32 + width / 2 + CAP;
         let mut worst = CAP;
-        self.tool.visit_obstacles(self.request.net, self.request.partner, FieldProbe::Track { layer, width }, centre, radius, &mut |shape, reach, _| {
+        self.tool.visit_obstacles(self.request.net, self.request.partner, None, FieldProbe::Track { layer, width }, centre, radius, &mut |shape, reach, _| {
             let mut gap = 0;
             if shape.collide_seg(&Seg::new(a, b), reach + CAP, Some(&mut gap), None) {
                 worst = worst.min(gap - reach);
@@ -487,7 +549,7 @@ fn widest(field: &mut Field<'_>, goal: (i32, i32), is_target: &[bool], window: (
 fn witness(field: &mut Field<'_>, probe: FieldProbe, at: V2) -> Option<Blocker> {
     let mut worst: Option<(i32, Blocker)> = None;
     let radius = field.request.width.max(field.request.diameter) + CAP;
-    field.tool.visit_obstacles(field.request.net, field.request.partner, probe, at, radius, &mut |shape, reach, net| {
+    field.tool.visit_obstacles(field.request.net, field.request.partner, None, probe, at, radius, &mut |shape, reach, net| {
         let mut gap = 0;
         if shape.collide_seg(&Seg::new(at, at), reach + CAP, Some(&mut gap), None) && worst.is_none_or(|(slack, _)| gap - reach < slack) {
             worst = Some((gap - reach, Blocker { net, gap, needed: reach }));
