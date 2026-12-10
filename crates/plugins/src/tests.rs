@@ -1086,12 +1086,12 @@ return {moved, poly: kelvin.item(moved.id), line: kelvin.item(movedLine.id)};"#,
     assert_eq!(reply["moved"]["id_changed"], json!(true));
     assert_ne!(reply["moved"]["id"], reply["moved"]["old_id"], "{reply}");
     let poly = &reply["poly"];
-    assert_eq!(poly["layer"], json!("F.SilkS"), "{poly}");
+    assert_eq!(poly["layer"], json!("F.Silkscreen"), "{poly}");
     assert_eq!(poly["width"].as_f64(), Some(0.15), "{poly}");
     assert_eq!(poly["filled"], json!(false), "{poly}");
     assert_eq!(poly["points"].as_array().unwrap().iter().filter_map(Value::as_f64).collect::<Vec<_>>(), vec![100.0, 100.0, 106.0, 100.0, 106.0, 106.0, 100.0, 106.0], "{poly}");
     let line = &reply["line"];
-    assert_eq!(line["layer"], json!("F.SilkS"), "{line}");
+    assert_eq!(line["layer"], json!("F.Silkscreen"), "{line}");
     assert_eq!(line["width"].as_f64(), Some(0.2), "{line}");
     assert_eq!(line["points"].as_array().unwrap().iter().filter_map(Value::as_f64).collect::<Vec<_>>(), vec![100.0, 110.0, 112.0, 110.0], "{line}");
 }

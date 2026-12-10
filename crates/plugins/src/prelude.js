@@ -420,7 +420,7 @@
     const applied = apply([{ command: "item.delete", args: { ids: [row.id] } }, add]);
     const added = addedId(applied);
     if (added === undefined) throw bad("kelvin.shape.setPoints", "the new shape has no id in the reply", "");
-    const fillsByDefault = row.shape === "poly" && !["Edge.Cuts", "F.CrtYd", "B.CrtYd"].includes(row.layer);
+    const fillsByDefault = row.shape === "poly" && !["Edge.Cuts", "F.Courtyard", "B.Courtyard"].includes(row.layer);
     if (Boolean(row.filled) !== fillsByDefault) apply("item.set", { id: added, property: "Fill", value: row.filled ? "Solid" : "None" });
     return { id: added, old_id: row.id, id_changed: true, layer: row.layer, shape: row.shape, width: row.width, filled: Boolean(row.filled) };
   };
