@@ -71,7 +71,7 @@ pub fn calc(s: &mut State) -> &mut Calculator {
     s.calculator.as_mut().expect("the calculator view is open")
 }
 
-pub(super) fn report(s: &mut State, result: Result<(), String>) {
+pub(super) fn report(result: Result<(), String>, s: &mut State) {
     if let Err(error) = result {
         s.toast("Calculator settings not saved", format!("{error}. The values stay for this session; fix the folder to keep them."), false);
     }
@@ -210,7 +210,7 @@ fn nav_item(s: &State, index: usize, panel: &'static Panel, current: bool) -> El
         .label(panel.title.to_owned())
         .on_press_tx(move |s: &mut State, tx| {
             tx.instant();
-            report(s, calc(s).go(index));
+            report(calc(s).go(index), s);
         })
         .child(text(panel.title.to_owned()).font(if current { ty::LABEL_STRONG } else { ty::LABEL }).color(if current { c.ink } else { c.ink_muted }))
 }
@@ -260,7 +260,7 @@ fn body(s: &State, calculator: &Calculator) -> El {
                         .role("button")
                         .label("Close")
                         .on_press(|s: &mut State| {
-                            report(s, calc(s).store());
+                            report(calc(s).store(), s);
                             s.calculator = None;
                         })
                         .child(icon(&glyphs::CLOSE, 14.0).color(c.ink_muted))

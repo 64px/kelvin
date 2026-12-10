@@ -642,6 +642,7 @@ impl State {
             Returned::Script(session, progress) => self.plugin_stepped(session, progress),
             Returned::ScriptEnded(ran, seen) => self.plugin_ended(*ran, seen),
             Returned::Settled(settled) => self.settled(*settled),
+            Returned::Panicked { .. } => {}
             Returned::PutBack(undone, calls, applied) => {
                 let _ = self.history_applied(undone);
                 self.set_selection(HashSet::new());

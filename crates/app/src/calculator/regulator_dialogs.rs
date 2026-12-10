@@ -118,7 +118,7 @@ fn remove_body(s: &State, form: &Form) -> El {
             .radius(radius::ROW)
             .hover(c.hover).press(c.pressed)
             .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut State| report(s, calc(s).pressed(REMOVE_AT + index)))
+            .on_press(move |s: &mut State| report(calc(s).pressed(REMOVE_AT + index), s))
             .child(text(item.name.clone()).font(ty::LABEL).color(c.ink).truncate())
     }))
 }
@@ -157,7 +157,7 @@ pub fn view(s: &State, form: &Form) -> Option<El> {
         el().key("regulator-scrim")
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .fill(c.scrim)
-            .modal(true, |s: &mut State| report(s, calc(s).pressed(CANCEL)))
+            .modal(true, |s: &mut State| report(calc(s).pressed(CANCEL), s))
             .child(el().w_full().h_full().center().child(sheet)),
     )
 }

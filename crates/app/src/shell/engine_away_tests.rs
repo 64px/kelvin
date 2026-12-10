@@ -490,7 +490,7 @@ fn a_panic_in_history_poisons_the_engine_and_blocks_saves_to_the_original() {
     assert_eq!(shown.buttons, ["Save a Copy\u{2026}", "Reload from Disk", "Keep Working"], "{label}");
     assert_eq!(shown.default, Some(super::confirm::Reply::Ok), "{label}");
     let refused = rt.state.engine.as_mut().unwrap().save();
-    assert!(refused.is_err_and(|error| error.to_string().contains("Save a copy under another name")), "{label}: {refused:?}");
+    assert!(refused.as_ref().is_err_and(|error| error.to_string().contains("Save a copy under another name")), "{label}: {refused:?}");
     let dir = crate::test_ref::scratch("panic-copy");
     let written = rt.state.engine.as_ref().unwrap().save_board_copy(&dir.join("copy.kicad_pcb"), true).unwrap();
     assert!(kelvin_engine::core::Engine::open(&written[0]).is_ok(), "{label}");
@@ -498,7 +498,7 @@ fn a_panic_in_history_poisons_the_engine_and_blocks_saves_to_the_original() {
     let mut healthy = false;
     for _ in 0..2000 {
         rt.frame(1.0 / 60.0);
-        if rt.state.engine.is_some_and(|engine| engine.poisoned().is_none()) && matches!(rt.state.opening, super::Opening::Ready) {
+        if rt.state.engine.as_ref().is_some_and(|engine| engine.poisoned().is_none()) && matches!(rt.state.opening, super::Opening::Ready) {
             healthy = true;
             break;
         }
