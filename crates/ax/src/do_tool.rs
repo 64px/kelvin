@@ -9,6 +9,7 @@ use crate::do_keys::{Keys, take_kept};
 mod long;
 mod parse;
 mod plan;
+mod text;
 
 use parse::{Request, Verify, parse};
 
@@ -18,26 +19,8 @@ pub struct Answer {
     pub png_base64: Vec<String>,
 }
 
-const START_LOCAL: &str = "Kelvin edits KiCad 10 designs. Do a whole task in one or two `do` calls: {path, code, save: true}. path (a project folder, .kicad_pro, .kicad_pcb or .kicad_sch) opens the design (`open` is only for the digest). ";
-const START_ATTACHED: &str = "Kelvin edits KiCad 10 designs through the app that has the design open. Do a whole task in one or two `do` calls: {code, save: true}. `open` returns the digest of the open design. ";
-const BODY: &str = "The reply lists what changed (`changed` names the properties), the DRC and ERC rules that got worse or better, and the files written with their revision: that is the proof. All below is exact: no `search` needed. Unsaved changes stay for the next call; do {undo:\"undo\"|\"all\"|\"to:NAME\"} takes them back.\n\
-code is a JavaScript function body; return a short answer. kelvin.* is synchronous (no await). find, summary and drc.local take and give mm; apply, query and board.* take and give whole nm: write mm(1.27). Names: R1, U3.14 or U3:14, +3V3, F.Cu, a #handle or id from a result.\n\
-READ\n\
-kelvin.find({kind, ref, value, net, layer, near:\"U1\", radius, box:[x1,y1,x2,y2], fields:[..], limit, from}) is an ARRAY of rows (r.matches is the count; r.next_from pages); ref, value, net take *. By kind, default fields (or fields:[\"*\"]):\n\
- part {ref,value,x,y,side} (footprint angle pads id x1 y1 x2 y2 courtyard) | pad {pad:\"U3.14\",net,x,y} (layers w h shape drill id) | net {net,pads,unrouted} (class length vias)\n\
- track {id,net,layer,width,x1,y1,x2,y2} (length) | via {id,net,x,y,size,drill} | zone {id,net,layers,priority} (name keepout x1 y1 x2 y2) | symbol {ref,value,sheet,x,y} (lib unit id)\n\
-kelvin.drc() and kelvin.erc() -> {errors, warnings, rules:[{rule,severity,count}], violations:[{rule,severity,text,items:[{id,text}]}], unconnected, parity} (mm: drc items have at, box, tracks from,to,width; erc violations at; item.set Position X/Y moves at). kelvin.drc.local({parts:[\"Q2\"]}) checks around a change -> {errors, warnings, rules:[{rule,severity,count,violations:[{x,y,items,detail}]}]}. kelvin.item(\"R1\" or id). kelvin.properties(id). kelvin.board.outline() -> {polygons:[{outline:[[x,y]],holes}]}; kelvin.board.zonesAt([[x,y]]) -> per point the filled copper [{net,layer}].\n\
-kelvin.query(name, args): \"board.net_inspector\" {filter} -> {nets:[{name,total_length,track_length,vias,pads}]}; \"board.footprint_field_table\" {footprint:\"R1\"} -> {fields:[{id,name,text,x,y,layer,shown,width,height,thickness}]}; \"schematic.kicad_netlist\".\n\
-EDIT: kelvin.apply(command, args) -> {description, output}; or kelvin.apply([{command,args}]). A script that throws changes nothing. Names in one apply are read before it runs: place in one apply, route in the next. Run zone.fill after placing or routing (autoroute does) on a board with pours. Use these, not your own code:\n\
- board.place_footprint {footprint:\"Lib:Name\", near:\"U7.3\" (a free spot beside it) or at:[x,y], reference, value, nets:{\"1\":\"SIG\"}, side:\"front\"|\"back\", orientation}\n\
- board.route {from:\"R4.1\", to:\"U7.3\", net, layer, width} | board.add_track {layer, start:[x,y], end:[x,y], width} | board.add_via {at:[x,y], net, diameter, drill} | board.autoroute {nets:[\"GND\"]} or {nets:[\"D+\",\"D-\"],pairs:true}; the reply lists each open connection and why; pass max_seconds on big boards\n\
- board.route_diff_pair {from:\"J1:2\", to:\"U1:30\", gap, layer, waypoints:[[x,y]], vias:[[x,y]]} | zone.fill {} | board.stitch_vias {net, spacing, offset, diameter, drill, fill_gaps:true} (refills zones; fill_gaps takes every spot with room, add none by hand; output {placed, removed_for})\n\
- item.move {ids:[\"R1\"], dx, dy} | item.delete {ids} | item.set {id, property, value} with property \"Position X\", \"Width\", \"Visible\", ... (field table ids work, to move a reference text)\n\
- board.edit_text_and_graphics {selection:[\"R1\"], references, values, text_width, text_height, thickness, visible, layer} | board.exchange_footprints {mode:\"change\", match:\"reference\", pattern:\"C6\", footprint:\"Lib:Name\"}\n\
- schematic: field.set {id:\"C6\", field:\"Value\", text, at, visible} | schematic.annotate {scope} | wire.add {document, points} | board.update_from_schematic {} | board.repeat_layout | board.repeat_sheet {from_sheet, to_sheet, offset}";
-
 pub fn instructions(attached: bool) -> String {
-    format!("{}{BODY}", if attached { START_ATTACHED } else { START_LOCAL })
+    format!("{} {}", if attached { text::START_ATTACHED } else { text::START_LOCAL }, text::BODY)
 }
 
 const LISTED: usize = 1_000;
@@ -592,7 +575,7 @@ mod tests {
     fn the_instructions_fit_what_claude_code_passes_on() {
         for attached in [false, true] {
             let length = super::instructions(attached).chars().count();
-            assert!(length < 4_096, "Claude Code cuts MCP server instructions at about 4,096 characters: {length}");
+            assert!(length <= 2_500, "the instructions are at most 2,500 characters: {length}");
         }
     }
 

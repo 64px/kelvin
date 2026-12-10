@@ -7,6 +7,8 @@
 // (a click places a via of the default size, as the command does), over the `board.add_*` commands of the engine.
 // The dimension tools are in draw_dimension.rs.
 
+mod status;
+pub use status::status;
 use kelvin_engine::action::grid_helper::GridHelperGrids;
 use kelvin_engine::core::pcb_import_graphics::Imported;
 use kelvin_engine::core::Call;
@@ -890,43 +892,6 @@ fn tool_action(s: &mut State, a: Action) -> bool {
     true
 }
 
-pub fn status(s: &State, d: &Draw) -> String {
-    let name = s.keymap.binding(d.kind.action()).name.clone();
-    let Some((_, width)) = self::layer(s, d) else { return name };
-    let width = dimension_label("", f64::from(width), units(s), true);
-    let next = match (d.kind, d.points.len()) {
-        (_, 0) => d.kind.first(),
-        (Kind::Polygon | Kind::Zone | Kind::RuleArea | Kind::ZoneCutout | Kind::ZoneSimilar, _) => "click the next corner · double-click closes",
-        (Kind::Line, _) => "click the next point · Esc ends",
-        (Kind::Rectangle | Kind::TextBox | Kind::Table, _) => "click the opposite corner",
-        (Kind::Circle, _) => "click a point on the circle",
-        (Kind::Arc, 1) => "click the start",
-        (Kind::Arc, _) => "click the end · / flips",
-        (Kind::DimAligned | Kind::DimOrthogonal, 1) => "click the second point to measure",
-        (Kind::DimAligned | Kind::DimOrthogonal, _) => "click to set the height",
-        (Kind::DimCenter, _) => "click the end of an arm",
-        (Kind::DimRadial, _) => "click a point on the circle",
-        (Kind::DimLeader, _) => "click the end of the line · a form takes the text",
-        (Kind::Bezier, 1) => "click the first control point",
-        (Kind::Bezier, 2) => "click the end",
-        (Kind::Bezier, _) => "click the second control point · double-click ends",
-        (Kind::Text | Kind::Barcode | Kind::ReferenceImage | Kind::Via | Kind::Point | Kind::Characteristics | Kind::StackupTable | Kind::ImportGraphics, _) => d.kind.first(),
-    };
-    if d.kind == Kind::Zone {
-        let net = d.net.and_then(|code| s.doc.nets.iter().find(|n| n.code == code)).map_or("no net".to_owned(), |n| n.label());
-        return format!("{name} · {net} · {next}");
-    }
-    if matches!(d.kind, Kind::RuleArea | Kind::ZoneCutout | Kind::ZoneSimilar | Kind::Text | Kind::Barcode | Kind::ReferenceImage | Kind::Via | Kind::Point | Kind::Table | Kind::TextBox | Kind::Characteristics | Kind::StackupTable | Kind::ImportGraphics) {
-        return format!("{name} · {next}");
-    }
-    let snap = match (d.angle_snap && matches!(d.kind, Kind::Line | Kind::Arc), d.ortho && d.kind == Kind::Line) {
-        (true, true) => " · constrained to H, V",
-        (true, false) => " · constrained to H, V, 45",
-        _ => "",
-    };
-    format!("{name} · {width}{snap} · {next}")
-}
-
 pub(super) fn halo_stroke(shape: Shape, points: Vec<[f32; 2]>, closed: bool, width: f32, ink: rune::Color, halo: rune::Color) -> Shape {
     shape.stroke_with(points.clone(), closed, width + 4.0, LineCap::Round, halo).stroke_with(points, closed, width, LineCap::Round, ink)
 }
@@ -987,7 +952,7 @@ fn shapes(s: &State, d: &Draw) -> Vec<El> {
     let halo = rune::Color { a: 0.7, ..c.ground };
     let Some((_, width)) = layer(s, d) else { return out };
     let ink = rune::Color { a: 0.8, ..s.layer_color(ink_layer(s, d)) };
-    let stroke = (width as f32 * scale).max(1.0);
+    let stroke = draw_marks::stroke(width as f32, scale);
     let guide = rune::Color { a: 0.6, ..c.accent };
     let end = d.end;
     if d.kind.dimension() {
@@ -1000,12 +965,13 @@ fn shapes(s: &State, d: &Draw) -> Vec<El> {
     if d.kind.outline() {
         let chain: Vec<[f32; 2]> = d.points.iter().copied().chain([end]).map(to_screen).collect();
         if chain.len() >= 3 {
-            shape = shape.fill(chain.clone(), rune::Color { a: 0.2, ..ink });
+            shape = shape.fill(chain.clone(), rune::Color { a: draw_marks::PREVIEW_FILL, ..ink });
         }
         let first = chain[0];
         let last = chain[chain.len() - 1];
         shape = shape.line(last, first, 1.0, LineCap::Butt, guide);
-        shape = halo_stroke(shape, chain, false, stroke.max(2.0), ink, halo);
+        shape = halo_stroke(shape, chain.clone(), false, stroke, ink, halo);
+        shape = draw_marks::markers(shape, &[first, last], ink, halo);
         out.push(canvas(shape).key("draw").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
         return out;
     }
@@ -1015,18 +981,22 @@ fn shapes(s: &State, d: &Draw) -> Vec<El> {
     match d.kind {
         Kind::Line => {
             shape = halo_stroke(shape, vec![to_screen(origin), to_screen(end)], false, stroke, ink, halo);
+            shape = draw_marks::markers(shape, &[to_screen(origin), to_screen(end)], ink, halo);
             let angle = -dy.atan2(dx).to_degrees();
             strings = vec![dimension_label("l", dx.hypot(dy), units(s), true), dimension_label(ANGLE, angle, EdaUnits::Degrees, true)];
         }
         Kind::Rectangle | Kind::TextBox => {
             let corners = [origin, V2::new(end.x, origin.y), end, V2::new(origin.x, end.y)].map(to_screen).to_vec();
-            shape = halo_stroke(shape, corners, true, stroke, ink, halo);
+            shape = shape.fill(corners.clone(), rune::Color { a: draw_marks::PREVIEW_FILL, ..ink });
+            shape = halo_stroke(shape, corners.clone(), true, stroke, ink, halo);
+            shape = draw_marks::markers(shape, &corners[..2], ink, halo);
             strings = vec![dimension_label("x", dx.abs(), units(s), true), dimension_label("y", dy.abs(), units(s), true)];
         }
         Kind::Circle => {
             let radius = (dx.hypot(dy) as f32) * scale;
             shape = halo_stroke(shape, circle(to_screen(origin), radius), true, stroke, ink, halo);
             shape = shape.line(to_screen(origin), to_screen(end), 1.0, LineCap::Butt, guide);
+            shape = draw_marks::markers(shape, &[to_screen(origin), to_screen(end)], ink, halo);
             strings = vec![dimension_label("r", dx.hypot(dy), units(s), true)];
         }
         Kind::Polygon | Kind::Zone | Kind::RuleArea | Kind::ZoneCutout | Kind::ZoneSimilar | Kind::Text | Kind::Barcode | Kind::ReferenceImage | Kind::Via | Kind::Point | Kind::Table | Kind::Characteristics | Kind::StackupTable | Kind::ImportGraphics | Kind::DimAligned | Kind::DimOrthogonal | Kind::DimCenter | Kind::DimRadial | Kind::DimLeader => return out,
@@ -1062,6 +1032,7 @@ fn shapes(s: &State, d: &Draw) -> Vec<El> {
             shape = shape.line(to_screen(origin), to_screen(ray), 1.0, LineCap::Butt, guide);
             if let Some(points) = arc_points(origin, start, end, d.clockwise) {
                 shape = halo_stroke(shape, points.into_iter().map(to_screen).collect::<Vec<_>>(), false, stroke, ink, halo);
+                shape = draw_marks::markers(shape, &[to_screen(start), to_screen(end)], ink, halo);
             }
             let (start_angle, end_angle) = (degrees(start - origin), degrees(end - origin));
             let sweep = subtended(start_angle, end_angle, d.clockwise);
@@ -1071,6 +1042,10 @@ fn shapes(s: &State, d: &Draw) -> Vec<El> {
         }
     }
     out.push(canvas(shape).key("draw").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
+    if d.kind == Kind::TextBox && vector != V2::ZERO {
+        let centre = to_screen(V2::new((origin.x + end.x) / 2, (origin.y + end.y) / 2));
+        out.push(draw_marks::value_pill(s, "Text".to_owned(), [centre[0] - 14.0, centre[1] - 9.0]));
+    }
     if vector != V2::ZERO {
         out.push(readout(s, strings, view(origin), view(end), to_screen(end)));
     }

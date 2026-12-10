@@ -139,7 +139,7 @@ fn skipped_row(entry: &Value) -> Value {
 pub fn digest(output: &Value, max_rows: usize) -> Value {
     let mut open: Vec<Value> = Vec::new();
     let mut more = 0usize;
-    let mut push = |row: Value, open: &mut Vec<Value>, more: &mut usize| {
+    let push = |row: Value, open: &mut Vec<Value>, more: &mut usize| {
         if open.len() < max_rows {
             open.push(row);
         } else {
