@@ -20,7 +20,6 @@ pub struct Entry {
     pub id: Kiid,
     pub text: String,
     pub shape: String,
-    pub side: String,
 }
 
 pub struct Pair {
@@ -63,7 +62,6 @@ fn entries(reply: &Value, key: &str) -> Vec<Entry> {
                 id: Kiid::parse(entry["id"].as_str()?)?,
                 text: entry["text"].as_str().unwrap_or_default().to_owned(),
                 shape: entry["shape"].as_str().unwrap_or("input").to_owned(),
-                side: String::new(),
             })
         })
         .collect()
@@ -86,7 +84,7 @@ fn load(s: &State, sheet: Kiid, broken: &[(Kiid, Kiid)]) -> Option<Page> {
         let (Some(label), Some(pin)) = (pair["label"].as_str().and_then(Kiid::parse), pair["pin"].as_str().and_then(Kiid::parse)) else { continue };
         let text = pair["text"].as_str().unwrap_or_default().to_owned();
         let shape = pair["shape"].as_str().unwrap_or("input").to_owned();
-        let pair = Pair { label: Entry { id: label, text: text.clone(), shape: shape.clone(), side: String::new() }, pin: Entry { id: pin, text, shape, side: String::new() } };
+        let pair = Pair { label: Entry { id: label, text: text.clone(), shape: shape.clone() }, pin: Entry { id: pin, text, shape } };
         if broken.contains(&(label, pin)) {
             labels.push(pair.label);
             pins.push(pair.pin);
@@ -94,28 +92,6 @@ fn load(s: &State, sheet: Kiid, broken: &[(Kiid, Kiid)]) -> Option<Page> {
         } else {
             matched.push(pair);
         }
-    }
-    let side_of = |id: Kiid| {
-        let item = design.screen(doc).items.iter().find_map(|item| match item {
-            SchItem::Sheet(found) if found.uuid == sheet => found.pins.iter().find(|pin| pin.uuid == id).map(|pin| pin.side),
-            _ => None,
-        });
-        match item {
-            Some(kelvin_engine::sch::sheet::SheetSide::Left) => "Left",
-            Some(kelvin_engine::sch::sheet::SheetSide::Right) => "Right",
-            Some(kelvin_engine::sch::sheet::SheetSide::Top) => "Top",
-            Some(kelvin_engine::sch::sheet::SheetSide::Bottom) => "Bottom",
-            None => "",
-        }
-        .to_owned()
-    };
-    let mut pins = pins;
-    for pin in &mut pins {
-        pin.side = side_of(pin.id);
-    }
-    let mut matched = matched;
-    for pair in &mut matched {
-        pair.pin.side = side_of(pair.pin.id);
     }
     Some(Page { sheet, name, file, matched, broken: kept, labels, pins, labels_on: BTreeSet::new(), pins_on: BTreeSet::new(), pairs_on: BTreeSet::new() })
 }
@@ -322,9 +298,9 @@ fn sync_table(s: &State, page: &Page) -> El {
         .matched
         .iter()
         .enumerate()
-        .map(|(i, pair)| (SyncRow::Matched(i), pair.label.text.clone(), pair.pin.side.clone(), shape_words(&pair.label.shape), "Matched".to_owned(), page.pairs_on.contains(&i)))
+        .map(|(i, pair)| (SyncRow::Matched(i), pair.label.text.clone(), shape_words(&pair.pin.shape), shape_words(&pair.label.shape), "Matched".to_owned(), page.pairs_on.contains(&i)))
         .chain(page.labels.iter().enumerate().map(|(i, entry)| (SyncRow::Label(i), entry.text.clone(), "\u{2014}".to_owned(), shape_words(&entry.shape), "Label only".to_owned(), page.labels_on.contains(&i))))
-        .chain(page.pins.iter().enumerate().map(|(i, entry)| (SyncRow::Pin(i), entry.text.clone(), entry.side.clone(), "\u{2014}".to_owned(), "Pin only".to_owned(), page.pins_on.contains(&i))))
+        .chain(page.pins.iter().enumerate().map(|(i, entry)| (SyncRow::Pin(i), entry.text.clone(), shape_words(&entry.shape), "\u{2014}".to_owned(), "Pin only".to_owned(), page.pins_on.contains(&i))))
         .collect();
     let header = row().key("sheet-sync-head").h(24.0).px(8.0).gap(8.0).items_center()
         .child(el().grow(1.0).min_w(0.0).child(text("Name").font(ty::LABEL_STRONG).color(c.ink_muted)))

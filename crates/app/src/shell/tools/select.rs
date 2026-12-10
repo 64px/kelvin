@@ -743,9 +743,6 @@ pub fn select_connection(s: &mut State) {
     }
     let ids: Vec<String> = s.shown_selection().iter().map(Kiid::to_string).collect();
     if ids.is_empty() {
-        if let Some(sheets) = s.sheets.as_mut() {
-            sheets.status_text = Some("Select at least one pin".to_owned());
-        }
         return;
     }
     let mut args = serde_json::json!({ "ids": ids });
@@ -759,16 +756,7 @@ pub fn select_connection(s: &mut State) {
     let mut selection = HashSet::clone(&s.selected);
     selection.extend(answer[key].as_array().into_iter().flatten().filter_map(|id| Kiid::parse(id.as_str()?)));
     selection.extend(answer["pins"].as_array().into_iter().flatten().filter_map(|pin| Kiid::parse(pin["uuid"].as_str()?)));
-    let expanded = selection.len() != s.selected.len();
     s.set_selection(selection);
-    if let Some(sheets) = s.sheets.as_mut() {
-        let nothing = !expanded && answer["pins"].as_array().is_none_or(Vec::is_empty);
-        if nothing && sheets.status_text.as_deref().is_none_or(|text| text == "Select at least one pin") {
-            sheets.status_text = Some("Select at least one pin".to_owned());
-        } else if expanded && sheets.status_text.as_deref() == Some("Select at least one pin") {
-            sheets.status_text = None;
-        }
-    }
 }
 
 pub fn select_same_sheet(s: &mut State) {
@@ -877,7 +865,7 @@ fn cells_overlay(s: &State) -> Vec<El> {
             if !s.selected.contains(&cell.textbox.uuid) {
                 continue;
             }
-            shape = shape.fill(corners.clone(), c.raised);
+            shape = shape.fill(corners.clone(), c.raised.alpha(0.6));
             let under_pointer = pointer.is_some_and(|at| at.x >= b.x() && at.x <= b.end().x && at.y >= b.y() && at.y <= b.end().y);
             if active.is_none() || under_pointer {
                 let words = cell.textbox.text.text.trim().to_owned();
