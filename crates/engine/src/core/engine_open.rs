@@ -181,6 +181,7 @@ impl Engine {
             first_save: Default::default(),
             ax_cache: Default::default(),
             fill_memo_owner,
+            interrupt: None,
         };
         engine.note_design_files();
         crate::trace::mark("engine open: done");
@@ -249,6 +250,7 @@ pub(super) fn drawing_sheet_engine(path: PathBuf, dir: PathBuf, sheet: DrawingSh
             first_save: Default::default(),
             ax_cache: Default::default(),
             fill_memo_owner: None,
+            interrupt: None,
     }
 }
 

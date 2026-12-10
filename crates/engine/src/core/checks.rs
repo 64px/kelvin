@@ -647,7 +647,8 @@ fn drc_options(args: &Args) -> RunOptions {
 }
 
 fn with_drc<T>(engine: &Engine, args: &Args, use_run: impl FnOnce(&ReportContext, &DrcEngine, &[Violation], bool) -> T) -> Result<T, CommandError> {
-    Ok(DrcInput::new(engine)?.run(drc_options(args), None, use_run))
+    let progress = engine.interrupt();
+    Ok(DrcInput::new(engine)?.run(drc_options(args), progress.as_deref(), use_run))
 }
 
 fn drc_markers(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
@@ -668,7 +669,8 @@ pub(crate) fn drc_lists_json(lists: &DrcLists) -> Value {
 }
 
 fn drc_report(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
-    let text = DrcInput::new(engine)?.report(drc_options(args), severity_bits(args)?, args.text("format") == "json", None);
+    let progress = engine.interrupt();
+    let text = DrcInput::new(engine)?.report(drc_options(args), severity_bits(args)?, args.text("format") == "json", progress.as_deref());
     Ok(json!({ "format": args.text("format"), "text": text }))
 }
 
@@ -713,7 +715,8 @@ pub fn run_erc<T>(
 }
 
 fn with_erc<T>(engine: &Engine, show_all_errors: bool, use_run: impl FnOnce(&Netlist, &ErcSettings, &[Marker]) -> T) -> Result<T, CommandError> {
-    run_erc(&erc_input(engine)?, None, show_all_errors, use_run)
+    let progress = engine.interrupt();
+    run_erc(&erc_input(engine)?, progress.as_deref(), show_all_errors, use_run)
 }
 
 fn erc_units(args: &Args) -> Units {
@@ -740,7 +743,8 @@ pub(crate) fn erc_lists_json(lists: &ErcLists) -> Value {
 }
 
 fn erc_report(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
-    let text = erc_report_file(&erc_input(engine)?, severity_bits(args)?, erc_units(args), args.text("format") == "json", args.bool("show_all_errors"), None)?;
+    let progress = engine.interrupt();
+    let text = erc_report_file(&erc_input(engine)?, severity_bits(args)?, erc_units(args), args.text("format") == "json", args.bool("show_all_errors"), progress.as_deref())?;
     Ok(json!({ "format": args.text("format"), "text": text }))
 }
 

@@ -437,6 +437,9 @@ fn footer(s: &State, known: bool, c: &Colors) -> El {
     let status = |words: String| row().pl(4.0).child(text(words).font(ty::FIGURE).color(c.ink_muted));
     if let Some(elapsed) = s.plugin_elapsed() {
         let cancel = chrome::button_caps(&s.theme.kit, c, RUN, "Cancel", vec!["Esc".into()], Weight::Secondary).on_press(|s: &mut State| s.cancel_plugin_run());
+        if s.native.run.as_ref().is_some_and(|run| run.stopping()) {
+            return foot.child(status("Stopping".into())).child(spacer()).child(cancel);
+        }
         return foot.child(status(format!("Running {elapsed:.1} s"))).child(spacer()).child(cancel);
     }
     let waiting = s.agents.pending.is_some();

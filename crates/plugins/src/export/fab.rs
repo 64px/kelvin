@@ -201,8 +201,8 @@ fn first_text(violation: &kelvin_engine::pcb::drc::report::Violation) -> String 
 
 fn drc_rows(engine: &Engine, refill: bool) -> Result<(Value, Value), String> {
     let mut input = DrcInput::new(engine).map_err(|error| error.to_string())?;
+    let reporter = engine.interrupt().unwrap_or_else(|| std::sync::Arc::new(ProgressReporter::new(1)));
     if refill {
-        let reporter = ProgressReporter::new(1);
         match input.refill_zones(&reporter) {
             Some((filled, _)) => input = DrcInput::with_board(engine, filled).map_err(|error| error.to_string())?,
             None => return Err("zone refill was cancelled".to_string()),
@@ -214,7 +214,7 @@ fn drc_rows(engine: &Engine, refill: bool) -> Result<(Value, Value), String> {
     if !beside {
         parity_why = Some("not checked: no schematic beside the board".to_string());
     }
-    let (violations, footprint_tests) = input.run(options, None, |_, _, found, run| (found.to_vec(), run));
+    let (violations, footprint_tests) = input.run(options, Some(&reporter), |_, _, found, run| (found.to_vec(), run));
     let project = engine.project.as_ref().map(|project| project.file.clone());
     let settings = kelvin_engine::pcb::design_settings::BoardDesignSettings::load(project.as_ref(), engine.design().pcb());
     let design = &settings;
@@ -388,8 +388,7 @@ fn shrink(reply: &mut Value) {
 fn put_file(engine: &Engine, written: &mut Outputs, out: &Path, name: &str, bytes: &[u8], paths: &mut Vec<PathBuf>) -> Result<(), Failure> {
     let target = out.join(name);
     check_link(engine, &target)?;
-    outputs::write(OP, &target, bytes)?;
-    written.record(&target);
+    written.write(OP, &target, bytes)?;
     paths.push(target);
     Ok(())
 }
@@ -410,7 +409,7 @@ fn schematic_on_disk(engine: &Engine, origin: &Path) -> Result<(Option<Scratch>,
     for doc in unsaved {
         let file = design.file(doc);
         let inside = file.strip_prefix(&design.dir).map_err(|_| Failure::new("the fab export failed", OP, format!("{} has unsaved changes and is outside the project folder", file.display()), "save the schematic first"))?;
-        outputs::write(OP, &scratch.path().join(inside), design.render(doc).as_bytes())?;
+        outputs::write_staged(OP, &scratch.path().join(inside), design.render(doc).as_bytes())?;
     }
     Ok((Some(scratch), copy))
 }
@@ -564,6 +563,8 @@ pub(crate) fn fab(engine: &Engine, reach: &Reach, written: &mut Outputs, args: F
     };
     let (_staged, board) = outputs::board_on_disk(engine, OP)?;
     let options = Options { house, board: board.clone(), out: out.clone(), check_zones: args.refill, smd_only: args.smd_only, drc: args.drc };
+    written.guard_folder(OP, &out)?;
+    written.guard_folder(OP, &out.join("gerbers"))?;
     let bundle = build(&options).map_err(|error| Failure::new("the fab export failed", OP, error.to_string(), ""))?;
     let mut sheet = std::fs::read(&bundle.preflight).map_err(|error| Failure::new("cannot read the preflight sheet", OP, error.to_string(), ""))?;
     let mut note = Value::Null;
@@ -576,7 +577,7 @@ pub(crate) fn fab(engine: &Engine, reach: &Reach, written: &mut Outputs, args: F
         });
         match composed {
             Ok(png) => {
-                outputs::write(OP, &bundle.preflight, &png)?;
+                written.write(OP, &bundle.preflight, &png)?;
                 sheet = png;
             }
             Err(cause) => note = json!(format!("the preflight sheet has no 3D view: {cause}")),

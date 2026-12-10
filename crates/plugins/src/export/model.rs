@@ -60,8 +60,7 @@ pub(crate) fn model(engine: &Engine, reach: &Reach, written: &mut Outputs, args:
             (bytes, json!({ "component_files": summary.component_files, "pads": summary.pads, "synthesized": summary.synthesized }))
         }
     };
-    outputs::write(OP, &target, &bytes)?;
-    written.record(&target);
+    written.write(OP, &target, &bytes)?;
     let mut reply = json!({ "file": super::shown(&root, &target), "bytes": bytes.len() });
     reply.as_object_mut().expect("a reply is an object").extend(facts.as_object().cloned().unwrap_or_default());
     if args.picture {

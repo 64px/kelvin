@@ -182,8 +182,7 @@ pub(crate) fn blender(engine: &Engine, reach: &Reach, may_start: bool, written: 
         outputs::confined(engine, OP, file)?;
         outputs::replaceable(engine, OP, file, writes)?;
     }
-    outputs::write(OP, &rig, script(&model, &args).as_bytes())?;
-    written.record(&rig);
+    written.write(OP, &rig, script(&model, &args).as_bytes())?;
     let found = installed();
     let mut reply = json!({ "script": super::shown(&root, &rig), "blender": found.as_ref().map(|path| path.display().to_string()) });
     let Some(program) = found else {
@@ -192,6 +191,7 @@ pub(crate) fn blender(engine: &Engine, reach: &Reach, may_start: bool, written: 
     };
     if args.render {
         let gltf = model.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("glb"));
+        written.provisional(OP, &picture)?;
         let device = render(&program, &rig, &picture, gltf)?;
         written.record(&picture);
         written.picture = std::fs::read(&picture).ok();
