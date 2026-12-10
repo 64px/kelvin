@@ -457,3 +457,76 @@ pub(super) fn warnings(plan: &Plan, base_board: &Board, inputs: &RouterInputs, l
     }
     found.into_values().collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::core::design::DocId;
+    use crate::core::job::Job;
+    use crate::core::pcb_tests::{board, call};
+    use crate::pcb::drc::code::DrcCode;
+
+    use super::{missing_connections, violations};
+
+    const ZONE: &str = "(zone (net \"GND\") (layer \"F.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000402\") (hatch edge 0.5) (connect_pads yes (clearance 0.2)) (min_thickness 0.2) (filled_areas_thickness no) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 100 100) (xy 120 100) (xy 120 110) (xy 100 110)))) ";
+
+    fn pad(index: u32, at: (f64, f64), net: &str) -> String {
+        format!(
+            "(footprint \"P\" (layer \"F.Cu\") (uuid \"eeeeeeee-0000-4000-8000-0000000001{index:02}\") (at {} {}) \
+             (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net \"{net}\") (uuid \"eeeeeeee-0000-4000-8000-0000000002{index:02}\"))) ",
+            at.0, at.1
+        )
+    }
+
+    fn segment(index: u32, a: (f64, f64), b: (f64, f64)) -> String {
+        format!(
+            "(segment (start {} {}) (end {} {}) (width 0.2) (layer \"F.Cu\") (net \"A\") (uuid \"eeeeeeee-0000-4000-8000-0000000003{index:02}\")) ",
+            a.0, a.1, b.0, b.1
+        )
+    }
+
+    #[test]
+    fn zone_fill_uses_an_unsaved_clearance_rule() {
+        let items = format!("{ZONE}{}", pad(1, (110.0, 105.0), "A"));
+        let mut engine = board("verify-zone-fill", &items);
+        call(&mut engine, "drc_rules.set", json!({"text": "(rule \"wide\" (condition \"A.Net == 'A'\") (constraint clearance (min 2mm)))"}));
+        call(&mut engine, "zone.fill", json!({}));
+        let zone = &engine.design().pcb().zones[0];
+        let fill = zone.fills.values().next().expect("the zone filled on its layer");
+        assert!(!fill.outlines.is_empty());
+        let near = fill
+            .outlines
+            .iter()
+            .flat_map(|chain| &chain.points)
+            .map(|point| {
+                let dx = (point.x - 110_000_000).abs().saturating_sub(500_000);
+                let dy = (point.y - 105_000_000).abs().saturating_sub(500_000);
+                dx.max(dy)
+            })
+            .min()
+            .unwrap();
+        assert!(near >= 1_900_000, "the fill came within {near} nm of the foreign pad");
+    }
+
+    #[test]
+    fn verification_fill_uses_an_unsaved_clearance_rule() {
+        let items = format!("{ZONE}{}{}{}", pad(1, (103.0, 105.0), "GND"), pad(2, (117.0, 105.0), "GND"), segment(3, (110.0, 100.0), (110.0, 108.0)));
+        let mut engine = board("verify-missing-connections", &items);
+        call(&mut engine, "drc_rules.set", json!({"text": "(rule \"wide\" (condition \"A.Net == 'A'\") (constraint clearance (min 5mm)))"}));
+        let file = engine.design().file(DocId::Board).to_path_buf();
+        let (missing, _) = missing_connections(&file, engine.design().pcb().clone(), &[0], &Job::default());
+        let gnd = engine.design().pcb().nets.iter().position(|net| net == "GND").unwrap() as i32;
+        assert!(missing.get(&gnd).copied().unwrap_or(0) >= 1, "GND still connects around the track: {missing:?}");
+    }
+
+    #[test]
+    fn verification_drc_uses_an_unsaved_length_rule() {
+        let items = format!("{}{}{}", pad(1, (100.0, 105.0), "A"), pad(2, (125.0, 105.0), "A"), segment(3, (100.0, 105.0), (125.0, 105.0)));
+        let mut engine = board("verify-length", &items);
+        call(&mut engine, "drc_rules.set", json!({"text": "(rule \"short\" (condition \"A.Net == 'A'\") (constraint length (max 10mm)))"}));
+        let file = engine.design().file(DocId::Board).to_path_buf();
+        let found = violations(&file, None, engine.design().pcb().clone(), Some(&[DrcCode::LengthOutOfRange]), &[], &Job::default());
+        assert!(found.iter().any(|violation| violation.code == DrcCode::LengthOutOfRange), "{:?}", found.iter().map(|violation| violation.code).collect::<Vec<_>>());
+    }
+}
