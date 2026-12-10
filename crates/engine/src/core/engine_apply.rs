@@ -1,6 +1,21 @@
 use super::*;
 
 impl Engine {
+    pub fn poison(&mut self, why: String) {
+        if self.poisoned.is_none() {
+            self.poisoned = Some(why);
+        }
+    }
+
+    pub fn poisoned(&self) -> Option<&str> {
+        self.poisoned.as_deref()
+    }
+
+    #[cfg(any(test, debug_assertions))]
+    pub fn set_panic_in_undo_for_test(&mut self, on: bool) {
+        self.panic_in_undo = on;
+    }
+
     pub fn apply_batch(&mut self, calls: &[Call]) -> Result<Applied, BatchError> {
         crate::frame_guard::touch("edit", || describe(calls));
         self.apply(Transaction { label: describe(calls), author: Author::Human, calls: calls.to_vec() })
@@ -142,6 +157,10 @@ impl Engine {
     }
 
     pub fn undo(&mut self) -> Option<Applied> {
+        #[cfg(debug_assertions)]
+        if self.panic_in_undo {
+            panic!("test: undo panics");
+        }
         if self.drafting.is_some() {
             return None;
         }
@@ -216,9 +235,16 @@ impl Engine {
                 return Err(error);
             }
             Err(panic) => {
+                let index = commit.current_call;
+                let command = calls.get(index).map_or_else(String::new, |call| call.command.clone());
+                let text = crate::threads::panic_message(&panic);
+                eprintln!("kelvin: command {command} panicked: {text}");
                 commit.revert();
                 self.route.restore(saved);
-                resume_unwind(panic)
+                if self.drafting.is_some() {
+                    self.poison(text.clone());
+                }
+                return Err(BatchError { index, command, error: CommandError::Internal(text) });
             }
         }
         let kept = commit.take_route_tool();
@@ -316,6 +342,7 @@ impl Engine {
 
 pub(super) fn run_calls(commit: &mut Commit, calls: &[Call]) -> Result<(), BatchError> {
     for (index, call) in calls.iter().enumerate() {
+        commit.current_call = index;
         let result = match typed_items::run(commit, &call.command, &call.args) {
             Some(result) => result,
             None => match find_command(&call.command) {

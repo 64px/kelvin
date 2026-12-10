@@ -50,7 +50,7 @@ pub(super) fn unported(what: &str) -> ApiResponseStatus {
 }
 
 impl PcbHandler {
-    pub(super) fn handle_flip_items(&mut self, engine: &mut Engine, client: &str, request: &bc::FlipItems) -> Result<bc::FlipItemsResponse, ApiResponseStatus> {
+    pub(super) fn handle_flip_items(&mut self, engine: &mut Engine, connection: u64, client: &str, request: &bc::FlipItems) -> Result<bc::FlipItemsResponse, ApiResponseStatus> {
         if Self::validate_item_header_document(engine, request.header.as_ref()).is_err() {
             return Err(unhandled());
         }
@@ -64,7 +64,7 @@ impl PcbHandler {
         let mut parents: BTreeMap<Kiid, Footprint> = BTreeMap::new();
         let direction_name = if direction == FlipDirection::LeftRight { "left_right" } else { "top_bottom" };
         {
-            let (_, board) = board(engine);
+            let (_, board) = board(engine)?;
             let context = FlipContext::new(board);
             let ctx = BoardCtx::new(board, self.board_uuid);
             for id in &request.items {
@@ -96,7 +96,7 @@ impl PcbHandler {
                     }
                 };
                 if let Some(parent) = parent {
-                    let mut footprint = match parents.remove(&parent).or_else(|| self.commits.current(client).footprints.get(&parent).cloned()) {
+                    let mut footprint = match parents.remove(&parent).or_else(|| self.commits.current(connection, client).footprints.get(&parent).cloned()) {
                         Some(footprint) => footprint,
                         None => board.footprints.iter().find(|footprint| footprint.uuid == parent).map(|footprint| kelvin_engine::pcb::footprint::Footprint::clone(footprint)).expect("the parent of a resolved child exists"),
                     };
@@ -124,14 +124,14 @@ impl PcbHandler {
         }
         flips.extend(parents.into_values().map(BoardItem::Footprint));
         if !flips.is_empty() || !group_calls.is_empty() {
-            let (_, board) = board(engine);
-            let pending = self.commits.current(client);
+            let (_, board) = board(engine)?;
+            let pending = self.commits.current(connection, client);
             for item in flips {
                 stage_replacement(pending, board, item);
             }
             pending.calls.extend(group_calls);
-            if !self.commits.is_active(client) {
-                self.commits.push(engine, client, "Flipped items via API")?;
+            if !self.commits.is_active(connection, client) {
+                self.commits.push(engine, connection, client, "Flipped items via API")?;
             }
         }
         Ok(response)

@@ -161,7 +161,7 @@ fn session() -> bool {
 
 #[cfg(test)]
 thread_local! {
-    static TEST_LOCKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(crate) static TEST_LOCKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 fn locking() -> bool {

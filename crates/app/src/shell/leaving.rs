@@ -151,6 +151,7 @@ fn ask(s: &mut State) {
 
 pub fn left(s: &mut State, _: &mut Tx) {
     super::frame::save_current(s);
+    s.shutdown_plugin_processes();
     if s.away.is_some() {
         s.waker = None;
         s.take_engine_back();
@@ -159,6 +160,7 @@ pub fn left(s: &mut State, _: &mut Tx) {
     super::palette::form_export::finish(s);
     s.finish_saving();
     let keep = s.unsaved_work() && !s.leaving.discarded;
+    s.write_view_settings();
     s.close_autosave(keep);
     crate::project_manager::release(s, keep);
     super::workspace::left(s);
@@ -185,19 +187,27 @@ impl State {
     }
 
     pub(crate) fn before_dropping_the_project(&mut self, doing: &'static str, save: impl FnOnce(&mut State) -> bool + 'static, then: impl FnOnce(&mut State) + 'static) {
+        self.ask_to_save(doing, save, move |s| {
+            s.forget_work_beside_the_frame();
+            s.write_view_settings();
+            s.close_autosave(false);
+            then(s);
+        });
+    }
+
+    pub(crate) fn before_quitting_the_tab(&mut self, then: impl FnOnce(&mut State) + 'static) {
+        self.ask_to_save("closing", |s| s.save_now() && !s.unsaved_work(), then);
+    }
+
+    fn ask_to_save(&mut self, doing: &'static str, save: impl FnOnce(&mut State) -> bool + 'static, leave: impl FnOnce(&mut State) + 'static) {
         if self.waits_for_the_backup() {
-            self.after_the_backup("Backup running", "Kelvin goes on as soon as its backup of the project as it was is ready.", move |s| s.before_dropping_the_project(doing, save, then));
+            self.after_the_backup("Backup running", "Kelvin goes on as soon as its backup of the project as it was is ready.", move |s| s.ask_to_save(doing, save, leave));
             return;
         }
         self.finish_saving();
         if self.symbol_editor.schematic_symbol.is_some() && self.symbol_editor.edited {
-            return self.can_close_symbol_from_schematic(move |s| s.before_dropping_the_project(doing, save, then));
+            return self.can_close_symbol_from_schematic(move |s| s.ask_to_save(doing, save, leave));
         }
-        let leave = move |s: &mut State| {
-            s.forget_work_beside_the_frame();
-            s.close_autosave(false);
-            then(s);
-        };
         if !self.unsaved_work() {
             return leave(self);
         }
@@ -338,5 +348,54 @@ mod tests {
         assert!(s.confirm.is_open(), "the unsaved-work question follows");
         assert_eq!(quits.get(), 0, "the question decides");
         let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn a_lingering_plugin_process_is_gone_after_the_window_is_left() {
+        let (directory, mut s) = board_copy("window-plugin-left");
+        s.waker = Some(std::sync::Arc::new(|| {}));
+        s.ui.common.api_enable_server = false;
+        let folder = directory.join("window");
+        std::fs::create_dir_all(&folder).unwrap();
+        let (script_name, script) = if cfg!(windows) {
+            ("runner.cmd", "@echo off\r\npowershell -NoProfile -Command \"$d='%~dp0'; [IO.File]::WriteAllText($d+'pid.txt', [string][Diagnostics.Process]::GetCurrentProcess().Id); [Console]::Error.WriteLine('KELVIN-PLUGIN-RETURNED'); Start-Sleep 3600\"\r\n")
+        } else {
+            ("runner.sh", "#!/bin/sh\necho $$ > \"$(dirname \"$0\")/pid.txt\"\necho KELVIN-PLUGIN-RETURNED >&2\nsleep 3600\n")
+        };
+        let script_path = folder.join(script_name);
+        std::fs::write(&script_path, script).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&script_path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        s.ui.common.api_interpreter_path = script_path.to_string_lossy().into_owned();
+        s.plugins.entries = vec![crate::shell::plugin_runner::Entry { index: 0, name: "Window plugin".to_owned(), category: String::new(), class_name: String::new(), description: String::new(), path: String::new(), show_toolbar_button: false }];
+        s.run_plugin(0);
+        let started = std::time::Instant::now();
+        while s.plugin_runs() && started.elapsed() < std::time::Duration::from_secs(5) {
+            s.take_plugin_run();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(!s.plugin_runs(), "the run finishes at the marker");
+        assert!(!s.plugins.lingering.is_empty(), "the process is lingering");
+        let pid: u32 = std::fs::read_to_string(folder.join("pid.txt")).expect("the process wrote its pid").trim().parse().expect("the pid is a number");
+        left(&mut s, &mut Tx::default());
+        let alive = |pid: u32| -> bool {
+            #[cfg(unix)]
+            {
+                std::process::Command::new("kill").args(["-0", &pid.to_string()]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|status| status.success())
+            }
+            #[cfg(windows)]
+            {
+                std::process::Command::new("tasklist").args(["/FI", &format!("PID eq {pid}"), "/NH"]).output().is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains(&pid.to_string()))
+            }
+        };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while std::time::Instant::now() < deadline && alive(pid) {
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        assert!(!alive(pid), "the lingering process ended when the window was left");
+        let _ = std::fs::remove_dir_all(&directory);
     }
 }

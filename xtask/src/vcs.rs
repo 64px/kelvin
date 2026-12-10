@@ -66,7 +66,7 @@ pub fn gate() -> ExitCode {
     if failed.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
-fn git_with(dir: &Path, args: &[&str], time: Option<i64>) -> Result<String, String> {
+pub(crate) fn git_with(dir: &Path, args: &[&str], time: Option<i64>) -> Result<String, String> {
     let mut command = Command::new("git");
     command.arg("-C").arg(dir).args(args).env("GIT_TERMINAL_PROMPT", "0").env("GIT_EDITOR", "true");
     for (name, value) in [("NAME", "Gate"), ("EMAIL", "gate@example.com")] {
@@ -83,7 +83,7 @@ fn git_with(dir: &Path, args: &[&str], time: Option<i64>) -> Result<String, Stri
     }
 }
 
-fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     git_with(dir, args, None)
 }
 
@@ -127,7 +127,7 @@ fn configure(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn path_text(path: &Path) -> String {
+pub(crate) fn path_text(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 

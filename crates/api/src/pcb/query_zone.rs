@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/zone.cpp: the ZONE geometry queries that the Python package pcbnew sends as KelvinQuery.
 
-use kelvin_engine::core::{DocId, Engine};
+use kelvin_engine::core::Engine;
 use kelvin_engine::geom::V2;
 use kelvin_engine::geom::corner_strategy::CornerStrategy;
 use kelvin_engine::geom::shape::ErrorLoc;
@@ -42,7 +42,7 @@ fn unpacked_zone(board: &Board, arguments: &Arguments) -> Result<Option<Zone>, A
     let bytes = hex_bytes(&arguments.text("data")).ok_or_else(|| bad_request("the zone data is not hexadecimal"))?;
     let message = bt::Zone::decode(bytes.as_slice()).map_err(|error| bad_request(format!("the zone data is not a zone: {error}")))?;
     let mut names = net_names(board);
-    Ok(unpack_zone(&message, !arguments.text("footprint").is_empty(), &mut Nets(&mut names)))
+    Ok(unpack_zone(&message, !arguments.text("footprint").is_empty(), &mut Nets(&mut names))?)
 }
 
 fn board_outline(arguments: &Arguments) -> Option<ShapePolySet> {
@@ -150,12 +150,13 @@ fn rules_answer(engine: &Engine, board: &Board, zone: Zone, name: &str, argument
     let file = engine.project.as_ref().map(|project| &project.file);
     let design = BoardDesignSettings::load(file, board);
     let net_settings = NetSettings::load(file, &board.legacy);
-    let rules_path = engine.design().file(DocId::Board).with_extension("kicad_dru");
+    let source = engine.design().rules_source();
     let rules = FillRules {
         design: &design,
         net_settings: &net_settings,
         project: file,
-        rules_path: rules_path.is_file().then_some(rules_path.as_path()),
+        rules_text: source.text,
+        rules_name: &source.name,
         prototype_zone_fill: false,
         iterative_refill: false,
         progress: None,

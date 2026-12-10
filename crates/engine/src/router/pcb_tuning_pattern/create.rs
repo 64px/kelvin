@@ -3,9 +3,9 @@
 // DRAWING_TOOL::PlaceTuningPattern), and of the `tuning_pattern_settings` parameter of
 // pcbnew/board_design_settings.cpp.
 
-use std::path::Path;
-
 use serde_json::Value;
+
+use crate::core::design::RulesText;
 
 use crate::geom::seg::Seg;
 use crate::geom::shape_line_chain::ShapeLineChain;
@@ -182,7 +182,7 @@ pub struct PlaceOptions {
 pub fn place(
     board: &Board,
     project: Option<&ProjectFile>,
-    rules_path: Option<&Path>,
+    rules: Option<&RulesText>,
     use_connected_track_width: bool,
     track: &Track,
     mode: TuningMode,
@@ -223,7 +223,7 @@ pub fn place(
     }
 
     let uuid = Kiid::random();
-    let mut tool = ToolBase::new(board, project, rules_path, |board, rules| {
+    let mut tool = ToolBase::new(board, project, rules, |board, rules| {
         Ok(KicadIface::new(board, rules, project, use_connected_track_width)?.into_generator(uuid))
     })
     .map_err(|e| e.to_string())?;

@@ -1,0 +1,26 @@
+start new design project create	start a design	do {path, create:true}; kelvin.lib.find; kelvin.lib.pick; kelvin.board.setOutline; kelvin.build
+route board tracks vias autoroute	route the board	board.autoroute; board.route; kelvin.drc.local
+fab gerber drill bom export package	make a fab package	kelvin.drc; kelvin.fab
+library symbol pins footprint pads find part	look up a part	kelvin.lib.find; kelvin.lib.symbol; kelvin.lib.footprint
+pick choose capacitor resistor inductor led diode stock	choose a stock part	kelvin.lib.pick; kelvin.lib.symbol; kelvin.lib.footprint
+schematic label wire connect pins	connect schematic pins	kelvin.find; label.add; wire.add
+assign footprint symbol match	assign footprints	symbol.assign_footprints; kelvin.find
+outline edge cuts board shape rectangle	set the board outline	kelvin.board.setOutline; kelvin.find
+copper zone pour fill	pour a zone	board.add_zone; zone.fill; kelvin.measure.coverage
+keepout rule area clearance zone	add a keepout	board.add_rule_area; kelvin.rules
+drc erc check violations errors review	run the checks	kelvin.drc; kelvin.erc; check {review:true}
+render picture png image annotate marks	draw an annotated picture	render {marks, save}; kelvin.find
+measure gap distance clearance neck coverage	measure the design	kelvin.measure; kelvin.measure.neck; kelvin.rules
+mounting hole screw mechanical	add a mounting hole	kelvin.lib.pick; kelvin.lib.footprint; board.place_footprint
+text note field datasheet description search	find notes and fields	kelvin.find
+rules values clearance track via drill settings	read the project rules	kelvin.rules; kelvin.lib.footprint
+import lcsc catalog part download datasheet	import a catalog part	kelvin.parts.search; kelvin.parts.import; kelvin.parts.datasheet
+panel array boards production	panelize boards	kelvin.panel.plan; kelvin.panel.write
+stitch guard vias shield edge	stitch vias	kelvin.board.stitchPlan; board.stitch_vias
+nets unrouted length ratsnest connections	check the nets	kelvin.find; summary {of}
+differential pair route impedance matching	route a differential pair	board.route_diff_pair; kelvin.drc.local
+delete remove tracks items unroute	remove routing	board.unroute_selected; board.delete_items; item.delete
+move rotate flip place footprint position align	place parts	board.place_footprint; item.move; board_item.rotate; board_item.flip
+save write project files	save the design	kelvin.drc; save
+undo redo revert history	take back a change	do {undo:"undo"}; do {undo:"redo"}
+retry call safely again timeout	retry a call safely	do {key: "k1", code, save: true}

@@ -19,24 +19,85 @@ pub fn pack_kiid(id: Kiid) -> Option<ct::Kiid> {
     Some(ct::Kiid { value: id.to_string() })
 }
 
-pub fn unpack_kiid(id: Option<&ct::Kiid>) -> Kiid {
-    id.and_then(|id| Kiid::parse(&id.value)).unwrap_or_else(Kiid::random)
+#[derive(Debug)]
+pub struct OutOfRange {
+    pub field: &'static str,
+    pub value: i64,
+}
+
+impl std::fmt::Display for OutOfRange {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the {} value {} is outside the 32-bit range", self.field, self.value)
+    }
+}
+
+impl std::error::Error for OutOfRange {}
+
+#[derive(Debug)]
+pub enum UnpackError {
+    OutOfRange(OutOfRange),
+    BadId(String),
+}
+
+impl std::fmt::Display for UnpackError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            UnpackError::OutOfRange(error) => write!(f, "{error}"),
+            UnpackError::BadId(value) => write!(f, "the id {value:?} is not a UUID"),
+        }
+    }
+}
+
+impl std::error::Error for UnpackError {}
+
+impl From<OutOfRange> for UnpackError {
+    fn from(error: OutOfRange) -> UnpackError {
+        UnpackError::OutOfRange(error)
+    }
+}
+
+impl From<OutOfRange> for crate::kiapi::common::ApiResponseStatus {
+    fn from(error: OutOfRange) -> crate::kiapi::common::ApiResponseStatus {
+        crate::kiapi::common::ApiResponseStatus { status: crate::kiapi::common::ApiStatusCode::AsBadRequest as i32, error_message: error.to_string() }
+    }
+}
+
+impl From<UnpackError> for crate::kiapi::common::ApiResponseStatus {
+    fn from(error: UnpackError) -> crate::kiapi::common::ApiResponseStatus {
+        crate::kiapi::common::ApiResponseStatus { status: crate::kiapi::common::ApiStatusCode::AsBadRequest as i32, error_message: error.to_string() }
+    }
+}
+
+pub fn new_kiid_if_missing(id: Option<&ct::Kiid>) -> Result<Kiid, UnpackError> {
+    match id.filter(|id| !id.value.is_empty()) {
+        None => Ok(Kiid::random()),
+        Some(id) => Kiid::parse(&id.value).ok_or_else(|| UnpackError::BadId(id.value.clone())),
+    }
 }
 
 pub fn pack_vector2(v: V2) -> Option<ct::Vector2> {
     Some(ct::Vector2 { x_nm: v.x as i64, y_nm: v.y as i64 })
 }
 
-pub fn unpack_vector2(v: Option<&ct::Vector2>) -> V2 {
-    v.map_or(V2::default(), |v| V2 { x: v.x_nm as i32, y: v.y_nm as i32 })
+pub fn unpack_vector2(v: Option<&ct::Vector2>, field: &'static str) -> Result<V2, OutOfRange> {
+    match v {
+        None => Ok(V2::default()),
+        Some(v) => Ok(V2 {
+            x: i32::try_from(v.x_nm).map_err(|_| OutOfRange { field, value: v.x_nm })?,
+            y: i32::try_from(v.y_nm).map_err(|_| OutOfRange { field, value: v.y_nm })?,
+        }),
+    }
 }
 
 pub fn pack_distance(value: i32) -> Option<ct::Distance> {
     Some(ct::Distance { value_nm: value as i64 })
 }
 
-pub fn unpack_distance(value: Option<&ct::Distance>) -> i32 {
-    value.map_or(0, |d| d.value_nm as i32)
+pub fn unpack_distance(value: Option<&ct::Distance>, field: &'static str) -> Result<i32, OutOfRange> {
+    match value {
+        None => Ok(0),
+        Some(distance) => i32::try_from(distance.value_nm).map_err(|_| OutOfRange { field, value: distance.value_nm }),
+    }
 }
 
 pub fn pack_angle(angle: EdaAngle) -> Option<ct::Angle> {
@@ -93,16 +154,16 @@ impl Drop for KeepClosingPoint {
     }
 }
 
-pub fn unpack_poly_line(input: &ct::PolyLine) -> LineChain {
+pub fn unpack_poly_line(input: &ct::PolyLine) -> Result<LineChain, OutOfRange> {
     use ct::poly_line_node::Geometry;
     let mut chain = LineChain::default();
     for node in &input.nodes {
         match &node.geometry {
-            Some(Geometry::Point(point)) => chain.append(unpack_vector2(Some(point))),
+            Some(Geometry::Point(point)) => chain.append(unpack_vector2(Some(point), "points")?),
             Some(Geometry::Arc(arc)) => chain.append_arc(ShapeArc::new(
-                unpack_vector2(arc.start.as_ref()),
-                unpack_vector2(arc.mid.as_ref()),
-                unpack_vector2(arc.end.as_ref()),
+                unpack_vector2(arc.start.as_ref(), "points")?,
+                unpack_vector2(arc.mid.as_ref(), "points")?,
+                unpack_vector2(arc.end.as_ref(), "points")?,
             )),
             None => {}
         }
@@ -112,7 +173,7 @@ pub fn unpack_poly_line(input: &ct::PolyLine) -> LineChain {
     } else {
         chain.set_closed(input.closed);
     }
-    chain
+    Ok(chain)
 }
 
 pub fn pack_poly_set(poly: &PolySet) -> ct::PolySet {
@@ -127,16 +188,16 @@ pub fn pack_poly_set(poly: &PolySet) -> ct::PolySet {
     ct::PolySet { polygons }
 }
 
-pub fn unpack_poly_set(input: &ct::PolySet) -> PolySet {
-    input
-        .polygons
-        .iter()
-        .map(|polygon| {
-            let mut chains = vec![unpack_poly_line(&polygon.outline.clone().unwrap_or_default())];
-            chains.extend(polygon.holes.iter().map(unpack_poly_line));
-            chains
-        })
-        .collect()
+pub fn unpack_poly_set(input: &ct::PolySet) -> Result<PolySet, OutOfRange> {
+    let mut polygons = Vec::new();
+    for polygon in &input.polygons {
+        let mut chains = vec![unpack_poly_line(&polygon.outline.clone().unwrap_or_default())?];
+        for hole in &polygon.holes {
+            chains.push(unpack_poly_line(hole)?);
+        }
+        polygons.push(chains);
+    }
+    Ok(polygons.into_iter().collect())
 }
 
 pub fn pack_stroke_color(color: StrokeColor) -> ct::Color {
@@ -156,10 +217,11 @@ pub fn pack_stroke(stroke: &Stroke) -> ct::StrokeAttributes {
     }
 }
 
-pub fn unpack_stroke(stroke: &mut Stroke, input: &ct::StrokeAttributes) {
-    stroke.width = unpack_distance(input.width.as_ref());
+pub fn unpack_stroke(stroke: &mut Stroke, input: &ct::StrokeAttributes) -> Result<(), OutOfRange> {
+    stroke.width = unpack_distance(input.width.as_ref(), "width")?;
     stroke.style = line_style_from_proto(input.style());
     stroke.color = input.color.as_ref().map_or(StrokeColor::default(), unpack_stroke_color);
+    Ok(())
 }
 
 pub fn pack_text_attributes(text: &EdaText) -> ct::TextAttributes {
@@ -173,7 +235,7 @@ pub fn pack_text_attributes(text: &EdaText) -> ct::TextAttributes {
         italic: text.italic,
         bold: text.bold,
         underlined: false,
-        visible: false,
+        visible: true,
         mirrored: text.mirrored,
         multiline: text.multiline,
         keep_upright: text.keep_upright,
@@ -181,26 +243,26 @@ pub fn pack_text_attributes(text: &EdaText) -> ct::TextAttributes {
     }
 }
 
-pub fn unpack_text_attributes(text: &mut EdaText, input: &ct::TextAttributes) {
+pub fn unpack_text_attributes(text: &mut EdaText, input: &ct::TextAttributes) -> Result<(), OutOfRange> {
     text.bold = input.bold;
     text.italic = input.italic;
     text.mirrored = input.mirrored;
     text.multiline = input.multiline;
     text.keep_upright = input.keep_upright;
-    text.size = unpack_vector2(input.size.as_ref());
+    text.size = unpack_vector2(input.size.as_ref(), "size")?;
     if !input.font_name.is_empty() {
         text.font_name = if input.font_name.starts_with(KICAD_FONT_NAME) { String::new() } else { input.font_name.clone() };
     }
     text.angle = unpack_angle(input.angle.as_ref());
     text.line_spacing = input.line_spacing;
-    text.stroke_width = unpack_distance(input.stroke_width.as_ref());
+    text.stroke_width = unpack_distance(input.stroke_width.as_ref(), "stroke_width")?;
     text.h_align = h_align_from_proto(input.horizontal_alignment());
     text.v_align = v_align_from_proto(input.vertical_alignment());
+    Ok(())
 }
 
 pub fn pack_text(text: &EdaText) -> ct::Text {
-    let mut attributes = pack_text_attributes(text);
-    attributes.visible = true;
+    let attributes = pack_text_attributes(text);
     ct::Text {
         position: pack_vector2(text.pos),
         attributes: Some(attributes),
@@ -209,13 +271,14 @@ pub fn pack_text(text: &EdaText) -> ct::Text {
     }
 }
 
-pub fn unpack_text(text: &mut EdaText, input: &ct::Text) {
+pub fn unpack_text(text: &mut EdaText, input: &ct::Text) -> Result<(), OutOfRange> {
     text.text = input.text.clone();
     text.hyperlink = input.hyperlink.clone();
-    text.pos = unpack_vector2(input.position.as_ref());
+    text.pos = unpack_vector2(input.position.as_ref(), "position")?;
     if let Some(attributes) = &input.attributes {
-        unpack_text_attributes(text, attributes);
+        unpack_text_attributes(text, attributes)?;
     }
+    Ok(())
 }
 
 pub fn pack_shape(shape: &EdaShape) -> ct::GraphicShape {
@@ -249,7 +312,7 @@ pub fn pack_shape(shape: &EdaShape) -> ct::GraphicShape {
     ct::GraphicShape { attributes: Some(attributes), geometry: Some(geometry) }
 }
 
-pub fn unpack_shape(shape: &mut EdaShape, input: &ct::GraphicShape) {
+pub fn unpack_shape(shape: &mut EdaShape, input: &ct::GraphicShape) -> Result<(), OutOfRange> {
     use ct::graphic_shape::Geometry;
     shape.start = V2::default();
     shape.end = V2::default();
@@ -261,41 +324,42 @@ pub fn unpack_shape(shape: &mut EdaShape, input: &ct::GraphicShape) {
     let attributes = input.attributes.clone().unwrap_or_default();
     let filled = attributes.fill.as_ref().is_some_and(|fill| fill.fill_type() == ct::GraphicFillType::GftFilled);
     shape.fill = if filled { FillType::FilledShape } else { FillType::NoFill };
-    unpack_stroke(&mut shape.stroke, &attributes.stroke.unwrap_or_default());
+    unpack_stroke(&mut shape.stroke, &attributes.stroke.unwrap_or_default())?;
     match &input.geometry {
         Some(Geometry::Segment(segment)) => {
             shape.shape = ShapeType::Segment;
-            shape.start = unpack_vector2(segment.start.as_ref());
-            shape.end = unpack_vector2(segment.end.as_ref());
+            shape.start = unpack_vector2(segment.start.as_ref(), "start")?;
+            shape.end = unpack_vector2(segment.end.as_ref(), "end")?;
         }
         Some(Geometry::Rectangle(rectangle)) => {
             shape.shape = ShapeType::Rectangle;
-            shape.start = unpack_vector2(rectangle.top_left.as_ref());
-            shape.end = unpack_vector2(rectangle.bottom_right.as_ref());
-            shape.set_corner_radius(unpack_distance(rectangle.corner_radius.as_ref()));
+            shape.start = unpack_vector2(rectangle.top_left.as_ref(), "top_left")?;
+            shape.end = unpack_vector2(rectangle.bottom_right.as_ref(), "bottom_right")?;
+            shape.set_corner_radius(unpack_distance(rectangle.corner_radius.as_ref(), "corner_radius")?);
         }
         Some(Geometry::Arc(arc)) => {
             shape.shape = ShapeType::Arc;
-            shape.set_arc_geometry(unpack_vector2(arc.start.as_ref()), unpack_vector2(arc.mid.as_ref()), unpack_vector2(arc.end.as_ref()));
+            shape.set_arc_geometry(unpack_vector2(arc.start.as_ref(), "start")?, unpack_vector2(arc.mid.as_ref(), "mid")?, unpack_vector2(arc.end.as_ref(), "end")?);
         }
         Some(Geometry::Circle(circle)) => {
             shape.shape = ShapeType::Circle;
-            shape.start = unpack_vector2(circle.center.as_ref());
-            shape.end = unpack_vector2(circle.radius_point.as_ref());
+            shape.start = unpack_vector2(circle.center.as_ref(), "center")?;
+            shape.end = unpack_vector2(circle.radius_point.as_ref(), "radius_point")?;
         }
         Some(Geometry::Polygon(polygon)) => {
             shape.shape = ShapeType::Poly;
-            shape.poly = unpack_poly_set(polygon);
+            shape.poly = unpack_poly_set(polygon)?;
         }
         Some(Geometry::Bezier(bezier)) => {
             shape.shape = ShapeType::Bezier;
-            shape.start = unpack_vector2(bezier.start.as_ref());
-            shape.bezier_c1 = unpack_vector2(bezier.control1.as_ref());
-            shape.bezier_c2 = unpack_vector2(bezier.control2.as_ref());
-            shape.end = unpack_vector2(bezier.end.as_ref());
+            shape.start = unpack_vector2(bezier.start.as_ref(), "start")?;
+            shape.bezier_c1 = unpack_vector2(bezier.control1.as_ref(), "control1")?;
+            shape.bezier_c2 = unpack_vector2(bezier.control2.as_ref(), "control2")?;
+            shape.end = unpack_vector2(bezier.end.as_ref(), "end")?;
         }
         None => {}
     }
+    Ok(())
 }
 
 pub fn pack_any<M: prost::Name>(msg: &M) -> prost_types::Any {

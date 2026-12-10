@@ -739,6 +739,31 @@ fn the_queries_of_the_recorded_runs_find_the_one_call_job_in_the_first_hits() {
     }
 }
 
+#[test]
+fn search_by_a_kelvin_name_returns_its_typed_block() {
+    let docs = crate::codemode::docs();
+    let mut views = Views::default();
+    let mut ask = |query: &str| -> Value {
+        let reply = call(None, &mut views, &docs, "search", json!({ "query": query, "format": "json" }), Syntax::Mcp).unwrap();
+        serde_json::from_str(&reply.text).unwrap()
+    };
+    let block = ask("kelvin.find");
+    let about = block["results"][0]["about"].as_str().unwrap_or_default();
+    assert!(about.contains("function find(") && about.contains("\"pin\""), "{block}");
+    assert!(about.len() <= 1200, "{}", about.len());
+    let members = ask("kelvin.lib.");
+    let names: Vec<&str> = members["results"].as_array().unwrap().iter().filter_map(|row| row["name"].as_str()).collect();
+    assert!(names.contains(&"kelvin.lib.find") && names.contains(&"kelvin.lib.pick"), "{members}");
+    let types = ask("types");
+    assert!(types["types"].as_array().is_some_and(|names| names.iter().any(|name| name == "Footprint")), "{types}");
+    let footprint = ask("type:Footprint");
+    assert!(footprint["results"][0]["about"].as_str().unwrap_or_default().contains("reference: string"), "{footprint}");
+    let recipe = ask("create a new project");
+    assert!(recipe["recipe"].as_str().is_some_and(|recipe| recipe.contains("kelvin.lib.pick")), "{recipe}");
+    let capped = ask("move footprint");
+    assert!(capped["results"].as_array().is_some_and(|lines| lines.len() <= 5), "{capped}");
+}
+
 fn half_loaded_project(test: &str) -> PathBuf {
     let head = "(kicad_sch (version 20250114) (generator \"eeschema\") (uuid \"11111111-1111-4111-8111-111111111111\") (paper \"A4\") (lib_symbols)\n";
     let sheet = "(sheet (at 127 76.2) (size 12.7 12.7) (uuid \"55555555-5555-4555-8555-555555555555\") (property \"Sheetname\" \"SUB\" (at 127 75 0)) (property \"Sheetfile\" \"sub.kicad_sch\" (at 127 90 0)))\n";
@@ -767,8 +792,13 @@ fn an_agent_save_names_the_half_loaded_sheet_and_leaves_its_file() {
     assert_eq!(std::fs::read(dir.join("sub.kicad_sch")).unwrap(), before);
 
     state.0.mark_unsaved(kelvin_engine::core::DocId::Screen(0));
-    let done = crate::do_tool::run(&mut state, half_loaded_call, json!({ "save": true, "verify": "none" })).unwrap();
+    let done = crate::do_tool::run(&mut state, &mut crate::do_keys::Keys::default(), half_loaded_call, json!({ "save": true, "verify": "none" })).unwrap();
     assert!(done.text.contains("not_written") && done.text.contains("sub.kicad_sch"), "{}", done.text);
     assert_eq!(std::fs::read(dir.join("sub.kicad_sch")).unwrap(), before);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_long_type_text_with_two_byte_letters_is_cut_between_letters() {
+    assert_eq!(super::block_of(&format!("a{}", "é".repeat(700))), format!("a{}…", "é".repeat(599)));
 }

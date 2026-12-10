@@ -130,8 +130,8 @@
     return target;
   };
 
-  const kinds = { part: "part", symbol: "symbol", pad: "pad", net: "net", track: "track", via: "via", zone: "zone", shape: "shape", footprint: "part", footprints: "part", parts: "part", component: "part", components: "part", symbols: "symbol", pads: "pad", pin: "pad", pins: "pad", nets: "net", tracks: "track", segment: "track", segments: "track", vias: "via", zones: "zone", keepout: "zone", keepouts: "zone", shapes: "shape" };
-  const plural = { part: "parts", symbol: "symbols", pad: "pads", net: "nets", track: "tracks", via: "vias", zone: "zones", shape: "shapes" };
+  const kinds = { part: "part", symbol: "symbol", pad: "pad", net: "net", track: "track", via: "via", zone: "zone", shape: "shape", footprint: "part", footprints: "part", parts: "part", component: "part", components: "part", symbols: "symbol", pads: "pad", pin: "pin", pins: "pin", label: "label", labels: "label", sheet: "sheet", sheets: "sheet", field: "field", fields: "field", nets: "net", tracks: "track", segment: "track", segments: "track", vias: "via", zones: "zone", keepout: "zone", keepouts: "zone", shapes: "shape" };
+  const plural = { part: "parts", symbol: "symbols", pad: "pads", net: "nets", track: "tracks", via: "vias", zone: "zones", shape: "shapes", pin: "pins", label: "labels", sheet: "sheets", field: "fields" };
   const columns = { rotation: "rot", orientation: "rot", reference: "ref", position: "at", pos: "at", width_mm: "width", diameter: "size", number: "pad", pin: "pad", netname: "net" };
   const refAliases = ["reference", "refs", "part", "component", "parts"];
   const padPattern = /^[A-Za-z]+[0-9]+[.:][A-Za-z0-9]+$/;
@@ -173,6 +173,7 @@
     into("kind", "type");
     for (const alias of refAliases) into("ref", alias);
     for (const alias of ["pad", "pin"]) {
+      if (filter.kind === "pin" || filter.kind === "pins") break;
       const value = take(alias);
       if (value === undefined) continue;
       const text = String(value);
@@ -181,7 +182,7 @@
       filter.ref = name;
       filter.kind = "pad";
     }
-    if (filter.name !== undefined) into(filter.kind === "net" || filter.kind === "nets" ? "net" : "ref", "name");
+    if (filter.name !== undefined && filter.kind !== "pin" && filter.kind !== "pins") into(filter.kind === "net" || filter.kind === "nets" ? "net" : "ref", "name");
     if (own(kinds, filter.kind)) filter.kind = kinds[filter.kind];
     if (typeof filter.ref === "string" && padPattern.test(filter.ref) && (filter.kind === undefined || filter.kind === "pad")) {
       filter.kind = "pad";
@@ -232,7 +233,7 @@
     });
   };
 
-  const defaults = { part: ["ref", "value", "x", "y", "side"], pad: ["pad", "net", "x", "y"], symbol: ["ref", "value", "sheet", "x", "y"] };
+  const defaults = { part: ["ref", "value", "x", "y", "side"], pad: ["pad", "net", "x", "y"], symbol: ["ref", "value", "sheet", "x", "y"], pin: ["pin", "name", "net", "type"], label: ["text", "scope", "sheet"], sheet: ["sheet", "page", "file", "parts", "labels"], field: ["ref", "field", "text", "sheet"] };
 
   const findOne = (filter) => {
     const wanted = filter.kind ?? "part";
@@ -450,6 +451,14 @@
     properties,
     pads,
     drc,
+    rules: () => call("rules", {}),
+    lib: Object.freeze({
+      find: (text, options) => call("lib_find", { text, ...(options ?? {}) }),
+      symbol: (id, options) => call("lib_symbol", { id, ...(options ?? {}) }),
+      footprint: (id) => call("lib_footprint", { id }),
+      pick: (need) => call("lib_pick", { need }),
+      libraries: (options) => call("lib_libraries", typeof options === "string" ? { match: options } : (options ?? {})),
+    }),
     measure,
     erc: report("erc"),
     board: Object.freeze({
@@ -487,6 +496,7 @@
     commands: (filter) => call("commands", { filter: filter ?? "" }),
     help: (name) => call("help", { name }),
     log,
+    build: (spec) => globalThis.__kelvinBuildFn(spec),
     ...units,
   });
 
