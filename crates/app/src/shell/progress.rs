@@ -1,0 +1,29 @@
+use std::time::Duration;
+
+use rune::{El, col, row, text};
+use rune_kit::Progress;
+
+use crate::theme::{Colors, kit, text as ty};
+
+pub(crate) fn progress_row(c: &Colors, what: &str, count: Option<(u64, u64)>, fraction: Option<f32>, elapsed: Option<Duration>, cancel: Option<El>) -> El {
+    let mut label = what.to_owned();
+    if let Some((done, total)) = count {
+        label.push_str(&format!(" \u{b7} {done} of {total}"));
+    }
+    if let Some(elapsed) = elapsed {
+        label.push_str(&format!(" \u{b7} {} s", elapsed.as_secs()));
+    }
+    let value = fraction.or_else(|| count.and_then(|(done, total)| (total > 0).then_some(done as f32 / total as f32)));
+    let bar = Progress::new(value.map(|at| at.clamp(0.0, 1.0))).build(&kit(c));
+    col()
+        .role("status")
+        .gap(6.0)
+        .child(
+            row()
+                .items_center()
+                .gap(10.0)
+                .child(text(label).font(ty::FIGURE).color(c.ink).truncate().grow(1.0).min_w(0.0))
+                .children(cancel),
+        )
+        .child(bar)
+}

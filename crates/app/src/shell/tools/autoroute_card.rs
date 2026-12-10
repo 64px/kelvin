@@ -16,7 +16,6 @@ use super::route::{hand_over, route_again, stop_autoroute};
 use super::{editor, screen};
 use crate::theme::{motion, radius, space, text as ty};
 
-const CARD_W: f32 = 320.0;
 const LIST_ROWS: f32 = 8.0;
 const NECK_RING: f32 = 9.0;
 const NECK_DOT: f32 = 2.0;
@@ -218,35 +217,23 @@ fn progress_view(s: &State, job: &Job) -> El {
     let (done, total) = job.progress();
     let counted = job.stop() == Stop::Run && job.phase().counts_connections() && total > 0;
     let title = match job.stop() {
-        Stop::Run if counted => format!("{} {done} of {total}", job.label()),
         Stop::Run => job.label().to_owned(),
         Stop::Finish => "Stopping: checking what is routed (Esc again to drop it)".to_owned(),
         Stop::Discard => "Stopping".to_owned(),
     };
-    let bar = el().h(2.0).mx(space::ROW_PAD).my(4.0).fill(c.rule);
-    let bar = if counted {
-        bar.child(el().h(2.0).w((CARD_W - 2.0 * space::ROW_PAD - 8.0) * (done as f32 / total as f32).clamp(0.0, 1.0)).fill(c.ink))
-    } else {
-        bar.looping(motion::breathe(1.0, 0.35))
-    };
-    let panel = panel(c)
+    let count = counted.then_some((done as u64, total as u64));
+    let fraction = counted.then_some(done as f32 / total as f32);
+    let cancel = button(&s.theme.kit, "autoroute-stop", "Cancel", Weight::Secondary)
+        .help("Stop (Esc)")
+        .on_press(|s: &mut State| {
+            stop_autoroute(s);
+        });
+    panel(c)
         .key("autoroute-progress")
         .w_full()
         .padding(4.0)
         .role("status")
-        .child(
-            row()
-                .min_h(space::ROW_H)
-                .px(space::ROW_PAD)
-                .items_center()
-                .child(col().shrink().child(text(title).font(ty::LABEL_STRONG).color(c.ink).wrap()))
-                .child(spacer())
-                .child(icon_button(c, "autoroute-stop".into(), &glyphs::CLOSE, 24.0, false).help("Stop (Esc)").label("Stop").on_press(|s: &mut State| {
-                    stop_autoroute(s);
-                })),
-        )
-        .child(bar);
-    panel
+        .child(row().px(space::ROW_PAD).py(4.0).child(super::super::progress::progress_row(c, &title, count, fraction, Some(job.elapsed()), Some(cancel)).grow(1.0)))
 }
 
 fn held_view(s: &State) -> El {

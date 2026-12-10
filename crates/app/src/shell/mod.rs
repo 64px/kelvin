@@ -20,6 +20,8 @@ mod bom;
 mod import;
 mod import_board;
 mod job_run;
+mod mode_chip;
+pub(crate) mod progress;
 mod plot;
 mod plot_board;
 mod print_board;

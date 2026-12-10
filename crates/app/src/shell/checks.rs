@@ -8,7 +8,7 @@ use inspect::Block;
 
 use kelvin_engine::jobs::{RPT_SEVERITY_ERROR, RPT_SEVERITY_EXCLUSION, RPT_SEVERITY_WARNING};
 use rune::{Color, Cursor, Drag, El, GrowthSpec, Phase, Icon, Key, col, el, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Kit, Progress, SegmentedControl, TextInput};
+use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Kit, SegmentedControl, TextInput};
 
 use super::chrome::{face, glide, hovered, icon_button, panel};
 use super::keymap::Action;
@@ -181,14 +181,16 @@ fn progress(s: &State, k: &Kit, c: &Colors) -> Option<El> {
         .on_press(|s: &mut State| s.run(Action::CancelCheck))
         .build(k)
         .key("checks-cancel");
+    let fraction = running.progress.fraction().map(|at| at as f32);
+    let count = (running.phases > 0).then_some((fraction.map_or(0, |at| (at as f64 * running.phases as f64).round() as u64).min(running.phases), running.phases));
+    let elapsed = std::time::Duration::from_secs_f64((s.ui.now - running.started).max(0.0));
     Some(
         col().key("checks-progress")
             .transition(motion::enter_only(motion::FAST))
             .px(12.0)
             .pb(12.0)
             .gap(4.0)
-            .child(text(phase).font(ty::LABEL).color(c.ink).wrap())
-            .child(row().gap(10.0).items_center().child(Progress::new(running.progress.fraction().map(|f| f as f32)).build(k).label(format!("{} progress", running.checker.short())).grow(1.0)).child(cancel)),
+            .child(super::progress::progress_row(c, &phase, count, fraction, Some(elapsed), Some(cancel))),
     )
 }
 

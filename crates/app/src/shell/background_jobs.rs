@@ -33,25 +33,21 @@ pub fn status_item(s: &State) -> Option<El> {
 }
 
 fn job_panel(c: &Colors, index: usize, job: &JobProgress) -> El {
+    let what = if job.status.is_empty() { job.name.clone() } else { format!("{} \u{b7} {}", job.name, job.status) };
+    let cancel = job.cancellable.then(|| {
+        Button::new("Cancel")
+            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Regular)
+            .on_press(move |s: &mut State| s.background_jobs.cancel(index))
+            .build(&kit(c))
+            .key(format!("background-job-cancel-{index}"))
+    });
     col().key(format!("background-job-{index}"))
         .gap(2.0)
         .px(8.0).py(8.0)
         .radius(radius::ROW)
         .fill(c.ink.alpha(0.04))
-        .child(
-            row().items_center()
-                .child(text(job.name.clone()).font(ty::LABEL_STRONG).color(c.ink).grow(1.0))
-                .children(job.cancellable.then(|| {
-                    Button::new("Cancel")
-                        .variant(ButtonVariant::Ghost)
-                        .control_size(ControlSize::Regular)
-                        .on_press(move |s: &mut State| s.background_jobs.cancel(index))
-                        .build(&kit(c))
-                        .key(format!("background-job-cancel-{index}"))
-                }))
-        )
-        .child(text(job.status.clone()).font(ty::LABEL).color(c.ink_muted).truncate())
-        .child(gauge(c, format!("background-job-fill-{index}"), LIST_WIDTH - 32.0, job.fraction()))
+        .child(super::progress::progress_row(c, &what, None, Some(job.fraction()), None, cancel))
 }
 
 pub fn overlay(s: &State) -> Option<El> {

@@ -9,6 +9,7 @@ pub(crate) mod tests;
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::time::Instant;
 
 use kelvin_engine::oauth::loopback::TIMEOUT;
 use kelvin_engine::oauth::token_store::{MemorySecretBackend, OauthTokenSet, SecureTokenStore};
@@ -53,6 +54,7 @@ pub struct RemoteSymbols {
     pub prefix_error: Option<String>,
     pub refreshing: bool,
     pub signing_in: bool,
+    pub busy_since: Option<Instant>,
     pub project_dir: Option<PathBuf>,
     pub inbox: Option<Receiver<Finished>>,
     pub tokens: SecureTokenStore,
@@ -179,6 +181,7 @@ impl State {
             prefix_error: None,
             refreshing: false,
             signing_in: false,
+            busy_since: None,
             project_dir,
             inbox: None,
             tokens,
@@ -254,6 +257,7 @@ impl State {
             return;
         }
         dialog.refreshing = true;
+        dialog.busy_since = Some(Instant::now());
         dialog.row_notice = None;
         let (tx, rx) = channel();
         dialog.inbox = Some(rx);
@@ -272,6 +276,7 @@ impl State {
             return;
         }
         dialog.signing_in = true;
+        dialog.busy_since = Some(Instant::now());
         dialog.row_notice = Some(("Finish signing in in your browser. The sign-in stops after 2 minutes.".to_owned(), false));
         let (tx, rx) = channel();
         dialog.inbox = Some(rx);
@@ -289,6 +294,17 @@ impl State {
             let _ = tx.send(Finished { provider_id: provider.provider_id, work: Work::SignedIn(signed_in) });
         });
         self.remote_symbols_drain();
+    }
+
+    pub fn remote_symbols_cancel(&mut self) {
+        let dialog = panel(self);
+        if dialog.busy() {
+            dialog.inbox = None;
+            dialog.refreshing = false;
+            dialog.signing_in = false;
+            dialog.busy_since = None;
+            dialog.row_notice = Some(("Canceled.".to_owned(), false));
+        }
     }
 
     pub fn remote_symbols_sign_out(&mut self) {
@@ -387,6 +403,7 @@ impl State {
         dialog.inbox = None;
         dialog.refreshing = false;
         dialog.signing_in = false;
+        dialog.busy_since = None;
         let Some(Finished { provider_id, work }) = finished else { return true };
         let Some(at) = dialog.settings.providers.iter().position(|entry| entry.provider_id == provider_id) else { return true };
         let notice = match work {
