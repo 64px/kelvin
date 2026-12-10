@@ -293,6 +293,30 @@ impl Host<'_> {
                 permissions.require(Permission::BoardRead, "kelvin.measure.coverage")?;
                 facade::coverage(self.engine, parse(op, facade::lengths("kelvin.measure.coverage", args)?)?)
             }
+            "lib_find" => {
+                permissions.require_any_read("kelvin.lib.find")?;
+                facade::lib_find(self.engine, parse(op, args)?)
+            }
+            "lib_symbol" => {
+                permissions.require_any_read("kelvin.lib.symbol")?;
+                facade::lib_symbol(self.engine, parse(op, args)?)
+            }
+            "lib_footprint" => {
+                permissions.require_any_read("kelvin.lib.footprint")?;
+                facade::lib_footprint(self.engine, parse(op, args)?)
+            }
+            "lib_pick" => {
+                permissions.require_any_read("kelvin.lib.pick")?;
+                facade::lib_pick(self.engine, parse(op, args)?)
+            }
+            "lib_libraries" => {
+                permissions.require_any_read("kelvin.lib.libraries")?;
+                facade::lib_libraries(self.engine, parse(op, args)?)
+            }
+            "rules" => {
+                permissions.require(Permission::BoardRead, "kelvin.rules")?;
+                facade::rules(self.engine, parse(op, args)?)
+            }
             "drc_local" => {
                 permissions.require(Permission::BoardRead, "kelvin.drc.local")?;
                 facade::drc_local(self.engine, parse(op, facade::lengths("kelvin.drc.local", args)?)?)

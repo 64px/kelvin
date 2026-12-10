@@ -25,7 +25,8 @@ pub use picture::{Drawing, Picture, RenderArgs, Views};
 pub use reply::{Format, Out, Syntax, format_of, parse, syntax_of};
 pub use surface::{SCRIPTED, TOOLS, ToolDef};
 
-const DEFAULT_SEARCH_LIMIT: usize = 8;
+const DEFAULT_SEARCH_LIMIT: usize = 5;
+const SEARCH_LIMIT_MOST: usize = 10;
 const AROUND_LIMIT: usize = 10;
 const DEFAULT_QUERY_LIMIT: usize = 50;
 
@@ -407,6 +408,8 @@ struct Searched {
     matches: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     showing: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recipe: Option<String>,
     results: Vec<String>,
 }
 
@@ -459,8 +462,8 @@ fn signature(doc: &Doc) -> String {
         return doc.name.clone();
     }
     let required = doc.args.iter().filter(|arg| arg.need == "required").map(|arg| format!("{}: {}", arg.name, arg.kind));
-    let optional: Vec<&str> = doc.args.iter().filter(|arg| arg.need != "required").map(|arg| arg.name.as_str()).collect();
-    let mut args: Vec<String> = required.chain(optional.iter().take(SIGNATURE_OPTIONALS).map(|name| format!("{name}?"))).collect();
+    let optional: Vec<String> = doc.args.iter().filter(|arg| arg.need != "required").map(|arg| format!("{}?: {}", arg.name, arg.kind)).collect();
+    let mut args: Vec<String> = required.chain(optional.iter().take(SIGNATURE_OPTIONALS).cloned()).collect();
     if optional.len() > SIGNATURE_OPTIONALS {
         args.push(format!("+{} more", optional.len() - SIGNATURE_OPTIONALS));
     }
@@ -520,12 +523,67 @@ fn searched<'d>(docs: &'d [Doc], query: &str, limit: usize) -> (usize, Vec<&'d D
     facade::search(docs, query, limit)
 }
 
+fn showing_for(matches: usize, shown_count: usize) -> Option<String> {
+    (matches > shown_count).then(|| format!("matches: {matches}, shown: {shown_count}; add words, or search an exact name"))
+}
+
+fn block_of(text: &str) -> String {
+    let text = shown(text);
+    if text.len() <= 1200 {
+        return text.to_owned();
+    }
+    let end = text.floor_char_boundary(1200);
+    let cut = text[..end].rfind([' ', ';']).unwrap_or(end);
+    format!("{}\u{2026}", &text[..cut])
+}
+
+fn typed_block(doc: &Doc) -> Explained {
+    Explained { name: doc.name.clone(), via: doc.via, about: block_of(&doc.about), args: Vec::new() }
+}
+
+fn typed(docs: &[Doc], query: &str, out: Out) -> Option<Result<Reply, AxError>> {
+    let name = query.trim().strip_prefix("api:").map_or(query.trim(), str::trim);
+    if name == "types" {
+        let mut names: Vec<&str> = docs.iter().map(|doc| doc.name.as_str()).filter(|name| name.chars().next().is_some_and(|c| c.is_ascii_uppercase())).collect();
+        names.sort_unstable();
+        names.dedup();
+        return Some(Ok(Reply::text(out.text(&json!({ "types": names }), &[]))));
+    }
+    if let Some(want) = name.strip_prefix("type:") {
+        let want = want.trim();
+        let found: Vec<&Doc> = docs.iter().filter(|doc| doc.name.eq_ignore_ascii_case(want)).collect();
+        if found.is_empty() {
+            return Some(Err(AxError::new(Fault::NotFound, Some(want), "no type has this name", "search {query: \"types\"} lists the type names")));
+        }
+        let results: Vec<Explained> = found.iter().map(|doc| typed_block(doc)).collect();
+        return Some(Ok(Reply::text(out.text(&Detailed { matches: found.len(), showing: None, results }, &[]))));
+    }
+    if name.starts_with("kelvin.") {
+        let exact: Vec<&Doc> = docs.iter().filter(|doc| doc.name == name).collect();
+        if !exact.is_empty() {
+            let results: Vec<Explained> = exact.iter().map(|doc| typed_block(doc)).collect();
+            return Some(Ok(Reply::text(out.text(&Detailed { matches: 1, showing: None, results }, &[]))));
+        }
+        let prefix = if name.ends_with('.') { name.to_owned() } else { format!("{name}.") };
+        let members: Vec<&Doc> = docs.iter().filter(|doc| doc.name.starts_with(&prefix)).collect();
+        if !members.is_empty() {
+            let count = members.len();
+            let results: Vec<Explained> = members.iter().map(|doc| typed_block(doc)).collect();
+            return Some(Ok(Reply::text(out.text(&Detailed { matches: count, showing: None, results }, &[]))));
+        }
+    }
+    None
+}
+
 fn search(docs: &[Doc], args: Value, out: Out) -> Result<Reply, AxError> {
     let args: SearchArgs = parse("search", args)?;
     if args.limit == Some(0) {
         return Err(AxError::argument("limit", "the limit is 1 or more", format!("leave it out for {DEFAULT_SEARCH_LIMIT}")));
     }
-    let limit = args.limit.unwrap_or(DEFAULT_SEARCH_LIMIT);
+    let limit = if args.detail { args.limit.unwrap_or(SEARCH_LIMIT_MOST).min(SEARCH_LIMIT_MOST) } else { args.limit.unwrap_or(DEFAULT_SEARCH_LIMIT).min(SEARCH_LIMIT_MOST) };
+    if let Some(reply) = typed(docs, &args.query, out) {
+        return reply;
+    }
     let (matches, results) = searched(docs, &args.query, limit);
     if matches == 0 {
         return Err(AxError::new(Fault::NotFound, Some(&args.query), format!("no command or query of {} matches these words", docs.len()), "try other words, such as the object (track, zone, symbol) and the action (move, set, add)"));
@@ -536,12 +594,13 @@ fn search(docs: &[Doc], args: Value, out: Out) -> Result<Reply, AxError> {
     if args.detail {
         let needs = args.query.split([';', ',']).filter(|need| !need.trim().is_empty()).count();
         let results = within_detail_budget(&results, needs);
-        let showing = (matches > results.len()).then(|| format!("{} of {matches}", results.len()));
+        let showing = showing_for(matches, results.len());
         return Ok(Reply::text(out.text(&Detailed { matches, showing, results }, &[])));
     }
-    let showing = (matches > results.len()).then(|| format!("{} of {matches}", results.len()));
+    let showing = showing_for(matches, results.len());
     let lines = results.iter().map(|doc| format!("{} [{}] {}", signature(doc), doc.via, gist(&doc.about))).collect();
-    Ok(Reply::text(out.text(&Searched { matches, showing, results: lines }, &[])))
+    let recipe = facade::recipe_for(&args.query).map(|(title, calls)| format!("{title}: {calls}"));
+    Ok(Reply::text(out.text(&Searched { matches, showing, recipe, results: lines }, &[])))
 }
 
 #[derive(Serialize)]
