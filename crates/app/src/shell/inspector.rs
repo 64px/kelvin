@@ -18,19 +18,17 @@ use rune::{Align, Color, Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Side
 pub use edit::{Draft, Popup};
 pub use scenes::{long_sheet_path, scene};
 
-use super::chrome::{face, group_label, icon_button, surface};
+use super::chrome::{disclosure, face, group_label, icon_button, panel};
 use super::keymap::Action;
 use super::model::{PropValue, Property, Selection, StandInNote, ItemAction};
 use super::props::Edit;
 use super::{LayerId, State, icons};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
-pub const WIDTH: f32 = 296.0;
+pub const WIDTH: f32 = 272.0;
 const NAME_WIDTH: f32 = 144.0;
 const SWATCH: f32 = 12.0;
 const SWITCH_W: f32 = 26.0;
-const VISIBLE_ROWS: f32 = 20.0;
-const MIN_ROWS: f32 = 3.0;
 const FIELD: &str = "inspector-field";
 
 pub fn row_key(name: &str) -> String {
@@ -262,19 +260,9 @@ fn title(s: &State, sel: &Selection, c: &Colors) -> El {
         )
 }
 
-const TITLE_H: f32 = space::CONTROL + 8.0;
-const ACTIONS_H: f32 = 44.0;
 const ACTIONS_PER_ROW: usize = 2;
 
 const ACTION_BUTTONS: usize = 2;
-
-fn actions_height(sel: &Selection) -> f32 {
-    match sel.actions.len() {
-        0 => 0.0,
-        count if count <= ACTION_BUTTONS => ACTIONS_H,
-        count => 9.0 + space::ROW_H * count.div_ceil(ACTIONS_PER_ROW) as f32,
-    }
-}
 
 fn action_link(s: &State, action: ItemAction, reference: &str) -> El {
     let c = &s.theme.c;
@@ -291,30 +279,6 @@ fn action_link(s: &State, action: ItemAction, reference: &str) -> El {
         .help(action.help(reference))
         .on_press(move |s: &mut State| s.item_action(action))
         .child(text(super::chrome::ellipsis(action.label())).font(ty::LABEL).color(c.ink).truncate())
-}
-
-pub const FIRST_ROWS: usize = 4;
-const ROWS_PER_FRAME: usize = 4;
-
-impl State {
-    pub fn stage_inspector(&mut self) {
-        self.ui.inspector_rows = FIRST_ROWS;
-    }
-
-    pub fn reveal_inspector_rows(&mut self) -> bool {
-        if self.ui.inspector_rows == usize::MAX {
-            return false;
-        }
-        self.ui.inspector_rows += ROWS_PER_FRAME;
-        if self.ui.inspector_rows >= VISIBLE_ROWS as usize {
-            self.ui.inspector_rows = usize::MAX;
-        }
-        true
-    }
-}
-
-fn stand_in_height(sel: &Selection) -> f32 {
-    sel.stand_in.as_ref().map_or(0.0, |note| space::ROW_H * if note.height_estimated { 3.0 } else { 2.0 } + 4.0)
 }
 
 fn stand_in_row(s: &State, note: &StandInNote, c: &Colors) -> El {
@@ -368,26 +332,37 @@ fn stand_in_row(s: &State, note: &StandInNote, c: &Colors) -> El {
         .child(highlight)
 }
 
-pub fn rows_within(sel: &Selection, height: f32) -> usize {
-    let chrome = TITLE_H + 4.0 + stand_in_height(sel) + actions_height(sel);
-    let fits = ((height - chrome) / space::ROW_H).floor().max(1.0) as usize;
-    fits.min(VISIBLE_ROWS as usize)
+pub fn foot(s: &State, c: &Colors) -> El {
+    row()
+        .key("selection-filter")
+        .h(space::ROW_H)
+        .px(space::ROW_PAD)
+        .gap(8.0)
+        .items_center()
+        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
+        .cursor(Cursor::Pointer)
+        .hover(c.hover)
+        .press(c.pressed)
+        .role("button")
+        .label("Selection filter")
+        .help(s.action_name(Action::SelectionFilter))
+        .help_keys(s.keymap.caps(Action::SelectionFilter))
+        .on_press(|s: &mut State| s.run(Action::SelectionFilter))
+        .child(text("Selection Filter".to_owned()).font(ty::LABEL_STRONG).color(c.ink))
+        .child(text("All items".to_owned()).font(ty::LABEL).color(c.ink_muted))
+        .child(spacer())
+        .child(disclosure(c, false))
 }
 
-pub fn natural_height(sel: &Selection) -> f32 {
-    TITLE_H + 4.0 + stand_in_height(sel) + space::ROW_H * entries(sel).count().min(VISIBLE_ROWS as usize) as f32 + actions_height(sel)
-}
-
-pub fn view(s: &State, sel: &Selection, rows: usize) -> El {
+pub fn view(s: &State, sel: &Selection) -> El {
     let c = &s.theme.c;
     let count = entries(sel).count();
-    let most = space::ROW_H * rows as f32 + 4.0;
-    let least = (space::ROW_H * (count as f32).min(MIN_ROWS) + 4.0).min(most);
-    let list = (count > 0).then(|| {
+    let list: El = if count > 0 {
         let rows_el = col().key("inspector-rows").growth(GrowthSpec::default()).virtual_rows(count, space::ROW_H, entry_key, entry_row);
-        let list = col().key("inspector-list").px(4.0).pb(4.0).child(rows_el);
-        list.shrink().min_h(least).max_h(most).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0)
-    });
+        col().key("inspector-list").px(4.0).pb(4.0).grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows_el)
+    } else {
+        el().grow(1.0).min_h(0.0)
+    };
     let actions = (!sel.actions.is_empty()).then(|| {
         if sel.actions.len() <= ACTION_BUTTONS {
             col().px(8.0).py(8.0).child(row().gap(crate::theme::step::S1H).children(sel.actions.iter().map(|&a| action_button(s, a, &sel.reference))))
@@ -396,14 +371,28 @@ pub fn view(s: &State, sel: &Selection, rows: usize) -> El {
             col().px(4.0).pt(4.0).pb(4.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).children(lines)
         }
     });
-    surface(c)
+    panel(c)
         .key("inspector")
-        .w(WIDTH)
-        .shrink()
+        .w_full()
+        .h_full()
+        .min_h(0.0)
         .instant_changes()
-        .clip_rounded(radius::PANEL)
-        .motion(motion::MODERATE)
-        .child(face(col(), "inspector-face").shrink().child(title(s, sel, c)).children(sel.stand_in.as_ref().map(|note| stand_in_row(s, note, c))).children(list).children(actions))
+        .child(face(col().h_full().min_h(0.0), "inspector-face").child(title(s, sel, c)).children(sel.stand_in.as_ref().map(|note| stand_in_row(s, note, c))).child(list).children(actions).child(foot(s, c)))
+}
+
+pub fn empty(s: &State) -> El {
+    let c = &s.theme.c;
+    panel(c)
+        .key("inspector")
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .child(
+            face(col().h_full().min_h(0.0), "inspector-face")
+                .child(row().px(16.0).pt(12.0).child(text("Select an item to see its properties.".to_owned()).font(ty::LABEL).color(c.ink_muted).wrap()))
+                .child(el().grow(1.0).min_h(0.0))
+                .child(foot(s, c)),
+        )
 }
 
 pub fn overlay(s: &State) -> Option<El> {

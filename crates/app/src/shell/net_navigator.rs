@@ -7,7 +7,7 @@ use rune::{Cursor, El, Key, ScrollSpec, TextEdit, col, edit_access, el, icon, ro
 use rune_kit::glyphs;
 use serde_json::{Value, json};
 
-use super::chrome::{face, icon_button, surface};
+use super::chrome::{face, icon_button, panel};
 use super::keymap::Action;
 use super::{State, icons};
 use crate::theme::{motion, radius, space, text as ty};
@@ -381,11 +381,9 @@ pub fn view(s: &State) -> Option<El> {
     let list = col().px(4.0).pb(LIST_PAD).gap(ROW_GAP).children(rows);
     let list = if nodes.len() as f32 > VISIBLE_ROWS { list.max_h((space::ROW_H + ROW_GAP) * VISIBLE_ROWS + LIST_PAD - ROW_GAP).scroll(ScrollSpec { stick_bottom: false }) } else { list };
     Some(
-        surface(c)
+        panel(c)
             .key("net-navigator")
-            .w(WIDTH)
-            .clip_rounded(radius::PANEL)
-            .motion(motion::MODERATE)
+            .w_full()
             .child(face(col(), "net-navigator-face").child(header(s, navigator)).child(filter_row(s, navigator)).child(list)),
     )
 }

@@ -52,9 +52,24 @@ fn toggle(s: &State, key: &str, glyph: &'static rune::Icon, name: &str, on: bool
     match off {
         Some(reason) => button.disabled(true).opacity(0.4).help(reason),
         None => button.help(s.action_name(action)).help_keys(s.keymap.caps(action)).on_press_tx(move |s: &mut State, tx| {
-            tx.instant();
+            let _ = tx;
             s.run(action);
         }),
+    }
+}
+
+fn dock_toggle(s: &State, key: &str, glyph: &'static rune::Icon, name: &str, side: super::dock::Side, action: Action, off: Option<&'static str>) -> El {
+    let on = super::dock::stored_open(s, side);
+    toggle(s, key, glyph, name, on, action, off)
+}
+
+fn hidden_reason(s: &State, side: super::dock::Side, width: f32, none: &'static str) -> Option<&'static str> {
+    if !super::dock::has_content(s, side) {
+        Some(none)
+    } else if super::dock::stored_open(s, side) && width <= 0.0 {
+        Some("Hidden while the window is this narrow")
+    } else {
+        None
     }
 }
 
@@ -141,7 +156,7 @@ fn checks_button(s: &State) -> El {
         .gap(GAP)
         .items_center()
         .radius(radius::CHIP)
-        .fill(if live && s.ui.checks_open { c.active } else { Color::TRANSPARENT })
+        .fill(if live && super::dock::stored_open(s, super::dock::Side::Bottom) && super::dock::bottom_tab(s) == super::dock::BottomTab::Checks { c.active } else { Color::TRANSPARENT })
         .role("button")
         .label(label)
         .child(icon(&icons::CHECKS, 16.0).color(c.ink_muted))
@@ -157,7 +172,7 @@ fn checks_button(s: &State) -> El {
         .cursor(Cursor::Pointer)
         .motion(motion::FAST)
         .on_press_tx(|s: &mut State, tx| {
-            tx.instant();
+            let _ = tx;
             s.run(Action::ToggleChecks);
         });
     match counted {
@@ -166,9 +181,9 @@ fn checks_button(s: &State) -> El {
     }
 }
 
-fn right_cluster(s: &State, window_w: f32, editing: bool) -> El {
+fn right_cluster(s: &State, window_w: f32, editing: bool, frame: &Frame) -> El {
     let presence = s.doc.agent.session.as_ref().filter(|_| editing && window_w >= NARROW).map(|session| agent::presence(s, session));
-    let no_panel = matches!(s.ui.view, View::Board3d | View::Gerber).then_some("This view has no inspector");
+    let no_panel = hidden_reason(s, super::dock::Side::Right, frame.inspector, "This view has no inspector");
     stop(row().key("bar-right"), 3)
         .pin(None, Some(ITEM_Y), Some(space::EDGE), None)
         .h(space::ROW_H)
@@ -177,7 +192,7 @@ fn right_cluster(s: &State, window_w: f32, editing: bool) -> El {
         .children(presence)
         .child(hud::search_trigger(s).mr(4.0))
         .children(editing.then(|| checks_button(s)))
-        .children(editing.then(|| toggle(s, "bar-inspector", &icons::INSPECTOR, "Inspector", s.ui.inspector_open, Action::ToggleInspector, no_panel)))
+        .children(editing.then(|| dock_toggle(s, "bar-inspector", &icons::INSPECTOR, "Inspector", super::dock::Side::Right, Action::ToggleInspector, no_panel)))
 }
 
 pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
@@ -205,13 +220,14 @@ pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
             .on_press(|s: &mut State| super::palette::menu::toggle_bar(s, None));
         stop(button, 1).absolute(local(space::EDGE), ITEM_Y)
     });
-    let sidebar = editing.then(|| stop(toggle(s, "bar-sidebar", &icons::SIDEBAR, "Sidebar", s.ui.layers_open, Action::ToggleLayers, None), 1).absolute(local(toggle_x), ITEM_Y));
+    let sidebar_off = hidden_reason(s, super::dock::Side::Left, frame.sidebar, "This view has no sidebar");
+    let sidebar = editing.then(|| stop(dock_toggle(s, "bar-sidebar", &icons::SIDEBAR, "Sidebar", super::dock::Side::Left, Action::ToggleLeftDock, sidebar_off), 1).absolute(local(toggle_x), ITEM_Y));
     band(c, frame.bar_x())
         .children(menu)
         .children(sidebar)
         .child(stop(title, 1).absolute(local(title_x), ITEM_Y))
         .children((!home).then(|| stop(hud::switch(s), 1).absolute(local(switch_x), ITEM_Y)))
-        .child(right_cluster(s, window_w, editing))
+        .child(right_cluster(s, window_w, editing, frame))
 }
 
 pub fn plain(s: &State, cx: &Cx<State>, name: String, edited: bool) -> El {

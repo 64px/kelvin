@@ -467,6 +467,8 @@ pub fn action(s: &mut State, a: Action) -> bool {
         }
         Action::RouteAutoroute => {
             autoroute_selected(s);
+            let via = crate::shell::dock::via_of(s);
+            crate::shell::dock::open_tab(s, crate::shell::dock::BottomTab::Autoroute, via);
             return true;
         }
         Action::RouteSelected | Action::RouteSelectedFromEnd => {

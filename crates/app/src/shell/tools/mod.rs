@@ -3,7 +3,7 @@
 // the tool loops of common/tool/selection_tool.cpp and pcbnew/tools/pcb_viewer_tools.cpp do them, and the tool name
 // in the status bar (`EDA_DRAW_FRAME::PushTool`).
 
-mod autoroute_card;
+pub(super) mod autoroute_card;
 pub mod hover;
 mod cursors;
 pub mod edit_keys;
@@ -1355,7 +1355,6 @@ pub fn layer(s: &State) -> Vec<El> {
     out.extend(super::layers_panel::presets::view(s));
     out.extend(via_card::view(s));
     out.extend(via_net_card::view(s));
-    out.extend(autoroute_card::view(s));
     out
 }
 

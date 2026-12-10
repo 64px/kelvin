@@ -142,6 +142,9 @@ pub const BOARD: &[Menu] = &[
             S(
                 "Panels",
                 &[
+                    A("kelvin.Shell.showSidebar"),
+                    L("common.Control.showProperties", "Show Inspector"),
+                    A("kelvin.Shell.showBottomPanel"),
                     A("common.Control.showProperties"),
                     A("common.Interactive.search"),
                     A("pcbnew.Control.showLayersManager"),
@@ -391,6 +394,9 @@ pub const SCHEMATIC: &[Menu] = &[
             S(
                 "Panels",
                 &[
+                    A("kelvin.Shell.showSidebar"),
+                    L("common.Control.showProperties", "Show Inspector"),
+                    A("kelvin.Shell.showBottomPanel"),
                     A("common.Control.showProperties"),
                     A("common.Interactive.search"),
                     A("eeschema.EditorTool.showHierarchy"),
@@ -583,7 +589,7 @@ pub const SYMBOL: &[Menu] = &[
     Menu(
         "View",
         &[
-            S("Panels", &[A("common.Control.showProperties"), A("common.Control.showLibraryTree")]),
+            S("Panels", &[A("kelvin.Shell.showSidebar"), L("common.Control.showProperties", "Show Inspector"), A("kelvin.Shell.showBottomPanel"), A("common.Control.showProperties"), A("common.Control.showLibraryTree")]),
             A("common.Control.hideLibraryTree"),
             A("common.Control.libraryTreeSearch"),
             Sep,
@@ -678,7 +684,7 @@ pub const FOOTPRINT: &[Menu] = &[
     Menu(
         "View",
         &[
-            S("Panels", &[A("common.Control.showProperties"), A("common.Control.showLibraryTree"), A("pcbnew.Control.showLayersManager")]),
+            S("Panels", &[A("kelvin.Shell.showSidebar"), L("common.Control.showProperties", "Show Inspector"), A("kelvin.Shell.showBottomPanel"), A("common.Control.showProperties"), A("common.Control.showLibraryTree"), A("pcbnew.Control.showLayersManager")]),
             Sep,
             A("common.Control.showFootprintBrowser"),
             A("common.Control.show3DViewer"),
@@ -814,9 +820,11 @@ const CHECKS: &[&str] = &[
 
 pub(crate) fn checked(s: &State, action: Action) -> Option<bool> {
     match action {
-        Action::ToggleInspector => Some(s.ui.inspector_open),
-        Action::ToggleLayers => Some(s.ui.layers_open),
-        Action::ToggleHierarchy => Some(s.ui.hierarchy_open),
+        Action::ToggleInspector => Some(super::super::dock::stored_open(s, super::super::dock::Side::Right)),
+        Action::ToggleLeftDock => Some(super::super::dock::stored_open(s, super::super::dock::Side::Left)),
+        Action::ToggleBottomDock => Some(super::super::dock::stored_open(s, super::super::dock::Side::Bottom)),
+        Action::ToggleLayers => Some(super::super::dock::stored_open(s, super::super::dock::Side::Left)),
+        Action::ToggleHierarchy => Some(super::super::dock::stored_open(s, super::super::dock::Side::Left)),
         Action::ToggleNetNavigator => Some(s.net_navigator.is_some()),
         Action::ToggleNetInspector => Some(s.net_inspector.is_some()),
         Action::ToggleSearch => Some(crate::shell::search_pane::shown(s, s.ui.view)),
@@ -903,6 +911,10 @@ pub const VIEWER3D: &[Menu] = &[
             ),
             Sep,
             A("3DViewer.Control.showLayersManager"),
+            Sep,
+            A("kelvin.Shell.showSidebar"),
+            L("common.Control.showProperties", "Show Inspector"),
+            A("kelvin.Shell.showBottomPanel"),
         ],
     ),
     Menu("Preferences", &[A("3DViewer.Control.toggleRaytacing"), A("common.SuiteControl.openPreferences"), Sep, Language]),
@@ -953,6 +965,10 @@ pub const GERBVIEW: &[Menu] = &[
             A("gerbview.Control.flipGerberView"),
             Sep,
             A("gerbview.Control.toggleLayerManager"),
+            Sep,
+            A("kelvin.Shell.showSidebar"),
+            L("common.Control.showProperties", "Show Inspector"),
+            A("kelvin.Shell.showBottomPanel"),
         ],
     ),
     Menu(

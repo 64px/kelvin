@@ -7,7 +7,7 @@ use rune::{Color, Cursor, El, GrowthSpec, Key, ScrollSpec, col, edit_access, el,
 use rune_kit::glyphs;
 
 use super::{FILTER, TREE, WIDTH};
-use crate::shell::chrome::{face, glide, hovered, surface};
+use crate::shell::chrome::{face, glide, hovered, panel};
 use crate::shell::{List, State};
 use crate::theme::{motion, radius, space, text as ty};
 
@@ -207,10 +207,10 @@ pub fn panel(s: &State, room: f32) -> El {
         let room = room - 2.0 * space::CONTROL - 16.0 - if failure.is_some() { 112.0 } else { 0.0 };
         col().px(4.0).pb(4.0).child(glide(List::Symbols, lit, space::ROW_H, count, [rows], c)).max_h(room.max(space::ROW_H)).scroll(ScrollSpec { stick_bottom: false })
     };
-    surface(c)
+    panel(c)
         .key(TREE)
-        .w(WIDTH)
-        .clip_rounded(radius::PANEL)
-        .motion(motion::MODERATE)
+        .w_full()
+        .h_full()
+        .min_h(0.0)
         .child(face(col(), "sym-tree-face").gap(4.0).child(header).child(filter_field(s)).children(failure).child(body))
 }

@@ -9,7 +9,7 @@ use rune::{Color, Cursor, El, Key, KeyEvent, LineCap, ScrollSpec, Shape, TextEdi
 use rune_kit::glyphs;
 use serde_json::{Value, json};
 
-use super::super::chrome::{self, Weight, surface};
+use super::super::chrome::{self, Weight, panel};
 use super::super::tools::{editor, screen};
 use super::super::{State, View, inspector};
 use crate::theme::{Colors, motion, radius, space, text as ty};
@@ -439,13 +439,11 @@ pub(super) fn view(s: &State) -> Option<El> {
             s.open_plugin_form("ibom", tx);
         }));
     Some(
-        surface(c)
+        panel(c)
             .key("assembly")
-            .w(inspector::WIDTH)
-            .shrink()
+            .w_full()
+            .h_full()
             .min_h(0.0)
-            .clip_rounded(radius::PANEL)
-            .motion(motion::MODERATE)
             .role("region")
             .label("Assembly")
             .child(head)

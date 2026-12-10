@@ -7,7 +7,7 @@ use rune::{Color, Cursor, El, ScrollSpec, Shape, canvas, col, el, row, spacer, t
 use rune_kit::glyphs;
 use serde_json::Value;
 
-use super::super::chrome::{Weight, button, icon_button, surface};
+use super::super::chrome::{Weight, button, icon_button, panel};
 use super::super::layers_panel::check_row;
 use super::super::{State, View};
 use super::draw::{circle, halo_stroke};
@@ -64,6 +64,9 @@ fn neck(value: &Value) -> Option<Neck> {
 }
 
 pub fn report(s: &mut State, routed: u64, failed: &[Value]) {
+    if s.ui.view == View::Board {
+        crate::shell::dock::open_tab(s, crate::shell::dock::BottomTab::Autoroute, crate::shell::dock::Via::Key);
+    }
     let failed: Vec<Failure> = failed
         .iter()
         .filter_map(|entry| Some(Failure { net: entry["net"].as_str().unwrap_or_default().to_owned(), reason: entry["reason"].as_str().unwrap_or_default().to_owned(), at: point(&entry["at"])?, to: point(&entry["to"]), neck: neck(&entry["neck"]), joined: false }))
@@ -212,9 +215,9 @@ pub fn running(s: &State) -> bool {
 fn progress_view(s: &State, done: usize, total: usize) -> El {
     let c = &s.theme.c;
     let share = if total == 0 { 0.0 } else { (done as f32 / total as f32).clamp(0.0, 1.0) };
-    let panel = surface(c)
+    let panel = panel(c)
         .key("autoroute-progress")
-        .w(CARD_W)
+        .w_full()
         .padding(4.0)
         .role("status")
         .child(
@@ -229,21 +232,21 @@ fn progress_view(s: &State, done: usize, total: usize) -> El {
                 })),
         )
         .child(el().h(2.0).mx(space::ROW_PAD).my(4.0).fill(c.rule).child(el().h(2.0).w((CARD_W - 2.0 * space::ROW_PAD - 8.0) * share).fill(c.ink)));
-    row().key("autoroute-row").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP), Some(0.0), None).justify_center().child(panel)
+    panel
 }
 
 fn held_view(s: &State) -> El {
     let c = &s.theme.c;
-    let panel = surface(c)
+    let panel = panel(c)
         .key("autoroute-held")
-        .w(CARD_W)
+        .w_full()
         .padding(4.0)
         .role("status")
         .child(col().px(space::ROW_PAD).py(4.0).child(text("Routing finished. Finish or cancel your tool to keep the routes.").font(ty::LABEL).color(c.ink).wrap()));
-    row().key("autoroute-row").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP), Some(0.0), None).justify_center().child(panel)
+    panel
 }
 
-pub fn view(s: &State) -> Option<El> {
+pub fn body(s: &State) -> Option<El> {
     if let Some(run) = s.tools.autoroute_run.as_ref().filter(|_| s.ui.view == View::Board) {
         if run.ready() && s.tools.active.is_some() {
             return Some(held_view(s));
@@ -265,9 +268,9 @@ pub fn view(s: &State) -> Option<El> {
             .child(check_row(s, "autoroute-moves", "May move existing tracks", card.moves, Vec::new(), toggle_moves))
             .child(row().px(space::ROW_PAD).py(4.0).justify_end().child(button(&s.theme.kit, "autoroute-again", "Route again", Weight::Secondary).on_press(again)))
     });
-    let panel = surface(c)
+    let panel = panel(c)
         .key("autoroute-card")
-        .w(CARD_W)
+        .w_full()
         .padding(4.0)
         .role("region")
         .transition(motion::fade(motion::FAST, motion::FAST_EXIT))
@@ -283,7 +286,7 @@ pub fn view(s: &State) -> Option<El> {
         .child(el().h(1.0).mx(space::ROW_PAD).my(4.0).fill(c.rule))
         .child(col().key("autoroute-failures").max_h(space::ROW_H * LIST_ROWS).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows))
         .children(another);
-    Some(row().key("autoroute-row").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP), Some(0.0), None).justify_center().child(panel))
+    Some(panel)
 }
 
 #[cfg(test)]

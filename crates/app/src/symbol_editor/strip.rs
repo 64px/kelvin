@@ -6,7 +6,7 @@ use crate::shell::icons;
 use crate::shell::keymap::Action;
 use crate::shell::toolbar_config::ToolbarEditor;
 use crate::shell::view_strip;
-use crate::shell::{State, View, frame};
+use crate::shell::{State, View};
 use crate::theme::text as ty;
 
 const BUTTON: f32 = 28.0;
@@ -42,7 +42,7 @@ pub fn strip(s: &State) -> Option<El> {
         .on_press(|s: &mut State| tools::selection_tool(s));
     let opacity = if locked.is_some() { 0.45 } else { 1.0 };
     let glyph_of = |action: Action| Some(KINDS.iter().find(|kind| kind.action() == action).map_or(&icons::LAYERS, |&kind| glyph(kind)));
-    let buttons: Vec<El> = view_strip::buttons(s, "sym-tool", ToolbarEditor::SymbolEditor, &glyph_of, &|action| running.is_some_and(|kind| kind.action() == action)).into_iter().map(|button| button.opacity(opacity)).collect();
+    let buttons: Vec<El> = view_strip::buttons(s, "sym-tool", ToolbarEditor::SymbolEditor, &glyph_of, &|action| running.is_some_and(|kind| kind.action() == action), &|action| KINDS.iter().any(|kind| kind.action() == action).then_some(c.ink)).into_iter().map(|button| button.opacity(opacity)).collect();
     let delete = icon_button(c, "sym-tool-delete".into(), &icons::REMOVE, BUTTON, matches!(s.tools.active, Some(tools::Active::Delete)))
         .label("Delete")
         .help("Delete")
@@ -58,6 +58,6 @@ pub fn strip(s: &State) -> Option<El> {
     Some(col().key("sym-strip").gap(6.0).items_center().child(pill).children(hint).children(flyout))
 }
 
-pub fn row_of(s: &State) -> Option<El> {
-    strip(s).map(|strip| row().key("sym-tools-row").pin(Some(0.0), Some(frame::STRIP_TOP), Some(0.0), None).justify_center().child(strip))
+pub fn row_of(s: &State, frame: &crate::shell::frame::Frame) -> Option<El> {
+    strip(s).map(|strip| frame.pin_in_free(row().key("sym-tools-row").justify_center().child(strip), Some(12.0), Some(0.0), None, Some(0.0)))
 }

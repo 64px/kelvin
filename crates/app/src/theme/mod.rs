@@ -46,6 +46,7 @@ pub mod space {
     pub const ROW_PAD: f32 = 8.0;
     pub const STATUS_H: f32 = 26.0;
     pub const ICON_BUTTON: f32 = 28.0;
+    pub const HEADER_H: f32 = 40.0;
     pub const DIALOG_HEADER_H: f32 = 48.0;
     pub const DIALOG_FOOTER_H: f32 = 56.0;
     pub const DIALOG_PAD: f32 = 16.0;

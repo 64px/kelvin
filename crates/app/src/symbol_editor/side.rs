@@ -6,9 +6,9 @@ use rune::{Color, Cursor, El, GrowthSpec, Key, ScrollSpec, col, edit_access, el,
 use rune_kit::glyphs;
 
 use super::{FILTER, FieldRow, PinRow, field_key};
-use crate::shell::chrome::{face, keycaps, surface};
+use crate::shell::chrome::{face, keycaps, panel};
 use crate::shell::keymap::Action;
-use crate::shell::{State, inspector};
+use crate::shell::State;
 use crate::theme::{radius, space, text as ty};
 
 const NAME_WIDTH: f32 = 92.0;
@@ -243,12 +243,12 @@ fn pins(s: &State, room: f32) -> El {
     col().key("sym-pin-list").child(label(c, &title)).child(list).child(action(s, "sym-edit-pins", "Edit pins\u{2026}", "lib_symbol.pin_table"))
 }
 
-pub fn side(s: &State, room: f32, column: El) -> El {
+pub fn side(s: &State, room: f32) -> El {
     if s.symbol_editor.open.is_none() {
-        return column;
+        return col();
     }
     let body = face(col(), "sym-side-face").pb(8.0).child(head(s)).children(save(s)).children(selection(s)).child(fields(s)).child(properties(s)).child(pins(s, room));
-    column.child(surface(&s.theme.c).key("sym-side").w(inspector::WIDTH).clip_rounded(radius::PANEL).child(body))
+    panel(&s.theme.c).key("sym-side").w_full().h_full().child(body)
 }
 
 fn label(c: &crate::theme::Colors, title: &str) -> El {

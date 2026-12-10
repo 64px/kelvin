@@ -6,7 +6,7 @@ use kelvin_engine::settings::color4d::Color4d;
 use rune::{Cursor, El, Key, ScrollSpec, TextEdit, col, el, icon, row, spacer, text, text_input};
 use rune_kit::glyphs;
 
-use super::super::chrome::{face, icon_button, surface};
+use super::super::chrome::{face, icon_button, panel};
 use super::super::State;
 use super::export::button;
 use crate::theme::{Colors, motion, radius, space, text as ty};
@@ -185,7 +185,7 @@ pub fn panel(s: &State) -> Option<El> {
         .child(spacer())
         .child(button(&s.theme.kit, "gerber-print-run", "Print", true, |s: &mut State| s.run_gerber_print()).help("Write one PDF page for each checked layer"));
     Some(
-        surface(c).key("gerber-print").w(super::inspect::WIDTH).clip_rounded(radius::PANEL).motion(motion::MODERATE).child(
+        panel(c).key("gerber-print").w_full().child(
             face(col(), "gerber-print-face")
                 .gap(4.0)
                 .child(title)

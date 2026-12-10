@@ -3,7 +3,7 @@
 use kelvin_engine::gerber::{ApertureKind, DrawItem, GerberImage, NET_COMPONENT, NET_NET, NET_PAD, Shape};
 use rune::{El, GrowthSpec, ScrollSpec, col, row, spacer, text};
 
-use super::super::chrome::{face, group_label, icon_button, surface};
+use super::super::chrome::{face, group_label, icon_button, panel};
 use super::super::keymap::Action;
 use super::super::model::Units;
 use super::super::{State, icons};
@@ -160,11 +160,9 @@ pub fn item_panel(s: &State) -> Option<El> {
     let pairs = msg_panel_info(s, slot, image, &image.items[index]);
     let hide = icon_button(c, "gerber-item-hide".into(), &icons::PANEL_HIDE, space::ROW_H, false).help("Clear Selection").on_press(|s: &mut State| s.run(Action::ClearSelection));
     Some(
-        surface(c)
+        panel(c)
             .key("gerber-item")
-            .w(WIDTH)
-            .clip_rounded(radius::PANEL)
-            .motion(motion::MODERATE)
+            .w_full()
             .child(face(col(), "gerber-item-face").child(title(c, "Item", "gerber-item-title", hide)).child(col().px(4.0).pb(8.0).children(pairs.iter().map(|(k, v)| pair_row(c, k, v))))),
     )
 }
@@ -186,25 +184,23 @@ pub fn dcode_panel(s: &State, room: f32) -> El {
         }
     });
     let list = col().px(4.0).pb(4.0).child(rows).max_h((room - space::CONTROL).max(space::ROW_H)).scroll(ScrollSpec { stick_bottom: false });
-    surface(c)
+    panel(c)
         .key("gerber-dcodes")
-        .w(WIDTH)
-        .clip_rounded(radius::PANEL)
-        .motion(motion::MODERATE)
+        .w_full()
         .child(face(col(), "gerber-dcodes-face").child(title(c, "D Codes", "gerber-dcodes-title", hide)).child(list))
 }
 
-pub fn right(s: &State, room: f32, column: El) -> El {
+pub fn right(s: &State, room: f32) -> El {
     if let Some(export) = super::export::panel(s, room) {
-        return column.child(export);
+        return col().child(export);
     }
     if let Some(draw) = super::draw_params::panel(s) {
-        return column.child(draw);
+        return col().child(draw);
     }
     if let Some(print) = super::print::panel(s) {
-        return column.child(print);
+        return col().child(print);
     }
     let item = item_panel(s);
     let used = if item.is_some() { rune::memo::layout_size("gerber-item").map_or(space::CONTROL, |[_, h]| h) + 8.0 } else { 0.0 };
-    column.children(item).children(s.gerbview.dcodes_open.then(|| dcode_panel(s, room - used)))
+    col().children(item).children(s.gerbview.dcodes_open.then(|| dcode_panel(s, room - used)))
 }
