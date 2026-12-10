@@ -385,12 +385,12 @@ fn link(key: String, words: String, target: PathBuf, c: &Colors) -> El {
         .role("button")
         .help(target.display().to_string())
         .on_press(move |_: &mut State| files::launch(&target))
-        .child(cut(text(words.clone()).font(ty::LABEL).color(c.accent), &words, Cut::Tail))
+        .child(cut(text(words.clone()).font(ty::LABEL).color(c.accent), &words, Cut::Middle))
 }
 
 fn written(found: &[PathBuf], c: &Colors) -> Option<El> {
     let folder = found.first()?.parent()?.to_path_buf();
-    let names = found.iter().take(WRITTEN).map(|path| { let name = file_name(path); row().child(cut(text(name.clone()).font(ty::MONO).color(c.ink), &name, Cut::Tail)) });
+    let names = found.iter().take(WRITTEN).map(|path| { let name = file_name(path); row().child(cut(text(name.clone()).font(ty::MONO).color(c.ink), &name, Cut::Middle)) });
     let more = found.len().saturating_sub(WRITTEN);
     let openable = found.iter().find(|path| path.extension().is_some_and(|extension| extension == "html")).or_else(|| found.iter().find(|path| path.extension().is_some_and(|extension| extension == "png")));
     let open = openable.map(|path| link("plugin-open-file".into(), format!("Open {}", file_name(path)), path.clone(), c));

@@ -95,8 +95,6 @@ impl Form {
                 None => Some(field),
             })
             .collect();
-        let mut output_edit = TextEdit::new(&output);
-        output_edit.focused = true;
         let mut form = Form {
             name,
             title,
@@ -127,7 +125,7 @@ impl Form {
             checker: None,
             own_steps: Vec::new(),
             applying: false,
-            export: Some(Box::new(Export { spec, path: output_edit, replace: false, notice, log: None, suffix: None, running: None })),
+            export: Some(Box::new(Export { spec, path: TextEdit::new(&output), replace: false, notice, log: None, suffix: None, running: None })),
         };
         for (name, value) in spec.initial {
             if !form.fill(name, value) {

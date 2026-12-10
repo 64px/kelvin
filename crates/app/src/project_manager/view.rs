@@ -4,7 +4,8 @@ use rune_kit::glyphs;
 use super::files::{Files, context_menu, mark, press};
 use super::new::{button, pane};
 use super::{Pane, Prompt, Recent};
-use crate::shell::chrome::{caps, face, glide, hovered, surface};
+use crate::shell::chrome::{Cut, caps, cut, face, glide, hovered, surface};
+use crate::shell::home::shown;
 use crate::shell::keymap::Action;
 use crate::shell::{List, State, frame, icons};
 use crate::theme::{Colors, motion, radius, space, text as ty};
@@ -55,7 +56,7 @@ fn recent_row(s: &State, i: usize, c: &Colors) -> El {
         .label(r.name.clone())
         .on_press(move |s: &mut State| super::open(s, &file, false))
         .child(title)
-        .child(text(r.folder.clone()).font(ty::MICRO).color(c.ink_muted).truncate())
+        .child(cut(text(shown(std::path::Path::new(&r.folder))).font(ty::MICRO).color(c.ink_muted), &r.folder, Cut::Middle).min_w(0.0))
 }
 
 fn side(s: &State, height: f32) -> El {
@@ -176,6 +177,8 @@ fn file_row(s: &State, files: &Files, i: usize) -> El {
 fn files_pane(s: &State, files: &Files, height: f32) -> El {
     let c = &s.theme.c;
     let count = files.rows.len();
+    let folder = files.project.parent().map(|p| p.display().to_string()).unwrap_or_default();
+    let folder_tip = files.watcher_info().map_or_else(|| folder.clone(), |w| format!("{folder}\n{w}"));
     let header = row()
         .h(space::CONTROL + 8.0)
         .pl(16.0)
@@ -184,7 +187,7 @@ fn files_pane(s: &State, files: &Files, height: f32) -> El {
         .items_center()
         .border_sides([0.0, 0.0, 0.5, 0.0], c.rule)
         .child(icon(&icons::MARK, 16.0).color(c.ink))
-        .child(col().shrink().child(text(files.root.clone()).font(ty::BODY_STRONG).color(c.ink).truncate()).child(text(files.project.parent().map(|p| p.display().to_string()).unwrap_or_default()).font(ty::MICRO).color(c.ink_muted).truncate().help(files.watcher_info().unwrap_or_default())))
+        .child(col().shrink().child(text(files.root.clone()).font(ty::BODY_STRONG).color(c.ink).truncate()).child(cut(text(shown(std::path::Path::new(&folder))).font(ty::MICRO).color(c.ink_muted), &folder_tip, Cut::Middle).shrink().min_w(0.0)))
         .child(spacer())
         .child(button("files-browse", "Browse", false, &s.theme.kit).help(s.action_name(Action::BrowseProject)).on_press(|s: &mut State| s.run(Action::BrowseProject)))
         .child(button("files-archive", "Archive\u{2026}", false, &s.theme.kit).on_press(|s: &mut State| s.run(Action::ArchiveProject)))
@@ -265,9 +268,14 @@ fn prompt_card(s: &State, p: &Prompt) -> El {
                 button("prompt-overwrite", "Overwrite", true, &s.theme.kit).on_press(|s: &mut State| super::new::create(s, true)),
             ],
         ),
-        Prompt::Missing { file } => (
+        Prompt::Missing { file } => {
+            let path = std::path::Path::new(file);
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| file.clone());
+            let folder = path.parent().map(shown);
+            let folder_line = folder.as_ref().filter(|line| !line.is_empty()).map_or_else(String::new, |line| format!("\n{line}"));
+            (
             "Project Not Found".into(),
-            format!("Cannot open project file '{file}'.\nIt may have been moved or deleted."),
+            format!("Cannot open project file '{name}'.\nIt may have been moved or deleted.{folder_line}"),
             vec![
                 button("prompt-forget", "Remove from Recent", false, &s.theme.kit).on_press(|s: &mut State| {
                     if let Some(Prompt::Missing { file }) = s.manager.prompt.take() {
@@ -277,10 +285,11 @@ fn prompt_card(s: &State, p: &Prompt) -> El {
                 }),
                 button("prompt-ok", "OK", true, &s.theme.kit).on_press(|s: &mut State| s.manager.prompt = None),
             ],
-        ),
+            )
+        }
         Prompt::UnsavedJobset { file, next } => (
             "Unsaved changes".into(),
-            format!("Save the changes to {file} before opening {}?", next.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()),
+            format!("Save the changes to {} before opening {}?", shown(std::path::Path::new(file)), next.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()),
             vec![
                 button("prompt-cancel", "Cancel", false, &s.theme.kit).on_press(|s: &mut State| {
                     s.manager.prompt = None;

@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use rune::{Color, Cursor, El, FileDialogOptions, GrowthSpec, ScrollSpec, Tx, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, FileDialogOptions, GrowthSpec, ScrollSpec, Tx, col, edit_access, el, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
 
 use super::{DESCRIPTION, FORMAT, LibraryTables, NICKNAME, OPTIONS, TableKind, URI, edit_of, filter_of};
@@ -123,19 +123,31 @@ fn cell(p: &LibraryTables, c: &Colors, tab: usize, row_index: usize, column: usi
         .build(&p.kit)
         .key(format!("library-cell-{tab}-{row_index}-{column}"));
     let stored = &entry.cells[column];
-    let body = if column == URI && !stored.text.is_empty() && !stored.focused && !stored.text.contains('$') {
+    let shown_over = column == URI && !stored.text.is_empty() && !stored.focused && !stored.text.contains('$');
+    let body = if column == URI {
         let full = stored.text.clone();
-        row()
+        let uri_input = text_input(stored, ty::LABEL).color(if shown_over { Color::TRANSPARENT } else { c.ink })
             .key(format!("library-cell-{tab}-{row_index}-{column}"))
+            .label("Value")
+            .single_line()
+            .grow(1.0)
+            .min_w(0.0)
+            .caret(c.accent, c.accent_wash)
+            .on_edit(edit_access(move |s: &mut State| edit_of(s, row_index, column)))
+            .on_input_change(move |s: &mut State, _| s.library_tables_select(row_index));
+        row()
             .items_center()
-            .cursor(Cursor::Text)
-            .focusable(true)
-            .on_press(move |s: &mut State| edit_of(s, row_index, column).focused = true)
-            .on_key(move |s: &mut State, _, _| {
-                edit_of(s, row_index, column).focused = true;
-                false
-            })
-            .child(cut(text(shown(std::path::Path::new(&full))).font(ty::LABEL).color(c.ink), &full, Cut::Middle).grow(1.0).min_w(0.0))
+            .grow(1.0)
+            .min_w(0.0)
+            .child(uri_input)
+            .children(shown_over.then(|| {
+                row()
+                    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                    .items_center()
+                    .cursor(Cursor::Text)
+                    .on_press(move |s: &mut State| edit_of(s, row_index, column).focused = true)
+                    .child(cut(text(shown(std::path::Path::new(&full))).font(ty::LABEL).color(c.ink), &full, Cut::Middle).grow(1.0).min_w(0.0))
+            }))
     } else {
         input
     };

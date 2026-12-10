@@ -8,8 +8,6 @@ use super::chrome::{Cut, cut, icon_button};
 use super::home::shown;
 use crate::theme::{Colors, radius, space, step, text as ty};
 
-const FIELD_H: f32 = 32.0;
-
 pub enum PathKind {
     Folder,
     Save,
@@ -38,7 +36,7 @@ fn message(value: &str, kind: &PathKind) -> Option<String> {
                 Some("Folder does not exist.".to_owned())
             } else if !parent.is_dir() {
                 Some("That path is a file, not a folder.".to_owned())
-            } else if parent.metadata().is_ok_and(|meta| meta.permissions().readonly()) {
+            } else if cfg!(unix) && parent.metadata().is_ok_and(|meta| meta.permissions().readonly()) {
                 Some("Folder is not writable.".to_owned())
             } else {
                 None
@@ -49,35 +47,29 @@ fn message(value: &str, kind: &PathKind) -> Option<String> {
 
 pub fn path_field(c: &Colors, key: &str, input: El, edit: &TextEdit, kind: PathKind, access: fn(&mut State) -> &mut TextEdit, browse: fn(&mut State, &mut Tx)) -> El {
     let value = &edit.text;
-    let shown_input = if value.is_empty() || edit.focused || value.contains('$') {
-        input.grow(1.0).min_w(0.0)
-    } else {
+    let overlay = (!value.is_empty() && !edit.focused && !value.contains('$')).then(|| {
         let full = value.clone();
         row()
-            .key(key.to_owned())
-            .grow(1.0)
-            .min_w(0.0)
+            .key(format!("{key}-shown"))
+            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .radius(radius::FIELD)
+            .fill(c.hover)
+            .px(step::S2H)
             .items_center()
             .cursor(Cursor::Text)
-            .focusable(true)
             .on_press(move |s: &mut State| access(s).focused = true)
-            .on_key(move |s: &mut State, _, _| {
-                access(s).focused = true;
-                false
-            })
             .child(cut(text(shown(Path::new(&full))).font(ty::FIGURE).color(c.ink), &full, Cut::Middle).grow(1.0).min_w(0.0))
-    };
+    });
     let boxed = row()
         .key(format!("{key}-box"))
-        .h(FIELD_H)
+        .h(space::FIELD_H)
         .px(step::S2H)
         .gap(space::BUTTON_GAP)
         .items_center()
-        .fill(c.well)
-        .radius(radius::ROW)
-        .border(0.5, c.edge)
-        .focus_within_ring(1.0, -1.0, c.accent);
-    let boxed = if value.is_empty() { boxed } else { boxed.help(value.to_owned()) }.child(shown_input);
+        .fill(c.hover)
+        .radius(radius::FIELD)
+        .focus_within_ring(1.0, -1.0, c.ink);
+    let boxed = if value.is_empty() { boxed } else { boxed.help(value.to_owned()) }.child(input.grow(1.0).min_w(0.0)).children(overlay);
     let button = icon_button(c, format!("{key}-browse"), &glyphs::FOLDER_OPEN, space::ICON_BUTTON, false)
         .help("Browse\u{2026}")
         .on_press_tx(browse);

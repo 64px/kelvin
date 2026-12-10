@@ -1,7 +1,7 @@
 // Port of KiCad 10.0.8 kicad/dialogs/dialog_destination_base.cpp (the layout of the constructor) in Kelvin's look.
 
 use kelvin_engine::jobs::jobset::DestinationType;
-use rune::{El, ScrollSpec, col, el, row, spacer, text};
+use rune::{El, ScrollSpec, col, edit_access, el, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, ControlSize, Checkbox, TextInput};
 
 use super::DestinationDialog;
@@ -42,7 +42,14 @@ pub fn view(s: &State, p: &DestinationDialog, window: [f32; 2]) -> El {
     let title = p.title();
     let head = row().h(48.0).px(20.0).gap(16.0).items_center().child(text(title.clone()).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
     let description = TextInput::new(&p.description).width(None).label("Description").text_style(ty::LABEL).height(ROW_H + 4.0).on_edit(|s: &mut State| &mut form(s).description).build(&p.kit).key("destination-description");
-    let path = TextInput::new(&p.path).width(None).label("Destination path").text_style(ty::LABEL).height(ROW_H + 4.0).on_edit(|s: &mut State| &mut form(s).path).build(&p.kit).key("destination-path").grow(1.0).min_w(0.0);
+    let path = text_input(&p.path, ty::LABEL).color(c.ink)
+        .key("destination-path")
+        .label("Destination path")
+        .single_line()
+        .grow(1.0)
+        .min_w(0.0)
+        .caret(c.accent, c.accent_wash)
+        .on_edit(edit_access(dest_path));
     let kind = if p.destination.destination_type == DestinationType::Folder { PathKind::Folder } else { PathKind::Save };
     let path = path_field(c, "destination-path", path, &p.path, kind, dest_path, State::destination_browse);
     let archive = (p.destination.destination_type == DestinationType::Archive).then(|| line(c, "Format", text("Zip").font(ty::LABEL).color(c.ink_muted)));
