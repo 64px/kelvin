@@ -33,4 +33,4 @@ Scenes rendered and judged (seat-app1, 1440x900): route-autoroute-running, -chec
 App: `cargo test -p kelvin-app autoroute`: "11 passed; 0 failed; 5 ignored".
 Deviations: none from KiCad's behaviour.
 Unsure about: the full check is 50% (CM5) to 100% (multichannel) over the fast one; default `full` is the package's choice.
-Lead's verdict: PENDING.
+Lead's verdict: accepted; the confirming `video` run with the fix is reported in the group progress file.

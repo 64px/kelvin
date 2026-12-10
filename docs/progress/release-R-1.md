@@ -4,8 +4,8 @@ Lead thread: t3 worktree `int/R-1`. Orchestrator: thread 7251b570-c231-4f37-b982
 
 | Package | Builder | State | Branch | Batch |
 | --- | --- | --- | --- | --- |
-| R0a | lead | passed, handed over | int/R-1 | 1 |
-| R0b | lead | built, 219 engine router tests pass with int/R-1 merged; numbers and snapshots left | t3/R0b (`~/Honey/kelvin-wt/r1-r0b`) | |
+| R0a | lead | merged into v02 | int/R-1 | 1 |
+| R0b | lead | passed, handed over (with the `video` merge fix) | int/R-1 | 2 |
 | R0d | Ember | waits on R1-S2a (R-2), R0a, R0b | | |
 | R0e | Ember | waits on R0b, S3a, S3d (S-2) | | |
 | R0c | Ember | waits on R0a, R0b, R0e, W3A | | |
@@ -15,7 +15,9 @@ Lead thread: t3 worktree `int/R-1`. Orchestrator: thread 7251b570-c231-4f37-b982
 ## Decisions
 
 - R0b step 5: `Routed.entries` and `Routed.shoved` are left to R0c, their only reader. The R0c brief must name this.
-- R0a goes to `v02` only with its batch, so R-2's router baseline on the untouched tree stays clean until then.
+- R0a went to `v02` with batch 1.
+- R0c's brief must add `Routed.entries` and `Routed.shoved`, and show `not_applied` and `warnings`.
+- Seats: engine and router work on seat-router or seat-eng; app tests and renders on seat-app1 or seat-app2.
 
 ## R0a numbers (seat-router, 12-10)
 
@@ -35,4 +37,5 @@ route-bench `--router auto --kicad-drc` (perf), before (v02 router) to after: ex
 
 ## Open
 
-- Remove `~/Honey/kelvin-wt/r1-before` once the before numbers are no longer needed.
+- The `video` board run with the fix: pending (seat-eng, `r1-video.log`).
+- Remove the `~/Honey/kelvin-wt/r1-r0b` worktree after batch 2 is merged.
