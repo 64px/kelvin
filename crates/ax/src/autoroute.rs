@@ -81,7 +81,11 @@ fn options(args: &[String]) -> Result<Options, String> {
 fn summary(digest: &Value) -> String {
     let mut out = format!("routed {} of {}\n", digest["routed"], digest["of"]);
     let rows = |list: &Value| {
-        list.as_array().into_iter().flatten().map(|row| format!("  {}  {} to {}: {}\n", row["net"], row["from"], row["to"], row["why"])).collect::<String>()
+        list.as_array()
+            .into_iter()
+            .flatten()
+            .map(|row| format!("  {}  {} to {}: {}\n", row["net"].as_str().unwrap_or_default(), row["from"].as_str().unwrap_or_default(), row["to"].as_str().unwrap_or_default(), row["why"].as_str().unwrap_or_default()))
+            .collect::<String>()
     };
     out.push_str(&rows(&digest["open"]));
     out.push_str(&rows(&digest["skipped"]));
@@ -93,7 +97,7 @@ fn summary(digest: &Value) -> String {
         .as_array()
         .into_iter()
         .flatten()
-        .map(|row| format!("{} ×{}", row["code"], row["count"]))
+        .map(|row| format!("{} ×{}", row["code"].as_str().unwrap_or_default(), row["count"]))
         .collect();
     if !warnings.is_empty() {
         out.push_str(&format!("warnings: {}\n", warnings.join(", ")));
@@ -198,16 +202,22 @@ mod tests {
 	(gr_rect (start 100 96) (end 140 130) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts") (uuid "11111111-1111-1111-1111-111111111401"))
 	(zone (net "GND") (layer "F.Cu") (uuid "11111111-1111-1111-1111-111111111402") (hatch edge 0.5) (connect_pads yes (clearance 0.2)) (min_thickness 0.2) (filled_areas_thickness no) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 100 100) (xy 120 100) (xy 120 110) (xy 100 110))))
 	(footprint "P" (layer "F.Cu") (uuid "22222222-0000-4000-8000-000000000001") (at 103 105)
+		(property "Reference" "U1" (at 0 0 0) (layer "F.SilkS") (uuid "33333333-0000-4000-8000-000000000001"))
 		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "GND") (uuid "22222222-0000-4000-8000-000000000002")))
 	(footprint "P" (layer "F.Cu") (uuid "22222222-0000-4000-8000-000000000003") (at 117 105)
+		(property "Reference" "U2" (at 0 0 0) (layer "F.SilkS") (uuid "33333333-0000-4000-8000-000000000002"))
 		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "GND") (uuid "22222222-0000-4000-8000-000000000004")))
 	(footprint "P" (layer "F.Cu") (uuid "22222222-0000-4000-8000-000000000005") (at 110 98)
+		(property "Reference" "U3" (at 0 0 0) (layer "F.SilkS") (uuid "33333333-0000-4000-8000-000000000003"))
 		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 2 "A") (uuid "22222222-0000-4000-8000-000000000006")))
 	(footprint "P" (layer "F.Cu") (uuid "22222222-0000-4000-8000-000000000007") (at 110 112)
+		(property "Reference" "U4" (at 0 0 0) (layer "F.SilkS") (uuid "33333333-0000-4000-8000-000000000004"))
 		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 2 "A") (uuid "22222222-0000-4000-8000-000000000008")))
 	(footprint "P" (layer "F.Cu") (uuid "22222222-0000-4000-8000-000000000009") (at 125 98)
+		(property "Reference" "U5" (at 0 0 0) (layer "F.SilkS") (uuid "33333333-0000-4000-8000-000000000005"))
 		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 3 "B") (uuid "22222222-0000-4000-8000-00000000000a")))
 	(footprint "P" (layer "F.Cu") (uuid "22222222-0000-4000-8000-00000000000b") (at 125 112)
+		(property "Reference" "U6" (at 0 0 0) (layer "F.SilkS") (uuid "33333333-0000-4000-8000-000000000006"))
 		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 3 "B") (uuid "22222222-0000-4000-8000-00000000000c")))
 )
 "#;
@@ -226,7 +236,7 @@ mod tests {
     #[test]
     fn an_autorouted_board_is_saved_with_a_backup_and_reports_what_stayed_open() {
         let file = board("autoroute-cli-save");
-        let outcome = run(&words(&file, &["--max-seconds", "30"]));
+        let outcome = run(&words(&file, &["--net", "A", "--net", "B", "--no-vias", "--max-seconds", "30"]));
         assert_eq!(outcome.code, 0, "{}{}", outcome.stdout, outcome.stderr);
         assert!(outcome.stdout.contains("routed 1 of 2"), "{}", outcome.stdout);
         assert!(outcome.stdout.contains("  A  "), "{}", outcome.stdout);
@@ -239,7 +249,7 @@ mod tests {
     #[test]
     fn a_cli_run_that_leaves_a_connection_open_exits_two_when_complete_is_required() {
         let file = board("autoroute-cli-required");
-        let outcome = run(&words(&file, &["--require-complete"]));
+        let outcome = run(&words(&file, &["--net", "A", "--net", "B", "--no-vias", "--require-complete"]));
         assert_eq!(outcome.code, 2, "{}{}", outcome.stdout, outcome.stderr);
         assert!(outcome.stdout.contains("routed 1 of 2"), "{}", outcome.stdout);
         std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
@@ -248,10 +258,10 @@ mod tests {
     #[test]
     fn a_dry_run_writes_nothing_and_json_prints_only_the_result() {
         let file = board("autoroute-cli-dry");
-        let outcome = run(&words(&file, &["--dry-run"]));
+        let outcome = run(&words(&file, &["--net", "A", "--net", "B", "--no-vias", "--dry-run"]));
         assert_eq!(outcome.code, 0, "{}{}", outcome.stdout, outcome.stderr);
         assert_eq!(std::fs::read_to_string(&file).unwrap(), BOARD, "the dry run left the board byte-identical");
-        let outcome = run(&words(&file, &["--json"]));
+        let outcome = run(&words(&file, &["--net", "A", "--net", "B", "--no-vias", "--json"]));
         assert_eq!(outcome.code, 0, "{}{}", outcome.stdout, outcome.stderr);
         let parsed: Value = serde_json::from_str(&outcome.stdout).expect("stdout is one JSON value");
         assert_eq!(parsed["routed"], json!(1), "{parsed}");

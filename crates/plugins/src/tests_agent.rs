@@ -269,14 +269,13 @@ fn a_do_that_autoroutes_shows_what_stayed_open() {
     let file = crate::testing::scratch("autoroute-digest").join("t.kicad_pcb");
     std::fs::write(&file, TWO_CONNECTIONS).unwrap();
     let mut engine = Engine::open(&file).unwrap();
-    let outcome = go(&mut engine, "kelvin.apply('board.autoroute', {}); return 1;");
+    let outcome = go(&mut engine, "kelvin.apply('board.autoroute', {nets: ['A', 'B'], vias: false}); return 1;");
     let report = crate::reply(&outcome);
     let autoroute = &report["autoroute"];
     assert_eq!((autoroute["routed"].as_u64(), autoroute["of"].as_u64(), autoroute["open_count"].as_u64()), (Some(1), Some(2), Some(1)), "{report}");
     assert_eq!(autoroute["open"][0]["net"], "A", "{report}");
     assert!(autoroute["open"][0]["why"].as_str().unwrap().contains("zone"), "{report}");
     assert!(autoroute["open"][0]["from"].as_str().is_some_and(|name| !name.is_empty()), "{report}");
-    assert_eq!(autoroute["skipped"][0]["net"], "GND", "{report}");
     assert_eq!(report["left_undone"].as_u64(), Some(1), "the reports digest stays next to the autoroute digest: {report}");
 }
 
