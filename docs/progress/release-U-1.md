@@ -24,6 +24,15 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 - U0f adds only the tokens that something uses today (`radius::ROW` 6, `space::STATUS_H` 26, `radius::BUTTON` 7, `space::ICON_BUTTON` 28, the last two in `chrome::button_face`). A `pub const` with no use fails `cargo xtask dead-pub`, and the others would be hidden by name clashes. Section 8.10 fixes their names and values; the first package that uses each one adds it (U1a most of them, U2b or U2h the segmented radii).
 - `~/kelvin-build/audit/ui/` is gone (the orchestrator said so). U0a's lane takes its numbers from its own first sweep and from `docs/audit/2026-12-09/ui-findings/`.
 
+## For other groups, before a lane touches a dialog
+
+- Draw a dialog with `shell::dialog_shell::dialog(s, window, Spec, Body, Footer)`; do not build a scrim, sheet, header or footer by hand. `done/U1a.md` has the decisions. `cargo xtask theme-check` fails on a new hand-built frame (`HAND_BUILT_DIALOG_FRAMES`, 43 before U1b, which moves 22 of them: the files in the table of `U1b-migrate-simple-dialogs.md` are U1b's until it is merged).
+- `Primary::Blocked` with a sentence replaces a live button that cannot act; `Primary::Risky` relabels one that needs a warning. No "Esc" or "Enter" chip.
+- Rows: `parts::field_row`; section headings: `parts::section_heading`. Padding is `space::DIALOG_PAD`.
+- A toast raised while a dialog is open shows in the shell's footer; add nothing for it.
+- No second modal over a modal: `cargo xtask scenes` fails on it (`xtask/checks/scene-two-dialogs.txt` only shrinks).
+- A form dialog's footer words, primary and subject line are in `shell/palette/form_footer.rs` and the dialog's `load` function (`form.subject`).
+
 ## Open
 
 - 12-10: U0a to U0f and U1a are done. U0b to U0e went to the orchestrator as batch 3; U1a is batch 4. U-2, U-3 and the U1 followers build on `shell::dialog_shell` (see `done/U1a.md` for the API).

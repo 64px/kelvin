@@ -1631,7 +1631,7 @@ fn dialog_fields(s: &State, form: &Form, dialog: &Dialog, c: &Colors) -> El {
         if control.section != section {
             section = control.section;
             if !section.is_empty() {
-                fields = fields.child(text(section).font(ty::LABEL_STRONG).color(c.ink_muted).pt(crate::theme::step::S1H));
+                fields = fields.child(parts::section_heading(c, section).pt(crate::theme::step::S1H));
             }
         }
         fields = fields.child(dialog_row(form, i, control.help, control.beside, control.browse, &s.theme));

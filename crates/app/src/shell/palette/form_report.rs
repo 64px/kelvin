@@ -3,8 +3,8 @@ use rune::{Color, Cursor, El, col, el, row, spacer, text};
 use kelvin_engine::core::Diff;
 
 use super::form::Form;
-use crate::shell::State;
-use crate::theme::{Colors, motion, radius, text as ty};
+use crate::shell::{State, parts};
+use crate::theme::{Colors, motion, radius, space, text as ty};
 
 pub struct Details {
     pub title: String,
@@ -112,14 +112,14 @@ fn details_panel(details: &Details, c: &Colors) -> El {
     };
     col()
         .key("arg-details")
-        .px(12.0)
+        .px(space::DIALOG_PAD)
         .pt(12.0)
         .pb(12.0)
         .gap(crate::theme::step::S3H)
         .shrink()
         .min_h(0.0)
         .scroll(rune::ScrollSpec { stick_bottom: false })
-        .child(text(details.title.clone()).font(ty::BODY_STRONG).color(c.ink))
+        .child(parts::section_heading(c, details.title.clone()))
         .children(details.table.as_ref().map(|table| table_panel(table, c)))
         .children(details.groups.iter().map(group))
 }
@@ -147,15 +147,15 @@ pub(super) fn report_panel(form: &Form, c: &Colors) -> Option<El> {
         let title = form.export.as_ref().and_then(|export| export.spec.job).map_or("Report", |job| job.report);
         let lines: Vec<El> = log.iter().map(|line| text(line.trim_end().to_owned()).font(ty::LABEL).color(c.ink).wrap().w_full()).collect();
         let well = col().key("arg-messages").w_full().h(DIALOG_MESSAGES_H * 2.0).px(crate::theme::step::S2H).py(8.0).gap(4.0).fill(c.well).radius(radius::ROW).border(0.5, c.edge).scroll(rune::ScrollSpec { stick_bottom: false }).role("log").label(title).children(lines);
-        return Some(col().px(12.0).py(crate::theme::step::S2H).gap(crate::theme::step::S1H).child(text(title).font(ty::LABEL_STRONG).color(c.ink)).child(well));
+        return Some(col().px(space::DIALOG_PAD).py(crate::theme::step::S2H).gap(crate::theme::step::S1H).child(parts::section_heading(c, title)).child(well));
     }
     let title = form.dialog.map(|d| d.report).filter(|title| !title.is_empty())?;
-    let section = col().px(12.0).pt(8.0).pb(crate::theme::step::S2H).gap(crate::theme::step::S1H).border_sides([0.5, 0.0, 0.0, 0.0], c.rule);
+    let section = col().px(space::DIALOG_PAD).pt(8.0).pb(crate::theme::step::S2H).gap(crate::theme::step::S1H).border_sides([0.5, 0.0, 0.0, 0.0], c.rule);
     let summary = form.summary.as_ref().map(|line| text(line.clone()).key("report-summary").font(ty::LABEL_STRONG).color(c.ink).wrap().w_full());
     if form.messages.is_empty() {
         let idle = form.dialog.map_or("", |d| d.idle);
         let sentence = if idle.is_empty() { "Nothing to report." } else { idle };
-        return Some(section.child(text(title).font(ty::LABEL_STRONG).color(c.ink)).children(summary).child(text(sentence).key("report-empty").font(ty::LABEL).color(c.ink_muted).wrap().w_full()));
+        return Some(section.child(parts::section_heading(c, title)).children(summary).child(text(sentence).key("report-empty").font(ty::LABEL).color(c.ink_muted).wrap().w_full()));
     }
     let shown = shown_messages(form);
     let shown_count = shown.len();
@@ -200,7 +200,7 @@ pub(super) fn report_panel(form: &Form, c: &Colors) -> Option<El> {
     };
     let well = col().key("arg-messages").w_full().px(crate::theme::step::S2H).py(WELL_PAD).gap(WELL_GAP).fill(c.well).radius(radius::ROW).border(0.5, c.edge).scroll(rune::ScrollSpec { stick_bottom: false }).role("log").label(title).children(lines);
     let well = well.h(well_height(shown_count));
-    let head = row().gap(crate::theme::step::S1H).items_center().child(text(title).font(ty::LABEL_STRONG).color(c.ink)).child(spacer()).children(form.pool.is_empty().then(|| row().gap(crate::theme::step::S1H).children(filters(form).iter().enumerate().filter_map(|(index, (name, _))| filter_chip(form, index, name, c)))));
+    let head = row().gap(crate::theme::step::S1H).items_center().child(parts::section_heading(c, title)).child(spacer()).children(form.pool.is_empty().then(|| row().gap(crate::theme::step::S1H).children(filters(form).iter().enumerate().filter_map(|(index, (name, _))| filter_chip(form, index, name, c)))));
     Some(section.child(head).children(summary).child(well))
 }
 
