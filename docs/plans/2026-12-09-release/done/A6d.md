@@ -1,5 +1,5 @@
 # A6d Datasheet pages: `kelvin.datasheet` finds a phrase, lists the headings and reads one page
-Lane: thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3Ab1c55ec4-988d-4f69-9ade-72cf29d16c1d   Model: Ember 1.1   Branch: t3/a6d   Commits: 38ce04931..8a2f9d13f plus this record
+Lane: A-3 lane A6d   Model: Ember 1.1   Branch: t3/a6d   Commits: 38ce04931..8a2f9d13f plus this record
 Files changed: 8, largest: plugins/src/datasheet.rs 409 (new, tests included), engine parts/datasheet/text.rs 28, plugins host.rs 12, kelvin.d.ts 10, engine ax/recipes.tsv 2
 Steps done: 1 engine outline(); 2 host operation with run cache; 3 the three replies; 4 teaching errors; 5 prelude, d.ts block, two recipes
 Steps not done: Proof's real-corpus hand run (no PDF in the checkout and the lane builds nothing; lead to run the verb on one real datasheet on the seat and paste the outline)
@@ -21,4 +21,4 @@ Deviations from the package:
 - Find hits are one per page (first occurrence; snippet from whitespace-collapsed text) and total counts pages holding the phrase; an empty find list or phrase is refused; max is ignored outside find mode
 - Wiring beyond Owns: the lib.rs mod line, the HostState cache field in host.rs, one kelvin_name line in reference.rs
 Unsure about: the encrypted fixture is hand-made with zeroed /O and /U, so lopdf's decrypt("") path under it is unverified until the batch builds; the wide-gap table row and the Tm sizes in the helper PDF follow text.rs constants but were not run; find/page page numbers are index+1 while outline uses Page.number (index+1 when 0)
-Lead's verdict: pending
+Lead's verdict: accepted into int/A-3 with three fixes at the batch: a plugin could read any PDF by absolute path (now only an agent at level all reaches outside the project); a phrase of two words never matched; the cached pages were copied on every call. 10 tests pass on the PC and each of the 7 new ones was seen failing
