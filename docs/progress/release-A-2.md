@@ -20,9 +20,9 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | A8d | Ember | 4 | A8a (shares a lane with A6f of A-3 only if convenient) | merged into v02 (batch 5) | `t3/a8d`, thread `…command%3Amcp%3Aaa8bfda1-…%3Aa2-lane-a8d-1` |
 | A3b | Ember | 5 | A3a, A3c, A2a | merged into v02 (batch 7); follow-up in batch 8 | `t3/a3b`, record `done/A3b.md` |
 | A4a | Ember | 6 | R0b, S3f, S2b | merged into v02 (batch 8) | `t3/a4a`, record `done/A4a.md` |
-| A4b | lead | 7 | A4a, R0b, S3f, A2a, S1b | batch 9 handed over at `500732101` | int/A-2 `126e642f7..419e0ca69`, record `done/A4b.md` |
+| A4b | lead | 7 | A4a, R0b, S3f, A2a, S1b | merged into v02 (batch 9; fixes in batch 10) | int/A-2 `126e642f7..419e0ca69`, record `done/A4b.md` |
 | A5 | Ember | 8 | A1a, A1b, A2a, A3a to A3f, A4a, A4b | lane running; `t3/a5`, thread `…command%3Amcp%3A4c751861-…%3Adelegate-task%3Adc4f50ea-…`, cut from int/A-2 |
-| A8c | Ember | 8 | A3c, A3f, A4b | batch 10 handed over | `t3/a8c`, record `done/A8c.md` |
+| A8c | Ember | 8 | A3c, A3f, A4b | merged into v02 (batch 10) | `t3/a8c`, record `done/A8c.md` |
 
 `crates/ax/src/do_tool.rs` (15 packages) and `crates/cli/src/surface.rs` (11): lanes on them run one after another.
 
