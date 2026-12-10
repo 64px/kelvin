@@ -93,6 +93,9 @@ pub(crate) fn import(engine: &mut Engine, written: &mut Outputs, args: ImportArg
     let prepared = prepare_import(&Fetcher::for_user(), &number).map_err(|error| refused(OP, error))?;
     let planned = plan_import(&library, prepared, ImportOptions { replace: args.replace }).map_err(|error| refused(OP, error))?;
     confined(engine, OP, &planned.writes)?;
+    for write in &planned.writes {
+        written.provisional(OP, &write.path)?;
+    }
     let files = write_all(&planned.writes).map_err(|error| refused(OP, error))?;
     let mut report = planned.report;
     report.written = files.clone();
@@ -107,6 +110,9 @@ pub(crate) fn create(engine: &mut Engine, reach: &Reach, written: &mut Outputs, 
     confined(engine, OP, &planned.writes)?;
     if reach.dry {
         return Ok(serde_json::to_value(planned.report).expect("a part report serializes"));
+    }
+    for write in &planned.writes {
+        written.provisional(OP, &write.path)?;
     }
     let mut report = planned.report;
     report.written = write_all(&planned.writes).map_err(|error| refused(OP, error))?;

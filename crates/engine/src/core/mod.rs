@@ -592,6 +592,7 @@ pub enum CommandError {
     ReadOnlyProperty(String),
     PropertyNotAvailable(String),
     PropertyOutOfRange { name: String, reason: String },
+    Interrupted,
     Internal(String),
 }
 
@@ -631,6 +632,7 @@ impl fmt::Display for CommandError {
             CommandError::ReadOnlyProperty(name) => write!(f, "property {name:?} is read-only"),
             CommandError::PropertyNotAvailable(name) => write!(f, "property {name:?} is not available for this item now"),
             CommandError::PropertyOutOfRange { name, reason } => write!(f, "property {name:?}: {reason}"),
+            CommandError::Interrupted => f.write_str("the run was stopped, so the batch did not finish"),
             CommandError::Internal(message) => write!(f, "internal error: {message}. The design was put back as it was before the command"),
         }
     }
@@ -758,6 +760,7 @@ pub struct Engine {
     run_job: std::sync::Arc<job::Job>,
     disk: DiskStamps,
     identity: Arc<()>,
+    interrupt: Option<Arc<crate::progress_reporter::ProgressReporter>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -830,11 +833,8 @@ impl Engine {
             run_job: std::sync::Arc::new(job::Job::default()),
             disk: Default::default(),
             fill_memo_owner: None,
+            interrupt: None,
         }
-    }
-
-    pub fn open(path: &Path) -> Result<Engine, OpenError> {
-        Engine::open_early(path, None::<fn(Early<'_>)>).map(|(engine, _)| engine)
     }
 
     pub fn open_with<T: Send>(path: &Path, early: impl FnOnce(Early<'_>) -> T + Send) -> Result<(Engine, Option<T>), OpenError> {
