@@ -8,10 +8,10 @@ Build: `PC_SEAT=seat-app1 ~/kelvin-build/pc-sh int-T-C 'export KELVIN_REF=D:/kel
 
 | Id | State | Lane | Branch | Batch |
 | --- | --- | --- | --- | --- |
-| T1a | built by the lead, in batch 1 | lead | `int/T-C` | 1 |
+| T1a | handed to the orchestrator in batch 1 (done/T1a.md) | lead | `int/T-C` | 1 |
 | T1b | lane done, reviewed, waits for batch 2 | `...tc-lane-t1b-1` | `t3/tc-T1b` | 2 |
-| T1c | lane running | `...tc-lane-t1c-1` | `t3/tc-T1c` | |
-| T3a, T3b, T3c | lane running (shared) | `...tc-lane-t3-1` | `t3/tc-T3` | |
+| T1c | lane done, reviewed, waits for batch 2 | `...tc-lane-t1c-1` | `t3/tc-T1c` | 2 |
+| T3a, T3b, T3c | lane done, reviewed, waits for batch 2 | `...tc-lane-t3-1` | `t3/tc-T3` | 2 |
 | T2a | waits for O1 (group O-L) in v02 | | | |
 | T2c | after T1b is in v02 | | | |
 | C1 | waits for A3e (group A-2) in v02 | | | |
@@ -32,9 +32,21 @@ Lane ids are `thread:delegated-task:command%3Amcp%3Aad877be2-3b05-4573-b391-6500
 - T1a: a Move cancels on a cancelled release only when it saw the button down (`button_down`), which covers drag-started moves and an M-key move with the button held; a stray release from an older press leaves it.
 - T1a: `selection_tool` drops a running dialog pick without restoring the dialog (as before); a tool start restores it through `pick::cancel`.
 - T1a: Delete, zoom area, drill and grid origin, reference and sheet placement starts also switch tools, beyond the files the package lists.
+- `file-size` lets no listed file grow (`shell/mod.rs` is at its 3716). New code goes into new files (T1a: `tools/lifecycle.rs`, `selection_prune.rs`); batch 2 must keep `shell/mod.rs` at or under 3716 after the T1b and T3 `mod` lines.
 
 ## Fixes for the batch that merges T1b (lead's, small)
 
 - `delete_tool::primary`: a click while the menu is open dismisses it.
 - `delete_tool::delete_at`: match on the slice, no inner `let-else`.
 - `select_hold_tests.rs`: drop the redundant `assert_ne!` after the release.
+
+For T3 (batch 2):
+
+- `diff_selected_footprint` (`shell/checks/inspect.rs`) reads `self.selected`, which holds the footprint's symbol ids too: use `self.shown_selection()`.
+- Share one `selected_schematic_symbol` helper between `diff_selected_symbol` and `enable.rs`.
+- T3c's `cargo test -p kelvin-app calculator` was not run by the lane.
+
+For T1c (batch 2):
+
+- `item_delete`: fold the nested `if` into one let chain.
+- Its nine tests were not seen failing: run them once with the five engine source files reverted (seat-eng).
