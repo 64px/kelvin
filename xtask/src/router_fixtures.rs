@@ -265,7 +265,7 @@ fn pad_text(pad: &PadSpec, ids: &mut Ids) -> String {
     )
 }
 
-fn fp_text(spec: &Spec, f: &FpSpec, ids: &mut Ids) -> String {
+fn fp_text(f: &FpSpec, ids: &mut Ids) -> String {
     let at = if f.rot == 0 { format!("{} {}", m(f.at.0), m(f.at.1)) } else { format!("{} {} {}", m(f.at.0), m(f.at.1), f.rot) };
     let ref_id = ids.next();
     let val_id = ids.next();
@@ -315,7 +315,7 @@ fn build_text(spec: &Spec) -> String {
         items.push(format!("(gr_line (start {} {}) (end {} {}) (stroke (width 0.127) (type solid)) (layer \"Edge.Cuts\") (uuid \"{}\"))", m(x1), m(y1), m(x2), m(y2), ids.next()));
     }
     for f in &spec.footprints {
-        items.push(fp_text(spec, f, &mut ids));
+        items.push(fp_text(f, &mut ids));
     }
     if !spec.gnd_layers.is_empty() {
         for layer in spec.gnd_layers {
