@@ -209,7 +209,7 @@ impl State {
             Ok(applied) => {
                 let copy_saved = self.engine.as_mut().and_then(|engine| engine.design().library(SCHEMATIC_COPY).map(|doc| engine.save_library(doc)));
                 match copy_saved {
-                    Some(Ok(_files)) => {
+                    Some(Ok(_)) => {
                         let detail = if applied.is_some() { "The symbol is saved to the schematic." } else { "The schematic equals the symbol." };
                         self.toast("Saved", detail, false);
                         self.rebuild_symbol(false);

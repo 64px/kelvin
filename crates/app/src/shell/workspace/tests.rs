@@ -643,7 +643,7 @@ fn an_outside_change_to_the_board_is_offered_for_reload_and_blocks_a_silent_over
     poll(&mut s, 2.0);
     let shown = confirm::shown_texts(&s).expect("the outside change is offered");
     assert_eq!(shown.title, "pic_programmer.kicad_pcb changed on disk");
-    assert!(shown.message.contains("another program saved pic_programmer.kicad_pcb"), "{}", shown.message);
+    assert!(shown.message.contains("Another program saved pic_programmer.kicad_pcb"), "{}", shown.message);
     assert_eq!(shown.buttons, ["Reload", "Keep this copy"]);
     assert_eq!(shown.default, Some(Reply::Yes), "a clean tab defaults to Reload");
     assert_eq!(tabs(&s).len(), 1, "a one-tab window stays one project row");

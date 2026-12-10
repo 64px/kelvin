@@ -117,6 +117,8 @@ fn listed(names: &[String]) -> String {
     }
 }
 
+const OUTSIDE: &str = "Another program";
+
 pub(crate) fn external(s: &mut State, files: &[PathBuf]) -> bool {
     s.workspace.ensure_first();
     let active = s.workspace.active;
@@ -128,7 +130,7 @@ pub(crate) fn external(s: &mut State, files: &[PathBuf]) -> bool {
         if tab.changed.iter().any(|changed| changed.file == file) {
             continue;
         }
-        tab.changed.push(ChangedElsewhere { file, by: "another program".to_owned() });
+        tab.changed.push(ChangedElsewhere { file, by: OUTSIDE.to_owned() });
         tab.quiet = false;
         pushed = true;
     }
@@ -169,34 +171,34 @@ pub(crate) fn ask(s: &mut State) {
         _ => return,
     };
     let mine = unsaved(s);
-    let names: Vec<String> = changed.iter().map(|changed| if changed.by == "another program" { format!("{} (changed on disk)", name_of(&changed.file)) } else { format!("{} (saved in {})", name_of(&changed.file), changed.by) }).collect();
+    let names: Vec<String> = changed.iter().map(|changed| if changed.by == OUTSIDE { format!("{} (changed on disk)", name_of(&changed.file)) } else { format!("{} (saved in {})", name_of(&changed.file), changed.by) }).collect();
     let files: Vec<String> = changed.iter().map(|changed| name_of(&changed.file)).collect();
     let mut tabs: Vec<String> = changed.iter().map(|changed| changed.by.clone()).collect();
     tabs.sort();
     tabs.dedup();
     let (file, by) = (listed(&files), listed(&tabs));
-    let outside = changed.iter().any(|changed| changed.by == "another program");
+    let outside = changed.iter().any(|changed| changed.by == OUTSIDE);
+    let only_outside = changed.iter().all(|changed| changed.by == OUTSIDE);
     let title = match files.as_slice() {
         [one] if outside => format!("{one} changed on disk"),
         [one] => format!("{one} changed in another tab"),
         many if outside => format!("{} files changed on disk", many.len()),
         many => format!("{} files changed in another tab", many.len()),
     };
-    let verb = if changed.iter().all(|changed| changed.file.exists()) {
-        "saved"
-    } else if changed.iter().all(|changed| !changed.file.exists()) {
-        "removed"
-    } else {
-        "saved"
-    };
+    let verb = if changed.iter().all(|changed| !changed.file.exists()) { "removed" } else { "saved" };
     let dirty = s.unsaved_work();
     let message = if dirty {
         let work: Vec<String> = mine.iter().map(|file| name_of(file)).collect();
         let over: Vec<String> = changed.iter().filter(|changed| mine.contains(&changed.file)).map(|changed| name_of(&changed.file)).collect();
-        let overwrite = if over.is_empty() { String::new() } else { format!("; saving {} there writes over {by}'s change", listed(&over)) };
+        let overwrite = if over.is_empty() {
+            String::new()
+        } else {
+            let whose = if only_outside { "the change on disk".to_owned() } else { format!("{by}'s change") };
+            format!("; saving {} there writes over {whose}", listed(&over))
+        };
         format!("{by} {verb} {file}, which this tab also holds. This tab has unsaved changes to {}. Reload first asks whether to save them{overwrite}, then loads the project from disk. Keep this copy keeps this tab as it is.", listed(&work))
     } else {
-        let over_change = if changed.iter().all(|changed| changed.by == "another program") { "the change on disk" } else if outside { "the other changes" } else { "the other tab's change" };
+        let over_change = if only_outside { "the change on disk" } else if outside { "the other changes" } else { "the other tab's change" };
         format!("{by} {verb} {file}, which this tab also holds. Reload loads the project from disk with that change. Keep this copy keeps the version this tab loaded: its next save of {file} writes over {over_change}.")
     };
     let dialog = Dialog::new(&title, &message, |s: &mut State, answer| {
