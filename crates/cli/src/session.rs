@@ -459,6 +459,10 @@ mod tests {
     fn do_create_refuses_to_overwrite_an_existing_project() {
         let dir = crate::replay::scratch("cli-create");
         let project = dir.join("sensor-node.kicad_pro");
+        let plain = crate::surface::tools().into_iter().find(|tool| tool.name == "do").unwrap();
+        let mut first = super::Session::new(None);
+        let digest = (plain.call)(&mut first, "do", json!({ "path": dir.join("plain.kicad_pro"), "create": true })).unwrap();
+        assert!(digest.text.contains("created[3]") && dir.join("plain.kicad_sch").is_file(), "create with no code returns the digest: {}", digest.text);
         let mut session = super::Session::new(None);
         let change = crate::surface::tools().into_iter().find(|tool| tool.name == "do").unwrap();
         let made = (change.call)(&mut session, "do", json!({ "path": project, "create": true, "code": "return kelvin.find({kind: 'part'}).length" })).unwrap();
