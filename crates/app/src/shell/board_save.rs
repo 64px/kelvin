@@ -51,15 +51,75 @@ impl State {
     }
 
     pub fn save_schematic_to(&mut self, path: &Path, copy: bool) {
-        let _ = copy;
-        let Some(engine) = self.engine.as_ref() else { return };
-        match engine.save_schematic_copy(path) {
-            Ok((written, kept)) => {
-                self.toast("Saved a copy", written.first().map(|file| file.display().to_string()).unwrap_or_default(), false);
-                self.warn_of_kept_sheets(&kept);
+        if copy {
+            let Some(engine) = self.engine.as_ref() else { return };
+            match engine.save_schematic_copy(path) {
+                Ok((written, kept)) => {
+                    self.toast("Saved a copy", written.first().map(|file| file.display().to_string()).unwrap_or_default(), false);
+                    self.warn_of_kept_sheets(&kept);
+                }
+                Err(error) => self.toast("Not saved", super::words::save_failure(&error.to_string(), false), false),
             }
-            Err(error) => self.toast("Not saved", super::words::save_failure(&error.to_string(), false), false),
+            return;
         }
+        self.finish_saving();
+        if self.unsaved_beside_the_schematic() {
+            let path = path.to_path_buf();
+            return self.before_dropping_the_project("closing", State::save_beside_the_schematic, move |s| s.write_schematic_to(&path));
+        }
+        self.write_schematic_to(path);
+    }
+
+    fn unsaved_beside_the_schematic(&self) -> bool {
+        let documents = self.engine.as_ref().is_some_and(|engine| {
+            let documents = engine.design().documents();
+            let edited = engine.modified().iter().any(|&doc| match doc {
+                DocId::Screen(_) => false,
+                DocId::SymbolLib(_) => !engine.design().file(doc).as_os_str().is_empty(),
+                _ => documents.contains(&doc),
+            });
+            edited || engine.drc_rules_modified()
+        });
+        documents || (self.symbol_editor.schematic_symbol.is_some() && self.symbol_editor.edited)
+    }
+
+    fn save_beside_the_schematic(&mut self) -> bool {
+        if workspace::shared::holds_back_save(self) {
+            return false;
+        }
+        let Some(engine) = self.engine.as_mut() else { return false };
+        let saved = engine.save_all_but_schematic();
+        let kept = engine.kept_sheets().to_vec();
+        self.warn_of_kept_sheets(&kept);
+        if let Err(error) = saved {
+            if let Some(files) = error.changed_on_disk().map(|files| files.to_vec()) {
+                workspace::shared::external(self, &files);
+                workspace::shared::ask(self);
+                return false;
+            }
+            self.toast_save_failed(&error.to_string());
+            return false;
+        }
+        !self.unsaved_beside_the_schematic()
+    }
+
+    fn write_schematic_to(&mut self, path: &Path) {
+        let Some(engine) = self.engine.as_ref() else { return };
+        let (written, kept) = match engine.save_schematic_copy(path) {
+            Ok(written) => written,
+            Err(error) => return self.toast("Not saved", super::words::save_failure(&error.to_string(), false), false),
+        };
+        if !kept.is_empty() {
+            return self.warn_of_kept_sheets(&kept);
+        }
+        let Some(root) = written.first().cloned() else { return };
+        let project: Option<PathBuf> = written.iter().find(|file| file.extension().is_some_and(|extension| extension == "kicad_pro")).cloned();
+        self.keep_view = Some(View::Schematic);
+        match project {
+            Some(project) => crate::project_manager::open_in_place(self, project, false),
+            None => self.switch_project(Some(root.clone())),
+        }
+        self.toast("Saved", root.display().to_string(), false);
     }
 
     pub fn save_board_to(&mut self, path: &Path, copy: bool) {
@@ -93,6 +153,11 @@ impl State {
         let kept = engine.kept_sheets().to_vec();
         self.warn_of_kept_sheets(&kept);
         if let Err(error) = saved {
+            if let Some(files) = error.changed_on_disk().map(|files| files.to_vec()) {
+                workspace::shared::external(self, &files);
+                workspace::shared::ask(self);
+                return false;
+            }
             self.toast_save_failed(&error.to_string());
             return false;
         }

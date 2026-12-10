@@ -102,7 +102,11 @@ impl State {
             return false;
         }
         let Some(engine) = self.engine.as_mut() else { return false };
-        let saved = engine.save_board_later(editor).map_err(|error| error.to_string());
+        let mut outside: Option<Vec<PathBuf>> = None;
+        let saved = engine.save_board_later(editor).map_err(|error| {
+            outside = error.changed_on_disk().map(|files| files.to_vec());
+            error.to_string()
+        });
         let kept = engine.kept_sheets().to_vec();
         let local = layers_panel::local_settings(engine, &self.appearance, &self.doc.layers, i32::from(self.doc.active_layer.0));
         let saved = saved.and_then(|(files, board)| match local {
@@ -177,8 +181,14 @@ impl State {
                 self.engine.as_ref().is_some_and(|engine| !engine.modified().contains(&DocId::Board))
             }
             Err(error) => {
-                self.toast_save_failed(&error.to_string());
-                false
+                if let Some(files) = outside.take() {
+                    super::workspace::shared::external(self, &files);
+                    super::workspace::shared::ask(self);
+                    false
+                } else {
+                    self.toast_save_failed(&error.to_string());
+                    false
+                }
             }
         }
     }
@@ -330,6 +340,7 @@ impl State {
         let docs: Vec<DocId> = engine.modified().iter().copied().filter(|doc| Some(*doc) != copy).filter(|doc| if symbols { matches!(doc, DocId::SymbolLib(_)) } else { matches!(doc, DocId::Footprint(_)) }).collect();
         let mut written = Vec::new();
         let mut failure = None;
+        let mut outside: Option<Vec<PathBuf>> = None;
         for doc in docs {
             if !symbols && engine.design().library_footprint(doc).board_origin.is_some() {
                 continue;
@@ -337,12 +348,22 @@ impl State {
             match if symbols { engine.save_library(doc) } else { engine.save_footprint(doc) } {
                 Ok(files) => written.extend(files),
                 Err(error) => {
+                    outside = error.changed_on_disk().map(|files| files.to_vec());
                     failure = Some(error.to_string());
                     break;
                 }
             }
         }
         if let Some(error) = failure {
+            if let Some(files) = outside.take() {
+                if !written.is_empty() {
+                    self.autosave_saved(&written);
+                    self.refresh(BoardChange::None);
+                }
+                super::workspace::shared::external(self, &files);
+                super::workspace::shared::ask(self);
+                return;
+            }
             let message = failure_message(&error, &written);
             if !written.is_empty() {
                 self.autosave_saved(&written);
