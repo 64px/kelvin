@@ -134,7 +134,7 @@ fn symbols_of_a_sheet_added_in_the_same_batch_are_found_and_annotated_without_a_
 #[test]
 fn annotate_refuses_a_start_number_out_of_range() {
     let (_dir, mut engine) = project("start-number-range");
-    engine.apply_batch(&[call("symbol.place", json!({ "document": "p.kicad_sch", "lib_id": "Device:R", "at": [25_400_000, 25_400_000] }))]).unwrap();
+    engine.apply_batch(&[call("symbol.place", json!({ "document": "p.kicad_sch", "lib_id": "Device:R", "at": [25_400_000, 25_400_000], "annotate": false }))]).unwrap();
     let depth = engine.undo_depth();
     for start_number in [2_147_483_647i64, -5, 1_000_000] {
         let refusal = engine.apply_batch(&[call("schematic.annotate", json!({ "start_number": start_number }))]).unwrap_err();
