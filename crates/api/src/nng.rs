@@ -98,7 +98,7 @@ impl RequestServer {
             let live = Arc::clone(&live);
             let timeouts = self.timeouts;
             std::thread::spawn(move || {
-                serve_pipe(stream, connection, &callback, &closed, &timeouts);
+                serve_pipe(stream, connection, &*callback, &*closed, &timeouts);
                 live.fetch_sub(1, Ordering::Relaxed);
             });
         }
