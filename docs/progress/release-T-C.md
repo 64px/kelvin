@@ -19,8 +19,8 @@ Build: `PC_SEAT=seat-app1 ~/kelvin-build/pc-sh int-T-C 'export KELVIN_REF=D:/kel
 | C3 | lane started after W batch 4 (v02 fd5e88eb4) | `thread:delegated-task:command%3Amcp%3A1cc5e1c7-f365-4a4b-8f04-7d6555e5f2a3%3Adelegate-task%3Atc-lane-c3-1` | `t3/tc-C3` | 7 |
 | C2 | after C3, A3e | | | |
 | C6 | after C3, C1 | | | |
-| T2b | after O3a, T2a, W1B | | | |
-| T3d | after T3a to T3c and O3a | | | |
+| T2b | lane started after O-L batch 2 (v02 a005dacc4) | `thread:delegated-task:command%3Amcp%3Aab13b48e-740d-4505-b8ab-33c95f235f7b%3Adelegate-task%3Atc-lane-t2b-1` | `t3/tc-T2b` | |
+| T3d | lane started after O-L batch 2 | `thread:delegated-task:command%3Amcp%3Aab13b48e-740d-4505-b8ab-33c95f235f7b%3Adelegate-task%3Atc-lane-t3d-1` | `t3/tc-T3d` | |
 | C4 | after W3C, C2 (lane shared with C6 where dependencies allow) | | | |
 | T4a | after O1, O2a, O3a, T2b, T2c (shared lane with T4b where possible) | | | |
 | C5 | after C4, W3C | | | |
