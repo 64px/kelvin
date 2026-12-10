@@ -170,15 +170,16 @@ fn check_row(s: &State, key: String, label: &str, on: bool, marked: bool, target
         .child(text(label.to_owned()).font(ty::LABEL).color(c.ink))
 }
 
+fn has_panel(s: &State) -> bool {
+    matches!(s.ui.view, View::Board | View::Schematic | View::Footprint) && !super::editor(s).filter_rows().is_empty()
+}
+
 pub fn panel(s: &State, now: f64) -> Option<El> {
-    if !matches!(s.ui.view, View::Board | View::Schematic | View::Footprint) {
+    if !has_panel(s) {
         return None;
     }
     let editor = super::editor(s);
     let rows = editor.filter_rows();
-    if rows.is_empty() {
-        return None;
-    }
     let c = &s.theme.c;
     let canvas = editor.canvas();
     let filter = &s.tools.select.filter;
@@ -188,7 +189,7 @@ pub fn panel(s: &State, now: f64) -> Option<El> {
     };
     let stored = s.ui.docks[dock::kind_of(s.ui.view)].filter_open;
     let expanded = stored || (!flashed.is_empty() && s.ui.panels && dock::stored_open(s, Side::Right));
-    let on = rows.iter().filter(|&&r| !filter.is_off(canvas, r)).count();
+    let all = rows.iter().all(|&r| r == Row::Locked || !filter.is_off(canvas, r));
     let mut header = row()
         .h(space::ROW_H)
         .px(space::ROW_PAD)
@@ -203,7 +204,8 @@ pub fn panel(s: &State, now: f64) -> Option<El> {
         .on_press(|s: &mut State| s.run(Action::SelectionFilter))
         .child(text("Selection Filter".to_owned()).font(ty::LABEL_STRONG).color(c.ink));
     if !expanded {
-        let line = if on == rows.len() { "All items".to_owned() } else { format!("{on} of {} kinds", rows.len()) };
+        let on = rows.iter().filter(|&&r| !filter.is_off(canvas, r)).count();
+        let line = if all { "All items".to_owned() } else { format!("{on} of {} kinds", rows.len()) };
         header = header.child(text(line).font(ty::LABEL).color(c.ink_muted));
     }
     header = header.child(spacer()).child(super::super::chrome::disclosure(c, expanded));
@@ -213,7 +215,6 @@ pub fn panel(s: &State, now: f64) -> Option<El> {
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
         .child(header);
     if expanded {
-        let all = rows.iter().all(|&r| r == Row::Locked || !filter.is_off(canvas, r));
         root = root.child(
             col().px(4.0).pb(4.0)
                 .child(check_row(s, "filter-all".into(), "All items", all, false, None))
@@ -224,12 +225,15 @@ pub fn panel(s: &State, now: f64) -> Option<El> {
 }
 
 pub fn toggle_filter(s: &mut State) {
+    if !has_panel(s) {
+        return;
+    }
     let kind = dock::kind_of(s.ui.view);
-    let expanding = !s.ui.docks[kind].filter_open;
-    if expanding && (!s.ui.panels || !dock::stored_open(s, Side::Right)) {
+    let hidden = !s.ui.panels || !dock::stored_open(s, Side::Right);
+    if hidden {
         dock::set_open(s, Side::Right, true, dock::via_of(s));
     }
-    s.ui.docks[kind].filter_open = expanding;
+    s.ui.docks[kind].filter_open = hidden || !s.ui.docks[kind].filter_open;
     dock::save(s);
 }
 

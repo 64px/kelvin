@@ -79,6 +79,14 @@ fn alt_f_expands_the_panel_and_opens_a_hidden_dock() {
     frames(&mut rt, 10);
     assert_eq!(keys(&rt, "selection-filter").len(), 1, "the opened dock shows the panel");
     assert_eq!(keys(&rt, "filter-Tracks").len(), 1, "the expanded panel shows its rows");
+    rt.update(|s: &mut State, _| {
+        let kind = kind_of(View::Board);
+        s.ui.docks[kind].inspector = false;
+        reflect(s);
+        s.run(Action::SelectionFilter);
+        seen = (s.ui.docks[kind].inspector, s.ui.docks[kind].filter_open, s.ui.panels);
+    });
+    assert!(seen.0 && seen.1, "with the panel left expanded in a hidden dock, Alt+F shows it and does not collapse it");
 }
 
 #[test]
@@ -140,9 +148,13 @@ fn the_collapsed_line_counts_the_rows_that_are_on() {
     assert!(shown.iter().any(|t| t == "All items"), "every kind on reads All items: {shown:?}");
     rt.update(|s: &mut State, _| {
         s.set_view(View::Board);
-        turn_off(s, &[Row::Tracks, Row::Vias]);
+        turn_off(s, &[Row::Locked]);
     });
     frames(&mut rt, 10);
     let shown = texts(&rt);
-    assert!(shown.iter().any(|t| t == "10 of 12 kinds"), "two of the twelve board kinds off: {shown:?}");
+    assert!(shown.iter().any(|t| t == "All items"), "Locked alone off still reads All items, as its checkbox does: {shown:?}");
+    rt.update(|s: &mut State, _| turn_off(s, &[Row::Tracks, Row::Vias]));
+    frames(&mut rt, 10);
+    let shown = texts(&rt);
+    assert!(shown.iter().any(|t| t == "9 of 12 kinds"), "three of the twelve board kinds off: {shown:?}");
 }
