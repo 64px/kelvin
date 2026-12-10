@@ -11,7 +11,7 @@ Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
 | R1-S2b | lead | built; 2 tests pass, each seen failing; gate run in the baseline | int/R-2 | 1 |
 | R1-S2c (+ S2a step 9) | Ember | running | [lane](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A8b527d01-44a9-46be-bfad-212e688d8b32%3Adelegate-task%3Ar2-lane-s2c-1), t3/R1-S2c | |
 | R1-S1d | Ember | running | [lane](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A8b527d01-44a9-46be-bfad-212e688d8b32%3Adelegate-task%3Ar2-lane-s1d-1), t3/R1-S1d | |
-| R1-S2d | Ember | todo, after S2a S2b | | |
+| R1-S2d | Ember | running | [lane](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A8b527d01-44a9-46be-bfad-212e688d8b32%3Adelegate-task%3Ar2-lane-s2d-1), t3/R1-S2d | |
 | R1-gate | Ember | todo, after S2a-d | | |
 | R1-S1a | lead | waits on R-1: R0a R0b | | |
 | R1-S1b, S1c, S3a, S4a, S3b, S3c, X1, S5a, S9a | lead | todo | | |
@@ -30,6 +30,7 @@ Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
 
 ## Open
 
-- Step 10 baseline: not run yet.
-- Step 9 ledger seeding: Ember lane.
-- Step 11 `docs/bench/router.md`: not written.
+- Step 10 baseline: running since 2026-12-10 00:10 on the PC, `C:/kelvin-build/bench-r2/baseline.sh` (log `baseline.log`, one folder and `.done` marker per set; `DONE` at the end). Start it again with `ssh win-pc "bash C:/kelvin-build/bench-r2/baseline.sh"` held open from a local nohup: finished sets are skipped. Harness binary: commit dea16586d.
+- Step 9 ledger seeding: R1-S2c lane. S2b step 5 quality rows: after that lane is merged.
+- Freerouting jar is not on this Mac or the PC: the head to head is "not run" (owner decision 1 default).
+- R1-S1a, S1b, S1c and every package after them wait on R0a and R0b of group R-1.
