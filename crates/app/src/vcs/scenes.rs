@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use kelvin_engine::core::{VcsProject, vcs_call};
 use kelvin_engine::vcs::review::Review;
@@ -36,9 +36,16 @@ pub fn ready(s: &mut State) {
 }
 
 pub fn clean(s: &mut State) {
+    let has_repo = s
+        .engine
+        .as_ref()
+        .is_some_and(|engine| engine.design().dir.join(".git").exists());
+    if !has_repo {
+        prepare(s, "vcs.init", json!({}));
+    }
+    open(s, Section::Changes);
     let paths: Vec<String> = s.vcs.info.iter().flat_map(|info| &info.changes).map(|change| change.path.clone()).collect();
     prepare(s, "vcs.commit", json!({ "paths": paths, "message": "Route the programming header" }));
-    open(s, Section::Changes);
 }
 
 pub fn amend(s: &mut State) {
@@ -108,7 +115,10 @@ pub fn remote_ssh(s: &mut State) {
 
 pub fn remote_ssh_missing_key(s: &mut State) {
     typed_remote(s, "git@git.example.com:team/programmer-board.git", "");
-    s.vcs.remote_key = TextEdit::new("C:/Users/ada/.ssh/id_ed25519");
+    let key = std::env::temp_dir()
+        .join("kelvin-scene-no-key")
+        .join("id_ed25519");
+    s.vcs.remote_key = TextEdit::new(key.to_string_lossy().replace('\\', "/"));
     s.vcs_check_key();
 }
 
@@ -125,7 +135,16 @@ pub fn remote_ssh_encrypted_key(s: &mut State) {
 }
 
 pub fn remote_local(s: &mut State) {
-    typed_remote(s, "D:/remotes/programmer-board", "");
+    let path = s.engine.as_ref().map_or_else(
+        || PathBuf::from("remote.git"),
+        |engine| {
+            let dir = &engine.design().dir;
+            dir.parent()
+                .map(|parent| parent.join("remote.git"))
+                .unwrap_or_else(|| dir.join("remote.git"))
+        },
+    );
+    typed_remote(s, &path.to_string_lossy().replace('\\', "/"), "");
 }
 
 pub fn preferences(s: &mut State) {
@@ -214,7 +233,7 @@ pub fn compare_board_before(s: &mut State) {
 pub fn compare_board_buried(s: &mut State) {
     compared(s, View::Board);
     s.compare_set_mode(Mode::Before);
-    focus_on(s, |diff, at| diff.entries[at].changes.iter().any(|&change| diff.changes[change].layer.starts_with("In")));
+    focus_on(s, |diff, at| diff.entries[at].status != Status::Moved);
 }
 
 pub fn compare_board_menu(s: &mut State) {

@@ -1,3 +1,5 @@
+use kelvin_engine::core::job::Phase;
+
 use super::*;
 
 pub fn unrouted_pad(s: &mut State) -> (Kiid, usize) {
@@ -24,13 +26,17 @@ pub fn scene(s: &mut State, kind: &str) {
         _ => Mode::Walkaround,
     };
     s.tools.active = Some(Active::Route(Route { dragging: kind.starts_with("drag"), free_angle: kind == "drag-free", diff_pair: kind == "pair", ..Route::default() }));
-    let Some(layer) = s.doc.layer(s.doc.active_layer).map(|l| l.name.clone()) else { return };
+    let Some(layer) = s.doc.layer(s.doc.active_layer).map(|l| l.name.clone()) else {
+        eprintln!("kelvin: scene set-up route {kind}: no active layer");
+        return;
+    };
     let mode = s.tools.router_mode.name();
     match kind {
         "idle" => {}
         "selected" => scene_selected(s),
         "autoroute" => scene_autoroute(s),
-        "autoroute-running" => scene_autoroute_running(s),
+        "autoroute-running" => scene_autoroute_running(s, Phase::Routing),
+        "autoroute-checking" => scene_autoroute_running(s, Phase::Checking),
         "pair" => scene_pair(s, &layer, mode),
         "drag" | "drag-free" => scene_drag(s, kind == "drag-free", mode),
         "drag-footprint" => scene_drag_footprint(s, &layer, mode),
@@ -54,7 +60,10 @@ fn scene_autoroute(s: &mut State) {
     s.tools.active = None;
     let (id, _) = unrouted_pad(s);
     let anchor = s.engine.as_ref().and_then(|engine| engine.query("board.route_selected_anchors", &json!({ "items": [id.to_string()] })).ok());
-    let Some(anchor) = anchor else { return };
+    let Some(anchor) = anchor else {
+        eprintln!("kelvin: scene set-up route-autoroute: no route anchor");
+        return;
+    };
     let (at, other) = (anchor["anchors"][0]["at"].clone(), anchor["anchors"][0]["other"].clone());
     let net = s.engine.as_ref().and_then(|engine| {
         let design = engine.design();
@@ -77,12 +86,12 @@ fn scene_autoroute(s: &mut State) {
     }
 }
 
-fn scene_autoroute_running(s: &mut State) {
+fn scene_autoroute_running(s: &mut State, phase: Phase) {
     s.tools.active = None;
     let (id, _) = unrouted_pad(s);
     s.set_selection(std::collections::HashSet::from([id]));
     let job = std::sync::Arc::new(kelvin_engine::core::job::Job::default());
-    job.begin(12);
+    job.begin_phase(phase, 12);
     for _ in 0..5 {
         job.step();
     }
@@ -91,16 +100,16 @@ fn scene_autoroute_running(s: &mut State) {
 
 fn scene_selected(s: &mut State) {
     s.tools.active = None;
-    let (id, _) = unrouted_pad(s);
-    s.set_selection(std::collections::HashSet::from([id]));
-    route_selected(s, false);
-    let head = s.engine.as_ref().and_then(|engine| engine.query("board.route_selected_anchors", &json!({ "items": [id.to_string()] })).ok()).and_then(|answer| {
-        let other = &answer["anchors"][0]["other"];
-        Some([other[0].as_i64()?, other[1].as_i64()?])
-    });
-    if let Some(head) = head {
-        step(s, "route.move", json!({ "at": head }));
-    }
+    let track = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| board.tracks.iter().find_map(|track| match track {
+        BoardTrack::Track(track) if track.mid.is_none() && track.start.y == track.end.y && (track.end.x - track.start.x).abs() > 3_000_000 => Some(track.uuid),
+        _ => None,
+    }));
+    let Some(track) = track else {
+        eprintln!("kelvin: scene set-up route-selected: the board has no long track");
+        return;
+    };
+    s.set_selection(std::collections::HashSet::from([track]));
+    s.zoom_to_selection(false);
 }
 
 fn scene_pairs(s: &State, across: bool) -> Vec<(V2, V2)> {
@@ -124,7 +133,10 @@ fn scene_pairs(s: &State, across: bool) -> Vec<(V2, V2)> {
 }
 
 fn scene_pair(s: &mut State, layer: &str, mode: &str) {
-    let Some(start) = super::super::pair_fixture::add_pads(s) else { return };
+    let Some(start) = super::super::pair_fixture::add_pads(s) else {
+        eprintln!("kelvin: scene set-up route-pair: the pair fixture made no pads");
+        return;
+    };
     if step(s, "route.start", json!({ "at": [start.x, start.y], "layer": layer, "mode": mode, "diff_pair": true })) {
         step(s, "route.move", json!({ "at": [start.x + 14_000_000, start.y + 400_000] }));
     }

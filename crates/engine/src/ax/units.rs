@@ -53,10 +53,10 @@ pub fn measure(command_text: &str, arg: &ArgDef, schematic: bool) -> Measure {
             if says_sch(&text, schematic) || (!says_nm(&text, schematic) && says_sch(&command, schematic)) { Measure::Sch } else { Measure::Nm }
         }
         ArgKind::Integer if enumerated(&text) => Measure::Raw,
-        ArgKind::Integer if says_sch(&text, schematic) => Measure::Sch,
-        ArgKind::Integer if says_nm(&text, schematic) => Measure::Nm,
-        ArgKind::Integer if length_named(arg.name) && says_sch(&command, schematic) => Measure::Sch,
-        ArgKind::Integer if length_named(arg.name) && (command.contains("in nanometres") || command.contains("are in nanometres") || command.contains("lengths are in nanometres")) => Measure::Nm,
+        ArgKind::Integer | ArgKind::Length if says_sch(&text, schematic) => Measure::Sch,
+        ArgKind::Integer | ArgKind::Length if says_nm(&text, schematic) => Measure::Nm,
+        ArgKind::Integer | ArgKind::Length if length_named(arg.name) && says_sch(&command, schematic) => Measure::Sch,
+        ArgKind::Integer | ArgKind::Length if length_named(arg.name) && (command.contains("in nanometres") || command.contains("are in nanometres") || command.contains("lengths are in nanometres")) => Measure::Nm,
         _ => Measure::Raw,
     }
 }
@@ -65,7 +65,7 @@ pub fn doc_kind(measure: Measure, kind: ArgKind) -> Option<&'static str> {
     Some(match (measure, kind) {
         (Measure::Raw, _) => return None,
         (Measure::Mm, _) => "nm",
-        (_, ArgKind::Integer) => "nm",
+        (_, ArgKind::Integer | ArgKind::Length) => "nm",
         (_, ArgKind::Point) => "[x,y] nm",
         (_, ArgKind::Points) => "[x,y][] nm",
         (_, ArgKind::Box) => "[x1,y1,x2,y2] nm",
@@ -106,7 +106,7 @@ pub fn length(measure: Measure, name: &str, value: &Value) -> Result<Option<Valu
 
 pub fn facade_lengths(mut args: Value) -> Result<Value, AxError> {
     let Some(fields) = args.as_object_mut() else { return Ok(args) };
-    for (name, value) in fields.iter_mut().filter(|(name, _)| matches!(name.as_str(), "near" | "place" | "radius" | "box")) {
+    for (name, value) in fields.iter_mut().filter(|(name, _)| matches!(name.as_str(), "near" | "place" | "radius" | "box" | "a" | "b")) {
         match value {
             Value::Array(items) => {
                 for item in items {
@@ -145,8 +145,8 @@ pub fn raw_integer(name: &str, value: &Value) -> Result<Option<Value>, AxError> 
     let Value::String(text) = value else { return Ok(None) };
     match text.trim().parse::<i64>() {
         Ok(number) => Ok(Some(Value::from(number))),
-        Err(_) if nm_of(text).is_some() => Err(AxError::argument(name, format!("`{name}` is a number, not a length"), "pass a whole number")),
-        Err(_) => Err(AxError::argument(name, format!("{text:?} is not a whole number"), "pass a whole number")),
+        Err(_) if nm_of(text).is_some() => Err(AxError::argument(name, format!("`{name}` is a number, not a length"), format!("pass a whole number such as 12, not a length such as {text:?}"))),
+        Err(_) => Err(AxError::argument(name, format!("{text:?} is not a whole number"), format!("pass a whole number such as 12, not {text:?}"))),
     }
 }
 

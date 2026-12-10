@@ -17,9 +17,10 @@ pub struct InspectPick {
 }
 
 pub fn start(s: &mut State, clearance: bool, first: Option<Kiid>) {
-    if s.tools.active.is_some() {
+    if s.tools.active.as_ref().is_some_and(|active| super::same_tool(active, "inspect")) {
         return;
     }
+    super::end_active(s);
     s.tools.select.cancel();
     s.set_selection(first.into_iter().collect());
     s.tools.active = Some(Active::InspectPick(InspectPick { clearance, first, hover: None }));
@@ -113,6 +114,23 @@ pub fn scene(s: &mut State) {
         pick.hover = hover;
     }
     s.emphasize();
+    let bounds = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| {
+        let mut lo = kelvin_engine::geom::V2::new(i32::MAX, i32::MAX);
+        let mut hi = kelvin_engine::geom::V2::new(i32::MIN, i32::MIN);
+        for id in [first, hover].into_iter().flatten() {
+            let Some(BoardTrack::Track(track)) = board.tracks.iter().find(|track| track.uuid() == id) else { continue };
+            for point in [track.start, track.end] {
+                lo.x = lo.x.min(point.x);
+                lo.y = lo.y.min(point.y);
+                hi.x = hi.x.max(point.x);
+                hi.y = hi.y.max(point.y);
+            }
+        }
+        (lo.x < hi.x).then_some((kelvin_engine::geom::V2::new(lo.x - 8_000_000, lo.y - 8_000_000), kelvin_engine::geom::V2::new(hi.x + 8_000_000, hi.y + 8_000_000)))
+    });
+    if let Some((lo, hi)) = bounds {
+        s.probe_to(lo, hi, false);
+    }
 }
 
 pub fn cancel(s: &mut State) {

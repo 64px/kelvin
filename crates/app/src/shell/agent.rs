@@ -2,10 +2,10 @@ use rune::{El, ScrollSpec, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
 use super::State;
-use super::chrome::{pill, surface};
+use super::chrome::surface;
 use super::keymap::Action;
 use super::model::{AgentSession, Proposal};
-use crate::theme::{Colors, motion, radius, size as sizes, text as ty};
+use crate::theme::{Colors, motion, radius, size as sizes, space, text as ty};
 
 pub const CARD_W: f32 = 440.0;
 const LINE_CHARS: usize = 52;
@@ -35,12 +35,15 @@ pub fn presence(s: &State, session: &AgentSession) -> El {
     let c = &s.theme.c;
     let pending = s.doc.agent.proposal.is_some();
     let doing = if pending { "Waiting for your review".to_owned() } else { session.activity.clone() };
-    pill(c)
+    row()
         .key("agent")
-        .pl(14.0)
-        .pr(12.0)
-        .gap(10.0)
-        .max_w(520.0)
+        .h(space::ROW_H)
+        .px(space::ROW_PAD)
+        .gap(space::ROW_PAD)
+        .items_center()
+        .max_w(280.0)
+        .radius(radius::CHIP)
+        .fill(c.hover)
         .role("status")
         .label(format!("{} is attached", session.name))
         .child(presence_dot(c, !pending))

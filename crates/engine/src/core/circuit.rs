@@ -27,7 +27,7 @@ const BESIDE_BOARD: i32 = 10_000_000;
 pub(super) const CIRCUIT_COPY: QueryDef = QueryDef {
     name: "circuit.copy",
     effects: &[],
-    scope: ReadScope::Any,
+    scope: ReadScope::Both,
     title: "Copy a circuit with its layout",
     description: "Copies schematic items of one sheet together with the board layout of their symbols, for circuit.paste \
                   in another project. The board part holds the footprints of the copied symbols and each connected \
@@ -54,7 +54,7 @@ pub(super) const CIRCUIT_PASTE: CommandDef = CommandDef {
                   the counts, the update report, and in connections and connection_summary the pins already on the board whose connections \
                   change, because KiCad's wire cleanup merged pasted wires with the wires of the sheet; Undo takes the paste back.",
     args: &[
-        ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it.").required(),
+        ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it; leave it out when the design has one."),
         ArgDef::new("page", ArgKind::Text, "The page number of the sheet, when several sheets show the document."),
         ArgDef::new("schematic", ArgKind::Text, "The schematic text of circuit.copy.").required(),
         ArgDef::new("board", ArgKind::Text, "The board text of circuit.copy; empty when the circuit has no layout.").default("\"\""),
@@ -176,7 +176,7 @@ fn circuit_paste(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         )));
     }
     let pins_before = pin_nets(commit.design().pcb());
-    let doc = sch_create::screen_document(commit.design(), args.text("document"))?;
+    let doc = super::args::schematic_document_for_commit(commit, args)?;
     let current = current_sheet(commit.design(), doc, args.opt_text("page"))?;
     let at = args.opt_point("at").map(|at| sch_create::point_iu("at", at)).transpose()?;
     let renamed = paste(commit, doc, &current, args.text("schematic"), Some(PasteMode::Unique), true, at.map(|at| (at, Anchor::TopLeft)))?;

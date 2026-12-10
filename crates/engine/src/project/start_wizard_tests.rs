@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use super::env_vars::Environment;
 use super::library_table::{LibraryTable, LibraryTableRow, LibraryTableType};
 use super::start_wizard::{
-    LibrariesMode, apply_library_defaults, create_global_table, finish_libraries, finish_privacy, finish_settings, invalid_global_tables, migrate_built_in_libraries, settings_need_user_input,
+    LibrariesMode, apply_library_defaults, apply_settings_defaults, create_global_table, finish_libraries, finish_privacy, invalid_global_tables, migrate_built_in_libraries, settings_need_user_input,
     stock_tables_missing,
 };
 use crate::settings::common_settings::new_common_settings;
@@ -117,45 +117,27 @@ fn finishing_the_libraries_page_follows_the_chosen_mode() {
     let environment = stock_environment(&stock);
     let imported = crate::test_ref::scratch("finish-import");
     std::fs::write(imported.join("sym-lib-table"), table(LibraryTableType::Symbol, vec![row("Device", "KiCad", "${KICAD8_SYMBOL_DIR}/Device.kicad_sym")]).write()).unwrap();
-    finish_libraries(&imported, &environment, LibrariesMode::Import, true);
+    finish_libraries(&imported, &environment, LibrariesMode::Import);
     let symbols = LibraryTable::read(&imported.join("sym-lib-table"), LibraryTableType::Symbol).unwrap();
     assert_eq!((symbols.rows.len(), symbols.rows[0].nickname.as_str()), (1, "KiCad"), "the imported table is migrated");
     assert!(LibraryTable::read(&imported.join("fp-lib-table"), LibraryTableType::Footprint).unwrap().rows.is_empty(), "a table that the import did not bring is made empty");
 
-    let kept = crate::test_ref::scratch("finish-keep");
-    std::fs::write(kept.join("sym-lib-table"), table(LibraryTableType::Symbol, vec![row("Device", "KiCad", "${KICAD8_SYMBOL_DIR}/Device.kicad_sym")]).write()).unwrap();
-    finish_libraries(&kept, &environment, LibrariesMode::Import, false);
-    assert_eq!(LibraryTable::read(&kept.join("sym-lib-table"), LibraryTableType::Symbol).unwrap().rows[0].nickname, "Device", "without the migration the rows stay");
-
     let blank = crate::test_ref::scratch("finish-blank");
-    finish_libraries(&blank, &environment, LibrariesMode::CreateBlank, true);
+    finish_libraries(&blank, &environment, LibrariesMode::CreateBlank);
     assert!(invalid_global_tables(&blank).is_empty());
     assert!(LibraryTable::read(&blank.join("sym-lib-table"), LibraryTableType::Symbol).unwrap().rows.is_empty());
 
     let stocked = crate::test_ref::scratch("finish-defaults");
-    finish_libraries(&stocked, &environment, LibrariesMode::UseDefaults, true);
+    finish_libraries(&stocked, &environment, LibrariesMode::UseDefaults);
     assert_eq!(LibraryTable::read(&stocked.join("sym-lib-table"), LibraryTableType::Symbol).unwrap().rows.len(), 1);
 }
 
 #[test]
-fn the_settings_page_imports_a_previous_version_or_writes_the_defaults() {
+fn settings_defaults_make_the_folder_valid_so_the_first_run_does_not_return() {
     let fresh = crate::test_ref::scratch("settings-fresh").join("10.0");
     assert!(settings_need_user_input(&fresh), "no settings folder asks the user");
-    finish_settings(&fresh, None);
-    assert!(fresh.join("kicad_common.json").is_file());
+    apply_settings_defaults(&fresh);
     assert!(!settings_need_user_input(&fresh));
-
-    let previous = crate::test_ref::scratch("settings-previous");
-    let mut old = new_common_settings();
-    old.values.system_text_editor = "C:/old/editor.exe".to_owned();
-    old.save_to_file(Some(&previous), true);
-    std::fs::write(previous.join("old.hotkeys"), "x").unwrap();
-    let imported = crate::test_ref::scratch("settings-imported").join("10.0");
-    finish_settings(&imported, Some(&previous));
-    let mut common = new_common_settings();
-    common.load_from_file(Some(&imported)).unwrap();
-    assert_eq!(common.values.system_text_editor, "C:/old/editor.exe");
-    assert!(!imported.join("old.hotkeys").exists(), "hotkey files are not imported");
 }
 
 #[test]
@@ -181,11 +163,11 @@ fn a_library_table_that_the_wizard_cannot_write_is_named() {
     let mut permissions = std::fs::metadata(&table_path).unwrap().permissions();
     permissions.set_readonly(true);
     std::fs::set_permissions(&table_path, permissions.clone()).unwrap();
-    let failures = finish_libraries(&settings, &environment, LibrariesMode::Import, true);
+    let failures = finish_libraries(&settings, &environment, LibrariesMode::Import);
     permissions.set_readonly(false);
     std::fs::set_permissions(&table_path, permissions).unwrap();
     assert_eq!(std::fs::read_to_string(&table_path).unwrap(), old);
     assert!(failures.len() == 2 && failures[0].contains("sym-lib-table") && failures[1].contains("fp-lib-table"), "{failures:?}");
     std::fs::remove_dir(settings.join("fp-lib-table")).unwrap();
-    assert_eq!(finish_libraries(&settings, &environment, LibrariesMode::Import, true), Vec::<String>::new());
+    assert_eq!(finish_libraries(&settings, &environment, LibrariesMode::Import), Vec::<String>::new());
 }

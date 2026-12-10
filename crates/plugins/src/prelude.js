@@ -51,7 +51,7 @@
   globalThis.console = Object.freeze({ log, info: log, debug: log, warn: logger("warning: "), error: logger("error: ") });
 
   const finite = (name, value) => {
-    if (typeof value !== "number" || !Number.isFinite(value)) throw bad(name, `expected a number, found ${shown(value)}`, "");
+    if (typeof value !== "number" || !Number.isFinite(value)) throw bad(name, `expected a number, found ${shown(value)}`, `${name}(1.27) takes a number of millimetres`);
     return value;
   };
   const units = {
@@ -65,24 +65,30 @@
     try {
       return call("query", { name, args: args ?? {} });
     } catch (error) {
-      const instead = error instanceof KelvinError ? guessed(name, args ?? {}) : undefined;
+      const instead = error instanceof KelvinError ? guessed_call(name, args ?? {}) : undefined;
       if (instead === undefined) throw error;
-      return instead();
+      const hint = error.hint ? `${error.hint}; did you mean ${instead}? use it directly` : `did you mean ${instead}? use it directly`;
+      throw new KelvinError({ error: error.error, target: error.target, cause: error.cause, hint });
     }
   };
 
-  const guessed = (name, args) => {
+  const guessed_call = (name, args) => {
     const word = String(name).toLowerCase().replace(/[._](get|check|run|find|list|info|report)$/, "").replace(/^(board|pcb|check)[._]/, "");
     const ids = args.ids ?? args.id ?? args.uuid ?? args.handle;
     const ref = args.reference ?? args.ref ?? args.refs ?? args.name;
-    if (/^items?$/.test(word) && ids !== undefined) return () => item(ids);
+    const text = (value) => JSON.stringify(value);
+    if (/^items?$/.test(word) && ids !== undefined) return `kelvin.item(${text(ids)})`;
     if (/^(footprint|part|component)s?$/.test(word)) {
-      if (ids !== undefined) return () => item(ids);
-      if (ref !== undefined) return () => find({ kind: "part", ref, fields: ["*"] });
+      if (ids !== undefined) return `kelvin.item(${text(ids)})`;
+      if (ref !== undefined) return `kelvin.find({kind: "part", ref: ${text(ref)}})`;
     }
-    if (/^symbols?$/.test(word) && ref !== undefined) return () => find({ kind: "symbol", ref, fields: ["*"] });
-    if (/^(tracks?|vias?|pads?|zones?|nets?)$/.test(word) && ids === undefined) return () => find(word, args);
-    if (word === "drc" || word === "erc") return () => kelvin[word]();
+    if (/^symbols?$/.test(word) && ref !== undefined) return `kelvin.find({kind: "symbol", ref: ${text(ref)}})`;
+    if (/^(tracks?|vias?|pads?|zones?|nets?)$/.test(word) && ids === undefined) {
+      const kind = kinds[word] ?? word;
+      const extra = args.net !== undefined ? `, net: ${text(args.net)}` : args.ref !== undefined ? `, ref: ${text(args.ref)}` : "";
+      return `kelvin.find({kind: "${kind}"${extra}})`;
+    }
+    if (word === "drc" || word === "erc") return `kelvin.${word}()`;
     return undefined;
   };
 
@@ -124,8 +130,8 @@
     return target;
   };
 
-  const kinds = { part: "part", symbol: "symbol", pad: "pad", net: "net", track: "track", via: "via", zone: "zone", footprint: "part", footprints: "part", parts: "part", component: "part", components: "part", symbols: "symbol", pads: "pad", pin: "pad", pins: "pad", nets: "net", tracks: "track", segment: "track", segments: "track", vias: "via", zones: "zone", keepout: "zone", keepouts: "zone" };
-  const plural = { part: "parts", symbol: "symbols", pad: "pads", net: "nets", track: "tracks", via: "vias", zone: "zones" };
+  const kinds = { part: "part", symbol: "symbol", pad: "pad", net: "net", track: "track", via: "via", zone: "zone", shape: "shape", footprint: "part", footprints: "part", parts: "part", component: "part", components: "part", symbols: "symbol", pads: "pad", pin: "pad", pins: "pad", nets: "net", tracks: "track", segment: "track", segments: "track", vias: "via", zones: "zone", keepout: "zone", keepouts: "zone", shapes: "shape" };
+  const plural = { part: "parts", symbol: "symbols", pad: "pads", net: "nets", track: "tracks", via: "vias", zone: "zones", shape: "shapes" };
   const columns = { rotation: "rot", orientation: "rot", reference: "ref", position: "at", pos: "at", width_mm: "width", diameter: "size", number: "pad", pin: "pad", netname: "net" };
   const refAliases = ["reference", "refs", "part", "component", "parts"];
   const padPattern = /^[A-Za-z]+[0-9]+[.:][A-Za-z0-9]+$/;
@@ -263,10 +269,14 @@
     for (const name of ["ref", "net", "value"]) {
       const many = Array.isArray(filter[name]) ? filter[name] : name === "ref" && typeof filter[name] === "string" && filter[name].includes(",") ? filter[name].split(",").map((part) => part.trim()).filter(Boolean) : null;
       if (!many) continue;
-      const replies = many.map((one) => find({ ...filter, [name]: one }));
+      const replies = many.map((one) => find({ ...filter, [name]: one, limit: 1000000000 }));
       const kind = filter.kind ?? "part";
-      const rows = replies.flatMap((reply) => reply.slice());
-      return found({ kind, matches: replies.reduce((sum, reply) => sum + reply.matches, 0), [plural[kind]]: rows }, kind, plural[kind]);
+      const seen = new Set();
+      const keyOf = (row) => row.id !== undefined ? `id:${row.id}` : kind === "pad" ? `pad:${row.pad}` : `ref:${row.ref}`;
+      const merged = replies.flatMap((reply) => reply.slice()).filter((row) => !seen.has(keyOf(row)) && seen.add(keyOf(row)));
+      if (merged.length && merged.every((row) => typeof row.dist === "number")) merged.sort((a, b) => a.dist - b.dist);
+      const rows = merged.slice(0, filter.limit ?? 50);
+      return found({ kind, matches: merged.length, [plural[kind]]: rows }, kind, plural[kind]);
     }
     const reply = findOne(filter);
     if (reply.matches === 0 && typeof filter.ref === "string" && filter.net === undefined && ["net", "track", "via"].includes(filter.kind)) {
@@ -310,6 +320,118 @@
   };
   const drc = Object.freeze(Object.assign(report("drc"), { local: (options) => call("drc_local", options ?? {}) }));
 
+  const inPolygon = (point, polygon) => {
+    const [x, y] = point;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      const [xi, yi] = polygon[i];
+      const [xj, yj] = polygon[j];
+      const on = (x - xi) * (yj - yi) === (y - yi) * (xj - xi) && x >= Math.min(xi, xj) && x <= Math.max(xi, xj) && y >= Math.min(yi, yj) && y <= Math.max(yi, yj);
+      if (on) return true;
+    }
+    let inside = false;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      const [xi, yi] = polygon[i];
+      const [xj, yj] = polygon[j];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  };
+
+  const cornerPair = (point, what) => {
+    if (!Array.isArray(point) || point.length !== 2) throw bad("kelvin.board.setOutline", `${what} is ${shown(point)}; expected [x, y] in mm`, "kelvin.board.setOutline({rect: [100, 100, 130, 145]})");
+    return [finite("kelvin.board.setOutline", point[0]), finite("kelvin.board.setOutline", point[1])];
+  };
+
+  const addedId = (applied) => applied?.diff?.added?.find((one) => one && typeof one.id === "string")?.id;
+
+  const setOutline = (spec) => {
+    if (typeof spec !== "object" || spec === null || Array.isArray(spec)) throw bad("kelvin.board.setOutline", `expected {rect: [x1, y1, x2, y2]} or {points: [[x, y], ...]}, found ${shown(spec)}`, "kelvin.board.setOutline({rect: [100, 100, 130, 145]})");
+    if (spec.radius !== undefined && spec.radius !== null && Number(spec.radius) !== 0) throw bad("kelvin.board.setOutline", "round corners are not supported yet", "leave radius out, or pass radius: 0");
+    if (spec.width !== undefined && (typeof spec.width !== "number" || !Number.isFinite(spec.width) || spec.width < 0)) throw bad("kelvin.board.setOutline", `width is ${shown(spec.width)}; expected a line width in mm, 0 or more`, "kelvin.board.setOutline({rect: [100, 100, 130, 145], width: 0.1})");
+    let polygon;
+    let box;
+    if (spec.rect !== undefined && spec.points !== undefined) {
+      throw bad("kelvin.board.setOutline", "rect and points both say what the outline is", "pass rect or points alone");
+    } else if (spec.rect !== undefined) {
+      if (!Array.isArray(spec.rect) || spec.rect.length !== 4) throw bad("kelvin.board.setOutline", `rect is ${shown(spec.rect)}; expected [x1, y1, x2, y2] in mm`, "kelvin.board.setOutline({rect: [100, 100, 130, 145]})");
+      const [x1, y1, x2, y2] = spec.rect.map((value) => finite("kelvin.board.setOutline", value));
+      if (x1 === x2 || y1 === y2) throw bad("kelvin.board.setOutline", "a rectangle needs different x1 and x2, and different y1 and y2", "kelvin.board.setOutline({rect: [100, 100, 130, 145]})");
+      box = [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
+      polygon = [[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]];
+    } else if (spec.points !== undefined) {
+      if (!Array.isArray(spec.points) || spec.points.length < 3) throw bad("kelvin.board.setOutline", "points needs at least three [x, y] corners in mm", "kelvin.board.setOutline({points: [[100, 100], [130, 100], [130, 145], [100, 145]]})");
+      polygon = spec.points.map((point) => cornerPair(point, "a corner"));
+      box = [Math.min(...polygon.map((point) => point[0])), Math.min(...polygon.map((point) => point[1])), Math.max(...polygon.map((point) => point[0])), Math.max(...polygon.map((point) => point[1]))];
+    } else {
+      throw bad("kelvin.board.setOutline", "neither rect nor points says what the outline is", "kelvin.board.setOutline({rect: [100, 100, 130, 145]})");
+    }
+    if (spec.allow_cut !== true) {
+      const outside = [];
+      for (const part of find({ kind: "part", fields: ["ref", "x1", "y1", "x2", "y2", "courtyard"] })) {
+        let corners = null;
+        if (typeof part.courtyard === "string" && part.courtyard) {
+          const nums = part.courtyard.split(",").map(Number);
+          if (nums.length === 4 && nums.every(Number.isFinite)) corners = [[nums[0], nums[1]], [nums[2], nums[1]], [nums[2], nums[3]], [nums[0], nums[3]]];
+        }
+        if (!corners && [part.x1, part.y1, part.x2, part.y2].every((value) => typeof value === "number")) corners = [[part.x1, part.y1], [part.x2, part.y1], [part.x2, part.y2], [part.x1, part.y2]];
+        if (corners && corners.some((corner) => !inPolygon(corner, polygon))) outside.push(part.ref);
+      }
+      if (outside.length) throw bad("kelvin.board.setOutline", `parts outside the new outline: ${outside.join(", ")}`, "enlarge the outline, or pass allow_cut: true to cut through them");
+    }
+    const shapes = find({ kind: "shape", layer: "Edge.Cuts", fields: ["id", "layer", "shape", "width", "x1", "y1", "x2", "y2", "points", "closed", "filled"] });
+    const holeBoxes = [];
+    for (const one of call("outline").polygons ?? []) {
+      for (const hole of one.holes ?? []) {
+        if (hole.length) holeBoxes.push([Math.min(...hole.map((point) => point[0] / 1e6)), Math.min(...hole.map((point) => point[1] / 1e6)), Math.max(...hole.map((point) => point[0] / 1e6)), Math.max(...hole.map((point) => point[1] / 1e6))]);
+      }
+    }
+    const isCutout = (shape) => {
+      const tol = (typeof shape.width === "number" ? shape.width : 0) / 2 + 0.002;
+      return holeBoxes.some(([x1, y1, x2, y2]) => shape.x1 >= x1 - tol && shape.y1 >= y1 - tol && shape.x2 <= x2 + tol && shape.y2 <= y2 + tol);
+    };
+    const insideNew = (shape) => shape.x1 >= box[0] - 1e-9 && shape.y1 >= box[1] - 1e-9 && shape.x2 <= box[2] + 1e-9 && shape.y2 <= box[3] + 1e-9 && inPolygon([(shape.x1 + shape.x2) / 2, (shape.y1 + shape.y2) / 2], polygon);
+    const deleted = shapes.filter((shape) => !(spec.keep_cutouts === true && isCutout(shape) && insideNew(shape)));
+    const widthMm = spec.width !== undefined ? spec.width : shapes[0]?.width;
+    const width = typeof widthMm === "number" && Number.isFinite(widthMm) ? Math.round(widthMm * 1e6) : undefined;
+    const calls = [];
+    if (deleted.length) calls.push({ command: "item.delete", args: { ids: deleted.map((shape) => shape.id) } });
+    if (spec.rect !== undefined) {
+      calls.push({ command: "board.add_rectangle", args: { layer: "Edge.Cuts", start: [Math.round(box[0] * 1e6), Math.round(box[1] * 1e6)], end: [Math.round(box[2] * 1e6), Math.round(box[3] * 1e6)], ...(width === undefined ? {} : { width }) } });
+    } else {
+      calls.push({ command: "board.add_polygon", args: { layer: "Edge.Cuts", points: polygon.map(([x, y]) => [Math.round(x * 1e6), Math.round(y * 1e6)]), ...(width === undefined ? {} : { width }) } });
+    }
+    const applied = apply(calls);
+    return { outline_mm: box, size_mm: [box[2] - box[0], box[3] - box[1]], removed: deleted.length, deleted: deleted.map((shape) => shape.id), added: addedId(applied) };
+  };
+
+  const setPoints = (id, points) => {
+    if (!Array.isArray(points) || points.length === 0) throw bad("kelvin.shape.setPoints", `points is ${shown(points)}; expected a list of [x, y] corners in mm`, "kelvin.shape.setPoints(id, [[100, 100], [130, 100], [130, 145]])");
+    const corners = points.map((point) => {
+      if (!Array.isArray(point) || point.length !== 2) throw bad("kelvin.shape.setPoints", `a corner is ${shown(point)}; expected [x, y] in mm`, "kelvin.shape.setPoints(id, [[100, 100], [130, 100], [130, 145]])");
+      return [finite("kelvin.shape.setPoints", point[0]), finite("kelvin.shape.setPoints", point[1])];
+    });
+    const row = item(id);
+    if (!row || row.kind !== "shape") throw bad("kelvin.shape.setPoints", `${shown(id)} is not a shape`, 'kelvin.find({kind: "shape"}) lists shapes with ids');
+    if (row.shape !== "poly" && row.shape !== "line") throw bad("kelvin.shape.setPoints", `a ${row.shape} has no point list to set`, row.shape === "rect" || row.shape === "circle" ? 'edit it with kelvin.apply("item.set", {id, property: "Start X", value: mm(100)})' : "only a poly or a line takes new corners");
+    if (row.shape === "line" && corners.length !== 2) throw bad("kelvin.shape.setPoints", `a line takes exactly two points, not ${corners.length}`, "kelvin.shape.setPoints(id, [[100, 100], [130, 145]])");
+    const nmPoints = corners.map(([x, y]) => [Math.round(x * 1e6), Math.round(y * 1e6)]);
+    const width = typeof row.width === "number" ? Math.round(row.width * 1e6) : undefined;
+    const add = row.shape === "poly" ? { command: "board.add_polygon", args: { layer: row.layer, points: nmPoints, ...(width === undefined ? {} : { width }) } } : { command: "board.add_line", args: { layer: row.layer, start: nmPoints[0], end: nmPoints[1], ...(width === undefined ? {} : { width }) } };
+    const applied = apply([{ command: "item.delete", args: { ids: [row.id] } }, add]);
+    const added = addedId(applied);
+    if (added === undefined) throw bad("kelvin.shape.setPoints", "the new shape has no id in the reply", 'kelvin.find({kind: "shape"}) lists the shapes with their ids');
+    const fillsByDefault = row.shape === "poly" && !["Edge.Cuts", "F.Courtyard", "B.Courtyard"].includes(row.layer);
+    if (Boolean(row.filled) !== fillsByDefault) apply("item.set", { id: added, property: "Fill", value: row.filled ? "Solid" : "None" });
+    return { id: added, old_id: row.id, id_changed: true, layer: row.layer, shape: row.shape, width: row.width, filled: Boolean(row.filled) };
+  };
+  const measure = Object.freeze(Object.assign(
+    (a, b, options) => call("measure", { a, b, ...(options ?? {}) }),
+    {
+      neck: (net, options) => call("measure_neck", { net, ...(options ?? {}) }),
+      coverage: (options) => call("measure_coverage", options ?? {}),
+    },
+  ));
+
   const kelvin = Object.freeze({
     query,
     apply,
@@ -328,9 +450,11 @@
     properties,
     pads,
     drc,
+    measure,
     erc: report("erc"),
     board: Object.freeze({
       outline: () => call("outline"),
+      setOutline,
       zonesAt: (points) => call("zones_at", { points: (typeof points?.[0] === "number" ? [points] : [...(points ?? [])]).map(inNm) }),
       stitchPlan: (options) => call("stitch_plan", options ?? {}),
       pours: (net) => call("pours", { net }),
@@ -352,7 +476,11 @@
       render3d: (options) => call("export_render3d", options ?? {}),
       layers: (options) => call("export_layers", typeof options?.layers === "string" ? { ...options, layers: [options.layers] } : (options ?? {})),
     }),
+    fab: (options) => call("export_fab", { house: "kicad", ...(options ?? {}) }),
     blender: Object.freeze({ open: (options) => call("blender_open", options ?? {}) }),
+    shape: Object.freeze({
+      setPoints,
+    }),
     selection: () => call("selection"),
     plugins: () => call("plugins"),
     plugin: (id, params) => call("plugin", { id, params: params ?? null }),

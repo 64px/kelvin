@@ -36,7 +36,8 @@ fn near(value: Value) -> Value {
 fn a_footprint_placed_near_a_pad_is_clear_inside_the_board_and_the_same_as_one_placed_there() {
     let text = format!("{}{}", outline(30.0, 30.0), part("F.Cu", "F.Cu"));
     let mut engine = project_with_library_and(&text);
-    place(&mut engine, near(json!("U1.1"))).unwrap();
+    let applied = engine.apply_batch(&[call("board.place_footprint", near(json!("U1.1")))]).unwrap();
+    assert!(applied.output[0]["left"].is_null(), "only the part it is placed beside is in the way, so nothing is left undone: {}", applied.output[0]);
     let found = placed(&engine).clone();
     let connected = found.pads[0].pos - V2::new(15_000_000, 15_000_000);
     assert!(connected.euclidean_norm() < 3_000_000, "pad 1 is beside U1.1: {connected:?}");
@@ -54,6 +55,27 @@ fn a_footprint_placed_near_a_pad_is_clear_inside_the_board_and_the_same_as_one_p
     place(&mut there, args).unwrap();
     let places = |footprint: &Footprint| (footprint.pos, footprint.layer, footprint.pads.iter().map(|pad| pad.pos).collect::<Vec<_>>(), footprint.fields.iter().map(|field| field.text.base.pos).collect::<Vec<_>>());
     assert_eq!(places(placed(&there)), places(&found));
+}
+
+#[test]
+fn place_footprint_near_a_crowded_pin_says_where_it_went_and_why() {
+    let blocker = "(footprint \"C\" (layer \"F.Cu\") (uuid \"dddddddd-0000-4000-8000-000000000091\") (at 18 15) \
+        (property \"Reference\" \"C1\" (at 0 -4 0) (layer \"F.Fab\") (uuid \"dddddddd-0000-4000-8000-000000000092\") (effects (font (size 1 1) (thickness 0.15)))) \
+        (fp_rect (start -2 -2) (end 2 2) (stroke (width 0.05) (type solid)) (fill none) (layer \"F.CrtYd\") (uuid \"dddddddd-0000-4000-8000-000000000093\")) \
+        (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net \"GND\") (uuid \"dddddddd-0000-4000-8000-000000000094\")))";
+    let text = format!("{}{}{}", outline(30.0, 30.0), part("F.Cu", "F.Cu"), blocker);
+    let mut engine = project_with_library_and(&text);
+    let applied = engine.apply_batch(&[call("board.place_footprint", near(json!("U1.1")))]).unwrap();
+    let output = &applied.output[0];
+    assert_eq!(output["placed"], "R9", "{output}");
+    let left = &output["left"][0];
+    assert_eq!(left["what"], "free spot beside U1.1", "{output}");
+    let why = left["why"].as_str().unwrap();
+    assert!(why.contains("mm from beside U1.1") && why.contains("blocked by") && why.contains("C1"), "{output}");
+    assert_eq!(left["at"], output["at_mm"], "{output}");
+    let at = output["at_mm"].as_array().unwrap();
+    assert_eq!(placed(&engine).pos, V2::new((at[0].as_f64().unwrap() * 1e6) as i32, (at[1].as_f64().unwrap() * 1e6) as i32), "{output}");
+    assert!(left["fix"].as_str().unwrap().starts_with("pass at: ["), "{output}");
 }
 
 #[test]

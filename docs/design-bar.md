@@ -70,7 +70,7 @@ For each slice that touches `crates/app` or a render scene, the agent does these
 1. **Skills.** Load `design-engineering` first, then `product-design` for the interaction decision, and `emil-design-eng` for motion and detail.
 2. **The user's task, before the code.** Write in a few lines in the progress file of the scope: who does this task, how often, and what the shortest path is. KiCad's dialog layout is the list of functions. It is not the model of the interface.
 3. **The build.** Meet all of sections 1 to 4. Design every state that the user can reach (empty, loading, error, disabled, selected, edited, long text, many rows). Make the flow complete with the keyboard.
-4. **The look.** Write `--snap` PNG files for each state that the slice touches, open them, list the faults against this file, and correct them.
+4. **The look.** Write `--snap` PNG files for each state that the slice touches, open them, list the faults against this file, and correct them. Grade each snapshot with `docs/screen-grades.md`; the gate is `cargo xtask scenes`.
 5. **The audit.** Run `design-slop` in audit mode on the snapshots before the report. The report lists the snapshot files and the faults that were corrected.
 
 At the merge the orchestrator judges the snapshots of each interface slice against this file. It sends a slice back when the slice is a copy of KiCad's dialog with no thought about the user's task, or when it shows a hard fail of section 3.
@@ -97,3 +97,126 @@ Kelvin gets a cinematic intro for the first run after the editor is complete; th
 - **Respect for the user.** Any key or click skips it with a short fade. It plays one time. The first screen appears alone if the film cannot start in 1.6 seconds or if reduced motion is on.
 - **No sound.** The reference film is silent. If the Kelvin film gets sound, load `real-sound` and `earshot`.
 - **The owner's method for quality.** A fresh critic compares each piece blind against the first-run flows of the best products (Arc and Raycast for the reference), and the work repeats until it wins.
+
+## 8. The measured bar (owner-approved 2026-12-09)
+
+Sections 1 to 7 say how Kelvin should feel and what fails review. This section gives the numbers. A package and a reviewer ask "does it meet row N of section 8", not "does it feel right". The owner: "that level of quality though, should be throughout the whole app, not just in a few places."
+
+The approved design is the three pictures [window-checks.png](design-bar/window-checks.png), [window-autoroute.png](design-bar/window-autoroute.png) and [window-focus.png](design-bar/window-focus.png). Their source is [window-mock.tpl.html](design-bar/window-mock.tpl.html), whose CSS holds the exact values (the `%%…%%` fields are filled in by the template's builder). Sizes are in points. A name in code font is the token in `crates/app/src/theme`; a row whose token does not exist yet is added by the first package that uses it, under the name in the delta table.
+
+### 8.1 Colour (porcelain; the dark values are U5's)
+
+| Role | Value | `Colors` field |
+| --- | --- | --- |
+| Ground | `#f7f6f3` | `ground` |
+| Panel | `oklch(0.985 0.003 85)` | `panel` |
+| Raised | `oklch(0.995 0.002 85)` | `raised` |
+| Overlay | `#fff` | `overlay` |
+| Well | `oklch(0.948 0.006 85)` | `well` |
+| Ink | `oklch(0.215 0.006 85)` | `ink` |
+| Muted | `oklch(0.52 0.008 85)` | `ink_muted` |
+| Faint | muted at 0.55 | |
+| Edge | ink at 0.11 | `edge` |
+| Rule | ink at 0.075 | `rule` |
+| Hover | ink at 0.04 | `hover` |
+| Active | ink at 0.07 | `active` |
+| Pressed | ink at 0.09 | `pressed` |
+| Accent | `oklch(0.62 0.135 48)` | `accent` |
+| Error | `oklch(0.55 0.19 25)` | `error` |
+| Warning | `oklch(0.62 0.13 70)` | `warning` |
+| Warning text | `oklch(0.45 0.1 70)` | |
+| Layer data: top, bottom | `#cb5343`, `#427cdb` | layer palette |
+
+### 8.2 Layout
+
+1. Left dock 244, right dock (inspector) 272, top bar 52, bottom dock 248, status rail 26 (`space::STATUS_H`).
+2. Docks run the full height with a 1 px hairline (`rule`) and no shadow. The window radius is 12.
+
+### 8.3 Rows and lists
+
+1. A row is 28 high (`space::ROW_H`), radius 6 (`radius::ROW`), 8 inset left and right (`space::ROW_PAD`), 10 gap. The list container has 8 side padding.
+2. A selected row is the `active` fill with the name at weight 500.
+3. One hover highlight (`hover` fill, radius 6) glides from row to row in 80 ms (`chrome::glide`).
+4. A list group header is 26 high, 12 pt, muted, with a count in tabular figures.
+
+### 8.4 Controls
+
+| Control | Value |
+| --- | --- |
+| Icon button | 28 by 28 (`space::ICON_BUTTON`), radius 7 (`radius::BUTTON`) |
+| Button | 26 high, radius 7, 12 pt at weight 500, inset 1 px edge, `raised` fill |
+| Primary button | ink fill, near-white text, no inset; 32 high in a form |
+| Segmented control | 28 high, 2 padding, radius 9; buttons 24 high, radius 7, padding 0 12, weight 500; a sliding thumb (`overlay` fill, 0.5 edge and a 1 px 2 px shadow) |
+| Small segmented control | 26 and 22 high, radius 6 |
+| Search field | 28 high, radius 8, `hover` fill with a 1 px `rule` inset |
+| Key cap | 18 high, minimum width 18, radius 4, 11 pt at weight 500 |
+| Switch | 26 by 16, radius 8 |
+
+### 8.5 Fields and inspector
+
+1. Header: padding 14 16 10, a 28 by 28 icon tile (`active` fill, radius 7), name at weight 600, one 12/16 muted line.
+2. Sections: padding 8 16 10 with a rule above; section title 12 pt at weight 500, muted.
+3. Label and value rows: a grid of a 76 label column and the value, 8 gap, minimum height 28. The label is 12 pt muted.
+4. A field is 24 high, radius 6, `hover` fill, no border, padding 0 8, trailing unit or chevron in 12 pt muted. Two fields in a row have a 6 gap.
+5. A warning line is 12/16 in the warning text colour with a 7 pt diamond.
+6. A list of pads in the inspector has 26 pt rows.
+
+### 8.6 Docks and headers
+
+1. The dock header is 40 high, padding 0 8 0 16, with a rule below.
+2. Tabs are 18 apart. The selected one is ink at weight 600, the others muted.
+3. Counts and filters are small buttons 24 high, radius 6, 12 pt.
+4. One primary action per view, at the right end.
+
+### 8.7 Type
+
+1. Body 13/20 at weight 400 (`text::BODY`), secondary 12/16 (`text::LABEL`), key caps and badges 11 (`text::MICRO`).
+2. A heading inside a panel is 13 at weight 600 (`text::BODY_STRONG`). A panel has three sizes: 13, 12, 11.
+3. Inter with its alternate digits (`cv11`, `ss03`). IBM Plex Mono at 12 only for coordinates (`text::MONO`).
+4. Every number that changes has tabular figures (`text::FIGURE`).
+5. Kelvin's own words are in sentence case; KiCad's own names keep KiCad's capitals (the glossary).
+
+### 8.8 Elevation and colour use
+
+1. Docked panels, bars and dialog bodies have a hairline and no shadow.
+2. A shadow only on what floats: the tool strip (`overlay` fill, 36 high, radius 10, 0.5 edge, 1 px 2 px and 6 px 16 px at 16 percent), menus, popovers, tooltips (ink fill, 26 high, radius 6, 12 pt). Dialogs float and take the dialog shadow.
+3. Colour appears only on data: layers, severity marks (error dot, warning diamond, ignored ring, 7 pt), net and layer swatches. Chrome (panels, buttons, selection, tabs, focus) is ink and its washes.
+4. One filled near-black action per view.
+
+### 8.9 Motion (frequency decides)
+
+1. A panel opened or closed with the pointer moves together with the board refit in about 240 ms on the drawer curve (0.32, 0.72, 0, 1). The same action from the keyboard is instant.
+2. Layer and tool switches are instant.
+3. The list highlight glides in 80 ms; segmented thumbs slide in 160 ms.
+4. Every pressable thing scales to 0.97.
+5. The first tooltip waits 450 ms and its neighbours show at once.
+6. A jump to a violation lands with one short ring (260 ms, no loop).
+7. Reduced motion keeps opacity changes and drops movement.
+
+### 8.10 Where the app differs from the bar
+
+| Bar value | Before | Change | Closed by |
+| --- | --- | --- | --- |
+| Row radius 6 | `radius::ROW` 8 (= `PANEL - INSET`) | `ROW` = 6; `INSET` stays | U0f |
+| Status rail 26 | `STATUS_H` 28 | `STATUS_H` 26 | U0f |
+| Icon button 28, radius 7 | no token, radius 6 below 36 | `space::ICON_BUTTON` 28, `radius::BUTTON` 7 | U0f |
+| Field radius 6, segmented 9 and 7 | one `CONTROL` radius 10 | `radius::FIELD` 6, `SEG` 9, `SEG_THUMB` 7; `CONTROL` stays for the cards that use it | the first user: U1a, U2b, U2h |
+| Dock header 40 | `DIALOG_HEADER_H` 48 | `space::HEADER_H` 40 | W3A; dialogs move to it in U1a |
+| Control heights 24, 26, 28, 32 | `space::CONTROL` 36 for rows and buttons | `space::FIELD_H` 24, `BUTTON_H` 26, `PRIMARY_H` 32; `CONTROL` stays for the tool strip height (36) | U1a |
+| Inspector label column 76 | `NAME_WIDTH` 144 | `space::KV_LABEL_W` 76 | U1a |
+| Dialog and inspector rows use the same parts | hand-built for each dialog | `shell/parts.rs` (field row, header bar) | U1a |
+| Selected, hover and pressed tell apart | washes of 0.04, 0.07, 0.09 | the values stay (they are the approved ones); weight and structure make them read | U2b |
+| Panel motion 240 ms drawer curve, 450 ms tooltip delay, one ring | springs `FAST`, `MODERATE`, `SLOW`; `TIP_ENTER` 0.08; `breathe` loop | new motion tokens | U2j |
+| Dark theme | primary is the pale blue accent | a token pair | U5 |
+
+### 8.11 The three shared parts
+
+Dialogs, popovers and menus are built from these (U1a, U2h):
+
+1. The **dock panel** (`chrome::panel`, built by W3A): `substrate` fill, no shadow, no radius, a 0.5 rule on the canvas side.
+2. The **label and field rows** of the inspector. U1a moves them into `shell/parts.rs` as `field_row(label, control)` and `section(title, rows)`.
+3. The **list row with one gliding hover** (`chrome::glide`, plus U2b's row state).
+
+### 8.12 Judging
+
+The orchestrator judges the three approved pictures, the scenes `default`, `checks-drc`, `checks-detail`, `selection` and `route-autoroute-running`, and for each package the list in its own Proof. A screen is grade A when the picture shows every row of this section that a picture can show and has no finding (`docs/screen-grades.md`).

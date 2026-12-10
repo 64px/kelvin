@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 use kelvin_engine::settings::settings_manager::{Platform, calculate_user_settings_path};
 
@@ -35,44 +35,53 @@ pub struct Plugin {
     pub stamp: Stamp,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, PartialOrd, Ord)]
+const STAMPED_FILES: usize = 4_096;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Stamp {
-    newest: Option<SystemTime>,
-    bytes: u64,
-    files: u32,
+    files: u64,
+    truncated: bool,
 }
 
 impl Stamp {
     pub fn of(dir: &Path) -> Stamp {
-        let mut stamp = Stamp::default();
-        stamp.add(dir, 0);
-        stamp
+        let mut found = Vec::new();
+        let truncated = !list(dir, "", &mut found);
+        let mut hasher = DefaultHasher::new();
+        found.hash(&mut hasher);
+        Stamp { files: hasher.finish(), truncated }
     }
+}
 
-    fn add(&mut self, dir: &Path, depth: u32) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
-        for entry in entries.flatten() {
-            let name = entry.file_name();
-            let Ok(data) = entry.metadata() else { continue };
-            if data.is_dir() {
-                let skipped = name.to_str().is_some_and(|name| name.starts_with('.') || name == "__pycache__" || name == "node_modules");
-                if depth < 3 && !skipped {
-                    self.add(&entry.path(), depth + 1);
-                }
-                continue;
+fn list(dir: &Path, prefix: &str, found: &mut Vec<(String, Option<std::time::SystemTime>, u64)>) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else { return true };
+    let mut entries: Vec<_> = entries.flatten().collect();
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if matches!(name.as_str(), ".git" | "__pycache__" | ".DS_Store") {
+            continue;
+        }
+        let Ok(data) = entry.metadata() else { continue };
+        let relative = format!("{prefix}{name}");
+        if data.is_dir() {
+            if !list(&entry.path(), &format!("{relative}/"), found) {
+                return false;
             }
-            self.newest = self.newest.max(data.modified().ok());
-            self.bytes = self.bytes.wrapping_add(data.len());
-            self.files += 1;
+        } else if found.len() == STAMPED_FILES {
+            return false;
+        } else {
+            found.push((relative, data.modified().ok(), data.len()));
         }
     }
+    true
 }
 
 impl Plugin {
     pub fn load(dir: &Path, scope: Scope) -> Result<Plugin, Failure> {
         let stamp = Stamp::of(dir);
         let read = |name: &str| {
-            std::fs::read_to_string(dir.join(name)).map_err(|error| Failure::new("cannot read the plugin", dir.join(name).display().to_string(), error.to_string(), ""))
+            std::fs::read_to_string(dir.join(name)).map_err(|error| Failure::new("cannot read the plugin", dir.join(name).display().to_string(), error.to_string(), "the plugin folder holds kelvin-plugin.toml beside its script; check the folder"))
         };
         let manifest = Manifest::parse(&read(FILE_NAME)?)?;
         let resolved = |path: &Path| std::fs::canonicalize(path).ok();
@@ -197,6 +206,9 @@ impl Registry {
         let mut chosen: BTreeMap<&str, &Plugin> = self.builtin.iter().map(|plugin| (plugin.manifest.id.as_str(), plugin)).collect();
         for found in self.found.values() {
             let Ok(plugin) = &found.plugin else { continue };
+            if self.collides(found.scope, &plugin.manifest.id) {
+                continue;
+            }
             let slot = chosen.entry(plugin.manifest.id.as_str()).or_insert(plugin);
             if found.scope == Scope::Project || slot.scope == Scope::BuiltIn {
                 *slot = plugin;
@@ -205,10 +217,24 @@ impl Registry {
         chosen.into_values().collect()
     }
 
+    fn collides(&self, scope: Scope, id: &str) -> bool {
+        scope == Scope::Project && self.builtin.iter().any(|plugin| plugin.manifest.id == id)
+    }
+
     pub fn broken(&self) -> Vec<Broken> {
         self.found
             .iter()
-            .filter_map(|(dir, found)| found.plugin.as_ref().err().map(|failure| Broken { id: id_of(dir, &found.plugin), dir: dir.clone(), failure: failure.clone() }))
+            .filter_map(|(dir, found)| {
+                let (id, failure) = match &found.plugin {
+                    Err(failure) => (id_of(dir, &found.plugin), failure.clone()),
+                    Ok(plugin) if self.collides(found.scope, &plugin.manifest.id) => (
+                        format!("{} (project)", plugin.manifest.id),
+                        Failure::new("id collides with a built-in plugin", dir.display().to_string(), format!("Kelvin ships a plugin with the id {}", plugin.manifest.id), "rename id in kelvin-plugin.toml"),
+                    ),
+                    Ok(_) => return None,
+                };
+                Some(Broken { id, dir: dir.clone(), failure })
+            })
             .collect()
     }
 

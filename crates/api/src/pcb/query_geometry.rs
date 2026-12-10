@@ -48,7 +48,7 @@ fn unpacked_pad(board: &Board, arguments: &Arguments) -> Result<Pad, ApiResponse
     let message = bt::Pad::decode(bytes.as_slice()).map_err(|error| bad_request(format!("the pad data is not a pad: {error}")))?;
     let position = footprint_of(board, arguments).map_or(V2::default(), |footprint| footprint.pos);
     let mut names = net_names(board);
-    Ok(unpack_pad(&message, Pad::new(position, board.copper_layer_count), &mut Nets(&mut names)))
+    Ok(unpack_pad(&message, Pad::new(position, board.copper_layer_count), &mut Nets(&mut names))?)
 }
 
 fn unpacked_footprint(board: &Board, arguments: &Arguments) -> Result<Footprint, ApiResponseStatus> {
@@ -77,7 +77,7 @@ fn unpacked_footprint_from(board: &Board, text: &str) -> Result<Footprint, ApiRe
     let bytes = hex_bytes(text).ok_or_else(|| bad_request("the footprint data is not hexadecimal"))?;
     let message = bt::FootprintInstance::decode(bytes.as_slice()).map_err(|error| bad_request(format!("the footprint data is not a footprint: {error}")))?;
     let mut names = net_names(board);
-    unpack_footprint(&message, board.copper_layer_count, &mut Nets(&mut names)).ok_or_else(|| bad_request("the footprint data cannot be read"))
+    unpack_footprint(&message, board.copper_layer_count, &mut Nets(&mut names))?.ok_or_else(|| bad_request("the footprint data cannot be read"))
 }
 
 fn pad_answer(board: &Board, name: &str, arguments: &Arguments) -> Result<Value, ApiResponseStatus> {
@@ -132,10 +132,10 @@ fn unpacked_track(board: &Board, arguments: &Arguments) -> Result<BoardTrack, Ap
     Ok(match arguments.text("kind") {
         "via" => {
             let message = bt::Via::decode(bytes.as_slice()).map_err(unreadable)?;
-            BoardTrack::Via(unpack_via(&message, Via::new(), &mut nets).ok_or_else(|| bad_request("the via data cannot be read"))?)
+            BoardTrack::Via(unpack_via(&message, Via::new(), &mut nets)?.ok_or_else(|| bad_request("the via data cannot be read"))?)
         }
-        "arc" => BoardTrack::Track(unpack_arc(&bt::Arc::decode(bytes.as_slice()).map_err(unreadable)?, &mut nets)),
-        _ => BoardTrack::Track(unpack_track(&bt::Track::decode(bytes.as_slice()).map_err(unreadable)?, &mut nets)),
+        "arc" => BoardTrack::Track(unpack_arc(&bt::Arc::decode(bytes.as_slice()).map_err(unreadable)?, &mut nets)?),
+        _ => BoardTrack::Track(unpack_track(&bt::Track::decode(bytes.as_slice()).map_err(unreadable)?, &mut nets)?),
     })
 }
 
@@ -264,7 +264,7 @@ fn shape_bounding_box(board: &Board, arguments: &Arguments) -> Result<Value, Api
     let bytes = hex_bytes(&arguments.text("data")).ok_or_else(|| bad_request("the shape data is not hexadecimal"))?;
     let message = bt::BoardGraphicShape::decode(bytes.as_slice()).map_err(|error| bad_request(format!("the shape data is not a shape: {error}")))?;
     let mut names = net_names(board);
-    let mut shape = unpack_board_shape(&message, &mut Nets(&mut names));
+    let mut shape = unpack_board_shape(&message, &mut Nets(&mut names))?;
     if let Some(center) = arguments.value("arc_center").and_then(Value::as_array) {
         if let (Some(x), Some(y)) = (center.first().and_then(Value::as_i64), center.get(1).and_then(Value::as_i64)) {
             adopt_arc_center(&mut shape.base, V2::new(x as i32, y as i32));

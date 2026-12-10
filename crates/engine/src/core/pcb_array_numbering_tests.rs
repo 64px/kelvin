@@ -77,7 +77,7 @@ fn circular_options(n_pts: i32, angle: f64, rotate_items: bool) -> ArrayOptions 
 fn check_transforms(options: &ArrayOptions, position: V2, expected: &[((f64, f64), f64)]) {
     assert_eq!(options.array_size() as usize, expected.len());
     for (index, ((x, y), rotation)) in expected.iter().enumerate() {
-        let (offset, angle) = options.transform(index as i32, position);
+        let (offset, angle) = options.transform(index as i32, position).unwrap();
         assert!(
             (offset.x - mm(*x)).abs() <= 1 && (offset.y - mm(*y)).abs() <= 1 && (angle.0 - rotation).abs() <= 0.001,
             "index {index}: got ({}, {}) at {} degrees, expected ({}, {}) at {rotation} degrees",

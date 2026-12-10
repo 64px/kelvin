@@ -37,6 +37,7 @@ pub fn begin(s: &mut State, args: Value) {
     let Ok(imported) = engine.import_graphics_preview(&args) else { return };
     let mut d = Draw::new(Kind::ImportGraphics);
     d.import = Some((args, imported));
+    super::end_active(s);
     s.tools.active = Some(Active::Draw(d));
 }
 
@@ -158,6 +159,13 @@ pub fn scene(s: &mut State, state: &str) {
     if let Some(Active::Draw(d)) = &mut s.tools.active {
         d.cursor = Some((at, None));
         d.end = at;
+    }
+    if state == "started" {
+        s.probe_to(
+            V2::new((centre[0] - 35.0e6) as i32, (centre[1] - 25.0e6) as i32),
+            V2::new((centre[0] + 45.0e6) as i32, (centre[1] + 35.0e6) as i32),
+            false,
+        );
     }
     if state == "commit" {
         place(s);

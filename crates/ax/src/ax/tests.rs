@@ -6,7 +6,61 @@ use kelvin_engine::core::Engine;
 use serde_json::{Map, Value, json};
 
 use super::shell::{COMMANDS, parse_flags};
-use super::{Format, Out, Syntax, Views, call};
+use super::{Format, Out, Syntax, Views, briefly, call};
+
+#[cfg(unix)]
+#[test]
+fn a_bad_flag_prints_on_stderr_and_exits_two() {
+    if std::env::var_os("KELVIN_AX18_CHILD").is_some() {
+        std::process::exit(super::shell::run(&["check".to_owned(), "--nope".to_owned()]));
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["a_bad_flag_prints_on_stderr_and_exits_two", "--nocapture", "--test-threads=1"])
+        .env("KELVIN_AX18_CHILD", "1")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stderr.contains("unknown flag --nope"), "{stderr}");
+    assert!(!stdout.contains("unknown flag"), "{stdout}");
+}
+
+#[test]
+fn check_with_fail_on_error_exits_one_on_a_board_with_errors() {
+    let dir = scratch("fail-on");
+    let board = dir.join("crossing.kicad_pcb");
+    std::fs::write(
+        &board,
+        r#"(kicad_pcb
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(general (thickness 1.6))
+	(paper "A4")
+	(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+	(net 0 "")
+	(net 1 "VCC")
+	(net 2 "GND")
+	(segment (start 100 100) (end 140 130) (width 0.25) (layer "F.Cu") (net 1) (uuid "aaaaaaaa-0000-4000-8000-0000000000b1"))
+	(segment (start 100 130) (end 140 100) (width 0.25) (layer "F.Cu") (net 2) (uuid "aaaaaaaa-0000-4000-8000-0000000000b2"))
+)
+"#,
+    )
+    .unwrap();
+    let path = board.to_string_lossy().into_owned();
+    assert_eq!(super::shell::run(&["check".to_owned(), "--project".to_owned(), path.clone()]), 0);
+    assert_eq!(super::shell::run(&["check".to_owned(), "--project".to_owned(), path, "--fail-on".to_owned(), "error".to_owned()]), 1);
+}
+
+#[test]
+fn undo_of_a_hundred_item_change_says_ninety_two_more() {
+    let listed: Vec<Value> = (0..20).map(|n| json!({ "change": "added", "item": format!("R{n}"), "kind": "footprint" })).collect();
+    let reply = json!({ "added": 100, "changed": 0, "removed": 0, "items": listed });
+    let shortened = briefly(&reply);
+    assert_eq!(shortened["items"].as_array().unwrap().len(), 8);
+    assert_eq!(shortened["items_more"], json!(92));
+}
 
 pub(crate) fn scratch(name: &str) -> PathBuf {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -16,7 +70,7 @@ pub(crate) fn scratch(name: &str) -> PathBuf {
     folder
 }
 
-fn copied(project: &str, test: &str, board: impl Fn(String) -> String) -> PathBuf {
+pub(crate) fn copied(project: &str, test: &str, board: impl Fn(String) -> String) -> PathBuf {
     let source = PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set")).join("kicad/demos").join(project);
     let dir = scratch(&format!("ax-{test}"));
     for entry in std::fs::read_dir(&source).unwrap().flatten().filter(|entry| entry.path().is_file()) {
@@ -96,7 +150,7 @@ impl Crawl {
         let hint = Hint { tool: leak(tool), why: "", args: args.as_object().expect("hint arguments are a map").iter().map(|(name, value)| (leak(name), value.clone())).collect() };
         let text = Out { format: Format::Toon, syntax: self.syntax }.call(&hint);
         let read = match self.syntax {
-            Syntax::Mcp => mcp_call(&text)?,
+            Syntax::Mcp | Syntax::Do => mcp_call(&text)?,
             Syntax::Shell => shell_call(&text)?,
         };
         if read.0 != tool || !same(&read.1, args) {
@@ -107,7 +161,7 @@ impl Crawl {
 }
 
 fn internal(tool: &str, args: &Value) -> Result<(String, Value), String> {
-    if tool != "execute" {
+    if tool != "execute" && !(tool == "do" && args.get("code").is_some()) {
         return Ok((tool.to_owned(), args.clone()));
     }
     let code = args["code"].as_str().ok_or("an execute hint holds code")?;
@@ -288,7 +342,7 @@ fn shell_call(text: &str) -> Result<(String, Value), String> {
 fn reads_back(syntax: Syntax, hint: Hint) -> (String, Value) {
     let text = Out { format: Format::Toon, syntax }.call(&hint);
     match syntax {
-        Syntax::Mcp => mcp_call(&text),
+        Syntax::Mcp | Syntax::Do => mcp_call(&text),
         Syntax::Shell => shell_call(&text),
     }
     .unwrap()
@@ -300,7 +354,7 @@ fn printed_calls_read_back_as_the_same_call() {
     for name in tricky {
         let hint = Hint::new("find", "").arg("near", name).arg("radius", 0.5).arg("fields", json!(["net", "id"])).arg("box", json!([1.5, -2, 3e-3, 4]));
         let args = json!({ "near": name, "radius": 0.5, "fields": ["net", "id"], "box": [1.5, -2, 3e-3, 4] });
-        for syntax in [Syntax::Mcp, Syntax::Shell] {
+        for syntax in [Syntax::Mcp, Syntax::Do, Syntax::Shell] {
             let (tool, read) = reads_back(syntax, hint.clone());
             let (tool, read) = internal(&tool, &read).unwrap();
             assert!(tool == "find" && same(&read, &args), "{syntax:?} {name}: {read}");
@@ -310,6 +364,51 @@ fn printed_calls_read_back_as_the_same_call() {
     assert_eq!((tool.as_str(), read), ("edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": ["U1"], "dx": 1 } }] })));
     let (tool, read) = reads_back(Syntax::Mcp, Hint::new("query", "").arg("name", "item.properties").arg("args", json!({ "id": "it's", "Sim.Device": "a\\b" })));
     assert_eq!(internal(&tool, &read).unwrap(), ("query".to_owned(), json!({ "name": "item.properties", "args": { "id": "it's", "Sim.Device": "a\\b" } })));
+}
+
+#[test]
+fn every_hint_of_the_default_surface_names_a_tool_of_the_default_surface() {
+    let project = copied("pic_programmer", "do-hints", |board| board);
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    let moved = json!([{ "command": "item.move", "args": { "ids": ["U1"], "dx": 1_000_000 } }]);
+    let missing_pin = json!([{ "command": "item.move", "args": { "ids": ["sch:U1.99"], "dx": 1_000_000 } }]);
+    let seeds = [
+        ("summary", json!({})),
+        ("summary", json!({ "of": "NOPE" })),
+        ("find", json!({ "kind": "net" })),
+        ("find", json!({ "near": "U1" })),
+        ("find", json!({ "kind": "zone", "ref": "U1" })),
+        ("check", json!({ "per_rule": 1 })),
+        ("check", json!({ "parts": ["U1"] })),
+        ("check", json!({ "erc": true, "per_rule": 1 })),
+        ("edit", json!({ "calls": missing_pin })),
+        ("edit", json!({ "preview": true, "calls": moved })),
+        ("edit", json!({ "calls": moved })),
+        ("undo", json!({})),
+        ("render", json!({ "violation": 999 })),
+        ("query", json!({ "name": "nope" })),
+    ];
+    let mut hints: Vec<(String, Value)> = Vec::new();
+    for (tool, mut args) in seeds {
+        args["format"] = json!("json");
+        let text = match call(Some(&mut engine), &mut views, &docs, tool, args, Syntax::Do) {
+            Ok(reply) => reply.text,
+            Err(error) => error,
+        };
+        let reply: Value = serde_json::from_str(&text).unwrap();
+        hints.extend(reply["next"].as_array().into_iter().flatten().map(|hint| (hint["tool"].as_str().unwrap().to_owned(), hint["args"].clone())));
+    }
+    let strays: Vec<&(String, Value)> = hints.iter().filter(|(tool, _)| !["open", "do", "render", "search"].contains(&tool.as_str())).collect();
+    assert!(strays.is_empty(), "{strays:?}");
+    let codes: std::collections::BTreeSet<&str> = hints.iter().filter(|(tool, _)| tool == "do").filter_map(|(_, args)| args["code"].as_str()).collect();
+    for start in ["return kelvin.find(", "return kelvin.drc.local(", "return kelvin.summary("] {
+        assert!(codes.iter().any(|code| code.starts_with(start)), "no hint starts with {start}: {codes:?}");
+    }
+    for code in codes {
+        let ran = kelvin_plugins::run(&mut engine, kelvin_plugins::Script::agent(code), kelvin_plugins::Mode::Preview);
+        assert!(ran.result.is_ok(), "{code}: {:?}", ran.result.err().map(|failure| failure.to_string()));
+    }
 }
 
 #[test]
@@ -493,6 +592,127 @@ fn a_render_box_refuses_nanometres_and_takes_lengths_with_their_unit() {
     assert!(corners[0] <= 86.0 && corners[2] >= 89.0 && corners[2] < 100.0 && corners[1] <= 117.0 && corners[3] < 130.0, "{picture}");
 }
 
+fn decode_rgba(png: &[u8]) -> ((u32, u32), Vec<u8>) {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(png));
+    decoder.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
+    let mut reader = decoder.read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut pixels).unwrap();
+    pixels.truncate(info.buffer_size());
+    assert_eq!(info.color_type, png::ColorType::Rgba);
+    ((info.width, info.height), pixels)
+}
+
+#[test]
+fn a_saved_picture_is_a_png_inside_the_project_and_has_the_marks() {
+    let project = copied("pic_programmer", "render-save", |board| board);
+    let dir = project.parent().unwrap().to_path_buf();
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    let reply = call(
+        Some(&mut engine),
+        &mut views,
+        &docs,
+        "render",
+        json!({ "box": [86, 117, 89, 120], "marks": [{ "at": [87.5, 118.5], "label": "gap 0.068" }, { "from": [86.5, 119.5], "to": [88.5, 119.5], "label": "span", "color": "cyan" }], "save": "review/f1.png", "save_size": 1200, "show": false, "format": "json" }),
+        Syntax::Mcp,
+    )
+    .unwrap();
+    assert!(reply.images.is_empty(), "show false returns no image");
+    let picture: Value = serde_json::from_str(&reply.text).unwrap();
+    let saved = &picture["saved"];
+    assert_eq!(saved["path"], json!("review/f1.png"), "{picture}");
+    let (width, height) = (saved["px"][0].as_u64().unwrap(), saved["px"][1].as_u64().unwrap());
+    assert_eq!(width.max(height), 1200, "{picture}");
+    let bytes = std::fs::read(dir.join("review/f1.png")).unwrap();
+    assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"), "the saved file is a PNG");
+    assert_eq!(saved["bytes"].as_u64().unwrap(), bytes.len() as u64, "{picture}");
+    let ((dw, dh), pixels) = decode_rgba(&bytes);
+    assert_eq!((u64::from(dw), u64::from(dh)), (width, height), "{picture}");
+    let corners: Vec<f64> = picture["box_mm"].as_array().unwrap().iter().map(|mm| mm.as_f64().unwrap()).collect();
+    let px = (((87.5 - corners[0]) / (corners[2] - corners[0])) * (dw as f64 - 1.0)).round() as i64;
+    let py = (((118.5 - corners[1]) / (corners[3] - corners[1])) * (dh as f64 - 1.0)).round() as i64;
+    let mut red = false;
+    for y in (py - 24).max(0)..=(py + 24).min(dh as i64 - 1) {
+        for x in (px - 24).max(0)..=(px + 24).min(dw as i64 - 1) {
+            let at = ((y as u32 * dw + x as u32) * 4) as usize;
+            let (r, g, b) = (pixels[at], pixels[at + 1], pixels[at + 2]);
+            if r > 180 && i32::from(r) > i32::from(g) + 80 && i32::from(r) > i32::from(b) + 80 {
+                red = true;
+            }
+        }
+    }
+    assert!(red, "the red ring is within 24 px of the pixel the mark millimetres convert to, at ({px}, {py})");
+}
+
+#[test]
+fn marks_on_a_schematic_sheet_are_saved_with_the_picture() {
+    let project = copied("pic_programmer", "render-schematic-marks", |board| board);
+    let dir = project.parent().unwrap().to_path_buf();
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    let reply = call(
+        Some(&mut engine),
+        &mut views,
+        &docs,
+        "render",
+        json!({ "view": "schematic", "box": [90, 100, 120, 130], "marks": [{ "at": [100, 110], "label": "here" }, { "box": [95, 105, 115, 125], "label": "zone", "color": "green" }], "save": "review/sch.png", "show": false, "format": "json" }),
+        Syntax::Mcp,
+    )
+    .unwrap();
+    let picture: Value = serde_json::from_str(&reply.text).unwrap();
+    assert_eq!(picture["saved"]["path"], json!("review/sch.png"), "{picture}");
+    let bytes = std::fs::read(dir.join("review/sch.png")).unwrap();
+    assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"), "the saved schematic is a PNG");
+}
+
+#[test]
+fn a_save_outside_the_project_is_refused() {
+    let project = copied("pic_programmer", "render-escape", |board| board);
+    let dir = project.parent().unwrap().to_path_buf();
+    std::fs::create_dir_all(dir.join("review")).unwrap();
+    std::fs::write(dir.join("review/bad.png"), b"not a picture").unwrap();
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    for (save, want) in [("../escape.png", "pictures are saved inside the project folder"), ("/tmp/escape.png", "pictures are saved inside the project folder"), ("notes.txt", ".png"), ("review/bad.png", "not a PNG"), (".git/hooks/x.png", "version control")] {
+        let refused = call(Some(&mut engine), &mut views, &docs, "render", json!({ "save": save, "format": "json" }), Syntax::Mcp).unwrap_err();
+        assert!(refused.contains(want), "{save}: {refused}");
+    }
+    assert!(!dir.join("../escape.png").exists() && !PathBuf::from("/tmp/escape.png").exists());
+}
+
+#[test]
+fn a_mark_outside_the_frame_is_listed_not_dropped() {
+    let project = copied("pic_programmer", "render-outside", |board| board);
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    let reply = call(
+        Some(&mut engine),
+        &mut views,
+        &docs,
+        "render",
+        json!({ "box": [86, 117, 89, 120], "size": 200, "marks": [{ "at": [87.5, 118.5], "label": "inside" }, { "at": [200, 200], "label": "far away" }], "format": "json" }),
+        Syntax::Mcp,
+    )
+    .unwrap();
+    let picture: Value = serde_json::from_str(&reply.text).unwrap();
+    let drawn: Vec<&str> = picture["drawn"].as_array().map_or_else(Vec::new, |items| items.iter().filter_map(Value::as_str).collect());
+    assert!(drawn.contains(&"outside the frame: far away"), "{picture}");
+    assert!(!drawn.iter().any(|line| line.contains("inside")), "{picture}");
+}
+
+#[test]
+fn a_render_of_a_board_with_broken_rules_says_that_drc_did_not_run() {
+    let project = copied("pic_programmer", "render-broken-rules", |board| board);
+    std::fs::write(project.with_extension("kicad_dru"), "(version 1)(rule \"x\" (constraint clearance (min 0.2mm)) (condition \"A.NetClass == 'HV'\"").unwrap();
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    let reply = call(Some(&mut engine), &mut views, &docs, "render", json!({ "annotate": ["drc"], "format": "json" }), Syntax::Mcp).unwrap();
+    let picture: Value = serde_json::from_str(&reply.text).unwrap();
+    let drawn = picture["drawn"].to_string();
+    assert!(drawn.contains("drc: not checked, DRC incomplete"), "{picture}");
+}
+
 #[test]
 fn the_queries_of_the_recorded_runs_find_the_one_call_job_in_the_first_hits() {
     let docs = crate::codemode::docs();
@@ -547,7 +767,7 @@ fn an_agent_save_names_the_half_loaded_sheet_and_leaves_its_file() {
     assert_eq!(std::fs::read(dir.join("sub.kicad_sch")).unwrap(), before);
 
     state.0.mark_unsaved(kelvin_engine::core::DocId::Screen(0));
-    let done = crate::do_tool::run(&mut state, half_loaded_call, json!({ "save": true, "verify": "none" })).unwrap();
+    let done = crate::do_tool::run(&mut state, &mut crate::do_keys::Keys::default(), half_loaded_call, json!({ "save": true, "verify": "none" })).unwrap();
     assert!(done.text.contains("not_written") && done.text.contains("sub.kicad_sch"), "{}", done.text);
     assert_eq!(std::fs::read(dir.join("sub.kicad_sch")).unwrap(), before);
     let _ = std::fs::remove_dir_all(&dir);

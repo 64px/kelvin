@@ -23,6 +23,13 @@ use crate::theme::text as ty;
 use super::grid::{self, Anchor};
 use super::{Active, screen, world};
 
+mod scenes;
+pub use scenes::{scene_unfold, scene_next_unit, scene_drag, scene_drag_collision, scene_sheet_import_staged, scene_image_staged, scene_label_staged, scene_class_label_form, scene_sheet_pin_template, scene_sheet_from_file, scene_sheet_form, scene_sheet_pin, wire_zoom};
+
+fn staged(s: &mut State, command: &str, args: serde_json::Value) {
+    s.engine_call(Call { command: command.into(), args });
+}
+
 const WIRE_WIDTH: f64 = 1_524.0;
 const BUS_WIDTH: f64 = 3_048.0;
 const JUNCTION_DIAMETER: f64 = 9_144.0;
@@ -421,7 +428,7 @@ pub fn start(s: &mut State, kind: Kind) {
     if s.ui.view != View::Schematic || s.sheets.is_none() || s.engine.is_none() {
         return;
     }
-    s.tools.select.cancel();
+    super::take_over(s);
     if let Some(dialog) = s.sheet_sync.as_mut() {
         dialog.placing = None;
     }
@@ -978,7 +985,7 @@ pub fn start_unfold(s: &mut State, bus: Kiid, member: String, at: V2) {
         let Some((start, end)) = line else { return };
         Seg::new(start, end).nearest_point(at)
     };
-    s.tools.select.cancel();
+    super::take_over(s);
     let mut tool = Draw::new(Kind::Wire);
     tool.unfold = Some(Unfold { bus, member, at, origin });
     tool.cursor = Some((at, false));
@@ -1063,7 +1070,7 @@ fn after_placement(s: &mut State, placed: Option<Kiid>) {
 }
 
 fn start_with(s: &mut State, kind: Kind, placing: Placing) {
-    s.tools.select.cancel();
+    super::take_over(s);
     let mut tool = Draw::new(kind);
     tool.placing = Some(placing);
     if let Some(point) = s.ui.pointer.or(s.ui.pointer_held) {
@@ -1072,221 +1079,6 @@ fn start_with(s: &mut State, kind: Kind, placing: Placing) {
     }
     s.tools.active = Some(Active::SheetDraw(tool));
     ghost(s);
-}
-
-fn staged(s: &mut State, command: &str, args: serde_json::Value) {
-    s.engine_call(Call { command: command.into(), args });
-}
-
-pub fn scene_unfold(s: &mut State, chain: bool, label: &str) {
-    use kelvin_engine::sch::items::LineLayer;
-    use kelvin_engine::sch::screen::SchItem;
-    s.set_view(View::Schematic);
-    let Some(document) = sheet_of(s).0 else { return };
-    let (start, end) = (V2::new(1_270_000, 1_016_000), V2::new(2_540_000, 1_016_000));
-    staged(s, "bus.add", json!({ "document": document, "points": [nm(start), nm(end)] }));
-    staged(s, "label.add", json!({ "document": document, "text": label, "at": nm(start) }));
-    let bus = {
-        let Some(engine) = s.engine.as_ref() else { return };
-        let design = engine.design();
-        let Ok(doc) = design.document(&document) else { return };
-        design.screen(doc).items.iter().find_map(|item| match item {
-            SchItem::Line(line) if line.layer == LineLayer::Bus && line.start == start => Some(line.uuid),
-            _ => None,
-        })
-    };
-    let Some(bus) = bus else { return };
-    s.set_selection([bus].into_iter().collect());
-    s.ui.pointer = None;
-    super::super::chooser::open_unfold(s);
-    if !chain {
-        return;
-    }
-    if let Some(chooser) = s.chooser.as_mut() {
-        chooser.filter = rune::TextEdit::new("d3");
-    }
-    super::super::chooser::search_again(s);
-    super::super::chooser::pick(s, None);
-    if let Some(d) = draw(s) {
-        let (first, cursor) = (V2::new(1_778_000, 762_000), V2::new(2_032_000, 508_000));
-        d.cursor = Some((first, false));
-        d.track(first);
-        d.click(first);
-        d.cursor = Some((cursor, false));
-        d.track(cursor);
-    }
-}
-
-pub fn scene_next_unit(s: &mut State) {
-    use kelvin_engine::sch::screen::SchItem;
-    s.set_view(View::Schematic);
-    let Some(document) = sheet_of(s).0 else { return };
-    let at = V2::new(1_270_000, 1_016_000);
-    staged(s, "symbol.place", json!({ "document": document, "lib_id": "Amplifier_Operational:LM358", "at": nm(at), "annotate": true }));
-    let placed = {
-        let Some(engine) = s.engine.as_ref() else { return };
-        let design = engine.design();
-        let Ok(doc) = design.document(&document) else { return };
-        design.screen(doc).items.iter().find_map(|item| match item {
-            SchItem::Symbol(symbol) if symbol.position == at => Some(symbol.uuid),
-            _ => None,
-        })
-    };
-    let Some(placed) = placed else { return };
-    s.set_selection([placed].into_iter().collect());
-    s.ui.pointer = None;
-    start_next_unit(s);
-    put_cursor(s, V2::new(2_032_000, 1_016_000));
-}
-
-pub fn scene_drag(s: &mut State) {
-    use kelvin_engine::sch::screen::SchItem;
-    s.set_view(View::Schematic);
-    let Some(document) = sheet_of(s).0 else { return };
-    let symbol = {
-        let Some(engine) = s.engine.as_ref() else { return };
-        let design = engine.design();
-        let Ok(doc) = design.document(&document) else { return };
-        design.screen(doc).items.iter().find_map(|item| match item {
-            SchItem::Symbol(symbol) => Some(symbol.uuid),
-            _ => None,
-        })
-    };
-    let symbol = symbol.expect("the sheet has a symbol");
-    s.set_selection([symbol].into_iter().collect());
-    s.ui.pointer = Some([700.0, 450.0]);
-    s.run(Action::DragKeep);
-    super::edit::moved(s, [700.0, 450.0], rune::Mods::default());
-    super::edit::moved(s, [780.0, 500.0], rune::Mods::default());
-}
-
-pub fn scene_drag_collision(s: &mut State) {
-    s.set_view(View::Schematic);
-    let Some(stub) = Kiid::parse("3b4eed65-c7c5-4efe-babc-151ad52f99ad") else { return };
-    s.set_selection([stub].into_iter().collect());
-    s.canvases[SHEET].set_viewport([1440.0, 900.0]);
-    s.canvases[SHEET].fit(V2::new(1_400_000, 1_100_000), V2::new(1_900_000, 1_400_000), Default::default());
-    let start = screen(s, V2::new(1_524_000, 1_244_600));
-    let end = screen(s, V2::new(1_689_100, 1_244_600));
-    s.ui.pointer = Some(start);
-    s.run(Action::DragKeep);
-    super::edit::moved(s, start, rune::Mods::default());
-    super::edit::moved(s, end, rune::Mods::default());
-}
-
-pub fn scene_sheet_import_staged(s: &mut State) {
-    s.set_view(View::Schematic);
-    let Some(file) = s.engine.as_ref().and_then(|engine| std::fs::read_dir(&engine.design().dir).ok()?.flatten().map(|entry| entry.path()).find(|path| path.extension().is_some_and(|ext| ext == "kicad_sch"))) else { return };
-    s.ui.pointer = Some([420.0, 300.0]);
-    sheet_file_chosen(s, &file);
-    put_cursor(s, V2::new(500_000, 500_000));
-}
-
-pub fn scene_image_staged(s: &mut State) {
-    s.set_view(View::Schematic);
-    let Some(dir) = s.engine.as_ref().map(|engine| engine.design().dir.clone()) else { return };
-    let side = 96u32;
-    let pixels: Vec<u8> = (0..side * side).flat_map(|i| {
-        let (x, y) = (i % side, i / side);
-        let ring = ((x as f32 - 48.0).hypot(y as f32 - 48.0) as u32 / 8) % 2 == 0;
-        if ring { [30, 120, 200, 255] } else { [235, 235, 235, 255] }
-    }).collect();
-    let file = dir.join("scene-image.png");
-    if image::save_buffer(&file, &pixels, side, side, image::ColorType::Rgba8).is_err() {
-        return;
-    }
-    start(s, Kind::Image);
-    image_chosen(s, &file, V2::new(1_270_000, 1_143_000));
-}
-
-pub fn scene_label_staged(s: &mut State) {
-    s.set_view(View::Schematic);
-    start(s, Kind::Label);
-    place(s, Kind::Label, V2::new(1_016_000, 1_016_000), &mut Tx::default());
-    if let Some(form) = s.palette.form.as_mut() {
-        form.fill("text", "VREF");
-    }
-    crate::shell::palette::form::apply(s);
-    put_cursor(s, V2::new(1_270_000, 1_143_000));
-}
-
-pub fn scene_class_label_form(s: &mut State) {
-    s.set_view(View::Schematic);
-    start(s, Kind::ClassLabel);
-    place(s, Kind::ClassLabel, V2::new(1_016_000, 1_016_000), &mut Tx::default());
-    if let Some(form) = s.palette.form.as_mut() {
-        form.fill("text", "Power");
-        form.fill("component_class", "Analog");
-    }
-}
-
-pub fn scene_sheet_pin_template(s: &mut State) {
-    crate::shell::sheet_sync::scene(s);
-    crate::shell::sheet_sync::toggle_pin(s, 0);
-    crate::shell::sheet_sync::toggle_label(s, 1);
-    crate::shell::sheet_sync::apply(s, crate::shell::sheet_sync::Change::AddSheetPins);
-    if let Some(d) = draw(s) {
-        d.cursor = Some((V2::new(127_004, 200_000), false));
-    }
-}
-
-pub fn scene_sheet_from_file(s: &mut State) {
-    s.set_view(View::Schematic);
-    sheet_source_chosen(s, std::path::PathBuf::from("amp.kicad_sch"));
-    if let Some(d) = draw(s) {
-        d.corners = vec![V2::new(1_270_000, 1_016_000)];
-        d.cursor = Some((V2::new(3_810_000, 2_540_000), false));
-    }
-}
-
-pub fn scene_sheet_form(s: &mut State, browse: bool) {
-    s.set_view(View::Schematic);
-    start(s, Kind::Sheet);
-    if let Some(d) = draw(s) {
-        d.corners = vec![V2::new(1_270_000, 1_016_000), V2::new(3_810_000, 2_540_000)];
-    }
-    finish_corners(s, &mut Tx::default());
-    if let Some(form) = s.palette.form.as_mut() {
-        form.fill("name", "Power");
-        form.fill("file", "power.kicad_sch");
-        if browse {
-            crate::shell::palette::form_import::show_browse(form);
-        }
-    }
-    crate::shell::palette::form::check(s);
-}
-
-pub fn scene_sheet_pin(s: &mut State, labelled: bool, typed: &str) {
-    use kelvin_engine::sch::screen::SchItem;
-    s.set_view(View::Schematic);
-    let Some(document) = sheet_of(s).0 else { return };
-    if !labelled {
-        let at = V2::new(1_270_000, 1_016_000);
-        staged(s, "sheet.add", json!({ "document": document, "name": "Power", "file": "power.kicad_sch", "at": nm(at), "size": nm(V2::new(1_016_000, 762_000)) }));
-        let hit = sheet_edge(s, V2::new(at.x, at.y + 254_000));
-        if let Some(hit) = hit {
-            super::super::sheet_pin::open(s, hit.id, hit.name, hit.side, hit.offset);
-        }
-        if let Some(prompt) = s.sheet_pin.as_mut() {
-            prompt.filter = rune::TextEdit::new(typed);
-        }
-        return;
-    }
-    let found = {
-        let Some(engine) = s.engine.as_ref() else { return };
-        let design = engine.design();
-        let Ok(doc) = design.document(&document) else { return };
-        design.screen(doc).items.iter().find_map(|item| match item {
-            SchItem::Sheet(sheet) if !sheet.pins.is_empty() => Some((sheet.uuid, sheet.name().to_owned(), sheet.pins.iter().take(3).map(|pin| pin.uuid.to_string()).collect::<Vec<_>>())),
-            _ => None,
-        })
-    };
-    let Some((id, name, pins)) = found else { return };
-    staged(s, "item.delete", json!({ "ids": pins }));
-    super::super::sheet_pin::open(s, id, name, "left", 25_400_000);
-    if let Some(prompt) = s.sheet_pin.as_mut() {
-        prompt.filter = rune::TextEdit::new(typed);
-    }
 }
 
 pub fn put_cursor(s: &mut State, at: V2) {

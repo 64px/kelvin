@@ -16,8 +16,12 @@ fn without_app(what: &str) -> ApiResponseStatus {
 }
 
 impl PcbHandler {
-    pub fn stage_call(&mut self, client: &str, call: Call) {
-        self.commits.current(client).calls.push(call);
+    pub fn stage_call(&mut self, connection: u64, client: &str, call: Call) {
+        self.commits.current(connection, client).calls.push(call);
+    }
+
+    pub fn connection_closed(&mut self, connection: u64) {
+        self.commits.drop_connection(connection);
     }
 
     pub fn staged_calls(&self) -> usize {
@@ -36,18 +40,18 @@ impl PcbHandler {
         Ok(cmd::RunActionResponse { status: status as i32 })
     }
 
-    pub(super) fn handle_interactive_move_items(&mut self, engine: &mut Engine, client: &str, request: &bc::InteractiveMoveItems) -> Result<(), ApiResponseStatus> {
+    pub(super) fn handle_interactive_move_items(&mut self, engine: &mut Engine, connection: u64, client: &str, request: &bc::InteractiveMoveItems) -> Result<(), ApiResponseStatus> {
         validate_document(engine, request.board.as_ref())?;
         if !engine.app_hosted() {
             return Err(without_app("InteractiveMoveItems"));
         }
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         let ids: Vec<Kiid> = request.items.iter().filter_map(|id| Kiid::parse(&id.value)).filter(|&id| resolve_item(board, self.board_uuid, id).is_some()).collect();
         if ids.is_empty() {
             return Err(bad_request("None of the given items exist on the board".to_string()));
         }
-        self.commits.current(client);
-        engine.post_app_request(AppRequest::MoveItems { ids, client: client.to_string() });
+        self.commits.current(connection, client);
+        engine.post_app_request(AppRequest::MoveItems { ids, client: client.to_string(), connection });
         Ok(())
     }
 }

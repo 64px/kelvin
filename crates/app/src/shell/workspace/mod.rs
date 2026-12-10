@@ -5,7 +5,6 @@ pub(crate) mod scenes;
 pub(crate) mod shared;
 pub(crate) mod split;
 pub(crate) mod sync;
-pub(crate) mod tab_strip;
 
 use std::path::{Path, PathBuf};
 
@@ -23,6 +22,7 @@ pub struct Workspace {
     pub bom: bom::Bom,
     pub circuit: Option<circuit::Clip>,
     pub written: Vec<PathBuf>,
+    last_disk_poll: f64,
 }
 
 #[derive(Default)]
@@ -219,8 +219,20 @@ fn why_busy(s: &State) -> Option<&'static str> {
         Some("A command still runs in this tab. Try again when it ends.")
     } else if s.saving.is_some() {
         Some("This tab is saving. Try again when the save ends.")
+    } else if s.checks.fill.is_some() {
+        Some("A zone fill still runs in this tab. Try again when it ends.")
+    } else if s.checks.running.is_some() {
+        Some("A check still runs in this tab. Try again when it ends.")
+    } else if s.autoplace_run.is_some() {
+        Some("The autoplacer still runs in this tab. Try again when it ends.")
+    } else if s.library_load.is_some() {
+        Some("A library is still loading in this tab. Try again when it ends.")
+    } else if matches!(s.opening, Opening::Loading { .. }) {
+        Some("This tab is still opening its project. Try again when it ends.")
     } else if super::modal_open(s) || s.confirm.is_open() {
         Some("A dialog is open in this tab. Close it first.")
+    } else if s.console_alive() {
+        Some("The Python console of this tab is open. Close it first.")
     } else {
         None
     }
@@ -378,7 +390,7 @@ fn ask_next(s: &mut State, quit: Box<dyn FnOnce(&mut State)>) {
     let active = s.workspace.active;
     if !s.workspace.tabs[active].asked {
         s.workspace.tabs[active].asked = true;
-        return s.before_leaving_the_project(move |s| ask_next(s, quit));
+        return s.before_quitting_the_tab(move |s| ask_next(s, quit));
     }
     let waiting = s.workspace.tabs.iter().position(|tab| !tab.asked && tab.parked.as_deref().is_some_and(State::unsaved_work));
     match waiting {
@@ -396,7 +408,9 @@ fn ask_next(s: &mut State, quit: Box<dyn FnOnce(&mut State)>) {
 pub fn left(s: &mut State) {
     for tab in &mut s.workspace.tabs {
         let Some(parked) = tab.parked.as_deref_mut() else { continue };
+        parked.shutdown_plugin_processes();
         parked.finish_saving();
+        parked.write_view_settings();
         let keep = parked.unsaved_work() && !tab.asked;
         parked.close_autosave(keep);
         crate::project_manager::release(parked, keep);
@@ -407,6 +421,7 @@ pub fn poll(s: &mut State, now: f64) -> bool {
     measure(s);
     bom::refresh(s);
     let mut changed = split::follow(s) | split::build_model(s) | sync::poll(s, now) | shared::spread(s);
+    changed |= poll_disk(s, now);
     shared::announce(s);
     shared::ask_when_due(s);
     for tab in &mut s.workspace.tabs {
@@ -415,6 +430,19 @@ pub fn poll(s: &mut State, now: f64) -> bool {
         }
     }
     changed
+}
+
+fn poll_disk(s: &mut State, now: f64) -> bool {
+    if rune::is_headless() || !matches!(s.opening, Opening::Ready) || s.confirm.is_open() || s.away.is_some() || s.saving.is_some() {
+        return false;
+    }
+    if now - s.workspace.last_disk_poll < 2.0 {
+        return false;
+    }
+    s.workspace.last_disk_poll = now;
+    let Some(engine) = s.engine.as_ref() else { return false };
+    let files = engine.disk_changes();
+    !files.is_empty() && shared::external(s, &files)
 }
 
 pub fn run(s: &mut State, action: Action) {

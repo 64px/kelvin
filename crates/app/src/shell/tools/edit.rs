@@ -37,6 +37,7 @@ pub struct Move {
     grip: V2,
     shown: V2,
     eat_first_up: bool,
+    button_down: bool,
     patterned: bool,
     pub(super) pattern_preview: Option<super::meander::MovedPattern>,
     hover: bool,
@@ -51,6 +52,7 @@ pub struct Move {
     pub(super) dynamic_ratsnest: super::inline_drag::Lines,
     axis: AxisLock,
     api_client: Option<String>,
+    api_connection: u64,
     pub(super) net_collision: super::net_collision::NetCollision,
     pub(super) boxes: Option<grid::PartBoxes>,
     guides: Guides,
@@ -208,6 +210,7 @@ fn begin(s: &mut State, point: [f32; 2], from_drag: bool, reference: Option<V2>)
     s.tools.active = Some(Active::Move(Move {
         grip: if s.ui.view == View::Schematic { V2::ZERO } else { origin - mouse },
         eat_first_up: !from_drag,
+        button_down: from_drag,
         hover,
         keep_connections: from_drag && s.ui.view == View::Schematic && !s.ui.eeschema.input_drag_is_move,
         ..Move::new(moving.ids, moving.handles, origin)
@@ -251,9 +254,10 @@ pub fn carry_pasted(s: &mut State, call: Call, at: V2) {
 }
 
 pub fn duplicate(s: &mut State) {
-    if s.tools.active.is_some() || !matches!(s.ui.view, View::Board | View::Footprint | View::Schematic) {
+    if s.tools.active.as_ref().is_some_and(|active| super::same_tool(active, "move")) || !matches!(s.ui.view, View::Board | View::Footprint | View::Schematic) {
         return;
     }
+    super::end_active(s);
     let originals = s.shown_selection();
     if originals.is_empty() {
         return;
@@ -322,6 +326,7 @@ impl Move {
             grip: V2::ZERO,
             shown: V2::ZERO,
             eat_first_up: false,
+            button_down: false,
             patterned: false,
             pattern_preview: None,
             hover: false,
@@ -336,6 +341,7 @@ impl Move {
             dynamic_ratsnest: Vec::new(),
             axis: AxisLock::default(),
             api_client: None,
+            api_connection: 0,
             net_collision: Default::default(),
             boxes: None,
             guides: Guides::default(),
@@ -585,13 +591,22 @@ pub(super) fn refresh_shades(s: &mut State) {
 
 pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
     match d.phase {
-        Phase::Down => {}
+        Phase::Down => {
+            if let Some(Active::Move(m)) = &mut s.tools.active {
+                m.button_down = true;
+            }
+        }
         Phase::Move => {
             moved(s, [d.x, d.y], mods);
         }
-        Phase::Up if d.cancelled() => {}
+        Phase::Up if d.cancelled() => {
+            if matches!(&s.tools.active, Some(Active::Move(m)) if m.button_down) {
+                cancel(s);
+            }
+        }
         Phase::Up => {
             let Some(Active::Move(m)) = &mut s.tools.active else { return };
+            m.button_down = false;
             if m.eat_first_up {
                 m.eat_first_up = false;
                 return;
@@ -601,9 +616,10 @@ pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
     }
 }
 
-pub(in crate::shell) fn set_api_client(s: &mut State, client: String) {
+pub(in crate::shell) fn set_api_client(s: &mut State, client: String, connection: u64) {
     if let Some(Active::Move(m)) = &mut s.tools.active {
         m.api_client = Some(client);
+        m.api_connection = connection;
     }
 }
 
@@ -681,7 +697,7 @@ pub(in crate::shell) fn commit(s: &mut State) {
     if let Some(placing) = m.placing.take() {
         return carry::place(s, m, placing);
     }
-    let staged_for = m.api_client.clone().filter(|_| s.ui.view == View::Board && m.shown != V2::ZERO && m.drop.is_none() && m.individually.is_none());
+    let staged_for = m.api_client.clone().filter(|_| s.ui.view == View::Board && m.shown != V2::ZERO && m.drop.is_none() && m.individually.is_none()).map(|client| (m.api_connection, client));
     let away = m.shown != V2::ZERO && staged_for.is_none() && m.drop.is_none() && m.individually.is_none() && !m.keep_connections && !m.patterned && m.held.is_none() && s.may_go_away() && lone_pattern(s, &m.ids).is_none();
     if away {
         let (dx, dy) = offset(s, &m);
@@ -734,7 +750,7 @@ pub(in crate::shell) fn commit(s: &mut State) {
                 None => {
                     let call = Call { command: command.into(), args: move_args };
                     match staged_for {
-                        Some(client) => s.stage_api_call(&client, call),
+                        Some((connection, client)) => s.stage_api_call(connection, &client, call),
                         None => carry::apply_move(s, call, m.held),
                     }
                 }

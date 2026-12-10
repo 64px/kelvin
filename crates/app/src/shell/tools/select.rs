@@ -13,6 +13,7 @@ use kelvin_engine::kiid::Kiid;
 use kelvin_render::Handle;
 use rune::{Drag, El, Key, KeyEvent, LineCap, Mods, Phase, Shape, Tx, canvas};
 
+use super::super::keymap::Action;
 use super::super::{State, View};
 use super::{board, clarify, edit, editor, filter, per_point, screen, world};
 
@@ -77,6 +78,7 @@ struct Press {
     at: [f32; 2],
     due: f64,
     mods: Modifiers,
+    fired: bool,
 }
 
 enum Stage {
@@ -138,7 +140,7 @@ impl Select {
     }
 
     pub fn press_due(&self) -> Option<f64> {
-        self.press.as_ref().map(|p| p.due)
+        self.press.as_ref().filter(|p| !p.fired).map(|p| p.due)
     }
 
     pub fn busy(&self, now: f64) -> bool {
@@ -176,12 +178,13 @@ pub fn primary(s: &mut State, d: &Drag, tx: &mut rune::Tx) {
                 s.emphasize();
                 return;
             }
-            s.tools.select.press = Some(Press { at: [d.x, d.y], due: tx.clock() + DISAMBIGUATION_DELAY, mods });
+            s.tools.select.press = Some(Press { at: [d.x, d.y], due: tx.clock() + DISAMBIGUATION_DELAY, mods, fired: false });
             tx.wake_at(tx.clock() + DISAMBIGUATION_DELAY);
             tx.live_only();
         }
         Phase::Move if s.tools.select.cells.is_some() => update_cells(s, world(s, [d.x, d.y])),
         Phase::Move if s.ui.marquee.is_some() => s.ui.marquee = Some([d.start_x, d.start_y, d.x, d.y]),
+        Phase::Move if s.tools.select.clarify.is_some() => tx.live_only(),
         Phase::Move if d.dx.hypot(d.dy) > DRAG_SLOP && s.tools.select.press.take().is_some() => {
             s.finish_board_rebuild();
             let start = [d.start_x, d.start_y];
@@ -204,7 +207,7 @@ pub fn primary(s: &mut State, d: &Drag, tx: &mut rune::Tx) {
         Phase::Up => {
             let marquee = s.ui.marquee.take();
             let area = s.tools.select.area.take();
-            let pressed = s.tools.select.press.take();
+            let pressed = s.tools.select.press.take().filter(|p| !p.fired);
             if d.cancelled() {
                 return;
             }
@@ -363,15 +366,16 @@ pub fn moved(s: &mut State, point: [f32; 2]) -> bool {
 }
 
 pub fn poll(s: &mut State, now: f64) -> bool {
-    let due = s.tools.select.press.as_ref().is_some_and(|p| now >= p.due);
-    if !due {
+    let Some(press) = s.tools.select.press.as_mut() else { return false };
+    if press.fired || now < press.due {
         return false;
     }
-    let press = s.tools.select.press.take().expect("the press is due");
-    if s.shown_selection().len() >= 2 && !press.mods.any() {
+    press.fired = true;
+    let (at, mods) = (press.at, press.mods);
+    if s.shown_selection().len() >= 2 && !mods.any() {
         return false;
     }
-    select_point(s, press.at, Modifiers { skip_heuristics: true, ..press.mods });
+    select_point(s, at, Modifiers { skip_heuristics: true, ..mods });
     true
 }
 
@@ -418,7 +422,7 @@ fn double_click(s: &mut State, point: [f32; 2], mods: Modifiers) {
     };
     match sheet {
         Some(index) => s.go_to_sheet(index),
-        None if !shown.is_empty() => s.ui.inspector_open = true,
+        None if !shown.is_empty() => s.run(Action::Properties),
         None => {}
     }
 }
@@ -787,6 +791,34 @@ pub fn table_cells_scene(s: &mut State) {
 
 pub fn table_cell_point_editor_scene(s: &mut State) {
     table_scene(s, |columns| vec![columns + 1]);
+    if s.selected.is_empty() {
+        eprintln!("kelvin: scene set-up table-cell-point-editor: no table cell is selected");
+        return;
+    }
+    let scale = f64::from(s.canvases[super::super::BOARD].viewport()[0].max(1440.0)) / 180_000_000.0;
+    s.canvases[super::super::BOARD].jump_to(([105_000_000.0, 130_000_000.0], scale));
+    let Some(host) = board::host(s) else {
+        eprintln!("kelvin: scene set-up table-cell-point-editor: no board is open");
+        return;
+    };
+    let Some((table, cell)) = s.selected.iter().next().and_then(|id| board::cell_of(host.board, *id)) else {
+        eprintln!("kelvin: scene set-up table-cell-point-editor: the selection is not a table cell");
+        return;
+    };
+    if board::cell_box(host.board, table, cell).is_none() {
+        eprintln!("kelvin: scene set-up table-cell-point-editor: the cell has no box");
+        return;
+    }
+    let handles = super::point_edit::handles(s);
+    let Some(&(_, corner)) = handles.first() else {
+        eprintln!("kelvin: scene set-up table-cell-point-editor: the selected cell has no handles");
+        return;
+    };
+    let press = screen(s, corner);
+    s.ui.pointer = Some(press);
+    if !super::point_edit::begin(s, press) {
+        eprintln!("kelvin: scene set-up table-cell-point-editor: the point editor did not start on the cell");
+    }
 }
 
 fn table_scene(s: &mut State, picks: impl FnOnce(usize) -> Vec<usize>) {

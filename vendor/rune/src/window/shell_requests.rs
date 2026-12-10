@@ -27,7 +27,32 @@ impl<S: 'static> Host<S> {
 
     /// `Tx::set_title`: shows a title set since the window last showed one, hidden or covered
     /// as it may be. A window created later opens with the current title (`try_create`).
+    /// Beside it, `Tx::set_document_edited` and `Tx::set_represented_file` on macOS; both are
+    /// no-ops elsewhere, taken and dropped here so they never wait for a window.
     pub(super) fn show_title(&mut self) {
         if let Some(title) = self.rt.window_title.take_change() && let Some(w) = &self.win { w.window.set_title(title); }
+        #[cfg(target_os = "macos")]
+        {
+            use objc2::msg_send;
+            use winit::platform::macos::WindowExtMacOS;
+            // Taken only with a window to take them: a request latched before the window
+            // exists applies once it does, not never.
+            if self.win.is_some() {
+                if let Some(edited) = self.rt.take_document_edited() && let Some(w) = &self.win { w.window.set_document_edited(edited); }
+                if let Some(file) = self.rt.take_represented_file() && let Some(w) = &self.win && let Some(ns) = crate::platform::macos::ns_window(&w.window) {
+                    match file {
+                        Some(path) => unsafe { ns.setRepresentedFilename(&objc2_foundation::NSString::from_str(&path.to_string_lossy())) },
+                        // SAFETY: AppKit runs on the main thread, where the shell runs; nil
+                        // clears the represented filename, as `setRepresentedFilename:nil`.
+                        None => unsafe { let _: () = msg_send![&*ns, setRepresentedFilename: std::ptr::null_mut::<objc2::runtime::AnyObject>()]; },
+                    }
+                }
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = self.rt.take_document_edited();
+            let _ = self.rt.take_represented_file();
+        }
     }
 }

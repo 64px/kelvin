@@ -1,5 +1,5 @@
 use crate::core::Effect;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::kiid::Kiid;
 use crate::pcb::track::BoardTrack;
@@ -53,7 +53,7 @@ pub static COMMANDS: &[CommandDef] = &[
                       KiCad's sheet dialog does for a file that the schematic already uses. On a board, a net name that \
                       the board lacks is added. Every uuid must be new to the document.",
         args: &[
-            ArgDef::new("document", ArgKind::Text, "The document, as summary names it.").required(),
+            ArgDef::new("document", ArgKind::Text, "The document, as summary names it; leave it out when the design has one."),
             ArgDef::new("text", ArgKind::Text, "One or more items in KiCad file syntax, such as (wire (pts (xy 0 0) (xy 10 0)) (uuid \"…\")).")
                 .required(),
         ],
@@ -678,7 +678,27 @@ pub static COMMANDS: &[CommandDef] = &[
     super::parts_library::PART_IMPORT,
 ];
 
+#[cfg(debug_assertions)]
+static TEST_PANIC: CommandDef = CommandDef {
+    name: "test.panic",
+    effects: &[],
+    title: "Test panic",
+    description: "Panics inside the command, so tests can prove the failure path.",
+    args: &[],
+    kicad_actions: &[],
+    run: test_panic,
+};
+
+#[cfg(debug_assertions)]
+fn test_panic(_commit: &mut Commit, _args: &Args) -> Result<(), CommandError> {
+    panic!("test.panic: a command that panics")
+}
+
 pub fn find_command(name: &str) -> Option<&'static CommandDef> {
+    #[cfg(debug_assertions)]
+    if name == TEST_PANIC.name {
+        return Some(&TEST_PANIC);
+    }
     COMMANDS.iter().find(|def| def.name == name)
 }
 
@@ -728,7 +748,7 @@ fn stage_lib_symbols(commit: &mut Commit, doc: DocId, items: &[Item], lib_symbol
 }
 
 fn item_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let doc = commit.design().document(args.text("document"))?;
+    let doc = super::args::document_for_commit(commit, args)?;
     let parsed = parse_text(commit, doc, args.text("text"))?;
     if parsed.items.is_empty() {
         return Err(CommandError::argument("text", "the text holds no item".to_string()));
@@ -751,7 +771,21 @@ fn item_delete(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let (ids, fields) = super::sch_field_items::split(commit.design(), args.ids("ids"));
     super::sch_field_items::hide(commit, &fields)?;
     let board_ids = sch_delete::delete_schematic_items(commit, &ids)?;
+    let deleted_schematic = ids.len() != board_ids.len();
+    let dropped_pads: Vec<Kiid> = board_ids
+        .iter()
+        .copied()
+        .filter(|id| pcb_item::pad_owner(commit.design(), *id).is_some_and(|owner| !board_ids.contains(&owner)))
+        .collect();
     let (board_ids, inside) = super::pcb_footprint_children::split(commit, &board_ids, false)?;
+    if !deleted_schematic
+        && fields.is_empty()
+        && board_ids.is_empty()
+        && inside.is_empty()
+        && let Some(pad) = dropped_pads.first()
+    {
+        return Err(CommandError::Refused(format!("{pad} is a pad. A pad is not deleted by itself: delete its footprint, or open the footprint editor.")));
+    }
     for child in inside {
         super::pcb_footprint_children::delete(commit, child)?;
     }
@@ -775,9 +809,13 @@ fn item_move(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         super::pcb_footprint_children::move_by(commit, child, delta)?;
     }
     let (pads, others): (Vec<Kiid>, Vec<Kiid>) = ids.iter().partition(|&&id| pcb_item::pad_owner(commit.design(), id).is_some());
+    let pads: Vec<Kiid> = {
+        let mut seen = BTreeSet::new();
+        pads.into_iter().filter(|id| seen.insert(*id)).collect()
+    };
     for (doc, id) in commit.expand_groups(&others)? {
         let delta = commit.design().offset(doc, args.int("dx"), args.int("dy"))?;
-        commit.modify(doc, id, |item| item.move_by(delta))?;
+        commit.translate(doc, id, delta)?;
     }
     for pad in pads {
         let owner = pcb_item::pad_owner(commit.design(), pad).expect("a pad has an owner");
@@ -785,6 +823,7 @@ fn item_move(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
             continue;
         }
         let delta = commit.design().offset(DocId::Board, args.int("dx"), args.int("dy"))?;
+        commit.check_pad_move(owner, pad, delta)?;
         commit.modify(DocId::Board, owner, |item| {
             if let Item::Board(BoardItem::Footprint(footprint)) = item {
                 pcb_item::move_pad(footprint, pad, delta);
@@ -848,8 +887,24 @@ pub(super) fn zone_fill(commit: &mut Commit, _args: &Args) -> Result<(), Command
     } else {
         crate::pcb::zone_fill::fill_board_zones(&mut filled, path)
     };
+    let zones = board.zones.iter().filter(|zone| !zone.is_rule_area).count();
+    let refused: Vec<String> = report
+        .refused
+        .iter()
+        .map(|zone| {
+            board
+                .zones
+                .iter()
+                .find(|existing| &existing.uuid == zone)
+                .map_or_else(|| zone.to_string(), |existing| if existing.name.is_empty() { zone.to_string() } else { existing.name.clone() })
+        })
+        .collect();
     merge_filled(commit, &filled)?;
-    report_refused(commit, &report);
+    let mut output = serde_json::json!({ "zones": zones, "refused": refused });
+    if !report.refused.is_empty() {
+        output["warnings"] = serde_json::json!(report.refused.iter().map(|&zone| crate::pcb::zone_fill::refused_zone_warning(zone)).collect::<Vec<_>>());
+    }
+    commit.output(output);
     Ok(())
 }
 

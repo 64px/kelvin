@@ -1,12 +1,11 @@
-use std::path::PathBuf;
-use std::time::Duration;
+use std::{path::PathBuf, time::Duration};
 
 use kelvin_engine::core::Engine;
 use serde_json::{Value, json};
 
 use crate::{Invocation, Limits, Mode, Outcome, Permission, Permissions, Plugin, Progress, Runner, Scope, Script, Session, run};
 
-const BOARD: &str = r#"(kicad_pcb
+pub(crate) const BOARD: &str = r#"(kicad_pcb
 	(version 20260206)
 	(generator "pcbnew")
 	(generator_version "10.0")
@@ -36,24 +35,24 @@ const ZONES: &str = r#"(kicad_pcb
 )
 "#;
 
-fn engine(name: &str) -> Engine {
+pub(crate) fn engine(name: &str) -> Engine {
     let file = crate::testing::scratch(name).join("t.kicad_pcb");
     std::fs::write(&file, BOARD).unwrap();
     Engine::open(&file).unwrap()
 }
 
-fn go(engine: &mut Engine, source: &str, mode: Mode) -> Outcome {
+pub(crate) fn go(engine: &mut Engine, source: &str, mode: Mode) -> Outcome {
     run(engine, Script::agent(source), mode)
 }
 
-fn value(outcome: Outcome) -> Value {
+pub(crate) fn value(outcome: Outcome) -> Value {
     match outcome.result {
         Ok(value) => value.unwrap_or(Value::Null),
         Err(failure) => panic!("{failure}"),
     }
 }
 
-fn error(outcome: Outcome) -> String {
+pub(crate) fn error(outcome: Outcome) -> String {
     match outcome.result {
         Ok(value) => panic!("the script succeeded with {value:?}"),
         Err(failure) => failure.to_string(),
@@ -86,7 +85,7 @@ fn apply_and_query_read_whole_numbers_as_nanometres_and_mm_only_with_a_unit() {
         r#"const r = kelvin.footprint("R1");
 kelvin.apply("item.move", {ids: ["R1"], dx: "1.27mm"});
 kelvin.apply("item.move", {ids: [r.id], dx: 1270000});
-kelvin.apply("item.move", {ids: ["R1"], dx: 500, dy: mm(2)});
+kelvin.apply("item.move", {ids: ["R1"], dx: "500nm", dy: mm(2)});
 const after = kelvin.footprint("R1");
 return [after.x - r.x, after.y - r.y];"#,
         Mode::Apply,
@@ -96,7 +95,7 @@ return [after.x - r.x, after.y - r.y];"#,
     assert!(fraction.contains("not a whole number") && fraction.contains("mm(1.27)"), "{fraction}");
     let bare = error(go(&mut engine, r#"kelvin.apply("item.move", {ids: ["R1"], dx: "1.27"})"#, Mode::Apply));
     assert!(bare.contains("has no unit"), "{bare}");
-    let unknown = error(go(&mut engine, r#"kelvin.apply("item.move", {ids: ["R9"], dx: 1})"#, Mode::Apply));
+    let unknown = error(go(&mut engine, r#"kelvin.apply("item.move", {ids: ["R9"], dx: mm(1)})"#, Mode::Apply));
     assert!(unknown.contains("R9"), "{unknown}");
     let point = error(go(&mut engine, r#"kelvin.query("board.select_point", {point: [110.49, 78.867]})"#, Mode::Apply));
     assert!(point.contains("not a whole number") && point.contains("mm(110.49)"), "{point}");
@@ -371,7 +370,7 @@ fn nested_plugins_charge_their_caller_and_roll_back_alone() {
 #[test]
 fn a_run_is_bounded_by_its_calls_and_changes() {
     let mut engine = engine("bounded");
-    let mut writer = Script::agent("const r = kelvin.footprint('R1'); for (;;) kelvin.apply('item.move', {ids: [r.id], dx: 1})");
+    let mut writer = Script::agent("const r = kelvin.footprint('R1'); for (;;) kelvin.apply('item.move', {ids: [r.id], dx: mm(1)})");
     writer.limits = Limits { changes: 50, ..Limits::agent() };
     let started = std::time::Instant::now();
     let text = error(run(&mut engine, writer, Mode::Apply));
@@ -409,9 +408,10 @@ fn board_and_schematic_reads_are_separate_permissions() {
         script.permissions = Permissions::of(&[Permission::SchematicRead]);
         assert!(error(run(&mut engine, script, Mode::Apply)).contains("board.read"), "{source}");
     }
-    let mut script = Script::agent("kelvin.summary().board.parts");
-    script.permissions = Permissions::of(&[Permission::SchematicRead]);
-    assert_eq!(value(run(&mut engine, script, Mode::Apply)), json!(1));
+    for (permission, seen) in [(Permission::SchematicRead, json!(null)), (Permission::BoardRead, json!(1))] {
+        let script = Script { permissions: Permissions::of(&[permission]), ..Script::agent("return kelvin.summary().board?.parts ?? null") };
+        assert_eq!(value(run(&mut engine, script, Mode::Apply)), seen, "{permission:?}");
+    }
 }
 
 #[test]
@@ -778,7 +778,7 @@ fn a_panel_creates_a_board_and_replaces_only_a_panel_kelvin_wrote() {
     assert_eq!(std::fs::read_to_string(folder.join("other.kicad_pcb")).unwrap(), BOARD);
     assert_eq!(std::fs::read_to_string(folder.join("lone.kicad_pro")).unwrap(), "kept");
     assert!(!folder.join("lone.kicad_pcb").exists());
-    assert!(error(go(&mut engine, "kelvin.panel.write({rows: 1, columns: 2, replace: true, output: 'other'})", Mode::Apply)).contains("unknown field"));
+    assert!(error(go(&mut engine, "kelvin.panel.write({rows: 1, columns: 2, replace: true, output: 'other'})", Mode::Apply)).contains("`replace` is not an argument of kelvin.panel.write"));
     for _ in 0..2 {
         value(go(&mut engine, &panel("sheet"), Mode::Apply));
     }

@@ -8,14 +8,13 @@ use rune_kit::glyphs;
 use super::plate::{self, Facts};
 use super::wordmark::wordmark;
 use super::{Pane, Recent};
-use crate::shell::State;
+use crate::shell::{State, frame};
 use crate::shell::chrome::{caps, keycaps};
 use crate::shell::keymap::Action;
 use crate::theme::{Colors, motion, radius, text as ty};
 
 const COLUMN: f32 = 1056.0;
 const GUTTER: f32 = 32.0;
-const BAR_H: f32 = 56.0;
 const MARK_W: f32 = 248.0;
 const CONTROL_H: f32 = 36.0;
 const CARD_GAP: f32 = 24.0;
@@ -23,7 +22,7 @@ const TRAY_H: f32 = 276.0;
 const LABEL_BAND: f32 = 34.0;
 const TRAY_PAD: f32 = 28.0;
 const TRAY_MIN_H: f32 = 168.0;
-const FIXED_H: f32 = 452.0;
+const FIXED_H: f32 = 448.0;
 const ROOMY_H: f32 = 800.0;
 const ROOM: [f32; 2] = [272.0, 176.0];
 const MARGIN: f32 = 28.0;
@@ -120,7 +119,7 @@ fn demos() -> Vec<PathBuf> {
 }
 
 fn demo_in(folder: &Path, name: &str) -> Option<PathBuf> {
-    std::fs::read_dir(folder.join(name)).ok()?.flatten().map(|entry| entry.path()).find(|path| path.extension().is_some_and(|e| e == "kicad_pro") && path.with_extension("kicad_pcb").is_file())
+    std::fs::read_dir(folder.join(name)).ok()?.flatten().map(|entry| entry.path()).find(|path| kelvin_engine::vcs::is_project_file(path) && path.with_extension("kicad_pcb").is_file())
 }
 
 pub fn demo_project(name: &str) -> Option<PathBuf> {
@@ -183,10 +182,8 @@ pub fn poll(s: &mut State) -> bool {
     changed
 }
 
-pub fn scene(s: &mut State, first_run: bool) {
+pub fn scene(s: &mut State) {
     open(s);
-    let kind = if first_run { Kind::Demo } else { Kind::Recent };
-    s.manager.welcome.cards = demos().iter().take(CARDS).map(|demo| card(demo, kind)).collect();
     for card in &mut s.manager.welcome.cards {
         let picture = plate::draw(&card.board, ROOM, MARGIN);
         place(card, picture);
@@ -359,7 +356,7 @@ fn agents(s: &State, c: &Colors) -> Option<El> {
 fn footer(s: &State, c: &Colors, width: f32, centred: bool) -> El {
     row().key("welcome-footer")
         .w(width)
-        .h(BAR_H)
+        .h(frame::BAR_H)
         .px(4.0)
         .gap(20.0)
         .items_center()
@@ -386,7 +383,7 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
         .fill(c.ground)
         .items_center()
         .transition(motion::fade(motion::MODERATE, motion::MODERATE_EXIT))
-        .child(row().w_full().h(BAR_H).px(12.0).items_center().window_drag().child(spacer()).child(search(s, c)))
+        .child(row().w_full().h(frame::BAR_H).px(12.0).items_center().window_drag().child(spacer()).child(search(s, c)))
         .child(el().grow(if shelf.is_some() { 0.72 } else { 0.8 }))
         .child(wordmark(MARK_W, c.ink))
         .child(el().h(if roomy { 40.0 } else { 28.0 }))

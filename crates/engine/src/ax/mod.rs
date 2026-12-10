@@ -5,6 +5,7 @@ mod error;
 mod find;
 mod geometry;
 mod handles;
+mod measure;
 mod names;
 mod narrow;
 mod reference;
@@ -37,7 +38,9 @@ pub use edit::{Changed, Edited, LISTED_CHANGES, Unrouted, answer, batch_error, n
 pub use error::{AxError, Fault};
 pub use find::{Around, Cell, DEFAULT_LIMIT, DEFAULT_RADIUS_MM, Found, Glob, Kind, Place, Query, Row};
 pub use handles::handle;
+pub use measure::{Coverage, Gap, Named, Neck, TrackWidths};
 pub use names::{Names, SymbolAt, id_of};
+pub(crate) use names::pad_label;
 pub use reference::{Doc, DocArg, engine_docs, search, unknown_name};
 pub use review::{Finding, Review, ReviewArgs, Severity};
 pub use units::facade_lengths;
@@ -49,18 +52,28 @@ pub struct Cache(Arc<Slots>);
 #[derive(Debug, Default)]
 struct Slots {
     names: RevisionCache<Names>,
+    handles: RevisionCache<handles::HandleIndex>,
     committed: Verdicts,
     drafted: Verdicts,
     scenes: scene::Scenes,
     baselines: saved::Baselines,
-    seen: saved::Seen,
 }
 
 #[derive(Debug, Default)]
 struct Verdicts {
     drc: RevisionCache<Totals>,
     erc: RevisionCache<Totals>,
-    last: Mutex<Option<Arc<Report>>>,
+    last_drc: Mutex<Option<Arc<Report>>>,
+    last_erc: Mutex<Option<Arc<Report>>>,
+}
+
+impl Verdicts {
+    fn last_of(&self, check: Checked) -> &Mutex<Option<Arc<Report>>> {
+        match check {
+            Checked::Drc => &self.last_drc,
+            Checked::Erc => &self.last_erc,
+        }
+    }
 }
 
 impl Slots {

@@ -44,20 +44,21 @@ pub(super) fn stage_replacement(pending: &mut PendingCommit, board: &Board, item
 }
 
 impl PcbHandler {
-    pub(super) fn handle_move_items(&mut self, engine: &mut Engine, client: &str, request: &bc::KelvinMoveItems) -> Result<bc::KelvinMoveItemsResponse, ApiResponseStatus> {
-        let change = Change::Move(unpack_vector2(request.delta.as_ref()));
-        self.change_items(engine, client, request.header.as_ref(), &request.items, &change)
+    pub(super) fn handle_move_items(&mut self, engine: &mut Engine, connection: u64, client: &str, request: &bc::KelvinMoveItems) -> Result<bc::KelvinMoveItemsResponse, ApiResponseStatus> {
+        let change = Change::Move(unpack_vector2(request.delta.as_ref(), "delta")?);
+        self.change_items(engine, connection, client, request.header.as_ref(), &request.items, &change)
     }
 
-    pub(super) fn handle_rotate_items(&mut self, engine: &mut Engine, client: &str, request: &bc::KelvinRotateItems) -> Result<bc::KelvinMoveItemsResponse, ApiResponseStatus> {
+    pub(super) fn handle_rotate_items(&mut self, engine: &mut Engine, connection: u64, client: &str, request: &bc::KelvinRotateItems) -> Result<bc::KelvinMoveItemsResponse, ApiResponseStatus> {
         let degrees = unpack_angle(request.angle.as_ref()).0;
-        let change = if request.set_orientation { Change::SetOrientation { degrees } } else { Change::Rotate { center: unpack_vector2(request.center.as_ref()), degrees } };
-        self.change_items(engine, client, request.header.as_ref(), &request.items, &change)
+        let change = if request.set_orientation { Change::SetOrientation { degrees } } else { Change::Rotate { center: unpack_vector2(request.center.as_ref(), "center")?, degrees } };
+        self.change_items(engine, connection, client, request.header.as_ref(), &request.items, &change)
     }
 
     fn change_items(
         &mut self,
         engine: &mut Engine,
+        connection: u64,
         client: &str,
         header: Option<&ct::ItemHeader>,
         ids: &[ct::Kiid],
@@ -69,7 +70,7 @@ impl PcbHandler {
         let mut response = bc::KelvinMoveItemsResponse { header: header.cloned(), status: ct::ItemRequestStatus::IrsOk as i32, moved_items: Vec::new() };
         let mut changed_items = Vec::new();
         {
-            let (_, board) = board(engine);
+            let (_, board) = board(engine)?;
             let ctx = BoardCtx::new(board, self.board_uuid);
             let max_error = board.design.max_error;
             for id in ids {
@@ -84,7 +85,7 @@ impl PcbHandler {
                     ItemRef::Footprint(_) | ItemRef::Track(_) | ItemRef::Drawing(_, None) | ItemRef::Zone(_, None) | ItemRef::Point(_, None) => {}
                     _ => return Err(unported("a board, a group, a generator or an item inside a footprint on its own")),
                 }
-                let staged = self.commits.current(client).footprints.get(&uuid).cloned();
+                let staged = self.commits.current(connection, client).footprints.get(&uuid).cloned();
                 let mut changed = match staged {
                     Some(footprint) => BoardItem::Footprint(footprint),
                     None => {
@@ -100,13 +101,13 @@ impl PcbHandler {
             }
         }
         if !changed_items.is_empty() {
-            let (_, board) = board(engine);
-            let pending = self.commits.current(client);
+            let (_, board) = board(engine)?;
+            let pending = self.commits.current(connection, client);
             for item in changed_items {
                 stage_replacement(pending, board, item);
             }
-            if !self.commits.is_active(client) {
-                self.commits.push(engine, client, "Changed items via API")?;
+            if !self.commits.is_active(connection, client) {
+                self.commits.push(engine, connection, client, "Changed items via API")?;
             }
         }
         Ok(response)

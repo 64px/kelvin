@@ -95,6 +95,7 @@ pub struct Project {
     pub symbol_tables: Vec<LoadedTable>,
     pub footprint_tables: Vec<LoadedTable>,
     pub environment: Environment,
+    pub problems: Vec<String>,
 }
 
 static USER_SETTINGS_PROTECTED: AtomicBool = AtomicBool::new(false);
@@ -202,11 +203,15 @@ impl Project {
         }
 
         let local_path = dir.join(format!("{name}.kicad_prl"));
+        let mut problems = Vec::new();
         let local_settings = match existing(local_path.clone()) {
-            Some(path) => {
-                let local = LocalSettings::parse(&read_text(&path)?).map_err(|error| ProjectError::LocalSettings { path, error })?;
-                Some(local)
-            }
+            Some(path) => match read_text(&path).and_then(|text| LocalSettings::parse(&text).map_err(|error| ProjectError::LocalSettings { path: path.clone(), error })) {
+                Ok(local) => Some(local),
+                Err(error) => {
+                    problems.push(format!("{error}. Kelvin uses the default view settings; the file is left as it is."));
+                    None
+                }
+            },
             None => None,
         };
 
@@ -217,16 +222,16 @@ impl Project {
             file.set("schematic.top_level_sheets", serde_json::json!([sheet]));
         }
 
-        let tables = |file_name: &str, expected: LibraryTableType| -> Result<Vec<LoadedTable>, ProjectError> {
+        let tables = |file_name: &str, expected: LibraryTableType| -> Vec<LoadedTable> {
             let mut loaded = Vec::new();
-            loaded.extend(load_table(&dir.join(file_name), LibraryScope::Project, expected)?);
+            loaded.extend(load_table(&dir.join(file_name), LibraryScope::Project, expected).ok().flatten());
             let user = settings_dir.as_ref().map(|settings| settings.join(file_name));
             let stock = stock_dir.as_ref().map(|stock| stock.join("template").join(file_name));
             let global = [user, stock].into_iter().flatten().find(|path| path.is_file());
             if let Some(global) = global {
-                loaded.extend(load_table(&global, LibraryScope::Global, expected)?);
+                loaded.extend(load_table(&global, LibraryScope::Global, expected).ok().flatten());
             }
-            Ok(loaded)
+            loaded
         };
 
         Ok(Project {
@@ -236,13 +241,14 @@ impl Project {
             schematic_drawing_sheet_file: drawing_sheet_path(&dir, &environment, file.schematic_drawing_sheet_file()),
             board_embedded_sheets: BTreeMap::new(),
             schematic_embedded_sheets: BTreeMap::new(),
-            symbol_tables: tables("sym-lib-table", LibraryTableType::Symbol)?,
-            footprint_tables: tables("fp-lib-table", LibraryTableType::Footprint)?,
+            symbol_tables: tables("sym-lib-table", LibraryTableType::Symbol),
+            footprint_tables: tables("fp-lib-table", LibraryTableType::Footprint),
             local_settings,
             path: project_file.to_path_buf(),
             name,
             file,
             environment,
+            problems,
         })
     }
 

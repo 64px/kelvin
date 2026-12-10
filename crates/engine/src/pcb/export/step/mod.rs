@@ -17,8 +17,6 @@ pub mod u3d_stream;
 pub mod wire_check;
 pub mod zplace;
 
-use std::fs;
-
 use crate::jobs::{Export3dFormat, ExportPcb3d};
 use crate::pcb::connectivity::ConnectivityData;
 use crate::pcb::model3d::cache::ModelCache;
@@ -81,7 +79,7 @@ pub fn job_export_occt(job: &ExportPcb3d, reporter: &mut Reporter) -> i32 {
             return ERR_UNKNOWN;
         }
     };
-    if fs::write(&out_path, bytes).is_err() {
+    if crate::atomic_file::write(&out_path, &bytes).is_err() {
         reporter.report(format!("Could not write {}\n", out_path.to_string_lossy()), Severity::Error);
         return ERR_UNKNOWN;
     }

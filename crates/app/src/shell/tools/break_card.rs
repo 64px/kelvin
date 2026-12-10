@@ -31,7 +31,7 @@ fn confirm(s: &mut State) {
 }
 
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if s.tools.break_ask.is_none() {
+    if s.tools.break_ask.is_none() || s.ui.view != View::Board {
         return false;
     }
     match ev.key {
@@ -67,7 +67,7 @@ pub fn view(s: &State) -> Option<El> {
         .child(row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text("Confirmation").font(ty::LABEL_STRONG).color(c.ink)))
         .child(row().px(space::ROW_PAD).py(4.0).child(text("The selected item is locked.").font(ty::BODY).color(c.ink)))
         .child(row().gap(8.0).px(space::ROW_PAD).my(6.0).child(spacer()).child(button(s, "break-cancel", "Cancel", false, close)).child(button(s, "break-confirm", "Break Track", true, confirm)));
-    Some(row().key("break-card-row").pin(Some(0.0), Some(space::TOOL_STRIP_TOP + 44.0), Some(0.0), None).justify_center().child(col().child(panel)))
+    Some(row().key("break-card-row").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP), Some(0.0), None).justify_center().child(col().child(panel)))
 }
 
 pub fn scene(s: &mut State) {

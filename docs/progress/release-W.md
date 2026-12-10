@@ -1,0 +1,32 @@
+# Release 0.2.0: group W (the window)
+
+Lead: Sonnet 5.5, thread `thread:delegated-task:...a18e7428-7288-4b69-a754-184766951023`. Orchestrator `7251b570-c231-4f37-b982-72f0ccc27bd5`.
+Branch `int/W` in this worktree (`~/Honey/kelvin-wt/int-W`). Seat `seat-app1` (shared with T-C and O-L). Brief: `docs/plans/2026-12-09-release/LEAD-BRIEF.md`.
+Resume from this file.
+
+## Packages
+
+| Package | Builder | State | Lane thread | Branch | Batch |
+| --- | --- | --- | --- | --- | --- |
+| W1A | lead (Sonnet) | done; batch 1 (follow-ups in batch 2: search field, spacing tokens, file-size) | this thread | int/W | 1 |
+| W3C | Ember | done; lead fixes | `...W-lane-W3C` | t3/W3C | 2 |
+| W1D | Ember | done; lead fixes | `...W-lane-W1D-1` | t3/W1D | 2 |
+| W1B | Ember | done; lead fixes; macos.rs not compiled on a Mac | `...W-lane-W1B-1` | t3/w1b-native-menu-bar | 2 |
+| W3A | Ember | lane done, never built green (record has the command); next batch | `...W-lane-W3A-1` | t3/W3A | 3 |
+| W1C | Ember | running | `...W-lane-W1C-1` | t3/W1C | 3 |
+| W3B, W3D | Ember | wait for W3A | | | |
+| W5A | lead (Sonnet) | after W1A, W3A | | | |
+| W4A, W5B, W4B, W5C | Ember | levels 4 and 5 | | | |
+| W5D | not in this release | | | | |
+
+## Decisions
+
+- W3C takes seat-app1 under cases 1 and 3 of EXECUTION section 4.
+- `pc-sh <lane>` always snapshots `~/Honey/kelvin-wt/<lane>`, whatever the current folder is.
+- The seat is Windows, and the title bar has macOS geometry only on macOS. macOS-layout pictures come from a scratch worktree (lane `int-W-mac`) with an uncommitted patch that turns the `cfg!(target_os = "macos")` checks on in `titlebar.rs`, `main.rs` and Rune's `headless_chrome`.
+- W3A fills `Frame::{sidebar, inspector, dock}`, removes `crowds_right_column`, and takes over the bar's sidebar toggle (it calls `Action::ToggleLayers` today). `canvas_origin` and the gerbview warp fallback assume the canvas starts at x = 0.
+
+## Open
+- Batch 3: merge t3/W3A onto int/W, fix its build, run the command in done/W3A.md, rule its two deviations (menu keyboard activation slides; `header_of` stub until W3B/R0c).
+- Proofs that need a Mac window (W1B menu bar, W1D frame and edited dot) go to L2.
+- Run `cargo xtask file-size` and `theme-check` in every batch.

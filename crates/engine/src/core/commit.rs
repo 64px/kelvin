@@ -13,6 +13,9 @@ use crate::sch::variants::SchematicVariants;
 
 use crate::pcb::footprint::Footprint;
 
+mod range;
+pub(super) use range::{Extremes, board_item_extremes, check_extremes};
+
 use super::design::{BoardOrigin, BoardSettings, Design, DocId, DsState, Held, Item, LibraryFootprint, LibraryTarget, Slot, ScreenSettings};
 use super::pcb_item::{BoardItem, BoardRef};
 use crate::pcb::item::Drawing;
@@ -186,6 +189,7 @@ pub struct Commit<'a> {
     pending_fill: Option<crate::pcb::board::Board>,
     pending_autoroute: Option<super::pcb_route_auto::Routed>,
     route_tool: Option<crate::router::router_tool::RouterTool>,
+    pub(super) current_call: usize,
 }
 
 pub(super) struct Finished {
@@ -198,7 +202,7 @@ pub(super) struct Finished {
 impl<'a> Commit<'a> {
     pub(super) fn new(design: &'a mut Design, project: Option<&'a Project>) -> Commit<'a> {
         let skip_teardrops = design.keep_nets_on_commit;
-        Commit { design, project, edited: None, pickers: Vec::new(), outputs: Vec::new(), files: Vec::new(), typed: None, teardrop_anchors: None, track_links: Default::default(), skip_teardrops, records_changes_only: false, autoplace_hooks: Default::default(), current_track_width: None, free_pads: false, pending_fill: None, pending_autoroute: None, route_tool: None }
+        Commit { design, project, edited: None, pickers: Vec::new(), outputs: Vec::new(), files: Vec::new(), typed: None, teardrop_anchors: None, track_links: Default::default(), skip_teardrops, records_changes_only: false, autoplace_hooks: Default::default(), current_track_width: None, free_pads: false, pending_fill: None, pending_autoroute: None, route_tool: None, current_call: 0 }
     }
 
     pub(super) fn with_autoplace_hooks(mut self, hooks: super::ar_autoplacer::AutoplaceHooks) -> Commit<'a> {
@@ -305,7 +309,7 @@ impl<'a> Commit<'a> {
         match (&self.edited, self.project) {
             (Some(file), _) => Ok(file),
             (None, Some(project)) => Ok(&project.file),
-            (None, None) => Err(no_project()),
+            (None, None) => Err(no_project(damaged_project_file(self.design))),
         }
     }
 
@@ -781,8 +785,17 @@ impl<'a> Commit<'a> {
     }
 }
 
-fn no_project() -> CommandError {
-    CommandError::Refused("the design has no project file (.kicad_pro), so it has no project settings".to_string())
+fn damaged_project_file(design: &Design) -> Option<std::path::PathBuf> {
+    let root = design.board.as_ref().map(|(path, _)| path.clone()).or_else(|| design.schematic.as_ref().map(|schematic| schematic.screens[schematic.top_levels[0].screen].file.clone()))?;
+    let file = root.with_extension("kicad_pro");
+    file.is_file().then_some(file)
+}
+
+fn no_project(damaged: Option<std::path::PathBuf>) -> CommandError {
+    match damaged {
+        Some(file) => CommandError::Refused(format!("the design's project file {} could not be read, so it has no project settings", file.display())),
+        None => CommandError::Refused("the design has no project file (.kicad_pro), so it has no project settings".to_string()),
+    }
 }
 
 struct Before {

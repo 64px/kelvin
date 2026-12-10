@@ -116,6 +116,10 @@ pub fn fill_board_zones_subset(board: &mut Board, path: &Path, zones: &[u32]) ->
     with_board_rules(board, path, |board, rules| fill(board, rules, zones))
 }
 
+pub fn fill_board_zones_subset_with_progress(board: &mut Board, path: &Path, zones: &[u32], progress: &ProgressReporter) -> FillReport {
+    with_board_rules(board, path, |board, rules| fill(board, &FillRules { progress: Some(progress), ..*rules }, zones))
+}
+
 pub fn fill_zones_with_project(board: &mut Board, path: &Path, project: &ProjectFile) -> FillReport {
     with_project_rules(board, path, Some(project.clone()), fill_every_zone)
 }

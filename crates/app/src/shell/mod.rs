@@ -7,6 +7,10 @@ mod board_outputs;
 pub mod job_specs;
 pub mod scene_dir;
 mod netlist;
+mod selection_prune;
+pub(crate) mod habits;
+mod quit_editor;
+mod zoom_keys;
 mod fab_board;
 mod export_3d;
 mod export_studio;
@@ -26,8 +30,6 @@ pub(crate) mod chrome;
 pub(crate) mod gerbview;
 mod api_actions;
 mod api_host;
-#[cfg(test)]
-pub(crate) use api_host::ONE_API_SERVER_AT_A_TIME;
 mod groups;
 mod auto_repeat;
 mod console;
@@ -52,12 +54,16 @@ mod search_pane;
 mod net_navigator;
 mod sch_highlight;
 mod edit_tail;
-mod engine_away;
+pub(crate) mod engine_away;
 pub(crate) mod words;
 pub(crate) mod workspace;
 pub use engine_away::{holds, holds_input};
 mod history;
 mod hud;
+pub(crate) mod frame;
+pub(crate) mod titlebar;
+pub(crate) mod native_menu;
+mod project_menu;
 pub(crate) mod icons;
 pub(crate) mod inspector;
 pub mod keymap;
@@ -88,6 +94,8 @@ pub(crate) mod send_input;
 mod shell_interactive_tests;
 #[cfg(test)]
 mod view_control_tests;
+#[cfg(test)]
+mod command_repairs_tests;
 #[cfg(test)]
 mod layout_tests;
 #[cfg(test)]
@@ -139,6 +147,8 @@ mod settings_events_tests;
 mod view_events_tests;
 #[cfg(test)]
 mod click_tests;
+#[cfg(test)]
+mod select_hover_tests;
 #[cfg(test)]
 mod palette_rank_tests;
 #[cfg(test)]
@@ -199,6 +209,8 @@ mod tuning_move_tests;
 mod move_variants_tests;
 #[cfg(test)]
 mod delete_tool_tests;
+#[cfg(test)]
+mod select_hold_tests;
 #[cfg(test)]
 mod kicad_action_tests;
 #[cfg(test)]
@@ -347,8 +359,7 @@ pub(crate) mod viewer3d;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::OnceLock;
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::{OnceLock, mpsc::{Receiver, TryRecvError}};
 use std::time::Instant;
 
 use kelvin_app::canvas::{Canvas, FIT_MARGIN};
@@ -365,15 +376,13 @@ use kelvin_engine::settings::pl_editor_settings::{PlEditorSettings, new_pl_edito
 use kelvin_engine::settings::gerbview_settings::new_gerbview_settings;
 use kelvin_engine::settings::pcbnew_settings::{PcbnewSettings, new_pcbnew_settings};
 use kelvin_engine::settings::symbol_editor_settings::{SymbolEditorSettings, new_symbol_editor_settings};
-use kelvin_render::Scene;
-use kelvin_render::pcb::{ViewOptions, Visibility};
-use rune::{Color, Cursor, Cx, El, HelpLook, Icon, KeyEvent, LiveText, Shadow, TextEdit, Tx, Waker, col, color, el, icon, row, text};
+use kelvin_render::{Scene, pcb::{ViewOptions, Visibility}};
+use rune::{Color, Cursor, Cx, El, Icon, KeyEvent, LiveText, TextEdit, Tx, Waker, col, color, el, icon, row, text};
 use serde_json::json;
 
 pub use model::LayerId;
 pub use stage::canvases;
-pub use viewer3d::Viewer3dGpu;
-pub use viewer3d::preview::slot as footprint_3d_slot;
+pub use viewer3d::{Viewer3dGpu, preview::slot as footprint_3d_slot};
 
 use classified::{Class, classified};
 use keymap::{Action, Keymap, Preset};
@@ -383,8 +392,7 @@ use pcb::{Connected, Pcb, Rebuild, spawn_connectivity, spawn_rebuild, visible_la
 use sheets::Sheets;
 use toasts::Toast;
 
-use crate::theme::schematic::sheet_colors;
-use crate::theme::{LayerPalette, Theme, motion, radius, space, text as ty};
+use crate::theme::{LayerPalette, Theme, motion, radius, schematic::sheet_colors, space, text as ty};
 
 pub const BOARD: usize = 0;
 pub const SHEET: usize = 1;
@@ -501,6 +509,7 @@ pub struct Ui {
     Window pub symbol_editor: Box<SymbolEditorSettings>,
     Window pub footprint_editor: Box<FootprintEditorSettings>,
     Window pub pl_editor: Box<PlEditorSettings>,
+    Window pub habits: habits::Habits,
 }
 }
 
@@ -557,8 +566,10 @@ pub struct State {
     Tab parts_job: Option<chooser_online::PartsJob>,
     Handed pub waker: Option<Waker>,
     Handed pub(crate) leaving: leaving::Leaving,
+    Window pub(crate) native_menu: native_menu::Refresh,
     Window pub(crate) updates: crate::update_notice::Updates,
     Window pub navlib: crate::navlib::Navlib,
+    Window window_memory: frame::WindowMemory,
     Window adapter: u64,
     Window presses_seen: u64,
     Window pub background_jobs: kelvin_engine::background_jobs::BackgroundJobsMonitor,
@@ -590,6 +601,7 @@ pub struct State {
     Tab pub design_blocks: Option<Box<design_blocks::Panel>>,
     Tab pub sheet_pin: Option<sheet_pin::Prompt>,
     Tab pub confirm: confirm::Confirm,
+    Tab panic_reported: bool,
     Tab pub focus_items: Vec<Kiid>,
     Tab pub sheet_sync: Option<sheet_sync::Dialog>,
     Tab pub ds: Option<Box<drawing_sheet_editor::Editor>>,
@@ -649,7 +661,6 @@ pub struct State {
     Tab pub console: Option<Box<console::Console>>,
     Tab pub auto_repeat: Box<auto_repeat::AutoRepeat>,
     Tab pub local_origins: [V2; 5],
-    Tab pub revert_armed: bool,
     Tab pub imperial_unit: Units,
     Tab pub idle_units: [(Units, Units); 6],
     Window pub workspace: Box<workspace::Workspace>,
@@ -696,6 +707,8 @@ pub fn init() -> State {
     s.calculator = calculator.map(Box::new);
     s.ui.advanced = kelvin_engine::project::advanced_config::AdvancedConfig::from_user_settings();
     s.ui.common = Box::new(crate::dialogs::app_settings(new_common_settings));
+    s.ui.habits = habits::Habits::load(kelvin_engine::project::user_settings_dir().as_deref());
+    s.apply_habits();
     s.ui.toolbars = Box::new(toolbar_config::Toolbars::load());
     s.ui.eeschema = Box::new(crate::dialogs::app_settings(new_eeschema_settings));
     s.ui.pcbnew = Box::new(crate::dialogs::app_settings(new_pcbnew_settings));
@@ -707,11 +720,13 @@ pub fn init() -> State {
     *s.ui.pl_editor = crate::dialogs::app_settings(new_pl_editor_settings);
     s.symbol_editor.hide_electrical_types = !s.ui.symbol_editor.show_pin_electrical_type;
     if let (true, Some((width, height))) = (args.headless(), args.size) {
+        let [_, _, free_w, free_h] = frame::Frame::of(&s, [width, height]).free();
         for canvas in &mut s.canvases {
-            canvas.set_viewport([f64::from(width), f64::from(height - space::STATUS_H)]);
+            canvas.set_viewport([f64::from(free_w), f64::from(free_h)]);
         }
     }
     let paths: Vec<PathBuf> = extra.iter().map(PathBuf::from).collect();
+    s.support.helper_launch = new_drawing_sheet || s.calculator.is_some() || gerbview::is_gerber_set(&paths);
     if gerbview::is_gerber_set(&paths) {
         s.queue_gerbers(paths);
         return s;
@@ -762,7 +777,7 @@ impl State {
         gerbview.board_colors = gerbview::board_colors(false, LayerPalette::Kelvin, theme.c.appearance);
         State {
             theme,
-            keymap: Keymap::new(Preset::Kelvin),
+            keymap: Keymap::at_start(keymap::session_settings_dir().as_deref()),
             ui: Ui {
                 view: View::Board,
                 panels: true,
@@ -809,6 +824,7 @@ impl State {
                 symbol_editor: Box::default(),
                 footprint_editor: Box::default(),
                 pl_editor: Box::default(),
+                habits: habits::Habits::load(None),
             },
             doc: Document::default(),
             doc_board: None,
@@ -861,6 +877,7 @@ impl State {
             presses_seen: 0,
             updates: Default::default(),
             navlib: crate::navlib::Navlib::default(),
+            window_memory: Default::default(),
             pending: None,
             clipboard: None,
             pointer_warp: None,
@@ -890,6 +907,7 @@ impl State {
             design_blocks: None,
             sheet_pin: None,
             confirm: confirm::Confirm::default(),
+            panic_reported: false,
             focus_items: Vec::new(),
             sheet_sync: None,
             ds: None,
@@ -945,12 +963,12 @@ impl State {
             vcs: Box::default(),
             autosave: Default::default(),
             leaving: Default::default(),
+            native_menu: Default::default(),
             find_bar: None,
             agent_bar: agentbar::Bar::default(),
             console: None,
             auto_repeat: Default::default(),
             local_origins: [V2::ZERO; 5],
-            revert_armed: false,
             imperial_unit: Units::Inch,
             idle_units: [(Units::Mm, Units::Inch); 6],
             workspace: Box::default(),
@@ -961,7 +979,7 @@ impl State {
 
 pub fn setup(s: &mut State, waker: Waker) {
     crate::intro::wake(s, waker.clone());
-    if !rune::is_headless() || std::env::var_os(attach::PORT_VAR).is_some() {
+    if !s.support.helper_launch && (!rune::is_headless() || std::env::var_os(attach::PORT_VAR).is_some()) {
         match attach::listen(attach::port(), kelvin_engine::project::user_settings_dir().as_deref(), waker.clone()) {
             Ok(listening) => s.agents.listening(listening),
             Err(error) if !cfg!(test) => eprintln!("kelvin: agents cannot attach on port {}: {error}", attach::port()),
@@ -972,10 +990,7 @@ pub fn setup(s: &mut State, waker: Waker) {
         s.open_project(path, waker.clone());
     }
     s.background_jobs.set_notify(Some(waker.clone()));
-    if s.start_wizard.is_none() {
-        crate::update_notice::start(&mut s.updates, waker.clone());
-    }
-    s.count_start_for_support();
+    s.start_launch_services(waker.clone());
     s.waker = Some(waker);
     s.start_first_save_backup();
     s.sync_api_server();
@@ -1007,6 +1022,7 @@ impl State {
         self.rebuilding = None;
         self.board_waiting = None;
         self.board_view_replay = false;
+        self.panic_reported = false;
         if std::mem::take(&mut self.empty_drawing_sheet_pending) {
             opened.engine.use_empty_drawing_sheet();
             opened.doc.dirty = true;
@@ -1068,6 +1084,7 @@ impl State {
         crate::dialogs::pcb::migrate_3d_models::after_load(self);
         self.start_first_save_backup();
         workspace::sync::baseline(self);
+        self.clear_checks_for_a_new_document();
         kelvin_engine::trace::mark("install: done");
     }
 
@@ -1399,8 +1416,7 @@ impl State {
         }
         self.rebuild_footprint(false);
         self.rebuild_symbol(false);
-        let ids = std::sync::Arc::unwrap_or_clone(std::mem::take(&mut self.selected));
-        self.set_selection(ids);
+        self.reselect_existing();
         self.sync_check_settings();
         net_navigator::refresh(self);
         net_inspector::refresh(self);
@@ -1694,6 +1710,7 @@ impl State {
         self.idle_units[self.ui.view as usize] = (self.doc.cursor.units, self.imperial_unit);
         (self.doc.cursor.units, self.imperial_unit) = self.idle_units[view as usize];
         self.ui.view = view;
+        self.checks_follow_view(view);
         self.ui.marquee = None;
         self.doc.selection = None;
         let marked = std::mem::take(&mut self.probe_other);
@@ -1913,14 +1930,17 @@ impl State {
     fn revert(&mut self) {
         if !self.engine.as_ref().is_some_and(plot::unsaved) {
             self.toast("Nothing to revert", "The project has no unsaved changes.", false);
-        } else if std::mem::replace(&mut self.revert_armed, true) {
-            self.revert_armed = false;
-            self.keep_view = Some(self.ui.view);
-            self.reopen();
-            self.toast("Reverted", "The project is back to its last saved version.", false);
-        } else {
-            self.toast("Revert discards the unsaved changes", "Run Revert again to confirm. Any other command cancels it.", false);
+            return;
         }
+        let name = workspace::opened_file(self).and_then(|file| file.file_name().map(|name| name.to_string_lossy().into_owned())).unwrap_or_else(|| self.doc.project.clone());
+        confirm::confirm_revert(self, &format!("Revert \"{name}\" to the last saved state?"), |s, ok| {
+            if !ok {
+                return;
+            }
+            s.keep_view = Some(s.ui.view);
+            s.reopen();
+            s.toast("Reverted", "The project is back to its last saved version.", false);
+        });
     }
 
     fn expand_all_libraries(&mut self, expand: bool) {
@@ -1933,46 +1953,6 @@ impl State {
             View::Schematic => hierarchy::expand_all(self, expand),
             _ => {}
         }
-    }
-
-    fn quit_editor(&mut self) {
-        if self.ui.view == View::Board3d {
-            self.set_view(View::Board);
-            return;
-        }
-        if self.symbol_editor.schematic_symbol.is_some() && self.symbol_editor.edited {
-            return self.can_close_symbol_from_schematic(State::quit_editor);
-        }
-        let Some(engine) = self.engine.as_ref() else { return };
-        if !plot::unsaved(engine) {
-            self.manager.shown = true;
-            return;
-        }
-        let name = self.manager.project().and_then(|project| project.file_name()).map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-        let close = |s: &mut State| {
-            if s.engine.as_ref().is_some_and(plot::unsaved) {
-                s.reopen();
-            }
-            s.manager.shown = true;
-        };
-        confirm::handle_unsaved_changes(
-            self,
-            &format!("Save changes to \"{name}\" before closing?"),
-            move |s| {
-                if project_less_save::drops_bus_aliases(s) {
-                    project_less_save::save_then(s, kelvin_engine::core::Editor::Board, move |s| {
-                        s.save_now();
-                        if s.engine.as_ref().is_some_and(|engine| !plot::unsaved(engine)) {
-                            close(s);
-                        }
-                    });
-                    return false;
-                }
-                s.save_now();
-                s.engine.as_ref().is_some_and(|engine| !plot::unsaved(engine))
-            },
-            close,
-        );
     }
 
     pub fn run(&mut self, a: Action) {
@@ -1989,9 +1969,6 @@ impl State {
                 return;
             }
             self.compare_close();
-        }
-        if a != Action::Revert {
-            self.revert_armed = false;
         }
         if self.ds.is_some() && drawing_sheet_editor::run(self, a) {
             return;
@@ -2017,6 +1994,9 @@ impl State {
         }
         if self.toggle_appearance(a) {
             return;
+        }
+        if matches!(a, Action::Properties | Action::Copy | Action::Cut | Action::Delete) {
+            tools::edit_keys::target(self);
         }
         match a {
             Action::Find
@@ -2063,6 +2043,9 @@ impl State {
             Action::RunErc => self.run_erc(),
             Action::CancelCheck => self.cancel_check(),
             Action::CancelAutoplace => self.cancel_autoplace(),
+            Action::StopPlugin => {
+                self.stop_plugin();
+            }
             Action::PrevMarker => self.step_marker(false),
             Action::NextMarker => self.step_marker(true),
             Action::ExcludeMarker => checks::edit::exclude_selected(self),
@@ -2379,18 +2362,7 @@ impl State {
             Action::ZoomRedraw => self.refresh(if self.ui.view == View::Board { BoardChange::Whole } else { BoardChange::None }),
             Action::ZoomFitObjects => self.zoom_to_objects(!self.ui.by_key),
             Action::ZoomSelection => self.zoom_to_selection(!self.ui.by_key),
-            Action::ZoomIn | Action::ZoomOut => {
-                let factor = self.zoom_step_factor(a == Action::ZoomIn);
-                let pointer = self.ui.pointer.map(|point| [f64::from(point[0]), f64::from(point[1])]);
-                let canvas = &mut self.canvases[view];
-                let inside = pointer.filter(|point| point[0] >= 0.0 && point[1] >= 0.0 && point[0] <= canvas.viewport()[0] && point[1] <= canvas.viewport()[1]);
-                let target = canvas.zoom_target(inside, factor, self.ui.common.input_center_on_zoom);
-                if self.ui.by_key { canvas.jump_to(target) } else { canvas.fly_to(target, motion::MODERATE) }
-                if self.ui.common.input_center_on_zoom {
-                    let [width, height] = self.canvases[view].viewport();
-                    self.warp_pointer([width as f32 / 2.0, height as f32 / 2.0]);
-                }
-            }
+            Action::ZoomIn | Action::ZoomOut | Action::V3dZoomInCenter | Action::V3dZoomOutCenter => self.zoom_by_step(a),
             Action::ToggleUnits => {
                 self.doc.cursor.units = if self.doc.cursor.units == Units::Mm { self.imperial_unit } else { Units::Mm };
             }
@@ -2601,7 +2573,7 @@ impl State {
             Action::VersionControl | Action::LocalHistory | Action::RestoreLocalHistory => self.vcs_toggle(crate::vcs::Section::Changes),
             Action::SwitchKeymap => {
                 let preset = if self.keymap.preset == Preset::Kelvin { Preset::KiCad } else { Preset::Kelvin };
-                self.keymap = Keymap::new(preset);
+                self.use_keymap(preset);
                 self.toast("Keymap", format!("{}. Every tooltip and hint follows it.", preset.name()), false);
             }
             Action::RunDrc => self.run_drc(),
@@ -3050,8 +3022,11 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     s.ui.now = now;
     if s.engine_running() {
         s.hand_shown_board_over();
-        return s.show_first_sheet();
+        let shown = s.show_first_sheet();
+        frame::sync_window(s, tx, now);
+        return shown;
     }
+    native_menu::refresh(s);
     let queued = s.next_step.is_some();
     if s.run_queued() {
         return true;
@@ -3106,25 +3081,8 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     if toasts_expired || toasts_before != (s.ui.toasts.len(), s.ui.next_toast) || tools::autoroute_running(s) {
         tx.animated();
     }
+    frame::sync_window(s, tx, now);
     finished || opened || connected || copied || checked || versioned || asked || built || called || ticked || detailed || tooled || flashed || gerbers || toasts_expired || inspected
-}
-
-fn tooltip(t: &Theme) -> HelpLook {
-    let c = &t.c;
-    HelpLook::system(true)
-        .fill(c.ink)
-        .ink(c.ground)
-        .ring(0.0, c.ink)
-        .radius(radius::TIP)
-        .padding(8.0, 5.0)
-        .font(ty::LABEL)
-        .gap(6.0)
-        .delay(0.2)
-        .skip_delay(0.3)
-        .fade(motion::TIP_ENTER, motion::FAST_EXIT.into(), motion::TIP_SCALE)
-        .keycaps(c.ground.alpha(0.08), c.ground.alpha(0.62), ty::MICRO, false)
-        .keycap_shape(16.0, 4.0, 3.0, 2.0, 8.0)
-        .shadows([Shadow { y: 4.0, blur: 14.0, color: c.shadow, ..Shadow::default() }])
 }
 
 fn collapsed(s: &State, key: &str, glyph: &'static Icon, label: String, action: Action) -> El {
@@ -3201,15 +3159,14 @@ fn right(s: &State, room: f32) -> El {
     column = column.children(plugin);
     let checks_shown = matches!(s.opening, Opening::Ready) && !matches!(s.ui.view, View::Footprint | View::Symbol);
     let mut compact_checks = false;
-    let violation_owns = checks_shown && violation_owns_selection(s);
+    let violation_owns = checks_shown && checks::violation_owns_selection(s);
     if let Some(sel) = s.doc.selection.as_ref() {
         column = column.child(if violation_owns {
             collapsed(s, "inspector", &icons::INSPECT, format!("Inspector \u{b7} {}", sel.reference), Action::ToggleInspector).on_press(|s: &mut State| s.ui.selected_violation = None)
         } else if s.ui.inspector_open && !plugged {
             const GAP: f32 = 8.0;
             let below = match (checks_shown, s.ui.checks_open) {
-                (false, _) => 0.0,
-                (true, false) => GAP + space::CONTROL,
+                (false, _) | (true, false) => 0.0,
                 (true, true) if room - inspector::natural_height(sel) - GAP >= checks::FULL_H => GAP + checks::FULL_H,
                 (true, true) => {
                     compact_checks = true;
@@ -3222,17 +3179,9 @@ fn right(s: &State, room: f32) -> El {
         });
     }
     if checks_shown {
-        column = column.child(match (s.ui.checks_open && !plugged, compact_checks) {
-            (false, _) => collapsed(s, "checks", &icons::CHECKS, "Checks".into(), Action::ToggleChecks),
-            (true, true) => checks::compact(s),
-            (true, false) => checks::view(s),
-        });
+        column = column.children((s.ui.checks_open && !plugged).then(|| if compact_checks { checks::compact(s) } else { checks::view(s) }));
     }
     column
-}
-
-fn violation_owns_selection(s: &State) -> bool {
-    s.ui.checks_open && s.ui.selected_violation.and_then(|id| s.doc.violations.iter().find(|v| v.id == id)).is_some_and(|v| !v.ids.is_empty() && v.ids.iter().all(|id| s.selected.contains(id)))
 }
 
 fn chrome_stop(region: El, rank: i32) -> El {
@@ -3243,18 +3192,16 @@ pub(super) fn canvas_key(s: &State) -> Option<String> {
     (s.ui.view != View::Board3d).then(|| format!("canvas{}", s.ui.view.canvas()))
 }
 
-fn top_center(s: &State, window_w: f32) -> Option<El> {
-    let (session, proposal) = (s.doc.agent.session.as_ref(), s.doc.agent.proposal.as_ref());
-    if session.is_none() && proposal.is_none() {
-        return None;
-    }
+fn proposal_card(s: &State, frame: &frame::Frame, window_w: f32) -> Option<El> {
+    let proposal = s.doc.agent.proposal.as_ref()?;
+    let [free_x, _, free_w, _] = frame.free();
     let sheet_side = s.ui.panels && workspace::split::sheet_beside(s);
     let panel = (s.panel_insets(s.ui.view)[0] as f32).max(if sheet_side { space::EDGE + layers_panel::WIDTH } else { 0.0 });
-    let covers = proposal.is_some() && panel > 0.0 && (window_w - agent::CARD_W) / 2.0 < panel + space::BUTTON_GAP;
+    let covers = panel > 0.0 && (free_w - agent::CARD_W) / 2.0 < panel + space::BUTTON_GAP;
     let (left, right) = if covers { (panel + space::BUTTON_GAP, space::EDGE) } else { (0.0, 0.0) };
-    let width = agent::CARD_W.min(window_w - left - right);
-    let stack = col().gap(8.0).items_center().children(session.map(|session| agent::presence(s, session))).children(proposal.map(|p| agent::proposal(s, p, width)));
-    Some(row().key("agent").pin(Some(left), Some(space::EDGE), Some(right), None).justify_center().child(stack))
+    let width = agent::CARD_W.min(free_w - left - right);
+    let outer_right = window_w - free_x - free_w + right;
+    Some(row().key("proposal-row").pin(Some(free_x + left), Some(frame::BELOW_STRIP), Some(outer_right), None).justify_center().child(agent::proposal(s, proposal, width)))
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
@@ -3268,37 +3215,35 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     {
         waker();
     }
-    cx.help_look(tooltip(&s.theme));
+    cx.help_look(crate::theme::help_look(&s.theme));
     cx.web_focus();
     cx.focus_ring(2.0, 1.0, s.theme.c.accent);
     if !modal_open(s) && !s.confirm.is_open() && let Some(compare) = crate::vcs::compare::view(s, cx) {
         return compare;
     }
-    let window_h = cx.layout_size("shell").map_or(900.0, |[_, h]| h);
+    let [window_w, window_h] = cx.layout_size("shell").unwrap_or([1440.0, 900.0]);
     let (width, height) = cx.viewport();
-    let stage_area = ([width, height - space::STATUS_H], cx.env().scale);
+    let frame = frame::Frame::of(s, [width, height]);
     let e = space::EDGE;
-    let lead = e.max(cx.titlebar_inset() + 8.0);
-    let below_top = e + space::CONTROL + 8.0;
     let bottom = space::STATUS_H + e;
     let simulator_over = s.simulator.as_ref().is_some_and(|simulator| simulator.expanded);
-    let right_top = if board_strip::crowds_right_column(s, cx.layout_size("shell").map_or(1440.0, |[w, _]| w)) || workspace::split::beside_focused(s) > 0.0 { board_strip::BOTTOM + 8.0 } else { below_top };
-    let mut root = el().key("shell").w_full().h_full().fill(s.theme.c.ground).children((!s.manager.shown).then(|| stage::view(s, stage_area)));
+    let right_top = if board_strip::crowds_right_column(s, window_w) || workspace::split::beside_focused(s) > 0.0 { frame::BELOW_STRIP } else { frame::STRIP_TOP };
+    let mut root = el().key("shell").w_full().h_full().fill(s.theme.c.ground).children((!s.manager.shown).then(|| stage::view(s, &frame, cx.env().scale)));
     let welcome = crate::project_manager::welcome_shown(s);
-    let manager = (s.manager.shown && !welcome).then(|| crate::project_manager::view(s, cx.layout_size("shell").unwrap_or([1440.0, 900.0])));
+    let manager = (s.manager.shown && !welcome).then(|| crate::project_manager::view(s, [window_w, window_h]));
     if welcome {
-        root = root.child(chrome_stop(crate::project_manager::welcome::view(s, cx.layout_size("shell").unwrap_or([1440.0, 900.0])), 1));
+        root = root.child(chrome_stop(crate::project_manager::welcome::view(s, [window_w, window_h]), 1));
     } else if manager.is_some() {
-        let identity = if s.engine.is_some() { hud::identity(s) } else { crate::project_manager::identity(s) };
-        root = root.children(manager).child(chrome_stop(identity, 1).pin(Some(lead), Some(e), None, None)).child(chrome_stop(hud::search_trigger(s), 3).pin(None, Some(e), Some(e), None));
+        root = root.children(manager);
     } else if s.ui.panels {
         root = root
-            .child(chrome_stop(hud::identity(s), 1).pin(Some(lead), Some(e), None, None))
-            .child(chrome_stop(hud::search_trigger(s), 3).pin(None, Some(e), Some(e), None))
-            .children(crate::vcs::view(s, window_h - below_top - bottom).or_else(|| left(s, window_h - below_top - bottom - workspace::bom::covers(s))).map(|l| l.tab_index(4).pin(Some(e), Some(below_top), None, None)))
+            .children(crate::vcs::view(s, window_h - frame::STRIP_TOP - bottom).or_else(|| left(s, window_h - frame::STRIP_TOP - bottom - workspace::bom::covers(s))).map(|l| l.tab_index(4).pin(Some(e), Some(frame::STRIP_TOP), None, None)))
             .child(right(s, window_h - right_top - bottom - workspace::bom::covers(s)).tab_index(6).pin(None, Some(right_top), Some(e + workspace::split::beside_focused(s)), None))
             .children(history::view(s).map(|h| chrome_stop(row().key("history-row").pin(Some(0.0), None, Some(0.0), Some(bottom)).justify_center().child(h), 7)))
             .children(workspace::bom::view(s).map(|b| chrome_stop(row().key("bom-row").pin(Some(e), None, Some(e), Some(bottom + 8.0)).justify_center().child(b), 7)));
+    }
+    if !welcome {
+        root = root.child(titlebar::view(s, cx, &frame));
     }
     let strips = s.ui.panels && !s.manager.shown;
     root.children(strips.then(|| symbol_editor::tool_strip(s)).flatten().map(|strip| chrome_stop(strip, 2)))
@@ -3309,9 +3254,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(find_bar::view(s).map(|bar| bar.tab_index(2)))
         .children(console::view(s))
         .children(vertex_pane::overlay(s))
-        .children(workspace::sync::view(s).filter(|_| !workspace::split::showing_both(s) && !s.manager.shown).map(|badge| row().key("sync-row").pin(Some(0.0), Some(board_strip::BOTTOM + 8.0), Some(0.0), None).justify_center().child(badge)))
-        .children(autoplace::panel(s).map(|p| row().key("autoplace").pin(Some(0.0), Some(board_strip::BOTTOM + 8.0), Some(0.0), None).justify_center().child(p)))
-        .children(top_center(s, cx.layout_size("shell").map_or(1440.0, |[w, _]| w)))
+        .children(workspace::sync::view(s).filter(|_| !workspace::split::showing_both(s) && !s.manager.shown).map(|badge| row().key("sync-row").pin(Some(0.0), Some(frame::BELOW_STRIP), Some(0.0), None).justify_center().child(badge)))
+        .children(autoplace::panel(s).map(|p| row().key("autoplace").pin(Some(0.0), Some(frame::BELOW_STRIP), Some(0.0), None).justify_center().child(p)))
+        .children(proposal_card(s, &frame, window_w))
         .children(agentbar::view(s).map(|bar| row().key("agent-bar-row").pin(Some(0.0), None, Some(0.0), Some(bottom + agentbar::LIFT)).justify_center().child(bar.tab_index(2))))
         .child(col().key("notices").pin(None, None, Some(e), Some(if welcome && s.support.due.is_some() { e } else { bottom + toasts::LIFT })).gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)))
         .children((!welcome).then(|| chrome_stop(hud::status(s).key("status"), 8).pin(Some(0.0), None, Some(0.0), Some(0.0))))
@@ -3684,6 +3629,7 @@ fn setup_page(s: &mut State, action: Action, title: &str) {
 
 impl State {
     pub fn switch_project(&mut self, path: Option<PathBuf>) {
+        self.kill_plugin_processes();
         let mut fresh = State::blank();
         workspace::hand_app_to(self, &mut fresh);
         *self = fresh;

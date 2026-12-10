@@ -59,6 +59,18 @@ Each lane edits only its own section, so that merges stay clean.
 - Outputs: every board that KiCad checks gives the same DRC report as in KiCad. No file that Kelvin writes differs. Only the case of this board after those edits has no KiCad report to equal.
 - Decided: 2026-11-22 06:15, the orchestrator (cause not searched for, by order).
 
+### `board.place_footprint` with a reference the board already has
+
+- Lane: release A8b (agent surface)
+- Reason class: corrupts work
+- KiCad source: `pcbnew/tools/board_editor_control.cpp`, `BOARD_EDITOR_CONTROL::PlaceFootprint` (line 1317)
+- KiCad does: the interactive tool places the picked library footprint at the cursor with the reference the library carries (such as `REF**`); annotation assigns numbers later and DRC reports duplicates. No check compares the reference with the board.
+- Kelvin does: `place_footprint` (`crates/engine/src/core/pcb_create.rs`) refuses a placement whose effective reference (the `reference` argument, else the library's) is numbered (ends in a digit) and a footprint on the board already has it, naming the existing part's position: `argument \`reference\`: <ref> is already on the board at (<x>, <y>) mm; item.move moves it, or give another reference`. Unnumbered references (`REF**`, `G***`, `R?`) stay allowed, as KiCad allows them.
+- Why: an agent call retried after a timeout placed a second copy of the part with no sign; two footprints with one reference corrupt the board against the schematic parity that a save relies on.
+- Test: `a_second_place_with_the_same_reference_is_refused_and_names_the_first` (`crates/engine/src/core/pcb_create_tests.rs`); its two `R?` placements and the two `REF**` placements of `place_footprint_from_library` pin the exemption.
+- Outputs: a placement that Kelvin accepts writes the same file as KiCad's tool for the same footprint and position. Only the refused placement differs: Kelvin writes nothing where KiCad adds a duplicate.
+- Decided: 2026-12-10, the orchestrator (rule 37): approved. Only a numbered reference that the board already has is refused; every accepted placement writes what KiCad's tool writes.
+
 ## Lane schematic
 
 ### Symbol Checker: a power symbol without pins
@@ -145,11 +157,23 @@ Each lane edits only its own section, so that merges stay clean.
 - Reason class: cannot exist outside KiCad's own program, and loses the user's work.
 - KiCad source: `common/settings/settings_manager.cpp` (`SETTINGS_MANAGER::calculateUserSettingsPath`, `GetPreviousVersionPaths`), `common/paths.cpp` (`PATHS::GetUserSettingsPath`), `common/startwizard/startwizard_provider_settings.cpp`.
 - KiCad does: the settings are in `<config root>/kicad/<version>`. The first-run wizard offers the folders of earlier versions under that root, never the folder of the running version.
-- Kelvin does: the settings are in `<config root>/kelvin/<version>` (`KELVIN_CONFIG_DIR`). `KICAD_CONFIG_HOME` overrides the root as before. The first-run wizard lists KiCad's folder of the same version first, then the earlier versions of Kelvin and of KiCad (`start_wizard::previous_version_paths`), and selects the import when a KiCad folder is found. The import copies the files with `SETTINGS_MANAGER::MigrateFromPreviousVersion`, unchanged; Kelvin writes nothing into a folder of KiCad.
+- Kelvin does: the settings are in `<config root>/kelvin/<version>` (`KELVIN_CONFIG_DIR`). `KICAD_CONFIG_HOME` overrides the root as before. The first-run wizard lists KiCad's folder of the same version first, then the earlier versions of Kelvin and of KiCad (`start_wizard::previous_version_paths`), and selects the import when a KiCad folder is found. The import (`project::carry_over::bring_over`) takes the files that KiCad's migration takes (`settings_manager::migrated_files`), part by part, goes on after a file that fails and names it, keeps a copy of what it replaces, and writes nothing into a folder of KiCad.
 - Why: KiCad's folder belongs to the user's KiCad. With one shared folder, each of the two programs rewrites `kicad_common.json`, the application settings and the library tables of the other at every exit, and a first run of Kelvin can never be told from a run of KiCad. The user's order of 2026-12-03: "by default make it use own folder", "as part of onboarding it should say, do you want to bring in your kicad settings".
-- Test: `settings_manager::tests::user_settings_path_follows_the_platform`; `start_wizard::tests::a_kicad_folder_of_this_version_is_the_first_source_and_is_selected` (app).
+- Test: `settings_manager::tests::user_settings_path_follows_the_platform`; `start_wizard::tests::a_kicad_folder_of_this_version_is_imported_and_its_recent_projects_are_offered` (app).
 - Outputs: none. The content of each settings file is as before; only the folder differs.
 - Decided: 2026-12-03, the user.
+
+### Settings migration: the user's own keys come over with the import
+
+- Lane: first run (release 0.2.0, O1)
+- Reason class: loses the user's work.
+- KiCad source: `common/settings/settings_manager.cpp`, `MIGRATION_TRAVERSER::OnFile`.
+- KiCad does: it skips `*.hotkeys` when it migrates an older settings folder, because it has no migration handler for them and cannot resolve conflicts between versions.
+- Kelvin does: when the Keys part is chosen, `bring_over` also copies `user.hotkeys` byte for byte into Kelvin's folder, and keeps a copy of a file it replaces. The older `eeschema.hotkeys` and `pcbnew.hotkeys` are still skipped.
+- Why: the user's own keys are their work. Kelvin's folder is new, so KiCad's reason (a conflict with a newer file) cannot arise.
+- Test: `project::carry_over_tests::all_four_parts_write_what_kicads_migration_takes_plus_user_hotkeys`.
+- Outputs: no file that Kelvin writes for a design differs.
+- Decided: pending the orchestrator's ruling (rule 37).
 
 ### Help and Getting Started: the page opens online with no local file search
 
@@ -389,7 +413,7 @@ The owner lanes complete this table (source lines, the name of each proof) in th
 
 - Lane: ship
 - Reason class: loses or corrupts work.
-- KiCad source: the writers that call `wxFFile`, `std::ofstream` or `FILE_OUTPUTFORMATTER` on the target (the rule editor, the hotkeys file, the project archive, the legacy library writers, auto-save files, the regulator and simulator files).
+- KiCad source: the writers that call `wxFFile`, `std::ofstream` or `FILE_OUTPUTFORMATTER` on the target (the rule editor, the hotkeys file, the project archive, the legacy library writers, auto-save files, the regulator and simulator files, the plot, drill, netlist, position and export writers: `crates/engine/src/richio.rs` `write_text` and the direct `fs::write` export sites under `crates/engine/src/pcb/export`, `crates/engine/src/pcb/plot`, `crates/engine/src/sch/plot` and `crates/engine/src/jobs`).
 - KiCad does: truncates the file and writes it in place in several of these places.
 - Kelvin does: routes them through the port of `KIPLATFORM::IO::AtomicWriteFile` (`crates/engine/src/atomic_file.rs`), which also keeps symbolic links and permissions. `pcb stitch` writes through it too.
 - Why: `kill -9` during `kelvin pcb upgrade --force` of `jetson-agx-thor-baseboard` left an empty board in 4 of 8 trials before the change.
@@ -621,19 +645,31 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 | `file:///home/ada/board` | Local | SSH | Local | the dialog shows Local |
 | ` https://host/repo` (leading space) | Local | HTTPS | HTTPS | the space is removed and the stored password is used |
 
-## Lane pf-ax
+## Release 0.2.0, group S-1
 
-### An agent's checked save does not overwrite a file that another program wrote
+### A save refuses a design file that another program changed after Kelvin read it
 
-- Lane: pf-ax
+- Lane: S-1 (package S1a; it replaces the entry of lane pf-ax for the agent's checked save)
 - Reason class: loses or corrupts work
 - KiCad source: `pcbnew/files.cpp`, `PCB_EDIT_FRAME::SavePcbFile`; `eeschema/files-io.cpp`, `SCH_EDIT_FRAME::SaveProject`
 - KiCad does: it writes its own copy over the file, whatever the file on disk holds by then.
-- Kelvin does: `do` with `save: true` writes nothing when the size or write time of a file that the save would write differs from what Kelvin read at open or wrote at its last save, and names the file (`note_design_files`, `checked_save_holds` in `crates/engine/src/ax/saved.rs`). The save of the user, the `save` tool without `checked`, and `do` with `verify: "none"` write as KiCad does.
-- Why: an agent that saves over a change made outside Kelvin loses that work, and nobody is there to see it.
-- Test: `attack3_a_track_added_on_disk_by_another_program_is_not_overwritten` (`crates/cli/src/replay.rs`), `a_checked_save_holds_for_a_later_edit_and_for_a_file_another_program_wrote` (`crates/engine/src/ax/tests/saved.rs`).
+- Kelvin does: every save (the window, `kelvin mcp`, `plugin run`, `pcb update`, `pcb stitch`, `api serve`) writes nothing when the size or write time of a file that it would write differs from what Kelvin read at open or wrote at its last save, and names the files (`check_disk` in `crates/engine/src/core/save.rs`, `crates/engine/src/core/disk_stamps.rs`). `Engine::accept_disk_changes` is the one override.
+- Why: the other program's work is lost without a word.
+- Test: `core::save_tests::a_save_refuses_a_design_file_that_changed_on_disk_and_writes_nothing`, `attack3_a_track_added_on_disk_by_another_program_is_not_overwritten` (`crates/cli/src/replay.rs`).
 - Outputs: no file that Kelvin writes differs. The save either writes what the exact port writes or writes nothing.
-- Decided: 2026-12-08, the orchestrator (order after the third critic, c-ax3).
+- Decided: the orchestrator, 2026-12-10: approved (the class "loses the user's work"; no file Kelvin writes differs).
+
+### A lock of this user that a live process holds is not overridden
+
+- Lane: S-1 (package S1a)
+- Reason class: loses or corrupts work
+- KiCad source: `include/lockfile.h`, `LOCKFILE`; its callers override a lock of their own user and host as stale.
+- KiCad does: a second program of the same user takes the lock over while the first one still edits, and each save drops the other's work.
+- Kelvin does: the holder keeps a shared OS lock on the lock file (`crates/engine/src/project/lockfile.rs`, file content unchanged). A second Kelvin process finds it held: the window shows the "already open" question, and `kelvin mcp` and the writing CLI commands refuse (`crates/ax/src/claim.rs`). A lock that no process holds is taken over as KiCad does, except that the CLI and `kelvin mcp` do not take over another user's or host's lock. On a volume without OS locks KiCad's rule applies.
+- Why: two writers of one design lose work.
+- Test: `project::manager_tests::a_lock_held_by_a_live_handle_is_reported_and_a_dead_one_is_not`, `claim::tests::kelvin_ax_claim_refuses_a_project_whose_lock_a_live_process_holds_and_names_attach`.
+- Outputs: the lock file holds the same bytes.
+- Decided: the orchestrator, 2026-12-10: approved (the class "loses the user's work"; no file Kelvin writes differs).
 
 ## Lane pf-exports
 
@@ -790,6 +826,18 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 - Outputs: the archive has the same entries and bytes. A backup that succeeds shows nothing and returns what it returned before.
 - Decided: 2026-12-08, the orchestrator (pre-approved class).
 
+### A backup zip that does not fit without zip64 is refused, not wrapped
+
+- Lane: S1b
+- Reason class: loses or corrupts work
+- KiCad source: `common/project/project_archiver.cpp`, which writes the backup through wxZip (`wxZipOutputStream`); wxZip fails loudly when an entry count, offset or size does not fit.
+- KiCad does: the write fails and the failure is reported up the save path; no truncated archive is left as the backup.
+- Kelvin does: `ZipWriter` (`crates/engine/src/project/zip.rs`) streams to the destination instead of building the archive in memory, and returns `ZipError::TooLarge` for more than 65,535 entries, an offset or size above `u32::MAX - 1`, or a name longer than `u16::MAX`; `archive` (`crates/engine/src/project/archiver.rs`) maps that to `ArchiveError::TooLarge` and writes through `atomic_file::write_with`, so a failed backup leaves no partial archive. Before this entry Kelvin's hand-written writer truncated those fields silently (and wrapped its entry count).
+- Why: a backup that cannot be read back is worse than none, because the first save proceeds as if the user's files were held safely.
+- Test: `a_zip_of_more_than_65535_entries_or_a_name_too_long_is_refused`.
+- Outputs: for every folder that fits, the archive has the same entries and bytes as before; a folder that does not fit is refused with a message that offers saving without a backup.
+- Decided: the orchestrator, 2026-12-10: approved (KiCad also refuses through wxZip; Kelvin no longer truncates; no archive that fits changes).
+
 ### A settings file that does not parse is kept before it is written over
 
 - Lane: userdata
@@ -851,3 +899,115 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 - Test: none kept. The probe runs only under `KPROBE_REST` and `KPROBE_OUT` in a timed app run; the lane verified the branch by reading `first_full_frame`.
 - Outputs: the report bytes are unchanged on success, and the success line is unchanged. Only the report of a failed write differs.
 - Decided: 2026-12-09, the orchestrator (package `slop-ab.md`, lane B item 1).
+
+## Lane S-2 (v0.2 release)
+
+### IPC API commits are per connection, and die with the connection
+
+- Lane: S-2 (S3b; `crates/api/src/editor.rs` `Commits`, `crates/api/src/nng.rs` `RequestServer::run`)
+- Reason class: loses or corrupts work
+- KiCad source: `common/api/api_handler_editor.cpp` (`API_HANDLER_EDITOR::m_commits`, `m_activeClients`, `HandleBeginCommit`, `HandleEndCommit`)
+- KiCad does: commits are keyed by the client name from the request header. A client that disconnects with a commit open leaves it in the map for ever: a later client with the same name is refused ("already has a commit in progress"), and two live clients with one name share one commit, so either can end the other's commit under its own message and the staged items land in the wrong undo entry.
+- Kelvin does: a commit is keyed by (connection, client name). The transport gives each accepted connection an id and reports its end; `Commits::drop_connection` removes that connection's pending commits and active marks without touching the engine. A commit ended by the same connection behaves as before.
+- Why: a crashed script locks its name out of the API for the life of the process, and one script can commit another script's staged items with its own message. Both lose or corrupt the user's work silently.
+- Test: `a_commit_dies_with_its_connection` and `two_connections_with_one_name_do_not_share_a_commit` (`crates/api/src/tests.rs`).
+- Outputs: no file or number differs because a commit that is ended by the same connection behaves as before. Only what happens after a disconnect or with a name clash on two connections differs.
+- Decided: 2026-12-09, lane S-2 proposed (package S3b step 1); the orchestrator confirms.
+
+### IPC API messages over 256 MiB are answered, and the connection is closed
+
+- Lane: S-2 (S3b; `crates/api/src/nng.rs` `read_message`, `RequestServer::serve_pipe`, `RequestClient::dial`)
+- Reason class: crashes
+- KiCad source: `libs/kinng/src/kinng.cpp` (`KINNG_REQUEST_SERVER::listenThread`: `nng_rep0_open`, only `NNG_OPT_RECVTIMEO` set to 500 ms, no `NNG_OPT_RECVMAXSZ`; on a receive error other than timeout the loop breaks and the listener thread ends); nng 1.x default for `NNG_OPT_RECVMAXSZ` is unlimited.
+- KiCad does: sets no receive limit. A message that nng refuses ends the listener thread, so the API server stops accepting connections for the rest of the process, with no answer to the client.
+- Kelvin does: caps a message at 256 MiB in both directions (`MAX_MESSAGE_SIZE`). A head that names more reads no body: the server answers an `ApiResponse` with `AS_BAD_REQUEST` ("the request is N bytes and the limit is M bytes; split it into several requests") and closes that one connection. `RequestClient::recv_max_size` follows the same value.
+- Why: Kelvin cannot copy the unlimited allocation either: a head that claims a huge length must not allocate it before anything arrives. And a listener thread that ends on one bad message leaves the user without the API and without a word.
+- Test: `an_oversize_request_gets_an_error_response` (`crates/api/src/nng.rs`) and `a_request_above_1_mib_is_served` (`crates/api/src/tests.rs`).
+- Outputs: every message at or under the cap is served as in KiCad. Above the cap KiCad gives no answer and stops listening; Kelvin answers once and closes one connection.
+- Decided: 2026-12-09, lane S-2 proposed (package S3b step 2); the orchestrator confirms. The cap value and the answer together are the proposal; until ruled, the cap replaces the previous 1 MiB, which was also not KiCad's value.
+
+## Lane window (0.2.0 release, W1B): keys macOS keeps for itself
+
+### Route Corner 45 on macOS: Ctrl+Option+W
+
+- Lane: window (W1B)
+- Reason class: cannot exist outside KiCad
+- KiCad source: `pcbnew.InteractiveRouter.SwitchRounding45`, default hotkey Ctrl+W (`crates/engine/src/action/table.rs`); Kelvin's `ROWS` spec `mod+w` (`crates/app/src/shell/keymap.rs`).
+- KiCad does: on macOS, Ctrl reads as Cmd, so the chord is Cmd+W.
+- Kelvin does: on macOS the action takes Ctrl+Option+W (`mac_keys` in `crates/app/src/shell/keymap.rs`, both presets); Cmd+W is Close. Option+W was the first candidate but Arc 90 already holds it in the same scope, so the next candidate stands.
+- Why: Cmd+W closes the window on macOS; a drawing command cannot own it, and the user would lose the corner switch and the close key at once.
+- Test: `no_key_in_either_preset_is_reserved_on_mac` (`crates/app/src/shell/keymap/tests.rs`).
+- Outputs: no file Kelvin writes differs. Windows and Linux keep Ctrl+W. Only the macOS chord differs.
+- Decided: 2026-12-09, package W1B (owner decision default, with its collision fallback).
+
+### Move Individually on macOS: Ctrl+Option+M
+
+- Lane: window (W1B)
+- Reason class: cannot exist outside KiCad
+- KiCad source: `pcbnew.InteractiveMove.moveIndividually`, default hotkey Ctrl+M (`crates/engine/src/action/table.rs`); Kelvin's `ROWS` spec `mod+m`.
+- KiCad does: on macOS the chord is Cmd+M.
+- Kelvin does: on macOS the action takes Ctrl+Option+M (`mac_keys`, both presets); Cmd+M is Minimize (the standard Window menu). Option+M was the first candidate but Show Project Manager already holds it everywhere, so the next candidate stands.
+- Why: Cmd+M minimizes on macOS; the command would minimize the window instead of moving items.
+- Test: `no_key_in_either_preset_is_reserved_on_mac`.
+- Outputs: no file Kelvin writes differs. Windows and Linux keep Ctrl+M. Only the macOS chord differs.
+- Decided: 2026-12-09, package W1B (owner decision default, with its collision fallback).
+
+### Plugin and Content Manager on macOS: Ctrl+Option+M
+
+- Lane: window (W1B)
+- Reason class: cannot exist outside KiCad
+- KiCad source: `kicad.Control.pluginContentManager`, default hotkey Ctrl+M (`crates/engine/src/action/table.rs`); Kelvin's `ROWS` spec `mod+m` (Manager scope).
+- KiCad does: on macOS the chord is Cmd+M.
+- Kelvin does: on macOS the action takes Ctrl+Option+M (`mac_keys`, both presets); Cmd+M minimizes. Option+M was the first candidate but Show Project Manager already holds it everywhere, so the next candidate stands.
+- Why: as Move Individually.
+- Test: `no_key_in_either_preset_is_reserved_on_mac`.
+- Outputs: no file Kelvin writes differs. Windows and Linux keep Ctrl+M. Only the macOS chord differs.
+- Decided: 2026-12-09, package W1B (owner decision default, with its collision fallback).
+
+### Cycle Arc Edit Mode on macOS: Option+Shift+Space
+
+- Lane: window (W1B)
+- Reason class: cannot exist outside KiCad
+- KiCad source: `common.Interactive.cycleArcEditMode`, default hotkey Ctrl+Space (`crates/engine/src/action/table.rs`); Kelvin's `ROWS` spec `ctrl+space`.
+- KiCad does: Ctrl+Space on every platform.
+- Kelvin does: on macOS the action takes Option+Shift+Space (`mac_keys`, both presets); Ctrl+Space is kept by macOS for input-source switching.
+- Why: the system takes the chord before the app sees it; the command would be unreachable by its key on macOS.
+- Test: `no_key_in_either_preset_is_reserved_on_mac`.
+- Outputs: no file Kelvin writes differs. Windows and Linux keep Ctrl+Space. Only the macOS chord differs.
+- Decided: 2026-12-09, package W1B (owner decision default).
+
+### Zoom Tool and Hotkeys lose their macOS chord
+
+- Lane: window (W1B)
+- Reason class: cannot exist outside KiCad
+- KiCad source: `common.Control.zoomTool`, default hotkey Ctrl+F5, and `common.SuiteControl.listHotKeys`, default hotkey Ctrl+F1 (`crates/engine/src/action/table.rs`); Kelvin's `ROWS` specs `mod+f5` and `mod+f1`.
+- KiCad does: on macOS the chords are Cmd+F5 and Cmd+F1.
+- Kelvin does: on macOS both actions have no chord (`mac_keys` binds `none` there, both presets); the palette and the menus still reach them. Cmd+F5 is a macOS accessibility key and F-keys need Fn on laptops.
+- Why: macOS keeps Cmd+F5 for itself, so the exact chord cannot reach the app.
+- Test: `no_key_in_either_preset_is_reserved_on_mac`.
+- Outputs: no file Kelvin writes differs. Windows and Linux keep Ctrl+F5 and Ctrl+F1. Only the macOS chords differ.
+- Decided: 2026-12-09, package W1B.
+
+### Hierarchy in the KiCad preset on macOS: Option+H
+
+- Lane: window (W1B)
+- Reason class: cannot exist outside KiCad
+- KiCad source: `eeschema.EditorTool.showHierarchy`, default hotkey Ctrl+H (`crates/engine/src/action/table.rs`).
+- KiCad does: on macOS the chord is Cmd+H.
+- Kelvin does: in the KiCad preset on macOS the action falls back to Option+H, the Kelvin preset's chord (`mac_keys`); Cmd+H hides the app (the app menu's Hide item).
+- Why: Cmd+H hides Kelvin on macOS; binding it to Hierarchy would hide the app when the user asks for the navigator.
+- Test: `no_key_in_either_preset_is_reserved_on_mac`.
+- Outputs: no file Kelvin writes differs. Windows and Linux keep Ctrl+H in the KiCad preset. Only the macOS chord in that preset differs.
+- Decided: 2026-12-09, package W1B.
+
+### Close Project on macOS: Cmd+W
+
+- Lane: window (W1B)
+- Reason class: cannot exist outside KiCad
+- KiCad source: `kicad.Control.closeProject` has no default hotkey (`crates/engine/src/action/table.rs`); Kelvin's `ROWS` row bound it to nothing.
+- KiCad does: no chord.
+- Kelvin does: on macOS `CloseProject` takes Cmd+W in both presets (`mac_keys`): with several projects open it closes the active one and the next takes its place (`workspace::close_active`, asking to save first); with one project, or in the Project Manager, it asks to save and closes the window through `leaving::asked` (`crates/app/src/project_manager/mod.rs`). The standard Window > Close item has the same chord and hands the press to the window first, so one Cmd+W closes once.
+- Why: Cmd+W is the macOS close-window key; without the binding the standard item would close the window without the per-project save question the tab close asks.
+- Test: `no_key_in_either_preset_is_reserved_on_mac` (the binding); the close paths are the existing `workspace::close_active` and `leaving::asked` behaviour.
+- Outputs: no file Kelvin writes differs. Windows and Linux are unchanged (no chord in the Kelvin preset, KiCad's none in theirs). Only macOS gains the chord and the last-project close.
+- Decided: 2026-12-09, package W1B.

@@ -45,6 +45,13 @@ impl<T> RevisionCache<T> {
         value
     }
 
+    pub(super) fn forget_after(&self, revision: u64) {
+        let mut guard = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if guard.as_ref().is_some_and(|(built_at, _)| *built_at > revision) {
+            *guard = None;
+        }
+    }
+
     pub(super) fn take(&self, revision: u64) -> Option<Arc<T>> {
         let mut guard = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if guard.as_ref().is_some_and(|(built_at, _)| *built_at == revision) {

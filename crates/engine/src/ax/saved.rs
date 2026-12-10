@@ -1,8 +1,6 @@
-use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::SystemTime;
 
 use serde::Deserialize;
 
@@ -87,12 +85,9 @@ fn checked_file(engine: &Engine, erc: bool) -> Option<PathBuf> {
 
 impl SavedFiles {
     pub(super) fn of(engine: &Engine, erc: bool) -> SavedFiles {
-        let design = engine.design();
-        let board = design.board.as_ref().map(|(path, _)| path.clone());
-        let sheets: Vec<PathBuf> = design.schematic.iter().flat_map(|schematic| 0..schematic.screens.len()).map(|index| design.file(DocId::Screen(index)).to_path_buf()).collect();
         let project = engine.project.as_ref().map(|project| project.path.clone());
         let open = checked_file(engine, erc).filter(|file| file.is_file()).map(|file| (project.clone().filter(|project| project.is_file()).unwrap_or_else(|| file.clone()), file));
-        SavedFiles { open, project: project.clone(), files: project.into_iter().chain(design.drc_rules_file()).chain(board).chain(sheets).collect() }
+        SavedFiles { open, project, files: engine.stamped_files() }
     }
 
     fn read(&self, baselines: &Baselines, args: &CheckArgs) -> (Report, Option<RuleState>) {
@@ -146,15 +141,6 @@ fn stamp(files: &[PathBuf]) -> u64 {
     hasher.finish()
 }
 
-type Written = Option<(u64, SystemTime)>;
-
-#[derive(Debug, Default)]
-pub(super) struct Seen(Mutex<BTreeMap<PathBuf, Written>>);
-
-fn on_disk(file: &Path) -> Written {
-    std::fs::metadata(file).ok().and_then(|data| Some((data.len(), data.modified().ok()?)))
-}
-
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SaveArgs {
@@ -171,43 +157,11 @@ pub struct CheckedSave {
     pub revision: Option<u64>,
     #[serde(default)]
     pub project: Option<String>,
+    #[serde(default)]
+    pub uncovered: bool,
 }
 
 impl Engine {
-    pub(crate) fn note_disk(&self, files: &[PathBuf]) {
-        let mut seen = self.ax_cache.0.seen.0.lock().unwrap_or_else(PoisonError::into_inner);
-        for file in files {
-            seen.insert(file.clone(), on_disk(file));
-        }
-    }
-
-    pub(crate) fn forget_disk<'a>(&self, files: impl Iterator<Item = &'a Path>) {
-        let mut seen = self.ax_cache.0.seen.0.lock().unwrap_or_else(PoisonError::into_inner);
-        for file in files {
-            seen.remove(file);
-        }
-    }
-
-    pub(crate) fn note_design_files(&self) {
-        let files = SavedFiles::of(self, false).files;
-        self.note_disk(&files);
-    }
-
-    fn about_to_write(&self) -> Vec<PathBuf> {
-        let design = self.design();
-        let mut files: Vec<PathBuf> = self.modified().iter().map(|&doc| design.file(doc).to_path_buf()).collect();
-        if self.writes_every_sheet(Editor::Board) && let Some(schematic) = &design.schematic {
-            files.extend((0..schematic.screens.len()).map(|index| design.file(DocId::Screen(index)).to_path_buf()));
-        }
-        if self.project_modified() || !self.modified().is_empty() {
-            files.extend(self.project.as_ref().map(|project| project.path.clone()));
-        }
-        if self.drc_rules_modified() {
-            files.extend(design.drc_rules_file());
-        }
-        files
-    }
-
     pub fn checked_save_holds(&self, checked: &CheckedSave) -> Result<(), String> {
         let dirty = !self.modified().is_empty() || self.project_modified() || self.drc_rules_modified();
         if checked.clean {
@@ -219,13 +173,9 @@ impl Engine {
         if checked.revision != Some(self.revision()) {
             return Err("the design changed after it was checked".to_owned());
         }
-        if self.modified().iter().any(|doc| !matches!(doc, DocId::Board | DocId::Screen(_))) {
+        if !checked.uncovered && self.modified().iter().any(|doc| !matches!(doc, DocId::Board | DocId::Screen(_))) {
             return Err("the save would write a file that no check covers".to_owned());
         }
-        let seen = self.ax_cache.0.seen.0.lock().unwrap_or_else(PoisonError::into_inner);
-        match self.about_to_write().into_iter().find(|file| seen.get(file).is_some_and(|known| *known != on_disk(file))) {
-            Some(file) => Err(format!("{} was written on disk after Kelvin read it, and a save would lose that", file.display())),
-            None => Ok(()),
-        }
+        self.check_disk(&self.files_to_write(Editor::Board)).map_err(|error| error.to_string())
     }
 }

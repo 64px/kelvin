@@ -17,6 +17,7 @@ const WIDTH: f32 = 320.0;
 #[derive(Default)]
 pub struct Support {
     pub due: Option<(u64, PathBuf)>,
+    pub helper_launch: bool,
 }
 
 pub fn count_start(dir: &Path) -> Support {
@@ -26,11 +27,21 @@ pub fn count_start(dir: &Path) -> Support {
     crate::update_notice::remember_in(dir, "support", "opens", json!(opens));
     let never = held.get("never").and_then(Value::as_bool) == Some(true);
     let due = !never && opens >= number("next").unwrap_or(FIRST_AT);
-    Support { due: due.then(|| (opens, dir.to_path_buf())) }
+    Support { due: due.then(|| (opens, dir.to_path_buf())), helper_launch: false }
 }
 
 impl State {
-    pub fn count_start_for_support(&mut self) {
+    pub fn start_launch_services(&mut self, waker: rune::Waker) {
+        if self.support.helper_launch {
+            return;
+        }
+        if self.start_wizard.is_none() {
+            crate::update_notice::start(&mut self.updates, waker);
+        }
+        self.count_start_for_support();
+    }
+
+    fn count_start_for_support(&mut self) {
         if crate::dialogs::session_only() || self.start_wizard.is_some() {
             return;
         }
@@ -122,8 +133,8 @@ pub fn card(s: &State) -> Option<El> {
 }
 
 pub fn scene(s: &mut State) {
-    crate::project_manager::welcome::scene(s, false);
-    s.support = Support { due: Some((FIRST_AT, std::env::temp_dir().join("kelvin-support-scene"))) };
+    crate::project_manager::welcome::scene(s);
+    s.support = Support { due: Some((FIRST_AT, std::env::temp_dir().join("kelvin-support-scene"))), helper_launch: false };
 }
 
 #[cfg(test)]
@@ -146,10 +157,15 @@ mod tests {
     #[test]
     fn a_broken_settings_file_does_not_stop_the_start() {
         let dir = crate::test_ref::scratch("broken");
-        for text in ["", "not json", "[]", r#"{"support":5}"#, r#"{"support":{"opens":"many","next":null}}"#] {
+        for text in ["", r#"{"support":5}"#, r#"{"support":{"opens":"many","next":null}}"#] {
             std::fs::write(dir.join("kelvin.json"), text).unwrap();
             assert!(start(&dir).support.due.is_none(), "{text}");
             assert_eq!(crate::update_notice::section(&dir, "support")["opens"], 1, "{text}");
+        }
+        for text in ["not json", "[]"] {
+            std::fs::write(dir.join("kelvin.json"), text).unwrap();
+            assert!(start(&dir).support.due.is_none(), "{text}");
+            assert_eq!(std::fs::read_to_string(dir.join("kelvin.json")).unwrap(), text, "a file that is not a JSON object is left as it is: {text}");
         }
     }
 

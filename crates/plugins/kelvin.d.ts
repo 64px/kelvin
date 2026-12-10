@@ -6,7 +6,7 @@
  * await is accepted and not needed, and there is no .then or .catch. There are no imports, files, network
  * or timers. All lengths are integers in nanometres: write mm(1.5), read toMm(x).
  * The y axis points down. Every run is one undo step; a script that throws changes nothing.
- * The facade calls (summary, find, near, drc.local) take names and millimetres, as the MCP tools do,
+ * The facade calls (summary, find, near, measure, drc.local) take names and millimetres, as the MCP tools do,
  * or a string with its unit ("87.63mm"); turn a read into millimetres with toMm(x).
  * apply and query take names and ids; a length there is a whole number of nanometres, mm(1.27),
  * or a string with its unit ("1.27mm"), on a sheet too, where it is a multiple of 100 nm. A
@@ -69,7 +69,7 @@ interface ItemChange { document: string; id: string; kind: string }
 interface Diff { added: ItemChange[]; removed: ItemChange[]; modified: ItemChange[] }
 interface Applied { revision: number; description: string; diff: Diff; output?: any[] }
 
-interface Violation { rule: string; severity: "error" | "warning"; text: string; items: { id: string; text: string }[] }
+interface Violation { n?: number; rule: string; severity: "error" | "warning"; text: string; items: { id: string; text: string }[] }
 interface Report { errors: number; warnings: number; exclusions: number; rules: { rule: string; severity: "error" | "warning"; count: number }[]; violations: Violation[]; unconnected: Violation[]; parity: Violation[] }
 
 interface Polygon { outline: [number, number][]; holes: [number, number][][] }
@@ -88,8 +88,8 @@ type Row = Record<string, string | number | boolean>;
  * in a preview. Paths are relative to the project folder, and a link must not lead out of it. No output replaces a KiCad design or library file. A run that writes files lists them in its reply.
  */
 interface KelvinExport {
-  /** Gerbers, drill files, zip, BOM, placement file, preflight sheet (with a 3D view) and report for a board house: "jlcpcb", "pcbway" or "oshpark". */
-  fab(options: { house: string; smd_only?: boolean; drc?: boolean; refill?: boolean; view3d?: boolean; folder?: string }): { house: string; folder: string; files: string[]; bom_lines: number; placements: number; passed: number; warnings: number; failed: number; problems: { level: "warn" | "fail"; check: string; detail: string }[] };
+  /** Gerbers, drill files, zip, BOM, placement file, preflight sheet (with a 3D view) and report for a board house: "jlcpcb", "pcbway" or "oshpark". Same call as kelvin.fab; with house "kicad" it writes the plain KiCad package instead. */
+  fab(options: { house: string; smd_only?: boolean; drc?: boolean; refill?: boolean; view3d?: boolean; folder?: string }): { house: string; folder: string; files: { path: string; bytes: number }[]; files_more?: number; bom_lines: number; placements: number; passed: number; warnings: number; failed: number; problems: { level: "warn" | "fail"; check: string; detail: string }[]; ready: boolean; preflight: { check: string; status: string; detail: string }[]; next: string[]; would_write?: string };
   /** One offline HTML assembly view with its BOM. */
   ibom(options?: { file?: string; tracks?: boolean }): { file: string; bytes: number; parts: number; bom_lines: number };
   /** A binary glTF (.glb) or a .pcb3d archive of the board. */
@@ -143,7 +143,7 @@ declare namespace kelvin {
    * Globs in ref, value and net (R*, U1?, /USB*). Returns every match unless limit is given.
    * kelvin.find({kind: "pad", net: "GND", fields: ["pad", "x", "y", "layers"]})
    */
-  function find(query?: { kind?: "part" | "symbol" | "pad" | "net" | "track" | "via" | "zone"; ref?: string; value?: string; net?: string; layer?: string; near?: Place; radius?: number; box?: [number, number, number, number]; fields?: string[]; limit?: number }): Row[] & { matches: number; showing?: string; parts?: Row[]; symbols?: Row[]; pads?: Row[]; nets?: Row[]; tracks?: Row[]; vias?: Row[]; zones?: Row[] };
+  function find(query?: { kind?: "part" | "symbol" | "pad" | "net" | "track" | "via" | "zone" | "shape"; ref?: string; value?: string; net?: string; layer?: string; near?: Place; radius?: number; box?: [number, number, number, number]; fields?: string[]; limit?: number }): Row[] & { matches: number; showing?: string; parts?: Row[]; symbols?: Row[]; pads?: Row[]; nets?: Row[]; tracks?: Row[]; vias?: Row[]; zones?: Row[]; shapes?: Row[] };
 
   /** Everything within radius mm (default 5) of a place, grouped by kind, nearest first. */
   function near(place: Place, options?: { radius?: number; limit?: number }): { near: string; radius_mm: number; [kind: string]: any };
@@ -178,6 +178,20 @@ declare namespace kelvin {
     local(area: { box?: [number, number, number, number]; near?: Place; radius?: number; parts?: string[]; per_rule?: number }): { check: string; scope: string; revision: number; errors: number; warnings: number; not_checked?: string; took_ms: number; rules: { rule: string; severity: string; count: number; capped?: true; hint: string; violations: { n: number; x: number; y: number; items: string; detail: string }[] }[] };
   };
 
+  /**
+   * Edge-to-edge distance in mm between two things, as a DRC clearance would print it: a part (its pads), pad ("U1.3"),
+   * net, track or via id, a zone, "C2:courtyard", "outline", or a point [x, y] in mm. gap_mm is negative when
+   * they overlap; rule_mm is the clearance the DRC would apply on the layer of the closest pair (null on one
+   * net), margin_mm is gap minus rule, and from and to are the two nearest points in mm.
+   */
+  const measure: {
+    (a: Place, b: Place, options?: { layer?: string }): { gap_mm: number; layer: string | null; a: { id?: string; text: string }; b: { id?: string; text: string }; from: [number, number]; to: [number, number]; rule_mm: number | null; margin_mm: number | null; note?: string };
+    /** The narrowest track width of a net in mm, and the narrowest via annulus where it changes layer. zones: "not measured" when the net has a pour. */
+    neck(net: string, options?: { layer?: string }): { neck_mm: number; at: [number, number]; layer: string; item: { id: string; text: string }; vias: number; track_mm: { min: number; max: number }; length_mm: number; zones?: string };
+    /** The fraction of a box (mm) or of a zone outline covered by filled copper of a net on a layer. A stale fill says fill: "stale" instead of a number. */
+    coverage(options: { net?: string; layer: string; box?: [number, number, number, number]; zone?: string }): { coverage?: number; area_mm2?: number; covered_mm2?: number; islands?: number; largest_hole_mm2?: number; at_hole?: [number, number]; fill?: string; note?: string };
+  };
+
   /** Runs the whole ERC of the schematic. */
   function erc(options?: object): Report;
 
@@ -187,7 +201,10 @@ declare namespace kelvin {
    * With preview the diff is returned and nothing changes.
    * apply("item.move", {ids: [id], dx: mm(1)}) is short for one call.
    * Arguments are read as in the edit tool: ids or names (U1, U1.3, id:<uuid>), lengths as whole nanometres or with a unit ("10mil").
-   * board.route takes pad names for from and to: {from: "C50.1", to: "U2.14"}.
+   * board.route takes pad names for from and to: {from: "R4.1", to: "U7.3"}.
+   * board.add_track also takes net, checked against the net at its start.
+   * board.route also takes waypoints [[x,y],...] in nm, laid as straight segments with no router.
+   * symbol.assign_footprints also takes assignments as a map {"R1": "Lib:Name"}.
    */
   function apply(calls: Call | Call[], options?: { preview?: boolean }): Applied;
   function apply(command: string, args: object, options?: { preview?: boolean }): Applied;
@@ -220,6 +237,15 @@ declare namespace kelvin {
     /** The board outline from Edge.Cuts: polygons with their holes (cutouts). closed is false when the edges do not close. */
     function outline(): { closed: boolean; polygons: Polygon[] };
 
+    /**
+     * Replaces the board outline (the Edge.Cuts shapes on the board) with one rectangle or polygon in mm, in one undo step:
+     * {rect: [x1, y1, x2, y2]} or {points: [[x, y], ...]}, optional width in mm (default: the current Edge.Cuts width).
+     * Cutouts inside the new outline are deleted too, unless keep_cutouts: true keeps them. An outline that leaves a
+     * footprint courtyard outside is refused unless allow_cut: true. radius (rounded corners) is not supported yet.
+     * Example: kelvin.board.setOutline({rect: [100, 100, 130, 145]}) sets a 30 by 45 mm board outline on Edge.Cuts.
+     */
+    function setOutline(spec: { rect?: [number, number, number, number]; points?: [number, number][]; width?: number; radius?: number; keep_cutouts?: boolean; allow_cut?: boolean }): { outline_mm: [number, number, number, number]; size_mm: [number, number]; removed: number; deleted: string[]; added: string };
+
     /** For each point, the filled copper zones that cover it, one entry per net and layer. */
     function zonesAt(points: [number, number][]): { net: string; layer: string }[][];
 
@@ -231,6 +257,16 @@ declare namespace kelvin {
      * Along the board edge for net, or along the outline of the zone id.
      */
     function stitchPlan(options: { net?: string; zone?: string; spacing?: number; offset?: number; diameter?: number; drill?: number }): { places: [number, number, boolean][]; diameter: number; drill: number; offset: number; clearance: number };
+  }
+
+  namespace shape {
+    /**
+     * Replaces the corners of one polygon or line shape with points [[x, y], ...] in mm, keeping its layer, width and fill:
+     * the old shape is deleted and a new one added, so the id changes (id_changed: true in the reply).
+     * Rectangles and circles need no verb: kelvin.apply("item.set", ...) edits them by property, such as "Start X", "End Y" or "Radius".
+     * Example: kelvin.shape.setPoints(id, [[100, 100], [130, 100], [130, 145]]) moves a polygon's corners.
+     */
+    function setPoints(id: string, points: [number, number][]): { id: string; old_id: string; id_changed: true; layer: string; shape: string; width: number; filled: boolean };
   }
 
   const blender: {
@@ -248,6 +284,14 @@ declare namespace kelvin {
     plan(options?: KelvinPanelOptions): { panel: [number, number, number, number]; size: [number, number]; boards: { source: number; rings: [number, number][][]; box: [number, number, number, number] }[]; rails: [number, number, number, number][]; tabs: { box: [number, number, number, number]; bites: [number, number][] }[]; material: [number, number][][]; scores: [number, number][][]; fiducials: [number, number][]; tooling: [number, number][]; biteDrill: number; toolingDrill: number; problems: { level: "error" | "warn"; text: string; at?: [number, number] }[] };
     write(options: KelvinPanelOptions): { board: string; files: string[]; size: [number, number]; notes: string[]; dropped: string[]; drc?: { panel: number; inherited: number; new: number; added: { title: string; count: number; example: string }[]; lost: number; missing: { title: string; count: number; example: string }[] }; problems: { level: "error" | "warn"; text: string; at?: [number, number] }[] };
   };
+
+  /**
+   * Writes a fab package into folder (default "fab") and returns its files and a preflight verdict: ready is true only when no preflight row failed.
+   * The default house "kicad" writes plain KiCad files: Gerbers with a job file, Excellon PTH and NPTH drill files, bom.csv and cpl.csv.
+   * A board house ("jlcpcb", "pcbway", "oshpark") writes that house's bundle instead, as kelvin.export.fab does.
+   * Example: kelvin.fab({folder: "fab"}) for the plain package on the open board; layers names the Gerber layers for the plain package.
+   */
+  function fab(options?: { house?: "kicad" | "jlcpcb" | "pcbway" | "oshpark"; folder?: string; layers?: string[]; refill?: boolean; drc?: boolean; smd_only?: boolean }): { house: string; folder: string; files: { path: string; bytes: number }[]; files_more?: number; ready: boolean; preflight: { check: string; status: string; detail: string }[]; next: string[]; would_write?: string };
 
   function log(...values: any[]): void;
 }

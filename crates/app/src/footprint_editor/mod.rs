@@ -2,6 +2,8 @@
 // shows the footprint on its own board) and common/lib_tree_model_adapter.cpp (UpdateSearchString: the rows of the
 // tree under its filter).
 
+pub mod scenes;
+
 use kelvin_app::canvas::FIT_MARGIN;
 use kelvin_engine::core::{Call, DocId};
 use kelvin_engine::kiid::Kiid;
@@ -666,14 +668,15 @@ pub fn scene(s: &mut State, name: &str) {
         }
         "import" | "import-placed" => {
             s.open_library_footprint("Package_SO:SOIC-8_3.9x4.9mm_P1.27mm".into(), true);
-            let Some(dir) = s.engine.as_ref().map(|engine| engine.design().dir.clone()) else { return };
-            let file = dir.join("mark.svg");
+            let file = std::env::temp_dir().join("kelvin-scene-mark.svg");
             if std::fs::write(&file, MARK_SVG).is_err() {
+                eprintln!("kelvin: scene set-up footprint-import-graphics: cannot write the scene SVG");
                 return;
             }
+            let file = file.to_string_lossy().into_owned();
             s.run(crate::shell::keymap::Action::ImportGraphics);
             if let Some(form) = s.palette.form.as_mut() {
-                form.fill("file", "mark.svg");
+                form.fill("file", &file);
                 form.choose("placement", "position");
                 form.fill("x", "0");
                 form.fill("y", "0");

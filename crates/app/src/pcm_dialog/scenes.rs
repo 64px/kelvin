@@ -10,7 +10,7 @@ use super::{Category, Setup};
 use crate::shell::{State, View};
 
 pub(super) fn package_zip(identifier: &str, name: &str, version: &str, files: &[(&str, &str)]) -> Vec<u8> {
-    let mut zip = ZipWriter::new();
+    let mut zip = ZipWriter::new(Vec::new());
     let time = LocalTime { year: 2026, month: 11, day: 17, hour: 12, minute: 0, second: 0 };
     let metadata = json!({
         "$schema": "https://go.kicad.org/pcm/schemas/v1",
@@ -24,11 +24,11 @@ pub(super) fn package_zip(identifier: &str, name: &str, version: &str, files: &[
         "resources": {},
         "versions": [{ "version": version, "status": "stable", "kicad_version": "8.0" }],
     });
-    zip.add("metadata.json", time, metadata.to_string().as_bytes());
+    zip.add("metadata.json", time, metadata.to_string().as_bytes()).unwrap();
     for (file, text) in files {
-        zip.add(file, time, text.as_bytes());
+        zip.add(file, time, text.as_bytes()).unwrap();
     }
-    zip.finish()
+    zip.finish().unwrap()
 }
 
 fn file_url(path: &Path) -> String {
@@ -152,14 +152,14 @@ pub(super) fn icon_png(body: [u8; 3]) -> Vec<u8> {
 }
 
 pub(super) fn write_icons(setup: &Setup, packages: &[(&str, [u8; 3])]) {
-    let mut zip = ZipWriter::new();
+    let mut zip = ZipWriter::new(Vec::new());
     let time = LocalTime { year: 2026, month: 11, day: 21, hour: 12, minute: 0, second: 0 };
     for (package, body) in packages {
-        zip.add(&format!("{package}/icon.png"), time, &icon_png(*body));
+        zip.add(&format!("{package}/icon.png"), time, &icon_png(*body)).unwrap();
     }
     let folder = setup.cache_dir.join("pcm").join(repository_id(&setup.repositories[0].1));
     std::fs::create_dir_all(&folder).expect("the cache folder is writable");
-    std::fs::write(folder.join("resources.zip"), zip.finish()).expect("the resources file is writable");
+    std::fs::write(folder.join("resources.zip"), zip.finish().unwrap()).expect("the resources file is writable");
 }
 
 pub fn open(s: &mut State) {

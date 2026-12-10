@@ -4,9 +4,9 @@ use rune_kit::glyphs;
 use super::files::{Files, context_menu, mark, press};
 use super::new::{button, pane};
 use super::{Pane, Prompt, Recent};
-use crate::shell::chrome::{caps, face, glide, hovered, pill, surface};
+use crate::shell::chrome::{caps, face, glide, hovered, surface};
 use crate::shell::keymap::Action;
-use crate::shell::{List, State, icons};
+use crate::shell::{List, State, frame, icons};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 use crate::vcs::Mark;
 
@@ -366,14 +366,14 @@ fn scrim(card: El, c: &Colors) -> El {
 
 pub fn view(s: &State, window: [f32; 2]) -> El {
     let e = space::EDGE;
-    let top = e + space::CONTROL + 8.0;
+    let top = frame::BAR_H;
     let height = (window[1] - top - space::STATUS_H - e * 2.0).clamp(360.0, 720.0);
     let body = row().w_full().max_w(MAX_W).gap(12.0).items_start().child(side(s, height)).child(main_pane(s, height));
     el().key("manager")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(space::STATUS_H))
+        .pin(Some(0.0), Some(top), Some(0.0), Some(space::STATUS_H))
         .fill(s.theme.c.ground)
         .px(e)
-        .pt(top + ((window[1] - top - space::STATUS_H - height) * 0.35).max(0.0))
+        .pt(((window[1] - top - space::STATUS_H - height) * 0.35).max(0.0))
         .justify_center()
         .items_start()
         .transition(motion::fade(motion::MODERATE, motion::MODERATE_EXIT))
@@ -382,19 +382,4 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
 
 pub fn prompt(s: &State) -> Option<El> {
     s.manager.prompt.as_ref().map(|p| prompt_card(s, p))
-}
-
-pub fn identity(s: &State) -> El {
-    let c = &s.theme.c;
-    pill(c).key("identity")
-        .px(12.0)
-        .gap(10.0)
-        .cursor(Cursor::Pointer)
-        .hover(c.hover)
-        .press(c.pressed)
-        .role("button")
-        .label("Kelvin, back to the start")
-        .on_press(|s: &mut State| super::welcome::open(s))
-        .child(icon(&icons::MARK, 16.0).color(c.ink))
-        .child(text("Kelvin").font(ty::LABEL_STRONG).color(c.ink))
 }

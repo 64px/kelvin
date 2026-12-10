@@ -103,29 +103,37 @@ fn whole_lengths(about: &str, defs: &[ArgDef], side: Side, given: &Value) -> Res
     let mut args = given.clone();
     for arg in defs {
         let unit = measure(about, arg, side == Side::Schematic);
-        let is_length = unit == Measure::Mm || matches!(arg.kind, ArgKind::Integer | ArgKind::Point | ArgKind::Points | ArgKind::Box | ArgKind::Anchor | ArgKind::Anchors);
+        let is_length = unit == Measure::Mm || matches!(arg.kind, ArgKind::Integer | ArgKind::Length | ArgKind::Point | ArgKind::Points | ArgKind::Box | ArgKind::Anchor | ArgKind::Anchors);
         if unit == Measure::Raw {
             continue;
         }
         if let (true, Some(value)) = (is_length, args.get_mut(arg.name)) {
-            *value = whole_length(value, arg.name)?;
+            *value = whole_length(value, arg.name, side != Side::Schematic)?;
         }
     }
     Ok(Value::Object(args))
 }
 
-fn whole_length(value: &Value, name: &str) -> Result<Value, AxError> {
+fn whole_length(value: &Value, name: &str, guard: bool) -> Result<Value, AxError> {
     let in_mm = |number: &str| format!("write mm({number}) in a script, or \"{number}mm\"");
+    let under_micrometre = |nm: i64| {
+        AxError::argument(
+            name,
+            format!("{nm} nm is under a micrometre: a plain number here is nanometres"),
+            format!("did you mean mm({nm})? that is {}nm; write mm({nm}) in a script, or \"{nm}mm\"", nm * 1_000_000),
+        )
+    };
     match value {
         Value::Number(number) => {
             let whole = number.as_i64().or_else(|| number.as_f64().filter(|float| float.fract() == 0.0 && float.abs() < 1e15).map(|float| float as i64));
             match whole {
+                Some(nm) if guard && nm != 0 && nm.abs() < 1000 => Err(under_micrometre(nm)),
                 Some(nm) => Ok(Value::String(format!("{nm}nm"))),
                 None => Err(AxError::argument(name, format!("{number} is not a whole number of nanometres"), in_mm(&number.to_string()))),
             }
         }
         Value::String(text) if text.trim().parse::<f64>().is_ok() => Err(AxError::argument(name, format!("{text:?} has no unit"), in_mm(text.trim()))),
-        Value::Array(items) => items.iter().map(|item| whole_length(item, name)).collect::<Result<Vec<_>, _>>().map(Value::Array),
+        Value::Array(items) => items.iter().map(|item| whole_length(item, name, guard)).collect::<Result<Vec<_>, _>>().map(Value::Array),
         _ => Ok(value.clone()),
     }
 }
@@ -138,7 +146,7 @@ fn nested_lengths(command: &str, mut args: Value) -> Result<Value, AxError> {
         for entry in entries.iter_mut().filter_map(Value::as_object_mut) {
             for field in fields {
                 if let Some(value) = entry.get_mut(*field)
-                    && let Some(units) = length(Measure::Sch, field, &whole_length(value, field)?)?
+                    && let Some(units) = length(Measure::Sch, field, &whole_length(value, field, false)?)?
                 {
                     *value = units;
                 }
@@ -199,10 +207,14 @@ fn resolve_args(engine: &Engine, names: &Names, about: &str, defs: &[ArgDef], si
                 }
                 None => None,
             },
-            ArgKind::Integer | ArgKind::Point | ArgKind::Points | ArgKind::Box | ArgKind::Anchor | ArgKind::Anchors => match measure(about, arg, side == Side::Schematic) {
-                Measure::Raw if arg.kind == ArgKind::Integer => raw_integer(arg.name, value)?,
+            ArgKind::Integer | ArgKind::Length | ArgKind::Point | ArgKind::Points | ArgKind::Box | ArgKind::Anchor | ArgKind::Anchors => match measure(about, arg, side == Side::Schematic) {
+                Measure::Raw if matches!(arg.kind, ArgKind::Integer | ArgKind::Length) => raw_integer(arg.name, value)?,
                 Measure::Raw => None,
                 unit => anchored_length(engine, names, side, unit, arg.name, value)?,
+            },
+            ArgKind::Text if arg.name == "net" => match value.as_str() {
+                Some(text) => names.net(text).ok().and_then(|code| engine.design().board.as_ref().map(|(_, board)| Value::String(board.net_name(code).to_owned()))),
+                None => None,
             },
             ArgKind::Json | ArgKind::Number if measure(about, arg, side == Side::Schematic) == Measure::Mm => length(Measure::Mm, arg.name, value)?,
             _ => None,
@@ -574,8 +586,8 @@ fn renet_lines(old: &Board, was_of: impl Fn(&Kiid) -> Option<ItemId>, board: &Bo
     warnings
 }
 
-fn net_or_none(name: &str) -> &str {
-    if name.is_empty() { "no net" } else { name }
+fn net_or_none(name: &str) -> String {
+    if name.is_empty() { "no net".to_owned() } else { super::names::shown_net(name).into_owned() }
 }
 
 fn after_change(edited: &mut Edited, before: &Before, engine: &Engine, diff: &Diff) {
@@ -601,11 +613,13 @@ pub fn named(engine: &Engine, applied: &Applied) -> Edited {
     edited(applied.revision, true, applied.description.clone(), &applied.diff, applied.output.clone(), name)
 }
 
-pub fn undo(engine: &mut Engine, redo: bool, only: Option<&Author>) -> Result<(Edited, Applied), AxError> {
+pub fn undo(engine: &mut Engine, redo: bool, only: Option<&Author>, legacy: bool) -> Result<(Edited, Applied), AxError> {
     let Some((label, author)) = engine.history_top(redo) else {
-        return Err(match redo {
-            true => AxError::new(Fault::Refused, None, "there is nothing to make again", "undo takes a change back; redo then makes it again"),
-            false => AxError::new(Fault::Refused, None, "there is nothing to take back", "edit makes a change that undo can take back"),
+        return Err(match (redo, legacy) {
+            (true, true) => AxError::new(Fault::Refused, None, "there is nothing to make again", "the undo tool takes a change back; undo with redo: true then makes it again"),
+            (true, false) => AxError::new(Fault::Refused, None, "there is nothing to make again", "do {undo: \"redo\"} makes a change again; do {undo: \"undo\"} takes a change back"),
+            (false, true) => AxError::new(Fault::Refused, None, "there is nothing to take back", "edit makes a change that the undo tool can take back"),
+            (false, false) => AxError::new(Fault::Refused, None, "there is nothing to take back", "make a change first; do {undo: \"undo\"} then takes it back"),
         });
     };
     if let Some(only) = only

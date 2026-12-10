@@ -116,6 +116,9 @@ fn cell(t: &PadTable, at: usize, column: usize, c: &Colors) -> El {
         .label(format!("{}: {shown}", spec.label))
         .on_press_tx(move |s: &mut State, tx| {
             s.pad_table_commit(0, 0, tx);
+            if table(s).cell.is_some() {
+                return;
+            }
             if flips || table(s).active == (at, column) {
                 s.pad_table_begin(at, column, None, tx);
             } else {

@@ -1,6 +1,11 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+mod save;
+
+pub use save::SavedPicture;
+use save::{Delivered, MarkArg, MarkDraw, MarkKind, SaveSpec, deliver, marks_bbox, resolve_save, targets, to_draw, validate_marks};
+
 use kelvin_engine::ax::{AxError, CheckArgs, CheckJob, Checked, Fault, Hint, Report, Violation, mm, sch_mm};
 use kelvin_engine::core::Engine;
 use kelvin_engine::font::{Glyph, Metrics, TextAttributes, get_font};
@@ -21,6 +26,7 @@ use serde::{Deserialize, Serialize};
 
 const DEFAULT_SIZE: u32 = 800;
 const MAX_SIZE: u32 = 1000;
+const MAX_SAVE_SIZE: u32 = 2400;
 const MARGIN: f64 = 0.15;
 const MIN_SPAN_MM: f64 = 4.0;
 const SPOT_SPAN_MM: f64 = 6.0;
@@ -58,12 +64,26 @@ struct Overlay {
     marks: LayerId,
     ratsnest: LayerId,
     labels: LayerId,
+    paint: [LayerId; 6],
 }
 
 impl Overlay {
     fn add(scene: &mut Scene) -> Overlay {
         let mut layer = |color: [f32; 3], opacity: f32| scene.add_layer(LayerStyle { color, opacity, visible: true });
-        Overlay { halo: layer([0.0, 0.0, 0.0], 0.85), marks: layer([1.0, 0.18, 0.12], 1.0), ratsnest: layer([0.85, 0.85, 0.85], 0.9), labels: layer([1.0, 0.92, 0.2], 1.0) }
+        Overlay {
+            halo: layer([0.0, 0.0, 0.0], 0.85),
+            marks: layer([1.0, 0.18, 0.12], 1.0),
+            ratsnest: layer([0.85, 0.85, 0.85], 0.9),
+            labels: layer([1.0, 0.92, 0.2], 1.0),
+            paint: [
+                layer([1.0, 0.18, 0.12], 1.0),
+                layer([1.0, 0.55, 0.1], 1.0),
+                layer([1.0, 0.92, 0.2], 1.0),
+                layer([0.25, 0.85, 0.35], 1.0),
+                layer([0.2, 0.8, 1.0], 1.0),
+                layer([0.9, 0.3, 0.9], 1.0),
+            ],
+        }
     }
 }
 
@@ -84,6 +104,14 @@ pub struct RenderArgs {
     annotate: Vec<Annotation>,
     #[serde(default)]
     size: Option<u32>,
+    #[serde(default)]
+    marks: Vec<MarkArg>,
+    #[serde(default)]
+    save: Option<String>,
+    #[serde(default)]
+    show: Option<bool>,
+    #[serde(default)]
+    save_size: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -113,6 +141,8 @@ pub struct Picture {
     pub revision: u64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub drawn: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub saved: Option<SavedPicture>,
 }
 
 pub enum Drawing {
@@ -138,6 +168,11 @@ pub struct BoardDraw {
     lit: Vec<(ItemId, Emphasis)>,
     layers: Vec<Annotated>,
     mark: Option<(String, V2)>,
+    said: Option<String>,
+    marks: Vec<MarkDraw>,
+    save: Option<SaveSpec>,
+    show: bool,
+    save_size: u32,
 }
 
 enum Annotated {
@@ -149,7 +184,8 @@ enum Annotated {
 enum Spots {
     Held(Arc<Report>),
     Numbered(CheckJob),
-    Aside(CheckJob),
+    Ran(Arc<Report>),
+    Empty,
 }
 
 pub fn start(engine: &Engine, views: &mut Views, args: RenderArgs) -> Result<Drawing, AxError> {
@@ -157,8 +193,25 @@ pub fn start(engine: &Engine, views: &mut Views, args: RenderArgs) -> Result<Dra
     if size < 64 {
         return Err(AxError::argument("size", format!("{size} is under 64"), "leave it out for 800 pixels"));
     }
+    validate_marks(&args.marks)?;
+    let save_size = args.save_size.unwrap_or(size).min(MAX_SAVE_SIZE);
+    if save_size < 64 {
+        return Err(AxError::argument("save_size", format!("{save_size} is under 64"), "leave it out to save at size"));
+    }
+    let show = args.show.unwrap_or(true);
+    let save = args.save.as_deref().map(|rel| resolve_save(engine, rel)).transpose()?;
     let design = engine.design();
-    let spot = args.violation.map(|n| engine.ax().violation(n)).transpose()?;
+    let spot = args
+        .violation
+        .map(|n| {
+            let check = match args.view {
+                Some(View::Schematic) => Checked::Erc,
+                None if design.board.is_none() => Checked::Erc,
+                _ => Checked::Drc,
+            };
+            engine.ax().violation(n, check)
+        })
+        .transpose()?;
     let names = engine.ax();
     let symbol = args.focus.as_deref().filter(|name| names.names().is_symbol(name) && !names.names().is_part(name) && !names.names().is_net(name));
     let view = match (args.view, &spot, symbol) {
@@ -170,18 +223,19 @@ pub fn start(engine: &Engine, views: &mut Views, args: RenderArgs) -> Result<Dra
     if args.sheet.is_some() && view == View::Board {
         return Err(AxError::argument("sheet", "sheet picks a schematic page", "pass view: schematic with it"));
     }
-    if let Some(violation) = &spot
-        && (violation.check == Checked::Erc) != (view == View::Schematic)
-    {
-        return Err(AxError::argument("view", "the violation belongs to the other view", "leave view out to draw the violation where it is"));
-    }
     match view {
-        View::Board => Ok(Drawing::Board(Box::new(board_draw(engine, views, &args, spot, size)?))),
-        View::Schematic => render_sheet(engine, views, &args, spot, size).map(|(picture, png)| Drawing::Done(picture, png)),
+        View::Board => {
+            let marks = to_draw(&args.marks, 1e6);
+            Ok(Drawing::Board(Box::new(board_draw(engine, views, &args, spot, size, marks, save, show, save_size)?)))
+        }
+        View::Schematic => {
+            let marks = to_draw(&args.marks, SCH_IU_PER_MM);
+            render_sheet(engine, views, &args, spot, size, marks, save, show, save_size).map(|(picture, png)| Drawing::Done(picture, png))
+        }
     }
 }
 
-fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Violation>, size: u32) -> Result<BoardDraw, AxError> {
+fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Violation>, size: u32, marks: Vec<MarkDraw>, save: Option<SaveSpec>, show: bool, save_size: u32) -> Result<BoardDraw, AxError> {
     let (_, shared) = engine.design().board.as_ref().ok_or_else(AxError::no_board)?;
     let board: &Board = shared;
     let ax = engine.ax();
@@ -220,6 +274,11 @@ fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Vi
             frame
         }
         (None, None, Some(area)) => mm_box(area, 1e6),
+        (None, None, None) if !marks.is_empty() => {
+            let mut frame = marks_bbox(&marks).expect("marks are not empty");
+            frame.inflate(5_000_000, 5_000_000);
+            frame
+        }
         (None, None, None) => ax.outline().or_else(|| content_box(board, names)).ok_or_else(|| AxError::new(Fault::Refused, None, "the board draws nothing", "open a board with an outline or items"))?,
         _ => return Err(AxError::argument("violation", "violation and box each pick the frame", "pass one of them")),
     };
@@ -228,7 +287,7 @@ fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Vi
     }
     if args.focus.is_some()
         && args.annotate.contains(&Annotation::Drc)
-        && let Some(report) = ax.last_check().filter(|report| report.check == Checked::Drc)
+        && let Some(report) = ax.last_check(Checked::Drc)
     {
         let focus = frame;
         for spot in report.spots.iter().filter(|spot| focus.contains(spot.at)) {
@@ -281,80 +340,111 @@ fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Vi
         size,
         lit,
         layers,
-        mark: spot.map(|violation| (violation.n.to_string(), violation.at)),
+        mark: spot.as_ref().map(|violation| (violation.n.to_string(), violation.at)),
+        said: spot.map(|violation| violation.said),
+        marks,
+        save,
+        show,
+        save_size,
     })
 }
 
 impl BoardDraw {
-    fn run(self, views: &mut Views) -> Result<(Picture, Vec<u8>), AxError> {
-        let BoardDraw { revision, board, inputs, frame, size, lit, layers, mark: spot } = self;
+    fn run(mut self, views: &mut Views) -> Result<(Picture, Vec<u8>), AxError> {
+        for layer in &mut self.layers {
+            if let Annotated::Drc(spots) = layer {
+                let taken = std::mem::replace(spots, Spots::Empty);
+                match taken {
+                    Spots::Numbered(job) => *spots = Spots::Ran(Arc::new(job.run())),
+                    other => *spots = other,
+                }
+            }
+        }
+        let BoardDraw { revision, board, inputs, frame, size, lit, layers, mark: spot, said, marks, save, show, save_size } = self;
         if let Some(inputs) = inputs {
             views.board = Some(board_view(board, inputs, revision, views.board.take()));
         }
         let gpu = gpu(&mut views.gpu)?;
         let view = views.board.as_mut().expect("a board view at this revision is held");
-        let (px, camera, pixels) = camera(frame, size);
-        view.scene.set_zoom(camera.pixels_per_nm);
-        let overlay = view.overlay;
-        let scene = &mut view.scene;
-        let mut added: Vec<Handle> = Vec::new();
-        let mut drawn = Vec::new();
-        if !lit.is_empty() {
-            for &(item, emphasis) in &lit {
-                scene.set_emphasis(item, emphasis);
+        let shown_pixels = camera(frame, size).2;
+        let mut drawn: Vec<String> = said.into_iter().collect();
+        let mut rendered: Vec<(u32, Vec<u8>, (u32, u32))> = Vec::new();
+        for (round, target) in targets(show, save.as_ref(), size, save_size).iter().enumerate() {
+            let (px, camera, pixels) = camera(frame, *target);
+            view.scene.set_zoom(camera.pixels_per_nm);
+            let overlay = view.overlay;
+            let scene = &mut view.scene;
+            let mut added: Vec<Handle> = Vec::new();
+            if !lit.is_empty() {
+                for &(item, emphasis) in &lit {
+                    scene.set_emphasis(item, emphasis);
+                }
+                scene.scene.dim_normal = true;
             }
-            scene.scene.dim_normal = true;
-        }
-        for layer in layers {
-            match layer {
-                Annotated::Labels(labels, said) => {
-                    for (text, at) in &labels {
-                        label(&mut scene.scene, overlay, &mut added, text, *at, px);
-                    }
-                    drawn.push(said);
-                }
-                Annotated::Lines(lines, said) => {
-                    for (a, b) in lines {
-                        added.push(scene.scene.insert(overlay.ratsnest, &Shape::Segment { a, b, width: px(1.5) }));
-                    }
-                    drawn.push(said);
-                }
-                Annotated::Drc(spots) => {
-                    let (report, numbered, source) = match spots {
-                        Spots::Held(report) => {
-                            let source = format!("the check at revision {}", report.revision);
-                            (report, true, source)
+            for layer in &layers {
+                match layer {
+                    Annotated::Labels(labels, text) => {
+                        for (label_text, at) in labels {
+                            label(&mut scene.scene, overlay, &mut added, label_text, *at, px);
                         }
-                        Spots::Numbered(job) => (Arc::new(job.run()), true, "a new DRC of this frame; violation numbers now follow it".to_owned()),
-                        Spots::Aside(job) => (Arc::new(job.run_aside()), false, "a DRC of this frame, unnumbered: the numbers of the last check belong to its ERC".to_owned()),
-                    };
-                    let shown: Vec<(usize, V2)> = report.spots.iter().enumerate().map(|(k, spot)| (k + 1, spot.at)).filter(|&(_, at)| frame.contains(at)).collect();
-                    for &(_, at) in &shown {
-                        ring(&mut scene.scene, overlay, &mut added, at, px);
+                        if round == 0 {
+                            drawn.push(text.clone());
+                        }
                     }
-                    if numbered {
+                    Annotated::Lines(lines, text) => {
+                        for (a, b) in lines {
+                            added.push(scene.scene.insert(overlay.ratsnest, &Shape::Segment { a: *a, b: *b, width: px(1.5) }));
+                        }
+                        if round == 0 {
+                            drawn.push(text.clone());
+                        }
+                    }
+                    Annotated::Drc(spots) => {
+                        let (report, source): (Arc<Report>, String) = match spots {
+                            Spots::Held(report) => (report.clone(), format!("the check at revision {}", report.revision)),
+                            Spots::Ran(report) => (report.clone(), "a new DRC of this frame; violation numbers now follow it".to_owned()),
+                            Spots::Numbered(_) | Spots::Empty => continue,
+                        };
+                        if let Some(unread) = &report.unread {
+                            if round == 0 {
+                                drawn.push(format!("drc: not checked, {unread}"));
+                            }
+                            continue;
+                        }
+                        let shown: Vec<(usize, V2)> = report.spots.iter().enumerate().map(|(k, spot)| (k + 1, spot.at)).filter(|&(_, at)| frame.contains(at)).collect();
+                        for &(_, at) in &shown {
+                            ring(&mut scene.scene, overlay, &mut added, at, px);
+                        }
                         for (numbers, at) in clustered(&shown, px(80.0), px(40.0)) {
                             label(&mut scene.scene, overlay, &mut added, &numbers, beside(at, px), px);
                         }
+                        if round == 0 {
+                            drawn.push(format!("drc: {} violations from {source}", shown.len()));
+                        }
                     }
-                    drawn.push(format!("drc: {} violations from {source}", shown.len()));
                 }
             }
+            if let Some((text, at)) = &spot {
+                mark(&mut scene.scene, overlay, &mut added, text, *at, px);
+            }
+            let mut outside = draw_marks(&mut scene.scene, overlay, &mut added, &marks, &frame, px);
+            if round == 0 {
+                drawn.append(&mut outside);
+            }
+            for &handle in &added {
+                scene.scene.set_emphasis(handle, Emphasis::Keep);
+            }
+            let png = gpu.png(&mut scene.scene, &camera, pixels);
+            for handle in added {
+                scene.scene.remove(handle);
+            }
+            if !lit.is_empty() {
+                scene.scene.clear_emphasis();
+            }
+            rendered.push((*target, png, pixels));
         }
-        if let Some((text, at)) = spot {
-            mark(&mut scene.scene, overlay, &mut added, &text, at, px);
-        }
-        for &handle in &added {
-            scene.scene.set_emphasis(handle, Emphasis::Keep);
-        }
-        let png = gpu.png(&mut scene.scene, &camera, pixels);
-        for handle in added {
-            scene.scene.remove(handle);
-        }
-        if !lit.is_empty() {
-            scene.scene.clear_emphasis();
-        }
-        let picture = Picture { view: View::Board, sheet: None, box_mm: box_mm(frame, 1e6), size: [pixels.0, pixels.1], revision, drawn };
+        let Delivered { pixels, png, saved } = deliver(&rendered, size, save_size, show, save.as_ref(), shown_pixels, box_mm(frame, 1e6))?;
+        let picture = Picture { view: View::Board, sheet: None, box_mm: box_mm(frame, 1e6), size: [pixels.0, pixels.1], revision, drawn, saved };
         Ok((picture, png))
     }
 }
@@ -518,15 +608,14 @@ fn ratsnest(engine: &Engine, board: &Board) -> Vec<(V2, V2)> {
 
 fn drc_spots(engine: &Engine, frame: Box2I) -> Result<Spots, AxError> {
     let ax = engine.ax();
-    let args = CheckArgs { area: Some(box_mm(frame, 1e6)), per_rule: Some(0), ..CheckArgs::default() };
-    Ok(match ax.last_check() {
-        Some(report) if report.check == Checked::Drc => Spots::Held(report),
-        Some(_) => Spots::Aside(ax.check(&args)?),
+    let args = CheckArgs { area: Some(box_mm(frame, 1e6)), per_rule: Some(usize::MAX), ..CheckArgs::default() };
+    Ok(match ax.last_check(Checked::Drc) {
+        Some(report) => Spots::Held(report),
         None => Spots::Numbered(ax.check(&args)?),
     })
 }
 
-fn render_sheet(engine: &Engine, views: &mut Views, args: &RenderArgs, spot: Option<Violation>, size: u32) -> Result<(Picture, Vec<u8>), AxError> {
+fn render_sheet(engine: &Engine, views: &mut Views, args: &RenderArgs, spot: Option<Violation>, size: u32, marks: Vec<MarkDraw>, save: Option<SaveSpec>, show: bool, save_size: u32) -> Result<(Picture, Vec<u8>), AxError> {
     let schematic = engine.design().schematic.as_ref().ok_or_else(AxError::no_schematic)?;
     if !args.annotate.is_empty() {
         return Err(AxError::argument("annotate", "annotations draw on the board", "leave annotate out for a schematic sheet"));
@@ -537,13 +626,13 @@ fn render_sheet(engine: &Engine, views: &mut Views, args: &RenderArgs, spot: Opt
         None => None,
     };
     let page = args.sheet.as_deref();
-    let index = match (page, symbol, spot) {
+    let index = match (page, symbol, spot.as_ref()) {
         (Some(page), ..) => schematic.hierarchy.iter().position(|path| path.page_number == page).ok_or_else(|| {
             let pages: Vec<&str> = schematic.hierarchy.iter().map(|path| path.page_number.as_str()).collect();
             AxError::argument("sheet", format!("no sheet has page number {page}"), format!("the pages are {}", pages.join(", ")))
         })?,
         (None, Some(symbol), _) => symbol.sheet,
-        (None, None, Some(Violation { sheet: Some(sheet), .. })) => sheet,
+        (None, None, Some(&Violation { sheet: Some(sheet), .. })) => sheet,
         _ => 0,
     };
     let revision = engine.revision();
@@ -555,7 +644,7 @@ fn render_sheet(engine: &Engine, views: &mut Views, args: &RenderArgs, spot: Opt
     let gpu = gpu(&mut views.gpu)?;
     let view = views.sheet.as_mut().expect("the sheet view was just built");
     let mut lit: Vec<Handle> = Vec::new();
-    let mut frame = match (symbol, spot, args.area.filter(|_| args.focus.is_none())) {
+    let mut frame = match (symbol, spot.as_ref(), args.area.filter(|_| args.focus.is_none())) {
         (Some(symbol), None, None) => {
             if symbol.sheet != index {
                 return Err(AxError::argument("sheet", format!("{} is on another sheet", args.focus.as_deref().unwrap_or_default()), "leave sheet out to go to the symbol"));
@@ -567,6 +656,11 @@ fn render_sheet(engine: &Engine, views: &mut Views, args: &RenderArgs, spot: Opt
         }
         (None, Some(violation), None) => around(violation.at, SPOT_SPAN_MM * SCH_IU_PER_MM),
         (None, None, Some(area)) => mm_box(area, SCH_IU_PER_MM),
+        (None, None, None) if !marks.is_empty() => {
+            let mut frame = marks_bbox(&marks).expect("marks are not empty");
+            frame.inflate(5 * SCH_IU_PER_MM as i32, 5 * SCH_IU_PER_MM as i32);
+            frame
+        }
         (None, None, None) => Box2I::by_corners(V2::ZERO, view.built.page_size),
         _ => return Err(AxError::argument("violation", "violation, focus and box each pick the frame", "pass one of them")),
     };
@@ -574,27 +668,38 @@ fn render_sheet(engine: &Engine, views: &mut Views, args: &RenderArgs, spot: Opt
         frame = mm_box(area, SCH_IU_PER_MM);
     }
     pad_frame(&mut frame, SCH_IU_PER_MM);
-    let (px, camera, pixels) = camera(frame, size);
-    let mut added = Vec::new();
-    for &handle in &lit {
-        view.built.scene.set_emphasis(handle, Emphasis::Highlight);
+    let shown_pixels = camera(frame, size).2;
+    let mut drawn: Vec<String> = spot.as_ref().map(|violation| violation.said.clone()).into_iter().collect();
+    let mut rendered: Vec<(u32, Vec<u8>, (u32, u32))> = Vec::new();
+    for (round, target) in targets(show, save.as_ref(), size, save_size).iter().enumerate() {
+        let (px, camera, pixels) = camera(frame, *target);
+        let mut added = Vec::new();
+        for &handle in &lit {
+            view.built.scene.set_emphasis(handle, Emphasis::Highlight);
+        }
+        view.built.scene.dim_normal = !lit.is_empty();
+        if let Some(violation) = &spot {
+            mark(&mut view.built.scene, view.overlay, &mut added, &violation.n.to_string(), violation.at, px);
+        }
+        let mut outside = draw_marks(&mut view.built.scene, view.overlay, &mut added, &marks, &frame, px);
+        if round == 0 {
+            drawn.append(&mut outside);
+        }
+        for &handle in &added {
+            view.built.scene.set_emphasis(handle, Emphasis::Keep);
+        }
+        let png = gpu.png(&mut view.built.scene, &camera, pixels);
+        for handle in added {
+            view.built.scene.remove(handle);
+        }
+        if !lit.is_empty() {
+            view.built.scene.clear_emphasis();
+        }
+        rendered.push((*target, png, pixels));
     }
-    view.built.scene.dim_normal = !lit.is_empty();
-    if let Some(violation) = spot {
-        mark(&mut view.built.scene, view.overlay, &mut added, &violation.n.to_string(), violation.at, px);
-    }
-    for &handle in &added {
-        view.built.scene.set_emphasis(handle, Emphasis::Keep);
-    }
-    let png = gpu.png(&mut view.built.scene, &camera, pixels);
-    for handle in added {
-        view.built.scene.remove(handle);
-    }
-    if !lit.is_empty() {
-        view.built.scene.clear_emphasis();
-    }
+    let Delivered { pixels, png, saved } = deliver(&rendered, size, save_size, show, save.as_ref(), shown_pixels, box_mm(frame, SCH_IU_PER_MM))?;
     let sheet = Some(schematic.hierarchy[index].page_number.clone());
-    Ok((Picture { view: View::Schematic, sheet, box_mm: box_mm(frame, SCH_IU_PER_MM), size: [pixels.0, pixels.1], revision, drawn: Vec::new() }, png))
+    Ok((Picture { view: View::Schematic, sheet, box_mm: box_mm(frame, SCH_IU_PER_MM), size: [pixels.0, pixels.1], revision, drawn, saved }, png))
 }
 
 fn sheet_scene(engine: &Engine, index: usize) -> SheetScene {
@@ -667,8 +772,50 @@ fn mark(scene: &mut Scene, overlay: Overlay, added: &mut Vec<Handle>, text: &str
 }
 
 fn ring(scene: &mut Scene, overlay: Overlay, added: &mut Vec<Handle>, at: V2, px: impl Fn(f64) -> i32 + Copy) {
+    ring_on(scene, overlay, added, at, px, overlay.marks);
+}
+
+fn ring_on(scene: &mut Scene, overlay: Overlay, added: &mut Vec<Handle>, at: V2, px: impl Fn(f64) -> i32 + Copy, layer: LayerId) {
     added.push(scene.insert(overlay.halo, &Shape::Ring { center: at, radius: px(16.0), width: px(6.0) }));
-    added.push(scene.insert(overlay.marks, &Shape::Ring { center: at, radius: px(16.0), width: px(3.0) }));
+    added.push(scene.insert(layer, &Shape::Ring { center: at, radius: px(16.0), width: px(3.0) }));
+}
+
+fn draw_marks(scene: &mut Scene, overlay: Overlay, added: &mut Vec<Handle>, marks: &[MarkDraw], frame: &Box2I, px: impl Fn(f64) -> i32 + Copy) -> Vec<String> {
+    let mut outside = Vec::new();
+    for mark in marks {
+        let inside = match &mark.kind {
+            MarkKind::At(at) => frame.contains(*at),
+            MarkKind::Line(a, b) => frame.intersects_segment(*a, *b),
+            MarkKind::Box(area) => frame.intersects(area),
+        };
+        if !inside {
+            outside.push(format!("outside the frame: {}", mark.label));
+            continue;
+        }
+        let layer = overlay.paint[mark.color];
+        match &mark.kind {
+            MarkKind::At(at) => {
+                ring_on(scene, overlay, added, *at, px, layer);
+                label_on(scene, overlay, added, &mark.label, beside(*at, px), px, layer);
+            }
+            MarkKind::Line(a, b) => {
+                added.push(scene.insert(overlay.halo, &Shape::Segment { a: *a, b: *b, width: px(5.0) }));
+                added.push(scene.insert(layer, &Shape::Segment { a: *a, b: *b, width: px(2.5) }));
+                let mid = V2::new(((i64::from(a.x) + i64::from(b.x)) / 2) as i32, ((i64::from(a.y) + i64::from(b.y)) / 2) as i32);
+                label_on(scene, overlay, added, &mark.label, beside(mid, px), px, layer);
+            }
+            MarkKind::Box(area) => {
+                let corners = [V2::new(area.left(), area.top()), V2::new(area.right(), area.top()), V2::new(area.right(), area.bottom()), V2::new(area.left(), area.bottom())];
+                for i in 0..4 {
+                    let (a, b) = (corners[i], corners[(i + 1) % 4]);
+                    added.push(scene.insert(overlay.halo, &Shape::Segment { a, b, width: px(5.0) }));
+                    added.push(scene.insert(layer, &Shape::Segment { a, b, width: px(2.5) }));
+                }
+                label_on(scene, overlay, added, &mark.label, beside(corners[0], px), px, layer);
+            }
+        }
+    }
+    outside
 }
 
 fn beside(at: V2, px: impl Fn(f64) -> i32) -> V2 {
@@ -676,6 +823,10 @@ fn beside(at: V2, px: impl Fn(f64) -> i32) -> V2 {
 }
 
 fn label(scene: &mut Scene, overlay: Overlay, added: &mut Vec<Handle>, text: &str, at: V2, px: impl Fn(f64) -> i32 + Copy) {
+    label_on(scene, overlay, added, text, at, px, overlay.labels);
+}
+
+fn label_on(scene: &mut Scene, overlay: Overlay, added: &mut Vec<Handle>, text: &str, at: V2, px: impl Fn(f64) -> i32 + Copy, layer: LayerId) {
     let height = px(LABEL_PX);
     let attrs = TextAttributes { size: V2::new(height, height), stroke_width: (height / 7).max(1), ..TextAttributes::default() };
     let glyphs = get_font("", false, false, &[]).draw(text, at, V2::ZERO, &attrs, &Metrics::DEFAULT);
@@ -687,7 +838,7 @@ fn label(scene: &mut Scene, overlay: Overlay, added: &mut Vec<Handle>, text: &st
                 points.push(points[0]);
             }
             added.push(scene.insert(overlay.halo, &Shape::Polyline { points: points.clone(), width: attrs.stroke_width * 3 }));
-            added.push(scene.insert(overlay.labels, &Shape::Polyline { points, width: attrs.stroke_width }));
+            added.push(scene.insert(layer, &Shape::Polyline { points, width: attrs.stroke_width }));
         }
     }
 }

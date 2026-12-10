@@ -162,6 +162,7 @@ impl Engine {
             return Applied { revision: self.revision, description: label.to_string(), diff: Diff::default(), output: Vec::new() };
         }
         self.drafting = None;
+        self.project_marked_in_draft = false;
         let Draft { pickers, dirty_zones, named, .. } = draft;
         let diff = self.diff(&pickers);
         self.dirty_zones = dirty_zones;
@@ -181,6 +182,7 @@ impl Engine {
 
     fn take_back(&mut self, mut draft: Draft) -> Draft {
         let marked = self.drafting.take().unwrap_or_default();
+        let marked_project = std::mem::take(&mut self.project_marked_in_draft);
         if !draft.pickers.is_empty() {
             draft.pickers = self.put_back(std::mem::take(&mut draft.pickers));
         }
@@ -188,10 +190,13 @@ impl Engine {
             return draft;
         }
         self.modified = draft.modified.iter().chain(&marked).copied().collect();
-        self.project_modified = draft.project_modified;
+        self.project_modified = draft.project_modified || marked_project;
         self.drc_rules_modified = draft.drc_rules_modified;
         self.pending_fill = None;
         self.revision = draft.revision;
+        self.board_items.forget_after(self.revision);
+        self.snap_index.forget_after(self.revision);
+        self.board_children.forget_after(self.revision);
         draft
     }
 
@@ -235,7 +240,7 @@ fn same(held: &Held, now: &Item) -> bool {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::super::{Author, Call, Engine, board_item_map, pcb_snap};
+    use super::super::{Author, Call, Engine, TextKind, board_item_map, pcb_snap};
     use crate::kiid::Kiid;
     use crate::pcb::expr::item::ItemId;
 
@@ -307,6 +312,17 @@ mod tests {
     }
 
     #[test]
+    fn the_warm_up_after_an_aborted_draft_rebuilds_the_lookups_of_the_restored_board() {
+        let mut engine = engine("warm-after-abort");
+        let mut draft = engine.begin_draft().unwrap();
+        engine.extend_draft(&mut draft, &edit()).unwrap();
+        engine.board_children.prepare(engine.revision(), Default::default);
+        engine.abort_draft(draft);
+        engine.board_children.prepare(engine.revision(), Default::default);
+        assert!(engine.board_children.peek(engine.revision()).is_some(), "the background warm-up is not skipped for a board that is older than the draft");
+    }
+
+    #[test]
     fn revision_caches_hold_around_inspect_parked() {
         let mut engine = engine("inspect");
         let original = cached(&engine);
@@ -359,5 +375,21 @@ mod tests {
         assert_eq!(engine.design().pcb().current_variant, "");
         engine.commit_parked(parked, "variants", Author::Human).unwrap();
         assert_eq!(engine.design().pcb().current_variant, "Lite");
+    }
+
+    #[test]
+    fn a_project_mark_made_while_a_draft_is_open_survives_abort_and_park() {
+        for park in [false, true] {
+            let mut engine = engine(&format!("mark-{park}"));
+            assert!(!engine.project_modified());
+            let mut draft = engine.begin_draft().unwrap();
+            engine.extend_draft(&mut draft, &edit()).unwrap();
+            engine.mark_text_unsaved(TextKind::Project);
+            match park {
+                true => drop(engine.park_draft(draft)),
+                false => engine.abort_draft(draft),
+            }
+            assert!(engine.project_modified(), "park {park}");
+        }
     }
 }

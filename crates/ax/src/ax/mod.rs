@@ -11,7 +11,8 @@ pub(crate) mod tests;
 use std::path::Path;
 
 use kelvin_engine::ax::{self as facade, AxError, CheckArgs, DEFAULT_RADIUS_MM, Doc, Fault, Hint, Query, Report, ReviewArgs, SaveArgs, mm, sch_mm};
-use kelvin_engine::core::{Author, CREATE_PROJECT_CALL, Call, CommandError, Engine};
+use kelvin_engine::core::{Author, CREATE_PROJECT_CALL, Call, CommandError, Engine, project_op};
+use kelvin_engine::project::create::new_project_file;
 use kelvin_engine::sch::items::base64_encode;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -19,7 +20,7 @@ use serde_json::{Value, json};
 pub use clients::{Client, Link, Machine, Os, Seen, find_program, search_dirs, survey};
 pub use install::connect;
 pub use picture::{Drawing, Picture, RenderArgs, Views};
-pub use reply::{Format, Out, Syntax, format_of, parse};
+pub use reply::{Format, Out, Syntax, format_of, parse, syntax_of};
 pub use surface::{SCRIPTED, TOOLS, ToolDef};
 
 const DEFAULT_SEARCH_LIMIT: usize = 8;
@@ -53,6 +54,7 @@ pub fn call(engine: Option<&mut Engine>, views: &mut Views, docs: &[Doc], tool: 
 }
 
 pub fn start(engine: Option<&mut Engine>, views: &mut Views, docs: &[Doc], tool: &str, mut args: Value, syntax: Syntax) -> Started {
+    let syntax = syntax_of(&mut args, syntax);
     let format = match format_of(&mut args) {
         Ok(format) => format,
         Err(error) => return Started::Done(Err(Out { format: Format::Toon, syntax }.error(&error))),
@@ -80,9 +82,9 @@ pub fn start(engine: Option<&mut Engine>, views: &mut Views, docs: &[Doc], tool:
     answer.unwrap_or_else(|error| Started::Done(Err(out.error(&with_choices(tool, &given, error)))))
 }
 
-const ARG_NAMES: [&str; 30] = [
+const ARG_NAMES: [&str; 34] = [
     "of", "kind", "ref", "value", "net", "layer", "near", "radius", "box", "fields", "limit", "erc", "parts", "per_rule", "view", "focus", "violation", "sheet", "annotate", "size", "calls", "preview", "name", "args",
-    "query", "detail", "redo", "review", "checks", "pin",
+    "query", "detail", "redo", "review", "checks", "pin", "marks", "save", "show", "save_size",
 ];
 const LISTED_CHOICES: usize = 4;
 
@@ -116,7 +118,7 @@ impl Started {
 
 fn no_design(syntax: Syntax) -> AxError {
     let hint = match syntax {
-        Syntax::Mcp => "open {path: \"board.kicad_pro\"} opens a project, a schematic or a board",
+        Syntax::Mcp | Syntax::Do => "open {path: \"board.kicad_pro\"} opens a project, a schematic or a board",
         Syntax::Shell => "run in a folder that holds one .kicad_pro, or pass --project PATH",
     };
     AxError::new(Fault::NoDesign, None, "no design is open", hint)
@@ -146,11 +148,45 @@ pub fn open(mut args: Value, syntax: Syntax) -> Result<(Engine, Reply), String> 
     if let Some(file) = design_file(Path::new(&args.path)) {
         args.path = file.to_string_lossy().into_owned();
     }
+    if !Path::new(&args.path).exists() {
+        return Err(out.error(&AxError::new(Fault::NotFound, Some(&args.path), format!("{} does not exist", args.path), "do {path, create: true} makes a new project there")));
+    }
     let engine = Engine::open(Path::new(&args.path))
         .map_err(|error| out.error(&AxError::new(Fault::Refused, Some(&args.path), error.to_string(), "pass the path of a .kicad_pro, .kicad_sch or .kicad_pcb file")))?;
     let ax = engine.ax();
     ax.prepare_check();
     let summary = ax.summary();
+    let text = out.text(&summary, &[]);
+    Ok((engine, Reply::text(text)))
+}
+
+pub fn create_project(mut args: Value, syntax: Syntax) -> Result<(Engine, Reply), String> {
+    let format = format_of(&mut args).map_err(|error| Out { format: Format::Toon, syntax }.error(&error))?;
+    let out = Out { format, syntax };
+    let args: OpenArgs = parse("open", args).map_err(|error| out.error(&error))?;
+    let chosen = Path::new(&args.path);
+    let create_folder = match chosen.extension() {
+        None => true,
+        Some(extension) if extension == "kicad_pro" => false,
+        Some(_) => {
+            return Err(out.error(&AxError::argument("path", format!("{} is not a .kicad_pro path or a name with no extension", args.path), "pass a .kicad_pro path, or a new folder name with no extension, with create: true")));
+        }
+    };
+    let project_file = new_project_file(chosen, create_folder);
+    let files: Vec<std::path::PathBuf> = ["kicad_pro", "kicad_sch", "kicad_pcb"].into_iter().map(|extension| project_file.with_extension(extension)).collect();
+    let existing: Vec<String> = files.iter().filter(|file| file.exists()).map(|file| file.file_name().map_or_else(|| file.to_string_lossy().into_owned(), |name| name.to_string_lossy().into_owned())).collect();
+    if !existing.is_empty() {
+        return Err(out.error(&AxError::new(Fault::Refused, Some(&args.path), format!("{} already exists", existing.join(", ")), "open it without create")));
+    }
+    let made = project_op("project.new", &json!({ "path": args.path, "create_folder": create_folder }))
+        .map_err(|error| out.error(&AxError::new(Fault::Refused, Some(&args.path), error.to_string(), "check that the folder can be written")))?;
+    let project = made["project"].as_str().map(Path::new).unwrap_or(&project_file);
+    let engine = Engine::open(project)
+        .map_err(|error| out.error(&AxError::new(Fault::Refused, Some(&args.path), error.to_string(), "pass the path of a .kicad_pro, .kicad_sch or .kicad_pcb file")))?;
+    let ax = engine.ax();
+    ax.prepare_check();
+    let mut summary = ax.summary();
+    summary.created = files.iter().map(|file| file.file_name().map_or_else(|| file.to_string_lossy().into_owned(), |name| name.to_string_lossy().into_owned())).collect();
     let text = out.text(&summary, &[]);
     Ok((engine, Reply::text(text)))
 }
@@ -242,7 +278,7 @@ fn shell_render_hints(pages: &[String], report: &mut Report) {
 
 fn render(engine: &Engine, views: &mut Views, args: Value, out: Out) -> Result<Started, AxError> {
     let args: RenderArgs = parse("render", facade::facade_lengths(args)?)?;
-    let reply = move |(picture, png): (Picture, Vec<u8>)| Reply { text: out.text(&picture, &[]), images: vec![png] };
+    let reply = move |(picture, png): (Picture, Vec<u8>)| Reply { text: out.text(&picture, &[]), images: if png.is_empty() { Vec::new() } else { vec![png] } };
     Ok(match picture::start(engine, views, args)? {
         Drawing::Done(picture, png) => Started::done(reply((picture, png))),
         board => Started::Away(Box::new(move |views| board.finish(views).map(reply).map_err(|error| out.error(&error)))),
@@ -498,12 +534,30 @@ fn older_schematic_format(engine: &Engine) -> Option<i32> {
     (version < kelvin_engine::sch::SEXPR_SCHEMATIC_FILE_VERSION).then_some(version)
 }
 
+fn read_again(engine: &Engine, changed: &[std::path::PathBuf]) -> String {
+    let design = engine.project.as_ref().map(|project| &project.path).or_else(|| changed.first());
+    let design = design.map(|file| file.display().to_string()).unwrap_or_default();
+    format!("open {design} with discard: true to read the files from disk again, then repeat the change")
+}
+
 fn save(engine: &mut Engine, args: Value, out: Out) -> Result<Reply, AxError> {
     if let Some(checked) = parse::<SaveArgs>("save", args)?.checked {
-        engine.checked_save_holds(&checked).map_err(|why| AxError::new(Fault::Refused, None, format!("nothing was written: {why}"), "save again, which checks what is there now"))?;
+        engine.checked_save_holds(&checked).map_err(|why| {
+            let changed = engine.disk_changes();
+            let next = if changed.is_empty() { "save again, which checks what is there now".to_owned() } else { read_again(engine, &changed) };
+            AxError::new(Fault::Refused, None, format!("nothing was written: {why}"), next)
+        })?;
     }
     let older = older_schematic_format(engine);
-    let written = engine.save().map_err(|error| AxError::new(Fault::Refused, None, error.to_string(), "the files written before the error stay written; fix the cause and save again"))?;
+    let written = match engine.save() {
+        Ok(written) => written,
+        Err(error) => {
+            return Err(match error.changed_on_disk() {
+                Some(changed) => AxError::new(Fault::Refused, None, format!("nothing was written: {error}"), read_again(engine, changed)),
+                None => AxError::new(Fault::Refused, None, error.to_string(), "the files written before the error stay written; fix the cause and save again"),
+            });
+        }
+    };
     let upgraded = older.filter(|_| written.iter().any(|path| path.extension().is_some_and(|ext| ext == "kicad_sch"))).map(|version| {
         format!("the schematic was in the older file format {version}; as in KiCad 10, a changed schematic writes every sheet in format {}", kelvin_engine::sch::SEXPR_SCHEMATIC_FILE_VERSION)
     });
@@ -528,7 +582,7 @@ struct UndoArgs {
 
 fn undo(engine: &mut Engine, args: Value, out: Out) -> Result<Reply, AxError> {
     let args: UndoArgs = parse("undo", args)?;
-    let (edited, _) = facade::undo(engine, args.redo, None)?;
+    let (edited, _) = facade::undo(engine, args.redo, None, out.syntax != Syntax::Do)?;
     Ok(Reply::text(out.text(&briefly(&edited), &out.hints(&edited.next, |_| false))))
 }
 
@@ -545,10 +599,11 @@ fn briefly<T: Serialize>(reply: &T) -> Value {
         warnings.truncate(WARNINGS_SHOWN);
         warnings.push(json!(format!("+{} more of {total}", total - WARNINGS_SHOWN)));
     }
+    let total: usize = ["added", "changed", "removed"].iter().filter_map(|name| fields.get(*name)).filter_map(Value::as_u64).map(|count| count as usize).sum();
     if let Some(Value::Array(items)) = fields.get_mut("items")
         && items.len() > CHANGES_SHOWN + 1
     {
-        let more = items.len() - CHANGES_SHOWN;
+        let more = if total > 0 { total.saturating_sub(CHANGES_SHOWN) } else { items.len() - CHANGES_SHOWN };
         items.truncate(CHANGES_SHOWN);
         fields.insert("items_more".to_owned(), json!(more));
     }

@@ -6,6 +6,9 @@ use crate::pcb::layer::PcbLayerId;
 use crate::router::pns_item::NetHandle;
 use crate::router::router_tool::{FieldProbe, RouterTool};
 
+use super::job::Job;
+use super::pcb_route_connect::STOPPED;
+
 mod grid;
 mod levels;
 mod open;
@@ -31,6 +34,7 @@ const SHARP: u32 = 500;
 const MAYBE: u32 = 600;
 const VIA_NEAR_END: i32 = 200_000;
 const REACH: i32 = 12_000_000;
+const WIDEST_REACH: i32 = 4 * REACH;
 const BUDGET: usize = 3_000_000;
 const EFFORTS: [(u32, usize); 2] = [(4, BUDGET), (12, 10 * BUDGET)];
 const DX: [i32; 8] = [1, 1, 0, -1, -1, -1, 0, 1];
@@ -56,6 +60,7 @@ pub(super) struct Request<'r> {
     pub(super) world: WorldStamp,
     pub(super) at_end: &'r dyn Fn(V2) -> bool,
     pub(super) bias: Option<&'r Bias>,
+    pub(super) job: &'r Job,
 }
 
 const UNCOUPLED: u32 = 100;
@@ -171,7 +176,15 @@ pub(super) struct Blocked {
     pub(super) reason: String,
     pub(super) neck: Option<Neck>,
     pub(super) spent: bool,
+    pub(super) window: bool,
+    pub(super) cancelled: bool,
     pub(super) work: Work,
+}
+
+impl Blocked {
+    fn stopped(work: Work) -> Blocked {
+        Blocked { reason: STOPPED.to_string(), neck: None, spent: false, window: false, cancelled: true, work }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -409,7 +422,7 @@ fn widest(field: &mut Field<'_>, goal: (i32, i32), is_target: &[bool], window: (
             break;
         }
         expanded += 1;
-        if expanded > BUDGET {
+        if expanded > BUDGET || (expanded & 0xFFF == 0 && request.job.cancelled()) {
             return None;
         }
         for direction in 0..8u8 {
@@ -486,13 +499,25 @@ fn witness(field: &mut Field<'_>, probe: FieldProbe, at: V2) -> Option<Blocker> 
 pub(super) fn search(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed: &[Closed], store: &mut TileStore) -> Result<Found, Blocked> {
     let started = std::time::Instant::now();
     let mut before = Work::default();
-    let mut outcome = search_at(tool, request, strict, closed, store, EFFORTS[0], false);
-    if matches!(&outcome, Err(blocked) if blocked.spent) {
+    let mut reach = REACH;
+    let mut outcome = loop {
+        let mut outcome = search_at(tool, request, strict, closed, store, (EFFORTS[0], reach), false);
+        let mut spent = false;
         if let Err(blocked) = &outcome {
-            before = blocked.work;
+            if blocked.spent {
+                spent = true;
+                before.add(blocked.work);
+                outcome = search_at(tool, request, strict, closed, store, (EFFORTS[1], reach), true);
+            }
         }
-        outcome = search_at(tool, request, strict, closed, store, EFFORTS[1], true);
-    }
+        match outcome {
+            Err(blocked) if blocked.window && !spent && reach < WIDEST_REACH => {
+                before.add(blocked.work);
+                reach *= 2;
+            }
+            outcome => break outcome,
+        }
+    };
     let work = match &mut outcome {
         Ok(found) => &mut found.work,
         Err(blocked) => &mut blocked.work,
@@ -502,7 +527,7 @@ pub(super) fn search(tool: &mut RouterTool, request: &Request<'_>, strict: bool,
     outcome
 }
 
-fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed: &[Closed], store: &mut TileStore, (greed, budget): (u32, usize), last: bool) -> Result<Found, Blocked> {
+fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed: &[Closed], store: &mut TileStore, ((greed, budget), reach_nm): ((u32, usize), i32), last: bool) -> Result<Found, Blocked> {
     let pitch = if request.bias.is_some() { PITCH / 2 } else { PITCH };
     let margin = PITCH / 10;
     let floor = if strict { margin } else { -(f64::from(pitch) * std::f64::consts::FRAC_1_SQRT_2) as i32 };
@@ -513,7 +538,7 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
     let near = VIA_NEAR_END / pitch;
     let layer_index = |layer: PcbLayerId| request.layers.iter().position(|&known| known == layer).map(|index| index as u8);
     let is_target: Vec<bool> = request.layers.iter().map(|layer| request.target.contains(layer)).collect();
-    let reach = REACH / pitch;
+    let reach = reach_nm / pitch;
     let (min_x, max_x) = (0.min(goal.0) - reach, 0.max(goal.0) + reach);
     let (min_y, max_y) = (0.min(goal.1) - reach, 0.max(goal.1) + reach);
     let estimate = |layer: u8, x: i32, y: i32| octile(goal.0 - x, goal.1 - y) + if is_target[layer as usize] { 0 } else { via_cost };
@@ -545,10 +570,11 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
         started = true;
     }
     if !started {
-        return Err(Blocked { reason: "the start point has no room for a track of this width on its layers".to_string(), neck: None, spent: false, work: field.work });
+        return Err(Blocked { reason: "the start point has no room for a track of this width on its layers".to_string(), neck: None, spent: false, window: false, cancelled: false, work: field.work });
     }
 
     let mut reached = None;
+    let mut cut_by_window = false;
     while let Some(Entry { priority: queued, layer, x, y, .. }) = open.pop() {
         let cost = queued.saturating_sub(priority(0, layer, x, y));
         let (tile, slot) = field.at(layer, x, y);
@@ -563,6 +589,9 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
         if field.work.expanded > budget {
             break;
         }
+        if field.work.expanded & 0xFFF == 0 && request.job.cancelled() {
+            return Err(Blocked::stopped(field.work));
+        }
         let arrived = field.tiles[tile][slot].from;
         let turns = &TURNS[usize::from(arrived.min(8))];
         let (lx, ly) = (x.rem_euclid(TILE), y.rem_euclid(TILE));
@@ -574,6 +603,7 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
             let (dx, dy) = (DX[direction as usize], DY[direction as usize]);
             let (nx, ny) = (x + dx, y + dy);
             if nx < min_x || nx > max_x || ny < min_y || ny > max_y {
+                cut_by_window = true;
                 continue;
             }
             let (next_tile, next_slot) = if (0..TILE).contains(&(lx + dx)) && (0..TILE).contains(&(ly + dy)) { (tile, (slot as i32 + dy * TILE + dx) as usize) } else { field.at(layer, nx, ny) };
@@ -619,15 +649,18 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
     let Some(mut layer) = reached else {
         let spent = field.work.expanded > budget;
         if spent && !last {
-            return Err(Blocked { reason: String::new(), neck: None, spent, work: field.work });
+            return Err(Blocked { reason: String::new(), neck: None, spent, window: false, cancelled: false, work: field.work });
         }
         let neck = widest(&mut field, goal, &is_target, (min_x, max_x, min_y, max_y)).filter(|neck| neck.slack < 0);
+        if request.job.cancelled() {
+            return Err(Blocked::stopped(field.work));
+        }
         let reason = match (spent, neck) {
             (_, Some(_)) => String::new(),
             (true, None) => format!("no path within {budget} cells of search"),
-            (false, None) => format!("no path within {} mm of the connection", REACH / 1_000_000),
+            (false, None) => format!("no path within {} mm of the connection", reach_nm / 1_000_000),
         };
-        return Err(Blocked { reason, neck, spent, work: field.work });
+        return Err(Blocked { reason, neck, spent, window: !spent && cut_by_window && neck.is_none_or(|neck| neck.blocker.is_some_and(|blocker| blocker.gap == 0)), cancelled: false, work: field.work });
     };
 
     let (mut x, mut y) = goal;

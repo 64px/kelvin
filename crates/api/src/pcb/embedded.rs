@@ -31,7 +31,7 @@ fn set(engine: &mut Engine, files: Option<&ct::EmbeddedFiles>, replace: bool) ->
 impl PcbHandler {
     pub(super) fn handle_get_embedded_files(&self, engine: &Engine, request: &bc::GetEmbeddedFiles) -> Result<ct::EmbeddedFiles, ApiResponseStatus> {
         validate_document(engine, request.board.as_ref())?;
-        Ok(pack_embedded_files(&board(engine).1.embedded_files))
+        Ok(pack_embedded_files(&board(engine)?.1.embedded_files))
     }
 
     pub(super) fn handle_add_embedded_files(&self, engine: &mut Engine, request: &bc::AddEmbeddedFiles) -> Result<(), ApiResponseStatus> {

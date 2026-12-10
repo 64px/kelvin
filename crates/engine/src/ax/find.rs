@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use serde::ser::SerializeMap;
+use serde::ser::{SerializeMap, SerializeSeq};
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Value, json};
 
@@ -14,7 +14,9 @@ use crate::pcb::drc::describe::track_length;
 use crate::pcb::expr::item::ItemId;
 use crate::pcb::footprint::Footprint;
 use crate::pcb::footprint_courtyard::courtyard;
+use crate::pcb::item::Drawing;
 use crate::pcb::item_bbox::{pad_bbox, track_bbox};
+use crate::pcb::shape::{FillType, Shape, ShapeType};
 use crate::pcb::layer::{B_CRTYD, B_CU, F_CRTYD, F_CU, PcbLayerId};
 use crate::pcb::track::BoardTrack;
 use crate::sch::field::FieldId;
@@ -22,7 +24,7 @@ use crate::sch::screen::SchItem;
 
 use super::error::{AxError, Fault};
 use super::geometry::{point_box_distance, track_box_distance};
-use super::names::{Names, id_of, layer, natural, pad_label};
+use super::names::{Names, drawing_name, id_of, layer, natural, pad_label, shown_net};
 use super::{Hint, mm, nm, sch_mm};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -37,6 +39,7 @@ pub enum Kind {
     Via,
     #[serde(alias = "rule_area", alias = "keepout")]
     Zone,
+    Shape,
 }
 
 impl Kind {
@@ -49,6 +52,7 @@ impl Kind {
             Kind::Track => "tracks",
             Kind::Via => "vias",
             Kind::Zone => "zones",
+            Kind::Shape => "shapes",
         }
     }
 
@@ -65,6 +69,7 @@ impl Kind {
             Kind::Track => (&["id", "net", "layer", "width", "x1", "y1", "x2", "y2", "xm", "ym"], &["length"]),
             Kind::Via => (&["id", "net", "x", "y", "size", "drill"], &["layers"]),
             Kind::Zone => (&["id", "net", "layers", "priority"], &["name", "keepout", "x1", "y1", "x2", "y2"]),
+            Kind::Shape => (&["id", "layer", "shape", "width"], &["x1", "y1", "x2", "y2", "points", "points_more", "closed", "filled", "name"]),
         }
     }
 
@@ -73,6 +78,7 @@ impl Kind {
             Kind::Part | Kind::Pad => &["ref", "value", "net", "layer", "near", "box"],
             Kind::Net | Kind::Track | Kind::Via => &["ref", "net", "layer", "near", "box"],
             Kind::Zone => &["net", "layer", "near", "box"],
+            Kind::Shape => &["layer", "near", "box"],
             Kind::Symbol => &["ref", "value"],
         }
     }
@@ -128,6 +134,7 @@ pub enum Cell {
     Number(f64),
     Count(usize),
     Flag(bool),
+    Numbers(Vec<f64>),
     Empty,
 }
 
@@ -138,6 +145,13 @@ impl Serialize for Cell {
             Cell::Number(number) => serializer.serialize_f64(*number),
             Cell::Count(count) => serializer.serialize_u64(*count as u64),
             Cell::Flag(flag) => serializer.serialize_bool(*flag),
+            Cell::Numbers(numbers) => {
+                let mut seq = serializer.serialize_seq(Some(numbers.len()))?;
+                for number in numbers {
+                    seq.serialize_element(number)?;
+                }
+                seq.end()
+            }
             Cell::Empty => serializer.serialize_none(),
         }
     }
@@ -408,6 +422,7 @@ fn candidates(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Resu
                 Kind::Net => nets(engine, board, &filter),
                 Kind::Track | Kind::Via => tracks(board, &filter, kind),
                 Kind::Zone => zones(board, &filter),
+                Kind::Shape => shapes(board, &filter),
                 Kind::Symbol => unreachable!("symbols are listed above"),
             };
             if let Some((target, _)) = &filter.near {
@@ -512,7 +527,7 @@ fn parts(board: &Board, names: &Names, filter: &Filter, with_courtyard: bool) ->
         .filter(|(_, footprint)| filter.reference.as_ref().is_none_or(|glob| glob.matches(footprint.reference())))
         .filter(|(_, footprint)| filter.value.as_ref().is_none_or(|glob| glob.matches(footprint.value())))
         .filter(|(_, footprint)| filter.layer.is_none_or(|layer| footprint.layer == layer))
-        .filter(|(_, footprint)| filter.net.as_ref().is_none_or(|glob| footprint.pads.iter().any(|pad| glob.matches(board.net_name(pad.net)))))
+        .filter(|(_, footprint)| filter.net.as_ref().is_none_or(|glob| footprint.pads.iter().any(|pad| net_matches(glob, board.net_name(pad.net)))))
         .filter_map(|(index, footprint)| {
             let bbox = boxes[index];
             let distance = filter.keep(&bbox, |target| target.distance_box(&bbox))?;
@@ -558,14 +573,14 @@ fn pads(board: &Board, filter: &Filter) -> Vec<Candidate> {
             let name = pad_label(footprint, index);
             let referenced = filter.reference.as_ref().is_none_or(|glob| if glob.0.contains('.') { glob.matches(&name) } else { glob.matches(footprint.reference()) });
             let net = board.net_name(pad.net);
-            if !referenced || filter.net.as_ref().is_some_and(|glob| !glob.matches(net)) || filter.layer.is_some_and(|layer| !pad.is_on_layer(layer)) {
+            if !referenced || filter.net.as_ref().is_some_and(|glob| !net_matches(glob, net)) || filter.layer.is_some_and(|layer| !pad.is_on_layer(layer)) {
                 continue;
             }
             let bbox = pad_bbox(pad, max_error);
             let Some(distance) = filter.keep(&bbox, |target| target.distance_box(&bbox)) else { continue };
             let row = vec![
                 ("pad", Cell::Text(name)),
-                ("net", Cell::Text(net.to_owned())),
+                ("net", Cell::Text(shown_net(net).into_owned())),
                 ("x", Cell::Number(mm(pad.pos.x.into()))),
                 ("y", Cell::Number(mm(pad.pos.y.into()))),
                 ("side", Cell::Text(if footprint.layer == B_CU { "back" } else { "front" }.to_owned())),
@@ -628,6 +643,10 @@ pub fn net_class(engine: &Engine, name: &str) -> String {
     classes.map_or_else(|| "Default".to_owned(), |classes| classes.effective_name(name))
 }
 
+fn net_matches(glob: &Glob, raw: &str) -> bool {
+    glob.matches(raw) || glob.matches(&shown_net(raw))
+}
+
 fn part_nets(board: &Board, glob: &Glob) -> HashSet<i32> {
     board.footprints.iter().filter(|footprint| glob.matches(footprint.reference())).flat_map(|footprint| footprint.pads.iter().map(|pad| pad.net)).filter(|&net| net > 0).collect()
 }
@@ -680,7 +699,7 @@ fn nets(engine: &Engine, board: &Board, filter: &Filter) -> Vec<Candidate> {
         .iter()
         .enumerate()
         .skip(1)
-        .filter(|(code, name)| !name.is_empty() && on_layer[*code] && placed[*code] && filter.net.as_ref().is_none_or(|glob| glob.matches(name)))
+        .filter(|(code, name)| !name.is_empty() && on_layer[*code] && placed[*code] && filter.net.as_ref().is_none_or(|glob| net_matches(glob, name)))
         .filter(|(code, _)| reached.as_ref().is_none_or(|reached| reached.contains(&(*code as i32))))
         .map(|(code, name)| Candidate {
             distance: nearest[code],
@@ -688,7 +707,7 @@ fn nets(engine: &Engine, board: &Board, filter: &Filter) -> Vec<Candidate> {
             part: None,
             net: Some(code as i32),
             row: vec![
-                ("net", Cell::Text(name.clone())),
+                ("net", Cell::Text(shown_net(name).into_owned())),
                 ("pads", Cell::Count(stats.pads[code])),
                 ("unrouted", Cell::Count(stats.unrouted[code])),
                 ("class", Cell::Text(net_class(engine, name))),
@@ -726,7 +745,7 @@ fn tracks(board: &Board, filter: &Filter, kind: Kind) -> Vec<Candidate> {
         .tracks
         .iter()
         .filter(|track| matches!((kind, track), (Kind::Track, BoardTrack::Track(_)) | (Kind::Via, BoardTrack::Via(_))))
-        .filter(|track| filter.net.as_ref().is_none_or(|glob| glob.matches(board.net_name(net_of(track)))))
+        .filter(|track| filter.net.as_ref().is_none_or(|glob| net_matches(glob, board.net_name(net_of(track)))))
         .filter_map(|track| {
             let bbox = track_bbox(board, track);
             match track {
@@ -738,7 +757,7 @@ fn tracks(board: &Board, filter: &Filter, kind: Kind) -> Vec<Candidate> {
                     let mid = |pick: fn(V2) -> i32| segment.mid.map_or(Cell::Empty, |mid| Cell::Number(mm(pick(mid).into())));
                     let row = vec![
                         ("id", Cell::Text(segment.uuid.to_string())),
-                        ("net", Cell::Text(board.net_name(segment.net).to_owned())),
+                        ("net", Cell::Text(shown_net(board.net_name(segment.net)).into_owned())),
                         ("layer", Cell::Text(segment.layer.standard_name())),
                         ("width", Cell::Number(mm(segment.width.into()))),
                         ("x1", Cell::Number(mm(segment.start.x.into()))),
@@ -760,7 +779,7 @@ fn tracks(board: &Board, filter: &Filter, kind: Kind) -> Vec<Candidate> {
                     let layers = crate::pcb::layer::Lset::all_cu().cu_stack().into_iter().filter(|&layer| via.is_on_layer(layer, board));
                     let row = vec![
                         ("id", Cell::Text(via.uuid.to_string())),
-                        ("net", Cell::Text(board.net_name(via.net).to_owned())),
+                        ("net", Cell::Text(shown_net(board.net_name(via.net)).into_owned())),
                         ("x", Cell::Number(mm(via.pos.x.into()))),
                         ("y", Cell::Number(mm(via.pos.y.into()))),
                         ("size", Cell::Number(mm(size.into()))),
@@ -781,6 +800,7 @@ pub fn row_of(engine: &Engine, names: &Names, uuid: Kiid) -> Result<Option<(Kind
         ItemId::Footprint(_) => Kind::Part,
         ItemId::Pad { .. } => Kind::Pad,
         ItemId::Zone(_) => Kind::Zone,
+        ItemId::Drawing(_) => Kind::Shape,
         ItemId::Track(index) => match &board.tracks[index as usize] {
             BoardTrack::Via(_) => Kind::Via,
             BoardTrack::Track(_) => Kind::Track,
@@ -802,14 +822,14 @@ fn zones(board: &Board, filter: &Filter) -> Vec<Candidate> {
     board
         .zones
         .iter()
-        .filter(|zone| filter.net.as_ref().is_none_or(|glob| glob.matches(board.net_name(zone.net))))
+        .filter(|zone| filter.net.as_ref().is_none_or(|glob| net_matches(glob, board.net_name(zone.net))))
         .filter(|zone| filter.layer.is_none_or(|layer| zone.layers.contains(layer)))
         .filter_map(|zone| {
             let bbox = zone_bbox(zone);
             let distance = filter.keep(&bbox, |target| target.distance_box(&bbox))?;
             let row = vec![
                 ("id", Cell::Text(zone.uuid.to_string())),
-                ("net", Cell::Text(board.net_name(zone.net).to_owned())),
+                ("net", Cell::Text(shown_net(board.net_name(zone.net)).into_owned())),
                 ("layers", Cell::Text(zone.layers.seq().into_iter().map(|layer| layer.standard_name()).collect::<Vec<_>>().join(" "))),
                 ("priority", Cell::Count(zone.priority as usize)),
                 ("name", Cell::Text(zone.name.clone())),
@@ -822,6 +842,73 @@ fn zones(board: &Board, filter: &Filter) -> Vec<Candidate> {
             Some(Candidate { distance, uuid: zone.uuid, part: None, net: Some(zone.net), row })
         })
         .collect()
+}
+
+fn shapes(board: &Board, filter: &Filter) -> Vec<Candidate> {
+    board
+        .drawings
+        .iter()
+        .filter_map(|drawing| {
+            let Drawing::Shape(shape) = drawing else { return None };
+            if filter.layer.is_some_and(|layer| shape.layer != layer) {
+                return None;
+            }
+            let bbox = shape.base.bounding_box(board.design.max_error);
+            let distance = filter.keep(&bbox, |target| target.distance_box(&bbox))?;
+            let (points, more) = shape_numbers(shape);
+            let mut row = vec![
+                ("id", Cell::Text(shape.uuid.to_string())),
+                ("layer", Cell::Text(shape.layer.standard_name())),
+                ("shape", Cell::Text(shape_kind(shape.base.shape).to_owned())),
+                ("width", Cell::Number(mm(shape.base.stroke.width.into()))),
+                ("x1", Cell::Number(mm(bbox.left().into()))),
+                ("y1", Cell::Number(mm(bbox.top().into()))),
+                ("x2", Cell::Number(mm(bbox.right().into()))),
+                ("y2", Cell::Number(mm(bbox.bottom().into()))),
+                ("points", Cell::Numbers(points)),
+                ("closed", Cell::Flag(shape_closed(shape))),
+                ("filled", Cell::Flag(shape.base.fill != FillType::NoFill)),
+                ("name", Cell::Text(drawing_name(board, drawing))),
+            ];
+            if more > 0 {
+                row.push(("points_more", Cell::Count(more)));
+            }
+            Some(Candidate { distance, uuid: shape.uuid, part: None, net: None, row })
+        })
+        .collect()
+}
+
+fn shape_kind(shape: ShapeType) -> &'static str {
+    match shape {
+        ShapeType::Segment => "line",
+        ShapeType::Rectangle => "rect",
+        ShapeType::Arc => "arc",
+        ShapeType::Circle => "circle",
+        ShapeType::Poly => "poly",
+        ShapeType::Bezier => "bezier",
+    }
+}
+
+fn shape_closed(shape: &Shape) -> bool {
+    match shape.base.shape {
+        ShapeType::Rectangle | ShapeType::Circle => true,
+        ShapeType::Poly => shape.base.poly.first().and_then(|chains| chains.first()).is_some_and(|chain| chain.closed),
+        _ => false,
+    }
+}
+
+fn shape_numbers(shape: &Shape) -> (Vec<f64>, usize) {
+    let base = &shape.base;
+    let flat = |points: &[V2]| -> Vec<f64> { points.iter().flat_map(|point| [mm(point.x.into()), mm(point.y.into())]).collect() };
+    let mut all = match base.shape {
+        ShapeType::Poly => base.poly.first().and_then(|chains| chains.first()).map_or_else(Vec::new, |chain| flat(&chain.points)),
+        ShapeType::Segment | ShapeType::Rectangle | ShapeType::Circle => flat(&[base.start, base.end]),
+        ShapeType::Arc => flat(&[base.start, base.arc_mid(), base.end]),
+        ShapeType::Bezier => flat(&[base.start, base.bezier_c1, base.bezier_c2, base.end]),
+    };
+    let more = all.len().saturating_sub(200);
+    all.truncate(200);
+    (all, more)
 }
 
 fn symbols(engine: &Engine, names: &Names, query: &Query) -> Result<Vec<Candidate>, AxError> {

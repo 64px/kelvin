@@ -48,6 +48,9 @@ pub(super) struct Spot {
     pub(super) cost: i64,
     pub(super) by: V2,
     pub(super) edge_checked: bool,
+    pub(super) ideal: V2,
+    pub(super) silk: bool,
+    pub(super) blockers: Vec<String>,
 }
 
 impl Target {
@@ -457,11 +460,18 @@ pub(super) fn spot(design: &Design, project: Option<&Project>, id: Kiid, target:
             continue;
         }
         if search.silk_clear(&found, side, by) {
-            return Ok(Spot { cost, by, edge_checked: search.closed });
+            let blockers = if by == start - home { Vec::new() } else { blockers_at(&mut search, &found, start - home) };
+            return Ok(Spot { cost, by, edge_checked: search.closed, ideal: start, silk: false, blockers });
         }
-        covering.get_or_insert(Spot { cost: cost + SILK_DETOUR, by, edge_checked: search.closed });
+        covering.get_or_insert(Spot { cost: cost + SILK_DETOUR, by, edge_checked: search.closed, ideal: start, silk: true, blockers: Vec::new() });
     }
-    covering.ok_or_else(|| {
+    if let Some(mut spot) = covering {
+        if spot.by != start - home {
+            spot.blockers = blockers_at(&mut search, &found, start - home);
+        }
+        return Ok(spot);
+    }
+    Err({
         let side = if side == B_CU { ("back", "front") } else { ("front", "back") };
         CommandError::Refused(format!(
             "no free spot within {} mm of {} on the {} side: courtyards, copper of other nets or the board edge block every position; next: side:{:?}, or give `at`",
@@ -471,4 +481,24 @@ pub(super) fn spot(design: &Design, project: Option<&Project>, id: Kiid, target:
             side.1
         ))
     })
+}
+
+fn blockers_at(search: &mut Search<'_>, found: &Obstacles, by: V2) -> Vec<String> {
+    let mut names = Vec::new();
+    for (index, other) in found.courtyards.iter().enumerate() {
+        if index == search.mine {
+            continue;
+        }
+        let hit = search.courtyards.iter().zip(other).any(|(mine, theirs)| match (mine, theirs) {
+            (Some(mine), Some(theirs)) => near_enough(shifted(mine.bbox, by), theirs.bbox, search.courtyard_clearance) && mine.moved(by).collide_shape(ShapeRef::PolySet(&theirs.poly), search.courtyard_clearance, None, None),
+            _ => false,
+        });
+        if hit {
+            names.push(search.expr.board.footprints[index].reference().to_string());
+        }
+    }
+    if search.closed && !search.outline.contains(search.extent.center() + by, -1, 0, false) {
+        names.push("the board edge".to_string());
+    }
+    names
 }
