@@ -5,6 +5,7 @@ mod error;
 mod find;
 mod geometry;
 mod handles;
+mod measure;
 mod names;
 mod narrow;
 mod reference;
@@ -37,7 +38,9 @@ pub use edit::{Changed, Edited, LISTED_CHANGES, Unrouted, answer, batch_error, n
 pub use error::{AxError, Fault};
 pub use find::{Around, Cell, DEFAULT_LIMIT, DEFAULT_RADIUS_MM, Found, Glob, Kind, Place, Query, Row};
 pub use handles::handle;
+pub use measure::{Coverage, Gap, Named, Neck, TrackWidths};
 pub use names::{Names, SymbolAt, id_of};
+pub(crate) use names::pad_label;
 pub use reference::{Doc, DocArg, engine_docs, search, unknown_name};
 pub use review::{Finding, Review, ReviewArgs, Severity};
 pub use units::facade_lengths;
@@ -54,7 +57,6 @@ struct Slots {
     drafted: Verdicts,
     scenes: scene::Scenes,
     baselines: saved::Baselines,
-    seen: saved::Seen,
 }
 
 #[derive(Debug, Default)]

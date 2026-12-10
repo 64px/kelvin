@@ -228,6 +228,17 @@ impl State {
                     engine.mark_text_unsaved(*kind);
                 }
             }
+        } else {
+            for (doc, file) in documents {
+                if !written.contains(file) {
+                    self.pending_unsaved.push((Some(*doc), None));
+                }
+            }
+            for (kind, file) in texts {
+                if !written.contains(file) {
+                    self.pending_unsaved.push((None, Some(*kind)));
+                }
+            }
         }
         if written.is_empty() {
             self.mark_the_window_unsaved_or_saved();
@@ -236,6 +247,19 @@ impl State {
         }
         eprintln!("kelvin: save failed: {error}");
         super::confirm::display_save_error(self, &failure_message(&error, written));
+    }
+
+    pub(super) fn apply_pending_unsaved(&mut self) {
+        for (doc, kind) in std::mem::take(&mut self.pending_unsaved) {
+            if let Some(engine) = self.engine.as_mut() {
+                if let Some(doc) = doc {
+                    engine.mark_unsaved(doc);
+                }
+                if let Some(kind) = kind {
+                    engine.mark_text_unsaved(kind);
+                }
+            }
+        }
     }
 
     pub(super) fn take_saved(&mut self) -> bool {
@@ -460,8 +484,10 @@ mod tests {
         s.open_for_test(&directory.join("pic_programmer.kicad_pro"));
         s.engine.as_mut().unwrap().backup_before_first_save().unwrap();
         retitle(&mut s, "Partly saved");
-        std::fs::remove_file(&second).unwrap();
-        std::fs::create_dir(&second).unwrap();
+        let writable = std::fs::metadata(&second).unwrap().permissions();
+        let mut locked = writable.clone();
+        locked.set_readonly(true);
+        std::fs::set_permissions(&second, locked).unwrap();
 
         s.save_without_waiting(Editor::Board);
         assert!(std::fs::read_to_string(directory.join(SCHEMATIC)).unwrap().contains("Partly saved"), "the first sheet was written");
@@ -469,6 +495,7 @@ mod tests {
         assert_eq!(unsaved, 1, "only the sheet that failed is still unsaved");
         assert!(s.confirm.is_open(), "the user is told");
 
+        std::fs::set_permissions(&second, writable).unwrap();
         let _ = std::fs::remove_dir_all(&directory);
     }
 
@@ -520,6 +547,27 @@ mod tests {
         s.send_away(crate::shell::engine_away::Preview::None, None, |_| crate::shell::engine_away::Returned::Scrubbed(None));
         s.finish_saving();
         assert!(std::fs::read_to_string(directory.join(SCHEMATIC)).unwrap().contains("kept while away"), "the second save ran");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_failed_save_while_the_engine_is_away_keeps_its_marks_until_the_engine_returns() {
+        let directory = copied("away-fails");
+        let mut s = State::blank();
+        s.open_for_test(&directory.join("pic_programmer.kicad_pro"));
+        s.send_away(crate::shell::engine_away::Preview::None, None, |_| crate::shell::engine_away::Returned::Scrubbed(None));
+        assert!(s.engine.is_none());
+        s.save_failed(
+            &[(DocId::Board, directory.join("pic_programmer.kicad_pcb"))],
+            &[(TextKind::Project, directory.join("pic_programmer.kicad_pro"))],
+            &[],
+            "the save failed".into(),
+        );
+        assert_eq!(s.pending_unsaved.len(), 2);
+        assert!(s.take_engine_back());
+        let engine = s.engine.as_ref().unwrap();
+        assert!(engine.modified().contains(&DocId::Board));
+        assert!(engine.project_modified());
         let _ = std::fs::remove_dir_all(&directory);
     }
 }

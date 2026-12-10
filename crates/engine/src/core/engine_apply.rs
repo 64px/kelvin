@@ -64,8 +64,12 @@ impl Engine {
             self.put_back(pickers);
             return Err(refuse(error.0));
         }
+        self.disk.renote(files.iter().filter_map(|op| match op {
+            crate::design_block::FileOp::Write { path, .. } | crate::design_block::FileOp::WriteText { path, .. } => Some(path.as_path()),
+            _ => None,
+        }));
         if let Some(project_file) = self.created_project(&files) {
-            self.adopt_created_project(&project_file).map_err(|error| refuse(error.to_string()))?;
+            self.adopt_created_project_warn(&project_file);
         }
         let table_written = |op: &crate::design_block::FileOp| {
             matches!(op, crate::design_block::FileOp::Write { path, .. } | crate::design_block::FileOp::WriteText { path, .. } if path.file_name().is_some_and(|name| name == "sym-lib-table" || name == "fp-lib-table"))
@@ -217,10 +221,14 @@ impl Engine {
             read_project_settings(&mut self.design, &project.file);
             sch_project::reload_bus_aliases(&mut self.design, &project.file);
             embedded_sheets::sync_embedded_sheets(&self.design, project);
-            reload_drawing_sheet(&mut self.design, project);
+            if let Some(message) = reload_drawing_sheet(&mut self.design, project) {
+                self.load_errors.push(message);
+            }
         } else if let (true, Some(project)) = (embedded_changed, self.project.as_mut()) {
             embedded_sheets::sync_embedded_sheets(&self.design, project);
-            reload_drawing_sheet(&mut self.design, project);
+            if let Some(message) = reload_drawing_sheet(&mut self.design, project) {
+                self.load_errors.push(message);
+            }
         }
         Ok((pickers, outputs, files))
     }
@@ -235,7 +243,9 @@ impl Engine {
             }
             if pickers.iter().any(|picker| matches!(picker, Picker::Project { .. } | Picker::BoardEmbeddedFiles { .. } | Picker::SchEmbeddedFiles { .. })) {
                 embedded_sheets::sync_embedded_sheets(&self.design, project);
-                reload_drawing_sheet(&mut self.design, project);
+                if let Some(message) = reload_drawing_sheet(&mut self.design, project) {
+                    self.load_errors.push(message);
+                }
             }
         }
         pickers

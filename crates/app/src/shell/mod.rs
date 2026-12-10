@@ -8,6 +8,8 @@ pub mod job_specs;
 pub mod scene_dir;
 mod netlist;
 mod selection_prune;
+pub(crate) mod habits;
+mod quit_editor;
 mod zoom_keys;
 mod fab_board;
 mod export_3d;
@@ -63,6 +65,7 @@ mod hud;
 pub(crate) mod dock;
 pub(crate) mod frame;
 pub(crate) mod titlebar;
+pub(crate) mod native_menu;
 mod project_menu;
 pub(crate) mod icons;
 pub(crate) mod inspector;
@@ -147,6 +150,8 @@ mod settings_events_tests;
 mod view_events_tests;
 #[cfg(test)]
 mod click_tests;
+#[cfg(test)]
+mod select_hover_tests;
 #[cfg(test)]
 mod palette_rank_tests;
 #[cfg(test)]
@@ -377,7 +382,7 @@ use kelvin_engine::settings::pcbnew_settings::{PcbnewSettings, new_pcbnew_settin
 use kelvin_engine::settings::symbol_editor_settings::{SymbolEditorSettings, new_symbol_editor_settings};
 use kelvin_render::Scene;
 use kelvin_render::pcb::{ViewOptions, Visibility};
-use rune::{Color, Cursor, Cx, El, HelpLook, Icon, KeyEvent, LiveText, Shadow, TextEdit, Tx, Waker, col, color, el, icon, row, text};
+use rune::{Color, Cursor, Cx, El, Icon, KeyEvent, LiveText, TextEdit, Tx, Waker, col, color, el, icon, row, text};
 use serde_json::json;
 
 pub use model::LayerId;
@@ -519,6 +524,7 @@ pub struct Ui {
     Window pub symbol_editor: Box<SymbolEditorSettings>,
     Window pub footprint_editor: Box<FootprintEditorSettings>,
     Window pub pl_editor: Box<PlEditorSettings>,
+    Window pub habits: habits::Habits,
 }
 }
 
@@ -570,13 +576,16 @@ pub struct State {
     Tab pub(crate) defer_refresh: bool,
     Tab net_colors: Option<Box<board_display::NetColors>>,
     Tab saving: Option<saving::Saving>,
+    Tab pending_unsaved: Vec<(Option<kelvin_engine::core::DocId>, Option<kelvin_engine::core::TextKind>)>,
     Tab after_backup: Option<saving::Deferred>,
     Tab library_load: Option<library_load::LibraryLoad>,
     Tab parts_job: Option<chooser_online::PartsJob>,
     Handed pub waker: Option<Waker>,
     Handed pub(crate) leaving: leaving::Leaving,
+    Window pub(crate) native_menu: native_menu::Refresh,
     Window pub(crate) updates: crate::update_notice::Updates,
     Window pub navlib: crate::navlib::Navlib,
+    Window window_memory: frame::WindowMemory,
     Window adapter: u64,
     Window presses_seen: u64,
     Window pub background_jobs: kelvin_engine::background_jobs::BackgroundJobsMonitor,
@@ -716,6 +725,8 @@ pub fn init() -> State {
     s.calculator = calculator.map(Box::new);
     s.ui.advanced = kelvin_engine::project::advanced_config::AdvancedConfig::from_user_settings();
     s.ui.common = Box::new(crate::dialogs::app_settings(new_common_settings));
+    s.ui.habits = habits::Habits::load(kelvin_engine::project::user_settings_dir().as_deref());
+    s.apply_habits();
     s.ui.toolbars = Box::new(toolbar_config::Toolbars::load());
     s.ui.eeschema = Box::new(crate::dialogs::app_settings(new_eeschema_settings));
     s.ui.pcbnew = Box::new(crate::dialogs::app_settings(new_pcbnew_settings));
@@ -838,6 +849,7 @@ impl State {
                 symbol_editor: Box::default(),
                 footprint_editor: Box::default(),
                 pl_editor: Box::default(),
+                habits: habits::Habits::load(None),
             },
             doc: Document::default(),
             doc_board: None,
@@ -882,6 +894,7 @@ impl State {
             defer_refresh: false,
             net_colors: None,
             saving: None,
+            pending_unsaved: Vec::new(),
             after_backup: None,
             library_load: None,
             parts_job: None,
@@ -890,6 +903,7 @@ impl State {
             presses_seen: 0,
             updates: Default::default(),
             navlib: crate::navlib::Navlib::default(),
+            window_memory: Default::default(),
             pending: None,
             clipboard: None,
             pointer_warp: None,
@@ -975,6 +989,7 @@ impl State {
             vcs: Box::default(),
             autosave: Default::default(),
             leaving: Default::default(),
+            native_menu: Default::default(),
             find_bar: None,
             agent_bar: agentbar::Bar::default(),
             console: None,
@@ -1098,6 +1113,7 @@ impl State {
         crate::dialogs::pcb::migrate_3d_models::after_load(self);
         self.start_first_save_backup();
         workspace::sync::baseline(self);
+        self.clear_checks_for_a_new_document();
         kelvin_engine::trace::mark("install: done");
     }
 
@@ -1723,6 +1739,7 @@ impl State {
         self.idle_units[self.ui.view as usize] = (self.doc.cursor.units, self.imperial_unit);
         (self.doc.cursor.units, self.imperial_unit) = self.idle_units[view as usize];
         self.ui.view = view;
+        self.checks_follow_view(view);
         self.ui.marquee = None;
         self.doc.selection = None;
         let marked = std::mem::take(&mut self.probe_other);
@@ -1964,46 +1981,6 @@ impl State {
         }
     }
 
-    fn quit_editor(&mut self) {
-        if self.ui.view == View::Board3d {
-            self.set_view(View::Board);
-            return;
-        }
-        if self.symbol_editor.schematic_symbol.is_some() && self.symbol_editor.edited {
-            return self.can_close_symbol_from_schematic(State::quit_editor);
-        }
-        let Some(engine) = self.engine.as_ref() else { return };
-        if !plot::unsaved(engine) {
-            self.manager.shown = true;
-            return;
-        }
-        let name = self.manager.project().and_then(|project| project.file_name()).map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-        let close = |s: &mut State| {
-            if s.engine.as_ref().is_some_and(plot::unsaved) {
-                s.reopen();
-            }
-            s.manager.shown = true;
-        };
-        confirm::handle_unsaved_changes(
-            self,
-            &format!("Save changes to \"{name}\" before closing?"),
-            move |s| {
-                if project_less_save::drops_bus_aliases(s) {
-                    project_less_save::save_then(s, kelvin_engine::core::Editor::Board, move |s| {
-                        s.save_now();
-                        if s.engine.as_ref().is_some_and(|engine| !plot::unsaved(engine)) {
-                            close(s);
-                        }
-                    });
-                    return false;
-                }
-                s.save_now();
-                s.engine.as_ref().is_some_and(|engine| !plot::unsaved(engine))
-            },
-            close,
-        );
-    }
-
     pub fn run(&mut self, a: Action) {
         let before = self.ui.common.input_hotkey_feedback.then(|| status_flash::shown(self));
         self.run_unflashed(a);
@@ -2046,6 +2023,9 @@ impl State {
         }
         if self.toggle_appearance(a) {
             return;
+        }
+        if matches!(a, Action::Properties | Action::Copy | Action::Cut | Action::Delete) {
+            tools::edit_keys::target(self);
         }
         match a {
             Action::Find
@@ -3072,8 +3052,11 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let sliding = dock::poll(s, now);
     if s.engine_running() {
         s.hand_shown_board_over();
-        return s.show_first_sheet();
+        let shown = s.show_first_sheet();
+        frame::sync_window(s, tx, now);
+        return shown;
     }
+    native_menu::refresh(s);
     let queued = s.next_step.is_some();
     if s.run_queued() {
         return true;
@@ -3128,25 +3111,10 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     if toasts_expired || toasts_before != (s.ui.toasts.len(), s.ui.next_toast) || tools::autoroute_running(s) {
         tx.animated();
     }
+    frame::sync_window(s, tx, now);
     finished || opened || connected || copied || checked || versioned || asked || built || called || ticked || detailed || tooled || flashed || gerbers || toasts_expired || inspected || sliding
 }
 
-fn tooltip(t: &Theme) -> HelpLook {
-    let c = &t.c;
-    HelpLook::system(true)
-        .fill(c.ink)
-        .ink(c.ground)
-        .ring(0.0, c.ink)
-        .radius(radius::TIP)
-        .padding(8.0, 5.0)
-        .font(ty::LABEL)
-        .gap(6.0)
-        .delay(0.2)
-        .skip_delay(0.3)
-        .fade(motion::TIP_ENTER, motion::FAST_EXIT.into(), motion::TIP_SCALE)
-        .keycaps(c.ground.alpha(0.08), c.ground.alpha(0.62), ty::MICRO, false)
-        .keycap_shape(16.0, 4.0, 3.0, 2.0, 8.0)
-        .shadows([Shadow { y: 4.0, blur: 14.0, color: c.shadow, ..Shadow::default() }])
 }
 
 fn chrome_stop(region: El, rank: i32) -> El {
@@ -3176,7 +3144,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     {
         waker();
     }
-    cx.help_look(tooltip(&s.theme));
+    cx.help_look(crate::theme::help_look(&s.theme));
     cx.web_focus();
     cx.focus_ring(2.0, 1.0, s.theme.c.accent);
     if !modal_open(s) && !s.confirm.is_open() && let Some(compare) = crate::vcs::compare::view(s, cx) {

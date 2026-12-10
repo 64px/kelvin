@@ -116,6 +116,7 @@ impl Engine {
         let root = root_file(schematic);
         let (legacy_file, project_file, local_file) = (root.with_extension("pro"), root.with_extension("kicad_pro"), root.with_extension("kicad_prl"));
         if project_file.exists() {
+            self.adopt_created_project_warn(&project_file);
             return Ok(Vec::new());
         }
         let Ok(bytes) = std::fs::read(&legacy_file) else { return Ok(Vec::new()) };
@@ -123,7 +124,8 @@ impl Engine {
         let (project_text, local_text) = new_project_texts(schematic, &stem, Some((&String::from_utf8_lossy(&bytes), &legacy_file)));
         crate::atomic_file::write(&project_file, project_text.as_bytes()).map_err(|error| SaveError { path: project_file.clone(), error })?;
         crate::atomic_file::write(&local_file, local_text.as_bytes()).map_err(|error| SaveError { path: local_file.clone(), error })?;
-        self.adopt_created_project(&project_file)?;
+        self.disk.note([project_file.as_path(), local_file.as_path()]);
+        self.adopt_created_project_warn(&project_file);
         Ok(vec![project_file, local_file])
     }
 
@@ -138,10 +140,22 @@ impl Engine {
     pub(super) fn adopt_created_project(&mut self, project_file: &Path) -> Result<(), SaveError> {
         let project = crate::project::Project::open(project_file).map_err(|error| SaveError { path: project_file.to_path_buf(), error: std::io::Error::other(error.to_string()) })?;
         super::read_project_settings(&mut self.design, &project.file);
+        self.disk.note([project_file]);
         self.project = Some(project);
         self.project_modified = false;
         self.settings_moved = false;
         Ok(())
+    }
+
+    pub(super) fn adopt_created_project_warn(&mut self, project_file: &Path) {
+        if let Err(error) = self.adopt_created_project(project_file) {
+            let cause = error.error.to_string();
+            let cause = cause.strip_prefix(&format!("{}: ", project_file.display())).unwrap_or(&cause);
+            let named = project_file.display().to_string();
+            if !self.load_errors.iter().any(|message| message.starts_with(&named)) {
+                self.load_errors.push(format!("{named}: the new project file could not be read: {cause}"));
+            }
+        }
     }
 }
 

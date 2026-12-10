@@ -7,10 +7,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     ("console-open", |s| console::scene(s)),
     ("workspace-tabs", workspace::scenes::tabs),
-    ("project-menu", |s| {
-        workspace::scenes::tabs(s);
-        project_menu::toggle(s);
-    }),
+    ("project-menu", workspace::scenes::project_menu),
     ("workspace-split", workspace::scenes::split_view),
     ("workspace-split-full", workspace::scenes::split_full),
     ("workspace-split-board", workspace::scenes::split_board),
@@ -1424,10 +1421,7 @@ Produce PCB")),
     ("manager-clone-ssh", |s| crate::project_manager::scene(s, "clone-ssh")),
     ("manager-clone-local", |s| crate::project_manager::scene(s, "clone-local")),
     ("manager-clone-error", |s| crate::project_manager::scene(s, "clone-error")),
-    ("checks-sheet", |s| {
-        s.set_view(View::Schematic);
-        s.run(Action::RunErc);
-    }),
+    ("checks-sheet", |s| checks::scene(s, "sheet")),
     ("gerber-empty", |s| s.ui.view = View::Gerber),
     ("collect-3d-models", |s| s.run(Action::CollectModels)),
     ("sheet-markers", |s| {

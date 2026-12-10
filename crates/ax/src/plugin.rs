@@ -79,7 +79,7 @@ pub fn test(runner: &mut Runner, plugin: &Plugin, board: &Path, params: &Map<Str
 }
 
 fn open(board: &Path) -> Result<Engine, Failure> {
-    Engine::open(board).map_err(|error| Failure::new("cannot open the design", board.display().to_string(), error.to_string(), ""))
+    Engine::open(board).map_err(|error| Failure::new("cannot open the design", board.display().to_string(), error.to_string(), "give the path of a .kicad_pcb, .kicad_sch or .kicad_pro file that exists"))
 }
 
 pub fn find(argument: &str, project: Option<&Path>) -> Result<Plugin, Failure> {
@@ -186,6 +186,7 @@ fn command(args: &[String]) -> Result<Ran, String> {
         "run" => {
             let board = board()?;
             let plugin = find(&argument()?, options.project.as_deref().or_else(|| board.parent())).map_err(said)?;
+            let _claim = (!options.preview).then(|| crate::claim::take(&board)).transpose()?;
             let mut engine = open(&board).map_err(said)?;
             let mode = if options.preview { Mode::Preview } else { Mode::Apply };
             let invocation = Invocation { params: &options.params, selection: &options.select, callable: Vec::new(), mode, limits: None, external: true };

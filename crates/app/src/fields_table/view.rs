@@ -219,7 +219,7 @@ fn toolbar(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>) -> El {
     row().h(TOOLBAR_H).px(16.0).gap(16.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(filter).child(scope).child(group)
 }
 
-fn footer(t: &FieldsTable, c: &Colors) -> El {
+fn footer(s: &State, t: &FieldsTable, c: &Colors) -> El {
     let count = t.rows.len();
     let line = format!("{count} {}", if count == 1 { "row" } else { "rows" });
     let (message, ink) = match &t.status {
@@ -227,7 +227,7 @@ fn footer(t: &FieldsTable, c: &Colors) -> El {
         None => (line, c.ink_muted),
     };
     let undo = t.status.as_ref().is_some_and(|status| status.undo).then(|| {
-        Button::new("Undo").variant(ButtonVariant::Ghost).control_size(ControlSize::Regular).shortcut("Ctrl+Z").on_press(|s: &mut State| s.fields_table_history(false)).build(&t.kit).key("fields-undo")
+        Button::new("Undo").variant(ButtonVariant::Ghost).control_size(ControlSize::Regular).shortcut(s.keymap.binding(crate::shell::keymap::Action::Undo).keys.label()).on_press(|s: &mut State| s.fields_table_history(false)).build(&t.kit).key("fields-undo")
     });
     row().h(FOOTER_H)
         .px(16.0)
@@ -264,7 +264,7 @@ pub fn view(s: &State, t: &FieldsTable, window: [f32; 2]) -> El {
         .label(TITLE)
         .child(title)
         .child(row().h(room).child(side.h(room).w(SIDE_W)).child(body))
-        .child(footer(t, c));
+        .child(footer(s, t, c));
     el().key("fields-table-scrim")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .fill(c.scrim)

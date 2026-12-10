@@ -83,6 +83,7 @@ pub struct Canvas {
     pub pixels_per_point: f64,
     pub timing: Timing,
     pub calm: bool,
+    smooth: bool,
     viewport: [f64; 2],
     grab: Option<[f64; 2]>,
     trail: Vec<(f64, [f64; 2])>,
@@ -120,6 +121,7 @@ impl Canvas {
             pixels_per_point: 1.0,
             timing: Timing::default(),
             calm: false,
+            smooth: true,
             viewport: [0.0; 2],
             grab: None,
             trail: Vec::new(),
@@ -205,8 +207,20 @@ impl Canvas {
     }
 
     pub fn fly_to(&mut self, (center, points_per_nm): ([f64; 2], f64), spring: Spring) {
+        if !self.smooth {
+            self.jump_to((center, points_per_nm));
+            return;
+        }
         self.velocity = [0.0; 2];
         self.flight = Some(Flight { spring, from: (self.center, self.points_per_nm), to: (center, points_per_nm), started: None });
+    }
+
+    pub fn set_smooth(&mut self, on: bool) {
+        self.smooth = on;
+        if !on {
+            self.velocity = [0.0; 2];
+            self.land();
+        }
     }
 
     pub fn halt(&mut self) {
@@ -286,7 +300,7 @@ impl Canvas {
                 if let (Some(first), Some(last)) = (self.trail.first(), self.trail.last()) {
                     let dt = clock - first.0;
                     if dt > 0.0 && !drag.cancelled() && !self.calm {
-                        self.velocity = released([(last.1[0] - first.1[0]) / dt, (last.1[1] - first.1[1]) / dt], self.points_per_nm);
+                        self.velocity = released([(last.1[0] - first.1[0]) / dt, (last.1[1] - first.1[1]) / dt], self.points_per_nm, self.smooth);
                         self.coasted_at = clock;
                     }
                 }
@@ -302,7 +316,7 @@ impl Canvas {
     }
 
     fn fly(&mut self, clock: f64) -> bool {
-        if self.calm {
+        if self.calm || !self.smooth {
             self.land();
         }
         let Some(flight) = self.flight.as_mut() else { return false };
@@ -338,9 +352,9 @@ impl Canvas {
     }
 }
 
-fn released(velocity: [f64; 2], points_per_nm: f64) -> [f64; 2] {
+fn released(velocity: [f64; 2], points_per_nm: f64, smooth: bool) -> [f64; 2] {
     let speed = velocity[0].hypot(velocity[1]) * points_per_nm;
-    if speed < COAST_START_POINTS_PER_SECOND {
+    if !smooth || speed < COAST_START_POINTS_PER_SECOND {
         return [0.0; 2];
     }
     let kept = (COAST_LIMIT_POINTS_PER_SECOND / speed).min(1.0);

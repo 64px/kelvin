@@ -2,18 +2,19 @@ use std::path::Path;
 
 use kelvin_ax::ax::Syntax;
 use kelvin_ax::do_tool::{self, Answer};
+use kelvin_engine::ax::toon;
 use serde_json::{Value, json};
 
 use crate::mcp::{Tool, ToolOutput};
-use crate::session::{Remote, Session, agent_open, agent_tools, forward};
+use crate::session::{Remote, Session, agent_create, agent_open, agent_tools, forward};
 
 type Inner<S> = fn(&mut S, &str, Value) -> Result<ToolOutput, String>;
 
-const OPEN: &str = "Opens a .kicad_pro, .kicad_sch or .kicad_pcb and returns its digest: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. Needed only for this digest: `do` opens a design itself when given path. `focus` adds one part, pad, net or symbol; `check` adds the violations (DRC, or ERC with `erc`). Lengths are mm.";
+const OPEN: &str = "Opens a .kicad_pro, .kicad_sch or .kicad_pcb and returns its digest: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. Needed only for this digest: `do` opens a given path itself. Reopening keeps undo. `focus` adds one part, pad, net or symbol; `check` adds the violations (DRC, or ERC with `erc`). Lengths are mm.";
 
 const DO_HEAD: &str = "Changes the design in one call; give one of code, plan, plugin or undo";
-const DO_PATH: &str = ", and path on the first call instead of a separate open";
-const DO_TAIL: &str = ". `code` is a JavaScript body that runs with the kelvin.* API (synchronous; `search` finds calls; return a short answer). `plan` is engine commands in order, each one seeing the names the earlier ones made. After a change it runs DRC and ERC (verify narrows the report, none skips) and returns what is worse or better than the saved files, with new violations as #handles that any name argument takes. `save: true` writes only when the files would gain no error, keep their design rules and no pad leaves its schematic net; verify none writes unchecked. `preview: true` changes nothing (try geometry so, not apply and undo). A plugin: plugin {action: \"scaffold\", id} returns the text of its two files; overwrite them (the same kelvin.* API), then {action: \"test\" or \"run\", id, params}, with save: true on the run. Files, in code: kelvin.export.layers({layers:[\"F.Cu\",\"Edge.Cuts\"], file, width, picture:true}) writes a PNG of board layers and shows it in the reply (no Read needed; file optional, inside the project); kelvin.export.fab({house, folder}) is a board-house package in that house's formats. 3D render, from the shell: kelvin pcb render --side top -o 3d.png X.kicad_pcb (or bottom; kelvin.export.render3d only for a studio or Blender look).";
+const DO_PATH: &str = ", and path on the first call instead of a separate open (create: true makes a new empty project there)";
+const DO_TAIL: &str = ". `code` is a JavaScript body that runs with the kelvin.* API (synchronous; `search` finds calls; return a short answer). `plan` is engine commands in order; each sees the earlier names. After a change it runs DRC and ERC (verify narrows the report, none skips) and returns what is worse or better than the saved files, with new violations as #handles that any name argument takes. `save: true` writes only when the files would gain no error, keep their design rules and no pad leaves its schematic net; verify none writes unchecked. `preview: true` changes nothing (try geometry so, not apply and undo). A plugin: {action: \"scaffold\", id} returns its two files; overwrite them, then {action: \"test\" or \"run\", id, params}, with save: true on the run. Files, in code: kelvin.export.layers({layers:[\"F.Cu\",\"Edge.Cuts\"], file, width, picture:true}) writes a PNG of board layers and shows it in the reply (file optional); kelvin.export.fab({house, folder}) is a board-house package in that house's formats. 3D render, from the shell: kelvin pcb render --side top|bottom -o 3d.png X.kicad_pcb (kelvin.export.render3d only for a studio or Blender look).";
 
 fn object(properties: Value, required: &[&str]) -> Value {
     let mut schema = json!({ "type": "object", "properties": properties });
@@ -41,17 +42,18 @@ fn do_schema(takes_path: bool) -> Value {
         json!({
             "code": { "type": "string", "description": "The body of a function; `return` the answer." },
             "plan": { "type": "array", "items": object(json!({ "command": { "type": "string" }, "args": { "type": "object" } }), &["command"]), "description": "Engine commands, in order." },
-            "plugin": { "type": "object", "description": "Arguments of the plugin tool: action list, scaffold, test, run, reload; id, params." },
+            "plugin": { "type": "object", "description": "action: list, scaffold, test, run, reload; id, params." },
             "undo": { "enum": ["undo", "redo"] },
             "preview": { "type": "boolean" },
-            "verify": { "enum": ["drc", "erc", "both", "none"], "description": "drc, erc, both, or none: none skips the checks and every gate; it writes whatever the script made." },
+            "verify": { "enum": ["drc", "erc", "both", "none"], "description": "none skips the checks and every gate; it writes whatever the script made." },
             "save": { "type": "boolean" },
-            "accept": { "type": "array", "items": { "enum": ["rules", "capped", "no_check"] }, "description": "Save despite these, as a refused save names them." },
+            "accept": { "type": "array", "items": { "enum": ["rules", "capped", "no_check"] }, "description": "Held reasons a refused save names." },
         }),
         &[],
     );
     if takes_path {
-        schema["properties"]["path"] = json!({ "type": "string", "description": "Opens this design first: a project folder, .kicad_pro, .kicad_pcb or .kicad_sch." });
+        schema["properties"]["path"] = json!({ "type": "string", "description": "Opened first: a project folder, .kicad_pro, .kicad_pcb or .kicad_sch." });
+        schema["properties"]["create"] = json!({ "type": "boolean", "description": "Make a new empty project at path." });
     }
     schema
 }
@@ -98,23 +100,22 @@ fn same_project(one: &Path, other: &Path) -> bool {
 
 const UNSAVED: &str = "the open design has unsaved changes. Save them (do {save: true}), take them back (do {undo: \"undo\"}), or open with discard: true to lose them";
 
-fn has_unsaved(session: &Session) -> bool {
-    session.engine.as_ref().is_some_and(|engine| !engine.modified().is_empty() || engine.project_modified() || engine.drc_rules_modified())
-}
-
 fn is_open(session: &Session, asked: &str) -> bool {
     session.opened.as_deref().is_some_and(|opened| same_project(opened, &kelvin_ax::ax::design_file(Path::new(asked)).unwrap_or_else(|| asked.into())))
 }
 
 fn open_local(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
     session.syntax = Syntax::Do;
-    let unsaved = has_unsaved(session);
-    let digest = if unsaved && args["discard"] != true {
-        if !args["path"].as_str().is_some_and(|asked| is_open(session, asked)) {
-            return Err(UNSAVED.to_owned());
-        }
+    let discard = args["discard"] == true;
+    let same = !discard && args["path"].as_str().is_some_and(|asked| is_open(session, asked));
+    let unsaved = session.has_unsaved();
+    if unsaved && !discard && !same {
+        return Err(UNSAVED.to_owned());
+    }
+    let digest = if same && (unsaved || session.engine.as_ref().is_some_and(|engine| engine.disk_changes().is_empty())) {
+        let note = if unsaved { "note: this is the open design with its unsaved changes; discard: true reads the files again" } else { "note: this design is already open; undo history is kept; discard: true reads the files again" };
         let mut digest = local_call(session, "summary", json!({}))?;
-        digest.text = format!("note: this is the open design with its unsaved changes; discard: true reads the files again\n{}", digest.text);
+        digest.text = format!("{note}\n{}", digest.text);
         digest
     } else {
         agent_open(session, "open", json!({ "path": args["path"] }))?
@@ -157,18 +158,67 @@ fn output_of(answer: Answer) -> ToolOutput {
 
 fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutput, String> {
     session.syntax = Syntax::Do;
-    if let Some(path) = args.as_object_mut().and_then(|given| given.remove("path")).filter(|path| !path.is_null()) {
-        let path = path.as_str().ok_or("do: path is the text of a file or folder path")?;
-        if !is_open(session, path) {
-            if has_unsaved(session) {
-                return Err(UNSAVED.to_owned());
-            }
-            agent_open(session, "open", json!({ "path": path }))?;
+    let path = args.as_object_mut().and_then(|given| given.remove("path")).filter(|path| !path.is_null());
+    let create = match args.as_object_mut().and_then(|given| given.remove("create")).filter(|value| !value.is_null()) {
+        None => false,
+        Some(Value::Bool(value)) => value,
+        Some(other) => return Err(format!("do: create takes true or false, not {other}")),
+    };
+    let path = path.map(|path| path.as_str().map(str::to_owned).ok_or("do: path is the text of a file or folder path")).transpose()?;
+    let mut created = String::new();
+    if create {
+        let Some(path) = path else { return Err("do: create: true needs a path to make the new project at".to_owned()) };
+        if session.has_unsaved() && !is_open(session, &path) {
+            return Err(UNSAVED.to_owned());
         }
+        let digest = agent_create(session, "open", json!({ "path": path }))?;
+        let no_action = ["code", "plan", "plugin", "undo"].iter().all(|key| args.get(key).is_none_or(Value::is_null)) && args.get("save") != Some(&Value::Bool(true));
+        if no_action {
+            return Ok(digest);
+        }
+        let stem = session.opened.as_ref().and_then(|opened| opened.file_stem()).map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
+        let files = ["kicad_pro", "kicad_sch", "kicad_pcb"].map(|extension| format!("{stem}.{extension}"));
+        created = format!("{}\n", toon::to_string(&json!({ "created": files })));
+    } else if let Some(path) = path
+        && !is_open(session, &path)
+    {
+        if session.has_unsaved() {
+            return Err(UNSAVED.to_owned());
+        }
+        agent_open(session, "open", json!({ "path": path }))?;
     }
-    do_tool::run(session, |session, tool, args| local_call(session, tool, args).map(answer_of), args).map(output_of)
+    let mut reply = do_tool::run(session, |session, tool, args| local_call(session, tool, args).map(answer_of), args).map(output_of).map_err(|error| format!("{created}{error}"))?;
+    reply.text.insert_str(0, &created);
+    Ok(reply)
 }
 
 fn do_remote(remote: &mut Remote, _: &str, args: Value) -> Result<ToolOutput, String> {
     do_tool::run(remote, |remote, tool, args| forward_do(remote, tool, args).map(answer_of), args).map(output_of)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use crate::session::Session;
+
+    #[test]
+    fn open_of_the_open_design_keeps_the_undo_history() {
+        let dir = crate::replay::scratch("cli-reopen");
+        let board = dir.join("t.kicad_pcb");
+        std::fs::write(&board, "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)))").unwrap();
+        std::fs::write(dir.join("t.kicad_pro"), "{}").unwrap();
+        let mut session = Session::new(None);
+        let tools = super::tools();
+        let mut call = |name: &str, args: Value| (tools.iter().find(|tool| tool.name == name).unwrap().call)(&mut session, name, args).map(|out| out.text);
+        call("open", json!({ "path": board })).unwrap();
+        call("do", json!({ "plan": [{ "command": "board.set_page_settings", "args": { "title": "agent" } }], "save": true, "verify": "none" })).unwrap();
+        let again = call("open", json!({ "path": board })).unwrap();
+        assert!(again.starts_with("note: this design is already open"), "{again}");
+        call("do", json!({ "undo": "undo", "save": true, "verify": "none" })).unwrap();
+        assert!(!std::fs::read_to_string(&board).unwrap().contains("agent"), "the undo reached back past the second open");
+        let fresh = call("open", json!({ "path": board, "discard": true })).unwrap();
+        assert!(!fresh.starts_with("note:"), "{fresh}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

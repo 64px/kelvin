@@ -17,7 +17,7 @@ in place unless -o names another file; --dry-run only reports.";
 #[derive(Debug, PartialEq)]
 struct Options {
     board: PathBuf,
-    output: PathBuf,
+    output: Option<PathBuf>,
     args: Map<String, Value>,
     dry_run: bool,
 }
@@ -55,7 +55,6 @@ fn options(args: &[String]) -> Result<Options, String> {
         }
     }
     let board: PathBuf = board.ok_or("no board given")?;
-    let output = output.unwrap_or_else(|| board.clone());
     Ok(Options { board, output, args: call, dry_run })
 }
 
@@ -83,9 +82,14 @@ fn summary(report: &Value) -> String {
     )
 }
 
-pub(crate) fn save(engine: &mut Engine, path: &Path) -> Result<(), String> {
+pub(crate) fn save(engine: &mut Engine, output: Option<&Path>) -> Result<Vec<PathBuf>, String> {
+    let Some(path) = output else { return engine.save().map_err(|error| error.to_string()) };
+    if path.extension().is_none_or(|extension| extension != "kicad_pcb") {
+        return Err(format!("{}: -o writes a board, so it needs the extension .kicad_pcb", path.display()));
+    }
     engine.backup_before_first_save().map_err(|failed| failed.to_string())?;
-    kelvin_engine::atomic_file::write_text(path, &engine.design().render(DocId::Board)).map_err(|error| format!("{}: {error}", path.display()))
+    kelvin_engine::atomic_file::write_text(path, &engine.design().render(DocId::Board)).map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok(vec![path.to_path_buf()])
 }
 
 pub fn run(args: &[String]) -> Outcome {
@@ -95,6 +99,10 @@ pub fn run(args: &[String]) -> Outcome {
     let options = match options(args) {
         Ok(options) => options,
         Err(message) => return failure(1, format!("{message}\n{USAGE}")),
+    };
+    let _claim = match (!options.dry_run).then(|| crate::claim::take(&options.board)).transpose() {
+        Ok(claim) => claim,
+        Err(message) => return failure(1, message),
     };
     let mut engine = match Engine::open(&options.board) {
         Ok(engine) => engine,
@@ -116,10 +124,10 @@ pub fn run(args: &[String]) -> Outcome {
     if report["placed"] == 0 {
         stdout.push_str("Nothing placed: the board is unchanged\n");
     } else if !options.dry_run {
-        if let Err(message) = save(&mut engine, &options.output) {
-            return Outcome { code: 1, stdout, stderr: format!("{message}\n"), ..Outcome::default() };
+        match save(&mut engine, options.output.as_deref()) {
+            Ok(written) => written.iter().for_each(|path| stdout.push_str(&format!("Saved {}\n", path.display()))),
+            Err(message) => return Outcome { code: 1, stdout, stderr: format!("{message}\n"), ..Outcome::default() },
         }
-        stdout.push_str(&format!("Saved {}\n", options.output.display()));
     }
     Outcome { stdout, ..Outcome::default() }
 }
@@ -137,7 +145,7 @@ mod tests {
         std::fs::write(&board, before).unwrap();
         std::fs::hard_link(&board, &other).unwrap();
         let mut engine = Engine::open(&board).unwrap();
-        save(&mut engine, &board).unwrap();
+        save(&mut engine, Some(&board)).unwrap();
         assert_ne!(std::fs::read_to_string(&board).unwrap(), before);
         assert_eq!(std::fs::read_to_string(&other).unwrap(), before, "the old bytes were never written over");
         let history = std::process::Command::new("git").arg("-C").arg(directory.join(".history")).args(["show", "Save_before-kelvin_1:b.kicad_pcb"]).output().unwrap();
@@ -147,10 +155,29 @@ mod tests {
     }
 
     #[test]
+    fn stitch_given_a_project_file_writes_the_board_and_leaves_the_project_file() {
+        let zone = "(zone (net \"GND\") (layers \"F.Cu\" \"B.Cu\") (uuid \"dddddddd-0000-4000-8000-000000000001\") (hatch edge 0.5) (connect_pads (clearance 0.2)) (min_thickness 0.2) (filled_areas_thickness no) (fill (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 0 0) (xy 20 0) (xy 20 10) (xy 0 10))))";
+        let edge = "(gr_rect (start 0 0) (end 20 10) (stroke (width 0.1) (type default)) (fill no) (layer \"Edge.Cuts\") (uuid \"dddddddd-0000-4000-8000-000000000002\"))";
+        let text = format!("(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)) {edge} {zone})");
+        let directory = crate::ax::tests::scratch("stitch-project");
+        let (project, board) = (directory.join("b.kicad_pro"), directory.join("b.kicad_pcb"));
+        std::fs::write(&project, "{}").unwrap();
+        std::fs::write(&board, &text).unwrap();
+        let args = |extra: &[&str]| [&[project.to_str().unwrap(), "--net", "GND"][..], extra].concat().iter().map(|word| word.to_string()).collect::<Vec<_>>();
+        let refused = run(&args(&["-o", project.to_str().unwrap()]));
+        assert!(refused.code != 0 && refused.stderr.contains(".kicad_pcb"), "{}{}", refused.stdout, refused.stderr);
+        let outcome = run(&args(&[]));
+        assert_eq!(outcome.code, 0, "{}{}", outcome.stdout, outcome.stderr);
+        assert!(std::fs::read_to_string(&board).unwrap().contains("(via"), "{}", outcome.stdout);
+        assert_eq!(std::fs::read_to_string(&project).unwrap(), "{}");
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
     fn lengths_are_read_in_millimetres() {
         let words: Vec<String> = ["a.kicad_pcb", "--net", "GND", "--spacing", "1.5", "--via", "0.45/0.2"].iter().map(|word| word.to_string()).collect();
         let options = options(&words).expect("options");
         assert_eq!(Value::Object(options.args), json!({"net": "GND", "spacing": 1_500_000, "diameter": 450_000, "drill": 200_000}));
-        assert_eq!(options.output, options.board);
+        assert_eq!(options.output, None);
     }
 }

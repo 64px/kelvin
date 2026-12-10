@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::{Mode, Outcome, Script, run};
 
-const BOARD: &str = r#"(kicad_pcb
+pub(crate) const BOARD: &str = r#"(kicad_pcb
 	(version 20260206)
 	(generator "pcbnew")
 	(generator_version "10.0")
@@ -24,14 +24,14 @@ const BOARD: &str = r#"(kicad_pcb
 )
 "#;
 
-fn engine(name: &str) -> Engine {
+pub(crate) fn engine(name: &str) -> Engine {
     let dir = crate::testing::scratch(name);
     let file: PathBuf = dir.join("t.kicad_pcb");
     std::fs::write(&file, BOARD).unwrap();
     Engine::open(&file).unwrap()
 }
 
-fn go(engine: &mut Engine, source: &str) -> Outcome {
+pub(crate) fn go(engine: &mut Engine, source: &str) -> Outcome {
     run(engine, Script::agent(source), Mode::Apply)
 }
 
@@ -187,4 +187,52 @@ fn a_bad_argument_shows_the_signature_of_the_command() {
     let mut engine = engine("usage");
     let text = error(go(&mut engine, "kelvin.apply('item.delete', {document: 'x.kicad_pcb', ids: ['id:22222222-2222-2222-2222-222222222222']})"));
     assert!(text.contains("item.delete({ids"), "{text}");
+}
+
+const WALLED: &str = r#"(kicad_pcb
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(general (thickness 1.6))
+	(paper "A4")
+	(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+	(net 0 "")
+	(net 1 "GND")
+	(net 2 "A")
+	(gr_rect (start 100 96) (end 120 114) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts") (uuid "11111111-1111-1111-1111-111111111401"))
+	(zone (net "GND") (layer "F.Cu") (uuid "11111111-1111-1111-1111-111111111402") (hatch edge 0.5) (connect_pads yes (clearance 0.2)) (min_thickness 0.2) (filled_areas_thickness no) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 100 100) (xy 120 100) (xy 120 110) (xy 100 110))))
+	(footprint "P" (layer "F.Cu") (uuid "11111111-1111-1111-1111-111111111407") (at 103 105)
+		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "GND") (uuid "11111111-1111-1111-1111-111111111408")))
+	(footprint "P" (layer "F.Cu") (uuid "11111111-1111-1111-1111-111111111409") (at 117 105)
+		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "GND") (uuid "11111111-1111-1111-1111-111111111410")))
+	(footprint "P" (layer "F.Cu") (uuid "11111111-1111-1111-1111-111111111403") (at 110 98)
+		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 2 "A") (uuid "11111111-1111-1111-1111-111111111404")))
+	(footprint "P" (layer "F.Cu") (uuid "11111111-1111-1111-1111-111111111405") (at 110 112)
+		(pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 2 "A") (uuid "11111111-1111-1111-1111-111111111406")))
+)
+"#;
+
+#[test]
+fn an_autoroute_that_fails_some_connections_says_which_even_if_the_script_returns_nothing() {
+    let file = crate::testing::scratch("autoroute-left").join("t.kicad_pcb");
+    std::fs::write(&file, WALLED).unwrap();
+    let mut engine = Engine::open(&file).unwrap();
+    let outcome = go(&mut engine, "kelvin.apply('board.autoroute', {nets: ['A'], vias: false}); return 1;");
+    match &outcome.result {
+        Ok(Some(returned)) => assert_eq!(*returned, json!(1), "the script returned only 1"),
+        Ok(None) => panic!("the script returned nothing"),
+        Err(failure) => panic!("the script failed: {failure}"),
+    }
+    let report = crate::reply(&outcome);
+    let autoroute = &report["reports"][0];
+    assert_eq!(autoroute["command"], "board.autoroute", "{report}");
+    assert_eq!((autoroute["routed"].as_u64(), autoroute["of"].as_u64(), report["left_undone"].as_u64()), (Some(0), Some(1), Some(1)), "{report}");
+    let left = &autoroute["left"][0];
+    assert_eq!(left["net"], "A", "{report}");
+    let at = left["at"].as_array().unwrap();
+    assert_eq!(at[0].as_f64(), Some(110.0), "{report}");
+    assert!(matches!(at[1].as_f64(), Some(98.0) | Some(112.0)), "{report}");
+    assert!(left["reason"].as_str().unwrap().contains("cut a zone"), "{report}");
+    assert_eq!(report["left"][0]["command"], "board.autoroute", "{report}");
+    assert!(report["reports"].to_string().len() < 700, "{}", report["reports"].to_string().len());
 }

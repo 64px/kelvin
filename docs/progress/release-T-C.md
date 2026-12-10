@@ -12,9 +12,9 @@ Build: `PC_SEAT=seat-app1 ~/kelvin-build/pc-sh int-T-C 'export KELVIN_REF=D:/kel
 | T1b | done, batch 2 | `...tc-lane-t1b-1` | `t3/tc-T1b` | 2 |
 | T1c | done, batch 2 | `...tc-lane-t1c-1` | `t3/tc-T1c` | 2 |
 | T3a, T3b, T3c | done, batch 2 | `...tc-lane-t3-1` | `t3/tc-T3` | 2 |
-| T2a | lane started after batch 2 (T2b joins the lane later) | `...tc-lane-t2a-1` | `t3/tc-T2a` | 3 |
-| T2c | lane started after batch 2 | `...tc-lane-t2c-1` | `t3/tc-T2c` | 3 |
-| C1 | lane started after batch 2 | `...tc-lane-c1-1` | `t3/tc-C1` | 3 |
+| T2a | done, batch 3 (T2b joins the lane later) | `...tc-lane-t2a-1` | `t3/tc-T2a` | 3 |
+| T2c | done, batch 3 | `...tc-lane-t2c-1` | `t3/tc-T2c` | 3 |
+| C1 | back in the lane for four review fixes (order sheet clearances from the project, shared drill measurement, unused column, the package's proof run) | `...tc-lane-c1-1` | `t3/tc-C1` | 4 |
 | T4b | waits for W3A (group W) in v02 | | | |
 | C3 | after C1; also W3C, W3B | | | |
 | C2 | after C3, A3e | | | |
@@ -38,6 +38,13 @@ Lane ids are `thread:delegated-task:command%3Amcp%3Aad877be2-3b05-4573-b391-6500
 
 - Batch 1: T1a at 2d496c1ae.
 - Batch 2: T1b, T1c, T3a-c. Assembled on `t-c/batch`; `int/T-C` moves only to verified commits (batch 1's merge picked up unverified lane merges from the branch tip).
+
+- Batch 3: T2a, T2c with lead cleanup. Mac build seats closed by the orchestrator (disk floor): build on the PC seats only.
+- Left for later: the macOS-only pan arm of `a_precise_scroll_zooms_when_the_pan_switch_is_off` has not been seen failing.
+
+## Seen in batch 3
+
+- Ember lanes pack several statements or match arms onto one line to get under `file-size`. Reject it in review: move code to a new file.
 
 ## Seen in batch 2
 

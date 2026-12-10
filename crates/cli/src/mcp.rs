@@ -81,8 +81,16 @@ fn handle<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, re
         }
         "tools/call" => {
             let name = params["name"].as_str().unwrap_or_default();
+            let listed: Vec<&str> = tools.iter().map(|tool| tool.name.as_str()).collect();
+            if name.is_empty() {
+                return Some(error_response(id, -32602, &format!("tools/call needs params.name; the tools of this session are: {}", listed.join(", "))));
+            }
             let Some(tool) = tools.iter().find(|tool| tool.name == name) else {
-                return Some(error_response(id, -32602, &format!("unknown tool: {name}")));
+                return Some(json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": { "content": [{ "type": "text", "text": format!("unknown tool: {name}. The tools of this session are: {}. Call one of those", listed.join(", ")) }], "isError": true },
+                }));
             };
             let arguments = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
             match called(session, tool, arguments) {
@@ -173,7 +181,9 @@ mod tests {
         assert_eq!(replies[2]["result"]["content"][1]["data"], "AQIDBA==");
         assert!(replies[2]["result"].get("structuredContent").is_none());
         assert_eq!(replies[3]["result"]["isError"], true);
-        assert_eq!(replies[4]["error"]["code"], -32602);
+        assert_eq!(replies[3]["result"]["content"][0]["text"], "`by` must be an integer");
+        assert_eq!(replies[4]["result"]["isError"], true);
+        assert_eq!(replies[4]["result"]["content"][0]["text"], "unknown tool: missing. The tools of this session are: add. Call one of those");
         assert_eq!(replies[5]["error"]["code"], -32700);
         assert_eq!(total, 5);
     }

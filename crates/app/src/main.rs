@@ -134,6 +134,7 @@ fn main() {
     } else if std::env::args().any(|argument| argument == "--snap") {
         kelvin_engine::cache::turn_off();
     }
+    let saved = shell::frame::load();
     let spec = AppSpec {
         min_size: Some((960.0, 640.0)),
         scenes: shell::SCENES,
@@ -146,14 +147,19 @@ fn main() {
         hold_input: Some(shell::holds_input),
         ..AppSpec::new("Kelvin", (1440.0, 900.0), shell::init, shell::view)
     };
-    let app = rune::App::new(spec).modifier_keys().guard_close(shell::leaving::holds, shell::leaving::asked).on_close(shell::leaving::left).on_quit(shell::leaving::left);
+    let app = rune::App::new(spec).modifier_keys().standard_menus().guard_close(shell::leaving::holds, shell::leaving::asked).on_close(shell::leaving::left).on_quit(shell::leaving::left);
     shell::leaving::connect(&app.handle());
+    shell::native_menu::connect(&app.handle());
     let app = if cfg!(target_os = "macos") { app.titlebar(shell::titlebar::mac_titlebar()) } else { app };
     #[cfg(windows)]
-    let app = {
+    {
         let handle = app.handle();
         remote_panel::host::connect(std::rc::Rc::new(move || handle.wake()));
-        app.on_window(remote_panel::host::on_window)
+    }
+    let app = {
+        let handle = app.handle();
+        app.on_window(shell::frame::window_hook(handle))
     };
-    app.compositor(ShellCompositor { canvas: CanvasCompositor::new(shell::canvases, shell::workspace::parked_scenes), viewer3d: Viewer3dGpu::default(), drawn: false, adapter: None }).run();
+    let app = app.compositor(ShellCompositor { canvas: CanvasCompositor::new(shell::canvases, shell::workspace::parked_scenes), viewer3d: Viewer3dGpu::default(), drawn: false, adapter: None });
+    rune::run_windows(move |displays| [rune::WindowSpec::from_app("main", shell::frame::placed(app, saved, displays))]);
 }

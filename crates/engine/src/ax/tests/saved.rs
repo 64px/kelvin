@@ -103,7 +103,7 @@ fn every_override_that_changes_what_a_check_finds_is_a_change_of_rules() {
 }
 
 fn facade_undo(engine: &mut Engine) {
-    crate::ax::undo(engine, false, None).unwrap_or_else(|error| panic!("{}", error.cause));
+    crate::ax::undo(engine, false, None, false).unwrap_or_else(|error| panic!("{}", error.cause));
 }
 
 fn stamped(engine: &Engine) -> crate::ax::CheckedSave {
@@ -126,6 +126,7 @@ fn a_checked_save_holds_for_a_later_edit_and_for_a_file_another_program_wrote() 
     theirs.push(b'\n');
     std::fs::write(&board, theirs).unwrap();
     assert!(engine.checked_save_holds(&seen).unwrap_err().contains("was written on disk"));
+    engine.accept_disk_changes();
     engine.save().unwrap();
     edited(&mut engine, via(26.0));
     assert_eq!(engine.checked_save_holds(&stamped(&engine)), Ok(()), "Kelvin's own save moves the record");

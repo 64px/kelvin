@@ -1,3 +1,4 @@
+use rune::{HelpLook, Shadow};
 use rune_kit::{Kit, PaletteFocus, PaletteSeed};
 
 mod colors;
@@ -135,4 +136,22 @@ pub fn kit(c: &Colors) -> Kit {
     kit.ty.text_small_medium = text::LABEL_STRONG;
     kit.ty.mono = text::MONO;
     kit
+}
+
+pub fn help_look(t: &Theme) -> HelpLook {
+    let c = &t.c;
+    HelpLook::system(true)
+        .fill(c.ink)
+        .ink(c.ground)
+        .ring(0.0, c.ink)
+        .radius(radius::TIP)
+        .padding(8.0, 5.0)
+        .font(text::LABEL)
+        .gap(6.0)
+        .delay(0.2)
+        .skip_delay(0.3)
+        .fade(motion::TIP_ENTER, motion::FAST_EXIT.into(), motion::TIP_SCALE)
+        .keycaps(c.ground.alpha(0.08), c.ground.alpha(0.62), text::MICRO, false)
+        .keycap_shape(16.0, 4.0, 3.0, 2.0, 8.0)
+        .shadows([Shadow { y: 4.0, blur: 14.0, color: c.shadow, ..Shadow::default() }])
 }

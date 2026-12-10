@@ -1,7 +1,6 @@
 // Port of the files that KiCad 10.0.8 common/settings/settings_manager.cpp (LoadProject, RegisterSettings) leaves
 // beside a project that a job loaded.
 
-use std::fs;
 use std::path::Path;
 
 use crate::pcb::export::jobs::absolute;
@@ -90,7 +89,7 @@ fn write_local_settings(project: &Path) {
         return;
     }
     let name = project.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
-    let _ = fs::write(local_settings, DEFAULT_LOCAL_SETTINGS.replace("{name}", &name));
+    let _ = crate::atomic_file::write(&local_settings, DEFAULT_LOCAL_SETTINGS.replace("{name}", &name).as_bytes());
 }
 
 pub fn open_project(input: &str) {

@@ -9,15 +9,15 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | Package | Builder | Level | After | State | Lane / branch / batch |
 | --- | --- | --- | --- | --- | --- |
 | A2b | Ember | 1 | none | merged into v02 (batch 1) | `t3/a2b` (`b6defdace`), thread `…command%3Amcp%3A66a814e9-…%3Aa2-lane-a2b-1` |
-| A2a | lead | 2 | A1a in v02 | batch 2 handed over | int/A-2, record `done/A2a.md` |
-| A3e | Ember | 2 | A1a in v02 | batch 2 handed over | `t3/a3e` (`705d3b174`), thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3e-1` |
-| A3a | Ember | 3 | A2a | todo | |
-| A3d | Ember | 3 | A2a | todo | |
-| A3f | Ember | 3 | A2a | todo | |
-| A8a | Ember | 3 | A2a | todo | |
-| A3c | Ember | 4 | A2b, A3a | todo | |
+| A2a | lead | 2 | A1a in v02 | merged into v02 (batch 2) | int/A-2, record `done/A2a.md` |
+| A3e | Ember | 2 | A1a in v02 | merged into v02 (batch 2) | `t3/a3e` (`705d3b174`), thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3e-1` |
+| A3a | Ember | 3 | A2a | merged into v02 (batch 3) | `t3/a3a`, thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3a-1` |
+| A3d | Ember | 3 | A2a | accepted with lead fixes, batch 4 | `t3/a3d`, thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3d-1` |
+| A3f | Ember | 3 | A2a | merged into v02 (batch 3) | `t3/a3f`, thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3f-1` |
+| A8a | Ember | 3 | A2a | accepted with lead fixes, batch 4 | `t3/a8a`, thread `thread:delegated-task:command%3Amcp%3Accc5b0bc-6bfe-43eb-a92a-2abe63184065%3Adelegate-task%3Aa2-lane-a8a-1` |
+| A3c | Ember | 4 | A2b, A3a | lane running | `t3/a3c`, thread `…command%3Amcp%3Aaa8bfda1-…%3Aa2-lane-a3c-1` (step 6 ruled out: unmeasured, does not fit the ceiling) |
 | A8b | Ember | 4 | A2a, A8a; needs a deviation ruling on deterministic ids from the orchestrator | todo | |
-| A8d | Ember | 4 | A8a (shares a lane with A6f of A-3 only if convenient) | todo | |
+| A8d | Ember | 4 | A8a (shares a lane with A6f of A-3 only if convenient) | lane running | `t3/a8d`, thread `…command%3Amcp%3Aaa8bfda1-…%3Aa2-lane-a8d-1` |
 | A3b | Ember | 5 | A3a, A3c, A2a | todo | |
 | A4a | Ember | 6 | R0b, S3f, S2b | todo | |
 | A4b | lead | 7 | A4a, R0b, S3f, A2a, S1b (load `architect` first) | todo | |
@@ -29,12 +29,19 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 ## Decisions
 
 - Builds go through `~/kelvin-build/mac-seat` (run from the worktree): `lane-cargo seat-mac` from two worktrees mixed their artifacts. The `xtask` gates need git, so run the built `target-seat-mac/debug/xtask <gate>` from the worktree with `KELVIN_KICAD_CONFIG` set.
+- Batch 3 carries a fix for the app test A2a broke (`shell::attach::tests::a_project_switch_forgets_...`, found by lead W): `render {violation}` now runs the check, so the test asserts "a new DRC" after the switch. Run app tests with `MAC_SEAT=seat-mac-app`, not only `check`, when the agent surface changes.
 - Gate fix `9fd199d16` (file-size, test-bar on batch 1) goes in batch 2.
 
 - A2b started before A2a: its step 5 edits `script_of` in `do_tool.rs` as a minimal change; A2a is built on top of it.
 - The audit job folders (`~/kelvin-build/audit/ax-runs/`) are gone: by-hand replays use copies of corpus projects.
 
 ## Open
+
+- Every batch that changes agent-read text (tool list, instructions, hints, error text): `cargo xtask agent-text --kelvin <built kelvin> --update` (built `xtask`, from the worktree) and a line with the new hash in `docs/ax/text-changes.md`, same commit. Ceilings in `xtask/checks/agent-text-hash.txt`: tool list 4514 B, with instructions 8322 B; batch 4 stands at 4440 and 8290. A3c, A4b and A8c have about 30 B left: they cut text for text.
+- Batch 4 gates: `empty-hint` is new (A8a) and belongs in the merge gate list.
+- The seat-mac-app seat is closed since 2026-12-10 03:10: app tests run with `PC_SEAT=seat-app1 ~/kelvin-build/pc-sh int-A-2 ...` (exit 76: busy, retry).
+
+- v02 after S-1 and W batch 1 (reported with batch 3): cli `session::tests::the_agent_tool_list_is_ten_tools_within_6000_bytes` (5656 + 1276 B) and `replay::attack3_a_save_that_fails_halfway_still_says_what_was_applied` fail without any A-2 change; `file-size` fails on `shell/mod.rs` (lower the entry), `palette/menu.rs`, `scene_table.rs`.
 
 - v02, not from this group (reported with batch 2): `core::checks_tests::drc_exclusion_with_comment_undoes_and_saves` and `erc_markers_report_and_exclusion` fail; `file-size` fails on `keymap.rs`, `shell/mod.rs`, `tools/draw.rs`.
 - `plugins tests::a_stepped_run_blocks_nothing_and_can_be_cancelled` failed once (left 2, right 1) and passed on the rerun.

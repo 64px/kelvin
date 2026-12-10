@@ -1897,7 +1897,7 @@ fn exchange_footprints_follows_the_dialog_scope_flags_and_report_in_one_undo_ste
     let again = run(&mut engine, "board.exchange_footprints", json!({ "mode": "update", "match": "reference", "pattern": "ref*" })).unwrap();
     assert_eq!(again.output[0]["report"][0]["severity"], "info", "a footprint equal to its library item has no changes: {again:?}");
     let none = run(&mut engine, "board.exchange_footprints", json!({ "mode": "update", "match": "library_id", "pattern": "Test:Z" })).unwrap();
-    assert!(none.output[0]["report"].as_array().unwrap().is_empty(), "no footprint has that library id");
+    assert!(none.output[0]["report"].as_array().unwrap().is_empty() && none.output[0]["left"][0]["what"] == "Test:Z" && none.output[0]["left"][0]["why"].as_str().unwrap().contains("no footprint has library id"), "{none:?}");
     let missing = run(&mut engine, "board.exchange_footprints", json!({ "mode": "change", "match": "all", "footprint": "Test:Z" })).unwrap();
     assert_eq!(missing.output[0]["report"][0]["severity"], "error");
     assert_eq!(the_footprint(&engine).fpid.format(), "Test:R", "a missing library footprint changes nothing");
