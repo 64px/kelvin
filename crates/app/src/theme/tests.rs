@@ -89,6 +89,36 @@ fn the_state_ladder_sits_apart_from_the_ground_in_both_themes() {
 }
 
 #[test]
+fn the_primary_pair_reads_on_the_ground_in_both_themes_without_a_hue() {
+    let luminance = |c: rune::Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    let contrast = |a: rune::Color, b: rune::Color| {
+        let (x, y) = (luminance(a), luminance(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    };
+    for appearance in super::Appearance::ALL {
+        let c = appearance.colors();
+        assert!(contrast(c.primary_fill, c.ground) >= 4.5, "{}: the primary fill reads on the ground", appearance.name());
+        assert!(contrast(c.primary_ink, c.primary_fill) >= 4.5, "{}: the primary ink reads on its fill", appearance.name());
+        let spread = c.primary_fill.r.max(c.primary_fill.g).max(c.primary_fill.b) - c.primary_fill.r.min(c.primary_fill.g).min(c.primary_fill.b);
+        assert!(spread < 0.05, "{}: the primary fill carries no hue ({spread})", appearance.name());
+    }
+    let light = super::Appearance::Porcelain.colors();
+    let dark = super::Appearance::Cold.colors();
+    let hue_of = |c: rune::Color| {
+        let (r, g, b) = (f64::from(c.r), f64::from(c.g), f64::from(c.b));
+        let max = r.max(g).max(b);
+        let min = r.min(g).min(b);
+        let delta = max - min;
+        if delta < 1e-6 { return 0.0; }
+        let sector = if max == r { ((g - b) / delta) % 6.0 } else if max == g { (b - r) / delta + 2.0 } else { (r - g) / delta + 4.0 };
+        (sector * 60.0).rem_euclid(360.0)
+    };
+    let (light_hue, dark_hue) = (hue_of(light.accent), hue_of(dark.accent));
+    let apart = (light_hue - dark_hue).abs().min(360.0 - (light_hue - dark_hue).abs());
+    assert!(apart < 12.0, "the accent hue is one hue: light {light_hue}, dark {dark_hue}");
+}
+
+#[test]
 fn kit_controls_draw_focus_in_the_ring_ink_not_the_accent() {
     for appearance in super::Appearance::ALL {
         let theme = super::Theme::of(appearance);

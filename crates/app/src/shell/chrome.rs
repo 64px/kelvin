@@ -55,7 +55,7 @@ pub fn button_caps_if(k: &Kit, c: &Colors, key: impl Into<String>, label: &str, 
     let button = Button::new(owned.clone())
         .variant(weight.variant())
         .disabled(!enabled)
-        .label_with(move |font, ink| row().gap(8.0).items_center().min_w(0.0).child(text(owned).font(font).color(ink).truncate().min_w(0.0)).child(keycaps(&c, &caps, ink, ink.alpha(0.12))))
+        .label_with(move |font, ink| row().gap(8.0).items_center().min_w(0.0).child(text(owned).font(font).color(ink).truncate().min_w(0.0)).child(keycaps(&c, &caps, if weight == Weight::Primary { ink.alpha(0.6) } else { ink }, ink.alpha(0.12))))
         .build(k)
         .key(key.into());
     if enabled { button.press_scale(motion::PRESS_SCALE) } else { button }

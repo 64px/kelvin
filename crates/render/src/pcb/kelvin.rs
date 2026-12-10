@@ -37,7 +37,7 @@ pub fn oklcha(l: f64, c: f64, h: f64, alpha: f64) -> Color4d {
 }
 
 pub fn ground() -> Color4d {
-    oklch(0.16, 0.013, HUE)
+    oklch(0.20, 0.013, HUE)
 }
 
 fn copper(layer: i32) -> Color4d {
@@ -78,14 +78,14 @@ pub fn theme() -> HashMap<i32, Color4d> {
         theme.insert(l, board_layer(l));
     }
     theme.insert(LAYER_PCB_BACKGROUND, ground());
-    theme.insert(LAYER_PAD_PLATEDHOLES, oklch(0.13, 0.012, HUE));
-    theme.insert(LAYER_VIA_HOLES, oklch(0.13, 0.012, HUE));
+    theme.insert(LAYER_PAD_PLATEDHOLES, oklch(0.17, 0.012, HUE));
+    theme.insert(LAYER_VIA_HOLES, oklch(0.17, 0.012, HUE));
     theme.insert(LAYER_VIA_HOLEWALLS, oklch(0.8, 0.012, HUE));
     theme.insert(LAYER_NON_PLATEDHOLES, oklch(0.62, 0.05, 220.0));
     theme.insert(LAYER_ANCHOR, oklcha(0.82, 0.085, 232.0, 0.7));
     theme.insert(LAYER_LOCKED_ITEM_SHADOW, oklcha(0.82, 0.085, 232.0, 0.25));
     theme.insert(LAYER_POINTS, oklch(0.82, 0.085, 232.0));
-    theme.insert(LAYER_BOARD_OUTLINE_AREA, oklcha(0.185, 0.011, HUE, 1.0));
+    theme.insert(LAYER_BOARD_OUTLINE_AREA, oklcha(0.225, 0.011, HUE, 1.0));
     theme.insert(LAYER_DRAWINGSHEET, oklch(0.5, 0.02, HUE));
     theme.insert(LAYER_PAGE_LIMITS, oklch(0.4, 0.015, HUE));
     theme.insert(LAYER_RATSNEST, oklcha(0.82, 0.085, 232.0, 0.45));

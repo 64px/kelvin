@@ -42,6 +42,7 @@ pub struct BoardEmphasis {
     pub selected: Arc<HashSet<Kiid>>,
     pub brightened: HashSet<Kiid>,
     pub nets: Vec<i32>,
+    pub dim: bool,
 }
 
 pub struct Rebuild {
@@ -135,7 +136,7 @@ pub fn spawn_rebuild(job: Rebuild, waker: Option<Waker>) -> Receiver<(Pcb, Scene
                 pcb.connect(&mut scene, &job.snapshot, connected);
             }
             pcb.select_footprints(&mut scene, &job.snapshot, &job.emphasis.selected);
-            pcb.emphasize(&mut scene, &job.emphasis.brightened, &job.emphasis.nets);
+            pcb.emphasize(&mut scene, &job.emphasis.brightened, &job.emphasis.nets, job.emphasis.dim);
             scene.share_with(&job.uploaded);
             drop(job.uploaded);
             if let Some(stager) = job.stager {

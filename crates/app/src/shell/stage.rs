@@ -85,7 +85,7 @@ impl State {
             pcb.select_footprints(&mut self.canvases[BOARD].scene, &board, &emphasis.selected);
         }
         if let Some(pcb) = self.pcb.as_mut() {
-            pcb.emphasize(&mut self.canvases[BOARD].scene, &emphasis.brightened, &emphasis.nets);
+            pcb.emphasize(&mut self.canvases[BOARD].scene, &emphasis.brightened, &emphasis.nets, emphasis.dim);
         }
         self.sync_marker_path();
         let symbol = &self.symbol_editor;
@@ -94,17 +94,18 @@ impl State {
         if let Some(pcb) = fe.pcb.as_mut() {
             let mut lit = HashSet::clone(&self.selected);
             lit.extend(self.pad_table.as_ref().and_then(|table| table.rows.get(table.active.0)).and_then(|draft| Kiid::parse(&draft.id)));
-            pcb.emphasize(&mut self.canvases[FOOTPRINT].scene, &lit, &[]);
+            pcb.emphasize(&mut self.canvases[FOOTPRINT].scene, &lit, &[], true);
         }
     }
 
     pub(crate) fn board_emphasis(&self) -> super::pcb::BoardEmphasis {
         let mut brightened = HashSet::clone(&self.selected);
         brightened.extend(self.ghost_lit().into_iter().flatten().copied());
-        brightened.extend(super::tools::brightened(self));
+        let (lit, dim) = super::tools::lit(self);
+        brightened.extend(lit);
         brightened.extend(self.focus_items.iter().copied());
         let nets = self.net.into_iter().chain(self.also_nets.iter().copied()).collect();
-        super::pcb::BoardEmphasis { selected: self.selected.clone(), brightened, nets }
+        super::pcb::BoardEmphasis { selected: self.selected.clone(), brightened, nets, dim }
     }
 
     pub fn set_net(&mut self, net: Option<i32>) {

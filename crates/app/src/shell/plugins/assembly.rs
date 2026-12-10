@@ -287,7 +287,7 @@ fn tick(key: String, state: (usize, usize), label: String, c: &Colors) -> El {
         .focusable(true)
         .role("checkbox")
         .label(format!("{label}: {}", if full { "placed" } else if done > 0 { "partly placed" } else { "not placed" }))
-        .child(row().size(14.0, 14.0).items_center().justify_center().radius(radius::CHECK).fill(if full { c.primary } else { c.well }).border(1.0, if full { c.primary } else { c.ink_muted.alpha(0.5) }).children(mark))
+        .child(row().size(14.0, 14.0).items_center().justify_center().radius(radius::CHECK).fill(if full { c.primary_fill } else { c.well }).border(1.0, if full { c.primary_fill } else { c.ink_muted.alpha(0.5) }).children(mark))
 }
 
 fn listed(line: &Line, assembly: &Assembly) -> String {

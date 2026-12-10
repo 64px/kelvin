@@ -142,10 +142,18 @@ fn end(s: &mut State) {
     s.set_selection(Default::default());
 }
 
-pub fn brightened(s: &State) -> Option<Kiid> {
-    match &s.tools.active {
-        Some(Active::InspectPick(pick)) => pick.hover,
-        _ => None,
+pub fn lit(s: &State) -> (std::collections::HashSet<Kiid>, bool) {
+    let Some(Active::InspectPick(pick)) = &s.tools.active else { return (std::collections::HashSet::new(), true) };
+    let mut lit: std::collections::HashSet<Kiid> = pick.first.into_iter().chain(pick.hover).collect();
+    match pick.first {
+        Some(_) => (lit, true),
+        None => {
+            let Some((_, board)) = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()) else { return (lit, false) };
+            let types: &[i32] = if pick.clearance { &CLEARANCE_TYPES } else { &CONSTRAINT_TYPES };
+            let all: Vec<Kiid> = item::all_items(board).iter().map(|entry| entry.uuid(board)).collect();
+            lit.extend(kinds_of(s, all.into_iter()).into_iter().filter(|(_, kind)| types.contains(kind)).map(|(id, _)| id));
+            (lit, false)
+        }
     }
 }
 
