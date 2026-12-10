@@ -645,17 +645,15 @@ mod tests {
         assert!(reply.contains("clearance") && reply.contains("#abc123") && reply.contains("an error is new"), "{reply}");
         assert!(log.iter().all(|call| call.0 != "save"));
     }
-
     #[test]
     fn a_refusal_that_stops_the_save_names_verify_none_and_the_parse_errors_teach() {
         let mut log = Log::new();
         let reply = run(&mut log, recorded, json!({ "code": "return 1;", "save": true })).unwrap().text;
         assert!(reply.contains("nothing was written") && reply.contains("verify: none") && reply.contains("write anyway"), "{reply}");
         for (args, needle) in [(json!({}), "Example: do {code:"), (json!({ "preview": true, "plugin": { "action": "install" } }), "preview goes with plugin action run or list")] {
-            let mut log = Log::new();
+            log = Log::new();
             let refused = run(&mut log, recorded, args).unwrap_err();
-            assert!(refused.contains(needle), "{refused}");
-            assert!(log.is_empty());
+            assert!(refused.contains(needle) && log.is_empty(), "{refused}");
         }
     }
 
