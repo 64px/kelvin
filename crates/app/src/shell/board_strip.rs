@@ -9,8 +9,6 @@ use super::toolbar_config::{self, Slot, ToolbarEditor};
 use super::{State, View, frame};
 use crate::theme::space;
 
-pub const WIDTH: f32 = 471.0;
-
 pub(super) const GROUPS: [&[Action]; 4] = [
     &[Action::RouteSingleTrack, Action::RouteDiffPair],
     &[Action::DrawLine, Action::DrawRectangle, Action::DrawCircle, Action::DrawArc, Action::DrawBezier, Action::DrawPolygon],
