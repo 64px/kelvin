@@ -114,11 +114,7 @@ Produce PCB")),
         s.ui.palette_open = true;
         s.ui.query = TextEdit::new("r1");
     }),
-    ("language-german", |s| {
-        s.select_language(language::languages().find(|(_, label)| *label == "Deutsch").map_or(0, |(index, _)| index));
-        s.ui.palette_open = true;
-        s.ui.query = TextEdit::new("/Sprache");
-    }),
+    ("language-german", stage::language_german),
     ("point-editor", tools::point_edit_scene),
     ("move-corner-to", tools::move_corner_scene),
     ("point-editor-angles", tools::polygon_point_edit_scene),
@@ -446,7 +442,7 @@ Produce PCB")),
         }
         palette::form::check(s);
     }),
-    ("board-group-entered", board_group_entered_scene),
+    ("board-group-entered", stage::board_group_entered),
     ("footprint-wizard", |s| footprint_wizard_scene(s, false)),
     ("footprint-wizard-page-2", |s| footprint_wizard_scene(s, true)),
     ("footprint-checker", footprint_editor::scenes::checker),
@@ -999,6 +995,8 @@ Produce PCB")),
     ("checks-inspect-empty", |s| checks::scene(s, "inspect-empty")),
     ("checks-menu", |s| checks::scene(s, "menu")),
     ("checks-drc", |s| checks::scene(s, "drc")),
+    ("checks-problem", |s| checks::scene(s, "problem")),
+    ("checks-drc-selected", |s| checks::scene(s, "drc-selected")),
     ("palette-recent", palette::scenes::recent),
     ("palette-engine", palette::scenes::engine),
     ("palette-disabled", palette::scenes::disabled),
