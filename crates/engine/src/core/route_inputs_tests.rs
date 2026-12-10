@@ -101,7 +101,7 @@ fn read_back_removes_a_dangling_stub_and_reports_an_unjoined_connection() {
     let items = [outline((96.0, 96.0), (120.0, 112.0)), smd(1, (100.0, 104.0), (1.0, 1.0), "A"), smd(2, (116.0, 104.0), (1.0, 1.0), "A")].concat();
     let (engine, file) = on_disk("inputs-read-back", &items, "", "{}");
     let board = engine.design().pcb();
-    let plan = Plan::read(board, &file, &Args::parse(AUTOROUTE.args, &json!({})).unwrap(), None).unwrap();
+    let plan = Plan::read(board, &file, &Args::parse(AUTOROUTE.args, &json!({})).unwrap()).unwrap();
     let stub = Track { uuid: Kiid::random(), locked: false, net: plan.connections[0].net, start: plan.connections[0].from, end: V2::new(plan.connections[0].from.x + 2_000_000, plan.connections[0].from.y + 2_000_000), mid: None, width: 800_000, layer: F_CU, has_solder_mask: false, local_solder_mask_margin: None };
     let mut log = vec![Entry { of: vec![0], changes: vec![BoardChange::Add { item: BoardTrack::Track(stub), group: None }], narrowed: None }];
     let mut failed = BTreeMap::new();

@@ -21,7 +21,8 @@ use crate::router::router_tool::{LayerEvent, RouterTool};
 use crate::router::time_limit;
 
 use super::args::{ArgDef, ArgKind, Args};
-use super::commands::{CommandDef, zone_fill};
+use super::commands::{CommandDef, fill_zones};
+use crate::progress_reporter::ProgressReporter;
 use super::commit::Commit;
 use super::design::DocId;
 use super::job::{Job, Phase};
@@ -496,7 +497,7 @@ impl Plan {
         self.layers_for.first().map_or(&[], |layers| &layers.planes)
     }
 
-    pub(super) fn read(board: &Board, file: &std::path::Path, args: &Args, job: Option<&Job>) -> Result<Plan, CommandError> {
+    pub(super) fn read(board: &Board, file: &std::path::Path, args: &Args) -> Result<Plan, CommandError> {
         let nets = match args.opt_texts("nets") {
             Some(names) => {
                 let mut codes = BTreeSet::new();
@@ -519,16 +520,7 @@ impl Plan {
         let skipped = skipped(board, &edges, &nets, &items);
         let middle = search_layers(board);
         let planes = plane_layers(board, &middle);
-        let mut layers_for: Vec<Layers> = Vec::with_capacity(connections.len());
-        for connection in connections.iter() {
-            if job.is_some_and(|job| job.cancelled()) {
-                break;
-            }
-            layers_for.push(Layers { source: layers_of(board, connection.source), target: layers_of(board, connection.target), middle: middle.clone(), planes: planes.clone(), vias: args.bool("vias"), bias: None });
-        }
-        while layers_for.len() < connections.len() {
-            layers_for.push(Layers { source: Vec::new(), target: Vec::new(), middle: middle.clone(), planes: planes.clone(), vias: args.bool("vias"), bias: None });
-        }
+        let layers_for = connections.iter().map(|connection| Layers { source: layers_of(board, connection.source), target: layers_of(board, connection.target), middle: middle.clone(), planes: planes.clone(), vias: args.bool("vias"), bias: None }).collect();
         Ok(Plan { connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: args.bool("shove"), explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check })
     }
 }
@@ -544,7 +536,7 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let board = design.board.as_ref().ok_or_else(|| CommandError::Refused("the design has no board".to_string()))?;
     let job = commit.run_job_arc();
     job.restart(u64::try_from(args.int("max_seconds")).ok().filter(|&seconds| seconds > 0).map(std::time::Duration::from_secs));
-    let plan = Plan::read(&board.1, design.file(DocId::Board), args, Some(job.as_ref()))?;
+    let plan = Plan::read(&board.1, design.file(DocId::Board), args)?;
     let inputs = RouterInputs::of(commit.design(), commit.project(), None, None);
     let base = commit.design().pcb().clone();
     if args.bool("plan_only") {
@@ -562,7 +554,7 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let stale = !routed.changes.is_empty() && base.zones.iter().any(|zone| zone.is_filled && !zone.is_rule_area);
     keep(commit, routed)?;
     if stale {
-        return zone_fill(commit, args);
+        return fill_zones(commit, ProgressReporter::new(1));
     }
     if let Some(tool) = tool {
         commit.give_route_tool(tool);
@@ -762,10 +754,7 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
 pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, job: &Job) -> Result<(Routed, Option<RouterTool>), CommandError> {
     let _deterministic = time_limit::deterministic();
     let spec = read_spec(plan, base_board, inputs, Some(job));
-    let mut ordered = plan.clone();
-    if !job.cancelled() {
-        ordered = plan.in_order(&spec.order(&plan.connections));
-    }
+    let ordered = if job.cancelled() { plan.clone() } else { plan.in_order(&spec.order(&plan.connections)) };
     let plan = &ordered;
     let connections = &plan.connections;
     let mut limits: BTreeMap<usize, Limit> = BTreeMap::new();

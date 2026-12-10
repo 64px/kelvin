@@ -25,7 +25,7 @@ fn a_pair_that_no_ban_can_fix_is_routed_as_two_single_nets() {
     let engine = pair_board("route-soundness-pair");
     let board = engine.design().pcb();
     let args = Args::parse(AUTOROUTE.args, &json!({ "nets": ["CLK_P", "CLK_N"], "pairs": true })).unwrap();
-    let plan = Plan::read(board, engine.design().file(DocId::Board), &args, None).unwrap();
+    let plan = Plan::read(board, engine.design().file(DocId::Board), &args).unwrap();
     let inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
     let limits: BTreeMap<usize, Limit> = (0..2).map(|index| (index, Limit { no_pair: true, ..Limit::default() })).collect();
     let laid = lay(&plan, board, &inputs, None, &limits, None, None, &Job::default()).unwrap();

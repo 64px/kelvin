@@ -1,4 +1,3 @@
-use kelvin_engine::core::job::Job;
 use kelvin_engine::core::{COMMANDS, Call, Draft, DraftMark, Engine, args::schema, autoroute_digest};
 use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::board_outline::board_polygon_outlines;
@@ -202,16 +201,31 @@ fn no_preview_download(target: &str) -> Failure {
     )
 }
 
-fn watch_stop(job: Arc<Job>, done: Arc<AtomicBool>, stop: impl Fn() -> bool + Send + 'static) -> std::thread::JoinHandle<()> {
-    std::thread::spawn(move || {
-        while !done.load(Ordering::Relaxed) {
-            if stop() {
-                job.cancel();
-                break;
+fn stoppable<T>(engine: &mut Engine, stop: impl Fn() -> bool + Sync, run: impl FnOnce(&mut Engine) -> T) -> T {
+    let job = engine.run_job();
+    let done = AtomicBool::new(false);
+    let ran = std::thread::scope(|scope| {
+        let watcher = scope.spawn(|| {
+            loop {
+                if stop() {
+                    job.cancel();
+                    break;
+                }
+                if done.load(Ordering::Acquire) {
+                    break;
+                }
+                std::thread::park_timeout(std::time::Duration::from_millis(5));
             }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-    })
+        });
+        let ran = run(engine);
+        done.store(true, Ordering::Release);
+        watcher.thread().unpark();
+        ran
+    });
+    if stop() {
+        engine.set_run_job(Default::default());
+    }
+    ran
 }
 
 pub(crate) fn plan_hint(name: &str) -> String {
@@ -567,16 +581,9 @@ impl Host<'_> {
         let mark = self.state.draft.mark();
         let old = self.engine.design().board.as_ref().map(|(_, board)| board.clone());
         let (clock, interrupt) = (self.state.clock.clone(), self.state.interrupt.clone());
-        let done = Arc::new(AtomicBool::new(false));
-        let watcher = watch_stop(self.engine.run_job(), done.clone(), {
-            let (clock, interrupt) = (clock.clone(), interrupt.clone());
-            move || clock.must_interrupt() || interrupt.as_ref().is_some_and(|interrupt| interrupt.is_cancelled())
-        });
         let stop = || clock.must_interrupt() || interrupt.as_ref().is_some_and(|interrupt| interrupt.is_cancelled());
-        let ran = self.engine.extend_draft_until(&mut self.state.draft, &calls, &stop);
-        done.store(true, Ordering::Relaxed);
-        let _ = watcher.join();
-        let applied = ran.map_err(|error| {
+        let draft = &mut self.state.draft;
+        let applied = stoppable(self.engine, &stop, |engine| engine.extend_draft_until(draft, &calls, &stop)).map_err(|error| {
             let cause = error.error.to_string();
             let given = apply.calls.get(error.index).map_or(&Value::Null, |call| &call.args);
             let hint = argument_hint(&cause, given).unwrap_or_else(|| match &error.error {
@@ -728,15 +735,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_stop_seen_by_the_watcher_cancels_the_run_job() {
-        let job = Arc::new(Job::default());
-        let seen = Arc::new(AtomicBool::new(false));
-        let done = Arc::new(AtomicBool::new(false));
-        let flag = seen.clone();
-        let watcher = watch_stop(job.clone(), done, move || flag.load(Ordering::Relaxed));
-        seen.store(true, Ordering::Relaxed);
-        watcher.join().unwrap();
-        assert_eq!(job.stopped_because(), Some("stopped"));
+    fn a_plugin_stop_cancels_the_running_job_and_leaves_the_next_call_a_fresh_one() {
+        let mut engine = crate::tests_agent::engine("plugin-stop-job");
+        let running = stoppable(&mut engine, || true, |engine| engine.run_job());
+        assert_eq!(running.stopped_because(), Some("stopped"));
+        assert!(!engine.run_job().cancelled());
     }
 
     #[test]
