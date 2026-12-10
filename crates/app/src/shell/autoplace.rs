@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Duration;
 
-use kelvin_engine::core::{AutoplaceOutcome, Call};
+use kelvin_engine::core::{AutoplaceOutcome, Call, Stamp};
 use kelvin_engine::core::ar_autoplacer::{AutoplaceHooks, Placement, RefreshCallback};
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
@@ -27,6 +27,7 @@ pub struct Running {
     progress: Arc<ProgressReporter>,
     moved: Arc<Mutex<Vec<(Kiid, V2)>>>,
     result: Receiver<Result<AutoplaceOutcome, String>>,
+    of: Stamp,
 }
 
 impl Running {
@@ -38,13 +39,14 @@ impl State {
             return;
         }
         let ids: Vec<Kiid> = self.shown_selection();
-        let job = match self.engine.as_ref().map(|engine| engine.autoplace_job(selected.then_some(ids.as_slice()), false)) {
-            Some(Ok(job)) => job,
-            Some(Err(error)) => {
+        let Some(engine) = self.engine.as_ref() else { return };
+        let stamp = engine.stamp();
+        let job = match engine.autoplace_job(selected.then_some(ids.as_slice()), false) {
+            Ok(job) => job,
+            Err(error) => {
                 self.toast(TITLE, self.refusal_words(&error), false);
                 return;
             }
-            None => return,
         };
         let progress = Arc::new(ProgressReporter::new(1));
         let moved = Arc::new(Mutex::new(Vec::new()));
@@ -73,7 +75,7 @@ impl State {
                 }
             })
             .expect("the autoplace thread starts");
-        self.autoplace_run = Some(Running { progress, moved, result });
+        self.autoplace_run = Some(Running { progress, moved, result, of: stamp });
         if rune::is_headless() {
             self.wait_for_autoplace();
         }
@@ -88,7 +90,7 @@ impl State {
     pub(super) fn wait_for_autoplace(&mut self) {
         let Some(running) = self.autoplace_run.take() else { return };
         let result = running.result.recv().unwrap_or_else(|_| Err("The autoplacer stopped before it finished.".into()));
-        self.finish_autoplace(result);
+        self.finish_autoplace(result, &running.of);
     }
 
     pub(super) fn take_autoplace(&mut self, tx: &mut Tx) -> bool {
@@ -101,15 +103,19 @@ impl State {
             }
             Err(TryRecvError::Disconnected) => Err("The autoplacer stopped before it finished.".into()),
         };
+        let of = running.of.clone();
         self.autoplace_run = None;
-        self.finish_autoplace(result);
+        self.finish_autoplace(result, &of);
         true
     }
 
-    fn finish_autoplace(&mut self, result: Result<AutoplaceOutcome, String>) {
+    fn finish_autoplace(&mut self, result: Result<AutoplaceOutcome, String>, of: &Stamp) {
         match result {
             Err(message) => self.toast(TITLE, message, false),
             Ok(AutoplaceOutcome::Cancelled) => self.toast(TITLE, "Autoplacing was canceled. Nothing moved.", false),
+            Ok(AutoplaceOutcome::Placed(_)) if self.engine.as_ref().is_none_or(|engine| engine.stamp() != *of) => {
+                self.toast("Not placed", "The board changed while the autoplacer ran, so nothing moved. Run it again.", false);
+            }
             Ok(AutoplaceOutcome::Placed(placements)) => {
                 let list: Vec<_> = placements.iter().map(|placement| json!({ "id": placement.footprint.to_string(), "at": [placement.position.x, placement.position.y] })).collect();
                 if let Err(error) = self.engine_apply(Call { command: "board.place_footprints".into(), args: json!({ "placements": list }) }) {
@@ -162,13 +168,14 @@ pub(super) fn progress_scene(s: &mut State) {
     progress.set_current_progress(0.4);
     let (_keep, result) = channel();
     std::mem::forget(_keep);
+    let Some(stamp) = s.engine.as_ref().map(|engine| engine.stamp()) else { return };
     let moved = Arc::new(Mutex::new(Vec::new()));
     if let Some(engine) = s.engine.as_ref() {
         let footprints = &engine.design().pcb().footprints;
         let shifted: Vec<(Kiid, V2)> = footprints.iter().step_by(3).take(10).map(|footprint| (footprint.uuid, footprint.pos + V2::new(6_000_000, 4_000_000))).collect();
         *moved.lock().expect("the list is not poisoned") = shifted;
     }
-    s.autoplace_run = Some(Running { progress, moved, result });
+    s.autoplace_run = Some(Running { progress, moved, result, of: stamp });
 }
 
 pub(super) fn overlay(s: &State) -> Vec<El> {
@@ -186,4 +193,42 @@ pub(super) fn overlay(s: &State) -> Vec<El> {
         shape = shape.stroke_with(outline, true, 1.5, LineCap::Butt, s.theme.c.accent);
     }
     vec![canvas(shape).key("autoplace-moved").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))]
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::channel;
+
+    use super::super::plot_board_tests::board_copy;
+    use super::{AutoplaceOutcome, Call, Placement, ProgressReporter, Running, V2, json};
+
+    #[test]
+    fn a_stale_autoplace_result_is_refused_and_the_moved_footprint_stays() {
+        let (directory, mut s) = board_copy("autoplace-stale");
+        let (target, before) = {
+            let footprint = &s.engine.as_ref().unwrap().design().pcb().footprints[0];
+            (footprint.uuid, footprint.pos)
+        };
+        let stamp = s.engine.as_ref().unwrap().stamp();
+        let (send, result) = channel();
+        let progress = std::sync::Arc::new(ProgressReporter::new(1));
+        let moved = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        s.autoplace_run = Some(Running { progress, moved, result, of: stamp });
+        s.engine
+            .as_mut()
+            .unwrap()
+            .apply_batch(&[Call { command: "item.move".into(), args: json!({ "ids": [target.to_string()], "dx": 1_270_000 }) }])
+            .unwrap();
+        let moved_to = before + V2::new(1_270_000, 0);
+        send.send(Ok(AutoplaceOutcome::Placed(vec![Placement { footprint: target, position: before + V2::new(10_000_000, 0) }]))).unwrap();
+        s.wait_for_autoplace();
+        let after = s.engine.as_ref().unwrap().design().pcb().footprints.iter().find(|footprint| footprint.uuid == target).unwrap().pos;
+        assert_eq!(after, moved_to, "the footprint stays where the user put it");
+        assert!(
+            s.ui.toasts.iter().any(|toast| toast.title == "Not placed" && toast.detail.contains("board changed")),
+            "the toast refuses the stale result: {:?}",
+            s.ui.toasts.iter().map(|toast| (toast.title.clone(), toast.detail.clone())).collect::<Vec<_>>()
+        );
+        let _ = std::fs::remove_dir_all(&directory);
+    }
 }
