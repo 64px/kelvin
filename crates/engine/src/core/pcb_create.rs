@@ -175,7 +175,7 @@ fn place_footprint(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
         }
     }
     let reference = footprint.reference().to_owned();
-    if reference != "REF**" && let Some(existing) = design.pcb().footprints.iter().find(|existing| existing.reference() == reference) {
+    if reference.ends_with(|last: char| last.is_ascii_digit()) && let Some(existing) = design.pcb().footprints.iter().find(|existing| existing.reference() == reference) {
         let (x, y) = (crate::ax::mm(i64::from(existing.pos.x)), crate::ax::mm(i64::from(existing.pos.y)));
         return Err(CommandError::argument("reference", format!("{reference} is already on the board at ({x}, {y}) mm; item.move moves it, or give another reference")));
     }
