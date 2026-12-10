@@ -57,6 +57,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 
 | Date | v02 head | check | cheap gates |
 | --- | --- | --- | --- |
+| 2026-12-10 00:48 (MacBook, target-orch) | c60e8acd9 | FAILED: kelvin-app tests, select_hold_tests.rs:194 E0502 and :211 E0308 (T1b lane, merged early); fixed on v02 27b76bf23, app tests compile | comments 0, dead-pub 0, dup-fn 0, swallow 0, theme-check 0, kicad-cli-check 0; file-size 5 (shell/mod.rs 3721/3716, tools/draw.rs 1577/1524, keymap.rs, to T-C; core/pcb_tests.rs 2326/2318, plugins/tests.rs 1087/1037, to A-2); test-bar 1 (cli replay.rs prints, to A-2); network-check not run (needs `cargo te` first) |
 
 ## Packages (165)
 
