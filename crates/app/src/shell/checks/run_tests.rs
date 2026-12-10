@@ -229,3 +229,36 @@ fn a_regex_that_does_not_compile_keeps_the_tree_and_names_the_error() {
     crate::shell::net_navigator::refresh(&mut s);
     assert!(s.net_navigator.as_ref().unwrap().error.is_none(), "a filter that compiles clears the error");
 }
+
+#[test]
+fn stale_after_an_edit_and_never_after_a_run_of_the_same_revision() {
+    use kelvin_engine::core::Call;
+    let mut s = opened();
+    assert!(s.checks.never_ran());
+    s.run(Action::RunDrc);
+    s.engine.as_mut().unwrap().apply_batch(&[Call { command: "zone.unfill".into(), args: json!({}) }]).unwrap();
+    finish(&mut s);
+    let revision = s.engine.as_ref().unwrap().revision();
+    assert!(!s.checks.never_ran());
+    assert!(s.checks.stale(revision), "an edit during the run leaves the result out of date");
+    s.run(Action::RunDrc);
+    finish(&mut s);
+    let revision = s.engine.as_ref().unwrap().revision();
+    assert!(!s.checks.stale(revision), "a run of the current revision is fresh");
+}
+
+#[test]
+fn no_notice_when_the_run_is_fresh_and_clean() {
+    use kelvin_engine::core::Call;
+    let mut s = opened();
+    s.run(Action::RunDrc);
+    finish(&mut s);
+    s.checks.drc = Some(super::Finished { markers: kelvin_engine::pcb::drc::marker_list::DrcMarkers::empty(), seconds: 0.0, cancelled: false });
+    let revision = s.engine.as_ref().unwrap().revision();
+    assert!(!s.checks.stale(revision));
+    assert!(super::super::super::job_run::drc_notice(&s.checks, revision).is_none(), "a fresh run without errors says nothing");
+    s.engine.as_mut().unwrap().apply_batch(&[Call { command: "zone.unfill".into(), args: json!({}) }]).unwrap();
+    let revision = s.engine.as_ref().unwrap().revision();
+    let notice = super::super::super::job_run::drc_notice(&s.checks, revision).expect("a stale run is named");
+    assert!(notice.run_drc);
+}

@@ -42,23 +42,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("assembly", plugins::scenes::assembly),
     ("assembly-search", plugins::scenes::assembly_search),
     ("assembly-nothing", plugins::scenes::assembly_nothing),
-    ("plugin-panel-preview-dark", |s| {
-        plugins::scenes::panel_preview(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("plugin-fab-written-dark", |s| {
-        plugins::scenes::fab_written(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("assembly-dark", |s| { plugins::scenes::assembly(s); s.show_appearance_of_app(crate::theme::Appearance::Cold); }),
-    ("plugin-proposal-dark", |s| {
-        plugins::scenes::proposal(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("plugin-form-dark", |s| {
-        plugins::scenes::form(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
+    ("plugin-panel-preview-dark", stage::panel_preview_dark),
+    ("plugin-fab-written-dark", stage::fab_written_dark),
+    ("assembly-dark", stage::assembly_dark),
+    ("plugin-proposal-dark", stage::proposal_dark),
+    ("plugin-form-dark", stage::form_dark),
     ("background-jobs", background_jobs::scene),
     ("zone-fill-jobs", background_jobs::fill_scene),
     ("pf-ux-notices", background_jobs::notices_scene),
@@ -992,6 +980,7 @@ Produce PCB")),
     ("checks-drc", |s| checks::scene(s, "drc")),
     ("checks-problem", |s| checks::scene(s, "problem")),
     ("checks-drc-selected", |s| checks::scene(s, "drc-selected")),
+    ("checks-stale", |s| checks::scene(s, "stale")),
     ("palette-recent", palette::scenes::recent),
     ("palette-engine", palette::scenes::engine),
     ("palette-disabled", palette::scenes::disabled),

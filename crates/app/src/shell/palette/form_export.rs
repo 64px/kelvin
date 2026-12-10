@@ -10,6 +10,8 @@ use rune::{El, Key, TextEdit, col, edit_access, row, text, text_input};
 use serde_json::{Map, Value};
 
 use super::super::State;
+use super::super::job_run;
+use super::super::keymap::Action;
 use super::form::{Export, ExportSpec, Field, Form, Input, JobSpec, Outcome, Pick, Runner, Running, Task, Then, Written};
 use crate::theme::{Colors, radius, text as ty};
 
@@ -149,6 +151,10 @@ impl Form {
         }
         Value::Object(args)
     }
+}
+
+fn format_label(form: &Form) -> Option<String> {
+    form.values().get("format").and_then(Value::as_str).map(str::to_owned)
 }
 
 fn listing(job: &JobSpec, engine: &Engine, form: &Form) -> String {
@@ -300,7 +306,7 @@ fn run_form(s: &mut State, guarded: bool) {
             Runner::Worker(prepare) => match prepare(engine, &args, &first) {
                 Err(message) => Err(message),
                 Ok(task) if threaded(s) => {
-                    let id = beside(s, job.title, first, !job.report.is_empty(), claimed, task, None);
+                    let id = beside(s, job.title, first, !job.report.is_empty(), claimed, task, job_run::wants_notice(job.name, args["format"].as_str()), None);
                     attach(s, id);
                     return;
                 }
@@ -330,7 +336,7 @@ fn run_form(s: &mut State, guarded: bool) {
             let (title, target) = (form.title, paths[0].clone());
             let task = query_task(engine, spec, args, paths);
             if threaded(s) {
-                let id = beside(s, title, target, false, claimed, task, None);
+                let id = beside(s, title, target, false, claimed, task, false, None);
                 attach(s, id);
                 return;
             }
@@ -387,7 +393,7 @@ fn query_task(engine: &Engine, spec: &'static ExportSpec, args: Value, paths: Ve
     })
 }
 
-pub(crate) fn beside(s: &mut State, title: &'static str, target: PathBuf, has_report: bool, files: Vec<PathBuf>, task: Task, then: Option<Then>) -> u64 {
+pub(crate) fn beside(s: &mut State, title: &'static str, target: PathBuf, has_report: bool, files: Vec<PathBuf>, task: Task, drc_notice: bool, then: Option<Then>) -> u64 {
     let (send, done) = channel();
     let waker = s.waker.clone();
     std::thread::Builder::new()
@@ -400,7 +406,7 @@ pub(crate) fn beside(s: &mut State, title: &'static str, target: PathBuf, has_re
             }
         })
         .expect("the output thread starts");
-    track(s, title, target, has_report, files, done, then)
+    track(s, title, target, has_report, files, done, drc_notice, then)
 }
 
 pub(crate) fn off_the_frame<T: Send + 'static>(s: &mut State, title: &'static str, file: PathBuf, work: impl FnOnce() -> T + Send + 'static, then: impl FnOnce(&mut State, T) + 'static) -> Result<(), String> {
@@ -422,7 +428,7 @@ pub(crate) fn off_the_frame<T: Send + 'static>(s: &mut State, title: &'static st
         Ok(done) => then(s, done),
         Err(_) => s.toast(title, ended.err().unwrap_or_else(|| "The job stopped.".to_owned()), false),
     });
-    beside(s, title, file, false, claimed, task, Some(taken));
+    beside(s, title, file, false, claimed, task, false, Some(taken));
     Ok(())
 }
 
@@ -430,12 +436,12 @@ fn threaded(s: &State) -> bool {
     s.waker.is_some() && !rune::is_headless()
 }
 
-fn track(s: &mut State, title: &'static str, target: PathBuf, has_report: bool, files: Vec<PathBuf>, done: Receiver<Result<Written, String>>, then: Option<Then>) -> u64 {
+fn track(s: &mut State, title: &'static str, target: PathBuf, has_report: bool, files: Vec<PathBuf>, done: Receiver<Result<Written, String>>, drc_notice: bool, then: Option<Then>) -> u64 {
     s.palette.exports_started += 1;
     let id = s.palette.exports_started;
     let job = s.background_jobs.create(title);
     job.report(&format!("{title}: {}", target.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()));
-    s.palette.exports.push(Running { id, title, target, has_report, done, files, then, job });
+    s.palette.exports.push(Running { id, title, target, has_report, drc_notice, done, files, then, job });
     id
 }
 
@@ -457,7 +463,8 @@ pub fn follow(s: &mut State, done: Receiver<Result<Written, String>>) {
     let job = export.spec.job;
     let title = job.map_or(form.title, |job| job.title);
     let target = PathBuf::from(export.path.text.trim());
-    let id = track(s, title, target, job.is_some_and(|job| !job.report.is_empty()), Vec::new(), done, None);
+    let drc_notice = job.is_some_and(|job| job_run::wants_notice(job.name, format_label(form).as_deref()));
+    let id = track(s, title, target, job.is_some_and(|job| !job.report.is_empty()), Vec::new(), done, drc_notice, None);
     attach(s, id);
 }
 
@@ -492,15 +499,28 @@ fn settle(s: &mut State, running: Running, result: Result<Written, String>) {
             export.running = None;
             conclude(s, written, None);
         }
-        None => {
-            let said = match written {
-                Ok((wrote, notes)) if notes.is_empty() => wrote,
-                Ok((wrote, notes)) if running.has_report => format!("{wrote} It reported {} messages.", notes.len()),
-                Ok((wrote, notes)) => format!("{wrote} {}", notes.join(" ")),
-                Err(message) => plain(&message),
-            };
-            s.toast(running.title, said, false);
-        }
+        None => match written {
+            Ok((wrote, notes)) => {
+                let mut said = if notes.is_empty() {
+                    wrote
+                } else if running.has_report {
+                    format!("{wrote} It reported {} messages.", notes.len())
+                } else {
+                    format!("{wrote} {}", notes.join(" "))
+                };
+                let notice = running.drc_notice.then(|| job_run::notice_for(s)).flatten();
+                let run_drc = notice.as_ref().is_some_and(|notice| notice.run_drc);
+                if let Some(notice) = notice {
+                    said = format!("{said} {}", notice.sentence);
+                }
+                if run_drc {
+                    s.toast_with_action(running.title, said, ("Run DRC", Action::RunDrc));
+                } else {
+                    s.toast(running.title, said, false);
+                }
+            }
+            Err(message) => s.toast(running.title, plain(&message), false),
+        },
     }
 }
 
@@ -518,11 +538,25 @@ fn conclude(s: &mut State, written: Result<(String, Vec<String>), String>, opens
     match written {
         Ok((wrote, notes)) => {
             let report = spec.job.is_some_and(|job| !job.report.is_empty());
+            let notice = spec.job.filter(|job| job_run::wants_notice(job.name, format_label(form).as_deref())).and_then(|_| {
+                let revision = s.engine.as_ref()?.revision();
+                job_run::drc_notice(&s.checks, revision)
+            });
+            let run_drc = notice.as_ref().is_some_and(|notice| notice.run_drc);
+            let wrote = match &notice {
+                Some(notice) => format!("{wrote} {}", notice.sentence),
+                None => wrote,
+            };
             let mut kept = if report && !notes.is_empty() { s.palette.form.take() } else { None };
             s.palette.form = None;
             s.ui.palette_open = false;
             if kept.is_none() {
-                s.toast(title, if report || notes.is_empty() { wrote.clone() } else { format!("{wrote} {}", notes.join(" ")) }, false);
+                let detail = if report || notes.is_empty() { wrote.clone() } else { format!("{wrote} {}", notes.join(" ")) };
+                if run_drc {
+                    s.toast_with_action(title, detail, ("Run DRC", Action::RunDrc));
+                } else {
+                    s.toast(title, detail, false);
+                }
             }
             let report = move |s: &mut State| {
                 if let Some(mut form) = kept.take() {
