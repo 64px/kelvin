@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use kelvin_engine::core::{AutoplaceOutcome, Call};
 use kelvin_engine::core::ar_autoplacer::{AutoplaceHooks, Placement, RefreshCallback};
@@ -10,8 +10,8 @@ use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::item_bbox::footprint_bbox;
 use kelvin_engine::progress_reporter::ProgressReporter;
-use rune::{El, LineCap, Shape, Tx, canvas, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Progress};
+use rune::{El, LineCap, Shape, Tx, canvas, text};
+use rune_kit::{Button, ButtonVariant, ControlSize};
 use serde_json::json;
 
 use super::chrome::surface;
@@ -27,6 +27,8 @@ pub struct Running {
     progress: Arc<ProgressReporter>,
     moved: Arc<Mutex<Vec<(Kiid, V2)>>>,
     result: Receiver<Result<AutoplaceOutcome, String>>,
+    total: u64,
+    started: Instant,
 }
 
 impl Running {
@@ -46,6 +48,7 @@ impl State {
             }
             None => return,
         };
+        let total = if selected { ids.len() } else { self.engine.as_ref().map_or(0, |engine| engine.design().pcb().footprints.len()) } as u64;
         let progress = Arc::new(ProgressReporter::new(1));
         let moved = Arc::new(Mutex::new(Vec::new()));
         let waker = self.waker.clone();
@@ -73,7 +76,7 @@ impl State {
                 }
             })
             .expect("the autoplace thread starts");
-        self.autoplace_run = Some(Running { progress, moved, result });
+        self.autoplace_run = Some(Running { progress, moved, result, total, started: Instant::now() });
         if rune::is_headless() {
             self.wait_for_autoplace();
         }
@@ -133,7 +136,6 @@ pub(super) fn panel(s: &State) -> Option<El> {
     let c = &s.theme.c;
     let k = kit(c);
     let message = running.progress.message();
-    let message = if message.is_empty() { "Starting\u{2026}".to_owned() } else { message };
     let canceling = running.progress.is_cancelled();
     let cancel = Button::new(if canceling { "Canceling\u{2026}" } else { "Cancel" })
         .variant(ButtonVariant::Ghost)
@@ -142,6 +144,9 @@ pub(super) fn panel(s: &State) -> Option<El> {
         .on_press(|s: &mut State| s.run(Action::CancelAutoplace))
         .build(&k)
         .key("autoplace-cancel");
+    let placed = running.moved.lock().expect("the list of moved footprints is not poisoned").len() as u64;
+    let count = (running.total > 0).then(|| (placed.min(running.total), running.total));
+    let fraction = count.and_then(|(done, total)| (total > 0).then_some(done as f32 / total as f32)).or_else(|| running.progress.fraction().map(|at| at as f32));
     Some(
         surface(c)
             .key("autoplace-progress")
@@ -150,9 +155,8 @@ pub(super) fn panel(s: &State) -> Option<El> {
             .pt(12.0)
             .pb(12.0)
             .gap(6.0)
-            .child(text("Autoplacing footprints").font(ty::LABEL_STRONG).color(c.ink))
-            .child(text(message).font(ty::LABEL).color(c.ink_muted).wrap())
-            .child(row().gap(10.0).items_center().child(Progress::new(running.progress.fraction().map(|f| f as f32)).build(&k).label("Autoplace progress").grow(1.0)).child(cancel)),
+            .child(super::progress::progress_row(c, "Autoplacing footprints", count, fraction, Some(running.started.elapsed()), Some(cancel)))
+            .children((!message.is_empty()).then(|| text(message).font(ty::LABEL).color(c.ink_muted).wrap())),
     )
 }
 
@@ -163,12 +167,14 @@ pub(super) fn progress_scene(s: &mut State) {
     let (_keep, result) = channel();
     std::mem::forget(_keep);
     let moved = Arc::new(Mutex::new(Vec::new()));
+    let mut total = 0;
     if let Some(engine) = s.engine.as_ref() {
         let footprints = &engine.design().pcb().footprints;
+        total = footprints.len() as u64;
         let shifted: Vec<(Kiid, V2)> = footprints.iter().step_by(3).take(10).map(|footprint| (footprint.uuid, footprint.pos + V2::new(6_000_000, 4_000_000))).collect();
         *moved.lock().expect("the list is not poisoned") = shifted;
     }
-    s.autoplace_run = Some(Running { progress, moved, result });
+    s.autoplace_run = Some(Running { progress, moved, result, total, started: Instant::now() });
 }
 
 pub(super) fn overlay(s: &State) -> Vec<El> {

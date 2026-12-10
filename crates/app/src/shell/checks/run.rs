@@ -182,7 +182,8 @@ pub struct Running {
     pub checker: Checker,
     pub progress: Arc<ProgressReporter>,
     result: Receiver<Result<Outcome, String>>,
-    started: f64,
+    pub(super) started: f64,
+    pub phases: u64,
     pub busy: bool,
 }
 
@@ -428,11 +429,11 @@ impl State {
         }
     }
 
-    fn start_check(&mut self, checker: Checker, progress: Arc<ProgressReporter>, result: Receiver<Result<Outcome, String>>) {
+    fn start_check(&mut self, checker: Checker, progress: Arc<ProgressReporter>, result: Receiver<Result<Outcome, String>>, phases: u64) {
         self.ui.checks_open = true;
         self.checks.shown = checker;
         self.checks.problem = None;
-        self.checks.running = Some(Running { checker, progress, result, started: self.ui.now, busy: false });
+        self.checks.running = Some(Running { checker, progress, result, started: self.ui.now, phases, busy: false });
         self.ui.selected_violation = None;
         self.checks.comment = None;
         self.set_view(match checker {
@@ -462,7 +463,7 @@ impl State {
             let seconds = started.elapsed().as_secs_f64();
             Ok(Outcome::Electrical(Finished { markers, seconds, cancelled: reporter.is_cancelled() }, shown))
         });
-        self.start_check(Checker::Electrical, progress, result);
+        self.start_check(Checker::Electrical, progress, result, 0);
     }
 
     pub(in crate::shell) fn run_drc(&mut self) {
@@ -486,7 +487,8 @@ impl State {
                 options.test_footprints = false;
             }
         }
-        let progress = Arc::new(ProgressReporter::new(phase_count() + if refill { REFILL_PHASES } else { 0 }));
+        let phases = phase_count() + if refill { REFILL_PHASES } else { 0 };
+        let progress = Arc::new(ProgressReporter::new(phases));
         let reporter = progress.clone();
         let result = spawn("kelvin-drc", self.waker.clone(), move || {
             let started = Instant::now();
@@ -498,7 +500,7 @@ impl State {
             let seconds = started.elapsed().as_secs_f64();
             Ok(Outcome::Design(Finished { markers, seconds, cancelled: reporter.is_cancelled() }, filled, of))
         });
-        self.start_check(Checker::Design, progress, result);
+        self.start_check(Checker::Design, progress, result, phases.max(0) as u64);
     }
 
     pub(in crate::shell) fn list_injected_markers(&mut self, injected: Vec<kelvin_engine::pcb::marker::PcbMarker>) {
