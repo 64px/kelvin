@@ -603,3 +603,21 @@ fn the_update_toast_counts_unlinked_footprints_apart_from_changes() {
     }
     assert_eq!(sync::pending(&s), 0, "{:?}", s.sync.changes);
 }
+
+#[test]
+fn the_project_menu_lists_every_open_project() {
+    let (mut s, first, _) = two_projects("menu");
+    let projects = |s: &State| {
+        crate::shell::project_menu::rows(s)
+            .into_iter()
+            .filter_map(|row| match row {
+                crate::shell::palette::menu::Row::Project(project) => Some((project.title, project.active)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(projects(&s), [("pic_programmer".to_owned(), false), ("ecc83-pp".to_owned(), true)]);
+    assert!(show(&mut s, 0));
+    assert_eq!(tab_of(&s, &first), Some(0));
+    assert_eq!(projects(&s), [("pic_programmer".to_owned(), true), ("ecc83-pp".to_owned(), false)]);
+}

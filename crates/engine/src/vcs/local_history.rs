@@ -65,8 +65,12 @@ impl Drop for HistoryLock {
     }
 }
 
+pub fn is_project_file(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| ext == "kicad_pro") && !path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("._"))
+}
+
 pub(super) fn is_project_directory(path: &Path) -> bool {
-    std::fs::read_dir(path).is_ok_and(|entries| entries.flatten().any(|entry| entry.path().extension().is_some_and(|ext| ext == "kicad_pro") && entry.path().is_file()))
+    std::fs::read_dir(path).is_ok_and(|entries| entries.flatten().any(|entry| entry.path().is_file() && is_project_file(&entry.path())))
 }
 
 fn is_restore_protected_entry(name: &str) -> bool {
@@ -74,6 +78,9 @@ fn is_restore_protected_entry(name: &str) -> bool {
 }
 
 fn is_kicad_project_file(name: &str) -> bool {
+    if name.starts_with("._") {
+        return false;
+    }
     if name == "sym-lib-table" || name == "fp-lib-table" {
         return true;
     }

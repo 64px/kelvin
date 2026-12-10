@@ -7,7 +7,7 @@ use crate::theme::{motion, radius, size, space, stroke};
 pub const DIVIDER: f32 = 9.0;
 const NARROWEST: f32 = 0.18;
 const NUDGE: f32 = 0.05;
-const SYNC_TOP: f32 = super::super::board_strip::BOTTOM + 8.0;
+const SYNC_TOP: f32 = super::super::frame::BELOW_STRIP - super::super::frame::BAR_H;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Split {

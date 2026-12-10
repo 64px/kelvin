@@ -35,6 +35,12 @@ pub(super) fn cancel_variant(s: &mut State) {
         Some(Active::ZoomArea) => zoom_area::cancel(s),
         Some(Active::PointEdit(_)) => point_edit::cancel(s),
         Some(Active::Probe) => probe::cancel(s),
+        Some(Active::Delete) => {
+            s.tools.active = None;
+            if s.tools.select.clarify.take().is_some() {
+                s.emphasize();
+            }
+        }
         Some(_) => s.tools.active = None,
         None => {}
     }

@@ -8,4 +8,4 @@ Tests added: zoom_in_of_the_view_menu_zooms_in_every_editor (pins CMD-0370/0371,
 Scenes rendered and judged: none in lane (EXECUTION section 4: the batch renders the View menus and the 3D toolbar Refresh button and the lead judges them)
 Deviations from the package: viewer3d `stale` field made pub(crate) (one word) so the Proof test can observe the flag board_changed sets; the package said "use the same flag" without noting it is private to the viewer3d module
 Unsure about: the zoom test compares points_per_nm against zoom_step_factor computed before the run; if the fly_to destination lags a frame in a headless state the batch will see it first. The table context-menu assertion goes through menu::rows on the table_cells_scene fixture, same shape as kicad_action_tests.
-Lead's verdict:
+Lead's verdict: accepted with lead fixes: the zoom test now lands each camera move before the next step; the zoom keys moved to shell/zoom_keys.rs (file-size). Tests seen failing in the batch; View menus of board and Gerber and the 3D Refresh button rendered and judged.

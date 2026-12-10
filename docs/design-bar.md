@@ -70,7 +70,7 @@ For each slice that touches `crates/app` or a render scene, the agent does these
 1. **Skills.** Load `design-engineering` first, then `product-design` for the interaction decision, and `emil-design-eng` for motion and detail.
 2. **The user's task, before the code.** Write in a few lines in the progress file of the scope: who does this task, how often, and what the shortest path is. KiCad's dialog layout is the list of functions. It is not the model of the interface.
 3. **The build.** Meet all of sections 1 to 4. Design every state that the user can reach (empty, loading, error, disabled, selected, edited, long text, many rows). Make the flow complete with the keyboard.
-4. **The look.** Write `--snap` PNG files for each state that the slice touches, open them, list the faults against this file, and correct them.
+4. **The look.** Write `--snap` PNG files for each state that the slice touches, open them, list the faults against this file, and correct them. Grade each snapshot with `docs/screen-grades.md`; the gate is `cargo xtask scenes`.
 5. **The audit.** Run `design-slop` in audit mode on the snapshots before the report. The report lists the snapshot files and the faults that were corrected.
 
 At the merge the orchestrator judges the snapshots of each interface slice against this file. It sends a slice back when the slice is a copy of KiCad's dialog with no thought about the user's task, or when it shows a hard fail of section 3.

@@ -40,3 +40,15 @@ fn a_new_footprint_library_and_a_dropped_pretty_folder_join_the_project_table_an
     let _ = fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn dropping_an_unsupported_file_raises_a_toast() {
+    let mut s = State::blank();
+    s.dropped_file(Path::new("datasheet.pdf"));
+    assert_eq!(s.ui.toasts.len(), 1);
+    assert_eq!(s.ui.toasts[0].title, "Kelvin cannot use this file here.");
+    assert_eq!(s.ui.toasts[0].detail, "datasheet.pdf is not a file that this view can import. Open a project with Open Project.");
+    s.dropped_file(Path::new("README"));
+    assert_eq!(s.ui.toasts.len(), 1, "the same toast replaces the first");
+    assert_eq!(s.ui.toasts[0].detail, "README is not a file that this view can import. Open a project with Open Project.");
+}
+
