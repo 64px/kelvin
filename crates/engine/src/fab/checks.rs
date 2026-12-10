@@ -641,7 +641,7 @@ mod tests {
         let items = [first_via.as_str(), second_via.as_str(), footprint.as_str()];
         let (_, mut board) = super::super::house_rules::tests::board("drill-count", None, &items);
         board.footprints[0].pads[3].padstack.drill.size = V2::new(1_600_000, 800_000);
-        let excellon = "M48\nINCH,LZ\nT1F00S00C0.032\n%\nG05\nT1\nX100Y100\nX200Y100\nX300Y100\nX400Y100\nX500Y100\nG85X600Y100\nM30\n";
+        let excellon = "M48\nINCH,LZ\nT1F00S00C0.032\n%\nG05\nT1\nX100Y100\nX200Y100\nX300Y100\nX400Y100\nX450Y100\nX500Y100G85X600Y100G05\nM30\n";
         let produced = super::super::preflight::read(&[("board.drl".to_owned(), excellon.as_bytes().to_vec())]);
         assert_eq!(super::super::preflight::drill_hits(&produced), 6);
         let checks = produced_checks(&board, &produced);
