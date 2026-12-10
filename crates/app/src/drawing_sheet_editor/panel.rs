@@ -8,7 +8,7 @@ use rune::{Color, Cursor, El, Icon, ScrollSpec, TextEdit, col, edit_access, el, 
 use serde_json::{Value, json};
 
 use crate::shell::chrome::{caps, face, group_label, icon_button, pill, surface};
-use crate::shell::{Action, State, hud, icons};
+use crate::shell::{Action, State, icons};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
 pub const WIDTH: f32 = 320.0;
@@ -491,21 +491,9 @@ pub fn view(s: &State, room: f32) -> Option<El> {
     Some(surface(c).key("ds-panel").w(WIDTH).clip_rounded(radius::PANEL).motion(motion::MODERATE).child(face(col(), "ds-panel-face").child(tabs(s, c)).child(list)))
 }
 
-pub fn identity(s: &State) -> El {
-    let c = &s.theme.c;
+pub fn title(s: &State) -> String {
     let ed = s.ds.as_ref().expect("the editor is open");
-    let name = ed.path.file_name().map_or_else(|| "Drawing sheet".to_owned(), |n| n.to_string_lossy().into_owned());
-    pill(c)
-        .key("identity")
-        .px(12.0)
-        .gap(10.0)
-        .child(icon(&icons::MARK, 16.0).color(c.ink))
-        .child(text(name).font(ty::LABEL_STRONG).color(c.ink))
-        .children(s.doc.dirty.then(|| el().size(6.0, 6.0).radius(radius::FULL).fill(c.ink_muted).help("Unsaved changes").help_keys(s.keymap.caps(Action::Save))))
-}
-
-pub fn search_trigger(s: &State) -> El {
-    hud::search_trigger(s)
+    ed.path.file_name().map_or_else(|| "Drawing sheet".to_owned(), |n| n.to_string_lossy().into_owned())
 }
 
 pub fn status(s: &State) -> El {

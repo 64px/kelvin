@@ -7,6 +7,8 @@ mod pcb_route_auto_job;
 pub use pcb_route_auto_job::{AutorouteInput, Autorouted};
 mod stamp;
 pub use stamp::Stamp;
+mod disk_stamps;
+use disk_stamps::{ChangedOnDisk, DiskStamps};
 #[cfg(test)]
 mod stamp_tests;
 mod circuit;
@@ -95,6 +97,7 @@ pub mod ar_autoplacer;
 mod ar_matrix;
 mod pcb_autoplace;
 pub use pcb_autoplace::{AutoplaceJob, AutoplaceOutcome};
+pub use pcb_route_couple::share_of;
 #[cfg(test)]
 mod pcb_autoplace_tests;
 #[cfg(test)]
@@ -500,7 +503,7 @@ pub use pcb_text::{GraphicsDefault, graphics_defaults};
 pub use project::{PROJECT_OPS, ProjectOpDef, project_op};
 pub use queries::{QUERIES, QueryDef, find_query};
 pub use route_steps::{ROUTE_STEPS, RouteLoan, RouteStep, StepDef, find_route_step};
-pub use vcs::{VCS_COMMANDS, VCS_QUERIES, VcsCommandDef, VcsProject, find_vcs_command, vcs_call, vcs_command};
+pub use vcs::{REWRITES, VCS_COMMANDS, VCS_QUERIES, VcsCommandDef, VcsProject, find_vcs_command, vcs_call, vcs_command};
 
 use commit::{Finished, Picker, diff, put_data_in_previous_state};
 
@@ -659,8 +662,17 @@ pub struct SaveError {
     pub error: std::io::Error,
 }
 
+impl SaveError {
+    pub fn changed_on_disk(&self) -> Option<&[PathBuf]> {
+        self.error.get_ref().and_then(|inner| inner.downcast_ref::<ChangedOnDisk>()).map(|changed| changed.0.as_slice())
+    }
+}
+
 impl fmt::Display for SaveError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.changed_on_disk().is_some() {
+            return self.error.fmt(f);
+        }
         write!(f, "{}: {}", self.path.display(), self.error)
     }
 }
@@ -712,6 +724,7 @@ pub struct Engine {
     app_requests: Vec<AppRequest>,
     first_save: crate::project::first_save::FirstSave,
     pub(crate) ax_cache: crate::ax::Cache,
+    disk: DiskStamps,
     identity: Arc<()>,
 }
 
@@ -775,6 +788,7 @@ impl Engine {
             app_requests: Vec::new(),
             first_save: Default::default(),
             ax_cache: Default::default(),
+            disk: Default::default(),
             fill_memo_owner: None,
         }
     }

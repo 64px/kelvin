@@ -44,6 +44,13 @@ pub fn run(args: &[String]) -> i32 {
         eprintln!("{USAGE}");
         return ERR_ARGS;
     };
+    let _claim = match crate::claim::take(&file) {
+        Ok(claim) => claim,
+        Err(error) => {
+            eprintln!("{error}");
+            return ERR_INVALID_INPUT_FILE;
+        }
+    };
     let mut engine = match Engine::open(&file) {
         Ok(engine) => engine,
         Err(error) => {

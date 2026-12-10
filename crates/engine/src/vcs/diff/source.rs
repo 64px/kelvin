@@ -5,7 +5,7 @@ use crate::import::common::wx_log::WxLog;
 use crate::import::kicad_legacy::board::load_board;
 use crate::pcb::board::Board;
 use crate::sch::eeschema_helpers::{load_schematic, LoadedSchematic};
-use crate::vcs::Repo;
+use crate::vcs::{Repo, is_project_file};
 
 use super::{diff_boards, diff_schematics, Diff, DiffError};
 
@@ -157,7 +157,7 @@ fn design_file(kind: DocKind, path: PathBuf) -> Result<PathBuf, DiffError> {
         let mut projects: Vec<PathBuf> = std::fs::read_dir(&path)
             .map_err(|error| DiffError::Io { path: path.clone(), error })?
             .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-            .filter(|file| file.extension().is_some_and(|extension| extension == "kicad_pro"))
+            .filter(|file| is_project_file(file))
             .collect();
         projects.sort();
         return match &projects[..] {

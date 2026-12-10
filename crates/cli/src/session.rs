@@ -4,10 +4,11 @@ use std::path::{Path, PathBuf};
 
 use kelvin_ax::attach::{DEFAULT_PORT, MAX_LINE_BYTES, TOKEN_VAR, token_file, tool_name};
 use kelvin_ax::ax::{self, SCRIPTED, Syntax, TOOLS, Views};
+use kelvin_ax::claim::{self, Claim};
 use kelvin_ax::codemode;
 use kelvin_ax::do_tool;
 use kelvin_engine::ax::Doc;
-use kelvin_engine::core::{COMMANDS, Call, Engine, PROJECT_OPS, QUERIES, ROUTE_STEPS, VCS_COMMANDS, VCS_QUERIES, args, project_op, vcs_command as run_vcs_command};
+use kelvin_engine::core::{COMMANDS, Call, Engine, PROJECT_OPS, QUERIES, REWRITES, ROUTE_STEPS, VCS_COMMANDS, VCS_QUERIES, args, project_op, vcs_command as run_vcs_command};
 use serde_json::{Value, json};
 
 use crate::plugin_tools;
@@ -20,6 +21,7 @@ pub struct Session {
     docs: Vec<Doc>,
     pub(crate) plugins: kelvin_ax::codemode::Plugins,
     pub(crate) opened: Option<PathBuf>,
+    claim: Option<Claim>,
     pub(crate) syntax: Syntax,
 }
 
@@ -31,7 +33,7 @@ pub const EXTENSIONS: &[Extension] = &[Extension { tools: plugin_tools::tools }]
 
 impl Session {
     pub(crate) fn new(engine: Option<Engine>) -> Session {
-        Session { engine, views: Views::default(), docs: kelvin_ax::codemode::docs(), plugins: Default::default(), opened: None, syntax: Syntax::Mcp }
+        Session { engine, views: Views::default(), docs: kelvin_ax::codemode::docs(), plugins: Default::default(), opened: None, claim: None, syntax: Syntax::Mcp }
     }
 
     pub(crate) fn for_project(engine: Option<Engine>, project: Option<&str>) -> Session {
@@ -45,11 +47,38 @@ impl Session {
         self.views = Views::default();
         self.plugins = Default::default();
     }
+
+    fn open_claimed(&mut self, path: Option<PathBuf>, open: impl FnOnce() -> Result<(Engine, ax::Reply), String>) -> Result<ax::Reply, String> {
+        let claim = path.as_deref().map(claim::take).transpose()?;
+        let (engine, reply) = open()?;
+        self.adopt(engine, path);
+        self.claim = claim;
+        Ok(reply)
+    }
+
+    pub(crate) fn has_unsaved(&self) -> bool {
+        self.engine.as_ref().is_some_and(|engine| !engine.modified().is_empty() || engine.project_modified() || engine.drc_rules_modified())
+    }
+
+    fn reload(&mut self) -> Result<(), String> {
+        let Some(path) = self.opened.clone() else { return Ok(()) };
+        let engine = Engine::open(&path).map_err(|error| {
+            self.engine = None;
+            format!("the files were rewritten and cannot be read again: {error}")
+        })?;
+        self.adopt(engine, Some(path));
+        Ok(())
+    }
 }
 
 pub fn serve(project: Option<&str>, full_tools: bool) -> i32 {
-    let engine = match project.map(|project| Engine::open(Path::new(project))).transpose() {
-        Ok(engine) => engine,
+    let path = project.map(|project| ax::design_file(Path::new(project)).unwrap_or_else(|| project.into()));
+    let opened = path.as_deref().map(claim::take).transpose().and_then(|claim| {
+        let engine = path.as_deref().map(Engine::open).transpose().map_err(|error| error.to_string())?;
+        Ok((claim, engine))
+    });
+    let (claim, engine) = match opened {
+        Ok(opened) => opened,
         Err(error) => {
             eprintln!("{error}");
             return 1;
@@ -59,6 +88,7 @@ pub fn serve(project: Option<&str>, full_tools: bool) -> i32 {
         engine.ax().prepare_check();
     }
     let mut session = Session::for_project(engine, project);
+    session.claim = claim;
     let tools = if full_tools { tools() } else if legacy_surface() { agent_tools() } else { crate::surface::tools() };
     let stdin = std::io::stdin();
     let instructions = if bare_instructions() { String::new() } else if full_tools || legacy_surface() { codemode::INSTRUCTIONS.to_owned() } else { do_tool::instructions(false) };
@@ -92,9 +122,8 @@ pub(crate) fn agent_call(session: &mut Session, tool: &str, args: Value) -> Resu
 
 pub(crate) fn agent_open(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
     let path = args["path"].as_str().map(PathBuf::from).map(|path| ax::design_file(&path).unwrap_or(path));
-    let (engine, reply) = ax::open(args, session.syntax)?;
-    session.adopt(engine, path);
-    Ok(output_of(reply))
+    let syntax = session.syntax;
+    session.open_claimed(path, || ax::open(args, syntax)).map(output_of)
 }
 
 fn output_of(reply: ax::Reply) -> ToolOutput {
@@ -123,6 +152,7 @@ impl mcp::Recover for Session {
     fn recover(&mut self) {
         self.engine = None;
         self.opened = None;
+        self.claim = None;
         self.views = Views::default();
         self.plugins = Default::default();
     }
@@ -299,7 +329,13 @@ pub fn tools() -> Vec<Tool<Session>> {
     tools.push(tool("render", render::DESCRIPTION, render::schema(), render));
     tools.extend(EXTENSIONS.iter().flat_map(|extension| (extension.tools)()));
     tools.extend(QUERIES.iter().chain(VCS_QUERIES).map(|def| tool(&tool_name(def.name), def.description, args::schema(def.args), query)));
-    tools.extend(VCS_COMMANDS.iter().map(|def| tool(&tool_name(def.name), def.description, args::schema(def.args), vcs_command)));
+    tools.extend(VCS_COMMANDS.iter().map(|def| {
+        let mut schema = args::schema(def.args);
+        if REWRITES.contains(&def.name) {
+            schema["properties"]["discard"] = json!({ "type": "boolean", "description": "Lose the unsaved changes of the open design." });
+        }
+        tool(&tool_name(def.name), def.description, schema, vcs_command)
+    }));
     tools.extend(COMMANDS.iter().map(|def| tool(&tool_name(def.name), def.description, args::schema(def.args), command)));
     tools.extend(PROJECT_OPS.iter().map(|def| tool(&tool_name(def.name), def.description, args::schema(def.args), project)));
     tools.extend(ROUTE_STEPS.iter().map(|def| tool(&tool_name(def.name), def.description, args::schema(def.args), route_step)));
@@ -316,9 +352,11 @@ fn output<T: serde::Serialize>(value: T) -> Result<ToolOutput, String> {
 
 fn open(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
     let path = args["path"].as_str().ok_or("argument `path`: expected a string")?;
+    let claim = claim::take(Path::new(path))?;
     let engine = Engine::open(Path::new(path)).map_err(|error| error.to_string())?;
     let summary = engine.query("summary", &json!({})).map_err(|error| error.to_string())?;
     session.adopt(engine, Some(PathBuf::from(path)));
+    session.claim = Some(claim);
     output(summary)
 }
 
@@ -373,9 +411,20 @@ fn command(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput,
     output(engine(session)?.apply_batch(&[call]).map_err(|error| error.error.to_string())?)
 }
 
-fn vcs_command(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
+fn vcs_command(session: &mut Session, tool: &str, mut args: Value) -> Result<ToolOutput, String> {
     let def = VCS_COMMANDS.iter().find(|def| tool_name(def.name) == tool).expect("Git command tools come from VCS_COMMANDS");
-    output(run_vcs_command(session.engine.as_ref(), def.name, &args).map_err(|error| error.to_string())?)
+    let rewrites = REWRITES.contains(&def.name);
+    let discard = rewrites && args.as_object_mut().and_then(|given| given.remove("discard")) == Some(Value::Bool(true));
+    if rewrites && !discard && session.has_unsaved() {
+        return Err(format!("{} rewrites the files and the open design has unsaved changes. Save them first, or pass discard: true to lose them", def.name));
+    }
+    let mut reply = run_vcs_command(session.engine.as_ref(), def.name, &args).map_err(|error| error.to_string())?;
+    let rewritten = reply.get("success").is_none_or(|success| success == true) || session.engine.as_ref().is_some_and(|engine| !engine.disk_changes().is_empty());
+    if rewrites && rewritten {
+        session.reload()?;
+        reply["reloaded"] = json!(true);
+    }
+    output(reply)
 }
 
 fn project(_: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
@@ -430,6 +479,35 @@ mod tests {
         let open = super::tools().into_iter().find(|tool| tool.name == "open").unwrap();
         (open.call)(&mut session, "open", json!({ "path": board })).unwrap();
         assert_eq!(session.opened, Some(board));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_history_restore_in_a_full_tools_session_is_not_undone_by_the_next_save() {
+        let dir = crate::replay::scratch("cli-restore");
+        let board = dir.join("t.kicad_pcb");
+        std::fs::write(&board, "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)))").unwrap();
+        std::fs::write(dir.join("t.kicad_pro"), "{}").unwrap();
+        let mut session = super::Session::new(None);
+        let tools = super::tools();
+        let mut call = |name: &str, args: Value| (tools.iter().find(|tool| tool.name == name).unwrap_or_else(|| panic!("no tool {name}")).call)(&mut session, name, args).map(|out| out.text);
+        let title = |title: &str| json!({ "title": title });
+        call("open", json!({ "path": dir.join("t.kicad_pro") })).unwrap();
+        call("board_set_page_settings", title("kept")).unwrap();
+        call("save", json!({})).unwrap();
+        let snapshot: Value = serde_json::from_str(&call("vcs_history_snapshot", title("kept")).unwrap()).unwrap();
+        call("board_set_page_settings", title("dropped")).unwrap();
+        call("save", json!({})).unwrap();
+        call("board_set_page_settings", title("unsaved")).unwrap();
+        let restore = json!({ "hash": snapshot["head"] });
+        let refused = call("vcs_history_restore", restore.clone()).unwrap_err();
+        assert!(refused.contains("unsaved changes") && refused.contains("discard: true"), "{refused}");
+        let restored = call("vcs_history_restore", json!({ "hash": snapshot["head"], "discard": true })).unwrap();
+        assert!(restored.contains("reloaded"), "{restored}");
+        call("board_set_page_settings", json!({ "comment1": "after the restore" })).unwrap();
+        call("save", json!({})).expect("the next save is not refused");
+        let text = std::fs::read_to_string(&board).unwrap();
+        assert!(text.contains("(title \"kept\")") && !text.contains("dropped") && text.contains("after the restore"), "{text}");
         std::fs::remove_dir_all(dir).unwrap();
     }
 

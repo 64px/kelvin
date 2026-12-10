@@ -467,7 +467,7 @@ fn header(s: &State, compare: &Compare, k: &Kit, lead: f32, width: f32) -> El {
         .children(add)
         .child(Button::new("Done").variant(ButtonVariant::Submit).help("Close the comparison (Escape)").on_press(|s: &mut State| s.compare_close()).build(k).key("compare-done"));
     row().key("compare-header")
-        .pin(Some(lead), Some(space::EDGE), Some(space::EDGE), None)
+        .pin(Some(lead), Some((crate::shell::frame::BAR_H - space::CONTROL) / 2.0), Some(space::EDGE), None)
         .gap(8.0)
         .items_center()
         .child(versions)
@@ -684,7 +684,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> Option<El> {
     let c = &s.theme.c;
     let k = kit(c);
     let size = cx.layout_size("compare").unwrap_or([1440.0, 900.0]);
-    let lead = space::EDGE.max(cx.titlebar_inset() + 8.0);
+    let lead = space::EDGE.max(crate::shell::titlebar::leading(cx) + 8.0);
     let height = size[1] - 2.0 * space::EDGE - space::CONTROL - 8.0;
     let mut root = el()
         .key("compare")
@@ -695,6 +695,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> Option<El> {
         .children(focus_frame(s, compare))
         .children(compare.loaded.is_some().then(|| pins_on_canvas(s, compare)).into_iter().flatten())
         .child(panel(s, compare, &k, height, size[0]))
+        .child(el().key("compare-drag").pin(Some(0.0), Some(0.0), Some(0.0), None).h(crate::shell::frame::BAR_H).window_drag())
         .child(header(s, compare, &k, lead, size[0]))
         .children(pin_card(s, compare, &k, size))
         .children(draft_card(s, compare, &k, size));

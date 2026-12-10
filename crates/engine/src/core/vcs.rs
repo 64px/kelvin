@@ -163,6 +163,8 @@ pub static VCS_QUERIES: &[QueryDef] = &[
     },
 ];
 
+pub const REWRITES: &[&str] = &["vcs.switch", "vcs.pull", "vcs.revert", "vcs.reset_to_upstream", "vcs.rebase", "vcs.history_restore"];
+
 pub static VCS_COMMANDS: &[VcsCommandDef] = &[
     VcsCommandDef {
         name: "vcs.init",

@@ -11,6 +11,7 @@ use crate::pcb::layer::{PcbLayerId, F_CU, UNDEFINED_LAYER};
 use crate::pcb::padstack::{PostMachiningMode, UnconnectedLayerMode as PcbUnconnectedLayerMode};
 use crate::pcb::track::{BoardTrack, Track, Via as PcbVia, ViaType as PcbViaType};
 use crate::router::pns_item::{BoardItemKind, BoardItemRef, ItemRef, ARC_T, MK_LOCKED, SEGMENT_T, SOLID_T, VIA_T};
+use crate::router::pns_node::RuleResolver;
 use crate::router::pns_via::{PadDrillPostMachiningMode, UnconnectedLayerMode, Via, ViaType};
 
 use super::{net_code, KicadIface};
@@ -104,9 +105,6 @@ impl KicadIface<'_> {
         if changes.is_empty() {
             return true;
         }
-        if self.rules.engine().rules.iter().any(|rule| !rule.is_implicit()) {
-            return false;
-        }
         let netless = |change: &BoardChange| matches!(change, BoardChange::Add { item, .. } | BoardChange::Modify(item) if item.net() == 0);
         if changes.iter().any(netless) {
             return false;
@@ -145,11 +143,14 @@ impl KicadIface<'_> {
                 BoardChange::MoveFootprint { .. } => return false,
             }
         }
-        if self.rules.has_connectivity() {
+        if self.rules.has_connectivity() || self.rules.has_explicit_rules() {
             self.rules.follow(changes, |uuid| match self.board_id(uuid) {
                 Some(BoardId::Track(index)) => Some(index),
                 _ => None,
             });
+        }
+        if changes.iter().any(|change| matches!(change, BoardChange::Modify(_) | BoardChange::Remove(_))) {
+            self.resolver.clear_caches();
         }
         true
     }

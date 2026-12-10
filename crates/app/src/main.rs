@@ -148,6 +148,7 @@ fn main() {
     };
     let app = rune::App::new(spec).modifier_keys().guard_close(shell::leaving::holds, shell::leaving::asked).on_close(shell::leaving::left).on_quit(shell::leaving::left);
     shell::leaving::connect(&app.handle());
+    let app = if cfg!(target_os = "macos") { app.titlebar(shell::titlebar::mac_titlebar()) } else { app };
     #[cfg(windows)]
     let app = {
         let handle = app.handle();
