@@ -7,7 +7,7 @@ use kelvin_engine::geom::V2;
 use super::model::length;
 use super::status_flash::{Field, lit, mark, transient};
 use super::{State, View, viewer3d};
-use crate::theme::{Colors, motion, radius, space, text as ty};
+use crate::theme::{Colors, motion, radius, space, step, text as ty};
 
 const SEGMENTS: [(View, &str, &str, f32, Action); 6] = [
     (View::Board, "Board", "Show the board in the PCB Editor", 64.0, Action::ViewBoard),
@@ -62,7 +62,7 @@ pub(super) fn switch(s: &State) -> El {
     });
     el().key("view-switch")
         .w(SWITCH_W)
-        .padding(2.0)
+        .padding(step::HALF)
         .radius(radius::SEGMENTED)
         .fill(c.active)
         .children(thumb)
@@ -101,9 +101,9 @@ pub fn search_trigger(s: &State) -> El {
     }
     trigger
         .min_w(236.0)
-        .pl(7.0)
+        .pl(step::S2)
         .pr(4.0)
-        .gap(6.0)
+        .gap(step::S2)
         .fill(c.hover)
         .border(1.0, c.rule)
         .child(text("Search or run a command").font(ty::BODY).color(c.ink_muted).grow(1.0))

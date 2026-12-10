@@ -6,7 +6,7 @@ use super::keymap::Action;
 use super::model::Severity;
 use super::open::Opening;
 use super::{State, View, agent, checks, hud, icons, project_menu, workspace};
-use crate::theme::{Colors, motion, radius, size, space, text as ty};
+use crate::theme::{Colors, motion, radius, size, space, step, text as ty};
 
 const ITEM_Y: f32 = (BAR_H - space::ROW_H) / 2.0;
 const GAP: f32 = 8.0;
@@ -119,7 +119,7 @@ fn home_button(c: &Colors) -> El {
 }
 
 fn mark(severity: Severity, count: usize, c: &Colors) -> El {
-    row().gap(5.0).items_center().child(checks::severity_mark(severity, c)).child(text(count.to_string()).font(ty::FIGURE).color(c.ink_muted))
+    row().gap(step::S1H).items_center().child(checks::severity_mark(severity, c)).child(text(count.to_string()).font(ty::FIGURE).color(c.ink_muted))
 }
 
 fn checks_button(s: &State) -> El {
@@ -137,7 +137,7 @@ fn checks_button(s: &State) -> El {
         .key("checks")
         .h(space::ROW_H)
         .pl(8.0)
-        .pr(10.0)
+        .pr(step::S2H)
         .gap(GAP)
         .items_center()
         .radius(radius::CHIP)
