@@ -353,6 +353,4 @@ fn kelvin_help_lists_every_command_the_binary_dispatches() {
         assert!(help.contains(name), "the help does not list {name}:\n{help}");
     }
     assert!(help.find("Kelvin commands:").unwrap() < help.find("Subcommands:").unwrap(), "{help}");
-    let pcb_help = tree().find("pcb").expect("a pcb group").help(&format!("{PROGRAM_NAME} pcb"));
-    assert!(pcb_help.contains("Kelvin pcb commands:"), "{pcb_help}");
 }

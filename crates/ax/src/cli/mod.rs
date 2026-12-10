@@ -203,10 +203,9 @@ pub fn tree() -> Command {
     let (drc, import, pcb_upgrade) = pcb::pcb_commands();
     let mut export = pcb::export_commands();
     export.extend(export3d::export_3d_commands());
-    let pcb_kelvin: Vec<&str> = KELVIN_COMMANDS.iter().filter_map(|(name, _)| name.strip_prefix("pcb ")).collect();
     let pcb = Command::group(
         "pcb",
-        &format!("PCB\nKelvin pcb commands: {}.", pcb_kelvin.join(", ")),
+        "PCB",
         vec![
             drc,
             Command::group("export", "Export utilities (Gerbers, drill, position files, etc)", export),
@@ -224,7 +223,7 @@ pub fn tree() -> Command {
     let jobset = Command::group("jobset", "Jobset", misc::jobset_commands());
     Command {
         name: PROGRAM_NAME,
-        description: format!("{}\n\nKiCad commands:", kelvin_commands_text()),
+        description: kelvin_commands_text(),
         arguments: vec![
             Arg::flag(&["-v", "--version"], "prints version information and exits"),
             Arg::flag(&["-h", "--help"], HELP_DESCRIPTION),

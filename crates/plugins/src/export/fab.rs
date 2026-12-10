@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use kelvin_engine::core::Engine;
+use kelvin_engine::core::{DocId, Engine};
 use kelvin_engine::core::checks::DrcInput;
 use kelvin_engine::fab::bundle::{Options, build};
 use kelvin_engine::fab::checks::{Level, outline as board_outline};
@@ -26,6 +26,7 @@ use crate::error::Failure;
 use crate::outputs::{self, Outputs, Reach};
 use crate::picture::{self, Band, Image};
 use crate::reads::{self, Check};
+use crate::testing::{Scratch, copy_design};
 
 const OP: &str = "kelvin.export.fab";
 const BUNDLE_ENDS: [&str; 7] = ["-gerbers.zip", "-bom.csv", "-cpl.csv", "-preflight.png", "-report.json", "-top.png", "-bottom.png"];
@@ -342,12 +343,20 @@ fn capped_files(rows: Vec<Value>) -> (Vec<Value>, Option<usize>) {
     }
 }
 
-fn is_ready(preflight: &[Value]) -> bool {
+fn no_row_failed(preflight: &[Value]) -> bool {
     preflight.iter().all(|one| one["status"] != "FAIL")
 }
 
-fn next_step(ready: bool) -> Value {
-    if ready { json!([]) } else { json!(["render {violation: 1}"]) }
+fn next_step(preflight: &[Value]) -> Value {
+    let found = |check: &str| preflight.iter().any(|one| one["check"] == check && one["status"] == "FAIL" && !one["detail"].as_str().unwrap_or_default().starts_with("not checked"));
+    let mut next = Vec::new();
+    if found("drc") || found("parity") {
+        next.push("render {violation: 1}");
+    }
+    if found("erc") {
+        next.push("render {violation: 1, view: \"schematic\"}");
+    }
+    json!(next)
 }
 
 fn shrink(reply: &mut Value) {
@@ -390,7 +399,23 @@ fn copy_staged(engine: &Engine, written: &mut Outputs, out: &Path, from: &Path, 
     put_file(engine, written, out, name, &bytes, paths)
 }
 
-fn plain_exports(args: &FabArgs, board_path: &Path, origin: &Path, staging: &Path) -> Result<(), Failure> {
+fn schematic_on_disk(engine: &Engine, origin: &Path) -> Result<(Option<Scratch>, PathBuf), Failure> {
+    let schematic = origin.with_extension("kicad_sch");
+    let unsaved: Vec<DocId> = engine.modified().iter().copied().filter(|doc| matches!(doc, DocId::Screen(_))).collect();
+    if unsaved.is_empty() || !schematic.is_file() {
+        return Ok((None, schematic));
+    }
+    let (scratch, copy) = copy_design(&schematic)?;
+    let design = engine.design();
+    for doc in unsaved {
+        let file = design.file(doc);
+        let inside = file.strip_prefix(&design.dir).map_err(|_| Failure::new("the fab export failed", OP, format!("{} has unsaved changes and is outside the project folder", file.display()), "save the schematic first"))?;
+        outputs::write(OP, &scratch.path().join(inside), design.render(doc).as_bytes())?;
+    }
+    Ok((Some(scratch), copy))
+}
+
+fn plain_exports(args: &FabArgs, board_path: &Path, origin: &Path, schematic: &Path, staging: &Path) -> Result<(), Failure> {
     let board = kelvin_engine::fab::bundle::load(board_path).map_err(|error| Failure::new("the fab export failed", OP, error.to_string(), ""))?;
     let layers = plain_layers(&board, &args.layers)?;
     for sub in ["gerbers", "drill", "pos", "bom"] {
@@ -445,7 +470,6 @@ fn plain_exports(args: &FabArgs, board_path: &Path, origin: &Path, staging: &Pat
     pos.use_drill_place_file_origin = false;
     pos.negate_bottom_x = false;
     outcome_error(kelvin_engine::pcb::export::jobs::run(&Job::ExportPcbPos(pos)), "position")?;
-    let schematic = origin.with_extension("kicad_sch");
     let bom_path = staging.join("bom").join("bom.csv");
     if schematic.is_file() {
         let mut bom = ExportSchBom::default();
@@ -472,11 +496,12 @@ fn plain_exports(args: &FabArgs, board_path: &Path, origin: &Path, staging: &Pat
 fn plain_package(engine: &Engine, written: &mut Outputs, args: &FabArgs, out: &Path) -> Result<Vec<PathBuf>, Failure> {
     let (_staged, board_path) = outputs::board_on_disk(engine, OP)?;
     let origin = outputs::board_path(engine, OP)?;
+    let (_sheets, schematic) = schematic_on_disk(engine, &origin)?;
     std::fs::create_dir_all(out).map_err(|error| Failure::new("the fab export failed", OP, format!("{}: {error}", out.display()), ""))?;
     let staging = out.join(".fab-staging");
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging).map_err(|error| Failure::new("the fab export failed", OP, format!("{}: {error}", staging.display()), ""))?;
-    let result = plain_exports(args, &board_path, &origin, &staging).and_then(|()| {
+    let result = plain_exports(args, &board_path, &origin, &schematic, &staging).and_then(|()| {
         let mut paths = Vec::new();
         for sub in ["gerbers", "drill"] {
             for name in sorted_names(&staging.join(sub))? {
@@ -522,14 +547,14 @@ pub(crate) fn fab(engine: &Engine, reach: &Reach, written: &mut Outputs, args: F
         let paths = plain_package(engine, written, &args, &out)?;
         let (files, more) = capped_files(file_rows(&out, &paths));
         let preflight = core_preflight(engine, args.refill, args.drc);
-        let ready = is_ready(&preflight);
+        let (ready, next) = (no_row_failed(&preflight), next_step(&preflight));
         let mut reply = json!({
             "house": "kicad",
             "folder": folder,
             "files": files,
             "ready": ready,
             "preflight": preflight,
-            "next": next_step(ready),
+            "next": next,
         });
         if let Some(more) = more {
             reply["files_more"] = json!(more);
@@ -582,7 +607,7 @@ pub(crate) fn fab(engine: &Engine, reach: &Reach, written: &mut Outputs, args: F
             preflight.push(row(&check.title, check.level.word(), check.detail.clone()));
         }
     }
-    let ready = is_ready(&preflight);
+    let (ready, next) = (no_row_failed(&preflight), next_step(&preflight));
     let (files, more) = capped_files(file_rows(&out, &bundle_paths));
     let mut reply = json!({
         "house": house.name(),
@@ -596,7 +621,7 @@ pub(crate) fn fab(engine: &Engine, reach: &Reach, written: &mut Outputs, args: F
         "problems": problems,
         "ready": ready,
         "preflight": preflight,
-        "next": next_step(ready),
+        "next": next,
     });
     if let Some(more) = more {
         reply["files_more"] = json!(more);
@@ -664,6 +689,7 @@ mod tests {
         assert_eq!(drc["status"], json!("FAIL"), "{reply:#}");
         let detail = drc["detail"].as_str().unwrap_or_default();
         assert!(detail.contains("errors") && detail.contains("first:") && !detail.contains("0 unconnected"), "{detail}");
+        assert_eq!(reply["next"], json!(["render {violation: 1}"]), "{reply:#}");
         assert!(folder.join("fab").join("bom.csv").is_file(), "{reply:#}");
         assert!(folder.join("fab").join("cpl.csv").is_file(), "{reply:#}");
     }
@@ -676,6 +702,17 @@ mod tests {
         let drc = preflight_row(&reply, "drc");
         assert_eq!(drc["status"], json!("FAIL"), "{reply:#}");
         assert!(drc["detail"].as_str().unwrap_or_default().starts_with("not checked:"), "{}", drc["detail"]);
+        assert_eq!(reply["next"], json!([]), "{reply:#}");
+    }
+
+    #[test]
+    fn the_bom_of_a_fab_package_holds_the_unsaved_values_of_the_schematic() {
+        let demo = std::path::PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set (see .cargo/config.toml)")).join("kicad/demos/pic_programmer/pic_programmer.kicad_pro");
+        let (_scratch, project) = copy_design(&demo).unwrap();
+        let mut engine = Engine::open(&project).unwrap();
+        let reply = value(go(&mut engine, "kelvin.apply({command: 'item.set', args: {id: 'sch:R1', property: 'Value', value: '999k'}}); return kelvin.fab({folder: 'out', drc: false, refill: false})", Mode::Apply));
+        let bom = std::fs::read_to_string(engine.design().dir.join("out").join("bom.csv")).unwrap();
+        assert!(bom.contains("999k"), "{bom}\n{reply:#}");
     }
 
     #[test]
