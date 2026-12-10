@@ -60,7 +60,7 @@ impl PcbHandler {
         if Self::validate_item_header_document(engine, request.header.as_ref()).is_err() {
             return Err(unhandled());
         }
-        let position = unpack_vector2(request.position.as_ref());
+        let position = unpack_vector2(request.position.as_ref(), "position")?;
         let accuracy = request.tolerance;
         let hit = with_expr_board(engine, |expr, _| {
             let board = expr.board;

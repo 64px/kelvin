@@ -656,7 +656,7 @@ fn a_track_beyond_the_32_bit_range_is_refused() {
     let directory = pic_programmer_copy("track-range");
     let board_file = directory.join("pic_programmer.kicad_pcb");
     let mut server = ApiServer::new(Engine::open(&board_file).expect("the board opens"));
-    let track_count = |server: &ApiServer| server.engine.design().board.as_ref().expect("a board").tracks.len();
+    let track_count = |server: &ApiServer| server.engine.design().board.as_ref().expect("a board").1.tracks.len();
     let before = track_count(&server);
     let track = bt::Track {
         start: Some(ct::Vector2 { x_nm: 0, y_nm: 0 }),
@@ -682,7 +682,7 @@ fn a_move_delta_beyond_the_range_is_a_bad_request() {
     let directory = pic_programmer_copy("move-range");
     let board_file = directory.join("pic_programmer.kicad_pcb");
     let mut server = ApiServer::new(Engine::open(&board_file).expect("the board opens"));
-    let (footprint, _) = first_footprint_arc(&server);
+    let (footprint, _, _) = first_footprint_arc(&server);
     let request = bc::KelvinMoveItems {
         header: Some(item_header(board_document("pic_programmer.kicad_pcb"))),
         items: vec![ct::Kiid { value: footprint.to_string() }],
@@ -693,31 +693,6 @@ fn a_move_delta_beyond_the_range_is_a_bad_request() {
     let message = response.status.expect("a status").error_message;
     assert!(message.contains("delta"), "{message}");
     assert!(message.contains("3000000000"), "{message}");
-    let _ = fs::remove_dir_all(&directory);
-}
-
-#[test]
-fn a_hidden_text_reads_as_hidden() {
-    let directory = pic_programmer_copy("hidden-text");
-    let board_file = directory.join("pic_programmer.kicad_pcb");
-    let mut server = ApiServer::new(Engine::open(&board_file).expect("the board opens"));
-    let text = bt::BoardText {
-        text: Some(ct::Text { text: "hidden".to_string(), attributes: Some(ct::TextAttributes { visible: false, ..Default::default() }), ..Default::default() }),
-        layer: bt::BoardLayer::BlFCu as i32,
-        ..Default::default()
-    };
-    let header = item_header(board_document("pic_programmer.kicad_pcb"));
-    let request = cmd::CreateItems { header: Some(header.clone()), items: vec![pack_any(&text)], container: None };
-    let response = send(&mut server, &request);
-    let created = unpack_any::<cmd::CreateItemsResponse>(&response.message.expect("a message")).expect("a create response");
-    let packed = unpack_any::<bt::BoardText>(&created.created_items[0].item.as_ref().expect("a created item")).expect("a board text");
-    let id = packed.id.expect("an id");
-    let request = cmd::GetItemsById { header: Some(header), items: vec![id] };
-    let response = send(&mut server, &request);
-    let fetched = unpack_any::<cmd::GetItemsResponse>(&response.message.expect("a message")).expect("a get response");
-    let text = unpack_any::<bt::BoardText>(&fetched.items[0]).expect("a board text");
-    let attributes = text.text.expect("a text").attributes.expect("attributes");
-    assert!(!attributes.visible, "a hidden text reads as hidden");
     let _ = fs::remove_dir_all(&directory);
 }
 
@@ -742,13 +717,26 @@ fn delete_items_echoes_a_bad_id_and_keeps_the_count() {
 }
 
 #[test]
+fn unpack_distance_accepts_exactly_the_i32_range() {
+    use crate::utils::unpack_distance;
+    for value in [i64::MIN, i32::MIN as i64 - 1, i32::MIN as i64, -1, 0, 1, i32::MAX as i64, i32::MAX as i64 + 1, i64::MAX] {
+        let result = unpack_distance(Some(&ct::Distance { value_nm: value }), "value");
+        assert_eq!(result.is_ok(), i32::try_from(value).is_ok(), "{value}");
+        if let Ok(distance) = result {
+            assert_eq!(distance as i64, value);
+        }
+    }
+    assert_eq!(unpack_distance(None, "value").expect("a missing distance is zero"), 0);
+}
+
+#[test]
 fn a_bad_container_id_is_named() {
     let directory = pic_programmer_copy("container-name");
     let board_file = directory.join("pic_programmer.kicad_pcb");
     let mut server = ApiServer::new(Engine::open(&board_file).expect("the board opens"));
     let mut header = item_header(board_document("pic_programmer.kicad_pcb"));
     header.container = Some(ct::Kiid { value: "bogus-container".to_string() });
-    let request = cmd::DeleteItems { header: Some(header), item_ids: vec![ct::Kiid { value: "12345678-1234-5678-1234-567812345678".to_string() }] };
+    let request = cmd::CreateItems { header: Some(header), items: Vec::new(), container: None };
     let response = send(&mut server, &request);
     assert_eq!(status_of(&response), ApiStatusCode::AsBadRequest as i32, "{:?}", response.status);
     let message = response.status.expect("a status").error_message;

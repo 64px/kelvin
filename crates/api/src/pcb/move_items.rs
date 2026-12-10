@@ -45,13 +45,13 @@ pub(super) fn stage_replacement(pending: &mut PendingCommit, board: &Board, item
 
 impl PcbHandler {
     pub(super) fn handle_move_items(&mut self, engine: &mut Engine, connection: u64, client: &str, request: &bc::KelvinMoveItems) -> Result<bc::KelvinMoveItemsResponse, ApiResponseStatus> {
-        let change = Change::Move(unpack_vector2(request.delta.as_ref()));
+        let change = Change::Move(unpack_vector2(request.delta.as_ref(), "delta")?);
         self.change_items(engine, connection, client, request.header.as_ref(), &request.items, &change)
     }
 
     pub(super) fn handle_rotate_items(&mut self, engine: &mut Engine, connection: u64, client: &str, request: &bc::KelvinRotateItems) -> Result<bc::KelvinMoveItemsResponse, ApiResponseStatus> {
         let degrees = unpack_angle(request.angle.as_ref()).0;
-        let change = if request.set_orientation { Change::SetOrientation { degrees } } else { Change::Rotate { center: unpack_vector2(request.center.as_ref()), degrees } };
+        let change = if request.set_orientation { Change::SetOrientation { degrees } } else { Change::Rotate { center: unpack_vector2(request.center.as_ref(), "center")?, degrees } };
         self.change_items(engine, connection, client, request.header.as_ref(), &request.items, &change)
     }
 

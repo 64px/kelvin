@@ -27,7 +27,7 @@ pub use zone::{pack_zone, unpack_zone};
 use crate::enums::{layer_from_proto, layer_to_proto};
 use crate::kiapi::board::types as bt;
 use crate::kiapi::common::types as ct;
-use crate::utils::{pack_distance, pack_kiid, unpack_distance};
+use crate::utils::{OutOfRange, pack_distance, pack_kiid, unpack_distance};
 
 pub struct BoardCtx<'a> {
     pub board: &'a Board,
@@ -128,16 +128,17 @@ pub fn pack_teardrop(params: &Teardrop) -> bt::PadTeardropSettings {
     }
 }
 
-pub fn unpack_teardrop(params: &mut Teardrop, proto: &bt::PadTeardropSettings) {
+pub fn unpack_teardrop(params: &mut Teardrop, proto: &bt::PadTeardropSettings) -> Result<(), OutOfRange> {
     params.enabled = proto.mode() == bt::PadTeardropMode::PtmEnabled;
     params.curved_edges = proto.curved_edges;
     params.allow_two_tracks = proto.allow_multiple_track_segments;
     params.on_pads_in_zones = !proto.prefer_zone_connection;
-    params.max_len = unpack_distance(proto.max_length.as_ref());
-    params.max_width = unpack_distance(proto.max_width.as_ref());
+    params.max_len = unpack_distance(proto.max_length.as_ref(), "max_length")?;
+    params.max_width = unpack_distance(proto.max_width.as_ref(), "max_width")?;
     params.best_length_ratio = proto.best_length_ratio;
     params.best_width_ratio = proto.best_width_ratio;
     params.filter_ratio = proto.max_track_width_ratio;
+    Ok(())
 }
 
 pub fn pack_zone_layer_overrides(overrides: &ZoneLayerOverrides) -> Vec<bt::ZoneLayerOverrideEntry> {
