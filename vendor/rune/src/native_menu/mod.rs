@@ -49,11 +49,6 @@ impl<S> Clone for MenuItem<S> {
     fn clone(&self) -> Self { Self { description: self.description.clone(), action: self.action.clone() } }
 }
 impl<S> MenuItem<S> {
-    pub fn new(title: impl Into<String>, action: fn(&mut S, &mut Tx)) -> Self {
-        let title = title.into();
-        Self { description: Description { id: title.clone(), title, location: Location::App, after: None,
-            equivalent: None, keys_first: false, enabled: true, checked: false, separator: false }, action: Arc::new(action) }
-    }
     /// The item's title, as given.
     pub fn title(&self) -> &str { &self.description.title }
     /// Whether the item is enabled.
@@ -77,9 +72,6 @@ impl<S> MenuItem<S> {
         item
     }
     pub fn id(mut self, id: impl Into<String>) -> Self { self.description.id = id.into(); self }
-    /// Replace the item's action with one that captures state, where a plain `fn` cannot know
-    /// which item of a generated set fired.
-    pub fn with_action(mut self, action: impl Fn(&mut S, &mut Tx) + Send + Sync + 'static) -> Self { self.action = Arc::new(action); self }
     /// Place this item in a named top-level menu. Existing native menus are reused. A menu
     /// Rune makes is titled with the app's `Label::Menu(name)`, so the name stays the same in
     /// every language (`rune::set_labels`).
@@ -106,6 +98,16 @@ impl<S> MenuItem<S> {
     pub fn keys_first(mut self) -> Self { self.description.keys_first = true; self }
     pub fn enabled(mut self, enabled: bool) -> Self { self.description.enabled = enabled; self }
     pub fn checked(mut self, checked: bool) -> Self { self.description.checked = checked; self }
+}
+impl<S: 'static> MenuItem<S> {
+    pub fn new(title: impl Into<String>, action: fn(&mut S, &mut Tx)) -> Self {
+        let title = title.into();
+        Self { description: Description { id: title.clone(), title, location: Location::App, after: None,
+            equivalent: None, keys_first: false, enabled: true, checked: false, separator: false }, action: Arc::new(action) }
+    }
+    /// Replace the item's action with one that captures state, where a plain `fn` cannot know
+    /// which item of a generated set fired.
+    pub fn with_action(mut self, action: impl Fn(&mut S, &mut Tx) + Send + Sync + 'static) -> Self { self.action = Arc::new(action); self }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
