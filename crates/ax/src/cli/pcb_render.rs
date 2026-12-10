@@ -142,12 +142,12 @@ pub fn job_export_render(job: &PcbRender, reporter: &mut Reporter) -> i32 {
     }
     let out_path = full_output_path(&base);
     if !ensure_path_exists(&out_path, true) {
-        reporter.report("Failed to create output directory\n", Severity::Error);
+        reporter.report(format!("The output folder {} could not be created.\n", out_path.parent().map_or_else(String::new, |p| p.display().to_string())), Severity::Error);
         return ERR_INVALID_OUTPUT_CONFLICT;
     }
     let picture = trace_picture_owned(job, board, &board_file, reporter);
     let Some(rgba) = picture.map(|picture| picture.top_down_rgba()) else {
-        reporter.report("Error creating 3D render image\n", Severity::Error);
+        reporter.report("The 3D picture could not be rendered.\n", Severity::Error);
         return ERR_UNKNOWN;
     };
     let bytes = match job.format {
@@ -158,7 +158,7 @@ pub fn job_export_render(job: &PcbRender, reporter: &mut Reporter) -> i32 {
         reporter.report("Successfully created 3D render image\n", Severity::Info);
         OK
     } else {
-        reporter.report("Error creating 3D render image\n", Severity::Error);
+        reporter.report("The 3D picture could not be rendered.\n", Severity::Error);
         ERR_UNKNOWN
     }
 }
@@ -235,7 +235,7 @@ pub fn trace_picture_owned(job: &PcbRender, board: Board, board_file: &BoardFile
     let (adapter, mut cache) = prepared_with_models(job, board, board_file, reporter, false)?;
     let reload_started = Instant::now();
     let mut camera = new_camera(job);
-    reporter.report("Loading 3D models...", Severity::Info);
+    reporter.report("Loading 3D models…", Severity::Info);
     let scene = raytrace_scene::reload(&adapter, &mut cache, &mut camera);
     reporter.report(format!("Reload time {:.3} s", reload_started.elapsed().as_secs_f64()), Severity::Info);
     place_camera(job, &adapter, &mut camera);
@@ -291,7 +291,7 @@ pub(crate) fn with_scene<R>(
     let reload_started = Instant::now();
     let mut camera = new_camera(job);
     let mut scene = create_scene::reload(&adapter, &mut camera);
-    reporter.report("Loading 3D models...", Severity::Info);
+    reporter.report("Loading 3D models…", Severity::Info);
     scene.models = create_scene::load_3d_models(&adapter, &mut cache);
     reporter.report(format!("Reload time {:.3} s", reload_started.elapsed().as_secs_f64()), Severity::Info);
     place_camera(job, &adapter, &mut camera);

@@ -60,7 +60,7 @@ shell/agentbar/view.rs	14
 shell/autoplace.rs	2
 shell/background_jobs.rs	2
 shell/board_strip.rs	4
-shell/checks.rs	29
+shell/checks.rs	9
 shell/chooser.rs	6
 shell/chooser_columns.rs	3
 shell/chooser_online.rs	5
@@ -87,7 +87,6 @@ shell/sheet_pin.rs	4
 shell/sheet_strip.rs	4
 shell/sheet_sync.rs	8
 shell/stage.rs	1
-shell/states_scene.rs	2
 shell/status_flash.rs	1
 shell/toasts.rs	2
 shell/tools/break_card.rs	1

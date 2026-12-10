@@ -75,7 +75,7 @@ impl Parameters {
         }
         if let (Some(diameter), Some(drill)) = (self.diameter, self.primary_drill) {
             if diameter <= drill {
-                return invalid("Via hole size must be smaller than via diameter");
+                return invalid("Via hole size must be smaller than via diameter.");
             }
         }
         let layer_ok = |layer: Option<PcbLayerId>| -> Result<(), PropError> {

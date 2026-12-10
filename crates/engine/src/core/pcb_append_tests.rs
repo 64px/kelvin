@@ -25,6 +25,6 @@ fn append_board_adds_the_items_of_the_file_with_new_ids_and_refuses_a_file_that_
     assert_ne!(appended.footprints[0].uuid.to_string(), FOOTPRINT, "the footprint has a new id");
     assert!(appended.tracks.iter().all(|track| track.uuid().to_string() != SEGMENT), "so has the track");
     let missing = engine.apply_batch(&[call("board.append_board", json!({ "file": "no-such-file.kicad_pcb" }))]);
-    assert!(format!("{missing:?}").contains("Error loading board"), "{missing:?}");
+    assert!(format!("{missing:?}").contains("could not be loaded"), "{missing:?}");
     let _ = std::fs::remove_file(file);
 }

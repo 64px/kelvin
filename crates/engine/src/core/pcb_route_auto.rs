@@ -147,7 +147,7 @@ pub(super) const AUTOROUTE: CommandDef = CommandDef {
         ArgDef::new("vias", ArgKind::Bool, "Try through vias: to change layers, and to pass under or over an obstacle.").default("true"),
         ArgDef::new("pairs", ArgKind::Bool, "Route the two nets of a differential pair (names ending in +/-, P/N or _P/_N) as a pair: coupled where it fits, each net alone with its own via at pad escapes, splits and necks, then the shorter net gets a meander until the lengths match. The output lists each pair with its coupled share, lengths, skew and vias.").default("false"),
         ArgDef::new("skew", ArgKind::Integer, "With pairs: the largest difference between the track lengths of a pair's two nets, in nanometres. Without it, the board's skew rule, else 150000."),
-        ArgDef::new("explain", ArgKind::Bool, "For each connection that failed, add the stage that gave up, the work spent, and whether the pad can be left on any layer and a via placed near either end.").default("false"),
+        ArgDef::new("explain", ArgKind::Bool, "For each connection that failed, add the step that gave up, the work spent, and whether the pad can be left on any layer and a via placed near either end.").default("false"),
         ArgDef::new("shove", ArgKind::Bool, "Retry the connections that still fail in shove mode. Shove mode may move, merge or replace tracks and vias that were on the board before the call, of any net.").default("false"),
         ArgDef::new("field", ArgKind::Bool, "Search each connection over the clearance field of the board (all layers, vias anywhere) and lay the found path with the router.").default("true"),
         ArgDef::new("via_cost", ArgKind::Integer, "The track length in nanometres that one via is worth to the field search: a longer way on one layer is taken up to this much before a via is placed.").default("30000000"),
@@ -546,9 +546,9 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         drop(commit.take_route_tool());
         None
     };
-    let limit = u64::try_from(args.int("max_seconds")).ok().filter(|&seconds| seconds > 0);
-    let job = limit.map_or_else(Job::default, |seconds| Job::with_limit(std::time::Duration::from_secs(seconds)));
-    let (routed, tool) = route(&plan, &base, &inputs, tool, &job)?;
+    let job = commit.run_job();
+    job.restart(u64::try_from(args.int("max_seconds")).ok().filter(|&seconds| seconds > 0).map(std::time::Duration::from_secs));
+    let (routed, tool) = route(&plan, &base, &inputs, tool, job)?;
     let stale = !routed.changes.is_empty() && base.zones.iter().any(|zone| zone.is_filled && !zone.is_rule_area);
     keep(commit, routed)?;
     if stale {

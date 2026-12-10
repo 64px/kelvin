@@ -4,6 +4,7 @@ use super::*;
 
 mod agent;
 mod library;
+mod paging;
 mod saved;
 mod narrow;
 mod scoped;
@@ -994,4 +995,3 @@ fn find_lists_the_edge_cuts_shapes_of_a_board_with_their_corners() {
     let silk = engine.ax().find(&Query { kind: Some(Kind::Shape), layer: Some("F.SilkS".into()), ..Query::default() }).unwrap();
     assert_eq!(silk.matches, silk_count, "the layer filter counts the silk shapes of the board file");
 }
-

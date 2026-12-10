@@ -460,7 +460,7 @@ fn fill(args: &Args) -> FillType {
     }
 }
 
-fn placement(args: &Args, unit_count: i32, body_style_count: i32) -> Result<(i32, i32), CommandError> {
+pub(super) fn placement(args: &Args, unit_count: i32, body_style_count: i32) -> Result<(i32, i32), CommandError> {
     Ok((unit_arg(args, "unit", unit_count)?, unit_arg(args, "body_style", body_style_count)?))
 }
 

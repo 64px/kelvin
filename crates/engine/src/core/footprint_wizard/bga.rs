@@ -33,7 +33,7 @@ fn check(params: &mut Params) {
     let width = to_mm(params.num("Pads", "pitch") * params.num("Pads", "columns"));
     let length = to_mm(params.num("Pads", "pitch") * params.num("Pads", "rows"));
     params.check_param("Package", "width", Some(Num::Float(width)), None, None, Some(&format!("Package width is too small (< {}mm)", python_float(width))));
-    params.check_param("Package", "length", Some(Num::Float(length)), None, None, Some(&format!("Package length is too small (< {}mm", python_float(length))));
+    params.check_param("Package", "length", Some(Num::Float(length)), None, None, Some(&format!("Package length is too small (< {}mm)", python_float(length))));
 }
 
 fn value(params: &Params) -> String {

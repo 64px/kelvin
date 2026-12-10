@@ -32,7 +32,7 @@ fn stepper(s: &State, key: &'static str, label: String, count: i32, shown: i32, 
         .items_center()
         .child(arrow(format!("{key}-prev"), std::f32::consts::FRAC_PI_2, -1, keys[0]))
         .child(el().grow(1.0).min_w(0.0).child(text(label).font(ty::LABEL).color(c.ink).truncate()))
-        .child(text(format!("{shown} of {count}")).font(ty::FIGURE).color(c.ink_muted))
+        .child(text(format!("{shown} of {count}")).font(ty::FIGURE).color(c.ink))
         .child(arrow(format!("{key}-next"), -std::f32::consts::FRAC_PI_2, 1, keys[1]))
 }
 

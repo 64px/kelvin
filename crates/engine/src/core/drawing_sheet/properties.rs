@@ -293,7 +293,10 @@ pub fn set_item_property(item: &mut DsItem, name: &str, value: &Value) -> Result
         }
         "step_x" => item.increment.x = length(value)?,
         "step_y" => item.increment.y = length(value)?,
-        "increment_label" => item.increment_label = integer(name, value)? as i32,
+        "increment_label" => {
+            let count = integer(name, value)?;
+            item.increment_label = i32::try_from(count).map_err(|_| out_of_range(name, "the increment label step fits a 32-bit integer".to_string()))?;
+        }
         "rotation" => {
             let degrees = number(name, value)?;
             match &mut item.kind {

@@ -54,7 +54,7 @@ impl State {
                 tx.copy_rich(ClipboardContent::default().with_image(picture));
                 self.toast(TITLE, "The plot image is on the clipboard.", false);
             }
-            None => self.toast(TITLE, "Failed to copy image to clipboard", false),
+            None => self.toast(TITLE, "The image could not be copied to the clipboard.", false),
         }
     }
 

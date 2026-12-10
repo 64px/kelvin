@@ -592,6 +592,7 @@ pub enum CommandError {
     ReadOnlyProperty(String),
     PropertyNotAvailable(String),
     PropertyOutOfRange { name: String, reason: String },
+    Interrupted,
     Internal(String),
 }
 
@@ -616,21 +617,22 @@ fn bad_rows(reason: impl Into<String>) -> CommandError {
 impl fmt::Display for CommandError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            CommandError::UnknownCommand(name) => write!(f, "no command or query is named {name:?}"),
-            CommandError::Argument { name, reason } => write!(f, "argument `{name}`: {reason}"),
-            CommandError::UnknownDocument(name) => write!(f, "no document is named {name:?}; summary lists the documents"),
-            CommandError::UnknownItem(id) => write!(f, "no item has id {id}"),
+            CommandError::UnknownCommand(name) => write!(f, "There is no command or query named '{name}'."),
+            CommandError::Argument { name, reason } => write!(f, "The argument '{name}': {}.", reason.trim_end_matches('.')),
+            CommandError::UnknownDocument(name) => write!(f, "No document is named '{name}'. List the open documents with the summary query."),
+            CommandError::UnknownItem(id) => write!(f, "The item {id} is no longer in the design."),
             CommandError::InsideItem { id, parent } => {
-                write!(f, "id {id} is inside item {parent}; commands take {parent}, and item.replace changes what is inside it")
+                write!(f, "The item {id} is inside the item {parent}, so it cannot be changed on its own. Select {parent} to change what is inside it.")
             }
-            CommandError::AmbiguousItem(id) => write!(f, "more than one item has id {id}"),
-            CommandError::DuplicateItem(id) => write!(f, "id {id} is already in use"),
-            CommandError::Text(message) => write!(f, "the item text does not parse: {message}"),
+            CommandError::AmbiguousItem(id) => write!(f, "More than one item has the same id ({id}). Run Repair Board."),
+            CommandError::DuplicateItem(id) => write!(f, "The id {id} is already in use. Choose another id."),
+            CommandError::Text(message) => write!(f, "The item text is not valid: {message}. Fix the text, then try again."),
             CommandError::Refused(message) => f.write_str(message),
-            CommandError::UnknownProperty(name) => write!(f, "the item has no property named {name:?}; item.properties lists them"),
-            CommandError::ReadOnlyProperty(name) => write!(f, "property {name:?} is read-only"),
-            CommandError::PropertyNotAvailable(name) => write!(f, "property {name:?} is not available for this item now"),
-            CommandError::PropertyOutOfRange { name, reason } => write!(f, "property {name:?}: {reason}"),
+            CommandError::UnknownProperty(name) => write!(f, "This item has no property '{name}'. List its properties first."),
+            CommandError::ReadOnlyProperty(name) => write!(f, "The property '{name}' cannot be changed."),
+            CommandError::PropertyNotAvailable(name) => write!(f, "The property '{name}' does not apply to this item now."),
+            CommandError::PropertyOutOfRange { name, reason } => write!(f, "The property '{name}': {reason}"),
+            CommandError::Interrupted => f.write_str("The run was stopped, so the batch did not finish."),
             CommandError::Internal(message) => write!(f, "internal error: {message}. The design was put back as it was before the command"),
         }
     }
@@ -647,7 +649,7 @@ pub struct BatchError {
 
 impl fmt::Display for BatchError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "calls[{}] ({}): {}", self.index, self.command, self.error)
+        write!(f, "Step {} ({}) failed: {}", self.index + 1, self.command, self.error)
     }
 }
 
@@ -743,7 +745,7 @@ pub struct Engine {
     pending_marks: Vec<String>,
     checkpoints: BTreeMap<String, Checkpoint>,
     poisoned: Option<String>,
-    #[cfg(debug_assertions)]
+    #[cfg(any(test, debug_assertions))]
     panic_in_undo: bool,
     courtyard_cache: std::sync::Arc<pcb_courtyard_conflicts::CourtyardCache>,
     courtyard_facts: std::sync::Arc<std::sync::Mutex<Option<(u64, Arc<CourtyardFacts>)>>>,
@@ -755,8 +757,10 @@ pub struct Engine {
     app_requests: Vec<AppRequest>,
     first_save: crate::project::first_save::FirstSave,
     pub(crate) ax_cache: crate::ax::Cache,
+    run_job: std::sync::Arc<job::Job>,
     disk: DiskStamps,
     identity: Arc<()>,
+    interrupt: Option<Arc<crate::progress_reporter::ProgressReporter>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -814,7 +818,7 @@ impl Engine {
             pending_marks: Vec::new(),
             checkpoints: BTreeMap::new(),
             poisoned: None,
-            #[cfg(debug_assertions)]
+            #[cfg(any(test, debug_assertions))]
             panic_in_undo: false,
             courtyard_cache: Default::default(),
             courtyard_facts: Default::default(),
@@ -826,13 +830,11 @@ impl Engine {
             app_requests: Vec::new(),
             first_save: Default::default(),
             ax_cache: Default::default(),
+            run_job: std::sync::Arc::new(job::Job::default()),
             disk: Default::default(),
             fill_memo_owner: None,
+            interrupt: None,
         }
-    }
-
-    pub fn open(path: &Path) -> Result<Engine, OpenError> {
-        Engine::open_early(path, None::<fn(Early<'_>)>).map(|(engine, _)| engine)
     }
 
     pub fn open_with<T: Send>(path: &Path, early: impl FnOnce(Early<'_>) -> T + Send) -> Result<(Engine, Option<T>), OpenError> {

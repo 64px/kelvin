@@ -2,7 +2,7 @@ use kelvin_render::model3d::pbr::Preset;
 use rune::{Color, Cursor, El, el, row};
 
 use super::studio::lighting_action;
-use crate::shell::chrome::{pill, tool_button, toolbar_button};
+use crate::shell::chrome::{disabled_with, pill, tool_button, toolbar_button};
 use crate::shell::icons;
 use crate::shell::keymap::Action;
 use crate::shell::State;
@@ -74,7 +74,7 @@ fn capture(s: &State, action: Action, glyph: &'static rune::Icon, blocked: Optio
     let name = s.keymap.binding(action).name.clone();
     let button = tool_button(c, format!("viewer3d-{}", s.keymap.binding(action).id), glyph, toolbar_button(s), false).label(name.clone()).press_scale(motion::PRESS_SCALE);
     match blocked {
-        Some(reason) => button.opacity(motion::DISABLED_OPACITY).disabled(true).help(reason),
+        Some(reason) => disabled_with(button, Some(reason)),
         None => button.help(name).on_press(move |s: &mut State| s.run(action)),
     }
 }

@@ -4,7 +4,11 @@ use kelvin_engine::pcb::board_outline::board_polygon_outlines;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::clock::Limits;
+use std::sync::Arc;
+
+use kelvin_engine::progress_reporter::ProgressReporter;
+
+use crate::clock::{Clock, Limits};
 use crate::error::Failure;
 use crate::export;
 use crate::facade;
@@ -35,6 +39,8 @@ pub(crate) struct HostState {
     pub(crate) changes: usize,
     pub(crate) reach: Reach,
     pub(crate) outputs: Outputs,
+    pub(crate) clock: Arc<Clock>,
+    pub(crate) interrupt: Option<Arc<ProgressReporter>>,
     mode: Mode,
     pub(crate) by_user: bool,
     pub(crate) attached: bool,
@@ -42,7 +48,7 @@ pub(crate) struct HostState {
 }
 
 impl HostState {
-    pub(crate) fn new(engine: &mut Engine, script: &Script, mode: Mode, logs: LogSink) -> Result<HostState, Failure> {
+    pub(crate) fn new(engine: &mut Engine, script: &Script, mode: Mode, logs: LogSink, clock: Arc<Clock>) -> Result<HostState, Failure> {
         let draft = engine.begin_draft().map_err(|busy| Failure::new("the design is busy", &script.label, busy.to_string(), "run it again when the other run ends"))?;
         let clean = draft.mark();
         Ok(HostState {
@@ -60,6 +66,8 @@ impl HostState {
             changes: 0,
             reach: Reach { external: script.external, dry: mode == Mode::Preview, reads: script.reads.clone() },
             outputs: Outputs::default(),
+            clock,
+            interrupt: None,
             mode,
             by_user: false,
             attached: false,
@@ -544,7 +552,9 @@ impl Host<'_> {
         }
         let mark = self.state.draft.mark();
         let old = self.engine.design().board.as_ref().map(|(_, board)| board.clone());
-        let applied = self.engine.extend_draft(&mut self.state.draft, &calls).map_err(|error| {
+        let (clock, interrupt) = (self.state.clock.clone(), self.state.interrupt.clone());
+        let stop = || interrupt.as_ref().is_some_and(|interrupt| interrupt.is_cancelled()) || clock.must_interrupt();
+        let applied = self.engine.extend_draft_until(&mut self.state.draft, &calls, &stop).map_err(|error| {
             let cause = error.error.to_string();
             let given = apply.calls.get(error.index).map_or(&Value::Null, |call| &call.args);
             let hint = argument_hint(&cause, given).unwrap_or_else(|| match &error.error {
@@ -644,10 +654,10 @@ fn argument_hint(cause: &str, args: &Value) -> Option<String> {
         return Some("kelvin.query and kelvin.apply take lengths and positions in whole nanometres: write mm(117.5) or \"117.5mm\", not 117.5".to_string());
     }
     if cause.contains("is already on the board at (") {
-        let reference = args.get("reference").and_then(Value::as_str).map(str::to_owned).unwrap_or_else(|| cause.rsplit("argument `reference`: ").next().unwrap_or_default().split(" is already").next().unwrap_or_default().to_string());
+        let reference = args.get("reference").and_then(Value::as_str).map(str::to_owned).unwrap_or_else(|| cause.rsplit("The argument 'reference': ").next().unwrap_or_default().split(" is already").next().unwrap_or_default().to_string());
         return Some(format!("kelvin.apply([{{command: \"item.move\", args: {{ids: [{reference:?}], dx: mm(1)}}}}]) moves the part that is there; or place this one with another reference"));
     }
-    if !(cause.contains("is not a UUID") || cause.contains("no item has id")) {
+    if !(cause.contains("is not an item id") || cause.contains("is no longer in the design")) {
         return None;
     }
     let is_uuid = |text: &str| text.len() == 36 && text.bytes().filter(|&b| b == b'-').count() == 4;
@@ -687,8 +697,8 @@ mod tests {
     #[test]
     fn an_argument_hint_names_only_calls_the_script_api_declares() {
         let hints = [
-            argument_hint("argument `x`: expected an integer, found 117.5", &json!({})).unwrap(),
-            argument_hint("argument `id`: \"U1\" is not a UUID", &json!({ "id": "U1" })).unwrap(),
+            argument_hint("The argument 'x': expected an integer, found 117.5.", &json!({})).unwrap(),
+            argument_hint("The argument 'id': 'U1' is not an item id.", &json!({ "id": "U1" })).unwrap(),
         ];
         assert!(hints[0].contains("kelvin.apply") && hints[0].contains("mm(117.5)"), "{}", hints[0]);
         assert!(hints[1].contains("kelvin.footprint(\"U1\").id"), "{}", hints[1]);
@@ -699,7 +709,7 @@ mod tests {
             assert!(declared.iter().any(|known| known == name), "{name}");
         }
         assert_eq!(argument_hint("no net has this name", &json!({ "net": "GND" })), None);
-        let duplicate = argument_hint("argument `reference`: U3 is already on the board at (12, 8.5) mm; item.move moves it, or give another reference", &json!({ "reference": "U3" })).unwrap();
+        let duplicate = argument_hint("The argument 'reference': U3 is already on the board at (12, 8.5) mm; item.move moves it, or give another reference", &json!({ "reference": "U3" })).unwrap();
         assert!(duplicate.contains("item.move") && duplicate.contains("\"U3\""), "{duplicate}");
     }
 }

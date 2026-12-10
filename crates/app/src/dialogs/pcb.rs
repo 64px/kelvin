@@ -10,7 +10,7 @@ mod exchange_footprints;
 pub mod filter_selection;
 mod edit_tracks_and_vias;
 pub mod track_via_properties;
-mod footprint_checker;
+pub(crate) mod footprint_checker;
 mod footprint_wizard;
 mod footprint_properties;
 mod get_footprint;

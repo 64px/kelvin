@@ -87,7 +87,7 @@ fn describe(output: &Path, summary: &Summary, seconds: f64) -> String {
 fn export(request: &Request, write: impl FnOnce(&Input, &mut Reporter) -> Result<(Vec<u8>, String), export::ExportError>) -> Outcome {
     let mut reporter = Reporter::default();
     let path = request.board.to_string_lossy().into_owned();
-    let Some(loaded) = get_board(&path, &mut reporter) else { return failure(format!("cannot read {path}")) };
+    let Some(loaded) = get_board(&path, &mut reporter) else { return failure(format!("The file {path} could not be read: {}. Check the path.", crate::cli::common::board_read_error(&reporter))) };
     let project = Project::open(&loaded.file.path.with_extension("kicad_pro")).ok();
     let name = loaded.file.name();
     let input = Input { board: &loaded.board, project: project.as_ref(), file: &loaded.file.path, name: &name };

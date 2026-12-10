@@ -203,3 +203,34 @@ pub fn gerber_page_both(s: &mut State) {
     }
     s.run(Action::GerbZoomPage);
 }
+
+pub fn board_group_entered(s: &mut State) {
+    s.set_view(View::Board);
+    let mut ids = Vec::new();
+    for (y, width) in [(90_000_000_i64, 250_000_i64), (93_000_000, 400_000)] {
+        s.engine_call(Call { command: "board.add_track".into(), args: json!({ "layer": "F.Cu", "start": [150_000_000, y], "end": [160_000_000, y], "width": width }) });
+        ids.extend(std::mem::take(&mut s.last_added));
+    }
+    let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
+    s.engine_call(Call { command: "board_item.group".into(), args: json!({ "ids": ids }) });
+    let group = s.engine.as_ref().and_then(|engine| engine.design().pcb().groups.last().map(|group| group.uuid));
+    s.engine_call(Call { command: "board_group.set".into(), args: json!({ "id": group.map(|id| id.to_string()), "name": "Power stage" }) });
+    s.set_selection(group.into_iter().collect());
+    s.run(Action::GroupEnter);
+    s.zoom_to_selection(false);
+}
+
+pub fn language_german(s: &mut State) {
+    s.select_language(language::languages().find(|(_, label)| *label == "Deutsch").map_or(0, |(index, _)| index));
+    s.ui.palette_open = true;
+    s.ui.query = TextEdit::new("/Sprache");
+}
+
+pub fn nets_scene(s: &mut State) {
+    s.set_view(View::Board);
+    s.appearance.tab = layers_panel::appearance::Tab::Nets;
+    let hidden: Vec<String> = s.doc.nets.iter().filter(|net| !net.name.is_empty()).map(|net| net.name.clone()).skip(2).take(3).collect();
+    for name in hidden {
+        s.toggle_net_ratsnest(&name);
+    }
+}

@@ -376,7 +376,7 @@ fn set_properties(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
 
 fn selection_document(commit: &Commit, ids: &[Kiid]) -> Result<DocId, CommandError> {
     let Some(&first) = ids.first() else {
-        return Err(CommandError::Refused("Please select some items to save as a design block.".to_string()));
+        return Err(CommandError::Refused("Select some items to save as a design block.".to_string()));
     };
     let doc = commit.find(first)?;
     for &id in ids {
@@ -389,7 +389,7 @@ fn selection_document(commit: &Commit, ids: &[Kiid]) -> Result<DocId, CommandErr
 
 fn save_selection(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     if args.text("library").is_empty() {
-        return Err(CommandError::Refused("Please select a library to save the design block to.".to_string()));
+        return Err(CommandError::Refused("Select a library to save the design block to.".to_string()));
     }
     match selection_document(commit, args.ids("ids"))? {
         DocId::Board => pcb::save_selection(commit, args),

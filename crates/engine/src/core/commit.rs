@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use crate::design_block::FileOp;
 use crate::kiid::Kiid;
@@ -17,6 +18,7 @@ mod range;
 pub(super) use range::{Extremes, board_item_extremes, check_extremes};
 
 use super::design::{BoardOrigin, BoardSettings, Design, DocId, DsState, Held, Item, LibraryFootprint, LibraryTarget, Slot, ScreenSettings};
+use super::job::Job;
 use super::pcb_item::{BoardItem, BoardRef};
 use crate::pcb::item::Drawing;
 use super::{CommandError, Diff, ItemChange};
@@ -189,6 +191,7 @@ pub struct Commit<'a> {
     pending_fill: Option<crate::pcb::board::Board>,
     pending_autoroute: Option<super::pcb_route_auto::Routed>,
     route_tool: Option<crate::router::router_tool::RouterTool>,
+    run_job: Arc<Job>,
     pub(super) current_call: usize,
 }
 
@@ -202,7 +205,7 @@ pub(super) struct Finished {
 impl<'a> Commit<'a> {
     pub(super) fn new(design: &'a mut Design, project: Option<&'a Project>) -> Commit<'a> {
         let skip_teardrops = design.keep_nets_on_commit;
-        Commit { design, project, edited: None, pickers: Vec::new(), outputs: Vec::new(), files: Vec::new(), typed: None, teardrop_anchors: None, track_links: Default::default(), skip_teardrops, records_changes_only: false, autoplace_hooks: Default::default(), current_track_width: None, free_pads: false, pending_fill: None, pending_autoroute: None, route_tool: None, current_call: 0 }
+        Commit { design, project, edited: None, pickers: Vec::new(), outputs: Vec::new(), files: Vec::new(), typed: None, teardrop_anchors: None, track_links: Default::default(), skip_teardrops, records_changes_only: false, autoplace_hooks: Default::default(), current_track_width: None, free_pads: false, pending_fill: None, pending_autoroute: None, route_tool: None, run_job: Arc::new(Job::default()), current_call: 0 }
     }
 
     pub(super) fn with_autoplace_hooks(mut self, hooks: super::ar_autoplacer::AutoplaceHooks) -> Commit<'a> {
@@ -218,6 +221,15 @@ impl<'a> Commit<'a> {
     pub(super) fn with_route_tool(mut self, tool: Option<crate::router::router_tool::RouterTool>) -> Commit<'a> {
         self.route_tool = tool;
         self
+    }
+
+    pub(super) fn with_run_job(mut self, job: Arc<Job>) -> Commit<'a> {
+        self.run_job = job;
+        self
+    }
+
+    pub(super) fn run_job(&self) -> &Job {
+        &self.run_job
     }
 
     pub(super) fn take_route_tool(&mut self) -> Option<crate::router::router_tool::RouterTool> {
@@ -494,7 +506,7 @@ impl<'a> Commit<'a> {
         let is_shape = |item: &Item| matches!(item, Item::Board(BoardItem::Drawing(Drawing::Shape(_))));
         let both_shapes = was_shape && is_shape(&item);
         if item.uuid() != id || (item.kind() != kind && !both_shapes) {
-            return Err(CommandError::Refused(format!("a change keeps the identifier and the kind of {kind} {id}")));
+            return Err(CommandError::Refused(format!("The change does not match the item {kind} {id}.")));
         }
         let new_ids = item.ids();
         if new_ids != old_ids {

@@ -276,7 +276,10 @@ pub(super) fn annotate_filtered(commit: &mut Commit, args: &Args, filter: Symbol
     let current = current_sheet(design, args, scope)?;
     let (selected_symbols, selected_sheets) = selection(design, &current, args)?;
     let start_number = match args.opt_int("start_number") {
-        Some(number) => i32::try_from(number).map_err(|_| CommandError::argument("start_number", "the number is too large".to_string()))?,
+        Some(number) => i32::try_from(number)
+            .ok()
+            .filter(|number| (0..=999_999).contains(number))
+            .ok_or_else(|| CommandError::argument("start_number", "the start number is 0 to 999999".to_string()))?,
         None => design.annotation.start_number,
     };
     let options = AnnotateOptions {

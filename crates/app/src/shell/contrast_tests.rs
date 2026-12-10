@@ -10,7 +10,7 @@ use crate::theme::Appearance;
 const TEXT_FLOOR: f32 = 4.5;
 const ICON_FLOOR: f32 = 3.0;
 
-const SKIPPED_COLUMNS: [&str; 2] = ["#3", "#6"];
+const SKIPPED_COLUMNS: [&str; 1] = ["-4"];
 
 const SCENE_NAMES: [&str; 22] = [
     "default",
@@ -83,7 +83,7 @@ fn pairs_of(rt: &rune::Runtime<State>, ground: [f32; 3], found: &mut BTreeMap<St
         if e.exiting || e.inert || e.opacity < 0.99 || e.visible[2] < 1.0 || e.visible[3] < 1.0 || ink.a < 0.05 {
             continue;
         }
-        if e.path.contains("control-states") && e.path.split('/').nth(4).is_some_and(|column| SKIPPED_COLUMNS.contains(&column)) {
+        if e.path.contains("control-states") && e.path.split('/').any(|column| column.starts_with("cell-") && SKIPPED_COLUMNS.iter().any(|skipped| column.ends_with(skipped))) {
             continue;
         }
         let Some(ground) = behind(&elements, at, ground) else { continue };

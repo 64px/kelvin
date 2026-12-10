@@ -56,7 +56,7 @@ pub static BOARD_FOOTPRINT_PROPERTIES: Dialog = Dialog {
     changed: unchanged,
     key: key_of,
     check: no_check,
-    apply: "OK",
+    apply: "Save footprint changes",
     buttons: &BUTTONS,
     default: None,
     modeless: false,

@@ -61,7 +61,7 @@ pub static DESIGN_BLOCK_PROPERTIES: Dialog = Dialog {
     changed,
     key: title_key,
     check,
-    apply: "OK",
+    apply: "Save design block changes",
     buttons: &BUTTONS,
     default: None,
     modeless: false,

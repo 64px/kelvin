@@ -59,7 +59,7 @@ fn demos(p: &StartWizard, c: &Colors, width: f32, height: f32) -> El {
             let fit = ((width - step::S6) / picture.size[0]).min((tray_h - step::S4) / picture.size[1]).min(1.0);
             tray = tray.child(el().size(picture.size[0] * fit, picture.size[1] * fit).pixels(&picture.pixels).key(format!("wizard-demo-picture-{at}")).role("img").label(format!("{}, top side", project.name)));
         }
-        let facts = picture.and_then(|picture| picture.facts).map(|facts| text(format!("{} footprints, {} layers", facts.footprints, facts.copper_layers)).font(ty::FIGURE).color(c.ink_muted));
+        let facts = picture.and_then(|picture| picture.facts).map(|facts| text(format!("{} footprints, {} layers", facts.footprints, facts.copper_layers)).font(ty::FIGURE).color(c.ink));
         opens(c, format!("wizard-demo-{at}"), format!("Open the demo {}", project.name), project)
             .gap(step::S2)
             .child(tray)

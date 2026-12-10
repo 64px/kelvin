@@ -375,7 +375,7 @@ pub static ROUTE_STEPS: &[StepDef] = &[
         name: "route.drag_fix",
         title: "Drop the dragged tracks",
         description: "Ends the drag at `at` and commits it, as the release of the mouse button does. A drag that breaks                       the design rules is refused, unless `commit_anyway` is set, as with Ctrl and a click.",
-        args: &[AT, ArgDef::new("commit_anyway", ArgKind::Bool, "Commit although the tracks violate the rules.").default("false")],
+        args: &[AT, ArgDef::new("commit_anyway", ArgKind::Bool, "Apply although the tracks violate the rules.").default("false")],
         kicad_actions: &[],
         run: |tool, _, args| {
             let fixed = tool.fix_drag(point(args, "at")?, args.bool("commit_anyway"));
@@ -740,7 +740,7 @@ fn set_sizes(tool: &mut RouterTool, _: &Board, args: &Args) -> Result<Option<Str
                 }
             }
             if resulting.0 <= resulting.1 {
-                return Err(CommandError::argument(if via_drill.is_some() { "via_drill" } else { "via_diameter" }, "Via hole size must be smaller than via diameter".to_string()));
+                return Err(CommandError::argument(if via_drill.is_some() { "via_drill" } else { "via_diameter" }, "Via hole size must be smaller than via diameter.".to_string()));
             }
             tool.change_sizes(|choice| choice.use_custom_sizes(width, via_diameter, via_drill));
         }

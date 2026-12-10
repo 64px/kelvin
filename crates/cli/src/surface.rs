@@ -5,16 +5,16 @@ use kelvin_ax::do_tool::{self, Answer};
 use kelvin_engine::ax::toon;
 use serde_json::{Value, json};
 
-use crate::mcp::{Tool, ToolOutput};
+use crate::mcp::{Hints, Tool, ToolOutput};
 use crate::session::{Remote, Session, agent_create, agent_open, agent_project, agent_query, agent_tools, agent_vcs, forward};
 
 type Inner<S> = fn(&mut S, &str, Value) -> Result<ToolOutput, String>;
 
-const OPEN: &str = "Opens a .kicad_pro, .kicad_sch or .kicad_pcb and returns its digest: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. Needed only for this digest: `do` opens a given path itself. Reopening keeps undo. `focus` adds one part, pad, net or symbol; `check` adds the violations (DRC, or ERC with `erc`). Lengths are mm.";
+const OPEN: &str = "Opens a .kicad_pro, .kicad_sch or .kicad_pcb; returns its digest: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. `do` opens a path itself. Reopening keeps undo. `focus` adds one part/pad/net/symbol; `check` adds violations (DRC, ERC with `erc`). Lengths are mm.";
 
-const DO_HEAD: &str = "Changes the design in one call; give one of code, plan, plugin or undo";
-const DO_PATH: &str = ", and path on the first call instead of a separate open (create: true makes a new empty project there)";
-const DO_TAIL: &str = ". `code` is a JavaScript body that runs with the kelvin.* API (`search` finds calls). `plan` is engine commands in order; each sees the earlier names. After a change it runs DRC and ERC (verify narrows the report, none skips) and returns what is worse or better than the saved files, with new violations as #handles that any name argument takes. `save: true` writes only when the files would gain no error, keep their design rules and no pad leaves its schematic net; verify none writes unchecked. `preview: true` changes nothing (try geometry so, not apply and undo). A plugin: {action: \"scaffold\", id} returns its two files; overwrite them, then {action: \"test\" or \"run\", id, params}, with save: true on the run. Files, in code: kelvin.export.layers({layers:[\"F.Cu\",\"Edge.Cuts\"], file, width, picture:true}) writes a PNG of board layers and shows it in the reply (file optional); kelvin.export.fab({house, folder}) is a board-house package in that house's formats. 3D render, from the shell: kelvin pcb render --side top|bottom -o 3d.png X.kicad_pcb (kelvin.export.render3d only for a studio or Blender look).";
+const DO_HEAD: &str = "Changes the design in one call; give code, plan, plugin or undo";
+const DO_PATH: &str = ", and path on the first call";
+const DO_TAIL: &str = ". `code`: JavaScript body, kelvin.* API (`search` finds calls). `plan`: engine commands in order, each seeing earlier names. After a change, DRC+ERC run (verify narrows, none skips); returns what is worse/better than files on disk, new violations as #handles any name arg takes. `save: true` writes only if no error gained, design rules kept and no pad leaves its schematic net; verify none writes unchecked. `preview: true` changes nothing (try geometry so, not apply and undo). Plugin {action:\"scaffold\",id} gives two files to overwrite, then test or run it. In code: kelvin.export.layers({layers,file?,width?,picture:true}) shows a PNG of board layers; kelvin.export.fab({house,folder}): a board-house package. 3D render: `kelvin pcb render` in a shell.";
 
 fn object(properties: Value, required: &[&str]) -> Value {
     let mut schema = json!({ "type": "object", "properties": properties });
@@ -28,10 +28,10 @@ fn open_schema() -> Value {
     object(
         json!({
             "path": { "type": "string" },
-            "focus": { "type": "string", "description": "A part, pad, net or symbol to detail." },
+            "focus": { "type": "string", "description": "One part, pad, net or symbol." },
             "check": { "type": "boolean", "description": "Add the violations." },
             "erc": { "type": "boolean", "description": "With check: the schematic." },
-            "discard": { "type": "boolean", "description": "Lose unsaved changes and read the files again." },
+            "discard": { "type": "boolean", "description": "Lose unsaved changes; read files again." },
         }),
         &["path"],
     )
@@ -40,22 +40,29 @@ fn open_schema() -> Value {
 fn do_schema(takes_path: bool) -> Value {
     let mut schema = object(
         json!({
-            "code": { "type": "string", "description": "The body of a function; `return` the answer." },
+            "code": { "type": "string", "description": "`return` the answer." },
             "plan": { "type": "array", "items": object(json!({ "command": { "type": "string" }, "args": { "type": "object" } }), &["command"]), "description": "Engine commands, in order." },
-            "plugin": { "type": "object", "description": "action: list, scaffold, test, run, reload; id, params." },
+            "plugin": { "type": "object", "description": "action list/scaffold/test/run/reload, id, params." },
             "undo": { "type": "string" },
             "checkpoint": { "type": "string" },
             "preview": { "type": "boolean" },
-            "verify": { "enum": ["drc", "erc", "both", "none"], "description": "none skips the checks and every gate; it writes whatever the script made." },
+            "verify": { "enum": ["drc", "erc", "both", "none"], "description": "none skips checks and gates; writes unchecked." },
             "save": { "type": "boolean" },
-            "accept": { "type": "array", "items": { "enum": ["rules", "capped", "no_check"] }, "description": "Held reasons a refused save names." },
+            "accept": { "type": "array", "items": { "enum": ["rules", "capped", "no_check"] }, "description": "Held reasons a save refusal names." },
             "key": { "type": "string" },
+            "limit": { "type": "integer" },
+            "wait": { "type": "integer" },
+            "job": { "type": "string" },
+            "from": { "type": "integer" },
+            "stop": { "type": "boolean" },
+            "discard": { "type": "boolean" },
         }),
         &[],
     );
     if takes_path {
-        schema["properties"]["path"] = json!({ "type": "string", "description": "Opened first: a project folder, .kicad_pro, .kicad_pcb or .kicad_sch." });
-        schema["properties"]["create"] = json!({ "type": "boolean", "description": "Make a new empty project at path." });
+        schema["properties"]["path"] = json!({ "type": "string", "description": "Opened first: a project folder or design file." });
+        schema["properties"]["create"] = json!({ "type": "boolean", "description": "New empty project at path." });
+        schema["properties"]["recover"] = json!({ "type": "boolean" });
     }
     schema
 }
@@ -68,11 +75,19 @@ fn do_description(attached: bool) -> String {
     }
 }
 
+fn default_hints(name: &str) -> Hints {
+    match name {
+        "search" => Hints { read_only: true, destructive: false, idempotent: true, open_world: false },
+        "render" => Hints { read_only: false, destructive: false, idempotent: true, open_world: false },
+        _ => Hints::unspecified(),
+    }
+}
+
 pub(crate) fn tools() -> Vec<Tool<Session>> {
-    let mut kept: Vec<Tool<Session>> = agent_tools().into_iter().filter(|tool| matches!(tool.name.as_str(), "render" | "search")).map(|tool| Tool { call: local_call, ..tool }).collect();
+    let mut kept: Vec<Tool<Session>> = agent_tools().into_iter().filter(|tool| matches!(tool.name.as_str(), "render" | "search")).map(|tool| Tool { call: local_call, title: if tool.name == "search" { "Search" } else { "Render" }, hints: default_hints(&tool.name), ..tool }).collect();
     let mut tools = vec![
-        Tool { name: "open".to_owned(), description: OPEN.to_owned(), input_schema: open_schema(), call: open_local },
-        Tool { name: "do".to_owned(), description: do_description(false), input_schema: do_schema(true), call: do_local },
+        Tool { name: "open".to_owned(), title: "Open", description: OPEN.to_owned(), input_schema: open_schema(), hints: Hints { read_only: false, destructive: true, idempotent: true, open_world: false }, call: open_local },
+        Tool { name: "do".to_owned(), title: "Do", description: do_description(false), input_schema: do_schema(true), hints: Hints { read_only: false, destructive: false, idempotent: false, open_world: false }, call: do_local },
     ];
     tools.append(&mut kept);
     tools
@@ -81,10 +96,10 @@ pub(crate) fn tools() -> Vec<Tool<Session>> {
 pub(crate) fn attached() -> Vec<Tool<Remote>> {
     let attach_open = object(json!({ "focus": { "type": "string" }, "check": { "type": "boolean" }, "erc": { "type": "boolean" } }), &[]);
     let mut tools = vec![
-        Tool { name: "open".to_owned(), description: "The digest of the design the app has open: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. `focus` adds one part, pad, net or symbol; `check` adds the violations.".to_owned(), input_schema: attach_open, call: open_remote },
-        Tool { name: "do".to_owned(), description: do_description(true), input_schema: do_schema(false), call: do_remote },
+        Tool { name: "open".to_owned(), title: "Open", description: "The digest of the design the app has open: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. `focus` adds one part, pad, net or symbol; `check` adds the violations.".to_owned(), input_schema: attach_open, hints: Hints { read_only: true, destructive: false, idempotent: true, open_world: false }, call: open_remote },
+        Tool { name: "do".to_owned(), title: "Do", description: do_description(true), input_schema: do_schema(false), hints: Hints { read_only: false, destructive: false, idempotent: false, open_world: false }, call: do_remote },
     ];
-    tools.extend(agent_tools().into_iter().filter(|tool| matches!(tool.name.as_str(), "render" | "search")).map(|tool| Tool { name: tool.name, description: tool.description, input_schema: tool.input_schema, call: forward_do }));
+    tools.extend(agent_tools().into_iter().filter(|tool| matches!(tool.name.as_str(), "render" | "search")).map(|tool| { let hints = default_hints(&tool.name); let title = if tool.name == "search" { "Search" } else { "Render" }; Tool { name: tool.name, title, description: tool.description, input_schema: tool.input_schema, hints, call: forward_do } }));
     tools
 }
 
@@ -122,7 +137,16 @@ fn open_local(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput,
     } else {
         agent_open(session, "open", json!({ "path": args["path"] }))?
     };
-    open_more(session, local_call, &args, digest)
+    let mut reply = open_more(session, local_call, &args, digest)?;
+    if let Some(engine) = &session.engine {
+        if discard {
+            session.recovery.keep_current(engine);
+        }
+        if let Some(note) = session.recovery.note(engine) {
+            reply.text = format!("{note}\n{}", reply.text);
+        }
+    }
+    Ok(reply)
 }
 
 fn forward_do(remote: &mut Remote, tool: &str, mut args: Value) -> Result<ToolOutput, String> {
@@ -167,6 +191,10 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
         Some(other) => return Err(format!("do: create takes true or false, not {other}")),
     };
     let path = path.map(|path| path.as_str().map(str::to_owned).ok_or("do: path is the text of a file or folder path")).transpose()?;
+    let recover = args.as_object_mut().and_then(|given| given.remove("recover")).is_some_and(|value| value == true);
+    if recover && args.as_object().is_some_and(|given| !given.is_empty()) {
+        return Err("do: recover takes no other argument than path".to_owned());
+    }
     let mut created = String::new();
     if create {
         let Some(path) = path else { return Err("do: create: true needs a path to make the new project at".to_owned()) };
@@ -189,6 +217,9 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
         }
         agent_open(session, "open", json!({ "path": path }))?;
     }
+    if recover {
+        return if session.has_unsaved() { Err(UNSAVED.to_owned()) } else { session.recover() };
+    }
     let mut keys = std::mem::take(&mut session.keys);
     let outcome = do_tool::run(session, &mut keys, |session, tool, args| match tool {
         "query" => agent_query(session, args),
@@ -197,8 +228,14 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
         _ => local_call(session, tool, args),
     }.map(answer_of), args).map(output_of).map_err(|error| format!("{created}{error}"));
     session.keys = keys;
+    session.keep_copy(false);
     let mut reply = outcome?;
     reply.text.insert_str(0, &created);
+    if let Some(engine) = &session.engine
+        && let Some(note) = session.recovery.note(engine)
+    {
+        reply.text = format!("{note}\n{}", reply.text);
+    }
     Ok(reply)
 }
 
@@ -233,6 +270,7 @@ mod tests {
         assert!(!std::fs::read_to_string(&board).unwrap().contains("agent"), "the undo reached back past the second open");
         let fresh = call("open", json!({ "path": board, "discard": true })).unwrap();
         assert!(!fresh.starts_with("note:"), "{fresh}");
+        drop(session);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -269,6 +307,7 @@ mod tests {
         assert!(!allowed.contains("inside the project folder") && !allowed.contains("needs level"), "{allowed}");
         assert!(allowed.contains("board.import_netlist") && allowed.contains("stopped at step 1"), "{allowed}");
         std::fs::remove_dir_all(&outside).ok();
+        drop(session);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -15,9 +15,10 @@ fn bad(reason: &str) -> CommandError {
 
 fn point(value: Option<&Json>, name: &str) -> Result<V2, CommandError> {
     let pair = value.and_then(Json::as_array).filter(|pair| pair.len() == 2);
+    let invalid = || bad(&format!("`{name}` is a point [x, y] in nanometres"));
     match pair.map(|pair| (pair[0].as_i64(), pair[1].as_i64())) {
-        Some((Some(x), Some(y))) => Ok(V2 { x: x as i32, y: y as i32 }),
-        _ => Err(bad(&format!("`{name}` is a point [x, y] in nanometres"))),
+        Some((Some(x), Some(y))) => Ok(V2 { x: i32::try_from(x).map_err(|_| invalid())?, y: i32::try_from(y).map_err(|_| invalid())? }),
+        _ => Err(invalid()),
     }
 }
 
