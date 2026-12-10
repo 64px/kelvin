@@ -18,11 +18,11 @@ use crate::sch::shape::{Shape, ShapeKind};
 use crate::sch::text::{Text, TextBox, TextBoxLayer};
 
 use super::CommandError;
-use super::args::{ArgDef, ArgKind, Args};
+use super::args::{ArgDef, ArgKind, Args, schematic_document_for_commit};
 use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::{Design, DocId, Item};
-use super::sch_create::{DOCUMENT, NEW_ID, new_id, point_iu, screen_document, to_iu};
+use super::sch_create::{DOCUMENT, NEW_ID, new_id, point_iu, to_iu};
 use super::sch_edit::Work;
 use super::sch_properties::convert_refs_to_kiids;
 
@@ -33,7 +33,7 @@ pub(super) const BUS_ENTRY_ADD: CommandDef = CommandDef {
     description: "Adds a wire-to-bus entry: a 100 mil diagonal from the point to the given side, as KiCad's entry tool \
                   places one after its rotations. Refused when an entry already passes through the point.",
     args: &[
-        DOCUMENT.required(),
+        DOCUMENT,
         ArgDef::new("at", ArgKind::Point, "One end of the entry, in nanometres.").required(),
         ArgDef::new("direction", ArgKind::Text, "The direction from `at` to the other end.")
             .values(&["down_right", "up_right", "down_left", "up_left"])
@@ -52,7 +52,7 @@ pub(super) const TEXT_ADD: CommandDef = CommandDef {
                   point unless justified otherwise, in the project's default text size unless a size is given. \
                   ${REF:FIELD} references become references by symbol identifier.",
     args: &[
-        DOCUMENT.required(),
+        DOCUMENT,
         ArgDef::new("text", ArgKind::Text, "The text; a line break starts a new line.").required(),
         ArgDef::new("at", ArgKind::Point, "The anchor in nanometres.").required(),
         ArgDef::new("size", ArgKind::Integer, "The text height and width in nanometres, from 0.01 mm to 1000 mm."),
@@ -75,7 +75,7 @@ pub(super) const TEXT_BOX_ADD: CommandDef = CommandDef {
                   the width of the box, a box lower than its text grows to fit it, and the border is a solid line of \
                   the project's default width unless a style or width is given.",
     args: &[
-        DOCUMENT.required(),
+        DOCUMENT,
         ArgDef::new("text", ArgKind::Text, "The text; a line break starts a new line.").required(),
         ArgDef::new("start", ArgKind::Point, "The first corner in nanometres.").required(),
         ArgDef::new("end", ArgKind::Point, "The opposite corner in nanometres.").required(),
@@ -106,7 +106,7 @@ pub(super) const SHAPE_ADD: CommandDef = CommandDef {
                   a point on the arc, end), or a Bezier curve (start, first control point, second control point, end), \
                   as KiCad's shape tools draw them, with the stroke and fill given.",
     args: &[
-        DOCUMENT.required(),
+        DOCUMENT,
         ArgDef::new("kind", ArgKind::Text, "The shape.").values(&["rectangle", "circle", "arc", "bezier"]).required(),
         ArgDef::new("points", ArgKind::Points, "The points in nanometres, multiples of 100, as the kind takes them.").required(),
         ArgDef::new("stroke_width", ArgKind::Integer, "The line width in nanometres; 0 is the project's default line width.")
@@ -129,8 +129,8 @@ pub(super) const SHAPE_ADD: CommandDef = CommandDef {
 };
 
 fn bus_entry_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
+    let doc = schematic_document_for_commit(commit, args)?;
     let design = commit.design();
-    let doc = screen_document(design, args.text("document"))?;
     let position = point_iu("at", args.point("at"))?;
     let covered = design.screen(doc).items.iter().any(|item| match item {
         SchItem::BusEntry(entry) => {
@@ -205,8 +205,8 @@ fn line_width(args: &Args, name: &str) -> Result<i32, CommandError> {
 }
 
 fn text_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
+    let doc = schematic_document_for_commit(commit, args)?;
     let design = commit.design();
-    let doc = screen_document(design, args.text("document"))?;
     let mut text = Text::new(new_id(args));
     text.text.pos = point_iu("at", args.point("at"))?;
     transfer_text(design, args, &mut text.text)?;
@@ -233,8 +233,8 @@ pub(super) fn text_box_min_size_shown(text_box: &TextBox, shown: &str) -> V2 {
 }
 
 fn text_box_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
+    let doc = schematic_document_for_commit(commit, args)?;
     let design = commit.design();
-    let doc = screen_document(design, args.text("document"))?;
     let mut text_box = TextBox::new(TextBoxLayer::Notes, new_id(args));
     text_box.start = point_iu("start", args.point("start"))?;
     text_box.end = point_iu("end", args.point("end"))?;
@@ -256,7 +256,7 @@ fn text_box_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
 }
 
 fn shape_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let doc = screen_document(commit.design(), args.text("document"))?;
+    let doc = schematic_document_for_commit(commit, args)?;
     let points: Vec<V2> = args.points("points").iter().map(|&point| point_iu("points", point)).collect::<Result<_, _>>()?;
     let (kind, count) = match args.text("kind") {
         "circle" => (ShapeKind::Circle, 2),

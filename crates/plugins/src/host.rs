@@ -575,6 +575,10 @@ fn argument_hint(cause: &str, args: &Value) -> Option<String> {
     if cause.contains("expected an integer, found") && cause.rsplit("found ").next().is_some_and(|found| found.contains('.')) {
         return Some("kelvin.query and kelvin.apply take lengths and positions in whole nanometres: write mm(117.5) or \"117.5mm\", not 117.5".to_string());
     }
+    if cause.contains("is already on the board at (") {
+        let reference = args.get("reference").and_then(Value::as_str).map(str::to_owned).unwrap_or_else(|| cause.rsplit("argument `reference`: ").next().unwrap_or_default().split(" is already").next().unwrap_or_default().to_string());
+        return Some(format!("kelvin.apply([{{command: \"item.move\", args: {{ids: [{reference:?}], dx: mm(1)}}}}]) moves the part that is there; or place this one with another reference"));
+    }
     if !(cause.contains("is not a UUID") || cause.contains("no item has id")) {
         return None;
     }
@@ -627,5 +631,7 @@ mod tests {
             assert!(declared.iter().any(|known| known == name), "{name}");
         }
         assert_eq!(argument_hint("no net has this name", &json!({ "net": "GND" })), None);
+        let duplicate = argument_hint("argument `reference`: U3 is already on the board at (12, 8.5) mm; item.move moves it, or give another reference", &json!({ "reference": "U3" })).unwrap();
+        assert!(duplicate.contains("item.move") && duplicate.contains("\"U3\""), "{duplicate}");
     }
 }

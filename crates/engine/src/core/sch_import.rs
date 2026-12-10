@@ -34,7 +34,7 @@ use super::design_block::Placement;
 use super::design_block::sch::{group_names, unique_group_name};
 use super::{CommandError, sch_annotate, sch_create, sch_item};
 
-const DOCUMENT: ArgDef = ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it.").required();
+const DOCUMENT: ArgDef = ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it; leave it out when the design has one.");
 const PAGE: ArgDef = ArgDef::new("page", ArgKind::Text, "The page number of the sheet when several sheets use the document's file.");
 const KEEP_ANNOTATIONS: ArgDef =
     ArgDef::new("keep_annotations", ArgKind::Bool, "Keep the references that the file's symbols have.").default("false");
@@ -672,7 +672,7 @@ pub(super) fn draw_sheet_from_file(commit: &mut Commit, sheet: &FileSheet, sourc
 }
 
 fn sheet_import(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let doc = sch_create::screen_document(commit.design(), args.text("document"))?;
+    let doc = super::args::schematic_document_for_commit(commit, args)?;
     let file = project_file(commit.design(), args.text("file"));
     let placement = Placement {
         doc,
@@ -686,8 +686,8 @@ fn sheet_import(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
 }
 
 fn sheet_add_from_file(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
+    let doc = super::args::schematic_document_for_commit(commit, args)?;
     let design = commit.design();
-    let doc = sch_create::screen_document(design, args.text("document"))?;
     let source_file = project_file(design, args.text("source"));
     let stem = file_stem(&source_file.to_string_lossy());
     let sheet = FileSheet {
