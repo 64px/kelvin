@@ -435,6 +435,8 @@ mod pcb_inspect_tests;
 #[cfg(test)]
 mod pcb_place_near_tests;
 #[cfg(test)]
+mod pcb_create_tests;
+#[cfg(test)]
 mod route_command_tests;
 #[cfg(test)]
 mod route_tests;
@@ -458,6 +460,8 @@ mod sch_import_tests;
 mod sch_global_edit_tests;
 #[cfg(test)]
 mod sch_import_graphics_tests;
+#[cfg(test)]
+mod document_inference_tests;
 #[cfg(test)]
 mod sch_move_to_sheet_tests;
 #[cfg(test)]
