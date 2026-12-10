@@ -137,7 +137,7 @@ fn every_dialog_has_a_default_action_that_enter_presses_or_a_reason_not_to() {
 }
 
 fn destructive(label: &str) -> bool {
-    super::confirm::destructive(label)
+    ["delete", "remove", "discard", "clear", "erase", "revert", "overwrite"].iter().any(|word| label.to_lowercase().contains(word))
 }
 
 fn project_copy() -> std::path::PathBuf {
