@@ -669,6 +669,73 @@ mod tests {
         assert!(call(json!(["parity"])).0.is_err());
     }
 
+    fn worse(log: &mut Log, tool: &str, args: Value, erc_only: bool) -> Result<Answer, String> {
+        if tool == "check" {
+            log.push((tool.to_owned(), args.clone()));
+            let erc = args["erc"] == true;
+            let bad = if erc_only { erc } else { !erc } && args["saved"] != true;
+            let rules = if bad {
+                let (n, items) = if erc { (3, "U1.1") } else { (7, "U1.1, track VCC F.Cu") };
+                json!([{ "rule": if erc { "pin_not_connected" } else { "clearance" }, "severity": "error", "count": 1, "violations": [{ "n": n, "items": items, "detail": "x" }] }])
+            } else {
+                json!([])
+            };
+            return Ok(said(json!({ "errors": if bad { 1 } else { 0 }, "warnings": 0, "rules": rules }).to_string()));
+        }
+        recorded(log, tool, args)
+    }
+
+    fn worse_drc(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
+        worse(log, tool, args, false)
+    }
+
+    fn worse_erc(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
+        worse(log, tool, args, true)
+    }
+
+    fn left_behind(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
+        log.push((tool.to_owned(), args));
+        Ok(said(match tool {
+            "execute" => json!({ "applied": true, "left_undone": 2, "reports": [{ "command": "board.autoroute", "routed": 4, "of": 6, "vias": 1, "left": [{ "net": "VCC", "at": [10.0, 20.0], "reason": "blocked" }], "left_more": 1, "cancelled": false }] }).to_string(),
+            "summary" => json!({ "board": {}, "unsaved": ["a.kicad_pcb"] }).to_string(),
+            "check" => json!({ "errors": 0, "warnings": 0, "rules": [] }).to_string(),
+            "save" => json!({ "saved": ["a.kicad_pcb"] }).to_string(),
+            _ => "{}".to_owned(),
+        }))
+    }
+
+    fn clean_save(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
+        if tool == "execute" {
+            log.push((tool.to_owned(), args));
+            return Ok(said(json!({ "applied": true }).to_string()));
+        }
+        left_behind(log, tool, args)
+    }
+
+    #[test]
+    fn next_after_a_worse_check_names_only_calls_of_the_default_surface() {
+        let mut log = Log::new();
+        let reply = run(&mut log, worse_drc, json!({ "code": "x", "save": true })).unwrap().text;
+        assert!(reply.contains("next[3]{call,why}"), "{reply}");
+        assert!(reply.contains("render {violation: 7}"), "{reply}");
+        assert!(reply.contains("kelvin.drc.local({parts: ['U1']})"), "{reply}");
+        assert!(reply.contains("do {undo: undo}"), "{reply}");
+        assert!(!reply.contains("check {"), "{reply}");
+        let mut log = Log::new();
+        let reply = run(&mut log, worse_erc, json!({ "code": "x", "save": true })).unwrap().text;
+        assert!(reply.contains("render {violation: 3, view: schematic}"), "{reply}");
+        assert!(!reply.contains("check {"), "{reply}");
+        let mut log = Log::new();
+        let reply = run(&mut log, left_behind, json!({ "code": "x" })).unwrap().text;
+        assert!(reply.contains("render {box:"), "{reply}");
+        assert!(reply.contains("ratsnest"), "{reply}");
+        assert!(!reply.contains("violation:"), "{reply}");
+        let mut log = Log::new();
+        let reply = run(&mut log, clean_save, json!({ "code": "x", "save": true })).unwrap().text;
+        assert!(log.iter().any(|call| call.0 == "save"), "{reply}");
+        assert!(!reply.contains("next["), "{reply}");
+    }
+
     #[test]
     fn a_preview_runs_no_check_and_no_save() {
         let mut log = Log::new();
