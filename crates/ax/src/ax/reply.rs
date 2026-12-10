@@ -1,7 +1,7 @@
 use kelvin_engine::ax::{AxError, Fault, Hint, toon};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -15,6 +15,7 @@ pub enum Format {
 pub enum Syntax {
     Mcp,
     Shell,
+    Do,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,7 +45,7 @@ struct WithNext<'a, T: ?Sized> {
 #[derive(Serialize)]
 struct JsonHint<'a> {
     tool: &'static str,
-    args: serde_json::Map<String, Value>,
+    args: Map<String, Value>,
     why: &'a str,
 }
 
@@ -52,11 +53,12 @@ impl Out {
     pub fn hints(&self, next: &[Hint], keep: impl Fn(&Hint) -> bool) -> Vec<Hint> {
         match self.syntax {
             Syntax::Shell => next.to_vec(),
-            Syntax::Mcp => next.iter().filter(|hint| keep(hint)).cloned().collect(),
+            Syntax::Mcp | Syntax::Do => next.iter().filter(|hint| keep(hint)).cloned().collect(),
         }
     }
 
     pub fn text<T: Serialize + ?Sized>(&self, body: &T, next: &[Hint]) -> String {
+        let next: Vec<&Hint> = next.iter().filter(|hint| self.surface_call(hint).is_some()).collect();
         match self.format {
             Format::Toon => {
                 let mut text = toon::to_string(body);
@@ -71,13 +73,7 @@ impl Out {
             }
             Format::Json if next.is_empty() => serde_json::to_string(body).expect("replies serialize"),
             Format::Json => {
-                let next = next
-                    .iter()
-                    .map(|hint| match (self.syntax, script_of(hint)) {
-                        (Syntax::Mcp, Some(code)) => JsonHint { tool: "execute", args: [("code".to_owned(), Value::String(code))].into_iter().collect(), why: hint.why },
-                        _ => JsonHint { tool: hint.tool, args: hint.args.iter().map(|(name, value)| ((*name).to_owned(), value.clone())).collect(), why: hint.why },
-                    })
-                    .collect();
+                let next = next.iter().filter_map(|hint| self.surface_call(hint).map(|(tool, args)| JsonHint { tool, args, why: hint.why })).collect();
                 serde_json::to_string(&WithNext { body, next }).expect("replies with hints are maps")
             }
         }
@@ -88,17 +84,50 @@ impl Out {
     }
 
     pub fn call(&self, hint: &Hint) -> String {
-        let script = if self.syntax == Syntax::Mcp { script_of(hint) } else { None };
-        if let Some(code) = script {
-            return format!("execute {{code: {}}}", flow(&Value::String(code)));
+        if self.syntax == Syntax::Shell {
+            return shell_call(hint);
         }
-        match self.syntax {
-            Syntax::Mcp if hint.args.is_empty() => hint.tool.to_owned(),
-            Syntax::Mcp => {
-                let args: Vec<String> = hint.args.iter().map(|(name, value)| format!("{name}: {}", flow(value))).collect();
-                format!("{} {{{}}}", hint.tool, args.join(", "))
+        match self.surface_call(hint) {
+            Some((tool, args)) if args.is_empty() => tool.to_owned(),
+            Some((tool, args)) => {
+                let named = |name: &str| hint.args.iter().position(|(given, _)| *given == name).unwrap_or(usize::MAX);
+                let mut args: Vec<(&String, &Value)> = args.iter().collect();
+                args.sort_by_key(|(name, _)| named(name));
+                format!("{tool} {{{}}}", args.iter().map(|(name, value)| format!("{name}: {}", flow(value))).collect::<Vec<_>>().join(", "))
             }
-            Syntax::Shell => shell_call(hint),
+            None => String::new(),
+        }
+    }
+
+    fn surface_call(&self, hint: &Hint) -> Option<(&'static str, Map<String, Value>)> {
+        let given = || hint.args.iter().map(|(name, value)| ((*name).to_owned(), value.clone())).collect::<Map<String, Value>>();
+        let one = |name: &str, value: Value| [(name.to_owned(), value)].into_iter().collect::<Map<String, Value>>();
+        match self.syntax {
+            Syntax::Shell => Some((hint.tool, given())),
+            Syntax::Mcp => Some(script_of(hint).map_or_else(|| (hint.tool, given()), |code| ("execute", one("code", code.into())))),
+            Syntax::Do => {
+                let arg = |name: &str| hint.args.iter().find(|(key, _)| *key == name).map(|(_, value)| value);
+                let code = |text: String| Some(("do", one("code", text.into())));
+                match hint.tool {
+                    "find" | "query" => code(script_of(hint)?),
+                    "check" if arg("review").is_some() => None,
+                    "check" if ["box", "near", "parts"].iter().any(|name| arg(name).is_some()) => code(format!("return kelvin.drc.local({})", js(&Value::Object(given())))),
+                    "check" if arg("erc") == Some(&Value::Bool(true)) => code("return kelvin.erc()".to_owned()),
+                    "check" => code("return kelvin.drc()".to_owned()),
+                    "summary" => code(format!("return kelvin.summary({})", arg("of").map(js).unwrap_or_default())),
+                    "edit" => {
+                        let mut args = one("plan", arg("calls")?.clone());
+                        if arg("preview") == Some(&Value::Bool(true)) {
+                            args.insert("preview".to_owned(), Value::Bool(true));
+                        }
+                        Some(("do", args))
+                    }
+                    "undo" => Some(("do", one("undo", if arg("redo") == Some(&Value::Bool(true)) { "redo" } else { "undo" }.into()))),
+                    "save" => Some(("do", one("save", Value::Bool(true)))),
+                    "render" | "search" => Some((hint.tool, given())),
+                    _ => None,
+                }
+            }
         }
     }
 }
@@ -179,6 +208,13 @@ fn shell_word(value: &Value) -> String {
         text
     } else {
         format!("'{}'", text.replace('\'', r"'\''"))
+    }
+}
+
+pub fn syntax_of(args: &mut Value, held: Syntax) -> Syntax {
+    match args.as_object_mut().and_then(|map| map.remove("syntax")) {
+        Some(word) if word == "do" => Syntax::Do,
+        _ => held,
     }
 }
 

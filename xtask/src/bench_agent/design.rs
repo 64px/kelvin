@@ -309,8 +309,8 @@ pub fn frozen() -> Result<Draft, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bench_agent::arms;
     use crate::bench_agent::spec::{Family, Request, Variant, full_prompt, generate as make};
-    use crate::bench_ax::Arm;
     use std::collections::BTreeSet;
 
     fn job(seed: u64) -> crate::bench_agent::spec::Job {
@@ -321,8 +321,8 @@ mod tests {
     fn a_seed_gives_the_same_job_and_two_seeds_give_two() {
         let mut prompts = BTreeSet::new();
         for seed in 0..50 {
-            let first = full_prompt(&job(seed), Arm::Kelvin);
-            assert_eq!(first, full_prompt(&job(seed), Arm::Kelvin), "seed {seed}");
+            let first = full_prompt(&job(seed), &arms::by_name("kelvin").unwrap());
+            assert_eq!(first, full_prompt(&job(seed), &arms::by_name("kelvin").unwrap()), "seed {seed}");
             prompts.insert(first);
         }
         assert!(prompts.len() >= 40, "{} distinct prompts of 50", prompts.len());

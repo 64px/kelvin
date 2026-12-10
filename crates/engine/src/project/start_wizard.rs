@@ -83,9 +83,18 @@ fn wildcard_matches(mask: &str, text: &str) -> bool {
     mask[m..].iter().all(|c| *c == '*')
 }
 
+fn built_in_pattern(table_type: LibraryTableType) -> Regex {
+    let pattern = if table_type == LibraryTableType::Symbol { r"^\$\{KICAD\d+_SYMBOL_DIR\}" } else { r"^\$\{KICAD\d+_FOOTPRINT_DIR\}" };
+    Regex::new(pattern).expect("the pattern is valid")
+}
+
+pub(super) fn own_rows(table: &LibraryTable) -> impl Iterator<Item = &LibraryTableRow> {
+    let built_in = built_in_pattern(table.table_type);
+    table.rows.iter().filter(move |row| row.library_type != CHAINED_ROW_TYPE && !built_in.is_match(&row.uri))
+}
+
 pub fn migrate_built_in_libraries(table: &mut LibraryTable, stock_path: &str, stock_path_valid: bool) -> bool {
-    let pattern = if table.table_type == LibraryTableType::Symbol { r"^\$\{KICAD\d+_SYMBOL_DIR\}" } else { r"^\$\{KICAD\d+_FOOTPRINT_DIR\}" };
-    let built_in = Regex::new(pattern).expect("the pattern is valid");
+    let built_in = built_in_pattern(table.table_type);
     let mut insert_stock = false;
     let mut have_chained = false;
     let mut chained_repointed = false;
@@ -115,9 +124,9 @@ pub fn migrate_built_in_libraries(table: &mut LibraryTable, stock_path: &str, st
     !to_remove.is_empty() || insert_stock || chained_repointed
 }
 
-pub fn finish_libraries(settings_dir: &Path, environment: &Environment, mode: LibrariesMode, migrate_built_in: bool) -> Vec<String> {
+pub fn finish_libraries(settings_dir: &Path, environment: &Environment, mode: LibrariesMode) -> Vec<String> {
     let mut failures = Vec::new();
-    if mode == LibrariesMode::Import && migrate_built_in {
+    if mode == LibrariesMode::Import {
         for table_type in [LibraryTableType::Symbol, LibraryTableType::Footprint] {
             let table_path = default_global_table_path(settings_dir, table_type);
             let stock_path = stock_table_path(environment, table_type);
@@ -188,12 +197,11 @@ pub struct SourceContents {
 }
 
 pub fn source_contents(path: &Path) -> SourceContents {
-    let mut found = SourceContents { recent_projects: recent_projects(path), ..SourceContents::default() };
+    let mut found = SourceContents { recent_projects: recent_projects(path).present, ..SourceContents::default() };
     for table_type in [LibraryTableType::Symbol, LibraryTableType::Footprint] {
         let Ok(table) = LibraryTable::read(&default_global_table_path(path, table_type), table_type) else { continue };
-        let chained = table.rows.iter().filter(|row| row.library_type == CHAINED_ROW_TYPE).count();
-        found.standard_libraries |= chained > 0;
-        let own = table.rows.len() - chained;
+        found.standard_libraries |= table.rows.iter().any(|row| row.library_type == CHAINED_ROW_TYPE);
+        let own = own_rows(&table).count();
         match table_type {
             LibraryTableType::Symbol => found.own_symbol_libraries = own,
             _ => found.own_footprint_libraries = own,
@@ -202,11 +210,25 @@ pub fn source_contents(path: &Path) -> SourceContents {
     found
 }
 
-pub fn recent_projects(settings_dir: &Path) -> Vec<PathBuf> {
-    let Ok(text) = fs::read_to_string(settings_dir.join("kicad.json")) else { return Vec::new() };
-    let Ok(settings) = serde_json::from_str::<serde_json::Value>(&text) else { return Vec::new() };
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Recent {
+    pub present: Vec<PathBuf>,
+    pub gone: usize,
+}
+
+pub fn recent_projects(settings_dir: &Path) -> Recent {
+    let mut recent = Recent::default();
+    let Ok(text) = fs::read_to_string(settings_dir.join("kicad.json")) else { return recent };
+    let Ok(settings) = serde_json::from_str::<serde_json::Value>(&text) else { return recent };
     let history = settings.pointer("/system/file_history").and_then(serde_json::Value::as_array);
-    history.into_iter().flatten().filter_map(serde_json::Value::as_str).map(PathBuf::from).filter(|project| project.is_file()).collect()
+    for project in history.into_iter().flatten().filter_map(serde_json::Value::as_str).map(PathBuf::from) {
+        match fs::metadata(&project) {
+            Ok(file) if file.is_file() => recent.present.push(project),
+            Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => recent.present.push(project),
+            _ => recent.gone += 1,
+        }
+    }
+    recent
 }
 
 pub fn installed_kicad() -> Option<PathBuf> {
@@ -223,15 +245,6 @@ pub fn apply_settings_defaults(settings_dir: &Path) {
     let mut common = new_common_settings();
     let _ = common.load_from_file(Some(settings_dir));
     common.save_to_file(Some(settings_dir), true);
-}
-
-pub fn finish_settings(settings_dir: &Path, import_from: Option<&Path>) {
-    match import_from {
-        Some(source) => {
-            let _ = SettingsManager::new(settings_dir.to_path_buf()).migrate_from_previous_version(source);
-        }
-        None => apply_settings_defaults(settings_dir),
-    }
 }
 
 pub fn finish_privacy(settings_dir: &Path, check_for_package_updates: bool) {

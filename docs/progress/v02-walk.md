@@ -156,7 +156,7 @@ Interactive (`#[ignore]`) tests added by this lane: none.
 
 ## Remaining
 
-Every step of the brief is walked. Not covered, with the reason:
+Every step of the brief is walked headless; no live behaviour (system menus, drag and drop, native file dialogs, the Gerber drop target) was seen. Not covered, with the reason:
 
 - Live window behaviour (menus of the system, drag and drop, native file dialogs, the Gerber drop target): this lane opens no window.
 - VRML geometry against KiCad on the walk's board: not compared (pf-exports' `model3d-compare vrml-library` is the gate).
