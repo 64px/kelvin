@@ -7,7 +7,7 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 
 | Package | State | Lane (task id suffix) | Branch | Batch |
 | --- | --- | --- | --- | --- |
-| U4a | lane running (started 2026-12-10) | `...delegate-task:u3-u4a-1` | `t3/U4a` | |
+| U4a | finished once, sent back (corner insert writes a duplicate point, list not docked, inspector halves, wire ends, arc heuristic) | `...delegate-task:u3-u4a-1` | `t3/U4a` | |
 | U4b | lane running (started 2026-12-10) | `...delegate-task:u3-u4b-1` | `t3/U4b` | |
 | U4j | waits on U1a | | | |
 | U4c1 | waits on U1a, U4a, U4b | | | |
