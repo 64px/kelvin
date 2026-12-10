@@ -86,6 +86,7 @@ fn find_schema() -> Value {
             "box": mm_box(),
             "fields": { "type": "array", "items": { "type": "string" }, "description": "Columns." },
             "limit": { "type": "integer", "description": "Default 50." },
+            "from": { "type": "integer" },
         }),
         &[],
     )
@@ -103,6 +104,7 @@ fn check_schema() -> Value {
             "radius": { "type": "number", "description": "mm around `near`. Default 5." },
             "parts": { "type": "array", "items": { "type": "string" }, "description": "Parts, pads or ids; keeps their violations." },
             "per_rule": { "type": "integer", "description": "Default 3." },
+            "from": { "type": "integer" },
         }),
         &[],
     )
@@ -146,7 +148,7 @@ fn query_schema() -> Value {
 }
 
 fn search_schema() -> Value {
-    object(json!({ "query": { "type": "string" }, "detail": { "type": "boolean", "description": "Every argument of each result." }, "limit": { "type": "integer", "description": "Default 5." } }), &["query"])
+    object(json!({ "query": { "type": "string" }, "detail": { "type": "boolean", "description": "Every argument of each result." }, "limit": { "type": "integer", "description": "Default 5." }, "from": { "type": "integer" } }), &["query"])
 }
 
 fn open_schema() -> Value {

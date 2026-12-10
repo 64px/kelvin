@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use kelvin_ax::do_keys::kept_id;
 use kelvin_engine::core::job::Job;
 use serde_json::{Value, json};
 
@@ -131,6 +132,10 @@ impl Running {
         let wanted = (name == "do").then(|| arguments["job"].as_str()).flatten();
         let Some(wanted) = wanted else { return Some((request, Err(self.busy()))) };
         if wanted != self.id {
+            if kept_id(wanted) {
+                let id = &self.id;
+                return Some((request, Err(format!("the design is busy with job {id} ({}); do {{job: \"{id}\"}} waits for it, then do {{job: \"{wanted}\", from: n}} reads the kept result", self.phase()))));
+            }
             return Some((request, jobs.answer(wanted)));
         }
         let patience = if arguments["stop"] == json!(true) {
