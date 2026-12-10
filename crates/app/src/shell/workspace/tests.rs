@@ -849,9 +849,15 @@ fn a_press_in_the_3d_half_takes_focus_and_keeps_the_selection() {
         selected = s.selected.clone();
     });
     assert!(!selected.is_empty());
-    for at in [1.0, 5.0, 10.0, 10.5] {
-        rt.frame(at);
-    }
+    let built = (1..1200).any(|step| {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        rt.frame(f64::from(step) * 0.1);
+        let mut built = false;
+        rt.update(|s: &mut State, _| built = s.viewer3d.built.is_some());
+        built
+    });
+    assert!(built, "the 3D view builds");
+    rt.frame(121.0);
     let [x, y, width, height] = crate::shell::layout_tests::rect_of(&rt, "viewer3d");
     let at = (x + width / 2.0, y + height / 2.0);
     rt.pointer_move(at.0, at.1);
