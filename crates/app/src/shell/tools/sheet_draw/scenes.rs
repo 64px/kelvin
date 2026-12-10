@@ -1,9 +1,5 @@
 use super::*;
 
-fn staged(s: &mut State, command: &str, args: serde_json::Value) {
-    s.engine_call(Call { command: command.into(), args });
-}
-
 pub fn scene_unfold(s: &mut State, chain: bool, label: &str) {
     use kelvin_engine::sch::items::LineLayer;
     use kelvin_engine::sch::screen::SchItem;

@@ -26,6 +26,10 @@ use super::{Active, screen, world};
 mod scenes;
 pub use scenes::{scene_unfold, scene_next_unit, scene_drag, scene_drag_collision, scene_sheet_import_staged, scene_image_staged, scene_label_staged, scene_class_label_form, scene_sheet_pin_template, scene_sheet_from_file, scene_sheet_form, scene_sheet_pin, wire_zoom};
 
+fn staged(s: &mut State, command: &str, args: serde_json::Value) {
+    s.engine_call(Call { command: command.into(), args });
+}
+
 const WIRE_WIDTH: f64 = 1_524.0;
 const BUS_WIDTH: f64 = 3_048.0;
 const JUNCTION_DIAMETER: f64 = 9_144.0;
