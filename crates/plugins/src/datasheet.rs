@@ -358,7 +358,7 @@ mod tests {
     fn an_encrypted_pdf_and_a_non_pdf_each_say_what_to_do() {
         let (mut engine, _) = project("datasheet-locked", &sheet_pdf(&sample_pages(), true));
         let locked = denied(&mut engine, "return kelvin.datasheet({file: 'sheet.pdf'})");
-        assert!(locked.contains("encrypted") && locked.contains("password"), "{locked}");
+        assert!(locked.contains("encrypted") && locked.contains("save an unlocked copy"), "{locked}");
         let (mut engine, _) = project("datasheet-plain", b"not a pdf at all");
         let plain = denied(&mut engine, "return kelvin.datasheet({file: 'sheet.pdf'})");
         assert!(plain.contains("not a PDF") && plain.contains("starts with \"not \""), "{plain}");
