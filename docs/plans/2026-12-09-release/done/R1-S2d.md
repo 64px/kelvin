@@ -1,5 +1,5 @@
 # R1-S2d Head to head with Freerouting, and a blind pack for a human to judge
-Lane: R-2 Ember lane (this thread)   Model: Ember 1.1   Branch: t3/R1-S2d   Commits: 692e8ea12..91080f094
+Lane: R-2 Ember lane (this thread)   Model: Ember 1.1   Branch: t3/R1-S2d   Commits: 692e8ea12..91080f094, merge 88290de7c, 25d97fc37
 Files changed: 11, router_vs_freerouting.rs 651, router_review_pack.rs 474, router-review-protocol.md 69, strip.rs 18, child.rs 4
 Steps done: 1-6, 7 in part (runner and pack run today; Freerouting columns n/a, no jar, owner decision 1 default).   Steps not done: 7 with jar (no freerouting jar on Mac or PC; ledger has no vs_freerouting rows to leave n/a).
 Anchors that had moved or were gone: board_plot.rs is a kicad-cli export compare, not a PNG renderer; the pack renders through kelvin-render Headless directly. score/strip/child/rows were pub(super); raised to pub(crate). route-bench delegation to router_bench confirmed.
@@ -18,4 +18,5 @@ Deviations from the package: today's pack renders the counted boards sonde,pic o
 Deviations from the package: fixed 1600x1000 over the 300 dpi text (one crop per board, so scale is equal across variants); per-layer images carry no Edge.Cuts, the main image does.
 Deviations from the package: xtask gains a kelvin-render dependency; the ax render tool caps size at 1000 and cannot set layers, crop or zone opacity.
 Unsure about: the Freerouting rejected-flag retry ladder is untested against a real jar (detection is by stderr wording); Kelvin wall time includes prepare but not the bench child's own merge/fill separately; the densest-cell zoom heuristic may not match what judges call dense.
-Lead's verdict: accepted in batch 2; fixed by the lead: a failed copy of the project file is an error (the board was routed without its rules), nets passed to the scorer by name. xtask now depends on kelvin-render, which AGENTS.md's layout table does not list. Step 7 with the jar is running.
+Step 7 with the jar: not run. 25d97fc37 adds the JAVA_HOME lookup, the Java 25 floor and -Djava.awt.headless=true; checked by compile and the two S2d tests only.
+Lead's verdict: accepted in batch 2; fixed by the lead: a failed copy of the project file is an error (the board was routed without its rules), nets passed to the scorer by name. xtask now depends on kelvin-render, which AGENTS.md's layout table does not list. 25d97fc37 (JAVA_HOME, Java 25 floor, headless) accepted. Step 7 with the jar is not run yet: the lane stopped while seat-router was held; the lead runs it after the baseline.
