@@ -3,11 +3,11 @@ use kelvin_engine::geom::V2;
 
 use crate::scene::Scene;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
 pub fn fit_margin_px(size: [f64; 2]) -> f64 {
     (0.06 * size[0].min(size[1])).max(12.0)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera {
     pub center: [f64; 2],
     pub pixels_per_nm: f64,

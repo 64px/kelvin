@@ -7,7 +7,7 @@ mod image;
 mod pad;
 mod shape;
 mod text;
-mod track;
+pub(crate) mod track;
 mod zone;
 pub(crate) mod dimension;
 mod misc;
