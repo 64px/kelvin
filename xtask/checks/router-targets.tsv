@@ -5,3 +5,5 @@
 # thor.bga32: the board has no footprint with pad_prop_bga, so J1 (the 699-pad module connector) stands in: the first 32 of its 146 differential-pair nets in net-name order, all /CSI/.
 # first_copper_s is the time to the first connection that the job reports done, until R1-S3b's checkpoints exist.
 row_id	metric	op	today	stage_a	stage_b	designer	last_green	machine	stage_c
+vme.byte0.lay_ms_per_conn	lay_ms_per_conn	<=	490.04	5	-	-	-	-	-
+thor.bga32.lay_ms_per_conn	lay_ms_per_conn	<=	705.57	5	-	-	-	-	-

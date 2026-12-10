@@ -105,9 +105,6 @@ impl KicadIface<'_> {
         if changes.is_empty() {
             return true;
         }
-        if std::env::var_os("KELVIN_ROUTER_REBUILD").is_some() {
-            return false;
-        }
         let netless = |change: &BoardChange| matches!(change, BoardChange::Add { item, .. } | BoardChange::Modify(item) if item.net() == 0);
         if changes.iter().any(netless) {
             return false;
