@@ -1,7 +1,7 @@
 # S3d progress
 
-State: steps 1, 2, 3, 4, 6 implemented. Step 5 measured table pending a seat (lead held all seats for the S-2 batch at 03:10; PC seats saturated before that).
-Evidence so far (Mac overflow seat, before it closed): `a_long_drc_stops_at_the_wall_limit`, `a_failed_run_leaves_the_fab_folder_as_it_was`, `a_failed_run_removes_an_imported_part`, `a_batch_stops_between_commands` passed. App cancel test not yet run (seat-app1 never free in ~500 attempts; words.rs compile error it exposed is fixed, uncompiled since).
+State: all steps implemented. Merged int/S-2 at 321b7eecb (batch 2) after the first merge at bac5e8e65.
+Evidence: on seat-router (PC), `a_long_drc_stops_at_the_wall_limit`, `a_failed_run_leaves_the_fab_folder_as_it_was`, `a_failed_run_removes_an_imported_part` passed (3 passed in 16.98 s); `a_batch_stops_between_commands` passed on seat-router and earlier on the Mac overflow seat. On seat-app1, `cancel_during_a_long_call_ends_the_run_promptly` passed (1 passed). Break checks on seat-router: with guard_folder calls removed, parts provisional loops removed, and the batch stop check disabled, all three tests failed (`test result: FAILED` for fab, parts, batch); fixes then restored. The timeout test was also seen failing before the ax wiring (4.03 s elapsed).
 
 ## Step 3 wiring list (operations that take a reporter, reached with None before)
 
@@ -16,27 +16,29 @@ Not wired (no reporter parameter exists, or unchanged by the package):
 - `board.autoroute` / `board.route`: router jobs take no ProgressReporter on the command path; the app autoroute job passes its own running handle (unchanged).
 - App DRC window and zone-fill jobs: own reporters, own cancel buttons (unchanged, per package).
 
-## Step 5 table (times pending)
+## Step 5 table (measured)
 
-Interruptible column is from the code after steps 2 to 4; times were not measured in this lane (seats held; corpus is PC-only at D:/kelvin/ref). The probe test that measures them is appended temporarily by the batch: it walks `KELVIN_REF/kicad/demos` for the largest .kicad_pcb, copies its project per operation, and times drc, erc, find footprint/pad, near, zone.fill_dirty, board.route (net GND), panel.plan, fab plain, export.layers, export.model, and board.autoroute last, each on a thread with a 120 s (180 s autoroute) timeout. Probe source kept by the lane at /tmp/s3d-probe.rs during the run; re-add it to crates/plugins/src/tests.rs to measure, then remove it.
+Measured on the Windows PC (seat-router) on the largest demo board by .kicad_pcb file size, jetson-agx-thor-baseboard, by a temporary probe test appended to crates/plugins/src/tests.rs, run with --nocapture, then removed. Each operation ran on a fresh copy of the project on its own thread with a 120 s timeout (180 s for autoroute). Probe output: drc 23.11 s ok, erc 4.13 s ok, find-footprint 0.11 s ok, find-pad 0.19 s ok, near 0.00 s failed fast (bad arguments from the probe, not a timing), zone.fill_dirty 2.81 s ok, board.route net GND 0.01 s failed fast (refused, already routed), panel.plan 1.08 s ok, fab plain 7.97 s ok, export.layers 4.74 s ok, export.model 10.55 s ok, board.autoroute 4.08 s ok. Not measured: kelvin.panel.write (plan measured; write is plan plus build plus three file writes), kelvin.export.render3d and kelvin.blender (need a graphics adapter / Blender program on the seat), kelvin.export.ibom, kelvin.parts.import/create (network cache fixtures only in tests).
 
-| Operation | Interruptible | Hook |
-| --- | --- | --- |
-| kelvin.drc() (plain and with options) | yes | watchdog cancels reporter; DRC providers stop between units and phases |
-| kelvin.erc() | yes | watchdog cancels reporter; ERC stops between tests |
-| kelvin.drc.local | between providers only | CheckJob progress wired; ScopedDrc has no reporter for its inner phases |
-| kelvin.find (any kind) | no | no reporter in the find path; one call, checked after |
-| kelvin.near | no | no reporter |
-| kelvin.apply batch (any commands) | between commands | extend_draft_until stop check; one long command still runs out unless step 3 covers it |
-| zone.fill_dirty via apply | no | fill rules carry no reporter on the command path |
-| board.route via apply | no | router command path takes no reporter |
-| board.autoroute via apply | no | same |
-| kelvin.export.fab (house and plain) | no during build | bundle build and plot jobs take no reporter; preflight DRC/ERC inside fab do take the interrupt |
-| kelvin.export.layers / model / render3d / ibom | no | render and mesh generation take no reporter |
-| kelvin.panel.plan / panel.write | no | plan/build take no reporter |
-| kelvin.parts.import / create | no | download and write take no reporter |
+| Operation | Time | Interruptible | Hook |
+| --- | --- | --- | --- |
+| kelvin.drc() (plain and with options) | 23.11 s | yes | watchdog cancels reporter; DRC providers stop between units and phases |
+| kelvin.erc() | 4.13 s | yes | watchdog cancels reporter; ERC stops between tests |
+| kelvin.drc.local | not measured | between providers only | CheckJob progress wired; ScopedDrc has no reporter for its inner phases |
+| kelvin.find (any kind) | 0.11 to 0.19 s | no | no reporter in the find path; one call, checked after |
+| kelvin.near | not measured (probe args refused) | no | no reporter |
+| kelvin.apply batch (any commands) | per command | between commands | extend_draft_until stop check; one long command still runs out unless step 3 covers it |
+| zone.fill_dirty via apply | 2.81 s | no | fill rules carry no reporter on the command path |
+| board.route via apply | not measured (probe refused fast) | no | router command path takes no reporter |
+| board.autoroute via apply | 4.08 s | no | same |
+| kelvin.fab / kelvin.export.fab (plain measured; house bundle not measured) | 7.97 s plain | no during build | bundle build and plot jobs take no reporter; preflight DRC/ERC inside fab do take the interrupt |
+| kelvin.export.layers | 4.74 s | no | render takes no reporter |
+| kelvin.export.model | 10.55 s | no | mesh generation takes no reporter |
+| kelvin.export.render3d / blender / ibom | not measured | no | render and mesh generation take no reporter |
+| kelvin.panel.plan / panel.write | 1.08 s (plan) | no | plan/build take no reporter |
+| kelvin.parts.import / create | not measured | no | download and write take no reporter |
 
-Operations over 5 s that are not interruptible: pending measurement. The `cannot be stopped while it runs` sentences in the plugin reference (crates/plugins/kelvin.d.ts doc comments, surfaced by reference.rs) are added only for those the measurement confirms.
+Operations over 5 s that are not interruptible: kelvin.fab and kelvin.export.fab (7.97 s plain package on the largest demo board; the house bundle adds a zip and placement generation), and kelvin.export.model (10.55 s). Each gained a `cannot be stopped while it runs` sentence in crates/plugins/kelvin.d.ts (surfaced by reference.rs): kelvin.fab, kelvin.export.fab, kelvin.export.model. Follow-ups for the orchestrator: plot and bundle jobs in the fab build, the model mesh builder, the fill-rules progress on the zone.fill command path, and the router on the command path.
 
 ## Deviations from the package
 
