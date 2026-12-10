@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::path::PathBuf;
 
@@ -34,7 +35,7 @@ use super::pcb_route_pairs::PairLeg;
 use super::pcb_route_check::{ReadBack, settle};
 use super::pcb_route_report::{AutorouteReport, Verified, added_length, not_tried, phase_times};
 use super::pcb_route_plan::{Skipped, describe, end_name, skipped};
-use super::pcb_route_spec::Window;
+use super::pcb_route_spec::{Spec, Window};
 use super::pcb_route_explain::explain;
 use super::pcb_route_limits::{Limit, ViaBan, apart, apply_to_board, built_on, limit, narrowed, refuse};
 use super::pcb_route_verify::{BaseFills, Breach, Remedy, breaches, warnings};
@@ -49,12 +50,13 @@ pub(super) struct Worlds<'a> {
     pub(super) kept: Vec<BoardChange>,
     untouchable: HashSet<Kiid>,
     pub(super) rebuilt: bool,
+    pub(super) rules: Option<&'a RefCell<Spec>>,
 }
 
 impl<'a> Worlds<'a> {
     pub(super) fn new(mut tool: RouterTool, inputs: &'a RouterInputs, base: Board, job: &'a Job) -> Worlds<'a> {
         tool.keep_vias_at_board_minimum();
-        Worlds { tool, inputs, base, job, kept: Vec::new(), untouchable: HashSet::new(), rebuilt: false }
+        Worlds { tool, inputs, base, job, kept: Vec::new(), untouchable: HashSet::new(), rebuilt: false, rules: None }
     }
 
     pub(super) fn keep(&mut self, changes: &[BoardChange]) -> Result<(), String> {
@@ -619,7 +621,7 @@ fn build_world(plan: &Plan, base_board: &Board, inputs: &RouterInputs) -> Result
     Ok((tool, board))
 }
 
-pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, limits: &BTreeMap<usize, Limit>, before: Option<Laid>, progress: Option<&Job>, job: &Job) -> Result<Laid, CommandError> {
+pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, limits: &BTreeMap<usize, Limit>, before: Option<Laid>, progress: Option<&Job>, job: &Job, rules: &RefCell<Spec>) -> Result<Laid, CommandError> {
     let Plan { connections, net_names, pairs, shove, .. } = plan;
     let layers = narrowed(plan, limits);
     let mut field_stats = FieldStats::default();
@@ -636,6 +638,7 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
         None => build_world(plan, base_board, inputs)?,
     };
     let mut main = Worlds::new(tool, inputs, world_board, job);
+    main.rules = Some(rules);
     if !*shove {
         main.untouchable = base_board.tracks.iter().map(BoardTrack::uuid).collect();
     }
@@ -749,13 +752,13 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
 pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, job: &Job) -> Result<(Routed, Option<RouterTool>), CommandError> {
     let _deterministic = time_limit::deterministic();
     job.set_phase(Phase::Reading);
-    let spec = read_spec(plan, base_board, inputs);
-    let plan = &plan.in_order(&spec.order(&plan.connections));
+    let rules = RefCell::new(read_spec(plan, base_board, inputs));
+    let plan = &plan.in_order(&rules.borrow().order(&plan.connections));
     let connections = &plan.connections;
     let mut limits: BTreeMap<usize, Limit> = BTreeMap::new();
-    let windows = length_windows(plan, &spec);
+    let windows = length_windows(plan, &rules.borrow());
     job.begin_phase(Phase::Routing, connections.len());
-    let mut laid = lay(plan, base_board, inputs, tool, &limits, None, Some(job), job)?;
+    let mut laid = lay(plan, base_board, inputs, tool, &limits, None, Some(job), job, &rules)?;
     let mut closed = BTreeSet::new();
     let mut fills = BaseFills::default();
     close_open_lengths(plan, base_board, inputs, &windows, &mut laid, &mut closed, job);
@@ -798,14 +801,14 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         laid.necks.retain(|&index, _| index < again);
         let done = laid.log.iter().map(|entry| entry.of.len()).sum::<usize>() + laid.failed.len();
         job.begin_phase(Phase::RoutingAgain, connections.len().saturating_sub(done));
-        laid = lay(plan, base_board, inputs, None, &limits, Some(laid), Some(job), job)?;
+        laid = lay(plan, base_board, inputs, None, &limits, Some(laid), Some(job), job, &rules)?;
         close_open_lengths(plan, base_board, inputs, &windows, &mut laid, &mut closed, job);
         laid.tool = None;
     }
     let Laid { mut log, mut failed, passes, spent, stages, necks, field: field_stats, per_connection, rebuilt, tool } = laid;
     let pairs = if plan.pairs && !job.cancelled() {
         job.set_phase(Phase::Tuning);
-        match_lengths(plan, base_board, inputs, &spec, &mut log, &mut fills, job)
+        match_lengths(plan, base_board, inputs, &rules.borrow(), &mut log, &mut fills, job)
     } else {
         Vec::new()
     };
@@ -862,7 +865,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         field: field_stats.json(),
         floor: json!({ "length_nm": floor_length, "vias": floor_vias }),
         cancelled: stopped.is_some(),
-        spec: spec.json(),
+        spec: rules.borrow().json(),
         pairs,
         timing: plan.timing.then(|| json!({ "stages": field_stats.times(), "per_connection": per_connection, "rebuilt": rebuilt, "phases": phase_times(job) })),
         elapsed_ms: u64::try_from(job.elapsed().as_millis()).unwrap_or(u64::MAX),

@@ -389,3 +389,67 @@ fn a_net_does_not_route_across_its_own_existing_branch() {
         }
     }
 }
+
+fn uuid(group: u32, index: u32) -> String {
+    format!("(uuid \"eeeeeeee-{group:04}-4000-8000-{index:012}\")")
+}
+
+fn area_pad(index: u32, at: (f64, f64), layer: &str) -> String {
+    format!("(footprint \"P\" (layer \"F.Cu\") {} (at {} {}) (pad \"1\" smd rect (at 0 0) (size 0.3 0.3) (layers \"{layer}\") (net \"A\") {})) ", uuid(11, index), at.0, at.1, uuid(12, index))
+}
+
+fn named_area(from: (f64, f64), to: (f64, f64)) -> String {
+    format!(
+        "(zone (layers \"F.Cu\" \"B.Cu\") {0} (name \"zone1\") (hatch edge 0.5) (connect_pads (clearance 0)) (min_thickness 0.25) (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy {1} {2}) (xy {3} {2}) (xy {3} {4}) (xy {1} {4})))) ",
+        uuid(13, 1),
+        from.0,
+        from.1,
+        to.0,
+        to.1,
+    )
+}
+
+fn around() -> String {
+    format!("(gr_rect (start 94 90) (end 112 110) (stroke (width 0.05) (type default)) (fill no) (layer \"Edge.Cuts\") {}) ", uuid(14, 1))
+}
+
+const FINE: &str = r#"{"net_settings":{"classes":[{"name":"Default","clearance":0.075,"track_width":0.15,"via_diameter":0.6,"via_drill":0.3}],"meta":{"version":4}},"board":{"design_settings":{"rules":{"min_clearance":0.0,"min_hole_clearance":0.0,"min_hole_to_hole":0.0,"min_track_width":0.1,"min_via_diameter":0.3,"min_through_hole_diameter":0.2,"min_via_annular_width":0.05}}}}"#;
+
+#[test]
+fn a_rule_area_that_asks_for_a_smaller_via_sizes_the_search_and_the_laid_via() {
+    let mut items = vec![around(), named_area((98.0, 98.0), (106.0, 102.0)), area_pad(1, (100.0, 100.0), "F.Cu"), area_pad(2, (104.0, 100.0), "B.Cu")];
+    let walls = [((99.0, 99.6), (105.0, 99.6)), ((99.0, 100.4), (105.0, 100.4)), ((99.0, 99.6), (99.0, 100.4)), ((105.0, 99.6), (105.0, 100.4))];
+    for (index, (layer, (from, to))) in ["F.Cu", "B.Cu"].into_iter().flat_map(|layer| walls.map(|wall| (layer, wall))).enumerate() {
+        items.push(format!("(segment (start {} {}) (end {} {}) (width 0.2) (layer \"{layer}\") (net \"W\") {}) ", from.0, from.1, to.0, to.1, uuid(15, index as u32)));
+    }
+    let rules = "(version 1)\n(rule \"small_via_here\" (constraint via_diameter (min 0.4mm) (opt 0.4mm)) (constraint hole_size (min 0.2mm) (opt 0.2mm)) (condition \"A.intersectsArea('zone1')\"))\n";
+    let (mut engine, _) = on_disk("area-via", &items.concat(), rules, FINE);
+    let output = engine.apply_batch(&[call("board.autoroute", json!({ "nets": ["A"] }))]).unwrap().output.remove(0);
+    assert_eq!(output["routed"], 1, "{output}");
+    let sizes: Vec<(i32, i32)> = engine
+        .design()
+        .pcb()
+        .tracks
+        .iter()
+        .filter_map(|track| match track {
+            BoardTrack::Via(via) => Some((via.width(via.top_layer()), via.padstack.drill.size.x)),
+            BoardTrack::Track(_) => None,
+        })
+        .collect();
+    assert_eq!(sizes, [(400_000, 200_000)]);
+}
+
+#[test]
+fn a_rule_that_bans_tracks_in_an_area_keeps_the_route_out_of_it() {
+    let items = [around(), named_area((101.0, 97.0), (103.0, 103.0)), area_pad(1, (99.0, 100.0), "F.Cu"), area_pad(2, (105.0, 100.0), "F.Cu")].concat();
+    let rules = "(version 1)\n(rule \"no_tracks_here\" (layer \"F.Cu\") (constraint disallow track) (condition \"A.intersectsArea('zone1')\"))\n";
+    let (mut engine, _) = on_disk("area-ban", &items, rules, FINE);
+    let output = engine.apply_batch(&[call("board.autoroute", json!({ "nets": ["A"], "vias": false }))]).unwrap().output.remove(0);
+    assert_eq!(output["routed"], 1, "{output}");
+    let inside = |at: (f64, f64)| at.0 > 101.0e6 && at.0 < 103.0e6 && at.1 > 97.0e6 && at.1 < 103.0e6;
+    for track in &engine.design().pcb().tracks {
+        let BoardTrack::Track(track) = track else { continue };
+        let at = |part: f64| (f64::from(track.start.x) + part * f64::from(track.end.x - track.start.x), f64::from(track.start.y) + part * f64::from(track.end.y - track.start.y));
+        assert!((0..=100).all(|step| !inside(at(f64::from(step) / 100.0))), "{:?}-{:?} runs through the banned area", track.start, track.end);
+    }
+}

@@ -66,6 +66,14 @@ pub(super) struct Sizes {
     pub(super) pair_gap: Option<i32>,
 }
 
+const NOWHERE: V2 = V2 { x: i32::MIN / 2, y: i32::MIN / 2 };
+
+#[derive(Clone, Copy)]
+pub(super) struct Reference {
+    width: i32,
+    plain: Sizes,
+}
+
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Key {
     net: i32,
@@ -492,6 +500,34 @@ impl Spec {
         let sizes = self.evaluate_sizes(net, layer, at);
         self.sizes.insert(key, sizes);
         sizes
+    }
+
+    pub(super) fn sizes_vary(&self) -> bool {
+        use DrcConstraintType::*;
+        self.has_rule(&[TrackWidth, ViaDiameter, HoleSize, DiffPairGap])
+    }
+
+    pub(super) fn has_disallows(&self) -> bool {
+        self.has_rule(&[DrcConstraintType::Disallow])
+    }
+
+    fn has_rule(&self, kinds: &[DrcConstraintType]) -> bool {
+        let engine = &self.rules.engine;
+        engine.rules.iter().filter(|rule| !rule.is_implicit()).any(|rule| kinds.iter().any(|&kind| rule.find_constraint(kind).is_some()))
+    }
+
+    pub(super) fn reference(&mut self, net: i32, layer: PcbLayerId, from: V2) -> Reference {
+        Reference { width: self.sizes(net, layer, from).width, plain: self.sizes(net, layer, NOWHERE) }
+    }
+
+    pub(super) fn fit(&mut self, net: i32, layer: PcbLayerId, at: V2, reference: Reference, own: (i32, i32, i32)) -> (i32, i32, i32) {
+        let here = self.sizes(net, layer, at);
+        let pick = |here: i32, reference: i32, own: i32| if here == reference { own } else { here };
+        (pick(here.width, reference.width, own.0), pick(here.via_diameter, reference.plain.via_diameter, own.1), pick(here.via_drill, reference.plain.via_drill, own.2))
+    }
+
+    pub(super) fn pair_gap(&mut self, net: i32, layer: PcbLayerId, at: V2, reference: Reference, own: i32) -> i32 {
+        self.sizes(net, layer, at).pair_gap.filter(|&here| Some(here) != reference.plain.pair_gap).unwrap_or(own)
     }
 
     fn evaluate_track(&mut self, net: i32, layer: PcbLayerId, at: V2, width: i32) -> bool {
