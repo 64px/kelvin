@@ -1,0 +1,153 @@
+use std::path::{Component, Path, PathBuf};
+
+use kelvin_engine::core::{Call, Engine};
+pub use kelvin_plugins::Level;
+use kelvin_plugins::{Failure, level_for, operation};
+use serde_json::Value;
+
+const PIN: &str = ".kelvin/agent-level";
+
+#[derive(Debug, Clone, Default)]
+pub struct Access {
+    level: Level,
+    root: Option<PathBuf>,
+}
+
+pub fn asked_level(flag: Option<&str>, variable: Option<&str>) -> Result<Option<Level>, String> {
+    let given = [flag, variable].into_iter().flatten().map(Level::parse).collect::<Result<Vec<_>, _>>()?;
+    Ok(given.into_iter().min())
+}
+
+impl Access {
+    pub fn new(level: Level) -> Access {
+        Access { level, root: None }
+    }
+
+    pub fn level(&self) -> Level {
+        self.level
+    }
+
+    pub fn entering(&self, design: &Path) -> Result<Access, Failure> {
+        let folder = folder_of(design);
+        if let Some(root) = &self.root
+            && !folder.starts_with(root)
+        {
+            self.level.require(Level::All, &design.display().to_string())?;
+        }
+        let level = pinned(&folder)?.map_or(self.level, |pin| pin.min(self.level));
+        Ok(Access { level, root: Some(self.root.clone().unwrap_or(folder)) })
+    }
+
+    pub fn operation(&self, name: &str, args: &Value) -> Result<(), Failure> {
+        operation(name).map_or(Ok(()), |op| self.level.require(level_for(&op, args), name))
+    }
+
+    pub fn save(&self, engine: Option<&Engine>) -> Result<(), Failure> {
+        let project = engine.is_some_and(|engine| engine.project_modified() || engine.drc_rules_modified());
+        self.level.require(if project { Level::Project } else { Level::Design }, "save")
+    }
+
+    pub fn calls(&self, engine: &mut Engine, calls: &mut [Call], preview: bool) -> Result<(), Failure> {
+        if self.level == Level::All {
+            return Ok(());
+        }
+        for call in calls.iter() {
+            let Some(op) = operation(&call.command) else { continue };
+            let needed = level_for(&op, &call.args);
+            if !(preview && needed <= Level::Design) {
+                self.level.require(needed, &call.command)?;
+            }
+        }
+        self.inside(engine, calls)?;
+        if !preview && self.level == Level::Design {
+            let planned = engine.preview_batch(calls);
+            if let Ok(diff) = planned {
+                self.level.permissions().require_writes(engine, "edit", &diff)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn inside(&self, engine: &Engine, calls: &mut [Call]) -> Result<(), Failure> {
+        kelvin_plugins::admit(engine, calls).map_err(|failure| Failure { hint: format!("{}; only level all reaches outside the project folder", failure.hint), ..failure })
+    }
+
+    pub fn admit(&self, engine: Option<&mut Engine>, tool: &str, args: &mut Value) -> Result<(), Failure> {
+        if self.level == Level::All {
+            return Ok(());
+        }
+        match tool {
+            "save" => self.save(engine.as_deref()),
+            "undo" | "redo" => self.level.require(Level::Design, tool),
+            "render" if args["save"].is_string() => self.level.require(Level::Project, "render save"),
+            "edit" => {
+                let Some(engine) = engine else { return Ok(()) };
+                let Ok(mut calls) = serde_json::from_value::<Vec<Call>>(args["calls"].clone()) else { return Ok(()) };
+                self.calls(engine, &mut calls, args["preview"] == true)?;
+                args["calls"] = serde_json::to_value(&calls).expect("calls serialize");
+                Ok(())
+            }
+            "query" => {
+                let (Some(engine), Some(name)) = (engine, args["name"].as_str()) else { return Ok(()) };
+                let Some(op) = operation(name) else { return Ok(()) };
+                let mut calls = [Call { command: name.to_owned(), args: args["args"].clone() }];
+                self.level.require(level_for(&op, &calls[0].args), &calls[0].command)?;
+                if calls[0].args["copy_models"] == true {
+                    self.level.require(Level::All, &calls[0].command)?;
+                }
+                self.inside(engine, &mut calls)?;
+                if !args["args"].is_null() {
+                    args["args"] = calls[0].args.take();
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+fn pinned(folder: &Path) -> Result<Option<Level>, Failure> {
+    let file = folder.join(PIN);
+    let unreadable = |cause: String| Failure::new("bad level pin", file.display().to_string(), cause, "the file holds one word: read, design, project or all");
+    match std::fs::read_to_string(&file) {
+        Ok(word) => Level::parse(word.trim()).map(Some).map_err(unreadable),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(unreadable(error.to_string())),
+    }
+}
+
+fn folder_of(design: &Path) -> PathBuf {
+    let folder = if design.is_dir() { design } else { design.parent().unwrap_or(Path::new("")) };
+    let absolute = std::path::absolute(folder).unwrap_or_else(|_| folder.to_path_buf());
+    let existing = absolute.ancestors().find_map(|ancestor| Some((ancestor, std::fs::canonicalize(ancestor).ok()?)));
+    let Some((ancestor, mut real)) = existing else { return absolute };
+    for part in absolute.strip_prefix(ancestor).expect("an ancestor is a prefix").components() {
+        match part {
+            Component::ParentDir => {
+                real.pop();
+            }
+            other => real.push(other),
+        }
+    }
+    real
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Access, Level};
+
+    #[test]
+    fn the_pin_of_a_project_lowers_the_level_and_never_raises_it() {
+        let dir = std::env::temp_dir().join(format!("kelvin-pin-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".kelvin")).unwrap();
+        let design = dir.join("t.kicad_pro");
+        for (asked, pin, expected) in [(Level::All, "read", Level::Read), (Level::Design, "all", Level::Design), (Level::Project, "design\n", Level::Design)] {
+            std::fs::write(dir.join(".kelvin/agent-level"), pin).unwrap();
+            assert_eq!(Access::new(asked).entering(&design).unwrap().level(), expected, "pin {pin} under {}", asked.name());
+        }
+        std::fs::write(dir.join(".kelvin/agent-level"), "everything").unwrap();
+        let refused = Access::new(Level::All).entering(&design).unwrap_err();
+        assert!(refused.cause.contains("read, design, project and all"), "{refused}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

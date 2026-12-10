@@ -32,7 +32,7 @@ pub(crate) fn engine(name: &str) -> Engine {
 }
 
 pub(crate) fn go(engine: &mut Engine, source: &str) -> Outcome {
-    run(engine, Script::agent(source), Mode::Apply)
+    run(engine, Script::agent(source, crate::Permissions::all()), Mode::Apply)
 }
 
 fn value(outcome: Outcome) -> Value {

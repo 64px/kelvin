@@ -12,7 +12,7 @@ use crate::logs::LogSink;
 use crate::outputs::{Outputs, Reach};
 use crate::outside;
 use crate::panel;
-use crate::policy::{self, Permission, Permissions};
+use crate::policy::{self, Level, Permission, Permissions};
 use crate::parts;
 use crate::reads::{self, Check, PartKind};
 use crate::reference;
@@ -495,6 +495,12 @@ impl Host<'_> {
         for (index, call) in calls.iter().enumerate() {
             if let Some(op) = policy::operation(&call.command) {
                 let target = format!("calls[{index}] {}", call.command);
+                let needed = policy::level_for(&op, &call.args);
+                if let Some(level) = self.state.permissions.level()
+                    && !(apply.preview && needed <= Level::Design)
+                {
+                    level.require(needed, &target)?;
+                }
                 no_file_read(&op, &call.args, &target)?;
                 if self.state.for_agent() {
                     outside::worksheet_inside(&op, &call.args, &target)?;

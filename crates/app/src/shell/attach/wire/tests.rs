@@ -38,7 +38,7 @@ fn a_connection_sends_hello_then_one_line_per_call() {
     let mut client = connect(&app);
     writeln!(client, "{}", json!({ "hello": "Probe", "run": "9-1", "token": app.token.text() })).unwrap();
     writeln!(client, "{}", json!({ "tool": "summary", "args": {} })).unwrap();
-    let Ok(Event::Connected { session, name, run }) = app.events.recv_timeout(WAIT) else { panic!("expected a connection") };
+    let Ok(Event::Connected { session, name, run, .. }) = app.events.recv_timeout(WAIT) else { panic!("expected a connection") };
     assert_eq!((name.as_str(), run.as_deref()), ("Probe", Some("9-1")));
     let Ok(Event::Call { session: caller, tool, reply, .. }) = app.events.recv_timeout(WAIT) else { panic!("expected a call") };
     assert_eq!((caller, tool.as_str()), (session, "summary"));

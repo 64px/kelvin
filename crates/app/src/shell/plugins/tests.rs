@@ -233,7 +233,7 @@ fn a_run_the_user_starts_writes_its_files_while_its_change_waits_for_review() {
 fn a_proposal_that_cannot_be_inspected_answers_its_agent() {
     let (mut s, _) = opened("unseen", MOVE);
     let engine = s.engine.as_mut().unwrap();
-    let parked = kelvin_plugins::run(engine, kelvin_plugins::Script::agent(MOVE), kelvin_plugins::Mode::Park).parked.unwrap();
+    let parked = kelvin_plugins::run(engine, kelvin_plugins::Script::agent(MOVE, kelvin_plugins::Permissions::all()), kelvin_plugins::Mode::Park).parked.unwrap();
     let edit = Call { command: "item.move".into(), args: json!({ "ids": ["22222222-2222-2222-2222-222222222222"], "dy": 1_000_000 }) };
     engine.apply_batch(&[edit]).unwrap();
     let (reply, answer) = channel();

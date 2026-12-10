@@ -2,6 +2,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 
+use kelvin_ax::access::{Access, Level};
 use kelvin_ax::attach::{DEFAULT_PORT, MAX_LINE_BYTES, TOKEN_VAR, token_file, tool_name};
 use kelvin_ax::ax::{self, SCRIPTED, Syntax, TOOLS, Views};
 use kelvin_ax::claim::{self, Claim};
@@ -23,6 +24,7 @@ pub struct Session {
     docs: Vec<Doc>,
     pub(crate) plugins: kelvin_ax::codemode::Plugins,
     pub(crate) keys: kelvin_ax::do_keys::Keys,
+    pub(crate) access: Access,
     pub(crate) opened: Option<PathBuf>,
     claim: Option<Claim>,
     pub(crate) syntax: Syntax,
@@ -39,7 +41,7 @@ impl Session {
         if let Some(engine) = &mut engine {
             engine.set_agent_run(Some(RUN));
         }
-        Session { engine, views: Views::default(), docs: kelvin_ax::codemode::docs(), plugins: Default::default(), keys: Default::default(), opened: None, claim: None, syntax: Syntax::Mcp }
+        Session { engine, views: Views::default(), docs: kelvin_ax::codemode::docs(), plugins: Default::default(), keys: Default::default(), access: Default::default(), opened: None, claim: None, syntax: Syntax::Mcp }
     }
 
     pub(crate) fn for_project(engine: Option<Engine>, project: Option<&str>) -> Session {
@@ -57,11 +59,25 @@ impl Session {
     }
 
     fn open_claimed(&mut self, path: Option<PathBuf>, open: impl FnOnce() -> Result<(Engine, ax::Reply), String>) -> Result<ax::Reply, String> {
+        let access = self.entering(path.as_deref())?;
         let claim = path.as_deref().map(claim::take).transpose()?;
         let (engine, reply) = open()?;
+        self.access = access;
         self.adopt(engine, path);
         self.claim = claim;
         Ok(reply)
+    }
+
+    pub(crate) fn entering(&self, path: Option<&Path>) -> Result<Access, String> {
+        path.map_or_else(|| Ok(self.access.clone()), |path| self.access.entering(path).map_err(|failure| failure.to_string()))
+    }
+
+    fn admit(&mut self, tool: &str, args: &mut Value) -> Result<(), String> {
+        self.access.admit(self.engine.as_mut(), tool, args).map_err(|failure| failure.to_string())
+    }
+
+    fn require(&self, needed: Level, target: &str) -> Result<(), String> {
+        self.access.level().require(needed, target).map_err(|failure| failure.to_string())
     }
 
     pub(crate) fn has_unsaved(&self) -> bool {
@@ -79,13 +95,14 @@ impl Session {
     }
 }
 
-pub fn serve(project: Option<&str>, full_tools: bool) -> i32 {
+pub fn serve(project: Option<&str>, full_tools: bool, level: Level) -> i32 {
     let path = project.map(|project| ax::design_file(Path::new(project)).unwrap_or_else(|| project.into()));
-    let opened = path.as_deref().map(claim::take).transpose().and_then(|claim| {
+    let opened = Session { access: Access::new(level), ..Session::new(None) }.entering(path.as_deref()).and_then(|access| {
+        let claim = path.as_deref().map(claim::take).transpose()?;
         let engine = path.as_deref().map(Engine::open).transpose().map_err(|error| error.to_string())?;
-        Ok((claim, engine))
+        Ok((access, claim, engine))
     });
-    let (claim, engine) = match opened {
+    let (access, claim, engine) = match opened {
         Ok(opened) => opened,
         Err(error) => {
             eprintln!("{error}");
@@ -97,6 +114,7 @@ pub fn serve(project: Option<&str>, full_tools: bool) -> i32 {
     }
     let mut session = Session::for_project(engine, project);
     session.claim = claim;
+    session.access = access;
     let tools = if full_tools { tools() } else if legacy_surface() { agent_tools() } else { crate::surface::tools() };
     let stdin = std::io::stdin();
     let instructions = if bare_instructions() { String::new() } else if full_tools || legacy_surface() { codemode::INSTRUCTIONS.to_owned() } else { do_tool::instructions(false) };
@@ -128,6 +146,7 @@ pub(crate) fn agent_call(session: &mut Session, tool: &str, mut args: Value) -> 
     if tool == "save" {
         args["author"] = Value::String(codemode::agent_name());
     }
+    session.admit(tool, &mut args)?;
     ax::call(session.engine.as_mut(), &mut session.views, &session.docs, tool, args, session.syntax).map(output_of)
 }
 
@@ -139,8 +158,11 @@ pub(crate) fn agent_open(session: &mut Session, _: &str, args: Value) -> Result<
 
 pub(crate) fn agent_create(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
     let chosen = args["path"].as_str().map(PathBuf::from);
+    let access = session.entering(chosen.as_deref())?;
+    access.level().require(Level::Project, "create").map_err(|failure| failure.to_string())?;
     let (engine, reply) = ax::create_project(args, session.syntax)?;
     let path = chosen.map(|path| ax::design_file(&path).unwrap_or(path));
+    session.access = access;
     session.adopt(engine, path);
     Ok(output_of(reply))
 }
@@ -181,7 +203,7 @@ impl mcp::Recover for Session {
     }
 }
 
-pub fn attach(port: Option<&str>) -> i32 {
+pub fn attach(port: Option<&str>, level: Option<Level>) -> i32 {
     let port = match port.map(str::to_string).or_else(|| std::env::var("KELVIN_ATTACH_PORT").ok()) {
         None => DEFAULT_PORT,
         Some(word) => match word.parse::<u16>() {
@@ -215,7 +237,7 @@ pub fn attach(port: Option<&str>) -> i32 {
             return 1;
         }
     };
-    if let Err(error) = writeln!(remote.writer, "{}", json!({ "hello": name, "run": run, "token": token })) {
+    if let Err(error) = writeln!(remote.writer, "{}", json!({ "hello": name, "run": run, "token": token, "level": level.map(Level::name) })) {
         eprintln!("{error}");
         return 1;
     }
@@ -375,15 +397,18 @@ fn output<T: serde::Serialize>(value: T) -> Result<ToolOutput, String> {
 
 fn open(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
     let path = args["path"].as_str().ok_or("argument `path`: expected a string")?;
+    let access = session.entering(Some(Path::new(path)))?;
     let claim = claim::take(Path::new(path))?;
     let engine = Engine::open(Path::new(path)).map_err(|error| error.to_string())?;
     let summary = engine.query("summary", &json!({})).map_err(|error| error.to_string())?;
+    session.access = access;
     session.adopt(engine, Some(PathBuf::from(path)));
     session.claim = Some(claim);
     output(summary)
 }
 
-fn save(session: &mut Session, _: &str, _: Value) -> Result<ToolOutput, String> {
+fn save(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutput, String> {
+    session.admit("save", &mut args)?;
     let engine = engine(session)?;
     let written = engine.save().map_err(|error| error.to_string())?;
     let dir = engine.design().dir.clone();
@@ -397,15 +422,18 @@ fn save(session: &mut Session, _: &str, _: Value) -> Result<ToolOutput, String> 
     output(reply)
 }
 
-fn render(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
+fn render(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutput, String> {
+    session.admit("render", &mut args)?;
     render::render(engine(session)?, &args)
 }
 
 fn undo(session: &mut Session, _: &str, _: Value) -> Result<ToolOutput, String> {
+    session.require(Level::Design, "undo")?;
     output(engine(session)?.undo().ok_or("there is nothing to undo")?)
 }
 
 fn redo(session: &mut Session, _: &str, _: Value) -> Result<ToolOutput, String> {
+    session.require(Level::Design, "redo")?;
     output(engine(session)?.redo().ok_or("there is nothing to redo")?)
 }
 
@@ -413,29 +441,38 @@ fn calls(args: Value) -> Result<Vec<Call>, String> {
     serde_json::from_value(args["calls"].clone()).map_err(|error| format!("argument `calls`: {error}"))
 }
 
-fn apply_batch(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
+fn apply_batch(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutput, String> {
+    session.admit("edit", &mut args)?;
     let calls = calls(args)?;
     output(engine(session)?.apply_batch(&calls).map_err(|error| error.to_string())?)
 }
 
-fn preview_batch(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
+fn preview_batch(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutput, String> {
+    args["preview"] = Value::Bool(true);
+    session.admit("edit", &mut args)?;
     let calls = calls(args)?;
     output(json!({ "diff": engine(session)?.preview_batch(&calls).map_err(|error| error.to_string())? }))
 }
 
 fn query(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
     let def = QUERIES.iter().chain(VCS_QUERIES).find(|def| tool_name(def.name) == tool).expect("query tools come from QUERIES");
+    let mut asked = json!({ "name": def.name, "args": args });
+    session.admit("query", &mut asked)?;
+    let args = asked["args"].take();
     output(engine(session)?.query(def.name, &args).map_err(|error| error.to_string())?)
 }
 
 fn command(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
     let def = COMMANDS.iter().find(|def| tool_name(def.name) == tool).expect("command tools come from COMMANDS");
-    let call = Call { command: def.name.to_string(), args };
-    output(engine(session)?.apply_batch(&[call]).map_err(|error| error.error.to_string())?)
+    let mut batch = json!({ "calls": [Call { command: def.name.to_string(), args }] });
+    session.admit("edit", &mut batch)?;
+    let calls = calls(batch)?;
+    output(engine(session)?.apply_batch(&calls).map_err(|error| error.error.to_string())?)
 }
 
 fn vcs_command(session: &mut Session, tool: &str, mut args: Value) -> Result<ToolOutput, String> {
     let def = VCS_COMMANDS.iter().find(|def| tool_name(def.name) == tool).expect("Git command tools come from VCS_COMMANDS");
+    session.access.operation(def.name, &args).map_err(|failure| failure.to_string())?;
     let rewrites = REWRITES.contains(&def.name);
     let discard = rewrites && args.as_object_mut().and_then(|given| given.remove("discard")) == Some(Value::Bool(true));
     if rewrites && !discard && session.has_unsaved() {
@@ -450,18 +487,21 @@ fn vcs_command(session: &mut Session, tool: &str, mut args: Value) -> Result<Too
     output(reply)
 }
 
-fn project(_: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
+fn project(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
     let def = PROJECT_OPS.iter().find(|def| tool_name(def.name) == tool).expect("project tools come from PROJECT_OPS");
+    session.require(Level::All, def.name)?;
     output(project_op(def.name, &args).map_err(|error| error.to_string())?)
 }
 
 fn route_step(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
     let def = ROUTE_STEPS.iter().find(|def| tool_name(def.name) == tool).expect("route step tools come from ROUTE_STEPS");
+    session.require(Level::Design, def.name)?;
     output(engine(session)?.route_step(def.name, &args).map_err(|error| error.to_string())?)
 }
 
 #[cfg(test)]
 mod tests {
+    use kelvin_ax::access::Level;
     use serde_json::{Value, json};
 
     #[test]
@@ -568,6 +608,88 @@ mod tests {
         assert_eq!(run(json!({ "undo": "to:named" })), one);
         assert_ne!(run(json!({ "plan": titled("four") })), one);
         assert_eq!(run(json!({ "undo": "all" })), start);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn board_in(dir: &std::path::Path) -> std::path::PathBuf {
+        std::fs::create_dir_all(dir).unwrap();
+        let board = dir.join("t.kicad_pcb");
+        std::fs::write(&board, "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)))").unwrap();
+        board
+    }
+
+    fn at_level(level: Level, board: &std::path::Path) -> super::Session {
+        let mut session = super::Session::new(Some(super::Engine::open(board).unwrap()));
+        session.access = super::Access::new(level).entering(board).unwrap();
+        session.opened = Some(board.to_path_buf());
+        session
+    }
+
+    fn surface(session: &mut super::Session, name: &str, args: Value) -> Result<String, String> {
+        let tool = crate::surface::tools().into_iter().find(|tool| tool.name == name).unwrap();
+        (tool.call)(session, name, args).map(|out| out.text)
+    }
+
+    #[test]
+    fn a_read_session_changes_nothing_by_any_tool() {
+        let dir = crate::replay::scratch("cli-read");
+        let board = board_in(&dir);
+        std::fs::write(dir.join("t.kicad_pro"), "{}").unwrap();
+        let mut session = at_level(Level::Read, &board);
+        let title = |title: &str| json!([{ "command": "board.set_page_settings", "args": { "title": title } }]);
+        let unsaved = [super::Call { command: "board.set_page_settings".to_owned(), args: json!({ "title": "typed by a person" }) }];
+        session.engine.as_mut().unwrap().apply_batch(&unsaved).unwrap();
+        let (revision, bytes) = (session.engine.as_ref().unwrap().revision(), std::fs::read(&board).unwrap());
+        for args in [
+            json!({ "code": "kelvin.apply('board.set_page_settings', {title: 'agent'}); return 1;" }),
+            json!({ "plan": title("agent") }),
+            json!({ "save": true, "verify": "none" }),
+            json!({ "undo": "undo" }),
+            json!({ "plugin": { "action": "scaffold", "id": "mine" } }),
+        ] {
+            let said = surface(&mut session, "do", args.clone()).map_or_else(|error| error, |text| text);
+            assert!(said.contains("needs level"), "{args} was not refused for its level: {said}");
+        }
+        let said = surface(&mut session, "open", json!({ "path": board, "discard": true })).map_or_else(|error| error, |text| text);
+        assert_eq!(std::fs::read(&board).unwrap(), bytes, "{said}");
+        assert!(!dir.join(".kelvin").exists());
+        let mut kept = at_level(Level::Read, &board);
+        kept.engine.as_mut().unwrap().apply_batch(&unsaved).unwrap();
+        for tool in ["save", "undo"] {
+            let refused = super::agent_call(&mut kept, tool, json!({})).map(|out| out.text).unwrap_err();
+            assert!(refused.contains("needs level design"), "{tool}: {refused}");
+        }
+        assert_eq!((kept.engine.as_ref().unwrap().revision(), std::fs::read(&board).unwrap()), (revision, bytes));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_session_below_all_opens_nothing_outside_its_project() {
+        let dir = crate::replay::scratch("cli-root");
+        let (inside, outside) = (board_in(&dir.join("project")), board_in(&dir.join("elsewhere")));
+        let mut session = at_level(Level::Project, &inside);
+        for (tool, args) in [("do", json!({ "path": outside, "code": "return 1;" })), ("open", json!({ "path": outside })), ("do", json!({ "path": dir.join("new/n.kicad_pro"), "create": true }))] {
+            let refused = surface(&mut session, tool, args).unwrap_err();
+            assert!(refused.contains("needs level all"), "{tool}: {refused}");
+        }
+        assert!(!dir.join("new").exists());
+        let mut free = at_level(Level::All, &inside);
+        surface(&mut free, "do", json!({ "path": outside, "code": "return 1;" })).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_agent_cannot_write_the_pin_folder_and_a_running_session_keeps_its_level() {
+        let dir = crate::replay::scratch("cli-pin");
+        let board = board_in(&dir);
+        std::fs::write(dir.join("t.kicad_pro"), "{}").unwrap();
+        let mut session = at_level(Level::Project, &board);
+        let export = json!({ "calls": [{ "command": "board.export_table_csv", "args": { "path": ".kelvin/agent-level" } }] });
+        let refused = super::agent_call(&mut session, "edit", export).map(|out| out.text).unwrap_err();
+        assert!(refused.contains(".kelvin"), "{refused}");
+        std::fs::create_dir_all(dir.join(".kelvin")).unwrap();
+        std::fs::write(dir.join(".kelvin/agent-level"), "read\n").unwrap();
+        surface(&mut session, "do", json!({ "plan": [{ "command": "board.set_page_settings", "args": { "title": "still allowed" } }], "verify": "none" })).unwrap();
         std::fs::remove_dir_all(dir).unwrap();
     }
 

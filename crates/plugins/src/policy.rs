@@ -48,35 +48,112 @@ impl Permission {
     }
 }
 
+const GATE: &str = include_str!("policy_gate.txt");
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    Read,
+    Design,
+    #[default]
+    Project,
+    All,
+}
+
+impl Level {
+    const EVERY: [Level; 4] = [Level::Read, Level::Design, Level::Project, Level::All];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Level::Read => "read",
+            Level::Design => "design",
+            Level::Project => "project",
+            Level::All => "all",
+        }
+    }
+
+    pub fn parse(word: &str) -> Result<Level, String> {
+        Level::EVERY.into_iter().find(|level| level.name() == word).ok_or_else(|| format!("{word:?} is not a level; the levels are read, design, project and all"))
+    }
+
+    pub fn permissions(self) -> Permissions {
+        use Permission::{BoardRead, BoardWrite, FilesRead, FilesWrite, Network, ProgramsOpen, ProjectWrite, SchematicRead, SchematicWrite};
+        let mut list = vec![BoardRead, SchematicRead, FilesRead];
+        if self >= Level::Design {
+            list.extend([BoardWrite, SchematicWrite]);
+        }
+        if self >= Level::Project {
+            list.extend([ProjectWrite, FilesWrite]);
+        }
+        if self >= Level::All {
+            list.extend([Network, ProgramsOpen]);
+        }
+        Permissions { list, level: Some(self) }
+    }
+
+    pub fn require(self, needed: Level, target: &str) -> Result<(), Failure> {
+        if self >= needed {
+            return Ok(());
+        }
+        let error = match needed {
+            Level::Read => "needs level read",
+            Level::Design => "needs level design",
+            Level::Project => "needs level project",
+            Level::All => "needs level all",
+        };
+        Err(Failure::new(
+            error,
+            target,
+            format!("this session runs at level {}", self.name()),
+            format!("ask the user to start the server with `kelvin mcp --level {}`; a project's .kelvin/agent-level can hold it lower", needed.name()),
+        ))
+    }
+}
+
+pub fn level_for(op: &Operation, args: &Value) -> Level {
+    let row = GATE.lines().find(|line| line.split(" | ").next() == Some(op.name));
+    let listed = row.and_then(|line| line.rsplit(" | ").next()).and_then(|word| Level::parse(word).ok());
+    let level = listed.unwrap_or(if op.command { Level::Design } else { Level::Read });
+    let touches_files = op.args.iter().any(|def| matches!(def.file, Some(FileArg::Reads | FileArg::Path)) && given(args, def).is_some()) || args["copy_models"] == Value::Bool(true);
+    if touches_files { level.max(Level::Project) } else { level }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Permissions(Vec<Permission>);
+pub struct Permissions {
+    list: Vec<Permission>,
+    level: Option<Level>,
+}
 
 impl Permissions {
     pub fn all() -> Permissions {
         use Permission::{BoardRead, BoardWrite, FilesRead, FilesWrite, Network, ProgramsOpen, ProjectWrite, SchematicRead, SchematicWrite};
-        Permissions(vec![BoardRead, BoardWrite, SchematicRead, SchematicWrite, ProjectWrite, FilesRead, FilesWrite, Network, ProgramsOpen])
+        Permissions::of(&[BoardRead, BoardWrite, SchematicRead, SchematicWrite, ProjectWrite, FilesRead, FilesWrite, Network, ProgramsOpen])
     }
 
     pub fn of(list: &[Permission]) -> Permissions {
-        Permissions(list.to_vec())
+        Permissions { list: list.to_vec(), level: None }
+    }
+
+    pub fn level(&self) -> Option<Level> {
+        self.level
     }
 
     pub fn within(&self, outer: &Permissions) -> Permissions {
-        Permissions(self.0.iter().copied().filter(|permission| outer.has(*permission)).collect())
+        Permissions { list: self.list.iter().copied().filter(|permission| outer.has(*permission)).collect(), level: outer.level.or(self.level) }
     }
 
     pub fn has(&self, wanted: Permission) -> bool {
         use Permission::{BoardRead, BoardWrite, SchematicRead, SchematicWrite};
-        self.0.contains(&wanted)
+        self.list.contains(&wanted)
             || match wanted {
-                BoardRead => self.0.contains(&BoardWrite),
-                SchematicRead => self.0.contains(&SchematicWrite),
+                BoardRead => self.list.contains(&BoardWrite),
+                SchematicRead => self.list.contains(&SchematicWrite),
                 _ => false,
             }
     }
 
     pub fn require(&self, wanted: Permission, target: &str) -> Result<(), Failure> {
-        if self.has(wanted) { Ok(()) } else { Err(denied(target, wanted)) }
+        if self.has(wanted) { Ok(()) } else { Err(self.denied(target, wanted)) }
     }
 
     pub fn require_any_read(&self, target: &str) -> Result<(), Failure> {
@@ -94,10 +171,25 @@ impl Permissions {
                 _ => Permission::ProjectWrite,
             };
             if !self.has(needed) {
-                return Err(denied(target, needed));
+                return Err(self.denied(target, needed));
             }
         }
         Ok(())
+    }
+
+    fn denied(&self, target: &str, needed: Permission) -> Failure {
+        let by_level = self.level.and_then(|level| {
+            let lowest = Level::EVERY.into_iter().find(|lowest| lowest.permissions().has(needed))?;
+            level.require(lowest, target).err()
+        });
+        by_level.unwrap_or_else(|| {
+            Failure::new(
+                "permission denied",
+                target,
+                format!("the plugin does not have the permission {:?}", needed.name()),
+                format!("add {:?} to permissions in kelvin-plugin.toml", needed.name()),
+            )
+        })
     }
 
     pub fn require_reads(&self, engine: &Engine, target: &str, diff: &Diff) -> Result<(), Failure> {
@@ -112,15 +204,6 @@ impl Permissions {
         }
         Ok(())
     }
-}
-
-fn denied(target: &str, needed: Permission) -> Failure {
-    Failure::new(
-        "permission denied",
-        target,
-        format!("the plugin does not have the permission {:?}", needed.name()),
-        format!("add {:?} to permissions in kelvin-plugin.toml", needed.name()),
-    )
 }
 
 fn given<'a>(args: &'a Value, def: &ArgDef) -> Option<&'a Value> {

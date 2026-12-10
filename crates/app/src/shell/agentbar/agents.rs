@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use kelvin_ax::attach::TOKEN_VAR;
 pub use kelvin_ax::ax::{find_program, search_dirs};
+use kelvin_ax::access::Level;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -75,7 +76,10 @@ struct Configured {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ConfigFile {
+    #[serde(default)]
     agents: Vec<Configured>,
+    #[serde(default)]
+    level: Level,
 }
 
 #[derive(Debug, PartialEq)]
@@ -134,13 +138,21 @@ fn value_of(file: &Path, agent: &str, key: String, value: String, lookup: &impl 
     }
 }
 
-pub fn configured(file: &Path, dirs: &[PathBuf], lookup: impl Fn(&str) -> Option<String>) -> Result<Vec<Agent>, ConfigError> {
+fn read(file: &Path) -> Result<Option<ConfigFile>, ConfigError> {
     let text = match std::fs::read_to_string(file) {
         Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(ConfigError::Unreadable { file: file.to_path_buf(), cause: error.to_string() }),
     };
-    let config: ConfigFile = serde_json::from_str(&text).map_err(|error| ConfigError::Malformed { file: file.to_path_buf(), cause: error.to_string() })?;
+    serde_json::from_str(&text).map(Some).map_err(|error| ConfigError::Malformed { file: file.to_path_buf(), cause: error.to_string() })
+}
+
+pub fn level(file: &Path) -> Result<Level, ConfigError> {
+    Ok(read(file)?.map(|config| config.level).unwrap_or_default())
+}
+
+pub fn configured(file: &Path, dirs: &[PathBuf], lookup: impl Fn(&str) -> Option<String>) -> Result<Vec<Agent>, ConfigError> {
+    let Some(config) = read(file)? else { return Ok(Vec::new()) };
     let mut agents: Vec<Agent> = Vec::new();
     for agent in config.agents {
         if agents.iter().any(|known| known.name == agent.name) {
