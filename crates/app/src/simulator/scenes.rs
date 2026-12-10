@@ -180,6 +180,8 @@ pub fn op_pins(s: &mut State) {
     let canvas = &mut s.canvases[crate::shell::SHEET];
     let shifted = [canvas.center[0] + 260.0 / canvas.points_per_nm, canvas.center[1]];
     canvas.jump_to((shifted, canvas.points_per_nm));
+    s.run(Action::ZoomOut);
+    s.run(Action::ZoomOut);
 }
 
 pub fn cursors(s: &mut State) {
