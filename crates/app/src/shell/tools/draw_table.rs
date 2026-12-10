@@ -6,6 +6,8 @@ use rune::{El, LineCap, Shape, canvas};
 use serde_json::{Value, json};
 
 use super::draw::{Draw, halo_stroke, layer};
+use super::draw_marks;
+use super::measure::{dimension_label, units};
 use super::{editor, screen};
 use crate::shell::State;
 
@@ -33,11 +35,11 @@ pub fn board_overlay(s: &State, d: &Draw, mut out: Vec<El>) -> Vec<El> {
     let ink = rune::Color { a: 0.9, ..s.layer_color(s.doc.active_layer) };
     let mut shape = Shape::new();
     for (a, b, stroke) in table_borders(table) {
-        shape = shape.line(to_screen(a), to_screen(b), (stroke.width as f32 * scale).max(1.0), LineCap::Butt, ink);
+        shape = shape.line(to_screen(a), to_screen(b), draw_marks::stroke(stroke.width as f32, scale), LineCap::Butt, ink);
     }
     for cell in &table.cells {
         let (lines, pen) = textbox_polylines(&cell.textbox);
-        let pen = (pen as f32 * scale).max(1.0);
+        let pen = draw_marks::stroke(pen as f32, scale);
         for line in lines {
             shape = shape.stroke_with(line.into_iter().map(to_screen).collect::<Vec<_>>(), false, pen, LineCap::Round, ink);
         }
@@ -57,13 +59,20 @@ pub fn overlay(s: &State, d: &Draw, mut out: Vec<El>) -> Vec<El> {
     let to_screen = |p: kelvin_engine::geom::V2| screen(s, editor(s).mirror(s, p));
     let halo = rune::Color { a: 0.7, ..c.ground };
     let ink = rune::Color { a: 0.8, ..s.layer_color(s.doc.active_layer) };
-    let stroke = (width as f32 * scale).max(1.0);
+    let stroke = draw_marks::stroke(width as f32, scale);
     let mut shape = Shape::new();
     for cell in &table.cells {
         let (start, end) = (cell.textbox.shape.start, cell.textbox.shape.end);
         let corners = [start, kelvin_engine::geom::V2::new(end.x, start.y), end, kelvin_engine::geom::V2::new(start.x, end.y)].map(to_screen).to_vec();
+        shape = shape.fill(corners.clone(), rune::Color { a: draw_marks::preview_style(scale).fill_alpha * 0.5, ..ink });
         shape = halo_stroke(shape, corners, true, stroke, ink, halo);
     }
     out.push(canvas(shape).key("draw").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
+    if let Some(first) = d.points.first() {
+        let wide = dimension_label("", f64::from((d.end.x - first.x).abs()), units(s), true);
+        let tall = dimension_label("", f64::from((d.end.y - first.y).abs()), units(s), true);
+        let at = to_screen(d.end);
+        out.push(draw_marks::value_pill(s, format!("{wide} \u{d7} {tall} \u{b7} {name}"), [at[0] + 10.0, at[1] + 10.0]));
+    }
     out
 }

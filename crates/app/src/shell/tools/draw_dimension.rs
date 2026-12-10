@@ -9,13 +9,14 @@ use kelvin_engine::geom::box2::Box2I;
 use kelvin_engine::geom::geometry_utils::get_vector_snapped45;
 use kelvin_engine::pcb::dimension::DimensionKind;
 use kelvin_engine::pcb::dimension_geom::{DimShape, dimension_shapes};
-use rune::{El, Shape, canvas, text};
+use rune::{El, Shape, canvas};
 use serde_json::{Value, json};
 
 use super::draw::{Draw, Kind, circle, halo_stroke, layer};
+use super::draw_marks;
+use super::measure::{dimension_label, units};
 use super::{canvas as view_canvas, editor, screen};
 use crate::shell::{State, View};
-use crate::theme::text as ty;
 
 pub fn two_steps(kind: Kind) -> bool {
     matches!(kind, Kind::DimAligned | Kind::DimOrthogonal)
@@ -109,29 +110,47 @@ pub fn overlay(s: &State, d: &Draw, mut out: Vec<El>) -> Vec<El> {
     if footprint {
         args["document"] = json!(s.footprint_editor.open);
     }
-    let Some(engine) = s.engine.as_ref() else { return out };
-    let Ok(dimension) = engine.dimension_preview(command(d.kind), &args) else { return out };
-    let board = if footprint { s.footprint_editor.board.as_ref() } else { engine.design().board.as_ref().map(|(_, board)| &**board) };
-    let Some(board) = board else { return out };
     let c = &s.theme.c;
     let scale = view_canvas(s).points_per_nm as f32;
     let to_screen = |p: V2| screen(s, editor(s).mirror(s, p));
     let halo = rune::Color { a: 0.7, ..c.ground };
     let ink = rune::Color { a: 0.8, ..s.layer_color(s.doc.active_layer) };
-    let stroke = (dimension.line_thickness as f32 * scale).max(1.0);
+    let ends: Vec<[f32; 2]> = d.points.iter().chain(std::iter::once(&d.end)).map(|&p| to_screen(p)).collect();
+    let fallback = |out: Vec<El>| {
+        let Some(&start) = d.points.first() else { return out };
+        let measured = f64::from(d.end.x - start.x).hypot(f64::from(d.end.y - start.y));
+        let shape = halo_stroke(Shape::new(), vec![to_screen(start), to_screen(d.end)], false, draw_marks::preview_style(scale).outline, ink, halo);
+        let shape = draw_marks::markers(shape, &ends, ink, halo);
+        let mut out = out;
+        out.push(canvas(shape).key("draw").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
+        let at = to_screen(d.end);
+        out.push(draw_marks::value_pill(s, dimension_label("", measured, units(s), true), [at[0] + 10.0, at[1] - 22.0]));
+        out
+    };
+    let Some(engine) = s.engine.as_ref() else { return fallback(out) };
+    let Ok(dimension) = engine.dimension_preview(command(d.kind), &args) else { return fallback(out) };
+    let board = if footprint { s.footprint_editor.board.as_ref() } else { engine.design().board.as_ref().map(|(_, board)| &**board) };
+    let Some(board) = board else { return fallback(out) };
+    let stroke = draw_marks::stroke(dimension.line_thickness as f32, scale);
     let mut shape = Shape::new();
+    let mut drawn = false;
     for part in dimension_shapes(board, None, &dimension) {
+        drawn = true;
         shape = match part {
             DimShape::Segment(segment) => halo_stroke(shape, vec![to_screen(segment.a), to_screen(segment.b)], false, stroke, ink, halo),
             DimShape::Circle(center, radius) => halo_stroke(shape, circle(to_screen(center), radius as f32 * scale), true, stroke, ink, halo),
         };
     }
+    if !drawn {
+        return fallback(out);
+    }
+    shape = draw_marks::markers(shape, &ends, ink, halo);
     out.push(canvas(shape).key("draw").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
     if !matches!(dimension.kind, DimensionKind::Center) {
         let label = dimension.text.base.text.clone();
         let at = to_screen(dimension.text.base.pos);
         let half = label.chars().count() as f32 * 3.4;
-        out.push(text(label).key("dimension-value").font(ty::MICRO).color(c.ink).pin(Some(at[0] - half), Some(at[1] - 7.0), None, None));
+        out.push(draw_marks::value_pill(s, label, [at[0] - half, at[1] - 18.0]));
     }
     out
 }
