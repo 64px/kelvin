@@ -15,6 +15,14 @@ pub(in crate::shell) struct Testing {
 }
 
 pub(super) fn text(text: String) -> Value {
+    if text.contains("result_kept") {
+        if let Ok(mut value) = serde_json::from_str::<Value>(&text) {
+            if let Some(map) = value.as_object_mut() {
+                map.remove("result_kept");
+            }
+            return json!({ "text": value.to_string() });
+        }
+    }
     json!({ "text": text })
 }
 

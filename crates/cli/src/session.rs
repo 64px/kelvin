@@ -230,6 +230,13 @@ impl Remote {
     }
 }
 
+fn kept_page(keys: &kelvin_ax::do_keys::Keys, id: &str, from: usize) -> Option<Result<ToolOutput, String>> {
+    if !kelvin_ax::do_keys::kept_id(id) {
+        return None;
+    }
+    Some(keys.kept_page(id, from).map(|page| ToolOutput { text: kelvin_engine::ax::toon::to_string(&page), png_base64: Vec::new() }))
+}
+
 impl mcp::Recover for Remote {
     fn recover(&mut self) {
         self.keys = Default::default();
@@ -238,6 +245,10 @@ impl mcp::Recover for Remote {
     fn canceller(&self) -> Option<Arc<dyn Fn() + Send + Sync>> {
         let stream = self.cancel_writer.clone();
         Some(Arc::new(move || write_cancel(&stream)))
+    }
+
+    fn kept_page(&mut self, id: &str, from: usize) -> Option<Result<ToolOutput, String>> {
+        kept_page(&self.keys, id, from)
     }
 }
 
@@ -266,6 +277,10 @@ impl mcp::Recover for Session {
 
     fn store_late_note(&mut self, note: String) {
         self.late_note = Some(note);
+    }
+
+    fn kept_page(&mut self, id: &str, from: usize) -> Option<Result<ToolOutput, String>> {
+        kept_page(&self.keys, id, from)
     }
 
     fn take_late_note(&mut self) -> Option<String> {

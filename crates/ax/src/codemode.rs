@@ -192,6 +192,9 @@ pub fn answer(ran: &Outcome, preview: bool, since_start: Option<(usize, usize)>,
     let mut report = kelvin_plugins::reply(ran);
     let object = report.as_object_mut().expect("an outcome is an object");
     object.remove("ok");
+    if out.format != Format::Json {
+        object.remove("result_kept");
+    }
     if ran.timing.script + ran.timing.engine < SLOW {
         object.remove("ms");
     }
@@ -409,7 +412,7 @@ mod tests {
     #[test]
     fn search_covers_the_engine_the_script_api_and_the_shell() {
         let docs = docs();
-        let first = |words: &str| search(&docs, words, 8).1.iter().map(|doc| doc.name.clone()).collect::<Vec<_>>();
+        let first = |words: &str| search(&docs, words, 8, 0).1.iter().map(|doc| doc.name.clone()).collect::<Vec<_>>();
         assert_eq!(first("kelvin.board.stitchPlan")[0], "kelvin.board.stitchPlan");
         assert_eq!(first("stitchPlan")[0], "kelvin.board.stitchPlan");
         assert!(first("export").iter().any(|name| name.starts_with("kelvin.export")), "{:?}", first("export"));

@@ -9,7 +9,7 @@ use crate::run::Outcome;
 use crate::trust;
 
 const RESULT_LIMIT: usize = 24_000;
-pub const REPLY_RESULT_BYTES: usize = 6_000;
+pub const REPLY_RESULT_BYTES: usize = kelvin_engine::ax::budget::SCRIPT_BYTES;
 const LONGEST_TEXT: usize = 160;
 const MARKER_ROOM: usize = 32;
 const TOO_LARGE: &str = "only the start of the result is shown; filter, slice or count in the script for the rest";
@@ -160,10 +160,14 @@ fn compacted(value: &Value, out: &mut Map<String, Value>) {
         return;
     }
     out.insert("result_bytes".into(), json!(bytes));
+    let kept = bytes <= RESULT_LIMIT;
+    if kept {
+        out.insert("result_kept".into(), json!(value.to_string()));
+    }
     match cut_to(value, REPLY_RESULT_BYTES) {
         Some(shorter) => {
             out.insert("result".into(), shorter);
-            out.insert("hint".into(), json!("long lists and texts are cut; filter or count in the script for the rest"));
+            out.insert("hint".into(), json!(if kept { "long lists and texts are cut; filter or count in the script for the rest" } else { "too large to keep: slice in the script" }));
         }
         None => {
             let (_, head) = measure(value, REPLY_RESULT_BYTES);

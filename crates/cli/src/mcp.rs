@@ -65,6 +65,9 @@ pub trait Recover {
     fn take_late_note(&mut self) -> Option<String> {
         None
     }
+    fn kept_page(&mut self, _id: &str, _from: usize) -> Option<Result<ToolOutput, String>> {
+        None
+    }
 }
 
 fn called<S: Recover>(session: &mut S, tool: &Tool<S>, arguments: Value) -> Result<ToolOutput, String> {
@@ -199,7 +202,9 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
             };
             let arguments = request["params"].get("arguments").cloned().unwrap_or_else(|| json!({}));
             if tool.name == "do" && let Some(wanted) = arguments["job"].as_str() {
-                write_line(&mut output, &call_response(&id, jobs.answer(wanted)))?;
+                let from = arguments["from"].as_u64().and_then(|from| usize::try_from(from).ok()).unwrap_or(0);
+                let reply = session.kept_page(wanted, from).unwrap_or_else(|| jobs.answer(wanted));
+                write_line(&mut output, &call_response(&id, reply))?;
                 continue;
             }
             let job = session.begin_call();

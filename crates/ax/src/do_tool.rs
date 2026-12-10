@@ -4,10 +4,13 @@ use kelvin_engine::ax::{Hint, toon};
 use serde_json::{Map, Value, json};
 
 use crate::ax::{Format, Out, Syntax};
-use crate::do_keys::{Keys, key_of};
+use crate::do_keys::{Keys, key_of, take_kept};
 
 mod long;
+mod parse;
 mod plan;
+
+use parse::{Request, Verify, parse};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Answer {
@@ -20,7 +23,7 @@ const START_ATTACHED: &str = "Kelvin edits KiCad 10 designs through the app that
 const BODY: &str = "The reply lists what changed (`changed` names the properties), the DRC and ERC rules that got worse or better, and the files written with their revision: that is the proof. All below is exact: no `search` needed. Unsaved changes stay for the next call; do {undo:\"undo\"|\"all\"|\"to:NAME\"} takes them back.\n\
 code is a JavaScript function body; return a short answer. kelvin.* is synchronous (no await). find, summary and drc.local take and give mm; apply, query and board.* take and give whole nm: write mm(1.27). Names: R1, U3.14 or U3:14, +3V3, F.Cu, a #handle or id from a result.\n\
 READ\n\
-kelvin.find({kind, ref, value, net, layer, near:\"U1\", radius, box:[x1,y1,x2,y2], fields:[..], limit}) is an ARRAY of rows (r.matches is the count); ref, value, net take *. By kind, default fields (or fields:[\"*\"]):\n\
+kelvin.find({kind, ref, value, net, layer, near:\"U1\", radius, box:[x1,y1,x2,y2], fields:[..], limit, from}) is an ARRAY of rows (r.matches is the count, r.next_from the next page); ref, value, net take *. By kind, default fields (or fields:[\"*\"]):\n\
  part {ref,value,x,y,side} (footprint angle pads id x1 y1 x2 y2 courtyard) | pad {pad:\"U3.14\",net,x,y} (layers w h shape drill id) | net {net,pads,unrouted} (class length vias)\n\
  track {id,net,layer,width,x1,y1,x2,y2} (length) | via {id,net,x,y,size,drill} | zone {id,net,layers,priority} (name keepout x1 y1 x2 y2) | symbol {ref,value,sheet,x,y} (lib unit id)\n\
 kelvin.drc() and kelvin.erc() -> {errors, warnings, rules:[{rule,severity,count}], violations:[{rule,severity,text,items:[{id,text}]}], unconnected, parity} (mm: drc items have at, box, tracks from,to,width; erc violations at; item.set Position X/Y moves at). kelvin.drc.local({parts:[\"Q2\"]}) checks around a change -> {errors, warnings, rules:[{rule,severity,count,violations:[{x,y,items,detail}]}]}. kelvin.item(\"R1\" or id). kelvin.properties(id). kelvin.board.outline() -> {polygons:[{outline:[[x,y]],holes}]}; kelvin.board.zonesAt([[x,y]]) -> per point the filled copper [{net,layer}].\n\
@@ -69,6 +72,7 @@ enum Action {
     Plan(Vec<Value>),
     Plugin(Map<String, Value>),
     Undo(Undo),
+    Kept(String, usize),
 }
 
 enum Undo {
@@ -89,95 +93,8 @@ impl Undo {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Verify {
-    All,
-    Drc,
-    Erc,
-    Off,
-}
-
-struct Request {
-    action: Option<Action>,
-    checkpoint: Option<String>,
-    preview: bool,
-    verify: Verify,
-    save: bool,
-    accept: Vec<String>,
-    key: Option<String>,
-}
 
 pub const LIMIT_SECONDS: u64 = 120;
-const TAKES: [&str; 15] = ["code", "plan", "plugin", "undo", "checkpoint", "preview", "verify", "save", "accept", "key", "limit", "wait", "job", "stop", "discard"];
-
-fn flag(given: &Map<String, Value>, name: &str) -> Result<bool, String> {
-    match given.get(name) {
-        None | Some(Value::Null) => Ok(false),
-        Some(Value::Bool(value)) => Ok(*value),
-        Some(other) => Err(format!("do: {name} takes true or false, not {other}")),
-    }
-}
-
-fn parse(args: &Value) -> Result<Request, String> {
-    let Some(given) = args.as_object() else { return Err("do takes an object: {code}, {plan}, {plugin} or {undo}".to_owned()) };
-    let unknown: Vec<&str> = given.keys().map(String::as_str).filter(|key| !TAKES.contains(key)).collect();
-    if unknown.contains(&"path") {
-        return Err(format!("do has no argument path: this server is attached to the app, which holds the design; {} are all it takes", TAKES.join(", ")));
-    }
-    if !unknown.is_empty() {
-        return Err(format!("do has no argument {}; it takes {}", unknown.join(", "), TAKES.join(", ")));
-    }
-    if let Some(job) = given.get("job").and_then(Value::as_str) {
-        return Err(format!("do: no job {job} here; a job is polled on the server that ran it"));
-    }
-    long::bounds(given)?;
-    let (preview, save) = (flag(given, "preview")?, flag(given, "save")?);
-    let named: Vec<&str> = TAKES[..4].iter().copied().filter(|key| given.get(*key).is_some_and(|value| !value.is_null())).collect();
-    if named.len() > 1 || (named.is_empty() && !save && !given.get("checkpoint").is_some_and(|name| !name.is_null())) {
-        return Err(format!("do takes one of code, plan, plugin or undo{}; got {}. Example: do {{code: \"return kelvin.find({{kind: 'part', ref: 'R1'}})\"}}", if save { "" } else { ", or save alone" }, if named.is_empty() { "none".to_owned() } else { named.join(" and ") }));
-    }
-    let action = match named.first().copied() {
-        None => None,
-        Some("code") => Some(Action::Code(given["code"].as_str().ok_or("do: code is the text of a function body")?.to_owned())),
-        Some("plan") => Some(Action::Plan(given["plan"].as_array().filter(|plan| !plan.is_empty() && plan.iter().all(Value::is_object)).ok_or("do: plan is a list of {command, args}, at least one")?.clone())),
-        Some("plugin") => Some(Action::Plugin(given["plugin"].as_object().ok_or("do: plugin is an object such as {action: \"list\"}")?.clone())),
-        _ => Some(Action::Undo(match given["undo"].as_str() {
-            Some("undo") => Undo::Last,
-            Some("redo") => Undo::Redo,
-            Some("all") => Undo::All,
-            Some(word) if word.strip_prefix("to:").is_some_and(|name| !name.is_empty()) => Undo::To(word["to:".len()..].to_owned()),
-            _ => return Err(format!("do: undo takes \"undo\", \"redo\", \"all\" or \"to:NAME\", not {}", given["undo"])),
-        })),
-    };
-    let checkpoint = match given.get("checkpoint").filter(|value| !value.is_null()) {
-        None => None,
-        Some(name) => Some(name.as_str().filter(|name| !name.is_empty()).ok_or("do: checkpoint is a name")?.to_owned()),
-    };
-    match &action {
-        Some(Action::Undo(_)) if preview => return Err("do: undo and redo have no preview; do one and take it back with the other".to_owned()),
-        Some(Action::Plugin(plugin)) if preview && !matches!(plugin.get("action").and_then(Value::as_str), Some("run" | "list")) => {
-            return Err("do: preview goes with plugin action run or list; the other actions write files".to_owned());
-        }
-        _ => {}
-    }
-    let verify = match given.get("verify").filter(|value| !value.is_null()).map(|value| value.as_str().ok_or(value)) {
-        None => Verify::All,
-        Some(Ok("both")) => Verify::All,
-        Some(Ok("drc")) => Verify::Drc,
-        Some(Ok("erc")) => Verify::Erc,
-        Some(Ok("none")) => Verify::Off,
-        Some(other) => return Err(format!("do: verify {} is not drc, erc, both or none", other.map_or_else(ToString::to_string, |text| format!("{text:?}")))),
-    };
-    let accept = match given.get("accept").filter(|value| !value.is_null()) {
-        None => Vec::new(),
-        Some(value) => value
-            .as_array()
-            .and_then(|words| words.iter().map(|word| word.as_str().filter(|word| Held::ACCEPTED.iter().any(|held| held.accept_word() == Some(*word))).map(str::to_owned)).collect::<Option<Vec<_>>>())
-            .ok_or_else(|| format!("do: accept is a list of rules, capped and no_check, not {value}"))?,
-    };
-    let key = key_of(given)?;
-    Ok(Request { action, checkpoint, preview, verify, save, accept, key })
-}
 
 struct Facts {
     board: bool,
@@ -486,6 +403,7 @@ pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> R
     let mut plan_stopped: Option<String> = None;
     let output = match &action {
         None => None,
+        Some(Action::Kept(id, from)) => Some(Answer { text: toon::to_string(&keys.kept_page(id, *from)?), png_base64: Vec::new() }),
         Some(Action::Code(code)) => Some(inner(state, "execute", with_json(json!({ "code": code, "preview": preview })))?),
         Some(Action::Plan(plan)) => match plan::run_plan(state, inner, plan, preview)? {
             plan::Ran::Pure(answer) => Some(answer),
@@ -511,6 +429,7 @@ pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> R
     if let Some(object) = reply.as_object_mut() {
         object.remove("ok");
     }
+    take_kept(&mut reply, keys);
     let applied = !preview && (reply["applied"] == true || matches!(action, Some(Action::Undo(_))));
     let checks = !preview && if save { verify != Verify::Off } else { applied && verify != Verify::Off };
     let facts = checks.then(|| facts_of(state, inner));

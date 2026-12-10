@@ -1,12 +1,27 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use kelvin_engine::ax::toon;
+use kelvin_plugins::REPLY_RESULT_BYTES;
 use serde_json::{Map, Value, json};
 
 use crate::do_tool::Answer;
 
 const LIMIT: usize = 200;
 const MAX_CHARS: usize = 64;
+const KEPT_LIMIT: usize = 8;
+
+pub fn kept_id(id: &str) -> bool {
+    id.strip_prefix('r').is_some_and(|digits| !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()))
+}
+
+pub fn take_kept(reply: &mut Value, keys: &mut Keys) {
+    let Some(map) = reply.as_object_mut() else { return };
+    if let Some(Value::String(full)) = map.remove("result_kept") {
+        let id = keys.store_kept(full);
+        map.insert("result_id".into(), json!(id));
+        map.insert("hint".into(), json!(format!("do {{job: \"{id}\", from: 0}} reads the full result in pages of at most {REPLY_RESULT_BYTES} bytes")));
+    }
+}
 
 struct Held {
     reply: Value,
@@ -17,6 +32,9 @@ struct Held {
 pub struct Keys {
     order: VecDeque<String>,
     held: BTreeMap<String, Held>,
+    kept_order: VecDeque<String>,
+    kept: BTreeMap<String, String>,
+    kept_last: u64,
 }
 
 pub fn key_of(given: &Map<String, Value>) -> Result<Option<String>, String> {
@@ -34,6 +52,36 @@ impl Keys {
         let mut reply = held.reply.clone();
         reply["repeated"] = json!(true);
         Some(Answer { text: toon::to_string(&reply), png_base64: held.png_base64.clone() })
+    }
+
+    pub fn store_kept(&mut self, text: String) -> String {
+        self.kept_last += 1;
+        let id = format!("r{}", self.kept_last);
+        self.kept_order.push_back(id.clone());
+        self.kept.insert(id.clone(), text);
+        while self.kept_order.len() > KEPT_LIMIT {
+            if let Some(dropped) = self.kept_order.pop_front() {
+                self.kept.remove(&dropped);
+            }
+        }
+        id
+    }
+
+    pub fn kept_page(&self, id: &str, from: usize) -> Result<Value, String> {
+        let Some(text) = self.kept.get(id) else {
+            let held: Vec<&str> = self.kept_order.iter().map(String::as_str).collect();
+            return Err(format!("no kept result {id}; {}", if held.is_empty() { "no result is kept".to_owned() } else { format!("kept results are {}", held.join(", ")) }));
+        };
+        if from > text.len() {
+            return Err(format!("{id} has {} bytes; from: {from} is past the end", text.len()));
+        }
+        let start = text.floor_char_boundary(from);
+        let end = text.floor_char_boundary((start + REPLY_RESULT_BYTES).min(text.len()));
+        let mut page = json!({ "result_id": id, "from": start, "result": &text[start..end], "result_bytes": text.len() });
+        if end < text.len() {
+            page["next_from"] = json!(end);
+        }
+        Ok(page)
     }
 
     pub fn store(&mut self, key: String, reply: &Value, png_base64: Vec<String>) -> Option<String> {
