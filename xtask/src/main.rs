@@ -29,6 +29,7 @@ mod comments;
 mod release_tests;
 mod test_bar;
 mod file_size;
+mod empty_hint;
 mod swallow;
 mod scenes;
 mod dead_pub;
@@ -273,6 +274,7 @@ fn run() -> ExitCode {
         ["scenes", rest @ ..] => scenes::run(rest),
         ["dead-pub"] => dead_pub::run(&[]),
         ["dup-fn"] => dup_fn::run(&[]),
+        ["empty-hint"] => empty_hint::run(&[]),
         ["theme-check"] => theme_scan::run(&[]),
         ["agent-text", rest @ ..] => agent_text::run(rest),
         ["package", rest @ ..] => package::run(rest),

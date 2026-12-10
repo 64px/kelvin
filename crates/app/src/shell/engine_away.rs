@@ -467,6 +467,7 @@ impl State {
         }
         eprintln!("kelvin: engine command {ran_ms:.1} ms, back after {:.1} ms", since.elapsed().as_secs_f64() * 1000.0);
         self.engine = Some(engine);
+        self.apply_pending_unsaved();
         let mut prepared = None;
         if let Some(Back { board, sheets, classes, prepared: ready }) = back {
             self.net_classes = classes;

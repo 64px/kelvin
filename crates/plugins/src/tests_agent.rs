@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::{Mode, Outcome, Script, run};
 
-const BOARD: &str = r#"(kicad_pcb
+pub(crate) const BOARD: &str = r#"(kicad_pcb
 	(version 20260206)
 	(generator "pcbnew")
 	(generator_version "10.0")
@@ -24,14 +24,14 @@ const BOARD: &str = r#"(kicad_pcb
 )
 "#;
 
-fn engine(name: &str) -> Engine {
+pub(crate) fn engine(name: &str) -> Engine {
     let dir = crate::testing::scratch(name);
     let file: PathBuf = dir.join("t.kicad_pcb");
     std::fs::write(&file, BOARD).unwrap();
     Engine::open(&file).unwrap()
 }
 
-fn go(engine: &mut Engine, source: &str) -> Outcome {
+pub(crate) fn go(engine: &mut Engine, source: &str) -> Outcome {
     run(engine, Script::agent(source), Mode::Apply)
 }
 
