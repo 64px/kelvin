@@ -626,7 +626,7 @@ fn anchor_debug(s: &State, snapper: &Snapper, shape: Shape) -> (Shape, Vec<El>) 
             .child(
                 col()
                     .child(text("Show snap anchors (debug)").font(ty::LABEL).color(c.ink))
-                    .child(text(format!("Current snap anchors: {total}")).font(ty::LABEL).color(c.ink_muted)),
+                    .child(text(format!("Current snap anchors: {total}")).font(ty::LABEL).color(c.ink)),
             ),
     );
     (shape, labels)
