@@ -64,6 +64,7 @@ mod history;
 mod hud;
 pub(crate) mod frame;
 pub(crate) mod titlebar;
+pub(crate) mod native_menu;
 mod project_menu;
 pub(crate) mod icons;
 pub(crate) mod inspector;
@@ -380,7 +381,7 @@ use kelvin_engine::settings::pcbnew_settings::{PcbnewSettings, new_pcbnew_settin
 use kelvin_engine::settings::symbol_editor_settings::{SymbolEditorSettings, new_symbol_editor_settings};
 use kelvin_render::Scene;
 use kelvin_render::pcb::{ViewOptions, Visibility};
-use rune::{Color, Cursor, Cx, El, HelpLook, Icon, KeyEvent, LiveText, Shadow, TextEdit, Tx, Waker, col, color, el, icon, row, text};
+use rune::{Color, Cursor, Cx, El, Icon, KeyEvent, LiveText, TextEdit, Tx, Waker, col, color, el, icon, row, text};
 use serde_json::json;
 
 pub use model::LayerId;
@@ -572,8 +573,10 @@ pub struct State {
     Tab parts_job: Option<chooser_online::PartsJob>,
     Handed pub waker: Option<Waker>,
     Handed pub(crate) leaving: leaving::Leaving,
+    Window pub(crate) native_menu: native_menu::Refresh,
     Window pub(crate) updates: crate::update_notice::Updates,
     Window pub navlib: crate::navlib::Navlib,
+    Window window_memory: frame::WindowMemory,
     Window adapter: u64,
     Window presses_seen: u64,
     Window pub background_jobs: kelvin_engine::background_jobs::BackgroundJobsMonitor,
@@ -881,6 +884,7 @@ impl State {
             presses_seen: 0,
             updates: Default::default(),
             navlib: crate::navlib::Navlib::default(),
+            window_memory: Default::default(),
             pending: None,
             clipboard: None,
             pointer_warp: None,
@@ -965,6 +969,7 @@ impl State {
             vcs: Box::default(),
             autosave: Default::default(),
             leaving: Default::default(),
+            native_menu: Default::default(),
             find_bar: None,
             agent_bar: agentbar::Bar::default(),
             console: None,
@@ -1088,6 +1093,7 @@ impl State {
         crate::dialogs::pcb::migrate_3d_models::after_load(self);
         self.start_first_save_backup();
         workspace::sync::baseline(self);
+        self.clear_checks_for_a_new_document();
         kelvin_engine::trace::mark("install: done");
     }
 
@@ -1713,6 +1719,7 @@ impl State {
         self.idle_units[self.ui.view as usize] = (self.doc.cursor.units, self.imperial_unit);
         (self.doc.cursor.units, self.imperial_unit) = self.idle_units[view as usize];
         self.ui.view = view;
+        self.checks_follow_view(view);
         self.ui.marquee = None;
         self.doc.selection = None;
         let marked = std::mem::take(&mut self.probe_other);
@@ -3021,8 +3028,11 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     s.ui.now = now;
     if s.engine_running() {
         s.hand_shown_board_over();
-        return s.show_first_sheet();
+        let shown = s.show_first_sheet();
+        frame::sync_window(s, tx, now);
+        return shown;
     }
+    native_menu::refresh(s);
     let queued = s.next_step.is_some();
     if s.run_queued() {
         return true;
@@ -3077,25 +3087,8 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     if toasts_expired || toasts_before != (s.ui.toasts.len(), s.ui.next_toast) || tools::autoroute_running(s) {
         tx.animated();
     }
+    frame::sync_window(s, tx, now);
     finished || opened || connected || copied || checked || versioned || asked || built || called || ticked || detailed || tooled || flashed || gerbers || toasts_expired || inspected
-}
-
-fn tooltip(t: &Theme) -> HelpLook {
-    let c = &t.c;
-    HelpLook::system(true)
-        .fill(c.ink)
-        .ink(c.ground)
-        .ring(0.0, c.ink)
-        .radius(radius::TIP)
-        .padding(8.0, 5.0)
-        .font(ty::LABEL)
-        .gap(6.0)
-        .delay(0.2)
-        .skip_delay(0.3)
-        .fade(motion::TIP_ENTER, motion::FAST_EXIT.into(), motion::TIP_SCALE)
-        .keycaps(c.ground.alpha(0.08), c.ground.alpha(0.62), ty::MICRO, false)
-        .keycap_shape(16.0, 4.0, 3.0, 2.0, 8.0)
-        .shadows([Shadow { y: 4.0, blur: 14.0, color: c.shadow, ..Shadow::default() }])
 }
 
 fn collapsed(s: &State, key: &str, glyph: &'static Icon, label: String, action: Action) -> El {
@@ -3172,7 +3165,7 @@ fn right(s: &State, room: f32) -> El {
     column = column.children(plugin);
     let checks_shown = matches!(s.opening, Opening::Ready) && !matches!(s.ui.view, View::Footprint | View::Symbol);
     let mut compact_checks = false;
-    let violation_owns = checks_shown && violation_owns_selection(s);
+    let violation_owns = checks_shown && checks::violation_owns_selection(s);
     if let Some(sel) = s.doc.selection.as_ref() {
         column = column.child(if violation_owns {
             collapsed(s, "inspector", &icons::INSPECT, format!("Inspector \u{b7} {}", sel.reference), Action::ToggleInspector).on_press(|s: &mut State| s.ui.selected_violation = None)
@@ -3195,10 +3188,6 @@ fn right(s: &State, room: f32) -> El {
         column = column.children((s.ui.checks_open && !plugged).then(|| if compact_checks { checks::compact(s) } else { checks::view(s) }));
     }
     column
-}
-
-fn violation_owns_selection(s: &State) -> bool {
-    s.ui.checks_open && s.ui.selected_violation.and_then(|id| s.doc.violations.iter().find(|v| v.id == id)).is_some_and(|v| !v.ids.is_empty() && v.ids.iter().all(|id| s.selected.contains(id)))
 }
 
 fn chrome_stop(region: El, rank: i32) -> El {
@@ -3232,7 +3221,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     {
         waker();
     }
-    cx.help_look(tooltip(&s.theme));
+    cx.help_look(crate::theme::help_look(&s.theme));
     cx.web_focus();
     cx.focus_ring(2.0, 1.0, s.theme.c.accent);
     if !modal_open(s) && !s.confirm.is_open() && let Some(compare) = crate::vcs::compare::view(s, cx) {

@@ -899,3 +899,89 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 - Test: none kept. The probe runs only under `KPROBE_REST` and `KPROBE_OUT` in a timed app run; the lane verified the branch by reading `first_full_frame`.
 - Outputs: the report bytes are unchanged on success, and the success line is unchanged. Only the report of a failed write differs.
 - Decided: 2026-12-09, the orchestrator (package `slop-ab.md`, lane B item 1).
+
+## Lane window (0.2.0 release, W1B): keys macOS keeps for itself
+
+### Route Corner 45 on macOS: Ctrl+Option+W
+
+- Lane: window (W1B)
+- Reason class: cannot exist outside KiCad
+- KiCad source: `pcbnew.InteractiveRouter.SwitchRounding45`, default hotkey Ctrl+W (`crates/engine/src/action/table.rs`); Kelvin's `ROWS` spec `mod+w` (`crates/app/src/shell/keymap.rs`).
+- KiCad does: on macOS, Ctrl reads as Cmd, so the chord is Cmd+W.
+- Kelvin does: on macOS the action takes Ctrl+Option+W (`mac_keys` in `crates/app/src/shell/keymap.rs`, both presets); Cmd+W is Close. Option+W was the first candidate but Arc 90 already holds it in the same scope, so the next candidate stands.
+- Why: Cmd+W closes the window on macOS; a drawing command cannot own it, and the user would lose the corner switch and the close key at once.
+- Test: `no_key_in_either_preset_is_reserved_on_mac` (`crates/app/src/shell/keymap/tests.rs`).
+- Outputs: no file Kelvin writes differs. Windows and Linux keep Ctrl+W. Only the macOS chord differs.
+- Decided: 2026-12-09, package W1B (owner decision default, with its collision fallback).
+
+### Move Individually on macOS: Ctrl+Option+M
+
+- Lane: window (W1B)
+- Reason class: cannot exist outside KiCad
+- KiCad source: `pcbnew.InteractiveMove.moveIndividually`, default hotkey Ctrl+M (`crates/engine/src/action/table.rs`); Kelvin's `ROWS` spec `mod+m`.
+- KiCad does: on macOS the chord is Cmd+M.
+- Kelvin does: on macOS the action takes Ctrl+Option+M (`mac_keys`, both presets); Cmd+M is Minimize (the standard Window menu). Option+M was the first candidate but Show Project Manager already holds it everywhere, so the next candidate stands.
+- Why: Cmd+M minimizes on macOS; the command would minimize the window instead of moving items.
+- Test: `no_key_in_either_preset_is_reserved_on_mac`.
+- Outputs: no file Kelvin writes differs. Windows and Linux keep Ctrl+M. Only the macOS chord differs.
+- Decided: 2026-12-09, package W1B (owner decision default, with its collision fallback).
+
+### Plugin and Content Manager on macOS: Ctrl+Option+M
+
+- Lane: window (W1B)
+- Reason class: cannot exist outside KiCad
+- KiCad source: `kicad.Control.pluginContentManager`, default hotkey Ctrl+M (`crates/engine/src/action/table.rs`); Kelvin's `ROWS` spec `mod+m` (Manager scope).
+- KiCad does: on macOS the chord is Cmd+M.
+- Kelvin does: on macOS the action takes Ctrl+Option+M (`mac_keys`, both presets); Cmd+M minimizes. Option+M was the first candidate but Show Project Manager already holds it everywhere, so the next candidate stands.
+- Why: as Move Individually.
+- Test: `no_key_in_either_preset_is_reserved_on_mac`.
+- Outputs: no file Kelvin writes differs. Windows and Linux keep Ctrl+M. Only the macOS chord differs.
+- Decided: 2026-12-09, package W1B (owner decision default, with its collision fallback).
+
+### Cycle Arc Edit Mode on macOS: Option+Shift+Space
+
+- Lane: window (W1B)
+- Reason class: cannot exist outside KiCad
+- KiCad source: `common.Interactive.cycleArcEditMode`, default hotkey Ctrl+Space (`crates/engine/src/action/table.rs`); Kelvin's `ROWS` spec `ctrl+space`.
+- KiCad does: Ctrl+Space on every platform.
+- Kelvin does: on macOS the action takes Option+Shift+Space (`mac_keys`, both presets); Ctrl+Space is kept by macOS for input-source switching.
+- Why: the system takes the chord before the app sees it; the command would be unreachable by its key on macOS.
+- Test: `no_key_in_either_preset_is_reserved_on_mac`.
+- Outputs: no file Kelvin writes differs. Windows and Linux keep Ctrl+Space. Only the macOS chord differs.
+- Decided: 2026-12-09, package W1B (owner decision default).
+
+### Zoom Tool and Hotkeys lose their macOS chord
+
+- Lane: window (W1B)
+- Reason class: cannot exist outside KiCad
+- KiCad source: `common.Control.zoomTool`, default hotkey Ctrl+F5, and `common.SuiteControl.listHotKeys`, default hotkey Ctrl+F1 (`crates/engine/src/action/table.rs`); Kelvin's `ROWS` specs `mod+f5` and `mod+f1`.
+- KiCad does: on macOS the chords are Cmd+F5 and Cmd+F1.
+- Kelvin does: on macOS both actions have no chord (`mac_keys` binds `none` there, both presets); the palette and the menus still reach them. Cmd+F5 is a macOS accessibility key and F-keys need Fn on laptops.
+- Why: macOS keeps Cmd+F5 for itself, so the exact chord cannot reach the app.
+- Test: `no_key_in_either_preset_is_reserved_on_mac`.
+- Outputs: no file Kelvin writes differs. Windows and Linux keep Ctrl+F5 and Ctrl+F1. Only the macOS chords differ.
+- Decided: 2026-12-09, package W1B.
+
+### Hierarchy in the KiCad preset on macOS: Option+H
+
+- Lane: window (W1B)
+- Reason class: cannot exist outside KiCad
+- KiCad source: `eeschema.EditorTool.showHierarchy`, default hotkey Ctrl+H (`crates/engine/src/action/table.rs`).
+- KiCad does: on macOS the chord is Cmd+H.
+- Kelvin does: in the KiCad preset on macOS the action falls back to Option+H, the Kelvin preset's chord (`mac_keys`); Cmd+H hides the app (the app menu's Hide item).
+- Why: Cmd+H hides Kelvin on macOS; binding it to Hierarchy would hide the app when the user asks for the navigator.
+- Test: `no_key_in_either_preset_is_reserved_on_mac`.
+- Outputs: no file Kelvin writes differs. Windows and Linux keep Ctrl+H in the KiCad preset. Only the macOS chord in that preset differs.
+- Decided: 2026-12-09, package W1B.
+
+### Close Project on macOS: Cmd+W
+
+- Lane: window (W1B)
+- Reason class: cannot exist outside KiCad
+- KiCad source: `kicad.Control.closeProject` has no default hotkey (`crates/engine/src/action/table.rs`); Kelvin's `ROWS` row bound it to nothing.
+- KiCad does: no chord.
+- Kelvin does: on macOS `CloseProject` takes Cmd+W in both presets (`mac_keys`): with several projects open it closes the active one and the next takes its place (`workspace::close_active`, asking to save first); with one project, or in the Project Manager, it asks to save and closes the window through `leaving::asked` (`crates/app/src/project_manager/mod.rs`). The standard Window > Close item has the same chord and hands the press to the window first, so one Cmd+W closes once.
+- Why: Cmd+W is the macOS close-window key; without the binding the standard item would close the window without the per-project save question the tab close asks.
+- Test: `no_key_in_either_preset_is_reserved_on_mac` (the binding); the close paths are the existing `workspace::close_active` and `leaving::asked` behaviour.
+- Outputs: no file Kelvin writes differs. Windows and Linux are unchanged (no chord in the Kelvin preset, KiCad's none in theirs). Only macOS gains the chord and the last-project close.
+- Decided: 2026-12-09, package W1B.

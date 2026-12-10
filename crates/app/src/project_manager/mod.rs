@@ -382,7 +382,13 @@ pub fn run(s: &mut State, action: Action) {
         Action::CloneProject => repository::show(s),
         Action::OpenProject => s.manager.ask = Some(Ask::OpenProject),
         Action::OpenDemoProject => s.manager.ask = Some(Ask::OpenDemo),
-        Action::CloseProject => crate::shell::workspace::close_active(s),
+        Action::CloseProject => {
+            if s.manager.shown || s.workspace.count() == 1 {
+                crate::shell::leaving::asked(s, &mut rune::Tx::default());
+            } else {
+                crate::shell::workspace::close_active(s);
+            }
+        }
         Action::ArchiveProject if s.manager.project().is_some() => s.manager.ask = Some(Ask::Archive),
         Action::UnarchiveProject => s.manager.ask = Some(Ask::Unarchive),
         Action::BrowseProject => {
