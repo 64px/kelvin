@@ -192,6 +192,9 @@ impl Engine {
         self.drc_rules_modified = draft.drc_rules_modified;
         self.pending_fill = None;
         self.revision = draft.revision;
+        self.board_items.forget_after(self.revision);
+        self.snap_index.forget_after(self.revision);
+        self.board_children.forget_after(self.revision);
         draft
     }
 
@@ -307,16 +310,14 @@ mod tests {
     }
 
     #[test]
-    fn warming_the_cache_for_the_restored_revision_after_an_aborted_draft_rebuilds_it() {
-        use super::super::RevisionCache;
-        let cache: RevisionCache<String> = RevisionCache::default();
-        cache.prepare(2, || "drafted".to_string());
-        cache.prepare(1, || "restored".to_string());
-        assert_eq!(cache.peek(1).as_deref().map(|value| value.as_str()), Some("restored"), "the warm-up for the restored revision is not skipped");
-        assert_eq!(cache.peek(2), None, "the drafted revision is not held");
-        cache.prepare_from(3, |_| std::sync::Arc::new("drafted again".to_string()));
-        cache.prepare_from(1, |_| std::sync::Arc::new("restored again".to_string()));
-        assert_eq!(cache.peek(1).as_deref().map(|value| value.as_str()), Some("restored again"));
+    fn the_warm_up_after_an_aborted_draft_rebuilds_the_lookups_of_the_restored_board() {
+        let mut engine = engine("warm-after-abort");
+        let mut draft = engine.begin_draft().unwrap();
+        engine.extend_draft(&mut draft, &edit()).unwrap();
+        engine.board_children.prepare(engine.revision(), Default::default);
+        engine.abort_draft(draft);
+        engine.board_children.prepare(engine.revision(), Default::default);
+        assert!(engine.board_children.peek(engine.revision()).is_some(), "the background warm-up is not skipped for a board that is older than the draft");
     }
 
     #[test]
