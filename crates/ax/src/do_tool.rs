@@ -821,7 +821,7 @@ mod attack2 {
     #[test]
     fn gate2_every_flag_of_do_refuses_other_types_and_unknown_fields_reach_no_tool() {
         let odd = [json!("true"), json!("false"), json!(""), json!(0), json!(1), json!([]), json!([true]), json!({}), json!("none ")];
-        for name in ["preview", "save", "verify", "undo", "code", "plan", "plugin"] {
+        for name in ["preview", "save", "verify", "undo", "code", "plan", "plugin", "create"] {
             for value in &odd {
                 if (name == "code" && value.is_string()) || (name == "plugin" && value.is_object()) {
                     continue;

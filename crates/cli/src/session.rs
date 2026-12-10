@@ -456,6 +456,31 @@ mod tests {
     }
 
     #[test]
+    fn do_create_refuses_to_overwrite_an_existing_project() {
+        let dir = crate::replay::scratch("cli-create");
+        let project = dir.join("sensor-node.kicad_pro");
+        let mut session = super::Session::new(None);
+        let change = crate::surface::tools().into_iter().find(|tool| tool.name == "do").unwrap();
+        let made = (change.call)(&mut session, "do", json!({ "path": project, "create": true, "code": "return kelvin.find({kind: 'part'}).length" })).unwrap();
+        assert!(made.text.contains("created[3]") && made.text.contains("sensor-node.kicad_sch"), "{}", made.text);
+        assert!(dir.join("sensor-node.kicad_sch").is_file() && dir.join("sensor-node.kicad_pcb").is_file(), "the three project files are made");
+        let refused = (change.call)(&mut session, "do", json!({ "path": project, "create": true, "code": "return 1;" })).unwrap_err();
+        assert!(refused.contains("already exists") && refused.contains("sensor-node.kicad_pro") && refused.contains("open it without create"), "{refused}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn open_of_a_missing_path_says_create_true_makes_it() {
+        let dir = crate::replay::scratch("cli-missing");
+        let missing = dir.join("nope.kicad_pro");
+        let mut session = super::Session::new(None);
+        let open = crate::surface::tools().into_iter().find(|tool| tool.name == "open").unwrap();
+        let refused = (open.call)(&mut session, "open", json!({ "path": missing })).unwrap_err();
+        assert!(refused.contains("does not exist") && refused.contains("create: true"), "{refused}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn an_attached_server_does_not_tell_the_agent_to_pass_path() {
         let description = crate::surface::attached().into_iter().find(|tool| tool.name == "do").unwrap().description;
         for said in [description, kelvin_ax::do_tool::instructions(true)] {
