@@ -19,7 +19,6 @@ const SIDEBAR_MAX: f32 = 360.0;
 const INSPECTOR_MIN: f32 = 240.0;
 const INSPECTOR_MAX: f32 = 400.0;
 const BOTTOM_MIN: f32 = 120.0;
-const HEADER_H: f32 = space::HEADER_H;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
@@ -260,6 +259,12 @@ pub fn resolved(s: &State, window: [f32; 2], rail: f32) -> Resolved {
         inspector: slide.from.inspector + (slide.to.inspector - slide.from.inspector) * p,
         dock: slide.from.dock + (slide.to.dock - slide.from.dock) * p,
     }
+}
+
+pub fn run_by_key(s: &mut State, by_key: bool, action: Action) {
+    s.ui.action_by_key = by_key;
+    s.run_soon(action);
+    s.ui.action_by_key = false;
 }
 
 pub fn via_of(s: &State) -> Via {
@@ -790,7 +795,7 @@ pub fn bottom(s: &State, frame: &Frame) -> Option<El> {
     let c = &s.theme.c;
     let layout = &s.ui.docks[kind_of(s.ui.view)];
     let active = if tabs.contains(&layout.tab) { layout.tab } else { tabs[0] };
-    let mut header = row().key("bottom-dock-header").h(HEADER_H).pl(16.0).pr(8.0).gap(18.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule);
+    let mut header = row().key("bottom-dock-header").h(space::HEADER_H).pl(16.0).pr(8.0).gap(18.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule);
     for tab in tabs.iter().copied() {
         let selected = tab == active;
         let mut item = row()

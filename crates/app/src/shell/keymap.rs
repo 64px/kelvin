@@ -16,7 +16,8 @@ use serde_json::{Value, json};
 pub use chord::kicad_chord;
 use super::State;
 use super::tools::edit_keys::Edit;
-pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name};
+pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name, session_settings_dir};
+use platform::{save_preset_in, saved_preset_in};
 use crate::dialogs::session_only;
 use crate::update_notice::{remember_in, section};
 
@@ -702,44 +703,6 @@ impl Scope {
 pub enum Preset {
     Kelvin,
     KiCad,
-}
-
-impl Preset {
-    pub fn name(self) -> &'static str {
-        match self {
-            Preset::Kelvin => "Kelvin keys",
-            Preset::KiCad => "KiCad keys",
-        }
-    }
-
-    fn key(self) -> &'static str {
-        match self {
-            Preset::Kelvin => "kelvin",
-            Preset::KiCad => "kicad",
-        }
-    }
-
-    fn from_key(key: &str) -> Preset {
-        if key == Preset::KiCad.key() { Preset::KiCad } else { Preset::Kelvin }
-    }
-}
-
-pub fn session_settings_dir() -> Option<PathBuf> {
-    (!session_only()).then(user_settings_dir).flatten()
-}
-
-fn saved_preset_in(dir: &Path) -> Preset {
-    let saved = section(dir, SETTINGS_SECTION).get(PRESET_KEY).cloned();
-    match saved {
-        Some(Value::String(key)) => Preset::from_key(key.as_str()),
-        Some(_) => Preset::Kelvin,
-        None if dir.join("user.hotkeys").exists() => Preset::KiCad,
-        None => Preset::Kelvin,
-    }
-}
-
-fn save_preset_in(dir: &Path, preset: Preset) {
-    remember_in(dir, SETTINGS_SECTION, PRESET_KEY, json!(preset.key()));
 }
 
 impl State {

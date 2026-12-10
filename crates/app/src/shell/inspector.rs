@@ -398,7 +398,7 @@ pub fn empty(s: &State) -> El {
 pub fn overlay(s: &State) -> Option<El> {
     let d = &s.ui.inspect;
     let name = d.row.as_deref()?;
-    if !s.ui.panels || !s.ui.inspector_open || !s.draft_live() {
+    if !s.ui.panels || !s.ui.inspector_open || !s.draft_live() || super::checks::violation_owns_selection(s) {
         return None;
     }
     let c = &s.theme.c;

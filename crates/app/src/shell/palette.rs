@@ -586,9 +586,7 @@ pub fn activate(s: &mut State, tx: &mut Tx) {
     match hit.target {
         Target::Command(a) => {
             s.palette.remember(hit.target);
-            s.ui.action_by_key = tx.by_keys();
-            s.run_soon(a);
-            s.ui.action_by_key = false;
+            super::dock::run_by_key(s, tx.by_keys(), a);
         }
         Target::Language(index) => s.select_language(index),
         Target::Plugin(index) => s.run_plugin(index),
