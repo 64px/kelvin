@@ -338,8 +338,8 @@ declare namespace kelvin {
 
   /**
    * Makes a connected schematic (and with board, a first board) from parts and nets in one call:
-   * picks resolve through kelvin.lib.pick, symbols are placed on a grid, every pin gets the label of its net,
-   * rails get a power symbol (and a PWR_FLAG when no pin drives the rail), unused pins get no-connects, footprints
+   * picks resolve through kelvin.lib.pick, symbols are placed on a grid, every pin of a signal net gets its label,
+   * each rail pin gets the power symbol of its name, or a global label where the library has none (and the rail one PWR_FLAG when no pin drives it), unused pins get no-connects, footprints
    * come from the library card, and board.place "auto" sets an outline, mounting holes and a first legal placement.
    * A pin is "REF.PIN", by number or by pin name; a power_in pin in no net is refused unless listed in ignore.
    * A second call with the same spec changes nothing; any problem is returned before anything changes as
