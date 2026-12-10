@@ -281,8 +281,7 @@ impl Engine {
         let label = "Routing".to_string();
         let diff = self.diff(&pickers);
         self.record(&pickers, &diff);
-        self.undo.push(Entry { label: label.clone(), author: Author::Human, pickers, named: Named::default() });
-        self.redo.clear();
+        self.push_entry(label.clone(), Author::Human, pickers, Named::default());
         Ok(Applied { revision: self.revision, description: label, diff, output })
     }
 }

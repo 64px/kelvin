@@ -122,7 +122,8 @@ fn library(stock_dir: &Path, folder: &str, nickname: &str) -> std::path::PathBuf
 pub fn missing_from_stock(stock_dir: &Path, part: &Stock) -> Option<String> {
     let (lib, name) = part.symbol.split_once(':')?;
     let symbols = fs::read_to_string(library(stock_dir, "symbols", &format!("{lib}.kicad_sym"))).unwrap_or_default();
-    if !symbols.contains(&format!("\n\t(symbol \"{name}\"\n")) {
+    let header = format!("\t(symbol \"{name}\"");
+    if !symbols.lines().any(|line| line == header) {
         return Some(format!("symbol {}", part.symbol));
     }
     let (lib, name) = part.footprint.split_once(':')?;
@@ -315,6 +316,18 @@ mod tests {
 
     fn job(seed: u64) -> crate::bench_agent::spec::Job {
         make(&Request { family: Family::Design, variant: Variant::Generated, seed, source: None }).unwrap().job
+    }
+
+    #[test]
+    fn a_stock_symbol_is_found_in_a_library_with_windows_line_endings() {
+        let dir = std::env::temp_dir().join(format!("kelvin-stock-crlf-{}", std::process::id()));
+        fs::create_dir_all(dir.join("symbols")).unwrap();
+        fs::create_dir_all(dir.join("footprints/Lib.pretty")).unwrap();
+        fs::write(dir.join("symbols/Lib.kicad_sym"), "(kicad_symbol_lib\r\n\t(symbol \"Part\"\r\n\t)\r\n)\r\n").unwrap();
+        fs::write(dir.join("footprints/Lib.pretty/Pads.kicad_mod"), "").unwrap();
+        assert_eq!(missing_from_stock(&dir, &stock("a part", "Lib:Part", "Lib:Pads")), None);
+        assert_eq!(missing_from_stock(&dir, &stock("a part", "Lib:Par", "Lib:Pads")), Some("symbol Lib:Par".to_string()));
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

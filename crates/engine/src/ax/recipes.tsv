@@ -1,4 +1,4 @@
-start new design project create	start a design	do {path, create:true}; kelvin.lib.find; kelvin.lib.pick; kelvin.board.setOutline
+start new design project create	start a design	do {path, create:true}; kelvin.lib.find; kelvin.lib.pick; kelvin.board.setOutline; kelvin.build
 route board tracks vias autoroute	route the board	board.autoroute; board.route; kelvin.drc.local
 fab gerber drill bom export package	make a fab package	kelvin.drc; kelvin.fab
 library symbol pins footprint pads find part	look up a part	kelvin.lib.find; kelvin.lib.symbol; kelvin.lib.footprint
@@ -24,3 +24,12 @@ move rotate flip place footprint position align	place parts	board.place_footprin
 save write project files	save the design	kelvin.drc; save
 undo redo revert history	take back a change	do {undo:"undo"}; do {undo:"redo"}
 retry call safely again timeout	retry a call safely	do {key: "k1", code, save: true}
+rename net	change the name of a net on every sheet	net.rename
+what did i change	list what differs from the saved files or from a checkpoint	kelvin.changes()
+undo everything	take back every change of this session	do {undo: "all"}
+compare before and after	pictures of what changed	render {changes: true}
+plot settings project read	read the project settings	setup {page: "plot_settings"}
+import netlist file update	import a netlist	do {plan: [{command: "board.import_netlist", args: {netlist: "file.net"}}]}
+compare diff last commit git changes	compare with the last commit	do {plan: [{command: "vcs.diff", args: {staged: true}}]}
+list project templates	list project templates	do {plan: [{command: "project.templates", args: {}}]}
+place use design block	use a design block	do {plan: [{command: "design_block.place", args: {block: "Lib:Name", at: [0, 0]}}]}

@@ -437,6 +437,8 @@
     query,
     apply,
     attempt,
+    checkpoint: (name) => call("checkpoint", { name }),
+    changes: (since) => call("changes", since === undefined || since === "disk" ? {} : { since }),
     summary: (of) => call("summary", of === undefined ? {} : { of }),
     find,
     item,
@@ -496,6 +498,7 @@
     commands: (filter) => call("commands", { filter: filter ?? "" }),
     help: (name) => call("help", { name }),
     log,
+    build: (spec) => globalThis.__kelvinBuildFn(spec),
     ...units,
   });
 

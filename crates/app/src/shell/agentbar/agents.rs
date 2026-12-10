@@ -4,10 +4,11 @@ use std::path::{Path, PathBuf};
 
 use kelvin_ax::attach::TOKEN_VAR;
 pub use kelvin_ax::ax::{find_program, search_dirs};
+use kelvin_ax::access::Level;
 use serde::Deserialize;
 use serde_json::json;
 
-pub const BRIEF: &str = "You work inside Kelvin, a PCB editor, on the design the user has open. Reach it only through the kelvin tools. Name parts U1, pads U1.3, nets +3V3, layers F.Cu. The summary, check and render tools and kelvin.find use mm. edit and kelvin.apply take whole nanometres or a length with its unit such as 1.5mm; in execute, mm(1.5) writes nanometres, and toMm(x) turns the nanometres that reads such as kelvin.footprints give into mm. An edit, execute or plugin call that changes the design becomes one proposal that the user sees on the canvas and accepts or rejects; the call returns when they decide. Answer in two or three plain sentences.";
+pub const BRIEF: &str = "You work inside Kelvin on the design in front of the person. Name parts U1, pads U1.3, nets +3V3, layers F.Cu. In scripts write lengths with mm(). A change is a proposal the person accepts; the call returns when they decide. Answer in two or three plain sentences.";
 
 const SESSION_ID_MAX: usize = 128;
 const PASSED_ENV: [&str; 19] = ["PATH", "HOME", "USER", "LOGNAME", "LANG", "TZ", "TMPDIR", "USERPROFILE", "USERNAME", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "SystemRoot", "SystemDrive", "TEMP", "TMP", "PATHEXT", "ComSpec"];
@@ -75,7 +76,10 @@ struct Configured {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ConfigFile {
+    #[serde(default)]
     agents: Vec<Configured>,
+    #[serde(default)]
+    level: Level,
 }
 
 #[derive(Debug, PartialEq)]
@@ -134,13 +138,21 @@ fn value_of(file: &Path, agent: &str, key: String, value: String, lookup: &impl 
     }
 }
 
-pub fn configured(file: &Path, dirs: &[PathBuf], lookup: impl Fn(&str) -> Option<String>) -> Result<Vec<Agent>, ConfigError> {
+fn read(file: &Path) -> Result<Option<ConfigFile>, ConfigError> {
     let text = match std::fs::read_to_string(file) {
         Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(ConfigError::Unreadable { file: file.to_path_buf(), cause: error.to_string() }),
     };
-    let config: ConfigFile = serde_json::from_str(&text).map_err(|error| ConfigError::Malformed { file: file.to_path_buf(), cause: error.to_string() })?;
+    serde_json::from_str(&text).map(Some).map_err(|error| ConfigError::Malformed { file: file.to_path_buf(), cause: error.to_string() })
+}
+
+pub fn level(file: &Path) -> Result<Level, ConfigError> {
+    Ok(read(file)?.map(|config| config.level).unwrap_or_default())
+}
+
+pub fn configured(file: &Path, dirs: &[PathBuf], lookup: impl Fn(&str) -> Option<String>) -> Result<Vec<Agent>, ConfigError> {
+    let Some(config) = read(file)? else { return Ok(Vec::new()) };
     let mut agents: Vec<Agent> = Vec::new();
     for agent in config.agents {
         if agents.iter().any(|known| known.name == agent.name) {
@@ -202,7 +214,7 @@ impl Agent {
         env.push(("KELVIN_AGENT_NAME".to_owned(), self.name.clone()));
         env.push(("KELVIN_AGENT_RUN".to_owned(), ask.run.to_owned()));
         env.push((TOKEN_VAR.to_owned(), ask.token.to_owned()));
-        let server_env: serde_json::Map<String, serde_json::Value> = [("KELVIN_AGENT_NAME", self.name.as_str()), ("KELVIN_AGENT_RUN", ask.run), ("KELVIN_MCP_TOOLS", "legacy")].iter().map(|(key, value)| ((*key).to_owned(), json!(value))).collect();
+        let server_env: serde_json::Map<String, serde_json::Value> = [("KELVIN_AGENT_NAME", self.name.as_str()), ("KELVIN_AGENT_RUN", ask.run)].iter().map(|(key, value)| ((*key).to_owned(), json!(value))).collect();
         let mcp_config = json!({ "mcpServers": { "kelvin": { "type": "stdio", "command": kelvin, "args": ["mcp", "--attach", port], "env": server_env } } }).to_string();
         let mut files = Vec::new();
         let mut stdin = ask.prompt.to_owned();
@@ -241,7 +253,7 @@ impl Agent {
                     format!("permissions.kelvin.filesystem={{\":minimal\"=\"read\",{filesystem}}}"),
                     format!("mcp_servers.kelvin.command={}", toml_string(&kelvin)),
                     format!("mcp_servers.kelvin.args=[\"mcp\",\"--attach\",\"{port}\"]"),
-                    format!("mcp_servers.kelvin.env={{KELVIN_AGENT_NAME={},KELVIN_AGENT_RUN={},KELVIN_MCP_TOOLS=\"legacy\"}}", toml_string(&self.name), toml_string(ask.run)),
+                    format!("mcp_servers.kelvin.env={{KELVIN_AGENT_NAME={},KELVIN_AGENT_RUN={}}}", toml_string(&self.name), toml_string(ask.run)),
                     format!("mcp_servers.kelvin.env_vars=[\"{TOKEN_VAR}\"]"),
                     format!("mcp_servers.kelvin.tool_timeout_sec={CODEX_TOOL_TIMEOUT_SEC}"),
                 ] {

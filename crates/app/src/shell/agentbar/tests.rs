@@ -64,7 +64,7 @@ fn vars() -> Vec<(String, String)> {
 }
 
 #[test]
-fn each_agent_runs_in_kelvins_folder_with_only_the_kelvin_server_and_a_clean_environment() {
+fn app_agents_launch_without_the_legacy_surface() {
     let agent = |like| agents::Agent { name: "A".into(), like, program: PathBuf::from("/bin/x"), env: vec![("OPENAI_API_KEY".into(), "listed".into())], configured: true };
     let work = Path::new("/w/pic-1");
     let ask = |session| Ask { prompt: "-5V rail: move U1", session, kelvin: Path::new("/k/kelvin"), port: 4000, token: "t0ken", run: "9-1", work };
@@ -76,7 +76,7 @@ fn each_agent_runs_in_kelvins_folder_with_only_the_kelvin_server_and_a_clean_env
     let config: serde_json::Value = serde_json::from_str(&claude.args[at + 1]).unwrap();
     assert_eq!(config["mcpServers"]["kelvin"]["args"], json!(["mcp", "--attach", "4000"]));
     assert_eq!(config["mcpServers"]["kelvin"]["env"]["KELVIN_AGENT_RUN"], "9-1");
-    assert_eq!(config["mcpServers"]["kelvin"]["env"]["KELVIN_MCP_TOOLS"], "legacy", "the brief names the ten tools");
+    assert!(config["mcpServers"]["kelvin"]["env"].get("KELVIN_MCP_TOOLS").is_none(), "the app agent gets the default surface, not the legacy ten: {:?}", claude.args);
     let keys: Vec<&str> = claude.env.iter().map(|(key, _)| key.as_str()).collect();
     assert_eq!(keys, ["PATH", "HOME", "LC_ALL", "OPENAI_API_KEY", "KELVIN_AGENT_NAME", "KELVIN_AGENT_RUN", "KELVIN_ATTACH_TOKEN"], "Kelvin's own variables stay home");
     assert!(claude.env.contains(&("KELVIN_ATTACH_TOKEN".into(), "t0ken".into())));
@@ -94,6 +94,7 @@ fn each_agent_runs_in_kelvins_folder_with_only_the_kelvin_server_and_a_clean_env
     assert!(codex.args.windows(2).any(|pair| pair == ["--disable", "hooks"]), "no hook runs, wherever Codex keeps their trust: {:?}", codex.args);
     assert!(codex.args.iter().any(|arg| arg == "--ignore-user-config"), "the user's own MCP servers and sandbox_mode stay out: {:?}", codex.args);
     assert!(codex.env.iter().any(|(key, _)| key == "CODEX_HOME"), "Codex finds its own login");
+    assert!(!codex.args.iter().any(|arg| arg.contains("KELVIN_MCP_TOOLS")), "Codex gets the default surface too: {:?}", codex.args);
     let in_home = agents::Agent { program: PathBuf::from("/home/u/codex"), ..agent(Like::Codex) }.launch(&ask(None), vars());
     assert!(!in_home.args.iter().any(|arg| arg.contains("\"/home/u\"=")), "a program in the home folder does not open the home folder: {:?}", in_home.args);
     let fresh = agent(Like::Codex).launch(&ask(None), vars());
@@ -103,6 +104,11 @@ fn each_agent_runs_in_kelvins_folder_with_only_the_kelvin_server_and_a_clean_env
     assert!(!droid.args.iter().any(|arg| arg.contains("t0ken")) && !droid.files[0].1.contains("t0ken"), "{:?}", droid.args);
     assert!(droid.args.windows(2).any(|pair| pair == ["--only-tools", "MCP:kelvin"]) && droid.args.windows(2).any(|pair| pair == ["--cwd", "/w/pic-1"]), "{:?}", droid.args);
     assert_eq!(droid.files[0].0, work.join(".factory").join("mcp.json"));
+    let droid_config: serde_json::Value = serde_json::from_str(&droid.files[0].1).unwrap();
+    assert!(droid_config["mcpServers"]["kelvin"]["env"].get("KELVIN_MCP_TOOLS").is_none(), "Droid gets the default surface too: {}", droid.files[0].1);
+    assert!(agents::BRIEF.chars().count() <= 300, "the brief stays short: {} characters", agents::BRIEF.chars().count());
+    assert!(claude.args.windows(2).any(|pair| pair == ["--append-system-prompt", agents::BRIEF]), "Claude gets the brief: {:?}", claude.args);
+    assert!(droid.args.windows(2).any(|pair| pair == ["--append-system-prompt", agents::BRIEF]), "Droid gets the brief: {:?}", droid.args);
 }
 
 #[test]

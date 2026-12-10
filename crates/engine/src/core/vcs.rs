@@ -70,7 +70,7 @@ pub static VCS_QUERIES: &[QueryDef] = &[
         effects: &[Effect::RunsGit],
         scope: ReadScope::Any,
         title: "Git log",
-        description: "Lists the commits that a revision reaches, newest first, with hash, first line of the message, the \
+        description: "Lists the commit history that a revision reaches, newest first, with hash, first line of the message, the \
                       whole message, author, and author time as seconds and as KiCad prints it (UTC).",
         args: &[
             ArgDef::new("rev", ArgKind::Text, "The branch, tag, or hash to start from.").default("\"HEAD\""),

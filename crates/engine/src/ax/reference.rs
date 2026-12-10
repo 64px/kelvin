@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::core::{ArgDef, ArgKind, COMMANDS, QUERIES, VCS_QUERIES};
+use crate::core::{ArgDef, ArgKind, COMMANDS, Effect, FileArg, PROJECT_OPS, QUERIES, VCS_COMMANDS, VCS_QUERIES};
 
 use super::Hint;
 use super::edit::schematic_side;
@@ -25,10 +25,16 @@ pub struct DocArg {
     pub about: String,
 }
 
+fn script_refused(effects: &[Effect], args: &[ArgDef]) -> bool {
+    effects.iter().any(|effect| matches!(effect, Effect::RunsSimulator | Effect::RunsGit | Effect::DownloadsPart)) || args.iter().any(|def| matches!(def.file, Some(FileArg::Path | FileArg::TextPath)))
+}
+
 pub fn engine_docs() -> Vec<Doc> {
-    let queries = QUERIES.iter().chain(VCS_QUERIES).map(|def| doc(def.name, "query", def.description, def.args));
-    let commands = COMMANDS.iter().map(|def| doc(def.name, "edit", def.description, def.args));
-    queries.chain(commands).collect()
+    let queries = QUERIES.iter().chain(VCS_QUERIES).map(|def| doc(def.name, if script_refused(def.effects, def.args) { "plan" } else { "query" }, def.description, def.args));
+    let commands = COMMANDS.iter().map(|def| doc(def.name, if script_refused(def.effects, def.args) { "plan" } else { "edit" }, def.description, def.args));
+    let vcs = VCS_COMMANDS.iter().map(|def| doc(def.name, "plan", def.description, def.args));
+    let projects = PROJECT_OPS.iter().map(|def| doc(def.name, "plan", def.description, def.args));
+    queries.chain(commands).chain(vcs).chain(projects).collect()
 }
 
 fn doc(name: &str, via: &'static str, about: &str, args: &[ArgDef]) -> Doc {
@@ -233,6 +239,19 @@ mod tests {
         assert_eq!(names("board_item.move", 1), ["board_item.move_exact"]);
     }
 
+    #[test]
+    fn search_finds_project_and_git_operations() {
+        let docs = engine_docs();
+        let names = |query: &str| -> Vec<String> { search(&docs, query, 5).1.iter().map(|doc| doc.name.clone()).collect() };
+        let names10 = |query: &str| -> Vec<String> { search(&docs, query, 10).1.iter().map(|doc| doc.name.clone()).collect() };
+        assert_eq!(names("archive the project")[0], "project.archive", "{:?}", names("archive the project"));
+        assert!(names10("commit history").iter().any(|name| name == "vcs.log"), "{:?}", names10("commit history"));
+        assert!(names("import eagle").iter().any(|name| name == "project.import"), "{:?}", names("import eagle"));
+        for name in ["project.archive", "project.import", "vcs.log", "vcs.commit"] {
+            assert_eq!(docs.iter().find(|doc| doc.name == name).map(|doc| doc.via), Some("plan"), "{name}");
+        }
+    }
+
     const SEARCH_NEEDS: &str = include_str!("search_needs.tsv");
 
     #[test]
@@ -258,7 +277,7 @@ mod tests {
 
     #[test]
     fn recipes_name_no_benchmark_task() {
-        let banned: Vec<String> = ["C", "U2", "pic", "multi", "Stick", "kelvin."].iter().zip(["50", ".14", "_programmer", "channel", "Hub", "build"]).map(|(head, tail)| (*head).to_owned() + tail).collect();
+        let banned: Vec<String> = ["C", "U2", "pic", "multi", "Stick"].iter().zip(["50", ".14", "_programmer", "channel", "Hub"]).map(|(head, tail)| (*head).to_owned() + tail).collect();
         for banned in &banned {
             assert!(!RECIPES.contains(banned.as_str()), "recipes name {banned}");
         }

@@ -255,6 +255,12 @@ declare namespace kelvin {
   /** Runs body; takes its changes back if it throws a KelvinError or returns false. For try-and-keep-if-valid loops. */
   function attempt<T>(body: () => T): { ok: true; value: T } | { ok: false; value?: T; error?: KelvinError };
 
+  /** Names this point. do {undo: "to:NAME"} takes back everything after it; changes(NAME) compares with it. */
+  function checkpoint(name: string): void;
+
+  /** What differs from the saved files, or from a checkpoint: items added, removed and changed, at most 2.5 KB. */
+  function changes(since?: "disk" | string): any;
+
   /** Runs one engine query by name, such as query("item", {id}) for the KiCad text of an item. */
   function query(name: string, args?: object): any;
 
@@ -336,6 +342,18 @@ declare namespace kelvin {
    * kelvin.fab cannot be stopped while it runs.
    */
   function fab(options?: { house?: "kicad" | "jlcpcb" | "pcbway" | "oshpark"; folder?: string; layers?: string[]; refill?: boolean; drc?: boolean; smd_only?: boolean }): { house: string; folder: string; files: { path: string; bytes: number }[]; files_more?: number; ready: boolean; preflight: { check: string; status: string; detail: string }[]; next: string[]; would_write?: string };
+
+  /**
+   * Makes a connected schematic (and with board, a first board) from parts and nets in one call:
+   * picks resolve through kelvin.lib.pick, symbols are placed on a grid, every pin gets the label of its net,
+   * rails get a power symbol (and a PWR_FLAG when no pin drives the rail), unused pins get no-connects, footprints
+   * come from the library card, and board.place "auto" sets an outline, mounting holes and a first legal placement.
+   * A pin is "REF.PIN", by number or by pin name; a power_in pin in no net is refused unless listed in ignore.
+   * A second call with the same spec changes nothing; any problem is returned before anything changes as
+   * {error: "spec", problems} with every problem listed. dry_run returns the same report and changes nothing.
+   * kelvin.build({parts: [{ref: "J1", symbol: "Connector:USB_C_Receptacle_PowerOnly_6P", footprint: "Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal"}, {ref: "SW1", pick: "button"}, {ref: "R1", pick: "res 330 0603"}, {ref: "R2", pick: "res 10k 0603"}, {ref: "D1", pick: "led 0603"}, {ref: "C1", pick: "cap 100nF 0603"}], nets: {"+5V": ["J1.A9", "J1.B9", "C1.1", "R1.1", "R2.1"], "GND": ["J1.A12", "J1.B12", "C1.2", "SW1.2"], "LED_A": ["R1.2", "D1.A"], "LED_K": ["D1.K", "SW1.1", "R2.2"]}, board: {place: "auto", size_mm: [30, 45], holes: 4}})
+   */
+  function build(spec: { parts: { ref: string; symbol?: string; pick?: string; footprint?: string; value?: string }[]; nets?: Record<string, string[]>; rails?: string[]; unused?: "no_connect" | "leave"; ignore?: string[]; dry_run?: boolean; board?: { place?: "auto"; size_mm?: [number, number]; holes?: number } }): { parts: number; placed: number; kept: number; labels: number; power_symbols: number; no_connects: number; nets: number; rails: string[]; unresolved: string[]; board_net_names: Record<string, string>; board?: { footprints: number; outline_mm: [number, number, number, number] | null; placed: string; outside_outline: string[]; courtyard_overlaps?: number | null }; next: string[] } | { error: "spec"; problems: { part?: string; net?: string; why: string; fix: string }[] };
 
   function log(...values: any[]): void;
 }
