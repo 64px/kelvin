@@ -10,11 +10,12 @@ use crate::session::{Remote, Session, agent_create, agent_open, agent_project, a
 
 type Inner<S> = fn(&mut S, &str, Value) -> Result<ToolOutput, String>;
 
-const OPEN: &str = "Opens a .kicad_pro, .kicad_sch or .kicad_pcb; returns its digest: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. `do` opens a path itself. Reopening keeps undo. `focus` adds one part/pad/net/symbol; `check` adds violations (DRC, ERC with `erc`). Lengths are mm.";
+const OPEN: &str = "The digest of a design: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. Only for the digest: `do` opens a design itself when given path. `focus` adds one part/pad/net/symbol; `check` adds the violations (`erc` for the schematic). Lengths are mm.";
 
-const DO_HEAD: &str = "Changes the design in one call; give code, plan, plugin or undo";
-const DO_PATH: &str = ", and path on the first call";
-const DO_TAIL: &str = ". `code`: JavaScript body, kelvin.* API (`search` finds calls). `plan`: engine commands in order, each seeing earlier names. After a change, DRC+ERC run (verify narrows, none skips); returns what is worse/better than files on disk, new violations as #handles any name arg takes. `save: true` writes only if no error gained, design rules kept and no pad leaves its schematic net; verify none writes unchecked. `preview: true` changes nothing (try geometry so, not apply and undo). Plugin {action:\"scaffold\",id} gives two files to overwrite, then test or run it. In code: kelvin.export.layers({layers,file?,width?,picture:true}) shows a PNG of board layers; kelvin.export.fab({house,folder}): a board-house package. 3D render: `kelvin pcb render` in a shell.";
+const DO_HEAD: &str = "Changes or reads the design in one call: code (JavaScript body, kelvin.*: see instructions), plan (engine commands in order), plugin, or undo. ";
+const DO_PATH: &str = "path opens a design on the first call; create: true makes a new project there. ";
+const DO_ATTACHED: &str = "A change is a proposal: the call returns when the user accepts or rejects it, and cancelling the call withdraws the proposal. ";
+const DO_TAIL: &str = "After a change it runs DRC and ERC and returns what got worse or better than the saved files, new violations as #handles any name takes. save: true writes only if files gain no error, keep design rules, and no pad leaves its net; a refusal says why and, where allowed on purpose, the accept: [..] that allows it. preview: true changes nothing. verify narrows checks; none skips them and the save guards. wait/limit/job/stop/discard/from: long runs, see instructions. plugin scaffold returns two files' text; overwrite them, then test or run {id, params}, with save: true on the run.";
 
 fn object(properties: Value, required: &[&str]) -> Value {
     let mut schema = json!({ "type": "object", "properties": properties });
@@ -68,11 +69,7 @@ fn do_schema(takes_path: bool) -> Value {
 }
 
 fn do_description(attached: bool) -> String {
-    if attached {
-        format!("{DO_HEAD}{DO_TAIL} Attached: a change is a proposal, and the call returns when the user accepts or rejects it. Cancelling the call withdraws the proposal.")
-    } else {
-        format!("{DO_HEAD}{DO_PATH}{DO_TAIL}")
-    }
+    format!("{DO_HEAD}{}{DO_TAIL}", if attached { DO_ATTACHED } else { DO_PATH })
 }
 
 fn default_hints(name: &str) -> Hints {
@@ -309,5 +306,66 @@ mod tests {
         std::fs::remove_dir_all(&outside).ok();
         drop(session);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn always_on_texts() -> Vec<String> {
+        let mut texts: Vec<String> = super::tools().iter().map(|tool| tool.description.clone()).collect();
+        texts.extend(super::attached().iter().map(|tool| tool.description.clone()));
+        texts.push(kelvin_ax::do_tool::instructions(false));
+        texts.push(kelvin_ax::do_tool::instructions(true));
+        texts
+    }
+
+    fn dotted_names(text: &str, prefix: &str) -> Vec<String> {
+        let mut names = Vec::new();
+        let mut rest = text;
+        while let Some(at) = rest.find(prefix) {
+            let bounded = at == 0 || !rest[..at].chars().last().is_some_and(|held: char| held.is_ascii_alphanumeric() || held == '_' || held == '.');
+            let tail = &rest[at..];
+            let end = tail.find(|held: char| !(held.is_ascii_alphanumeric() || held == '_' || held == '.')).unwrap_or(tail.len());
+            let name = tail[..end].trim_end_matches('.').to_owned();
+            if bounded && name.len() > prefix.len() && !names.contains(&name) {
+                names.push(name);
+            }
+            rest = &tail[end.max(1)..];
+        }
+        names
+    }
+
+    #[test]
+    fn every_name_in_the_always_on_text_exists() {
+        let known: Vec<String> = kelvin_ax::codemode::docs().iter().map(|doc| doc.name.clone()).collect();
+        let resolves = |name: &str| known.iter().any(|held| held == name || held == &format!("kelvin.{name}"));
+        for text in always_on_texts() {
+            let mut names = dotted_names(&text, "kelvin.");
+            names.extend(dotted_names(&text, "board."));
+            names.extend(dotted_names(&text, "zone."));
+            names.extend(dotted_names(&text, "item."));
+            for name in names {
+                assert!(resolves(&name), "the always-on text names {name}, which does not exist: {text}");
+            }
+        }
+        let property_names = |schema: &Value| -> Vec<String> { schema["inputSchema"]["properties"].as_object().map(|props| props.keys().cloned().collect()).unwrap_or_default() };
+        let local = super::tools().into_iter().find(|tool| tool.name == "do").unwrap();
+        let local_keys = property_names(&crate::mcp::list_entry(&local));
+        for key in ["code", "plan", "plugin", "undo", "path", "create", "recover", "save", "preview", "verify", "accept", "wait", "limit", "job", "stop", "discard", "from"] {
+            assert!(local_keys.iter().any(|held| held == key), "the local do schema has no {key}");
+        }
+        let attached = super::attached().into_iter().find(|tool| tool.name == "do").unwrap();
+        let attached_keys = property_names(&crate::mcp::list_entry(&attached));
+        for key in ["code", "plan", "plugin", "undo", "save", "preview", "verify", "accept", "wait", "limit", "job", "stop", "discard", "from"] {
+            assert!(attached_keys.iter().any(|held| held == key), "the attached do schema has no {key}");
+        }
+        assert!(!kelvin_ax::do_tool::instructions(true).contains("recover"), "the attached instructions name recover, which the attached do does not take");
+    }
+
+    #[test]
+    fn the_text_does_not_name_a_benchmark_part() {
+        let denied = ["rail_mismatch", "missing_3d", "ref-range-delimiter", "repeat_sheet"];
+        for text in always_on_texts() {
+            for word in &denied {
+                assert!(!text.contains(word), "the always-on text names {word}: {text}");
+            }
+        }
     }
 }

@@ -128,6 +128,8 @@ Produce PCB")),
     ("plugins-run", stage::plugins_run),
     ("control-states", |s| s.ui.control_states = true),
     ("palette-empty", |s| s.ui.palette_open = true),
+    ("palette-kicad-word", palette::scenes::kicad_word),
+    ("palette-key-search", palette::scenes::key_search),
     ("palette-commands", |s| {
         s.set_view(View::Schematic);
         s.ui.palette_open = true;
@@ -741,8 +743,7 @@ Produce PCB")),
             ids.extend(s.last_added.first().map(|id| id.to_string()));
         }
         s.engine_call(kelvin_engine::core::Call { command: "board_item.group".into(), args: serde_json::json!({ "ids": ids }) });
-        let group = s.last_added.first().copied();
-        s.set_selection(group.into_iter().collect());
+        s.set_selection(s.last_added.first().copied().into_iter().collect());
     }),
     ("edit-vertices", |s| {
         s.set_view(View::Board);
@@ -763,9 +764,10 @@ Produce PCB")),
         s.show_footprint_editor();
         s.open_library_footprint("footprints:TO-92".into(), true);
         let Some(document) = s.footprint_editor.open.clone() else { return };
-        s.engine_call(kelvin_engine::core::Call { command: "board.add_arc".into(), args: serde_json::json!({ "document": document, "layer": "F.SilkS", "center": [0, 0], "start": [4_000_000, 0], "end": [0, 4_000_000], "clockwise": false }) });
-        let arc = s.last_added.first().copied();
-        s.set_selection(arc.into_iter().collect());
+        s.engine_call(kelvin_engine::core::Call { command: "board.add_arc".into(), args: serde_json::json!({ "document": document, "layer": "F.SilkS", "center": [0, 0], "start": [2_000_000, 0], "end": [0, 2_000_000], "clockwise": true }) });
+        s.set_selection(s.last_added.first().copied().into_iter().collect());
+        let canvas = &mut s.canvases[FOOTPRINT];
+        canvas.jump_to(([0.0, 0.0], canvas.viewport()[0].max(1.0) / 12_000_000.0));
     }),
     ("footprint-pad-point-editor", |s| {
         s.show_footprint_editor();
@@ -1003,6 +1005,7 @@ Produce PCB")),
     ("about-version", palette::about::scene_version),
     ("about-license", palette::about::scene_license),
     ("hotkeys", palette::hotkeys::scene),
+    ("hotkey-differs", palette::hotkeys::scene_differs),
     ("hotkeys-conflict", palette::hotkeys::scene_conflict),
     ("hotkeys-capture", palette::hotkeys::scene_capture),
     ("hotkeys-changed", palette::hotkeys::scene_changed),
@@ -1066,24 +1069,7 @@ Produce PCB")),
     ("update-schematic-from-pcb", |s| s.run(Action::UpdateSchematicFromPcb)),
     ("rescue-symbols", |s| s.run(Action::RescueSymbols)),
     ("remap-symbols", |s| s.run(Action::RemapSymbols)),
-    ("select-connection-pins", |s| {
-        s.set_view(View::Schematic);
-        let (wires, pins): (Vec<Kiid>, HashSet<Kiid>) = {
-            let Some(schematic) = s.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref()) else { return };
-            let screen = s.sheets.as_ref().expect("sheets").screen(schematic);
-            let wires = screen.items.iter().filter_map(|item| match item { kelvin_engine::sch::screen::SchItem::Line(line) if line.layer == kelvin_engine::sch::items::LineLayer::Wire => Some(item.uuid()), _ => None }).collect();
-            let pins = screen.items.iter().filter_map(|item| match item { kelvin_engine::sch::screen::SchItem::Symbol(symbol) => Some(symbol.pins.iter().map(|pin| pin.uuid)), _ => None }).flatten().collect();
-            (wires, pins)
-        };
-        for wire in wires {
-            s.set_selection([wire].into_iter().collect());
-            s.run(Action::SelectConnection);
-            if s.selected.iter().any(|id| pins.contains(id)) {
-                break;
-            }
-        }
-        s.run(Action::ZoomSelection);
-    }),
+    ("select-connection-pins", stage::select_connection_pins),
     ("item-colors-own", stage::item_colors_own),
     ("item-colors-theme", |s| {
         s.set_view(View::Schematic);
@@ -1884,6 +1870,15 @@ Produce PCB")),
     ("remote-panel-showing", crate::remote_panel::scenes::showing),
     ("remote-panel-preparing", crate::remote_panel::scenes::preparing),
     ("remote-panel-failed", crate::remote_panel::scenes::failed),
+    ("first-run-1", crate::first_run::scenes::kicad),
+    ("first-run-1-choose-parts", crate::first_run::scenes::choose_parts),
+    ("first-run-1-two-versions", crate::first_run::scenes::two_versions),
+    ("first-run-1-old-format", crate::first_run::scenes::old_format),
+    ("first-run-2", crate::first_run::scenes::ai),
+    ("first-run-2-no-ai", crate::first_run::scenes::no_ai),
+    ("first-run-3", crate::first_run::scenes::board_list),
+    ("first-run-3-second-board", crate::first_run::scenes::second_board),
+    ("first-run-failed-part", crate::first_run::scenes::failed_part),
     ("start-wizard", crate::start_wizard::scenes::welcome),
     ("start-wizard-kicad", crate::start_wizard::scenes::kicad),
     ("start-wizard-kicad-none", crate::start_wizard::scenes::kicad_none),

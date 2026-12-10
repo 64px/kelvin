@@ -10,6 +10,7 @@ use rune::{El, Shape, canvas};
 use serde_json::{Value, json};
 
 use super::draw::{Draw, Kind, halo_stroke};
+use super::draw_marks;
 use super::{Active, editor, screen};
 use crate::shell::State;
 
@@ -91,13 +92,13 @@ pub fn overlay(s: &State, d: &Draw, mut out: Vec<El>) -> Vec<El> {
     let to_screen = |p: V2| screen(s, editor(s).mirror(s, p + delta));
     let halo = rune::Color { a: 0.7, ..c.ground };
     let ink = rune::Color { a: 0.85, ..s.layer_color(ink_layer) };
-    let body = rune::Color { a: 0.3, ..s.layer_color(ink_layer) };
+    let body = rune::Color { a: draw_marks::PREVIEW_FILL, ..s.layer_color(ink_layer) };
     let mut shape = Shape::new();
     for item in &imported.items {
         match item {
             Drawing::Shape(item) => {
                 let base = &item.base;
-                let width = (base.stroke.width as f32 * scale).max(1.0);
+                let width = draw_marks::stroke(base.stroke.width as f32, scale);
                 let (points, closed) = match base.shape {
                     ShapeType::Poly => (base.poly.iter().flatten().flat_map(|chain| chain.points.iter().copied()).collect::<Vec<_>>(), true),
                     ShapeType::Bezier => (base.bezier_points(max_error), false),
@@ -111,7 +112,7 @@ pub fn overlay(s: &State, d: &Draw, mut out: Vec<El>) -> Vec<El> {
             }
             Drawing::Text(item) => {
                 let (strokes, thickness) = text_polylines(item);
-                let width = (thickness as f32 * scale).max(1.0);
+                let width = draw_marks::stroke(thickness as f32, scale);
                 for stroke in strokes {
                     shape = halo_stroke(shape, stroke.into_iter().map(to_screen).collect(), false, width, ink, halo);
                 }
