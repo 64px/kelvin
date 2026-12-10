@@ -15,17 +15,17 @@ use kelvin_engine::project::library_table::LibraryTableType;
 use kelvin_engine::project::start_wizard::{apply_library_defaults, apply_settings_defaults, invalid_global_tables, settings_need_user_input};
 use kelvin_engine::project::user_settings_dir;
 use kelvin_engine::settings::settings_manager::Platform;
-use rune::{FileDialogOptions, Key, KeyEvent, Tx};
+use rune::{El, FileDialogOptions, Key, KeyEvent, Tx, col};
 
 use crate::dialogs::session_only;
 use crate::preferences::appearance::{Choice, save_choice};
 use crate::shell::keymap::Preset;
 use crate::shell::open::Opening;
-use crate::shell::{BOARD, State, View};
+use crate::shell::{BOARD, State, View, confirm, toasts};
+use crate::theme::space;
 use crate::start_wizard::Agents;
 
 pub use boards::Board;
-pub use view::view;
 
 const SLOW_BRING: f64 = 0.3;
 
@@ -459,6 +459,14 @@ fn sample_agents(s: &mut State) {
     if shown && !s.agent_bar.open {
         crate::shell::agentbar::scenes::sample(s);
     }
+}
+
+pub fn root(s: &State, window: [f32; 2], reduced_motion: bool) -> El {
+    let Some(open) = &s.first_run else { return col() };
+    view::view(s, open)
+        .child(col().key("notices").pin(None, None, Some(space::EDGE), Some(space::EDGE)).gap(8.0).items_end().child(toasts::view(s)))
+        .children(confirm::view(s, window))
+        .children(crate::intro::view(s, reduced_motion))
 }
 
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {

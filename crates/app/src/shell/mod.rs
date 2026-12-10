@@ -43,6 +43,7 @@ pub mod agentbar;
 mod number_step;
 mod states_scene;
 mod scene_table;
+mod settings_load;
 pub use scene_table::SCENES;
 mod reorderable;
 mod repeat;
@@ -355,7 +356,7 @@ pub(crate) mod gap_list;
 pub(crate) mod kicad_source;
 mod sheets;
 mod stage;
-mod toasts;
+pub(crate) mod toasts;
 pub(crate) mod tools;
 #[path = "../viewer3d/mod.rs"]
 pub(crate) mod viewer3d;
@@ -698,23 +699,6 @@ fn empty_canvas() -> Canvas {
 fn protect_user_settings() {
     if rune::is_headless() || cfg!(test) {
         kelvin_engine::project::protect_user_settings();
-    }
-}
-
-impl State {
-    pub(crate) fn load_app_settings(&mut self) {
-        self.ui.common = Box::new(crate::dialogs::app_settings(new_common_settings));
-        self.ui.habits = habits::Habits::load(kelvin_engine::project::user_settings_dir().as_deref());
-        self.apply_habits();
-        self.ui.toolbars = Box::new(toolbar_config::Toolbars::load());
-        self.ui.eeschema = Box::new(crate::dialogs::app_settings(new_eeschema_settings));
-        self.ui.pcbnew = Box::new(crate::dialogs::app_settings(new_pcbnew_settings));
-        self.appearance.set_visible(kelvin_engine::settings::layer_ids::LAYER_RATSNEST, self.ui.pcbnew.pcb_display_ratsnest_global);
-        self.follow_system = crate::preferences::appearance::follows_system_at_start();
-        *self.ui.symbol_editor = crate::dialogs::app_settings(new_symbol_editor_settings);
-        *self.ui.footprint_editor = crate::dialogs::app_settings(new_footprint_editor_settings);
-        *self.ui.pl_editor = crate::dialogs::app_settings(new_pl_editor_settings);
-        self.symbol_editor.hide_electrical_types = !self.ui.symbol_editor.show_pin_electrical_type;
     }
 }
 
@@ -3158,11 +3142,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         return compare;
     }
     let [window_w, window_h] = cx.layout_size("shell").unwrap_or([1440.0, 900.0]);
-    if let Some(open) = &s.first_run {
-        return crate::first_run::view(s, open)
-            .child(col().key("notices").pin(None, None, Some(space::EDGE), Some(space::EDGE)).gap(8.0).items_end().child(toasts::view(s)))
-            .children(confirm::view(s, [window_w, window_h]))
-            .children(crate::intro::view(s, cx.is_reduced_motion()));
+    if s.first_run.is_some() {
+        return crate::first_run::root(s, [window_w, window_h], cx.is_reduced_motion());
     }
     let (width, height) = cx.viewport();
     let frame = frame::Frame::of(s, [width, height]);
