@@ -1,3 +1,4 @@
+pub mod budget;
 pub mod changes;
 mod check;
 mod diff;
