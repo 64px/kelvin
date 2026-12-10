@@ -14,7 +14,7 @@ pub(super) fn stroke(model_nm: f32, scale: f32) -> f32 {
     (model_nm * scale).max(PREVIEW_OUTLINE)
 }
 
-pub(super) fn dashed(shape: Shape, points: &[[f32; 2]], closed: bool, width: f32, color: rune::Color) -> Shape {
+pub fn dashed(shape: Shape, points: &[[f32; 2]], closed: bool, width: f32, color: rune::Color) -> Shape {
     const DASH: f32 = 8.0;
     let segments: Vec<([f32; 2], [f32; 2])> = if closed && points.len() > 2 {
         points.windows(2).map(|pair| (pair[0], pair[1])).chain(std::iter::once((points[points.len() - 1], points[0]))).collect()

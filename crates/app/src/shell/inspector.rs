@@ -22,7 +22,7 @@ use super::chrome::{face, group_label, icon_button, surface};
 use super::keymap::Action;
 use super::model::{PropValue, Property, Selection, StandInNote, ItemAction};
 use super::props::Edit;
-use super::{LayerId, State, icons};
+use super::{LayerId, State, View, icons};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
 pub const WIDTH: f32 = 296.0;
@@ -402,9 +402,9 @@ fn selected_group(s: &State) -> Option<(usize, kelvin_engine::geom::V2)> {
     Some((count, lo))
 }
 
-fn kv_row(s: &State, label: &str, shown: String, unit: Option<String>, c: &Colors) -> El {
+fn kv_row(s: &State, label: &str, shown: String, unit: Option<&'static str>, c: &Colors) -> El {
     let value = match unit {
-        Some(unit) => row().gap(4.0).items_center().child(text(shown).font(ty::FIGURE).color(c.ink)).child(text(unit).font(ty::LABEL).color(c.ink_muted)),
+        Some(unit) => row().gap(4.0).items_center().child(text(shown).font(ty::FIGURE).color(c.ink)).child(text(unit.to_owned()).font(ty::LABEL).color(c.ink_muted)),
         None => text(shown).font(ty::FIGURE).color(c.ink),
     };
     row()

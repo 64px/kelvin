@@ -1,6 +1,6 @@
 # U4a progress (Ember lane, branch t3/U4a)
 
-Before pictures: lead renders the 51 scenes into ~/kelvin-build/u3-before/u4a/ (step 1 is the lead's; this lane never builds the app). Every "seen" below is an expectation from the code, to verify at the batch.
+Before pictures: lead rendered all 51 scenes into ~/kelvin-build/u3-before/u4a/ after the first send-back; paste-carry, duplicate-carry, group-point-editor, edit-vertices, proposal and footprint-point-editor were opened before their fixes below.
 
 - UI-b0-15 (f1482fb2f): seen: to verify at the batch — point-editor overlay strokes the arc through start/mid/end at 2px (arc_screen_points + test); construction dashed at 35 percent.
 - UI-b0-29 (f1482fb2f): seen: to verify at the batch — construction geometry thinner/fainter (1px at 35 percent alpha, reach clipped to the view diagonal); angle labels in backed pills offset from the vertex.
@@ -8,8 +8,8 @@ Before pictures: lead renders the 51 scenes into ~/kelvin-build/u3-before/u4a/ (
 - UI-b1-33 (c16c0e47e + staging commit): seen: to verify at the batch — added ghost fill 50 percent, 2px floor; agent-ghost-added ticks until the ghost exists and centres the view on its bounds.
 - UI-b1-42 (c16c0e47e): seen: to verify at the batch — schematic proposal ghost transparent fill (none) with dashed outline and accent squares at the new bounds corners.
 - UI-b1-56 (ae8ad32b6): seen: to verify at the batch — rectangle/circle/text-box previews from the first point at the 2px floor with 50 percent fill, endpoint markers and the measure readout on the shape.
-- UI-b2-02 (c16c0e47e): seen: to verify at the batch — carried item gets dashed bounding box, anchor cross at the cursor and a live X/Y pill at the cursor. Inspector Position half: by U4c3 (inspector content is out of this package's scope; only the canvas readout ships here).
-- UI-b2-04 (c16c0e47e): seen: to verify at the batch — offset anchor-to-cursor dimension with end ticks and midpoint distance pill (no board-crossing line added by the carry overlay); snap/construction reach clipped to the view diagonal (f1482fb2f).
+- UI-b2-02 (07992ca89): seen in paste-carry.png and duplicate-carry.png — the inspector Position already shows the carried coordinates (162.0000/104.0000 and 179.0700/109.2200) and there is no carrying row, so nothing was built for it (an offset adjustment built on the first pass was reverted; it would have double-counted). Canvas: dashed bounding box, anchor cross and live X/Y pill at the cursor.
+- UI-b2-04 (07992ca89): seen in paste-carry.png — the board-spanning magenta line is the smart-guide alignment line (span joining the carried footprint to far left-hand targets, crosses at the far marks, 1.23 mm gap pill). Fix: smart_guides overlay draws each alignment line only beside the placed item (span and marks clipped to the placed extent plus 48pt); snapping unchanged. The first pass's origin-to-cursor carry dimension is removed (on paste/duplicate the origin is far from the cursor and drew a second board-crossing line).
 - UI-b2-13 (f1482fb2f): seen: to verify at the batch — handles 10pt drawn (14pt hovered/pressed), 24pt hit (distance 12); reference image outline stroked with a "Drag a corner" pill.
 - UI-b2-18 (f1482fb2f): seen: to verify at the batch — group selection with no handles shows dashed member bounds and "Editing group · N members · Esc to exit". Inspector member list half: by U4c3.
 - UI-b2-19 (f1482fb2f): seen: to verify at the batch — Edit Corners footer gains Insert corner / Delete corner / Done; the active or focused row rings its vertex on the canvas. Docking into the inspector waits for U1a parts (not merged); the pane already pins beside the open inspector.
