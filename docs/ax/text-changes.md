@@ -2,4 +2,4 @@
 
 One line per pin of `xtask/checks/agent-text-hash.txt`: the new hash, then the reason for the text change. `cargo xtask agent-text` fails while the pinned hash has no line here.
 
-- 19f9038caf65daa734b6e64915aee269802e83d76642cb9ec55e136338f1f705: initial pin (A9c), on the text as served after A2a; no text changed by this pin.
+- 87237c958cb6a06e251a5bc80572f11d22a14e05f9ec6d0cfb687367fea24dc3: initial pin (A9c), on the text as served at v02 051e6bb96 (after A2a, S-1 batch 1 and A-2 batch 3); no text changed by this pin.

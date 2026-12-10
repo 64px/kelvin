@@ -10,7 +10,7 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | --- | --- | --- | --- | --- |
 | A1a | lead | none | merged into v02 | `int/A-1`, record `done/A1a.md` |
 | A1b | Ember | A1a (merged) | batch 2 merged into v02 | `t3/a1b`, record `done/A1b.md` |
-| A9c | Ember | A1a, A1b (in int/A-1) | sent back once | `t3/a9c` from `71a6f94a6`; task `node:delegated-task:command%3Amcp%3A53da640c-68f8-484b-a3bb-f29592719674%3Adelegate-task%3Aa1-lane-a9c-1` |
+| A9c | Ember | A1a, A1b (in int/A-1) | batch 3 handed over | `t3/a9c` from `71a6f94a6`; task `node:delegated-task:command%3Amcp%3A53da640c-68f8-484b-a3bb-f29592719674%3Adelegate-task%3Aa1-lane-a9c-1` |
 | A9a | Ember | A3d, A3c, A8c (group A-2) in v02 | waits | |
 | A9b | Ember | A1a, A9a, A3d, A7b, A3f | waits; decide from `docs/audit/2026-12-09/ax-transcripts.md` or wait for the campaign | |
 | A9d | Ember | A1a, A6b, A6c, A7a, A6f | waits | |
@@ -26,3 +26,4 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 - Gates need git, so they cannot run inside `mac-seat`'s copy; run the seat-built `xtask` from the worktree.
 - A9c's `agent-text` hash will fail once A2a's new text is merged in: the lead recomputes it after merging `v02` and writes the reason line.
 - A9c review: the gate parsed `surface.rs` source and broke on A2a; the stop rule would end a night on three graded failures. A second failure means the lead takes it.
+- `agent-text` pins the served text. Every later change of that text (any group) needs `agent-text --update` and a reason line in the same commit, or the daily gate fails.
