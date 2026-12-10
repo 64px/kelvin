@@ -27,13 +27,13 @@ use crate::sch::symbol::{SYM_MIRROR_X, SYM_MIRROR_Y, SYM_ORIENT_0, SYM_ORIENT_90
 use crate::sch::wires::{self, symbol_pins};
 use crate::sch::{LibSymbol, SEXPR_SCHEMATIC_FILE_VERSION, GENERATOR_VERSION};
 
-use super::args::{Anchor, ArgDef, ArgKind, Args};
+use super::args::{Anchor, ArgDef, ArgKind, Args, schematic_document_for_commit};
 use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::{Design, DocId, Item};
 use super::{CommandError, sch_wire};
 
-pub(super) const DOCUMENT: ArgDef = ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it.");
+pub(super) const DOCUMENT: ArgDef = ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it; leave it out when the design has one.");
 pub(super) const NEW_ID: ArgDef = ArgDef::new("id", ArgKind::Id, "The uuid of the new item; a new one is made when it is left out.");
 
 pub(super) const SYMBOL_PLACE: CommandDef = CommandDef {
@@ -46,7 +46,7 @@ pub(super) const SYMBOL_PLACE: CommandDef = CommandDef {
                   existing references (power symbols always). Wires that the symbol shorts are trimmed and junctions \
                   are added where its pins land on wires.",
     args: &[
-        DOCUMENT.required(),
+        DOCUMENT,
         ArgDef::new("lib_id", ArgKind::Text, "The library and the symbol, as LIBRARY:NAME.").required(),
         ArgDef::new("at", ArgKind::Point, "The symbol's anchor in nanometres, a multiple of 100.").required(),
         ArgDef::new("unit", ArgKind::Integer, "The unit of a multi-unit symbol, from 1.").default("1"),
@@ -76,7 +76,7 @@ pub(super) const WIRE_ADD: CommandDef = CommandDef {
     description: "Draws a wire through the points, as the wire tool finishes one: collinear overlaps merge, wires that \
                   short a two-pin symbol are trimmed, and junctions are added where three or more ends meet.",
     args: &[
-        DOCUMENT.required(),
+        DOCUMENT,
         ArgDef::new("points", ArgKind::Points, "The corners in nanometres, multiples of 100.").required(),
         SOURCE_SEGMENT,
     ],
@@ -90,7 +90,7 @@ pub(super) const BUS_ADD: CommandDef = CommandDef {
     title: "Add bus",
     description: "Draws a bus through the points, with the same cleanup as wire.add.",
     args: &[
-        DOCUMENT.required(),
+        DOCUMENT,
         ArgDef::new("points", ArgKind::Points, "The corners in nanometres, multiples of 100.").required(),
         SOURCE_SEGMENT,
     ],
@@ -104,7 +104,7 @@ pub(super) const LINE_ADD: CommandDef = CommandDef {
     title: "Add graphic lines",
     description: "Draws graphic lines, which no net reads, through the points, with the same cleanup as wire.add.",
     args: &[
-        DOCUMENT.required(),
+        DOCUMENT,
         ArgDef::new("points", ArgKind::Points, "The corners in nanometres, multiples of 100.").required(),
         SOURCE_SEGMENT,
     ],
@@ -165,7 +165,7 @@ pub(super) const JUNCTION_ADD: CommandDef = CommandDef {
     effects: &[],
     title: "Add junction",
     description: "Adds a junction at a point and breaks the wires and buses that pass through it.",
-    args: &[DOCUMENT.required(), ArgDef::new("at", ArgKind::Point, "The point in nanometres.").required(), NEW_ID],
+    args: &[DOCUMENT, ArgDef::new("at", ArgKind::Point, "The point in nanometres.").required(), NEW_ID],
     kicad_actions: &["eeschema.InteractiveDrawing.placeJunction"],
     run: junction_add,
 };
@@ -192,7 +192,7 @@ pub(super) const SHEET_ADD: CommandDef = CommandDef {
                   any other schematic file is loaded into the sheet (a file with sheets is refused). The page is the next free \
                   number unless `page` is set.",
     args: &[
-        DOCUMENT.required(),
+        DOCUMENT,
         ArgDef::new("name", ArgKind::Text, "The sheet name.").required(),
         ArgDef::new("file", ArgKind::Text, "The sheet file, relative to the document's directory, ending in .kicad_sch.").file(FileArg::Path).required(),
         ArgDef::new("at", ArgKind::Point, "The top left corner in nanometres.").required(),
@@ -539,7 +539,7 @@ fn follow_power_symbols_setting(lib: &mut LibSymbol, setting: i64) {
 }
 
 fn symbol_place(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let doc = screen_document(commit.design(), args.text("document"))?;
+    let doc = schematic_document_for_commit(commit, args)?;
     let lib_id = LibId::parse(args.text("lib_id"))
         .ok()
         .filter(|lib_id| !lib_id.lib_nickname.is_empty() && lib_id.is_valid())
@@ -635,7 +635,7 @@ pub(super) fn polyline(design: &Design, doc: DocId, layer: LineLayer, points: &[
 }
 
 fn draw_lines(commit: &mut Commit, args: &Args, layer: LineLayer) -> Result<(), CommandError> {
-    let doc = screen_document(commit.design(), args.text("document"))?;
+    let doc = schematic_document_for_commit(commit, args)?;
     let points: Vec<V2> = args.points("points").iter().map(|&point| point_iu("points", point)).collect::<Result<_, _>>()?;
     let lines = sch_wire::simplify_wire_list(polyline(commit.design(), doc, layer, &points, args.opt_id("source")));
     if lines.is_empty() {
@@ -796,7 +796,7 @@ fn label_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
 }
 
 fn junction_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let doc = screen_document(commit.design(), args.text("document"))?;
+    let doc = schematic_document_for_commit(commit, args)?;
     let point = point_iu("at", args.point("at"))?;
     let id = sch_wire::add_junction(commit, doc, point)?;
     if let Some(wanted) = args.opt_id("id") {
@@ -833,7 +833,7 @@ fn next_page_number(design: &Design) -> String {
 }
 
 fn sheet_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let doc = screen_document(commit.design(), args.text("document"))?;
+    let doc = schematic_document_for_commit(commit, args)?;
     let file_name = args.text("file").replace('\\', "/");
     if !file_name.ends_with(".kicad_sch") || file_name.trim().len() <= ".kicad_sch".len() {
         return Err(CommandError::argument("file", format!("{file_name:?} does not end in .kicad_sch")));

@@ -454,6 +454,8 @@ mod sch_global_edit_tests;
 #[cfg(test)]
 mod sch_import_graphics_tests;
 #[cfg(test)]
+mod document_inference_tests;
+#[cfg(test)]
 mod sch_move_to_sheet_tests;
 #[cfg(test)]
 mod sch_table_cells_tests;
