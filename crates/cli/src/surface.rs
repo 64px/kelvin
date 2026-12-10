@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use kelvin_ax::ax::Syntax;
+use kelvin_ax::do_keys::key_of;
 use kelvin_ax::do_tool::{self, Answer};
 use kelvin_engine::ax::toon;
 use serde_json::{Value, json};
@@ -193,14 +194,29 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
         return Err("do: recover takes no other argument than path".to_owned());
     }
     let mut created = String::new();
+    let mut keeps_reply = false;
     if create {
         let Some(path) = path else { return Err("do: create: true needs a path to make the new project at".to_owned()) };
-        if session.has_unsaved() && !is_open(session, &path) {
-            return Err(UNSAVED.to_owned());
-        }
-        let digest = agent_create(session, "open", json!({ "path": path }))?;
+        let key = args.as_object().map(key_of).transpose()?.flatten();
         let no_action = ["code", "plan", "plugin", "undo"].iter().all(|key| args.get(key).is_none_or(Value::is_null)) && args.get("save") != Some(&Value::Bool(true));
-        if no_action {
+        keeps_reply = no_action || args.get("preview") != Some(&Value::Bool(true));
+        let before = key.as_deref().and_then(|key| session.keys.created(key, &path));
+        let digest = match before {
+            Some(Some(first)) if keeps_reply => return Ok(output_of(first)),
+            Some(_) => None,
+            None => {
+                if session.has_unsaved() && !is_open(session, &path) {
+                    return Err(UNSAVED.to_owned());
+                }
+                let digest = agent_create(session, "open", json!({ "path": path }))?;
+                if let Some(key) = key {
+                    session.keys.store_created(key, path);
+                }
+                Some(digest)
+            }
+        };
+        if no_action && let Some(digest) = digest {
+            session.keys.store_created_reply(&digest.text, &digest.png_base64);
             return Ok(digest);
         }
         let stem = session.opened.as_ref().and_then(|opened| opened.file_stem()).map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
@@ -232,6 +248,9 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
         && let Some(note) = session.recovery.note(engine)
     {
         reply.text = format!("{note}\n{}", reply.text);
+    }
+    if keeps_reply {
+        session.keys.store_created_reply(&reply.text, &reply.png_base64);
     }
     Ok(reply)
 }
@@ -305,6 +324,27 @@ mod tests {
         assert!(allowed.contains("board.import_netlist") && allowed.contains("stopped at step 1"), "{allowed}");
         std::fs::remove_dir_all(&outside).ok();
         drop(session);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_retried_keyed_create_returns_the_first_result() {
+        let dir = crate::replay::scratch("cli-create-retry");
+        let change = super::tools().into_iter().find(|tool| tool.name == "do").unwrap();
+        let mut session = Session::new(None);
+        let mut call = |args: Value| (change.call)(&mut session, "do", args).map(|out| out.text);
+        let bare = json!({ "path": dir.join("bare.kicad_pro"), "create": true, "key": "bare" });
+        let first = call(bare.clone()).unwrap();
+        assert_eq!(call(bare).unwrap(), format!("repeated: true\n{first}"));
+        let coded = json!({ "path": dir.join("coded.kicad_pro"), "create": true, "key": "coded", "code": "return 7" });
+        let first = call(coded.clone()).unwrap();
+        assert!(first.contains("created[3]") && first.contains("result: 7"), "{first}");
+        assert_eq!(call(coded).unwrap(), format!("repeated: true\n{first}"));
+        let throws = json!({ "path": dir.join("throws.kicad_pro"), "create": true, "key": "throws", "code": "throw new Error('boom')" });
+        for _ in 0..2 {
+            let failed = call(throws.clone()).unwrap_err();
+            assert!(failed.contains("created[3]") && failed.contains("boom"), "{failed}");
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 
