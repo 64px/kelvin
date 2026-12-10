@@ -6,6 +6,8 @@ use serde_json::{Map, Value, json};
 use crate::ax::{Format, Out, Syntax};
 use crate::do_keys::{Keys, key_of};
 
+mod plan;
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Answer {
     pub text: String,
@@ -474,10 +476,17 @@ pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> R
         let code = format!("kelvin.checkpoint({})", Value::from(name.as_str()));
         inner(state, "execute", with_json(json!({ "code": code, "preview": false })))?;
     }
+    let mut plan_stopped: Option<String> = None;
     let output = match &action {
         None => None,
         Some(Action::Code(code)) => Some(inner(state, "execute", with_json(json!({ "code": code, "preview": preview })))?),
-        Some(Action::Plan(plan)) => Some(inner(state, "execute", with_json(json!({ "code": script_of(plan)?, "preview": preview })))?),
+        Some(Action::Plan(plan)) => match plan::run_plan(state, inner, plan, preview)? {
+            plan::Ran::Pure(answer) => Some(answer),
+            plan::Ran::Mixed(outcome) => {
+                plan_stopped = outcome.stopped;
+                Some(outcome.answer)
+            }
+        },
         Some(Action::Plugin(plugin)) => {
             let mut plugin = Value::Object(plugin.clone());
             if preview {
@@ -575,6 +584,8 @@ pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> R
         (None, false)
     } else if preview {
         (Some(json!({ "no": "a preview changes nothing" })), false)
+    } else if let Some(stopped) = &plan_stopped {
+        (Some(json!({ "no": stopped })), false)
     } else if blocked {
         (Some(refusal(&holds)), false)
     } else {
@@ -779,6 +790,62 @@ mod tests {
         let mut log = Log::new();
         run(&mut log, &mut Keys::default(), recorded, json!({ "code": "return 1;", "preview": true, "save": true })).unwrap();
         assert_eq!(log.iter().map(|call| call.0.as_str()).collect::<Vec<_>>(), ["execute"]);
+    }
+
+    fn mixed_plan(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
+        match tool {
+            "execute" => {
+                log.push((tool.to_owned(), args));
+                Ok(said(json!({ "applied": true, "changed": 1 }).to_string()))
+            }
+            "project" => {
+                log.push((tool.to_owned(), args));
+                Ok(said(json!({ "templates": ["default"] }).to_string()))
+            }
+            "edit" => {
+                log.push((tool.to_owned(), args));
+                Err("error: the netlist file cannot be read".to_owned())
+            }
+            _ => recorded(log, tool, args),
+        }
+    }
+
+    #[test]
+    fn a_plan_step_that_a_script_refuses_runs_as_its_own_step() {
+        let mut log = Log::new();
+        let plan = json!([
+            { "command": "item.move", "args": { "ids": ["R1"], "dx": 1000 } },
+            { "command": "project.templates", "args": {} },
+            { "command": "board.import_netlist", "args": { "netlist": "x.net" } },
+        ]);
+        let reply = run(&mut log, &mut Keys::default(), mixed_plan, json!({ "plan": plan, "verify": "none" })).unwrap().text;
+        let tools: Vec<&str> = log.iter().map(|call| call.0.as_str()).collect();
+        assert_eq!(&tools[..tools.len().min(3)], ["execute", "project", "edit"], "{reply}");
+        assert!(log[0].1["code"].as_str().is_some_and(|code| code.contains("item.move")), "{:?}", log[0].1);
+        assert_eq!(log[2].1["calls"][0]["command"], "board.import_netlist");
+        assert!(reply.contains("steps[3]"), "{reply}");
+        assert!(reply.contains("project.templates") && reply.contains("default"), "{reply}");
+        assert!(reply.contains("board.import_netlist") && reply.contains("netlist file cannot be read"), "{reply}");
+        assert!(reply.contains("stopped at step 3; steps before it ran and stay"), "{reply}");
+    }
+
+    #[test]
+    fn a_plan_of_script_steps_alone_takes_the_old_path() {
+        let mut log = Log::new();
+        let plan = json!([{ "command": "item.move", "args": { "ids": ["R1"] } }, { "command": "item.set", "args": { "id": "R1" } }]);
+        let reply = run(&mut log, &mut Keys::default(), recorded, json!({ "plan": plan, "save": true, "verify": "none" })).unwrap().text;
+        assert_eq!(log.iter().map(|call| call.0.as_str()).collect::<Vec<_>>(), ["execute", "save"], "{reply}");
+        assert!(log[0].1["code"].as_str().is_some_and(|code| code.contains("item.move") && code.contains("item.set")), "{:?}", log[0].1);
+        assert!(!reply.contains("steps"), "{reply}");
+    }
+
+    #[test]
+    fn a_preview_does_not_run_a_project_step() {
+        let mut log = Log::new();
+        let plan = json!([{ "command": "project.templates", "args": {} }]);
+        let reply = run(&mut log, &mut Keys::default(), mixed_plan, json!({ "plan": plan, "preview": true })).unwrap().text;
+        assert!(!log.iter().any(|call| call.0 == "project"), "{reply}");
+        assert!(reply.contains("preview changes nothing") && reply.contains("was not run") && reply.contains("stopped at step 1"), "{reply}");
     }
 
     #[test]
