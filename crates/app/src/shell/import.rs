@@ -166,8 +166,15 @@ pub mod scenes {
     }
 
     pub fn done(s: &mut State) {
-        report(s);
-        form::close(s);
+        open(s);
+        if let Some(export) = s.palette.form.as_mut().and_then(|f| f.export.as_mut()) {
+            export.path = TextEdit::new(crate::test_ref::corpus("kicad/qa/data/eeschema/plugins/altium/issue22943/1_cover.SchDoc"));
+        }
+        if let Some(form) = s.palette.form.as_mut() {
+            form.toggle("show_import_issues", false);
+        }
+        form::check(s);
+        form::enter(s);
     }
 }
 

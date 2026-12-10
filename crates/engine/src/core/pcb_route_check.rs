@@ -1,5 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
 
+use serde::Serialize;
+
 use crate::geom::V2;
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
@@ -9,6 +11,7 @@ use crate::pcb::drc::code::DrcCode;
 use crate::pcb::track::BoardTrack;
 use crate::router::pns_kicad_iface::BoardChange;
 
+use super::job::Job;
 use super::pcb_route::RouterInputs;
 use super::pcb_route_auto::{Connection, Entry, Plan};
 use super::pcb_route_limits::{replaced, written};
@@ -16,16 +19,16 @@ use super::pcb_route_verify::{board_with, new_items, violations};
 
 const NOT_JOINED: &str = "the laid copper does not join its two ends";
 
-#[derive(Default)]
+#[derive(Default, Serialize)]
 pub(super) struct ReadBack {
     pub(super) unjoined: usize,
     pub(super) dangling_removed: usize,
 }
 
-pub(super) fn settle(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &mut Vec<Entry>, failed: &mut BTreeMap<usize, String>) -> ReadBack {
+pub(super) fn settle(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &mut Vec<Entry>, failed: &mut BTreeMap<usize, String>, job: &Job) -> ReadBack {
     let mut report = ReadBack::default();
     loop {
-        let found = dangling(plan, base_board, inputs, log);
+        let found = dangling(plan, base_board, inputs, log, job);
         let removed = prune(log, &found);
         report.dangling_removed += removed;
         if removed == 0 {
@@ -40,12 +43,12 @@ pub(super) fn settle(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log
     report
 }
 
-fn dangling(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[Entry]) -> HashSet<Kiid> {
+fn dangling(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[Entry], job: &Job) -> HashSet<Kiid> {
     let new = new_items(log);
     if new.is_empty() {
         return HashSet::new();
     }
-    violations(&plan.file, inputs.project_file(), board_with(base_board, log), &[DrcCode::DanglingTrack, DrcCode::DanglingVia], &[])
+    violations(&plan.file, inputs.project_file(), board_with(base_board, log), Some(&[DrcCode::DanglingTrack, DrcCode::DanglingVia]), &[], job)
         .into_iter()
         .flat_map(|violation| violation.items)
         .filter(|id| new.contains(id))

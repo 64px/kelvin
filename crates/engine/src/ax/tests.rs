@@ -646,13 +646,13 @@ fn a_preview_an_undo_and_a_redo_warn_of_the_net_changes_that_no_call_named() {
     let calls: Vec<crate::core::Call> = serde_json::from_value(serde_json::json!([{ "command": "item.set", "args": { "id": "id:cccccccc-0000-4000-8000-0000000000a1", "property": "Name", "value": "renamed" } }])).unwrap();
     assert_eq!(edit(&mut engine, &calls, true, crate::core::Author::Human).unwrap().warnings, line("GND", "VCC"));
     assert_eq!(zone_renamed(&mut engine).warnings, line("GND", "VCC"));
-    assert_eq!(undo(&mut engine, false, None).unwrap().0.warnings, line("VCC", "GND"));
-    assert_eq!(undo(&mut engine, true, None).unwrap().0.warnings, line("GND", "VCC"));
+    assert_eq!(undo(&mut engine, false, None, false).unwrap().0.warnings, line("VCC", "GND"));
+    assert_eq!(undo(&mut engine, true, None, false).unwrap().0.warnings, line("GND", "VCC"));
     let named: Vec<crate::core::Call> = serde_json::from_value(serde_json::json!([{ "command": "item.set", "args": { "id": "id:cccccccc-0000-4000-8000-000000000100", "property": "Net", "value": "GND" } }])).unwrap();
     let via = |engine: &Engine| super::names::uuid_name(engine, crate::kiid::Kiid::parse("cccccccc-0000-4000-8000-000000000100").unwrap());
     assert_eq!(edit(&mut engine, &named, false, crate::core::Author::Human).unwrap().warnings, Vec::<String>::new());
     assert_eq!(via(&engine), "via GND");
-    assert_eq!(undo(&mut engine, false, None).unwrap().0.warnings, Vec::<String>::new());
+    assert_eq!(undo(&mut engine, false, None, false).unwrap().0.warnings, Vec::<String>::new());
     assert_eq!(via(&engine), "via VCC");
 }
 
@@ -664,7 +664,7 @@ fn a_pad_net_swap_does_not_warn_of_the_renets_it_documents() {
     let swapped = edit(&mut engine, &calls, false, crate::core::Author::Human).unwrap();
     assert!(swapped.items.iter().any(|item| item.kind == "segment"), "{:?}", swapped.items);
     assert_eq!(swapped.warnings, Vec::<String>::new());
-    assert_eq!(undo(&mut engine, false, None).unwrap().0.warnings, Vec::<String>::new());
+    assert_eq!(undo(&mut engine, false, None, false).unwrap().0.warnings, Vec::<String>::new());
 }
 
 #[test]

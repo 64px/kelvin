@@ -74,6 +74,8 @@ mod save_tests;
 #[cfg(test)]
 mod incomplete_sheet_tests;
 #[cfg(test)]
+mod open_tests;
+#[cfg(test)]
 mod bus_aliases_tests;
 #[cfg(test)]
 mod sch_symbol_editor_tests;
@@ -230,6 +232,7 @@ mod pcb_route_why;
 mod pcb_route_pairs;
 mod pcb_route_plan;
 mod pcb_route_check;
+mod pcb_route_report;
 mod pcb_route_limits;
 mod pcb_route_spec;
 mod pcb_route_tune;
@@ -432,6 +435,8 @@ mod pcb_inspect_tests;
 #[cfg(test)]
 mod pcb_place_near_tests;
 #[cfg(test)]
+mod pcb_create_tests;
+#[cfg(test)]
 mod route_command_tests;
 #[cfg(test)]
 mod route_tests;
@@ -456,6 +461,8 @@ mod sch_global_edit_tests;
 #[cfg(test)]
 mod sch_import_graphics_tests;
 #[cfg(test)]
+mod document_inference_tests;
+#[cfg(test)]
 mod sch_move_to_sheet_tests;
 #[cfg(test)]
 mod sch_table_cells_tests;
@@ -474,7 +481,7 @@ mod vcs_tests;
 
 use std::collections::BTreeSet;
 use std::fmt;
-use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -577,6 +584,7 @@ pub enum CommandError {
     PropertyNotAvailable(String),
     PropertyOutOfRange { name: String, reason: String },
     Interrupted,
+    Internal(String),
 }
 
 impl CommandError {
@@ -616,6 +624,7 @@ impl fmt::Display for CommandError {
             CommandError::PropertyNotAvailable(name) => write!(f, "property {name:?} is not available for this item now"),
             CommandError::PropertyOutOfRange { name, reason } => write!(f, "property {name:?}: {reason}"),
             CommandError::Interrupted => f.write_str("the run was stopped, so the batch did not finish"),
+            CommandError::Internal(message) => write!(f, "internal error: {message}. The design was put back as it was before the command"),
         }
     }
 }
@@ -707,6 +716,7 @@ pub struct Engine {
     newest_revision: u64,
     modified: BTreeSet<DocId>,
     project_modified: bool,
+    project_marked_in_draft: bool,
     settings_moved: bool,
     local_settings_moved: bool,
     board_project_pending: bool,
@@ -720,6 +730,9 @@ pub struct Engine {
     pending_fill: Option<Board>,
     pending_autoroute: Option<pcb_route_auto::Routed>,
     drafting: Option<BTreeSet<DocId>>,
+    poisoned: Option<String>,
+    #[cfg(debug_assertions)]
+    panic_in_undo: bool,
     courtyard_cache: std::sync::Arc<pcb_courtyard_conflicts::CourtyardCache>,
     courtyard_facts: std::sync::Arc<std::sync::Mutex<Option<(u64, Arc<CourtyardFacts>)>>>,
     snap_index: std::sync::Arc<revision_cache::RevisionCache<pcb_snap::SnapIndex>>,
@@ -737,7 +750,7 @@ pub struct Engine {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppRequest {
-    MoveItems { ids: Vec<Kiid>, client: String },
+    MoveItems { ids: Vec<Kiid>, client: String, connection: u64 },
     RunAction(String),
 }
 
@@ -772,6 +785,7 @@ impl Engine {
             newest_revision: 0,
             modified: BTreeSet::new(),
             project_modified: false,
+            project_marked_in_draft: false,
             settings_moved: false,
             local_settings_moved: false,
             board_project_pending: false,
@@ -785,6 +799,9 @@ impl Engine {
             pending_fill: None,
             pending_autoroute: None,
             drafting: None,
+            poisoned: None,
+            #[cfg(debug_assertions)]
+            panic_in_undo: false,
             courtyard_cache: Default::default(),
             courtyard_facts: Default::default(),
             snap_index: Default::default(),
@@ -981,5 +998,7 @@ pub fn describe(calls: &[Call]) -> String {
 mod route_critic_tests;
 #[cfg(test)]
 mod route_inputs_tests;
+#[cfg(test)]
+mod route_report_tests;
 #[cfg(test)]
 mod route_tune_run_tests;

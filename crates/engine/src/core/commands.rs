@@ -53,7 +53,7 @@ pub static COMMANDS: &[CommandDef] = &[
                       KiCad's sheet dialog does for a file that the schematic already uses. On a board, a net name that \
                       the board lacks is added. Every uuid must be new to the document.",
         args: &[
-            ArgDef::new("document", ArgKind::Text, "The document, as summary names it.").required(),
+            ArgDef::new("document", ArgKind::Text, "The document, as summary names it; leave it out when the design has one."),
             ArgDef::new("text", ArgKind::Text, "One or more items in KiCad file syntax, such as (wire (pts (xy 0 0) (xy 10 0)) (uuid \"…\")).")
                 .required(),
         ],
@@ -678,7 +678,27 @@ pub static COMMANDS: &[CommandDef] = &[
     super::parts_library::PART_IMPORT,
 ];
 
+#[cfg(debug_assertions)]
+static TEST_PANIC: CommandDef = CommandDef {
+    name: "test.panic",
+    effects: &[],
+    title: "Test panic",
+    description: "Panics inside the command, so tests can prove the failure path.",
+    args: &[],
+    kicad_actions: &[],
+    run: test_panic,
+};
+
+#[cfg(debug_assertions)]
+fn test_panic(_commit: &mut Commit, _args: &Args) -> Result<(), CommandError> {
+    panic!("test.panic: a command that panics")
+}
+
 pub fn find_command(name: &str) -> Option<&'static CommandDef> {
+    #[cfg(debug_assertions)]
+    if name == TEST_PANIC.name {
+        return Some(&TEST_PANIC);
+    }
     COMMANDS.iter().find(|def| def.name == name)
 }
 
@@ -728,7 +748,7 @@ fn stage_lib_symbols(commit: &mut Commit, doc: DocId, items: &[Item], lib_symbol
 }
 
 fn item_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let doc = commit.design().document(args.text("document"))?;
+    let doc = super::args::document_for_commit(commit, args)?;
     let parsed = parse_text(commit, doc, args.text("text"))?;
     if parsed.items.is_empty() {
         return Err(CommandError::argument("text", "the text holds no item".to_string()));

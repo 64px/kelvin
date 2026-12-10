@@ -35,22 +35,68 @@ fn called<S: Recover>(session: &mut S, tool: &Tool<S>, arguments: Value) -> Resu
     })
 }
 
-pub fn serve<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, input: impl BufRead, mut output: impl Write) -> std::io::Result<()> {
-    for line in input.lines() {
-        let line = line?;
-        if line.trim().is_empty() {
-            continue;
+pub fn serve<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, mut input: impl BufRead, mut output: impl Write) -> std::io::Result<()> {
+    let mut buffer: Vec<u8> = Vec::new();
+    loop {
+        buffer.clear();
+        let mut too_large = false;
+        let mut at_eof = false;
+        let mut lined = false;
+        while !lined {
+            let available = input.fill_buf()?;
+            if available.is_empty() {
+                at_eof = true;
+                break;
+            }
+            let newline = available.iter().position(|&byte| byte == b'\n');
+            let take = newline.map_or(available.len(), |at| at + 1);
+            if !too_large && buffer.len() + take > kelvin_ax::attach::MAX_LINE_BYTES {
+                too_large = true;
+                buffer.clear();
+            }
+            if !too_large {
+                buffer.extend_from_slice(&available[..take]);
+            }
+            lined = newline.is_some();
+            input.consume(take);
         }
-        let response = match serde_json::from_str::<Value>(&line) {
-            Ok(request) => handle(session, tools, instructions, &request),
-            Err(error) => Some(error_response(Value::Null, -32700, &error.to_string())),
+        if at_eof && buffer.is_empty() && !too_large {
+            break;
+        }
+        let response = if too_large {
+            Some(error_response(Value::Null, -32600, "request too large"))
+        } else {
+            match std::str::from_utf8(&buffer) {
+                Err(_) => Some(error_response(Value::Null, -32700, "the request is not valid UTF-8")),
+                Ok(text) if text.trim().is_empty() => None,
+                Ok(text) => match serde_json::from_str::<Value>(text) {
+                    Ok(request) => handle_message(session, tools, instructions, &request),
+                    Err(error) => Some(error_response(Value::Null, -32700, &error.to_string())),
+                },
+            }
         };
         if let Some(response) = response {
             writeln!(output, "{response}")?;
             output.flush()?;
         }
+        if at_eof {
+            break;
+        }
     }
     Ok(())
+}
+
+fn handle_message<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, message: &Value) -> Option<Value> {
+    match message {
+        Value::Array(items) => {
+            if items.is_empty() {
+                return Some(error_response(Value::Null, -32600, "empty batch"));
+            }
+            let replies: Vec<Value> = items.iter().filter_map(|item| handle(session, tools, instructions, item)).collect();
+            (!replies.is_empty()).then_some(Value::Array(replies))
+        }
+        single => handle(session, tools, instructions, single),
+    }
 }
 
 fn handle<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, request: &Value) -> Option<Value> {
@@ -81,8 +127,16 @@ fn handle<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, re
         }
         "tools/call" => {
             let name = params["name"].as_str().unwrap_or_default();
+            let listed: Vec<&str> = tools.iter().map(|tool| tool.name.as_str()).collect();
+            if name.is_empty() {
+                return Some(error_response(id, -32602, &format!("tools/call needs params.name; the tools of this session are: {}", listed.join(", "))));
+            }
             let Some(tool) = tools.iter().find(|tool| tool.name == name) else {
-                return Some(error_response(id, -32602, &format!("unknown tool: {name}")));
+                return Some(json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": { "content": [{ "type": "text", "text": format!("unknown tool: {name}. The tools of this session are: {}. Call one of those", listed.join(", ")) }], "isError": true },
+                }));
             };
             let arguments = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
             match called(session, tool, arguments) {
@@ -173,8 +227,48 @@ mod tests {
         assert_eq!(replies[2]["result"]["content"][1]["data"], "AQIDBA==");
         assert!(replies[2]["result"].get("structuredContent").is_none());
         assert_eq!(replies[3]["result"]["isError"], true);
-        assert_eq!(replies[4]["error"]["code"], -32602);
+        assert_eq!(replies[3]["result"]["content"][0]["text"], "`by` must be an integer");
+        assert_eq!(replies[4]["result"]["isError"], true);
+        assert_eq!(replies[4]["result"]["content"][0]["text"], "unknown tool: missing. The tools of this session are: add. Call one of those");
         assert_eq!(replies[5]["error"]["code"], -32700);
         assert_eq!(total, 5);
+    }
+
+    #[test]
+    fn a_line_that_is_not_utf8_gets_a_parse_error_and_the_next_line_is_served() {
+        let tools: [Tool<i64>; 0] = [];
+        let mut input: Vec<u8> = vec![0xff, b'\n'];
+        input.extend_from_slice(br#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#);
+        input.push(b'\n');
+        let mut total = 0;
+        let mut output = Vec::new();
+        serve(&mut total, &tools, "", input.as_slice(), &mut output).unwrap();
+        let replies: Vec<Value> = String::from_utf8(output).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(replies.len(), 2);
+        assert_eq!(replies[0]["error"]["code"], -32700);
+        assert_eq!(replies[0]["error"]["message"], "the request is not valid UTF-8");
+        assert_eq!(replies[1], json!({ "jsonrpc": "2.0", "id": 1, "result": {} }));
+    }
+
+    #[test]
+    fn a_batch_is_answered_element_by_element() {
+        let tools: [Tool<i64>; 0] = [];
+        let input = concat!(
+            r#"[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"ping"}]"#,
+            "\n",
+            "[]\n",
+            r#"[{"jsonrpc":"2.0","method":"notifications/initialized"}]"#,
+            "\n",
+        );
+        let mut total = 0;
+        let mut output = Vec::new();
+        serve(&mut total, &tools, "", input.as_bytes(), &mut output).unwrap();
+        let replies: Vec<Value> = String::from_utf8(output).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(replies.len(), 2, "a batch of only notifications gets no reply");
+        assert_eq!(replies[0].as_array().unwrap().len(), 2);
+        assert_eq!(replies[0][0]["id"], 1);
+        assert_eq!(replies[0][1]["id"], 2);
+        assert_eq!(replies[1]["error"]["code"], -32600);
+        assert_eq!(replies[1]["error"]["message"], "empty batch");
     }
 }

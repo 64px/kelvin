@@ -140,3 +140,25 @@ fn kux_a_batch_that_changes_nothing_keeps_the_damage_list() {
     scene.set_emphasis_of_many([(h, Emphasis::Highlight)].into_iter());
     assert!(scene.damage.is_some(), "a batch of the same values dropped the damage list: the next edit redraws the whole canvas");
 }
+
+#[test]
+fn a_stale_handle_moves_nothing_and_does_not_panic() {
+    let mut many = Scene::new([0.0; 3]);
+    let layer = many.add_layer(LayerStyle { color: [1.0; 3], opacity: 1.0, visible: true });
+    let mut handles = Vec::new();
+    for k in 0..3 {
+        handles.push(many.insert(layer, &Shape::Circle { center: V2::new(k * 50_000, 0), radius: 21_000 }));
+    }
+    let stale = handles[2];
+    let mut one = Scene::new([0.0; 3]);
+    let layer = one.add_layer(LayerStyle { color: [1.0; 3], opacity: 1.0, visible: true });
+    let only = one.insert(layer, &Shape::Circle { center: V2::new(0, 0), radius: 21_000 });
+    let before = one.bounds(only);
+    one.translate_all(&[stale], V2::new(10_000, 20_000));
+    one.translate_all(&[only, stale], V2::new(10_000, 20_000));
+    one.translate(stale, V2::new(10_000, 20_000));
+    assert_eq!(one.bounds(only), before);
+    assert_eq!(one.moved(), V2::ZERO);
+    one.settle();
+    assert_eq!(one.bounds(only), before);
+}

@@ -18,6 +18,9 @@ pub enum Editor {
 
 impl Engine {
     fn save_allowed(&self) -> Result<(), SaveError> {
+        if self.poisoned.is_some() {
+            return Err(SaveError { path: self.design.dir.clone(), error: io::Error::other("Kelvin hit an internal error and the design in memory may be damaged. Save a copy under another name, or reload the project") });
+        }
         match self.drafting.is_some() {
             true => Err(SaveError { path: self.design.dir.clone(), error: io::Error::other(draft::BUSY) }),
             false => Ok(()),
@@ -182,6 +185,13 @@ impl Engine {
     }
 
     fn write_modified(&mut self, board_now: bool, editor: Editor, later: &mut LaterWrites) -> Result<Vec<PathBuf>, SaveError> {
+        if self.design.schematic.is_some() {
+            let used = self.design.refdes_tracker.serialize();
+            let written = self.project.as_ref().and_then(|project| project.file.get("schematic.used_designators")).and_then(|value| value.as_str()).unwrap_or_default();
+            if used != written {
+                self.project_modified = true;
+            }
+        }
         self.check_disk(&self.files_to_write(editor))?;
         let held = self.keep_incomplete_sheets(self.writes_every_sheet(editor));
         if self.settings_moved && !self.modified.is_empty() {
@@ -237,7 +247,12 @@ impl Engine {
 
     pub fn mark_text_unsaved(&mut self, kind: TextKind) {
         match kind {
-            TextKind::Project => self.project_modified = true,
+            TextKind::Project => {
+                self.project_modified = true;
+                if self.drafting.is_some() {
+                    self.project_marked_in_draft = true;
+                }
+            }
             TextKind::Local => self.local_settings_moved = true,
         }
     }
@@ -300,6 +315,7 @@ impl Engine {
         {
             if let Some(schematic) = &self.design.schematic {
                 project.file.set("schematic.variants", schematic.variants.descriptions_json());
+                project.file.set("schematic.used_designators", json!(self.design.refdes_tracker.serialize()));
             }
             project.file.apply_defaults(self.design.board.is_some(), self.design.schematic.is_some());
             let text = project.file.write();

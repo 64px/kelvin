@@ -12,13 +12,13 @@ use crate::plugin;
 pub const TESTS_AT_ONCE: usize = 2;
 const SLOW: std::time::Duration = std::time::Duration::from_secs(1);
 
-pub const INSTRUCTIONS: &str = "Kelvin edits KiCad 10 designs: open, then execute (one script per job: read, change, check, return a short answer), then save.\n\
-In execute every kelvin.* call is synchronous and returns plain data (no await, .then or .catch). find kinds: part (a footprint), symbol, pad, net, track, via, zone. Names: R1, U3.14, +3V3, F.Cu. find, summary and drc take mm; apply and query whole nm or mm(1.27). Names in one apply are read before it runs: place in one apply, route in the next.\n\
-One call does each of these jobs (search \"name\" shows the arguments); do not write your own algorithm for them:\n\
-- place: board.place_footprint {footprint, near:\"U7.3\" (free spot) or at, reference, value, nets:{\"1\":\"SIG\"}, side:\"back\"}; route: board.route {from:\"R4.1\", to:\"U7.3\", net}; pair: board.route_diff_pair {from:\"J1:2\", to:\"U1:30\", gap}; then zone.fill\n\
-- stitching vias: board.stitch_vias {net, spacing, offset}; swap a footprint: board.exchange_footprints {mode:\"change\", match:\"reference\", pattern, footprint}\n\
-- schematic: schematic.annotate, wire.add, field.set; board from schematic: board.update_from_schematic; copy a channel: board.repeat_layout\n\
-- board-house package (Gerbers, drill, BOM, placement): kelvin.export.fab({house, folder}); check a change: kelvin.drc.local({parts:[\"Q2\"]})";
+pub const INSTRUCTIONS: &str = "Kelvin edits KiCad 10 designs: open, execute (one script per job: read, change, check, return a short answer), save.\n\
+In execute, kelvin.* calls are synchronous (no await). find kinds: part, symbol, pad, net, track, via, zone, shape. Names: R1, U3.14, +3V3, F.Cu. find, summary and drc take mm; apply and query nm or mm(1.27). Names in one apply are read before it runs: place in one, route in the next.\n\
+One call does each of these (search \"name\" shows the arguments); write no algorithm of your own:\n\
+- board.place_footprint {footprint, near:\"U7.3\" or at, reference, value, nets:{\"1\":\"SIG\"}, side}; board.route {from:\"R4.1\", to:\"U7.3\", net}; board.route_diff_pair {from:\"J1:2\", to:\"U1:30\", gap}; then zone.fill\n\
+- board.stitch_vias {net, spacing, offset}; board.exchange_footprints {mode:\"change\", match:\"reference\", pattern, footprint}\n\
+- schematic.annotate, wire.add, field.set; board.update_from_schematic; copy a channel: board.repeat_layout\n\
+- board-house package: kelvin.export.fab({house, folder}); check a change: kelvin.drc.local({parts:[\"Q2\"]})";
 
 pub const EXECUTE: &str = "Runs JavaScript on the open design and returns what the script returns. \
 Do a whole task in one script: read, apply, check (.drc.local), return a short answer. kelvin.* calls are synchronous. \
@@ -56,7 +56,6 @@ pub fn plugin_schema() -> Value {
             "name": { "type": "string" },
             "description": { "type": "string" },
             "runtime": { "enum": ["js", "python"] },
-            "scope": { "enum": ["project"] },
         },
         "required": ["action"],
     })

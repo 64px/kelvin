@@ -10,7 +10,7 @@ calculator/panels/regulators.rs	2
 calculator/regulator_dialogs.rs	3
 calculator/widgets.rs	4
 database_settings/view.rs	3
-drawing_sheet_editor/panel.rs	6
+drawing_sheet_editor/panel.rs	5
 drawing_sheet_editor/strip.rs	3
 drawing_sheet_editor/tree.rs	2
 fields_table/export_view.rs	2
@@ -39,7 +39,7 @@ preferences/view.rs	43
 project_manager/jobset.rs	17
 project_manager/new.rs	3
 project_manager/template_list.rs	2
-project_manager/view.rs	6
+project_manager/view.rs	5
 project_manager/welcome.rs	5
 remote_symbols/view.rs	2
 report_dialog/mod.rs	3
@@ -55,7 +55,7 @@ setup/rule_editor/view.rs	4
 setup/rules.rs	1
 setup/severities.rs	1
 setup/stackup.rs	3
-shell/agent.rs	6
+shell/agent.rs	4
 shell/agentbar/view.rs	14
 shell/autoplace.rs	2
 shell/background_jobs.rs	2
@@ -75,7 +75,6 @@ shell/layers_panel.rs	4
 shell/layers_panel/nets.rs	3
 shell/layers_panel/objects.rs	1
 shell/layers_panel/presets.rs	1
-shell/mod.rs	1
 shell/net_inspector.rs	4
 shell/net_navigator.rs	3
 shell/netlist.rs	1
@@ -110,7 +109,7 @@ symbol_viewer/view.rs	5
 syntax_help/view.rs	4
 update_notice.rs	2
 vcs/compare/view.rs	16
-vcs/panel.rs	8
+vcs/panel.rs	7
 viewer3d/appearance.rs	4
 viewer3d/export_dialog.rs	1
 viewer3d/models_panel.rs	1

@@ -34,7 +34,7 @@ pub(crate) fn datasheet(engine: &Engine, reach: &Reach, args: DatasheetArgs) -> 
         Some(path) => outputs::project_dir(engine, OP)?.join(path),
         None => outputs::inside(engine, OP, &args.file)?,
     };
-    let bytes = std::fs::read(&path).map_err(|error| Failure::new("cannot read the datasheet", OP, format!("{}: {error}", path.display()), ""))?;
+    let bytes = std::fs::read(&path).map_err(|error| Failure::new("cannot read the datasheet", OP, format!("{}: {error}", path.display()), "give the path of a datasheet inside the project folder, such as \"datasheet.pdf\""))?;
     let stem = outputs::stem(&path).to_ascii_uppercase();
     let mpn = if args.mpn.trim().is_empty() { stem.as_str() } else { args.mpn.trim() };
     let reading = read(&bytes, &Hint { package: &args.package, mpn }).map_err(|error| Failure::new("cannot read a part from the datasheet", OP, error.to_string(), "choose another package column, or write the part spec by hand and apply part.create"))?;
@@ -58,7 +58,7 @@ pub(crate) struct CreateArgs {
 }
 
 fn refused(op: &str, error: PartError) -> Failure {
-    Failure::new("the part was not added", op, error.to_string(), "")
+    Failure::new("the part was not added", op, error.to_string(), "fix what the part named in the cause, then call again")
 }
 
 fn library(engine: &Engine, op: &str) -> Result<PartLibrary, Failure> {

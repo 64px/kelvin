@@ -48,7 +48,7 @@ pub(crate) fn model(engine: &Engine, reach: &Reach, written: &mut Outputs, args:
     let input = Input { board: engine.design().pcb(), project: engine.project.as_ref(), file: &board, name: &name };
     let options = Options { components: args.components, ..Options::default() };
     let mut reporter = Reporter::default();
-    let failed = |error: export::ExportError| Failure::new("the 3D export failed", OP, error.to_string(), "");
+    let failed = |error: export::ExportError| Failure::new("the 3D export failed", OP, error.to_string(), "fix what the export named, then run it again");
     let (bytes, facts) = match args.format {
         Format::Glb => {
             let (bytes, summary) = export::glb(&input, &options, &mut reporter).map_err(failed)?;

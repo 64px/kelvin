@@ -27,33 +27,48 @@ pub struct PendingCommit {
 
 #[derive(Default)]
 pub struct Commits {
-    commits: BTreeMap<String, (Kiid, PendingCommit)>,
-    active_clients: BTreeSet<String>,
+    commits: BTreeMap<(u64, String), (Kiid, PendingCommit)>,
+    active_clients: BTreeSet<(u64, String)>,
+}
+
+fn commit_key(connection: u64, client: &str) -> (u64, String) {
+    (connection, client.to_string())
 }
 
 impl Commits {
-    pub fn is_active(&self, client: &str) -> bool {
-        self.active_clients.contains(client)
+    pub fn is_active(&self, connection: u64, client: &str) -> bool {
+        self.active_clients.contains(&commit_key(connection, client))
     }
 
     pub fn staged_calls(&self) -> usize {
         self.commits.values().map(|(_, pending)| pending.calls.len()).sum()
     }
 
-    pub fn current(&mut self, client: &str) -> &mut PendingCommit {
-        &mut self.commits.entry(client.to_string()).or_insert_with(|| (Kiid::random(), PendingCommit::default())).1
+    pub fn current(&mut self, connection: u64, client: &str) -> &mut PendingCommit {
+        &mut self.commits.entry(commit_key(connection, client)).or_insert_with(|| (Kiid::random(), PendingCommit::default())).1
     }
 
-    pub fn push(&mut self, engine: &mut Engine, client: &str, message: &str) -> Result<(), ApiResponseStatus> {
-        self.active_clients.remove(client);
-        let Some((_, pending)) = self.commits.remove(client) else {
+    pub fn drop_connection(&mut self, connection: u64) {
+        self.commits.retain(|key, _| key.0 != connection);
+        self.active_clients.retain(|key| key.0 != connection);
+    }
+
+    pub fn push(&mut self, engine: &mut Engine, connection: u64, client: &str, message: &str) -> Result<(), ApiResponseStatus> {
+        let key = commit_key(connection, client);
+        self.active_clients.remove(&key);
+        let Some((_, pending)) = self.commits.remove(&key) else {
             return Ok(());
         };
         let mut calls = pending.calls;
         let nets = pending.nets.unwrap_or_else(|| board_nets(engine));
         let mut typed = pending.typed;
+        if !pending.footprints.is_empty() && engine.design().board.is_none() {
+            return Err(bad_request("the board is not open"));
+        }
         for mut footprint in pending.footprints.into_values() {
-            let board = &engine.design().board.as_ref().expect("a staged footprint belongs to a board").1;
+            let Some((_, board)) = engine.design().board.as_ref() else {
+                return Err(bad_request("the board is not open"));
+            };
             fill_footprint_render_caches(board, &mut footprint);
             calls.push(Call { command: REPLACE_TYPED.to_string(), args: serde_json::json!({ "index": typed.len() }) });
             typed.push(BoardItem::Footprint(footprint));
@@ -66,31 +81,33 @@ impl Commits {
         engine.apply_typed(transaction, Typed { nets: Some(nets), items: typed }).map(|_| ()).map_err(|error| bad_request(error.to_string()))
     }
 
-    pub fn begin(&mut self, client: &str) -> Result<cmd::BeginCommitResponse, ApiResponseStatus> {
-        if self.commits.contains_key(client) {
+    pub fn begin(&mut self, connection: u64, client: &str) -> Result<cmd::BeginCommitResponse, ApiResponseStatus> {
+        let key = commit_key(connection, client);
+        if self.commits.contains_key(&key) {
             return Err(bad_request(format!("the client {client} already has a commit in progress")));
         }
         let id = Kiid::random();
-        self.commits.insert(client.to_string(), (id, PendingCommit::default()));
-        self.active_clients.insert(client.to_string());
+        self.commits.insert(key.clone(), (id, PendingCommit::default()));
+        self.active_clients.insert(key);
         Ok(cmd::BeginCommitResponse { id: Some(ct::Kiid { value: id.to_string() }) })
     }
 
-    pub fn end(&mut self, engine: &mut Engine, client: &str, request: &cmd::EndCommit) -> Result<cmd::EndCommitResponse, ApiResponseStatus> {
-        let Some((id, _)) = self.commits.get(client) else {
+    pub fn end(&mut self, engine: &mut Engine, connection: u64, client: &str, request: &cmd::EndCommit) -> Result<cmd::EndCommitResponse, ApiResponseStatus> {
+        let key = commit_key(connection, client);
+        let Some((id, _)) = self.commits.get(&key) else {
             return Err(bad_request(format!("the client {client} does not has a commit in progress")));
         };
         match request.action() {
             cmd::CommitAction::CmaDrop => {
-                self.commits.remove(client);
-                self.active_clients.remove(client);
+                self.commits.remove(&key);
+                self.active_clients.remove(&key);
             }
             cmd::CommitAction::CmaCommit => {
                 let requested = request.id.as_ref().map_or("", |id| id.value.as_str());
                 if requested != id.to_string() {
                     return Err(bad_request(format!("the id {requested} does not match the commit in progress")));
                 }
-                self.push(engine, client, &request.message)?;
+                self.push(engine, connection, client, &request.message)?;
             }
             _ => {}
         }

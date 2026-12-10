@@ -80,7 +80,7 @@ pub fn test(runner: &mut Runner, plugin: &Plugin, board: &Path, params: &Map<Str
 }
 
 fn open(board: &Path) -> Result<Engine, Failure> {
-    Engine::open(board).map_err(|error| Failure::new("cannot open the design", board.display().to_string(), error.to_string(), ""))
+    Engine::open(board).map_err(|error| Failure::new("cannot open the design", board.display().to_string(), error.to_string(), "give the path of a .kicad_pcb, .kicad_sch or .kicad_pro file that exists"))
 }
 
 pub fn find(argument: &str, project: Option<&Path>) -> Result<Plugin, Failure> {

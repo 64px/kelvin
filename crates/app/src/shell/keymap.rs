@@ -1,9 +1,9 @@
 mod chord;
 mod dispatch;
+mod platform;
 pub mod editor;
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::{collections::HashMap, path::{Path, PathBuf}};
 
 use kelvin_engine::action::hotkey_store::HotkeyStore;
 use kelvin_engine::action::hotkeys_basic::*;
@@ -13,8 +13,8 @@ use kelvin_engine::project::user_settings_dir;
 use rune::{KeyPlatform, Keybind};
 use serde_json::{Value, json};
 pub use chord::kicad_chord;
-use super::State;
-use super::tools::edit_keys::Edit;
+use super::{State, tools::edit_keys::Edit};
+pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name};
 use crate::dialogs::session_only;
 use crate::update_notice::{remember_in, section};
 
@@ -32,6 +32,7 @@ pub enum Action {
     RunErc,
     CancelCheck,
     CancelAutoplace,
+    StopPlugin,
     PrevMarker,
     NextMarker,
     ExcludeMarker,
@@ -776,6 +777,7 @@ const ROWS: &[Row] = &[
     Row(Action::RunErc, "eeschema.InspectionTool.runERC", "", "Inspect", Scope::Everywhere, ""),
     Row(Action::CancelCheck, "kelvin.Checks.cancel", "Cancel the running check or zone fill", "Inspect", Scope::Everywhere, ""),
     Row(Action::CancelAutoplace, "kelvin.Autoplace.cancel", "Cancel the running autoplacer", "Place", Scope::Everywhere, ""),
+    Row(Action::StopPlugin, "plugin.stop", "Stop Plugin", "Tools", Scope::Everywhere, ""),
     Row(Action::PrevMarker, "common.Checker.prevMarker", "", "Inspect", Scope::Everywhere, "shift+f8"),
     Row(Action::NextMarker, "common.Checker.nextMarker", "", "Inspect", Scope::Everywhere, "f8"),
     Row(Action::ExcludeMarker, "common.Checker.excludeMarker", "", "Inspect", Scope::Everywhere, ""),
@@ -1531,12 +1533,6 @@ pub fn pcb_action_named(id: &str) -> Option<Action> {
     ROWS.iter().find(|row| of_board && row.1 == id).map(|row| row.0)
 }
 
-pub fn kicad_caps(name: &str) -> Vec<String> {
-    let platform = KeyPlatform::current();
-    let Some(chord) = find_action(name).and_then(|a| kicad_chord(a.get_default_hot_key())) else { return Vec::new() };
-    Keybind::new(&chord).chords_on(platform).first().map(|c| c.keycaps_on(platform)).unwrap_or_default()
-}
-
 pub struct Keymap {
     pub preset: Preset,
     pub binds: Vec<Binding>,
@@ -1587,6 +1583,7 @@ impl Keymap {
                     let spec = if chords.is_empty() { "none".to_owned() } else { chords.join(", ") };
                     keys = Keybind::new(&spec);
                 }
+                let keys = platform::mac_keys(action, keys);
                 Binding { action, id, command: command_of(id), name, group, scope, keys }
             })
             .collect();

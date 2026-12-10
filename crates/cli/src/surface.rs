@@ -10,11 +10,11 @@ use crate::session::{Remote, Session, agent_create, agent_open, agent_tools, for
 
 type Inner<S> = fn(&mut S, &str, Value) -> Result<ToolOutput, String>;
 
-const OPEN: &str = "Opens a .kicad_pro, .kicad_sch or .kicad_pcb and returns its digest: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. Needed only for this digest: `do` opens a design itself when given path. Reopening keeps undo. `focus` adds one part, pad, net or symbol; `check` adds the violations (DRC, or ERC with `erc`). Lengths are mm.";
+const OPEN: &str = "Opens a .kicad_pro, .kicad_sch or .kicad_pcb and returns its digest: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. Needed only for this digest: `do` opens a given path itself. Reopening keeps undo. `focus` adds one part, pad, net or symbol; `check` adds the violations (DRC, or ERC with `erc`). Lengths are mm.";
 
 const DO_HEAD: &str = "Changes the design in one call; give one of code, plan, plugin or undo";
 const DO_PATH: &str = ", and path on the first call instead of a separate open (create: true makes a new empty project there)";
-const DO_TAIL: &str = ". `code` is a JavaScript body that runs with the kelvin.* API (synchronous; `search` finds calls; return a short answer). `plan` is engine commands in order, each one seeing the names the earlier ones made. After a change it runs DRC and ERC (verify narrows the report, none skips) and returns what is worse or better than the saved files, with new violations as #handles that any name argument takes. `save: true` writes only when the files would gain no error, keep their design rules and no pad leaves its schematic net; verify none writes unchecked. `preview: true` changes nothing (try geometry so, not apply and undo). A plugin: plugin {action: \"scaffold\", id} returns the text of its two files; overwrite them (the same kelvin.* API), then {action: \"test\" or \"run\", id, params}, with save: true on the run. Files, in code: kelvin.export.layers({layers:[\"F.Cu\",\"Edge.Cuts\"], file, width, picture:true}) writes a PNG of board layers and shows it in the reply (no Read needed; file optional, inside the project); kelvin.export.fab({house, folder}) is a board-house package in that house's formats. 3D render, from the shell: kelvin pcb render --side top -o 3d.png X.kicad_pcb (or bottom; kelvin.export.render3d only for a studio or Blender look).";
+const DO_TAIL: &str = ". `code` is a JavaScript body that runs with the kelvin.* API (synchronous; `search` finds calls; return a short answer). `plan` is engine commands in order; each sees the earlier names. After a change it runs DRC and ERC (verify narrows the report, none skips) and returns what is worse or better than the saved files, with new violations as #handles that any name argument takes. `save: true` writes only when the files would gain no error, keep their design rules and no pad leaves its schematic net; verify none writes unchecked. `preview: true` changes nothing (try geometry so, not apply and undo). A plugin: {action: \"scaffold\", id} returns its two files; overwrite them, then {action: \"test\" or \"run\", id, params}, with save: true on the run. Files, in code: kelvin.export.layers({layers:[\"F.Cu\",\"Edge.Cuts\"], file, width, picture:true}) writes a PNG of board layers and shows it in the reply (file optional); kelvin.export.fab({house, folder}) is a board-house package in that house's formats. 3D render, from the shell: kelvin pcb render --side top|bottom -o 3d.png X.kicad_pcb (kelvin.export.render3d only for a studio or Blender look).";
 
 fn object(properties: Value, required: &[&str]) -> Value {
     let mut schema = json!({ "type": "object", "properties": properties });
@@ -42,17 +42,18 @@ fn do_schema(takes_path: bool) -> Value {
         json!({
             "code": { "type": "string", "description": "The body of a function; `return` the answer." },
             "plan": { "type": "array", "items": object(json!({ "command": { "type": "string" }, "args": { "type": "object" } }), &["command"]), "description": "Engine commands, in order." },
-            "plugin": { "type": "object", "description": "Arguments of the plugin tool: action list, scaffold, test, run, reload; id, params." },
+            "plugin": { "type": "object", "description": "action: list, scaffold, test, run, reload; id, params." },
             "undo": { "enum": ["undo", "redo"] },
             "preview": { "type": "boolean" },
-            "verify": { "enum": ["drc", "erc", "both", "none"], "description": "drc, erc, both, or none: none skips the checks and every gate; it writes whatever the script made." },
+            "verify": { "enum": ["drc", "erc", "both", "none"], "description": "none skips the checks and every gate; it writes whatever the script made." },
             "save": { "type": "boolean" },
-            "accept": { "type": "array", "items": { "enum": ["rules", "capped", "no_check"] }, "description": "Save despite these, as a refused save names them." },
+            "accept": { "type": "array", "items": { "enum": ["rules", "capped", "no_check"] }, "description": "Held reasons a refused save names." },
+            "key": { "type": "string" },
         }),
         &[],
     );
     if takes_path {
-        schema["properties"]["path"] = json!({ "type": "string", "description": "Opens this design first: a project folder, .kicad_pro, .kicad_pcb or .kicad_sch." });
+        schema["properties"]["path"] = json!({ "type": "string", "description": "Opened first: a project folder, .kicad_pro, .kicad_pcb or .kicad_sch." });
         schema["properties"]["create"] = json!({ "type": "boolean", "description": "Make a new empty project at path." });
     }
     schema
@@ -187,13 +188,19 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
         }
         agent_open(session, "open", json!({ "path": path }))?;
     }
-    let mut reply = do_tool::run(session, |session, tool, args| local_call(session, tool, args).map(answer_of), args).map(output_of).map_err(|error| format!("{created}{error}"))?;
+    let mut keys = std::mem::take(&mut session.keys);
+    let outcome = do_tool::run(session, &mut keys, |session, tool, args| local_call(session, tool, args).map(answer_of), args).map(output_of).map_err(|error| format!("{created}{error}"));
+    session.keys = keys;
+    let mut reply = outcome?;
     reply.text.insert_str(0, &created);
     Ok(reply)
 }
 
 fn do_remote(remote: &mut Remote, _: &str, args: Value) -> Result<ToolOutput, String> {
-    do_tool::run(remote, |remote, tool, args| forward_do(remote, tool, args).map(answer_of), args).map(output_of)
+    let mut keys = std::mem::take(&mut remote.keys);
+    let outcome = do_tool::run(remote, &mut keys, |remote, tool, args| forward_do(remote, tool, args).map(answer_of), args).map(output_of);
+    remote.keys = keys;
+    outcome
 }
 
 #[cfg(test)]

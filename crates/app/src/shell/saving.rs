@@ -102,7 +102,11 @@ impl State {
             return false;
         }
         let Some(engine) = self.engine.as_mut() else { return false };
-        let saved = engine.save_board_later(editor).map_err(|error| error.to_string());
+        let mut outside: Option<Vec<PathBuf>> = None;
+        let saved = engine.save_board_later(editor).map_err(|error| {
+            outside = error.changed_on_disk().map(|files| files.to_vec());
+            error.to_string()
+        });
         let kept = engine.kept_sheets().to_vec();
         let local = layers_panel::local_settings(engine, &self.appearance, &self.doc.layers, i32::from(self.doc.active_layer.0));
         let saved = saved.and_then(|(files, board)| match local {
@@ -177,8 +181,14 @@ impl State {
                 self.engine.as_ref().is_some_and(|engine| !engine.modified().contains(&DocId::Board))
             }
             Err(error) => {
-                self.toast_save_failed(&error.to_string());
-                false
+                if let Some(files) = outside.take() {
+                    super::workspace::shared::external(self, &files);
+                    super::workspace::shared::ask(self);
+                    false
+                } else {
+                    self.toast_save_failed(&error.to_string());
+                    false
+                }
             }
         }
     }
@@ -228,6 +238,10 @@ impl State {
                     engine.mark_text_unsaved(*kind);
                 }
             }
+        } else if let Some(away) = self.away.as_mut() {
+            let documents = documents.iter().filter(|(_, file)| !written.contains(file)).map(|(doc, _)| (Some(*doc), None));
+            let texts = texts.iter().filter(|(_, file)| !written.contains(file)).map(|(kind, _)| (None, Some(*kind)));
+            away.marks.extend(documents.chain(texts));
         }
         if written.is_empty() {
             self.mark_the_window_unsaved_or_saved();
@@ -236,6 +250,19 @@ impl State {
         }
         eprintln!("kelvin: save failed: {error}");
         super::confirm::display_save_error(self, &failure_message(&error, written));
+    }
+
+    pub(super) fn apply_pending_unsaved(&mut self, marks: Vec<(Option<DocId>, Option<TextKind>)>) {
+        for (doc, kind) in marks {
+            if let Some(engine) = self.engine.as_mut() {
+                if let Some(doc) = doc {
+                    engine.mark_unsaved(doc);
+                }
+                if let Some(kind) = kind {
+                    engine.mark_text_unsaved(kind);
+                }
+            }
+        }
     }
 
     pub(super) fn take_saved(&mut self) -> bool {
@@ -306,6 +333,7 @@ impl State {
         let docs: Vec<DocId> = engine.modified().iter().copied().filter(|doc| Some(*doc) != copy).filter(|doc| if symbols { matches!(doc, DocId::SymbolLib(_)) } else { matches!(doc, DocId::Footprint(_)) }).collect();
         let mut written = Vec::new();
         let mut failure = None;
+        let mut outside: Option<Vec<PathBuf>> = None;
         for doc in docs {
             if !symbols && engine.design().library_footprint(doc).board_origin.is_some() {
                 continue;
@@ -313,12 +341,22 @@ impl State {
             match if symbols { engine.save_library(doc) } else { engine.save_footprint(doc) } {
                 Ok(files) => written.extend(files),
                 Err(error) => {
+                    outside = error.changed_on_disk().map(|files| files.to_vec());
                     failure = Some(error.to_string());
                     break;
                 }
             }
         }
         if let Some(error) = failure {
+            if let Some(files) = outside.take() {
+                if !written.is_empty() {
+                    self.autosave_saved(&written);
+                    self.refresh(BoardChange::None);
+                }
+                super::workspace::shared::external(self, &files);
+                super::workspace::shared::ask(self);
+                return;
+            }
             let message = failure_message(&error, &written);
             if !written.is_empty() {
                 self.autosave_saved(&written);
@@ -445,6 +483,47 @@ mod tests {
 
 
     #[test]
+    fn closing_a_project_writes_the_layer_view() {
+        let directory = copied("view-close");
+        let local_file = directory.join("pic_programmer.kicad_prl");
+        let _ = std::fs::remove_file(&local_file);
+        let mut s = State::blank();
+        s.open_for_test(&directory.join("pic_programmer.kicad_pro"));
+        let mut hidden = Vec::new();
+        for row in &mut s.doc.layers {
+            if row.id == crate::shell::model::LayerId::F_SILKS || i32::from(row.id.0) == kelvin_engine::pcb::layer::F_CRTYD.0 {
+                row.visible = false;
+                hidden.push(row.id.0);
+            }
+        }
+        assert_eq!(hidden.len(), 2, "both layers are in the layer rows");
+        s.doc.active_layer = crate::shell::model::LayerId::B_CU;
+        s.before_leaving_the_project(|_| {});
+        assert!(local_file.is_file(), "closing writes the local settings even though the board was not saved again");
+        let mut again = State::blank();
+        again.open_for_test(&directory.join("pic_programmer.kicad_pro"));
+        let board = again.engine.as_ref().unwrap().project.as_ref().unwrap().local_settings.as_ref().unwrap().board();
+        let bits = kelvin_engine::pcb::layer::parse_hex_bits(&board.visible_layers, kelvin_engine::settings::layer_ids::PCB_LAYER_ID_COUNT as u32).unwrap();
+        for layer in hidden {
+            assert_eq!(bits & (1u128 << layer), 0, "layer {layer} stays hidden");
+        }
+        assert_eq!(board.active_layer, i64::from(crate::shell::model::LayerId::B_CU.0), "the active layer is the one left behind");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn an_untouched_project_gets_no_local_settings_file() {
+        let directory = copied("view-untouched");
+        let local_file = directory.join("pic_programmer.kicad_prl");
+        let _ = std::fs::remove_file(&local_file);
+        let mut s = State::blank();
+        s.open_for_test(&directory.join("pic_programmer.kicad_pro"));
+        s.before_leaving_the_project(|_| {});
+        assert!(!local_file.exists(), "a project that was only looked at gains no local settings file");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
     fn the_message_of_a_failed_save_names_the_file_that_failed_and_the_files_before_it() {
         let message = failure_message("D:/project/b.kicad_sch: Access is denied. (os error 5)", &[PathBuf::from("D:/project/a.kicad_sch"), PathBuf::from("D:/project/c.kicad_prl")]);
         assert!(message.starts_with("b.kicad_sch was not saved"), "{message}");
@@ -523,6 +602,27 @@ mod tests {
         s.send_away(crate::shell::engine_away::Preview::None, None, |_| crate::shell::engine_away::Returned::Scrubbed(None));
         s.finish_saving();
         assert!(std::fs::read_to_string(directory.join(SCHEMATIC)).unwrap().contains("kept while away"), "the second save ran");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_failed_save_while_the_engine_is_away_keeps_its_marks_until_the_engine_returns() {
+        let directory = copied("away-fails");
+        let mut s = State::blank();
+        s.open_for_test(&directory.join("pic_programmer.kicad_pro"));
+        s.send_away(crate::shell::engine_away::Preview::None, None, |_| crate::shell::engine_away::Returned::Scrubbed(None));
+        assert!(s.engine.is_none());
+        s.save_failed(
+            &[(DocId::Board, directory.join("pic_programmer.kicad_pcb"))],
+            &[(TextKind::Project, directory.join("pic_programmer.kicad_pro"))],
+            &[],
+            "the save failed".into(),
+        );
+        assert_eq!(s.away.as_ref().unwrap().marks.len(), 2);
+        assert!(s.take_engine_back());
+        let engine = s.engine.as_ref().unwrap();
+        assert!(engine.modified().contains(&DocId::Board));
+        assert!(engine.project_modified());
         let _ = std::fs::remove_dir_all(&directory);
     }
 }

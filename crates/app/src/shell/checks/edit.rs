@@ -68,7 +68,7 @@ pub struct Subject {
 
 impl super::Checks {
     pub fn subject(&self, id: u32) -> Option<Subject> {
-        let index = id.checked_sub(1)? as usize;
+        let index = self.index_of(self.shown, id)?;
         match self.shown {
             Checker::Electrical => {
                 let m = self.erc.as_ref()?.markers.markers.get(index)?;
@@ -105,10 +105,15 @@ impl super::Checks {
     }
 
     fn rule_ids(&self, rule: &str) -> Vec<u32> {
-        let named = |i: usize, name: Option<&String>| (name.is_some_and(|n| n == rule)).then_some(i as u32 + 1);
         match self.shown {
             Checker::Electrical => Vec::new(),
-            Checker::Design => self.drc.iter().flat_map(|f| f.markers.markers.iter().enumerate()).filter_map(|(i, m)| named(i, m.rule.as_ref())).collect(),
+            Checker::Design => self
+                .drc
+                .iter()
+                .flat_map(|f| f.markers.markers.iter().enumerate())
+                .filter(|(_, m)| m.rule.as_ref().is_some_and(|name| name == rule))
+                .filter_map(|(i, _)| self.id_at(Checker::Design, i))
+                .collect(),
         }
     }
 
@@ -340,7 +345,7 @@ fn open_setup(s: &mut State, page: &str) {
 }
 
 fn delete_marker(s: &mut State, id: u32) {
-    let index = id as usize - 1;
+    let Some(index) = s.checks.index_of(s.checks.shown, id) else { return };
     match s.checks.shown {
         Checker::Electrical => {
             if let Some(raw) = s.checks.erc.as_ref().and_then(|f| f.markers.markers.get(index)).map(|m| m.raw) {

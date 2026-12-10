@@ -30,8 +30,6 @@ pub(crate) mod chrome;
 pub(crate) mod gerbview;
 mod api_actions;
 mod api_host;
-#[cfg(test)]
-pub(crate) use api_host::ONE_API_SERVER_AT_A_TIME;
 mod groups;
 mod auto_repeat;
 mod console;
@@ -64,6 +62,7 @@ mod history;
 mod hud;
 pub(crate) mod frame;
 pub(crate) mod titlebar;
+pub(crate) mod native_menu;
 mod project_menu;
 pub(crate) mod icons;
 pub(crate) mod inspector;
@@ -360,8 +359,7 @@ pub(crate) mod viewer3d;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::OnceLock;
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::{OnceLock, mpsc::{Receiver, TryRecvError}};
 use std::time::Instant;
 
 use kelvin_app::canvas::{Canvas, FIT_MARGIN};
@@ -378,15 +376,13 @@ use kelvin_engine::settings::pl_editor_settings::{PlEditorSettings, new_pl_edito
 use kelvin_engine::settings::gerbview_settings::new_gerbview_settings;
 use kelvin_engine::settings::pcbnew_settings::{PcbnewSettings, new_pcbnew_settings};
 use kelvin_engine::settings::symbol_editor_settings::{SymbolEditorSettings, new_symbol_editor_settings};
-use kelvin_render::Scene;
-use kelvin_render::pcb::{ViewOptions, Visibility};
-use rune::{Color, Cursor, Cx, El, HelpLook, Icon, KeyEvent, LiveText, Shadow, TextEdit, Tx, Waker, col, color, el, icon, row, text};
+use kelvin_render::{Scene, pcb::{ViewOptions, Visibility}};
+use rune::{Color, Cursor, Cx, El, Icon, KeyEvent, LiveText, TextEdit, Tx, Waker, col, color, el, icon, row, text};
 use serde_json::json;
 
 pub use model::LayerId;
 pub use stage::canvases;
-pub use viewer3d::Viewer3dGpu;
-pub use viewer3d::preview::slot as footprint_3d_slot;
+pub use viewer3d::{Viewer3dGpu, preview::slot as footprint_3d_slot};
 
 use classified::{Class, classified};
 use keymap::{Action, Keymap, Preset};
@@ -396,8 +392,7 @@ use pcb::{Connected, Pcb, Rebuild, spawn_connectivity, spawn_rebuild, visible_la
 use sheets::Sheets;
 use toasts::Toast;
 
-use crate::theme::schematic::sheet_colors;
-use crate::theme::{LayerPalette, Theme, motion, radius, space, text as ty};
+use crate::theme::{LayerPalette, Theme, motion, radius, schematic::sheet_colors, space, text as ty};
 
 pub const BOARD: usize = 0;
 pub const SHEET: usize = 1;
@@ -571,8 +566,10 @@ pub struct State {
     Tab parts_job: Option<chooser_online::PartsJob>,
     Handed pub waker: Option<Waker>,
     Handed pub(crate) leaving: leaving::Leaving,
+    Window pub(crate) native_menu: native_menu::Refresh,
     Window pub(crate) updates: crate::update_notice::Updates,
     Window pub navlib: crate::navlib::Navlib,
+    Window window_memory: frame::WindowMemory,
     Window adapter: u64,
     Window presses_seen: u64,
     Window pub background_jobs: kelvin_engine::background_jobs::BackgroundJobsMonitor,
@@ -604,6 +601,7 @@ pub struct State {
     Tab pub design_blocks: Option<Box<design_blocks::Panel>>,
     Tab pub sheet_pin: Option<sheet_pin::Prompt>,
     Tab pub confirm: confirm::Confirm,
+    Tab panic_reported: bool,
     Tab pub focus_items: Vec<Kiid>,
     Tab pub sheet_sync: Option<sheet_sync::Dialog>,
     Tab pub ds: Option<Box<drawing_sheet_editor::Editor>>,
@@ -663,7 +661,6 @@ pub struct State {
     Tab pub console: Option<Box<console::Console>>,
     Tab pub auto_repeat: Box<auto_repeat::AutoRepeat>,
     Tab pub local_origins: [V2; 5],
-    Tab pub revert_armed: bool,
     Tab pub imperial_unit: Units,
     Tab pub idle_units: [(Units, Units); 6],
     Window pub workspace: Box<workspace::Workspace>,
@@ -729,6 +726,7 @@ pub fn init() -> State {
         }
     }
     let paths: Vec<PathBuf> = extra.iter().map(PathBuf::from).collect();
+    s.support.helper_launch = new_drawing_sheet || s.calculator.is_some() || gerbview::is_gerber_set(&paths);
     if gerbview::is_gerber_set(&paths) {
         s.queue_gerbers(paths);
         return s;
@@ -879,6 +877,7 @@ impl State {
             presses_seen: 0,
             updates: Default::default(),
             navlib: crate::navlib::Navlib::default(),
+            window_memory: Default::default(),
             pending: None,
             clipboard: None,
             pointer_warp: None,
@@ -908,6 +907,7 @@ impl State {
             design_blocks: None,
             sheet_pin: None,
             confirm: confirm::Confirm::default(),
+            panic_reported: false,
             focus_items: Vec::new(),
             sheet_sync: None,
             ds: None,
@@ -963,12 +963,12 @@ impl State {
             vcs: Box::default(),
             autosave: Default::default(),
             leaving: Default::default(),
+            native_menu: Default::default(),
             find_bar: None,
             agent_bar: agentbar::Bar::default(),
             console: None,
             auto_repeat: Default::default(),
             local_origins: [V2::ZERO; 5],
-            revert_armed: false,
             imperial_unit: Units::Inch,
             idle_units: [(Units::Mm, Units::Inch); 6],
             workspace: Box::default(),
@@ -979,7 +979,7 @@ impl State {
 
 pub fn setup(s: &mut State, waker: Waker) {
     crate::intro::wake(s, waker.clone());
-    if !rune::is_headless() || std::env::var_os(attach::PORT_VAR).is_some() {
+    if !s.support.helper_launch && (!rune::is_headless() || std::env::var_os(attach::PORT_VAR).is_some()) {
         match attach::listen(attach::port(), kelvin_engine::project::user_settings_dir().as_deref(), waker.clone()) {
             Ok(listening) => s.agents.listening(listening),
             Err(error) if !cfg!(test) => eprintln!("kelvin: agents cannot attach on port {}: {error}", attach::port()),
@@ -990,10 +990,7 @@ pub fn setup(s: &mut State, waker: Waker) {
         s.open_project(path, waker.clone());
     }
     s.background_jobs.set_notify(Some(waker.clone()));
-    if s.start_wizard.is_none() {
-        crate::update_notice::start(&mut s.updates, waker.clone());
-    }
-    s.count_start_for_support();
+    s.start_launch_services(waker.clone());
     s.waker = Some(waker);
     s.start_first_save_backup();
     s.sync_api_server();
@@ -1025,6 +1022,7 @@ impl State {
         self.rebuilding = None;
         self.board_waiting = None;
         self.board_view_replay = false;
+        self.panic_reported = false;
         if std::mem::take(&mut self.empty_drawing_sheet_pending) {
             opened.engine.use_empty_drawing_sheet();
             opened.doc.dirty = true;
@@ -1086,6 +1084,7 @@ impl State {
         crate::dialogs::pcb::migrate_3d_models::after_load(self);
         self.start_first_save_backup();
         workspace::sync::baseline(self);
+        self.clear_checks_for_a_new_document();
         kelvin_engine::trace::mark("install: done");
     }
 
@@ -1711,6 +1710,7 @@ impl State {
         self.idle_units[self.ui.view as usize] = (self.doc.cursor.units, self.imperial_unit);
         (self.doc.cursor.units, self.imperial_unit) = self.idle_units[view as usize];
         self.ui.view = view;
+        self.checks_follow_view(view);
         self.ui.marquee = None;
         self.doc.selection = None;
         let marked = std::mem::take(&mut self.probe_other);
@@ -1930,14 +1930,17 @@ impl State {
     fn revert(&mut self) {
         if !self.engine.as_ref().is_some_and(plot::unsaved) {
             self.toast("Nothing to revert", "The project has no unsaved changes.", false);
-        } else if std::mem::replace(&mut self.revert_armed, true) {
-            self.revert_armed = false;
-            self.keep_view = Some(self.ui.view);
-            self.reopen();
-            self.toast("Reverted", "The project is back to its last saved version.", false);
-        } else {
-            self.toast("Revert discards the unsaved changes", "Run Revert again to confirm. Any other command cancels it.", false);
+            return;
         }
+        let name = workspace::opened_file(self).and_then(|file| file.file_name().map(|name| name.to_string_lossy().into_owned())).unwrap_or_else(|| self.doc.project.clone());
+        confirm::confirm_revert(self, &format!("Revert \"{name}\" to the last saved state?"), |s, ok| {
+            if !ok {
+                return;
+            }
+            s.keep_view = Some(s.ui.view);
+            s.reopen();
+            s.toast("Reverted", "The project is back to its last saved version.", false);
+        });
     }
 
     fn expand_all_libraries(&mut self, expand: bool) {
@@ -1966,9 +1969,6 @@ impl State {
                 return;
             }
             self.compare_close();
-        }
-        if a != Action::Revert {
-            self.revert_armed = false;
         }
         if self.ds.is_some() && drawing_sheet_editor::run(self, a) {
             return;
@@ -2043,6 +2043,9 @@ impl State {
             Action::RunErc => self.run_erc(),
             Action::CancelCheck => self.cancel_check(),
             Action::CancelAutoplace => self.cancel_autoplace(),
+            Action::StopPlugin => {
+                self.stop_plugin();
+            }
             Action::PrevMarker => self.step_marker(false),
             Action::NextMarker => self.step_marker(true),
             Action::ExcludeMarker => checks::edit::exclude_selected(self),
@@ -3019,8 +3022,11 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     s.ui.now = now;
     if s.engine_running() {
         s.hand_shown_board_over();
-        return s.show_first_sheet();
+        let shown = s.show_first_sheet();
+        frame::sync_window(s, tx, now);
+        return shown;
     }
+    native_menu::refresh(s);
     let queued = s.next_step.is_some();
     if s.run_queued() {
         return true;
@@ -3075,25 +3081,8 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     if toasts_expired || toasts_before != (s.ui.toasts.len(), s.ui.next_toast) || tools::autoroute_running(s) {
         tx.animated();
     }
+    frame::sync_window(s, tx, now);
     finished || opened || connected || copied || checked || versioned || asked || built || called || ticked || detailed || tooled || flashed || gerbers || toasts_expired || inspected
-}
-
-fn tooltip(t: &Theme) -> HelpLook {
-    let c = &t.c;
-    HelpLook::system(true)
-        .fill(c.ink)
-        .ink(c.ground)
-        .ring(0.0, c.ink)
-        .radius(radius::TIP)
-        .padding(8.0, 5.0)
-        .font(ty::LABEL)
-        .gap(6.0)
-        .delay(0.2)
-        .skip_delay(0.3)
-        .fade(motion::TIP_ENTER, motion::FAST_EXIT.into(), motion::TIP_SCALE)
-        .keycaps(c.ground.alpha(0.08), c.ground.alpha(0.62), ty::MICRO, false)
-        .keycap_shape(16.0, 4.0, 3.0, 2.0, 8.0)
-        .shadows([Shadow { y: 4.0, blur: 14.0, color: c.shadow, ..Shadow::default() }])
 }
 
 fn collapsed(s: &State, key: &str, glyph: &'static Icon, label: String, action: Action) -> El {
@@ -3170,7 +3159,7 @@ fn right(s: &State, room: f32) -> El {
     column = column.children(plugin);
     let checks_shown = matches!(s.opening, Opening::Ready) && !matches!(s.ui.view, View::Footprint | View::Symbol);
     let mut compact_checks = false;
-    let violation_owns = checks_shown && violation_owns_selection(s);
+    let violation_owns = checks_shown && checks::violation_owns_selection(s);
     if let Some(sel) = s.doc.selection.as_ref() {
         column = column.child(if violation_owns {
             collapsed(s, "inspector", &icons::INSPECT, format!("Inspector \u{b7} {}", sel.reference), Action::ToggleInspector).on_press(|s: &mut State| s.ui.selected_violation = None)
@@ -3193,10 +3182,6 @@ fn right(s: &State, room: f32) -> El {
         column = column.children((s.ui.checks_open && !plugged).then(|| if compact_checks { checks::compact(s) } else { checks::view(s) }));
     }
     column
-}
-
-fn violation_owns_selection(s: &State) -> bool {
-    s.ui.checks_open && s.ui.selected_violation.and_then(|id| s.doc.violations.iter().find(|v| v.id == id)).is_some_and(|v| !v.ids.is_empty() && v.ids.iter().all(|id| s.selected.contains(id)))
 }
 
 fn chrome_stop(region: El, rank: i32) -> El {
@@ -3230,7 +3215,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     {
         waker();
     }
-    cx.help_look(tooltip(&s.theme));
+    cx.help_look(crate::theme::help_look(&s.theme));
     cx.web_focus();
     cx.focus_ring(2.0, 1.0, s.theme.c.accent);
     if !modal_open(s) && !s.confirm.is_open() && let Some(compare) = crate::vcs::compare::view(s, cx) {
@@ -3644,6 +3629,7 @@ fn setup_page(s: &mut State, action: Action, title: &str) {
 
 impl State {
     pub fn switch_project(&mut self, path: Option<PathBuf>) {
+        self.kill_plugin_processes();
         let mut fresh = State::blank();
         workspace::hand_app_to(self, &mut fresh);
         *self = fresh;

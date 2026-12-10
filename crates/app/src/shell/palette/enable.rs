@@ -41,10 +41,11 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         Action::RunErc | Action::RunDrc if s.checks.running.is_some() => Some("A check is running. Cancel it or wait for it."),
         Action::CancelCheck if s.checks.running.is_none() && s.checks.fill.is_none() => Some("No check or zone fill is running."),
         Action::CancelAutoplace if s.autoplace_run.is_none() => Some("The autoplacer is not running."),
+        Action::StopPlugin if !s.can_stop_plugin() => Some("No plugin is running."),
         Action::AutoplaceSelected | Action::AutoplaceOffboard if s.autoplace_run.is_some() => Some("The autoplacer is running."),
         Action::PrevMarker | Action::NextMarker if s.doc.violations.is_empty() => Some("The checks panel lists no marker. Run ERC or DRC first."),
         Action::ExcludeMarker if !super::super::checks::edit::can_exclude_selected(s) => Some("Select a marker of the checks panel that is not excluded yet."),
-        Action::FindNextMarker if s.doc.violations.is_empty() => Some("The checks panel lists no marker. Run ERC first."),
+        Action::FindNextMarker if !(s.checks.shown == super::super::checks::Checker::Electrical && !s.doc.violations.is_empty()) => Some("Run the schematic checks first."),
         Action::RouteViaSizeNext | Action::RouteViaSizePrev if super::super::tools::via_tool(s) => None,
         Action::RouteWidthNext | Action::RouteWidthPrev | Action::RouteViaSizeNext | Action::RouteViaSizePrev if super::super::tools::steppable_selection(s) => None,
         Action::RoutePlaceVia

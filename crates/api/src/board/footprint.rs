@@ -113,17 +113,17 @@ pub fn pack_pad(ctx: &BoardCtx, pad: &Pad, footprint: &Footprint) -> bt::Pad {
     }
 }
 
-pub fn unpack_pad(msg: &bt::Pad, mut pad: Pad, nets: &mut Nets) -> Pad {
-    pad.uuid = unpack_kiid(msg.id.as_ref());
-    pad.pos = unpack_vector2(msg.position.as_ref());
+pub fn unpack_pad(msg: &bt::Pad, mut pad: Pad, nets: &mut Nets) -> Result<Pad, UnpackError> {
+    pad.uuid = new_kiid_if_missing(msg.id.as_ref())?;
+    pad.pos = unpack_vector2(msg.position.as_ref(), "position")?;
     pad.net = nets.unpack(msg.net.as_ref());
     pad.attribute = pad_type_from_proto(msg.r#type());
     pad.number = msg.number.clone();
-    pad.pad_to_die_length = unpack_distance(msg.pad_to_die_length.as_ref());
+    pad.pad_to_die_length = unpack_distance(msg.pad_to_die_length.as_ref(), "pad_to_die_length")?;
     pad.pad_to_die_delay = msg.pad_to_die_delay.as_ref().map_or(0, |delay| delay.value_as as i32);
     pad.property = pad_prop_from_proto(msg.fab_property());
-    unpack_padstack(&mut pad.padstack, &msg.pad_stack.clone().unwrap_or_default(), nets);
-    pad.padstack.copper_layer_mut(F_CU).clearance = msg.copper_clearance_override.as_ref().map(|c| unpack_distance(Some(c)));
+    unpack_padstack(&mut pad.padstack, &msg.pad_stack.clone().unwrap_or_default(), nets)?;
+    pad.padstack.copper_layer_mut(F_CU).clearance = msg.copper_clearance_override.as_ref().map(|c| unpack_distance(Some(c), "copper_clearance_override")).transpose()?;
     let symbol_pin = msg.symbol_pin.clone().unwrap_or_default();
     pad.pin_function = symbol_pin.name.clone();
     if symbol_pin.r#type() != ct::ElectricalPinType::EptUnknown
@@ -135,12 +135,12 @@ pub fn unpack_pad(msg: &bt::Pad, mut pad: Pad, nets: &mut Nets) -> Pad {
         }
     }
     match &msg.teardrop {
-        Some(teardrop) => unpack_teardrop(&mut pad.teardrop, teardrop),
+        Some(teardrop) => unpack_teardrop(&mut pad.teardrop, teardrop)?,
         None => pad.teardrop.enabled = false,
     }
     pad.zone_layer_overrides.reset_values();
     unpack_zone_layer_overrides(&mut pad.zone_layer_overrides, &msg.zone_layer_overrides);
-    pad
+    Ok(pad)
 }
 
 fn pack_vector3(v: [f64; 3]) -> Option<ct::Vector3D> {
@@ -155,8 +155,12 @@ fn pack_sheet_path(path: &str) -> ct::SheetPath {
     ct::SheetPath { path_human_readable: String::new(), path: path.split('/').filter(|entry| !entry.is_empty()).map(|entry| ct::Kiid { value: entry.to_string() }).collect() }
 }
 
-fn unpack_sheet_path(path: &ct::SheetPath) -> String {
-    path.path.iter().map(|entry| format!("/{}", unpack_kiid(Some(entry)))).collect()
+fn unpack_sheet_path(path: &ct::SheetPath) -> Result<String, UnpackError> {
+    let mut entries = String::new();
+    for entry in &path.path {
+        entries.push_str(&format!("/{}", new_kiid_if_missing(Some(entry))?));
+    }
+    Ok(entries)
 }
 
 fn field(footprint: &Footprint, id: FieldId) -> &Field {
@@ -285,10 +289,10 @@ fn set_attribute(attributes: &mut i32, flag: i32, set: bool) {
     }
 }
 
-pub fn unpack_footprint(msg: &bt::FootprintInstance, copper_layer_count: i32, nets: &mut Nets) -> Option<Footprint> {
+pub fn unpack_footprint(msg: &bt::FootprintInstance, copper_layer_count: i32, nets: &mut Nets) -> Result<Option<Footprint>, UnpackError> {
     let mut footprint = Footprint::new();
-    footprint.uuid = unpack_kiid(msg.id.as_ref());
-    footprint.set_position(unpack_vector2(msg.position.as_ref()));
+    footprint.uuid = new_kiid_if_missing(msg.id.as_ref())?;
+    footprint.set_position(unpack_vector2(msg.position.as_ref(), "position")?);
     footprint.set_orientation(unpack_angle(msg.orientation.as_ref()));
     footprint.layer = layer_from_proto(msg.layer);
     footprint.locked = is_locked(msg.locked);
@@ -301,7 +305,7 @@ pub fn unpack_footprint(msg: &bt::FootprintInstance, copper_layer_count: i32, ne
         if let Some(proto) = proto {
             let mut proto = proto.clone();
             proto.id = Some(bt::FieldId { id: id as i32 });
-            unpack_field(&proto, field_mut(&mut footprint, id));
+            unpack_field(&proto, field_mut(&mut footprint, id))?;
         }
     }
     let attributes = msg.attributes.clone().unwrap_or_default();
@@ -323,10 +327,10 @@ pub fn unpack_footprint(msg: &bt::FootprintInstance, copper_layer_count: i32, ne
     footprint.lib_description = definition_attributes.description;
     footprint.keywords = definition_attributes.keywords;
     let overrides = msg.overrides.clone().unwrap_or_default();
-    footprint.clearance = overrides.copper_clearance.as_ref().map(|c| unpack_distance(Some(c)));
-    footprint.solder_mask_margin = overrides.solder_mask.and_then(|mask| mask.solder_mask_margin).map(|m| unpack_distance(Some(&m)));
+    footprint.clearance = overrides.copper_clearance.as_ref().map(|c| unpack_distance(Some(c), "copper_clearance")).transpose()?;
+    footprint.solder_mask_margin = overrides.solder_mask.and_then(|mask| mask.solder_mask_margin).map(|m| unpack_distance(Some(&m), "solder_mask_margin")).transpose()?;
     if let Some(paste) = &overrides.solder_paste {
-        footprint.solder_paste_margin = paste.solder_paste_margin.as_ref().map(|m| unpack_distance(Some(m)));
+        footprint.solder_paste_margin = paste.solder_paste_margin.as_ref().map(|m| unpack_distance(Some(m), "solder_paste_margin")).transpose()?;
         footprint.solder_paste_margin_ratio = paste.solder_paste_margin_ratio.as_ref().map(|r| r.value);
     }
     footprint.zone_connection = zone_connection_from_proto(overrides.zone_connection());
@@ -346,7 +350,7 @@ pub fn unpack_footprint(msg: &bt::FootprintInstance, copper_layer_count: i32, ne
         }
     }
     footprint.private_layers = private_layers;
-    footprint.path = unpack_sheet_path(&msg.symbol_path.clone().unwrap_or_default());
+    footprint.path = unpack_sheet_path(&msg.symbol_path.clone().unwrap_or_default())?;
     footprint.sheetname = msg.symbol_sheet_name.clone();
     footprint.sheetfile = msg.symbol_sheet_filename.clone();
     footprint.filters = msg.symbol_footprint_filters.clone();
@@ -368,16 +372,17 @@ pub fn unpack_footprint(msg: &bt::FootprintInstance, copper_layer_count: i32, ne
             let ordinal = footprint.next_field_ordinal();
             let text = Text::new_in_footprint(footprint.pos, footprint.layer);
             let mut field_item = Field { text, id: FieldId::User, ordinal, name: String::new() };
-            unpack_field(&field, &mut field_item);
+            unpack_field(&field, &mut field_item)?;
             footprint.fields.push(field_item);
         } else if let Some(pad) = unpack_any::<bt::Pad>(item) {
             let new = Pad::new(footprint.pos, copper_layer_count);
-            footprint.pads.push(unpack_pad(&pad, new, nets));
+            footprint.pads.push(unpack_pad(&pad, new, nets)?);
         } else {
-            unpack_footprint_item(&mut footprint, item, nets);
+            unpack_footprint_item(&mut footprint, item, nets)?;
         }
     }
-    footprint.embedded_files = unpack_embedded_files(&msg.embedded_files.clone().unwrap_or_default())?;
+    let Some(embedded_files) = unpack_embedded_files(&msg.embedded_files.clone().unwrap_or_default()) else { return Ok(None) };
+    footprint.embedded_files = embedded_files;
     footprint.variants.clear();
     for variant in &msg.variants {
         if variant.name.is_empty() || variant.name.to_lowercase() == DEFAULT_VARIANT_NAME.to_lowercase() {
@@ -396,7 +401,7 @@ pub fn unpack_footprint(msg: &bt::FootprintInstance, copper_layer_count: i32, ne
         entry.fields.extend(variant.fields.iter().map(|(name, value)| (name.clone(), value.clone())));
     }
     footprint.units = msg.symbol_units.iter().map(|unit| UnitInfo { name: unit.name.clone(), pins: unit.pin_numbers.clone() }).collect();
-    Some(footprint)
+    Ok(Some(footprint))
 }
 
 pub fn adopt_arc_center(shape: &mut EdaShape, candidate: V2) {

@@ -134,7 +134,7 @@ For any other MCP client, give the full path:
 
 `kelvin mcp` works on project files. `kelvin mcp --attach` works on the design that the running app has open.
 
-The 650 tools open and save a design, apply edits in batches, run the checks, and render pictures. An agent sees its own work: `render` returns a picture of the board. `kelvin` also accepts the command line of `kicad-cli`: `fp`, `jobset`, `pcb`, `sch`, `sym` and `version`. Lengths and coordinates are whole nanometres and must fit 32 bits; a move may not take an item past about 1 m from the origin.
+The 650 tools open and save a design, apply edits in batches, run the checks, and render pictures. An agent sees its own work: `render` returns a picture of the board. `kelvin` also accepts the command line of `kicad-cli`: `fp`, `jobset`, `pcb`, `sch`, `sym` and `version`.
 
 ## Pictures without a window
 

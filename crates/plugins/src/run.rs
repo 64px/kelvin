@@ -206,7 +206,7 @@ impl Session {
                 }
                 Event::Done(result) => self.end(engine, result),
                 Event::Lost(cause) => {
-                    let failure = Failure::new("the script stopped", &frame.file, cause, "");
+                    let failure = Failure::new("the script stopped", &frame.file, cause, "run the script again");
                     self.end(engine, Err(failure));
                 }
             }
@@ -224,7 +224,7 @@ impl Session {
 
     pub fn cancel(mut self, engine: &mut Engine) -> Outcome {
         if self.result.is_none() {
-            self.abandon(Failure::new("cancelled", &self.file.clone(), "the run was stopped before it finished", ""));
+            self.abandon(Failure::new("cancelled", &self.file.clone(), "the run was stopped before it finished", "run it again"));
         }
         self.finish(engine)
     }
@@ -309,7 +309,7 @@ impl Session {
         let started = Instant::now();
         let state = &mut self.state;
         let reply = catch_unwind(AssertUnwindSafe(|| {
-            let args = serde_json::from_str(&args).map_err(|error| Failure::new("bad arguments", format!("kelvin.{op}"), error.to_string(), ""))?;
+            let args = serde_json::from_str(&args).map_err(|error| crate::host::bad_arguments(&op, &error))?;
             match op.as_str() {
                 "plugin" => nested(engine, state, args, &frame.clock, heap).map(Err),
                 _ => {
@@ -425,7 +425,7 @@ fn nested(engine: &mut Engine, state: &mut HostState, args: Value, clock: &Clock
         return Err(Failure::new("a Python plugin cannot run inside a script", call.id, "only JavaScript plugins nest", "run it with the plugin tool"));
     }
     if state.depth == NESTING {
-        return Err(Failure::new("plugins nest too deep", call.id, format!("the limit is {NESTING}"), ""));
+        return Err(Failure::new("plugins nest too deep", call.id, format!("the limit is {NESTING}"), "call plugins one level deep; run the inner plugin with the plugin tool instead"));
     }
     let plugin = invoke::checked(&plugin)?;
     let params = invoke::params(engine, &plugin.manifest, &call.params.unwrap_or_default(), &state.selection)?;

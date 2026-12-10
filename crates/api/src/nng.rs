@@ -3,22 +3,44 @@
 
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 const NNG_PROTO_REQ0: u16 = 0x30;
 const NNG_PROTO_REP0: u16 = 0x31;
-const NNG_MAX_RECV_SIZE: u64 = 1024 * 1024;
+pub(crate) const MAX_MESSAGE_SIZE: u64 = 256 * 1024 * 1024;
+const MAX_CONNECTIONS: usize = 64;
 const NNG_MAX_TTL: usize = 8;
 const REQUEST_ID_FLAG: u32 = 0x8000_0000;
 const MESSAGE_TYPE: u8 = 1;
 
-pub type Callback = dyn FnMut(&[u8]) -> Vec<u8> + Send;
+pub type Callback = dyn Fn(u64, &[u8]) -> Vec<u8> + Send + Sync;
+pub type ConnectionClosed = dyn Fn(u64) + Send + Sync;
+
+#[derive(Clone, Copy)]
+struct Timeouts {
+    negotiate: Duration,
+    head: Duration,
+    body: Duration,
+}
+
+impl Default for Timeouts {
+    fn default() -> Timeouts {
+        Timeouts { negotiate: Duration::from_secs(5), head: Duration::from_secs(10), body: Duration::from_secs(10) }
+    }
+}
+
+trait Pipe: Read + Write {
+    fn clear_deadline(&mut self) -> io::Result<()>;
+    fn read_exact_deadline(&mut self, buf: &mut [u8], deadline: Instant) -> io::Result<()>;
+}
 
 pub struct RequestServer {
     listener: platform::Listener,
     path: PathBuf,
     stopped: Arc<AtomicBool>,
+    timeouts: Timeouts,
 }
 
 #[derive(Clone)]
@@ -36,7 +58,12 @@ impl StopHandle {
 
 impl RequestServer {
     pub fn bind(path: &Path) -> io::Result<RequestServer> {
-        Ok(RequestServer { listener: platform::Listener::bind(path)?, path: path.to_path_buf(), stopped: Arc::new(AtomicBool::new(false)) })
+        Ok(RequestServer {
+            listener: platform::Listener::bind(path)?,
+            path: path.to_path_buf(),
+            stopped: Arc::new(AtomicBool::new(false)),
+            timeouts: Timeouts::default(),
+        })
     }
 
     pub fn socket_url(&self) -> String {
@@ -47,8 +74,11 @@ impl RequestServer {
         StopHandle { stopped: Arc::clone(&self.stopped), path: self.path.clone() }
     }
 
-    pub fn run(mut self, callback: Box<Callback>) -> io::Result<()> {
-        let callback = Arc::new(Mutex::new(callback));
+    pub fn run(mut self, callback: Box<Callback>, closed: Box<ConnectionClosed>) -> io::Result<()> {
+        let callback: Arc<Callback> = Arc::from(callback);
+        let closed: Arc<ConnectionClosed> = Arc::from(closed);
+        let live = Arc::new(AtomicUsize::new(0));
+        let mut next_connection: u64 = 0;
         loop {
             let stream = self.listener.accept()?;
             if self.stopped.load(Ordering::Relaxed) {
@@ -56,26 +86,74 @@ impl RequestServer {
                 drop(std::fs::remove_file(&self.path));
                 return Ok(());
             }
+            if live.load(Ordering::Relaxed) >= MAX_CONNECTIONS {
+                drop(stream);
+                continue;
+            }
+            live.fetch_add(1, Ordering::Relaxed);
+            next_connection += 1;
+            let connection = next_connection;
             let callback = Arc::clone(&callback);
+            let closed = Arc::clone(&closed);
+            let live = Arc::clone(&live);
+            let timeouts = self.timeouts;
             std::thread::spawn(move || {
-                let _ = serve_pipe(stream, &callback);
+                serve_pipe(stream, connection, &*callback, &*closed, &timeouts);
+                live.fetch_sub(1, Ordering::Relaxed);
             });
         }
     }
 }
 
-fn serve_pipe<S: Read + Write>(mut stream: S, callback: &Mutex<Box<Callback>>) -> io::Result<()> {
-    negotiate(&mut stream, NNG_PROTO_REP0, NNG_PROTO_REQ0)?;
-    while let Some(message) = read_message(&mut stream, NNG_MAX_RECV_SIZE)? {
-        let Some(split) = backtrace_len(&message) else { continue };
-        let (header, body) = message.split_at(split);
-        let reply = {
-            let mut callback = callback.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            callback(body)
-        };
-        write_message(&mut stream, header, &reply)?;
+fn serve_pipe<S: Pipe>(stream: S, connection: u64, callback: &Callback, closed: &ConnectionClosed, timeouts: &Timeouts) {
+    let _ = serve_loop(stream, connection, callback, timeouts);
+    closed(connection);
+}
+
+fn serve_loop<S: Pipe>(mut stream: S, connection: u64, callback: &Callback, timeouts: &Timeouts) -> io::Result<()> {
+    negotiate(&mut stream, NNG_PROTO_REP0, NNG_PROTO_REQ0, timeouts.negotiate)?;
+    loop {
+        match read_message(&mut stream, MAX_MESSAGE_SIZE, timeouts) {
+            Ok(Some(message)) => {
+                let Some(split) = backtrace_len(&message) else { continue };
+                let (header, body) = message.split_at(split);
+                let reply = callback(connection, body);
+                write_message(&mut stream, header, &reply)?;
+            }
+            Ok(None) => return Ok(()),
+            Err(ReadFailure::TooLarge(len)) => {
+                let text = format!("the request is {len} bytes and the limit is {MAX_MESSAGE_SIZE} bytes; split it into several requests");
+                reply_rejected(&mut stream, timeouts, &text);
+                return Ok(());
+            }
+            Err(ReadFailure::Malformed) => {
+                reply_rejected(&mut stream, timeouts, "the request is malformed");
+                return Ok(());
+            }
+            Err(ReadFailure::Io(_)) => return Ok(()),
+        }
     }
-    Ok(())
+}
+
+fn reply_rejected<S: Pipe>(stream: &mut S, timeouts: &Timeouts, text: &str) {
+    let deadline = Instant::now() + timeouts.body;
+    if let Some(header) = read_backtrace_header(stream, deadline) {
+        let reply = crate::server::failure_bytes("", crate::server::bad_request(text.to_string()));
+        let _ = write_message(stream, &header, &reply);
+    }
+}
+
+fn read_backtrace_header<S: Pipe>(stream: &mut S, deadline: Instant) -> Option<Vec<u8>> {
+    let mut header = Vec::new();
+    for _ in 0..NNG_MAX_TTL {
+        let mut word = [0u8; 4];
+        stream.read_exact_deadline(&mut word, deadline).ok()?;
+        header.extend_from_slice(&word);
+        if u32::from_be_bytes(word) & REQUEST_ID_FLAG != 0 {
+            return Some(header);
+        }
+    }
+    None
 }
 
 fn backtrace_len(message: &[u8]) -> Option<usize> {
@@ -88,13 +166,13 @@ fn backtrace_len(message: &[u8]) -> Option<usize> {
     None
 }
 
-fn negotiate<S: Read + Write>(stream: &mut S, own: u16, peer: u16) -> io::Result<()> {
+fn negotiate<S: Pipe>(stream: &mut S, own: u16, peer: u16, timeout: Duration) -> io::Result<()> {
     let mut header = [0, b'S', b'P', 0, 0, 0, 0, 0];
     header[4..6].copy_from_slice(&own.to_be_bytes());
     stream.write_all(&header)?;
     stream.flush()?;
     let mut received = [0u8; 8];
-    stream.read_exact(&mut received)?;
+    stream.read_exact_deadline(&mut received, Instant::now() + timeout)?;
     let valid = received[..4] == [0, b'S', b'P', 0] && received[6..] == [0, 0];
     if !valid || u16::from_be_bytes([received[4], received[5]]) != peer {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "the peer does not speak the expected SP protocol"));
@@ -102,19 +180,40 @@ fn negotiate<S: Read + Write>(stream: &mut S, own: u16, peer: u16) -> io::Result
     Ok(())
 }
 
-fn read_message<S: Read>(stream: &mut S, max_size: u64) -> io::Result<Option<Vec<u8>>> {
-    let mut head = [0u8; 9];
-    match stream.read_exact(&mut head) {
+enum ReadFailure {
+    TooLarge(u64),
+    Malformed,
+    Io(io::Error),
+}
+
+fn read_message<S: Pipe>(stream: &mut S, max_size: u64, timeouts: &Timeouts) -> Result<Option<Vec<u8>>, ReadFailure> {
+    stream.clear_deadline().map_err(ReadFailure::Io)?;
+    let mut first = [0u8; 1];
+    match stream.read_exact(&mut first) {
         Ok(()) => {}
         Err(error) if matches!(error.kind(), io::ErrorKind::UnexpectedEof | io::ErrorKind::BrokenPipe) => return Ok(None),
-        Err(error) => return Err(error),
+        Err(error) => return Err(ReadFailure::Io(error)),
     }
+    let mut head = [0u8; 9];
+    head[0] = first[0];
+    stream.read_exact_deadline(&mut head[1..], Instant::now() + timeouts.head).map_err(ReadFailure::Io)?;
     let len = u64::from_be_bytes(head[1..].try_into().unwrap());
-    if head[0] != MESSAGE_TYPE || (max_size > 0 && len > max_size) {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "the message is malformed or too large"));
+    if head[0] != MESSAGE_TYPE {
+        return Err(ReadFailure::Malformed);
     }
-    let mut message = vec![0u8; len as usize];
-    stream.read_exact(&mut message)?;
+    if max_size > 0 && len > max_size {
+        return Err(ReadFailure::TooLarge(len));
+    }
+    let deadline = Instant::now() + timeouts.body;
+    let mut message = Vec::new();
+    let mut chunk = [0u8; 16 * 1024];
+    let mut remaining = len;
+    while remaining > 0 {
+        let take = chunk.len().min(remaining as usize);
+        stream.read_exact_deadline(&mut chunk[..take], deadline).map_err(ReadFailure::Io)?;
+        message.extend_from_slice(&chunk[..take]);
+        remaining -= take as u64;
+    }
     Ok(Some(message))
 }
 
@@ -137,8 +236,8 @@ pub struct RequestClient {
 impl RequestClient {
     pub fn dial(path: &Path) -> io::Result<RequestClient> {
         let mut stream = platform::dial(path)?;
-        negotiate(&mut stream, NNG_PROTO_REQ0, NNG_PROTO_REP0)?;
-        Ok(RequestClient { stream, next_id: 1, recv_max_size: NNG_MAX_RECV_SIZE })
+        negotiate(&mut stream, NNG_PROTO_REQ0, NNG_PROTO_REP0, Timeouts::default().negotiate)?;
+        Ok(RequestClient { stream, next_id: 1, recv_max_size: MAX_MESSAGE_SIZE })
     }
 
     pub fn request(&mut self, body: &[u8]) -> io::Result<Vec<u8>> {
@@ -146,7 +245,14 @@ impl RequestClient {
         self.next_id = (self.next_id + 1) & !REQUEST_ID_FLAG;
         write_message(&mut self.stream, &id.to_be_bytes(), body)?;
         loop {
-            let message = read_message(&mut self.stream, self.recv_max_size)?.ok_or_else(|| io::Error::from(io::ErrorKind::UnexpectedEof))?;
+            let message = match read_message(&mut self.stream, self.recv_max_size, &Timeouts::default()) {
+                Ok(Some(message)) => message,
+                Ok(None) => return Err(io::Error::from(io::ErrorKind::UnexpectedEof)),
+                Err(ReadFailure::Io(error)) => return Err(error),
+                Err(ReadFailure::TooLarge(_)) | Err(ReadFailure::Malformed) => {
+                    return Err(io::Error::new(io::ErrorKind::InvalidData, "the reply is malformed or too large"))
+                }
+            };
             if message.len() >= 4 && message[..4] == id.to_be_bytes() {
                 return Ok(message[4..].to_vec());
             }
@@ -173,11 +279,33 @@ pub fn default_socket_path() -> io::Result<PathBuf> {
 #[cfg(unix)]
 mod platform {
     use std::fs::File;
-    use std::io;
+    use std::io::{self, Read};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::Path;
+    use std::time::Instant;
 
     pub type Stream = UnixStream;
+
+    impl super::Pipe for UnixStream {
+        fn clear_deadline(&mut self) -> io::Result<()> {
+            self.set_read_timeout(None)
+        }
+
+        fn read_exact_deadline(&mut self, buf: &mut [u8], deadline: Instant) -> io::Result<()> {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(io::Error::new(io::ErrorKind::TimedOut, "the read deadline passed"));
+            }
+            self.set_read_timeout(Some(remaining))?;
+            match self.read_exact(buf) {
+                Ok(()) => Ok(()),
+                Err(error) if matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {
+                    Err(io::Error::new(io::ErrorKind::TimedOut, "the read deadline passed"))
+                }
+                Err(error) => Err(error),
+            }
+        }
+    }
 
     pub struct Listener(UnixListener);
 
@@ -207,15 +335,16 @@ mod platform {
 #[cfg(windows)]
 mod platform {
     use std::fs::File;
-    use std::io;
+    use std::io::{self, Read};
     use std::os::windows::ffi::OsStrExt;
-    use std::os::windows::io::{FromRawHandle, RawHandle};
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, RawHandle};
     use std::path::Path;
+    use std::time::{Duration, Instant};
 
     use windows_sys::Win32::Foundation::{ERROR_PIPE_CONNECTED, GetLastError, HANDLE, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX};
     use windows_sys::Win32::System::Pipes::{
-        ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE,
+        ConnectNamedPipe, CreateNamedPipeW, PeekNamedPipe, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE,
         PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
     };
 
@@ -223,6 +352,34 @@ mod platform {
     const BUFFER_SIZE: u32 = 4096;
 
     pub type Stream = File;
+
+    impl super::Pipe for File {
+        fn clear_deadline(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+
+        fn read_exact_deadline(&mut self, buf: &mut [u8], deadline: Instant) -> io::Result<()> {
+            let handle = self.as_raw_handle() as HANDLE;
+            let mut filled = 0;
+            while filled < buf.len() {
+                if Instant::now() >= deadline {
+                    return Err(io::Error::new(io::ErrorKind::TimedOut, "the read deadline passed"));
+                }
+                let mut available: u32 = 0;
+                if unsafe { PeekNamedPipe(handle, std::ptr::null_mut(), 0, std::ptr::null_mut(), &mut available, std::ptr::null_mut()) } == 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                if available == 0 {
+                    std::thread::sleep(Duration::from_millis(10));
+                    continue;
+                }
+                let end = buf.len().min(filled + available as usize);
+                self.read_exact(&mut buf[filled..end])?;
+                filled = end;
+            }
+            Ok(())
+        }
+    }
 
     pub struct Listener {
         name: Vec<u16>,
@@ -237,7 +394,7 @@ mod platform {
         }
 
         pub fn accept(&mut self) -> io::Result<File> {
-            let handle = std::os::windows::io::AsRawHandle::as_raw_handle(&self.waiting) as HANDLE;
+            let handle = self.waiting.as_raw_handle() as HANDLE;
             if unsafe { ConnectNamedPipe(handle, std::ptr::null_mut()) } == 0 && unsafe { GetLastError() } != ERROR_PIPE_CONNECTED {
                 return Err(io::Error::last_os_error());
             }
@@ -272,4 +429,139 @@ mod platform {
     }
 
     pub fn clean_stale_socket(_dir: &Path, _socket: &Path) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    use prost::Message;
+
+    use super::*;
+    use crate::kiapi::common::{ApiResponse, ApiStatusCode};
+
+    fn test_path(name: &str) -> PathBuf {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        std::env::temp_dir().join(format!("kelvin-{name}-{}-{}.sock", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)))
+    }
+
+    fn serve(name: &str, callback: Box<Callback>) -> (StopHandle, PathBuf, Arc<AtomicUsize>) {
+        serve_with_timeouts(name, callback, Timeouts::default())
+    }
+
+    fn serve_with_timeouts(name: &str, callback: Box<Callback>, timeouts: Timeouts) -> (StopHandle, PathBuf, Arc<AtomicUsize>) {
+        let path = test_path(name);
+        let mut server = RequestServer::bind(&path).expect("the socket binds");
+        server.timeouts = timeouts;
+        let stop = server.stop_handle();
+        let closed_count = Arc::new(AtomicUsize::new(0));
+        let closed_seen = Arc::clone(&closed_count);
+        let closed: Box<ConnectionClosed> = Box::new(move |_| {
+            closed_seen.fetch_add(1, Ordering::Relaxed);
+        });
+        std::thread::spawn(move || drop(server.run(callback, closed)));
+        (stop, path, closed_count)
+    }
+
+    #[test]
+    fn an_oversize_request_gets_an_error_response() {
+        let (stop, path, _closed) = serve("oversize", Box::new(|_, bytes: &[u8]| bytes.to_vec()));
+        let mut stream = platform::dial(&path).expect("the client connects");
+        negotiate(&mut stream, NNG_PROTO_REQ0, NNG_PROTO_REP0, Duration::from_secs(5)).expect("the handshake");
+        let oversized: u64 = MAX_MESSAGE_SIZE + 1;
+        let mut frame = vec![MESSAGE_TYPE];
+        frame.extend_from_slice(&oversized.to_be_bytes());
+        frame.extend_from_slice(&(REQUEST_ID_FLAG | 1).to_be_bytes());
+        frame.extend_from_slice(&vec![0u8; 64]);
+        stream.write_all(&frame).expect("the head is written");
+        stream.flush().expect("the head flushes");
+        let mut head = [0u8; 9];
+        stream.read_exact(&mut head).expect("an error response arrives instead of a silent disconnect");
+        let len = u64::from_be_bytes(head[1..].try_into().unwrap()) as usize;
+        let mut body = vec![0u8; len];
+        stream.read_exact(&mut body).expect("the error response body arrives");
+        let response = ApiResponse::decode(&body[4..]).expect("the response decodes");
+        let status = response.status.expect("a status");
+        assert_eq!(status.status, ApiStatusCode::AsBadRequest as i32);
+        assert!(status.error_message.contains("the limit is"), "{}", status.error_message);
+        stop.stop();
+        drop(std::fs::remove_file(&path));
+    }
+
+    #[test]
+    fn a_slow_answer_does_not_block_another_client() {
+        let (entered_send, entered) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel();
+        let released = std::sync::Mutex::new(released);
+        let (stop, path, _closed) = serve(
+            "slow-answer",
+            Box::new(move |_, bytes: &[u8]| {
+                if bytes == b"A" {
+                    entered_send.send(()).expect("the test waits");
+                    if released.lock().expect("the lock is free").recv_timeout(Duration::from_secs(5)).is_err() {
+                        return b"never released".to_vec();
+                    }
+                }
+                bytes.to_vec()
+            }),
+        );
+        let slow_path = path.clone();
+        let slow = std::thread::spawn(move || {
+            let mut client = RequestClient::dial(&slow_path).expect("the slow client connects");
+            client.request(b"A").expect("the slow client is answered")
+        });
+        entered.recv_timeout(Duration::from_secs(5)).expect("the server is answering the slow client");
+        let mut fast = RequestClient::dial(&path).expect("the fast client connects");
+        assert_eq!(fast.request(b"B").expect("the fast client is answered"), b"B");
+        release.send(()).expect("the slow answer still waits");
+        assert_eq!(slow.join().expect("the slow client ends"), b"A".to_vec());
+        stop.stop();
+        drop(std::fs::remove_file(&path));
+    }
+
+    #[test]
+    fn a_body_larger_than_the_pipe_buffer_sent_in_pieces_arrives_whole() {
+        let timeouts = Timeouts { body: Duration::from_secs(5), ..Timeouts::default() };
+        let (stop, path, _closed) = serve_with_timeouts("pieces", Box::new(|_, bytes: &[u8]| (bytes.len() as u64).to_le_bytes().to_vec()), timeouts);
+        let mut stream = platform::dial(&path).expect("the client connects");
+        negotiate(&mut stream, NNG_PROTO_REQ0, NNG_PROTO_REP0, Duration::from_secs(5)).expect("the handshake");
+        let body = vec![7u8; 24 * 1024];
+        let mut frame = vec![MESSAGE_TYPE];
+        frame.extend_from_slice(&(4 + body.len() as u64).to_be_bytes());
+        frame.extend_from_slice(&(REQUEST_ID_FLAG | 1).to_be_bytes());
+        frame.extend_from_slice(&body);
+        for piece in frame.chunks(1000) {
+            stream.write_all(piece).expect("the server takes the piece");
+            stream.flush().expect("the piece flushes");
+        }
+        let mut head = [0u8; 9];
+        stream.read_exact(&mut head).expect("a reply arrives");
+        let mut reply = vec![0u8; u64::from_be_bytes(head[1..].try_into().unwrap()) as usize];
+        stream.read_exact(&mut reply).expect("the reply body arrives");
+        assert_eq!(reply[4..], (24 * 1024u64).to_le_bytes());
+        stop.stop();
+        drop(std::fs::remove_file(&path));
+    }
+
+    #[test]
+    fn a_half_sent_head_ends_the_connection() {
+        let timeouts = Timeouts { head: Duration::from_millis(200), ..Timeouts::default() };
+        let (stop, path, closed) = serve_with_timeouts("half-sent", Box::new(|_, bytes: &[u8]| bytes.to_vec()), timeouts);
+        let mut stream = platform::dial(&path).expect("the client connects");
+        negotiate(&mut stream, NNG_PROTO_REQ0, NNG_PROTO_REP0, Duration::from_secs(5)).expect("the handshake");
+        stream.write_all(&[MESSAGE_TYPE, 0, 0, 0]).expect("the half head is written");
+        stream.flush().expect("the half head flushes");
+        let started = Instant::now();
+        while closed.load(Ordering::Relaxed) == 0 && started.elapsed() < Duration::from_secs(3) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(closed.load(Ordering::Relaxed), 1, "the server ended the half-sent connection");
+        drop(stream);
+        let mut client = RequestClient::dial(&path).expect("a fresh client connects");
+        assert_eq!(client.request(b"ping").expect("the fresh client is served"), b"ping");
+        stop.stop();
+        drop(std::fs::remove_file(&path));
+    }
 }
