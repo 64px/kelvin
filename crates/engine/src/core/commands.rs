@@ -884,7 +884,8 @@ pub(super) fn zone_fill(commit: &mut Commit, _args: &Args) -> Result<(), Command
     crate::pcb::zone_fill::set_fill_memo_enabled(true);
     let mut filled = (**board).clone();
     let rules = commit.design().rules_source();
-    let progress = crate::progress_reporter::ProgressReporter::new(1);
+    let job = commit.run_job_arc();
+    let progress = crate::progress_reporter::ProgressReporter::watching(move || job.cancelled());
     let report = if commit.design().keep_nets_on_commit {
         crate::pcb::zone_fill::fill_board_zones_without_teardrops_with_progress(&mut filled, path, &progress, rules.text, &rules.name)
     } else {

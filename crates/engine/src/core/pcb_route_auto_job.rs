@@ -56,7 +56,7 @@ impl Engine {
 
 impl AutorouteInput {
     pub fn run(self, job: &Job) -> Result<Autorouted, CommandError> {
-        let plan = Plan::read(&self.board, &self.file, &self.args)?;
+        let plan = Plan::read(&self.board, &self.file, &self.args, Some(job))?;
         let (routed, _) = route(&plan, &self.board, &self.inputs, None, job)?;
         Ok(Autorouted { routed, of: self.of })
     }

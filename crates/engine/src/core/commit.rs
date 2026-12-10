@@ -232,6 +232,10 @@ impl<'a> Commit<'a> {
         &self.run_job
     }
 
+    pub(super) fn run_job_arc(&self) -> Arc<Job> {
+        self.run_job.clone()
+    }
+
     pub(super) fn take_route_tool(&mut self) -> Option<crate::router::router_tool::RouterTool> {
         self.route_tool.take()
     }

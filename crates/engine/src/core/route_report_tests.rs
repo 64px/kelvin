@@ -10,9 +10,11 @@ use crate::pcb::track::{BoardTrack, Track};
 use crate::router::pns_kicad_iface::BoardChange;
 use crate::router::pns_kicad_iface::net_handle;
 
+use super::args::Args;
 use super::job::{Job, Phase};
 use super::pcb_route::RouterInputs;
-use super::pcb_route_auto::{Entry, Routed, rippable};
+use super::pcb_route_auto::{AUTOROUTE, Entry, Plan, Routed, rippable};
+use super::pcb_route_close::read_spec;
 use super::pcb_route_field::{Request, TileStore, WorldStamp, search};
 use super::pcb_tests::call;
 use super::route_critic_tests::{on_disk, run_with};
@@ -75,6 +77,35 @@ fn max_seconds_stops_a_run_and_keeps_a_valid_partial_result() {
     assert_eq!(output["stopped"], "time_limit", "{output}");
     assert_eq!(output["routed"], 0, "{output}");
     assert!(output["connections"].as_u64().is_some_and(|count| count > 0), "{output}");
+    assert_eq!(output["not_tried_count"], output["connections"], "{output}");
+    assert_eq!(crate::pcb::write_board(engine.design().pcb()), text);
+}
+
+#[test]
+fn a_stop_before_the_spec_is_read_stops_the_read_at_the_first_net() {
+    let (engine, file) = on_disk("report-prep-stop", &fuzz_board(3), "", "{}");
+    let board = engine.design().pcb();
+    let plan = Plan::read(board, &file, &Args::parse(AUTOROUTE.args, &json!({})).unwrap(), None).unwrap();
+    let inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
+    let job = Job::default();
+    job.cancel();
+    let spec = read_spec(&plan, board, &inputs, Some(&job));
+    let first = plan.connections.first().expect("the board has open connections").net;
+    assert!(spec.net(first).is_none(), "a cancelled job stops the per-net read instead of reading every net");
+    let nets: std::collections::BTreeSet<i32> = plan.connections.iter().map(|connection| connection.net).collect();
+    assert_eq!(job.phase(), Phase::Reading);
+    assert_eq!(job.progress(), (0, nets.len()), "the reading phase counts the nets it still has to read");
+}
+
+#[test]
+fn a_run_stopped_before_preparation_keeps_every_connection_not_tried_and_changes_nothing() {
+    let (mut engine, _) = on_disk("report-prep-stop-run", &fuzz_board(3), "", "{}");
+    let text = crate::pcb::write_board(engine.design().pcb());
+    let job = Job::default();
+    job.cancel();
+    let output = run_with(&mut engine, json!({}), &job);
+    assert_eq!(output["stopped"], "stopped", "{output}");
+    assert_eq!(output["routed"], 0, "{output}");
     assert_eq!(output["not_tried_count"], output["connections"], "{output}");
     assert_eq!(crate::pcb::write_board(engine.design().pcb()), text);
 }

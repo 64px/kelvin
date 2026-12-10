@@ -140,7 +140,8 @@ pub(super) const AUTOROUTE: CommandDef = CommandDef {
                   The output gives the number routed, the vias placed, and for each connection that failed the net, its two \
                   ends, the start point and the reason. stopped is null, or says why the run ended early; not_tried lists the \
                   connections it did not reach. verified names the design rule codes the search guarantees, and with check \
-                  full, warnings lists every other code that the new copper adds.",
+                  full, warnings lists every other code that the new copper adds. A run can take minutes on a large board \
+                  (the Jetson baseboard took 209 s for 8 connections): pass `max_seconds`, and read `stopped` and `failed`.",
     args: &[
         ArgDef::new("nets", ArgKind::Texts, "Net names: only connections of these nets are routed."),
         ArgDef::new("items", ArgKind::Ids, "Pads, footprints, tracks and vias: only connections that touch them are routed."),
@@ -495,7 +496,7 @@ impl Plan {
         self.layers_for.first().map_or(&[], |layers| &layers.planes)
     }
 
-    pub(super) fn read(board: &Board, file: &std::path::Path, args: &Args) -> Result<Plan, CommandError> {
+    pub(super) fn read(board: &Board, file: &std::path::Path, args: &Args, job: Option<&Job>) -> Result<Plan, CommandError> {
         let nets = match args.opt_texts("nets") {
             Some(names) => {
                 let mut codes = BTreeSet::new();
@@ -518,7 +519,16 @@ impl Plan {
         let skipped = skipped(board, &edges, &nets, &items);
         let middle = search_layers(board);
         let planes = plane_layers(board, &middle);
-        let layers_for = connections.iter().map(|connection| Layers { source: layers_of(board, connection.source), target: layers_of(board, connection.target), middle: middle.clone(), planes: planes.clone(), vias: args.bool("vias"), bias: None }).collect();
+        let mut layers_for: Vec<Layers> = Vec::with_capacity(connections.len());
+        for connection in connections.iter() {
+            if job.is_some_and(|job| job.cancelled()) {
+                break;
+            }
+            layers_for.push(Layers { source: layers_of(board, connection.source), target: layers_of(board, connection.target), middle: middle.clone(), planes: planes.clone(), vias: args.bool("vias"), bias: None });
+        }
+        while layers_for.len() < connections.len() {
+            layers_for.push(Layers { source: Vec::new(), target: Vec::new(), middle: middle.clone(), planes: planes.clone(), vias: args.bool("vias"), bias: None });
+        }
         Ok(Plan { connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: args.bool("shove"), explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check })
     }
 }
@@ -532,11 +542,13 @@ pub(super) struct Routed {
 fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let design = commit.design();
     let board = design.board.as_ref().ok_or_else(|| CommandError::Refused("the design has no board".to_string()))?;
-    let plan = Plan::read(&board.1, design.file(DocId::Board), args)?;
+    let job = commit.run_job();
+    job.restart(u64::try_from(args.int("max_seconds")).ok().filter(|&seconds| seconds > 0).map(std::time::Duration::from_secs));
+    let plan = Plan::read(&board.1, design.file(DocId::Board), args, Some(job))?;
     let inputs = RouterInputs::of(commit.design(), commit.project(), None, None);
     let base = commit.design().pcb().clone();
     if args.bool("plan_only") {
-        let mut spec = read_spec(&plan, &base, &inputs);
+        let mut spec = read_spec(&plan, &base, &inputs, Some(job));
         commit.output(describe(&base, &plan, &mut spec));
         return Ok(());
     }
@@ -546,8 +558,6 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         drop(commit.take_route_tool());
         None
     };
-    let job = commit.run_job();
-    job.restart(u64::try_from(args.int("max_seconds")).ok().filter(|&seconds| seconds > 0).map(std::time::Duration::from_secs));
     let (routed, tool) = route(&plan, &base, &inputs, tool, job)?;
     let stale = !routed.changes.is_empty() && base.zones.iter().any(|zone| zone.is_filled && !zone.is_rule_area);
     keep(commit, routed)?;
@@ -620,6 +630,9 @@ fn build_world(plan: &Plan, base_board: &Board, inputs: &RouterInputs) -> Result
 }
 
 pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, limits: &BTreeMap<usize, Limit>, before: Option<Laid>, progress: Option<&Job>, job: &Job) -> Result<Laid, CommandError> {
+    if before.is_none() && job.cancelled() {
+        return Ok(Laid { log: Vec::new(), failed: BTreeMap::new(), passes: Vec::new(), spent: BTreeMap::new(), stages: BTreeMap::new(), necks: BTreeMap::new(), field: FieldStats::default(), per_connection: json!({ "median_ms": 0.0, "p95_ms": 0.0, "max_ms": 0.0 }), rebuilt: false, tool });
+    }
     let Plan { connections, net_names, pairs, shove, .. } = plan;
     let layers = narrowed(plan, limits);
     let mut field_stats = FieldStats::default();
@@ -748,9 +761,12 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
 
 pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, job: &Job) -> Result<(Routed, Option<RouterTool>), CommandError> {
     let _deterministic = time_limit::deterministic();
-    job.set_phase(Phase::Reading);
-    let spec = read_spec(plan, base_board, inputs);
-    let plan = &plan.in_order(&spec.order(&plan.connections));
+    let spec = read_spec(plan, base_board, inputs, Some(job));
+    let mut ordered = plan.clone();
+    if !job.cancelled() {
+        ordered = plan.in_order(&spec.order(&plan.connections));
+    }
+    let plan = &ordered;
     let connections = &plan.connections;
     let mut limits: BTreeMap<usize, Limit> = BTreeMap::new();
     let windows = length_windows(plan, &spec);
