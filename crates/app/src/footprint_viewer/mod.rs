@@ -7,7 +7,8 @@ pub mod view;
 use kelvin_engine::font::attributes::{HAlign, Metrics, TextAttributes, VAlign};
 use kelvin_engine::font::geometry::Angle;
 use kelvin_engine::font::get_font;
-use kelvin_engine::geom::{Box2I, V2};
+use kelvin_engine::geom::V2;
+use kelvin_engine::geom::box2::Box2I;
 use kelvin_engine::library::pattern::CombinedMatcher;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::footprint::Footprint;
@@ -96,9 +97,11 @@ fn dim_text(scene: &mut Scene, layer: LayerId, text: &str, centre: V2, height: i
     let glyphs = get_font("", false, false, &[]).draw(text, centre, V2::ZERO, &attrs, &Metrics::DEFAULT);
     for glyph in glyphs {
         if let kelvin_engine::font::Glyph::Stroke(stroke) = glyph {
-            let points: Vec<V2> = stroke.iter().map(|p| V2::new(p.x.round() as i32, p.y.round() as i32)).collect();
-            if points.len() >= 2 {
-                scene.insert(layer, &Shape::Polyline { points, width: height / 12 });
+            for part in &stroke.strokes {
+                let points: Vec<V2> = part.iter().map(|p| V2::new(p.x.round() as i32, p.y.round() as i32)).collect();
+                if points.len() >= 2 {
+                    scene.insert(layer, &Shape::Polyline { points, width: height / 12 });
+                }
             }
         }
     }
