@@ -98,6 +98,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 07:0x | S-1 4 | e850763bc | S1e follow-up: the kelvin.json lock waited on the frame thread; now try_lock, fails at once with a message (test seen failing with a waiting lock). The small read and atomic write stay on the frame thread, as before S1e (accepted). theme-check now fails only on U-1's 4 staging files; file-size 0; kicad-cli-check 3 (scenes/env.rs, U-1) |
 | 2026-12-10 07:1x | S-2 2 | f6568e131 | S3b, S3c, S3e. Deviations approved: API commits per connection; 256 MiB message cap with one answer. Test API servers bind their own socket path (replaces the orchestrator's one-server lock). Follow-ups to S-2: sch.rs `expect`s a schematic in two handlers; InjectDrcError maps a bad id to a random one; on Windows a second Kelvin's API server stays off silently. Open: S3e Unix process-group kill not exercised; Stop Plugin row and toasts not rendered. Gates: theme-check only U-1's 4 staging files, kicad-cli-check only scenes/env.rs (U-1), the rest 0, agent-text ok |
 | 2026-12-10 07:5x | A-2 6 | 61c255bc2 | A3c (step 6 not built, by ruling); agent-text pin 9542688a (4464 / 3850 B), ok on the merged tree. Lead fixes: pick hint printed a literal `{kind}`, kelvin.rules() invented a 0.2 mm board clearance, card byte cap dropped items without a count. Open: ranked() recomputes word frequencies per search |
+| 2026-12-10 08:0x | S-2 3 | 4412ec6d3 | S3f, S4c (partial: zone_fill and autoroute verification still read the saved .kicad_dru; back with the lane), batch-2 rulings (schematic handlers and InjectDrcError refuse; Windows second instance: log line and an "API server is off" notice, as KiCad gives no second pipe; Stop Plugin row and toasts judged; Unix group kill tested on seat-mac). Theme budget shell/attach.rs wait 6 to 9 accepted: short locks on the cancelled set, never across I/O. Next for S-2: sch.rs maps a bad container or delete id to a random one |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -132,9 +133,9 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | S3a | S-2 | Sonnet | L | 1 | merged | S-2 1 | done/S3a.md |
 | S3b | S-2 | Ember | L | 1 | merged | S-2 2 | done/S3b.md |
 | S3e | S-2 | Ember | M | 1 | merged | S-2 2 | done/S3e.md |
-| S3f | S-2 | Ember | M | 1 | todo | | |
+| S3f | S-2 | Ember | M | 1 | merged | S-2 3 | done/S3f.md |
 | S4a | S-2 | Ember | L | 1 | merged | S-2 1 | done/S4a.md |
-| S4c | S-2 | Ember | M | 1 | todo | | |
+| S4c | S-2 | Ember | M | 1 | partial | S-2 3 | done/S4c.md |
 | S5a | S-2 | Ember | L | 1 | merged | S-2 1 | done/S5a.md |
 | S5b | S-2 | Ember | L | 1 | merged | S-2 1 | done/S5b.md |
 | S3c | S-2 | Ember | M | 2 | merged | S-2 2 | done/S3c.md |

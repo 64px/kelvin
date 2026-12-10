@@ -55,6 +55,14 @@ pub struct ApiHost {
     connections: HashMap<u64, PathBuf>,
 }
 
+const SOCKET_TAKEN: &str = "Another Kelvin or KiCad holds its socket. Quit it, then switch the server off and on in Preferences.";
+
+fn why_off(error: &std::io::Error) -> String {
+    use std::io::ErrorKind;
+    let taken = matches!(error.kind(), ErrorKind::AddrInUse | ErrorKind::AlreadyExists) || (cfg!(windows) && error.kind() == ErrorKind::PermissionDenied);
+    if taken { SOCKET_TAKEN.to_owned() } else { format!("It did not start: {error}") }
+}
+
 fn socket_path() -> std::io::Result<PathBuf> {
     let path = default_socket_path()?;
     #[cfg(test)]
@@ -66,9 +74,8 @@ fn socket_path() -> std::io::Result<PathBuf> {
 }
 
 impl ApiHost {
-    fn start(waker: Waker) -> Option<ApiHost> {
-        let path = socket_path().ok()?;
-        let listener = RequestServer::bind(&path).ok()?;
+    fn start(waker: Waker, path: &Path) -> std::io::Result<ApiHost> {
+        let listener = RequestServer::bind(path)?;
         let socket = listener.socket_url();
         let stop = listener.stop_handle();
         let (send, requests) = channel::<HostMessage>();
@@ -99,8 +106,8 @@ impl ApiHost {
         let closed: Box<ConnectionClosed> = Box::new(move |connection| {
             let _ = closed_send.send(HostMessage::Closed(connection));
         });
-        std::thread::Builder::new().name("kelvin-api".into()).spawn(move || drop(listener.run(callback, closed))).ok()?;
-        Some(ApiHost { requests, enabled, stop, socket, token, servers: HashMap::new(), connections: HashMap::new() })
+        std::thread::Builder::new().name("kelvin-api".into()).spawn(move || drop(listener.run(callback, closed)))?;
+        Ok(ApiHost { requests, enabled, stop, socket, token, servers: HashMap::new(), connections: HashMap::new() })
     }
 
     pub fn running(&self) -> bool {
@@ -157,14 +164,24 @@ impl State {
         let want = self.ui.common.api_enable_server;
         match (&self.api, want, self.waker.clone()) {
             (Some(_), false, _) => self.api = None,
-            (None, true, Some(waker)) => self.api = ApiHost::start(waker).map(Box::new),
+            (None, true, Some(waker)) => self.start_api(waker, socket_path()),
             _ => {}
         }
     }
 
     pub fn start_api_for_plugin(&mut self) {
         if let (None, Some(waker)) = (&self.api, self.waker.clone()) {
-            self.api = ApiHost::start(waker).map(Box::new);
+            self.start_api(waker, socket_path());
+        }
+    }
+
+    fn start_api(&mut self, waker: Waker, path: std::io::Result<PathBuf>) {
+        match path.and_then(|path| ApiHost::start(waker, &path)) {
+            Ok(host) => self.api = Some(Box::new(host)),
+            Err(error) => {
+                eprintln!("kelvin: the API server did not start: {error}");
+                self.toast("API server is off", why_off(&error), false);
+            }
         }
     }
 
@@ -412,6 +429,18 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_taken_socket_leaves_the_api_off_and_says_why() {
+        let path = super::socket_path().expect("a socket path");
+        let _first = kelvin_api::nng::RequestServer::bind(&path).expect("the first instance binds");
+        let mut s = crate::shell::State::blank();
+        s.start_api(std::sync::Arc::new(|| {}), Ok(path.clone()));
+        assert!(s.api_socket().is_none());
+        let notice = s.ui.toasts.last().expect("a notice");
+        assert_eq!((notice.title.as_str(), notice.detail.as_str()), ("API server is off", super::SOCKET_TAKEN));
+        let _ = std::fs::remove_file(path);
     }
 
     fn started_api(s: &mut crate::shell::State) -> (String, std::path::PathBuf) {

@@ -95,3 +95,7 @@ README item for the 0.2.0 release pass (left out of v02, public text waits): in 
 int/S-2 = S3b, S3c, S3e + lead fixes + v02 `c6e5a775f`. After the merge: workspace check ok; api 36 and 8, plugins 130, ax 4, app 52 passed (the app filter passed four runs in a row before the merge and one after); comments, network-check, dead-pub, file-size, dup-fn, swallow, test-bar exit 0; agent-text ok on v02's pin `1b6940d7`. theme-check fails on frame-budget lines that v02 `c6e5a775f` itself carries.
 Breaks seen failing: range cast, distance cast, delete echo, random container id, empty id, whole-chunk pipe read, leaving without the kill, serial accept loop, no swap-back after a panic.
 Lanes: S3d implemented on t3/S3d, finishing its proofs; S3f and S4c running; S4b waits for S4c, S4d after S4c.
+
+## Batch 3 (08:3x)
+
+Orchestrator rulings: schematic handlers and InjectDrcError refuse with typed errors; a log line and notice when the API server cannot start (KiCad gives no second Windows instance a pipe either: `api_server.cpp` picks a pid name only when the socket file exists); Stop Plugin row and toasts rendered and judged; Unix process-group kill proven on seat-mac. S3f and S4c in. Open: S4c follow-up (zone_fill command and route verification still read the saved rules file), S3d, S4d; S4b after the S4c follow-up.

@@ -106,11 +106,11 @@ shell/agentbar/run.rs	process	1
 shell/agentbar/run.rs	wait	2
 shell/agentbar/store.rs	file	6
 shell/append_board.rs	whole design	1
-shell/attach.rs	wait	6
+shell/attach.rs	wait	9
 shell/attach.rs	whole design	1
 shell/attach/sheet_ghost.rs	wait	1
 shell/attach/wire.rs	file	7
-shell/attach/wire.rs	wait	3
+shell/attach/wire.rs	wait	2
 shell/autoplace.rs	wait	4
 shell/autoplace.rs	whole design	1
 shell/board_display.rs	whole design	1

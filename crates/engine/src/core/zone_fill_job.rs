@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use super::design::RulesText;
 use super::{CommandError, Engine, Stamp};
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
@@ -10,6 +11,7 @@ use crate::progress_reporter::ProgressReporter;
 pub struct ZoneFillInput {
     path: PathBuf,
     board: Arc<Board>,
+    rules: RulesText,
     keep_nets: bool,
     of: Stamp,
 }
@@ -19,7 +21,13 @@ impl Engine {
         let Some((path, board)) = &self.design().board else {
             return Err(CommandError::Refused("the project has no board".to_string()));
         };
-        Ok(ZoneFillInput { path: path.clone(), board: board.clone(), keep_nets: self.design().keep_nets_on_commit, of: self.stamp() })
+        Ok(ZoneFillInput {
+            path: path.clone(),
+            board: board.clone(),
+            rules: self.design().rules_source().to_owned(),
+            keep_nets: self.design().keep_nets_on_commit,
+            of: self.stamp(),
+        })
     }
 }
 
@@ -31,9 +39,9 @@ impl ZoneFillInput {
     pub fn run(self, progress: &ProgressReporter) -> Option<(Board, Vec<Kiid>)> {
         let mut filled = (*self.board).clone();
         let report = if self.keep_nets {
-            fill_board_zones_without_teardrops_with_progress(&mut filled, &self.path, progress)
+            fill_board_zones_without_teardrops_with_progress(&mut filled, &self.path, progress, self.rules.text.as_deref(), &self.rules.name)
         } else {
-            fill_board_zones_with_progress(&mut filled, &self.path, progress)
+            fill_board_zones_with_progress(&mut filled, &self.path, progress, self.rules.text.as_deref(), &self.rules.name)
         };
         (!progress.is_cancelled()).then_some((filled, report.refused))
     }
