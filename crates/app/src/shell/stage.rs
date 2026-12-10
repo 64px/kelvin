@@ -641,7 +641,7 @@ pub fn view(s: &State, frame: &Frame, scale: f32) -> El {
         (Opening::Ready, View::Board) => notice(s, "notice", "This project has no board".into(), "Open its schematic with the switch at the top left.".into(), false),
         (Opening::Loading { path, picture, .. }, view) => picture.shown.as_ref().filter(|shown| view == View::Board && fits(shown)).map(super::first_picture::Shown::view).unwrap_or_else(|| notice(s, "notice", format!("Opening {}", file_name(path)), "The schematic and board load in the background.".into(), true)),
         (Opening::Failed { path, message }, _) => notice(s, "notice", format!("{} did not open", file_name(path)), message.clone(), false),
-        (Opening::Empty, _) => notice(s, "notice", "No project is open".into(), "Start Kelvin with a project: kelvin-app path/to/project.kicad_pro".into(), false),
+        (Opening::Empty, _) => notice(s, "notice", "No project is open".into(), s.keymap.caps(super::keymap::Action::OpenProject).first().map_or_else(|| "Open one from the menu.".to_owned(), |open| format!("Open one with {open}.")), false),
     };
     let centered = !matches!((&s.opening, s.ui.view), (_, View::Gerber) | (Opening::Ready, View::Board3d | View::Footprint | View::Symbol)) && (!matches!(&s.opening, Opening::Ready) || !matches!((s.ui.view, s.sheets.is_some(), s.board_drawn()), (View::Schematic, true, _) | (View::Board, _, true)));
     let area = if centered { area.center().child(content) } else { area.child(content) };

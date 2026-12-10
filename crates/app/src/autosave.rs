@@ -602,7 +602,10 @@ impl State {
         self.finish_saving();
         let directory = if path.is_dir() { path.clone() } else { path.parent().map(Path::to_path_buf).unwrap_or_default() };
         self.check_autosave(&directory, move |s, cancelled| {
-            if !cancelled {
+            if cancelled {
+                crate::project_manager::close_current(s);
+                crate::project_manager::launch(s);
+            } else {
                 s.opening = open::spawn(path, s.look(), waker);
             }
         });
@@ -715,6 +718,19 @@ pub mod scenes {
     pub fn recovery_none_checked(s: &mut State) {
         recovery(s);
         crate::shell::confirm::mark_rows(s, None, false);
+    }
+
+    pub fn cancel_open(s: &mut State) {
+        let Some(directory) = s.engine.as_ref().map(|engine| engine.design().dir.clone()) else { return };
+        let source = directory.join("pic_programmer.kicad_sch");
+        let autosave = directory.join("_autosave-pic_programmer.kicad_sch");
+        let Ok(mut text) = std::fs::read_to_string(&source) else { return };
+        text.push_str(" ");
+        if std::fs::write(&autosave, text).is_ok() {
+            s.open_project(directory.join("pic_programmer.kicad_pro"), std::sync::Arc::new(|| {}));
+            crate::shell::confirm::answer(s, crate::shell::confirm::Reply::Cancel);
+            let _ = std::fs::remove_file(&autosave);
+        }
     }
 }
 
