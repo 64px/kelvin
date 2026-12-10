@@ -64,3 +64,5 @@ Ran: after, seat-router one chained run `cargo check --workspace --all-targets &
 ## Unsure about
 Unsure about: the rewritten courtyard assertion was not separately run on the before tree (its before-failure is the first formulation's empty result). No remaining doubt on the follow-up paths; the workspace check and after-runs ran on seat-router at branch tip 2b0055510, before the final int/S-2 merge (5850e68ea), which changed none of the five fix files.
 Lead's verdict: accepted. Lead fixes: three IPC API paths still read the saved rules file (zone smoothing, the two item clearance queries) and one did not compile; the router test moved to pcb_rules_tests.rs for the file-size bar; the near examples no longer name a benchmark reference. The zone_fill command and route verification still read the saved file: sent back to the lane as a follow-up.
+
+Lead's verdict on the follow-up: accepted, no lead fixes. Verified on the merged tree with batch 4.
