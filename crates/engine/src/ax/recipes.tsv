@@ -37,3 +37,5 @@ datasheet pdf page heading outline read text	read a datasheet	kelvin.datasheet
 absolute maximum ratings limits thermal resistance datasheet find	find the absolute maximum ratings of a part	kelvin.datasheet
 simulate ngspice tran ac op circuit analysis	simulate the circuit	kelvin.sim.run
 measure rise time max min transient overshoot	measure a rise time	kelvin.sim.run
+fab check gerber drill verify package	check the fab package	kelvin.fab.check
+3d board picture view render	look at the board in 3D	render {view: "3d"}

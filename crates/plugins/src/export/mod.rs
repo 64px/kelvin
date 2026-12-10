@@ -1,5 +1,6 @@
 mod blender;
 mod fab;
+mod fab_check;
 mod ibom;
 mod layers;
 mod model;
@@ -7,6 +8,7 @@ mod render3d;
 
 pub(crate) use blender::blender;
 pub(crate) use fab::fab;
+pub(crate) use fab_check::{FabCheckArgs, fab_check};
 pub(crate) use ibom::ibom;
 pub(crate) use layers::layers;
 pub(crate) use model::model;

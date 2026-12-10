@@ -106,6 +106,7 @@ pub(crate) fn kelvin_name(op: &str) -> &'static str {
         "stitch_plan" => "kelvin.board.stitchPlan",
         "pours" => "kelvin.board.pours",
         "export_fab" => "kelvin.export.fab",
+        "fab_check" => "kelvin.fab.check",
         "export_ibom" => "kelvin.export.ibom",
         "export_model" => "kelvin.export.model",
         "export_layers" => "kelvin.export.layers",

@@ -491,7 +491,9 @@
       render3d: (options) => call("export_render3d", options ?? {}),
       layers: (options) => call("export_layers", typeof options?.layers === "string" ? { ...options, layers: [options.layers] } : (options ?? {})),
     }),
-    fab: (options) => call("export_fab", { house: "kicad", ...(options ?? {}) }),
+    fab: Object.assign((options) => call("export_fab", { house: "kicad", ...(options ?? {}) }), Object.freeze({
+      check: (options) => call("fab_check", options ?? {}),
+    })),
     blender: Object.freeze({ open: (options) => call("blender_open", options ?? {}) }),
     sim: Object.freeze({
       run: (options) => call("sim_run", options ?? {}),

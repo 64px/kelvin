@@ -26,7 +26,7 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "render",
-        description: "PNG of the board or a sheet. `focus` crops to a part, pad, net or symbol; `violation` to one of the last check; `box` to an area; `marks` labels; `save` writes it.",
+        description: "PNG of the board, a sheet or a 3D view. `focus` crops to a part, pad, net or symbol; `violation` to one of the last check; `box` to an area; `marks` labels; `save` writes it.",
         schema: render_schema,
     },
     ToolDef {
@@ -113,7 +113,7 @@ fn check_schema() -> Value {
 fn render_schema() -> Value {
     object(
         json!({
-            "view": { "enum": ["board", "schematic"], "description": "Default board." },
+            "view": { "enum": ["board", "schematic", "3d", "footprint", "symbol"], "description": "Default board." },
             "focus": { "type": "string" },
             "violation": { "type": "integer" },
             "box": mm_box(),
@@ -125,6 +125,9 @@ fn render_schema() -> Value {
             "show": { "type": "boolean" },
             "save_size": { "type": "integer" },
             "changes": { "type": "boolean" },
+            "side": { "enum": ["top", "bottom"] },
+            "layers": { "type": "array", "items": { "type": "string" } },
+            "of": { "type": "string" },
         }),
         &[],
     )
