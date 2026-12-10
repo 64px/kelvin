@@ -8,7 +8,7 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | Package | Builder | State | Lane | Branch | Batch |
 | --- | --- | --- | --- | --- | --- |
 | U0f | lead | merged into `v02` | | `int/U-1` | 1 |
-| U0a | Ember | accepted, handed over (batch 2 at `c1e482fb7`) | task `U0a scene contract and sweep gate` | `t3/U0a` | 2 |
+| U0a | Ember | merged into `v02` (batch 2) | task `U0a scene contract and sweep gate` | `t3/U0a` | 2 |
 | U0b | Ember | lane running | `U0b seeds git compare manager` (`...993956e8`) | `t3/U0b` | |
 | U0c | Ember | lane running | `U0c seeds simulator 3D machine` (`...62dff9fb`) | `t3/U0c` | |
 | U0d | Ember | lane running | `U0d seeds sheet symbol footprint` (`...66d30df5`) | `t3/U0d` | |
@@ -27,5 +27,7 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 ## Open
 
 - Next: review U0b to U0e as they report and batch them. U1a starts when S5b is in `v02` (U0a is in `int/U-1`).
-- `cargo xtask file-size` fails on `v02` itself (keymap.rs, shell/mod.rs, tools/draw.rs, not from this group); reported to the orchestrator with batch 2.
+- Batch checks include `cargo xtask theme-check`: the U0a batch missed it and the orchestrator fixed a budget count on `v02`.
+- 02:30 on 2026-12-10 the PC dropped for a few minutes. When it is gone: `MAC_SEAT=seat-mac-app ~/kelvin-build/mac-seat <cargo args>` for builds and tests; scene renders wait for the PC.
+- `cargo xtask file-size` failed on `v02` (fixed there by T-C batch 2); it was (keymap.rs, shell/mod.rs, tools/draw.rs, not from this group); reported to the orchestrator with batch 2.
 - The runner runs no seeds yet: U0b and U0c wire theirs into `xtask/src/scenes/run.rs`.
