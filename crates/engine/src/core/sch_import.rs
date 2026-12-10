@@ -253,7 +253,7 @@ fn load_sheet_from_file(
     crate::sch::hierarchy::load_children(&mut loaded, 0, &mut vec![0], None);
     if !loaded.errors.is_empty() && !continue_load {
         return Err(question(&format!(
-            "The entire schematic could not be loaded.  Errors occurred attempting to load hierarchical sheet schematics.\n{}",
+            "The entire schematic could not be loaded. Errors occurred while loading its hierarchical sheets:\n{}",
             loaded.errors.join("\n")
         )));
     }

@@ -299,6 +299,19 @@ fn lib_symbol_export_svg(commit: &mut Commit, args: &Args) -> Result<(), Command
     let source = design.library_view(args.text("library"))?;
     let flattened = source.flatten(symbol_in(&source, args.text("symbol"))?);
     let name = flattened.name.clone();
+    let placed = if single.is_some() {
+        let (unit_count, body_style_count) = (flattened.unit_count, flattened.body_style_count());
+        let (unit, body_style) = super::draw::placement(args, unit_count, body_style_count)?;
+        if unit == 0 {
+            return Err(CommandError::argument("unit", format!("0 is outside 1 to {unit_count}")));
+        }
+        if body_style == 0 {
+            return Err(CommandError::argument("body_style", format!("0 is outside 1 to {body_style_count}")));
+        }
+        Some((unit, body_style))
+    } else {
+        None
+    };
     let staged = std::env::temp_dir().join(format!("kelvin-symbol-svg-{}.kicad_sym", std::process::id()));
     std::fs::write(&staged, merged_file(&staged, vec![flattened])?).map_err(|error| CommandError::Refused(format!("{}: {error}", staged.display())))?;
     let mut job = crate::jobs::SymExportSvg::default();
@@ -309,7 +322,10 @@ fn lib_symbol_export_svg(commit: &mut Commit, args: &Args) -> Result<(), Command
     job.include_hidden_pins = args.bool("include_hidden_pins");
     job.include_hidden_fields = args.bool("include_hidden_fields");
     let result = match &single {
-        Some(file) => crate::sch::plot::sym_export::run_symbol_unit_svg(&job, args.int("unit") as i32, args.int("body_style") as i32, file),
+        Some(file) => {
+            let (unit, body_style) = placed.expect("a single file has a placement");
+            crate::sch::plot::sym_export::run_symbol_unit_svg(&job, unit, body_style, file)
+        }
         None => crate::sch::plot::sym_export::run_sym_export_svg(&job).map(drop),
     };
     let _ = std::fs::remove_file(&staged);

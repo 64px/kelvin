@@ -135,7 +135,7 @@ fn save_sheet_command(commit: &mut Commit, args: &Args) -> Result<(), CommandErr
 fn save_sheet(commit: &mut Commit, args: &Args, target: &SheetTarget) -> Result<(), CommandError> {
     let library = args.text("library");
     if library.is_empty() {
-        return Err(CommandError::Refused("Please select a library to save the design block to.".to_string()));
+        return Err(CommandError::Refused("Select a library to save the design block to.".to_string()));
     }
     let design = commit.design();
     refuse_nested(design, target.screen)?;
@@ -162,7 +162,7 @@ fn existing_block(commit: &Commit, id: &LibId) -> Result<DesignBlock, CommandErr
     let libraries = libraries_of(commit);
     let library = libraries.find(&id.lib_nickname).map_err(refused)?;
     if !crate::design_block::exists(&library.path, &id.item_name) {
-        return Err(CommandError::Refused("Please select a design block to save the schematic to.".to_string()));
+        return Err(CommandError::Refused("Select a design block to save the schematic to.".to_string()));
     }
     libraries.load(&id.lib_nickname, &id.item_name).map_err(|_| CommandError::Refused(format!("Design block '{}' does not exist.", id.item_name)))
 }
@@ -333,7 +333,7 @@ pub(super) fn save_selection(commit: &mut Commit, args: &Args, doc: DocId) -> Re
 
 pub(super) fn update_from_selection(commit: &mut Commit, id: &LibId, doc: DocId, ids: &[Kiid], overwrite: bool) -> Result<(), CommandError> {
     if ids.is_empty() {
-        return Err(CommandError::Refused("Please select some items to save as a design block.".to_string()));
+        return Err(CommandError::Refused("Select some items to save as a design block.".to_string()));
     }
     let design = commit.design();
     existing_block(commit, id)?;

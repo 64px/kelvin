@@ -195,7 +195,7 @@ fn candidate_line(s: &State, index: usize) -> El {
         })
         .child(text(candidate.name.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().min_w(0.0).grow(1.0))
         .child(text(candidate.library.clone()).font(ty::LABEL).color(c.ink_muted).w(150.0).shrink().truncate())
-        .child(text(candidate.pads.to_string()).font(ty::FIGURE).color(c.ink_muted).w(28.0).shrink())
+        .child(text(candidate.pads.to_string()).font(ty::FIGURE).color(c.ink).w(28.0).shrink())
 }
 
 fn library_line(s: &State, a: &Assign, index: usize) -> El {
@@ -227,7 +227,7 @@ fn library_line(s: &State, a: &Assign, index: usize) -> El {
         })
         .on_press(move |s: &mut State| s.fp_pick_library(&pick))
         .child(text(name.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().min_w(0.0).grow(1.0))
-        .child(text(count.to_string()).font(ty::FIGURE).color(c.ink_muted))
+        .child(text(count.to_string()).font(ty::FIGURE).color(c.ink))
 }
 
 fn whole_rows(body: f32) -> f32 {

@@ -173,9 +173,9 @@ impl State {
         self.show_appearance_choice(choice);
         if !session_only()
             && let Some(dir) = kelvin_engine::project::user_settings_dir()
-            && save_choice(&dir, choice).is_err()
+            && let Err(error) = save_choice(&dir, choice)
         {
-            self.toast("Appearance", "The choice could not be saved to kelvin.json.", false);
+            self.toast("Appearance", format!("The choice could not be saved: {error}. Try again."), false);
         }
     }
 

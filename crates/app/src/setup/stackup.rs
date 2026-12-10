@@ -466,7 +466,7 @@ impl Draft {
                 .child(text(self.adjust_title(units)).font(ty::LABEL).color(c.ink))
                 .child(input(k, edit, "stackup-adjust".into(), false, THICKNESS_W, |s: &mut State| draft(s).adjust.as_mut().expect("the adjust field is open")))
                 .child(text(unit).font(ty::LABEL).color(c.ink_muted))
-                .child(Button::new("OK").variant(ButtonVariant::Ghost).on_press(apply_adjust).build(k))
+                .child(Button::new("Apply adjustment").variant(ButtonVariant::Ghost).on_press(apply_adjust).build(k))
                 .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| draft(s).adjust = None).build(k)),
         };
         col()
@@ -555,7 +555,7 @@ impl Draft {
                 .details(&details)
                 .width(PICK_W)
                 .current(None)
-                .placeholder("...")
+                .placeholder("\u{2026}")
                 .label("Choose a material")
                 .open(is_open(&key))
                 .on_toggle(move |s: &mut State| toggle_menu(s, &toggle))
@@ -724,7 +724,7 @@ fn apply_adjust(s: &mut State) {
     if unlocked {
         d.set_default_layer_widths(value, units);
     } else {
-        d.notice = Some("All dielectric  thickness layers are locked".to_owned());
+        d.notice = Some("All dielectric thickness layers are locked.".to_owned());
     }
 }
 

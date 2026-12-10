@@ -87,6 +87,12 @@ fn autoroute(output: &Value) -> Option<Value> {
     if more > 0 {
         out["left_more"] = json!(more);
     }
+    if let Some(stopped) = output["stopped"].as_str() {
+        out["stopped"] = json!(stopped);
+        let untried: std::collections::BTreeSet<&str> = output["not_tried"].as_array().into_iter().flatten().filter_map(|entry| entry["net"].as_str()).collect();
+        out["not_tried"] = json!(output["not_tried_count"].as_u64().unwrap_or(0));
+        out["not_tried_nets"] = json!(untried);
+    }
     Some(out)
 }
 

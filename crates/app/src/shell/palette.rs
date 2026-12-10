@@ -14,18 +14,19 @@ mod form_zone;
 pub mod hotkeys;
 pub mod menu;
 pub mod menubar;
+mod kicad_words;
 
 use kelvin_engine::core::{COMMANDS, CommandDef, find_command};
-use rune::{Chord, Cursor, El, Icon, Key, KeyPlatform, Span, TextEdit, Tx, col, el, icon, rich, row, spacer, text, text_input};
+use rune::{Cursor, El, Icon, Key, Span, TextEdit, Tx, col, el, icon, rich, row, spacer, text, text_input};
 
 use super::classified::classified;
-use super::keymap::{Action, Binding, KeyHit, KeySource, Preset, Scope, command_scope, kicad_caps};
+use super::keymap::{Action, Binding, Preset, Scope, command_scope, kicad_caps};
 use super::model::{ComponentEntry, Place};
 use super::{List, State, View, checks, chrome::caps, icons};
 use crate::dialogs::Dialog;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
-pub use enable::disabled;
+pub use enable::{disabled, reason_for_action};
 
 pub(super) const WIDTH: f32 = 600.0;
 const ITEM_H: f32 = space::CONTROL;
@@ -34,49 +35,6 @@ const RECENT: usize = 5;
 const ENGINE_META: &str = "Engine command";
 const ENGINE_RANK: i32 = 10_000;
 const KEYWORD_BONUS: i32 = 20;
-const KICAD_WORDS: [(&str, Action); 41] = [
-    ("Eeschema", Action::ViewSchematic),
-    ("Schematic Editor", Action::ViewSchematic),
-    ("Pcbnew", Action::ViewBoard),
-    ("PCB Editor", Action::ViewBoard),
-    ("CvPcb", Action::AssignFootprints),
-    ("Assign Footprints", Action::AssignFootprints),
-    ("Footprint Editor", Action::FootprintEditor),
-    ("Symbol Editor", Action::SymbolEditor),
-    ("Gerber Viewer", Action::ViewGerber),
-    ("Gerbview", Action::ViewGerber),
-    ("3D Viewer", Action::View3d),
-    ("Project Manager", Action::ProjectManager),
-    ("Design Rules Checker", Action::RunDrc),
-    ("DRC", Action::RunDrc),
-    ("Electrical Rules Checker", Action::RunErc),
-    ("ERC", Action::RunErc),
-    ("Update PCB from Schematic", Action::UpdatePcbFromSchematic),
-    ("Fill All Zones", Action::Command("pcbnew.ZoneFiller.zoneFillAll")),
-    ("Unfill All Zones", Action::Command("pcbnew.ZoneFiller.zoneUnfillAll")),
-    ("Board Setup", Action::BoardSetup),
-    ("Design Rules", Action::BoardSetup),
-    ("Net Classes", Action::BoardSetup),
-    ("Board Stackup", Action::BoardSetup),
-    ("Plot", Action::Plot),
-    ("Generate Drill Files", Action::GenerateDrill),
-    ("Position File", Action::GeneratePosition),
-    ("Footprint Position File", Action::GeneratePosition),
-    ("Render Image", Action::V3dExportImage),
-    ("Export STEP", Action::ExportStep),
-    ("Annotate", Action::Annotate),
-    ("Update Schematic from PCB", Action::UpdateSchematicFromPcb),
-    ("Bill of Materials", Action::GenerateBom),
-    ("Netlist", Action::ExportNetlist),
-    ("Symbol Fields Table", Action::SymbolFieldsTable),
-    ("Schematic Setup", Action::SchematicSetup),
-    ("Symbol Library Manager", Action::ManageSymbolLibraries),
-    ("Manage Symbol Libraries", Action::ManageSymbolLibraries),
-    ("Manage Footprint Libraries", Action::ManageFootprintLibraries),
-    ("Configure Paths", Action::ConfigurePaths),
-    ("Add Symbol", Action::PlaceSymbol),
-    ("Rotate", Action::Rotate),
-];
 const SUGGESTED: [Action; 8] = [
     Action::ZoomFit,
     Action::ZoomSelection,
@@ -419,72 +377,6 @@ fn best<T>(mut found: Vec<(i32, usize, T)>, limit: usize) -> Vec<(i32, T)> {
     found.into_iter().map(|(score, _, item)| (score, item)).collect()
 }
 
-struct TypedKey {
-    chord: Chord,
-    forced: bool,
-}
-
-fn typed_key(query: &str) -> Option<TypedKey> {
-    let (marked, text) = query.strip_prefix('?').map_or((false, query), |rest| (true, rest));
-    let text = text.trim();
-    if text.is_empty() {
-        return None;
-    }
-    let single = text.chars().count() == 1 && text.chars().next().is_some_and(|c| c.is_alphanumeric());
-    let mut norm = String::new();
-    for c in text.chars() {
-        match c {
-            '\u{2318}' => norm.push_str("mod+"),
-            '\u{2303}' => norm.push_str("ctrl+"),
-            '\u{2325}' => norm.push_str("alt+"),
-            '\u{21e7}' => norm.push_str("shift+"),
-            _ => norm.push(c),
-        }
-    }
-    let norm = norm
-        .split('+')
-        .map(|part| {
-            let part = part.trim().to_lowercase();
-            match part.as_str() {
-                "cmd" | "command" | "meta" => "mod".to_owned(),
-                _ => part,
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("+");
-    let chord: Chord = norm.parse().ok()?;
-    let forced = marked || norm.contains('+');
-    (forced || single).then_some(TypedKey { chord, forced })
-}
-
-fn command_meta(s: &State, action: Action, fallback: &str) -> String {
-    let Some(mut meta) = menubar::path_of(s, action) else { return fallback.to_owned() };
-    if s.keymap.preset == Preset::Kelvin {
-        let kicads = kicad_caps(s.keymap.binding(action).id);
-        if !kicads.is_empty() && kicads != s.keymap.caps(action) {
-            meta.push_str(" · KiCad: ");
-            meta.push_str(&kicads.join("+"));
-        }
-    }
-    meta
-}
-
-fn key_hit(s: &State, runnable: &Runnable, hit: &KeyHit, chord: &Chord, score: i32) -> Hit {
-    let label = chord.label_on(KeyPlatform::current());
-    let mut meta = match hit.source {
-        KeySource::Active => format!("Key {label}"),
-        KeySource::User => format!("Your key {label}"),
-        KeySource::KiCad => format!("KiCad key {label}"),
-    };
-    if let Target::Command(action) = runnable.target
-        && let Some(path) = menubar::path_of(s, action)
-    {
-        meta.push_str(" · ");
-        meta.push_str(&path);
-    }
-    with_reason(s, Hit { target: runnable.target.clone(), label: runnable.label.clone(), matched: Vec::new(), meta, score, disabled: None })
-}
-
 pub fn search(s: &State) -> Vec<Group> {
     let (prefix, q) = scope_of(&s.ui.query.text);
     if prefix == Some('/') {
@@ -520,21 +412,12 @@ pub fn search(s: &State) -> Vec<Group> {
             let by_label = fuzzy_score(&pq, &r.label);
             let by_name = r.name.and_then(|name| fuzzy_score(&pq, name)).map(|score| score - 10);
             let plugin = matches!(r.target, Target::Native(_)).then_some("plugin");
-            let by_keyword = KICAD_WORDS.iter().filter(|(_, action)| r.target == Target::Command(*action)).map(|(word, _)| *word).chain(plugin).filter_map(|word| fuzzy_score(&pq, word)).map(|score| score + KEYWORD_BONUS).max();
+            let by_keyword = kicad_words::words_of(&r.target).chain(plugin).filter_map(|word| fuzzy_score(&pq, word)).map(|score| score + KEYWORD_BONUS).max();
             let Some((score, labelled)) = [(by_label, true), (by_name, false), (by_keyword, false)].into_iter().filter_map(|(score, labelled)| Some((score?, labelled))).reduce(|a, b| if b.0 > a.0 { b } else { a }) else { continue };
             let engine = if matches!(r.target, Target::Engine(_)) { ENGINE_RANK } else { 0 };
             found.push((score + recency(s, &r.target) - engine, r.label.len(), (at, labelled)));
         }
-        let typed = typed_key(q);
-        let key_runnables: Vec<(Runnable, &KeyHit)> = match &typed {
-            Some(typed) => s
-                .keymap
-                .key_hits(&typed.chord)
-                .iter()
-                .filter_map(|hit| all.iter().find(|r| r.target == Target::Command(hit.action)).map(|r| (r.clone(), hit)))
-                .collect(),
-            None => Vec::new(),
-        };
+        let keyed = kicad_words::keyed(s, q, &all);
         let limit = if prefix.is_some() { 12 } else { 4 };
         let mut taken: Vec<Option<Runnable>> = all.into_iter().map(Some).collect();
         let name_hits: Vec<Hit> = best(found, limit)
@@ -543,41 +426,13 @@ pub fn search(s: &State) -> Vec<Group> {
                 let r = taken[at].take()?;
                 let matched = if labelled { fuzzy_matched(&pq, &r.label) } else { Vec::new() };
                 let meta = match r.target {
-                    Target::Command(action) => command_meta(s, action, &r.meta),
+                    Target::Command(action) => kicad_words::command_meta(s, action, &r.meta),
                     _ => r.meta.clone(),
                 };
                 Some(with_reason(s, Hit { target: r.target, label: r.label, matched, meta, score, disabled: None }))
             })
             .collect();
-        let mut hits: Vec<Hit> = Vec::new();
-        let push = |hit: Hit, hits: &mut Vec<Hit>| {
-            if !hits.iter().any(|held| held.target == hit.target) {
-                hits.push(hit);
-            }
-        };
-        if let Some(typed) = &typed {
-            let base = if typed.forced { 5_000 } else { -100 };
-            let key_hits: Vec<Hit> = key_runnables.iter().enumerate().map(|(at, (runnable, hit))| key_hit(s, runnable, hit, &typed.chord, base - at as i32)).collect();
-            if typed.forced {
-                for hit in key_hits {
-                    push(hit, &mut hits);
-                }
-                for hit in name_hits {
-                    push(hit, &mut hits);
-                }
-                hits.truncate(limit);
-            } else {
-                for hit in name_hits {
-                    push(hit, &mut hits);
-                }
-                for hit in key_hits.into_iter().take(4) {
-                    push(hit, &mut hits);
-                }
-            }
-        } else {
-            hits = name_hits;
-        }
-        groups.push(Group { title: "Commands".to_owned(), hits });
+        groups.push(Group { title: "Commands".to_owned(), hits: kicad_words::merged(keyed, name_hits, limit) });
     }
     if wants('@') {
         let mut found = Vec::new();
@@ -687,7 +542,7 @@ fn label(hit: &Hit, c: &Colors) -> El {
     if hit.matched.is_empty() && path > 0 {
         spans.push(Span { start: 0, end: path as u32, color: Some(c.ink_muted), ..Span::default() });
     }
-    let ink = if hit.disabled.is_some() { c.ink_muted } else { c.ink };
+    let ink = if hit.disabled.is_some() { c.disabled_ink } else { c.ink };
     for &b in &hit.matched {
         let len = hit.label[b..].chars().next().map_or(1, char::len_utf8);
         spans.push(Span { start: b as u32, end: (b + len) as u32, color: Some(ink), ..Span::default() });
@@ -703,7 +558,6 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
     };
     let off = hit.disabled.is_some();
     row().key(format!("hit{index}"))
-        .opacity(if off { 0.55 } else { 1.0 })
         .h(ITEM_H)
         .px(12.0)
         .gap(12.0)
@@ -715,10 +569,10 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
             s.ui.palette_index = index;
             activate(s, tx);
         })
-        .child(icon(glyph_for(s, &hit.target), 16.0).color(c.ink_muted.alpha(if off { 0.6 } else { 1.0 })))
+        .child(icon(glyph_for(s, &hit.target), 16.0).color(if off { c.disabled_ink } else { c.ink_muted }))
         .child(el().grow(1.0).min_w(0.0).child(label(hit, c)))
-        .child(text(hit.meta.clone()).font(ty::LABEL).color(c.ink_muted).max_w(if off { 260.0 } else { 320.0 }).truncate())
-        .children(keys.map(|k| row().w(84.0).justify_end().opacity(if off { 0.5 } else { 1.0 }).child(k)))
+        .child(text(hit.meta.clone()).font(ty::LABEL).color(if off { c.disabled_ink } else { c.ink_muted }).max_w(if off { 260.0 } else { 320.0 }).truncate())
+        .children(keys.map(|k| row().w(84.0).justify_end().child(k)))
 }
 
 pub fn activate(s: &mut State, tx: &mut Tx) {

@@ -27,7 +27,7 @@ pub static PAIR_DIMENSIONS: Dialog = Dialog {
     changed: unchanged,
     key: title_key,
     check: no_check,
-    apply: "OK",
+    apply: "Save dimensions",
     buttons: &[],
     default: None,
     modeless: false,

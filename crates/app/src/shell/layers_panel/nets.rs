@@ -171,7 +171,7 @@ fn net_row(s: &State, position: usize) -> El {
         .on_secondary_press(move |s: &mut State, at, _| net_menu(s, code, [at.x, at.y]))
         .child(net_swatch(s, &name, code))
         .child(weighted(&net.label(), ty::LABEL, ty::LABEL_STRONG, lit, if visible { c.ink } else { c.ink_muted }).truncate().min_w(0.0).grow(1.0))
-        .child(text(net.pads.to_string()).font(ty::MICRO).color(c.ink_muted))
+        .child(text(net.pads.to_string()).font(ty::MICRO).color(c.ink))
         .child(
             el().key(format!("eye-net-{code}"))
                 .size(24.0, 24.0)
@@ -229,7 +229,7 @@ fn class_row(s: &State, name: &str, count: usize) -> El {
         .help(format!("{count} nets in {name}"))
         .child(swatch)
         .child(weighted(name, ty::LABEL, ty::LABEL_STRONG, false, if visible { c.ink } else { c.ink_muted }).truncate().min_w(0.0).grow(1.0))
-        .child(text(count.to_string()).font(ty::MICRO).color(c.ink_muted))
+        .child(text(count.to_string()).font(ty::MICRO).color(c.ink))
         .child(
             el().key(format!("eye-netclass-{name}"))
                 .size(24.0, 24.0)

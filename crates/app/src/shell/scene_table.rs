@@ -62,14 +62,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("background-jobs", background_jobs::scene),
     ("zone-fill-jobs", background_jobs::fill_scene),
     ("pf-ux-notices", background_jobs::notices_scene),
-    ("nets", |s| {
-        s.set_view(View::Board);
-        s.appearance.tab = layers_panel::appearance::Tab::Nets;
-        let hidden: Vec<String> = s.doc.nets.iter().filter(|net| !net.name.is_empty()).map(|net| net.name.clone()).skip(2).take(3).collect();
-        for name in hidden {
-            s.toggle_net_ratsnest(&name);
-        }
-    }),
+    ("nets", stage::nets_scene),
     ("net-row-colors", |s| {
         s.set_view(View::Board);
         s.appearance.tab = layers_panel::appearance::Tab::Nets;
@@ -114,11 +107,7 @@ Produce PCB")),
         s.ui.palette_open = true;
         s.ui.query = TextEdit::new("r1");
     }),
-    ("language-german", |s| {
-        s.select_language(language::languages().find(|(_, label)| *label == "Deutsch").map_or(0, |(index, _)| index));
-        s.ui.palette_open = true;
-        s.ui.query = TextEdit::new("/Sprache");
-    }),
+    ("language-german", stage::language_german),
     ("point-editor", tools::point_edit_scene),
     ("move-corner-to", tools::move_corner_scene),
     ("point-editor-angles", tools::polygon_point_edit_scene),
@@ -212,7 +201,9 @@ Produce PCB")),
     ("zone-properties-hatched", |s| zone_scene(s, true)),
     ("convert-to-zone", convert_zone_scene),
     ("filter-selection", filter_selection_scene),
-    ("schematic-selection-filter", sch_selection_filter_scene),
+    ("schematic-selection-filter", tools::filter::schematic_scene),
+    ("selection-filter-docked", tools::filter::docked_scene),
+    ("selection-filter-collapsed", tools::filter::collapsed_scene),
     ("board-bounding-boxes", |s| {
         s.set_view(View::Board);
         s.ui.advanced.draw_bounding_boxes = true;
@@ -448,7 +439,7 @@ Produce PCB")),
         }
         palette::form::check(s);
     }),
-    ("board-group-entered", board_group_entered_scene),
+    ("board-group-entered", stage::board_group_entered),
     ("footprint-wizard", |s| footprint_wizard_scene(s, false)),
     ("footprint-wizard-page-2", |s| footprint_wizard_scene(s, true)),
     ("footprint-checker", footprint_editor::scenes::checker),
@@ -1001,6 +992,8 @@ Produce PCB")),
     ("checks-inspect-empty", |s| checks::scene(s, "inspect-empty")),
     ("checks-menu", |s| checks::scene(s, "menu")),
     ("checks-drc", |s| checks::scene(s, "drc")),
+    ("checks-problem", |s| checks::scene(s, "problem")),
+    ("checks-drc-selected", |s| checks::scene(s, "drc-selected")),
     ("palette-recent", palette::scenes::recent),
     ("palette-engine", palette::scenes::engine),
     ("palette-disabled", palette::scenes::disabled),
@@ -1076,24 +1069,7 @@ Produce PCB")),
     ("update-schematic-from-pcb", |s| s.run(Action::UpdateSchematicFromPcb)),
     ("rescue-symbols", |s| s.run(Action::RescueSymbols)),
     ("remap-symbols", |s| s.run(Action::RemapSymbols)),
-    ("select-connection-pins", |s| {
-        s.set_view(View::Schematic);
-        let (wires, pins): (Vec<Kiid>, HashSet<Kiid>) = {
-            let Some(schematic) = s.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref()) else { return };
-            let screen = s.sheets.as_ref().expect("sheets").screen(schematic);
-            let wires = screen.items.iter().filter_map(|item| match item { kelvin_engine::sch::screen::SchItem::Line(line) if line.layer == kelvin_engine::sch::items::LineLayer::Wire => Some(item.uuid()), _ => None }).collect();
-            let pins = screen.items.iter().filter_map(|item| match item { kelvin_engine::sch::screen::SchItem::Symbol(symbol) => Some(symbol.pins.iter().map(|pin| pin.uuid)), _ => None }).flatten().collect();
-            (wires, pins)
-        };
-        for wire in wires {
-            s.set_selection([wire].into_iter().collect());
-            s.run(Action::SelectConnection);
-            if s.selected.iter().any(|id| pins.contains(id)) {
-                break;
-            }
-        }
-        s.run(Action::ZoomSelection);
-    }),
+    ("select-connection-pins", stage::select_connection_pins),
     ("item-colors-own", stage::item_colors_own),
     ("item-colors-theme", |s| {
         s.set_view(View::Schematic);

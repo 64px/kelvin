@@ -128,6 +128,20 @@ pub(super) fn edit_zones(commit: &mut Commit, args: &Args, ids: Vec<Kiid>) -> Re
         .opt_int("outline_hatch_pitch")
         .map(|value| within("outline_hatch_pitch", value, mm_to_iu(ZONE_BORDER_HATCH_MINDIST_MM), mm_to_iu(ZONE_BORDER_HATCH_MAXDIST_MM), "The outline hatch pitch is from 0.1 mm to 2 mm."))
         .transpose()?;
+    let hatch_width = args.opt_int("hatch_width").map(|value| within("hatch_width", value, 0, i32::MAX, "The hatch width is a length from 0.")).transpose()?;
+    let hatch_gap = args.opt_int("hatch_gap").map(|value| within("hatch_gap", value, 0, i32::MAX, "The hatch gap is a length from 0.")).transpose()?;
+    let thermal_gap = args.opt_int("thermal_gap").map(|value| within("thermal_gap", value, 0, i32::MAX, "The thermal gap is a length from 0.")).transpose()?;
+    let smoothing_level = args.opt_int("smoothing_level").map(|value| within("smoothing_level", value, 0, 3, "The smoothing level is 0 to 3.")).transpose()?;
+    let smoothing_value = args
+        .opt_number("smoothing_value")
+        .map(|value| {
+            if (0.0..=1.0).contains(&value) {
+                Ok(value)
+            } else {
+                Err(CommandError::argument("smoothing_value", "The smoothing value is from 0 to 1.".to_string()))
+            }
+        })
+        .transpose()?;
     for id in &ids {
         let current = board.zones.iter().find(|zone| zone.uuid == *id).expect("the zone was listed above");
         let minimum = min_width.unwrap_or(current.min_thickness);
@@ -136,8 +150,8 @@ pub(super) fn edit_zones(commit: &mut Commit, args: &Args, ids: Vec<Kiid>) -> Re
         }
         let hatched = args.opt_text("fill_mode").map_or(current.fill_mode == ZoneFillMode::HatchPattern, |mode| mode == "hatched");
         if hatched {
-            for (argument, held) in [("hatch_width", current.hatch_thickness), ("hatch_gap", current.hatch_gap)] {
-                if args.opt_int(argument).map_or(held, |value| value.clamp(0, i64::from(i32::MAX)) as i32) < minimum {
+            for (argument, held, given) in [("hatch_width", current.hatch_thickness, hatch_width), ("hatch_gap", current.hatch_gap, hatch_gap)] {
+                if given.unwrap_or(held) < minimum {
                     return Err(CommandError::argument(argument, "The hatch width and gap are at least the minimum width.".to_string()));
                 }
             }
@@ -179,16 +193,16 @@ pub(super) fn edit_zones(commit: &mut Commit, args: &Args, ids: Vec<Kiid>) -> Re
             if let Some(angle) = args.opt_number("hatch_orientation") {
                 zone.hatch_orientation = EdaAngle(angle).normalize180().0;
             }
-            if let Some(width) = args.opt_int("hatch_width") {
-                zone.hatch_thickness = width as i32;
+            if let Some(width) = hatch_width {
+                zone.hatch_thickness = width;
             }
-            if let Some(gap) = args.opt_int("hatch_gap") {
-                zone.hatch_gap = gap as i32;
+            if let Some(gap) = hatch_gap {
+                zone.hatch_gap = gap;
             }
-            if let Some(level) = args.opt_int("smoothing_level") {
-                zone.hatch_smoothing_level = level as i32;
+            if let Some(level) = smoothing_level {
+                zone.hatch_smoothing_level = level;
             }
-            if let Some(value) = args.opt_number("smoothing_value") {
+            if let Some(value) = smoothing_value {
                 zone.hatch_smoothing_value = value;
             }
             if let Some(clearance) = clearance {
@@ -205,8 +219,8 @@ pub(super) fn edit_zones(commit: &mut Commit, args: &Args, ids: Vec<Kiid>) -> Re
                     _ => ZoneConnection::Thermal,
                 };
             }
-            if let Some(gap) = args.opt_int("thermal_gap") {
-                zone.thermal_gap = gap as i32;
+            if let Some(gap) = thermal_gap {
+                zone.thermal_gap = gap;
             }
             if let Some(width) = spoke_width {
                 zone.thermal_spoke_width = width;

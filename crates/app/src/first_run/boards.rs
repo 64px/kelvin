@@ -84,12 +84,15 @@ impl Thumbs {
             self.asked = true;
             let (send, drawn) = channel();
             self.drawn = Some(drawn);
-            for board in boards.iter().filter(|board| matches!(board.plate, Plate::Drawing)) {
+            for board in boards.iter_mut().filter(|board| matches!(board.plate, Plate::Drawing)) {
                 let (send, waker, file, project) = (send.clone(), waker.clone(), board.board_file(), board.project.clone());
-                let _ = rune::task::spawn("kelvin-first-run-picture", move || {
+                let spawned = rune::task::spawn("kelvin-first-run-picture", move || {
                     let _ = send.send((project, plate_of(&file)));
                     waker();
                 });
+                if spawned.is_err() {
+                    board.plate = Plate::Missing;
+                }
             }
             return false;
         }
@@ -156,11 +159,14 @@ pub fn poll_preview(s: &mut State, waker: Option<Waker>) -> bool {
         open.preview.asked = Some(file.clone());
         let (send, loading) = channel();
         open.preview.loading = Some(loading);
-        let _ = rune::task::spawn("kelvin-first-run-board", move || {
+        let spawned = rune::task::spawn("kelvin-first-run-board", move || {
             let loaded = plate::load(&file);
             let _ = send.send((file, loaded));
             waker();
         });
+        if spawned.is_err() {
+            open.preview.loading = None;
+        }
         return true;
     }
     let Some((file, loaded)) = open.preview.loading.as_ref().and_then(|loading| loading.try_recv().ok()) else { return false };

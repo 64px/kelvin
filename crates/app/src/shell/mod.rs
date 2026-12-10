@@ -43,6 +43,7 @@ pub mod agentbar;
 mod number_step;
 mod states_scene;
 mod scene_table;
+mod settings_load;
 pub use scene_table::SCENES;
 mod reorderable;
 mod repeat;
@@ -61,7 +62,7 @@ pub(crate) mod words;
 pub(crate) mod workspace;
 pub use engine_away::{holds, holds_input};
 mod history;
-mod hud;
+mod hud; mod rail;
 pub(crate) mod dock;
 pub(crate) mod frame;
 pub(crate) mod titlebar;
@@ -355,7 +356,7 @@ pub(crate) mod gap_list;
 pub(crate) mod kicad_source;
 mod sheets;
 mod stage;
-mod toasts;
+pub(crate) mod toasts;
 pub(crate) mod tools;
 #[path = "../viewer3d/mod.rs"]
 pub(crate) mod viewer3d;
@@ -471,7 +472,7 @@ pub struct Ui {
     Window pub panels: bool,
     Window pub layers_open: bool,
     Window pub inspector_open: bool,
-    Window pub docks: [dock::Layout; 6],
+    Window pub docks: Box<[dock::Layout; 6]>,
     Window pub slide: Option<dock::Slide>,
     Window pub action_by_key: bool,
     Window pub window_size: [f32; 2],
@@ -701,23 +702,6 @@ fn protect_user_settings() {
     }
 }
 
-impl State {
-    pub(crate) fn load_app_settings(&mut self) {
-        self.ui.common = Box::new(crate::dialogs::app_settings(new_common_settings));
-        self.ui.habits = habits::Habits::load(kelvin_engine::project::user_settings_dir().as_deref());
-        self.apply_habits();
-        self.ui.toolbars = Box::new(toolbar_config::Toolbars::load());
-        self.ui.eeschema = Box::new(crate::dialogs::app_settings(new_eeschema_settings));
-        self.ui.pcbnew = Box::new(crate::dialogs::app_settings(new_pcbnew_settings));
-        self.appearance.set_visible(kelvin_engine::settings::layer_ids::LAYER_RATSNEST, self.ui.pcbnew.pcb_display_ratsnest_global);
-        self.follow_system = crate::preferences::appearance::follows_system_at_start();
-        *self.ui.symbol_editor = crate::dialogs::app_settings(new_symbol_editor_settings);
-        *self.ui.footprint_editor = crate::dialogs::app_settings(new_footprint_editor_settings);
-        *self.ui.pl_editor = crate::dialogs::app_settings(new_pl_editor_settings);
-        self.symbol_editor.hide_electrical_types = !self.ui.symbol_editor.show_pin_electrical_type;
-    }
-}
-
 pub fn init() -> State {
     protect_user_settings();
     let args = rune::tooling::Args::parse();
@@ -803,7 +787,7 @@ impl State {
                 panels: true,
                 layers_open: true,
                 inspector_open: true,
-                docks: dock::Layout::all_defaults(),
+                docks: Box::new(dock::Layout::all_defaults()),
                 slide: None,
                 action_by_key: false,
                 window_size: [1440.0, 900.0],
@@ -2933,9 +2917,8 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     let candidates = s.keymap.actions(ev, tx, s.area());
     let Some(a) = candidates.iter().copied().find(|a| palette::disabled(s, &palette::Target::Command(*a)).is_none()).or_else(|| candidates.first().copied()) else { return false };
-    if (s.ui.palette_open && a != Action::Palette) || modal {
-        return false;
-    }
+    if candidates.contains(&Action::Undo) && crate::dialogs::pcb::footprint_checker::restore_deleted(s) { return true; }
+    if (s.ui.palette_open && a != Action::Palette) || modal { return false; }
     tx.instant();
     let idle = s.tools.active.is_none();
     s.ui.action_by_key = true;
@@ -3161,11 +3144,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         return compare;
     }
     let [window_w, window_h] = cx.layout_size("shell").unwrap_or([1440.0, 900.0]);
-    if let Some(open) = &s.first_run {
-        return crate::first_run::view(s, open)
-            .child(col().key("notices").pin(None, None, Some(space::EDGE), Some(space::EDGE)).gap(8.0).items_end().child(toasts::view(s)))
-            .children(confirm::view(s, [window_w, window_h]))
-            .children(crate::intro::view(s, cx.is_reduced_motion()));
+    if s.first_run.is_some() {
+        return crate::first_run::root(s, [window_w, window_h], cx.is_reduced_motion());
     }
     let (width, height) = cx.viewport();
     let frame = frame::Frame::of(s, [width, height]);
@@ -3218,7 +3198,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(proposal_card(s, &frame))
         .children(agentbar::view(s).map(|bar| frame.pin_in_free(row().key("agent-bar-row").justify_center().child(bar.tab_index(2)), None, Some(0.0), Some(agent_bottom), Some(0.0))))
         .child(col().key("notices").pin(None, None, Some(frame.inspector + e), Some(frame.dock + frame.rail + if welcome && s.support.due.is_some() { e } else { toasts::LIFT })).gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)))
-        .children((!welcome).then(|| chrome_stop(hud::status(s).key("status"), 8).pin(Some(frame.sidebar), None, Some(frame.inspector), Some(0.0))))
+        .children((!welcome).then(|| chrome_stop(rail::view(s, &frame), 8)))
         .children(tools::layer(s))
         .children(s.calculator.as_ref().map(|calculator| crate::calculator::view(s, calculator)))
         .children(s.ui.palette_open.then(|| palette::view(s, window_h)))
@@ -3227,6 +3207,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(sheet_sync::view(s, window_h))
         .children(palette::menu::view(s, cx.layout_size("shell").unwrap_or([1440.0, window_h]), s.palette.menu.as_ref().and_then(|menu| menu.anchor).and_then(|key| cx.layout(key))).filter(|_| !simulator_over))
         .children(inspector::overlay(s))
+        .children(checks::overlay(s))
         .children(layers_panel::colors::overlay(s))
         .children(viewer3d::appearance::overlay(s))
         .children(background_jobs::overlay(s))
@@ -3290,22 +3271,6 @@ fn select_footprints(s: &mut State, references: &[&str]) {
 fn dialog_scene(s: &mut State, action: Action, typed: &[(&str, &str)], switched: &[&'static str]) {
     select_footprints(s, &["U1", "U2"]);
     fill_dialog(s, action, typed, switched);
-}
-
-fn board_group_entered_scene(s: &mut State) {
-    s.set_view(View::Board);
-    let mut ids = Vec::new();
-    for (y, width) in [(90_000_000_i64, 250_000_i64), (93_000_000, 400_000)] {
-        s.engine_call(Call { command: "board.add_track".into(), args: json!({ "layer": "F.Cu", "start": [150_000_000, y], "end": [160_000_000, y], "width": width }) });
-        ids.extend(std::mem::take(&mut s.last_added));
-    }
-    let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
-    s.engine_call(Call { command: "board_item.group".into(), args: json!({ "ids": ids }) });
-    let group = s.engine.as_ref().and_then(|engine| engine.design().pcb().groups.last().map(|group| group.uuid));
-    s.engine_call(Call { command: "board_group.set".into(), args: json!({ "id": group.map(|id| id.to_string()), "name": "Power stage" }) });
-    s.set_selection(group.into_iter().collect());
-    s.run(Action::GroupEnter);
-    s.zoom_to_selection(false);
 }
 
 fn footprint_wizard_scene(s: &mut State, second_page: bool) {
@@ -3405,12 +3370,6 @@ fn sheet_tools_flyout_scene(s: &mut State) {
     if let Some(menu) = s.palette.menu.as_mut() {
         menu.open = Some(8);
     }
-}
-
-fn sch_selection_filter_scene(s: &mut State) {
-    s.set_view(View::Schematic);
-    s.tools.select.filter_open = true;
-    tools::turn_filter_off(s, &[tools::Row::Symbols, tools::Row::Text]);
 }
 
 fn filter_selection_scene(s: &mut State) {

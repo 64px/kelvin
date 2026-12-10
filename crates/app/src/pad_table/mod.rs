@@ -63,7 +63,7 @@ const TYPE: usize = 1;
 const DRILL_X: usize = 7;
 const DRILL_Y: usize = 8;
 
-const INDETERMINATE: &str = "...";
+const INDETERMINATE: &str = "\u{2026}";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Draft {

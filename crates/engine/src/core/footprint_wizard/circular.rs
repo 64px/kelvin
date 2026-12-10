@@ -20,7 +20,7 @@ pub(super) const CIRCULAR: WizardDef = WizardDef {
 fn parameters() -> Vec<Param> {
     vec![
         Param::new("Pads", "count", Units::Integer, "6").min(Num::Int(1)).designator("n"),
-        Param::new("Pads", "center diameter", Units::Mm, "5").min(Num::Int(0)).designator("r").hint("Centre distance between pads"),
+        Param::new("Pads", "center diameter", Units::Mm, "5").min(Num::Int(0)).designator("r").hint("Center distance between pads"),
         Param::new("Pads", "diameter", Units::Mm, "1.5"),
         Param::new("Pads", "drill", Units::Mm, "0.8"),
         Param::new("Pads", "angle", Units::Degrees, "0").designator("a"),

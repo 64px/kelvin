@@ -240,7 +240,8 @@ fn interactive_the_web_view_follows_its_region_exchanges_provider_messages_and_f
             (w * ratio - f64::from(want[2])).abs() <= ratio + 0.5 && (h * ratio - f64::from(want[3])).abs() <= ratio + 0.5
         })
     };
-    run.check("scale: the page viewport equals the region", viewport_ok(&snapshot, want), format!("page {:?} x {:?} at ratio {:?}, region {} x {}", snapshot.as_ref().map(|v| &v["w"]), snapshot.as_ref().map(|v| &v["h"]), snapshot.as_ref().map(|v| &v["ratio"]), want[2], want[3]));
+    let (page_w, page_h, ratio) = snapshot.as_ref().map_or((0.0, 0.0, 1.0), |value| (value["w"].as_f64().unwrap_or(0.0), value["h"].as_f64().unwrap_or(0.0), value["ratio"].as_f64().unwrap_or(1.0)));
+    run.check("scale: the page viewport equals the region", viewport_ok(&snapshot, want), format!("page {page_w} x {page_h} at ratio {ratio}, region {} x {}", want[2], want[3]));
     run.check("theme: the page follows the dark frame", snapshot.as_ref().is_some_and(|value| value["dark"] == true), format!("{:?}", snapshot.as_ref().map(|v| &v["dark"])));
     let picture = out.join("remote-panel-web-view-dark.png");
     let result = capture(top, &picture);

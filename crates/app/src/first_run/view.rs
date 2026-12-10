@@ -39,7 +39,7 @@ pub fn link(c: &Colors, key: &str, label: &str) -> El {
         .role("button")
         .label(label.to_owned())
         .cursor(Cursor::Pointer)
-        .hover(c.hover)
+        .hover(c.hover).press(c.pressed)
         .press(c.pressed)
         .press_scale(motion::PRESS_SCALE)
         .motion(motion::FAST)
@@ -84,7 +84,7 @@ fn choice(c: &Colors, key: &str, title: &str, words: &str, on: bool) -> El {
                 .child(col().grow(1.0).min_w(0.0).child(text(title.to_owned()).font(ty::BODY_STRONG).color(c.ink)).child(text(words.to_owned()).font(ty::LABEL).color(c.ink_muted).wrap().mt(space::STRIP_GAP)))
                 .child(radio(c, on)),
         );
-    if on { face.border(stroke::RING, c.ink) } else { face.border(stroke::HAIRLINE, c.edge).hover(c.hover) }
+    if on { face.border(stroke::RING, c.ink) } else { face.border(stroke::HAIRLINE, c.edge).hover(c.hover).press(c.pressed) }
 }
 
 fn agent_lines(open: &FirstRun, c: &Colors) -> El {
@@ -154,7 +154,7 @@ fn board_row(c: &Colors, at: usize, board: &Board, on: bool, demo: bool) -> El {
         .child(tray(c, board))
         .child(col().grow(1.0).min_w(0.0).child(text(board.name.clone()).font(ty::BODY_MEDIUM).color(c.ink).truncate_middle()).child(text(facts(board)).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3)));
     let face = if demo { face.on_press(move |s: &mut State| s.first_run_open_demo(at)) } else { face.on_press(move |s: &mut State| s.first_run_pick_board(at)) };
-    if on { face.border(stroke::RING, c.ink) } else { face.border(stroke::RING, rune::Color::TRANSPARENT).hover(c.hover) }
+    if on { face.border(stroke::RING, c.ink) } else { face.border(stroke::RING, rune::Color::TRANSPARENT).hover(c.hover).press(c.pressed) }
 }
 
 fn boards_step(open: &FirstRun, c: &Colors) -> El {

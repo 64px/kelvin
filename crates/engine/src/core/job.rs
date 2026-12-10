@@ -53,6 +53,7 @@ pub struct Job {
     phase: AtomicU8,
     started: Mutex<Instant>,
     deadline: Mutex<Option<Instant>>,
+    ceiling: Mutex<Option<Instant>>,
     history: Mutex<Vec<(Phase, Duration)>>,
     reporters: Mutex<Vec<Weak<ProgressReporter>>>,
 }
@@ -66,6 +67,14 @@ impl Default for Job {
 impl Job {
     pub fn with_limit(limit: Duration) -> Job {
         Job::new(Some(limit))
+    }
+
+    pub fn bound(&self, limit: Duration) {
+        *self.ceiling.lock().expect("the ceiling lock is not poisoned") = Some(Instant::now() + limit);
+    }
+
+    pub fn time_left(&self) -> Option<Duration> {
+        self.ceiling.lock().expect("the ceiling lock is not poisoned").map(|ceiling| ceiling.saturating_duration_since(Instant::now()))
     }
 
     pub fn restart(&self, limit: Option<Duration>) {
@@ -86,6 +95,7 @@ impl Job {
             phase: AtomicU8::new(Phase::Reading as u8),
             started: Mutex::new(created),
             deadline: Mutex::new(limit.map(|limit| created + limit)),
+            ceiling: Mutex::new(None),
             history: Mutex::new(Vec::new()),
             reporters: Mutex::new(Vec::new()),
         }
@@ -114,7 +124,8 @@ impl Job {
     }
 
     pub fn cancelled(&self) -> bool {
-        if self.deadline.lock().expect("the deadline lock is not poisoned").is_some_and(|deadline| Instant::now() >= deadline) {
+        let past = |limit: &Mutex<Option<Instant>>| limit.lock().expect("the time limit lock is not poisoned").is_some_and(|limit| Instant::now() >= limit);
+        if past(&self.deadline) || past(&self.ceiling) {
             let _ = self.cause.compare_exchange(RUNNING, STOPPED_BY_TIME, Ordering::Relaxed, Ordering::Relaxed);
             return true;
         }

@@ -50,7 +50,8 @@ pub fn run(s: &mut State, open: Open, file: &Path) {
             Some(Explorer::Directory(directory)) => files::launch(&directory),
             Some(Explorer::Command(command)) => {
                 if let Err(error) = spawn(&command) {
-                    s.toast("File explorer", format!("Could not start the program: {error}"), false);
+                    let program = kelvin_engine::command_line::command(&command).map(|started| started.get_program().to_string_lossy().into_owned()).unwrap_or_else(|| command.clone());
+                    s.toast("File explorer", format!("Could not start the file explorer program '{program}': {error}"), false);
                 }
             }
             Some(Explorer::Malformed) => s.toast("File explorer", "Missing/malformed file explorer argument '%F' in common settings.", false),

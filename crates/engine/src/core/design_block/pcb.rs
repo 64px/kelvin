@@ -46,7 +46,7 @@ pub(super) const UPDATE_FROM_BOARD: CommandDef = CommandDef {
     run: update_from_board,
 };
 
-const NO_LIBRARY: &str = "Please select a library to save the design block to.";
+const NO_LIBRARY: &str = "Select a library to save the design block to.";
 
 fn board_stem(design: &Design) -> String {
     design.file(DocId::Board).file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default()
@@ -233,7 +233,7 @@ pub(super) fn save_selection(commit: &mut Commit, args: &Args) -> Result<(), Com
 
 pub(super) fn update_from_selection(commit: &mut Commit, id: &LibId, ids: &[Kiid], overwrite: bool) -> Result<(), CommandError> {
     if ids.is_empty() {
-        return Err(CommandError::Refused("Please select some items to save as a design block.".to_string()));
+        return Err(CommandError::Refused("Select some items to save as a design block.".to_string()));
     }
     let design = commit.design();
     let link = id.format();
@@ -346,9 +346,9 @@ pub(super) fn layout(block: &DesignBlock) -> Result<serde_json::Value, CommandEr
     let Some(file) = block.board_file.clone().filter(|file| file.is_file()) else {
         return Err(CommandError::Refused("Design block has no layout to place.".to_string()));
     };
-    let text = crate::richio::read_utf8_text(&file).map_err(|_| CommandError::Refused("Error loading board.".to_string()))?;
+    let text = crate::richio::read_utf8_text(&file).map_err(|error| CommandError::Refused(format!("The board could not be loaded: {error}.")))?;
     let loaded = crate::pcb::parse_board(&text)
-        .map_err(|error| CommandError::Refused(format!("Error loading board.\n{error}")))?;
+        .map_err(|error| CommandError::Refused(format!("The board could not be loaded: {error}.")))?;
     let all: Vec<BoardRef> = loaded
         .footprints
         .iter()
@@ -387,9 +387,9 @@ pub(super) fn place(commit: &mut Commit, block: &DesignBlock, placement: &Placem
         return Err(CommandError::Refused("Design block has no layout to place.".to_string()));
     };
     has_board(commit.design())?;
-    let text = crate::richio::read_utf8_text(&file).map_err(|_| CommandError::Refused("Error loading board.".to_string()))?;
+    let text = crate::richio::read_utf8_text(&file).map_err(|error| CommandError::Refused(format!("The board could not be loaded: {error}.")))?;
     let loaded = crate::pcb::parse_board(&text)
-        .map_err(|error| CommandError::Refused(format!("Error loading board.\n{error}")))?;
+        .map_err(|error| CommandError::Refused(format!("The board could not be loaded: {error}.")))?;
     let items = appended_items(commit, &loaded)?;
     let grouped: BTreeSet<Kiid> = items.iter().filter_map(BoardItem::members).flatten().copied().collect();
     let selection: Vec<Kiid> = items.iter().map(|item| item.as_ref().uuid()).filter(|id| !grouped.contains(id)).collect();

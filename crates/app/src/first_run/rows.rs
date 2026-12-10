@@ -186,7 +186,7 @@ fn sources(s: &State, open: &FirstRun) -> El {
             .focus_ring(2.0, 0.0, c.accent)
             .on_press(move |s: &mut State| s.first_run_pick_source(at))
             .child(text(found.name.clone()).font(ty::LABEL_STRONG).color(if on { c.ink } else { c.ink_muted }));
-        if on { chip.border(stroke::RING, c.ink) } else { chip.border(stroke::HAIRLINE, c.edge).hover(c.hover) }
+        if on { chip.border(stroke::RING, c.ink) } else { chip.border(stroke::HAIRLINE, c.edge).hover(c.hover).press(c.pressed) }
     });
     let used = open.source().and_then(used).map(|words| text(words).font(ty::LABEL).color(c.ink_muted));
     let chips = (open.found.len() > 1).then(|| row().gap(step::S1H).flex_wrap().role("radiogroup").label("KiCad version").children(chips));

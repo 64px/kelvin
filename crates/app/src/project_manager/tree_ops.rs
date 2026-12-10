@@ -99,7 +99,7 @@ fn ask(s: &mut State, kind: NameKind, path: &Path, first: &str) {
 
 pub fn name_words(kind: NameKind, path: &Path) -> (&'static str, String) {
     match kind {
-        NameKind::NewDirectory => ("Create New Directory", "Directory name:".to_owned()),
+        NameKind::NewDirectory => ("Create New Folder", "Folder name:".to_owned()),
         NameKind::Rename => ("Change filename", format!("Change filename: '{}'", path.display())),
     }
 }
@@ -155,7 +155,7 @@ pub fn delete(s: &mut State, path: &Path) {
         }
         Err(cause) => {
             let place = if cfg!(target_os = "windows") { "recycle bin" } else { "trash" };
-            s.manager.prompt = Some(Prompt::Failed { title: "Error".to_owned(), message: format!("Can not move '{}' to {place}.\n{cause}", path.display()) });
+            s.manager.prompt = Some(Prompt::Failed { title: format!("Could not move '{}'", path.file_name().unwrap_or(path.as_os_str()).to_string_lossy()), message: format!("Can not move '{}' to {place}.\n{cause}", path.display()) });
         }
     }
 }

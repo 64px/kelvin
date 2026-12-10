@@ -108,6 +108,10 @@ impl Engine {
     }
 
     pub fn extend_draft(&mut self, draft: &mut Draft, calls: &[Call]) -> Result<Applied, BatchError> {
+        self.extend_draft_until(draft, calls, &|| false)
+    }
+
+    pub fn extend_draft_until(&mut self, draft: &mut Draft, calls: &[Call], stop: &dyn Fn() -> bool) -> Result<Applied, BatchError> {
         let mut calls = calls.to_vec();
         let fills_dirty = calls.iter().any(|call| call.command == "zone.fill_dirty");
         if fills_dirty && !draft.dirty_zones.is_empty() {
@@ -118,7 +122,7 @@ impl Engine {
                 }
             }
         }
-        let (pickers, output, files) = self.run(&calls, typed_items::Typed::default())?;
+        let (pickers, output, files) = self.run_stopping(&calls, typed_items::Typed::default(), stop)?;
         if !files.is_empty() {
             self.put_back(pickers);
             let index = calls.len().saturating_sub(1);
@@ -279,7 +283,7 @@ fn same(held: &Held, now: &Item) -> bool {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::super::{Author, Call, Engine, TextKind, board_item_map, pcb_snap};
+    use super::super::{Author, Call, CommandError, Engine, TextKind, board_item_map, pcb_snap};
     use crate::kiid::Kiid;
     use crate::pcb::expr::item::ItemId;
 
@@ -401,6 +405,23 @@ mod tests {
             assert_eq!(engine.revision(), before, "commit {commit}");
             assert!(engine.undo().is_none());
         }
+    }
+
+    #[test]
+    fn a_batch_stops_between_commands() {
+        let mut engine = engine("batch-stop");
+        let before = engine.revision();
+        let mut draft = engine.begin_draft().unwrap();
+        let calls: Vec<Call> = (0..1_000).map(|_| call("item.move", json!({ "ids": [TRACKS[0]], "dx": 1 }))).collect();
+        let seen = std::sync::atomic::AtomicUsize::new(0);
+        let error = engine.extend_draft_until(&mut draft, &calls, &|| seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) >= 10).unwrap_err();
+        assert_eq!(error.index, 10, "{error}");
+        assert_eq!(error.error, CommandError::Interrupted, "{error}");
+        assert!(engine.draft_diff(&draft).is_empty(), "the stopped batch left changes in the draft");
+        engine.abort_draft(draft);
+        assert_eq!(engine.revision(), before);
+        assert!(engine.undo().is_none());
+        assert_eq!(cached(&engine), fresh(&engine));
     }
 
     #[test]

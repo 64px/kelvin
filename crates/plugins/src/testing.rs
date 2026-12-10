@@ -16,10 +16,30 @@ use crate::run::{Mode, Outcome};
 #[cfg(test)]
 pub fn scratch(name: &str) -> PathBuf {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let folder = std::env::temp_dir().join(format!("kelvin-{name}-{}-{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let folder = scratch_root().join(format!("{name}-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     folder
+}
+
+#[cfg(test)]
+fn scratch_root() -> &'static Path {
+    static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    unsafe extern "C" {
+        fn atexit(run: extern "C" fn()) -> std::ffi::c_int;
+    }
+    extern "C" fn remove() {
+        if let Some(root) = ROOT.get() {
+            let _ = std::fs::remove_dir_all(root);
+        }
+        let python = std::env::temp_dir().join("kelvin-plugins-tests");
+        let _ = std::fs::remove_dir_all(python.join(format!("cache-{}", std::process::id())));
+        let _ = std::fs::remove_dir(python);
+    }
+    ROOT.get_or_init(|| {
+        assert_eq!(unsafe { atexit(remove) }, 0, "the scratch folder would be left behind");
+        std::env::temp_dir().join(format!("kelvin-plugins-test-{}", std::process::id()))
+    })
 }
 
 const COPY_LIMIT: u64 = 200 << 20;

@@ -93,15 +93,16 @@ fn optional(kind: ValueKind) -> bool {
     matches!(kind, ValueKind::OptInt | ValueKind::OptDouble)
 }
 
-fn integer(kind: ValueKind, iu: i64) -> Value {
-    match kind {
+fn integer(kind: ValueKind, iu: i64) -> Result<Value, String> {
+    let bad = || NOT_A_VALUE.to_owned();
+    Ok(match kind {
         ValueKind::Long => Value::Long(iu),
-        ValueKind::Uint => Value::Uint(iu as u32),
-        ValueKind::OptInt => Value::OptInt(Some(iu as i32)),
+        ValueKind::Uint => Value::Uint(u32::try_from(iu).map_err(|_| bad())?),
+        ValueKind::OptInt => Value::OptInt(Some(i32::try_from(iu).map_err(|_| bad())?)),
         ValueKind::Double => Value::Double(iu as f64),
         ValueKind::OptDouble => Value::OptDouble(Some(iu as f64)),
-        _ => Value::Int(iu as i32),
-    }
+        _ => Value::Int(i32::try_from(iu).map_err(|_| bad())?),
+    })
 }
 
 fn empty(kind: ValueKind) -> Value {
@@ -117,18 +118,19 @@ pub fn parse(prop: &Prop, text: &str, doc: Doc) -> Result<Value, String> {
         Display::Size | Display::Coord | Display::Area => {
             let entered = value_from_string(doc.scale(), doc.units, &evaluated(text, doc.units), data_type(prop.display));
             let internal = doc.origin.filter(|_| prop.display == Display::Coord).map_or(entered, |origin| origin.from_display(entered as f64, prop.coord).round() as i64);
-            Ok(integer(kind, internal))
+            integer(kind, internal)
         }
-        Display::Time => Ok(integer(kind, value_from_string(doc.scale(), EdaUnits::Ps, &evaluated(text, EdaUnits::Ps), EdaDataType::Distance))),
+        Display::Time => integer(kind, value_from_string(doc.scale(), EdaUnits::Ps, &evaluated(text, EdaUnits::Ps), EdaDataType::Distance)),
         Display::Degree | Display::Decidegree => {
             let degrees = double_value_from_string_units(doc.scale(), EdaUnits::Degrees, &evaluated(text, EdaUnits::Degrees), EdaDataType::Distance);
             let scaled = degrees * decidegrees(prop.display);
-            Ok(match kind {
+            let value = match kind {
                 ValueKind::Angle => Value::Angle(degrees),
                 ValueKind::Double => Value::Double(scaled),
                 ValueKind::OptDouble => Value::OptDouble(Some(scaled)),
-                _ => integer(kind, scaled.round() as i64),
-            })
+                _ => integer(kind, scaled.round() as i64)?,
+            };
+            Ok(value)
         }
         Display::Ratio | Display::Net | Display::Default => plain(kind, text),
     }
@@ -141,10 +143,10 @@ fn plain(kind: ValueKind, text: &str) -> Result<Value, String> {
     let t = text.trim();
     match kind {
         ValueKind::Str => Ok(Value::Str(escape_string(text, EscapeContext::QuotedStr))),
-        ValueKind::Int => t.parse::<i64>().map(|v| Value::Int(v as i32)).map_err(bad),
-        ValueKind::OptInt => t.parse::<i64>().map(|v| Value::OptInt(Some(v as i32))).map_err(bad),
+        ValueKind::Int => t.parse::<i64>().map_err(bad).and_then(|v| i32::try_from(v).map(Value::Int).map_err(bad)),
+        ValueKind::OptInt => t.parse::<i64>().map_err(bad).and_then(|v| i32::try_from(v).map(|v| Value::OptInt(Some(v))).map_err(bad)),
         ValueKind::Long => t.parse::<i64>().map(Value::Long).map_err(bad),
-        ValueKind::Uint => t.parse::<u64>().map(|v| Value::Uint(v as u32)).map_err(bad),
+        ValueKind::Uint => t.parse::<u64>().map_err(bad).and_then(|v| u32::try_from(v).map(Value::Uint).map_err(bad)),
         ValueKind::Double => t.parse::<f64>().map(Value::Double).map_err(bad),
         ValueKind::OptDouble => t.parse::<f64>().map(|v| Value::OptDouble(Some(v))).map_err(bad),
         ValueKind::Angle => t.parse::<f64>().map(Value::Angle).map_err(bad),
@@ -250,6 +252,14 @@ mod tests {
         assert_eq!(parse(&prop(ValueKind::Uint, Display::Default), "-3", MM), Err(NOT_A_VALUE.to_owned()));
         assert_eq!(parse(&prop(ValueKind::OptDouble, Display::Ratio), "", MM), Ok(Value::OptDouble(None)));
         assert_eq!(parse(&prop(ValueKind::Str, Display::Default), "say \"hi\"", MM), Ok(Value::Str("say {dblquote}hi{dblquote}".into())));
+    }),
+            ("plain_integers_refuse_overflow", || {
+        assert_eq!(plain(ValueKind::Int, "4294967297"), Err(NOT_A_VALUE.to_owned()));
+        assert_eq!(plain(ValueKind::OptInt, "4294967297"), Err(NOT_A_VALUE.to_owned()));
+        assert_eq!(plain(ValueKind::Uint, "-1"), Err(NOT_A_VALUE.to_owned()));
+        assert_eq!(plain(ValueKind::Uint, "4294967297"), Err(NOT_A_VALUE.to_owned()));
+        assert_eq!(plain(ValueKind::Int, "2147483647"), Ok(Value::Int(i32::MAX)));
+        assert_eq!(plain(ValueKind::Uint, "4294967295"), Ok(Value::Uint(u32::MAX)));
     }),
             ("json_is_in_nanometres", || {
         assert_eq!(to_json(&prop(ValueKind::Int, Display::Size), &Value::Int(12_700), SCH_MILS), json!(1_270_000));

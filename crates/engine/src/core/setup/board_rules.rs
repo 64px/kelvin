@@ -163,7 +163,14 @@ fn number(given: &Map<String, Value>, arg: &str, key: &str) -> Result<Option<f64
 }
 
 fn length(given: &Map<String, Value>, arg: &str, key: &str) -> Result<Option<i64>, CommandError> {
-    field(given, key).map(|value| value.as_i64().ok_or_else(|| CommandError::argument(arg, format!("{key} is an integer in nanometres")))).transpose()
+    field(given, key)
+        .map(|value| {
+            value
+                .as_i64()
+                .filter(|value| i32::try_from(*value).is_ok())
+                .ok_or_else(|| CommandError::argument(arg, format!("{key} is an integer in nanometres that fits a board length")))
+        })
+        .transpose()
 }
 
 fn flag(given: &Map<String, Value>, arg: &str, key: &str) -> Result<Option<bool>, CommandError> {
@@ -264,8 +271,8 @@ pub fn set_global_targets(file: &mut ProjectFile, targets: &GlobalTargets, track
 pub fn pad_defaults(file: &ProjectFile, round: bool) -> crate::pcb::padstack::Teardrop {
     let target = load_teardrops(file).targets[usize::from(!round)];
     crate::pcb::padstack::Teardrop {
-        max_len: target.max_length as i32,
-        max_width: target.max_width as i32,
+        max_len: target.max_length.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+        max_width: target.max_width.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
         best_length_ratio: target.length_ratio,
         best_width_ratio: target.width_ratio,
         filter_ratio: target.filter_ratio,
@@ -498,12 +505,12 @@ pub const MASK_PASTE: CommandDef = CommandDef {
                   Lengths are in nanometres; the paste ratio is a fraction (-0.05 is -5%). An absent argument keeps \
                   its value. The setup query with page mask_paste returns them.",
     args: &[
-        ArgDef::new("solder_mask_expansion", ArgKind::Integer, "Solder mask expansion."),
-        ArgDef::new("solder_mask_min_width", ArgKind::Integer, "Solder mask minimum web width."),
+        ArgDef::new("solder_mask_expansion", ArgKind::Length, "Solder mask expansion."),
+        ArgDef::new("solder_mask_min_width", ArgKind::Length, "Solder mask minimum web width."),
         ArgDef::new("solder_mask_to_copper_clearance", ArgKind::Integer, "Solder mask to copper clearance."),
         ArgDef::new("tent_vias_front", ArgKind::Bool, "Tent vias on the front."),
         ArgDef::new("tent_vias_back", ArgKind::Bool, "Tent vias on the back."),
-        ArgDef::new("solder_paste_margin", ArgKind::Integer, "Solder paste clearance: the absolute part."),
+        ArgDef::new("solder_paste_margin", ArgKind::Length, "Solder paste clearance: the absolute part."),
         ArgDef::new("solder_paste_margin_ratio", ArgKind::Json, "Solder paste clearance: the part relative to pad size, as a fraction."),
         ArgDef::new("allow_soldermask_bridges_in_fps", ArgKind::Bool, "Allow bridged solder mask apertures between pads within footprints."),
     ],
@@ -516,7 +523,7 @@ fn mask_paste_set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
         None | Some(Value::Null) => None,
         Some(value) => Some(value.as_f64().ok_or_else(|| CommandError::argument("solder_paste_margin_ratio", "the ratio is a number".to_string()))?),
     };
-    let int = |name: &str| args.opt_int(name).map(|value| value as i32);
+    let int = |name: &str| args.opt_length(name);
     commit.edit_board_settings(|settings| {
         let design = &mut settings.design;
         if let Some(value) = int("solder_mask_expansion") {

@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use crate::plugin_tools;
 use crate::mcp::{self, Hints, Tool, ToolOutput};
 use crate::render;
+use crate::recovery::{self, Recovery};
 
 const RUN: u64 = 1;
 
@@ -29,10 +30,11 @@ pub struct Session {
     pub(crate) keys: kelvin_ax::do_keys::Keys,
     pub(crate) access: Access,
     pub(crate) opened: Option<PathBuf>,
-    claim: Option<Claim>,
+    pub(crate) claim: Option<Claim>,
     pub(crate) syntax: Syntax,
     late_note: Option<String>,
     run_job: Arc<Job>,
+    pub(crate) recovery: Recovery,
 }
 
 pub struct Extension {
@@ -46,7 +48,7 @@ impl Session {
         if let Some(engine) = &mut engine {
             engine.set_agent_run(Some(RUN));
         }
-        Session { engine, views: Views::default(), docs: kelvin_ax::codemode::docs(), plugins: Default::default(), keys: Default::default(), access: Default::default(), opened: None, claim: None, syntax: Syntax::Mcp, late_note: None, run_job: Default::default() }
+        Session { engine, views: Views::default(), docs: kelvin_ax::codemode::docs(), plugins: Default::default(), keys: Default::default(), access: Default::default(), opened: None, claim: None, syntax: Syntax::Mcp, late_note: None, run_job: Default::default(), recovery: Default::default() }
     }
 
     pub(crate) fn for_project(engine: Option<Engine>, project: Option<&str>) -> Session {
@@ -55,6 +57,10 @@ impl Session {
     }
 
     fn adopt(&mut self, mut engine: Engine, path: Option<PathBuf>) {
+        if let Some(left) = &self.engine {
+            self.recovery.leave(left);
+        }
+        self.recovery = Recovery::of(&engine);
         engine.set_run_job(self.run_job.clone());
         engine.set_agent_run(Some(RUN));
         self.engine = Some(engine);
@@ -78,7 +84,7 @@ impl Session {
         path.map_or_else(|| Ok(self.access.clone()), |path| self.access.entering(path).map_err(|failure| failure.to_string()))
     }
 
-    fn admit(&mut self, tool: &str, args: &mut Value) -> Result<(), String> {
+    pub(crate) fn admit(&mut self, tool: &str, args: &mut Value) -> Result<(), String> {
         self.access.admit(self.engine.as_mut(), tool, args).map_err(|failure| failure.to_string())
     }
 
@@ -90,7 +96,7 @@ impl Session {
         self.engine.as_ref().is_some_and(|engine| !engine.modified().is_empty() || engine.project_modified() || engine.drc_rules_modified())
     }
 
-    fn reload(&mut self) -> Result<(), String> {
+    pub(crate) fn reload(&mut self) -> Result<(), String> {
         let Some(path) = self.opened.clone() else { return Ok(()) };
         let engine = Engine::open(&path).map_err(|error| {
             self.engine = None;
@@ -118,13 +124,15 @@ pub fn serve(project: Option<&str>, full_tools: bool, level: Level) -> i32 {
     if !full_tools && let Some(engine) = &engine {
         engine.ax().prepare_check();
     }
+    let recovery = engine.as_ref().map(Recovery::of).unwrap_or_default();
     let mut session = Session::for_project(engine, project);
+    session.recovery = recovery;
     session.claim = claim;
     session.access = access;
     let tools = if full_tools { tools() } else if legacy_surface() { agent_tools() } else { crate::surface::tools() };
     let stdin = std::io::stdin();
     let instructions = if bare_instructions() { String::new() } else if full_tools || legacy_surface() { codemode::INSTRUCTIONS.to_owned() } else { do_tool::instructions(false) };
-    match mcp::serve(&mut session, &tools, &instructions, BufReader::new(stdin), std::io::stdout().lock()) {
+    match recovery::converse(&mut session, &tools, &instructions, BufReader::new(stdin), std::io::stdout().lock()) {
         Ok(()) => 0,
         Err(error) => {
             eprintln!("{error}");
@@ -800,6 +808,7 @@ mod tests {
         (change.call)(&mut session, "do", json!({ "plan": [{ "command": "board.set_page_settings", "args": { "title": "unsaved" } }], "verify": "none" })).unwrap();
         let again = (change.call)(&mut session, "do", json!({ "path": board, "code": "return 1;" }));
         assert!(again.is_ok(), "{:?}", again.err());
+        drop(session);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -823,6 +832,7 @@ mod tests {
         assert_eq!(run(json!({ "undo": "to:named" })), one);
         assert_ne!(run(json!({ "plan": titled("four") })), one);
         assert_eq!(run(json!({ "undo": "all" })), start);
+        drop(session);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -905,6 +915,7 @@ mod tests {
         std::fs::create_dir_all(dir.join(".kelvin")).unwrap();
         std::fs::write(dir.join(".kelvin/agent-level"), "read\n").unwrap();
         surface(&mut session, "do", json!({ "plan": [{ "command": "board.set_page_settings", "args": { "title": "still allowed" } }], "verify": "none" })).unwrap();
+        drop(session);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -926,6 +937,8 @@ mod tests {
             Err(error) => error,
         };
         assert!(refused.contains("already exists") && refused.contains("sensor-node.kicad_pro") && refused.contains("open it without create"), "{refused}");
+        drop(first);
+        drop(session);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

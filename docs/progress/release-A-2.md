@@ -15,14 +15,14 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | A3d | Ember | 3 | A2a | merged into v02 (batch 4) | `t3/a3d`, thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3d-1` |
 | A3f | Ember | 3 | A2a | merged into v02 (batch 3) | `t3/a3f`, thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3f-1` |
 | A8a | Ember | 3 | A2a | merged into v02 (batch 4) | `t3/a8a`, thread `thread:delegated-task:command%3Amcp%3Accc5b0bc-6bfe-43eb-a92a-2abe63184065%3Adelegate-task%3Aa2-lane-a8a-1` |
-| A3c | Ember | 4 | A2b, A3a | batch 6 handed over | `t3/a3c`, thread `…command%3Amcp%3Aaa8bfda1-…%3Aa2-lane-a3c-1` (step 6 ruled out: unmeasured, does not fit the ceiling) |
+| A3c | Ember | 4 | A2b, A3a | merged into v02 (batch 6) | `t3/a3c` (step 6 ruled out: unmeasured, does not fit the ceiling) |
 | A8b | Ember | 4 | A2a, A8a | merged into v02 (batch 5); step 3 dropped (orchestrator ruling) | `t3/a8b`; deviations.md entry waits for the orchestrator |
 | A8d | Ember | 4 | A8a (shares a lane with A6f of A-3 only if convenient) | merged into v02 (batch 5) | `t3/a8d`, thread `…command%3Amcp%3Aaa8bfda1-…%3Aa2-lane-a8d-1` |
 | A3b | Ember | 5 | A3a, A3c, A2a | merged into v02 (batch 7); follow-up in batch 8 | `t3/a3b`, record `done/A3b.md` |
-| A4a | Ember | 6 | R0b, S3f, S2b | batch 8 handed over | `t3/a4a`, record `done/A4a.md` |
-| A4b | lead | 7 | A4a, R0b, S3f, A2a, S1b (load `architect` first) | todo | |
-| A5 | Ember | 8 | A1a, A1b, A2a, A3a to A3f, A4a, A4b (new text ships on design grounds, no measurement run) | todo | |
-| A8c | Ember | 8 | A3c, A3f, A4b | todo | |
+| A4a | Ember | 6 | R0b, S3f, S2b | merged into v02 (batch 8) | `t3/a4a`, record `done/A4a.md` |
+| A4b | lead | 7 | A4a, R0b, S3f, A2a, S1b | batch 9 handed over at `500732101` | int/A-2 `126e642f7..419e0ca69`, record `done/A4b.md` |
+| A5 | Ember | 8 | A1a, A1b, A2a, A3a to A3f, A4a, A4b | next lane, cut from int/A-2 after batch 10 |
+| A8c | Ember | 8 | A3c, A3f, A4b | batch 10 handed over | `t3/a8c`, record `done/A8c.md` |
 
 `crates/ax/src/do_tool.rs` (15 packages) and `crates/cli/src/surface.rs` (11): lanes on them run one after another.
 
@@ -37,7 +37,7 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 
 ## Open
 
-- Every batch that changes agent-read text (tool list, instructions, hints, error text): `cargo xtask agent-text --kelvin <built kelvin> --update` (built `xtask`, from the worktree) and a line with the new hash in `docs/ax/text-changes.md`, same commit. Ceilings in `xtask/checks/agent-text-hash.txt`: tool list 4514 B, with instructions 8322 B; batch 4 stands at 4440 and 8290. A3c, A4b and A8c have about 30 B left: they cut text for text.
+- Every batch that changes agent-read text (tool list, instructions, hints, error text): `cargo xtask agent-text --kelvin <built kelvin> --update` (built `xtask`, from the worktree) and a line with the new hash in `docs/ax/text-changes.md`, same commit. Ceilings in `xtask/checks/agent-text-hash.txt`: tool list 4514 B, with instructions 8322 B; batch 4 stands at 4440 and 8290. Since A4b: tool list 4388 B (ceiling 4514).
 - Batch 4 gates: `empty-hint` is new (A8a) and belongs in the merge gate list.
 - The seat-mac-app seat is closed since 2026-12-10 03:10: app tests run with `PC_SEAT=seat-app1 ~/kelvin-build/pc-sh int-A-2 ...` (exit 76: busy, retry).
 
@@ -50,3 +50,7 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 - For lead A-1 (from A2b step 12, `bench-agent.md` does not exist yet): `kicad-cli` 10.0.7 on `pic_programmer` gives 41 `lib_footprint_issues` and 44 `footprint_link_issues` with an empty config home, 0 and 0 with the stock global tables; Kelvin gives the same. The audit's library warnings came from the grading environment.
 
 - `plugins tests::a_stepped_run_blocks_nothing_and_can_be_cancelled` is flaky: 2 of 8 runs at batch 7 (`heavy` counts 2, expected 1). Older than this group's packages (first seen at batch 2); reported to the orchestrator.
+- Router (for the orchestrator, from A4b): on jetson without copper the autorouter's preparation has no stop point and no count: `phase: working`, a stop lands about 40 s after it is asked, zero connections routed after 60 s.
+- A4b added `crates/cli/src/jobs.rs` and `recovery.rs`; `do_tool.rs` is at 1000 lines and `session.rs` near it.
+- Batch 10 also fixes A4b: a command running when the sandbox wall passes now hands back its result (batch 9 could discard a routed result when the router's closing check ran more than 15 s past `limit`).
+- `dead-pub` is red on v02 (S-1 batch 3, `set_panic_in_undo_for_test`); reported with batch 10.

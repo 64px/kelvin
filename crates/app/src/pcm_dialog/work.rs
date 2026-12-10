@@ -30,9 +30,9 @@ pub struct Setup {
 
 impl Setup {
     pub fn from_environment() -> Result<Setup, String> {
-        let third_party = third_party_path(&Environment::from_process()).ok_or("KiCad's documents folder is unknown.")?;
-        let settings_dir = user_settings_dir().ok_or("KiCad's settings folder is unknown.")?;
-        let cache_dir = user_cache_path().ok_or("KiCad's cache folder is unknown.")?;
+        let third_party = third_party_path(&Environment::from_process()).ok_or("Kelvin's documents folder is unknown.")?;
+        let settings_dir = user_settings_dir().ok_or("Kelvin's settings folder is unknown.")?;
+        let cache_dir = user_cache_path().ok_or("Kelvin's cache folder is unknown.")?;
         Ok(Setup { third_party, settings_dir, cache_dir, repositories: repository_list() })
     }
 
@@ -158,7 +158,7 @@ fn apply(setup: &Setup, queue: &[Pending], tx: &Sender<Message>) {
 fn install_file(setup: &Setup, path: &Path, tx: &Sender<Message>) {
     let (mut manager, _) = setup.manager();
     let _ = tx.send(Message::Step { index: 0, step: Step::Running, reports: Vec::new() });
-    let outcome = std::fs::read(path).map_err(|_| "Could not open archive file.".to_owned()).and_then(|bytes| manager.install_from_file(&bytes).map_err(|e| e.to_string()));
+    let outcome = std::fs::read(path).map_err(|error| format!("The package archive could not be opened: {error}. Download it again.")).and_then(|bytes| manager.install_from_file(&bytes).map_err(|e| e.to_string()));
     let (step, reports) = match outcome {
         Ok((_, _, reports)) => (if reports.iter().any(|r| matches!(r, Report::Error(_))) { Step::Failed } else { Step::Done }, reports),
         Err(message) => (Step::Failed, vec![Report::Error(message)]),
@@ -201,7 +201,7 @@ pub fn download_to(url: &str, hash: Option<&str>, path: &Path) -> Result<(), Str
     if hash.is_some_and(|expected| expected != sha256_hex(&bytes)) {
         return Err("Integrity of the downloaded package could not be verified, the hash does not match. The file is not kept.".to_owned());
     }
-    std::fs::write(path, bytes).map_err(|_| format!("Could not write '{}'.", path.display()))
+    std::fs::write(path, bytes).map_err(|error| format!("'{}' could not be written: {error}. Check the folder permissions.", path.display()))
 }
 
 pub fn poll(s: &mut State) -> bool {

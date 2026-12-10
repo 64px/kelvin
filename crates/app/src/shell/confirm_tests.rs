@@ -139,6 +139,71 @@ fn a_second_confirmation_waits_for_the_first() {
     assert!(!s.confirm.is_open());
 }
 
+#[test]
+fn display_order_is_cancel_no_then_yes_or_ok() {
+    use Reply::{Cancel, No, Ok, Yes};
+    let cases: Vec<(&[Reply], &[Reply])> = vec![
+        (&[Ok, Cancel], &[Cancel, Ok]),
+        (&[Ok, Yes, Cancel], &[Cancel, Ok, Yes]),
+        (&[Cancel, Yes], &[Cancel, Yes]),
+        (&[Cancel, No], &[Cancel, No]),
+        (&[Yes, No, Cancel], &[Cancel, No, Yes]),
+        (&[No, Yes], &[No, Yes]),
+        (&[Yes, No], &[No, Yes]),
+        (&[Yes, No, Ok, Cancel], &[Cancel, No, Yes, Ok]),
+        (&[Ok, No, Cancel], &[Cancel, No, Ok]),
+        (&[Ok], &[Ok]),
+    ];
+    for (stored, expected) in cases {
+        let buttons: Vec<(Reply, String)> = stored.iter().map(|reply| (*reply, "x".to_string())).collect();
+        let replies: Vec<Reply> = display_order(&buttons, &[]).into_iter().map(|(reply, _)| reply).collect();
+        assert_eq!(replies.as_slice(), expected, "stored {stored:?}");
+    }
+    let save_failed: Vec<(Reply, String)> = [Ok, Yes, Cancel].into_iter().map(|reply| (reply, "x".to_string())).collect();
+    let replies: Vec<Reply> = display_order(&save_failed, &[Yes]).into_iter().map(|(reply, _)| reply).collect();
+    assert_eq!(replies, [Cancel, Yes, Ok], "the destructive reply stands left of the safe one");
+}
+
+#[test]
+fn a_destructive_default_has_no_enter_binding() {
+    let mut s = State::blank();
+    let (got, set) = answered::<Reply>();
+    show(
+        &mut s,
+        Dialog::new("T", "M", move |_, a| set(a.reply))
+            .buttons(&[(Reply::Ok, "Frobnicate"), (Reply::Cancel, "Stop")], Some(Reply::Ok))
+            .destructive(Reply::Ok),
+    );
+    assert_eq!(s.confirm.open.as_ref().unwrap().enter_reply(), None, "the typed destructive default is not the Enter reply");
+    press(&mut s, Key::Enter);
+    assert!(s.confirm.is_open(), "Enter does not run the destructive default");
+    assert_eq!(got.get(), None, "no answer was given");
+    answer(&mut s, Reply::Cancel);
+    assert_eq!(got.get(), Some(Reply::Cancel));
+
+    let mut s = State::blank();
+    let (got, set) = answered::<Reply>();
+    show(
+        &mut s,
+        Dialog::new("T", "M", move |_, a| set(a.reply))
+            .buttons(&[(Reply::Ok, "Frobnicate"), (Reply::Cancel, "Stop")], Some(Reply::Ok)),
+    );
+    press(&mut s, Key::Enter);
+    assert_eq!(got.get(), Some(Reply::Ok), "a safe default still answers on Enter");
+    assert!(!s.confirm.is_open());
+
+    let mut s = State::blank();
+    let (got, set) = answered::<Reply>();
+    show(
+        &mut s,
+        Dialog::new("T", "M", move |_, a| set(a.reply))
+            .buttons(&[(Reply::Yes, "Save"), (Reply::No, "Discard Changes"), (Reply::Cancel, "Cancel")], Some(Reply::Yes))
+            .destructive(Reply::No),
+    );
+    press(&mut s, Key::Enter);
+    assert_eq!(got.get(), Some(Reply::Yes), "a destructive reply that is not the default keeps the safe default on Enter");
+}
+
 
 
 

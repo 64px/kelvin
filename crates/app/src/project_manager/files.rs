@@ -311,11 +311,12 @@ pub fn context_menu(s: &mut State, path: &Path, at: [f32; 2]) {
         rows.push(MenuItem::Separator);
     }
     if allowed.create_new_directory {
-        rows.push(item("New Directory...", "Create a New Directory", true, TreePick::NewDirectory(paths[0].clone())));
+        rows.push(item("New Folder\u{2026}", "Create a New Folder", true, TreePick::NewDirectory(paths[0].clone())));
     }
     if allowed.open_directory {
-        let label = if many { "Open Directories in File Explorer" } else { "Open Directory in File Explorer" };
-        rows.push(item(label, "Opens the directory in the default system file manager", true, TreePick::OpenDirectory(paths.clone())));
+        let manager = if cfg!(target_os = "macos") { "Finder" } else { "File Explorer" };
+        let label = if many { format!("Open Folders in {manager}") } else { format!("Open Folder in {manager}") };
+        rows.push(item(&label, "Opens the folder in the default file manager", true, TreePick::OpenDirectory(paths.clone())));
     }
     if allowed.edit {
         rows.push(item("Edit in a Text Editor", "Open the file in a Text Editor", true, TreePick::EditText(paths.clone())));

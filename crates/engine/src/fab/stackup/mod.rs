@@ -198,6 +198,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn every_preset_passes_its_own_houses_thickness_check() {
+        use crate::fab::checks::{Level, board_checks};
+
+        for preset in PRESETS {
+            let (_, board) = crate::fab::house_rules::tests::board("preset-house-check", Some(preset.id), &[]);
+            let check = board_checks(preset.house, &board).into_iter().find(|check| check.title == "Board thickness").unwrap();
+            assert_eq!(check.level, Level::Pass, "{}: {}", preset.id, check.detail);
+        }
+        let (_, mut board) = crate::fab::house_rules::tests::board("preset-house-check", Some("oshpark-2"), &[]);
+        board.design.board_thickness = 2_400_000;
+        let check = board_checks(House::Oshpark, &board).into_iter().find(|check| check.title == "Board thickness").unwrap();
+        assert_eq!(check.level, Level::Warn, "2.4 mm on a 1.6 mm class warns: {}", check.detail);
+    }
+
+    #[test]
     fn pcbway_6_is_the_70_percent_residual_copper_variant_of_its_page() {
         let between: Vec<(i32, f64)> = Preset::find("pcbway-6").unwrap().between.iter().map(|layer| (layer.thickness, layer.epsilon_r)).collect();
         assert_eq!(between, [(119_500, 4.45), (430_000, 4.6), (175_000, 4.74), (430_000, 4.6), (119_500, 4.45)]);
