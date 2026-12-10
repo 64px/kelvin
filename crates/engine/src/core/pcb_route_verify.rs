@@ -514,9 +514,9 @@ mod tests {
             .iter()
             .flat_map(|chain| &chain.points)
             .map(|point| {
-                let dx = (point.x - 110_000_000).abs().saturating_sub(500_000);
-                let dy = (point.y - 105_000_000).abs().saturating_sub(500_000);
-                dx.max(dy)
+                let dx = (point.x - 110_000_000).abs().saturating_sub(500_000) as f64;
+                let dy = (point.y - 105_000_000).abs().saturating_sub(500_000) as f64;
+                dx.hypot(dy) as i32
             })
             .min()
             .unwrap();
