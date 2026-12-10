@@ -102,6 +102,8 @@ impl Form {
             fields,
             units: s.doc.cursor.units,
             outcome: Outcome::Ready(String::new()),
+            subject: String::new(),
+            effect: true,
             dialog: None,
             ids: Vec::new(),
             document: None,

@@ -10,6 +10,7 @@ const FONTS: &[&[u8]] = &[
 
 const GRID_BUDGET: &str = include_str!("../../crates/app/src/theme/grid_budget.txt");
 const FRAME_TOUCH_BUDGET: &str = include_str!("../../crates/app/src/theme/frame_touch_budget.txt");
+const HAND_BUILT_DIALOG_FRAMES: usize = 43;
 
 pub fn run(args: &[&str]) -> ExitCode {
     if !args.is_empty() {
@@ -32,6 +33,7 @@ pub fn run(args: &[&str]) -> ExitCode {
     zero_faults(&root, button_faults, "use shell::chrome::Weight", &mut problems);
     zero_faults(&root, ellipsis_faults, "write the ellipsis character", &mut problems);
     zero_faults(&root, dialog_faults, "use space::DIALOG_HEADER_H or space::DIALOG_FOOTER_H", &mut problems);
+    dialog_frame_faults(&root, &mut problems);
     glyph_faults(&root, &mut problems);
     zero_faults(&root, motion_faults, "use a token of crate::theme::motion", &mut problems);
     hover_faults(&root, &mut problems);
@@ -115,6 +117,26 @@ fn dialog_faults(line: &str) -> Vec<&'static str> {
         }
     }
     found
+}
+
+fn dialog_frame_faults(root: &Path, problems: &mut Vec<String>) {
+    let mut files = Vec::new();
+    sources(root, &mut files);
+    let found: Vec<String> = files
+        .iter()
+        .filter(|file| !file.ends_with("shell/dialog_shell.rs"))
+        .filter(|file| {
+            let text = std::fs::read_to_string(file).expect("a source file reads");
+            let has = |call: &str| outside_tests(&text).any(|(_, line)| line.contains(call));
+            has(".fill(c.scrim)") && has(".modal_tx(")
+        })
+        .map(|file| file.strip_prefix(root).unwrap_or(file).display().to_string())
+        .collect();
+    if found.len() > HAND_BUILT_DIALOG_FRAMES {
+        problems.push(format!("{} hand-built dialog frames, {HAND_BUILT_DIALOG_FRAMES} allowed: draw a new dialog with shell::dialog_shell::dialog\n{}", found.len(), found.join("\n")));
+    } else if found.len() < HAND_BUILT_DIALOG_FRAMES {
+        problems.push(format!("{} hand-built dialog frames, {HAND_BUILT_DIALOG_FRAMES} in the budget: lower it", found.len()));
+    }
 }
 
 fn outside_tests(text: &str) -> impl Iterator<Item = (usize, &str)> {

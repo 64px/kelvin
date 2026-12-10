@@ -25,75 +25,33 @@ fn set_ngspice(candidates: &[&str]) {
     println!("scenes: env KELVIN_NGSPICE not set (nothing found)");
 }
 
-fn set_from_candidates(key: &str, candidates: &[&str]) {
-    if let Some(current) = std::env::var_os(key) {
-        let path = PathBuf::from(&current);
-        if path.is_file() || path.is_dir() {
-            println!("scenes: env {key}={}", path.display());
-            return;
-        }
-    }
-    for candidate in candidates {
-        let path = Path::new(candidate);
-        if path.is_file() || path.is_dir() {
-            unsafe { std::env::set_var(key, candidate) };
-            println!("scenes: env {key}={candidate}");
-            return;
-        }
-    }
-    println!("scenes: env {key} not set (nothing found)");
+fn set_folder(key: &str, stock: &Path) {
+    let current = std::env::var_os(key).map(PathBuf::from).filter(|path| path.is_dir());
+    let Some(folder) = current.or_else(|| stock.is_dir().then(|| stock.to_path_buf())) else {
+        println!("scenes: env {key} not set (nothing found)");
+        return;
+    };
+    unsafe { std::env::set_var(key, &folder) };
+    println!("scenes: env {key}={}", folder.display());
 }
 
 pub(super) fn apply_machine_env() {
+    crate::kicad_cli::use_local_install();
     if cfg!(target_os = "macos") {
         set_ngspice(&[
             "/opt/homebrew/lib/libngspice.dylib",
             "/Applications/KiCad/KiCad.app/Contents/PlugIns/sim/libngspice.dylib",
         ]);
-        set_from_candidates(
-            "KICAD_CLI",
-            &["/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"],
-        );
-        set_from_candidates(
-            "KICAD10_3DMODEL_DIR",
-            &["/Applications/KiCad/KiCad.app/Contents/SharedSupport/3dmodels"],
-        );
-        set_from_candidates(
-            "KICAD10_SYMBOL_DIR",
-            &["/Applications/KiCad/KiCad.app/Contents/SharedSupport/symbols"],
-        );
-        set_from_candidates(
-            "KICAD10_FOOTPRINT_DIR",
-            &["/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints"],
-        );
     } else if cfg!(windows) {
         set_ngspice(&["D:/KiCad/bin/ngspice.dll"]);
-        set_from_candidates("KICAD_CLI", &["D:/KiCad/bin/kicad-cli.exe"]);
-        set_from_candidates(
-            "KICAD10_3DMODEL_DIR",
-            &["D:/KiCad/share/kicad/3dmodels"],
-        );
-        set_from_candidates(
-            "KICAD10_SYMBOL_DIR",
-            &["D:/KiCad/share/kicad/symbols"],
-        );
-        set_from_candidates(
-            "KICAD10_FOOTPRINT_DIR",
-            &["D:/KiCad/share/kicad/footprints"],
-        );
-    } else {
-        for key in [
-            "KELVIN_NGSPICE",
-            "KICAD_CLI",
-            "KICAD10_3DMODEL_DIR",
-            "KICAD10_SYMBOL_DIR",
-            "KICAD10_FOOTPRINT_DIR",
-        ] {
-            match std::env::var_os(key) {
-                Some(value) => println!("scenes: env {key}={}", PathBuf::from(value).display()),
-                None => println!("scenes: env {key} not set (nothing found)"),
-            }
-        }
+    }
+    let stock = crate::kicad_cli::stock();
+    for (key, folder) in [
+        ("KICAD10_3DMODEL_DIR", "3dmodels"),
+        ("KICAD10_SYMBOL_DIR", "symbols"),
+        ("KICAD10_FOOTPRINT_DIR", "footprints"),
+    ] {
+        set_folder(key, &stock.join(folder));
     }
 }
 

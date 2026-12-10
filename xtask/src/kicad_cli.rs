@@ -17,6 +17,14 @@ pub fn install() -> PathBuf {
     program().parent().and_then(Path::parent).expect("kicad-cli is in <install>/bin").to_path_buf()
 }
 
+pub fn use_local_install() {
+    const MAC: &str = "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli";
+    if cfg!(target_os = "macos") && !program().is_file() && Path::new(MAC).is_file() {
+        unsafe { env::set_var("KICAD_CLI", MAC) };
+    }
+    println!("scenes: env KICAD_CLI={}", program().display());
+}
+
 pub fn stock() -> PathBuf {
     let shared = install().join("share").join("kicad");
     if shared.is_dir() { shared } else { install().join("SharedSupport") }

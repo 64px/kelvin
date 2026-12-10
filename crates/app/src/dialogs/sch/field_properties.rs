@@ -14,7 +14,7 @@ use kelvin_engine::sch::screen::SchItem;
 use serde_json::{Value, json};
 
 use super::text;
-use crate::dialogs::{Button, Control, Dialog, Picker, Values, no_close, title_key};
+use crate::dialogs::{Button, Control, Dialog, Picker, Values, no_close, title_key, subject_line};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
 
@@ -237,6 +237,8 @@ pub fn open_field(s: &mut State, name: &str) {
 fn load(s: &State, form: &mut Form) {
     let Some(id) = form.ids.first().and_then(|id| Kiid::parse(id)) else { return };
     let rows = selected_rows(s, id);
+    let shown = |name: &str| rows.iter().find(|row| row["name"].as_str() == Some(name)).and_then(|row| row["text"].as_str()).unwrap_or_default();
+    form.subject = subject_line([shown("Reference"), shown("Value")]);
     let names: Vec<String> = rows.iter().filter_map(|row| row["name"].as_str()).map(str::to_owned).collect();
     if let Some(field) = form.fields.iter_mut().find(|field| field.def.name == "field") {
         field.set_choices(&names, (!names.is_empty()).then_some(0));
