@@ -41,13 +41,13 @@ impl Drop for Scratch {
 
 pub fn copy_design(design: &Path) -> Result<(Scratch, PathBuf), Failure> {
     static COUNT: AtomicU32 = AtomicU32::new(0);
-    let failed = |path: &Path, error: std::io::Error| Failure::new("cannot copy the design", path.display().to_string(), error.to_string(), "");
+    let failed = |path: &Path, error: std::io::Error| Failure::new("cannot copy the design", path.display().to_string(), error.to_string(), "free space for the copy of the design, then run again");
     let design = std::path::absolute(design).map_err(|error| failed(design, error))?;
     if !design.is_file() {
         return Err(Failure::new("no such design", design.display().to_string(), "there is no file at this path", "--board takes a .kicad_pcb, .kicad_sch or .kicad_pro file"));
     }
     let (Some(folder), Some(file)) = (design.parent(), design.file_name()) else {
-        return Err(Failure::new("no such design", design.display().to_string(), "the path names no file in a folder", ""));
+        return Err(Failure::new("no such design", design.display().to_string(), "the path names no file in a folder", "--board takes a .kicad_pcb, .kicad_sch or .kicad_pro file"));
     };
     let scratch = Scratch(std::env::temp_dir().join(format!("kelvin-plugin-test-{}-{}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed))));
     let mut budget = Budget { bytes: COPY_LIMIT, entries: ENTRY_LIMIT };
@@ -165,7 +165,7 @@ pub struct Test {
 pub fn test(runner: &mut Runner, plugin: &Plugin, design: &Path, params: &Map<String, Value>, selection: &[String], before: impl FnOnce(&Engine)) -> Result<Test, Failure> {
     let plugin = plugin.clone();
     let (scratch, copy) = copy_design(design)?;
-    let mut engine = Engine::open(&copy).map_err(|error| Failure::new("cannot open the design", design.display().to_string(), error.to_string(), ""))?;
+    let mut engine = Engine::open(&copy).map_err(|error| Failure::new("cannot open the design", design.display().to_string(), error.to_string(), "pass a .kicad_pcb, .kicad_sch or .kicad_pro that exists"))?;
     before(&engine);
     let drc_before = engine.design().board.is_some().then(|| findings(&engine, Check::Drc)).transpose()?;
     let uses_schematic = plugin.manifest.permissions.iter().any(|permission| permission.name().starts_with("schematic"));

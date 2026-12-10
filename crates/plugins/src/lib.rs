@@ -33,7 +33,7 @@ mod testing;
 mod trust;
 
 pub use clock::Limits;
-pub use outputs::{Outputs, Written};
+pub use outputs::{Outputs, Written, inside};
 pub use picture::{Band, Image, stack};
 pub use error::Failure;
 pub use invoke::{Invocation, Runner, SELECTION, asks_to_open, files_of_project, params};
@@ -48,6 +48,9 @@ pub use testing::{Delta, RuleCount, Scratch, Test, copy_design, test};
 pub use registry::{Broken, Changes, Plugin, Registry, Scope, Stamp, config_dir, project_plugins, scope_of, user_plugins};
 pub use run::{Mode, Outcome, Progress, Report, Script, Session, Timing, run};
 pub use trust::{State as Trust, needs_trust, state as trust_state, trust, untrust};
+
+#[cfg(test)]
+mod error_tests;
 
 #[cfg(test)]
 mod tests;

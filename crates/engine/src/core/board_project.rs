@@ -143,7 +143,10 @@ impl Engine {
             let text = local.write();
             match later.as_deref_mut() {
                 Some(later) => later.push_text(super::save::TextKind::Local, path.clone(), text),
-                None => crate::atomic_file::write(&path, text.as_bytes()).map_err(|error| SaveError { path: path.clone(), error })?,
+                None => {
+                    crate::atomic_file::write(&path, text.as_bytes()).map_err(|error| SaveError { path: path.clone(), error })?;
+                    self.disk.note([path.as_path()]);
+                }
             }
             written.push(path);
             self.local_settings_moved = false;
@@ -162,10 +165,13 @@ impl Engine {
             let local_file = board_file.with_extension("kicad_prl");
             crate::atomic_file::write(&project_file, project_text.as_bytes()).map_err(|error| SaveError { path: project_file.clone(), error })?;
             crate::atomic_file::write(&local_file, local_text.as_bytes()).map_err(|error| SaveError { path: local_file.clone(), error })?;
-            self.adopt_created_project(&project_file)?;
+            self.disk.note([project_file.as_path(), local_file.as_path()]);
+            self.adopt_created_project_warn(&project_file);
             written.extend([project_file, local_file]);
+        } else if self.board_project_pending && self.project.is_none() && project_file.exists() {
+            self.adopt_created_project_warn(&project_file);
         }
-        self.board_project_pending = false;
+        self.board_project_pending &= self.project.is_none();
         Ok(written)
     }
 }

@@ -308,7 +308,7 @@ impl<'a> Commit<'a> {
         match (&self.edited, self.project) {
             (Some(file), _) => Ok(file),
             (None, Some(project)) => Ok(&project.file),
-            (None, None) => Err(no_project()),
+            (None, None) => Err(no_project(damaged_project_file(self.design))),
         }
     }
 
@@ -784,8 +784,17 @@ impl<'a> Commit<'a> {
     }
 }
 
-fn no_project() -> CommandError {
-    CommandError::Refused("the design has no project file (.kicad_pro), so it has no project settings".to_string())
+fn damaged_project_file(design: &Design) -> Option<std::path::PathBuf> {
+    let root = design.board.as_ref().map(|(path, _)| path.clone()).or_else(|| design.schematic.as_ref().map(|schematic| schematic.screens[schematic.top_levels[0].screen].file.clone()))?;
+    let file = root.with_extension("kicad_pro");
+    file.is_file().then_some(file)
+}
+
+fn no_project(damaged: Option<std::path::PathBuf>) -> CommandError {
+    match damaged {
+        Some(file) => CommandError::Refused(format!("the design's project file {} could not be read, so it has no project settings", file.display())),
+        None => CommandError::Refused("the design has no project file (.kicad_pro), so it has no project settings".to_string()),
+    }
 }
 
 struct Before {

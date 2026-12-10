@@ -146,7 +146,7 @@ fn spawn_in(pool: &Arc<Pool>, request: JsRequest, clock: Arc<Clock>, logs: LogSi
     let (send, messages) = channel();
     let (replies, answers) = channel();
     let job = Job { request, clock: clock.clone(), logs, send, answers };
-    let _worker = pool.dispatch(job).map_err(|error| Failure::new("cannot start the script", "", error.to_string(), ""))?;
+    let _worker = pool.dispatch(job).map_err(|error| Failure::new("cannot start the script", "", error.to_string(), "run the script again"))?;
     Ok(JsGuest {
         messages,
         replies: Some(replies),
@@ -231,7 +231,7 @@ impl Interpreter {
 }
 
 fn evaluate(request: &JsRequest, clock: &Arc<Clock>, wires: Wires, ready: Option<Interpreter>) -> Result<String, Failure> {
-    let broken = |error: rquickjs::Error| Failure::new("cannot start the script", &request.file, error.to_string(), "");
+    let broken = |error: rquickjs::Error| Failure::new("cannot start the script", &request.file, error.to_string(), "run the script again; if it repeats, Kelvin could not start its script engine");
     let (interpreter, installed) = match ready {
         Some(interpreter) => (interpreter, true),
         None => {
@@ -478,7 +478,7 @@ fn describe<'js>(ctx: &Ctx<'js>, error: CaughtError<'js>, request: &JsRequest, c
             return Failure::new("the script threw", &request.file, text.unwrap_or_else(|| "a value that is not plain data".to_string()), "throw new Error(\"what went wrong\") to say why");
         }
         CaughtError::Error(rquickjs::Error::Allocation) => return out_of_memory(),
-        CaughtError::Error(error) => return Failure::new("the script failed", &request.file, error.to_string(), ""),
+        CaughtError::Error(error) => return Failure::new("the script failed", &request.file, error.to_string(), "fix the script at the place named, then run it again"),
     };
     if heap.exhausted() && message.contains("out of memory") {
         return out_of_memory();
@@ -506,7 +506,7 @@ fn describe<'js>(ctx: &Ctx<'js>, error: CaughtError<'js>, request: &JsRequest, c
         "ReferenceError" => "only kelvin, params, mm, mil, toMm, toMil, console and standard JavaScript exist",
         "TypeError" if source_line.as_deref().is_some_and(chains_a_promise) => "kelvin calls are synchronous and return plain data, not promises: drop .then, .catch and .finally, and use try/catch to handle a failure",
         "TypeError" => "kelvin.help(name) and kelvin.commands(words) describe the API and its results",
-        _ => "",
+        _ => "fix the script at the place named, then run it again",
     };
     Failure::new(&name, place, format!("{message}{line}"), hint)
 }

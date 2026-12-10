@@ -78,8 +78,12 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 04:0x | R-1 1 | 822977f4e | R0a (pic_programmer from nothing 80/86 to 83/86; the R-2 baseline runs from its own copied binary of bc401fa48 and is not affected) |
 | 2026-12-10 04:1x | T-C 3 | 16c16fa03 | T2a, T2c (macOS pan arm of one test not seen failing: Mac seats closed) |
 | 2026-12-10 04:2x | R-2 2 | 477ae7282 | R1-S2d (Freerouting table not run yet: after the baseline), R1-gate (step 5, a router run per merge wired into AGENTS.md, not done: EXECUTION.md section 6 runs the suite three times and AGENTS.md is not edited for this plan); kicad-cli-check fixed |
+| 2026-12-10 05:0x | A-2 4 | 2fcee0535 | A8a (new gate `empty-hint`), A3d, text trim (ten-tool list 5 B under 6900, always-on text 32 B under its ceiling). Rulings: A3c step 6 (schema examples, +600 B) not built, an arm of the final campaign; A8b step 3 (opt-in deterministic ids) dropped, A8b starts now with steps 1 and 2 |
+| 2026-12-10 05:1x | S-1 2 | 1fbe53d9c | S1b, the attack3 test fix |
 | 2026-12-10 04:1x | T-C 3 | 16c16fa03 | T2a, T2c (macOS pan arm of one test not seen failing: Mac seats closed) |
 | 2026-12-10 04:2x | R-2 2 | 477ae7282 | R1-S2d (Freerouting table not run yet: after the baseline), R1-gate (step 5, a router run per merge wired into AGENTS.md, not done: EXECUTION.md section 6 runs the suite three times and AGENTS.md is not edited for this plan); kicad-cli-check fixed |
+| 2026-12-10 05:0x | A-2 4 | 2fcee0535 | A8a (new gate `empty-hint`), A3d, text trim (ten-tool list 5 B under 6900, always-on text 32 B under its ceiling). Rulings: A3c step 6 (schema examples, +600 B) not built, an arm of the final campaign; A8b step 3 (opt-in deterministic ids) dropped, A8b starts now with steps 1 and 2 |
+| 2026-12-10 05:1x | S-1 2 | 1fbe53d9c | S1b, the attack3 test fix |
 
 ## Daily gate passes
 
@@ -95,7 +99,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | S1a | S-1 | Sonnet | L | 1 | merged | S-1 1 | done/S1a.md (two deviations approved by the orchestrator) |
 | S1d | S-1 | Ember | M | 1 | merged | S-1 1 | done/S1d.md |
-| S1b | S-1 | Ember | L | 2 | todo | | |
+| S1b | S-1 | Ember | L | 2 | merged | S-1 2 | done/S1b.md (zip deviation approved; the oracle kinds that read project files run in S-1 batch 3 on the files S1b touches) |
 | S1c | S-1 | Ember | M | 3 | todo | | |
 | S2a | S-1 | Ember | M | 3 | todo | | |
 | S1e | S-1 | Ember | L | 4 | todo | | |
@@ -208,9 +212,9 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A2a | A-2 | Sonnet | M | 2 | merged | A-2 2 | done/A2a.md (orchestrator-reviewed: 7b skipped on measurement, fix moved to A5's text) |
 | A3e | A-2 | Ember | M | 2 | merged | A-2 2 | done/A3e.md |
 | A3a | A-2 | Ember | M | 3 | merged | A-2 3 | done/A3a.md |
-| A3d | A-2 | Ember | M | 3 | todo | | |
+| A3d | A-2 | Ember | M | 3 | merged | A-2 4 | done/A3d.md |
 | A3f | A-2 | Ember | M | 3 | merged | A-2 3 | done/A3f.md |
-| A8a | A-2 | Ember | M | 3 | todo | | |
+| A8a | A-2 | Ember | M | 3 | merged | A-2 4 | done/A8a.md |
 | A3c | A-2 | Ember | L | 4 | todo | | |
 | A8b | A-2 | Ember | M | 4 | todo | | |
 | A8d | A-2 | Ember | S | 4 | todo | | |

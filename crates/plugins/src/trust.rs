@@ -278,7 +278,7 @@ fn rewrite(file: &Path, change: impl FnOnce(&mut Vec<Trusted>)) -> Result<(), Fa
     let (mut trusted, aside_bytes, damaged) = read_list(file);
     change(&mut trusted);
     trusted.retain(|entry| Path::new(&entry.dir).is_dir());
-    let failed = |error: std::io::Error| Failure::new("cannot save the trust list", file.display().to_string(), error.to_string(), "");
+    let failed = |error: std::io::Error| Failure::new("cannot save the trust list", file.display().to_string(), error.to_string(), "free space, or make the folder of the trust list writable, then trust the plugin again");
     if let Some(parent) = file.parent() {
         std::fs::create_dir_all(parent).map_err(failed)?;
     }
