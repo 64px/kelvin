@@ -686,14 +686,7 @@ pub mod scenes {
 
     pub fn recovery(s: &mut State) {
         let Some(directory) = s.engine.as_ref().map(|engine| engine.design().dir.clone()) else { return };
-        let source = directory.join("pic_programmer.kicad_sch");
-        let autosave = directory.join("_autosave-pic_programmer.kicad_sch");
-        let Ok(mut text) = std::fs::read_to_string(&source) else { return };
-        text.push_str(" ");
-        if std::fs::write(&autosave, text).is_ok() {
-            s.check_autosave(&directory, |_, _| {});
-            let _ = std::fs::remove_file(&autosave);
-        }
+        s.check_autosave(&directory, |_, _| {});
     }
 
     fn offered(s: &mut State, changed_since: Vec<(String, Option<SystemTime>)>) {

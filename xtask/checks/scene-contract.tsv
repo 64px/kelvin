@@ -44,7 +44,7 @@ symbol-new	design	blank
 footprint-new	design	blank	
 board-dense	design	cm5_minima	
 project-long-name	design	longname	
-welcome	design	none	
+welcome	design	none+recents	
 welcome-dark	design	none	
 welcome-first-run	design	none	
 intro	design	none	
@@ -185,3 +185,148 @@ symbol-new	grade	skip onboarding
 footprint-new	grade	skip onboarding	
 board-dense	grade	skip onboarding	
 project-long-name	grade	skip onboarding	
+vcs-changes	design	pic_programmer+git	
+vcs-ready	design	pic_programmer+git	
+vcs-clean	design	pic_programmer+git	
+vcs-amend	design	pic_programmer+git	
+vcs-branches	design	pic_programmer+git	
+vcs-branches-chosen	design	pic_programmer+git	
+vcs-history-selected	design	pic_programmer+git	
+vcs-remote	design	pic_programmer+git	
+vcs-remote-https	design	pic_programmer+git	
+vcs-remote-https-user-missing	design	pic_programmer+git	
+vcs-remote-local	design	pic_programmer+git	
+vcs-remote-ssh	design	pic_programmer+git	
+vcs-remote-ssh-encrypted	design	pic_programmer+git	
+vcs-remote-ssh-missing-key	design	pic_programmer+git	
+vcs-prefs	design	pic_programmer+git	
+vcs-prefs-bad-interval	design	pic_programmer+git	
+vcs-prefs-own-author	design	pic_programmer+git	
+vcs-error	design	pic_programmer+git	
+vcs-dirty	design	pic_programmer+git	
+vcs-tracking-off	design	pic_programmer+git	
+vcs-integration-off	design	pic_programmer+git	
+vcs-repository-edit	design	pic_programmer+git	
+vcs-repository-add-problem	design	pic_programmer+git	
+vcs-changes	differs	vcs-none 0,0.05,0.3,0.4 5	
+vcs-ready	differs	vcs-changes 0,0.05,0.5,0.5 1	
+vcs-clean	differs	vcs-changes 0,0.05,0.5,0.5 2	
+vcs-amend	differs	vcs-changes 0,0.05,0.5,0.5 0.5	
+vcs-branches	differs	vcs-changes 0.1,0.1,0.8,0.8 5	
+vcs-branches-chosen	differs	vcs-branches 0.1,0.1,0.8,0.8 1	
+vcs-history-selected	differs	vcs-changes 0.1,0.1,0.8,0.8 2	
+vcs-remote-https	differs	vcs-remote 0.1,0.1,0.8,0.8 1	
+vcs-remote-https-user-missing	differs	vcs-remote-https 0.1,0.1,0.8,0.8 0.5	
+vcs-remote-local	differs	vcs-remote 0.1,0.1,0.8,0.8 0.4	
+vcs-remote-ssh	differs	vcs-remote 0.1,0.1,0.8,0.8 1	
+vcs-remote-ssh-encrypted	differs	vcs-remote-ssh 0.1,0.1,0.8,0.8 0.5	
+vcs-remote-ssh-missing-key	differs	vcs-remote-ssh 0.1,0.1,0.8,0.8 0.5	
+vcs-prefs	differs	vcs-changes 0.1,0.1,0.8,0.8 5	
+vcs-prefs-bad-interval	differs	vcs-prefs 0.1,0.1,0.8,0.8 1	
+vcs-prefs-own-author	differs	vcs-prefs 0.1,0.1,0.8,0.8 2	
+vcs-repository-edit	differs	vcs-prefs 0.1,0.1,0.8,0.8 5	
+vcs-repository-add-problem	differs	vcs-prefs 0.1,0.1,0.8,0.8 5	
+vcs-repository-add-problem	differs	vcs-repository-edit 0.1,0.1,0.8,0.8 0.8	
+vcs-error	differs	vcs-changes 0.1,0.1,0.8,0.8 2	
+vcs-dirty	differs	vcs-changes 0,0,1,0.25 1	
+vcs-tracking-off	differs	vcs-changes 0.1,0.1,0.8,0.8 5	
+vcs-integration-off	differs	vcs-changes 0.1,0.1,0.8,0.8 5	
+vcs-integration-off	differs	vcs-tracking-off 0.1,0.1,0.8,0.8 0.4	
+compare-board-focus	differs	compare-board 0,0.15,1,0.7 1	
+compare-board-swipe	differs	compare-board-focus 0,0.15,1,0.7 1	
+compare-board-before	differs	compare-board-focus 0,0.15,1,0.7 1	
+compare-board-buried	differs	compare-board-before 0,0.15,1,0.7 1	
+compare-board-menu	differs	compare-board 0,0.15,1,0.7 0.8	
+compare-board-pins	differs	compare-board-focus 0,0.15,1,0.7 1	
+compare-board-draft	differs	compare-board-focus 0,0.15,1,0.7 1	
+compare-board-dark	differs	compare-board 0,0,1,1 10	
+compare-board-swipe-dark	differs	compare-board-dark 0,0.15,1,0.7 1	
+compare-board-pins-dark	differs	compare-board-dark 0,0.15,1,0.7 1	
+compare-schematic	differs	compare-board 0.1,0.1,0.8,0.8 5	
+compare-schematic-focus	differs	compare-schematic 0.1,0.1,0.8,0.8 1	
+compare-schematic-dark	differs	compare-schematic 0,0,1,1 10	
+manager-files	differs	manager 0.1,0.1,0.8,0.8 5	
+manager-tree-menu	differs	manager-files 0.15,0.15,0.7,0.7 1	
+manager-tree-rename	differs	manager-files 0.15,0.15,0.7,0.7 1	
+manager-tree-folder	differs	manager-files 0.15,0.15,0.7,0.7 1	
+manager-tree-select	differs	manager-files 0.15,0.15,0.7,0.7 1	
+manager-tree-jobs	differs	manager-files 0.15,0.15,0.7,0.7 1	
+manager-tree-editor	differs	manager-files 0.15,0.15,0.7,0.7 1	
+manager-error	differs	manager 0.2,0.2,0.6,0.6 2	
+manager-locked	differs	manager-files 0.2,0.2,0.6,0.6 2	
+manager-overwrite	differs	manager 0.2,0.2,0.6,0.6 2	
+manager-vcs-menu	differs	manager-files 0.15,0.15,0.7,0.7 2	
+manager-jobset-plot	differs	manager-jobset 0.15,0.1,0.7,0.8 0.3	
+manager-jobset-drill	differs	manager-jobset 0.15,0.1,0.7,0.8 1	
+manager-jobset-pos	differs	manager-jobset 0.15,0.1,0.7,0.8 1	
+manager-jobset-log	differs	manager-jobset 0.15,0.1,0.7,0.8 1	
+manager-jobset-unsaved	differs	manager-jobset 0.15,0.1,0.7,0.8 1	
+manager-clone-ssh	differs	manager-clone 0.2,0.15,0.6,0.7 1	
+manager-clone-local	differs	manager-clone 0.2,0.15,0.6,0.7 1	
+manager-clone-error	differs	manager-clone 0.2,0.15,0.6,0.7 1	
+manager-template-recent	differs	manager-template 0.05,0.1,0.6,0.8 1	
+manager-template-search	differs	manager-template 0.05,0.1,0.6,0.8 1	
+welcome	differs	welcome-first-run 0.1,0.2,0.8,0.6 2	
+welcome-first-run	differs	welcome 0.1,0.2,0.8,0.6 2	
+autosave-recovery	differs	default 0.2,0.2,0.6,0.6 5	
+autosave-recovery-none	differs	autosave-recovery 0.3,0.25,0.4,0.5 0.5	
+recover-unsaved	differs	default 0.2,0.2,0.6,0.6 5	
+recover-unsaved-newer-files	differs	recover-unsaved 0.2,0.2,0.6,0.6 2	
+compare-board	design	pic_programmer+git	
+compare-board-focus	design	pic_programmer+git	
+compare-board-swipe	design	pic_programmer+git	
+compare-board-before	design	pic_programmer+git	
+compare-board-buried	design	pic_programmer+git	
+compare-board-menu	design	pic_programmer+git	
+compare-board-pins	design	pic_programmer+git	
+compare-board-draft	design	pic_programmer+git	
+compare-board-dark	design	pic_programmer+git	
+compare-board-swipe-dark	design	pic_programmer+git	
+compare-board-pins-dark	design	pic_programmer+git	
+compare-schematic	design	pic_programmer+git	
+compare-schematic-focus	design	pic_programmer+git	
+compare-schematic-dark	design	pic_programmer+git	
+manager	design	pic_programmer+recents+templates+output	
+manager-calculator	design	pic_programmer+recents+templates+output	
+manager-clone	design	pic_programmer+recents+templates+output	
+manager-clone-error	design	pic_programmer+recents+templates+output	
+manager-clone-local	design	pic_programmer+recents+templates+output	
+manager-clone-ssh	design	pic_programmer+recents+templates+output	
+manager-error	design	pic_programmer+recents+templates+output	
+manager-files	design	pic_programmer+recents+templates+output	
+manager-jobset	design	pic_programmer+recents+templates+output	
+manager-jobset-drill	design	pic_programmer+recents+templates+output	
+manager-jobset-log	design	pic_programmer+recents+templates+output	
+manager-jobset-plot	design	pic_programmer+recents+templates+output	
+manager-jobset-pos	design	pic_programmer+recents+templates+output	
+manager-jobset-unsaved	design	pic_programmer+recents+templates+output	
+manager-locked	design	pic_programmer+recents+templates+output	
+manager-overwrite	design	pic_programmer+recents+templates+output	
+manager-template	design	pic_programmer+recents+templates+output	
+manager-template-recent	design	pic_programmer+recents+templates+output	
+manager-template-search	design	pic_programmer+recents+templates+output	
+manager-tree-editor	design	pic_programmer+recents+templates+output	
+manager-tree-folder	design	pic_programmer+recents+templates+output	
+manager-tree-jobs	design	pic_programmer+recents+templates+output	
+manager-tree-menu	design	pic_programmer+recents+templates+output	
+manager-tree-rename	design	pic_programmer+recents+templates+output	
+manager-tree-select	design	pic_programmer+recents+templates+output	
+manager-vcs-menu	design	pic_programmer+recents+templates+output	
+manager	shows	seeded-board	
+manager	absent	No recent projects	
+manager-files	shows	seeded-board	
+manager-files	absent	No recent projects	
+welcome	shows	pic_programmer	
+vcs-changes	extra	small	
+vcs-changes	extra	dark	
+compare-board	extra	small	
+manager	extra	small	
+manager	extra	dark	
+welcome	extra	small	
+welcome-first-run	extra	small	
+welcome-first-run	extra	dark	
+autosave-recovery	design	pic_programmer+autosave	
+autosave-recovery-none	design	pic_programmer+autosave	
+recover-unsaved	design	pic_programmer+autosave	
+recover-unsaved-newer-files	design	pic_programmer+autosave	
+vcs-error	shows	does not appear to be a git repository	

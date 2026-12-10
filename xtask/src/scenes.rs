@@ -4,11 +4,13 @@ use std::path::Path;
 use kelvin_engine::geom::md5_hash::Md5Hash;
 
 mod run;
+mod seed_config;
+mod seed_git;
 
 pub use run::run;
 
 const DESIGNS: [&str; 5] = ["pic_programmer", "none", "blank", "cm5_minima", "longname"];
-const SEEDS: [&str; 4] = ["git", "autosave", "recents", "sim"];
+const SEEDS: [&str; 6] = ["git", "autosave", "recents", "templates", "output", "sim"];
 const EXTRAS: [&str; 4] = ["small", "wide", "dark", "x2"];
 const NEED_VALUES: [&str; 2] = ["ngspice", "models"];
 const FAIL_LINE: &str = "kelvin: scene set-up";

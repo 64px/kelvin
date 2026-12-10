@@ -184,8 +184,9 @@ pub fn poll(s: &mut State) -> bool {
 
 pub fn scene(s: &mut State, first_run: bool) {
     open(s);
-    let kind = if first_run { Kind::Demo } else { Kind::Recent };
-    s.manager.welcome.cards = demos().iter().take(CARDS).map(|demo| card(demo, kind)).collect();
+    if first_run {
+        s.manager.welcome.cards.clear();
+    }
     for card in &mut s.manager.welcome.cards {
         let picture = plate::draw(&card.board, ROOM, MARGIN);
         place(card, picture);
