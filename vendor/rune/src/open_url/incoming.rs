@@ -186,7 +186,7 @@ impl Inbox {
     /// An arrival: to the first listener with its hook, kept before one exists (or for a
     /// later window, until every window has started), else dropped.
     #[cfg_attr(not(any(test, target_os = "macos", target_os = "windows", target_os = "linux")), allow(dead_code))]
-    pub(crate) fn arrive(&self, incoming: Incoming) {
+    fn arrive(&self, incoming: Incoming) {
         let listeners = {
             let mut state = self.state.lock().unwrap();
             match &mut state.funnel {
