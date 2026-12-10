@@ -11,9 +11,9 @@ Resume from this file.
 | W1A | lead (Sonnet) | done; batch 1 (follow-ups in batch 2: search field, spacing tokens, file-size) | this thread | int/W | 1 |
 | W3C | Ember | done; lead fixes | `...W-lane-W3C` | t3/W3C | 2 |
 | W1D | Ember | done; lead fixes | `...W-lane-W1D-1` | t3/W1D | 2 |
-| W1B | Ember | done; lead fixes; macos.rs not compiled on a Mac | `...W-lane-W1B-1` | t3/w1b-native-menu-bar | 2 |
+| W1B | Ember | done; lead fixes; macOS code compiled on the Mac by the orchestrator | `...W-lane-W1B-1` | t3/w1b-native-menu-bar | 2 |
 | W3A | Ember | sent back to merge int/W (6d73f45bf) and build green; ruled: keyboard palette/menu picks are instant, `header_of` stub accepted | `...W-lane-W3A-1` | t3/W3A | 3 |
-| W1C | Ember | running | `...W-lane-W1C-1` | t3/W1C | 3 |
+| W1C | Ember | done; lead fixes; merged into int/W, tested; its macOS code not compiled | `...W-lane-W1C-1` | t3/W1C | 3 |
 | W3B, W3D | Ember | wait for W3A | | | |
 | W5A | lead (Sonnet) | after W1A, W3A | | | |
 | W4A, W5B, W4B, W5C | Ember | levels 4 and 5 | | | |
@@ -30,4 +30,6 @@ Resume from this file.
 - Batch 3: merge t3/W3A onto int/W, fix its build, run the command in done/W3A.md, rule its two deviations (menu keyboard activation slides; `header_of` stub until W3B/R0c).
 - Proofs that need a Mac window (W1B menu bar, W1D frame and edited dot) go to L2.
 - Run `cargo xtask file-size` and `theme-check` in every batch.
-- Batch 2 sent to the orchestrator at 6d73f45bf (all green on seat-app1). Open there: macos.rs of W1B needs a Mac compile.
+- Batch 2 merged by the orchestrator from 6d73f45bf (v02 a897e743e). The later `53a728a74` recheck passed (77 app tests, every gate 0); it was not merged.
+- Before each batch: merge v02 into int/W and check `git diff v02 int/W -- README.md` is empty (README waits for the release pass).
+- W1C in batch 3: macOS `application:openURLs:` code needs a Mac compile and the by-hand proofs (SHELL-04, -06, -07). Its tests: 20 passed on seat-app2, three new ones seen failing when broken.
