@@ -1044,6 +1044,7 @@ fn set_outline_replaces_the_old_outline_in_one_undo_step() {
     corners.sort_by_key(|point| point.to_string());
     assert_eq!(corners.len(), 4, "{outline}");
     assert!(corners.contains(&json!([90_000_000, 90_000_000])) && corners.contains(&json!([150_000_000, 140_000_000])), "{outline}");
+    assert_eq!(value(go(&mut engine, "kelvin.find({kind: \"shape\", layer: \"Edge.Cuts\"}).length", Mode::Apply)), json!(1), "the old outline shape is deleted, not only replaced in the reply");
     engine.undo().unwrap();
     assert_eq!(board_text(&engine), before, "undo restores the old outline byte for byte");
     let refused = error(go(&mut cut, "kelvin.board.setOutline({rect: [120, 120, 130, 130]})", Mode::Apply));
