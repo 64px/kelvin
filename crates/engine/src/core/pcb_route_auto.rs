@@ -542,13 +542,13 @@ pub(super) struct Routed {
 fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let design = commit.design();
     let board = design.board.as_ref().ok_or_else(|| CommandError::Refused("the design has no board".to_string()))?;
-    let job = commit.run_job();
+    let job = commit.run_job_arc();
     job.restart(u64::try_from(args.int("max_seconds")).ok().filter(|&seconds| seconds > 0).map(std::time::Duration::from_secs));
-    let plan = Plan::read(&board.1, design.file(DocId::Board), args, Some(job))?;
+    let plan = Plan::read(&board.1, design.file(DocId::Board), args, Some(job.as_ref()))?;
     let inputs = RouterInputs::of(commit.design(), commit.project(), None, None);
     let base = commit.design().pcb().clone();
     if args.bool("plan_only") {
-        let mut spec = read_spec(&plan, &base, &inputs, Some(job));
+        let mut spec = read_spec(&plan, &base, &inputs, Some(job.as_ref()));
         commit.output(describe(&base, &plan, &mut spec));
         return Ok(());
     }
@@ -558,7 +558,7 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         drop(commit.take_route_tool());
         None
     };
-    let (routed, tool) = route(&plan, &base, &inputs, tool, job)?;
+    let (routed, tool) = route(&plan, &base, &inputs, tool, job.as_ref())?;
     let stale = !routed.changes.is_empty() && base.zones.iter().any(|zone| zone.is_filled && !zone.is_rule_area);
     keep(commit, routed)?;
     if stale {
