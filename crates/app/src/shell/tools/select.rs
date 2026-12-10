@@ -809,9 +809,7 @@ pub fn table_cell_point_editor_scene(s: &mut State) {
     };
     let corner = b.origin();
     let press = screen(s, corner);
-    if super::point_edit::begin(s, press) {
-        super::point_edit::moved(s, screen(s, V2::new(corner.x + 5_000_000, corner.y + 3_000_000)), Mods::default());
-    } else {
+    if !super::point_edit::begin(s, press) {
         eprintln!("kelvin: scene set-up table-cell-point-editor: the point editor did not start on the cell corner");
     }
 }

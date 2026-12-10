@@ -612,9 +612,9 @@ fn sheet_item_scene(s: &mut State, image: bool) {
         eprintln!("kelvin: scene set-up {name}: the placed item has no handles");
         return;
     };
-    let (press, target) = (screen(s, grabbed), screen(s, V2::new(grabbed.x + 90_000, grabbed.y + 60_000)));
-    if begin(s, press) {
-        moved(s, target, Mods::default());
+    let press = screen(s, grabbed);
+    if !begin(s, press) {
+        eprintln!("kelvin: scene set-up {name}: the point editor did not start on the placed item");
     }
 }
 
