@@ -634,7 +634,8 @@ pub struct State {
     Tab pub start_wizard: Option<Box<crate::start_wizard::StartWizard>>,
     Window pub follow_system: bool,
     Window pub system_dark: std::cell::Cell<Option<bool>>,
-    Window pub support: crate::support::Support, Window pub helper_launch: bool,
+    Window pub support: crate::support::Support,
+    Window pub helper_launch: bool,
     Tab pub intro: Option<crate::intro::Intro>,
     Tab pub check_job: Option<Box<crate::check_job::CheckJob>>,
     Tab pub render_job: Option<Box<crate::render_job::RenderJob>>,
@@ -722,7 +723,8 @@ pub fn init() -> State {
         }
     }
     let paths: Vec<PathBuf> = extra.iter().map(PathBuf::from).collect();
-    s.helper_launch = new_drawing_sheet || s.calculator.is_some() || gerbview::is_gerber_set(&paths); if gerbview::is_gerber_set(&paths) {
+    s.helper_launch = new_drawing_sheet || s.calculator.is_some() || gerbview::is_gerber_set(&paths);
+    if gerbview::is_gerber_set(&paths) {
         s.queue_gerbers(paths);
         return s;
     }
@@ -935,7 +937,8 @@ impl State {
             start_wizard: None,
             follow_system: false,
             system_dark: std::cell::Cell::new(None),
-            support: Default::default(), helper_launch: false,
+            support: Default::default(),
+            helper_launch: false,
             intro: None,
             check_job: None,
             render_job: None,
@@ -982,10 +985,7 @@ pub fn setup(s: &mut State, waker: Waker) {
         s.open_project(path, waker.clone());
     }
     s.background_jobs.set_notify(Some(waker.clone()));
-    if !s.helper_launch && s.start_wizard.is_none() {
-        crate::update_notice::start(&mut s.updates, waker.clone());
-    }
-    if !s.helper_launch { s.count_start_for_support(); }
+    s.start_launch_services(waker.clone());
     s.waker = Some(waker);
     s.start_first_save_backup();
     s.sync_api_server();

@@ -30,7 +30,17 @@ pub fn count_start(dir: &Path) -> Support {
 }
 
 impl State {
-    pub fn count_start_for_support(&mut self) {
+    pub fn start_launch_services(&mut self, waker: rune::Waker) {
+        if self.helper_launch {
+            return;
+        }
+        if self.start_wizard.is_none() {
+            crate::update_notice::start(&mut self.updates, waker);
+        }
+        self.count_start_for_support();
+    }
+
+    fn count_start_for_support(&mut self) {
         if crate::dialogs::session_only() || self.start_wizard.is_some() {
             return;
         }
