@@ -12,7 +12,7 @@ Lane task id: `node:delegated-task:command%3Amcp%3Ac622d5d7-aa57-45f6-a204-753fd
 | --- | --- | --- | --- | --- |
 | S3a | lead | building | int/S-2 | |
 | S3b | Ember | lane started 22:58 | t3/S3b | |
-| S3e | Ember | lane started 22:58 | t3/S3e | |
+| S3e | Ember | reviewed, sent back once: quit and project close kill nothing, stale pids, UTF-8 reader | t3/S3e | |
 | S3f | Ember | lane started 22:58 | t3/S3f | |
 | S4a | Ember | lane started 22:58 | t3/S4a | |
 | S4c | Ember | lane started 22:58 | t3/S4c | |
