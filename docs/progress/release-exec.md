@@ -15,6 +15,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 
 ## Surprises
 
+- PC drive C fell to 2 GB free at 10:31 on 2026-12-10 (four warm seat targets, 12 to 22 GB each, mostly incremental; pc-sh's under-floor clean-up skips seats used in the last hour). The orchestrator cleared the idle seats' incremental caches under their locks (48 GB free) and pc-sh now clears a seat's own incremental cache over 15 GB (backup pc-sh.bak-1210-inccap). mac-seat does the same over 20 GB, and clears its scratch over 1 GB.
 - Ruling 2026-12-10 07:5x (U4b, UI-b7-08): the symbol editor keeps KiCad's default show_hidden_lib_fields = true, hidden fields drawn dimmed. Hiding them by default would change symbol_editor.json, which a deviation may not do (AGENTS.md). UI-b7-08 stays open as KiCad parity.
 - Engine tests failing on v02 (found by lead A-3, 2026-12-10 07:1x): the effects site list (S1d added 2 legitimate writes in design/libraries.rs: fixed 1eca4b54c); cleanup_tracks with refill returned three outputs, two from zone_fill since A3f (fixed by the orchestrator, the fill's result kept as `zones`); three core::checks_tests fail on the MacBook only and pass on the PC (Mac environment, not a fault).
 - project-roundtrip (S-1's run): qa/data/pcbnew/keepout_disallow/keepout_disallow.kicad_pro re-saves different at line 86: a save adds the default keepout_disallow param. Cause 69ce4dbd8 of 2026-11-23 (apply_defaults adds every missing param on project save), before this release. For the L3 roundtrip gate: KiCad does not add it, so it is a port fault.
@@ -59,7 +60,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 
 | Lead | Wake when in v02 |
 | --- | --- |
-| O-L | W3A (W1A and U0f are in): starts O2a |
+| O-L | woken 2026-12-10 10:2x for O2a (W3A in) |
 | A-1 | A3c, A3d (in), A8c (A9a); A7b (A9b); A6b, A6c, A6f, A7a (A9d) |
 | R-1 | S3d (S3a is in): starts R0e; then R0c after R0e and W3A |
 | T-C | O3a: T2b (also W1B), T3d, T4a (also O2a); W3A: T4b; W3B and W3C: C3, then C2, C4, C5, C6 |
@@ -105,6 +106,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 09:1x | U-1 4 | be840acc4 | U1a, the one dialog shell. Also: sch_highlight click-on-nothing (S4a's coordinate limit refused the far point and the app dropped the error; the app clamps), kicad-cli-check 0, theme-check 0 on the merged tree, full kelvin-app 1033 passed 0 failed. New shrink-only list xtask/checks/scene-two-dialogs.txt. Orchestrator judged board-footprint-properties (1440x900, 960x640) and plot-board-drc: three nits to U1b (dialog overlaps the title bar search field, Jumper groups heading off style, no scrim). Lead U-2 started; U-3 told U4j is ready |
 | 2026-12-10 09:5x | A-3 1 | 97fc8132a | A6e, A7b, A7c, A6f, A6a, A7a. Level table reviewed and accepted (default project; network, programs, Git writes, Python plugins at all; the project pin only lowers; an unlisted command needs design). Lead fixes: attached sessions refuse file-rewriting Git commands and the project imports; a reconnecting --attach session kept no level after S3f; A7a's text claimed reads in mm. agent-text pin a2a58f32 (4470 / 3851 B). All cheap gates 0 on the merged tree |
 | 2026-12-10 10:1x | W 3 | 61e3af5b9 | W3A docks (lead fixes: board cut at first open, status line over the docks, 3D offset, empty search and net-inspector rows, blank Gerber column, zoom warp beside the sidebar), W1C open from the system and drag and drop. Mac `cargo check` compiled W1C's macOS openURLs code: ok. Deviation approved: quit with a settings dialog open. Renders judged: dock layout good; the renders are Windows layout with the stand-in Mac chrome (Ctrl K; traffic lights drawn over the Menu button, cyan box back), so W owes Mac-layout renders. Checks and Autoroute tab bodies old until W3B. By-hand Mac proofs SHELL-04/06/07 for L2 |
+| 2026-12-10 10:3x | A-2 8 | a49cd691a | A4a (a client's cancel reaches the router; progress, titles, annotations; lead fixes: the router job lived as long as the engine, so max_seconds counted from open and one time-out stopped every later run; a cancel missed a design opened by the same call); A3b follow-up (one name per rail net, no ERC warning from build; duplicate PWR_FLAG and overlapping parts on a second build fixed). agent-text pin e8bd65da (4431 / 3851 B), ok on the merged tree |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -118,6 +120,7 @@ Since 2026-12-10 07:5x the orchestrator also runs `cargo test --workspace --no-f
 
 | Date | v02 head | check | cheap gates |
 | --- | --- | --- | --- |
+| 2026-12-10 10:31 full suite (seat-eng) | ae8861ead (after W 3) | engine 2620 passed 1 failed, app 1040 passed 5 failed, plugins 146, xtask 112, all other crates passed | app, from W3A (docks): State size over 28,864 B, first_picture canvas slot, two Esc-during-drag lifecycle tests, point_edit polygon drag; to W for batch 4. engine: route_report no_layer, fixed in S-2's pending batch 4. sch_highlight fixed (U-1 4) |
 | 2026-12-10 08:57 full suite (seat-app2) | 1ee04a82c | engine 2608 passed 1 failed, app 1026 passed 1 failed, xtask 111 passed, plugins 141 passed, all other crates passed | engine: route_report_tests no_layer (S4c reads the open design's rules; the test writes .kicad_dru after open), to S-2; app: sch_highlight click-on-nothing, still with U-1. Four failures of the 07:52 run fixed (T-C 5, A-1 4) |
 | 2026-12-10 07:52 full suite (seat-eng) | about ce1b50ef3 | engine 2594 passed, app 1021 passed 3 failed, xtask 108 passed 2 failed, all other crates passed | app: sch_highlight click-on-nothing (U-1, U0d), view_control center-on-zoom (T-C, T3a), symbol_text second click (T-C, T1a); xtask: bench_agent design arm 'kelvin' and stock parts (A-1, A1a/A1b). All sent |
 | 2026-12-10 06:27 (seat-mac) | 49e2c9d75 (= 874e8dec0 less the budget lines) | ok | file-size 0, empty-hint 0, comments 0, dead-pub 0, dup-fn 0, swallow 0, test-bar 0, agent-text ok; theme-check: S1e and U-1 staging files (sent); kicad-cli-check 4 (scenes/env.rs to U-1, ax/measure.rs to A-2) |
@@ -252,7 +255,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A8b | A-2 | Ember | M | 4 | merged | A-2 5 | done/A8b.md |
 | A8d | A-2 | Ember | S | 4 | merged | A-2 5 | done/A8d.md |
 | A3b | A-2 | Ember | L | 5 | merged | A-2 7 | done/A3b.md |
-| A4a | A-2 | Ember | M | 6 | todo | | |
+| A4a | A-2 | Ember | M | 6 | merged | A-2 8 | done/A4a.md |
 | A4b | A-2 | Sonnet | L | 7 | todo | | |
 | A5 | A-2 | Ember | M | 8 | todo | | |
 | A8c | A-2 | Ember | M | 8 | todo | | |
