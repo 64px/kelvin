@@ -152,7 +152,7 @@ fn attached_note(tool: &str) -> &'static str {
 pub(crate) struct Remote {
     reader: BufReader<TcpStream>,
     writer: TcpStream,
-    keys: kelvin_ax::do_keys::Keys,
+    pub(crate) keys: kelvin_ax::do_keys::Keys,
 }
 
 impl mcp::Recover for Remote {
