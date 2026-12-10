@@ -194,6 +194,7 @@ fn after_open(s: &mut State, ai: bool) {
         (open.board().expect("a board").name.clone(), if ai { "Kelvin added to 3 agents".to_owned() } else { "AI is off".to_owned() })
     };
     let _open = s.first_run.take().expect("open");
+    s.manager.shown = false;
     let [_, _, width, height] = crate::shell::frame::Frame::of(s, s.ui.window_size).free();
     s.canvases[crate::shell::BOARD].set_viewport([f64::from(width), f64::from(height)]);
     s.fit(View::Board, false);
