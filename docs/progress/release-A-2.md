@@ -18,8 +18,8 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | A3c | Ember | 4 | A2b, A3a | batch 6 handed over | `t3/a3c`, thread `…command%3Amcp%3Aaa8bfda1-…%3Aa2-lane-a3c-1` (step 6 ruled out: unmeasured, does not fit the ceiling) |
 | A8b | Ember | 4 | A2a, A8a | merged into v02 (batch 5); step 3 dropped (orchestrator ruling) | `t3/a8b`; deviations.md entry waits for the orchestrator |
 | A8d | Ember | 4 | A8a (shares a lane with A6f of A-3 only if convenient) | merged into v02 (batch 5) | `t3/a8d`, thread `…command%3Amcp%3Aaa8bfda1-…%3Aa2-lane-a8d-1` |
-| A3b | Ember | 5 | A3a, A3c, A2a | todo | |
-| A4a | Ember | 6 | R0b, S3f, S2b | todo | |
+| A3b | Ember | 5 | A3a, A3c, A2a | lane running | `t3/a3b`, thread `…command%3Amcp%3Afae6d81d-…%3Aa2-lane-a3b-1`, cut from int/A-2 `61c255bc2` |
+| A4a | Ember | 6 | R0b, S3f, S2b | waits: S3f not in v02 (R0b, S2b are) | |
 | A4b | lead | 7 | A4a, R0b, S3f, A2a, S1b (load `architect` first) | todo | |
 | A5 | Ember | 8 | A1a, A1b, A2a, A3a to A3f, A4a, A4b (new text ships on design grounds, no measurement run) | todo | |
 | A8c | Ember | 8 | A3c, A3f, A4b | todo | |
