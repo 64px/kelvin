@@ -130,7 +130,15 @@ impl Painter<'_> {
             let radial = mid - center;
             let orientation = normalize90(-f64::from(radial.x).atan2(-f64::from(radial.y)).to_degrees());
             let size = f64::from(width);
-            self.bitmap_text(&name, mid, orientation, size * 0.55, size / 12.0, false);
+            let mut at = mid;
+            if !self.st.net_color_index.is_empty() {
+                let rl = (f64::from(radial.x).powi(2) + f64::from(radial.y).powi(2)).sqrt();
+                if rl > 0.0 {
+                    let dist = 0.95 * size;
+                    at = V2::new((f64::from(mid.x) + f64::from(radial.x) / rl * dist).round() as i32, (f64::from(mid.y) + f64::from(radial.y) / rl * dist).round() as i32);
+                }
+            }
+            self.bitmap_text(&name, at, orientation, size * 0.55, size / 12.0, false);
             return;
         }
         if is_copper_layer(layer) || is_solder_mask_layer(layer) || layer == LAYER_LOCKED_ITEM_SHADOW {
@@ -171,7 +179,19 @@ impl Painter<'_> {
         } else {
             normalize90(-f64::from(d.y).atan2(f64::from(d.x)).to_degrees())
         };
-        let pos = V2::new(a.x.wrapping_add(d.x / 2), a.y.wrapping_add(d.y / 2));
+        let mut pos = V2::new(a.x.wrapping_add(d.x / 2), a.y.wrapping_add(d.y / 2));
+        if !self.st.net_color_index.is_empty() {
+            let len = (f64::from(d.x).powi(2) + f64::from(d.y).powi(2)).sqrt();
+            if len > 0.0 {
+                let (mut px, mut py) = (-f64::from(d.y) / len, f64::from(d.x) / len);
+                if py > 0.0 || (py == 0.0 && px > 0.0) {
+                    px = -px;
+                    py = -py;
+                }
+                let dist = 0.95 * size;
+                pos = V2::new((f64::from(pos.x) + px * dist).round() as i32, (f64::from(pos.y) + py * dist).round() as i32);
+            }
+        }
         self.bitmap_text(name, pos, orientation, size * 0.55, size / 12.0, false);
     }
 

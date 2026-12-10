@@ -170,7 +170,8 @@ impl Canvas {
 
     pub fn framing(&self, min: V2, max: V2, insets: Insets) -> ([f64; 2], f64) {
         let [left, top, right, bottom] = insets;
-        let zoom = fit_scale(min, max, [self.viewport[0] - left - right, self.viewport[1] - top - bottom], FIT_MARGIN);
+        let available = [self.viewport[0] - left - right, self.viewport[1] - top - bottom];
+        let zoom = fit_scale(min, max, available, fit_margin_px(available));
         (self.centring(min, max, insets, zoom), zoom)
     }
 
@@ -353,6 +354,10 @@ fn released(velocity: [f64; 2], points_per_nm: f64, smooth: bool) -> [f64; 2] {
     }
     let kept = (COAST_LIMIT_POINTS_PER_SECOND / speed).min(1.0);
     [velocity[0] * kept, velocity[1] * kept]
+}
+
+fn fit_margin_px(available: [f64; 2]) -> f64 {
+    (0.06 * available[0].min(available[1])).clamp(12.0, FIT_MARGIN)
 }
 
 pub fn fit_scale(min: V2, max: V2, viewport: [f64; 2], margin: f64) -> f64 {

@@ -15,7 +15,8 @@ use kelvin_engine::pcb::board_bbox::document_extents;
 use kelvin_engine::pcb::connectivity::algo::ReadOnly;
 use kelvin_engine::pcb::connectivity::{ConnectivityData, UnconnectedEdge};
 use kelvin_engine::pcb::footprint::Footprint;
-use kelvin_engine::pcb::footprint_bbox::BoardVisibility;
+use kelvin_engine::pcb::footprint_bbox::{BoardVisibility, compute_bounding_box};
+use kelvin_engine::pcb::units::{IU_PER_MILS, ki_round};
 use kelvin_engine::pcb::item::Drawing;
 use kelvin_engine::pcb::item_bbox::footprint_bbox;
 use kelvin_engine::pcb::layer::{Lset, PcbLayerId};
@@ -692,9 +693,22 @@ impl Pcb {
 
     pub fn zoom_to_fit_extent(&self) -> (V2, V2) {
         let visibility = BoardVisibility { visible_layers: self.builder.view().visibility.layers, ..BoardVisibility::default() };
-        let area = document_extents(self.board(), &visibility);
+        let board = self.board();
+        let area = document_extents(board, &visibility);
+        let iu = |mils: f64| ki_round(mils * IU_PER_MILS);
+        let page = Box2I::by_corners(V2::ZERO, V2::new(iu(board.page.width_mils), iu(board.page.height_mils)));
+        let artwork = compute_bounding_box(board, &visibility, false, false);
+        let joined = if area == page && (artwork.width() > 0 || artwork.height() > 0) {
+            artwork
+        } else if artwork.width() > 0 || artwork.height() > 0 {
+            let mut union = area;
+            union.merge(&artwork);
+            union
+        } else {
+            area
+        };
         let side = self.side();
-        let (a, c) = (side(V2::new(area.left(), area.top())), side(V2::new(area.right(), area.bottom())));
+        let (a, c) = (side(V2::new(joined.left(), joined.top())), side(V2::new(joined.right(), joined.bottom())));
         (V2::new(a.x.min(c.x), a.y.min(c.y)), V2::new(a.x.max(c.x), a.y.max(c.y)))
     }
 

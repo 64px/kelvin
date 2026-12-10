@@ -10,7 +10,7 @@ use kelvin_engine::pcb::connectivity::build_connectivity;
 use kelvin_engine::geom::box2::Box2I;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::footprint::Footprint;
-use kelvin_engine::pcb::item_bbox::{footprint_bbox, footprint_is_text_only};
+use kelvin_engine::pcb::item_bbox::footprint_bbox;
 use kelvin_engine::project::drawing_sheet::DrawingSheet;
 use kelvin_engine::sch::hierarchy::{LoadedScreen, Schematic, TopLevel};
 use kelvin_engine::sch::lib_symbol::LibItem;
@@ -30,8 +30,7 @@ pub struct Preview {
 pub fn symbol_preview(lib: &LibSymbol, unit: i32, body_style: i32, size: (u32, u32), style: impl FnOnce(&mut SchRenderSettings)) -> Option<Preview> {
     let mut camera = None;
     let drawn = symbol_scene(lib, unit, body_style, style, |min, max| {
-        let mut fitted = Camera::fit(min, max, size, 0.0);
-        fitted.pixels_per_nm /= 1.2;
+        let fitted = Camera::fit(min, max, size, preview_margin(size));
         camera = Some(fitted);
         1.0 / fitted.pixels_per_nm
     })?;
@@ -49,8 +48,7 @@ pub fn schematic_preview(file: &std::path::Path, size: (u32, u32), style: impl F
     settings.show_page_limits = false;
     let first = build_sheet_scene(&context, &settings, &schematic_settings, &connectivity);
     let (min, max) = first.bounds?;
-    let mut camera = Camera::fit(min, max, size, 0.0);
-    camera.pixels_per_nm /= 1.2;
+    let camera = Camera::fit(min, max, size, preview_margin(size));
     settings.world_per_pixel = 1.0 / camera.pixels_per_nm;
     let built = build_sheet_scene(&context, &settings, &schematic_settings, &connectivity);
     Some(Preview { scene: built.scene, camera })
@@ -80,8 +78,7 @@ pub fn page_preview(page: &PageInfo, title_block: &TitleBlock, drawing_sheet: Dr
     let connectivity = Connectivity::defaults(&schematic_settings);
     let mut settings = SchRenderSettings::editor(&schematic_settings);
     settings.show_page_limits = true;
-    let mut camera = Camera::fit(V2 { x: 0, y: 0 }, context.page_size(), size, 0.0);
-    camera.pixels_per_nm /= 1.1;
+    let camera = Camera::fit(V2 { x: 0, y: 0 }, context.page_size(), size, preview_margin(size));
     settings.world_per_pixel = 1.0 / camera.pixels_per_nm;
     let built = build_sheet_scene(&context, &settings, &schematic_settings, &connectivity);
     Some(Preview { scene: built.scene, camera })
@@ -112,8 +109,7 @@ pub fn color_preview_sheet(drawing_sheet: DrawingSheet, size: (u32, u32), style:
     let mut settings = SchRenderSettings::editor(&schematic_settings);
     settings.show_page_limits = true;
     style(&mut settings);
-    let mut camera = Camera::fit(V2 { x: 0, y: 0 }, context.page_size(), size, 0.0);
-    camera.pixels_per_nm /= 1.25;
+    let camera = Camera::fit(V2 { x: 0, y: 0 }, context.page_size(), size, preview_margin(size));
     settings.world_per_pixel = 1.0 / camera.pixels_per_nm;
     let built = build_sheet_scene(&context, &settings, &schematic_settings, &connectivity);
     Some(Preview { scene: built.scene, camera })
@@ -216,7 +212,7 @@ fn preview_of(footprints: Vec<(Footprint, u8)>, nets: Vec<String>, palette: Pale
     let inputs = Inputs::from_connectivity(&board, &connectivity);
     let mut bbox: Option<Box2I> = None;
     for footprint in &board.footprints {
-        let one = footprint_bbox(&board, footprint, footprint_is_text_only(footprint))?;
+        let one = footprint_bbox(&board, footprint, true)?;
         match bbox.as_mut() {
             Some(joined) => {
                 joined.merge(&one);
@@ -261,8 +257,7 @@ pub fn color_preview(view: ViewOptions, size: (u32, u32)) -> Option<Preview> {
     let connectivity = build_connectivity(&mut board);
     let inputs = Inputs::from_connectivity(&board, &connectivity);
     let bbox = kelvin_engine::pcb::footprint_bbox::compute_bounding_box(&board, &kelvin_engine::pcb::footprint_bbox::BoardVisibility::default(), false, false);
-    let mut camera = fit(&bbox, size)?;
-    camera.pixels_per_nm /= 0.7 * 1.1;
+    let camera = fit(&bbox, size)?;
     let scene = BoardScene::build(&board, &inputs, view, camera.pixels_per_nm).scene;
     Some(Preview { scene, camera })
 }
@@ -278,11 +273,17 @@ pub fn board_preview(file: &std::path::Path, palette: Palette, size: (u32, u32))
     Some(Preview { scene, camera })
 }
 
+fn preview_margin(size: (u32, u32)) -> f64 {
+    (0.06 * f64::from(size.0.min(size.1))).max(16.0)
+}
+
 fn fit(bbox: &Box2I, size: (u32, u32)) -> Option<Camera> {
     if bbox.width() <= 0 || bbox.height() <= 0 {
         return None;
     }
-    let scale = (f64::from(size.0) / bbox.width() as f64).min(f64::from(size.1) / bbox.height() as f64);
+    let margin = preview_margin(size);
+    let room = [(f64::from(size.0) - 2.0 * margin).max(1.0), (f64::from(size.1) - 2.0 * margin).max(1.0)];
+    let scale = (room[0] / bbox.width() as f64).min(room[1] / bbox.height() as f64);
     let centre = bbox.centre();
-    Some(Camera { center: [f64::from(centre.x), f64::from(centre.y)], pixels_per_nm: scale * 0.7 })
+    Some(Camera { center: [f64::from(centre.x), f64::from(centre.y)], pixels_per_nm: scale })
 }

@@ -4,7 +4,11 @@
 pub mod scenes;
 pub mod view;
 
+use kelvin_engine::geom::V2;
 use kelvin_engine::library::pattern::CombinedMatcher;
+use kelvin_engine::pcb::board::Board;
+use kelvin_engine::pcb::footprint::Footprint;
+use kelvin_engine::pcb::item_bbox::footprint_bbox;
 use kelvin_engine::sch::lib_symbol::str_num_cmp_ignore_case;
 use kelvin_render::library::footprint_preview;
 use rune::TextEdit;
@@ -42,6 +46,8 @@ pub struct Viewer {
     pub tab3d: bool,
     pub drawn: bool,
     pub reveal: bool,
+    pub dimensions: String,
+    pub fit_ppn: f64,
     pub kit: Kit,
 }
 
@@ -67,6 +73,34 @@ fn tool(s: &mut State) -> &mut Viewer {
     s.footprint_viewer.as_mut().expect("the footprint viewer is open")
 }
 
+fn dimensions_of(footprint: &Footprint) -> String {
+    let mut board = Board::default();
+    board.footprints = vec![footprint.clone().into()];
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(body) = footprint_bbox(&board, footprint, false) {
+        parts.push(format!("Body {:.2} × {:.2} mm", f64::from(body.width()) / 1e6, f64::from(body.height()) / 1e6));
+    }
+    let mut centres: Vec<V2> = footprint.pads.iter().map(|pad| pad.pos).collect();
+    centres.sort_by_key(|p| (p.x, p.y));
+    let mut pitch: Option<f64> = None;
+    for i in 0..centres.len() {
+        for j in (i + 1)..=(i + 8).min(centres.len().saturating_sub(1)) {
+            if j >= centres.len() {
+                break;
+            }
+            let d = centres[j] - centres[i];
+            let dist = (f64::from(d.x).powi(2) + f64::from(d.y).powi(2)).sqrt();
+            if dist > 0.0 && pitch.is_none_or(|best| dist < best) {
+                pitch = Some(dist);
+            }
+        }
+    }
+    if let Some(pitch) = pitch {
+        parts.push(format!("Pitch {:.2} mm", pitch / 1e6));
+    }
+    parts.join(" · ")
+}
+
 fn terms(filter: &str) -> impl Iterator<Item = String> + '_ {
     filter.split([' ', '\t', '\r', '\n']).filter(|term| !term.is_empty()).map(str::to_lowercase)
 }
@@ -87,6 +121,8 @@ impl State {
             tab3d: false,
             drawn: false,
             reveal: true,
+            dimensions: String::new(),
+            fit_ppn: 0.0,
             kit,
         }));
         self.fpv_recreate_libraries();
@@ -233,14 +269,31 @@ impl State {
         if let Some(lib_id) = lib_id.as_ref().filter(|_| tab3d) {
             self.start_footprint_3d(lib_id);
         }
-        let shown = lib_id.zip(self.engine.as_ref()).and_then(|(lib_id, engine)| engine.libraries().footprint(&lib_id).ok()).and_then(|footprint| footprint_preview(&footprint, palette, PREVIEW_SIZE));
+        let footprint = lib_id.as_ref().zip(self.engine.as_ref()).and_then(|(lib_id, engine)| engine.libraries().footprint(lib_id).ok());
+        let dimensions = footprint.as_ref().map(dimensions_of).unwrap_or_default();
+        let shown = footprint.as_ref().and_then(|footprint| footprint_preview(footprint, palette, PREVIEW_SIZE));
         let drawn = shown.is_some();
+        let fit_ppn = shown.as_ref().map_or(0.0, |shown| shown.camera.pixels_per_nm);
         if let Some(shown) = shown {
             let canvas = &mut self.canvases[PREVIEW];
             canvas.scene = shown.scene;
             canvas.jump_to((shown.camera.center, shown.camera.pixels_per_nm));
         }
-        tool(self).drawn = drawn;
+        let viewer = tool(self);
+        viewer.drawn = drawn;
+        viewer.dimensions = dimensions;
+        viewer.fit_ppn = fit_ppn;
+    }
+
+    pub fn fpv_set_preview_zoom(&mut self, hundred: bool) {
+        let fit = tool(self).fit_ppn;
+        if fit <= 0.0 {
+            return;
+        }
+        let target = if hundred { (72.0 / 25.4) * 1e-6 } else { fit };
+        let canvas = &mut self.canvases[PREVIEW];
+        let center = canvas.center;
+        canvas.jump_to((center, target));
     }
 
     pub fn fpv_add_to_board(&mut self) {
