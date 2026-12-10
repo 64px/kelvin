@@ -132,6 +132,15 @@ pub struct ExprState {
     track_mask_margins: RwLock<HashMap<ItemId, i32>>,
 }
 
+impl ExprState {
+    pub(crate) fn invalidate_track_caches(&mut self, modified: bool) {
+        self.items_by_uuid = OnceLock::new();
+        if modified {
+            self.memo = memo::FunctionMemo::default();
+        }
+    }
+}
+
 impl<'a> ExprBoard<'a> {
     pub fn new(
         board: &'a Board,

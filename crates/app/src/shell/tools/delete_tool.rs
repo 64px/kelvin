@@ -18,7 +18,11 @@ pub fn start(s: &mut State) {
 
 pub fn primary(s: &mut State, d: &Drag) {
     if matches!(d.phase, Phase::Up) && !d.cancelled() && d.dx.hypot(d.dy) <= select::DRAG_SLOP {
-        delete_at(s, [d.x, d.y]);
+        if s.tools.select.clarify.take().is_some() {
+            s.emphasize();
+        } else {
+            delete_at(s, [d.x, d.y]);
+        }
     }
 }
 
@@ -28,8 +32,7 @@ pub fn delete_at(s: &mut State, point: [f32; 2]) -> bool {
     match picked.kept.len() {
         0 => false,
         1 => {
-            let [only] = picked.kept.as_slice() else { return false };
-            s.set_selection([only.id].into_iter().collect());
+            s.set_selection([picked.kept[0].id].into_iter().collect());
             s.run(Action::Delete);
             true
         }

@@ -181,7 +181,7 @@ pub fn view(s: &State, now: f64) -> El {
     let all = rows.iter().all(|&r| r == Row::Locked || !filter.is_off(canvas, r));
     super::super::chrome::surface(c)
         .key("selection-filter")
-        .pin(None, Some(space::EDGE + space::CONTROL + 8.0), Some(space::EDGE), None)
+        .pin(None, Some(crate::shell::frame::STRIP_TOP), Some(space::EDGE), None)
         .w(FILTER_W)
         .padding(4.0)
         .transition(motion::rise(motion::MODERATE, motion::FAST_EXIT, -4.0))

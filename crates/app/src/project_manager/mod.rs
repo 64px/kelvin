@@ -36,7 +36,7 @@ use crate::shell::palette::form_export;
 use crate::shell::{State, View};
 
 pub use files::Files;
-pub use view::{identity, prompt, view};
+pub use view::{prompt, view};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pane {

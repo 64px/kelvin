@@ -78,7 +78,7 @@ fn stopped(tool: &mut RouterTool, board: &Board, fixed_to: V2, target: V2) -> Co
         Some(_) => "; the pair reaches it heading diagonally down-right or up-left, and from that heading KiCad's diff pair router adds no turning gateways (buildDpContinuation in pns_diff_pair.cpp checks only the other diagonal), so no turn fits: put the waypoint where the pair arrives horizontally, vertically, or heading up-right or down-left",
         None => "; next: add a waypoint that goes around the blocking item, or drop a via pair there (`vias`) and go on on the other layer",
     };
-    CommandError::Refused(format!("the pair does not fit from {} to {}{blocked}{why}", mm(fixed_to), mm(target)))
+    CommandError::Refused(format!("the pair does not fit from {} to {}{blocked}{why}. Route the pair with `board.autoroute` and `pairs: true`.", mm(fixed_to), mm(target)))
 }
 
 fn heads_along_x_equals_y(p_to_n: V2) -> bool {

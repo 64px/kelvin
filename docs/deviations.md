@@ -145,11 +145,23 @@ Each lane edits only its own section, so that merges stay clean.
 - Reason class: cannot exist outside KiCad's own program, and loses the user's work.
 - KiCad source: `common/settings/settings_manager.cpp` (`SETTINGS_MANAGER::calculateUserSettingsPath`, `GetPreviousVersionPaths`), `common/paths.cpp` (`PATHS::GetUserSettingsPath`), `common/startwizard/startwizard_provider_settings.cpp`.
 - KiCad does: the settings are in `<config root>/kicad/<version>`. The first-run wizard offers the folders of earlier versions under that root, never the folder of the running version.
-- Kelvin does: the settings are in `<config root>/kelvin/<version>` (`KELVIN_CONFIG_DIR`). `KICAD_CONFIG_HOME` overrides the root as before. The first-run wizard lists KiCad's folder of the same version first, then the earlier versions of Kelvin and of KiCad (`start_wizard::previous_version_paths`), and selects the import when a KiCad folder is found. The import copies the files with `SETTINGS_MANAGER::MigrateFromPreviousVersion`, unchanged; Kelvin writes nothing into a folder of KiCad.
+- Kelvin does: the settings are in `<config root>/kelvin/<version>` (`KELVIN_CONFIG_DIR`). `KICAD_CONFIG_HOME` overrides the root as before. The first-run wizard lists KiCad's folder of the same version first, then the earlier versions of Kelvin and of KiCad (`start_wizard::previous_version_paths`), and selects the import when a KiCad folder is found. The import (`project::carry_over::bring_over`) takes the files that KiCad's migration takes (`settings_manager::migrated_files`), part by part, goes on after a file that fails and names it, keeps a copy of what it replaces, and writes nothing into a folder of KiCad.
 - Why: KiCad's folder belongs to the user's KiCad. With one shared folder, each of the two programs rewrites `kicad_common.json`, the application settings and the library tables of the other at every exit, and a first run of Kelvin can never be told from a run of KiCad. The user's order of 2026-12-03: "by default make it use own folder", "as part of onboarding it should say, do you want to bring in your kicad settings".
-- Test: `settings_manager::tests::user_settings_path_follows_the_platform`; `start_wizard::tests::a_kicad_folder_of_this_version_is_the_first_source_and_is_selected` (app).
+- Test: `settings_manager::tests::user_settings_path_follows_the_platform`; `start_wizard::tests::a_kicad_folder_of_this_version_is_imported_and_its_recent_projects_are_offered` (app).
 - Outputs: none. The content of each settings file is as before; only the folder differs.
 - Decided: 2026-12-03, the user.
+
+### Settings migration: the user's own keys come over with the import
+
+- Lane: first run (release 0.2.0, O1)
+- Reason class: loses the user's work.
+- KiCad source: `common/settings/settings_manager.cpp`, `MIGRATION_TRAVERSER::OnFile`.
+- KiCad does: it skips `*.hotkeys` when it migrates an older settings folder, because it has no migration handler for them and cannot resolve conflicts between versions.
+- Kelvin does: when the Keys part is chosen, `bring_over` also copies `user.hotkeys` byte for byte into Kelvin's folder, and keeps a copy of a file it replaces. The older `eeschema.hotkeys` and `pcbnew.hotkeys` are still skipped.
+- Why: the user's own keys are their work. Kelvin's folder is new, so KiCad's reason (a conflict with a newer file) cannot arise.
+- Test: `project::carry_over_tests::all_four_parts_write_what_kicads_migration_takes_plus_user_hotkeys`.
+- Outputs: no file that Kelvin writes for a design differs.
+- Decided: pending the orchestrator's ruling (rule 37).
 
 ### Help and Getting Started: the page opens online with no local file search
 

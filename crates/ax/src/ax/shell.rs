@@ -380,7 +380,7 @@ fn open(project: Option<&str>) -> Result<Engine, AxError> {
 pub(super) fn find_project(dir: &Path) -> Result<PathBuf, AxError> {
     let entries: Vec<PathBuf> = std::fs::read_dir(dir).map(|entries| entries.flatten().map(|entry| entry.path()).collect()).unwrap_or_default();
     for extension in ["kicad_pro", "kicad_pcb", "kicad_sch"] {
-        let mut found: Vec<&PathBuf> = entries.iter().filter(|path| path.extension().is_some_and(|ext| ext == extension)).collect();
+        let mut found: Vec<&PathBuf> = entries.iter().filter(|path| path.extension().is_some_and(|ext| ext == extension) && !path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("._"))).collect();
         found.sort();
         match found.as_slice() {
             [] => continue,

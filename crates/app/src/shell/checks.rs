@@ -704,7 +704,7 @@ pub fn compact(s: &State) -> El {
     let c = &s.theme.c;
     let k = panel_kit(c);
     surface(c)
-        .key("checks")
+        .key("checks-card")
         .w(super::inspector::WIDTH)
         .h(COMPACT_H)
         .clip_rounded(radius::PANEL)
@@ -743,7 +743,7 @@ pub fn view(s: &State) -> El {
     let lower = (detail.is_some() || inspection.is_some())
         .then(|| col().key("checks-lower").shrink().min_h(160.0).scroll(ScrollSpec { stick_bottom: false }).children(inspection).children(detail));
     surface(c)
-        .key("checks")
+        .key("checks-card")
         .w(super::inspector::WIDTH)
         .shrink().min_h(0.0)
         .clip_rounded(radius::PANEL)

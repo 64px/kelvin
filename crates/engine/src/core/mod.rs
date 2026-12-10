@@ -97,6 +97,7 @@ pub mod ar_autoplacer;
 mod ar_matrix;
 mod pcb_autoplace;
 pub use pcb_autoplace::{AutoplaceJob, AutoplaceOutcome};
+pub use pcb_route_couple::share_of;
 #[cfg(test)]
 mod pcb_autoplace_tests;
 #[cfg(test)]
