@@ -555,7 +555,7 @@ impl Draft {
                 .details(&details)
                 .width(PICK_W)
                 .current(None)
-                .placeholder("...")
+                .placeholder("\u{2026}")
                 .label("Choose a material")
                 .open(is_open(&key))
                 .on_toggle(move |s: &mut State| toggle_menu(s, &toggle))
