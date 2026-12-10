@@ -40,21 +40,10 @@
       } catch (error) {
         card = { failed: causeOf(error) };
       }
-      if (card && !card.failed && card.pins_more > 0) {
-        const seen = new Set(card.pins.map((pin) => `${pin.n}|${pin.name}|${pin.unit}`));
-        for (const first of "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ+-_~") {
-          try {
-            const more = k.lib.symbol(symbol, { pins: `${first}*` });
-            for (const pin of more.pins || []) {
-              const key = `${pin.n}|${pin.name}|${pin.unit}`;
-              if (!seen.has(key)) {
-                seen.add(key);
-                card.pins.push(pin);
-              }
-            }
-          } catch {
-          }
-        }
+      if (!card.failed) {
+        card.pins = k.query("library.item", { kind: "symbol", lib_id: symbol }).item.pin_list
+          .filter((pin) => pin.body_style <= 1)
+          .map((pin) => ({ n: pin.number, name: pin.name === "~" ? "" : pin.name, kind: pin.type, unit: pin.unit }));
       }
       cards.set(symbol, card);
       return card;
@@ -71,19 +60,6 @@
       powerCards.set(net, found);
       return found;
     };
-    const flagCard = () => {
-      if (!powerCards.has(" PWR_FLAG")) {
-        let found = null;
-        try {
-          found = k.lib.symbol("power:PWR_FLAG").id;
-        } catch {
-          found = null;
-        }
-        powerCards.set(" PWR_FLAG", found);
-      }
-      return powerCards.get(" PWR_FLAG");
-    };
-
     const parts = [];
     const partsByRef = new Map();
     if (!Array.isArray(spec.parts) || spec.parts.length === 0) {
@@ -135,8 +111,8 @@
       }
       part.symbol = symbol;
       const card = cardOf(symbol);
-      if (!card || card.failed) {
-        problem({ part: ref, why: `symbol ${symbol} is not in the libraries: ${card ? card.failed : "no card"}`, fix: `kelvin.lib.find(${shown(symbol.split(":").pop())}, {kind: "symbol"}) lists close names` });
+      if (card.failed) {
+        problem({ part: ref, why: `symbol ${symbol} is not in the libraries: ${card.failed}`, fix: `kelvin.lib.find(${shown(symbol.split(":").pop())}, {kind: "symbol"}) lists close names` });
         part.blocked = true;
         continue;
       }
@@ -260,7 +236,7 @@
         net.pins.push({ ref: part.ref, number: pin.n, unit: pin.unit, name: pin.name || "", kind: pin.kind || "" });
       }
       if (!rawPins.length) problem({ net: name, why: `net ${name} has no pins`, fix: `connect at least two pins to ${name}, or remove the net` });
-      else if (net.pins.length === 1 && !rail) problem({ net: name, why: `net ${name} has one pin, ${net.pins[0].ref}.${net.pins[0].number}`, fix: "connect at least two pins, or list the net in rails to allow one pin" });
+      else if (rawPins.length === 1 && net.pins.length === 1 && !rail) problem({ net: name, why: `net ${name} has one pin, ${net.pins[0].ref}.${net.pins[0].number}`, fix: "connect at least two pins, or list the net in rails to allow one pin" });
     }
 
     for (const part of parts) {
@@ -406,7 +382,7 @@
               connect.push({ command: "symbol.place", args: { lib_id: powerId, at: point } });
               powerSymbols += 1;
               const driven = net.pins.some((pin) => pin.kind === "power_out" || pin.kind === "output");
-              const flag = driven ? null : flagCard();
+              const flag = driven ? null : powerOf("PWR_FLAG");
               if (flag) {
                 connect.push({ command: "symbol.place", args: { lib_id: flag, at: point } });
                 powerSymbols += 1;
@@ -417,12 +393,16 @@
       }
       let noConnects = 0;
       if ((spec.unused || "no_connect") === "no_connect") {
-        const existing = new Set();
-        try {
-          for (const item of k.items({ kind: "no_connect" })) {
-            if (typeof item.x === "number" && typeof item.y === "number") existing.add(`${Math.round(item.x / 100)},${Math.round(item.y / 100)}`);
+        const spot = (x, y) => `${Math.round(x / 100)},${Math.round(y / 100)}`;
+        const taken = new Set();
+        for (const item of k.items({ kind: "no_connect" })) {
+          if (typeof item.x === "number" && typeof item.y === "number") taken.add(spot(item.x, item.y));
+        }
+        for (const net of nets) {
+          for (const pin of net.pins) {
+            const row = rowFor(rows, pin);
+            if (row) taken.add(spot(mm100(row.x), mm100(row.y)));
           }
-        } catch {
         }
         for (const part of parts) {
           if (!part.card) continue;
@@ -431,7 +411,11 @@
             if (visited.has(key) || ignoreResolved.has(key) || pin.kind === "power_in") continue;
             const resolved = { ref: part.ref, number: pin.n, unit: pin.unit, name: pin.name || "", kind: pin.kind || "" };
             const { row, at } = anchorOf(resolved);
-            if (row && existing.has(`${Math.round((mm100(row.x)) / 100)},${Math.round((mm100(row.y)) / 100)}`)) continue;
+            if (row) {
+              const here = spot(mm100(row.x), mm100(row.y));
+              if (taken.has(here)) continue;
+              taken.add(here);
+            }
             connect.push({ command: "no_connect.add", args: { at } });
             noConnects += 1;
           }
@@ -459,6 +443,7 @@
         } else if (polygons.length) {
           outlineMm = bboxOf(polygons);
         }
+        const boardBefore = new Set(k.find({ kind: "part", fields: ["ref"], limit: 1000000 }).map((row) => row.ref));
         k.apply("board.update_from_schematic", {});
         const boardRows = k.find({ kind: "part", fields: ["ref", "footprint", "x", "y", "angle"], limit: 1000000 });
         const boardByRef = new Map(boardRows.map((row) => [row.ref, row]));
@@ -486,7 +471,7 @@
             return card;
           };
           const sizeOf = (part) => {
-            const card = fpCardOf(part.footprint);
+            const card = fpCardOf(boardByRef.get(part.ref).footprint);
             const size = card && (card.courtyard_mm[0] > 0 || card.courtyard_mm[1] > 0) ? card.courtyard_mm : card && card.size_mm[0] > 0 ? card.size_mm : [5, 5];
             return [Math.max(0.5, size[0]), Math.max(0.5, size[1])];
           };
@@ -529,17 +514,21 @@
               }
             }
           }
-          const connectors = onBoard.filter((part) => rankOf(part.ref) === 1).sort(byClass);
+          const arriving = onBoard.filter((part) => !boardBefore.has(part.ref));
+          for (const part of onBoard) {
+            if (!boardBefore.has(part.ref)) continue;
+            const row = boardByRef.get(part.ref);
+            const [w, h] = sizeOf(part);
+            rects.push(rectAt(w, h, row.x, row.y));
+          }
+          const connectors = arriving.filter((part) => rankOf(part.ref) === 1).sort(byClass);
           if (connectors.length) {
             let cy = usable[1];
             for (const part of connectors) {
               const [w, h] = sizeOf(part);
-              const card = fpCardOf(part.footprint);
-              const notes = card && card.notes ? card.notes.join(" ") : "";
-              const degrees = /(-?\d+(?:\.\d+)?)\s*(?:deg|°|degree)/i.exec(notes);
-              const angle = degrees ? Number(degrees[1]) : w > 2 * h ? 90 : 0;
-              const cw = angle === 90 || angle === -90 ? h : w;
-              const ch = angle === 90 || angle === -90 ? w : h;
+              const angle = w > 2 * h ? 90 : 0;
+              const cw = angle === 90 ? h : w;
+              const ch = angle === 90 ? w : h;
               const cx = usable[0] + cw / 2;
               const centerY = cy + ch / 2;
               if (centerY + ch / 2 > usable[3] + 1e-9) outside.push(part.ref);
@@ -560,7 +549,7 @@
           };
           const nearPassives = [];
           const nearTarget = new Map();
-          for (const part of onBoard) {
+          for (const part of arriving) {
             const prefix = prefixOf(part.ref);
             if (!["R", "C", "L", "D"].includes(prefix)) continue;
             for (const net of nets) {
@@ -575,23 +564,17 @@
             }
           }
           const nearSet = new Set(nearPassives.map((part) => part.ref));
-          const ics = onBoard.filter((part) => prefixOf(part.ref) === "U" && !nearSet.has(part.ref)).sort(byClass);
-          const rest = onBoard.filter((part) => prefixOf(part.ref) !== "U" && rankOf(part.ref) !== 1 && !nearSet.has(part.ref)).sort(byClass);
+          const ics = arriving.filter((part) => prefixOf(part.ref) === "U" && !nearSet.has(part.ref)).sort(byClass);
+          const rest = arriving.filter((part) => prefixOf(part.ref) !== "U" && rankOf(part.ref) !== 1 && !nearSet.has(part.ref)).sort(byClass);
           for (const part of ics) shelf(part);
-          const centersByRef = new Map(moves.map((move) => [move.ref, move]));
+          const centersByRef = new Map([...[...boardBefore].filter((ref) => boardByRef.has(ref)).map((ref) => [ref, boardByRef.get(ref)]), ...moves.map((move) => [move.ref, move])]);
           const padsByRef = new Map();
           for (const part of nearPassives) {
             const target = nearTarget.get(part.ref);
             if (!padsByRef.has(target.ref)) {
-              let pads = [];
-              try {
-                pads = k.pads([target.ref]);
-              } catch {
-                pads = [];
-              }
-              padsByRef.set(target.ref, pads);
+              padsByRef.set(target.ref, k.pads([target.ref]));
             }
-            const pad = (padsByRef.get(target.ref) || []).find((one) => String(one.number) === String(target.number));
+            const pad = padsByRef.get(target.ref).find((one) => String(one.number) === String(target.number));
             const icMove = centersByRef.get(target.ref);
             const icRow = boardByRef.get(target.ref);
             const [w, h] = sizeOf(part);
@@ -622,23 +605,13 @@
           if (holeCalls.length) k.apply(holeCalls);
           const moveCalls = [];
           for (const move of moves) {
-            const row = boardByRef.get(move.ref);
-            if (row && Math.abs(row.x - move.x) < 0.001 && Math.abs(row.y - move.y) < 0.001 && Math.abs((row.angle || 0) - move.angle) < 0.001) continue;
             moveCalls.push({ command: "board.set_footprint_properties", args: { selection: [move.ref], x: Math.round(move.x * 1e6), y: Math.round(move.y * 1e6), orientation: move.angle } });
           }
           if (moveCalls.length) k.apply(moveCalls);
           boardReport.outside_outline = outside;
-          let overlaps = null;
-          try {
-            const local = k.drc.local({ box: outlineMm });
-            overlaps = 0;
-            for (const rule of (local && local.rules) || []) {
-              if (String(rule.rule).toLowerCase().includes("courtyard")) overlaps += rule.count || 0;
-            }
-          } catch {
-            overlaps = null;
-          }
-          boardReport.courtyard_overlaps = overlaps;
+          boardReport.courtyard_overlaps = (k.drc.local({ box: outlineMm }).rules || [])
+            .filter((rule) => String(rule.rule).toLowerCase().includes("courtyard"))
+            .reduce((total, rule) => total + (rule.count || 0), 0);
         }
       }
 
@@ -680,6 +653,3 @@
 
   globalThis.__kelvinBuildFn = build;
 })();
-
-
-

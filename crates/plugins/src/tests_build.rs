@@ -211,3 +211,32 @@ fn the_first_placement_puts_decoupling_near_its_pin() {
     assert!(vin <= 6.0, "C1 ends {vin} mm from U1.1");
     assert!(gnd.min(vout) <= 6.0, "C2 ends {} mm from its U1 pin", gnd.min(vout));
 }
+
+#[test]
+fn a_second_build_leaves_moved_footprints_where_they_are() {
+    let (_dir, mut engine) = project("build-moved");
+    value(go(&mut engine, BOARD_SPEC, Mode::Apply));
+    value(go(&mut engine, "kelvin.apply(\"board.set_footprint_properties\", {selection: [\"R1\"], x: 128000000, y: 121000000}); return 0", Mode::Apply));
+    let again = value(go(&mut engine, BOARD_SPEC, Mode::Apply));
+    assert_eq!(again["board"]["footprints"], json!(5), "{again}");
+    let at = value(go(&mut engine, "const r = kelvin.footprint(\"R1\"); return [r.x, r.y]", Mode::Apply));
+    assert_eq!(at, json!([128000000, 121000000]), "R1 was moved back");
+}
+
+const STACKED_SPEC: &str = r##"kelvin.build({
+  parts: [{ref: "U1", symbol: "RF_Module:ESP32-S3-MINI-1"}, {ref: "C1", pick: "cap 100nF 0603"}],
+  nets: {"GND": ["U1.1", "C1.2"], "+3V3": ["U1.3", "C1.1"]},
+});
+const at = (x, y) => `${Math.round(x * 100)},${Math.round(y * 100)}`;
+const wired = new Set(kelvin.find({kind: "pin", fields: ["net", "x", "y"], limit: 1000}).filter((pin) => pin.net === "GND" || pin.net === "+3V3").map((pin) => at(pin.x, pin.y)));
+const marks = kelvin.items({kind: "no_connect"}).map((mark) => at(mark.x / 1e6, mark.y / 1e6));
+return {marks: marks.length, spots: new Set(marks).size, on_wired: marks.filter((mark) => wired.has(mark)).length};"##;
+
+#[test]
+fn a_pin_stacked_under_a_connected_pin_gets_no_no_connect() {
+    let (_dir, mut engine) = project("build-stacked");
+    let reply = value(go(&mut engine, STACKED_SPEC, Mode::Apply));
+    assert_eq!(reply["on_wired"], json!(0), "{reply}");
+    assert!(reply["marks"].as_u64().unwrap() > 30, "{reply}");
+    assert_eq!(reply["marks"], reply["spots"], "one mark per place: {reply}");
+}
