@@ -13,7 +13,7 @@ pub struct Answer {
 
 const START_LOCAL: &str = "Kelvin edits KiCad 10 designs. Do a whole task in one or two `do` calls: {path, code, save: true}. path (a project folder, .kicad_pro, .kicad_pcb or .kicad_sch) opens the design (`open` is only for the digest). ";
 const START_ATTACHED: &str = "Kelvin edits KiCad 10 designs through the app that has the design open. Do a whole task in one or two `do` calls: {code, save: true}. `open` returns the digest of the open design. ";
-const BODY: &str = "The reply lists what changed (`changed` names the properties), the DRC and ERC rules that got worse or better, and the files written with their revision: that is the proof. All below is exact: no `search` needed. Without save a change stays in memory for the next call; do {undo:\"undo\"} takes it back.\n\
+const BODY: &str = "The reply lists what changed (`changed` names the properties), the DRC and ERC rules that got worse or better, and the files written with their revision: that is the proof. All below is exact: no `search` needed. Without save a change stays in memory for the next call; do {undo:\"undo\"|\"all\"|\"to:NAME\"} takes it back.\n\
 code is a JavaScript function body; return a short answer. kelvin.* is synchronous (no await). find, summary and drc.local take and give mm; apply, query and board.* take and give whole nm: write mm(1.27). Names: R1, U3.14 or U3:14, +3V3, F.Cu, a #handle or id from a result.\n\
 READ\n\
 kelvin.find({kind, ref, value, net, layer, near:\"U1\", radius, box:[x1,y1,x2,y2], fields:[..], limit}) is an ARRAY of rows (r.matches is the count); ref, value, net take *. By kind, default fields (or fields:[\"*\"]):\n\
@@ -64,7 +64,25 @@ enum Action {
     Code(String),
     Plan(Vec<Value>),
     Plugin(Map<String, Value>),
-    Undo { redo: bool },
+    Undo(Undo),
+}
+
+enum Undo {
+    Last,
+    Redo,
+    All,
+    To(String),
+}
+
+impl Undo {
+    fn args(&self) -> Value {
+        match self {
+            Undo::Last => json!({ "redo": false }),
+            Undo::Redo => json!({ "redo": true }),
+            Undo::All => json!({ "all": true }),
+            Undo::To(name) => json!({ "to": name }),
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -77,13 +95,14 @@ enum Verify {
 
 struct Request {
     action: Option<Action>,
+    checkpoint: Option<String>,
     preview: bool,
     verify: Verify,
     save: bool,
     accept: Vec<String>,
 }
 
-const TAKES: [&str; 8] = ["code", "plan", "plugin", "undo", "preview", "verify", "save", "accept"];
+const TAKES: [&str; 9] = ["code", "plan", "plugin", "undo", "checkpoint", "preview", "verify", "save", "accept"];
 
 fn flag(given: &Map<String, Value>, name: &str) -> Result<bool, String> {
     match given.get(name) {
@@ -104,7 +123,7 @@ fn parse(args: &Value) -> Result<Request, String> {
     }
     let (preview, save) = (flag(given, "preview")?, flag(given, "save")?);
     let named: Vec<&str> = TAKES[..4].iter().copied().filter(|key| given.get(*key).is_some_and(|value| !value.is_null())).collect();
-    if named.len() > 1 || (named.is_empty() && !save) {
+    if named.len() > 1 || (named.is_empty() && !save && !given.get("checkpoint").is_some_and(|name| !name.is_null())) {
         return Err(format!("do takes one of code, plan, plugin or undo{}; got {}. Example: do {{code: \"return kelvin.find({{kind: 'part', ref: 'R1'}})\"}}", if save { "" } else { ", or save alone" }, if named.is_empty() { "none".to_owned() } else { named.join(" and ") }));
     }
     let action = match named.first().copied() {
@@ -112,16 +131,20 @@ fn parse(args: &Value) -> Result<Request, String> {
         Some("code") => Some(Action::Code(given["code"].as_str().ok_or("do: code is the text of a function body")?.to_owned())),
         Some("plan") => Some(Action::Plan(given["plan"].as_array().filter(|plan| !plan.is_empty() && plan.iter().all(Value::is_object)).ok_or("do: plan is a list of {command, args}, at least one")?.clone())),
         Some("plugin") => Some(Action::Plugin(given["plugin"].as_object().ok_or("do: plugin is an object such as {action: \"list\"}")?.clone())),
-        _ => Some(Action::Undo {
-            redo: match given["undo"].as_str() {
-                Some("undo") => false,
-                Some("redo") => true,
-                _ => return Err(format!("do: undo takes \"undo\" or \"redo\", not {}", given["undo"])),
-            },
-        }),
+        _ => Some(Action::Undo(match given["undo"].as_str() {
+            Some("undo") => Undo::Last,
+            Some("redo") => Undo::Redo,
+            Some("all") => Undo::All,
+            Some(word) if word.strip_prefix("to:").is_some_and(|name| !name.is_empty()) => Undo::To(word["to:".len()..].to_owned()),
+            _ => return Err(format!("do: undo takes \"undo\", \"redo\", \"all\" or \"to:NAME\", not {}", given["undo"])),
+        })),
+    };
+    let checkpoint = match given.get("checkpoint").filter(|value| !value.is_null()) {
+        None => None,
+        Some(name) => Some(name.as_str().filter(|name| !name.is_empty()).ok_or("do: checkpoint is a name")?.to_owned()),
     };
     match &action {
-        Some(Action::Undo { .. }) if preview => return Err("do: undo and redo have no preview; do one and take it back with the other".to_owned()),
+        Some(Action::Undo(_)) if preview => return Err("do: undo and redo have no preview; do one and take it back with the other".to_owned()),
         Some(Action::Plugin(plugin)) if preview && !matches!(plugin.get("action").and_then(Value::as_str), Some("run" | "list")) => {
             return Err("do: preview goes with plugin action run or list; the other actions write files".to_owned());
         }
@@ -142,7 +165,7 @@ fn parse(args: &Value) -> Result<Request, String> {
             .and_then(|words| words.iter().map(|word| word.as_str().filter(|word| Held::ACCEPTED.iter().any(|held| held.accept_word() == Some(*word))).map(str::to_owned)).collect::<Option<Vec<_>>>())
             .ok_or_else(|| format!("do: accept is a list of rules, capped and no_check, not {value}"))?,
     };
-    Ok(Request { action, preview, verify, save, accept })
+    Ok(Request { action, checkpoint, preview, verify, save, accept })
 }
 
 struct Facts {
@@ -412,8 +435,8 @@ fn next_hints(reply: &Value, verified: &Map<String, Value>, applied: bool, save_
         }
         if applied {
             match action {
-                Some(Action::Undo { redo: false }) => hints.push(Hint::new("undo", "put the change back").arg("redo", true)),
-                Some(Action::Undo { redo: true }) => {}
+                Some(Action::Undo(Undo::Last | Undo::All | Undo::To(_))) => hints.push(Hint::new("undo", "put the change back").arg("redo", true)),
+                Some(Action::Undo(Undo::Redo)) => {}
                 _ => hints.push(Hint::new("undo", "take the change back")),
             }
         }
@@ -442,7 +465,11 @@ fn stamp_of(report: &Value) -> Stamp {
 }
 
 pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, String> {
-    let Request { action, preview, verify, save, accept } = parse(&args)?;
+    let Request { action, checkpoint, preview, verify, save, accept } = parse(&args)?;
+    if let Some(name) = &checkpoint {
+        let code = format!("kelvin.checkpoint({})", Value::from(name.as_str()));
+        inner(state, "execute", with_json(json!({ "code": code, "preview": false })))?;
+    }
     let output = match &action {
         None => None,
         Some(Action::Code(code)) => Some(inner(state, "execute", with_json(json!({ "code": code, "preview": preview })))?),
@@ -454,7 +481,7 @@ pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, Str
             }
             Some(inner(state, "plugin", with_json(plugin))?)
         }
-        Some(Action::Undo { redo }) => Some(inner(state, "undo", with_json(json!({ "redo": redo })))?),
+        Some(Action::Undo(undo)) => Some(inner(state, "undo", with_json(undo.args()))?),
     };
     let png_base64 = output.as_ref().map(|output| output.png_base64.clone()).unwrap_or_default();
     let mut reply = match &output {
@@ -464,7 +491,7 @@ pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, Str
     if let Some(object) = reply.as_object_mut() {
         object.remove("ok");
     }
-    let applied = !preview && (reply["applied"] == true || matches!(action, Some(Action::Undo { .. })));
+    let applied = !preview && (reply["applied"] == true || matches!(action, Some(Action::Undo(_))));
     let checks = !preview && if save { verify != Verify::Off } else { applied && verify != Verify::Off };
     let facts = checks.then(|| facts_of(state, inner));
     let unwritten = (applied && !save)

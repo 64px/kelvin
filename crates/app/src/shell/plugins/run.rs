@@ -187,7 +187,7 @@ impl State {
                     let _ = reply.send(Err(codemode::failed(&cancelled, &ran.logs.lines, out)));
                 }
                 None => {
-                    let _ = reply.send(codemode::answer(&ran, preview, out).map(super::agent::text));
+                    let _ = reply.send(codemode::answer(&ran, preview, None, out).map(super::agent::text));
                 }
             },
         }

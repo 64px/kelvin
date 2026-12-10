@@ -4,7 +4,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::core::{Applied, ArgDef, ArgKind, Author, BatchError, BoardItems, Call, CommandError, Diff, Engine, ItemChange, Transaction, describe, find_command, find_query, Named};
+use crate::core::{Applied, ArgDef, ArgKind, Author, BatchError, BoardItems, Call, CommandError, Diff, Engine, ItemChange, Transaction, describe, find_command, find_query, Named, RunUndoError};
 use crate::geom::box2::Box2I;
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
@@ -372,6 +372,10 @@ pub struct Edited {
     pub items: Vec<Changed>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub output: Vec<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub steps: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stopped_at: Option<String>,
     #[serde(skip)]
     pub next: Vec<Hint>,
 }
@@ -641,6 +645,25 @@ pub fn undo(engine: &mut Engine, redo: bool, only: Option<&Author>, legacy: bool
     Ok((edited, applied))
 }
 
+pub fn undo_run(engine: &mut Engine, to: Option<&str>) -> Result<(Edited, Applied), AxError> {
+    let before = Before::of(engine);
+    let taken = engine.undo_run(to).map_err(|error| {
+        let refused = |cause: String, hint: &str| AxError::new(Fault::Refused, to, cause, hint);
+        match error {
+            RunUndoError::Busy => refused("a plugin run is in progress".to_owned(), "wait for it or cancel it"),
+            RunUndoError::Nothing => refused("there is nothing of this session's work to take back".to_owned(), "make a change first; kelvin.changes() lists what differs from the saved files"),
+            RunUndoError::NotThisRuns { who, label } => refused(format!("the last change, {label:?}, is by {who}, and this session takes back only its own"), "ask the user to take back theirs first"),
+            RunUndoError::NoCheckpoint(name) => refused(format!("the checkpoint {name:?} is not in the history; it was never made, or the changes after it were already taken back"), "do {undo: \"all\"} takes back the whole session"),
+        }
+    })?;
+    let mut edited = undone(engine, &taken.applied, false);
+    after_change(&mut edited, &before, engine, &taken.applied.diff);
+    edited.steps = Some(taken.steps);
+    edited.stopped_at = taken.stopped_at;
+    engine.ax().prepare_check();
+    Ok((edited, taken.applied))
+}
+
 pub fn undone(engine: &Engine, applied: &Applied, redo: bool) -> Edited {
     let mut edited = named(engine, applied);
     edited.next.retain(|hint| hint.tool != "undo");
@@ -662,7 +685,7 @@ fn edited(revision: u64, applied: bool, description: String, diff: &Diff, output
     if applied && !diff.is_empty() {
         next.push(Hint::new("undo", "take the change back"));
     }
-    Edited { revision, applied, description, warnings: Vec::new(), added: diff.added.len(), changed: diff.modified.len(), removed: diff.removed.len(), unrouted: None, items, output, next }
+    Edited { revision, applied, description, warnings: Vec::new(), added: diff.added.len(), changed: diff.modified.len(), removed: diff.removed.len(), unrouted: None, items, output, steps: None, stopped_at: None, next }
 }
 
 pub fn batch_error(error: BatchError) -> AxError {

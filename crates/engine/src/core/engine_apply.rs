@@ -93,7 +93,7 @@ impl Engine {
                 previous.pickers.extend(pickers);
                 previous.named.join(Named::of(&tx.calls));
             }
-            _ => self.undo.push(Entry { label: tx.label.clone(), author: tx.author, pickers, named: Named::of(&tx.calls) }),
+            _ => self.push_entry(tx.label.clone(), tx.author, pickers, Named::of(&tx.calls)),
         }
         self.redo.clear();
         Ok(Applied { revision: self.revision, description: tx.label, diff, output })
@@ -245,12 +245,12 @@ impl Engine {
         pickers
     }
 
-    pub(super) fn restore(&mut self, entry: Entry, verb: &str, redo: bool) -> Applied {
-        let pickers = self.put_back(entry.pickers);
+    pub(super) fn restore(&mut self, mut entry: Entry, verb: &str, redo: bool) -> Applied {
+        let pickers = self.put_back(std::mem::take(&mut entry.pickers));
         let diff = self.diff(&pickers);
         self.record(&pickers, &diff);
         let description = format!("{verb} {}", entry.label);
-        let entry = Entry { label: entry.label, author: entry.author, pickers, named: entry.named };
+        let entry = Entry { pickers, ..entry };
         if redo { self.undo.push(entry) } else { self.redo.push(entry) }
         Applied { revision: self.revision, description, diff, output: Vec::new() }
     }

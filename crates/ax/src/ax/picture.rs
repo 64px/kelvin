@@ -112,6 +112,8 @@ pub struct RenderArgs {
     show: Option<bool>,
     #[serde(default)]
     save_size: Option<u32>,
+    #[serde(default)]
+    pub(super) changes: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]

@@ -114,11 +114,12 @@ fn render_schema() -> Value {
             "box": mm_box(),
             "sheet": { "type": "string", "description": "Page number." },
             "annotate": { "type": "array", "items": { "enum": ["refs", "nets", "drc", "ratsnest", "pads"] } },
-            "size": { "type": "integer", "description": "Long side in px, at most 1000. Default 800." },
+            "size": { "type": "integer", "description": "Long side px, max 1000. Default 800." },
             "marks": { "type": "array", "description": "{at|from,to|box, label, color?} in mm." },
             "save": { "type": "string", "description": "Project .png path." },
             "show": { "type": "boolean" },
             "save_size": { "type": "integer" },
+            "changes": { "type": "boolean" },
         }),
         &[],
     )

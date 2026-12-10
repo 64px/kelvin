@@ -1,3 +1,4 @@
+pub mod changes;
 mod check;
 mod diff;
 mod edit;
@@ -34,7 +35,7 @@ use crate::pcb::expr::item::ItemId;
 pub use diff::{Compared, DiffPicture, DiffReport, DocumentDiff, diff_fault, diff_targets};
 pub use saved::{CheckedSave, SaveArgs};
 pub use check::{CheckArgs, CheckJob, Checked, DEFAULT_PER_RULE, Report, RuleGroup, Scope, Spot, Spotted, Totals, Violation};
-pub use edit::{Changed, Edited, LISTED_CHANGES, Unrouted, answer, batch_error, named, net_warnings, touched_box, undo, undone};
+pub use edit::{Changed, Edited, LISTED_CHANGES, Unrouted, answer, batch_error, named, net_warnings, touched_box, undo, undo_run, undone};
 pub use error::{AxError, Fault};
 pub use find::{Around, Cell, DEFAULT_LIMIT, DEFAULT_RADIUS_MM, Found, Glob, Kind, Place, Query, Row};
 pub use handles::handle;

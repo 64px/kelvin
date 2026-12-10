@@ -311,6 +311,7 @@ impl State {
             let _ = reply.send(Err("the app has no project open".into()));
             return;
         };
+        engine.set_agent_run(Some(session));
         if matches!(tool, "execute" | "plugin") {
             return self.plugin_agent_call(session, tool, args, reply);
         }
@@ -366,7 +367,8 @@ impl State {
     }
 
     fn agent_tool(&mut self, session: u64, tool: &str, mut args: Value, reply: Sender<Result<Value, String>>) {
-        let author = Author::Agent { name: self.agent_name(session) };
+        let name = self.agent_name(session);
+        let author = Author::Agent { name: name.clone() };
         let engine = self.engine.as_mut().expect("calls arrive only with a project open");
         let answer = match tool {
             "open" | "edit" | "undo" => {
@@ -406,6 +408,7 @@ impl State {
                 }
             }
             "save" => {
+                let title = engine.run_title(&name);
                 let writing = about_to_write(engine);
                 let before = super::workspace::shared::unsaved(self);
                 self.agent_start(tool, args, reply);
@@ -416,6 +419,9 @@ impl State {
                 let kept = self.engine.as_ref().map(|engine| engine.kept_sheets().to_vec()).unwrap_or_default();
                 self.warn_of_kept_sheets(&kept);
                 if !written.is_empty() {
+                    if let Some(title) = title {
+                        self.autosave.title_next_save(title);
+                    }
                     self.autosave_saved(&written);
                 }
                 self.refresh(BoardChange::None);
@@ -654,6 +660,7 @@ impl State {
             return;
         }
         let engine = self.engine.as_mut().expect("a proposal needs a project");
+        engine.set_agent_run(Some(session));
         if engine.revision() != revision {
             self.toast("The design changed", "The proposal now shows what it does to the current design. Review it again.", false);
             return self.propose(session, calls, Some(asked), named, reply);

@@ -92,6 +92,18 @@ struct Apply {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Named {
+    name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Since {
+    since: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct PartsOf {
     kind: PartKind,
     refs: Option<Value>,
@@ -382,6 +394,21 @@ impl Host<'_> {
                 self.state.marks.pop();
                 self.state.mark_reports.pop();
                 Ok(Value::Null)
+            }
+            "checkpoint" => {
+                permissions.require_any_read("kelvin.checkpoint")?;
+                let Named { name } = parse(op, args)?;
+                self.engine.checkpoint_draft(&mut self.state.draft, &name);
+                Ok(Value::Null)
+            }
+            "changes" => {
+                for (needed, held) in [(Permission::BoardRead, self.engine.design().board.is_some()), (Permission::SchematicRead, self.engine.design().schematic.is_some())] {
+                    if held {
+                        permissions.require(needed, "kelvin.changes")?;
+                    }
+                }
+                let Since { since } = parse(op, args)?;
+                kelvin_engine::ax::changes::since(self.engine, since.as_deref(), Some(&self.state.draft)).map_err(|error| script_failure(error, "kelvin.changes"))
             }
             "rewind" => {
                 let index = self.mark_index(parse(op, args)?)?;

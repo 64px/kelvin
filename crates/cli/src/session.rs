@@ -15,6 +15,8 @@ use crate::plugin_tools;
 use crate::mcp::{self, Tool, ToolOutput};
 use crate::render;
 
+const RUN: u64 = 1;
+
 pub struct Session {
     pub(crate) engine: Option<Engine>,
     pub(crate) views: Views,
@@ -32,7 +34,10 @@ pub struct Extension {
 pub const EXTENSIONS: &[Extension] = &[Extension { tools: plugin_tools::tools }];
 
 impl Session {
-    pub(crate) fn new(engine: Option<Engine>) -> Session {
+    pub(crate) fn new(mut engine: Option<Engine>) -> Session {
+        if let Some(engine) = &mut engine {
+            engine.set_agent_run(Some(RUN));
+        }
         Session { engine, views: Views::default(), docs: kelvin_ax::codemode::docs(), plugins: Default::default(), opened: None, claim: None, syntax: Syntax::Mcp }
     }
 
@@ -41,7 +46,8 @@ impl Session {
         Session { opened, ..Session::new(engine) }
     }
 
-    fn adopt(&mut self, engine: Engine, path: Option<PathBuf>) {
+    fn adopt(&mut self, mut engine: Engine, path: Option<PathBuf>) {
+        engine.set_agent_run(Some(RUN));
         self.engine = Some(engine);
         self.opened = path;
         self.views = Views::default();
@@ -116,7 +122,10 @@ pub(crate) fn agent_tools() -> Vec<Tool<Session>> {
     tools
 }
 
-pub(crate) fn agent_call(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
+pub(crate) fn agent_call(session: &mut Session, tool: &str, mut args: Value) -> Result<ToolOutput, String> {
+    if tool == "save" {
+        args["author"] = Value::String(codemode::agent_name());
+    }
     ax::call(session.engine.as_mut(), &mut session.views, &session.docs, tool, args, session.syntax).map(output_of)
 }
 
