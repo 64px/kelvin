@@ -86,16 +86,6 @@ fn tab_reaches_the_board_chrome_in_reading_order_with_the_canvas_as_one_stop() {
 
 
 
-fn tab_to(rt: &mut rune::Runtime<State>, needle: &str) -> bool {
-    for _ in 0..240 {
-        if focused(rt).is_some_and(|path| path.contains(needle)) {
-            return true;
-        }
-        press(rt, Key::Tab, false);
-    }
-    focused(rt).is_some_and(|path| path.contains(needle))
-}
-
 fn await_depth(rt: &mut rune::Runtime<State>, want: usize) -> bool {
     for _ in 0..240 {
         if rt.state.engine.as_ref().is_some_and(|engine| engine.undo_depth() == want) {
