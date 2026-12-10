@@ -1036,4 +1036,4 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 - Why: a default that loses the user's work on one keystroke is the harm the exact port would do; package U2e owner decision 1.
 - Test: `a_destructive_default_has_no_enter_binding` (`crates/app/src/shell/confirm_tests.rs`).
 - Outputs: no file Kelvin writes differs and no number or order in an output differs. Only which reply Enter picks in a dialog whose default reply discards work differs.
-- Decided: 2026-12-10, package U2e (owner decision 1), through the U-2 lead.
+- Decided: 2026-12-10, package U2e (owner decision 1), through the U-2 lead; confirmed by the orchestrator (rule 37).

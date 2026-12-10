@@ -117,6 +117,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 12:2x | S-2 5 | 28099006a | S4d: stale autoplace refused, placement list validated, net classes follow the project, fab preflight zones, graphics and silk, thickness tolerance. Lead fix: the autoplace result skipped the app's edit path (no redraw, no auto-fill, no plugin lock), now through engine_apply. Ruling: preflight silk rows keep skipping footprint silkscreen graphics (package text; KiCad stock footprints use 0.12 mm lines, under JLCPCB's 0.15, so adding them would fail most boards). Fab bundle gate not run (EXECUTION section 4: the release gate) |
 | 2026-12-10 13:0x | W 4 | 3833201b1 | W3B (Checks tab in the dock; lead fixes: the panel read the dock height and then a stale window width as its width; the list message painted over coordinates), W3D (readout rail), the five full-suite failures (dock layouts boxed, State 28,848 B with T4b; the first picture now covers the canvas between the docks, a real fault since W3A; drag tests sized). Whole kelvin-app target 1059 passed 0 failed. Mac-layout renders judged (W-batch4): Cmd K, no Menu button, no stand-in box, Checks once, list beside a detail pane. Note: at 960 px the empty properties dock takes over a quarter of the width. Orchestrator after the merge: panic_in_undo cfg aligned (dead-pub 0, perf tests build) |
 | 2026-12-10 13:1x | S-2 6 | 3c78ae214 | S4b (lead fix: a zero-area sum overflowed on far corners, now i128). S-2's 12 packages all merged. Open items ruled: ENGE-12 keeps KiCad parity (no deviation); DLG-12 (a modeless dialog's scrim blocks the canvas click) to U-1's dialog shell; plugin Cancel for zone.fill and plot or bundle jobs on the release list, the router part with R-1; S4a's 10,000-place array (quadratic reannotate) to a later version; README coordinate-limit line for the release pass; engine and app test scratch held by pc-sh's 2 GB cap |
+| 2026-12-10 13:3x | U-2 1 | 719aecf09 | U2b state ladder (one send-back), U2e confirm family, U3a app copy (135 rows, 56 left to U1b/U1c), U3e engine and agent copy. Deviation confirmed: a destructive reply is never the Enter default. file-size conflict: lower numbers. On the merged tree U-2's new theme rule (values in full ink) flags 5 lines that are the same in its own tree (for example a hint sentence built with format!): sent back. Rulings: checked checks, radios and switches become an ink mark in U2c (plan: colour is for data only); the clock time in appearance-dark-dialog to U-1; the rail text under the Selection Filter to W (W3D) |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -206,8 +207,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | U1c | U-1 | Ember | L | 5 | todo | | |
 | U1d | U-1 | Ember | L | 6 | todo | | |
 | U2a | U-2 | Ember | M | 4 | todo | | |
-| U2b | U-2 | Ember | M | 4 | todo | | |
-| U2e | U-2 | Ember | M | 4 | todo | | |
+| U2b | U-2 | Ember | M | 4 | merged | U-2 1 | done/U2b.md |
+| U2e | U-2 | Ember | M | 4 | merged | U-2 1 | done/U2e.md |
 | U2c | U-2 | Ember | S | 5 | todo | | |
 | U2d | U-2 | Ember | M | 5 | todo | | |
 | U2f | U-2 | Ember | M | 5 | todo | | |
@@ -215,11 +216,11 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | U2h | U-2 | Ember | M | 5 | todo | | |
 | U2i | U-2 | Ember | M | 5 | todo | | |
 | U2j | U-2 | Ember | M | 5 | todo | | |
-| U3a | U-2 | Ember | L | 6 | todo | | |
+| U3a | U-2 | Ember | L | 6 | merged | U-2 1 | done/U3a.md |
 | U5 | U-2 | Ember | M | 6 | todo | | |
 | U3c | U-2 | Ember | M | 7 | todo | | |
 | U3d | U-2 | Ember | S | 7 | todo | | |
-| U3e | U-2 | Ember | M | 7 | todo | | |
+| U3e | U-2 | Ember | M | 7 | merged | U-2 1 | done/U3e.md |
 | U3b | U-2 | Ember | M | 8 | todo | | |
 | U4a | U-3 | Ember | L | 4 | todo | | |
 | U4b | U-3 | Ember | M | 4 | todo | | |
