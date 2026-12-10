@@ -803,7 +803,7 @@ impl State {
         }
         let at = if matches!(v.place, Place::Board { .. }) { crate::shell::tools::board::mirror(self, v.at) } else { v.at };
         let canvas = &self.canvases[self.ui.view.canvas()];
-        let (centre, scale) = canvas.destination().unwrap_or((canvas.center, canvas.points_per_nm));
+        let (centre, scale) = canvas.destination();
         let vp = canvas.viewport();
         if vp[0] > 0.0 && vp[1] > 0.0 {
             let mirror = if canvas.scene.mirror { -1.0 } else { 1.0 };

@@ -219,7 +219,7 @@ mod tests {
         let (send, result) = channel();
         let progress = std::sync::Arc::new(ProgressReporter::new(1));
         let moved = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        s.autoplace_run = Some(Running { progress, moved, result, of: stamp });
+        s.autoplace_run = Some(Running { progress, moved, result, of: stamp, total: 1, started: std::time::Instant::now() });
         s.engine
             .as_mut()
             .unwrap()

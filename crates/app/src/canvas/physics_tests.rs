@@ -67,7 +67,7 @@ fn canvas_coast_cases() {
     let released = flick(&mut calm, 20.0, 0.0);
     assert!(!calm.step(0.2));
     assert_eq!(calm.center, released);
-    calm.fly_to(([5e6, 5e6], 2e-4), crate::theme::motion::MODERATE.into());
+    calm.fly_to(([5e6, 5e6], 2e-4), rune::Spring::SMOOTH.into());
     calm.step(0.3);
     assert_eq!((calm.center, calm.points_per_nm), ([5e6, 5e6], 2e-4), "a flight lands at once");
 }),
@@ -104,13 +104,13 @@ fn a_pan_release_does_not_coast_when_smooth_motion_is_off() {
 fn zoom_to_fit_jumps_when_smooth_motion_is_off() {
     let mut view = canvas();
     view.set_smooth(false);
-    view.fly_to(([5e6, 5e6], 2e-4), crate::theme::motion::MODERATE.into());
+    view.fly_to(([5e6, 5e6], 2e-4), rune::Spring::SMOOTH.into());
     assert!(!view.flying());
     assert_eq!((view.center, view.points_per_nm), ([5e6, 5e6], 2e-4));
     assert!(!view.step(0.3));
     assert_eq!((view.center, view.points_per_nm), ([5e6, 5e6], 2e-4), "the view is at the target at once");
     let mut smooth = canvas();
-    smooth.fly_to(([5e6, 5e6], 2e-4), crate::theme::motion::MODERATE.into());
+    smooth.fly_to(([5e6, 5e6], 2e-4), rune::Spring::SMOOTH.into());
     assert!(smooth.flying(), "with smooth motion on the zoom flies");
 }
 
