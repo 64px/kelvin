@@ -50,32 +50,32 @@ pub(crate) fn datasheet(engine: &Engine, reach: &Reach, cache: &mut HashMap<Path
     let path = match chosen {
         Some(path) if path.is_absolute() => path,
         Some(path) => outputs::project_dir(engine, OP)?.join(path),
-        None if Path::new(&args.file).is_absolute() => PathBuf::from(&args.file),
-        None => outputs::inside(engine, OP, &args.file)?,
-    };
-    let inside = outputs::project_dir(engine, OP).is_ok_and(|dir| crate::policy::inside_project(&dir, &path));
-    if !inside && let Some(level) = permissions.level() {
-        level.require(Level::All, OP)?;
-    }
-    let doc = match cache.get(&path).cloned() {
-        Some(doc) => doc,
-        None => {
-            let bytes = std::fs::read(&path).map_err(|error| missing(engine, &args.file, error))?;
-            if !bytes.starts_with(b"%PDF-") {
-                return Err(not_pdf(&args.file, &bytes));
+        None => match permissions.level() {
+            Some(level) if Path::new(&args.file).is_absolute() => {
+                let path = PathBuf::from(&args.file);
+                if !crate::policy::inside_project(&outputs::project_dir(engine, OP)?, &path) {
+                    level.require(Level::All, OP)?;
+                }
+                path
             }
-            let read = pages(&bytes).map_err(extract_error)?;
-            cache.insert(path.clone(), read.clone());
-            read
-        }
+            _ => outputs::inside(engine, OP, &args.file)?,
+        },
     };
+    if !cache.contains_key(&path) {
+        let bytes = std::fs::read(&path).map_err(|error| missing(engine, &args.file, error))?;
+        if !bytes.starts_with(b"%PDF-") {
+            return Err(not_pdf(&args.file, &bytes));
+        }
+        cache.insert(path.clone(), pages(&bytes).map_err(extract_error)?);
+    }
+    let doc = &cache[&path];
     if let Some(page) = args.page {
-        return page_reply(&args.file, &doc, page, args.from.unwrap_or(0));
+        return page_reply(&args.file, doc, page, args.from.unwrap_or(0));
     }
     if let Some(phrases) = args.find {
-        return find_reply(&args.file, &doc, &phrases, args.max.unwrap_or(DEFAULT_MAX));
+        return find_reply(&args.file, doc, &phrases, args.max.unwrap_or(DEFAULT_MAX));
     }
-    let headings: Vec<Value> = outline(&doc).into_iter().map(|(page, title)| json!({ "page": page, "title": title })).collect();
+    let headings: Vec<Value> = outline(doc).into_iter().map(|(page, title)| json!({ "page": page, "title": title })).collect();
     Ok(json!({ "file": args.file, "pages": doc.len(), "outline": headings }))
 }
 
@@ -145,7 +145,7 @@ fn find_reply(file: &str, doc: &[Page], phrases: &[String], max: usize) -> Resul
 }
 
 fn folded_phrase(phrase: &str) -> Vec<char> {
-    phrase.split_whitespace().flat_map(|word| word.chars().flat_map(|c| c.to_lowercase())).collect()
+    phrase.split_whitespace().collect::<Vec<_>>().join(" ").chars().flat_map(char::to_lowercase).collect()
 }
 
 fn snippet_in(text: &str, needle: &[char]) -> Option<String> {
@@ -401,7 +401,9 @@ mod tests {
         let source = format!("return kelvin.datasheet({{file: {}}})", serde_json::to_string(&outside.display().to_string()).unwrap());
         let said = crate::tests::error(run(&mut engine, Script::agent(source.as_str(), Level::Project.permissions()), Mode::Apply));
         assert!(said.contains("needs level all"), "{said}");
-        let allowed = ask(&mut engine, &source);
+        let plugin = denied(&mut engine, &source);
+        assert!(plugin.contains("does not stay inside the project folder"), "a plugin reads no file outside the project: {plugin}");
+        let allowed = crate::tests::value(run(&mut engine, Script::agent(source.as_str(), Level::All.permissions()), Mode::Apply));
         assert_eq!(allowed["pages"], json!(2), "{allowed}");
         let inside = crate::tests::value(run(&mut engine, Script::agent("return kelvin.datasheet({file: 'sheet.pdf'})", Level::Project.permissions()), Mode::Apply));
         assert_eq!(inside["pages"], json!(2), "{inside}");
