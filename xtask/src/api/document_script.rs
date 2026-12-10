@@ -185,7 +185,7 @@ pub fn run(tally: &mut Tally, name: &str, copy: &Path, scratch: &Path) {
     if zones <= 3 && zone_ids.len() == zones {
         let response = api.handle(1, &refill(&document, Vec::new()));
         let reused = ApiResponse::decode(response.as_slice()).ok().and_then(|response| response.status).is_some_and(|status| {
-            status.status == ApiStatusCode::AsBadRequest as i32 && status.error_message.starts_with("calls[0] (zone.fill): id ") && status.error_message.ends_with(" is already in use")
+            status.status == ApiStatusCode::AsBadRequest as i32 && status.error_message.starts_with("Step 0 (zone.fill) failed: The id ") && status.error_message.ends_with("Choose another id.")
         });
         if reused {
             tally.check(name, "RefillZones (the engine refuses a fill id that the board already uses)", true, String::new);

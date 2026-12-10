@@ -433,7 +433,7 @@ fn parse_anchor(value: &Value) -> Result<Anchor, String> {
 
 fn parse_id(value: &Value) -> Result<Kiid, String> {
     let text = value.as_str().ok_or_else(|| format!("expected an id string, found {value}"))?;
-    Kiid::parse(text).ok_or_else(|| format!("{text:?} is not a UUID"))
+    Kiid::parse(text).ok_or_else(|| format!("'{text}' is not an item id."))
 }
 
 fn parse_integer(value: &Value) -> Result<i64, String> {

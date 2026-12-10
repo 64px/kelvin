@@ -79,7 +79,7 @@ fn list(_engine: &Engine, _args: &Args) -> Result<Value, CommandError> {
 }
 
 fn build(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let def = wizard(args.text("wizard")).ok_or_else(|| CommandError::argument("wizard", format!("no footprint wizard is named {:?}", args.text("wizard"))))?;
+    let def = wizard(args.text("wizard")).ok_or_else(|| CommandError::argument("wizard", format!("No footprint wizard is named '{}'.", args.text("wizard"))))?;
     let nickname = args.text("library");
     let dir = library_dir(commit.design(), nickname)?;
     let mut params = def.params();
@@ -88,7 +88,7 @@ fn build(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     };
     for (key, value) in values {
         let Some(param) = params.list.iter_mut().find(|param| format!("{}/{}", param.page, param.name) == *key) else {
-            return Err(CommandError::argument("values", format!("the wizard {:?} has no parameter {key:?}", def.name)));
+            return Err(CommandError::argument("values", format!("The wizard '{}' has no parameter '{key}'.", def.name)));
         };
         let text = match value {
             Value::String(text) => text.clone(),

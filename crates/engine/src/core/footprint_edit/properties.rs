@@ -176,7 +176,7 @@ fn custom_layers(footprint: &mut Footprint, json: &Json) -> Result<(), CommandEr
     if orphans.any() {
         let names: Vec<String> = orphans.seq().into_iter().map(|layer| layer.name()).collect();
         return Err(CommandError::Refused(format!(
-            "You are trying to remove layers that are used by the footprint: {}.\nPlease remove the objects that use these layers first.",
+            "You are trying to remove layers that are used by the footprint: {}.\nRemove the objects that use these layers first.",
             names.join(", ")
         )));
     }

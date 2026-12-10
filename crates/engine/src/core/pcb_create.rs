@@ -81,7 +81,7 @@ pub(super) fn load_footprint(design: &Design, id: &LibId) -> Result<Footprint, C
     } else {
         read_footprint(design, &id.library, &id.item)?
     };
-    found.ok_or_else(|| CommandError::argument("footprint", format!("no footprint library holds {:?}", id.format())))
+    found.ok_or_else(|| CommandError::argument("footprint", format!("No footprint library holds '{}'.", id.format())))
 }
 
 pub(super) fn coordinate(value: i64) -> Result<i32, CommandError> {

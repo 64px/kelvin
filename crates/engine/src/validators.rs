@@ -70,7 +70,7 @@ pub fn get_field_validation_error_message(field: FieldId, value: &str) -> String
     }
 
     if field == FieldId::Reference && value.contains("${") {
-        return "The reference designator cannot contain text variable references".to_string();
+        return "The reference designator cannot contain text variable references.".to_string();
     }
     if field == FieldId::Reference && ref_des_prefix(value).is_empty() {
         return "References must start with a letter.".to_string();
@@ -120,7 +120,7 @@ mod tests {
         assert_eq!(get_field_validation_error_message(FieldId::Reference, "R\t1"), "The reference designator cannot contain tab character(s).");
         assert_eq!(get_field_validation_error_message(FieldId::Value, "a\nb\tc"), "The value field cannot contain line feed or tab character(s).");
         assert_eq!(get_field_validation_error_message(FieldId::Footprint, "a\r\nb\tc"), "The footprint field cannot contain carriage return, line feed, tab character(s).");
-        assert_eq!(get_field_validation_error_message(FieldId::Reference, "${x}"), "The reference designator cannot contain text variable references");
+        assert_eq!(get_field_validation_error_message(FieldId::Reference, "${x}"), "The reference designator cannot contain text variable references.");
         assert_eq!(get_field_validation_error_message(FieldId::Reference, "12?"), "References must start with a letter.");
         assert_eq!(get_field_validation_error_message(FieldId::Reference, "R12"), "");
     }

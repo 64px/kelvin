@@ -188,7 +188,7 @@ fn solved(output: impl Serialize) -> Value {
 }
 
 fn unsupported(model: &str, solve_for: &str) -> CommandError {
-    CommandError::argument("solve_for", format!("a synthesis of {model} cannot solve for {solve_for:?}"))
+    CommandError::argument("solve_for", format!("A synthesis of {model} cannot solve for the {}", solve_for.replace('_', " ")))
 }
 
 pub fn transline(_: &Engine, args: &Args) -> Result<Value, CommandError> {

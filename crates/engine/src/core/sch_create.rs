@@ -430,7 +430,7 @@ pub(super) fn library_symbol(design: &Design, lib_id: &LibId) -> Result<LibSymbo
     let symbol = library
         .lib
         .symbol(&lib_id.item_name)
-        .ok_or_else(|| CommandError::Refused(format!("library {} has no symbol {:?}", lib_id.lib_nickname, lib_id.item_name)))?;
+        .ok_or_else(|| CommandError::Refused(format!("Library {} has no symbol '{}'.", lib_id.lib_nickname, lib_id.item_name)))?;
     let mut flat = flatten(&library.lib, symbol);
     flat.lib_id = lib_id.clone();
     read_back(&lib_id.format(), flat)
@@ -543,7 +543,7 @@ fn symbol_place(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let lib_id = LibId::parse(args.text("lib_id"))
         .ok()
         .filter(|lib_id| !lib_id.lib_nickname.is_empty() && lib_id.is_valid())
-        .ok_or_else(|| CommandError::argument("lib_id", format!("{:?} is not LIBRARY:NAME", args.text("lib_id"))))?;
+        .ok_or_else(|| CommandError::argument("lib_id", format!("'{}' is not a library:symbol name, such as 'Device:R'.", args.text("lib_id"))))?;
     let mut lib = cached_lib_symbol(commit, &lib_id)?;
     follow_power_symbols_setting(&mut lib, args.int("power_symbols"));
     let unit = i32::try_from(args.int("unit")).ok().filter(|unit| (1..=lib.unit_count.max(1)).contains(unit));
