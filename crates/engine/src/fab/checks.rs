@@ -636,7 +636,9 @@ mod tests {
         let via = |at: i32, uuid: &str| format!("(via (at {at} {at}) (size 0.7) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (uuid \"{uuid}\"))");
         let pad = |n: u32| format!("(pad \"{n}\" thru_hole circle (at {} 20) (size 1.2 1.2) (drill 0.8) (layers \"*.Cu\") (uuid \"eeeeeeee-0000-4000-8000-0000000001{n:02}\"))", 20 + n * 10);
         let footprint = format!("(footprint \"T\" (layer \"F.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000100\") (at 0 0) {} {} {} {})", pad(1), pad(2), pad(3), pad(4));
-        let items = [via(10, "eeeeeeee-0000-4000-8000-000000000201").as_str(), via(30, "eeeeeeee-0000-4000-8000-000000000202").as_str(), footprint.as_str()];
+        let first_via = via(10, "eeeeeeee-0000-4000-8000-000000000201");
+        let second_via = via(30, "eeeeeeee-0000-4000-8000-000000000202");
+        let items = [first_via.as_str(), second_via.as_str(), footprint.as_str()];
         let (_, mut board) = super::super::house_rules::tests::board("drill-count", None, &items);
         board.footprints[0].pads[3].padstack.drill.size = V2::new(1_600_000, 800_000);
         let excellon = "M48\nINCH,LZ\nT1F00S00C0.032\n%\nG05\nT1\nX100Y100\nX200Y100\nX300Y100\nX400Y100\nX500Y100\nG85X600Y100\nM30\n";
