@@ -144,7 +144,18 @@ fn thirty_bad_calls_each_teach_and_the_example_runs() {
         by_script("unknown command names the nearest command", "kelvin.apply('item.mve', {ids: ['R1']})", false, false),
         by_script("an ambiguous handle lists the longer handles", "return kelvin.item('#5555')", false, false),
         by_script("no item id starts with those digits", "return kelvin.item('#9999')", false, false),
-        by_script("an unknown find field lists the fields", "return kelvin.find({fields: ['bogus']})", false, false),
+        (
+            "an unknown find field lists the fields",
+            false,
+            false,
+            Box::new(|engine| {
+                let query: kelvin_engine::ax::Query = serde_json::from_value(json!({ "fields": ["bogus"] })).expect("the query shape");
+                match engine.ax().find(&query) {
+                    Err(error) => Saw::Ax(error),
+                    Ok(_) => panic!("an unknown find field: the bad call succeeded"),
+                }
+            }),
+        ),
         by_script("a net does not apply to a symbol", "return kelvin.find({kind: 'symbol', net: 'VCC'})", false, false),
         by_script("a limit of zero leaves it out", "return kelvin.find({limit: 0})", false, false),
         by_script("a part layer is F.Cu or B.Cu", "return kelvin.find({kind: 'part', layer: 'F.Cu'})", false, false),
