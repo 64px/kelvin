@@ -110,7 +110,7 @@ fn move_footprint(dir: &Path, reference: &str, dx: f64, dy: f64) {
     let x: f64 = xs.parse().unwrap();
     let y: f64 = ys.parse().unwrap();
     let ys_start = open + 4 + x_end + 1;
-    std::fs::write(&board, format!("{}{}{}", &text[..ys_start], format!("{} {}", x + dx, y + dy), &text[ys_start + ys.len()..])).unwrap();
+    std::fs::write(&board, format!("{}{}{}", &text[..open + 4], format!("{} {}", x + dx, y + dy), &text[ys_start + ys.len()..])).unwrap();
 }
 
 fn far_decoupling(review: &super::Review) -> (Vec<String>, Vec<String>, String) {

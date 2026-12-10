@@ -247,7 +247,7 @@ pub(crate) fn review(engine: &Engine, args: ReviewOf) -> Result<Value, Failure> 
         .review(&ReviewArgs { checks: args.checks, per_rule: None, pin: None, area: args.area, from: Some(from) })
         .map_err(|error| failed("kelvin.review", error))?;
     let left_undone = review.all.len().saturating_sub(from + review.findings.len());
-    let mut value = serde_json::json!({ "rubric": review.rubric, "findings": review.findings, "left_undone": left_undone });
+    let mut value = serde_json::json!({ "rubric": [], "findings": review.findings, "left_undone": left_undone });
     if let Some(next_from) = review.next_from {
         value["next_from"] = serde_json::json!(next_from);
     }
