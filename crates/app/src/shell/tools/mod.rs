@@ -40,7 +40,7 @@ pub mod grid_view;
 mod inline_drag;
 mod net_collision;
 mod draw_dimension;
-mod draw_marks;
+pub(super) mod draw_marks;
 mod draw_import;
 mod draw_table;
 mod pair_card;
@@ -105,8 +105,7 @@ use rune::{Drag, El, KeyEvent, Mods, Phase, PointerEvent, Tx};
 
 use lifecycle::{cancel_variant, end_active, same_tool, take_over};
 pub(crate) use lifecycle::close_cards;
-use super::keymap::Action;
-use super::{BOARD, FOOTPRINT, State, View};
+use super::{BOARD, FOOTPRINT, State, View, keymap::Action};
 
 pub use board::{BoardEditor, description, engine_item};
 pub use draw::set_angle_snap_mode;
@@ -1442,6 +1441,7 @@ pub fn status(s: &State) -> Option<String> {
         Some(Active::Route(r)) if r.routing() => format!("{name} · {}{}", s.tools.router_mode.label(), pair_card::suffix(s)),
         Some(Active::Route(_)) => format!("{name} · {}{} · click a pad, via or track to start", s.tools.router_mode.label(), pair_card::suffix(s)),
         Some(Active::SymbolDraw(d)) => format!("{name} · {}", d.hint()),
+        Some(Active::SheetDraw(d)) if d.has_ghost() => name,
         Some(Active::SheetDraw(d)) => match super::sheet_sync::template(s, true) {
             Some((_, pin, _)) if sheet_drawing_kind(s) == Some(SheetDrawKind::SheetPin) => format!("{name} · click on the edge of the sheet to place {pin}"),
             _ => format!("{name} · {}", d.hint()),
