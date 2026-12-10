@@ -88,12 +88,12 @@ fn canvas_coast_cases() {
 
 #[test]
 fn a_pan_release_does_not_coast_when_smooth_motion_is_off() {
-    let mut canvas = canvas();
-    canvas.set_smooth(false);
-    let released = flick(&mut canvas, 20.0, 0.0);
-    assert_eq!(canvas.velocity, [0.0; 2], "a release at flick speed stops dead");
-    assert!(!canvas.step(0.2));
-    assert_eq!(canvas.center, released);
+    let mut view = canvas();
+    view.set_smooth(false);
+    let released = flick(&mut view, 20.0, 0.0);
+    assert_eq!(view.velocity, [0.0; 2], "a release at flick speed stops dead");
+    assert!(!view.step(0.2));
+    assert_eq!(view.center, released);
     let mut smooth = canvas();
     flick(&mut smooth, 20.0, 0.0);
     assert_ne!(smooth.velocity, [0.0; 2], "with smooth motion on the flick coasts");
@@ -101,13 +101,13 @@ fn a_pan_release_does_not_coast_when_smooth_motion_is_off() {
 
 #[test]
 fn zoom_to_fit_jumps_when_smooth_motion_is_off() {
-    let mut canvas = canvas();
-    canvas.set_smooth(false);
-    canvas.fly_to(([5e6, 5e6], 2e-4), rune::Spring::new(0.2, 0.0));
-    assert!(!canvas.flying());
-    assert_eq!((canvas.center, canvas.points_per_nm), ([5e6, 5e6], 2e-4));
-    assert!(!canvas.step(0.3));
-    assert_eq!((canvas.center, canvas.points_per_nm), ([5e6, 5e6], 2e-4), "the view is at the target at once");
+    let mut view = canvas();
+    view.set_smooth(false);
+    view.fly_to(([5e6, 5e6], 2e-4), rune::Spring::new(0.2, 0.0));
+    assert!(!view.flying());
+    assert_eq!((view.center, view.points_per_nm), ([5e6, 5e6], 2e-4));
+    assert!(!view.step(0.3));
+    assert_eq!((view.center, view.points_per_nm), ([5e6, 5e6], 2e-4), "the view is at the target at once");
     let mut smooth = canvas();
     smooth.fly_to(([5e6, 5e6], 2e-4), rune::Spring::new(0.2, 0.0));
     assert!(smooth.flying(), "with smooth motion on the zoom flies");

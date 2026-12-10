@@ -21,7 +21,8 @@ fn board() -> State {
 }
 
 fn footprint(s: &State, reference: &str) -> kelvin_engine::pcb::footprint::Footprint {
-    s.engine
+    let found = s
+        .engine
         .as_ref()
         .unwrap()
         .design()
@@ -29,8 +30,8 @@ fn footprint(s: &State, reference: &str) -> kelvin_engine::pcb::footprint::Footp
         .footprints
         .iter()
         .find(|footprint| footprint.reference() == reference)
-        .expect("the footprint is on the test board")
-        .clone()
+        .expect("the footprint is on the test board");
+    kelvin_engine::pcb::footprint::Footprint::clone(found)
 }
 
 #[test]
