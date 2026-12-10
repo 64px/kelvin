@@ -134,6 +134,15 @@ fn main() {
     } else if std::env::args().any(|argument| argument == "--snap") {
         kelvin_engine::cache::turn_off();
     }
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    {
+        let arguments: Vec<String> = std::env::args().collect();
+        let paths: Vec<std::path::PathBuf> = arguments.iter().skip(1).filter(|argument| !argument.starts_with('-')).map(std::path::PathBuf::from).collect();
+        let helper = arguments.iter().any(|argument| matches!(argument.as_str(), "--scene" | "--snap" | "--new-drawing-sheet" | "--calculator")) || shell::gerbview::is_gerber_set(&paths);
+        if !helper && !rune::single_instance("dev.kelvin.Kelvin") {
+            return;
+        }
+    }
     let saved = shell::frame::load();
     let spec = AppSpec {
         min_size: Some((960.0, 640.0)),
@@ -147,7 +156,7 @@ fn main() {
         hold_input: Some(shell::holds_input),
         ..AppSpec::new("Kelvin", (1440.0, 900.0), shell::init, shell::view)
     };
-    let app = rune::App::new(spec).modifier_keys().standard_menus().guard_close(shell::leaving::holds, shell::leaving::asked).on_close(shell::leaving::left).on_quit(shell::leaving::left);
+    let app = rune::App::new(spec).modifier_keys().standard_menus().guard_close(shell::leaving::holds, shell::leaving::asked).on_close(shell::leaving::left).on_quit(shell::leaving::left).on_open_file(shell::os_open::open_from_os).on_reopen(|s: &mut State, has_visible_windows: bool, _: &mut rune::Tx| { if !has_visible_windows { project_manager::start(s); } false });
     shell::leaving::connect(&app.handle());
     shell::native_menu::connect(&app.handle());
     let app = if cfg!(target_os = "macos") { app.titlebar(shell::titlebar::mac_titlebar()) } else { app };

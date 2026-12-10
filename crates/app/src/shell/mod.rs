@@ -71,7 +71,7 @@ pub(crate) mod inspector;
 pub mod keymap;
 mod bell;
 pub(crate) mod classified;
-pub mod leaving;
+pub mod leaving; pub(crate) mod os_open;
 pub(crate) mod layers_panel;
 #[cfg(test)]
 mod frame_blocking_tests;
@@ -3234,7 +3234,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let bottom = space::STATUS_H + e;
     let simulator_over = s.simulator.as_ref().is_some_and(|simulator| simulator.expanded);
     let right_top = if board_strip::crowds_right_column(s, window_w) || workspace::split::beside_focused(s) > 0.0 { frame::BELOW_STRIP } else { frame::STRIP_TOP };
-    let mut root = el().key("shell").w_full().h_full().fill(s.theme.c.ground).children((!s.manager.shown).then(|| stage::view(s, &frame, cx.env().scale)));
+    let mut root = el().key("shell").w_full().h_full().fill(s.theme.c.ground).accepts_files(os_open::accepts_drop).on_drop_files(|s: &mut State, files, _| s.dropped_files(files)).children((!s.manager.shown).then(|| stage::view(s, &frame, cx.env().scale)));
     let welcome = crate::project_manager::welcome_shown(s);
     let manager = (s.manager.shown && !welcome).then(|| crate::project_manager::view(s, [window_w, window_h]));
     if welcome {

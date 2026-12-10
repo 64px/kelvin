@@ -19,12 +19,25 @@ impl State {
     }
 
     pub fn dropped_file(&mut self, file: &std::path::Path) {
+        if file.is_dir() {
+            match super::os_open::classify(file) {
+                super::os_open::OsOpen::Open(project) => crate::project_manager::open(self, &project, false),
+                super::os_open::OsOpen::NoProject(folder) => {
+                    let name = folder.file_name().map_or_else(|| folder.display().to_string(), |name| name.to_string_lossy().into_owned());
+                    self.toast(format!("No project in {name}"), "This folder has no .kicad_pro file. Open a project with Open Project.", false);
+                }
+                super::os_open::OsOpen::CannotOpen => self.toast_cannot_use(file),
+            }
+            return;
+        }
         let Some(extension) = file.extension().and_then(|extension| extension.to_str()) else {
             self.toast_cannot_use(file);
             return;
         };
         match (self.ui.view, extension) {
-            (View::Board, "kicad_pcb") => self.append_board_file(file),
+            (_, "kicad_pro") => crate::project_manager::open(self, file, false),
+            (_, "kicad_pcb" | "kicad_sch") if self.engine.is_none() => crate::project_manager::open(self, file, false),
+            (View::Board, "kicad_pcb") => self.ask_open_or_append_board(file),
             (View::Board | View::Footprint | View::Schematic | View::Symbol, "dxf" | "svg") => self.drop_graphics_file(file),
             (View::Footprint, "pretty") => {
                 self.dropped_footprint_library(file);
@@ -35,6 +48,18 @@ impl State {
             (View::Symbol, "kicad_sym") => self.drop_form_file("symbol_library.add", "path", file),
             _ => self.toast_cannot_use(file),
         }
+    }
+
+    fn ask_open_or_append_board(&mut self, file: &std::path::Path) {
+        let path = file.to_path_buf();
+        let name = file.file_name().map_or_else(|| file.display().to_string(), |name| name.to_string_lossy().into_owned());
+        super::confirm::show(self, super::confirm::Dialog::new("Open board file", &format!("Open {name} or add it to this board?"), move |s, answer| {
+            match answer.reply {
+                super::confirm::Reply::Ok => crate::project_manager::open(s, &path, false),
+                super::confirm::Reply::Yes => s.append_board_file(&path),
+                _ => {}
+            }
+        }).icon(super::confirm::Icon::Question).buttons(&[(super::confirm::Reply::Ok, "Open"), (super::confirm::Reply::Yes, "Append"), (super::confirm::Reply::Cancel, "Cancel")], Some(super::confirm::Reply::Ok)));
     }
 
     fn toast_cannot_use(&mut self, file: &std::path::Path) {
@@ -158,4 +183,24 @@ pub fn symbol_scene(s: &mut State, follow: bool) {
 
 pub fn is_sheet_import(command: &str) -> bool {
     matches!(command, "graphics.import" | "lib_graphics.import")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_dropped_board_on_an_open_board_asks_before_merging() {
+        let (directory, mut s) = crate::shell::plot_board_tests::board_copy("w1c-drop-board");
+        let board = s.engine.as_ref().unwrap().design().board.as_ref().map(|(file, _)| file.clone());
+        assert!(board.is_some(), "the copied project has a board open");
+        let other = directory.join("other.kicad_pcb");
+        s.dropped_files(&[other]);
+        assert!(s.confirm.is_open(), "dropping a board on an open board asks first");
+        assert_eq!(s.engine.as_ref().unwrap().design().board.as_ref().map(|(file, _)| file.clone()), board, "nothing merges before the answer");
+        super::super::confirm::answer(&mut s, super::super::confirm::Reply::Cancel);
+        assert!(!s.confirm.is_open());
+        assert_eq!(s.engine.as_ref().unwrap().design().board.as_ref().map(|(file, _)| file.clone()), board, "cancel leaves the board unchanged");
+        let _ = std::fs::remove_dir_all(directory);
+    }
 }

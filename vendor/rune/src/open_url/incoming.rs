@@ -191,10 +191,14 @@ impl Inbox {
         }
     }
 
+    /// A link arrived.
+    #[cfg_attr(not(any(test, target_os = "macos", target_os = "windows", target_os = "linux")), allow(dead_code))]
+    pub(crate) fn receive(&self, url: String) { self.arrive(Incoming::Link(url)); }
+
     /// An arrival: to the first listener with its hook, kept before one exists (or for a
     /// later window, until every window has started), else dropped.
     #[cfg_attr(not(any(test, target_os = "macos", target_os = "windows", target_os = "linux")), allow(dead_code))]
-    pub(crate) fn receive(&self, incoming: Incoming) {
+    pub(crate) fn arrive(&self, incoming: Incoming) {
         let listeners = {
             let mut state = self.state.lock().unwrap();
             match &mut state.funnel {
@@ -262,7 +266,7 @@ pub(crate) fn receive(url: String) { INBOX.receive(Incoming::Link(url)); }
 
 /// A file from a later launch of the app (Windows, Linux, `single_instance`).
 #[cfg(any(target_os = "windows", target_os = "linux"))]
-pub(crate) fn receive_file(path: std::path::PathBuf) { INBOX.receive(Incoming::File(path)); }
+pub(crate) fn receive_file(path: std::path::PathBuf) { INBOX.arrive(Incoming::File(path)); }
 
 /// For a starting window: its app's links, while the guard lives.
 pub(crate) fn listen<S: 'static>(app: &App<S>) -> Option<Listening> { INBOX.listen(app, &Native) }
@@ -377,7 +381,7 @@ mod mac {
         let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             // SAFETY: AppKit passes the event, or nil.
             if let Some(event) = unsafe { event.as_ref() } {
-                for path in files_of(event) { super::INBOX.receive(super::Incoming::File(path)); }
+                for path in files_of(event) { super::INBOX.arrive(super::Incoming::File(path)); }
             }
         }));
         if caught.is_err() { eprintln!("rune: open-documents handler panicked"); }
