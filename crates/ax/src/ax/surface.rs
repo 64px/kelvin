@@ -16,7 +16,7 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "find",
-        description: "Lists the parts, symbols, pads, nets, tracks, vias or zones that match every filter given, nearest first with `near`. A filter that does not apply to the kind is refused: symbols take ref and value, zones no ref or value. `ref` on nets, tracks and vias means those on the part's pads. With `near` and no `kind`, lists every kind around the target. Tracks, vias and zones carry an `id`; other kinds show it when `fields` asks.",
+        description: "Lists the parts, symbols, pads, nets, tracks, vias, zones or shapes that match every filter given, nearest first with `near`. A filter that does not apply to the kind is refused: symbols take ref and value, zones no ref or value. `ref` on nets, tracks and vias means those on the part's pads. With `near` and no `kind`, lists every kind around the target. Tracks, vias, zones and shapes carry an `id`; other kinds show it when `fields` asks.",
         schema: find_schema,
     },
     ToolDef {
@@ -73,7 +73,7 @@ fn summary_schema() -> Value {
 fn find_schema() -> Value {
     object(
         json!({
-            "kind": { "enum": ["part", "symbol", "pad", "net", "track", "via", "zone"], "description": "Default part." },
+            "kind": { "enum": ["part", "symbol", "pad", "net", "track", "via", "zone", "shape"], "description": "Default part." },
             "ref": { "type": "string", "description": "Reference glob, such as R* or U1?, or an `id:<uuid>`." },
             "value": { "type": "string", "description": "Value glob." },
             "net": { "type": "string", "description": "Net name glob." },
