@@ -45,7 +45,7 @@ pub static ZONE_MANAGER: Dialog = Dialog {
     changed: unchanged,
     key: title_key,
     check: no_check,
-    apply: "OK",
+    apply: "Apply zone changes",
     buttons: &BUTTONS,
     default: None,
     modeless: false,

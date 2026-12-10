@@ -78,7 +78,7 @@ pub static PIN_PROPERTIES: Dialog = Dialog {
     changed: pin_changed,
     key: title_key,
     check: no_check,
-    apply: "OK",
+    apply: "Save pin changes",
     buttons: &[],
     default: None,
     modeless: false,

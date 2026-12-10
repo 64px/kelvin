@@ -53,6 +53,7 @@ fn do_schema(takes_path: bool) -> Value {
             "limit": { "type": "integer" },
             "wait": { "type": "integer" },
             "job": { "type": "string" },
+            "from": { "type": "integer" },
             "stop": { "type": "boolean" },
             "discard": { "type": "boolean" },
         }),

@@ -102,7 +102,7 @@ const STOP_WORDS: [&str; 12] = ["a", "an", "the", "to", "of", "on", "and", "or",
 pub fn unknown_name(error: AxError, name: &str, what: &str) -> AxError {
     let words = name.replace(['.', '_'], " ");
     let docs = engine_docs();
-    match search(&docs, &words, 1) {
+    match search(&docs, &words, 1, 0) {
         (0, _) => AxError { hint: format!("search with words of what the {what} does, such as the object (track, zone, symbol) and the action (move, set, add)"), ..error },
         (_, closest) => {
             let nearest = closest.first().map(|doc| doc.name.clone()).unwrap_or_default();
@@ -111,7 +111,7 @@ pub fn unknown_name(error: AxError, name: &str, what: &str) -> AxError {
     }
 }
 
-pub fn search<'d>(docs: &'d [Doc], query: &str, limit: usize) -> (usize, Vec<&'d Doc>) {
+pub fn search<'d>(docs: &'d [Doc], query: &str, limit: usize, from: usize) -> (usize, Vec<&'d Doc>) {
     let exact = query.trim().to_lowercase();
     let intents: Vec<Vec<&Doc>> = query.split([';', ',']).map(|intent| ranked(docs, intent, &exact)).filter(|found| !found.is_empty()).collect();
     let mut seen = std::collections::HashSet::new();
@@ -129,7 +129,7 @@ pub fn search<'d>(docs: &'d [Doc], query: &str, limit: usize) -> (usize, Vec<&'d
         }
     }
     let total = found.len();
-    found.truncate(limit);
+    let found = found.into_iter().skip(from).take(limit).collect();
     (total, found)
 }
 
@@ -220,18 +220,18 @@ mod tests {
     #[test]
     fn a_word_matches_whole_name_parts_before_the_text() {
         let docs = engine_docs();
-        let (_, found) = search(&docs, "move footprint", 50);
+        let (_, found) = search(&docs, "move footprint", 50, 0);
         let names: Vec<&str> = found.iter().map(|doc| doc.name.as_str()).collect();
         assert_eq!(names[0], "footprint_item.move");
         assert!(names.contains(&"item.move"));
         assert!(!names.iter().any(|name| name.contains("remove")), "{names:?}");
-        assert_eq!(search(&docs, "item.move", 1).1[0].name, "item.move");
+        assert_eq!(search(&docs, "item.move", 1, 0).1[0].name, "item.move");
     }
 
     #[test]
     fn each_intent_of_a_query_gets_its_best_matches_and_a_dotted_name_matches_its_parts() {
         let docs = engine_docs();
-        let names = |query: &str, limit: usize| -> Vec<String> { search(&docs, query, limit).1.iter().map(|doc| doc.name.clone()).collect() };
+        let names = |query: &str, limit: usize| -> Vec<String> { search(&docs, query, limit, 0).1.iter().map(|doc| doc.name.clone()).collect() };
         let found = names("refill zones; move footprint field text position", 4);
         assert!(found.contains(&"zone.fill".to_string()), "{found:?}");
         let found = names("edit footprint reference text field position; set track width", 8);
@@ -242,8 +242,8 @@ mod tests {
     #[test]
     fn search_finds_project_and_git_operations() {
         let docs = engine_docs();
-        let names = |query: &str| -> Vec<String> { search(&docs, query, 5).1.iter().map(|doc| doc.name.clone()).collect() };
-        let names10 = |query: &str| -> Vec<String> { search(&docs, query, 10).1.iter().map(|doc| doc.name.clone()).collect() };
+        let names = |query: &str| -> Vec<String> { search(&docs, query, 5, 0).1.iter().map(|doc| doc.name.clone()).collect() };
+        let names10 = |query: &str| -> Vec<String> { search(&docs, query, 10, 0).1.iter().map(|doc| doc.name.clone()).collect() };
         assert_eq!(names("archive the project")[0], "project.archive", "{:?}", names("archive the project"));
         assert!(names10("commit history").iter().any(|name| name == "vcs.log"), "{:?}", names10("commit history"));
         assert!(names("import eagle").iter().any(|name| name == "project.import"), "{:?}", names("import eagle"));
@@ -264,7 +264,7 @@ mod tests {
             let cols: Vec<&str> = line.split('\t').collect();
             assert!(cols.len() >= 2, "search_needs row: {line:?}");
             rows += 1;
-            let top: Vec<String> = search(&docs, cols[0], 3).1.iter().map(|doc| doc.name.clone()).collect();
+            let top: Vec<String> = search(&docs, cols[0], 3, 0).1.iter().map(|doc| doc.name.clone()).collect();
             if cols[1..].iter().any(|want| top.iter().any(|held| held == want)) {
                 hit += 1;
             } else {

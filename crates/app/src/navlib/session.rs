@@ -27,7 +27,7 @@ impl Profile {
             Profile::Viewer3d => "KiCAD 3D",
             Profile::FootprintProperties => "KiCAD Footprint Properties",
             Profile::Pcbnew => "KiCAD PCB",
-            Profile::Schematic => "KiCAD Eeschema",
+            Profile::Schematic => "Schematic Editor",
         }
     }
 
@@ -208,7 +208,7 @@ impl Session {
         let mut handle: Handle = 0;
         let code = unsafe { (library.create)(&mut handle, hint.as_ptr(), accessors.as_ptr(), accessors.len(), &options) };
         if code != 0 {
-            return Err(format!("NlCreate failed with {code:#x}"));
+            return Err(format!("The space mouse could not be started (code {code}). Check that the device is connected, then try again."));
         }
         Ok(Session { library, handle, _shared: shared, _names: names, _commands: Vec::new() })
     }

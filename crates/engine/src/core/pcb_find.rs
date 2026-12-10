@@ -153,7 +153,7 @@ fn find_footprint(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
         .footprints
         .iter()
         .find(|footprint| !wanted.is_empty() && footprint.reference().to_lowercase() == wanted)
-        .ok_or_else(|| CommandError::argument("reference", format!("the board has no footprint {:?}", args.text("reference").trim())))?;
+        .ok_or_else(|| CommandError::argument("reference", format!("The board has no footprint '{}'.", args.text("reference").trim())))?;
     let found = json!({ "id": footprint.uuid.to_string(), "reference": footprint.reference() });
     commit.output(found);
     Ok(())

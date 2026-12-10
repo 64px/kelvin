@@ -200,7 +200,7 @@ const CONTACT: (f32, f32, f32) = (1.0, 2.0, 0.3);
 const AMBIENT: (f32, f32, f32) = (9.0, 10.0, 0.19);
 const THROUGH_HOLE: f32 = 0.3;
 
-fn load(board_file: &Path) -> Option<(Board, V2, V2)> {
+pub(crate) fn load(board_file: &Path) -> Option<(Board, V2, V2)> {
     let bytes = std::fs::read(board_file).ok()?;
     let board = kelvin_engine::pcb::parse_board(&kelvin_engine::richio::utf8_text(&bytes)).ok()?;
     let rough = BoardScene::build(&board, &Inputs::default(), silhouette(), 1e-5);

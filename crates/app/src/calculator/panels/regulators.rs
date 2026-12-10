@@ -116,7 +116,7 @@ fn solve(form: &mut Form, engine: &Engine) {
     show_triplet(form, VOUT, [get("vout_min_v"), get("vout_typ_v"), get("vout_max_v")], 1.0, 0.001);
     form.set_text(TOLERANCE_MIN, g(round(get("tolerance_total_min_percent"), 0.01)));
     form.set_text(TOLERANCE_MAX, g(round(get("tolerance_total_max_percent"), 0.01)));
-    form.set_text(COMMENT, format!("{}V [{}V ... {}V]", g(round(get("vout_typ_v"), 0.01)), g(round(get("vout_min_v"), 0.01)), g(round(get("vout_max_v"), 0.01))));
+    form.set_text(COMMENT, format!("{}V [{}V \u{2026} {}V]", g(round(get("vout_typ_v"), 0.01)), g(round(get("vout_min_v"), 0.01)), g(round(get("vout_max_v"), 0.01))));
 }
 
 fn apply(form: &mut Form, index: usize) {
@@ -369,7 +369,7 @@ fn view(s: &State, calculator: &Calculator, form: &Form) -> El {
         .child(triplet_row(s, form, "Vout:", "", VOUT, "V", Some(2)))
         .child(triplet_row(s, form, "Vref:", "The internal reference voltage of the regulator.\nShould not be 0.", VREF, "V", None));
     if three_terminal {
-        let mut line = row().h(space::ROW_H).gap(8.0).items_center().child(el().size(14.0, 14.0)).child(widgets::label("Iadj:", "For 3 terminal regulators only, the  Adjust pin current.", false, c).w(LABEL_W));
+        let mut line = row().h(space::ROW_H).gap(8.0).items_center().child(el().size(14.0, 14.0)).child(widgets::label("Iadj:", "For 3-terminal regulators only, the Adjust pin current.", false, c).w(LABEL_W));
         line = line.child(el().w(CELL_W)).child(cell(s, form, IADJ_TYP)).child(cell(s, form, IADJ_MAX)).child(text("uA".to_owned()).font(ty::LABEL).color(c.ink_muted));
         grid = grid.child(line);
     }

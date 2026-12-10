@@ -2,7 +2,7 @@ use rune::{Color, Cursor, El, Icon, Shadow, TextStyle, col, el, icon, row, text}
 use rune_kit::{Button, ButtonVariant, Kit};
 
 use super::{List, State};
-use crate::theme::{Colors, motion, radius, space, text as ty};
+use crate::theme::{Colors, motion, radius, size, space, text as ty};
 
 fn skin(e: El, c: &Colors) -> El {
     let e = e.fill(c.panel)
@@ -20,6 +20,7 @@ pub fn lifted(e: El, c: &Colors) -> El {
 pub enum Weight {
     Primary,
     Secondary,
+    Danger,
 }
 
 impl Weight {
@@ -31,6 +32,7 @@ impl Weight {
         match self {
             Weight::Primary => ButtonVariant::Submit,
             Weight::Secondary => ButtonVariant::Neutral,
+            Weight::Danger => ButtonVariant::Danger,
         }
     }
 }
@@ -57,6 +59,52 @@ pub fn button_caps_if(k: &Kit, c: &Colors, key: impl Into<String>, label: &str, 
         .build(k)
         .key(key.into());
     if enabled { button.press_scale(motion::PRESS_SCALE) } else { button }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowState {
+    Rest,
+    Selected,
+    SelectedBar,
+}
+
+pub fn row_state(e: El, c: &Colors, state: RowState) -> El {
+    match state {
+        RowState::Rest => e,
+        RowState::Selected => e.fill(c.selected_wash),
+        RowState::SelectedBar => e.child(
+            el().pin(Some(space::ROW_PAD), None, Some(space::ROW_PAD), Some(0.0))
+                .h(2.0)
+                .radius(radius::MARK)
+                .fill(c.selected_bar)
+                .a11y_hidden(),
+        ),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FieldState {
+    ReadOnly,
+    Editable,
+    Edited,
+}
+
+pub fn field_state(e: El, c: &Colors, state: FieldState) -> El {
+    match state {
+        FieldState::ReadOnly => e.fill(Color::TRANSPARENT),
+        FieldState::Editable => e.fill(c.hover),
+        FieldState::Edited => e.fill(c.hover).child(
+            el().size(size::DOT, size::DOT).radius(radius::FULL).fill(c.edited_dot).a11y_hidden(),
+        ),
+    }
+}
+
+pub fn disabled_with(e: El, reason: Option<&str>) -> El {
+    let e = e.group_opacity(motion::DISABLED_OPACITY, motion::DISABLED_OPACITY).disabled(true);
+    match reason {
+        Some(reason) => e.help(reason),
+        None => e,
+    }
 }
 
 pub fn surface(c: &Colors) -> El {
@@ -194,16 +242,17 @@ fn glyph_button(c: &Colors, key: String, glyph: &'static Icon, size: f32, glyph_
 
 fn button_face(c: &Colors, key: String, size: f32, active: bool) -> El {
     let r = if (space::ICON_BUTTON..space::CONTROL).contains(&size) { radius::BUTTON } else { radius::ROW };
-    el().key(key)
+    let face = el().key(key)
         .size(size, size)
         .center()
         .radius(r)
-        .fill(if active { c.active } else { Color::TRANSPARENT })
+        .fill(Color::TRANSPARENT)
         .hover(c.hover)
         .press(c.pressed)
         .press_scale(motion::PRESS_SCALE)
         .cursor(Cursor::Pointer)
-        .motion(motion::FAST)
+        .motion(motion::FAST);
+    row_state(face, c, if active { RowState::Selected } else { RowState::Rest })
 }
 
 pub fn disclosure(c: &Colors, open: bool) -> El {

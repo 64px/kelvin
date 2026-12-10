@@ -169,7 +169,7 @@ fn pin_dot(c: &Colors, pin: &Pin, size: f32) -> El {
         .radius(radius::FULL)
         .fill(if pin.resolved { c.overlay } else { c.primary })
         .border(1.5, if pin.resolved { c.edge } else { c.overlay })
-        .child(text(pin.id.to_string()).font(ty::MICRO).color(if pin.resolved { c.ink_muted } else { c.primary_ink }))
+        .child(text(pin.id.to_string()).font(ty::MICRO).color(if pin.resolved { c.ink } else { c.primary_ink }))
 }
 
 fn pins_on_canvas(s: &State, compare: &Compare) -> Vec<El> {

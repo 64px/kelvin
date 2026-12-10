@@ -102,7 +102,7 @@ fn lib_symbol_save_as(commit: &mut Commit, args: &Args) -> Result<(), CommandErr
         }
         if in_descendents {
             return Err(CommandError::Refused(format!(
-                "Symbol '{symbol_name}' cannot replace another symbol '{}' that is a descendent of it.",
+                "Symbol '{symbol_name}' cannot replace another symbol '{}' that is a descendant of it.",
                 unescape_string(&new_name)
             )));
         }

@@ -28,9 +28,9 @@ pub fn start(s: &mut State, clearance: bool, first: Option<Kiid>) {
 
 pub fn hint(pick: &InspectPick) -> &'static str {
     match (pick.clearance, pick.first) {
-        (false, _) => "Select item for constraints resolution... · Esc cancels",
-        (true, None) => "Select first item for clearance resolution... · Esc cancels",
-        (true, Some(_)) => "Select second item for clearance resolution... · Esc cancels",
+        (false, _) => "Select item for constraints resolution\u{2026} · Esc cancels",
+        (true, None) => "Select first item for clearance resolution\u{2026} · Esc cancels",
+        (true, Some(_)) => "Select second item for clearance resolution\u{2026} · Esc cancels",
     }
 }
 

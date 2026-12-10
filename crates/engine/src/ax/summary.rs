@@ -49,11 +49,11 @@ pub struct BoardFacts {
     pub tracks: usize,
     pub vias: usize,
     pub zones: usize,
-    pub pours: Vec<PourRow>,
-    pub classes: Vec<ClassRow>,
     pub refs: String,
     pub unrouted: usize,
     pub drc: Status,
+    pub pours: Vec<PourRow>,
+    pub classes: Vec<ClassRow>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -118,8 +118,8 @@ fn reference_ranges(board: &Board) -> String {
 #[derive(Debug, Clone, Serialize)]
 pub struct SchematicFacts {
     pub symbols: usize,
-    pub sheets: Vec<SheetRow>,
     pub erc: Status,
+    pub sheets: Vec<SheetRow>,
 }
 
 #[derive(Debug, Clone, Serialize)]

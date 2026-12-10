@@ -217,7 +217,7 @@ fn components_filter(engine: &Engine, args: &Value) -> String {
 
 fn stage(engine: &Engine, board: &Path, modified: bool) -> Result<(PathBuf, Vec<PathBuf>), String> {
     if board.as_os_str().is_empty() {
-        return Err("Please save the board before exporting STEP.".to_owned());
+        return Err("Save the board before exporting STEP.".to_owned());
     }
     if !modified {
         if !board.exists() {

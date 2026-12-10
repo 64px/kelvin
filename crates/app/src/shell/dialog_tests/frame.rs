@@ -21,10 +21,10 @@ fn the_primary_button_of_a_form_follows_what_the_dry_run_found() {
     form::close(&mut s);
     select_footprints(&mut s, &["U1"]);
     crate::dialogs::open(&mut s, &crate::dialogs::pcb::BOARD_FOOTPRINT_PROPERTIES);
-    assert_eq!(primary(&s, false), "ready OK", "OK closes an unchanged properties dialog, as in KiCad");
-    assert_eq!(primary(&s, true), "risky OK Anyway");
+    assert_eq!(primary(&s, false), "ready Save footprint changes", "KiCad's OK closes an unchanged properties dialog, whatever its words");
+    assert_eq!(primary(&s, true), "risky Save footprint changes Anyway");
     fill(&mut s, "x", "abc");
-    assert_eq!(primary(&s, false), "blocked OK: Enter a length such as 2.54, 100mil or 1.5in.");
+    assert_eq!(primary(&s, false), "blocked Save footprint changes: Enter a length such as 2.54, 100mil or 1.5in.");
 }
 
 #[test]

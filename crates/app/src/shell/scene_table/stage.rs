@@ -204,6 +204,25 @@ pub fn gerber_page_both(s: &mut State) {
     s.run(Action::GerbZoomPage);
 }
 
+pub fn select_connection_pins(s: &mut State) {
+    s.set_view(View::Schematic);
+    let (wires, pins): (Vec<Kiid>, HashSet<Kiid>) = {
+        let Some(schematic) = s.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref()) else { return };
+        let screen = s.sheets.as_ref().expect("sheets").screen(schematic);
+        let wires = screen.items.iter().filter_map(|item| match item { kelvin_engine::sch::screen::SchItem::Line(line) if line.layer == kelvin_engine::sch::items::LineLayer::Wire => Some(item.uuid()), _ => None }).collect();
+        let pins = screen.items.iter().filter_map(|item| match item { kelvin_engine::sch::screen::SchItem::Symbol(symbol) => Some(symbol.pins.iter().map(|pin| pin.uuid)), _ => None }).flatten().collect();
+        (wires, pins)
+    };
+    for wire in wires {
+        s.set_selection([wire].into_iter().collect());
+        s.run(Action::SelectConnection);
+        if s.selected.iter().any(|id| pins.contains(id)) {
+            break;
+        }
+    }
+    s.run(Action::ZoomSelection);
+}
+
 pub fn board_group_entered(s: &mut State) {
     s.set_view(View::Board);
     let mut ids = Vec::new();

@@ -121,7 +121,7 @@ fn symbol_line(s: &State, index: usize) -> El {
             s.sv_add_to_schematic();
         })
         .child(text(entry.name.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().min_w(0.0).grow(1.0))
-        .child(text(entry.pins.to_string()).font(ty::FIGURE).color(c.ink_muted).w(28.0).shrink())
+        .child(text(entry.pins.to_string()).font(ty::FIGURE).color(c.ink).w(28.0).shrink())
 }
 
 fn filter_input(v: &Viewer, key: &'static str, label: &'static str, library: bool) -> El {
@@ -195,7 +195,7 @@ fn preview(s: &State, v: &Viewer) -> El {
     let mut details = col().key("sv-detail").gap(8.0).w(super::PREVIEW_SIZE.0 as f32);
     if let (Some(entry), Some(lib_id)) = (v.current(), v.lib_id()) {
         let pins = format!("{} {}", entry.pins, if entry.pins == 1 { "pin" } else { "pins" });
-        details = details.child(line("Name", entry.name.clone())).child(col().gap(1.0).child(text(format!("{lib_id} \u{b7} {pins}")).font(ty::LABEL).color(c.ink_muted).wrap()));
+        details = details.child(line("Name", entry.name.clone())).child(col().gap(1.0).child(text(format!("{lib_id} \u{b7} {pins}")).font(ty::LABEL).color(c.ink).wrap()));
         if !entry.parent.is_empty() {
             details = details.child(line("Parent", entry.parent.clone()));
         }

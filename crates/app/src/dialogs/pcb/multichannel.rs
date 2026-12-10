@@ -17,7 +17,7 @@ const NAMES: [&str; ROWS] = [
 const REFERENCE: &str = "reference";
 const COUNT: &str = "area_count";
 const ANCHOR: &str = "anchor";
-const NO_TARGETS: &str = "No Rule Areas to repeat layout to have been found.";
+const NO_TARGETS: &str = "No Rule Areas were found to repeat the layout to.";
 const NONE_TICKED: &str = "Tick at least one target Rule Area.";
 const OPTIONS: [&str; 6] = ["copy_placement", "copy_routing", "connected_routing_only", "copy_other_items", "group_items", "include_locked"];
 

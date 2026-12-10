@@ -136,7 +136,7 @@ fn mark_cell(t: &PinTable, shown_row: usize) -> El {
 }
 
 fn count_cell(t: &PinTable, shown_row: usize, c: &Colors) -> El {
-    row().w(COUNT_W).shrink().h(ROW_H - 2.0).px(space::ROW_PAD).items_center().child(text(t.layout[shown_row].len().to_string()).font(ty::FIGURE).color(c.ink_muted))
+    row().w(COUNT_W).shrink().h(ROW_H - 2.0).px(space::ROW_PAD).items_center().child(text(t.layout[shown_row].len().to_string()).font(ty::FIGURE).color(c.ink))
 }
 
 fn grid_row(s: &State, shown_row: usize) -> El {
@@ -305,15 +305,23 @@ fn footer(t: &PinTable, c: &Colors) -> El {
         None if t.changed() => ("OK writes the changes as one step.".to_owned(), c.ink_muted),
         None => (String::new(), c.ink_muted),
     };
-    row().h(FOOTER_H)
+    let delete_label = match t.marked.len() {
+        0 | 1 => "Delete pin".to_owned(),
+        count => format!("Delete {count} pins"),
+    };
+    let delete = Button::new(delete_label).variant(ButtonVariant::Danger).disabled(t.layout.is_empty()).on_press(|s: &mut State| s.pin_table_delete()).build(k).key("pins-delete");
+    let delete = if t.layout.is_empty() { delete.help("Select a pin first") } else { delete };
+    row().min_h(FOOTER_H)
+        .flex_wrap()
         .px(16.0)
         .gap(8.0)
         .items_center()
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
         .child(Button::new("Add pin").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.pin_table_add()).build(k).key("pins-add"))
-        .child(Button::new("Delete pin").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.pin_table_delete()).build(k).key("pins-delete"))
         .child(text(message).font(ty::LABEL).color(ink).truncate().min_w(0.0).shrink())
         .child(spacer())
+        .child(el().w(0.5).h(20.0).fill(c.edge))
+        .child(delete)
         .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_pin_table()).build(k).key("pins-cancel"))
         .child(Button::new("OK").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.pin_table_ok()).build(k).key("pins-ok"))
 }

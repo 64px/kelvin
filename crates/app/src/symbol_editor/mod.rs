@@ -664,10 +664,10 @@ impl State {
                 self.refresh(crate::shell::BoardChange::None);
                 Ok(())
             }
-            Err(error) => {
-                let message = error.error.to_string();
-                Err(message.strip_prefix("argument `").and_then(|rest| rest.split_once("`: ")).map_or(message.clone(), |(_, reason)| reason.to_owned()))
-            }
+            Err(error) => Err(match error.error {
+                kelvin_engine::core::CommandError::Argument { reason, .. } => reason,
+                other => other.to_string(),
+            }),
         }
     }
 

@@ -81,7 +81,7 @@ fn calculate(form: &mut Form, engine: &Engine) {
             show(form, SOLUTIONS[1], &out["three_resistors"]);
             show(form, SOLUTIONS[2], &out["four_resistors"]);
         }
-        Err(error) => form.note(COMMENT, format!("Internal error: {error}")),
+        Err(error) => form.note(COMMENT, format!("This value could not be calculated: {error}. Check the inputs and try again.")),
     }
 }
 
