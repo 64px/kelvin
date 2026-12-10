@@ -1,7 +1,6 @@
 use kelvin_engine::core::Call;
 
 use crate::shell::State;
-use crate::shell::keymap::Action;
 
 use super::form::Outcome;
 
