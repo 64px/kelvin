@@ -9,7 +9,7 @@ use crate::session::{Remote, Session, agent_open, agent_tools, forward};
 
 type Inner<S> = fn(&mut S, &str, Value) -> Result<ToolOutput, String>;
 
-const OPEN: &str = "Opens a .kicad_pro, .kicad_sch or .kicad_pcb and returns its digest: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. Needed only for this digest: `do` opens a design itself when given path. `focus` adds one part, pad, net or symbol; `check` adds the violations (DRC, or ERC with `erc`). Lengths are mm.";
+const OPEN: &str = "Opens a .kicad_pro, .kicad_sch or .kicad_pcb and returns its digest: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. Needed only for this digest: `do` opens a design itself when given path. Reopening keeps undo. `focus` adds one part, pad, net or symbol; `check` adds the violations (DRC, or ERC with `erc`). Lengths are mm.";
 
 const DO_HEAD: &str = "Changes the design in one call; give one of code, plan, plugin or undo";
 const DO_PATH: &str = ", and path on the first call instead of a separate open";
@@ -98,23 +98,22 @@ fn same_project(one: &Path, other: &Path) -> bool {
 
 const UNSAVED: &str = "the open design has unsaved changes. Save them (do {save: true}), take them back (do {undo: \"undo\"}), or open with discard: true to lose them";
 
-fn has_unsaved(session: &Session) -> bool {
-    session.engine.as_ref().is_some_and(|engine| !engine.modified().is_empty() || engine.project_modified() || engine.drc_rules_modified())
-}
-
 fn is_open(session: &Session, asked: &str) -> bool {
     session.opened.as_deref().is_some_and(|opened| same_project(opened, &kelvin_ax::ax::design_file(Path::new(asked)).unwrap_or_else(|| asked.into())))
 }
 
 fn open_local(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
     session.syntax = Syntax::Do;
-    let unsaved = has_unsaved(session);
-    let digest = if unsaved && args["discard"] != true {
-        if !args["path"].as_str().is_some_and(|asked| is_open(session, asked)) {
-            return Err(UNSAVED.to_owned());
-        }
+    let discard = args["discard"] == true;
+    let same = !discard && args["path"].as_str().is_some_and(|asked| is_open(session, asked));
+    let unsaved = session.has_unsaved();
+    if unsaved && !discard && !same {
+        return Err(UNSAVED.to_owned());
+    }
+    let digest = if same && (unsaved || session.engine.as_ref().is_some_and(|engine| engine.disk_changes().is_empty())) {
+        let note = if unsaved { "note: this is the open design with its unsaved changes; discard: true reads the files again" } else { "note: this design is already open; undo history is kept; discard: true reads the files again" };
         let mut digest = local_call(session, "summary", json!({}))?;
-        digest.text = format!("note: this is the open design with its unsaved changes; discard: true reads the files again\n{}", digest.text);
+        digest.text = format!("{note}\n{}", digest.text);
         digest
     } else {
         agent_open(session, "open", json!({ "path": args["path"] }))?
@@ -160,7 +159,7 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
     if let Some(path) = args.as_object_mut().and_then(|given| given.remove("path")).filter(|path| !path.is_null()) {
         let path = path.as_str().ok_or("do: path is the text of a file or folder path")?;
         if !is_open(session, path) {
-            if has_unsaved(session) {
+            if session.has_unsaved() {
                 return Err(UNSAVED.to_owned());
             }
             agent_open(session, "open", json!({ "path": path }))?;
@@ -171,4 +170,31 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
 
 fn do_remote(remote: &mut Remote, _: &str, args: Value) -> Result<ToolOutput, String> {
     do_tool::run(remote, |remote, tool, args| forward_do(remote, tool, args).map(answer_of), args).map(output_of)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use crate::session::Session;
+
+    #[test]
+    fn open_of_the_open_design_keeps_the_undo_history() {
+        let dir = crate::replay::scratch("cli-reopen");
+        let board = dir.join("t.kicad_pcb");
+        std::fs::write(&board, "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)))").unwrap();
+        std::fs::write(dir.join("t.kicad_pro"), "{}").unwrap();
+        let mut session = Session::new(None);
+        let tools = super::tools();
+        let mut call = |name: &str, args: Value| (tools.iter().find(|tool| tool.name == name).unwrap().call)(&mut session, name, args).map(|out| out.text);
+        call("open", json!({ "path": board })).unwrap();
+        call("do", json!({ "plan": [{ "command": "board.set_page_settings", "args": { "title": "agent" } }], "save": true, "verify": "none" })).unwrap();
+        let again = call("open", json!({ "path": board })).unwrap();
+        assert!(again.starts_with("note: this design is already open"), "{again}");
+        call("do", json!({ "undo": "undo", "save": true, "verify": "none" })).unwrap();
+        assert!(!std::fs::read_to_string(&board).unwrap().contains("agent"), "the undo reached back past the second open");
+        let fresh = call("open", json!({ "path": board, "discard": true })).unwrap();
+        assert!(!fresh.starts_with("note:"), "{fresh}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

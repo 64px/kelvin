@@ -107,6 +107,33 @@ fn library_operations_write_only_on_save() {
     assert!(!library.join("C.kicad_mod").exists());
 }
 
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn a_footprint_renamed_to_its_own_name_in_another_case_survives_the_save() {
+    for overwrite in [true, false] {
+        let dir = crate::test_ref::scratch(&format!("fp-case-{overwrite}"));
+        let library = dir.join("test.pretty");
+        std::fs::create_dir_all(&library).unwrap();
+        std::fs::write(dir.join("p.kicad_pro"), "{}").unwrap();
+        std::fs::write(
+            dir.join("fp-lib-table"),
+            "(fp_lib_table (version 7) (lib (name \"Test\") (type \"KiCad\") (uri \"${KIPRJMOD}/test.pretty\") (options \"\") (descr \"\")))",
+        )
+        .unwrap();
+        let text = R.replace("\"R\"", "\"R_0402\"");
+        std::fs::write(library.join("R_0402.kicad_mod"), &text).unwrap();
+        let mut engine = Engine::open(&dir.join("p.kicad_pro")).unwrap();
+        apply(&mut engine, "footprint.rename", json!({ "footprint": "Test:R_0402", "name": "r_0402", "overwrite": overwrite }));
+        engine.save().unwrap();
+        let mut names: Vec<String> =
+            std::fs::read_dir(&library).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        assert_eq!(names, ["r_0402.kicad_mod"], "overwrite={overwrite}");
+        assert_eq!(read(&library.join("r_0402.kicad_mod")).value(), "r_0402", "overwrite={overwrite}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 #[test]
 fn a_point_of_a_shape_in_an_open_library_footprint_moves_and_undoes() {
     const LINE: &str = "dddddddd-0000-4000-8000-0000000000a1";

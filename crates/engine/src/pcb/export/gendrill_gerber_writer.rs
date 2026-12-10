@@ -1,6 +1,5 @@
 // Port of KiCad 10.0.8 pcbnew/exporters/gendrill_gerber_writer.cpp and gendrill_gerber_writer.h.
 
-use std::fs;
 use std::path::Path;
 
 use crate::geom::V2;
@@ -236,7 +235,7 @@ impl<'a> GerberWriter<'a> {
             let stem = name.strip_suffix(".gbr").unwrap_or(&name).to_string();
             format!("{stem}-drl.gbr")
         });
-        if fs::write(full_file_name, text).is_err() {
+        if crate::atomic_file::write(full_file_name, text.as_bytes()).is_err() {
             reporter.report(format!("Error creating drill report file '{}'", native(&full_file_name)), Severity::Error);
             return false;
         }
