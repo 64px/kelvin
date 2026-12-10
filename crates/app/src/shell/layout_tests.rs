@@ -328,6 +328,8 @@ fn the_right_dock_runs_to_the_bottom_of_the_window() {
     let dock = rect_of(&rt, "inspector-dock");
     assert!((dock[3] - 668.0).abs() <= 0.6, "at 1280x720 with no toast the right dock is 668 high (720-52): {dock:?}");
     assert!((dock[1] - 52.0).abs() <= 0.6, "it starts below the bar: {dock:?}");
+    let status = rect_of(&rt, "rail");
+    assert!(!overlap(status, dock) && !overlap(status, rect_of(&rt, "sidebar")), "the rail covers the foot of neither dock: {status:?}");
 }
 
 #[test]
