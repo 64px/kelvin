@@ -27,4 +27,5 @@ OSH Park, https://docs.oshpark.com/services/two-layer/ and https://docs.oshpark.
 ## State
 
 - Anchors found by name; line numbers moved (details in done/S4d.md).
-- Proof tests written first; before-runs on seats next.
+- Proof tests first, then steps 1 to 4. Before-runs failed as expected on seat-router and seat-app2; after-runs pass on seat-eng and seat-app1 (quoted in done/S4d.md).
+- Done: record written, commits c0a785517 to 03c105a0c on t3/S4d, not pushed.
