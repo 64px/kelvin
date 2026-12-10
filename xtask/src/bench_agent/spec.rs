@@ -3,9 +3,10 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::arms::ArmSpec;
 use super::prng::Rng;
 use super::{change, design, review, route};
-use crate::bench_ax::{Arm, CLOSING};
+use crate::bench_ax::CLOSING;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -146,12 +147,12 @@ fn sealed(family: Family, rng: &mut Rng, pool: &Path) -> Result<Draft, String> {
     Ok(Draft { name: spec.name, prompt: spec.prompt, expect: spec.expect, seeding })
 }
 
-pub fn full_prompt(job: &Job, arm: Arm) -> String {
+pub fn full_prompt(job: &Job, spec: &ArmSpec) -> String {
     if job.variant != Variant::Frozen {
-        return format!("{}\n\n{}\n\n{CLOSING}", job.prompt.trim(), arm.tools_note());
+        return format!("{}\n\n{}\n\n{CLOSING}", job.prompt.trim(), spec.note);
     }
-    match (arm, job.prompt.split_once("shell command). ")) {
-        (Arm::Kicad, Some((_, task))) => format!("{}\n\n{task}", arm.tools_note()),
+    match (spec.name, job.prompt.split_once("shell command). ")) {
+        ("kicad-bare", Some((_, task))) => format!("{}\n\n{task}", spec.note),
         _ => job.prompt.clone(),
     }
 }
