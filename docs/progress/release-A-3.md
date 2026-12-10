@@ -15,9 +15,9 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | A7a | Ember | 4 | A1a, A2a, A3a, A7c (all in int/A-3) | done, batch 1 (done/A7a.md) | `t3/a7a` merged |
 | A6f | Ember | 5 | A3c (in v02) | done, batch 1 (done/A6f.md) | `t3/a6f` merged |
 | A7d | Ember | 5 | A7a, A7b, A7c, U1a (U-1), W4A (W) | todo | |
-| A6b | Ember | 9 | A3c, A4a, A4b, A6a, A8c | lane running (base v02 4fe61fb5f) | `t3/a6b`, thread `thread:delegated-task:command%3Amcp%3A7461425a-c5fa-44fc-8176-43996769d665%3Adelegate-task%3Aa3-lane-a6b-1` |
-| A6c | Ember | 9 | A3d, A3e, A8c | lane running (base v02 4fe61fb5f) | `t3/a6c`, thread `thread:delegated-task:command%3Amcp%3A7461425a-c5fa-44fc-8176-43996769d665%3Adelegate-task%3Aa3-lane-a6c-1` |
-| A6d | Ember | 9 | A3c, A8c | lane running (base v02 4fe61fb5f) | `t3/a6d`, thread `thread:delegated-task:command%3Amcp%3A7461425a-c5fa-44fc-8176-43996769d665%3Adelegate-task%3Aa3-lane-a6d-1` |
+| A6b | Ember | 9 | A3c, A4a, A4b, A6a, A8c | accepted, batch 3 (done/A6b.md) | `t3/a6b` merged |
+| A6c | Ember | 9 | A3d, A3e, A8c | lane running (base v02 4fe61fb5f) | `t3/a6c` |
+| A6d | Ember | 9 | A3c, A8c | accepted, batch 3 (done/A6d.md) | `t3/a6d` merged |
 
 `crates/ax/src/do_tool.rs` and `crates/cli/src/surface.rs` are shared with A-2: check `docs/progress/release-A-2.md` before a lane of this group touches either.
 
@@ -58,6 +58,12 @@ Other paths to ngspice:
 - Python plugins started by an agent: need `all` (`plugins/src/invoke.rs`).
 - IPC API (`crates/api`): no simulator code, cannot reach ngspice.
 - App: the simulator window is a person's; an attached agent goes through the same gate rows.
+
+## Simulation for agents (A6b)
+
+- `kelvin.sim.run` and the engine `sim.*` operations share one ngspice instance: a second run waits for the first. Stop latency is about 0.6 s (measured on `seat-eng`).
+- A cancelled run replies `ok: false`, `cancelled: true` with the last partial points. Unknown signals name the three nearest by edit distance. On a run error the reply names the symbols without a simulation model (no test: no named proof).
+- Fixtures: `crates/plugins/tests/fixtures/sim-divider` (V(/out) = 3 V by hand) and `sim-lowpass`.
 
 ## Later version
 
