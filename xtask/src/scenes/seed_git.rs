@@ -55,11 +55,14 @@ fn blocks(text: &str, head: &str) -> Vec<(usize, usize)> {
     let mut from = 0usize;
     while let Some(at) = text[from..].find(head) {
         let start = from + at;
+        let after = text[start + head.len()..].chars().next();
+        let boundary = after.is_none_or(|next| next.is_whitespace() || next == '"' || next == '(');
         match block_end(text, start) {
-            Some(end) => {
+            Some(end) if boundary => {
                 found.push((start, end));
                 from = end;
             }
+            Some(end) => from = end,
             None => break,
         }
     }
@@ -98,7 +101,7 @@ fn shift_at(text: &mut String, within: (usize, usize), dx: f64, dy: f64) -> Resu
 }
 
 fn move_footprint(text: &mut String, nth: usize, dx: f64) -> Result<(), String> {
-    let found = blocks(text, "(footprint ");
+    let found = blocks(text, "(footprint");
     let (start, end) = found
         .get(nth)
         .copied()
@@ -107,16 +110,16 @@ fn move_footprint(text: &mut String, nth: usize, dx: f64) -> Result<(), String> 
 }
 
 fn move_reference_text(text: &mut String, dx: f64) -> Result<(), String> {
-    let found = blocks(text, "(fp_text reference");
+    let found = blocks(text, "(fp_text");
     let (start, end) = found
         .first()
         .copied()
-        .ok_or("no reference text on the board")?;
+        .ok_or("no footprint text on the board")?;
     shift_at(text, (start, end), dx, 0.0)
 }
 
 fn delete_segment(text: &mut String, prefer_inner: bool) -> Result<(), String> {
-    let found = blocks(text, "(segment ");
+    let found = blocks(text, "(segment");
     if found.is_empty() {
         return Err("the board holds no track segment".to_string());
     }
@@ -142,7 +145,7 @@ fn delete_segment(text: &mut String, prefer_inner: bool) -> Result<(), String> {
 }
 
 fn add_via(text: &mut String, dx: f64, dy: f64) -> Result<(), String> {
-    let found = blocks(text, "(via ");
+    let found = blocks(text, "(via");
     let (start, end) = found.first().copied().ok_or("the board holds no via")?;
     let mut copy = text[start..end].to_string();
     if let Some(uuid) = copy.find("(uuid ") {
