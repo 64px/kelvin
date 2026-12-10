@@ -18,4 +18,4 @@ Deviations from the package: today's pack renders the counted boards sonde,pic o
 Deviations from the package: fixed 1600x1000 over the 300 dpi text (one crop per board, so scale is equal across variants); per-layer images carry no Edge.Cuts, the main image does.
 Deviations from the package: xtask gains a kelvin-render dependency; the ax render tool caps size at 1000 and cannot set layers, crop or zone opacity.
 Unsure about: the Freerouting rejected-flag retry ladder is untested against a real jar (detection is by stderr wording); Kelvin wall time includes prepare but not the bench child's own merge/fill separately; the densest-cell zoom heuristic may not match what judges call dense.
-Lead's verdict: pending
+Lead's verdict: accepted in batch 2; fixed by the lead: a failed copy of the project file is an error (the board was routed without its rules), nets passed to the scorer by name. xtask now depends on kelvin-render, which AGENTS.md's layout table does not list. Step 7 with the jar is running.
