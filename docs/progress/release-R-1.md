@@ -40,6 +40,8 @@ route-bench `--router auto --kicad-drc` (perf), before (v02 router) to after: ex
 - `video` with all tracks stripped, R0b fix (seat-eng, perf): merge ok, 1209 of 1345 routed, nothing in `not_applied`; 1,899 s, of which routing 1,108 s and three re-routes about 700 s.
 - Remove the `~/Honey/kelvin-wt/r1-r0b` worktree after batch 2 is merged.
 
+- Router preparation on stripped jetson, dev profile: Plan::read 0.25 s, read_spec 23.1 s, build_world 0.29 s. The stop point and count go into Spec::read (R0e lane told).
+
 ## Resume here
 
 On R0e's completion: review its diff and record, batch it, then start R0c (brief must add `Routed.entries`, `Routed.shoved`, `not_applied`, `warnings`).
