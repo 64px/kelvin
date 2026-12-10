@@ -786,13 +786,14 @@ fn carry_overlay(s: &State, m: &Move) -> Vec<El> {
 }
 
 pub fn overlay(s: &State, m: &Move) -> Vec<El> {
-    let mut out = carry_overlay(s, m);
+    let carried = m.placing.is_some();
+    let mut out = if carried { carry_overlay(s, m) } else { Vec::new() };
     out.extend(super::courtyard::overlay(s, &m.shades));
     out.extend(super::inline_drag::overlay(s, &m.dynamic_ratsnest));
     out.extend(m.pattern_preview.iter().map(|moved| super::meander::moved_overlay(s, moved)));
     out.extend(super::net_collision::overlay(s, &m.net_collision));
     out.extend(grid::guides(s, &m.snapper));
-    out.extend(smart_guides::overlay(s, &m.guides.shown, m.guides.smart.as_ref().map(|smart| smart.placed(m.guides.shown.by))));
+    out.extend(smart_guides::overlay(s, &m.guides.shown, m.guides.smart.as_ref().filter(|_| carried).map(|smart| smart.placed(m.guides.shown.by))));
     if let Some((_, Some(anchor))) = m.cursor {
         out.push(grid::marker(s, anchor));
     }
