@@ -201,7 +201,10 @@ fn java_once(jar: &Path, dsn: &Path, ses: &Path, extra: &[String], timeout: Dura
     let _ = fs::remove_file(stderr_file);
     let stderr = fs::File::create(stderr_file).map_err(|e| format!("create {}: {e}", stderr_file.display()))?;
     let mut command = Command::new(java_path());
-    command.arg("-Xmx8g").arg("-Djava.awt.headless=true").arg("-jar").arg(jar).arg("-de").arg(dsn).arg("-do").arg(ses).args(extra);
+    command.arg("-Xmx8g").arg("-Djava.awt.headless=true");
+    command.args(["-Dhttp.proxyHost=127.0.0.1", "-Dhttp.proxyPort=9", "-Dhttps.proxyHost=127.0.0.1", "-Dhttps.proxyPort=9"]);
+    command.arg("-jar").arg(jar).arg("-de").arg(dsn).arg("-do").arg(ses).args(extra);
+    command.arg(format!("--user_data_path={}", stderr_file.with_file_name("freerouting-data").display())).args(["--usage_and_diagnostic_data.disable_analytics=true", "--logging.file.enabled=false"]);
     command.arg("--gui.enabled=false").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::from(stderr));
     let started = Instant::now();
     let mut child = command.spawn().map_err(|e| format!("start java: {e}"))?;
