@@ -92,6 +92,13 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 06:2x | U-1 3 | fff95b3f3 (merge 71c62a6e2) | U0b, U0c, U0d, U0e. Conflicts: checks.rs scene (both arms kept), file-size.txt (palette.rs off the list). Open: studio 3D speckles on the PC's Intel GPU (3d alias lines and determinism probe flaky); kicad-cli-check 3 places in xtask/src/scenes/env.rs (U0c), to U-1 |
 | 2026-12-10 06:2x | S-1 3 | a179da6b4 (merge 49e2c9d75) | S1c, S2a, S1e, S2b; S-1's packages all merged. Conflicts: support.rs (U-1's welcome::scene, S-1's helper_launch), file-size.txt (scene_table.rs 2219). theme-check fails on S1e's one kelvin.json writer (kelvin_json.rs 5 file and 1 wait places, others) and U-1's staging moves: to S-1 (batch 4) and U-1; four stale budget lines removed by the orchestrator (874e8dec0). S1b oracles on 6 boards: drc 6 equal, erc 34 equal and 19 equal apart from KiCad's pointer order, netlist 7/7 in 9 formats |
 | 2026-12-10 06:4x | A-2 5 | 95e7a6202 (merge 779c5b04f) | A8d, A8b (step 3 dropped); kicad-cli-check fix in ax/measure.rs (KiCad's printed values 0.1335 and 0.1021 mm); ten-tool list back under 6900 B (plugin tool's one-value scope property removed; the cli test failed on v02 before and passes after, seen by the orchestrator); agent-text pin 1b6940d7 (tools/list 4464 B). Deviation approved: place_footprint refuses a numbered reference the board already has |
+| 2026-12-10 06:5x | R-2 3 | 586b829a8 | R1-S1a: same input writes the same file (sonde, ecc83, pic twice with 1 and 4 threads identical); pair breaches end; tuned pair copper passes the gate or is taken back; roundtrip on routed outputs 40 identical. Package difference accepted by the orchestrator without Neon: no id-renaming pass, new ids from their copper through unused_id (checks board, written, pending and generator ids, so no collision) |
+
+## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
+
+| Run | Router | Result (completion % / median s / vias router:designer) |
+| --- | --- | --- |
+| Baseline, done 2026-12-10 06:5x (seat-router, PC shared, seconds indicative; records docs/release/router-bench-baseline.jsonl on int/R-2) | bc401fa48 | small: ecc83 100/0.3/0:0, sonde 95.8/5.2/1:3, pic 93.0/26.6/0:6. medium: mixer 90.8/57.8/0:29 (3 DRC errors added), interf 77.4/356/0:84, stickhub 78.9/178/27:87, cm5 74.5/563/58:444. large: onair 69.9/586/13:410, tinytapeout 59.1/901 (timeout)/8:405, kit_dev 72.6/92/26:253, royalblue 51.4/532/12:183, video failed at merge (fixed in R0b). xl: thor, vme no result in 3600 s. Partial: vme.byte0 11.1/59, vme.ddr4_24 0/90, thor.bga32 15.6/908 (timeout). Cancel: onair 13.0-23.6 s, cm5 3.4-5.4 s. Nudge: pic, stickhub change 100 % of unrelated copper. 0 overclaim, 0 existing copper changed, 0 new DRC errors except mixer; repeated runs not byte-identical (fixed by R1-S1a) |
 
 ## Daily gate passes
 
@@ -258,7 +265,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | R1-S2b | R-2 | Sonnet | M | 2 | merged | R-2 1 | done/R1-S2b.md |
 | R1-S2c | R-2 | Ember | M | 2 | merged | R-2 1 | done/R1-S2c.md |
 | R1-S2d | R-2 | Ember | M | 3 | merged | R-2 2 | done/R1-S2d.md |
-| R1-S1a | R-2 | Sonnet | M | 4 | todo | | |
+| R1-S1a | R-2 | Sonnet | M | 4 | merged | R-2 3 | done/R1-S1a.md |
 | R1-gate | R-2 | Ember | S | 4 | merged | R-2 2 | done/R1-gate.md |
 | R1-S1b | R-2 | Sonnet | M | 5 | todo | | |
 | R1-S1c | R-2 | Sonnet | L | 6 | todo | | |
