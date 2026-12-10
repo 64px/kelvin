@@ -417,7 +417,7 @@ impl State {
         } else {
             let target = master.framing(lo, hi, insets);
             if fly {
-                master.fly_to(target, motion::SLOW);
+                master.fly_to(target, motion::SLOW.into());
             } else {
                 master.jump_to(target);
             }
@@ -558,7 +558,7 @@ impl State {
         let master = &mut self.canvases[CHANGES];
         if master.viewport()[0] > 0.0 {
             let center = master.centring(at, at, insets, master.points_per_nm);
-            master.fly_to((center, master.points_per_nm), motion::SLOW);
+            master.fly_to((center, master.points_per_nm), motion::SLOW.into());
         }
     }
 

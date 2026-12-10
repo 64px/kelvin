@@ -42,6 +42,7 @@ pub fn run(args: &[&str]) -> ExitCode {
     path_text_faults(&root, &mut problems);
     glyph_faults(&root, &mut problems);
     zero_faults(&root, motion_faults, "use a token of crate::theme::motion", &mut problems);
+    motion_literal_faults(&root, &mut problems);
     hover_faults(&root, &mut problems);
     text_input_faults(&root, &mut problems);
     tab_faults(&root, &mut problems);
@@ -327,6 +328,40 @@ fn glyph_faults(root: &Path, problems: &mut Vec<String>) {
 
 fn motion_faults(line: &str) -> Vec<&'static str> {
     ["Spring::new(", "Spring::smooth(", "Spring::snappy(", "Curve::tween(", "Easing::"].iter().filter(|call| line.contains(**call)).map(|_| "motion literal").collect()
+}
+
+const MOTION_LITERAL_BUDGET: usize = 0;
+
+fn motion_literal_faults(root: &Path, problems: &mut Vec<String>) {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).expect("the source folder reads") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                walk(&path, out);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                out.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(root, &mut files);
+    let motion = root.join("theme/motion.rs");
+    let mut hits: Vec<String> = Vec::new();
+    let mut total = 0usize;
+    for file in files {
+        if file == motion {
+            continue;
+        }
+        let text = std::fs::read_to_string(&file).expect("a source file reads");
+        let n = text.matches("Spring::new(").count() + text.matches("Curve::tween(").count();
+        if n > 0 {
+            total += n;
+            hits.push(format!("{}: {n}", file.strip_prefix(root).unwrap_or(&file).display()));
+        }
+    }
+    if total > MOTION_LITERAL_BUDGET {
+        problems.push(format!("{total} motion literals, {MOTION_LITERAL_BUDGET} allowed; use a token of crate::theme::motion:\n{}", hits.join("\n")));
+    }
 }
 
 fn chain_around(text: &str, at: usize) -> &str {

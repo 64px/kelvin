@@ -799,6 +799,15 @@ impl State {
                 self.go_to(at - reach, at + reach, !self.ui.by_key);
             }
         }
+        let at = if matches!(v.place, Place::Board { .. }) { crate::shell::tools::board::mirror(self, v.at) } else { v.at };
+        let canvas = &self.canvases[self.ui.view.canvas()];
+        let (centre, scale) = canvas.destination().unwrap_or((canvas.center, canvas.points_per_nm));
+        let vp = canvas.viewport();
+        if vp[0] > 0.0 && vp[1] > 0.0 {
+            let mirror = if canvas.scene.mirror { -1.0 } else { 1.0 };
+            let xy = [vp[0] / 2.0 + mirror * (f64::from(at.x) - centre[0]) * scale, vp[1] / 2.0 + (f64::from(at.y) - centre[1]) * scale];
+            self.ui.ring = Some(([xy[0] as f32, xy[1] as f32], self.ui.now));
+        }
     }
 }
 

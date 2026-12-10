@@ -503,6 +503,7 @@ pub struct Ui {
     Window pub next_toast: u64,
     Window pub now: f64,
     Window pub status_flash: Option<(status_flash::Field, f64)>,
+    Window pub ring: Option<([f32; 2], f64)>,
     Tab pub marquee: Option<[f32; 4]>,
     Window pub by_key: bool,
     Window pub control_states: bool,
@@ -828,6 +829,7 @@ impl State {
                 next_toast: 1,
                 now: 0.0,
                 status_flash: None,
+                ring: None,
                 marquee: None,
                 by_key: false,
                 control_states: false,
@@ -3132,6 +3134,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         return drawing_sheet_editor::view(s, cx);
     }
     s.reduced_motion.set(cx.is_reduced_motion());
+    crate::theme::motion::set_reduced(cx.is_reduced_motion());
     let system_dark = cx.system_dark();
     if s.system_dark.replace(Some(system_dark)) != Some(system_dark)
         && s.follow_system
