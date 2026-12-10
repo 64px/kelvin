@@ -79,9 +79,11 @@ struct Request {
     verify: Verify,
     save: bool,
     accept: Vec<String>,
+    create: bool,
+    created: Vec<String>,
 }
 
-const TAKES: [&str; 8] = ["code", "plan", "plugin", "undo", "preview", "verify", "save", "accept"];
+const TAKES: [&str; 9] = ["code", "plan", "plugin", "undo", "preview", "verify", "save", "accept", "create"];
 
 fn flag(given: &Map<String, Value>, name: &str) -> Result<bool, String> {
     match given.get(name) {
@@ -93,9 +95,16 @@ fn flag(given: &Map<String, Value>, name: &str) -> Result<bool, String> {
 
 fn parse(args: &Value) -> Result<Request, String> {
     let Some(given) = args.as_object() else { return Err("do takes an object: {code}, {plan}, {plugin} or {undo}".to_owned()) };
-    let unknown: Vec<&str> = given.keys().map(String::as_str).filter(|key| !TAKES.contains(key)).collect();
+    let created: Vec<String> = match given.get("created") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(value) => value
+            .as_array()
+            .and_then(|files| files.iter().map(Value::as_str).map(str::to_owned).collect::<Option<Vec<_>>>())
+            .ok_or_else(|| format!("do: created is internal and takes a list of file names, not {value}"))?,
+    };
+    let unknown: Vec<&str> = given.keys().map(String::as_str).filter(|key| !TAKES.contains(key) && *key != "created").collect();
     if unknown.contains(&"path") {
-        return Err(format!("do has no argument path: this server is attached to the app, which holds the design; {} are all it takes", TAKES.join(", ")));
+        return Err(format!("do has no argument path: this server is attached to the app, which holds the design; {} are all it takes", TAKES[..8].join(", ")));
     }
     if !unknown.is_empty() {
         return Err(format!("do has no argument {}; it takes {}", unknown.join(", "), TAKES.join(", ")));
@@ -140,7 +149,7 @@ fn parse(args: &Value) -> Result<Request, String> {
             .and_then(|words| words.iter().map(|word| word.as_str().filter(|word| Held::ACCEPTED.iter().any(|held| held.accept_word() == Some(*word))).map(str::to_owned)).collect::<Option<Vec<_>>>())
             .ok_or_else(|| format!("do: accept is a list of rules, capped and no_check, not {value}"))?,
     };
-    Ok(Request { action, preview, verify, save, accept })
+    Ok(Request { action, preview, verify, save, accept, create: flag(given, "create")?, created })
 }
 
 struct Facts {
@@ -378,7 +387,7 @@ fn stamp_of(report: &Value) -> Stamp {
 }
 
 pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, String> {
-    let Request { action, preview, verify, save, accept } = parse(&args)?;
+    let Request { action, preview, verify, save, accept, create, created } = parse(&args)?;
     let output = match &action {
         None => None,
         Some(Action::Code(code)) => Some(inner(state, "execute", with_json(json!({ "code": code, "preview": preview })))?),
@@ -509,6 +518,9 @@ pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, Str
         }
         if let Some(files) = unwritten {
             object.insert("unsaved".into(), json!(files.join(", ")));
+        }
+        if create && !created.is_empty() {
+            object.insert("created".into(), json!(created));
         }
     }
     Ok(Answer { text: toon::to_string(&reply), png_base64 })

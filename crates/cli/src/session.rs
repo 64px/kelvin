@@ -97,6 +97,14 @@ pub(crate) fn agent_open(session: &mut Session, _: &str, args: Value) -> Result<
     Ok(output_of(reply))
 }
 
+pub(crate) fn agent_create(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
+    let chosen = args["path"].as_str().map(PathBuf::from);
+    let (engine, reply) = ax::create_project(args, session.syntax)?;
+    let path = chosen.map(|path| ax::design_file(&path).unwrap_or(path));
+    session.adopt(engine, path);
+    Ok(output_of(reply))
+}
+
 fn output_of(reply: ax::Reply) -> ToolOutput {
     ToolOutput { text: reply.text, png_base64: reply.images.iter().map(|png| ax::base64(png)).collect() }
 }
