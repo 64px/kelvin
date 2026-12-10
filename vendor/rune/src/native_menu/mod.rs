@@ -27,7 +27,7 @@ pub(crate) use standard_macos::{adopt as adopt_standard_view, install as install
 pub(crate) use key_equivalent::set_key_equivalent;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Location { App, Named(String), Dock }
+enum Location { App, Path(Vec<String>), Dock }
 
 #[derive(Clone)]
 struct Description {
@@ -44,15 +44,30 @@ struct Description {
 
 /// A custom native item. Defaults to the app menu (after its About item, in the order given),
 /// enabled and unchecked, with its title as id.
-pub struct MenuItem<S> { description: Description, action: fn(&mut S, &mut Tx) }
+pub struct MenuItem<S> { description: Description, action: Arc<dyn Fn(&mut S, &mut Tx) + Send + Sync> }
 impl<S> Clone for MenuItem<S> {
-    fn clone(&self) -> Self { Self { description: self.description.clone(), action: self.action } }
+    fn clone(&self) -> Self { Self { description: self.description.clone(), action: self.action.clone() } }
 }
 impl<S> MenuItem<S> {
     pub fn new(title: impl Into<String>, action: fn(&mut S, &mut Tx)) -> Self {
         let title = title.into();
         Self { description: Description { id: title.clone(), title, location: Location::App, after: None,
-            equivalent: None, keys_first: false, enabled: true, checked: false, separator: false }, action }
+            equivalent: None, keys_first: false, enabled: true, checked: false, separator: false }, action: Arc::new(action) }
+    }
+    /// The item's title, as given.
+    pub fn title(&self) -> &str { &self.description.title }
+    /// Whether the item is enabled.
+    pub fn is_enabled(&self) -> bool { self.description.enabled }
+    /// Whether the item is checked.
+    pub fn is_checked(&self) -> bool { self.description.checked }
+    /// The item's key equivalent, if it has one.
+    pub fn equivalent(&self) -> Option<&Shortcut> { self.description.equivalent.as_ref() }
+    /// Whether the item is a separator line.
+    pub fn is_separator(&self) -> bool { self.description.separator }
+    /// The menu path the item sits in: the top-level menu and each submenu above it, as given.
+    /// Empty for an app-menu or Dock item.
+    pub fn menu_path(&self) -> &[String] {
+        match &self.description.location { Location::Path(path) => path, _ => &[] }
     }
     /// A separator line, placed with `menu` or `dock` like an item. It has no id or title,
     /// can't be fired, and needs no unique id.
@@ -62,10 +77,20 @@ impl<S> MenuItem<S> {
         item
     }
     pub fn id(mut self, id: impl Into<String>) -> Self { self.description.id = id.into(); self }
+    /// Replace the item's action with one that captures state, where a plain `fn` cannot know
+    /// which item of a generated set fired.
+    pub fn with_action(mut self, action: impl Fn(&mut S, &mut Tx) + Send + Sync + 'static) -> Self { self.action = Arc::new(action); self }
     /// Place this item in a named top-level menu. Existing native menus are reused. A menu
     /// Rune makes is titled with the app's `Label::Menu(name)`, so the name stays the same in
     /// every language (`rune::set_labels`).
-    pub fn menu(mut self, title: impl Into<String>) -> Self { self.description.location = Location::Named(title.into()); self }
+    pub fn menu(mut self, title: impl Into<String>) -> Self { self.description.location = Location::Path(vec![title.into()]); self }
+    /// Place this item in nested submenus: `["File", "Import"]` puts it in the Import submenu
+    /// of the File menu, making the submenu (and reusing top-level menus) as needed. The first
+    /// segment is the top-level menu, taken as `menu` takes it.
+    pub fn path(mut self, path: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.description.location = Location::Path(path.into_iter().map(Into::into).collect());
+        self
+    }
     pub fn dock(mut self) -> Self { self.description.location = Location::Dock; self }
     /// Place this item right after `anchor` in its menu: another of this app's items by id, or
     /// a native item by its AppKit action (`"paste:"`, `"selectAll:"`), as Electron's menu
@@ -139,7 +164,9 @@ fn validate<S>(items: &[MenuItem<S>]) -> Result<(), MenuError> {
     let mut ids = std::collections::HashSet::new();
     for item in items {
         let d = &item.description;
-        if matches!(&d.location, Location::Named(title) if title.trim().is_empty()) { return Err(MenuError::Invalid("empty menu title".into())); }
+        if let Location::Path(path) = &d.location {
+            if path.is_empty() || path.iter().any(|title| title.trim().is_empty()) { return Err(MenuError::Invalid("empty menu title".into())); }
+        }
         if d.separator { continue; }
         if d.id.trim().is_empty() || d.title.trim().is_empty() { return Err(MenuError::Invalid("empty id or title".into())); }
         if !ids.insert(&d.id) { return Err(MenuError::Invalid(format!("duplicate id {}", d.id))); }
@@ -224,7 +251,7 @@ fn enqueue<S: 'static>(shared: &Arc<Shared<S>>, selector: &str, expected: Option
         let Some(shared) = weak.upgrade() else { return };
         let state = shared.menus.0.lock().unwrap();
         if !state.presence.running() || state.revision.current() != revision { return; }
-        let action = lookup(&state, &id).ok().map(|i| state.items[i].action);
+        let action = lookup(&state, &id).ok().map(|i| state.items[i].action.clone());
         drop(state);
         if let Some(action) = action { action(s, tx); }
     });
