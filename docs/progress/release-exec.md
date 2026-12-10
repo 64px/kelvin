@@ -61,6 +61,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 02:0x | U-1 2 | c1e482fb7 | U0a |
 | 2026-12-10 02:1x | R-2 1 | e764dcc7c | R1-S2a, R1-S2b, R1-S2c, R1-S1d; baseline on bc401fa48 (medium, large, xl still running) |
 | 2026-12-10 02:2x | T-C 2 | 7eb945184 | T1b, T1c, T3a, T3b, T3c (verified after the early merge); gate leftovers fixed by the orchestrator in e9694396c |
+| 2026-12-10 02:5x | W 1 | 078932b5a | W1A. Orchestrator's review of the renders: a blue rectangle around the traffic lights in every render; the search hint reads Ctrl K in the macOS layout (mockup: Cmd K); the search field's width changes with the project name (cut to "Search or run a com..." on ecc83-pp). Sent to lead W |
 
 ## Daily gate passes
 
@@ -93,7 +94,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | S3d | S-2 | Ember | L | 2 | todo | | |
 | S4b | S-2 | Ember | L | 2 | todo | | |
 | S4d | S-2 | Ember | M | 2 | todo | | |
-| W1A | W | Sonnet | L | 1 | todo | | |
+| W1A | W | Sonnet | L | 1 | merged | W 1 | done/W1A.md (orchestrator judged 15 mac renders: scope met; three faults sent back, see batch row) |
 | W3C | W | Ember | M | 1 | todo | | |
 | W1B | W | Ember | L | 2 | todo | | |
 | W1D | W | Ember | M | 2 | todo | | |
