@@ -206,18 +206,25 @@ pub(crate) fn pair(records: &[Value], baseline: &str, candidate: &str) -> PairSt
         }
     }
     let mut excluded_keys: BTreeSet<JobKey> = BTreeSet::new();
+    let mut excluded_reasons: BTreeMap<JobKey, &'static str> = BTreeMap::new();
     for (key, record) in base_map.iter().chain(cand_map.iter()) {
         if setup_error(record) {
             excluded_keys.insert(key.clone());
+            excluded_reasons.entry(key.clone()).or_insert("setup error");
+        } else if !record["grade"].is_object() {
+            excluded_keys.insert(key.clone());
+            excluded_reasons.entry(key.clone()).or_insert("no grade");
         }
     }
     let excluded: Vec<String> = excluded_keys
         .iter()
-        .map(|(variant, family, seed, repeat)| {
+        .map(|key| {
+            let (variant, family, seed, repeat) = key;
+            let reason = excluded_reasons.get(key).copied().unwrap_or("setup error");
             if *repeat > 0 {
-                format!("{variant}/{family} seed {seed} repeat {repeat} (setup error)")
+                format!("{variant}/{family} seed {seed} repeat {repeat} ({reason})")
             } else {
-                format!("{variant}/{family} seed {seed} (setup error)")
+                format!("{variant}/{family} seed {seed} ({reason})")
             }
         })
         .collect();

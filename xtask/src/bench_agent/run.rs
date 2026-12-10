@@ -30,7 +30,7 @@ pub(crate) fn run_folder(root: &Path, arm: &str, family: Family, variant: Varian
 
 pub fn make(order: &Order, folder: &Path) -> Result<Job, String> {
     let made = generate(&Request { family: order.family, variant: order.variant, seed: order.seed, source: order.source })?;
-    for name in ["seed", "work"] {
+    for name in ["seed", "work", "client", "bin"] {
         let old = folder.join(name);
         if old.exists() {
             fs::remove_dir_all(&old).map_err(|e| format!("clear {}: {e}", old.display()))?;
@@ -92,7 +92,13 @@ pub fn run_one(order: &Order, root: &Path, kelvin: Option<&Path>, model: &str, b
     record["seed"] = json!(job.seed);
     record["repeat"] = json!(order.repeat);
     record["kelvin_commit"] = json!(commit());
-    record["grade"] = grade(&folder, &job, &stop)?;
+    match grade(&folder, &job, &stop) {
+        Ok(graded) => record["grade"] = graded,
+        Err(error) => {
+            record["grade"] = Value::Null;
+            record["grade_error"] = json!(error);
+        }
+    }
     write_json(&folder.join("run.json"), &record)?;
     if order.variant == Variant::Sealed {
         seal_transcript(root, order.arm.name, &folder)?;
@@ -114,7 +120,11 @@ pub fn run(order: &Order, root: &Path, kelvin: Option<&Path>, model: &str, budge
         return Ok(());
     }
     let record = run_one(order, root, kelvin, model, budget_usd, limit)?;
-    println!("{} {} {}: pass {}, {} tool calls, {:.2} USD", record["family"].as_str().unwrap_or_default(), record["seed"].as_u64().unwrap_or(0), order.arm.name, record["grade"]["pass"], record["tool_calls"]["total"], record["cost_usd"].as_f64().unwrap_or(0.0));
+    let grade_text = match record.get("grade_error") {
+        Some(error) => format!("grade error: {error}"),
+        None => format!("pass {}", record["grade"]["pass"]),
+    };
+    println!("{} {} {}: {}, {} tool calls, {:.2} USD", record["family"].as_str().unwrap_or_default(), record["seed"].as_u64().unwrap_or(0), order.arm.name, grade_text, record["tool_calls"]["total"], record["cost_usd"].as_f64().unwrap_or(0.0));
     Ok(())
 }
 

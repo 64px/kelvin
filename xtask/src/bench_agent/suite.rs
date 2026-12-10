@@ -127,12 +127,34 @@ fn expand(plan: &Plan, root: &Path) -> Result<Vec<Expansion>, String> {
     if lock_path.is_file() {
         let text = fs::read_to_string(&lock_path).map_err(|e| format!("read {}: {e}", lock_path.display()))?;
         let lock: LockFile = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", lock_path.display()))?;
+        let canonical = |words: &[String]| words.iter().map(|word| arms::by_name(word).map(|spec| spec.name.to_string()).unwrap_or_else(|_| word.clone())).collect::<Vec<_>>();
+        let mut differs = Vec::new();
+        if canonical(&lock.plan.arms) != canonical(&plan.arms) {
+            differs.push("arms");
+        }
+        if lock.plan.families != plan.families {
+            differs.push("families");
+        }
+        if lock.plan.jobs_per_family != plan.jobs_per_family {
+            differs.push("jobs_per_family");
+        }
+        if lock.plan.repeats != plan.repeats {
+            differs.push("repeats");
+        }
+        if !differs.is_empty() {
+            return Err(format!("{} differs from the plan in {}; use a new root or remove the lock file", lock_path.display(), differs.join(", ")));
+        }
         return Ok(lock.runs);
     }
     let variant = plan.variant()?.name().to_string();
     let mut rng = Rng::new(os_seed());
     let mut seeds: std::collections::BTreeMap<String, Vec<u64>> = std::collections::BTreeMap::new();
-    for family in &plan.families {
+    let mut draw_order = plan.families.clone();
+    if let Some(position) = draw_order.iter().position(|family| family == "design") {
+        let design = draw_order.remove(position);
+        draw_order.insert(0, design);
+    }
+    for family in &draw_order {
         if family == "change" {
             if let Some(design) = seeds.get("design") {
                 let shared = design.clone();
@@ -200,8 +222,9 @@ fn real_runner(expansion: &Expansion, root: &Path, ctx: &Ctx) -> Result<Value, S
 
 fn cleanup(folder: &Path, record: &Value, log: &Mutex<Vec<String>>) {
     let is_design = record["family"] == "design";
+    let keep_work = is_design || !record["grade"].is_object();
     for name in ["work", "seed", "grade-scratch", "client", "bin"] {
-        if is_design && (name == "work" || name == "seed") {
+        if keep_work && (name == "work" || name == "seed") {
             continue;
         }
         let dir = folder.join(name);
@@ -227,6 +250,9 @@ fn finish_design_folders(root: &Path, expansions: &[Expansion], records: &[Value
     for expansion in expansions.iter().filter(|run| run.family == "design") {
         let Ok(folder) = folder_of(root, expansion) else { continue };
         let record = records.iter().find(|record| stats::arm_of(record).as_deref() == Some(expansion.arm.as_str()) && record["family"] == "design" && stats::seed_of(record) == expansion.seed && stats::repeat_of(record) == expansion.repeat);
+        if record.is_some_and(|record| !record["grade"].is_object()) {
+            continue;
+        }
         for name in ["work", "seed"] {
             let dir = folder.join(name);
             if dir.exists() {
@@ -342,8 +368,14 @@ fn execute_plan(plan: &Plan, root: &Path, runner: &Runner) -> Result<i32, String
     }
     let total = Arc::new(Mutex::new(spent));
     let stopped = Arc::new(AtomicBool::new(spent >= plan.total_cap()));
-    let queue: Arc<Mutex<VecDeque<Expansion>>> = Arc::new(Mutex::new(expansions.iter().cloned().collect()));
-    std::thread::scope(|scope| {
+    let mut remaining = 0usize;
+    for change_phase in [false, true] {
+        let items: VecDeque<Expansion> = expansions.iter().filter(|expansion| (expansion.family == "change") == change_phase).cloned().collect();
+        if items.is_empty() {
+            continue;
+        }
+        let queue: Arc<Mutex<VecDeque<Expansion>>> = Arc::new(Mutex::new(items));
+        std::thread::scope(|scope| {
         for _ in 0..plan.concurrency {
             let (queue, total, stopped, log) = (Arc::clone(&queue), Arc::clone(&total), Arc::clone(&stopped), Arc::clone(&log));
             let ctx_ref = &ctx;
@@ -402,22 +434,33 @@ fn execute_plan(plan: &Plan, root: &Path, runner: &Runner) -> Result<i32, String
                 }
             });
         }
-    });
-    let remaining = queue.lock().expect("queue mutex").len();
+        });
+        remaining += queue.lock().expect("queue mutex").len();
+    }
     let total_usd = *total.lock().expect("total mutex");
     let records = stats::load_records(&[root.to_path_buf()])?;
-    finish_design_folders(root, &expansions, &records, &log);
+    if remaining == 0 {
+        finish_design_folders(root, &expansions, &records, &log);
+    } else {
+        log.lock().expect("log mutex").push("design folders kept: runs remain after the cap stop, so a resume can still run their change jobs".to_string());
+    }
+    let all_setup = !records.is_empty() && records.iter().all(|record| stats::setup_error(record));
     let (regressed, regression) = regression_report(plan, &records)?;
     let mut lines = log.lock().expect("log mutex").clone();
     if stopped.load(Ordering::Relaxed) && remaining > 0 {
         lines.push(format!("stopped by the total cap: {remaining} runs not started, spent {total_usd:.2} USD of {:.2} USD", plan.total_cap()));
+    }
+    if all_setup {
+        lines.push("every record is a setup error: the runner never started a run".to_string());
     }
     lines.push(format!("suite finished: {} runs planned, {:.2} USD spent", expansions.len(), total_usd));
     fs::write(root.join("suite.log"), lines.join("\n") + "\n").map_err(|e| format!("write {}: {e}", root.join("suite.log").display()))?;
     fs::write(root.join("report.md"), report_text(plan, &records, total_usd)).map_err(|e| format!("write {}: {e}", root.join("report.md").display()))?;
     fs::write(root.join("regression.md"), &regression).map_err(|e| format!("write {}: {e}", root.join("regression.md").display()))?;
     write_json(&root.join("baseline.json"), &kelvin_summary(&records))?;
-    if stopped.load(Ordering::Relaxed) && remaining > 0 {
+    if all_setup {
+        Ok(2)
+    } else if stopped.load(Ordering::Relaxed) && remaining > 0 {
         Ok(3)
     } else if regressed {
         Ok(1)
@@ -460,7 +503,7 @@ fn default_root() -> PathBuf {
     }
 }
 
-pub(crate) fn execute(args: &[&str]) -> Result<ExitCode, String> {
+fn execute_inner(args: &[&str]) -> Result<ExitCode, String> {
     let mut plan_path: Option<PathBuf> = None;
     let mut root: Option<PathBuf> = None;
     let mut dry = false;
@@ -504,6 +547,16 @@ pub(crate) fn execute(args: &[&str]) -> Result<ExitCode, String> {
     }
     match execute_plan(&plan, &root, &real_runner) {
         Ok(code) => Ok(ExitCode::from(code as u8)),
+        Err(error) => {
+            eprintln!("suite: {error}");
+            Ok(ExitCode::from(2))
+        }
+    }
+}
+
+pub(crate) fn execute(args: &[&str]) -> Result<ExitCode, String> {
+    match execute_inner(args) {
+        Ok(code) => Ok(code),
         Err(error) => {
             eprintln!("suite: {error}");
             Ok(ExitCode::from(2))

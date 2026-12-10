@@ -133,7 +133,7 @@ pub fn command(spec: &ArmSpec, run_dir: &Path, kelvin: Option<&Path>, model: &st
             fs::remove_dir_all(&installed_skill).map_err(|e| format!("remove the installed kelvin skill for the bare arm: {e}"))?;
         }
     }
-    if let Some(skill) = &spec.skill {
+    for skill in &spec.skill {
         copy_skill(skill, &client)?;
     }
     crate::bench_ax::write_json(&config, &servers)?;
@@ -263,6 +263,17 @@ pub fn summarize(transcript: &str) -> Value {
         cost += usage["costUSD"].as_f64().unwrap_or(0.0);
         models.push(model.clone());
     }
+    let mut cost_estimated = false;
+    if result["modelUsage"].as_object().is_none() {
+        cost_estimated = true;
+        for (_, usage) in &turns_usage {
+            input += usage["input"].as_u64().unwrap_or(0);
+            cache_write += usage["cache_write"].as_u64().unwrap_or(0);
+            cache_read += usage["cache_read"].as_u64().unwrap_or(0);
+            output += usage["output"].as_u64().unwrap_or(0);
+            cost += (usage["input"].as_f64().unwrap_or(0.0) + usage["cache_write"].as_f64().unwrap_or(0.0) * 1.25 + usage["cache_read"].as_f64().unwrap_or(0.0) * 0.1 + usage["output"].as_f64().unwrap_or(0.0) * 5.0) * 2.0e-6;
+        }
+    }
     let calls: u64 = tools.values().sum();
     let mcp_calls: u64 = tools.iter().filter(|(name, _)| name.starts_with("mcp__")).map(|(_, n)| n).sum();
     json!({
@@ -279,6 +290,7 @@ pub fn summarize(transcript: &str) -> Value {
             "total": input + cache_read + cache_write + output,
         },
         "cost_usd": (cost * 10000.0).round() / 10000.0,
+        "cost_estimated": cost_estimated,
         "turns": result["num_turns"],
         "tool_calls": {"total": calls, "mcp": mcp_calls, "by_tool": tools},
         "tool_result_bytes": result_bytes,
@@ -333,5 +345,20 @@ mod tests {
         assert_eq!(record["tool_result_bytes"], 8);
         assert_eq!(record["turns"], 3);
         assert_eq!((record["errors"].as_u64(), record["shell_calls"].as_u64(), record["shell_into_install"].as_u64()), (Some(1), Some(1), Some(1)));
+        assert_eq!(record["cost_estimated"], false);
+    }
+
+    #[test]
+    fn an_unfinished_run_estimates_its_cost_from_turns_usage() {
+        let turn = |id: &str, input: u64, cache_write: u64, cache_read: u64, output: u64| {
+            serde_json::json!({"type": "assistant", "message": {"id": id, "content": [], "usage": {"input_tokens": input, "cache_creation_input_tokens": cache_write, "cache_read_input_tokens": cache_read, "output_tokens": output}}}).to_string()
+        };
+        let transcript = [turn("a", 1000, 200, 1000, 100), turn("b", 500, 0, 4000, 50)].join("\n");
+        let record = summarize(&transcript);
+        assert_eq!(record["cost_estimated"], true);
+        let expected: f64 = ((1500.0f64 + 200.0 * 1.25 + 5000.0 * 0.1 + 150.0 * 5.0) * 2.0e-6 * 10000.0).round() / 10000.0;
+        assert!((record["cost_usd"].as_f64().unwrap_or(0.0) - expected).abs() < 1e-12, "got {}", record["cost_usd"]);
+        assert!((expected - 0.006).abs() < 1e-12);
+        assert_eq!(record["tokens"]["total"], 6850);
     }
 }

@@ -90,12 +90,13 @@ fn list_arms() {
         println!("{} (host {})", spec.name, spec.host.name());
         println!("  note ({} bytes): {}", spec.note.len(), spec.note);
         println!("  tools: {}", spec.tool_list());
-        match &spec.skill {
-            Some(dir) => {
+        if spec.skill.is_empty() {
+            println!("  skill: {}", if spec.has_skill_tool() { "installed by kelvin ax setup" } else { "none" });
+        } else {
+            for dir in &spec.skill {
                 let bytes = fs::metadata(dir.join("SKILL.md")).map(|meta| meta.len()).unwrap_or(0);
                 println!("  skill: {} ({bytes} bytes)", dir.display());
             }
-            None => println!("  skill: {}", if spec.has_skill_tool() { "installed by kelvin ax setup" } else { "none" }),
         }
         let servers = spec.mcp_names();
         println!("  mcp servers: {}", if servers.is_empty() { "none".to_string() } else { servers.join(", ") });

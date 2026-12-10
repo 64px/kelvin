@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 use serde_json::Value;
 
-use super::stats::{arm_of, load_records, pair, seed_of, sign_p_one_sided_worse};
+use super::stats::{arm_of, load_records, pair, repeat_of, seed_of};
 
 const MIN_PAIRS_PER_FAMILY: usize = 12;
 const MIN_FAMILIES: usize = 3;
@@ -51,11 +51,122 @@ fn seeds_text(records: &[Value], baseline: &str, candidate: &str) -> String {
     }
 }
 
+fn job_label(record: &Value) -> String {
+    let family = record["family"].as_str().unwrap_or_default();
+    if repeat_of(record) > 0 {
+        format!("{family} seed {} repeat {}", seed_of(record), repeat_of(record))
+    } else {
+        format!("{family} seed {}", seed_of(record))
+    }
+}
+
+fn ceil2(value: f64) -> f64 {
+    if value.is_finite() { ((value * 100.0) - 1e-9).ceil() / 100.0 } else { value }
+}
+
+fn restricted_q(n: usize, i: usize, j: usize, d: f64) -> f64 {
+    let log_likelihood = |q: f64| -> f64 {
+        let mut value = 0.0;
+        if i > 0 {
+            if q <= d { return f64::NEG_INFINITY; }
+            value += i as f64 * (q - d).ln();
+        }
+        if j > 0 {
+            value += j as f64 * q.ln();
+        }
+        if n - i - j > 0 {
+            let tie = 1.0 - 2.0 * q + d;
+            if tie <= 0.0 { return f64::NEG_INFINITY; }
+            value += (n - i - j) as f64 * tie.ln();
+        }
+        value
+    };
+    let (mut lo, mut hi) = (d, (1.0 + d) / 2.0);
+    let step = (5.0f64.sqrt() - 1.0) / 2.0;
+    let (mut c, mut e) = (hi - step * (hi - lo), lo + step * (hi - lo));
+    let (mut fc, mut fe) = (log_likelihood(c), log_likelihood(e));
+    for _ in 0..80 {
+        if fc < fe {
+            lo = c;
+            c = e;
+            fc = fe;
+            e = lo + step * (hi - lo);
+            fe = log_likelihood(e);
+        } else {
+            hi = e;
+            e = c;
+            fe = fc;
+            c = hi - step * (hi - lo);
+            fc = log_likelihood(c);
+        }
+    }
+    (lo + hi) / 2.0
+}
+
+fn noninf_p(n: usize, b: usize, c: usize) -> f64 {
+    let d = NONINFERIORITY_MARGIN;
+    if n == 0 {
+        return 1.0;
+    }
+    let mut log_fact = vec![0.0f64; n + 1];
+    for k in 1..=n {
+        log_fact[k] = log_fact[k - 1] + (k as f64).ln();
+    }
+    let score = |i: usize, j: usize| {
+        let q = restricted_q(n, i, j, d);
+        (i as f64 - j as f64 + n as f64 * d) / (n as f64 * (2.0 * q - d - d * d)).sqrt()
+    };
+    let pmf = |i: usize, j: usize, q: f64| -> f64 {
+        let (p_cand, p_base, p_tie) = (q - d, q, 1.0 - 2.0 * q + d);
+        let rest = n - i - j;
+        let mut log = log_fact[n] - log_fact[i] - log_fact[j] - log_fact[rest];
+        if i > 0 {
+            if p_cand <= 0.0 { return 0.0; }
+            log += i as f64 * p_cand.ln();
+        }
+        if j > 0 {
+            log += j as f64 * p_base.ln();
+        }
+        if rest > 0 {
+            if p_tie <= 0.0 { return 0.0; }
+            log += rest as f64 * p_tie.ln();
+        }
+        log.exp()
+    };
+    let mut outcomes: Vec<(usize, usize, f64)> = Vec::new();
+    for i in 0..=n {
+        for j in 0..=(n - i) {
+            outcomes.push((i, j, score(i, j)));
+        }
+    }
+    let observed = outcomes.iter().find(|(i, j, _)| *i == b && *j == c).map(|(_, _, value)| *value).unwrap_or(0.0);
+    let (lo, hi) = (d, (1.0 + d) / 2.0);
+    let steps = 2000usize;
+    let mut best = 0.0f64;
+    for step in 0..=steps {
+        let q = lo + (hi - lo) * (step as f64 / steps as f64);
+        let mut p = 0.0;
+        for (i, j, value) in &outcomes {
+            if *value >= observed - 1e-12 {
+                p += pmf(*i, *j, q);
+            }
+        }
+        if p > best {
+            best = p;
+        }
+    }
+    best.min(1.0)
+}
+
 pub(crate) fn evaluate(records: &[Value], baseline: &str, candidate: &str) -> Outcome {
     let eligible = eligible(records);
     let versions = kicad_versions(&eligible, baseline, candidate);
     if versions.len() > 1 {
         return Outcome::Refused(vec![format!("the paired records span KiCad versions {}; runs of different KiCad versions are not compared", versions.into_iter().collect::<Vec<_>>().join(", "))]);
+    }
+    let ungraded: Vec<String> = eligible.iter().filter(|record| arm_of(record).as_deref() == Some(candidate) && !record["grade"].is_object()).map(job_label).collect();
+    if !ungraded.is_empty() {
+        return Outcome::Refused(vec![format!("candidate {candidate} has no grade for {} job(s): {}; re-run these first", ungraded.len(), ungraded.join(", "))]);
     }
     let all = pair(&eligible, baseline, candidate);
     let qualifying: Vec<String> = all.per_family.iter().filter(|(_, count)| **count >= MIN_PAIRS_PER_FAMILY).map(|(family, _)| family.clone()).collect();
@@ -66,16 +177,16 @@ pub(crate) fn evaluate(records: &[Value], baseline: &str, candidate: &str) -> Ou
     if reasons.is_empty() {
         let kept: Vec<Value> = eligible.iter().filter(|record| qualifying.contains(&record["family"].as_str().unwrap_or_default().to_string())).cloned().collect();
         let stats = pair(&kept, baseline, candidate);
-        let worse_p = sign_p_one_sided_worse(stats.cand_only, stats.base_only);
-        if stats.diff < -NONINFERIORITY_MARGIN || worse_p < 0.05 {
-            reasons.push(format!("{} finished clean on {} of {} and {} on {} of {} (difference {:.1} points, one-sided exact sign p {:.3}); the candidate is not shown non-inferior within {:.0} points", candidate, stats.cand_clean, stats.pairs, baseline, stats.base_clean, stats.pairs, stats.diff * 100.0, worse_p, NONINFERIORITY_MARGIN * 100.0));
+        let p_value = noninf_p(stats.pairs, stats.cand_only, stats.base_only);
+        if p_value >= 0.05 {
+            reasons.push(format!("{} finished clean on {} of {} and {} on {} of {} (difference {:.1} points, exact unconditional non-inferiority p {:.4} against a {:.0}-point margin); the candidate is not shown non-inferior", candidate, stats.cand_clean, stats.pairs, baseline, stats.base_clean, stats.pairs, stats.diff * 100.0, p_value, NONINFERIORITY_MARGIN * 100.0));
         }
         if reasons.is_empty() {
             let tokens = stats.ratios.iter().find(|ratio| ratio.metric == "cost-weighted tokens").expect("tokens ratio");
             let calls = stats.ratios.iter().find(|ratio| ratio.metric == "calls").expect("calls ratio");
             let cheaper = if tokens.hi < 1.0 { " cheaper" } else { "" };
             let fewer_calls = if calls.hi < 1.0 { " fewer calls" } else { "" };
-            return Outcome::Allowed(format!(
+            let mut sentence = format!(
                 "On {} unseen jobs (families {}, {}, seeds {}), {} finished clean on {} of {} and {} on {} of {}; cost-weighted tokens {:.2} times (90% interval {:.2} to {:.2}){}, calls {:.2} times{}; shell calls {} against {}, tool errors {} against {}.",
                 stats.pairs,
                 qualifying.join(", "),
@@ -87,17 +198,21 @@ pub(crate) fn evaluate(records: &[Value], baseline: &str, candidate: &str) -> Ou
                 baseline,
                 stats.base_clean,
                 stats.pairs,
-                tokens.ratio,
-                tokens.lo,
-                tokens.hi,
+                ceil2(tokens.ratio),
+                ceil2(tokens.lo),
+                ceil2(tokens.hi),
                 cheaper,
-                calls.ratio,
+                ceil2(calls.ratio),
                 fewer_calls,
                 stats.cand_shell,
                 stats.base_shell,
                 stats.cand_errors,
                 stats.base_errors,
-            ));
+            );
+            if !stats.excluded.is_empty() {
+                sentence.push_str(&format!(" Excluded (baseline did not start or has no grade): {}.", stats.excluded.join("; ")));
+            }
+            return Outcome::Allowed(sentence);
         }
     }
     Outcome::Refused(reasons)
@@ -137,7 +252,7 @@ pub(crate) fn execute(args: &[&str]) -> Result<ExitCode, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Outcome, evaluate};
+    use super::{Outcome, evaluate, noninf_p};
     use serde_json::{Value, json};
 
     fn table(families: &[&str], per_family: u64, candidate_clean: bool) -> Vec<Value> {
@@ -164,6 +279,24 @@ mod tests {
         match evaluate(&table(&["design", "route", "review"], 12, true), "kicad-skill", "kelvin") {
             Outcome::Allowed(sentence) => assert!(sentence.contains("kelvin finished clean on 36 of 36") && sentence.contains("kicad-skill on 36 of 36"), "{sentence}"),
             Outcome::Refused(reasons) => panic!("twelve paired jobs in three families must allow a claim: {reasons:?}"),
+        }
+        for ((b, c), reference) in [((0, 0), 0.0236), ((0, 1), 0.1126), ((0, 2), 0.2879), ((4, 0), 0.0027)] {
+            let p = noninf_p(36, b, c);
+            assert!((p - reference).abs() < 0.002, "noninf_p(36, {b}, {c}) = {p}, reference {reference}");
+        }
+        let mut one_loss = table(&["design", "route", "review"], 12, true);
+        let first = one_loss.iter_mut().find(|record| record["arm"] == "kelvin").unwrap();
+        first["grade"]["pass"] = json!(false);
+        first["grade"]["clean_strict"] = json!(false);
+        match evaluate(&one_loss, "kicad-skill", "kelvin") {
+            Outcome::Refused(reasons) => assert!(reasons.join(" ").contains("non-inferiority"), "{reasons:?}"),
+            Outcome::Allowed(sentence) => panic!("one loss in 36 must be refused: {sentence}"),
+        }
+        let mut ungraded = table(&["design", "route", "review"], 12, true);
+        ungraded.push(json!({"arm": "kelvin", "family": "design", "variant": "generated", "seed": 99, "cost_usd": 1.0, "grade": Value::Null}));
+        match evaluate(&ungraded, "kicad-skill", "kelvin") {
+            Outcome::Refused(reasons) => assert!(reasons.join(" ").contains("re-run these first"), "{reasons:?}"),
+            Outcome::Allowed(sentence) => panic!("a candidate record without a grade must be refused: {sentence}"),
         }
     }
 }
