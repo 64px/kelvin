@@ -3,13 +3,15 @@ use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use kelvin_ax::access::{Access, Level};
 use kelvin_ax::attach::{DEFAULT_PORT, MAX_LINE_BYTES, TOKEN_VAR, token_file, tool_name};
 use kelvin_ax::ax::{self, SCRIPTED, Syntax, TOOLS, Views};
 use kelvin_ax::claim::{self, Claim};
 use kelvin_ax::codemode;
 use kelvin_ax::do_tool;
 use kelvin_engine::ax::Doc;
-use kelvin_engine::core::{COMMANDS, Call, Engine, PROJECT_OPS, QUERIES, REWRITES, ROUTE_STEPS, VCS_COMMANDS, VCS_QUERIES, args, project_op, vcs_command as run_vcs_command};
+use kelvin_engine::core::project::find_project_op;
+use kelvin_engine::core::{COMMANDS, Call, Engine, PROJECT_OPS, QUERIES, REWRITES, ROUTE_STEPS, VCS_COMMANDS, VCS_QUERIES, args, find_vcs_command, project_op, vcs_command as run_vcs_command};
 use kelvin_engine::core::job::Job;
 use serde_json::{Value, json};
 
@@ -17,12 +19,15 @@ use crate::plugin_tools;
 use crate::mcp::{self, Hints, Tool, ToolOutput};
 use crate::render;
 
+const RUN: u64 = 1;
+
 pub struct Session {
     pub(crate) engine: Option<Engine>,
     pub(crate) views: Views,
     docs: Vec<Doc>,
     pub(crate) plugins: kelvin_ax::codemode::Plugins,
     pub(crate) keys: kelvin_ax::do_keys::Keys,
+    pub(crate) access: Access,
     pub(crate) opened: Option<PathBuf>,
     claim: Option<Claim>,
     pub(crate) syntax: Syntax,
@@ -37,8 +42,11 @@ pub struct Extension {
 pub const EXTENSIONS: &[Extension] = &[Extension { tools: plugin_tools::tools }];
 
 impl Session {
-    pub(crate) fn new(engine: Option<Engine>) -> Session {
-        Session { engine, views: Views::default(), docs: kelvin_ax::codemode::docs(), plugins: Default::default(), keys: Default::default(), opened: None, claim: None, syntax: Syntax::Mcp, late_note: None, run_job: Default::default() }
+    pub(crate) fn new(mut engine: Option<Engine>) -> Session {
+        if let Some(engine) = &mut engine {
+            engine.set_agent_run(Some(RUN));
+        }
+        Session { engine, views: Views::default(), docs: kelvin_ax::codemode::docs(), plugins: Default::default(), keys: Default::default(), access: Default::default(), opened: None, claim: None, syntax: Syntax::Mcp, late_note: None, run_job: Default::default() }
     }
 
     pub(crate) fn for_project(engine: Option<Engine>, project: Option<&str>) -> Session {
@@ -48,6 +56,7 @@ impl Session {
 
     fn adopt(&mut self, mut engine: Engine, path: Option<PathBuf>) {
         engine.set_run_job(self.run_job.clone());
+        engine.set_agent_run(Some(RUN));
         self.engine = Some(engine);
         self.opened = path;
         self.views = Views::default();
@@ -56,11 +65,25 @@ impl Session {
     }
 
     fn open_claimed(&mut self, path: Option<PathBuf>, open: impl FnOnce() -> Result<(Engine, ax::Reply), String>) -> Result<ax::Reply, String> {
+        let access = self.entering(path.as_deref())?;
         let claim = path.as_deref().map(claim::take).transpose()?;
         let (engine, reply) = open()?;
+        self.access = access;
         self.adopt(engine, path);
         self.claim = claim;
         Ok(reply)
+    }
+
+    pub(crate) fn entering(&self, path: Option<&Path>) -> Result<Access, String> {
+        path.map_or_else(|| Ok(self.access.clone()), |path| self.access.entering(path).map_err(|failure| failure.to_string()))
+    }
+
+    fn admit(&mut self, tool: &str, args: &mut Value) -> Result<(), String> {
+        self.access.admit(self.engine.as_mut(), tool, args).map_err(|failure| failure.to_string())
+    }
+
+    fn require(&self, needed: Level, target: &str) -> Result<(), String> {
+        self.access.level().require(needed, target).map_err(|failure| failure.to_string())
     }
 
     pub(crate) fn has_unsaved(&self) -> bool {
@@ -78,13 +101,14 @@ impl Session {
     }
 }
 
-pub fn serve(project: Option<&str>, full_tools: bool) -> i32 {
+pub fn serve(project: Option<&str>, full_tools: bool, level: Level) -> i32 {
     let path = project.map(|project| ax::design_file(Path::new(project)).unwrap_or_else(|| project.into()));
-    let opened = path.as_deref().map(claim::take).transpose().and_then(|claim| {
+    let opened = Session { access: Access::new(level), ..Session::new(None) }.entering(path.as_deref()).and_then(|access| {
+        let claim = path.as_deref().map(claim::take).transpose()?;
         let engine = path.as_deref().map(Engine::open).transpose().map_err(|error| error.to_string())?;
-        Ok((claim, engine))
+        Ok((access, claim, engine))
     });
-    let (claim, engine) = match opened {
+    let (access, claim, engine) = match opened {
         Ok(opened) => opened,
         Err(error) => {
             eprintln!("{error}");
@@ -96,6 +120,7 @@ pub fn serve(project: Option<&str>, full_tools: bool) -> i32 {
     }
     let mut session = Session::for_project(engine, project);
     session.claim = claim;
+    session.access = access;
     let tools = if full_tools { tools() } else if legacy_surface() { agent_tools() } else { crate::surface::tools() };
     let stdin = std::io::stdin();
     let instructions = if bare_instructions() { String::new() } else if full_tools || legacy_surface() { codemode::INSTRUCTIONS.to_owned() } else { do_tool::instructions(false) };
@@ -125,7 +150,11 @@ pub(crate) fn agent_tools() -> Vec<Tool<Session>> {
     tools
 }
 
-pub(crate) fn agent_call(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
+pub(crate) fn agent_call(session: &mut Session, tool: &str, mut args: Value) -> Result<ToolOutput, String> {
+    if tool == "save" {
+        args["author"] = Value::String(codemode::agent_name());
+    }
+    session.admit(tool, &mut args)?;
     ax::call(session.engine.as_mut(), &mut session.views, &session.docs, tool, args, session.syntax).map(output_of)
 }
 
@@ -137,8 +166,11 @@ pub(crate) fn agent_open(session: &mut Session, _: &str, args: Value) -> Result<
 
 pub(crate) fn agent_create(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
     let chosen = args["path"].as_str().map(PathBuf::from);
+    let access = session.entering(chosen.as_deref())?;
+    access.level().require(Level::Project, "create").map_err(|failure| failure.to_string())?;
     let (engine, reply) = ax::create_project(args, session.syntax)?;
     let path = chosen.map(|path| ax::design_file(&path).unwrap_or(path));
+    session.access = access;
     session.adopt(engine, path);
     Ok(output_of(reply))
 }
@@ -161,9 +193,7 @@ pub(crate) struct Remote {
     writer: TcpStream,
     cancel_writer: Arc<Mutex<TcpStream>>,
     port: u16,
-    hello: String,
-    name: String,
-    run: Option<String>,
+    hello: Value,
     pub(crate) keys: kelvin_ax::do_keys::Keys,
 }
 
@@ -175,7 +205,10 @@ fn write_cancel(stream: &Mutex<TcpStream>) {
 impl Remote {
     fn reconnect(&mut self) -> Result<(), String> {
         let lost = || format!("Kelvin is not running on port {}; start it and call again", self.port);
-        let hello = attach_token(self.port).map(|token| json!({ "hello": &self.name, "run": &self.run, "token": token }).to_string()).unwrap_or_else(|_| self.hello.clone());
+        let mut hello = self.hello.clone();
+        if let Ok(token) = attach_token(self.port) {
+            hello["token"] = json!(token);
+        }
         let stream = TcpStream::connect(("127.0.0.1", self.port)).map_err(|_| lost())?;
         let writer = stream.try_clone().map_err(|_| lost())?;
         let cancel = stream.try_clone().map_err(|_| lost())?;
@@ -232,7 +265,7 @@ impl mcp::Recover for Session {
     }
 }
 
-pub fn attach(port: Option<&str>) -> i32 {
+pub fn attach(port: Option<&str>, level: Option<Level>) -> i32 {
     let port = match port.map(str::to_string).or_else(|| std::env::var("KELVIN_ATTACH_PORT").ok()) {
         None => DEFAULT_PORT,
         Some(word) => match word.parse::<u16>() {
@@ -259,7 +292,7 @@ pub fn attach(port: Option<&str>) -> i32 {
             return 1;
         }
     };
-    let hello = json!({ "hello": name, "run": run, "token": token }).to_string();
+    let hello = json!({ "hello": name, "run": run, "token": token, "level": level.map(Level::name) });
     let writer = match stream.try_clone() {
         Ok(writer) => writer,
         Err(error) => {
@@ -274,7 +307,7 @@ pub fn attach(port: Option<&str>) -> i32 {
             return 1;
         }
     };
-    let mut remote = Remote { reader: BufReader::new(stream), writer, cancel_writer: Arc::new(Mutex::new(cancel)), port, hello: hello.clone(), name, run, keys: Default::default() };
+    let mut remote = Remote { reader: BufReader::new(stream), writer, cancel_writer: Arc::new(Mutex::new(cancel)), port, hello: hello.clone(), keys: Default::default() };
     if let Err(error) = writeln!(remote.writer, "{hello}") {
         eprintln!("{error}");
         return 1;
@@ -486,15 +519,18 @@ fn output<T: serde::Serialize>(value: T) -> Result<ToolOutput, String> {
 
 fn open(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
     let path = args["path"].as_str().ok_or("argument `path`: expected a string")?;
+    let access = session.entering(Some(Path::new(path)))?;
     let claim = claim::take(Path::new(path))?;
     let engine = Engine::open(Path::new(path)).map_err(|error| error.to_string())?;
     let summary = engine.query("summary", &json!({})).map_err(|error| error.to_string())?;
+    session.access = access;
     session.adopt(engine, Some(PathBuf::from(path)));
     session.claim = Some(claim);
     output(summary)
 }
 
-fn save(session: &mut Session, _: &str, _: Value) -> Result<ToolOutput, String> {
+fn save(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutput, String> {
+    session.admit("save", &mut args)?;
     let engine = engine(session)?;
     let written = engine.save().map_err(|error| error.to_string())?;
     let dir = engine.design().dir.clone();
@@ -508,15 +544,18 @@ fn save(session: &mut Session, _: &str, _: Value) -> Result<ToolOutput, String> 
     output(reply)
 }
 
-fn render(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
+fn render(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutput, String> {
+    session.admit("render", &mut args)?;
     render::render(engine(session)?, &args)
 }
 
 fn undo(session: &mut Session, _: &str, _: Value) -> Result<ToolOutput, String> {
+    session.require(Level::Design, "undo")?;
     output(engine(session)?.undo().ok_or("there is nothing to undo")?)
 }
 
 fn redo(session: &mut Session, _: &str, _: Value) -> Result<ToolOutput, String> {
+    session.require(Level::Design, "redo")?;
     output(engine(session)?.redo().ok_or("there is nothing to redo")?)
 }
 
@@ -524,35 +563,58 @@ fn calls(args: Value) -> Result<Vec<Call>, String> {
     serde_json::from_value(args["calls"].clone()).map_err(|error| format!("argument `calls`: {error}"))
 }
 
-fn apply_batch(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
+fn apply_batch(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutput, String> {
+    session.admit("edit", &mut args)?;
     let calls = calls(args)?;
     output(engine(session)?.apply_batch(&calls).map_err(|error| error.to_string())?)
 }
 
-fn preview_batch(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput, String> {
+fn preview_batch(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutput, String> {
+    args["preview"] = Value::Bool(true);
+    session.admit("edit", &mut args)?;
     let calls = calls(args)?;
     output(json!({ "diff": engine(session)?.preview_batch(&calls).map_err(|error| error.to_string())? }))
 }
 
 fn query(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
     let def = QUERIES.iter().chain(VCS_QUERIES).find(|def| tool_name(def.name) == tool).expect("query tools come from QUERIES");
-    output(engine(session)?.query(def.name, &args).map_err(|error| error.to_string())?)
+    agent_query(session, json!({ "name": def.name, "args": args }))
+}
+
+pub(crate) fn agent_query(session: &mut Session, args: Value) -> Result<ToolOutput, String> {
+    let name = args["name"].as_str().ok_or("query: name is the name of a query")?.to_owned();
+    let given = if args["args"].is_null() { json!({}) } else { args["args"].clone() };
+    let mut asked = json!({ "name": name, "args": given });
+    session.admit("query", &mut asked)?;
+    let name = asked["name"].as_str().unwrap_or_default().to_owned();
+    let args = asked["args"].take();
+    output(engine(session)?.query(&name, &args).map_err(|error| error.to_string())?)
 }
 
 fn command(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
     let def = COMMANDS.iter().find(|def| tool_name(def.name) == tool).expect("command tools come from COMMANDS");
-    let call = Call { command: def.name.to_string(), args };
-    output(engine(session)?.apply_batch(&[call]).map_err(|error| error.error.to_string())?)
+    let mut batch = json!({ "calls": [Call { command: def.name.to_string(), args }] });
+    session.admit("edit", &mut batch)?;
+    let calls = calls(batch)?;
+    output(engine(session)?.apply_batch(&calls).map_err(|error| error.error.to_string())?)
 }
 
-fn vcs_command(session: &mut Session, tool: &str, mut args: Value) -> Result<ToolOutput, String> {
+fn vcs_command(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
     let def = VCS_COMMANDS.iter().find(|def| tool_name(def.name) == tool).expect("Git command tools come from VCS_COMMANDS");
+    agent_vcs(session, json!({ "name": def.name, "args": args }))
+}
+
+pub(crate) fn agent_vcs(session: &mut Session, args: Value) -> Result<ToolOutput, String> {
+    let name = args["name"].as_str().ok_or("vcs: name is the name of a Git command")?.to_owned();
+    let def = find_vcs_command(&name).ok_or_else(|| format!("no Git command has this name: {name}"))?;
+    let mut vargs = if args["args"].is_null() { json!({}) } else { args["args"].clone() };
+    session.access.operation(def.name, &vargs).map_err(|failure| failure.to_string())?;
     let rewrites = REWRITES.contains(&def.name);
-    let discard = rewrites && args.as_object_mut().and_then(|given| given.remove("discard")) == Some(Value::Bool(true));
+    let discard = rewrites && vargs.as_object_mut().and_then(|given| given.remove("discard")) == Some(Value::Bool(true));
     if rewrites && !discard && session.has_unsaved() {
         return Err(format!("{} rewrites the files and the open design has unsaved changes. Save them first, or pass discard: true to lose them", def.name));
     }
-    let mut reply = run_vcs_command(session.engine.as_ref(), def.name, &args).map_err(|error| error.to_string())?;
+    let mut reply = run_vcs_command(session.engine.as_ref(), def.name, &vargs).map_err(|error| error.to_string())?;
     let rewritten = reply.get("success").is_none_or(|success| success == true) || session.engine.as_ref().is_some_and(|engine| !engine.disk_changes().is_empty());
     if rewrites && rewritten {
         session.reload()?;
@@ -561,18 +623,38 @@ fn vcs_command(session: &mut Session, tool: &str, mut args: Value) -> Result<Too
     output(reply)
 }
 
-fn project(_: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
+pub(crate) fn agent_project(session: &mut Session, args: Value) -> Result<ToolOutput, String> {
+    let name = args["name"].as_str().ok_or("project: name is the name of a project operation")?.to_owned();
+    let def = find_project_op(&name).ok_or_else(|| format!("no project operation has this name: {name}"))?;
+    let vargs = if args["args"].is_null() { json!({}) } else { args["args"].clone() };
+    let folder = session.engine.as_ref().map(|engine| engine.design().dir.clone()).unwrap_or_default();
+    let needs = kelvin_ax::access::project_needs(def.name, &vargs, &folder);
+    session.access.level().require(needs, def.name).map_err(|failure| failure.to_string())?;
+    let mut reply = project_op(def.name, &vargs).map_err(|error| error.to_string())?;
+    if matches!(def.name, "project.import_schematic" | "project.import_board") && session.opened.is_some() {
+        session.reload()?;
+        if let Some(fields) = reply.as_object_mut() {
+            fields.insert("reloaded".to_owned(), json!(true));
+        }
+    }
+    output(reply)
+}
+
+fn project(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
     let def = PROJECT_OPS.iter().find(|def| tool_name(def.name) == tool).expect("project tools come from PROJECT_OPS");
+    session.require(Level::All, def.name)?;
     output(project_op(def.name, &args).map_err(|error| error.to_string())?)
 }
 
 fn route_step(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
     let def = ROUTE_STEPS.iter().find(|def| tool_name(def.name) == tool).expect("route step tools come from ROUTE_STEPS");
+    session.require(Level::Design, def.name)?;
     output(engine(session)?.route_step(def.name, &args).map_err(|error| error.to_string())?)
 }
 
 #[cfg(test)]
 mod tests {
+    use kelvin_ax::access::Level;
     use serde_json::{Value, json};
 
     #[test]
@@ -642,8 +724,8 @@ mod tests {
         let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
         let writer = stream.try_clone().unwrap();
         let cancel = stream.try_clone().unwrap();
-        let hello = json!({ "hello": "Probe", "token": "t" }).to_string();
-        let mut remote = super::Remote { reader: BufReader::new(stream), writer, cancel_writer: Arc::new(Mutex::new(cancel)), port, hello: hello.clone(), name: "Probe".to_string(), run: None, keys: Default::default() };
+        let hello = json!({ "hello": "Probe", "token": "t", "level": "read" });
+        let mut remote = super::Remote { reader: BufReader::new(stream), writer, cancel_writer: Arc::new(Mutex::new(cancel)), port, hello: hello.clone(), keys: Default::default() };
         writeln!(remote.writer, "{hello}").unwrap();
         assert_eq!(super::forward(&mut remote, "summary", json!({})).unwrap().text, "fine");
         current.lock().unwrap().as_ref().unwrap().shutdown(Shutdown::Both).unwrap();
@@ -653,7 +735,10 @@ mod tests {
         let mut calls = 0;
         while Instant::now() < deadline && (hellos < 2 || calls < 2) {
             match seen.recv_timeout(Duration::from_millis(200)) {
-                Ok(line) if line.starts_with("hello:") => hellos += 1,
+                Ok(line) if line.starts_with("hello:") => {
+                    assert!(line.contains(r#""level":"read""#), "a reconnect must keep the session's level: {line}");
+                    hellos += 1;
+                }
                 Ok(line) if line.starts_with("call:") => calls += 1,
                 Ok(_) => {}
                 Err(_) => {}
@@ -715,6 +800,111 @@ mod tests {
         (change.call)(&mut session, "do", json!({ "plan": [{ "command": "board.set_page_settings", "args": { "title": "unsaved" } }], "verify": "none" })).unwrap();
         let again = (change.call)(&mut session, "do", json!({ "path": board, "code": "return 1;" }));
         assert!(again.is_ok(), "{:?}", again.err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn do_returns_to_a_named_checkpoint_and_undo_all_to_the_start_of_the_session() {
+        let dir = crate::replay::scratch("cli-runs");
+        let board = dir.join("t.kicad_pcb");
+        std::fs::write(&board, "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)))").unwrap();
+        let mut session = super::Session::new(Some(super::Engine::open(&board).unwrap()));
+        let change = crate::surface::tools().into_iter().find(|tool| tool.name == "do").unwrap();
+        let mut run = |mut args: Value| {
+            args["verify"] = json!("none");
+            (change.call)(&mut session, "do", args).unwrap_or_else(|error| panic!("{error}"));
+            session.engine.as_ref().unwrap().design().render(kelvin_engine::core::DocId::Board)
+        };
+        let titled = |title: &str| json!([{ "command": "board.set_page_settings", "args": { "title": title } }]);
+        let start = run(json!({ "code": "return 1;" }));
+        let one = run(json!({ "plan": titled("one") }));
+        run(json!({ "checkpoint": "named", "plan": titled("two") }));
+        run(json!({ "plan": titled("three") }));
+        assert_eq!(run(json!({ "undo": "to:named" })), one);
+        assert_ne!(run(json!({ "plan": titled("four") })), one);
+        assert_eq!(run(json!({ "undo": "all" })), start);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn board_in(dir: &std::path::Path) -> std::path::PathBuf {
+        std::fs::create_dir_all(dir).unwrap();
+        let board = dir.join("t.kicad_pcb");
+        std::fs::write(&board, "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)))").unwrap();
+        board
+    }
+
+    fn at_level(level: Level, board: &std::path::Path) -> super::Session {
+        let mut session = super::Session::new(Some(super::Engine::open(board).unwrap()));
+        session.access = super::Access::new(level).entering(board).unwrap();
+        session.opened = Some(board.to_path_buf());
+        session
+    }
+
+    fn surface(session: &mut super::Session, name: &str, args: Value) -> Result<String, String> {
+        let tool = crate::surface::tools().into_iter().find(|tool| tool.name == name).unwrap();
+        (tool.call)(session, name, args).map(|out| out.text)
+    }
+
+    #[test]
+    fn a_read_session_changes_nothing_by_any_tool() {
+        let dir = crate::replay::scratch("cli-read");
+        let board = board_in(&dir);
+        std::fs::write(dir.join("t.kicad_pro"), "{}").unwrap();
+        let mut session = at_level(Level::Read, &board);
+        let title = |title: &str| json!([{ "command": "board.set_page_settings", "args": { "title": title } }]);
+        let unsaved = [super::Call { command: "board.set_page_settings".to_owned(), args: json!({ "title": "typed by a person" }) }];
+        session.engine.as_mut().unwrap().apply_batch(&unsaved).unwrap();
+        let (revision, bytes) = (session.engine.as_ref().unwrap().revision(), std::fs::read(&board).unwrap());
+        for args in [
+            json!({ "code": "kelvin.apply('board.set_page_settings', {title: 'agent'}); return 1;" }),
+            json!({ "plan": title("agent") }),
+            json!({ "save": true, "verify": "none" }),
+            json!({ "undo": "undo" }),
+            json!({ "plugin": { "action": "scaffold", "id": "mine" } }),
+        ] {
+            let said = surface(&mut session, "do", args.clone()).map_or_else(|error| error, |text| text);
+            assert!(said.contains("needs level"), "{args} was not refused for its level: {said}");
+        }
+        let said = surface(&mut session, "open", json!({ "path": board, "discard": true })).map_or_else(|error| error, |text| text);
+        assert_eq!(std::fs::read(&board).unwrap(), bytes, "{said}");
+        assert!(!dir.join(".kelvin").exists());
+        let mut kept = at_level(Level::Read, &board);
+        kept.engine.as_mut().unwrap().apply_batch(&unsaved).unwrap();
+        for tool in ["save", "undo"] {
+            let refused = super::agent_call(&mut kept, tool, json!({})).map(|out| out.text).unwrap_err();
+            assert!(refused.contains("needs level design"), "{tool}: {refused}");
+        }
+        assert_eq!((kept.engine.as_ref().unwrap().revision(), std::fs::read(&board).unwrap()), (revision, bytes));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_session_below_all_opens_nothing_outside_its_project() {
+        let dir = crate::replay::scratch("cli-root");
+        let (inside, outside) = (board_in(&dir.join("project")), board_in(&dir.join("elsewhere")));
+        let mut session = at_level(Level::Project, &inside);
+        for (tool, args) in [("do", json!({ "path": outside, "code": "return 1;" })), ("open", json!({ "path": outside })), ("do", json!({ "path": dir.join("new/n.kicad_pro"), "create": true }))] {
+            let refused = surface(&mut session, tool, args).unwrap_err();
+            assert!(refused.contains("needs level all"), "{tool}: {refused}");
+        }
+        assert!(!dir.join("new").exists());
+        let mut free = at_level(Level::All, &inside);
+        surface(&mut free, "do", json!({ "path": outside, "code": "return 1;" })).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_agent_cannot_write_the_pin_folder_and_a_running_session_keeps_its_level() {
+        let dir = crate::replay::scratch("cli-pin");
+        let board = board_in(&dir);
+        std::fs::write(dir.join("t.kicad_pro"), "{}").unwrap();
+        let mut session = at_level(Level::Project, &board);
+        let export = json!({ "calls": [{ "command": "board.export_table_csv", "args": { "path": ".kelvin/agent-level" } }] });
+        let refused = super::agent_call(&mut session, "edit", export).map(|out| out.text).unwrap_err();
+        assert!(refused.contains(".kelvin"), "{refused}");
+        std::fs::create_dir_all(dir.join(".kelvin")).unwrap();
+        std::fs::write(dir.join(".kelvin/agent-level"), "read\n").unwrap();
+        surface(&mut session, "do", json!({ "plan": [{ "command": "board.set_page_settings", "args": { "title": "still allowed" } }], "verify": "none" })).unwrap();
         std::fs::remove_dir_all(dir).unwrap();
     }
 

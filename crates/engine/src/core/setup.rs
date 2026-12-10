@@ -324,6 +324,10 @@ pub const PAGES: &[&str] = &[
     "pin_map",
     "bus_aliases",
     "bom_presets",
+    "plot_settings",
+    "layer_presets",
+    "viewports",
+    "title_block",
 ];
 
 pub const SETUP_QUERY: QueryDef = QueryDef {
@@ -378,6 +382,10 @@ pub fn read_page(page: &str, file: &ProjectFile, board_file: Option<(&Path, &Boa
         "pin_map" => pin_map::read_pin_map(file),
         "bus_aliases" => buses::read_bus_aliases(file),
         "bom_presets" => bom_presets::read_bom_presets(file),
+        "plot_settings" => plot_settings::read_plot_settings(board),
+        "layer_presets" => layer_presets::read_layer_presets(file),
+        "viewports" => json!({ "viewports_2d": viewports_2d::read_viewports(file), "viewports_3d": viewports_3d::read_viewports(file) }),
+        "title_block" => super::pcb_origin::read_title_block(board),
         "custom_rules" => rules::read_custom_rules(board_file.map(|(path, _)| path.with_extension("kicad_dru")).as_deref()),
         _ => return None,
     })

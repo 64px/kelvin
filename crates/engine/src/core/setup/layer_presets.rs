@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use crate::project::project_file::LayerPreset;
+use crate::project::project_file::{LayerPreset, ProjectFile};
 use crate::settings::layer_settings_utils::render_layer_from_visibility_string;
 
 use super::super::CommandError;
@@ -11,6 +11,17 @@ use super::super::commands::CommandDef;
 use super::super::commit::Commit;
 
 pub const PATH: &str = "board.layer_presets";
+
+pub fn read_layer_presets(file: &ProjectFile) -> Value {
+    let mut presets: Vec<LayerPreset> = Vec::new();
+    for preset in file.layer_presets() {
+        if !presets.iter().any(|existing| existing.name == preset.name) {
+            presets.push(preset);
+        }
+    }
+    presets.sort_by(|a, b| a.name.cmp(&b.name));
+    json!({ "presets": presets.iter().map(|preset| json!({ "name": preset.name, "activeLayer": preset.active_layer, "flipBoard": preset.flip_board, "layers": preset.layers, "renderLayers": preset.render_layers })).collect::<Vec<_>>() })
+}
 
 pub const LAYER_PRESETS: CommandDef = CommandDef {
     name: "layer_presets.set",

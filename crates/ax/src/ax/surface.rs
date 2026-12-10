@@ -26,7 +26,7 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "render",
-        description: "Draws board or schematic sheet as PNG. `focus` crops to part/pad/net/symbol, highlighted; `violation` to one of last check; `box` to area.",
+        description: "PNG of the board or a sheet. `focus` crops to and marks a part, pad, net or symbol; `violation` one of the last check; `box` an area; `changes` before and after.",
         schema: render_schema,
     },
     ToolDef {
@@ -45,7 +45,7 @@ pub const TOOLS: [ToolDef; 10] = [
         description: "Opens a .kicad_pro, .kicad_sch or .kicad_pcb and returns its summary; unsaved changes are dropped.",
         schema: open_schema,
     },
-    ToolDef { name: "save", description: "Writes each changed document as KiCad writes it; a change to any sheet writes every sheet, as eeschema does.", schema: save_schema },
+    ToolDef { name: "save", description: "Writes changed documents as KiCad does; a change to any sheet writes every sheet.", schema: save_schema },
     ToolDef { name: "undo", description: "Takes back the last change; with `redo: true`, makes it again.", schema: undo_schema },
 ];
 
@@ -122,6 +122,7 @@ fn render_schema() -> Value {
             "save": { "type": "string", "description": "Project .png path." },
             "show": { "type": "boolean" },
             "save_size": { "type": "integer" },
+            "changes": { "type": "boolean" },
         }),
         &[],
     )
