@@ -411,7 +411,7 @@ mod tests {
         engine
             .apply_batch(&[call(
                 "net_classes.set",
-                json!({ "classes": [{ "name": "Default" }, { "name": "Power" }], "patterns": [{ "pattern": "VCC*", "netclass": "Power" }] }),
+                json!({ "classes": [{ "name": "Default" }, { "name": "Power", "clearance": 200_000, "track_width": 300_000, "via_diameter": 600_000, "via_drill": 300_000, "microvia_diameter": 300_000, "microvia_drill": 100_000, "diff_pair_width": 200_000, "diff_pair_gap": 150_000, "wire_width": 1, "bus_width": 1, "tuning_profile": "Stripline" }], "patterns": [{ "pattern": "VCC*", "netclass": "Power" }] }),
             )])
             .unwrap();
         assert_eq!(net_class(&engine), "Power", "the Net Class property follows the project edit");
@@ -428,7 +428,7 @@ mod tests {
         let file = dir.join("b.kicad_pro");
         std::fs::write(
             &file,
-            r#"{"meta":{"filename":"b.kicad_pro","version":3},"net_settings":{"classes":[{"name":"Default","priority":2147483647},{"name":"Power","priority":0}],"meta":{"version":4},"netclass_patterns":[{"pattern":"VCC*","netclass":"Power"}]}}"#,
+            r#"{"meta":{"filename":"b.kicad_pro","version":3},"net_settings":{"classes":[{"name":"Default","priority":2147483647},{"name":"Power","priority":0,"clearance":0.2,"track_width":0.3,"via_diameter":0.6,"via_drill":0.3,"microvia_diameter":0.3,"microvia_drill":0.1,"diff_pair_width":0.2,"diff_pair_gap":0.15,"wire_width":0.15,"bus_width":0.3,"tuning_profile":"Stripline"}],"meta":{"version":4},"netclass_patterns":[{"pattern":"VCC*","netclass":"Power"}]}}"#,
         )
         .unwrap();
         engine.adopt_created_project(&file).unwrap();
