@@ -1,6 +1,7 @@
 use rune::{Cursor, Drag, El, Key, KeyEvent, Phase, PointerEvent, Tx, el, row};
 
 use super::super::dock::{self, Via};
+use super::super::feedback::Kind;
 use super::super::frame::{BAR_H, BELOW_STRIP, Frame};
 use super::super::open::Opening;
 use super::super::{BOARD, SHEET, State, View, stage, tools, viewer3d};
@@ -142,7 +143,7 @@ fn refuse(s: &mut State, title: &str) {
     } else {
         "This project has no schematic."
     };
-    s.toast(title, why, false);
+    s.say(Kind::Refusal { near: None }, title, why);
 }
 
 pub fn toggle(s: &mut State) {
@@ -156,7 +157,7 @@ pub fn toggle(s: &mut State) {
     let partner = partner_of(s, focused);
     open_pair(s, focused, partner);
     if !wide_enough(s) {
-        s.toast("The window is too narrow for two editors", "Make the window wider.", false);
+        s.say(Kind::Info, "The window is too narrow for two editors", "Make the window wider.");
     }
 }
 

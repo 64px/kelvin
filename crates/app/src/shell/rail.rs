@@ -94,6 +94,10 @@ pub fn view(s: &State, frame: &Frame) -> El {
     let show_cursor = drawn && s.ui.view != View::Board3d;
     let job = s.background_jobs.front();
     let tool_words = super::tools::status(s);
+    let tool_words = match &tool_words {
+        Some(words) if super::tools::hint::view(s).is_some() => super::tools::hint::name(s).or_else(|| Some(words.clone())),
+        other => other.clone(),
+    };
     let sheet_text = (s.ui.view == View::Schematic).then(|| s.sheets.as_ref().and_then(|sheets| sheets.status_text.clone())).flatten();
     let page = match (s.ui.view, &s.sheets) {
         (View::Schematic, Some(sheets)) if canvas => Some(format!("Page {} of {}", sheets.entries[sheets.current].page, sheets.entries.len())),
@@ -225,11 +229,26 @@ pub fn view(s: &State, frame: &Frame) -> El {
         items.push(update);
     }
     if let Some((label, author)) = &last && has(Slot::LastAction) {
+        let shown_label = super::feedback::caption_override(s).map_or_else(|| label.clone(), str::to_owned);
+        let lit = super::feedback::caption_lit(s);
         let mut slot = row().key("rail-last")
             .gap(step::S2)
+            .h(space::RAIL_H - step::S1)
+            .px(step::S1H)
             .items_center()
+            .radius(radius::ROW)
+            .fill(if lit { c.accent_wash } else { rune::Color::TRANSPARENT })
+            .hover(c.hover)
+            .press(c.pressed)
+            .motion(motion::FAST)
+            .cursor(Cursor::Pointer)
+            .role("button")
+            .label(format!("History: {label}"))
             .help(format!("{label} {author} \u{b7} {}", undo_caps.join("+")))
-            .child(text(label.clone()).font(ty::LABEL).color(c.ink).truncate().max_w(ACTION_MAX_W));
+            .on_press(|s: &mut State| {
+                s.ui.feedback.history_open = !s.ui.feedback.history_open;
+            })
+            .child(text(shown_label).font(ty::LABEL).color(c.ink).truncate().max_w(ACTION_MAX_W));
         if has(Slot::Author) {
             slot = slot.child(text(author.clone()).font(ty::LABEL).color(c.ink_muted));
         }
@@ -239,7 +258,8 @@ pub fn view(s: &State, frame: &Frame) -> El {
         items.push(slot);
     }
     if s.engine.is_some() && has(Slot::Edited) {
-        items.push(text(saved).font(ty::LABEL).color(c.ink_muted).key("rail-edited"));
+        let saved_lit = super::feedback::saved_lit(s);
+        items.push(mark(text(saved).font(ty::LABEL).color(c.ink_muted), saved_lit, c).key("rail-edited"));
     }
     row().key("rail")
         .h(space::RAIL_H)
