@@ -61,6 +61,7 @@ fn do_schema(takes_path: bool) -> Value {
     if takes_path {
         schema["properties"]["path"] = json!({ "type": "string", "description": "Opened first: a project folder or design file." });
         schema["properties"]["create"] = json!({ "type": "boolean", "description": "New empty project at path." });
+        schema["properties"]["recover"] = json!({ "type": "boolean" });
     }
     schema
 }
@@ -135,7 +136,16 @@ fn open_local(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput,
     } else {
         agent_open(session, "open", json!({ "path": args["path"] }))?
     };
-    open_more(session, local_call, &args, digest)
+    let mut reply = open_more(session, local_call, &args, digest)?;
+    if let Some(engine) = &session.engine {
+        if discard {
+            session.recovery.keep_current(engine);
+        }
+        if let Some(note) = session.recovery.note(engine) {
+            reply.text = format!("{note}\n{}", reply.text);
+        }
+    }
+    Ok(reply)
 }
 
 fn forward_do(remote: &mut Remote, tool: &str, mut args: Value) -> Result<ToolOutput, String> {
@@ -180,6 +190,10 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
         Some(other) => return Err(format!("do: create takes true or false, not {other}")),
     };
     let path = path.map(|path| path.as_str().map(str::to_owned).ok_or("do: path is the text of a file or folder path")).transpose()?;
+    let recover = args.as_object_mut().and_then(|given| given.remove("recover")).is_some_and(|value| value == true);
+    if recover && args.as_object().is_some_and(|given| !given.is_empty()) {
+        return Err("do: recover takes no other argument than path".to_owned());
+    }
     let mut created = String::new();
     if create {
         let Some(path) = path else { return Err("do: create: true needs a path to make the new project at".to_owned()) };
@@ -202,6 +216,9 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
         }
         agent_open(session, "open", json!({ "path": path }))?;
     }
+    if recover {
+        return if session.has_unsaved() { Err(UNSAVED.to_owned()) } else { session.recover() };
+    }
     let mut keys = std::mem::take(&mut session.keys);
     let outcome = do_tool::run(session, &mut keys, |session, tool, args| match tool {
         "query" => agent_query(session, args),
@@ -210,8 +227,14 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
         _ => local_call(session, tool, args),
     }.map(answer_of), args).map(output_of).map_err(|error| format!("{created}{error}"));
     session.keys = keys;
+    session.keep_copy(false);
     let mut reply = outcome?;
     reply.text.insert_str(0, &created);
+    if let Some(engine) = &session.engine
+        && let Some(note) = session.recovery.note(engine)
+    {
+        reply.text = format!("{note}\n{}", reply.text);
+    }
     Ok(reply)
 }
 
@@ -246,6 +269,7 @@ mod tests {
         assert!(!std::fs::read_to_string(&board).unwrap().contains("agent"), "the undo reached back past the second open");
         let fresh = call("open", json!({ "path": board, "discard": true })).unwrap();
         assert!(!fresh.starts_with("note:"), "{fresh}");
+        drop(session);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -282,6 +306,7 @@ mod tests {
         assert!(!allowed.contains("inside the project folder") && !allowed.contains("needs level"), "{allowed}");
         assert!(allowed.contains("board.import_netlist") && allowed.contains("stopped at step 1"), "{allowed}");
         std::fs::remove_dir_all(&outside).ok();
+        drop(session);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

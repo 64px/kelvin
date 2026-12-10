@@ -1,4 +1,5 @@
 mod jobs;
+mod recovery;
 mod mcp;
 mod plugin_tools;
 #[cfg(test)]
