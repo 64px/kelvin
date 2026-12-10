@@ -124,7 +124,7 @@ impl RenderSettings {
         let light = get(NETNAMES_LAYER_ID_START);
         let dark = light.inverted();
         for l in (0..PCB_LAYER_ID_COUNT).filter(|&l| is_copper_layer(l)) {
-            let label = if palette != Palette::Porcelain && colors[&l].get_brightness() > 0.5 { dark.clone() } else { light.clone() };
+            let label = if colors[&l].get_brightness() > 0.5 { dark.clone() } else { light.clone() };
             colors.insert(netname_layer(l), label);
         }
         RenderSettings {
