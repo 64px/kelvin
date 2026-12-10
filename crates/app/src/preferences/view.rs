@@ -515,13 +515,15 @@ fn footer(p: &Preferences, c: &Colors) -> El {
             .child(text(p.invalid_message()).font(ty::LABEL).color(c.error).truncate().min_w(0.0))
             .on_press_tx(|s: &mut State, tx| s.preferences_show_invalid(tx))
     });
-    let notice = p.notice.filter(|_| p.invalid.is_empty()).map(|message| row().key("preferences-notice").min_w(0.0).shrink().role("status").label(message).child(text(message).font(ty::LABEL).color(c.ink_muted).truncate().min_w(0.0)));
+    let failed = p.failed.as_ref().filter(|_| p.invalid.is_empty()).map(|message| row().key("preferences-failed").min_w(0.0).shrink().role("alert").label(message.clone()).child(text(message.clone()).font(ty::LABEL).color(c.error).max_lines(2).min_w(0.0)));
+    let notice = p.notice.filter(|_| p.invalid.is_empty() && p.failed.is_none()).map(|message| row().key("preferences-notice").min_w(0.0).shrink().role("status").label(message).child(text(message).font(ty::LABEL).color(c.ink_muted).truncate().min_w(0.0)));
     row().h(FOOTER_H)
         .px(16.0)
         .gap(12.0)
         .items_center()
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
         .children(note)
+        .children(failed)
         .children(notice)
         .child(spacer())
         .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_preferences()).build(&p.kit).key("preferences-cancel"))

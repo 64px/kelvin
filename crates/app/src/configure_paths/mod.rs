@@ -169,7 +169,7 @@ impl State {
         if let Some(dir) = dir
             && let Err(error) = paths.common.try_save_to_file(Some(dir), false)
         {
-            self.toast("Configure Paths not saved", format!("{error}. Fix the folder or press Cancel"), false);
+            paths.status = Some(crate::preferences::not_saved(&error.to_string()));
             self.configure_paths = Some(paths);
         }
     }
@@ -193,8 +193,8 @@ mod tests {
         std::fs::create_dir_all(&blocked).unwrap();
         s.configure_paths_ok_in(Some(&dir));
         assert!(s.configure_paths.is_some(), "the dialog stays open with the values");
-        let toast = s.ui.toasts.iter().find(|toast| toast.title == "Configure Paths not saved").expect("a toast names the failure");
-        assert!(toast.detail.contains("kicad_common.json"), "{}", toast.detail);
+        let said = s.configure_paths.as_ref().and_then(|p| p.status.as_deref()).expect("the dialog names the failure");
+        assert!(said.contains("kicad_common.json"), "{said}");
         std::fs::remove_dir(&blocked).unwrap();
         s.configure_paths_ok_in(Some(&dir));
         assert!(s.configure_paths.is_none(), "OK closes once the folder is writable");

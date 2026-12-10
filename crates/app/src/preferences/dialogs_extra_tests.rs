@@ -107,8 +107,8 @@ fn preferences_stay_open_when_a_settings_file_cannot_be_written() {
     std::fs::create_dir_all(&blocked).unwrap();
     s.preferences_ok_in(Some(&dir));
     assert!(s.preferences.is_some(), "the dialog stays open with the values");
-    let toast = s.ui.toasts.iter().find(|toast| toast.title == "Preferences not saved").expect("a toast names the failure");
-    assert!(toast.detail.contains("kicad_common.json"), "{}", toast.detail);
+    let said = s.preferences.as_ref().and_then(|p| p.failed.as_deref()).expect("the dialog names the failure");
+    assert!(said.contains("kicad_common.json"), "{said}");
     std::fs::remove_dir(&blocked).unwrap();
     s.preferences_ok_in(Some(&dir));
     assert!(s.preferences.is_none(), "OK closes once the folder is writable");

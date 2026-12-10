@@ -69,10 +69,8 @@ pub fn not_saved(s: &mut State) {
     let blocked = dir.join("kicad_common.json");
     let _ = std::fs::create_dir_all(&blocked);
     let failures = preferences.write_all(&dir);
+    preferences.failed = failures.first().map(|first| super::not_saved(first));
     s.preferences = Some(preferences);
-    if let Some(first) = failures.first() {
-        s.toast("Preferences not saved", format!("{first}. Fix the folder or press Cancel"), false);
-    }
 }
 
 pub fn invalid(s: &mut State) {

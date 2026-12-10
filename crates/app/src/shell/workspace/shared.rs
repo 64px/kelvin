@@ -187,6 +187,7 @@ pub(crate) fn ask(s: &mut State) {
     };
     let verb = if changed.iter().all(|changed| !changed.file.exists()) { "removed" } else { "saved" };
     let dirty = s.unsaved_work();
+    let held = if only_outside { "is open here" } else { "this tab also holds" };
     let message = if dirty {
         let work: Vec<String> = mine.iter().map(|file| name_of(file)).collect();
         let over: Vec<String> = changed.iter().filter(|changed| mine.contains(&changed.file)).map(|changed| name_of(&changed.file)).collect();
@@ -196,10 +197,10 @@ pub(crate) fn ask(s: &mut State) {
             let whose = if only_outside { "the change on disk".to_owned() } else { format!("{by}'s change") };
             format!("; saving {} there writes over {whose}", listed(&over))
         };
-        format!("{by} {verb} {file}, which this tab also holds. This tab has unsaved changes to {}. Reload first asks whether to save them{overwrite}, then loads the project from disk. Keep this copy keeps this tab as it is.", listed(&work))
+        format!("{by} {verb} {file}, which {held}. This tab has unsaved changes to {}. Reload first asks whether to save them{overwrite}, then loads the project from disk. Keep this copy keeps this tab as it is.", listed(&work))
     } else {
         let over_change = if only_outside { "the change on disk" } else if outside { "the other changes" } else { "the other tab's change" };
-        format!("{by} {verb} {file}, which this tab also holds. Reload loads the project from disk with that change. Keep this copy keeps the version this tab loaded: its next save of {file} writes over {over_change}.")
+        format!("{by} {verb} {file}, which {held}. Reload loads the project from disk with that change. Keep this copy keeps the version this tab loaded: its next save of {file} writes over {over_change}.")
     };
     let dialog = Dialog::new(&title, &message, |s: &mut State, answer| {
         let active = s.workspace.active;

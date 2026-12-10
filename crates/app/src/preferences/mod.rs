@@ -106,6 +106,7 @@ pub struct Preferences {
     pub sketch: [bool; 3],
     pub sketch_changed: bool,
     pub notice: Option<&'static str>,
+    pub failed: Option<String>,
     pub confirm_reset: bool,
     pub python_checked: std::cell::RefCell<Option<(bool, String, String)>>,
     pub data_sources: std::cell::RefCell<Option<Vec<String>>>,
@@ -429,6 +430,10 @@ impl Preferences {
     }
 }
 
+pub(crate) fn not_saved(failure: &str) -> String {
+    format!("Not saved. {failure}. Fix the folder or press Cancel.")
+}
+
 fn save_viewer3d_options(preferences: &Preferences, dir: &std::path::Path) -> Result<(), String> {
     let mut file = loaded(new_eda_3d_viewer_settings);
     for path in &preferences.changed_viewer3d {
@@ -570,6 +575,7 @@ impl State {
             sketch: [self.gerbview.display.flashed_items_fill, self.gerbview.display.lines_fill, self.gerbview.display.polygons_fill],
             sketch_changed: false,
             notice: None,
+            failed: None,
             confirm_reset: false,
             python_checked: std::cell::RefCell::new(None),
             data_sources: std::cell::RefCell::new(None),
@@ -781,6 +787,7 @@ impl State {
             self.preferences = Some(preferences);
             return;
         }
+        preferences.failed = None;
         let mut failures: Vec<String> = Vec::new();
         let mut hotkeys_written = false;
         if let Some(dir) = dir {
@@ -806,7 +813,7 @@ impl State {
             }
         }
         if let Some(first) = failures.first() {
-            self.toast("Preferences not saved", format!("{first}. Fix the folder or press Cancel"), false);
+            preferences.failed = Some(not_saved(first));
             self.preferences = Some(preferences);
             return;
         }
