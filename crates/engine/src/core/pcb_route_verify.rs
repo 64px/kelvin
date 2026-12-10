@@ -72,6 +72,9 @@ pub(super) fn violations(file: &Path, project: Option<&ProjectFile>, mut board: 
     text_vars::set_project(&mut board, file);
     board.synchronize_properties();
     let mut drc = DrcBoard::new(file, board, project.cloned());
+    if codes.is_none() {
+        drc.finish_connectivity();
+    }
     for code in DrcCode::ALL {
         if codes.is_some_and(|codes| !codes.contains(&code)) {
             drc.design.set_severity(code, Severity::Ignore);
@@ -85,9 +88,13 @@ pub(super) fn violations(file: &Path, project: Option<&ProjectFile>, mut board: 
     checker.skip_ignored_providers();
     let options = RunOptions { units: EdaUnits::Mm, report_all_track_errors: true, test_footprints: false };
     let reporter = job.reporter();
-    let found = run_tests(&checker, &expr, &drc.state, options, Some(&reporter));
+    let mut found = run_tests(&checker, &expr, &drc.state, options, Some(&reporter));
     if job.discarded() {
         return Vec::new();
+    }
+    let board_marker = drc.state.board_uuid;
+    for violation in &mut found {
+        violation.items.retain(|&item| item != board_marker);
     }
     found.into_iter().filter(|violation| codes.is_none_or(|codes| codes.contains(&violation.code))).collect()
 }

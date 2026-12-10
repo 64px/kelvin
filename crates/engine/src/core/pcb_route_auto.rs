@@ -154,7 +154,7 @@ pub(super) const AUTOROUTE: CommandDef = CommandDef {
         ArgDef::new("variants", ArgKind::Bool, "After the field search, try the fixed layer and via variants.").default("true"),
         ArgDef::new("timing", ArgKind::Bool, "Add the measured times of the stages and of the connections to the output. They differ from run to run; the rest of the output does not.").default("false"),
         ArgDef::new("max_seconds", ArgKind::Integer, "Stop searching after this many seconds, then check and keep what is routed. 0 means no limit. A stopped run is not repeatable: the result then depends on the machine.").default("0"),
-        ArgDef::new("check", ArgKind::Text, "full: after the search, run the whole design rule check on the refilled result and list the new violations of codes the search does not guarantee in warnings. fast: skip that run.").default("full"),
+        ArgDef::new("check", ArgKind::Text, "full: after the search, run the whole design rule check on the refilled result and list the new violations of codes the search does not guarantee in warnings. fast: skip that run.").values(&["full", "fast"]).default(r#""full""#),
         ArgDef::new("plan_only", ArgKind::Bool, "Read the board and the rules and report what a run would route and how, without searching or changing anything.").default("false"),
     ],
     kicad_actions: &["pcbnew.InteractiveRouter.Autoroute"],

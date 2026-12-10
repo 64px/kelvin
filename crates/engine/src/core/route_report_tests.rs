@@ -27,7 +27,7 @@ const WIDE_TRACK: &str = "(version 1)\n(rule w (constraint track_width (min 0.8m
 
 #[test]
 fn a_stop_inside_a_search_ends_it_within_one_batch_of_expansions() {
-    let (engine, _) = on_disk("report-stop-search", &walls("*.Cu"), "", "{}");
+    let (engine, _) = on_disk("report-stop-search", &walls("*.Cu"), WIDE_TRACK, "{}");
     let board = engine.design().pcb().clone();
     let mut tool = RouterInputs::of(engine.design(), None, None, None).build(&board).unwrap();
     tool.use_command_settings();

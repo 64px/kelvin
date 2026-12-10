@@ -162,7 +162,7 @@ fn read_back_removes_a_dangling_stub_and_reports_an_unjoined_connection() {
     let mut log = vec![Entry { of: vec![0], changes: vec![BoardChange::Add { item: BoardTrack::Track(stub), group: None }], narrowed: None }];
     let mut failed = BTreeMap::new();
     let inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
-    let report = settle(&plan, board, &inputs, &mut log, &mut failed);
+    let report = settle(&plan, board, &inputs, &mut log, &mut failed, &super::job::Job::default());
     assert_eq!((report.unjoined, report.dangling_removed), (1, 1));
     assert!(log.is_empty(), "no change is left");
     assert_eq!(failed.get(&0).map(String::as_str), Some("the laid copper does not join its two ends"));
