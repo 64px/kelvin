@@ -7,13 +7,13 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 
 | Package | State | Lane (task id suffix) | Branch | Batch |
 | --- | --- | --- | --- | --- |
-| U4a | finished once, sent back (corner insert writes a duplicate point, list not docked, inspector halves, wire ends, arc heuristic) | `...delegate-task:u3-u4a-1` | `t3/U4a` | |
-| U4b | accepted after one send-back, merged into `int/U-3`; waits for the batch pictures (lead fixed: net labels follow a patched scene) | `...delegate-task:u3-u4b-1` | `t3/U4b` | |
-| U4j | waits on U1a | | | |
-| U4c1 | waits on U1a, U4a, U4b | | | |
-| U4d | waits on U1a, U4a | | | |
+| U4a | accepted after one send-back, merged into `int/U-3`; batch 1 running (lead fixed: carry drawing for carried items only) | `...delegate-task:u3-u4a-1` | `t3/U4a` | |
+| U4b | accepted after one send-back, merged into `int/U-3`; batch 1 running (lead fixed: net labels follow a patched scene, test seen failing) | `...delegate-task:u3-u4b-1` | `t3/U4b` | |
+| U4j | lane running (started 2026-12-10 09:2x, base `int/U-3` with U4a, U4b, `v02` 5a23a4ec2) | `...delegate-task:u3-u4j-1` | `t3/U4j` | |
+| U4c1 | lane running (started 2026-12-10 09:2x, base `int/U-3` with U4a, U4b, `v02` 5a23a4ec2) | `...delegate-task:u3-u4c1-1` | `t3/U4c1` | |
+| U4d | lane running (started 2026-12-10 09:2x, base `int/U-3` with U4a, U4b, `v02` 5a23a4ec2) | `...delegate-task:u3-u4d-1` | `t3/U4d` | |
 | U4e | waits on U1a, U2e, U4b | | | |
-| U4f | waits on U1a, U4b | | | |
+| U4f | lane running (started 2026-12-10 09:2x, base `int/U-3` with U4a, U4b, `v02` 5a23a4ec2) | `...delegate-task:u3-u4f-1` | `t3/U4f` | |
 | U4o | waits on U1a, U2e | | | |
 | U4c2 | waits on U1a, U4a, U2g | | | |
 | U4c3 | waits on U2f, U2b, U4b | | | |
