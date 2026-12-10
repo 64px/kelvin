@@ -267,7 +267,7 @@ fn tree(s: &State, select: &SelectModel) -> El {
     let rows = col().key("select-model-rows").growth(GrowthSpec::default()).virtual_rows(select.rows.len(), ROW_H, line_key, line);
     let empty = select.rows.is_empty().then(|| col().px(12.0).py(4.0).child(text("This folder holds no 3D model file.").font(ty::LABEL).color(c.ink_muted).wrap()));
     let up = Button::new("Parent folder").variant(ButtonVariant::Neutral).disabled(select.root.parent().is_none()).on_press(|s: &mut State| s.select_model_up()).build(&select.kit).key("select-model-up");
-    let head = row().px(8.0).py(6.0).gap(8.0).items_center().child(up).child(text(select.root.display().to_string()).font(ty::LABEL).color(c.ink_muted).truncate().min_w(0.0).shrink());
+    let head = row().px(8.0).py(6.0).gap(8.0).items_center().child(up).child(text(select.root.display().to_string()).font(ty::LABEL).color(c.ink).truncate().min_w(0.0).shrink());
     col().grow(1.0)
         .min_h(0.0)
         .child(group_label(c, "Files"))

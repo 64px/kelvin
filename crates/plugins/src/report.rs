@@ -9,7 +9,7 @@ use crate::run::Outcome;
 use crate::trust;
 
 const RESULT_LIMIT: usize = 24_000;
-pub const REPLY_RESULT_BYTES: usize = 6_000;
+pub const REPLY_RESULT_BYTES: usize = kelvin_engine::ax::budget::SCRIPT_BYTES;
 const LONGEST_TEXT: usize = 160;
 const MARKER_ROOM: usize = 32;
 const TOO_LARGE: &str = "only the start of the result is shown; filter, slice or count in the script for the rest";
@@ -160,10 +160,14 @@ fn compacted(value: &Value, out: &mut Map<String, Value>) {
         return;
     }
     out.insert("result_bytes".into(), json!(bytes));
+    let kept = bytes <= RESULT_LIMIT;
+    if kept {
+        out.insert("result_kept".into(), json!(value.to_string()));
+    }
     match cut_to(value, REPLY_RESULT_BYTES) {
         Some(shorter) => {
             out.insert("result".into(), shorter);
-            out.insert("hint".into(), json!("long lists and texts are cut; filter or count in the script for the rest"));
+            out.insert("hint".into(), json!(if kept { "long lists and texts are cut; filter or count in the script for the rest" } else { "too large to keep: slice in the script" }));
         }
         None => {
             let (_, head) = measure(value, REPLY_RESULT_BYTES);
@@ -388,6 +392,19 @@ mod tests {
         assert!(report.get("result").is_none());
         assert_eq!((&report["result_bytes"], &report["hint"]), (&json!(bytes_of(&result)), &json!(TOO_LARGE)));
         assert_eq!(report["result_start"], json!(&result.to_string()[..REPLY_RESULT_BYTES]));
+    }
+
+    #[test]
+    fn a_cut_result_keeps_the_full_value_for_the_session_and_a_huge_one_does_not() {
+        let parts: Vec<_> = (0..800).map(|n| json!({ "ref": format!("R{n}") })).collect();
+        let result = json!({ "parts": parts });
+        assert!(bytes_of(&result) > REPLY_RESULT_BYTES && bytes_of(&result) <= RESULT_LIMIT, "{}", bytes_of(&result));
+        let report = reply(&returned(result.clone()));
+        assert_eq!(report["result_kept"], json!(result.to_string()));
+        let huge: Vec<Value> = (0..40_000).map(|n| json!(format!("R{n}"))).collect();
+        let report = reply(&returned(json!({ "refs": huge })));
+        assert!(report.get("result_kept").is_none(), "{report}");
+        assert_eq!(report["hint"], json!("too large to keep: slice in the script"));
     }
 
     #[test]

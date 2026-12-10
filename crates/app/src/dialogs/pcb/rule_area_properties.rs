@@ -61,7 +61,7 @@ pub static RULE_AREA_PROPERTIES: Dialog = Dialog {
     changed: unchanged,
     key: title_key,
     check: no_check,
-    apply: "OK",
+    apply: "Save rule area changes",
     buttons: &[],
     default: None,
     modeless: false,

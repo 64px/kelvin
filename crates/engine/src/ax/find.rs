@@ -143,6 +143,8 @@ pub struct Query {
     pub fields: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<usize>,
 }
 
 pub const DEFAULT_LIMIT: usize = 50;
@@ -194,6 +196,7 @@ impl Serialize for Row {
 pub struct Found {
     pub kind: Kind,
     pub matches: usize,
+    pub next_from: Option<usize>,
     pub rows: Vec<Row>,
     pub next: Vec<Hint>,
 }
@@ -205,6 +208,9 @@ impl Serialize for Found {
         map.serialize_entry("matches", &self.matches)?;
         if self.rows.len() < self.matches {
             map.serialize_entry("showing", &format!("{} of {}", self.rows.len(), self.matches))?;
+        }
+        if let Some(next_from) = self.next_from {
+            map.serialize_entry("next_from", &next_from)?;
         }
         map.serialize_entry(self.kind.plural(), &self.rows)?;
         map.end()
@@ -354,12 +360,13 @@ pub fn find(engine: &Engine, names: &Names, query: &Query) -> Result<Found, AxEr
         return Err(AxError::argument("limit", "the limit is 1 or more", format!("leave it out for {DEFAULT_LIMIT}")));
     }
     let limit = query.limit.unwrap_or(if kind == Kind::Sheet { 40 } else { DEFAULT_LIMIT });
+    let from = query.from.unwrap_or(0);
     let candidates = candidates(engine, names, query, kind)?;
     let matches = candidates.len();
     let wanted: Vec<&str> = if fields.is_empty() { defaults.to_vec() } else { fields };
-    let shown: Vec<&Candidate> = candidates.iter().take(limit).collect();
+    let shown: Vec<&Candidate> = candidates.iter().skip(from).take(limit).collect();
     let arcs = shown.iter().any(|candidate| candidate.row.iter().any(|(name, cell)| *name == "xm" && *cell != Cell::Empty));
-    let rows = shown
+    let rows: Vec<Row> = shown
         .into_iter()
         .map(|candidate| {
             let mut row: Vec<(&'static str, Cell)> = Vec::new();
@@ -379,13 +386,15 @@ pub fn find(engine: &Engine, names: &Names, query: &Query) -> Result<Found, AxEr
             Row(row)
         })
         .collect();
+    let shown_count = rows.len();
+    let next_from = (from + shown_count < matches).then_some(from + shown_count);
     let mut next = Vec::new();
     if matches == 0 {
         next.extend(relaxed(engine, names, query, kind));
-    } else if matches > limit {
-        next.push(Hint::new("find", "the same query with a higher limit").args_of(&Query { limit: Some(limit * 4), kind: Some(kind), ..query.clone() }));
+    } else if let Some(next_from) = next_from {
+        next.push(Hint::new("find", "the next rows").args_of(&Query { from: Some(next_from), limit: Some(limit), kind: Some(kind), ..query.clone() }));
     }
-    Ok(Found { kind, matches, rows, next })
+    Ok(Found { kind, matches, next_from, rows, next })
 }
 
 fn relaxed(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Vec<Hint> {
@@ -425,7 +434,7 @@ fn relaxed(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Vec<Hin
                 "field left out" => "0 matched; without field some match",
                 _ => "0 matched; without ref some match",
             };
-            return vec![Hint::new("find", note).args_of(&Query { kind: Some(kind), limit: None, ..trial })];
+            return vec![Hint::new("find", note).args_of(&Query { from: None, kind: Some(kind), limit: None, ..trial })];
         }
     }
     Vec::new()
@@ -480,7 +489,7 @@ fn candidates(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Resu
 impl Hint {
     pub fn args_of(mut self, query: &Query) -> Hint {
         if let Ok(Value::Object(map)) = serde_json::to_value(query) {
-            for name in ["kind", "ref", "value", "net", "layer", "near", "radius", "box", "name", "text", "field", "fields", "limit"] {
+            for name in ["kind", "ref", "value", "net", "layer", "near", "radius", "box", "name", "text", "field", "fields", "limit", "from"] {
                 if let Some(value) = map.get(name) {
                     self.args.push((name, value.clone()));
                 }

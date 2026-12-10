@@ -140,7 +140,7 @@ fn plan_one(commit: &Commit, linked: &Linked) -> Result<Applied, String> {
         .load(&linked.link.lib_nickname, &linked.link.item_name)
         .map_err(|_| "design block is not in the loaded libraries".to_string())?;
     let Some(file) = block.board_file.clone() else { return Err("design block has no saved PCB layout".to_string()) };
-    let load_failed = || "could not load the design block's layout".to_string();
+    let load_failed = || "The design block's layout could not be loaded.".to_string();
     let text = crate::richio::read_utf8_text(&file).map_err(|_| load_failed())?;
     let loaded = crate::pcb::parse_board(&text).map_err(|_| load_failed())?;
     let (mut items, nets) = parsed_appended(real, &loaded).map_err(|_| load_failed())?;

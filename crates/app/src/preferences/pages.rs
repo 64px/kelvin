@@ -151,7 +151,7 @@ static COMMON: [Row; 34] = [
     Row::Group("Project Backup"),
     Row::Check("Automatically backup projects", "auto_backup.enabled"),
     Row::Pick("Format", "auto_backup.format", &[(0, "Incremental"), (1, "Zip archive")]),
-    Row::Pick("Location", "auto_backup.location", &[(0, "Project directory"), (1, "User data directory")]),
+    Row::Pick("Location", "auto_backup.location", &[(0, "Project folder"), (1, "User data folder")]),
     real("Maximum total backup size", "auto_backup.limit_total_size", "MB", 1.0 / 1_048_576.0),
 ];
 

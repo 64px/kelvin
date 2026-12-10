@@ -80,7 +80,7 @@ pub(super) struct Source {
 pub(super) fn read_source(design: &Design, args: &Args) -> Result<Source, CommandError> {
     let name = args.text("file");
     if name.is_empty() {
-        return Err(CommandError::argument("file", "Please select a file to import.".to_string()));
+        return Err(CommandError::argument("file", "Select a file to import.".to_string()));
     }
     let path = Path::new(name);
     let extension = path.extension().and_then(|extension| extension.to_str()).unwrap_or("");

@@ -401,7 +401,7 @@ fn field_rows(items: &[Picked]) -> Vec<Property> {
                 _ => PropValue::Mixed,
             };
             let edit = if footprint {
-                Edit::ReadOnly(Some("Kelvin cannot set a footprint field by name yet: the engine has no setter for it.".into()))
+                Edit::ReadOnly(Some("Kelvin cannot set this field by name yet.".into()))
             } else if per_item.iter().any(|fields| fields.iter().all(|(n, _)| *n != name)) {
                 Edit::ReadOnly(Some("Some selected items have no field of this name; the engine adds a field to one item only through the symbol fields table.".into()))
             } else {
@@ -460,13 +460,13 @@ fn edit_of(items: &[Picked], prop: &'static Prop, value: &PropValue, current: Op
         copper |= properties::layer_limit(listed.owner.name, listed.prop.name) == Some(properties::LayerLimit::EnabledCopper);
         let accessor = accessor_of(&listed);
         if !listed.prop.read_only && accessor.is_some_and(|a| a.set.is_none()) {
-            return Edit::ReadOnly(Some("Kelvin cannot set this property yet: the setter is not ported.".into()));
+            return Edit::ReadOnly(Some("Kelvin cannot set this property yet.".into()));
         }
         if listed.prop.read_only || !is_writable(class, &listed, &cx, &picked.item) {
             return Edit::ReadOnly(None);
         }
-        if let Some(a) = accessor.filter(|a| !a.incomplete.is_empty() && !(on_board && kelvin_engine::core::board_property_completed(picked.item.kind(), prop.name))) {
-            return Edit::ReadOnly(Some(format!("Kelvin cannot set this property yet: the setter needs {}.", a.incomplete)));
+        if accessor.is_some_and(|a| !a.incomplete.is_empty() && !(on_board && kelvin_engine::core::board_property_completed(picked.item.kind(), prop.name))) {
+            return Edit::ReadOnly(Some("Kelvin cannot set this property yet.".into()));
         }
     }
     let current = current.as_ref().and_then(Value::as_int);

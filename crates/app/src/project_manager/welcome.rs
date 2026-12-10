@@ -71,7 +71,7 @@ impl Default for Welcome {
     }
 }
 
-fn edited(board: &Path) -> String {
+pub(crate) fn edited(board: &Path) -> String {
     let age = std::fs::metadata(board).and_then(|data| data.modified()).ok().and_then(|at| SystemTime::now().duration_since(at).ok());
     let Some(seconds) = age.map(|age| age.as_secs()) else { return String::new() };
     let count = |n: u64, unit: &str| format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" });
@@ -277,12 +277,12 @@ fn tray(card: &Card, c: &Colors, size: [f32; 2]) -> El {
             .child(
                 row().pin(Some(16.0), None, Some(16.0), Some(13.0))
                     .items_center()
-                    .child(text(format!("{} \u{d7} {} mm", millimetres(shown.facts.width_nm), millimetres(shown.facts.height_nm))).font(ty::SPECIMEN).color(c.ink_muted))
+                    .child(text(format!("{} \u{d7} {} mm", millimetres(shown.facts.width_nm), millimetres(shown.facts.height_nm))).font(ty::SPECIMEN).color(c.ink))
                     .child(spacer())
                     .child(text(layers(shown.facts.copper_layers)).font(ty::SPECIMEN).color(c.ink_muted)),
             ),
         Plate::Drawing => base,
-        Plate::Missing => base.child(el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().child(text("No board in this project").font(ty::LABEL).color(c.ink_muted))),
+        Plate::Missing => base.child(el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().child(text("No board in this project. Create one from the board actions.").font(ty::LABEL).color(c.ink_muted))),
     }
 }
 

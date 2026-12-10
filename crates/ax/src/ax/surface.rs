@@ -21,7 +21,7 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "check",
-        description: "DRC on the board, a `box`, `near` a target, or `parts`; ERC with `erc`; a design review with `review`. Violations by rule with place, items, fix hint. Scoped checks skip 18 board-wide rules and KiCad's 199-per-rule cap.",
+        description: "DRC on the board, a `box`, `near` a target, or `parts`; ERC with `erc`; review with `review`. Violations by rule: place, items, fix. Scoped checks skip 18 board-wide rules and the 199-per-rule cap.",
         schema: check_schema,
     },
     ToolDef {
@@ -31,7 +31,7 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "edit",
-        description: "Runs engine commands a script cannot, such as ones that write files (part.import), as one undo step. Names and lengths as in `execute`'s apply; `preview: true` changes nothing.",
+        description: "Runs engine commands a script cannot, such as part.import (writes files), as one undo step. Names and lengths as in `execute`'s apply; `preview: true` changes nothing.",
         schema: edit_schema,
     },
     ToolDef { name: "query", description: "Runs a read-only engine query by name, such as one that `search` lists with `via: query`. Ids and lengths in `args` are read as in `edit`.", schema: query_schema },
@@ -45,8 +45,8 @@ pub const TOOLS: [ToolDef; 10] = [
         description: "Opens a .kicad_pro, .kicad_sch or .kicad_pcb and returns its summary; unsaved changes are dropped.",
         schema: open_schema,
     },
-    ToolDef { name: "save", description: "Writes changed documents as KiCad does; a change to any sheet writes every sheet.", schema: save_schema },
-    ToolDef { name: "undo", description: "Takes back the last change; with `redo: true`, makes it again.", schema: undo_schema },
+    ToolDef { name: "save", description: "Writes changed documents as KiCad does; one changed sheet writes every sheet.", schema: save_schema },
+    ToolDef { name: "undo", description: "Takes back the last change; `redo: true` makes it again.", schema: undo_schema },
 ];
 
 
@@ -86,6 +86,7 @@ fn find_schema() -> Value {
             "box": mm_box(),
             "fields": { "type": "array", "items": { "type": "string" }, "description": "Columns." },
             "limit": { "type": "integer", "description": "Default 50." },
+            "from": { "type": "integer" },
         }),
         &[],
     )
@@ -103,6 +104,7 @@ fn check_schema() -> Value {
             "radius": { "type": "number", "description": "mm around `near`. Default 5." },
             "parts": { "type": "array", "items": { "type": "string" }, "description": "Parts, pads or ids; keeps their violations." },
             "per_rule": { "type": "integer", "description": "Default 3." },
+            "from": { "type": "integer" },
         }),
         &[],
     )
@@ -146,7 +148,7 @@ fn query_schema() -> Value {
 }
 
 fn search_schema() -> Value {
-    object(json!({ "query": { "type": "string" }, "detail": { "type": "boolean", "description": "Every argument of each result." }, "limit": { "type": "integer", "description": "Default 5." } }), &["query"])
+    object(json!({ "query": { "type": "string" }, "detail": { "type": "boolean", "description": "Every argument of each result." }, "limit": { "type": "integer", "description": "Default 5." }, "from": { "type": "integer" } }), &["query"])
 }
 
 fn open_schema() -> Value {

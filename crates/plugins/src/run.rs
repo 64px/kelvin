@@ -1,5 +1,6 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use kelvin_engine::core::{Author, Diff, DraftMark, Engine, Parked};
@@ -307,7 +308,13 @@ impl Session {
         let frame_clock = frame.clock.clone();
         self.state.clock = frame_clock.clone();
         let (watched, root) = (frame_clock, self.clock.clone());
-        let reporter = Arc::new(ProgressReporter::watching(move || watched.must_interrupt() || root.must_interrupt()));
+        let interrupted = Arc::new(AtomicBool::new(false));
+        let told = interrupted.clone();
+        let reporter = Arc::new(ProgressReporter::watching(move || {
+            let stop = watched.must_interrupt() || root.must_interrupt();
+            told.fetch_or(stop, Ordering::Relaxed);
+            stop
+        }));
         self.state.interrupt = Some(reporter.clone());
         engine.set_interrupt(Some(reporter.clone()));
         let started = Instant::now();
@@ -319,10 +326,14 @@ impl Session {
                 _ => Host { engine, state }.call(&op, args).map(Ok),
             }
         }));
-        let cancelled = self.state.interrupt.as_ref().is_some_and(|interrupt| interrupt.is_cancelled());
+        let cancelled = interrupted.load(Ordering::Relaxed);
         engine.set_interrupt(None);
         self.state.interrupt = None;
         frame.clock.add_host(started.elapsed());
+        if !cancelled {
+            frame.clock.allow_to_report();
+            self.clock.allow_to_report();
+        }
         let stopped = cancelled || frame.clock.must_stop() || self.clock.must_interrupt();
         let timed = frame.clock.over().is_some() || self.clock.over() == Some(Over::Total);
         match reply {

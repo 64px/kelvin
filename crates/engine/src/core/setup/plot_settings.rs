@@ -48,7 +48,7 @@ pub const PLOT_SETTINGS: CommandDef = CommandDef {
         ArgDef::new("format", ArgKind::Text, "Plot format.").values(&["gerber", "post", "svg", "dxf", "pdf"]),
         ArgDef::new("layers", ArgKind::Texts, "The layers to plot, by name."),
         ArgDef::new("layers_to_include_on_all_layers", ArgKind::Texts, "The layers that print on every plotted layer, by name, in the order of the list."),
-        ArgDef::new("output_directory", ArgKind::Text, "Output directory, absolute or relative to the board file.").file(FileArg::Target),
+        ArgDef::new("output_directory", ArgKind::Text, "Output folder, absolute or relative to the board file.").file(FileArg::Target),
         ArgDef::new("drill_shape", ArgKind::Text, "Drill marks.").values(&["none", "small", "full"]),
         ArgDef::new("scale_selection", ArgKind::Integer, "Scaling: 0 auto, 1 is 1:1, 2 is 3:2, 3 is 2:1, 4 is 3:1."),
         ArgDef::new("dnp", ArgKind::Text, "Do-not-populate footprints on the fabrication layers.").values(&["show", "hide", "crossout"]),

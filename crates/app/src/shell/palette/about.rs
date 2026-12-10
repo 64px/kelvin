@@ -135,7 +135,7 @@ fn footer(about: &About) -> Footer {
             about.copied = true;
         }
     });
-    Footer::Actions { summary: None, error: false, extra: vec![copy], cancel: None, primary: Primary::Ready { key: "about-ok".to_owned(), label: "OK".to_owned(), press: super::dismiss } }
+    Footer::Actions { summary: None, error: false, extra: vec![copy], cancel: None, primary: Primary::Ready { key: "about-ok".to_owned(), label: "Close".to_owned(), press: super::dismiss } }
 }
 
 pub fn scene(s: &mut State) {

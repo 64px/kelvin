@@ -14,6 +14,7 @@ mod form_zone;
 pub mod hotkeys;
 pub mod menu;
 pub mod menubar;
+mod kicad_words;
 
 use kelvin_engine::core::{COMMANDS, CommandDef, find_command};
 use rune::{Cursor, El, Icon, Key, Span, TextEdit, Tx, col, el, icon, rich, row, spacer, text, text_input};
@@ -25,7 +26,7 @@ use super::{List, State, View, checks, chrome::caps, icons};
 use crate::dialogs::Dialog;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
-pub use enable::disabled;
+pub use enable::{disabled, reason_for_action};
 
 pub(super) const WIDTH: f32 = 600.0;
 const ITEM_H: f32 = space::CONTROL;
@@ -34,7 +35,6 @@ const RECENT: usize = 5;
 const ENGINE_META: &str = "Engine command";
 const ENGINE_RANK: i32 = 10_000;
 const KEYWORD_BONUS: i32 = 20;
-const KEYWORDS: [(Action, &str); 4] = [(Action::RunErc, "ERC"), (Action::RunDrc, "DRC"), (Action::PlaceSymbol, "Add Symbol"), (Action::Rotate, "Rotate")];
 const SUGGESTED: [Action; 8] = [
     Action::ZoomFit,
     Action::ZoomSelection,
@@ -412,21 +412,27 @@ pub fn search(s: &State) -> Vec<Group> {
             let by_label = fuzzy_score(&pq, &r.label);
             let by_name = r.name.and_then(|name| fuzzy_score(&pq, name)).map(|score| score - 10);
             let plugin = matches!(r.target, Target::Native(_)).then_some("plugin");
-            let by_keyword = KEYWORDS.iter().filter(|(action, _)| r.target == Target::Command(*action)).map(|(_, word)| *word).chain(plugin).filter_map(|word| fuzzy_score(&pq, word)).map(|score| score + KEYWORD_BONUS).max();
+            let by_keyword = kicad_words::words_of(&r.target).chain(plugin).filter_map(|word| fuzzy_score(&pq, word)).map(|score| score + KEYWORD_BONUS).max();
             let Some((score, labelled)) = [(by_label, true), (by_name, false), (by_keyword, false)].into_iter().filter_map(|(score, labelled)| Some((score?, labelled))).reduce(|a, b| if b.0 > a.0 { b } else { a }) else { continue };
             let engine = if matches!(r.target, Target::Engine(_)) { ENGINE_RANK } else { 0 };
             found.push((score + recency(s, &r.target) - engine, r.label.len(), (at, labelled)));
         }
+        let keyed = kicad_words::keyed(s, q, &all);
+        let limit = if prefix.is_some() { 12 } else { 4 };
         let mut taken: Vec<Option<Runnable>> = all.into_iter().map(Some).collect();
-        let hits = best(found, if prefix.is_some() { 12 } else { 4 })
+        let name_hits: Vec<Hit> = best(found, limit)
             .into_iter()
             .filter_map(|(score, (at, labelled))| {
                 let r = taken[at].take()?;
                 let matched = if labelled { fuzzy_matched(&pq, &r.label) } else { Vec::new() };
-                Some(with_reason(s, Hit { target: r.target, label: r.label, matched, meta: r.meta, score, disabled: None }))
+                let meta = match r.target {
+                    Target::Command(action) => kicad_words::command_meta(s, action, &r.meta),
+                    _ => r.meta.clone(),
+                };
+                Some(with_reason(s, Hit { target: r.target, label: r.label, matched, meta, score, disabled: None }))
             })
             .collect();
-        groups.push(Group { title: "Commands".to_owned(), hits });
+        groups.push(Group { title: "Commands".to_owned(), hits: kicad_words::merged(keyed, name_hits, limit) });
     }
     if wants('@') {
         let mut found = Vec::new();
@@ -536,7 +542,7 @@ fn label(hit: &Hit, c: &Colors) -> El {
     if hit.matched.is_empty() && path > 0 {
         spans.push(Span { start: 0, end: path as u32, color: Some(c.ink_muted), ..Span::default() });
     }
-    let ink = if hit.disabled.is_some() { c.ink_muted } else { c.ink };
+    let ink = if hit.disabled.is_some() { c.disabled_ink } else { c.ink };
     for &b in &hit.matched {
         let len = hit.label[b..].chars().next().map_or(1, char::len_utf8);
         spans.push(Span { start: b as u32, end: (b + len) as u32, color: Some(ink), ..Span::default() });
@@ -552,7 +558,6 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
     };
     let off = hit.disabled.is_some();
     row().key(format!("hit{index}"))
-        .opacity(if off { 0.55 } else { 1.0 })
         .h(ITEM_H)
         .px(12.0)
         .gap(12.0)
@@ -564,10 +569,10 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
             s.ui.palette_index = index;
             activate(s, tx);
         })
-        .child(icon(glyph_for(s, &hit.target), 16.0).color(c.ink_muted.alpha(if off { 0.6 } else { 1.0 })))
+        .child(icon(glyph_for(s, &hit.target), 16.0).color(if off { c.disabled_ink } else { c.ink_muted }))
         .child(el().grow(1.0).min_w(0.0).child(label(hit, c)))
-        .child(text(hit.meta.clone()).font(ty::LABEL).color(c.ink_muted).max_w(if off { 260.0 } else { 200.0 }).truncate())
-        .children(keys.map(|k| row().w(84.0).justify_end().opacity(if off { 0.5 } else { 1.0 }).child(k)))
+        .child(text(hit.meta.clone()).font(ty::LABEL).color(if off { c.disabled_ink } else { c.ink_muted }).max_w(if off { 260.0 } else { 320.0 }).truncate())
+        .children(keys.map(|k| row().w(84.0).justify_end().child(k)))
 }
 
 pub fn activate(s: &mut State, tx: &mut Tx) {

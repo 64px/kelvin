@@ -63,7 +63,8 @@ fn the_project_tree_menu_offers_the_rows_that_kicad_allows_for_each_kind_and_ren
     };
     assert_eq!(words(&mut s, "notes.txt"), ["Edit in a Text Editor", "Rename File...", "-", delete]);
     assert_eq!(words(&mut s, "plot.pdf"), ["Rename File...", "-", delete], "a pdf has no text editor row");
-    assert_eq!(words(&mut s, "out"), ["New Directory...", "Open Directory in File Explorer"], "a folder is not renamed or deleted");
+    let open_folder = if cfg!(target_os = "macos") { "Open Folder in Finder" } else { "Open Folder in File Explorer" };
+    assert_eq!(words(&mut s, "out"), ["New Folder\u{2026}", open_folder], "a folder is not renamed or deleted");
 
     pick(&mut s, &TreePick::Rename(directory.join("notes.txt")));
     s.manager.entry = rune::TextEdit::new("readme.txt");

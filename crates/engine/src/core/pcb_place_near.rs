@@ -474,7 +474,7 @@ pub(super) fn spot(design: &Design, project: Option<&Project>, id: Kiid, target:
     Err({
         let side = if side == B_CU { ("back", "front") } else { ("front", "back") };
         CommandError::Refused(format!(
-            "no free spot within {} mm of {} on the {} side: courtyards, copper of other nets or the board edge block every position; next: side:{:?}, or give `at`",
+            "no free spot within {} mm of {} on the {} side: courtyards, copper of other nets or the board edge block every position; next: side: {}, or give a position with at",
             radius / 1_000_000,
             target.name,
             side.0,
