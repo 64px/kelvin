@@ -16,7 +16,7 @@ Build: `PC_SEAT=seat-app1 ~/kelvin-build/pc-sh int-T-C 'export KELVIN_REF=D:/kel
 | T2c | done, batch 3 | `...tc-lane-t2c-1` | `t3/tc-T2c` | 3 |
 | C1 | done, batch 4 | `...tc-lane-c1-1` | `t3/tc-C1` | 4 |
 | T4b | done, batch 6 | `thread:delegated-task:command%3Amcp%3Ae241c5f0-92d1-4b08-8036-888aca275e3f%3Adelegate-task%3Atc-lane-t4b-1` | `t3/tc-T4b` | 6 |
-| C3 | after C1; also W3C, W3B | | | |
+| C3 | lane started after W batch 4 (v02 fd5e88eb4) | `thread:delegated-task:command%3Amcp%3A1cc5e1c7-f365-4a4b-8f04-7d6555e5f2a3%3Adelegate-task%3Atc-lane-c3-1` | `t3/tc-C3` | 7 |
 | C2 | after C3, A3e | | | |
 | C6 | after C3, C1 | | | |
 | T2b | after O3a, T2a, W1B | | | |
