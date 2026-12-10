@@ -9,6 +9,7 @@ use kelvin_engine::kiid::Kiid;
 use rune::{Align, Cursor, El, PointerEvent, Tx, col, el, text};
 use serde_json::json;
 
+use super::frame::{Frame, fit_margins};
 use super::model::Selection;
 use super::open::Opening;
 use super::probe;
@@ -382,7 +383,8 @@ impl State {
 
     pub(super) fn panel_insets(&self, view: View) -> Insets {
         let edge = f64::from(space::EDGE);
-        let (top, bottom) = ((edge + f64::from(space::CONTROL)).max(f64::from(super::agentbar::covered_above(self))), f64::from(space::STATUS_H + super::agentbar::covered_below(self)));
+        let [_, fit_top, _, fit_bottom] = fit_margins();
+        let (top, bottom) = (f64::from(fit_top.max(super::agentbar::covered_above(self))), f64::from(fit_bottom + super::agentbar::covered_below(self)));
         if !self.ui.panels {
             return [0.0, top, 0.0, bottom];
         }
@@ -618,11 +620,12 @@ fn file_name(path: &std::path::Path) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
 }
 
-pub fn view(s: &State, (stage, scale): ([f32; 2], f32)) -> El {
-    let fits = |shown: &super::first_picture::Shown| shown.fits(stage, scale, s.adapter);
+pub fn view(s: &State, frame: &Frame, scale: f32) -> El {
+    let [free_x, free_y, free_w, free_h] = frame.free();
+    let fits = |shown: &super::first_picture::Shown| shown.fits([free_w, free_h], scale, s.adapter);
     let area = el()
         .key("canvas")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(space::STATUS_H))
+        .pin(Some(free_x), Some(free_y), Some(frame.inspector), Some(frame.dock + frame.rail))
         .fill(s.theme.c.ground)
         .clip_rounded(0.0)
         .accepts_extensions(&["svg", "dxf", "kicad_pcb", "kicad_sch", "png", "jpg", "jpeg", "kicad_mod", "kicad_sym"])

@@ -149,6 +149,30 @@ fn placing_a_block_twice_keeps_uuids_unique_and_groups_whole() {
     assert!(reopened_groups.iter().all(|group| group.members.len() == 2));
 }
 
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn a_case_only_block_rename_keeps_every_file() {
+    let (dir, mut engine) = project("case-rename");
+    let ids: Vec<String> = schematic_with_resistor(&mut engine).iter().map(Kiid::to_string).collect();
+    engine.apply_batch(&[call("design_block.save_selection", json!({ "ids": ids, "library": "Blocks", "name": "LDO" }))]).unwrap();
+    engine.apply_batch(&[call("design_block.set_properties", json!({ "block": "Blocks:LDO", "name": "ldo", "overwrite": true }))]).unwrap();
+    let library = dir.join("Blocks.kicad_blocks");
+    let names = |folder: &Path| -> Vec<String> {
+        let mut listed: Vec<String> =
+            std::fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        listed.sort();
+        listed
+    };
+    assert_eq!(names(&library), ["ldo.kicad_block"]);
+    assert_eq!(names(&library.join("ldo.kicad_block")), ["ldo.json", "ldo.kicad_sch"]);
+    let listed = engine.query("design_block.list", &json!({ "library": "Blocks" })).unwrap();
+    assert_eq!(listed["blocks"][0]["id"], "Blocks:ldo");
+    engine.apply_batch(&[call("design_block.set_properties", json!({ "block": "Blocks:ldo", "name": "LDO" }))]).unwrap();
+    assert_eq!(names(&library), ["LDO.kicad_block"]);
+    assert_eq!(names(&library.join("LDO.kicad_block")), ["LDO.json", "LDO.kicad_sch"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_block_drawn_as_a_sheet_copies_its_schematic_into_the_project() {
     let (dir, mut engine) = project("sch-sheet");

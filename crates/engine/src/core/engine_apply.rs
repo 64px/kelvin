@@ -64,6 +64,10 @@ impl Engine {
             self.put_back(pickers);
             return Err(refuse(error.0));
         }
+        self.disk.renote(files.iter().filter_map(|op| match op {
+            crate::design_block::FileOp::Write { path, .. } | crate::design_block::FileOp::WriteText { path, .. } => Some(path.as_path()),
+            _ => None,
+        }));
         if let Some(project_file) = self.created_project(&files) {
             self.adopt_created_project(&project_file).map_err(|error| refuse(error.to_string()))?;
         }

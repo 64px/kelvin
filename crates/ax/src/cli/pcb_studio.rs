@@ -153,7 +153,7 @@ fn render(job: &PcbRender, preset: Preset, missing: MissingModels, turntable: Op
                 times.push(spent);
             }
             let path = if turntable.is_some() { frame_path(&out_path, frame + 1) } else { out_path.clone() };
-            if std::fs::write(&path, encode_png(&rgba, size)).is_err() {
+            if kelvin_engine::atomic_file::write(&path, &encode_png(&rgba, size)).is_err() {
                 return (lines, Err(path));
             }
             paths.push(path);

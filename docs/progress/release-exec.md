@@ -15,7 +15,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 
 ## Surprises
 
-- **The Windows PC dropped off the network 02:30 to 02:33 on 2026-12-10** (no reboot; runs in flight over ssh may have been cut). The Mac seats stay as overflow when a PC seat is busy for over 10 minutes. Fallback until it returns: MacBook seats through `MAC_SEAT=<seat-mac|seat-mac-app|seat-mac-eng> ~/kelvin-build/mac-seat`; scene renders, router timings and Freerouting wait for the PC; v02 pushes to `pcv02` wait. `target-seat-mac` (33 GB of stale copies) wiped, `target-orch` deleted (MacBook was at 14 GB free).
+- **The Windows PC dropped off the network 02:30 to 02:33 on 2026-12-10** (no reboot; runs in flight over ssh may have been cut). The Mac overflow seats (seat-mac-app, seat-mac-eng) were closed at 03:10: three Mac seats took 46 GB and the MacBook fell to 11 GB free; only `seat-mac` stays (A groups, R-1 logic). Fallback until it returns: MacBook seats through `MAC_SEAT=<seat-mac|seat-mac-app|seat-mac-eng> ~/kelvin-build/mac-seat`; scene renders, router timings and Freerouting wait for the PC; v02 pushes to `pcv02` wait. `target-seat-mac` (33 GB of stale copies) wiped, `target-orch` deleted (MacBook was at 14 GB free).
 
 - Freerouting 2.6.0 jar at `~/kelvin-build/freerouting/` and `C:/kelvin-build/freerouting/` (sha256 a2929fe3...); it needs Java 25: portable Temurin 25.0.5.1 at `~/kelvin-build/jdk25/Contents/Home/bin/java` and `C:/kelvin-build/jdk25/bin/java` (no system change). Run Freerouting only on the PC, headless: it is a GUI program.
 
@@ -61,6 +61,8 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 02:0x | U-1 2 | c1e482fb7 | U0a |
 | 2026-12-10 02:1x | R-2 1 | e764dcc7c | R1-S2a, R1-S2b, R1-S2c, R1-S1d; baseline on bc401fa48 (medium, large, xl still running) |
 | 2026-12-10 02:2x | T-C 2 | 7eb945184 | T1b, T1c, T3a, T3b, T3c (verified after the early merge); gate leftovers fixed by the orchestrator in e9694396c |
+| 2026-12-10 02:5x | W 1 | 078932b5a | W1A. Orchestrator's review of the renders: a blue rectangle around the traffic lights in every render; the search hint reads Ctrl K in the macOS layout (mockup: Cmd K); the search field's width changes with the project name (cut to "Search or run a com..." on ecc83-pp). Sent to lead W |
+| 2026-12-10 03:2x | S-1 1 | 754a98061 | S1a, S1d (roundtrip: 767 identical, 351 legacy, 1 failure on a 29-byte qa placeholder) |
 
 ## Daily gate passes
 
@@ -74,8 +76,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 
 | Package | Group | Builder | Size | Level | State | Batch | Record |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| S1a | S-1 | Sonnet | L | 1 | todo | | |
-| S1d | S-1 | Ember | M | 1 | todo | | |
+| S1a | S-1 | Sonnet | L | 1 | merged | S-1 1 | done/S1a.md (two deviations approved by the orchestrator) |
+| S1d | S-1 | Ember | M | 1 | merged | S-1 1 | done/S1d.md |
 | S1b | S-1 | Ember | L | 2 | todo | | |
 | S1c | S-1 | Ember | M | 3 | todo | | |
 | S2a | S-1 | Ember | M | 3 | todo | | |
@@ -93,7 +95,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | S3d | S-2 | Ember | L | 2 | todo | | |
 | S4b | S-2 | Ember | L | 2 | todo | | |
 | S4d | S-2 | Ember | M | 2 | todo | | |
-| W1A | W | Sonnet | L | 1 | todo | | |
+| W1A | W | Sonnet | L | 1 | merged | W 1 | done/W1A.md (orchestrator judged 15 mac renders: scope met; three faults sent back, see batch row) |
 | W3C | W | Ember | M | 1 | todo | | |
 | W1B | W | Ember | L | 2 | todo | | |
 | W1D | W | Ember | M | 2 | todo | | |

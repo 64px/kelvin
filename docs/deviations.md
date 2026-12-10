@@ -401,7 +401,7 @@ The owner lanes complete this table (source lines, the name of each proof) in th
 
 - Lane: ship
 - Reason class: loses or corrupts work.
-- KiCad source: the writers that call `wxFFile`, `std::ofstream` or `FILE_OUTPUTFORMATTER` on the target (the rule editor, the hotkeys file, the project archive, the legacy library writers, auto-save files, the regulator and simulator files).
+- KiCad source: the writers that call `wxFFile`, `std::ofstream` or `FILE_OUTPUTFORMATTER` on the target (the rule editor, the hotkeys file, the project archive, the legacy library writers, auto-save files, the regulator and simulator files, the plot, drill, netlist, position and export writers: `crates/engine/src/richio.rs` `write_text` and the direct `fs::write` export sites under `crates/engine/src/pcb/export`, `crates/engine/src/pcb/plot`, `crates/engine/src/sch/plot` and `crates/engine/src/jobs`).
 - KiCad does: truncates the file and writes it in place in several of these places.
 - Kelvin does: routes them through the port of `KIPLATFORM::IO::AtomicWriteFile` (`crates/engine/src/atomic_file.rs`), which also keeps symbolic links and permissions. `pcb stitch` writes through it too.
 - Why: `kill -9` during `kelvin pcb upgrade --force` of `jetson-agx-thor-baseboard` left an empty board in 4 of 8 trials before the change.
@@ -633,19 +633,31 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 | `file:///home/ada/board` | Local | SSH | Local | the dialog shows Local |
 | ` https://host/repo` (leading space) | Local | HTTPS | HTTPS | the space is removed and the stored password is used |
 
-## Lane pf-ax
+## Release 0.2.0, group S-1
 
-### An agent's checked save does not overwrite a file that another program wrote
+### A save refuses a design file that another program changed after Kelvin read it
 
-- Lane: pf-ax
+- Lane: S-1 (package S1a; it replaces the entry of lane pf-ax for the agent's checked save)
 - Reason class: loses or corrupts work
 - KiCad source: `pcbnew/files.cpp`, `PCB_EDIT_FRAME::SavePcbFile`; `eeschema/files-io.cpp`, `SCH_EDIT_FRAME::SaveProject`
 - KiCad does: it writes its own copy over the file, whatever the file on disk holds by then.
-- Kelvin does: `do` with `save: true` writes nothing when the size or write time of a file that the save would write differs from what Kelvin read at open or wrote at its last save, and names the file (`note_design_files`, `checked_save_holds` in `crates/engine/src/ax/saved.rs`). The save of the user, the `save` tool without `checked`, and `do` with `verify: "none"` write as KiCad does.
-- Why: an agent that saves over a change made outside Kelvin loses that work, and nobody is there to see it.
-- Test: `attack3_a_track_added_on_disk_by_another_program_is_not_overwritten` (`crates/cli/src/replay.rs`), `a_checked_save_holds_for_a_later_edit_and_for_a_file_another_program_wrote` (`crates/engine/src/ax/tests/saved.rs`).
+- Kelvin does: every save (the window, `kelvin mcp`, `plugin run`, `pcb update`, `pcb stitch`, `api serve`) writes nothing when the size or write time of a file that it would write differs from what Kelvin read at open or wrote at its last save, and names the files (`check_disk` in `crates/engine/src/core/save.rs`, `crates/engine/src/core/disk_stamps.rs`). `Engine::accept_disk_changes` is the one override.
+- Why: the other program's work is lost without a word.
+- Test: `core::save_tests::a_save_refuses_a_design_file_that_changed_on_disk_and_writes_nothing`, `attack3_a_track_added_on_disk_by_another_program_is_not_overwritten` (`crates/cli/src/replay.rs`).
 - Outputs: no file that Kelvin writes differs. The save either writes what the exact port writes or writes nothing.
-- Decided: 2026-12-08, the orchestrator (order after the third critic, c-ax3).
+- Decided: the orchestrator, 2026-12-10: approved (the class "loses the user's work"; no file Kelvin writes differs).
+
+### A lock of this user that a live process holds is not overridden
+
+- Lane: S-1 (package S1a)
+- Reason class: loses or corrupts work
+- KiCad source: `include/lockfile.h`, `LOCKFILE`; its callers override a lock of their own user and host as stale.
+- KiCad does: a second program of the same user takes the lock over while the first one still edits, and each save drops the other's work.
+- Kelvin does: the holder keeps a shared OS lock on the lock file (`crates/engine/src/project/lockfile.rs`, file content unchanged). A second Kelvin process finds it held: the window shows the "already open" question, and `kelvin mcp` and the writing CLI commands refuse (`crates/ax/src/claim.rs`). A lock that no process holds is taken over as KiCad does, except that the CLI and `kelvin mcp` do not take over another user's or host's lock. On a volume without OS locks KiCad's rule applies.
+- Why: two writers of one design lose work.
+- Test: `project::manager_tests::a_lock_held_by_a_live_handle_is_reported_and_a_dead_one_is_not`, `claim::tests::kelvin_ax_claim_refuses_a_project_whose_lock_a_live_process_holds_and_names_attach`.
+- Outputs: the lock file holds the same bytes.
+- Decided: the orchestrator, 2026-12-10: approved (the class "loses the user's work"; no file Kelvin writes differs).
 
 ## Lane pf-exports
 
