@@ -5,7 +5,7 @@ use rune::{Chord, KeyPlatform};
 
 use super::{Keymap, Preset, ROWS, kicad_chord};
 
-pub(super) const DIFFERENCES: &[(&str, &str)] = &[
+pub(in crate::shell) const DIFFERENCES: &[(&str, &str)] = &[
     ("eeschema.EditorTool.showHierarchy", "Cmd+H hides the app on macOS."),
     ("common.Interactive.cycleArcEditMode", "Cmd+Space opens Spotlight."),
     ("pcbnew.InteractiveRouter.SwitchRounding45", "Cmd+W closes the project on macOS."),
@@ -33,7 +33,7 @@ mod tests {
             let code = action.default_hotkey_mac.unwrap_or(action.default_hotkey);
             let Some(spec) = kicad_chord(code) else { continue };
             let Ok(want) = spec.parse::<Chord>() else { continue };
-            let held = keymap
+            let mut held = keymap
                 .binds
                 .iter()
                 .filter(|bind| bind.id == action.name)
