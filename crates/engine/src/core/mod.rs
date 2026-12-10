@@ -294,6 +294,7 @@ mod sch_pin_display;
 pub mod sch_global_edit;
 pub mod sch_justify;
 pub mod sch_label;
+pub mod sch_net_rename;
 pub mod sch_point_editor;
 pub mod sch_properties;
 pub mod sch_repeat;
@@ -459,6 +460,8 @@ mod sch_table_cells_tests;
 mod sch_wire_label_tests;
 #[cfg(test)]
 mod sch_text_tests;
+#[cfg(test)]
+mod sch_net_rename_tests;
 #[cfg(test)]
 mod sch_net_navigator_tests;
 #[cfg(test)]
