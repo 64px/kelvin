@@ -179,6 +179,9 @@ fn a_dropped_board_file_appends_its_items_in_the_board_editor_and_other_editors_
     assert_eq!(footprints(&s), before, "the schematic editor does not take a board");
     s.set_view(View::Board);
     s.dropped_file(file);
+    assert!(s.confirm.is_open(), "dropping a board on an open board asks before merging");
+    assert_eq!(footprints(&s), before, "nothing merges before the answer");
+    super::confirm::answer(&mut s, super::confirm::Reply::Yes);
     assert_eq!(footprints(&s), before * 2, "the board's footprints are appended");
     assert!(!s.selected.is_empty(), "the appended items are selected, as after Append Board");
     s.run(Action::Undo);

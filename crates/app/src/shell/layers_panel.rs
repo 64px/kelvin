@@ -10,7 +10,7 @@ use kelvin_render::pcb::HighContrastMode;
 use rune::{Color, Cursor, El, ScrollSpec, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
-use super::chrome::{caps, face, glide, hovered, icon_button, pill, surface, swap, weighted};
+use super::chrome::{caps, face, glide, hovered, icon_button, panel, swap, weighted};
 use super::keymap::Action;
 use super::model::{LayerId, LayerRow};
 use super::{List, State, icons};
@@ -293,16 +293,7 @@ fn layer_rows(s: &State, hover: Option<usize>) -> El {
         rows.extend(s.doc.layers[stackup..].iter().enumerate().map(|(i, l)| layer_row(s, l, stackup + i, hover == Some(stackup + 1 + i))));
     }
     let count = rows.len();
-    let presets = disclosure(s, "layer-presets", "Layer Presets", Some(presets::count(s)), s.appearance.presets_open, |s| s.appearance.presets_open = !s.appearance.presets_open);
-    let options = disclosure(s, "display-options", "Layer Display Options", None, s.appearance.options_open, |s| {
-        s.appearance.options_open = !s.appearance.options_open
-    });
     col().child(glide(List::Layers, hover, space::ROW_H, count, rows, c))
-        .child(presets)
-        .children(s.appearance.presets_open.then(|| col().key("layer-presets-body").transition(motion::fade(motion::FAST, motion::FAST_EXIT)).children(presets::rows(s))))
-        .child(viewports::section(s))
-        .child(options)
-        .children(s.appearance.options_open.then(|| col().key("display-options-body").transition(motion::fade(motion::FAST, motion::FAST_EXIT)).children(display_options(s))))
 }
 
 fn object_rows(s: &State) -> El {
@@ -312,15 +303,32 @@ fn object_rows(s: &State) -> El {
     }))
 }
 
+pub fn foot(s: &State) -> El {
+    let c = &s.theme.c;
+    let presets = disclosure(s, "layer-presets", "Layer Presets", Some(presets::count(s)), s.appearance.presets_open, |s| s.appearance.presets_open = !s.appearance.presets_open);
+    let options = disclosure(s, "display-options", "Layer Display Options", None, s.appearance.options_open, |s| {
+        s.appearance.options_open = !s.appearance.options_open
+    });
+    col()
+        .key("layers-foot")
+        .px(4.0)
+        .pt(4.0)
+        .pb(4.0)
+        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
+        .child(presets)
+        .children(s.appearance.presets_open.then(|| col().key("layer-presets-body").transition(motion::fade(motion::FAST, motion::FAST_EXIT)).children(presets::rows(s))))
+        .child(viewports::section(s))
+        .child(options)
+        .children(s.appearance.options_open.then(|| col().key("display-options-body").transition(motion::fade(motion::FAST, motion::FAST_EXIT)).children(display_options(s))))
+}
+
 pub fn view(s: &State, room: f32) -> El {
     let c = &s.theme.c;
     let hover = hovered(s, List::Layers);
     let (body, rows_h) = match s.appearance.tab {
         Tab::Layers => {
             let shown = s.doc.stackup + usize::from(s.doc.stackup < s.doc.layers.len()) + if s.ui.technical_open { s.doc.layers.len() - s.doc.stackup } else { 0 };
-            let options = if s.appearance.options_open { (4 + usize::from(s.ui.user_theme.is_none())) as f32 * space::ROW_H + 4.0 } else { 0.0 };
-            let presets = if s.appearance.presets_open { (presets::count(s) + 2) as f32 * space::ROW_H } else { space::ROW_H };
-            (layer_rows(s, hover), (shown + 1) as f32 * space::ROW_H + options + presets + viewports::height(s))
+            (layer_rows(s, hover), (shown + 1) as f32 * space::ROW_H)
         }
         Tab::Objects => {
             let spacers = OBJECT_SETTINGS.iter().filter(|o| o.is_none()).count();
@@ -339,35 +347,12 @@ pub fn view(s: &State, room: f32) -> El {
     let whole_rows = ((room - 4.0) / space::ROW_H).floor().max(1.0) * space::ROW_H + 4.0;
     let list = if tall { list.max_h(whole_rows).scroll(ScrollSpec { stick_bottom: false }) } else { list };
     let list = if menu { list.on_secondary_press(|s: &mut State, at, _| layer_menu::open(s, [at.x, at.y])) } else { list };
-    surface(c)
+    panel(c)
         .key("layers")
-        .w(WIDTH)
-        .clip_rounded(radius::PANEL)
-        .motion(motion::MODERATE)
-        .child(face(col(), "layers-face").child(header(s)).child(list))
-}
-
-pub fn collapsed(s: &State) -> El {
-    let c = &s.theme.c;
-    let active = s.doc.layer(s.doc.active_layer).map(|l| l.name.clone()).unwrap_or_default();
-    pill(c)
-        .key("layers")
-        .clip_rounded(radius::PANEL)
-        .motion(motion::MODERATE)
-        .px(12.0)
-        .cursor(Cursor::Pointer)
-        .help("Show Layers")
-        .help_keys(s.keymap.caps(Action::ToggleLayers))
-        .on_press(|s: &mut State| s.run(Action::ToggleLayers))
-        .child(
-            face(row(), "layers-pill-face")
-                .gap(8.0)
-                .items_center()
-                .child(icon(&icons::LAYERS, 16.0).color(c.ink_muted))
-                .child(swatch(s.layer_color(s.doc.active_layer), true, true))
-                .child(text(active).font(ty::LABEL_STRONG).color(c.ink))
-                .child(caps(c, &s.keymap.caps(Action::ToggleLayers))),
-        )
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .child(face(col().h_full().min_h(0.0), "layers-face").child(header(s)).child(list))
 }
 
 impl State {

@@ -3,16 +3,10 @@ use rune_kit::{Button, ButtonVariant, ControlSize, Select, SelectAppearance};
 
 use super::{Phase, REGION, RemotePanel, TITLE};
 use crate::remote_symbols::{host_of, title_of};
-use crate::shell::chrome::{face, icon_button, surface};
+use crate::shell::chrome::{face, icon_button, panel};
 use crate::shell::{State, View, icons};
 use crate::theme::{Colors, radius, space, text as ty};
 
-pub const WIDTH: f32 = 320.0;
-pub const HEIGHT: f32 = 460.0;
-
-pub fn width_of(docked_width: i32) -> f32 {
-    if docked_width > 0 { (docked_width as f32).clamp(240.0, 640.0) } else { WIDTH }
-}
 
 fn header(p: &RemotePanel, c: &Colors) -> El {
     let reload = icon_button(c, "remote-reload".into(), &icons::REFRESH, space::ROW_H, false)
@@ -68,22 +62,21 @@ fn body(p: &RemotePanel, c: &Colors) -> El {
     }
 }
 
-pub fn view(s: &State, p: &RemotePanel) -> Option<El> {
+pub fn view(s: &State, p: &RemotePanel, width: f32) -> Option<El> {
     if s.ui.view != View::Schematic {
         return None;
     }
     let c = &s.theme.c;
-    let width = width_of(s.ui.eeschema.aui_remote_symbol_panel_docked_width);
     let mut layer = Vec::new();
     let select = row().px(12.0).pb(8.0).child(chooser(p, width, &mut layer));
     let notice = p.notice.as_ref().map(|(value, error)| row().px(12.0).pb(8.0).child(text(value.clone()).font(ty::LABEL).color(if *error { c.error } else { c.ink_muted }).wrap()));
     Some(
-        surface(c)
+        panel(c)
             .key("remote-panel")
-            .w(width)
-            .h(HEIGHT)
-            .clip_rounded(radius::PANEL)
-            .child(face(col().w_full().h_full(), "remote-panel-face").child(header(p, c)).child(select).children(notice).child(body(p, c).border_sides([0.5, 0.0, 0.0, 0.0], c.rule)))
+            .w_full()
+            .h_full()
+            .min_h(0.0)
+            .child(face(col().w_full().h_full().min_h(0.0), "remote-panel-face").child(header(p, c)).child(select).children(notice).child(body(p, c).border_sides([0.5, 0.0, 0.0, 0.0], c.rule)))
             .children(layer),
     )
 }

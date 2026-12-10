@@ -201,7 +201,6 @@ pub fn primary(s: &mut State, d: &Drag, tx: &mut rune::Tx) {
         }
         Phase::Move => tx.live_only(),
         Phase::Up if s.tools.select.cells.take().is_some() => {
-            s.stage_inspector();
             s.probe_other = true;
         }
         Phase::Up => {
@@ -282,7 +281,6 @@ fn extend_cells(s: &mut State, point: [f32; 2]) -> bool {
     let Some(first_box) = board::cell_box(host.board, table, first) else { return false };
     let found = board::cells_between(host.board, table, first_box.center(), clicked_box.center());
     s.set_selection(found.into_iter().collect());
-    s.stage_inspector();
     true
 }
 
@@ -302,7 +300,6 @@ fn toggle_cell(s: &mut State, point: [f32; 2]) -> bool {
         selection.insert(id);
     }
     s.set_selection(selection);
-    s.stage_inspector();
     true
 }
 
@@ -603,8 +600,7 @@ pub fn apply(s: &mut State, ids: &[Kiid], mods: Modifiers) {
     let changed = *s.selected != selection;
     s.set_selection(selection);
     if changed {
-        s.stage_inspector();
-    }
+        }
     s.probe_other = true;
 }
 
@@ -634,8 +630,7 @@ fn select_multiple(s: &mut State, area: &Area, mods: Modifiers) {
     let changed = *s.selected != selection;
     s.set_selection(selection);
     if changed {
-        s.stage_inspector();
-    }
+        }
     s.probe_other = true;
 }
 

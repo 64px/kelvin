@@ -132,20 +132,12 @@ fn cancel_button(s: &State) -> El {
         .child(caps(c, &s.keymap.caps(Action::ClearSelection)))
 }
 
-fn beside_panel(s: &State, canvas: El) -> El {
-    if !s.viewer3d.panel_shown() {
-        return canvas.w_full();
-    }
-    let inset = space::EDGE + super::appearance::WIDTH + space::EDGE;
-    row().w_full().h_full().child(el().w(inset).h_full()).child(canvas.grow(1.0).min_w(0.0))
-}
-
 pub fn stage(s: &State) -> El {
     let viewer = &s.viewer3d;
     let has_board = s.engine.as_ref().is_some_and(|engine| engine.design().board.is_some());
     let content = match (&viewer.built, &viewer.failed) {
         _ if !has_board => notice(s, "viewer3d-notice", "This project has no board".into(), "Open its schematic with the switch at the top left.".into(), false),
-        (Some(_), _) => beside_panel(s, canvas().on_secondary_press(|s: &mut State, at, _| crate::shell::palette::menu::open(s, [at.x, at.y]))),
+        (Some(_), _) => canvas().on_secondary_press(|s: &mut State, at, _| crate::shell::palette::menu::open(s, [at.x, at.y])).w_full(),
         (None, Some(message)) => failed(s, message),
         (None, None) => col()
             .key("viewer3d-building")

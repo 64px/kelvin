@@ -78,6 +78,7 @@ pub struct App<S: 'static> {
     pub(crate) on_ime: Option<fn(&mut S, &crate::Ime, &mut Tx) -> bool>,
     pub(crate) on_reopen: Option<fn(&mut S, bool, &mut Tx) -> bool>,
     pub(crate) on_open_url: Option<crate::open_url::incoming::OnOpenUrl<S>>,
+    pub(crate) on_open_file: Option<crate::open_url::incoming::OnOpenFile<S>>,
     pub(crate) shared: Arc<Shared<S>>,
     pub(crate) overlays: Vec<Box<dyn crate::overlay::PendingOverlay>>,
     pub(crate) windows: Vec<crate::AnyWindowSpec>,
@@ -142,6 +143,7 @@ impl<S: 'static> App<S> {
             on_ime: None,
             on_reopen: None,
             on_open_url: None,
+            on_open_file: None,
             shared,
             overlays: Vec::new(),
             windows: Vec::new(),
@@ -489,6 +491,24 @@ impl<S: 'static> App<S> {
     /// called on other platforms (Linux passes links to a new process as arguments).
     pub fn on_open_url(mut self, f: fn(&mut S, &str, &mut Tx)) -> Self {
         self.on_open_url = Some(f);
+        self
+    }
+
+    /// macOS: runs on the main thread with each file the system opens with this app
+    /// (a double-clicked document, a drop on the Dock icon, `open -a` with a file), including
+    /// the files that launched it, which run before the window's first frame. Each runs in
+    /// arrival order as an `AppHandle::update`, exactly like [`on_open_url`](App::on_open_url).
+    /// The app's bundle must declare the document types it takes (`CFBundleDocumentTypes`).
+    ///
+    /// Windows and Linux: with `rune::single_instance`, the launch arguments of a later
+    /// process that name an existing path (and are not links or flags) run here in the first
+    /// process. The first process's own arguments are not delivered a second time: read them
+    /// through `rune::extra_args()` as before.
+    ///
+    /// The path comes from outside the app: the hook must classify and validate it before
+    /// acting on it, and must not trust the extension alone.
+    pub fn on_open_file(mut self, f: fn(&mut S, &std::path::Path, &mut Tx)) -> Self {
+        self.on_open_file = Some(f);
         self
     }
 

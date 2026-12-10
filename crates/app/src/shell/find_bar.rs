@@ -659,5 +659,5 @@ pub fn view(s: &State) -> Option<El> {
             .child(text(if replaced { status_words(bar.status, bar.text()) } else { String::new() }).font(ty::LABEL).color(c.ink_muted).key("find-replace-status"))
     });
     let card = surface(c).key("find-bar").w(WIDTH).child(head).children(replacing).children(options).on_key(on_key);
-    Some(row().key("find-bar-row").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP), Some(0.0), None).justify_center().child(card))
+    Some(card)
 }

@@ -4,7 +4,7 @@ use kelvin_plugins::{ParamKind, Runtime, Scope};
 use rune::{Color, Cursor, El, FileDialogOptions, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text, text_input};
 use rune_kit::glyphs;
 
-use super::super::chrome::{self, Weight, surface};
+use super::super::chrome::{self, Weight, panel};
 use super::super::keymap::Action;
 use super::super::{State, inspector};
 use super::params::{Consent, Field, abilities};
@@ -506,13 +506,11 @@ pub(in crate::shell) fn view(s: &State) -> Option<El> {
         .or_else(|| super::preview::block(s, c))
         .map(|outcome| col().key("plugin-outcome").max_h(OUTCOME_H).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(outcome));
     Some(
-        surface(c)
+        chrome::panel(c)
             .key("plugin")
-            .w(inspector::WIDTH)
-            .shrink()
+            .w_full()
+            .h_full()
             .min_h(0.0)
-            .clip_rounded(radius::PANEL)
-            .motion(motion::MODERATE)
             .role("region")
             .label(format!("Plugin {name}"))
             .child(head)
