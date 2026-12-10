@@ -116,6 +116,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 12:1x | T-C 6 | aac388f8d | T4b: the Selection Filter is a panel at the foot of the right dock, open state per editor, the canvas overlay gone (lead fixes: Alt+F on a hidden dock collapsed the panel; the collapsed line disagreed with All items). Adds 16 B to State (28,944, over the 28,864 limit with W3A's growth; W boxes in batch 4) |
 | 2026-12-10 12:2x | S-2 5 | 28099006a | S4d: stale autoplace refused, placement list validated, net classes follow the project, fab preflight zones, graphics and silk, thickness tolerance. Lead fix: the autoplace result skipped the app's edit path (no redraw, no auto-fill, no plugin lock), now through engine_apply. Ruling: preflight silk rows keep skipping footprint silkscreen graphics (package text; KiCad stock footprints use 0.12 mm lines, under JLCPCB's 0.15, so adding them would fail most boards). Fab bundle gate not run (EXECUTION section 4: the release gate) |
 | 2026-12-10 13:0x | W 4 | 3833201b1 | W3B (Checks tab in the dock; lead fixes: the panel read the dock height and then a stale window width as its width; the list message painted over coordinates), W3D (readout rail), the five full-suite failures (dock layouts boxed, State 28,848 B with T4b; the first picture now covers the canvas between the docks, a real fault since W3A; drag tests sized). Whole kelvin-app target 1059 passed 0 failed. Mac-layout renders judged (W-batch4): Cmd K, no Menu button, no stand-in box, Checks once, list beside a detail pane. Note: at 960 px the empty properties dock takes over a quarter of the width. Orchestrator after the merge: panic_in_undo cfg aligned (dead-pub 0, perf tests build) |
+| 2026-12-10 13:1x | S-2 6 | 3c78ae214 | S4b (lead fix: a zero-area sum overflowed on far corners, now i128). S-2's 12 packages all merged. Open items ruled: ENGE-12 keeps KiCad parity (no deviation); DLG-12 (a modeless dialog's scrim blocks the canvas click) to U-1's dialog shell; plugin Cancel for zone.fill and plot or bundle jobs on the release list, the router part with R-1; S4a's 10,000-place array (quadratic reannotate) to a later version; README coordinate-limit line for the release pass; engine and app test scratch held by pc-sh's 2 GB cap |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -160,7 +161,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | S5b | S-2 | Ember | L | 1 | merged | S-2 1 | done/S5b.md |
 | S3c | S-2 | Ember | M | 2 | merged | S-2 2 | done/S3c.md |
 | S3d | S-2 | Ember | L | 2 | merged | S-2 4 | done/S3d.md |
-| S4b | S-2 | Ember | L | 2 | todo | | |
+| S4b | S-2 | Ember | L | 2 | merged | S-2 6 | done/S4b.md |
 | S4d | S-2 | Ember | M | 2 | merged | S-2 5 | done/S4d.md |
 | W1A | W | Sonnet | L | 1 | merged | W 1 | done/W1A.md (orchestrator judged 15 mac renders: scope met; three faults sent back, see batch row) |
 | W3C | W | Ember | M | 1 | merged | W 2 | done/W3C.md |
