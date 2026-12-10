@@ -8,6 +8,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use kelvin_ax::access::Level;
 use kelvin_ax::attach::{DEFAULT_PORT, MAX_LINE_BYTES, TOKEN_VAR, token_file};
 use rune::Waker;
 use serde_json::{Value, json};
@@ -19,8 +20,9 @@ const OUTDATED: &str = "this MCP client is older than the Kelvin app: it sent no
 const HANDSHAKE_TIME: Duration = Duration::from_secs(5);
 
 pub enum Event {
-    Connected { session: u64, name: String, run: Option<String> },
+    Connected { session: u64, name: String, run: Option<String>, level: Option<Level> },
     Call { session: u64, tool: String, args: Value, reply: Sender<Result<Value, String>> },
+    Cancel { session: u64 },
     Disconnected { session: u64 },
 }
 
@@ -28,7 +30,7 @@ impl Event {
     pub(super) fn session(&self) -> Option<u64> {
         match self {
             Event::Connected { .. } => None,
-            Event::Call { session, .. } | Event::Disconnected { session } => Some(*session),
+            Event::Call { session, .. } | Event::Cancel { session } | Event::Disconnected { session } => Some(*session),
         }
     }
 }
@@ -197,7 +199,7 @@ fn same(given: &[u8], expected: &[u8]) -> bool {
 }
 
 enum Greeting {
-    Joined(String, Option<String>),
+    Joined(String, Option<String>, Option<Level>),
     Outdated,
     Refused,
 }
@@ -206,7 +208,10 @@ fn greeting(line: &[u8], expected: &str) -> Greeting {
     let Ok(hello) = serde_json::from_slice::<Value>(line) else { return Greeting::Refused };
     let name = hello["hello"].as_str();
     match (hello.get("token"), name) {
-        (Some(Value::String(token)), Some(name)) if same(token.as_bytes(), expected.as_bytes()) => Greeting::Joined(name.to_owned(), hello["run"].as_str().map(str::to_owned)),
+        (Some(Value::String(token)), Some(name)) if same(token.as_bytes(), expected.as_bytes()) => match hello["level"].as_str().map(Level::parse).transpose() {
+            Ok(level) => Greeting::Joined(name.to_owned(), hello["run"].as_str().map(str::to_owned), level),
+            Err(_) => Greeting::Refused,
+        },
         (None, Some(_)) => Greeting::Outdated,
         _ => Greeting::Refused,
     }
@@ -218,12 +223,64 @@ fn turn_away(writer: &mut TcpStream, reader: &mut BufReader<TcpStream>) {
     }
 }
 
+fn is_cancel(message: &Value) -> bool {
+    message.get("cancel") == Some(&Value::Bool(true))
+}
+
+enum Poll {
+    Line(Vec<u8>),
+    Waiting,
+    Closed,
+}
+
+fn poll_line(reader: &mut BufReader<TcpStream>, partial: &mut Vec<u8>, timeout: Option<Duration>) -> Poll {
+    loop {
+        if reader.get_ref().set_read_timeout(timeout).is_err() {
+            return Poll::Closed;
+        }
+        let chunk = match reader.fill_buf() {
+            Ok(chunk) => chunk,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) if timeout.is_some() && matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => return Poll::Waiting,
+            Err(_) => return Poll::Closed,
+        };
+        if chunk.is_empty() {
+            return Poll::Closed;
+        }
+        if let Some(end) = chunk.iter().position(|&byte| byte == b'\n') {
+            if partial.len() + end > MAX_LINE_BYTES {
+                return Poll::Closed;
+            }
+            partial.extend_from_slice(&chunk[..end]);
+            reader.consume(end + 1);
+            return Poll::Line(std::mem::take(partial));
+        }
+        if partial.len() + chunk.len() > MAX_LINE_BYTES {
+            return Poll::Closed;
+        }
+        let taken = chunk.len();
+        partial.extend_from_slice(chunk);
+        reader.consume(taken);
+        return Poll::Waiting;
+    }
+}
+
+fn next_line(reader: &mut BufReader<TcpStream>, partial: &mut Vec<u8>) -> Option<Vec<u8>> {
+    loop {
+        match poll_line(reader, partial, None) {
+            Poll::Line(line) => return Some(line),
+            Poll::Waiting => continue,
+            Poll::Closed => return None,
+        }
+    }
+}
+
 fn serve(session: u64, stream: TcpStream, expected: &str, (waiting, open): (&Waiting, &Arc<AtomicUsize>), send: &Sender<Event>, waker: &Waker) {
     let Ok(mut writer) = stream.try_clone() else { return };
     let mut reader = BufReader::new(stream);
     let Some(line) = read_line(&mut reader, Some(Instant::now() + HANDSHAKE_TIME)) else { return };
-    let (name, run) = match greeting(&line, expected) {
-        Greeting::Joined(name, run) => (name, run),
+    let (name, run, level) = match greeting(&line, expected) {
+        Greeting::Joined(name, run, level) => (name, run, level),
         Greeting::Outdated => return turn_away(&mut writer, &mut reader),
         Greeting::Refused => return,
     };
@@ -231,22 +288,58 @@ fn serve(session: u64, stream: TcpStream, expected: &str, (waiting, open): (&Wai
         return;
     }
     let Some(_slot) = Slot::take(open) else { return };
-    if reader.get_ref().set_read_timeout(None).is_err() || send.send(Event::Connected { session, name, run }).is_err() {
+    if reader.get_ref().set_read_timeout(None).is_err() || send.send(Event::Connected { session, name, run, level }).is_err() {
         return;
     }
     waker();
-    while let Some(message) = read_line(&mut reader, None).and_then(|line| serde_json::from_slice::<Value>(&line).ok()) {
+    let mut partial: Vec<u8> = Vec::new();
+    while let Some(line) = next_line(&mut reader, &mut partial) {
+        let Some(message) = serde_json::from_slice::<Value>(&line).ok() else { break };
+        if is_cancel(&message) {
+            if send.send(Event::Cancel { session }).is_err() {
+                break;
+            }
+            waker();
+            continue;
+        }
         let (reply, answer) = channel();
         let tool = message["tool"].as_str().unwrap_or_default().to_owned();
         if send.send(Event::Call { session, tool, args: message["args"].clone(), reply }).is_err() {
             break;
         }
         waker();
-        let response = match answer.recv() {
-            Ok(Ok(value)) => json!({ "ok": value }),
-            Ok(Err(message)) => json!({ "error": message }),
-            Err(_) => json!({ "error": "the app closed" }),
+        let mut closed = false;
+        let response = loop {
+            match answer.recv_timeout(Duration::from_millis(100)) {
+                Ok(Ok(value)) => break json!({ "ok": value }),
+                Ok(Err(message)) => break json!({ "error": message }),
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break json!({ "error": "the app closed" }),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => match poll_line(&mut reader, &mut partial, Some(Duration::from_millis(20))) {
+                    Poll::Waiting => continue,
+                    Poll::Closed => {
+                        closed = true;
+                        break json!({ "error": "the app closed" });
+                    }
+                    Poll::Line(line) => {
+                        if serde_json::from_slice::<Value>(&line).is_ok_and(|message| is_cancel(&message)) {
+                            if send.send(Event::Cancel { session }).is_err() {
+                                closed = true;
+                                break json!({ "error": "the app closed" });
+                            }
+                            waker();
+                            continue;
+                        }
+                        if writeln!(writer, "{}", json!({ "error": "a call is already waiting; cancel it first" })).and_then(|()| writer.flush()).is_err() {
+                            closed = true;
+                            break json!({ "error": "the app closed" });
+                        }
+                    }
+                },
+            }
         };
+        if closed {
+            break;
+        }
         if writeln!(writer, "{response}").and_then(|()| writer.flush()).is_err() {
             break;
         }

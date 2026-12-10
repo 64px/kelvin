@@ -203,6 +203,9 @@ impl Engine {
             pending_fill: None,
             pending_autoroute: None,
             drafting: None,
+            agent_run: None,
+            pending_marks: Vec::new(),
+            checkpoints: Default::default(),
             poisoned: None,
             #[cfg(debug_assertions)]
             panic_in_undo: false,
@@ -216,6 +219,7 @@ impl Engine {
             app_requests: Vec::new(),
             first_save: Default::default(),
             ax_cache: Default::default(),
+            run_job: Arc::new(job::Job::default()),
             disk: Default::default(),
             fill_memo_owner,
         };
@@ -327,6 +331,9 @@ pub(super) fn drawing_sheet_engine(path: PathBuf, dir: PathBuf, sheet: DrawingSh
             pending_fill: None,
             pending_autoroute: None,
             drafting: None,
+            agent_run: None,
+            pending_marks: Vec::new(),
+            checkpoints: Default::default(),
             poisoned: None,
             #[cfg(debug_assertions)]
             panic_in_undo: false,
@@ -340,6 +347,7 @@ pub(super) fn drawing_sheet_engine(path: PathBuf, dir: PathBuf, sheet: DrawingSh
             app_requests: Vec::new(),
             first_save: Default::default(),
             ax_cache: Default::default(),
+            run_job: Arc::new(job::Job::default()),
             disk: Default::default(),
             fill_memo_owner: None,
     }
@@ -383,5 +391,15 @@ pub(super) fn load_board(path: PathBuf, prefetched: Option<(PathBuf, Vec<u8>)>) 
     match parsed {
         Ok(board) => Ok((path, board)),
         Err(error) => Err(OpenError::Board { path, error }),
+    }
+}
+
+impl Engine {
+    pub fn set_run_job(&mut self, job: std::sync::Arc<job::Job>) {
+        self.run_job = job;
+    }
+
+    pub fn run_job(&self) -> std::sync::Arc<job::Job> {
+        self.run_job.clone()
     }
 }

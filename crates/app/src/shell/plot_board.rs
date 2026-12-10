@@ -203,7 +203,7 @@ fn notice(engine: &Engine) -> Option<String> {
     super::plot::unsaved(engine).then(|| "Unsaved changes are not in the plot: save first.".to_owned())
 }
 
-const EXTRAS: Extras = Extras { remember: |engine, values, path| Some(remember(engine, values, path)), movable: &["layers_to_include_on_all_layers"], below: run_drc_line };
+const EXTRAS: Extras = Extras { remember: |engine, values, path| Some(remember(engine, values, path)), movable: &["layers_to_include_on_all_layers"], below: run_drc_line, risk };
 
 const REMEMBERED: [&str; 26] = [
     "format",
@@ -260,6 +260,17 @@ pub(super) fn drc_summary(s: &State) -> Option<String> {
     let markers = &s.checks.drc.as_ref()?.markers;
     let (known, exclusions) = (markers.errors + markers.warnings, markers.exclusions);
     (known > 0 || exclusions > 0).then(|| format!("({known} known DRC violations; {exclusions} exclusions)"))
+}
+
+fn risk(s: &State) -> Option<String> {
+    let violations = s.checks.drc.as_ref().is_some_and(|drc| drc.markers.errors + drc.markers.warnings > 0);
+    if violations {
+        return drc_summary(s);
+    }
+    if mask_alert_shown(s) {
+        return Some("The solder mask settings need a check.".to_owned());
+    }
+    s.engine.as_ref().and_then(notice)
 }
 
 pub(super) fn generate_drill_files(s: &mut State) {

@@ -15,6 +15,8 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 
 ## Surprises
 
+- Ruling 2026-12-10 07:5x (U4b, UI-b7-08): the symbol editor keeps KiCad's default show_hidden_lib_fields = true, hidden fields drawn dimmed. Hiding them by default would change symbol_editor.json, which a deviation may not do (AGENTS.md). UI-b7-08 stays open as KiCad parity.
+- Engine tests failing on v02 (found by lead A-3, 2026-12-10 07:1x): the effects site list (S1d added 2 legitimate writes in design/libraries.rs: fixed 1eca4b54c); cleanup_tracks with refill returned three outputs, two from zone_fill since A3f (fixed by the orchestrator, the fill's result kept as `zones`); three core::checks_tests fail on the MacBook only and pass on the PC (Mac environment, not a fault).
 - project-roundtrip (S-1's run): qa/data/pcbnew/keepout_disallow/keepout_disallow.kicad_pro re-saves different at line 86: a save adds the default keepout_disallow param. Cause 69ce4dbd8 of 2026-11-23 (apply_defaults adds every missing param on project save), before this release. For the L3 roundtrip gate: KiCad does not add it, so it is a port fault.
 - Toasts raised while a dialog is open are hidden behind the dialog (S-1). Sent to U-1 for U1a's dialog frame.
 - My error, 2026-12-10 06:0x: `git commit -a` swept the owner's uncommitted README into e546b81be (pushed to pcv02 only); reverted in 83aed5685; W's int/W picked it up and was told. Stage files by name.
@@ -44,7 +46,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | W | MacBook | `seat-app1` | [W](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3Aa18e7428-7288-4b69-a754-184766951023) task `a18e7428-7288-4b69-a754-184766951023` | started 2026-12-09 22:5x |
 | T-C | MacBook | `seat-app1` | [T-C](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A0ccfb9ed-2821-41ca-b222-cfb3d4d264c4) task `0ccfb9ed-2821-41ca-b222-cfb3d4d264c4` | started 2026-12-09 22:5x |
 | U-1 | MacBook | `seat-app2` | [U-1](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A4cd26e71-a6b8-48b9-8a79-b8f51ef3cd29) task `4cd26e71-a6b8-48b9-8a79-b8f51ef3cd29` | started 2026-12-09 22:5x |
-| U-2 | MacBook | `seat-app2` | not started | |
+| U-2 | MacBook | `seat-app2` | running since 2026-12-10 09:1x (U2b, U2a, U2e) | d2597adf-2600-496d-8374-349f93b661ff |
 | U-3 | MacBook | `seat-app2` | running since 2026-12-10 06:3x (U4a, U4b) | de517a96-ccb9-4798-8c15-f42b807ab425 |
 | O-L | MacBook | `seat-app1` | [O-L](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A15c85449-3296-4689-9513-2741283cd42e) task `15c85449-3296-4689-9513-2741283cd42e` | started 2026-12-09 22:5x |
 | A-1 | MacBook | `seat-mac` | [A-1](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3Ac6066488-9a96-44de-a2cb-f189dd3b3a2b) task `c6066488-9a96-44de-a2cb-f189dd3b3a2b` | started 2026-12-09 22:5x |
@@ -57,7 +59,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 
 | Lead | Wake when in v02 |
 | --- | --- |
-| O-L | W3A (W1A and U0f are in): starts O2a |
+| O-L | woken 2026-12-10 10:2x for O2a (W3A in) |
 | A-1 | A3c, A3d (in), A8c (A9a); A7b (A9b); A6b, A6c, A6f, A7a (A9d) |
 | R-1 | S3d (S3a is in): starts R0e; then R0c after R0e and W3A |
 | T-C | O3a: T2b (also W1B), T3d, T4a (also O2a); W3A: T4b; W3B and W3C: C3, then C2, C4, C5, C6 |
@@ -93,6 +95,17 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 06:2x | S-1 3 | a179da6b4 (merge 49e2c9d75) | S1c, S2a, S1e, S2b; S-1's packages all merged. Conflicts: support.rs (U-1's welcome::scene, S-1's helper_launch), file-size.txt (scene_table.rs 2219). theme-check fails on S1e's one kelvin.json writer (kelvin_json.rs 5 file and 1 wait places, others) and U-1's staging moves: to S-1 (batch 4) and U-1; four stale budget lines removed by the orchestrator (874e8dec0). S1b oracles on 6 boards: drc 6 equal, erc 34 equal and 19 equal apart from KiCad's pointer order, netlist 7/7 in 9 formats |
 | 2026-12-10 06:4x | A-2 5 | 95e7a6202 (merge 779c5b04f) | A8d, A8b (step 3 dropped); kicad-cli-check fix in ax/measure.rs (KiCad's printed values 0.1335 and 0.1021 mm); ten-tool list back under 6900 B (plugin tool's one-value scope property removed; the cli test failed on v02 before and passes after, seen by the orchestrator); agent-text pin 1b6940d7 (tools/list 4464 B). Deviation approved: place_footprint refuses a numbered reference the board already has |
 | 2026-12-10 06:5x | R-2 3 | 586b829a8 | R1-S1a: same input writes the same file (sonde, ecc83, pic twice with 1 and 4 threads identical); pair breaches end; tuned pair copper passes the gate or is taken back; roundtrip on routed outputs 40 identical. Package difference accepted by the orchestrator without Neon: no id-renaming pass, new ids from their copper through unused_id (checks board, written, pending and generator ids, so no collision) |
+| 2026-12-10 07:0x | S-1 4 | e850763bc | S1e follow-up: the kelvin.json lock waited on the frame thread; now try_lock, fails at once with a message (test seen failing with a waiting lock). The small read and atomic write stay on the frame thread, as before S1e (accepted). theme-check now fails only on U-1's 4 staging files; file-size 0; kicad-cli-check 3 (scenes/env.rs, U-1) |
+| 2026-12-10 07:1x | S-2 2 | f6568e131 | S3b, S3c, S3e. Deviations approved: API commits per connection; 256 MiB message cap with one answer. Test API servers bind their own socket path (replaces the orchestrator's one-server lock). Follow-ups to S-2: sch.rs `expect`s a schematic in two handlers; InjectDrcError maps a bad id to a random one; on Windows a second Kelvin's API server stays off silently. Open: S3e Unix process-group kill not exercised; Stop Plugin row and toasts not rendered. Gates: theme-check only U-1's 4 staging files, kicad-cli-check only scenes/env.rs (U-1), the rest 0, agent-text ok |
+| 2026-12-10 07:5x | A-2 6 | 61c255bc2 | A3c (step 6 not built, by ruling); agent-text pin 9542688a (4464 / 3850 B), ok on the merged tree. Lead fixes: pick hint printed a literal `{kind}`, kelvin.rules() invented a 0.2 mm board clearance, card byte cap dropped items without a count. Open: ranked() recomputes word frequencies per search |
+| 2026-12-10 08:0x | S-2 3 | 4412ec6d3 | S3f, S4c (partial: zone_fill and autoroute verification still read the saved .kicad_dru; back with the lane), batch-2 rulings (schematic handlers and InjectDrcError refuse; Windows second instance: log line and an "API server is off" notice, as KiCad gives no second pipe; Stop Plugin row and toasts judged; Unix group kill tested on seat-mac). Theme budget shell/attach.rs wait 6 to 9 accepted: short locks on the cancelled set, never across I/O. Next for S-2: sch.rs maps a bad container or delete id to a random one |
+| 2026-12-10 08:1x | A-1 4 | 2ed612562 | Fix from the full suite: KiCad's stock .kicad_sym files on the PC use CRLF and A1a's symbol check matched a bare LF, so every design job failed to generate on Windows; test fails against the old check on the Mac too. `cargo test -p xtask` 111 passed |
+| 2026-12-10 08:2x | T-C 5 | 4dbfa9c5d | Two stale app tests from the full suite: view_control zoom (W1A's 52 pt title bar: warp is canvas middle + BAR_H), symbol_text (unsized canvas clicked 6.4 m away, refused by S4a's length limit). kelvin-app 1023 passed, 1 failed (sch_highlight, U-1). Note to W: the no-pointer warp fallback ignores the sidebar width |
+| 2026-12-10 08:3x | A-2 7 | 4185f8388 | A3b kelvin.build (lead fixes: a second build moved hand-placed footprints back; a no-connect under a wired GND pin; large symbols could lose pins). Follow-up to A-2: rail pins get a local label and a power symbol, 3 ERC same_local_global_label warnings from build itself, against the package's KiCad-clean goal. Flaky plugins test a_stepped_run_blocks_nothing_and_can_be_cancelled (2 of 8), to S-2 |
+| 2026-12-10 09:1x | U-1 4 | be840acc4 | U1a, the one dialog shell. Also: sch_highlight click-on-nothing (S4a's coordinate limit refused the far point and the app dropped the error; the app clamps), kicad-cli-check 0, theme-check 0 on the merged tree, full kelvin-app 1033 passed 0 failed. New shrink-only list xtask/checks/scene-two-dialogs.txt. Orchestrator judged board-footprint-properties (1440x900, 960x640) and plot-board-drc: three nits to U1b (dialog overlaps the title bar search field, Jumper groups heading off style, no scrim). Lead U-2 started; U-3 told U4j is ready |
+| 2026-12-10 09:5x | A-3 1 | 97fc8132a | A6e, A7b, A7c, A6f, A6a, A7a. Level table reviewed and accepted (default project; network, programs, Git writes, Python plugins at all; the project pin only lowers; an unlisted command needs design). Lead fixes: attached sessions refuse file-rewriting Git commands and the project imports; a reconnecting --attach session kept no level after S3f; A7a's text claimed reads in mm. agent-text pin a2a58f32 (4470 / 3851 B). All cheap gates 0 on the merged tree |
+| 2026-12-10 10:1x | W 3 | 61e3af5b9 | W3A docks (lead fixes: board cut at first open, status line over the docks, 3D offset, empty search and net-inspector rows, blank Gerber column, zoom warp beside the sidebar), W1C open from the system and drag and drop. Mac `cargo check` compiled W1C's macOS openURLs code: ok. Deviation approved: quit with a settings dialog open. Renders judged: dock layout good; the renders are Windows layout with the stand-in Mac chrome (Ctrl K; traffic lights drawn over the Menu button, cyan box back), so W owes Mac-layout renders. Checks and Autoroute tab bodies old until W3B. By-hand Mac proofs SHELL-04/06/07 for L2 |
+| 2026-12-10 10:3x | A-2 8 | a49cd691a | A4a (a client's cancel reaches the router; progress, titles, annotations; lead fixes: the router job lived as long as the engine, so max_seconds counted from open and one time-out stopped every later run; a cancel missed a design opened by the same call); A3b follow-up (one name per rail net, no ERC warning from build; duplicate PWR_FLAG and overlapping parts on a second build fixed). agent-text pin e8bd65da (4431 / 3851 B), ok on the merged tree |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -102,8 +115,13 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 
 ## Daily gate passes
 
+Since 2026-12-10 07:5x the orchestrator also runs `cargo test --workspace --no-fail-fast` on a PC seat after every three merged batches (leads run only the tests their packages name, by the plan's rule). A failure goes to its group as the first task before new packages.
+
 | Date | v02 head | check | cheap gates |
 | --- | --- | --- | --- |
+| 2026-12-10 10:31 full suite (seat-eng) | ae8861ead (after W 3) | engine 2620 passed 1 failed, app 1040 passed 5 failed, plugins 146, xtask 112, all other crates passed | app, from W3A (docks): State size over 28,864 B, first_picture canvas slot, two Esc-during-drag lifecycle tests, point_edit polygon drag; to W for batch 4. engine: route_report no_layer, fixed in S-2's pending batch 4. sch_highlight fixed (U-1 4) |
+| 2026-12-10 08:57 full suite (seat-app2) | 1ee04a82c | engine 2608 passed 1 failed, app 1026 passed 1 failed, xtask 111 passed, plugins 141 passed, all other crates passed | engine: route_report_tests no_layer (S4c reads the open design's rules; the test writes .kicad_dru after open), to S-2; app: sch_highlight click-on-nothing, still with U-1. Four failures of the 07:52 run fixed (T-C 5, A-1 4) |
+| 2026-12-10 07:52 full suite (seat-eng) | about ce1b50ef3 | engine 2594 passed, app 1021 passed 3 failed, xtask 108 passed 2 failed, all other crates passed | app: sch_highlight click-on-nothing (U-1, U0d), view_control center-on-zoom (T-C, T3a), symbol_text second click (T-C, T1a); xtask: bench_agent design arm 'kelvin' and stock parts (A-1, A1a/A1b). All sent |
 | 2026-12-10 06:27 (seat-mac) | 49e2c9d75 (= 874e8dec0 less the budget lines) | ok | file-size 0, empty-hint 0, comments 0, dead-pub 0, dup-fn 0, swallow 0, test-bar 0, agent-text ok; theme-check: S1e and U-1 staging files (sent); kicad-cli-check 4 (scenes/env.rs to U-1, ax/measure.rs to A-2) |
 | 2026-12-10 05:55 (seat-mac, xtask run from kelvin-wt/base) | b1c84bfc7 | ok | comments 0, dead-pub 0, dup-fn 0, swallow 0, test-bar 0, empty-hint 0, agent-text ok (tools/list 4440 B, instructions 3850 B); file-size 3 (shell/mod.rs 3678/3676 from S1b, to S-1; palette/menu.rs and scene_table.rs, to W); theme-check 1 (hud.rs, titlebar.rs off the grid, to W; three budgets to lower); kicad-cli-check 1 (engine/ax/measure.rs:940 from A3d, to A-2); network-check not run |
 | 2026-12-10 00:48 (MacBook, target-orch) | c60e8acd9 | FAILED: kelvin-app tests, select_hold_tests.rs:194 E0502 and :211 E0308 (T1b lane, merged early); fixed on v02 27b76bf23, app tests compile | comments 0, dead-pub 0, dup-fn 0, swallow 0, theme-check 0, kicad-cli-check 0; file-size 5 (shell/mod.rs 3721/3716, tools/draw.rs 1577/1524, keymap.rs, to T-C; core/pcb_tests.rs 2326/2318, plugins/tests.rs 1087/1037, to A-2); test-bar 1 (cli replay.rs prints, to A-2); network-check not run (needs `cargo te` first) |
@@ -122,14 +140,14 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | S1e | S-1 | Ember | L | 4 | merged | S-1 3 | done/S1e.md |
 | S2b | S-1 | Ember | M | 5 | merged | S-1 3 | done/S2b.md |
 | S3a | S-2 | Sonnet | L | 1 | merged | S-2 1 | done/S3a.md |
-| S3b | S-2 | Ember | L | 1 | todo | | |
-| S3e | S-2 | Ember | M | 1 | todo | | |
-| S3f | S-2 | Ember | M | 1 | todo | | |
+| S3b | S-2 | Ember | L | 1 | merged | S-2 2 | done/S3b.md |
+| S3e | S-2 | Ember | M | 1 | merged | S-2 2 | done/S3e.md |
+| S3f | S-2 | Ember | M | 1 | merged | S-2 3 | done/S3f.md |
 | S4a | S-2 | Ember | L | 1 | merged | S-2 1 | done/S4a.md |
-| S4c | S-2 | Ember | M | 1 | todo | | |
+| S4c | S-2 | Ember | M | 1 | partial | S-2 3 | done/S4c.md |
 | S5a | S-2 | Ember | L | 1 | merged | S-2 1 | done/S5a.md |
 | S5b | S-2 | Ember | L | 1 | merged | S-2 1 | done/S5b.md |
-| S3c | S-2 | Ember | M | 2 | todo | | |
+| S3c | S-2 | Ember | M | 2 | merged | S-2 2 | done/S3c.md |
 | S3d | S-2 | Ember | L | 2 | todo | | |
 | S4b | S-2 | Ember | L | 2 | todo | | |
 | S4d | S-2 | Ember | M | 2 | todo | | |
@@ -137,8 +155,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | W3C | W | Ember | M | 1 | merged | W 2 | done/W3C.md |
 | W1B | W | Ember | L | 2 | merged | W 2 | done/W1B.md |
 | W1D | W | Ember | M | 2 | merged | W 2 | done/W1D.md |
-| W3A | W | Ember | L | 2 | todo | | |
-| W1C | W | Ember | M | 3 | todo | | |
+| W3A | W | Ember | L | 2 | merged | W 3 | done/W3A.md |
+| W1C | W | Ember | M | 3 | merged | W 3 | done/W1C.md |
 | W3B | W | Ember | L | 3 | todo | | |
 | W3D | W | Ember | M | 3 | todo | | |
 | W5A | W | Sonnet | L | 3 | todo | | |
@@ -170,7 +188,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | U0c | U-1 | Ember | M | 3 | merged | U-1 3 | done/U0c.md |
 | U0d | U-1 | Ember | L | 3 | merged | U-1 3 | done/U0d.md |
 | U0e | U-1 | Ember | L | 3 | merged | U-1 3 | done/U0e.md |
-| U1a | U-1 | Sonnet | L | 3 | todo | | |
+| U1a | U-1 | Sonnet | L | 3 | merged | U-1 4 | done/U1a.md |
 | U1b | U-1 | Ember | L | 4 | todo | | |
 | U1e | U-1 | Ember | M | 4 | todo | | |
 | U1c | U-1 | Ember | L | 5 | todo | | |
@@ -232,20 +250,20 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A3d | A-2 | Ember | M | 3 | merged | A-2 4 | done/A3d.md |
 | A3f | A-2 | Ember | M | 3 | merged | A-2 3 | done/A3f.md |
 | A8a | A-2 | Ember | M | 3 | merged | A-2 4 | done/A8a.md |
-| A3c | A-2 | Ember | L | 4 | todo | | |
+| A3c | A-2 | Ember | L | 4 | merged | A-2 6 | done/A3c.md |
 | A8b | A-2 | Ember | M | 4 | merged | A-2 5 | done/A8b.md |
 | A8d | A-2 | Ember | S | 4 | merged | A-2 5 | done/A8d.md |
-| A3b | A-2 | Ember | L | 5 | todo | | |
-| A4a | A-2 | Ember | M | 6 | todo | | |
+| A3b | A-2 | Ember | L | 5 | merged | A-2 7 | done/A3b.md |
+| A4a | A-2 | Ember | M | 6 | merged | A-2 8 | done/A4a.md |
 | A4b | A-2 | Sonnet | L | 7 | todo | | |
 | A5 | A-2 | Ember | M | 8 | todo | | |
 | A8c | A-2 | Ember | M | 8 | todo | | |
-| A7c | A-3 | Sonnet | M | 2 | todo | | |
-| A6a | A-3 | Ember | L | 4 | todo | | |
-| A6e | A-3 | Ember | M | 4 | todo | | |
-| A7a | A-3 | Ember | M | 4 | todo | | |
-| A7b | A-3 | Sonnet | L | 4 | todo | | |
-| A6f | A-3 | Ember | S | 5 | todo | | |
+| A7c | A-3 | Sonnet | M | 2 | merged | A-3 1 | done/A7c.md |
+| A6a | A-3 | Ember | L | 4 | merged | A-3 1 | done/A6a.md |
+| A6e | A-3 | Ember | M | 4 | merged | A-3 1 | done/A6e.md |
+| A7a | A-3 | Ember | M | 4 | merged | A-3 1 | done/A7a.md |
+| A7b | A-3 | Sonnet | L | 4 | merged | A-3 1 | done/A7b.md |
+| A6f | A-3 | Ember | S | 5 | merged | A-3 1 | done/A6f.md |
 | A7d | A-3 | Ember | L | 5 | todo | | |
 | A6b | A-3 | Ember | M | 9 | todo | | |
 | A6c | A-3 | Ember | M | 9 | todo | | |

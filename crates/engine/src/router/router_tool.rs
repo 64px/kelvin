@@ -4,8 +4,7 @@
 // pcbnew/router/pns_tool_base.cpp (TOOL_BASE: Reset, updateStartItem, updateEndItem), without the event loop: each
 // public method of `RouterTool` is one event of an interactive route.
 
-use std::path::Path;
-
+use crate::core::design::RulesText;
 use crate::geom::direction45::CornerMode;
 use crate::geom::seg::Seg;
 use crate::geom::vector2d::V2D;
@@ -101,12 +100,12 @@ impl RouterTool {
     pub fn new(
         board: &Board,
         project: Option<&ProjectFile>,
-        rules_path: Option<&Path>,
+        rules: Option<&RulesText>,
         use_connected_track_width: bool,
         size_choice: Option<SizeChoice>,
         layer_pairs: LayerPairSettings,
     ) -> Result<RouterTool, KicadIfaceError> {
-        let base = ToolBase::new(board, project, rules_path, |board, rules| {
+        let base = ToolBase::new(board, project, rules, |board, rules| {
             let iface = KicadIface::new(board, rules, project, use_connected_track_width)?;
             if let Some(choice) = size_choice {
                 *iface.size_choice() = choice;

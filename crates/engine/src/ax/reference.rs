@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::core::{ArgDef, ArgKind, COMMANDS, QUERIES, VCS_QUERIES};
+use crate::core::{ArgDef, ArgKind, COMMANDS, Effect, FileArg, PROJECT_OPS, QUERIES, VCS_COMMANDS, VCS_QUERIES};
 
 use super::Hint;
 use super::edit::schematic_side;
@@ -25,10 +25,16 @@ pub struct DocArg {
     pub about: String,
 }
 
+fn script_refused(effects: &[Effect], args: &[ArgDef]) -> bool {
+    effects.iter().any(|effect| matches!(effect, Effect::RunsSimulator | Effect::RunsGit | Effect::DownloadsPart)) || args.iter().any(|def| matches!(def.file, Some(FileArg::Path | FileArg::TextPath)))
+}
+
 pub fn engine_docs() -> Vec<Doc> {
-    let queries = QUERIES.iter().chain(VCS_QUERIES).map(|def| doc(def.name, "query", def.description, def.args));
-    let commands = COMMANDS.iter().map(|def| doc(def.name, "edit", def.description, def.args));
-    queries.chain(commands).collect()
+    let queries = QUERIES.iter().chain(VCS_QUERIES).map(|def| doc(def.name, if script_refused(def.effects, def.args) { "plan" } else { "query" }, def.description, def.args));
+    let commands = COMMANDS.iter().map(|def| doc(def.name, if script_refused(def.effects, def.args) { "plan" } else { "edit" }, def.description, def.args));
+    let vcs = VCS_COMMANDS.iter().map(|def| doc(def.name, "plan", def.description, def.args));
+    let projects = PROJECT_OPS.iter().map(|def| doc(def.name, "plan", def.description, def.args));
+    queries.chain(commands).chain(vcs).chain(projects).collect()
 }
 
 fn doc(name: &str, via: &'static str, about: &str, args: &[ArgDef]) -> Doc {
@@ -127,6 +133,30 @@ pub fn search<'d>(docs: &'d [Doc], query: &str, limit: usize) -> (usize, Vec<&'d
     (total, found)
 }
 
+const RECIPES: &str = include_str!("recipes.tsv");
+
+fn query_words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .map(str::to_lowercase)
+        .filter(|word| !word.is_empty() && !STOP_WORDS.contains(&word.as_str()))
+        .collect()
+}
+
+pub fn recipe_for(query: &str) -> Option<(&'static str, &'static str)> {
+    let words = query_words(query);
+    let mut best: Option<(usize, &'static str, &'static str)> = None;
+    for line in RECIPES.lines() {
+        let mut cols = line.split('\t');
+        let (Some(wanted), Some(title), Some(calls)) = (cols.next(), cols.next(), cols.next()) else { continue };
+        let wanted_words = query_words(wanted);
+        let matched = wanted_words.iter().filter(|word| words.iter().any(|held| held == *word || stem(held) == stem(word))).count();
+        if matched >= 2 && best.as_ref().is_none_or(|(held, _, _)| matched > *held) {
+            best = Some((matched, title, calls));
+        }
+    }
+    best.map(|(_, title, calls)| (title, calls))
+}
+
 fn stem(word: &str) -> &str {
     word.strip_suffix("ing").filter(|stem| stem.len() > 3).or_else(|| word.strip_suffix('s').filter(|stem| stem.len() > 2)).unwrap_or(word)
 }
@@ -134,16 +164,30 @@ fn stem(word: &str) -> &str {
 fn ranked<'d>(docs: &'d [Doc], intent: &str, exact: &str) -> Vec<&'d Doc> {
     let words: Vec<String> =
         intent.split(|c: char| !c.is_alphanumeric()).map(str::to_lowercase).filter(|word| !word.is_empty() && !STOP_WORDS.contains(&word.as_str())).collect();
+    let prepared: Vec<(Vec<String>, Vec<String>)> = docs
+        .iter()
+        .map(|doc| {
+            let parts: Vec<String> = doc.name.to_lowercase().split(['.', '_', ' ']).map(|part| stem(part).to_owned()).collect();
+            let about: Vec<String> = doc.about.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_owned).collect();
+            (parts, about)
+        })
+        .collect();
+    let weights: Vec<u32> = words
+        .iter()
+        .map(|word| {
+            let stem = stem(word);
+            let seen = prepared.iter().filter(|(parts, about)| parts.iter().any(|part| part == stem) || about.iter().any(|about| about.starts_with(stem))).count();
+            ((((docs.len() + 1) as f64).ln() - ((seen + 1) as f64).ln()) * 100.0) as u32
+        })
+        .collect();
     let mut scored: Vec<(u32, usize, &Doc)> = docs
         .iter()
-        .filter_map(|doc| {
+        .zip(&prepared)
+        .filter_map(|(doc, (parts, about))| {
             let name = doc.name.to_lowercase();
-            let parts: Vec<&str> = name.split(['.', '_', ' ']).collect();
-            let named = |word: &str| parts.iter().any(|part| *part == word || stem(part) == word);
-            let about = doc.about.to_lowercase();
-            let about: Vec<&str> = about.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).collect();
+            let named = |word: &str| parts.iter().any(|part| part == &stem(word));
             let (mut matched, mut score) = (0, 0);
-            for word in &words {
+            for (word, weight) in words.iter().zip(&weights) {
                 let stem = stem(word);
                 let hit = if named(word) || named(stem) {
                     10
@@ -156,11 +200,11 @@ fn ranked<'d>(docs: &'d [Doc], intent: &str, exact: &str) -> Vec<&'d Doc> {
                 };
                 if hit > 0 {
                     matched += 1;
-                    score += hit;
+                    score += hit * 100_000 + weight;
                 }
             }
             if name == exact {
-                score += 100;
+                score += 100_000_000;
             }
             (matched > 0).then_some((score, matched, doc))
         })
@@ -193,5 +237,54 @@ mod tests {
         let found = names("edit footprint reference text field position; set track width", 8);
         assert!(found.contains(&"board.edit_footprint_fields".to_string()) && found.contains(&"board_item.set_track_via_properties".to_string()), "{found:?}");
         assert_eq!(names("board_item.move", 1), ["board_item.move_exact"]);
+    }
+
+    #[test]
+    fn search_finds_project_and_git_operations() {
+        let docs = engine_docs();
+        let names = |query: &str| -> Vec<String> { search(&docs, query, 5).1.iter().map(|doc| doc.name.clone()).collect() };
+        let names10 = |query: &str| -> Vec<String> { search(&docs, query, 10).1.iter().map(|doc| doc.name.clone()).collect() };
+        assert_eq!(names("archive the project")[0], "project.archive", "{:?}", names("archive the project"));
+        assert!(names10("commit history").iter().any(|name| name == "vcs.log"), "{:?}", names10("commit history"));
+        assert!(names("import eagle").iter().any(|name| name == "project.import"), "{:?}", names("import eagle"));
+        for name in ["project.archive", "project.import", "vcs.log", "vcs.commit"] {
+            assert_eq!(docs.iter().find(|doc| doc.name == name).map(|doc| doc.via), Some("plan"), "{name}");
+        }
+    }
+
+    const SEARCH_NEEDS: &str = include_str!("search_needs.tsv");
+
+    #[test]
+    fn search_finds_the_command_for_a_need_in_the_top_three() {
+        let docs = engine_docs();
+        let mut hit = 0;
+        let mut misses = Vec::new();
+        let mut rows = 0;
+        for line in SEARCH_NEEDS.lines() {
+            let cols: Vec<&str> = line.split('\t').collect();
+            assert!(cols.len() >= 2, "search_needs row: {line:?}");
+            rows += 1;
+            let top: Vec<String> = search(&docs, cols[0], 3).1.iter().map(|doc| doc.name.clone()).collect();
+            if cols[1..].iter().any(|want| top.iter().any(|held| held == want)) {
+                hit += 1;
+            } else {
+                misses.push(format!("{} -> {top:?} (want {:?})", cols[0], &cols[1..]));
+            }
+        }
+        assert_eq!(rows, 50);
+        assert!(hit >= 42, "top-3 hit {hit}/50; misses:\n{}", misses.join("\n"));
+    }
+
+    #[test]
+    fn recipes_name_no_benchmark_task() {
+        let banned: Vec<String> = ["C", "U2", "pic", "multi", "Stick"].iter().zip(["50", ".14", "_programmer", "channel", "Hub"]).map(|(head, tail)| (*head).to_owned() + tail).collect();
+        for banned in &banned {
+            assert!(!RECIPES.contains(banned.as_str()), "recipes name {banned}");
+        }
+        assert!(RECIPES.lines().count() >= 20, "{}", RECIPES.lines().count());
+        for line in RECIPES.lines() {
+            assert_eq!(line.split('\t').count(), 3, "recipe row: {line:?}");
+        }
+        assert_eq!(recipe_for("create a new project and add a symbol").map(|(title, _)| title), Some("start a design"));
     }
 }

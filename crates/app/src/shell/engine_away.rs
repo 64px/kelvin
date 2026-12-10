@@ -277,7 +277,12 @@ impl State {
 
     pub(crate) fn run_soon(&mut self, action: Action) {
         if edit_tail::defers(action) && self.may_go_away() {
-            return self.next_frame(move |s| s.run_deferred(action));
+            let by_key = self.ui.action_by_key;
+            return self.next_frame(move |s| {
+                s.ui.action_by_key = by_key;
+                s.run_deferred(action);
+                s.ui.action_by_key = false;
+            });
         }
         self.run(action);
     }
@@ -577,20 +582,7 @@ impl State {
 
     fn lost_engine_dialog(&mut self, message: &str) {
         eprintln!("kelvin: the engine command thread panicked: {message}");
-        let mut latest: Option<std::time::SystemTime> = None;
-        if let Some(dir) = super::workspace::opened_file(self).and_then(|file| file.parent().map(std::path::Path::to_path_buf)) {
-            if let Ok(entries) = std::fs::read_dir(&dir) {
-                for entry in entries.flatten() {
-                    if entry.file_name().to_string_lossy().starts_with("_autosave-")
-                        && let Ok(modified) = entry.metadata().and_then(|meta| meta.modified())
-                        && latest.is_none_or(|seen| modified > seen)
-                    {
-                        latest = Some(modified);
-                    }
-                }
-            }
-        }
-        let text = match latest {
+        let text = match self.autosave.copied_at {
             Some(time) => format!("Kelvin lost the open project. Unsaved changes since {} may be in the recovery copy; Kelvin offers it when you open the project again.", crate::autosave::stamp(Some(time))),
             None => "Kelvin lost the open project. Unsaved changes may be in the recovery copy; Kelvin offers it when you open the project again.".to_owned(),
         };

@@ -1,8 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/tools/drawing_tool.cpp (DrawVia: the VIA_PLACER constructor's worst clearance,
 // hasDRCViolation and checkDRCViolation).
 
-use std::path::Path;
-
 use crate::geom::shape::ShapeRef;
 use crate::libeval::drc_rule::{DrcConstraintType, Severity};
 use crate::pcb::board::Board;
@@ -21,6 +19,7 @@ use crate::project::Project;
 use crate::properties::ItemRef;
 use crate::router::pns_kicad_iface::needs_connectivity;
 
+use super::design::RulesSource;
 use super::pcb_route_why::item_name;
 
 fn has_hole(board: &Board, item: ItemId) -> bool {
@@ -113,7 +112,7 @@ impl Placer<'_, '_> {
     }
 }
 
-pub(super) fn violates_drc(board: &Board, project: Option<&Project>, rules_path: Option<&Path>, via: Via) -> Option<String> {
+pub(super) fn violates_drc(board: &Board, project: Option<&Project>, rules: &RulesSource, via: Via) -> Option<String> {
     let (net, position) = (via.net, via.pos);
     let mut board = board.clone();
     board.tracks.push(BoardTrack::Via(via));
@@ -125,7 +124,7 @@ pub(super) fn violates_drc(board: &Board, project: Option<&Project>, rules_path:
     let mut expr = ExprBoard::new(&board, &design, &net_settings, &connectivity);
     let classes = combined_component_classes(&expr, &ComponentClassSettings::load(file));
     expr.set_component_classes(classes);
-    let (engine, _) = DrcEngine::new(&expr, rules_path);
+    let (engine, _) = DrcEngine::with_rules_text(&expr, rules.text, &rules.name);
     let placer = Placer { expr: &expr, engine: &engine, epsilon: expr.drc_epsilon(), via: via_item, net, position };
     for item in all_items(&board) {
         if item == via_item || skipped(&board, item) {

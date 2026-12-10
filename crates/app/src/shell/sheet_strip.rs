@@ -1,18 +1,12 @@
 use rune::{El, Icon, el, row};
 
 use super::tools::{self, SheetDrawKind as DrawKind};
-use super::chrome::{action_button, pill, step_button, tool_button};
+use super::chrome::{action_button, pill, step_button, tool_button, underlined};
 use super::icons;
 use super::keymap::Action;
 use super::toolbar_config::{self, Slot, ToolbarEditor};
 use super::{State, View, frame};
 
-const LEFT_PANEL: f32 = 264.0;
-const RIGHT_PANEL: f32 = 320.0;
-
-fn right_panel(s: &State) -> f32 {
-    if s.simulator.as_ref().is_some_and(|simulator| !simulator.expanded) { crate::simulator::DOCK_W } else { RIGHT_PANEL }
-}
 const FULL_WIDTH: f32 = 916.0;
 const STEPS: [(Action, &Icon); 3] = [(Action::Annotate, &icons::ANNOTATE), (Action::RunErc, &icons::CHECKS), (Action::AssignFootprints, &icons::ASSIGN_FOOTPRINTS)];
 const MORE: &str = "sch-tool-more";
@@ -105,7 +99,7 @@ fn glyph(kind: DrawKind) -> &'static Icon {
     }
 }
 
-fn strip(s: &State, window_w: f32) -> Option<El> {
+fn strip(s: &State, free_w: f32) -> Option<El> {
     let size = super::chrome::toolbar_button(s);
     if s.ui.view != View::Schematic || s.sheets.is_none() {
         return None;
@@ -125,7 +119,7 @@ fn strip(s: &State, window_w: f32) -> Option<El> {
         let key = format!("sch-tool-{name}");
         let face = match step {
             Some(glyph) => step_button(c, key, glyph, size),
-            None => action_button(c, key, kind.map(glyph), &shown, size, kind.is_some() && running == kind),
+            None => underlined(action_button(c, key, kind.map(glyph), &shown, size, kind.is_some() && running == kind), c.ink, kind.is_some() && running == kind),
         };
         face
             .label(shown.clone())
@@ -133,7 +127,7 @@ fn strip(s: &State, window_w: f32) -> Option<El> {
             .help_keys(s.keymap.caps(action))
             .on_press(move |s: &mut State| s.run(action))
     };
-    let room = window_w - LEFT_PANEL - right_panel(s);
+    let room = free_w;
     let fits = if room >= FULL_WIDTH * size / 28.0 { usize::MAX } else { (((room - 8.0) / (size + 2.0)).floor() as usize).max(8) - 6 };
     let mut items = vec![select];
     let mut hidden = Vec::new();
@@ -176,8 +170,6 @@ fn strip(s: &State, window_w: f32) -> Option<El> {
     Some(pill(c).key("sch-tools").px(4.0).gap(2.0).children(items))
 }
 
-pub fn row_of(s: &State, window_w: f32) -> Option<El> {
-    let full = window_w - LEFT_PANEL - right_panel(s) >= FULL_WIDTH * super::chrome::toolbar_button(s) / 28.0;
-    let at = row().key("sch-tools-row").justify_center();
-    strip(s, window_w).map(|strip| if full { at.pin(Some(0.0), Some(frame::STRIP_TOP), Some(0.0), None).child(strip) } else { at.pin(Some(LEFT_PANEL), Some(frame::STRIP_TOP), Some(right_panel(s)), None).child(strip) })
+pub fn row_of(s: &State, frame: &frame::Frame) -> Option<El> {
+    strip(s, frame.free()[2]).map(|strip| frame.pin_in_free(row().key("sch-tools-row").justify_center().child(strip), Some(12.0), Some(0.0), None, Some(0.0)))
 }

@@ -40,7 +40,7 @@ pub use invoke::{Invocation, Runner, SELECTION, asks_to_open, files_of_project, 
 pub use logs::Logs;
 pub use manifest::{FILE_NAME, Manifest, Mount, Param, ParamKind, Runtime, valid_id};
 pub use outside::{admit, barred_query, refused_in_preview, runs_alone, staged_inside};
-pub use policy::{Permission, Permissions, file_arguments};
+pub use policy::{Level, Operation, Permission, Permissions, Route, file_arguments, level_for, operation, project_needs, route_of};
 pub use reads::{matches, wanted};
 pub use report::{REPLY_RESULT_BYTES, changes, listing, outcome, reply};
 pub use scaffold::{Scaffolded, scaffold};
@@ -66,3 +66,6 @@ mod tests_agent;
 
 #[cfg(test)]
 mod tests_outline;
+
+#[cfg(test)]
+mod tests_build;

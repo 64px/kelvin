@@ -6,7 +6,7 @@ use kelvin_app::canvas::CANVAS_MARK;
 use rune::{Color, Cursor, El, ScrollSpec, TextEdit, col, edit_access, el, row, spacer, text, text_input};
 use serde_json::{Value, json};
 
-use super::chrome::{face, group_label, icon_button, surface};
+use super::chrome::{face, group_label, icon_button, panel};
 use super::keymap::Action;
 use super::palette;
 use super::{PREVIEW, State, View, icons, tools};
@@ -388,10 +388,9 @@ pub fn view(s: &State) -> Option<El> {
         .caret(c.accent, c.accent_wash)
         .on_edit(edit_access(|s: &mut State| &mut s.design_blocks.as_mut().expect("the panel is open while its input shows").filter));
     Some(
-        surface(c)
+        super::chrome::panel(c)
             .key("design-blocks")
-            .w(WIDTH)
-            .clip_rounded(radius::PANEL)
+            .w_full()
             .child(face(col(), "design-blocks-face").child(header).child(col().px(8.0).pb(4.0).child(row().h(space::CONTROL - 8.0).px(8.0).items_center().radius(radius::ROW).fill(c.well).child(filter.grow(1.0)))).child(tree(s, panel)).children(detail(s, panel)).child(actions(s, panel))),
     )
 }

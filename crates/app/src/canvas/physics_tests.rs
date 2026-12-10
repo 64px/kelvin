@@ -1,7 +1,8 @@
+use kelvin_engine::geom::V2;
 use kelvin_render::Scene;
 use rune::{Drag, Phase};
 
-use crate::canvas::Canvas;
+use crate::canvas::{Canvas, FIT_MARGIN};
 
 fn canvas() -> Canvas {
     let mut canvas = Canvas::new(Scene::new([0.0; 3]), [0.0, 0.0], 1e-4);
@@ -126,4 +127,22 @@ fn zoom_holds_the_point_under_the_pointer_also_in_a_mirrored_view_and_at_the_zoo
             assert!((after[0] - held[0]).abs() * canvas.points_per_nm < 1e-6 && (after[1] - held[1]).abs() * canvas.points_per_nm < 1e-6, "{mirror} {factor}: {held:?} {after:?}");
         }
     }
+}
+
+#[test]
+fn a_fit_made_for_a_stale_size_is_made_again_for_the_laid_out_one_unless_the_user_moved() {
+    let (min, max) = (V2 { x: 0, y: 0 }, V2 { x: 1_000_000, y: 1_000_000 });
+    let across = |width: f64| (width - 2.0 * FIT_MARGIN) / 1_000_000.0;
+    let mut laid_out = canvas();
+    laid_out.fit(min, max, [0.0; 4]);
+    laid_out.set_viewport([500.0, 800.0]);
+    assert!((laid_out.points_per_nm - across(500.0)).abs() < 1e-12);
+    laid_out.set_viewport([400.0, 800.0]);
+    assert!((laid_out.points_per_nm - across(500.0)).abs() < 1e-12, "only the first layout after a fit refits");
+    let mut moved = canvas();
+    moved.fit(min, max, [0.0; 4]);
+    moved.pan_by(10.0, 0.0);
+    let kept = moved.center;
+    moved.set_viewport([500.0, 800.0]);
+    assert_eq!(moved.center, kept);
 }

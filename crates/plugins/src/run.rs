@@ -16,7 +16,7 @@ use crate::invoke;
 use crate::logs::{LogSink, Logs};
 use crate::manifest::Runtime;
 use crate::outputs::Outputs;
-use crate::policy::Permissions;
+use crate::policy::{Level, Permissions};
 use crate::registry::Plugin;
 use crate::sandbox;
 
@@ -40,14 +40,14 @@ pub struct Script {
 }
 
 impl Script {
-    pub fn agent(source: impl Into<String>) -> Script {
+    pub fn agent(source: impl Into<String>, permissions: Permissions) -> Script {
         Script {
             source: source.into(),
             file: "script.js".to_string(),
             params: json!({}),
             label: "Agent script".to_string(),
             author: Author::Agent { name: "Agent".to_string() },
-            permissions: Permissions::all(),
+            permissions,
             selection: Vec::new(),
             limits: Limits::default(),
             callable: Vec::new(),
@@ -259,7 +259,11 @@ impl Session {
         {
             self.state.outputs.changed = crate::changed::properties(was, now);
         }
+        let marked = result.is_ok() && diff.is_empty() && draft.has_checkpoints();
         match self.mode {
+            Mode::Apply | Mode::Park if marked => {
+                engine.commit_draft(draft, &self.label, self.author);
+            }
             Mode::Apply if !diff.is_empty() => {
                 engine.commit_draft(draft, &self.label, self.author);
             }
@@ -381,6 +385,7 @@ fn nested(engine: &mut Engine, state: &mut HostState, args: Value, clock: &Clock
         return Err(Failure::new("plugins nest too deep", call.id, format!("the limit is {NESTING}"), "call plugins one level deep; run the inner plugin with the plugin tool instead"));
     }
     let plugin = invoke::checked(&plugin)?;
+    invoke::sandboxed(state.permissions.level().unwrap_or(Level::All), &plugin)?;
     let params = invoke::params(engine, &plugin.manifest, &call.params.unwrap_or_default(), &state.selection)?;
     let limits = Limits { cpu: clock.limits.cpu.saturating_sub(clock.script()), wall: clock.limits.wall.saturating_sub(clock.total()), ..clock.limits };
     let inner = Arc::new(Clock::start(limits));

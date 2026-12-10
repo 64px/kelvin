@@ -4,6 +4,7 @@ pub const AT_ONCE: Spring = Spring::NONE;
 pub const FAST: Spring = Spring::new(0.08, 0.0);
 pub const MODERATE: Spring = Spring::new(0.16, 0.0);
 pub const SLOW: Spring = Spring::new(0.17, 0.0);
+pub const DRAWER: Spring = Spring::new(0.24, 0.0);
 
 pub const BUSY_AFTER: f64 = 0.1;
 pub const PRESS_SCALE: f32 = 0.97;

@@ -292,9 +292,9 @@ fn add_via(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     if !asked && args.opt_text("net").is_some_and(|name| name != board.net_name(via.net)) {
         return Err(CommandError::argument("net", format!("the via at this point takes the net {:?}; leave `net` out, or move the point", board.net_name(via.net))));
     }
-    let rules_path = commit.design().file(DocId::Board).with_extension("kicad_dru");
+    let rules = commit.design().rules_source();
     if !args.opt_bool("allow_drc_violations").unwrap_or(false)
-        && let Some(cause) = violates_drc(board, commit.project(), rules_path.is_file().then_some(rules_path.as_path()), via.clone())
+        && let Some(cause) = violates_drc(board, commit.project(), &rules, via.clone())
     {
         return Err(CommandError::Refused(format!("Via location violates DRC: at {}, {cause}; next: move the via, or pass allow_drc_violations:true", mm(at))));
     }

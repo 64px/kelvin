@@ -16,12 +16,12 @@ use crate::kiapi::common::commands as cmd;
 use crate::kiapi::common::types as ct;
 use crate::kiapi::common::{ApiResponseStatus, ApiStatusCode};
 use crate::server::status;
-use crate::utils::{pack_shape, pack_vector2, unpack_text, unpack_vector2};
+use crate::utils::{OutOfRange, pack_shape, pack_vector2, unpack_text, unpack_vector2};
 
-fn deserialize(text: &ct::Text) -> EdaText {
+fn deserialize(text: &ct::Text) -> Result<EdaText, OutOfRange> {
     let mut base = EdaText::default();
-    unpack_text(&mut base, text);
-    base
+    unpack_text(&mut base, text)?;
+    Ok(base)
 }
 
 fn text_box(base: &EdaText) -> Box2I {
@@ -32,7 +32,7 @@ fn text_box(base: &EdaText) -> Box2I {
 }
 
 pub fn handle_get_text_extents(request: &cmd::GetTextExtents) -> Result<ct::Box2, ApiResponseStatus> {
-    let base = deserialize(&request.text.clone().unwrap_or_default());
+    let base = deserialize(&request.text.clone().unwrap_or_default())?;
     let mut bbox = text_box(&base);
     if base.angle != ANGLE_0 {
         bbox = bbox.bounding_box_rotated(base.pos, geom_angle(base.angle));
@@ -70,7 +70,7 @@ pub fn handle_get_text_as_shapes(request: &cmd::GetTextAsShapes) -> Result<cmd::
             Some(Inner::Text(text)) => (text.clone(), None),
             None => (ct::Text::default(), None),
         };
-        let base = deserialize(&text);
+        let base = deserialize(&text)?;
         if get_font(&base.font_name, base.bold, base.italic, &[]).is_outline() {
             return Err(status(ApiStatusCode::AsUnimplemented, "Kelvin does not return the outlines of an outline font as shapes yet".to_string()));
         }
@@ -89,8 +89,8 @@ pub fn handle_get_text_as_shapes(request: &cmd::GetTextAsShapes) -> Result<cmd::
             .collect();
         if let Some(textbox) = textbox {
             let width = textbox.attributes.as_ref().and_then(|attributes| attributes.stroke_width.as_ref()).map_or(0, |distance| distance.value_nm);
-            let top_left = unpack_vector2(textbox.top_left.as_ref());
-            let bottom_right = unpack_vector2(textbox.bottom_right.as_ref());
+            let top_left = unpack_vector2(textbox.top_left.as_ref(), "top_left")?;
+            let bottom_right = unpack_vector2(textbox.bottom_right.as_ref(), "bottom_right")?;
             let top_right = kelvin_engine::geom::V2::new(bottom_right.x, top_left.y);
             let bottom_left = kelvin_engine::geom::V2::new(top_left.x, bottom_right.y);
             shapes.push(border_segment(top_left, top_right, width));

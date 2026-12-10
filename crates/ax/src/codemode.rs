@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use kelvin_engine::ax::{AxError, Doc, Fault, engine_docs};
-use kelvin_engine::core::{DocId, Engine};
-use kelvin_plugins::{Failure, Invocation, Limits, Mode, Mount, Outcome, Plugin, Registry, Runner, Runtime, Script, scope_of};
+use kelvin_engine::core::{Author, DocId, Engine};
+use kelvin_plugins::{Failure, Invocation, Level, Limits, Mode, Mount, Outcome, Plugin, Registry, Runner, Runtime, Script, scope_of};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -185,7 +185,7 @@ pub fn failed(failure: &Failure, logs: &[String], out: Out) -> String {
     out.text(&failed, &[])
 }
 
-pub fn answer(ran: &Outcome, preview: bool, out: Out) -> Result<String, String> {
+pub fn answer(ran: &Outcome, preview: bool, since_start: Option<(usize, usize)>, out: Out) -> Result<String, String> {
     if let Err(failure) = &ran.result {
         return Err(failed(failure, &ran.logs.lines, out));
     }
@@ -198,6 +198,10 @@ pub fn answer(ran: &Outcome, preview: bool, out: Out) -> Result<String, String> 
     if !ran.diff.is_empty() {
         object.insert(if preview { "preview" } else { "applied" }.into(), json!(true));
         object.insert("revision".into(), json!(ran.revision));
+        if let (false, Some((documents, items))) = (preview, since_start) {
+            let plural = |count: usize, word: &str| format!("{count} {word}{}", if count == 1 { "" } else { "s" });
+            object.insert("session_changes".into(), json!(format!("{}, {}", plural(documents, "document"), plural(items, "item"))));
+        }
     }
     Ok(out.text(&report, &[]))
 }
@@ -272,8 +276,8 @@ pub fn open_design(engine: Option<&Engine>, out: Out) -> Result<(PathBuf, bool),
     Ok((design.file(*doc).to_path_buf(), !engine.modified().is_empty()))
 }
 
-pub fn test(runner: &mut Runner, found: &Plugin, board: &Path, unsaved: bool, args: &PluginArgs, out: Out) -> Result<Reply, String> {
-    let tested = plugin::test(runner, found, board, &args.params, &args.selection).map_err(said(out))?;
+pub fn test(runner: &mut Runner, found: &Plugin, board: &Path, unsaved: bool, args: &PluginArgs, level: Level, out: Out) -> Result<Reply, String> {
+    let tested = plugin::test(runner, found, board, &args.params, &args.selection, level).map_err(said(out))?;
     let mut report = tested.report;
     if unsaved {
         report["note"] = json!("the open design has unsaved changes; the test used the files on disk");
@@ -306,26 +310,32 @@ fn project_folder(engine: Option<&Engine>) -> Option<PathBuf> {
     engine.map(|engine| engine.design().dir.clone()).filter(|dir| !dir.as_os_str().is_empty())
 }
 
-pub fn execute(plugins: &mut Plugins, engine: Option<&mut Engine>, args: Value) -> Result<Reply, String> {
+pub fn agent_name() -> String {
+    std::env::var("KELVIN_AGENT_NAME").unwrap_or_else(|_| "Agent".to_owned())
+}
+
+pub fn execute(plugins: &mut Plugins, engine: Option<&mut Engine>, args: Value, level: Level) -> Result<Reply, String> {
     let (args, out): (ExecuteArgs, Out) = parse("execute", args)?;
     let callable = callable(plugins.refresh(project_folder(engine.as_deref())));
     let engine = engine.ok_or_else(|| refused(out, AxError::new(Fault::NoDesign, None, "no design is open", "pass path in the same call: do {path: \"board.kicad_pro\", code}")))?;
-    let mut script = Script::agent(args.code);
+    let mut script = Script::agent(args.code, level.permissions());
+    script.author = Author::Agent { name: agent_name() };
     script.callable = callable;
     script.external = true;
     script.limits = Limits::agent();
     let ran = kelvin_plugins::run(engine, script, if args.preview { Mode::Preview } else { Mode::Apply });
     let images = ran.outputs.picture.iter().filter(|_| ran.outputs.asked_to_show).cloned().collect();
-    answer(&ran, args.preview, out).map(|text| Reply { text, images })
+    answer(&ran, args.preview, engine.run_changes(), out).map(|text| Reply { text, images })
 }
 
-pub fn plugin(plugins: &mut Plugins, mut engine: Option<&mut Engine>, args: Value) -> Result<Reply, String> {
+pub fn plugin(plugins: &mut Plugins, mut engine: Option<&mut Engine>, args: Value, level: Level) -> Result<Reply, String> {
     let (args, out): (PluginArgs, Out) = parse("plugin", args)?;
     let project = project_folder(engine.as_deref());
     let text = |text: String| Reply { text, images: Vec::new() };
     match args.action {
         Action::List | Action::Reload => Ok(text(listing(plugins.refresh(project), out))),
         Action::Scaffold => {
+            level.require(Level::Project, "plugin scaffold").map_err(|failure| failed(&failure, &[], out))?;
             let made = scaffold(project.as_deref(), &args, out)?;
             plugins.refresh(project);
             Ok(text(made))
@@ -336,15 +346,15 @@ pub fn plugin(plugins: &mut Plugins, mut engine: Option<&mut Engine>, args: Valu
                 Some(board) => (board.clone(), false),
                 None => open_design(engine.as_deref(), out)?,
             };
-            test(&mut plugins.runner, &found, &board, unsaved, &args, out)
+            test(&mut plugins.runner, &found, &board, unsaved, &args, level, out)
         }
         Action::Run => {
             let registry = plugins.refresh(project);
             let (found, callable) = (runnable(registry, &args, out)?, callable(registry));
             let engine = engine.as_deref_mut().ok_or_else(|| refused(out, AxError::new(Fault::NoDesign, None, "no design is open", "pass path in the same call: do {path: \"board.kicad_pro\", code}")))?;
-            let invocation = Invocation { params: &args.params, selection: &args.selection, callable, mode: args.mode(Mode::Apply), limits: None, external: kelvin_plugins::asks_to_open(&args.params) };
+            let invocation = Invocation { params: &args.params, selection: &args.selection, callable, mode: args.mode(Mode::Apply), limits: None, external: kelvin_plugins::asks_to_open(&args.params), level };
             let ran = plugins.runner.run(engine, &found, invocation).map_err(said(out))?;
-            answer(&ran, args.preview, out).map(text)
+            answer(&ran, args.preview, engine.run_changes(), out).map(text)
         }
     }
 }
@@ -374,7 +384,7 @@ mod tests {
         let result = json!({ "count": 40_000, "refs": refs });
         let bytes = result.to_string().len();
         let ran = Outcome { result: Ok(Some(result)), logs: Default::default(), diff: Default::default(), revision: 0, parked: None, timing: Default::default(), outputs: Default::default(), reports: Vec::new() };
-        let text = answer(&ran, false, Out { format: Format::Json, syntax: Syntax::Mcp }).unwrap();
+        let text = answer(&ran, false, None, Out { format: Format::Json, syntax: Syntax::Mcp }).unwrap();
         let reply: Value = serde_json::from_str(&text).unwrap();
         assert!(reply["result"].to_string().len() <= REPLY_RESULT_BYTES, "{text}");
         assert_eq!((&reply["result_bytes"], &reply["result"]["count"]), (&json!(bytes), &json!(40_000)));

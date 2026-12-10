@@ -96,6 +96,7 @@ fn scene_autoroute_running(s: &mut State, phase: Phase) {
         job.step();
     }
     s.tools.autoroute_run = Some(super::AutorouteRun::shown(job));
+    crate::shell::dock::open_tab(s, crate::shell::dock::BottomTab::Autoroute, crate::shell::dock::Via::Key);
 }
 
 fn scene_selected(s: &mut State) {

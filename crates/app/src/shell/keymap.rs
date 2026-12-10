@@ -3,8 +3,7 @@ mod dispatch;
 mod platform;
 pub mod editor;
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::{collections::HashMap, path::{Path, PathBuf}};
 
 use kelvin_engine::action::hotkey_store::HotkeyStore;
 use kelvin_engine::action::hotkeys_basic::*;
@@ -14,9 +13,9 @@ use kelvin_engine::project::user_settings_dir;
 use rune::{KeyPlatform, Keybind};
 use serde_json::{Value, json};
 pub use chord::kicad_chord;
-use super::State;
-use super::tools::edit_keys::Edit;
-pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name};
+use super::{State, tools::edit_keys::Edit};
+pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name, session_settings_dir};
+use platform::{save_preset_in, saved_preset_in};
 use crate::dialogs::session_only;
 use crate::update_notice::{remember_in, section};
 
@@ -28,12 +27,15 @@ pub enum Action {
     Palette,
     Find,
     TogglePanels,
+    ToggleLeftDock,
+    ToggleBottomDock,
     ToggleLayers,
     ToggleInspector,
     ToggleChecks,
     RunErc,
     CancelCheck,
     CancelAutoplace,
+    StopPlugin,
     PrevMarker,
     NextMarker,
     ExcludeMarker,
@@ -702,44 +704,6 @@ pub enum Preset {
     KiCad,
 }
 
-impl Preset {
-    pub fn name(self) -> &'static str {
-        match self {
-            Preset::Kelvin => "Kelvin keys",
-            Preset::KiCad => "KiCad keys",
-        }
-    }
-
-    fn key(self) -> &'static str {
-        match self {
-            Preset::Kelvin => "kelvin",
-            Preset::KiCad => "kicad",
-        }
-    }
-
-    fn from_key(key: &str) -> Preset {
-        if key == Preset::KiCad.key() { Preset::KiCad } else { Preset::Kelvin }
-    }
-}
-
-pub fn session_settings_dir() -> Option<PathBuf> {
-    (!session_only()).then(user_settings_dir).flatten()
-}
-
-fn saved_preset_in(dir: &Path) -> Preset {
-    let saved = section(dir, SETTINGS_SECTION).get(PRESET_KEY).cloned();
-    match saved {
-        Some(Value::String(key)) => Preset::from_key(key.as_str()),
-        Some(_) => Preset::Kelvin,
-        None if dir.join("user.hotkeys").exists() => Preset::KiCad,
-        None => Preset::Kelvin,
-    }
-}
-
-fn save_preset_in(dir: &Path, preset: Preset) {
-    remember_in(dir, SETTINGS_SECTION, PRESET_KEY, json!(preset.key()));
-}
-
 impl State {
     pub fn use_keymap(&mut self, preset: Preset) {
         self.keymap = Keymap::new(preset);
@@ -765,6 +729,8 @@ const ROWS: &[Row] = &[
     Row(Action::Palette, "kelvin.Shell.palette", "Search or run a command", "General", Scope::Everywhere, "mod+k"),
     Row(Action::Find, "common.Interactive.find", "", "General", Scope::Everywhere, "mod+f"),
     Row(Action::TogglePanels, "kelvin.Shell.panels", "Hide or show all panels", "View", Scope::Everywhere, "mod+backslash"),
+    Row(Action::ToggleLeftDock, "kelvin.Shell.showSidebar", "Show Sidebar", "View", Scope::Everywhere, ""),
+    Row(Action::ToggleBottomDock, "kelvin.Shell.showBottomPanel", "Show Bottom Panel", "View", Scope::Everywhere, ""),
     Row(Action::ToggleLayers, "pcbnew.Control.showLayersManager", "", "View", Scope::Board, "alt+l"),
     Row(Action::ToggleNetInspector, "pcbnew.Control.showNetInspector", "", "View", Scope::Board, ""),
     Row(Action::ToggleSearch, "common.Interactive.search", "", "View", Scope::Board, "mod+g"),
@@ -778,6 +744,7 @@ const ROWS: &[Row] = &[
     Row(Action::RunErc, "eeschema.InspectionTool.runERC", "", "Inspect", Scope::Everywhere, ""),
     Row(Action::CancelCheck, "kelvin.Checks.cancel", "Cancel the running check or zone fill", "Inspect", Scope::Everywhere, ""),
     Row(Action::CancelAutoplace, "kelvin.Autoplace.cancel", "Cancel the running autoplacer", "Place", Scope::Everywhere, ""),
+    Row(Action::StopPlugin, "plugin.stop", "Stop Plugin", "Tools", Scope::Everywhere, ""),
     Row(Action::PrevMarker, "common.Checker.prevMarker", "", "Inspect", Scope::Everywhere, "shift+f8"),
     Row(Action::NextMarker, "common.Checker.nextMarker", "", "Inspect", Scope::Everywhere, "f8"),
     Row(Action::ExcludeMarker, "common.Checker.excludeMarker", "", "Inspect", Scope::Everywhere, ""),

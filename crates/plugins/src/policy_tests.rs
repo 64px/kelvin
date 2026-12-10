@@ -16,7 +16,8 @@ fn line(op: &Operation) -> String {
     let alone = op.command && crate::outside::runs_alone(&[kelvin_engine::core::Call { command: op.name.to_string(), args: serde_json::json!({}) }]);
     let effects: Vec<String> = op.effects.iter().map(|effect| format!("{effect:?}")).collect();
     let files: Vec<String> = op.args.iter().filter_map(|def| def.file.map(|role| format!("{}:{role:?}", def.name))).collect();
-    format!("{} | reads {reads} | refused {refusal} | alone {alone} | {} | {}", op.name, effects.join(","), files.join(","))
+    let level = policy::level_for(op, &serde_json::json!({})).name();
+    format!("{} | reads {reads} | refused {refusal} | alone {alone} | {} | {} | {level}", op.name, effects.join(","), files.join(","))
 }
 
 #[test]

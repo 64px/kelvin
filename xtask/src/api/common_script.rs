@@ -152,25 +152,25 @@ pub fn run_set_variables(tally: &mut Tally, name: &str, copy: &Path, scratch: &P
         merge_mode: merge_mode as i32,
     };
     let Some(before) = before else {
-        let response = api.handle(&request(&token, &set(&[("A", "1")], ct::MapMergeMode::MmmMerge)));
+        let response = api.handle(1, &request(&token, &set(&[("A", "1")], ct::MapMergeMode::MmmMerge)));
         tally.response(name, "SetTextVariables (no project)", &response, &error(&token, ApiStatusCode::AsNotReady, "no valid project is loaded, cannot set text variables"));
         let _ = fs::remove_dir_all(scratch);
         return;
     };
 
     let merged: Vec<(&str, &str)> = vec![("GATE_A", "1"), ("GATE B", "two ${GATE_A}"), ("", "empty name")];
-    let response = api.handle(&request(&token, &set(&merged, ct::MapMergeMode::MmmMerge)));
+    let response = api.handle(1, &request(&token, &set(&merged, ct::MapMergeMode::MmmMerge)));
     tally.response(name, "SetTextVariables (merge)", &response, &ok(&token, &()));
     let mut expected = before.clone();
     expected.extend(merged.iter().map(|(name, value)| (name.to_string(), value.to_string())));
     let saved = saved_variables(&project_file);
     tally.check(name, "SetTextVariables (merge, saved file)", saved.as_ref() == Some(&expected), || format!("saved {saved:?}, expected {expected:?}"));
-    let get = api.handle(&request(&token, &cmd::GetTextVariables { document: Some(project_document()) }));
+    let get = api.handle(1, &request(&token, &cmd::GetTextVariables { document: Some(project_document()) }));
     let expected_get = ok(&token, &cp::TextVariables { variables: expected.clone().into_iter().collect() });
     tally.response(name, "GetTextVariables (after merge)", &get, &expected_get);
 
     let replaced: Vec<(&str, &str)> = vec![("GATE_Z", "9")];
-    let response = api.handle(&request(&token, &set(&replaced, ct::MapMergeMode::MmmReplace)));
+    let response = api.handle(1, &request(&token, &set(&replaced, ct::MapMergeMode::MmmReplace)));
     tally.response(name, "SetTextVariables (replace)", &response, &ok(&token, &()));
     let expected: BTreeMap<String, String> = [("GATE_Z".to_string(), "9".to_string())].into();
     let saved = saved_variables(&project_file);

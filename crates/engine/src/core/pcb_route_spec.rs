@@ -24,6 +24,7 @@ use crate::pcb::text_vars;
 use crate::pcb::track::{BoardTrack, Track, Via};
 use crate::project::project_file::ProjectFile;
 
+use super::design::RulesText;
 use super::pcb_route_auto::Connection;
 
 const DUMMY_WIDTH: i32 = 200_000;
@@ -371,7 +372,7 @@ fn window_json(window: &Window) -> Value {
 }
 
 impl Spec {
-    pub(super) fn read(board: &Board, file: &Path, project: Option<&ProjectFile>, nets: &BTreeSet<i32>) -> Spec {
+    pub(super) fn read(board: &Board, file: &Path, project: Option<&ProjectFile>, rules: Option<&RulesText>, nets: &BTreeSet<i32>) -> Spec {
         let mut board = board.clone();
         text_vars::set_project(&mut board, file);
         board.synchronize_properties();
@@ -391,9 +392,11 @@ impl Spec {
         }
         board.tracks.push(BoardTrack::Via(Via::new()));
 
-        let rules_file = file.with_extension("kicad_dru");
         let expr = expression_board(&board, &design, &net_settings, &connectivity, project, first_dummy);
-        let (engine, _) = DrcEngine::new(&expr, rules_file.is_file().then_some(rules_file.as_path()));
+        let (engine, _) = match rules {
+            Some(rules) => DrcEngine::with_rules_text(&expr, rules.text.as_deref(), &rules.name),
+            None => DrcEngine::with_rules_text(&expr, None, ""),
+        };
         let specs = read_nets(&planned, &design, &net_settings, project, &engine, nets, first_dummy);
         let (areas, anti_track, exact_positions) = read_areas(&engine, &expr);
         let state = expr.into_state();

@@ -1,0 +1,229 @@
+use std::rc::Rc;
+
+use rune::{Color, El, ScrollSpec, Tx, col, el, row, spacer, text};
+use rune_kit::{Kit, Menu, MenuItem, glyphs};
+
+use super::State;
+use super::chrome::{self, Weight};
+use super::parts;
+use crate::theme::{Colors, motion, radius, space, text as ty};
+
+pub const MIN_WIDTH: f32 = 480.0;
+const SIDE: f32 = 32.0;
+const FADE: f32 = 24.0;
+const MAX_EXTRA: usize = 2;
+const WIDE_SHARE: f32 = 0.72;
+const CHAR_W: f32 = 6.5;
+const BUTTON_PAD: f32 = 24.0;
+const WORDS_MIN: f32 = 140.0;
+
+pub enum Width {
+    Fixed(f32),
+    Wide { ideal: f32, max: f32 },
+}
+
+pub struct Spec {
+    pub key: &'static str,
+    pub scrim: &'static str,
+    pub content: &'static str,
+    pub role: &'static str,
+    pub title: String,
+    pub subject: Option<String>,
+    pub width: Width,
+    pub height_hint: Option<f32>,
+    pub top: Option<f32>,
+    pub click_outside: bool,
+    pub close: Option<fn(&mut State)>,
+}
+
+pub enum Body {
+    Scroll(El),
+    Fill(El),
+}
+
+pub type Press = Rc<dyn Fn(&mut State, &mut Tx)>;
+
+pub struct Action {
+    pub key: String,
+    pub label: String,
+    pub press: Press,
+}
+
+impl Action {
+    pub fn new(key: impl Into<String>, label: impl Into<String>, press: impl Fn(&mut State, &mut Tx) + 'static) -> Action {
+        Action { key: key.into(), label: label.into(), press: Rc::new(press) }
+    }
+}
+
+pub enum Primary {
+    Ready { key: String, label: String, press: fn(&mut State) },
+    Risky { key: String, label: String, press: fn(&mut State) },
+    Blocked { key: String, label: String, reason: String },
+    None,
+}
+
+pub enum Footer {
+    Actions { summary: Option<String>, error: bool, extra: Vec<Action>, cancel: Option<(&'static str, fn(&mut State))>, primary: Primary },
+    Buttons(Vec<El>),
+}
+
+pub fn fit(window: [f32; 2], width: &Width, header_h: f32, footer_h: f32) -> (f32, f32) {
+    let widest = (window[0] - 2.0 * SIDE).max(0.0);
+    let ideal = match *width {
+        Width::Fixed(ideal) => ideal,
+        Width::Wide { ideal, max } => (window[0] * WIDE_SHARE).min(max).max(ideal),
+    };
+    let body = window[1] - 2.0 * space::EDGE - header_h - footer_h - 1.0;
+    (ideal.clamp(MIN_WIDTH.min(widest), widest), body.max(0.0))
+}
+
+fn crowded<'a>(width: f32, labels: impl IntoIterator<Item = &'a str>) -> bool {
+    let buttons: f32 = labels.into_iter().map(|label| label.chars().count() as f32 * CHAR_W + BUTTON_PAD + space::BUTTON_GAP).sum();
+    width - 2.0 * space::DIALOG_PAD - buttons < WORDS_MIN
+}
+
+pub fn dialog(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Footer) -> El {
+    let c = &s.theme.c;
+    let (width, mut body_max) = fit(window, &spec.width, space::HEADER_H, space::DIALOG_FOOTER_H);
+    if let Some(top) = spec.top {
+        body_max = (body_max - (top - space::EDGE)).max(0.0);
+    }
+    let close = spec.close;
+    let mut layer = Vec::new();
+    let body = match body {
+        Body::Scroll(content) => col().key("dialog-body").w_full().max_h(body_max).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(FADE).child(content),
+        Body::Fill(content) => col().key("dialog-body").w_full().h(spec.height_hint.map_or(body_max, |hint| hint.min(body_max))).child(content),
+    };
+    let sheet = col()
+        .key(spec.key)
+        .w(width)
+        .fill(c.raised)
+        .radius(radius::SHEET)
+        .border(0.5, c.edge)
+        .shadow(24.0, 64.0, c.shadow)
+        .clip_rounded(radius::SHEET)
+        .role(spec.role)
+        .label(spec.title.clone())
+        .transition(motion::at_once())
+        .child(
+            col().key(spec.content)
+                .w_full()
+                .child(header(c, spec.title, spec.subject, close))
+                .child(body)
+                .child(foot(s, footer, width, &mut layer)),
+        );
+    el().key(spec.scrim)
+        .transition(motion::at_once())
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .fill(c.scrim)
+        .modal_tx(spec.click_outside, move |s: &mut State, tx| {
+            if let Some(close) = close {
+                tx.instant();
+                close(s);
+            }
+        })
+        .on_wheel(|s: &mut State, e: rune::WheelEvent, tx: &mut Tx| s.palette.form.is_some() && super::stage::wheel_under_dialog(s, &e, tx))
+        .child(match spec.top {
+            Some(top) => el().w_full().pt(top).justify_center().items_start().child(sheet),
+            None => el().w_full().h_full().center().child(sheet),
+        })
+        .children(layer)
+}
+
+fn header(c: &Colors, title: String, subject: Option<String>, close: Option<fn(&mut State)>) -> El {
+    let name = text(title.clone()).font(ty::BODY_STRONG).color(c.ink).truncate().help_when_truncated(title);
+    let named = subject.map(|subject| text(subject.clone()).key("dialog-subject").font(ty::LABEL).color(c.ink_muted).truncate().help_when_truncated(subject));
+    let button = close.map_or_else(el, |close| {
+        chrome::icon_button(c, "dialog-close".to_owned(), &glyphs::CLOSE, space::ICON_BUTTON, false)
+            .label("Close")
+            .help("Close (Esc)")
+            .on_press_tx(move |s: &mut State, tx| {
+                tx.instant();
+                close(s);
+            })
+    });
+    parts::header_bar(c, col().min_w(0.0).child(name).children(named), button)
+}
+
+fn foot(s: &State, footer: Footer, width: f32, layer: &mut Vec<El>) -> El {
+    let c = &s.theme.c;
+    let k = &s.theme.kit;
+    let bar = row().h(space::DIALOG_FOOTER_H).px(space::DIALOG_PAD).gap(space::BUTTON_GAP).items_center().border_sides([0.5, 0.0, 0.0, 0.0], c.rule);
+    let notice = s.ui.toasts.iter().rev().find(|toast| !toast.leaving).map(|toast| format!("{}. {}", toast.title, toast.detail));
+    let sentence = |words: String, color: Color| text(words.clone()).key("dialog-summary").font(ty::LABEL).color(color).grow(1.0).min_w(0.0).truncate().help_when_truncated(words);
+    let (summary, error, extra, cancel, primary) = match footer {
+        Footer::Buttons(buttons) => return bar.child(match notice {
+            Some(notice) => sentence(notice, c.ink).role("status"),
+            None => spacer(),
+        })
+        .children(buttons),
+        Footer::Actions { summary, error, extra, cancel, primary } => (summary, error, extra, cancel, primary),
+    };
+    let (words, color) = match &primary {
+        Primary::Blocked { reason, .. } if !reason.is_empty() => (Some(reason.clone()), if error { c.error } else { c.ink_muted }),
+        Primary::Risky { .. } => (summary, c.warning),
+        _ => (summary, if error { c.error } else { c.ink }),
+    };
+    let words = notice.clone().or(words).unwrap_or_default();
+    let color = if notice.is_some() { c.ink } else { color };
+    let fixed = cancel.map(|(label, _)| label).into_iter().chain(match &primary {
+        Primary::Ready { label, .. } | Primary::Risky { label, .. } | Primary::Blocked { label, .. } => Some(label.as_str()),
+        Primary::None => None,
+    });
+    let collapse = extra.len() > MAX_EXTRA || extra.len() == MAX_EXTRA && !words.is_empty() && crowded(width, extra.iter().map(|action| action.label.as_str()).chain(fixed));
+    let line = sentence(words, color);
+    let bar = bar.child(if notice.is_some() { line.role("status") } else { line });
+    let bar = if collapse {
+        bar.child(more(s, extra, layer))
+    } else {
+        bar.children(extra.into_iter().map(|action| {
+            let press = action.press;
+            chrome::button(k, action.key, &action.label, Weight::Secondary).h(space::BUTTON_H).on_press_tx(move |s: &mut State, tx| press(s, tx))
+        }))
+    };
+    let cancel = cancel.map(|(label, press)| chrome::button(k, "dialog-cancel", label, Weight::Secondary).h(space::BUTTON_H).on_press(press));
+    bar.children(cancel).children(primary_button(k, primary))
+}
+
+fn primary_button(k: &Kit, primary: Primary) -> Option<El> {
+    let button = match primary {
+        Primary::Ready { key, label, press } | Primary::Risky { key, label, press } => chrome::button(k, key, &label, Weight::Primary).default_button().on_press(press),
+        Primary::Blocked { key, label, .. } => chrome::button_if(k, key, &label, Weight::Primary, false),
+        Primary::None => return None,
+    };
+    Some(button.h(space::PRIMARY_H))
+}
+
+fn more(s: &State, extra: Vec<Action>, layer: &mut Vec<El>) -> El {
+    let k = &s.theme.kit;
+    let trigger = chrome::button(k, "dialog-more", "More", Weight::Secondary).h(space::BUTTON_H).on_press(|s: &mut State| s.palette.more = !s.palette.more);
+    let menu = extra.into_iter().fold(Menu::new("dialog-more"), |menu, action| {
+        let press = action.press;
+        menu.item(MenuItem::new(action.label).on_select_tx(move |s: &mut State, tx| {
+            s.palette.more = false;
+            press(s, tx);
+        }))
+    });
+    menu.trigger(trigger).open(s.palette.more).on_close(|s: &mut State| s.palette.more = false).build(k, layer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Width, crowded, fit};
+
+    #[test]
+    fn a_dialog_keeps_its_width_and_the_footer_in_the_window() {
+        assert_eq!(fit([960.0, 640.0], &Width::Fixed(600.0), 40.0, 56.0), (600.0, 519.0));
+        assert_eq!(fit([1440.0, 900.0], &Width::Fixed(300.0), 40.0, 56.0), (480.0, 779.0));
+        assert_eq!(fit([500.0, 640.0], &Width::Fixed(600.0), 40.0, 56.0), (436.0, 519.0));
+        assert_eq!(fit([2200.0, 1200.0], &Width::Wide { ideal: 860.0, max: 1400.0 }, 40.0, 56.0), (1400.0, 1079.0));
+        assert_eq!(fit([1440.0, 900.0], &Width::Wide { ideal: 860.0, max: 1400.0 }, 40.0, 56.0), (1036.8, 779.0));
+        assert_eq!(fit([960.0, 640.0], &Width::Wide { ideal: 860.0, max: 1400.0 }, 40.0, 56.0), (860.0, 519.0));
+    }
+
+    #[test]
+    fn a_footer_collapses_its_extra_buttons_when_they_would_hide_the_reason() {
+        assert!(crowded(600.0, ["Add Search Folder", "Open External File\u{2026}", "Cancel", "Replace Models"]));
+        assert!(!crowded(600.0, ["Load and Test Netlist", "Cancel", "Update PCB"]));
+    }
+}
