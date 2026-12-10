@@ -17,9 +17,10 @@ pub struct InspectPick {
 }
 
 pub fn start(s: &mut State, clearance: bool, first: Option<Kiid>) {
-    if s.tools.active.is_some() {
+    if s.tools.active.as_ref().is_some_and(|active| super::same_tool(active, "inspect")) {
         return;
     }
+    super::end_active(s);
     s.tools.select.cancel();
     s.set_selection(first.into_iter().collect());
     s.tools.active = Some(Active::InspectPick(InspectPick { clearance, first, hover: None }));

@@ -7,6 +7,7 @@ mod board_outputs;
 pub mod job_specs;
 pub mod scene_dir;
 mod netlist;
+mod selection_prune;
 mod fab_board;
 mod export_3d;
 mod export_studio;
@@ -88,6 +89,8 @@ pub(crate) mod send_input;
 mod shell_interactive_tests;
 #[cfg(test)]
 mod view_control_tests;
+#[cfg(test)]
+mod command_repairs_tests;
 #[cfg(test)]
 mod layout_tests;
 #[cfg(test)]
@@ -199,6 +202,8 @@ mod tuning_move_tests;
 mod move_variants_tests;
 #[cfg(test)]
 mod delete_tool_tests;
+#[cfg(test)]
+mod select_hold_tests;
 #[cfg(test)]
 mod kicad_action_tests;
 #[cfg(test)]
@@ -1399,8 +1404,7 @@ impl State {
         }
         self.rebuild_footprint(false);
         self.rebuild_symbol(false);
-        let ids = std::sync::Arc::unwrap_or_clone(std::mem::take(&mut self.selected));
-        self.set_selection(ids);
+        self.reselect_existing();
         self.sync_check_settings();
         net_navigator::refresh(self);
         net_inspector::refresh(self);
@@ -2379,14 +2383,15 @@ impl State {
             Action::ZoomRedraw => self.refresh(if self.ui.view == View::Board { BoardChange::Whole } else { BoardChange::None }),
             Action::ZoomFitObjects => self.zoom_to_objects(!self.ui.by_key),
             Action::ZoomSelection => self.zoom_to_selection(!self.ui.by_key),
-            Action::ZoomIn | Action::ZoomOut => {
-                let factor = self.zoom_step_factor(a == Action::ZoomIn);
-                let pointer = self.ui.pointer.map(|point| [f64::from(point[0]), f64::from(point[1])]);
+            Action::ZoomIn | Action::ZoomOut | Action::V3dZoomInCenter | Action::V3dZoomOutCenter => {
+                let at_pointer = matches!(a, Action::ZoomIn | Action::ZoomOut);
+                let factor = self.zoom_step_factor(matches!(a, Action::ZoomIn | Action::V3dZoomInCenter));
+                let pointer = if at_pointer { self.ui.pointer.map(|point| [f64::from(point[0]), f64::from(point[1])]) } else { None };
                 let canvas = &mut self.canvases[view];
                 let inside = pointer.filter(|point| point[0] >= 0.0 && point[1] >= 0.0 && point[0] <= canvas.viewport()[0] && point[1] <= canvas.viewport()[1]);
                 let target = canvas.zoom_target(inside, factor, self.ui.common.input_center_on_zoom);
                 if self.ui.by_key { canvas.jump_to(target) } else { canvas.fly_to(target, motion::MODERATE) }
-                if self.ui.common.input_center_on_zoom {
+                if at_pointer && self.ui.common.input_center_on_zoom {
                     let [width, height] = self.canvases[view].viewport();
                     self.warp_pointer([width as f32 / 2.0, height as f32 / 2.0]);
                 }

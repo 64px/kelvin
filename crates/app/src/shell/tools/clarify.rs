@@ -6,6 +6,7 @@ use rune::{Color, Cursor, El, Key, KeyEvent, ScrollSpec, col, el, row, spacer, t
 use super::super::chrome::{caps, surface};
 use super::super::State;
 use super::select::{Modifiers, Picked, apply};
+use crate::shell::keymap::Action;
 use crate::theme::{motion, radius, space, text as ty};
 use kelvin_render::Emphasis;
 
@@ -20,16 +21,27 @@ pub enum Choice {
     More,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Then {
+    Select,
+    Delete,
+}
+
 pub struct Menu {
     pub at: [f32; 2],
     picked: Picked,
     mods: Modifiers,
+    then: Then,
     pub pointed: Option<Choice>,
 }
 
 impl Menu {
     pub fn new(at: [f32; 2], picked: Picked, mods: Modifiers) -> Menu {
-        Menu { at, picked, mods, pointed: None }
+        Menu { at, picked, mods, pointed: None, then: Then::Select }
+    }
+
+    pub fn deleting(at: [f32; 2], picked: Picked, mods: Modifiers) -> Menu {
+        Menu { at, picked, mods, pointed: None, then: Then::Delete }
     }
 
     fn count(&self) -> usize {
@@ -77,6 +89,9 @@ fn choose(s: &mut State, choice: Choice) {
                 _ => menu.picked.kept.iter().map(|c| c.id).collect(),
             };
             apply(s, &ids, menu.mods);
+            if menu.then == Then::Delete {
+                s.run(Action::Delete);
+            }
         }
     }
 }

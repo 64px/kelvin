@@ -47,6 +47,7 @@ pub fn start(s: &mut State, id: String, linked: bool) {
     if s.ui.view != View::Board || s.engine.as_ref().is_none_or(|engine| engine.design().board.is_none()) {
         return;
     }
+    super::end_active(s);
     s.tools.select.cancel();
     let layout = if linked { None } else { s.engine.as_ref().and_then(|engine| engine.query("design_block.layout", &json!({ "block": id })).ok()).and_then(|info| Layout::of(&info)) };
     s.tools.active = Some(Active::Block(Block { id, linked, layout, cursor: None }));

@@ -421,7 +421,7 @@ pub fn start(s: &mut State, kind: Kind) {
     if s.ui.view != View::Schematic || s.sheets.is_none() || s.engine.is_none() {
         return;
     }
-    s.tools.select.cancel();
+    super::take_over(s);
     if let Some(dialog) = s.sheet_sync.as_mut() {
         dialog.placing = None;
     }
@@ -978,7 +978,7 @@ pub fn start_unfold(s: &mut State, bus: Kiid, member: String, at: V2) {
         let Some((start, end)) = line else { return };
         Seg::new(start, end).nearest_point(at)
     };
-    s.tools.select.cancel();
+    super::take_over(s);
     let mut tool = Draw::new(Kind::Wire);
     tool.unfold = Some(Unfold { bus, member, at, origin });
     tool.cursor = Some((at, false));
@@ -1063,7 +1063,7 @@ fn after_placement(s: &mut State, placed: Option<Kiid>) {
 }
 
 fn start_with(s: &mut State, kind: Kind, placing: Placing) {
-    s.tools.select.cancel();
+    super::take_over(s);
     let mut tool = Draw::new(kind);
     tool.placing = Some(placing);
     if let Some(point) = s.ui.pointer.or(s.ui.pointer_held) {

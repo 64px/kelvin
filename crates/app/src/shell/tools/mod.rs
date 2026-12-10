@@ -72,6 +72,9 @@ mod paste_tests;
 #[cfg(test)]
 mod carry_tests;
 #[cfg(test)]
+mod lifecycle_tests;
+mod lifecycle;
+#[cfg(test)]
 mod symbol_text_tests;
 pub mod pad_tool;
 mod pair_fixture;
@@ -101,6 +104,7 @@ use kelvin_engine::kiid::Kiid;
 use kelvin_render::Handle;
 use rune::{Drag, El, KeyEvent, Mods, Phase, PointerEvent, Tx};
 
+use lifecycle::{cancel_variant, close_cards, end_active, same_tool, take_over};
 use super::keymap::Action;
 use super::{BOARD, FOOTPRINT, State, View};
 
@@ -346,6 +350,7 @@ fn on_primary(s: &mut State, d: &Drag, tx: &mut Tx) {
     }
     match s.tools.active {
         Some(Active::SymbolDraw(_)) => symbol_draw::primary(s, d, tx),
+        Some(Active::SheetDraw(_)) if d.cancelled() && sheet_drawing(s) => sheet_draw::cancel(s),
         Some(Active::SheetDraw(_)) => sheet_draw::primary(s, d, tx),
         Some(Active::Measure(_)) => measure::primary(s, d, tx.mods()),
         Some(Active::MicrowaveLine(_)) => microwave_line::primary(s, d, tx.mods()),
@@ -447,23 +452,7 @@ fn on_cancel(s: &mut State) {
     let clears_net_highlight = esc_clears_net_highlight(s);
     let in_group = s.entered_group().is_some();
     match &mut s.tools.active {
-        Some(Active::SymbolDraw(_)) => symbol_draw::cancel(s),
-        Some(Active::SheetDraw(_)) => sheet_draw::cancel(s),
-        Some(Active::Measure(m)) if m.measuring() => m.cancel(),
-        Some(Active::MicrowaveLine(_)) => microwave_line::cancel(s),
-        Some(Active::Move(_)) => edit::cancel(s),
-        Some(Active::Route(_)) => route::cancel(s),
-        Some(Active::Meander(_)) => meander::cancel(s),
-        Some(Active::Pad(_)) => pad_tool::cancel(s),
-        Some(Active::Draw(_)) => draw::cancel(s),
-        Some(Active::Pick(_)) => pick::cancel(s),
-        Some(Active::Reference(_)) => reference::cancel(s),
-        Some(Active::LocalRatsnest) => local_ratsnest::cancel(s),
-        Some(Active::InspectPick(_)) => inspect_pick::cancel(s),
-        Some(Active::ZoomArea) => zoom_area::cancel(s),
-        Some(Active::PointEdit(_)) => point_edit::cancel(s),
-        Some(Active::Probe) => probe::cancel(s),
-        Some(_) => s.tools.active = None,
+        Some(_) => cancel_variant(s),
         None if s.tools.autoroute_run.is_some() => {
             route::stop_autoroute(s);
         }
@@ -553,6 +542,7 @@ pub fn finish_interactive(s: &mut State) {
 
 pub fn start_measure(s: &mut State) {
     if matches!(s.ui.view, View::Board | View::Footprint) && !matches!(s.tools.active, Some(Active::Measure(_))) {
+        end_active(s);
         s.tools.select.cancel();
         s.tools.active = Some(Active::Measure(measure::Measure::default()));
     }
@@ -562,6 +552,7 @@ pub fn start_offset(s: &mut State) {
     if !matches!(s.ui.view, View::Board | View::Footprint) || matches!(s.tools.active, Some(Active::Measure(_))) {
         return;
     }
+    end_active(s);
     if s.shown_selection().is_empty() {
         s.toast("Interactive Offset Tool", "Select the items to offset first.", false);
         return;
@@ -795,10 +786,11 @@ fn restart_move(s: &mut State, keep_connections: bool) -> bool {
 
 pub fn start_move(s: &mut State) {
     let detaching = restart_move(s, false);
-    if s.tools.active.is_none()
+    if !s.tools.active.as_ref().is_some_and(|active| same_tool(active, "move"))
         && editing(s)
         && let Some(point) = s.ui.pointer
     {
+        end_active(s);
         s.tools.select.cancel();
         edit::start(s, point, false);
         if !detaching && s.ui.view == View::Schematic && s.ui.move_keeps_wires {
@@ -808,10 +800,11 @@ pub fn start_move(s: &mut State) {
 }
 
 pub fn start_move_individually(s: &mut State) {
-    if s.tools.active.is_none()
+    if !s.tools.active.as_ref().is_some_and(|active| same_tool(active, "move"))
         && editing(s)
         && let Some(point) = s.ui.pointer
     {
+        end_active(s);
         s.tools.select.cancel();
         edit::start_individually(s, point);
     }
@@ -1005,13 +998,10 @@ pub fn drawing(s: &State) -> Option<SymbolDrawKind> {
 }
 
 pub fn selection_tool(s: &mut State) {
-    if moving(s) {
-        edit::cancel(s);
+    if matches!(s.tools.active, Some(Active::Pick(_))) {
+        s.tools.active = None;
     }
-    if routing(s) {
-        route::cancel(s);
-    }
-    s.tools.active = None;
+    end_active(s);
 }
 
 pub use meander::place_patterns as place_tuning_patterns;

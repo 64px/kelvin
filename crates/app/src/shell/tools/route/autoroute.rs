@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use kelvin_engine::core::{Autorouted, Call};
@@ -20,13 +21,18 @@ pub struct AutorouteRun {
     items: Vec<Kiid>,
     shove: bool,
     result: Receiver<Result<Autorouted, String>>,
+    finished: Arc<AtomicBool>,
 }
 
 impl AutorouteRun {
     pub(super) fn shown(job: Arc<Job>) -> AutorouteRun {
         let (send, result) = channel();
         std::mem::forget(send);
-        AutorouteRun { job, items: Vec::new(), shove: false, result }
+        AutorouteRun { job, items: Vec::new(), shove: false, result, finished: Arc::default() }
+    }
+
+    pub(in crate::shell::tools) fn ready(&self) -> bool {
+        self.finished.load(Ordering::Acquire)
     }
 }
 
@@ -74,15 +80,17 @@ fn start(s: &mut State, selected: &[Kiid], shove: bool) {
     };
     let job = Arc::new(Job::default());
     let (send, result) = channel();
-    let (running, waker) = (job.clone(), s.waker.clone());
+    let finished = Arc::new(AtomicBool::new(false));
+    let (running, waker, ended) = (job.clone(), s.waker.clone(), finished.clone());
     let started = std::thread::Builder::new().name("kelvin-autoroute".into()).stack_size(ROUTER_STACK).spawn(move || {
         let _ = send.send(input.run(&running).map_err(|error| error.to_string()));
+        ended.store(true, Ordering::Release);
         if let Some(waker) = waker {
             waker();
         }
     });
     match started {
-        Ok(_) => s.tools.autoroute_run = Some(AutorouteRun { job, items, shove, result }),
+        Ok(_) => s.tools.autoroute_run = Some(AutorouteRun { job, items, shove, result, finished }),
         Err(error) => s.toast("Not done", error.to_string(), false),
     }
 }

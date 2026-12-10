@@ -37,6 +37,7 @@ pub fn begin(s: &mut State, args: Value) {
     let Ok(imported) = engine.import_graphics_preview(&args) else { return };
     let mut d = Draw::new(Kind::ImportGraphics);
     d.import = Some((args, imported));
+    super::end_active(s);
     s.tools.active = Some(Active::Draw(d));
 }
 

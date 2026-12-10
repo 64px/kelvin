@@ -231,6 +231,14 @@ impl Draw {
         self.kind == Kind::Arc
     }
 
+    pub fn has_width(&self) -> bool {
+        !self.kind.fixed_width()
+    }
+
+    pub fn has_arrows(&self) -> bool {
+        matches!(self.kind, Kind::DimAligned | Kind::DimOrthogonal | Kind::DimRadial)
+    }
+
     pub fn is_dimension(&self) -> bool {
         self.kind.dimension()
     }
@@ -853,7 +861,7 @@ fn tool_action(s: &mut State, a: Action) -> bool {
         }
         Action::DrawCloseOutline => {}
         Action::DrawDimensionArrows => {
-            if matches!(d.kind, Kind::DimAligned | Kind::DimOrthogonal | Kind::DimRadial) {
+            if d.has_arrows() {
                 d.inward = !d.inward;
             }
         }
@@ -863,7 +871,7 @@ fn tool_action(s: &mut State, a: Action) -> bool {
             d.locked = true;
         }
         Action::DrawArcPosture | Action::RouteSwitchPosture => {}
-        Action::DrawWidthUp | Action::DrawWidthDown if d.kind.fixed_width() => {}
+        Action::DrawWidthUp | Action::DrawWidthDown if !d.has_width() => {}
         Action::DrawWidthUp | Action::DrawWidthDown => {
             let id = s.doc.active_layer;
             if let Some(Active::Draw(d)) = &s.tools.active
@@ -1520,5 +1528,50 @@ mod tests {
         assert_eq!(via, Some(net), "the via takes the net of the track");
         s.engine.as_mut().unwrap().undo().unwrap();
         assert_eq!(count(&s), before, "one undo step takes the via and the split back");
+    }
+
+    #[test]
+    fn the_predicates_and_the_handler_agree() {
+        let mut s = board_state();
+        let kinds = [
+            Kind::Line,
+            Kind::Rectangle,
+            Kind::Circle,
+            Kind::Arc,
+            Kind::Bezier,
+            Kind::Polygon,
+            Kind::Zone,
+            Kind::RuleArea,
+            Kind::ZoneCutout,
+            Kind::ZoneSimilar,
+            Kind::Text,
+            Kind::Barcode,
+            Kind::ReferenceImage,
+            Kind::TextBox,
+            Kind::DimAligned,
+            Kind::DimOrthogonal,
+            Kind::DimCenter,
+            Kind::DimRadial,
+            Kind::DimLeader,
+            Kind::Via,
+            Kind::Point,
+            Kind::Table,
+            Kind::Characteristics,
+            Kind::StackupTable,
+            Kind::ImportGraphics,
+        ];
+        let actions = [Action::DrawArcPosture, Action::DrawWidthUp, Action::DrawWidthDown, Action::DrawCloseOutline, Action::DrawDimensionArrows];
+        for kind in kinds {
+            start(&mut s, kind);
+            let Some(d) = draw(&mut s) else { continue };
+            let before = (d.points.clone(), d.inward, d.clockwise, d.locked, d.width);
+            for a in actions {
+                if crate::shell::palette::disabled(&s, &crate::shell::palette::Target::Command(a)).is_some() {
+                    s.run(a);
+                    let d = draw(&mut s).expect("the tool still runs");
+                    assert_eq!((d.points.clone(), d.inward, d.clockwise, d.locked, d.width), before, "{a:?} must not change a tool that refuses it");
+                }
+            }
+        }
     }
 }
