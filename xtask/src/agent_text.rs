@@ -6,13 +6,14 @@ use std::process::{Command, ExitCode, Stdio};
 use kelvin_engine::project::backup::sha256_hex;
 use serde_json::{Value, json};
 
-const HINT_FILES: [&str; 15] = [
+const HINT_FILES: [&str; 16] = [
     "crates/ax/src/ax/diff.rs",
     "crates/ax/src/ax/mod.rs",
     "crates/ax/src/ax/picture.rs",
     "crates/ax/src/ax/reply.rs",
     "crates/ax/src/cli/pcb.rs",
     "crates/ax/src/codemode.rs",
+    "crates/ax/src/do_tool.rs",
     "crates/engine/src/ax/check.rs",
     "crates/engine/src/ax/diff.rs",
     "crates/engine/src/ax/edit.rs",
@@ -97,6 +98,7 @@ fn sources(root: &Path, served: &Served, legacy: &Served) -> Result<Vec<SourceTe
     let mut out = vec![
         SourceText { name: "instructions".into(), text: served.instructions.clone() },
         SourceText { name: "instructions legacy".into(), text: legacy.instructions.clone() },
+        SourceText { name: "instructions attached".into(), text: kelvin_ax::do_tool::instructions(true) },
         SourceText { name: "tools/list".into(), text: serde_json::to_string(&served.tools).map_err(|e| e.to_string())? },
         SourceText { name: "tools/list legacy".into(), text: serde_json::to_string(&legacy.tools).map_err(|e| e.to_string())? },
     ];
@@ -333,7 +335,7 @@ mod tests {
         let root = fixture_root();
         let collected = sources(&root, &hand_served("hand instructions"), &hand_served("legacy instructions")).unwrap();
         let names: BTreeSet<&str> = collected.iter().map(|source| source.name.as_str()).collect();
-        for expected in ["instructions", "instructions legacy", "tools/list", "tools/list legacy", "tool execute description", "tool plugin description", "search docs", "skill", "kelvin.d.ts", "crates/cli/src/surface.rs (whole)", "crates/engine/src/ax/error.rs (whole)"] {
+        for expected in ["instructions", "instructions legacy", "instructions attached", "crates/ax/src/do_tool.rs (whole)", "tools/list", "tools/list legacy", "tool execute description", "tool plugin description", "search docs", "skill", "kelvin.d.ts", "crates/cli/src/surface.rs (whole)", "crates/engine/src/ax/error.rs (whole)"] {
             assert!(names.contains(expected), "collector is missing {expected}: {names:?}");
         }
         let mut mutated = collected.clone();
