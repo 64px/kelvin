@@ -203,10 +203,10 @@ fn thread_flags(threads: Option<u32>) -> Vec<String> {
 
 fn run_freerouting(jar: &Path, dsn: &Path, ses: &Path, threads: Option<u32>, timeout: Duration, work: &Path) -> Result<(JavaRun, String), String> {
     let stderr_file = work.join("freerouting-stderr.txt");
-    let attempts: Vec<(Vec<String>, Option<String>)> = vec![
-        (thread_flags(threads), None),
-        (threads.map_or_else(Vec::new, |n| vec!["-mt".to_string(), n.to_string()]), Some("the documented --router.max_threads flag was rejected; used the deprecated -mt shorthand".to_string())),
-    ];
+    let mut attempts: Vec<(Vec<String>, Option<String>)> = vec![(thread_flags(threads), None)];
+    if let Some(n) = threads {
+        attempts.push((vec!["-mt".to_string(), n.to_string()], Some("the documented --router.max_threads flag was rejected; used the deprecated -mt shorthand".to_string())));
+    }
     let mut last: Option<JavaRun> = None;
     for (extra, note) in attempts {
         let _ = fs::remove_file(ses);
@@ -462,7 +462,7 @@ fn kelvin_run(row: &Row, timeout_s: u64, out_dir: &Path) -> Result<Value, String
     let mut command = Command::new(exe);
     command.args(["route-bench", "whole", "--row", row.name, "--determinism", "--timeout", &timeout_s.to_string(), "--out-dir"]).arg(out_dir);
     command.stdin(Stdio::null()).stdout(Stdio::from(log)).stderr(Stdio::inherit());
-    let limit = Duration::from_secs(timeout_s) + Duration::from_secs(900) * 3 + Duration::from_secs(600);
+    let limit = Duration::from_secs(timeout_s) + Duration::from_secs(timeout_s.max(900)) * 3 + Duration::from_secs(1500);
     match crate::oracle_run::run_child(&mut command, limit) {
         Ok(_) => {}
         Err(e) => return Err(format!("the Kelvin bench run for {} ended early: {e}", row.name)),

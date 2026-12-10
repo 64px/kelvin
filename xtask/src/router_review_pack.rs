@@ -293,7 +293,7 @@ fn kelvin_board(row: &Row, work: &Path, timeout_s: u64) -> Result<PathBuf, Strin
     let mut command = Command::new(exe);
     command.args(["route-bench", "whole", "--row", row.name, "--timeout", &timeout_s.to_string(), "--keep"]).arg(&keep_dir).arg("--out-dir").arg(&bench_dir);
     command.stdin(Stdio::null()).stdout(Stdio::from(log)).stderr(Stdio::inherit());
-    let limit = Duration::from_secs(timeout_s) + Duration::from_secs(900) * 3 + Duration::from_secs(600);
+    let limit = Duration::from_secs(timeout_s) + Duration::from_secs(timeout_s.max(900)) * 3 + Duration::from_secs(1500);
     match crate::oracle_run::run_child(&mut command, limit) {
         Ok(_) => {}
         Err(e) => return Err(format!("the Kelvin bench run for {} ended early: {e}", row.name)),
