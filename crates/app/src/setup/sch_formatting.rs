@@ -6,8 +6,8 @@ use rune::{El, TextEdit, col, row, text};
 use rune_kit::{Checkbox, Kit, RadioGroup, RadioItem, Select};
 use serde_json::{Value, json};
 
-use super::fields::{Length, Number, Ratio, input, labelled_at};
-use super::{Body, body_mut, dialog, toggle_menu};
+use super::fields::{Length, Number, Ratio, input, labelled_at, number, ratio, required};
+use super::{Body, Fault, body_mut, dialog, toggle_menu};
 use crate::shell::State;
 use crate::theme::{Colors, text as ty};
 
@@ -96,10 +96,10 @@ impl Draft {
         self.suffix = other.suffix;
     }
 
-    pub fn args(&self) -> Value {
+    pub fn args(&self) -> Result<Value, (String, String)> {
         let mut out = json!({
-            "dashed_lines_dash_length_ratio": self.dash.get(),
-            "dashed_lines_gap_length_ratio": self.gap.get(),
+            "dashed_lines_dash_length_ratio": ratio(&self.dash, "dash_ratio")?,
+            "dashed_lines_gap_length_ratio": ratio(&self.gap, "gap_ratio")?,
             "junction_size_choice": self.junction,
             "hop_over_size_choice": self.hop_over,
             "intersheets_ref_show": self.show,
@@ -107,30 +107,32 @@ impl Draft {
             "intersheets_ref_short": self.short,
             "intersheets_ref_prefix": self.prefix.text,
             "intersheets_ref_suffix": self.suffix.text,
-            "operating_point_overlay_v_precision": self.v_precision.get() as i64,
+            "operating_point_overlay_v_precision": number(&self.v_precision, "v_precision")? as i64,
             "operating_point_overlay_v_range": VOLTAGE_RANGES[self.v_range],
-            "operating_point_overlay_i_precision": self.i_precision.get() as i64,
+            "operating_point_overlay_i_precision": number(&self.i_precision, "i_precision")? as i64,
             "operating_point_overlay_i_range": CURRENT_RANGES[self.i_range],
         });
         for ((arg, _), length) in LENGTHS.iter().zip(&self.lengths) {
-            out[*arg] = json!(length.get(EdaUnits::Mils).unwrap_or(0));
+            out[*arg] = json!(required(length, EdaUnits::Mils, arg)?);
         }
-        for ((arg, ..), ratio) in PERCENTS.iter().zip(&self.percents) {
-            out[*arg] = json!(ratio.get());
+        for ((arg, ..), percent) in PERCENTS.iter().zip(&self.percents) {
+            out[*arg] = json!(ratio(percent, arg)?);
         }
-        out
+        Ok(out)
     }
 
-    pub fn view(&self, s: &State, k: &Kit, layer: &mut Vec<El>) -> El {
+    pub fn view(&self, s: &State, k: &Kit, fault: Option<&Fault>, layer: &mut Vec<El>) -> El {
         let c = &s.theme.c;
         let menu = s.setup.as_ref().and_then(|d| d.menu.clone());
         let section = |title: &'static str| text(title).font(ty::MICRO).color(c.ink_muted);
         let length = |i: usize| {
-            let field = input(k, &self.lengths[i].edit, LENGTHS[i].0.into(), false, FIELD_W, move |s: &mut State| &mut draft(s).lengths[i].edit);
+            let invalid = fault.is_some_and(|f| f.field == LENGTHS[i].0);
+            let field = input(k, &self.lengths[i].edit, LENGTHS[i].0.into(), invalid, FIELD_W, move |s: &mut State| &mut draft(s).lengths[i].edit);
             labelled_at(c, LENGTHS[i].1, LABEL_W, field, Some("mils"))
         };
         let percent = |i: usize| {
-            let field = input(k, &self.percents[i].edit, PERCENTS[i].0.into(), false, FIELD_W, move |s: &mut State| &mut draft(s).percents[i].edit);
+            let invalid = fault.is_some_and(|f| f.field == PERCENTS[i].0);
+            let field = input(k, &self.percents[i].edit, PERCENTS[i].0.into(), invalid, FIELD_W, move |s: &mut State| &mut draft(s).percents[i].edit);
             let line = labelled_at(c, PERCENTS[i].1, LABEL_W, field, Some("%"));
             if PERCENTS[i].2.is_empty() { line } else { line.help(PERCENTS[i].2) }
         };
@@ -197,15 +199,15 @@ impl Draft {
         let dashed = col()
             .gap(8.0)
             .child(section("Dashed Lines"))
-            .child(labelled_at(c, "Dash length:", LABEL_W, input(k, &self.dash.edit, "dash_ratio".into(), false, FIELD_W, |s: &mut State| &mut draft(s).dash.edit), None))
-            .child(labelled_at(c, "Gap length:", LABEL_W, input(k, &self.gap.edit, "gap_ratio".into(), false, FIELD_W, |s: &mut State| &mut draft(s).gap.edit), None))
+            .child(labelled_at(c, "Dash length:", LABEL_W, input(k, &self.dash.edit, "dash_ratio".into(), fault.is_some_and(|f| f.field == "dash_ratio"), FIELD_W, |s: &mut State| &mut draft(s).dash.edit), None))
+            .child(labelled_at(c, "Gap length:", LABEL_W, input(k, &self.gap.edit, "gap_ratio".into(), fault.is_some_and(|f| f.field == "gap_ratio"), FIELD_W, |s: &mut State| &mut draft(s).gap.edit), None))
             .child(text("Dash and dot lengths are ratios of the line width.").font(ty::LABEL).color(c.ink_muted));
         let overlay = col()
             .gap(8.0)
             .child(section("Operating-point Overlay"))
-            .child(labelled_at(c, "Significant digits (voltages):", LABEL_W, input(k, &self.v_precision.edit, "v_precision".into(), false, FIELD_W, |s: &mut State| &mut draft(s).v_precision.edit), None))
+            .child(labelled_at(c, "Significant digits (voltages):", LABEL_W, input(k, &self.v_precision.edit, "v_precision".into(), fault.is_some_and(|f| f.field == "v_precision"), FIELD_W, |s: &mut State| &mut draft(s).v_precision.edit), None))
             .child(labelled_at(c, "Range (voltages):", LABEL_W, v_range, None))
-            .child(labelled_at(c, "Significant digits (currents):", LABEL_W, input(k, &self.i_precision.edit, "i_precision".into(), false, FIELD_W, |s: &mut State| &mut draft(s).i_precision.edit), None))
+            .child(labelled_at(c, "Significant digits (currents):", LABEL_W, input(k, &self.i_precision.edit, "i_precision".into(), fault.is_some_and(|f| f.field == "i_precision"), FIELD_W, |s: &mut State| &mut draft(s).i_precision.edit), None))
             .child(labelled_at(c, "Range (currents):", LABEL_W, i_range, None));
         row()
             .gap(40.0)

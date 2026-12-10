@@ -5,8 +5,8 @@ use rune::{El, col, row, text};
 use rune_kit::Kit;
 use serde_json::{Value, json};
 
-use super::fields::{INPUT_W, Length, input, units_label};
-use super::{Body, body_mut};
+use super::fields::{INPUT_W, Length, input, required, units_label};
+use super::{Body, Fault, body_mut};
 use crate::shell::State;
 use crate::theme::text as ty;
 
@@ -51,32 +51,30 @@ impl Draft {
         Draft { layers }
     }
 
-    pub fn args(&self, units: EdaUnits) -> Value {
-        let layers: Vec<Value> = self
-            .layers
-            .iter()
-            .map(|l| {
-                let x = l.x.get(units).unwrap_or(0);
-                let y = l.y.get(units).unwrap_or(0);
-                let touched = l.set || l.x.changed() || l.y.changed();
-                json!({ "layer": l.layer, "offset": touched.then_some([x, y]) })
-            })
-            .collect();
-        json!({ "layers": layers })
+    pub fn args(&self, units: EdaUnits) -> Result<Value, (String, String)> {
+        let mut layers = Vec::new();
+        for l in &self.layers {
+            let x = required(&l.x, units, &format!("hatch-x-{}", l.layer))?;
+            let y = required(&l.y, units, &format!("hatch-y-{}", l.layer))?;
+            let touched = l.set || l.x.changed() || l.y.changed();
+            layers.push(json!({ "layer": l.layer, "offset": touched.then_some([x, y]) }));
+        }
+        Ok(json!({ "layers": layers }))
     }
 
-    pub fn view(&self, s: &State, k: &Kit, units: EdaUnits) -> El {
+    pub fn view(&self, s: &State, k: &Kit, fault: Option<&Fault>, units: EdaUnits) -> El {
         let c = &s.theme.c;
         let unit = units_label(units);
         let head = |label: &'static str, w: f32| row().w(w).child(text(label).font(ty::LABEL).color(c.ink_muted));
         let header = row().gap(8.0).child(head("Layer", LAYER_W)).child(head("X Offset", INPUT_W + 32.0)).child(head("Y Offset", INPUT_W + 32.0));
         let rows = self.layers.iter().enumerate().map(|(i, l)| {
             let field = |key: String, length: &Length, pick: fn(&mut Offset) -> &mut Length| {
+                let invalid = fault.is_some_and(|f| f.field == key);
                 row()
                     .gap(4.0)
                     .w(INPUT_W + 32.0)
                     .items_center()
-                    .child(input(k, &length.edit, key, false, INPUT_W, move |s: &mut State| &mut pick(&mut draft(s).layers[i]).edit))
+                    .child(input(k, &length.edit, key, invalid, INPUT_W, move |s: &mut State| &mut pick(&mut draft(s).layers[i]).edit))
                     .child(text(unit).font(ty::LABEL).color(c.ink_muted))
             };
             row()

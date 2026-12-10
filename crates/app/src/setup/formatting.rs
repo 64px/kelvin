@@ -5,8 +5,8 @@ use rune::{El, col, text};
 use rune_kit::{Checkbox, Kit};
 use serde_json::{Value, json};
 
-use super::fields::{Ratio, input, labelled};
-use super::{Body, body_mut};
+use super::fields::{Ratio, input, labelled, ratio};
+use super::{Body, Fault, body_mut};
 use crate::shell::State;
 use crate::theme::text as ty;
 
@@ -41,15 +41,15 @@ impl Draft {
         }
     }
 
-    pub fn args(&self) -> Value {
-        let mut out = json!({ "dash_ratio": self.dash.get(), "gap_ratio": self.gap.get() });
+    pub fn args(&self) -> Result<Value, (String, String)> {
+        let mut out = json!({ "dash_ratio": ratio(&self.dash, "dash_ratio")?, "gap_ratio": ratio(&self.gap, "gap_ratio")? });
         for ((arg, _), on) in STYLE_FLAGS.iter().zip(self.styles) {
             out[*arg] = json!(on);
         }
-        out
+        Ok(out)
     }
 
-    pub fn view(&self, s: &State, k: &Kit) -> El {
+    pub fn view(&self, s: &State, k: &Kit, fault: Option<&Fault>) -> El {
         let c = &s.theme.c;
         let styles = STYLE_LABELS.iter().enumerate().map(|(i, label)| {
             Checkbox::new(self.styles[i]).label(*label).on_toggle(move |s: &mut State| {
@@ -63,8 +63,8 @@ impl Draft {
                 col()
                     .gap(8.0)
                     .child(text("Dashed Lines").font(ty::MICRO).color(c.ink_muted))
-                    .child(labelled(c, "Dash length:", input(k, &self.dash.edit, "dash_ratio".into(), false, RATIO_W, |s: &mut State| &mut draft(s).dash.edit), None))
-                    .child(labelled(c, "Gap length:", input(k, &self.gap.edit, "gap_ratio".into(), false, RATIO_W, |s: &mut State| &mut draft(s).gap.edit), None))
+                    .child(labelled(c, "Dash length:", input(k, &self.dash.edit, "dash_ratio".into(), fault.is_some_and(|f| f.field == "dash_ratio"), RATIO_W, |s: &mut State| &mut draft(s).dash.edit), None))
+                    .child(labelled(c, "Gap length:", input(k, &self.gap.edit, "gap_ratio".into(), fault.is_some_and(|f| f.field == "gap_ratio"), RATIO_W, |s: &mut State| &mut draft(s).gap.edit), None))
                     .child(text("Dash and dot lengths are ratios of the line width.").font(ty::LABEL).color(c.ink_muted)),
             )
             .child(col().gap(8.0).child(text("When Adding Footprints to Board").font(ty::MICRO).color(c.ink_muted)).children(styles))

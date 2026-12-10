@@ -8,7 +8,7 @@ use rune_kit::{Checkbox, Kit, Select};
 use serde_json::{Map, Value, json};
 
 use super::zone_defaults::Zones;
-use super::fields::{INPUT_W, Length, input, labelled_at, units_label};
+use super::fields::{INPUT_W, Length, input, labelled_at, required, units_label};
 use super::{Body, Fault, body_mut, dialog, toggle_menu};
 use crate::shell::State;
 use crate::theme::{space, text as ty};
@@ -79,9 +79,17 @@ impl Draft {
         let mut errors: Vec<String> = Vec::new();
         let mut first = None;
         for ((label, prefix, has_text), class) in LAYER_CLASSES.iter().zip(&self.classes) {
-            let line = class.line.get(units).unwrap_or(0);
+            let line = required(&class.line, units, &format!("{prefix}_line_width"))?;
             out.insert(format!("{prefix}_line_width"), json!(line));
-            let sizes = has_text.then(|| class.text.each_ref().map(|length| length.get(units).unwrap_or(0)));
+            let sizes = if *has_text {
+                Some([
+                    required(&class.text[0], units, &format!("{prefix}_text_size_h"))?,
+                    required(&class.text[1], units, &format!("{prefix}_text_size_v"))?,
+                    required(&class.text[2], units, &format!("{prefix}_text_thickness"))?,
+                ])
+            } else {
+                None
+            };
             if let Some(sizes) = sizes {
                 for (suffix, value) in TEXT_LENGTHS.iter().zip(sizes) {
                     out.insert(format!("{prefix}_{suffix}"), json!(value));
@@ -102,9 +110,9 @@ impl Draft {
         }
         out.insert("dimension_suppress_zeroes".into(), json!(self.suppress_zeroes));
         out.insert("dimension_keep_text_aligned".into(), json!(self.keep_aligned));
-        out.insert("dimension_arrow_length".into(), json!(self.arrow.get(units).unwrap_or(0)));
-        out.insert("dimension_extension_offset".into(), json!(self.offset.get(units).unwrap_or(0)));
-        self.zones.put(&mut out, units);
+        out.insert("dimension_arrow_length".into(), json!(required(&self.arrow, units, "dimension_arrow_length")?));
+        out.insert("dimension_extension_offset".into(), json!(required(&self.offset, units, "dimension_extension_offset")?));
+        self.zones.put(&mut out, units)?;
         Ok(Value::Object(out))
     }
 
@@ -112,7 +120,7 @@ impl Draft {
         let (min_width, max_width) = LINE_WIDTH_RANGE;
         let sizes = TEXT_SIZE_RANGE.0..=TEXT_SIZE_RANGE.1;
         for ((_, _, has_text), class) in LAYER_CLASSES.iter().zip(&mut self.classes) {
-            let [width, height, thickness] = class.text.each_ref().map(|length| length.get(units).unwrap_or(0));
+            let [width, height, thickness] = class.text.each_ref().map(|length| length.get(units).ok().flatten().unwrap_or(0));
             if !has_text || !sizes.contains(&width) || !sizes.contains(&height) {
                 continue;
             }
@@ -135,7 +143,9 @@ impl Draft {
             let mut cells = vec![line];
             if *has_text {
                 cells.extend(TEXT_LENGTHS.iter().enumerate().map(|(j, suffix)| {
-                    input(k, &class.text[j].edit, format!("{prefix}_{suffix}"), false, CELL_W, move |s: &mut State| &mut draft(s).classes[i].text[j].edit)
+                    let key = format!("{prefix}_{suffix}");
+                    let invalid = fault.is_some_and(|f| f.field == key);
+                    input(k, &class.text[j].edit, key, invalid, CELL_W, move |s: &mut State| &mut draft(s).classes[i].text[j].edit)
                 }));
                 let italic = Checkbox::new(class.italic).label(format!("{label} italic")).hide_label().on_toggle(move |s: &mut State| {
                     let class = &mut draft(s).classes[i];
@@ -194,12 +204,12 @@ impl Draft {
             .gap(8.0)
             .child(position_choice)
             .child(check("Keep text aligned", "When checked, dimension text will be kept aligned with dimension lines", self.keep_aligned, |d| d.keep_aligned = !d.keep_aligned))
-            .child(labelled_at(c, "Arrow length:", DIM_LABEL_W, input(k, &self.arrow.edit, "dimension_arrow_length".into(), false, INPUT_W, |s: &mut State| &mut draft(s).arrow.edit), Some(unit)))
+            .child(labelled_at(c, "Arrow length:", DIM_LABEL_W, input(k, &self.arrow.edit, "dimension_arrow_length".into(), fault.is_some_and(|f| f.field == "dimension_arrow_length"), INPUT_W, |s: &mut State| &mut draft(s).arrow.edit), Some(unit)))
             .child(labelled_at(
                 c,
                 "Extension line offset:",
                 DIM_LABEL_W,
-                input(k, &self.offset.edit, "dimension_extension_offset".into(), false, INPUT_W, |s: &mut State| &mut draft(s).offset.edit),
+                input(k, &self.offset.edit, "dimension_extension_offset".into(), fault.is_some_and(|f| f.field == "dimension_extension_offset"), INPUT_W, |s: &mut State| &mut draft(s).offset.edit),
                 Some(unit),
             ));
         col()
@@ -212,7 +222,7 @@ impl Draft {
                     .children(rows),
             )
             .child(col().gap(8.0).child(text("Default Properties for New Dimension Objects").font(ty::MICRO).color(c.ink_muted)).child(row().gap(32.0).items_start().child(left).child(right)))
-            .child(self.zones.view(s, k, units, layer))
+            .child(self.zones.view(s, k, fault, units, layer))
     }
 }
 
