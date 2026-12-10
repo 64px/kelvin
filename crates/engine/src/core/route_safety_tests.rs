@@ -406,8 +406,9 @@ fn a_patched_world_gives_the_answers_of_a_rebuilt_world_on_a_board_with_rules() 
     };
     let inputs = super::pcb_route::RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
     let base = pcb.clone();
-    let mut patched = super::pcb_route_auto::Worlds::new(inputs.build(&base).unwrap(), &inputs, base.clone());
-    let mut rebuilt = super::pcb_route_auto::Worlds::new(inputs.build(&base).unwrap(), &inputs, base.clone());
+    let job = super::job::Job::default();
+    let mut patched = super::pcb_route_auto::Worlds::new(inputs.build(&base).unwrap(), &inputs, base.clone(), &job);
+    let mut rebuilt = super::pcb_route_auto::Worlds::new(inputs.build(&base).unwrap(), &inputs, base.clone(), &job);
     patched.tool.use_command_settings();
     rebuilt.tool.use_command_settings();
     let mut items: Vec<Kiid> = pcb.footprints.iter().flat_map(|fp| fp.pads.iter()).map(|pad| pad.uuid).collect();
