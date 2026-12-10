@@ -381,11 +381,13 @@ fn after_crash(s: &mut State, history: LocalHistory, offer: RecoveryOffer, then:
             .extra(&format!("Auto-saved   {autosaved}\n\nKeeping the current files changes nothing; the auto-save stays in the local history. Restoring puts the auto-saved copies over the files below and keeps a copy of the current files in the local history.\n\n{}", files.join("\n")))
             .icon(Icon::Warning)
             .buttons(&[(Reply::No, "Keep Current Files"), (Reply::Yes, "Restore Auto-save")], Some(Reply::No))
+            .destructive(Reply::Yes)
     } else {
         Dialog::new("Recover Unsaved Changes", "Kelvin found unsaved changes from your last session that are newer than the saved project files.", answer)
             .extra(&format!("Auto-saved   {autosaved}\nProject files last saved   {}\n\nThis can happen if your previous session ended unexpectedly.\n\nChoose 'Restore' to recover those changes, or 'Discard' to keep the currently saved files.", stamp(Some(offer.saved))))
             .icon(Icon::Question)
             .buttons(&[(Reply::Yes, "Restore"), (Reply::No, "Discard")], Some(Reply::Yes))
+            .destructive(Reply::No)
     };
     show(s, dialog);
 }
@@ -693,6 +695,7 @@ impl State {
         })
         .icon(Icon::Question)
         .buttons(&[(Reply::Yes, "Restore Auto-saved"), (Reply::No, "Keep Current"), (Reply::Ok, "Keep Both"), (Reply::Cancel, "Cancel Open")], Some(Reply::Yes))
+        .destructive(Reply::Yes)
         .checklist(rows)
         .cancel_means_cancel(true);
         show(self, dialog);

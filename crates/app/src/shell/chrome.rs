@@ -20,6 +20,7 @@ pub fn lifted(e: El, c: &Colors) -> El {
 pub enum Weight {
     Primary,
     Secondary,
+    Danger,
 }
 
 impl Weight {
@@ -31,6 +32,7 @@ impl Weight {
         match self {
             Weight::Primary => ButtonVariant::Submit,
             Weight::Secondary => ButtonVariant::Neutral,
+            Weight::Danger => ButtonVariant::Danger,
         }
     }
 }

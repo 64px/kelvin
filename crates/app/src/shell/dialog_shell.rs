@@ -47,11 +47,23 @@ pub struct Action {
     pub key: String,
     pub label: String,
     pub press: Press,
+    pub danger: bool,
+    pub disabled: Option<String>,
 }
 
 impl Action {
     pub fn new(key: impl Into<String>, label: impl Into<String>, press: impl Fn(&mut State, &mut Tx) + 'static) -> Action {
-        Action { key: key.into(), label: label.into(), press: Rc::new(press) }
+        Action { key: key.into(), label: label.into(), press: Rc::new(press), danger: false, disabled: None }
+    }
+
+    pub fn danger(mut self) -> Action {
+        self.danger = true;
+        self
+    }
+
+    pub fn disabled(mut self, reason: impl Into<String>) -> Action {
+        self.disabled = Some(reason.into());
+        self
     }
 }
 
@@ -170,16 +182,28 @@ fn foot(s: &State, footer: Footer, width: f32, layer: &mut Vec<El>) -> El {
         Primary::Ready { label, .. } | Primary::Risky { label, .. } | Primary::Blocked { label, .. } => Some(label.as_str()),
         Primary::None => None,
     });
-    let collapse = extra.len() > MAX_EXTRA || extra.len() == MAX_EXTRA && !words.is_empty() && crowded(width, extra.iter().map(|action| action.label.as_str()).chain(fixed));
+    let collapse = (extra.len() > MAX_EXTRA || extra.len() == MAX_EXTRA && !words.is_empty() && crowded(width, extra.iter().map(|action| action.label.as_str()).chain(fixed))) && !extra.iter().any(|action| action.danger);
     let line = sentence(words, color);
     let bar = bar.child(if notice.is_some() { line.role("status") } else { line });
     let bar = if collapse {
         bar.child(more(s, extra, layer))
     } else {
-        bar.children(extra.into_iter().map(|action| {
+        let (dangerous, routine): (Vec<Action>, Vec<Action>) = extra.into_iter().partition(|action| action.danger);
+        let rendered = |action: Action| {
             let press = action.press;
-            chrome::button(k, action.key, &action.label, Weight::Secondary).h(space::BUTTON_H).on_press_tx(move |s: &mut State, tx| press(s, tx))
-        }))
+            let weight = if action.danger { Weight::Danger } else { Weight::Secondary };
+            let button = chrome::button_if(k, action.key, &action.label, weight, action.disabled.is_none()).h(space::BUTTON_H);
+            let button = match &action.disabled {
+                Some(reason) => button.help(reason.clone()),
+                None => button,
+            };
+            button.on_press_tx(move |s: &mut State, tx| press(s, tx))
+        };
+        let bar = bar.children(routine.into_iter().map(|action| rendered(action)));
+        dangerous.into_iter().enumerate().fold(bar, |bar, (index, action)| {
+            let button = rendered(action);
+            bar.child(if index == 0 { button.ml(24.0 - space::BUTTON_GAP) } else { button })
+        })
     };
     let cancel = cancel.map(|(label, press)| chrome::button(k, "dialog-cancel", label, Weight::Secondary).h(space::BUTTON_H).on_press(press));
     bar.children(cancel).children(primary_button(k, primary))

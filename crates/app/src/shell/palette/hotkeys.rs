@@ -343,7 +343,7 @@ fn conflict(e: &Editor, t: &crate::theme::Theme) -> Option<El> {
                     e.reject_conflict();
                 }
             }))
-            .child(button("hk-conflict-yes", "Keep both bindings", true, &t.kit).on_press(|s: &mut State| {
+            .child(button("hk-conflict-yes", "Keep both bindings", false, &t.kit).on_press(|s: &mut State| {
                 if let Some(e) = editor(s) {
                     e.accept_conflict();
                 }

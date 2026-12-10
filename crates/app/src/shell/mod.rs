@@ -2895,6 +2895,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     let candidates = s.keymap.actions(ev, tx, s.area());
     let Some(a) = candidates.iter().copied().find(|a| palette::disabled(s, &palette::Target::Command(*a)).is_none()).or_else(|| candidates.first().copied()) else { return false };
+    if candidates.contains(&Action::Undo) && crate::dialogs::pcb::footprint_checker::restore_deleted(s) {
+        return true;
+    }
     if (s.ui.palette_open && a != Action::Palette) || modal {
         return false;
     }

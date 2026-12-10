@@ -137,7 +137,7 @@ fn every_dialog_has_a_default_action_that_enter_presses_or_a_reason_not_to() {
 }
 
 fn destructive(label: &str) -> bool {
-    super::confirm::destructive(label)
+    ["delete", "remove", "discard", "clear", "erase", "revert", "overwrite"].iter().any(|word| label.to_lowercase().contains(word))
 }
 
 fn project_copy() -> std::path::PathBuf {
@@ -208,3 +208,22 @@ fn every_dialog_opens_on_a_field_or_its_main_action_and_escape_closes_it() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
+
+#[test]
+fn ctrl_z_in_the_footprint_checker_brings_a_deleted_marker_back() {
+    let project = project_copy();
+    let mut rt = open_scene(&project, "footprint-checker-chosen").unwrap();
+    let listed = |rt: &rune::Runtime<State>| rt.state.palette.form.as_ref().unwrap().messages.len();
+    let before = listed(&rt);
+    rt.update(|s: &mut State, _| {
+        let delete = s.palette.form.as_ref().unwrap().dialog.unwrap().buttons.iter().find(|button| button.label == "Delete Marker").unwrap();
+        (delete.press)(s);
+    });
+    frames(&mut rt, 2);
+    assert!(listed(&rt) < before, "the chosen marker is deleted");
+    let undo = key_of(&rt.state, "common.Interactive.undo");
+    rt.key(undo);
+    frames(&mut rt, 2);
+    assert_eq!(listed(&rt), before, "Ctrl+Z restores the marker that the toast says it can");
+    let _ = std::fs::remove_dir_all(&project);
+}

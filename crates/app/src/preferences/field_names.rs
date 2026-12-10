@@ -126,7 +126,8 @@ impl State {
             s.preferences_ok();
         })
         .extra(EXTENDED)
-        .buttons(&[(Reply::Ok, "Remove White Space"), (Reply::Cancel, "Keep White Space")], Some(Reply::Ok));
+        .buttons(&[(Reply::Ok, "Remove White Space"), (Reply::Cancel, "Keep White Space")], Some(Reply::Ok))
+        .destructive(Reply::Ok);
         confirm::show(self, dialog);
         true
     }
