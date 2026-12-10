@@ -37,5 +37,5 @@ route-bench `--router auto --kicad-drc` (perf), before (v02 router) to after: ex
 
 ## Open
 
-- The `video` board run with the fix: pending (seat-eng, `r1-video.log`).
+- `video` with all tracks stripped, R0b fix (seat-eng, perf): merge ok, 1209 of 1345 routed, nothing in `not_applied`; 1,899 s, of which routing 1,108 s and three re-routes about 700 s.
 - Remove the `~/Honey/kelvin-wt/r1-r0b` worktree after batch 2 is merged.
