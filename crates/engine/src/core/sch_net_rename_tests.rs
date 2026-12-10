@@ -16,9 +16,9 @@ fn id(n: u32) -> String {
 const LIBS: &str = "\
 (symbol \"Lib:R\" (exclude_from_sim no) (in_bom yes) (on_board yes) \
 (property \"Reference\" \"R\" (at 2.032 0 90) {FONT}) (property \"Value\" \"R\" (at 0 0 90) {FONT}) \
-(symbol \"R_1_1\" (rectangle (start -1.016 -2.54) (end 1.016 2.54) (stroke (width 0.254) (type default)) (fill (type none)) \
+(symbol \"R_1_1\" (rectangle (start -1.016 -2.54) (end 1.016 2.54) (stroke (width 0.254) (type default)) (fill (type none))) \
 (pin passive line (at 0 3.81 270) (length 1.27) (name \"~\" {FONT}) (number \"1\" {FONT})) \
-(pin passive line (at 0 -3.81 90) (length 1.27) (name \"~\" {FONT}) (number \"2\" {FONT}))))) \
+(pin passive line (at 0 -3.81 90) (length 1.27) (name \"~\" {FONT}) (number \"2\" {FONT})))) \
 (symbol \"Lib:+3V3\" (power global) (exclude_from_sim no) (in_bom yes) (on_board yes) \
 (property \"Reference\" \"#PWR\" (at 0 -3.81 0) {FONT}) (property \"Value\" \"+3V3\" (at 0 3.81 0) {FONT}) \
 (symbol \"+3V3_1_1\" (pin power_in line (at 0 0 0) (length 1.27) (name \"+3V3\" {FONT}) (number \"1\" {FONT})))) \
