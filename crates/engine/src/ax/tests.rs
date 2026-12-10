@@ -960,10 +960,12 @@ fn find_lists_the_edge_cuts_shapes_of_a_board_with_their_corners() {
         (expected, silk_count)
     };
     assert!(!expected.is_empty(), "pic_programmer has a polygon outline");
-    let text = |row: &Row, field: &str| row.0.iter().find(|(name, _)| *name == field).and_then(|(_, cell)| match cell {
-        Cell::Text(text) => Some(text.as_str()),
-        _ => None,
-    });
+    fn text<'a>(row: &'a Row, field: &str) -> Option<&'a str> {
+        row.0.iter().find(|(name, _)| *name == field).and_then(|(_, cell)| match cell {
+            Cell::Text(text) => Some(text.as_str()),
+            _ => None,
+        })
+    }
     let found = engine
         .ax()
         .find(&Query { kind: Some(Kind::Shape), layer: Some("Edge.Cuts".into()), fields: vec!["layer".into(), "shape".into(), "points".into()], ..Query::default() })

@@ -1060,7 +1060,7 @@ const SHAPES_BOARD: &str = r#"(kicad_pcb
 	(generator_version "10.0")
 	(general (thickness 1.6))
 	(paper "A4")
-	(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (21 "F.SilkS" user) (25 "Edge.Cuts" user))
+	(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (5 "F.SilkS" user) (25 "Edge.Cuts" user))
 	(net 0 "")
 	(gr_poly (pts (xy 100 100) (xy 105 100) (xy 105 105)) (stroke (width 0.15) (type solid)) (fill no) (layer "F.SilkS") (uuid "55555555-5555-5555-5555-555555555551"))
 	(gr_line (start 100 100) (end 110 100) (stroke (width 0.2) (type solid)) (layer "F.SilkS") (uuid "55555555-5555-5555-5555-555555555552"))
