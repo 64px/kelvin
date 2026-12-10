@@ -1,6 +1,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use kelvin_ax::attach::{DEFAULT_PORT, MAX_LINE_BYTES, TOKEN_VAR, token_file, tool_name};
 use kelvin_ax::ax::{self, SCRIPTED, Syntax, TOOLS, Views};
@@ -96,9 +97,9 @@ fn output_of(reply: ax::Reply) -> ToolOutput {
 
 fn attached_note(tool: &str) -> &'static str {
     match tool {
-        "edit" => " Attached: a design change is a proposal, and the call returns when the user accepts or rejects it. A lone export or part import that changes nothing in the design runs without review.",
-        "execute" => " Attached: a run that changes the design is a proposal, and the call returns when the user accepts or rejects it. A run that changes nothing does not wait, so its file writes are not reviewed; preview writes nothing. After a change, a run cannot write files.",
-        "plugin" => " Attached: a `run` that changes the design is a proposal that waits for the user; other actions and preview runs do not wait. A Python plugin's own use of files, network and programs is not reviewed.",
+        "edit" => " Attached: a design change is a proposal, and the call returns when the user accepts or rejects it. A lone export or part import that changes nothing in the design runs without review. Cancelling the call withdraws the proposal.",
+        "execute" => " Attached: a run that changes the design is a proposal, and the call returns when the user accepts or rejects it. A run that changes nothing does not wait, so its file writes are not reviewed; preview writes nothing. After a change, a run cannot write files. Cancelling the call withdraws the proposal.",
+        "plugin" => " Attached: a `run` that changes the design is a proposal that waits for the user; other actions and preview runs do not wait. A Python plugin's own use of files, network and programs is not reviewed. Cancelling the call withdraws the proposal.",
         _ => "",
     }
 }
@@ -106,10 +107,42 @@ fn attached_note(tool: &str) -> &'static str {
 pub(crate) struct Remote {
     reader: BufReader<TcpStream>,
     writer: TcpStream,
+    cancel_writer: Arc<TcpStream>,
+    port: u16,
+    hello: String,
+    name: String,
+    run: Option<String>,
+}
+
+fn write_cancel(stream: &TcpStream) {
+    let mut writer = stream;
+    let _ = writeln!(writer, "{}", json!({ "cancel": true }));
+}
+
+impl Remote {
+    fn reconnect(&mut self) -> Result<(), String> {
+        let lost = || format!("Kelvin is not running on port {}; start it and call again", self.port);
+        let hello = attach_token(self.port).map(|token| json!({ "hello": &self.name, "run": &self.run, "token": token }).to_string()).unwrap_or_else(|_| self.hello.clone());
+        let stream = TcpStream::connect(("127.0.0.1", self.port)).map_err(|_| lost())?;
+        let writer = stream.try_clone().map_err(|_| lost())?;
+        let cancel = stream.try_clone().map_err(|_| lost())?;
+        let mut socket = &writer;
+        writeln!(socket, "{hello}").map_err(|_| lost())?;
+        self.reader = BufReader::new(stream);
+        self.writer = writer;
+        self.cancel_writer = Arc::new(cancel);
+        self.hello = hello;
+        Ok(())
+    }
 }
 
 impl mcp::Recover for Remote {
     fn recover(&mut self) {}
+
+    fn canceller(&self) -> Option<Arc<dyn Fn() + Send + Sync>> {
+        let stream = self.cancel_writer.clone();
+        Some(Arc::new(move || write_cancel(&stream)))
+    }
 }
 
 impl mcp::Recover for Session {
@@ -140,13 +173,6 @@ pub fn attach(port: Option<&str>) -> i32 {
         }
     };
     let name = std::env::var("KELVIN_AGENT_NAME").unwrap_or_else(|_| "Agent".to_string());
-    let mut remote = match stream.try_clone() {
-        Ok(writer) => Remote { reader: BufReader::new(stream), writer },
-        Err(error) => {
-            eprintln!("{error}");
-            return 1;
-        }
-    };
     let run = std::env::var("KELVIN_AGENT_RUN").ok();
     let token = match attach_token(port) {
         Ok(token) => token,
@@ -155,7 +181,23 @@ pub fn attach(port: Option<&str>) -> i32 {
             return 1;
         }
     };
-    if let Err(error) = writeln!(remote.writer, "{}", json!({ "hello": name, "run": run, "token": token })) {
+    let hello = json!({ "hello": name, "run": run, "token": token }).to_string();
+    let writer = match stream.try_clone() {
+        Ok(writer) => writer,
+        Err(error) => {
+            eprintln!("{error}");
+            return 1;
+        }
+    };
+    let cancel = match stream.try_clone() {
+        Ok(cancel) => cancel,
+        Err(error) => {
+            eprintln!("{error}");
+            return 1;
+        }
+    };
+    let mut remote = Remote { reader: BufReader::new(stream), writer, cancel_writer: Arc::new(cancel), port, hello: hello.clone(), name, run };
+    if let Err(error) = writeln!(remote.writer, "{hello}") {
         eprintln!("{error}");
         return 1;
     }
@@ -203,13 +245,56 @@ pub(crate) fn forward(remote: &mut Remote, tool: &str, args: Value) -> Result<To
     if request.len() > MAX_LINE_BYTES {
         return Err(format!("the call is {} bytes and the app takes at most {MAX_LINE_BYTES}; split it into smaller calls", request.len()));
     }
-    let closed = |cause: String| format!("the app did not answer{cause}; check that Kelvin runs, then restart this MCP server");
-    let lost = |error: std::io::Error| closed(format!(" ({error})"));
-    writeln!(remote.writer, "{request}").map_err(lost)?;
-    let mut line = String::new();
-    if remote.reader.read_line(&mut line).map_err(lost)? == 0 {
-        return Err(closed(String::new()));
+    match attempt(remote, &request) {
+        Attempt::Replied(line) => reply_of(line),
+        Attempt::WriteFailed => {
+            remote.reconnect()?;
+            match attempt(remote, &request) {
+                Attempt::Replied(line) => reply_of(line),
+                Attempt::WriteFailed => Err(format!("Kelvin is not running on port {}; start it and call again", remote.port)),
+                Attempt::ReadFailed => Err(lost_reply()),
+            }
+        }
+        Attempt::ReadFailed => {
+            remote.reconnect()?;
+            if !read_only(tool) {
+                return Err(lost_reply());
+            }
+            match attempt(remote, &request) {
+                Attempt::Replied(line) => reply_of(line),
+                Attempt::WriteFailed => Err(format!("Kelvin is not running on port {}; start it and call again", remote.port)),
+                Attempt::ReadFailed => Err(lost_reply()),
+            }
+        }
     }
+}
+
+fn lost_reply() -> String {
+    "the app closed the connection while the call ran; the change may or may not have been proposed: call `open` or ask for the state before retrying".to_string()
+}
+
+fn read_only(tool: &str) -> bool {
+    matches!(tool, "summary" | "check" | "render" | "search")
+}
+
+enum Attempt {
+    Replied(String),
+    WriteFailed,
+    ReadFailed,
+}
+
+fn attempt(remote: &mut Remote, request: &str) -> Attempt {
+    if writeln!(remote.writer, "{request}").is_err() {
+        return Attempt::WriteFailed;
+    }
+    let mut line = String::new();
+    match remote.reader.read_line(&mut line) {
+        Ok(0) | Err(_) => Attempt::ReadFailed,
+        Ok(_) => Attempt::Replied(line),
+    }
+}
+
+fn reply_of(line: String) -> Result<ToolOutput, String> {
     let reply: Value = serde_json::from_str(&line).map_err(|error| error.to_string())?;
     if let Some(message) = reply.get("error") {
         return Err(message.as_str().unwrap_or("the app refused the call").to_string());
@@ -447,8 +532,10 @@ mod tests {
         });
         let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
         let writer = stream.try_clone().unwrap();
-        let mut remote = super::Remote { reader: BufReader::new(stream), writer };
-        writeln!(remote.writer, "{}", json!({ "hello": "Probe", "token": "t" })).unwrap();
+        let cancel = stream.try_clone().unwrap();
+        let hello = json!({ "hello": "Probe", "token": "t" }).to_string();
+        let mut remote = super::Remote { reader: BufReader::new(stream), writer, cancel_writer: Arc::new(cancel), port, hello: hello.clone(), name: "Probe".to_string(), run: None };
+        writeln!(remote.writer, "{hello}").unwrap();
         assert_eq!(super::forward(&mut remote, "summary", json!({})).unwrap().text, "fine");
         current.lock().unwrap().as_ref().unwrap().shutdown(Shutdown::Both).unwrap();
         assert_eq!(super::forward(&mut remote, "summary", json!({})).unwrap().text, "fine", "the call after the restart did not reconnect");

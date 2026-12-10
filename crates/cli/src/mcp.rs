@@ -1,4 +1,7 @@
 use std::io::{BufRead, Write};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
@@ -25,6 +28,9 @@ impl ToolOutput {
 
 pub trait Recover {
     fn recover(&mut self);
+    fn canceller(&self) -> Option<Arc<dyn Fn() + Send + Sync>> {
+        None
+    }
 }
 
 fn called<S: Recover>(session: &mut S, tool: &Tool<S>, arguments: Value) -> Result<ToolOutput, String> {
@@ -35,22 +41,137 @@ fn called<S: Recover>(session: &mut S, tool: &Tool<S>, arguments: Value) -> Resu
     })
 }
 
-pub fn serve<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, input: impl BufRead, mut output: impl Write) -> std::io::Result<()> {
-    for line in input.lines() {
-        let line = line?;
+pub fn serve<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, input: impl BufRead, output: impl Write) -> std::io::Result<()> {
+    let (send, lines) = std::sync::mpsc::channel::<std::io::Result<String>>();
+    let mut outcome = Ok(());
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            let mut input = input;
+            loop {
+                let mut line = String::new();
+                match input.read_line(&mut line) {
+                    Ok(0) => break,
+                    Ok(_) => {
+                        if send.send(Ok(line)).is_err() {
+                            break;
+                        }
+                    }
+                    Err(error) => {
+                        let _ = send.send(Err(error));
+                        break;
+                    }
+                }
+            }
+        });
+        outcome = run(session, tools, instructions, &lines, output);
+    });
+    outcome
+}
+
+fn write_line(output: &mut impl Write, value: &Value) -> std::io::Result<()> {
+    writeln!(output, "{value}")?;
+    output.flush()
+}
+
+fn run<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, lines: &std::sync::mpsc::Receiver<std::io::Result<String>>, mut output: impl Write) -> std::io::Result<()> {
+    loop {
+        let line = match lines.recv() {
+            Ok(Ok(line)) => line,
+            Ok(Err(error)) => return Err(error),
+            Err(_) => return Ok(()),
+        };
         if line.trim().is_empty() {
             continue;
         }
-        let response = match serde_json::from_str::<Value>(&line) {
-            Ok(request) => handle(session, tools, instructions, &request),
-            Err(error) => Some(error_response(Value::Null, -32700, &error.to_string())),
+        let request: Value = match serde_json::from_str(&line) {
+            Ok(request) => request,
+            Err(error) => {
+                write_line(&mut output, &error_response(Value::Null, -32700, &error.to_string()))?;
+                continue;
+            }
         };
-        if let Some(response) = response {
-            writeln!(output, "{response}")?;
-            output.flush()?;
+        if request["method"].as_str() == Some("tools/call") && request.get("id").is_some() {
+            let id = request["id"].clone();
+            let name = request["params"]["name"].as_str().unwrap_or_default();
+            let Some(tool) = tools.iter().find(|tool| tool.name == name) else {
+                write_line(&mut output, &error_response(id, -32602, &format!("unknown tool: {name}")))?;
+                continue;
+            };
+            let arguments = request["params"].get("arguments").cloned().unwrap_or_else(|| json!({}));
+            let canceller = session.canceller();
+            let cancelled = Arc::new(AtomicBool::new(false));
+            let flag = cancelled.clone();
+            let (answer, input_error, output_error) = std::thread::scope(|scope| {
+                let session = &mut *session;
+                let worker = scope.spawn(move || called(session, tool, arguments));
+                let mut input_error: Option<std::io::Error> = None;
+                let mut output_error: Option<std::io::Error> = None;
+                while !worker.is_finished() {
+                    match lines.recv_timeout(Duration::from_millis(20)) {
+                        Ok(Ok(next)) => {
+                            if next.trim().is_empty() {
+                                continue;
+                            }
+                            let failed = match serde_json::from_str::<Value>(&next) {
+                                Ok(next) => {
+                                    let method = next["method"].as_str().unwrap_or_default();
+                                    if method == "ping" {
+                                        match next.get("id").cloned() {
+                                            Some(next_id) => write_line(&mut output, &json!({ "jsonrpc": "2.0", "id": next_id, "result": {} })).err(),
+                                            None => None,
+                                        }
+                                    } else if method == "notifications/cancelled" {
+                                        if next["params"]["requestId"] == id {
+                                            flag.store(true, Ordering::SeqCst);
+                                            if let Some(cancel) = &canceller {
+                                                cancel();
+                                            }
+                                        }
+                                        None
+                                    } else {
+                                        match next.get("id").cloned() {
+                                            Some(next_id) => write_line(&mut output, &error_response(next_id, -32000, "a call is in progress")).err(),
+                                            None => None,
+                                        }
+                                    }
+                                }
+                                Err(error) => write_line(&mut output, &error_response(Value::Null, -32700, &error.to_string())).err(),
+                            };
+                            if let Some(error) = failed {
+                                output_error = Some(error);
+                                break;
+                            }
+                        }
+                        Ok(Err(error)) => {
+                            input_error = Some(error);
+                            break;
+                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                    }
+                }
+                let answer = worker.join().unwrap_or_else(|_| Err("the call did not finish".to_string()));
+                (answer, input_error, output_error)
+            });
+            if let Some(error) = output_error {
+                return Err(error);
+            }
+            if !cancelled.load(Ordering::SeqCst) {
+                let result = match answer {
+                    Ok(out) => tool_result(out),
+                    Err(message) => json!({ "content": [{ "type": "text", "text": message }], "isError": true }),
+                };
+                write_line(&mut output, &json!({ "jsonrpc": "2.0", "id": id, "result": result }))?;
+            }
+            if let Some(error) = input_error {
+                return Err(error);
+            }
+            continue;
+        }
+        if let Some(response) = handle(session, tools, instructions, &request) {
+            write_line(&mut output, &response)?;
         }
     }
-    Ok(())
 }
 
 fn handle<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, request: &Value) -> Option<Value> {
@@ -193,7 +314,7 @@ mod tests {
             let mut ping_first = false;
             while Instant::now() < deadline {
                 let text = String::from_utf8(written.lock().unwrap().clone()).unwrap();
-                if text.lines().any(|line| serde_json::from_str::<Value>(line).map_or(false, |reply| reply["id"] == 2)) {
+                if text.lines().any(|line| serde_json::from_str::<Value>(line).is_ok_and(|reply| reply["id"] == 2)) {
                     ping_first = true;
                     break;
                 }

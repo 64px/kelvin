@@ -68,7 +68,7 @@ pub(crate) fn attached() -> Vec<Tool<Remote>> {
     let attach_open = object(json!({ "focus": { "type": "string" }, "check": { "type": "boolean" }, "erc": { "type": "boolean" } }), &[]);
     let mut tools = vec![
         Tool { name: "open".to_owned(), description: "The digest of the design the app has open: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. `focus` adds one part, pad, net or symbol; `check` adds the violations.".to_owned(), input_schema: attach_open, call: open_remote },
-        Tool { name: "do".to_owned(), description: format!("{DO} Attached: a change is a proposal, and the call returns when the user accepts or rejects it."), input_schema: do_schema(false), call: do_remote },
+        Tool { name: "do".to_owned(), description: format!("{DO} Attached: a change is a proposal, and the call returns when the user accepts or rejects it. Cancelling the call withdraws the proposal."), input_schema: do_schema(false), call: do_remote },
     ];
     tools.extend(agent_tools().into_iter().filter(|tool| matches!(tool.name.as_str(), "render" | "search")).map(|tool| Tool { name: tool.name, description: tool.description, input_schema: tool.input_schema, call: forward }));
     tools
