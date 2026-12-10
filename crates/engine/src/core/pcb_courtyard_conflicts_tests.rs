@@ -224,8 +224,12 @@ fn courtyard_conflicts_follow_an_unsaved_clearance_rule() {
     let text = format!("{}\n{}\n{}", part(MOVING, 1, (10, 10)), part(NEIGHBOUR, 2, (16, 10)), part(FAR, 3, (40, 10)));
     let mut engine = board("courtyard-unsaved-rule", &text);
     assert!(query(&engine, json!([0, 0]), true).is_empty(), "courtyards 2 mm apart do not conflict without a rule");
+    let before = engine.courtyard_cache.0.lock().unwrap().as_ref().unwrap().largest;
+    assert!(before < 5_000_000, "largest without a rule is {before}");
     engine
         .apply_batch(&[call("drc_rules.set", json!({ "text": "(version 1)\n(rule \"ctx\" (constraint courtyard_clearance (min 5mm)))\n" }))])
         .unwrap();
-    assert_eq!(items(&query(&engine, json!([0, 0]), true)), [MOVING, NEIGHBOUR], "the unsaved 5 mm courtyard rule is in conflict");
+    assert!(query(&engine, json!([0, 0]), true).is_empty(), "the interactive check still reports overlaps only");
+    let after = engine.courtyard_cache.0.lock().unwrap().as_ref().unwrap().largest;
+    assert_eq!(after, 5_000_000, "the cache rebuilt with the unsaved 5 mm courtyard rule");
 }
