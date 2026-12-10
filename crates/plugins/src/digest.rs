@@ -23,6 +23,7 @@ const REPORTING: &[(&str, fn(&Value) -> Option<Value>)] = &[
     ("zone.fill", zone_fill),
     ("board.place_footprint", place),
     ("board.exchange_footprints", exchange),
+    ("net.rename", rename),
 ];
 
 fn left_of(output: &Value) -> Option<Value> {
@@ -149,6 +150,16 @@ fn place(output: &Value) -> Option<Value> {
         return Some(with_left(out.as_object().expect("a digest is an object").clone(), output));
     }
     Some(out)
+}
+
+fn rename(output: &Value) -> Option<Value> {
+    let changed = output["changed"].as_array()?;
+    let total = changed.len() + output["more"].as_u64().unwrap_or(0) as usize;
+    let mut out = json!({ "changed": total });
+    if let Some(joined) = output.get("joined") {
+        out["joined"] = joined.clone();
+    }
+    Some(with_left(out.as_object().expect("a digest is an object").clone(), output))
 }
 
 fn exchange(output: &Value) -> Option<Value> {
