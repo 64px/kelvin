@@ -232,6 +232,9 @@ workspace-split-model-selected	needs	models
 3d-raytraced	absent	3D models not found	
 3d-classic	absent	3D models not found	
 3d-raytraced-top	absent	3D models not found	
+3d-turned	differs	3d 0.15,0.1,0.7,0.8 5	
+3d-grid	differs	3d 0.15,0.1,0.7,0.8 5	
+3d-diffuse	differs	3d 0.15,0.1,0.7,0.8 5	
 welcome	grade	skip onboarding	
 welcome-dark	grade	skip onboarding	
 welcome-first-run	grade	skip onboarding	
