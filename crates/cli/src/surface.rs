@@ -14,7 +14,7 @@ const OPEN: &str = "Opens a .kicad_pro, .kicad_sch or .kicad_pcb; returns its di
 
 const DO_HEAD: &str = "Changes the design in one call; give code, plan, plugin or undo";
 const DO_PATH: &str = ", and path on the first call";
-const DO_TAIL: &str = ". `code`: JavaScript body, kelvin.* API (`search` finds calls). `plan`: engine commands in order, each seeing earlier names. After a change, DRC+ERC run (verify narrows, none skips); returns what is worse/better than files on disk, new violations as #handles any name arg takes. `save: true` writes only if no error gained, design rules kept and no pad leaves its schematic net; verify none writes unchecked. `preview: true` changes nothing (try geometry so, not apply and undo). Plugin {action:\"scaffold\",id} returns its two files; overwrite them, then {action:\"test\" or \"run\",id,params}, save: true on the run. In code: kelvin.export.layers({layers:[\"F.Cu\",\"Edge.Cuts\"],file,width,picture:true}) writes and shows a PNG of board layers (file optional); kelvin.export.fab({house,folder}): a board-house package. 3D render, from the shell: kelvin pcb render --side top|bottom -o 3d.png X.kicad_pcb (kelvin.export.render3d only for studio/Blender looks).";
+const DO_TAIL: &str = ". `code`: JavaScript body, kelvin.* API (`search` finds calls). `plan`: engine commands in order, each seeing earlier names. After a change, DRC+ERC run (verify narrows, none skips); returns what is worse/better than files on disk, new violations as #handles any name arg takes. `save: true` writes only if no error gained, design rules kept and no pad leaves its schematic net; verify none writes unchecked. `preview: true` changes nothing (try geometry so, not apply and undo). Plugin {action:\"scaffold\",id} gives two files to overwrite, then test or run it. In code: kelvin.export.layers({layers,file?,width?,picture:true}) shows a PNG of board layers; kelvin.export.fab({house,folder}): a board-house package. 3D render: `kelvin pcb render` in a shell.";
 
 fn object(properties: Value, required: &[&str]) -> Value {
     let mut schema = json!({ "type": "object", "properties": properties });
@@ -50,6 +50,11 @@ fn do_schema(takes_path: bool) -> Value {
             "save": { "type": "boolean" },
             "accept": { "type": "array", "items": { "enum": ["rules", "capped", "no_check"] }, "description": "Held reasons a save refusal names." },
             "key": { "type": "string" },
+            "limit": { "type": "integer" },
+            "wait": { "type": "integer" },
+            "job": { "type": "string" },
+            "stop": { "type": "boolean" },
+            "discard": { "type": "boolean" },
         }),
         &[],
     );

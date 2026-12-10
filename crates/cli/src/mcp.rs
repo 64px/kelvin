@@ -6,6 +6,9 @@ use std::time::{Duration, Instant};
 use kelvin_engine::core::job::Job;
 use serde_json::{Value, json};
 
+use crate::jobs::{self, Jobs};
+
+const LIMIT_SECONDS: u64 = 120;
 const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
 #[cfg(not(test))]
@@ -36,7 +39,7 @@ impl Hints {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct ToolOutput {
     pub text: String,
     pub png_base64: Vec<String>,
@@ -155,6 +158,7 @@ fn write_line(output: &mut impl Write, value: &Value) -> std::io::Result<()> {
 
 fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str, lines: &std::sync::mpsc::Receiver<std::io::Result<Incoming>>, mut output: impl Write) -> std::io::Result<()> {
     let mut pending: std::collections::VecDeque<Incoming> = std::collections::VecDeque::new();
+    let mut jobs = Jobs::default();
     loop {
         let incoming = match pending.pop_front() {
             Some(incoming) => incoming,
@@ -195,7 +199,16 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                 continue;
             };
             let arguments = request["params"].get("arguments").cloned().unwrap_or_else(|| json!({}));
+            if tool.name == "do" && let Some(wanted) = arguments["job"].as_str() {
+                write_line(&mut output, &call_response(&id, jobs.answer(wanted)))?;
+                continue;
+            }
             let job = session.begin_call();
+            if tool.name == "do" && (arguments["code"].is_string() || arguments["plan"].is_array()) {
+                job.bound(Duration::from_secs(arguments["limit"].as_u64().unwrap_or(LIMIT_SECONDS).clamp(1, 900)));
+            }
+            let wait = (tool.name == "do").then(|| jobs::wait_of(&arguments));
+            let mut detached: Option<jobs::Running> = None;
             let called_at = Instant::now();
             let revision = session.revision();
             let progress_token = request["params"]["_meta"]["progressToken"].clone();
@@ -239,7 +252,7 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                                             None => None,
                                         }
                                     } else if method == "notifications/cancelled" {
-                                        if next["params"]["requestId"] == id {
+                                        if detached.is_none() && next["params"]["requestId"] == id {
                                             flag.store(true, Ordering::SeqCst);
                                             job.discard();
                                             if let Some(cancel) = &canceller {
@@ -247,6 +260,8 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                                             }
                                         }
                                         None
+                                    } else if let Some(running) = &mut detached {
+                                        answer_beside(running, &jobs, tools, &next).and_then(|response| write_line(&mut output, &response).err())
                                     } else {
                                         let mut waited = Duration::ZERO;
                                         while !worker.is_finished() && waited < Duration::from_millis(20) {
@@ -276,7 +291,7 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                             break;
                         }
                         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                            if let Some(note) = progress_note(&job, called_at, &progress_token, &mut next_tick) && let Err(error) = write_line(&mut output, &note) {
+                            if detached.is_none() && let Some(note) = progress_note(&job, called_at, &progress_token, &mut next_tick) && let Err(error) = write_line(&mut output, &note) {
                                 output_error = Some(error);
                                 break;
                             }
@@ -286,11 +301,25 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                                 break;
                             }
                             std::thread::sleep(Duration::from_millis(20));
-                            if let Some(note) = progress_note(&job, called_at, &progress_token, &mut next_tick) && let Err(error) = write_line(&mut output, &note) {
+                            if detached.is_none() && let Some(note) = progress_note(&job, called_at, &progress_token, &mut next_tick) && let Err(error) = write_line(&mut output, &note) {
                                 output_error = Some(error);
                                 break;
                             }
                         }
+                    }
+                    let mut due = Vec::new();
+                    match &mut detached {
+                        Some(running) => due = running.overdue(),
+                        None if wait.is_some_and(|wait| called_at.elapsed() >= wait) && !flag.load(Ordering::SeqCst) && !worker.is_finished() => {
+                            let running = jobs.detach(called_at, job.clone());
+                            due.push((id.clone(), Ok(running.status())));
+                            detached = Some(running);
+                        }
+                        None => {}
+                    }
+                    if let Some(error) = due.into_iter().find_map(|(request, reply)| write_line(&mut output, &call_response(&request, reply)).err()) {
+                        output_error = Some(error);
+                        break;
                     }
                 }
                 let answer = worker.join().unwrap_or_else(|_| Err("the call did not finish".to_string()));
@@ -299,25 +328,25 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
             if let Some(error) = output_error {
                 return Err(error);
             }
-            if cancelled.load(Ordering::SeqCst) && session.revision() != revision {
+            if cancelled.load(Ordering::SeqCst) && detached.is_none() && session.revision() != revision {
                 session.store_late_note(format!("call {call_label} was cancelled after it had changed the design; the change is still there. do {{undo: \"undo\"}} takes it back"));
             }
-            if !cancelled.load(Ordering::SeqCst) {
-                let named = matches!(tool.name.as_str(), "do" | "open");
-                let result = match answer {
-                    Ok(out) => {
-                        let mut out = out;
-                        if named && let Some(note) = session.take_late_note() {
-                            out.text = format!("{note}\n{}", out.text);
-                        }
-                        tool_result(out)
-                    }
-                    Err(message) => {
-                        let text = if named && let Some(note) = session.take_late_note() { format!("{note}\n{message}") } else { message };
-                        json!({ "content": [{ "type": "text", "text": text }], "isError": true })
-                    }
-                };
-                write_line(&mut output, &json!({ "jsonrpc": "2.0", "id": id, "result": result }))?;
+            let cancelled = cancelled.load(Ordering::SeqCst);
+            let named = matches!(tool.name.as_str(), "do" | "open");
+            let late = (named && !cancelled).then(|| session.take_late_note()).flatten();
+            let answer = match late {
+                Some(note) => answer.map(|out| ToolOutput { text: format!("{note}\n{}", out.text), ..out }).map_err(|message| format!("{note}\n{message}")),
+                None => answer,
+            };
+            if let Some(running) = detached {
+                for (request, reply) in jobs.file(running, answer) {
+                    write_line(&mut output, &call_response(&request, reply))?;
+                }
+            } else {
+                let answer = if tool.name == "do" { jobs.notable(called_at, &job, cancelled, answer) } else { answer };
+                if !cancelled {
+                    write_line(&mut output, &call_response(&id, answer))?;
+                }
             }
             if let Some(error) = input_error {
                 return Err(error);
@@ -327,6 +356,30 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
         if let Some(response) = handle_message(session, tools, instructions, &request) {
             write_line(&mut output, &response)?;
         }
+    }
+}
+
+fn call_response(id: &Value, reply: Result<ToolOutput, String>) -> Value {
+    let result = match reply {
+        Ok(out) => tool_result(out),
+        Err(text) => json!({ "content": [{ "type": "text", "text": text }], "isError": true }),
+    };
+    json!({ "jsonrpc": "2.0", "id": id, "result": result })
+}
+
+fn listed<S>(tools: &[Tool<S>]) -> Value {
+    json!({ "tools": tools.iter().map(list_entry).collect::<Vec<Value>>() })
+}
+
+fn answer_beside<S>(running: &mut jobs::Running, jobs: &Jobs, tools: &[Tool<S>], message: &Value) -> Option<Value> {
+    let id = message.get("id")?.clone();
+    match message["method"].as_str() {
+        Some("tools/list") => Some(json!({ "jsonrpc": "2.0", "id": id, "result": listed(tools) })),
+        Some("tools/call") => {
+            let name = message["params"]["name"].as_str().unwrap_or_default();
+            running.take_call(jobs, id, name, &message["params"]["arguments"]).map(|(request, reply)| call_response(&request, reply))
+        }
+        _ => Some(error_response(id, -32601, "only tools/list, tools/call and ping are answered while a job runs")),
     }
 }
 
@@ -362,10 +415,7 @@ fn handle<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, re
             reply
         }
         "ping" => json!({}),
-        "tools/list" => {
-            let listed: Vec<Value> = tools.iter().map(list_entry).collect();
-            json!({ "tools": listed })
-        }
+        "tools/list" => listed(tools),
         "tools/call" => {
             let name = params["name"].as_str().unwrap_or_default();
             let listed: Vec<&str> = tools.iter().map(|tool| tool.name.as_str()).collect();
