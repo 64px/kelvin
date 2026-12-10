@@ -28,8 +28,7 @@ fn exists(name: &str) -> ApiResponseStatus {
 }
 
 fn has_variant(engine: &Engine, name: &str) -> bool {
-    let (_, board) = board(engine);
-    board.variants.iter().any(|variant| cmp_no_case(&variant.name, name).is_eq())
+    board(engine).is_ok_and(|(_, board)| board.variants.iter().any(|variant| cmp_no_case(&variant.name, name).is_eq()))
 }
 
 fn apply(engine: &mut Engine, command: &str, mut args: serde_json::Value) -> Result<(), ApiResponseStatus> {
@@ -121,7 +120,7 @@ impl PcbHandler {
 
     pub(super) fn handle_get_current_variant(&self, engine: &Engine, request: &cmd::GetCurrentVariant) -> Result<cmd::CurrentVariantResponse, ApiResponseStatus> {
         validate_document(engine, request.document.as_ref())?;
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         Ok(cmd::CurrentVariantResponse { name: (!board.current_variant.is_empty()).then(|| board.current_variant.clone()) })
     }
 }

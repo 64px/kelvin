@@ -206,6 +206,9 @@ impl Engine {
             agent_run: None,
             pending_marks: Vec::new(),
             checkpoints: Default::default(),
+            poisoned: None,
+            #[cfg(debug_assertions)]
+            panic_in_undo: false,
             courtyard_cache: Default::default(),
             courtyard_facts: Default::default(),
             snap_index: Default::default(),
@@ -330,6 +333,9 @@ pub(super) fn drawing_sheet_engine(path: PathBuf, dir: PathBuf, sheet: DrawingSh
             agent_run: None,
             pending_marks: Vec::new(),
             checkpoints: Default::default(),
+            poisoned: None,
+            #[cfg(debug_assertions)]
+            panic_in_undo: false,
             courtyard_cache: Default::default(),
             courtyard_facts: Default::default(),
             snap_index: Default::default(),

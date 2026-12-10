@@ -67,7 +67,7 @@ fn placeless(text: &str, driven: &Driven) -> String {
 fn both(test: &str, code: &str) -> (Driven, Driven, String) {
     let (mut legacy, mut new) = (driven(&format!("{test}-legacy"), false), driven(&format!("{test}-do"), false));
     let as_tool = through(&mut legacy, "execute", json!({ "code": code, "preview": false, "format": "json" })).expect_err("the legacy tool refuses");
-    let as_do = do_tool::run(&mut new, through, json!({ "code": code, "save": true })).expect_err("do refuses");
+    let as_do = do_tool::run(&mut new, &mut kelvin_ax::do_keys::Keys::default(), through, json!({ "code": code, "save": true })).expect_err("do refuses");
     assert_eq!(placeless(&as_tool, &legacy), placeless(&as_do, &new));
     assert_eq!(legacy.cards, new.cards);
     assert!(!new.tools.iter().any(|tool| tool == "save"), "{:?}", new.tools);
@@ -100,7 +100,7 @@ fn a_write_outside_the_project_is_refused_through_do_as_through_execute() {
 fn a_save_through_do_is_the_save_tool() {
     let (mut legacy, mut new) = (driven("save-legacy", false), driven("save-do", false));
     let as_tool = through(&mut legacy, "save", json!({ "format": "json" })).unwrap();
-    let as_do = do_tool::run(&mut new, through, json!({ "save": true })).unwrap();
+    let as_do = do_tool::run(&mut new, &mut kelvin_ax::do_keys::Keys::default(), through, json!({ "save": true })).unwrap();
     assert_eq!(new.tools, ["summary", "save"]);
     let saved: Value = serde_json::from_str(&as_tool.text).unwrap();
     assert_eq!(kelvin_engine::ax::toon::to_string(&json!({ "saved": saved })), as_do.text);
@@ -112,7 +112,7 @@ fn an_accepted_change_through_do_has_the_card_of_execute_and_is_saved_after_the_
     let (mut legacy, mut new) = (driven("accept-legacy", true), driven("accept-do", true));
     let untouched = board(&new);
     through(&mut legacy, "execute", json!({ "code": MOVE, "preview": false, "format": "json" })).unwrap();
-    let reply = do_tool::run(&mut new, through, json!({ "code": MOVE, "save": true, "verify": "none" })).unwrap().text;
+    let reply = do_tool::run(&mut new, &mut kelvin_ax::do_keys::Keys::default(), through, json!({ "code": MOVE, "save": true, "verify": "none" })).unwrap().text;
     assert_eq!(legacy.cards, new.cards);
     assert_eq!(new.tools, ["execute", "save"], "{reply}");
     assert_ne!(board(&new), untouched);
@@ -124,9 +124,9 @@ const SHORT: &str = "const rows = kelvin.find({kind: 'pad', ref: 'U2', limit: 60
 fn an_accepted_change_that_adds_an_error_is_not_saved_by_that_call_or_the_next() {
     let mut new = driven("held-do", true);
     let untouched = board(&new);
-    let first = do_tool::run(&mut new, through, json!({ "code": SHORT, "save": true })).unwrap().text;
+    let first = do_tool::run(&mut new, &mut kelvin_ax::do_keys::Keys::default(), through, json!({ "code": SHORT, "save": true })).unwrap().text;
     assert!(first.contains("an error is new"), "{first}");
-    let second = do_tool::run(&mut new, through, json!({ "save": true })).unwrap().text;
+    let second = do_tool::run(&mut new, &mut kelvin_ax::do_keys::Keys::default(), through, json!({ "save": true })).unwrap().text;
     assert!(second.contains("an error is new"), "{second}");
     assert!(!new.tools.iter().any(|tool| tool == "save"), "{:?}", new.tools);
     assert_eq!(board(&new), untouched);
@@ -136,7 +136,7 @@ fn an_accepted_change_that_adds_an_error_is_not_saved_by_that_call_or_the_next()
 fn a_preview_of_a_redo_is_refused_and_reaches_no_tool() {
     let mut new = driven("redo-preview", true);
     let untouched = board(&new);
-    let refused = do_tool::run(&mut new, through, json!({ "undo": "redo", "preview": true, "save": true })).expect_err("do refuses");
+    let refused = do_tool::run(&mut new, &mut kelvin_ax::do_keys::Keys::default(), through, json!({ "undo": "redo", "preview": true, "save": true })).expect_err("do refuses");
     assert!(refused.contains("no preview") && new.tools.is_empty(), "{refused} {:?}", new.tools);
     assert_eq!(board(&new), untouched);
 }
@@ -163,7 +163,7 @@ fn the_user_draws_between_check_and_save(driven: &mut Driven, tool: &str, args: 
 fn attack3_an_edit_of_the_user_between_check_and_save_is_not_written() {
     let mut new = driven("c3-between", true);
     let clean = tracks(&board(&new));
-    let reply = do_tool::run(&mut new, the_user_draws_between_check_and_save, json!({ "code": TITLE, "save": true }));
+    let reply = do_tool::run(&mut new, &mut kelvin_ax::do_keys::Keys::default(), the_user_draws_between_check_and_save, json!({ "code": TITLE, "save": true }));
     assert_eq!(tracks(&board(&new)), clean, "a track with an edge error, drawn after the check, is on disk: {reply:?}");
 }
 
@@ -185,7 +185,7 @@ fn the_user_opens_another_project_before_the_save(driven: &mut Driven, tool: &st
 fn attack3_the_save_of_a_do_does_not_write_a_project_it_never_checked() {
     let mut new = driven("c3-switch", true);
     let clean = tracks(&board(&new));
-    let reply = do_tool::run(&mut new, the_user_opens_another_project_before_the_save, json!({ "code": TITLE, "save": true }));
+    let reply = do_tool::run(&mut new, &mut kelvin_ax::do_keys::Keys::default(), the_user_opens_another_project_before_the_save, json!({ "code": TITLE, "save": true }));
     let other = std::fs::read(new.dir.parent().unwrap().join("other/pic_programmer.kicad_pcb")).unwrap();
     assert_eq!(tracks(&other), clean, "project B, never checked, was written with the user's unsaved error: {reply:?}");
 }

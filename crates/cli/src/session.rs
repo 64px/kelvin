@@ -22,6 +22,7 @@ pub struct Session {
     pub(crate) views: Views,
     docs: Vec<Doc>,
     pub(crate) plugins: kelvin_ax::codemode::Plugins,
+    pub(crate) keys: kelvin_ax::do_keys::Keys,
     pub(crate) opened: Option<PathBuf>,
     claim: Option<Claim>,
     pub(crate) syntax: Syntax,
@@ -38,7 +39,7 @@ impl Session {
         if let Some(engine) = &mut engine {
             engine.set_agent_run(Some(RUN));
         }
-        Session { engine, views: Views::default(), docs: kelvin_ax::codemode::docs(), plugins: Default::default(), opened: None, claim: None, syntax: Syntax::Mcp }
+        Session { engine, views: Views::default(), docs: kelvin_ax::codemode::docs(), plugins: Default::default(), keys: Default::default(), opened: None, claim: None, syntax: Syntax::Mcp }
     }
 
     pub(crate) fn for_project(engine: Option<Engine>, project: Option<&str>) -> Session {
@@ -52,6 +53,7 @@ impl Session {
         self.opened = path;
         self.views = Views::default();
         self.plugins = Default::default();
+        self.keys = Default::default();
     }
 
     fn open_claimed(&mut self, path: Option<PathBuf>, open: impl FnOnce() -> Result<(Engine, ax::Reply), String>) -> Result<ax::Reply, String> {
@@ -159,10 +161,13 @@ fn attached_note(tool: &str) -> &'static str {
 pub(crate) struct Remote {
     reader: BufReader<TcpStream>,
     writer: TcpStream,
+    pub(crate) keys: kelvin_ax::do_keys::Keys,
 }
 
 impl mcp::Recover for Remote {
-    fn recover(&mut self) {}
+    fn recover(&mut self) {
+        self.keys = Default::default();
+    }
 }
 
 impl mcp::Recover for Session {
@@ -172,6 +177,7 @@ impl mcp::Recover for Session {
         self.claim = None;
         self.views = Views::default();
         self.plugins = Default::default();
+        self.keys = Default::default();
     }
 }
 
@@ -195,7 +201,7 @@ pub fn attach(port: Option<&str>) -> i32 {
     };
     let name = std::env::var("KELVIN_AGENT_NAME").unwrap_or_else(|_| "Agent".to_string());
     let mut remote = match stream.try_clone() {
-        Ok(writer) => Remote { reader: BufReader::new(stream), writer },
+        Ok(writer) => Remote { reader: BufReader::new(stream), writer, keys: Default::default() },
         Err(error) => {
             eprintln!("{error}");
             return 1;
@@ -606,7 +612,7 @@ mod tests {
         for said in [description, kelvin_ax::do_tool::instructions(true)] {
             assert!(!said.contains("path"), "{said}");
         }
-        let refused = kelvin_ax::do_tool::run(&mut (), |(), _, _| unreachable!("a refused call reaches no tool"), json!({ "path": "board", "code": "return 1;" })).unwrap_err();
+        let refused = kelvin_ax::do_tool::run(&mut (), &mut kelvin_ax::do_keys::Keys::default(), |(), _, _| unreachable!("a refused call reaches no tool"), json!({ "path": "board", "code": "return 1;" })).unwrap_err();
         assert!(refused.contains("attached"), "{refused}");
     }
 

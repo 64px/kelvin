@@ -33,6 +33,18 @@ impl Engine {
         saved
     }
 
+    pub fn save_all_but_schematic(&mut self) -> Result<Vec<PathBuf>, SaveError> {
+        let held: Vec<super::DocId> = self.modified.iter().copied().filter(|doc| matches!(doc, super::DocId::Screen(_))).collect();
+        for doc in &held {
+            self.modified.remove(doc);
+        }
+        let saved = self.save();
+        for doc in held {
+            self.mark_unsaved(doc);
+        }
+        saved
+    }
+
     pub fn save_board_copy(&self, path: &Path, create_project: bool) -> Result<Vec<PathBuf>, SaveError> {
         let target = ensure_board_extension(path);
         let io = |path: &Path, error| SaveError { path: path.to_path_buf(), error };

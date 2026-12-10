@@ -46,7 +46,7 @@ fn the_hotkeys_page_sits_under_common_and_holds_the_editor_that_ok_writes_as_use
     editor.accept_conflict();
 
     let dir = crate::test_ref::scratch("dialogs-extra-hotkeys");
-    assert!(super::save_hotkeys(s.preferences.as_mut().unwrap(), &dir));
+    assert!(super::save_hotkeys(s.preferences.as_mut().unwrap(), &dir).unwrap());
     let file = std::fs::read_to_string(dir.join("user.hotkeys")).unwrap();
     assert!(file.contains(&format!("{rotate}\t{alt_f7}\t\n")), "{file}");
     assert!(file.contains("pcbnew.InteractiveEdit.flip\tF\t\n"), "the other keys stay");
@@ -91,6 +91,28 @@ fn the_advanced_configuration_dialog_lists_the_89_keys_filters_edits_toggles_res
     s.edit_advanced_config.as_mut().unwrap().directory = Some(dir.clone());
     s.advanced_config_reset(boxes);
     assert!(!s.edit_advanced_config.as_ref().unwrap().extant(boxes));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn preferences_stay_open_when_a_settings_file_cannot_be_written() {
+    let mut s = State::blank();
+    s.open_preferences();
+    s.preferences
+        .as_mut()
+        .unwrap()
+        .put(super::pages::File::Common, "environment.vars.KELVIN_S1E_TEST", serde_json::Value::String("kept".into()));
+    let dir = crate::test_ref::scratch("preferences-blocked");
+    let blocked = dir.join("kicad_common.json");
+    std::fs::create_dir_all(&blocked).unwrap();
+    s.preferences_ok_in(Some(&dir));
+    assert!(s.preferences.is_some(), "the dialog stays open with the values");
+    let said = s.preferences.as_ref().and_then(|p| p.failed.as_deref()).expect("the dialog names the failure");
+    assert!(said.contains("kicad_common.json"), "{said}");
+    std::fs::remove_dir(&blocked).unwrap();
+    s.preferences_ok_in(Some(&dir));
+    assert!(s.preferences.is_none(), "OK closes once the folder is writable");
+    assert!(dir.join("kicad_common.json").is_file());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

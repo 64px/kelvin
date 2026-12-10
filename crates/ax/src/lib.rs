@@ -4,6 +4,7 @@ pub mod claim;
 pub mod cli;
 pub mod codemode;
 pub mod diff;
+pub mod do_keys;
 pub mod do_tool;
 pub mod exporters;
 pub mod fab;

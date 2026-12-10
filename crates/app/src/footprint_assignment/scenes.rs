@@ -36,9 +36,19 @@ pub fn three_d(s: &mut State) {
 pub fn pin_functions(s: &mut State) {
     open(s);
     let at = s.assign.as_ref().and_then(|assign| assign.model.netlist.components.iter().position(|component| component.nets.iter().any(|net| !net.pin_function.is_empty())));
-    if let Some(at) = at {
-        s.fp_select(at);
+    match at {
+        Some(at) => s.fp_select(at),
+        None => eprintln!("kelvin: scene set-up footprint-assignment-pins: no component carries a pin function"),
     }
-    s.assign.as_mut().expect("the tool is open").search = rune::TextEdit::new("D_DO-35_SOD27_P7.62mm");
+    let word = s.assign.as_ref().and_then(|assign| assign.model.netlist.components.get(assign.cursor)).map(|component| component.fpid.item.clone()).filter(|name| !name.is_empty()).unwrap_or_else(|| "SOD".to_string());
+    s.assign.as_mut().expect("the tool is open").search = rune::TextEdit::new(&word);
     s.fp_refresh(false);
+    if s.assign.as_ref().is_some_and(|assign| assign.filters.by_footprint_filters) {
+        s.fp_toggle_filter(0);
+    }
+    if s.assign.as_ref().is_some_and(|assign| assign.candidates.is_empty()) {
+        eprintln!("kelvin: scene set-up footprint-assignment-pins: the search {word} matches no footprint");
+        return;
+    }
+    s.fp_choose(0);
 }

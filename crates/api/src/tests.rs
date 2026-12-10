@@ -432,3 +432,28 @@ fn save_selection_to_string_of_a_table_cell_id_writes_the_whole_table_as_kicad_s
     assert!(selection.items.is_empty(), "the cell id removes the table");
     let _ = fs::remove_dir_all(&directory);
 }
+
+#[test]
+fn a_commit_for_a_board_that_vanished_is_a_bad_request() {
+    let directory = pic_programmer_copy("commit-board-vanished");
+    let mut server = ApiServer::new(Engine::open(&directory.join("pic_programmer.kicad_pcb")).expect("the board opens"));
+    let header = Some(ct::ItemHeader { document: Some(board_document("pic_programmer.kicad_pcb")), container: None, field_mask: None });
+    let begin = send(&mut server, &cmd::BeginCommit { header: header.clone() });
+    assert_eq!(status_of(&begin), ApiStatusCode::AsOk as i32, "{:?}", begin.status);
+    let id = unpack_any::<cmd::BeginCommitResponse>(begin.message.as_ref().expect("a message")).expect("the response unpacks").id.expect("a commit id");
+    let packed = {
+        let (_, board) = server.engine.design().board.as_ref().expect("the server holds a board");
+        let ctx = crate::board::BoardCtx::new(board, server.board_uuid().expect("a board handler"));
+        crate::pcb::ItemRef::Footprint(&board.footprints[0]).pack(&ctx)
+    };
+    let update = send(&mut server, &cmd::UpdateItems { header, items: vec![packed] });
+    assert_eq!(status_of(&update), ApiStatusCode::AsOk as i32, "{:?}", update.status);
+    let kept = std::mem::replace(&mut server.engine, Engine::empty());
+    let end = send(&mut server, &cmd::EndCommit { header: None, id: Some(id), action: cmd::CommitAction::CmaCommit as i32, message: "Moved by script".to_string() });
+    assert_eq!(status_of(&end), ApiStatusCode::AsBadRequest as i32);
+    assert_eq!(end.status.expect("a status").error_message, "the board is not open");
+    server.engine = kept;
+    let documents = send(&mut server, &cmd::GetOpenDocuments { r#type: ct::DocumentType::DoctypePcb as i32 });
+    assert_eq!(status_of(&documents), ApiStatusCode::AsOk as i32, "{:?}", documents.status);
+    let _ = fs::remove_dir_all(&directory);
+}

@@ -567,7 +567,6 @@ pub struct State {
     Tab pub(crate) defer_refresh: bool,
     Tab net_colors: Option<Box<board_display::NetColors>>,
     Tab saving: Option<saving::Saving>,
-    Tab pending_unsaved: Vec<(Option<kelvin_engine::core::DocId>, Option<kelvin_engine::core::TextKind>)>,
     Tab after_backup: Option<saving::Deferred>,
     Tab library_load: Option<library_load::LibraryLoad>,
     Tab parts_job: Option<chooser_online::PartsJob>,
@@ -608,6 +607,7 @@ pub struct State {
     Tab pub design_blocks: Option<Box<design_blocks::Panel>>,
     Tab pub sheet_pin: Option<sheet_pin::Prompt>,
     Tab pub confirm: confirm::Confirm,
+    Tab panic_reported: bool,
     Tab pub focus_items: Vec<Kiid>,
     Tab pub sheet_sync: Option<sheet_sync::Dialog>,
     Tab pub ds: Option<Box<drawing_sheet_editor::Editor>>,
@@ -667,7 +667,6 @@ pub struct State {
     Tab pub console: Option<Box<console::Console>>,
     Tab pub auto_repeat: Box<auto_repeat::AutoRepeat>,
     Tab pub local_origins: [V2; 5],
-    Tab pub revert_armed: bool,
     Tab pub imperial_unit: Units,
     Tab pub idle_units: [(Units, Units); 6],
     Window pub workspace: Box<workspace::Workspace>,
@@ -733,6 +732,7 @@ pub fn init() -> State {
         }
     }
     let paths: Vec<PathBuf> = extra.iter().map(PathBuf::from).collect();
+    s.support.helper_launch = new_drawing_sheet || s.calculator.is_some() || gerbview::is_gerber_set(&paths);
     if gerbview::is_gerber_set(&paths) {
         s.queue_gerbers(paths);
         return s;
@@ -875,7 +875,6 @@ impl State {
             defer_refresh: false,
             net_colors: None,
             saving: None,
-            pending_unsaved: Vec::new(),
             after_backup: None,
             library_load: None,
             parts_job: None,
@@ -914,6 +913,7 @@ impl State {
             design_blocks: None,
             sheet_pin: None,
             confirm: confirm::Confirm::default(),
+            panic_reported: false,
             focus_items: Vec::new(),
             sheet_sync: None,
             ds: None,
@@ -975,7 +975,6 @@ impl State {
             console: None,
             auto_repeat: Default::default(),
             local_origins: [V2::ZERO; 5],
-            revert_armed: false,
             imperial_unit: Units::Inch,
             idle_units: [(Units::Mm, Units::Inch); 6],
             workspace: Box::default(),
@@ -986,7 +985,7 @@ impl State {
 
 pub fn setup(s: &mut State, waker: Waker) {
     crate::intro::wake(s, waker.clone());
-    if !rune::is_headless() || std::env::var_os(attach::PORT_VAR).is_some() {
+    if !s.support.helper_launch && (!rune::is_headless() || std::env::var_os(attach::PORT_VAR).is_some()) {
         match attach::listen(attach::port(), kelvin_engine::project::user_settings_dir().as_deref(), waker.clone()) {
             Ok(listening) => s.agents.listening(listening),
             Err(error) if !cfg!(test) => eprintln!("kelvin: agents cannot attach on port {}: {error}", attach::port()),
@@ -997,10 +996,7 @@ pub fn setup(s: &mut State, waker: Waker) {
         s.open_project(path, waker.clone());
     }
     s.background_jobs.set_notify(Some(waker.clone()));
-    if s.start_wizard.is_none() {
-        crate::update_notice::start(&mut s.updates, waker.clone());
-    }
-    s.count_start_for_support();
+    s.start_launch_services(waker.clone());
     s.waker = Some(waker);
     s.start_first_save_backup();
     s.sync_api_server();
@@ -1032,6 +1028,7 @@ impl State {
         self.rebuilding = None;
         self.board_waiting = None;
         self.board_view_replay = false;
+        self.panic_reported = false;
         if std::mem::take(&mut self.empty_drawing_sheet_pending) {
             opened.engine.use_empty_drawing_sheet();
             opened.doc.dirty = true;
@@ -1939,14 +1936,17 @@ impl State {
     fn revert(&mut self) {
         if !self.engine.as_ref().is_some_and(plot::unsaved) {
             self.toast("Nothing to revert", "The project has no unsaved changes.", false);
-        } else if std::mem::replace(&mut self.revert_armed, true) {
-            self.revert_armed = false;
-            self.keep_view = Some(self.ui.view);
-            self.reopen();
-            self.toast("Reverted", "The project is back to its last saved version.", false);
-        } else {
-            self.toast("Revert discards the unsaved changes", "Run Revert again to confirm. Any other command cancels it.", false);
+            return;
         }
+        let name = workspace::opened_file(self).and_then(|file| file.file_name().map(|name| name.to_string_lossy().into_owned())).unwrap_or_else(|| self.doc.project.clone());
+        confirm::confirm_revert(self, &format!("Revert \"{name}\" to the last saved state?"), |s, ok| {
+            if !ok {
+                return;
+            }
+            s.keep_view = Some(s.ui.view);
+            s.reopen();
+            s.toast("Reverted", "The project is back to its last saved version.", false);
+        });
     }
 
     fn expand_all_libraries(&mut self, expand: bool) {
@@ -1975,9 +1975,6 @@ impl State {
                 return;
             }
             self.compare_close();
-        }
-        if a != Action::Revert {
-            self.revert_armed = false;
         }
         if self.ds.is_some() && drawing_sheet_editor::run(self, a) {
             return;

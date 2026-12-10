@@ -14,9 +14,11 @@ struct DesignSources {
     cm5_minima: PathBuf,
     blank: PathBuf,
     longname: PathBuf,
+    reference: PathBuf,
+    sim_rc: PathBuf,
 }
 
-fn project_file(dir: &Path) -> Option<PathBuf> {
+pub(super) fn project_file(dir: &Path) -> Option<PathBuf> {
     let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
         .ok()?
         .flatten()
@@ -37,27 +39,8 @@ fn make_project(dir: &Path, stem: &str) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
-fn which(program: &str) -> bool {
-    std::env::var_os("PATH").is_some_and(|paths| {
-        std::env::split_paths(&paths)
-            .any(|dir| dir.join(program).is_file() || dir.join(format!("{program}.exe")).is_file())
-    })
-}
-
 fn needs_met(need: &str) -> bool {
-    match need {
-        "ngspice" => {
-            std::env::var_os("KELVIN_NGSPICE").is_some_and(|path| Path::new(&path).is_file())
-                || Path::new("D:/KiCad/bin/ngspice.dll").is_file()
-                || which("ngspice")
-        }
-        "models" => {
-            Path::new("D:/KiCad/share/kicad/3dmodels").is_dir()
-                || std::env::var_os("KICAD3DMOD").is_some_and(|path| Path::new(&path).is_dir())
-                || std::env::var_os("KISYS3DMOD").is_some_and(|path| Path::new(&path).is_dir())
-        }
-        _ => false,
-    }
+    super::env::needs_met(need)
 }
 
 fn machine_name() -> String {
@@ -115,6 +98,7 @@ fn render_one(
                 "cm5_minima" => &designs.cm5_minima,
                 "blank" => &designs.blank,
                 "longname" => &designs.longname,
+                "sim-rc" => &designs.sim_rc,
                 _ => &designs.pic_programmer,
             };
             let copy = scratch.join("design");
@@ -130,6 +114,48 @@ fn render_one(
     let config = scratch.join("config");
     if let Err(error) = std::fs::create_dir_all(&config) {
         return fail(format!("cannot make the settings folder: {error}"));
+    }
+    let mut seed_envs: Vec<(String, String)> = Vec::new();
+    let design_dir = design_arg
+        .as_ref()
+        .and_then(|file| file.parent().map(Path::to_path_buf));
+    for seed in &rule.seeds {
+        let result: Result<(), String> = match seed.as_str() {
+            "git" => match &design_dir {
+                Some(dir) => {
+                    let applied = super::seed_git::apply(dir, &scratch, scene);
+                    if applied.is_ok() && scene == "vcs-history-selected" {
+                        seed_envs.push((
+                            "GIT_AUTHOR_DATE".to_string(),
+                            "@1700000000 +0000".to_string(),
+                        ));
+                        seed_envs.push((
+                            "GIT_COMMITTER_DATE".to_string(),
+                            "@1700000000 +0000".to_string(),
+                        ));
+                    }
+                    applied
+                }
+                None => Err("the git seed needs a design copy".to_string()),
+            },
+            "autosave" => match &design_dir {
+                Some(dir) => super::seed_config::apply_autosave(dir),
+                None => Err("the autosave seed needs a design copy".to_string()),
+            },
+            "recents" => super::seed_config::apply_recents(
+                &config,
+                design_dir.as_deref(),
+                &scratch,
+                &designs.reference,
+            ),
+            "templates" => super::seed_config::apply_templates(&designs.reference)
+                .map(|envs| seed_envs.extend(envs)),
+            "output" => super::seed_config::apply_output(&scratch, design_dir.as_deref()),
+            other => Err(format!("seed {other} is not wired")),
+        };
+        if let Err(error) = result {
+            return fail(format!("seed {seed}: {error}"));
+        }
     }
     let (size, scale, theme) = kind_view(kind);
     let err_file = match std::fs::File::create(out_err) {
@@ -157,6 +183,7 @@ fn render_one(
         .arg("--tree")
         .arg(out_tree)
         .env("KELVIN_OFFLINE", "1")
+        .env("KELVIN_SCENE_DIR", scratch.join("scene-dir"))
         .env("KICAD_CONFIG_HOME", &config)
         .env("KICAD_CACHE_HOME", scratch.join("cache"))
         .stdout(Stdio::null())
@@ -165,6 +192,9 @@ fn render_one(
         command.env("KELVIN_REF", reference);
     }
     for (key, value) in &rule.envs {
+        command.env(key, value);
+    }
+    for (key, value) in &seed_envs {
         command.env(key, value);
     }
     if let Some(design) = &design_arg {
@@ -306,6 +336,7 @@ impl AliasSets {
 }
 
 pub fn run(args: &[&str]) -> ExitCode {
+    super::env::apply_machine_env();
     let started = Instant::now();
     let mut only: Option<String> = None;
     let mut jobs: usize = 2;
@@ -416,6 +447,11 @@ pub fn run(args: &[&str]) -> ExitCode {
     let designs = DesignSources {
         pic_programmer: demos.join("pic_programmer"),
         cm5_minima: demos.join("cm5_minima"),
+        reference: reference.clone(),
+        sim_rc: checks
+            .parent()
+            .map(|xtask| xtask.join("fixtures").join("sim-rc"))
+            .unwrap_or_default(),
         blank: work.join("blank"),
         longname: work
             .join("longname")

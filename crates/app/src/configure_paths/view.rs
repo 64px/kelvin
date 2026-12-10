@@ -73,8 +73,7 @@ fn footer(p: &ConfigurePaths, c: &Colors) -> El {
         .gap(12.0)
         .items_center()
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(text(message).font(ty::LABEL).color(c.error).truncate().min_w(0.0).shrink())
-        .child(spacer())
+        .child(text(message).font(ty::LABEL).color(c.error).max_lines(2).grow(1.0).min_w(0.0))
         .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_configure_paths()).build(&p.kit).key("paths-cancel"))
         .child(Button::new("OK").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.configure_paths_ok()).build(&p.kit).key("paths-ok").default_button())
 }

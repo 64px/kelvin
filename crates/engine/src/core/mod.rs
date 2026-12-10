@@ -437,6 +437,8 @@ mod pcb_inspect_tests;
 #[cfg(test)]
 mod pcb_place_near_tests;
 #[cfg(test)]
+mod pcb_create_tests;
+#[cfg(test)]
 mod route_command_tests;
 #[cfg(test)]
 mod route_tests;
@@ -461,6 +463,8 @@ mod sch_global_edit_tests;
 #[cfg(test)]
 mod sch_import_graphics_tests;
 #[cfg(test)]
+mod document_inference_tests;
+#[cfg(test)]
 mod sch_move_to_sheet_tests;
 #[cfg(test)]
 mod sch_table_cells_tests;
@@ -481,7 +485,7 @@ mod vcs_tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -584,6 +588,7 @@ pub enum CommandError {
     ReadOnlyProperty(String),
     PropertyNotAvailable(String),
     PropertyOutOfRange { name: String, reason: String },
+    Internal(String),
 }
 
 impl CommandError {
@@ -622,6 +627,7 @@ impl fmt::Display for CommandError {
             CommandError::ReadOnlyProperty(name) => write!(f, "property {name:?} is read-only"),
             CommandError::PropertyNotAvailable(name) => write!(f, "property {name:?} is not available for this item now"),
             CommandError::PropertyOutOfRange { name, reason } => write!(f, "property {name:?}: {reason}"),
+            CommandError::Internal(message) => write!(f, "internal error: {message}. The design was put back as it was before the command"),
         }
     }
 }
@@ -732,6 +738,9 @@ pub struct Engine {
     agent_run: Option<u64>,
     pending_marks: Vec<String>,
     checkpoints: BTreeMap<String, Checkpoint>,
+    poisoned: Option<String>,
+    #[cfg(debug_assertions)]
+    panic_in_undo: bool,
     courtyard_cache: std::sync::Arc<pcb_courtyard_conflicts::CourtyardCache>,
     courtyard_facts: std::sync::Arc<std::sync::Mutex<Option<(u64, Arc<CourtyardFacts>)>>>,
     snap_index: std::sync::Arc<revision_cache::RevisionCache<pcb_snap::SnapIndex>>,
@@ -800,6 +809,9 @@ impl Engine {
             agent_run: None,
             pending_marks: Vec::new(),
             checkpoints: BTreeMap::new(),
+            poisoned: None,
+            #[cfg(debug_assertions)]
+            panic_in_undo: false,
             courtyard_cache: Default::default(),
             courtyard_facts: Default::default(),
             snap_index: Default::default(),

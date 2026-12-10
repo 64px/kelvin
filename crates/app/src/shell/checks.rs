@@ -3,7 +3,7 @@ pub(crate) mod inspect;
 mod run;
 
 pub use edit::{CheckPick, pick};
-pub use run::{Checker, Checks, Row, Section};
+pub use run::{Checker, Checks, Row, Section, erc_scene_finish, seed_erc_error};
 use inspect::Block;
 
 use kelvin_engine::jobs::{RPT_SEVERITY_ERROR, RPT_SEVERITY_EXCLUSION, RPT_SEVERITY_WARNING};
@@ -611,7 +611,10 @@ pub(super) fn violation_owns_selection(s: &State) -> bool {
 
 pub fn scene(s: &mut State, name: &str) {
     match name {
-        "not-run" => s.show_checker(Checker::Design),
+        "not-run" => {
+            s.show_checker(Checker::Design);
+            s.ui.checks_open = true;
+        }
         "sheet" => {
             s.set_view(super::View::Schematic);
             s.run(Action::RunErc);
