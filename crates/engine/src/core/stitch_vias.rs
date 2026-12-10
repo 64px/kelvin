@@ -107,6 +107,19 @@ fn stitch_vias(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     if !stitched.refused.is_empty() {
         report["warnings"] = stitched.refused.iter().map(|&zone| crate::pcb::zone_fill::refused_zone_warning(zone)).collect::<Vec<_>>().into();
     }
+    if stitched.vias.is_empty() {
+        let counts = &stitched.counts;
+        let why = if counts.gave_up {
+            format!("gave up after {} rounds: a new violation kept taking vias out", counts.rounds)
+        } else if !counts.removed_for.is_empty() {
+            format!("every candidate via was taken out by DRC ({})", counts.removed_for.keys().copied().collect::<Vec<_>>().join(", "))
+        } else if counts.candidates == 0 {
+            "no place along the edge or zone outline had room for a via".to_string()
+        } else {
+            format!("no via fit: {} places tried, {} without room, {} removed by DRC", counts.candidates, counts.no_room, counts.removed_by_drc)
+        };
+        report["left"] = json!([{ "what": format!("stitching vias on {}", board.net_name(net)), "why": why, "fix": "try fill_gaps: true or a larger spacing" }]);
+    }
     if let Some(filled) = &stitched.filled {
         let (connected, isolated) = connections(filled, net, &stitched.vias);
         report["connected"] = connected;
@@ -159,6 +172,17 @@ mod tests {
         assert_eq!(report["violations_after"], report["violations_before"], "{report}");
         engine.undo().unwrap();
         assert_eq!(engine.design().render(DocId::Board), before);
+    }
+
+    #[test]
+    fn stitching_that_places_no_via_says_so_in_left() {
+        let mut engine = stitched_board();
+        let applied = engine.apply_batch(&[call("board.stitch_vias", json!({ "net": "GND", "offset": 20_000_000 }))]).unwrap();
+        let report = &applied.output[0];
+        assert_eq!(report["placed"], 0, "{report}");
+        assert_eq!(report["left"][0]["what"], "stitching vias on GND", "{report}");
+        assert!(report["left"][0]["why"].as_str().unwrap().contains("room"), "{report}");
+        assert!(report["left"][0]["fix"].as_str().unwrap().starts_with("try fill_gaps"), "{report}");
     }
 
     #[test]

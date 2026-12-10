@@ -645,7 +645,7 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 - Why: the other program's work is lost without a word.
 - Test: `core::save_tests::a_save_refuses_a_design_file_that_changed_on_disk_and_writes_nothing`, `attack3_a_track_added_on_disk_by_another_program_is_not_overwritten` (`crates/cli/src/replay.rs`).
 - Outputs: no file that Kelvin writes differs. The save either writes what the exact port writes or writes nothing.
-- Decided: pending: orchestrator
+- Decided: the orchestrator, 2026-12-10: approved (the class "loses the user's work"; no file Kelvin writes differs).
 
 ### A lock of this user that a live process holds is not overridden
 
@@ -657,7 +657,7 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 - Why: two writers of one design lose work.
 - Test: `project::manager_tests::a_lock_held_by_a_live_handle_is_reported_and_a_dead_one_is_not`, `claim::tests::kelvin_ax_claim_refuses_a_project_whose_lock_a_live_process_holds_and_names_attach`.
 - Outputs: the lock file holds the same bytes.
-- Decided: pending: orchestrator
+- Decided: the orchestrator, 2026-12-10: approved (the class "loses the user's work"; no file Kelvin writes differs).
 
 ## Lane pf-exports
 
