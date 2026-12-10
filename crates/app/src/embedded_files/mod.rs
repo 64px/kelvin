@@ -39,11 +39,12 @@ pub struct EmbeddedFilesDialog {
     pub kit: Kit,
     pub ops: Vec<Op>,
     pub fonts: Option<bool>,
+    pub error: Option<String>,
 }
 
 impl EmbeddedFilesDialog {
     fn new(target: Target, kit: Kit) -> EmbeddedFilesDialog {
-        EmbeddedFilesDialog { target, selected: None, status: None, kit, ops: Vec::new(), fonts: None }
+        EmbeddedFilesDialog { target, selected: None, status: None, kit, ops: Vec::new(), fonts: None, error: None }
     }
 }
 
@@ -154,14 +155,25 @@ impl State {
     }
 
     pub fn close_embedded_files_ok(&mut self) {
-        let Some(dialog) = self.embedded_files.take() else { return };
-        for op in &dialog.ops {
-            self.engine_call(op_call(&dialog.target, op));
+        let Some(dialog) = self.embedded_files.as_ref() else { return };
+        let target = dialog.target.clone();
+        let mut calls: Vec<Call> = dialog.ops.iter().map(|op| op_call(&target, op)).collect();
+        if let Some(embed) = dialog.fonts.filter(|embed| self.engine_embedded_fonts(&target) != Some(*embed)) {
+            if let Some(call) = embedded_fonts_call(&target, embed) {
+                calls.push(call);
+            }
         }
-        if let Some(embed) = dialog.fonts.filter(|embed| self.engine_embedded_fonts(&dialog.target) != Some(*embed)) {
-            self.apply_embedded_fonts(&dialog.target, embed);
+        match self.engine_apply_all(&calls) {
+            Ok(_) => {
+                self.embedded_files = None;
+                self.restore_kept_form();
+            }
+            Err(error) => {
+                if let Some(dialog) = self.embedded_files.as_mut() {
+                    dialog.error = Some(error);
+                }
+            }
         }
-        self.restore_kept_form();
     }
 
     pub fn embedded_file_list(&self) -> Vec<(String, &'static str)> {
@@ -189,17 +201,6 @@ impl State {
         dialog(self).fonts = Some(embed);
     }
 
-    fn apply_embedded_fonts(&mut self, target: &Target, embed: bool) {
-        let (command, args) = match target {
-            Target::Board => ("board.set_embedded_fonts", json!({ "embed": embed })),
-            Target::Schematic => ("sch.set_embedded_fonts", json!({ "embed": embed })),
-            Target::Footprint(document) => ("footprint.set_embedded_fonts", json!({ "document": document, "embed": embed })),
-            Target::BoardFootprint(id) => ("board.set_footprint_embedded_fonts", json!({ "selection": [id.to_string()], "embed": embed })),
-            Target::Symbol(_) => return,
-        };
-        self.engine_call(Call { command: command.to_owned(), args });
-    }
-
     pub fn embedded_files_select(&mut self, name: &str) {
         dialog(self).selected = Some(name.to_owned());
     }
@@ -207,12 +208,15 @@ impl State {
     pub fn embedded_files_add(&mut self, path: &Path) {
         let files = self.embedded_file_list();
         let dialog = dialog(self);
+        dialog.error = None;
         dialog.selected = Some(stage_add(&mut dialog.ops, &files, path));
     }
 
     pub fn embedded_files_remove(&mut self) {
         let Some(name) = dialog(self).selected.take() else { return };
-        stage_remove(&mut dialog(self).ops, name);
+        let dialog = dialog(self);
+        dialog.error = None;
+        stage_remove(&mut dialog.ops, name);
     }
 
     pub fn embedded_files_extract(&mut self, path: &Path) {
@@ -220,6 +224,17 @@ impl State {
         let (Some(engine), Some(dialog)) = (self.engine.as_ref(), self.embedded_files.as_mut()) else { return };
         dialog.status = Some(extract_status(engine, &dialog.target, &dialog.ops, &name, path));
     }
+}
+
+pub(crate) fn embedded_fonts_call(target: &Target, embed: bool) -> Option<Call> {
+    let (command, args) = match target {
+        Target::Board => ("board.set_embedded_fonts", json!({ "embed": embed })),
+        Target::Schematic => ("sch.set_embedded_fonts", json!({ "embed": embed })),
+        Target::Footprint(document) => ("footprint.set_embedded_fonts", json!({ "document": document, "embed": embed })),
+        Target::BoardFootprint(id) => ("board.set_footprint_embedded_fonts", json!({ "selection": [id.to_string()], "embed": embed })),
+        Target::Symbol(_) => return None,
+    };
+    Some(Call { command: command.to_owned(), args })
 }
 
 pub(crate) fn op_call(target: &Target, op: &Op) -> Call {

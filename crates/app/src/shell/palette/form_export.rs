@@ -121,7 +121,8 @@ impl Form {
             details: None,
             targets: Vec::new(),
             checker: None,
-            undo_depth: 0,
+            own_steps: Vec::new(),
+            applying: false,
             export: Some(Box::new(Export { spec, path: TextEdit::new(&output), replace: false, notice, log: None, suffix: None, running: None })),
         };
         for (name, value) in spec.initial {

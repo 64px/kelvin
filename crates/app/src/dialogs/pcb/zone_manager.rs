@@ -158,7 +158,18 @@ fn auto_assign(s: &mut State) {
 }
 
 fn refill(s: &mut State) {
-    s.engine_call(Call { command: "zone.fill".into(), args: json!({}) });
+    let call = Call { command: "zone.fill".into(), args: json!({}) };
+    if s.may_go_away() {
+        let before = s.engine.as_ref().map_or(0, |engine| engine.undo_depth());
+        s.engine_send(call, crate::shell::engine_away::Preview::None, move |s| {
+            let still = s.palette.form.as_ref().is_some_and(|form| form.dialog.is_some_and(|dialog| std::ptr::eq(dialog, &ZONE_MANAGER)));
+            if still {
+                crate::dialogs::record_dialog_step(s, before);
+            }
+        });
+        return;
+    }
+    s.dialog_change(|s| s.engine_call(call));
 }
 
 pub struct Facts {
@@ -249,8 +260,25 @@ pub fn move_selected(s: &mut State, movement: Move) {
 
 pub fn cancelled(s: &mut State) {
     let Some(form) = s.palette.form.as_ref().filter(|form| form.dialog.is_some_and(|dialog| std::ptr::eq(dialog, &ZONE_MANAGER))) else { return };
-    let depth = form.undo_depth;
-    while s.engine.as_ref().is_some_and(|engine| engine.undo_depth() > depth) && s.history_apply(false).is_ok() {}
+    let mut steps = form.own_steps.clone();
+    if steps.is_empty() {
+        return;
+    }
+    let mut top = s.engine.as_ref().map_or(0, |engine| engine.undo_depth());
+    while let Some(&(before, after)) = steps.last() {
+        if after != top {
+            break;
+        }
+        top = before;
+        steps.pop();
+    }
+    while s.engine.as_ref().is_some_and(|engine| engine.undo_depth() > top) && s.history_apply(false).is_ok() {}
+    if let Some(&(_, after)) = steps.last() {
+        let depth = s.engine.as_ref().map_or(top, |engine| engine.undo_depth());
+        if depth > after {
+            s.toast("Zone Manager closed", "The refill stays because other changes were made after it; use Undo to take it back.", false);
+        }
+    }
 }
 
 fn properties(s: &mut State) {
@@ -268,4 +296,56 @@ fn properties(s: &mut State) {
     s.ui.palette_open = false;
     s.set_selection(std::iter::once(zone).collect());
     s.item_action(crate::shell::model::ItemAction::ZoneProperties);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use kelvin_engine::core::Call;
+    use serde_json::json;
+
+    use super::*;
+    use crate::shell::keymap::Action;
+
+    fn stickhub() -> State {
+        let mut s = State::blank();
+        s.install(crate::shell::open::open(Path::new(crate::test_ref::demo("stickhub/StickHub.kicad_pro")), s.look(), None).unwrap());
+        s.engine_apply(Call { command: "zone.unfill".into(), args: json!({}) }).expect("the zones unfill");
+        s
+    }
+
+    fn depth(s: &State) -> usize {
+        s.engine.as_ref().unwrap().undo_depth()
+    }
+
+    fn refill(s: &mut State) {
+        (ZONE_MANAGER.buttons[2].press)(s);
+    }
+
+    #[test]
+    fn zone_manager_cancel_undoes_its_own_refill_when_it_is_alone() {
+        let mut s = stickhub();
+        let baseline = depth(&s);
+        s.run(Action::ZoneManager);
+        refill(&mut s);
+        assert_eq!(depth(&s), baseline + 1, "the refill is one undo step");
+        crate::shell::palette::form::close(&mut s);
+        assert_eq!(depth(&s), baseline, "Cancel takes back only the refill");
+        assert!(!s.ui.toasts.iter().any(|toast| toast.detail.contains("refill stays")), "nothing else was done, so no note: {:?}", s.ui.toasts.iter().map(|t| &t.detail).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn zone_manager_cancel_keeps_edits_that_are_not_its_own() {
+        let mut s = stickhub();
+        let baseline = depth(&s);
+        s.run(Action::ZoneManager);
+        refill(&mut s);
+        assert_eq!(depth(&s), baseline + 1, "the refill is one undo step");
+        s.engine_apply(Call { command: "board.set_origin".into(), args: json!({ "type": "grid", "point": [1_000_000, 2_000_000] }) }).expect("the later edit applies");
+        assert_eq!(depth(&s), baseline + 2);
+        crate::shell::palette::form::close(&mut s);
+        assert_eq!(depth(&s), baseline + 2, "Cancel undoes neither the later edit nor the refill below it");
+        assert!(s.ui.toasts.iter().any(|toast| toast.detail.contains("refill stays")), "the toast says the refill stays: {:?}", s.ui.toasts.iter().map(|t| &t.detail).collect::<Vec<_>>());
+    }
 }
