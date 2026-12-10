@@ -130,7 +130,7 @@ fn browse_output(s: &mut State, tx: &mut Tx) {
     tx.save_file(options, |s: &mut State, result, _| {
         if let Ok(Some(path)) = result {
             if let Some(print) = s.gerbview.print.as_mut() {
-                print.output.replace_text(&path.to_string_lossy());
+                print.output.replace_text(path.to_string_lossy().into_owned());
             }
         }
     });

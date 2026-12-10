@@ -594,7 +594,7 @@ fn browse_output(s: &mut State, tx: &mut Tx) {
     tx.save_file(options, |s: &mut State, result, _| {
         if let Ok(Some(path)) = result {
             if let Some(export) = s.palette.form.as_mut().and_then(|form| form.export.as_mut()) {
-                export.path.replace_text(&path.to_string_lossy());
+                export.path.replace_text(path.to_string_lossy().into_owned());
                 export.replace = false;
             }
             super::form::check(s);

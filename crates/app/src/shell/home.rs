@@ -19,7 +19,7 @@ fn shown_under(path: &Path, home: Option<&Path>) -> String {
         return "~".to_owned();
     }
     match path.strip_prefix(home) {
-        Ok(rest) if !rest.as_os_str().is_empty() => format!("~{}{rest}", std::path::MAIN_SEPARATOR_STR),
+        Ok(rest) if !rest.as_os_str().is_empty() => format!("~{}{}", std::path::MAIN_SEPARATOR_STR, rest.display()),
         _ => path.display().to_string(),
     }
 }
@@ -36,12 +36,13 @@ mod tests {
         let under = home.join("b");
         let sibling = PathBuf::from("/Users/ab").join("x");
         let tilde_b = format!("~{MAIN_SEPARATOR}b");
+        let under_shown = under.display().to_string();
         let cases: [(PathBuf, Option<PathBuf>, String); 5] = [
-            (under, Some(home.clone()), tilde_b),
+            (under.clone(), Some(home.clone()), tilde_b),
             (home.clone(), Some(home.clone()), "~".to_owned()),
             (sibling.clone(), Some(home.clone()), sibling.display().to_string()),
-            (under.clone(), Some(PathBuf::new()), under.display().to_string()),
-            (under.clone(), None, under.display().to_string()),
+            (under.clone(), Some(PathBuf::new()), under_shown.clone()),
+            (under, None, under_shown),
         ];
         for (path, home, expected) in &cases {
             assert_eq!(shown_under(path, home.as_deref()), *expected, "path {path:?} under home {home:?}");
