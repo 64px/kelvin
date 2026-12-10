@@ -261,8 +261,8 @@ fn a_session_below_level_all_starts_no_simulator() {
         json!({ "command": format!(".op\n.control\nshell mkdir {marker}\n.endc") }),
         json!({ "command": ".tran 1u 1m", "signals": ["V(/out)"], "measurements": [format!("MAX V(/out); shell mkdir {marker}")] }),
     ] {
-        let refused = client.text("do", json!({ "plan": [{ "command": "sim.run", "args": args }] })).unwrap_err();
-        assert!(refused.contains("needs level all"), "{refused}");
+        let reply = client.text("do", json!({ "plan": [{ "command": "sim.run", "args": args }] })).unwrap();
+        assert!(reply.contains("needs level all"), "{reply}");
     }
     let command_line = Command::new(env!("CARGO_BIN_EXE_kelvin")).env("KELVIN_LEVEL", "project").args(["sch", "sim", "--command", ".op"]).arg(dir.join("sim-divider.kicad_sch")).output().unwrap();
     assert!(String::from_utf8_lossy(&command_line.stderr).contains("needs level all"), "{command_line:?}");
