@@ -171,7 +171,6 @@ pub fn test(runner: &mut Runner, plugin: &Plugin, design: &Path, params: &Map<St
     let uses_schematic = plugin.manifest.permissions.iter().any(|permission| permission.name().starts_with("schematic"));
     let erc_before = (engine.design().schematic.is_some() && (uses_schematic || engine.design().board.is_none())).then(|| findings(&engine, Check::Erc)).transpose()?;
     let outcome = runner.run(&mut engine, &plugin, Invocation { params, selection, callable: Vec::new(), mode: Mode::Apply, limits: None, external: false })?;
-    runner.python.stop(&plugin.dir);
     let drc = drc_before.map(|before| findings(&engine, Check::Drc).map(|after| delta(&before, &after))).transpose()?;
     let erc = erc_before.map(|before| findings(&engine, Check::Erc).map(|after| delta(&before, &after))).transpose()?;
     Ok(Test { plugin, engine, outcome, drc, erc, _scratch: scratch })

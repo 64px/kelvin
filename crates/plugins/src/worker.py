@@ -309,10 +309,6 @@ def forget_cached(directory):
 
 
 def load(directory, entry):
-    inside = os.path.join(os.path.realpath(directory), "")
-    for name, module in list(sys.modules.items()):
-        if os.path.realpath(getattr(module, "__file__", None) or "/").startswith(inside):
-            del sys.modules[name]
     forget_cached(directory)
     path = os.path.join(directory, entry)
     spec = importlib.util.spec_from_file_location("kelvin_plugin", path)
@@ -356,19 +352,18 @@ def main():
     sys.path.insert(0, directory)
     log = Log()
     sys.stdout = sys.stderr = log
-    while True:
-        run = receive()["run"]
-        try:
-            module = load(directory, run["entry"])
-            main_function = getattr(module, "run", None)
-            if not callable(main_function):
-                raise AttributeError(f"{run['entry']} defines no function run(kelvin, params)")
-            value = main_function(kelvin, run["params"])
-            log.finish()
-            send({"done": value})
-        except BaseException as error:
-            log.finish()
-            send({"error": failure(directory, error)})
+    run = receive()["run"]
+    try:
+        module = load(directory, run["entry"])
+        main_function = getattr(module, "run", None)
+        if not callable(main_function):
+            raise AttributeError(f"{run['entry']} defines no function run(kelvin, params)")
+        value = main_function(kelvin, run["params"])
+        log.finish()
+        send({"done": value})
+    except BaseException as error:
+        log.finish()
+        send({"error": failure(directory, error)})
 
 
 main()

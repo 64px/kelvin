@@ -187,7 +187,7 @@ fn rescue_library(commit: &mut Commit, nickname: &str, file: PathBuf) -> Result<
 pub(super) const RESCUE_CANDIDATES: QueryDef = QueryDef {
     name: "project.rescue_candidates",
     effects: &[Effect::ContactsLibraryServer],
-    scope: ReadScope::Any,
+    scope: ReadScope::Schematic,
     title: "Symbols that Rescue Symbols offers",
     description: "Lists the candidates of Rescue Symbols, the list of KiCad's Project Rescue Helper: for each the library id of                   the symbol (symbol), the library id that it gets in the rescue library (new_symbol) and the action text.",
     args: &[],

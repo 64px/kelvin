@@ -5,7 +5,7 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use crate::geom::V2;
+use crate::geom::{COORD_LIMIT, V2};
 use crate::geom::box2::Box2I;
 use crate::geom::rectpack2d::{RectXywhf, find_best_packing};
 use crate::kiid::Kiid;
@@ -19,8 +19,6 @@ use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::DocId;
 use super::pcb_align::{Children, hierarchy, parent_footprint, refuse_locked};
-use super::pcb_edit::modify_board;
-use super::pcb_item;
 use super::CommandError;
 
 pub(super) const PACK_FOOTPRINTS: CommandDef = CommandDef {
@@ -34,9 +32,9 @@ pub(super) const PACK_FOOTPRINTS: CommandDef = CommandDef {
                   it is refused.",
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "The footprints.").required(),
-        ArgDef::new("dx", ArgKind::Integer, "The offset of the move after the packing, to the right, in nanometres.")
+        ArgDef::new("dx", ArgKind::Length, "The offset of the move after the packing, to the right, in nanometres.")
             .default("0"),
-        ArgDef::new("dy", ArgKind::Integer, "The offset of the move after the packing, down, in nanometres.").default("0"),
+        ArgDef::new("dy", ArgKind::Length, "The offset of the move after the packing, down, in nanometres.").default("0"),
     ],
     kicad_actions: &["pcbnew.InteractiveEdit.packAndMoveFootprints"],
     run: pack_footprints,
@@ -78,11 +76,11 @@ fn packed_rect(bbox: &Box2I) -> RectXywhf {
 fn packed_target(rect: RectXywhf, origin: V2) -> V2 {
     let mut target_pos = V2::new(rect.x.wrapping_mul(SCALE).wrapping_add(origin.x), rect.y.wrapping_mul(SCALE).wrapping_add(origin.y));
     let target_size = V2::new(rect.w.wrapping_mul(SCALE), rect.h.wrapping_mul(SCALE));
-    if i64::from(target_pos.x) + i64::from(target_size.x) > i64::from(i32::MAX / 2) {
-        target_pos.x -= i32::MAX / 2;
+    if i64::from(target_pos.x) + i64::from(target_size.x) > i64::from(COORD_LIMIT) {
+        target_pos.x -= COORD_LIMIT;
     }
-    if i64::from(target_pos.y) + i64::from(target_size.y) > i64::from(i32::MAX / 2) {
-        target_pos.y -= i32::MAX / 2;
+    if i64::from(target_pos.y) + i64::from(target_size.y) > i64::from(COORD_LIMIT) {
+        target_pos.y -= COORD_LIMIT;
     }
     target_pos
 }
@@ -222,9 +220,15 @@ fn pack_footprints(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
         items.push((String::new(), footprint.reference().to_string(), bbox));
     }
     let offsets = spread_footprints(&items, footprints_bbox.normalize().origin());
-    let delta = commit.design().offset(DocId::Board, args.int("dx"), args.int("dy"))?;
+    let delta = commit.design().offset(DocId::Board, i64::from(args.length("dx")), i64::from(args.length("dy")))?;
     for (id, offset) in selection.into_iter().zip(offsets) {
-        modify_board(commit, id, |item| pcb_item::move_item(item, offset + delta))?;
+        let total = V2::new(
+            i32::try_from(i64::from(offset.x) + i64::from(delta.x))
+                .map_err(|_| CommandError::argument("dx", "the item would leave the board range of about 1 m; move it less".to_string()))?,
+            i32::try_from(i64::from(offset.y) + i64::from(delta.y))
+                .map_err(|_| CommandError::argument("dy", "the item would leave the board range of about 1 m; move it less".to_string()))?,
+        );
+        commit.translate(DocId::Board, id, total)?;
     }
     Ok(())
 }

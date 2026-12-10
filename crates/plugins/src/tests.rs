@@ -1,5 +1,4 @@
-use std::path::PathBuf;
-use std::time::Duration;
+use std::{path::PathBuf, time::Duration};
 
 use kelvin_engine::core::Engine;
 use serde_json::{Value, json};
@@ -409,9 +408,10 @@ fn board_and_schematic_reads_are_separate_permissions() {
         script.permissions = Permissions::of(&[Permission::SchematicRead]);
         assert!(error(run(&mut engine, script, Mode::Apply)).contains("board.read"), "{source}");
     }
-    let mut script = Script::agent("kelvin.summary().board.parts");
-    script.permissions = Permissions::of(&[Permission::SchematicRead]);
-    assert_eq!(value(run(&mut engine, script, Mode::Apply)), json!(1));
+    for (permission, seen) in [(Permission::SchematicRead, json!(null)), (Permission::BoardRead, json!(1))] {
+        let script = Script { permissions: Permissions::of(&[permission]), ..Script::agent("return kelvin.summary().board?.parts ?? null") };
+        assert_eq!(value(run(&mut engine, script, Mode::Apply)), seen, "{permission:?}");
+    }
 }
 
 #[test]

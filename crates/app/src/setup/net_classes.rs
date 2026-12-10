@@ -11,7 +11,7 @@ use rune::{Color, Cursor, El, TextEdit, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit, Select, glyphs};
 use serde_json::{Value, json};
 
-use super::fields::{INPUT_W, Length, input, labelled_at, units_label};
+use super::fields::{INPUT_W, Length, input, labelled_at, optional, units_label};
 use super::{Body, Fault, body_mut, dialog, toggle_menu};
 use crate::shell::{State, icons};
 use crate::theme::{Colors, radius, space, text as ty};
@@ -111,34 +111,33 @@ impl Draft {
         Draft { classes, patterns, selected: 0, schematic, saved_colors }
     }
 
-    fn rows(&self, units: EdaUnits) -> Vec<NetClassRow> {
-        self.classes
-            .iter()
-            .map(|class| {
-                let get = |key: &str| class.lengths[LENGTHS.iter().position(|(k, _, _)| *k == key).expect("a length column")].get(units);
-                NetClassRow {
-                    name: class.name.text.trim().to_owned(),
-                    clearance: get("clearance"),
-                    track_width: get("track_width"),
-                    via_diameter: get("via_diameter"),
-                    via_drill: get("via_drill"),
-                    microvia_diameter: get("microvia_diameter"),
-                    microvia_drill: get("microvia_drill"),
-                    diff_pair_width: get("diff_pair_width"),
-                    diff_pair_gap: get("diff_pair_gap"),
-                    tuning_profile: class.tuning_profile.text.clone(),
-                    pcb_color: class.pcb_color.clone(),
-                    wire_width: get("wire_width"),
-                    bus_width: get("bus_width"),
-                    schematic_color: class.schematic_color.clone(),
-                    line_style: class.line_style,
-                }
-            })
-            .collect()
+    fn rows(&self, units: EdaUnits) -> Result<Vec<NetClassRow>, (String, String)> {
+        let mut rows = Vec::new();
+        for (index, class) in self.classes.iter().enumerate() {
+            let get = |key: &str| optional(&class.lengths[LENGTHS.iter().position(|(k, _, _)| *k == key).expect("a length column")], units, &format!("classes[{index}].{key}"));
+            rows.push(NetClassRow {
+                name: class.name.text.trim().to_owned(),
+                clearance: get("clearance")?,
+                track_width: get("track_width")?,
+                via_diameter: get("via_diameter")?,
+                via_drill: get("via_drill")?,
+                microvia_diameter: get("microvia_diameter")?,
+                microvia_drill: get("microvia_drill")?,
+                diff_pair_width: get("diff_pair_width")?,
+                diff_pair_gap: get("diff_pair_gap")?,
+                tuning_profile: class.tuning_profile.text.clone(),
+                pcb_color: class.pcb_color.clone(),
+                wire_width: get("wire_width")?,
+                bus_width: get("bus_width")?,
+                schematic_color: class.schematic_color.clone(),
+                line_style: class.line_style,
+            });
+        }
+        Ok(rows)
     }
 
     pub fn args(&self, units: EdaUnits) -> Result<Value, (String, String)> {
-        let rows = self.rows(units);
+        let rows = self.rows(units)?;
         check_net_classes(&rows, units).map_err(|(row, column, message)| (format!("classes[{row}].{column}"), message))?;
         let patterns: Vec<Value> = self.patterns.iter().map(|p| json!({ "pattern": p.pattern.text, "netclass": p.netclass })).collect();
         Ok(json!({ "classes": rows, "patterns": patterns }))
