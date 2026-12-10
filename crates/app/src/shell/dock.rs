@@ -783,10 +783,10 @@ fn header_of(s: &State, tab: BottomTab) -> Option<El> {
     count.map(|count| text(count).font(ty::FIGURE).color(s.theme.c.ink_muted).ml(crate::theme::step::S4))
 }
 
-fn body_of(s: &State, tab: BottomTab) -> El {
+fn body_of(s: &State, tab: BottomTab, width: f32) -> El {
     let c = &s.theme.c;
     let body = match tab {
-        BottomTab::Checks => checks::view(s),
+        BottomTab::Checks => checks::dock_body(s, width),
         BottomTab::Autoroute => super::tools::autoroute_card::body(s).unwrap_or_else(|| note("No autoroute run yet. Select items and run Route Autoroute.", c)),
         BottomTab::Search => search_pane::view(s).unwrap_or_else(|| note("Nothing is being searched.", c)),
         BottomTab::NetInspector => net_inspector::view(s).unwrap_or_else(|| note("No net inspector is open.", c)),
@@ -841,6 +841,7 @@ pub fn bottom(s: &State, frame: &Frame) -> Option<El> {
         }
         header = header.child(item);
     }
+    let checks_header = (active == BottomTab::Checks).then(|| checks::dock_header(s, frame.free()[2]));
     header = header.children(header_of(s, active)).child(spacer()).child(
         icon_button(c, "bottom-dock-hide".into(), &icons::PANEL_HIDE, space::ICON_BUTTON, false)
             .label("Hide bottom panel")
@@ -866,7 +867,7 @@ pub fn bottom(s: &State, frame: &Frame) -> Option<El> {
                     false
                 }
             })
-            .child(col().key("bottom-dock-column").h_full().w_full().min_w(0.0).child(header).child(body_of(s, active))),
+            .child(col().key("bottom-dock-column").h_full().w_full().min_w(0.0).child(header).children(checks_header).child(body_of(s, active, frame.free()[2]))),
     )
 }
 

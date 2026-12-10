@@ -149,8 +149,8 @@ fn checks_button(s: &State) -> El {
     let c = &s.theme.c;
     let live = matches!(s.ui.view, View::Board | View::Schematic) && matches!(s.opening, Opening::Ready);
     let counted = (live && s.checks.ran()).then(|| {
-        let of = |severity| s.doc.violations.iter().filter(|violation| violation.severity == severity).count();
-        (of(Severity::Error), of(Severity::Warning))
+        let badges = s.checks.badges().unwrap_or([(0, false); 3]);
+        (badges[0].0, badges[1].0)
     });
     let label = match counted {
         Some((errors, warnings)) => format!("Checks, {errors} errors, {warnings} warnings"),

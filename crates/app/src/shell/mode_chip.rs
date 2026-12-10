@@ -4,14 +4,14 @@ use rune::{El, row, text};
 use super::keymap::Action;
 use super::tools::Active;
 use super::{State, View};
-use crate::theme::{Colors, radius, text as ty};
+use crate::theme::{Colors, radius, step, text as ty};
 
 pub(super) fn mode_chip(c: &Colors, name: &str, exit: &str) -> El {
     let key: String = name.chars().map(|ch| if ch.is_alphanumeric() { ch.to_ascii_lowercase() } else { '-' }).collect();
     row()
         .key(format!("mode-chip-{key}"))
         .h(18.0)
-        .px(5.0)
+        .px(step::S1H)
         .gap(4.0)
         .items_center()
         .radius(radius::KEYCAP)

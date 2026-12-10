@@ -44,11 +44,11 @@ pub(super) const GRID_SNAP: QueryDef = QueryDef {
             .values(&["connectable", "wires", "text", "graphics"])
             .default("\"connectable\""),
         ArgDef::new("snap_to_grid", ArgKind::Bool, "KiCad's grid snapping setting.").default("true"),
-        ArgDef::new("grid_current", ArgKind::Number, "The size of the current grid in nanometres; by default 50 mils."),
-        ArgDef::new("grid_connectable", ArgKind::Number, "The size of the grid of connectable items in nanometres; by default 50 mils."),
-        ArgDef::new("grid_wires", ArgKind::Number, "The size of the grid of wires in nanometres; by default 50 mils."),
-        ArgDef::new("grid_text", ArgKind::Number, "The size of the grid of text in nanometres; by default 10 mils."),
-        ArgDef::new("grid_graphics", ArgKind::Number, "The size of the grid of graphics in nanometres; by default the current grid."),
+        ArgDef::new("grid_current", ArgKind::Length, "The size of the current grid in nanometres; by default 50 mils."),
+        ArgDef::new("grid_connectable", ArgKind::Length, "The size of the grid of connectable items in nanometres; by default 50 mils."),
+        ArgDef::new("grid_wires", ArgKind::Length, "The size of the grid of wires in nanometres; by default 50 mils."),
+        ArgDef::new("grid_text", ArgKind::Length, "The size of the grid of text in nanometres; by default 10 mils."),
+        ArgDef::new("grid_graphics", ArgKind::Length, "The size of the grid of graphics in nanometres; by default the current grid."),
         ArgDef::new("skip", ArgKind::Ids, "Items that the cursor moves: their anchors are skipped, and the grid is the largest grid of these items, as for KiCad's selection grid."),
     ],
     run: grid_snap,
@@ -81,7 +81,7 @@ pub(super) struct GridSizes {
 
 impl GridSizes {
     pub(super) fn of(args: &Args) -> GridSizes {
-        let size = |name: &str, default: i32| args.opt_number(name).map_or(default, |nanometres| (nanometres / 100.0).round() as i32);
+        let size = |name: &str, default: i32| args.opt_length(name).map_or(default, |nanometres| (f64::from(nanometres) / 100.0).round() as i32);
         let current = size("grid_current", grid());
         GridSizes { current, connectable: size("grid_connectable", grid_size(Grid::Connectable)), wires: size("grid_wires", grid_size(Grid::Wires)), text: size("grid_text", grid_size(Grid::Text)), graphics: size("grid_graphics", current) }
     }

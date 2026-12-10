@@ -553,7 +553,7 @@ impl Host<'_> {
         let mark = self.state.draft.mark();
         let old = self.engine.design().board.as_ref().map(|(_, board)| board.clone());
         let (clock, interrupt) = (self.state.clock.clone(), self.state.interrupt.clone());
-        let stop = || clock.must_interrupt() || interrupt.as_ref().is_some_and(|interrupt| interrupt.is_cancelled());
+        let stop = || interrupt.as_ref().is_some_and(|interrupt| interrupt.is_cancelled()) || clock.must_interrupt();
         let applied = self.engine.extend_draft_until(&mut self.state.draft, &calls, &stop).map_err(|error| {
             let cause = error.error.to_string();
             let given = apply.calls.get(error.index).map_or(&Value::Null, |call| &call.args);

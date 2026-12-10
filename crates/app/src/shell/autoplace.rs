@@ -33,6 +33,9 @@ pub struct Running {
 }
 
 impl Running {
+    fn moved(&self) -> std::sync::MutexGuard<'_, Vec<(Kiid, V2)>> {
+        self.moved.lock().expect("the list of moved footprints is not poisoned")
+    }
 }
 
 impl State {
@@ -150,7 +153,7 @@ pub(super) fn panel(s: &State) -> Option<El> {
         .on_press(|s: &mut State| s.run(Action::CancelAutoplace))
         .build(&k)
         .key("autoplace-cancel");
-    let placed = running.moved.lock().expect("the list of moved footprints is not poisoned").len() as u64;
+    let placed = running.moved().len() as u64;
     let count = (running.total > 0).then(|| (placed.min(running.total), running.total));
     let fraction = count.and_then(|(done, total)| (total > 0).then_some(done as f32 / total as f32)).or_else(|| running.progress.fraction().map(|at| at as f32));
     Some(
@@ -188,7 +191,7 @@ pub(super) fn overlay(s: &State) -> Vec<El> {
     let Some(running) = s.autoplace_run.as_ref() else { return Vec::new() };
     let Some(engine) = s.engine.as_ref() else { return Vec::new() };
     let board = engine.design().pcb();
-    let moved = running.moved.lock().expect("the list of moved footprints is not poisoned").clone();
+    let moved = running.moved().clone();
     let mut shape = Shape::new();
     for (id, position) in moved {
         let Some(footprint) = board.footprints.iter().find(|footprint| footprint.uuid == id) else { continue };

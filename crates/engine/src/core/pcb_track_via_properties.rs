@@ -50,44 +50,44 @@ pub(super) const SET_TRACK_VIA_PROPERTIES: CommandDef = CommandDef {
         ArgDef::new("shorting_nets", ArgKind::Text, "What to do when the net change shorts the tracks with another net: ask refuses and names the net, apply applies anyway.").values(&["ask", "apply"]),
         ArgDef::new("connected_pads", ArgKind::Text, "What to do with the pads that touch the changed tracks on their old net: ask refuses and names them, change gives them the net, leave leaves every net unchanged.").values(&["ask", "change", "leave"]),
         ArgDef::new("locked", ArgKind::Bool, KEEP),
-        ArgDef::new("start_x", ArgKind::Integer, "Track start X in nanometres."),
-        ArgDef::new("start_y", ArgKind::Integer, "Track start Y in nanometres."),
-        ArgDef::new("end_x", ArgKind::Integer, "Track end X in nanometres."),
-        ArgDef::new("end_y", ArgKind::Integer, "Track end Y in nanometres."),
-        ArgDef::new("width", ArgKind::Integer, "Track width in nanometres."),
+        ArgDef::new("start_x", ArgKind::Length, "Track start X in nanometres."),
+        ArgDef::new("start_y", ArgKind::Length, "Track start Y in nanometres."),
+        ArgDef::new("end_x", ArgKind::Length, "Track end X in nanometres."),
+        ArgDef::new("end_y", ArgKind::Length, "Track end Y in nanometres."),
+        ArgDef::new("width", ArgKind::Length, "Track width in nanometres."),
         ArgDef::new("layer", ArgKind::Text, "Track layer: a copper layer name of the board."),
         ArgDef::new("solder_mask", ArgKind::Bool, "Track has a solder mask opening."),
         ArgDef::new("solder_mask_margin", ArgKind::Json, "Track solder mask margin in nanometres, or null for the board value."),
-        ArgDef::new("x", ArgKind::Integer, "Via position X in nanometres."),
-        ArgDef::new("y", ArgKind::Integer, "Via position Y in nanometres."),
+        ArgDef::new("x", ArgKind::Length, "Via position X in nanometres."),
+        ArgDef::new("y", ArgKind::Length, "Via position Y in nanometres."),
         ArgDef::new("not_free", ArgKind::Bool, "Automatically update the via net."),
-        ArgDef::new("diameter", ArgKind::Integer, "Via diameter in nanometres, on edit_layer."),
+        ArgDef::new("diameter", ArgKind::Length, "Via diameter in nanometres, on edit_layer."),
         ArgDef::new("padstack_mode", ArgKind::Text, KEEP).values(&["normal", "front_inner_back", "custom"]),
         ArgDef::new("layer_diameters", ArgKind::Text, "Comma-separated layer=diameter pairs (layer name, nanometres), the diameters of the first via padstack; with padstack_mode."),
         ArgDef::new("edit_layer", ArgKind::Text, "The copper layer that diameter applies to; F.Cu when absent. In1.Cu stands for the inner layers of the front-inner-back mode."),
-        ArgDef::new("drill", ArgKind::Integer, "Via hole in nanometres."),
+        ArgDef::new("drill", ArgKind::Length, "Via hole in nanometres."),
         ArgDef::new("via_type", ArgKind::Text, KEEP).values(&["through", "micro", "blind", "buried"]),
         ArgDef::new("start_layer", ArgKind::Text, "Via start layer name."),
         ArgDef::new("end_layer", ArgKind::Text, "Via end layer name."),
         ArgDef::new("annular_rings", ArgKind::Text, KEEP).values(&RINGS),
         ArgDef::new("backdrill", ArgKind::Text, KEEP).values(&BACKDRILL),
-        ArgDef::new("top_backdrill_size", ArgKind::Integer, "Top backdrill size in nanometres."),
+        ArgDef::new("top_backdrill_size", ArgKind::Length, "Top backdrill size in nanometres."),
         ArgDef::new("top_backdrill_layer", ArgKind::Text, "Top backdrill must-cut layer name."),
-        ArgDef::new("bottom_backdrill_size", ArgKind::Integer, "Bottom backdrill size in nanometres."),
+        ArgDef::new("bottom_backdrill_size", ArgKind::Length, "Bottom backdrill size in nanometres."),
         ArgDef::new("bottom_backdrill_layer", ArgKind::Text, "Bottom backdrill must-cut layer name."),
         ArgDef::new("top_post_machining", ArgKind::Text, KEEP).values(&["none", "countersink", "counterbore"]),
-        ArgDef::new("top_post_machining_size", ArgKind::Integer, "Top post-machining size in nanometres."),
-        ArgDef::new("top_post_machining_depth", ArgKind::Integer, "Top counterbore depth in nanometres."),
+        ArgDef::new("top_post_machining_size", ArgKind::Length, "Top post-machining size in nanometres."),
+        ArgDef::new("top_post_machining_depth", ArgKind::Length, "Top counterbore depth in nanometres."),
         ArgDef::new("top_post_machining_angle", ArgKind::Number, "Top countersink angle in degrees."),
         ArgDef::new("bottom_post_machining", ArgKind::Text, KEEP).values(&["none", "countersink", "counterbore"]),
-        ArgDef::new("bottom_post_machining_size", ArgKind::Integer, "Bottom post-machining size in nanometres."),
-        ArgDef::new("bottom_post_machining_depth", ArgKind::Integer, "Bottom counterbore depth in nanometres."),
+        ArgDef::new("bottom_post_machining_size", ArgKind::Length, "Bottom post-machining size in nanometres."),
+        ArgDef::new("bottom_post_machining_depth", ArgKind::Length, "Bottom counterbore depth in nanometres."),
         ArgDef::new("bottom_post_machining_angle", ArgKind::Number, "Bottom countersink angle in degrees."),
         ArgDef::new("protection", ArgKind::Text, "The IPC-4761 via protection preset.").values(&via_protection::KEYS),
         ArgDef::new("teardrops", ArgKind::Bool, "Via teardrops are on."),
         ArgDef::new("teardrop_allow_two_tracks", ArgKind::Bool, "Teardrops may span two track segments."),
-        ArgDef::new("teardrop_max_length", ArgKind::Integer, "Teardrop maximum length in nanometres."),
-        ArgDef::new("teardrop_max_width", ArgKind::Integer, "Teardrop maximum width in nanometres."),
+        ArgDef::new("teardrop_max_length", ArgKind::Length, "Teardrop maximum length in nanometres."),
+        ArgDef::new("teardrop_max_width", ArgKind::Length, "Teardrop maximum width in nanometres."),
         ArgDef::new("teardrop_length_percent", ArgKind::Number, "Teardrop best length, in percent of the via size."),
         ArgDef::new("teardrop_width_percent", ArgKind::Number, "Teardrop best width, in percent of the via size."),
         ArgDef::new("teardrop_width_to_size_filter_percent", ArgKind::Number, "Teardrop maximum track width, in percent of the via size."),
@@ -136,14 +136,14 @@ fn set_via(commit: &mut Commit, id: Kiid, args: &Args, first: Option<&Padstack>)
         })?;
     }
     for (name, property) in &VIA_LENGTHS {
-        if let Some(value) = args.opt_int(name) {
+        if let Some(value) = args.opt_length(name) {
             set_item_property(commit, id, None, property, &json!(value))?;
         }
     }
     if let Some(not_free) = args.opt_bool("not_free") {
         set_item_property(commit, id, None, "Automatically Update Net", &json!(not_free))?;
     }
-    if let Some(diameter) = args.opt_int("diameter").map(|nm| nm as i32)
+    if let Some(diameter) = args.opt_length("diameter")
         && original_size.is_some_and(|size| size.x != diameter || size.y != diameter)
     {
         commit.modify(DocId::Board, id, |slot| {
@@ -157,7 +157,7 @@ fn set_via(commit: &mut Commit, id: Kiid, args: &Args, first: Option<&Padstack>)
         set("Backdrill Mode", json!(mode))?;
     }
     for (side, label) in [("top", "Top"), ("bottom", "Bottom")] {
-        if let Some(size) = args.opt_int(&format!("{side}_backdrill_size")) {
+        if let Some(size) = args.opt_length(&format!("{side}_backdrill_size")) {
             set(&format!("{label} Backdrill Size"), json!(size))?;
         }
         if let Some(layer) = args.opt_text(&format!("{side}_backdrill_layer")) {
@@ -168,10 +168,10 @@ fn set_via(commit: &mut Commit, id: Kiid, args: &Args, first: Option<&Padstack>)
         if let Some(mode) = named(args, &format!("{side}_post_machining"), &POST_MACHINING) {
             set(&format!("{label} Post-machining"), json!(mode))?;
         }
-        if let Some(size) = args.opt_int(&format!("{side}_post_machining_size")) {
+        if let Some(size) = args.opt_length(&format!("{side}_post_machining_size")) {
             set(&format!("{label} Post-machining Size"), json!(size))?;
         }
-        if let Some(depth) = args.opt_int(&format!("{side}_post_machining_depth")) {
+        if let Some(depth) = args.opt_length(&format!("{side}_post_machining_depth")) {
             set(&format!("{label} Post-machining Depth"), json!(depth))?;
         }
         if let Some(angle) = args.opt_number(&format!("{side}_post_machining_angle")) {
@@ -195,7 +195,7 @@ fn set_via(commit: &mut Commit, id: Kiid, args: &Args, first: Option<&Padstack>)
         })?;
     }
     let mut set = |property: &str, value: Value| set_item_property(commit, id, None, property, &value);
-    if let Some(drill) = args.opt_int("drill") {
+    if let Some(drill) = args.opt_length("drill") {
         set("Hole", json!(drill))?;
     }
     if let Some(on) = args.opt_bool("teardrops") {
@@ -205,7 +205,7 @@ fn set_via(commit: &mut Commit, id: Kiid, args: &Args, first: Option<&Padstack>)
         set("Allow Teardrops To Span Two Tracks", json!(on))?;
     }
     for (name, property) in [("teardrop_max_length", "Max Length"), ("teardrop_max_width", "Max Width")] {
-        if let Some(value) = args.opt_int(name) {
+        if let Some(value) = args.opt_length(name) {
             set(property, json!(value))?;
         }
     }
@@ -229,7 +229,7 @@ fn set_via(commit: &mut Commit, id: Kiid, args: &Args, first: Option<&Padstack>)
 
 fn set_track(commit: &mut Commit, id: Kiid, args: &Args) -> Result<(), CommandError> {
     for (name, property) in TRACK_LENGTHS {
-        if let Some(value) = args.opt_int(name) {
+        if let Some(value) = args.opt_length(name) {
             set_item_property(commit, id, None, property, &json!(value))?;
         }
     }

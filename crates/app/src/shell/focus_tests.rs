@@ -54,7 +54,7 @@ fn ctrl_f_puts_the_focus_in_the_find_field_and_typed_letters_never_reach_the_can
 
 
 fn region(path: &str) -> &'static str {
-    [("/view-switch", "views"), ("-tools-row", "tools"), ("/search", "search"), ("/layers", "layers"), ("canvas", "canvas"), ("/status", "status")]
+    [("/view-switch", "views"), ("-tools-row", "tools"), ("/search", "search"), ("/layers", "layers"), ("canvas", "canvas"), ("/rail", "status")]
         .into_iter()
         .find(|(part, _)| path.contains(part))
         .map_or("other", |(_, name)| name)

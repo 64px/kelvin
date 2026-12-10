@@ -198,7 +198,7 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                 continue;
             };
             let arguments = request["params"].get("arguments").cloned().unwrap_or_else(|| json!({}));
-            if tool.name == "do" && let Some(wanted) = arguments["job"].as_str() {
+            if tool.name == "do" && let Some(wanted) = arguments["job"].as_str() && !kelvin_ax::do_keys::kept_id(wanted) {
                 write_line(&mut output, &call_response(&id, jobs.answer(wanted)))?;
                 continue;
             }

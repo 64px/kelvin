@@ -84,7 +84,7 @@ fn overlap(a: [f32; 4], b: [f32; 4]) -> bool {
     a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
 }
 
-fn open_pic(width: f32, height: f32) -> rune::Runtime<State> {
+pub(super) fn open_pic(width: f32, height: f32) -> rune::Runtime<State> {
     let mut rt = runtime(width, height);
     rt.update(|s: &mut State, _| {
         s.install(open::open(Path::new(pic_path()), s.look(), None).unwrap());
@@ -128,7 +128,7 @@ fn the_canvas_is_the_free_rectangle_at_every_window_size() {
             for i in 0..4 {
                 assert!((canvas[i] - expected[i]).abs() <= 0.6, "{view:?} at {width}x{height}: canvas {canvas:?} is not the free rectangle {expected:?}");
             }
-            for key in ["sidebar", "inspector-dock", "bottom-dock", "titlebar", "status", "search", "view-switch", "checks"] {
+            for key in ["sidebar", "inspector-dock", "bottom-dock", "titlebar", "rail", "search", "view-switch", "checks"] {
                 if let Some(rect) = rect_opt(&rt, key) {
                     assert!(!overlap(rect, canvas), "{view:?} at {width}: {key} {rect:?} lies over the canvas {canvas:?}");
                 }
@@ -328,8 +328,8 @@ fn the_right_dock_runs_to_the_bottom_of_the_window() {
     let dock = rect_of(&rt, "inspector-dock");
     assert!((dock[3] - 668.0).abs() <= 0.6, "at 1280x720 with no toast the right dock is 668 high (720-52): {dock:?}");
     assert!((dock[1] - 52.0).abs() <= 0.6, "it starts below the bar: {dock:?}");
-    let status = rect_of(&rt, "status");
-    assert!(!overlap(status, dock) && !overlap(status, rect_of(&rt, "sidebar")), "the status line covers the foot of neither dock: {status:?}");
+    let status = rect_of(&rt, "rail");
+    assert!(!overlap(status, dock) && !overlap(status, rect_of(&rt, "sidebar")), "the rail covers the foot of neither dock: {status:?}");
 }
 
 #[test]
@@ -375,6 +375,94 @@ fn a_panel_never_exceeds_its_dock() {
         }
     }
     assert!(rect_opt(&narrow, "search-pane").is_some(), "the search pane shows at 960x640");
+}
+
+fn scene_of(name: &str) -> fn(&mut State) {
+    super::SCENES.iter().find(|(held, _)| *held == name).expect("the scene exists").1
+}
+
+#[test]
+fn the_checks_list_stays_while_an_item_is_selected() {
+    for (width, height) in [(1440.0, 900.0), (1280.0, 720.0), (960.0, 640.0)] {
+        let mut rt = open_pic(width, height);
+        let scene = scene_of("checks-drc-selected");
+        rt.update(move |s: &mut State, _| scene(s));
+        frames(&mut rt, 10);
+        let dock = rect_of(&rt, "bottom-dock");
+        let header = rect_of(&rt, "checks-header");
+        assert!(inside(header, dock), "{width}x{height}: the checks header {header:?} leaves the dock {dock:?}");
+        let list = rect_of(&rt, "checks-list");
+        assert!(list[3] >= 3.0 * space::ROW_H - 0.6, "{width}x{height}: the checks list {list:?} is shorter than 3 rows");
+        let visible = rt.elements().iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("violation")) && inside(e.rect, list)).count();
+        assert!(visible >= 3, "{width}x{height}: only {visible} marker rows show while a footprint is selected");
+        let mut picked = false;
+        rt.update(|s: &mut State, _| picked = s.doc.selection.is_some());
+        assert!(picked, "{width}x{height}: the footprint stays selected on the canvas");
+    }
+}
+
+#[test]
+fn the_list_moves_with_the_arrow_keys() {
+    let mut rt = open_pic(WIDTH, 900.0);
+    let scene = scene_of("checks-drc");
+    rt.update(move |s: &mut State, _| scene(s));
+    frames(&mut rt, 10);
+    let mut rows_before: Vec<super::checks::Row> = Vec::new();
+    let mut markers: Vec<u32> = Vec::new();
+    rt.update(|s: &mut State, _| {
+        rows_before = s.checks.rows.clone();
+        markers = s.checks.rows.iter().filter_map(|row| match row { super::checks::Row::Marker(id) => Some(*id), _ => None }).collect();
+    });
+    assert!(markers.len() >= 2, "the DRC list has at least two markers: {}", markers.len());
+    let mut first_footprint = None;
+    rt.update(|s: &mut State, _| {
+        first_footprint = s.engine.as_ref().and_then(|engine| engine.design().pcb().footprints.first().map(|fp| fp.uuid));
+        if let Some(id) = first_footprint {
+            s.set_selection(std::iter::once(id).collect());
+        }
+    });
+    frames(&mut rt, 6);
+    let mut rows_after: Vec<super::checks::Row> = Vec::new();
+    rt.update(|s: &mut State, _| rows_after = s.checks.rows.clone());
+    assert_eq!(rows_after, rows_before, "selecting a footprint on the canvas does not rebuild the checks list");
+    let press = |rt: &mut rune::Runtime<State>, key: rune::Key| {
+        rt.key(rune::KeyEvent { key, mods: rune::Mods::default() });
+        rt.frame(1.0 / 60.0);
+    };
+    let reached = (0..200).any(|_| {
+        press(&mut rt, rune::Key::Tab);
+        rt.elements().iter().any(|e| e.key.as_deref() == Some("checks-list") && e.focused)
+    });
+    assert!(reached, "Tab reaches the checks list");
+    let second = markers[1];
+    press(&mut rt, rune::Key::Down);
+    frames(&mut rt, 3);
+    let mut seen = (0u32, 0usize);
+    rt.update(|s: &mut State, _| seen = (s.ui.selected_violation.unwrap_or(0), s.selected.len()));
+    assert_eq!(seen.0, second, "Down selects the next marker");
+    assert!(seen.1 > 0, "Down selects the marker items on the canvas");
+    press(&mut rt, rune::Key::Enter);
+    frames(&mut rt, 3);
+    let focused_canvas = rt.elements().iter().any(|e| e.focused && e.key.as_deref().is_some_and(|k| k.starts_with("canvas")));
+    assert!(focused_canvas, "Enter returns the focus to the canvas");
+}
+
+#[test]
+fn the_checks_header_never_clips_a_control() {
+    for dock_w in [1168.0, 820.0, 700.0, 560.0] {
+        let width = dock_w + 244.0 + 272.0;
+        let mut rt = open_pic(width, 900.0);
+        let scene = scene_of("checks-drc");
+        rt.update(move |s: &mut State, _| scene(s));
+        frames(&mut rt, 10);
+        let header = rect_of(&rt, "checks-header");
+        for key in ["checks-checker", "checks-show-errors", "checks-show-warnings", "checks-ignored-chip", "checks-previous", "checks-next", "checks-run", "checks-more"] {
+            let rect = rect_of(&rt, key);
+            assert!(inside(rect, header), "dock {dock_w}: {key} {rect:?} leaves the checks header {header:?}");
+        }
+        let stamped = rt.elements().iter().any(|e| e.key.as_deref() == Some("checks-stamp"));
+        assert_eq!(stamped, dock_w >= 820.0, "a dock {dock_w} wide shows the time of the last run from 820");
+    }
 }
 
 #[test]

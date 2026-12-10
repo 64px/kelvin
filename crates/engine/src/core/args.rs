@@ -643,3 +643,7 @@ mod tests {
         assert_eq!(args.points_v2("pts"), vec![V2::ZERO, V2::new(1, 1)]);
     }
 }
+
+#[cfg(test)]
+#[path = "argument_validation_tests.rs"]
+mod argument_validation_tests;

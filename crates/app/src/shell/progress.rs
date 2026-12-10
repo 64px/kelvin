@@ -3,7 +3,7 @@ use std::time::Duration;
 use rune::{El, col, row, text};
 use rune_kit::Progress;
 
-use crate::theme::{Colors, kit, text as ty};
+use crate::theme::{Colors, kit, step, text as ty};
 
 pub(crate) fn progress_row(c: &Colors, what: &str, count: Option<(u64, u64)>, fraction: Option<f32>, elapsed: Option<Duration>, cancel: Option<El>) -> El {
     let mut label = what.to_owned();
@@ -17,11 +17,11 @@ pub(crate) fn progress_row(c: &Colors, what: &str, count: Option<(u64, u64)>, fr
     let bar = Progress::new(value.map(|at| at.clamp(0.0, 1.0))).build(&kit(c));
     col()
         .role("status")
-        .gap(6.0)
+        .gap(step::S1H)
         .child(
             row()
                 .items_center()
-                .gap(10.0)
+                .gap(step::S2)
                 .child(text(label).font(ty::FIGURE).color(c.ink).truncate().grow(1.0).min_w(0.0))
                 .children(cancel),
         )
