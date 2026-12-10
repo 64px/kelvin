@@ -150,7 +150,7 @@ pub fn help_look(t: &Theme) -> HelpLook {
         .padding(8.0, 5.0)
         .font(text::LABEL)
         .gap(6.0)
-        .delay(0.2)
+        .delay(motion::TIP_DELAY)
         .skip_delay(0.3)
         .fade(motion::TIP_ENTER, motion::FAST_EXIT.into(), motion::TIP_SCALE)
         .keycaps(c.ground.alpha(0.08), c.ground.alpha(0.62), text::MICRO, false)

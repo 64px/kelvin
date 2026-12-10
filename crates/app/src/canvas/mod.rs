@@ -8,7 +8,7 @@ mod wheel;
 use kelvin_engine::geom::V2;
 use kelvin_render::{Camera, Renderer, Scene, Stager};
 use rune::compose::DeviceKey;
-use rune::{Drag, El, MagnifyEvent, Phase, PointerButton, Spring, Tx, WheelEvent};
+use rune::{Curve, Drag, El, MagnifyEvent, Phase, PointerButton, Tx, WheelEvent};
 
 pub use auto_pan::auto_pan_vector;
 pub use compositor::{CanvasCompositor, slot_rect};
@@ -37,7 +37,7 @@ pub struct Timing {
 
 #[derive(Clone, Copy, Debug)]
 struct Flight {
-    spring: Spring,
+    curve: Curve,
     from: ([f64; 2], f64),
     to: ([f64; 2], f64),
     started: Option<f64>,
@@ -207,14 +207,14 @@ impl Canvas {
         self.flight.map_or((self.center, self.points_per_nm), |flight| flight.to)
     }
 
-    pub fn fly_to(&mut self, (center, points_per_nm): ([f64; 2], f64), spring: Spring) {
+    pub fn fly_to(&mut self, (center, points_per_nm): ([f64; 2], f64), curve: Curve) {
         self.fit = None;
         if !self.smooth {
             self.jump_to((center, points_per_nm));
             return;
         }
         self.velocity = [0.0; 2];
-        self.flight = Some(Flight { spring, from: (self.center, self.points_per_nm), to: (center, points_per_nm), started: None });
+        self.flight = Some(Flight { curve, from: (self.center, self.points_per_nm), to: (center, points_per_nm), started: None });
     }
 
     pub fn set_smooth(&mut self, on: bool) {
@@ -328,7 +328,15 @@ impl Canvas {
         let Some(flight) = self.flight.as_mut() else { return false };
         let started = *flight.started.get_or_insert(clock);
         let t = (clock - started) as f32;
-        let (p, v) = flight.spring.sample(0.0, 0.0, 1.0, t);
+        let (p, v) = match flight.curve {
+            Curve::Spring(spring) => spring.sample(0.0, 0.0, 1.0, t),
+            Curve::Tween { duration, easing } => {
+                let x = (t / duration).clamp(0.0, 1.0);
+                let (y, slope) = easing.eval_with_slope(x);
+                (y, if x >= 1.0 { 0.0 } else { slope / duration })
+            }
+            _ => (1.0, 0.0),
+        };
         let p = f64::from(p);
         let (from, to) = (flight.from, flight.to);
         self.center = [from.0[0] + (to.0[0] - from.0[0]) * p, from.0[1] + (to.0[1] - from.0[1]) * p];

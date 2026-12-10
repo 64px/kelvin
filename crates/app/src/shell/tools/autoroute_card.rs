@@ -131,7 +131,7 @@ pub fn reach(s: &mut State, index: usize) {
     let Some((at, narrow)) = s.tools.autoroute_card.as_ref().and_then(|card| card.failed.get(index)).map(|failure| (failure.at, failure.open_neck().map(|neck| neck.at))) else { return };
     let seen = editor(s).mirror(s, narrow.unwrap_or(at));
     let canvas = &mut s.canvases[super::super::BOARD];
-    canvas.fly_to(([f64::from(seen.x), f64::from(seen.y)], canvas.points_per_nm), motion::MODERATE);
+    canvas.fly_to(([f64::from(seen.x), f64::from(seen.y)], canvas.points_per_nm), motion::MODERATE.into());
     if s.tools.active.is_none() {
         hand_over(s, VecDeque::from([at]));
     }

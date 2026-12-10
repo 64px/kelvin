@@ -11,7 +11,6 @@ use super::open::Opening;
 use super::{State, View, checks, design_blocks, footprint_editor, gerbview, hierarchy, icons, inspector, layers_panel, net_inspector, net_navigator, search_pane, symbol_editor, viewer3d};
 use crate::theme::{motion, space, text as ty};
 
-const DRAWER_TIME: f64 = 0.24;
 const MIN_CANVAS_W: f32 = 480.0;
 const MIN_CANVAS_H: f32 = 240.0;
 const SIDEBAR_MIN: f32 = 200.0;
@@ -244,15 +243,14 @@ fn want_of(s: &State) -> (Option<f32>, Option<f32>) {
 }
 
 fn drawer_p(t: f32) -> f32 {
-    let (p, _) = motion::DRAWER.sample(0.0, 0.0, 1.0, t);
-    p.clamp(0.0, 1.0)
+    motion::panel_progress(t)
 }
 
 pub fn resolved(s: &State, window: [f32; 2], rail: f32) -> Resolved {
     let layout = &s.ui.docks[kind_of(s.ui.view)];
     let fin = resolve(layout, window, rail, want_of(s), content_of(s, s.ui.view), !s.ui.panels);
     let Some(slide) = s.ui.slide else { return fin };
-    let t = ((s.ui.now - slide.started) / DRAWER_TIME).clamp(0.0, 1.0) as f32;
+    let t = ((s.ui.now - slide.started) / f64::from(motion::PANEL_SECS)).clamp(0.0, 1.0) as f32;
     let p = drawer_p(t);
     Resolved {
         sidebar: slide.from.sidebar + (slide.to.sidebar - slide.from.sidebar) * p,
@@ -314,7 +312,7 @@ fn refit(s: &mut State, to: Resolved, animate: bool) {
     let zoom = fit_scale(lo, hi, [(f64::from(free_w) - insets[0] - insets[2]).max(1.0), (f64::from(free_h) - insets[1] - insets[3]).max(1.0)], FIT_MARGIN);
     let centre = s.canvases[index].centring(lo, hi, insets, zoom);
     if animate {
-        s.canvases[index].fly_to((centre, zoom), motion::DRAWER);
+        s.canvases[index].fly_to((centre, zoom), motion::PANEL);
     } else {
         s.canvases[index].jump_to((centre, zoom));
     }
@@ -409,8 +407,15 @@ fn sync_mirrors(s: &mut State) {
 
 pub fn poll(s: &mut State, now: f64) -> bool {
     let mut active = false;
+    if let Some((_, started)) = s.ui.ring {
+        if (now - started) / f64::from(motion::RING_SECS) >= 1.0 {
+            s.ui.ring = None;
+        } else {
+            active = true;
+        }
+    }
     if let Some(slide) = s.ui.slide {
-        if (now - slide.started) / DRAWER_TIME >= 1.0 {
+        if (now - slide.started) / f64::from(motion::PANEL_SECS) >= 1.0 {
             s.ui.slide = None;
         } else {
             active = true;
@@ -634,16 +639,14 @@ pub fn splitters(s: &State, frame: &Frame) -> Vec<El> {
 
 fn header_row(s: &State, title: &str, action: Action) -> El {
     let c = &s.theme.c;
-    row()
+    super::chrome::pressable(row()
         .key(format!("sidebar-head-{title}"))
         .h(space::ROW_H)
         .px(space::ROW_PAD)
         .gap(8.0)
         .items_center()
-        .radius(crate::theme::radius::ROW)
+        .radius(crate::theme::radius::ROW), c)
         .cursor(Cursor::Pointer)
-        .hover(c.hover)
-        .press(c.pressed)
         .role("button")
         .label(title.to_owned())
         .on_press(move |s: &mut State| s.run(action))
@@ -801,15 +804,13 @@ pub fn bottom(s: &State, frame: &Frame) -> Option<El> {
     let mut header = row().key("bottom-dock-header").h(space::HEADER_H).pl(16.0).pr(8.0).gap(crate::theme::step::S4 + crate::theme::step::HALF).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule);
     for tab in tabs.iter().copied() {
         let selected = tab == active;
-        let mut item = row()
+        let mut item = super::chrome::pressable(row()
             .key(format!("bottom-tab-{}", tab.id()))
             .h(space::ROW_H)
             .gap(4.0)
             .items_center()
-            .radius(crate::theme::radius::ROW)
+            .radius(crate::theme::radius::ROW), c)
             .cursor(Cursor::Pointer)
-            .hover(c.hover)
-            .press(c.pressed)
             .role("button")
             .label(tab.label().to_owned())
             .on_press_tx(move |s: &mut State, tx| {

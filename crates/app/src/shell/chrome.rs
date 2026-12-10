@@ -240,18 +240,33 @@ fn glyph_button(c: &Colors, key: String, glyph: &'static Icon, size: f32, glyph_
     button_face(c, key, size, active).child(icon(glyph, glyph_size).color(if active { c.ink } else { c.ink_muted }))
 }
 
+pub fn pressable(e: El, c: &Colors) -> El {
+    e.hover(c.hover).press(c.pressed).press_scale(motion::PRESS_SCALE).motion(motion::FAST)
+}
+
+const RING_SIZE: f32 = 34.0;
+
+pub fn ring(c: &Colors, at: [f32; 2], t: f32) -> El {
+    let (scale, opacity) = motion::ring_pose(t);
+    el().key("violation-ring")
+        .pin(Some(at[0] - RING_SIZE / 2.0), Some(at[1] - RING_SIZE / 2.0), None, None)
+        .size(RING_SIZE, RING_SIZE)
+        .radius(radius::FULL)
+        .fill(c.warning.alpha(0.12))
+        .border(crate::theme::stroke::RING, c.warning)
+        .scale(scale)
+        .opacity(opacity)
+        .a11y_hidden()
+}
+
 fn button_face(c: &Colors, key: String, size: f32, active: bool) -> El {
     let r = if (space::ICON_BUTTON..space::CONTROL).contains(&size) { radius::BUTTON } else { radius::ROW };
-    let face = el().key(key)
+    let face = pressable(el().key(key)
         .size(size, size)
         .center()
         .radius(r)
-        .fill(Color::TRANSPARENT)
-        .hover(c.hover)
-        .press(c.pressed)
-        .press_scale(motion::PRESS_SCALE)
-        .cursor(Cursor::Pointer)
-        .motion(motion::FAST);
+        .fill(Color::TRANSPARENT), c)
+        .cursor(Cursor::Pointer);
     row_state(face, c, if active { RowState::Selected } else { RowState::Rest })
 }
 
