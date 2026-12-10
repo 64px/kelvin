@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-const COLUMNS: [&str; 10] = ["row_id", "metric", "op", "today", "stage_a", "stage_b", "designer", "last_green", "machine", "stage_c"];
+pub(super) const COLUMNS: [&str; 10] = ["row_id", "metric", "op", "today", "stage_a", "stage_b", "designer", "last_green", "machine", "stage_c"];
+pub(super) const SPEED: [&str; 5] = ["seconds", "lay_ms_per_conn", "first_copper_s", "cancel_latency_ms", "repair_s"];
 const METRICS: [(&str, &str); 19] = [
     ("completion", "/completion"),
     ("seconds", "/time/seconds"),
@@ -32,7 +33,7 @@ pub(super) enum Stage {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Op {
+pub(super) enum Op {
     AtLeast,
     AtMost,
     Exactly,
@@ -55,6 +56,7 @@ pub(super) enum State {
     Red,
     NotMeasured,
     NotCalibrated,
+    Indicative,
 }
 
 pub(super) struct Verdict {
@@ -76,11 +78,19 @@ impl Report {
     }
 }
 
-fn filled(cell: &str) -> Option<&str> {
+pub(super) fn filled(cell: &str) -> Option<&str> {
     Some(cell.trim()).filter(|cell| !cell.is_empty() && *cell != "-")
 }
 
 impl Line {
+    pub(super) fn cell(&self, column: usize) -> &str {
+        &self.cells[column]
+    }
+
+    pub(super) fn op(&self) -> Op {
+        self.op
+    }
+
     fn row_name(&self) -> &str {
         self.cells[0].strip_suffix(&format!(".{}", self.cells[1])).unwrap_or(&self.cells[0])
     }
@@ -150,7 +160,7 @@ impl Ledger {
         out
     }
 
-    fn lines(&self) -> impl Iterator<Item = &Line> {
+    pub(super) fn lines(&self) -> impl Iterator<Item = &Line> {
         self.text.iter().filter_map(|line| line.as_ref().ok())
     }
 
@@ -164,10 +174,13 @@ impl Ledger {
                 let measured = median(runs, row, &line.cells[1]);
                 let designer = designer_value(runs, row, &line.cells[1]).or_else(|| filled(&line.cells[6]).and_then(|cell| cell.parse().ok()));
                 let uncalibrated = is_quality(&line.cells[1]) && matches!((designer, target.parse::<f64>()), (Some(value), Ok(bound)) if !line.holds(value, bound));
+                let quiet = runs.iter().filter(|run| run["identity"]["row"].as_str() == Some(row)).all(|run| run["identity"]["quiet"].as_bool() == Some(true));
                 let state = if overclaimed.contains_key(row) {
                     State::Red
                 } else if uncalibrated {
                     State::NotCalibrated
+                } else if measured.is_some() && SPEED.contains(&line.cells[1].as_str()) && !quiet {
+                    State::Indicative
                 } else {
                     match (measured, target.parse::<f64>()) {
                         (Some(value), Ok(bound)) if line.holds(value, bound) => State::Green,
@@ -244,7 +257,7 @@ sonde.seconds\tseconds\t<=\t2.76\t2.76\t2.0\t-\t1.5\tmacos-aarch64\t-\n\
 sonde.completion\tcompletion\t>=\t0.958\t0.958\t1.0\t-\t-\t-\t-\n";
 
     fn run(seconds: f64, completion: f64, overclaim: u64) -> Value {
-        json!({ "identity": { "row": "sonde", "machine": { "os": "windows", "arch": "x86_64" } }, "time": { "seconds": seconds }, "completion": completion, "overclaim": overclaim })
+        json!({ "identity": { "row": "sonde", "quiet": true, "machine": { "os": "windows", "arch": "x86_64" } }, "time": { "seconds": seconds }, "completion": completion, "overclaim": overclaim })
     }
 
     #[test]
@@ -360,6 +373,18 @@ sonde.completion\tcompletion\t>=\t0.958\t0.958\t1.0\t-\t-\t-\t-\n";
             assert_eq!(cell(line, 5), stage_b, "{row_id} stage_b");
             assert_eq!(cell(line, 9), stage_c, "{row_id} stage_c");
         }
+    }
+
+    #[test]
+    fn a_speed_row_from_a_loaded_machine_is_indicative_never_red() {
+        let ledger = Ledger::parse(TSV).unwrap();
+        let mut loaded = run(3.0, 1.0, 0);
+        loaded["identity"]["quiet"] = json!(false);
+        let report = ledger.check(&[loaded], Stage::A);
+        assert_eq!(report.verdicts[0].state, State::Indicative);
+        assert!(!report.fails(false) && !report.fails(true));
+        let report = ledger.check(&[run(3.0, 1.0, 0)], Stage::A);
+        assert_eq!(report.verdicts[0].state, State::Red);
     }
 
     #[test]
