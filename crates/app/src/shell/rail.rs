@@ -118,7 +118,7 @@ pub fn view(s: &State, frame: &Frame) -> El {
         widths.push((Slot::Grid, measured("status-grid", est(grid_label) + step::S1H + est(&grid_value))));
     }
     if drawn {
-        widths.push((Slot::Zoom, measured("rail-zoom", est("00000%"))));
+        widths.push((Slot::Zoom, est("00000%")));
         widths.push((Slot::ZoomLabel, est(zoom_label) + step::S1H));
     }
     if show_cursor {
