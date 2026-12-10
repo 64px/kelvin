@@ -47,13 +47,16 @@ pub use scaffold::{Scaffolded, scaffold};
 pub use testing::{Delta, RuleCount, Scratch, Test, copy_design, test};
 pub use registry::{Broken, Changes, Plugin, Registry, Scope, Stamp, config_dir, project_plugins, scope_of, user_plugins};
 pub use run::{Mode, Outcome, Progress, Report, Script, Session, Timing, run};
-pub use trust::trust;
+pub use trust::{State as Trust, needs_trust, state as trust_state, trust, untrust};
 
 #[cfg(test)]
 mod error_tests;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod trust_run_tests;
 
 #[cfg(test)]
 mod policy_tests;

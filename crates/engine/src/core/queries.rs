@@ -322,7 +322,7 @@ pub static QUERIES: &[QueryDef] = &[
     QueryDef {
         name: "nets",
         effects: &[],
-        scope: ReadScope::Any,
+        scope: ReadScope::Board,
         title: "List nets",
         description: "Lists the board's nets with net code, name, effective net class, and pad count.",
         args: &[],
@@ -342,7 +342,7 @@ pub static QUERIES: &[QueryDef] = &[
     QueryDef {
         name: "layers",
         effects: &[],
-        scope: ReadScope::Any,
+        scope: ReadScope::Board,
         title: "List layers",
         description: "Lists the board's enabled layers with id, name, user name, and whether each is copper and \
                       visible, and the active layer, the opacities, the high-contrast mode, and the visible objects \

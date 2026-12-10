@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 
+use serde::Serialize;
+
 use crate::kiid::Kiid;
 use crate::libeval::drc_rule::{ConstraintOption, DrcConstraintType, Severity};
 use crate::libeval::units::EdaUnits;
@@ -20,9 +22,10 @@ use crate::pcb::layer::Lset;
 use crate::pcb::text_vars;
 use crate::pcb::track::BoardTrack;
 use crate::pcb::zone::{TeardropType, Zone};
-use crate::pcb::zone_fill::fill_board_zones_subset;
+use crate::pcb::zone_fill::fill_board_zones_subset_with_progress;
 use crate::project::project_file::ProjectFile;
 
+use super::job::Job;
 use super::pcb_route::RouterInputs;
 use super::pcb_route_auto::{Entry, Plan};
 use super::pcb_route_limits::{apply_to_board, written};
@@ -49,6 +52,7 @@ pub(super) enum Remedy {
     Elsewhere,
     NoVias,
     Refuse,
+    Discarded,
 }
 
 pub(super) struct Breach {
@@ -64,12 +68,15 @@ impl Breach {
     }
 }
 
-pub(super) fn violations(file: &Path, project: Option<&ProjectFile>, mut board: Board, codes: &[DrcCode], filled: &[u32]) -> Vec<Violation> {
+pub(super) fn violations(file: &Path, project: Option<&ProjectFile>, mut board: Board, codes: Option<&[DrcCode]>, filled: &[u32], job: &Job) -> Vec<Violation> {
     text_vars::set_project(&mut board, file);
     board.synchronize_properties();
     let mut drc = DrcBoard::new(file, board, project.cloned());
+    if codes.is_none() {
+        drc.finish_connectivity();
+    }
     for code in DrcCode::ALL {
-        if !codes.contains(&code) {
+        if codes.is_some_and(|codes| !codes.contains(&code)) {
             drc.design.set_severity(code, Severity::Ignore);
         }
     }
@@ -80,7 +87,16 @@ pub(super) fn violations(file: &Path, project: Option<&ProjectFile>, mut board: 
     checker.report_every_error();
     checker.skip_ignored_providers();
     let options = RunOptions { units: EdaUnits::Mm, report_all_track_errors: true, test_footprints: false };
-    run_tests(&checker, &expr, &drc.state, options, None).into_iter().filter(|violation| codes.contains(&violation.code)).collect()
+    let reporter = job.reporter();
+    let mut found = run_tests(&checker, &expr, &drc.state, options, Some(&reporter));
+    if job.discarded() {
+        return Vec::new();
+    }
+    let board_marker = drc.state.board_uuid;
+    for violation in &mut found {
+        violation.items.retain(|&item| item != board_marker);
+    }
+    found.into_iter().filter(|violation| codes.is_none_or(|codes| codes.contains(&violation.code))).collect()
 }
 
 pub(super) fn new_items(log: &[Entry]) -> HashSet<Kiid> {
@@ -112,8 +128,8 @@ fn first_prefix(len: usize, mut broken: impl FnMut(usize) -> bool) -> usize {
     first
 }
 
-fn missing_connections(file: &Path, mut board: Board, zones: &[u32]) -> (BTreeMap<i32, usize>, Board) {
-    fill_board_zones_subset(&mut board, file, zones);
+fn missing_connections(file: &Path, mut board: Board, zones: &[u32], job: &Job) -> (BTreeMap<i32, usize>, Board) {
+    fill_board_zones_subset_with_progress(&mut board, file, zones, &job.reporter());
     let mut missing = BTreeMap::new();
     for edge in ConnectivityData::build(&mut board).unconnected_edges() {
         *missing.entry(edge.net).or_insert(0) += 1;
@@ -257,14 +273,19 @@ impl<'a> After<'a> {
 pub(super) struct BaseFills {
     fills: BTreeMap<(Vec<u32>, String), BTreeMap<i32, usize>>,
     violations: Option<Vec<Violation>>,
+    refilled: bool,
 }
 
 impl BaseFills {
-    fn missing(&mut self, file: &Path, base_board: &Board, zones: &[u32], own: Vec<BoardTrack>) -> &BTreeMap<i32, usize> {
+    pub(super) fn refilled(&self) -> bool {
+        self.refilled
+    }
+
+    fn missing(&mut self, file: &Path, base_board: &Board, zones: &[u32], own: Vec<BoardTrack>, job: &Job) -> &BTreeMap<i32, usize> {
         self.fills.entry((zones.to_vec(), format!("{own:?}"))).or_insert_with(|| {
             let mut board = base_board.clone();
             board.tracks.extend(own);
-            missing_connections(file, board, zones).0
+            missing_connections(file, board, zones, job).0
         })
     }
 }
@@ -279,7 +300,7 @@ struct Pours {
     zones: Vec<u32>,
 }
 
-fn pours_of(file: &Path, base_board: &Board, log: &[Entry], fills: &mut BaseFills) -> Option<Pours> {
+fn pours_of(file: &Path, base_board: &Board, log: &[Entry], fills: &mut BaseFills, job: &Job) -> Option<Pours> {
     let new = new_items(log);
     let after = board_with(base_board, log);
     let laid: Vec<(&BoardTrack, _)> = after.tracks.iter().filter(|track| new.contains(&track.uuid())).map(|track| (track, track_bbox(&after, track))).collect();
@@ -315,7 +336,8 @@ fn pours_of(file: &Path, base_board: &Board, log: &[Entry], fills: &mut BaseFill
         zones.extend(above);
     }
     zones.sort_unstable();
-    let (is, filled) = missing_connections(file, after.clone(), &zones);
+    fills.refilled = true;
+    let (is, filled) = missing_connections(file, after.clone(), &zones, job);
     let nets: BTreeSet<i32> = touched.iter().map(|&(zone, _)| base_board.zones[zone as usize].net).filter(|&net| net > 0).collect();
     let of = |counts: &BTreeMap<i32, usize>, net: i32| counts.get(&net).copied().unwrap_or(0);
     let cut = nets
@@ -323,14 +345,22 @@ fn pours_of(file: &Path, base_board: &Board, log: &[Entry], fills: &mut BaseFill
         .filter(|&net| of(&is, net) > 0)
         .filter(|&net| {
             let own: Vec<BoardTrack> = laid.iter().filter(|(track, _)| track.net() == net).map(|(track, _)| (*track).clone()).collect();
-            of(&is, net) > of(fills.missing(file, base_board, &zones, own), net)
+            of(&is, net) > of(fills.missing(file, base_board, &zones, own, job), net)
         })
         .map(|net| (net, touched.iter().filter(|&&(zone, _)| base_board.zones[zone as usize].net == net).flat_map(|(_, items)| items.iter().copied()).collect()))
         .collect();
     Some(Pours { cut, filled, zones })
 }
 
-pub(super) fn breaches(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[Entry], fills: &mut BaseFills) -> Vec<(usize, Breach)> {
+pub(super) fn breaches(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[Entry], fills: &mut BaseFills, job: &Job) -> Vec<(usize, Breach)> {
+    let found = breaches_of(plan, base_board, inputs, log, fills, job);
+    if job.discarded() {
+        return vec![(0, Breach { reason: String::new(), items: Vec::new(), remedy: Remedy::Discarded })];
+    }
+    found
+}
+
+fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[Entry], fills: &mut BaseFills, job: &Job) -> Vec<(usize, Breach)> {
     let new = new_items(log);
     if new.is_empty() {
         return Vec::new();
@@ -351,14 +381,14 @@ pub(super) fn breaches(plan: &Plan, base_board: &Board, inputs: &RouterInputs, l
             .collect()
     };
     let codes: Vec<DrcCode> = PLACEMENT.iter().chain(&PAIRED).chain(&SIZES).chain(&MEASURED).copied().collect();
-    let found = violations(file, project, board_with(base_board, log), &codes, &[]);
+    let found = violations(file, project, board_with(base_board, log), Some(&codes), &[], job);
     let placed: Vec<Violation> = found.iter().filter(|violation| (PLACEMENT.contains(&violation.code) || PAIRED.contains(&violation.code) || SIZES.contains(&violation.code)) && of_new(violation)).cloned().collect();
     if !placed.is_empty() {
         return attributed(placed);
     }
     if found.iter().any(|violation| MEASURED.contains(&violation.code) || PAIRED.contains(&violation.code)) {
         let between: Vec<DrcCode> = MEASURED.iter().chain(&PAIRED).copied().collect();
-        let before = fills.violations.get_or_insert_with(|| violations(file, project, base_board.clone(), &between, &[]));
+        let before = fills.violations.get_or_insert_with(|| violations(file, project, base_board.clone(), Some(&between), &[], job));
         let after = After::of(plan, base_board, log);
         let mut refused = after.outside_lengths(before, &found);
         refused.extend(after.added(file, project, before, &found));
@@ -366,19 +396,64 @@ pub(super) fn breaches(plan: &Plan, base_board: &Board, inputs: &RouterInputs, l
             return refused;
         }
     }
-    let Some(poured) = pours_of(file, base_board, log, fills) else { return Vec::new() };
+    let Some(poured) = pours_of(file, base_board, log, fills, job) else { return Vec::new() };
     if poured.cut.is_empty() {
-        return attributed(violations(file, project, poured.filled, &[DrcCode::SoldermaskBridge], &poured.zones).into_iter().filter(of_new).collect());
+        return attributed(violations(file, project, poured.filled, Some(&[DrcCode::SoldermaskBridge]), &poured.zones, job).into_iter().filter(of_new).collect());
     }
     let mut cut_at: BTreeMap<usize, Vec<i32>> = BTreeMap::new();
     poured
         .cut
         .into_iter()
         .filter_map(|(net, items)| {
-            let first = first_prefix(log.len(), |len| cut_at.entry(len).or_insert_with(|| pours_of(file, base_board, &log[..len], fills).map_or_else(Vec::new, |poured| poured.cut.iter().map(|&(other, _)| other).collect())).contains(&net));
+            let first = first_prefix(log.len(), |len| job.discarded() || cut_at.entry(len).or_insert_with(|| pours_of(file, base_board, &log[..len], fills, job).map_or_else(Vec::new, |poured| poured.cut.iter().map(|&(other, _)| other).collect())).contains(&net));
             let at = log[..first].iter().rposition(|entry| names(entry, &items))?;
             let reason = format!("the route would cut a zone of {} off from its net", base_board.nets[net as usize]);
             Some((at, Breach { reason, items, remedy: Remedy::Elsewhere }))
         })
         .collect()
+}
+
+pub(super) fn guaranteed_codes() -> BTreeSet<DrcCode> {
+    PLACEMENT.iter().chain(&PAIRED).chain(&SIZES).chain(&MEASURED).copied().collect()
+}
+
+#[derive(Serialize)]
+pub(super) struct Warning {
+    code: &'static str,
+    count: usize,
+    at: [i32; 2],
+    items: Vec<String>,
+}
+
+pub(super) fn warnings(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[Entry], fills: &mut BaseFills, job: &Job) -> Vec<Warning> {
+    if new_items(log).is_empty() {
+        return Vec::new();
+    }
+    let (file, project) = (plan.file.as_path(), inputs.project_file());
+    let (after, zones) = pours_of(file, base_board, log, fills, job).map_or_else(|| (board_with(base_board, log), Vec::new()), |poured| (poured.filled, poured.zones));
+    let before = missing_connections(file, base_board.clone(), &zones, job).1;
+    let mut excess: BTreeMap<Identity, usize> = BTreeMap::new();
+    for violation in violations(file, project, before, None, &zones, job) {
+        *excess.entry(identity(&violation)).or_insert(0) += 1;
+    }
+    let guaranteed = guaranteed_codes();
+    let mut found: BTreeMap<DrcCode, Warning> = BTreeMap::new();
+    for violation in violations(file, project, after, None, &zones, job) {
+        if violation.code == DrcCode::UnconnectedItems || guaranteed.contains(&violation.code) {
+            continue;
+        }
+        if let Some(left) = excess.get_mut(&identity(&violation)).filter(|left| **left > 0) {
+            *left -= 1;
+            continue;
+        }
+        let warning = found.entry(violation.code).or_insert_with(|| Warning { code: violation.code.settings_key(), count: 0, at: [violation.position.x, violation.position.y], items: Vec::new() });
+        warning.count += 1;
+        for id in violation.items {
+            let id = id.to_string();
+            if !warning.items.contains(&id) {
+                warning.items.push(id);
+            }
+        }
+    }
+    found.into_values().collect()
 }

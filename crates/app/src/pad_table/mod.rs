@@ -247,9 +247,9 @@ impl State {
         }
     }
 
-    fn pad_table_parse(&mut self, column: usize, value: &str) -> Option<String> {
+    fn pad_table_parse(&mut self, column: usize, value: &str, current: &str) -> Result<Option<String>, ()> {
         let t = table(self);
-        match COLUMNS[column].kind {
+        let raw = match COLUMNS[column].kind {
             Kind::Length if value.is_empty() => Some(String::new()),
             Kind::Length => match length_nm(value, t.display) {
                 Some(nm) => Some(nm.to_string()),
@@ -274,6 +274,11 @@ impl State {
                 }
             },
             Kind::Text => Some(value.to_owned()),
+        };
+        match raw {
+            Some(raw) if raw != current => Ok(Some(raw)),
+            Some(_) => Ok(None),
+            None => Err(()),
         }
     }
 
@@ -281,8 +286,15 @@ impl State {
         let t = table(self);
         let Some((row, column)) = t.cell.take() else { return };
         let value = t.edit.text.trim().to_owned();
-        if let Some(raw) = self.pad_table_parse(column, &value).filter(|raw| *raw != table(self).rows[row].cells[column]) {
-            self.pad_table_set(row, column, &raw);
+        let current = t.rows[row].cells[column].clone();
+        match self.pad_table_parse(column, &value, &current) {
+            Ok(Some(raw)) => self.pad_table_set(row, column, &raw),
+            Ok(None) => {}
+            Err(()) => {
+                table(self).cell = Some((row, column));
+                tx.focus_when_shown(view::EDIT, true);
+                return;
+            }
         }
         self.pad_table_step(rows, columns, tx);
     }
@@ -322,7 +334,8 @@ impl State {
                     continue;
                 }
                 let value = cell.trim().to_owned();
-                if let Some(raw) = self.pad_table_parse(column, &value).filter(|raw| *raw != table(self).rows[row].cells[column]) {
+                let current = table(self).rows[row].cells[column].clone();
+                if let Ok(Some(raw)) = self.pad_table_parse(column, &value, &current) {
                     self.pad_table_set(row, column, &raw);
                 }
             }

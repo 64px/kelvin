@@ -56,7 +56,7 @@ mod search_pane;
 mod net_navigator;
 mod sch_highlight;
 mod edit_tail;
-mod engine_away;
+pub(crate) mod engine_away;
 pub(crate) mod words;
 pub(crate) mod workspace;
 pub use engine_away::{holds, holds_input};
@@ -566,6 +566,7 @@ pub struct State {
     Tab pub(crate) defer_refresh: bool,
     Tab net_colors: Option<Box<board_display::NetColors>>,
     Tab saving: Option<saving::Saving>,
+    Tab pending_unsaved: Vec<(Option<kelvin_engine::core::DocId>, Option<kelvin_engine::core::TextKind>)>,
     Tab after_backup: Option<saving::Deferred>,
     Tab library_load: Option<library_load::LibraryLoad>,
     Tab parts_job: Option<chooser_online::PartsJob>,
@@ -871,6 +872,7 @@ impl State {
             defer_refresh: false,
             net_colors: None,
             saving: None,
+            pending_unsaved: Vec::new(),
             after_backup: None,
             library_load: None,
             parts_job: None,

@@ -19,7 +19,7 @@ fn url(path: &Path) -> String {
 }
 
 fn package_zip(identifier: &str, version: &str, files: &[(&str, &str)]) -> Vec<u8> {
-    let mut zip = ZipWriter::new();
+    let mut zip = ZipWriter::new(Vec::new());
     let time = LocalTime { year: 2026, month: 11, day: 17, hour: 12, minute: 0, second: 0 };
     let metadata = serde_json::json!({
         "$schema": "https://go.kicad.org/pcm/schemas/v1",
@@ -33,11 +33,11 @@ fn package_zip(identifier: &str, version: &str, files: &[(&str, &str)]) -> Vec<u
         "resources": {},
         "versions": [{ "version": version, "status": "stable", "kicad_version": "8.0" }],
     });
-    zip.add("metadata.json", time, metadata.to_string().as_bytes());
+    zip.add("metadata.json", time, metadata.to_string().as_bytes()).unwrap();
     for (name, text) in files {
-        zip.add(name, time, text.as_bytes());
+        zip.add(name, time, text.as_bytes()).unwrap();
     }
-    zip.finish()
+    zip.finish().unwrap()
 }
 
 fn version(v: &str, status: &str, kicad: &str, archive: Option<(&Path, &[u8])>) -> serde_json::Value {
@@ -218,15 +218,15 @@ fn package_icons_come_from_the_resources_zip_of_the_repository_and_from_the_inst
     let mut pcm = ContentManager::new(root.join("3rdparty"), root.join("settings"), root.join("cache")).0;
     pcm.set_repository_list(&[("Example".into(), "file:///none".into())]);
     let id = pcm.repositories[0].0.clone();
-    let mut zip = ZipWriter::new();
+    let mut zip = ZipWriter::new(Vec::new());
     let time = LocalTime { year: 2026, month: 11, day: 21, hour: 12, minute: 0, second: 0 };
-    zip.add("com.example.fancy/icon.png", time, b"png-one");
-    zip.add("com.example.fancy/readme.txt", time, b"text");
-    zip.add("com.example.fancy/deeper/icon.png", time, b"png-deep");
-    zip.add("icon.png", time, b"png-root");
+    zip.add("com.example.fancy/icon.png", time, b"png-one").unwrap();
+    zip.add("com.example.fancy/readme.txt", time, b"text").unwrap();
+    zip.add("com.example.fancy/deeper/icon.png", time, b"png-deep").unwrap();
+    zip.add("icon.png", time, b"png-root").unwrap();
     let folder = pcm.cache_dir.join("pcm").join(&id);
     std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("resources.zip"), zip.finish()).unwrap();
+    std::fs::write(folder.join("resources.zip"), zip.finish().unwrap()).unwrap();
     let icons = pcm.repository_package_icons(&id);
     assert_eq!(icons.keys().collect::<Vec<_>>(), ["com.example.fancy"]);
     assert_eq!(icons["com.example.fancy"], b"png-one");
@@ -367,10 +367,10 @@ fn an_archive_whose_metadata_breaks_the_schema_is_refused_with_the_message_of_ki
     let root = crate::test_ref::scratch("bad-metadata");
     let mut pcm = ContentManager::new(root.join("3rdparty"), root.join("settings"), root.join("cache")).0;
     let time = LocalTime { year: 2026, month: 11, day: 21, hour: 12, minute: 0, second: 0 };
-    let mut zip = ZipWriter::new();
+    let mut zip = ZipWriter::new(Vec::new());
     let metadata = serde_json::json!({ "name": "Odd", "identifier": "org.example.odd", "type": "hologram" });
-    zip.add("metadata.json", time, metadata.to_string().as_bytes());
-    let error = pcm.install_from_file(&zip.finish()).unwrap_err().to_string();
+    zip.add("metadata.json", time, metadata.to_string().as_bytes()).unwrap();
+    let error = pcm.install_from_file(&zip.finish().unwrap()).unwrap_err().to_string();
     assert!(error.starts_with("Unable to parse package metadata:\n\nAt "), "{error}");
     let _ = std::fs::remove_dir_all(&root);
 }

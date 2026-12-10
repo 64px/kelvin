@@ -60,7 +60,7 @@ fn arg(def: &ArgDef, about: &str, schematic: bool) -> DocArg {
         ArgKind::Ids => "id[]",
         ArgKind::Text => "text",
         ArgKind::Texts => "text[]",
-        ArgKind::Integer => "int",
+        ArgKind::Integer | ArgKind::Length => "int",
         ArgKind::Box => "[x1,y1,x2,y2]",
         ArgKind::Json => "json",
         ArgKind::Bool => "bool",
