@@ -67,5 +67,7 @@ pub mod vertex_set;
 
 pub use vector2d::{V2, V2D, V2L};
 
+pub const COORD_LIMIT: i32 = i32::MAX / 2;
+
 #[cfg(test)]
 mod tests;

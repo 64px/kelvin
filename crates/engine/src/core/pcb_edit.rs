@@ -19,7 +19,7 @@ use crate::pcb::trigo::EdaAngle;
 use super::CommandError;
 use super::args::{ArgDef, ArgKind, Args};
 use super::commands::CommandDef;
-use super::commit::Commit;
+use super::commit::{Commit, check_extremes};
 use super::design::{DocId, Item, Slot};
 use super::pcb_align::{Children, hierarchy, refuse_locked, top_items};
 use super::pcb_footprint_children as children;
@@ -91,8 +91,8 @@ pub(super) const ITEM_DUPLICATE: CommandDef = CommandDef {
                   generator alone is refused.",
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "The board items to duplicate.").required(),
-        ArgDef::new("dx", ArgKind::Integer, "The offset of the copies to the right, in nanometres.").default("0"),
-        ArgDef::new("dy", ArgKind::Integer, "The offset of the copies down, in nanometres.").default("0"),
+        ArgDef::new("dx", ArgKind::Length, "The offset of the copies to the right, in nanometres.").default("0"),
+        ArgDef::new("dy", ArgKind::Length, "The offset of the copies down, in nanometres.").default("0"),
     ],
     kicad_actions: &["common.Interactive.duplicate"],
     run: item_duplicate,
@@ -129,9 +129,8 @@ fn direction(args: &Args, name: &str) -> FlipDirection {
 }
 
 fn centre(commit: &Commit, args: &Args, named: &[Kiid], inside: &[children::Child], at_center: fn(BoardRef) -> bool) -> Result<V2, CommandError> {
-    if let Some([x, y]) = args.opt_point("center") {
-        let coordinate = |value: i64| i32::try_from(value).map_err(|_| CommandError::argument("center", "the point is out of range".to_string()));
-        return Ok(V2::new(coordinate(x)?, coordinate(y)?));
+    if let Some(at) = args.opt_v2("center") {
+        return Ok(at);
     }
     let needs = || CommandError::argument("center", "several items, a group or a generator need a center".to_string());
     if let ([], [child]) = (named, inside) {
@@ -373,7 +372,7 @@ pub(super) fn deep_duplicate(commit: &Commit, id: Kiid, delta: V2, out: &mut Vec
 
 fn item_duplicate(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let named = args.ids("ids");
-    let delta = commit.design().offset(DocId::Board, args.int("dx"), args.int("dy"))?;
+    let delta = commit.design().offset(DocId::Board, i64::from(args.length("dx")), i64::from(args.length("dy")))?;
     if let [id] = named
         && matches!(board_item(commit, *id)?, BoardItem::Generator(_))
     {
@@ -390,6 +389,7 @@ fn item_duplicate(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
         if inside_named || matches!(item, BoardItem::Drawing(Drawing::Table(_))) {
             continue;
         }
+        check_extremes(&commit.item_extremes(DocId::Board, id)?, delta, "dx", "dy")?;
         let mut copies = Vec::new();
         let copy = deep_duplicate(commit, id, delta, &mut copies)?;
         for copy in copies {
@@ -414,13 +414,13 @@ pub(super) const MOVE_EXACT: CommandDef = CommandDef {
                   command is refused.",
     args: &[
         ArgDef::new("ids", ArgKind::Ids, "The board items.").required(),
-        ArgDef::new("dx", ArgKind::Integer, "The offset to the right, in nanometres.").default("0"),
-        ArgDef::new("dy", ArgKind::Integer, "The offset down, in nanometres.").default("0"),
+        ArgDef::new("dx", ArgKind::Length, "The offset to the right, in nanometres.").default("0"),
+        ArgDef::new("dy", ArgKind::Length, "The offset down, in nanometres.").default("0"),
         ArgDef::new("angle", ArgKind::Number, "The turn in degrees, counterclockwise on screen.").default("0"),
         ArgDef::new("anchor", ArgKind::Text, "What each item turns about: item, selection_center, aux_origin or point (anchor_x and anchor_y, the local coordinates origin).")
             .values(&["item", "selection_center", "aux_origin", "point"]),
-        ArgDef::new("anchor_x", ArgKind::Integer, "The x of the point that anchor point turns about, in nanometres.").default("0"),
-        ArgDef::new("anchor_y", ArgKind::Integer, "The y of the point that anchor point turns about, in nanometres.").default("0"),
+        ArgDef::new("anchor_x", ArgKind::Length, "The x of the point that anchor point turns about, in nanometres.").default("0"),
+        ArgDef::new("anchor_y", ArgKind::Length, "The y of the point that anchor point turns about, in nanometres.").default("0"),
     ],
     kicad_actions: &["pcbnew.InteractiveEdit.moveExact"],
     run: item_move_exact,
@@ -464,7 +464,7 @@ fn selection_center(commit: &Commit, ids: &[Kiid]) -> Result<V2, CommandError> {
 fn item_move_exact(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let ids = move_exact_selection(commit, args.ids("ids"))?;
     refuse_locked(commit, &ids)?;
-    let translation = commit.design().offset(DocId::Board, args.int("dx"), args.int("dy"))?;
+    let translation = commit.design().offset(DocId::Board, i64::from(args.length("dx")), i64::from(args.length("dy")))?;
     let angle = EdaAngle(args.number("angle"));
     let anchor = args.opt_text("anchor").unwrap_or(if ids.len() > 1 { "selection_center" } else { "item" });
     if angle.0 != 0.0 {
@@ -472,14 +472,14 @@ fn item_move_exact(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
     }
     let centre = match anchor {
         "selection_center" if !ids.is_empty() => selection_center(commit, &ids)? + translation,
-        "point" => commit.design().offset(DocId::Board, args.int("anchor_x"), args.int("anchor_y"))? + translation,
+        "point" => commit.design().offset(DocId::Board, i64::from(args.length("anchor_x")), i64::from(args.length("anchor_y")))? + translation,
         _ => commit.design().pcb().design.aux_origin,
     };
     let max_error = commit.design().pcb().design.max_error;
     for &id in &ids {
         let members = expanded(commit, &[id])?;
         for &member in &members {
-            modify_board(commit, member, |item| pcb_item::move_item(item, translation))?;
+            commit.translate(DocId::Board, member, translation)?;
         }
         let centre = if angle.0 == 0.0 { centre } else if anchor == "item" { position(commit.design(), id)? } else { centre };
         for member in members {
