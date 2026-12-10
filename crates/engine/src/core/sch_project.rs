@@ -151,9 +151,9 @@ impl Engine {
         if let Err(error) = self.adopt_created_project(project_file) {
             let cause = error.error.to_string();
             let cause = cause.strip_prefix(&format!("{}: ", project_file.display())).unwrap_or(&cause);
-            let message = format!("{}: the new project file could not be read: {cause}", project_file.display());
-            if !self.load_errors.contains(&message) {
-                self.load_errors.push(message);
+            let named = project_file.display().to_string();
+            if !self.load_errors.iter().any(|message| message.starts_with(&named)) {
+                self.load_errors.push(format!("{named}: the new project file could not be read: {cause}"));
             }
         }
     }

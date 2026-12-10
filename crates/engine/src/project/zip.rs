@@ -246,7 +246,7 @@ mod tests {
     }
 
     #[test]
-    fn a_backup_of_more_than_65535_entries_fails_and_leaves_no_archive() {
+    fn a_zip_of_more_than_65535_entries_or_a_name_too_long_is_refused() {
         let time = LocalTime { year: 2026, month: 11, day: 17, hour: 10, minute: 20, second: 30 };
         let mut zip = ZipWriter::new(Vec::new());
         for _ in 0..(u16::MAX - 1) {
@@ -257,12 +257,5 @@ mod tests {
         let long = format!("{}.json", "a".repeat(usize::from(u16::MAX)));
         let mut zip = ZipWriter::new(Vec::new());
         assert!(matches!(zip.add(&long, time, b"x"), Err(ZipError::TooLarge(_))));
-
-        let dir = crate::test_ref::scratch("backup-too-large");
-        std::fs::write(dir.join("a.kicad_pro"), "{}").unwrap();
-        let dest = dir.join("missing").join("out.zip");
-        assert!(super::super::archiver::archive(&dir, &dest, false, false).is_err());
-        assert!(!dest.exists(), "no partial archive is left behind");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

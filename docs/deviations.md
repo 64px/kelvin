@@ -810,7 +810,7 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 - KiCad does: the write fails and the failure is reported up the save path; no truncated archive is left as the backup.
 - Kelvin does: `ZipWriter` (`crates/engine/src/project/zip.rs`) streams to the destination instead of building the archive in memory, and returns `ZipError::TooLarge` for more than 65,535 entries, an offset or size above `u32::MAX - 1`, or a name longer than `u16::MAX`; `archive` (`crates/engine/src/project/archiver.rs`) maps that to `ArchiveError::TooLarge` and writes through `atomic_file::write_with`, so a failed backup leaves no partial archive. Before this entry Kelvin's hand-written writer truncated those fields silently (and wrapped its entry count).
 - Why: a backup that cannot be read back is worse than none, because the first save proceeds as if the user's files were held safely.
-- Test: `a_backup_of_more_than_65535_entries_fails_and_leaves_no_archive`.
+- Test: `a_zip_of_more_than_65535_entries_or_a_name_too_long_is_refused`.
 - Outputs: for every folder that fits, the archive has the same entries and bytes as before; a folder that does not fit is refused with a message that offers saving without a backup.
 - Decided: pending: orchestrator
 

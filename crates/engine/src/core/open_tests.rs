@@ -66,6 +66,8 @@ fn a_damaged_project_file_is_never_rewritten_by_a_save() {
     engine.apply_batch(&[call("item.move", json!({ "ids": [footprint], "dx": 1_270_000 }))]).unwrap();
     engine.save().unwrap();
     assert_eq!(std::fs::read_to_string(&pro).unwrap(), "not json at all");
+    let errors = engine.load_errors();
+    assert_eq!(errors.iter().filter(|error| error.contains(".kicad_pro")).count(), 1, "{errors:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
