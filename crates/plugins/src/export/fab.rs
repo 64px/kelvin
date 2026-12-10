@@ -639,7 +639,7 @@ mod tests {
     use serde_json::json;
 
     use crate::Mode;
-    use crate::tests::{BOARD, engine, error, go, value};
+    use crate::tests::{BOARD, engine, error, folder_bytes, go, value};
 
     use super::*;
 
@@ -733,5 +733,20 @@ mod tests {
         assert!(!folder.join("later").exists());
         let refused = error(go(&mut engine, "kelvin.fab({house: 'acme'})", Mode::Apply));
         assert!(refused.contains("kicad, jlcpcb"), "{refused}");
+    }
+
+    #[test]
+    fn a_failed_run_leaves_the_fab_folder_as_it_was() {
+        let mut engine = seeded("fab-rollback", BOARD);
+        let folder = engine.design().dir.clone();
+        value(go(&mut engine, "return kelvin.fab({house: 'jlcpcb', folder: 'out', drc: false, refill: false, view3d: false})", Mode::Apply));
+        let out = folder.join("out");
+        let gerber = folder_bytes(&out).keys().find(|name| name.ends_with(".gtl")).expect("the bundle holds a gerber").clone();
+        std::fs::write(out.join(&gerber), b"SENTINEL").unwrap();
+        std::fs::write(out.join("gerbers/keep.txt"), b"keep").unwrap();
+        let before = folder_bytes(&out);
+        let failed = error(go(&mut engine, "kelvin.fab({house: 'jlcpcb', folder: 'out', drc: false, refill: false, view3d: false}); throw new Error('boom')", Mode::Apply));
+        assert!(failed.contains("boom"), "{failed}");
+        assert_eq!(folder_bytes(&out), before, "the failed run changed the fab folder");
     }
 }
