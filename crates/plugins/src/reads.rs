@@ -361,6 +361,111 @@ fn place(engine: &Engine, item: &mut Value) {
     }
 }
 
+pub fn rules(engine: &Engine) -> Result<Value, Failure> {
+    use kelvin_engine::pcb::board_stackup::board_stackup;
+    use kelvin_engine::pcb::design_settings::BoardDesignSettings;
+    use kelvin_engine::pcb::drc::code::DrcCode;
+        use kelvin_engine::sch::connectivity::netclass::NetClasses;
+
+    let design = engine.design();
+    let board = design.board.as_ref().map(|(_, board)| &**board).ok_or_else(|| Failure::example("no board", "kelvin.rules", "the open design has no board", "open a design with a board, then ask again", "kelvin.summary()"))?;
+    let project = engine.project.as_ref().map(|project| &project.file);
+    let settings = BoardDesignSettings::load(project, board);
+    let defaults = BoardDesignSettings::load(None, board);
+    let net_settings = project.map_or_default(|file| file.net_settings());
+    let classes = NetClasses::new(&net_settings, std::collections::BTreeMap::new());
+    let mut net_counts: HashMap<String, usize> = HashMap::new();
+    for name in &board.nets {
+        if !name.is_empty() {
+            *net_counts.entry(classes.effective_name(name).to_owned()).or_default() += 1;
+        }
+    }
+    let mut class_rows: Vec<Value> = net_settings
+        .classes
+        .iter()
+        .map(|class| {
+            let mut row = json!({
+                "name": class.name,
+                "track_mm": class.track_width,
+                "clearance_mm": class.clearance,
+                "via_mm": class.via_diameter,
+                "via_drill_mm": class.via_drill,
+                "nets": net_counts.get(&class.name).copied().unwrap_or(0),
+            });
+            if let Some(width) = class.diff_pair_width {
+                row["diff_width_mm"] = json!(width);
+            }
+            if let Some(gap) = class.diff_pair_gap {
+                row["diff_gap_mm"] = json!(gap);
+            }
+            row
+        })
+        .collect();
+    if class_rows.is_empty() {
+        let fallback = kelvin_engine::pcb::netclass::NetClass::new(kelvin_engine::pcb::netclass::DEFAULT, true);
+        class_rows.push(json!({
+            "name": fallback.name(),
+            "track_mm": kelvin_engine::ax::mm(i64::from(fallback.track_width.get())),
+            "clearance_mm": kelvin_engine::ax::mm(i64::from(fallback.clearance.get())),
+            "via_mm": kelvin_engine::ax::mm(i64::from(fallback.via_diameter.get())),
+            "via_drill_mm": kelvin_engine::ax::mm(i64::from(fallback.via_drill.get())),
+            "nets": net_counts.get(kelvin_engine::pcb::netclass::DEFAULT).copied().unwrap_or(0),
+        }));
+    }
+    let mut patterns: Vec<Value> = net_settings.netclass_patterns.iter().map(|pattern| json!({ "pattern": pattern.pattern, "class": pattern.netclass })).collect();
+    let stackup: Vec<Value> = board_stackup(board)
+        .items
+        .iter()
+        .take(20)
+        .map(|item| {
+            let layer = if item.layer == kelvin_engine::pcb::layer::UNDEFINED_LAYER { item.type_name.clone() } else { board.layer_name(item.layer) };
+            let kind = format!("{:?}", item.item_type).to_lowercase();
+            let thickness: i32 = item.sublayers.iter().map(|sub| sub.thickness).sum();
+            json!({ "layer": layer, "type": kind, "thickness_mm": kelvin_engine::ax::mm(i64::from(thickness)) })
+        })
+        .collect();
+    let custom = match &design.drc_rules {
+        Some(text) => {
+            let count = text.lines().filter(|line| line.trim_start().starts_with("(rule")).count();
+            let file = design.drc_rules_file().and_then(|path| path.file_name().map(|name| name.to_string_lossy().into_owned())).unwrap_or_default();
+            json!({ "file": file, "rules": count })
+        }
+        None => json!("none"),
+    };
+    let mut changed: Vec<Value> = DrcCode::WITH_SEVERITIES
+        .iter()
+        .filter(|code| settings.severity(**code) != defaults.severity(**code))
+        .map(|code| json!(format!("{}: {:?} -> {:?}", code.settings_key(), defaults.severity(*code), settings.severity(*code)).to_lowercase()))
+        .collect();
+    changed.truncate(10);
+    let mut card = json!({
+        "min_track_mm": kelvin_engine::ax::mm(i64::from(settings.track_min_width)),
+        "min_clearance_mm": kelvin_engine::ax::mm(i64::from(if settings.min_clearance > 0 { settings.min_clearance } else { kelvin_engine::pcb::netclass::default_clearance() })),
+        "min_via_diameter_mm": kelvin_engine::ax::mm(i64::from(settings.vias_min_size)),
+        "min_via_drill_mm": kelvin_engine::ax::mm(i64::from(settings.min_through_drill)),
+        "min_annular_mm": kelvin_engine::ax::mm(i64::from(settings.vias_min_annular_width)),
+        "min_hole_to_hole_mm": kelvin_engine::ax::mm(i64::from(settings.hole_to_hole_min)),
+        "min_copper_edge_mm": kelvin_engine::ax::mm(i64::from(settings.copper_edge_clearance)),
+        "min_silk_clearance_mm": kelvin_engine::ax::mm(i64::from(settings.silk_clearance)),
+        "classes": class_rows.clone(),
+        "patterns": patterns.clone(),
+        "layers": board.copper_layer_count,
+        "stackup": stackup,
+        "custom_rules": custom,
+        "severities_changed": changed,
+    });
+    while card.to_string().len() > 1500 {
+        if patterns.pop().is_some() {
+            card["patterns"] = json!(patterns);
+        } else if class_rows.pop().is_some() {
+            card["classes"] = json!(class_rows);
+        } else {
+            break;
+        }
+    }
+    Ok(card)
+}
+
 #[cfg(test)]
 mod tests {
     use super::matches;
