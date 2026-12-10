@@ -101,9 +101,9 @@ pub fn search_trigger(s: &State) -> El {
     }
     trigger
         .min_w(236.0)
-        .pl(8.0)
-        .pr(5.0)
-        .gap(8.0)
+        .pl(7.0)
+        .pr(4.0)
+        .gap(6.0)
         .fill(c.hover)
         .border(1.0, c.rule)
         .child(text("Search or run a command").font(ty::BODY).color(c.ink_muted).grow(1.0))
