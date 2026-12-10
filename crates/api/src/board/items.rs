@@ -46,14 +46,14 @@ pub fn pack_point(ctx: &BoardCtx, point: &Point, footprint: Option<Kiid>) -> bt:
     }
 }
 
-pub fn unpack_point(msg: &bt::ReferencePoint) -> Point {
-    Point {
-        uuid: unpack_kiid(msg.id.as_ref()),
+pub fn unpack_point(msg: &bt::ReferencePoint) -> Result<Point, UnpackError> {
+    Ok(Point {
+        uuid: new_kiid_if_missing(msg.id.as_ref())?,
         layer: layer_from_proto(msg.layer),
-        pos: unpack_vector2(msg.position.as_ref()),
-        size: unpack_distance(msg.size.as_ref()),
+        pos: unpack_vector2(msg.position.as_ref(), "position")?,
+        size: unpack_distance(msg.size.as_ref(), "size")?,
         locked: is_locked(msg.locked),
-    }
+    })
 }
 
 pub fn pack_target(target: &Target) -> bc::KelvinTarget {
@@ -68,16 +68,16 @@ pub fn pack_target(target: &Target) -> bc::KelvinTarget {
     }
 }
 
-pub fn unpack_target(msg: &bc::KelvinTarget) -> Target {
-    Target {
+pub fn unpack_target(msg: &bc::KelvinTarget) -> Result<Target, UnpackError> {
+    Ok(Target {
         is_x: msg.shape != 0,
-        pos: unpack_vector2(msg.position.as_ref()),
+        pos: unpack_vector2(msg.position.as_ref(), "position")?,
         size: msg.size,
         width: msg.width,
         layer: layer_from_proto(msg.layer),
         locked: msg.locked,
-        uuid: unpack_kiid(msg.id.as_ref()),
-    }
+        uuid: new_kiid_if_missing(msg.id.as_ref())?,
+    })
 }
 
 pub fn pack_group(ctx: &BoardCtx, group: &Group, footprint: Option<Kiid>) -> bt::Group {
@@ -94,14 +94,14 @@ pub fn pack_group(ctx: &BoardCtx, group: &Group, footprint: Option<Kiid>) -> bt:
     }
 }
 
-pub fn unpack_group(msg: &bt::Group, resolves: impl Fn(Kiid) -> bool) -> Group {
-    Group {
-        uuid: unpack_kiid(msg.id.as_ref()),
+pub fn unpack_group(msg: &bt::Group, resolves: impl Fn(Kiid) -> bool) -> Result<Group, UnpackError> {
+    Ok(Group {
+        uuid: new_kiid_if_missing(msg.id.as_ref())?,
         name: msg.name.clone(),
         locked: is_locked(msg.locked),
         members: msg.items.iter().filter_map(|id| Kiid::parse(&id.value)).filter(|id| resolves(*id)).collect(),
         lib_id: msg.lib_id.as_ref().map(|id| LibId { library: id.library_nickname.clone(), item: id.entry_name.clone() }.format()),
-    }
+    })
 }
 
 fn table_stroke_mode(enabled: bool) -> i32 {
@@ -135,9 +135,9 @@ pub fn pack_table(ctx: &BoardCtx, table: &Table, footprint: Option<Kiid>) -> bt:
     }
 }
 
-pub fn unpack_table(msg: &bt::Table) -> Option<Table> {
+pub fn unpack_table(msg: &bt::Table) -> Result<Option<Table>, UnpackError> {
     if msg.column_count < 1 {
-        return None;
+        return Ok(None);
     }
     let enabled = bt::TableStrokeMode::TsmEnabled as i32;
     let mut table = Table {
@@ -153,22 +153,22 @@ pub fn unpack_table(msg: &bt::Table) -> Option<Table> {
         separators_stroke: Stroke::new(-1, LineStyle::Default),
         layer: layer_from_proto(msg.layer),
         locked: is_locked(msg.locked),
-        uuid: unpack_kiid(msg.id.as_ref()),
+        uuid: new_kiid_if_missing(msg.id.as_ref())?,
     };
     for cell in &msg.cells {
         let Some(text_box) = &cell.text_box else { continue };
-        let textbox = unpack_board_text_box(text_box, TextBox::default());
+        let textbox = unpack_board_text_box(text_box, TextBox::default())?;
         table.cells.push(TableCell { textbox, col_span: cell.column_span, row_span: cell.row_span });
     }
     let row_count = table.cells.len() / table.col_count as usize;
     table.row_heights = msg.row_heights.iter().take(row_count).copied().collect();
     if let Some(stroke) = &msg.border_stroke {
-        unpack_stroke(&mut table.border_stroke, stroke);
+        unpack_stroke(&mut table.border_stroke, stroke)?;
     }
     if let Some(stroke) = &msg.separators_stroke {
-        unpack_stroke(&mut table.separators_stroke, stroke);
+        unpack_stroke(&mut table.separators_stroke, stroke)?;
     }
-    Some(table)
+    Ok(Some(table))
 }
 
 const BARCODE_KINDS: [(BarcodeKind, bt::BarcodeKind); 5] = [
@@ -208,7 +208,7 @@ pub fn pack_barcode(ctx: &BoardCtx, barcode: &Barcode, footprint: Option<Kiid>) 
     }
 }
 
-pub fn unpack_barcode(msg: &bt::Barcode) -> Barcode {
+pub fn unpack_barcode(msg: &bt::Barcode) -> Result<Barcode, UnpackError> {
     let mut barcode = Barcode {
         pos: V2::default(),
         angle: ANGLE_0,
@@ -223,25 +223,25 @@ pub fn unpack_barcode(msg: &bt::Barcode) -> Barcode {
         knockout: false,
         margin: V2::default(),
         locked: false,
-        uuid: unpack_kiid(msg.id.as_ref()),
+        uuid: new_kiid_if_missing(msg.id.as_ref())?,
     };
     barcode.text = msg.text.clone();
     barcode.set_kind(BARCODE_KINDS.iter().find(|(_, proto)| *proto as i32 == msg.kind).map_or(BarcodeKind::QrCode, |(kind, _)| *kind));
     let ecc = BARCODE_ECCS.iter().find(|(_, proto)| *proto as i32 == msg.error_correction).map_or(BarcodeEcc::L, |(ecc, _)| *ecc);
     barcode.error_correction = if barcode.kind == BarcodeKind::MicroQrCode && ecc == BarcodeEcc::H { BarcodeEcc::Q } else { ecc };
-    barcode.pos = unpack_vector2(msg.position.as_ref());
+    barcode.pos = unpack_vector2(msg.position.as_ref(), "position")?;
     barcode.angle = EdaAngle(msg.orientation.as_ref().map_or(0.0, |angle| angle.value_degrees));
     barcode.layer = layer_from_proto(msg.layer);
-    barcode.width = unpack_distance(msg.width.as_ref());
-    barcode.height = unpack_distance(msg.height.as_ref());
+    barcode.width = unpack_distance(msg.width.as_ref(), "width")?;
+    barcode.height = unpack_distance(msg.height.as_ref(), "height")?;
     barcode.show_text = msg.show_text;
-    if let Some(height) = &msg.text_height {
-        barcode.text_size = (height.value_nm as i32).max(1);
+    if msg.text_height.is_some() {
+        barcode.text_size = unpack_distance(msg.text_height.as_ref(), "text_height")?.max(1);
     }
-    barcode.margin = unpack_vector2(msg.knockout_margin.as_ref());
+    barcode.margin = unpack_vector2(msg.knockout_margin.as_ref(), "knockout_margin")?;
     barcode.knockout = msg.knockout;
     barcode.locked = is_locked(msg.locked);
-    barcode
+    Ok(barcode)
 }
 
 pub fn pack_reference_image(ctx: &BoardCtx, image: &ReferenceImage, footprint: Option<Kiid>) -> bt::ReferenceImage {
@@ -257,16 +257,16 @@ pub fn pack_reference_image(ctx: &BoardCtx, image: &ReferenceImage, footprint: O
     }
 }
 
-pub fn unpack_reference_image(msg: &bt::ReferenceImage) -> ReferenceImage {
-    ReferenceImage {
-        pos: unpack_vector2(msg.position.as_ref()),
+pub fn unpack_reference_image(msg: &bt::ReferenceImage) -> Result<ReferenceImage, UnpackError> {
+    Ok(ReferenceImage {
+        pos: unpack_vector2(msg.position.as_ref(), "position")?,
         layer: layer_from_proto(msg.layer),
         scale: msg.image_scale.as_ref().map_or(1.0, |scale| scale.value),
         locked: is_locked(msg.locked),
         data: base64_encode(&msg.image_data),
-        uuid: unpack_kiid(msg.id.as_ref()),
-        transform_origin_offset: unpack_vector2(msg.transform_origin_offset.as_ref()),
-    }
+        uuid: new_kiid_if_missing(msg.id.as_ref())?,
+        transform_origin_offset: unpack_vector2(msg.transform_origin_offset.as_ref(), "transform_origin_offset")?,
+    })
 }
 
 pub fn pack_drawing(ctx: &BoardCtx, drawing: &Drawing, footprint: Option<Kiid>) -> Any {
@@ -290,46 +290,48 @@ pub fn pack_footprint_item(ctx: &BoardCtx, footprint: &Footprint) -> Vec<Any> {
     items
 }
 
-pub fn unpack_drawing(any: &Any, frame: Option<(V2, PcbLayerId)>, nets: &mut Nets) -> Option<Drawing> {
+pub fn unpack_drawing(any: &Any, frame: Option<(V2, PcbLayerId)>, nets: &mut Nets) -> Result<Option<Drawing>, UnpackError> {
     if let Some(msg) = unpack_any::<bt::BoardGraphicShape>(any) {
-        return Some(Drawing::Shape(unpack_board_shape(&msg, nets)));
+        return Ok(Some(Drawing::Shape(unpack_board_shape(&msg, nets)?)));
     }
     if let Some(msg) = unpack_any::<bt::BoardText>(any) {
         let base = match frame {
             Some((pos, layer)) => Text::new_in_footprint(pos, layer),
             None => Text::new_on_board(),
         };
-        return Some(Drawing::Text(Box::new(unpack_board_text(&msg, base))));
+        return Ok(Some(Drawing::Text(Box::new(unpack_board_text(&msg, base)?))));
     }
     if let Some(msg) = unpack_any::<bt::BoardTextBox>(any) {
-        return Some(Drawing::TextBox(Box::new(unpack_board_text_box(&msg, TextBox::default()))));
+        return Ok(Some(Drawing::TextBox(Box::new(unpack_board_text_box(&msg, TextBox::default())?))));
     }
     if let Some(msg) = unpack_any::<bc::KelvinTarget>(any) {
-        return Some(Drawing::Target(unpack_target(&msg)));
+        return Ok(Some(Drawing::Target(unpack_target(&msg)?)));
     }
     if let Some(msg) = unpack_any::<bt::Dimension>(any) {
-        return unpack_dimension(&msg, new_dimension(&msg)?).map(|dimension| Drawing::Dimension(Box::new(dimension)));
+        let Some(base) = new_dimension(&msg) else { return Ok(None) };
+        return Ok(unpack_dimension(&msg, base)?.map(|dimension| Drawing::Dimension(Box::new(dimension))));
     }
     if let Some(msg) = unpack_any::<bt::Table>(any) {
-        return unpack_table(&msg).map(|table| Drawing::Table(Box::new(table)));
+        return Ok(unpack_table(&msg)?.map(|table| Drawing::Table(Box::new(table))));
     }
     if let Some(msg) = unpack_any::<bt::Barcode>(any) {
-        return Some(Drawing::Barcode(unpack_barcode(&msg)));
+        return Ok(Some(Drawing::Barcode(unpack_barcode(&msg)?)));
     }
     if let Some(msg) = unpack_any::<bt::ReferenceImage>(any) {
-        return Some(Drawing::ReferenceImage(unpack_reference_image(&msg)));
+        return Ok(Some(Drawing::ReferenceImage(unpack_reference_image(&msg)?)));
     }
-    None
+    Ok(None)
 }
 
-pub fn unpack_footprint_item(footprint: &mut Footprint, any: &Any, nets: &mut Nets) {
+pub fn unpack_footprint_item(footprint: &mut Footprint, any: &Any, nets: &mut Nets) -> Result<(), UnpackError> {
     if let Some(msg) = unpack_any::<bt::ReferencePoint>(any) {
-        footprint.points.push(unpack_point(&msg));
+        footprint.points.push(unpack_point(&msg)?);
     } else if let Some(msg) = unpack_any::<bt::Zone>(any) {
-        if let Some(zone) = unpack_zone(&msg, true, nets) {
+        if let Some(zone) = unpack_zone(&msg, true, nets)? {
             footprint.zones.push(zone);
         }
-    } else if let Some(drawing) = unpack_drawing(any, Some((footprint.pos, footprint.layer)), nets) {
+    } else if let Some(drawing) = unpack_drawing(any, Some((footprint.pos, footprint.layer)), nets)? {
         footprint.drawings.push(drawing);
     }
+    Ok(())
 }

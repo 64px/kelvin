@@ -33,7 +33,7 @@ use crate::kiapi::common::commands as cmd;
 use crate::kiapi::common::types as ct;
 use crate::kiapi::common::ApiResponseStatus;
 use crate::server::bad_request;
-use crate::utils::{unpack_any, unpack_distance};
+use crate::utils::{OutOfRange, unpack_any, unpack_distance};
 
 const TYPE_URLS: &[(&str, KicadT)] = &[
     ("type.googleapis.com/kiapi.board.types.Track", KicadT::PcbTrace),
@@ -88,16 +88,16 @@ impl Container<'_> {
     }
 }
 
-fn apply_drawing_settings(drawing: &mut Drawing, settings: &ItemSettings) {
+fn apply_drawing_settings(drawing: &mut Drawing, settings: &ItemSettings) -> Result<(), OutOfRange> {
     match drawing {
         Drawing::TextBox(textbox) => {
             if let Some(box_settings) = &settings.text_box {
                 textbox.border_enabled = box_settings.border_enabled;
-                textbox.shape.stroke.width = unpack_distance(box_settings.border_width.as_ref());
-                textbox.margin_left = unpack_distance(box_settings.margin_left.as_ref());
-                textbox.margin_top = unpack_distance(box_settings.margin_top.as_ref());
-                textbox.margin_right = unpack_distance(box_settings.margin_right.as_ref());
-                textbox.margin_bottom = unpack_distance(box_settings.margin_bottom.as_ref());
+                textbox.shape.stroke.width = unpack_distance(box_settings.border_width.as_ref(), "border_width")?;
+                textbox.margin_left = unpack_distance(box_settings.margin_left.as_ref(), "margin_left")?;
+                textbox.margin_top = unpack_distance(box_settings.margin_top.as_ref(), "margin_top")?;
+                textbox.margin_right = unpack_distance(box_settings.margin_right.as_ref(), "margin_right")?;
+                textbox.margin_bottom = unpack_distance(box_settings.margin_bottom.as_ref(), "margin_bottom")?;
             }
         }
         Drawing::Dimension(dimension) => {
@@ -108,6 +108,7 @@ fn apply_drawing_settings(drawing: &mut Drawing, settings: &ItemSettings) {
         }
         _ => {}
     }
+    Ok(())
 }
 
 enum NewItem {
@@ -122,10 +123,11 @@ enum NewItem {
 }
 
 impl NewItem {
-    fn apply_settings(&mut self, settings: &ItemSettings) {
+    fn apply_settings(&mut self, settings: &ItemSettings) -> Result<(), OutOfRange> {
         if let NewItem::Drawing(drawing) = self {
-            apply_drawing_settings(drawing, settings);
+            apply_drawing_settings(drawing, settings)?;
         }
+        Ok(())
     }
 
     fn uuid(&self) -> Kiid {
@@ -232,35 +234,112 @@ fn class_name(kind: KicadT) -> &'static str {
     }
 }
 
-fn deserialize(kind: KicadT, any: &Any, container: Container, board: &Board, board_uuid: Kiid, nets: &mut Nets) -> Option<NewItem> {
+fn apply_item_settings(all: &mut BTreeMap<Kiid, ItemSettings>, item: &mut NewItem) -> Result<(), OutOfRange> {
+    if let Some(settings) = all.remove(&item.uuid()) {
+        item.apply_settings(&settings)?;
+    }
+    if let NewItem::Footprint(footprint) = item {
+        for drawing in &mut footprint.drawings {
+            if let Some(settings) = all.remove(&drawing.uuid()) {
+                apply_drawing_settings(drawing, &settings)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+enum Unpacked {
+    Item(NewItem),
+    Invalid(String),
+    Undecodable,
+}
+
+fn deserialize(kind: KicadT, any: &Any, container: Container, board: &Board, board_uuid: Kiid, nets: &mut Nets) -> Unpacked {
     let frame = match container {
         Container::Footprint(footprint) => Some((footprint.pos, footprint.layer)),
         _ => None,
     };
-    Some(match kind {
-        KicadT::PcbTrace => NewItem::Track(BoardTrack::Track(unpack_track(&unpack_any::<bt::Track>(any)?, nets))),
-        KicadT::PcbArc => NewItem::Track(BoardTrack::Track(unpack_arc(&unpack_any::<bt::Arc>(any)?, nets))),
-        KicadT::PcbVia => NewItem::Track(BoardTrack::Via(unpack_via(&unpack_any::<bt::Via>(any)?, Via::new(), nets)?)),
-        KicadT::PcbPoint => NewItem::Point(unpack_point(&unpack_any::<bt::ReferencePoint>(any)?)),
-        KicadT::PcbZone => NewItem::Zone(unpack_zone(&unpack_any::<bt::Zone>(any)?, frame.is_some(), nets)?),
-        KicadT::PcbGroup => {
-            let msg = unpack_any::<bt::Group>(any)?;
-            NewItem::Group(unpack_group(&msg, |id| resolve_item(board, board_uuid, id).is_some()))
-        }
-        KicadT::PcbFootprint => NewItem::Footprint(unpack_footprint(&unpack_any::<bt::FootprintInstance>(any)?, board.copper_layer_count, nets)?),
+    match kind {
+        KicadT::PcbTrace => match unpack_any::<bt::Track>(any) {
+            Some(msg) => match unpack_track(&msg, nets) {
+                Ok(track) => Unpacked::Item(NewItem::Track(BoardTrack::Track(track))),
+                Err(error) => Unpacked::Invalid(error.to_string()),
+            },
+            None => Unpacked::Undecodable,
+        },
+        KicadT::PcbArc => match unpack_any::<bt::Arc>(any) {
+            Some(msg) => match unpack_arc(&msg, nets) {
+                Ok(track) => Unpacked::Item(NewItem::Track(BoardTrack::Track(track))),
+                Err(error) => Unpacked::Invalid(error.to_string()),
+            },
+            None => Unpacked::Undecodable,
+        },
+        KicadT::PcbVia => match unpack_any::<bt::Via>(any) {
+            Some(msg) => match unpack_via(&msg, Via::new(), nets) {
+                Ok(Some(via)) => Unpacked::Item(NewItem::Track(BoardTrack::Via(via))),
+                Ok(None) => Unpacked::Undecodable,
+                Err(error) => Unpacked::Invalid(error.to_string()),
+            },
+            None => Unpacked::Undecodable,
+        },
+        KicadT::PcbPoint => match unpack_any::<bt::ReferencePoint>(any) {
+            Some(msg) => match unpack_point(&msg) {
+                Ok(point) => Unpacked::Item(NewItem::Point(point)),
+                Err(error) => Unpacked::Invalid(error.to_string()),
+            },
+            None => Unpacked::Undecodable,
+        },
+        KicadT::PcbZone => match unpack_any::<bt::Zone>(any) {
+            Some(msg) => match unpack_zone(&msg, frame.is_some(), nets) {
+                Ok(Some(zone)) => Unpacked::Item(NewItem::Zone(zone)),
+                Ok(None) => Unpacked::Undecodable,
+                Err(error) => Unpacked::Invalid(error.to_string()),
+            },
+            None => Unpacked::Undecodable,
+        },
+        KicadT::PcbGroup => match unpack_any::<bt::Group>(any) {
+            Some(msg) => match unpack_group(&msg, |id| resolve_item(board, board_uuid, id).is_some()) {
+                Ok(group) => Unpacked::Item(NewItem::Group(group)),
+                Err(error) => Unpacked::Invalid(error.to_string()),
+            },
+            None => Unpacked::Undecodable,
+        },
+        KicadT::PcbFootprint => match unpack_any::<bt::FootprintInstance>(any) {
+            Some(msg) => match unpack_footprint(&msg, board.copper_layer_count, nets) {
+                Ok(Some(footprint)) => Unpacked::Item(NewItem::Footprint(footprint)),
+                Ok(None) => Unpacked::Undecodable,
+                Err(error) => Unpacked::Invalid(error.to_string()),
+            },
+            None => Unpacked::Undecodable,
+        },
         KicadT::PcbPad => {
             let Container::Footprint(footprint) = container else { unreachable!("a pad is made in a footprint") };
-            NewItem::Pad(unpack_pad(&unpack_any::<bt::Pad>(any)?, Pad::new(footprint.pos, board.copper_layer_count), nets))
+            match unpack_any::<bt::Pad>(any) {
+                Some(msg) => match unpack_pad(&msg, Pad::new(footprint.pos, board.copper_layer_count), nets) {
+                    Ok(pad) => Unpacked::Item(NewItem::Pad(pad)),
+                    Err(error) => Unpacked::Invalid(error.to_string()),
+                },
+                None => Unpacked::Undecodable,
+            }
         }
         KicadT::PcbField => {
             let Container::Footprint(footprint) = container else { unreachable!("a field is made in a footprint") };
             let text = Text::new_in_footprint(footprint.pos, footprint.layer);
             let mut field = Field { text, id: FieldId::User, ordinal: footprint.next_field_ordinal(), name: String::new() };
-            unpack_field(&unpack_any::<bt::Field>(any)?, &mut field);
-            NewItem::Field(field)
+            match unpack_any::<bt::Field>(any) {
+                Some(msg) => match unpack_field(&msg, &mut field) {
+                    Ok(()) => Unpacked::Item(NewItem::Field(field)),
+                    Err(error) => Unpacked::Invalid(error.to_string()),
+                },
+                None => Unpacked::Undecodable,
+            }
         }
-        _ => NewItem::Drawing(unpack_drawing(any, frame, nets)?),
-    })
+        _ => match unpack_drawing(any, frame, nets) {
+            Ok(Some(drawing)) => Unpacked::Item(NewItem::Drawing(drawing)),
+            Ok(None) => Unpacked::Undecodable,
+            Err(error) => Unpacked::Invalid(error.to_string()),
+        },
+    }
 }
 
 fn set_drawing_uuid(drawing: &mut Drawing) {
@@ -374,6 +453,7 @@ impl PcbHandler {
     pub(super) fn handle_create_update_items_internal(
         &mut self,
         create: bool,
+        connection: u64,
         client: &str,
         engine: &mut Engine,
         header: Option<&ct::ItemHeader>,
@@ -392,7 +472,7 @@ impl PcbHandler {
             },
         };
         let pcbnew_python_session = engine.design().keep_nets_on_commit;
-        let pending = self.commits.current(client);
+        let pending = self.commits.current(connection, client);
         let mut nets = pending.nets.take().unwrap_or_else(|| board.nets.clone());
         let ctx = BoardCtx::new(board, self.board_uuid);
         let mut results = Vec::new();
@@ -418,19 +498,20 @@ impl PcbHandler {
                 results.push((item_status(cmd::ItemStatusCode::IscInvalidType, message), any.clone()));
                 continue;
             }
-            let Some(mut item) = deserialize(kind, any, container, board, self.board_uuid, &mut Nets(&mut nets)) else {
-                pending.nets = Some(nets);
-                return Err(bad_request(format!("could not unpack {} from request", class_name(kind))));
-            };
-            if let Some(settings) = self.item_settings.remove(&item.uuid()) {
-                item.apply_settings(&settings);
-            }
-            if let NewItem::Footprint(footprint) = &mut item {
-                for drawing in &mut footprint.drawings {
-                    if let Some(settings) = self.item_settings.remove(&drawing.uuid()) {
-                        apply_drawing_settings(drawing, &settings);
-                    }
+            let mut item = match deserialize(kind, any, container, board, self.board_uuid, &mut Nets(&mut nets)) {
+                Unpacked::Item(item) => item,
+                Unpacked::Invalid(message) => {
+                    results.push((item_status(cmd::ItemStatusCode::IscInvalidData, message), any.clone()));
+                    continue;
                 }
+                Unpacked::Undecodable => {
+                    pending.nets = Some(nets);
+                    return Err(bad_request(format!("could not unpack {} from request", class_name(kind))));
+                }
+            };
+            if let Err(error) = apply_item_settings(&mut self.item_settings, &mut item) {
+                results.push((item_status(cmd::ItemStatusCode::IscInvalidData, error.to_string()), any.clone()));
+                continue;
             }
             let existing = resolve_item(board, self.board_uuid, item.uuid());
             if create && existing.is_some() {
@@ -515,9 +596,9 @@ impl PcbHandler {
             results.push((ok, packed));
         }
         pending.nets = Some(nets);
-        if !self.commits.is_active(client) {
+        if !self.commits.is_active(connection, client) {
             let message = if create { "Created items via API" } else { "Modified items via API" };
-            self.commits.push(engine, client, message)?;
+            self.commits.push(engine, connection, client, message)?;
         }
         Ok(results)
     }
@@ -525,11 +606,12 @@ impl PcbHandler {
     pub(super) fn delete_items_internal(
         &mut self,
         engine: &mut Engine,
+        connection: u64,
         client: &str,
         items_to_delete: &mut BTreeMap<Kiid, cmd::ItemDeletionStatus>,
     ) -> Result<(), ApiResponseStatus> {
         let (_, board) = board(engine)?;
-        let pending = self.commits.current(client);
+        let pending = self.commits.current(connection, client);
         for (id, status) in items_to_delete.iter_mut() {
             let Some(item) = resolve_item(board, self.board_uuid, *id) else { continue };
             *status = cmd::ItemDeletionStatus::IdsOk;
@@ -553,8 +635,8 @@ impl PcbHandler {
                 ItemRef::Board => {}
             }
         }
-        if !self.commits.is_active(client) {
-            self.commits.push(engine, client, "Deleted items via API")?;
+        if !self.commits.is_active(connection, client) {
+            self.commits.push(engine, connection, client, "Deleted items via API")?;
         }
         Ok(())
     }

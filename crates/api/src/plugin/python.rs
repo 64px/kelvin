@@ -3,15 +3,20 @@
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use super::is_file_executable;
 
-const MAX_OUTPUT_LEN: u64 = 1024 * 1024;
+pub const MAX_OUTPUT_LEN: u64 = 1024 * 1024;
 
 pub struct ProcessResult {
     pub code: i32,
     pub error: String,
+    pub stopped: bool,
+    pub timed_out: bool,
 }
 
 pub fn python_environment(environments: &Path, namespace: &str) -> Option<PathBuf> {
@@ -71,15 +76,175 @@ pub fn is_venv_stale(environment: &Path, configured_interpreter: &str) -> bool {
     canonicalize_path(&home) != canonicalize_path(configured_interpreter).parent().map(Path::to_path_buf).unwrap_or_default()
 }
 
-fn read_capped(mut stream: impl Read) -> String {
-    let mut bytes = Vec::new();
-    let _ = stream.by_ref().take(MAX_OUTPUT_LEN).read_to_end(&mut bytes);
-    String::from_utf8_lossy(&bytes).into_owned()
+pub fn drain(mut stream: impl Read, cap: u64) -> String {
+    let mut kept: Vec<u8> = Vec::new();
+    let mut discarded: u64 = 0;
+    let mut buffer = [0u8; 8192];
+    loop {
+        match stream.read(&mut buffer) {
+            Ok(0) | Err(_) => break,
+            Ok(count) => {
+                let chunk = &buffer[..count];
+                let room = (cap as usize).saturating_sub(kept.len());
+                let taken = room.min(count);
+                kept.extend_from_slice(&chunk[..taken]);
+                discarded += (count - taken) as u64;
+            }
+        }
+    }
+    let mut text = String::from_utf8_lossy(&kept).into_owned();
+    if discarded > 0 {
+        text.push_str(&format!("\n... {discarded} bytes not shown"));
+    }
+    text
 }
 
 pub const PROCESS_NOT_CREATED: &str = "Process could not be created";
 
-pub fn spawn(interpreter: &Path, args: &[String], environment: &[(String, String)], directory: Option<&Path>) -> std::io::Result<Child> {
+#[derive(Clone)]
+pub struct Killer {
+    pid: u32,
+    stopped: Arc<AtomicBool>,
+    exited: Arc<AtomicBool>,
+}
+
+impl Killer {
+    pub fn kill(&self) {
+        if self.exited() {
+            return;
+        }
+        self.stopped.store(true, Ordering::SeqCst);
+        kill_tree(self.pid);
+    }
+
+    pub fn stopped(&self) -> bool {
+        self.stopped.load(Ordering::SeqCst)
+    }
+
+    pub fn exited(&self) -> bool {
+        self.exited.load(Ordering::SeqCst)
+    }
+}
+
+pub fn kill_tree(pid: u32) {
+    #[cfg(windows)]
+    {
+        let _ = Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
+    #[cfg(unix)]
+    {
+        let group = format!("-{pid}");
+        let _ = Command::new("kill").args(["-TERM", &group]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        let _ = Command::new("kill").args(["-KILL", &group]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
+}
+
+pub struct Spawned {
+    child: Child,
+    killer: Killer,
+}
+
+impl Spawned {
+    pub fn from_child(child: Child) -> Spawned {
+        Spawned { killer: Killer { pid: child.id(), stopped: Arc::new(AtomicBool::new(false)), exited: Arc::new(AtomicBool::new(false)) }, child }
+    }
+
+    pub fn killer(&self) -> Killer {
+        self.killer.clone()
+    }
+
+    pub fn id(&self) -> u32 {
+        self.killer.pid
+    }
+
+    pub fn take_stdout(&mut self) -> Option<ChildStdout> {
+        self.child.stdout.take()
+    }
+
+    pub fn take_stderr(&mut self) -> Option<ChildStderr> {
+        self.child.stderr.take()
+    }
+
+    pub fn wait_code(&mut self) -> i32 {
+        let code = self.child.wait().ok().and_then(|status| status.code()).unwrap_or(-1);
+        self.killer.exited.store(true, Ordering::SeqCst);
+        code
+    }
+
+    pub fn finish(self) -> ProcessResult {
+        self.finish_inner(None)
+    }
+
+    pub fn finish_timeout(self, limit: Duration) -> ProcessResult {
+        self.finish_inner(Some(limit))
+    }
+
+    fn finish_inner(mut self, limit: Option<Duration>) -> ProcessResult {
+        let stdout = self.child.stdout.take();
+        let stderr = self.child.stderr.take();
+        let error_reader = std::thread::spawn(move || stderr.map(|stream| drain(stream, MAX_OUTPUT_LEN)).unwrap_or_default());
+        let output_reader = std::thread::spawn(move || {
+            if let Some(stream) = stdout {
+                drain(stream, MAX_OUTPUT_LEN);
+            }
+        });
+        let mut timed_out = false;
+        let mut reaped = false;
+        let code = match limit {
+            None => match self.child.wait() {
+                Ok(status) => {
+                    reaped = true;
+                    status.code().unwrap_or(-1)
+                }
+                Err(_) => -1,
+            },
+            Some(limit) => {
+                let deadline = Instant::now() + limit;
+                loop {
+                    match self.child.try_wait() {
+                        Ok(Some(status)) => {
+                            reaped = true;
+                            break status.code().unwrap_or(-1);
+                        }
+                        Ok(None) => {
+                            if Instant::now() >= deadline {
+                                timed_out = true;
+                                self.killer.stopped.store(true, Ordering::SeqCst);
+                                kill_tree(self.killer.pid);
+                                match self.child.wait() {
+                                    Ok(status) => {
+                                        reaped = true;
+                                        break status.code().unwrap_or(-1);
+                                    }
+                                    Err(_) => break -1,
+                                }
+                            }
+                            std::thread::sleep(Duration::from_millis(25));
+                        }
+                        Err(_) => break -1,
+                    }
+                }
+            }
+        };
+        if reaped {
+            self.killer.exited.store(true, Ordering::SeqCst);
+        }
+        let _ = output_reader.join();
+        let error = error_reader.join().unwrap_or_default();
+        ProcessResult { code, error, stopped: self.killer.stopped(), timed_out }
+    }
+}
+
+pub fn spawn_initialized(command: &mut Command) -> std::io::Result<Spawned> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    Ok(Spawned::from_child(command.spawn()?))
+}
+
+pub fn spawn(interpreter: &Path, args: &[String], environment: &[(String, String)], directory: Option<&Path>) -> std::io::Result<Spawned> {
     let mut command = Command::new(interpreter);
     command.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     if !environment.is_empty() {
@@ -89,24 +254,5 @@ pub fn spawn(interpreter: &Path, args: &[String], environment: &[(String, String
     if let Some(directory) = directory {
         command.current_dir(directory);
     }
-    command.spawn()
-}
-
-pub fn finish(mut child: Child) -> ProcessResult {
-    let stdout = child.stdout.take();
-    let stderr = child.stderr.take();
-    let error_reader = std::thread::spawn(move || stderr.map(read_capped).unwrap_or_default());
-    if let Some(stdout) = stdout {
-        read_capped(stdout);
-    }
-    let error = error_reader.join().unwrap_or_default();
-    let code = child.wait().ok().and_then(|status| status.code()).unwrap_or(-1);
-    ProcessResult { code, error }
-}
-
-pub fn execute(interpreter: &Path, args: &[String], environment: &[(String, String)], directory: Option<&Path>) -> ProcessResult {
-    match spawn(interpreter, args, environment, directory) {
-        Ok(child) => finish(child),
-        Err(_) => ProcessResult { code: -1, error: PROCESS_NOT_CREATED.to_string() },
-    }
+    spawn_initialized(&mut command)
 }

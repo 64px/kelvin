@@ -231,6 +231,8 @@ fn why_busy(s: &State) -> Option<&'static str> {
         Some("This tab is still opening its project. Try again when it ends.")
     } else if super::modal_open(s) || s.confirm.is_open() {
         Some("A dialog is open in this tab. Close it first.")
+    } else if s.console_alive() {
+        Some("The Python console of this tab is open. Close it first.")
     } else {
         None
     }
@@ -406,6 +408,7 @@ fn ask_next(s: &mut State, quit: Box<dyn FnOnce(&mut State)>) {
 pub fn left(s: &mut State) {
     for tab in &mut s.workspace.tabs {
         let Some(parked) = tab.parked.as_deref_mut() else { continue };
+        parked.shutdown_plugin_processes();
         parked.finish_saving();
         parked.write_view_settings();
         let keep = parked.unsaved_work() && !tab.asked;

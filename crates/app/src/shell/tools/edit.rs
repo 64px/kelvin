@@ -52,6 +52,7 @@ pub struct Move {
     pub(super) dynamic_ratsnest: super::inline_drag::Lines,
     axis: AxisLock,
     api_client: Option<String>,
+    api_connection: u64,
     pub(super) net_collision: super::net_collision::NetCollision,
     pub(super) boxes: Option<grid::PartBoxes>,
     guides: Guides,
@@ -340,6 +341,7 @@ impl Move {
             dynamic_ratsnest: Vec::new(),
             axis: AxisLock::default(),
             api_client: None,
+            api_connection: 0,
             net_collision: Default::default(),
             boxes: None,
             guides: Guides::default(),
@@ -614,9 +616,10 @@ pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
     }
 }
 
-pub(in crate::shell) fn set_api_client(s: &mut State, client: String) {
+pub(in crate::shell) fn set_api_client(s: &mut State, client: String, connection: u64) {
     if let Some(Active::Move(m)) = &mut s.tools.active {
         m.api_client = Some(client);
+        m.api_connection = connection;
     }
 }
 
@@ -694,7 +697,7 @@ pub(in crate::shell) fn commit(s: &mut State) {
     if let Some(placing) = m.placing.take() {
         return carry::place(s, m, placing);
     }
-    let staged_for = m.api_client.clone().filter(|_| s.ui.view == View::Board && m.shown != V2::ZERO && m.drop.is_none() && m.individually.is_none());
+    let staged_for = m.api_client.clone().filter(|_| s.ui.view == View::Board && m.shown != V2::ZERO && m.drop.is_none() && m.individually.is_none()).map(|client| (m.api_connection, client));
     let away = m.shown != V2::ZERO && staged_for.is_none() && m.drop.is_none() && m.individually.is_none() && !m.keep_connections && !m.patterned && m.held.is_none() && s.may_go_away() && lone_pattern(s, &m.ids).is_none();
     if away {
         let (dx, dy) = offset(s, &m);
@@ -747,7 +750,7 @@ pub(in crate::shell) fn commit(s: &mut State) {
                 None => {
                     let call = Call { command: command.into(), args: move_args };
                     match staged_for {
-                        Some(client) => s.stage_api_call(&client, call),
+                        Some((connection, client)) => s.stage_api_call(connection, &client, call),
                         None => carry::apply_move(s, call, m.held),
                     }
                 }
