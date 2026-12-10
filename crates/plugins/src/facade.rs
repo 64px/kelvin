@@ -1,4 +1,4 @@
-use kelvin_engine::ax::{AxError, CheckArgs, DEFAULT_RADIUS_MM, Inspected, Place, Query, facade_lengths};
+use kelvin_engine::ax::{AxError, CheckArgs, DEFAULT_RADIUS_MM, Inspected, Place, Query, ReviewArgs, facade_lengths};
 use kelvin_engine::core::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -229,6 +229,31 @@ pub(crate) fn rules(engine: &Engine, _args: RulesOf) -> Result<Value, Failure> {
     crate::reads::rules(engine)
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ReviewOf {
+    #[serde(default)]
+    checks: Option<Vec<String>>,
+    #[serde(default, rename = "box")]
+    area: Option<[f64; 4]>,
+    #[serde(default)]
+    from: Option<usize>,
+}
+
+pub(crate) fn review(engine: &Engine, args: ReviewOf) -> Result<Value, Failure> {
+    let from = args.from.unwrap_or(0);
+    let review = engine
+        .ax()
+        .review(&ReviewArgs { checks: args.checks, per_rule: None, pin: None, area: args.area, from: Some(from) })
+        .map_err(|error| failed("kelvin.review", error))?;
+    let left_undone = review.all.len().saturating_sub(from + review.findings.len());
+    let mut value = serde_json::json!({ "rubric": review.rubric, "findings": review.findings, "left_undone": left_undone });
+    if let Some(next_from) = review.next_from {
+        value["next_from"] = serde_json::json!(next_from);
+    }
+    Ok(value)
+}
+
 pub(crate) fn drc_local(engine: &Engine, mut args: CheckArgs) -> Result<Value, Failure> {
     args.per_rule.get_or_insert(usize::MAX);
     engine.ax().check(&args).map(|job| plain(job.run_aside())).map_err(|error| failed("kelvin.drc.local", error))
@@ -292,5 +317,19 @@ mod tests {
         assert_eq!(classes, [(Some("Default"), Some(0.25), Some(0.5)), (Some("POWER"), Some(0.28), Some(0.8))], "{rules}");
         assert!(rules["layers"].as_u64().unwrap_or(0) >= 1, "{rules}");
         assert!(rules["stackup"].as_array().is_some_and(|items| !items.is_empty()), "{rules}");
+    }
+
+    #[test]
+    fn review_through_the_facade_returns_the_rubric_and_findings() {
+        let mut engine = engine("measure");
+        let review = value(go(&mut engine, "return kelvin.review()", Mode::Apply));
+        let rubric = review["rubric"].as_array().expect("the rubric");
+        assert_eq!(rubric.len(), 12, "{review}");
+        assert!(rubric.iter().any(|row| row["area"] == json!("impedance") && row["state"] == json!("not checked")), "{review}");
+        assert!(review["findings"].is_array(), "{review}");
+        let left = review["left_undone"].as_u64().expect("left_undone counts the findings past the page");
+        assert_eq!(review.get("next_from").is_some(), left > 0, "{review}");
+        let refused = error(go(&mut engine, "return kelvin.review({checks: ['nope']})", Mode::Apply));
+        assert!(refused.contains("kelvin.review"), "{refused}");
     }
 }

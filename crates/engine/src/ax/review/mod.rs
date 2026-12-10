@@ -3,6 +3,7 @@ mod parts;
 pub mod pins;
 mod power;
 mod rails;
+mod rubric;
 mod signals;
 #[cfg(test)]
 mod tests;
@@ -20,6 +21,7 @@ use super::names::Names;
 use super::{Hint, mm};
 
 pub use rails::{Rail, ground_named, volts_of};
+pub use rubric::RubricRow;
 
 pub const DECOUPLING_REACH_MM: f64 = 6.35;
 pub const USB2_SKEW_MM: f64 = 1.27;
@@ -48,28 +50,45 @@ pub struct ReviewArgs {
     pub per_rule: Option<usize>,
     #[serde(default)]
     pub pin: Option<bool>,
+    #[serde(default, rename = "box")]
+    pub area: Option<[f64; 4]>,
+    #[serde(default)]
+    pub from: Option<usize>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
     Warning,
     Advisory,
 }
 
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Evidence {
+    pub measured: f64,
+    pub limit: f64,
+    pub unit: &'static str,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Finding {
+    pub id: String,
     pub n: usize,
     pub check: &'static str,
     pub severity: Severity,
-    pub x: f64,
-    pub y: f64,
-    pub items: String,
-    pub detail: String,
+    pub refs: Vec<String>,
+    pub nets: Vec<String>,
+    pub at_mm: [f64; 2],
+    pub what: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<Evidence>,
+    pub fix: String,
     #[serde(skip)]
     pub at: V2,
     #[serde(skip)]
     pub parts: Vec<String>,
+    #[serde(skip)]
+    pub label: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -94,6 +113,9 @@ pub struct Review {
     pub warnings: usize,
     pub advisories: usize,
     pub checks: Vec<CheckRow>,
+    pub rubric: Vec<RubricRow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_from: Option<usize>,
     pub findings: Vec<Finding>,
     pub advisory: Vec<Finding>,
     pub rails: Vec<RailRow>,
@@ -108,20 +130,27 @@ pub struct Review {
 struct Raw {
     severity: Severity,
     at: V2,
-    items: Vec<String>,
-    parts: Vec<String>,
-    detail: String,
+    refs: Vec<String>,
+    nets: Vec<String>,
+    label: String,
+    what: String,
+    fix: String,
+    evidence: Option<Evidence>,
     size: f64,
 }
 
 impl Raw {
-    fn new(severity: Severity, at: V2, items: Vec<String>, detail: String) -> Raw {
-        let parts = items.iter().map(|item| item.split('.').next().unwrap_or(item).to_owned()).collect();
-        Raw { severity, at, items, parts, detail, size: 0.0 }
+    fn new(severity: Severity, at: V2, refs: Vec<String>, nets: Vec<String>, label: String, what: String, fix: String) -> Raw {
+        Raw { severity, at, refs, nets, label, what, fix, evidence: None, size: 0.0 }
     }
 
     fn sized(mut self, size: f64) -> Raw {
         self.size = size;
+        self
+    }
+
+    fn with_evidence(mut self, evidence: Evidence) -> Raw {
+        self.evidence = Some(evidence);
         self
     }
 }
@@ -148,12 +177,14 @@ pub fn review(engine: &Engine, names: &Names, args: &ReviewArgs) -> Result<Revie
     let design = engine.design();
     let rails = rails::Rails::of(design, board);
     let parts = parts::Parts::of(design, names, board);
-    let mut review = Review { warnings: 0, advisories: 0, checks: Vec::new(), findings: Vec::new(), advisory: Vec::new(), rails: Vec::new(), pinned: None, all: Vec::new(), next: Vec::new() };
+    let mut rail_rows = Vec::new();
+    let mut rows: Vec<CheckRow> = Vec::new();
+    let mut all: Vec<Finding> = Vec::new();
     for (check, rule) in CHECKS.iter().filter(|(name, _)| wanted.contains(name)) {
         let pass = match *check {
             "power" => {
-                let (pass, rows) = power::power(board, &rails, &parts);
-                review.rails = rows;
+                let (pass, found_rows) = power::power(board, &rails, &parts);
+                rail_rows = found_rows;
                 pass
             }
             "decoupling" => power::decoupling(board, &rails, &parts),
@@ -162,40 +193,115 @@ pub fn review(engine: &Engine, names: &Names, args: &ReviewArgs) -> Result<Revie
             _ => layout::thermal(board),
         };
         let mut found = pass.found;
-        found.sort_by(|a, b| a.severity.cmp(&b.severity).then(b.size.total_cmp(&a.size)).then(a.items.cmp(&b.items)));
-        let (mut shown_findings, mut shown_advisory) = (0, 0);
+        found.sort_by(|a, b| a.severity.cmp(&b.severity).then(b.size.total_cmp(&a.size)).then(a.label.cmp(&b.label)));
         for raw in found {
-            let n = review.all.len() + 1;
-            let finding = Finding { n, check, severity: raw.severity, x: mm(raw.at.x.into()), y: mm(raw.at.y.into()), items: raw.items.join(", "), detail: raw.detail, at: raw.at, parts: raw.parts };
-            let (count, shown, list) = match finding.severity {
-                Severity::Warning => (&mut review.warnings, &mut shown_findings, &mut review.findings),
-                Severity::Advisory => (&mut review.advisories, &mut shown_advisory, &mut review.advisory),
-            };
-            *count += 1;
-            if *shown < per_rule {
-                *shown += 1;
-                list.push(finding.clone());
-            }
-            review.all.push(finding);
+            let id = finding_id(check, &raw.refs, raw.at);
+            let parts = raw.refs.clone();
+            all.push(Finding { id, n: 0, check, severity: raw.severity, refs: raw.refs, nets: raw.nets, at_mm: [mm(raw.at.x.into()), mm(raw.at.y.into())], what: raw.what, evidence: raw.evidence, fix: raw.fix, at: raw.at, parts, label: raw.label });
         }
-        let found = review.all.iter().filter(|finding| finding.check == *check).count();
-        review.checks.push(CheckRow { check, looked_at: pass.looked_at, found, shown: shown_findings + shown_advisory, rule });
+        rows.push(CheckRow { check, looked_at: pass.looked_at, found: 0, shown: 0, rule });
     }
-    if let Some(first) = review.findings.first() {
-        let span = 4.0;
-        review.next.push(Hint::new("render", "the first finding").arg("box", serde_json::json!([first.x - span, first.y - span, first.x + span, first.y + span])).arg("annotate", serde_json::json!(["refs"])));
+    if let Some([x1, y1, x2, y2]) = args.area {
+        let (lo_x, hi_x, lo_y, hi_y) = (x1.min(x2), x1.max(x2), y1.min(y2), y1.max(y2));
+        all.retain(|finding| finding.at_mm[0] >= lo_x && finding.at_mm[0] <= hi_x && finding.at_mm[1] >= lo_y && finding.at_mm[1] <= hi_y);
     }
-    if review.findings.len() + review.advisory.len() < review.all.len() {
+    for (index, finding) in all.iter_mut().enumerate() {
+        finding.n = index + 1;
+    }
+    for row in &mut rows {
+        row.found = all.iter().filter(|finding| finding.check == row.check).count();
+    }
+    let warnings = all.iter().filter(|finding| finding.severity == Severity::Warning).count();
+    let advisories = all.len() - warnings;
+    let (findings, advisory, next_from) = match args.from {
+        Some(from) => {
+            let (page, next_from) = page_of(&all, from);
+            (page, Vec::new(), next_from)
+        }
+        None => {
+            let mut shown: std::collections::HashMap<(&'static str, Severity), usize> = std::collections::HashMap::new();
+            let mut finds = Vec::new();
+            let mut advs = Vec::new();
+            for finding in &all {
+                let taken = shown.entry((finding.check, finding.severity)).or_default();
+                if *taken < per_rule {
+                    *taken += 1;
+                    match finding.severity {
+                        Severity::Warning => finds.push(finding.clone()),
+                        Severity::Advisory => advs.push(finding.clone()),
+                    }
+                }
+            }
+            (finds, advs, None)
+        }
+    };
+    for row in &mut rows {
+        row.shown = findings.iter().chain(&advisory).filter(|finding| finding.check == row.check).count();
+    }
+    let rubric_rows = rubric::rubric(&rows);
+    let mut next: Vec<Hint> = Vec::new();
+    if let Some(first) = findings.first() {
+        next.push(Hint::new("render", "the first finding").arg("finding", first.id.as_str()));
+    }
+    if let Some(next_from) = next_from {
+        let mut more = Hint::new("check", "the next findings").arg("review", true).arg("from", next_from);
+        if let Some(checks) = &args.checks {
+            more = more.arg("checks", serde_json::json!(checks));
+        }
+        if let Some(area) = &args.area {
+            more = more.arg("box", serde_json::json!(area));
+        }
+        next.push(more);
+    } else if findings.len() + advisory.len() < all.len() {
         let mut every = Hint::new("check", "every finding of each check").arg("review", true);
         if let Some(checks) = &args.checks {
             every = every.arg("checks", serde_json::json!(checks));
         }
-        review.next.push(every.arg("per_rule", review.checks.iter().map(|row| row.found).max().unwrap_or(0)));
+        next.push(every.arg("per_rule", rows.iter().map(|row| row.found).max().unwrap_or(0)));
     }
-    if args.pin == Some(true) {
-        review.pinned = Some(pins::pin(engine, names, &review.findings)?);
+    let pinned = if args.pin == Some(true) { Some(pins::pin(engine, names, &findings)?) } else { None };
+    Ok(Review { warnings, advisories, checks: rows, rubric: rubric_rows, next_from, findings, advisory, rails: rail_rows, pinned, all, next })
+}
+
+const FINDINGS_PAGE_BYTES: usize = 2048;
+
+fn page_of(all: &[Finding], from: usize) -> (Vec<Finding>, Option<usize>) {
+    if from >= all.len() {
+        return (Vec::new(), None);
     }
-    Ok(review)
+    let mut bytes = 0usize;
+    let mut page = Vec::new();
+    for finding in &all[from..] {
+        let size = serde_json::to_string(finding).map_or(0, |text| text.len()) + 1;
+        if !page.is_empty() && bytes + size > FINDINGS_PAGE_BYTES {
+            break;
+        }
+        bytes += size;
+        page.push(finding.clone());
+    }
+    let next_from = (from + page.len() < all.len()).then_some(from + page.len());
+    (page, next_from)
+}
+
+fn finding_id(check: &str, refs: &[String], at: V2) -> String {
+    let mut sorted: Vec<&String> = refs.iter().collect();
+    sorted.sort();
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut mix = |bytes: &[u8]| {
+        for &byte in bytes {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    };
+    mix(check.as_bytes());
+    mix(&[0xff]);
+    for reference in sorted {
+        mix(reference.as_bytes());
+        mix(&[0xff]);
+    }
+    mix(&((f64::from(at.x) / 100_000.0).round() as i64).to_le_bytes());
+    mix(&((f64::from(at.y) / 100_000.0).round() as i64).to_le_bytes());
+    format!("F-{:04x}", hash & 0xffff)
 }
 
 fn letters(reference: &str) -> String {
