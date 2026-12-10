@@ -80,7 +80,7 @@ pub struct ZipWriter<W: Write> {
     count: u32,
 }
 
-const TOO_LARGE: u64 = u64::from(u32::MAX - 1);
+const TOO_LARGE: u64 = u32::MAX as u64 - 1;
 
 fn put16(out: &mut Vec<u8>, v: u16) {
     out.extend_from_slice(&v.to_le_bytes());
@@ -183,7 +183,7 @@ fn get32(b: &[u8], at: usize) -> Result<u32, ZipError> {
 
 pub fn entries(bytes: &[u8]) -> Result<Vec<ZipEntry>, ZipError> {
     let search_from = bytes.len().saturating_sub(22 + usize::from(u16::MAX));
-    let end = (search_from..=bytes.len().saturating_sub(22)).rev().find(|&at| get32(bytes, at) == Ok(END_OF_DIRECTORY)).ok_or(ZipError::NotAZip)?;
+    let end = (search_from..=bytes.len().saturating_sub(22)).rev().find(|&at| matches!(get32(bytes, at), Ok(END_OF_DIRECTORY))).ok_or(ZipError::NotAZip)?;
     let count = get16(bytes, end + 10)?;
     let mut at = get32(bytes, end + 16)? as usize;
     let mut list = Vec::with_capacity(usize::from(count));
