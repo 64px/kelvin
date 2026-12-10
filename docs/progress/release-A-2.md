@@ -9,8 +9,8 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | Package | Builder | Level | After | State | Lane / branch / batch |
 | --- | --- | --- | --- | --- | --- |
 | A2b | Ember | 1 | none | merged into v02 (batch 1) | `t3/a2b` (`b6defdace`), thread `…command%3Amcp%3A66a814e9-…%3Aa2-lane-a2b-1` |
-| A2a | lead | 2 | A1a in v02 | done, goes in batch 2 | int/A-2, record `done/A2a.md` |
-| A3e | Ember | 2 | A1a in v02 | lane done, under review | `t3/a3e` (`705d3b174`), thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3e-1` |
+| A2a | lead | 2 | A1a in v02 | batch 2 handed over | int/A-2, record `done/A2a.md` |
+| A3e | Ember | 2 | A1a in v02 | batch 2 handed over | `t3/a3e` (`705d3b174`), thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3e-1` |
 | A3a | Ember | 3 | A2a | todo | |
 | A3d | Ember | 3 | A2a | todo | |
 | A3f | Ember | 3 | A2a | todo | |
@@ -36,7 +36,8 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 
 ## Open
 
-- v02: `core::checks_tests::drc_exclusion_with_comment_undoes_and_saves` and `erc_markers_report_and_exclusion` fail at `9fd199d16` (last touched by the test cut `tc-eng1`); report with batch 2.
+- v02, not from this group (reported with batch 2): `core::checks_tests::drc_exclusion_with_comment_undoes_and_saves` and `erc_markers_report_and_exclusion` fail; `file-size` fails on `keymap.rs`, `shell/mod.rs`, `tools/draw.rs`.
+- `plugins tests::a_stepped_run_blocks_nothing_and_can_be_cancelled` failed once (left 2, right 1) and passed on the rerun.
 - For A5: the `do` instructions should say to run `zone.fill` once before save, not after each routing call (A2a step 7b).
 
 - For lead A-1 (from A2b step 12, `bench-agent.md` does not exist yet): `kicad-cli` 10.0.7 on `pic_programmer` gives 41 `lib_footprint_issues` and 44 `footprint_link_issues` with an empty config home, 0 and 0 with the stock global tables; Kelvin gives the same. The audit's library warnings came from the grading environment.
