@@ -138,6 +138,7 @@ pub struct BoardDraw {
     lit: Vec<(ItemId, Emphasis)>,
     layers: Vec<Annotated>,
     mark: Option<(String, V2)>,
+    said: Option<String>,
 }
 
 enum Annotated {
@@ -149,7 +150,6 @@ enum Annotated {
 enum Spots {
     Held(Arc<Report>),
     Numbered(CheckJob),
-    Aside(CheckJob),
 }
 
 pub fn start(engine: &Engine, views: &mut Views, args: RenderArgs) -> Result<Drawing, AxError> {
@@ -158,7 +158,17 @@ pub fn start(engine: &Engine, views: &mut Views, args: RenderArgs) -> Result<Dra
         return Err(AxError::argument("size", format!("{size} is under 64"), "leave it out for 800 pixels"));
     }
     let design = engine.design();
-    let spot = args.violation.map(|n| engine.ax().violation(n)).transpose()?;
+    let spot = args
+        .violation
+        .map(|n| {
+            let check = match args.view {
+                Some(View::Schematic) => Checked::Erc,
+                None if design.board.is_none() => Checked::Erc,
+                _ => Checked::Drc,
+            };
+            engine.ax().violation(n, check)
+        })
+        .transpose()?;
     let names = engine.ax();
     let symbol = args.focus.as_deref().filter(|name| names.names().is_symbol(name) && !names.names().is_part(name) && !names.names().is_net(name));
     let view = match (args.view, &spot, symbol) {
@@ -169,11 +179,6 @@ pub fn start(engine: &Engine, views: &mut Views, args: RenderArgs) -> Result<Dra
     };
     if args.sheet.is_some() && view == View::Board {
         return Err(AxError::argument("sheet", "sheet picks a schematic page", "pass view: schematic with it"));
-    }
-    if let Some(violation) = &spot
-        && (violation.check == Checked::Erc) != (view == View::Schematic)
-    {
-        return Err(AxError::argument("view", "the violation belongs to the other view", "leave view out to draw the violation where it is"));
     }
     match view {
         View::Board => Ok(Drawing::Board(Box::new(board_draw(engine, views, &args, spot, size)?))),
@@ -228,7 +233,7 @@ fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Vi
     }
     if args.focus.is_some()
         && args.annotate.contains(&Annotation::Drc)
-        && let Some(report) = ax.last_check().filter(|report| report.check == Checked::Drc)
+        && let Some(report) = ax.last_check(Checked::Drc)
     {
         let focus = frame;
         for spot in report.spots.iter().filter(|spot| focus.contains(spot.at)) {
@@ -281,13 +286,14 @@ fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Vi
         size,
         lit,
         layers,
-        mark: spot.map(|violation| (violation.n.to_string(), violation.at)),
+        mark: spot.as_ref().map(|violation| (violation.n.to_string(), violation.at)),
+        said: spot.map(|violation| violation.said),
     })
 }
 
 impl BoardDraw {
     fn run(self, views: &mut Views) -> Result<(Picture, Vec<u8>), AxError> {
-        let BoardDraw { revision, board, inputs, frame, size, lit, layers, mark: spot } = self;
+        let BoardDraw { revision, board, inputs, frame, size, lit, layers, mark: spot, said } = self;
         if let Some(inputs) = inputs {
             views.board = Some(board_view(board, inputs, revision, views.board.take()));
         }
@@ -298,7 +304,7 @@ impl BoardDraw {
         let overlay = view.overlay;
         let scene = &mut view.scene;
         let mut added: Vec<Handle> = Vec::new();
-        let mut drawn = Vec::new();
+        let mut drawn: Vec<String> = said.into_iter().collect();
         if !lit.is_empty() {
             for &(item, emphasis) in &lit {
                 scene.set_emphasis(item, emphasis);
@@ -320,22 +326,19 @@ impl BoardDraw {
                     drawn.push(said);
                 }
                 Annotated::Drc(spots) => {
-                    let (report, numbered, source) = match spots {
+                    let (report, source) = match spots {
                         Spots::Held(report) => {
                             let source = format!("the check at revision {}", report.revision);
-                            (report, true, source)
+                            (report, source)
                         }
-                        Spots::Numbered(job) => (Arc::new(job.run()), true, "a new DRC of this frame; violation numbers now follow it".to_owned()),
-                        Spots::Aside(job) => (Arc::new(job.run_aside()), false, "a DRC of this frame, unnumbered: the numbers of the last check belong to its ERC".to_owned()),
+                        Spots::Numbered(job) => (Arc::new(job.run()), "a new DRC of this frame; violation numbers now follow it".to_owned()),
                     };
                     let shown: Vec<(usize, V2)> = report.spots.iter().enumerate().map(|(k, spot)| (k + 1, spot.at)).filter(|&(_, at)| frame.contains(at)).collect();
                     for &(_, at) in &shown {
                         ring(&mut scene.scene, overlay, &mut added, at, px);
                     }
-                    if numbered {
-                        for (numbers, at) in clustered(&shown, px(80.0), px(40.0)) {
-                            label(&mut scene.scene, overlay, &mut added, &numbers, beside(at, px), px);
-                        }
+                    for (numbers, at) in clustered(&shown, px(80.0), px(40.0)) {
+                        label(&mut scene.scene, overlay, &mut added, &numbers, beside(at, px), px);
                     }
                     drawn.push(format!("drc: {} violations from {source}", shown.len()));
                 }
@@ -518,10 +521,9 @@ fn ratsnest(engine: &Engine, board: &Board) -> Vec<(V2, V2)> {
 
 fn drc_spots(engine: &Engine, frame: Box2I) -> Result<Spots, AxError> {
     let ax = engine.ax();
-    let args = CheckArgs { area: Some(box_mm(frame, 1e6)), per_rule: Some(0), ..CheckArgs::default() };
-    Ok(match ax.last_check() {
-        Some(report) if report.check == Checked::Drc => Spots::Held(report),
-        Some(_) => Spots::Aside(ax.check(&args)?),
+    let args = CheckArgs { area: Some(box_mm(frame, 1e6)), per_rule: Some(usize::MAX), ..CheckArgs::default() };
+    Ok(match ax.last_check(Checked::Drc) {
+        Some(report) => Spots::Held(report),
         None => Spots::Numbered(ax.check(&args)?),
     })
 }
@@ -537,13 +539,13 @@ fn render_sheet(engine: &Engine, views: &mut Views, args: &RenderArgs, spot: Opt
         None => None,
     };
     let page = args.sheet.as_deref();
-    let index = match (page, symbol, spot) {
+    let index = match (page, symbol, spot.as_ref()) {
         (Some(page), ..) => schematic.hierarchy.iter().position(|path| path.page_number == page).ok_or_else(|| {
             let pages: Vec<&str> = schematic.hierarchy.iter().map(|path| path.page_number.as_str()).collect();
             AxError::argument("sheet", format!("no sheet has page number {page}"), format!("the pages are {}", pages.join(", ")))
         })?,
         (None, Some(symbol), _) => symbol.sheet,
-        (None, None, Some(Violation { sheet: Some(sheet), .. })) => sheet,
+        (None, None, Some(&Violation { sheet: Some(sheet), .. })) => sheet,
         _ => 0,
     };
     let revision = engine.revision();
@@ -555,7 +557,7 @@ fn render_sheet(engine: &Engine, views: &mut Views, args: &RenderArgs, spot: Opt
     let gpu = gpu(&mut views.gpu)?;
     let view = views.sheet.as_mut().expect("the sheet view was just built");
     let mut lit: Vec<Handle> = Vec::new();
-    let mut frame = match (symbol, spot, args.area.filter(|_| args.focus.is_none())) {
+    let mut frame = match (symbol, spot.as_ref(), args.area.filter(|_| args.focus.is_none())) {
         (Some(symbol), None, None) => {
             if symbol.sheet != index {
                 return Err(AxError::argument("sheet", format!("{} is on another sheet", args.focus.as_deref().unwrap_or_default()), "leave sheet out to go to the symbol"));
@@ -580,7 +582,7 @@ fn render_sheet(engine: &Engine, views: &mut Views, args: &RenderArgs, spot: Opt
         view.built.scene.set_emphasis(handle, Emphasis::Highlight);
     }
     view.built.scene.dim_normal = !lit.is_empty();
-    if let Some(violation) = spot {
+    if let Some(violation) = &spot {
         mark(&mut view.built.scene, view.overlay, &mut added, &violation.n.to_string(), violation.at, px);
     }
     for &handle in &added {
@@ -594,7 +596,8 @@ fn render_sheet(engine: &Engine, views: &mut Views, args: &RenderArgs, spot: Opt
         view.built.scene.clear_emphasis();
     }
     let sheet = Some(schematic.hierarchy[index].page_number.clone());
-    Ok((Picture { view: View::Schematic, sheet, box_mm: box_mm(frame, SCH_IU_PER_MM), size: [pixels.0, pixels.1], revision, drawn: Vec::new() }, png))
+    let drawn = spot.map(|violation| violation.said).into_iter().collect();
+    Ok((Picture { view: View::Schematic, sheet, box_mm: box_mm(frame, SCH_IU_PER_MM), size: [pixels.0, pixels.1], revision, drawn }, png))
 }
 
 fn sheet_scene(engine: &Engine, index: usize) -> SheetScene {

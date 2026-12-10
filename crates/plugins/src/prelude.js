@@ -362,6 +362,7 @@
       render3d: (options) => call("export_render3d", options ?? {}),
       layers: (options) => call("export_layers", typeof options?.layers === "string" ? { ...options, layers: [options.layers] } : (options ?? {})),
     }),
+    fab: (options) => call("export_fab", { house: "kicad", ...(options ?? {}) }),
     blender: Object.freeze({ open: (options) => call("blender_open", options ?? {}) }),
     selection: () => call("selection"),
     plugins: () => call("plugins"),
