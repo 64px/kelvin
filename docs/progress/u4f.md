@@ -20,17 +20,31 @@ nothing (EXECUTION section 4); the batch renders the after pictures.
   text after the spacer; value stays the muted second line.
   seen (before): `footprint-text-box-point-editor.png` wraps the title over
   three lines over "Text Properties"; the dimension editor title truncates.
-- UI-b2-28 (S1), 703685105: Kind::Table commit frames the new table
-  (`zoom_to_selection` after selection in draw.rs commit_then; footprint view
-  gained a `selection_bounds_in` arm); draw previews mark the first point
-  "Table origin" and the cursor "Cursor start" (board tables: first click is
-  "Cursor start", the point the table origin follows is "Table origin").
-  Scene staging frames the table area. No before picture existed.
-- UI-b7-11 (S1), 703685105: field Layer pick lists the board's enabled layers
-  (`board.enabled_layers.ui_order()`, the inspector's own source), current
-  value pinned first and checked; orientation cells show the degree sign
-  ("90°") and commit strips it, so free angles still parse and store the
-  same raw values. No before picture existed.
+- UI-b2-28 (S1), 703685105, corrected 2f836f358: Kind::Table commit frames
+  the new table (`zoom_to_selection` after selection in draw.rs commit_then;
+  footprint view gained a `selection_bounds_in` arm); scene staging frames
+  the table area. The audit's two origins are the inspector's Position X/Y
+  and Start X/Y rows of a PCB table showing the same numbers: for a single
+  PcbTable selection the inspector now shows Position as "Table origin X/Y"
+  and Start as "Cursor start X/Y", display only (Property.label); engine
+  property names and every item.set key stay `Property.name`. The first
+  submission's draw-preview pills and start mark are reverted
+  (draw_table.rs is back to base). No before picture existed.
+- UI-b7-11 (S1), 703685105, corrected fae714d4f: field Layer pick lists the
+  board's enabled layers (`board.enabled_layers.ui_order()`, the inspector's
+  own source), current value pinned first and checked; orientation cells
+  show the degree sign ("90°") and commit strips it, so free angles still
+  parse and store the same raw values. Choice `value` is the canonical
+  `PcbLayerId::name()` ("F.SilkS", the only form `name_to_layer` and the
+  fields apply accept), `label` is the board's layer name; the board is the
+  design board when the table edits a board footprint (`FpFields.board` is
+  Some), the footprint editor's board otherwise. Pinned test
+  `field_layer_choices_use_canonical_names_and_pin_the_current_once`: with
+  F.SilkS user-named "MySilk" on the holder board, every choice value
+  parses with `name_to_layer`, the F.SilkS choice is labelled "MySilk",
+  and the current value is pinned once, not duplicated. Breaking line:
+  `value: board.layer_name(id)` in `layer_choices`
+  (crates/app/src/fp_fields/pick.rs). No before picture existed.
 - UI-b1-05 (S2), d3f46b207: associations keeps its single Close primary; the
   generic form footer no longer adds Cancel beside a lone Close default
   button (form_footer.rs). No before picture existed.
@@ -71,10 +85,28 @@ nothing (EXECUTION section 4); the batch renders the after pictures.
   "1 changed" as the scene name promises.
   seen (before): `footprint-assignment-3d.png` footer "63 symbols, 0 changed"
   beside Undo/Redo/two saves/Cancel/OK; changed-state row marking absent.
-- UI-b2-81 (S3), 5e7c83783: the shared 3D preview slot fits the model faces'
-  bounds (sphere fit into the 45-degree frustum at 80% fill, pane aspect
-  when known) and centres on the model, not the host board; the pane title
-  help reads "Drag to rotate" on hover.
+- UI-b2-81 (S3), 5e7c83783, corrected d07ecbcbd: the shared 3D preview slot
+  fits the placed models' bounds and centres on them; the pane title help
+  reads "Drag to rotate" on hover. `studio.faces` is only the board slab;
+  the models are `studio.meshes`. The bounds come from the renderer's own
+  placement (`pbr::model_bounds` in crates/render/src/model3d/pbr/
+  instances.rs): for each shown footprint model, the world matrix is the
+  footprint matrix times the model offset/rotation/scale matrix (the same
+  `model_world` the instances pass draws with), applied to the mesh
+  bbox corners; the board box is the fallback only when no model is
+  placed. Zoom mapping (`TrackBall::zoom` in
+  crates/render/src/model3d/camera.rs): a fresh camera has zoom 1 and
+  camera_pos [0,0,-16]; `zoom(f)` divides zoom by f (clamped to
+  [0.02, 2]) and divides camera_pos[2] by the effective f, so the
+  look-at distance becomes 16/f (f clamped to [0.5, 50]). The projection
+  is perspective at 45 degrees, so the visible height at the model is
+  2 * distance * tan(22.5°) and the visible width is that times the pane
+  aspect. The fit passes f = 16 / (r / (min(tan_v, tan_v * aspect) *
+  0.8)) for the model sphere radius r, so the sphere diameter fills 80%
+  of the limiting frustum dimension. Both callers need the same framing
+  (the chooser/viewer/assignment preview and the models panel differ only
+  in pane size, whose aspect is read at fit time), so the dead `wide`
+  parameter and its arguments are removed.
   seen (before): `place-footprint-chooser-3d.png` and
   `footprint-assignment-3d.png` show the model small on a cropped board
   fragment with an unexplained gizmo at the corner.
@@ -90,7 +122,11 @@ Action::Save file write; field cells store the same raw layer names and
 the same f64 angle text (the degree sign is shown and stripped, never
 stored); dimension text placement stays the engine's KiCad port, so saved
 dimension text positions match KiCad. Camera framing, overlays, dots and
-toasts write no files.
+toasts write no files. The table row labels are display text only
+(Property.label); `Property.name` and therefore every item.set key are
+unchanged. The 3D fit reads the renderer's placed-model bounds; it
+changes no scene data (`model_world` is the instances pass's own matrix,
+extracted unchanged).
 
 ## Remaining
 
