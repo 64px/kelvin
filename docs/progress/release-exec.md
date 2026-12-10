@@ -63,6 +63,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 02:2x | T-C 2 | 7eb945184 | T1b, T1c, T3a, T3b, T3c (verified after the early merge); gate leftovers fixed by the orchestrator in e9694396c |
 | 2026-12-10 02:5x | W 1 | 078932b5a | W1A. Orchestrator's review of the renders: a blue rectangle around the traffic lights in every render; the search hint reads Ctrl K in the macOS layout (mockup: Cmd K); the search field's width changes with the project name (cut to "Search or run a com..." on ecc83-pp). Sent to lead W |
 | 2026-12-10 03:2x | S-1 1 | 754a98061 | S1a, S1d (roundtrip: 767 identical, 351 legacy, 1 failure on a 29-byte qa placeholder) |
+| 2026-12-10 03:4x | A-2 3 | 1235f9ca1 | A3f, A3a, attach test fix |
 
 ## Daily gate passes
 
@@ -190,9 +191,9 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A2b | A-2 | Ember | M | 1 | merged | A-2 1 | done/A2b.md |
 | A2a | A-2 | Sonnet | M | 2 | merged | A-2 2 | done/A2a.md (orchestrator-reviewed: 7b skipped on measurement, fix moved to A5's text) |
 | A3e | A-2 | Ember | M | 2 | merged | A-2 2 | done/A3e.md |
-| A3a | A-2 | Ember | M | 3 | todo | | |
+| A3a | A-2 | Ember | M | 3 | merged | A-2 3 | done/A3a.md |
 | A3d | A-2 | Ember | M | 3 | todo | | |
-| A3f | A-2 | Ember | M | 3 | todo | | |
+| A3f | A-2 | Ember | M | 3 | merged | A-2 3 | done/A3f.md |
 | A8a | A-2 | Ember | M | 3 | todo | | |
 | A3c | A-2 | Ember | L | 4 | todo | | |
 | A8b | A-2 | Ember | M | 4 | todo | | |
