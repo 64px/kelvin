@@ -598,7 +598,13 @@ fn search(docs: &[Doc], args: Value, out: Out) -> Result<Reply, AxError> {
         return Ok(Reply::text(out.text(&Detailed { matches, showing, results }, &[])));
     }
     let showing = showing_for(matches, results.len());
-    let lines = results.iter().map(|doc| format!("{} [{}] {}", signature(doc), doc.via, gist(&doc.about))).collect();
+    let lines = results
+        .iter()
+        .map(|doc| {
+            let line = format!("{} [{}] {}", signature(doc), doc.via, gist(&doc.about));
+            if doc.via == "plan" { format!("{line}; run it as a plan step: do {{plan: [{{command: {:?}, args: {{...}}}}]}}", doc.name) } else { line }
+        })
+        .collect();
     let recipe = facade::recipe_for(&args.query).map(|(title, calls)| format!("{title}: {calls}"));
     Ok(Reply::text(out.text(&Searched { matches, showing, recipe, results: lines }, &[])))
 }

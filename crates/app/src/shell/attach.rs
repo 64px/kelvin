@@ -388,6 +388,9 @@ impl State {
         if TOOLS.iter().any(|def| def.name == tool) {
             return self.agent_tool(session, tool, args.clone(), reply);
         }
+        if matches!(tool, "vcs" | "project") {
+            return self.agent_step(session, tool, args, reply);
+        }
         if let Some(def) = QUERIES.iter().find(|def| tool_name(def.name) == tool) {
             let _ = reply.send(engine.query(def.name, args).map_err(|error| error.to_string()));
             return;

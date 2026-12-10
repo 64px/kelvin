@@ -10,7 +10,8 @@ use kelvin_ax::claim::{self, Claim};
 use kelvin_ax::codemode;
 use kelvin_ax::do_tool;
 use kelvin_engine::ax::Doc;
-use kelvin_engine::core::{COMMANDS, Call, Engine, PROJECT_OPS, QUERIES, REWRITES, ROUTE_STEPS, VCS_COMMANDS, VCS_QUERIES, args, project_op, vcs_command as run_vcs_command};
+use kelvin_engine::core::project::find_project_op;
+use kelvin_engine::core::{COMMANDS, Call, Engine, PROJECT_OPS, QUERIES, REWRITES, ROUTE_STEPS, VCS_COMMANDS, VCS_QUERIES, args, find_vcs_command, project_op, vcs_command as run_vcs_command};
 use serde_json::{Value, json};
 
 use crate::plugin_tools;
@@ -544,10 +545,17 @@ fn preview_batch(session: &mut Session, _: &str, mut args: Value) -> Result<Tool
 
 fn query(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
     let def = QUERIES.iter().chain(VCS_QUERIES).find(|def| tool_name(def.name) == tool).expect("query tools come from QUERIES");
-    let mut asked = json!({ "name": def.name, "args": args });
+    agent_query(session, json!({ "name": def.name, "args": args }))
+}
+
+pub(crate) fn agent_query(session: &mut Session, args: Value) -> Result<ToolOutput, String> {
+    let name = args["name"].as_str().ok_or("query: name is the name of a query")?.to_owned();
+    let given = if args["args"].is_null() { json!({}) } else { args["args"].clone() };
+    let mut asked = json!({ "name": name, "args": given });
     session.admit("query", &mut asked)?;
+    let name = asked["name"].as_str().unwrap_or_default().to_owned();
     let args = asked["args"].take();
-    output(engine(session)?.query(def.name, &args).map_err(|error| error.to_string())?)
+    output(engine(session)?.query(&name, &args).map_err(|error| error.to_string())?)
 }
 
 fn command(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
@@ -558,19 +566,43 @@ fn command(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput,
     output(engine(session)?.apply_batch(&calls).map_err(|error| error.error.to_string())?)
 }
 
-fn vcs_command(session: &mut Session, tool: &str, mut args: Value) -> Result<ToolOutput, String> {
+fn vcs_command(session: &mut Session, tool: &str, args: Value) -> Result<ToolOutput, String> {
     let def = VCS_COMMANDS.iter().find(|def| tool_name(def.name) == tool).expect("Git command tools come from VCS_COMMANDS");
-    session.access.operation(def.name, &args).map_err(|failure| failure.to_string())?;
+    agent_vcs(session, json!({ "name": def.name, "args": args }))
+}
+
+pub(crate) fn agent_vcs(session: &mut Session, args: Value) -> Result<ToolOutput, String> {
+    let name = args["name"].as_str().ok_or("vcs: name is the name of a Git command")?.to_owned();
+    let def = find_vcs_command(&name).ok_or_else(|| format!("no Git command has this name: {name}"))?;
+    let mut vargs = if args["args"].is_null() { json!({}) } else { args["args"].clone() };
+    session.access.operation(def.name, &vargs).map_err(|failure| failure.to_string())?;
     let rewrites = REWRITES.contains(&def.name);
-    let discard = rewrites && args.as_object_mut().and_then(|given| given.remove("discard")) == Some(Value::Bool(true));
+    let discard = rewrites && vargs.as_object_mut().and_then(|given| given.remove("discard")) == Some(Value::Bool(true));
     if rewrites && !discard && session.has_unsaved() {
         return Err(format!("{} rewrites the files and the open design has unsaved changes. Save them first, or pass discard: true to lose them", def.name));
     }
-    let mut reply = run_vcs_command(session.engine.as_ref(), def.name, &args).map_err(|error| error.to_string())?;
+    let mut reply = run_vcs_command(session.engine.as_ref(), def.name, &vargs).map_err(|error| error.to_string())?;
     let rewritten = reply.get("success").is_none_or(|success| success == true) || session.engine.as_ref().is_some_and(|engine| !engine.disk_changes().is_empty());
     if rewrites && rewritten {
         session.reload()?;
         reply["reloaded"] = json!(true);
+    }
+    output(reply)
+}
+
+pub(crate) fn agent_project(session: &mut Session, args: Value) -> Result<ToolOutput, String> {
+    let name = args["name"].as_str().ok_or("project: name is the name of a project operation")?.to_owned();
+    let def = find_project_op(&name).ok_or_else(|| format!("no project operation has this name: {name}"))?;
+    let vargs = if args["args"].is_null() { json!({}) } else { args["args"].clone() };
+    let folder = session.engine.as_ref().map(|engine| engine.design().dir.clone()).unwrap_or_default();
+    let needs = kelvin_ax::access::project_needs(def.name, &vargs, &folder);
+    session.access.level().require(needs, def.name).map_err(|failure| failure.to_string())?;
+    let mut reply = project_op(def.name, &vargs).map_err(|error| error.to_string())?;
+    if matches!(def.name, "project.import_schematic" | "project.import_board") && session.opened.is_some() {
+        session.reload()?;
+        if let Some(fields) = reply.as_object_mut() {
+            fields.insert("reloaded".to_owned(), json!(true));
+        }
     }
     output(reply)
 }

@@ -181,6 +181,20 @@ fn the_sandbox_has_no_way_out() {
 }
 
 #[test]
+fn the_refusal_in_a_script_names_the_plan_route() {
+    let mut engine = engine("plan-hint");
+    let refused = error(go(&mut engine, "kelvin.apply('board.import_netlist', {netlist: 'x.net'})", Mode::Apply));
+    assert!(refused.contains("not allowed in a script"), "{refused}");
+    assert!(refused.contains("run it as a plan step: do {plan: [{command: \"board.import_netlist\", args: {netlist: ...}}]}"), "{refused}");
+    let refused = error(go(&mut engine, "kelvin.apply('vcs.commit', {})", Mode::Apply));
+    assert!(refused.contains("run it as a plan step: do {plan: [{command: \"vcs.commit\", args: {message: ...}}]}"), "{refused}");
+    let refused = error(go(&mut engine, "kelvin.query('vcs.diff', {})", Mode::Apply));
+    assert!(refused.contains("run it as a plan step: do {plan: [{command: \"vcs.diff\", args: {...}}]}"), "{refused}");
+    let refused = error(go(&mut engine, "kelvin.query('sch.bom_generator', {path: 'x.csv'})", Mode::Apply));
+    assert!(refused.contains("do {plan: [{command: \"sch.bom_generator\", args: {path: ...}}]}"), "{refused}");
+}
+
+#[test]
 fn permissions_are_checked_against_what_changed() {
     let mut engine = engine("permissions");
     let mut script = Script::agent(MOVE, crate::Permissions::all());

@@ -6,7 +6,7 @@ use kelvin_engine::ax::toon;
 use serde_json::{Value, json};
 
 use crate::mcp::{Tool, ToolOutput};
-use crate::session::{Remote, Session, agent_create, agent_open, agent_tools, forward};
+use crate::session::{Remote, Session, agent_create, agent_open, agent_project, agent_query, agent_tools, agent_vcs, forward};
 
 type Inner<S> = fn(&mut S, &str, Value) -> Result<ToolOutput, String>;
 
@@ -14,7 +14,7 @@ const OPEN: &str = "Opens a .kicad_pro, .kicad_sch or .kicad_pcb and returns its
 
 const DO_HEAD: &str = "Changes the design in one call; give one of code, plan, plugin or undo";
 const DO_PATH: &str = ", and path on the first call instead of a separate open (create: true makes a new empty project there)";
-const DO_TAIL: &str = ". `code` is a JavaScript body that runs with the kelvin.* API (`search` finds calls). `plan` is engine commands in order; each sees the earlier names. After a change it runs DRC and ERC (verify narrows the report, none skips) and returns what is worse or better than the saved files, with new violations as #handles that any name argument takes. `save: true` writes only when the files would gain no error, keep their design rules and no pad leaves its schematic net; verify none writes unchecked. `preview: true` changes nothing (try geometry so, not apply and undo). A plugin: {action: \"scaffold\", id} returns its two files; overwrite them, then {action: \"test\" or \"run\", id, params}, with save: true on the run. Files, in code: kelvin.export.layers({layers:[\"F.Cu\",\"Edge.Cuts\"], file, width, picture:true}) writes a PNG of board layers and shows it in the reply (file optional); kelvin.export.fab({house, folder}) is a board-house package in that house's formats. 3D render, from the shell: kelvin pcb render --side top|bottom -o 3d.png X.kicad_pcb (kelvin.export.render3d only for a studio or Blender look).";
+const DO_TAIL: &str = ". `code` is a JavaScript body that runs with the kelvin.* API (`search` finds calls). `plan` is engine commands in order; each sees the earlier names. A plan step that a script refuses (a file, a Git or a project operation) runs on its own as a step, and the reply lists each step. After a change it runs DRC and ERC (verify narrows the report, none skips) and returns what is worse or better than the saved files, with new violations as #handles that any name argument takes. `save: true` writes only when the files would gain no error, keep their design rules and no pad leaves its schematic net; verify none writes unchecked. `preview: true` changes nothing (try geometry so, not apply and undo). A plugin: {action: \"scaffold\", id} returns its two files; overwrite them, then {action: \"test\" or \"run\", id, params}, with save: true on the run. Files, in code: kelvin.export.layers({layers:[\"F.Cu\",\"Edge.Cuts\"], file, width, picture:true}) writes a PNG of board layers and shows it in the reply (file optional); kelvin.export.fab({house, folder}) is a board-house package in that house's formats. 3D render, from the shell: kelvin pcb render --side top|bottom -o 3d.png X.kicad_pcb (kelvin.export.render3d only for a studio or Blender look).";
 
 fn object(properties: Value, required: &[&str]) -> Value {
     let mut schema = json!({ "type": "object", "properties": properties });
@@ -190,7 +190,12 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
         agent_open(session, "open", json!({ "path": path }))?;
     }
     let mut keys = std::mem::take(&mut session.keys);
-    let outcome = do_tool::run(session, &mut keys, |session, tool, args| local_call(session, tool, args).map(answer_of), args).map(output_of).map_err(|error| format!("{created}{error}"));
+    let outcome = do_tool::run(session, &mut keys, |session, tool, args| match tool {
+        "query" => agent_query(session, args),
+        "vcs" => agent_vcs(session, args),
+        "project" => agent_project(session, args),
+        _ => local_call(session, tool, args),
+    }.map(answer_of), args).map(output_of).map_err(|error| format!("{created}{error}"));
     session.keys = keys;
     let mut reply = outcome?;
     reply.text.insert_str(0, &created);
@@ -206,6 +211,7 @@ fn do_remote(remote: &mut Remote, _: &str, args: Value) -> Result<ToolOutput, St
 
 #[cfg(test)]
 mod tests {
+    use kelvin_ax::access::{Access, Level};
     use serde_json::{Value, json};
 
     use crate::session::Session;
@@ -227,6 +233,42 @@ mod tests {
         assert!(!std::fs::read_to_string(&board).unwrap().contains("agent"), "the undo reached back past the second open");
         let fresh = call("open", json!({ "path": board, "discard": true })).unwrap();
         assert!(!fresh.starts_with("note:"), "{fresh}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_outside_the_project_is_refused_below_level_all() {
+        let dir = crate::replay::scratch("cli-plan-outside");
+        let board = dir.join("t.kicad_pcb");
+        std::fs::write(&board, "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)))").unwrap();
+        std::fs::write(dir.join("t.kicad_pro"), "{}").unwrap();
+        let outside = dir.parent().unwrap().join(format!("kelvin-outside-{}", std::process::id()));
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("x.net"), "(export (version D))").unwrap();
+        let mut session = Session::new(None);
+        let tools = super::tools();
+        let plan = |netlist: &str| json!({ "plan": [{ "command": "board.import_netlist", "args": { "netlist": netlist } }], "verify": "none" });
+        let refused = {
+            let mut call = |name: &str, args: Value| (tools.iter().find(|tool| tool.name == name).unwrap().call)(&mut session, name, args).map(|out| out.text);
+            call("open", json!({ "path": board })).unwrap();
+            call("do", plan("../x.net")).unwrap()
+        };
+        assert!(refused.contains("board.import_netlist") && refused.contains("inside the project folder") && refused.contains("stopped at step 1"), "{refused}");
+        #[cfg(unix)]
+        {
+            let link = dir.join("link.net");
+            std::os::unix::fs::symlink(outside.join("x.net"), &link).unwrap();
+            let mut call = |name: &str, args: Value| (tools.iter().find(|tool| tool.name == name).unwrap().call)(&mut session, name, args).map(|out| out.text);
+            let refused = call("do", plan(&link.display().to_string())).unwrap();
+            assert!(refused.contains("inside the project folder"), "{refused}");
+        }
+        session.access = Access::new(Level::All);
+        let missing = outside.join("missing.net");
+        let mut call = |name: &str, args: Value| (tools.iter().find(|tool| tool.name == name).unwrap().call)(&mut session, name, args).map(|out| out.text);
+        let allowed = call("do", plan(&missing.display().to_string())).unwrap();
+        assert!(!allowed.contains("inside the project folder") && !allowed.contains("needs level"), "{allowed}");
+        assert!(allowed.contains("board.import_netlist") && allowed.contains("stopped at step 1"), "{allowed}");
+        std::fs::remove_dir_all(&outside).ok();
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

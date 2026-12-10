@@ -566,6 +566,17 @@ fn a_search_reply_gives_one_signature_line_per_hit_and_detail_stays_within_its_b
 }
 
 #[test]
+fn a_search_hit_that_a_script_refuses_prints_the_plan_form() {
+    let docs = engine_docs();
+    let mut views = Views::default();
+    let reply = call(None, &mut views, &docs, "search", json!({ "query": "archive the project", "format": "json" }), Syntax::Mcp).unwrap();
+    let found: Value = serde_json::from_str(&reply.text).unwrap();
+    let lines = found["results"].as_array().unwrap();
+    assert!(lines[0].as_str().is_some_and(|line| line.contains("project.archive") && line.contains("[plan]")), "{found}");
+    assert!(lines[0].as_str().unwrap().contains("do {plan: [{command: \"project.archive\", args: {...}}]}"), "{found}");
+}
+
+#[test]
 fn a_render_is_at_most_1000_pixels_on_its_long_side() {
     let project = copied("pic_programmer", "render-cap", |board| board);
     let mut engine = Engine::open(&project).unwrap();
