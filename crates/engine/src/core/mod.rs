@@ -720,6 +720,7 @@ pub struct Engine {
     pending_autoroute: Option<pcb_route_auto::Routed>,
     drafting: Option<BTreeSet<DocId>>,
     poisoned: Option<String>,
+    #[cfg(debug_assertions)]
     panic_in_undo: bool,
     courtyard_cache: std::sync::Arc<pcb_courtyard_conflicts::CourtyardCache>,
     courtyard_facts: std::sync::Arc<std::sync::Mutex<Option<(u64, Arc<CourtyardFacts>)>>>,
@@ -787,6 +788,7 @@ impl Engine {
             pending_autoroute: None,
             drafting: None,
             poisoned: None,
+            #[cfg(debug_assertions)]
             panic_in_undo: false,
             courtyard_cache: Default::default(),
             courtyard_facts: Default::default(),

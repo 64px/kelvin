@@ -130,7 +130,7 @@ pub(crate) fn command_error(names: &Names, error: &CommandError) -> String {
         CommandError::ReadOnlyProperty(name) => format!("\u{201c}{name}\u{201d} cannot be changed."),
         CommandError::PropertyNotAvailable(name) => format!("\u{201c}{name}\u{201d} does not apply to this item now."),
         CommandError::PropertyOutOfRange { name, reason } => format!("{name}: {}", sentence(&clean(names, reason))),
-        CommandError::Internal(_) => "Kelvin hit an internal error and was undone. Nothing changed. The details are in the log.".to_owned(),
+        CommandError::Internal(_) => "The command hit an internal error and was undone. Nothing changed. The details are in the log.".to_owned(),
     }
 }
 

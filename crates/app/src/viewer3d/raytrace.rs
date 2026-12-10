@@ -57,7 +57,7 @@ struct Job {
 #[derive(Default)]
 pub struct Tracing {
     pub picture: Option<Picture>,
-    pub failed: Option<String>,
+    failed: bool,
     job: Option<Job>,
 }
 
@@ -83,7 +83,7 @@ impl Tracing {
 
     pub fn invalidate(&mut self) {
         self.picture = None;
-        self.failed = None;
+        self.failed = false;
         if let Some(job) = self.job.take() {
             job.cancel.store(true, Ordering::Relaxed);
         }
@@ -121,7 +121,7 @@ impl Tracing {
                 Some(_) => true,
                 None => false,
             };
-            if self.failed.is_some() {
+            if self.failed {
                 return;
             }
             self.start(input, camera, size, generation, full, waker.clone());
@@ -151,7 +151,7 @@ impl Tracing {
                 self.job = Some(Job { view: View::of(camera, size), generation, full, size, divisor, cancel, result });
             }
             Err(_) => {
-                self.failed = Some("Kelvin could not start a thread for the ray traced picture. The 3D view is shown without ray tracing.".to_owned());
+                self.failed = true;
             }
         }
     }
