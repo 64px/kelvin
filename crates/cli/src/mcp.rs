@@ -144,7 +144,9 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
             let id = request["id"].clone();
             let name = request["params"]["name"].as_str().unwrap_or_default();
             let Some(tool) = tools.iter().find(|tool| tool.name == name) else {
-                write_line(&mut output, &error_response(id, -32602, &format!("unknown tool: {name}")))?;
+                if let Some(response) = handle_message(session, tools, instructions, &request) {
+                    write_line(&mut output, &response)?;
+                }
                 continue;
             };
             let arguments = request["params"].get("arguments").cloned().unwrap_or_else(|| json!({}));
