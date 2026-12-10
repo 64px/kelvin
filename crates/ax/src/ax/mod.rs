@@ -582,7 +582,7 @@ struct UndoArgs {
 
 fn undo(engine: &mut Engine, args: Value, out: Out) -> Result<Reply, AxError> {
     let args: UndoArgs = parse("undo", args)?;
-    let (edited, _) = facade::undo(engine, args.redo, None)?;
+    let (edited, _) = facade::undo(engine, args.redo, None, out.syntax != Syntax::Do)?;
     Ok(Reply::text(out.text(&briefly(&edited), &out.hints(&edited.next, |_| false))))
 }
 

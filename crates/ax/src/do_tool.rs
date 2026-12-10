@@ -642,7 +642,7 @@ mod tests {
     fn a_new_error_stops_the_save_and_names_the_rule() {
         let mut log = Log::new();
         let reply = run(&mut log, recorded, json!({ "code": "return 1;", "save": true })).unwrap().text;
-        assert!(reply.contains("clearance") && reply.contains("#abc123") && reply.contains("an error is new"), "{reply}");
+        assert!(reply.contains("clearance") && reply.contains("#abc123") && reply.contains("an error is new") && !reply.contains("verify: none"), "{reply}");
         assert!(log.iter().all(|call| call.0 != "save"));
     }
 

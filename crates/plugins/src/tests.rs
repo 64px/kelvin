@@ -778,7 +778,7 @@ fn a_panel_creates_a_board_and_replaces_only_a_panel_kelvin_wrote() {
     assert_eq!(std::fs::read_to_string(folder.join("other.kicad_pcb")).unwrap(), BOARD);
     assert_eq!(std::fs::read_to_string(folder.join("lone.kicad_pro")).unwrap(), "kept");
     assert!(!folder.join("lone.kicad_pcb").exists());
-    assert!(error(go(&mut engine, "kelvin.panel.write({rows: 1, columns: 2, replace: true, output: 'other'})", Mode::Apply)).contains("unknown field"));
+    assert!(error(go(&mut engine, "kelvin.panel.write({rows: 1, columns: 2, replace: true, output: 'other'})", Mode::Apply)).contains("`replace` is not an argument of kelvin.panel.write"));
     for _ in 0..2 {
         value(go(&mut engine, &panel("sheet"), Mode::Apply));
     }

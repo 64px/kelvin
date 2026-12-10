@@ -24,7 +24,7 @@ fn plain<T: Serialize>(value: T) -> Value {
 }
 
 fn parse<T: serde::de::DeserializeOwned>(target: &str, args: Value) -> Result<T, Failure> {
-    serde_json::from_value(args).map_err(|error| Failure::new("bad arguments", target, error.to_string(), "kelvin.d.ts declares the options"))
+    serde_json::from_value(args).map_err(|error| crate::host::unreadable(target, crate::reference::signature_of(target), &error))
 }
 
 #[derive(Deserialize)]
