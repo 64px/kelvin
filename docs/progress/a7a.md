@@ -11,6 +11,6 @@ Branch: t3/a7a. Package: docs/plans/2026-12-09-release/A7a-the-app-agent-on-the-
 
 ## State
 
-- Steps 2-4 in progress: remove `KELVIN_MCP_TOOLS=legacy` at both launch sites in agents.rs; new BRIEF (284 chars, no tool names); launch test rewritten; `a_changing_do_call_is_a_proposal_and_a_read_is_not` in attach/do_tests.rs.
-- Step 5: no paid agent run (EXECUTION.md section 5). Proof by launch test + the cli surface test on seat-mac; the live A1a measurement is an arm of the one campaign after merge.
-- App tests and scenes: batch on the PC (no lane app build). Scene to render there: the proposal card during a `do` call (agentbar-ghost), presence line at rest; nothing in app rendering changes here.
+- Done on t3/a7a (de966d6b8): `KELVIN_MCP_TOOLS=legacy` removed at both launch sites in agents.rs; new BRIEF (284 chars, no tool names); launch test rewritten as `app_agents_launch_without_the_legacy_surface`; `a_changing_do_call_is_a_proposal_and_a_read_is_not` added in attach/do_tests.rs. session.rs and surface.rs unchanged; A7c admission untouched.
+- Seat-mac, quoted in done/A7a.md: `check -p kelvin-cli` finished; the two named kelvin-cli surface tests passed (2 passed, 61 filtered out).
+- Step 5: no paid agent run (EXECUTION.md section 5). The live A1a measurement is an arm of the one campaign after merge. App tests and scenes: batch on the PC (agentbar-ghost proposal card and presence line; nothing in app rendering changes here).
