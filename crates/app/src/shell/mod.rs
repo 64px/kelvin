@@ -2920,15 +2920,15 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     s.auto_repeat.released();
-    if !s.ui.palette_open && !modal && ev.key != rune::Key::Escape && s.auto_repeat.stale(&ev.key, tools::now_ms() as i64) {
+    if !palette::enable::blocks_canvas_keys(s, tx) && !modal && ev.key != rune::Key::Escape && s.auto_repeat.stale(&ev.key, tools::now_ms() as i64) {
         return true;
     }
-    if !s.ui.palette_open && !modal && tools::on_key(s, ev, tx) {
+    if !palette::enable::blocks_canvas_keys(s, tx) && !modal && tools::on_key(s, ev, tx) {
         return true;
     }
     let candidates = s.keymap.actions(ev, tx, s.area());
     let Some(a) = candidates.iter().copied().find(|a| palette::disabled(s, &palette::Target::Command(*a)).is_none()).or_else(|| candidates.first().copied()) else { return false };
-    if (s.ui.palette_open && a != Action::Palette) || modal {
+    if (palette::enable::blocks_canvas_keys(s, tx) && a != Action::Palette) || modal {
         return false;
     }
     tx.instant();

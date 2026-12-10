@@ -15,8 +15,7 @@ use serde_json::json;
 use super::palette::form::sheet_of;
 use super::{PREVIEW, PREVIEW_FOOTPRINT, State, View, tools};
 use kelvin_app::canvas::CANVAS_MARK;
-use crate::theme::schematic::sheet_colors;
-use crate::theme::{kit, motion, radius, space, text as ty};
+use crate::theme::{kit, motion, radius, schematic::sheet_colors, space, text as ty};
 
 const FILTER: &str = "chooser-filter";
 const LIMIT: usize = 40;

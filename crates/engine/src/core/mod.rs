@@ -379,6 +379,8 @@ mod pcb_select_unconnected_tests;
 #[cfg(test)]
 mod pcb_corner_tests;
 #[cfg(test)]
+mod pcb_range_tests;
+#[cfg(test)]
 mod pcb_tests;
 #[cfg(test)]
 mod pcb_barcode_tests;

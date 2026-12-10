@@ -1063,9 +1063,6 @@ pub fn apply(s: &mut State) {
         return;
     }
     let target = super::Target::Engine(form.name);
-    let form_name = form.name;
-    let form_title = form.title;
-    let dialog_command = form.dialog.map(|dialog| dialog.command);
     let modeless = form.dialog.is_some_and(|d| d.modeless);
     let delete_markers = call.command == "board.delete_items" && form.values().get("markers") == Some(&Value::Bool(true));
     if call.command == "text_box.add" {
@@ -1109,44 +1106,7 @@ pub fn apply(s: &mut State) {
         s.engine_call(call);
         return then_steps(s);
     }
-    if let Some(form) = s.palette.form.as_mut() {
-        form.applying = true;
-    }
-    let then_ok = move |s: &mut State| {
-        if same_form(s, form_name, form_title) {
-            crate::dialogs::remember(s);
-            s.palette.form = None;
-            s.ui.palette_open = false;
-        }
-        then_steps(s);
-    };
-    let then_failed = move |s: &mut State, error: String| {
-        let message = crate::dialogs::refusal_words(dialog_command, error.clone());
-        if same_form(s, form_name, form_title)
-            && let Some(form) = s.palette.form.as_mut()
-        {
-            form.applying = false;
-            form.outcome = Outcome::Failed(message);
-        }
-        s.toast("Not done", error, false);
-    };
-    if call.command.starts_with("design_block.") {
-        let applied = s.engine_apply(call.clone());
-        crate::shell::design_blocks::reload(s);
-        return match applied {
-            Ok(applied) => {
-                let name = call.command.clone();
-                s.toast_applied(&[name.as_str()], Ok(applied));
-                then_ok(s)
-            }
-            Err(error) => then_failed(s, error),
-        };
-    }
-    s.engine_send_checked(call, then_ok, then_failed);
-}
-
-fn same_form(s: &State, name: &'static str, title: &'static str) -> bool {
-    s.palette.form.as_ref().is_some_and(|form| form.name == name && form.title == title)
+    super::form_apply::send_checked(s, call, then_steps);
 }
 
 fn carries_with_cursor(command: &str) -> bool {
@@ -1914,37 +1874,4 @@ mod tests {
         assert_eq!(parsed.number("rotation"), 12.5);
     }
 
-    fn footprint_properties() -> State {
-        let mut s = crate::test_ref::installed_pic();
-        s.set_view(View::Board);
-        crate::shell::select_footprints(&mut s, &["U1"]);
-        crate::dialogs::open(&mut s, &crate::dialogs::pcb::BOARD_FOOTPRINT_PROPERTIES);
-        s.palette.form.as_mut().unwrap().toggle("locked", true);
-        s
-    }
-
-    #[test]
-    fn a_failed_apply_keeps_the_dialog_and_its_values() {
-        let mut s = footprint_properties();
-        crate::shell::plugin_runner::lock_board_for_test(&mut s);
-        apply(&mut s);
-        let form = s.palette.form.as_ref().expect("the dialog stays open when the apply fails");
-        let locked = form.fields.iter().find(|field| field.def.name == "locked").map(|field| &field.input);
-        assert!(matches!(locked, Some(Input::Toggle(Some(true)))), "the typed value is kept");
-        match &form.outcome {
-            Outcome::Failed(message) => assert!(message.contains("plugin"), "the reason is shown on the form: {message}"),
-            _ => panic!("the refusal is shown on the form as a failed outcome"),
-        }
-        assert!(s.ui.toasts.iter().any(|toast| toast.detail.contains("plugin")), "the refusal is also toasted: {:?}", s.ui.toasts.iter().map(|t| &t.detail).collect::<Vec<_>>());
-    }
-
-    #[test]
-    fn a_successful_apply_closes_the_dialog_after_the_change() {
-        let mut s = footprint_properties();
-        let depth = s.engine.as_ref().unwrap().undo_depth();
-        apply(&mut s);
-        assert!(s.palette.form.is_none(), "the dialog closes after a successful apply");
-        assert!(!s.ui.palette_open);
-        assert_eq!(s.engine.as_ref().unwrap().undo_depth(), depth + 1, "the change reached the engine");
-    }
 }

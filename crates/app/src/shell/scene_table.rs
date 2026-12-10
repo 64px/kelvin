@@ -332,14 +332,7 @@ Produce PCB")),
         s.ui.common.input_hotkey_feedback = true;
         s.run(Action::MagneticSnapAllLayers);
     }),
-    ("dialog-applying", |s| {
-        s.set_view(View::Board);
-        select_footprints(s, &["U1"]);
-        crate::dialogs::open(s, &crate::dialogs::pcb::BOARD_FOOTPRINT_PROPERTIES);
-        if let Some(form) = s.palette.form.as_mut() {
-            form.applying = true;
-        }
-    }),
+    ("dialog-applying", palette::form_apply::scene_applying),
     ("zone-manager", |s| {
         overlapping_zones(s);
         s.run(Action::ZoneManager);
@@ -470,29 +463,8 @@ Produce PCB")),
     ("board-group-entered", board_group_entered_scene),
     ("footprint-wizard", |s| footprint_wizard_scene(s, false)),
     ("footprint-wizard-page-2", |s| footprint_wizard_scene(s, true)),
-    ("footprint-checker", |s| {
-        s.show_footprint_editor();
-        s.open_library_footprint("footprints:TO-92".into(), true);
-        let pad = s.footprint_editor.board.as_ref().and_then(|board| board.footprints[0].pads.get(1)).map(|pad| pad.uuid);
-        if let Some(pad) = pad {
-            s.engine_call(Call { command: "footprint_item.move".into(), args: json!({ "ids": [pad.to_string()], "dx": -1_270_000 }) });
-        }
-        s.run(Action::FootprintChecker);
-    }),
-    ("footprint-checker-chosen", |s| {
-        s.show_footprint_editor();
-        s.open_library_footprint("footprints:TO-92".into(), true);
-        let pad = s.footprint_editor.board.as_ref().and_then(|board| board.footprints[0].pads.get(1)).map(|pad| pad.uuid);
-        if let Some(pad) = pad {
-            s.engine_call(Call { command: "footprint_item.move".into(), args: json!({ "ids": [pad.to_string()], "dx": -1_270_000 }) });
-        }
-        s.run(Action::FootprintChecker);
-        let first = s.palette.form.as_ref().and_then(|form| form.targets.first().cloned());
-        if let (Some((message, at, items)), Some(checker)) = (first, s.palette.form.as_mut().and_then(|form| form.checker.as_deref_mut())) {
-            checker.selected = Some(message);
-            s.go_to_marker(at, &items);
-        }
-    }),
+    ("footprint-checker", footprint_editor::scenes::checker),
+    ("footprint-checker-chosen", footprint_editor::scenes::checker_chosen),
     ("outset-error", |s| dialog_scene(s, Action::OutsetItems, &[("width", "0")], &["round_to_grid"])),
     ("outset-presets", |s| {
         dialog_scene(s, Action::OutsetItems, &[], &["round_to_grid"]);

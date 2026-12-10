@@ -184,3 +184,8 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         _ => None,
     }
 }
+
+pub(in crate::shell) fn blocks_canvas_keys(s: &State, tx: &rune::Tx) -> bool {
+    let modeless = s.palette.form.as_ref().is_some_and(|form| form.dialog.is_some_and(|dialog| dialog.modeless));
+    s.ui.palette_open && !(modeless && tx.focused().is_none_or(|key| key.starts_with("canvas")))
+}
