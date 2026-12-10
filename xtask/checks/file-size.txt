@@ -4,8 +4,8 @@ crates/app/src/shell/keymap.rs	1571
 crates/app/src/shell/mod.rs	3567
 crates/app/src/shell/palette/form.rs	1821
 crates/app/src/shell/palette/menu.rs	1330
-crates/app/src/shell/palette/menubar.rs	1135
-crates/app/src/shell/scene_table.rs	2211
+crates/app/src/shell/palette/menubar.rs	1125
+crates/app/src/shell/scene_table.rs	2206
 crates/app/src/shell/tools/draw.rs	1101
 crates/app/src/shell/tools/mod.rs	1501
 crates/app/src/shell/tools/sheet_draw.rs	2084

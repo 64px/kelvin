@@ -5,6 +5,16 @@ use super::super::{State, select_first_component};
 use super::form;
 use super::{Target, open_form};
 
+pub fn kicad_word(s: &mut State) {
+    s.set_view(super::super::View::Board);
+    query(s, "Design Rules Checker");
+}
+
+pub fn key_search(s: &mut State) {
+    s.set_view(super::super::View::Board);
+    query(s, "ctrl+shift+f");
+}
+
 fn query(s: &mut State, text: &str) {
     s.ui.palette_open = true;
     s.ui.query = TextEdit::new(text);
