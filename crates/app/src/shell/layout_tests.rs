@@ -460,6 +460,8 @@ fn the_checks_header_never_clips_a_control() {
             let rect = rect_of(&rt, key);
             assert!(inside(rect, header), "dock {dock_w}: {key} {rect:?} leaves the checks header {header:?}");
         }
+        let stamped = rt.elements().iter().any(|e| e.key.as_deref() == Some("checks-stamp"));
+        assert_eq!(stamped, dock_w >= 820.0, "a dock {dock_w} wide shows the time of the last run from 820");
     }
 }
 

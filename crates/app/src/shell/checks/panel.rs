@@ -224,7 +224,7 @@ fn ignored_chip(s: &State, count: usize, show_word: bool, show_counts: bool, c: 
 pub fn dock_header(s: &State) -> El {
     let c = &s.theme.c;
     let k = panel_kit(c);
-    let dock_w = Frame::of(s, s.ui.window_size).dock;
+    let dock_w = Frame::of(s, s.ui.window_size).free()[2];
     let show_stamp = dock_w >= STAMP_HIDE_W;
     let show_word = dock_w >= WORD_HIDE_W;
     let show_counts = dock_w >= COUNTS_HIDE_W;
@@ -257,7 +257,7 @@ pub fn dock_header(s: &State) -> El {
             .build(&k)
             .key("checks-run")
     };
-    let stamp = show_stamp.then(|| text(stamp_text(s)).font(ty::LABEL).color(c.ink_muted).truncate());
+    let stamp = show_stamp.then(|| text(stamp_text(s)).font(ty::LABEL).color(c.ink_muted).truncate().key("checks-stamp"));
     row().key("checks-header")
         .h(space::CONTROL)
         .px(step::S4)
@@ -705,7 +705,7 @@ fn detail_marker(s: &State, v: &Violation, k: &Kit, c: &Colors) -> El {
         .gap(step::S2)
         .child(text(v.rule.clone()).font(ty::BODY_STRONG).color(c.ink).wrap())
         .child(text(without_severity(&v.message).to_owned()).font(ty::BODY).color(c.ink_muted).wrap())
-        .child(col().gap(step::S1).children(items))
+        .child(col().gap(step::S1).items_start().children(items))
         .children(if editing.is_none() { comment.map(|comment| text(comment).font(ty::LABEL).color(c.ink_muted).wrap()) } else { None })
         .children(editing)
         .child(marker_actions(s, v, k))
@@ -811,7 +811,7 @@ fn detail_splitter(s: &State, dock_w: f32) -> El {
 pub fn dock_body(s: &State) -> El {
     let c = &s.theme.c;
     let k = panel_kit(c);
-    let dock_w = Frame::of(s, s.ui.window_size).dock;
+    let dock_w = Frame::of(s, s.ui.window_size).free()[2];
     let shown = s.checks.shown;
     let problem = s.checks.problem.as_ref().filter(|problem| problem.checker == shown);
     let available = s.engine.as_ref().map(|engine| match shown {
