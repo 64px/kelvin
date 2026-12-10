@@ -208,6 +208,7 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
                 worlds.tool.change_sizes(|choice| {
                     kept_choice = Some(choice.clone());
                     choice.use_custom_sizes(Some(width), Some(diameter), Some(drill));
+                    choice.use_connected_track_width = false;
                 });
             }
             let outcome = follow(&mut worlds.tool, &board.nets, connection, found.start_layer, points, sizes.map(|sizes| sizes.0), &on_target, &mut stuck);
