@@ -4,7 +4,7 @@ pub fn scene(s: &mut State, kind: Kind, state: &str) {
     if s.ui.view != View::Footprint {
         s.ui.view = View::Board;
     }
-    let scene_layer = if matches!(kind, Kind::Zone | Kind::RuleArea) { "top_layer" } else { "F.Silkscreen" };
+    let scene_layer = if matches!(kind, Kind::Zone | Kind::RuleArea | Kind::Via) { "top_layer" } else { "F.Silkscreen" };
     if let Some(row) = s.doc.layers.iter().find(|l| l.name == scene_layer) {
         s.doc.active_layer = row.id;
     }
