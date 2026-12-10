@@ -34,13 +34,29 @@ fn footprint(s: &State, reference: &str) -> kelvin_engine::pcb::footprint::Footp
     kelvin_engine::pcb::footprint::Footprint::clone(found)
 }
 
+fn hover_point(s: &mut State, id: Kiid, at: V2, step: i32) -> [f32; 2] {
+    for dx in [0, 1, -1, 2, -2, 3, -3, 5, -5] {
+        for dy in [0, 1, -1, 2, -2, 3, -3, 5, -5] {
+            let point = screen(s, V2::new(at.x + dx * step, at.y + dy * step));
+            s.set_selection(Default::default());
+            select::select_point(s, point, select::Modifiers::default());
+            if s.shown_selection().as_slice() == [id] {
+                s.tools.select.clarify = None;
+                return point;
+            }
+        }
+    }
+    panic!("no point near {at:?} picks the item alone");
+}
+
 #[test]
 fn properties_on_the_hovered_footprint_opens_its_dialog() {
     let mut s = board();
     let c1 = footprint(&s, "C1");
+    let point = hover_point(&mut s, c1.uuid, c1.pos, 1_000_000);
     s.set_selection(Default::default());
     assert!(s.shown_selection().is_empty());
-    s.ui.pointer = Some(screen(&s, c1.pos));
+    s.ui.pointer = Some(point);
     s.run(Action::Properties);
     assert!(s.shown_selection().contains(&c1.uuid), "E selects the item under the pointer");
     let form = s.palette.form.as_ref().expect("the footprint properties dialog is open");
@@ -94,8 +110,9 @@ fn copy_on_the_hovered_item_puts_it_on_the_clipboard() {
         s.install(open::open(path, s.look(), None).unwrap());
         s.set_view(View::Board);
         let c1 = footprint(s, "C1");
+        let point = hover_point(s, c1.uuid, c1.pos, 1_000_000);
         s.set_selection(Default::default());
-        s.ui.pointer = Some(screen(s, c1.pos));
+        s.ui.pointer = Some(point);
         s.run(Action::Copy);
         assert_eq!(s.clipboard, Some(Clip::Copy), "Copy on the hovered footprint queues the footprint");
     });
@@ -108,8 +125,8 @@ fn copy_on_the_hovered_item_puts_it_on_the_clipboard() {
 fn double_click_on_a_footprint_opens_what_e_opens() {
     let mut s = board();
     let c1 = footprint(&s, "C1");
+    let point = hover_point(&mut s, c1.uuid, c1.pos, 1_000_000);
     s.set_selection(Default::default());
-    let point = screen(&s, c1.pos);
     s.ui.pointer = Some(point);
     select::click(&mut s, point, true);
     let form = s.palette.form.as_ref().expect("double-click opens the footprint properties dialog, as E does");
@@ -125,10 +142,10 @@ fn double_click_on_a_footprint_opens_what_e_opens() {
             _ => None,
         }).expect("a symbol on the test sheet")
     };
+    let point = hover_point(&mut s, symbol, at, 10_000);
     s.set_selection(Default::default());
     s.ui.inspector_open = false;
     s.ui.focus_properties = false;
-    let point = screen(&s, at);
     s.ui.pointer = Some(point);
     select::click(&mut s, point, true);
     assert!(s.palette.form.is_none(), "a schematic symbol has no modal properties dialog");
