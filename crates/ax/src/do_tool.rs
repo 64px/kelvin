@@ -4,6 +4,7 @@ use kelvin_engine::ax::{Hint, toon};
 use serde_json::{Map, Value, json};
 
 use crate::ax::{Format, Out, Syntax};
+use crate::do_keys::{Keys, key_of};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Answer {
@@ -81,9 +82,10 @@ struct Request {
     verify: Verify,
     save: bool,
     accept: Vec<String>,
+    key: Option<String>,
 }
 
-const TAKES: [&str; 8] = ["code", "plan", "plugin", "undo", "preview", "verify", "save", "accept"];
+const TAKES: [&str; 9] = ["code", "plan", "plugin", "undo", "preview", "verify", "save", "accept", "key"];
 
 fn flag(given: &Map<String, Value>, name: &str) -> Result<bool, String> {
     match given.get(name) {
@@ -142,7 +144,8 @@ fn parse(args: &Value) -> Result<Request, String> {
             .and_then(|words| words.iter().map(|word| word.as_str().filter(|word| Held::ACCEPTED.iter().any(|held| held.accept_word() == Some(*word))).map(str::to_owned)).collect::<Option<Vec<_>>>())
             .ok_or_else(|| format!("do: accept is a list of rules, capped and no_check, not {value}"))?,
     };
-    Ok(Request { action, preview, verify, save, accept })
+    let key = key_of(given)?;
+    Ok(Request { action, preview, verify, save, accept, key })
 }
 
 struct Facts {
@@ -441,8 +444,9 @@ fn stamp_of(report: &Value) -> Stamp {
     (report["revision"].as_u64(), report["project"].as_str().map(str::to_owned))
 }
 
-pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, String> {
-    let Request { action, preview, verify, save, accept } = parse(&args)?;
+pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> Result<Answer, String> {
+    let Request { action, preview, verify, save, accept, key } = parse(&args)?;
+    if !preview && let Some(answer) = key.as_deref().and_then(|key| keys.repeated(key)) { return Ok(answer); }
     let output = match &action {
         None => None,
         Some(Action::Code(code)) => Some(inner(state, "execute", with_json(json!({ "code": code, "preview": preview })))?),
@@ -583,7 +587,14 @@ pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, Str
             );
         }
     }
-    Ok(Answer { text: toon::to_string(&reply), png_base64 })
+    let mut answer = Answer { text: toon::to_string(&reply), png_base64 };
+    if !preview && let Some(key) = key && (applied || save_ok || matches!(action, Some(Action::Undo { .. }))) {
+        if let Some(dropped) = keys.store(key, &reply, answer.png_base64.clone()) {
+            reply["dropped_key"] = json!(dropped);
+            answer.text = toon::to_string(&reply);
+        }
+    }
+    Ok(answer)
 }
 
 #[cfg(test)]
@@ -623,7 +634,7 @@ mod tests {
     #[test]
     fn a_do_with_code_sends_the_tools_the_same_calls_one_by_one_would() {
         let mut log = Log::new();
-        run(&mut log, recorded, json!({ "code": "return 1;", "save": true, "verify": "none" })).unwrap();
+        run(&mut log, &mut Keys::default(), recorded, json!({ "code": "return 1;", "save": true, "verify": "none" })).unwrap();
         let names: Vec<&str> = log.iter().map(|call| call.0.as_str()).collect();
         assert_eq!(names, ["execute", "save"]);
         assert_eq!(log[0].1["code"], "return 1;");
@@ -633,7 +644,7 @@ mod tests {
     #[test]
     fn the_refusal_of_the_gate_comes_back_unchanged() {
         let mut log = Log::new();
-        let error = run(&mut log, refused, json!({ "code": "kelvin.apply({})" })).err().unwrap();
+        let error = run(&mut log, &mut Keys::default(), refused, json!({ "code": "kelvin.apply({})" })).err().unwrap();
         assert_eq!(error, "error: the design has unaccepted changes");
         assert!(log.iter().all(|call| call.0 != "save"));
     }
@@ -641,7 +652,7 @@ mod tests {
     #[test]
     fn a_new_error_stops_the_save_and_names_the_rule() {
         let mut log = Log::new();
-        let reply = run(&mut log, recorded, json!({ "code": "return 1;", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), recorded, json!({ "code": "return 1;", "save": true })).unwrap().text;
         assert!(reply.contains("clearance") && reply.contains("#abc123") && reply.contains("an error is new") && !reply.contains("verify: none"), "{reply}");
         assert!(log.iter().all(|call| call.0 != "save"));
     }
@@ -657,7 +668,7 @@ mod tests {
         }
         let call = |accept: Value| {
             let mut log = Log::new();
-            let reply = run(&mut log, capped, json!({ "code": "return 1;", "save": true, "accept": accept })).map(|answer| answer.text);
+            let reply = run(&mut log, &mut Keys::default(), capped, json!({ "code": "return 1;", "save": true, "accept": accept })).map(|answer| answer.text);
             (reply, log.iter().any(|call| call.0 == "save"))
         };
         let (refusal, saved) = call(Value::Null);
@@ -715,23 +726,23 @@ mod tests {
     #[test]
     fn next_after_a_worse_check_names_only_calls_of_the_default_surface() {
         let mut log = Log::new();
-        let reply = run(&mut log, worse_drc, json!({ "code": "x", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), worse_drc, json!({ "code": "x", "save": true })).unwrap().text;
         assert!(reply.contains("next[3]{call,why}"), "{reply}");
         assert!(reply.contains("render {violation: 7}"), "{reply}");
         assert!(reply.contains("kelvin.drc.local({parts: ['U1']})"), "{reply}");
         assert!(reply.contains("do {undo: undo}"), "{reply}");
         assert!(!reply.contains("check {"), "{reply}");
         let mut log = Log::new();
-        let reply = run(&mut log, worse_erc, json!({ "code": "x", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), worse_erc, json!({ "code": "x", "save": true })).unwrap().text;
         assert!(reply.contains("render {violation: 3, view: schematic}"), "{reply}");
         assert!(!reply.contains("check {"), "{reply}");
         let mut log = Log::new();
-        let reply = run(&mut log, left_behind, json!({ "code": "x" })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), left_behind, json!({ "code": "x" })).unwrap().text;
         assert!(reply.contains("render {box:"), "{reply}");
         assert!(reply.contains("ratsnest"), "{reply}");
         assert!(!reply.contains("violation:"), "{reply}");
         let mut log = Log::new();
-        let reply = run(&mut log, clean_save, json!({ "code": "x", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), clean_save, json!({ "code": "x", "save": true })).unwrap().text;
         assert!(log.iter().any(|call| call.0 == "save"), "{reply}");
         assert!(!reply.contains("next["), "{reply}");
     }
@@ -739,7 +750,7 @@ mod tests {
     #[test]
     fn a_preview_runs_no_check_and_no_save() {
         let mut log = Log::new();
-        run(&mut log, recorded, json!({ "code": "return 1;", "preview": true, "save": true })).unwrap();
+        run(&mut log, &mut Keys::default(), recorded, json!({ "code": "return 1;", "preview": true, "save": true })).unwrap();
         assert_eq!(log.iter().map(|call| call.0.as_str()).collect::<Vec<_>>(), ["execute"]);
     }
 
@@ -747,7 +758,7 @@ mod tests {
     fn a_wrong_argument_says_what_do_takes() {
         let mut log = Log::new();
         for args in [json!({ "script": "x" }), json!({ "code": "x", "plan": [] }), json!({}), json!({ "code": "x", "verify": "all" })] {
-            let error = run(&mut log, recorded, args).err().unwrap();
+            let error = run(&mut log, &mut Keys::default(), recorded, args).err().unwrap();
             assert!(error.contains("do ") || error.contains("verify"), "{error}");
         }
         assert!(log.is_empty());
@@ -775,7 +786,7 @@ mod tests {
     #[test]
     fn a_save_that_would_write_a_library_is_held_back() {
         let mut log = Log::new();
-        let reply = run(&mut log, writes_a_library, json!({ "code": "x", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), writes_a_library, json!({ "code": "x", "save": true })).unwrap().text;
         assert!(reply.contains("no check covers") && reply.contains("parts.kicad_sym") && log.iter().all(|call| call.0 != "save"), "{reply}");
     }
 
@@ -794,7 +805,7 @@ mod tests {
     #[test]
     fn a_save_that_moves_a_pad_off_its_schematic_net_is_held_though_the_rule_only_warns() {
         let mut log = Log::new();
-        let reply = run(&mut log, repoints_a_pad, json!({ "code": "x", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), repoints_a_pad, json!({ "code": "x", "save": true })).unwrap().text;
         assert!(reply.contains("no longer matches the schematic") && log.iter().all(|call| call.0 != "save"), "{reply}");
     }
 
@@ -811,14 +822,14 @@ mod tests {
     #[test]
     fn a_save_is_held_while_parity_cannot_be_checked_even_if_it_never_could() {
         let mut log = Log::new();
-        let reply = run(&mut log, never_matches_parity, json!({ "code": "x", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), never_matches_parity, json!({ "code": "x", "save": true })).unwrap().text;
         assert!(reply.contains("a check did not run") && reply.contains("netlist") && log.iter().all(|call| call.0 != "save"), "{reply}");
     }
 
     #[test]
     fn a_check_that_fails_only_after_the_change_stops_the_save() {
         let mut log = Log::new();
-        let reply = run(&mut log, breaks, json!({ "code": "return 1;", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), breaks, json!({ "code": "return 1;", "save": true })).unwrap().text;
         assert!(reply.contains("failed_after_the_change") && log.iter().all(|call| call.0 != "save"), "{reply}");
     }
 
@@ -896,7 +907,7 @@ mod attack {
     fn attack_undo_false_or_null_undoes_nothing() {
         for undo in [json!(false), json!(null), json!("no")] {
             let mut log = Log::new();
-            let _ = run(&mut log, clean, json!({ "undo": undo, "save": true }));
+            let _ = run(&mut log, &mut Keys::default(), clean, json!({ "undo": undo, "save": true }));
             assert!(log.iter().all(|call| call.0 != "undo"), "undo {undo}: {:?}", names(&log));
         }
     }
@@ -912,7 +923,7 @@ mod attack {
     #[test]
     fn attack_a_save_that_no_check_looked_at_is_held_back() {
         let mut log = Log::new();
-        let reply = run(&mut log, no_board, json!({ "code": "x", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), no_board, json!({ "code": "x", "save": true })).unwrap().text;
         assert!(log.iter().all(|call| call.0 != "save"), "{reply}");
     }
 
@@ -921,7 +932,7 @@ mod attack {
         for plugin in [json!("list"), json!(["list"]), json!(7), json!(true)] {
             for preview in [false, true] {
                 let mut log = Log::new();
-                let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&mut log, clean, json!({ "plugin": plugin, "preview": preview })).map(|answer| answer.text)));
+                let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&mut log, &mut Keys::default(), clean, json!({ "plugin": plugin, "preview": preview })).map(|answer| answer.text)));
                 assert!(outcome.is_ok(), "plugin {plugin} preview {preview} panics");
                 assert!(outcome.unwrap().is_err() && log.is_empty(), "plugin {plugin} preview {preview} reaches a tool: {log:?}");
             }
@@ -959,13 +970,13 @@ mod attack2 {
                 }
                 args[name] = value.clone();
                 let mut log = Log::new();
-                let answer = run(&mut log, clean, args.clone()).map(|answer| answer.text);
+                let answer = run(&mut log, &mut Keys::default(), clean, args.clone()).map(|answer| answer.text);
                 assert!(answer.is_err() && log.is_empty(), "{args} was taken: {answer:?} {log:?}");
             }
         }
         for args in [json!({ "code": "x", "Save": true }), json!({ "code": "x", "verify_": "none" }), json!([1]), json!("save"), json!(null), json!({ "save": null })] {
             let mut log = Log::new();
-            assert!(run(&mut log, clean, args.clone()).is_err() && log.is_empty(), "{args}");
+            assert!(run(&mut log, &mut Keys::default(), clean, args.clone()).is_err() && log.is_empty(), "{args}");
         }
     }
 
@@ -981,7 +992,7 @@ mod attack2 {
     fn attack2_a_script_that_only_reads_runs_no_full_check() {
         let mut log = Log::new();
         for _ in 0..3 {
-            run(&mut log, reads, json!({ "code": "return 1;" })).unwrap();
+            run(&mut log, &mut Keys::default(), reads, json!({ "code": "return 1;" })).unwrap();
         }
         let checks = log.iter().filter(|call| call.0 == "check").count();
         assert_eq!(checks, 0, "three reads ran {checks} full DRC and ERC runs");

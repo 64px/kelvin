@@ -11,6 +11,7 @@ use crate::test_ref::installed_pic as board;
 use crate::test_ref::pic_project as pic_path;
 
 mod lifecycle;
+mod frame;
 
 fn args(s: &State) -> Value {
     s.palette.form.as_ref().expect("a form is open").call().args
@@ -66,7 +67,6 @@ fn footer(s: &State) -> String {
         Outcome::Failed(message) => message.clone(),
     }
 }
-
 
 
 #[test]

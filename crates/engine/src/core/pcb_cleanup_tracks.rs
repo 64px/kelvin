@@ -543,6 +543,7 @@ fn cleanup_tracks_and_vias(commit: &mut Commit, args: &Args) -> Result<(), Comma
     let refill = args.bool("refill_zones") && !dry_run;
     if refill {
         super::commands::zone_fill(commit, args)?;
+        commit.take_output();
     }
     let Some((_, board)) = &commit.design().board else {
         return Err(CommandError::Refused("the project has no board".to_string()));
@@ -601,9 +602,15 @@ fn cleanup_tracks_and_vias(commit: &mut Commit, args: &Args) -> Result<(), Comma
             commit.remove(DocId::Board, id)?;
         }
     }
-    if refill {
+    let zones = if refill {
         super::commands::zone_fill(commit, args)?;
-    }
-    commit.output(json!({ "report": rows }));
+        commit.take_output()
+    } else {
+        None
+    };
+    commit.output(match zones {
+        Some(zones) => json!({ "report": rows, "zones": zones }),
+        None => json!({ "report": rows }),
+    });
     Ok(())
 }

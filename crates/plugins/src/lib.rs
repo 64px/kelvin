@@ -66,3 +66,6 @@ mod tests_agent;
 
 #[cfg(test)]
 mod tests_outline;
+
+#[cfg(test)]
+mod tests_build;

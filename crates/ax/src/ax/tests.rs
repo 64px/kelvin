@@ -702,6 +702,18 @@ fn a_mark_outside_the_frame_is_listed_not_dropped() {
 }
 
 #[test]
+fn a_render_of_a_board_with_broken_rules_says_that_drc_did_not_run() {
+    let project = copied("pic_programmer", "render-broken-rules", |board| board);
+    std::fs::write(project.with_extension("kicad_dru"), "(version 1)(rule \"x\" (constraint clearance (min 0.2mm)) (condition \"A.NetClass == 'HV'\"").unwrap();
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    let reply = call(Some(&mut engine), &mut views, &docs, "render", json!({ "annotate": ["drc"], "format": "json" }), Syntax::Mcp).unwrap();
+    let picture: Value = serde_json::from_str(&reply.text).unwrap();
+    let drawn = picture["drawn"].to_string();
+    assert!(drawn.contains("drc: not checked, DRC incomplete"), "{picture}");
+}
+
+#[test]
 fn the_queries_of_the_recorded_runs_find_the_one_call_job_in_the_first_hits() {
     let docs = crate::codemode::docs();
     let mut views = Views::default();
@@ -725,6 +737,31 @@ fn the_queries_of_the_recorded_runs_find_the_one_call_job_in_the_first_hits() {
             assert!(after_rank.is_some_and(|rank| rank < 10), "{query}: {name} is not in the first 10: {lines:?}");
         }
     }
+}
+
+#[test]
+fn search_by_a_kelvin_name_returns_its_typed_block() {
+    let docs = crate::codemode::docs();
+    let mut views = Views::default();
+    let mut ask = |query: &str| -> Value {
+        let reply = call(None, &mut views, &docs, "search", json!({ "query": query, "format": "json" }), Syntax::Mcp).unwrap();
+        serde_json::from_str(&reply.text).unwrap()
+    };
+    let block = ask("kelvin.find");
+    let about = block["results"][0]["about"].as_str().unwrap_or_default();
+    assert!(about.contains("function find(") && about.contains("\"pin\""), "{block}");
+    assert!(about.len() <= 1200, "{}", about.len());
+    let members = ask("kelvin.lib.");
+    let names: Vec<&str> = members["results"].as_array().unwrap().iter().filter_map(|row| row["name"].as_str()).collect();
+    assert!(names.contains(&"kelvin.lib.find") && names.contains(&"kelvin.lib.pick"), "{members}");
+    let types = ask("types");
+    assert!(types["types"].as_array().is_some_and(|names| names.iter().any(|name| name == "Footprint")), "{types}");
+    let footprint = ask("type:Footprint");
+    assert!(footprint["results"][0]["about"].as_str().unwrap_or_default().contains("reference: string"), "{footprint}");
+    let recipe = ask("create a new project");
+    assert!(recipe["recipe"].as_str().is_some_and(|recipe| recipe.contains("kelvin.lib.pick")), "{recipe}");
+    let capped = ask("move footprint");
+    assert!(capped["results"].as_array().is_some_and(|lines| lines.len() <= 5), "{capped}");
 }
 
 fn half_loaded_project(test: &str) -> PathBuf {
@@ -755,8 +792,13 @@ fn an_agent_save_names_the_half_loaded_sheet_and_leaves_its_file() {
     assert_eq!(std::fs::read(dir.join("sub.kicad_sch")).unwrap(), before);
 
     state.0.mark_unsaved(kelvin_engine::core::DocId::Screen(0));
-    let done = crate::do_tool::run(&mut state, half_loaded_call, json!({ "save": true, "verify": "none" })).unwrap();
+    let done = crate::do_tool::run(&mut state, &mut crate::do_keys::Keys::default(), half_loaded_call, json!({ "save": true, "verify": "none" })).unwrap();
     assert!(done.text.contains("not_written") && done.text.contains("sub.kicad_sch"), "{}", done.text);
     assert_eq!(std::fs::read(dir.join("sub.kicad_sch")).unwrap(), before);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_long_type_text_with_two_byte_letters_is_cut_between_letters() {
+    assert_eq!(super::block_of(&format!("a{}", "é".repeat(700))), format!("a{}…", "é".repeat(599)));
 }

@@ -61,6 +61,7 @@ image_converter/mod.rs	file	2
 interactive_bench.rs	file	5
 interactive_bench.rs	process	1
 job_settings/mod.rs	file	1
+kelvin_json.rs	file	5
 lib_fields/mod.rs	whole design	1
 lib_links/mod.rs	whole design	2
 library_tables/mod.rs	file	2
@@ -73,14 +74,11 @@ pcm_dialog/work.rs	file	2
 pin_table/mod.rs	whole design	1
 pin_table/transfer.rs	file	1
 pin_table/transfer.rs	whole design	2
-preferences/adapter.rs	file	3
-preferences/appearance.rs	file	3
 preferences/mod.rs	file	1
 preferences/mod.rs	settings	1
 preferences/plugin_status.rs	process	1
 preferences/plugin_status.rs	wait	1
 preferences/scenes.rs	file	1
-preferences/wires.rs	file	2
 project_manager/files.rs	file	1
 project_manager/files.rs	process	2
 project_manager/jobset.rs	file	6
@@ -107,13 +105,12 @@ shell/agentbar/run.rs	file	3
 shell/agentbar/run.rs	process	1
 shell/agentbar/run.rs	wait	2
 shell/agentbar/store.rs	file	6
-shell/api_host.rs	wait	1
 shell/append_board.rs	whole design	1
-shell/attach.rs	wait	6
+shell/attach.rs	wait	9
 shell/attach.rs	whole design	1
 shell/attach/sheet_ghost.rs	wait	1
 shell/attach/wire.rs	file	7
-shell/attach/wire.rs	wait	3
+shell/attach/wire.rs	wait	2
 shell/autoplace.rs	wait	4
 shell/autoplace.rs	whole design	1
 shell/board_display.rs	whole design	1
@@ -185,6 +182,7 @@ shell/plot_board.rs	whole design	2
 shell/plugin_directory.rs	file	1
 shell/plugin_runner.rs	file	1
 shell/plugin_runner.rs	process	1
+shell/plugin_runner.rs	wait	1
 shell/plugins/assembly.rs	file	2
 shell/plugins/preview.rs	wait	1
 shell/plugins/scenes.rs	file	3
@@ -198,9 +196,10 @@ shell/repeat.rs	whole design	1
 shell/saving.rs	file	1
 shell/saving.rs	wait	2
 shell/scene_dir.rs	file	3
-shell/scene_table.rs	file	2
+shell/scene_table.rs	file	1
 shell/scene_table.rs	whole design	1
-shell/sch_highlight.rs	whole design	2
+shell/scene_table/stage.rs	file	1
+shell/sch_highlight.rs	whole design	3
 shell/search_pane.rs	whole design	1
 shell/sheet_pin.rs	whole design	1
 shell/sheet_sync.rs	whole design	1
@@ -226,11 +225,11 @@ shell/tools/point_edit/polygon.rs	whole design	1
 shell/tools/probe.rs	whole design	1
 shell/tools/route.rs	whole design	1
 shell/tools/route/autoroute.rs	whole design	1
-shell/tools/route/scenes.rs	whole design	3
+shell/tools/route/scenes.rs	whole design	2
 shell/tools/select.rs	wait	1
 shell/tools/select.rs	whole design	3
-shell/tools/sheet_draw.rs	file	1
 shell/tools/sheet_draw.rs	whole design	3
+shell/tools/sheet_draw/scenes.rs	file	1
 shell/tools/unconnected.rs	whole design	1
 shell/vertex_pane.rs	whole design	2
 shell/workspace/bom.rs	file	2
@@ -256,7 +255,6 @@ symbol_editor/mod.rs	file	1
 symbol_editor/mod.rs	whole design	3
 test_ref.rs	file	9
 test_ref.rs	wait	1
-update_notice.rs	file	3
 vcs/compare/load.rs	wait	1
 vcs/compare/mod.rs	file	2
 vcs/mod.rs	file	1
@@ -265,12 +263,11 @@ vcs/tests_dialogs.rs	file	10
 viewer3d/appearance.rs	settings	2
 viewer3d/export.rs	file	1
 viewer3d/mod.rs	wait	4
-viewer3d/parts.rs	file	3
 viewer3d/preview.rs	wait	1
 viewer3d/raytrace.rs	wait	1
 viewer3d/select_model.rs	file	1
 viewer3d/stock_models.rs	wait	1
-viewer3d/studio.rs	file	7
+viewer3d/studio.rs	file	5
 viewer3d/studio.rs	process	1
 viewer3d/studio.rs	wait	1
 viewer3d/viewports.rs	whole design	1

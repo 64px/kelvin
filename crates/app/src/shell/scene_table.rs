@@ -5,10 +5,7 @@ mod stage;
 pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("default", |_| {}),
     ("workspace-tabs", workspace::scenes::tabs),
-    ("project-menu", |s| {
-        workspace::scenes::tabs(s);
-        project_menu::toggle(s);
-    }),
+    ("project-menu", workspace::scenes::project_menu),
     ("workspace-split", workspace::scenes::split_view),
     ("workspace-split-full", workspace::scenes::split_full),
     ("workspace-split-board", workspace::scenes::split_board),
@@ -641,6 +638,7 @@ Produce PCB")),
     ("route-selected", |s| tools::route_scene(s, "selected")),
     ("route-autoroute-failed", |s| tools::route_scene(s, "autoroute")),
     ("route-autoroute-running", |s| tools::route_scene(s, "autoroute-running")),
+    ("route-autoroute-checking", |s| tools::route_scene(s, "autoroute-checking")),
     ("route-shove", |s| tools::route_scene(s, "shove")),
     ("route-pair", |s| tools::route_scene(s, "pair")),
     ("route-highlight", |s| tools::route_scene(s, "highlight")),
@@ -1111,28 +1109,7 @@ Produce PCB")),
             s.run(Action::Properties);
         }
     }),
-    ("pin-properties-alternates", |s| {
-        use crate::shell::palette::form_alternates::{add, select};
-        s.show_symbol_editor();
-        s.open_library_symbol("Device:R".into(), true);
-        let pin = s.symbol_view("Device", "R").ok().and_then(|view| view.items.iter().find_map(|item| match item {
-            kelvin_engine::sch::lib_symbol::LibItem::Pin(pin) if pin.unit == 1 => Some(pin.uuid),
-            _ => None,
-        }));
-        if let Some(pin) = pin {
-            s.set_selection([pin].into_iter().collect());
-            s.run(Action::Properties);
-            for (name, kind) in [("SDA", "bidirectional"), ("MOSI", "output")] {
-                add(s);
-                if let Some(form) = s.palette.form.as_mut() {
-                    form.fill("alt_name", name);
-                    form.choose("alt_type", kind);
-                }
-                crate::shell::palette::form::changed(s, "alt_name");
-            }
-            select(s, 0);
-        }
-    }),
+    ("pin-properties-alternates", crate::shell::palette::form_alternates::scenes::open),
     ("import-symbols", |s| {
         s.show_symbol_editor();
         s.open_library_symbol("Amplifier_Operational:LM358".into(), true);
@@ -1356,10 +1333,7 @@ Produce PCB")),
     ("manager-clone-ssh", |s| crate::project_manager::scene(s, "clone-ssh")),
     ("manager-clone-local", |s| crate::project_manager::scene(s, "clone-local")),
     ("manager-clone-error", |s| crate::project_manager::scene(s, "clone-error")),
-    ("checks-sheet", |s| {
-        s.set_view(View::Schematic);
-        s.run(Action::RunErc);
-    }),
+    ("checks-sheet", |s| checks::scene(s, "sheet")),
     ("gerber-empty", |s| s.ui.view = View::Gerber),
     ("collect-3d-models", |s| s.run(Action::CollectModels)),
     ("sheet-markers", |s| {
@@ -1800,6 +1774,7 @@ Produce PCB")),
         s.ui.query = TextEdit::new(">layer");
     }),
     ("preferences", crate::preferences::scenes::open),
+    ("preferences-not-saved", crate::preferences::scenes::not_saved),
     ("preferences-hotkey-options", crate::preferences::scenes::hotkey_options),
     ("preferences-dimming", crate::preferences::scenes::dimming),
     ("preferences-mouse", crate::preferences::scenes::mouse),
@@ -2000,6 +1975,7 @@ Produce PCB")),
     ("print-board-scale", print_board::scenes::custom_scale),
     ("print-schematic", print_sch::scenes::open),
     ("autosave-recovery", crate::autosave::scenes::recovery),
+    ("cancel-open", crate::autosave::scenes::cancel_open),
     ("autosave-recovery-none", crate::autosave::scenes::recovery_none_checked),
     ("recover-unsaved", crate::autosave::scenes::unsaved_after_crash),
     ("recover-unsaved-newer-files", crate::autosave::scenes::unsaved_over_newer_files),
@@ -2038,6 +2014,7 @@ Produce PCB")),
     ("confirm-error", |s| confirm::scene(s, "error")),
     ("confirm-override-lock", |s| confirm::scene(s, "override-lock")),
     ("confirm-revert", |s| confirm::scene(s, "revert")),
+    ("confirm-disk-changed", |s| confirm::scene(s, "disk-changed")),
     ("confirm-unsaved", |s| confirm::scene(s, "unsaved")),
     ("confirm-select", |s| confirm::scene(s, "select")),
     ("confirm-text-entry", |s| confirm::scene(s, "text-entry")),
@@ -2045,6 +2022,7 @@ Produce PCB")),
     ("confirm-reorder", |s| confirm::scene(s, "reorder")),
     ("confirm-html-message", |s| confirm::scene(s, "html-message")),
     ("confirm-do-not-show", |s| confirm::scene(s, "do-not-show")),
+    ("engine-failed", |s| confirm::scene(s, "engine-failed")),
     ("rule-editor", crate::setup::rule_editor::scenes::open),
     ("rule-editor-syntax-help", crate::setup::rule_editor::scenes::syntax_help),
     ("rule-editor-net-selector", crate::setup::rule_editor::scenes::net_selector),

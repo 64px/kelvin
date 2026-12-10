@@ -125,6 +125,11 @@ impl State {
     }
 
     pub fn configure_paths_ok(&mut self) {
+        let dir = if session_only() { None } else { user_settings_dir() };
+        self.configure_paths_ok_in(dir.as_deref());
+    }
+
+    fn configure_paths_ok_in(&mut self, dir: Option<&std::path::Path>) {
         let paths = panel(self);
         let mut vars = Map::new();
         for (index, row) in paths.rows.iter().enumerate() {
@@ -161,10 +166,39 @@ impl State {
         let mut paths = self.configure_paths.take().expect("Configure Paths is open");
         paths.common.doc.set("environment.vars", Value::Object(vars));
         paths.common.load();
-        if !session_only()
-            && let Some(dir) = user_settings_dir()
+        if let Some(dir) = dir
+            && let Err(error) = paths.common.try_save_to_file(Some(dir), false)
         {
-            paths.common.save_to_file(Some(&dir), false);
+            paths.status = Some(crate::preferences::not_saved(&error.to_string()));
+            self.configure_paths = Some(paths);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shell::State;
+
+    #[test]
+    fn configure_paths_stay_open_when_the_settings_file_cannot_be_written() {
+        let mut s = State::blank();
+        s.open_configure_paths();
+        s.configure_paths_add();
+        let row = s.configure_paths.as_ref().unwrap().rows.len() - 1;
+        s.configure_paths.as_mut().unwrap().rows[row].name = rune::TextEdit::new("KELVIN_S1E_TEST");
+        s.configure_paths.as_mut().unwrap().rows[row].value = rune::TextEdit::new("/somewhere/kept");
+        let dir = crate::test_ref::scratch("configure-paths-blocked");
+        let blocked = dir.join("kicad_common.json");
+        std::fs::create_dir_all(&blocked).unwrap();
+        s.configure_paths_ok_in(Some(&dir));
+        assert!(s.configure_paths.is_some(), "the dialog stays open with the values");
+        let said = s.configure_paths.as_ref().and_then(|p| p.status.as_deref()).expect("the dialog names the failure");
+        assert!(said.contains("kicad_common.json"), "{said}");
+        std::fs::remove_dir(&blocked).unwrap();
+        s.configure_paths_ok_in(Some(&dir));
+        assert!(s.configure_paths.is_none(), "OK closes once the folder is writable");
+        assert!(dir.join("kicad_common.json").is_file());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

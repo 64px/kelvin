@@ -16,6 +16,7 @@ use super::pcb_route_field::{self as field, Waypoint};
 use super::pcb_route_limits::{ViaBan, written};
 use super::pcb_route_plan::end_name;
 
+pub(super) const STOPPED: &str = "stopped";
 const END_TRIM: i64 = 400_000;
 const EXIT_PROBE: i32 = 1_000;
 const EXIT_MARGIN: i32 = 10_000;
@@ -120,8 +121,11 @@ pub(super) fn field_route(worlds: &mut Worlds, board: &Board, connection: &Conne
     let shared: Vec<PcbLayerId> = layers.source.iter().copied().filter(|layer| layers.target.contains(layer) && !every.contains(layer)).collect();
     every.extend(shared);
     every.sort_by_key(|layer| layer.0);
+    if every != quiet && !layers.source.iter().any(|layer| quiet.contains(layer)) {
+        return route_on(worlds, board, connection, layers, every, plan, stats);
+    }
     let first = route_on(worlds, board, connection, layers, quiet.clone(), plan, stats);
-    if first.is_ok() || every == quiet {
+    if first.is_ok() || every == quiet || worlds.job.cancelled() {
         return first;
     }
     let neck = stats.neck.clone();
@@ -166,7 +170,8 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     let by_the_end = |at: V2| on_target(at) || i64::from(at.x - connection.to.x).abs().max(i64::from(at.y - connection.to.y).abs()) < END_TRIM;
     let at_end = |at: V2| on_source(at) || by_the_end(at);
     let world = field::WorldStamp::of(&worlds.kept);
-    let request = field::Request { world, no_via: &no_via, partner: None, net: net_handle(connection.net), from: connection.from, to: connection.to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width, diameter, drill, vias: layers.vias, via_cost: plan.via_cost, at_end: &at_end, bias: layers.bias.as_ref() };
+    let job = worlds.job;
+    let request = field::Request { job, world, no_via: &no_via, partner: None, net: net_handle(connection.net), from: connection.from, to: connection.to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width, diameter, drill, vias: layers.vias, via_cost: plan.via_cost, at_end: &at_end, bias: layers.bias.as_ref() };
     stats.searched += 1;
     stats.neck = None;
     stats.narrowing = None;
@@ -178,6 +183,10 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     loop {
         let found = match field::search(&mut worlds.tool, &request, strict, &closed, &mut stats.tiles) {
             Ok(found) => found,
+            Err(blocked) if blocked.cancelled => {
+                stats.work.add(blocked.work);
+                return Err(STOPPED.to_string());
+            }
             Err(blocked) if !strict && !guessed => {
                 stats.work.add(blocked.work);
                 let Some(neck) = widest.or(blocked.neck) else { return Err(blocked.reason) };
@@ -201,6 +210,9 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
         let kept = found.points.len() - found.points[first..].iter().rev().take_while(|point| near_end(point)).count();
         let started = std::time::Instant::now();
         for points in [&found.points[first..kept], &found.points[first..], &found.points[..]] {
+            if job.cancelled() {
+                return Err(STOPPED.to_string());
+            }
             worlds.tool.reset_sizes();
             worlds.tool.set_mode(PnsMode::Walkaround);
             let mut kept_choice = None;
@@ -248,6 +260,9 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
         stats.lay_ns += started.elapsed().as_nanos() as u64;
         if strict {
             break;
+        }
+        if job.cancelled() {
+            return Err(STOPPED.to_string());
         }
         rounds += 1;
         if found.band.is_empty() || rounds > PINCH_ROUNDS {
@@ -391,7 +406,7 @@ pub(super) fn field_leg(worlds: &mut Worlds, board: &Board, plan: &Plan, leg: &s
     let ban = ViaBan::of(board, &worlds.kept, pair_via, via + via_gap + drill, worlds.tool.hole_to_hole_min());
     let no_via = |at: V2| !ban.clear(at) || ends.iter().any(|pad| pad.hit_test(at, pair_via / 2, PAD_ERROR));
     let world = field::WorldStamp::of(&worlds.kept);
-    let request = field::Request { world, no_via: &no_via, net: net_handle(p.net), partner: Some(net_handle(n.net)), from, to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width: 2 * width + gap, diameter: pair_via, drill: via + via_gap + drill, vias: plan.vias, via_cost: plan.via_cost, at_end: &|_| true, bias: None };
+    let request = field::Request { job: worlds.job, world, no_via: &no_via, net: net_handle(p.net), partner: Some(net_handle(n.net)), from, to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width: 2 * width + gap, diameter: pair_via, drill: via + via_gap + drill, vias: plan.vias, via_cost: plan.via_cost, at_end: &|_| true, bias: None };
     stats.searched += 1;
     let found = match field::search(&mut worlds.tool, &request, false, &[], &mut stats.tiles) {
         Ok(found) => found,

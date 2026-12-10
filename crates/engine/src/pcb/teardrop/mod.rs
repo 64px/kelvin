@@ -77,7 +77,7 @@ pub(super) fn rebuild(board: &mut Board, rules: &FillRules, dirty: Option<&Teard
     let connectivity = ConnectivityData::build(board);
     let (engine, max_clearance, caches) = {
         let expr = expr_board(board, rules, &connectivity);
-        let engine = DrcEngine::new(&expr, rules.rules_path).0;
+        let engine = DrcEngine::with_rules_text(&expr, rules.rules_text, rules.rules_name).0;
         let max_clearance = max_clearance_value(&engine, &expr);
         (engine, max_clearance, expr.into_state())
     };

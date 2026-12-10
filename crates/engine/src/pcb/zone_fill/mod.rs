@@ -68,7 +68,8 @@ pub struct FillRules<'a> {
     pub design: &'a BoardDesignSettings,
     pub net_settings: &'a NetSettings,
     pub project: Option<&'a ProjectFile>,
-    pub rules_path: Option<&'a Path>,
+    pub rules_text: Option<&'a str>,
+    pub rules_name: &'a str,
     pub prototype_zone_fill: bool,
     pub iterative_refill: bool,
     pub progress: Option<&'a ProgressReporter>,
@@ -101,8 +102,10 @@ pub fn fill_board_zones_without_teardrops(board: &mut Board, path: &Path) -> Fil
     with_board_rules(board, path, fill_every_zone)
 }
 
-pub fn fill_board_zones_without_teardrops_with_progress(board: &mut Board, path: &Path, progress: &ProgressReporter) -> FillReport {
-    with_board_rules(board, path, |board, rules| fill_every_zone(board, &FillRules { progress: Some(progress), ..*rules }))
+pub fn fill_board_zones_without_teardrops_with_progress(board: &mut Board, path: &Path, progress: &ProgressReporter, rules_text: Option<&str>, rules_name: &str) -> FillReport {
+    with_rules_texts(board, path, project_file_of(path), rules_text, rules_name, |board, rules| {
+        fill_every_zone(board, &FillRules { progress: Some(progress), ..*rules })
+    })
 }
 
 pub fn fill_board_zones(board: &mut Board, path: &Path) -> FillReport {
@@ -113,13 +116,19 @@ pub fn fill_board_zones_subset(board: &mut Board, path: &Path, zones: &[u32]) ->
     with_board_rules(board, path, |board, rules| fill(board, rules, zones))
 }
 
+pub fn fill_board_zones_subset_with_progress(board: &mut Board, path: &Path, zones: &[u32], progress: &ProgressReporter) -> FillReport {
+    with_board_rules(board, path, |board, rules| fill(board, &FillRules { progress: Some(progress), ..*rules }, zones))
+}
+
 pub fn fill_zones_with_project(board: &mut Board, path: &Path, project: &ProjectFile) -> FillReport {
     with_project_rules(board, path, Some(project.clone()), fill_every_zone)
 }
 
-pub fn fill_board_zones_with_progress(board: &mut Board, path: &Path, progress: &ProgressReporter) -> FillReport {
+pub fn fill_board_zones_with_progress(board: &mut Board, path: &Path, progress: &ProgressReporter, rules_text: Option<&str>, rules_name: &str) -> FillReport {
     memo::set_enabled(true);
-    with_board_rules(board, path, |board, rules| fill_all_zones(board, &FillRules { progress: Some(progress), ..*rules }))
+    with_rules_texts(board, path, project_file_of(path), rules_text, rules_name, |board, rules| {
+        fill_all_zones(board, &FillRules { progress: Some(progress), ..*rules })
+    })
 }
 
 pub fn update_board_teardrops_after_edit(
@@ -142,9 +151,19 @@ pub fn update_board_teardrops(board: &mut Board, path: &Path, project: &ProjectF
     });
 }
 
+fn project_file_of(path: &Path) -> Option<ProjectFile> {
+    std::fs::read_to_string(path.with_extension("kicad_pro")).ok().and_then(|text| ProjectFile::load(&text).ok())
+}
+
+fn rules_file_text(path: &Path) -> (Option<String>, String) {
+    let rules_path = path.with_extension("kicad_dru");
+    let text = std::fs::read(&rules_path).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+    (text, rules_path.to_string_lossy().into_owned())
+}
+
 pub(crate) fn with_board_rules(board: &mut Board, path: &Path, run: impl FnOnce(&mut Board, &FillRules) -> FillReport) -> FillReport {
     let started = std::time::Instant::now();
-    let project = std::fs::read_to_string(path.with_extension("kicad_pro")).ok().and_then(|text| ProjectFile::load(&text).ok());
+    let project = project_file_of(path);
     if op_trace::enabled() {
         eprintln!("TRACE before the fill: project file {:.3} s", started.elapsed().as_secs_f64());
     }
@@ -152,20 +171,25 @@ pub(crate) fn with_board_rules(board: &mut Board, path: &Path, run: impl FnOnce(
 }
 
 fn with_project_rules(board: &mut Board, path: &Path, project: Option<ProjectFile>, run: impl FnOnce(&mut Board, &FillRules) -> FillReport) -> FillReport {
+    let (text, name) = rules_file_text(path);
+    with_rules_texts(board, path, project, text.as_deref(), &name, run)
+}
+
+fn with_rules_texts(board: &mut Board, path: &Path, project: Option<ProjectFile>, rules_text: Option<&str>, rules_name: &str, run: impl FnOnce(&mut Board, &FillRules) -> FillReport) -> FillReport {
     op_trace::reset();
     let _scope = op_trace::scope("rules_load");
     let read = |extension: &str| std::fs::read_to_string(path.with_extension(extension)).ok();
     let local = read("kicad_prl").and_then(|text| LocalSettings::parse(&text).ok());
     let design = BoardDesignSettings::load(project.as_ref(), board);
     let net_settings = NetSettings::load(project.as_ref(), &board.legacy);
-    let rules_path = path.with_extension("kicad_dru");
     let memo = memo::for_board(path);
     board.zone_triangulations.fill_memo = memo.as_ref().map(std::sync::Arc::downgrade).unwrap_or_default();
     let rules = FillRules {
         design: &design,
         net_settings: &net_settings,
         project: project.as_ref(),
-        rules_path: rules_path.exists().then_some(rules_path.as_path()),
+        rules_text,
+        rules_name,
         prototype_zone_fill: local.is_some_and(|local| local.board().prototype_zone_fills),
         iterative_refill: true,
         progress: None,
@@ -268,7 +292,7 @@ impl<'a> Worker<'a> {
     fn new(board: &'a Board, rules: &'a FillRules<'a>, connectivity: &'a ConnectivityData, parts: &RuleParts) -> Worker<'a> {
         let mut expr = ExprBoard::with_courtyards(board, rules.design, rules.net_settings, connectivity, parts.courtyards.clone());
         expr.component_classes = parts.component_classes.clone();
-        let engine = DrcEngine::new(&expr, rules.rules_path).0;
+        let engine = DrcEngine::with_rules_text(&expr, rules.rules_text, rules.rules_name).0;
         Worker { expr, engine, bboxes: Mutex::default(), memo: rules.memo }
     }
 }
@@ -396,7 +420,7 @@ pub struct SmoothedPoly {
 
 fn single_worker<'a>(board: &'a Board, rules: &'a FillRules, connectivity: &'a ConnectivityData) -> Worker<'a> {
     let expr = expr_board(board, rules, connectivity);
-    let engine = DrcEngine::new(&expr, rules.rules_path).0;
+    let engine = DrcEngine::with_rules_text(&expr, rules.rules_text, rules.rules_name).0;
     Worker { expr, engine, bboxes: Mutex::default(), memo: rules.memo }
 }
 
@@ -603,7 +627,7 @@ fn fill_traced(board: &mut Board, rules: &FillRules, zones: &[u32], connectivity
     stages.next("rule_parts");
     let parts = {
         let expr = expr_board(board, rules, &connectivity);
-        let engine = DrcEngine::new(&expr, rules.rules_path).0;
+        let engine = DrcEngine::with_rules_text(&expr, rules.rules_text, rules.rules_name).0;
         state.worst_clearance = max_clearance_value(&engine, &expr);
         state.biggest_clearance = biggest_clearance_value(&engine, &expr);
         let (valid, outline) = board_polygon_outlines(board, true);

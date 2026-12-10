@@ -9,7 +9,7 @@ use kelvin_engine::pcb::text_cross_refs::convert_kiids_to_cross_references;
 use serde_json::json;
 
 use super::LENGTH;
-use crate::dialogs::{Button, Control, Dialog, Picker, Values, no_check, no_close, title_key, unchanged, on};
+use crate::dialogs::{Button, Control, Dialog, Picker, Values, no_check, no_close, title_key, unchanged, on, subject_line};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
 use crate::shell::palette::form_table::TableDraft;
@@ -85,6 +85,7 @@ fn load(s: &State, form: &mut Form) {
         return;
     };
     form.ids = vec![table.uuid.to_string()];
+    form.subject = subject_line([&format!("{} \u{d7} {} table", table.row_count(), table.col_count), &table.layer.name()]);
     if let Some(row) = s.doc.layers.iter().find(|row| i32::from(row.id.0) == table.layer.0) {
         form.fill("layer", &row.name);
     }

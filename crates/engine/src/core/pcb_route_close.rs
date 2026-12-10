@@ -1,20 +1,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::kiid::Kiid;
 use crate::pcb::board::Board;
-use crate::pcb::track::BoardTrack;
 use crate::router::pns_kicad_iface::BoardChange;
 
 use super::job::Job;
 use super::pcb_route::RouterInputs;
 use super::pcb_route_auto::{Connection, Entry, Plan};
-use super::pcb_route_limits::{apply_to_board, replaced, written};
+use super::pcb_route_limits::{apply_to_board, built_on};
 use super::pcb_route_spec::{Spec, Window};
 use super::pcb_route_tune::{Tuned, open_edges, tune};
 
 pub(super) fn read_spec(plan: &Plan, base_board: &Board, inputs: &RouterInputs) -> Spec {
     let nets: BTreeSet<i32> = plan.connections.iter().map(|connection| connection.net).collect();
-    Spec::read(base_board, &plan.file, inputs.project_file(), &nets)
+    Spec::read(base_board, &plan.file, inputs.project_file(), inputs.rules(), &nets)
 }
 
 pub(super) fn length_windows(plan: &Plan, spec: &Spec) -> BTreeMap<i32, Vec<Window>> {
@@ -49,8 +47,7 @@ pub(super) fn close_lengths(plan: &Plan, base_board: &Board, inputs: &RouterInpu
             apply_to_board(&mut board, &entry.changes);
         }
         let laid: Vec<BoardChange> = slots.iter().flat_map(|&slot| log[slot].changes.clone()).collect();
-        let own: BTreeSet<Kiid> = laid.iter().filter_map(written).map(BoardTrack::uuid).collect();
-        if log.iter().enumerate().any(|(slot, entry)| !slots.contains(&slot) && entry.changes.iter().filter_map(replaced).any(|id| own.contains(&id))) {
+        if built_on(log, &slots) {
             continue;
         }
         let mut whole = board.clone();

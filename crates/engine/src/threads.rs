@@ -69,6 +69,24 @@ impl Worker {
     }
 }
 
+pub fn panic_message(payload: &Box<dyn std::any::Any + Send>) -> String {
+    if let Some(text) = payload.downcast_ref::<&str>() {
+        (*text).to_owned()
+    } else if let Some(text) = payload.downcast_ref::<String>() {
+        text.clone()
+    } else {
+        "no message".to_owned()
+    }
+}
+
+pub fn spawn_or_give_back_with_stack<T, F>(name: &str, stack_size: usize, work: F) -> Result<JoinHandle<T>, F>
+where
+    T: Send + 'static,
+    F: FnOnce() -> T + Send + 'static,
+{
+    start(Builder::new().name(name.to_owned()).stack_size(stack_size), work)
+}
+
 pub fn spawn_or_give_back<T, F>(name: &str, work: F) -> Result<JoinHandle<T>, F>
 where
     T: Send + 'static,

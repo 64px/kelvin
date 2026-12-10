@@ -19,6 +19,22 @@ use kelvin_engine::project::platform::user_document_path;
 use jobs::{State, lock, system_root};
 
 pub use manifest::{ApiPlugin, PluginAction, PluginActionScope, PluginRuntimeType};
+pub use python::{Killer, MAX_OUTPUT_LEN, Spawned, drain};
+
+pub struct ActionHandle {
+    pub thread: JoinHandle<()>,
+    kill: Killer,
+}
+
+impl ActionHandle {
+    pub fn kill(&self) {
+        self.kill.kill();
+    }
+
+    pub fn join(self) -> std::thread::Result<()> {
+        self.thread.join()
+    }
+}
 
 pub struct PluginManager {
     validator: JsonSchemaValidator,
@@ -109,7 +125,11 @@ impl PluginManager {
         self.plugins.clear();
         self.cached.clear();
         self.actions.clear();
-        lock(&self.state).ready.clear();
+        {
+            let mut state = lock(&self.state);
+            state.ready.clear();
+            state.clear_busy_without_a_job();
+        }
         let mut messages = Vec::new();
         for directory in directories {
             let mut files = Vec::new();
@@ -194,7 +214,7 @@ impl PluginManager {
             .collect()
     }
 
-    pub fn invoke_action(&self, identifier: &str, socket_path: &str, token: &str, report: Arc<dyn Fn(String) + Send + Sync>) -> Option<JoinHandle<()>> {
+    pub fn invoke_action(&self, identifier: &str, socket_path: &str, token: &str, report: Arc<dyn Fn(String) + Send + Sync>) -> Option<ActionHandle> {
         let (plugin, action) = self.get_action(identifier)?;
         let (environments, ready) = {
             let state = lock(&self.state);
@@ -229,14 +249,20 @@ impl PluginManager {
                 }
                 let args = [entrypoint.to_string_lossy().into_owned()];
                 let directory = entrypoint.parent().map(Path::to_path_buf);
-                Some(std::thread::spawn(move || {
-                    let result = python::execute(&interpreter, &args, &environment, directory.as_deref());
-                    if result.code == -1 && result.error == "Process could not be created" {
-                        report(format!("Plugin action '{name}': process could not be created"));
-                        return;
+                match python::spawn(&interpreter, &args, &environment, directory.as_deref()) {
+                    Ok(spawned) => {
+                        let kill = spawned.killer();
+                        let thread = std::thread::spawn(move || {
+                            let result = spawned.finish();
+                            report_result(&name, &result, &*report);
+                        });
+                        Some(ActionHandle { thread, kill })
                     }
-                    report_result(&name, result.code, &result.error, &*report);
-                }))
+                    Err(_) => {
+                        report(format!("Plugin action '{name}': process could not be created"));
+                        None
+                    }
+                }
             }
             PluginRuntimeType::Exec => {
                 if !is_file_executable(&entrypoint) {
@@ -249,11 +275,15 @@ impl PluginManager {
                 if let Some(directory) = entrypoint.parent() {
                     command.current_dir(directory);
                 }
-                match command.spawn() {
-                    Ok(child) => Some(std::thread::spawn(move || match child.wait_with_output() {
-                        Ok(output) => report_result(&name, output.status.code().unwrap_or(-1), &String::from_utf8_lossy(&output.stderr), &*report),
-                        Err(error) => report(format!("Plugin action '{name}': {error}")),
-                    })),
+                match python::spawn_initialized(&mut command) {
+                    Ok(spawned) => {
+                        let kill = spawned.killer();
+                        let thread = std::thread::spawn(move || {
+                            let result = spawned.finish();
+                            report_result(&name, &result, &*report);
+                        });
+                        Some(ActionHandle { thread, kill })
+                    }
                     Err(_) => {
                         report(format!("Plugin action '{name}': could not launch plugin"));
                         None
@@ -265,12 +295,34 @@ impl PluginManager {
     }
 }
 
-fn report_result(name: &str, code: i32, error: &str, report: &dyn Fn(String)) {
-    if code != 0 {
-        report(format!("Plugin action '{name}': exited with code {code}"));
+fn report_result(name: &str, result: &python::ProcessResult, report: &dyn Fn(String)) {
+    if result.stopped {
+        report(format!("Plugin action '{name}': stopped."));
+        return;
     }
-    if let Some(message) = action_message(name, error.trim()) {
+    if result.code != 0 {
+        report(format!("Plugin action '{name}': exited with code {}", result.code));
+    }
+    if let Some(message) = action_message(name, result.error.trim()) {
         report(message);
+    }
+}
+
+impl PluginManager {
+    pub fn shutdown_jobs(&self) {
+        if let Ok(mut shared) = self.state.lock() {
+            let pids = shared.shutdown();
+            drop(shared);
+            for pid in pids {
+                python::kill_tree(pid);
+            }
+        }
+    }
+}
+
+impl Drop for PluginManager {
+    fn drop(&mut self) {
+        self.shutdown_jobs();
     }
 }
 

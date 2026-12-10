@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, SendError, Sender, channel};
 use std::thread::JoinHandle;
 
-use kelvin_engine::core::{Applied, BatchError, Call, Diff, Engine};
+use kelvin_engine::core::{Applied, BatchError, Call, CommandError, Diff, Engine};
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::board::Board;
@@ -22,6 +22,22 @@ use super::{BOARD, BoardChange, SHEET, State, View, board_change, board_only, bu
 
 const RATSNEST_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
 const COMMAND_STACK: usize = 8 << 20;
+
+#[cfg(test)]
+thread_local! {
+    static SPAWN_FAILURE: std::cell::Cell<bool> = std::cell::Cell::new(false);
+    static PREPARE_PANIC: std::cell::Cell<bool> = std::cell::Cell::new(false);
+}
+
+#[cfg(test)]
+pub(super) fn set_spawn_failure_for_test(on: bool) {
+    SPAWN_FAILURE.with(|flag| flag.set(on));
+}
+
+#[cfg(test)]
+pub(super) fn set_prepare_panic_for_test(on: bool) {
+    PREPARE_PANIC.with(|flag| flag.set(on));
+}
 
 pub(crate) struct EngineCommand {
     pub(crate) sent: Vec<Call>,
@@ -58,6 +74,16 @@ pub(super) enum Returned {
     Script(Box<Session>, Progress),
     ScriptEnded(Box<Outcome>, Option<Seen>),
     Settled(Box<Settled>),
+    Panicked { message: String },
+}
+
+fn failure_what(returned: &Returned) -> String {
+    match returned {
+        Returned::Call(_, Ok(applied)) => applied.description.clone(),
+        Returned::History(_, Some(applied)) | Returned::Scrubbed(Some(applied)) => applied.description.clone(),
+        Returned::Call(calls, _) | Returned::PutBack(_, calls, _) => calls.first().map_or_else(|| "the last command".to_owned(), |call| call.command.clone()),
+        _ => "the last command".to_owned(),
+    }
 }
 
 impl Returned {
@@ -81,8 +107,16 @@ pub(crate) type Then = Box<dyn FnOnce(&mut State)>;
 
 type Checked = Box<dyn FnOnce(&mut State, Result<(), String>)>;
 
+type AwayResult = (Engine, Returned, f64, Option<Back>, Option<String>);
+
+pub(super) enum Running {
+    Thread(JoinHandle<AwayResult>),
+    Done(Box<AwayResult>),
+}
+
 pub(crate) struct Away {
-    running: JoinHandle<(Engine, Returned, f64, Option<Back>)>,
+    running: Running,
+    pub(super) marks: Vec<(Option<kelvin_engine::core::DocId>, Option<kelvin_engine::core::TextKind>)>,
     since: std::time::Instant,
     preview: Preview,
     then: Option<Then>,
@@ -100,6 +134,7 @@ pub(super) struct Shown {
     components: Vec<ComponentEntry>,
     nets: Vec<NetEntry>,
     classes: Option<NetClassCache>,
+    panic_in_prepare: bool,
 }
 
 pub(super) struct SheetJob {
@@ -145,7 +180,10 @@ pub(super) struct Back {
 
 impl Shown {
     fn prepare(self, engine: &Engine, returned: &Returned, wake: impl Fn()) -> Back {
-        let Shown { mut board, mut sheet, preview, paths, doc_board, components, nets, mut classes } = self;
+        let Shown { mut board, mut sheet, preview, paths, doc_board, components, nets, mut classes, panic_in_prepare } = self;
+        if panic_in_prepare {
+            panic!("test: scene preparation panics");
+        }
         if let Some((pcb, scene)) = board.as_mut() {
             match preview {
                 Preview::None => {}
@@ -363,27 +401,50 @@ impl State {
         let Some(mut engine) = self.engine.take() else { return };
         let wake = self.waker.clone();
         let (hand, shown) = channel::<Shown>();
-        let running = std::thread::Builder::new()
-            .name("kelvin-engine-command".into())
-            .stack_size(COMMAND_STACK)
-            .spawn(move || {
-                let started = std::time::Instant::now();
-                let returned = command(&mut engine);
-                let ran_ms = started.elapsed().as_secs_f64() * 1000.0;
-                let back = shown.recv().ok().map(|shown| {
+        #[cfg(test)]
+        let stack_size = if SPAWN_FAILURE.with(|flag| flag.get()) { usize::MAX >> 1 } else { COMMAND_STACK };
+        #[cfg(not(test))]
+        let stack_size = COMMAND_STACK;
+        let inline = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let runs_inline = inline.clone();
+        let work = move || {
+            let started = std::time::Instant::now();
+            let returned = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| command(&mut engine))) {
+                Ok(returned) => returned,
+                Err(panic) => Returned::Panicked { message: kelvin_engine::threads::panic_message(&panic) },
+            };
+            let ran_ms = started.elapsed().as_secs_f64() * 1000.0;
+            let mut lost_scenes = None;
+            let back = if matches!(returned, Returned::Panicked { .. }) || runs_inline.load(std::sync::atomic::Ordering::SeqCst) {
+                None
+            } else {
+                shown.recv().ok().and_then(|shown| match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     shown.prepare(&engine, &returned, || {
                         if let Some(wake) = &wake {
                             wake();
                         }
                     })
-                });
-                if let Some(wake) = wake {
-                    wake();
-                }
-                (engine, returned, ran_ms, back)
-            })
-            .expect("the engine command thread starts");
-        self.away = Some(Away { running, since: std::time::Instant::now(), preview, then, checked, shown: Some(hand), first: None });
+                })) {
+                    Ok(back) => Some(back),
+                    Err(panic) => {
+                        lost_scenes = Some(kelvin_engine::threads::panic_message(&panic));
+                        None
+                    }
+                })
+            };
+            if let Some(wake) = wake {
+                wake();
+            }
+            (engine, returned, ran_ms, back, lost_scenes)
+        };
+        let running = match kelvin_engine::threads::spawn_or_give_back_with_stack("kelvin-engine-command", stack_size, work) {
+            Ok(handle) => Running::Thread(handle),
+            Err(work) => {
+                inline.store(true, std::sync::atomic::Ordering::SeqCst);
+                Running::Done(Box::new(work()))
+            }
+        };
+        self.away = Some(Away { running, marks: Vec::new(), since: std::time::Instant::now(), preview, then, checked, shown: Some(hand), first: None });
         if let Some(wake) = &self.waker {
             wake();
         }
@@ -424,7 +485,11 @@ impl State {
         {
             away.first = Some(first);
         }
-        let shown = Shown { board, sheet, preview, paths, doc_board: self.doc_board.clone(), components: self.doc.components.clone(), nets: self.doc.nets.clone(), classes: self.net_classes.take() };
+        #[cfg(test)]
+        let panic_in_prepare = PREPARE_PANIC.with(|flag| flag.get());
+        #[cfg(not(test))]
+        let panic_in_prepare = false;
+        let shown = Shown { board, sheet, preview, paths, doc_board: self.doc_board.clone(), components: self.doc.components.clone(), nets: self.doc.nets.clone(), classes: self.net_classes.take(), panic_in_prepare };
         if let Err(SendError(shown)) = hand.send(shown) {
             self.net_classes = shown.classes;
             if let Some((pcb, scene)) = shown.board {
@@ -488,20 +553,78 @@ impl State {
     }
 
     pub(crate) fn engine_running(&self) -> bool {
-        self.away.as_ref().is_some_and(|away| !rune::is_headless() && !away.running.is_finished())
+        self.away.as_ref().is_some_and(|away| match &away.running {
+            Running::Thread(handle) => !rune::is_headless() && !handle.is_finished(),
+            Running::Done(_) => false,
+        })
+    }
+
+    fn engine_failure(&self, returned: &Returned, lost_scenes: Option<String>) -> Option<(String, String)> {
+        let poisoned = self.engine.as_ref().and_then(|engine| engine.poisoned()).map(str::to_owned);
+        match returned {
+            Returned::Panicked { message } => Some(("the last command".to_owned(), message.clone())),
+            Returned::Call(_, Err(error)) | Returned::PutBack(_, _, Err(error)) if matches!(error.error, CommandError::Internal(_)) && poisoned.is_some() => Some((failure_what(returned), poisoned.unwrap())),
+            _ => lost_scenes.map(|message| (failure_what(returned), message)),
+        }
+    }
+
+    fn report_engine_failure(&mut self, what: &str, message: &str) {
+        if !self.panic_reported {
+            self.panic_reported = true;
+            super::confirm::engine_failed(self, what, message);
+        }
+    }
+
+    fn lost_engine_dialog(&mut self, message: &str) {
+        eprintln!("kelvin: the engine command thread panicked: {message}");
+        let text = match self.autosave.copied_at {
+            Some(time) => format!("Kelvin lost the open project. Unsaved changes since {} may be in the recovery copy; Kelvin offers it when you open the project again.", crate::autosave::stamp(Some(time))),
+            None => "Kelvin lost the open project. Unsaved changes may be in the recovery copy; Kelvin offers it when you open the project again.".to_owned(),
+        };
+        super::confirm::engine_lost(self, &text);
+    }
+
+    fn report_checked(&mut self, checked: Option<Checked>, outcome: Result<(), String>, deferred: bool) {
+        let Some(checked) = checked else { return };
+        if deferred {
+            self.then_after_edit(Box::new(move |s| checked(s, outcome)));
+        } else {
+            checked(self, outcome);
+        }
     }
 
     pub(crate) fn take_engine_back(&mut self) -> bool {
         self.hand_shown_board_over();
-        let Some(Away { running, since, preview, then, checked, .. }) = self.away.take() else { return false };
+        let Some(Away { running, marks, since, preview, then, checked, .. }) = self.away.take() else { return false };
         let waited = std::time::Instant::now();
-        let (engine, returned, ran_ms, back) = running.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+        let joined = match running {
+            Running::Thread(handle) => handle.join(),
+            Running::Done(done) => Ok(*done),
+        };
+        let (engine, returned, ran_ms, back, lost_scenes) = match joined {
+            Ok(joined) => joined,
+            Err(panic) => {
+                self.undo_preview(preview);
+                self.finish_edit();
+                self.defer_refresh = false;
+                let message = kelvin_engine::threads::panic_message(&panic);
+                self.lost_engine_dialog(&message);
+                self.report_checked(checked, Err(message), false);
+                if let Some(then) = then {
+                    then(self);
+                }
+                if let Some(wake) = &self.waker {
+                    wake();
+                }
+                return true;
+            }
+        };
         if rune::is_headless() {
             eprintln!("kelvin: headless engine wait {:.3} ms at {:.3} ms", waited.elapsed().as_secs_f64() * 1000.0, self.ui.now * 1000.0);
         }
         eprintln!("kelvin: engine command {ran_ms:.1} ms, back after {:.1} ms", since.elapsed().as_secs_f64() * 1000.0);
         self.engine = Some(engine);
-        self.apply_pending_unsaved();
+        self.apply_pending_unsaved(marks);
         let mut prepared = None;
         if let Some(Back { board, sheets, classes, prepared: ready }) = back {
             self.net_classes = classes;
@@ -518,6 +641,28 @@ impl State {
         self.finish_edit();
         self.returned = prepared;
         self.defer_refresh = !matches!(returned, Returned::PutBack(..));
+        if let Some((what, message)) = self.engine_failure(&returned, lost_scenes) {
+            if let Some(engine) = self.engine.as_mut() {
+                engine.poison(message.clone());
+            }
+            self.refresh(BoardChange::Whole);
+            self.report_engine_failure(&what, &message);
+            self.defer_refresh = false;
+            let deferred = self.edit_tail_pending();
+            if !deferred {
+                self.returned = None;
+            }
+            self.report_checked(checked, Err(message), deferred);
+            match then {
+                Some(then) if deferred => self.then_after_edit(then),
+                Some(then) => then(self),
+                None => {}
+            }
+            if let Some(wake) = &self.waker {
+                wake();
+            }
+            return true;
+        }
         let mut call_failure: Option<String> = None;
         match returned {
             Returned::Call(calls, applied) => {
@@ -537,6 +682,7 @@ impl State {
             Returned::Script(session, progress) => self.plugin_stepped(session, progress),
             Returned::ScriptEnded(ran, seen) => self.plugin_ended(*ran, seen),
             Returned::Settled(settled) => self.settled(*settled),
+            Returned::Panicked { .. } => {}
             Returned::PutBack(undone, calls, applied) => {
                 let _ = self.history_applied(undone);
                 self.set_selection(HashSet::new());
@@ -549,17 +695,7 @@ impl State {
         if !deferred {
             self.returned = None;
         }
-        if let Some(checked) = checked {
-            let outcome = match &call_failure {
-                Some(error) => Err(error.clone()),
-                None => Ok(()),
-            };
-            if deferred {
-                self.then_after_edit(Box::new(move |s| checked(s, outcome)));
-            } else {
-                checked(self, outcome);
-            }
-        }
+        self.report_checked(checked, call_failure.map_or(Ok(()), Err), deferred);
         match then {
             Some(then) if deferred => self.then_after_edit(then),
             Some(then) => then(self),

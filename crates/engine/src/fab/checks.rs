@@ -99,39 +99,18 @@ fn on_copper<'a>(board: &Board, holds: impl Fn(PcbLayerId) -> bool + 'a) -> impl
     copper_stack(board.copper_layer_count).into_iter().filter(move |layer| holds(*layer))
 }
 
-pub fn board_checks(house: House, board: &Board) -> Vec<Check> {
-    let stacked = Copper::of(board);
-    let copper = stacked.layers;
-    let limits = house.limits(stacked);
-    let mut checks = Vec::new();
-    let offered = house.layer_counts().contains(&copper);
-    checks.push(Check::new(if offered { Level::Pass } else { Level::Fail }, "Copper layers", if offered { format!("{copper}") } else { format!("{copper} layers are not offered by {}", house.name()) }));
-    let listed = house.offers_weight(stacked);
-    checks.push(Check::new(
-        if listed { Level::Pass } else { Level::Warn },
-        "Copper weight",
-        if listed { weights(stacked) } else { format!("{} is not a weight {} lists for {copper} layers: choose one when you order", weights(stacked), house.name()) },
-    ));
-    let thickness = f64::from(board.design.board_thickness) / 1e6;
-    let stocked = house.thicknesses_mm().iter().any(|offered| (offered - thickness).abs() < 0.02);
-    checks.push(Check::new(
-        if stocked { Level::Pass } else { Level::Warn },
-        "Board thickness",
-        if stocked { format!("{thickness:.2} mm") } else { format!("the board says {thickness:.3} mm, which is not a listed thickness: choose one when you order") },
-    ));
-    let outline = outline(board);
-    if !outline.closed {
-        checks.push(Check::new(Level::Fail, "Board outline", "Edge.Cuts does not form a closed outline"));
-    } else {
-        let (long, short) = (outline.width.max(outline.height), outline.width.min(outline.height));
-        let (max_long, max_short) = (limits.max_board.0.max(limits.max_board.1), limits.max_board.0.min(limits.max_board.1));
-        let min_short = limits.min_board.0.min(limits.min_board.1);
-        let fits = long <= max_long && short <= max_short && short >= min_short;
-        let size = format!("closed, {} x {} mm", millimetres(outline.width), millimetres(outline.height));
-        let range = format!("allowed from {} mm up to {} x {} mm", millimetres(min_short), millimetres(max_long), millimetres(max_short));
-        checks.push(Check::new(if fits { Level::Pass } else { Level::Fail }, "Board outline", if fits { size } else { format!("{size}; {range}") }));
-    }
+pub(super) struct Smallest {
+    pub outer_track: Option<i32>,
+    pub inner_track: Option<i32>,
+    pub via_drill: Option<i32>,
+    pub via_diameter: Option<i32>,
+    pub via_ring: Option<i32>,
+    pub pad_ring: Option<i32>,
+    pub pad_drill: Option<i32>,
+    pub npth_drill: Option<i32>,
+}
 
+pub(super) fn smallest(board: &Board) -> Smallest {
     let (mut outer_track, mut inner_track) = (None, None);
     let (mut via_drill, mut via_diameter, mut via_ring, mut pad_ring) = (None, None, None, None);
     let (mut pad_drill, mut npth_drill) = (None, None);
@@ -171,16 +150,53 @@ pub fn board_checks(house: House, board: &Board) -> Vec<Check> {
             }
         }
     }
-    checks.extend(track_checks(stacked, outer_track, inner_track, (limits.outer.track, limits.inner.track)));
-    checks.push(minimum("Via drill", via_drill, limits.drill));
-    if let Some(least) = limits.via_diameter {
-        checks.push(minimum("Via diameter", via_diameter, least));
+    Smallest { outer_track, inner_track, via_drill, via_diameter, via_ring, pad_ring, pad_drill, npth_drill }
+}
+
+pub fn board_checks(house: House, board: &Board) -> Vec<Check> {
+    let stacked = Copper::of(board);
+    let copper = stacked.layers;
+    let limits = house.limits(stacked);
+    let mut checks = Vec::new();
+    let offered = house.layer_counts().contains(&copper);
+    checks.push(Check::new(if offered { Level::Pass } else { Level::Fail }, "Copper layers", if offered { format!("{copper}") } else { format!("{copper} layers are not offered by {}", house.name()) }));
+    let listed = house.offers_weight(stacked);
+    checks.push(Check::new(
+        if listed { Level::Pass } else { Level::Warn },
+        "Copper weight",
+        if listed { weights(stacked) } else { format!("{} is not a weight {} lists for {copper} layers: choose one when you order", weights(stacked), house.name()) },
+    ));
+    let thickness = f64::from(board.design.board_thickness) / 1e6;
+    let stocked = house.thicknesses_mm().iter().any(|offered| (offered - thickness).abs() < 0.02);
+    checks.push(Check::new(
+        if stocked { Level::Pass } else { Level::Warn },
+        "Board thickness",
+        if stocked { format!("{thickness:.2} mm") } else { format!("the board says {thickness:.3} mm, which is not a listed thickness: choose one when you order") },
+    ));
+    let outline = outline(board);
+    if !outline.closed {
+        checks.push(Check::new(Level::Fail, "Board outline", "Edge.Cuts does not form a closed outline"));
+    } else {
+        let (long, short) = (outline.width.max(outline.height), outline.width.min(outline.height));
+        let (max_long, max_short) = (limits.max_board.0.max(limits.max_board.1), limits.max_board.0.min(limits.max_board.1));
+        let min_short = limits.min_board.0.min(limits.min_board.1);
+        let fits = long <= max_long && short <= max_short && short >= min_short;
+        let size = format!("closed, {} x {} mm", millimetres(outline.width), millimetres(outline.height));
+        let range = format!("allowed from {} mm up to {} x {} mm", millimetres(min_short), millimetres(max_long), millimetres(max_short));
+        checks.push(Check::new(if fits { Level::Pass } else { Level::Fail }, "Board outline", if fits { size } else { format!("{size}; {range}") }));
     }
-    checks.push(ring_check("Via annular ring", via_ring, limits.via_ring));
-    checks.push(ring_check("Pad annular ring", pad_ring, limits.pad_ring));
-    checks.push(minimum("Plated hole", pad_drill, limits.drill));
+
+    let found = smallest(board);
+    checks.extend(track_checks(stacked, found.outer_track, found.inner_track, (limits.outer.track, limits.inner.track)));
+    checks.push(minimum("Via drill", found.via_drill, limits.drill));
+    if let Some(least) = limits.via_diameter {
+        checks.push(minimum("Via diameter", found.via_diameter, least));
+    }
+    checks.push(ring_check("Via annular ring", found.via_ring, limits.via_ring));
+    checks.push(ring_check("Pad annular ring", found.pad_ring, limits.pad_ring));
+    checks.push(minimum("Plated hole", found.pad_drill, limits.drill));
     if let Some(least) = limits.npth {
-        checks.push(minimum("Non-plated hole", npth_drill, least));
+        checks.push(minimum("Non-plated hole", found.npth_drill, least));
     }
     checks
 }
@@ -296,6 +312,17 @@ pub fn assembly_checks(house: House, assembly: &Assembly) -> Vec<Check> {
     }
     if !assembly.left_out.is_empty() {
         checks.push(Check::new(Level::Warn, "Left out of assembly", format!("with pads but excluded from the BOM or placement files: {}", listed(&assembly.left_out))));
+    }
+    if !assembly.ambiguous.is_empty() {
+        checks.push(Check::new(Level::Warn, "Same part?", format!("the assembler cannot tell these apart without a part number: {}", listed(&assembly.ambiguous))));
+    }
+    if house == House::Jlcpcb {
+        if !assembly.rotated.is_empty() {
+            checks.push(Check::new(Level::Info, "Rotations", format!("{} turned by the JLCPCB table: {}", counted(assembly.rotated.len(), "part"), listed(&assembly.rotated))));
+        }
+        if !assembly.rotation_unchecked.is_empty() {
+            checks.push(Check::new(Level::Warn, "Rotation not in the table", format!("check these in the assembler's 3D preview: {}. To turn one, put the degrees to add in its symbol field ft_rotation_offset", listed(&assembly.rotation_unchecked))));
+        }
     }
     if !house.assembles() {
         checks.push(Check::new(Level::Warn, "Assembly", format!("{} does not assemble boards: the BOM and placement files are for another assembler", house.name())));

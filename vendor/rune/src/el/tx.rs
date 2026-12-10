@@ -83,6 +83,10 @@ pub struct Tx {
     /// `Tx::drop_point`.
     pub(crate) drop_point: Option<PointerEvent>,
     pub(crate) title: Option<String>,
+    /// `Tx::set_document_edited`.
+    pub(crate) document_edited: Option<bool>,
+    /// `Tx::set_represented_file`: asked, and the file it asked for (`None` clears it).
+    pub(crate) represented_file: Option<Option<std::path::PathBuf>>,
     /// `Tx::announce`: what a screen reader says after this handler.
     pub(crate) announce: Option<(String, crate::LiveRegion)>,
     pub(crate) open_urls: Vec<crate::open_url::Link>,
@@ -440,6 +444,20 @@ impl Tx {
     /// opened again. Headless `--tree` output shows it as `"title"`. An overlay has no title.
     pub fn set_title(&mut self, title: impl Into<String>) {
         self.title = Some(title.into());
+    }
+
+    /// Say this window's document has unsaved changes (`true`) or is saved (`false`) after
+    /// this handler: on macOS the close button shows the edited dot while it holds. A no-op
+    /// on other platforms and in headless runs.
+    pub fn set_document_edited(&mut self, edited: bool) {
+        self.document_edited = Some(edited);
+    }
+
+    /// Name the file this window stands for after this handler (`None` clears it): on macOS
+    /// its proxy icon and Mission Control name follow the file. A no-op on other platforms
+    /// and in headless runs.
+    pub fn set_represented_file(&mut self, file: Option<std::path::PathBuf>) {
+        self.represented_file = Some(file);
     }
 
     /// Have a screen reader say `text` after this handler, without moving focus: a reply that

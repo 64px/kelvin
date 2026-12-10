@@ -2,7 +2,7 @@
 // layer display options) and of the board keys that common/project/project_local_settings.cpp keeps for it.
 
 use std::collections::{BTreeSet, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use kelvin_engine::core::Engine;
 use kelvin_engine::pcb::layer::{Lset, parse_hex_bits};
@@ -11,6 +11,7 @@ use kelvin_engine::settings::layer_ids::*;
 use kelvin_engine::settings::layer_settings_utils::VISIBILITY_LAYERS;
 use kelvin_render::pcb::{HighContrastMode, Opacities, ZoneDisplayMode};
 
+use super::super::State;
 use super::super::model::LayerRow;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -193,8 +194,12 @@ pub fn project_layer_bits(engine: &Engine) -> u128 {
 
 pub fn save_local(engine: &mut Engine, appearance: &Appearance, layers: &[LayerRow], active: i32) -> Result<Option<PathBuf>, String> {
     let Some((path, text)) = local_text(engine, appearance, layers, active)? else { return Ok(None) };
-    kelvin_engine::atomic_file::write(&path, text.as_bytes()).map_err(|error| format!("{}: {error}", path.display()))?;
+    write_local(&path, &text)?;
     Ok(Some(path))
+}
+
+fn write_local(path: &Path, text: &str) -> Result<(), String> {
+    kelvin_engine::atomic_file::write(path, text.as_bytes()).map_err(|error| format!("{}: {error}", path.display()))
 }
 
 pub fn local_text(engine: &mut Engine, appearance: &Appearance, layers: &[LayerRow], active: i32) -> Result<Option<(PathBuf, String)>, String> {
@@ -228,4 +233,35 @@ pub fn local_settings(engine: &mut Engine, appearance: &Appearance, layers: &[La
     local.set_board(&saved);
     let path = project.path.with_extension("kicad_prl");
     Ok(Some((path, local.clone())))
+}
+
+impl State {
+    pub(crate) fn write_view_settings(&mut self) {
+        if rune::is_headless() {
+            return;
+        }
+        if let Some(failure) = self.take_view_settings_failure() {
+            eprintln!("kelvin: the layer view could not be saved: {failure}");
+            self.toast("Layer view not saved", format!("{failure}. The view shows as it did when the project was opened."), false);
+        }
+    }
+
+    fn take_view_settings_failure(&mut self) -> Option<String> {
+        let engine = self.engine.as_mut()?;
+        let existed = engine.project.as_ref().is_some_and(|project| project.local_settings.is_some());
+        let file_name = engine.project.as_ref().map(|project| format!("{}.kicad_prl", project.name));
+        match local_settings(engine, &self.appearance, &self.doc.layers, i32::from(self.doc.active_layer.0)) {
+            Ok(Some((path, local))) => {
+                if !existed && file_name.as_deref().is_some_and(|name| local.board() == LocalSettings::new_default(name).board()) {
+                    if let Some(project) = engine.project.as_mut() {
+                        project.local_settings = None;
+                    }
+                    return None;
+                }
+                write_local(&path, &local.write()).err()
+            }
+            Ok(None) => None,
+            Err(error) => Some(error),
+        }
+    }
 }

@@ -679,6 +679,9 @@ impl Scene {
     }
 
     pub fn replace(&mut self, handle: Handle, shape: &Shape) {
+        if !self.knows(handle) {
+            return;
+        }
         self.settle();
         self.damage_slot(handle.0);
         self.encode(shape, handle.0);
@@ -704,7 +707,9 @@ impl Scene {
     }
 
     fn slot(&self, id: u32) -> Placed {
-        let slot = self.slots[id as usize];
+        let Some(slot) = self.slots.get(id as usize).copied() else {
+            return Placed { layer: 0, prims: 0..0, tris: 0..0 };
+        };
         let (prims, tris) = match slot.code & FORM {
             0 => (0..0, 0..0),
             ONE_PRIM => (slot.start..slot.start + 1, 0..0),
@@ -740,6 +745,9 @@ impl Scene {
     }
 
     fn slot_bounds(&self, id: u32) -> Option<(V2, V2)> {
+        if (id as usize) >= self.slots.len() {
+            return None;
+        }
         if self.slot(id).is_big() {
             return self.big_bounds.get(&id).copied();
         }
@@ -757,7 +765,7 @@ impl Scene {
 
     fn elements(&self, id: u32) -> (&[GpuPrim], &[GpuTri]) {
         let slot = self.slot(id);
-        let layer = &self.layers[slot.layer as usize];
+        let Some(layer) = self.layers.get(slot.layer as usize) else { return (&[], &[]) };
         (&layer.prims.items[slot.prims.start as usize..slot.prims.end as usize], &layer.tris.items[slot.tris.start as usize..slot.tris.end as usize])
     }
 
@@ -776,6 +784,9 @@ impl Scene {
     }
 
     pub fn remove(&mut self, handle: Handle) {
+        if !self.knows(handle) {
+            return;
+        }
         self.settle();
         self.damage_slot(handle.0);
         let slot = self.slot(handle.0);
@@ -796,7 +807,7 @@ impl Scene {
     }
 
     pub fn emphasis(&self, handle: Handle) -> Emphasis {
-        match (self.emphasis.items[handle.0 as usize / 4] >> ((handle.0 % 4) * 8)) & 0xFF & !MOVING {
+        match (self.emphasis.items.get(handle.0 as usize / 4).copied().unwrap_or(0) >> ((handle.0 % 4) * 8)) & 0xFF & !MOVING {
             1 => Emphasis::Highlight,
             2 => Emphasis::Dim,
             3 => Emphasis::Keep,
@@ -816,12 +827,13 @@ impl Scene {
         let mut newly_lit: Vec<u32> = Vec::new();
         for (Handle(id), emphasis) in changes {
             let (word, shift) = (id / 4, (id % 4) * 8);
-            let old = words[word as usize];
+            let Some(slot) = self.slots.get(id as usize).copied() else { continue };
+            let Some(&old) = words.get(word as usize) else { continue };
             let was = (old >> shift) & 0xFF;
             let code = emphasis_code(emphasis);
             let value = (old & !(0xFF << shift)) | ((code | (was & MOVING)) << shift);
             if (was & !MOVING == 1) != (code == 1) {
-                touched[self.slots[id as usize].layer() as usize].push(id);
+                touched[slot.layer() as usize].push(id);
             }
             if value != old {
                 if old == 0 {
@@ -867,21 +879,6 @@ impl Scene {
         }
     }
 
-    fn is_moving(&self, id: u32) -> bool {
-        (self.emphasis.items[id as usize / 4] >> ((id % 4) * 8)) & MOVING != 0
-    }
-
-    fn set_moving(&mut self, id: u32, on: bool) {
-        let (word, bit) = ((id / 4) as usize, MOVING << ((id % 4) * 8));
-        let value = if on { self.emphasis.items[word] | bit } else { self.emphasis.items[word] & !bit };
-        if value != self.emphasis.items[word] {
-            if self.emphasis.items[word] == 0 {
-                self.note_lit(word as u32);
-            }
-            self.emphasis.write(word as u32, value);
-        }
-    }
-
     pub(crate) fn lod_of(&self, handle: Handle) -> f32 {
         self.look_at(handle.0).lod[0]
     }
@@ -893,13 +890,14 @@ impl Scene {
     }
 
     fn write_emphasis(&mut self, id: u32, emphasis: Emphasis) {
+        let Some(slot) = self.slots.get(id as usize).copied() else { return };
         let code = emphasis_code(emphasis);
         let word = id / 4;
         let shift = (id % 4) * 8;
         let was = (self.emphasis.items[word as usize] >> shift) & 0xFF;
         let value = (self.emphasis.items[word as usize] & !(0xFF << shift)) | ((code | (was & MOVING)) << shift);
         if (was & !MOVING == 1) != (code == 1) {
-            let layer = &mut self.layers[self.slots[id as usize].layer() as usize];
+            let layer = &mut self.layers[slot.layer() as usize];
             if code == 1 {
                 layer.highlighted.insert(id);
             } else {
@@ -912,16 +910,6 @@ impl Scene {
             }
             self.emphasis.write(word, value);
             self.damage_slot(id);
-        }
-    }
-
-    fn damage_slot(&mut self, id: u32) {
-        let (layer, bounds) = (self.slots[id as usize].layer(), self.bounds(Handle(id)));
-        if let (Some(list), Some(bounds)) = (self.damage.as_mut(), bounds) {
-            list.push((layer, bounds));
-            if list.len() > DAMAGE_LIMIT {
-                self.damage = None;
-            }
         }
     }
 

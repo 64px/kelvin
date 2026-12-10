@@ -12,7 +12,7 @@ use crate::guest::{Event, Guest};
 use crate::heap::{Counted, Heap, Meter};
 use crate::logs::LogSink;
 
-const PRELUDE: &str = include_str!("prelude.js");
+const PRELUDE: &str = concat!(include_str!("prelude.js"), "\n;\n", include_str!("build.js"));
 const PRELUDE_NAME: &str = "kelvin.js";
 const WRAPPER_LINES: u32 = 1;
 const SPARE_WORKERS: usize = 2;

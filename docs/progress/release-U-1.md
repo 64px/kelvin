@@ -26,8 +26,8 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 
 ## Open
 
-- 12-10: U0b to U0e are merged into `int/U-1` with `v02` at 68813efb6. Review fixes by the lead: `welcome-first-run` shows the demo cards again; the parts cache path comes from the contract, not from `set_var` in the app; scene staging moved into child modules (`scene_table/stage.rs`, `tools/stage.rs`, `tools/draw/scenes.rs`, `tools/sheet_draw/scenes.rs`, `palette/scenes.rs`). Build and test targets compile; comments, test-bar, dead-pub, dup-fn, swallow: 0 problems; `cargo test -p xtask scenes::` 2 passed.
-- Running now: the one full sweep, `$TMP/batch3` on `seat-app2` (log `batch3.log`). Then: send each failure to its lane, shrink `scene-identical.txt`, fill the verdict lines, send BATCH U-1 3.
-- From `v02` itself, to report with batch 3: `theme-check` 2 problems (`shell/hud.rs`, `shell/titlebar.rs`, 2 off the grid, none allowed); `file-size` 1 problem (`shell/palette/menu.rs` 1539, 1523 listed).
-- U1a starts when S5b is in `v02` (not there yet on 12-10).
-- Batch checks include `cargo xtask theme-check`. Build only on `seat-app2`. Muse lanes end their turn when a seat run is in the background: say foreground only in every brief.
+- 12-10: U0a to U0f and U1a are done. U0b to U0e went to the orchestrator as batch 3; U1a is batch 4. U-2, U-3 and the U1 followers build on `shell::dialog_shell` (see `done/U1a.md` for the API).
+- Next: U1b (Ember, after U1a is in `v02`), then U1c, U1e (also after W3A), U1d (after U1a to U1c and U2h).
+- The PC's KiCad install has no `demos` folder: no scene shows the demo cards of the first-run welcome. Batch 3 said it did; that was wrong.
+- For the owners: `produce-pcb` shows "from %s" and "Details: %s"; `plot-board-drc` and `workspace-circuit` fail the determinism probe on some runs (timing text); the studio 3D renderer draws speckles on the PC's Intel GPU.
+- Build only on `seat-app1` or `seat-app2`. Muse lanes end their turn when a seat run is in the background: say foreground only in every brief.

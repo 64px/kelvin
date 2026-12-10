@@ -4,6 +4,8 @@ use crate::scene::Scene;
 
 const TARGET_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
+pub const MAX_PICTURE_SIDE: u32 = 8192;
+
 pub fn render_png(scene: &Scene, camera: &Camera, size: (u32, u32)) -> Vec<u8> {
     png_of(&render_rgba(scene, camera, size), size, png::Compression::default())
 }
@@ -20,6 +22,7 @@ enum Frames<'a> {
 }
 
 fn png_of(rgba: &[u8], size: (u32, u32), compression: png::Compression) -> Vec<u8> {
+    let size = (size.0.max(1), size.1.max(1));
     let mut png = Vec::new();
     let mut encoder = png::Encoder::new(&mut png, size.0, size.1);
     encoder.set_compression(compression);
@@ -94,6 +97,7 @@ impl Headless {
 
 #[allow(clippy::too_many_arguments)]
 fn draw_frames(device: &wgpu::Device, queue: &wgpu::Queue, renderer: &mut Renderer, mut frames: Frames, cameras: &[Camera], size: (u32, u32), redraw_all: bool, split_ms: Option<(usize, f32)>, rest: bool) -> Vec<u8> {
+    let size = (size.0.max(1), size.1.max(1));
     let mut cameras = cameras.to_vec();
     let target = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("kelvin png"),

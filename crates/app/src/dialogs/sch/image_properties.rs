@@ -82,6 +82,7 @@ fn load(s: &State, form: &mut Form) {
             })
         });
     let Some((scale, ppi)) = found else { return };
+    form.subject = format!("Image \u{b7} {ppi} ppi");
     form.fill_number("scale", scale);
     form.messages.clear();
     form.messages.push(("info".into(), format!("Pixels per inch of the picture: {ppi}")));
