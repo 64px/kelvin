@@ -27,7 +27,7 @@ pub fn hover_net_at(s: &mut State, point: [f32; 2]) {
 fn connection_name_at(s: &State, point: [f32; 2]) -> Option<String> {
     let canvas = &s.canvases[SHEET];
     let world = canvas.world_at([f64::from(point[0]), f64::from(point[1])]);
-    let at = [world[0].round() as i64, world[1].round() as i64];
+    let at = world.map(|v| v.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i64);
     let slop = (HIT_SLOP_POINTS / canvas.points_per_nm).round() as i64;
     let (engine, sheets) = (s.engine.as_ref()?, s.sheets.as_ref()?);
     let reply = engine.query("schematic.connection_at", &json!({ "sheet": sheets.current, "at": at, "slop": slop })).ok()?;

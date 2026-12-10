@@ -6,7 +6,7 @@ use kelvin_engine::pcb::zone::{CornerSmoothing, HatchStyle, IslandRemovalMode, T
 use serde_json::{Value, json};
 
 use super::LENGTH;
-use crate::dialogs::{Button, Control, Dialog, Picker, Values, no_check, no_close, title_key, unchanged, text};
+use crate::dialogs::{Button, Control, Dialog, Picker, Values, no_check, no_close, title_key, unchanged, text, layers_word, subject_line};
 use crate::shell::State;
 use crate::shell::palette::form::{Creating, Form};
 
@@ -284,6 +284,8 @@ pub(super) fn subject(s: &State, form: &Form) -> Option<Zone> {
 fn load(s: &State, form: &mut Form) {
     let Some(zone) = subject(s, form) else { return };
     let zone = &zone;
+    let net = s.doc.nets.iter().find(|net| net.code == zone.net).map_or("", |net| net.name.as_str());
+    form.subject = subject_line([&zone.name, net, &layers_word(s, |layer| zone.layers.contains(PcbLayerId(layer)))]);
     let copper: Vec<_> = s.doc.layers.iter().filter(|layer| kelvin_engine::settings::layer_id::is_copper_layer(i32::from(layer.id.0))).collect();
     if form.fields.iter().any(|field| field.def.name == "copper_layers") {
         form.fill("copper_layers", &copper.len().to_string());

@@ -119,6 +119,7 @@ fn args(values: &Values, form: &Form) -> Values {
 fn load(s: &State, form: &mut Form) {
     let Some(footprint) = s.footprint_editor.board.as_ref().and_then(|board| board.footprints.first()) else { return };
     form.document = s.footprint_editor.open.clone();
+    form.subject = footprint.fpid.item.clone();
     fill(s, form, footprint);
 }
 
