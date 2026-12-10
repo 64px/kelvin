@@ -1492,17 +1492,23 @@ Produce PCB")),
         s.ui.eeschema.drawing_line_mode = 1;
         sheet_tool(s, tools::SheetDrawKind::Wire, &[(1_270_000, 1_016_000)], (2_286_000, 1_524_000), true);
         tools::wire_zoom(s);
+        tools::sheet_draw_scene_cursor(s, (2_286_000, 1_524_000));
+        tools::refresh_sheet_draw(s);
     }),
     ("sheet-tool-wire-bent", |s| sheet_tool(s, tools::SheetDrawKind::Wire, &[(1_270_000, 1_016_000), (1_905_000, 1_397_000)], (2_286_000, 1_905_000), false)),
     ("sheet-tool-wire-45", |s| {
         s.ui.eeschema.drawing_line_mode = 2;
         sheet_tool(s, tools::SheetDrawKind::Wire, &[(1_270_000, 1_016_000)], (2_286_000, 1_524_000), true);
         tools::wire_zoom(s);
+        tools::sheet_draw_scene_cursor(s, (2_286_000, 1_524_000));
+        tools::refresh_sheet_draw(s);
     }),
     ("sheet-tool-wire-free", |s| {
         s.ui.eeschema.drawing_line_mode = 0;
         sheet_tool(s, tools::SheetDrawKind::Wire, &[(1_270_000, 1_016_000)], (2_286_000, 1_524_000), true);
         tools::wire_zoom(s);
+        tools::sheet_draw_scene_cursor(s, (2_286_000, 1_524_000));
+        tools::refresh_sheet_draw(s);
     }),
     ("sheet-tool-bus", |s| sheet_tool(s, tools::SheetDrawKind::Bus, &[(1_270_000, 1_016_000)], (1_905_000, 1_397_000), false)),
     ("sheet-tool-junction", |s| sheet_tool(s, tools::SheetDrawKind::Junction, &[], (1_905_000, 1_397_000), true)),

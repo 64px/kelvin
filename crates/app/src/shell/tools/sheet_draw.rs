@@ -1580,7 +1580,7 @@ pub fn overlay(s: &State, draw: &Draw) -> Vec<El> {
 }
 
 pub fn wire_zoom(s: &mut State) {
-    let scale = f64::from(s.canvases[SHEET].viewport()[0].max(1.0)) / 1_800_000.0;
+    let scale = f64::from(s.canvases[SHEET].viewport()[0].max(1440.0)) / 1_800_000.0;
     s.canvases[SHEET].jump_to(([1_775_000.0, 1_275_000.0], scale));
 }
 
