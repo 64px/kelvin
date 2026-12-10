@@ -1,13 +1,14 @@
 // Port of KiCad 10.0.8 3d-viewer/dialogs/dialog_export_3d_image.cpp: the size and the resolution of the exported 3D view.
 
-use rune::{El, Key, TextEdit, col, el, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, Kit, TextInput};
+use rune::{El, Key, TextEdit, col, row, text};
+use rune_kit::{Kit, TextInput};
 
 use super::export::Request;
 use crate::shell::State;
 use crate::shell::chrome::group_label;
+use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
 use crate::shell::palette::form::chip;
-use crate::theme::{Colors, kit, radius, space, text as ty};
+use crate::theme::{Colors, kit, space, text as ty};
 
 const TITLE: &str = "Export 3D View";
 const WIDTH: f32 = 460.0;
@@ -238,48 +239,40 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
             dialog.convert_resolution_units(from, index);
         }))))
         .child(labelled(c, "Y resolution:", field(d, "export3d-y-resolution", "Y resolution", |s| &mut dialog(s).y_resolution, |_| {})));
-    let footer = row()
-        .px(16.0)
-        .py(12.0)
-        .gap(12.0)
-        .items_center()
-        .child(spacer())
-        .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_export_dialog()).build(&d.kit).key("export3d-cancel"))
-        .child(Button::new("OK").variant(ButtonVariant::Submit).disabled(d.valid_size().is_none()).on_press(|s: &mut State| s.export_dialog_ok()).build(&d.kit).key("export3d-ok"));
-    let sheet = col()
-        .key("export3d")
-        .w(WIDTH.min(window[0] - 2.0 * space::EDGE))
-        .py(8.0)
-        .gap(12.0)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .role("dialog")
-        .label(TITLE)
-        .child(row().px(16.0).h(40.0).items_center().child(text(TITLE).font(ty::BODY_STRONG).color(c.ink)))
-        .child(size_section)
-        .child(resolution_section)
-        .child(footer)
-        .on_key(|s: &mut State, ev, tx| {
-            let ok = ev.key == Key::Enter && s.viewer3d.export_dialog.as_ref().is_some_and(|d| d.valid_size().is_some());
-            if ok {
-                tx.instant();
-                s.export_dialog_ok();
-            }
-            ok
-        });
-    Some(
-        el().key("export3d-scrim")
-            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .fill(c.scrim)
-            .modal_tx(false, |s: &mut State, tx| {
-                tx.instant();
-                s.close_export_dialog();
-            })
-            .center()
-            .child(sheet),
-    )
+    let content = col().w_full().py(8.0).gap(12.0).child(size_section).child(resolution_section);
+    let spec = Spec {
+        key: "export3d",
+        scrim: "export3d-scrim",
+        content: "export3d-content",
+        role: "dialog",
+        title: TITLE.to_owned(),
+        subject: None,
+        width: Width::Fixed(WIDTH),
+        height_hint: None,
+        top: None,
+        click_outside: false,
+        close: Some(State::close_export_dialog),
+    };
+    let primary = match (d.valid_size(), d.pixel_size()) {
+        (Some(_), _) => Primary::Ready { key: "export3d-ok".to_owned(), label: "OK".to_owned(), press: State::export_dialog_ok },
+        (None, None) => Primary::Blocked { key: "export3d-ok".to_owned(), label: "OK".to_owned(), reason: "Enter numbers.".to_owned() },
+        (None, Some(_)) => Primary::Blocked { key: "export3d-ok".to_owned(), label: "OK".to_owned(), reason: "Enter a valid size.".to_owned() },
+    };
+    let footer = Footer::Actions {
+        summary: None,
+        error: false,
+        extra: Vec::new(),
+        cancel: Some(("Cancel", State::close_export_dialog)),
+        primary,
+    };
+    Some(dialog(s, window, spec, Body::Scroll(content), footer).on_key(|s: &mut State, ev, tx| {
+        let ok = ev.key == Key::Enter && s.viewer3d.export_dialog.as_ref().is_some_and(|d| d.valid_size().is_some());
+        if ok {
+            tx.instant();
+            s.export_dialog_ok();
+        }
+        ok
+    }))
 }
 
 #[cfg(test)]

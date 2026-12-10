@@ -1,12 +1,14 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/panel_template_fieldnames.cpp for the project templates.
 
-use rune::{Color, El, Icon, TextEdit, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit};
+use rune::{Color, El, Icon, TextEdit, col, row, text};
+use rune_kit::{Checkbox, IconButton, IconButtonVariant, Kit};
 use serde_json::{Value, json};
 
 use super::fields::input;
 use super::{Body, Dialog, body_mut};
-use crate::shell::{State, icons};
+use crate::shell::State;
+use crate::shell::dialog_shell::{Body as DialogBody, Footer, Primary, Spec, Width, dialog as shell_dialog};
+use crate::shell::icons;
 use crate::theme::{radius, text as ty};
 
 const NAME_W: f32 = 260.0;
@@ -172,43 +174,44 @@ fn answer(s: &mut State, remove: bool) {
     s.apply_setup();
 }
 
-pub fn prompt(s: &State, d: &Dialog) -> Option<El> {
+fn keep_space(s: &mut State) {
+    answer(s, false);
+}
+
+fn remove_space(s: &mut State) {
+    answer(s, true);
+}
+
+pub fn prompt(s: &State, d: &Dialog, window: [f32; 2]) -> Option<El> {
     let Body::FieldNames(draft) = &d.pages[d.current].body else { return None };
     let at = draft.asking?;
     let c = &s.theme.c;
-    let k = &d.kit;
     let message = format!("The field name '{}' contains trailing and/or leading white space.", draft.rows[at].name.text);
-    let card = col()
-        .key("fieldname-space")
-        .w(PROMPT_W)
+    let content = col()
+        .w_full()
         .padding(20.0)
         .gap(12.0)
-        .fill(c.overlay)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .role("alertdialog")
-        .label("Warning")
-        .child(text("Warning").font(ty::BODY_STRONG).color(c.ink))
         .child(text(message).font(ty::BODY).color(c.ink).wrap())
-        .child(text(EXTENDED).font(ty::LABEL).color(c.ink_muted).wrap())
-        .child(
-            row()
-                .mt(8.0)
-                .gap(8.0)
-                .justify_end()
-                .child(Button::new("Keep White Space").variant(ButtonVariant::Ghost).on_press(|s: &mut State| answer(s, false)).build(k))
-                .child(Button::new("Remove White Space").variant(ButtonVariant::Submit).on_press(|s: &mut State| answer(s, true)).build(k)),
-        );
-    Some(
-        el().key("fieldname-space-scrim")
-            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .fill(c.scrim)
-            .modal_tx(false, |s: &mut State, tx| {
-                tx.instant();
-                answer(s, false);
-            })
-            .center()
-            .child(card),
-    )
+        .child(text(EXTENDED).font(ty::LABEL).color(c.ink_muted).wrap());
+    let spec = Spec {
+        key: "fieldname-space",
+        scrim: "fieldname-space-scrim",
+        content: "fieldname-space-content",
+        role: "alertdialog",
+        title: "Warning".to_owned(),
+        subject: None,
+        width: Width::Fixed(PROMPT_W),
+        height_hint: None,
+        top: None,
+        click_outside: false,
+        close: Some(keep_space),
+    };
+    let footer = Footer::Actions {
+        summary: None,
+        error: false,
+        extra: Vec::new(),
+        cancel: Some(("Keep White Space", keep_space)),
+        primary: Primary::Ready { key: "fieldname-remove-space".to_owned(), label: "Remove White Space".to_owned(), press: remove_space },
+    };
+    Some(shell_dialog(s, window, spec, DialogBody::Scroll(content), footer))
 }
