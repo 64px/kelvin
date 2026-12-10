@@ -57,6 +57,7 @@ struct Job {
 #[derive(Default)]
 pub struct Tracing {
     pub picture: Option<Picture>,
+    pub failed: Option<String>,
     job: Option<Job>,
 }
 
@@ -82,6 +83,7 @@ impl Tracing {
 
     pub fn invalidate(&mut self) {
         self.picture = None;
+        self.failed = None;
         if let Some(job) = self.job.take() {
             job.cancel.store(true, Ordering::Relaxed);
         }
@@ -119,6 +121,9 @@ impl Tracing {
                 Some(_) => true,
                 None => false,
             };
+            if self.failed.is_some() {
+                return;
+            }
             self.start(input, camera, size, generation, full, waker.clone());
             if !headless {
                 return;
@@ -134,18 +139,21 @@ impl Tracing {
         let mut job_camera = camera.clone();
         job_camera.set_cur_window_size([(size[0] / divisor) as i32, (size[1] / divisor) as i32]);
         let flag = cancel.clone();
-        std::thread::Builder::new()
-            .name("kelvin-3d-trace".into())
-            .spawn(move || {
-                let threads = std::thread::available_parallelism().map_or(1, |count| count.get().saturating_sub(1).max(1));
-                let traced = render_picture(&scene, &job_camera, &settings, background[0], background[1], [size[0] / divisor, size[1] / divisor], threads, &flag);
-                let _ = send.send(traced);
-                if let Some(waker) = waker {
-                    waker();
-                }
-            })
-            .expect("the 3D trace thread starts");
-        self.job = Some(Job { view: View::of(camera, size), generation, full, size, divisor, cancel, result });
+        match kelvin_engine::threads::spawn_or_give_back("kelvin-3d-trace", move || {
+            let threads = std::thread::available_parallelism().map_or(1, |count| count.get().saturating_sub(1).max(1));
+            let traced = render_picture(&scene, &job_camera, &settings, background[0], background[1], [size[0] / divisor, size[1] / divisor], threads, &flag);
+            let _ = send.send(traced);
+            if let Some(waker) = waker {
+                waker();
+            }
+        }) {
+            Ok(_) => {
+                self.job = Some(Job { view: View::of(camera, size), generation, full, size, divisor, cancel, result });
+            }
+            Err(_) => {
+                self.failed = Some("Kelvin could not start a thread for the ray traced picture. The 3D view is shown without ray tracing.".to_owned());
+            }
+        }
     }
 }
 

@@ -507,22 +507,24 @@ impl State {
         let stage = Arc::new(AtomicU8::new(0));
         let waker = self.waker.clone();
         let reported = stage.clone();
+        let work = move || {
+            let _ = send.send(build(board, project, cfg, colors, chrome, &cache, parts, &reported));
+            if let Some(waker) = waker {
+                waker();
+            }
+        };
         #[cfg(test)]
-        let stack_size = if SPAWN_FAILURE.with(|flag| flag.get()) { Some(usize::MAX >> 1) } else { None };
+        let started = if SPAWN_FAILURE.with(|flag| flag.get()) {
+            kelvin_engine::threads::spawn_or_give_back_with_stack("kelvin-3d-view", usize::MAX >> 1, work)
+        } else {
+            kelvin_engine::threads::spawn_or_give_back("kelvin-3d-view", work)
+        };
         #[cfg(not(test))]
-        let stack_size: Option<usize> = None;
-        let mut builder = std::thread::Builder::new().name("kelvin-3d-view".into());
-        if let Some(stack_size) = stack_size {
-            builder = builder.stack_size(stack_size);
+        let started = kelvin_engine::threads::spawn_or_give_back("kelvin-3d-view", work);
+        if started.is_err() {
+            viewer.failed = Some("Kelvin could not start a thread for the 3D view. Close other programs and try again.".to_owned());
+            return;
         }
-        builder
-            .spawn(move || {
-                let _ = send.send(build(board, project, cfg, colors, chrome, &cache, parts, &reported));
-                if let Some(waker) = waker {
-                    waker();
-                }
-            })
-            .expect("the 3D view thread starts");
         viewer.stale = false;
         viewer.failed = None;
         viewer.running = Some(Running { result, stage });
