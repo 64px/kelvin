@@ -29,7 +29,7 @@ use crate::pcb::drc::inspection::Inspector;
 use crate::pcb::drc::interactive_courtyard_clearance::interactive_courtyard_conflicts;
 use crate::pcb::layer::F_CU;
 use crate::pcb::drc::job::{BoardSettings, DrcBoard, board_drawing_sheet, schematic_netlist};
-use crate::pcb::drc::marker_list::{DrcMarkers, drc_lists};
+use crate::pcb::drc::marker_list::{DrcLists, DrcMarkers, drc_lists};
 use crate::pcb::drc::phase::phase;
 use crate::pcb::drc::provider::RunOptions;
 use crate::pcb::drc::report::{Providers, ReportContext, Violation, effective_exclusions, resolve_exclusions};
@@ -45,7 +45,7 @@ use crate::rc_tree::{MarkerNode, Page};
 use crate::sch::eeschema_helpers::{LoadedSchematic, same_file};
 use crate::sch::erc::describe::Units;
 use crate::sch::erc::item::{ErcCode, Marker, RPT_SEVERITY_IGNORE};
-use crate::sch::erc::marker_list::erc_lists;
+use crate::sch::erc::marker_list::{ErcLists, erc_lists};
 use crate::sch::erc::settings::ErcSettings;
 use crate::sch::erc::{self, report};
 use crate::sch::hierarchy::compare_page_num;
@@ -652,17 +652,18 @@ fn with_drc<T>(engine: &Engine, args: &Args, use_run: impl FnOnce(&ReportContext
 
 fn drc_markers(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     let severities = severity_bits(args)?;
-    with_drc(engine, args, |context, checker, violations, parity| {
-        let lists = drc_lists(context, checker, violations, severities, parity);
-        json!({
-            "pages": [page_json(&lists.violations), page_json(&lists.unconnected), page_json(&lists.parity)],
-            "errors": lists.errors,
-            "errors_overflowed": lists.errors_overflowed,
-            "warnings": lists.warnings,
-            "warnings_overflowed": lists.warnings_overflowed,
-            "exclusions": lists.exclusions,
-            "ignored": ignored_json(&lists.ignored_title, &lists.ignored, DrcCode::settings_key),
-        })
+    with_drc(engine, args, |context, checker, violations, parity| drc_lists_json(&drc_lists(context, checker, violations, severities, parity)))
+}
+
+pub(crate) fn drc_lists_json(lists: &DrcLists) -> Value {
+    json!({
+        "pages": [page_json(&lists.violations), page_json(&lists.unconnected), page_json(&lists.parity)],
+        "errors": lists.errors,
+        "errors_overflowed": lists.errors_overflowed,
+        "warnings": lists.warnings,
+        "warnings_overflowed": lists.warnings_overflowed,
+        "exclusions": lists.exclusions,
+        "ignored": ignored_json(&lists.ignored_title, &lists.ignored, DrcCode::settings_key),
     })
 }
 
@@ -725,15 +726,16 @@ fn erc_units(args: &Args) -> Units {
 
 fn erc_markers(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     let severities = severity_bits(args)?;
-    with_erc(engine, args.bool("show_all_errors"), |netlist, settings, markers| {
-        let lists = erc_lists(netlist, settings, markers, severities, erc_units(args));
-        json!({
-            "pages": [page_json(&lists.violations)],
-            "errors": lists.errors,
-            "warnings": lists.warnings,
-            "exclusions": lists.exclusions,
-            "ignored": ignored_json(&lists.ignored_title, &lists.ignored, ErcCode::key),
-        })
+    with_erc(engine, args.bool("show_all_errors"), |netlist, settings, markers| erc_lists_json(&erc_lists(netlist, settings, markers, severities, erc_units(args))))
+}
+
+pub(crate) fn erc_lists_json(lists: &ErcLists) -> Value {
+    json!({
+        "pages": [page_json(&lists.violations)],
+        "errors": lists.errors,
+        "warnings": lists.warnings,
+        "exclusions": lists.exclusions,
+        "ignored": ignored_json(&lists.ignored_title, &lists.ignored, ErcCode::key),
     })
 }
 

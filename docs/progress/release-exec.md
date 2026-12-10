@@ -15,6 +15,8 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 
 ## Surprises
 
+- For the final benchmark campaign (lead A-1): bench-agent reads its arm skills from the build checkout at run time, so run it from a private build, not the shared mac-seat copy; gates cannot run inside mac-seat's copy (no .git), run the built xtask from the worktree.
+
 - **Merge rule since 2026-12-10 00:40:** merge the exact sha a BATCH message names, never the branch tip. The T-C 1 merge took tip 8ef7a8a4b instead of 2d496c1ae, so v02 got T1b, T1c, T3a-c lane merges before their batch build; T-C batch 2 verifies and fixes them (lead T-C, not reverted).
 
 - `~/kelvin-build/kicad-install/bin/kicad-cli` on the MacBook was a 0-byte file (since 2026-11-23). Replaced 2026-12-09 23:2x by a link to `/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli` (10.0.7); the empty file is kept as `kicad-cli.empty-1123`.
@@ -49,11 +51,14 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-09 23:2x | A-2 1 | int/A-2 b984fac7f | A2b (sampled: record complete, sent back once by the lead, each new test seen failing) |
 | 2026-12-09 23:3x | A-1 1 | int/A-1 68a03319a | A1a (sampled: record complete; no paid run) |
 | 2026-12-10 00:0x | T-C 1 | int/T-C 2d496c1ae | T1a (sampled: record complete, 13 new tests seen failing) |
+| 2026-12-10 00:4x | A-1 2 | 71a6f94a6 | A1b |
+| 2026-12-10 01:0x | A-2 2 | dcb22b535 | A2a, A3e, gate fix for A2b |
 
 ## Daily gate passes
 
 | Date | v02 head | check | cheap gates |
 | --- | --- | --- | --- |
+| 2026-12-10 00:48 (MacBook, target-orch) | c60e8acd9 | FAILED: kelvin-app tests, select_hold_tests.rs:194 E0502 and :211 E0308 (T1b lane, merged early); fixed on v02 27b76bf23, app tests compile | comments 0, dead-pub 0, dup-fn 0, swallow 0, theme-check 0, kicad-cli-check 0; file-size 5 (shell/mod.rs 3721/3716, tools/draw.rs 1577/1524, keymap.rs, to T-C; core/pcb_tests.rs 2326/2318, plugins/tests.rs 1087/1037, to A-2); test-bar 1 (cli replay.rs prints, to A-2); network-check not run (needs `cargo te` first) |
 
 ## Packages (165)
 
@@ -167,14 +172,14 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | O3d | O-L | Ember | M | 6 | todo | | |
 | L2 | O-L | owner | S | 7 | todo | | |
 | A1a | A-1 | Sonnet | L | 1 | merged | A-1 1 | done/A1a.md |
-| A1b | A-1 | Ember | L | 2 | todo | | |
+| A1b | A-1 | Ember | L | 2 | merged | A-1 2 | done/A1b.md |
 | A9c | A-1 | Ember | M | 3 | todo | | |
 | A9a | A-1 | Ember | M | 9 | todo | | |
 | A9b | A-1 | Ember | M | 10 | todo | | |
 | A9d | A-1 | Ember | M | 10 | todo | | |
 | A2b | A-2 | Ember | M | 1 | merged | A-2 1 | done/A2b.md |
-| A2a | A-2 | Sonnet | M | 2 | todo | | |
-| A3e | A-2 | Ember | M | 2 | todo | | |
+| A2a | A-2 | Sonnet | M | 2 | merged | A-2 2 | done/A2a.md (orchestrator-reviewed: 7b skipped on measurement, fix moved to A5's text) |
+| A3e | A-2 | Ember | M | 2 | merged | A-2 2 | done/A3e.md |
 | A3a | A-2 | Ember | M | 3 | todo | | |
 | A3d | A-2 | Ember | M | 3 | todo | | |
 | A3f | A-2 | Ember | M | 3 | todo | | |
