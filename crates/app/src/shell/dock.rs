@@ -224,7 +224,7 @@ fn content_of(s: &State, view: View) -> [bool; 3] {
     };
     let inspector = match view {
         View::Board | View::Schematic | View::Footprint => ready,
-        View::Gerber => s.gerbview.loaded() > 0,
+        View::Gerber => s.gerbview.loaded() > 0 && (s.gerbview.selected.is_some() || s.gerbview.dcodes_open || s.gerbview.export.is_some() || s.gerbview.draw_params.is_some() || s.gerbview.print.is_some()),
         View::Board3d => false,
         View::Symbol => s.symbol_editor.open.is_some(),
     };
@@ -764,11 +764,11 @@ fn note(message: &str, c: &crate::theme::Colors) -> El {
 
 fn header_of(s: &State, tab: BottomTab) -> Option<El> {
     let count = match tab {
-        BottomTab::Search => s.search_pane.as_ref().map(|pane| pane.rows.len()),
-        BottomTab::NetInspector => s.net_inspector.as_ref().map(|inspector| inspector.rows.len()),
+        BottomTab::Search => s.search_pane.as_ref().map(|pane| format!("{} results", pane.rows.len())),
+        BottomTab::NetInspector => s.net_inspector.as_ref().map(|inspector| format!("{} nets", inspector.rows.len())),
         BottomTab::Checks | BottomTab::Autoroute | BottomTab::Console => None,
     };
-    count.map(|count| text(count.to_string()).font(ty::FIGURE).color(s.theme.c.ink_muted))
+    count.map(|count| text(count).font(ty::FIGURE).color(s.theme.c.ink_muted).ml(crate::theme::step::S4))
 }
 
 fn body_of(s: &State, tab: BottomTab) -> El {
