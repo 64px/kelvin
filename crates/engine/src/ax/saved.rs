@@ -146,6 +146,8 @@ fn stamp(files: &[PathBuf]) -> u64 {
 pub struct SaveArgs {
     #[serde(default)]
     pub checked: Option<CheckedSave>,
+    #[serde(default)]
+    pub author: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]

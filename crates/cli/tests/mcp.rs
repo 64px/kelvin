@@ -216,7 +216,7 @@ fn an_agent_imports_a_part_and_the_open_project_sees_it() {
         std::fs::write(cache.join(folder).join("C900001.json"), bytes).unwrap();
     }
     let project = dir.join("ecc83-pp.kicad_pro");
-    let mut client = Client::start_with(&project, &[], &[("KELVIN_PARTS_CACHE", &cache), ("KELVIN_OFFLINE", Path::new("1")), ("KELVIN_MCP_TOOLS", Path::new("legacy"))]);
+    let mut client = Client::start_with(&project, &["--level", "all"], &[("KELVIN_PARTS_CACHE", &cache), ("KELVIN_OFFLINE", Path::new("1")), ("KELVIN_MCP_TOOLS", Path::new("legacy"))]);
     client.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
     let listed = client.text("search", json!({ "query": "LCSC part" })).unwrap();
     assert!(listed.contains("part.import") && listed.contains("part.search"), "{listed}");

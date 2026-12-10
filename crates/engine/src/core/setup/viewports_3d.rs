@@ -3,12 +3,17 @@
 
 use serde_json::Value;
 
+use crate::project::project_file::ProjectFile;
 use crate::project::viewports_3d::{PATH, Viewport3d};
 
 use super::super::CommandError;
 use super::super::args::{ArgDef, ArgKind, Args};
 use super::super::commands::CommandDef;
 use super::super::commit::Commit;
+
+pub fn read_viewports(file: &ProjectFile) -> Value {
+    Value::Array(crate::project::viewports_3d::viewports_3d(file).iter().map(Viewport3d::to_json).collect())
+}
 
 pub const VIEWPORTS_3D: CommandDef = CommandDef {
     name: "viewports_3d.set",
