@@ -64,13 +64,6 @@ impl<S> MenuItem<S> {
     pub fn menu_path(&self) -> &[String] {
         match &self.description.location { Location::Path(path) => path, _ => &[] }
     }
-    /// A separator line, placed with `menu` or `dock` like an item. It has no id or title,
-    /// can't be fired, and needs no unique id.
-    pub fn separator() -> Self {
-        let mut item = Self::new("", |_, _| {});
-        item.description.separator = true;
-        item
-    }
     pub fn id(mut self, id: impl Into<String>) -> Self { self.description.id = id.into(); self }
     /// Place this item in a named top-level menu. Existing native menus are reused. A menu
     /// Rune makes is titled with the app's `Label::Menu(name)`, so the name stays the same in
@@ -108,6 +101,13 @@ impl<S: 'static> MenuItem<S> {
     /// Replace the item's action with one that captures state, where a plain `fn` cannot know
     /// which item of a generated set fired.
     pub fn with_action(mut self, action: impl Fn(&mut S, &mut Tx) + Send + Sync + 'static) -> Self { self.action = Arc::new(action); self }
+    /// A separator line, placed with `menu` or `dock` like an item. It has no id or title,
+    /// can't be fired, and needs no unique id.
+    pub fn separator() -> Self {
+        let mut item = Self::new("", |_, _| {});
+        item.description.separator = true;
+        item
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
