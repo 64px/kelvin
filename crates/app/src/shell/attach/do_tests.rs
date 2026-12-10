@@ -235,6 +235,11 @@ fn cancelling_a_waiting_do_withdraws_the_proposal() {
 
     let mut driven = driven("cancel-do", false);
     let before = driven.s.engine.as_ref().unwrap().revision();
+    let u1_before = {
+        let engine = driven.s.engine.as_ref().unwrap();
+        let index = engine.ax().names().part("U1").unwrap() as usize;
+        engine.design().board.as_ref().unwrap().1.footprints[index].pos.x
+    };
     let listening = crate::shell::attach::listen(0, None, std::sync::Arc::new(|| {})).unwrap();
     let port = listening.port;
     let token = listening.token.text().to_owned();
@@ -262,6 +267,11 @@ fn cancelling_a_waiting_do_withdraws_the_proposal() {
     let mut second: Vec<u8> = Vec::new();
     let second_answered = pump_line(&mut driven, &mut client, &mut second, Duration::from_secs(15));
     let revision_final = driven.s.engine.as_ref().unwrap().revision();
+    let u1_final = {
+        let engine = driven.s.engine.as_ref().unwrap();
+        let index = engine.ax().names().part("U1").unwrap() as usize;
+        engine.design().board.as_ref().unwrap().1.footprints[index].pos.x
+    };
     let accepted = first_line(&second);
     assert!(answered, "the client never read an answer to the cancelled call");
     assert!(!pending_after, "the proposal stayed pending after the cancel");
@@ -271,7 +281,7 @@ fn cancelling_a_waiting_do_withdraws_the_proposal() {
     assert_eq!(refusal, Some(json!({ "error": "cancelled by the client" })));
     assert!(second_answered, "the next call was not answered");
     assert!(accepted.as_ref().is_some_and(|line| line.get("ok").is_some()), "the next call did not succeed: {accepted:?}");
-    assert_eq!(revision_final, before + 1, "the retried change was not applied exactly once");
+    assert_eq!(u1_final, u1_before + 1_000_000, "the retried change was not applied exactly once (revision {revision_final} from {before})");
 }
 
 #[test]
