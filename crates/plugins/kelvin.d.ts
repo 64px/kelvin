@@ -215,7 +215,7 @@ declare namespace kelvin {
      * One library symbol: description, keywords, datasheet, default footprint, units, pins (number, name, kind, unit, side) capped at 60 with pins_more, and size in mm.
      * pins is a pattern over pin names and numbers, alternatives separated by |.
      * kelvin.lib.symbol("Device:R")
-     * kelvin.lib.symbol("RF_Module:ESP32-C3-MINI-1", {pins: "EN|IO*|3V3"})
+     * kelvin.lib.symbol("RF_Module:ESP32-S3-MINI-1", {pins: "EN|IO*|3V3"})
      */
     function symbol(id: string, options?: { pins?: string }): { id: string; description?: string; keywords?: string; datasheet?: string; footprint?: string; units: number; unit_names?: string[]; pins: { n: string; name: string; kind: string; unit: number; side: string }[]; pins_more?: number; w_mm: number; h_mm: number };
 
