@@ -104,6 +104,8 @@ fn install_dock_hook(app: &NSApplication) -> Result<(), MenuError> {
 pub(super) struct Native {
     mtm: MainThreadMarker,
     entries: Vec<(Retained<NSMenu>, Retained<NSMenuItem>)>,
+    /// Submenu items it made, in their parent menus (deepest last).
+    subs: Vec<(Retained<NSMenu>, Retained<NSMenuItem>)>,
     /// Top-level menus it made, in their menu bars.
     tops: Vec<(Retained<NSMenu>, Retained<NSMenuItem>)>,
     targets: Vec<Retained<MenuTarget>>,
@@ -112,7 +114,7 @@ impl Native {
     pub(super) fn new() -> Result<Self, MenuError> {
         let mtm = MainThreadMarker::new().ok_or_else(|| MenuError::Backend("menus require the main thread".into()))?;
         if OWNED.with(|owned| owned.replace(true)) { return Err(MenuError::InUse); }
-        Ok(Self { mtm, entries: Vec::new(), tops: Vec::new(), targets: Vec::new() })
+        Ok(Self { mtm, entries: Vec::new(), subs: Vec::new(), tops: Vec::new(), targets: Vec::new() })
     }
     fn clear(&mut self) {
         for (menu, item) in self.entries.drain(..) {
@@ -120,6 +122,9 @@ impl Native {
             // even if a currently tracking menu keeps the removed item alive.
             unsafe { item.setTarget(None); item.setAction(None); menu.removeItem(&item); }
         }
+        // The submenu items leave their parents deepest first, empty, before the tops go.
+        // SAFETY: as the entries above, main-thread menus this `Native` owns.
+        for (menu, item) in self.subs.drain(..).rev() { unsafe { menu.removeItem(&item); } }
         // A menu the standard items joined stays for them.
         for (root, top) in self.tops.drain(..) { super::default_macos::remove_top_if_empty(&root, &top); }
         self.targets.clear();
@@ -154,6 +159,8 @@ impl Native {
             // Items placed so far by id, and the last one placed after each anchor.
             let mut placed: Vec<(&str, Retained<NSMenuItem>)> = Vec::new();
             let mut chained: Vec<(&str, Retained<NSMenuItem>)> = Vec::new();
+            // Submenus made for this snapshot, by their full path, reused by later items.
+            let mut made: Vec<(Vec<String>, Retained<NSMenu>)> = Vec::new();
             for (d, item, target) in prepared {
                 let location = &d.location;
                 let menu = if *location == Location::Dock {
@@ -168,10 +175,30 @@ impl Native {
                             if let Some(first) = (root.numberOfItems() > 0).then(|| root.itemAtIndex(0)).flatten().and_then(|i| i.submenu()) { first }
                             else { self.add_top(&root, "Application") }
                         }
-                        Location::Named(name) => {
+                        Location::Path(path) => {
+                            let (name, rest) = path.split_first().expect("validate refuses an empty menu path");
                             let existing = (0..root.numberOfItems()).filter_map(|i| root.itemAtIndex(i))
                                 .find(|i| super::default_macos::name(i) == *name).and_then(|i| i.submenu());
-                            existing.unwrap_or_else(|| self.add_top(&root, name))
+                            let mut menu = existing.unwrap_or_else(|| self.add_top(&root, name));
+                            let mut prefix = vec![name.clone()];
+                            for segment in rest {
+                                prefix.push(segment.clone());
+                                let at = made.iter().position(|(made_path, _)| *made_path == prefix);
+                                menu = if let Some(at) = at {
+                                    made[at].1.clone()
+                                } else {
+                                    let submenu = NSMenu::new(self.mtm);
+                                    submenu.setTitle(&NSString::from_str(segment));
+                                    let entry = NSMenuItem::new(self.mtm);
+                                    entry.setTitle(&NSString::from_str(segment));
+                                    entry.setSubmenu(Some(&submenu));
+                                    menu.addItem(&entry);
+                                    self.subs.push((menu.clone(), entry));
+                                    made.push((prefix.clone(), submenu.clone()));
+                                    submenu
+                                };
+                            }
+                            menu
                         }
                         Location::Dock => unreachable!(),
                     }

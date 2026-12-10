@@ -24,10 +24,12 @@ const ROW_H: f32 = space::ROW_H;
 const DENSE_ROW_H: f32 = 24.0;
 const RULE_H: f32 = 9.0;
 
+mod bar;
 mod edit;
 mod board_tools;
 mod footprint;
 mod sch_tools;
+pub(in crate::shell) use bar::{bar_key, toggle_bar};
 pub(in crate::shell) use sch_tools::is_sheet_tool;
 
 type Condition = fn(&State) -> bool;
@@ -1076,49 +1078,6 @@ pub(crate) fn pick(s: &mut State, choice: &Pick, tx: &mut rune::Tx) {
     }
 }
 
-pub fn toggle_bar(s: &mut State, tx: Option<&mut rune::Tx>) {
-    if s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(super::menubar::BUTTON)) {
-        s.palette.menu = None;
-        return;
-    }
-    let rows = super::menubar::bar_rows(s);
-    s.palette.menu = Some(Menu { at: [0.0, 0.0], rows, open: None, open_sub: None, clear: None, anchor: Some(super::menubar::BUTTON) });
-    if let Some(tx) = tx {
-        tx.focus_when_shown(format!("{}-0", SHEETS[0]), true);
-    }
-}
-
-pub fn bar_key(s: &mut State, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
-    let alt = |modifier: &rune::Modifier| matches!(modifier, rune::Modifier::AltLeft | rune::Modifier::AltRight);
-    match &ev.key {
-        rune::Key::Modifier { modifier, pressed: true } if alt(modifier) && !ev.mods.ctrl && !ev.mods.shift && !ev.mods.logo => {
-            s.palette.alt_down = Some(tools::now_ms() as i64);
-            true
-        }
-        rune::Key::Modifier { modifier, pressed: false } if alt(modifier) => {
-            let alone = s.palette.alt_down.take().is_some_and(|at| tools::now_ms() as i64 - at < ALT_TAP_MS);
-            if alone && !s.ui.palette_open {
-                toggle_bar(s, Some(tx));
-            }
-            true
-        }
-        rune::Key::Modifier { .. } => {
-            s.palette.alt_down = None;
-            true
-        }
-        rune::Key::Function(10) if !ev.mods.ctrl && !ev.mods.alt && !ev.mods.shift && !s.ui.palette_open => {
-            s.palette.alt_down = None;
-            toggle_bar(s, Some(tx));
-            true
-        }
-        _ => {
-            s.palette.alt_down = None;
-            false
-        }
-    }
-}
-
-const ALT_TAP_MS: i64 = 800;
 const OPEN_DELAY: std::time::Duration = std::time::Duration::from_millis(120);
 const CLOSE_DELAY: std::time::Duration = std::time::Duration::from_millis(300);
 

@@ -600,6 +600,10 @@ fn list(s: &State, c: &Colors) -> El {
     list.shrink().min_h(height((count as f32).min(MIN_ROWS))).max_h(height(VISIBLE_ROWS)).scroll(ScrollSpec { stick_bottom: false })
 }
 
+pub(super) fn violation_owns_selection(s: &State) -> bool {
+    s.ui.checks_open && s.ui.selected_violation.and_then(|id| s.doc.violations.iter().find(|v| v.id == id)).is_some_and(|v| !v.ids.is_empty() && v.ids.iter().all(|id| s.selected.contains(id)))
+}
+
 pub fn scene(s: &mut State, name: &str) {
     match name {
         "not-run" => s.show_checker(Checker::Design),

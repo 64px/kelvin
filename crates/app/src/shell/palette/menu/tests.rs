@@ -164,3 +164,23 @@ fn the_zone_priority_entries_are_enabled_by_the_priorities_of_the_overlapping_zo
     pick(&mut s, &Pick::ZonePriority("bottom"), &mut rune::Tx::default());
     assert_eq!((priority_of(&s, original), priority_of(&s, copy)), (1, 0), "the zone moves below the other without a form");
 }
+
+#[test]
+fn a_lone_option_tap_opens_nothing_on_mac() {
+    let alt = |pressed: bool| rune::KeyEvent {
+        key: rune::Key::Modifier { modifier: rune::Modifier::AltLeft, pressed },
+        mods: rune::Mods { alt: pressed, ..rune::Mods::default() },
+    };
+    let mut s = State::blank();
+    let mut tx = rune::Tx::default();
+    assert!(!super::bar::bar_key_on(&mut s, &alt(true), &mut tx, rune::KeyPlatform::Mac));
+    assert!(!super::bar::bar_key_on(&mut s, &alt(false), &mut tx, rune::KeyPlatform::Mac));
+    assert!(s.palette.menu.is_none());
+    let f10 = rune::KeyEvent { key: rune::Key::Function(10), mods: rune::Mods::default() };
+    assert!(!super::bar::bar_key_on(&mut s, &f10, &mut tx, rune::KeyPlatform::Mac));
+    assert!(s.palette.menu.is_none());
+    let mut s = State::blank();
+    assert!(super::bar::bar_key_on(&mut s, &alt(true), &mut tx, rune::KeyPlatform::Windows));
+    assert!(super::bar::bar_key_on(&mut s, &alt(false), &mut tx, rune::KeyPlatform::Windows));
+    assert!(s.palette.menu.is_some());
+}
