@@ -54,6 +54,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 00:4x | A-1 2 | 71a6f94a6 | A1b |
 | 2026-12-10 01:0x | A-2 2 | dcb22b535 | A2a, A3e, gate fix for A2b |
 | 2026-12-10 01:5x | O-L 1 | ab714526a | O1, L1 (README change left out) |
+| 2026-12-10 02:0x | U-1 2 | c1e482fb7 | U0a |
 
 ## Daily gate passes
 
@@ -118,7 +119,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | C5 | T-C | Ember | M | 7 | todo | | |
 | T4a | T-C | Ember | S | 7 | todo | | |
 | U0f | U-1 | Sonnet | S | 1 | merged | U-1 1 | done/U0f.md |
-| U0a | U-1 | Ember | M | 2 | todo | | |
+| U0a | U-1 | Ember | M | 2 | merged | U-1 2 | done/U0a.md (no exit-0 full sweep: draw-characteristics tint flake, noted in docs/screen-grades.md) |
 | U0b | U-1 | Ember | M | 3 | todo | | |
 | U0c | U-1 | Ember | M | 3 | todo | | |
 | U0d | U-1 | Ember | L | 3 | todo | | |
