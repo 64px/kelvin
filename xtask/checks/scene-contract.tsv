@@ -243,9 +243,9 @@ symbol-import-graphics	differs	symbol-open 0.10,0.10,0.80,0.80 1	the import grap
 symbol-import-graphics-follow	differs	symbol-import-graphics 0.10,0.10,0.80,0.80 1	the graphics following the pointer in the symbol editor
 footprint-import-graphics	differs	footprint-open 0.10,0.10,0.80,0.80 1	the import graphics form in the footprint editor
 footprint-import-graphics-placed	differs	footprint-import-graphics 0.10,0.10,0.80,0.80 1	the placed graphics in the footprint editor
-sheet-tool-wire	differs	sheet-tool-wire-start 0.15,0.15,0.70,0.70 0.5	the wire being drawn with its bend
-sheet-tool-wire-45	differs	sheet-tool-wire 0.15,0.15,0.70,0.70 0.5	the forty five degree bend
-sheet-tool-wire-free	differs	sheet-tool-wire 0.15,0.15,0.70,0.70 0.5	the free angle segment
+sheet-tool-wire	differs	sheet-tool-wire-start 0.34,0.23,0.18,0.24 0.5	the wire being drawn with its bend
+sheet-tool-wire-45	differs	sheet-tool-wire 0.34,0.23,0.18,0.24 0.5	the forty five degree bend
+sheet-tool-wire-free	differs	sheet-tool-wire 0.34,0.23,0.18,0.24 0.5	the free angle segment
 sheet-markers	differs	sheet-plain 0.10,0.10,0.80,0.80 1	the ERC error marker on the sheet
 sheet-markers-errors	differs	sheet-markers 0.10,0.10,0.80,0.80 1	only the error marker, the panel open
 sheet-errors-hidden	differs	sheet-markers 0.40,0.42,0.20,0.20 0.5	the error marker hidden at the same place
