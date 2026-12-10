@@ -760,3 +760,36 @@ fn an_agent_save_names_the_half_loaded_sheet_and_leaves_its_file() {
     assert_eq!(std::fs::read(dir.join("sub.kicad_sch")).unwrap(), before);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn an_agent_save_titles_the_local_history_and_writes_the_same_bytes_as_an_untitled_save() {
+    let save = |test: &str, author: Option<&str>| {
+        let project = copied("ecc83", test, |board| board).with_file_name("ecc83-pp.kicad_pro");
+        let mut engine = Engine::open(&project).unwrap();
+        engine.set_agent_run(Some(1));
+        let (mut views, docs) = (Views::default(), engine_docs());
+        let footprint = engine.design().pcb().footprints[0].uuid.to_string();
+        let mut ask = |engine: &mut Engine, tool: &str, mut args: Value| -> Value {
+            args["format"] = json!("json");
+            let reply = call(Some(engine), &mut views, &docs, tool, args, Syntax::Mcp).unwrap_or_else(|error| panic!("{tool}: {error}"));
+            serde_json::from_str(&reply.text).unwrap()
+        };
+        ask(&mut engine, "edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": [footprint], "dx": 1_000_000 } }] }));
+        let args = author.map_or_else(|| json!({}), |author| json!({ "author": author }));
+        let saved = ask(&mut engine, "save", args);
+        let dir = project.parent().unwrap().to_path_buf();
+        let board = std::fs::read(project.with_extension("kicad_pcb")).unwrap();
+        (saved, board, dir)
+    };
+    let (plain, plain_board, plain_dir) = save("untitled", None);
+    let (titled, titled_board, titled_dir) = save("titled", Some("Claude"));
+    assert_eq!(plain_board, titled_board);
+    assert!(plain.get("history").is_none(), "{plain}");
+    let title = titled["history"].as_str().expect("the save says what it recorded");
+    assert!(title.starts_with("Agent Claude: ") && title.ends_with(" (1 step)"), "{titled}");
+    let history = kelvin_engine::vcs::LocalHistory::with_config(&titled_dir, kelvin_engine::vcs::HistoryConfig::load());
+    let latest = history.snapshots().first().map(|snapshot| snapshot.message.clone()).unwrap_or_default();
+    assert!(latest.starts_with(title), "the local history holds {latest:?}, not {title:?}");
+    let _ = std::fs::remove_dir_all(&plain_dir);
+    let _ = std::fs::remove_dir_all(&titled_dir);
+}

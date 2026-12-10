@@ -350,14 +350,14 @@ fn net_rename(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let mut hier_by_screen_text: BTreeMap<(usize, String), Vec<(Kiid, V2)>> = BTreeMap::new();
     let mut pins_by_child_text: BTreeMap<(usize, String), Vec<(usize, Kiid, Kiid, V2, usize)>> = BTreeMap::new();
     for (screen_idx, loaded) in resolver.schematic.screens.iter().enumerate() {
-        for item in &loaded.screen.items {
+        for (index, item) in loaded.screen.items.iter().enumerate() {
             match item {
                 SchItem::Label(label) if label.kind == LabelKind::Hierarchical => {
                     hier_by_screen_text.entry((screen_idx, unescape_string(&label.text.text))).or_default().push((label.uuid, label.text.pos));
                 }
                 SchItem::Sheet(sheet_item) => {
                     let Some(parent) = resolver.sheets.iter().position(|sheet| sheet.screen == screen_idx) else { continue };
-                    let Some(child) = resolver.child_sheet(parent, (screen_idx, loaded.screen.items.iter().position(|candidate| candidate.uuid() == sheet_item.uuid).unwrap_or(usize::MAX))) else { continue };
+                    let Some(child) = resolver.child_sheet(parent, (screen_idx, index)) else { continue };
                     let child_screen = resolver.sheets[child].screen;
                     for pin in &sheet_item.pins {
                         pins_by_child_text

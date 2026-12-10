@@ -621,11 +621,18 @@ struct NoArgs {}
 struct UndoArgs {
     #[serde(default)]
     redo: bool,
+    #[serde(default)]
+    all: bool,
+    #[serde(default)]
+    to: Option<String>,
 }
 
 fn undo(engine: &mut Engine, args: Value, out: Out) -> Result<Reply, AxError> {
     let args: UndoArgs = parse("undo", args)?;
-    let (edited, _) = facade::undo(engine, args.redo, None, out.syntax != Syntax::Do)?;
+    let (edited, _) = match args.all || args.to.is_some() {
+        true => facade::undo_run(engine, args.to.as_deref())?,
+        false => facade::undo(engine, args.redo, None, out.syntax != Syntax::Do)?,
+    };
     Ok(Reply::text(out.text(&briefly(&edited), &out.hints(&edited.next, |_| false))))
 }
 

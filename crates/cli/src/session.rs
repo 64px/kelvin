@@ -543,6 +543,29 @@ mod tests {
     }
 
     #[test]
+    fn do_returns_to_a_named_checkpoint_and_undo_all_to_the_start_of_the_session() {
+        let dir = crate::replay::scratch("cli-runs");
+        let board = dir.join("t.kicad_pcb");
+        std::fs::write(&board, "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\") (general (thickness 1.6)) (paper \"A4\") (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)))").unwrap();
+        let mut session = super::Session::new(Some(super::Engine::open(&board).unwrap()));
+        let change = crate::surface::tools().into_iter().find(|tool| tool.name == "do").unwrap();
+        let mut run = |mut args: Value| {
+            args["verify"] = json!("none");
+            (change.call)(&mut session, "do", args).unwrap_or_else(|error| panic!("{error}"));
+            session.engine.as_ref().unwrap().design().render(kelvin_engine::core::DocId::Board)
+        };
+        let titled = |title: &str| json!([{ "command": "board.set_page_settings", "args": { "title": title } }]);
+        let start = run(json!({ "code": "return 1;" }));
+        let one = run(json!({ "plan": titled("one") }));
+        run(json!({ "checkpoint": "named", "plan": titled("two") }));
+        run(json!({ "plan": titled("three") }));
+        assert_eq!(run(json!({ "undo": "to:named" })), one);
+        assert_ne!(run(json!({ "plan": titled("four") })), one);
+        assert_eq!(run(json!({ "undo": "all" })), start);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn do_create_refuses_to_overwrite_an_existing_project() {
         let dir = crate::replay::scratch("cli-create");
         let project = dir.join("sensor-node.kicad_pro");
