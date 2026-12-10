@@ -222,7 +222,7 @@ impl State {
     }
 }
 
-pub(crate) fn inline_note(s: &State, near: &str) -> Option<&str> {
+pub(crate) fn inline_note<'a>(s: &'a State, near: &str) -> Option<&'a str> {
     s.ui.feedback.inline.as_ref().filter(|(key, _)| key == near).map(|(_, note)| note.as_str())
 }
 
@@ -594,7 +594,7 @@ mod tests {
                 assert!(!pill, "{label}: the hint pill is gone on the fourth use");
                 assert_eq!(rail_tool, full, "{label}: the rail holds the sentence on the fourth use");
             }
-            rt.update(|s: &mut State, _| super::tools::selection_tool(s));
+            rt.update(|s: &mut State, _| super::super::tools::selection_tool(s));
             frames(&mut rt, 3);
         }
     }
