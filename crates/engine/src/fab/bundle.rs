@@ -8,6 +8,8 @@ use crate::pcb::zone_fill::is_refused_zone_warning;
 use crate::pcb::export::jobs::JobOutcome;
 use crate::pcb::export::{archive, DateTime, Reporter, Severity};
 use crate::pcb::board::Board;
+use crate::pcb::net_settings::NetSettings;
+use crate::project::project_file::ProjectFile;
 
 use super::assembly::{assembly, parts, Assembly};
 use super::checks::{assembly_checks, board_checks, drc_checks, outline, Check, Level};
@@ -138,7 +140,9 @@ pub fn build(options: &Options) -> Result<Bundle, FabError> {
     write(&bom, assembly.bom.as_bytes())?;
     write(&cpl, assembly.cpl.as_bytes())?;
     let order = output("-order.txt");
-    let sheet_text: String = order_sheet(house, &board).iter().map(|(label, value)| format!("{label}: {value}\r\n")).collect();
+    let project = std::fs::read_to_string(options.board.with_extension("kicad_pro")).ok().and_then(|text| ProjectFile::load(&text).ok());
+    let settings = NetSettings::load(project.as_ref(), &board.legacy);
+    let sheet_text: String = order_sheet(house, &board, &settings).iter().map(|(label, value)| format!("{label}: {value}\r\n")).collect();
     write(&order, sheet_text.as_bytes())?;
 
     let produced = preflight::read(&files);

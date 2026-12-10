@@ -1,26 +1,19 @@
 use crate::pcb::board::Board;
 use crate::pcb::board_stackup::board_stackup;
-use crate::pcb::layer::{copper_stack, F_CU};
+use crate::pcb::net_settings::NetSettings;
 use crate::pcb::pad::PadAttrib;
 use crate::pcb::setup::is_prm_specified;
-use crate::pcb::track::BoardTrack;
 
-use super::checks::{millimetres, outline};
+use super::checks::{millimetres, outline, smallest};
 use super::house::{ounces, Copper, House};
 
-fn smallest_clearance(board: &Board) -> Option<i32> {
-    let mut values = Vec::new();
-    if let Some(loaded) = &board.legacy.loaded_net_settings {
-        values.push(loaded.default_net_class.clearance.get());
-        values.extend(loaded.net_classes.values().map(|class| class.clearance.get()));
-    }
-    values.push(board.legacy.default_net_class.clearance.unwrap_or(0));
-    values.extend(board.legacy.net_classes.iter().map(|class| class.values.clearance.unwrap_or(0)));
-    values.push(board.legacy.min_clearance.unwrap_or(0));
+fn smallest_clearance(settings: &NetSettings) -> Option<i32> {
+    let mut values = vec![settings.default_net_class.clearance.get()];
+    values.extend(settings.net_classes.values().map(|class| class.clearance.get()));
     values.into_iter().filter(|value| *value > 0).min()
 }
 
-pub fn order_sheet(house: House, board: &Board) -> Vec<(&'static str, String)> {
+pub fn order_sheet(house: House, board: &Board, settings: &NetSettings) -> Vec<(&'static str, String)> {
     let stackup = board_stackup(board);
     let copper = Copper::of(board);
     let size = outline(board);
@@ -39,31 +32,10 @@ pub fn order_sheet(house: House, board: &Board) -> Vec<(&'static str, String)> {
     let weight = |thickness: i32| (ounces(thickness) * 10.0).round() / 10.0;
     let copper_text = if copper.layers > 2 { format!("{} oz outer, {} oz inner", weight(copper.outer), weight(copper.inner)) } else { format!("{} oz", weight(copper.outer)) };
     let finish_text = if is_prm_specified(&stackup.finish_type) { stackup.finish_type.clone() } else { "not set".to_string() };
-    let (mut track_min, mut drill_min, mut via_pair) = (None::<i32>, None::<i32>, None::<(i32, i32)>);
-    let lower = |slot: &mut Option<i32>, value: i32| *slot = Some(slot.map_or(value, |old: i32| old.min(value)));
-    for item in board.tracks.iter() {
-        match item {
-            BoardTrack::Track(segment) if segment.layer.is_copper() => lower(&mut track_min, segment.width),
-            BoardTrack::Track(_) => {}
-            BoardTrack::Via(via) => {
-                let drill = via.padstack.drill.size.x;
-                if drill > 0 {
-                    lower(&mut drill_min, drill);
-                    let diameter = copper_stack(board.copper_layer_count).into_iter().filter(|layer| via.is_on_layer(*layer, board)).map(|layer| via.width(layer)).min().unwrap_or_else(|| via.width(F_CU));
-                    let pair = (diameter, drill);
-                    via_pair = Some(via_pair.map_or(pair, |old| if pair < old { pair } else { old }));
-                }
-            }
-        }
-    }
-    for pad in board.footprints.iter().flat_map(|footprint| &footprint.pads) {
-        let drill = pad.padstack.drill.size;
-        if drill.x <= 0 {
-            continue;
-        }
-        lower(&mut drill_min, if drill.y > 0 { drill.x.min(drill.y) } else { drill.x });
-    }
-    let clearance_min = smallest_clearance(board);
+    let found = smallest(board);
+    let track_min = found.outer_track.into_iter().chain(found.inner_track).min();
+    let drill_min = [found.via_drill, found.pad_drill, found.npth_drill].into_iter().flatten().filter(|drill| *drill > 0).min();
+    let clearance_min = smallest_clearance(settings);
     let track_space_text = match (track_min, clearance_min) {
         (Some(track), Some(space)) => format!("{} / {} mm", millimetres(track), millimetres(space)),
         (Some(track), None) => format!("{} mm / not set", millimetres(track)),
@@ -71,7 +43,10 @@ pub fn order_sheet(house: House, board: &Board) -> Vec<(&'static str, String)> {
         (None, None) => "not set".to_string(),
     };
     let drill_text = drill_min.map_or_else(|| "not set".to_string(), |drill| format!("{} mm", millimetres(drill)));
-    let via_text = via_pair.map_or_else(|| "not set".to_string(), |(diameter, drill)| format!("{} / {} mm", millimetres(diameter), millimetres(drill)));
+    let via_text = match (found.via_diameter, found.via_drill) {
+        (Some(diameter), Some(drill)) if drill > 0 => format!("{} / {} mm", millimetres(diameter), millimetres(drill)),
+        _ => "not set".to_string(),
+    };
     let has_bom = board.footprints.iter().any(|footprint| {
         !footprint.excluded_from_bom_for_variant(&board.current_variant) && !footprint.dnp_for_variant(&board.current_variant) && !footprint.value().eq_ignore_ascii_case("dnp") && footprint.pads.iter().any(|pad| pad.attribute != PadAttrib::Npth)
     });
@@ -94,8 +69,12 @@ pub fn order_sheet(house: House, board: &Board) -> Vec<(&'static str, String)> {
 mod tests {
     use super::*;
 
+    fn line(board: &Board, settings: &NetSettings, label: &str) -> String {
+        order_sheet(House::Jlcpcb, board, settings).into_iter().find(|(found, _)| *found == label).map(|(_, text)| text).unwrap_or_else(|| panic!("no {label} line"))
+    }
+
     fn value(board: &Board, label: &str) -> String {
-        order_sheet(House::Jlcpcb, board).into_iter().find(|(found, _)| *found == label).map(|(_, text)| text).unwrap_or_else(|| panic!("no {label} line"))
+        line(board, &NetSettings::load(None, &board.legacy), label)
     }
 
     #[test]
@@ -104,6 +83,15 @@ mod tests {
         board.design.stackup.finish_type = String::new();
         board.design.has_stackup = true;
         assert_eq!(value(&board, "Surface finish"), "not set");
+    }
+
+    #[test]
+    fn a_project_net_class_clearance_is_the_space() {
+        let track = "(segment (start 5 5) (end 15 5) (width 0.25) (layer \"F.Cu\") (net \"A\") (uuid \"eeeeeeee-0000-4000-8000-000000000201\"))";
+        let (_, board) = super::super::house_rules::tests::board("order-clearance", None, &[track]);
+        let project = crate::project::project_file::ProjectFile::load(r#"{"net_settings":{"meta":{"version":5},"classes":[{"name":"Default","clearance":0.13}]}}"#).unwrap();
+        let settings = NetSettings::load(Some(&project), &board.legacy);
+        assert_eq!(line(&board, &settings, "Minimum track / space"), "0.25 / 0.13 mm");
     }
 
     #[test]

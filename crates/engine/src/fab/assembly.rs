@@ -30,7 +30,7 @@ const ROTATION_KEYS: &[&str] = &["ftrotationoffset", "rotationoffset", "rotoffse
 const OFFSET_KEYS: &[&str] = &["ftpositionoffset", "positionoffset", "posoffset"];
 const ORIGIN_KEYS: &[&str] = &["ftorigin", "origin"];
 const SIDE_KEYS: &[&str] = &["ftlayeroverride", "layeroverride"];
-const DISTINGUISHING: &[(&str, &[&str])] = &[("tolerance", &["tolerance"]), ("voltage", &["voltage", "voltagerating", "ratedvoltage"]), ("dielectric", &["dielectric", "temperaturecoefficient", "tempco"]), ("power", &["power", "powerrating", "wattage"])];
+const DISTINGUISHING: &[&[&str]] = &[&["tolerance"], &["voltage", "voltagerating", "ratedvoltage"], &["dielectric", "temperaturecoefficient", "tempco"], &["power", "powerrating", "wattage"]];
 const ROW_LIMIT: usize = 200;
 const UTF8_MARK: &str = "\u{feff}";
 
@@ -65,7 +65,7 @@ impl Part {
     }
 
     fn distinguishing(&self) -> Vec<String> {
-        DISTINGUISHING.iter().filter_map(|(_, keys)| self.field(keys)).map(|value| value.trim().to_string()).filter(|value| !value.is_empty()).collect()
+        DISTINGUISHING.iter().filter_map(|keys| self.field(keys)).map(|value| value.trim().to_string()).filter(|value| !value.is_empty()).collect()
     }
 
     fn is_polar(&self) -> bool {
