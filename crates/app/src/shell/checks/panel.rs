@@ -6,7 +6,6 @@ use super::edit::{CheckPick, pick, pick_now};
 use super::run::{Checker, Problem, Row, Section, without_severity};
 use super::{panel_kit, row_key, severity_mark};
 use super::super::chrome::{glide, hovered, icon_button};
-use super::super::frame::Frame;
 use super::super::keymap::Action;
 use super::super::model::{Place, Severity, Violation, length};
 use super::super::{List, SCH_IU_NM, State, icons};
@@ -221,10 +220,9 @@ fn ignored_chip(s: &State, count: usize, show_word: bool, show_counts: bool, c: 
     }
 }
 
-pub fn dock_header(s: &State) -> El {
+pub fn dock_header(s: &State, dock_w: f32) -> El {
     let c = &s.theme.c;
     let k = panel_kit(c);
-    let dock_w = Frame::of(s, s.ui.window_size).free()[2];
     let show_stamp = dock_w >= STAMP_HIDE_W;
     let show_word = dock_w >= WORD_HIDE_W;
     let show_counts = dock_w >= COUNTS_HIDE_W;
@@ -420,13 +418,13 @@ fn violation_row(s: &State, v: &Violation, c: &Colors) -> El {
         .on_secondary_press_local(move |s: &mut State, at, _| super::edit::marker_menu(s, id, super::edit::row_rect(at)))
         .child(el().w(MARK_CELL).center().child(severity_mark(v.severity, c)))
         .child(
-            row().w(ITEM_CELL).gap(step::S1).items_center().shrink()
+            row().w(ITEM_CELL).gap(step::S1).items_center()
                 .child(text(label).font(ty::LABEL_STRONG).color(if v.severity == Severity::Exclusion { c.ink_muted } else { c.ink }).truncate().shrink())
                 .children(extra.map(|extra| text(extra).font(ty::FIGURE).color(c.ink_muted))),
         )
-        .child(text(message).font(if selected { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink_muted).truncate().shrink().min_w(0.0))
+        .child(text(message).font(if selected { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink_muted).truncate().grow(1.0).shrink().min_w(0.0))
         .children(commented.then(|| icon(&icons::ANNOTATE, 12.0).color(c.ink_muted).a11y_hidden()))
-        .child(row().w(LOC_CELL).justify_end().shrink().child(text(location(s, v)).font(ty::FIGURE).color(c.ink_muted)))
+        .child(row().w(LOC_CELL).justify_end().child(text(location(s, v)).font(ty::FIGURE).color(c.ink_muted)))
 }
 
 fn list_row(s: &State, i: usize) -> El {
@@ -808,10 +806,9 @@ fn detail_splitter(s: &State, dock_w: f32) -> El {
         .child(el().w(stroke::HAIRLINE).grow(1.0).fill(c.rule))
 }
 
-pub fn dock_body(s: &State) -> El {
+pub fn dock_body(s: &State, dock_w: f32) -> El {
     let c = &s.theme.c;
     let k = panel_kit(c);
-    let dock_w = Frame::of(s, s.ui.window_size).free()[2];
     let shown = s.checks.shown;
     let problem = s.checks.problem.as_ref().filter(|problem| problem.checker == shown);
     let available = s.engine.as_ref().map(|engine| match shown {
