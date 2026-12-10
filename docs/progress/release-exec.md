@@ -109,10 +109,10 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | S1a | S-1 | Sonnet | L | 1 | merged | S-1 1 | done/S1a.md (two deviations approved by the orchestrator) |
 | S1d | S-1 | Ember | M | 1 | merged | S-1 1 | done/S1d.md |
 | S1b | S-1 | Ember | L | 2 | merged | S-1 2 | done/S1b.md (zip deviation approved; the oracle kinds that read project files run in S-1 batch 3 on the files S1b touches) |
-| S1c | S-1 | Ember | M | 3 | todo | | |
-| S2a | S-1 | Ember | M | 3 | todo | | |
-| S1e | S-1 | Ember | L | 4 | todo | | |
-| S2b | S-1 | Ember | M | 5 | todo | | |
+| S1c | S-1 | Ember | M | 3 | merged | S-1 3 | done/S1c.md |
+| S2a | S-1 | Ember | M | 3 | merged | S-1 3 | done/S2a.md |
+| S1e | S-1 | Ember | L | 4 | merged | S-1 3 | done/S1e.md |
+| S2b | S-1 | Ember | M | 5 | merged | S-1 3 | done/S2b.md |
 | S3a | S-2 | Sonnet | L | 1 | merged | S-2 1 | done/S3a.md |
 | S3b | S-2 | Ember | L | 1 | todo | | |
 | S3e | S-2 | Ember | M | 1 | todo | | |
@@ -126,9 +126,9 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | S4b | S-2 | Ember | L | 2 | todo | | |
 | S4d | S-2 | Ember | M | 2 | todo | | |
 | W1A | W | Sonnet | L | 1 | merged | W 1 | done/W1A.md (orchestrator judged 15 mac renders: scope met; three faults sent back, see batch row) |
-| W3C | W | Ember | M | 1 | todo | | |
-| W1B | W | Ember | L | 2 | todo | | |
-| W1D | W | Ember | M | 2 | todo | | |
+| W3C | W | Ember | M | 1 | merged | W 2 | done/W3C.md |
+| W1B | W | Ember | L | 2 | merged | W 2 | done/W1B.md |
+| W1D | W | Ember | M | 2 | merged | W 2 | done/W1D.md |
 | W3A | W | Ember | L | 2 | todo | | |
 | W1C | W | Ember | M | 3 | todo | | |
 | W3B | W | Ember | L | 3 | todo | | |
@@ -158,10 +158,10 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | T4a | T-C | Ember | S | 7 | todo | | |
 | U0f | U-1 | Sonnet | S | 1 | merged | U-1 1 | done/U0f.md |
 | U0a | U-1 | Ember | M | 2 | merged | U-1 2 | done/U0a.md (no exit-0 full sweep: draw-characteristics tint flake, noted in docs/screen-grades.md) |
-| U0b | U-1 | Ember | M | 3 | todo | | |
-| U0c | U-1 | Ember | M | 3 | todo | | |
-| U0d | U-1 | Ember | L | 3 | todo | | |
-| U0e | U-1 | Ember | L | 3 | todo | | |
+| U0b | U-1 | Ember | M | 3 | merged | U-1 3 | done/U0b.md |
+| U0c | U-1 | Ember | M | 3 | merged | U-1 3 | done/U0c.md |
+| U0d | U-1 | Ember | L | 3 | merged | U-1 3 | done/U0d.md |
+| U0e | U-1 | Ember | L | 3 | merged | U-1 3 | done/U0e.md |
 | U1a | U-1 | Sonnet | L | 3 | todo | | |
 | U1b | U-1 | Ember | L | 4 | todo | | |
 | U1e | U-1 | Ember | M | 4 | todo | | |
