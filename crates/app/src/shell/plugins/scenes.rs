@@ -101,6 +101,10 @@ pub fn failed(s: &mut State) {
 pub fn aligned(s: &mut State) {
     opened(s, "align-to-grid", &[("refs", "*"), ("grid_mm", "2.54")]);
     ran(s);
+    s.settle_proposal(true);
+    while s.native.running() {
+        s.step_plugin();
+    }
 }
 
 pub fn sheet(s: &mut State) {

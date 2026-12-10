@@ -1,5 +1,6 @@
 mod chord;
 mod dispatch;
+mod platform;
 pub mod editor;
 
 use std::{collections::HashMap, path::{Path, PathBuf}};
@@ -13,6 +14,7 @@ use rune::{KeyPlatform, Keybind};
 use serde_json::{Value, json};
 pub use chord::kicad_chord;
 use super::{State, tools::edit_keys::Edit};
+pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name};
 use crate::dialogs::session_only;
 use crate::update_notice::{remember_in, section};
 
@@ -1531,12 +1533,6 @@ pub fn pcb_action_named(id: &str) -> Option<Action> {
     ROWS.iter().find(|row| of_board && row.1 == id).map(|row| row.0)
 }
 
-pub fn kicad_caps(name: &str) -> Vec<String> {
-    let platform = KeyPlatform::current();
-    let Some(chord) = find_action(name).and_then(|a| kicad_chord(a.get_default_hot_key())) else { return Vec::new() };
-    Keybind::new(&chord).chords_on(platform).first().map(|c| c.keycaps_on(platform)).unwrap_or_default()
-}
-
 pub struct Keymap {
     pub preset: Preset,
     pub binds: Vec<Binding>,
@@ -1587,6 +1583,7 @@ impl Keymap {
                     let spec = if chords.is_empty() { "none".to_owned() } else { chords.join(", ") };
                     keys = Keybind::new(&spec);
                 }
+                let keys = platform::mac_keys(action, keys);
                 Binding { action, id, command: command_of(id), name, group, scope, keys }
             })
             .collect();

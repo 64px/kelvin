@@ -702,6 +702,18 @@ fn a_mark_outside_the_frame_is_listed_not_dropped() {
 }
 
 #[test]
+fn a_render_of_a_board_with_broken_rules_says_that_drc_did_not_run() {
+    let project = copied("pic_programmer", "render-broken-rules", |board| board);
+    std::fs::write(project.with_extension("kicad_dru"), "(version 1)(rule \"x\" (constraint clearance (min 0.2mm)) (condition \"A.NetClass == 'HV'\"").unwrap();
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    let reply = call(Some(&mut engine), &mut views, &docs, "render", json!({ "annotate": ["drc"], "format": "json" }), Syntax::Mcp).unwrap();
+    let picture: Value = serde_json::from_str(&reply.text).unwrap();
+    let drawn = picture["drawn"].to_string();
+    assert!(drawn.contains("drc: not checked, DRC incomplete"), "{picture}");
+}
+
+#[test]
 fn the_queries_of_the_recorded_runs_find_the_one_call_job_in_the_first_hits() {
     let docs = crate::codemode::docs();
     let mut views = Views::default();
@@ -755,7 +767,7 @@ fn an_agent_save_names_the_half_loaded_sheet_and_leaves_its_file() {
     assert_eq!(std::fs::read(dir.join("sub.kicad_sch")).unwrap(), before);
 
     state.0.mark_unsaved(kelvin_engine::core::DocId::Screen(0));
-    let done = crate::do_tool::run(&mut state, half_loaded_call, json!({ "save": true, "verify": "none" })).unwrap();
+    let done = crate::do_tool::run(&mut state, &mut crate::do_keys::Keys::default(), half_loaded_call, json!({ "save": true, "verify": "none" })).unwrap();
     assert!(done.text.contains("not_written") && done.text.contains("sub.kicad_sch"), "{}", done.text);
     assert_eq!(std::fs::read(dir.join("sub.kicad_sch")).unwrap(), before);
     let _ = std::fs::remove_dir_all(&dir);

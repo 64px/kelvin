@@ -66,7 +66,9 @@ impl Commits {
             return Err(bad_request("the board is not open"));
         }
         for mut footprint in pending.footprints.into_values() {
-            let board = &engine.design().board.as_ref().expect("a staged footprint belongs to a board").1;
+            let Some((_, board)) = engine.design().board.as_ref() else {
+                return Err(bad_request("the board is not open"));
+            };
             fill_footprint_render_caches(board, &mut footprint);
             calls.push(Call { command: REPLACE_TYPED.to_string(), args: serde_json::json!({ "index": typed.len() }) });
             typed.push(BoardItem::Footprint(footprint));

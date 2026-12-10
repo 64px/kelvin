@@ -10,9 +10,9 @@ use crate::sch::screen::SchItem;
 use crate::sch::wires::{self, bus_entry_end, line_hit_test};
 use crate::geom::trigo::test_segment_hit;
 
-use super::args::{ArgDef, ArgKind, Args};
+use super::args::{ArgDef, ArgKind, Args, schematic_document_arg};
 use super::queries::QueryDef;
-use super::sch_create::{point_iu, screen_document};
+use super::sch_create::point_iu;
 use super::{CommandError, Engine};
 
 pub(super) const TERMINAL_POINT: QueryDef = QueryDef {
@@ -24,7 +24,7 @@ pub(super) const TERMINAL_POINT: QueryDef = QueryDef {
                   a wire ends at a bus entry, junction, pin, wire, label or sheet pin, a bus at a bus, sheet pin or \
                   label, a graphic line at a graphic line (`SCH_SCREEN::IsTerminalPoint`).",
     args: &[
-        ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it.").required(),
+        ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it; leave it out when the design has one."),
         ArgDef::new("at", ArgKind::Point, "The point in nanometres, a multiple of 100.").required(),
         ArgDef::new("layer", ArgKind::Text, "The layer of the line that is drawn.").values(&["wire", "bus", "notes"]).required(),
     ],
@@ -33,7 +33,7 @@ pub(super) const TERMINAL_POINT: QueryDef = QueryDef {
 
 fn terminal_point(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     let design = engine.design();
-    let doc = screen_document(design, args.text("document"))?;
+    let (doc, inferred) = schematic_document_arg(design, args)?;
     let at = point_iu("at", args.point("at"))?;
     let screen = design.screen(doc);
     let layer = match args.text("layer") {
@@ -65,7 +65,11 @@ fn terminal_point(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
                 || sheet_pin()
         }
     };
-    Ok(json!({ "terminal": terminal }))
+    let mut value = json!({ "terminal": terminal });
+    if let Some(name) = inferred {
+        value["document"] = json!(name);
+    }
+    Ok(value)
 }
 
 #[cfg(test)]

@@ -19,7 +19,7 @@ pub struct Updates {
 }
 
 fn read(dir: &Path) -> Value {
-    std::fs::read_to_string(dir.join(FILE)).ok().and_then(|text| serde_json::from_str(&text).ok()).filter(Value::is_object).unwrap_or_else(|| json!({}))
+    crate::kelvin_json::read(dir)
 }
 
 pub fn section(dir: &Path, name: &str) -> serde_json::Map<String, Value> {
@@ -27,12 +27,13 @@ pub fn section(dir: &Path, name: &str) -> serde_json::Map<String, Value> {
 }
 
 pub fn remember_in(dir: &Path, name: &str, key: &str, value: Value) {
-    let mut settings = read(dir);
-    let mut held = settings.get(name).and_then(Value::as_object).cloned().unwrap_or_default();
-    held.insert(key.to_owned(), value);
-    settings[name] = Value::Object(held);
-    let text = serde_json::to_string_pretty(&settings).expect("a JSON value serializes");
-    if let Err(error) = std::fs::create_dir_all(dir).and_then(|()| kelvin_engine::atomic_file::write(&dir.join(FILE), text.as_bytes())) {
+    let section = name.to_owned();
+    let key = key.to_owned();
+    if let Err(error) = crate::kelvin_json::update(dir, |settings| {
+        let mut held = settings.get(&section).and_then(Value::as_object).cloned().unwrap_or_default();
+        held.insert(key, value);
+        settings[&section] = Value::Object(held);
+    }) {
         eprintln!("kelvin: the {name} setting could not be saved to {FILE}: {error}");
     }
 }
@@ -164,14 +165,21 @@ mod tests {
     #[test]
     fn a_settings_file_edited_into_another_shape_does_not_stop_the_start() {
         let dir = crate::test_ref::scratch("update-shape");
-        for text in ["[]", r#"{"update":5}"#] {
+        std::fs::create_dir_all(&dir).unwrap();
+        for text in ["[]", "{ not json"] {
             std::fs::write(dir.join(FILE), text).unwrap();
             remember(&dir, "checked", json!(7));
-            assert_eq!(read(&dir).pointer("/update/checked"), Some(&json!(7)), "{text}");
-            std::fs::write(dir.join(FILE), text).unwrap();
-            crate::preferences::appearance::save(&dir, crate::theme::Appearance::Cold).unwrap();
-            assert_eq!(crate::preferences::appearance::load(&dir), crate::theme::Appearance::Cold, "{text}");
+            assert_eq!(std::fs::read_to_string(dir.join(FILE)).unwrap(), text, "a file that is not a JSON object is left as it is: {text}");
+            assert_eq!(read(&dir).pointer("/update/checked"), None, "reading still answers with defaults: {text}");
+            assert!(crate::preferences::appearance::save(&dir, crate::theme::Appearance::Cold).is_err(), "{text}");
+            assert_eq!(std::fs::read_to_string(dir.join(FILE)).unwrap(), text, "{text}");
         }
+        let text = r#"{"update":5}"#;
+        std::fs::write(dir.join(FILE), text).unwrap();
+        remember(&dir, "checked", json!(7));
+        assert_eq!(read(&dir).pointer("/update/checked"), Some(&json!(7)), "{text}");
+        crate::preferences::appearance::save(&dir, crate::theme::Appearance::Cold).unwrap();
+        assert_eq!(crate::preferences::appearance::load(&dir), crate::theme::Appearance::Cold, "{text}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

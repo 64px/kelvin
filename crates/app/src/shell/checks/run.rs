@@ -3,14 +3,14 @@
 // (OnSeverity, getSeverities), the selection of a marker (OnDRCItemSelected, OnERCItemSelected) and
 // RC_TREE_MODEL::PrevMarker and NextMarker of common/rc_item.cpp.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant};
 
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::core::Call;
-use kelvin_engine::core::checks::{DrcInput, erc_input, run_erc};
+use kelvin_engine::core::checks::{DrcInput, DrcRefused, erc_input, run_erc};
 use kelvin_engine::core::Stamp;
 use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::board::Board;
@@ -40,7 +40,7 @@ use crate::theme::motion;
 const HEADLESS_WAIT: f64 = 0.25;
 pub(super) const PROGRESS_REPAINT: Duration = Duration::from_millis(100);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Checker {
     Electrical,
     Design,
@@ -161,9 +161,21 @@ pub struct Finished<T> {
     pub cancelled: bool,
 }
 
+struct CheckFailure {
+    text: String,
+    rules: bool,
+}
+
+pub struct Problem {
+    pub checker: Checker,
+    pub text: String,
+    pub rules: bool,
+}
+
 enum Outcome {
     Design(Finished<DrcMarkers>, Option<(Board, Vec<Kiid>)>, Stamp),
     Electrical(Finished<ErcMarkers>, Vec<Option<ScreenMarker>>),
+    Failed(CheckFailure),
 }
 
 pub struct Running {
@@ -194,6 +206,10 @@ pub struct Checks {
     pub(super) save_asked: bool,
     pub(super) saving: Vec<Receiver<super::edit::SavedReport>>,
     pub picked: Vec<u32>,
+    pub problem: Option<Problem>,
+    ids: HashMap<(Checker, String, u32), u32>,
+    listed: [Vec<u32>; 2],
+    next_id: u32,
 }
 
 impl Default for Checks {
@@ -218,11 +234,46 @@ impl Default for Checks {
             save_asked: false,
             saving: Vec::new(),
             picked: Vec::new(),
+            problem: None,
+            ids: HashMap::new(),
+            listed: Default::default(),
+            next_id: 1,
         }
     }
 }
 
 impl Checks {
+    pub(in crate::shell) fn cleared(&self) -> Checks {
+        Checks { severities: self.severities, pages: self.pages, refill_zones: self.refill_zones, test_footprints: self.test_footprints, options_open: self.options_open, next_id: self.next_id, ..Checks::default() }
+    }
+
+    fn list_ids(&mut self, checker: Checker) {
+        let keys: Vec<&str> = match checker {
+            Checker::Electrical => self.erc.iter().flat_map(|f| f.markers.markers.iter().map(|m| m.node.key.as_str())).collect(),
+            Checker::Design => self.drc.iter().flat_map(|f| f.markers.markers.iter().map(|m| m.node.key.as_str())).collect(),
+        };
+        let mut seen: HashMap<&str, u32> = HashMap::new();
+        let mut listed = Vec::with_capacity(keys.len());
+        for key in keys {
+            let nth = seen.entry(key).or_insert(0);
+            let id = *self.ids.entry((checker, key.to_owned(), *nth)).or_insert_with(|| {
+                self.next_id += 1;
+                self.next_id - 1
+            });
+            *nth += 1;
+            listed.push(id);
+        }
+        self.listed[checker.index()] = listed;
+    }
+
+    pub(super) fn id_at(&self, checker: Checker, index: usize) -> Option<u32> {
+        self.listed[checker.index()].get(index).copied()
+    }
+
+    pub(super) fn index_of(&self, checker: Checker, id: u32) -> Option<usize> {
+        self.listed[checker.index()].iter().position(|&held| held == id)
+    }
+
     pub fn severities(&self) -> i32 {
         self.severities[self.shown.index()]
     }
@@ -286,7 +337,7 @@ impl Checks {
     }
 
     pub fn node(&self, id: u32) -> Option<&MarkerNode> {
-        let index = id.checked_sub(1)? as usize;
+        let index = self.index_of(self.shown, id)?;
         match self.shown {
             Checker::Electrical => self.erc.as_ref()?.markers.markers.get(index).map(|m| &m.node),
             Checker::Design => self.drc.as_ref()?.markers.markers.get(index).map(|m| &m.node),
@@ -296,17 +347,21 @@ impl Checks {
     fn sections(&self) -> Vec<(Section, Vec<u32>)> {
         let severities = self.severities();
         let shown = |node: &MarkerNode| node.severity & severities != 0;
-        let id = |index: usize| index as u32 + 1;
         match self.shown {
             Checker::Electrical => {
-                let ids = self.erc.iter().flat_map(|f| f.markers.markers.iter().enumerate()).filter(|(_, m)| shown(&m.node)).map(|(i, _)| id(i));
+                let ids = self
+                    .erc
+                    .iter()
+                    .flat_map(|f| f.markers.markers.iter().enumerate())
+                    .filter(|(_, m)| shown(&m.node))
+                    .filter_map(|(i, _)| self.id_at(Checker::Electrical, i));
                 vec![(Section::Violations, ids.take(TREE_LIMIT).collect())]
             }
             Checker::Design => DrcPage::ALL
                 .into_iter()
                 .map(|page| {
                     let markers = self.drc.iter().flat_map(|f| f.markers.markers.iter().enumerate());
-                    let ids = markers.filter(|(_, m)| m.page == page && shown(&m.node)).map(|(i, _)| id(i));
+                    let ids = markers.filter(|(_, m)| m.page == page && shown(&m.node)).filter_map(|(i, _)| self.id_at(Checker::Design, i));
                     (Section::of_page(page), ids.take(TREE_LIMIT).collect())
                 })
                 .collect(),
@@ -376,9 +431,14 @@ impl State {
     fn start_check(&mut self, checker: Checker, progress: Arc<ProgressReporter>, result: Receiver<Result<Outcome, String>>) {
         self.ui.checks_open = true;
         self.checks.shown = checker;
+        self.checks.problem = None;
         self.checks.running = Some(Running { checker, progress, result, started: self.ui.now, busy: false });
         self.ui.selected_violation = None;
         self.checks.comment = None;
+        self.set_view(match checker {
+            Checker::Electrical => View::Schematic,
+            Checker::Design => View::Board,
+        });
     }
 
     pub(in crate::shell) fn run_erc(&mut self) {
@@ -414,17 +474,27 @@ impl State {
             self.toast("No board", "The design rules check needs a board.", false);
             return;
         };
-        let options = RunOptions {
+        let mut options = RunOptions {
             units: self.report_units().0,
             report_all_track_errors: self.ui.pcbnew.drc_report_all_track_errors,
             test_footprints: self.checks.test_footprints,
         };
+        if options.test_footprints {
+            let refused = self.engine.as_ref().filter(|engine| engine.design().schematic.is_some()).and_then(|engine| input.use_open_schematic(engine).err());
+            if let Some(error) = refused {
+                self.toast("Parity not tested", error.to_string(), false);
+                options.test_footprints = false;
+            }
+        }
         let progress = Arc::new(ProgressReporter::new(phase_count() + if refill { REFILL_PHASES } else { 0 }));
         let reporter = progress.clone();
         let result = spawn("kelvin-drc", self.waker.clone(), move || {
             let started = Instant::now();
             let filled = if refill { input.refill_zones(&reporter) } else { None };
-            let markers = input.run(options, Some(&reporter), |context, engine, violations, parity| DrcMarkers::new(context, engine, violations, parity));
+            let markers = match input.run(options, Some(&reporter), |context, engine, violations, parity| DrcMarkers::new(context, engine, violations, parity)) {
+                Ok(markers) => markers,
+                Err(refused) => return Ok(Outcome::Failed(CheckFailure { text: refused.to_string(), rules: matches!(refused, DrcRefused::CustomRules(_)) })),
+            };
             let seconds = started.elapsed().as_secs_f64();
             Ok(Outcome::Design(Finished { markers, seconds, cancelled: reporter.is_cancelled() }, filled, of))
         });
@@ -547,6 +617,15 @@ impl State {
                 self.checks.erc_drawn = drawn;
                 (cancelled, self.checks.badges())
             }
+            Ok(Outcome::Failed(failure)) => {
+                self.checks.problem = Some(Problem { checker, text: failure.text, rules: failure.rules });
+                match checker {
+                    Checker::Design => self.checks.drc = None,
+                    Checker::Electrical => self.checks.erc = None,
+                }
+                self.show_markers();
+                return;
+            }
             Err(message) => {
                 self.toast(format!("{} not run", checker.short()), message, false);
                 return;
@@ -560,7 +639,20 @@ impl State {
         self.show_markers();
     }
 
+    pub(in crate::shell) fn forget_missing(&mut self) {
+        let present: HashSet<u32> = self.doc.violations.iter().map(|v| v.id).collect();
+        self.checks.picked.retain(|id| present.contains(id));
+        if self.checks.comment.as_ref().is_some_and(|comment| self.checks.index_of(self.checks.shown, comment.id).is_none()) {
+            self.checks.comment = None;
+        }
+        if self.ui.selected_violation.is_some_and(|id| !present.contains(&id)) {
+            self.ui.selected_violation = None;
+        }
+    }
+
     pub(in crate::shell) fn sync_checks(&mut self) {
+        let checker = self.checks.shown;
+        self.checks.list_ids(checker);
         let checks = &self.checks;
         let severities = checks.severities();
         let shown = |node: &MarkerNode| node.severity & severities != 0;
@@ -568,12 +660,14 @@ impl State {
         match checks.shown {
             Checker::Electrical => {
                 for (i, m) in checks.erc.iter().flat_map(|f| f.markers.markers.iter().enumerate()).filter(|(_, m)| shown(&m.node)) {
-                    violations.push(violation(i as u32 + 1, &m.node, m.code.title(), Place::Sheet(m.sheet.clone()), m.position, m.sheets.clone()));
+                    let id = checks.id_at(checker, i).expect("sync lists the id of every marker");
+                    violations.push(violation(id, &m.node, m.code.title(), Place::Sheet(m.sheet.clone()), m.position, m.sheets.clone()));
                 }
             }
             Checker::Design => {
                 for (i, m) in checks.drc.iter().flat_map(|f| f.markers.markers.iter().enumerate()).filter(|(_, m)| shown(&m.node)) {
-                    violations.push(violation(i as u32 + 1, &m.node, m.code.title(), Place::Board { marker: m.drawn() }, m.position, Vec::new()));
+                    let id = checks.id_at(checker, i).expect("sync lists the id of every marker");
+                    violations.push(violation(id, &m.node, m.code.title(), Place::Board { marker: m.drawn() }, m.position, Vec::new()));
                 }
             }
         }
@@ -581,13 +675,27 @@ impl State {
             Section::Ignored => ((0..checks.ignored().len()).map(Row::Ignored).collect(), Vec::new()),
             _ => grouped(&checks.page_ids(), &violations),
         };
-        if self.ui.selected_violation.is_some_and(|id| !violations.iter().any(|v| v.id == id)) {
-            self.ui.selected_violation = None;
-        }
-        self.checks.picked.retain(|id| violations.iter().any(|v| v.id == *id));
         self.checks.rows = rows;
         self.checks.row_text = row_text;
         self.doc.violations = violations;
+        self.forget_missing();
+    }
+
+    pub(in crate::shell) fn checks_follow_view(&mut self, view: View) {
+        if self.checks.running.is_none() {
+            match view {
+                View::Schematic => self.show_checker(Checker::Electrical),
+                View::Board => self.show_checker(Checker::Design),
+                _ => {}
+            }
+        }
+    }
+
+    pub(in crate::shell) fn clear_checks_for_a_new_document(&mut self) {
+        self.checks = self.checks.cleared();
+        self.checks_follow_view(self.ui.view);
+        self.ui.selected_violation = None;
+        self.doc.violations.clear();
     }
 
     pub(in crate::shell) fn show_checker(&mut self, checker: Checker) {
@@ -626,7 +734,8 @@ impl State {
     pub(in crate::shell) fn sync_marker_path(&mut self) {
         let selected = if self.checks.shown == Checker::Design { self.ui.selected_violation } else { None };
         let path = selected
-            .and_then(|id| self.checks.drc.as_ref()?.markers.markers.get(id.checked_sub(1)? as usize))
+            .and_then(|id| self.checks.index_of(Checker::Design, id))
+            .and_then(|index| self.checks.drc.as_ref()?.markers.markers.get(index))
             .filter(|m| m.drawn())
             .and_then(|m| Some((m.path?, severity_of(&m.node))));
         if let Some(pcb) = self.pcb.as_mut() {
@@ -690,6 +799,41 @@ impl State {
                 self.go_to(at - reach, at + reach, !self.ui.by_key);
             }
         }
+    }
+}
+
+pub fn seed_erc_error(s: &mut State, scene_name: &str) {
+    let Some(document) = super::super::palette::form::sheet_of(s).0 else {
+        eprintln!("kelvin: scene set-up {scene_name}: no current sheet document");
+        return;
+    };
+    s.engine_call(Call { command: "symbol.place".into(), args: serde_json::json!({ "document": document, "lib_id": "power:GND", "at": [20_000_000, 100_000_000], "annotate": false }) });
+}
+
+pub fn erc_scene_finish(s: &mut State, close_panel: bool, zoom_error: bool, scene_name: &str) {
+    s.wait_for_check();
+    if s.checks.erc.is_none() {
+        eprintln!("kelvin: scene set-up {scene_name}: the ERC run produced no markers");
+        return;
+    }
+    if !close_panel && let Some(finished) = &mut s.checks.erc {
+        finished.seconds = 0.0;
+    }
+    let current = s.sheets.as_ref().map(|sheets| sheets.entries[sheets.current].path.clone());
+    let at = s.checks.erc.as_ref().and_then(|finished| {
+        let errors = || finished.markers.markers.iter().filter(|marker| marker.node.severity & RPT_SEVERITY_ERROR != 0).find(|marker| Some(&marker.sheet) == current.as_ref()).map(|marker| marker.position).or_else(|| finished.markers.markers.iter().find(|marker| marker.node.severity & RPT_SEVERITY_ERROR != 0).map(|marker| marker.position));
+        if zoom_error {
+            errors().or_else(|| finished.markers.markers.first().map(|marker| marker.position))
+        } else {
+            finished.markers.markers.iter().find(|marker| Some(&marker.sheet) == current.as_ref()).map(|marker| marker.position)
+                .or_else(|| finished.markers.markers.first().map(|marker| marker.position))
+        }
+    });
+    if let Some(at) = at {
+        s.probe_to(V2::new(at.x - 60_000, at.y - 60_000), V2::new(at.x + 60_000, at.y + 60_000), false);
+    }
+    if close_panel {
+        s.run(super::super::keymap::Action::ToggleChecks);
     }
 }
 

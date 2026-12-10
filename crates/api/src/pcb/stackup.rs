@@ -93,7 +93,7 @@ fn layer_message(item: &StackupItem) -> BoardStackupLayer {
 impl PcbHandler {
     pub(super) fn handle_get_stackup(&self, engine: &Engine, request: &bc::GetBoardStackup) -> Result<bc::BoardStackupResponse, ApiResponseStatus> {
         validate_document(engine, request.board.as_ref())?;
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         let stackup = board_stackup(board);
         let connector = match stackup.edge_connector_constraints {
             1 => BoardEdgeConnectorType::BectPlain,

@@ -3,12 +3,15 @@ use std::path::Path;
 
 use kelvin_engine::geom::md5_hash::Md5Hash;
 
+mod env;
 mod run;
+mod seed_config;
+mod seed_git;
 
 pub use run::run;
 
-const DESIGNS: [&str; 5] = ["pic_programmer", "none", "blank", "cm5_minima", "longname"];
-const SEEDS: [&str; 4] = ["git", "autosave", "recents", "sim"];
+const DESIGNS: [&str; 6] = ["pic_programmer", "none", "blank", "cm5_minima", "longname", "sim-rc"];
+const SEEDS: [&str; 5] = ["git", "autosave", "recents", "templates", "output"];
 const EXTRAS: [&str; 4] = ["small", "wide", "dark", "x2"];
 const NEED_VALUES: [&str; 2] = ["ngspice", "models"];
 const FAIL_LINE: &str = "kelvin: scene set-up";
@@ -349,7 +352,7 @@ welcome\tgrade\tskip onboarding\t\n\
 sheet-a\tshows\tCommit\t\n\
 sheet-a\tabsent\t% s\t\n\
 sheet-a\tenv\tFOO=bar\t\n\
-sheet-a\tdesign\tpic_programmer+git+sim\t\n";
+sheet-a\tdesign\tpic_programmer+git+output\t\n";
         let rules = parse_contract(good).expect("the good lines parse");
         assert_eq!(rules["ds-line"].design(), "none");
         assert!(
@@ -371,7 +374,7 @@ sheet-a\tdesign\tpic_programmer+git+sim\t\n";
             rules["sheet-a"].envs,
             [("FOO".to_string(), "bar".to_string())]
         );
-        assert_eq!(rules["sheet-a"].seeds, ["git", "sim"]);
+        assert_eq!(rules["sheet-a"].seeds, ["git", "output"]);
         let rejected = [
             "a\talias\tb\t\n",
             "a\tbogus\tx\t\n",
