@@ -1599,10 +1599,10 @@ Produce PCB")),
         s.run(Action::View3d);
         s.run(Action::V3dShowLayersManager);
     }),
-    ("3d-grid", |s| turned_3d(s, &[Action::V3dGrid10mm])),
+    ("3d-grid", |s| turned_3d(s, &[Action::V3dClassicLook, Action::V3dGrid10mm])),
     ("3d-bboxes", |s| turned_3d(s, &[Action::V3dShowBboxes])),
     ("3d-cad", |s| turned_3d(s, &[Action::V3dMaterialCad])),
-    ("3d-diffuse", |s| turned_3d(s, &[Action::V3dMaterialDiffuse])),
+    ("3d-diffuse", |s| turned_3d(s, &[Action::V3dClassicLook, Action::V3dMaterialDiffuse])),
     ("3d-no-tht", |s| turned_3d(s, &[Action::V3dShowTht])),
     ("3d-no-navigator", |s| turned_3d(s, &[Action::V3dShowNavigator])),
     ("3d-menu", |s| {
