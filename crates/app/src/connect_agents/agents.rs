@@ -2,7 +2,6 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use kelvin_ax::ax::{Client, Link, Machine, Seen, connect, survey};
 
-use super::wizard;
 use crate::shell::State;
 use crate::shell::agentbar::{self, agents::Like};
 
@@ -123,9 +122,13 @@ fn run(machine: &Machine, client: Client, exe: &str, replace: bool) -> Result<()
     connect(machine, client, exe, &kelvin_ax::ax::shell::skill(), replace).map(|_| ()).map_err(|error| error.cause.to_string())
 }
 
+fn agents_of(s: &mut State) -> &mut Agents {
+    &mut s.connect_agents.as_mut().expect("connect agents is open").agents
+}
+
 impl State {
-    pub fn start_wizard_tick(&mut self, client: Client) {
-        let agents = &mut wizard(self).agents;
+    pub fn connect_agent_tick(&mut self, client: Client) {
+        let agents = agents_of(self);
         if agents.exe.is_some()
             && let Some(row) = agents.row(client)
             && matches!(row.progress, Progress::Waiting | Progress::Failed(_))
@@ -135,23 +138,23 @@ impl State {
         }
     }
 
-    pub fn start_wizard_show_files(&mut self) {
-        let agents = &mut wizard(self).agents;
+    pub fn connect_agent_show_files(&mut self) {
+        let agents = agents_of(self);
         agents.files = !agents.files;
     }
 
-    pub fn start_wizard_connect(&mut self) {
-        let clients: Vec<(Client, bool)> = wizard(self).agents.rows.iter().filter(|row| row.ticked && row.progress == Progress::Waiting).map(|row| (row.seen.client, false)).collect();
-        self.connect_agents(clients, true);
+    pub fn connect_agent_connect(&mut self) {
+        let clients: Vec<(Client, bool)> = agents_of(self).rows.iter().filter(|row| row.ticked && row.progress == Progress::Waiting).map(|row| (row.seen.client, false)).collect();
+        self.connect(clients, true);
     }
 
-    pub fn start_wizard_replace(&mut self, client: Client) {
-        self.connect_agents(vec![(client, true)], false);
+    pub fn connect_agent_replace(&mut self, client: Client) {
+        self.connect(vec![(client, true)], false);
     }
 
-    fn connect_agents(&mut self, clients: Vec<(Client, bool)>, then_go_on: bool) {
+    fn connect(&mut self, clients: Vec<(Client, bool)>, then_go_on: bool) {
         let waker = self.waker.clone();
-        let agents = &mut wizard(self).agents;
+        let agents = agents_of(self);
         let (Some(machine), Some(exe)) = (agents.machine.clone(), agents.exe.clone()) else { return };
         if clients.is_empty() || agents.busy() {
             return;
@@ -188,28 +191,38 @@ impl State {
                     let _ = send.send((client, run(&machine, client, &exe, replace)));
                 }
                 drop(send);
-                take_connections(self);
+                poll(self);
             }
         }
     }
 }
 
-pub fn take_connections(s: &mut State) -> bool {
-    let Some(open) = s.start_wizard.as_mut() else { return false };
+pub fn poll(s: &mut State) -> bool {
+    let Some(open) = s.connect_agents.as_mut() else { return false };
     let agents = &mut open.agents;
     let mut changed = false;
+    let mut close = false;
     loop {
-        let Some(running) = agents.running.as_ref() else { return changed };
+        let Some(running) = agents.running.as_ref() else { break };
         match running.try_recv() {
-            Ok((client, result)) => agents.settle(client, result),
-            Err(TryRecvError::Empty) => return changed,
+            Ok((client, result)) => {
+                agents.settle(client, result);
+                changed = true;
+            }
+            Err(TryRecvError::Empty) => break,
             Err(TryRecvError::Disconnected) => {
                 agents.running = None;
-                if std::mem::take(&mut agents.advance) && !agents.failed() && open.at + 1 < open.pages.len() {
-                    open.at += 1;
+                changed = true;
+                if std::mem::take(&mut agents.advance) && !agents.failed() {
+                    close = true;
                 }
+                break;
             }
         }
-        changed = true;
     }
+    drop(agents);
+    if close {
+        s.connect_agents = None;
+    }
+    changed
 }

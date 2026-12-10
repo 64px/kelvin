@@ -1,10 +1,11 @@
 use kelvin_app::canvas;
 use kelvin_ax::ax::Link;
+use kelvin_engine::project::carry_over::Problem;
 use rune::{Cursor, Drag, El, ScrollSpec, Tx, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
 use super::boards::{self, Board, Plate};
-use super::{FirstRun, Step, rows};
+use super::{Blocked, FirstRun, Step, rows};
 use crate::project_manager::wordmark::wordmark;
 use crate::shell::{BOARD, State, agentbar, canvases};
 use crate::theme::{Colors, motion, radius, space, step, stroke, text as ty};
@@ -137,7 +138,7 @@ fn facts(board: &Board) -> String {
     format!("{footprints} footprint{plural}, {layers} copper layers{edited}")
 }
 
-fn board_row(c: &Colors, at: usize, board: &Board, on: bool) -> El {
+fn board_row(c: &Colors, at: usize, board: &Board, on: bool, demo: bool) -> El {
     let face = row().key(format!("first-run-board-{at}"))
         .padding(step::S2)
         .gap(step::S3)
@@ -150,9 +151,9 @@ fn board_row(c: &Colors, at: usize, board: &Board, on: bool) -> El {
         .press_scale(motion::CARD_PRESS_SCALE)
         .motion(motion::FAST)
         .focus_ring(2.0, 2.0, c.accent)
-        .on_press(move |s: &mut State| s.first_run_pick_board(at))
         .child(tray(c, board))
         .child(col().grow(1.0).min_w(0.0).child(text(board.name.clone()).font(ty::BODY_MEDIUM).color(c.ink).truncate_middle()).child(text(facts(board)).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3)));
+    let face = if demo { face.on_press(move |s: &mut State| s.first_run_open_demo(at)) } else { face.on_press(move |s: &mut State| s.first_run_pick_board(at)) };
     if on { face.border(stroke::RING, c.ink) } else { face.border(stroke::RING, rune::Color::TRANSPARENT).hover(c.hover) }
 }
 
@@ -160,7 +161,7 @@ fn boards_step(open: &FirstRun, c: &Colors) -> El {
     col().gap(ROW_GAP)
         .role("radiogroup")
         .label("Open a board")
-        .children(open.boards.iter().enumerate().map(|(at, board)| board_row(c, at, board, at == open.chosen)))
+        .children(open.boards.iter().enumerate().map(|(at, board)| board_row(c, at, board, at == open.chosen, false)))
 }
 
 fn failed_step(open: &FirstRun, c: &Colors) -> El {
@@ -181,9 +182,77 @@ fn failed_step(open: &FirstRun, c: &Colors) -> El {
     }))
 }
 
+fn demos(open: &FirstRun, c: &Colors) -> El {
+    if open.boards.is_empty() {
+        return col();
+    }
+    col().gap(ROW_GAP)
+        .child(text("Or look at a demo").font(ty::LABEL_STRONG).color(c.ink_muted))
+        .children(open.boards.iter().enumerate().map(|(at, board)| board_row(c, at, board, false, true)))
+}
+
+fn gate_column(s: &State, open: &FirstRun, blocked: &Blocked) -> El {
+    let c = &s.theme.c;
+    let (title, lead, body): (String, String, El) = match blocked {
+        Blocked::NoKicad => {
+            let lead = match &open.installed {
+                Some(path) => format!("KiCad is installed at {} but has not been run yet, so there are no settings to bring over.", path.display()),
+                None => "Kelvin opens KiCad projects as they are. No KiCad settings were found on this computer, so it starts with its own.".to_owned(),
+            };
+            ("Open a board to begin.".to_owned(), lead, demos(open, c))
+        }
+        Blocked::TooNew => {
+            let name = open.too_new.first().map_or("KiCad 11.0", |name| name.as_str());
+            (format!("{name} was found."), "Kelvin reads settings up to KiCad 10.0. It starts with its own.".to_owned(), demos(open, c))
+        }
+        Blocked::Unreadable => {
+            let (path, cause) = match open.unreadable.first() {
+                Some(Problem::Unreadable { path, error }) => (path.display().to_string(), error.clone()),
+                _ => (String::new(), String::new()),
+            };
+            ("We found your KiCad, but cannot read it.".to_owned(), cause, col().child(text(path).font(ty::MONO).color(c.ink_muted).wrap()))
+        }
+    };
+    let error = open.folder_error.then(|| text("That folder holds no KiCad settings.").font(ty::LABEL).color(c.error).mt(step::S3));
+    col().key("first-run-gate")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .scroll(ScrollSpec { stick_bottom: false })
+        .scroll_edge_fade(2.0 * space::ROW_PAD)
+        .child(heading(c, &title, &lead))
+        .child(body.mt(LEAD_GAP))
+        .children(error)
+}
+
+fn gate_footer(s: &State, open: &FirstRun, blocked: &Blocked) -> El {
+    let c = &s.theme.c;
+    let (label, left, right): (String, Option<El>, Option<El>) = match blocked {
+        Blocked::Unreadable => (
+            "Choose the folder yourself\u{2026}".to_owned(),
+            None,
+            Some(if open.again { link(c, "first-run-cancel", "Cancel").on_press(|s: &mut State| s.first_run_cancel()) } else { link(c, "first-run-fresh", "Start fresh").on_press(|s: &mut State| s.first_run_start_fresh()) }),
+        ),
+        _ => (
+            "Open a project\u{2026}".to_owned(),
+            Some(link(c, "first-run-new", "New project").on_press(|s: &mut State| s.first_run_gate_new_project())),
+            Some(link(c, "first-run-folder", "Look for KiCad in another folder\u{2026}").on_press_tx(|s: &mut State, tx| s.first_run_browse_folder(tx))),
+        ),
+    };
+    let face = primary(c, label, !open.busy());
+    let face = match blocked {
+        Blocked::Unreadable => face.on_press_tx(|s: &mut State, tx| s.first_run_browse_folder(tx)),
+        _ => face.on_press(|s: &mut State| s.first_run_gate_open_project()),
+    };
+    col().key("first-run-footer")
+        .pt(step::S3)
+        .gap(step::S2)
+        .child(face)
+        .child(row().h(space::BUTTON_H).mx(ALT_BLEED).items_center().children(left).child(spacer()).children(right))
+}
+
 fn step_column(s: &State, open: &FirstRun, shown: Step, which: Step) -> El {
     let c = &s.theme.c;
     let (title, lead, body) = match which {
+        Step::Kicad if open.again => ("Bring in your KiCad settings again.", "Kelvin keeps a copy of what it replaces, so you can undo this.".to_owned(), rows::view(s, open)),
         Step::Kicad => ("We found your KiCad.", "All of this comes with you. Kelvin only reads your KiCad folder and never changes it.".to_owned(), rows::view(s, open)),
         Step::Ai => ("Use AI in Kelvin?", "Agents can read your design, run the checks and propose edits. Kelvin works the same without them.".to_owned(), ai_step(open, c)),
         Step::Boards => {
@@ -226,23 +295,30 @@ fn primary(c: &Colors, label: String, enabled: bool) -> El {
 }
 
 fn footer(s: &State, open: &FirstRun) -> El {
+    if let Some(blocked) = &open.blocked {
+        return gate_footer(s, open, blocked);
+    }
     let c = &s.theme.c;
     let board = open.board().map(|board| middle(&board.name));
     let slow = open.bringing_slowly(s.ui.now);
     let label = match open.step {
         Step::Kicad | Step::Ai => "Continue".to_owned(),
         Step::Boards | Step::Failed if slow => "Bringing it over\u{2026}".to_owned(),
+        Step::Boards if open.again => "Bring it over".to_owned(),
         Step::Boards => board.map_or_else(|| "Bring it over".to_owned(), |name| format!("Open {name}")),
         Step::Failed if open.everything_failed => "Try again".to_owned(),
+        Step::Failed if open.again => "Continue".to_owned(),
         Step::Failed => board.map_or_else(|| "Continue".to_owned(), |name| format!("Open {name}")),
     };
     let back = || Some(link(c, "first-run-back", "Back").on_press(|s: &mut State| s.first_run_back()));
     let fresh = || Some(link(c, "first-run-fresh", "Start fresh").on_press(|s: &mut State| s.first_run_start_fresh()));
+    let cancel = || Some(link(c, "first-run-cancel", "Cancel").on_press(|s: &mut State| s.first_run_cancel()));
+    let fresh_or_cancel = || if open.again { cancel() } else { fresh() };
     let (left, right): (Option<El>, Option<El>) = match open.step {
-        Step::Kicad => (None, fresh()),
+        Step::Kicad => (None, fresh_or_cancel()),
         Step::Ai => ((open.first_step() < Step::Ai).then(back).flatten(), None),
         Step::Boards => (back(), Some(link(c, "first-run-other", "Open another project").on_press_tx(|s: &mut State, tx| s.first_run_browse_project(tx)))),
-        Step::Failed => ((!open.everything_failed).then(|| link(c, "first-run-retry", "Try again").on_press(|s: &mut State| s.first_run_retry(true))), fresh()),
+        Step::Failed => ((!open.everything_failed).then(|| link(c, "first-run-retry", "Try again").on_press(|s: &mut State| s.first_run_retry(true))), fresh_or_cancel()),
     };
     col().key("first-run-footer")
         .pt(step::S3)
@@ -281,7 +357,8 @@ fn panel(s: &State, open: &FirstRun) -> El {
         .label("Set up Kelvin")
         .child(el().pin(Some(0.0), Some(0.0), Some(0.0), None).h(PAD_TOP).window_drag())
         .child(masthead(c, open.step))
-        .child(el().grow(1.0).min_h(0.0).mt(CONTENT_TOP).children(steps.map(|which| step_column(s, open, open.step, which))))
+        .children(open.blocked.as_ref().map(|blocked| el().key("first-run-gate-area").grow(1.0).min_h(0.0).mt(CONTENT_TOP).child(gate_column(s, open, blocked))))
+        .children(open.blocked.is_none().then(move || el().grow(1.0).min_h(0.0).mt(CONTENT_TOP).children(steps.map(|which| step_column(s, open, open.step, which)))))
         .child(footer(s, open))
 }
 

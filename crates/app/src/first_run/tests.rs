@@ -1,13 +1,13 @@
 use std::path::{Path, PathBuf};
 
-use kelvin_engine::project::carry_over;
+use kelvin_engine::project::carry_over::{self, Problem, Scan};
 use kelvin_engine::project::env_vars::{Environment, versioned_env_var_name};
 use kelvin_engine::project::library_table::LibraryTableType;
 use kelvin_engine::project::start_wizard::invalid_global_tables;
 
-use super::{FirstRun, Step};
+use super::{Blocked, FirstRun, Step};
+use crate::connect_agents::Agents;
 use crate::shell::State;
-use crate::start_wizard::Agents;
 
 fn environment(base: &Path) -> Environment {
     let templates = base.join("templates");
@@ -55,6 +55,30 @@ fn a_failed_part_keeps_the_screen_and_names_the_file() {
     let first_run = s.first_run.as_ref().expect("a failed copy keeps the screen");
     assert_eq!(first_run.step, Step::Failed);
     assert!(first_run.failures.iter().any(|failure| failure.file.ends_with("pcbnew.json")), "the file is named: {:?}", first_run.failures);
+}
+
+#[test]
+fn a_scan_with_no_kicad_an_unreadable_folder_or_only_a_newer_one_picks_its_state() {
+    let (mut s, _, _) = open("gate-states");
+    let first_run = s.first_run.as_mut().unwrap();
+    first_run.take_scan(Scan::default(), None);
+    assert_eq!(first_run.blocked, Some(Blocked::NoKicad));
+    first_run.take_scan(Scan { unreadable: vec![Problem::Unreadable { path: PathBuf::from("/x/kicad/10.0"), error: "Permission denied".to_owned() }], too_new: vec!["KiCad 11.0".to_owned()], ..Scan::default() }, None);
+    assert_eq!(first_run.blocked, Some(Blocked::Unreadable), "an unreadable folder is reported before a newer KiCad");
+    first_run.take_scan(Scan { too_new: vec!["KiCad 11.0".to_owned()], ..Scan::default() }, None);
+    assert_eq!(first_run.blocked, Some(Blocked::TooNew));
+}
+
+#[test]
+fn cancelling_bring_it_again_leaves_the_settings_folder_unchanged() {
+    let (mut s, dir, environment) = open("again-cancel");
+    s.first_run_start_fresh();
+    std::fs::remove_file(dir.join("kicad_common.json")).unwrap();
+    let again = FirstRun::new_forced(dir.clone(), environment, Agents::default(), true);
+    s.open_first_run(again);
+    s.first_run_cancel();
+    assert!(s.first_run.is_none(), "Cancel closes the screen");
+    assert!(!dir.join("kicad_common.json").exists(), "Cancel writes no settings");
 }
 
 #[test]

@@ -89,7 +89,6 @@ impl State {
         let kit = crate::theme::kit(&self.theme.c);
         let open = [
             self.preferences.as_mut().map(|open| &mut open.kit),
-            self.start_wizard.as_mut().map(|open| &mut open.kit),
             self.setup.as_mut().map(|open| &mut open.kit),
             self.rule_editor.as_mut().map(|open| &mut open.kit),
             self.fields_table.as_mut().map(|open| &mut open.kit),

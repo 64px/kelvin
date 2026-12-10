@@ -35,14 +35,14 @@ impl State {
         if self.support.helper_launch {
             return;
         }
-        if self.start_wizard.is_none() {
+        if self.first_run.is_none() {
             crate::update_notice::start(&mut self.updates, waker);
         }
         self.count_start_for_support();
     }
 
     fn count_start_for_support(&mut self) {
-        if crate::dialogs::session_only() || self.start_wizard.is_some() {
+        if crate::dialogs::session_only() || self.first_run.is_some() {
             return;
         }
         if let Some(dir) = kelvin_engine::project::user_settings_dir() {

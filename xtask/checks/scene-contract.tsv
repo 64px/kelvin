@@ -47,7 +47,6 @@ project-long-name	design	longname
 welcome	design	none+recents	
 welcome-dark	design	none	
 welcome-first-run	design	none	
-intro	design	none	
 first-run-1	design	none	
 first-run-1-choose-parts	design	none	
 first-run-1-two-versions	design	none	
@@ -57,14 +56,6 @@ first-run-2-no-ai	design	none
 first-run-3	design	none	
 first-run-3-second-board	design	none	
 first-run-failed-part	design	none	
-start-wizard	design	none	
-start-wizard-agents	design	none	
-start-wizard-agents-connected	design	none	
-start-wizard-agents-files	design	none	
-start-wizard-cancel	design	none	
-start-wizard-kicad	design	none	
-start-wizard-kicad-none	design	none	
-start-wizard-start	design	none	
 plugin-form	extra	x2	
 point-editor-arc-keep-radius	extra	x2	
 produce-pcb	extra	x2	
@@ -89,8 +80,6 @@ pcm	extra	small
 preferences	extra	small	
 first-run-1	extra	small	
 first-run-1	extra	dark	
-start-wizard	extra	small	
-start-wizard	extra	wide	
 symbol-libraries	extra	small	
 symbol-libraries	extra	wide	
 sim-model-editor	needs	ngspice	
@@ -253,7 +242,6 @@ workspace-split-model-selected	needs	models
 welcome	grade	skip onboarding	
 welcome-dark	grade	skip onboarding	
 welcome-first-run	grade	skip onboarding	
-intro	grade	skip onboarding	
 first-run-1	grade	skip onboarding	
 first-run-1-choose-parts	grade	skip onboarding	
 first-run-1-two-versions	grade	skip onboarding	
@@ -263,14 +251,6 @@ first-run-2-no-ai	grade	skip onboarding
 first-run-3	grade	skip onboarding	
 first-run-3-second-board	grade	skip onboarding	
 first-run-failed-part	grade	skip onboarding	
-start-wizard	grade	skip onboarding	
-start-wizard-agents	grade	skip onboarding	
-start-wizard-agents-connected	grade	skip onboarding	
-start-wizard-agents-files	grade	skip onboarding	
-start-wizard-cancel	grade	skip onboarding	
-start-wizard-kicad	grade	skip onboarding	
-start-wizard-kicad-none	grade	skip onboarding	
-start-wizard-start	grade	skip onboarding	
 board-new	grade	skip onboarding	
 sheet-new	grade	skip onboarding	
 symbol-new	grade	skip onboarding	
@@ -637,3 +617,23 @@ plot-board-drc	extra	small
 confirm-unsaved	extra	small	
 hotkeys	extra	small	
 board-footprint-properties	extra	dark	
+first-run-2-no-agent-found	design	none	
+first-run-2-no-agent-found	grade	skip onboarding	
+first-run-2-replaces-entry	design	none	
+first-run-2-replaces-entry	grade	skip onboarding	
+first-run-3-no-board	design	none	
+first-run-3-no-board	grade	skip onboarding	
+first-run-opened	design	none	
+first-run-opened	grade	skip onboarding	
+first-run-opened-no-ai	design	none	
+first-run-opened-no-ai	grade	skip onboarding	
+first-run-none	design	none	
+first-run-none	grade	skip onboarding	
+first-run-none-installed	design	none	
+first-run-none-installed	grade	skip onboarding	
+first-run-unreadable	design	none	
+first-run-unreadable	grade	skip onboarding	
+first-run-too-new	design	none	
+first-run-too-new	grade	skip onboarding	
+first-run-again	design	none	
+first-run-again	grade	skip onboarding	

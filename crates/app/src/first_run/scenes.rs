@@ -1,14 +1,14 @@
 use std::path::{Path, PathBuf};
 
 use kelvin_ax::ax::{Client, Machine, Os};
-use kelvin_engine::project::carry_over;
+use kelvin_engine::project::carry_over::{self, Problem, Scan};
 use kelvin_engine::project::env_vars::Environment;
 use kelvin_engine::settings::settings_manager::Platform;
 
 use super::boards::{self, Thumbs};
 use super::{Failure, FirstRun, Step, sample_agents};
-use crate::shell::State;
-use crate::start_wizard::Agents;
+use crate::connect_agents::Agents;
+use crate::shell::{State, View};
 
 const KELVIN: &str = "/Applications/Kelvin.app/Contents/MacOS/kelvin";
 const BOARDS: [(&str, &str); 3] = [("pic_programmer", "pic_programmer"), ("stickhub", "StickHub"), ("ecc83", "ecc83-pp")];
@@ -40,12 +40,19 @@ fn kicad_folder(home: &Path, version: &str, history: &str) {
     put(&folder.join("fp-lib-table"), &table("fp", &["Sensors", "Mechanical"]));
 }
 
+fn projects_history() -> String {
+    projects().iter().map(|file| format!("\"{}\"", file.to_string_lossy().replace('\\', "/"))).collect::<Vec<_>>().join(",")
+}
+
 fn fixtures(name: &str, versions: &[&str]) -> (Machine, PathBuf, PathBuf) {
+    fixtures_with(name, versions, &projects_history())
+}
+
+fn fixtures_with(name: &str, versions: &[&str], history: &str) -> (Machine, PathBuf, PathBuf) {
     let home = std::env::temp_dir().join("kelvin-first-run-scene").join(name);
     let _ = std::fs::remove_dir_all(&home);
-    let history = projects().iter().map(|file| format!("\"{}\"", file.to_string_lossy().replace('\\', "/"))).collect::<Vec<_>>().join(",");
     for version in versions {
-        kicad_folder(&home, version, &history);
+        kicad_folder(&home, version, history);
     }
     let mut machine = Machine::at(&home);
     machine.os = Os::Mac;
@@ -122,4 +129,109 @@ pub fn failed_part(s: &mut State) {
         open.failures = vec![Failure { what: "Settings".to_owned(), file: "/Users/you/Library/Preferences/kicad/10.0/pcbnew.json".to_owned(), cause: "Permission denied".to_owned(), part: None, agent: None }];
         open.step = Step::Failed;
     }
+}
+
+fn open_scan(s: &mut State, name: &str, scan: Scan, installed: Option<PathBuf>) {
+    let (machine, _home, dir) = fixtures(name, &[]);
+    let mut open = FirstRun::new(dir, Environment::new(), Agents::of(machine, Some(KELVIN.to_owned()))).expect("an empty settings folder needs the first run");
+    open.take_scan(scan, installed);
+    Thumbs::draw_now(&mut open.boards);
+    s.open_first_run(open);
+    boards::show_now(s);
+}
+
+fn empty_machine(name: &str) -> Machine {
+    let home = std::env::temp_dir().join("kelvin-first-run-scene").join(name);
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).expect("scene first_run home: create fixture directory");
+    let mut machine = Machine::at(&home);
+    machine.os = Os::Mac;
+    machine.app_data = home.join("Library/Application Support");
+    machine
+}
+
+pub fn no_agent_found(s: &mut State) {
+    kicad(s);
+    if let Some(open) = s.first_run.as_mut() {
+        open.agents = Agents::of(empty_machine("no-agents-home"), Some(KELVIN.to_owned()));
+    }
+    at(s, Step::Ai);
+}
+
+pub fn replaces_entry(s: &mut State) {
+    kicad(s);
+    let machine = empty_machine("replaces-home");
+    put(&Client::ClaudeCode.config(&machine), "{}");
+    put(&machine.home.join(".claude/settings.json"), "{}");
+    put(&Client::Cursor.config(&machine), "{\"mcpServers\":{\"kelvin\":{\"command\":\"/theirs/kelvin\",\"args\":[\"mcp\"]}}}");
+    if let Some(open) = s.first_run.as_mut() {
+        open.agents = Agents::of(machine, Some(KELVIN.to_owned()));
+    }
+    at(s, Step::Ai);
+}
+
+pub fn no_board(s: &mut State) {
+    let (machine, home, dir) = fixtures_with("no-board", &["10.0"], "");
+    let home_text = home.to_string_lossy().into_owned();
+    let found = carry_over::scan(Platform::Mac, &|key| (key == "HOME").then(|| home_text.clone())).found;
+    let mut open = FirstRun::new(dir, Environment::new(), Agents::of(machine, Some(KELVIN.to_owned()))).expect("an empty settings folder needs the first run");
+    open.take_found(found);
+    Thumbs::draw_now(&mut open.boards);
+    s.open_first_run(open);
+    boards::show_now(s);
+    at(s, Step::Boards);
+}
+
+fn after_open(s: &mut State, ai: bool) {
+    kicad(s);
+    let (name, detail) = {
+        let open = s.first_run.as_mut().expect("open");
+        open.step = Step::Boards;
+        if ai {
+            open.added = 3;
+        } else {
+            open.ai = false;
+        }
+        (open.board().expect("a board").name.clone(), if ai { "Kelvin added to 3 agents".to_owned() } else { "AI is off".to_owned() })
+    };
+    let _open = s.first_run.take().expect("open");
+    let [_, _, width, height] = crate::shell::frame::Frame::of(s, s.ui.window_size).free();
+    s.canvases[crate::shell::BOARD].set_viewport([f64::from(width), f64::from(height)]);
+    s.fit(View::Board, false);
+    s.toast(format!("{name} opened"), detail, false);
+}
+
+pub fn opened(s: &mut State) {
+    after_open(s, true);
+}
+
+pub fn opened_no_ai(s: &mut State) {
+    after_open(s, false);
+}
+
+pub fn none(s: &mut State) {
+    open_scan(s, "none", Scan::default(), None);
+}
+
+pub fn none_installed(s: &mut State) {
+    open_scan(s, "none-installed", Scan::default(), Some(PathBuf::from("/Applications/KiCad/KiCad.app")));
+}
+
+pub fn unreadable(s: &mut State) {
+    open_scan(s, "unreadable", Scan { unreadable: vec![Problem::Unreadable { path: PathBuf::from("/Users/you/Library/Preferences/kicad/10.0"), error: "Permission denied".to_owned() }], ..Scan::default() }, None);
+}
+
+pub fn too_new(s: &mut State) {
+    open_scan(s, "too-new", Scan { too_new: vec!["KiCad 11.0".to_owned()], ..Scan::default() }, None);
+}
+
+pub fn again(s: &mut State) {
+    let (machine, home, dir) = fixtures("again", &["10.0"]);
+    let home_text = home.to_string_lossy().into_owned();
+    let found = carry_over::scan(Platform::Mac, &|key| (key == "HOME").then(|| home_text.clone())).found;
+    let mut open = FirstRun::new_forced(dir, Environment::new(), Agents::of(machine, Some(KELVIN.to_owned())), true);
+    open.take_found(found);
+    Thumbs::draw_now(&mut open.boards);
+    s.open_first_run(open);
+    boards::show_now(s);
 }
