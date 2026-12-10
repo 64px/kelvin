@@ -343,7 +343,7 @@ fn resolve_document_arg(design: &Design, args: &Args, schematic: bool) -> Result
         [doc] => Ok((*doc, Some(design.name(*doc)))),
         found => {
             let names: Vec<String> = found.iter().map(|&doc| design.name(doc)).collect();
-            Err(super::args::missing_document(&names, if schematic { "schematic document" } else { "document" }))
+            Err(missing_document(&names, if schematic { "schematic document" } else { "document" }))
         }
     }
 }

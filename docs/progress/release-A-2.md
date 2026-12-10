@@ -17,7 +17,7 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | A8a | Ember | 3 | A2a | merged into v02 (batch 4) | `t3/a8a`, thread `thread:delegated-task:command%3Amcp%3Accc5b0bc-6bfe-43eb-a92a-2abe63184065%3Adelegate-task%3Aa2-lane-a8a-1` |
 | A3c | Ember | 4 | A2b, A3a | lane running | `t3/a3c`, thread `…command%3Amcp%3Aaa8bfda1-…%3Aa2-lane-a3c-1` (step 6 ruled out: unmeasured, does not fit the ceiling) |
 | A8b | Ember | 4 | A2a, A8a | lane running; step 3 dropped (orchestrator ruling) | `t3/a8b`, thread `…%3Aa2-lane-a8b-1`; merge v02 into the lane before its batch (A7b, A6a also edit do_tool.rs) |
-| A8d | Ember | 4 | A8a (shares a lane with A6f of A-3 only if convenient) | lane running | `t3/a8d`, thread `…command%3Amcp%3Aaa8bfda1-…%3Aa2-lane-a8d-1` |
+| A8d | Ember | 4 | A8a (shares a lane with A6f of A-3 only if convenient) | accepted, in int/A-2 for batch 5 | `t3/a8d`, thread `…command%3Amcp%3Aaa8bfda1-…%3Aa2-lane-a8d-1` |
 | A3b | Ember | 5 | A3a, A3c, A2a | todo | |
 | A4a | Ember | 6 | R0b, S3f, S2b | todo | |
 | A4b | lead | 7 | A4a, R0b, S3f, A2a, S1b (load `architect` first) | todo | |

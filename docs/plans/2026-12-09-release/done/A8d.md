@@ -29,4 +29,4 @@ Deviations from the package:
 - circuit.paste is implemented through the same wrapper but is not in the loop test (its fixture needs a circuit.copy source and a board update); every other counted apply command is in a test
 - Resolvers live in args.rs, not sch_create.rs (file-size listed size above); the refusal helper is there too, as the package owns it
 Unsure about: clipboard.paste inference by board table-cell ids (Board outcome) has no test; an open library footprint counts in `documents()`, so a mixed command on a schematic+footprint design refuses instead of inferring the schematic (conservative, possibly surprising); queries gained a `document` key only when inferred, so reply shapes differ between given and inferred calls by design
-Lead's verdict:
+Lead's verdict: accepted into int/A-2. Read the whole diff: every optional `document` has a reader that infers or refuses (the remaining `text("document")` readers are footprint commands and `compare`, which still require it). One self-path tidied in args.rs. The batch build runs the tests again after the merge.
