@@ -14,6 +14,7 @@ struct DesignSources {
     cm5_minima: PathBuf,
     blank: PathBuf,
     longname: PathBuf,
+    sim_rc: PathBuf,
 }
 
 fn project_file(dir: &Path) -> Option<PathBuf> {
@@ -37,27 +38,8 @@ fn make_project(dir: &Path, stem: &str) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
-fn which(program: &str) -> bool {
-    std::env::var_os("PATH").is_some_and(|paths| {
-        std::env::split_paths(&paths)
-            .any(|dir| dir.join(program).is_file() || dir.join(format!("{program}.exe")).is_file())
-    })
-}
-
 fn needs_met(need: &str) -> bool {
-    match need {
-        "ngspice" => {
-            std::env::var_os("KELVIN_NGSPICE").is_some_and(|path| Path::new(&path).is_file())
-                || Path::new("D:/KiCad/bin/ngspice.dll").is_file()
-                || which("ngspice")
-        }
-        "models" => {
-            Path::new("D:/KiCad/share/kicad/3dmodels").is_dir()
-                || std::env::var_os("KICAD3DMOD").is_some_and(|path| Path::new(&path).is_dir())
-                || std::env::var_os("KISYS3DMOD").is_some_and(|path| Path::new(&path).is_dir())
-        }
-        _ => false,
-    }
+    super::env::needs_met(need)
 }
 
 fn machine_name() -> String {
@@ -115,6 +97,7 @@ fn render_one(
                 "cm5_minima" => &designs.cm5_minima,
                 "blank" => &designs.blank,
                 "longname" => &designs.longname,
+                "sim-rc" => &designs.sim_rc,
                 _ => &designs.pic_programmer,
             };
             let copy = scratch.join("design");
@@ -127,6 +110,12 @@ fn render_one(
             }
         }
     };
+    for seed in &rule.seeds {
+        let copy = scratch.join("design");
+        if let Err(error) = super::env::apply_seed(&copy, seed) {
+            return fail(error);
+        }
+    }
     let config = scratch.join("config");
     if let Err(error) = std::fs::create_dir_all(&config) {
         return fail(format!("cannot make the settings folder: {error}"));
@@ -306,6 +295,7 @@ impl AliasSets {
 }
 
 pub fn run(args: &[&str]) -> ExitCode {
+    super::env::apply_machine_env();
     let started = Instant::now();
     let mut only: Option<String> = None;
     let mut jobs: usize = 2;
@@ -416,6 +406,10 @@ pub fn run(args: &[&str]) -> ExitCode {
     let designs = DesignSources {
         pic_programmer: demos.join("pic_programmer"),
         cm5_minima: demos.join("cm5_minima"),
+        sim_rc: checks
+            .parent()
+            .map(|xtask| xtask.join("fixtures").join("sim-rc"))
+            .unwrap_or_default(),
         blank: work.join("blank"),
         longname: work
             .join("longname")

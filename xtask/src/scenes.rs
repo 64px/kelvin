@@ -3,11 +3,12 @@ use std::path::Path;
 
 use kelvin_engine::geom::md5_hash::Md5Hash;
 
+mod env;
 mod run;
 
 pub use run::run;
 
-const DESIGNS: [&str; 5] = ["pic_programmer", "none", "blank", "cm5_minima", "longname"];
+const DESIGNS: [&str; 6] = ["pic_programmer", "none", "blank", "cm5_minima", "longname", "sim-rc"];
 const SEEDS: [&str; 4] = ["git", "autosave", "recents", "sim"];
 const EXTRAS: [&str; 4] = ["small", "wide", "dark", "x2"];
 const NEED_VALUES: [&str; 2] = ["ngspice", "models"];
