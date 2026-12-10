@@ -2,10 +2,8 @@
 edit-grids	alias	preferences-pcb-grids	the Edit Grids page is the preferences page
 board-setup	alias	board-setup-layers	the first page of board setup is Layers
 appearance-dark	alias	board-dark	the dark appearance of the board
-autosave-recovery-none	alias	default	no autosave file, so nothing beyond the board to show
 default	alias	board	the base board
 default	alias	board-sketch-none	the base board with sketch off
-vcs-none	alias	default	no repository, the plain board; the one VCS scene right without a seed
 ds-all	design	none	
 ds-all	arg	--new-drawing-sheet	opens the drawing sheet editor, which the scene needs
 ds-append	design	none	
