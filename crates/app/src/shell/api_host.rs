@@ -341,24 +341,11 @@ mod tests {
         use kelvin_api::kiapi::common::ApiStatusCode;
         use kelvin_api::kiapi::common::commands as cmd;
         use kelvin_api::kiapi::common::types as ct;
-        use kelvin_api::nng::RequestClient;
         use kelvin_api::server::{request_bytes, response_status_code};
         let (directory, mut s) = board_copy("api-staged-move");
-        s.waker = Some(std::sync::Arc::new(|| {}));
-        s.ui.common.api_enable_server = true;
-        s.sync_api_server();
-        let socket = s.api_socket().expect("the API server of the app starts");
-        let token = s.api_token().expect("the session has a token");
-        let path = std::path::PathBuf::from(socket.strip_prefix("ipc://").expect("an ipc url"));
-        let ask = |s: &mut crate::shell::State, bytes: Vec<u8>| {
-            let path = path.clone();
-            let client = std::thread::spawn(move || RequestClient::dial(&path).expect("the client connects").request(&bytes).expect("the server answers"));
-            while !client.is_finished() {
-                s.take_api();
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
-            client.join().expect("the client ends")
-        };
+        let (token, path) = started_api(&mut s);
+        let client = persistent_client(&path);
+        let ask = |s: &mut crate::shell::State, bytes: Vec<u8>| client.request(s, bytes);
         let board = ct::DocumentSpecifier { r#type: ct::DocumentType::DoctypePcb as i32, project: None, identifier: Some(ct::document_specifier::Identifier::BoardFilename("pic_programmer.kicad_pcb".to_owned())) };
         let header = || Some(ct::ItemHeader { document: Some(board.clone()), container: None, field_mask: None });
         let footprint = s.engine.as_ref().unwrap().design().board.as_ref().unwrap().1.footprints[0].uuid;
@@ -459,6 +446,7 @@ mod tests {
         let reply = client.request(&mut s, request_bytes(&token, "test", &cmd::Ping {}));
         assert_eq!(response_status_code(&reply), Some(ApiStatusCode::AsOk as i32), "the first request binds the session");
         let (other_directory, mut other) = board_copy("api-session-front-b");
+        super::super::workspace::park_and_add(&mut s);
         s.engine = other.engine.take();
         let start = s.engine.as_ref().unwrap().design().board.as_ref().unwrap().1.footprints[0].pos;
         let board = ct::DocumentSpecifier {
