@@ -7,7 +7,7 @@ use std::time::Duration;
 use kelvin_engine::core::Engine;
 use kelvin_engine::geom::V2;
 use kelvin_plugins::preview::{Preview, Severity, Shape as Drawn, Tone};
-use kelvin_plugins::{Failure, Plugin, Progress, Runner};
+use kelvin_plugins::{Failure, Plugin, Progress, Runner, Scope};
 use rune::{Color, Cursor, El, LineCap, Shape, canvas, col, el, row, text};
 use serde_json::{Map, Value};
 
@@ -102,7 +102,11 @@ impl State {
 
     fn preview_inputs(&self) -> Option<Inputs> {
         let panel = self.native.panel.as_ref()?;
-        self.native.plugin(&panel.id)?.preview.as_ref()?;
+        let plugin = self.native.plugin(&panel.id)?;
+        plugin.preview.as_ref()?;
+        if plugin.scope == Scope::Project && !panel.started {
+            return None;
+        }
         let revision = self.engine.as_ref()?.revision();
         let selection = self.selected.iter().fold(self.selected.len() as u64, |all, id| all.wrapping_add(BuildHasherDefault::<DefaultHasher>::default().hash_one(id)));
         Some(Inputs { project: self.engine_nonce, revision, fields: panel.fingerprint(), selection })

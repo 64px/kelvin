@@ -8,7 +8,7 @@ use kelvin_engine::libeval::units::EdaUnits;
 use rune::TextEdit;
 use serde_json::{Value, json};
 
-use super::{Body, Kind, Page, buses, constraints, layout, pin_map};
+use super::{Body, Kind, Page, buses, constraints, layout, pin_map, sizes};
 fn project(name: &str) -> PathBuf {
     PathBuf::from(crate::test_ref::demo(&format!("{name}/{name}.kicad_pro")))
 }
@@ -197,5 +197,49 @@ fn disabling_a_layer_that_holds_items_lists_them_in_a_warning_and_ok_deletes_the
     assert_eq!(items_on(&s, layer), 0, "OK deletes the items of the removed layer");
     assert!(!s.engine.as_ref().unwrap().design().pcb().enabled_layers.contains(layer));
     let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_constraint_length_that_is_not_a_length_is_an_error_not_zero() {
+    let path = project("pic_programmer");
+    let engine = Engine::open(&path).unwrap();
+    let mut pages = pages(&engine, Kind::Board, EdaUnits::Mm);
+    let at = index(&pages, "Constraints");
+    let Body::Constraints(draft) = &mut pages[at].body else { panic!() };
+    let Some(constraints::Field::Length(clearance)) = draft.fields.get_mut(constraints::index_of("rules.min_clearance")) else { panic!() };
+    clearance.edit = TextEdit::new("abc");
+    assert_eq!(pages[at].call(EdaUnits::Mm), Err(("min_clearance".to_owned(), "The text is not a length.".to_owned())));
+    let Body::Constraints(draft) = &mut pages[at].body else { panic!() };
+    let Some(constraints::Field::Length(clearance)) = draft.fields.get_mut(constraints::index_of("rules.min_clearance")) else { panic!() };
+    clearance.edit = TextEdit::new("0.2");
+    clearance.edit = TextEdit::new("");
+    assert_eq!(pages[at].call(EdaUnits::Mm), Err(("min_clearance".to_owned(), "Enter a length.".to_owned())));
+}
+
+#[test]
+fn a_predefined_size_that_is_not_a_length_is_an_error_not_zero() {
+    let mut draft = sizes::Draft::load(&json!({ "track_widths": [100_000], "via_dimensions": [], "diff_pair_dimensions": [] }), EdaUnits::Mm);
+    draft.grids[0][0][0].edit = TextEdit::new("abc");
+    assert_eq!(draft.args(EdaUnits::Mm), Err(("track_widths[0].width".to_owned(), "The text is not a length.".to_owned())));
+    draft.grids[0][0][0].edit = TextEdit::new("");
+    assert_eq!(draft.args(EdaUnits::Mm), Ok(json!({ "track_widths": [], "via_dimensions": [], "diff_pair_dimensions": [] })));
+}
+
+#[test]
+fn a_net_class_length_that_is_not_a_length_is_an_error_not_zero() {
+    let path = project("pic_programmer");
+    let engine = Engine::open(&path).unwrap();
+    let mut pages = pages(&engine, Kind::Board, EdaUnits::Mm);
+    let at = index(&pages, "Net Classes");
+    {
+        let Body::NetClasses(draft) = &mut pages[at].body else { panic!() };
+        draft.classes[0].lengths[0].edit = TextEdit::new("abc");
+    }
+    assert_eq!(pages[at].call(EdaUnits::Mm), Err(("classes[0].clearance".to_owned(), "The text is not a length.".to_owned())));
+    {
+        let Body::NetClasses(draft) = &mut pages[at].body else { panic!() };
+        draft.classes[0].lengths[0].edit = TextEdit::new("");
+    }
+    assert!(pages[at].call(EdaUnits::Mm).is_ok(), "an empty net class length keeps its empty meaning");
 }
 

@@ -233,7 +233,7 @@ impl Draft {
     }
 
     fn thickness(&self, units: EdaUnits) -> i64 {
-        self.items.iter().filter(|item| self.shown(item) && item.thickness_editable()).flat_map(|item| &item.subs).map(|sub| sub.thickness.get(units).unwrap_or(0)).sum()
+        self.items.iter().filter(|item| self.shown(item) && item.thickness_editable()).flat_map(|item| &item.subs).map(|sub| sub.thickness.get(units).ok().flatten().unwrap_or(0)).sum()
     }
 
     pub fn args(&self, units: EdaUnits) -> Result<Value, (String, String)> {
@@ -246,7 +246,21 @@ impl Draft {
                 let checked = self.shown(item);
                 let epsilon = sub.epsilon.text.trim().parse::<f64>().ok().filter(|v| *v >= 0.0);
                 let loss = sub.loss.text.trim().parse::<f64>().ok().filter(|v| *v >= 0.0);
-                let thickness = sub.thickness.get(units).unwrap_or(0);
+                let (thickness, thickness_error) = match sub.thickness.get(units) {
+                    Ok(Some(value)) => (value, None),
+                    Ok(None) if checked && item.thickness_editable() && sub.thickness.changed() => (0, Some("Enter a length.".to_owned())),
+                    Ok(None) => (0, None),
+                    Err(message) => (0, Some(message)),
+                };
+                if checked && item.thickness_editable() {
+                    if let Some(message) = thickness_error {
+                        if !error_msg.is_empty() {
+                            error_msg.push('\n');
+                        }
+                        error_msg.push_str(&message);
+                        first.get_or_insert(format!("stackup-thickness-{i}-{j}"));
+                    }
+                }
                 if checked && item.has_epsilon() && epsilon.is_none() {
                     error_msg.push_str("Incorrect value for Epsilon R (Epsilon R must be positive or null if not used)");
                     first.get_or_insert(format!("stackup-epsilon-{i}-{j}"));
@@ -304,7 +318,7 @@ impl Draft {
             .filter(|item| self.shown(item) && item.thickness_editable())
             .flat_map(|item| item.subs.iter().enumerate().map(move |(j, sub)| (item, j, sub)))
             .filter(|(item, j, sub)| (item.dielectric() && *j > 0) || !item.dielectric() || sub.locked)
-            .map(|(_, _, sub)| sub.thickness.get(units).unwrap_or(0))
+            .map(|(_, _, sub)| sub.thickness.get(units).ok().flatten().unwrap_or(0))
             .sum();
         let mut remaining = target - fixed - PREPREG_DEFAULT * prepreg_count;
         let mut prepreg = PREPREG_DEFAULT;
@@ -498,7 +512,7 @@ impl Draft {
             .filter(|item| self.shown(item) && item.thickness_editable())
             .flat_map(|item| item.subs.iter().map(move |sub| (item, sub)))
             .filter(|(item, sub)| !(item.dielectric() && !sub.locked))
-            .map(|(_, sub)| sub.thickness.get(units).unwrap_or(0))
+            .map(|(_, sub)| sub.thickness.get(units).ok().flatten().unwrap_or(0))
             .sum()
     }
 
@@ -685,9 +699,22 @@ fn apply_adjust(s: &mut State) {
     let units = dialog(s).units;
     let d = draft(s);
     let Some(edit) = d.adjust.take() else { return };
+    let text = edit.text.clone();
     let mut target = Length::new(None, units);
     target.edit = edit;
-    let value = target.get(units).unwrap_or(0);
+    let value = match target.get(units) {
+        Ok(Some(value)) => value,
+        Ok(None) => {
+            d.adjust = Some(rune::TextEdit::new(&text));
+            d.notice = Some("Enter a length.".to_owned());
+            return;
+        }
+        Err(message) => {
+            d.adjust = Some(rune::TextEdit::new(&text));
+            d.notice = Some(message);
+            return;
+        }
+    };
     let min = d.locked_thickness(units);
     if value < min {
         d.notice = Some(format!("Value too small (min value {}).", string_from_value(&PCB_IU_SCALE, units, min as f64, true, EdaDataType::Distance)));
@@ -721,4 +748,27 @@ fn swatch(item: &Item, sub: &Sub) -> Color {
         _ => chosen(),
     };
     Color { r: srgb_decode(k.r as f32), g: srgb_decode(k.g as f32), b: srgb_decode(k.b as f32), a: 1.0 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stackup_thickness_that_is_not_a_length_is_an_error_not_zero() {
+        let value = json!({
+            "copper_layers": 2,
+            "impedance_controlled": false,
+            "items": [{
+                "type": "copper", "layer": "F.Cu", "name": "F.Cu", "copper_index": 0, "enabled": true,
+                "sublayers": [{ "material": "Copper", "thickness": 17500, "locked": false, "color": "#808080", "epsilon_r": 0, "loss_tangent": 0 }],
+            }],
+        });
+        let mut draft = Draft::load(&value, EdaUnits::Mm);
+        draft.items[0].subs[0].thickness.edit = TextEdit::new("abc");
+        assert_eq!(draft.args(EdaUnits::Mm), Err(("stackup-thickness-0-0".to_owned(), "The text is not a length.".to_owned())));
+        draft.items[0].subs[0].thickness.edit = TextEdit::new("0.035");
+        draft.items[0].subs[0].thickness.edit = TextEdit::new("");
+        assert_eq!(draft.args(EdaUnits::Mm), Err(("stackup-thickness-0-0".to_owned(), "Enter a length.".to_owned())));
+    }
 }

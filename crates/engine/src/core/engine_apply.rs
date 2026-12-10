@@ -22,6 +22,33 @@ impl Engine {
     }
 
     pub fn apply_typed(&mut self, tx: Transaction, typed: typed_items::Typed) -> Result<Applied, BatchError> {
+        if let Some((_, board)) = &self.design.board {
+            for item in &typed.items {
+                let lookup = |member: Kiid| {
+                    self.design
+                        .board_items()
+                        .find(|(_, candidate)| candidate.uuid() == member)
+                        .map(|(_, candidate)| candidate)
+                        .or_else(|| (member == item.as_ref().uuid()).then(|| item.as_ref()))
+                };
+                let Some(extremes) = commit::board_item_extremes(board, item.as_ref(), &lookup) else { continue };
+                if !extremes.outside() {
+                    continue;
+                }
+                let replaced = self
+                    .design
+                    .locate(DocId::Board, item.as_ref().uuid())
+                    .and_then(|slot| commit::board_item_extremes(board, self.design.board_ref(slot), &lookup));
+                if replaced.is_some_and(|old| old.outside()) {
+                    continue;
+                }
+                return Err(BatchError {
+                    index: 0,
+                    command: tx.calls.first().map_or_else(|| typed_items::ADD_TYPED.to_string(), |call| call.command.clone()),
+                    error: CommandError::argument("index", "the item would leave the board range of about 1 m".to_string()),
+                });
+            }
+        }
         self.apply_with(tx, typed, false)
     }
 

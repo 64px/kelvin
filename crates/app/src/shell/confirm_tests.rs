@@ -122,6 +122,23 @@ fn the_list_sorts_by_the_first_column_ignoring_case_and_filters_it_with_wildcard
     assert_eq!(visible(&s), [0, 1, 2, 3], "an unsorted list keeps the order of the caller");
 }
 
+#[test]
+fn a_second_confirmation_waits_for_the_first() {
+    let mut s = State::blank();
+    let (first_got, first_set) = answered::<Reply>();
+    let (second_got, second_set) = answered::<Reply>();
+    show(&mut s, Dialog::new("First", "Answer the first?", move |_, a| first_set(a.reply)));
+    show(&mut s, Dialog::new("Second", "Answer the second?", move |_, a| second_set(a.reply)));
+    assert_eq!(s.confirm.open.as_ref().unwrap().title, "First", "the second dialog waits behind the first");
+    assert!(s.confirm.is_open());
+    answer(&mut s, Reply::Ok);
+    assert_eq!(first_got.get(), Some(Reply::Ok), "the first callback ran");
+    assert_eq!(s.confirm.open.as_ref().unwrap().title, "Second", "the second dialog opens after the first answer");
+    answer(&mut s, Reply::Cancel);
+    assert_eq!(second_got.get(), Some(Reply::Cancel), "the second callback ran");
+    assert!(!s.confirm.is_open());
+}
+
 
 
 

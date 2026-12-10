@@ -17,7 +17,8 @@ const USAGE: &str = "usage: kelvin plugin <command>
       [--param NAME=VALUE]... [--select R1,C*] [--preview]
   preview PLUGIN --board FILE               the live preview of a plugin that has one, drawn over the board
       [--param NAME=VALUE]... [--png OUT.png]
-  trust DIR                                 let a Python plugin of a project run
+  trust DIR                                 let a plugin of a project run
+  untrust DIR                               take that trust back
   api                                       the TypeScript declarations of the script API
 PLUGIN is a plugin folder or the id of an installed or built-in plugin.";
 
@@ -170,6 +171,11 @@ fn command(args: &[String]) -> Result<Ran, String> {
             let plugin = Plugin::load(&dir, Scope::Project).map_err(said)?;
             kelvin_plugins::trust(&dir).map_err(said)?;
             ok(format!("trusted {} at {}\n", plugin.manifest.id, dir.display()))
+        }
+        "untrust" => {
+            let dir = PathBuf::from(argument()?);
+            let known = kelvin_plugins::untrust(&dir).map_err(said)?;
+            ok(format!("{} {}\n", if known { "no longer trusted:" } else { "was not trusted:" }, dir.display()))
         }
         "test" => {
             let board = board()?;

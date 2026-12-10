@@ -6,7 +6,7 @@ use rune::{Align, El, col, row, text};
 use rune_kit::{Checkbox, IconButton, IconButtonVariant, Kit};
 use serde_json::{Map, Value, json};
 
-use super::fields::{INPUT_W, Length, input, labelled, units_label};
+use super::fields::{INPUT_W, Length, input, labelled, required, units_label};
 use super::{Body, Fault, body_mut};
 use crate::shell::{State, icons};
 use crate::theme::text as ty;
@@ -60,7 +60,7 @@ impl Draft {
             let name = constraint_arg(field.key);
             let value = match value {
                 Field::Length(length) => {
-                    let iu = length.get(units).unwrap_or(0);
+                    let iu = required(length, units, name)?;
                     if let Some(range) = field.range {
                         check_range(field.label, iu, range, units).map_err(|message| (name.to_owned(), message))?;
                     }

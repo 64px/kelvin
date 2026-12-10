@@ -273,7 +273,7 @@ fn type_name(def: &ArgDef) -> String {
         ArgKind::Ids => "id[]",
         ArgKind::Text => "string",
         ArgKind::Texts => "string[]",
-        ArgKind::Integer => "int",
+        ArgKind::Integer | ArgKind::Length => "int",
         ArgKind::Number => "number",
         ArgKind::Box => "[x1,y1,x2,y2]",
         ArgKind::Json => "json",

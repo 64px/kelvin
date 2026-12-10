@@ -105,6 +105,8 @@ pub(crate) enum Preview {
 
 pub(crate) type Then = Box<dyn FnOnce(&mut State)>;
 
+type Checked = Box<dyn FnOnce(&mut State, Result<(), String>)>;
+
 type AwayResult = (Engine, Returned, f64, Option<Back>, Option<String>);
 
 pub(super) enum Running {
@@ -117,6 +119,7 @@ pub(crate) struct Away {
     since: std::time::Instant,
     preview: Preview,
     then: Option<Then>,
+    checked: Option<Checked>,
     shown: Option<Sender<Shown>>,
     first: Option<Receiver<Scene>>,
 }
@@ -278,14 +281,6 @@ impl State {
         self.run(action);
     }
 
-    pub(crate) fn send_soon(&mut self, call: Call, then: impl FnOnce(&mut State) + 'static) {
-        if self.may_go_away() {
-            return self.next_frame(move |s| s.engine_send(call, Preview::None, then));
-        }
-        self.engine_call(call);
-        then(self);
-    }
-
     fn next_frame(&mut self, step: impl FnOnce(&mut State) + 'static) {
         self.next_step = Some(Box::new(step));
         if let Some(wake) = &self.waker {
@@ -297,6 +292,37 @@ impl State {
         let Some(step) = self.next_step.take() else { return false };
         step(self);
         self.away.is_some()
+    }
+
+    pub(crate) fn engine_send_checked(&mut self, call: Call, then_ok: impl FnOnce(&mut State) + 'static, then_failed: impl FnOnce(&mut State, String) + 'static) {
+        if self.may_go_away() {
+            return self.next_frame(move |s| s.engine_send_checked_now(call, then_ok, then_failed));
+        }
+        self.engine_send_checked_now(call, then_ok, then_failed);
+    }
+
+    fn engine_send_checked_now(&mut self, call: Call, then_ok: impl FnOnce(&mut State) + 'static, then_failed: impl FnOnce(&mut State, String) + 'static) {
+        if !self.may_go_away() {
+            let name = call.command.clone();
+            return match self.engine_apply(call) {
+                Ok(applied) => {
+                    self.toast_applied(&[name.as_str()], Ok(applied));
+                    then_ok(self)
+                }
+                Err(error) => then_failed(self, error),
+            };
+        }
+        let calls = vec![call];
+        match self.engine_command(&calls, false) {
+            Ok(command) => self.send_away_checked(Preview::None, Box::new(move |s, outcome| match outcome {
+                Ok(()) => then_ok(s),
+                Err(error) => then_failed(s, error),
+            }), move |engine| {
+                let applied = command.run(engine);
+                Returned::Call(calls, applied)
+            }),
+            Err(error) => then_failed(self, error),
+        }
     }
 
     pub(crate) fn engine_send(&mut self, call: Call, preview: Preview, then: impl FnOnce(&mut State) + 'static) {
@@ -363,6 +389,14 @@ impl State {
     }
 
     pub(super) fn send_away(&mut self, preview: Preview, then: Option<Then>, command: impl FnOnce(&mut Engine) -> Returned + Send + 'static) {
+        self.send_away_inner(preview, then, None, command);
+    }
+
+    fn send_away_checked(&mut self, preview: Preview, checked: Checked, command: impl FnOnce(&mut Engine) -> Returned + Send + 'static) {
+        self.send_away_inner(preview, None, Some(checked), command);
+    }
+
+    fn send_away_inner(&mut self, preview: Preview, then: Option<Then>, checked: Option<Checked>, command: impl FnOnce(&mut Engine) -> Returned + Send + 'static) {
         let Some(mut engine) = self.engine.take() else { return };
         let wake = self.waker.clone();
         let (hand, shown) = channel::<Shown>();
@@ -409,7 +443,7 @@ impl State {
                 Running::Done(Box::new(work()))
             }
         };
-        self.away = Some(Away { running, since: std::time::Instant::now(), preview, then, shown: Some(hand), first: None });
+        self.away = Some(Away { running, since: std::time::Instant::now(), preview, then, checked, shown: Some(hand), first: None });
         if let Some(wake) = &self.waker {
             wake();
         }
@@ -562,9 +596,18 @@ impl State {
         super::confirm::engine_lost(self, &text);
     }
 
+    fn report_checked(&mut self, checked: Option<Checked>, outcome: Result<(), String>, deferred: bool) {
+        let Some(checked) = checked else { return };
+        if deferred {
+            self.then_after_edit(Box::new(move |s| checked(s, outcome)));
+        } else {
+            checked(self, outcome);
+        }
+    }
+
     pub(crate) fn take_engine_back(&mut self) -> bool {
         self.hand_shown_board_over();
-        let Some(Away { running, since, preview, then, .. }) = self.away.take() else { return false };
+        let Some(Away { running, since, preview, then, checked, .. }) = self.away.take() else { return false };
         let waited = std::time::Instant::now();
         let joined = match running {
             Running::Thread(handle) => handle.join(),
@@ -576,7 +619,9 @@ impl State {
                 self.undo_preview(preview);
                 self.finish_edit();
                 self.defer_refresh = false;
-                self.lost_engine_dialog(&kelvin_engine::threads::panic_message(&panic));
+                let message = kelvin_engine::threads::panic_message(&panic);
+                self.lost_engine_dialog(&message);
+                self.report_checked(checked, Err(message), false);
                 if let Some(then) = then {
                     then(self);
                 }
@@ -619,6 +664,7 @@ impl State {
             if !deferred {
                 self.returned = None;
             }
+            self.report_checked(checked, Err(message), deferred);
             match then {
                 Some(then) if deferred => self.then_after_edit(then),
                 Some(then) => then(self),
@@ -629,10 +675,16 @@ impl State {
             }
             return true;
         }
+        let mut call_failure: Option<String> = None;
         match returned {
             Returned::Call(calls, applied) => {
                 let applied = self.engine_applied(&calls, applied);
-                self.toast_applied(&calls.iter().map(|call| call.command.as_str()).collect::<Vec<_>>(), applied);
+                if let Err(error) = &applied {
+                    call_failure = Some(error.clone());
+                }
+                if call_failure.is_none() || checked.is_none() {
+                    self.toast_applied(&calls.iter().map(|call| call.command.as_str()).collect::<Vec<_>>(), applied);
+                }
             }
             Returned::Scrubbed(applied) => drop(self.history_applied(applied)),
             Returned::History(redo, applied) => {
@@ -655,6 +707,7 @@ impl State {
         if !deferred {
             self.returned = None;
         }
+        self.report_checked(checked, call_failure.map_or(Ok(()), Err), deferred);
         match then {
             Some(then) if deferred => self.then_after_edit(then),
             Some(then) => then(self),

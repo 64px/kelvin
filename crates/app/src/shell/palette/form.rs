@@ -110,7 +110,8 @@ pub struct Form {
     pub details: Option<Box<Details>>,
     pub targets: Vec<(String, [i64; 2], Vec<String>)>,
     pub checker: Option<Box<Checker>>,
-    pub undo_depth: usize,
+    pub own_steps: Vec<(usize, usize)>,
+    pub applying: bool,
 }
 
 #[derive(Default)]
@@ -542,7 +543,8 @@ impl Form {
             details: None,
             targets: Vec::new(),
             checker: None,
-            undo_depth: 0,
+            own_steps: Vec::new(),
+            applying: false,
         }
     }
 
@@ -706,7 +708,7 @@ impl Form {
             .collect();
         let ids = s.shown_selection().iter().map(ToString::to_string).collect();
         let (document, page) = sheet_of(s);
-        Some(Form { name, title, description, fields, units, outcome: Outcome::Missing(Vec::new()), dialog: Some(dialog), ids, document, page, export: None, import: None, table: None, alternates: None, creating: None, messages: Vec::new(), summary: None, pool: Vec::new(), filter: 0, changed: None, cursor: None, rows: Vec::new(), picker: None, details: None, targets: Vec::new(), checker: None, undo_depth: 0 })
+        Some(Form { name, title, description, fields, units, outcome: Outcome::Missing(Vec::new()), dialog: Some(dialog), ids, document, page, export: None, import: None, table: None, alternates: None, creating: None, messages: Vec::new(), summary: None, pool: Vec::new(), filter: 0, changed: None, cursor: None, rows: Vec::new(), picker: None, details: None, targets: Vec::new(), checker: None, own_steps: Vec::new(), applying: false })
     }
 
     pub fn values(&self) -> Values {
@@ -974,7 +976,7 @@ pub fn apply(s: &mut State) {
     }
     check(s);
     let Some(form) = s.palette.form.as_ref() else { return };
-    if !matches!(form.outcome, Outcome::Preview(_)) {
+    if !matches!(form.outcome, Outcome::Preview(_)) || form.applying {
         return;
     }
     let call = form.call();
@@ -1069,11 +1071,6 @@ pub fn apply(s: &mut State) {
     if call.command == "board_item.outset" {
         crate::dialogs::pcb::outset::save_recent_values(s, &call.args);
     }
-    if !modeless {
-        crate::dialogs::remember(s);
-        s.palette.form = None;
-        s.ui.palette_open = false;
-    }
     s.palette.remember(target);
     let placed = (s.ui.view == View::Board).then(|| placed_kind(&call.command)).flatten().map(|shows_layer| (shows_layer, call.args["layer"].as_str().map(str::to_owned)));
     let carried = call.clone();
@@ -1087,7 +1084,7 @@ pub fn apply(s: &mut State) {
     if wizard {
         s.last_output = Default::default();
     }
-    let then = move |s: &mut State| {
+    let then_steps = move |s: &mut State| {
         if delete_markers {
             s.delete_board_markers();
         }
@@ -1105,11 +1102,11 @@ pub fn apply(s: &mut State) {
             check(s);
         }
     };
-    if modeless || call.command.starts_with("design_block.") {
+    if modeless {
         s.engine_call(call);
-        return then(s);
+        return then_steps(s);
     }
-    s.send_soon(call, then);
+    super::form_apply::send_checked(s, call, then_steps);
 }
 
 fn carries_with_cursor(command: &str) -> bool {
@@ -1655,6 +1652,7 @@ fn matching_count(n: usize) -> String {
 fn footer(s: &State, form: &Form) -> El {
     let c = &s.theme.c;
     let (words, color) = match &form.outcome {
+        _ if form.applying => ("Applying…".to_owned(), c.ink_muted),
         Outcome::Missing(names) if names.is_empty() => (String::new(), c.ink_muted),
         Outcome::Missing(names) => (
             match (&form.export, names.as_slice()) {
@@ -1680,7 +1678,7 @@ fn footer(s: &State, form: &Form) -> El {
         Outcome::Invalid => ("Correct the marked field.".into(), c.error),
         Outcome::Failed(message) => (message.clone(), c.error),
     };
-    let ready = matches!(form.outcome, Outcome::Preview(_) | Outcome::Ready(_)) || (form.export.is_some() && matches!(form.outcome, Outcome::Failed(_)));
+    let ready = !form.applying && (matches!(form.outcome, Outcome::Preview(_) | Outcome::Ready(_)) || (form.export.is_some() && matches!(form.outcome, Outcome::Failed(_))));
     let k = &s.theme.kit;
     let summary = text(words).font(ty::LABEL).color(color).grow(1.0).min_w(0.0).max_lines(3);
     let bar = row().h(space::DIALOG_FOOTER_H).px(space::DIALOG_PAD).gap(space::BUTTON_GAP).items_center().border_sides([0.5, 0.0, 0.0, 0.0], c.rule);
@@ -1738,6 +1736,7 @@ pub fn view(s: &State, form: &Form, room: f32) -> El {
             fields.max_h(room - below_h - if about.is_some() { ABOUT_H } else { 0.0 }).scroll(rune::ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0)
         }
     };
+    let fields = if form.applying { fields.inert().opacity(crate::theme::motion::DISABLED_OPACITY) } else { fields };
     let empty = (form.fields.is_empty() && form.export.is_none() && form.dialog.is_none_or(|d| d.report.is_empty())).then(|| el().px(space::DIALOG_PAD).py(crate::theme::step::S2H).child(text("This command takes no arguments.").font(ty::BODY).color(c.ink_muted)));
     let card = col().key("arg-form")
         .w_full()
@@ -1874,4 +1873,5 @@ mod tests {
         assert_eq!(parsed.texts("paths"), ["board.kicad_pcb", "my sheet.kicad_sch"]);
         assert_eq!(parsed.number("rotation"), 12.5);
     }
+
 }
