@@ -209,13 +209,17 @@ impl State {
             Ok(applied) => {
                 let copy_saved = self.engine.as_mut().and_then(|engine| engine.design().library(SCHEMATIC_COPY).map(|doc| engine.save_library(doc)));
                 match copy_saved {
-                    Some(Err(error)) => self.toast("Not saved", error.to_string(), false),
-                    _ => {
+                    Some(Ok(_files)) => {
                         let detail = if applied.is_some() { "The symbol is saved to the schematic." } else { "The schematic equals the symbol." };
                         self.toast("Saved", detail, false);
+                        self.rebuild_symbol(false);
                     }
+                    Some(Err(error)) => {
+                        self.toast("Not saved", error.to_string(), false);
+                        self.rebuild_symbol(false);
+                    }
+                    None => self.toast("Not saved", "The schematic's library copy is not loaded; reload the project and try again.", false),
                 }
-                self.rebuild_symbol(false);
             }
             Err(error) => self.toast("Not saved", error, false),
         }

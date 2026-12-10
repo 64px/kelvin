@@ -958,7 +958,7 @@ fn a_symbol_saved_without_its_library_copy_is_not_reported_saved() {
     let args = serde_json::json!({ "library": "Schematic Copy", "symbol": name, "field": "Value", "text": "edited" });
     engine.apply_batch(&[kelvin_engine::core::Call { command: "lib_field.set".into(), args }]).unwrap();
     s.symbol_editor.edited = true;
-    s.engine.take();
+    drop(s.engine.take());
     s.save_symbol_to_schematic(id);
     let said: Vec<(&str, &str)> = s.ui.toasts.iter().map(|toast| (toast.title.as_str(), toast.detail.as_str())).collect();
     assert!(said.iter().any(|(title, detail)| *title == "Not saved" && *detail == "The schematic's library copy is not loaded; reload the project and try again."), "{said:?}");

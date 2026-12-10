@@ -850,6 +850,14 @@ pub fn scene(s: &mut State, kind: &str) {
         "error" => display_save_error(s, &super::words::save_failure("pic_programmer.kicad_pcb: Access is denied. (os error 5)", false)),
         "override-lock" => ask_override_lock(s, "The board file is open in another instance (user 'pcb' on 'workshop').", ignore),
         "revert" => confirm_revert(s, "Revert \"pic_programmer.kicad_pcb\" to the last saved state?", ignore),
+        "disk-changed" => {
+            let held = super::workspace::shared::held(s);
+            if let Some(file) = held.iter().find(|file| file.extension().is_some_and(|extension| extension == "kicad_pcb")).or_else(|| held.first()) {
+                let file = file.clone();
+                super::workspace::shared::external(s, &[file]);
+                super::workspace::shared::ask(s);
+            }
+        }
         "unsaved" => unsaved_changes(s, "Save changes to \"pic_programmer.kicad_pcb\" before closing?", true, |_, _, _| {}),
         "text-entry" => ask_text(s, "Footprint name:", "Create Microwave Footprint", "MS", false, |_, _| {}),
         "list" => ask_list(

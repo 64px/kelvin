@@ -659,7 +659,6 @@ pub struct State {
     Tab pub console: Option<Box<console::Console>>,
     Tab pub auto_repeat: Box<auto_repeat::AutoRepeat>,
     Tab pub local_origins: [V2; 5],
-    Tab pub revert_armed: bool,
     Tab pub imperial_unit: Units,
     Tab pub idle_units: [(Units, Units); 6],
     Window pub workspace: Box<workspace::Workspace>,
@@ -962,7 +961,6 @@ impl State {
             console: None,
             auto_repeat: Default::default(),
             local_origins: [V2::ZERO; 5],
-            revert_armed: false,
             imperial_unit: Units::Inch,
             idle_units: [(Units::Mm, Units::Inch); 6],
             workspace: Box::default(),
@@ -1924,14 +1922,17 @@ impl State {
     fn revert(&mut self) {
         if !self.engine.as_ref().is_some_and(plot::unsaved) {
             self.toast("Nothing to revert", "The project has no unsaved changes.", false);
-        } else if std::mem::replace(&mut self.revert_armed, true) {
-            self.revert_armed = false;
-            self.keep_view = Some(self.ui.view);
-            self.reopen();
-            self.toast("Reverted", "The project is back to its last saved version.", false);
-        } else {
-            self.toast("Revert discards the unsaved changes", "Run Revert again to confirm. Any other command cancels it.", false);
+            return;
         }
+        let name = workspace::opened_file(self).and_then(|file| file.file_name().map(|name| name.to_string_lossy().into_owned())).unwrap_or_else(|| self.doc.project.clone());
+        confirm::confirm_revert(self, &format!("Revert \"{name}\" to the last saved state?"), |s, ok| {
+            if !ok {
+                return;
+            }
+            s.keep_view = Some(s.ui.view);
+            s.reopen();
+            s.toast("Reverted", "The project is back to its last saved version.", false);
+        });
     }
 
     fn expand_all_libraries(&mut self, expand: bool) {
@@ -2000,9 +2001,6 @@ impl State {
                 return;
             }
             self.compare_close();
-        }
-        if a != Action::Revert {
-            self.revert_armed = false;
         }
         if self.ds.is_some() && drawing_sheet_editor::run(self, a) {
             return;
