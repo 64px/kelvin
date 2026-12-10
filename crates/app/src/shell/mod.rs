@@ -8,7 +8,7 @@ pub mod job_specs;
 pub mod scene_dir;
 mod netlist;
 mod selection_prune;
-mod zoom_keys;
+mod habits; mod zoom_keys;
 mod fab_board;
 mod export_3d;
 mod export_studio;
@@ -506,7 +506,7 @@ pub struct Ui {
     Window pub pcbnew: Box<PcbnewSettings>,
     Window pub symbol_editor: Box<SymbolEditorSettings>,
     Window pub footprint_editor: Box<FootprintEditorSettings>,
-    Window pub pl_editor: Box<PlEditorSettings>,
+    Window pub pl_editor: Box<PlEditorSettings>, Window pub habits: habits::Habits,
 }
 }
 
@@ -701,7 +701,7 @@ pub fn init() -> State {
     }
     s.calculator = calculator.map(Box::new);
     s.ui.advanced = kelvin_engine::project::advanced_config::AdvancedConfig::from_user_settings();
-    s.ui.common = Box::new(crate::dialogs::app_settings(new_common_settings));
+    s.ui.common = Box::new(crate::dialogs::app_settings(new_common_settings)); s.ui.habits = habits::Habits::load(kelvin_engine::project::user_settings_dir().as_deref()); s.apply_habits();
     s.ui.toolbars = Box::new(toolbar_config::Toolbars::load());
     s.ui.eeschema = Box::new(crate::dialogs::app_settings(new_eeschema_settings));
     s.ui.pcbnew = Box::new(crate::dialogs::app_settings(new_pcbnew_settings));
@@ -814,7 +814,7 @@ impl State {
                 pcbnew: Box::default(),
                 symbol_editor: Box::default(),
                 footprint_editor: Box::default(),
-                pl_editor: Box::default(),
+                pl_editor: Box::default(), habits: habits::Habits::load(None),
             },
             doc: Document::default(),
             doc_board: None,
