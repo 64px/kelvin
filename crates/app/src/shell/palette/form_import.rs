@@ -10,6 +10,8 @@ use serde_json::{Value, json};
 use super::form::{DIALOG_LABEL_W, FIELD_H, Form, Input, Outcome, text_field};
 use super::hotkeys::button;
 use super::super::State;
+use super::super::chrome::{Cut, cut};
+use super::super::home::shown;
 use super::super::model::{Units, field_length};
 use crate::theme::{Colors, motion, radius, text as ty};
 
@@ -278,7 +280,7 @@ fn entry_row(key: String, label: String, folder: bool, c: &Colors) -> El {
         .cursor(Cursor::Pointer)
         .focusable(true)
         .motion(motion::FAST)
-        .child(text(label).font(ty::LABEL).color(if folder { c.ink_muted } else { c.ink }).truncate())
+        .child(cut(text(label.clone()).font(ty::LABEL).color(if folder { c.ink_muted } else { c.ink }), &label, Cut::Middle).grow(1.0).min_w(0.0))
 }
 
 fn browse_panel(form: &Form, dir: &Path, c: &Colors) -> El {
@@ -307,7 +309,7 @@ fn browse_panel(form: &Form, dir: &Path, c: &Colors) -> El {
     col().key("import-browse-panel")
         .w_full()
         .gap(4.0)
-        .child(text(dir.to_string_lossy().into_owned()).font(ty::LABEL).color(c.ink_muted).truncate())
+        .child(cut(text(shown(dir)).font(ty::LABEL).color(c.ink_muted), &dir.display().to_string(), Cut::Middle))
         .child(col().key("import-browse-list").w_full().h(LIST_H).px(4.0).py(4.0).fill(c.well).radius(radius::ROW).border(0.5, c.edge).scroll(rune::ScrollSpec { stick_bottom: false }).children(rows))
 }
 

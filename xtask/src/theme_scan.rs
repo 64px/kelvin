@@ -11,6 +11,8 @@ const FONTS: &[&[u8]] = &[
 const GRID_BUDGET: &str = include_str!("../../crates/app/src/theme/grid_budget.txt");
 const FRAME_TOUCH_BUDGET: &str = include_str!("../../crates/app/src/theme/frame_touch_budget.txt");
 const HAND_BUILT_DIALOG_FRAMES: usize = 43;
+const BARE_TRUNCATE_BUDGET: usize = 206;
+const PATH_TEXT_BUDGET: usize = 5;
 
 pub fn run(args: &[&str]) -> ExitCode {
     if !args.is_empty() {
@@ -36,6 +38,8 @@ pub fn run(args: &[&str]) -> ExitCode {
     dialog_frame_faults(&root, &mut problems);
     zero_faults(&root, disabled_opacity_faults, "use shell::chrome::disabled_with: the ink at 45 percent, with no fill", &mut problems);
     muted_value_faults(&root, &mut problems);
+    bare_truncate_faults(&root, &mut problems);
+    path_text_faults(&root, &mut problems);
     glyph_faults(&root, &mut problems);
     zero_faults(&root, motion_faults, "use a token of crate::theme::motion", &mut problems);
     hover_faults(&root, &mut problems);
@@ -138,6 +142,58 @@ fn dialog_frame_faults(root: &Path, problems: &mut Vec<String>) {
         problems.push(format!("{} hand-built dialog frames, {HAND_BUILT_DIALOG_FRAMES} allowed: draw a new dialog with shell::dialog_shell::dialog\n{}", found.len(), found.join("\n")));
     } else if found.len() < HAND_BUILT_DIALOG_FRAMES {
         problems.push(format!("{} hand-built dialog frames, {HAND_BUILT_DIALOG_FRAMES} in the budget: lower it", found.len()));
+    }
+}
+
+fn bare_truncate_faults(root: &Path, problems: &mut Vec<String>) {
+    let mut files = Vec::new();
+    sources(root, &mut files);
+    let mut found = Vec::new();
+    for file in &files {
+        if file.ends_with("shell/chrome.rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(file).expect("a source file reads");
+        let code = text.split("#[cfg(test)]").next().unwrap_or(&text);
+        for (at, _) in code.match_indices(".truncate()").chain(code.match_indices(".truncate_middle()")).chain(code.match_indices(".truncate_head()")) {
+            let rest = &code[at..];
+            let statement = &rest[..rest.find(';').unwrap_or(rest.len())];
+            if !statement.contains("help_when_truncated") && !statement.contains("cut(") {
+                found.push(format!("{}:{}: a truncate with no tooltip; use shell::chrome::cut", file.strip_prefix(root).unwrap_or(file).display(), code[..at].matches('\n').count() + 1));
+            }
+        }
+    }
+    println!("bare_truncate: {} now, {BARE_TRUNCATE_BUDGET} in the budget", found.len());
+    if found.len() > BARE_TRUNCATE_BUDGET {
+        problems.push(format!("{} bare truncates, {BARE_TRUNCATE_BUDGET} allowed; the last ones:\n{}", found.len(), found.iter().rev().take(5).cloned().collect::<Vec<_>>().join("\n")));
+    } else if found.len() < BARE_TRUNCATE_BUDGET {
+        problems.push(format!("{} bare truncates, {BARE_TRUNCATE_BUDGET} in the budget: lower it", found.len()));
+    }
+}
+
+fn path_texts(line: &str) -> Vec<&'static str> {
+    if line.contains("shown(") || !(line.contains(".display()") || line.contains(".to_string_lossy()")) {
+        return Vec::new();
+    }
+    let mut from = 0;
+    while let Some(at) = line[from..].find("text(") {
+        let start = from + at;
+        let before = line.as_bytes().get(start.wrapping_sub(1)).copied();
+        if start == 0 || before.is_some_and(|byte| !byte.is_ascii_alphanumeric() && byte != b'_') {
+            return vec!["a path in a text label"];
+        }
+        from = start + "text(".len();
+    }
+    Vec::new()
+}
+
+fn path_text_faults(root: &Path, problems: &mut Vec<String>) {
+    let found = faults(root, path_texts, "use shell::home::shown");
+    println!("path_text: {} now, {PATH_TEXT_BUDGET} in the budget", found.len());
+    if found.len() > PATH_TEXT_BUDGET {
+        problems.push(format!("{} paths in text labels, {PATH_TEXT_BUDGET} allowed; the last ones:\n{}", found.len(), found.iter().rev().take(5).cloned().collect::<Vec<_>>().join("\n")));
+    } else if found.len() < PATH_TEXT_BUDGET {
+        problems.push(format!("{} paths in text labels, {PATH_TEXT_BUDGET} in the budget: lower it", found.len()));
     }
 }
 

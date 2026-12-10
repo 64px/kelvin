@@ -28,6 +28,8 @@ mod agent;
 mod attach;
 pub(crate) mod checks;
 pub(crate) mod chrome;
+pub(crate) mod home;
+pub(crate) mod path_field;
 #[path = "../gerbview/mod.rs"]
 pub(crate) mod gerbview;
 mod api_actions;

@@ -6,7 +6,8 @@ use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use super::help::{self, BLOCKS, Block};
 use super::{BomDialog, DUPLICATE_SHEETS, Entry, TITLE};
 use crate::shell::State;
-use crate::shell::chrome::{caps, group_label};
+use crate::shell::chrome::{Cut, caps, cut, group_label};
+use crate::shell::home::shown;
 use crate::theme::{Colors, radius, space, text as ty};
 
 const WIDTH: f32 = 920.0;
@@ -151,7 +152,7 @@ fn adding(d: &BomDialog, c: &Colors) -> Option<El> {
             .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
             .child(text("Generator nickname:").font(ty::LABEL).color(c.ink))
             .child(row().fill(c.well).radius(radius::ROW).border(0.5, c.edge).child(input))
-            .child(text(adding.path.clone()).font(ty::MICRO).color(c.ink_muted).truncate().min_w(0.0).shrink())
+            .child(cut(text(shown(std::path::Path::new(&adding.path))).font(ty::MICRO).color(c.ink_muted), &adding.path, Cut::Middle).min_w(0.0).shrink())
             .child(spacer())
             .child(Button::new("Cancel").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.bom_dialog_cancel_add()).build(&d.kit).key("bom-add-cancel"))
             .child(Button::new("Add generator").variant(ButtonVariant::Submit).control_size(ControlSize::Regular).on_press(|s: &mut State| s.bom_dialog_add()).build(&d.kit).key("bom-add-ok")),

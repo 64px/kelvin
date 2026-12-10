@@ -24,6 +24,7 @@ pub mod radius {
     pub const INSET: f32 = 4.0;
     pub const PANEL: f32 = 12.0;
     pub const ROW: f32 = 6.0;
+    pub const FIELD: f32 = 6.0;
     pub const BUTTON: f32 = 7.0;
     pub const SHEET: f32 = 14.0;
     pub const SHEET_INSET: f32 = 6.0;
@@ -49,6 +50,7 @@ pub mod space {
     pub const ICON_BUTTON: f32 = 28.0;
     pub const DIALOG_HEADER_H: f32 = 48.0;
     pub const HEADER_H: f32 = 40.0;
+    pub const FIELD_H: f32 = 24.0;
     pub const BUTTON_H: f32 = 26.0;
     pub const PRIMARY_H: f32 = 32.0;
     pub const DIALOG_FOOTER_H: f32 = 56.0;

@@ -2,12 +2,13 @@
 
 use std::borrow::Cow;
 
-use rune::{Color, Cursor, El, FileDialogOptions, GrowthSpec, ScrollSpec, Tx, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, FileDialogOptions, GrowthSpec, ScrollSpec, Tx, col, edit_access, el, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
 
 use super::{DESCRIPTION, FORMAT, LibraryTables, NICKNAME, OPTIONS, TableKind, URI, edit_of, filter_of};
 use crate::shell::State;
-use crate::shell::chrome::{caps, group_label};
+use crate::shell::chrome::{Cut, caps, cut, group_label};
+use crate::shell::home::shown;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
 const WIDTH: f32 = 1240.0;
@@ -107,7 +108,7 @@ fn grid_head(c: &Colors) -> El {
     head
 }
 
-fn cell(p: &LibraryTables, tab: usize, row_index: usize, column: usize, width: Option<f32>) -> El {
+fn cell(p: &LibraryTables, c: &Colors, tab: usize, row_index: usize, column: usize, width: Option<f32>) -> El {
     let Some(entry) = p.sides[tab].as_ref().and_then(|side| side.entries.get(row_index)) else { return el() };
     let invalid = column == NICKNAME && p.invalid == Some((tab, row_index));
     let input = TextInput::new(&entry.cells[column])
@@ -121,9 +122,38 @@ fn cell(p: &LibraryTables, tab: usize, row_index: usize, column: usize, width: O
         .on_change(move |s: &mut State, _| s.library_tables_select(row_index))
         .build(&p.kit)
         .key(format!("library-cell-{tab}-{row_index}-{column}"));
+    let stored = &entry.cells[column];
+    let shown_over = column == URI && !stored.text.is_empty() && !stored.focused && !stored.text.contains('$');
+    let body = if column == URI {
+        let full = stored.text.clone();
+        let uri_input = text_input(stored, ty::LABEL).color(if shown_over { Color::TRANSPARENT } else { c.ink })
+            .key(format!("library-cell-{tab}-{row_index}-{column}"))
+            .label("Value")
+            .single_line()
+            .grow(1.0)
+            .min_w(0.0)
+            .caret(c.accent, c.accent_wash)
+            .on_edit(edit_access(move |s: &mut State| edit_of(s, row_index, column)))
+            .on_input_change(move |s: &mut State, _| s.library_tables_select(row_index));
+        row()
+            .items_center()
+            .grow(1.0)
+            .min_w(0.0)
+            .child(uri_input)
+            .children(shown_over.then(|| {
+                row()
+                    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                    .items_center()
+                    .cursor(Cursor::Text)
+                    .on_press(move |s: &mut State| edit_of(s, row_index, column).focused = true)
+                    .child(cut(text(shown(std::path::Path::new(&full))).font(ty::LABEL).color(c.ink), &full, Cut::Middle).grow(1.0).min_w(0.0))
+            }))
+    } else {
+        input
+    };
     match width {
-        Some(width) => row().w(width).shrink().px(4.0).child(input.grow(1.0).min_w(0.0)),
-        None => row().grow(1.0).min_w(0.0).px(4.0).child(input.grow(1.0).min_w(0.0)),
+        Some(width) => row().w(width).shrink().px(4.0).child(body.grow(1.0).min_w(0.0)),
+        None => row().grow(1.0).min_w(0.0).px(4.0).child(body.grow(1.0).min_w(0.0)),
     }
 }
 
@@ -149,9 +179,9 @@ fn line(s: &State, position: usize) -> El {
     let Some(entry) = p.side().and_then(|side| side.entries.get(index)) else { return el() };
     let on = p.selected == Some(index);
     let marker = row().key(format!("library-select-{index}")).w(SELECT_W).shrink().h(ROW_H).items_center().justify_center().cursor(Cursor::Pointer).focusable(true).role("row").checked(on).label("Select row").on_press(move |s: &mut State| s.library_tables_select(index)).child(text((index + 1).to_string()).font(ty::MONO).color(if on { c.ink } else { c.ink_muted }));
-    let mut line = row().h(ROW_H).px(12.0).items_center().fill(crate::shell::chrome::stripe(s, position, if on { c.accent_wash } else { Color::TRANSPARENT })).child(marker).child(flag(p, index, false, entry.enabled)).child(flag(p, index, true, entry.visible)).child(cell(p, p.tab, index, NICKNAME, Some(COLUMNS[0].2))).child(cell(p, p.tab, index, URI, None));
+    let mut line = row().h(ROW_H).px(12.0).items_center().fill(crate::shell::chrome::stripe(s, position, if on { c.accent_wash } else { Color::TRANSPARENT })).child(marker).child(flag(p, index, false, entry.enabled)).child(flag(p, index, true, entry.visible)).child(cell(p, c, p.tab, index, NICKNAME, Some(COLUMNS[0].2))).child(cell(p, c, p.tab, index, URI, None));
     for (column, _, width) in &COLUMNS[1..] {
-        line = line.child(cell(p, p.tab, index, *column, Some(*width)));
+        line = line.child(cell(p, c, p.tab, index, *column, Some(*width)));
     }
     line
 }
@@ -167,7 +197,7 @@ fn grid(p: &LibraryTables, c: &Colors) -> El {
 
 fn substitutions(p: &LibraryTables, c: &Colors) -> El {
     let rows = p.substitutions.iter().enumerate().map(|(index, (name, value))| {
-        row().key(format!("library-sub-{index}")).h(24.0).px(16.0).gap(16.0).items_center().child(text(name.clone()).font(ty::MONO).color(c.ink).w(260.0).shrink()).child(text(value.clone()).font(ty::MONO).color(c.ink_muted).truncate().grow(1.0).min_w(0.0))
+        row().key(format!("library-sub-{index}")).h(24.0).px(16.0).gap(16.0).items_center().child(text(name.clone()).font(ty::MONO).color(c.ink).w(260.0).shrink()).child(cut(text(shown(std::path::Path::new(&value))).font(ty::MONO).color(c.ink_muted), &value, Cut::Middle).grow(1.0).min_w(0.0))
     });
     col().h(SUBS_H).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(group_label(c, "Available path substitutions")).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(rows))
 }
