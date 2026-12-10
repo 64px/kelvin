@@ -28,7 +28,7 @@ pub const LINES: &[Line] = &[
     Header("PCB Variables", ""),
     plain!("${FILENAME}", "board.kicad_pcb"),
     plain!("${FILEPATH}", "/path/to/board.kicad_pcb"),
-    plain!("${LAYER} (in text/tables)", "F.Cu, B.Cu, F.SilkS..."),
+    plain!("${LAYER} (in text/tables)", "F.Cu, B.Cu, F.SilkS\u{2026}"),
     Gap,
     Header("Footprint Cross-References", ""),
     Row("${refdes:field}", &[It("field_value"), T(" of footprint "), It("refdes")]),

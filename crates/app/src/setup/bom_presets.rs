@@ -103,7 +103,7 @@ fn list_view(c: &Colors, k: &Kit, title: &'static str, list: &List, which: Which
     });
     let delete = IconButton::new(&icons::REMOVE)
         .variant(IconButtonVariant::Ghost)
-        .label("Delete Preset")
+        .label("Delete preset")
         .disabled(list.selected.is_none())
         .on_press(move |s: &mut State| draft(s).list(which).delete())
         .build(k);

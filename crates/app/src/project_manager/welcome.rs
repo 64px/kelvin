@@ -282,7 +282,7 @@ fn tray(card: &Card, c: &Colors, size: [f32; 2]) -> El {
                     .child(text(layers(shown.facts.copper_layers)).font(ty::SPECIMEN).color(c.ink_muted)),
             ),
         Plate::Drawing => base,
-        Plate::Missing => base.child(el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().child(text("No board in this project").font(ty::LABEL).color(c.ink_muted))),
+        Plate::Missing => base.child(el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().child(text("No board in this project. Create one from the board actions.").font(ty::LABEL).color(c.ink_muted))),
     }
 }
 

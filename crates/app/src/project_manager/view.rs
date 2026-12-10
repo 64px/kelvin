@@ -275,7 +275,7 @@ fn prompt_card(s: &State, p: &Prompt) -> El {
                         s.manager.load_recent();
                     }
                 }),
-                button("prompt-ok", "OK", true, &s.theme.kit).on_press(|s: &mut State| s.manager.prompt = None),
+                button("prompt-ok", "Close", true, &s.theme.kit).on_press(|s: &mut State| s.manager.prompt = None),
             ],
         ),
         Prompt::UnsavedJobset { file, next } => (
@@ -332,7 +332,7 @@ fn prompt_card(s: &State, p: &Prompt) -> El {
                 ],
             )
         }
-        Prompt::Failed { title, message } => (title.clone(), message.clone(), vec![button("prompt-ok", "OK", true, &s.theme.kit).on_press(|s: &mut State| s.manager.prompt = None)]),
+        Prompt::Failed { title, message } => (title.clone(), message.clone(), vec![button("prompt-ok", "Close", true, &s.theme.kit).on_press(|s: &mut State| s.manager.prompt = None)]),
     };
     let card = col()
         .key("prompt")

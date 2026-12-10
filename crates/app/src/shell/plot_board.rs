@@ -127,7 +127,7 @@ pub(super) const SPEC: ExportSpec = ExportSpec {
         ("polygon_mode", "Plot graphic items using their contours"),
         ("dxf_stroke_font", "Use KiCad font to plot text"),
         ("single_file", "Single document"),
-        ("background_color", "Background Color"),
+        ("background_color", "Background color"),
         ("pdf_metadata", "Generate metadata from AUTHOR and SUBJECT variables"),
         ("front_fp_property_popups", "Generate property popups for front footprints"),
         ("back_fp_property_popups", "Generate property popups for back footprints"),

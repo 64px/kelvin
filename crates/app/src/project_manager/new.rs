@@ -70,7 +70,7 @@ pub fn create(s: &mut State, overwrite: bool) {
 
 fn details(s: &State, c: &Colors) -> El {
     let Some(t) = s.manager.template.and_then(|i| s.manager.templates.get(i)) else {
-        return col().child(text("No templates were found.").font(ty::BODY).color(c.ink_muted));
+        return col().child(text("No templates were found. Check the templates folder in Configure Paths, or start empty.").font(ty::BODY).color(c.ink_muted));
     };
     let description = if t.description.is_empty() { "This template has no description.".to_owned() } else { t.description.clone() };
     col().gap(6.0)
@@ -144,6 +144,7 @@ pub fn pane(s: &State, height: f32) -> El {
         .on_edit(|s: &mut State| &mut s.manager.folder);
     let browse = button("browse-folder", "Browse\u{2026}", false, &s.theme.kit).on_press(|s: &mut State| super::ask_folder(s));
     let error = s.manager.form_error.clone().map(|e| text(e).font(ty::LABEL).color(c.error).wrap());
+    let reason = missing(s).map(|why| text(why.to_owned()).font(ty::LABEL).color(c.ink_muted).wrap());
     let form = col()
         .key("new-form")
         .grow(1.0)
@@ -157,6 +158,7 @@ pub fn pane(s: &State, height: f32) -> El {
         .child(field("Folder", row().gap(8.0).child(well(c).grow(1.0).shrink().min_w(0.0).child(folder)).child(browse), c))
         .child(checkbox(s.manager.new_folder, "Create a new folder for the project", c))
         .children(error)
+        .children(reason)
         .child(
             row().gap(12.0)
                 .items_center()
