@@ -1,4 +1,6 @@
+pub(crate) mod arms;
 mod change;
+mod claim;
 mod design;
 mod grade;
 mod prng;
@@ -7,25 +9,32 @@ mod review;
 mod route;
 mod run;
 mod spec;
+mod stats;
+mod suite;
 
+use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use crate::bench_ax::Arm;
+use crate::bench_ax::{DEFAULT_BUDGET_USD, MODEL};
 use spec::{Family, Variant};
 
 const USAGE: &str = "usage: cargo xtask bench-agent list
+       cargo xtask bench-agent list-arms
        cargo xtask bench-agent make <family> [--seed N] [--variant generated|frozen|sealed] [--arm ARM] [--from RUN] [--sealed DIR] <dir>
-       cargo xtask bench-agent run <family> --arm ARM --root DIR [--seed N] [--variant ...] [--from RUN] [--sealed DIR] [--kelvin BIN] [--timeout SECONDS] [--dry]
+       cargo xtask bench-agent run <family> --arm ARM --root DIR [--seed N] [--variant ...] [--from RUN] [--sealed DIR] [--kelvin BIN] [--model MODEL] [--timeout SECONDS] [--dry]
        cargo xtask bench-agent grade <run dir>
        cargo xtask bench-agent report --out FILE <label>=<root>...
-  <family> is design, route, review or change; ARM is kelvin or kicad.";
+       cargo xtask bench-agent suite --plan FILE [--root DIR] [--dry]
+       cargo xtask bench-agent claim --baseline ARM --candidate ARM <results>...
+  <family> is design, route, review or change; ARM is kelvin, kelvin-bare, kelvin-cli, kicad-bare (alias kicad), kicad-skill, kicad-mcp or kicad-ipc.";
 
 struct Flags<'a> {
     seed: Option<u64>,
     variant: Variant,
-    arm: Arm,
+    arm: String,
+    model: Option<String>,
     source: Option<PathBuf>,
     root: Option<PathBuf>,
     kelvin: Option<PathBuf>,
@@ -39,7 +48,7 @@ fn absolute(path: &str) -> Result<PathBuf, String> {
 }
 
 fn flags<'a>(args: &[&'a str]) -> Result<Flags<'a>, String> {
-    let mut flags = Flags { seed: None, variant: Variant::Generated, arm: Arm::Kelvin, source: None, root: None, kelvin: None, timeout: 1800, dry: false, rest: Vec::new() };
+    let mut flags = Flags { seed: None, variant: Variant::Generated, arm: "kelvin".to_string(), model: None, source: None, root: None, kelvin: None, timeout: 1800, dry: false, rest: Vec::new() };
     let mut words = args.iter();
     while let Some(word) = words.next() {
         let mut value = || words.next().copied().ok_or_else(|| format!("{word} needs a value"));
@@ -53,7 +62,8 @@ fn flags<'a>(args: &[&'a str]) -> Result<Flags<'a>, String> {
                     other => return Err(format!("variant {other:?} is not generated, frozen or sealed")),
                 }
             }
-            "--arm" => flags.arm = Arm::parse(value()?)?,
+            "--arm" => flags.arm = value()?.to_string(),
+            "--model" => flags.model = Some(value()?.to_string()),
             "--from" => flags.source = Some(absolute(value()?)?),
             "--sealed" => {
                 flags.source = Some(absolute(value()?)?);
@@ -72,7 +82,28 @@ fn flags<'a>(args: &[&'a str]) -> Result<Flags<'a>, String> {
 
 fn order<'a>(family: &str, flags: &'a Flags) -> Result<run::Order<'a>, String> {
     let seed = flags.seed.unwrap_or_else(prng::os_seed);
-    Ok(run::Order { family: Family::parse(family)?, variant: flags.variant, seed, source: flags.source.as_deref(), arm: flags.arm })
+    Ok(run::Order { family: Family::parse(family)?, variant: flags.variant, seed, source: flags.source.as_deref(), arm: arms::by_name(&flags.arm)?, repeat: 0 })
+}
+
+fn list_arms() {
+    for spec in arms::arms() {
+        println!("{} (host {})", spec.name, spec.host.name());
+        println!("  note ({} bytes): {}", spec.note.len(), spec.note);
+        println!("  tools: {}", spec.tool_list());
+        match &spec.skill {
+            Some(dir) => {
+                let bytes = fs::metadata(dir.join("SKILL.md")).map(|meta| meta.len()).unwrap_or(0);
+                println!("  skill: {} ({bytes} bytes)", dir.display());
+            }
+            None => println!("  skill: {}", if spec.has_skill_tool() { "installed by kelvin ax setup" } else { "none" }),
+        }
+        let servers = spec.mcp_names();
+        println!("  mcp servers: {}", if servers.is_empty() { "none".to_string() } else { servers.join(", ") });
+        if let Some(pin) = spec.pin() {
+            println!("  pinned server: {} at {}, profile {}, {} tools, {} bytes of tools/list", pin.name, pin.sha, pin.profile, pin.tools, pin.tools_list_bytes);
+        }
+        println!("  instructions: {}", if spec.instructions == arms::Instructions::Full { "full" } else { "none" });
+    }
 }
 
 fn list() {
@@ -82,11 +113,15 @@ fn list() {
     }
 }
 
-fn execute(args: &[&str]) -> Result<(), String> {
+fn execute(args: &[&str]) -> Result<ExitCode, String> {
     match args {
         ["list"] => {
             list();
-            Ok(())
+            Ok(ExitCode::SUCCESS)
+        }
+        ["list-arms"] => {
+            list_arms();
+            Ok(ExitCode::SUCCESS)
         }
         ["make", family, rest @ ..] => {
             let flags = flags(rest)?;
@@ -97,26 +132,33 @@ fn execute(args: &[&str]) -> Result<(), String> {
             let job = run::make(&order, &folder)?;
             run::save_job(&job, &folder)?;
             println!("{} job {} in {}", job.family.name(), job.seed, folder.display());
-            Ok(())
+            Ok(ExitCode::SUCCESS)
         }
         ["run", family, rest @ ..] => {
             let flags = flags(rest)?;
             let root = flags.root.clone().ok_or("--root is required")?;
-            run::run(&order(family, &flags)?, &root, flags.kelvin.as_deref(), Duration::from_secs(flags.timeout), flags.dry)
+            let model = flags.model.as_deref().unwrap_or(MODEL);
+            run::run(&order(family, &flags)?, &root, flags.kelvin.as_deref(), model, DEFAULT_BUDGET_USD, Duration::from_secs(flags.timeout), flags.dry)?;
+            Ok(ExitCode::SUCCESS)
         }
         ["grade", dir] => {
             let graded = run::regrade(&absolute(dir)?)?;
             println!("{}", serde_json::to_string_pretty(&graded).map_err(|e| e.to_string())?);
-            Ok(())
+            Ok(ExitCode::SUCCESS)
         }
-        ["report", rest @ ..] => report::write(rest),
+        ["report", rest @ ..] => {
+            report::write(rest)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        ["suite", rest @ ..] => suite::execute(rest),
+        ["claim", rest @ ..] => claim::execute(rest),
         _ => Err(USAGE.to_string()),
     }
 }
 
 pub fn run(args: &[&str]) -> ExitCode {
     match execute(args) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(message) => {
             eprintln!("bench-agent: {message}");
             ExitCode::FAILURE

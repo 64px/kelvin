@@ -5,16 +5,27 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use super::arms::ArmSpec;
 use super::grade::grade;
 use super::spec::{Family, Job, Request, Seeding, Variant, fill, full_prompt, generate};
-use crate::bench_ax::{Arm, agent_command, agent_run, write_json};
+use crate::bench_ax::{agent_command, agent_run, write_json};
 
 pub struct Order<'a> {
     pub family: Family,
     pub variant: Variant,
     pub seed: u64,
     pub source: Option<&'a Path>,
-    pub arm: Arm,
+    pub arm: ArmSpec,
+    pub repeat: u64,
+}
+
+pub(crate) fn run_folder(root: &Path, arm: &str, family: Family, variant: Variant, seed: u64, repeat: u64) -> PathBuf {
+    let base = format!("{}-{}-{}", family.name(), variant.name(), seed);
+    if repeat > 0 {
+        root.join(arm).join(format!("{base}-r{repeat}"))
+    } else {
+        root.join(arm).join(base)
+    }
 }
 
 pub fn make(order: &Order, folder: &Path) -> Result<Job, String> {
@@ -27,7 +38,7 @@ pub fn make(order: &Order, folder: &Path) -> Result<Job, String> {
     }
     fill(&made.seeding, &folder.join("seed"))?;
     fill(&Seeding { copy: Some(folder.join("seed")), write: Vec::new() }, &folder.join("work"))?;
-    fs::write(folder.join("prompt.txt"), full_prompt(&made.job, order.arm)).map_err(|e| e.to_string())?;
+    fs::write(folder.join("prompt.txt"), full_prompt(&made.job, &order.arm)).map_err(|e| e.to_string())?;
     Ok(made.job)
 }
 
@@ -52,35 +63,64 @@ fn commit() -> String {
     Command::new("git").args(["log", "-1", "--format=%h"]).output().map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string()).unwrap_or_default()
 }
 
-pub fn run(order: &Order, root: &Path, kelvin: Option<&Path>, limit: Duration, dry: bool) -> Result<(), String> {
-    if order.arm == Arm::Kelvin && kelvin.is_none() {
-        return Err("the kelvin arm needs --kelvin BIN".into());
+fn seal_transcript(root: &Path, arm: &str, folder: &Path) -> Result<(), String> {
+    let name = folder.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let private_dir = root.join("private").join(arm).join(&name);
+    fs::create_dir_all(&private_dir).map_err(|e| format!("create {}: {e}", private_dir.display()))?;
+    let transcript = folder.join("transcript.jsonl");
+    if transcript.is_file() {
+        fs::rename(&transcript, private_dir.join("transcript.jsonl")).map_err(|e| format!("move the sealed transcript: {e}"))?;
     }
-    let folder: PathBuf = root.join(order.arm.name()).join(format!("{}-{}-{}", order.family.name(), order.variant.name(), order.seed));
+    let results_dir = root.join("results").join(arm).join(&name);
+    fs::create_dir_all(&results_dir).map_err(|e| format!("create {}: {e}", results_dir.display()))?;
+    fs::copy(folder.join("run.json"), results_dir.join("run.json")).map_err(|e| format!("copy the sealed run record: {e}"))?;
+    Ok(())
+}
+
+pub fn run_one(order: &Order, root: &Path, kelvin: Option<&Path>, model: &str, budget_usd: f64, limit: Duration) -> Result<Value, String> {
+    if order.arm.needs_kelvin() && kelvin.is_none() {
+        return Err(format!("arm {} needs --kelvin BIN", order.arm.name));
+    }
+    let folder = run_folder(root, order.arm.name, order.family, order.variant, order.seed, order.repeat);
     fs::create_dir_all(&folder).map_err(|e| format!("create {}: {e}", folder.display()))?;
     let job = make(order, &folder)?;
-    if dry {
-        let command = agent_command(order.arm, &folder, kelvin)?;
-        println!("{}", printed(&command, &folder));
-        save_job(&job, &folder)?;
-        return Ok(());
-    }
-    let mut record = agent_run(order.arm, &folder, kelvin, limit)?;
+    let mut record = agent_run(&order.arm, &folder, kelvin, model, budget_usd, limit)?;
     save_job(&job, &folder)?;
     let stop = record["stop"].as_str().unwrap_or("").to_string();
     record["family"] = json!(job.family.name());
     record["variant"] = json!(job.variant.name());
     record["seed"] = json!(job.seed);
+    record["repeat"] = json!(order.repeat);
     record["kelvin_commit"] = json!(commit());
     record["grade"] = grade(&folder, &job, &stop)?;
     write_json(&folder.join("run.json"), &record)?;
-    println!("{} {} {}: pass {}, {} tool calls, {:.2} USD", job.family.name(), job.seed, order.arm.name(), record["grade"]["pass"], record["tool_calls"]["total"], record["cost_usd"].as_f64().unwrap_or(0.0));
+    if order.variant == Variant::Sealed {
+        seal_transcript(root, order.arm.name, &folder)?;
+    }
+    Ok(record)
+}
+
+pub fn run(order: &Order, root: &Path, kelvin: Option<&Path>, model: &str, budget_usd: f64, limit: Duration, dry: bool) -> Result<(), String> {
+    if order.arm.needs_kelvin() && kelvin.is_none() {
+        return Err(format!("arm {} needs --kelvin BIN", order.arm.name));
+    }
+    let folder = run_folder(root, order.arm.name, order.family, order.variant, order.seed, order.repeat);
+    if dry {
+        fs::create_dir_all(&folder).map_err(|e| format!("create {}: {e}", folder.display()))?;
+        let job = make(order, &folder)?;
+        let command = agent_command(&order.arm, &folder, kelvin, model, budget_usd)?;
+        println!("{}", printed(&command, &folder));
+        save_job(&job, &folder)?;
+        return Ok(());
+    }
+    let record = run_one(order, root, kelvin, model, budget_usd, limit)?;
+    println!("{} {} {}: pass {}, {} tool calls, {:.2} USD", record["family"].as_str().unwrap_or_default(), record["seed"].as_u64().unwrap_or(0), order.arm.name, record["grade"]["pass"], record["tool_calls"]["total"], record["cost_usd"].as_f64().unwrap_or(0.0));
     Ok(())
 }
 
 pub fn regrade(folder: &Path) -> Result<Value, String> {
     let text = fs::read_to_string(folder.join("job.json")).map_err(|e| format!("read {}: {e}", folder.join("job.json").display()))?;
-    let job: Job = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let job: Job = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", folder.join("job.json").display()))?;
     let kept = fs::read_to_string(folder.join("run.json")).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok());
     let stop = kept.as_ref().and_then(|record| record["stop"].as_str()).unwrap_or("success").to_string();
     let graded = grade(folder, &job, &stop)?;
