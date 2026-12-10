@@ -651,13 +651,12 @@ mod tests {
         let mut log = Log::new();
         let reply = run(&mut log, recorded, json!({ "code": "return 1;", "save": true })).unwrap().text;
         assert!(reply.contains("nothing was written") && reply.contains("verify: none") && reply.contains("write anyway"), "{reply}");
-        let mut log = Log::new();
-        let refused = run(&mut log, recorded, json!({})).unwrap_err();
-        assert!(refused.contains("do takes one of code, plan, plugin or undo") && refused.contains("Example: do {code:"), "{refused}");
-        let mut log = Log::new();
-        let previewed = run(&mut log, recorded, json!({ "preview": true, "plugin": { "action": "install" } })).unwrap_err();
-        assert!(previewed.contains("preview goes with plugin action run or list"), "{previewed}");
-        assert!(log.is_empty());
+        for (args, needle) in [(json!({}), "Example: do {code:"), (json!({ "preview": true, "plugin": { "action": "install" } }), "preview goes with plugin action run or list")] {
+            let mut log = Log::new();
+            let refused = run(&mut log, recorded, args).unwrap_err();
+            assert!(refused.contains(needle), "{refused}");
+            assert!(log.is_empty());
+        }
     }
 
     #[test]

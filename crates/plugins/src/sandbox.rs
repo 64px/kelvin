@@ -508,7 +508,11 @@ fn describe<'js>(ctx: &Ctx<'js>, error: CaughtError<'js>, request: &JsRequest, c
         "TypeError" => "kelvin.help(name) and kelvin.commands(words) describe the API and its results",
         _ => "",
     };
-    Failure::new(&name, place, format!("{message}{line}"), hint)
+    let failure = Failure::new(&name, place, format!("{message}{line}"), hint);
+    match failure.teaches() {
+        true => failure,
+        false => Failure { hint: "fix the script at the place named, then run it again".to_string(), ..failure },
+    }
 }
 
 #[cfg(test)]
