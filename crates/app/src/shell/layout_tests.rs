@@ -114,14 +114,16 @@ fn the_canvas_is_the_free_rectangle_at_every_window_size() {
     for (width, height) in [(1440.0, 900.0), (1280.0, 720.0), (960.0, 640.0)] {
         let mut rt = open_pic(width, height);
         for view in views {
-            let mut expected = [0.0; 4];
             rt.update(move |s: &mut State, _| {
                 s.set_view(view);
-                expected = Frame::of(s, [width, height]).free();
             });
             for _ in 0..3 {
                 rt.frame(1.0 / 60.0);
             }
+            let mut expected = [0.0; 4];
+            rt.update(move |s: &mut State, _| {
+                expected = Frame::of(s, [width, height]).free();
+            });
             let canvas = rect_of(&rt, "canvas");
             for i in 0..4 {
                 assert!((canvas[i] - expected[i]).abs() <= 0.6, "{view:?} at {width}x{height}: canvas {canvas:?} is not the free rectangle {expected:?}");
