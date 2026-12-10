@@ -50,7 +50,10 @@ pub fn text_mode(text: &str) -> Cow<'_, str> {
 }
 
 pub fn write_text(path: &Path, contents: &[u8]) -> io::Result<()> {
-    write_text_mode(&mut std::fs::File::create(path)?, contents)
+    if std::fs::metadata(path).is_ok_and(|meta| !meta.is_file()) {
+        return write_text_mode(&mut std::fs::File::create(path)?, contents);
+    }
+    crate::atomic_file::write_with(path, |file| write_text_mode(file, contents))
 }
 
 #[cfg(test)]
@@ -61,6 +64,18 @@ mod tests {
         let mut written = Vec::new();
         super::write_text_mode(&mut written, text.as_bytes()).unwrap();
         assert_eq!(written, super::text_mode(&text).as_bytes());
+    }
+
+    #[test]
+    fn an_export_never_writes_over_the_old_bytes_so_a_stopped_one_leaves_them_whole() {
+        let directory = crate::test_ref::scratch("richio-atomic");
+        let (file, same_bytes) = (directory.join("out.txt"), directory.join("same-bytes"));
+        std::fs::write(&file, "old").unwrap();
+        std::fs::hard_link(&file, &same_bytes).unwrap();
+        super::write_text(&file, b"new").unwrap();
+        assert_eq!(std::fs::read_to_string(&same_bytes).unwrap(), "old");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
+        let _ = std::fs::remove_dir_all(&directory);
     }
 
     #[test]
