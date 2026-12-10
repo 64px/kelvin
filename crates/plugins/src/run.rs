@@ -302,7 +302,7 @@ impl Session {
                 return self.end(engine, Err(failure));
             }
             let file = frame.file.clone();
-            return self.abandon(Failure::new("cancelled", file, "the run was stopped before it finished", ""));
+            return self.abandon(Failure::new("cancelled", file, "the run was stopped before it finished", "run the plugin again to start over"));
         }
         let frame_clock = frame.clock.clone();
         self.state.clock = frame_clock.clone();
@@ -333,7 +333,7 @@ impl Session {
                     self.end(engine, Err(failure));
                 } else {
                     let file = frame.file.clone();
-                    self.abandon(Failure::new("cancelled", file, "the run was stopped before it finished", ""));
+                    self.abandon(Failure::new("cancelled", file, "the run was stopped before it finished", "run the plugin again to start over"));
                 }
             }
             Ok(Ok(Ok(value))) => frame.guest.reply(json!({ "ok": value }).to_string()),
