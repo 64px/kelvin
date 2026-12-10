@@ -312,6 +312,10 @@ impl RouterTool {
         self.with(|iface, _, _| iface.hole_to_hole_min())
     }
 
+    pub fn min_clearance(&mut self) -> i32 {
+        self.with(|iface, _, _| iface.min_clearance())
+    }
+
     pub fn reset_sizes(&mut self) {
         self.with(|_, router, _| router.update_sizes(&super::pns_sizes_settings::SizesSettings::default()));
     }

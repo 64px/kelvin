@@ -214,6 +214,10 @@ impl<'b> KicadIface<'b> {
         self.resolver.item_of(uuid)
     }
 
+    pub fn min_clearance(&self) -> i32 {
+        self.rules.design().min_clearance
+    }
+
     pub fn hole_to_hole_min(&self) -> i32 {
         self.rules.design().hole_to_hole_min
     }
