@@ -111,6 +111,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 10:5x | R-2 4 | b6a9c0446 | R1-S1b: the search keeps off its own net's copper (StickHub D19-1/D20-1/D21-1 6 of 6, 0 self-crossings; cm5 completion 0.8125 to 0.8029, others equal; existing_changed 0); steps 2 and 5 dropped on measurement (step 5 cost StickHub 3 of 6). R1-S2d step 7: Freerouting 2.6.0 head to head on five boards (docs/progress/release-R-2-router-vs-freerouting.md): Freerouting completes more on every board, Kelvin adds far fewer DRC errors and vias |
 | 2026-12-10 11:0x | A-2 9 | 500732101 | A4b (lead-built): a long `do` returns a job to poll, wait for or stop; a stopped route says what is left; `kelvin mcp` keeps a recovery copy of unsaved work that the next session offers, and creates .history/ in a project it changes, as the app does. agent-text pin d530846f (4388 B), ok on the merged tree. Router fault to R-1: on jetson with copper removed the autorouter's preparation has no stop point and no count (a stop at 20 s landed 40 s later, phase: working) |
 | 2026-12-10 11:1x | S-2 4 | 201c1d1cf | S3d (lead fixes: a failed fab run could delete files it did not write; batches and nested calls cut by the 5 s limit; a stopped DRC kept as the result; single-threaded DRC under plugins), S4c follow-up (S4c complete), schematic bad container or delete id refused, flaky stepped-run test fixed (race in the test, 0 of 20), route_report no_layer test fixed, plugins scratch removed at exit. Orchestrator after the merge: two empty hints in plugins run.rs filled, autosave.rs file budget 10 to 8; all cheap gates 0, agent-text ok. Open: zone.fill, plot and bundle jobs and the router have no Cancel from a plugin; engine and app test_ref scratch not cleaned |
+| 2026-12-10 12:1x | T-C 6 | aac388f8d | T4b: the Selection Filter is a panel at the foot of the right dock, open state per editor, the canvas overlay gone (lead fixes: Alt+F on a hidden dock collapsed the panel; the collapsed line disagreed with All items). Adds 16 B to State (28,944, over the 28,864 limit with W3A's growth; W boxes in batch 4) |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -124,6 +125,7 @@ Since 2026-12-10 07:5x the orchestrator also runs `cargo test --workspace --no-f
 
 | Date | v02 head | check | cheap gates |
 | --- | --- | --- | --- |
+| 2026-12-10 12:07 full suite (seat-app1) | 4c9f37838 (after S-2 4) | engine 2631 passed 0 failed, app 1041 passed 5 failed, cli 72 passed 1 failed, plugins 151, xtask 112, all other crates passed | app: the five W3A failures, fixes pending in W batch 4. cli: jobs stop_on_a_job (A4b) depends on a 3 s wait, nothing routed on a loaded PC; to A-2. Engine clean (route_report fixed by S-2 4) |
 | 2026-12-10 10:31 full suite (seat-eng) | ae8861ead (after W 3) | engine 2620 passed 1 failed, app 1040 passed 5 failed, plugins 146, xtask 112, all other crates passed | app, from W3A (docks): State size over 28,864 B, first_picture canvas slot, two Esc-during-drag lifecycle tests, point_edit polygon drag; to W for batch 4. engine: route_report no_layer, fixed in S-2's pending batch 4. sch_highlight fixed (U-1 4) |
 | 2026-12-10 08:57 full suite (seat-app2) | 1ee04a82c | engine 2608 passed 1 failed, app 1026 passed 1 failed, xtask 111 passed, plugins 141 passed, all other crates passed | engine: route_report_tests no_layer (S4c reads the open design's rules; the test writes .kicad_dru after open), to S-2; app: sch_highlight click-on-nothing, still with U-1. Four failures of the 07:52 run fixed (T-C 5, A-1 4) |
 | 2026-12-10 07:52 full suite (seat-eng) | about ce1b50ef3 | engine 2594 passed, app 1021 passed 3 failed, xtask 108 passed 2 failed, all other crates passed | app: sch_highlight click-on-nothing (U-1, U0d), view_control center-on-zoom (T-C, T3a), symbol_text second click (T-C, T1a); xtask: bench_agent design arm 'kelvin' and stock parts (A-1, A1a/A1b). All sent |
@@ -178,7 +180,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | T3b | T-C | Ember | S | 2 | merged | T-C 2 | done/T3b.md |
 | C1 | T-C | Ember | M | 3 | merged | T-C 4 | done/C1.md |
 | T3c | T-C | Ember | S | 3 | merged | T-C 2 | done/T3c.md |
-| T4b | T-C | Ember | S | 3 | todo | | |
+| T4b | T-C | Ember | S | 3 | merged | T-C 6 | done/T4b.md |
 | C3 | T-C | Ember | M | 4 | todo | | |
 | C2 | T-C | Ember | L | 5 | todo | | |
 | C6 | T-C | Ember | M | 5 | todo | | |
