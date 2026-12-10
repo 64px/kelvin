@@ -7,7 +7,6 @@ use crate::pcb::drc::job::DrcBoard;
 use crate::pcb::drc::provider::RunOptions;
 use crate::pcb::drc::report::{effective_exclusions, resolve_exclusions, Violation};
 use crate::pcb::drc::run::run_tests;
-use crate::geom::V2;
 use crate::pcb::item::Drawing;
 use crate::pcb::layer::{copper_stack, PcbLayerId, B_CU, B_SILKS, F_CU, F_SILKS};
 use crate::pcb::pad::{PadAttrib, PadProp};
@@ -238,14 +237,7 @@ pub fn board_checks(house: House, board: &Board) -> Vec<Check> {
                 } else {
                     "unnamed".to_string()
                 };
-                let centre = zone
-                    .outline
-                    .first()
-                    .map(|chain| {
-                        let bounds = chain.bbox(0);
-                        V2::new((bounds.left() + bounds.right()) / 2, (bounds.top() + bounds.bottom()) / 2)
-                    })
-                    .unwrap_or_default();
+                let centre = zone.outline.first().and_then(|chain| chain.points.first()).copied().unwrap_or_default();
                 (zone.min_thickness, format!("zone {label} at ({}, {})", millimetres(centre.x), millimetres(centre.y)))
             })
             .collect();
