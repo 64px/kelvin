@@ -251,7 +251,12 @@ impl BoardScene {
     }
 
     pub fn patched(mut self, old_board: &Board, board: &Board, inputs: &Inputs, view: ViewOptions, pixels_per_nm: f64, changed: &[Kiid]) -> Result<BoardScene, BoardScene> {
-        let Some(plan) = self.plan(old_board, board, &view, pixels_per_nm, changed) else { return Err(self) };
+        let net_labels = paint::track::net_label_tracks(board);
+        let present: FxHashSet<Kiid> = board.tracks.iter().map(|track| track.uuid()).collect();
+        let mut changed = changed.to_vec();
+        changed.extend(self.net_labels.symmetric_difference(&net_labels).copied().filter(|id| present.contains(id)));
+        let Some(plan) = self.plan(old_board, board, &view, pixels_per_nm, &changed) else { return Err(self) };
+        self.net_labels = Arc::new(net_labels);
         self.scene.clear_emphasis();
         let old_items = std::mem::take(&mut self.items);
         for item in &plan.released {
