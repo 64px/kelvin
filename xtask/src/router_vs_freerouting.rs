@@ -529,7 +529,7 @@ fn compare_row(row: &Row, options: &Options, jar: &Path) -> Result<BoardReport, 
     let kept_result = freerouting_variant(&pair.freerouting_board, &stripped_counts, &designer_engine_note, &work.join("freerouting-kept"), jar, limit, prepared.seconds);
     let (kept, mut flag_notes, mut default_differs) = match &kept_result {
         Ok(result) => (Some(result.axes.clone()), result.flag_notes.clone(), result.default_thread_ses_differs),
-        Err(_) => (None, Vec::new(), false),
+        Err(e) => (None, vec![format!("{} with pours kept: {e}", row.name)], false),
     };
     let removed_board = strip_pours(&prepared.stripped, &work.join("nopours"))?;
     let removed_report = work.join("stripped-no-pours.json");
@@ -545,7 +545,10 @@ fn compare_row(row: &Row, options: &Options, jar: &Path) -> Result<BoardReport, 
             default_differs |= result.default_thread_ses_differs;
             Some(result.axes.clone())
         }
-        Err(_) => None,
+        Err(e) => {
+            flag_notes.push(format!("{} with pours removed: {e}", row.name));
+            None
+        }
     };
     if kept.is_none() && removed.is_none() {
         let reason = match (&kept_result, &removed_result) {
@@ -625,7 +628,7 @@ pub fn run(args: &[&str]) -> ExitCode {
     }
     println!("both routers get the same stripped board, the same filled zones and the same wall-clock limit (the larger of the row timeout and 300 s); the Freerouting wall time includes export and import, the Kelvin wall time includes stripping and filling the board");
     for note in &notes {
-        println!("freerouting flags: {note}");
+        println!("freerouting: {note}");
     }
     if !default_differs.is_empty() {
         println!("the default-thread Freerouting session differs from the single-thread session on: {}", default_differs.join(", "));
