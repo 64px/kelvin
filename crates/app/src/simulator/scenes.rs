@@ -2,15 +2,10 @@ use super::{Panel, sim};
 use crate::shell::keymap::Action;
 use crate::shell::{State, View};
 
-const KNOWN_NGSPICE: &str = "D:/KiCad/bin/ngspice.dll";
-
 fn opened(s: &mut State) {
     s.set_view(View::Schematic);
     s.open_simulator();
     if s.simulator.is_some() {
-        if sim(s).path.is_empty() && std::path::Path::new(KNOWN_NGSPICE).is_file() {
-            sim(s).path = KNOWN_NGSPICE.to_owned();
-        }
         s.simulator_expand(true);
     }
 }
@@ -46,7 +41,7 @@ pub fn power(s: &mut State) {
     if s.simulator.is_some() {
         sim(s).options |= kelvin_engine::sch::netlist::spice::OPTION_SAVE_ALL_DISSIPATIONS;
         sim(s).command = rune::TextEdit::new(".tran 1u 10m");
-        s.simulator_probe("V(Net-_C1-Pad2_)");
+        s.simulator_probe("V(Net-_C1-Pad1_)");
         s.simulator_probe("I(R1)");
         s.simulator_probe("P(R1)");
     }
@@ -71,8 +66,15 @@ pub fn failed(s: &mut State) {
 pub fn missing(s: &mut State) {
     opened(s);
     if s.simulator.is_some() {
-        sim(s).path = "C:/Spice64/bin/ngspice.dll".to_owned();
-        sim(s).path_input = rune::TextEdit::new("C:/Spice64/bin/ngspice.dll");
+        let dir = s
+            .engine
+            .as_ref()
+            .map(|engine| engine.design().dir.clone())
+            .unwrap_or_default();
+        let path = dir.join("no-such-ngspice.dll");
+        let path = path.to_string_lossy().into_owned();
+        sim(s).path = path.clone();
+        sim(s).path_input = rune::TextEdit::new(&path);
         s.simulator_check_ngspice();
     }
 }
@@ -81,7 +83,7 @@ pub fn probe(s: &mut State) {
     dock(s);
     if s.simulator.is_some() {
         s.run(crate::shell::keymap::Action::SimProbe);
-        s.simulator_probe("V(Net-_C1-Pad2_)");
+        s.simulator_probe("V(Net-_C1-Pad1_)");
     }
 }
 
@@ -168,7 +170,7 @@ pub fn op_pins(s: &mut State) {
     op(s);
     let Some(ids) = s.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref()).map(|schematic| {
         schematic.screens[0].screen.items.iter().filter_map(|item| match item {
-            kelvin_engine::sch::screen::SchItem::Symbol(symbol) if symbol.fields.iter().any(|field| field.text.text.starts_with('U')) => Some(symbol.uuid),
+            kelvin_engine::sch::screen::SchItem::Symbol(symbol) if symbol.fields.iter().any(|field| field.text.text.starts_with('V')) => Some(symbol.uuid),
             _ => None,
         }).collect::<std::collections::HashSet<_>>()
     }) else { return };
@@ -178,6 +180,8 @@ pub fn op_pins(s: &mut State) {
     let canvas = &mut s.canvases[crate::shell::SHEET];
     let shifted = [canvas.center[0] + 260.0 / canvas.points_per_nm, canvas.center[1]];
     canvas.jump_to((shifted, canvas.points_per_nm));
+    s.run(Action::ZoomOut);
+    s.run(Action::ZoomOut);
 }
 
 pub fn cursors(s: &mut State) {
@@ -224,7 +228,11 @@ pub fn user_signal_complete(s: &mut State) {
     tran(s);
     if s.simulator.is_some() {
         s.simulator_bottom(super::Bottom::UserSignals);
-        sim(s).signal_input = rune::TextEdit::new("V(/c");
+        let Some(signal) = sim(s).chosen.first().cloned() else { return };
+        let name = signal.split(" (").next().unwrap_or(&signal);
+        let take = (name.chars().count() - 1).min(5);
+        let typed: String = name.chars().take(take).collect();
+        sim(s).signal_input = rune::TextEdit::new(&typed);
     }
 }
 

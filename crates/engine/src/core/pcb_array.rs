@@ -5,7 +5,7 @@
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
-use crate::geom::V2;
+use crate::geom::{COORD_LIMIT, V2};
 use crate::kiid::Kiid;
 use crate::pcb::text::FieldId;
 use crate::pcb::trigo::{EdaAngle, rotate_point_about};
@@ -18,7 +18,7 @@ use super::commit::Commit;
 use super::design::{DocId, Item};
 use super::pcb_align::{Children, hierarchy, parent_footprint, top_items};
 use super::pcb_edit::{board_item, deep_duplicate, expanded, modify_board};
-use super::pcb_item::{self, BoardItem, BoardRef};
+use super::pcb_item::{BoardItem, BoardRef};
 use super::pcb_array_numbering::ArrayAxis;
 use super::pcb_swap::{position, set_position};
 use super::pcb_transform;
@@ -39,10 +39,10 @@ pub(super) const CREATE_ARRAY: CommandDef = CommandDef {
         ArgDef::new("kind", ArgKind::Text, "The array: grid or circular.").values(&["grid", "circular"]).default("\"grid\""),
         ArgDef::new("nx", ArgKind::Integer, "Grid: the number of columns.").default("5"),
         ArgDef::new("ny", ArgKind::Integer, "Grid: the number of rows.").default("5"),
-        ArgDef::new("dx", ArgKind::Integer, "Grid: the column spacing in nanometres.").default("2540000"),
-        ArgDef::new("dy", ArgKind::Integer, "Grid: the row spacing in nanometres.").default("2540000"),
-        ArgDef::new("offset_x", ArgKind::Integer, "Grid: the x shift of each row, in nanometres.").default("0"),
-        ArgDef::new("offset_y", ArgKind::Integer, "Grid: the y shift of each column, in nanometres.").default("0"),
+        ArgDef::new("dx", ArgKind::Length, "Grid: the column spacing in nanometres.").default("2540000"),
+        ArgDef::new("dy", ArgKind::Length, "Grid: the row spacing in nanometres.").default("2540000"),
+        ArgDef::new("offset_x", ArgKind::Length, "Grid: the x shift of each row, in nanometres.").default("0"),
+        ArgDef::new("offset_y", ArgKind::Length, "Grid: the y shift of each column, in nanometres.").default("0"),
         ArgDef::new("stagger", ArgKind::Integer, "Grid: the stagger period; 1 is none.").default("1"),
         ArgDef::new("stagger_rows", ArgKind::Bool, "Grid: stagger rows, not columns.").default("true"),
         ArgDef::new("centred", ArgKind::Bool, "Grid: centre the array on the items instead of starting at them.").default("true"),
@@ -124,16 +124,18 @@ impl ArrayOptions {
         matches!(self, ArrayOptions::Circular { rotate_items: true, .. })
     }
 
-    pub(super) fn transform(&self, n: i32, pos: V2) -> (V2, EdaAngle) {
+    pub(super) fn transform(&self, n: i32, pos: V2) -> Result<(V2, EdaAngle), CommandError> {
         match *self {
             ArrayOptions::Grid { nx, ny, delta, offset, centred, .. } => {
-                let mut point = self.item_pos_relative_to_item0(n);
+                let point = self.item_pos_relative_to_item0(n)?;
                 if centred {
-                    let extent_x = (nx - 1) * delta.x + (ny - 1) * offset.x;
-                    let extent_y = (ny - 1) * delta.y + (nx - 1) * offset.y;
-                    point = point - V2::new(extent_x, extent_y) / 2.0;
+                    let extent_x = i64::from(nx - 1) * i64::from(delta.x) + i64::from(ny - 1) * i64::from(offset.x);
+                    let extent_y = i64::from(ny - 1) * i64::from(delta.y) + i64::from(nx - 1) * i64::from(offset.y);
+                    let half_x = crate::geom::util::ki_round(extent_x as f64 / 2.0);
+                    let half_y = crate::geom::util::ki_round(extent_y as f64 / 2.0);
+                    return offset_v2(i64::from(point.x) - i64::from(half_x), i64::from(point.y) - i64::from(half_y)).map(|at| (at, EdaAngle(0.0)));
                 }
-                (point, EdaAngle(0.0))
+                Ok((point, EdaAngle(0.0)))
             }
             ArrayOptions::Circular { n_pts, angle, angle_offset, clockwise, centre, rotate_items, .. } => {
                 let mut step = if angle == 0.0 { 360.0 * f64::from(n) / f64::from(n_pts) } else { angle * f64::from(n) };
@@ -142,7 +144,8 @@ impl ArrayOptions {
                     step = -step;
                 }
                 let new_pos = rotate_point_about(pos, centre, EdaAngle(step));
-                (new_pos - pos, EdaAngle(if rotate_items { step } else { 0.0 }))
+                let moved = offset_v2(i64::from(new_pos.x) - i64::from(pos.x), i64::from(new_pos.y) - i64::from(pos.y))?;
+                Ok((moved, EdaAngle(if rotate_items { step } else { 0.0 })))
             }
         }
     }
@@ -159,7 +162,7 @@ impl ArrayOptions {
         (x, y)
     }
 
-    fn item_pos_relative_to_item0(&self, n: i32) -> V2 {
+    fn item_pos_relative_to_item0(&self, n: i32) -> Result<V2, CommandError> {
         let ArrayOptions::Grid { horizontal_then_vertical, delta, offset, stagger, stagger_rows, .. } = *self else {
             unreachable!("grid positions belong to a grid")
         };
@@ -167,16 +170,27 @@ impl ArrayOptions {
         if !horizontal_then_vertical {
             std::mem::swap(&mut x, &mut y);
         }
-        let mut point = V2::new(x * delta.x + y * offset.x, y * delta.y + x * offset.y);
+        let mut point = (i64::from(x) * i64::from(delta.x) + i64::from(y) * i64::from(offset.x), i64::from(y) * i64::from(delta.y) + i64::from(x) * i64::from(offset.y));
         if stagger.abs() > 1 {
             let period = stagger.abs();
             let stagger_idx = (if stagger_rows { y } else { x }) % period;
             let stagger_delta = if stagger_rows { V2::new(delta.x, offset.y) } else { V2::new(offset.x, delta.y) };
             let factor = f64::from(stagger_idx).copysign(f64::from(stagger)) / f64::from(period);
-            point = point + V2::new((f64::from(stagger_delta.x) * factor) as i32, (f64::from(stagger_delta.y) * factor) as i32);
+            point.0 += (f64::from(stagger_delta.x) * factor) as i64;
+            point.1 += (f64::from(stagger_delta.y) * factor) as i64;
         }
-        point
+        offset_v2(point.0, point.1)
     }
+}
+
+fn offset_v2(x: i64, y: i64) -> Result<V2, CommandError> {
+    if x.abs() > 2 * i64::from(COORD_LIMIT) {
+        return Err(CommandError::argument("dx", "the array step is too large".to_string()));
+    }
+    if y.abs() > 2 * i64::from(COORD_LIMIT) {
+        return Err(CommandError::argument("dy", "the array step is too large".to_string()));
+    }
+    Ok(V2::new(x as i32, y as i32))
 }
 
 fn transform_item(commit: &mut Commit, options: &ArrayOptions, index: i32, id: Kiid) -> Result<(), CommandError> {
@@ -184,10 +198,10 @@ fn transform_item(commit: &mut Commit, options: &ArrayOptions, index: i32, id: K
         ArrayOptions::Circular { .. } => position(commit.design(), id)?,
         ArrayOptions::Grid { .. } => V2::default(),
     };
-    let (offset, rotation) = options.transform(index, pos);
+    let (offset, rotation) = options.transform(index, pos)?;
     let members = expanded(commit, &[id])?;
     for &member in &members {
-        modify_board(commit, member, |item| pcb_item::move_item(item, offset))?;
+        commit.translate(DocId::Board, member, offset)?;
     }
     let centre = if rotation.0 != 0.0 { position(commit.design(), id)? } else { position(commit.design(), id).unwrap_or_default() };
     let max_error = commit.design().pcb().design.max_error;
@@ -278,7 +292,7 @@ pub(super) fn reannotate_duplicates(commit: &mut Commit, board_footprints: &[Kii
     Ok(())
 }
 
-fn options(commit: &Commit, args: &Args) -> Result<ArrayOptions, CommandError> {
+fn options(args: &Args) -> Result<ArrayOptions, CommandError> {
     let int = |name: &str| {
         i32::try_from(args.int(name)).map_err(|_| CommandError::argument(name, "the value does not fit a coordinate".to_string()))
     };
@@ -287,27 +301,34 @@ fn options(commit: &Commit, args: &Args) -> Result<ArrayOptions, CommandError> {
         _ => Err(CommandError::argument(name, "an array has at least one place".to_string())),
     };
     if args.text("kind") == "circular" {
-        let [x, y] = args.opt_point("centre").ok_or_else(|| CommandError::argument("centre", "a circular array needs a centre".to_string()))?;
+        let centre = args.opt_v2("centre").ok_or_else(|| CommandError::argument("centre", "a circular array needs a centre".to_string()))?;
+        let places = count("count")?;
+        if places > 10_000 {
+            return Err(CommandError::argument("count", format!("an array has at most 10000 places; this one has {places}")));
+        }
         return Ok(ArrayOptions::Circular {
-            n_pts: count("count")?,
+            n_pts: places,
             angle: args.number("angle"),
             angle_offset: args.number("angle_offset"),
             clockwise: args.bool("clockwise"),
-            centre: commit.design().offset(DocId::Board, x, y)?,
+            centre,
             rotate_items: args.bool("rotate_items"),
             axis: ArrayAxis::default(),
             numbering: ArrayNumbering::default(),
         });
     }
     let (nx, ny) = (count("nx")?, count("ny")?);
-    nx.checked_mul(ny).ok_or_else(|| CommandError::argument("ny", "the array is too large".to_string()))?;
+    let places = nx.checked_mul(ny).ok_or_else(|| CommandError::argument("ny", "the array is too large".to_string()))?;
+    if places > 10_000 {
+        return Err(CommandError::argument("nx", format!("an array has at most 10000 places; this one has {nx} by {ny} ({places})")));
+    }
     Ok(ArrayOptions::Grid {
         nx,
         ny,
         horizontal_then_vertical: args.bool("horizontal_first"),
         reverse_numbering_alternate: args.bool("reverse_alternate"),
-        delta: V2::new(int("dx")?, int("dy")?),
-        offset: V2::new(int("offset_x")?, int("offset_y")?),
+        delta: V2::new(args.length("dx"), args.length("dy")),
+        offset: V2::new(args.length("offset_x"), args.length("offset_y")),
         stagger: int("stagger")?,
         stagger_rows: args.bool("stagger_rows"),
         centred: args.bool("centred"),
@@ -348,11 +369,17 @@ fn create_array(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     if selection.is_empty() {
         return Err(CommandError::argument("ids", "no board item to array".to_string()));
     }
-    let options = options(commit, args)?;
+    let options = options(args)?;
+    let places = i64::from(options.array_size());
+    let made = places * selection.len() as i64;
+    if made > 100_000 {
+        let name = if matches!(options, ArrayOptions::Circular { .. }) { "count" } else { "nx" };
+        return Err(CommandError::argument(name, format!("an array of {places} places with {} items makes {made} items; the limit is 100000 items", selection.len())));
+    }
     if options.rotates() {
         let members = expanded(commit, &selection)?;
         for index in 0..options.array_size() {
-            let (_, rotation) = options.transform(index, V2::default());
+            let (_, rotation) = options.transform(index, V2::default())?;
             for &id in members.iter().filter(|_| rotation.0 != 0.0) {
                 if let Some(reason) = pcb_transform::refusal(&board_item(commit, id)?, Some(rotation)) {
                     return Err(CommandError::Refused(format!("{id}: {reason}")));

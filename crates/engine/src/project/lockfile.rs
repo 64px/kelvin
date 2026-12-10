@@ -1,8 +1,10 @@
 // Port of KiCad 10.0.8 include/lockfile.h.
 
-use std::fs::OpenOptions;
+use std::collections::BTreeMap;
+use std::fs::{File, OpenOptions, TryLockError};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde_json::Value;
 
@@ -31,6 +33,54 @@ pub fn is_held_by_this_user(lock: &Path) -> bool {
     read_owner(lock).is_some_and(|(user, host)| user == user_id() && host == host_name())
 }
 
+pub fn project_lock_files(file: &Path) -> Vec<PathBuf> {
+    if file.extension().is_none_or(|extension| extension != "kicad_pro") {
+        return vec![file.to_path_buf()];
+    }
+    let documents = ["kicad_sch", "kicad_pcb"].map(|extension| file.with_extension(extension));
+    std::iter::once(file.to_path_buf()).chain(documents.into_iter().filter(|document| document.is_file())).collect()
+}
+
+fn held_here() -> MutexGuard<'static, BTreeMap<PathBuf, usize>> {
+    static HELD: Mutex<BTreeMap<PathBuf, usize>> = Mutex::new(BTreeMap::new());
+    HELD.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn held_key(lock: &Path) -> PathBuf {
+    std::fs::canonicalize(lock).unwrap_or_else(|_| lock.to_path_buf())
+}
+
+fn held_by_a_live_process(lock: &Path) -> bool {
+    File::open(lock).is_ok_and(|file| matches!(file.try_lock(), Err(TryLockError::WouldBlock)))
+}
+
+#[derive(Debug)]
+struct Hold {
+    path: PathBuf,
+    _shared: Option<File>,
+}
+
+impl Hold {
+    // Forced by Windows: an exclusive lock stops KiCad and Kelvin from reading the owner, so the holder shares the lock and a probe asks for it exclusively.
+    fn new(path: &Path) -> Hold {
+        let key = held_key(path);
+        *held_here().entry(key.clone()).or_default() += 1;
+        Hold { path: key, _shared: File::open(path).ok().filter(|file| file.try_lock_shared().is_ok()) }
+    }
+}
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        let mut held = held_here();
+        if let Some(count) = held.get_mut(&self.path) {
+            *count -= 1;
+            if *count == 0 {
+                held.remove(&self.path);
+            }
+        }
+    }
+}
+
 fn dir_writable(path: &Path) -> bool {
     let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     std::fs::metadata(dir).is_ok_and(|m| m.is_dir() && !m.permissions().readonly())
@@ -46,6 +96,7 @@ pub struct Lockfile {
     status: bool,
     remove_on_release: bool,
     pub error_msg: String,
+    hold: Option<Hold>,
 }
 
 impl Lockfile {
@@ -59,6 +110,7 @@ impl Lockfile {
             status: false,
             remove_on_release: true,
             error_msg: String::new(),
+            hold: None,
         };
         if filename.as_os_str().is_empty() {
             return lock;
@@ -81,6 +133,9 @@ impl Lockfile {
                     lock.file_created = false;
                     lock.status = false;
                     lock.error_msg = "Failed to access lock file".into();
+                } else {
+                    drop(file);
+                    lock.hold = Some(Hold::new(&lock.lock_filename));
                 }
             }
             Err(_) if lock.lock_filename.is_file() => {
@@ -101,9 +156,13 @@ impl Lockfile {
         }
         let user = user_id();
         let host = host_name();
-        if std::fs::write(&self.lock_filename, lock_info(&user, &host)).is_err() {
-            return false;
+        let ours = held_here().contains_key(&held_key(&self.lock_filename));
+        if !ours && std::fs::write(&self.lock_filename, lock_info(&user, &host)).is_err() {
+            let borrowed = held_by_a_live_process(&self.lock_filename);
+            self.status |= borrowed;
+            return borrowed;
         }
+        self.hold = Some(Hold::new(&self.lock_filename));
         self.username = user;
         self.hostname = host;
         self.file_created = true;
@@ -120,6 +179,10 @@ impl Lockfile {
         self.username == user_id() && self.hostname == host_name()
     }
 
+    pub fn held_by_other_process(&self) -> bool {
+        !self.file_created && !held_here().contains_key(&held_key(&self.lock_filename)) && held_by_a_live_process(&self.lock_filename)
+    }
+
     pub fn locked(&self) -> bool {
         self.file_created
     }
@@ -134,9 +197,10 @@ impl Lockfile {
 
     pub fn unlock_file(&mut self) {
         if self.file_created && self.check_user_and_host() {
-            if self.remove_on_release {
+            if self.remove_on_release && held_here().get(&held_key(&self.lock_filename)).is_none_or(|count| *count == 1) {
                 let _ = std::fs::remove_file(&self.lock_filename);
             }
+            self.hold = None;
             self.file_created = false;
             self.status = false;
             self.error_msg.clear();

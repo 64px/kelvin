@@ -19,7 +19,6 @@ use crate::outputs::Outputs;
 use crate::policy::Permissions;
 use crate::registry::Plugin;
 use crate::sandbox;
-use crate::trust;
 
 const GRACE: Duration = Duration::from_millis(500);
 const NESTING: u32 = 3;
@@ -65,6 +64,12 @@ pub enum Mode {
     Park,
 }
 
+pub struct Report {
+    pub command: String,
+    pub digest: Value,
+    pub output: Value,
+}
+
 pub struct Outcome {
     pub result: Result<Option<Value>, Failure>,
     pub logs: Logs,
@@ -73,6 +78,7 @@ pub struct Outcome {
     pub parked: Option<Parked>,
     pub timing: Timing,
     pub outputs: Outputs,
+    pub reports: Vec<Report>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -91,7 +97,7 @@ pub fn run(engine: &mut Engine, script: Script, mode: Mode) -> Outcome {
 
 impl Outcome {
     pub fn refused(engine: &Engine, failure: Failure) -> Outcome {
-        Outcome { result: Err(failure), logs: Logs::default(), diff: Diff::default(), revision: engine.revision(), parked: None, timing: Timing::default(), outputs: Outputs::default() }
+        Outcome { result: Err(failure), logs: Logs::default(), diff: Diff::default(), revision: engine.revision(), parked: None, timing: Timing::default(), outputs: Outputs::default(), reports: Vec::new() }
     }
 }
 
@@ -112,6 +118,8 @@ struct Frame {
 struct Outer {
     permissions: Permissions,
     marks: Vec<DraftMark>,
+    mark_reports: Vec<usize>,
+    reports: Vec<Report>,
     mark: DraftMark,
     asked: Instant,
 }
@@ -192,7 +200,7 @@ impl Session {
                 }
                 Event::Done(result) => self.end(engine, result),
                 Event::Lost(cause) => {
-                    let failure = Failure::new("the script stopped", &frame.file, cause, "");
+                    let failure = Failure::new("the script stopped", &frame.file, cause, "run the script again");
                     self.end(engine, Err(failure));
                 }
             }
@@ -210,7 +218,7 @@ impl Session {
 
     pub fn cancel(mut self, engine: &mut Engine) -> Outcome {
         if self.result.is_none() {
-            self.abandon(Failure::new("cancelled", &self.file.clone(), "the run was stopped before it finished", ""));
+            self.abandon(Failure::new("cancelled", &self.file.clone(), "the run was stopped before it finished", "run it again"));
         }
         self.finish(engine)
     }
@@ -259,7 +267,8 @@ impl Session {
             Mode::Apply | Mode::Park | Mode::Preview => engine.abort_draft(draft),
         }
         let timing = Timing { script: self.clock.script(), engine: self.clock.host(), total: self.clock.total() };
-        Outcome { result, logs: self.state.logs.take(), diff, revision: engine.revision(), parked, timing, outputs: std::mem::take(&mut self.state.outputs) }
+        let reports = if result.is_ok() { std::mem::take(&mut self.state.reports) } else { Vec::new() };
+        Outcome { result, logs: self.state.logs.take(), diff, revision: engine.revision(), parked, timing, outputs: std::mem::take(&mut self.state.outputs), reports }
     }
 
     fn answer(&mut self, engine: &mut Engine, op: String, args: String, sent: Instant) {
@@ -284,7 +293,7 @@ impl Session {
         let started = Instant::now();
         let state = &mut self.state;
         let reply = catch_unwind(AssertUnwindSafe(|| {
-            let args = serde_json::from_str(&args).map_err(|error| Failure::new("bad arguments", format!("kelvin.{op}"), error.to_string(), ""))?;
+            let args = serde_json::from_str(&args).map_err(|error| crate::host::bad_arguments(&op, &error))?;
             match op.as_str() {
                 "plugin" => nested(engine, state, args, &frame.clock, heap).map(Err),
                 _ => Host { engine, state }.call(&op, args).map(Ok),
@@ -323,10 +332,16 @@ impl Session {
         self.state.depth -= 1;
         self.state.permissions = outer.permissions;
         self.state.marks = outer.marks;
+        self.state.mark_reports = outer.mark_reports;
+        let inner_reports = std::mem::take(&mut self.state.reports);
+        self.state.reports = outer.reports;
         let value = result.and_then(|text| match text.as_str() {
             "" => Ok(Value::Null),
             text => serde_json::from_str(text).map_err(|error| Failure::new("unreadable result", &frame.file, error.to_string(), "return plain data")),
         });
+        if value.is_ok() {
+            self.state.reports.extend(inner_reports);
+        }
         let reply = match value {
             Ok(value) => json!({ "ok": value }),
             Err(failure) => {
@@ -363,9 +378,9 @@ fn nested(engine: &mut Engine, state: &mut HostState, args: Value, clock: &Clock
         return Err(Failure::new("a Python plugin cannot run inside a script", call.id, "only JavaScript plugins nest", "run it with the plugin tool"));
     }
     if state.depth == NESTING {
-        return Err(Failure::new("plugins nest too deep", call.id, format!("the limit is {NESTING}"), ""));
+        return Err(Failure::new("plugins nest too deep", call.id, format!("the limit is {NESTING}"), "call plugins one level deep; run the inner plugin with the plugin tool instead"));
     }
-    trust::check(&plugin)?;
+    let plugin = invoke::checked(&plugin)?;
     let params = invoke::params(engine, &plugin.manifest, &call.params.unwrap_or_default(), &state.selection)?;
     let limits = Limits { cpu: clock.limits.cpu.saturating_sub(clock.script()), wall: clock.limits.wall.saturating_sub(clock.total()), ..clock.limits };
     let inner = Arc::new(Clock::start(limits));
@@ -376,6 +391,8 @@ fn nested(engine: &mut Engine, state: &mut HostState, args: Value, clock: &Clock
     let outer = Outer {
         permissions: std::mem::replace(&mut state.permissions, narrowed),
         marks: std::mem::take(&mut state.marks),
+        mark_reports: std::mem::take(&mut state.mark_reports),
+        reports: std::mem::take(&mut state.reports),
         mark: state.draft.mark(),
         asked,
     };

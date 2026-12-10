@@ -39,20 +39,28 @@ pub fn probe(s: &mut State) {
     s.set_view(View::Schematic);
     s.open_fields_table();
     if s.fields_table.is_none() {
+        eprintln!("kelvin: scene set-up symbol-fields-table-probe: the fields table did not open");
         return;
     }
     let current = s.sheets.as_ref().map(|sheets| sheets.entries[sheets.current].path.clone()).unwrap_or_default();
-    let t = table(s);
-    t.probe = 1;
-    let row = t.rows.iter().position(|row| row.members.first().is_some_and(|member| member.sheet != current)).unwrap_or(0);
-    let column = t.active.1;
+    let (row, column) = {
+        let t = table(s);
+        t.probe = 1;
+        let row = t.rows.iter().position(|row| row.members.first().is_some_and(|member| member.sheet != current)).unwrap_or(0);
+        (row, t.active.1)
+    };
     s.fields_table_activate(row, column, &mut rune::Tx::default());
+    let still = s.sheets.as_ref().is_some_and(|sheets| sheets.entries[sheets.current].path == current);
+    if still {
+        s.fields_table_probe();
+    }
 }
 
 pub fn variants(s: &mut State) {
     s.set_view(View::Schematic);
     s.open_fields_table();
     if s.fields_table.is_none() {
+        eprintln!("kelvin: scene set-up symbol-fields-table-variants: the fields table did not open");
         return;
     }
     for name in ["Without sockets", "Assembly B"] {
@@ -86,18 +94,19 @@ pub fn export_tsv(s: &mut State) {
 pub fn export_naming(s: &mut State) {
     export(s);
     if s.fields_table.is_none() {
+        eprintln!("kelvin: scene set-up symbol-fields-table-export-name: the fields table did not open");
         return;
     }
     table(s).export.field = TextEdit::new(";");
     s.fields_table_preview();
-    s.fields_table_format_begin();
-    table(s).export.naming = Some(TextEdit::new("CSV"));
-    s.fields_table_format_save();
+    table(s).export.output = TextEdit::new("");
+    s.fields_table_export();
 }
 
 pub fn preset_naming(s: &mut State) {
     open_on_sheet(s);
     if s.fields_table.is_none() {
+        eprintln!("kelvin: scene set-up symbol-fields-table-preset-name: the fields table did not open");
         return;
     }
     s.fields_table_apply_preset("Grouped By Value");

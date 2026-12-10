@@ -26,12 +26,18 @@ pub enum Edit {
     EditFootprint,
 }
 
-fn ids(s: &mut State) -> Vec<String> {
+pub(in crate::shell) fn target(s: &mut State) -> bool {
     if s.shown_selection().is_empty()
+        && matches!(s.ui.view, View::Board | View::Footprint | View::Schematic | View::Symbol)
         && let Some(point) = s.ui.pointer
     {
         select::select_point(s, point, Modifiers::default());
     }
+    !s.shown_selection().is_empty()
+}
+
+fn ids(s: &mut State) -> Vec<String> {
+    target(s);
     s.shown_selection().iter().map(Kiid::to_string).collect()
 }
 

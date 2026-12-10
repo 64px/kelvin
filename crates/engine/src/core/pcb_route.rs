@@ -15,6 +15,8 @@ use crate::project::Project;
 use crate::router::pns_item::NetHandle;
 use crate::router::pns_kicad_iface::{net_handle, BoardChange, SizeChoice};
 use crate::router::pns_routing_settings::PnsMode;
+use crate::pcb::drc::describe::track_length;
+use crate::pcb::track::BoardTrack;
 use crate::router::router_tool::{RouteFailure, RouterTool};
 
 use super::args::{ArgDef, ArgKind, Args};
@@ -38,8 +40,8 @@ pub(super) const ROUTE: CommandDef = CommandDef {
                   default); else the track width of the net class. A route that does not reach `to` is refused with \
                   the point where it stops in mm, the item that blocks it by name, and what to try next.",
     args: &[
-        ArgDef::new("from", ArgKind::Anchor, "The start: a pad name such as C50.1, or [x, y] in nanometres on a pad, via or track.").required(),
-        ArgDef::new("to", ArgKind::Anchor, "The end: a pad name such as U2.14, or [x, y] in nanometres on a pad, via or track.").required(),
+        ArgDef::new("from", ArgKind::Anchor, "The start: a pad name such as R4.1, or [x, y] in nanometres on a pad, via or track.").required(),
+        ArgDef::new("to", ArgKind::Anchor, "The end: a pad name such as U7.3, or [x, y] in nanometres on a pad, via or track.").required(),
         ArgDef::new("net", ArgKind::Text, "A net name: only an item of this net starts the route."),
         ArgDef::new(
             "layer",
@@ -228,7 +230,22 @@ fn route(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         return Err(pcb_route_why::route(commit.design(), commit.project(), &mut tool, &request, failure));
     }
     let changes = tool.take_changes();
-    finish_command(commit, tool, changes)
+    let (length, vias) = added_copper(&changes);
+    finish_command(commit, tool, changes)?;
+    commit.output(serde_json::json!({ "length_mm": crate::ax::mm(length.round() as i64), "vias": vias }));
+    Ok(())
+}
+
+pub(super) fn added_copper(changes: &[BoardChange]) -> (f64, usize) {
+    let (mut length, mut vias) = (0.0, 0);
+    for change in changes {
+        match change {
+            BoardChange::Add { item: BoardTrack::Track(track), .. } => length += track_length(track),
+            BoardChange::Add { item: BoardTrack::Via(_), .. } => vias += 1,
+            _ => {}
+        }
+    }
+    (length, vias)
 }
 
 pub(super) fn apply(commit: &mut Commit, changes: Vec<BoardChange>) -> Result<(), CommandError> {

@@ -6,6 +6,7 @@ use rune::{Color, Cursor, El, Key, KeyEvent, ScrollSpec, col, el, row, spacer, t
 use super::super::chrome::{caps, surface};
 use super::super::State;
 use super::select::{Modifiers, Picked, apply};
+use crate::shell::keymap::Action;
 use crate::theme::{motion, radius, space, text as ty};
 use kelvin_render::Emphasis;
 
@@ -20,16 +21,27 @@ pub enum Choice {
     More,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Then {
+    Select,
+    Delete,
+}
+
 pub struct Menu {
     pub at: [f32; 2],
     picked: Picked,
     mods: Modifiers,
+    then: Then,
     pub pointed: Option<Choice>,
 }
 
 impl Menu {
     pub fn new(at: [f32; 2], picked: Picked, mods: Modifiers) -> Menu {
-        Menu { at, picked, mods, pointed: None }
+        Menu { at, picked, mods, pointed: None, then: Then::Select }
+    }
+
+    pub fn deleting(at: [f32; 2], picked: Picked, mods: Modifiers) -> Menu {
+        Menu { at, picked, mods, pointed: None, then: Then::Delete }
     }
 
     fn count(&self) -> usize {
@@ -77,6 +89,9 @@ fn choose(s: &mut State, choice: Choice) {
                 _ => menu.picked.kept.iter().map(|c| c.id).collect(),
             };
             apply(s, &ids, menu.mods);
+            if menu.then == Then::Delete {
+                s.run(Action::Delete);
+            }
         }
     }
 }
@@ -148,9 +163,11 @@ pub fn view(s: &State, menu: &Menu) -> El {
     let items = if count as f32 > VISIBLE_ROWS { items.max_h(space::ROW_H * VISIBLE_ROWS).scroll(ScrollSpec { stick_bottom: false }) } else { items };
     let rows = (count as f32).min(VISIBLE_ROWS) + 1.0 + f32::from(!menu.picked.more.is_empty());
     let height = rows * space::ROW_H + 9.0 + 8.0;
-    let viewport = s.canvases[super::editor(s).canvas()].viewport();
-    let x = menu.at[0].min(viewport[0] as f32 - MENU_W - space::EDGE).max(space::EDGE);
-    let y = menu.at[1].min(viewport[1] as f32 - height - space::EDGE).max(space::EDGE);
+    let canvas = super::editor(s).canvas();
+    let viewport = s.canvases[canvas].viewport();
+    let [left, top] = crate::shell::frame::canvas_origin(canvas);
+    let x = left + menu.at[0].min(viewport[0] as f32 - MENU_W - space::EDGE).max(space::EDGE);
+    let y = top + menu.at[1].min(viewport[1] as f32 - height - space::EDGE).max(space::EDGE);
     surface(c)
         .key("clarify")
         .pin(Some(x), Some(y), None, None)
@@ -173,7 +190,7 @@ pub fn highlight_scene(s: &mut State) {
     for (f, footprint) in board.footprints.iter().enumerate() {
         let Some((k, field)) = footprint.fields.iter().enumerate().find(|(_, field)| field.id == FieldId::Reference && field.text.base.visible) else { continue };
         let centre = field.text.base.pos;
-        s.canvases[super::super::BOARD].jump_to(([f64::from(centre.x), f64::from(centre.y)], 90.0 / 1_000_000.0));
+        s.canvases[super::super::BOARD].jump_to(([f64::from(centre.x), f64::from(centre.y)], 14.0 / 1_000_000.0));
         let accuracy = 3.0 * super::per_point(s);
         let on_a_stroke = (-40..=40).flat_map(|dx| (-10..=10).map(move |dy| centre + kelvin_engine::geom::V2::new(dx * 50_000, dy * 50_000))).find(|&at| {
             let under = super::board::under(s, at, accuracy);

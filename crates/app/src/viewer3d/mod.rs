@@ -91,12 +91,22 @@ struct Running {
     stage: Arc<AtomicU8>,
 }
 
+#[cfg(test)]
+thread_local! {
+    static SPAWN_FAILURE: std::cell::Cell<bool> = std::cell::Cell::new(false);
+}
+
+#[cfg(test)]
+fn set_spawn_failure_for_test(on: bool) {
+    SPAWN_FAILURE.with(|flag| flag.set(on));
+}
+
 pub struct Viewer3d {
     pub camera: TrackBall,
     pub built: Option<Built>,
     pub failed: Option<String>,
     running: Option<Running>,
-    stale: bool,
+    pub(crate) stale: bool,
     pub generation: u64,
     mouse_is_moving: bool,
     pub scale: f32,
@@ -497,15 +507,24 @@ impl State {
         let stage = Arc::new(AtomicU8::new(0));
         let waker = self.waker.clone();
         let reported = stage.clone();
-        std::thread::Builder::new()
-            .name("kelvin-3d-view".into())
-            .spawn(move || {
-                let _ = send.send(build(board, project, cfg, colors, chrome, &cache, parts, &reported));
-                if let Some(waker) = waker {
-                    waker();
-                }
-            })
-            .expect("the 3D view thread starts");
+        let work = move || {
+            let _ = send.send(build(board, project, cfg, colors, chrome, &cache, parts, &reported));
+            if let Some(waker) = waker {
+                waker();
+            }
+        };
+        #[cfg(test)]
+        let started = if SPAWN_FAILURE.with(|flag| flag.get()) {
+            kelvin_engine::threads::spawn_or_give_back_with_stack("kelvin-3d-view", usize::MAX >> 1, work)
+        } else {
+            kelvin_engine::threads::spawn_or_give_back("kelvin-3d-view", work)
+        };
+        #[cfg(not(test))]
+        let started = kelvin_engine::threads::spawn_or_give_back("kelvin-3d-view", work);
+        if started.is_err() {
+            viewer.failed = Some("Kelvin could not start a thread for the 3D view. Close other programs and try again.".to_owned());
+            return;
+        }
         viewer.stale = false;
         viewer.failed = None;
         viewer.running = Some(Running { result, stage });
@@ -713,7 +732,8 @@ impl State {
             Action::V3dCopyToClipboard => self.request_3d_export(export::Request::Clipboard),
             Action::ZoomIn | Action::V3dZoomInCenter => viewer.zoom_step(ZOOM_STEP),
             Action::ZoomOut | Action::V3dZoomOutCenter => viewer.zoom_step(1.0 / ZOOM_STEP),
-            Action::ZoomSelection | Action::SelectAll | Action::Delete | Action::ZoomRedraw => {}
+            Action::ZoomRedraw => viewer.board_changed(),
+            Action::ZoomSelection | Action::SelectAll | Action::Delete => {}
             _ => return false,
         }
         true
@@ -841,138 +861,4 @@ fn describe_item(board: &Board, net_settings: &NetSettings, item: BoardItemRef) 
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_view_command_moves_the_camera_over_time_and_at_once_when_animation_is_off() {
-        let mut viewer = Viewer3d::default();
-        let start = viewer.camera.get_rotation_matrix();
-        viewer.camera.interpolation_mode = CameraInterpolation::Bezier;
-        viewer.camera.set_t0_and_t1_current_t();
-        viewer.camera.view_command_t1(View3dType::Front);
-        viewer.request_start_moving_camera(DEFAULT_MOVING_SPEED);
-        assert_eq!(viewer.camera.get_rotation_matrix(), start, "the view waits for the first frame");
-        assert!(viewer.step_move(10.0));
-        assert!(viewer.step_move(10.1));
-        let midway = viewer.camera.get_rotation_matrix();
-        assert!(midway != start && viewer.moving.is_some(), "a tenth of a second at speed 2 is under the half of the move");
-        viewer.view(View3dType::Back);
-        assert!(viewer.camera.get_rotation_matrix() == midway, "a new view command is ignored while the camera moves");
-        assert!(viewer.step_move(10.6));
-        assert!(viewer.moving.is_none() && !viewer.step_move(10.7), "the move ends once its time is over");
-        let end = viewer.camera.get_rotation_matrix();
-
-        let mut instant = Viewer3d::default();
-        instant.cfg.camera_animation_enabled = false;
-        instant.camera.interpolation_mode = CameraInterpolation::Bezier;
-        instant.camera.set_t0_and_t1_current_t();
-        instant.camera.view_command_t1(View3dType::Front);
-        instant.request_start_moving_camera(DEFAULT_MOVING_SPEED);
-        assert!(instant.moving.is_none() && instant.camera.get_rotation_matrix() == end, "without animation the view is at its target at once");
-
-        let mut empty = Viewer3d::default();
-        empty.view(View3dType::Front);
-        assert!(empty.moving.is_none() && empty.camera.get_rotation_matrix() == end, "with no board built the view is at its target at once");
-    }
-
-
-    #[test]
-    fn a_saved_view_matrix_brings_the_camera_back_to_the_same_view() {
-        let mut viewer = Viewer3d::default();
-        viewer.cfg.camera_animation_enabled = false;
-        viewer.camera.rotate_x(0.7);
-        viewer.camera.rotate_z(-0.3);
-        viewer.camera.pan([4.0, -2.0, 0.0]);
-        viewer.camera.zoom(0.6);
-        let saved = viewer.camera.view_matrix;
-        let (zoom, position) = (viewer.camera.zoom, viewer.camera.camera_pos);
-        viewer.fit_screen();
-        viewer.view(View3dType::Back);
-        assert!(viewer.camera.view_matrix != saved);
-        viewer.apply_matrix(saved);
-        assert_eq!(viewer.camera.view_matrix, saved);
-        assert!((viewer.camera.zoom - zoom).abs() < 1e-4 * zoom, "the zoom follows the depth of the look-at point: {} against {zoom}", viewer.camera.zoom);
-        for axis in 0..3 {
-            assert!((viewer.camera.camera_pos[axis] - position[axis]).abs() < 1e-3, "camera position axis {axis}");
-        }
-        let mut too_far = saved;
-        too_far[3][2] *= 1000.0;
-        viewer.apply_matrix(too_far);
-        assert_eq!(viewer.camera.zoom, viewer.camera.max_zoom, "a stored view beyond the zoom limit is held at the limit");
-    }
-
-    #[test]
-    #[ignore = "release: needs the stock 3D model Package_TO_SOT_THT/TO-92_Inline.step, which the stock data of the Mac does not hold"]
-    fn the_3d_view_lists_each_model_it_did_not_find_with_the_path_it_tried() {
-        let path = Path::new(crate::test_ref::demo("pic_programmer/pic_programmer.kicad_pro"));
-        let mut s = crate::shell::State::blank();
-        s.install(crate::shell::open::open(path, s.look(), None).unwrap());
-        let engine = s.engine.as_ref().unwrap();
-        let mut found = engine.libraries().footprint("Package_TO_SOT_THT:TO-92_Inline").expect("the stock library has the footprint");
-        let mut lost = found.clone();
-        lost.models[0].filename = "${KIPRJMOD}/models/not-there.step".into();
-        found.models.truncate(1);
-        let mut board = Board::default();
-        board.footprints.push(found.into());
-        board.footprints.push(lost.into());
-        let cache = ModelCache::new(engine.project.as_ref(), Path::new(""));
-        let missing = missing_models(&board, &cache);
-        assert_eq!(missing.len(), 1, "{missing:?}");
-        assert!(missing[0].1.ends_with("not-there.step") && !missing[0].1.contains("${"), "{missing:?}");
-    }
-
-    #[test]
-    #[ignore = "release: TO-92 library footprint scene has 172 model vertices bare board zero with same body vertices"]
-    fn a_board_of_one_library_footprint_builds_a_scene_with_its_model() {
-        let path = Path::new(crate::test_ref::demo("pic_programmer/pic_programmer.kicad_pro"));
-        let mut s = crate::shell::State::blank();
-        s.install(crate::shell::open::open(path, s.look(), None).unwrap());
-        let engine = s.engine.as_ref().unwrap();
-        let footprint = engine.libraries().footprint("Package_TO_SOT_THT:TO-92_Inline").expect("the stock library has the footprint");
-        assert!(!footprint.models.is_empty(), "the footprint names a model");
-        let mut board = Board::default();
-        board.footprints.push(footprint.clone().into());
-        let cache = Mutex::new(ModelCache::new(engine.project.as_ref(), Path::new("")));
-        let built = build(std::sync::Arc::new(board), engine.project.as_ref().map(|project| project.file.clone()), Eda3dViewerSettings::default(), ColorSettings::default(), crate::theme::Colors::cold().ground.premul_srgb(1.0), &cache, Parts::default(), &AtomicU8::new(0)).expect("a board without an outline builds");
-        let mut bare_board = Board::default();
-        let mut bare = footprint.clone();
-        bare.models.clear();
-        bare_board.footprints.push(bare.into());
-        let built_bare = build(std::sync::Arc::new(bare_board), engine.project.as_ref().map(|project| project.file.clone()), Eda3dViewerSettings::default(), ColorSettings::default(), crate::theme::Colors::cold().ground.premul_srgb(1.0), &cache, Parts::default(), &AtomicU8::new(0)).expect("a board without models builds");
-        assert!(!built.lists.vertices.is_empty(), "the scene holds the model");
-        assert_eq!(built.lists.model_vertices.len(), 172, "the TO-92 model is in the scene");
-        assert_eq!(built_bare.lists.model_vertices.len(), 0, "without models the scene holds none");
-        assert!(built.lists.model_vertices.len() > built_bare.lists.model_vertices.len());
-        assert_eq!(built.lists.vertices.len(), built_bare.lists.vertices.len(), "the board body is the same");
-    }
-
-    #[test]
-    fn reload_board_builds_the_3d_view_again_from_the_board_in_memory_even_when_nothing_is_stale() {
-        use crate::shell::{State, View, open};
-        let path = std::path::Path::new(crate::test_ref::demo("pic_programmer/pic_programmer.kicad_pro"));
-        let mut s = State::blank();
-        s.install(open::open(path, s.look(), None).unwrap());
-        s.set_view(View::Board3d);
-        let wait = |s: &mut State| {
-            let started = std::time::Instant::now();
-            while s.viewer3d.running.is_some() {
-                assert!(started.elapsed().as_secs() < 240, "the 3D view was not built in time");
-                s.take_3d_build(f64::MAX);
-                std::thread::sleep(std::time::Duration::from_millis(20));
-            }
-        };
-        s.start_3d_build(false);
-        wait(&mut s);
-        assert!(s.viewer3d.built.is_some() && !s.viewer3d.stale);
-        let first = s.viewer3d.generation;
-        s.start_3d_build(false);
-        assert!(s.viewer3d.running.is_none(), "a built view that is not stale starts no build");
-        s.run(Action::V3dReload);
-        assert!(s.viewer3d.running.is_some(), "Reload board starts a build at once");
-        s.run(Action::V3dReload);
-        wait(&mut s);
-        assert_eq!(s.viewer3d.generation, first + 1, "a second press while the build runs starts no second build");
-        assert!(s.viewer3d.built.is_some());
-    }
-}
+mod tests;

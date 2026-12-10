@@ -53,10 +53,11 @@ pub struct Run<'a> {
     pub scratch: &'a Path,
     pub label: &'a str,
     pub kept: Option<&'a Path>,
+    pub config: Option<&'a Path>,
 }
 
-fn run(args: &[&str], design_file: &str, at: &Run) -> Result<String, String> {
-    let Run { project, rules, scratch, label, kept } = *at;
+pub fn run(args: &[&str], design_file: &str, at: &Run) -> Result<String, String> {
+    let Run { project, rules, scratch, label, kept, config } = *at;
     if let Some(text) = kept.and_then(|kept| fs::read_to_string(kept).ok()) {
         return Ok(text);
     }
@@ -67,6 +68,9 @@ fn run(args: &[&str], design_file: &str, at: &Run) -> Result<String, String> {
     let out = scratch.join(format!("{label}.out"));
     let mut command = crate::kicad_cli::command();
     command.args(args).arg("--output").arg(&out).arg(copy.join(design_file)).stdout(Stdio::null()).stderr(Stdio::null());
+    if let Some(config) = config {
+        command.env("KICAD_CONFIG_HOME", config);
+    }
     let code = crate::oracle_run::run_child(&mut command, LIMIT)?;
     let text = fs::read_to_string(&out).map_err(|e| format!("kicad-cli {} ended with {code} and wrote no report: {e}", args.join(" ")))?;
     if let Some(kept) = kept {
@@ -80,7 +84,7 @@ fn json(text: &str) -> Result<Value, String> {
     serde_json::from_str(text).map_err(|e| format!("the report is not JSON: {e}"))
 }
 
-fn report(json: Value, unconnected_key: &str) -> Report {
+pub fn report(json: Value, unconnected_key: &str) -> Report {
     let mut counts = BTreeMap::new();
     let mut violations = Vec::new();
     for sheet_or_board in json["sheets"].as_array().cloned().unwrap_or_else(|| vec![json.clone()]) {

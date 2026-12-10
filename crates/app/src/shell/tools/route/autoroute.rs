@@ -1,9 +1,10 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use kelvin_engine::core::{Autorouted, Call};
-use kelvin_engine::core::job::Job;
+use kelvin_engine::core::job::{Job, Stop};
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use serde_json::{Value, json};
@@ -20,19 +21,24 @@ pub struct AutorouteRun {
     items: Vec<Kiid>,
     shove: bool,
     result: Receiver<Result<Autorouted, String>>,
+    finished: Arc<AtomicBool>,
 }
 
 impl AutorouteRun {
     pub(super) fn shown(job: Arc<Job>) -> AutorouteRun {
         let (send, result) = channel();
         std::mem::forget(send);
-        AutorouteRun { job, items: Vec::new(), shove: false, result }
+        AutorouteRun { job, items: Vec::new(), shove: false, result, finished: Arc::default() }
+    }
+
+    pub(in crate::shell::tools) fn ready(&self) -> bool {
+        self.finished.load(Ordering::Acquire)
     }
 }
 
 pub fn autoroute_selected(s: &mut State) {
     if s.tools.active.is_some() {
-        return;
+        return s.toast("Autoroute", "Finish the current tool, then route.", false);
     }
     let selected = s.shown_selection();
     start(s, &selected, false);
@@ -57,10 +63,16 @@ fn arguments(items: &[Kiid], shove: bool) -> Value {
 }
 
 fn start(s: &mut State, selected: &[Kiid], shove: bool) {
-    if !matches!(s.ui.view, crate::shell::View::Board) || s.tools.autoroute_run.is_some() {
-        return;
+    if !matches!(s.ui.view, crate::shell::View::Board) {
+        return s.toast("Autoroute", "The board editor routes.", false);
     }
-    let Some(items) = s.engine.as_ref().map(|engine| engine.routable_items(selected)).filter(|items| !items.is_empty()) else { return };
+    if s.tools.autoroute_run.is_some() {
+        return s.toast("Autoroute", "An autoroute is already running.", false);
+    }
+    let Some(items) = s.engine.as_ref().map(|engine| engine.routable_items(selected)) else { return };
+    if items.is_empty() {
+        return s.toast("Autoroute", "Select pads, footprints, tracks or vias to route.", false);
+    }
     autoroute_card::close(s);
     s.last_output = Value::Null;
     let args = arguments(&items, shove);
@@ -74,22 +86,28 @@ fn start(s: &mut State, selected: &[Kiid], shove: bool) {
     };
     let job = Arc::new(Job::default());
     let (send, result) = channel();
-    let (running, waker) = (job.clone(), s.waker.clone());
+    let finished = Arc::new(AtomicBool::new(false));
+    let (running, waker, ended) = (job.clone(), s.waker.clone(), finished.clone());
     let started = std::thread::Builder::new().name("kelvin-autoroute".into()).stack_size(ROUTER_STACK).spawn(move || {
         let _ = send.send(input.run(&running).map_err(|error| error.to_string()));
+        ended.store(true, Ordering::Release);
         if let Some(waker) = waker {
             waker();
         }
     });
     match started {
-        Ok(_) => s.tools.autoroute_run = Some(AutorouteRun { job, items, shove, result }),
+        Ok(_) => s.tools.autoroute_run = Some(AutorouteRun { job, items, shove, result, finished }),
         Err(error) => s.toast("Not done", error.to_string(), false),
     }
 }
 
 pub fn stop(s: &mut State) -> bool {
     let Some(run) = s.tools.autoroute_run.as_ref() else { return false };
-    run.job.cancel();
+    if run.job.stop() == Stop::Run {
+        run.job.cancel();
+    } else {
+        run.job.discard();
+    }
     true
 }
 
@@ -136,11 +154,13 @@ fn finished(s: &mut State, items: Vec<Kiid>, shove: bool) {
     let output = std::mem::take(&mut s.last_output);
     let routed = output["routed"].as_u64().unwrap_or(0);
     let failed: Vec<Value> = output["failed"].as_array().cloned().unwrap_or_default();
-    s.last_output = json!({ "routed": routed, "failed": failed });
+    let stopped = output["cancelled"].as_bool().unwrap_or(false);
+    let not_tried = output["not_tried_count"].as_u64().unwrap_or(0);
+    s.last_output = output;
     autoroute_card::report(s, routed, &failed);
     autoroute_card::offer_again(s, items, shove);
-    if output["cancelled"].as_bool().unwrap_or(false) {
-        s.toast("Autoroute", format!("Stopped: {routed} connections routed."), false);
+    if stopped {
+        s.toast("Autoroute", format!("Stopped: {routed} routed, {not_tried} not tried."), false);
         return;
     }
     if !failed.is_empty() {
@@ -225,6 +245,17 @@ mod tests {
         assert_eq!(s.engine.as_ref().unwrap().design().pcb().tracks.len(), before, "one undo takes the tracks of both connections back");
     }
 
+
+    #[test]
+    fn a_selection_with_nothing_to_route_gets_a_toast() {
+        let (mut s, _) = one_open_connection();
+        let drawing = s.engine.as_ref().unwrap().design().pcb().drawings[0].uuid();
+        s.set_selection(std::iter::once(drawing).collect());
+        autoroute_selected(&mut s);
+        let said: Vec<&str> = s.ui.toasts.iter().map(|toast| toast.detail.as_str()).collect();
+        assert!(said.contains(&"Select pads, footprints, tracks or vias to route."), "{said:?}");
+        assert!(s.tools.autoroute_run.is_none());
+    }
 
     #[test]
     fn a_result_for_a_board_that_changed_while_it_routed_is_not_kept() {

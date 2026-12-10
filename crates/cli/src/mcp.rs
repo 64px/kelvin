@@ -41,25 +41,60 @@ fn called<S: Recover>(session: &mut S, tool: &Tool<S>, arguments: Value) -> Resu
     })
 }
 
+enum Incoming {
+    Line(String),
+    TooLarge,
+    InvalidUtf8,
+}
+
 pub fn serve<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str, input: impl BufRead + Send, output: impl Write) -> std::io::Result<()> {
-    let (send, lines) = std::sync::mpsc::channel::<std::io::Result<String>>();
+    let (send, lines) = std::sync::mpsc::channel::<std::io::Result<Incoming>>();
     let mut outcome = Ok(());
     std::thread::scope(|scope| {
         scope.spawn(move || {
             let mut input = input;
             loop {
-                let mut line = String::new();
-                match input.read_line(&mut line) {
-                    Ok(0) => break,
-                    Ok(_) => {
-                        if send.send(Ok(line)).is_err() {
-                            break;
+                let mut buffer: Vec<u8> = Vec::new();
+                let mut too_large = false;
+                let mut at_eof = false;
+                let mut lined = false;
+                while !lined {
+                    let available = match input.fill_buf() {
+                        Ok(available) => available,
+                        Err(error) => {
+                            let _ = send.send(Err(error));
+                            return;
                         }
-                    }
-                    Err(error) => {
-                        let _ = send.send(Err(error));
+                    };
+                    if available.is_empty() {
+                        at_eof = true;
                         break;
                     }
+                    let newline = available.iter().position(|&byte| byte == b'\n');
+                    let take = newline.map_or(available.len(), |at| at + 1);
+                    if !too_large && buffer.len() + take > kelvin_ax::attach::MAX_LINE_BYTES {
+                        too_large = true;
+                        buffer.clear();
+                    }
+                    if !too_large {
+                        buffer.extend_from_slice(&available[..take]);
+                    }
+                    lined = newline.is_some();
+                    input.consume(take);
+                }
+                if at_eof && buffer.is_empty() && !too_large {
+                    break;
+                }
+                let item = if too_large {
+                    Incoming::TooLarge
+                } else {
+                    match std::str::from_utf8(&buffer) {
+                        Err(_) => Incoming::InvalidUtf8,
+                        Ok(text) => Incoming::Line(text.to_owned()),
+                    }
+                };
+                if send.send(Ok(item)).is_err() {
+                    break;
                 }
             }
         });
@@ -73,12 +108,23 @@ fn write_line(output: &mut impl Write, value: &Value) -> std::io::Result<()> {
     output.flush()
 }
 
-fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str, lines: &std::sync::mpsc::Receiver<std::io::Result<String>>, mut output: impl Write) -> std::io::Result<()> {
+fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str, lines: &std::sync::mpsc::Receiver<std::io::Result<Incoming>>, mut output: impl Write) -> std::io::Result<()> {
     loop {
-        let line = match lines.recv() {
-            Ok(Ok(line)) => line,
+        let incoming = match lines.recv() {
+            Ok(Ok(incoming)) => incoming,
             Ok(Err(error)) => return Err(error),
             Err(_) => return Ok(()),
+        };
+        let line = match incoming {
+            Incoming::Line(line) => line,
+            Incoming::TooLarge => {
+                write_line(&mut output, &error_response(Value::Null, -32600, "request too large"))?;
+                continue;
+            }
+            Incoming::InvalidUtf8 => {
+                write_line(&mut output, &error_response(Value::Null, -32700, "the request is not valid UTF-8"))?;
+                continue;
+            }
         };
         if line.trim().is_empty() {
             continue;
@@ -108,7 +154,19 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                 let mut output_error: Option<std::io::Error> = None;
                 while !worker.is_finished() {
                     match lines.recv_timeout(Duration::from_millis(20)) {
-                        Ok(Ok(next)) => {
+                        Ok(Ok(Incoming::TooLarge)) => {
+                            if let Err(error) = write_line(&mut output, &error_response(Value::Null, -32600, "request too large")) {
+                                output_error = Some(error);
+                                break;
+                            }
+                        }
+                        Ok(Ok(Incoming::InvalidUtf8)) => {
+                            if let Err(error) = write_line(&mut output, &error_response(Value::Null, -32700, "the request is not valid UTF-8")) {
+                                output_error = Some(error);
+                                break;
+                            }
+                        }
+                        Ok(Ok(Incoming::Line(next))) => {
                             if next.trim().is_empty() {
                                 continue;
                             }
@@ -168,9 +226,22 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
             }
             continue;
         }
-        if let Some(response) = handle(session, tools, instructions, &request) {
+        if let Some(response) = handle_message(session, tools, instructions, &request) {
             write_line(&mut output, &response)?;
         }
+    }
+}
+
+fn handle_message<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, message: &Value) -> Option<Value> {
+    match message {
+        Value::Array(items) => {
+            if items.is_empty() {
+                return Some(error_response(Value::Null, -32600, "empty batch"));
+            }
+            let replies: Vec<Value> = items.iter().filter_map(|item| handle(session, tools, instructions, item)).collect();
+            (!replies.is_empty()).then_some(Value::Array(replies))
+        }
+        single => handle(session, tools, instructions, single),
     }
 }
 
@@ -202,8 +273,16 @@ fn handle<S: Recover>(session: &mut S, tools: &[Tool<S>], instructions: &str, re
         }
         "tools/call" => {
             let name = params["name"].as_str().unwrap_or_default();
+            let listed: Vec<&str> = tools.iter().map(|tool| tool.name.as_str()).collect();
+            if name.is_empty() {
+                return Some(error_response(id, -32602, &format!("tools/call needs params.name; the tools of this session are: {}", listed.join(", "))));
+            }
             let Some(tool) = tools.iter().find(|tool| tool.name == name) else {
-                return Some(error_response(id, -32602, &format!("unknown tool: {name}")));
+                return Some(json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": { "content": [{ "type": "text", "text": format!("unknown tool: {name}. The tools of this session are: {}. Call one of those", listed.join(", ")) }], "isError": true },
+                }));
             };
             let arguments = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
             match called(session, tool, arguments) {
@@ -357,8 +436,48 @@ mod tests {
         assert_eq!(replies[2]["result"]["content"][1]["data"], "AQIDBA==");
         assert!(replies[2]["result"].get("structuredContent").is_none());
         assert_eq!(replies[3]["result"]["isError"], true);
-        assert_eq!(replies[4]["error"]["code"], -32602);
+        assert_eq!(replies[3]["result"]["content"][0]["text"], "`by` must be an integer");
+        assert_eq!(replies[4]["result"]["isError"], true);
+        assert_eq!(replies[4]["result"]["content"][0]["text"], "unknown tool: missing. The tools of this session are: add. Call one of those");
         assert_eq!(replies[5]["error"]["code"], -32700);
         assert_eq!(total, 5);
+    }
+
+    #[test]
+    fn a_line_that_is_not_utf8_gets_a_parse_error_and_the_next_line_is_served() {
+        let tools: [Tool<i64>; 0] = [];
+        let mut input: Vec<u8> = vec![0xff, b'\n'];
+        input.extend_from_slice(br#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#);
+        input.push(b'\n');
+        let mut total = 0;
+        let mut output = Vec::new();
+        serve(&mut total, &tools, "", input.as_slice(), &mut output).unwrap();
+        let replies: Vec<Value> = String::from_utf8(output).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(replies.len(), 2);
+        assert_eq!(replies[0]["error"]["code"], -32700);
+        assert_eq!(replies[0]["error"]["message"], "the request is not valid UTF-8");
+        assert_eq!(replies[1], json!({ "jsonrpc": "2.0", "id": 1, "result": {} }));
+    }
+
+    #[test]
+    fn a_batch_is_answered_element_by_element() {
+        let tools: [Tool<i64>; 0] = [];
+        let input = concat!(
+            r#"[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"ping"}]"#,
+            "\n",
+            "[]\n",
+            r#"[{"jsonrpc":"2.0","method":"notifications/initialized"}]"#,
+            "\n",
+        );
+        let mut total = 0;
+        let mut output = Vec::new();
+        serve(&mut total, &tools, "", input.as_bytes(), &mut output).unwrap();
+        let replies: Vec<Value> = String::from_utf8(output).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(replies.len(), 2, "a batch of only notifications gets no reply");
+        assert_eq!(replies[0].as_array().unwrap().len(), 2);
+        assert_eq!(replies[0][0]["id"], 1);
+        assert_eq!(replies[0][1]["id"], 2);
+        assert_eq!(replies[1]["error"]["code"], -32600);
+        assert_eq!(replies[1]["error"]["message"], "empty batch");
     }
 }

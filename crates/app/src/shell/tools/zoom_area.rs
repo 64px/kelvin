@@ -7,7 +7,8 @@ use super::{Active, select, world};
 use crate::shell::{State, View};
 
 pub fn start(s: &mut State) {
-    if matches!(s.ui.view, View::Board | View::Schematic | View::Footprint | View::Symbol) && s.tools.active.is_none() {
+    if matches!(s.ui.view, View::Board | View::Schematic | View::Footprint | View::Symbol) {
+        super::end_active(s);
         s.tools.select.cancel();
         s.tools.active = Some(Active::ZoomArea);
     }

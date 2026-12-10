@@ -115,7 +115,7 @@ pub(super) const SHEET_SAVE_COPY: CommandDef = CommandDef {
                   does; the design keeps its own files. A name whose extension is not .kicad_sch gets it. The file is \
                   written at once and undo leaves it.",
     args: &[
-        ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it.").required(),
+        ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it; leave it out when the design has one."),
         ArgDef::new("path", ArgKind::Text, "The new file, absolute or relative to the project directory.").file(FileArg::Path).required(),
     ],
     kicad_actions: &["eeschema.EditorControl.saveCurrSheetCopyAs"],
@@ -123,8 +123,8 @@ pub(super) const SHEET_SAVE_COPY: CommandDef = CommandDef {
 };
 
 fn sheet_save_copy(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
+    let doc = super::args::schematic_document_for_commit(commit, args)?;
     let design = commit.design();
-    let doc = super::sch_create::screen_document(design, args.text("document"))?;
     let mut name = args.text("path").to_string();
     if name.to_lowercase().rsplit('.').next() != Some("kicad_sch") {
         if !name.ends_with('.') {

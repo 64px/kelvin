@@ -7,6 +7,8 @@ mod pcb_route_auto_job;
 pub use pcb_route_auto_job::{AutorouteInput, Autorouted};
 mod stamp;
 pub use stamp::Stamp;
+mod disk_stamps;
+use disk_stamps::{ChangedOnDisk, DiskStamps};
 #[cfg(test)]
 mod stamp_tests;
 mod circuit;
@@ -72,6 +74,8 @@ mod save_tests;
 #[cfg(test)]
 mod incomplete_sheet_tests;
 #[cfg(test)]
+mod open_tests;
+#[cfg(test)]
 mod bus_aliases_tests;
 #[cfg(test)]
 mod sch_symbol_editor_tests;
@@ -95,6 +99,7 @@ pub mod ar_autoplacer;
 mod ar_matrix;
 mod pcb_autoplace;
 pub use pcb_autoplace::{AutoplaceJob, AutoplaceOutcome};
+pub use pcb_route_couple::share_of;
 #[cfg(test)]
 mod pcb_autoplace_tests;
 #[cfg(test)]
@@ -225,6 +230,9 @@ mod pcb_route_field;
 mod pcb_place_near;
 mod pcb_route_why;
 mod pcb_route_pairs;
+mod pcb_route_plan;
+mod pcb_route_check;
+mod pcb_route_report;
 mod pcb_route_limits;
 mod pcb_route_spec;
 mod pcb_route_tune;
@@ -379,6 +387,8 @@ mod pcb_select_unconnected_tests;
 #[cfg(test)]
 mod pcb_corner_tests;
 #[cfg(test)]
+mod pcb_range_tests;
+#[cfg(test)]
 mod pcb_tests;
 #[cfg(test)]
 mod pcb_barcode_tests;
@@ -413,6 +423,8 @@ mod pcb_zone_merge_tests;
 #[cfg(test)]
 mod pcb_microwave_tests;
 #[cfg(test)]
+mod pcb_edit_gaps_tests;
+#[cfg(test)]
 mod pcb_increment_tests;
 #[cfg(test)]
 mod pcb_group_members_tests;
@@ -422,6 +434,8 @@ mod pcb_table_edit_tests;
 mod pcb_inspect_tests;
 #[cfg(test)]
 mod pcb_place_near_tests;
+#[cfg(test)]
+mod pcb_create_tests;
 #[cfg(test)]
 mod route_command_tests;
 #[cfg(test)]
@@ -447,6 +461,8 @@ mod sch_global_edit_tests;
 #[cfg(test)]
 mod sch_import_graphics_tests;
 #[cfg(test)]
+mod document_inference_tests;
+#[cfg(test)]
 mod sch_move_to_sheet_tests;
 #[cfg(test)]
 mod sch_table_cells_tests;
@@ -465,7 +481,7 @@ mod vcs_tests;
 
 use std::collections::BTreeSet;
 use std::fmt;
-use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -498,7 +514,7 @@ pub use pcb_text::{GraphicsDefault, graphics_defaults};
 pub use project::{PROJECT_OPS, ProjectOpDef, project_op};
 pub use queries::{QUERIES, QueryDef, find_query};
 pub use route_steps::{ROUTE_STEPS, RouteLoan, RouteStep, StepDef, find_route_step};
-pub use vcs::{VCS_COMMANDS, VCS_QUERIES, VcsCommandDef, VcsProject, find_vcs_command, vcs_call, vcs_command};
+pub use vcs::{REWRITES, VCS_COMMANDS, VCS_QUERIES, VcsCommandDef, VcsProject, find_vcs_command, vcs_call, vcs_command};
 
 use commit::{Finished, Picker, diff, put_data_in_previous_state};
 
@@ -567,6 +583,7 @@ pub enum CommandError {
     ReadOnlyProperty(String),
     PropertyNotAvailable(String),
     PropertyOutOfRange { name: String, reason: String },
+    Internal(String),
 }
 
 impl CommandError {
@@ -605,6 +622,7 @@ impl fmt::Display for CommandError {
             CommandError::ReadOnlyProperty(name) => write!(f, "property {name:?} is read-only"),
             CommandError::PropertyNotAvailable(name) => write!(f, "property {name:?} is not available for this item now"),
             CommandError::PropertyOutOfRange { name, reason } => write!(f, "property {name:?}: {reason}"),
+            CommandError::Internal(message) => write!(f, "internal error: {message}. The design was put back as it was before the command"),
         }
     }
 }
@@ -657,8 +675,17 @@ pub struct SaveError {
     pub error: std::io::Error,
 }
 
+impl SaveError {
+    pub fn changed_on_disk(&self) -> Option<&[PathBuf]> {
+        self.error.get_ref().and_then(|inner| inner.downcast_ref::<ChangedOnDisk>()).map(|changed| changed.0.as_slice())
+    }
+}
+
 impl fmt::Display for SaveError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.changed_on_disk().is_some() {
+            return self.error.fmt(f);
+        }
         write!(f, "{}: {}", self.path.display(), self.error)
     }
 }
@@ -687,6 +714,7 @@ pub struct Engine {
     newest_revision: u64,
     modified: BTreeSet<DocId>,
     project_modified: bool,
+    project_marked_in_draft: bool,
     settings_moved: bool,
     local_settings_moved: bool,
     board_project_pending: bool,
@@ -700,6 +728,9 @@ pub struct Engine {
     pending_fill: Option<Board>,
     pending_autoroute: Option<pcb_route_auto::Routed>,
     drafting: Option<BTreeSet<DocId>>,
+    poisoned: Option<String>,
+    #[cfg(debug_assertions)]
+    panic_in_undo: bool,
     courtyard_cache: std::sync::Arc<pcb_courtyard_conflicts::CourtyardCache>,
     courtyard_facts: std::sync::Arc<std::sync::Mutex<Option<(u64, Arc<CourtyardFacts>)>>>,
     snap_index: std::sync::Arc<revision_cache::RevisionCache<pcb_snap::SnapIndex>>,
@@ -710,12 +741,13 @@ pub struct Engine {
     app_requests: Vec<AppRequest>,
     first_save: crate::project::first_save::FirstSave,
     pub(crate) ax_cache: crate::ax::Cache,
+    disk: DiskStamps,
     identity: Arc<()>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppRequest {
-    MoveItems { ids: Vec<Kiid>, client: String },
+    MoveItems { ids: Vec<Kiid>, client: String, connection: u64 },
     RunAction(String),
 }
 
@@ -750,6 +782,7 @@ impl Engine {
             newest_revision: 0,
             modified: BTreeSet::new(),
             project_modified: false,
+            project_marked_in_draft: false,
             settings_moved: false,
             local_settings_moved: false,
             board_project_pending: false,
@@ -763,6 +796,9 @@ impl Engine {
             pending_fill: None,
             pending_autoroute: None,
             drafting: None,
+            poisoned: None,
+            #[cfg(debug_assertions)]
+            panic_in_undo: false,
             courtyard_cache: Default::default(),
             courtyard_facts: Default::default(),
             snap_index: Default::default(),
@@ -773,6 +809,7 @@ impl Engine {
             app_requests: Vec::new(),
             first_save: Default::default(),
             ax_cache: Default::default(),
+            disk: Default::default(),
             fill_memo_owner: None,
         }
     }
@@ -947,5 +984,9 @@ pub fn describe(calls: &[Call]) -> String {
 
 #[cfg(test)]
 mod route_critic_tests;
+#[cfg(test)]
+mod route_inputs_tests;
+#[cfg(test)]
+mod route_report_tests;
 #[cfg(test)]
 mod route_tune_run_tests;

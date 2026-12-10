@@ -88,6 +88,30 @@ fn exchange_footprints(commit: &mut Commit, args: &Args) -> Result<(), CommandEr
     let max_error = board.design.max_error;
     let mut rows = Vec::new();
     let mut replacements: Vec<(Kiid, Footprint)> = Vec::new();
+    let matched_any = board.footprints.iter().any(|footprint| matched(footprint));
+    let mut left: Vec<Value> = Vec::new();
+    match args.text("match") {
+        "selected" => {
+            for id in selection.iter().filter(|id| !board.footprints.iter().any(|footprint| footprint.uuid == **id)).take(5) {
+                left.push(json!({ "what": id.to_string(), "why": "no footprint has this id", "fix": "pass ids from find {kind: \"part\"}, or match: \"reference\" with a pattern" }));
+            }
+        }
+        "all" => {
+            if board.footprints.is_empty() {
+                left.push(json!({ "what": "any footprint", "why": "the board has no footprints to exchange", "fix": "place a footprint first" }));
+            }
+        }
+        kind => {
+            if !matched_any {
+                let why = match kind {
+                    "reference" => format!("no footprint reference matches {pattern:?}"),
+                    "value" => format!("no footprint value matches {pattern:?}"),
+                    _ => format!("no footprint has library id {pattern}"),
+                };
+                left.push(json!({ "what": pattern, "why": why, "fix": "check the pattern with find {kind: \"part\"}" }));
+            }
+        }
+    }
     for existing in board.footprints.iter().rev().filter(|footprint| matched(footprint)) {
         let target = new_id.clone().unwrap_or_else(|| existing.fpid.clone());
         let reference = existing.reference().to_string();
@@ -113,6 +137,10 @@ fn exchange_footprints(commit: &mut Commit, args: &Args) -> Result<(), CommandEr
     for (id, footprint) in replacements {
         commit.modify(DocId::Board, id, |slot| *slot = Item::Board(BoardItem::Footprint(footprint)))?;
     }
-    commit.output(json!({ "report": rows }));
+    let mut output = json!({ "report": rows });
+    if !left.is_empty() {
+        output["left"] = json!(left);
+    }
+    commit.output(output);
     Ok(())
 }

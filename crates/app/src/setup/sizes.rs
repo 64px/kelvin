@@ -6,7 +6,7 @@ use rune::{El, col, row, text};
 use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit};
 use serde_json::{Value, json};
 
-use super::fields::{INPUT_W, Length, input, units_label};
+use super::fields::{INPUT_W, Length, input, optional, units_label};
 use super::{Body, Fault, body_mut};
 use crate::shell::{State, icons};
 use crate::theme::text as ty;
@@ -47,11 +47,17 @@ impl Draft {
     }
 
     pub fn args(&self, units: EdaUnits) -> Result<Value, (String, String)> {
-        let rows = |grid: usize| self.grids[grid].iter().enumerate().filter(|(_, cells)| !cells[0].edit.text.trim().is_empty());
-        let tracks: Vec<Value> = rows(0).map(|(_, cells)| json!(cells[0].get(units))).collect();
+        let mut tracks = Vec::new();
+        for (index, cells) in self.grids[0].iter().enumerate() {
+            if cells[0].edit.text.trim().is_empty() {
+                continue;
+            }
+            tracks.push(json!(optional(&cells[0], units, &format!("track_widths[{index}].width"))?));
+        }
         let mut vias = Vec::new();
         for (index, cells) in self.grids[1].iter().enumerate() {
-            let (diameter, drill) = (cells[0].get(units), cells[1].get(units));
+            let diameter = optional(&cells[0], units, &format!("via_dimensions[{index}].diameter"))?;
+            let drill = optional(&cells[1], units, &format!("via_dimensions[{index}].drill"))?;
             check_via(diameter, drill).map_err(|(on_drill, message)| (format!("via_dimensions[{index}].{}", if on_drill { "drill" } else { "diameter" }), message.to_owned()))?;
             if diameter.is_some() {
                 vias.push(json!({ "diameter": diameter, "drill": drill }));
@@ -59,7 +65,9 @@ impl Draft {
         }
         let mut pairs = Vec::new();
         for (index, cells) in self.grids[2].iter().enumerate() {
-            let (width, gap, via_gap) = (cells[0].get(units), cells[1].get(units), cells[2].get(units));
+            let width = optional(&cells[0], units, &format!("diff_pair_dimensions[{index}].width"))?;
+            let gap = optional(&cells[1], units, &format!("diff_pair_dimensions[{index}].gap"))?;
+            let via_gap = optional(&cells[2], units, &format!("diff_pair_dimensions[{index}].via_gap"))?;
             if width.is_some() && gap.is_none() {
                 return Err((format!("diff_pair_dimensions[{index}].gap"), "No differential pair gap defined.".to_owned()));
             }

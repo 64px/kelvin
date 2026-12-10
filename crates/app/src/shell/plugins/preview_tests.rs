@@ -20,6 +20,7 @@ fn previewing(name: &str, script: &str) -> State {
     s.native.adopt(super::super::watch::Found::of(&registry, vec!["mover".into()], Vec::new()));
     let mut panel = Panel::of(&s.native, "mover", None);
     panel.fields[0].text = rune::TextEdit::new("R1");
+    panel.started = true;
     s.native.panel = Some(panel);
     s
 }
@@ -57,6 +58,22 @@ fn stopped(job: std::sync::Weak<std::sync::atomic::AtomicBool>) {
         assert!(started.elapsed() < Duration::from_millis(2500), "the preview thread outlived its panel");
         std::thread::sleep(Duration::from_millis(2));
     }
+}
+
+#[test]
+fn the_preview_of_a_project_plugin_waits_for_its_first_run() {
+    let mut s = previewing("preview-waits", SAYS);
+    s.native.panel.as_mut().unwrap().started = false;
+    s.ui.now = 10.0;
+    assert!(!at(&mut s, 11.0) && looking(&s).job.is_none());
+    s.run_panel_plugin();
+    while s.native.running() {
+        s.step_plugin();
+    }
+    s.settle_proposal(false);
+    at(&mut s, 12.0);
+    at(&mut s, 13.0);
+    assert!(looking(&s).job.is_some() || said(&s).is_some());
 }
 
 #[test]

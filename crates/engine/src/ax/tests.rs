@@ -59,6 +59,21 @@ fn copied_from(folder: &str, stem: &str, name: &str) -> PathBuf {
     dir.join(format!("{stem}.kicad_pcb"))
 }
 
+#[test]
+fn a_check_without_library_tables_says_that_the_library_checks_were_skipped() {
+    let dir = scratch("no-lib-tables");
+    assert_eq!(super::check::library_line_at(None, Some(&dir), true), "skipped (no library table)");
+    let with_table = scratch("one-lib-table");
+    std::fs::write(with_table.join("sym-lib-table"), "(sym_lib_table\n\t(version 7)\n\t(lib (name \"Mine\") (type \"KiCad\") (uri \"libs\") (options \"\") (descr \"Mine d\"))\n)\n").unwrap();
+    assert_eq!(super::check::library_line_at(None, Some(&with_table), true), "ran against 1 symbol and 0 footprint libraries");
+    let file = dir.join("b.kicad_pcb");
+    std::fs::write(&file, crate::pcb::write_board(&crate::pcb::board::Board::default())).unwrap();
+    let engine = Engine::open(&file).unwrap();
+    let report = checked(&engine, CheckArgs::default());
+    let expected = super::check::library_line_at(crate::project::user_settings_dir().as_deref(), Some(&dir), false);
+    assert_eq!(report.library_checks, Some(expected));
+}
+
 fn checked(engine: &Engine, args: CheckArgs) -> Report {
     engine.ax().check(&CheckArgs { per_rule: Some(usize::MAX), ..args }).unwrap().run()
 }
@@ -631,13 +646,13 @@ fn a_preview_an_undo_and_a_redo_warn_of_the_net_changes_that_no_call_named() {
     let calls: Vec<crate::core::Call> = serde_json::from_value(serde_json::json!([{ "command": "item.set", "args": { "id": "id:cccccccc-0000-4000-8000-0000000000a1", "property": "Name", "value": "renamed" } }])).unwrap();
     assert_eq!(edit(&mut engine, &calls, true, crate::core::Author::Human).unwrap().warnings, line("GND", "VCC"));
     assert_eq!(zone_renamed(&mut engine).warnings, line("GND", "VCC"));
-    assert_eq!(undo(&mut engine, false, None).unwrap().0.warnings, line("VCC", "GND"));
-    assert_eq!(undo(&mut engine, true, None).unwrap().0.warnings, line("GND", "VCC"));
+    assert_eq!(undo(&mut engine, false, None, false).unwrap().0.warnings, line("VCC", "GND"));
+    assert_eq!(undo(&mut engine, true, None, false).unwrap().0.warnings, line("GND", "VCC"));
     let named: Vec<crate::core::Call> = serde_json::from_value(serde_json::json!([{ "command": "item.set", "args": { "id": "id:cccccccc-0000-4000-8000-000000000100", "property": "Net", "value": "GND" } }])).unwrap();
     let via = |engine: &Engine| super::names::uuid_name(engine, crate::kiid::Kiid::parse("cccccccc-0000-4000-8000-000000000100").unwrap());
     assert_eq!(edit(&mut engine, &named, false, crate::core::Author::Human).unwrap().warnings, Vec::<String>::new());
     assert_eq!(via(&engine), "via GND");
-    assert_eq!(undo(&mut engine, false, None).unwrap().0.warnings, Vec::<String>::new());
+    assert_eq!(undo(&mut engine, false, None, false).unwrap().0.warnings, Vec::<String>::new());
     assert_eq!(via(&engine), "via VCC");
 }
 
@@ -649,7 +664,7 @@ fn a_pad_net_swap_does_not_warn_of_the_renets_it_documents() {
     let swapped = edit(&mut engine, &calls, false, crate::core::Author::Human).unwrap();
     assert!(swapped.items.iter().any(|item| item.kind == "segment"), "{:?}", swapped.items);
     assert_eq!(swapped.warnings, Vec::<String>::new());
-    assert_eq!(undo(&mut engine, false, None).unwrap().0.warnings, Vec::<String>::new());
+    assert_eq!(undo(&mut engine, false, None, false).unwrap().0.warnings, Vec::<String>::new());
 }
 
 #[test]
@@ -829,14 +844,14 @@ fn a_check_inside_a_draft_leaves_the_committed_report_in_place() {
     engine.extend_draft(&mut draft, &calls).unwrap();
     let drafted = checked(&engine, CheckArgs::default());
     assert_ne!(drafted.revision, committed.revision);
-    assert_eq!(engine.ax().last_check().expect("the draft reads its own report").revision, drafted.revision);
+    assert_eq!(engine.ax().last_check(Checked::Drc).expect("the draft reads its own report").revision, drafted.revision);
     assert_eq!(drc_status(&engine).map(|status| status.0), Some(drafted.revision));
-    assert!(engine.ax().violation(1).is_ok());
+    assert!(engine.ax().violation(1, Checked::Drc).is_ok());
     engine.abort_draft(draft);
 
-    assert_eq!(engine.ax().last_check().map(|report| report.revision), Some(committed.revision));
+    assert_eq!(engine.ax().last_check(Checked::Drc).map(|report| report.revision), Some(committed.revision));
     assert_eq!(drc_status(&engine), Some(status));
-    assert_eq!(engine.ax().violation(1).ok().map(|violation| violation.at), Some(committed.spots[0].at));
+    assert_eq!(engine.ax().violation(1, Checked::Drc).ok().map(|violation| violation.at), Some(committed.spots[0].at));
 }
 
 #[test]
@@ -849,7 +864,7 @@ fn a_check_inside_a_draft_that_is_applied_stays_the_report_of_the_applied_design
     engine.extend_draft(&mut draft, &calls).unwrap();
     let drafted = checked(&engine, CheckArgs::default());
     engine.commit_draft(draft, "move U1", crate::core::Author::Human);
-    assert_eq!(engine.ax().last_check().map(|report| report.revision), Some(drafted.revision));
+    assert_eq!(engine.ax().last_check(Checked::Drc).map(|report| report.revision), Some(drafted.revision));
     assert_eq!(drc_status(&engine), Some((drafted.revision, drafted.errors, drafted.warnings)));
 }
 
@@ -918,5 +933,64 @@ fn shape_cache_release_cases() {
             panic!("case {label}: {}", payload.downcast_ref::<String>().map_or_else(|| payload.downcast_ref::<&str>().map_or("panic".to_owned(), |m| (*m).to_owned()), Clone::clone));
         }
     }
+}
+
+#[test]
+fn find_lists_the_edge_cuts_shapes_of_a_board_with_their_corners() {
+    use crate::pcb::item::Drawing;
+    use crate::pcb::layer::{EDGE_CUTS, F_SILKS};
+    use crate::pcb::shape::ShapeType;
+    let engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
+    let (expected, silk_count, edge_count) = {
+        let board = &engine.design().board.as_ref().unwrap().1;
+        let expected: Vec<Vec<f64>> = board
+            .drawings
+            .iter()
+            .filter_map(|drawing| match drawing {
+                Drawing::Shape(shape) if shape.layer == EDGE_CUTS && shape.base.shape == ShapeType::Segment => Some(vec![
+                    mm(shape.base.start.x.into()),
+                    mm(shape.base.start.y.into()),
+                    mm(shape.base.end.x.into()),
+                    mm(shape.base.end.y.into()),
+                ]),
+                _ => None,
+            })
+            .collect();
+        let silk_count = board.drawings.iter().filter(|drawing| matches!(drawing, Drawing::Shape(shape) if shape.layer == F_SILKS)).count();
+        let edge_count = board.drawings.iter().filter(|drawing| matches!(drawing, Drawing::Shape(shape) if shape.layer == EDGE_CUTS)).count();
+        (expected, silk_count, edge_count)
+    };
+    assert_eq!(edge_count, 5, "pic_programmer outline is five Edge.Cuts lines");
+    assert_eq!(expected.len(), edge_count);
+    fn text<'a>(row: &'a Row, field: &str) -> Option<&'a str> {
+        row.0.iter().find(|(name, _)| *name == field).and_then(|(_, cell)| match cell {
+            Cell::Text(text) => Some(text.as_str()),
+            _ => None,
+        })
+    }
+    let found = engine
+        .ax()
+        .find(&Query { kind: Some(Kind::Shape), layer: Some("Edge.Cuts".into()), fields: vec!["layer".into(), "shape".into(), "points".into()], ..Query::default() })
+        .unwrap();
+    assert_eq!(found.kind, Kind::Shape);
+    assert_eq!(found.matches, edge_count, "the Edge.Cuts shapes are listed");
+    for row in &found.rows {
+        assert_eq!(text(row, "layer"), Some("Edge.Cuts"), "the layer filter keeps only Edge.Cuts");
+    }
+    let mut shown: Vec<Vec<f64>> = found
+        .rows
+        .iter()
+        .filter(|row| text(row, "shape") == Some("line"))
+        .filter_map(|row| row.0.iter().find(|(name, _)| *name == "points").and_then(|(_, cell)| match cell {
+            Cell::Numbers(numbers) => Some(numbers.clone()),
+            _ => None,
+        }))
+        .collect();
+    let mut wanted = expected;
+    shown.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    wanted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    assert_eq!(shown, wanted, "line corners match the board file corners, rounded to mm rows");
+    let silk = engine.ax().find(&Query { kind: Some(Kind::Shape), layer: Some("F.SilkS".into()), ..Query::default() }).unwrap();
+    assert_eq!(silk.matches, silk_count, "the layer filter counts the silk shapes of the board file");
 }
 

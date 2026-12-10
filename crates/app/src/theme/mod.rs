@@ -1,3 +1,4 @@
+use rune::{HelpLook, Shadow};
 use rune_kit::{Kit, PaletteFocus, PaletteSeed};
 
 mod colors;
@@ -22,7 +23,8 @@ pub fn srgb([r, g, b]: [f32; 3]) -> rune::Color {
 pub mod radius {
     pub const INSET: f32 = 4.0;
     pub const PANEL: f32 = 12.0;
-    pub const ROW: f32 = PANEL - INSET;
+    pub const ROW: f32 = 6.0;
+    pub const BUTTON: f32 = 7.0;
     pub const SHEET: f32 = 14.0;
     pub const SHEET_INSET: f32 = 6.0;
     pub const SHEET_ROW: f32 = SHEET - SHEET_INSET;
@@ -33,15 +35,18 @@ pub mod radius {
     pub const MARK: f32 = 2.0;
     pub const CHECK: f32 = KEYCAP;
     pub const FULL: f32 = 1000.0;
+    pub const CHIP: f32 = 8.0;
+    pub const SEGMENTED: f32 = 9.0;
+    pub const SEGMENT: f32 = 7.0;
 }
 
 pub mod space {
     pub const EDGE: f32 = 12.0;
-    pub const TOOL_STRIP_TOP: f32 = EDGE + 46.0;
     pub const CONTROL: f32 = 36.0;
     pub const ROW_H: f32 = 28.0;
     pub const ROW_PAD: f32 = 8.0;
-    pub const STATUS_H: f32 = 28.0;
+    pub const STATUS_H: f32 = 26.0;
+    pub const ICON_BUTTON: f32 = 28.0;
     pub const DIALOG_HEADER_H: f32 = 48.0;
     pub const DIALOG_FOOTER_H: f32 = 56.0;
     pub const DIALOG_PAD: f32 = 16.0;
@@ -76,9 +81,6 @@ pub mod size {
     pub const STATUS_DOT: f32 = 8.0;
     pub const PANE_MARK: f32 = 2.0;
     pub const POPOVER_W: f32 = 460.0;
-    pub const TAB_W: f32 = 168.0;
-    pub const TAB_MIN_W: f32 = 112.0;
-    pub const TAB_CLOSE: f32 = 18.0;
     pub const DRAWER_H: f32 = 264.0;
     pub const DRAWER_W: f32 = 820.0;
     pub const TRANSCRIPT_H: f32 = 360.0;
@@ -133,4 +135,22 @@ pub fn kit(c: &Colors) -> Kit {
     kit.ty.text_small_medium = text::LABEL_STRONG;
     kit.ty.mono = text::MONO;
     kit
+}
+
+pub fn help_look(t: &Theme) -> HelpLook {
+    let c = &t.c;
+    HelpLook::system(true)
+        .fill(c.ink)
+        .ink(c.ground)
+        .ring(0.0, c.ink)
+        .radius(radius::TIP)
+        .padding(8.0, 5.0)
+        .font(text::LABEL)
+        .gap(6.0)
+        .delay(0.2)
+        .skip_delay(0.3)
+        .fade(motion::TIP_ENTER, motion::FAST_EXIT.into(), motion::TIP_SCALE)
+        .keycaps(c.ground.alpha(0.08), c.ground.alpha(0.62), text::MICRO, false)
+        .keycap_shape(16.0, 4.0, 3.0, 2.0, 8.0)
+        .shadows([Shadow { y: 4.0, blur: 14.0, color: c.shadow, ..Shadow::default() }])
 }

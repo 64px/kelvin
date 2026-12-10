@@ -117,6 +117,9 @@ fn cell(t: &PinTable, shown_row: usize, column: usize, c: &Colors) -> El {
         .label(format!("{}: {shown}", spec.label))
         .on_press_tx(move |s: &mut State, tx| {
             s.pin_table_commit(0, 0, tx);
+            if table(s).cell.is_some() {
+                return;
+            }
             if flips || table(s).active == (shown_row, column) {
                 s.pin_table_begin(shown_row, column, None, tx);
             } else {

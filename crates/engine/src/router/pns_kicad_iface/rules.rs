@@ -133,6 +133,10 @@ impl BoardRules {
         self.has_connectivity
     }
 
+    pub fn has_explicit_rules(&self) -> bool {
+        self.engine.rules.iter().any(|rule| !rule.is_implicit())
+    }
+
     pub fn engine(&self) -> &DrcEngine {
         &self.engine
     }
@@ -161,13 +165,24 @@ impl BoardRules {
         let mut board = self.board.borrow_mut();
         let mut connectivity = self.connectivity.borrow_mut();
         let mut appended = self.appended.borrow_mut();
+        let mut modified = false;
         for change in changes {
             match change {
                 BoardChange::Add { item, .. } | BoardChange::Modify(item) => {
+                    let group = match change {
+                        BoardChange::Add { group, .. } => *group,
+                        _ => None,
+                    };
                     let uuid = item.uuid();
+                    if matches!(change, BoardChange::Modify(_)) {
+                        modified = true;
+                        self.engine.invalidate_item(uuid);
+                    }
                     let index = match appended.get(&uuid).copied().or_else(|| original(uuid)) {
                         Some(index) => {
-                            connectivity.remove(&board, CnItemRef::Track(index));
+                            if self.has_connectivity {
+                                connectivity.remove(&board, CnItemRef::Track(index));
+                            }
                             board.tracks[index as usize] = item.clone();
                             index
                         }
@@ -178,17 +193,38 @@ impl BoardRules {
                             index
                         }
                     };
-                    connectivity.add(&board, CnItemRef::Track(index));
+                    if self.has_connectivity {
+                        connectivity.add(&board, CnItemRef::Track(index));
+                    }
+                    if let Some(group) = group {
+                        if let Some(entry) = board.groups.iter_mut().find(|entry| entry.uuid == group) {
+                            if !entry.members.contains(&uuid) {
+                                entry.members.push(uuid);
+                            }
+                        }
+                    }
                 }
                 BoardChange::Remove(uuid) => {
-                    if let Some(index) = appended.get(uuid).copied().or_else(|| original(*uuid)) {
-                        connectivity.remove(&board, CnItemRef::Track(index));
+                    modified = true;
+                    self.engine.invalidate_item(*uuid);
+                    if self.has_connectivity {
+                        if let Some(index) = appended.get(uuid).copied().or_else(|| original(*uuid)) {
+                            connectivity.remove(&board, CnItemRef::Track(index));
+                        }
                     }
                 }
                 BoardChange::MoveFootprint { .. } => {}
             }
         }
-        connectivity.algo.search_connections(&mut *board);
+        if self.has_connectivity {
+            connectivity.algo.search_connections(&mut *board);
+        }
+        drop(board);
+        drop(connectivity);
+        drop(appended);
+        if let Some(state) = self.state.borrow_mut().as_mut() {
+            state.invalidate_track_caches(modified);
+        }
     }
 
     pub fn with<R>(&self, f: impl FnOnce(&ExprBoard) -> R) -> R {

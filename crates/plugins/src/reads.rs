@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use kelvin_engine::core::{DocId, Engine};
+use kelvin_engine::core::Engine;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::expr::item::ItemId;
@@ -11,7 +11,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::error::Failure;
-use crate::policy::Permission;
+use crate::policy::{Permission, Permissions};
 
 fn query(engine: &Engine, name: &str, args: Value) -> Result<Value, Failure> {
     engine.query(name, &args).map_err(|error| Failure::new("query failed", name, error.to_string(), format!("kelvin.help({name:?}) lists the arguments")))
@@ -36,7 +36,7 @@ pub struct ItemFilter {
     r#box: Option<[i64; 4]>,
 }
 
-const SCHEMATIC_ONLY: &[&str] = &["symbol", "sheet", "junction", "no_connect", "bus_entry", "wire", "bus", "label", "global_label", "hierarchical_label", "netclass_flag"];
+pub(crate) const SCHEMATIC_ONLY: &[&str] = &["symbol", "sheet", "junction", "no_connect", "bus_entry", "wire", "bus", "label", "global_label", "hierarchical_label", "netclass_flag"];
 
 pub fn item_documents(engine: &Engine, filter: &ItemFilter) -> Result<Vec<(String, String)>, Failure> {
     let all: Vec<(String, String)> = documents(engine)?
@@ -53,10 +53,54 @@ pub fn item_documents(engine: &Engine, filter: &ItemFilter) -> Result<Vec<(Strin
     })
 }
 
+fn reading(kind: &str) -> Permission {
+    if kind == "schematic" { Permission::SchematicRead } else { Permission::BoardRead }
+}
+
 pub fn document_of(engine: &Engine, id: &str) -> Permission {
-    let design = engine.design();
-    let on_sheet = Kiid::parse(id).is_some_and(|id| design.documents().into_iter().any(|doc| matches!(doc, DocId::Screen(_)) && design.locate(doc, id).is_some()));
-    if on_sheet { Permission::SchematicRead } else { Permission::BoardRead }
+    let holder = engine.query("item.properties", &json!({ "id": id })).ok().and_then(|found| found["document"].as_str().map(str::to_owned));
+    let kind = holder.and_then(|name| documents(engine).ok()?.into_iter().find(|doc| doc["document"] == name.as_str()));
+    reading(kind.as_ref().and_then(|doc| doc["kind"].as_str()).unwrap_or_default())
+}
+
+pub fn query_needs(engine: &Engine, name: &str, args: &Value) -> Result<Vec<Permission>, Failure> {
+    Ok(match name {
+        "items" => {
+            let filter = ItemFilter { document: args["document"].as_str().map(str::to_owned), kind: args["kind"].as_str().map(str::to_owned), r#box: None };
+            item_documents(engine, &filter)?.iter().map(|(_, kind)| reading(kind)).collect()
+        }
+        "item" | "item.properties" | "variant.item" => vec![document_of(engine, args["id"].as_str().unwrap_or_default())],
+        _ => Vec::new(),
+    })
+}
+
+pub fn within(permissions: &Permissions, name: &str, mut value: Value) -> Value {
+    let board = permissions.has(Permission::BoardRead);
+    let schematic = permissions.has(Permission::SchematicRead);
+    match name {
+        "components" => {
+            if !board {
+                value["footprints"] = json!([]);
+            }
+            if !schematic {
+                value["symbols"] = json!([]);
+            }
+        }
+        "summary" => {
+            if let Some(documents) = value["documents"].as_array_mut() {
+                documents.retain(|doc| match doc["kind"].as_str() {
+                    Some("schematic") => schematic,
+                    Some("drawing_sheet") => true,
+                    _ => board,
+                });
+            }
+            if !schematic {
+                value["sheets"] = json!([]);
+            }
+        }
+        _ => {}
+    }
+    value
 }
 
 pub fn items(engine: &Engine, filter: ItemFilter) -> Result<Vec<Value>, Failure> {
@@ -99,9 +143,9 @@ pub fn wanted(refs: &Value) -> Result<Vec<String>, Failure> {
         Value::String(text) => Ok(split(text)),
         Value::Array(list) => list
             .iter()
-            .map(|value| value.as_str().map(str::to_string).ok_or_else(|| Failure::new("bad arguments", "references", format!("expected a reference, found {value}"), "")))
+            .map(|value| value.as_str().map(str::to_string).ok_or_else(|| Failure::example("bad arguments", "references", format!("expected a reference, found {value}"), "every item of the list is a reference", "kelvin.footprints([\"R1\", \"C3\"])")))
             .collect(),
-        other => Err(Failure::new("bad arguments", "references", format!("expected \"R1\", \"R*,C3\" or a list, found {other}"), "")),
+        other => Err(Failure::example("bad arguments", "references", format!("expected \"R1\", \"R*,C3\" or a list, found {other}"), "pass one reference, a comma list, or a glob", "kelvin.footprints(\"R*\")")),
     }
 }
 
@@ -171,7 +215,7 @@ pub fn properties(engine: &Engine, id: &str) -> Result<Value, Failure> {
 
 pub fn zones_at(engine: &Engine, points: &[[i64; 2]]) -> Result<Value, Failure> {
     let Some((_, board)) = engine.design().board.as_ref() else {
-        return Err(Failure::new("no board", "kelvin.board.zonesAt", "the open design has no board", ""));
+        return Err(Failure::example("no board", "kelvin.board.zonesAt", "the open design has no board", "open a design with a board first; kelvin.summary() shows what is open", "kelvin.summary()"));
     };
     let coordinate = |value: i64| i32::try_from(value).map_err(|_| Failure::new("bad arguments", "kelvin.board.zonesAt", format!("{value} is out of range"), "lengths are in nanometres"));
     let zones: Vec<_> = board.zones.iter().filter(|zone| !zone.is_rule_area).map(|zone| (zone, zone.layers.copper_only().seq())).collect();
@@ -254,7 +298,12 @@ pub fn report(engine: &Engine, check: Check, options: Value) -> Result<Value, Fa
         Check::Drc => "drc.markers",
         Check::Erc => "erc.markers",
     };
-    let mut report = query(engine, name, if options.is_null() { json!({}) } else { options })?;
+    let plain = options.is_null() || options.as_object().is_some_and(serde_json::Map::is_empty);
+    let mut report = if plain {
+        engine.ax().listed_check(matches!(check, Check::Erc)).map_err(|error| Failure::new("query failed", name, error.cause, format!("kelvin.help({name:?}) lists the arguments")))?
+    } else {
+        query(engine, name, options)?
+    };
     let mut pages = take_list(&mut report, "pages").into_iter().map(|mut page| {
         take_list(&mut page, "markers")
             .into_iter()
@@ -267,6 +316,9 @@ pub fn report(engine: &Engine, check: Check, options: Value) -> Result<Value, Fa
                     items.iter_mut().for_each(|item| place(engine, item));
                 }
                 let mut violation = json!({ "rule": rule, "severity": marker["severity"].take(), "text": marker["text"].take(), "items": items });
+                if let Some(n) = marker.get("n") {
+                    violation["n"] = n.clone();
+                }
                 if let (Check::Erc, [x, y]) = (check, at.as_slice()) {
                     violation["at"] = json!([x, y]);
                 }

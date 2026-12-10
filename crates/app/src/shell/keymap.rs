@@ -1,8 +1,9 @@
+mod chord;
 mod dispatch;
+mod platform;
 pub mod editor;
 
-use std::collections::HashMap;
-use std::path::Path;
+use std::{collections::HashMap, path::{Path, PathBuf}};
 
 use kelvin_engine::action::hotkey_store::HotkeyStore;
 use kelvin_engine::action::hotkeys_basic::*;
@@ -10,7 +11,15 @@ use kelvin_engine::action::action_manager::FrameType;
 use kelvin_engine::action::{BoundAction, default_bindings, find_action};
 use kelvin_engine::project::user_settings_dir;
 use rune::{KeyPlatform, Keybind};
-use super::tools::edit_keys::Edit;
+use serde_json::{Value, json};
+pub use chord::kicad_chord;
+use super::{State, tools::edit_keys::Edit};
+pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name};
+use crate::dialogs::session_only;
+use crate::update_notice::{remember_in, section};
+
+const SETTINGS_SECTION: &str = "keymap";
+const PRESET_KEY: &str = "preset";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
@@ -23,6 +32,7 @@ pub enum Action {
     RunErc,
     CancelCheck,
     CancelAutoplace,
+    StopPlugin,
     PrevMarker,
     NextMarker,
     ExcludeMarker,
@@ -698,6 +708,44 @@ impl Preset {
             Preset::KiCad => "KiCad keys",
         }
     }
+
+    fn key(self) -> &'static str {
+        match self {
+            Preset::Kelvin => "kelvin",
+            Preset::KiCad => "kicad",
+        }
+    }
+
+    fn from_key(key: &str) -> Preset {
+        if key == Preset::KiCad.key() { Preset::KiCad } else { Preset::Kelvin }
+    }
+}
+
+pub fn session_settings_dir() -> Option<PathBuf> {
+    (!session_only()).then(user_settings_dir).flatten()
+}
+
+fn saved_preset_in(dir: &Path) -> Preset {
+    let saved = section(dir, SETTINGS_SECTION).get(PRESET_KEY).cloned();
+    match saved {
+        Some(Value::String(key)) => Preset::from_key(key.as_str()),
+        Some(_) => Preset::Kelvin,
+        None if dir.join("user.hotkeys").exists() => Preset::KiCad,
+        None => Preset::Kelvin,
+    }
+}
+
+fn save_preset_in(dir: &Path, preset: Preset) {
+    remember_in(dir, SETTINGS_SECTION, PRESET_KEY, json!(preset.key()));
+}
+
+impl State {
+    pub fn use_keymap(&mut self, preset: Preset) {
+        self.keymap = Keymap::new(preset);
+        if let Some(dir) = session_settings_dir() {
+            save_preset_in(&dir, preset);
+        }
+    }
 }
 
 pub struct Binding {
@@ -729,6 +777,7 @@ const ROWS: &[Row] = &[
     Row(Action::RunErc, "eeschema.InspectionTool.runERC", "", "Inspect", Scope::Everywhere, ""),
     Row(Action::CancelCheck, "kelvin.Checks.cancel", "Cancel the running check or zone fill", "Inspect", Scope::Everywhere, ""),
     Row(Action::CancelAutoplace, "kelvin.Autoplace.cancel", "Cancel the running autoplacer", "Place", Scope::Everywhere, ""),
+    Row(Action::StopPlugin, "plugin.stop", "Stop Plugin", "Tools", Scope::Everywhere, ""),
     Row(Action::PrevMarker, "common.Checker.prevMarker", "", "Inspect", Scope::Everywhere, "shift+f8"),
     Row(Action::NextMarker, "common.Checker.nextMarker", "", "Inspect", Scope::Everywhere, "f8"),
     Row(Action::ExcludeMarker, "common.Checker.excludeMarker", "", "Inspect", Scope::Everywhere, ""),
@@ -1059,9 +1108,9 @@ const ROWS: &[Row] = &[
     Row(Action::CloneProject, "kicad.Control.newFromRepository", "", "File", Scope::Everywhere, ""),
     Row(Action::OpenProject, "kicad.Control.openProject", "", "File", Scope::Everywhere, "mod+o"),
     Row(Action::CloseProject, "kicad.Control.closeProject", "", "File", Scope::Everywhere, ""),
-    Row(Action::NewTab, "kelvin.Workspace.newTab", "Open another project in a new tab", "File", Scope::Everywhere, "mod+alt+t"),
-    Row(Action::NextTab, "kelvin.Workspace.nextTab", "Show the next project tab", "View", Scope::Everywhere, "mod+shift+bracketright"),
-    Row(Action::PreviousTab, "kelvin.Workspace.previousTab", "Show the previous project tab", "View", Scope::Everywhere, "mod+shift+bracketleft"),
+    Row(Action::NewTab, "kelvin.Workspace.newTab", "Open Another Project", "File", Scope::Everywhere, "mod+alt+t"),
+    Row(Action::NextTab, "kelvin.Workspace.nextTab", "Show the next project", "View", Scope::Everywhere, "mod+shift+bracketright"),
+    Row(Action::PreviousTab, "kelvin.Workspace.previousTab", "Show the previous project", "View", Scope::Everywhere, "mod+shift+bracketleft"),
     Row(Action::SplitView, "kelvin.Workspace.splitView", "Show the schematic and the board side by side", "View", Scope::Everywhere, "mod+shift+backslash"),
     Row(Action::SplitViewModel, "kelvin.Workspace.splitViewModel", "Show the board and the 3D view side by side", "View", Scope::Everywhere, ""),
     Row(Action::FullWidthPane, "kelvin.Workspace.fullWidthPane", "Give the focused side of the split the full width", "View", Scope::Everywhere, "mod+alt+backslash"),
@@ -1086,7 +1135,7 @@ const ROWS: &[Row] = &[
     Row(Action::ConvertImage, "kicad.Control.convertImage", "", "Tools", Scope::Manager, "mod+b"),
     Row(Action::PluginContentManager, "kicad.Control.pluginContentManager", "", "Tools", Scope::Manager, "mod+m"),
     Row(Action::OpenPluginDirectory, "pcbnew.ScriptingTool.pluginsShowFolder", "", "Tools", Scope::Board, ""),
-    Row(Action::RefreshPlugins, "common.API.pluginsReload", "", "Tools", Scope::Board, ""),
+    Row(Action::RefreshPlugins, "common.API.pluginsReload", "", "Tools", Scope::Everywhere, ""),
     Row(Action::ShowPythonConsole, "pcbnew.Control.showPythonConsole", "", "Tools", Scope::Board, ""),
     Row(Action::PositionRelative, "pcbnew.PositionRelative.positionRelative", "", "Edit", Scope::Board, "shift+p"),
     Row(Action::InteractiveOffset, "pcbnew.PositionRelative.interactiveOffsetTool", "", "Edit", Scope::Board, ""),
@@ -1227,8 +1276,8 @@ const ROWS: &[Row] = &[
     Row(Action::V3dCaptureStill, "kelvin.3DViewer.captureStill", "Capture a 4K studio picture", "3D", Scope::Viewer3d, ""),
     Row(Action::V3dCaptureTurntable, "kelvin.3DViewer.captureTurntable", "Capture a studio turntable", "3D", Scope::Viewer3d, ""),
     Row(Action::V3dFetchModels, "kelvin.3DViewer.fetchStockModels", "Get missing 3D models from KiCad's library", "3D", Scope::Viewer3d, ""),
-    Row(Action::V3dZoomInCenter, "common.Control.zoomInCenter", "", "3D", Scope::Viewer3d, ""),
-    Row(Action::V3dZoomOutCenter, "common.Control.zoomOutCenter", "", "3D", Scope::Viewer3d, ""),
+    Row(Action::V3dZoomInCenter, "common.Control.zoomInCenter", "", "3D", Scope::Everywhere, ""),
+    Row(Action::V3dZoomOutCenter, "common.Control.zoomOutCenter", "", "3D", Scope::Everywhere, ""),
     Row(Action::ZoomRedraw, "common.Control.zoomRedraw", "", "View", Scope::Everywhere, "f5"),
     Row(Action::V3dPresetSwitcher, "kelvin.Shell.layerPresetSwitcher3d", "Switch layer preset", "3D", Scope::Viewer3d, "ctrl+tab"),
     Row(Action::V3dViewportSwitcher, "kelvin.Shell.viewportSwitcher3d", "Switch viewport", "3D", Scope::Viewer3d, "alt+tab"),
@@ -1351,6 +1400,7 @@ const ROWS: &[Row] = &[
     Row(Action::PlaceNextUnit, "eeschema.InteractiveDrawing.placeNextSymbolUnit", "", "Place", Scope::Sheet, ""),
     Row(Action::PlaceSheetPin, "eeschema.InteractiveDrawing.placeSheetPin", "", "Place", Scope::Sheet, ""),
     Row(Action::DrawBezier, "eeschema.InteractiveDrawing.drawBezier", "", "Draw", Scope::Sheet, ""),
+    Row(Action::DrawBezier, "eeschema.InteractiveDrawing.drawBezier", "", "Draw", Scope::Symbol, ""),
     Row(Action::DrawTextBox, "eeschema.InteractiveDrawing.drawTextBox", "", "Draw", Scope::Sheet, ""),
     Row(Action::DrawTable, "eeschema.InteractiveDrawing.drawTable", "", "Draw", Scope::Sheet, ""),
     Row(Action::DrawRuleArea, "eeschema.InteractiveDrawing.drawRuleArea", "", "Draw", Scope::Sheet, ""),
@@ -1422,6 +1472,9 @@ const ROWS: &[Row] = &[
     Row(Action::Command("pcbnew.InteractiveSelection.SelectConnection"), "pcbnew.InteractiveSelection.SelectConnection", "", "Select", Scope::Board, "u"),
     Row(Action::Command("pcbnew.InteractiveSelection.unrouteSegment"), "pcbnew.InteractiveSelection.unrouteSegment", "", "Route", Scope::Board, "backspace"),
     Row(Action::Command("pcbnew.PointEditor.addCorner"), "pcbnew.PointEditor.addCorner", "", "Edit", Scope::Board, "insert"),
+    Row(Action::Command("common.InteractiveSelection.SelectColumns"), "common.InteractiveSelection.SelectColumns", "", "Select", Scope::Everywhere, ""),
+    Row(Action::Command("common.InteractiveSelection.Rows"), "common.InteractiveSelection.Rows", "", "Select", Scope::Everywhere, ""),
+    Row(Action::Command("common.InteractiveSelection.SelectTable"), "common.InteractiveSelection.SelectTable", "", "Select", Scope::Everywhere, ""),
     Row(Action::Command("pcbnew.ZoneFiller.zoneFillAll"), "pcbnew.ZoneFiller.zoneFillAll", "", "Edit", Scope::Board, "b"),
     Row(Action::Command("pcbnew.Multichannel.generatePlacementRuleAreas"), "pcbnew.Multichannel.generatePlacementRuleAreas", "", "Tools", Scope::Board, ""),
     Row(Action::Command("pcbnew.Multichannel.repeatLayout"), "pcbnew.Multichannel.repeatLayout", "", "Tools", Scope::Board, ""),
@@ -1445,58 +1498,6 @@ pub fn command_scope(def: &kelvin_engine::core::CommandDef) -> Scope {
     } else {
         Scope::Everywhere
     }
-}
-
-pub fn kicad_chord(code: i32) -> Option<String> {
-    if code <= 0 {
-        return None;
-    }
-    let key = code & !MD_MODIFIER_MASK;
-    let name = match key {
-        WXK_BACK => "backspace".to_owned(),
-        WXK_TAB => "tab".to_owned(),
-        WXK_RETURN | WXK_NUMPAD_ENTER => "enter".to_owned(),
-        WXK_ESCAPE => "escape".to_owned(),
-        WXK_SPACE => "space".to_owned(),
-        WXK_DELETE => "delete".to_owned(),
-        WXK_END => "end".to_owned(),
-        WXK_HOME => "home".to_owned(),
-        WXK_LEFT => "left".to_owned(),
-        WXK_UP => "up".to_owned(),
-        WXK_RIGHT => "right".to_owned(),
-        WXK_DOWN => "down".to_owned(),
-        WXK_INSERT => "insert".to_owned(),
-        WXK_PAGEUP => "pageup".to_owned(),
-        WXK_PAGEDOWN => "pagedown".to_owned(),
-        WXK_F1..=WXK_F24 => format!("f{}", key - WXK_F1 + 1),
-        _ => match u8::try_from(key).ok().map(char::from)? {
-            c if c.is_ascii_alphanumeric() => c.to_ascii_lowercase().to_string(),
-            '+' => "plus".to_owned(),
-            '-' => "minus".to_owned(),
-            '=' => "equal".to_owned(),
-            ',' => "comma".to_owned(),
-            '.' => "period".to_owned(),
-            '/' => "slash".to_owned(),
-            '\\' => "backslash".to_owned(),
-            '`' => "backquote".to_owned(),
-            ';' => "semicolon".to_owned(),
-            '\'' => "quote".to_owned(),
-            '[' => "bracketleft".to_owned(),
-            ']' => "bracketright".to_owned(),
-            '{' => "shift+bracketleft".to_owned(),
-            '}' => "shift+bracketright".to_owned(),
-            '~' => "shift+backquote".to_owned(),
-            _ => return None,
-        },
-    };
-    let mut chord = String::new();
-    for (bit, word) in [(MD_CTRL, "mod+"), (MD_ALT, "alt+"), (MD_SHIFT, "shift+")] {
-        if code & bit != 0 && !name.starts_with(word) {
-            chord.push_str(word);
-        }
-    }
-    chord.push_str(&name);
-    Some(chord)
 }
 
 pub(super) struct UserHotkeys {
@@ -1532,12 +1533,6 @@ pub fn pcb_action_named(id: &str) -> Option<Action> {
     ROWS.iter().find(|row| of_board && row.1 == id).map(|row| row.0)
 }
 
-pub fn kicad_caps(name: &str) -> Vec<String> {
-    let platform = KeyPlatform::current();
-    let Some(chord) = find_action(name).and_then(|a| kicad_chord(a.get_default_hot_key())) else { return Vec::new() };
-    Keybind::new(&chord).chords_on(platform).first().map(|c| c.keycaps_on(platform)).unwrap_or_default()
-}
-
 pub struct Keymap {
     pub preset: Preset,
     pub binds: Vec<Binding>,
@@ -1558,6 +1553,10 @@ fn frame_of(area: Area) -> Option<FrameType> {
 impl Keymap {
     pub fn new(preset: Preset) -> Keymap {
         Keymap::in_settings_dir(preset, user_settings_dir().as_deref())
+    }
+
+    pub fn at_start(settings_dir: Option<&Path>) -> Keymap {
+        Keymap::in_settings_dir(settings_dir.map_or(Preset::Kelvin, saved_preset_in), settings_dir)
     }
 
     pub fn in_settings_dir(preset: Preset, settings_dir: Option<&Path>) -> Keymap {
@@ -1584,6 +1583,7 @@ impl Keymap {
                     let spec = if chords.is_empty() { "none".to_owned() } else { chords.join(", ") };
                     keys = Keybind::new(&spec);
                 }
+                let keys = platform::mac_keys(action, keys);
                 Binding { action, id, command: command_of(id), name, group, scope, keys }
             })
             .collect();
@@ -1601,94 +1601,4 @@ impl Keymap {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use rune::{KeyEvent, Tx};
-
-    #[test]
-    fn kicad_key_codes_become_chords() {
-        assert_eq!(kicad_chord(MD_CTRL + 'Z' as i32).as_deref(), Some("mod+z"));
-        assert_eq!(kicad_chord(MD_ALT + WXK_LEFT).as_deref(), Some("alt+left"));
-        assert_eq!(kicad_chord(WXK_F1).as_deref(), Some("f1"));
-        assert_eq!(kicad_chord('}' as i32).as_deref(), Some("shift+bracketright"));
-        assert_eq!(kicad_chord('`' as i32).as_deref(), Some("backquote"));
-        assert_eq!(kicad_chord(0), None);
-    }
-
-    fn key_event(chord: &str) -> KeyEvent {
-        let mut mods = rune::Mods::default();
-        let mut key = None;
-        for part in chord.split('+') {
-            match part {
-                "mod" => (mods.cmd, mods.ctrl, mods.logo) = (true, !cfg!(target_os = "macos"), cfg!(target_os = "macos")),
-                "alt" => mods.alt = true,
-                "shift" => mods.shift = true,
-                text => key = Some(rune::Key::Text(text.to_owned())),
-            }
-        }
-        KeyEvent { key: key.expect("the chord names a key"), mods }
-    }
-
-    #[test]
-    fn a_frame_action_that_the_user_bound_to_a_key_goes_before_a_common_action_on_that_key() {
-        let common = ROWS.iter().position(|row| row.1.starts_with("common.") && row.4 == Scope::Everywhere && find_action(row.1).is_some_and(|action| kicad_chord(action.get_default_hot_key()).is_some_and(|chord| chord.len() == 1 || chord.starts_with("mod+") && chord.len() == 5))).expect("a common action with a key");
-        let frame = ROWS.iter().rposition(|row| row.1.starts_with("pcbnew.") && row.4 == Scope::Everywhere && row.5.is_empty()).expect("a board action without a key");
-        assert!(common < frame);
-        let (common_id, frame_id) = (ROWS[common].1, ROWS[frame].1);
-        let key = find_action(common_id).unwrap().get_default_hot_key();
-        let chord = kicad_chord(key).expect("the key of the common action has a chord");
-        let mut bound = default_bindings();
-        bound.iter_mut().find(|bound| bound.action.name == frame_id).unwrap().set_hot_key(key, 0);
-        let keymap = Keymap::with_hotkeys(Preset::KiCad, Some(kicad_hotkeys_of(bound)));
-        let ids = |keymap: &Keymap| -> Vec<&'static str> { keymap.actions(&key_event(&chord), &Tx::default(), Area::Board).into_iter().map(|action| keymap.binding(action).id).collect() };
-        assert_eq!(ids(&keymap).first(), Some(&frame_id), "the user bound board action comes first: {:?}", ids(&keymap));
-        let stock = Keymap::with_hotkeys(Preset::KiCad, Some(kicad_hotkeys_of(default_bindings())));
-        assert_eq!(ids(&stock).first(), Some(&common_id), "without the user binding the common action keeps its place");
-    }
-
-
-    #[test]
-    fn no_two_rows_of_one_view_share_a_key() {
-        use kelvin_engine::action::ActionScope;
-        const DOUBLE_BOUND: &[&[&str]] = &[
-            &["pcbnew.InteractiveDrawing.incWidth", "pcbnew.Control.changeTrackLayerNext"],
-            &["pcbnew.InteractiveDrawing.decWidth", "pcbnew.Control.changeTrackLayerPrev"],
-            &["pcbnew.Control.layerToggle", "pcbnew.InteractiveRouter.PlaceVia"],
-            &["pcbnew.InteractiveRouter.ContinueFromEnd", "pcbnew.PadTool.explodePad", "pcbnew.PadTool.recombinePad", "pcbnew.EditorControl.EditFpInFpEditor", "pcbnew.TableEditor.editTable"],
-            &["pcbnew.InteractiveEdit.flip", "pcbnew.InteractiveRouter.AttemptFinish"],
-            &["pcbnew.InteractiveEdit.rotateCw", "pcbnew.InteractiveRouter.CycleRouterMode"],
-            &["common.Control.saveAs", "eeschema.Simulation.saveWorkbookAs"],
-            &["common.Control.new", "pcbnew.ModuleEditor.newFootprint", "eeschema.Simulation.newAnalysisTab"],
-            &["pcbnew.InteractiveSelection.unrouteSegment", "pcbnew.InteractiveRouter.UndoLastSegment", "pcbnew.InteractiveDrawing.deleteLastPoint"],
-            &["pcbnew.LengthTuner.Settings", "common.Control.libraryTreeSearch"],
-        ];
-        for preset in [Preset::Kelvin, Preset::KiCad] {
-            let keymap = Keymap::new(preset);
-            for platform in [KeyPlatform::Windows, KeyPlatform::Mac] {
-                for area in [Area::Board, Area::Schematic, Area::Symbol, Area::Manager, Area::Gerber, Area::DrawingSheet, Area::Viewer3d] {
-                    let shown: Vec<&Binding> = keymap.binds.iter().filter(|b| b.scope.applies(area)).collect();
-                    for (i, a) in shown.iter().enumerate() {
-                        for b in &shown[i + 1..] {
-                            let tool = |x: &Binding| ROWS.iter().find(|r| r.0 == x.action).and_then(|r| find_action(r.1)).map(|k| (k.scope, k.get_tool_name()));
-                            if let (Some((ActionScope::Context, ta)), Some((ActionScope::Context, tb))) = (tool(a), tool(b))
-                                && ta != tb
-                            {
-                                continue;
-                            }
-                            if DOUBLE_BOUND.iter().any(|pair| pair.contains(&a.id) && pair.contains(&b.id)) {
-                                continue;
-                            }
-                            if (a.scope == Scope::Everywhere) != (b.scope == Scope::Everywhere) {
-                                continue;
-                            }
-                            for chord in a.keys.chords_on(platform) {
-                                let clash = b.keys.chords_on(platform).iter().any(|other| other.to_string() == chord.to_string());
-                                assert!(!clash, "{} and {} share {chord} ({preset:?}, {platform:?}, {area:?})", a.name, b.name);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
+mod tests;

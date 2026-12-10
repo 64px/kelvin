@@ -18,7 +18,7 @@ use super::pcb_route::RouterInputs;
 use super::pcb_route_auto::{Connection, Entry, Layers, Plan, Worlds, lands};
 use super::pcb_route_connect::{FieldStats, field_leg, field_route};
 use super::pcb_route_field::Bias;
-use super::pcb_route_limits::{apply_to_board, written};
+use super::pcb_route_limits::{apply_to_board, built_on, written};
 use super::pcb_route_pairs::{PairLeg, match_pairs};
 use super::pcb_route_spec::{Spec, Window};
 use super::pcb_route_tune::{MIN_GAIN, Tuned, tune};
@@ -107,7 +107,7 @@ fn coupled_share(board: &Board, kept: &[BoardChange], net: i32, partner: i32, re
     if total > 0.0 { coupled / total } else { 0.0 }
 }
 
-fn share_of(board: &Board, kept: &[BoardChange], nets: [i32; 2], pitch: i32) -> f64 {
+pub fn share_of(board: &Board, kept: &[BoardChange], nets: [i32; 2], pitch: i32) -> f64 {
     let reach = COUPLED_PITCHES * pitch;
     coupled_share(board, kept, nets[0], nets[1], reach).min(coupled_share(board, kept, nets[1], nets[0], reach))
 }
@@ -174,7 +174,7 @@ fn trunks(worlds: &mut Worlds, board: &Board, plan: &Plan, legs: &[PairLeg], sta
         let Ok(changes) = field_leg(worlds, board, plan, leg, stats) else { continue };
         if lands(&changes, &plan.connections[leg.p], &plan.connections[leg.n], leg) {
             done.extend([leg.p, leg.n]);
-            entries.push(Entry { of: vec![leg.p, leg.n], changes });
+            entries.push(Entry { of: vec![leg.p, leg.n], changes, narrowed: None });
         } else if worlds.kept.len() > before && worlds.forget(&changes).is_err() {
             break;
         }
@@ -233,7 +233,7 @@ impl Duet<'_> {
             let ahead = self.lay(worlds, first, &necks, laid, stats)?;
             stats.narrow = None;
             let why = match self.lay(worlds, second, &[], laid, stats) {
-                Ok(behind) => return Ok([Entry { of: vec![first], changes: ahead }, Entry { of: vec![second], changes: behind }]),
+                Ok(behind) => return Ok([Entry { of: vec![first], changes: ahead, narrowed: None }, Entry { of: vec![second], changes: behind, narrowed: None }]),
                 Err(why) => why,
             };
             let Some(neck) = stats.narrow.take() else { return Err(why) };
@@ -280,7 +280,7 @@ pub(super) fn route_group(worlds: &mut Worlds, board: &Board, plan: &Plan, layer
                 }),
                 None => duet.lay(worlds, index, &[], &entries, stats).map(|changes| {
                     done.push(index);
-                    entries.push(Entry { of: vec![index], changes });
+                    entries.push(Entry { of: vec![index], changes, narrowed: None });
                 }),
             };
             if let Err(why) = outcome {
@@ -339,7 +339,7 @@ pub(super) fn match_lengths(plan: &Plan, board: &Board, inputs: &RouterInputs, s
                 apply_to_board(&mut rest, &entry.changes);
             }
             let laid: Vec<BoardChange> = own.iter().flat_map(|&slot| log[slot].changes.clone()).collect();
-            match own.last().ok_or_else(|| "the shorter net has no track of its own to tune".to_string()).and_then(|&last| tune(&rest, inputs, &laid, short, &[window], job).map(|tuned| (last, tuned))) {
+            match own.last().filter(|_| !built_on(log, &own)).ok_or_else(|| "the shorter net has no track of its own to tune".to_string()).and_then(|&last| tune(&rest, inputs, &laid, short, &[window], job).map(|tuned| (last, tuned))) {
                 Ok((last, Tuned::Reached { changes, .. })) => {
                     for &slot in &own {
                         log[slot].changes.clear();

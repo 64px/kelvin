@@ -17,6 +17,7 @@ fn shown(state: &State) -> Vec<String> {
             Row::Item { label, .. } => label.clone(),
             Row::Separator => RULE.to_owned(),
             Row::Submenu { title, .. } => (*title).to_owned(),
+            Row::Project(project) => project.title.clone(),
         })
         .collect()
 }

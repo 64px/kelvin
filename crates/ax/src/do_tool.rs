@@ -1,7 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use kelvin_engine::ax::toon;
+use kelvin_engine::ax::{Hint, toon};
 use serde_json::{Map, Value, json};
+
+use crate::ax::{Format, Out, Syntax};
+use crate::do_keys::{Keys, key_of};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Answer {
@@ -9,21 +12,27 @@ pub struct Answer {
     pub png_base64: Vec<String>,
 }
 
-pub const INSTRUCTIONS: &str = "Kelvin edits KiCad 10 designs. Do a whole task in one or two `do` calls: {path, code, save: true}. path (a project folder, .kicad_pro, .kicad_pcb or .kicad_sch) opens the design (`open` is only for the digest). The reply lists what changed (`changed` names the properties), the DRC and ERC rules that got worse or better, and the files written with their revision: that is the proof. All below is exact: no `search` needed. Without save a change stays in memory for the next call; do {undo:\"undo\"} takes it back.\n\
+const START_LOCAL: &str = "Kelvin edits KiCad 10 designs. Do a whole task in one or two `do` calls: {path, code, save: true}. path (a project folder, .kicad_pro, .kicad_pcb or .kicad_sch) opens the design (`open` is only for the digest). ";
+const START_ATTACHED: &str = "Kelvin edits KiCad 10 designs through the app that has the design open. Do a whole task in one or two `do` calls: {code, save: true}. `open` returns the digest of the open design. ";
+const BODY: &str = "The reply lists what changed (`changed` names the properties), the DRC and ERC rules that got worse or better, and the files written with their revision: that is the proof. All below is exact: no `search` needed. Without save a change stays in memory for the next call; do {undo:\"undo\"} takes it back.\n\
 code is a JavaScript function body; return a short answer. kelvin.* is synchronous (no await). find, summary and drc.local take and give mm; apply, query and board.* take and give whole nm: write mm(1.27). Names: R1, U3.14 or U3:14, +3V3, F.Cu, a #handle or id from a result.\n\
 READ\n\
 kelvin.find({kind, ref, value, net, layer, near:\"U1\", radius, box:[x1,y1,x2,y2], fields:[..], limit}) is an ARRAY of rows (r.matches is the count); ref, value, net take *. By kind, default fields (or fields:[\"*\"]):\n\
  part {ref,value,x,y,side} (footprint angle pads id x1 y1 x2 y2 courtyard) | pad {pad:\"U3.14\",net,x,y} (layers w h shape drill id) | net {net,pads,unrouted} (class length vias)\n\
  track {id,net,layer,width,x1,y1,x2,y2} (length) | via {id,net,x,y,size,drill} | zone {id,net,layers,priority} (name keepout x1 y1 x2 y2) | symbol {ref,value,sheet,x,y} (lib unit id)\n\
-kelvin.drc() and kelvin.erc() -> {errors, warnings, rules:[{rule,severity,count}], violations:[{rule,severity,text,items:[{id,text}]}], unconnected, parity} (mm: drc items have at, box, tracks from,to,width; erc violations at; item.set Position X/Y moves at). kelvin.drc.local({parts:[\"C50\"]}) checks around a change -> {errors, warnings, rules:[{rule,severity,count,violations:[{x,y,items,detail}]}]}. kelvin.item(\"R1\" or id). kelvin.properties(id). kelvin.board.outline() -> {polygons:[{outline:[[x,y]],holes}]}; kelvin.board.zonesAt([[x,y]]) -> per point the filled copper [{net,layer}].\n\
-kelvin.query(name, args): \"board.net_inspector\" {filter} -> {nets:[{name,total_length,track_length,vias,pads}]}; \"design.audit\" {check:\"rail_mismatch\", net} or {check:\"missing_3d\"} -> {rows} (complete, trust it); \"board.footprint_field_table\" {footprint:\"R1\"} -> {fields:[{id,name,text,x,y,layer,shown,width,height,thickness}]}; \"schematic.kicad_netlist\".\n\
+kelvin.drc() and kelvin.erc() -> {errors, warnings, rules:[{rule,severity,count}], violations:[{rule,severity,text,items:[{id,text}]}], unconnected, parity} (mm: drc items have at, box, tracks from,to,width; erc violations at; item.set Position X/Y moves at). kelvin.drc.local({parts:[\"Q2\"]}) checks around a change -> {errors, warnings, rules:[{rule,severity,count,violations:[{x,y,items,detail}]}]}. kelvin.item(\"R1\" or id). kelvin.properties(id). kelvin.board.outline() -> {polygons:[{outline:[[x,y]],holes}]}; kelvin.board.zonesAt([[x,y]]) -> per point the filled copper [{net,layer}].\n\
+kelvin.query(name, args): \"board.net_inspector\" {filter} -> {nets:[{name,total_length,track_length,vias,pads}]}; \"board.footprint_field_table\" {footprint:\"R1\"} -> {fields:[{id,name,text,x,y,layer,shown,width,height,thickness}]}; \"schematic.kicad_netlist\".\n\
 EDIT: kelvin.apply(command, args) -> {description, output}; or kelvin.apply([{command,args}]). A script that throws changes nothing. Names in one apply are read before it runs: place in one apply, route in the next. Run zone.fill after placing or routing (autoroute does) on a board with pours. Use these, not your own code:\n\
- board.place_footprint {footprint:\"Lib:Name\", near:\"U2.14\" (a free spot beside it) or at:[x,y], reference, value, nets:{\"1\":\"VCC\"}, side:\"front\"|\"back\", orientation}\n\
- board.route {from:\"C50.1\", to:\"U2.14\", net, layer, width} | board.add_track {layer, start:[x,y], end:[x,y], width} | board.add_via {at:[x,y], net, diameter, drill} | board.autoroute {nets:[\"GND\"]} or {nets:[\"D+\",\"D-\"],pairs:true}\n\
+ board.place_footprint {footprint:\"Lib:Name\", near:\"U7.3\" (a free spot beside it) or at:[x,y], reference, value, nets:{\"1\":\"SIG\"}, side:\"front\"|\"back\", orientation}\n\
+ board.route {from:\"R4.1\", to:\"U7.3\", net, layer, width} | board.add_track {layer, start:[x,y], end:[x,y], width} | board.add_via {at:[x,y], net, diameter, drill} | board.autoroute {nets:[\"GND\"]} or {nets:[\"D+\",\"D-\"],pairs:true}\n\
  board.route_diff_pair {from:\"J1:2\", to:\"U1:30\", gap, layer, waypoints:[[x,y]], vias:[[x,y]]} | zone.fill {} | board.stitch_vias {net, spacing, offset, diameter, drill, fill_gaps:true} (refills zones; fill_gaps takes every spot with room, add none by hand; output {placed, removed_for})\n\
  item.move {ids:[\"R1\"], dx, dy} | item.delete {ids} | item.set {id, property, value} with property \"Position X\", \"Width\", \"Visible\", ... (field table ids work, to move a reference text)\n\
  board.edit_text_and_graphics {selection:[\"R1\"], references, values, text_width, text_height, thickness, visible, layer} | board.exchange_footprints {mode:\"change\", match:\"reference\", pattern:\"C6\", footprint:\"Lib:Name\"}\n\
  schematic: field.set {id:\"C6\", field:\"Value\", text, at, visible} | schematic.annotate {scope} | wire.add {document, points} | board.update_from_schematic {} | board.repeat_layout | board.repeat_sheet {from_sheet, to_sheet, offset}";
+
+pub fn instructions(attached: bool) -> String {
+    format!("{}{BODY}", if attached { START_ATTACHED } else { START_LOCAL })
+}
 
 const LISTED: usize = 1_000;
 const CHECKED_FILES: [&str; 4] = [".kicad_pcb", ".kicad_sch", ".kicad_pro", ".kicad_dru"];
@@ -48,7 +57,7 @@ fn with_json(mut args: Value) -> Value {
 fn script_of(plan: &[Value]) -> Result<String, String> {
     let steps = serde_json::to_string(plan).map_err(|error| error.to_string())?;
     Ok(format!(
-        "const plan = {steps}; const made = [];\nplan.forEach((step, at) => {{ try {{ const done = kelvin.apply(step); if (done.output !== undefined) made.push(done.output); }} catch (e) {{ if (e && typeof e === 'object') e.target = 'plan[' + at + '] ' + step.command; throw e; }} }});\nreturn made.length ? made : undefined;"
+        "const plan = {steps}; const made = [];\nplan.forEach((step, at) => {{ try {{ const done = kelvin.apply(step); if (done.output !== undefined) made.push({{step: at, command: step.command, output: done.output}}); }} catch (e) {{ if (e && typeof e === 'object') e.target = 'plan[' + at + '] ' + step.command; throw e; }} }});\nreturn made.length ? made : undefined;"
     ))
 }
 
@@ -72,9 +81,11 @@ struct Request {
     preview: bool,
     verify: Verify,
     save: bool,
+    accept: Vec<String>,
+    key: Option<String>,
 }
 
-const TAKES: [&str; 7] = ["code", "plan", "plugin", "undo", "preview", "verify", "save"];
+const TAKES: [&str; 9] = ["code", "plan", "plugin", "undo", "preview", "verify", "save", "accept", "key"];
 
 fn flag(given: &Map<String, Value>, name: &str) -> Result<bool, String> {
     match given.get(name) {
@@ -87,6 +98,9 @@ fn flag(given: &Map<String, Value>, name: &str) -> Result<bool, String> {
 fn parse(args: &Value) -> Result<Request, String> {
     let Some(given) = args.as_object() else { return Err("do takes an object: {code}, {plan}, {plugin} or {undo}".to_owned()) };
     let unknown: Vec<&str> = given.keys().map(String::as_str).filter(|key| !TAKES.contains(key)).collect();
+    if unknown.contains(&"path") {
+        return Err(format!("do has no argument path: this server is attached to the app, which holds the design; {} are all it takes", TAKES.join(", ")));
+    }
     if !unknown.is_empty() {
         return Err(format!("do has no argument {}; it takes {}", unknown.join(", "), TAKES.join(", ")));
     }
@@ -123,7 +137,15 @@ fn parse(args: &Value) -> Result<Request, String> {
         Some(Ok("none")) => Verify::Off,
         Some(other) => return Err(format!("do: verify {} is not drc, erc, both or none", other.map_or_else(ToString::to_string, |text| format!("{text:?}")))),
     };
-    Ok(Request { action, preview, verify, save })
+    let accept = match given.get("accept").filter(|value| !value.is_null()) {
+        None => Vec::new(),
+        Some(value) => value
+            .as_array()
+            .and_then(|words| words.iter().map(|word| word.as_str().filter(|word| Held::ACCEPTED.iter().any(|held| held.accept_word() == Some(*word))).map(str::to_owned)).collect::<Option<Vec<_>>>())
+            .ok_or_else(|| format!("do: accept is a list of rules, capped and no_check, not {value}"))?,
+    };
+    let key = key_of(given)?;
+    Ok(Request { action, preview, verify, save, accept, key })
 }
 
 struct Facts {
@@ -221,12 +243,11 @@ fn unmatched<'a>(before: &[Value], after: &'a [Value]) -> (Vec<&'a Value>, usize
     (open.into_iter().map(|(value, _)| value).collect(), taken.iter().filter(|taken| !**taken).count())
 }
 
-fn delta(before: &Value, after: &Value) -> (Value, bool) {
+fn delta(before: &Value, after: &Value) -> Value {
     let ((was, [errors_before, warnings_before]), (now, [errors_after, warnings_after])) = (counts(before), counts(after));
     let mut worse = Vec::new();
     let mut better = Vec::new();
     let mut unproven = Vec::new();
-    let mut new_errors = false;
     let none = (0, false, Vec::new());
     let keys: BTreeSet<&(String, String)> = was.keys().chain(now.keys()).collect();
     for key in keys {
@@ -235,11 +256,9 @@ fn delta(before: &Value, after: &Value) -> (Value, bool) {
         let (fresh, gone) = unmatched(listed_before, listed_after);
         let (more, fewer) = if complete { (fresh.len(), gone) } else { (count.saturating_sub(*old), old.saturating_sub(*count)) };
         if !complete && key.1 == "error" && *count > 0 {
-            new_errors = true;
             unproven.push(json!(key.0));
         }
         if more > 0 {
-            new_errors |= key.1 == "error";
             let sample: Vec<Value> = fresh
                 .into_iter()
                 .take(3)
@@ -265,16 +284,159 @@ fn delta(before: &Value, after: &Value) -> (Value, bool) {
             verify.insert(name.into(), Value::Array(rows));
         }
     }
-    (Value::Object(verify), new_errors)
+    Value::Object(verify)
 }
 
-const NEW_ERROR: &str = "an error is new";
-const UNCOUNTED: &str = "a rule has more errors than are listed, so a new one cannot be ruled out";
-const RULES_CHANGED: &str = "the design rules changed too";
-const NOT_CHECKED: &str = "a check did not run";
-const PARITY: &str = "a pad's net no longer matches the schematic";
-const NO_CHECK_FOR_THE_FILE: &str = "the save would write a file that no check covers";
-const MOVED: &str = "the design changed while it was checked";
+const DIFFERS_SHOWN: usize = 5;
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Held {
+    NewError,
+    Capped,
+    RulesChanged,
+    NotChecked,
+    Parity,
+    NoCheck,
+    Moved,
+}
+
+impl Held {
+    const ACCEPTED: [Held; 3] = [Held::RulesChanged, Held::Capped, Held::NoCheck];
+
+    fn word(self) -> &'static str {
+        match self {
+            Held::NewError => "new_error",
+            Held::Capped => "capped",
+            Held::RulesChanged => "rules_changed",
+            Held::NotChecked => "not_checked",
+            Held::Parity => "parity",
+            Held::NoCheck => "no_check",
+            Held::Moved => "moved",
+        }
+    }
+
+    fn why(self) -> &'static str {
+        match self {
+            Held::NewError => "an error is new; fix what verify names and save again",
+            Held::Capped => "a rule has more errors than are listed, so a new one cannot be ruled out",
+            Held::RulesChanged => "the design rules differ from the saved files",
+            Held::NotChecked => "a check did not run; fix what is named and save again",
+            Held::Parity => "a pad's net no longer matches the schematic; fix the net or update the schematic",
+            Held::NoCheck => "the save would write a file that no check covers",
+            Held::Moved => "the design changed while it was checked; save again",
+        }
+    }
+
+    fn accept_word(self) -> Option<&'static str> {
+        match self {
+            Held::RulesChanged => Some("rules"),
+            Held::Capped => Some("capped"),
+            Held::NoCheck => Some("no_check"),
+            Held::NewError | Held::NotChecked | Held::Parity | Held::Moved => None,
+        }
+    }
+}
+
+type Holds = BTreeMap<Held, Vec<String>>;
+
+fn gate_holds(holds: &mut Holds, before: &Value, after: &Value, verdict: &Value) {
+    let (was, _) = counts(before);
+    let (now, _) = counts(after);
+    let shown = |counts: &Counts, rule: &str| counts.get(&(rule.to_owned(), "error".to_owned())).map_or(0, |group| group.0);
+    for rule in verdict["not_countable"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        holds.entry(Held::Capped).or_default().push(format!("{rule}: {} before, {} after", shown(&was, rule), shown(&now, rule)));
+    }
+    for row in verdict["worse"].as_array().into_iter().flatten().filter(|row| row["severity"] == "error") {
+        holds.entry(Held::NewError).or_default().push(format!("{}: {} more", row["rule"].as_str().unwrap_or_default(), row["more"]));
+    }
+}
+
+fn refusal(holds: &Holds) -> Value {
+    let accept: Vec<String> = holds.keys().filter_map(|held| held.accept_word()).map(|word| format!("\"{word}\"")).collect();
+    let blocks: Vec<Value> = holds
+        .iter()
+        .map(|(held, differs)| {
+            let mut block = json!({ "no": held.word(), "why": held.why() });
+            if !differs.is_empty() {
+                let mut lines: Vec<String> = differs.iter().take(DIFFERS_SHOWN).cloned().collect();
+                if differs.len() > DIFFERS_SHOWN {
+                    lines.push(format!("(and {} more)", differs.len() - DIFFERS_SHOWN));
+                }
+                block["differs"] = json!(lines);
+            }
+            if held.accept_word().is_some() {
+                block["accept"] = json!(format!("do {{save: true, accept: [{}]}}", accept.join(", ")));
+            }
+            block
+        })
+        .collect();
+    match <[Value; 1]>::try_from(blocks) {
+        Ok([block]) => block,
+        Err(blocks) => Value::Array(blocks),
+    }
+}
+
+fn part_ref(items: &str) -> Option<String> {
+    items.split(", ").find_map(|token| {
+        let head = token.trim().split(['.', ':']).next().unwrap_or_default();
+        let reference = head.starts_with(|c: char| c.is_ascii_alphabetic()) && head.chars().all(|c| c.is_ascii_alphanumeric()) && head.chars().any(|c| c.is_ascii_digit());
+        reference.then(|| head.to_string())
+    })
+}
+
+fn next_hints(reply: &Value, verified: &Map<String, Value>, applied: bool, save_ok: bool, action: &Option<Action>) -> Vec<Hint> {
+    if save_ok {
+        return Vec::new();
+    }
+    let mut first_worse: Option<(bool, &Value)> = None;
+    for (erc, name) in [(false, "drc"), (true, "erc")] {
+        if let Some(spot) = verified
+            .get(name)
+            .and_then(|block| block["worse"].as_array())
+            .and_then(|worse| worse.first())
+            .and_then(|row| row["spots"].as_array())
+            .and_then(|spots| spots.first())
+        {
+            first_worse = Some((erc, spot));
+            break;
+        }
+    }
+    if let Some((erc, spot)) = first_worse {
+        let mut hints = Vec::new();
+        if let Some(n) = spot["n"].as_u64() {
+            let mut render = Hint::new("render", "look at the first new violation").arg("violation", n);
+            if erc {
+                render = render.arg("view", "schematic");
+            }
+            hints.push(render);
+        }
+        if let Some(reference) = part_ref(spot["items"].as_str().unwrap_or_default()) {
+            hints.push(Hint::new("check", "check around the part").arg("parts", json!([reference])));
+        }
+        if applied {
+            match action {
+                Some(Action::Undo { redo: false }) => hints.push(Hint::new("undo", "put the change back").arg("redo", true)),
+                Some(Action::Undo { redo: true }) => {}
+                _ => hints.push(Hint::new("undo", "take the change back")),
+            }
+        }
+        return hints;
+    }
+    if reply["left_undone"].as_u64().unwrap_or(0) > 0 {
+        let spot = reply["reports"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|report| report["command"] == "board.autoroute")
+            .find_map(|report| report["left"].as_array().and_then(|left| left.first()))
+            .and_then(|entry| entry["at"].as_array())
+            .and_then(|at| Some((at.first()?.as_f64()?, at.get(1)?.as_f64()?)));
+        if let Some((x, y)) = spot {
+            return vec![Hint::new("render", "see where the autoroute stopped").arg("box", json!([x - 5.0, y - 5.0, x + 5.0, y + 5.0])).arg("annotate", json!(["ratsnest"]))];
+        }
+    }
+    Vec::new()
+}
 
 type Stamp = (Option<u64>, Option<String>);
 
@@ -282,8 +444,9 @@ fn stamp_of(report: &Value) -> Stamp {
     (report["revision"].as_u64(), report["project"].as_str().map(str::to_owned))
 }
 
-pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, String> {
-    let Request { action, preview, verify, save } = parse(&args)?;
+pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> Result<Answer, String> {
+    let Request { action, preview, verify, save, accept, key } = parse(&args)?;
+    if !preview && let Some(answer) = key.as_deref().and_then(|key| keys.repeated(key)) { return Ok(answer); }
     let output = match &action {
         None => None,
         Some(Action::Code(code)) => Some(inner(state, "execute", with_json(json!({ "code": code, "preview": preview })))?),
@@ -315,18 +478,19 @@ pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, Str
         })
         .filter(|files| !files.is_empty());
     let mut verified = Map::new();
-    let mut held: Vec<&str> = Vec::new();
-    let mut unchecked = Vec::new();
+    let mut holds = Holds::new();
     let mut seen: Vec<Stamp> = Vec::new();
     let mut clean = false;
     if save && let Some(Ok(facts)) = &facts {
-        unchecked = unchecked_files(&facts.unsaved).into_iter().map(str::to_owned).collect();
+        let unchecked = unchecked_files(&facts.unsaved);
         if !unchecked.is_empty() {
-            held.push(NO_CHECK_FOR_THE_FILE);
+            holds.insert(Held::NoCheck, unchecked.into_iter().map(str::to_owned).collect());
         }
     }
     match &facts {
-        Some(Err(_)) => held.push(NOT_CHECKED),
+        Some(Err(why)) => {
+            holds.entry(Held::NotChecked).or_default().push(why.lines().next().unwrap_or_default().to_owned());
+        }
         Some(Ok(facts)) if applied || !facts.unsaved.is_empty() => {
             for (name, erc, present, asked) in [("drc", false, facts.board, Verify::Drc), ("erc", true, facts.schematic, Verify::Erc)] {
                 let gated = save && present;
@@ -340,32 +504,33 @@ pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, Str
                 let verdict = match before.map(|before| (before, check(state, inner, erc, false))) {
                     Ok((before, Ok(after))) => {
                         seen.extend([stamp_of(&before), stamp_of(&after)]);
-                        let (mut verdict, new_errors) = delta(&before, &after);
-                        if verdict.get("not_countable").is_some() {
-                            held.push(UNCOUNTED);
-                        } else if new_errors {
-                            held.push(NEW_ERROR);
-                        }
+                        let mut verdict = delta(&before, &after);
+                        gate_holds(&mut holds, &before, &after, &verdict);
                         if breaks_parity(&verdict, &facts.unsaved) {
-                            held.push(PARITY);
+                            holds.entry(Held::Parity).or_default();
                         }
-                        if !after["not_checked"].is_null() {
-                            held.push(NOT_CHECKED);
-                            verdict["not_checked"] = after["not_checked"].clone();
+                        if let Some(why) = after["not_checked"].as_str() {
+                            holds.entry(Held::NotChecked).or_default().push(why.to_owned());
+                            verdict["not_checked"] = json!(why);
                         }
-                        if before["rules_changed"].as_array().is_some_and(|changed| !changed.is_empty()) {
-                            held.push(RULES_CHANGED);
+                        if let Some(changed) = before["rules_changed"].as_array().filter(|changed| !changed.is_empty()) {
+                            holds.entry(Held::RulesChanged).or_default().extend(changed.iter().filter_map(Value::as_str).map(str::to_owned));
                             verdict["rules_changed"] = before["rules_changed"].clone();
+                        }
+                        if erc && verdict.get("worse").is_some() {
+                            verdict["render"] = json!("view: schematic");
                         }
                         verdict
                     }
                     Ok((_, Err(why))) => {
-                        held.push(NOT_CHECKED);
-                        json!({ "failed_after_the_change": why.lines().next().unwrap_or_default() })
+                        let why = why.lines().next().unwrap_or_default();
+                        holds.entry(Held::NotChecked).or_default().push(format!("{name} after the change: {why}"));
+                        json!({ "failed_after_the_change": why })
                     }
                     Err(why) => {
-                        held.push(NOT_CHECKED);
-                        json!({ "skipped": why.lines().next().unwrap_or_default() })
+                        let why = why.lines().next().unwrap_or_default();
+                        holds.entry(Held::NotChecked).or_default().push(format!("{name}: {why}"));
+                        json!({ "skipped": why })
                     }
                 };
                 verified.insert(name.to_owned(), verdict);
@@ -376,42 +541,60 @@ pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, Str
     }
     seen.dedup();
     if save && seen.len() > 1 {
-        held.push(MOVED);
+        holds.entry(Held::Moved).or_default();
     }
-    let saved = if !save {
-        None
+    let blocked = holds.keys().any(|held| held.accept_word().is_none_or(|word| !accept.iter().any(|accepted| accepted == word)));
+    let (saved, save_ok) = if !save {
+        (None, false)
     } else if preview {
-        Some(json!({ "no": "a preview changes nothing" }))
-    } else if !held.is_empty() {
-        held.dedup();
-        Some(json!({ "no": format!("{}. Nothing was written; fix what is named, or leave it unsaved for the user to review", held.join("; ")) }))
+        (Some(json!({ "no": "a preview changes nothing" })), false)
+    } else if blocked {
+        (Some(refusal(&holds)), false)
     } else {
+        let accepted: Vec<&str> = holds.keys().filter_map(|held| held.accept_word()).collect();
         let mut args = json!({});
         if checks {
             let (revision, project) = seen.pop().unwrap_or_default();
-            args["checked"] = if clean { json!({ "clean": true }) } else { json!({ "revision": revision.unwrap_or_default(), "project": project }) };
+            args["checked"] = if clean { json!({ "clean": true }) } else { json!({ "revision": revision.unwrap_or_default(), "project": project, "uncovered": holds.contains_key(&Held::NoCheck) }) };
         }
         match inner(state, "save", with_json(args)).and_then(as_json) {
-            Ok(saved) => Some(saved),
+            Ok(mut saved) => {
+                if !accepted.is_empty() {
+                    saved["accepted"] = json!(accepted);
+                }
+                (Some(saved), true)
+            }
             Err(why) if verified.is_empty() && reply.as_object().is_some_and(Map::is_empty) => return Err(why),
-            Err(why) => Some(json!({ "failed": why })),
+            Err(why) => (Some(json!({ "failed": why })), false),
         }
     };
+    let hints = next_hints(&reply, &verified, applied, save_ok, &action);
     if let Some(object) = reply.as_object_mut() {
         if !verified.is_empty() {
             object.insert("verify".into(), Value::Object(verified));
-        }
-        if !unchecked.is_empty() {
-            object.insert("no_check_covers".into(), json!(unchecked));
         }
         if let Some(saved) = saved {
             object.insert("saved".into(), saved);
         }
         if let Some(files) = unwritten {
-            object.insert("not_written_yet".into(), json!(format!("{}; do {{save: true}} writes the change", files.join(", "))));
+            object.insert("unsaved".into(), json!(files.join(", ")));
+        }
+        if !hints.is_empty() {
+            let out = Out { format: Format::Toon, syntax: Syntax::Do };
+            object.insert(
+                "next".into(),
+                json!(hints.iter().map(|hint| json!({ "call": out.call(hint), "why": hint.why })).collect::<Vec<_>>()),
+            );
         }
     }
-    Ok(Answer { text: toon::to_string(&reply), png_base64 })
+    let mut answer = Answer { text: toon::to_string(&reply), png_base64 };
+    if !preview && let Some(key) = key && (applied || save_ok || matches!(action, Some(Action::Undo { .. }))) {
+        if let Some(dropped) = keys.store(key, &reply, answer.png_base64.clone()) {
+            reply["dropped_key"] = json!(dropped);
+            answer.text = toon::to_string(&reply);
+        }
+    }
+    Ok(answer)
 }
 
 #[cfg(test)]
@@ -442,14 +625,16 @@ mod tests {
 
     #[test]
     fn the_instructions_fit_what_claude_code_passes_on() {
-        let length = super::INSTRUCTIONS.chars().count();
-        assert!(length < 4_096, "Claude Code cuts MCP server instructions at about 4,096 characters: {length}");
+        for attached in [false, true] {
+            let length = super::instructions(attached).chars().count();
+            assert!(length < 4_096, "Claude Code cuts MCP server instructions at about 4,096 characters: {length}");
+        }
     }
 
     #[test]
     fn a_do_with_code_sends_the_tools_the_same_calls_one_by_one_would() {
         let mut log = Log::new();
-        run(&mut log, recorded, json!({ "code": "return 1;", "save": true, "verify": "none" })).unwrap();
+        run(&mut log, &mut Keys::default(), recorded, json!({ "code": "return 1;", "save": true, "verify": "none" })).unwrap();
         let names: Vec<&str> = log.iter().map(|call| call.0.as_str()).collect();
         assert_eq!(names, ["execute", "save"]);
         assert_eq!(log[0].1["code"], "return 1;");
@@ -459,7 +644,7 @@ mod tests {
     #[test]
     fn the_refusal_of_the_gate_comes_back_unchanged() {
         let mut log = Log::new();
-        let error = run(&mut log, refused, json!({ "code": "kelvin.apply({})" })).err().unwrap();
+        let error = run(&mut log, &mut Keys::default(), refused, json!({ "code": "kelvin.apply({})" })).err().unwrap();
         assert_eq!(error, "error: the design has unaccepted changes");
         assert!(log.iter().all(|call| call.0 != "save"));
     }
@@ -467,15 +652,105 @@ mod tests {
     #[test]
     fn a_new_error_stops_the_save_and_names_the_rule() {
         let mut log = Log::new();
-        let reply = run(&mut log, recorded, json!({ "code": "return 1;", "save": true })).unwrap().text;
-        assert!(reply.contains("clearance") && reply.contains("#abc123") && reply.contains("an error is new"), "{reply}");
+        let reply = run(&mut log, &mut Keys::default(), recorded, json!({ "code": "return 1;", "save": true })).unwrap().text;
+        assert!(reply.contains("clearance") && reply.contains("#abc123") && reply.contains("an error is new") && !reply.contains("verify: none"), "{reply}");
         assert!(log.iter().all(|call| call.0 != "save"));
+    }
+
+    #[test]
+    fn a_capped_rule_names_itself_and_can_be_accepted() {
+        fn capped(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
+            if tool != "check" {
+                return recorded(log, tool, args);
+            }
+            let pair = json!({ "items": "#abc123", "detail": "x" });
+            Ok(said(json!({ "errors": 499, "warnings": 0, "rules": [{ "rule": "unconnected_items", "severity": "error", "count": 499, "capped": true, "violations": [pair] }] }).to_string()))
+        }
+        let call = |accept: Value| {
+            let mut log = Log::new();
+            let reply = run(&mut log, &mut Keys::default(), capped, json!({ "code": "return 1;", "save": true, "accept": accept })).map(|answer| answer.text);
+            (reply, log.iter().any(|call| call.0 == "save"))
+        };
+        let (refusal, saved) = call(Value::Null);
+        let refusal = refusal.unwrap();
+        assert!(!saved && refusal.contains("unconnected_items") && refusal.contains("accept: [\\\"capped\\\"]"), "{refusal}");
+        let (accepted, saved) = call(json!(["capped"]));
+        let accepted = accepted.unwrap();
+        assert!(saved && accepted.contains("accepted[1]: capped"), "{accepted}");
+        assert!(call(json!(["parity"])).0.is_err());
+    }
+
+    fn worse(log: &mut Log, tool: &str, args: Value, erc_only: bool) -> Result<Answer, String> {
+        if tool == "check" {
+            log.push((tool.to_owned(), args.clone()));
+            let erc = args["erc"] == true;
+            let bad = if erc_only { erc } else { !erc } && args["saved"] != true;
+            let rules = if bad {
+                let (n, items) = if erc { (3, "U1.1") } else { (7, "U1.1, track VCC F.Cu") };
+                json!([{ "rule": if erc { "pin_not_connected" } else { "clearance" }, "severity": "error", "count": 1, "violations": [{ "n": n, "items": items, "detail": "x" }] }])
+            } else {
+                json!([])
+            };
+            return Ok(said(json!({ "errors": if bad { 1 } else { 0 }, "warnings": 0, "rules": rules }).to_string()));
+        }
+        recorded(log, tool, args)
+    }
+
+    fn worse_drc(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
+        worse(log, tool, args, false)
+    }
+
+    fn worse_erc(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
+        worse(log, tool, args, true)
+    }
+
+    fn left_behind(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
+        log.push((tool.to_owned(), args));
+        Ok(said(match tool {
+            "execute" => json!({ "applied": true, "left_undone": 2, "reports": [{ "command": "board.autoroute", "routed": 4, "of": 6, "vias": 1, "left": [{ "net": "VCC", "at": [10.0, 20.0], "reason": "blocked" }], "left_more": 1, "cancelled": false }] }).to_string(),
+            "summary" => json!({ "board": {}, "unsaved": ["a.kicad_pcb"] }).to_string(),
+            "check" => json!({ "errors": 0, "warnings": 0, "rules": [] }).to_string(),
+            "save" => json!({ "saved": ["a.kicad_pcb"] }).to_string(),
+            _ => "{}".to_owned(),
+        }))
+    }
+
+    fn clean_save(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
+        if tool == "execute" {
+            log.push((tool.to_owned(), args));
+            return Ok(said(json!({ "applied": true }).to_string()));
+        }
+        left_behind(log, tool, args)
+    }
+
+    #[test]
+    fn next_after_a_worse_check_names_only_calls_of_the_default_surface() {
+        let mut log = Log::new();
+        let reply = run(&mut log, &mut Keys::default(), worse_drc, json!({ "code": "x", "save": true })).unwrap().text;
+        assert!(reply.contains("next[3]{call,why}"), "{reply}");
+        assert!(reply.contains("render {violation: 7}"), "{reply}");
+        assert!(reply.contains("kelvin.drc.local({parts: ['U1']})"), "{reply}");
+        assert!(reply.contains("do {undo: undo}"), "{reply}");
+        assert!(!reply.contains("check {"), "{reply}");
+        let mut log = Log::new();
+        let reply = run(&mut log, &mut Keys::default(), worse_erc, json!({ "code": "x", "save": true })).unwrap().text;
+        assert!(reply.contains("render {violation: 3, view: schematic}"), "{reply}");
+        assert!(!reply.contains("check {"), "{reply}");
+        let mut log = Log::new();
+        let reply = run(&mut log, &mut Keys::default(), left_behind, json!({ "code": "x" })).unwrap().text;
+        assert!(reply.contains("render {box:"), "{reply}");
+        assert!(reply.contains("ratsnest"), "{reply}");
+        assert!(!reply.contains("violation:"), "{reply}");
+        let mut log = Log::new();
+        let reply = run(&mut log, &mut Keys::default(), clean_save, json!({ "code": "x", "save": true })).unwrap().text;
+        assert!(log.iter().any(|call| call.0 == "save"), "{reply}");
+        assert!(!reply.contains("next["), "{reply}");
     }
 
     #[test]
     fn a_preview_runs_no_check_and_no_save() {
         let mut log = Log::new();
-        run(&mut log, recorded, json!({ "code": "return 1;", "preview": true, "save": true })).unwrap();
+        run(&mut log, &mut Keys::default(), recorded, json!({ "code": "return 1;", "preview": true, "save": true })).unwrap();
         assert_eq!(log.iter().map(|call| call.0.as_str()).collect::<Vec<_>>(), ["execute"]);
     }
 
@@ -483,7 +758,7 @@ mod tests {
     fn a_wrong_argument_says_what_do_takes() {
         let mut log = Log::new();
         for args in [json!({ "script": "x" }), json!({ "code": "x", "plan": [] }), json!({}), json!({ "code": "x", "verify": "all" })] {
-            let error = run(&mut log, recorded, args).err().unwrap();
+            let error = run(&mut log, &mut Keys::default(), recorded, args).err().unwrap();
             assert!(error.contains("do ") || error.contains("verify"), "{error}");
         }
         assert!(log.is_empty());
@@ -511,7 +786,7 @@ mod tests {
     #[test]
     fn a_save_that_would_write_a_library_is_held_back() {
         let mut log = Log::new();
-        let reply = run(&mut log, writes_a_library, json!({ "code": "x", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), writes_a_library, json!({ "code": "x", "save": true })).unwrap().text;
         assert!(reply.contains("no check covers") && reply.contains("parts.kicad_sym") && log.iter().all(|call| call.0 != "save"), "{reply}");
     }
 
@@ -530,7 +805,7 @@ mod tests {
     #[test]
     fn a_save_that_moves_a_pad_off_its_schematic_net_is_held_though_the_rule_only_warns() {
         let mut log = Log::new();
-        let reply = run(&mut log, repoints_a_pad, json!({ "code": "x", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), repoints_a_pad, json!({ "code": "x", "save": true })).unwrap().text;
         assert!(reply.contains("no longer matches the schematic") && log.iter().all(|call| call.0 != "save"), "{reply}");
     }
 
@@ -547,14 +822,14 @@ mod tests {
     #[test]
     fn a_save_is_held_while_parity_cannot_be_checked_even_if_it_never_could() {
         let mut log = Log::new();
-        let reply = run(&mut log, never_matches_parity, json!({ "code": "x", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), never_matches_parity, json!({ "code": "x", "save": true })).unwrap().text;
         assert!(reply.contains("a check did not run") && reply.contains("netlist") && log.iter().all(|call| call.0 != "save"), "{reply}");
     }
 
     #[test]
     fn a_check_that_fails_only_after_the_change_stops_the_save() {
         let mut log = Log::new();
-        let reply = run(&mut log, breaks, json!({ "code": "return 1;", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), breaks, json!({ "code": "return 1;", "save": true })).unwrap().text;
         assert!(reply.contains("failed_after_the_change") && log.iter().all(|call| call.0 != "save"), "{reply}");
     }
 
@@ -601,8 +876,10 @@ mod attack {
             ("gate2_two_errors_that_swap_partners_are_new", pairs(&[("A, B", ["a", "b"], 1.0), ("C, D", ["c", "d"], 50.0)]), pairs(&[("A, D", ["a", "d"], 1.0), ("C, B", ["c", "b"], 50.0)]), true, None),
         ];
         for (label, before, after, expected_new, check) in cases {
-            let (verdict, new_errors) = delta(&before, &after);
-            assert_eq!(new_errors, expected_new, "{label}: {verdict}");
+            let verdict = delta(&before, &after);
+            let mut holds = Holds::new();
+            gate_holds(&mut holds, &before, &after, &verdict);
+            assert_eq!(!holds.is_empty(), expected_new, "{label}: {verdict}");
             if let Some(check) = check {
                 check(label, &verdict);
             }
@@ -630,7 +907,7 @@ mod attack {
     fn attack_undo_false_or_null_undoes_nothing() {
         for undo in [json!(false), json!(null), json!("no")] {
             let mut log = Log::new();
-            let _ = run(&mut log, clean, json!({ "undo": undo, "save": true }));
+            let _ = run(&mut log, &mut Keys::default(), clean, json!({ "undo": undo, "save": true }));
             assert!(log.iter().all(|call| call.0 != "undo"), "undo {undo}: {:?}", names(&log));
         }
     }
@@ -646,7 +923,7 @@ mod attack {
     #[test]
     fn attack_a_save_that_no_check_looked_at_is_held_back() {
         let mut log = Log::new();
-        let reply = run(&mut log, no_board, json!({ "code": "x", "save": true })).unwrap().text;
+        let reply = run(&mut log, &mut Keys::default(), no_board, json!({ "code": "x", "save": true })).unwrap().text;
         assert!(log.iter().all(|call| call.0 != "save"), "{reply}");
     }
 
@@ -655,7 +932,7 @@ mod attack {
         for plugin in [json!("list"), json!(["list"]), json!(7), json!(true)] {
             for preview in [false, true] {
                 let mut log = Log::new();
-                let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&mut log, clean, json!({ "plugin": plugin, "preview": preview })).map(|answer| answer.text)));
+                let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&mut log, &mut Keys::default(), clean, json!({ "plugin": plugin, "preview": preview })).map(|answer| answer.text)));
                 assert!(outcome.is_ok(), "plugin {plugin} preview {preview} panics");
                 assert!(outcome.unwrap().is_err() && log.is_empty(), "plugin {plugin} preview {preview} reaches a tool: {log:?}");
             }
@@ -693,13 +970,13 @@ mod attack2 {
                 }
                 args[name] = value.clone();
                 let mut log = Log::new();
-                let answer = run(&mut log, clean, args.clone()).map(|answer| answer.text);
+                let answer = run(&mut log, &mut Keys::default(), clean, args.clone()).map(|answer| answer.text);
                 assert!(answer.is_err() && log.is_empty(), "{args} was taken: {answer:?} {log:?}");
             }
         }
         for args in [json!({ "code": "x", "Save": true }), json!({ "code": "x", "verify_": "none" }), json!([1]), json!("save"), json!(null), json!({ "save": null })] {
             let mut log = Log::new();
-            assert!(run(&mut log, clean, args.clone()).is_err() && log.is_empty(), "{args}");
+            assert!(run(&mut log, &mut Keys::default(), clean, args.clone()).is_err() && log.is_empty(), "{args}");
         }
     }
 
@@ -715,7 +992,7 @@ mod attack2 {
     fn attack2_a_script_that_only_reads_runs_no_full_check() {
         let mut log = Log::new();
         for _ in 0..3 {
-            run(&mut log, reads, json!({ "code": "return 1;" })).unwrap();
+            run(&mut log, &mut Keys::default(), reads, json!({ "code": "return 1;" })).unwrap();
         }
         let checks = log.iter().filter(|call| call.0 == "check").count();
         assert_eq!(checks, 0, "three reads ran {checks} full DRC and ERC runs");

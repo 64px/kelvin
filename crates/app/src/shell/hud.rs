@@ -1,13 +1,13 @@
-use rune::{Cursor, El, LiveText, el, icon, row, spacer, text};
+use rune::{Cursor, El, LiveText, Shadow, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
-use super::chrome::{caps, pill};
+use super::chrome::caps;
 use super::keymap::Action;
 use kelvin_engine::geom::V2;
 use super::model::length;
 use super::status_flash::{Field, lit, mark, transient};
-use super::{State, View, icons, viewer3d};
-use crate::theme::{Colors, motion, radius, space, text as ty};
+use super::{State, View, viewer3d};
+use crate::theme::{Colors, motion, radius, space, step, text as ty};
 
 const SEGMENTS: [(View, &str, &str, f32, Action); 6] = [
     (View::Board, "Board", "Show the board in the PCB Editor", 64.0, Action::ViewBoard),
@@ -18,19 +18,23 @@ const SEGMENTS: [(View, &str, &str, f32, Action); 6] = [
     (View::Symbol, "Symbol", "Edit library symbols", 68.0, Action::SymbolEditor),
 ];
 
-fn switch(s: &State, c: &Colors) -> El {
+const SEGMENT_H: f32 = space::ROW_H - 4.0;
+pub(super) const SWITCH_W: f32 = 420.0;
+
+pub(super) fn switch(s: &State) -> El {
+    let c = &s.theme.c;
     let mut x = 0.0;
-    let mut indicator = (0.0, 0.0);
+    let mut indicator = None;
     let mut segments = Vec::new();
     for (view, name, help, w, action) in SEGMENTS {
         let on = !s.manager.shown && s.ui.view == view;
         if on {
-            indicator = (x, w);
+            indicator = Some((x, w));
         }
         x += w;
         segments.push(
             el().key(format!("view-{name}"))
-                .size(w, space::ROW_H)
+                .size(w, SEGMENT_H)
                 .center()
                 .role("tab")
                 .label(name)
@@ -43,52 +47,30 @@ fn switch(s: &State, c: &Colors) -> El {
                     s.manager.shown = false;
                     s.run(action);
                 })
-                .child(text(name).font(ty::LABEL_STRONG).color(if on { c.ink } else { c.ink_muted }).motion(motion::AT_ONCE)),
+                .child(text(name).font(ty::BODY_MEDIUM).color(if on { c.ink } else { c.ink_muted }).motion(motion::AT_ONCE)),
         );
     }
+    let thumb = indicator.map(|(x, w)| {
+        el().key("view-indicator")
+            .pin(Some(x + 2.0), Some(2.0), None, None)
+            .size(w, SEGMENT_H)
+            .radius(radius::SEGMENT)
+            .fill(c.overlay)
+            .border(0.5, c.edge)
+            .box_shadow(Shadow { y: 1.0, blur: 2.0, color: c.shadow.alpha(0.5), ..Shadow::default() })
+            .motion(motion::AT_ONCE)
+    });
     el().key("view-switch")
-        .child(el().key("view-indicator").pin(Some(indicator.0), Some(0.0), None, None).size(indicator.1, space::ROW_H).radius(radius::ROW).fill(c.active).motion(motion::AT_ONCE))
+        .w(SWITCH_W)
+        .padding(step::HALF)
+        .radius(radius::SEGMENTED)
+        .fill(c.active)
+        .children(thumb)
         .child(row().role("tablist").label("Views").focus_group().children(segments))
 }
 
-pub fn identity(s: &State) -> El {
-    let c = &s.theme.c;
-    let open = s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(super::palette::menubar::BUTTON));
-    let menus = super::chrome::icon_button(c, super::palette::menubar::BUTTON.into(), &icons::MENU, space::ROW_H, open)
-        .role("button")
-        .label("Menus")
-        .help("Menus")
-        .help_keys(["Alt"])
-        .on_press(|s: &mut State| super::palette::menu::toggle_bar(s, None));
-    pill(c)
-        .key("identity")
-        .pl(4.0)
-        .pr(4.0)
-        .gap(8.0)
-        .child(menus)
-        .child(super::workspace::tab_strip::view(s))
-        .children(crate::vcs::branch_pill(s))
-        .child(el().size(0.5, 16.0).fill(c.rule))
-        .child(switch(s, c))
-        .children(super::workspace::split::possible(s).then(|| split_button(s, c)))
-}
-
-fn split_button(s: &State, c: &Colors) -> El {
-    let on = super::workspace::split::active(s);
-    super::chrome::icon_button(c, "view-split".into(), &icons::SPLIT, space::ROW_H, on)
-        .role("switch")
-        .label("Split view")
-        .checked(on)
-        .help(if on { "Show one editor" } else { "Show the schematic and the board side by side" })
-        .help_keys(s.keymap.caps(Action::SplitView))
-        .on_press_tx(|s: &mut State, tx| {
-            tx.instant();
-            s.manager.shown = false;
-            s.run(Action::SplitView);
-        })
-}
-
 const COMPACT_BELOW: f32 = 1280.0;
+const COMPACT_WITH_AGENT_BELOW: f32 = 1440.0;
 
 pub(super) fn compact() -> bool {
     rune::memo::layout_size("shell").is_some_and(|[w, _]| w < COMPACT_BELOW)
@@ -96,28 +78,35 @@ pub(super) fn compact() -> bool {
 
 pub fn search_trigger(s: &State) -> El {
     let c = &s.theme.c;
-    let compact = compact();
-    let trigger = pill(c)
+    let compact = compact() || (s.doc.agent.session.is_some() && rune::memo::layout_size("shell").is_some_and(|[w, _]| w < COMPACT_WITH_AGENT_BELOW));
+    let trigger = row()
         .key("search")
+        .h(space::ROW_H)
+        .items_center()
+        .radius(radius::CHIP)
         .role("button")
         .label("Search or run a command")
         .help_keys(s.keymap.caps(Action::Palette))
         .cursor(Cursor::Pointer)
-        .hover(c.hover).press(c.pressed)
+        .hover(c.active)
+        .press(c.pressed)
+        .motion(motion::FAST)
         .on_press_tx(|s: &mut State, tx| {
             tx.instant();
             s.run(Action::Palette);
         })
         .child(icon(&glyphs::SEARCH, 16.0).color(c.ink_muted));
     if compact {
-        return trigger.w(space::CONTROL).center();
+        return trigger.w(space::ROW_H).center();
     }
     trigger
-        .pl(12.0)
-        .pr(8.0)
-        .gap(crate::theme::step::S2H)
-        .child(text("Search or run a command").font(ty::LABEL).color(c.ink_muted))
-        .child(el().w(24.0))
+        .min_w(236.0)
+        .pl(step::S2)
+        .pr(4.0)
+        .gap(step::S2)
+        .fill(c.hover)
+        .border(1.0, c.rule)
+        .child(text("Search or run a command").font(ty::BODY).color(c.ink_muted).grow(1.0))
         .child(caps(c, &s.keymap.caps(Action::Palette)))
 }
 

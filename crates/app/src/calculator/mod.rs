@@ -64,10 +64,17 @@ pub struct Calculator {
     settings_dir: PathBuf,
     pub menu: Option<Menu>,
     pub standalone: bool,
+    reported: bool,
 }
 
 pub fn calc(s: &mut State) -> &mut Calculator {
     s.calculator.as_mut().expect("the calculator view is open")
+}
+
+pub(super) fn report(result: Result<(), String>, s: &mut State) {
+    if let Err(error) = result {
+        s.toast("Calculator settings not saved", format!("{error}. The values stay for this session; fix the folder to keep them."), false);
+    }
 }
 
 pub fn from_args(args: &[String]) -> (Option<Calculator>, Option<PathBuf>) {
@@ -96,10 +103,10 @@ impl Calculator {
         }
         let saved = page_of(settings.values.last_page, settings.values.translines_type);
         let page = page.and_then(|slug| panels::all().position(|p| p.slug == slug)).unwrap_or(saved);
-        Calculator { page, forms, engine, settings, settings_dir, menu: None, standalone }
+        Calculator { page, forms, engine, settings, settings_dir, menu: None, standalone, reported: false }
     }
 
-    pub fn store(&mut self) {
+    pub fn store(&mut self) -> Result<(), String> {
         for form in &self.forms {
             (form.panel.save)(form, &mut self.settings.values);
         }
@@ -107,7 +114,13 @@ impl Calculator {
         if let Some(kind) = self.page.checked_sub(TRANSLINE_FIRST).filter(|kind| *kind < TRANSLINE_COUNT) {
             self.settings.values.translines_type = kind as i32;
         }
-        self.settings.save_to_file(Some(&self.settings_dir), false);
+        match self.settings.try_save_to_file(Some(&self.settings_dir), false) {
+            Err(error) if !self.reported => {
+                self.reported = true;
+                Err(error.to_string())
+            }
+            _ => Ok(()),
+        }
     }
 
     pub fn current(&self) -> &Form {
@@ -127,10 +140,10 @@ impl Calculator {
         self.dispatch(Event::Edit(field));
     }
 
-    pub fn pressed(&mut self, button: usize) {
+    pub fn pressed(&mut self, button: usize) -> Result<(), String> {
         self.menu = None;
         self.dispatch(Event::Press(button));
-        self.store();
+        self.store()
     }
 
     pub fn choose(&mut self, choice: usize, option: usize) {
@@ -138,10 +151,10 @@ impl Calculator {
         self.dispatch(Event::Choice(choice));
     }
 
-    pub fn go(&mut self, page: usize) {
+    pub fn go(&mut self, page: usize) -> Result<(), String> {
         self.menu = None;
         self.page = page;
-        self.store();
+        self.store()
     }
 
     pub fn pick_list(&self, field: usize) -> lists::List {
@@ -158,20 +171,25 @@ impl Calculator {
         }
     }
 
-    pub fn picked(&mut self, menu: Menu, index: usize) {
+    pub fn picked(&mut self, menu: Menu, index: usize) -> Result<(), String> {
         self.menu = None;
         match menu {
             Menu::Unit(field) => {
                 self.current_mut().fields[field].unit = index;
                 self.dispatch(Event::Unit(field));
+                Ok(())
             }
-            Menu::Choice(choice) => self.choose(choice, index),
+            Menu::Choice(choice) => {
+                self.choose(choice, index);
+                Ok(())
+            }
             Menu::Regulator => self.pressed(regulator_book::SELECT + index),
             Menu::Pick(field) => {
                 if let Some(entry) = self.pick_list(field).get(index) {
                     self.current_mut().set_text(field, lists::value_of(entry));
                     self.dispatch(Event::Edit(field));
                 }
+                Ok(())
             }
         }
     }
@@ -192,7 +210,7 @@ fn nav_item(s: &State, index: usize, panel: &'static Panel, current: bool) -> El
         .label(panel.title.to_owned())
         .on_press_tx(move |s: &mut State, tx| {
             tx.instant();
-            calc(s).go(index);
+            report(calc(s).go(index), s);
         })
         .child(text(panel.title.to_owned()).font(if current { ty::LABEL_STRONG } else { ty::LABEL }).color(if current { c.ink } else { c.ink_muted }))
 }
@@ -242,7 +260,7 @@ fn body(s: &State, calculator: &Calculator) -> El {
                         .role("button")
                         .label("Close")
                         .on_press(|s: &mut State| {
-                            calc(s).store();
+                            report(calc(s).store(), s);
                             s.calculator = None;
                         })
                         .child(icon(&glyphs::CLOSE, 14.0).color(c.ink_muted))
@@ -275,16 +293,30 @@ mod tests {
         let coplanar = panels::all().position(|p| p.slug == "transline_coplanar").unwrap();
         let mut calculator = Calculator::open(Some("wavelength"), true, dir.clone());
         calculator.forms[0].set_text(0, "2.5");
-        calculator.go(coplanar);
+        calculator.go(coplanar).unwrap();
         let first = std::fs::read(&file).unwrap();
         let mut again = Calculator::open(None, true, dir.clone());
         assert_eq!(again.page, coplanar);
         assert_eq!(again.forms[0].text(0), "2.5");
-        again.go(wavelength);
+        again.go(wavelength).unwrap();
         assert_eq!(Calculator::open(None, true, dir.clone()).page, wavelength);
-        again.go(coplanar);
+        again.go(coplanar).unwrap();
         assert!(again.settings.save_to_file(Some(&dir), true));
         assert_eq!(std::fs::read(&file).unwrap(), first);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_calculator_settings_failure_is_reported_once() {
+        let dir = crate::test_ref::scratch("calculator-blocked");
+        std::fs::create_dir_all(dir.join("pcb_calculator.json")).unwrap();
+        let mut calculator = Calculator::open(None, true, dir.clone());
+        let first = calculator.go(0).unwrap_err();
+        assert!(first.contains("pcb_calculator.json"), "{first}");
+        assert!(calculator.go(1).is_ok(), "the second failure in the session stays quiet");
+        std::fs::remove_dir(dir.join("pcb_calculator.json")).unwrap();
+        calculator.go(0).unwrap();
+        assert!(dir.join("pcb_calculator.json").is_file());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -46,28 +46,8 @@ fn rule(c: &Colors) -> El {
     el().h(0.5).w_full().fill(c.rule)
 }
 
-pub fn branch_pill(s: &State) -> Option<El> {
-    let info = s.vcs.info.as_ref().filter(|info| info.repository)?;
-    let c = &s.theme.c;
-    let changed = info.changes.len();
-    Some(
-        row().key("vcs-branch")
-            .h(space::ROW_H)
-            .px(8.0)
-            .gap(6.0)
-            .items_center()
-            .radius(radius::ROW)
-            .fill(if s.vcs.open { c.active } else { rune::Color::TRANSPARENT })
-            .hover(c.hover)
-            .press(c.pressed)
-            .cursor(Cursor::Pointer)
-            .motion(motion::FAST)
-            .help("Version control")
-            .on_press(|s: &mut State| s.vcs_toggle(Section::Changes))
-            .child(icon(&icons::BRANCH, 14.0).color(c.ink_muted))
-            .child(text(info.branch.clone()).font(ty::LABEL_STRONG).color(c.ink).max_w(140.0).truncate())
-            .children((changed > 0).then(|| text(changed.to_string()).font(ty::FIGURE).color(c.ink_muted).help(format!("{changed} changed files")))),
-    )
+pub fn branch(s: &State) -> Option<&str> {
+    s.vcs.info.as_ref().filter(|info| info.repository).map(|info| info.branch.as_str())
 }
 
 fn sync_line(info: &Info, c: &Colors) -> El {

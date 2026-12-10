@@ -8,8 +8,6 @@ use crate::dialogs::session_only;
 use super::Viewer3d;
 use crate::shell::State;
 
-const FILE: &str = "kelvin.json";
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Parts {
     pub fill_missing: bool,
@@ -27,27 +25,16 @@ impl Parts {
     }
 }
 
-pub(super) fn read(dir: &Path) -> Result<Value, String> {
-    let path = dir.join(FILE);
-    match std::fs::read_to_string(&path) {
-        Ok(text) => serde_json::from_str(&text).map_err(|error| format!("{} is not valid JSON ({error}); fix or delete it", path.display())),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(json!({})),
-        Err(error) => Err(format!("{}: {error}", path.display())),
-    }
-}
-
 pub fn load(dir: &Path) -> Parts {
-    let settings = read(dir).unwrap_or_else(|_| json!({}));
+    let settings = crate::kelvin_json::read(dir);
     let flag = |pointer: &str| settings.pointer(pointer).and_then(Value::as_bool).unwrap_or(false);
     Parts { fill_missing: flag("/missing_models/fill"), hide_synthesized: flag("/missing_models/hide_synthesized") }
 }
 
 pub fn save(dir: &Path, parts: Parts) -> Result<(), String> {
-    let mut settings = read(dir)?;
-    settings["missing_models"] = json!({ "fill": parts.fill_missing, "hide_synthesized": parts.hide_synthesized });
-    std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
-    let path = dir.join(FILE);
-    kelvin_engine::atomic_file::write(&path, serde_json::to_string_pretty(&settings).expect("a JSON value serializes").as_bytes()).map_err(|error| format!("{}: {error}", path.display()))
+    crate::kelvin_json::update(dir, |settings| {
+        settings["missing_models"] = json!({ "fill": parts.fill_missing, "hide_synthesized": parts.hide_synthesized });
+    })
 }
 
 pub fn at_start() -> Parts {
@@ -104,12 +91,12 @@ mod tests {
         assert_eq!(load(&dir), Parts::default());
         assert!(!load(&dir).synthesized());
         std::fs::create_dir_all(&dir).expect("a scratch folder");
-        std::fs::write(dir.join(FILE), r#"{"appearance":{"theme":"dark"}}"#).expect("settings");
+        std::fs::write(dir.join("kelvin.json"), r#"{"appearance":{"theme":"dark"}}"#).expect("settings");
         let chosen = Parts { fill_missing: true, hide_synthesized: true };
         save(&dir, chosen).expect("saved");
         assert_eq!(load(&dir), chosen);
         assert!(!chosen.synthesized());
-        assert_eq!(read(&dir).expect("json")["appearance"]["theme"], "dark");
+        assert_eq!(crate::kelvin_json::read(&dir)["appearance"]["theme"], "dark");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

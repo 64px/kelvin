@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
 use kelvin_ax::attach::tool_name;
-use kelvin_ax::ax::{Out, Reply, Started, Syntax, TOOLS, Views, base64, format_of};
+use kelvin_ax::ax::{Out, Reply, Started, Syntax, TOOLS, Views, base64, format_of, syntax_of};
 use kelvin_engine::ax::{self as facade, AxError, CheckedSave, Doc, Fault, batch_error};
 use kelvin_engine::core::{Applied, Author, COMMANDS, Call, DocId, Editor, Engine, QUERIES, describe};
 use kelvin_engine::geom::V2;
@@ -388,7 +388,7 @@ impl State {
                 Ok(None) => unreachable!("apply_batch has calls"),
                 Err(message) => Err(message),
             },
-            "undo" | "redo" => match facade::undo(engine, tool == "redo", Some(&author)) {
+            "undo" | "redo" => match facade::undo(engine, tool == "redo", Some(&author), true) {
                 Ok((_, applied)) => {
                     let board = self.board_change(&applied.diff);
                     self.refresh(board);
@@ -423,10 +423,11 @@ impl State {
         let engine = self.engine.as_mut().expect("calls arrive only with a project open");
         let answer = match tool {
             "open" | "edit" | "undo" => {
+                let syntax = syntax_of(&mut args, Syntax::Mcp);
                 let out = match format_of(&mut args) {
-                    Ok(format) => Out { format, syntax: Syntax::Mcp },
+                    Ok(format) => Out { format, syntax },
                     Err(error) => {
-                        let _ = reply.send(Err(Out { format: Default::default(), syntax: Syntax::Mcp }.error(&error)));
+                        let _ = reply.send(Err(Out { format: Default::default(), syntax }.error(&error)));
                         return;
                     }
                 };
@@ -445,7 +446,7 @@ impl State {
                     }
                     _ => {
                         let redo = args["redo"].as_bool() == Some(true);
-                        match facade::undo(engine, redo, Some(&author)) {
+                        match facade::undo(engine, redo, Some(&author), out.syntax != Syntax::Do) {
                             Ok((edited, applied)) => {
                                 let text = out.text(&edited, &edited.next);
                                 let board = self.board_change(&applied.diff);

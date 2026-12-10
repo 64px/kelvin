@@ -38,6 +38,14 @@ pub fn bad_request(message: impl Into<String>) -> ApiResponseStatus {
     status(ApiStatusCode::AsBadRequest, message)
 }
 
+pub fn failure_bytes(token: &str, error: ApiResponseStatus) -> Vec<u8> {
+    ApiResponse { header: Some(ApiResponseHeader { kicad_token: token.to_string() }), status: Some(error), message: None }.encode_to_vec()
+}
+
+pub fn busy_response(token: &str) -> Vec<u8> {
+    failure_bytes(token, status(ApiStatusCode::AsBusy, "Kelvin is busy and did not answer in 30 s; try again"))
+}
+
 pub fn run<Req, Resp>(request: &ApiRequest, handler: impl FnOnce(&str, Req) -> Result<Resp, ApiResponseStatus>) -> ApiResult
 where
     Req: prost::Name + Default,
@@ -68,16 +76,25 @@ impl ApiServer {
         ApiServer { token: Kiid::random().to_string(), engine, common: CommonHandler::new(), pcb, sch }
     }
 
-    pub fn for_session(engine: &Engine) -> ApiServer {
+    pub fn for_session(engine: &Engine, token: &str) -> ApiServer {
         let pcb = engine.design().board.is_some().then(PcbHandler::new);
         let sch = engine.design().schematic.is_some().then(SchHandler::new);
-        ApiServer { token: Kiid::random().to_string(), engine: Engine::empty(), common: CommonHandler::new(), pcb, sch }
+        ApiServer { token: token.to_string(), engine: Engine::empty(), common: CommonHandler::new(), pcb, sch }
     }
 
-    pub fn stage_call(&mut self, client: &str, call: Call) -> bool {
+    pub fn stage_call(&mut self, connection: u64, client: &str, call: Call) -> bool {
         let Some(pcb) = self.pcb.as_mut() else { return false };
-        pcb.stage_call(client, call);
+        pcb.stage_call(connection, client, call);
         true
+    }
+
+    pub fn connection_closed(&mut self, connection: u64) {
+        if let Some(pcb) = &mut self.pcb {
+            pcb.connection_closed(connection);
+        }
+        if let Some(sch) = &mut self.sch {
+            sch.connection_closed(connection);
+        }
     }
 
     pub fn set_selection(&mut self, ids: Vec<Kiid>) {
@@ -94,11 +111,20 @@ impl ApiServer {
         self.pcb.as_ref().map_or(0, PcbHandler::staged_calls)
     }
 
-    pub fn handle_with(&mut self, engine: &mut Engine, bytes: &[u8]) -> Vec<u8> {
+    pub fn handle_with(&mut self, engine: &mut Engine, connection: u64, bytes: &[u8]) -> Vec<u8> {
         std::mem::swap(&mut self.engine, engine);
-        let reply = self.handle(bytes);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.handle(connection, bytes)));
         std::mem::swap(&mut self.engine, engine);
-        reply
+        match result {
+            Ok(reply) => reply,
+            Err(payload) => {
+                let text = payload
+                    .downcast_ref::<&str>()
+                    .map_or_else(|| payload.downcast_ref::<String>().cloned().unwrap_or_else(|| "unknown".to_string()), |text| text.to_string());
+                eprintln!("kelvin: the API handler panicked: {text}");
+                failure_bytes(&self.token, bad_request(format!("internal error in the API server: {text}; the request had no effect")))
+            }
+        }
     }
 
     pub fn token(&self) -> &str {
@@ -109,7 +135,7 @@ impl ApiServer {
         self.pcb.as_ref().map(|pcb| pcb.board_uuid)
     }
 
-    pub fn handle(&mut self, bytes: &[u8]) -> Vec<u8> {
+    pub fn handle(&mut self, connection: u64, bytes: &[u8]) -> Vec<u8> {
         let header = Some(ApiResponseHeader { kicad_token: self.token.clone() });
         let Ok(request) = ApiRequest::decode(bytes) else {
             let response = ApiResponse { header, status: Some(bad_request("request could not be parsed")), message: None };
@@ -121,7 +147,7 @@ impl ApiServer {
             let response = ApiResponse { header, status: Some(status(ApiStatusCode::AsTokenMismatch, message)), message: None };
             return response.encode_to_vec();
         }
-        let result = self.dispatch(&request);
+        let result = self.dispatch(connection, &request);
         let response = match result {
             Ok(mut response) => {
                 response.header = header;
@@ -139,7 +165,7 @@ impl ApiServer {
         response.encode_to_vec()
     }
 
-    fn dispatch(&mut self, request: &ApiRequest) -> ApiResult {
+    fn dispatch(&mut self, connection: u64, request: &ApiRequest) -> ApiResult {
         let Some(message) = &request.message else {
             return Err(bad_request("request has no inner message"));
         };
@@ -151,12 +177,12 @@ impl ApiServer {
         if is_unhandled(&result)
             && let Some(pcb) = &mut self.pcb
         {
-            result = pcb.handle(&type_name, request, &mut self.engine);
+            result = pcb.handle(&type_name, request, &mut self.engine, connection);
         }
         if is_unhandled(&result)
             && let Some(sch) = &mut self.sch
         {
-            result = sch.handle(&type_name, request, &mut self.engine);
+            result = sch.handle(&type_name, request, &mut self.engine, connection);
         }
         result.unwrap_or_else(|| Err(unhandled()))
     }

@@ -36,6 +36,7 @@ drawing_sheet_editor/mod.rs	whole design	1
 drawing_sheet_editor/panel.rs	whole design	3
 drawing_sheet_editor/tree.rs	whole design	1
 embedded_files/mod.rs	file	1
+embedded_files/mod.rs	whole design	1
 embedded_files/scenes.rs	file	4
 fields_table/export.rs	file	2
 fields_table/export.rs	whole design	5
@@ -79,7 +80,6 @@ preferences/mod.rs	settings	1
 preferences/plugin_status.rs	process	1
 preferences/plugin_status.rs	wait	1
 preferences/scenes.rs	file	1
-preferences/wires.rs	file	2
 project_manager/files.rs	file	1
 project_manager/files.rs	process	2
 project_manager/jobset.rs	file	6
@@ -106,7 +106,6 @@ shell/agentbar/run.rs	file	3
 shell/agentbar/run.rs	process	1
 shell/agentbar/run.rs	wait	2
 shell/agentbar/store.rs	file	6
-shell/api_host.rs	wait	1
 shell/append_board.rs	whole design	1
 shell/attach.rs	wait	6
 shell/attach.rs	whole design	1
@@ -131,7 +130,7 @@ shell/datasheet.rs	file	2
 shell/datasheet.rs	process	1
 shell/design_blocks.rs	whole design	2
 shell/engine_away.rs	wait	4
-shell/engine_away.rs	whole design	1
+shell/engine_away.rs	whole design	2
 shell/export_3d.rs	file	4
 shell/export_3d.rs	whole design	1
 shell/export_studio.rs	file	1
@@ -140,6 +139,7 @@ shell/first_picture.rs	file	5
 shell/first_picture.rs	wait	1
 shell/gap_list.rs	file	1
 shell/import.rs	file	2
+shell/import_board.rs	file	1
 shell/import_board.rs	whole design	1
 shell/import_sheet.rs	file	2
 shell/import_sheet.rs	whole design	1
@@ -169,6 +169,7 @@ shell/open.rs	file	1
 shell/open.rs	wait	7
 shell/palette/form.rs	file	1
 shell/palette/form.rs	whole design	2
+shell/palette/form_apply.rs	whole design	1
 shell/palette/form_export.rs	file	1
 shell/palette/form_export.rs	wait	1
 shell/palette/form_export.rs	whole design	2
@@ -182,8 +183,10 @@ shell/plot_board.rs	whole design	2
 shell/plugin_directory.rs	file	1
 shell/plugin_runner.rs	file	1
 shell/plugin_runner.rs	process	1
+shell/plugin_runner.rs	wait	1
 shell/plugins/assembly.rs	file	2
 shell/plugins/preview.rs	wait	1
+shell/plugins/scenes.rs	file	3
 shell/plugins/watch.rs	wait	2
 shell/print_board.rs	file	2
 shell/print_board.rs	process	2
@@ -225,7 +228,6 @@ shell/tools/route/autoroute.rs	whole design	1
 shell/tools/route/scenes.rs	whole design	3
 shell/tools/select.rs	wait	1
 shell/tools/select.rs	whole design	3
-shell/tools/sheet_draw.rs	file	1
 shell/tools/sheet_draw.rs	whole design	3
 shell/tools/unconnected.rs	whole design	1
 shell/vertex_pane.rs	whole design	2
@@ -252,7 +254,6 @@ symbol_editor/mod.rs	file	1
 symbol_editor/mod.rs	whole design	3
 test_ref.rs	file	9
 test_ref.rs	wait	1
-update_notice.rs	file	3
 vcs/compare/load.rs	wait	1
 vcs/compare/mod.rs	file	2
 vcs/mod.rs	file	1
@@ -261,7 +262,6 @@ vcs/tests_dialogs.rs	file	10
 viewer3d/appearance.rs	settings	2
 viewer3d/export.rs	file	1
 viewer3d/mod.rs	wait	4
-viewer3d/parts.rs	file	3
 viewer3d/preview.rs	wait	1
 viewer3d/raytrace.rs	wait	1
 viewer3d/select_model.rs	file	1

@@ -374,14 +374,19 @@ pub fn item_name(board: &Board, item: ItemId) -> String {
     }
 }
 
-fn net_label(board: &Board, net: i32) -> &str {
+pub fn shown_net(name: &str) -> std::borrow::Cow<'_, str> {
+    let shown = unescape_string(name);
+    if shown == name { std::borrow::Cow::Borrowed(name) } else { std::borrow::Cow::Owned(shown) }
+}
+
+fn net_label(board: &Board, net: i32) -> String {
     match board.net_name(net) {
-        "" => "no-net",
-        name => name,
+        "" => "no-net".to_owned(),
+        name => shown_net(name).into_owned(),
     }
 }
 
-fn drawing_name(board: &Board, drawing: &Drawing) -> String {
+pub(crate) fn drawing_name(board: &Board, drawing: &Drawing) -> String {
     let layer = board.layer_name(drawing.layer());
     match drawing {
         Drawing::Shape(shape) => format!("{layer} {}", shape_name(shape.base.shape)),

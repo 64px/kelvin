@@ -15,6 +15,7 @@ fn labels(rows: &[Row]) -> Vec<String> {
             Row::Item { label, disabled, .. } => format!("{label}{}", if disabled.is_some() { " (off)" } else { "" }),
             Row::Separator => "-".into(),
             Row::Submenu { title, .. } => format!("{title} >"),
+            Row::Project(project) => project.title.clone(),
         })
         .collect()
 }

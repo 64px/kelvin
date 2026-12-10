@@ -1,9 +1,13 @@
 use super::FileArg;
 use serde_json::{Map, Value, json};
 
+use crate::geom::V2;
 use crate::kiid::Kiid;
 
 use super::CommandError;
+use super::commit::Commit;
+use super::design::{Design, DocId};
+use super::sch_create::screen_document;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArgKind {
@@ -12,6 +16,7 @@ pub enum ArgKind {
     Text,
     Texts,
     Integer,
+    Length,
     Box,
     Json,
     Bool,
@@ -77,6 +82,7 @@ enum ArgValue {
     Text(String),
     Texts(Vec<String>),
     Integer(i64),
+    Length(i32),
     Box([i64; 4]),
     Json(Value),
     Bool(bool),
@@ -210,6 +216,21 @@ impl Args {
         }
     }
 
+    pub fn length(&self, name: &str) -> i32 {
+        match self.get(name) {
+            Some(ArgValue::Length(value)) => *value,
+            other => panic!("argument `{name}` is {other:?}, not a length"),
+        }
+    }
+
+    pub fn opt_length(&self, name: &str) -> Option<i32> {
+        match self.get(name) {
+            Some(ArgValue::Length(value)) => Some(*value),
+            None => None,
+            other => panic!("argument `{name}` is {other:?}, not a length"),
+        }
+    }
+
     pub fn opt_id(&self, name: &str) -> Option<Kiid> {
         match self.get(name) {
             Some(ArgValue::Id(id)) => Some(*id),
@@ -250,11 +271,24 @@ impl Args {
         }
     }
 
+    pub fn v2(&self, name: &str) -> V2 {
+        let point = self.point(name);
+        V2::new(point[0] as i32, point[1] as i32)
+    }
+
+    pub fn opt_v2(&self, name: &str) -> Option<V2> {
+        self.opt_point(name).map(|point| V2::new(point[0] as i32, point[1] as i32))
+    }
+
     pub fn points(&self, name: &str) -> &[[i64; 2]] {
         match self.get(name) {
             Some(ArgValue::Points(points)) => points,
             other => panic!("argument `{name}` is {other:?}, not a list of points"),
         }
+    }
+
+    pub fn points_v2(&self, name: &str) -> Vec<V2> {
+        self.points(name).iter().map(|point| V2::new(point[0] as i32, point[1] as i32)).collect()
     }
 
     pub fn opt_anchors(&self, name: &str) -> &[Anchor] {
@@ -290,6 +324,83 @@ impl Args {
             other => panic!("argument `{name}` is {other:?}, not a list of field edits"),
         }
     }
+
+    pub fn with_text(&self, name: &str, text: &str) -> Args {
+        let mut args = self.clone();
+        for (declared, value) in &mut args.values {
+            if *declared == name {
+                *value = Some(ArgValue::Text(text.to_string()));
+            }
+        }
+        args
+    }
+}
+
+pub(super) fn missing_document(names: &[String], kind: &str) -> CommandError {
+    if names.is_empty() {
+        CommandError::argument("document", format!("is required: the design has no {kind}"))
+    } else {
+        CommandError::argument("document", format!("is required: the design has {} {kind}s: {}; give one", names.len(), names.join(", ")))
+    }
+}
+
+fn item_document(design: &Design, args: &Args) -> Option<DocId> {
+    let id = if args.declares("ids") {
+        args.opt_ids("ids").and_then(|ids| ids.first().copied())
+    } else if args.declares("item") {
+        args.opt_id("item")
+    } else {
+        None
+    }?;
+    match design.find_one(id) {
+        Ok((doc, _)) => Some(doc),
+        Err(CommandError::InsideItem { parent, .. }) => design.find_one(parent).ok().map(|(doc, _)| doc),
+        Err(_) => None,
+    }
+}
+
+fn resolve_document_arg(design: &Design, args: &Args, schematic: bool) -> Result<(DocId, Option<String>), CommandError> {
+    if let Some(name) = args.opt_text("document") {
+        let doc = if schematic { screen_document(design, name)? } else { design.document(name)? };
+        return Ok((doc, None));
+    }
+    if let Some(doc) = item_document(design, args)
+        && (!schematic || matches!(doc, DocId::Screen(_)))
+    {
+        return Ok((doc, Some(design.name(doc))));
+    }
+    let docs: Vec<DocId> = design.documents().into_iter().filter(|doc| !schematic || matches!(doc, DocId::Screen(_))).collect();
+    match docs.as_slice() {
+        [doc] => Ok((*doc, Some(design.name(*doc)))),
+        found => {
+            let names: Vec<String> = found.iter().map(|&doc| design.name(doc)).collect();
+            Err(missing_document(&names, if schematic { "schematic document" } else { "document" }))
+        }
+    }
+}
+
+pub(super) fn schematic_document_arg(design: &Design, args: &Args) -> Result<(DocId, Option<String>), CommandError> {
+    resolve_document_arg(design, args, true)
+}
+
+pub(super) fn document_arg(design: &Design, args: &Args) -> Result<(DocId, Option<String>), CommandError> {
+    resolve_document_arg(design, args, false)
+}
+
+pub(super) fn schematic_document_for_commit(commit: &mut Commit, args: &Args) -> Result<DocId, CommandError> {
+    let (doc, inferred) = schematic_document_arg(commit.design(), args)?;
+    if let Some(name) = inferred {
+        commit.output(json!({ "document": name }));
+    }
+    Ok(doc)
+}
+
+pub(super) fn document_for_commit(commit: &mut Commit, args: &Args) -> Result<DocId, CommandError> {
+    let (doc, inferred) = document_arg(commit.design(), args)?;
+    if let Some(name) = inferred {
+        commit.output(json!({ "document": name }));
+    }
+    Ok(doc)
 }
 
 fn parse_field_edit(value: &Value) -> Result<FieldEdit, String> {
@@ -301,9 +412,13 @@ fn parse_field_edit(value: &Value) -> Result<FieldEdit, String> {
     Ok(FieldEdit { reference: text("reference")?, field: text("field")?, value: text("value")? })
 }
 
+fn checked_coordinate(value: i64) -> Result<i64, String> {
+    i32::try_from(value).map(i64::from).map_err(|_| format!("{value} nm does not fit a board coordinate; a length is at most 2147483647 nm"))
+}
+
 fn parse_point(value: &Value) -> Result<[i64; 2], String> {
     let list = value.as_array().filter(|list| list.len() == 2).ok_or_else(|| format!("expected [x, y], found {value}"))?;
-    Ok([parse_integer(&list[0])?, parse_integer(&list[1])?])
+    Ok([checked_coordinate(parse_integer(&list[0])?)?, checked_coordinate(parse_integer(&list[1])?)?])
 }
 
 fn parse_anchor(value: &Value) -> Result<Anchor, String> {
@@ -348,10 +463,14 @@ fn parse_value(def: &ArgDef, value: &Value) -> Result<ArgValue, String> {
             list.iter().map(text).collect::<Result<_, _>>().map(ArgValue::Texts)
         }
         ArgKind::Integer => parse_integer(value).map(ArgValue::Integer),
+        ArgKind::Length => {
+            let value = parse_integer(value)?;
+            i32::try_from(value).map(ArgValue::Length).map_err(|_| format!("{value} nm does not fit a board coordinate; a length is at most 2147483647 nm"))
+        }
         ArgKind::Json => Ok(ArgValue::Json(value.clone())),
         ArgKind::Box => {
             let list = value.as_array().filter(|list| list.len() == 4).ok_or_else(|| format!("expected [x1, y1, x2, y2], found {value}"))?;
-            let numbers: Vec<i64> = list.iter().map(parse_integer).collect::<Result<_, _>>()?;
+            let numbers: Vec<i64> = list.iter().map(parse_integer).map(|number| number.and_then(checked_coordinate)).collect::<Result<_, _>>()?;
             Ok(ArgValue::Box([numbers[0], numbers[1], numbers[2], numbers[3]]))
         }
         ArgKind::Bool => value.as_bool().map(ArgValue::Bool).ok_or_else(|| format!("expected true or false, found {value}")),
@@ -387,7 +506,7 @@ pub fn schema(defs: &[ArgDef]) -> Value {
             ArgKind::Ids => json!({ "type": "array", "items": { "type": "string", "format": "uuid" }, "minItems": 1 }),
             ArgKind::Text => json!({ "type": "string" }),
             ArgKind::Texts => json!({ "type": "array", "items": { "type": "string" } }),
-            ArgKind::Integer => json!({ "type": "integer" }),
+            ArgKind::Integer | ArgKind::Length => json!({ "type": "integer" }),
             ArgKind::Json => json!({}),
             ArgKind::Box => json!({ "type": "array", "items": { "type": "integer" }, "minItems": 4, "maxItems": 4 }),
             ArgKind::Bool => json!({ "type": "boolean" }),
@@ -436,5 +555,91 @@ impl Args {
             None => None,
             other => panic!("argument `{name}` is {other:?}, not a list of text"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Map, Value, json};
+
+    use super::*;
+
+    fn filler(def: &ArgDef, target: bool) -> Value {
+        if target {
+            return match def.kind {
+                ArgKind::Point => json!([5_000_000_000i64, 0]),
+                ArgKind::Points => json!([[0, 0], [5_000_000_000i64, 0]]),
+                ArgKind::Box => json!([0, 0, 5_000_000_000i64, 0]),
+                _ => json!(0),
+            };
+        }
+        match def.kind {
+            ArgKind::Id => json!("cccccccc-0000-4000-8000-000000000099"),
+            ArgKind::Ids => json!(["cccccccc-0000-4000-8000-000000000099"]),
+            ArgKind::Text => def.values.first().map_or_else(|| json!("x"), |value| json!(value)),
+            ArgKind::Texts => json!(["x"]),
+            ArgKind::Json => json!({}),
+            ArgKind::Box => json!([0, 0, 1, 1]),
+            ArgKind::Bool => json!(true),
+            ArgKind::Point => json!([0, 0]),
+            ArgKind::Points => json!([[0, 0], [1, 1]]),
+            ArgKind::Anchor => json!([0, 0]),
+            ArgKind::Anchors => json!([[0, 0]]),
+            ArgKind::FieldEdits => json!([{ "reference": "R1", "field": "Value", "value": "x" }]),
+            _ => json!(0),
+        }
+    }
+
+    #[test]
+    fn every_point_argument_refuses_five_billion() {
+        for command in crate::core::commands::COMMANDS {
+            for def in command.args {
+                if !matches!(def.kind, ArgKind::Point | ArgKind::Points | ArgKind::Box) {
+                    continue;
+                }
+                let mut object = Map::new();
+                for other in command.args {
+                    object.insert(other.name.to_string(), filler(other, other.name == def.name));
+                }
+                let error = Args::parse(command.args, &Value::Object(object)).unwrap_err();
+                assert!(matches!(error, CommandError::Argument { ref name, .. } if name == def.name), "{} {}: {error:?}", command.name, def.name);
+            }
+        }
+    }
+
+    #[test]
+    fn no_default_is_out_of_range() {
+        let fits = |value: &Value| value.as_i64().is_some_and(|number| i32::try_from(number).is_ok());
+        for command in crate::core::commands::COMMANDS {
+            for def in command.args {
+                let Some(text) = def.default else { continue };
+                let value: Value = serde_json::from_str(text).unwrap();
+                let ok = match def.kind {
+                    ArgKind::Point => value.as_array().is_some_and(|list| list.len() == 2 && list.iter().all(fits)),
+                    ArgKind::Points => value.as_array().is_some_and(|list| {
+                        list.iter().all(|point| point.as_array().is_some_and(|pair| pair.len() == 2 && pair.iter().all(fits)))
+                    }),
+                    ArgKind::Box => value.as_array().is_some_and(|list| list.len() == 4 && list.iter().all(fits)),
+                    ArgKind::Length => fits(&value),
+                    _ => true,
+                };
+                assert!(ok, "{} {} default {text}", command.name, def.name);
+            }
+        }
+    }
+
+    #[test]
+    fn a_length_of_2_pow_32_plus_1_is_refused() {
+        static LENGTH_DEFS: &[ArgDef] = &[ArgDef::new("len", ArgKind::Length, "A length.")];
+        let error = Args::parse(LENGTH_DEFS, &json!({ "len": 4_294_967_297i64 })).unwrap_err();
+        assert!(matches!(error, CommandError::Argument { ref name, .. } if name == "len"), "{error:?}");
+        let args = Args::parse(LENGTH_DEFS, &json!({ "len": 2_147_483_647 })).unwrap();
+        assert_eq!(args.length("len"), i32::MAX);
+        assert_eq!(args.opt_length("len"), Some(i32::MAX));
+        static POINT_DEFS: &[ArgDef] = &[ArgDef::new("at", ArgKind::Point, "A point."), ArgDef::new("pts", ArgKind::Points, "Points.")];
+        let args = Args::parse(POINT_DEFS, &json!({ "at": [3, -4], "pts": [[0, 0], [1, 1]] })).unwrap();
+        assert_eq!(args.v2("at"), V2::new(3, -4));
+        assert_eq!(args.opt_v2("at"), Some(V2::new(3, -4)));
+        assert_eq!(args.points_v2("pts"), vec![V2::ZERO, V2::new(1, 1)]);
     }
 }

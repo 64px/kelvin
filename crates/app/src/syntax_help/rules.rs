@@ -27,7 +27,10 @@ fn leak(text: String) -> &'static str {
 }
 
 fn plain(text: &str) -> String {
-    text.replace("&nbsp;", " ").replace('`', "").replace("<br>", "")
+    text.replace("&nbsp;", " ")
+        .replace('`', "")
+        .replace("<br>", "")
+        .replace("{mod}", crate::shell::keymap::mod_name())
 }
 
 fn read(markdown: &str) -> Vec<Line> {

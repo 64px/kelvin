@@ -109,14 +109,15 @@
         s.install(open::open(&first, s.look(), None).unwrap());
         s.agents.sessions.push((1, "Probe".into(), 0.0));
         assert!(text(&ask(&mut s, "check", json!({}))).contains("warnings:"));
-        assert!(text(&ask(&mut s, "render", json!({ "violation": 1 }))).contains("view: board"));
+        let checked = text(&ask(&mut s, "render", json!({ "violation": 1 })));
+        assert!(checked.contains("view: board") && checked.contains("violation 1 of the DRC at revision 0: "), "{checked}");
         let waiting = ask(&mut s, "edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": ["pcb:U1"], "dx": "1mm" } }] }));
         assert!(s.agents.pending.is_some());
         s.install(open::open(&second, s.look(), None).unwrap());
         assert!(s.agents.pending.is_none() && s.doc.agent.proposal.is_none());
         assert!(text(&waiting).contains("the user opened another project"));
-        let stale = text(&ask(&mut s, "render", json!({ "violation": 1 })));
-        assert!(stale.contains("no check ran on revision 0"), "{stale}");
+        let fresh = text(&ask(&mut s, "render", json!({ "violation": 1 })));
+        assert!(fresh.contains("violation 1 of a new DRC"), "{fresh}");
         for project in [first, second] {
             std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
         }

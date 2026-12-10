@@ -28,7 +28,7 @@ use super::{CommandError, Engine};
 pub(super) const COPY_AS_TEXT: QueryDef = QueryDef {
     name: "clipboard.copy_as_text",
     effects: &[],
-    scope: ReadScope::Any,
+    scope: ReadScope::Schematic,
     title: "Copy as text",
     description: "Returns the text that KiCad's Copy as Text puts on the clipboard: the shown text of each item in the \
                   order given, trimmed, one per line; an item without text adds nothing. A text, a label, a sheet pin, \

@@ -14,7 +14,7 @@ use serde_json::Value;
 
 pub use view::view;
 
-use super::State;
+use super::{State, frame};
 use crate::theme::space;
 use agents::{Agent, Ask};
 use run::{Ended, Process, Said};
@@ -318,9 +318,9 @@ pub fn covered_below(s: &State) -> f32 {
 pub fn covered_above(s: &State) -> f32 {
     let Some(proposal) = s.doc.agent.proposal.as_ref().filter(|_| s.agent_bar.open && waiting(s)) else { return 0.0 };
     if let Some(bottom) = s.agent_bar.card_bottom {
-        return bottom;
+        return bottom - frame::BAR_H;
     }
-    space::EDGE + space::CONTROL + space::BUTTON_GAP + PROPOSAL_CARD_H + PROPOSAL_LINE_H * super::agent::proposal_lines(proposal).min(super::agent::LINES_SHOWN) as f32
+    frame::BELOW_STRIP - frame::BAR_H + PROPOSAL_CARD_H + PROPOSAL_LINE_H * super::agent::proposal_lines(proposal).min(super::agent::LINES_SHOWN) as f32
 }
 
 pub fn joined(s: &mut State, session: u64, run: Option<&str>) {
