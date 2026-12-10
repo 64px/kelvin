@@ -465,11 +465,10 @@ fn run_inner(args: &[&str]) -> Result<(), String> {
         return Err(format!("volts_of of +230V is {volts:?}, want 230"));
     }
     println!("synth_hv_creepage spacing: creepage {creepage} mm, clearance {:?} mm at 250 V PD2 IIIa basic", spacing.clearance_mm);
-    let check_drc = std::env::var_os("KICAD_CLI").is_some();
     for spec in boards() {
         let (pre, after) = write_board(&spec, &out)?;
         let board_path = out.join(format!("{}.kicad_pcb", spec.name));
-        let drc = if check_drc { drc_check(&board_path, after)? } else { "drc skipped (no KICAD_CLI)".to_string() };
+        let drc = drc_check(&board_path, after)?;
         println!("{}: unconnected pre {pre}, after {after}; {drc}", spec.name);
     }
     Ok(())
