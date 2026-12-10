@@ -23,6 +23,7 @@ use crate::pcb::drc::provider::RunOptions;
 use crate::pcb::drc::registry::PROVIDERS;
 use crate::pcb::drc::report::{ReportContext, Violation as Marked};
 use crate::pcb::expr::item::ItemId;
+use crate::progress_reporter::ProgressReporter;
 use crate::sch::eeschema_helpers::LoadedSchematic;
 use crate::sch::erc::describe::Units;
 use crate::sch::erc::marker_list::ErcMarkers;
@@ -235,6 +236,7 @@ pub struct CheckJob {
     library_checks: Option<String>,
     unmatched_parity: Option<&'static str>,
     saved: Option<SavedCheck>,
+    progress: Option<Arc<ProgressReporter>>,
 }
 
 enum Run {
@@ -317,7 +319,7 @@ impl Ax<'_> {
         let identity = args.identities.then(|| super::saved::identity(self.engine));
         let saved = args.saved.then(|| SavedCheck::of(self.engine, args));
         let handles = self.engine.ax_cache.0.handles.get(self.engine.revision(), || super::handles::HandleIndex::build(self.engine));
-        Ok(CheckJob { saved, handles, library_checks: Some(library_line(self.engine)), unmatched_parity, identity, run, per_rule, scope: scope_text(&scope, args.erc), scope_args, revision: self.engine.revision(), names: self.names.clone(), slots: self.engine.ax_cache.0.clone(), drafted: self.engine.drafting() })
+        Ok(CheckJob { saved, handles, library_checks: Some(library_line(self.engine)), unmatched_parity, identity, run, per_rule, scope: scope_text(&scope, args.erc), scope_args, revision: self.engine.revision(), names: self.names.clone(), slots: self.engine.ax_cache.0.clone(), drafted: self.engine.drafting(), progress: self.engine.interrupt() })
     }
 
     pub(super) fn scene_input(&self) -> Result<Input, AxError> {
@@ -417,7 +419,7 @@ impl CheckJob {
 
     fn evaluate(self, listing: bool) -> (Report, Option<Value>) {
         let started = Instant::now();
-        let CheckJob { run, per_rule, scope, scope_args, revision, names, slots, drafted, identity, handles, unmatched_parity, saved, library_checks } = self;
+        let CheckJob { run, per_rule, scope, scope_args, revision, names, slots, drafted, identity, handles, unmatched_parity, saved, library_checks, progress } = self;
         if let Some(saved) = saved {
             let mut report = saved.report(&slots.baselines);
             report.library_checks = library_checks;
@@ -427,7 +429,7 @@ impl CheckJob {
             Run::Board { input, board, items } => {
                 let items = Sought::with_map(board.clone(), items);
                 let options = RunOptions { report_all_track_errors: identity.is_some(), ..drc_options() };
-                let (found, capped, lists) = match input.run(options, None, |context, checker, violations, parity| {
+                let (found, capped, lists) = match input.run(options, progress.as_deref(), |context, checker, violations, parity| {
                     let markers = DrcMarkers::new(context, checker, violations, parity);
                     let lists = listing.then(|| drc_lists_json(&markers.lists(RPT_SEVERITY_ERROR | RPT_SEVERITY_WARNING)));
                     (found(&markers, parity, &board, &names, &items), capped_codes(checker, context.board.design, &markers), lists)
@@ -458,7 +460,7 @@ impl CheckJob {
                 (Checked::Drc, found, HashSet::new(), None)
             }
             Run::Erc(loaded) => {
-                let (found, lists) = erc_run(&loaded, listing);
+                let (found, lists) = erc_run(&loaded, listing, progress.as_deref());
                 (Checked::Erc, found, HashSet::new(), lists)
             }
         };
@@ -616,8 +618,8 @@ fn spot_frame(board: &Board, names: &Names, at: V2, items: &[ItemId]) -> Box2I {
     frame.intersect(&Box2I::by_corners(V2::new(at.x - FRAME_REACH_NM, at.y - FRAME_REACH_NM), V2::new(at.x + FRAME_REACH_NM, at.y + FRAME_REACH_NM)))
 }
 
-fn erc_run(loaded: &LoadedSchematic, listing: bool) -> (Vec<Found>, Option<Value>) {
-    let found = run_erc(loaded, None, false, |netlist, settings, markers| {
+fn erc_run(loaded: &LoadedSchematic, listing: bool, progress: Option<&ProgressReporter>) -> (Vec<Found>, Option<Value>) {
+    let found = run_erc(loaded, progress, false, |netlist, settings, markers| {
         let listed = ErcMarkers::new(netlist, settings, markers, Units::Mm);
         let lists = listing.then(|| erc_lists_json(&listed.lists(RPT_SEVERITY_ERROR | RPT_SEVERITY_WARNING)));
         let schematic = &netlist.loaded.schematic;

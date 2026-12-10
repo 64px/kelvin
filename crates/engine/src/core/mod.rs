@@ -587,6 +587,7 @@ pub enum CommandError {
     ReadOnlyProperty(String),
     PropertyNotAvailable(String),
     PropertyOutOfRange { name: String, reason: String },
+    Interrupted,
     Internal(String),
 }
 
@@ -626,6 +627,7 @@ impl fmt::Display for CommandError {
             CommandError::ReadOnlyProperty(name) => write!(f, "property {name:?} is read-only"),
             CommandError::PropertyNotAvailable(name) => write!(f, "property {name:?} is not available for this item now"),
             CommandError::PropertyOutOfRange { name, reason } => write!(f, "property {name:?}: {reason}"),
+            CommandError::Interrupted => f.write_str("the run was stopped, so the batch did not finish"),
             CommandError::Internal(message) => write!(f, "internal error: {message}. The design was put back as it was before the command"),
         }
     }
@@ -747,6 +749,7 @@ pub struct Engine {
     pub(crate) ax_cache: crate::ax::Cache,
     disk: DiskStamps,
     identity: Arc<()>,
+    interrupt: Option<Arc<crate::progress_reporter::ProgressReporter>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -815,7 +818,16 @@ impl Engine {
             ax_cache: Default::default(),
             disk: Default::default(),
             fill_memo_owner: None,
+            interrupt: None,
         }
+    }
+
+    pub fn interrupt(&self) -> Option<Arc<crate::progress_reporter::ProgressReporter>> {
+        self.interrupt.clone()
+    }
+
+    pub fn set_interrupt(&mut self, interrupt: Option<Arc<crate::progress_reporter::ProgressReporter>>) {
+        self.interrupt = interrupt;
     }
 
     pub fn open(path: &Path) -> Result<Engine, OpenError> {

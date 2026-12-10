@@ -218,6 +218,7 @@ impl Engine {
             ax_cache: Default::default(),
             disk: Default::default(),
             fill_memo_owner,
+            interrupt: None,
         };
         engine.disk.note(engine.stamped_files().iter().map(PathBuf::as_path));
         engine.disk.keep_earlier(&seen_at_start);
@@ -342,6 +343,7 @@ pub(super) fn drawing_sheet_engine(path: PathBuf, dir: PathBuf, sheet: DrawingSh
             ax_cache: Default::default(),
             disk: Default::default(),
             fill_memo_owner: None,
+            interrupt: None,
     }
 }
 

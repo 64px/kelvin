@@ -204,8 +204,8 @@ impl Runner {
             Runtime::Js => Session::start(engine, script, mode)?,
             Runtime::Python => {
                 let logs = LogSink::new(script.limits.log_bytes);
-                let state = HostState::new(engine, &script, mode, logs.clone())?;
                 let clock = Arc::new(Clock::start(script.limits));
+                let state = HostState::new(engine, &script, mode, logs.clone(), clock.clone())?;
                 let heap = Heap::new(script.limits.memory);
                 let guest = python::guest(&plugin, &script.params, logs).map(|guest| Box::new(guest) as Box<dyn Guest>);
                 Session::over(state, script, mode, clock, heap, guest)

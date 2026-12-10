@@ -68,6 +68,7 @@ pub struct DrcRun<'a> {
     pub violations: Vec<Violation>,
     pub progress: Option<&'a crate::progress_reporter::ProgressReporter>,
     pub cancelled: bool,
+    paused: bool,
     speculative_limits: Option<ErrorLimits>,
     parallel_unit: bool,
     ordered_run: bool,
@@ -146,6 +147,7 @@ impl<'a> DrcRun<'a> {
             violations: Vec::new(),
             progress,
             cancelled: false,
+            paused: false,
             speculative_limits: None,
             parallel_unit: false,
             ordered_run: false,
@@ -203,7 +205,27 @@ impl<'a> DrcRun<'a> {
     pub fn for_each_unit<T: Sync>(&mut self, units: &[T], work: impl Fn(&mut DrcRun<'a>, &T) + Sync) {
         let mut rest = units;
         while !rest.is_empty() && !self.cancelled {
+            self.pause_slow_board();
             rest = self.run_units(rest, &work);
+        }
+    }
+
+    fn pause_slow_board(&mut self) {
+        if self.paused {
+            return;
+        }
+        self.paused = true;
+        let Some(name) = std::env::var_os("KELVIN_SLOW_BOARD") else { return };
+        if !self.board.board.file_name.contains(&name.to_string_lossy().into_owned()) {
+            return;
+        }
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(4);
+        while std::time::Instant::now() < until {
+            if self.progress.is_some_and(|progress| progress.is_cancelled()) {
+                self.cancelled = true;
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
         }
     }
 

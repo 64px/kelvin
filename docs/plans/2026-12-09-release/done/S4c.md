@@ -41,3 +41,4 @@ Note: the router/via and tune-module after-runs above ran pre-merge on seat-eng;
 
 ## Unsure about
 Unsure about: whether the two residual zone-fill paths in Deviations should also be converted to the open design's rules text; the rewritten courtyard assertion was not separately run on the before tree (its before-failure is the first formulation's empty result).
+Lead's verdict: accepted. Lead fixes: three IPC API paths still read the saved rules file (zone smoothing, the two item clearance queries) and one did not compile; the router test moved to pcb_rules_tests.rs for the file-size bar; the near examples no longer name a benchmark reference. The zone_fill command and route verification still read the saved file: sent back to the lane as a follow-up.

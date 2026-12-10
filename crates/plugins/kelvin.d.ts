@@ -88,11 +88,11 @@ type Row = Record<string, string | number | boolean>;
  * in a preview. Paths are relative to the project folder, and a link must not lead out of it. No output replaces a KiCad design or library file. A run that writes files lists them in its reply.
  */
 interface KelvinExport {
-  /** Gerbers, drill files, zip, BOM, placement file, preflight sheet (with a 3D view) and report for a board house: "jlcpcb", "pcbway" or "oshpark". Same call as kelvin.fab; with house "kicad" it writes the plain KiCad package instead. */
+  /** Gerbers, drill files, zip, BOM, placement file, preflight sheet (with a 3D view) and report for a board house: "jlcpcb", "pcbway" or "oshpark". Same call as kelvin.fab; with house "kicad" it writes the plain KiCad package instead. kelvin.export.fab cannot be stopped while it runs. */
   fab(options: { house: string; smd_only?: boolean; drc?: boolean; refill?: boolean; view3d?: boolean; folder?: string }): { house: string; folder: string; files: { path: string; bytes: number }[]; files_more?: number; bom_lines: number; placements: number; passed: number; warnings: number; failed: number; problems: { level: "warn" | "fail"; check: string; detail: string }[]; ready: boolean; preflight: { check: string; status: string; detail: string }[]; next: string[]; would_write?: string };
   /** One offline HTML assembly view with its BOM. */
   ibom(options?: { file?: string; tracks?: boolean }): { file: string; bytes: number; parts: number; bom_lines: number };
-  /** A binary glTF (.glb) or a .pcb3d archive of the board. */
+  /** A binary glTF (.glb) or a .pcb3d archive of the board. kelvin.export.model cannot be stopped while it runs. */
   model(options: { format: "glb" | "pcb3d"; file?: string; components?: boolean; picture?: boolean }): { file: string; bytes: number };
   /** A PNG of board layers seen from the top, not mirrored: render copper, silkscreen or mask layers to png. layers are KiCad names such as ["F.Cu","Edge.Cuts"]; width 200 to 6000 px (default 2000); margin in mm around the outline (default 3 %), or box [x1,y1,x2,y2] in mm; file defaults to layers/<board>-<layers>.png. */
   layers(options: { layers: string[] | string; file?: string; width?: number; margin?: number; box?: [number, number, number, number]; picture?: boolean }): { file: string; layers: string[]; size: [number, number] };
@@ -137,13 +137,15 @@ declare namespace kelvin {
   function item(id: string | string[]): any;
 
   /**
-   * Parts, symbols, pads, nets, tracks, vias or zones that match every filter, nearest first with near.
+   * Parts, symbols, pads, nets, tracks, vias, zones, shapes, pins, labels, sheets or fields that match every filter, nearest first with near.
    * The result is an array of rows that also carries matches, showing and the plural of the kind.
    * kelvin.find("track", {net: "GND"}) and kelvin.find("R1") work too.
-   * Globs in ref, value and net (R*, U1?, /USB*). Returns every match unless limit is given.
+   * Globs in ref, value, net, name and text (R*, U1?, /USB*). Returns every match unless limit is given.
+   * Pins take ref, net, name, near and box; labels net, near and box; sheets none; fields ref, text and field.
    * kelvin.find({kind: "pad", net: "GND", fields: ["pad", "x", "y", "layers"]})
+   * kelvin.find({kind: "pin", ref: "U1", fields: ["pin", "name", "net", "type"]})
    */
-  function find(query?: { kind?: "part" | "symbol" | "pad" | "net" | "track" | "via" | "zone" | "shape"; ref?: string; value?: string; net?: string; layer?: string; near?: Place; radius?: number; box?: [number, number, number, number]; fields?: string[]; limit?: number }): Row[] & { matches: number; showing?: string; parts?: Row[]; symbols?: Row[]; pads?: Row[]; nets?: Row[]; tracks?: Row[]; vias?: Row[]; zones?: Row[]; shapes?: Row[] };
+  function find(query?: { kind?: "part" | "symbol" | "pad" | "net" | "track" | "via" | "zone" | "shape" | "pin" | "label" | "sheet" | "field"; ref?: string; value?: string; net?: string; name?: string; text?: string; field?: string; layer?: string; near?: Place; radius?: number; box?: [number, number, number, number]; fields?: string[]; limit?: number }): Row[] & { matches: number; showing?: string; parts?: Row[]; symbols?: Row[]; pads?: Row[]; nets?: Row[]; tracks?: Row[]; vias?: Row[]; zones?: Row[]; shapes?: Row[]; pins?: Row[]; labels?: Row[]; sheets?: Row[]; fields?: Row[] };
 
   /** Everything within radius mm (default 5) of a place, grouped by kind, nearest first. */
   function near(place: Place, options?: { radius?: number; limit?: number }): { near: string; radius_mm: number; [kind: string]: any };
@@ -194,6 +196,47 @@ declare namespace kelvin {
 
   /** Runs the whole ERC of the schematic. */
   function erc(options?: object): Report;
+
+  /**
+   * The design rules of the open project in mm: board minima, net classes with the nets in each, the patterns that assign them,
+   * the copper layer count, the stackup, the custom rules file and count, and the severities that differ from the defaults.
+   * kelvin.rules()
+   */
+  function rules(): { min_track_mm: number; min_clearance_mm: number; min_via_diameter_mm: number; min_via_drill_mm: number; min_annular_mm: number; min_hole_to_hole_mm: number; min_copper_edge_mm: number; min_silk_clearance_mm: number; classes: { name: string; track_mm: number; clearance_mm: number; via_mm: number; via_drill_mm: number; nets: number; diff_width_mm?: number; diff_gap_mm?: number }[]; patterns: { pattern: string; class: string }[]; patterns_more?: number; classes_more?: number; layers: number; stackup: { layer: string; type: string; thickness_mm: number }[]; custom_rules: { file: string; rules: number } | "none"; severities_changed: string[] };
+
+  namespace lib {
+    /**
+     * Library symbols or footprints that match text, best first, with total and hits (id, description, pins or pads, footprint).
+     * kelvin.lib.find("usb c", {kind: "footprint"})
+     */
+    function find(text: string, options?: { kind?: "symbol" | "footprint"; limit?: number; for?: string }): { total: number; hits: { id: string; description?: string; pins?: number; pads?: number; footprint?: string }[] };
+
+    /**
+     * One library symbol: description, keywords, datasheet, default footprint, units, pins (number, name, kind, unit, side) capped at 60 with pins_more, and size in mm.
+     * pins is a pattern over pin names and numbers, alternatives separated by |.
+     * kelvin.lib.symbol("Device:R")
+     * kelvin.lib.symbol("RF_Module:ESP32-S3-MINI-1", {pins: "EN|IO*|3V3"})
+     */
+    function symbol(id: string, options?: { pins?: string }): { id: string; description?: string; keywords?: string; datasheet?: string; footprint?: string; units: number; unit_names?: string[]; pins: { n: string; name: string; kind: string; unit: number; side: string }[]; pins_more?: number; w_mm: number; h_mm: number };
+
+    /**
+     * One library footprint: description, pads collapsed by number and size (at most 40 rows, pads_more past them), size and courtyard in mm, up to 3 user notes and 3D models with presence.
+     * kelvin.lib.footprint("Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal")
+     */
+    function footprint(id: string): { id: string; description?: string; pads: { n: string; kind: string; shape: string; x: number; y: number; w: number; h: number; drill?: number; count?: number }[]; pads_more?: number; size_mm: [number, number]; courtyard_mm: [number, number]; notes?: string[]; models?: { name: string; present: boolean }[] };
+
+    /**
+     * The stock symbol and footprint for a need such as "cap 100nF 0603", with its value, whether the footprint has a 3D model, and a note.
+     * kelvin.lib.pick("cap 100nF 0603")
+     */
+    function pick(need: string): { symbol: string; footprint: string; value: string; model: boolean; note: string };
+
+    /**
+     * The configured libraries, at most 40 with more past them. match keeps nicknames containing the text.
+     * kelvin.lib.libraries({match: "device"})
+     */
+    function libraries(options?: { match?: string; kind?: "symbol" | "footprint" }): { libraries: { name: string; kind: string; count: number }[]; more?: number };
+  }
 
   /**
    * Runs engine commands in order as part of this run. Later reads see the changes.
@@ -290,6 +333,7 @@ declare namespace kelvin {
    * The default house "kicad" writes plain KiCad files: Gerbers with a job file, Excellon PTH and NPTH drill files, bom.csv and cpl.csv.
    * A board house ("jlcpcb", "pcbway", "oshpark") writes that house's bundle instead, as kelvin.export.fab does.
    * Example: kelvin.fab({folder: "fab"}) for the plain package on the open board; layers names the Gerber layers for the plain package.
+   * kelvin.fab cannot be stopped while it runs.
    */
   function fab(options?: { house?: "kicad" | "jlcpcb" | "pcbway" | "oshpark"; folder?: string; layers?: string[]; refill?: boolean; drc?: boolean; smd_only?: boolean }): { house: string; folder: string; files: { path: string; bytes: number }[]; files_more?: number; ready: boolean; preflight: { check: string; status: string; detail: string }[]; next: string[]; would_write?: string };
 

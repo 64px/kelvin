@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
@@ -27,6 +28,13 @@ pub(in crate::shell) struct Run {
     pub(super) author: String,
     pub(super) started: f64,
     cancel: bool,
+    stop: Arc<kelvin_plugins::Clock>,
+}
+
+impl Run {
+    pub(super) fn stopping(&self) -> bool {
+        self.cancel && self.session.is_none()
+    }
 }
 
 impl State {
@@ -79,7 +87,8 @@ impl State {
             panel.said = None;
             panel.listing = None;
         }
-        self.native.run = Some(super::Run { session: Some(Box::new(session)), origin, title, author, started: self.ui.now, cancel: false });
+        let stop = session.stop_handle();
+        self.native.run = Some(super::Run { session: Some(Box::new(session)), origin, title, author, started: self.ui.now, cancel: false, stop });
         if let Some(wake) = &self.waker {
             wake();
         }
@@ -129,6 +138,7 @@ impl State {
 
     pub fn cancel_plugin_run(&mut self) {
         let Some(run) = self.native.run.as_mut() else { return };
+        run.stop.stop();
         run.cancel = true;
         if run.session.is_some() {
             self.finish_plugin_run();

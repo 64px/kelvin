@@ -15,9 +15,9 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | A3d | Ember | 3 | A2a | merged into v02 (batch 4) | `t3/a3d`, thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3d-1` |
 | A3f | Ember | 3 | A2a | merged into v02 (batch 3) | `t3/a3f`, thread `…command%3Amcp%3Ae2ce3887-…%3Aa2-lane-a3f-1` |
 | A8a | Ember | 3 | A2a | merged into v02 (batch 4) | `t3/a8a`, thread `thread:delegated-task:command%3Amcp%3Accc5b0bc-6bfe-43eb-a92a-2abe63184065%3Adelegate-task%3Aa2-lane-a8a-1` |
-| A3c | Ember | 4 | A2b, A3a | lane running | `t3/a3c`, thread `…command%3Amcp%3Aaa8bfda1-…%3Aa2-lane-a3c-1` (step 6 ruled out: unmeasured, does not fit the ceiling) |
-| A8b | Ember | 4 | A2a, A8a | batch 5 handed over; step 3 dropped (orchestrator ruling) | `t3/a8b`; deviations.md entry waits for the orchestrator |
-| A8d | Ember | 4 | A8a (shares a lane with A6f of A-3 only if convenient) | batch 5 handed over | `t3/a8d`, thread `…command%3Amcp%3Aaa8bfda1-…%3Aa2-lane-a8d-1` |
+| A3c | Ember | 4 | A2b, A3a | batch 6 handed over | `t3/a3c`, thread `…command%3Amcp%3Aaa8bfda1-…%3Aa2-lane-a3c-1` (step 6 ruled out: unmeasured, does not fit the ceiling) |
+| A8b | Ember | 4 | A2a, A8a | merged into v02 (batch 5); step 3 dropped (orchestrator ruling) | `t3/a8b`; deviations.md entry waits for the orchestrator |
+| A8d | Ember | 4 | A8a (shares a lane with A6f of A-3 only if convenient) | merged into v02 (batch 5) | `t3/a8d`, thread `…command%3Amcp%3Aaa8bfda1-…%3Aa2-lane-a8d-1` |
 | A3b | Ember | 5 | A3a, A3c, A2a | todo | |
 | A4a | Ember | 6 | R0b, S3f, S2b | todo | |
 | A4b | lead | 7 | A4a, R0b, S3f, A2a, S1b (load `architect` first) | todo | |

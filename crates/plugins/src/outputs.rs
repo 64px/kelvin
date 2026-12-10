@@ -27,6 +27,33 @@ pub struct Outputs {
     pub asked_to_show: bool,
     pub changed: Vec<String>,
     replaced: Vec<(PathBuf, Option<Vec<u8>>)>,
+    folders: Vec<FolderGuard>,
+}
+
+#[derive(Debug, Clone)]
+struct FolderGuard {
+    dir: PathBuf,
+    shown: String,
+    existed: bool,
+    files: Vec<PathBuf>,
+    dirs: Vec<PathBuf>,
+}
+
+const GUARD_FILES: usize = 2000;
+const GUARD_BYTES: u64 = 256 << 20;
+
+fn collect(dir: &Path, files: &mut Vec<PathBuf>, dirs: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        match entry.file_type().ok() {
+            Some(kind) if kind.is_dir() && !kind.is_symlink() => {
+                dirs.push(path.clone());
+                collect(&path, files, dirs);
+            }
+            Some(_) => files.push(path),
+            None => {}
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -66,7 +93,79 @@ impl Outputs {
             }
             self.files.retain(|file| file.path != path);
         }
+        for guard in std::mem::take(&mut self.folders) {
+            let mut now_files = Vec::new();
+            let mut now_dirs = Vec::new();
+            if guard.dir.is_dir() {
+                collect(&guard.dir, &mut now_files, &mut now_dirs);
+            }
+            let mut removed = 0usize;
+            for path in &now_files {
+                if !guard.files.contains(path) && std::fs::remove_file(path).is_ok() {
+                    removed += 1;
+                    self.files.retain(|file| &file.path != path);
+                }
+            }
+            now_dirs.sort_by_key(|path| std::cmp::Reverse(path.components().count()));
+            for dir in &now_dirs {
+                if !guard.dirs.contains(dir) {
+                    let _ = std::fs::remove_dir(dir);
+                }
+            }
+            if !guard.existed {
+                let _ = std::fs::remove_dir(&guard.dir);
+            }
+            if removed > 0 {
+                said.push(if removed == 1 { format!("1 file removed from {}", guard.shown) } else { format!("{removed} files removed from {}", guard.shown) });
+            }
+        }
         (!said.is_empty()).then(|| format!("The run failed, so its files were not kept: {}", said.join(", ")))
+    }
+
+    pub(crate) fn guard_folder(&mut self, op: &str, dir: &Path) -> Result<(), Failure> {
+        if self.folders.iter().any(|guard| guard.dir == dir) {
+            return Ok(());
+        }
+        let existed = dir.symlink_metadata().is_ok_and(|data| data.file_type().is_dir());
+        let (mut files, mut dirs) = (Vec::new(), Vec::new());
+        if existed {
+            collect(dir, &mut files, &mut dirs);
+        }
+        let mut bytes = 0u64;
+        for file in &files {
+            if file.symlink_metadata().is_ok_and(|data| data.file_type().is_file()) {
+                bytes += file.symlink_metadata().map(|data| data.len()).unwrap_or(0);
+            }
+        }
+        if files.len() > GUARD_FILES || bytes > GUARD_BYTES {
+            return Err(Failure::new("the folder cannot be guarded", op, format!("{} holds {} files and {bytes} bytes; the limit is {GUARD_FILES} files and {GUARD_BYTES} bytes", dir.display(), files.len()), "choose a smaller folder"));
+        }
+        for file in &files {
+            if file.symlink_metadata().is_ok_and(|data| data.file_type().is_file()) {
+                self.provisional(op, file)?;
+            }
+        }
+        let shown = dir.components().rev().take(2).collect::<Vec<_>>().into_iter().rev().map(|part| part.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/");
+        self.folders.push(FolderGuard { dir: dir.to_path_buf(), shown, existed, files, dirs });
+        Ok(())
+    }
+
+    pub(crate) fn write(&mut self, op: &str, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
+        self.provisional(op, path)?;
+        let failed = |error: std::io::Error| Failure::new("cannot write the file", op, format!("{}: {error}", path.display()), "close the file in another program, or pick another name inside the project folder");
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(failed)?;
+        }
+        kelvin_engine::atomic_file::write(path, bytes).map_err(failed)?;
+        self.record(path);
+        Ok(())
+    }
+
+    pub(crate) fn write_text(&mut self, op: &str, path: &Path, text: &str) -> Result<(), Failure> {
+        self.provisional(op, path)?;
+        kelvin_engine::atomic_file::write_text(path, text).map_err(|error| Failure::new("cannot write the file", op, format!("{}: {error}", path.display()), "close the file in another program, or pick another name inside the project folder"))?;
+        self.record(path);
+        Ok(())
     }
 
     pub fn record(&mut self, path: &Path) {
@@ -197,11 +296,7 @@ pub(crate) fn stem(path: &Path) -> String {
     path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-pub(crate) fn write_text(op: &str, path: &Path, text: &str) -> Result<(), Failure> {
-    kelvin_engine::atomic_file::write_text(path, text).map_err(|error| Failure::new("cannot write the file", op, format!("{}: {error}", path.display()), "close the file in another program, or pick another name inside the project folder"))
-}
-
-pub(crate) fn write(op: &str, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
+pub(crate) fn write_staged(op: &str, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
     let failed = |error: std::io::Error| Failure::new("cannot write the file", op, format!("{}: {error}", path.display()), "close the file in another program, or pick another name inside the project folder");
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(failed)?;

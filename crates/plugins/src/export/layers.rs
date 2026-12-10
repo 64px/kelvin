@@ -98,8 +98,7 @@ pub(crate) fn layers(engine: &Engine, reach: &Reach, written: &mut Outputs, args
     let png = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| draw(engine, &shown, centre, pixels_per_nm, size)))
         .map_err(|_| refused("this machine has no graphics adapter that can draw it", ""))?
         .map_err(|cause| refused(cause, ""))?;
-    outputs::write(OP, &target, &png)?;
-    written.record(&target);
+    written.write(OP, &target, &png)?;
     if args.picture {
         let title = args.layers.join(" + ");
         let together = written.picture.as_deref().and_then(|earlier| {
