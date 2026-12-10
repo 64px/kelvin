@@ -19,19 +19,17 @@ impl State {
     }
 
     pub fn dropped_file(&mut self, file: &std::path::Path) {
-        if file.is_dir() {
-            match super::os_open::classify(file) {
-                super::os_open::OsOpen::Open(project) => crate::project_manager::open(self, &project, false),
-                super::os_open::OsOpen::NoProject(folder) => {
-                    let name = folder.file_name().map_or_else(|| folder.display().to_string(), |name| name.to_string_lossy().into_owned());
-                    self.toast(format!("No project in {name}"), "This folder has no .kicad_pro file. Open a project with Open Project.", false);
-                }
-                super::os_open::OsOpen::CannotOpen => self.toast_cannot_use(file),
-            }
+        if file.is_dir()
+            && let super::os_open::OsOpen::Open(project) = super::os_open::classify(file) {
+            crate::project_manager::open(self, &project, false);
             return;
         }
         let Some(extension) = file.extension().and_then(|extension| extension.to_str()) else {
-            self.toast_cannot_use(file);
+            if file.is_dir() {
+                super::os_open::toast_no_project(self, file);
+            } else {
+                self.toast_cannot_use(file);
+            }
             return;
         };
         match (self.ui.view, extension) {

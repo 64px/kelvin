@@ -4,13 +4,15 @@ use rune::Tx;
 
 use super::State;
 
+pub(crate) fn toast_no_project(s: &mut State, folder: &Path) {
+    let name = folder.file_name().map_or_else(|| folder.display().to_string(), |name| name.to_string_lossy().into_owned());
+    s.toast(format!("No project in {name}"), "This folder has no .kicad_pro file. Open a project with Open Project.", false);
+}
+
 pub fn open_from_os(s: &mut State, path: &Path, _tx: &mut Tx) {
     match classify(path) {
         OsOpen::Open(file) => crate::project_manager::open(s, &file, false),
-        OsOpen::NoProject(folder) => {
-            let name = folder.file_name().map_or_else(|| folder.display().to_string(), |name| name.to_string_lossy().into_owned());
-            s.toast(format!("No project in {name}"), "This folder has no .kicad_pro file. Open a project with Open Project.", false);
-        }
+        OsOpen::NoProject(ref folder) => toast_no_project(s, folder),
         OsOpen::CannotOpen => {
             let name = path.file_name().map_or_else(|| path.display().to_string(), |name| name.to_string_lossy().into_owned());
             s.toast(format!("Kelvin cannot open {name}"), "Kelvin opens projects, boards and schematics. Open a project with Open Project.", false);
