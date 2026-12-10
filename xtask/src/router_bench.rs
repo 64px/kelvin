@@ -10,15 +10,15 @@ use self::ledger::{Ledger, Stage, State};
 use self::record::{Identity, Machine, Record, SCHEMA};
 use self::rows::{ROWS, Row};
 
-mod child;
+pub(crate) mod child;
 mod compare;
 mod ledger;
 mod reasons;
 mod record;
-mod rows;
-mod score;
+pub(crate) mod rows;
+pub(crate) mod score;
 mod geometry;
-mod strip;
+pub(crate) mod strip;
 
 const USAGE: &str = "usage: route-bench whole|partial|synthetic [--set small|medium|large|xl|stop|nudge]... [--row NAME] [--board SUBSTRING] [--repeat N] [--timeout SECONDS] [--args JSON] [--cancel-after S] [--discard-after S] [--keep DIR] [--out-dir DIR] [--no-kicad-drc] [--determinism] [--threads N] [--require-release]
        route-bench check|record --stage A|B --from RUN.jsonl [--ledger FILE] [--close]
