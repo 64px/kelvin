@@ -69,7 +69,7 @@ Each lane edits only its own section, so that merges stay clean.
 - Why: an agent call retried after a timeout placed a second copy of the part with no sign; two footprints with one reference corrupt the board against the schematic parity that a save relies on.
 - Test: `a_second_place_with_the_same_reference_is_refused_and_names_the_first` (`crates/engine/src/core/pcb_create_tests.rs`); its two `R?` placements and the two `REF**` placements of `place_footprint_from_library` pin the exemption.
 - Outputs: a placement that Kelvin accepts writes the same file as KiCad's tool for the same footprint and position. Only the refused placement differs: Kelvin writes nothing where KiCad adds a duplicate.
-- Decided: proposed 2026-12-10 by A8b; pending the orchestrator (rule 37).
+- Decided: 2026-12-10, the orchestrator (rule 37): approved. Only a numbered reference that the board already has is refused; every accepted placement writes what KiCad's tool writes.
 
 ## Lane schematic
 
