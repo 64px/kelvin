@@ -1,6 +1,6 @@
 # T3d palette and menu agree, traced 2026-12-10
 
-Measure (step 1), counted over the sets `listed()` (palette runnables) and `menubar::groups("")` per view, by a throwaway replication of `target_of` (456 CommandDef blocks parsed; the seat measure test `measure_the_palette_and_the_menus_before_the_merge` confirms or corrects these numbers):
+Measure (step 1), counted over the sets `listed()` (palette runnables) and `menubar::groups("")` per view, by a throwaway replication of `target_of` (456 CommandDef blocks parsed; the enumeration test run on the seat afterwards, with the single stub below, confirms the stub count):
 
 - Board: runnables 649, menu entries 168, targets in both 189 runnable rows, stubs 2, resolved-but-not-in-runnables 0.
 - Schematic: runnables 515, entries 133, both 130, stubs 0, out 0.
@@ -24,3 +24,5 @@ board.add_footprint_field, board.add_track_arc, board.repeat_sheet, board.set_em
 unreachable (0): empty `kicad_actions` gives scope Everywhere in `command_scope`, and none of the 37 is in the dialog table, so the palette form reaches every one. Owner decision 1 (leave the unreachable ones) therefore has no list to act on in this package.
 
 Step 7 table corrections read from `get_menu_label()`: bom expects GenerateBom with label "Bill of Materials" (menu label "Generate Bill of Materials..."), not the package's `BOM`; find and replace expects FindAndReplace with label "Find and Replace", not the package's `Find`. All other expected labels match the engine table (`Drill Files (.drl)...`, `Component Placement (.pos, .gbr)...`, `Appearance` for showLayersManager, `List Hotkeys...` for the shortcuts rows).
+
+Seat runs (seat-app1 and seat-app2, alternating until one was free): the full named list reached "12 passed; 1 failed" with the only failure `state_stays_small_because_a_debug_build_copies_it_many_times_on_the_main_thread_stack` at "State is 29008 bytes". The same test on the untouched base commit 8a7e7c3f2 measures the same 29008 bytes on the seat, so the failure pre-dates this package; no field was added to State or to a struct inline in it by this package (five app files changed, none of them a State field definition). Mutation run (menus cleared, alias scoring removed from runnables and from the menu walk): `a_title_of_the_engine_still_finds_the_menu_entry`, `the_menu_label_wins_when_two_names_exist`, `every_action_is_found_by_its_kicad_names`, `every_menu_entry_resolves_and_is_listed_once_in_its_palette` and `the_words_of_a_kicad_user_find_their_command` all failed; the separate legacy-name test passed under the mutation because for FindMove the legacy name equals the friendly name, so that row now lives in the word table and the separate test is deleted.

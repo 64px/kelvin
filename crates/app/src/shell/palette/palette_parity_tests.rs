@@ -193,7 +193,7 @@ const WORDS: [(View, &str, Target, &str); 48] = [
     (View::Schematic, "erc dialog", Target::Command(Action::RunErc), "Electrical Rules Checker"),
 ];
 
-const WORDS_MORE: [(View, &str, Target, &str); 12] = [
+const WORDS_MORE: [(View, &str, Target, &str); 13] = [
     (View::Schematic, "find and replace", Target::Command(Action::FindAndReplace), "Find and Replace"),
     (View::Board, "zoom fit", Target::Command(Action::ZoomFit), "Zoom to Fit"),
     (View::Board, "fit", Target::Command(Action::ZoomFit), "Zoom to Fit"),
@@ -206,6 +206,7 @@ const WORDS_MORE: [(View, &str, Target, &str); 12] = [
     (View::Board, "design rules", Target::Command(Action::BoardSetup), "Board Setup"),
     (View::Board, "3d", Target::Command(Action::View3d), "3D Viewer"),
     (View::Board, "model", Target::Command(Action::View3d), "3D Viewer"),
+    (View::Board, "get and move footprint", Target::Command(Action::GetAndMoveFootprint), "Get and Move Footprint"),
 ];
 
 #[test]
@@ -225,10 +226,3 @@ fn the_words_of_a_kicad_user_find_their_command() {
     assert!(failures.is_empty(), "words that do not find their command in the first three hits:\n{}", failures.join("\n"));
 }
 
-#[test]
-fn get_and_move_footprint_is_found_by_its_legacy_name() {
-    let mut s = State::blank();
-    let hits = board(&mut s, "get and move footprint");
-    let at = hits.iter().position(|hit| hit.target == Target::Command(Action::GetAndMoveFootprint));
-    assert!(at.is_some_and(|at| at < 3), "{:?}", hits.iter().map(|hit| (hit.target.clone(), hit.label.clone())).collect::<Vec<_>>());
-}
