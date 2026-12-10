@@ -262,6 +262,7 @@ fn tested(s: &mut State, plugin: &std::path::Path, script: &str) -> String {
 fn a_test_an_attached_agent_asks_for_goes_through_the_gate_of_its_runs() {
     let (mut s, plugin) = opened("test-gate", MOVE);
     s.agents.sessions.push((1, "Probe".into(), 0.0));
+    crate::shell::attach::level::allow_every_level(&mut s);
     let said = tested(&mut s, &plugin, "kelvin.export.model({format: 'glb'}); return kelvin.blender.open({model: '3d/t.glb', render: true}).script");
     assert!(said.contains("not allowed for an attached agent"), "{said}");
     let said = tested(&mut s, &plugin, "const r = kelvin.footprint('R1'); kelvin.apply('item.move', {ids: [r.id], dx: mm(1)}); return kelvin.export.ibom().file");

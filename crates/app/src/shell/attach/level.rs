@@ -21,8 +21,8 @@ impl SessionLevel {
 }
 
 impl State {
-    pub(in crate::shell) fn level_of(&self, session: u64) -> Level {
-        self.agents.levels.get(&session).and_then(|held| held.entered.as_ref()).map(|(_, access)| access.level()).unwrap_or_default()
+    pub(in crate::shell) fn level_of(&mut self, session: u64) -> Level {
+        self.access_of(session).map_or(Level::Read, |access| access.level())
     }
 
     fn access_of(&mut self, session: u64) -> Result<Access, String> {
@@ -54,6 +54,13 @@ impl State {
         }
         access.admit(Some(engine), tool, args).map_err(said)
     }
+}
+
+#[cfg(test)]
+pub(in crate::shell) fn allow_every_level(s: &mut State) {
+    let folder = crate::test_ref::scratch("agents-level-all");
+    std::fs::write(folder.join("agents.json"), r#"{"level": "all"}"#).unwrap();
+    s.agent_bar.home = Some(crate::shell::agentbar::Home::in_folder(&folder, Vec::new(), None));
 }
 
 #[cfg(test)]

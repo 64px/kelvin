@@ -20,7 +20,7 @@ use super::{BoardChange, State, View};
 
 #[cfg(test)]
 mod do_tests;
-mod level;
+pub(super) mod level;
 mod outside;
 mod sheet_ghost;
 mod wire;
@@ -318,6 +318,10 @@ impl State {
             return;
         };
         engine.set_agent_run(Some(session));
+        if let Some(refusal) = outside::barred(tool, args) {
+            let _ = reply.send(Err(refusal));
+            return;
+        }
         let mut args = args.clone();
         if let Err(refusal) = self.admit_agent(session, tool, &mut args) {
             let _ = reply.send(Err(refusal));
@@ -328,10 +332,6 @@ impl State {
             return self.plugin_agent_call(session, tool, args, reply);
         }
         let engine = self.engine.as_mut().expect("admission needs the open project");
-        if let Some(refusal) = outside::barred(tool, args) {
-            let _ = reply.send(Err(refusal));
-            return;
-        }
         if TOOLS.iter().any(|def| def.name == tool) {
             return self.agent_tool(session, tool, args.clone(), reply);
         }
