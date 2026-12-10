@@ -159,16 +159,30 @@ fn stem(word: &str) -> &str {
 fn ranked<'d>(docs: &'d [Doc], intent: &str, exact: &str) -> Vec<&'d Doc> {
     let words: Vec<String> =
         intent.split(|c: char| !c.is_alphanumeric()).map(str::to_lowercase).filter(|word| !word.is_empty() && !STOP_WORDS.contains(&word.as_str())).collect();
+    let prepared: Vec<(Vec<String>, Vec<String>)> = docs
+        .iter()
+        .map(|doc| {
+            let parts: Vec<String> = doc.name.to_lowercase().split(['.', '_', ' ']).map(|part| stem(part).to_owned()).collect();
+            let about: Vec<String> = doc.about.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_owned).collect();
+            (parts, about)
+        })
+        .collect();
+    let weights: Vec<u32> = words
+        .iter()
+        .map(|word| {
+            let stem = stem(word);
+            let seen = prepared.iter().filter(|(parts, about)| parts.iter().any(|part| part == stem) || about.iter().any(|about| about.starts_with(stem))).count();
+            ((((docs.len() + 1) as f64).ln() - ((seen + 1) as f64).ln()) * 100.0) as u32
+        })
+        .collect();
     let mut scored: Vec<(u32, usize, &Doc)> = docs
         .iter()
-        .filter_map(|doc| {
+        .zip(&prepared)
+        .filter_map(|(doc, (parts, about))| {
             let name = doc.name.to_lowercase();
-            let parts: Vec<&str> = name.split(['.', '_', ' ']).collect();
-            let named = |word: &str| parts.iter().any(|part| *part == word || stem(part) == word);
-            let about = doc.about.to_lowercase();
-            let about: Vec<&str> = about.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).collect();
+            let named = |word: &str| parts.iter().any(|part| part == &stem(word));
             let (mut matched, mut score) = (0, 0);
-            for word in &words {
+            for (word, weight) in words.iter().zip(&weights) {
                 let stem = stem(word);
                 let hit = if named(word) || named(stem) {
                     10
@@ -181,11 +195,11 @@ fn ranked<'d>(docs: &'d [Doc], intent: &str, exact: &str) -> Vec<&'d Doc> {
                 };
                 if hit > 0 {
                     matched += 1;
-                    score += hit;
+                    score += hit * 100_000 + weight;
                 }
             }
             if name == exact {
-                score += 100;
+                score += 100_000_000;
             }
             (matched > 0).then_some((score, matched, doc))
         })
@@ -238,7 +252,7 @@ mod tests {
             }
         }
         assert_eq!(rows, 50);
-        eprintln!("search_needs top-3: {hit}/50");
+        eprintln!("search_needs top-3: {hit}/50\n{}", misses.join("\n"));
         assert!(hit >= 42, "top-3 hit {hit}/50; misses:\n{}", misses.join("\n"));
     }
 

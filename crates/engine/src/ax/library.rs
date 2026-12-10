@@ -376,9 +376,18 @@ const IMPERIAL_TO_METRIC: [(&str, &str); 7] = [
 ];
 
 fn metric_of(token: &str) -> Option<String> {
-    IMPERIAL_TO_METRIC.iter().find(|(imperial, _)| *imperial == token).map(|(_, metric)| metric.to_string()).or_else(|| {
-        ["1005", "1608", "2012", "3216", "3225", "4532", "6432"].contains(&token).then(|| token.to_owned())
-    })
+    pair_of(token).map(|(_, metric)| metric.to_owned())
+}
+
+fn pair_of(token: &str) -> Option<(&'static str, &'static str)> {
+    IMPERIAL_TO_METRIC.iter().find(|(imperial, _)| *imperial == token).or_else(|| IMPERIAL_TO_METRIC.iter().find(|(_, metric)| *metric == token)).copied()
+}
+
+fn smd_name(prefix: &str, token: &str) -> String {
+    match pair_of(token) {
+        Some((imperial, metric)) => format!("{prefix}_{imperial}_{metric}Metric"),
+        None => format!("{prefix}_{token}Metric"),
+    }
 }
 
 fn symbol_exists(manager: &LibraryManager, lib_id: &str) -> bool {
@@ -410,30 +419,30 @@ pub fn pick(manager: &LibraryManager, need: &str) -> Result<Pick, AxError> {
     let plain = |word: &str| -> String { word.replace(['-', '_'], "") };
     let at = |word: &str| lower.iter().position(|held| plain(held) == plain(word));
     let package = lower.iter().find(|word| metric_of(word).is_some()).cloned();
-    let metric = package.as_deref().and_then(metric_of);
+    let _ = package.as_deref().and_then(metric_of);
     let (symbol, footprint, kind_words): (String, String, &[&str]) = if at("cap").is_some() || at("capacitor").is_some() {
-        let footprint = metric.as_deref().map_or_else(String::new, |metric| format!("Capacitor_SMD:C_{metric}Metric"));
+        let footprint = package.as_deref().map_or_else(String::new, |token| format!("Capacitor_SMD:{}", smd_name("C", token)));
         (
             "Device:C".to_owned(),
             footprint,
             &["cap", "capacitor"],
         )
     } else if at("res").is_some() || at("resistor").is_some() {
-        let footprint = metric.as_deref().map_or_else(String::new, |metric| format!("Resistor_SMD:R_{metric}Metric"));
+        let footprint = package.as_deref().map_or_else(String::new, |token| format!("Resistor_SMD:{}", smd_name("R", token)));
         (
             "Device:R".to_owned(),
             footprint,
             &["res", "resistor"],
         )
     } else if at("led").is_some() {
-        let footprint = metric.as_deref().map_or_else(String::new, |metric| format!("LED_SMD:LED_{metric}Metric"));
+        let footprint = package.as_deref().map_or_else(String::new, |token| format!("LED_SMD:{}", smd_name("LED", token)));
         ("Device:LED".to_owned(), footprint, &["led"])
     } else if at("diode").is_some() {
-        let code = lower.iter().find(|word| word.starts_with("sod") || word.starts_with("do2")).map(|word| word.to_uppercase());
+        let code = lower.iter().find(|word| plain(word).starts_with("sod") || plain(word).starts_with("do2")).map(|word| word.to_uppercase());
         let footprint = code.as_deref().map_or_else(String::new, |code| format!("Diode_SMD:D_{code}"));
         ("Device:D".to_owned(), footprint, &["diode"])
     } else if at("ind").is_some() || at("inductor").is_some() || at("inductance").is_some() {
-        let footprint = metric.as_deref().map_or_else(String::new, |metric| format!("Inductor_SMD:L_{metric}Metric"));
+        let footprint = package.as_deref().map_or_else(String::new, |token| format!("Inductor_SMD:{}", smd_name("L", token)));
         (
             "Device:L".to_owned(),
             footprint,

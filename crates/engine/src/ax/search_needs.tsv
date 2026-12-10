@@ -15,7 +15,7 @@ refill the zone fills	zone.fill	zone.fill_dirty	zone.fill_selected
 unroute a net	board.unroute_selected	board.unroute_segment	board.route
 delete these tracks and vias	board.delete_items	item.delete	board_item.delete
 move a footprint	item.move	board_item.move_exact	footprint_item.move
-rotate a part ninety degrees	board_item.rotate	footprint_item.rotate	item.move
+rotate a part ninety degrees	item.rotate	board_item.rotate	footprint_item.rotate
 flip a footprint to the back side	board_item.flip	footprint_item.flip	item.mirror
 duplicate a footprint	board_item.duplicate	item.duplicate	footprint.duplicate
 make an array of copies	board_item.create_array	item.duplicate	board_item.duplicate

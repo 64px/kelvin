@@ -357,6 +357,17 @@ pub fn rules(engine: &Engine) -> Result<Value, Failure> {
             row
         })
         .collect();
+    if class_rows.is_empty() {
+        let fallback = kelvin_engine::pcb::netclass::NetClass::new(kelvin_engine::pcb::netclass::DEFAULT, true);
+        class_rows.push(json!({
+            "name": fallback.name(),
+            "track_mm": kelvin_engine::ax::mm(i64::from(fallback.track_width.get())),
+            "clearance_mm": kelvin_engine::ax::mm(i64::from(fallback.clearance.get())),
+            "via_mm": kelvin_engine::ax::mm(i64::from(fallback.via_diameter.get())),
+            "via_drill_mm": kelvin_engine::ax::mm(i64::from(fallback.via_drill.get())),
+            "nets": net_counts.get(kelvin_engine::pcb::netclass::DEFAULT).copied().unwrap_or(0),
+        }));
+    }
     let mut patterns: Vec<Value> = net_settings.netclass_patterns.iter().map(|pattern| json!({ "pattern": pattern.pattern, "class": pattern.netclass })).collect();
     let stackup: Vec<Value> = board_stackup(board)
         .items
@@ -385,7 +396,7 @@ pub fn rules(engine: &Engine) -> Result<Value, Failure> {
     changed.truncate(10);
     let mut card = json!({
         "min_track_mm": kelvin_engine::ax::mm(i64::from(settings.track_min_width)),
-        "min_clearance_mm": kelvin_engine::ax::mm(i64::from(settings.min_clearance)),
+        "min_clearance_mm": kelvin_engine::ax::mm(i64::from(if settings.min_clearance > 0 { settings.min_clearance } else { kelvin_engine::pcb::netclass::default_clearance() })),
         "min_via_diameter_mm": kelvin_engine::ax::mm(i64::from(settings.vias_min_size)),
         "min_via_drill_mm": kelvin_engine::ax::mm(i64::from(settings.min_through_drill)),
         "min_annular_mm": kelvin_engine::ax::mm(i64::from(settings.vias_min_annular_width)),

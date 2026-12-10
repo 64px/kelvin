@@ -7,7 +7,7 @@ fn stock_manager() -> Option<crate::library::LibraryManager> {
     Some(crate::library::LibraryManager::new(crate::project::env_vars::Environment::from_process(), None, None, Some(&dir)))
 }
 
-fn symbol_block(text: &str, name: &str) -> &str {
+fn symbol_block<'a>(text: &'a str, name: &str) -> &'a str {
     let start = text.find(&format!("(symbol \"{name}\"")).expect("the symbol is in the file");
     let mut depth = 0i32;
     let mut quoted = false;
@@ -71,7 +71,7 @@ fn file_pins(path: &Path, name: &str) -> Vec<(String, String, String)> {
         pins.push((number, if pin_name == "~" { String::new() } else { pin_name }, kind));
         from = start + 5;
     }
-    pins.sort_by(|a, b| crate::sch::lib_symbol::str_num_cmp(&a.1, &b.1));
+    pins.sort_by(|a, b| crate::sch::lib_symbol::str_num_cmp(&a.0, &b.0));
     pins
 }
 
@@ -135,11 +135,11 @@ fn footprint_card_contains_the_usb_c_pads_and_its_edge_note() {
 fn pick_finds_stock_parts_for_the_needs_we_ask_for() {
     let Some(manager) = stock_manager() else { return };
     let needs: [(&str, &str, &str); 11] = [
-        ("cap 100nF 0603", "Device:C", "Capacitor_SMD:C_1608Metric"),
-        ("cap 10uF 1206", "Device:C", "Capacitor_SMD:C_3216Metric"),
-        ("res 10k 0805", "Device:R", "Resistor_SMD:R_2012Metric"),
-        ("res 4k7 0603", "Device:R", "Resistor_SMD:R_1608Metric"),
-        ("led red 0603", "Device:LED", "LED_SMD:LED_1608Metric"),
+        ("cap 100nF 0603", "Device:C", "Capacitor_SMD:C_0603_1608Metric"),
+        ("cap 10uF 1206", "Device:C", "Capacitor_SMD:C_1206_3216Metric"),
+        ("res 10k 0805", "Device:R", "Resistor_SMD:R_0805_2012Metric"),
+        ("res 4k7 0603", "Device:R", "Resistor_SMD:R_0603_1608Metric"),
+        ("led red 0603", "Device:LED", "LED_SMD:LED_0603_1608Metric"),
         ("diode 1N4148 sod-123", "Device:D", "Diode_SMD:D_SOD-123"),
         ("ind 10uH 0603", "Device:L", "Inductor_SMD:L_0603_1608Metric"),
         ("hole M2", "Mechanical:MountingHole", "MountingHole:MountingHole_2.2mm_M2"),
@@ -171,47 +171,77 @@ fn stock_file(name: &str) -> PathBuf {
     crate::project::env_vars::stock_data_dir().expect("stock data").join("symbols").join(name)
 }
 
+
+fn text_of(row: &Row, key: &str) -> String {
+    match row.0.iter().find(|(name, _)| *name == key).map(|(_, cell)| cell) {
+        Some(Cell::Text(text)) => text.clone(),
+        Some(Cell::Number(value)) => value.to_string(),
+        Some(Cell::Count(value)) => value.to_string(),
+        _ => String::new(),
+    }
+}
+
+fn count_of(row: &Row, key: &str) -> usize {
+    text_of(row, key).parse().unwrap_or(0)
+}
+
 #[test]
 fn pin_find_matches_the_netlist_of_a_demo_schematic() {
     let file = whole_project("pic_programmer");
     let engine = Engine::open(&file).unwrap();
     let netlist = engine.query("schematic.kicad_netlist", &serde_json::json!({})).unwrap();
     let text = netlist["text"].as_str().unwrap_or_default().to_owned();
-    let mut want: std::collections::HashMap<String, String> = std::collections::HashMap::new();
-    for (net, nodes) in text.split("(net ").skip(1) {
-        let Some(name) = quoted_after_opt(net, 0, "(name ") else { continue };
-        let name = name.strip_prefix('/').unwrap_or(&name).to_owned();
-        let mut from = 0;
-        while let Some(at) = nodes[from..].find("(node ") {
-            let node = &nodes[from + at..];
-            let reference = quoted_after(node, 0, "(ref ");
-            let pin = quoted_after(node, 0, "(pin ");
-            want.insert(format!("{reference}.{pin}"), name.clone());
-            from += at + 6;
+    let mut want: Vec<(String, String)> = Vec::new();
+    let mut current: Option<String> = None;
+    let mut from = text.find("(nets").unwrap_or(0);
+    while from < text.len() {
+        let name_at = text[from..].find("(name ").map(|at| from + at);
+        let node_at = text[from..].find("(node").map(|at| from + at);
+        match (name_at, node_at) {
+            (Some(at), Some(node)) if at < node => {
+                let name = quoted_after(&text, at, "(name ");
+                current = Some(name.strip_prefix('/').unwrap_or(&name).to_owned());
+                from = at + 6;
+            }
+            (_, Some(node)) => {
+                if let Some(net_name) = &current {
+                    let reference = quoted_after(&text, node, "(ref ");
+                    let pin = quoted_after(&text, node, "(pin ");
+                    want.push((format!("{reference}.{pin}"), net_name.clone()));
+                }
+                from = node + 5;
+            }
+            _ => break,
         }
     }
-    assert!(!want.is_empty(), "the netlist has nets");
-    let found = find(&engine, &Query { kind: Some(Kind::Pin), limit: Some(100000), ..Query::default() }).unwrap();
+    assert!(!want.is_empty(), "the netlist has nets: {}", &text[..text.len().min(300)]);
+    let found = engine.ax().find( &Query { kind: Some(Kind::Pin), limit: Some(100000), ..Query::default() }).unwrap();
     let matches = found.matches;
+    let mut have: Vec<(String, String)> = found
+        .rows
+        .iter()
+        .map(|row| {
+            let raw = text_of(row, "net");
+            (text_of(row, "pin"), raw.strip_prefix('/').unwrap_or(&raw).to_owned())
+        })
+        .collect();
+    have.sort();
+    want.sort();
     assert_eq!(matches, want.len(), "pin rows and netlist nodes");
-    for row in &found.rows {
-        let pin = row["pin"].as_str().unwrap();
-        let net = row["net"].as_str().unwrap().strip_prefix('/').unwrap_or(row["net"].as_str().unwrap());
-        assert_eq!(want.get(pin).map(String::as_str), Some(net), "{pin}");
-    }
+    assert_eq!(have, want);
 }
 
 #[test]
 fn label_sheet_and_field_finds_list_a_demo_schematic() {
     let file = whole_project("pic_programmer");
     let engine = Engine::open(&file).unwrap();
-    let labels = find(&engine, &Query { kind: Some(Kind::Label), limit: Some(100000), ..Query::default() }).unwrap();
+    let labels = engine.ax().find( &Query { kind: Some(Kind::Label), limit: Some(100000), ..Query::default() }).unwrap();
     assert!(labels.matches > 0, "labels");
-    assert!(labels.rows.iter().all(|row| ["local", "global", "hier"].contains(&row["scope"].as_str().unwrap())), "{:?}", labels.rows[0]);
-    let sheets = find(&engine, &Query { kind: Some(Kind::Sheet), ..Query::default() }).unwrap();
+    assert!(labels.rows.iter().all(|row| ["local", "global", "hier"].contains(&text_of(row, "scope").as_str())), "{:?}", labels.rows[0]);
+    let sheets = engine.ax().find( &Query { kind: Some(Kind::Sheet), ..Query::default() }).unwrap();
     assert_eq!(sheets.matches, sheets.rows.len());
-    assert!(sheets.rows.iter().any(|row| row["parts"].as_u64().unwrap_or(0) > 0), "{:?}", sheets.rows);
-    let fields = find(&engine, &Query { kind: Some(Kind::Field), field: Some("Value".into()), limit: Some(100000), ..Query::default() }).unwrap();
+    assert!(sheets.rows.iter().any(|row| count_of(row, "parts") > 0), "{:?}", sheets.rows);
+    let fields = engine.ax().find( &Query { kind: Some(Kind::Field), field: Some("Value".into()), limit: Some(100000), ..Query::default() }).unwrap();
     assert!(fields.matches >= 10, "{}", fields.matches);
-    assert!(fields.rows.iter().all(|row| row["field"] == "Value"), "{:?}", fields.rows[0]);
+    assert!(fields.rows.iter().all(|row| text_of(row, "field") == "Value"), "{:?}", fields.rows[0]);
 }

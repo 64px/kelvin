@@ -731,7 +731,7 @@ fn the_queries_of_the_recorded_runs_find_the_one_call_job_in_the_first_hits() {
 fn search_by_a_kelvin_name_returns_its_typed_block() {
     let docs = crate::codemode::docs();
     let mut views = Views::default();
-    let ask = |query: &str| -> Value {
+    let mut ask = |query: &str| -> Value {
         let reply = call(None, &mut views, &docs, "search", json!({ "query": query, "format": "json" }), Syntax::Mcp).unwrap();
         serde_json::from_str(&reply.text).unwrap()
     };
@@ -745,7 +745,7 @@ fn search_by_a_kelvin_name_returns_its_typed_block() {
     let types = ask("types");
     assert!(types["types"].as_array().is_some_and(|names| names.iter().any(|name| name == "Footprint")), "{types}");
     let footprint = ask("type:Footprint");
-    assert!(footprint["results"][0]["about"].as_str().unwrap_or_default().contains("pads"), "{footprint}");
+    assert!(footprint["results"][0]["about"].as_str().unwrap_or_default().contains("reference: string"), "{footprint}");
     let recipe = ask("create a new project");
     assert!(recipe["recipe"].as_str().is_some_and(|recipe| recipe.contains("kelvin.lib.pick")), "{recipe}");
     let capped = ask("move footprint");

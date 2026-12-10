@@ -116,11 +116,15 @@ pub(super) fn pins(engine: &Engine, names: &Names, query: &Query) -> Result<Vec<
     let reference = query.reference.as_deref().map(Glob);
     let name_glob = query.name.as_deref().map(Glob);
     let mut found = Vec::new();
+    let mut seen_pins: std::collections::HashSet<(usize, String, String)> = std::collections::HashSet::new();
     for (sheet, path) in schematic.hierarchy.iter().enumerate() {
         let screen = &schematic.screens[path.screen].screen;
         for item in &screen.items {
             let SchItem::Symbol(symbol) = item else { continue };
             let designator = designator_of(symbol, &path.path);
+            if designator.starts_with('#') {
+                continue;
+            }
             let lib = screen.lib_symbols.get(&symbol.sch_symbol_library_name());
             for pin in &symbol.pins {
                 let label = format!("{designator}.{}", pin.number);
@@ -131,6 +135,9 @@ pub(super) fn pins(engine: &Engine, names: &Names, query: &Query) -> Result<Vec<
                     LibItem::Pin(pin) => Some(pin),
                     _ => None,
                 });
+                if lib_pin.is_some_and(|lib_pin| lib_pin.unit != 0 && lib_pin.unit != symbol.unit) {
+                    continue;
+                }
                 let shown_name = if !pin.alt.is_empty() {
                     pin.alt.clone()
                 } else if let Some(lib_pin) = lib_pin {
@@ -142,6 +149,9 @@ pub(super) fn pins(engine: &Engine, names: &Names, query: &Query) -> Result<Vec<
                     continue;
                 }
                 let net_name = nets.get(&(sheet, pin.uuid)).map_or("", |net| net.net.as_str());
+                if !seen_pins.insert((sheet, label.clone(), net_name.to_owned())) {
+                    continue;
+                }
                 if filter.net.as_ref().is_some_and(|glob| !net_matches(glob, net_name)) {
                     continue;
                 }

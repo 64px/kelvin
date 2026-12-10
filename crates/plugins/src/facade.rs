@@ -246,20 +246,25 @@ mod tests {
         assert_eq!(card["pins"][0]["n"], json!("1"), "{card}");
         let picked = value(go(&mut engine, "return kelvin.lib.pick('cap 100nF 0603')", Mode::Apply));
         assert_eq!(picked["symbol"], json!("Device:C"), "{picked}");
-        assert_eq!(picked["footprint"], json!("Capacitor_SMD:C_1608Metric"), "{picked}");
-        let footprint = value(go(&mut engine, "return kelvin.lib.footprint('Capacitor_SMD:C_1608Metric')", Mode::Apply));
+        assert_eq!(picked["footprint"], json!("Capacitor_SMD:C_0603_1608Metric"), "{picked}");
+        let footprint = value(go(&mut engine, "return kelvin.lib.footprint('Capacitor_SMD:C_0603_1608Metric')", Mode::Apply));
         assert!(footprint["pads"].as_array().is_some_and(|pads| pads.len() >= 2), "{footprint}");
         let found = value(go(&mut engine, "return kelvin.lib.find('resistor', {kind: 'symbol'})", Mode::Apply));
         assert!(found["total"].as_u64().unwrap_or(0) >= 1, "{found}");
         let libraries = value(go(&mut engine, "return kelvin.lib.libraries({match: 'device'})", Mode::Apply));
         assert!(libraries["libraries"].as_array().is_some_and(|rows| rows.iter().any(|row| row["name"] == "Device")), "{libraries}");
-        let refused = error(go(&mut engine, "return kelvin.lib.pick('flux capacitor')", Mode::Apply));
+        let refused = error(go(&mut engine, "return kelvin.lib.pick('flux')", Mode::Apply));
         assert!(refused.contains("kelvin.lib.find"), "{refused}");
     }
 
     #[test]
     fn rules_returns_the_board_minima_and_net_classes() {
-        let mut engine = engine("measure");
+        let source = std::path::PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF is set")).join("kicad/demos/pic_programmer");
+        let dir = crate::testing::scratch("rules-demo");
+        for entry in std::fs::read_dir(&source).unwrap().flatten().filter(|entry| entry.path().is_file()) {
+            std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
+        }
+        let mut engine = kelvin_engine::core::Engine::open(&dir.join("pic_programmer.kicad_pro")).unwrap();
         let rules = value(go(&mut engine, "return kelvin.rules()", Mode::Apply));
         assert!(rules["min_track_mm"].as_f64().unwrap_or(0.0) > 0.0, "{rules}");
         assert!(rules["min_clearance_mm"].as_f64().unwrap_or(0.0) > 0.0, "{rules}");

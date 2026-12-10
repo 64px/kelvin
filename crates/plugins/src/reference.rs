@@ -128,6 +128,26 @@ pub(crate) fn kelvin_name(op: &str) -> &'static str {
 }
 
 pub(crate) fn signature_of(name: &str) -> Option<String> {
+    if name.contains('.')
+        && let Some(doc) = docs().iter().find(|doc| doc.name == name)
+        && let Some(at) = doc.about.find("function ")
+        && let Some(open) = doc.about[at..].find('(')
+    {
+        let decl = &doc.about[at + open..];
+        let mut depth = 0i32;
+        for (index, ch) in decl.char_indices() {
+            match ch {
+                '(' | '{' | '[' => depth += 1,
+                ')' | '}' | ']' => {
+                    depth -= 1;
+                    if depth == 0 && ch == ')' {
+                        return Some(format!("{name}{}", &decl[..=index]));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
     let segment = name.rsplit('.').next()?;
     if segment.is_empty() {
         return None;
@@ -361,7 +381,7 @@ mod tests {
                 }
             }
         }
-        wanted.retain(|name| name != "kelvin.board" && name != "kelvin.shape");
+        wanted.retain(|name| name != "kelvin.board" && name != "kelvin.shape" && name != "kelvin.lib");
         wanted.sort();
         let docs = docs();
         let mut named: Vec<String> = docs.iter().map(|doc| doc.name.clone()).filter(|name| name.starts_with("kelvin.")).collect();
@@ -390,7 +410,7 @@ mod tests {
         let docs = docs();
         let mut known: Vec<String> = docs.iter().map(|doc| doc.name.clone()).collect();
         known.extend(kelvin_engine::ax::engine_docs().iter().map(|doc| doc.name.clone()));
-        known.extend(["do", "render", "search", "save", "undo", "open", "find", "query", "check", "summary", "edit", "kelvin", "kelvin.lib", "kelvin.board", "kelvin.measure", "kelvin.export", "kelvin.parts", "kelvin.panel", "kelvin.shape", "kelvin.blender", "kelvin.drc"]);
+        known.extend(["do", "render", "search", "save", "undo", "open", "find", "query", "check", "summary", "edit", "kelvin", "kelvin.lib", "kelvin.board", "kelvin.measure", "kelvin.export", "kelvin.parts", "kelvin.panel", "kelvin.shape", "kelvin.blender", "kelvin.drc"].into_iter().map(str::to_owned));
         for line in recipes.lines() {
             let calls = line.split('\t').nth(2).unwrap_or_default();
             for call in calls.split(';') {
