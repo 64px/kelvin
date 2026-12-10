@@ -32,7 +32,13 @@ pub(in crate::shell) fn primary_of(form: &Form, running: bool, risky: bool) -> P
         },
         None => ("dialog-apply".to_owned(), form.export.as_ref().map_or("Apply", |export| if finished { "Close" } else if running { "Working" } else { export.verb() })),
     };
-    let label = label.to_owned();
+    let label = match form.dialog.filter(|dialog| dialog.command == "bus_migration.apply") {
+        Some(_) => match form.pool.len() {
+            1 => "Migrate 1 bus".to_owned(),
+            count => format!("Migrate {count} buses"),
+        },
+        None => label.to_owned(),
+    };
     let reason = match &form.outcome {
         _ if form.applying => Some("Applying\u{2026}".to_owned()),
         Outcome::Missing(names) => Some(missing_words(form, names)),

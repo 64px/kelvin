@@ -43,7 +43,8 @@ fn migrations(s: &State) -> Vec<Value> {
 
 fn entry_label(entry: &Value) -> String {
     let labels: Vec<&str> = entry["labels"].as_array().into_iter().flatten().filter_map(|label| label["text"].as_str()).collect();
-    format!("{}: {}", entry["path"].as_str().unwrap_or_default(), labels.join(", "))
+    let proposal = entry["proposals"][0].as_str().unwrap_or_default();
+    format!("Rename {} to {proposal}", labels.join(", "))
 }
 
 pub fn open(s: &mut State) {
@@ -56,6 +57,7 @@ pub fn open(s: &mut State) {
         s.go_to_sheet(sheet as usize);
     }
     crate::dialogs::open(s, &MIGRATE_BUSES);
+    sync_sheet(s, "entry");
 }
 
 pub fn open_after_load(s: &mut State) {
@@ -100,7 +102,9 @@ pub fn sync_sheet(s: &mut State, name: &str) {
         s.go_to_sheet(sheet as usize);
     }
     if let Some(at) = driver {
-        s.focus_on_location(at);
+        let centre = kelvin_engine::geom::V2::new(at[0] as i32, at[1] as i32);
+        let margin = kelvin_engine::geom::V2::new(400_000, 400_000);
+        s.probe_to(centre - margin, centre + margin, false);
     }
 }
 
