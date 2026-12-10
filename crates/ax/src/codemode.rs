@@ -366,7 +366,7 @@ mod tests {
         let refs: Vec<Value> = (0..40_000).map(|n| json!(format!("R{n}"))).collect();
         let result = json!({ "count": 40_000, "refs": refs });
         let bytes = result.to_string().len();
-        let ran = Outcome { result: Ok(Some(result)), logs: Default::default(), diff: Default::default(), revision: 0, parked: None, timing: Default::default(), outputs: Default::default() };
+        let ran = Outcome { result: Ok(Some(result)), logs: Default::default(), diff: Default::default(), revision: 0, parked: None, timing: Default::default(), outputs: Default::default(), reports: Vec::new() };
         let text = answer(&ran, false, Out { format: Format::Json, syntax: Syntax::Mcp }).unwrap();
         let reply: Value = serde_json::from_str(&text).unwrap();
         assert!(reply["result"].to_string().len() <= REPLY_RESULT_BYTES, "{text}");

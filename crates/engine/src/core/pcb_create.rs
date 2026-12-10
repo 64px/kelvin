@@ -129,7 +129,23 @@ fn move_near(commit: &mut Commit, id: Kiid, target: &pcb_place_near::Target, tur
     commit.modify(DocId::Board, id, |slot| slot.move_by(found.by))?;
     let placed = footprint_of(commit, id)?;
     let side = if placed.is_flipped() { "back" } else { "front" };
-    let output = json!({ "placed": placed.reference(), "at_mm": [f64::from(placed.pos.x) / 1e6, f64::from(placed.pos.y) / 1e6], "orientation": placed.orient.degrees(), "side": side });
+    let mut output = json!({ "placed": placed.reference(), "at_mm": [f64::from(placed.pos.x) / 1e6, f64::from(placed.pos.y) / 1e6], "orientation": placed.orient.degrees(), "side": side });
+    let far = (placed.pos - found.ideal).euclidean_norm() as f64 / 1e6;
+    if far > 0.0 || found.silk {
+        let mut why = if far > 0.0 {
+            format!("nearest free spot is {far:.1} mm from beside {}", target.name)
+        } else {
+            format!("the ideal spot beside {} puts its silk text over copper", target.name)
+        };
+        if !found.blockers.is_empty() {
+            why.push_str(&format!("; blocked by {}", found.blockers.join(", ")));
+        }
+        if found.silk && far > 0.0 {
+            why.push_str("; silk text overlaps copper at that spot");
+        }
+        let (x, y) = (crate::ax::mm(i64::from(placed.pos.x)), crate::ax::mm(i64::from(placed.pos.y)));
+        output["left"] = json!([{ "what": format!("free spot beside {}", target.name), "why": why, "at": [x, y], "fix": format!("pass at: [{x}, {y}] to place it there directly") }]);
+    }
     commit.output(output);
     Ok(())
 }

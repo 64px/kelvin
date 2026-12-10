@@ -15,6 +15,7 @@ use crate::project::Project;
 use crate::router::pns_item::NetHandle;
 use crate::router::pns_kicad_iface::{net_handle, BoardChange, SizeChoice};
 use crate::router::pns_routing_settings::PnsMode;
+use crate::pcb::track::BoardTrack;
 use crate::router::router_tool::{RouteFailure, RouterTool};
 
 use super::args::{ArgDef, ArgKind, Args};
@@ -228,7 +229,34 @@ fn route(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         return Err(pcb_route_why::route(commit.design(), commit.project(), &mut tool, &request, failure));
     }
     let changes = tool.take_changes();
-    finish_command(commit, tool, changes)
+    let (length, vias, _) = totals(&changes);
+    finish_command(commit, tool, changes)?;
+    commit.output(serde_json::json!({ "length_mm": crate::ax::mm(length.round() as i64), "vias": vias }));
+    Ok(())
+}
+
+pub(super) fn totals(changes: &[BoardChange]) -> (f64, usize, std::collections::BTreeMap<i32, f64>) {
+    let mut by_net: std::collections::BTreeMap<i32, f64> = std::collections::BTreeMap::new();
+    let mut vias = 0usize;
+    for change in changes {
+        match change {
+            BoardChange::Add { item: BoardTrack::Track(track), .. } | BoardChange::Modify(BoardTrack::Track(track)) => {
+                *by_net.entry(track.net).or_default() += track_length(track);
+            }
+            BoardChange::Add { item: BoardTrack::Via(_), .. } => vias += 1,
+            _ => {}
+        }
+    }
+    let total = by_net.values().sum();
+    (total, vias, by_net)
+}
+
+fn track_length(track: &crate::pcb::track::Track) -> f64 {
+    let seg = |a: V2, b: V2| f64::from(a.x - b.x).hypot(f64::from(a.y - b.y));
+    match track.mid {
+        Some(mid) => seg(track.start, mid) + seg(mid, track.end),
+        None => seg(track.start, track.end),
+    }
 }
 
 pub(super) fn apply(commit: &mut Commit, changes: Vec<BoardChange>) -> Result<(), CommandError> {

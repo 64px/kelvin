@@ -57,6 +57,27 @@ fn a_footprint_placed_near_a_pad_is_clear_inside_the_board_and_the_same_as_one_p
 }
 
 #[test]
+fn place_footprint_near_a_crowded_pin_says_where_it_went_and_why() {
+    let blocker = "(footprint \"C\" (layer \"F.Cu\") (uuid \"dddddddd-0000-4000-8000-000000000091\") (at 18 15) \
+        (property \"Reference\" \"C1\" (at 0 -4 0) (layer \"F.Fab\") (uuid \"dddddddd-0000-4000-8000-000000000092\") (effects (font (size 1 1) (thickness 0.15)))) \
+        (fp_rect (start -2 -2) (end 2 2) (stroke (width 0.05) (type solid)) (fill none) (layer \"F.CrtYd\") (uuid \"dddddddd-0000-4000-8000-000000000093\")) \
+        (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net \"GND\") (uuid \"dddddddd-0000-4000-8000-000000000094\")))";
+    let text = format!("{}{}{}", outline(30.0, 30.0), part("F.Cu", "F.Cu"), blocker);
+    let mut engine = project_with_library_and(&text);
+    let applied = engine.apply_batch(&[call("board.place_footprint", near(json!("U1.1")))]).unwrap();
+    let output = &applied.output[0];
+    assert_eq!(output["placed"], "R9", "{output}");
+    let left = &output["left"][0];
+    assert_eq!(left["what"], "free spot beside U1.1", "{output}");
+    let why = left["why"].as_str().unwrap();
+    assert!(why.contains("mm from beside U1.1") && why.contains("blocked by") && why.contains("C1"), "{output}");
+    assert_eq!(left["at"], output["at_mm"], "{output}");
+    let at = output["at_mm"].as_array().unwrap();
+    assert_eq!(placed(&engine).pos, V2::new((at[0].as_f64().unwrap() * 1e6) as i32, (at[1].as_f64().unwrap() * 1e6) as i32), "{output}");
+    assert!(left["fix"].as_str().unwrap().starts_with("pass at: ["), "{output}");
+}
+
+#[test]
 fn a_footprint_placed_near_a_back_part_goes_to_the_back_and_a_point_is_in_millimetres() {
     let mut engine = project_with_library_and(&format!("{}{}", outline(30.0, 30.0), part("B.Cu", "B.Cu")));
     place(&mut engine, near(json!("U1"))).unwrap();
