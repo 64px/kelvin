@@ -237,7 +237,7 @@ fn an_autoroute_that_fails_some_connections_says_which_even_if_the_script_return
     assert!(report["reports"].to_string().len() < 700, "{}", report["reports"].to_string().len());
 }
 
-const POWER_SCH: &str = r#"(kicad_sch (version 20260306) (generator "eeschema") (generator_version "10.0")
+const POWER_SCH: &str = r##"(kicad_sch (version 20260306) (generator "eeschema") (generator_version "10.0")
 (uuid "aaaaaaaa-0000-4000-8000-0000000000ff") (paper "A4")
 (lib_symbols
 (symbol "Lib:R" (exclude_from_sim no) (in_bom yes) (on_board yes)
@@ -267,7 +267,7 @@ const POWER_SCH: &str = r#"(kicad_sch (version 20260306) (generator "eeschema") 
 (junction (at 101.6 50.8) (diameter 0) (color 0 0 0 0) (uuid "aaaaaaaa-0000-4000-8000-000000000009"))
 (wire (pts (xy 50.8 97.79) (xy 101.6 97.79)) (stroke (width 0) (type default)) (uuid "aaaaaaaa-0000-4000-8000-00000000000a"))
 (embedded_fonts no))
-"#;
+"##;
 
 #[test]
 fn a_rename_that_leaves_a_power_flag_says_so_in_the_script_reply() {
