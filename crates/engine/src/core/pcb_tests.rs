@@ -2202,8 +2202,8 @@ fn rotate_flip_and_delete_take_a_footprint_field_inside_its_footprint_as_kicad_d
     assert_eq!(the_footprint(&engine).fields.len(), fields, "and stays in the footprint");
     engine.apply_batch(&[call("board_item.rotate", json!({ "ids": [PAD], "angle": 90 }))]).unwrap();
     assert_eq!(the_footprint(&engine).orient, orient + EdaAngle(90.0), "a pad stands for its footprint");
-    let deleted = engine.apply_batch(&[call("item.delete", json!({ "ids": [PAD] }))]).unwrap();
-    assert!(deleted.diff.is_empty() && the_footprint(&engine).pads.len() == 1, "a pad stays without free pads");
+    assert!(engine.apply_batch(&[call("item.delete", json!({ "ids": [PAD] }))]).is_err(), "a pad without free pads is refused");
+    assert_eq!(the_footprint(&engine).pads.len(), 1, "a pad stays without free pads");
     engine.set_free_pads(true);
     engine.apply_batch(&[call("item.delete", json!({ "ids": [PAD] }))]).unwrap();
     assert!(the_footprint(&engine).pads.is_empty());
