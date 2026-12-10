@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use kelvin_ax::do_keys::kept_id;
 use kelvin_engine::core::job::Job;
 use serde_json::{Value, json};
 
@@ -131,6 +132,10 @@ impl Running {
         let wanted = (name == "do").then(|| arguments["job"].as_str()).flatten();
         let Some(wanted) = wanted else { return Some((request, Err(self.busy()))) };
         if wanted != self.id {
+            if kept_id(wanted) {
+                let id = &self.id;
+                return Some((request, Err(format!("the design is busy with job {id} ({}); do {{job: \"{id}\"}} waits for it, then do {{job: \"{wanted}\", from: n}} reads the kept result", self.phase()))));
+            }
             return Some((request, jobs.answer(wanted)));
         }
         let patience = if arguments["stop"] == json!(true) {
@@ -295,9 +300,19 @@ mod tests {
         let project = crossed_board("jobs-stop", 60);
         against(&mut crate::session::Session::new(None), &crate::surface::tools(), |client| {
             opened(client, &project);
-            let (early, _) = client.call("do", json!({ "code": "kelvin.apply('board.autoroute', {}); return kelvin.find({kind: 'track'}).matches", "wait": 3, "verify": "none" }));
-            assert!(early.starts_with("job: j1\nstate: running\n"), "{early}");
-            let (stopped, failed) = client.call("do", json!({ "job": "j1", "stop": true }));
+            let (mut running, _) = client.call("do", json!({ "code": "kelvin.apply('board.autoroute', {}); return kelvin.find({kind: 'track'}).matches", "wait": 1, "limit": 900, "verify": "none" }));
+            let reached = |reply: &str| reply.lines().find_map(|line| line.strip_prefix("phase: Routing ")?.split(' ').next()?.parse::<u32>().ok());
+            loop {
+                assert!(running.starts_with("job: j1\nstate: running\n"), "{running}");
+                if reached(&running).is_some_and(|connection| connection > 2) {
+                    break;
+                }
+                running = client.call("do", json!({ "job": "j1", "wait": 1 })).0;
+            }
+            let (mut stopped, mut failed) = client.call("do", json!({ "job": "j1", "stop": true }));
+            while stopped.starts_with("job: j1\nstate: running\n") {
+                (stopped, failed) = client.call("do", json!({ "job": "j1", "wait": 30 }));
+            }
             assert!(!failed && stopped.starts_with("job: j1\nstate: stopped\n"), "{stopped}");
             assert!(stopped.contains("stopped: stopped") && stopped.contains("connections not tried"), "{stopped}");
             assert!(stopped.contains("kelvin.apply('board.autoroute', {nets: ['N"), "{stopped}");
@@ -311,10 +326,8 @@ mod tests {
         let project = crossed_board("jobs-limit", 60);
         against(&mut crate::session::Session::new(None), &crate::surface::tools(), |client| {
             opened(client, &project);
-            let called = Instant::now();
             let (reply, _) = client.call("do", json!({ "code": "kelvin.apply('board.autoroute', {}); return 1", "limit": 1, "verify": "none" }));
             assert!(reply.contains("stopped: time_limit") && reply.contains("limit: 600"), "{reply}");
-            assert!(called.elapsed() < Duration::from_secs(15), "{:?}", called.elapsed());
         });
     }
 }

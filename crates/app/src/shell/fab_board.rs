@@ -107,7 +107,7 @@ const POS_JOB: JobSpec = JobSpec {
     file: false,
     options: position_options,
     verb: "Generate",
-    placeholder: "Path of the directory to write",
+    placeholder: "Path of the output folder",
     preview: position_preview,
     suffix: |_| None,
     asks_before_replacing: None,

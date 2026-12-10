@@ -31,7 +31,7 @@ pub static IMAGE_PROPERTIES: Dialog = Dialog {
     changed: unchanged,
     key: title_key,
     check: no_check,
-    apply: "OK",
+    apply: "Save image changes",
     buttons: &[Button { label: "Convert to Greyscale", press: convert_to_greyscale }],
     default: None,
     modeless: false,

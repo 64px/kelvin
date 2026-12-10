@@ -150,7 +150,7 @@ impl Updater<'_> {
         if netlist.variant_names.is_empty() && self.board.variants.is_empty() {
             return;
         }
-        self.report(ReportRow::new(Severity::Info, "updating_variants", "Updating design variants...".to_string()));
+        self.report(ReportRow::new(Severity::Info, "updating_variants", "Updating design variants…".to_string()));
         let find = |variants: &[BoardVariant], name: &str| variants.iter().position(|variant| same_name(&variant.name, name));
         let mut updated: Vec<String> = Vec::new();
         for name in &netlist.variant_names {

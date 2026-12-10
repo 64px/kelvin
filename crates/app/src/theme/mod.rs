@@ -45,8 +45,10 @@ pub mod space {
     pub const CONTROL: f32 = 36.0;
     pub const ROW_H: f32 = 28.0;
     pub const ROW_PAD: f32 = 8.0;
-    pub const STATUS_H: f32 = 26.0;
+    pub const RAIL_H: f32 = 26.0;
+    pub const STATUS_H: f32 = RAIL_H;
     pub const ICON_BUTTON: f32 = 28.0;
+    pub const FIELD_H: f32 = 24.0;
     pub const DIALOG_HEADER_H: f32 = 48.0;
     pub const HEADER_H: f32 = 40.0;
     pub const BUTTON_H: f32 = 26.0;
@@ -115,7 +117,7 @@ impl Theme {
 }
 
 pub fn kit(c: &Colors) -> Kit {
-    let mut kit = Kit::from_palette_focus(PaletteSeed { bg: c.raised, fg: c.ink, accent: c.accent }, PaletteFocus::Accent);
+    let mut kit = Kit::from_palette_focus(PaletteSeed { bg: c.raised, fg: c.ink, accent: c.accent }, PaletteFocus::Ink);
     kit.c.submit_fg = c.primary_ink;
     kit.c.submit_icon = c.primary_ink;
     kit.c.bg_icon_button_contrast = c.primary;

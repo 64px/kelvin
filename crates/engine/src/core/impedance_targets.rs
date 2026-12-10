@@ -255,7 +255,7 @@ fn set(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     for target in &targets {
         let class = classes.iter().find(|class| class.name == target.netclass).ok_or_else(|| {
             let names: Vec<&str> = classes.iter().map(|class| class.name.as_str()).collect();
-            CommandError::argument("targets", format!("the project has no net class {:?}; its classes are {}", target.netclass, names.join(", ")))
+            CommandError::argument("targets", format!("The project has no net class '{}'. Its classes are {}.", target.netclass, names.join(", ")))
         })?;
         let gap = target.gap.map(|gap| if gap > 0 { gap } else { class.diff_pair_gap.map_or(DEFAULT_GAP, |mm| (mm * 1e6).round() as i32) });
         let name = profile_name(target.ohms, gap.is_some());

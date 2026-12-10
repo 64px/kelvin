@@ -646,7 +646,7 @@ pub fn check_via(diameter: Option<i64>, drill: Option<i64>) -> Result<(), (bool,
     match (diameter, drill) {
         (Some(_), None) => Err((true, "No via hole size defined.")),
         (None, Some(_)) => Err((false, "No via diameter defined.")),
-        (Some(diameter), Some(drill)) if diameter <= drill => Err((true, "Via hole size must be smaller than via diameter")),
+        (Some(diameter), Some(drill)) if diameter <= drill => Err((true, "Via hole size must be smaller than via diameter.")),
         _ => Ok(()),
     }
 }

@@ -65,7 +65,7 @@ fn a_symbol_without_a_nickname_gets_the_nickname_of_the_added_legacy_library_and
     let messages = texts(&done.output[0]);
     assert!(messages.iter().any(|text| text == "Adding library 'legacy', file '${KIPRJMOD}/legacy.lib' to project symbol library table."), "{messages:?}");
     assert!(messages.iter().any(|text| text == "Symbol R mapped to symbol library 'legacy'."), "{messages:?}");
-    assert_eq!(messages.last().unwrap(), "Symbol library table mapping complete!");
+    assert_eq!(messages.last().unwrap(), "The symbols now use the new symbol library table.");
     assert_eq!(done.output[0]["remapped"], 1);
     assert_eq!(lib_ids(&engine), ["legacy:R"]);
 

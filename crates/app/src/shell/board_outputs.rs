@@ -131,7 +131,7 @@ const REPORT_JOB: JobSpec = JobSpec {
     file: false,
     options: no_options,
     verb: "Create",
-    placeholder: "Path of the directory to write",
+    placeholder: "Path of the output folder",
     preview: report_preview,
     suffix: |_| None,
     asks_before_replacing: None,
@@ -259,9 +259,9 @@ fn run_gencad(engine: &Engine, args: &Value, file: &Path) -> Result<Task, String
 
 fn write_file(file: &Path, text: &str) -> Result<Written, String> {
     if let Some(directory) = file.parent() {
-        std::fs::create_dir_all(directory).map_err(|_| format!("Failed to create file '{}'.", file.display()))?;
+        std::fs::create_dir_all(directory).map_err(|error| format!("'{}' could not be written: {error}. Choose another output folder.", file.display()))?;
     }
-    atomic_file::write(file, kelvin_engine::richio::text_mode(text).as_bytes()).map_err(|_| format!("Failed to create file '{}'.", file.display()))?;
+    atomic_file::write(file, kelvin_engine::richio::text_mode(text).as_bytes()).map_err(|error| format!("'{}' could not be written: {error}. Choose another output folder.", file.display()))?;
     Ok((vec![file.to_string_lossy().into_owned()], Vec::new()))
 }
 
@@ -283,7 +283,7 @@ fn run_cmp(engine: &Engine, _: &Value, file: &Path) -> Result<Task, String> {
         if let Some(directory) = file.parent() {
             let _ = std::fs::create_dir_all(directory);
         }
-        recreate_cmp_file(&board, &file).map_err(|_| format!("Failed to create file '{}'.", file.display()))?;
+        recreate_cmp_file(&board, &file).map_err(|error| format!("'{}' could not be written: {error}. Choose another output folder.", file.display()))?;
         Ok((vec![file.to_string_lossy().into_owned()], Vec::new()))
     }))
 }
@@ -292,7 +292,7 @@ fn run_bom(engine: &Engine, _: &Value, file: &Path) -> Result<Task, String> {
     let board = board_of(engine).ok_or("The project has no board.")?;
     let file = PathBuf::from(file);
     Ok(Box::new(move || {
-        let text = gen_bom_file_from_board(&board).ok_or("Cannot export BOM: there are no footprints on the PCB.")?;
+        let text = gen_bom_file_from_board(&board).ok_or("Cannot export BOM: there are no footprints on the board.")?;
         write_file(&file, &text)
     }))
 }

@@ -120,7 +120,7 @@ pub static TRACK_VIA_PROPERTIES: Dialog = Dialog {
     changed,
     key: title_key,
     check: no_check,
-    apply: "OK",
+    apply: "Save track and via changes",
     buttons: &[],
     default: None,
     modeless: false,

@@ -127,7 +127,7 @@ fn autoroute_selected(commit: &mut Commit, args: &Args) -> Result<(), CommandErr
     let nets = board.nets.clone();
     let mut tool = command_tool(commit)?;
     tool.set_mode(mode(args.text("mode")));
-    let only = args.opt_point("at").map(|[x, y]| V2::new(x as i32, y as i32));
+    let only = args.opt_v2("at");
     let mut routed_edges = BTreeSet::new();
     let (mut routed, mut failed) = (0, Vec::new());
 

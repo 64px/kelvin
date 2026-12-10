@@ -458,7 +458,7 @@ impl ArAutoplacer {
         }
         let placed_count = self.needs_placed.iter().filter(|flag| **flag).count();
         if let Some(reporter) = &self.hooks.progress {
-            reporter.report("Autoplacing components...");
+            reporter.report("Autoplacing components…");
         }
         let mut placements = Vec::new();
         let mut cancelled = false;

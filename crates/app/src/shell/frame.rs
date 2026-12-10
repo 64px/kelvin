@@ -21,7 +21,7 @@ pub struct Frame {
 
 impl Frame {
     pub fn of(s: &State, window: [f32; 2]) -> Frame {
-        let rail = if crate::project_manager::welcome_shown(s) { 0.0 } else { space::STATUS_H };
+        let rail = if crate::project_manager::welcome_shown(s) { 0.0 } else { space::RAIL_H };
         let r = super::dock::resolved(s, window, rail);
         Frame { window, sidebar: r.sidebar, inspector: r.inspector, dock: r.dock, rail }
     }
@@ -33,6 +33,11 @@ impl Frame {
     pub fn free(&self) -> [f32; 4] {
         let [width, height] = self.window;
         [self.sidebar, BAR_H, (width - self.sidebar - self.inspector).max(0.0), (height - BAR_H - self.dock - self.rail).max(0.0)]
+    }
+
+    pub fn board_slot(&self, s: &State) -> [f32; 4] {
+        let r = super::dock::resolve(&s.ui.docks[super::dock::kind_of(super::View::Board)], self.window, self.rail, (None, None), [true; 3], !s.ui.panels);
+        Frame { window: self.window, sidebar: r.sidebar, inspector: r.inspector, dock: r.dock, rail: self.rail }.free()
     }
 
     pub fn pin_in_free(&self, el: El, top: Option<f32>, right: Option<f32>, bottom: Option<f32>, left: Option<f32>) -> El {

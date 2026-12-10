@@ -20,9 +20,9 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | A8d | Ember | 4 | A8a (shares a lane with A6f of A-3 only if convenient) | merged into v02 (batch 5) | `t3/a8d`, thread `…command%3Amcp%3Aaa8bfda1-…%3Aa2-lane-a8d-1` |
 | A3b | Ember | 5 | A3a, A3c, A2a | merged into v02 (batch 7); follow-up in batch 8 | `t3/a3b`, record `done/A3b.md` |
 | A4a | Ember | 6 | R0b, S3f, S2b | merged into v02 (batch 8) | `t3/a4a`, record `done/A4a.md` |
-| A4b | lead | 7 | A4a, R0b, S3f, A2a, S1b | built, batch 9 | int/A-2 `126e642f7..419e0ca69`, record `done/A4b.md` |
-| A5 | Ember | 8 | A1a, A1b, A2a, A3a to A3f, A4a, A4b | todo; starts after A8c (shares `do_tool.rs` and `ax/surface.rs`) | |
-| A8c | Ember | 8 | A3c, A3f, A4b | lane running | `t3/a8c`, thread `…command%3Amcp%3A5c483b9a-…%3Adelegate-task%3A065d6807-…`, cut from int/A-2 |
+| A4b | lead | 7 | A4a, R0b, S3f, A2a, S1b | batch 9 handed over at `500732101` | int/A-2 `126e642f7..419e0ca69`, record `done/A4b.md` |
+| A5 | Ember | 8 | A1a, A1b, A2a, A3a to A3f, A4a, A4b | next lane, cut from int/A-2 after batch 10 |
+| A8c | Ember | 8 | A3c, A3f, A4b | batch 10 handed over | `t3/a8c`, record `done/A8c.md` |
 
 `crates/ax/src/do_tool.rs` (15 packages) and `crates/cli/src/surface.rs` (11): lanes on them run one after another.
 
@@ -52,3 +52,5 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 - `plugins tests::a_stepped_run_blocks_nothing_and_can_be_cancelled` is flaky: 2 of 8 runs at batch 7 (`heavy` counts 2, expected 1). Older than this group's packages (first seen at batch 2); reported to the orchestrator.
 - Router (for the orchestrator, from A4b): on jetson without copper the autorouter's preparation has no stop point and no count: `phase: working`, a stop lands about 40 s after it is asked, zero connections routed after 60 s.
 - A4b added `crates/cli/src/jobs.rs` and `recovery.rs`; `do_tool.rs` is at 1000 lines and `session.rs` near it.
+- Batch 10 also fixes A4b: a command running when the sandbox wall passes now hands back its result (batch 9 could discard a routed result when the router's closing check ran more than 15 s past `limit`).
+- `dead-pub` is red on v02 (S-1 batch 3, `set_panic_in_undo_for_test`); reported with batch 10.

@@ -18,7 +18,7 @@ pub fn open(s: &mut State) {
 
 pub fn error(s: &mut State) {
     open(s);
-    let dir = std::env::temp_dir().join(format!("kelvin-embedded-scene-{}", std::process::id()));
+    let dir = std::env::temp_dir().join("kelvin-embedded-scene-missing");
     s.embedded_files_select("pic_programmer_datasheet.pdf");
     s.embedded_files_remove();
     s.embedded_files_add(&dir.join("deleted_datasheet.pdf"));

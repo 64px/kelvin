@@ -82,7 +82,7 @@ fn categories(p: &Pcm, c: &Colors) -> El {
             s.pcm_category(category);
         })
                 .child(text(category.label()).font(if selected { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).grow(1.0).min_w(0.0).truncate())
-                .child(text(count.to_string()).font(ty::FIGURE).color(c.ink_muted)),
+                .child(text(count.to_string()).font(ty::FIGURE).color(c.ink)),
         );
     }
     list

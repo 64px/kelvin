@@ -14,7 +14,7 @@ use super::format::double_from_string;
 pub const DATA_FILE_EXTENSION: &str = "pcbcalc";
 pub const REMOVE_AT: usize = 100;
 pub const SELECT: usize = 200;
-const NO_FILE: &str = "No data filename to save modifications.";
+const NO_FILE: &str = "No data file is chosen to save the changes in.";
 const ALREADY_LISTED: &str = "This regulator is already in list. Aborted";
 
 pub struct RegulatorForm {
@@ -117,8 +117,12 @@ impl Book {
     }
 
     pub fn read_data_file(&mut self) -> bool {
-        let Ok(text) = fs::read_to_string(self.data_filename()) else {
-            return false;
+        let text = match fs::read_to_string(self.data_filename()) {
+            Ok(text) => text,
+            Err(error) => {
+                self.message = format!("The data file '{}' could not be read: {error}. Fix the file or choose another data file.", self.data_filename());
+                return false;
+            }
         };
         self.list.list.clear();
         match regulator_data::parse(&text) {
@@ -127,7 +131,7 @@ impl Book {
                 true
             }
             Err(error) => {
-                self.message = format!("{error}\nData file error.");
+                self.message = format!("The regulator data file could not be read: {error}. Fix the file or choose another data file.");
                 false
             }
         }
@@ -136,7 +140,8 @@ impl Book {
     pub fn write_data_file(&mut self) -> bool {
         let tool = format!("kelvin {BUILD_VERSION}");
         let text = regulator_data::format(&self.list, &DateTime::now().iso8601(), &tool);
-        if kelvin_engine::atomic_file::write(self.data_filename().as_ref(), text.as_bytes()).is_err() {
+        if let Err(error) = kelvin_engine::atomic_file::write(self.data_filename().as_ref(), text.as_bytes()) {
+            self.message = format!("The data file '{}' could not be written: {error}. Choose another file.", self.data_filename());
             return false;
         }
         self.changed = false;
@@ -147,8 +152,8 @@ impl Book {
         self.changed = true;
         if self.data_filename().is_empty() {
             self.message = NO_FILE.to_owned();
-        } else if !self.write_data_file() {
-            self.message = format!("Unable to write file '{}'", self.data_filename());
+        } else {
+            self.write_data_file();
         }
     }
 
@@ -193,7 +198,7 @@ impl Book {
         if self.read_data_file() {
             self.changed = false;
         } else if self.message.is_empty() {
-            self.message = format!("Unable to read data file '{}'.", self.data_filename());
+            self.message = format!("The data file '{}' could not be read. Fix the file or choose another data file.", self.data_filename());
             if self.changed {
                 self.list_changed();
             }

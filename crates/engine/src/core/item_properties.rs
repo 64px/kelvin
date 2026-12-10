@@ -292,7 +292,7 @@ pub fn set_property(design: &Design, doc: DocId, item: &mut Item, target: Target
             return Err(CommandError::ReadOnlyProperty(prop.name.to_string()));
         }
         if let Some(accessor) = accessor.filter(|a| !a.incomplete.is_empty()) {
-            return Err(CommandError::Refused(format!("property {:?} is not complete: the setter needs {}", prop.name, accessor.incomplete)));
+            return Err(CommandError::Refused(format!("The property '{}' is not set completely: {}.", prop.name, accessor.incomplete)));
         }
         let value = json_to_value(prop, properties::layer_limit(listed.owner.name, prop.name), json, doc, cx).map_err(|reason| CommandError::argument("value", reason))?;
         properties::set(cx, item, prop.name, value).map_err(|error| refused(prop.name, error))

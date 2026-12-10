@@ -102,7 +102,7 @@ fn the_filter_state_survives_a_restart() {
     let mut rt = open_pic();
     let mut seen = [false; 6];
     rt.update(|s: &mut State, _| {
-        s.ui.docks = Layout::all_defaults();
+        *s.ui.docks = Layout::all_defaults();
         load(s, &dir);
         for (kind, slot) in seen.iter_mut().enumerate() {
             *slot = s.ui.docks[kind].filter_open;

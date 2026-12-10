@@ -394,7 +394,7 @@ impl State {
         let compatible = row.package.versions.iter().find(|v| v.version == version).is_some_and(|v| v.compatible);
         let confirmed = confirmed || pcm.version_confirm.as_deref() == Some(version.as_str());
         if kind != Kind::Uninstall && !compatible && !confirmed {
-            pcm.status = Some(("This package version is incompatible with your KiCad version or platform. Press Install again to install it anyway.".to_owned(), true));
+            pcm.status = Some(("This package version is incompatible with your Kelvin version or platform. Press Install again to install it anyway.".to_owned(), true));
             pcm.version_confirm = Some(version);
             return;
         }

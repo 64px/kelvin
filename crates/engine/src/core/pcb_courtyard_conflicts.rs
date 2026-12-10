@@ -212,7 +212,7 @@ fn fresh(revision: u64, source: &Board, file: Option<&ProjectFile>, rules: &Rule
 }
 
 fn courtyard_conflicts(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
-    let offset = args.opt_point("offset").map_or(V2::ZERO, |[x, y]| V2::new(x as i32, y as i32));
+    let offset = args.opt_v2("offset").unwrap_or(V2::ZERO);
     let conflicts = moving_conflicts(engine, args.ids("items"), offset, args.bool("highlight_moved")).map_err(|id| CommandError::argument("items", format!("{id} is not a footprint of the board")))?;
     let conflicts: Vec<Value> = conflicts.into_iter().map(|conflict| json!({ "item": conflict.item.to_string(), "kind": conflict.kind, "outlines": conflict.outlines.iter().map(|outline| points(outline)).collect::<Vec<_>>() })).collect();
     Ok(json!({ "conflicts": conflicts }))

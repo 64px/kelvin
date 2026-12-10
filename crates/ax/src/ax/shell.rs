@@ -65,6 +65,7 @@ pub(super) const COMMANDS: [Command; 7] = [
             ("box", Flag::Box),
             ("fields", Flag::List),
             ("limit", Flag::Integer),
+            ("from", Flag::Integer),
         ],
         what: "parts, symbols, pads, nets, tracks, vias or zones that match, nearest first with --near",
     },
@@ -72,7 +73,7 @@ pub(super) const COMMANDS: [Command; 7] = [
         name: "check",
         tool: "check",
         operand: Operand::None,
-        flags: &[("erc", Flag::Switch), ("box", Flag::Box), ("near", Flag::Place), ("radius", Flag::Number), ("parts", Flag::List), ("per-rule", Flag::Integer), ("fail-on", Flag::Text)],
+        flags: &[("erc", Flag::Switch), ("box", Flag::Box), ("near", Flag::Place), ("radius", Flag::Number), ("parts", Flag::List), ("per-rule", Flag::Integer), ("from", Flag::Integer), ("fail-on", Flag::Text)],
         what: "DRC on the board, a box, an area around a target or named parts; ERC with --erc",
     },
     Command {

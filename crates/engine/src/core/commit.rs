@@ -506,7 +506,7 @@ impl<'a> Commit<'a> {
         let is_shape = |item: &Item| matches!(item, Item::Board(BoardItem::Drawing(Drawing::Shape(_))));
         let both_shapes = was_shape && is_shape(&item);
         if item.uuid() != id || (item.kind() != kind && !both_shapes) {
-            return Err(CommandError::Refused(format!("a change keeps the identifier and the kind of {kind} {id}")));
+            return Err(CommandError::Refused(format!("The change does not match the item {kind} {id}.")));
         }
         let new_ids = item.ids();
         if new_ids != old_ids {
