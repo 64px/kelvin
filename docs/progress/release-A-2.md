@@ -37,6 +37,8 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 
 ## Open
 
+- Tool-list budgets (orchestrator, with batch 3: mine, no cap raise): legacy instructions cut to 1050 B (6706 of 6900), in batch 4. Default list 4446 of 4600 before A3d: A3d may add about 150 to 220 B to `render`, and any rest comes out of the other texts.
+
 - v02 after S-1 and W batch 1 (reported with batch 3): cli `session::tests::the_agent_tool_list_is_ten_tools_within_6000_bytes` (5656 + 1276 B) and `replay::attack3_a_save_that_fails_halfway_still_says_what_was_applied` fail without any A-2 change; `file-size` fails on `shell/mod.rs` (lower the entry), `palette/menu.rs`, `scene_table.rs`.
 
 - v02, not from this group (reported with batch 2): `core::checks_tests::drc_exclusion_with_comment_undoes_and_saves` and `erc_markers_report_and_exclusion` fail; `file-size` fails on `keymap.rs`, `shell/mod.rs`, `tools/draw.rs`.
