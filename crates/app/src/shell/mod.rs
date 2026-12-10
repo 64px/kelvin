@@ -71,7 +71,8 @@ pub(crate) mod inspector;
 pub mod keymap;
 mod bell;
 pub(crate) mod classified;
-pub mod leaving; pub(crate) mod os_open;
+pub mod leaving;
+pub(crate) mod os_open;
 pub(crate) mod layers_panel;
 #[cfg(test)]
 mod frame_blocking_tests;
@@ -397,6 +398,7 @@ use pcb::{Connected, Pcb, Rebuild, spawn_connectivity, spawn_rebuild, visible_la
 use sheets::Sheets;
 use toasts::Toast;
 
+use crate::setup::setup_page;
 use crate::theme::schematic::sheet_colors;
 use crate::theme::{LayerPalette, Theme, motion, radius, space, text as ty};
 
@@ -3621,16 +3623,6 @@ fn close_up_3d(s: &mut State) {
 
 pub(crate) fn modal_open(s: &State) -> bool {
     s.start_wizard.is_some() || s.setup.is_some() || s.manager.prompt.is_some() || s.rule_editor.is_some() || s.fields_table.is_some() || s.pin_table.is_some() || s.symbol_checker.is_some() || s.lib_properties.is_some() || s.pad_table.is_some() || s.fp_fields.is_some() || s.lib_links.is_some() || s.lib_fields.is_some() || s.simulator.as_ref().is_some_and(|simulator| simulator.expanded) || s.board_statistics.is_some() || s.embedded_files.is_some() || s.database_settings.is_some() || s.syntax_help.is_some() || s.image_converter.is_some() || s.pcm.is_some() || s.remote_symbols.is_some() || s.check_job.is_some() || s.render_job.is_some() || s.job_settings.is_some() || s.destination_dialog.is_some() || s.preferences.is_some() || s.library_tables.is_some() || s.configure_paths.is_some() || s.edit_advanced_config.is_some() || s.bom_dialog.is_some() || s.sim_model_dialog.is_some() || s.assign.is_some() || s.footprint_viewer.is_some() || s.symbol_viewer.is_some() || s.viewer3d.export_dialog.is_some() || s.viewer3d.models_panel.is_some()
-}
-
-fn setup_page(s: &mut State, action: Action, title: &str) {
-    if action == Action::SchematicSetup {
-        s.set_view(View::Schematic);
-    }
-    s.run(action);
-    if let Some(d) = s.setup.as_mut() {
-        d.current = d.page_index(title);
-    }
 }
 
 impl State {
