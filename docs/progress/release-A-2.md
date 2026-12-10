@@ -54,3 +54,4 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 - Batch 10 also fixes A4b: a command running when the sandbox wall passes now hands back its result (batch 9 could discard a routed result when the router's closing check ran more than 15 s past `limit`).
 - A5: the legacy ten-tool surface is at 6889 of 6900 B and shares `render` and `search` descriptions with the default one; the default surface is at 4370 of 4500 B tools/list and 2499 of 2500 instruction characters. A new word in the instructions needs a cut.
 - All 15 packages of the group are built. After batch 11 is merged: remove the a5 lane worktree; nothing else is startable. Waits on the post-release campaign: A5 step 6 and every live-agent measurement.
+- Batch 12: A8b fix, a retried keyed `{create: true}` returns the first result. The flaky plugin test is fixed on v02 (S-2 batch 4).
