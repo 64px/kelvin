@@ -39,7 +39,7 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 
 - 12-10: U0a to U0f and U1a are done. U0b to U0e went to the orchestrator as batch 3; U1a is batch 4. U-2, U-3 and the U1 followers build on `shell::dialog_shell` (see `done/U1a.md` for the API).
 - Next: U1b is batch 5 (with the U1a fixes). U1e and U1f are running; then U1c (after U1b is in v02), U1d (after U1a to U1c and U2h).
-- Not U-1's, seen on plain v02 4fe61fb5f: `state_stays_small...` fails (28,944 B against 28,864) and `cargo xtask theme-check` counts 37 values in ink_muted against 34.
+- Not U-1's, seen on plain v02: `state_stays_small...` fails (29,008 B against 28,864 on 83e81a60a), `canvas::physics_tests::a_fit_made_for_a_stale_size...` fails (83e81a60a), and `cargo xtask theme-check` counted 37 values in ink_muted against 34 (4fe61fb5f).
 - Scene determinism failures left for U1f: `database-settings-unreachable` and `board-setup-import` print a temp path with the process id; `board-statistics*` print the time.
 - The PC's KiCad install has no `demos` folder: no scene shows the demo cards of the first-run welcome. Batch 3 said it did; that was wrong.
 - For the owners: `produce-pcb` shows "from %s" and "Details: %s"; `workspace-circuit` fails the determinism probe on some runs; the studio 3D renderer draws speckles on the PC's Intel GPU.
