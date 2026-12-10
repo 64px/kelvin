@@ -238,10 +238,6 @@ impl RouterTool {
         self.iface().committed(changes)
     }
 
-    pub fn rebuild_warning(&self) -> Option<String> {
-        self.iface().rebuild_warning()
-    }
-
     pub fn idle(&mut self) -> bool {
         !self.routing_in_progress() && !self.iface().has_commits() && !self.state.dirty
     }

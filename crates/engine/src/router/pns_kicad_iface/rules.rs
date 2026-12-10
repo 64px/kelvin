@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use crate::geom::V2;
-use crate::libeval::drc_rule::{DrcConstraintType, DrcRule};
+use crate::libeval::drc_rule::DrcConstraintType;
 use crate::pcb::board::Board;
 use crate::pcb::component_class::{combined_component_classes, ComponentClassSettings};
 use crate::pcb::board_connected_item::ItemRef as CnItemRef;
@@ -15,7 +15,7 @@ use crate::pcb::connectivity::ConnectivityData;
 use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::drc::engine::{Constraint, DrcEngine};
 use crate::pcb::expr::item::ItemId;
-use crate::pcb::expr::{ExprBoard, ExprState, PcbExpr};
+use crate::pcb::expr::{ExprBoard, ExprState};
 use crate::pcb::layer::{PcbLayerId, F_CU};
 use crate::pcb::net_settings::NetSettings;
 use crate::pcb::track::{BoardTrack, Track, Via, ViaType};
@@ -63,7 +63,6 @@ pub struct BoardRules {
     engine: DrcEngine,
     first_dummy: usize,
     has_connectivity: bool,
-    rule_clearance_bound: i32,
 }
 
 fn dummy_track() -> Track {
@@ -79,30 +78,6 @@ fn dummy_track() -> Track {
         locked: false,
         uuid: Kiid::random(),
     }
-}
-
-fn clearance_bound(engine: &DrcEngine) -> i32 {
-    let mut bound = 0;
-    for rule in &engine.rules {
-        if rule.is_implicit() {
-            continue;
-        }
-        for constraint in &rule.constraints {
-            if matches!(constraint.ty, DrcConstraintType::Clearance | DrcConstraintType::HoleClearance | DrcConstraintType::EdgeClearance | DrcConstraintType::HoleToHole | DrcConstraintType::PhysicalClearance | DrcConstraintType::PhysicalHoleClearance) {
-                bound = bound.max(constraint.value.min());
-                if constraint.value.has_max() {
-                    bound = bound.max(constraint.value.max());
-                }
-            }
-        }
-    }
-    bound
-}
-
-fn reads_whole_board(rule: &DrcRule<PcbExpr>) -> bool {
-    let mut texts: Vec<&str> = rule.condition.as_ref().map_or_else(Vec::new, |condition| vec![condition.expression()]);
-    texts.extend(rule.constraints.iter().filter_map(|constraint| constraint.test.as_ref().map(|test| test.expression())));
-    texts.iter().any(|text| text.to_lowercase().contains("fromto"))
 }
 
 pub(crate) fn needs_connectivity(board: &Board) -> bool {
@@ -149,10 +124,9 @@ impl BoardRules {
         let engine_span = crate::router::pns_counters::span(crate::router::pns_counters::Counter::NsRulesEngine);
         let (engine, _) = DrcEngine::new(&expr, rules_path);
         drop(engine_span);
-        let rule_clearance_bound = clearance_bound(&engine);
         let state = expr.into_state();
         let (connectivity, appended) = (RefCell::new(connectivity), RefCell::default());
-        BoardRules { board: RefCell::new(board), design, net_settings, connectivity, appended, state: RefCell::new(Some(state)), engine, first_dummy, has_connectivity, rule_clearance_bound }
+        BoardRules { board: RefCell::new(board), design, net_settings, connectivity, appended, state: RefCell::new(Some(state)), engine, first_dummy, has_connectivity }
     }
 
     pub fn has_connectivity(&self) -> bool {
@@ -161,17 +135,6 @@ impl BoardRules {
 
     pub fn has_explicit_rules(&self) -> bool {
         self.engine.rules.iter().any(|rule| !rule.is_implicit())
-    }
-
-    pub fn rule_clearance_bound(&self) -> i32 {
-        self.rule_clearance_bound
-    }
-
-    pub fn needs_rebuild(&self) -> Option<&DrcRule<PcbExpr>> {
-        if self.has_connectivity {
-            return None;
-        }
-        self.engine.rules.iter().find(|rule| !rule.is_implicit() && reads_whole_board(rule))
     }
 
     pub fn engine(&self) -> &DrcEngine {
@@ -259,12 +222,8 @@ impl BoardRules {
         drop(board);
         drop(connectivity);
         drop(appended);
-        if !changes.is_empty() {
-            let mut state = self.state.borrow_mut().take();
-            if let Some(state) = state.as_mut() {
-                state.invalidate_track_caches(modified);
-            }
-            *self.state.borrow_mut() = state;
+        if let Some(state) = self.state.borrow_mut().as_mut() {
+            state.invalidate_track_caches(modified);
         }
     }
 

@@ -111,7 +111,6 @@ pub struct KicadIface<'b> {
     generator: Option<RefCell<GeneratorChanges>>,
     preview: RefCell<Preview>,
     overlay: RefCell<commit::Overlay>,
-    rebuild_rule: RefCell<Option<String>>,
 }
 
 impl<'b> KicadIface<'b> {
@@ -149,7 +148,6 @@ impl<'b> KicadIface<'b> {
             generator: None,
             preview: RefCell::default(),
             overlay: RefCell::default(),
-            rebuild_rule: RefCell::default(),
         })
     }
 
@@ -194,10 +192,6 @@ impl<'b> KicadIface<'b> {
 
     pub fn has_commits(&self) -> bool {
         !self.changes.borrow().committed.is_empty()
-    }
-
-    pub fn rebuild_warning(&self) -> Option<String> {
-        self.rebuild_rule.borrow().clone()
     }
 
     pub fn take_commits(&self) -> Vec<Vec<BoardChange>> {

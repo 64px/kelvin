@@ -109,13 +109,6 @@ impl KicadIface<'_> {
         if changes.iter().any(netless) {
             return false;
         }
-        if let Some(rule) = self.rules.needs_rebuild() {
-            let mut warning = self.rebuild_rule.borrow_mut();
-            if warning.is_none() {
-                *warning = Some(format!("rule '{}' is read from the whole board; the router rebuilds after each connection", rule.name));
-            }
-            return false;
-        }
         let mut overlay = self.overlay.borrow_mut();
         let tuning_ready = self.tuning_items.get().is_some();
         for change in changes {

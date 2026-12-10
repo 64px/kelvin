@@ -135,7 +135,6 @@ pub struct ExprState {
 impl ExprState {
     pub(crate) fn invalidate_track_caches(&mut self, modified: bool) {
         self.items_by_uuid = OnceLock::new();
-        self.from_to = Mutex::new(None);
         if modified {
             self.memo = memo::FunctionMemo::default();
         }
