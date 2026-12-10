@@ -32,14 +32,14 @@ pub(super) const PLACE_FOOTPRINT: CommandDef = CommandDef {
                   new ids for the footprint and everything in it, no nets, on the front side, at orientation 0, at the \
                   given position. With `near` in place of `at`, Kelvin first picks the free position nearest to a pad, a \
                   part or a point on a 0.25 mm grid: no courtyard overlap, pads clear of other nets, inside the board \
-                  outline. The footprint is named Nickname:Name; a name without a nickname takes the first \
+                  outline when the outline is closed. The footprint is named Nickname:Name; a name without a nickname takes the first \
                   library, in nickname order, that holds it. The reference stays as the library has it, such as REF**, \
                   unless given. Reference, value, pad nets, orientation and side are then set as the footprint's and \
                   pads' properties panels set them, in the same undo step.",
     args: &[
         ArgDef::new("footprint", ArgKind::Text, "The library footprint, as Nickname:Name.").required(),
         ArgDef::new("at", ArgKind::Point, "The position of the footprint's anchor, [x, y] in nanometres; give `at` or `near`."),
-        ArgDef::new("near", ArgKind::Json, "Instead of `at`: a pad such as \"U7.3\", a part such as \"U7\", or [x, y] in mm. The footprint goes to the nearest free spot there, on the part's side unless `side` is given; without `orientation`, a footprint that shares two nets with that part is also turned to face them."),
+        ArgDef::new("near", ArgKind::Json, "Instead of `at`: a pad such as \"U2.14\", a part such as \"U2\", or [x, y] in nanometres, or with units such as \"50mm\". The footprint goes to the nearest free spot there, on the part's side unless `side` is given; without `orientation`, a footprint that shares two nets with that part is also turned to face them."),
         ArgDef::new("reference", ArgKind::Text, "The reference designator, such as C12."),
         ArgDef::new("value", ArgKind::Text, "The value, such as 100nF."),
         ArgDef::new("nets", ArgKind::Json, "Pad nets, {\"pad number\": \"net name\"}; each net is on the board already."),
@@ -129,7 +129,16 @@ fn move_near(commit: &mut Commit, id: Kiid, target: &pcb_place_near::Target, tur
     commit.modify(DocId::Board, id, |slot| slot.move_by(found.by))?;
     let placed = footprint_of(commit, id)?;
     let side = if placed.is_flipped() { "back" } else { "front" };
-    let mut output = json!({ "placed": placed.reference(), "at_mm": [f64::from(placed.pos.x) / 1e6, f64::from(placed.pos.y) / 1e6], "orientation": placed.orient.degrees(), "side": side });
+    let mut output = json!({ "placed": placed.reference(), "at_mm": [f64::from(placed.pos.x) / 1e6, f64::from(placed.pos.y) / 1e6], "orientation": placed.orient.degrees(), "side": side, "edge_checked": found.edge_checked });
+    if !found.edge_checked {
+        let (_, outline) = crate::pcb::board_outline::board_polygon_outlines(commit.design().pcb(), false);
+        let warning = if outline.outline_count() == 0 {
+            "the board has no outline, so the placement did not check the board edge"
+        } else {
+            "the board outline is not a closed loop, so the placement did not check the board edge"
+        };
+        output["warning"] = json!(warning);
+    }
     let far = (placed.pos - found.ideal).euclidean_norm() as f64 / 1e6;
     let beside = target.name.split(['.', ':']).next().unwrap_or_default();
     if found.silk || found.blockers.iter().any(|name| name != beside) {

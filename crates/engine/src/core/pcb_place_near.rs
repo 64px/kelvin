@@ -30,12 +30,11 @@ use crate::project::Project;
 
 use super::CommandError;
 use super::args::Anchor;
-use super::design::{Design, DocId};
+use super::design::Design;
 use super::pcb_route_pair::{anchor_point, named_footprint};
 
 const GRID: i32 = 250_000;
 const REACH_STEPS: i32 = 120;
-const LARGEST_MM: f64 = 10_000.0;
 const SILK_DETOUR: i64 = 4_000_000;
 
 pub(super) struct Target {
@@ -48,6 +47,7 @@ pub(super) struct Target {
 pub(super) struct Spot {
     pub(super) cost: i64,
     pub(super) by: V2,
+    pub(super) edge_checked: bool,
     pub(super) ideal: V2,
     pub(super) silk: bool,
     pub(super) blockers: Vec<String>,
@@ -97,12 +97,21 @@ fn wrong(cause: impl Into<String>) -> CommandError {
 }
 
 fn nanometres(value: &Value) -> Result<i32, CommandError> {
-    let nm = match value {
-        Value::Number(number) => number.as_f64().map(|number| if number.abs() <= LARGEST_MM { number * 1e6 } else { number }),
-        Value::String(text) => crate::ax::nm_of(text).map(|nm| nm as f64),
-        _ => None,
-    };
-    nm.filter(|nm| nm.abs() < f64::from(i32::MAX)).map(|nm| nm.round() as i32).ok_or_else(|| wrong(format!("{value} is not a coordinate in mm")))
+    let refused = |cause: &str| wrong(format!("{value} is not a coordinate: {cause}"));
+    let numbers = "numbers are whole nanometres, and a number this small looks like millimetres; write 50 mm as \"50mm\" or 50000000";
+    match value {
+        Value::Number(number) => {
+            let Some(nm) = number.as_i64() else { return Err(refused(numbers)) };
+            if (1..1000).contains(&i128::from(nm).abs()) {
+                return Err(refused(numbers));
+            }
+            i32::try_from(nm).map_err(|_| refused("the number is outside the board coordinate range in nanometres"))
+        }
+        Value::String(text) => crate::ax::nm_of(text)
+            .and_then(|nm| i32::try_from(nm).ok())
+            .ok_or_else(|| refused("write a length with units such as \"50mm\", or whole nanometres")),
+        _ => Err(refused("write [x, y] in nanometres, with units such as \"50mm\", a pad such as \"U2.14\", or a part such as \"U2\"")),
+    }
 }
 
 pub(super) fn target(board: &Board, value: &Value) -> Result<Target, CommandError> {
@@ -111,7 +120,7 @@ pub(super) fn target(board: &Board, value: &Value) -> Result<Target, CommandErro
         return Ok(Target { name: value.to_string(), at, footprint: None, net: 0 });
     }
     let Some(text) = value.as_str() else {
-        return Err(wrong(format!("expected a pad such as \"U7.3\", a part such as \"U7\", or [x, y] in mm, found {value}")));
+        return Err(wrong(format!("expected a pad such as \"U2.14\", a part such as \"U2\", or [x, y] in nanometres or with units such as \"50mm\", found {value}")));
     };
     if let Ok(footprint) = named_footprint(board, "near", text) {
         let center = footprint_bbox(board, footprint, false).map_or(footprint.pos, |bbox| bbox.center());
@@ -390,8 +399,8 @@ pub(super) fn spot(design: &Design, project: Option<&Project>, id: Kiid, target:
     let mut expr = ExprBoard::with_courtyards(board, &settings, &net_settings, &connectivity, courtyards);
     let classes = combined_component_classes(&expr, &ComponentClassSettings::load(file));
     expr.set_component_classes(classes);
-    let rules = design.file(DocId::Board).with_extension("kicad_dru");
-    let (drc, _) = DrcEngine::new(&expr, rules.is_file().then_some(rules.as_path()));
+    let rules = design.rules_source();
+    let (drc, _) = DrcEngine::with_rules_text(&expr, rules.text, &rules.name);
 
     let footprint = &board.footprints[mine];
     let own = sides(board, &expr, mine);
@@ -452,9 +461,9 @@ pub(super) fn spot(design: &Design, project: Option<&Project>, id: Kiid, target:
         }
         if search.silk_clear(&found, side, by) {
             let blockers = if by == start - home { Vec::new() } else { blockers_at(&mut search, &found, start - home) };
-            return Ok(Spot { cost, by, ideal: start, silk: false, blockers });
+            return Ok(Spot { cost, by, edge_checked: search.closed, ideal: start, silk: false, blockers });
         }
-        covering.get_or_insert(Spot { cost: cost + SILK_DETOUR, by, ideal: start, silk: true, blockers: Vec::new() });
+        covering.get_or_insert(Spot { cost: cost + SILK_DETOUR, by, edge_checked: search.closed, ideal: start, silk: true, blockers: Vec::new() });
     }
     if let Some(mut spot) = covering {
         if spot.by != start - home {
