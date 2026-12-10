@@ -44,6 +44,10 @@ Gate rows: 11 read, 6 design, 84 project, 21 all. A command that is not in the f
 
 Decisions: attached sessions take the lowest of the hello level, `agents.json` `level` (default project) and the pin. `kelvin ax` shell commands keep every permission (a person runs them). AG-24: D3 default, no merge of an agent's file edits with a person's in 0.2.
 
+## Batch 1 (sent 2026-12-10)
+
+A6e, A7b, A7c, A6f, A6a, A7a. Next: A7d (A7a, A7b, A7c, U1a now met; check W4A in `v02`), then A6b, A6c, A6d (late; wait on A-2's A4b and A8c).
+
 ## Open
 
 - Nothing yet.
