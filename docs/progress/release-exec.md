@@ -15,6 +15,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 
 ## Surprises
 
+- PC drive C fell to 2 GB free at 10:31 on 2026-12-10 (four warm seat targets, 12 to 22 GB each, mostly incremental; pc-sh's under-floor clean-up skips seats used in the last hour). The orchestrator cleared the idle seats' incremental caches under their locks (48 GB free) and pc-sh now clears a seat's own incremental cache over 15 GB (backup pc-sh.bak-1210-inccap). mac-seat does the same over 20 GB, and clears its scratch over 1 GB.
 - Ruling 2026-12-10 07:5x (U4b, UI-b7-08): the symbol editor keeps KiCad's default show_hidden_lib_fields = true, hidden fields drawn dimmed. Hiding them by default would change symbol_editor.json, which a deviation may not do (AGENTS.md). UI-b7-08 stays open as KiCad parity.
 - Engine tests failing on v02 (found by lead A-3, 2026-12-10 07:1x): the effects site list (S1d added 2 legitimate writes in design/libraries.rs: fixed 1eca4b54c); cleanup_tracks with refill returned three outputs, two from zone_fill since A3f (fixed by the orchestrator, the fill's result kept as `zones`); three core::checks_tests fail on the MacBook only and pass on the PC (Mac environment, not a fault).
 - project-roundtrip (S-1's run): qa/data/pcbnew/keepout_disallow/keepout_disallow.kicad_pro re-saves different at line 86: a save adds the default keepout_disallow param. Cause 69ce4dbd8 of 2026-11-23 (apply_defaults adds every missing param on project save), before this release. For the L3 roundtrip gate: KiCad does not add it, so it is a port fault.
