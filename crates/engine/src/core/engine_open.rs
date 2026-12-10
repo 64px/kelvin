@@ -387,3 +387,13 @@ pub(super) fn load_board(path: PathBuf, prefetched: Option<(PathBuf, Vec<u8>)>) 
         Err(error) => Err(OpenError::Board { path, error }),
     }
 }
+
+impl Engine {
+    pub fn set_run_job(&mut self, job: std::sync::Arc<job::Job>) {
+        self.run_job = job;
+    }
+
+    pub fn run_job(&self) -> std::sync::Arc<job::Job> {
+        self.run_job.clone()
+    }
+}

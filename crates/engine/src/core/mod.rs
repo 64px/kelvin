@@ -884,13 +884,6 @@ impl Engine {
         self.revision
     }
 
-    pub fn set_run_job(&mut self, job: std::sync::Arc<job::Job>) {
-        self.run_job = job;
-    }
-
-    pub fn run_job(&self) -> std::sync::Arc<job::Job> {
-        self.run_job.clone()
-    }
 
     pub fn host_app(&mut self, knows_action: fn(&str) -> bool) {
         self.app_host = Some(knows_action);
