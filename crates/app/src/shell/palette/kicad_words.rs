@@ -94,8 +94,9 @@ fn typed_key(query: &str) -> Option<TypedKey> {
 pub(super) fn command_meta(s: &State, action: Action, fallback: &str) -> String {
     let Some(mut meta) = menubar::path_of(s, action) else { return fallback.to_owned() };
     if s.keymap.preset == Preset::Kelvin {
-        let kicads = kicad_caps(s.keymap.binding(action).id);
-        if !kicads.is_empty() && kicads != s.keymap.caps(action) {
+        let id = s.keymap.binding(action).id;
+        let kicads = kicad_caps(id);
+        if !kicads.is_empty() && super::super::keymap::differs::DIFFERENCES.iter().any(|(differs_id, _)| *differs_id == id) {
             meta.push_str(" · KiCad: ");
             meta.push_str(&kicads.join("+"));
         }

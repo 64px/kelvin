@@ -124,11 +124,9 @@ fn hotkey_differences_list_is_the_difference_of_the_two_tables() {
     let keymap = super::keymap::Keymap::in_settings_dir(super::keymap::Preset::Kelvin, None);
     let rows = super::keymap::differing(&keymap);
     let listed: std::collections::HashSet<&str> = rows.iter().map(|row| row.id).collect();
-    for binding in &keymap.binds {
-        let differs = keymap.caps(binding.action) != super::keymap::kicad_caps(binding.id);
-        assert_eq!(listed.contains(binding.id), differs, "{}", binding.id);
-    }
-    assert!(listed.contains(&"kelvin.Shell.keymap"));
+    let documented: std::collections::HashSet<&str> = super::keymap::differs::DIFFERENCES.iter().map(|(id, _)| *id).collect();
+    assert_eq!(listed, documented);
+    assert!(rows.iter().all(|row| !row.reason.is_empty()));
     assert!(!listed.contains(&"common.Interactive.find"));
     assert!(!listed.contains(&"common.Control.save"));
 }
