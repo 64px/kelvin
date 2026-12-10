@@ -5,8 +5,8 @@ use rune::{El, col, row, text};
 use rune_kit::{Checkbox, Kit, RadioGroup, RadioItem, Select};
 use serde_json::{Value, json};
 
-use super::fields::{Ratio, input, labelled_at};
-use super::{Body, body_mut, dialog, toggle_menu};
+use super::fields::{Ratio, input, labelled_at, ratio};
+use super::{Body, Fault, body_mut, dialog, toggle_menu};
 use crate::shell::State;
 use crate::theme::text as ty;
 
@@ -40,17 +40,17 @@ impl Draft {
         }
     }
 
-    pub fn args(&self) -> Value {
-        json!({
+    pub fn args(&self) -> Result<Value, (String, String)> {
+        Ok(json!({
             "unit_notation": self.notation,
             "sort_order": i64::from(self.sort_by_y),
             "method": self.method,
-            "start_number": self.start.get().round() as i64,
+            "start_number": ratio(&self.start, "start_number")?.round() as i64,
             "reuse_designators": self.reuse,
-        })
+        }))
     }
 
-    pub fn view(&self, s: &State, k: &Kit, layer: &mut Vec<El>) -> El {
+    pub fn view(&self, s: &State, k: &Kit, fault: Option<&Fault>, layer: &mut Vec<El>) -> El {
         let c = &s.theme.c;
         let menu = s.setup.as_ref().and_then(|d| d.menu.clone());
         let section = |title: &'static str| text(title).font(ty::MICRO).color(c.ink_muted);
@@ -74,7 +74,7 @@ impl Draft {
             .item(RadioItem::new("Sort symbols by X position", !self.sort_by_y).on_select(|s: &mut State| draft(s).sort_by_y = false))
             .item(RadioItem::new("Sort symbols by Y position", self.sort_by_y).on_select(|s: &mut State| draft(s).sort_by_y = true))
             .build(k);
-        let start = input(k, &self.start.edit, "start_number".into(), false, START_W, |s: &mut State| &mut draft(s).start.edit);
+        let start = input(k, &self.start.edit, "start_number".into(), fault.is_some_and(|f| f.field == "start_number"), START_W, |s: &mut State| &mut draft(s).start.edit);
         let numbering = METHODS.into_iter().enumerate().fold(RadioGroup::new(), |group, (i, label)| {
             group.item(RadioItem::new(label, self.method == i).on_select(move |s: &mut State| draft(s).method = i))
         });
@@ -90,5 +90,20 @@ impl Draft {
                 let d = draft(s);
                 d.reuse = !d.reuse;
             }).build(k))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rune::TextEdit;
+
+    #[test]
+    fn a_start_number_that_is_not_a_number_is_an_error_not_zero() {
+        let mut draft = Draft::load(&json!({}));
+        draft.start.edit = TextEdit::new("abc");
+        assert_eq!(draft.args(), Err(("start_number".to_owned(), "The text is not a number.".to_owned())));
+        draft.start.edit = TextEdit::new("");
+        assert_eq!(draft.args(), Err(("start_number".to_owned(), "The text is not a number.".to_owned())));
     }
 }
