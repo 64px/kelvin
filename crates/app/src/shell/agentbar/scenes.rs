@@ -71,7 +71,10 @@ fn move_u2(s: &mut State) -> Option<(Vec<Call>, Vec<Call>)> {
 }
 
 pub fn ghost(s: &mut State) {
-    let Some((calls, asked)) = move_u2(s) else { return };
+    let Some((calls, asked)) = move_u2(s) else {
+        eprintln!("kelvin: scene set-up agentbar-ghost: no part U2 to move");
+        return;
+    };
     proposed(s, calls, asked);
 }
 
@@ -79,7 +82,10 @@ pub fn waiting(s: &mut State) {
     s.set_view(View::Board);
     opened(s, vec![agent(Like::Claude, "Claude"), agent(Like::Codex, "Codex")]);
     let waiter = if cfg!(windows) { Launch { program: "powershell".into(), args: vec!["-NoProfile".into(), "-Command".into(), "Start-Sleep 600".into()], env: passed_env(Like::Claude, std::env::vars()), stdin: String::new(), files: Vec::new() } } else { Launch { program: "sleep".into(), args: vec!["600".into()], env: passed_env(Like::Claude, std::env::vars()), stdin: String::new(), files: Vec::new() } };
-    let Ok(process) = Process::start(&waiter, &std::env::temp_dir(), None) else { return };
+    let Ok(process) = Process::start(&waiter, &std::env::temp_dir(), None) else {
+        eprintln!("kelvin: scene set-up agentbar-waiting: the waiter process did not start");
+        return;
+    };
     s.agent_bar.conversation.turns = vec![
         turn(
             "Review the power and decoupling",
@@ -90,7 +96,10 @@ pub fn waiting(s: &mut State) {
         turn("Move U2 3 mm right so its capacitor fits", &["summary", "find  kind part, ref U2", "edit  item.move U2"], "", Outcome::Running),
     ];
     s.agent_bar.running = Some(Running { process, run: "scene".into(), started: s.ui.now, sessions: vec![1], reader_done: false });
-    let Some((calls, asked)) = move_u2(s) else { return };
+    let Some((calls, asked)) = move_u2(s) else {
+        eprintln!("kelvin: scene set-up agentbar-waiting: no part U2 to move");
+        return;
+    };
     proposed(s, calls, asked);
 }
 
@@ -102,10 +111,19 @@ pub fn waiting_stale(s: &mut State) {
 }
 
 pub fn added(s: &mut State) {
-    let Some(engine) = s.engine.as_ref() else { return };
+    let Some(engine) = s.engine.as_ref() else {
+        eprintln!("kelvin: scene set-up agentbar-added: no engine is open");
+        return;
+    };
     let design = engine.design();
-    let Some(file) = design.file(DocId::Board).file_name().map(|name| name.to_string_lossy().into_owned()) else { return };
-    let Some(at) = design.board.as_ref().and_then(|(_, board)| engine.ax().names().part("U2").ok().map(|index| board.footprints[index as usize].pos)) else { return };
+    let Some(file) = design.file(DocId::Board).file_name().map(|name| name.to_string_lossy().into_owned()) else {
+        eprintln!("kelvin: scene set-up agentbar-added: the board has no file name");
+        return;
+    };
+    let Some(at) = design.board.as_ref().and_then(|(_, board)| engine.ax().names().part("U2").ok().map(|index| board.footprints[index as usize].pos)) else {
+        eprintln!("kelvin: scene set-up agentbar-added: no part U2 on the board");
+        return;
+    };
     let (x, y) = (f64::from(at.x) / 1e6, f64::from(at.y) / 1e6 + 8.0);
     let track = format!("(segment (start {x} {y}) (end {} {y}) (width 0.5) (layer \"F.Cu\") (net \"VCC\") (uuid \"eeeeeeee-0000-4000-8000-000000000001\"))", x + 12.0);
     let call = Call { command: "item.add".into(), args: json!({ "document": file, "text": track }) };
@@ -113,19 +131,29 @@ pub fn added(s: &mut State) {
 }
 
 pub fn removed(s: &mut State) {
-    let Some(engine) = s.engine.as_ref() else { return };
-    let Some((_, board)) = engine.design().board.as_ref() else { return };
+    let Some(engine) = s.engine.as_ref() else {
+        eprintln!("kelvin: scene set-up agentbar-removed: no engine is open");
+        return;
+    };
+    let Some((_, board)) = engine.design().board.as_ref() else {
+        eprintln!("kelvin: scene set-up agentbar-removed: no board is open");
+        return;
+    };
     let Some(track) = board.tracks.iter().find_map(|track| match track {
         kelvin_engine::pcb::track::BoardTrack::Track(track) if kelvin_engine::ax::mm(i64::from((track.end.x - track.start.x).abs() + (track.end.y - track.start.y).abs())) > 10.0 => Some(track.uuid.to_string()),
         _ => None,
     }) else {
+        eprintln!("kelvin: scene set-up agentbar-removed: no track longer than 10 mm");
         return;
     };
     proposed(s, vec![Call { command: "item.delete".into(), args: json!({ "ids": [track.clone()] }) }], vec![Call { command: "item.delete".into(), args: json!({ "ids": [track] }) }]);
 }
 
 fn user_deletes_u2(s: &mut State) {
-    let Some(u2) = part(s, "U2") else { return };
+    let Some(u2) = part(s, "U2") else {
+        eprintln!("kelvin: scene set-up agentbar-stale: no part U2 to delete");
+        return;
+    };
     if let Some(engine) = s.engine.as_mut() {
         engine.apply(Transaction { label: "user delete".into(), author: Author::Human, calls: vec![Call { command: "item.delete".into(), args: json!({ "ids": [u2] }) }] }).expect("scene agentbar user_deletes_u2: item.delete");
     }
@@ -140,7 +168,10 @@ fn tick_until(s: &mut State, done: impl Fn(&State) -> bool) {
 }
 
 pub fn stale(s: &mut State) {
-    let Some((calls, asked)) = move_u2(s) else { return };
+    let Some((calls, asked)) = move_u2(s) else {
+        eprintln!("kelvin: scene set-up agentbar-stale: no part U2 to move");
+        return;
+    };
     proposed(s, calls, asked);
     tick_until(s, |s| s.agents.ghost.is_some());
     user_deletes_u2(s);
@@ -148,7 +179,10 @@ pub fn stale(s: &mut State) {
 }
 
 pub fn stale_before_the_ghost(s: &mut State) {
-    let Some((calls, asked)) = move_u2(s) else { return };
+    let Some((calls, asked)) = move_u2(s) else {
+        eprintln!("kelvin: scene set-up agentbar-stale: no part U2 to move");
+        return;
+    };
     proposed(s, calls, asked);
     tick_until(s, |s| s.agents.proposing.is_none());
     user_deletes_u2(s);

@@ -82,8 +82,14 @@ pub fn sheet(s: &mut State) {
 
 pub fn running(s: &mut State) {
     opened(s, "via-stitch", &[]);
-    let Some(engine) = s.engine.as_mut() else { return };
-    let Ok(session) = Session::start(engine, Script::agent("for (;;) {}"), Mode::Park) else { return };
+    let Some(engine) = s.engine.as_mut() else {
+        eprintln!("kelvin: scene set-up plugin-running: no engine is open");
+        return;
+    };
+    let Ok(session) = Session::start(engine, Script::agent("for (;;) {}"), Mode::Park) else {
+        eprintln!("kelvin: scene set-up plugin-running: the plugin session did not start");
+        return;
+    };
     s.run_session(session, Origin::User { id: "via-stitch".into() }, "Via stitching".into(), "Via stitching".into());
 }
 
@@ -135,9 +141,15 @@ pub fn part_form(s: &mut State) {
 
 pub fn assembly(s: &mut State) {
     s.show_assembly();
-    let Some(first) = s.native.assembly.as_ref().and_then(|assembly| assembly.visible().first().copied()) else { return };
+    let Some(first) = s.native.assembly.as_ref().and_then(|assembly| assembly.visible().first().copied()) else {
+        eprintln!("kelvin: scene set-up assembly: no assembly lines are visible");
+        return;
+    };
     s.mark_line(first);
-    let Some(second) = s.native.assembly.as_ref().and_then(|assembly| assembly.visible().get(1).copied()) else { return };
+    let Some(second) = s.native.assembly.as_ref().and_then(|assembly| assembly.visible().get(1).copied()) else {
+        eprintln!("kelvin: scene set-up assembly: fewer than two assembly lines are visible");
+        return;
+    };
     s.choose_line(second, None);
 }
 
