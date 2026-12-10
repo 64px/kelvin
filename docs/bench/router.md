@@ -48,7 +48,7 @@ On the Mac: `echo benchmark > ~/kelvin-build/slots-paused`, wait until `ls ~/kel
 
 A stage does not sign off while any of these holds in its sign-off run:
 
-1. A ledger row with a `last_green` at this stage or an earlier one is red (`check --close` fails, and an unmeasured stage row fails with it).
+1. A ledger row with a `last_green` at this stage or an earlier one is red (`check --close` fails, and an unmeasured stage row or a speed row measured on a loaded machine fails with it).
 2. `drc_new > 0` on any row: a KiCad DRC code the stripped baseline did not have.
 3. Two runs of `ecc83`, `sonde` or `pic_programmer` differ in `result_hash` or file bytes.
 4. `existing_changed > 0` on a run with default arguments, or on a run with keeps.
@@ -106,7 +106,7 @@ A partial run deletes only the tracks and vias of its nets. A nudge run moves on
 
 ## The ledger and the stages
 
-`xtask/checks/router-targets.tsv` holds one line per row and metric: today's value, the stage A and stage B targets, the designer's value, the last green value with its machine, and `stage_c` targets that nothing checks. `check --stage B` uses the stage B value, or the stage A value where B has none. It fails when a row with a `last_green` is red, when any row is overclaimed, and, with `--close`, when any row of the stage is red or not measured. `record` only ratchets forward. A speed row (`seconds`, `lay_ms_per_conn`, `first_copper_s`, `cancel_latency_ms`, `repair_s`) measured on a loaded machine is printed as `indicative` and is never red; a record without a `quiet` field counts as loaded. `route-bench check-ledger --base REV` prints every changed target, stage, `op` and removed row against `REV`, and exits non-zero when a bound moved the easy way, a row moved from `stage_b` to `stage_c`, a row was removed, or a `last_green` fell. A tightening, a new row, and a `last_green` raise pass.
+`xtask/checks/router-targets.tsv` holds one line per row and metric: today's value, the stage A and stage B targets, the designer's value, the last green value with its machine, and `stage_c` targets that nothing checks. `check --stage B` uses the stage B value, or the stage A value where B has none. It fails when a row with a `last_green` is red, when any row is overclaimed, and, with `--close`, when any row of the stage is red or not measured. `record` only ratchets forward. A speed row (`seconds`, `lay_ms_per_conn`, `first_copper_s`, `cancel_latency_ms`, `repair_s`) measured on a loaded machine is printed as `indicative` and is never red, but `--close` fails on it; a record without a `quiet` field counts as loaded. `route-bench check-ledger --base REV` prints every changed target, stage, `op` and removed row against `REV`, and exits non-zero when a bound moved the easy way, a row moved from `stage_b` to `stage_c`, a row was removed, or a `last_green` fell. A tightening, a new row, and a `last_green` raise pass.
 
 ## Which numbers count
 

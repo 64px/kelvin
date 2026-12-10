@@ -17,4 +17,4 @@ Deviations from the package: the 15 % speed margin is page judgment at sign-off 
 Deviations from the package: second test above is not named by the package; kept under the Verification bar (no gate reaches loaded-speed printing), lead may cut it
 Deviations from the package: tests ran on `seat-mac-eng` (Mac), not `seat-router`, after the PC went offline; `SCHEMA` stays 1 with `#[serde(default)]` identity fields, and a record without `quiet` counts as loaded
 Unsure about: on Windows `load_average_1m` reads 0 (no standard API), so `quiet` there rests on the slot count plus the operator's no-other-process check the page requires; the 15 % rule does not change the `check` exit code
-Lead's verdict: pending
+Lead's verdict: accepted with one lead fix: `check --close` passed a stage whose speed rows were all measured on a loaded machine; indicative rows now fail `--close`. Step 5 goes to the orchestrator. The second test stays. The page gets the real run totals when the lead's baseline finishes.

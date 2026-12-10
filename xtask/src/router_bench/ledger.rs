@@ -74,7 +74,7 @@ pub(super) struct Report {
 
 impl Report {
     pub(super) fn fails(&self, close: bool) -> bool {
-        !self.overclaimed.is_empty() || self.verdicts.iter().any(|v| (v.state == State::Red && v.was_green) || (close && matches!(v.state, State::Red | State::NotMeasured)))
+        !self.overclaimed.is_empty() || self.verdicts.iter().any(|v| (v.state == State::Red && v.was_green) || (close && matches!(v.state, State::Red | State::NotMeasured | State::Indicative)))
     }
 }
 
@@ -382,7 +382,8 @@ sonde.completion\tcompletion\t>=\t0.958\t0.958\t1.0\t-\t-\t-\t-\n";
         loaded["identity"]["quiet"] = json!(false);
         let report = ledger.check(&[loaded], Stage::A);
         assert_eq!(report.verdicts[0].state, State::Indicative);
-        assert!(!report.fails(false) && !report.fails(true));
+        assert!(!report.fails(false));
+        assert!(report.fails(true));
         let report = ledger.check(&[run(3.0, 1.0, 0)], Stage::A);
         assert_eq!(report.verdicts[0].state, State::Red);
     }
