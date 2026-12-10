@@ -225,6 +225,8 @@ mod pcb_route_field;
 mod pcb_place_near;
 mod pcb_route_why;
 mod pcb_route_pairs;
+mod pcb_route_plan;
+mod pcb_route_check;
 mod pcb_route_limits;
 mod pcb_route_spec;
 mod pcb_route_tune;

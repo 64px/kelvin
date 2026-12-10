@@ -38,7 +38,7 @@ impl AutorouteRun {
 
 pub fn autoroute_selected(s: &mut State) {
     if s.tools.active.is_some() {
-        return;
+        return s.toast("Autoroute", "Finish the current tool, then route.", false);
     }
     let selected = s.shown_selection();
     start(s, &selected, false);
@@ -63,10 +63,16 @@ fn arguments(items: &[Kiid], shove: bool) -> Value {
 }
 
 fn start(s: &mut State, selected: &[Kiid], shove: bool) {
-    if !matches!(s.ui.view, crate::shell::View::Board) || s.tools.autoroute_run.is_some() {
-        return;
+    if !matches!(s.ui.view, crate::shell::View::Board) {
+        return s.toast("Autoroute", "The board editor routes.", false);
     }
-    let Some(items) = s.engine.as_ref().map(|engine| engine.routable_items(selected)).filter(|items| !items.is_empty()) else { return };
+    if s.tools.autoroute_run.is_some() {
+        return s.toast("Autoroute", "An autoroute is already running.", false);
+    }
+    let Some(items) = s.engine.as_ref().map(|engine| engine.routable_items(selected)) else { return };
+    if items.is_empty() {
+        return s.toast("Autoroute", "Select pads, footprints, tracks or vias to route.", false);
+    }
     autoroute_card::close(s);
     s.last_output = Value::Null;
     let args = arguments(&items, shove);
@@ -233,6 +239,17 @@ mod tests {
         assert_eq!(s.engine.as_ref().unwrap().design().pcb().tracks.len(), before, "one undo takes the tracks of both connections back");
     }
 
+
+    #[test]
+    fn a_selection_with_nothing_to_route_gets_a_toast() {
+        let (mut s, _) = one_open_connection();
+        let drawing = s.engine.as_ref().unwrap().design().pcb().drawings[0].uuid();
+        s.set_selection(std::iter::once(drawing).collect());
+        autoroute_selected(&mut s);
+        let said: Vec<&str> = s.ui.toasts.iter().map(|toast| toast.detail.as_str()).collect();
+        assert!(said.contains(&"Select pads, footprints, tracks or vias to route."), "{said:?}");
+        assert!(s.tools.autoroute_run.is_none());
+    }
 
     #[test]
     fn a_result_for_a_board_that_changed_while_it_routed_is_not_kept() {

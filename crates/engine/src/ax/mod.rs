@@ -38,6 +38,7 @@ pub use error::{AxError, Fault};
 pub use find::{Around, Cell, DEFAULT_LIMIT, DEFAULT_RADIUS_MM, Found, Glob, Kind, Place, Query, Row};
 pub use handles::handle;
 pub use names::{Names, SymbolAt, id_of};
+pub(crate) use names::pad_label;
 pub use reference::{Doc, DocArg, engine_docs, search, unknown_name};
 pub use review::{Finding, Review, ReviewArgs, Severity};
 pub use units::facade_lengths;

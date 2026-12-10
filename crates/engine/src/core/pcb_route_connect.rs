@@ -14,8 +14,12 @@ use crate::router::router_tool::{LayerEvent, RouterTool};
 use super::pcb_route_auto::{Connection, Layers, Plan, Worlds, PAD_ERROR};
 use super::pcb_route_field::{self as field, Waypoint};
 use super::pcb_route_limits::{ViaBan, written};
+use super::pcb_route_plan::end_name;
 
 const END_TRIM: i64 = 400_000;
+const EXIT_PROBE: i32 = 1_000;
+const EXIT_MARGIN: i32 = 10_000;
+const WIDTH_STEP: i32 = 50_000;
 const PINCH_ROUNDS: usize = 4;
 
 fn in_the_way(nets: &[String], failure: &crate::router::router_tool::RouteFailure) -> String {
@@ -32,9 +36,13 @@ fn in_the_way(nets: &[String], failure: &crate::router::router_tool::RouteFailur
     })
 }
 
-fn follow(tool: &mut RouterTool, nets: &[String], connection: &Connection, start_layer: PcbLayerId, points: &[Waypoint], on_target: &dyn Fn(V2) -> bool, stuck: &mut Option<V2>) -> Result<(), String> {
+#[allow(clippy::too_many_arguments)]
+fn follow(tool: &mut RouterTool, nets: &[String], connection: &Connection, start_layer: PcbLayerId, points: &[Waypoint], width: Option<i32>, on_target: &dyn Fn(V2) -> bool, stuck: &mut Option<V2>) -> Result<(), String> {
     tool.set_active_layer(start_layer);
     tool.start(connection.from, net_handle(connection.net)).map_err(|failure| failure.reason)?;
+    if width.is_some_and(|width| tool.route_sizes().0 != width) {
+        return Err("the router did not take the narrower track width".to_string());
+    }
     let snap = |tool: &mut RouterTool, on: bool| {
         tool.change_settings(|settings| {
             settings.snap_to_pads = on;
@@ -86,6 +94,7 @@ pub(super) struct FieldStats {
     pub(super) ripped: usize,
     lay_ns: u64,
     pub(super) neck: Option<Value>,
+    pub(super) narrowing: Option<Value>,
     pub(super) narrow: Option<(Option<PcbLayerId>, V2)>,
     pub(super) rips: Vec<Value>,
     work: field::Work,
@@ -131,10 +140,18 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     tool.set_mode(PnsMode::Walkaround);
     tool.set_active_layer(first);
     let started = tool.start(connection.from, net_handle(connection.net));
-    let (width, diameter, drill) = tool.route_sizes();
+    let at_source = tool.route_sizes();
+    let board_min = tool.board_min_track_width();
     tool.abort();
     worlds.clean()?;
     started.map_err(|failure| failure.reason)?;
+    let at_target = target_sizes(&mut worlds.tool, connection, layers, &route_layers);
+    worlds.clean()?;
+    let class_width = at_target.map_or(at_source.0, |sizes| at_source.0.min(sizes.0));
+    let (diameter, drill) = at_target.filter(|sizes| sizes.1 < at_source.1).map_or((at_source.1, at_source.2), |sizes| (sizes.1, sizes.2));
+    let narrow = exit_width(&mut worlds.tool, connection, layers, &route_layers, class_width, board_min.max(class_width / 2));
+    let width = narrow.map_or(class_width, |(width, _)| width);
+    let sizes = ((width, diameter, drill) != at_source).then_some((width, diameter, drill));
     let pad_of = |item: ItemRef| match board.item(item) {
         Item::Pad(pad) => Some(pad),
         _ => None,
@@ -153,6 +170,7 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     let request = field::Request { world, no_via: &no_via, partner: None, net: net_handle(connection.net), from: connection.from, to: connection.to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width, diameter, drill, vias: layers.vias, via_cost: plan.via_cost, at_end: &at_end, bias: layers.bias.as_ref() };
     stats.searched += 1;
     stats.neck = None;
+    stats.narrowing = None;
     let mut reasons: Vec<String> = Vec::new();
     let mut closed = Vec::new();
     let mut widest: Option<field::Neck> = None;
@@ -186,7 +204,17 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
         for points in [&found.points[first..kept], &found.points[first..], &found.points[..]] {
             worlds.tool.reset_sizes();
             worlds.tool.set_mode(PnsMode::Walkaround);
-            let outcome = follow(&mut worlds.tool, &board.nets, connection, found.start_layer, points, &on_target, &mut stuck);
+            let mut kept_choice = None;
+            if let Some((width, diameter, drill)) = sizes {
+                worlds.tool.change_sizes(|choice| {
+                    kept_choice = Some(choice.clone());
+                    choice.use_custom_sizes(Some(width), Some(diameter), Some(drill));
+                });
+            }
+            let outcome = follow(&mut worlds.tool, &board.nets, connection, found.start_layer, points, sizes.map(|sizes| sizes.0), &on_target, &mut stuck);
+            if let Some(kept_choice) = kept_choice {
+                worlds.tool.change_sizes(|choice| *choice = kept_choice);
+            }
             worlds.tool.change_settings(|settings| {
                 settings.snap_to_pads = true;
                 settings.snap_to_tracks = true;
@@ -205,6 +233,10 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
                     stats.vias += found.vias;
                     stats.tight += found.tight;
                     stats.lay_ns += started.elapsed().as_nanos() as u64;
+                    stats.narrowing = narrow.map(|(width, because)| {
+                        let because = format!("{} has room for {} mm", end_name(board, because), f64::from(width) / 1e6);
+                        json!({ "net": board.nets[connection.net as usize], "from": end_name(board, connection.source), "to": end_name(board, connection.target), "width_nm": width, "class_width_nm": class_width, "because": because })
+                    });
                     return Ok(changes);
                 }
                 Err(why) => {
@@ -237,6 +269,36 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     stats.narrow = stuck.map(|at| (None, at));
     reasons.dedup();
     Err(format!("the router could not lay the path of the field search: {}", reasons.join("; ")))
+}
+
+fn target_sizes(tool: &mut RouterTool, connection: &Connection, layers: &Layers, route_layers: &[PcbLayerId]) -> Option<(i32, i32, i32)> {
+    let &layer = layers.target.iter().find(|layer| route_layers.contains(layer))?;
+    tool.reset_sizes();
+    tool.set_mode(PnsMode::Walkaround);
+    tool.set_active_layer(layer);
+    let started = tool.start(connection.to, net_handle(connection.net));
+    let sizes = tool.route_sizes();
+    tool.abort();
+    started.ok().map(|()| sizes)
+}
+
+fn exit_width(tool: &mut RouterTool, connection: &Connection, layers: &Layers, route_layers: &[PcbLayerId], class_width: i32, floor: i32) -> Option<(i32, ItemRef)> {
+    let ends = [(connection.from, connection.to, connection.source, &layers.source), (connection.to, connection.from, connection.target, &layers.target)];
+    let mut narrowest: Option<(i32, ItemRef)> = None;
+    for (at, other, item, end_layers) in ends {
+        let along = f64::from(other.x - at.x).hypot(f64::from(other.y - at.y)).max(1.0);
+        let step = |from: i32, to: i32| (f64::from(to - from) / along * f64::from(EXIT_PROBE)).round() as i32;
+        let toward = V2::new(at.x + step(at.x, other.x), at.y + step(at.y, other.y));
+        for &layer in end_layers.iter().filter(|layer| route_layers.contains(layer)) {
+            let widest = std::iter::successors(Some(class_width), |width| Some(width - WIDTH_STEP))
+                .take_while(|&width| width >= floor)
+                .find(|&width| tool.segment_free(at, toward, layer, net_handle(connection.net), width + EXIT_MARGIN));
+            if let Some(width) = widest.filter(|&width| width < narrowest.map_or(class_width, |(narrow, _)| narrow)) {
+                narrowest = Some((width, item));
+            }
+        }
+    }
+    narrowest
 }
 
 fn neck_report(board: &Board, neck: &field::Neck, (width, diameter, drill): (i32, i32, i32), stats: &mut FieldStats) -> String {
