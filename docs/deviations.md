@@ -802,6 +802,18 @@ KiCad has no bound in these four readers; it crashes or does not answer. The orc
 - Outputs: the archive has the same entries and bytes. A backup that succeeds shows nothing and returns what it returned before.
 - Decided: 2026-12-08, the orchestrator (pre-approved class).
 
+### A backup zip that does not fit without zip64 is refused, not wrapped
+
+- Lane: S1b
+- Reason class: loses or corrupts work
+- KiCad source: `common/project/project_archiver.cpp`, which writes the backup through wxZip (`wxZipOutputStream`); wxZip fails loudly when an entry count, offset or size does not fit.
+- KiCad does: the write fails and the failure is reported up the save path; no truncated archive is left as the backup.
+- Kelvin does: `ZipWriter` (`crates/engine/src/project/zip.rs`) streams to the destination instead of building the archive in memory, and returns `ZipError::TooLarge` for more than 65,535 entries, an offset or size above `u32::MAX - 1`, or a name longer than `u16::MAX`; `archive` (`crates/engine/src/project/archiver.rs`) maps that to `ArchiveError::TooLarge` and writes through `atomic_file::write_with`, so a failed backup leaves no partial archive. Before this entry Kelvin's hand-written writer truncated those fields silently (and wrapped its entry count).
+- Why: a backup that cannot be read back is worse than none, because the first save proceeds as if the user's files were held safely.
+- Test: `a_backup_of_more_than_65535_entries_fails_and_leaves_no_archive`.
+- Outputs: for every folder that fits, the archive has the same entries and bytes as before; a folder that does not fit is refused with a message that offers saving without a backup.
+- Decided: pending: orchestrator
+
 ### A settings file that does not parse is kept before it is written over
 
 - Lane: userdata

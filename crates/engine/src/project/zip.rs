@@ -2,6 +2,7 @@
 // common/project/project_archiver.cpp: deflate at the default level, MS-DOS local times, UTF-8 names.
 
 use std::fmt;
+use std::io::Write;
 
 use super::platform::LocalTime;
 
@@ -31,12 +32,14 @@ impl ZipEntry {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum ZipError {
     NotAZip,
     Truncated,
     UnknownMethod(u16),
     Corrupt(String),
+    TooLarge(String),
+    Io(std::io::Error),
 }
 
 impl fmt::Display for ZipError {
@@ -46,6 +49,8 @@ impl fmt::Display for ZipError {
             ZipError::Truncated => f.write_str("the zip archive is truncated"),
             ZipError::UnknownMethod(method) => write!(f, "the zip archive uses compression method {method}, which is not deflate"),
             ZipError::Corrupt(name) => write!(f, "the zip entry {name:?} does not decompress to its recorded size and checksum"),
+            ZipError::TooLarge(message) => f.write_str(message),
+            ZipError::Io(error) => write!(f, "{error}"),
         }
     }
 }
@@ -68,12 +73,14 @@ pub fn crc32(data: &[u8]) -> u32 {
     !data.iter().fold(!0u32, |c, &b| table[((c ^ u32::from(b)) & 0xff) as usize] ^ (c >> 8))
 }
 
-#[derive(Default)]
-pub struct ZipWriter {
-    bytes: Vec<u8>,
+pub struct ZipWriter<W: Write> {
+    writer: W,
     central: Vec<u8>,
-    count: u16,
+    offset: u64,
+    count: u32,
 }
+
+const TOO_LARGE: u64 = u64::from(u32::MAX - 1);
 
 fn put16(out: &mut Vec<u8>, v: u16) {
     out.extend_from_slice(&v.to_le_bytes());
@@ -83,60 +90,86 @@ fn put32(out: &mut Vec<u8>, v: u32) {
     out.extend_from_slice(&v.to_le_bytes());
 }
 
-impl ZipWriter {
-    pub fn new() -> ZipWriter {
-        ZipWriter::default()
+impl<W: Write> ZipWriter<W> {
+    pub fn new(writer: W) -> ZipWriter<W> {
+        ZipWriter { writer, central: Vec::new(), offset: 0, count: 0 }
     }
 
-    pub fn add(&mut self, name: &str, time: LocalTime, data: &[u8]) {
+    pub fn add(&mut self, name: &str, time: LocalTime, data: &[u8]) -> Result<(), ZipError> {
+        if self.count >= u32::from(u16::MAX - 1) {
+            return Err(ZipError::TooLarge("the zip archive would hold more than 65,535 entries".to_string()));
+        }
+        if name.len() > usize::from(u16::MAX) {
+            return Err(ZipError::TooLarge(format!("the zip entry {name:?} has a name too long for a zip archive without zip64")));
+        }
+        if data.len() as u64 > TOO_LARGE || self.offset > TOO_LARGE {
+            return Err(ZipError::TooLarge(format!("the zip entry {name:?} is too large for a zip archive without zip64")));
+        }
         let deflated = miniz_oxide::deflate::compress_to_vec(data, DEFAULT_LEVEL);
         let (method, payload) = if deflated.len() < data.len() { (DEFLATED, deflated) } else { (STORED, data.to_vec()) };
+        if payload.len() as u64 > TOO_LARGE || self.offset + payload.len() as u64 > TOO_LARGE {
+            return Err(ZipError::TooLarge(format!("the zip entry {name:?} is too large for a zip archive without zip64")));
+        }
         let crc = crc32(data);
         let (date, clock) = time.as_dos();
         let flags = if name.is_ascii() { 0 } else { UTF8_NAMES };
-        let offset = self.bytes.len() as u32;
-        let header = |out: &mut Vec<u8>| {
-            put16(out, flags);
-            put16(out, method);
-            put16(out, clock);
-            put16(out, date);
-            put32(out, crc);
-            put32(out, payload.len() as u32);
-            put32(out, data.len() as u32);
-            put16(out, name.len() as u16);
-            put16(out, 0);
-        };
-        put32(&mut self.bytes, LOCAL_HEADER);
-        put16(&mut self.bytes, VERSION);
-        header(&mut self.bytes);
-        self.bytes.extend_from_slice(name.as_bytes());
-        self.bytes.extend_from_slice(&payload);
+        let offset = self.offset;
+        let mut header = Vec::with_capacity(30);
+        put32(&mut header, LOCAL_HEADER);
+        put16(&mut header, VERSION);
+        put16(&mut header, flags);
+        put16(&mut header, method);
+        put16(&mut header, clock);
+        put16(&mut header, date);
+        put32(&mut header, crc);
+        put32(&mut header, payload.len() as u32);
+        put32(&mut header, data.len() as u32);
+        put16(&mut header, name.len() as u16);
+        put16(&mut header, 0);
+        self.writer.write_all(&header).map_err(ZipError::Io)?;
+        self.writer.write_all(name.as_bytes()).map_err(ZipError::Io)?;
+        self.writer.write_all(&payload).map_err(ZipError::Io)?;
+        self.offset += header.len() as u64 + name.len() as u64 + payload.len() as u64;
 
         put32(&mut self.central, CENTRAL_HEADER);
         put16(&mut self.central, VERSION);
         put16(&mut self.central, VERSION);
-        header(&mut self.central);
+        put16(&mut self.central, flags);
+        put16(&mut self.central, method);
+        put16(&mut self.central, clock);
+        put16(&mut self.central, date);
+        put32(&mut self.central, crc);
+        put32(&mut self.central, payload.len() as u32);
+        put32(&mut self.central, data.len() as u32);
+        put16(&mut self.central, name.len() as u16);
+        put16(&mut self.central, 0);
         put16(&mut self.central, 0);
         put16(&mut self.central, 0);
         put16(&mut self.central, 0);
         put32(&mut self.central, 0);
-        put32(&mut self.central, offset);
+        put32(&mut self.central, offset as u32);
         self.central.extend_from_slice(name.as_bytes());
         self.count += 1;
+        Ok(())
     }
 
-    pub fn finish(mut self) -> Vec<u8> {
-        let start = self.bytes.len() as u32;
-        self.bytes.extend_from_slice(&self.central);
-        put32(&mut self.bytes, END_OF_DIRECTORY);
-        put16(&mut self.bytes, 0);
-        put16(&mut self.bytes, 0);
-        put16(&mut self.bytes, self.count);
-        put16(&mut self.bytes, self.count);
-        put32(&mut self.bytes, self.central.len() as u32);
-        put32(&mut self.bytes, start);
-        put16(&mut self.bytes, 0);
-        self.bytes
+    pub fn finish(mut self) -> Result<W, ZipError> {
+        if self.offset > TOO_LARGE || self.central.len() as u64 > TOO_LARGE || self.offset + self.central.len() as u64 > TOO_LARGE {
+            return Err(ZipError::TooLarge("the zip archive is too large for a zip archive without zip64".to_string()));
+        }
+        let start = self.offset;
+        self.writer.write_all(&self.central).map_err(ZipError::Io)?;
+        let mut end = Vec::with_capacity(22);
+        put32(&mut end, END_OF_DIRECTORY);
+        put16(&mut end, 0);
+        put16(&mut end, 0);
+        put16(&mut end, self.count as u16);
+        put16(&mut end, self.count as u16);
+        put32(&mut end, self.central.len() as u32);
+        put32(&mut end, start as u32);
+        put16(&mut end, 0);
+        self.writer.write_all(&end).map_err(ZipError::Io)?;
+        Ok(self.writer)
     }
 }
 
@@ -201,10 +234,10 @@ mod tests {
     #[test]
     fn written_archives_read_back() {
         let time = LocalTime { year: 2026, month: 11, day: 17, hour: 10, minute: 20, second: 30 };
-        let mut zip = ZipWriter::new();
-        zip.add("demo.kicad_pro", time, b"{\n  \"meta\": {}\n}\n");
-        zip.add("lib/\u{e9}t\u{e9}.kicad_sym", time, &vec![b'x'; 4096]);
-        let bytes = zip.finish();
+        let mut zip = ZipWriter::new(Vec::new());
+        zip.add("demo.kicad_pro", time, b"{\n  \"meta\": {}\n}\n").unwrap();
+        zip.add("lib/\u{e9}t\u{e9}.kicad_sym", time, &vec![b'x'; 4096]).unwrap();
+        let bytes = zip.finish().unwrap();
         let list = entries(&bytes).unwrap();
         assert_eq!(list.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["demo.kicad_pro", "lib/\u{e9}t\u{e9}.kicad_sym"]);
         assert_eq!(read(&bytes, &list[1]).unwrap(), vec![b'x'; 4096]);
