@@ -16,7 +16,7 @@ use std::path::PathBuf;
 #[cfg(not(test))]
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use kelvin_engine::oauth::token_store::{MemorySecretBackend, OauthTokenSet, SecureTokenStore};
 use kelvin_engine::project::library_table::LibraryTableType;
@@ -138,6 +138,7 @@ pub struct RemotePanel {
     pub settings_dir: Option<PathBuf>,
     pub web: bool,
     pub menu: bool,
+    pub preparing_since: Option<Instant>,
     pub kit: Kit,
 }
 
@@ -225,6 +226,7 @@ impl State {
             settings_dir: if session_only() { None } else { user_settings_dir() },
             web: cfg!(windows) && !session_only(),
             menu: false,
+            preparing_since: None,
             kit: kit(&self.theme.c),
         };
         panel.settings = settings_of(&self.ui.eeschema);
@@ -248,6 +250,7 @@ impl State {
         panel.selected = keep.and_then(|id| panel.settings.providers.iter().position(|entry| entry.provider_id == id)).or((!panel.settings.providers.is_empty()).then_some(0));
         if panel.selected.is_none() {
             panel.phase = Phase::Idle;
+            panel.preparing_since = None;
             panel.provider = None;
             panel.commands.push(Command::Hide);
         }
@@ -280,6 +283,7 @@ impl State {
             return;
         }
         panel.phase = Phase::Preparing;
+        panel.preparing_since = Some(Instant::now());
         panel.notice = None;
         let stored = panel.tokens.load_tokens(&entry.provider_id, ACCOUNT);
         let (client, finished) = (panel.client, panel.finished.clone());
@@ -294,6 +298,14 @@ impl State {
             let _ = finished.send(Finished { provider_id: entry.provider_id, work: Work::Prepared(prepared) });
         });
         self.remote_panel_poll();
+    }
+
+    pub fn remote_panel_cancel(&mut self) {
+        if let Some(panel) = self.remote_panel.as_mut().filter(|panel| panel.phase == Phase::Preparing) {
+            panel.phase = Phase::Idle;
+            panel.preparing_since = None;
+            panel.notice = None;
+        }
     }
 
     pub fn remote_panel_configure(&mut self) {
@@ -332,9 +344,10 @@ impl State {
         let current = panel.selected_entry().is_some_and(|entry| entry.provider_id == provider_id);
         match work {
             Work::Prepared(result) => {
-                if !current {
+                if !current || panel.phase != Phase::Preparing {
                     return;
                 }
+                panel.preparing_since = None;
                 match result {
                     Ok(prepared) => {
                         if let Some(refreshed) = prepared.refreshed {

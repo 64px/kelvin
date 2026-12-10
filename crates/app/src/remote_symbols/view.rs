@@ -126,6 +126,13 @@ pub fn view(s: &State, p: &RemoteSymbols, window: [f32; 2]) -> El {
     let c = &s.theme.c;
     let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
     let title = row().h(48.0).px(20.0).gap(16.0).items_center().child(text(TITLE).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
+    let busy = p.busy().then(|| {
+        let cancel = small(p, "Cancel", "remote-busy-cancel", true, |s: &mut State| s.remote_symbols_cancel());
+        row()
+            .px(20.0)
+            .pb(4.0)
+            .child(crate::shell::progress::progress_row(c, if p.refreshing { "Refreshing details" } else { "Signing in" }, None, None, p.busy_since.map(|started| started.elapsed()), Some(cancel)).grow(1.0))
+    });
     let reset = small(p, "Reset folder and prefix", "remote-reset", true, |s| s.remote_symbols_reset());
     let cancel = Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_remote_symbols()).build(&p.kit).key("remote-cancel");
     let save = Button::new("Save").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.remote_symbols_ok()).build(&p.kit).key("remote-save");
@@ -140,6 +147,7 @@ pub fn view(s: &State, p: &RemoteSymbols, window: [f32; 2]) -> El {
         .role("dialog")
         .label(TITLE)
         .child(title)
+        .children(busy)
         .child(group_label(c, "Providers").px(12.0))
         .child(providers(p, c))
         .child(adding(p, c))

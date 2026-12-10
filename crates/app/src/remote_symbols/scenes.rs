@@ -56,5 +56,6 @@ pub fn signing_in(s: &mut State) {
     s.remote_symbols_select(1);
     let form = s.remote_symbols.as_mut().expect("open");
     form.signing_in = true;
+    form.busy_since = Some(std::time::Instant::now());
     form.row_notice = Some(("Finish signing in in your browser. The sign-in stops after 2 minutes.".to_owned(), false));
 }

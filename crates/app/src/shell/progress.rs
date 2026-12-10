@@ -5,7 +5,7 @@ use rune_kit::Progress;
 
 use crate::theme::{Colors, kit, text as ty};
 
-pub(super) fn progress_row(c: &Colors, what: &str, count: Option<(u64, u64)>, fraction: Option<f32>, elapsed: Option<Duration>, cancel: Option<El>) -> El {
+pub(crate) fn progress_row(c: &Colors, what: &str, count: Option<(u64, u64)>, fraction: Option<f32>, elapsed: Option<Duration>, cancel: Option<El>) -> El {
     let mut label = what.to_owned();
     if let Some((done, total)) = count {
         label.push_str(&format!(" \u{b7} {done} of {total}"));
