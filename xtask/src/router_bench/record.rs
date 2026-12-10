@@ -36,6 +36,7 @@ pub(super) struct Record {
 }
 
 #[derive(Serialize, Deserialize, Default, Clone)]
+#[serde(default)]
 pub(super) struct Identity {
     pub schema: u32,
     pub row: String,
@@ -45,6 +46,9 @@ pub(super) struct Identity {
     pub dirty: bool,
     pub build: String,
     pub machine: Machine,
+    pub quiet: bool,
+    pub load_average_1m: f64,
+    pub slots_in_use: u32,
     pub kicad_cli_version: String,
     pub args: Value,
     pub repeat: u32,

@@ -102,6 +102,10 @@ impl State {
         *self.ui.footprint_editor = app_settings(new_footprint_editor_settings);
         *self.ui.pl_editor = app_settings(new_pl_editor_settings);
         self.viewer3d.settings_loaded = false;
+        if let Some(dir) = settings_dir() {
+            self.ui.habits = crate::shell::habits::Habits::defaults(Some(&dir));
+            self.ui.habits.save(&dir);
+        }
         self.open_preferences();
         let mut fresh = self.preferences.take().expect("Preferences was just opened");
         fresh.page = page;

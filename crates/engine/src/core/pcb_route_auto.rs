@@ -31,6 +31,8 @@ use super::pcb_route_connect::{field_route, FieldStats};
 use super::pcb_route_couple::{Group, groups, match_lengths, route_group};
 use super::pcb_route_field::Bias;
 use super::pcb_route_pairs::PairLeg;
+use super::pcb_route_check::settle;
+use super::pcb_route_plan::{Skipped, describe, skipped};
 use super::pcb_route_explain::explain;
 use super::pcb_route_limits::{Limit, ViaBan, apart, apply_to_board, limit, narrowed, refuse};
 use super::pcb_route_verify::{BaseFills, Remedy, breaches};
@@ -117,8 +119,11 @@ pub(super) const AUTOROUTE: CommandDef = CommandDef {
     title: "Autoroute",
     description: "Routes the unrouted connections of the board, of the given nets, or of the given items, with KiCad's \
                   router, and keeps the board's design rules. Connections go shortest first. Each one is \
-                  searched over the clearance field of the board: every signal layer, a via wherever one fits. The \
-                  router lays the found path, so the track has the widths and clearances of the board's rules. Tracks \
+                  searched over the clearance field of the board: every enabled copper layer, a via wherever one fits. The \
+                  router lays the found path, so the track has the widths and clearances of the board's rules, except that \
+                  a pad which leaves no room for the class width gets a narrower track, never below half of that width or \
+                  the board minimum: narrowed lists those. A connection that ends in a copper zone is not routed: skipped \
+                  lists it. With plan_only nothing is searched or changed, and the output says what a run would route. Tracks \
                   and vias that were on the board before the call stay as they are, the same items, unless shove is set. \
                   The result is checked before it is kept: a route that would add a clearance, hole, edge, solder mask, \
                   disallow, track or via size, length, skew, via count or differential pair violation, or cut a zone off from \
@@ -142,6 +147,7 @@ pub(super) const AUTOROUTE: CommandDef = CommandDef {
         ArgDef::new("via_cost", ArgKind::Integer, "The track length in nanometres that one via is worth to the field search: a longer way on one layer is taken up to this much before a via is placed.").default("30000000"),
         ArgDef::new("variants", ArgKind::Bool, "After the field search, try the fixed layer and via variants.").default("true"),
         ArgDef::new("timing", ArgKind::Bool, "Add the measured times of the stages and of the connections to the output. They differ from run to run; the rest of the output does not.").default("false"),
+        ArgDef::new("plan_only", ArgKind::Bool, "Read the board and the rules and report what a run would route and how, without searching or changing anything.").default("false"),
     ],
     kicad_actions: &["pcbnew.InteractiveRouter.Autoroute"],
     run: autoroute,
@@ -182,6 +188,7 @@ pub(super) struct Layers {
 pub(super) struct Entry {
     pub(super) of: Vec<usize>,
     pub(super) changes: Vec<BoardChange>,
+    pub(super) narrowed: Option<Value>,
 }
 
 fn replaces(change: &BoardChange, existing: &HashSet<Kiid>) -> bool {
@@ -218,14 +225,14 @@ fn reroute_around(worlds: &mut Worlds, board: &Board, plan: &Plan, layers: &[Lay
         if ripped.contains(&slot) {
             again.extend(&entry.of);
         } else {
-            trial.push(Entry { of: entry.of.clone(), changes: entry.changes.clone() });
+            trial.push(Entry { of: entry.of.clone(), changes: entry.changes.clone(), narrowed: entry.narrowed.clone() });
         }
     }
     worlds.reset(all(&trial))?;
     let name = |index: usize| plan.net_names[plan.connections[index].net as usize].clone();
     for next in std::iter::once(index).chain(again.clone()) {
         match try_connection(worlds, board, &plan.connections[next], &layers[next], plan, PnsMode::Walkaround, stats) {
-            Ok(changes) => trial.push(Entry { of: vec![next], changes }),
+            Ok(changes) => trial.push(Entry { of: vec![next], changes, narrowed: stats.narrowing.take() }),
             Err(why) => {
                 stats.rips.push(json!({ "for": name(index), "ripped": again.iter().map(|&index| name(index)).collect::<Vec<_>>(), "kept": false, "stopped_at": name(next), "reason": why }));
                 worlds.reset(before)?;
@@ -261,13 +268,12 @@ pub(super) fn layers_of(board: &Board, item: ItemRef) -> Vec<PcbLayerId> {
     board.enabled_layers.cu_stack().into_iter().filter(|layer| set.contains(*layer)).collect()
 }
 
-fn signal_layers(board: &Board) -> Vec<PcbLayerId> {
+fn search_layers(board: &Board) -> Vec<PcbLayerId> {
     let mut found: Vec<(usize, PcbLayerId)> = board
         .enabled_layers
         .cu_stack()
         .into_iter()
         .map(|layer| (board.tracks.iter().filter(|track| matches!(track, BoardTrack::Track(track) if track.layer == layer)).count(), layer))
-        .filter(|&(tracks, layer)| tracks > 0 || !board.zones.iter().any(|zone| !zone.is_rule_area && zone.layers.contains(layer)))
         .collect();
     found.sort_by_key(|&(tracks, layer)| (tracks, layer.0));
     found.into_iter().map(|(_, layer)| layer).collect()
@@ -425,7 +431,7 @@ fn vias_in(log: &[Entry]) -> usize {
 pub(super) struct Plan {
     pub(super) connections: Vec<Connection>,
     pub(super) layers_for: Vec<Layers>,
-    net_names: Vec<String>,
+    pub(super) net_names: Vec<String>,
     pub(super) vias: bool,
     pairs: bool,
     shove: bool,
@@ -436,11 +442,20 @@ pub(super) struct Plan {
     pub(super) via_cost: i64,
     pub(super) skew: Option<i64>,
     pub(super) file: PathBuf,
+    pub(super) skipped: Vec<Skipped>,
 }
 
 impl Plan {
     fn in_order(&self, order: &[usize]) -> Plan {
         Plan { connections: order.iter().map(|&index| self.connections[index]).collect(), layers_for: order.iter().map(|&index| self.layers_for[index].clone()).collect(), ..self.clone() }
+    }
+
+    pub(super) fn searched_layers(&self) -> &[PcbLayerId] {
+        self.layers_for.first().map_or(&[], |layers| &layers.middle)
+    }
+
+    pub(super) fn planes(&self) -> &[PcbLayerId] {
+        self.layers_for.first().map_or(&[], |layers| &layers.planes)
     }
 
     pub(super) fn read(board: &Board, file: &std::path::Path, args: &Args) -> Result<Plan, CommandError> {
@@ -458,10 +473,11 @@ impl Plan {
         let items = selected_items(board, args.opt_ids("items").unwrap_or(&[]))?;
         let edges = ConnectivityData::build(&mut board.clone()).unconnected_edges();
         let connections = connections(&edges, &nets, &items);
-        let middle = signal_layers(board);
+        let skipped = skipped(board, &edges, &nets, &items);
+        let middle = search_layers(board);
         let planes = plane_layers(board, &middle);
         let layers_for = connections.iter().map(|connection| Layers { source: layers_of(board, connection.source), target: layers_of(board, connection.target), middle: middle.clone(), planes: planes.clone(), vias: args.bool("vias"), bias: None }).collect();
-        Ok(Plan { connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: args.bool("shove"), explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf() })
+        Ok(Plan { connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: args.bool("shove"), explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped })
     }
 }
 
@@ -477,6 +493,11 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let plan = Plan::read(&board.1, design.file(DocId::Board), args)?;
     let inputs = RouterInputs::of(commit.design(), commit.project(), None, None);
     let base = commit.design().pcb().clone();
+    if args.bool("plan_only") {
+        let mut spec = read_spec(&plan, &base, &inputs);
+        commit.output(describe(&base, &plan, &mut spec));
+        return Ok(());
+    }
     let tool = if plan.shove {
         Some(command_tool(commit)?)
     } else {
@@ -599,7 +620,7 @@ fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<Rout
         };
         spent.entry(index).or_default()[0] += pns_counters::get(Counter::CollisionPairs) - before;
         match routed {
-            Ok(changes) => log.push(Entry { of: vec![index], changes }),
+            Ok(changes) => log.push(Entry { of: vec![index], changes, narrowed: field_stats.narrowing.take() }),
             Err(reason) => {
                 let neck = field_stats.neck.take();
                 let rerouted = match neck.as_ref().and_then(neck_point) {
@@ -635,7 +656,7 @@ fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<Rout
             spent.entry(index).or_default()[1] += pns_counters::get(Counter::CollisionPairs) - before;
             match tried {
                 Ok(changes) => {
-                    log.push(Entry { of: vec![index], changes });
+                    log.push(Entry { of: vec![index], changes, narrowed: field_stats.narrowing.take() });
                     failed.remove(&index);
                     necks.remove(&index);
                     routed += 1;
@@ -694,9 +715,12 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let Laid { mut log, failed, passes, spent, stages, necks, field: field_stats, per_connection, rebuilt, tool } = laid;
     let cancelled = || job.cancelled();
     let pairs = if plan.pairs { match_lengths(plan, base_board, inputs, &spec, &mut log, job) } else { Vec::new() };
+    let mut failed = failed;
+    let read_back = settle(plan, base_board, inputs, &mut log, &mut failed);
 
     let vias_placed = vias_in(&log);
     let routed: usize = log.iter().map(|entry| entry.of.len()).sum();
+    let narrowed: Vec<Value> = log.iter().filter_map(|entry| entry.narrowed.clone()).collect();
     let changes: Vec<BoardChange> = log.into_iter().flat_map(|entry| entry.changes).collect();
     let explained = if *explains && !failed.is_empty() { explain(inputs, base_board, &changes, connections, &failed) } else { BTreeMap::new() };
     let failures: Vec<Value> = failed
@@ -718,7 +742,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         .collect();
     let floor_length: i64 = connections.iter().map(|connection| octile_length(connection.from, connection.to)).sum();
     let floor_vias = layers_for.iter().filter(|layers| !layers.source.iter().any(|layer| layers.target.contains(layer))).count();
-    let mut output = json!({ "routed": routed, "connections": connections.len(), "vias": vias_placed, "failed": failures, "passes": passes, "field": field_stats.json(), "floor": { "length_nm": floor_length, "vias": floor_vias }, "cancelled": cancelled(), "spec": spec.json() });
+    let mut output = json!({ "routed": routed, "connections": connections.len(), "vias": vias_placed, "failed": failures, "passes": passes, "field": field_stats.json(), "floor": { "length_nm": floor_length, "vias": floor_vias }, "cancelled": cancelled(), "spec": spec.json(), "skipped": plan.skipped, "narrowed": narrowed, "read_back": { "unjoined": read_back.unjoined, "dangling_removed": read_back.dangling_removed } });
     if !pairs.is_empty() {
         output["pairs"] = json!(pairs);
     }

@@ -291,7 +291,7 @@ impl Python {
         };
         let request = json!({ "run": { "entry": plugin.manifest.entry, "params": params } }).to_string();
         if worker.send(&request).is_err() {
-            return Err(Failure::new("Python does not answer", plugin.manifest.id.clone(), worker.last_words(), ""));
+            return Err(Failure::new("Python does not answer", plugin.manifest.id.clone(), worker.last_words(), "the Python worker stopped; run the plugin again"));
         }
         Ok(PythonGuest { worker: Some(worker), home: self.workers.clone(), dir: plugin.dir.clone(), logs, idle: false })
     }

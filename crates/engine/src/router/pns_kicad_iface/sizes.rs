@@ -102,6 +102,14 @@ impl KicadIface<'_> {
         self.resolver.query_constraint(ty, Some(a.as_ref()), b.map(Item::as_ref), layer, constraint)
     }
 
+    pub fn width_rule_min(&self, net: NetHandle, at: V2, layer: i32) -> Option<i32> {
+        let mut segment = Segment::new(Seg::new(at, at), net);
+        segment.base.layers = PnsLayerRange::new(layer, layer);
+        let mut constraint = Constraint::default();
+        let found = self.query_dummy(ConstraintType::Width, &Item::Segment(segment), None, layer, &mut constraint);
+        (found && constraint.value.has_min()).then(|| constraint.value.min())
+    }
+
     pub fn import_sizes(
         &self,
         world: &World<'_>,
