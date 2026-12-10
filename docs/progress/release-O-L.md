@@ -8,8 +8,8 @@ Brief: `docs/plans/2026-12-09-release/LEAD-BRIEF.md`.
 
 | Id | Builder | State | Lane | Branch | Batch |
 | --- | --- | --- | --- | --- | --- |
-| O1 | lead | committed `e3d5b5b9b`, tests running | none | `int/O-L` | 1 |
-| L1 | Ember | lane running (started 2026-12-09 23:0x) | [O-L L1](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A3ae7b456-2fd6-45cc-ab96-9703a1c2d07f%3Adelegate-task%3Aol-l1-1) | `t3/ol-l1` | |
+| O1 | lead | handed over in batch 1; `user.hotkeys` waits for the rule 37 ruling | none | `int/O-L` | 1 |
+| L1 | Ember | accepted with two lead fixes, in batch 1; KNOWN-70 stays open for U4m | [O-L L1](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A3ae7b456-2fd6-45cc-ab96-9703a1c2d07f%3Adelegate-task%3Aol-l1-1) | `t3/ol-l1` | 1 |
 | O2a | lead (screen, motion), then Ember (states, scenes, wizard removal) | waits for W1A, W3A, U0f in `v02` | | | |
 | O2b | Ember | waits for O2a | | | |
 | O3a | Ember | waits for O1, O2b | | | |
