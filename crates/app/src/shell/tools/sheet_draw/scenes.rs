@@ -24,15 +24,15 @@ pub fn scene_unfold(s: &mut State, chain: bool, label: &str) {
     let Some(bus) = bus else { return };
     s.set_selection([bus].into_iter().collect());
     s.ui.pointer = None;
-    super::super::chooser::open_unfold(s);
+    super::super::super::chooser::open_unfold(s);
     if !chain {
         return;
     }
     if let Some(chooser) = s.chooser.as_mut() {
         chooser.filter = rune::TextEdit::new("d3");
     }
-    super::super::chooser::search_again(s);
-    super::super::chooser::pick(s, None);
+    super::super::super::chooser::search_again(s);
+    super::super::super::chooser::pick(s, None);
     if let Some(d) = draw(s) {
         let (first, cursor) = (V2::new(1_778_000, 762_000), V2::new(2_032_000, 508_000));
         d.cursor = Some((first, false));
@@ -82,8 +82,8 @@ pub fn scene_drag(s: &mut State) {
     s.set_selection([symbol].into_iter().collect());
     s.ui.pointer = Some([700.0, 450.0]);
     s.run(Action::DragKeep);
-    super::edit::moved(s, [700.0, 450.0], rune::Mods::default());
-    super::edit::moved(s, [780.0, 500.0], rune::Mods::default());
+    super::super::edit::moved(s, [700.0, 450.0], rune::Mods::default());
+    super::super::edit::moved(s, [780.0, 500.0], rune::Mods::default());
 }
 
 pub fn scene_drag_collision(s: &mut State) {
@@ -96,8 +96,8 @@ pub fn scene_drag_collision(s: &mut State) {
     let end = screen(s, V2::new(1_689_100, 1_244_600));
     s.ui.pointer = Some(start);
     s.run(Action::DragKeep);
-    super::edit::moved(s, start, rune::Mods::default());
-    super::edit::moved(s, end, rune::Mods::default());
+    super::super::edit::moved(s, start, rune::Mods::default());
+    super::super::edit::moved(s, end, rune::Mods::default());
 }
 
 pub fn scene_sheet_import_staged(s: &mut State) {
@@ -130,7 +130,7 @@ pub fn scene_image_staged(s: &mut State) {
     let at = V2::new(1_270_000, 1_143_000);
     image_chosen(s, &file, at);
     place(s, Kind::Image, at, &mut Tx::default());
-    super::selection_tool(s);
+    super::super::selection_tool(s);
     let ids: std::collections::HashSet<Kiid> = s.last_added.iter().copied().collect();
     if ids.is_empty() {
         eprintln!("kelvin: scene set-up image-staged: the image was not placed");
@@ -206,7 +206,7 @@ pub fn scene_sheet_pin(s: &mut State, labelled: bool, typed: &str) {
         staged(s, "sheet.add", json!({ "document": document, "name": "Power", "file": "power.kicad_sch", "at": nm(at), "size": nm(V2::new(1_016_000, 762_000)) }));
         let hit = sheet_edge(s, V2::new(at.x, at.y + 254_000));
         if let Some(hit) = hit {
-            super::super::sheet_pin::open(s, hit.id, hit.name, hit.side, hit.offset);
+            super::super::super::sheet_pin::open(s, hit.id, hit.name, hit.side, hit.offset);
         }
         if let Some(prompt) = s.sheet_pin.as_mut() {
             prompt.filter = rune::TextEdit::new(typed);
@@ -224,7 +224,7 @@ pub fn scene_sheet_pin(s: &mut State, labelled: bool, typed: &str) {
     };
     let Some((id, name, pins)) = found else { return };
     staged(s, "item.delete", json!({ "ids": pins }));
-    super::super::sheet_pin::open(s, id, name, "left", 25_400_000);
+    super::super::super::sheet_pin::open(s, id, name, "left", 25_400_000);
     if let Some(prompt) = s.sheet_pin.as_mut() {
         prompt.filter = rune::TextEdit::new(typed);
     }

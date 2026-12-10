@@ -27,10 +27,10 @@ pub fn sheet_scene_at(s: &mut State, at: [f64; 2], points_per_mm: f64) {
     });
     let Some((id, position)) = symbol else {
         eprintln!("kelvin: scene set-up craft-rubber: no wired symbol near the target");
-        s.canvases[super::SHEET].jump_to(([at[0] * 1e4, at[1] * 1e4], points_per_mm * 1e-4));
+        s.canvases[super::super::SHEET].jump_to(([at[0] * 1e4, at[1] * 1e4], points_per_mm * 1e-4));
         return;
     };
-    s.canvases[super::SHEET].jump_to(([f64::from(position.x), f64::from(position.y)], points_per_mm * 1e-4));
+    s.canvases[super::super::SHEET].jump_to(([f64::from(position.x), f64::from(position.y)], points_per_mm * 1e-4));
     s.set_selection([id].into_iter().collect());
     let from = screen(s, position);
     s.ui.pointer = Some(from);

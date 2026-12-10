@@ -10,7 +10,7 @@ pub fn scene(s: &mut State, kind: Kind, state: &str) {
     }
     let mut d = Draw::new(kind);
     if kind == Kind::Zone {
-        d.net = super::zone_settings::start_net(s);
+        d.net = super::super::zone_settings::start_net(s);
     }
     if matches!(kind, Kind::ZoneCutout | Kind::ZoneSimilar) {
         d.source = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| board.zones.first().map(|zone| zone.uuid));
@@ -94,7 +94,7 @@ pub fn scene(s: &mut State, kind: Kind, state: &str) {
     }
     s.tools.active = Some(Active::Draw(d));
     if state == "settings" {
-        super::zone_settings::ask(s);
+        super::super::zone_settings::ask(s);
     }
     if state == "commit" && kind == Kind::Barcode {
         draw(s).expect("the tool was just set").end = at(0.0, 0.0);
