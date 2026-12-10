@@ -123,6 +123,15 @@ pub struct Checker {
     pub excluded: Vec<String>,
     pub selected: Option<String>,
     pub descriptions: Vec<(String, Vec<String>)>,
+    pub removed: Option<Removed>,
+}
+
+pub struct Removed {
+    pub messages: Vec<(String, String)>,
+    pub targets: Vec<(String, [i64; 2], Vec<String>)>,
+    pub descriptions: Vec<(String, Vec<String>)>,
+    pub excluded: Vec<String>,
+    pub selected: Option<String>,
 }
 
 pub struct Export {

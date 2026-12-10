@@ -1913,6 +1913,10 @@ impl State {
     }
 
     fn history(&mut self, redo: bool) {
+        if !redo && crate::dialogs::pcb::footprint_checker::restore_deleted(self) {
+            self.toast("Markers restored", "The deleted markers are back.", false);
+            return;
+        }
         if self.send_history_away(redo) {
             return;
         }

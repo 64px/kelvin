@@ -78,7 +78,19 @@ pub(super) fn footer(s: &State, form: &Form) -> Footer {
     if let Some(dialog) = form.dialog {
         for (i, button) in dialog.buttons.iter().enumerate().filter(|&(i, _)| dialog.default != Some(i)) {
             let press = button.press;
-            extra.push(Action::new(format!("dialog-button-{i}"), button.label, move |s: &mut State, _| press(s)));
+            let mut action = Action::new(format!("dialog-button-{i}"), button.label, move |s: &mut State, _| press(s));
+            if dialog.command == "footprint.checker" {
+                if button.label == "Delete Marker" || button.label == "Delete All Markers" {
+                    action = action.danger();
+                }
+                if button.label == "Delete Marker" && form.checker.as_ref().is_none_or(|checker| checker.selected.is_none()) {
+                    action = action.disabled("Select a problem first");
+                }
+                if button.label == "Delete All Markers" && form.messages.is_empty() {
+                    action = action.disabled("No problems to clear");
+                }
+            }
+            extra.push(action);
         }
         if !dialog.apply.is_empty() && dialog.default.is_some() {
             extra.push(Action::new("dialog-apply", dialog.apply, |s: &mut State, _| apply(s)));
