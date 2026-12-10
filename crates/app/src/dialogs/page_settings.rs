@@ -117,7 +117,7 @@ const fn dialog(command: &'static str, controls: &'static [Control], load: fn(&S
         changed: unchanged,
         key: title_key,
         check: no_check,
-        apply: "OK",
+        apply: "Save page settings",
         buttons: &BUTTONS,
         default: None,
         modeless: false,

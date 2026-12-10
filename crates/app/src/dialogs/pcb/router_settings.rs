@@ -53,7 +53,7 @@ pub static ROUTER_SETTINGS: Dialog = Dialog {
     changed: unchanged,
     key: title_key,
     check: no_check,
-    apply: "OK",
+    apply: "Save router settings",
     buttons: &[],
     default: None,
     modeless: false,
