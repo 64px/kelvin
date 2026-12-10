@@ -1,0 +1,89 @@
+use super::*;
+use rune::{KeyEvent, Tx};
+
+#[test]
+fn kicad_key_codes_become_chords() {
+    assert_eq!(kicad_chord(MD_CTRL + 'Z' as i32).as_deref(), Some("mod+z"));
+    assert_eq!(kicad_chord(MD_ALT + WXK_LEFT).as_deref(), Some("alt+left"));
+    assert_eq!(kicad_chord(WXK_F1).as_deref(), Some("f1"));
+    assert_eq!(kicad_chord('}' as i32).as_deref(), Some("shift+bracketright"));
+    assert_eq!(kicad_chord('`' as i32).as_deref(), Some("backquote"));
+    assert_eq!(kicad_chord(0), None);
+}
+
+fn key_event(chord: &str) -> KeyEvent {
+    let mut mods = rune::Mods::default();
+    let mut key = None;
+    for part in chord.split('+') {
+        match part {
+            "mod" => (mods.cmd, mods.ctrl, mods.logo) = (true, !cfg!(target_os = "macos"), cfg!(target_os = "macos")),
+            "alt" => mods.alt = true,
+            "shift" => mods.shift = true,
+            text => key = Some(rune::Key::Text(text.to_owned())),
+        }
+    }
+    KeyEvent { key: key.expect("the chord names a key"), mods }
+}
+
+#[test]
+fn a_frame_action_that_the_user_bound_to_a_key_goes_before_a_common_action_on_that_key() {
+    let common = ROWS.iter().position(|row| row.1.starts_with("common.") && row.4 == Scope::Everywhere && find_action(row.1).is_some_and(|action| kicad_chord(action.get_default_hot_key()).is_some_and(|chord| chord.len() == 1 || chord.starts_with("mod+") && chord.len() == 5))).expect("a common action with a key");
+    let frame = ROWS.iter().rposition(|row| row.1.starts_with("pcbnew.") && row.4 == Scope::Everywhere && row.5.is_empty()).expect("a board action without a key");
+    assert!(common < frame);
+    let (common_id, frame_id) = (ROWS[common].1, ROWS[frame].1);
+    let key = find_action(common_id).unwrap().get_default_hot_key();
+    let chord = kicad_chord(key).expect("the key of the common action has a chord");
+    let mut bound = default_bindings();
+    bound.iter_mut().find(|bound| bound.action.name == frame_id).unwrap().set_hot_key(key, 0);
+    let keymap = Keymap::with_hotkeys(Preset::KiCad, Some(kicad_hotkeys_of(bound)));
+    let ids = |keymap: &Keymap| -> Vec<&'static str> { keymap.actions(&key_event(&chord), &Tx::default(), Area::Board).into_iter().map(|action| keymap.binding(action).id).collect() };
+    assert_eq!(ids(&keymap).first(), Some(&frame_id), "the user bound board action comes first: {:?}", ids(&keymap));
+    let stock = Keymap::with_hotkeys(Preset::KiCad, Some(kicad_hotkeys_of(default_bindings())));
+    assert_eq!(ids(&stock).first(), Some(&common_id), "without the user binding the common action keeps its place");
+}
+
+
+#[test]
+fn no_two_rows_of_one_view_share_a_key() {
+    use kelvin_engine::action::ActionScope;
+    const DOUBLE_BOUND: &[&[&str]] = &[
+        &["pcbnew.InteractiveDrawing.incWidth", "pcbnew.Control.changeTrackLayerNext"],
+        &["pcbnew.InteractiveDrawing.decWidth", "pcbnew.Control.changeTrackLayerPrev"],
+        &["pcbnew.Control.layerToggle", "pcbnew.InteractiveRouter.PlaceVia"],
+        &["pcbnew.InteractiveRouter.ContinueFromEnd", "pcbnew.PadTool.explodePad", "pcbnew.PadTool.recombinePad", "pcbnew.EditorControl.EditFpInFpEditor", "pcbnew.TableEditor.editTable"],
+        &["pcbnew.InteractiveEdit.flip", "pcbnew.InteractiveRouter.AttemptFinish"],
+        &["pcbnew.InteractiveEdit.rotateCw", "pcbnew.InteractiveRouter.CycleRouterMode"],
+        &["common.Control.saveAs", "eeschema.Simulation.saveWorkbookAs"],
+        &["common.Control.new", "pcbnew.ModuleEditor.newFootprint", "eeschema.Simulation.newAnalysisTab"],
+        &["pcbnew.InteractiveSelection.unrouteSegment", "pcbnew.InteractiveRouter.UndoLastSegment", "pcbnew.InteractiveDrawing.deleteLastPoint"],
+        &["pcbnew.LengthTuner.Settings", "common.Control.libraryTreeSearch"],
+    ];
+    for preset in [Preset::Kelvin, Preset::KiCad] {
+        let keymap = Keymap::new(preset);
+        for platform in [KeyPlatform::Windows, KeyPlatform::Mac] {
+            for area in [Area::Board, Area::Schematic, Area::Symbol, Area::Manager, Area::Gerber, Area::DrawingSheet, Area::Viewer3d] {
+                let shown: Vec<&Binding> = keymap.binds.iter().filter(|b| b.scope.applies(area)).collect();
+                for (i, a) in shown.iter().enumerate() {
+                    for b in &shown[i + 1..] {
+                        let tool = |x: &Binding| ROWS.iter().find(|r| r.0 == x.action).and_then(|r| find_action(r.1)).map(|k| (k.scope, k.get_tool_name()));
+                        if let (Some((ActionScope::Context, ta)), Some((ActionScope::Context, tb))) = (tool(a), tool(b))
+                            && ta != tb
+                        {
+                            continue;
+                        }
+                        if DOUBLE_BOUND.iter().any(|pair| pair.contains(&a.id) && pair.contains(&b.id)) {
+                            continue;
+                        }
+                        if (a.scope == Scope::Everywhere) != (b.scope == Scope::Everywhere) {
+                            continue;
+                        }
+                        for chord in a.keys.chords_on(platform) {
+                            let clash = b.keys.chords_on(platform).iter().any(|other| other.to_string() == chord.to_string());
+                            assert!(!clash, "{} and {} share {chord} ({preset:?}, {platform:?}, {area:?})", a.name, b.name);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -36,6 +36,8 @@ fn zoom_in_of_the_view_menu_zooms_in_every_editor() {
         s.run(action);
         let (_, after) = s.canvases[canvas].destination();
         assert!((after - before * factor_in).abs() <= before * factor_in * 1e-9, "{view:?}: Zoom In grows the zoom by one step: {before} -> {after}");
+        let landed = s.canvases[canvas].destination();
+        s.canvases[canvas].jump_to(landed);
         let factor_out = s.zoom_step_factor(false);
         let Target::Command(action) = command_target(&s, "common.Control.zoomOutCenter") else { panic!("{view:?}: Zoom Out of the View menu resolves to no command") };
         s.run(action);
