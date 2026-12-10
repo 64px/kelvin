@@ -25,6 +25,20 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 
 - No paid agent runs (EXECUTION.md section 5). A7a's launch path is proven by test and `--dry`.
 
+## A7c design (prepared; build when S3a is in v02)
+
+Read against `int/S-2` for `policy.rs`, `run.rs`, `host.rs`, `outside.rs`.
+
+- `plugins/policy.rs`: `enum Level {Read, Design, Project, All}` (Ord), `parse`, `name`, `permissions()`. `Permissions` keeps the level it came from (`within` keeps the outer one), so `denied` says "needs level X; this session runs at Y" when the level lacks the permission, and the manifest message otherwise.
+- `policy_gate.txt` gets a level column, read at run time with `include_str!` (`level_of(op)`); default for an unlisted operation: command = design, query = read. `export_vrml {copy_models}` is raised to project by argument. File-reading arguments (`file:Path`, `Reads`, worksheet embed) need project when given. A test fails on a row without a level.
+- `Script::agent(source, permissions)`; the two production callers pass the session's level, test callers `Permissions::all()`.
+- Enforcement is at the leaves, since `do` is a composite: scripts and plans by permissions (`host.rs::apply` also requires the level of each command); direct tools (`edit`, `apply_batch`, command, query, VCS, project, route-step, `save`, `undo`) by one `gate` in `ax/access.rs`, called from `mcp::serve` (via `Recover`'s sibling hook), `session::local_call` and the app's `agent_call`. Below project, direct command calls are previewed and their diff checked with `require_writes`.
+- `Access {asked, root, level}` in `ax/access.rs`: root = the given project, else the first design opened or made; `open`/`do {path}` outside it needs all; pin `<root>/.kelvin/agent-level` read when the root is set and when another project is adopted, only lowers; a bad word is an error.
+- `.kelvin` joins `KEPT_FOLDERS` in `outputs.rs`, so no export or plugin write reaches the pin. `plugin scaffold` still writes `.kelvin/plugins/` (a different path; its id cannot leave the folder) and needs project.
+- A Python plugin run or test from an agent needs all (it is a program with no sandbox). A JavaScript plugin's permissions are cut to the level's.
+- `--attach`: `--level`/`KELVIN_LEVEL` goes in the hello line; the app takes the lowest of that, `agents.json` top-level `level` (default project) and the pin. Read-only line in the agent settings.
+- Shared with A-2: `cli/src/surface.rs` (`do_local`, `open_local`). A8a (A-2, running) may touch `do_tool.rs`; A7c does not.
+
 ## Open
 
 - Nothing yet.
