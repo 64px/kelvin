@@ -15,9 +15,9 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | A7a | Ember | 4 | A1a, A2a, A3a, A7c (all in int/A-3) | done, batch 1 (done/A7a.md) | `t3/a7a` merged |
 | A6f | Ember | 5 | A3c (in v02) | done, batch 1 (done/A6f.md) | `t3/a6f` merged |
 | A7d | Ember | 5 | A7a, A7b, A7c, U1a (U-1), W4A (W) | todo | |
-| A6b | Ember | 9 | A3c, A4a, A4b, A6a, A8c | late | |
-| A6c | Ember | 9 | A3d, A3e, A8c | late | |
-| A6d | Ember | 9 | A3c, A8c | late | |
+| A6b | Ember | 9 | A3c, A4a, A4b, A6a, A8c | lane running (base v02 4fe61fb5f) | `t3/a6b`, thread `thread:delegated-task:command%3Amcp%3A7461425a-c5fa-44fc-8176-43996769d665%3Adelegate-task%3Aa3-lane-a6b-1` |
+| A6c | Ember | 9 | A3d, A3e, A8c | lane running (base v02 4fe61fb5f) | `t3/a6c`, thread `thread:delegated-task:command%3Amcp%3A7461425a-c5fa-44fc-8176-43996769d665%3Adelegate-task%3Aa3-lane-a6c-1` |
+| A6d | Ember | 9 | A3c, A8c | lane running (base v02 4fe61fb5f) | `t3/a6d`, thread `thread:delegated-task:command%3Amcp%3A7461425a-c5fa-44fc-8176-43996769d665%3Adelegate-task%3Aa3-lane-a6d-1` |
 
 `crates/ax/src/do_tool.rs` and `crates/cli/src/surface.rs` are shared with A-2: check `docs/progress/release-A-2.md` before a lane of this group touches either.
 
@@ -50,4 +50,5 @@ A6e, A7b, A7c, A6f, A6a, A7a. Next: A7d (A7a, A7b, A7c, U1a now met; check W4A i
 
 ## Open
 
-- Nothing yet.
+- Batch 1 is in `v02`. A7d waits on W4A (todo). A6b, A6c, A6d lanes started 2026-12-10 after A8c (A-2 batch 10). Agent text on `v02` has 6 B free: a batch that adds a byte cuts one.
+- My merged lane worktrees (A6e, A6a, A6f, A7a) are removed.
