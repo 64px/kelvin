@@ -99,9 +99,9 @@ pub fn wanted(refs: &Value) -> Result<Vec<String>, Failure> {
         Value::String(text) => Ok(split(text)),
         Value::Array(list) => list
             .iter()
-            .map(|value| value.as_str().map(str::to_string).ok_or_else(|| Failure::new("bad arguments", "references", format!("expected a reference, found {value}"), "")))
+            .map(|value| value.as_str().map(str::to_string).ok_or_else(|| Failure::example("bad arguments", "references", format!("expected a reference, found {value}"), "every item of the list is a reference", "kelvin.footprints([\"R1\", \"C3\"])")))
             .collect(),
-        other => Err(Failure::new("bad arguments", "references", format!("expected \"R1\", \"R*,C3\" or a list, found {other}"), "")),
+        other => Err(Failure::example("bad arguments", "references", format!("expected \"R1\", \"R*,C3\" or a list, found {other}"), "pass one reference, a comma list, or a glob", "kelvin.footprints(\"R*\")")),
     }
 }
 
@@ -171,7 +171,7 @@ pub fn properties(engine: &Engine, id: &str) -> Result<Value, Failure> {
 
 pub fn zones_at(engine: &Engine, points: &[[i64; 2]]) -> Result<Value, Failure> {
     let Some((_, board)) = engine.design().board.as_ref() else {
-        return Err(Failure::new("no board", "kelvin.board.zonesAt", "the open design has no board", ""));
+        return Err(Failure::example("no board", "kelvin.board.zonesAt", "the open design has no board", "open a design with a board first; kelvin.summary() shows what is open", "kelvin.summary()"));
     };
     let coordinate = |value: i64| i32::try_from(value).map_err(|_| Failure::new("bad arguments", "kelvin.board.zonesAt", format!("{value} is out of range"), "lengths are in nanometres"));
     let zones: Vec<_> = board.zones.iter().filter(|zone| !zone.is_rule_area).map(|zone| (zone, zone.layers.copper_only().seq())).collect();

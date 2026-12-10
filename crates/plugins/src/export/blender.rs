@@ -160,7 +160,7 @@ pub(crate) fn blender(engine: &Engine, reach: &Reach, may_start: bool, written: 
     let root = outputs::project_dir(engine, OP)?;
     let model = outputs::inside(engine, OP, &args.model)?;
     if !(16..=7680).contains(&args.resolution[0]) || !(16..=4320).contains(&args.resolution[1]) || !(1..=4096).contains(&args.samples) {
-        return Err(Failure::new("bad arguments", OP, "resolution is 16x16 to 7680x4320 and samples 1 to 4096", ""));
+        return Err(Failure::example("bad arguments", OP, "resolution is 16x16 to 7680x4320 and samples 1 to 4096", "pass a resolution and samples in those ranges", format!("kelvin.blender.open({{model: {:?}, resolution: [1280, 720], samples: 16}})", args.model)));
     }
     if reach.dry {
         return Ok(json!({ "would_open": args.model }));
