@@ -23,6 +23,9 @@ pub fn start(s: &mut State) {
     if s.ui.view != View::Board || s.engine.is_none() {
         return;
     }
+    if super::refused_while_autorouting(s) {
+        return;
+    }
     super::selection_tool(s);
     s.set_selection(Default::default());
     wait(s);

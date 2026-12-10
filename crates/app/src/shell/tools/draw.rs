@@ -300,6 +300,9 @@ fn active_layer_name(s: &State) -> Option<String> {
 }
 
 pub fn start(s: &mut State, kind: Kind) {
+    if super::refused_while_autorouting(s) {
+        return;
+    }
     let footprint = s.ui.view == View::Footprint && s.footprint_editor.open.is_some() && footprint_kind(kind);
     if !(s.ui.view == View::Board || footprint) || s.engine.is_none() {
         return;

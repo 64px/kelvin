@@ -1793,6 +1793,9 @@ impl State {
         if self.plugin_locks_board() {
             return Err("A plugin is running: the board is locked until it ends.".to_owned());
         }
+        if self.autoroute_locks_board() {
+            return Err("An autoroute is running: the board is locked until it ends. Esc stops it.".to_owned());
+        }
         self.last_added.clear();
         let auto_fill = self.ui.pcbnew.editing_auto_fill_zones && self.ui.view != View::Footprint;
         let sent: Vec<Call> = calls
@@ -1924,6 +1927,9 @@ impl State {
         self.finish_edit();
         if self.plugin_locks_board() {
             return Err("A plugin is running: the board is locked until it ends.");
+        }
+        if self.autoroute_locks_board() {
+            return Err("An autoroute is running: the board is locked until it ends. Esc stops it.");
         }
         Ok(())
     }

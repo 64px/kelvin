@@ -245,6 +245,10 @@ fn command(checker: Checker, name: &str) -> String {
 }
 
 fn apply(s: &mut State, calls: Vec<Call>) {
+    if s.autoroute_locks_board() {
+        s.toast("Autoroute", "An autoroute is running: the board is locked until it ends. Esc stops it.", false);
+        return;
+    }
     let Some(engine) = s.engine.as_mut() else { return };
     if let Err(error) = engine.apply_batch(&calls) {
         let words = s.command_error_words(&error.command, &error.error);
