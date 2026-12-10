@@ -22,6 +22,10 @@ fn missing_words(form: &Form, names: &[String]) -> String {
     }
 }
 
+fn closes_unchanged(apply: &str) -> bool {
+    apply == "OK" || apply.starts_with("Save ") || ["Apply zone changes", "Convert zone", "Set grid origin"].contains(&apply)
+}
+
 pub(in crate::shell) fn primary_of(form: &Form, running: bool, risky: bool) -> Primary {
     let finished = form.export.as_ref().is_some_and(|export| export.log.is_some());
     let (key, label) = match form.dialog {
@@ -39,7 +43,7 @@ pub(in crate::shell) fn primary_of(form: &Form, running: bool, risky: bool) -> P
         Outcome::Invalid => Some(form.fields.iter().find_map(|field| field.error.clone()).unwrap_or_default()),
         Outcome::Failed(_) if form.export.is_some() => None,
         Outcome::Failed(message) => Some(message.clone()),
-        Outcome::Preview(_) if !form.effect && label != "OK" => Some("Nothing would change.".to_owned()),
+        Outcome::Preview(_) if !form.effect && !(form.dialog.is_some() && closes_unchanged(&label)) => Some("Nothing would change.".to_owned()),
         Outcome::Preview(_) | Outcome::Ready(_) => None,
     };
     match reason {
@@ -62,7 +66,7 @@ fn footer_words(s: &State, form: &Form) -> Option<String> {
         Outcome::Preview(_) if form.import.as_ref().is_some_and(|draft| draft.imports_graphics()) => Some(form_import::summary(form)),
         Outcome::Preview(_) if form.creating.is_some() => Some(creating_summary(form)),
         Outcome::Preview(_) if form.dialog.is_some_and(|dialog| dialog.command == "clipboard.paste") => None,
-        Outcome::Preview(_) if form.dialog.is_some_and(|dialog| dialog.selection || dialog.apply == "OK") && form.ids.len() <= 1 => None,
+        Outcome::Preview(_) if form.dialog.is_some_and(|dialog| dialog.selection || closes_unchanged(dialog.apply)) && form.ids.len() <= 1 => None,
         Outcome::Preview(diff) => Some(summary(diff, form.changed)),
         Outcome::Ready(words) => Some(words.clone()),
         Outcome::Failed(message) if form.export.is_some() => Some(message.clone()),

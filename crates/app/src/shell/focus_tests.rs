@@ -211,7 +211,7 @@ fn every_dialog_opens_on_a_field_or_its_main_action_and_escape_closes_it() {
 
 #[test]
 fn ctrl_z_in_the_footprint_checker_brings_a_deleted_marker_back() {
-    let project = project_copy();
+    let project = std::path::PathBuf::from(crate::test_ref::demo("pic_programmer"));
     let mut rt = open_scene(&project, "footprint-checker-chosen").unwrap();
     let listed = |rt: &rune::Runtime<State>| rt.state.palette.form.as_ref().unwrap().messages.len();
     let before = listed(&rt);
@@ -225,5 +225,4 @@ fn ctrl_z_in_the_footprint_checker_brings_a_deleted_marker_back() {
     rt.key(undo);
     frames(&mut rt, 2);
     assert_eq!(listed(&rt), before, "Ctrl+Z restores the marker that the toast says it can");
-    let _ = std::fs::remove_dir_all(&project);
 }
