@@ -52,7 +52,7 @@ pub(super) fn diff(args: Value, project: Option<&str>, cwd: &Path, out: Out) -> 
         Some("dark") => true,
         Some(other) => return Err(AxError::argument("theme", format!("{other:?} is not a theme"), "pass light or dark")),
     };
-    let strip = StripOptions { dark, crops: args.crops.map_or(StripOptions::default().crops, |crops| crops.min(MOST_CROPS)) };
+    let strip = StripOptions { dark, crops: args.crops.map_or(StripOptions::default().crops, |crops| crops.min(MOST_CROPS)), longest: None };
     let given = [
         (!args.versions.is_empty()).then(|| ("versions", json!(args.versions))),
         project.map(|path| ("project", json!(path))),

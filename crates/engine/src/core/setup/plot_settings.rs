@@ -1,9 +1,10 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/dialog_plot.cpp (DIALOG_PLOT::applyPlotSettings: the plot options that the Plot dialog writes into the board, with the layers that the board does not use selected).
 
 use crate::core::FileArg;
-use serde_json::json;
+use serde_json::{Map, Value, json};
 
-use crate::pcb::layer::{Lset, PcbLayerId};
+use crate::pcb::board::Board;
+use crate::pcb::layer::{Lset, PCB_LAYER_ID_COUNT, PcbLayerId};
 use crate::pcb::plot::{FULL_DRILL_SHAPE, PlotParams, SMALL_DRILL_SHAPE};
 use crate::plot::PlotFormat;
 
@@ -78,6 +79,56 @@ pub const PLOT_SETTINGS: CommandDef = CommandDef {
     kicad_actions: &[],
     run: plot_settings_set,
 };
+
+fn layer_names(set: Lset) -> Vec<String> {
+    (0..PCB_LAYER_ID_COUNT).filter(|id| set.contains(PcbLayerId(*id))).map(|id| PcbLayerId(id).name()).collect()
+}
+
+pub fn read_plot_settings(board: Option<&Board>) -> Value {
+    let Some(board) = board else { return json!({ "board_only": true }) };
+    let plot = &board.plot_params;
+    let mut out = Map::new();
+    match plot.plot_format() {
+        PlotFormat::Gerber => out.insert("format".into(), json!("gerber")),
+        PlotFormat::Post => out.insert("format".into(), json!("post")),
+        PlotFormat::Svg => out.insert("format".into(), json!("svg")),
+        PlotFormat::Dxf => out.insert("format".into(), json!("dxf")),
+        PlotFormat::Pdf => out.insert("format".into(), json!("pdf")),
+        PlotFormat::Hpgl => None,
+    };
+    out.insert("layers".into(), json!(layer_names(plot.layer_selection)));
+    let on_all = if plot.plot_on_all_layers_sequence.is_empty() {
+        layer_names(plot.plot_on_all_layers)
+    } else {
+        plot.plot_on_all_layers_sequence.iter().map(|layer| layer.name()).collect()
+    };
+    out.insert("layers_to_include_on_all_layers".into(), json!(on_all));
+    out.insert("output_directory".into(), json!(plot.output_directory));
+    let drill = match plot.drill_marks {
+        SMALL_DRILL_SHAPE => "small",
+        FULL_DRILL_SHAPE => "full",
+        _ => "none",
+    };
+    out.insert("drill_shape".into(), json!(drill));
+    out.insert("scale_selection".into(), json!(plot.scale_selection));
+    let dnp = if plot.hide_dnp_fps_on_fab_layers {
+        "hide"
+    } else if plot.crossout_dnp_fps_on_fab_layers {
+        "crossout"
+    } else {
+        "show"
+    };
+    out.insert("dnp".into(), json!(dnp));
+    out.insert("black_and_white".into(), json!(plot.black_and_white));
+    out.insert("gerber_precision".into(), json!(plot.gerber_precision));
+    out.insert("svg_precision".into(), json!(plot.svg_precision));
+    out.insert("dxf_units".into(), json!(if plot.dxf_units_inch { "in" } else { "mm" }));
+    let mut owned = plot.clone();
+    for (name, flag) in FLAGS {
+        out.insert(name.into(), json!(*flag(&mut owned)));
+    }
+    Value::Object(out)
+}
 
 fn layer_set(names: &[String], argument: &str) -> Result<Vec<PcbLayerId>, CommandError> {
     names.iter().map(|name| PcbLayerId::name_to_layer(name).ok_or_else(|| CommandError::argument(argument, format!("`{name}` is not a layer name")))).collect()

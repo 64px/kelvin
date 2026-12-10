@@ -8,11 +8,10 @@ use serde_json::json;
 
 use super::{Branch, Change, Info, RepositoryForm, Section, Snapshot, Vcs};
 use crate::theme::kit;
-use crate::shell::chrome::{group_label, icon_button, surface};
+use crate::shell::chrome::{group_label, icon_button, panel};
 use crate::shell::{State, icons};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
-pub const WIDTH: f32 = 360.0;
 const VISIBLE_CHANGES: f32 = 8.0;
 const VISIBLE_SNAPSHOTS: f32 = 5.0;
 const VISIBLE_BRANCHES: f32 = 6.0;
@@ -770,7 +769,7 @@ fn no_repository(s: &State, k: &Kit, c: &Colors) -> El {
     )
 }
 
-pub fn view(s: &State, room: f32) -> Option<El> {
+pub fn view(s: &State, _room: f32) -> Option<El> {
     if !s.vcs.open || s.engine.is_none() {
         return None;
     }
@@ -794,12 +793,11 @@ pub fn view(s: &State, room: f32) -> Option<El> {
         }
     };
     Some(
-        surface(c)
+        panel(c)
             .key("vcs")
-            .w(WIDTH)
-            .max_h(room)
-            .clip_rounded(radius::PANEL)
-            .transition(motion::rise(motion::MODERATE, motion::MODERATE_EXIT, -6.0))
-            .child(body.scroll(ScrollSpec { stick_bottom: false })),
+            .w_full()
+            .h_full()
+            .min_h(0.0)
+            .child(body.grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false })),
     )
 }

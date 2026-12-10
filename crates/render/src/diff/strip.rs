@@ -23,11 +23,12 @@ const FRAME_STROKE: f32 = 3.0;
 pub struct StripOptions {
     pub dark: bool,
     pub crops: usize,
+    pub longest: Option<u32>,
 }
 
 impl Default for StripOptions {
     fn default() -> StripOptions {
-        StripOptions { dark: false, crops: 8 }
+        StripOptions { dark: false, crops: 8, longest: None }
     }
 }
 
@@ -387,5 +388,5 @@ pub(super) fn compose(document: &mut dyn Document, diff: &Diff, title: &str, opt
         let more = format!("{} more changed areas are not pictured; --crops {} pictures all of them", clusters.len() - shown, clusters.len());
         sheet.page.text(MARGIN as f32, y as f32 + 32.0, 23.0, Face::Medium, sheet.look.muted, &more);
     }
-    Ok(sheet.page.png())
+    Ok(options.longest.map_or_else(|| sheet.page.png(), |longest| sheet.page.within(longest).png()))
 }

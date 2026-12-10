@@ -5,7 +5,7 @@ use crate::kiid::Kiid;
 
 use super::commit::Picker;
 use super::design::{Design, DocId, Held, Item};
-use super::{Applied, Author, BatchError, Call, CommandError, Diff, Engine, Entry, Named, pcb_zone_damage, typed_items};
+use super::{Applied, Author, BatchError, Call, Checkpoint, CommandError, Diff, Engine, Named, pcb_zone_damage, typed_items};
 
 #[derive(Debug)]
 pub struct Draft {
@@ -17,6 +17,8 @@ pub struct Draft {
     revision: u64,
     named: Named,
     design_files: BTreeSet<PathBuf>,
+    checkpoints: Vec<(DraftMark, String, Checkpoint)>,
+    run: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +58,14 @@ impl Draft {
     pub fn mark(&self) -> DraftMark {
         DraftMark(self.pickers.len(), self.named.ids.len(), self.named.renets_connected)
     }
+
+    pub fn has_checkpoints(&self) -> bool {
+        !self.checkpoints.is_empty()
+    }
+
+    pub(super) fn checkpoint(&self, name: &str) -> Option<&Checkpoint> {
+        self.checkpoints.iter().rev().find(|(_, known, _)| known == name).map(|(_, _, checkpoint)| checkpoint)
+    }
 }
 
 impl Engine {
@@ -82,7 +92,15 @@ impl Engine {
             revision: self.revision,
             named: Named::default(),
             design_files: self.design_files(),
+            checkpoints: Vec::new(),
+            run: self.agent_run,
         })
+    }
+
+    pub fn checkpoint_draft(&self, draft: &mut Draft, name: &str) {
+        draft.checkpoints.retain(|(_, known, _)| known != name);
+        let mark = draft.mark();
+        draft.checkpoints.push((mark, name.to_owned(), self.checkpoint_now()));
     }
 
     pub fn draft_targets(&self, draft: &Draft) -> Vec<PathBuf> {
@@ -152,22 +170,43 @@ impl Engine {
             return;
         }
         let tail = draft.pickers.split_off(mark.0);
+        draft.checkpoints.retain(|(taken, ..)| taken.0 <= mark.0);
         self.put_back(tail);
         self.next_revision();
     }
 
     pub fn commit_draft(&mut self, draft: Draft, label: &str, author: Author) -> Applied {
         if draft.pickers.is_empty() {
+            let checkpoints = draft.checkpoints.clone();
             self.take_back(draft);
+            for (_, name, checkpoint) in checkpoints {
+                self.keep_checkpoint(name, checkpoint);
+            }
             return Applied { revision: self.revision, description: label.to_string(), diff: Diff::default(), output: Vec::new() };
         }
         self.drafting = None;
         self.project_marked_in_draft = false;
-        let Draft { pickers, dirty_zones, named, .. } = draft;
+        let Draft { pickers, dirty_zones, mut named, checkpoints, run, .. } = draft;
+        let current = std::mem::replace(&mut self.agent_run, run);
         let diff = self.diff(&pickers);
         self.dirty_zones = dirty_zones;
-        self.undo.push(Entry { label: label.to_string(), author, pickers, named });
-        self.redo.clear();
+        let mut head = pickers;
+        let mut segments = Vec::new();
+        for (mark, name, checkpoint) in checkpoints.into_iter().rev() {
+            let tail = head.split_off(mark.0.min(head.len()));
+            let tail_named = Named { ids: named.ids.split_off(mark.1.min(named.ids.len())), renets_connected: named.renets_connected };
+            segments.push((Some((name, checkpoint)), tail, tail_named));
+        }
+        segments.push((None, head, named));
+        for (mark, pickers, named) in segments.into_iter().rev() {
+            if let Some((name, checkpoint)) = mark {
+                self.keep_checkpoint(name, checkpoint);
+            }
+            if !pickers.is_empty() {
+                self.push_entry(label.to_string(), author.clone(), pickers, named);
+            }
+        }
+        self.agent_run = current;
         Applied { revision: self.revision, description: label.to_string(), diff, output: Vec::new() }
     }
 

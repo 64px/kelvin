@@ -59,14 +59,79 @@ pub fn after_the_command(s: &mut State) -> bool {
     true
 }
 
+fn close_settings_dialogs(s: &mut State) -> Option<(&'static str, String)> {
+    if s.pcm.as_ref().is_some_and(|pcm| pcm.progress.as_ref().is_some_and(|progress| !progress.finished)) {
+        return Some(("Kelvin quits when the install is done", "The Plugin and Content Manager is still installing.".into()));
+    }
+    if s.simulator.as_ref().is_some_and(|simulator| simulator.expanded && simulator.running.is_some()) {
+        return Some(("Kelvin quits when the simulation is done", "The simulator is still running.".into()));
+    }
+    if let Some(unanswered) = ask_about_dialog_edits(s) {
+        return Some(("Answer the question, then quit again", unanswered.into()));
+    }
+    if s.start_wizard.is_some() { s.start_wizard_cancel(); }
+    s.setup = None;
+    s.manager.prompt = None;
+    if s.fields_table.is_some() { s.close_fields_table(); }
+    if s.pin_table.is_some() { s.close_pin_table(); }
+    if s.symbol_checker.is_some() { s.close_symbol_checker(); }
+    if s.lib_properties.is_some() { s.close_lib_properties(); }
+    if s.pad_table.is_some() { s.close_pad_table(); }
+    if s.fp_fields.is_some() { s.close_fp_fields(); }
+    if s.lib_links.is_some() { s.close_lib_links(); }
+    if s.lib_fields.is_some() { s.close_lib_fields(); }
+    if s.simulator.as_ref().is_some_and(|simulator| simulator.expanded) { s.close_simulator(); }
+    if s.board_statistics.is_some() { s.close_board_statistics(); }
+    if s.embedded_files.is_some() { s.close_embedded_files(); }
+    if s.database_settings.is_some() { s.close_database_settings(); }
+    if s.syntax_help.is_some() { s.close_syntax_help(); }
+    if s.image_converter.is_some() { s.close_image_converter(); }
+    if s.remote_symbols.is_some() { s.close_remote_symbols(); }
+    if s.check_job.is_some() { s.check_job_close(); }
+    if s.render_job.is_some() { s.render_job_close(); }
+    if s.job_settings.is_some() { s.job_settings_close(); }
+    if s.destination_dialog.is_some() { s.destination_close(); }
+    if s.preferences.is_some() { s.close_preferences(); }
+    if s.library_tables.is_some() { s.close_library_tables(); }
+    if s.configure_paths.is_some() { s.close_configure_paths(); }
+    s.edit_advanced_config = None;
+    if s.bom_dialog.is_some() { s.close_bom_dialog(); }
+    if s.sim_model_dialog.is_some() { s.close_sim_model_dialog(); }
+    if s.footprint_viewer.is_some() { s.fpv_close(); }
+    if s.symbol_viewer.is_some() { s.sv_close(); }
+    if s.viewer3d.export_dialog.is_some() { s.close_export_dialog(); }
+    if s.viewer3d.models_panel.is_some() { s.close_footprint_models(); }
+    None
+}
+
+fn ask_about_dialog_edits(s: &mut State) -> Option<&'static str> {
+    if s.rule_editor.is_some() {
+        s.close_rule_editor();
+        if s.rule_editor.is_some() { s.close_rule_editor(); }
+        if s.rule_editor.is_some() { return Some("The rule editor has unsaved changes."); }
+    }
+    if s.pcm.is_some() {
+        s.close_pcm();
+        if s.pcm.is_some() { return Some("The Plugin and Content Manager has changes that are not applied."); }
+    }
+    if s.assign.is_some() {
+        s.fp_close();
+        if s.assign.is_some() { return Some("Footprint assignment has changes that are not saved."); }
+    }
+    None
+}
+
 fn ask(s: &mut State) {
     if a_command_is_not_done(s) {
         s.leaving.after_command = true;
         return;
     }
-    if a_dialog_is_open(s) {
+    if s.confirm.is_open() {
+        return;
+    }
+    if let Some((title, detail)) = close_settings_dialogs(s) {
         bell::ring();
-        s.toast("Close the open dialog first, then quit", "Kelvin is still open.", false);
+        s.toast(title, detail, false);
         return;
     }
     if let Some(running) = s.palette.exports.first() {
@@ -267,24 +332,22 @@ mod tests {
 
 
     #[test]
-    fn a_quit_while_a_dialog_is_open_is_refused_with_the_bell_as_kicad_does() {
+    fn quitting_with_a_dialog_open_closes_it_and_asks_about_the_work() {
         let mut s = State::blank();
-        let quits = Rc::new(Cell::new(0));
-        let counted = quits.clone();
-        s.leaving.quit = Some(Rc::new(move || counted.set(counted.get() + 1)));
-        assert!(!holds(&s), "nothing keeps a project without edits and dialogs");
+        let quits = counted(&mut s);
         s.open_preferences();
-        assert!(holds(&s), "an open dialog holds the quit");
-        let rung = bell::RUNG.get();
         asked(&mut s, &mut Tx::default());
-        assert_eq!((quits.get(), bell::RUNG.get() - rung, s.preferences.is_some()), (0, 1, true));
-        s.preferences = None;
-        confirm::display_error_message(&mut s, "A message", "");
+        assert!(s.preferences.is_none(), "the dialog closes as cancelled");
+        assert_eq!(quits.get(), 1, "a clean project quits");
+        let (directory, mut s) = board_copy("rv-quit-dialog");
+        retitle(&mut s);
+        let quits = counted(&mut s);
+        s.open_preferences();
         asked(&mut s, &mut Tx::default());
-        assert_eq!((quits.get(), bell::RUNG.get() - rung), (0, 2));
-        s.confirm = Default::default();
-        asked(&mut s, &mut Tx::default());
-        assert_eq!((quits.get(), bell::RUNG.get() - rung), (1, 2));
+        assert!(s.preferences.is_none(), "the dialog closes as cancelled");
+        assert!(s.confirm.is_open(), "the unsaved-work question follows");
+        assert_eq!(quits.get(), 0, "the question decides");
+        let _ = std::fs::remove_dir_all(directory);
     }
 
     #[test]

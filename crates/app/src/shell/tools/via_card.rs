@@ -47,7 +47,7 @@ pub(super) fn origin(s: &State, rows: usize) -> [f32; 2] {
     let at = route::head_end(s).map(|end| super::screen(s, end)).unwrap_or([space::EDGE, crate::shell::frame::BELOW_STRIP - crate::shell::frame::BAR_H]);
     let height = (rows as f32 + 1.0) * space::ROW_H + 9.0 + 8.0;
     let viewport = s.canvases[canvas].viewport();
-    let [left, top] = crate::shell::frame::canvas_origin(canvas);
+    let [left, top] = crate::shell::frame::canvas_origin(s, canvas);
     [left + at[0].min(viewport[0] as f32 - CARD_W - space::EDGE).max(space::EDGE), top + at[1].min(viewport[1] as f32 - height - space::EDGE).max(space::EDGE)]
 }
 

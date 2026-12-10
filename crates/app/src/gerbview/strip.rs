@@ -38,6 +38,6 @@ fn glyph(action: Action) -> Option<&'static Icon> {
     }
 }
 
-pub fn row_of(s: &State) -> Option<El> {
-    (s.ui.view == View::Gerber && (s.gerbview.loaded() > 0 || s.gerbers_loading())).then(|| view_strip::row_of(s, "gerber-tools", ToolbarEditor::Gerber, glyph))
+pub fn row_of(s: &State, frame: &crate::shell::frame::Frame) -> Option<El> {
+    (s.ui.view == View::Gerber && (s.gerbview.loaded() > 0 || s.gerbers_loading())).then(|| view_strip::row_of(s, frame, "gerber-tools", ToolbarEditor::Gerber, glyph))
 }

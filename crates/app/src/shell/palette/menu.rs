@@ -24,12 +24,12 @@ const ROW_H: f32 = space::ROW_H;
 const DENSE_ROW_H: f32 = 24.0;
 const RULE_H: f32 = 9.0;
 
-mod bar;
+pub(super) mod bar;
 mod edit;
 mod board_tools;
 mod footprint;
 mod sch_tools;
-pub(in crate::shell) use bar::{bar_key, toggle_bar};
+pub(in crate::shell) use bar::{bar_key, checked, toggle_bar};
 pub(in crate::shell) use sch_tools::is_sheet_tool;
 
 type Condition = fn(&State) -> bool;
@@ -1012,7 +1012,7 @@ pub(crate) fn pick(s: &mut State, choice: &Pick, tx: &mut rune::Tx) {
     s.palette.menu = None;
     s.symbol_editor.actions_open = false;
     match choice {
-        Pick::Run(Target::Command(a)) => s.run_soon(*a),
+        Pick::Run(Target::Command(a)) => super::super::dock::run_by_key(s, tx.by_keys(), *a),
         Pick::Run(Target::Engine("lib_item.duplicate")) => s.symbol_duplicate(),
         Pick::Run(Target::Engine("symbol.swap_unit_labels")) if s.ui.view == View::Schematic => {
             let ids: Vec<String> = sch_tools::same_symbol_multi_unit_selection(s).iter().map(ToString::to_string).collect();
