@@ -9,6 +9,7 @@ use crate::shell::{State, View};
 
 pub fn start(s: &mut State, tool: Active) {
     if s.simulator.is_some() && matches!(s.ui.view, View::Schematic) {
+        super::end_active(s);
         s.tools.select.cancel();
         s.tools.active = Some(tool);
     }

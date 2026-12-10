@@ -2,6 +2,37 @@ use super::*;
 use crate::kiid::Kiid;
 
 #[test]
+fn a_printed_handle_resolves_to_the_item_it_names() {
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut next = move || {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (state >> 32) as u32
+    };
+    let mut ids: Vec<Kiid> = (0..5_000)
+        .map(|_| Kiid::parse(&format!("{:08x}-{:04x}-{:04x}-{:04x}-{:012x}", next(), next() & 0xffff, next() & 0xffff, next() & 0xffff, (((next() as u64) << 32) | u64::from(next())) & 0xffff_ffff_ffff)).unwrap())
+        .collect();
+    ids.extend((0..200).map(|n| Kiid::parse(&format!("00000000-0000-0000-0000-{n:012x}")).unwrap()));
+    for n in 0..20 {
+        ids.push(Kiid::parse(&format!("abc{n:03x}00-0000-4000-8000-{n:012x}")).unwrap());
+        ids.push(Kiid::parse(&format!("abc{n:03x}11-0000-4000-8000-{:012x}", n + 100)).unwrap());
+    }
+    for n in 0..5 {
+        ids.push(Kiid::parse(&format!("00000000-0000-0000-0000-{:012x}", 0x61_6b2f10 + n)).unwrap());
+        ids.push(Kiid::parse(&format!("00000000-0000-0000-0000-0{:011x}", 0x61_6b2f10 + n)).unwrap());
+    }
+    ids.sort_by_key(|uuid| uuid.to_string());
+    ids.dedup();
+    let index = handles::HandleIndex::from_ids(ids.clone());
+    let mut printed = std::collections::HashSet::new();
+    for id in &ids {
+        let shown = handles::handle_in(&index, *id);
+        assert!(printed.insert(shown.clone()), "two items print {shown}");
+        assert_eq!(index.lookup_in(&shown).unwrap(), Some(*id), "{shown} must name {id}");
+    }
+    assert_eq!(index.lookup_in("#0000").unwrap_err().error, Fault::NotFound);
+}
+
+#[test]
 fn a_handle_is_the_first_digits_of_the_id_after_its_zeros() {
     let legacy = Kiid::parse("4a3f1c2b").unwrap();
     assert_eq!(handles::handle(legacy), "#4a3f1c2b");
@@ -52,6 +83,24 @@ fn a_handle_that_two_items_share_is_refused_with_longer_ones() {
     for longer in &error.choices {
         assert!(handles::lookup(&engine, longer).unwrap().is_some(), "{longer}");
     }
+}
+
+#[test]
+#[ignore = "release: A net with a slash in its name is shown and found by the name shown"]
+fn a_net_with_a_slash_in_its_name_is_shown_and_found_by_the_name_shown() {
+    let engine = Engine::open(&copied("pic_programmer", "pic_programmer")).unwrap();
+    let found = engine
+        .ax()
+        .find(&Query { kind: Some(Kind::Pad), net: Some("/VPP/MCLR".to_owned()), ..Query::default() })
+        .unwrap();
+    assert!(found.matches > 0, "the shown name finds the pads of the raw net");
+    for row in &found.rows {
+        let net = row.0.iter().find(|(name, _)| *name == "net").map(|(_, cell)| cell);
+        assert!(matches!(net, Some(Cell::Text(text)) if text == "/VPP/MCLR"), "{net:?}");
+    }
+    let call = Call { command: "board.route".to_owned(), args: serde_json::json!({ "from": "U1.1", "to": "U1.2", "net": "/VPP/MCLR" }) };
+    let resolved = engine.ax().resolve(&[call]).unwrap();
+    assert_eq!(resolved[0].args["net"], serde_json::json!("/VPP{slash}MCLR"));
 }
 
 fn pad_forms(engine: &Engine) {

@@ -1,5 +1,7 @@
 # Agent benchmark: Kelvin against KiCad
 
+Tasks 1 to 12 are the tuning set: their text and solutions have been in the repository since 2026-12-04; the 0.42x figure is a tuning number. See [bench-agent.md](bench-agent.md).
+
 `cargo xtask bench-ax` gives one agent 12 multi-step PCB tasks on corpus projects, in two arms. The Kelvin arm uses Kelvin's MCP tools and the `kelvin` shell command; the KiCad arm uses `kicad-cli` and KiCad's Python (`pcbnew`). Each run gets a fresh copy of the project, one fixed prompt, and an automated pass check on the files the agent saved. Tasks 1 to 8 are dev tasks, which the tool refinements may learn from. Tasks 9 to 12 are held out, and nothing was tuned to them.
 
 ## Setup

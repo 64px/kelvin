@@ -834,7 +834,15 @@ fn zone_cutout_and_similar_zone_derive_from_a_source_zone() {
 
 #[test]
 fn add_zone_settings_cases() {
-    let cases: [(&str, fn()); 2] = [("add_zone_and_rule_area_take_the_zone_defaults_and_a_free_priority", || {
+    let cases: [(&str, fn()); 3] = [("a_string_for_zone_settings_is_refused_and_adds_nothing", || {
+                let pad = format!("(pad \"1\" smd rect (at -1 0) (size 1 1) (layers \"F.Cu\") (net \"N2\") (uuid \"{PAD}\"))");
+                let mut engine = board("zone_string_settings", &footprint(&pad));
+                let square = json!([[0, 0], [5_000_000, 0], [5_000_000, 5_000_000], [0, 5_000_000]]);
+                let refused = engine.apply_batch(&[call("board.add_zone", json!({ "layer": "F.Cu", "points": square, "settings": "{\"clearance\": 300000}" }))]).unwrap_err();
+                assert!(refused.error.to_string().contains("an object is expected") && refused.error.to_string().contains("settings"), "{}", refused.error);
+                assert!(engine.design().pcb().zones.is_empty());
+                        }),
+        ("add_zone_and_rule_area_take_the_zone_defaults_and_a_free_priority", || {
                 let pad = format!("(pad \"1\" smd rect (at -1 0) (size 1 1) (layers \"F.Cu\") (net \"N2\") (uuid \"{PAD}\"))");
                 let zone = filled_zone("N3", "F.Cu", 20, "cccccccc-0000-4000-8000-000000000050");
                 let mut engine = board("zone", &format!("{}\n{zone}", footprint(&pad)));
@@ -2194,8 +2202,8 @@ fn rotate_flip_and_delete_take_a_footprint_field_inside_its_footprint_as_kicad_d
     assert_eq!(the_footprint(&engine).fields.len(), fields, "and stays in the footprint");
     engine.apply_batch(&[call("board_item.rotate", json!({ "ids": [PAD], "angle": 90 }))]).unwrap();
     assert_eq!(the_footprint(&engine).orient, orient + EdaAngle(90.0), "a pad stands for its footprint");
-    let deleted = engine.apply_batch(&[call("item.delete", json!({ "ids": [PAD] }))]).unwrap();
-    assert!(deleted.diff.is_empty() && the_footprint(&engine).pads.len() == 1, "a pad stays without free pads");
+    assert!(engine.apply_batch(&[call("item.delete", json!({ "ids": [PAD] }))]).is_err(), "a pad without free pads is refused");
+    assert_eq!(the_footprint(&engine).pads.len(), 1, "a pad stays without free pads");
     engine.set_free_pads(true);
     engine.apply_batch(&[call("item.delete", json!({ "ids": [PAD] }))]).unwrap();
     assert!(the_footprint(&engine).pads.is_empty());

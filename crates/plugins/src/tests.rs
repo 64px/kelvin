@@ -86,7 +86,7 @@ fn apply_and_query_read_whole_numbers_as_nanometres_and_mm_only_with_a_unit() {
         r#"const r = kelvin.footprint("R1");
 kelvin.apply("item.move", {ids: ["R1"], dx: "1.27mm"});
 kelvin.apply("item.move", {ids: [r.id], dx: 1270000});
-kelvin.apply("item.move", {ids: ["R1"], dx: 500, dy: mm(2)});
+kelvin.apply("item.move", {ids: ["R1"], dx: "500nm", dy: mm(2)});
 const after = kelvin.footprint("R1");
 return [after.x - r.x, after.y - r.y];"#,
         Mode::Apply,
@@ -96,7 +96,7 @@ return [after.x - r.x, after.y - r.y];"#,
     assert!(fraction.contains("not a whole number") && fraction.contains("mm(1.27)"), "{fraction}");
     let bare = error(go(&mut engine, r#"kelvin.apply("item.move", {ids: ["R1"], dx: "1.27"})"#, Mode::Apply));
     assert!(bare.contains("has no unit"), "{bare}");
-    let unknown = error(go(&mut engine, r#"kelvin.apply("item.move", {ids: ["R9"], dx: 1})"#, Mode::Apply));
+    let unknown = error(go(&mut engine, r#"kelvin.apply("item.move", {ids: ["R9"], dx: mm(1)})"#, Mode::Apply));
     assert!(unknown.contains("R9"), "{unknown}");
     let point = error(go(&mut engine, r#"kelvin.query("board.select_point", {point: [110.49, 78.867]})"#, Mode::Apply));
     assert!(point.contains("not a whole number") && point.contains("mm(110.49)"), "{point}");
@@ -371,7 +371,7 @@ fn nested_plugins_charge_their_caller_and_roll_back_alone() {
 #[test]
 fn a_run_is_bounded_by_its_calls_and_changes() {
     let mut engine = engine("bounded");
-    let mut writer = Script::agent("const r = kelvin.footprint('R1'); for (;;) kelvin.apply('item.move', {ids: [r.id], dx: 1})");
+    let mut writer = Script::agent("const r = kelvin.footprint('R1'); for (;;) kelvin.apply('item.move', {ids: [r.id], dx: mm(1)})");
     writer.limits = Limits { changes: 50, ..Limits::agent() };
     let started = std::time::Instant::now();
     let text = error(run(&mut engine, writer, Mode::Apply));
@@ -440,6 +440,56 @@ fn find_refuses_a_filter_that_is_not_an_object() {
     }
     assert_eq!(value(go(&mut engine, "return kelvin.find('R1').map(p => p.ref)", Mode::Apply)), json!(["R1"]));
     assert_eq!(value(go(&mut engine, "return kelvin.find().matches", Mode::Apply)), json!(1));
+}
+
+const MANY_PARTS: &str = r#"(kicad_pcb
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(general (thickness 1.6))
+	(paper "A4")
+	(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+	(net 0 "")
+	(footprint "R" (layer "F.Cu") (uuid "22222222-2222-2222-2222-222222222221") (at 100 100)
+		(property "Reference" "R1" (at 0 0 0) (layer "F.SilkS") (uuid "33333333-3333-3333-3333-333333333331") (effects (font (size 1 1))))
+		(property "Value" "10k" (at 0 1 0) (layer "F.Fab") (uuid "44444444-4444-4444-4444-444444444441") (effects (font (size 1 1))))
+	)
+	(footprint "R" (layer "F.Cu") (uuid "22222222-2222-2222-2222-222222222222") (at 110 100)
+		(property "Reference" "R2" (at 0 0 0) (layer "F.SilkS") (uuid "33333333-3333-3333-3333-333333333332") (effects (font (size 1 1))))
+		(property "Value" "10k" (at 0 1 0) (layer "F.Fab") (uuid "44444444-4444-4444-4444-444444444442") (effects (font (size 1 1))))
+	)
+	(footprint "R" (layer "F.Cu") (uuid "22222222-2222-2222-2222-222222222223") (at 120 100)
+		(property "Reference" "R10" (at 0 0 0) (layer "F.SilkS") (uuid "33333333-3333-3333-3333-333333333333") (effects (font (size 1 1))))
+		(property "Value" "10k" (at 0 1 0) (layer "F.Fab") (uuid "44444444-4444-4444-4444-444444444443") (effects (font (size 1 1))))
+	)
+)
+"#;
+
+#[test]
+fn a_find_by_two_overlapping_globs_lists_each_part_once() {
+    let file = crate::testing::scratch("find-list").join("t.kicad_pcb");
+    std::fs::write(&file, MANY_PARTS).unwrap();
+    let mut engine = Engine::open(&file).unwrap();
+    let both = value(go(&mut engine, r#"const found = kelvin.find({ref: ["R*", "R1"]}); return [found.length, found.matches, found.parts.map(p => p.ref)]"#, Mode::Apply));
+    assert_eq!((&both[0], &both[1]), (&json!(3), &json!(3)), "{both}");
+    let mut refs: Vec<&str> = both[2].as_array().unwrap().iter().map(|ref_| ref_.as_str().unwrap()).collect();
+    refs.sort_unstable();
+    assert_eq!(refs, ["R1", "R10", "R2"]);
+    let one = value(go(&mut engine, r#"const found = kelvin.find({ref: "R*"}); return [found.length, found.matches]"#, Mode::Apply));
+    assert_eq!(both[0], one[0]);
+    assert_eq!(both[1], one[1]);
+    let limited = value(go(&mut engine, r#"const found = kelvin.find({ref: ["R*", "R1"], limit: 2}); return [found.length, found.matches]"#, Mode::Apply));
+    assert_eq!(limited, json!([2, 3]));
+    let mut text = String::from("(kicad_pcb\n\t(version 20260206)\n\t(generator \"pcbnew\")\n\t(generator_version \"10.0\")\n\t(general (thickness 1.6))\n\t(paper \"A4\")\n\t(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n\t(net 0 \"\")\n");
+    for n in 1..=60 {
+        text.push_str(&format!("\t(footprint \"R\" (layer \"F.Cu\") (uuid \"22222222-2222-2222-2222-{:012x}\") (at {} 100)\n\t\t(property \"Reference\" \"R{n}\" (at 0 0 0) (layer \"F.SilkS\") (uuid \"33333333-3333-3333-3333-{:012x}\") (effects (font (size 1 1))))\n\t\t(property \"Value\" \"10k\" (at 0 1 0) (layer \"F.Fab\") (uuid \"44444444-4444-4444-4444-{:012x}\") (effects (font (size 1 1))))\n\t)\n", 0x2200 + n, 100 + n, 0x3300 + n, 0x4400 + n));
+    }
+    text.push_str(")\n");
+    let many_file = crate::testing::scratch("find-list-many").join("t.kicad_pcb");
+    std::fs::write(&many_file, text).unwrap();
+    let mut many_engine = Engine::open(&many_file).unwrap();
+    let wide = value(go(&mut many_engine, r#"const found = kelvin.find({ref: ["R*", "R1"]}); return [found.length, found.matches]"#, Mode::Apply));
+    assert_eq!(wide, json!([50, 60]), "one glob matching more than the default page still counts every distinct part");
 }
 
 #[test]
