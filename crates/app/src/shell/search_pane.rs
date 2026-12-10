@@ -6,14 +6,14 @@ use std::collections::HashSet;
 
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::sch::lib_symbol::str_num_cmp_ignore_case;
-use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, row, spacer, text};
+use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, row, text};
 use kelvin_engine::settings::app_settings_params::AppSettingsParams;
 use rune_kit::TextInput;
 use serde_json::{Value, json};
 
-use super::chrome::{face, icon_button, panel};
+use super::chrome::{face, panel};
 use super::keymap::Action;
-use super::{State, View, icons};
+use super::{State, View};
 use crate::theme::Colors;
 use crate::theme::{motion, radius, space, text as ty};
 
@@ -382,26 +382,6 @@ fn line_key(s: &State, position: usize) -> Cow<'_, str> {
     Cow::Owned(format!("search-pane-row-{position}-{}", s.search_pane.as_ref().map_or(0, |pane| pane.rows.len())))
 }
 
-fn header(s: &State, pane: &SearchPane) -> El {
-    let c = &s.theme.c;
-    row()
-        .h(space::CONTROL)
-        .pl(12.0)
-        .pr(4.0)
-        .gap(2.0)
-        .items_center()
-        .child(text("Search").font(ty::LABEL_STRONG).color(c.ink))
-        .child(text(pane.rows.len().to_string()).font(ty::FIGURE).color(c.ink_muted).ml(6.0))
-        .child(spacer())
-        .child(
-            icon_button(c, "search-pane-hide".into(), &icons::PANEL_HIDE, space::ROW_H, false)
-                .label("Hide Search")
-                .help("Hide Search")
-                .help_keys(s.keymap.caps(Action::ToggleSearch))
-                .on_press(|s: &mut State| s.run(Action::ToggleSearch)),
-        )
-}
-
 fn chip(key: String, label: &'static str, on: bool, c: &Colors) -> El {
     row().key(key)
         .h(24.0)
@@ -487,7 +467,7 @@ pub fn view(s: &State) -> Option<El> {
             .key("search-pane")
             .w_full()
             .h_full()
-            .child(face(col(), "search-pane-face").child(header(s, pane)).child(tabs(s, pane)).child(options(s, pane)).child(columns(s, pane)).child(list).pb(4.0)),
+            .child(face(col().h_full().min_h(0.0), "search-pane-face").child(tabs(s, pane)).child(options(s, pane)).child(columns(s, pane)).child(list).pb(4.0)),
     )
 }
 

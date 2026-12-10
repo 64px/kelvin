@@ -762,10 +762,12 @@ fn note(message: &str, c: &crate::theme::Colors) -> El {
     row().px(16.0).py(12.0).child(text(message.to_owned()).font(ty::LABEL).color(c.ink_muted))
 }
 
-fn header_of(s: &State, tab: BottomTab) -> El {
+fn header_of(s: &State, tab: BottomTab) -> Option<El> {
     match tab {
-        BottomTab::Checks => checks::dock_header(s),
-        BottomTab::Autoroute | BottomTab::Search | BottomTab::NetInspector | BottomTab::Console => spacer(),
+        BottomTab::Checks => Some(checks::dock_header(s)),
+        BottomTab::Search => s.search_pane.as_ref().map(|pane| text(pane.rows.len().to_string()).font(ty::FIGURE).color(s.theme.c.ink_muted)),
+        BottomTab::NetInspector => s.net_inspector.as_ref().map(|inspector| text(inspector.rows.len().to_string()).font(ty::FIGURE).color(s.theme.c.ink_muted)),
+        BottomTab::Autoroute | BottomTab::Console => None,
     }
 }
 
@@ -829,8 +831,9 @@ pub fn bottom(s: &State, frame: &Frame) -> Option<El> {
         }
         header = header.child(item);
     }
-    let checks_header = (active == BottomTab::Checks).then(|| header_of(s, active));
-    header = header.child(spacer()).child(
+    let checks_header = (active == BottomTab::Checks).then(|| header_of(s, active)).flatten();
+    let inline = (active != BottomTab::Checks).then(|| header_of(s, active)).flatten();
+    header = header.children(inline).child(spacer()).child(
         icon_button(c, "bottom-dock-hide".into(), &icons::PANEL_HIDE, space::ICON_BUTTON, false)
             .label("Hide bottom panel")
             .help("Hide bottom panel")
