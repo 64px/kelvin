@@ -3,8 +3,7 @@ mod dispatch;
 mod platform;
 pub mod editor;
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::{collections::HashMap, path::{Path, PathBuf}};
 
 use kelvin_engine::action::hotkey_store::HotkeyStore;
 use kelvin_engine::action::hotkeys_basic::*;
@@ -14,8 +13,7 @@ use kelvin_engine::project::user_settings_dir;
 use rune::{KeyPlatform, Keybind};
 use serde_json::{Value, json};
 pub use chord::kicad_chord;
-use super::State;
-use super::tools::edit_keys::Edit;
+use super::{State, tools::edit_keys::Edit};
 pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name};
 use crate::dialogs::session_only;
 use crate::update_notice::{remember_in, section};
@@ -34,6 +32,7 @@ pub enum Action {
     RunErc,
     CancelCheck,
     CancelAutoplace,
+    StopPlugin,
     PrevMarker,
     NextMarker,
     ExcludeMarker,
@@ -778,6 +777,7 @@ const ROWS: &[Row] = &[
     Row(Action::RunErc, "eeschema.InspectionTool.runERC", "", "Inspect", Scope::Everywhere, ""),
     Row(Action::CancelCheck, "kelvin.Checks.cancel", "Cancel the running check or zone fill", "Inspect", Scope::Everywhere, ""),
     Row(Action::CancelAutoplace, "kelvin.Autoplace.cancel", "Cancel the running autoplacer", "Place", Scope::Everywhere, ""),
+    Row(Action::StopPlugin, "plugin.stop", "Stop Plugin", "Tools", Scope::Everywhere, ""),
     Row(Action::PrevMarker, "common.Checker.prevMarker", "", "Inspect", Scope::Everywhere, "shift+f8"),
     Row(Action::NextMarker, "common.Checker.nextMarker", "", "Inspect", Scope::Everywhere, "f8"),
     Row(Action::ExcludeMarker, "common.Checker.excludeMarker", "", "Inspect", Scope::Everywhere, ""),

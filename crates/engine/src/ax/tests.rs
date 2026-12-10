@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use super::*;
 
 mod agent;
+mod library;
 mod saved;
 mod narrow;
 mod scoped;

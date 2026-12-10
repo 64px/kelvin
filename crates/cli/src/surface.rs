@@ -48,6 +48,7 @@ fn do_schema(takes_path: bool) -> Value {
             "verify": { "enum": ["drc", "erc", "both", "none"], "description": "none skips the checks and every gate; it writes whatever the script made." },
             "save": { "type": "boolean" },
             "accept": { "type": "array", "items": { "enum": ["rules", "capped", "no_check"] }, "description": "Held reasons a refused save names." },
+            "key": { "type": "string" },
         }),
         &[],
     );
@@ -187,13 +188,19 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
         }
         agent_open(session, "open", json!({ "path": path }))?;
     }
-    let mut reply = do_tool::run(session, |session, tool, args| local_call(session, tool, args).map(answer_of), args).map(output_of).map_err(|error| format!("{created}{error}"))?;
+    let mut keys = std::mem::take(&mut session.keys);
+    let outcome = do_tool::run(session, &mut keys, |session, tool, args| local_call(session, tool, args).map(answer_of), args).map(output_of).map_err(|error| format!("{created}{error}"));
+    session.keys = keys;
+    let mut reply = outcome?;
     reply.text.insert_str(0, &created);
     Ok(reply)
 }
 
 fn do_remote(remote: &mut Remote, _: &str, args: Value) -> Result<ToolOutput, String> {
-    do_tool::run(remote, |remote, tool, args| forward_do(remote, tool, args).map(answer_of), args).map(output_of)
+    let mut keys = std::mem::take(&mut remote.keys);
+    let outcome = do_tool::run(remote, &mut keys, |remote, tool, args| forward_do(remote, tool, args).map(answer_of), args).map(output_of);
+    remote.keys = keys;
+    outcome
 }
 
 #[cfg(test)]

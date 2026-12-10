@@ -247,18 +247,33 @@ impl KicadIface<'_> {
             Some(BoardTrack::Track(track)) => Some(track),
             _ => None,
         });
+        let (width, layer, net) = (item.width(), self.board_layer_id(item.layers().start()), self.router_net_code(item));
         Track {
             start,
             mid,
             end,
-            width: item.width(),
-            layer: self.board_layer_id(item.layers().start()),
+            width,
+            layer,
             has_solder_mask: source.as_ref().is_some_and(|t| t.has_solder_mask),
             local_solder_mask_margin: source.as_ref().and_then(|t| t.local_solder_mask_margin),
-            net: self.router_net_code(item),
+            net,
             locked: false,
-            uuid: Kiid::random(),
+            uuid: self.unused_id(&format!("track {net} {} {width} {} {} {} {} {:?}", layer.0, start.x, start.y, end.x, end.y, mid.map(|mid| (mid.x, mid.y)))),
         }
+    }
+
+    fn unused_id(&self, content: &str) -> Kiid {
+        let changes = self.changes.borrow();
+        let overlay = self.overlay.borrow();
+        let generator = self.generator.as_ref().map(|generator| generator.borrow());
+        let used = |id: &Kiid| {
+            self.board_id(*id).is_some()
+                || overlay.tracks.contains_key(id)
+                || changes.written.contains_key(id)
+                || changes.pending.iter().any(|change| matches!(change, BoardChange::Add { item, .. } if track_uuid(item) == *id))
+                || generator.as_ref().is_some_and(|generator| generator.created.contains_key(id))
+        };
+        (0u32..).map(|copy| Kiid::from_name(&format!("{content} {copy}"))).find(|id| !used(id)).expect("a board holds fewer than 2^32 equal items")
     }
 
     fn create_board_item(&self, item: ItemRef<'_>) -> Option<BoardTrack> {
@@ -281,6 +296,8 @@ impl KicadIface<'_> {
                     board_via.padstack.front_mask = source_via.padstack.front_mask;
                     board_via.padstack.back_mask = source_via.padstack.back_mask;
                 }
+                let drill = &board_via.padstack.drill;
+                board_via.uuid = self.unused_id(&format!("via {} {} {} {} {} {} {}", board_via.net, board_via.pos.x, board_via.pos.y, via.diameter(0), drill.size.x, drill.start.0, drill.end.0));
                 BoardTrack::Via(board_via)
             }
             SOLID_T => {

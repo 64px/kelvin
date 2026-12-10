@@ -10,6 +10,7 @@ use kelvin_engine::settings::layer_ids::{LAYER_DRC_ERROR, LAYER_DRC_WARNING};
 use prost::Message;
 
 use crate::kiapi::board::commands as bc;
+use crate::kiapi::board::types as bt;
 use crate::kiapi::common::commands as cmd;
 use crate::kiapi::common::types as ct;
 use crate::kiapi::common::{ApiRequest, ApiRequestHeader, ApiResponse, ApiStatusCode};
@@ -19,7 +20,7 @@ use crate::utils::{pack_any, unpack_any};
 fn send<M: prost::Name>(server: &mut ApiServer, message: &M) -> ApiResponse {
     let header = Some(ApiRequestHeader { kicad_token: server.token().to_string(), client_name: "test".to_string() });
     let bytes = ApiRequest { header, message: Some(pack_any(message)) }.encode_to_vec();
-    ApiResponse::decode(server.handle(&bytes).as_slice()).expect("the response decodes")
+    ApiResponse::decode(server.handle(1, &bytes).as_slice()).expect("the response decodes")
 }
 
 fn status_of(response: &ApiResponse) -> i32 {
@@ -216,7 +217,7 @@ fn interactive_move_items_posts_the_items_that_exist_and_refuses_when_none_exist
     assert_eq!(status_of(&response), ApiStatusCode::AsBadRequest as i32);
     assert_eq!(response.status.expect("a status").error_message, "None of the given items exist on the board");
     assert_eq!(status_of(&ask(&mut server, vec![footprint.to_string(), "00000000-0000-4000-8000-000000000001".to_string()])), ApiStatusCode::AsOk as i32);
-    assert_eq!(server.engine.take_app_requests(), vec![AppRequest::MoveItems { ids: vec![footprint], client: "test".to_string() }]);
+    assert_eq!(server.engine.take_app_requests(), vec![AppRequest::MoveItems { ids: vec![footprint], client: "test".to_string(), connection: 1 }]);
     let _ = fs::remove_dir_all(&directory);
 }
 
@@ -229,7 +230,7 @@ fn a_move_that_the_editor_stages_for_a_client_is_one_undo_entry_at_the_end_of_th
     let position = |server: &ApiServer| server.engine.design().board.as_ref().expect("a board").1.footprints[0].pos;
     let start = position(&server);
     let header = || Some(ct::ItemHeader { document: Some(board_document("pic_programmer.kicad_pcb")), container: None, field_mask: None });
-    let step = |server: &mut ApiServer| server.stage_call("test", Call { command: "item.move".to_string(), args: serde_json::json!({ "ids": [footprint.to_string()], "dx": 1_000_000, "dy": 0 }) });
+    let step = |server: &mut ApiServer| server.stage_call(1, "test", Call { command: "item.move".to_string(), args: serde_json::json!({ "ids": [footprint.to_string()], "dx": 1_000_000, "dy": 0 }) });
     let begin = send(&mut server, &cmd::BeginCommit { header: header() });
     assert_eq!(status_of(&begin), ApiStatusCode::AsOk as i32, "{:?}", begin.status);
     let id = unpack_any::<cmd::BeginCommitResponse>(begin.message.as_ref().expect("a message")).expect("the response unpacks").id.expect("a commit id");
@@ -431,6 +432,326 @@ fn save_selection_to_string_of_a_table_cell_id_writes_the_whole_table_as_kicad_s
     let selection = unpack_any::<cmd::SelectionResponse>(&removed.message.expect("a message")).expect("a selection response");
     assert!(selection.items.is_empty(), "the cell id removes the table");
     let _ = fs::remove_dir_all(&directory);
+}
+
+fn serve_on_socket(api: ApiServer, name: &str) -> (std::sync::Arc<std::sync::Mutex<ApiServer>>, PathBuf, crate::nng::StopHandle) {
+    let api = std::sync::Arc::new(std::sync::Mutex::new(api));
+    let path = scratch(name).join("api.sock");
+    let server = crate::nng::RequestServer::bind(&path).expect("the socket binds");
+    let stop = server.stop_handle();
+    let run_api = std::sync::Arc::clone(&api);
+    let closed_api = std::sync::Arc::clone(&api);
+    std::thread::spawn(move || {
+        let callback: Box<crate::nng::Callback> = Box::new(move |connection, bytes: &[u8]| {
+            run_api.lock().expect("the server lock").handle(connection, bytes)
+        });
+        let closed: Box<crate::nng::ConnectionClosed> = Box::new(move |connection| {
+            closed_api.lock().expect("the server lock").connection_closed(connection);
+        });
+        let _ = server.run(callback, closed);
+    });
+    (api, path, stop)
+}
+
+fn socket_send<M: prost::Name>(client: &mut crate::nng::RequestClient, token: &str, client_name: &str, message: &M) -> ApiResponse {
+    let bytes = crate::server::request_bytes(token, client_name, message);
+    ApiResponse::decode(client.request(&bytes).expect("the server answers").as_slice()).expect("the response decodes")
+}
+
+fn first_footprint_of(engine: &Engine) -> (kelvin_engine::kiid::Kiid, V2) {
+    let (_, board) = engine.design().board.as_ref().expect("a board");
+    (board.footprints[0].uuid, board.footprints[0].pos)
+}
+
+#[test]
+fn a_commit_dies_with_its_connection() {
+    let directory = pic_programmer_copy("commit-dies");
+    let engine = Engine::open(&directory.join("pic_programmer.kicad_pcb")).expect("the board opens");
+    let (footprint, start) = first_footprint_of(&engine);
+    let depth = engine.undo_depth();
+    let api = ApiServer::new(engine);
+    let token = api.token().to_owned();
+    let (api, path, stop) = serve_on_socket(api, "commit-dies");
+    let header = || Some(ct::ItemHeader { document: Some(board_document("pic_programmer.kicad_pcb")), container: None, field_mask: None });
+    let move_items = bc::KelvinMoveItems {
+        header: header(),
+        items: vec![ct::Kiid { value: footprint.to_string() }],
+        delta: Some(ct::Vector2 { x_nm: 1_000_000, y_nm: 0 }),
+    };
+    let mut a = crate::nng::RequestClient::dial(&path).expect("client A connects");
+    let begin = socket_send(&mut a, &token, "x", &cmd::BeginCommit { header: header() });
+    assert_eq!(status_of(&begin), ApiStatusCode::AsOk as i32, "{:?}", begin.status);
+    assert_eq!(status_of(&socket_send(&mut a, &token, "x", &move_items)), ApiStatusCode::AsOk as i32);
+    drop(a);
+    let mut b = crate::nng::RequestClient::dial(&path).expect("client B connects");
+    let begin_b = socket_send(&mut b, &token, "x", &cmd::BeginCommit { header: header() });
+    assert_eq!(status_of(&begin_b), ApiStatusCode::AsOk as i32, "{:?}", begin_b.status);
+    let id_b = unpack_any::<cmd::BeginCommitResponse>(begin_b.message.as_ref().expect("a message"))
+        .expect("a begin response")
+        .id
+        .expect("a commit id");
+    let end_b = socket_send(
+        &mut b,
+        &token,
+        "x",
+        &cmd::EndCommit { header: header(), id: Some(id_b), action: cmd::CommitAction::CmaCommit as i32, message: "B".to_string() },
+    );
+    assert_eq!(status_of(&end_b), ApiStatusCode::AsOk as i32, "{:?}", end_b.status);
+    drop(b);
+    stop.stop();
+    let locked = api.lock().expect("the server lock");
+    let (_, board) = locked.engine.design().board.as_ref().expect("a board");
+    assert_eq!(board.footprints[0].pos, start, "the commit of the disconnected client pushed nothing");
+    assert_eq!(locked.engine.undo_depth(), depth, "the disconnected commit left no undo entry");
+    drop(locked);
+    let _ = fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn two_connections_with_one_name_do_not_share_a_commit() {
+    let directory = pic_programmer_copy("two-connections");
+    let engine = Engine::open(&directory.join("pic_programmer.kicad_pcb")).expect("the board opens");
+    let (footprint, start) = first_footprint_of(&engine);
+    let depth = engine.undo_depth();
+    let api = ApiServer::new(engine);
+    let token = api.token().to_owned();
+    let (api, path, stop) = serve_on_socket(api, "two-connections");
+    let header = || Some(ct::ItemHeader { document: Some(board_document("pic_programmer.kicad_pcb")), container: None, field_mask: None });
+    let move_items = bc::KelvinMoveItems {
+        header: header(),
+        items: vec![ct::Kiid { value: footprint.to_string() }],
+        delta: Some(ct::Vector2 { x_nm: 1_000_000, y_nm: 0 }),
+    };
+    let mut a = crate::nng::RequestClient::dial(&path).expect("client A connects");
+    let mut b = crate::nng::RequestClient::dial(&path).expect("client B connects");
+    let begin_a = socket_send(&mut a, &token, "x", &cmd::BeginCommit { header: header() });
+    assert_eq!(status_of(&begin_a), ApiStatusCode::AsOk as i32, "{:?}", begin_a.status);
+    let id_a = unpack_any::<cmd::BeginCommitResponse>(begin_a.message.as_ref().expect("a message"))
+        .expect("a begin response")
+        .id
+        .expect("a commit id");
+    let begin_b = socket_send(&mut b, &token, "x", &cmd::BeginCommit { header: header() });
+    assert_eq!(status_of(&begin_b), ApiStatusCode::AsOk as i32, "{:?}", begin_b.status);
+    let id_b = unpack_any::<cmd::BeginCommitResponse>(begin_b.message.as_ref().expect("a message"))
+        .expect("a begin response")
+        .id
+        .expect("a commit id");
+    assert_eq!(status_of(&socket_send(&mut a, &token, "x", &move_items)), ApiStatusCode::AsOk as i32);
+    let end_b = socket_send(
+        &mut b,
+        &token,
+        "x",
+        &cmd::EndCommit { header: header(), id: Some(id_b), action: cmd::CommitAction::CmaCommit as i32, message: "B".to_string() },
+    );
+    assert_eq!(status_of(&end_b), ApiStatusCode::AsOk as i32, "{:?}", end_b.status);
+    {
+        let locked = api.lock().expect("the server lock");
+        let (_, board) = locked.engine.design().board.as_ref().expect("a board");
+        assert_eq!(board.footprints[0].pos, start, "the end of the other connection pushed nothing");
+        assert_eq!(locked.engine.undo_depth(), depth);
+    }
+    let end_a = socket_send(
+        &mut a,
+        &token,
+        "x",
+        &cmd::EndCommit { header: header(), id: Some(id_a), action: cmd::CommitAction::CmaCommit as i32, message: "A".to_string() },
+    );
+    assert_eq!(status_of(&end_a), ApiStatusCode::AsOk as i32, "{:?}", end_a.status);
+    drop(a);
+    drop(b);
+    stop.stop();
+    let locked = api.lock().expect("the server lock");
+    let (_, board) = locked.engine.design().board.as_ref().expect("a board");
+    assert_eq!(board.footprints[0].pos, V2::new(start.x + 1_000_000, start.y), "its own end pushes its staged move");
+    assert_eq!(locked.engine.undo_depth(), depth + 1);
+    drop(locked);
+    let _ = fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_request_above_1_mib_is_served() {
+    let api = ApiServer::new(Engine::empty());
+    let token = api.token().to_owned();
+    let (_api, path, stop) = serve_on_socket(api, "above-1mib");
+    let mut client = crate::nng::RequestClient::dial(&path).expect("the client connects");
+    let long_name = "x".repeat(1_100_000);
+    let reply = socket_send(&mut client, &token, &long_name, &cmd::Ping {});
+    assert_eq!(status_of(&reply), ApiStatusCode::AsOk as i32, "{:?}", reply.status);
+    drop(client);
+    stop.stop();
+}
+
+#[test]
+fn a_missing_board_is_a_bad_request() {
+    let directory = pic_programmer_copy("missing-board");
+    let mut engine = Engine::open(&directory.join("pic_programmer.kicad_pcb")).expect("the board opens");
+    let (footprint, _) = first_footprint_of(&engine);
+    let mut server = ApiServer::for_session(&engine, "test-token");
+    let token = server.token().to_owned();
+    let header = || Some(ct::ItemHeader { document: Some(board_document("pic_programmer.kicad_pcb")), container: None, field_mask: None });
+    let ask = |server: &mut ApiServer, engine: &mut Engine, bytes: Vec<u8>| {
+        ApiResponse::decode(server.handle_with(engine, 7, &bytes).as_slice()).expect("the response decodes")
+    };
+    let begin = ask(&mut server, &mut engine, crate::server::request_bytes(&token, "test", &cmd::BeginCommit { header: header() }));
+    assert_eq!(status_of(&begin), ApiStatusCode::AsOk as i32, "{:?}", begin.status);
+    let id = unpack_any::<cmd::BeginCommitResponse>(begin.message.as_ref().expect("a message"))
+        .expect("a begin response")
+        .id
+        .expect("a commit id");
+    let move_items = bc::KelvinMoveItems {
+        header: header(),
+        items: vec![ct::Kiid { value: footprint.to_string() }],
+        delta: Some(ct::Vector2 { x_nm: 1_000_000, y_nm: 0 }),
+    };
+    let moved = ask(&mut server, &mut engine, crate::server::request_bytes(&token, "test", &move_items));
+    assert_eq!(status_of(&moved), ApiStatusCode::AsOk as i32, "{:?}", moved.status);
+    let mut empty = Engine::empty();
+    let end = ask(
+        &mut server,
+        &mut empty,
+        crate::server::request_bytes(
+            &token,
+            "test",
+            &cmd::EndCommit { header: None, id: Some(id), action: cmd::CommitAction::CmaCommit as i32, message: "Moved".to_string() },
+        ),
+    );
+    assert_eq!(status_of(&end), ApiStatusCode::AsBadRequest as i32, "{:?}", end.status);
+    assert_eq!(end.status.expect("a status").error_message, "the board is not open");
+    let ping = ask(&mut server, &mut engine, crate::server::request_bytes(&token, "test", &cmd::Ping {}));
+    assert_eq!(status_of(&ping), ApiStatusCode::AsOk as i32, "the same connection answers the next request");
+    let _ = fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_panic_in_a_handler_leaves_the_engine_where_it_was() {
+    let directory = pic_programmer_copy("panic-schematic");
+    let board_only = pic_programmer_copy("panic-board");
+    fs::remove_file(board_only.join("pic_programmer.kicad_sch")).expect("the root sheet is removed");
+    let mut board_engine = Engine::open(&board_only.join("pic_programmer.kicad_pcb")).expect("the board opens");
+    assert!(board_engine.design().schematic.is_none(), "the caller holds a board and no schematic");
+    let mut schematic_engine = Engine::open(&directory.join("pic_programmer.kicad_sch")).expect("the schematic opens");
+    let mut server = ApiServer::for_session(&schematic_engine, "test-token");
+    let token = server.token().to_owned();
+    let request = crate::server::request_bytes(&token, "test", &cmd::GetOpenDocuments { r#type: ct::DocumentType::DoctypeSchematic as i32 });
+    let reply = ApiResponse::decode(server.handle_with(&mut board_engine, 3, &request).as_slice()).expect("the response decodes");
+    assert_eq!(status_of(&reply), ApiStatusCode::AsBadRequest as i32, "{:?}", reply.status);
+    assert!(
+        reply.status.expect("a status").error_message.starts_with("internal error in the API server"),
+        "the panic is an error response"
+    );
+    assert!(board_engine.design().board.is_some(), "the caller engine is back with the caller");
+    assert!(server.engine.design().board.is_none(), "the placeholder engine is back in the server");
+    let ping = ApiResponse::decode(
+        server.handle_with(&mut schematic_engine, 3, &crate::server::request_bytes(&token, "test", &cmd::Ping {})).as_slice(),
+    )
+    .expect("the response decodes");
+    assert_eq!(status_of(&ping), ApiStatusCode::AsOk as i32);
+    let _ = fs::remove_dir_all(&board_only);
+    let _ = fs::remove_dir_all(&directory);
+}
+
+fn item_header(document: ct::DocumentSpecifier) -> ct::ItemHeader {
+    ct::ItemHeader { document: Some(document), container: None, field_mask: None }
+}
+
+#[test]
+fn a_track_beyond_the_32_bit_range_is_refused() {
+    let directory = pic_programmer_copy("track-range");
+    let board_file = directory.join("pic_programmer.kicad_pcb");
+    let mut server = ApiServer::new(Engine::open(&board_file).expect("the board opens"));
+    let track_count = |server: &ApiServer| server.engine.design().board.as_ref().expect("a board").1.tracks.len();
+    let before = track_count(&server);
+    let track = bt::Track {
+        start: Some(ct::Vector2 { x_nm: 0, y_nm: 0 }),
+        end: Some(ct::Vector2 { x_nm: 3_000_000_000, y_nm: 0 }),
+        width: Some(ct::Distance { value_nm: 200_000 }),
+        layer: bt::BoardLayer::BlFCu as i32,
+        ..Default::default()
+    };
+    let request = cmd::CreateItems { header: Some(item_header(board_document("pic_programmer.kicad_pcb"))), items: vec![pack_any(&track)], container: None };
+    let response = send(&mut server, &request);
+    let created = unpack_any::<cmd::CreateItemsResponse>(&response.message.expect("a message")).expect("a create response");
+    assert_eq!(created.created_items.len(), 1);
+    let status = created.created_items[0].status.as_ref().expect("a status");
+    assert_eq!(status.code, cmd::ItemStatusCode::IscInvalidData as i32, "{}", status.error_message);
+    assert!(status.error_message.contains("end"), "{}", status.error_message);
+    assert!(status.error_message.contains("3000000000"), "{}", status.error_message);
+    assert_eq!(track_count(&server), before, "no track was created");
+    let _ = fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_move_delta_beyond_the_range_is_a_bad_request() {
+    let directory = pic_programmer_copy("move-range");
+    let board_file = directory.join("pic_programmer.kicad_pcb");
+    let mut server = ApiServer::new(Engine::open(&board_file).expect("the board opens"));
+    let (footprint, _, _) = first_footprint_arc(&server);
+    let request = bc::KelvinMoveItems {
+        header: Some(item_header(board_document("pic_programmer.kicad_pcb"))),
+        items: vec![ct::Kiid { value: footprint.to_string() }],
+        delta: Some(ct::Vector2 { x_nm: 3_000_000_000, y_nm: 0 }),
+    };
+    let response = send(&mut server, &request);
+    assert_eq!(status_of(&response), ApiStatusCode::AsBadRequest as i32, "{:?}", response.status);
+    let message = response.status.expect("a status").error_message;
+    assert!(message.contains("delta"), "{message}");
+    assert!(message.contains("3000000000"), "{message}");
+    let _ = fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn delete_items_echoes_a_bad_id_and_keeps_the_count() {
+    let directory = pic_programmer_copy("delete-echo");
+    let board_file = directory.join("pic_programmer.kicad_pcb");
+    let mut server = ApiServer::new(Engine::open(&board_file).expect("the board opens"));
+    let missing = "12345678-1234-5678-1234-567812345678";
+    let ids = vec![
+        ct::Kiid { value: missing.to_string() },
+        ct::Kiid { value: "not-a-uuid".to_string() },
+        ct::Kiid { value: missing.to_string() },
+    ];
+    let request = cmd::DeleteItems { header: Some(item_header(board_document("pic_programmer.kicad_pcb"))), item_ids: ids };
+    let response = send(&mut server, &request);
+    let deleted = unpack_any::<cmd::DeleteItemsResponse>(&response.message.expect("a message")).expect("a delete response");
+    let echoed: Vec<String> = deleted.deleted_items.iter().map(|result| result.id.as_ref().expect("an id").value.clone()).collect();
+    assert_eq!(echoed, [missing, "not-a-uuid", missing]);
+    assert!(deleted.deleted_items.iter().all(|result| result.status == cmd::ItemDeletionStatus::IdsNonexistent as i32));
+    let _ = fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn unpack_distance_accepts_exactly_the_i32_range() {
+    use crate::utils::unpack_distance;
+    for value in [i64::MIN, i32::MIN as i64 - 1, i32::MIN as i64, -1, 0, 1, i32::MAX as i64, i32::MAX as i64 + 1, i64::MAX] {
+        let result = unpack_distance(Some(&ct::Distance { value_nm: value }), "value");
+        assert_eq!(result.is_ok(), i32::try_from(value).is_ok(), "{value}");
+        if let Ok(distance) = result {
+            assert_eq!(distance as i64, value);
+        }
+    }
+    assert_eq!(unpack_distance(None, "value").expect("a missing distance is zero"), 0);
+}
+
+#[test]
+fn a_bad_container_id_is_named() {
+    let directory = pic_programmer_copy("container-name");
+    let board_file = directory.join("pic_programmer.kicad_pcb");
+    let mut server = ApiServer::new(Engine::open(&board_file).expect("the board opens"));
+    let mut header = item_header(board_document("pic_programmer.kicad_pcb"));
+    header.container = Some(ct::Kiid { value: "bogus-container".to_string() });
+    let request = cmd::CreateItems { header: Some(header), items: Vec::new(), container: None };
+    let response = send(&mut server, &request);
+    assert_eq!(status_of(&response), ApiStatusCode::AsBadRequest as i32, "{:?}", response.status);
+    let message = response.status.expect("a status").error_message;
+    assert!(message.contains("bogus-container"), "{message}");
+    let _ = fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn an_empty_id_makes_a_new_item_each_time() {
+    let empty = ct::Kiid { value: String::new() };
+    let made = || crate::utils::new_kiid_if_missing(Some(&empty)).expect("an empty id is a missing id");
+    assert_ne!(made(), made());
 }
 
 #[test]
