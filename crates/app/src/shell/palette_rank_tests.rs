@@ -111,10 +111,10 @@ fn a_typed_key_finds_the_command_bound_to_it_in_either_keymap() {
     assert!(!redo.meta.starts_with("Key "), "KiCad's redo key resolved as the active key: {}", redo.meta);
     let dir = crate::test_ref::scratch("palette-key-user");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("user.hotkeys"), "common.Control.save\tCtrl+Alt+9\t\n").unwrap();
+    std::fs::write(dir.join("user.hotkeys"), "pcbnew.InteractiveDrawing.placeImportedGraphics\tCtrl+Alt+9\t\n").unwrap();
     s.keymap = super::keymap::Keymap::in_settings_dir(super::keymap::Preset::Kelvin, Some(&dir));
     let yours = first(&mut s, View::Board, "mod+alt+9");
-    assert_eq!(yours.target, Target::Command(Action::Save), "{:?}", yours.label);
+    assert_eq!(yours.target, Target::Command(Action::ImportGraphics), "{:?}", yours.label);
     assert!(yours.meta.starts_with("Your key "), "{}", yours.meta);
     std::fs::remove_dir_all(&dir).unwrap();
 }

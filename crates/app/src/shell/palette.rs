@@ -717,7 +717,7 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
         })
         .child(icon(glyph_for(s, &hit.target), 16.0).color(c.ink_muted.alpha(if off { 0.6 } else { 1.0 })))
         .child(el().grow(1.0).min_w(0.0).child(label(hit, c)))
-        .child(text(hit.meta.clone()).font(ty::LABEL).color(c.ink_muted).max_w(if off { 260.0 } else { 200.0 }).truncate())
+        .child(text(hit.meta.clone()).font(ty::LABEL).color(c.ink_muted).max_w(if off { 260.0 } else { 320.0 }).truncate())
         .children(keys.map(|k| row().w(84.0).justify_end().opacity(if off { 0.5 } else { 1.0 }).child(k)))
 }
 

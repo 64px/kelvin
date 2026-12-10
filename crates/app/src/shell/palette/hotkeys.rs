@@ -499,7 +499,7 @@ pub fn view(s: &State, e: &Editor, window: [f32; 2]) -> El {
         .children(e.differs.then_some(differs_note(s, c)))
         .child(if e.differs { differs_head(c) } else { columns_head(c) }.mt(crate::theme::step::S1H))
         .child(if e.differs { differs_list(s, e) } else { list(e) })
-        .child(el().px(space::DIALOG_PAD).py(8.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(middle));
+        .children((!e.differs).then(|| el().px(space::DIALOG_PAD).py(8.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(middle)));
     let spec = Spec {
         key: "palette",
         scrim: "palette-scrim",

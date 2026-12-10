@@ -5,7 +5,7 @@ use kelvin_app::canvas::{FIT_MARGIN, fit_scale};
 use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::board::Board as PcbBoard;
 use kelvin_engine::project::carry_over::Found;
-use kelvin_engine::settings::layer_ids::{LAYER_ANCHOR, LAYER_CURSOR, LAYER_POINTS, LAYER_RATSNEST};
+use kelvin_engine::settings::layer_ids::{LAYER_ANCHOR, LAYER_CURSOR, LAYER_DRAWINGSHEET, LAYER_DRAWINGSHEET_PAGE1, LAYER_DRAWINGSHEET_PAGEN, LAYER_PAGE_LIMITS, LAYER_POINTS, LAYER_RATSNEST};
 use kelvin_render::pcb::{BoardScene, Inputs, ViewOptions, Visibility};
 use rune::{Pixels, Waker};
 
@@ -121,7 +121,7 @@ pub struct Preview {
 }
 
 fn show(s: &mut State, (board, low, high): Loaded) {
-    let visibility = Visibility { hidden_elements: [LAYER_RATSNEST, LAYER_ANCHOR, LAYER_CURSOR, LAYER_POINTS].into_iter().collect(), ..Visibility::all() };
+    let visibility = Visibility { hidden_elements: [LAYER_RATSNEST, LAYER_ANCHOR, LAYER_CURSOR, LAYER_POINTS, LAYER_DRAWINGSHEET, LAYER_DRAWINGSHEET_PAGE1, LAYER_DRAWINGSHEET_PAGEN, LAYER_PAGE_LIMITS].into_iter().collect(), ..Visibility::all() };
     let options = ViewOptions { visibility, palette: s.ui.layer_colors.board(s.theme.c.appearance), display: s.board_display_options(), theme: s.board_theme(), ..ViewOptions::default() };
     let canvas = &mut s.canvases[BOARD];
     let viewport = canvas.viewport();

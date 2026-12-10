@@ -80,20 +80,17 @@ struct Line {
     delay: f32,
 }
 
-fn ledger_row(c: &Colors, line: Line, control: Option<El>, under: Option<El>) -> El {
+fn ledger_row(c: &Colors, line: Line, control: Option<El>, under: Option<El>, below: Option<El>) -> El {
     let words = text(line.words).font(ty::LABEL).color(c.ink_muted).wrap().min_w(0.0);
     let words = if line.on { words } else { words.opacity(motion::DISABLED_OPACITY) };
     let body = col().grow(1.0).min_w(0.0).child(text(line.name).font(ty::BODY_MEDIUM).color(c.ink)).child(words).children(under);
-    row().key(line.key)
-        .min_h(ROW_H)
-        .py(step::S2)
-        .gap(step::S3)
-        .items_center()
+    let head = row().min_h(ROW_H).py(step::S2).gap(step::S3).items_center().child(body).children(control);
+    col().key(line.key)
         .border_sides([if line.first { stroke::HAIRLINE } else { 0.0 }, 0.0, stroke::HAIRLINE, 0.0], c.rule)
         .transition(motion::rise(motion::SLOW, motion::FAST_EXIT, 6.0))
         .enter_delay(line.delay)
-        .child(body)
-        .children(control)
+        .child(head)
+        .children(below)
 }
 
 fn missing_list(c: &Colors, missing: &[MissingLibrary]) -> El {
@@ -111,12 +108,12 @@ fn missing_list(c: &Colors, missing: &[MissingLibrary]) -> El {
     let more = missing.len().saturating_sub(NAMED_MISSING);
     col().key("first-run-missing")
         .gap(step::S2)
-        .pt(step::S2)
+        .pb(step::S2)
         .children(rows)
         .children((more > 0).then(|| text(format!("and {more} more")).font(ty::LABEL).color(c.ink_muted)))
 }
 
-fn libraries_under(s: &State, open: &FirstRun, found: &Found) -> Option<El> {
+fn libraries_under(s: &State, open: &FirstRun, found: &Found) -> Option<(El, Option<El>)> {
     let c = &s.theme.c;
     let missing = &found.libraries.missing;
     if missing.is_empty() || !open.parts.libraries {
@@ -124,10 +121,8 @@ fn libraries_under(s: &State, open: &FirstRun, found: &Found) -> Option<El> {
     }
     let count = if missing.len() == 1 { "1 points to a folder that is missing.".to_owned() } else { format!("{} point to folders that are missing.", missing.len()) };
     let see = link(c, "first-run-see-missing", if open.see_missing { "Hide" } else { "See which" }).ml(-step::S1H).on_press(|s: &mut State| s.first_run_see_missing());
-    Some(
-        col().child(row().gap(step::S2).items_center().flex_wrap().child(text(count).font(ty::LABEL).color(c.warning)).child(see))
-            .children(open.see_missing.then(|| missing_list(c, missing))),
-    )
+    let line = row().gap(step::S2).items_center().flex_wrap().child(text(count).font(ty::LABEL).color(c.warning)).child(see);
+    Some((line, open.see_missing.then(|| missing_list(c, missing))))
 }
 
 fn ledger(s: &State, open: &FirstRun, found: &Found) -> El {
@@ -154,13 +149,13 @@ fn ledger(s: &State, open: &FirstRun, found: &Found) -> El {
         } else {
             on.then(|| check_mark(c, format!("first-run-mark-{}", part_name(part)), ENTER_STEP[at] + MARK_AFTER))
         };
-        let under = (part == Part::Libraries).then(|| libraries_under(s, open, found)).flatten();
+        let (under, below) = (part == Part::Libraries).then(|| libraries_under(s, open, found)).flatten().map_or((None, None), |(line, list)| (Some(line), list));
         let line = Line { key: format!("first-run-row-{}", part_name(part)), name: part_name(part), words: sentence(s, found, part, on), on: on || !open.choosing, first: at == 0, delay: ENTER_STEP[at] };
-        list = list.child(ledger_row(c, line, control, under));
+        list = list.child(ledger_row(c, line, control, under, below));
         at += 1;
     }
     let line = Line { key: "first-run-row-recent".into(), name: "Recent boards", words: recent_sentence(found), on: true, first: false, delay: ENTER_STEP[at] };
-    list.child(ledger_row(c, line, Some(check_mark(c, "first-run-mark-recent".into(), ENTER_STEP[at] + MARK_AFTER)), None))
+    list.child(ledger_row(c, line, Some(check_mark(c, "first-run-mark-recent".into(), ENTER_STEP[at] + MARK_AFTER)), None, None))
 }
 
 fn used(found: &Found) -> Option<String> {
