@@ -13,9 +13,13 @@ Conclusion: Enter in a plain single-line setup/preferences text field pressing O
 
 ## Steps
 
-- [ ] 1 fields return Result
-- [ ] 2 pages propagate: constraints, defaults, formatting, hatch, mask_paste, net_classes, profiles, sch_formatting, sch_annotation, sizes, stackup, teardrops, tuning, zone_defaults (via defaults)
-- [ ] 3 pad properties per-layer primitives
-- [ ] 4 tables keep bad cell in edit
-- [ ] 5 BOM Add keeps form
+- [x] 1 fields return Result (Length/Number/Ratio/Margin get -> Result; required/optional/number/ratio helpers in fields.rs)
+- [x] 2 pages propagate: constraints, defaults, formatting, hatch, mask_paste, net_classes, profiles, sch_formatting, sch_annotation, sizes, stackup, teardrops, tuning, zone_defaults (via defaults). Fault field names are the input keys the views already use (teardrops "round.max_length", hatch "hatch-x-F.Cu", profiles "tuning-0-track-0-width", sch_formatting "dash_ratio"/"v_precision"). Sizes and net classes stay optional: empty keeps its meaning, garbage errors. Stackup thickness: garbage errors, cleared-after-typing errors, untouched empty stays 0.
+- [x] 3 pad properties per-layer primitives (check walks stored layers, skips editing layer, names the layer; args expect x2)
+- [x] 4 tables keep bad cell in edit (commit restores cell + focus_when_shown EDIT; click handler returns while cell is_some)
+- [x] 5 BOM Add keeps form (generator error shown, adding restored; empty nickname also restores the form)
 - [x] 6 Enter = KiCad parity, no change (evidence above)
+
+Remaining unwrap_or(0) in setup: JSON load defaults (as_i64().unwrap_or(0) when reading the project file, not user text) and display-only sums bridged with ok().flatten().unwrap_or(0) (stackup totals, defaults truncate helper after a refused args). No saving path reads a field through them.
+
+Runs on seat-eng: before "test result: FAILED. 0 passed; 13 failed"; after "21 passed; 2 failed" (two test baselines, since fixed), then "2 passed" and existing pad tests "2 passed". ok_on_pages_that_nobody_touched_sends_no_command ok.
