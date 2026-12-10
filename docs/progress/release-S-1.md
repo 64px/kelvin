@@ -7,11 +7,11 @@ Integration branch `int/S-1`, worktree `~/Honey/kelvin-wt/int-S-1`, seat `seat-e
 | --- | --- | --- | --- | --- | --- |
 | S1a | lead | merged into v02 (b01c469d1) | int/S-1 | this thread | 1 |
 | S1d | Ember | merged into v02 (b01c469d1) | t3/S1d | thread:delegated-task:command%3Amcp%3Aab86a3ad-c1cb-45e7-9849-df1fac04ec04%3Adelegate-task%3As1-s1d-start | 1 |
-| S1b | Ember | compiles; tests re-running after two test fixes | t3/S1b | thread:delegated-task:command%3Amcp%3Aab86a3ad-c1cb-45e7-9849-df1fac04ec04%3Adelegate-task%3As1-s1b-start | 2 |
+| S1b | Ember | batch 2 handed over | t3/S1b | thread:delegated-task:command%3Amcp%3Aab86a3ad-c1cb-45e7-9849-df1fac04ec04%3Adelegate-task%3As1-s1b-start | 2 |
 | S1c | Ember | lane done (batch-built), reviewed, lead fixes a97216a1c | t3/S1c | thread:delegated-task:command%3Amcp%3Aab86a3ad-c1cb-45e7-9849-df1fac04ec04%3Adelegate-task%3As1-s1c-start | 3 |
 | S2a | Ember | lane done (batch-built), reviewed, lead fixes 239928e1f | t3/S2a | thread:delegated-task:command%3Amcp%3Aab86a3ad-c1cb-45e7-9849-df1fac04ec04%3Adelegate-task%3As1-s2a-start | 3 |
-| S1e | Ember | lane running (base int/S-1 + t3/S1c) | t3/S1e | thread:delegated-task:command%3Amcp%3Aab86a3ad-c1cb-45e7-9849-df1fac04ec04%3Adelegate-task%3As1-s1e-start | |
-| S2b | Ember | after S1e | | | |
+| S1e | Ember | lane done (batch-built), reviewed, lead fix dd6e32eb6 | t3/S1e | thread:delegated-task:command%3Amcp%3Aab86a3ad-c1cb-45e7-9849-df1fac04ec04%3Adelegate-task%3As1-s1e-start | 3 |
+| S2b | Ember | lane done (batch-built), reviewed | t3/S2b | thread:delegated-task:command%3Amcp%3Aab86a3ad-c1cb-45e7-9849-df1fac04ec04%3Adelegate-task%3As1-s2b-start | 3 |
 
 ## Decisions
 
