@@ -561,6 +561,7 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
     }
 
     let mut reached = None;
+    let mut cut_by_window = false;
     while let Some(Entry { priority: queued, layer, x, y, .. }) = open.pop() {
         let cost = queued.saturating_sub(priority(0, layer, x, y));
         let (tile, slot) = field.at(layer, x, y);
@@ -586,6 +587,7 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
             let (dx, dy) = (DX[direction as usize], DY[direction as usize]);
             let (nx, ny) = (x + dx, y + dy);
             if nx < min_x || nx > max_x || ny < min_y || ny > max_y {
+                cut_by_window = true;
                 continue;
             }
             let (next_tile, next_slot) = if (0..TILE).contains(&(lx + dx)) && (0..TILE).contains(&(ly + dy)) { (tile, (slot as i32 + dy * TILE + dx) as usize) } else { field.at(layer, nx, ny) };
@@ -639,7 +641,7 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
             (true, None) => format!("no path within {budget} cells of search"),
             (false, None) => format!("no path within {} mm of the connection", reach_nm / 1_000_000),
         };
-        return Err(Blocked { reason, neck, spent, window: !spent && neck.is_none_or(|neck| neck.blocker.is_some_and(|blocker| blocker.gap == 0)), work: field.work });
+        return Err(Blocked { reason, neck, spent, window: !spent && cut_by_window && neck.is_none_or(|neck| neck.blocker.is_some_and(|blocker| blocker.gap == 0)), work: field.work });
     };
 
     let (mut x, mut y) = goal;
