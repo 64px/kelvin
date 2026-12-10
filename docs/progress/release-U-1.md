@@ -15,7 +15,7 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | U0e | Ember | merged into `v02` | `U0e seeds board Gerber rules plugins` (`...1d6dabdd`) | `t3/U0e` | 3 |
 | U1a | lead | done, handed over |  | `t3/U1a` | 4 |
 | U1b | Ember | lane running | `U1b move 22 dialogs onto the shell` (`...622e643f`) | `t3/U1b` | |
-| U1e | Ember | waits on U1a and W3A (group W) | | | |
+| U1e | Ember | lane running | `U1e one editor per object` | `t3/U1e` | |
 | U1c | Ember | waits on U1a, U1b | | | |
 | U1d | Ember | waits on U1a, U1b, U1c, U2h (group U-2) | | | |
 
