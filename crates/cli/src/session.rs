@@ -111,17 +111,7 @@ pub(crate) fn agent_tools() -> Vec<Tool<Session>> {
         .filter(|def| !SCRIPTED.contains(&def.name))
         .map(|def| Tool {
             name: def.name.to_owned(),
-            title: match def.name {
-                "summary" => "Summary",
-                "check" => "Check",
-                "render" => "Render",
-                "edit" => "Edit",
-                "search" => "Search",
-                "open" => "Open",
-                "save" => "Save",
-                "undo" => "Undo",
-                other => other,
-            },
+            title: "",
             description: def.description.to_owned(),
             input_schema: (def.schema)(),
             hints: Hints::unspecified(),

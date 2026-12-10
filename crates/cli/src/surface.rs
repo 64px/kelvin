@@ -76,7 +76,7 @@ fn default_hints(name: &str) -> Hints {
 }
 
 pub(crate) fn tools() -> Vec<Tool<Session>> {
-    let mut kept: Vec<Tool<Session>> = agent_tools().into_iter().filter(|tool| matches!(tool.name.as_str(), "render" | "search")).map(|tool| Tool { call: local_call, hints: default_hints(&tool.name), ..tool }).collect();
+    let mut kept: Vec<Tool<Session>> = agent_tools().into_iter().filter(|tool| matches!(tool.name.as_str(), "render" | "search")).map(|tool| Tool { call: local_call, title: if tool.name == "search" { "Search" } else { "Render" }, hints: default_hints(&tool.name), ..tool }).collect();
     let mut tools = vec![
         Tool { name: "open".to_owned(), title: "Open", description: OPEN.to_owned(), input_schema: open_schema(), hints: Hints { read_only: false, destructive: true, idempotent: true, open_world: false }, call: open_local },
         Tool { name: "do".to_owned(), title: "Do", description: do_description(false), input_schema: do_schema(true), hints: Hints { read_only: false, destructive: false, idempotent: false, open_world: false }, call: do_local },
@@ -91,7 +91,7 @@ pub(crate) fn attached() -> Vec<Tool<Remote>> {
         Tool { name: "open".to_owned(), title: "Open", description: "The digest of the design the app has open: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. `focus` adds one part, pad, net or symbol; `check` adds the violations.".to_owned(), input_schema: attach_open, hints: Hints { read_only: true, destructive: false, idempotent: true, open_world: false }, call: open_remote },
         Tool { name: "do".to_owned(), title: "Do", description: do_description(true), input_schema: do_schema(false), hints: Hints { read_only: false, destructive: false, idempotent: false, open_world: false }, call: do_remote },
     ];
-    tools.extend(agent_tools().into_iter().filter(|tool| matches!(tool.name.as_str(), "render" | "search")).map(|tool| Tool { call: forward_do, hints: default_hints(&tool.name), ..tool }));
+    tools.extend(agent_tools().into_iter().filter(|tool| matches!(tool.name.as_str(), "render" | "search")).map(|tool| { let hints = default_hints(&tool.name); let title = if tool.name == "search" { "Search" } else { "Render" }; Tool { name: tool.name, title, description: tool.description, input_schema: tool.input_schema, hints, call: forward_do } }));
     tools
 }
 

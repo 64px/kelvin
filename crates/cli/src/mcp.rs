@@ -135,6 +135,18 @@ pub fn serve<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions
     outcome
 }
 
+fn progress_note(job: &Job, token: &Value, next_tick: &mut Duration) -> Option<Value> {
+    if token.is_null() || job.elapsed() < *next_tick {
+        return None;
+    }
+    *next_tick += PROGRESS_TICK;
+    let (done, total) = job.progress();
+    let base = if total > 0 { format!("{} {done} of {total}", job.label()) } else { job.label().to_string() };
+    let message = format!("{base} ({} s)", job.elapsed().as_secs());
+    let millis = u64::try_from(job.elapsed().as_millis()).unwrap_or(u64::MAX);
+    Some(json!({ "jsonrpc": "2.0", "method": "notifications/progress", "params": { "progressToken": token.clone(), "progress": millis, "message": message } }))
+}
+
 fn write_line(output: &mut impl Write, value: &Value) -> std::io::Result<()> {
     writeln!(output, "{value}")?;
     output.flush()
@@ -262,20 +274,21 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                             break;
                         }
                         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                            if !progress_token.is_null() && job.elapsed() >= next_tick {
-                                next_tick += PROGRESS_TICK;
-                                let (done, total) = job.progress();
-                                let base = if total > 0 { format!("{} {done} of {total}", job.label()) } else { job.label().to_string() };
-                                let message = format!("{base} ({} s)", job.elapsed().as_secs());
-                                let millis = u64::try_from(job.elapsed().as_millis()).unwrap_or(u64::MAX);
-                                let note = json!({ "jsonrpc": "2.0", "method": "notifications/progress", "params": { "progressToken": progress_token.clone(), "progress": millis, "message": message } });
-                                if let Err(error) = write_line(&mut output, &note) {
-                                    output_error = Some(error);
-                                    break;
-                                }
+                            if let Some(note) = progress_note(&job, &progress_token, &mut next_tick) && let Err(error) = write_line(&mut output, &note) {
+                                output_error = Some(error);
+                                break;
                             }
                         }
-                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                            if worker.is_finished() {
+                                break;
+                            }
+                            std::thread::sleep(Duration::from_millis(20));
+                            if let Some(note) = progress_note(&job, &progress_token, &mut next_tick) && let Err(error) = write_line(&mut output, &note) {
+                                output_error = Some(error);
+                                break;
+                            }
+                        }
                     }
                 }
                 let answer = worker.join().unwrap_or_else(|_| Err("the call did not finish".to_string()));
@@ -635,7 +648,7 @@ mod tests {
 
     #[test]
     fn tools_list_marks_only_search_read_only() {
-        let listed = |tools: &Vec<Tool<crate::session::Session>>| {
+        let list = |tools: &Vec<Tool<crate::session::Session>>| {
             let mut session = crate::session::Session::new(None);
             let input = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}\n";
             let mut output = Vec::new();
@@ -645,7 +658,7 @@ mod tests {
             reply["result"]["tools"].clone()
         };
         let tools = crate::surface::tools();
-        let listed = listed(&tools);
+        let listed = list(&tools);
         let by_name = |name: &str| listed.as_array().unwrap().iter().find(|tool| tool["name"] == name).unwrap().clone();
         assert_eq!(by_name("open")["annotations"], json!({ "idempotentHint": true, "openWorldHint": false }));
         assert_eq!(by_name("do")["annotations"], json!({ "destructiveHint": false, "openWorldHint": false }));
@@ -657,7 +670,7 @@ mod tests {
         let read_only: Vec<&str> = listed.as_array().unwrap().iter().filter(|tool| tool["annotations"]["readOnlyHint"] == true).map(|tool| tool["name"].as_str().unwrap()).collect();
         assert_eq!(read_only, ["search"]);
         let legacy = crate::session::agent_tools();
-        let legacy = listed(&legacy);
+        let legacy = list(&legacy);
         assert!(legacy.as_array().unwrap().iter().all(|tool| tool.get("annotations").is_none()), "the legacy surface carries no annotations: {legacy}");
     }
 
