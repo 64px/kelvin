@@ -76,6 +76,10 @@ fn settings_item(s: &State) -> MenuItem<State> {
     item.with_action(|s: &mut State, _| s.run_soon(Action::OpenPreferences))
 }
 
+fn a_standard_edit_row(pick: &Pick) -> bool {
+    matches!(pick, Pick::Run(Target::Command(Action::Undo | Action::Redo | Action::Cut | Action::Copy | Action::Paste | Action::SelectAll)))
+}
+
 fn walk(s: &State, rows: &[Row], path: &mut Vec<String>, out: &mut Vec<MenuItem<State>>, next: &mut usize) {
     for row in rows {
         match row {
@@ -91,6 +95,9 @@ fn walk(s: &State, rows: &[Row], path: &mut Vec<String>, out: &mut Vec<MenuItem<
                 path.pop();
             }
             Row::Item { label, pick, disabled, checked, .. } => {
+                if path.len() == 1 && path[0] == s.tr("Edit") && a_standard_edit_row(pick) {
+                    continue;
+                }
                 let shortcut = equivalent(s, pick);
                 let pick = pick.clone();
                 let mut item = MenuItem::new(label.clone(), noop)
@@ -190,7 +197,8 @@ mod tests {
     fn flat(rows: &[Row], path: &mut Vec<String>, out: &mut Vec<(Vec<String>, String, bool)>) {
         for row in rows {
             match row {
-                Row::Item { label, disabled, .. } => out.push((path.clone(), label.clone(), disabled.is_none())),
+                Row::Item { label, pick, disabled, .. } if !(path.len() == 1 && path[0] == "Edit" && a_standard_edit_row(pick)) => out.push((path.clone(), label.clone(), disabled.is_none())),
+                Row::Item { .. } => {}
                 Row::Submenu { title, rows } => {
                     path.push(title.to_string());
                     flat(rows, path, out);
@@ -222,7 +230,7 @@ mod tests {
         };
         let find = |path: &[&str], title: &str| items(&s).iter().find_map(|item| at(path, title, item)).expect("the row is in the native menu");
         assert_eq!(find(&["File"], "Save").to_string(), Shortcut::parse_on("mod+s", KeyPlatform::Mac).unwrap().to_string());
-        assert_eq!(find(&["Edit"], "Undo").to_string(), Shortcut::parse_on("mod+z", KeyPlatform::Mac).unwrap().to_string());
-        assert_eq!(find(&["Edit"], "Redo").to_string(), Shortcut::parse_on("mod+shift+z", KeyPlatform::Mac).unwrap().to_string());
+        let doubled: Vec<String> = items(&s).iter().filter(|item| item.menu_path() == ["Edit"] && ["Undo", "Redo", "Cut", "Copy", "Paste", "Select All"].contains(&item.title())).map(|item| item.title().to_owned()).collect();
+        assert!(doubled.is_empty(), "the system's Edit items already hold these: {doubled:?}");
     }
 }

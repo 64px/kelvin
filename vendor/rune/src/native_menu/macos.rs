@@ -176,10 +176,7 @@ impl Native {
                             else { self.add_top(&root, "Application") }
                         }
                         Location::Path(path) => {
-                            let Some((name, rest)) = path.split_first() else {
-                                if let Some(first) = (root.numberOfItems() > 0).then(|| root.itemAtIndex(0)).flatten().and_then(|i| i.submenu()) { first }
-                                else { self.add_top(&root, "Application") }
-                            };
+                            let (name, rest) = path.split_first().expect("validate refuses an empty menu path");
                             let existing = (0..root.numberOfItems()).filter_map(|i| root.itemAtIndex(i))
                                 .find(|i| super::default_macos::name(i) == *name).and_then(|i| i.submenu());
                             let mut menu = existing.unwrap_or_else(|| self.add_top(&root, name));

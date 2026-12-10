@@ -963,22 +963,10 @@ pub const GERBVIEW: &[Menu] = &[
     HELP,
 ];
 
-pub const MANAGER: &[Menu] = &[
+const MANAGER: &[Menu] = &[
     Menu(
         "File",
         &[A("kicad.Control.newProject"), A("kicad.Control.openProject"), A("kicad.Control.closeProject")],
-    ),
-    Menu(
-        "Edit",
-        &[
-            A("common.Interactive.undo"),
-            A("common.Interactive.redo"),
-            Sep,
-            A("common.Interactive.cut"),
-            A("common.Interactive.copy"),
-            A("common.Interactive.paste"),
-            A("common.Interactive.selectAll"),
-        ],
     ),
     HELP,
 ];

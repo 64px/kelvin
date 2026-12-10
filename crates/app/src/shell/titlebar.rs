@@ -6,7 +6,7 @@ use super::keymap::{Action, alt_name};
 use super::model::Severity;
 use super::open::Opening;
 use super::{State, View, agent, checks, hud, icons, project_menu, workspace};
-use crate::theme::{Colors, motion, radius, size, space, text as ty};
+use crate::theme::{Colors, motion, radius, size, space, step, text as ty};
 
 const ITEM_Y: f32 = (BAR_H - space::ROW_H) / 2.0;
 const GAP: f32 = 8.0;
@@ -207,7 +207,7 @@ pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
             .key(super::palette::menubar::BUTTON)
             .h(space::ROW_H)
             .px(8.0)
-            .gap(6.0)
+            .gap(step::S1H)
             .items_center()
             .radius(radius::ROW)
             .fill(if open { c.active } else { Color::TRANSPARENT })
