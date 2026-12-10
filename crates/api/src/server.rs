@@ -22,10 +22,6 @@ pub fn response_status_code(bytes: &[u8]) -> Option<i32> {
     ApiResponse::decode(bytes).ok()?.status.map(|status| status.status)
 }
 
-pub fn response_error_message(bytes: &[u8]) -> Option<String> {
-    ApiResponse::decode(bytes).ok()?.status.map(|status| status.error_message)
-}
-
 pub fn response_message<M: prost::Name + Default>(bytes: &[u8]) -> Option<M> {
     unpack_any(&ApiResponse::decode(bytes).ok()?.message?)
 }

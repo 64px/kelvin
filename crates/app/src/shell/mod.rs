@@ -29,9 +29,7 @@ pub(crate) mod chrome;
 #[path = "../gerbview/mod.rs"]
 pub(crate) mod gerbview;
 mod api_actions;
-mod api_host;
-#[cfg(test)]
-pub(crate) use api_host::ONE_API_SERVER_AT_A_TIME;
+pub(crate) mod api_host;
 mod groups;
 mod auto_repeat;
 mod console;
@@ -360,8 +358,7 @@ pub(crate) mod viewer3d;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::OnceLock;
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::{OnceLock, mpsc::{Receiver, TryRecvError}};
 use std::time::Instant;
 
 use kelvin_app::canvas::{Canvas, FIT_MARGIN};
@@ -378,15 +375,13 @@ use kelvin_engine::settings::pl_editor_settings::{PlEditorSettings, new_pl_edito
 use kelvin_engine::settings::gerbview_settings::new_gerbview_settings;
 use kelvin_engine::settings::pcbnew_settings::{PcbnewSettings, new_pcbnew_settings};
 use kelvin_engine::settings::symbol_editor_settings::{SymbolEditorSettings, new_symbol_editor_settings};
-use kelvin_render::Scene;
-use kelvin_render::pcb::{ViewOptions, Visibility};
+use kelvin_render::{Scene, pcb::{ViewOptions, Visibility}};
 use rune::{Color, Cursor, Cx, El, HelpLook, Icon, KeyEvent, LiveText, Shadow, TextEdit, Tx, Waker, col, color, el, icon, row, text};
 use serde_json::json;
 
 pub use model::LayerId;
 pub use stage::canvases;
-pub use viewer3d::Viewer3dGpu;
-pub use viewer3d::preview::slot as footprint_3d_slot;
+pub use viewer3d::{Viewer3dGpu, preview::slot as footprint_3d_slot};
 
 use classified::{Class, classified};
 use keymap::{Action, Keymap, Preset};
@@ -396,8 +391,7 @@ use pcb::{Connected, Pcb, Rebuild, spawn_connectivity, spawn_rebuild, visible_la
 use sheets::Sheets;
 use toasts::Toast;
 
-use crate::theme::schematic::sheet_colors;
-use crate::theme::{LayerPalette, Theme, motion, radius, space, text as ty};
+use crate::theme::{LayerPalette, Theme, motion, radius, schematic::sheet_colors, space, text as ty};
 
 pub const BOARD: usize = 0;
 pub const SHEET: usize = 1;

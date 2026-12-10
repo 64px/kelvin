@@ -317,11 +317,6 @@ mod tests {
             {
                 std::process::Command::new("tasklist").args(["/FI", &format!("PID eq {pid}"), "/NH"]).output().is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains(&pid.to_string()))
             }
-            #[cfg(not(any(unix, windows)))]
-            {
-                let _ = pid;
-                false
-            }
         };
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
         while std::time::Instant::now() < deadline && alive(pid) {

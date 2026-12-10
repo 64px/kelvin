@@ -438,10 +438,11 @@ mod tests {
         use kelvin_api::kiapi::common::ApiStatusCode;
         use kelvin_api::kiapi::common::commands as cmd;
         use kelvin_api::kiapi::common::types as ct;
-        use kelvin_api::server::{request_bytes, response_status_code};
+        use kelvin_api::server::{bad_request, failure_bytes, request_bytes, response_status_code};
         let (directory, mut s) = board_copy("api-session-front-a");
         let (token, path) = started_api(&mut s);
         let footprint = s.engine.as_ref().unwrap().design().board.as_ref().unwrap().1.footprints[0].uuid;
+        let bound = super::project_name(&super::project_key(s.engine.as_ref().unwrap()));
         let client = persistent_client(&path);
         let reply = client.request(&mut s, request_bytes(&token, "test", &cmd::Ping {}));
         assert_eq!(response_status_code(&reply), Some(ApiStatusCode::AsOk as i32), "the first request binds the session");
@@ -467,9 +468,8 @@ mod tests {
                 },
             ),
         );
-        assert_eq!(response_status_code(&reply), Some(ApiStatusCode::AsBadRequest as i32), "{:?}", reply.len());
-        let message = kelvin_api::server::response_error_message(&reply).expect("a status");
-        assert!(message.contains("not in front"), "{message}");
+        let refusal = format!("this session belongs to {bound}, which is not in front; switch back to it");
+        assert_eq!(reply, failure_bytes(&token, bad_request(refusal)));
         assert_eq!(
             s.engine.as_ref().unwrap().design().board.as_ref().unwrap().1.footprints[0].pos,
             start,
@@ -486,7 +486,7 @@ mod tests {
         use kelvin_api::kiapi::common::ApiStatusCode;
         use kelvin_api::kiapi::common::commands as cmd;
         use kelvin_api::kiapi::common::types as ct;
-        use kelvin_api::server::{request_bytes, response_message, response_status_code};
+        use kelvin_api::server::{bad_request, failure_bytes, request_bytes, response_message, response_status_code};
         let (directory, mut s) = board_copy("api-commit-switch-a");
         let (token, path) = started_api(&mut s);
         let client = persistent_client(&path);
@@ -509,9 +509,7 @@ mod tests {
                 &cmd::EndCommit { header: header(), id: Some(id), action: cmd::CommitAction::CmaCommit as i32, message: "late".to_owned() },
             ),
         );
-        assert_eq!(response_status_code(&reply), Some(ApiStatusCode::AsBadRequest as i32));
-        let message = kelvin_api::server::response_error_message(&reply).expect("a status");
-        assert!(message.contains("was closed"), "{message}");
+        assert_eq!(reply, failure_bytes(&token, bad_request("the project of this session was closed")));
         drop(client);
         let _ = std::fs::remove_dir_all(&directory);
         let _ = std::fs::remove_dir_all(&other_directory);

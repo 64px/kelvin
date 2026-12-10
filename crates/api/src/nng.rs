@@ -492,11 +492,17 @@ mod tests {
 
     #[test]
     fn a_slow_answer_does_not_block_another_client() {
+        let (entered_send, entered) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel();
+        let released = std::sync::Mutex::new(released);
         let (stop, path, _closed) = serve(
             "slow-answer",
-            Box::new(|_, bytes: &[u8]| {
+            Box::new(move |_, bytes: &[u8]| {
                 if bytes == b"A" {
-                    std::thread::sleep(Duration::from_secs(2));
+                    entered_send.send(()).expect("the test waits");
+                    if released.lock().expect("the lock is free").recv_timeout(Duration::from_secs(5)).is_err() {
+                        return b"never released".to_vec();
+                    }
                 }
                 bytes.to_vec()
             }),
@@ -506,13 +512,10 @@ mod tests {
             let mut client = RequestClient::dial(&slow_path).expect("the slow client connects");
             client.request(b"A").expect("the slow client is answered")
         });
-        std::thread::sleep(Duration::from_millis(100));
+        entered.recv_timeout(Duration::from_secs(5)).expect("the server is answering the slow client");
         let mut fast = RequestClient::dial(&path).expect("the fast client connects");
-        let started = Instant::now();
-        let reply = fast.request(b"B").expect("the fast client is answered");
-        let elapsed = started.elapsed();
-        assert_eq!(reply, b"B");
-        assert!(elapsed < Duration::from_secs(1), "the fast client waited for the slow one: {elapsed:?}");
+        assert_eq!(fast.request(b"B").expect("the fast client is answered"), b"B");
+        release.send(()).expect("the slow answer still waits");
         assert_eq!(slow.join().expect("the slow client ends"), b"A".to_vec());
         stop.stop();
         drop(std::fs::remove_file(&path));

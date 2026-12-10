@@ -2,8 +2,7 @@ mod chord;
 mod dispatch;
 pub mod editor;
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::{collections::HashMap, path::{Path, PathBuf}};
 
 use kelvin_engine::action::hotkey_store::HotkeyStore;
 use kelvin_engine::action::hotkeys_basic::*;
@@ -13,8 +12,7 @@ use kelvin_engine::project::user_settings_dir;
 use rune::{KeyPlatform, Keybind};
 use serde_json::{Value, json};
 pub use chord::kicad_chord;
-use super::State;
-use super::tools::edit_keys::Edit;
+use super::{State, tools::edit_keys::Edit};
 use crate::dialogs::session_only;
 use crate::update_notice::{remember_in, section};
 

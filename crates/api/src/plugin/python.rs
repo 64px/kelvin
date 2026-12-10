@@ -137,10 +137,6 @@ pub fn kill_tree(pid: u32) {
         let _ = Command::new("kill").args(["-TERM", &group]).stdout(Stdio::null()).stderr(Stdio::null()).status();
         let _ = Command::new("kill").args(["-KILL", &group]).stdout(Stdio::null()).stderr(Stdio::null()).status();
     }
-    #[cfg(not(any(windows, unix)))]
-    {
-        let _ = pid;
-    }
 }
 
 pub struct Spawned {
