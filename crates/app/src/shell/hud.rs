@@ -1,12 +1,10 @@
-use rune::{Cursor, El, LiveText, Shadow, el, icon, row, spacer, text};
+use rune::{Cursor, El, LiveText, Shadow, el, icon, row, text};
 use rune_kit::glyphs;
 
 use super::chrome::caps;
 use super::keymap::Action;
 use kelvin_engine::geom::V2;
-use super::model::length;
-use super::status_flash::{Field, lit, mark, transient};
-use super::{State, View, viewer3d};
+use super::{State, View};
 use crate::theme::{Colors, motion, radius, space, step, text as ty};
 
 const SEGMENTS: [(View, &str, &str, f32, Action); 6] = [
@@ -110,18 +108,18 @@ pub fn search_trigger(s: &State) -> El {
         .child(caps(c, &s.keymap.caps(Action::Palette)))
 }
 
-fn field(label: &str, value: String, c: &Colors) -> El {
+pub(super) fn field(label: &str, value: String, c: &Colors) -> El {
     row().gap(crate::theme::step::S1H).items_center().child(text(label.to_owned()).font(ty::LABEL).color(c.ink_muted)).child(text(value).font(ty::FIGURE).color(c.ink))
 }
 
-fn live(label: &str, sizing: &str, value: &LiveText, c: &Colors) -> El {
+pub(super) fn live(label: &str, sizing: &str, value: &LiveText, c: &Colors) -> El {
     row().gap(crate::theme::step::S1H)
         .items_center()
         .child(text(label.to_owned()).font(ty::LABEL).color(c.ink_muted))
         .child(text(sizing.to_owned()).live_text(value).font(ty::FIGURE).color(c.ink))
 }
 
-fn cursor_sizing(s: &State) -> &'static str {
+pub(super) fn cursor_sizing(s: &State) -> &'static str {
     let polar = match s.ui.view {
         View::Board => s.ui.pcbnew.editing_polar_coords,
         View::Footprint => s.ui.footprint_editor.editing_polar_coords,
@@ -135,76 +133,6 @@ fn cursor_sizing(s: &State) -> &'static str {
         "X 00000.0000  Y 00000.0000  mil"
     }
 }
-
-pub fn status(s: &State) -> El {
-    let c = &s.theme.c;
-    let (grid, unit) = length(s.grid(), s.doc.cursor.units);
-    let canvas = !s.manager.shown;
-    let board = canvas && s.ui.view == View::Board && !s.doc.layers.is_empty();
-    let active = s.doc.layer(s.doc.active_layer).map(|l| l.name.clone()).unwrap_or_default();
-    let drawn = canvas && match s.ui.view {
-        View::Board => s.board_drawn(),
-        View::Schematic => s.sheets.is_some(),
-        View::Gerber => s.gerbview.loaded() > 0,
-        View::Board3d => s.viewer3d.built.is_some(),
-        View::Footprint => s.footprint_editor.pcb.is_some(),
-        View::Symbol => s.symbol_editor.drawn,
-    };
-    let left = row()
-        .gap(20.0)
-        .items_center()
-        .children((canvas && s.ui.view != View::Board3d).then(|| mark(field(s.tr("Grid"), format!("{grid} {unit}"), c), lit(s, Field::Grid), c).key("status-grid").on_secondary_press(|s: &mut State, at, _| super::palette::menu::open_grid_menu(s, [at.x, at.y]))))
-        .children(drawn.then(|| live(s.tr("Zoom"), "00000%", &s.zoom, c)))
-        .children(board.then(|| {
-            let layer = row().gap(8.0)
-                .items_center()
-                .child(el().size(10.0, 10.0).radius(radius::MARK).fill(s.layer_color(s.doc.active_layer)).motion(motion::AT_ONCE))
-                .child(text(active).font(ty::LABEL).color(c.ink));
-            mark(layer, lit(s, Field::Layer), c).key("status-layer")
-        }))
-        .children((drawn && s.ui.view != View::Board3d).then(|| text(cursor_sizing(s)).live_text(&s.cursor).font(ty::FIGURE).color(c.ink)))
-        .children(transient(s));
-    let sheet = match (s.ui.view, &s.sheets) {
-        (View::Schematic, Some(sheets)) if canvas => Some(format!("Page {} of {}", sheets.entries[sheets.current].page, sheets.entries.len())),
-        _ => None,
-    };
-    let right = row()
-        .gap(20.0)
-        .items_center()
-        .children(super::background_jobs::status_item(s))
-        .children((s.ui.view == View::Schematic).then(|| s.sheets.as_ref().and_then(|sheets| sheets.status_text.clone())).flatten().map(|t| text(t).font(ty::LABEL).color(c.ink_muted)))
-        .children(super::tools::status(s).map(|t| text(t).font(ty::LABEL).color(c.ink)))
-        .children(sheet.map(|t| text(t).font(ty::LABEL).color(c.ink_muted)))
-        .children(viewer3d::status(s))
-        .children((s.keymap.preset != super::keymap::Preset::Kelvin).then(|| {
-            row().key("status-keymap")
-                .px(crate::theme::step::S1H)
-                .h(space::STATUS_H - 4.0)
-                .items_center()
-                .radius(radius::ROW)
-                .hover(c.hover).press(c.pressed)
-                .cursor(Cursor::Pointer)
-                .role("button")
-                .label(s.keymap.preset.name())
-                .help(s.action_name(Action::SwitchKeymap))
-                .help_keys(s.keymap.caps(Action::SwitchKeymap))
-                .on_press(|s: &mut State| s.run(Action::SwitchKeymap))
-                .child(text(s.keymap.preset.name()).font(ty::LABEL).color(c.ink_muted))
-        }))
-        .children(crate::update_notice::notice(s))
-        .children(s.engine.is_some().then(|| text(if unsaved(s) { "Edited" } else { "Saved" }).font(ty::LABEL).color(c.ink_muted)));
-    row().key("status")
-        .h(space::STATUS_H)
-        .px(space::EDGE)
-        .items_center()
-        .fill(c.substrate)
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(left)
-        .child(spacer())
-        .child(right)
-}
-
-
 
 pub(super) fn unsaved(s: &State) -> bool {
     s.doc.dirty || s.symbol_editor.edited || s.unsaved_work()

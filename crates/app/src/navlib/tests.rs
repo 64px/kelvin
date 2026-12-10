@@ -110,7 +110,7 @@ fn the_3d_viewer_connects_with_its_profile_enables_navigation_sends_the_command_
     poll(&mut s);
     let log = driver.log();
     let order: Vec<&str> = log.iter().map(String::as_str).filter(|line| line.starts_with("write focus") || line.starts_with("create")).collect();
-    assert_eq!(order, ["create KiCAD 3D accessors=29 multi_threaded=1 options=0", "write focus true", "write focus false", "create KiCAD Eeschema accessors=29 multi_threaded=1 options=0", "write focus true"], "the 3D canvas lost the focus and the schematic took it");
+    assert_eq!(order, ["create KiCAD 3D accessors=29 multi_threaded=1 options=0", "write focus true", "write focus false", "create Schematic Editor accessors=29 multi_threaded=1 options=0", "write focus true"], "the 3D canvas lost the focus and the schematic took it");
 }
 
 #[test]

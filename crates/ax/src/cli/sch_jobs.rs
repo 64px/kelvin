@@ -21,9 +21,12 @@ pub fn export_netlist(job: &ExportSchNetlist, out: &mut Outcome) -> Result<i32, 
         SchNetlistFormat::Allegro => "txt",
         SchNetlistFormat::Spice | SchNetlistFormat::SpiceModel => "cir",
     };
-    let Ok(loaded) = netlist::load_with_variant(Path::new(&job.filename), &job.variant_names) else {
-        out.err("Failed to load schematic");
-        return Ok(ERR_INVALID_INPUT_FILE);
+    let loaded = match netlist::load_with_variant(Path::new(&job.filename), &job.variant_names) {
+        Ok(loaded) => loaded,
+        Err(error) => {
+            out.err(&format!("The schematic {} could not be loaded: {error}.", job.filename));
+            return Ok(ERR_INVALID_INPUT_FILE);
+        }
     };
     let mut warnings = Warnings::new();
     let written = netlist::with_loaded(&loaded, |netlist| {
@@ -63,9 +66,12 @@ pub fn erc(job: &SchErc, out: &mut Outcome) -> Result<i32, CliError> {
     };
     let json = job.rc.format == RcFormat::Json;
     let file = Path::new(&job.rc.filename);
-    let Ok((report, violations)) = erc::report_file(file, job.rc.severity, units, json, &job.base.var_overrides) else {
-        out.err("Failed to load schematic");
-        return Ok(ERR_INVALID_INPUT_FILE);
+    let (report, violations) = match erc::report_file(file, job.rc.severity, units, json, &job.base.var_overrides) {
+        Ok(loaded) => loaded,
+        Err(error) => {
+            out.err(&format!("The schematic {} could not be loaded: {error}.", job.rc.filename));
+            return Ok(ERR_INVALID_INPUT_FILE);
+        }
     };
     let out_path = output_path(&job.base, &job.rc.filename, "-erc", if json { "json" } else { "rpt" });
     out.out(&format!("Found {violations} violations"));
@@ -98,8 +104,8 @@ fn report_warnings(warnings: &Warnings, out: &mut Outcome) {
 fn load<T>(file: &str, out: &mut Outcome, export: impl FnOnce(&Path) -> Result<T, String>) -> Option<T> {
     match export(Path::new(file)) {
         Ok(text) => Some(text),
-        Err(_) => {
-            out.err("Failed to load schematic");
+        Err(error) => {
+            out.err(&format!("The schematic {file} could not be loaded: {error}."));
             None
         }
     }
@@ -119,9 +125,9 @@ pub fn output_path(base: &JobBase, schematic: &str, suffix: &str, extension: &st
 // through a binary stream.
 pub fn write_output(path: &str, text: &str, text_mode: bool, out: &mut Outcome) -> Option<i32> {
     if let Some(parent) = Path::new(path).parent().filter(|p| !p.as_os_str().is_empty())
-        && fs::create_dir_all(parent).is_err()
+        && let Err(error) = fs::create_dir_all(parent)
     {
-        out.err("Failed to create output directory");
+        out.err(&format!("The output folder {} could not be created: {error}.", parent.display()));
         return Some(ERR_INVALID_OUTPUT_CONFLICT);
     }
     let written = if text_mode { kelvin_engine::richio::write_text(Path::new(path), text.as_bytes()) } else { kelvin_engine::atomic_file::write(Path::new(path), text.as_bytes()) };

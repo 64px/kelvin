@@ -28,7 +28,7 @@ mod tests {
         let mut s = State::blank();
         s.open_database_settings(&fixture_directory().join("qa_dblib.kicad_dbl"));
         let d = s.database_settings.as_ref().unwrap();
-        assert_eq!(d.connection_status, "Connected to database successfully");
+        assert_eq!(d.connection_status, "Connected to the database.");
         assert_eq!(d.libraries_status, "Loaded 2 libraries");
     }
 }

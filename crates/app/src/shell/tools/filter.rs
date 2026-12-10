@@ -7,14 +7,15 @@ use std::collections::{HashMap, HashSet};
 
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::expr::item::ItemId;
-use rune::{Color, Cursor, El, col, el, icon, row, text};
+use rune::{Color, Cursor, El, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
-use super::super::{FOOTPRINT, State};
+use super::super::dock::{self as dock, Side};
+use super::super::keymap::Action;
+use super::super::{FOOTPRINT, State, View};
 use super::board;
 use crate::theme::{motion, radius, space, text as ty};
 
-pub const FILTER_W: f32 = 200.0;
 const FLASH: f64 = 1.5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -169,27 +170,100 @@ fn check_row(s: &State, key: String, label: &str, on: bool, marked: bool, target
         .child(text(label.to_owned()).font(ty::LABEL).color(c.ink))
 }
 
-pub fn view(s: &State, now: f64) -> El {
-    let c = &s.theme.c;
+fn has_panel(s: &State) -> bool {
+    matches!(s.ui.view, View::Board | View::Schematic | View::Footprint) && !super::editor(s).filter_rows().is_empty()
+}
+
+pub fn panel(s: &State, now: f64) -> Option<El> {
+    if !has_panel(s) {
+        return None;
+    }
     let editor = super::editor(s);
-    let (canvas, rows) = (editor.canvas(), editor.filter_rows());
+    let rows = editor.filter_rows();
+    let c = &s.theme.c;
+    let canvas = editor.canvas();
     let filter = &s.tools.select.filter;
-    let marked: Vec<Row> = match &filter.flashed {
+    let flashed: Vec<Row> = match &filter.flashed {
         Some((on, rows, until)) if *on == canvas && now < *until => rows.clone(),
         _ => Vec::new(),
     };
+    let stored = s.ui.docks[dock::kind_of(s.ui.view)].filter_open;
+    let expanded = stored || (!flashed.is_empty() && s.ui.panels && dock::stored_open(s, Side::Right));
     let all = rows.iter().all(|&r| r == Row::Locked || !filter.is_off(canvas, r));
-    super::super::chrome::surface(c)
+    let mut header = row()
+        .h(space::ROW_H)
+        .px(space::ROW_PAD)
+        .gap(8.0)
+        .items_center()
+        .cursor(Cursor::Pointer)
+        .hover(c.hover).press(c.pressed)
+        .role("button")
+        .label("Selection filter")
+        .help(s.action_name(Action::SelectionFilter))
+        .help_keys(s.keymap.caps(Action::SelectionFilter))
+        .on_press(|s: &mut State| s.run(Action::SelectionFilter))
+        .child(text("Selection Filter".to_owned()).font(ty::LABEL_STRONG).color(c.ink));
+    if !expanded {
+        let on = rows.iter().filter(|&&r| !filter.is_off(canvas, r)).count();
+        let line = if all { "All items".to_owned() } else { format!("{on} of {} kinds", rows.len()) };
+        header = header.child(text(line).font(ty::LABEL).color(c.ink_muted));
+    }
+    header = header.child(spacer()).child(super::super::chrome::disclosure(c, expanded));
+    let mut root = super::super::chrome::panel(c)
         .key("selection-filter")
-        .pin(None, Some(crate::shell::frame::STRIP_TOP), Some(space::EDGE), None)
-        .w(FILTER_W)
-        .padding(4.0)
-        .transition(motion::rise(motion::MODERATE, motion::FAST_EXIT, -4.0))
-        .child(super::super::chrome::group_label(c, "Selection Filter"))
-        .child(check_row(s, "filter-all".into(), "All items", all, false, None))
-        .child(col().children(rows.iter().map(|&r| check_row(s, format!("filter-{r:?}"), r.label(), !filter.is_off(canvas, r), marked.contains(&r), Some(r)))))
+        .w_full()
+        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
+        .child(header);
+    if expanded {
+        root = root.child(
+            col().px(4.0).pb(4.0)
+                .child(check_row(s, "filter-all".into(), "All items", all, false, None))
+                .child(col().children(rows.iter().map(|&r| check_row(s, format!("filter-{r:?}"), r.label(), !filter.is_off(canvas, r), flashed.contains(&r), Some(r))))),
+        );
+    }
+    Some(root)
+}
+
+pub fn toggle_filter(s: &mut State) {
+    if !has_panel(s) {
+        return;
+    }
+    let kind = dock::kind_of(s.ui.view);
+    let hidden = !s.ui.panels || !dock::stored_open(s, Side::Right);
+    if hidden {
+        dock::set_open(s, Side::Right, true, dock::via_of(s));
+    }
+    s.ui.docks[kind].filter_open = hidden || !s.ui.docks[kind].filter_open;
+    dock::save(s);
+}
+
+fn show(s: &mut State, view: View, open: bool) {
+    s.set_view(view);
+    let kind = dock::kind_of(view);
+    s.ui.docks[kind].inspector = true;
+    s.ui.docks[kind].filter_open = open;
+    dock::reflect(s);
+}
+
+pub fn docked_scene(s: &mut State) {
+    show(s, View::Board, true);
+    turn_off(s, &[Row::Vias, Row::Zones]);
+}
+
+pub fn collapsed_scene(s: &mut State) {
+    show(s, View::Board, false);
+    turn_off(s, &[Row::Tracks, Row::Vias]);
+}
+
+pub fn schematic_scene(s: &mut State) {
+    show(s, View::Schematic, true);
+    turn_off(s, &[Row::Symbols, Row::Text]);
 }
 
 pub fn flashing(s: &State, now: f64) -> Option<f64> {
     s.tools.select.filter.flashed.as_ref().map(|f| f.2).filter(|&until| now < until)
 }
+
+#[cfg(test)]
+#[path = "filter_dock_tests.rs"]
+mod dock_tests;

@@ -7,8 +7,10 @@ use crate::pcb::drc::job::DrcBoard;
 use crate::pcb::drc::provider::RunOptions;
 use crate::pcb::drc::report::{effective_exclusions, resolve_exclusions, Violation};
 use crate::pcb::drc::run::run_tests;
-use crate::pcb::layer::{copper_stack, PcbLayerId, B_CU, F_CU};
+use crate::pcb::item::Drawing;
+use crate::pcb::layer::{copper_stack, PcbLayerId, B_CU, B_SILKS, F_CU, F_SILKS};
 use crate::pcb::pad::{PadAttrib, PadProp};
+use crate::pcb::shape::{Shape, ShapeType};
 use crate::pcb::track::BoardTrack;
 use crate::pcb::board::Board;
 use crate::project::project_file::ProjectFile;
@@ -60,6 +62,29 @@ fn minimum(title: &str, found: Option<i32>, limit: i32) -> Check {
         Some(found) if found >= limit => Check::new(Level::Pass, title, format!("smallest {} mm, minimum {} mm", millimetres(found), millimetres(limit))),
         Some(found) => Check::new(Level::Fail, title, format!("smallest {} mm is under the minimum {} mm", millimetres(found), millimetres(limit))),
     }
+}
+
+fn named_minimum(title: &str, items: &[(i32, String)], limit: i32) -> Option<Check> {
+    let (found, label) = items.iter().min_by_key(|(value, _)| *value)?;
+    let below = items.iter().filter(|(value, _)| *value < limit).count();
+    let check = if *found >= limit {
+        Check::new(Level::Pass, title, format!("smallest {} mm ({label}), minimum {} mm", millimetres(*found), millimetres(limit)))
+    } else {
+        Check::new(Level::Fail, title, format!("smallest {} mm is under the minimum {} mm: {label} ({} below the minimum)", millimetres(*found), millimetres(limit), counted(below, "item")))
+    };
+    Some(check)
+}
+
+fn shape_label(shape: &Shape) -> String {
+    let kind = match shape.base.shape {
+        ShapeType::Segment => "gr_line",
+        ShapeType::Rectangle => "gr_rect",
+        ShapeType::Arc => "gr_arc",
+        ShapeType::Circle => "gr_circle",
+        ShapeType::Poly => "gr_poly",
+        ShapeType::Bezier => "gr_curve",
+    };
+    format!("{kind} at ({}, {})", millimetres(shape.base.start.x), millimetres(shape.base.start.y))
 }
 
 fn ring_check(title: &str, found: Option<i32>, ring: Bound) -> Check {
@@ -167,7 +192,7 @@ pub fn board_checks(house: House, board: &Board) -> Vec<Check> {
         if listed { weights(stacked) } else { format!("{} is not a weight {} lists for {copper} layers: choose one when you order", weights(stacked), house.name()) },
     ));
     let thickness = f64::from(board.design.board_thickness) / 1e6;
-    let stocked = house.thicknesses_mm().iter().any(|offered| (offered - thickness).abs() < 0.02);
+    let stocked = house.thicknesses_mm().iter().any(|offered| (offered - thickness).abs() <= offered * limits.thickness_tolerance_percent / 100.0);
     checks.push(Check::new(
         if stocked { Level::Pass } else { Level::Warn },
         "Board thickness",
@@ -197,6 +222,126 @@ pub fn board_checks(house: House, board: &Board) -> Vec<Check> {
     checks.push(minimum("Plated hole", found.pad_drill, limits.drill));
     if let Some(least) = limits.npth {
         checks.push(minimum("Non-plated hole", found.npth_drill, least));
+    }
+    if let Some(limit) = limits.zone_width {
+        let copper = copper_stack(board.copper_layer_count);
+        let items: Vec<(i32, String)> = board
+            .zones
+            .iter()
+            .filter(|zone| !zone.is_rule_area && copper.iter().any(|layer| zone.layers.contains(*layer)))
+            .map(|zone| {
+                let label = if !zone.name.is_empty() {
+                    zone.name.clone()
+                } else if !board.net_name(zone.net).is_empty() {
+                    board.net_name(zone.net).to_string()
+                } else {
+                    "unnamed".to_string()
+                };
+                let centre = zone.outline.first().and_then(|chain| chain.points.first()).copied().unwrap_or_default();
+                (zone.min_thickness, format!("zone {label} at ({}, {})", millimetres(centre.x), millimetres(centre.y)))
+            })
+            .collect();
+        if let Some(check) = named_minimum("Zone minimum width", &items, limit) {
+            checks.push(check);
+        }
+    }
+    let on_silk = |layer: PcbLayerId| matches!(layer, F_SILKS | B_SILKS);
+    if let Some(limit) = limits.copper_graphic {
+        let items: Vec<(i32, String)> = board
+            .drawings
+            .iter()
+            .filter_map(|drawing| match drawing {
+                Drawing::Shape(shape) if shape.layer.is_copper() => Some((shape.base.stroke.width, shape_label(shape))),
+                _ => None,
+            })
+            .collect();
+        if let Some(check) = named_minimum("Copper graphic width", &items, limit) {
+            checks.push(check);
+        }
+    }
+    let mut silk_lines: Vec<(i32, String)> = board
+        .drawings
+        .iter()
+        .filter_map(|drawing| match drawing {
+            Drawing::Shape(shape) if on_silk(shape.layer) => Some((shape.base.stroke.width, shape_label(shape))),
+            _ => None,
+        })
+        .collect();
+    let mut silk_texts: Vec<(String, i32, i32)> = Vec::new();
+    for drawing in board.drawings.iter() {
+        match drawing {
+            Drawing::Text(text) if on_silk(text.layer) && text.base.visible => {
+                silk_texts.push((
+                    format!("text {:?} at ({}, {})", text.base.text, millimetres(text.base.pos.x), millimetres(text.base.pos.y)),
+                    text.base.size.y,
+                    text.base.effective_pen_width(),
+                ));
+            }
+            Drawing::TextBox(textbox) if on_silk(textbox.layer) && textbox.text.visible => {
+                silk_texts.push((
+                    format!("text {:?} at ({}, {})", textbox.text.text, millimetres(textbox.text.pos.x), millimetres(textbox.text.pos.y)),
+                    textbox.text.size.y,
+                    textbox.text.effective_pen_width(),
+                ));
+            }
+            _ => {}
+        }
+    }
+    for footprint in board.footprints.iter() {
+        for field in &footprint.fields {
+            if on_silk(field.text.layer) && field.text.base.visible {
+                silk_texts.push((
+                    format!(
+                        "{} {} at ({}, {})",
+                        field.name(),
+                        footprint.reference(),
+                        millimetres(field.text.base.pos.x),
+                        millimetres(field.text.base.pos.y)
+                    ),
+                    field.text.base.size.y,
+                    field.text.base.effective_pen_width(),
+                ));
+            }
+        }
+    }
+    if let Some(limit) = limits.silk_stroke {
+        silk_lines.extend(silk_texts.iter().map(|(label, _, stroke)| (*stroke, label.clone())));
+        if let Some(check) = named_minimum("Silkscreen line width", &silk_lines, limit) {
+            checks.push(check);
+        }
+    }
+    if let Some(height_limit) = limits.silk_text_height
+        && !silk_texts.is_empty()
+    {
+        let stroke_limit = limits.silk_stroke.unwrap_or(i32::MAX);
+        let below: Vec<&(String, i32, i32)> =
+            silk_texts.iter().filter(|(_, height, stroke)| *height < height_limit || *stroke < stroke_limit).collect();
+        let check = if below.is_empty() {
+            let smallest = silk_texts.iter().map(|(_, height, _)| *height).min().unwrap();
+            Check::new(Level::Pass, "Silkscreen text size", format!("smallest text {} mm high, minimum {} mm", millimetres(smallest), millimetres(height_limit)))
+        } else {
+            let worst = below.iter().min_by(|left, right| (left.1, left.2).cmp(&(right.1, right.2))).unwrap();
+            let detail = if worst.1 < height_limit {
+                format!(
+                    "{}: text {} mm high with {} mm stroke is under the minimum {} mm high ({} below the minimum)",
+                    worst.0,
+                    millimetres(worst.1),
+                    millimetres(worst.2),
+                    millimetres(height_limit),
+                    counted(below.len(), "text")
+                )
+            } else {
+                format!(
+                    "{}: stroke {} mm is under the minimum {} mm ({} below the minimum)",
+                    worst.0,
+                    millimetres(worst.2),
+                    millimetres(stroke_limit),
+                    counted(below.len(), "text")
+                )
+            };
+            Check::new(Level::Fail, "Silkscreen text size", detail)
+        };
+        checks.push(check);
     }
     checks
 }
@@ -410,6 +555,38 @@ mod tests {
             pad.padstack.set_size(square(850_000), layer);
             let ring = found(&board, "Pad annular ring");
             assert_eq!((ring.level, ring.detail.contains("0.025 mm")), (Level::Fail, true), "{mode:?}: {}", ring.detail);
+        }
+    }
+
+    #[test]
+    fn the_preflight_checks_zone_copper_graphics_and_silk() {
+        let zone = |thickness: &str| {
+            format!("(zone (net \"GND\") (name \"GNDPOUR\") (layer \"F.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000050\") (hatch edge 0.5) (connect_pads yes (clearance 0.2)) (min_thickness {thickness}) (filled_areas_thickness no) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 5 5) (xy 35 5) (xy 35 25) (xy 5 25))))")
+        };
+        let line = |width: &str| {
+            format!("(gr_line (start 5 5) (end 30 5) (stroke (width {width}) (type solid)) (layer \"F.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000051\"))")
+        };
+        let silk = |size: &str, stroke: &str| {
+            format!("(gr_text \"SILK\" (at 10 10) (layer \"F.SilkS\") (uuid \"eeeeeeee-0000-4000-8000-000000000052\") (effects (font (size {size}) (thickness {stroke}) (bold no) (italic no))))")
+        };
+        let row = |board: &Board, title: &str| board_checks(House::Jlcpcb, board).into_iter().find(|check| check.title == title);
+        let (_, thin) = super::super::house_rules::tests::board("preflight-thin", None, &[&zone("0.1"), &line("0.1"), &silk("1 0.5", "0.05")]);
+        let zone_row = row(&thin, "Zone minimum width").expect("a zone row appears with a zone");
+        assert_eq!((zone_row.level, zone_row.detail.contains("GNDPOUR")), (Level::Fail, true), "{}", zone_row.detail);
+        let copper_row = row(&thin, "Copper graphic width").expect("a copper graphic row appears with a copper drawing");
+        assert_eq!(copper_row.level, Level::Fail, "{}", copper_row.detail);
+        let silk_line = row(&thin, "Silkscreen line width").expect("a silkscreen line row appears with silk");
+        assert_eq!(silk_line.level, Level::Fail, "{}", silk_line.detail);
+        let silk_text = row(&thin, "Silkscreen text size").expect("a silkscreen text row appears with silk text");
+        assert_eq!(silk_text.level, Level::Fail, "{}", silk_text.detail);
+        let (_, sound) = super::super::house_rules::tests::board("preflight-sound", None, &[&zone("0.25"), &line("0.15"), &silk("1.2 1.0", "0.15")]);
+        for title in ["Zone minimum width", "Copper graphic width", "Silkscreen line width", "Silkscreen text size"] {
+            let check = row(&sound, title).unwrap_or_else(|| panic!("no {title} row"));
+            assert_eq!(check.level, Level::Pass, "{title}: {}", check.detail);
+        }
+        let (_, bare) = super::super::house_rules::tests::board("preflight-bare", None, &[]);
+        for title in ["Zone minimum width", "Copper graphic width", "Silkscreen line width", "Silkscreen text size"] {
+            assert!(row(&bare, title).is_none(), "no {title} row without items of that kind");
         }
     }
 }

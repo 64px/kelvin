@@ -16,9 +16,10 @@ fn gauge(c: &Colors, key: String, width: f32, fraction: f32) -> El {
     el().h(4.0).w(width).radius(radius::FULL).fill(c.ink.alpha(0.1)).child(el().key(key).pin(Some(0.0), Some(0.0), None, Some(0.0)).w(width * fraction).radius(radius::FULL).fill(c.ink_muted))
 }
 
-pub fn status_item(s: &State) -> Option<El> {
+pub fn status_item(s: &State, show_text: bool) -> Option<El> {
     let job = s.background_jobs.front()?;
     let c = &s.theme.c;
+    let status = job.status.clone();
     Some(
         row().key(ITEM_KEY)
             .gap(8.0)
@@ -27,7 +28,7 @@ pub fn status_item(s: &State) -> Option<El> {
             .help("Show the background jobs")
             .on_press(|s: &mut State| s.background_list = !s.background_list)
             .opacity(if s.background_list { 0.0 } else { 1.0 })
-            .child(text(job.status.clone()).font(ty::LABEL).color(c.ink_muted).truncate().max_w(240.0))
+            .children(show_text.then(|| text(status).font(ty::LABEL).color(c.ink_muted).truncate().max_w(240.0)))
             .child(gauge(c, "background-fill".into(), GAUGE_WIDTH, job.fraction())),
     )
 }

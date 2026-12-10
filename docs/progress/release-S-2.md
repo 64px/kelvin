@@ -99,3 +99,26 @@ Lanes: S3d implemented on t3/S3d, finishing its proofs; S3f and S4c running; S4b
 ## Batch 3 (08:3x)
 
 Orchestrator rulings: schematic handlers and InjectDrcError refuse with typed errors; a log line and notice when the API server cannot start (KiCad gives no second Windows instance a pipe either: `api_server.cpp` picks a pid name only when the socket file exists); Stop Plugin row and toasts rendered and judged; Unix process-group kill proven on seat-mac. S3f and S4c in. Open: S4c follow-up (zone_fill command and route verification still read the saved rules file), S3d, S4d; S4b after the S4c follow-up.
+
+## Batch 4
+
+S3d in, with the lead fixes in its record. Also: a schematic container or delete id that is not a UUID is refused; `a_stepped_run_blocks_nothing_and_can_be_cancelled` allows one hand-over for each of the script's two calls; the two tests that wrote a `.kicad_dru` after open now set the rules through `drc_rules.set`. The S4c follow-up is in: zone.fill and the route verification use the open design's rules. Plugins test scratch folders and the Python test cache are removed when the test process ends; the fixed-name `kelvin-protected-settings` folder stays. Open: S4d (lane done, review pending), S4b.
+
+## Batch 5
+
+S4d in, with one lead fix (the autoplace result goes through the app's own edit path). Open: S4b.
+
+## S4b lane notes
+
+S4b (Ember lane, `t3/S4b` from int/S-2): steps 1 to 10 implemented; record in `done/S4b.md`. Decisions and audit leftovers:
+
+- ENGE-12: KiCad `IncrementString` returns false on a failed parse or a result below zero, and `RepeatDrawItem` then warns ("Label value cannot go below zero") and keeps the item with its text. Kelvin keeps that behaviour (the i64 parse and checked add only widen the values that succeed); refusing the repeat would be a deviation, left for the orchestrator in `done/S4b.md`. On width: KiCad's `long` is 64 bits on Linux and macOS and 32 bits on Windows; Kelvin uses 64 bits everywhere, the same result for every value below 2^31.
+- `pcb_pad_primitives` width: the package says positive, but a filled primitive legitimately carries width 0 (existing custom-pad test), so the range stays 0 to i32::MAX as it was; only the point cast was unchecked and is fixed.
+- `sch_grid` grid sizes are shared by four commands (`grid.snap`, label convert, align, drag align); all four declarations became `Length` so the one reader in `GridSizes::of` stays sound. `sch_label.rs`, `sch_align.rs` and `sch_drag/align.rs` are touched beyond the owned list for that reason.
+- ENGE-15 was already refused by `settings_object` before the zone is added; the test pins it.
+- Remaining `as i32` in `crates/engine/src/core` after the sweep, each safe: `args.rs` point casts (parse-checked), generator step and percentage casts (clamped to ±1000 and 0..100 first), range-checked choices in `setup/sch_formatting.rs` and `setup/sch_annotation.rs`, board-rules teardrop casts (clamped; the command path is validated), net and index counts, float angles (the cast saturates, never wraps), and internal report values in `pcb_route_auto.rs` and `stitch_vias.rs`. One more was not safe and is fixed: the drawing-sheet `increment_label` property cast.
+- `zonesAt` documentation lives in `kelvin.d.ts` (consumed by `reference.rs`); that comment now says whole nanometres. The Python worker passes points through unchanged and needed nothing.
+
+## Batch 6
+
+S4b in, with one lead fix (the zero-area sum cannot overflow). All S-2 packages are handed over. Not delivered: DLG-12 (S5b step 5). For the orchestrator: ENGE-12 refusal ruling, footprint silkscreen graphics in the preflight.

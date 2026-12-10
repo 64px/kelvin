@@ -130,6 +130,7 @@ pub(crate) fn command_error(names: &Names, error: &CommandError) -> String {
         CommandError::ReadOnlyProperty(name) => format!("\u{201c}{name}\u{201d} cannot be changed."),
         CommandError::PropertyNotAvailable(name) => format!("\u{201c}{name}\u{201d} does not apply to this item now."),
         CommandError::PropertyOutOfRange { name, reason } => format!("{name}: {}", sentence(&clean(names, reason))),
+        CommandError::Interrupted => "The run was stopped, so nothing changed.".to_owned(),
         CommandError::Internal(_) => "The command hit an internal error and was undone. Nothing changed. The details are in the log.".to_owned(),
     }
 }
@@ -215,7 +216,7 @@ fn clean(names: &Names, message: &str) -> String {
     let clauses: Vec<&str> = message.split("; ").collect();
     let kept: Vec<String> = clauses.iter().filter(|clause| !clause.split_whitespace().any(is_engine_name)).map(|clause| not_yet(&with_names(names, clause))).collect();
     if kept.is_empty() {
-        return "Kelvin cannot do this here".to_owned();
+        return "Kelvin cannot do this yet. Use the board tools instead.".to_owned();
     }
     kept.join("; ")
 }

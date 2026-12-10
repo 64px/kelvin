@@ -46,7 +46,7 @@ fn the_browse_choice_of_a_drawing_sheet_file_is_shortened_like_kicad_and_a_bad_f
     let before = field(&s);
     crate::dialogs::page_settings::chosen(&mut s, &broken);
     assert_eq!(field(&s), before, "a file that does not load leaves the field as it was");
-    assert_eq!(s.ui.toasts.last().map(|toast| toast.title.as_str()), Some("Error loading drawing sheet"));
+    assert_eq!(s.ui.toasts.last().map(|toast| toast.title.as_str()), Some("Drawing sheet"));
     for file in [&outside, &inside, &broken] {
         let _ = std::fs::remove_file(file);
     }

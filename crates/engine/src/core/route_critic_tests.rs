@@ -390,14 +390,16 @@ fn by_hand(engine: &mut Engine, from: [i64; 2], to: [i64; 2], net: &str) -> bool
 }
 
 #[test]
-fn crit_a_rules_file_written_after_the_world_was_built() {
+fn crit_rules_set_after_the_world_was_built_reach_the_next_route() {
     let items = [pad(1, (10.0, 10.0), "A"), pad(2, (30.0, 10.0), "A"), pad(3, (10.0, 12.0), "B"), pad(4, (30.0, 12.0), "B")].concat();
     let rules = "(version 1)\n(rule \"far\" (constraint clearance (min 3mm)))\n";
     let mm = |x: i64, y: i64| [x * 1_000_000, y * 1_000_000];
-    let outcome = |name: &str, retire: bool| {
+    let outcome = |name: &str, retire: bool, rules: &str| {
         let (mut engine, path) = on_disk(name, &items, "", "{}");
         by_hand(&mut engine, mm(10, 10), mm(30, 10), "A");
-        std::fs::write(path.with_extension("kicad_dru"), rules).unwrap();
+        if !rules.is_empty() {
+            engine.apply_batch(&[call("drc_rules.set", json!({ "text": rules }))]).unwrap();
+        }
         if retire {
             engine.retire_route_tool();
         }
@@ -405,9 +407,9 @@ fn crit_a_rules_file_written_after_the_world_was_built() {
         engine.save().unwrap();
         (copper(&engine), drc(&path).get("Clearance").copied().unwrap_or(0))
     };
-    let kept = outcome("late-rules-kept", false);
-    let fresh = outcome("late-rules-fresh", true);
-    println!("kept clearance {} tracks {}; fresh clearance {} tracks {}", kept.1, kept.0.len(), fresh.1, fresh.0.len());
+    let kept = outcome("late-rules-kept", false, rules);
+    let fresh = outcome("late-rules-fresh", true, rules);
+    assert_ne!(fresh.0, outcome("late-rules-none", true, "").0, "the rules changed nothing, so the comparison proves nothing");
     assert_eq!(kept, fresh);
 }
 

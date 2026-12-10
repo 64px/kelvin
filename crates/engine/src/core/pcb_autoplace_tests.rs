@@ -181,6 +181,32 @@ fn a_job_runs_on_another_thread_and_place_footprints_moves_the_footprints_in_one
 }
 
 #[test]
+fn place_footprints_refuses_a_track_id_and_a_locked_footprint() {
+    const TRACK: &str = "aaaaaaaa-5000-4000-8000-000000000001";
+    const GONE: &str = "aaaaaaaa-5000-4000-8000-000000000099";
+    let segment = format!("(segment (start 0 0) (end 10 0) (width 0.25) (layer \"F.Cu\") (net \"N\") (uuid \"{TRACK}\"))");
+    let text = format!("{}\n{}\n{}\n{}", outline(), segment, part(MOVING, 1, (10, 10), false), part(LOCKED, 3, (20, 10), true));
+    let mut engine = board("autoplace-place", &text);
+    let place = |engine: &mut Engine, placements: serde_json::Value| autoplace(engine, "board.place_footprints", json!({ "placements": placements }));
+    let refused =
+        place(&mut engine, json!([{ "id": TRACK, "at": [5_000_000, 5_000_000] }])).expect_err("a track id is not a footprint");
+    assert!(refused.contains(TRACK) && refused.contains("not a footprint"), "{refused}");
+    let refused =
+        place(&mut engine, json!([{ "id": LOCKED, "at": [5_000_000, 5_000_000] }])).expect_err("a locked footprint is refused");
+    assert!(refused.contains("R3") && refused.contains("locked"), "{refused}");
+    let refused = place(&mut engine, json!([{ "id": GONE, "at": [5_000_000, 5_000_000] }])).expect_err("an unknown id is refused");
+    assert!(refused.contains(GONE) && refused.contains("not a footprint"), "{refused}");
+    let refused = place(
+        &mut engine,
+        json!([{ "id": MOVING, "at": [5_000_000, 5_000_000] }, { "id": MOVING, "at": [6_000_000, 5_000_000] }]),
+    )
+    .expect_err("a footprint named twice is refused");
+    assert!(refused.contains(MOVING) && refused.contains("more than once"), "{refused}");
+    assert_eq!(position(&engine, MOVING), V2::new(10_000_000, 10_000_000), "nothing moved");
+    assert_eq!(position(&engine, LOCKED), V2::new(20_000_000, 10_000_000), "nothing moved");
+}
+
+#[test]
 fn place_footprints_refusal_names_the_id_field_and_an_example() {
     let text = format!("{}\n{}\n{}", outline(), part(MOVING, 1, (10, 10), false), part(FIXED, 2, (20, 10), false));
     let mut engine = board("autoplace-refusal", &text);

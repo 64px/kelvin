@@ -116,8 +116,8 @@ pub fn fill_board_zones_subset(board: &mut Board, path: &Path, zones: &[u32]) ->
     with_board_rules(board, path, |board, rules| fill(board, rules, zones))
 }
 
-pub fn fill_board_zones_subset_with_progress(board: &mut Board, path: &Path, zones: &[u32], progress: &ProgressReporter) -> FillReport {
-    with_board_rules(board, path, |board, rules| fill(board, &FillRules { progress: Some(progress), ..*rules }, zones))
+pub fn fill_board_zones_subset_with_progress(board: &mut Board, path: &Path, zones: &[u32], progress: &ProgressReporter, rules_text: Option<&str>, rules_name: &str) -> FillReport {
+    with_rules_texts(board, path, project_file_of(path), rules_text, rules_name, |board, rules| fill(board, &FillRules { progress: Some(progress), ..*rules }, zones))
 }
 
 pub fn fill_zones_with_project(board: &mut Board, path: &Path, project: &ProjectFile) -> FillReport {
@@ -619,7 +619,7 @@ fn fill_traced(board: &mut Board, rules: &FillRules, zones: &[u32], connectivity
     }
 
     if let Some(progress) = rules.progress {
-        progress.report("Building zone fills...");
+        progress.report("Building zone fills…");
         progress.set_max_progress(zones.len() as i32);
         progress.keep_refreshing();
     }

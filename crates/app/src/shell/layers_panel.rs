@@ -10,7 +10,7 @@ use kelvin_render::pcb::HighContrastMode;
 use rune::{Color, Cursor, El, ScrollSpec, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
-use super::chrome::{caps, face, glide, hovered, icon_button, panel, swap, weighted};
+use super::chrome::{RowState, caps, face, glide, hovered, icon_button, panel, row_state, swap, weighted};
 use super::keymap::Action;
 use super::model::{LayerId, LayerRow};
 use super::{List, State, icons};
@@ -103,7 +103,7 @@ fn layer_row(s: &State, l: &LayerRow, index: usize, hovered: bool) -> El {
         .child(
             text(format!("{}%", l.opacity))
                 .font(ty::FIGURE)
-                .color(c.ink_muted)
+                .color(c.ink)
                 .opacity(if show_opacity { 1.0 } else { 0.0 })
                 .opacity_motion(motion::flip(show_opacity)),
         )
@@ -127,7 +127,7 @@ pub fn disclosure(s: &State, key: &str, title: &str, count: Option<usize>, open:
         .on_press(toggle)
         .child(text(title.to_owned()).font(ty::LABEL).color(c.ink_muted))
         .child(spacer())
-        .children(count.map(|n| text(n.to_string()).font(ty::FIGURE).color(c.ink_muted)))
+        .children(count.map(|n| text(n.to_string()).font(ty::FIGURE).color(c.ink)))
         .child(el().size(28.0, 24.0).center().child(icon(&glyphs::CHEVRON_DOWN, 16.0).color(c.ink_muted).rotate(if open { 0.0 } else { -std::f32::consts::FRAC_PI_2 }).rotate_motion(motion::FAST)))
 }
 
@@ -244,7 +244,7 @@ fn display_options(s: &State) -> Vec<El> {
 fn tab(s: &State, which: Tab, label: &str) -> El {
     let c = &s.theme.c;
     let on = s.appearance.tab == which;
-    el().key(format!("tab-{label}"))
+    let face = el().key(format!("tab-{label}"))
         .h(space::ROW_H)
         .px(8.0)
         .center()
@@ -258,7 +258,8 @@ fn tab(s: &State, which: Tab, label: &str) -> El {
             tx.instant();
             s.appearance.tab = which;
         })
-        .child(weighted(label, ty::LABEL, ty::LABEL_STRONG, on, if on { c.ink } else { c.ink_muted }))
+        .child(weighted(label, ty::LABEL, ty::LABEL_STRONG, on, if on { c.ink } else { c.ink_muted }));
+    row_state(face, c, if on { RowState::SelectedBar } else { RowState::Rest })
 }
 
 fn header(s: &State) -> El {

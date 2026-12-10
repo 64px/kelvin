@@ -15,11 +15,15 @@ fn matching_count(n: usize) -> String {
 
 fn missing_words(form: &Form, names: &[String]) -> String {
     match (&form.export, names) {
-        (_, []) => String::new(),
+        (_, []) => "Fill the required fields.".to_owned(),
         (Some(_), [one]) => format!("Enter the {}.", one.to_lowercase()),
         (Some(export), _) => format!("Fill {} to {}.", names.join(", "), export.verb().to_lowercase()),
         (None, _) => format!("Fill {}.", names.join(", ")),
     }
+}
+
+fn closes_unchanged(apply: &str) -> bool {
+    apply == "OK" || apply.starts_with("Save ") || ["Apply zone changes", "Convert zone", "Set grid origin"].contains(&apply)
 }
 
 pub(in crate::shell) fn primary_of(form: &Form, running: bool, risky: bool) -> Primary {
@@ -30,7 +34,7 @@ pub(in crate::shell) fn primary_of(form: &Form, running: bool, risky: bool) -> P
             None if !dialog.apply.is_empty() => ("dialog-apply".to_owned(), dialog.apply),
             None => return Primary::None,
         },
-        None => ("dialog-apply".to_owned(), form.export.as_ref().map_or("Apply", |export| if finished { "Close" } else if running { "Working" } else { export.verb() })),
+        None => ("dialog-apply".to_owned(), form.export.as_ref().map_or(if form.title.is_empty() { "Apply" } else { form.title }, |export| if finished { "Close" } else if running { "Working" } else { export.verb() })),
     };
     let label = label.to_owned();
     let reason = match &form.outcome {
@@ -39,7 +43,7 @@ pub(in crate::shell) fn primary_of(form: &Form, running: bool, risky: bool) -> P
         Outcome::Invalid => Some(form.fields.iter().find_map(|field| field.error.clone()).unwrap_or_default()),
         Outcome::Failed(_) if form.export.is_some() => None,
         Outcome::Failed(message) => Some(message.clone()),
-        Outcome::Preview(_) if !form.effect && label != "OK" => Some("Nothing would change.".to_owned()),
+        Outcome::Preview(_) if !form.effect && !(form.dialog.is_some() && closes_unchanged(&label)) => Some("Nothing would change.".to_owned()),
         Outcome::Preview(_) | Outcome::Ready(_) => None,
     };
     match reason {
@@ -62,7 +66,7 @@ fn footer_words(s: &State, form: &Form) -> Option<String> {
         Outcome::Preview(_) if form.import.as_ref().is_some_and(|draft| draft.imports_graphics()) => Some(form_import::summary(form)),
         Outcome::Preview(_) if form.creating.is_some() => Some(creating_summary(form)),
         Outcome::Preview(_) if form.dialog.is_some_and(|dialog| dialog.command == "clipboard.paste") => None,
-        Outcome::Preview(_) if form.dialog.is_some_and(|dialog| dialog.selection || dialog.apply == "OK") && form.ids.len() <= 1 => None,
+        Outcome::Preview(_) if form.dialog.is_some_and(|dialog| dialog.selection || closes_unchanged(dialog.apply)) && form.ids.len() <= 1 => None,
         Outcome::Preview(diff) => Some(summary(diff, form.changed)),
         Outcome::Ready(words) => Some(words.clone()),
         Outcome::Failed(message) if form.export.is_some() => Some(message.clone()),
@@ -78,7 +82,19 @@ pub(super) fn footer(s: &State, form: &Form) -> Footer {
     if let Some(dialog) = form.dialog {
         for (i, button) in dialog.buttons.iter().enumerate().filter(|&(i, _)| dialog.default != Some(i)) {
             let press = button.press;
-            extra.push(Action::new(format!("dialog-button-{i}"), button.label, move |s: &mut State, _| press(s)));
+            let mut action = Action::new(format!("dialog-button-{i}"), button.label, move |s: &mut State, _| press(s));
+            if dialog.command == "footprint.checker" {
+                if button.label == "Delete Marker" || button.label == "Delete All Markers" {
+                    action = action.danger();
+                }
+                if button.label == "Delete Marker" && form.checker.as_ref().is_none_or(|checker| checker.selected.is_none()) {
+                    action = action.disabled("Select a problem first");
+                }
+                if button.label == "Delete All Markers" && form.messages.is_empty() {
+                    action = action.disabled("No problems to clear");
+                }
+            }
+            extra.push(action);
         }
         if !dialog.apply.is_empty() && dialog.default.is_some() {
             extra.push(Action::new("dialog-apply", dialog.apply, |s: &mut State, _| apply(s)));

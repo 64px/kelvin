@@ -48,7 +48,7 @@ fn dangling(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[Entry
     if new.is_empty() {
         return HashSet::new();
     }
-    violations(&plan.file, inputs.project_file(), board_with(base_board, log), Some(&[DrcCode::DanglingTrack, DrcCode::DanglingVia]), &[], job)
+    violations(&plan.file, inputs.project_file(), inputs.rules(), board_with(base_board, log), Some(&[DrcCode::DanglingTrack, DrcCode::DanglingVia]), &[], job)
         .into_iter()
         .flat_map(|violation| violation.items)
         .filter(|id| new.contains(id))

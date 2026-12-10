@@ -23,6 +23,7 @@ use crate::pcb::drc::provider::RunOptions;
 use crate::pcb::drc::registry::PROVIDERS;
 use crate::pcb::drc::report::{ReportContext, Violation as Marked};
 use crate::pcb::expr::item::ItemId;
+use crate::progress_reporter::ProgressReporter;
 use crate::sch::eeschema_helpers::LoadedSchematic;
 use crate::sch::erc::describe::Units;
 use crate::sch::erc::marker_list::ErcMarkers;
@@ -54,6 +55,8 @@ pub struct CheckArgs {
     pub parts: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub per_rule: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<usize>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub identities: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -92,6 +95,8 @@ pub struct Report {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unread: Option<String>,
     pub took_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_from: Option<usize>,
     pub rules: Vec<RuleGroup>,
     #[serde(skip)]
     pub spots: Vec<Spotted>,
@@ -101,7 +106,7 @@ pub struct Report {
 
 impl Report {
     pub(super) fn of_nothing(check: Checked) -> Report {
-        Report { check, scope: String::new(), revision: 0, errors: 0, warnings: 0, rules_changed: Vec::new(), project: None, not_checked: None, library_checks: None, unread: None, took_ms: 0, rules: Vec::new(), spots: Vec::new(), next: Vec::new() }
+        Report { check, scope: String::new(), revision: 0, errors: 0, warnings: 0, rules_changed: Vec::new(), project: None, not_checked: None, library_checks: None, unread: None, took_ms: 0, next_from: None, rules: Vec::new(), spots: Vec::new(), next: Vec::new() }
     }
 }
 
@@ -224,6 +229,7 @@ pub(super) const GLOBAL_CODES: [DrcCode; 10] = [
 pub struct CheckJob {
     run: Run,
     per_rule: usize,
+    from: Option<usize>,
     scope: String,
     scope_args: Vec<(&'static str, Value)>,
     revision: u64,
@@ -235,6 +241,7 @@ pub struct CheckJob {
     library_checks: Option<String>,
     unmatched_parity: Option<&'static str>,
     saved: Option<SavedCheck>,
+    progress: Option<Arc<ProgressReporter>>,
 }
 
 enum Run {
@@ -275,6 +282,12 @@ impl Ax<'_> {
         let scope = self.scope(args)?;
         if args.saved && !(args.identities && scope == Scope::Board) {
             return Err(AxError::argument("saved", "saved checks the whole of the saved files, with identities", "pass identities: true and no box, near or parts"));
+        }
+        if args.from.is_some() && args.per_rule == Some(0) {
+            return Err(AxError::argument("per_rule", "a page is 1 or more violations", "pass per_rule: 3 or more with from, or leave from out for the overview"));
+        }
+        if args.from.is_some() && args.saved {
+            return Err(AxError::argument("from", "from pages a check that runs now, not a saved one", "leave saved out"));
         }
         let per_rule = args.per_rule.unwrap_or(DEFAULT_PER_RULE);
         let scope_args: Vec<(&'static str, Value)> = match serde_json::to_value(CheckArgs { per_rule: None, ..args.clone() }) {
@@ -317,7 +330,7 @@ impl Ax<'_> {
         let identity = args.identities.then(|| super::saved::identity(self.engine));
         let saved = args.saved.then(|| SavedCheck::of(self.engine, args));
         let handles = self.engine.ax_cache.0.handles.get(self.engine.revision(), || super::handles::HandleIndex::build(self.engine));
-        Ok(CheckJob { saved, handles, library_checks: Some(library_line(self.engine)), unmatched_parity, identity, run, per_rule, scope: scope_text(&scope, args.erc), scope_args, revision: self.engine.revision(), names: self.names.clone(), slots: self.engine.ax_cache.0.clone(), drafted: self.engine.drafting() })
+        Ok(CheckJob { saved, handles, library_checks: Some(library_line(self.engine)), unmatched_parity, identity, run, per_rule, from: args.from, scope: scope_text(&scope, args.erc), scope_args, revision: self.engine.revision(), names: self.names.clone(), slots: self.engine.ax_cache.0.clone(), drafted: self.engine.drafting(), progress: self.engine.interrupt() })
     }
 
     pub(super) fn scene_input(&self) -> Result<Input, AxError> {
@@ -417,7 +430,7 @@ impl CheckJob {
 
     fn evaluate(self, listing: bool) -> (Report, Option<Value>) {
         let started = Instant::now();
-        let CheckJob { run, per_rule, scope, scope_args, revision, names, slots, drafted, identity, handles, unmatched_parity, saved, library_checks } = self;
+        let CheckJob { run, per_rule, from, scope, scope_args, revision, names, slots, drafted, identity, handles, unmatched_parity, saved, library_checks, progress } = self;
         if let Some(saved) = saved {
             let mut report = saved.report(&slots.baselines);
             report.library_checks = library_checks;
@@ -427,7 +440,7 @@ impl CheckJob {
             Run::Board { input, board, items } => {
                 let items = Sought::with_map(board.clone(), items);
                 let options = RunOptions { report_all_track_errors: identity.is_some(), ..drc_options() };
-                let (found, capped, lists) = match input.run(options, None, |context, checker, violations, parity| {
+                let (found, capped, lists) = match input.run(options, progress.as_deref(), |context, checker, violations, parity| {
                     let markers = DrcMarkers::new(context, checker, violations, parity);
                     let lists = listing.then(|| drc_lists_json(&markers.lists(RPT_SEVERITY_ERROR | RPT_SEVERITY_WARNING)));
                     (found(&markers, parity, &board, &names, &items), capped_codes(checker, context.board.design, &markers), lists)
@@ -458,11 +471,19 @@ impl CheckJob {
                 (Checked::Drc, found, HashSet::new(), None)
             }
             Run::Erc(loaded) => {
-                let (found, lists) = erc_run(&loaded, listing);
+                let (found, lists) = erc_run(&loaded, listing, progress.as_deref());
                 (Checked::Erc, found, HashSet::new(), lists)
             }
         };
-        let mut report = report(check, scope, revision, found, &capped, per_rule, &names, &handles, identity.is_some(), started);
+        if progress.is_some_and(|progress| progress.is_cancelled()) {
+            let mut report = Report::of_nothing(check);
+            report.scope = scope;
+            report.revision = revision;
+            report.unread = Some("the check was stopped before it finished".to_owned());
+            report.took_ms = started.elapsed().as_millis() as u64;
+            return (report, None);
+        }
+        let mut report = report(check, scope, revision, found, &capped, per_rule, from.map(|from| (from, per_rule)), &names, &handles, identity.is_some(), started);
         report.library_checks = library_checks;
         let identities = identity.is_some();
         report.project = identity.flatten();
@@ -616,8 +637,8 @@ fn spot_frame(board: &Board, names: &Names, at: V2, items: &[ItemId]) -> Box2I {
     frame.intersect(&Box2I::by_corners(V2::new(at.x - FRAME_REACH_NM, at.y - FRAME_REACH_NM), V2::new(at.x + FRAME_REACH_NM, at.y + FRAME_REACH_NM)))
 }
 
-fn erc_run(loaded: &LoadedSchematic, listing: bool) -> (Vec<Found>, Option<Value>) {
-    let found = run_erc(loaded, None, false, |netlist, settings, markers| {
+fn erc_run(loaded: &LoadedSchematic, listing: bool, progress: Option<&ProgressReporter>) -> (Vec<Found>, Option<Value>) {
+    let found = run_erc(loaded, progress, false, |netlist, settings, markers| {
         let listed = ErcMarkers::new(netlist, settings, markers, Units::Mm);
         let lists = listing.then(|| erc_lists_json(&listed.lists(RPT_SEVERITY_ERROR | RPT_SEVERITY_WARNING)));
         let schematic = &netlist.loaded.schematic;
@@ -657,7 +678,7 @@ fn scope_text(scope: &Scope, erc: bool) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn report(check: Checked, scope: String, revision: u64, mut found: Vec<Found>, capped: &HashSet<&'static str>, per_rule: usize, names: &Names, handles: &super::handles::HandleIndex, identities: bool, started: Instant) -> Report {
+fn report(check: Checked, scope: String, revision: u64, mut found: Vec<Found>, capped: &HashSet<&'static str>, per_rule: usize, page: Option<(usize, usize)>, names: &Names, handles: &super::handles::HandleIndex, identities: bool, started: Instant) -> Report {
     let count = |severity: i32| found.iter().filter(|f| f.severity & severity != 0).count();
     let (errors, warnings) = (count(RPT_SEVERITY_ERROR), count(RPT_SEVERITY_WARNING));
     let mut codes: Vec<(&'static str, i32, usize)> = Vec::new();
@@ -689,7 +710,7 @@ fn report(check: Checked, scope: String, revision: u64, mut found: Vec<Found>, c
         }
         spots.push(Spotted { sheet: f.sheet, at: f.position, frame: f.frame });
         let group = rules.iter_mut().find(|group| group.rule == f.code && (group.severity == "error") == (f.severity & RPT_SEVERITY_ERROR != 0)).expect("every finding has its rule");
-        if group.violations.len() >= per_rule {
+        if group.violations.len() >= page.map_or(per_rule, |_| usize::MAX) {
             continue;
         }
         let (x, y) = match check {
@@ -700,11 +721,40 @@ fn report(check: Checked, scope: String, revision: u64, mut found: Vec<Found>, c
         let detail = f.detail.strip_prefix("Warning: ").or_else(|| f.detail.strip_prefix("Error: ")).unwrap_or(&f.detail).to_owned();
         group.violations.push(Spot { n: spots.len(), x, y, sheet, items: f.named.join(", "), ids: f.loose.iter().map(|uuid| super::handles::handle_in(handles, *uuid)).collect::<Vec<_>>().join(" "), uuids: if identities { f.uuids.iter().map(ToString::to_string).collect() } else { Vec::new() }, detail });
     }
-    let mut next = Vec::new();
-    if let Some(first) = rules.first().and_then(|group| group.violations.first()) {
-        next.push(Hint::new("render", "look at the first violation").arg("violation", first.n));
+    let mut next_from = None;
+    if let Some((from, size)) = page {
+        let total = spots.len();
+        let (mut skipped, mut taken) = (0, 0);
+        for group in &mut rules {
+            let violations = std::mem::take(&mut group.violations);
+            let mut kept = Vec::new();
+            for spot in violations {
+                if skipped < from {
+                    skipped += 1;
+                    continue;
+                }
+                if taken >= size {
+                    break;
+                }
+                taken += 1;
+                kept.push(spot);
+            }
+            group.violations = kept;
+        }
+        rules.retain(|group| !group.violations.is_empty());
+        next_from = (from + taken < total).then_some(from + taken);
     }
-    if rules.iter().any(|group| group.count > group.violations.len()) {
+    let mut next = Vec::new();
+    if page.is_none_or(|(from, _)| from == 0) {
+        if let Some(first) = rules.first().and_then(|group| group.violations.first()) {
+            next.push(Hint::new("render", "look at the first violation").arg("violation", first.n));
+        }
+    }
+    if let Some((_, size)) = page {
+        if let Some(next_from) = next_from {
+            next.push(Hint::new("check", "the next violations").arg("from", next_from).arg("per_rule", size));
+        }
+    } else if rules.iter().any(|group| group.count > group.violations.len()) {
         next.push(Hint::new("check", "list more of each rule").arg("per_rule", json!(per_rule.max(5) * 4)));
     }
     if let Some(at) = first_capped {
@@ -712,7 +762,7 @@ fn report(check: Checked, scope: String, revision: u64, mut found: Vec<Found>, c
         let span = CAPPED_SPAN_MM;
         next.push(Hint::new("check", "KiCad stops a rule at 199 (499 for clearance and unconnected items); a box check counts past the limit, here around the first capped violation").arg("box", json!([x - span, y - span, x + span, y + span])));
     }
-    Report { check, scope, revision, errors, warnings, rules_changed: Vec::new(), project: None, not_checked: None, library_checks: None, unread: None, took_ms: started.elapsed().as_millis() as u64, rules, spots, next }
+    Report { check, scope, revision, errors, warnings, rules_changed: Vec::new(), project: None, not_checked: None, library_checks: None, unread: None, took_ms: started.elapsed().as_millis() as u64, next_from, rules, spots, next }
 }
 
 fn rule_hint(check: Checked, code: &str) -> &'static str {

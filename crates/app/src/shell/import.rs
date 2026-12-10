@@ -55,7 +55,7 @@ fn notice(engine: &Engine) -> Option<String> {
 
 fn choose_words(words: String) -> String {
     match words.split_once("set sch_id to one of: ") {
-        Some((_, choices)) => format!("This project file contains multiple PCB and schematic combinations. Enter the id of the one to import in Schematic id: {choices}"),
+        Some((_, choices)) => format!("This project file contains multiple board and schematic combinations. Enter the id of the one to import in Schematic id: {choices}"),
         None => words,
     }
 }
@@ -80,7 +80,7 @@ pub(super) fn choose_project(s: &mut State, choices: Vec<Vec<String>>) {
         }
         super::palette::form::enter(s);
     });
-    super::confirm::show(s, dialog.hide_filter().message("This project file contains multiple PCB+Schematic combinations.\nChoose which one should be imported to KiCad."));
+    super::confirm::show(s, dialog.hide_filter().message("This project file contains multiple board and schematic combinations.\nChoose which one to import."));
 }
 
 fn run(engine: &Engine, args: &Value, source: &Path) -> Result<(Vec<String>, Vec<String>), String> {
@@ -192,8 +192,8 @@ mod tests {
         let mut s = crate::shell::State::blank();
         choose_project(&mut s, choices);
         let shown = crate::shell::confirm::shown_texts(&s).expect("the dialog is open");
-        assert_eq!(shown.message, "This project file contains multiple PCB+Schematic combinations.
-Choose which one should be imported to KiCad.");
+        assert_eq!(shown.message, "This project file contains multiple board and schematic combinations.
+Choose which one to import.");
     }
 
     #[test]
@@ -212,7 +212,7 @@ Choose which one should be imported to KiCad.");
         crate::shell::palette::form::check(&mut s);
         crate::shell::palette::form::enter(&mut s);
         let shown = crate::shell::confirm::shown_texts(&s).expect("the refusal opens the list of the combinations");
-        assert!(shown.message.starts_with("This project file contains multiple PCB+Schematic combinations."), "{}", shown.message);
+        assert!(shown.message.starts_with("This project file contains multiple board and schematic combinations."), "{}", shown.message);
         crate::shell::confirm::pick_list_row(&mut s, 0);
         crate::shell::confirm::answer(&mut s, crate::shell::confirm::Reply::Ok);
         assert!(dir.join("Scanning T-easyedapro.kicad_sym").is_file(), "the second run imported the chosen combination");
