@@ -93,7 +93,7 @@ fn closing_a_tab_with_unsaved_work_asks_and_a_clean_tab_closes_at_once() {
 
 #[test]
 fn a_quit_cancelled_on_a_later_tab_keeps_the_recovery_copy_of_an_earlier_discard() {
-    use kelvin_engine::project::history::HistoryConfig;
+    use kelvin_engine::vcs::HistoryConfig;
     use std::cell::Cell;
     use std::rc::Rc;
 

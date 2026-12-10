@@ -227,8 +227,8 @@ fn a_close_with_unsaved_work_asks_first_and_each_answer_leaves_nothing_to_recove
 fn stale_autosave_copy(name: &str) -> PathBuf {
     let directory = copied_pic(name);
     let text = std::fs::read_to_string(directory.join(SCHEMATIC)).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(1100));
     std::fs::write(directory.join("_autosave-pic_programmer.kicad_sch"), format!("{text} ")).unwrap();
+    std::fs::remove_file(directory.join(SCHEMATIC)).unwrap();
     directory
 }
 
