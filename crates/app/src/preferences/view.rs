@@ -515,7 +515,7 @@ fn footer(p: &Preferences, c: &Colors) -> El {
             .child(text(p.invalid_message()).font(ty::LABEL).color(c.error).truncate().min_w(0.0))
             .on_press_tx(|s: &mut State, tx| s.preferences_show_invalid(tx))
     });
-    let failed = p.failed.as_ref().filter(|_| p.invalid.is_empty()).map(|message| row().key("preferences-failed").min_w(0.0).shrink().role("alert").label(message.clone()).child(text(message.clone()).font(ty::LABEL).color(c.error).max_lines(2).min_w(0.0)));
+    let failed = p.failed.as_ref().filter(|_| p.invalid.is_empty()).map(|message| row().key("preferences-failed").grow(1.0).min_w(0.0).role("alert").label(message.clone()).child(text(message.clone()).font(ty::LABEL).color(c.error).max_lines(2).grow(1.0).min_w(0.0)));
     let notice = p.notice.filter(|_| p.invalid.is_empty() && p.failed.is_none()).map(|message| row().key("preferences-notice").min_w(0.0).shrink().role("status").label(message).child(text(message).font(ty::LABEL).color(c.ink_muted).truncate().min_w(0.0)));
     row().h(FOOTER_H)
         .px(16.0)
