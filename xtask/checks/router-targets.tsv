@@ -34,7 +34,7 @@ sonde.length_ratio	length_ratio	<=	-	-	1.05	-	-	-	-
 sonde.bend_ratio	bend_ratio	<=	-	-	1.25	-	-	-	-
 sonde.diag_cross_ratio	diag_cross_ratio	<=	-	-	1.25	-	-	-	-
 sonde.worst_net_ratio	worst_net_ratio	<=	1.48	-	1.6	-	-	-	-
-sonde.drc_added	drc_added	<=	2	2	0	-	-	-	-
+sonde.drc_added	drc_added	<=	2	0	0	-	-	-	-
 sonde.deterministic	deterministic	==	0	1	1	-	-	-	-
 sonde.timeout	timeout	==	-	0	-	-	-	-	-
 sonde.first_copper_s	first_copper_s	<=	-	3	0.15	-	-	-	-
@@ -44,7 +44,7 @@ pic.vias	vias	<=	-	-	10	-	-	-	-
 pic.length_ratio	length_ratio	<=	-	-	1.1	-	-	-	-
 pic.bend_ratio	bend_ratio	<=	-	-	1.25	-	-	-	-
 pic.diag_cross_ratio	diag_cross_ratio	<=	-	-	1.25	-	-	-	-
-pic.drc_added	drc_added	<=	6	6	0	-	-	-	-
+pic.drc_added	drc_added	<=	6	0	0	-	-	-	-
 pic.deterministic	deterministic	==	-	1	1	-	-	-	-
 pic.timeout	timeout	==	-	0	-	-	-	-	-
 pic.first_copper_s	first_copper_s	<=	-	3	0.15	-	-	-	-
@@ -52,7 +52,7 @@ mixer.completion	completion	>=	0.908	0.908	-	-	-	-	0.98
 mixer.seconds	seconds	<=	33.96	33.96	-	-	-	-	15
 mixer.vias	vias	<=	-	-	-	-	-	-	35
 mixer.length_ratio	length_ratio	<=	-	-	-	-	-	-	1.15
-mixer.drc_added	drc_added	<=	19	19	-	-	-	-	0
+mixer.drc_added	drc_added	<=	19	0	-	-	-	-	0
 mixer.starved_thermal_new	starved_thermal_new	<=	-	-	-	-	-	-	0
 mixer.deterministic	deterministic	==	-	1	-	-	-	-	-
 mixer.timeout	timeout	==	-	0	-	-	-	-	-
@@ -61,7 +61,7 @@ stickhub.seconds	seconds	<=	72.24	20	-	-	-	-	20
 stickhub.vias	vias	<=	-	-	-	-	-	-	105
 stickhub.skew_mm	skew_mm	<=	8.85	-	-	-	-	-	0.15
 stickhub.coupled_share	coupled_share	>=	-	-	-	-	-	-	0.8
-stickhub.drc_added	drc_added	<=	25	25	-	-	-	-	0
+stickhub.drc_added	drc_added	<=	25	0	-	-	-	-	0
 stickhub.deterministic	deterministic	==	-	1	-	-	-	-	-
 stickhub.timeout	timeout	==	-	0	-	-	-	-	-
 interf.completion	completion	>=	-	-	-	-	-	-	0.95
