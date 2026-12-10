@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use super::local_history::is_project_file;
 use super::sha256::hash256_hex_string;
 use crate::project::user_settings_dir;
 use crate::settings::common_settings::new_common_settings;
@@ -49,7 +50,7 @@ impl HistoryConfig {
 
 pub fn project_key_suffix(project: &Path) -> String {
     let Some(file) = std::fs::read_dir(project).ok().and_then(|entries| {
-        let mut files: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "kicad_pro")).collect();
+        let mut files: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).filter(|path| path.is_file() && is_project_file(path)).collect();
         files.sort();
         files.into_iter().next()
     }) else {

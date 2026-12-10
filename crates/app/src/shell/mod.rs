@@ -767,7 +767,7 @@ impl State {
         gerbview.board_colors = gerbview::board_colors(false, LayerPalette::Kelvin, theme.c.appearance);
         State {
             theme,
-            keymap: Keymap::new(Preset::Kelvin),
+            keymap: Keymap::at_start(keymap::session_settings_dir().as_deref()),
             ui: Ui {
                 view: View::Board,
                 panels: true,
@@ -2606,7 +2606,7 @@ impl State {
             Action::VersionControl | Action::LocalHistory | Action::RestoreLocalHistory => self.vcs_toggle(crate::vcs::Section::Changes),
             Action::SwitchKeymap => {
                 let preset = if self.keymap.preset == Preset::Kelvin { Preset::KiCad } else { Preset::Kelvin };
-                self.keymap = Keymap::new(preset);
+                self.use_keymap(preset);
                 self.toast("Keymap", format!("{}. Every tooltip and hint follows it.", preset.name()), false);
             }
             Action::RunDrc => self.run_drc(),
