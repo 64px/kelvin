@@ -25,5 +25,5 @@ route-bench, seat-router: see the numbers in `docs/progress/release-R-1.md`.
 Tests added (8; seen failing: yes, each with its behaviour broken).
 Scenes: none.
 Deviations: none from KiCad's behaviour.
-Unsure about: DDR4 search cost from widening: 7.8 M cells before, 121 M with the first rule, 121 M with the edge rule; the spent rule is measured in release-R-1.md.
+Unsure about: the window widening on boards larger than the bench: a first rule cost DDR4 7.8 M to 121 M cells; the spent rule brings it back to 82 s (77 s before).
 Lead's verdict: accepted.
