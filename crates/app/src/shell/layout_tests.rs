@@ -84,7 +84,7 @@ fn overlap(a: [f32; 4], b: [f32; 4]) -> bool {
     a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
 }
 
-fn open_pic(width: f32, height: f32) -> rune::Runtime<State> {
+pub(super) fn open_pic(width: f32, height: f32) -> rune::Runtime<State> {
     let mut rt = runtime(width, height);
     rt.update(|s: &mut State, _| {
         s.install(open::open(Path::new(pic_path()), s.look(), None).unwrap());
@@ -128,7 +128,7 @@ fn the_canvas_is_the_free_rectangle_at_every_window_size() {
             for i in 0..4 {
                 assert!((canvas[i] - expected[i]).abs() <= 0.6, "{view:?} at {width}x{height}: canvas {canvas:?} is not the free rectangle {expected:?}");
             }
-            for key in ["sidebar", "inspector-dock", "bottom-dock", "titlebar", "status", "search", "view-switch", "checks"] {
+            for key in ["sidebar", "inspector-dock", "bottom-dock", "titlebar", "rail", "search", "view-switch", "checks"] {
                 if let Some(rect) = rect_opt(&rt, key) {
                     assert!(!overlap(rect, canvas), "{view:?} at {width}: {key} {rect:?} lies over the canvas {canvas:?}");
                 }

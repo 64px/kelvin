@@ -21,7 +21,7 @@ pub struct Frame {
 
 impl Frame {
     pub fn of(s: &State, window: [f32; 2]) -> Frame {
-        let rail = if crate::project_manager::welcome_shown(s) { 0.0 } else { space::STATUS_H };
+        let rail = if crate::project_manager::welcome_shown(s) { 0.0 } else { space::RAIL_H };
         let r = super::dock::resolved(s, window, rail);
         Frame { window, sidebar: r.sidebar, inspector: r.inspector, dock: r.dock, rail }
     }
