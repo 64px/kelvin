@@ -117,6 +117,14 @@ impl Draft {
     }
 }
 
+pub(super) fn scene_error(s: &mut State) {
+    s.open_setup(super::Kind::Board);
+    let page = super::dialog(s).page_index("Teardrops");
+    super::dialog(s).current = page;
+    draft(s).targets[0].max_length.edit = TextEdit::new("abc");
+    s.apply_setup();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

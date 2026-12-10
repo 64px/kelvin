@@ -484,6 +484,10 @@ pub fn scene_field_names_space(s: &mut State) {
     s.apply_setup();
 }
 
+pub fn scene_teardrops_error(s: &mut State) {
+    teardrops::scene_error(s);
+}
+
 pub fn scene_tuning_profiles(s: &mut State) {
     s.open_setup(Kind::Board);
     let Some(d) = s.setup.as_mut() else { return };
