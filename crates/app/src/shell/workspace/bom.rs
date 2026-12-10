@@ -273,10 +273,6 @@ fn shown(s: &State) -> bool {
     s.workspace.bom.open && matches!(s.opening, Opening::Ready) && matches!(s.ui.view, View::Board | View::Schematic)
 }
 
-pub fn covers(s: &State) -> f32 {
-    if shown(s) { size::DRAWER_H + space::BUTTON_GAP } else { 0.0 }
-}
-
 pub fn view(s: &State) -> Option<El> {
     let bom = &s.workspace.bom;
     if !shown(s) {

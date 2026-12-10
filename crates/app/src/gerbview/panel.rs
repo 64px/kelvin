@@ -1,7 +1,7 @@
 use rune::{Color, Cursor, El, ScrollSpec, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
-use super::super::chrome::{caps, face, glide, hovered, icon_button, pill, surface, swap, weighted};
+use super::super::chrome::{caps, face, glide, hovered, icon_button, panel, pill, swap, weighted};
 use super::super::keymap::Action;
 use super::super::layers_panel::disclosure;
 use super::super::stage::{notice, slot};
@@ -237,35 +237,12 @@ pub fn view(s: &State, room: f32) -> El {
     let fixed = space::CONTROL + if switch.is_some() { space::ROW_H + 4.0 } else { 0.0 } + footer.len() as f32 * space::ROW_H + 8.0;
     let list = col().key("gerber-rows").px(4.0).pb(4.0).child(glide(List::Gerbers, hover, space::ROW_H, count, rows, c));
     let list = list.max_h((room - fixed).max(space::ROW_H)).scroll(ScrollSpec { stick_bottom: false });
-    surface(c)
+    panel(c)
         .key("gerber-layers")
-        .w(WIDTH)
-        .clip_rounded(radius::PANEL)
-        .motion(motion::MODERATE)
+        .w_full()
+        .h_full()
+        .min_h(0.0)
         .child(face(col(), "gerber-layers-face").child(header(s, c)).children(switch).child(list).child(col().px(4.0).pb(4.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).pt(4.0).children(footer)))
-}
-
-pub fn collapsed(s: &State) -> El {
-    let c = &s.theme.c;
-    let active = s.gerbview.active;
-    pill(c)
-        .key("gerber-layers")
-        .clip_rounded(radius::PANEL)
-        .motion(motion::MODERATE)
-        .px(12.0)
-        .cursor(Cursor::Pointer)
-        .help("Show Layers Manager")
-        .help_keys(s.keymap.caps(Action::GerbToggleLayers))
-        .on_press(|s: &mut State| s.run(Action::GerbToggleLayers))
-        .child(
-            face(row(), "gerber-layers-pill-face")
-                .gap(8.0)
-                .items_center()
-                .child(icon(&icons::LAYERS, 16.0).color(c.ink_muted))
-                .child(swatch(&s.gerbview, active, true))
-                .child(text(s.gerbview.role_name(active)).font(ty::LABEL_STRONG).color(c.ink))
-                .child(caps(c, &s.keymap.caps(Action::GerbToggleLayers))),
-        )
 }
 
 fn measure_readout(s: &State) -> Option<El> {

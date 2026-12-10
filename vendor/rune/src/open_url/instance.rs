@@ -6,8 +6,9 @@
 //! one finds it taken, lets the first take the foreground (`AllowSetForegroundWindow`, since
 //! Windows gives it only to the process the user just started), sends its launch arguments down
 //! the pipe and exits. The first process reads them on a thread of its own: the links among
-//! them go to `App::on_open_url` as a link the system opened with the app would, and a launch
-//! without links reopens the app, which brings its front window forward.
+//! them go to `App::on_open_url` and the file paths among them to `App::on_open_file`, as a
+//! link or file the system opened with the app would, and a launch with neither reopens the
+//! app, which brings its front window forward.
 //!
 //! Linux starts a new process for every launch too (a desktop entry, `xdg-open myapp://…`). The
 //! first process binds a Unix socket in the user's runtime folder
@@ -25,8 +26,10 @@
 /// Makes this process the app's only running one, before it opens a window (Windows, Linux).
 ///
 /// Returns false when another process of the app already runs: this launch's links went to
-/// its `App::on_open_url`, or, without links, it brought its front window forward, so return
-/// from `main` without opening a window. Returns true when this is the first process, which
+/// its `App::on_open_url` and its file paths to its `App::on_open_file`, or, with neither, it
+/// brought its front window forward, so return from `main` without opening a window. The
+/// first process's own arguments are not delivered to its hooks a second time; read them
+/// through `rune::extra_args()`. Returns true when this is the first process, which
 /// from now on receives the launches that follow, and also when the first can't be reached
 /// (it hangs or is exiting), so the launch still opens a window. A launch that reaches the first
 /// while it quits (its windows closing) starts the app again once that process has exited, as
@@ -116,9 +119,17 @@ mod handoff {
     pub(super) const HANDED_WAIT: Duration = Duration::from_secs(10);
 
     /// This launch's message: `MAGIC`, the body's length (u32, little-endian), and the body (the
-    /// arguments, NUL-separated).
+    /// arguments, NUL-separated). An argument that names an existing path goes absolute, so the
+    /// first process finds it whatever its own working folder is.
     pub(super) fn message() -> Vec<u8> {
-        let body = std::env::args().skip(1).collect::<Vec<_>>().join("\0").into_bytes();
+        let args: Vec<String> = std::env::args().skip(1).map(|arg| {
+            if super::is_link(&arg) || arg.starts_with('-') || !std::path::Path::new(&arg).exists() {
+                arg
+            } else {
+                std::path::absolute(&arg).map(|path| path.to_string_lossy().into_owned()).unwrap_or(arg)
+            }
+        }).collect();
+        let body = args.join("\0").into_bytes();
         let mut message = MAGIC.to_vec();
         message.extend((body.len() as u32).to_le_bytes());
         message.extend(body);
@@ -181,15 +192,19 @@ mod handoff {
         *RELAUNCH.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(relaunch));
     }
 
-    /// A later launch's arguments: its links to `App::on_open_url`, or, without links, a reopen.
-    /// One that comes while the app quits, or that the loop hadn't taken when it ended, starts the
-    /// app again with them once this process has exited, as `Tx::relaunch` does: the windows it
-    /// would reach are closing, and the launch would be lost.
+    /// A later launch's arguments: its links to `App::on_open_url` and its file paths to
+    /// `App::on_open_file`, or, with neither, a reopen. One that comes while the app quits, or
+    /// that the loop hadn't taken when it ended, starts the app again with them once this
+    /// process has exited, as `Tx::relaunch` does: the windows it would reach are closing, and
+    /// the launch would be lost.
     pub(super) fn relaunched(args: Vec<String>) {
         if crate::quit::quitting() {
             return crate::relaunch::spawn_with(args);
         }
         let links: Vec<String> = args.iter().filter(|a| super::is_link(a)).cloned().collect();
+        let files: Vec<std::path::PathBuf> = args.iter()
+            .filter(|a| !super::is_link(a) && !a.starts_with('-') && std::path::Path::new(a.as_str()).exists())
+            .map(std::path::PathBuf::from).collect();
         {
             let mut waiting = WAITING.lock().unwrap_or_else(|e| e.into_inner());
             if waiting.exited {
@@ -199,7 +214,7 @@ mod handoff {
             waiting.launches.push((Instant::now(), args));
             PENDING.store(true, Ordering::Release);
         }
-        if links.is_empty() {
+        if links.is_empty() && files.is_empty() {
             let sent = RELAUNCH.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|relaunch| relaunch());
             if !sent {
                 exited();
@@ -208,6 +223,9 @@ mod handoff {
         }
         for link in links {
             super::super::incoming::receive(link);
+        }
+        for file in files {
+            super::super::incoming::receive_file(file);
         }
     }
 }

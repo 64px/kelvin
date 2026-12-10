@@ -59,7 +59,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 
 | Lead | Wake when in v02 |
 | --- | --- |
-| O-L | W3A (W1A and U0f are in): starts O2a |
+| O-L | woken 2026-12-10 10:2x for O2a (W3A in) |
 | A-1 | A3c, A3d (in), A8c (A9a); A7b (A9b); A6b, A6c, A6f, A7a (A9d) |
 | R-1 | S3d (S3a is in): starts R0e; then R0c after R0e and W3A |
 | T-C | O3a: T2b (also W1B), T3d, T4a (also O2a); W3A: T4b; W3B and W3C: C3, then C2, C4, C5, C6 |
@@ -104,6 +104,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 08:3x | A-2 7 | 4185f8388 | A3b kelvin.build (lead fixes: a second build moved hand-placed footprints back; a no-connect under a wired GND pin; large symbols could lose pins). Follow-up to A-2: rail pins get a local label and a power symbol, 3 ERC same_local_global_label warnings from build itself, against the package's KiCad-clean goal. Flaky plugins test a_stepped_run_blocks_nothing_and_can_be_cancelled (2 of 8), to S-2 |
 | 2026-12-10 09:1x | U-1 4 | be840acc4 | U1a, the one dialog shell. Also: sch_highlight click-on-nothing (S4a's coordinate limit refused the far point and the app dropped the error; the app clamps), kicad-cli-check 0, theme-check 0 on the merged tree, full kelvin-app 1033 passed 0 failed. New shrink-only list xtask/checks/scene-two-dialogs.txt. Orchestrator judged board-footprint-properties (1440x900, 960x640) and plot-board-drc: three nits to U1b (dialog overlaps the title bar search field, Jumper groups heading off style, no scrim). Lead U-2 started; U-3 told U4j is ready |
 | 2026-12-10 09:5x | A-3 1 | 97fc8132a | A6e, A7b, A7c, A6f, A6a, A7a. Level table reviewed and accepted (default project; network, programs, Git writes, Python plugins at all; the project pin only lowers; an unlisted command needs design). Lead fixes: attached sessions refuse file-rewriting Git commands and the project imports; a reconnecting --attach session kept no level after S3f; A7a's text claimed reads in mm. agent-text pin a2a58f32 (4470 / 3851 B). All cheap gates 0 on the merged tree |
+| 2026-12-10 10:1x | W 3 | 61e3af5b9 | W3A docks (lead fixes: board cut at first open, status line over the docks, 3D offset, empty search and net-inspector rows, blank Gerber column, zoom warp beside the sidebar), W1C open from the system and drag and drop. Mac `cargo check` compiled W1C's macOS openURLs code: ok. Deviation approved: quit with a settings dialog open. Renders judged: dock layout good; the renders are Windows layout with the stand-in Mac chrome (Ctrl K; traffic lights drawn over the Menu button, cyan box back), so W owes Mac-layout renders. Checks and Autoroute tab bodies old until W3B. By-hand Mac proofs SHELL-04/06/07 for L2 |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -152,8 +153,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | W3C | W | Ember | M | 1 | merged | W 2 | done/W3C.md |
 | W1B | W | Ember | L | 2 | merged | W 2 | done/W1B.md |
 | W1D | W | Ember | M | 2 | merged | W 2 | done/W1D.md |
-| W3A | W | Ember | L | 2 | todo | | |
-| W1C | W | Ember | M | 3 | todo | | |
+| W3A | W | Ember | L | 2 | merged | W 3 | done/W3A.md |
+| W1C | W | Ember | M | 3 | merged | W 3 | done/W1C.md |
 | W3B | W | Ember | L | 3 | todo | | |
 | W3D | W | Ember | M | 3 | todo | | |
 | W5A | W | Sonnet | L | 3 | todo | | |

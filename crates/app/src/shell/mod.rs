@@ -62,6 +62,7 @@ pub(crate) mod workspace;
 pub use engine_away::{holds, holds_input};
 mod history;
 mod hud;
+pub(crate) mod dock;
 pub(crate) mod frame;
 pub(crate) mod titlebar;
 pub(crate) mod native_menu;
@@ -72,6 +73,7 @@ pub mod keymap;
 mod bell;
 pub(crate) mod classified;
 pub mod leaving;
+pub(crate) mod os_open;
 pub(crate) mod layers_panel;
 #[cfg(test)]
 mod frame_blocking_tests;
@@ -392,6 +394,7 @@ use pcb::{Connected, Pcb, Rebuild, spawn_connectivity, spawn_rebuild, visible_la
 use sheets::Sheets;
 use toasts::Toast;
 
+use crate::setup::setup_page;
 use crate::theme::{LayerPalette, Theme, motion, radius, schematic::sheet_colors, space, text as ty};
 
 pub const BOARD: usize = 0;
@@ -435,7 +438,7 @@ impl View {
         }
     }
 
-    fn canvas(self) -> usize {
+    pub(crate) fn canvas(self) -> usize {
         match self {
             View::Board | View::Board3d => BOARD,
             View::Schematic => SHEET,
@@ -468,7 +471,15 @@ pub struct Ui {
     Window pub panels: bool,
     Window pub layers_open: bool,
     Window pub inspector_open: bool,
-    Window pub inspector_rows: usize,
+    Window pub docks: [dock::Layout; 6],
+    Window pub slide: Option<dock::Slide>,
+    Window pub action_by_key: bool,
+    Window pub window_size: [f32; 2],
+    Window seen_layers: bool,
+    Window seen_hierarchy: bool,
+    Window seen_library: bool,
+    Window seen_inspector: bool,
+    Window seen_checks: bool,
     Window pub library_tree_open: bool,
     Window pub focus_properties: bool,
     Window pub checks_open: bool,
@@ -636,6 +647,7 @@ pub struct State {
     Tab pub start_wizard: Option<Box<crate::start_wizard::StartWizard>>,
     Window pub follow_system: bool,
     Window pub system_dark: std::cell::Cell<Option<bool>>,
+    Window pub(crate) reduced_motion: std::cell::Cell<bool>,
     Window pub support: crate::support::Support,
     Tab pub intro: Option<crate::intro::Intro>,
     Tab pub check_job: Option<Box<crate::check_job::CheckJob>>,
@@ -703,6 +715,7 @@ pub fn init() -> State {
     s.timed = args.trace.is_some();
     if let Some(dir) = kelvin_engine::project::user_settings_dir().filter(|_| !crate::dialogs::session_only()) {
         crate::dialogs::warn_of_unreadable_settings(&mut s, &dir);
+        dock::load(&mut s, &dir);
     }
     s.calculator = calculator.map(Box::new);
     s.ui.advanced = kelvin_engine::project::advanced_config::AdvancedConfig::from_user_settings();
@@ -783,7 +796,15 @@ impl State {
                 panels: true,
                 layers_open: true,
                 inspector_open: true,
-                inspector_rows: usize::MAX,
+                docks: dock::Layout::all_defaults(),
+                slide: None,
+                action_by_key: false,
+                window_size: [1440.0, 900.0],
+                seen_layers: true,
+                seen_hierarchy: true,
+                seen_library: true,
+                seen_inspector: true,
+                seen_checks: false,
                 library_tree_open: true,
                 focus_properties: false,
                 checks_open: false,
@@ -942,6 +963,7 @@ impl State {
             start_wizard: None,
             follow_system: false,
             system_dark: std::cell::Cell::new(None),
+            reduced_motion: std::cell::Cell::new(false),
             support: Default::default(),
             intro: None,
             check_job: None,
@@ -2012,9 +2034,9 @@ impl State {
                 crate::dialogs::remember(self);
                 self.palette.form = None;
             }
-            Action::TogglePanels => self.ui.panels = !self.ui.panels,
-            Action::ToggleLayers => self.ui.layers_open = !self.ui.layers_open,
-            Action::ToggleInspector => self.ui.inspector_open = !self.ui.inspector_open,
+            Action::TogglePanels => dock::toggle_focus(self, dock::via_of(self)),
+            Action::ToggleLayers => dock::toggle(self, dock::Side::Left, dock::via_of(self)),
+            Action::ToggleInspector => dock::toggle(self, dock::Side::Right, dock::via_of(self)),
             Action::Properties if self.ui.view == View::Symbol => {
                 if !crate::dialogs::sch::pin_properties::open(self) {
                     crate::dialogs::sch::lib_shape_properties::open(self);
@@ -2025,14 +2047,13 @@ impl State {
                 if let Some(action) = dialog {
                     self.item_action(action);
                 } else if !self.shown_selection().is_empty() {
-                    self.ui.panels = true;
-                    self.ui.inspector_open = true;
+                    dock::set_open(self, dock::Side::Right, true, dock::Via::Key);
                     self.ui.focus_properties = true;
                 }
             }
             Action::ToggleChecks => {
-                self.ui.checks_open = !self.ui.checks_open;
-                if self.ui.checks_open && self.checks.running.is_none() {
+                let opened = dock::toggle_tab(self, dock::BottomTab::Checks, dock::via_of(self));
+                if opened && self.checks.running.is_none() {
                     match self.ui.view {
                         View::Board => self.show_checker(checks::Checker::Design),
                         View::Schematic => self.show_checker(checks::Checker::Electrical),
@@ -2068,10 +2089,12 @@ impl State {
             Action::AutoplaceOffboard => self.autoplace(false),
             Action::ShowNetInRatsnest => self.net_in_ratsnest(false),
             Action::HideNetInRatsnest => self.net_in_ratsnest(true),
-            Action::ToggleHierarchy => self.ui.hierarchy_open = !self.ui.hierarchy_open,
+            Action::ToggleHierarchy => dock::toggle(self, dock::Side::Left, dock::via_of(self)),
             Action::ToggleNetNavigator => net_navigator::toggle(self),
             Action::ToggleNetInspector => net_inspector::toggle(self),
             Action::ToggleSearch => search_pane::toggle(self),
+            Action::ToggleLeftDock => dock::toggle(self, dock::Side::Left, dock::via_of(self)),
+            Action::ToggleBottomDock => dock::toggle(self, dock::Side::Bottom, dock::via_of(self)),
             Action::LayerPresetSwitcher => layers_panel::presets::open_switcher(self),
             Action::ViewportSwitcher => layers_panel::viewports::open_switcher(self),
             Action::V3dPresetSwitcher => self.open_switcher_3d(false),
@@ -2131,9 +2154,9 @@ impl State {
             Action::SymbolPreviousSymbol => self.step_symbol(-1),
             Action::SymbolNextSymbol => self.step_symbol(1),
             Action::SymbolSyncedPins => self.symbol_editor.synced_pins = Some(!self.synced_pins_on()),
-            Action::LibraryTreeToggle | Action::LibraryTreeHide => self.ui.library_tree_open = !self.ui.library_tree_open,
+            Action::LibraryTreeToggle | Action::LibraryTreeHide => dock::toggle(self, dock::Side::Left, dock::via_of(self)),
             Action::LibraryTreeSearch => {
-                self.ui.library_tree_open = true;
+                dock::set_open(self, dock::Side::Left, true, dock::Via::Key);
                 if self.ui.view == View::Footprint {
                     self.footprint_editor.focus = true;
                 } else {
@@ -2903,7 +2926,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     tx.instant();
     let idle = s.tools.active.is_none();
+    s.ui.action_by_key = true;
     s.run_deferred(a);
+    s.ui.action_by_key = false;
     if idle {
         tools::prime(s, tx);
     }
@@ -3023,6 +3048,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     crate::intro::poll(s, now, tx);
     let restyled = s.follow_system_appearance();
     s.ui.now = now;
+    let sliding = dock::poll(s, now);
     if s.engine_running() {
         s.hand_shown_board_over();
         let shown = s.show_first_sheet();
@@ -3059,7 +3085,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     s.update_readouts();
     stage::stop_idle_auto_pan(s);
     let flashed = s.tick_cross_flash(now) | status_flash::tick(s, now, tx);
-    let detailed = s.sync_vertex_pane() | s.repaint_board_detail() | s.repaint_gerber_detail() | s.repaint_sheet_detail() | s.reveal_inspector_rows();
+    let detailed = s.sync_vertex_pane() | s.repaint_board_detail() | s.repaint_gerber_detail() | s.repaint_sheet_detail();
     let tooled = tools::poll(s, now, tx);
     let ticked = match (s.doc.agent.session.as_mut(), s.agents.sessions.last()) {
         (Some(session), Some(last)) => {
@@ -3085,106 +3111,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         tx.animated();
     }
     frame::sync_window(s, tx, now);
-    finished || opened || connected || copied || checked || versioned || asked || built || called || ticked || detailed || tooled || flashed || gerbers || toasts_expired || inspected
-}
-
-fn collapsed(s: &State, key: &str, glyph: &'static Icon, label: String, action: Action) -> El {
-    let c = &s.theme.c;
-    chrome::pill(c)
-        .key(key.to_owned())
-        .clip_rounded(radius::PANEL)
-        .motion(motion::MODERATE)
-        .px(12.0)
-        .cursor(Cursor::Pointer)
-        .hover(c.hover).press(c.pressed)
-        .label(label.clone())
-        .help(s.action_name(action))
-        .help_keys(s.keymap.caps(action))
-        .on_press(move |s: &mut State| s.run(action))
-        .child(
-            chrome::face(row(), &format!("{key}-pill-face"))
-                .gap(8.0)
-                .items_center()
-                .child(icon(glyph, 16.0).color(c.ink_muted))
-                .child(text(label).font(ty::LABEL_STRONG).color(c.ink))
-                .child(chrome::caps(c, &s.keymap.caps(action))),
-        )
-}
-
-fn left(s: &State, room: f32) -> Option<El> {
-    if s.ui.view == View::Gerber {
-        return (s.gerbview.loaded() > 0).then(|| if s.ui.layers_open { gerbview::panel(s, room) } else { gerbview::collapsed(s) });
-    }
-    if s.ui.view == View::Footprint {
-        return (s.engine.is_some() && s.ui.library_tree_open).then(|| footprint_editor::panel(s, room));
-    }
-    if s.ui.view == View::Symbol {
-        return (s.engine.is_some() && s.ui.library_tree_open).then(|| symbol_editor::panel(s, room));
-    }
-    if !matches!(s.opening, Opening::Ready) {
-        return None;
-    }
-    match (s.ui.view, &s.sheets) {
-        (View::Board, _) if !s.doc.layers.is_empty() => Some(match design_blocks::view(s) {
-            Some(blocks) => col().gap(8.0).child(row().child(layers_panel::collapsed(s))).child(blocks),
-            None if search_pane::shown(s, View::Board) => col().gap(8.0).child(row().child(layers_panel::collapsed(s))).children(search_pane::view(s)),
-            None if s.net_inspector.is_some() => col().gap(8.0).child(row().child(layers_panel::collapsed(s))).children(net_inspector::view(s)),
-            None if s.ui.layers_open => layers_panel::view(s, room),
-            None => layers_panel::collapsed(s),
-        }),
-        (View::Schematic, Some(sheets)) => {
-            let sheets = if s.ui.hierarchy_open { hierarchy::view(s, sheets) } else { hierarchy::collapsed(s, sheets) };
-            Some(col().gap(8.0).child(sheets).children(net_navigator::view(s)).children(search_pane::view(s)).children(design_blocks::view(s)).children(s.remote_panel.as_ref().and_then(|p| crate::remote_panel::view(s, p))))
-        }
-        (View::Board3d, _) if s.viewer3d.built.is_some() => if s.viewer3d.panel_shown() { viewer3d::appearance::view(s, room) } else { Some(viewer3d::appearance::collapsed(s)) },
-        _ => None,
-    }
-}
-
-fn right(s: &State, room: f32) -> El {
-    let mut column = col().key("right").max_h(room - toasts::lane(s)).gap(8.0).items_end();
-    if s.ui.view == View::Gerber {
-        return gerbview::right(s, room - toasts::lane(s), column);
-    }
-    if s.ui.view == View::Symbol {
-        return symbol_editor::side(s, room - toasts::lane(s), column);
-    }
-    if s.ui.view == View::Board3d {
-        return column;
-    }
-    if let Some(dock) = crate::simulator::dock(s, room).filter(|_| s.ui.view == View::Schematic) {
-        return column.w(crate::simulator::DOCK_W).child(dock);
-    }
-    column = column.w(inspector::WIDTH);
-    let room = room - toasts::lane(s);
-    let plugin = matches!(s.opening, Opening::Ready).then(|| plugins::panel(s)).flatten().filter(|_| matches!(s.ui.view, View::Board | View::Schematic));
-    let plugged = plugin.is_some();
-    column = column.children(plugin);
-    let checks_shown = matches!(s.opening, Opening::Ready) && !matches!(s.ui.view, View::Footprint | View::Symbol);
-    let mut compact_checks = false;
-    let violation_owns = checks_shown && checks::violation_owns_selection(s);
-    if let Some(sel) = s.doc.selection.as_ref() {
-        column = column.child(if violation_owns {
-            collapsed(s, "inspector", &icons::INSPECT, format!("Inspector \u{b7} {}", sel.reference), Action::ToggleInspector).on_press(|s: &mut State| s.ui.selected_violation = None)
-        } else if s.ui.inspector_open && !plugged {
-            const GAP: f32 = 8.0;
-            let below = match (checks_shown, s.ui.checks_open) {
-                (false, _) | (true, false) => 0.0,
-                (true, true) if room - inspector::natural_height(sel) - GAP >= checks::FULL_H => GAP + checks::FULL_H,
-                (true, true) => {
-                    compact_checks = true;
-                    GAP + checks::COMPACT_H
-                }
-            };
-            inspector::view(s, sel, inspector::rows_within(sel, room - below).min(s.ui.inspector_rows))
-        } else {
-            collapsed(s, "inspector", &icons::INSPECT, format!("Inspector \u{b7} {}", sel.reference), Action::ToggleInspector)
-        });
-    }
-    if checks_shown {
-        column = column.children((s.ui.checks_open && !plugged).then(|| if compact_checks { checks::compact(s) } else { checks::view(s) }));
-    }
-    column
+    finished || opened || connected || copied || checked || versioned || asked || built || called || ticked || detailed || tooled || flashed || gerbers || toasts_expired || inspected || sliding
 }
 
 fn chrome_stop(region: El, rank: i32) -> El {
@@ -3195,22 +3122,18 @@ pub(super) fn canvas_key(s: &State) -> Option<String> {
     (s.ui.view != View::Board3d).then(|| format!("canvas{}", s.ui.view.canvas()))
 }
 
-fn proposal_card(s: &State, frame: &frame::Frame, window_w: f32) -> Option<El> {
+fn proposal_card(s: &State, frame: &frame::Frame) -> Option<El> {
     let proposal = s.doc.agent.proposal.as_ref()?;
-    let [free_x, _, free_w, _] = frame.free();
-    let sheet_side = s.ui.panels && workspace::split::sheet_beside(s);
-    let panel = (s.panel_insets(s.ui.view)[0] as f32).max(if sheet_side { space::EDGE + layers_panel::WIDTH } else { 0.0 });
-    let covers = panel > 0.0 && (free_w - agent::CARD_W) / 2.0 < panel + space::BUTTON_GAP;
-    let (left, right) = if covers { (panel + space::BUTTON_GAP, space::EDGE) } else { (0.0, 0.0) };
-    let width = agent::CARD_W.min(free_w - left - right);
-    let outer_right = window_w - free_x - free_w + right;
-    Some(row().key("proposal-row").pin(Some(free_x + left), Some(frame::BELOW_STRIP), Some(outer_right), None).justify_center().child(agent::proposal(s, proposal, width)))
+    let [_, _, free_w, _] = frame.free();
+    let width = agent::CARD_W.min((free_w - 2.0 * space::EDGE).max(0.0));
+    Some(frame.pin_in_free(row().key("proposal-row").justify_center().child(agent::proposal(s, proposal, (width - workspace::split::beside_focused(s)).max(0.0))), Some(56.0), Some(space::EDGE), None, Some(space::EDGE + workspace::split::beside_focused(s))))
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.ds.is_some() {
         return drawing_sheet_editor::view(s, cx);
     }
+    s.reduced_motion.set(cx.is_reduced_motion());
     let system_dark = cx.system_dark();
     if s.system_dark.replace(Some(system_dark)) != Some(system_dark)
         && s.follow_system
@@ -3228,41 +3151,55 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let (width, height) = cx.viewport();
     let frame = frame::Frame::of(s, [width, height]);
     let e = space::EDGE;
-    let bottom = space::STATUS_H + e;
     let simulator_over = s.simulator.as_ref().is_some_and(|simulator| simulator.expanded);
-    let right_top = if board_strip::crowds_right_column(s, window_w) || workspace::split::beside_focused(s) > 0.0 { frame::BELOW_STRIP } else { frame::STRIP_TOP };
-    let mut root = el().key("shell").w_full().h_full().fill(s.theme.c.ground).children((!s.manager.shown).then(|| stage::view(s, &frame, cx.env().scale)));
+    let mut root = el().key("shell").w_full().h_full().fill(s.theme.c.ground).accepts_files(os_open::accepts_drop).on_drop_files(|s: &mut State, files, _| s.dropped_files(files)).children((!s.manager.shown).then(|| stage::view(s, &frame, cx.env().scale)));
     let welcome = crate::project_manager::welcome_shown(s);
     let manager = (s.manager.shown && !welcome).then(|| crate::project_manager::view(s, [window_w, window_h]));
     if welcome {
         root = root.child(chrome_stop(crate::project_manager::welcome::view(s, [window_w, window_h]), 1));
     } else if manager.is_some() {
         root = root.children(manager);
-    } else if s.ui.panels {
+    } else {
         root = root
-            .children(crate::vcs::view(s, window_h - frame::STRIP_TOP - bottom).or_else(|| left(s, window_h - frame::STRIP_TOP - bottom - workspace::bom::covers(s))).map(|l| l.tab_index(4).pin(Some(e), Some(frame::STRIP_TOP), None, None)))
-            .child(right(s, window_h - right_top - bottom - workspace::bom::covers(s)).tab_index(6).pin(None, Some(right_top), Some(e + workspace::split::beside_focused(s)), None))
-            .children(history::view(s).map(|h| chrome_stop(row().key("history-row").pin(Some(0.0), None, Some(0.0), Some(bottom)).justify_center().child(h), 7)))
-            .children(workspace::bom::view(s).map(|b| chrome_stop(row().key("bom-row").pin(Some(e), None, Some(e), Some(bottom + 8.0)).justify_center().child(b), 7)));
+            .children(dock::left(s, &frame).map(|l| l.tab_index(4)))
+            .children(dock::right(s, &frame).map(|r| r.tab_index(6)))
+            .children(dock::bottom(s, &frame).map(|b| b.tab_index(7)))
+            .children(dock::splitters(s, &frame))
+            .children(history::view(s).map(|h| chrome_stop(frame.pin_in_free(row().key("history-row").justify_center().child(h), None, Some(0.0), Some(e), Some(0.0)), 7)))
+            .children(workspace::bom::view(s).map(|b| chrome_stop(frame.pin_in_free(row().key("bom-row").justify_center().child(b), None, Some(e), Some(e + 8.0), Some(e)), 7)));
     }
     if !welcome {
         root = root.child(titlebar::view(s, cx, &frame));
     }
-    let strips = s.ui.panels && !s.manager.shown;
-    root.children(strips.then(|| symbol_editor::tool_strip(s)).flatten().map(|strip| chrome_stop(strip, 2)))
-        .children(strips.then(|| sheet_strip::row_of(s, cx.layout_size("shell").map_or(1440.0, |[w, _]| w))).flatten().map(|strip| chrome_stop(strip, 2)))
-        .children(strips.then(|| board_strip::row_of(s)).flatten().map(|strip| chrome_stop(strip, 2)))
-        .children(strips.then(|| gerbview::strip::row_of(s)).flatten().map(|strip| chrome_stop(strip, 2)))
-        .children(strips.then(|| viewer3d::strip::row_of(s)).flatten().map(|strip| chrome_stop(strip, 2)))
-        .children(find_bar::view(s).map(|bar| bar.tab_index(2)))
-        .children(console::view(s))
+    let strips = !s.manager.shown && !welcome;
+    let mut free_notices = col().key("free-notices").gap(8.0).items_center();
+    let mut has_notice = false;
+    if let Some(bar) = find_bar::view(s) {
+        free_notices = free_notices.child(bar.tab_index(2));
+        has_notice = true;
+    }
+    if !workspace::split::showing_both(s) && !s.manager.shown {
+        if let Some(badge) = workspace::sync::view(s) {
+            free_notices = free_notices.child(row().key("sync-row").justify_center().child(badge));
+            has_notice = true;
+        }
+    }
+    if let Some(panel) = autoplace::panel(s) {
+        free_notices = free_notices.child(row().key("autoplace").justify_center().child(panel));
+        has_notice = true;
+    }
+    let agent_bottom = (space::STATUS_H + e + agentbar::LIFT - frame.dock - frame.rail).max(e);
+    root.children(strips.then(|| symbol_editor::tool_strip(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
+        .children(strips.then(|| sheet_strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
+        .children(strips.then(|| board_strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
+        .children(strips.then(|| gerbview::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
+        .children(strips.then(|| viewer3d::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
+        .children(has_notice.then(|| frame.pin_in_free(free_notices, Some(56.0), Some(0.0), None, Some(0.0))))
         .children(vertex_pane::overlay(s))
-        .children(workspace::sync::view(s).filter(|_| !workspace::split::showing_both(s) && !s.manager.shown).map(|badge| row().key("sync-row").pin(Some(0.0), Some(frame::BELOW_STRIP), Some(0.0), None).justify_center().child(badge)))
-        .children(autoplace::panel(s).map(|p| row().key("autoplace").pin(Some(0.0), Some(frame::BELOW_STRIP), Some(0.0), None).justify_center().child(p)))
-        .children(proposal_card(s, &frame, window_w))
-        .children(agentbar::view(s).map(|bar| row().key("agent-bar-row").pin(Some(0.0), None, Some(0.0), Some(bottom + agentbar::LIFT)).justify_center().child(bar.tab_index(2))))
-        .child(col().key("notices").pin(None, None, Some(e), Some(if welcome && s.support.due.is_some() { e } else { bottom + toasts::LIFT })).gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)))
-        .children((!welcome).then(|| chrome_stop(hud::status(s).key("status"), 8).pin(Some(0.0), None, Some(0.0), Some(0.0))))
+        .children(proposal_card(s, &frame))
+        .children(agentbar::view(s).map(|bar| frame.pin_in_free(row().key("agent-bar-row").justify_center().child(bar.tab_index(2)), None, Some(0.0), Some(agent_bottom), Some(0.0))))
+        .child(col().key("notices").pin(None, None, Some(frame.inspector + e), Some(frame.dock + frame.rail + if welcome && s.support.due.is_some() { e } else { toasts::LIFT })).gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)))
+        .children((!welcome).then(|| chrome_stop(hud::status(s).key("status"), 8).pin(Some(frame.sidebar), None, Some(frame.inspector), Some(0.0))))
         .children(tools::layer(s))
         .children(s.calculator.as_ref().map(|calculator| crate::calculator::view(s, calculator)))
         .children(s.ui.palette_open.then(|| palette::view(s, window_h)))
@@ -3618,16 +3555,6 @@ fn close_up_3d(s: &mut State) {
 
 pub(crate) fn modal_open(s: &State) -> bool {
     s.start_wizard.is_some() || s.setup.is_some() || s.manager.prompt.is_some() || s.rule_editor.is_some() || s.fields_table.is_some() || s.pin_table.is_some() || s.symbol_checker.is_some() || s.lib_properties.is_some() || s.pad_table.is_some() || s.fp_fields.is_some() || s.lib_links.is_some() || s.lib_fields.is_some() || s.simulator.as_ref().is_some_and(|simulator| simulator.expanded) || s.board_statistics.is_some() || s.embedded_files.is_some() || s.database_settings.is_some() || s.syntax_help.is_some() || s.image_converter.is_some() || s.pcm.is_some() || s.remote_symbols.is_some() || s.check_job.is_some() || s.render_job.is_some() || s.job_settings.is_some() || s.destination_dialog.is_some() || s.preferences.is_some() || s.library_tables.is_some() || s.configure_paths.is_some() || s.edit_advanced_config.is_some() || s.bom_dialog.is_some() || s.sim_model_dialog.is_some() || s.assign.is_some() || s.footprint_viewer.is_some() || s.symbol_viewer.is_some() || s.viewer3d.export_dialog.is_some() || s.viewer3d.models_panel.is_some()
-}
-
-fn setup_page(s: &mut State, action: Action, title: &str) {
-    if action == Action::SchematicSetup {
-        s.set_view(View::Schematic);
-    }
-    s.run(action);
-    if let Some(d) = s.setup.as_mut() {
-        d.current = d.page_index(title);
-    }
 }
 
 impl State {

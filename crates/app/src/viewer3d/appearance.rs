@@ -17,7 +17,7 @@ use rune::{Align, Cursor, El, Key, ScrollSpec, Side, col, el, icon, row, spacer,
 use rune_kit::glyphs;
 
 use super::{Parts, Viewer3d};
-use crate::shell::chrome::{face, icon_button, surface, swap};
+use crate::shell::chrome::{face, icon_button, panel, swap};
 use crate::shell::inspector::color::{self, Host, Picker};
 use crate::shell::keymap::Action;
 use crate::shell::layers_panel::{check_row, disclosure};
@@ -623,26 +623,13 @@ pub fn view(s: &State, room: f32) -> Option<El> {
         .child(options);
     let list = list.max_h(room - space::CONTROL).scroll(ScrollSpec { stick_bottom: false });
     Some(
-        surface(c)
+        panel(c)
             .key("appearance3d")
-            .w(WIDTH)
-            .clip_rounded(radius::PANEL)
-            .motion(motion::MODERATE)
+            .w_full()
+            .h_full()
+            .min_h(0.0)
             .child(face(col(), "appearance3d-face").child(header).child(list)),
     )
-}
-
-pub fn collapsed(s: &State) -> El {
-    let c = &s.theme.c;
-    crate::shell::chrome::pill(c)
-        .key("appearance3d")
-        .clip_rounded(radius::PANEL)
-        .motion(motion::MODERATE)
-        .px(12.0)
-        .cursor(Cursor::Pointer)
-        .help("Show Appearance Manager")
-        .on_press(|s: &mut State| s.run(Action::V3dShowLayersManager))
-        .child(face(row(), "appearance3d-pill-face").gap(8.0).items_center().child(icon(&icons::LAYERS, 16.0).color(c.ink_muted)).child(text("Appearance").font(ty::LABEL_STRONG).color(c.ink)))
 }
 
 impl Viewer3d {

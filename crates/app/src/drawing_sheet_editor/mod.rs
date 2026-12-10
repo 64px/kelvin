@@ -591,7 +591,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(tools::grid_overlay(s))
         .children(tools::cursor_overlay(s))
         .children(s.ui.marquee.map(|m| marquee(s, m)));
-    let mut root = el().key("shell").w_full().h_full().fill(s.theme.c.ground).child(area);
+    let mut root = el().key("shell").w_full().h_full().fill(s.theme.c.ground).accepts_files(crate::shell::os_open::accepts_drop).on_drop_files(|s: &mut State, files, _| s.dropped_files(files)).child(area);
     root = root.child(titlebar::plain(s, cx, panel::title(s), s.doc.dirty));
     if s.ui.panels {
         let room = window_h - frame::BELOW_STRIP - bottom;

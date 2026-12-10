@@ -65,6 +65,18 @@ pub fn surface(c: &Colors) -> El {
     skin(col(), c)
 }
 
+pub fn panel(c: &Colors) -> El {
+    col().fill(c.panel)
+}
+
+pub fn underlined(button: El, color: Color, on: bool) -> El {
+    if on {
+        button.child(el().pin(Some(9.0), None, Some(9.0), Some(2.0)).h(2.0).fill(color).a11y_hidden())
+    } else {
+        button
+    }
+}
+
 pub fn pill(c: &Colors) -> El {
     skin(row(), c).h(space::CONTROL).items_center()
 }

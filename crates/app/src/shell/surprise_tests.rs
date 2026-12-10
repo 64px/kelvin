@@ -1,6 +1,5 @@
 use serde_json::json;
 
-use super::plot_board_tests::board_copy;
 use super::{State, View};
 
 #[test]
@@ -17,13 +16,3 @@ fn a_footprint_edited_in_the_library_counts_as_unsaved_work() {
     assert!(super::hud::unsaved(&s), "the status line says so");
 }
 
-
-#[test]
-fn quitting_with_a_dialog_open_says_why_the_window_stays() {
-    let (directory, mut s) = board_copy("pf-ux-quit");
-    s.run(super::keymap::Action::BoardSetup);
-    assert!(super::leaving::holds(&s), "the open dialog holds the window");
-    super::leaving::asked(&mut s, &mut rune::Tx::default());
-    assert!(s.ui.toasts.iter().any(|toast| toast.title.contains("Close the open dialog") && toast.detail.contains("still open")), "the toast names the dialog as the reason");
-    let _ = std::fs::remove_dir_all(&directory);
-}

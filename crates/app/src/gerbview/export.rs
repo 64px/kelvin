@@ -10,7 +10,7 @@ use crate::shell::palette::form_export;
 use rune::{Color, Cursor, El, ScrollSpec, col, row, spacer, text};
 use rune_kit::glyphs;
 
-use super::super::chrome::{face, icon_button, surface};
+use super::super::chrome::{face, icon_button};
 use super::super::{State, icons};
 use crate::dialogs::{app_settings, save_app_settings};
 use crate::theme::{motion, radius, space, text as ty};
@@ -253,11 +253,9 @@ pub fn panel(s: &State, room: f32) -> Option<El> {
         }))
         .child(button(&s.theme.kit, "gerber-export-run", if replace { "Replace" } else { "Export" }, true, |s: &mut State| s.run_export()).help(if replace { format!("{file_name} exists. Export replaces it.") } else { format!("Write {file_name}") }));
     Some(
-        surface(c)
+        crate::shell::chrome::panel(c)
             .key("gerber-export")
-            .w(super::inspect::WIDTH)
-            .clip_rounded(radius::PANEL)
-            .motion(motion::MODERATE)
+            .w_full()
             .child(face(col(), "gerber-export-face").gap(4.0).child(title).children(question).child(copper_row(s)).child(list).child(stored_row).child(footer)),
     )
 }

@@ -457,6 +457,7 @@ pub(crate) fn run(windows: Vec<AnyWindowSpec>, selected: usize, args: Args, acce
                 }
                 Kind::Files(step) => desk.file_input(step, (x, y)),
                 Kind::OpenUrl(_) => die("script open_url: a link opens in a single window's run (`--script` without a desktop)"),
+                Kind::OpenFile(_) => die("script open_file: a file opens in a single window's run (`--script` without a desktop)"),
                 // The rest are pointer input.
                 kind => {
                     if kind.is_down() { last_down = (x, y); }

@@ -475,8 +475,7 @@ fn clear_of_navigator(s: &State) -> f32 {
     if !viewer.cfg.render_show_navigator || viewer.cfg.render_engine != 0 {
         return space::EDGE;
     }
-    let panel = if viewer.panel_shown() { space::EDGE + super::appearance::WIDTH + space::EDGE } else { 0.0 };
-    panel + navigator_size(viewer.camera.window_size[1]) as f32 / viewer.scale + space::BUTTON_GAP
+    navigator_size(viewer.camera.window_size[1]) as f32 / viewer.scale + space::BUTTON_GAP
 }
 
 #[cfg(test)]
