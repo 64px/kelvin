@@ -127,6 +127,31 @@ pub fn search<'d>(docs: &'d [Doc], query: &str, limit: usize) -> (usize, Vec<&'d
     (total, found)
 }
 
+const RECIPES: &str = include_str!("recipes.tsv");
+const SEARCH_NEEDS: &str = include_str!("search_needs.tsv");
+
+fn query_words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .map(str::to_lowercase)
+        .filter(|word| !word.is_empty() && !STOP_WORDS.contains(&word.as_str()))
+        .collect()
+}
+
+pub fn recipe_for(query: &str) -> Option<(&'static str, &'static str)> {
+    let words = query_words(query);
+    let mut best: Option<(usize, &'static str, &'static str)> = None;
+    for line in RECIPES.lines() {
+        let mut cols = line.split('\t');
+        let (Some(wanted), Some(title), Some(calls)) = (cols.next(), cols.next(), cols.next()) else { continue };
+        let wanted_words = query_words(wanted);
+        let matched = wanted_words.iter().filter(|word| words.iter().any(|held| held == *word || stem(held) == stem(word))).count();
+        if matched >= 2 && best.as_ref().is_none_or(|(held, _, _)| matched > *held) {
+            best = Some((matched, title, calls));
+        }
+    }
+    best.map(|(_, title, calls)| (title, calls))
+}
+
 fn stem(word: &str) -> &str {
     word.strip_suffix("ing").filter(|stem| stem.len() > 3).or_else(|| word.strip_suffix('s').filter(|stem| stem.len() > 2)).unwrap_or(word)
 }
@@ -193,5 +218,40 @@ mod tests {
         let found = names("edit footprint reference text field position; set track width", 8);
         assert!(found.contains(&"board.edit_footprint_fields".to_string()) && found.contains(&"board_item.set_track_via_properties".to_string()), "{found:?}");
         assert_eq!(names("board_item.move", 1), ["board_item.move_exact"]);
+    }
+
+    #[test]
+    fn search_finds_the_command_for_a_need_in_the_top_three() {
+        let docs = engine_docs();
+        let mut hit = 0;
+        let mut misses = Vec::new();
+        let mut rows = 0;
+        for line in SEARCH_NEEDS.lines() {
+            let cols: Vec<&str> = line.split('\t').collect();
+            assert!(cols.len() >= 2, "search_needs row: {line:?}");
+            rows += 1;
+            let top: Vec<String> = search(&docs, cols[0], 3).1.iter().map(|doc| doc.name.clone()).collect();
+            if cols[1..].iter().any(|want| top.iter().any(|held| held == want)) {
+                hit += 1;
+            } else {
+                misses.push(format!("{} -> {top:?} (want {:?})", cols[0], &cols[1..]));
+            }
+        }
+        assert_eq!(rows, 50);
+        eprintln!("search_needs top-3: {hit}/50");
+        assert!(hit >= 42, "top-3 hit {hit}/50; misses:\n{}", misses.join("\n"));
+    }
+
+    #[test]
+    fn recipes_name_no_benchmark_task() {
+        for banned in ["C50", "U2.14", "pic_programmer", "multichannel", "StickHub", "kelvin.build"] {
+            assert!(!RECIPES.contains(banned), "recipes name {banned}");
+        }
+        assert!(RECIPES.lines().count() >= 20, "{}", RECIPES.lines().count());
+        for line in RECIPES.lines() {
+            assert_eq!(line.split('\t').count(), 3, "recipe row: {line:?}");
+        }
+        let (title, calls) = recipe_for("create a new project and add a symbol").expect("a recipe");
+        assert!(title.contains("design") || calls.contains("kelvin.lib"), "{title} {calls}");
     }
 }

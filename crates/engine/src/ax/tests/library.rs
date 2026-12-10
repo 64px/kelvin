@@ -1,0 +1,217 @@
+use std::path::{Path, PathBuf};
+
+use super::*;
+
+fn stock_manager() -> Option<crate::library::LibraryManager> {
+    let dir = crate::project::env_vars::stock_data_dir()?;
+    Some(crate::library::LibraryManager::new(crate::project::env_vars::Environment::from_process(), None, None, Some(&dir)))
+}
+
+fn symbol_block(text: &str, name: &str) -> &str {
+    let start = text.find(&format!("(symbol \"{name}\"")).expect("the symbol is in the file");
+    let mut depth = 0i32;
+    let mut quoted = false;
+    let mut escaped = false;
+    for (at, ch) in text[start..].char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match ch {
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            '(' if !quoted => depth += 1,
+            ')' if !quoted => {
+                depth -= 1;
+                if depth == 0 {
+                    return &text[start..start + at + 1];
+                }
+            }
+            _ => {}
+        }
+    }
+    panic!("the symbol block closes");
+}
+
+fn quoted_after(block: &str, from: usize, key: &str) -> String {
+    quoted_after_opt(block, from, key).expect("the key is in the pin")
+}
+
+fn quoted_after_opt(block: &str, from: usize, key: &str) -> Option<String> {
+    let at = from + block[from..].find(key)?;
+    let rest = &block[at + key.len()..];
+    let open = rest.find('"')?;
+    let rest = &rest[open + 1..];
+    let mut out = String::new();
+    let mut chars = rest.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' {
+            if let Some(next) = chars.next() {
+                out.push(next);
+            }
+        } else if ch == '"' {
+            break;
+        } else {
+            out.push(ch);
+        }
+    }
+    Some(out)
+}
+
+fn file_pins(path: &Path, name: &str) -> Vec<(String, String, String)> {
+    let text = std::fs::read_to_string(path).unwrap();
+    let block = symbol_block(&text, name);
+    let mut pins = Vec::new();
+    let mut from = 0;
+    while let Some(at) = block[from..].find("(pin ") {
+        let start = from + at;
+        let kind = block[start + 5..].split_whitespace().next().unwrap_or("").to_owned();
+        let pin_name = quoted_after(block, start, "(name ");
+        let number = quoted_after(block, start, "(number ");
+        pins.push((number, if pin_name == "~" { String::new() } else { pin_name }, kind));
+        from = start + 5;
+    }
+    pins.sort_by(|a, b| crate::sch::lib_symbol::str_num_cmp(&a.1, &b.1));
+    pins
+}
+
+fn card_pins(card: &SymbolCard) -> Vec<(String, String, String)> {
+    card.pins.iter().map(|pin| (pin.n.clone(), pin.name.clone(), pin.kind.to_owned())).collect()
+}
+
+#[test]
+fn symbol_card_lists_the_pins_of_a_stock_symbol_as_its_file_does() {
+    let Some(manager) = stock_manager() else { return };
+    let dir = crate::project::env_vars::stock_data_dir().unwrap();
+    for (lib, name) in [("Device", "R"), ("Connector", "USB_C_Receptacle_PowerOnly_6P")] {
+        let id = format!("{lib}:{name}");
+        let card = symbol_card(&manager, &id, None).unwrap();
+        let want = file_pins(&dir.join("symbols").join(format!("{lib}.kicad_sym")), name);
+        assert_eq!(card_pins(&card), want, "{id}");
+        assert_eq!(card.pins_more, 0, "{id}");
+    }
+    let card = symbol_card(&manager, "RF_Module:ESP32-S3-MINI-1", None).unwrap();
+    let want = file_pins(&dir.join("symbols").join("RF_Module.kicad_sym"), "ESP32-S3-MINI-1");
+    assert!(want.len() > 60, "{}", want.len());
+    assert_eq!(card_pins(&card), want[..60].to_vec());
+    assert_eq!(card.pins_more, want.len() - 60);
+}
+
+#[test]
+fn the_largest_stock_symbol_card_fits_its_byte_budget() {
+    let Some(manager) = stock_manager() else { return };
+    manager.load_all(crate::library::LibraryKind::Symbol);
+    let mut largest: Option<(usize, String)> = None;
+    for row in manager.chooser_rows(crate::library::LibraryKind::Symbol) {
+        if let Ok(library) = manager.symbol_library(&row.nickname) {
+            for info in &library.infos {
+                if largest.as_ref().is_none_or(|(pins, _)| info.pins > *pins) {
+                    largest = Some((info.pins, format!("{}:{}", row.nickname, info.name)));
+                }
+            }
+        }
+    }
+    let (pins, id) = largest.expect("a stock symbol");
+    let card = symbol_card(&manager, &id, None).unwrap();
+    let bytes = toon::to_string(&card).len();
+    assert!(bytes <= 2500, "{id} has {pins} pins; the card is {bytes} bytes");
+    assert!(card.pins_more > 0 || card.pins.len() == pins, "{id}");
+}
+
+#[test]
+fn footprint_card_contains_the_usb_c_pads_and_its_edge_note() {
+    let Some(manager) = stock_manager() else { return };
+    let id = "Connector_USB:USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal";
+    let card = footprint_card(&manager, id).unwrap();
+    let detail = manager.footprint_library("Connector_USB").unwrap().detail("USB_C_Receptacle_GCT_USB4125-xx-x_6P_TopMnt_Horizontal").unwrap();
+    let shown: usize = card.pads.iter().map(|pad| pad.count).sum();
+    assert_eq!(shown, detail.pads.len(), "{card:?}");
+    assert!(card.notes.iter().any(|note| note.contains("PCB Edge")), "{:?}", card.notes);
+    assert!(card.size_mm[0] > 0.0 && card.size_mm[1] > 0.0, "{:?}", card.size_mm);
+    assert!(toon::to_string(&card).len() <= 2000);
+}
+
+#[test]
+fn pick_finds_stock_parts_for_the_needs_we_ask_for() {
+    let Some(manager) = stock_manager() else { return };
+    let needs: [(&str, &str, &str); 11] = [
+        ("cap 100nF 0603", "Device:C", "Capacitor_SMD:C_1608Metric"),
+        ("cap 10uF 1206", "Device:C", "Capacitor_SMD:C_3216Metric"),
+        ("res 10k 0805", "Device:R", "Resistor_SMD:R_2012Metric"),
+        ("res 4k7 0603", "Device:R", "Resistor_SMD:R_1608Metric"),
+        ("led red 0603", "Device:LED", "LED_SMD:LED_1608Metric"),
+        ("diode 1N4148 sod-123", "Device:D", "Diode_SMD:D_SOD-123"),
+        ("ind 10uH 0603", "Device:L", "Inductor_SMD:L_0603_1608Metric"),
+        ("hole M2", "Mechanical:MountingHole", "MountingHole:MountingHole_2.2mm_M2"),
+        ("hole M3", "Mechanical:MountingHole", "MountingHole:MountingHole_3.2mm_M3"),
+        ("button smd", "Switch:SW_Push", ""),
+        ("header 1x04", "Connector_Generic:Conn_01x04", "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical"),
+    ];
+    for (need, symbol, footprint) in needs {
+        let got = pick(&manager, need).unwrap_or_else(|error| panic!("{need}: {error:?}"));
+        assert_eq!(got.symbol, symbol, "{need}");
+        assert_eq!(got.footprint, footprint, "{need}");
+        assert!(symbol_card(&manager, &got.symbol, None).is_ok(), "{need}");
+        if !got.footprint.is_empty() {
+            assert!(footprint_card(&manager, &got.footprint).is_ok(), "{need}");
+        }
+    }
+}
+
+#[test]
+fn find_cards_stay_in_their_byte_budget() {
+    let Some(manager) = stock_manager() else { return };
+    let found = find_cards(&manager, "symbol", "resistor", 5, None).unwrap();
+    assert!(toon::to_string(&found).len() <= 1500, "{}", toon::to_string(&found).len());
+    assert!(found.total >= found.hits.len());
+    assert!(!found.hits.is_empty());
+}
+
+fn stock_file(name: &str) -> PathBuf {
+    crate::project::env_vars::stock_data_dir().expect("stock data").join("symbols").join(name)
+}
+
+#[test]
+fn pin_find_matches_the_netlist_of_a_demo_schematic() {
+    let file = whole_project("pic_programmer");
+    let engine = Engine::open(&file).unwrap();
+    let netlist = engine.query("schematic.kicad_netlist", &serde_json::json!({})).unwrap();
+    let text = netlist["text"].as_str().unwrap_or_default().to_owned();
+    let mut want: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    for (net, nodes) in text.split("(net ").skip(1) {
+        let Some(name) = quoted_after_opt(net, 0, "(name ") else { continue };
+        let name = name.strip_prefix('/').unwrap_or(&name).to_owned();
+        let mut from = 0;
+        while let Some(at) = nodes[from..].find("(node ") {
+            let node = &nodes[from + at..];
+            let reference = quoted_after(node, 0, "(ref ");
+            let pin = quoted_after(node, 0, "(pin ");
+            want.insert(format!("{reference}.{pin}"), name.clone());
+            from += at + 6;
+        }
+    }
+    assert!(!want.is_empty(), "the netlist has nets");
+    let found = find(&engine, &Query { kind: Some(Kind::Pin), limit: Some(100000), ..Query::default() }).unwrap();
+    let matches = found.matches;
+    assert_eq!(matches, want.len(), "pin rows and netlist nodes");
+    for row in &found.rows {
+        let pin = row["pin"].as_str().unwrap();
+        let net = row["net"].as_str().unwrap().strip_prefix('/').unwrap_or(row["net"].as_str().unwrap());
+        assert_eq!(want.get(pin).map(String::as_str), Some(net), "{pin}");
+    }
+}
+
+#[test]
+fn label_sheet_and_field_finds_list_a_demo_schematic() {
+    let file = whole_project("pic_programmer");
+    let engine = Engine::open(&file).unwrap();
+    let labels = find(&engine, &Query { kind: Some(Kind::Label), limit: Some(100000), ..Query::default() }).unwrap();
+    assert!(labels.matches > 0, "labels");
+    assert!(labels.rows.iter().all(|row| ["local", "global", "hier"].contains(&row["scope"].as_str().unwrap())), "{:?}", labels.rows[0]);
+    let sheets = find(&engine, &Query { kind: Some(Kind::Sheet), ..Query::default() }).unwrap();
+    assert_eq!(sheets.matches, sheets.rows.len());
+    assert!(sheets.rows.iter().any(|row| row["parts"].as_u64().unwrap_or(0) > 0), "{:?}", sheets.rows);
+    let fields = find(&engine, &Query { kind: Some(Kind::Field), field: Some("Value".into()), limit: Some(100000), ..Query::default() }).unwrap();
+    assert!(fields.matches >= 10, "{}", fields.matches);
+    assert!(fields.rows.iter().all(|row| row["field"] == "Value"), "{:?}", fields.rows[0]);
+}

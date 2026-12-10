@@ -97,6 +97,12 @@ pub(crate) fn kelvin_name(op: &str) -> &'static str {
         "measure_neck" => "kelvin.measure.neck",
         "measure_coverage" => "kelvin.measure.coverage",
         "drc_local" => "kelvin.drc.local",
+        "lib_find" => "kelvin.lib.find",
+        "lib_symbol" => "kelvin.lib.symbol",
+        "lib_footprint" => "kelvin.lib.footprint",
+        "lib_pick" => "kelvin.lib.pick",
+        "lib_libraries" => "kelvin.lib.libraries",
+        "rules" => "kelvin.rules",
         "stitch_plan" => "kelvin.board.stitchPlan",
         "pours" => "kelvin.board.pours",
         "export_fab" => "kelvin.export.fab",
@@ -376,5 +382,24 @@ mod tests {
         for global in ["params", "mm", "mil", "toMm", "toMil", "Place", "Row", "Net"] {
             about(global);
         }
+    }
+
+    #[test]
+    fn every_call_a_recipe_names_exists() {
+        let recipes = include_str!("../../engine/src/ax/recipes.tsv");
+        let docs = docs();
+        let mut known: Vec<String> = docs.iter().map(|doc| doc.name.clone()).collect();
+        known.extend(kelvin_engine::ax::engine_docs().iter().map(|doc| doc.name.clone()));
+        known.extend(["do", "render", "search", "save", "undo", "open", "find", "query", "check", "summary", "edit", "kelvin", "kelvin.lib", "kelvin.board", "kelvin.measure", "kelvin.export", "kelvin.parts", "kelvin.panel", "kelvin.shape", "kelvin.blender", "kelvin.drc"]);
+        for line in recipes.lines() {
+            let calls = line.split('\t').nth(2).unwrap_or_default();
+            for call in calls.split(';') {
+                let call = call.trim();
+                let name = call.split([' ', '{', '(']).next().unwrap_or_default();
+                assert!(known.iter().any(|held| held == name), "recipe names {call:?} in {line:?}");
+            }
+        }
+        assert!(docs.iter().any(|doc| doc.name == "kelvin.lib.find" && doc.about.contains("function find(")), "the lib.find typed block");
+        assert!(docs.iter().any(|doc| doc.name == "kelvin.rules" && doc.about.contains("function rules()")), "the rules typed block");
     }
 }

@@ -727,6 +727,31 @@ fn the_queries_of_the_recorded_runs_find_the_one_call_job_in_the_first_hits() {
     }
 }
 
+#[test]
+fn search_by_a_kelvin_name_returns_its_typed_block() {
+    let docs = crate::codemode::docs();
+    let mut views = Views::default();
+    let ask = |query: &str| -> Value {
+        let reply = call(None, &mut views, &docs, "search", json!({ "query": query, "format": "json" }), Syntax::Mcp).unwrap();
+        serde_json::from_str(&reply.text).unwrap()
+    };
+    let block = ask("kelvin.find");
+    let about = block["results"][0]["about"].as_str().unwrap_or_default();
+    assert!(about.contains("function find(") && about.contains("\"pin\""), "{block}");
+    assert!(about.len() <= 1200, "{}", about.len());
+    let members = ask("kelvin.lib.");
+    let names: Vec<&str> = members["results"].as_array().unwrap().iter().filter_map(|row| row["name"].as_str()).collect();
+    assert!(names.contains(&"kelvin.lib.find") && names.contains(&"kelvin.lib.pick"), "{members}");
+    let types = ask("types");
+    assert!(types["types"].as_array().is_some_and(|names| names.iter().any(|name| name == "Footprint")), "{types}");
+    let footprint = ask("type:Footprint");
+    assert!(footprint["results"][0]["about"].as_str().unwrap_or_default().contains("pads"), "{footprint}");
+    let recipe = ask("create a new project");
+    assert!(recipe["recipe"].as_str().is_some_and(|recipe| recipe.contains("kelvin.lib.pick")), "{recipe}");
+    let capped = ask("move footprint");
+    assert!(capped["results"].as_array().is_some_and(|lines| lines.len() <= 5), "{capped}");
+}
+
 fn half_loaded_project(test: &str) -> PathBuf {
     let head = "(kicad_sch (version 20250114) (generator \"eeschema\") (uuid \"11111111-1111-4111-8111-111111111111\") (paper \"A4\") (lib_symbols)\n";
     let sheet = "(sheet (at 127 76.2) (size 12.7 12.7) (uuid \"55555555-5555-4555-8555-555555555555\") (property \"Sheetname\" \"SUB\" (at 127 75 0)) (property \"Sheetfile\" \"sub.kicad_sch\" (at 127 90 0)))\n";

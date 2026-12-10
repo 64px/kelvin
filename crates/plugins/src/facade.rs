@@ -12,7 +12,8 @@ fn failed(target: &str, error: AxError) -> Failure {
         Some(own) => format!("{target} {own}"),
         None => target.to_string(),
     };
-    Failure::new(&fault, target, error.cause, error.hint)
+    let hint = if error.choices.is_empty() { error.hint } else { format!("{}; choices: {}", error.hint, error.choices.join(", ")) };
+    Failure::new(&fault, target, error.cause, hint)
 }
 
 fn plain<T: Serialize>(value: T) -> Value {
@@ -134,6 +135,81 @@ pub(crate) fn coverage(engine: &Engine, args: CoverageOf) -> Result<Value, Failu
     engine.ax().coverage(args.net.as_deref(), &args.layer, args.area, args.zone.as_deref()).map(plain).map_err(|error| failed("kelvin.measure.coverage", error))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LibFindOf {
+    text: String,
+    #[serde(default)]
+    kind: Option<String>,
+    #[serde(default)]
+    limit: Option<usize>,
+    #[serde(default, rename = "for")]
+    for_symbol: Option<String>,
+}
+
+pub(crate) fn lib_find(engine: &Engine, args: LibFindOf) -> Result<Value, Failure> {
+    if args.limit == Some(0) {
+        return Err(Failure::example("bad arguments", "kelvin.lib.find limit", "the limit is 1 or more", "leave it out for 5", "kelvin.lib.find(\"resistor\", {kind: \"symbol\"})"));
+    }
+    let kind = args.kind.as_deref().unwrap_or("symbol");
+    kelvin_engine::ax::find_cards(engine.libraries(), kind, &args.text, args.limit.unwrap_or(5).min(10), args.for_symbol.as_deref())
+        .map(plain)
+        .map_err(|error| failed("kelvin.lib.find", error))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LibSymbolOf {
+    id: String,
+    #[serde(default)]
+    pins: Option<String>,
+}
+
+pub(crate) fn lib_symbol(engine: &Engine, args: LibSymbolOf) -> Result<Value, Failure> {
+    kelvin_engine::ax::symbol_card(engine.libraries(), &args.id, args.pins.as_deref()).map(plain).map_err(|error| failed("kelvin.lib.symbol", error))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LibFootprintOf {
+    id: String,
+}
+
+pub(crate) fn lib_footprint(engine: &Engine, args: LibFootprintOf) -> Result<Value, Failure> {
+    kelvin_engine::ax::footprint_card(engine.libraries(), &args.id).map(plain).map_err(|error| failed("kelvin.lib.footprint", error))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LibPickOf {
+    need: String,
+}
+
+pub(crate) fn lib_pick(engine: &Engine, args: LibPickOf) -> Result<Value, Failure> {
+    kelvin_engine::ax::pick(engine.libraries(), &args.need).map(plain).map_err(|error| failed("kelvin.lib.pick", error))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LibLibrariesOf {
+    #[serde(default, rename = "match")]
+    needle: Option<String>,
+    #[serde(default)]
+    kind: Option<String>,
+}
+
+pub(crate) fn lib_libraries(engine: &Engine, args: LibLibrariesOf) -> Result<Value, Failure> {
+    kelvin_engine::ax::libraries_list(engine.libraries(), args.kind.as_deref(), args.needle.as_deref()).map(plain).map_err(|error| failed("kelvin.lib.libraries", error))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RulesOf {}
+
+pub(crate) fn rules(engine: &Engine, _args: RulesOf) -> Result<Value, Failure> {
+    crate::reads::rules(engine)
+}
+
 pub(crate) fn drc_local(engine: &Engine, mut args: CheckArgs) -> Result<Value, Failure> {
     args.per_rule.get_or_insert(usize::MAX);
     engine.ax().check(&args).map(|job| plain(job.run_aside())).map_err(|error| failed("kelvin.drc.local", error))
@@ -160,5 +236,35 @@ mod tests {
         assert!(nanometres.contains("nanometres"), "{nanometres}");
         let refused = error(go(&mut engine, "return kelvin.measure('no such net', 'R1')", Mode::Apply));
         assert!(refused.contains("kelvin.measure"), "{refused}");
+    }
+
+    #[test]
+    fn lib_ops_return_cards_picks_and_libraries() {
+        let mut engine = engine("measure");
+        let card = value(go(&mut engine, "return kelvin.lib.symbol('Device:R')", Mode::Apply));
+        assert_eq!(card["pins"].as_array().map(Vec::len), Some(2), "{card}");
+        assert_eq!(card["pins"][0]["n"], json!("1"), "{card}");
+        let picked = value(go(&mut engine, "return kelvin.lib.pick('cap 100nF 0603')", Mode::Apply));
+        assert_eq!(picked["symbol"], json!("Device:C"), "{picked}");
+        assert_eq!(picked["footprint"], json!("Capacitor_SMD:C_1608Metric"), "{picked}");
+        let footprint = value(go(&mut engine, "return kelvin.lib.footprint('Capacitor_SMD:C_1608Metric')", Mode::Apply));
+        assert!(footprint["pads"].as_array().is_some_and(|pads| pads.len() >= 2), "{footprint}");
+        let found = value(go(&mut engine, "return kelvin.lib.find('resistor', {kind: 'symbol'})", Mode::Apply));
+        assert!(found["total"].as_u64().unwrap_or(0) >= 1, "{found}");
+        let libraries = value(go(&mut engine, "return kelvin.lib.libraries({match: 'device'})", Mode::Apply));
+        assert!(libraries["libraries"].as_array().is_some_and(|rows| rows.iter().any(|row| row["name"] == "Device")), "{libraries}");
+        let refused = error(go(&mut engine, "return kelvin.lib.pick('flux capacitor')", Mode::Apply));
+        assert!(refused.contains("kelvin.lib.find"), "{refused}");
+    }
+
+    #[test]
+    fn rules_returns_the_board_minima_and_net_classes() {
+        let mut engine = engine("measure");
+        let rules = value(go(&mut engine, "return kelvin.rules()", Mode::Apply));
+        assert!(rules["min_track_mm"].as_f64().unwrap_or(0.0) > 0.0, "{rules}");
+        assert!(rules["min_clearance_mm"].as_f64().unwrap_or(0.0) > 0.0, "{rules}");
+        assert!(rules["classes"].as_array().is_some_and(|classes| !classes.is_empty()), "{rules}");
+        assert!(rules["layers"].as_u64().unwrap_or(0) >= 1, "{rules}");
+        assert!(rules["stackup"].as_array().is_some_and(|items| !items.is_empty()), "{rules}");
     }
 }
