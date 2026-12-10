@@ -18,3 +18,7 @@ moves items that reach A out of this list.
 - `reference-image-point-editor` (UI-b2-14): inspector scale numbers live
   in the inspector (U4c3 and U4a lift this screen too). Cause: other
   packages; dialog-side inline error and recovery button are in this batch.
+- `rehatch` (UI-b2-07): the filled zones' drawn opacity is the render
+  painter's zone fill (solid in ShowFilled mode from the layer opacity),
+  not app code. Cause: render package; toast and history naming are fixed
+  in this batch. Confirm legibility on the batch picture.

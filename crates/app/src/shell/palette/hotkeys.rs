@@ -452,6 +452,7 @@ pub fn view(s: &State, e: &Editor, window: [f32; 2]) -> El {
         width: Width::Wide { ideal: WIDTH, max: MAX_WIDTH },
         height_hint: Some(HEIGHT),
         top: None,
+        side: false,
         click_outside: true,
         close: Some(super::dismiss),
     };

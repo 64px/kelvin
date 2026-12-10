@@ -1698,6 +1698,7 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
         width: Width::Fixed(super::WIDTH),
         height_hint: None,
         top,
+        side: form.dialog.is_some_and(|dialog| dialog.command == "board_item.create_array"),
         click_outside: true,
         close: Some(super::dismiss),
     };

@@ -55,19 +55,18 @@ fn args(values: &Values, form: &Form) -> Values {
 fn image_pixels(s: &State, id: Kiid) -> Option<(u32, u32)> {
     let engine = s.engine.as_ref()?;
     let design = engine.design();
-    let header = |data: &str| base64_decode(data).and_then(|bytes| PngHeader::read(&bytes));
     design
         .schematic()
         .screens
         .iter()
         .flat_map(|loaded| loaded.screen.items.iter())
         .find_map(|item| match item {
-            SchItem::Bitmap(bitmap) if bitmap.uuid == id => header(&bitmap.data),
+            SchItem::Bitmap(bitmap) if bitmap.uuid == id => PngHeader::read(&bitmap.data),
             _ => None,
         })
         .or_else(|| {
             design.pcb().drawings.iter().find_map(|drawing| match drawing {
-                Drawing::ReferenceImage(image) if image.uuid == id => header(&image.data),
+                Drawing::ReferenceImage(image) if image.uuid == id => base64_decode(&image.data).and_then(|bytes| PngHeader::read(&bytes)),
                 _ => None,
             })
         })
