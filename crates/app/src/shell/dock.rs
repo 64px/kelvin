@@ -762,16 +762,17 @@ fn note(message: &str, c: &crate::theme::Colors) -> El {
     row().px(16.0).py(12.0).child(text(message.to_owned()).font(ty::LABEL).color(c.ink_muted))
 }
 
-fn header_of(tab: BottomTab) -> El {
+fn header_of(s: &State, tab: BottomTab) -> El {
     match tab {
-        BottomTab::Checks | BottomTab::Autoroute | BottomTab::Search | BottomTab::NetInspector | BottomTab::Console => spacer(),
+        BottomTab::Checks => checks::dock_header(s),
+        BottomTab::Autoroute | BottomTab::Search | BottomTab::NetInspector | BottomTab::Console => spacer(),
     }
 }
 
 fn body_of(s: &State, tab: BottomTab) -> El {
     let c = &s.theme.c;
     let body = match tab {
-        BottomTab::Checks => checks::view(s),
+        BottomTab::Checks => checks::dock_body(s),
         BottomTab::Autoroute => super::tools::autoroute_card::body(s).unwrap_or_else(|| note("No autoroute run yet. Select items and run Route Autoroute.", c)),
         BottomTab::Search => search_pane::view(s).unwrap_or_else(|| note("Nothing is being searched.", c)),
         BottomTab::NetInspector => net_inspector::view(s).unwrap_or_else(|| note("No net inspector is open.", c)),
@@ -828,7 +829,8 @@ pub fn bottom(s: &State, frame: &Frame) -> Option<El> {
         }
         header = header.child(item);
     }
-    header = header.child(header_of(active)).child(spacer()).child(
+    let checks_header = (active == BottomTab::Checks).then(|| header_of(s, active));
+    header = header.child(spacer()).child(
         icon_button(c, "bottom-dock-hide".into(), &icons::PANEL_HIDE, space::ICON_BUTTON, false)
             .label("Hide bottom panel")
             .help("Hide bottom panel")
@@ -853,7 +855,7 @@ pub fn bottom(s: &State, frame: &Frame) -> Option<El> {
                     false
                 }
             })
-            .child(col().key("bottom-dock-column").h_full().w_full().min_w(0.0).child(header).child(body_of(s, active))),
+            .child(col().key("bottom-dock-column").h_full().w_full().min_w(0.0).child(header).children(checks_header).child(body_of(s, active))),
     )
 }
 

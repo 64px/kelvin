@@ -47,31 +47,10 @@ pub enum Checker {
 }
 
 impl Checker {
-    pub fn name(self) -> &'static str {
-        match self {
-            Checker::Electrical => "electrical rules check",
-            Checker::Design => "design rules check",
-        }
-    }
-
     pub fn short(self) -> &'static str {
         match self {
             Checker::Electrical => "ERC",
             Checker::Design => "DRC",
-        }
-    }
-
-    fn done(self) -> &'static str {
-        match self {
-            Checker::Electrical => "Electrical rules checked",
-            Checker::Design => "Design rules checked",
-        }
-    }
-
-    fn canceled(self) -> &'static str {
-        match self {
-            Checker::Electrical => "Electrical rules check canceled",
-            Checker::Design => "Design rules check canceled",
         }
     }
 
@@ -92,15 +71,6 @@ pub enum Section {
 }
 
 impl Section {
-    pub fn title(self) -> &'static str {
-        match self {
-            Section::Violations => "Violations",
-            Section::Unconnected => "Unconnected",
-            Section::Parity => "Parity",
-            Section::Ignored => "Ignored",
-        }
-    }
-
     pub fn full_title(self) -> &'static str {
         match self {
             Section::Violations => "Violations",
@@ -123,35 +93,29 @@ impl Section {
 pub enum Row {
     Marker(u32),
     Group { first: u32, count: u32 },
+    Page { section: Section, count: u32 },
     Ignored(usize),
 }
 
-fn grouped(ids: &[u32], violations: &[Violation]) -> (Vec<Row>, Vec<String>) {
+fn grouped(ids: &[u32], violations: &[Violation]) -> Vec<Row> {
     let by_id: HashMap<u32, &Violation> = violations.iter().map(|v| (v.id, v)).collect();
     let listed: Vec<&Violation> = ids.iter().filter_map(|id| by_id.get(id).copied()).collect();
-    let (mut rows, mut texts) = (Vec::new(), Vec::new());
+    let mut rows = Vec::new();
     let mut start = 0;
     while start < listed.len() {
         let rule = &listed[start].rule;
         let end = listed[start..].iter().position(|v| &v.rule != rule).map_or(listed.len(), |n| start + n);
         let run = &listed[start..end];
-        if run.len() == 1 {
-            rows.push(Row::Marker(run[0].id));
-            texts.push(run[0].rule.clone());
-        } else {
+        if run.len() > 1 {
             rows.push(Row::Group { first: run[0].id, count: run.len() as u32 });
-            texts.push(String::new());
-            for v in run {
-                rows.push(Row::Marker(v.id));
-                texts.push(without_severity(&v.message).to_owned());
-            }
         }
+        rows.extend(run.iter().map(|v| Row::Marker(v.id)));
         start = end;
     }
-    (rows, texts)
+    rows
 }
 
-fn without_severity(message: &str) -> &str {
+pub(super) fn without_severity(message: &str) -> &str {
     ["Excluded warning: ", "Excluded error: ", "Warning: ", "Error: "].iter().find_map(|prefix| message.strip_prefix(prefix)).unwrap_or(message)
 }
 
@@ -197,8 +161,9 @@ pub struct Checks {
     pub refill_zones: bool,
     pub test_footprints: bool,
     pub rows: Vec<Row>,
-    pub row_text: Vec<String>,
-    pub options_open: bool,
+    pub more_open: bool,
+    pub detail_w: f32,
+    pub done_at: f64,
     scroll_to: Option<u32>,
     pub(super) erc_drawn: Vec<Option<ScreenMarker>>,
     pub comment: Option<CommentEdit>,
@@ -225,8 +190,9 @@ impl Default for Checks {
             refill_zones: true,
             test_footprints: false,
             rows: Vec::new(),
-            row_text: Vec::new(),
-            options_open: false,
+            more_open: false,
+            detail_w: 340.0,
+            done_at: 0.0,
             scroll_to: None,
             erc_drawn: Vec::new(),
             comment: None,
@@ -244,7 +210,7 @@ impl Default for Checks {
 
 impl Checks {
     pub(in crate::shell) fn cleared(&self) -> Checks {
-        Checks { severities: self.severities, pages: self.pages, refill_zones: self.refill_zones, test_footprints: self.test_footprints, options_open: self.options_open, next_id: self.next_id, ..Checks::default() }
+        Checks { severities: self.severities, pages: self.pages, refill_zones: self.refill_zones, test_footprints: self.test_footprints, detail_w: self.detail_w, next_id: self.next_id, ..Checks::default() }
     }
 
     fn list_ids(&mut self, checker: Checker) {
@@ -282,13 +248,6 @@ impl Checks {
         self.pages[self.shown.index()]
     }
 
-    pub fn pages(&self) -> &'static [Section] {
-        match self.shown {
-            Checker::Electrical => &[Section::Violations, Section::Ignored],
-            Checker::Design => &[Section::Violations, Section::Unconnected, Section::Parity, Section::Ignored],
-        }
-    }
-
     pub fn ran(&self) -> bool {
         match self.shown {
             Checker::Electrical => self.erc.is_some(),
@@ -313,19 +272,6 @@ impl Checks {
                 let m = &f.markers;
                 [(m.errors, m.errors_overflowed), (m.warnings, m.warnings_overflowed), (m.exclusions, false)]
             }),
-        }
-    }
-
-    pub fn count(&self, section: Section) -> String {
-        let severities = self.severities();
-        match (self.shown, section) {
-            (Checker::Electrical, Section::Ignored) => self.erc.as_ref().map_or(0, |f| f.markers.ignored.len()).to_string(),
-            (Checker::Electrical, _) => self.erc.as_ref().map_or(0, |f| f.markers.count(severities)).to_string(),
-            (Checker::Design, Section::Ignored) => self.drc.as_ref().map_or(0, |f| f.markers.ignored.len()).to_string(),
-            (Checker::Design, _) => {
-                let page = DrcPage::ALL.into_iter().find(|&page| Section::of_page(page) == section).expect("a marker section is a page");
-                self.drc.as_ref().map_or_else(String::new, |f| f.markers.count(page, severities))
-            }
         }
     }
 
@@ -373,13 +319,21 @@ impl Checks {
         let hidden = |node: &MarkerNode| node.severity & severities == 0;
         match self.shown {
             Checker::Electrical => page == Section::Violations && self.erc.iter().flat_map(|f| &f.markers.markers).any(|m| hidden(&m.node)),
-            Checker::Design => self.drc.iter().flat_map(|f| &f.markers.markers).any(|m| Section::of_page(m.page) == page && hidden(&m.node)),
+            Checker::Design => {
+                let pages: &[Section] = if page == Section::Violations { &[Section::Violations, Section::Unconnected] } else { &[page] };
+                self.drc.iter().flat_map(|f| &f.markers.markers).any(|m| pages.contains(&Section::of_page(m.page)) && hidden(&m.node))
+            }
         }
     }
 
     fn page_ids(&self) -> Vec<u32> {
         let page = self.page();
-        self.sections().into_iter().find(|&(section, _)| section == page).map(|(_, ids)| ids).unwrap_or_default()
+        let pages: &[Section] = match (self.shown, page) {
+            (Checker::Design, Section::Violations) => &[Section::Violations, Section::Unconnected],
+            _ => &[page],
+        };
+        let sections = self.sections();
+        pages.iter().flat_map(|section| sections.iter().find(|(held, _)| held == section).map_or_else(Vec::new, |(_, ids)| ids.clone())).collect()
     }
 }
 
@@ -429,7 +383,6 @@ impl State {
     }
 
     fn start_check(&mut self, checker: Checker, progress: Arc<ProgressReporter>, result: Receiver<Result<Outcome, String>>) {
-        self.ui.checks_open = true;
         self.checks.shown = checker;
         self.checks.problem = None;
         self.checks.running = Some(Running { checker, progress, result, started: self.ui.now, busy: false });
@@ -439,6 +392,7 @@ impl State {
             Checker::Electrical => View::Schematic,
             Checker::Design => View::Board,
         });
+        super::super::dock::open_tab(self, super::super::dock::BottomTab::Checks, super::super::dock::via_of(self));
     }
 
     pub(in crate::shell) fn run_erc(&mut self) {
@@ -601,21 +555,19 @@ impl State {
     fn finish_check(&mut self, result: Result<Outcome, String>) {
         let Some(running) = self.checks.running.take() else { return };
         let checker = running.checker;
-        let (cancelled, badges) = match result {
+        match result {
             Ok(Outcome::Design(finished, filled, of)) => {
-                let cancelled = finished.cancelled;
                 let finished_seconds = finished.seconds;
                 self.checks.drc = Some(finished);
+                self.checks.done_at = self.ui.now;
                 if let Some(filled) = filled {
                     self.keep_filled_zones(filled, &of, finished_seconds);
                 }
-                (cancelled, self.checks.badges())
             }
             Ok(Outcome::Electrical(finished, drawn)) => {
-                let cancelled = finished.cancelled;
                 self.checks.erc = Some(finished);
                 self.checks.erc_drawn = drawn;
-                (cancelled, self.checks.badges())
+                self.checks.done_at = self.ui.now;
             }
             Ok(Outcome::Failed(failure)) => {
                 self.checks.problem = Some(Problem { checker, text: failure.text, rules: failure.rules });
@@ -631,10 +583,6 @@ impl State {
                 return;
             }
         };
-        if let Some([(errors, _), (warnings, _), _]) = badges {
-            let title = if cancelled { checker.canceled() } else { checker.done() };
-            self.toast(title, format!("{errors} errors, {warnings} warnings."), false);
-        }
         self.checks.comment = None;
         self.show_markers();
     }
@@ -671,12 +619,23 @@ impl State {
                 }
             }
         }
-        let (rows, row_text) = match checks.page() {
-            Section::Ignored => ((0..checks.ignored().len()).map(Row::Ignored).collect(), Vec::new()),
+        let rows = match (checks.shown, checks.page()) {
+            (_, Section::Ignored) => (0..checks.ignored().len()).map(Row::Ignored).collect(),
+            (Checker::Design, Section::Violations) => {
+                let sections = checks.sections();
+                let mut rows = Vec::new();
+                for section in [Section::Violations, Section::Unconnected] {
+                    let ids = sections.iter().find(|(held, _)| *held == section).map_or_else(Vec::new, |(_, ids)| ids.clone());
+                    if !ids.is_empty() {
+                        rows.push(Row::Page { section, count: ids.len() as u32 });
+                        rows.extend(grouped(&ids, &violations));
+                    }
+                }
+                rows
+            }
             _ => grouped(&checks.page_ids(), &violations),
         };
         self.checks.rows = rows;
-        self.checks.row_text = row_text;
         self.doc.violations = violations;
         self.forget_missing();
     }
