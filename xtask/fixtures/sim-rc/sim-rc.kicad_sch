@@ -382,7 +382,7 @@
     (instances
       (project "sim-rc"
         (path "/b0197b4d-36ea-4821-991f-20bf73bcc80c"
-          (reference "C1") (unit 1) (value "100u") (footprint "")
+          (reference "C1") (unit 1) (value "159.155n") (footprint "")
         )
       )
     )
@@ -410,7 +410,7 @@
     (instances
       (project "sim-rc"
         (path "/b0197b4d-36ea-4821-991f-20bf73bcc80c"
-          (reference "R1") (unit 1) (value "1m") (footprint "")
+          (reference "R1") (unit 1) (value "1k") (footprint "")
         )
       )
     )
