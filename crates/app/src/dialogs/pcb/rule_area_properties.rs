@@ -5,7 +5,7 @@ use kelvin_engine::pcb::zone::{HatchStyle, PlacementSource, Zone};
 use serde_json::{Value, json};
 
 use super::LENGTH;
-use crate::dialogs::{Control, Dialog, Picker, Values, no_check, no_close, title_key, unchanged, text};
+use crate::dialogs::{Control, Dialog, Picker, Values, no_check, no_close, title_key, unchanged, text, layers_word, subject_line};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
 
@@ -97,6 +97,7 @@ fn load(s: &State, form: &mut Form) {
     for (at, layer) in s.doc.layers.iter().take(ROWS).enumerate() {
         form.toggle(LAYER_NAMES[at], zone.layers.contains(kelvin_engine::pcb::layer::PcbLayerId(i32::from(layer.id.0))));
     }
+    form.subject = subject_line([&zone.name, &layers_word(s, |layer| zone.layers.contains(kelvin_engine::pcb::layer::PcbLayerId(layer)))]);
     form.fill("name", &zone.name);
     form.toggle("locked", zone.locked);
     form.toggle("keepout_tracks", zone.do_not_allow_tracks);

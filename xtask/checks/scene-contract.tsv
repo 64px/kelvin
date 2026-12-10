@@ -610,3 +610,10 @@ autosave-recovery-none	design	pic_programmer+autosave
 recover-unsaved	design	pic_programmer+autosave	
 recover-unsaved-newer-files	design	pic_programmer+autosave	
 vcs-error	shows	does not appear to be a git repository	
+cancel-open	alias	welcome-first-run	Cancel Open ends on the welcome screen, which is the first-run screen when no project is recent
+update-footprints	extra	small	
+reannotate	extra	small	
+plot-board-drc	extra	small	
+confirm-unsaved	extra	small	
+hotkeys	extra	small	
+board-footprint-properties	extra	dark	

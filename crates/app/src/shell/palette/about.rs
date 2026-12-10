@@ -1,13 +1,13 @@
 // Port of KiCad 10.0.8 common/dialog_about/dialog_about.cpp.
 
-use rune::{El, Key, col, el, row, spacer, text};
+use rune::{El, Key, Tx, col, el, row, text};
 
 use super::super::State;
-use super::super::chrome::caps;
-use super::hotkeys::{button, chip};
+use super::super::dialog_shell::{Action, Body, Footer, Primary, Spec, Width, dialog};
+use super::hotkeys::chip;
 use crate::theme::{Colors, radius, space, text as ty};
 
-pub const WIDTH: f32 = 640.0;
+const WIDTH: f32 = 640.0;
 const TITLE: &str = "Kelvin";
 const COPIED: &str = "Copied\u{2026}";
 
@@ -43,7 +43,7 @@ pub fn build_version() -> String {
     format!("Version: {}", kelvin_engine::pcb::export::BUILD_VERSION)
 }
 
-pub fn lib_version() -> String {
+fn lib_version() -> String {
     format!("kelvin-engine {0}, kelvin-render {0}, kelvin-app {0}", env!("CARGO_PKG_VERSION"))
 }
 
@@ -81,7 +81,7 @@ fn page(tab: Tab) -> String {
     }
 }
 
-pub fn view(s: &State, about: &About) -> El {
+pub fn view(s: &State, about: &About, window: [f32; 2]) -> El {
     let c = &s.theme.c;
     let tabs = Tab::ALL.iter().fold(row().role("tablist").label("About sections").gap(4.0), |tabs, &tab| {
         tabs.child(chip(&format!("about-tab-{}", tab.name()), tab.name(), about.tab == tab, c).on_press(move |s: &mut State| {
@@ -90,35 +90,31 @@ pub fn view(s: &State, about: &About) -> El {
             }
         }))
     });
-    col().key("about")
+    let content = col().key("about")
         .w_full()
-        .on_key(|s: &mut State, ev, _| {
-            let close = ev.key == Key::Enter;
-            if close {
-                s.palette.about = None;
-                s.ui.palette_open = false;
-            }
-            close
-        })
-        .child(header(c))
+        .pt(12.0)
         .child(el().px(space::DIALOG_PAD).pb(8.0).child(tabs))
-        .child(body(about.tab, c))
-        .child(footer(about, &s.theme))
-}
-
-fn header(c: &Colors) -> El {
-    row().px(space::DIALOG_PAD)
-        .py(12.0)
-        .gap(12.0)
-        .items_center()
-        .child(
-            col().gap(crate::theme::step::HALF)
-                .child(text(format!("About {TITLE}")).font(ty::BODY_STRONG).color(c.ink))
-                .child(text(build_version()).font(ty::LABEL).color(c.ink))
-                .child(text(lib_version()).font(ty::LABEL).color(c.ink_muted)),
-        )
-        .child(spacer())
-        .child(caps(c, &["Esc".into()]))
+        .child(body(about.tab, c).mb(12.0));
+    let spec = Spec {
+        key: "palette",
+        scrim: "palette-scrim",
+        content: "about-dialog",
+        role: "dialog",
+        title: format!("About {TITLE}"),
+        subject: Some(build_version()),
+        width: Width::Fixed(WIDTH),
+        height_hint: None,
+        top: None,
+        click_outside: true,
+        close: Some(super::dismiss),
+    };
+    dialog(s, window, spec, Body::Scroll(content), footer(about)).on_key(|s: &mut State, ev, _| {
+        let close = ev.key == Key::Enter;
+        if close {
+            super::dismiss(s);
+        }
+        close
+    })
 }
 
 fn body(tab: Tab, c: &Colors) -> El {
@@ -132,26 +128,14 @@ fn body(tab: Tab, c: &Colors) -> El {
         .child(text(page(tab)).font(ty::LABEL).color(c.ink).wrap().w_full())
 }
 
-fn footer(about: &About, t: &crate::theme::Theme) -> El {
-    let c = &t.c;
-    let copy = button("about-copy", if about.copied { COPIED } else { "Copy Version Info" }, false, &t.kit).on_press_tx(|s: &mut State, tx| {
+fn footer(about: &About) -> Footer {
+    let copy = Action::new("about-copy", if about.copied { COPIED } else { "Copy Version Info" }, |s: &mut State, tx: &mut Tx| {
         tx.copy(version_info_data(TITLE));
         if let Some(about) = about_state(s) {
             about.copied = true;
         }
     });
-    row().h(space::DIALOG_FOOTER_H)
-        .px(space::DIALOG_PAD)
-        .mt(8.0)
-        .gap(space::BUTTON_GAP)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(copy)
-        .child(spacer())
-        .child(super::super::chrome::button_caps(&t.kit, c, "about-ok", "OK", vec!["Enter".to_owned()], super::super::chrome::Weight::Primary).on_press(|s: &mut State| {
-            s.palette.about = None;
-            s.ui.palette_open = false;
-        }))
+    Footer::Actions { summary: None, error: false, extra: vec![copy], cancel: None, primary: Primary::Ready { key: "about-ok".to_owned(), label: "OK".to_owned(), press: super::dismiss } }
 }
 
 pub fn scene(s: &mut State) {

@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use super::{
-    EXTRAS, FAIL_LINE, SceneRule, decode_rgba, md5_of, parse_contract, parse_identical, region_difference, tree_texts,
+    EXTRAS, FAIL_LINE, SceneRule, decode_rgba, dialog_count, md5_of, parse_contract, parse_identical, parse_two_dialogs, region_difference, tree_texts,
 };
 
 struct DesignSources {
@@ -397,6 +397,13 @@ pub fn run(args: &[&str]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let two_dialogs = match std::fs::read_to_string(checks.join("scene-two-dialogs.txt")).map_err(|error| format!("cannot read scene-two-dialogs.txt: {error}")).and_then(|text| parse_two_dialogs(&text)) {
+        Ok(listed) => listed,
+        Err(error) => {
+            eprintln!("scenes: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
     let Some(target) = std::env::var_os("CARGO_TARGET_DIR") else {
         eprintln!(
             "scenes: CARGO_TARGET_DIR is not set; run under cargo with the lane build directory"
@@ -682,6 +689,14 @@ pub fn run(args: &[&str]) -> ExitCode {
                     line.package
                 ));
             }
+        }
+    }
+    for (scene, (_, tree, _)) in &mains {
+        match dialog_count(tree) {
+            Some(count) if count > 1 && !two_dialogs.contains(scene) => failures.push(format!("{scene}: {count} dialogs are open at one time")),
+            Some(count) if count <= 1 && two_dialogs.contains(scene) => failures.push(format!("{scene}: scene-two-dialogs.txt line is stale; remove it")),
+            Some(_) => {}
+            None => failures.push(format!("{scene}: cannot read the tree JSON")),
         }
     }
     for (scene, rule) in &contract {
