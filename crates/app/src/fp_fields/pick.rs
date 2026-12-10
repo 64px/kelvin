@@ -2,7 +2,6 @@
 // degrees) and pcbnew/grid_layer_box_helpers.cpp (the layer cell is a read-only GRID_CELL_LAYER_SELECTOR over all layers).
 
 use kelvin_engine::pcb::layer::Lset;
-use kelvin_engine::settings::layer_id::layer_name;
 use std::borrow::Cow;
 
 use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, row, text};
@@ -30,11 +29,15 @@ pub struct Pick {
     pub choices: Vec<Choice>,
 }
 
-pub fn layer_choices(s: &State) -> Vec<Choice> {
-    let board = s.footprint_editor.board.as_ref().or_else(|| s.engine.as_ref().and_then(|e| e.design().board.as_ref()).map(|(_, b)| &**b));
+pub fn layer_choices(s: &State, on_board: bool) -> Vec<Choice> {
+    let board = if on_board {
+        s.engine.as_ref().and_then(|e| e.design().board.as_ref()).map(|(_, b)| &**b)
+    } else {
+        s.footprint_editor.board.as_ref()
+    };
     match board {
-        Some(board) => board.enabled_layers.ui_order().into_iter().map(|id| Choice { label: board.layer_name(id), value: board.layer_name(id), layer: Some(id.0) }).collect(),
-        None => Lset(u128::MAX).ui_order().into_iter().map(|id| Choice { label: layer_name(id.0), value: layer_name(id.0), layer: Some(id.0) }).collect(),
+        Some(board) => board.enabled_layers.ui_order().into_iter().map(|id| Choice { label: board.layer_name(id), value: id.name(), layer: Some(id.0) }).collect(),
+        None => Lset(u128::MAX).ui_order().into_iter().map(|id| Choice { label: id.standard_name(), value: id.name(), layer: Some(id.0) }).collect(),
     }
 }
 

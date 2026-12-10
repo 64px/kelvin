@@ -240,7 +240,7 @@ impl State {
     }
 
     pub fn fp_fields_begin(&mut self, row: usize, column: usize, typed: Option<&str>, tx: &mut Tx) {
-        let layers = if column == LAYER { pick::layer_choices(self) } else { Vec::new() };
+        let layers = if column == LAYER { pick::layer_choices(self, self.fp_fields.as_ref().is_some_and(|t| t.board.is_some())) } else { Vec::new() };
         let t = table(self);
         if row >= t.rows.len() {
             return;
