@@ -18,7 +18,7 @@ use rune::{Align, Color, Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Side
 pub use edit::{Draft, Popup};
 pub use scenes::{long_sheet_path, scene};
 
-use super::chrome::{disclosure, face, group_label, icon_button, panel};
+use super::chrome::{face, group_label, icon_button, panel};
 use super::keymap::Action;
 use super::model::{PropValue, Property, Selection, StandInNote, ItemAction};
 use super::props::Edit;
@@ -332,28 +332,6 @@ fn stand_in_row(s: &State, note: &StandInNote, c: &Colors) -> El {
         .child(highlight)
 }
 
-pub fn foot(s: &State, c: &Colors) -> El {
-    row()
-        .key("selection-filter")
-        .h(space::ROW_H)
-        .px(space::ROW_PAD)
-        .gap(8.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .cursor(Cursor::Pointer)
-        .hover(c.hover)
-        .press(c.pressed)
-        .role("button")
-        .label("Selection filter")
-        .help(s.action_name(Action::SelectionFilter))
-        .help_keys(s.keymap.caps(Action::SelectionFilter))
-        .on_press(|s: &mut State| s.run(Action::SelectionFilter))
-        .child(text("Selection Filter".to_owned()).font(ty::LABEL_STRONG).color(c.ink))
-        .child(text("All items".to_owned()).font(ty::LABEL).color(c.ink_muted))
-        .child(spacer())
-        .child(disclosure(c, false))
-}
-
 pub fn view(s: &State, sel: &Selection) -> El {
     let c = &s.theme.c;
     let count = entries(sel).count();
@@ -374,10 +352,10 @@ pub fn view(s: &State, sel: &Selection) -> El {
     panel(c)
         .key("inspector")
         .w_full()
-        .h_full()
+        .grow(1.0)
         .min_h(0.0)
         .instant_changes()
-        .child(face(col().h_full().min_h(0.0), "inspector-face").child(title(s, sel, c)).children(sel.stand_in.as_ref().map(|note| stand_in_row(s, note, c))).child(list).children(actions).child(foot(s, c)))
+        .child(face(col().h_full().min_h(0.0), "inspector-face").child(title(s, sel, c)).children(sel.stand_in.as_ref().map(|note| stand_in_row(s, note, c))).child(list).children(actions))
 }
 
 pub fn empty(s: &State) -> El {
@@ -385,20 +363,19 @@ pub fn empty(s: &State) -> El {
     panel(c)
         .key("inspector")
         .w_full()
-        .h_full()
+        .grow(1.0)
         .min_h(0.0)
         .child(
             face(col().h_full().min_h(0.0), "inspector-face")
                 .child(row().px(16.0).pt(12.0).child(text("Select an item to see its properties.".to_owned()).font(ty::LABEL).color(c.ink_muted).wrap()))
-                .child(el().grow(1.0).min_h(0.0))
-                .child(foot(s, c)),
+                .child(el().grow(1.0).min_h(0.0)),
         )
 }
 
 pub fn overlay(s: &State) -> Option<El> {
     let d = &s.ui.inspect;
     let name = d.row.as_deref()?;
-    if !s.ui.panels || !s.ui.inspector_open || !s.draft_live() || super::checks::violation_owns_selection(s) {
+    if !s.ui.panels || !s.ui.inspector_open || !s.draft_live() {
         return None;
     }
     let c = &s.theme.c;

@@ -157,7 +157,6 @@ impl Engine {
             design.rebuild_ratsnest_after_open(stale);
         }
         crate::trace::mark("engine open: design new");
-        design.net_settings = project.as_ref().map(|project| project.file.net_settings());
         design.drc_rules = match design.drc_rules_file() {
             Some(file) => match crate::richio::read_utf8_text(&file) {
                 Ok(text) => Some(text),
@@ -211,7 +210,7 @@ impl Engine {
             pending_marks: Vec::new(),
             checkpoints: Default::default(),
             poisoned: None,
-            #[cfg(debug_assertions)]
+            #[cfg(any(test, debug_assertions))]
             panic_in_undo: false,
             courtyard_cache: Default::default(),
             courtyard_facts: Default::default(),
@@ -287,6 +286,7 @@ pub(super) fn reload_drawing_sheet(design: &mut Design, project: &mut Project) -
 }
 
 pub(super) fn read_project_settings(design: &mut Design, file: &crate::project::project_file::ProjectFile) {
+    design.net_settings = Some(file.net_settings());
     design.annotation = sch::annotate::AnnotationSettings::from_project(|key| file.get(key).and_then(|value| value.as_i64()));
     let globals = std::mem::take(&mut design.drawing.global_template_fields);
     design.drawing = sch::bounding_box::DrawingSettings::from_project(|key| file.get(key).and_then(|value| value.as_f64()));
@@ -340,7 +340,7 @@ pub(super) fn drawing_sheet_engine(path: PathBuf, dir: PathBuf, sheet: DrawingSh
             pending_marks: Vec::new(),
             checkpoints: Default::default(),
             poisoned: None,
-            #[cfg(debug_assertions)]
+            #[cfg(any(test, debug_assertions))]
             panic_in_undo: false,
             courtyard_cache: Default::default(),
             courtyard_facts: Default::default(),
@@ -407,5 +407,59 @@ impl Engine {
 
     pub fn run_job(&self) -> std::sync::Arc<job::Job> {
         self.run_job.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::super::pcb_tests::{board, board_with_project, call};
+
+    const TRACK: &str = "dddddddd-0000-4000-8000-000000000001";
+
+    fn track_on_vcc() -> String {
+        format!("(segment (start 0 0) (end 10 0) (width 0.25) (layer \"F.Cu\") (net \"VCC\") (uuid \"{TRACK}\"))")
+    }
+
+    fn net_class(engine: &super::super::Engine) -> String {
+        let listed = engine.query("item.properties", &json!({ "id": TRACK })).unwrap();
+        let property = listed["properties"].as_array().unwrap().iter().find(|property| property["name"] == "Net Class").unwrap();
+        property["value"].as_str().or_else(|| property["value"]["name"].as_str()).unwrap().to_string()
+    }
+
+    #[test]
+    fn net_class_follows_a_project_edit_and_undo() {
+        let mut engine = board_with_project("netclass-edit", &track_on_vcc());
+        assert_eq!(net_class(&engine), "Default");
+        engine
+            .apply_batch(&[call(
+                "net_classes.set",
+                json!({ "classes": [{ "name": "Default" }, { "name": "Power", "clearance": 200_000, "track_width": 300_000, "via_diameter": 600_000, "via_drill": 300_000, "microvia_diameter": 300_000, "microvia_drill": 100_000, "diff_pair_width": 200_000, "diff_pair_gap": 150_000, "wire_width": 1, "bus_width": 1, "tuning_profile": "Stripline" }], "patterns": [{ "pattern": "VCC*", "netclass": "Power" }] }),
+            )])
+            .unwrap();
+        assert_eq!(net_class(&engine), "Power", "the Net Class property follows the project edit");
+        engine.undo().unwrap();
+        assert_eq!(net_class(&engine), "Default", "and the undo");
+    }
+
+    #[test]
+    fn a_created_project_reports_its_net_classes() {
+        let mut engine = board("netclass-created", &track_on_vcc());
+        assert!(engine.design().net_settings.is_none(), "no project, no net classes");
+        let dir = engine.design().dir.clone();
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("b.kicad_pro");
+        std::fs::write(
+            &file,
+            r#"{"meta":{"filename":"b.kicad_pro","version":3},"net_settings":{"classes":[{"name":"Default","priority":2147483647},{"name":"Power","priority":0,"clearance":0.2,"track_width":0.3,"via_diameter":0.6,"via_drill":0.3,"microvia_diameter":0.3,"microvia_drill":0.1,"diff_pair_width":0.2,"diff_pair_gap":0.15,"wire_width":0.15,"bus_width":0.3,"tuning_profile":"Stripline"}],"meta":{"version":4},"netclass_patterns":[{"pattern":"VCC*","netclass":"Power"}]}}"#,
+        )
+        .unwrap();
+        engine.adopt_created_project(&file).unwrap();
+        let names = engine.design().net_class_names();
+        let board = engine.design().pcb();
+        let at = board.nets.iter().position(|net| net == "VCC").expect("the track is on VCC");
+        assert_eq!(names[at], "Power");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

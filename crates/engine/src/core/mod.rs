@@ -745,7 +745,7 @@ pub struct Engine {
     pending_marks: Vec<String>,
     checkpoints: BTreeMap<String, Checkpoint>,
     poisoned: Option<String>,
-    #[cfg(debug_assertions)]
+    #[cfg(any(test, debug_assertions))]
     panic_in_undo: bool,
     courtyard_cache: std::sync::Arc<pcb_courtyard_conflicts::CourtyardCache>,
     courtyard_facts: std::sync::Arc<std::sync::Mutex<Option<(u64, Arc<CourtyardFacts>)>>>,
@@ -818,7 +818,7 @@ impl Engine {
             pending_marks: Vec::new(),
             checkpoints: BTreeMap::new(),
             poisoned: None,
-            #[cfg(debug_assertions)]
+            #[cfg(any(test, debug_assertions))]
             panic_in_undo: false,
             courtyard_cache: Default::default(),
             courtyard_facts: Default::default(),

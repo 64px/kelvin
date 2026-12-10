@@ -88,6 +88,7 @@ pub struct Layout {
     pub inspector: bool,
     pub bottom: bool,
     pub tab: BottomTab,
+    pub filter_open: bool,
 }
 
 impl Layout {
@@ -100,6 +101,7 @@ impl Layout {
             inspector: true,
             bottom: false,
             tab: if kind >= 4 { BottomTab::Search } else { BottomTab::Checks },
+            filter_open: false,
         }
     }
 
@@ -116,6 +118,7 @@ impl Layout {
             "inspector": self.inspector,
             "bottom": self.bottom,
             "tab": self.tab.id(),
+            "filter_open": self.filter_open,
         })
     }
 
@@ -129,6 +132,7 @@ impl Layout {
         if let Some(open) = object.get("inspector").and_then(Value::as_bool) { layout.inspector = open }
         if let Some(open) = object.get("bottom").and_then(Value::as_bool) { layout.bottom = open }
         if let Some(tab) = object.get("tab").and_then(Value::as_str).and_then(BottomTab::from_id) { layout.tab = tab }
+        if let Some(open) = object.get("filter_open").and_then(Value::as_bool) { layout.filter_open = open }
         layout
     }
 }
@@ -740,6 +744,11 @@ pub fn right(s: &State, frame: &Frame) -> Option<El> {
             }
         }
     };
+    let filter = super::tools::filter::panel(s, s.ui.now);
+    let mut column = col().key("inspector-body").h_full().w_full().min_w(0.0).child(col().w_full().grow(1.0).min_h(0.0).min_w(0.0).child(body));
+    if let Some(filter) = filter {
+        column = column.child(filter);
+    }
     Some(
         el()
             .key("inspector-dock")
@@ -747,7 +756,7 @@ pub fn right(s: &State, frame: &Frame) -> Option<El> {
             .w(frame.inspector)
             .fill(c.panel)
             .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
-            .child(col().key("inspector-body").h_full().w_full().min_w(0.0).child(body)),
+            .child(column),
     )
 }
 
@@ -771,10 +780,10 @@ fn header_of(s: &State, tab: BottomTab) -> Option<El> {
     count.map(|count| text(count).font(ty::FIGURE).color(s.theme.c.ink_muted).ml(crate::theme::step::S4))
 }
 
-fn body_of(s: &State, tab: BottomTab) -> El {
+fn body_of(s: &State, tab: BottomTab, width: f32) -> El {
     let c = &s.theme.c;
     let body = match tab {
-        BottomTab::Checks => checks::view(s),
+        BottomTab::Checks => checks::dock_body(s, width),
         BottomTab::Autoroute => super::tools::autoroute_card::body(s).unwrap_or_else(|| note("No autoroute run yet. Select items and run Route Autoroute.", c)),
         BottomTab::Search => search_pane::view(s).unwrap_or_else(|| note("Nothing is being searched.", c)),
         BottomTab::NetInspector => net_inspector::view(s).unwrap_or_else(|| note("No net inspector is open.", c)),
@@ -831,6 +840,7 @@ pub fn bottom(s: &State, frame: &Frame) -> Option<El> {
         }
         header = header.child(item);
     }
+    let checks_header = (active == BottomTab::Checks).then(|| checks::dock_header(s, frame.free()[2]));
     header = header.children(header_of(s, active)).child(spacer()).child(
         icon_button(c, "bottom-dock-hide".into(), &icons::PANEL_HIDE, space::ICON_BUTTON, false)
             .label("Hide bottom panel")
@@ -856,7 +866,7 @@ pub fn bottom(s: &State, frame: &Frame) -> Option<El> {
                     false
                 }
             })
-            .child(col().key("bottom-dock-column").h_full().w_full().min_w(0.0).child(header).child(body_of(s, active))),
+            .child(col().key("bottom-dock-column").h_full().w_full().min_w(0.0).child(header).children(checks_header).child(body_of(s, active, frame.free()[2]))),
     )
 }
 

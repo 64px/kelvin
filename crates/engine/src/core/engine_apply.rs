@@ -165,7 +165,7 @@ impl Engine {
     }
 
     pub fn undo(&mut self) -> Option<Applied> {
-        #[cfg(debug_assertions)]
+        #[cfg(any(test, debug_assertions))]
         if self.panic_in_undo {
             panic!("test: undo panics");
         }
