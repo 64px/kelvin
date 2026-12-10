@@ -262,7 +262,7 @@ pub(crate) fn prepare() {
 /// A link from a later launch of the app (Windows, Linux, `single_instance`), or the Dock menu's
 /// jump list entry (macOS, `native_menu`).
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
-pub(crate) fn receive(url: String) { INBOX.receive(Incoming::Link(url)); }
+pub(crate) fn receive(url: String) { INBOX.receive(url); }
 
 /// A file from a later launch of the app (Windows, Linux, `single_instance`).
 #[cfg(any(target_os = "windows", target_os = "linux"))]
