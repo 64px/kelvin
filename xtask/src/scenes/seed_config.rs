@@ -20,7 +20,18 @@ pub fn apply_autosave(design: &Path) -> Result<(), String> {
         .map_err(|error| format!("{}: {error}", source.display()))?;
     text.push('\n');
     let autosave = design.join(format!("_autosave-{name}"));
-    std::fs::write(&autosave, text).map_err(|error| format!("{}: {error}", autosave.display()))
+    std::fs::write(&autosave, text).map_err(|error| format!("{}: {error}", autosave.display()))?;
+    let saved = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    let copied = saved + std::time::Duration::from_secs(60);
+    for (file, at) in [(&source, saved), (&autosave, copied)] {
+        let handle = std::fs::File::options()
+            .write(true)
+            .open(file)
+            .map_err(|error| error.to_string())?;
+        let times = std::fs::FileTimes::new().set_modified(at).set_accessed(at);
+        handle.set_times(times).map_err(|error| error.to_string())?;
+    }
+    Ok(())
 }
 
 fn entry(path: &Path) -> String {

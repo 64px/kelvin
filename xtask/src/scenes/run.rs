@@ -139,7 +139,20 @@ fn render_one(
     for seed in &rule.seeds {
         let result: Result<(), String> = match seed.as_str() {
             "git" => match &design_dir {
-                Some(dir) => super::seed_git::apply(dir, &scratch, scene),
+                Some(dir) => {
+                    let applied = super::seed_git::apply(dir, &scratch, scene);
+                    if applied.is_ok() && scene == "vcs-history-selected" {
+                        seed_envs.push((
+                            "GIT_AUTHOR_DATE".to_string(),
+                            "@1700000000 +0000".to_string(),
+                        ));
+                        seed_envs.push((
+                            "GIT_COMMITTER_DATE".to_string(),
+                            "@1700000000 +0000".to_string(),
+                        ));
+                    }
+                    applied
+                }
                 None => Err("the git seed needs a design copy".to_string()),
             },
             "autosave" => match &design_dir {

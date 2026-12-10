@@ -263,7 +263,8 @@ pub fn apply(design: &Path, scratch: &Path, scene: &str) -> Result<(), String> {
     let remote = scratch.join("remote.git");
     let remote_text = crate::vcs::path_text(&remote);
     crate::vcs::git(design, &["init", "-q", "--bare", "-b", "main", &remote_text])?;
-    crate::vcs::git(design, &["remote", "add", "origin", &remote_text])?;
+    let origin = format!("file:///{remote_text}");
+    crate::vcs::git(design, &["remote", "add", "origin", &origin])?;
     crate::vcs::git(design, &["push", "-q", "-u", "origin", "main"])?;
     crate::vcs::git(design, &["push", "-q", "origin", "experiment"])?;
     if scene == "vcs-error" {

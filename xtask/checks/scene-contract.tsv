@@ -206,8 +206,8 @@ vcs-error	design	pic_programmer+git
 vcs-dirty	design	pic_programmer+git	
 vcs-tracking-off	design	pic_programmer+git	
 vcs-integration-off	design	pic_programmer+git	
-vcs-repository-edit	design	none	
-vcs-repository-add-problem	design	none	
+vcs-repository-edit	design	pic_programmer+git	
+vcs-repository-add-problem	design	pic_programmer+git	
 vcs-changes	differs	vcs-none 0,0.05,0.3,0.4 5	
 vcs-ready	differs	vcs-changes 0,0.05,0.5,0.5 1	
 vcs-clean	differs	vcs-changes 0,0.05,0.5,0.5 2	
@@ -331,3 +331,4 @@ autosave-recovery	design	pic_programmer+autosave
 autosave-recovery-none	design	pic_programmer+autosave	
 recover-unsaved	design	pic_programmer+autosave	
 recover-unsaved-newer-files	design	pic_programmer+autosave	
+vcs-error	shows	does not appear to be a git repository	
