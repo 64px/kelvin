@@ -169,7 +169,7 @@ fn thirty_bad_calls_each_teach_and_the_example_runs() {
             }),
         ),
         by_script("a length that is not a length", "kelvin.apply('item.move', {ids: ['R1'], dx: 'wide'})", false, false),
-        by_script("a whole number is not a length", "kelvin.apply('board.add_via', {at: [109000000, 110000000], diameter: '0.6mm', drill: 300000})", false, false),
+        by_script("a whole number is not a length", "kelvin.apply('board_item.create_array', {ids: ['R1'], nx: '1.5mm'})", false, false),
         by_script("a fraction of a nanometre names mm", "kelvin.apply('item.move', {ids: ['R1'], dx: 117.5})", false, false),
         (
             "nothing to take back on the do surface",
