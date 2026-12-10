@@ -290,6 +290,24 @@ impl Args {
             other => panic!("argument `{name}` is {other:?}, not a list of field edits"),
         }
     }
+
+    pub fn with_text(&self, name: &str, text: &str) -> Args {
+        let mut args = self.clone();
+        for (declared, value) in &mut args.values {
+            if *declared == name {
+                *value = Some(ArgValue::Text(text.to_string()));
+            }
+        }
+        args
+    }
+}
+
+pub(super) fn missing_document(names: &[String], kind: &str) -> CommandError {
+    if names.is_empty() {
+        CommandError::argument("document", format!("is required: the design has no {kind}"))
+    } else {
+        CommandError::argument("document", format!("is required: the design has {} {kind}s: {}; give one", names.len(), names.join(", ")))
+    }
 }
 
 fn parse_field_edit(value: &Value) -> Result<FieldEdit, String> {

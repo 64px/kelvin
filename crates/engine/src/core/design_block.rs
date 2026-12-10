@@ -148,7 +148,7 @@ pub(super) const PLACE: CommandDef = CommandDef {
                   document already uses them, and a group linked to the block unless place_as_group is false.",
     args: &[
         BLOCK,
-        ArgDef::new("document", ArgKind::Text, "The schematic document or the board, as summary names it.").required(),
+        ArgDef::new("document", ArgKind::Text, "The schematic document or the board, as summary names it; leave it out when the design has one."),
         ArgDef::new("page", ArgKind::Text, "The page number of the sheet when several sheets use the document's file."),
         ArgDef::new("at", ArgKind::Point, "Where the anchor goes, in nanometres; left out, the block stays where it was saved."),
         ArgDef::new("place_as_group", ArgKind::Bool, "Put the placed items in a group linked to the block.").default("true"),
@@ -453,7 +453,7 @@ fn placement(args: &Args, doc: DocId) -> Placement {
 
 fn place(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let id = parse_block_id(args, "block")?;
-    let doc = commit.design().document(args.text("document"))?;
+    let doc = super::sch_create::document_for_commit(commit, args)?;
     let block = linked_block(commit, &id)?;
     let placement = placement(args, doc);
     match doc {

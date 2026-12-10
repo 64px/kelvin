@@ -97,7 +97,7 @@ pub static QUERIES: &[QueryDef] = &[
                       label, one page at a time. A board lists footprints, graphics, tracks, zones, points, groups, and \
                       generators in that order.",
         args: &[
-            ArgDef::new("document", ArgKind::Text, "The document, as summary names it.").required(),
+            ArgDef::new("document", ArgKind::Text, "The document, as summary names it; leave it out when the design has one."),
             ArgDef::new("kind", ArgKind::Text, "Only items of this kind.").values(ITEM_KINDS),
             ArgDef::new("box", ArgKind::Box, "Only items whose position is inside [x1, y1, x2, y2], in nanometres."),
             ArgDef::new("offset", ArgKind::Integer, "The number of matching items to skip.").default("0"),
@@ -678,7 +678,7 @@ struct Listed {
 
 fn items(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     let design = engine.design();
-    let doc = design.document(args.text("document"))?;
+    let (doc, _) = super::sch_create::document_arg(design, args)?;
     let all: Vec<Listed> = match doc {
         DocId::Screen(index) => {
             let ordinal_path = design.schematic().hierarchy.iter().find(|path| path.screen == index).map(|path| &path.path);

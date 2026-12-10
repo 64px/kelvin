@@ -13,7 +13,7 @@ use super::args::{ArgDef, ArgKind, Args};
 use super::design::DocId;
 use super::queries::QueryDef;
 use super::sch_connection::recalculate;
-use super::sch_create::{point_iu, screen_document};
+use super::sch_create::{point_iu, schematic_document_arg};
 use super::variants::instance_path;
 use super::{CommandError, Engine};
 
@@ -26,7 +26,7 @@ pub(super) const WIRE_LABEL_NAME: QueryDef = QueryDef {
                   the local name of the wire's connection when a label or a global label drives it, else an empty name. The \
                   wire is the first wire whose bounding box holds the point.",
     args: &[
-        ArgDef::new("document", ArgKind::Text, "The schematic document.").required(),
+        ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it; leave it out when the design has one."),
         ArgDef::new("at", ArgKind::Point, "The point in nanometres.").required(),
         ArgDef::new("sheet_path", ArgKind::Text, "The sheet path of the instance, such as /uuid/uuid; the first path that shows the sheet by default."),
     ],
@@ -35,7 +35,7 @@ pub(super) const WIRE_LABEL_NAME: QueryDef = QueryDef {
 
 fn wire_label_name(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     let design = engine.design();
-    let doc = screen_document(design, args.text("document"))?;
+    let (doc, inferred) = schematic_document_arg(design, args)?;
     let DocId::Screen(screen_index) = doc else { unreachable!("screen_document returns a schematic screen") };
     let at = point_iu("at", args.point("at"))?;
     let path = instance_path(design, doc, args)?;
@@ -58,5 +58,9 @@ fn wire_label_name(engine: &Engine, args: &Args) -> Result<Value, CommandError> 
         .filter(|conn| conn.driver.is_some_and(|driver| matches!(graph.table.items[driver].ty, ItemType::Label(LabelKind::Local | LabelKind::Global))))
         .map(|conn| conn.local_name.to_string())
         .unwrap_or_default();
-    Ok(json!({ "name": name }))
+    let mut value = json!({ "name": name });
+    if let Some(name) = inferred {
+        value["document"] = json!(name);
+    }
+    Ok(value)
 }

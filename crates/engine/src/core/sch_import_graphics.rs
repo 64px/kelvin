@@ -12,7 +12,7 @@ use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::{Design, Item};
 use super::pcb_import_graphics::{dxf_units, read_source};
-use super::sch_create::{DOCUMENT, point_iu, screen_document};
+use super::sch_create::{DOCUMENT, point_iu, schematic_document_for_commit};
 use super::sch_item::move_item;
 use super::CommandError;
 
@@ -33,7 +33,7 @@ pub(super) const IMPORT_GRAPHICS: CommandDef = CommandDef {
                   file in the units of its header (or the `units` argument when it has none); the result is multiplied \
                   by the scale. With `origin` the import offset is set, as the dialog's absolute placement does; with `at` \
                   every item moves by that point, as the interactive placement does.",
-    args: &[DOCUMENT.required(), FILE, SCALE, UNITS, LINE_WIDTH, AT, ORIGIN],
+    args: &[DOCUMENT, FILE, SCALE, UNITS, LINE_WIDTH, AT, ORIGIN],
     kicad_actions: &["eeschema.EditorControl.importGraphics", "eeschema.EditorControl.ddImportGraphics"],
     run: import_graphics,
 };
@@ -92,7 +92,7 @@ pub(super) fn imported_items(design: &Design, args: &Args, lib_symbol_unit: Opti
 }
 
 fn import_graphics(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let doc = screen_document(commit.design(), args.text("document"))?;
+    let doc = schematic_document_for_commit(commit, args)?;
     for item in imported_items(commit.design(), args, None)? {
         commit.add(doc, Item::Sch(item))?;
     }

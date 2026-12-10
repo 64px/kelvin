@@ -21,7 +21,7 @@ use crate::sch::wires;
 
 use super::args::{ArgDef, ArgKind, Args};
 use super::queries::QueryDef;
-use super::sch_create::{point_iu, screen_document};
+use super::sch_create::{point_iu, schematic_document_arg};
 use super::sch_edit::{Work, grid};
 use super::{CommandError, Engine};
 
@@ -38,7 +38,7 @@ pub(super) const GRID_SNAP: QueryDef = QueryDef {
                   connectable item within 55 mils, if the grid is not the graphics grid, or else the point itself. \
                   Returns `at`, the grid size, what the point snapped to, and the item of a connection point.",
     args: &[
-        ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it.").required(),
+        ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it; leave it out when the design has one."),
         ArgDef::new("at", ArgKind::Point, "The point in nanometres, a multiple of 100.").required(),
         ArgDef::new("grid", ArgKind::Text, "The grid of the item that the point places or moves.")
             .values(&["connectable", "wires", "text", "graphics"])
@@ -169,7 +169,7 @@ fn compute_anchors(
 
 fn grid_snap(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     let design = engine.design();
-    let doc = screen_document(design, args.text("document"))?;
+    let (doc, inferred) = schematic_document_arg(design, args)?;
     let origin = point_iu("at", args.point("at"))?;
     let skip = args.opt_ids("skip").unwrap_or_default();
     let work = Work::new(design, doc);
@@ -217,12 +217,16 @@ fn grid_snap(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
         _ if use_grid => (nearest_grid, "grid", None),
         _ => (origin, "none", None),
     };
-    Ok(json!({
+    let mut value = json!({
         "at": [i64::from(point.x) * 100, i64::from(point.y) * 100],
         "grid": i64::from(size) * 100,
         "snapped_to": snapped,
         "item": item,
-    }))
+    });
+    if let Some(name) = inferred {
+        value["document"] = json!(name);
+    }
+    Ok(value)
 }
 
 #[cfg(test)]

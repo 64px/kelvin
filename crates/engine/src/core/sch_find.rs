@@ -30,7 +30,7 @@ use super::design::{Design, DocId, Item};
 use super::queries::QueryDef;
 use super::sch_annotate::update_all_screen_references;
 use super::sch_connection::{Node, recalculate};
-use super::sch_create::{screen_document, sheet_paths};
+use super::sch_create::{schematic_document_for_commit, screen_document, sheet_paths};
 use super::sch_netclass_assign::graph_id;
 use super::{CommandError, Engine, sch_item};
 
@@ -107,7 +107,7 @@ pub(super) const SCHEMATIC_REPLACE: CommandDef = CommandDef {
         MATCH_CASE,
         REPLACE_HIDDEN,
         REPLACE_REFERENCES,
-        ArgDef::new("document", ArgKind::Text, "The schematic document of the match.").required(),
+        ArgDef::new("document", ArgKind::Text, "The schematic document, as summary names it; leave it out when the design has one."),
         ArgDef::new("sheet", ArgKind::Text, "The sheet path of the match, as schematic.find gives it; left out, the first sheet path of the document."),
         ArgDef::new("item", ArgKind::Id, "The item of the match: a label, text, text box or sheet pin, or the owner of the field.").required(),
         ArgDef::new("field", ArgKind::Text, "The field name, for a match in a field."),
@@ -553,8 +553,8 @@ fn schematic_replace_all(commit: &mut Commit, args: &Args) -> Result<(), Command
 
 fn schematic_replace(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let search = Search::from_args(args, true)?;
+    let doc = schematic_document_for_commit(commit, args)?;
     let design = commit.design();
-    let doc = screen_document(design, args.text("document"))?;
     let DocId::Screen(screen) = doc else { unreachable!("a schematic document is a screen") };
     let mut paths = design.schematic().hierarchy.iter().filter(|sheet| sheet.screen == screen);
     let sheet = match args.opt_text("sheet") {
