@@ -4,7 +4,7 @@ use std::hash::{Hash, Hasher};
 use kelvin_engine::action::find_action;
 use rune::{AppHandle, KeyPlatform, MenuItem, Shortcut};
 
-use super::keymap::{Action, Preset, kicad_chord};
+use super::keymap::{Action, MAC_RESERVED, Preset, kicad_chord};
 use super::palette::menu::{Pick, Row};
 use super::palette::menubar;
 use super::palette::Target;
@@ -52,6 +52,10 @@ fn equivalent(s: &State, pick: &Pick) -> Option<Shortcut> {
         }
         _ => None,
     }?;
+    let system = matches!(pick, Pick::Run(Target::Command(Action::CloseProject | Action::OpenPreferences)));
+    if !system && MAC_RESERVED.contains(&spec.as_str()) {
+        return None;
+    }
     Shortcut::parse_on(&spec, KeyPlatform::Mac).ok()
 }
 
