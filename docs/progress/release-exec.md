@@ -73,6 +73,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 03:4x | A-2 3 | 1235f9ca1 | A3f, A3a, attach test fix |
 | 2026-12-10 03:5x | A-1 3 | e8e2e898a | A9c (new merge gate `cargo xtask agent-text`) |
 | 2026-12-10 04:0x | R-1 1 | 822977f4e | R0a (pic_programmer from nothing 80/86 to 83/86; the R-2 baseline runs from its own copied binary of bc401fa48 and is not affected) |
+| 2026-12-10 04:1x | T-C 3 | 16c16fa03 | T2a, T2c (macOS pan arm of one test not seen failing: Mac seats closed) |
 
 ## Daily gate passes
 
@@ -122,8 +123,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | T1b | T-C | Ember | S | 1 | merged | T-C 2 | done/T1b.md |
 | T1c | T-C | Ember | S | 1 | merged | T-C 2 | done/T1c.md |
 | T3a | T-C | Ember | S | 1 | merged | T-C 2 | done/T3a.md |
-| T2a | T-C | Ember | S | 2 | todo | | |
-| T2c | T-C | Ember | M | 2 | todo | | |
+| T2a | T-C | Ember | S | 2 | merged | T-C 3 | done/T2a.md |
+| T2c | T-C | Ember | M | 2 | merged | T-C 3 | done/T2c.md |
 | T3b | T-C | Ember | S | 2 | merged | T-C 2 | done/T3b.md |
 | C1 | T-C | Ember | M | 3 | todo | | |
 | T3c | T-C | Ember | S | 3 | merged | T-C 2 | done/T3c.md |
