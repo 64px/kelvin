@@ -257,7 +257,7 @@ fn severity_bits(args: &Args) -> Result<i32, CommandError> {
             "error" => RPT_SEVERITY_ERROR,
             "warning" => RPT_SEVERITY_WARNING,
             "exclusion" => RPT_SEVERITY_EXCLUSION,
-            other => return Err(CommandError::argument("severities", format!("{other:?} is not error, warning or exclusion"))),
+            other => return Err(CommandError::argument("severities", format!("'{other}' is not error, warning or exclusion."))),
         };
     }
     Ok(bits)
@@ -353,7 +353,7 @@ impl DrcInput {
     }
 
     pub fn refill_zones(&mut self, progress: &ProgressReporter) -> Option<(Board, Vec<Kiid>)> {
-        progress.advance_phase("Refilling all zones...");
+        progress.advance_phase("Refilling all zones…");
         let board = Arc::make_mut(&mut self.board);
         let unfilled = board.clone();
         let report = crate::pcb::zone_fill::fill_board_zones_with_progress(board, &self.path, progress, self.rules.as_deref(), &self.rules_file);

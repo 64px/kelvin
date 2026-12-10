@@ -170,7 +170,7 @@ pub fn answer(name: &str, args: &Value, mut value: Value) -> Value {
 }
 
 fn at_call(mut error: AxError, index: usize, command: &str) -> AxError {
-    error.cause = format!("calls[{index}] ({command}): {}", error.cause);
+    error.cause = format!("Step {index} ({command}) failed: {}", error.cause);
     error
 }
 

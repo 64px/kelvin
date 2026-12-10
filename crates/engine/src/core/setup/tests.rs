@@ -120,9 +120,9 @@ fn predefined_sizes_sort_and_lead_with_the_net_class_entry() {
     assert_eq!(text[..via], expected[..via]);
     let call = |args| Call { command: "predefined_sizes.set".to_string(), args };
     let error = engine.apply_batch(&[call(json!({ "via_dimensions": [{ "diameter": 600_000, "drill": 600_000 }] }))]).unwrap_err();
-    assert_eq!(error.error.to_string(), "argument `via_dimensions[0]`: Via hole size must be smaller than via diameter");
+    assert_eq!(error.error.to_string(), "The argument 'via_dimensions[0]' Via hole size must be smaller than via diameter.");
     let error = engine.apply_batch(&[call(json!({ "diff_pair_dimensions": [{ "width": 200_000 }] }))]).unwrap_err();
-    assert_eq!(error.error.to_string(), "argument `diff_pair_dimensions[0]`: No differential pair gap defined.");
+    assert_eq!(error.error.to_string(), "The argument 'diff_pair_dimensions[0]' No differential pair gap defined.");
 }
 
 #[test]
@@ -144,7 +144,7 @@ fn net_classes_round_trip_and_a_new_class_loses_what_the_grid_lacks() {
 
     page["classes"][0]["name"] = json!("default");
     let error = engine.apply_batch(&[Call { command: "net_classes.set".into(), args: page }]).unwrap_err();
-    assert_eq!(error.error.to_string(), "argument `classes[1].name`: Netclass name already in use.");
+    assert_eq!(error.error.to_string(), "The argument 'classes[1].name' Netclass name already in use.");
 }
 
 
@@ -243,7 +243,7 @@ fn component_classes_name_repeated_conditions_and_refuse_a_rule_that_does_not_co
     );
     let bad = json!({ "assignments": [{ "component_class": "X", "conditions": [{ "type": "CUSTOM", "primary": "A.Reference ==" }] }] });
     let error = engine.apply_batch(&[Call { command: "component_classes.set".into(), args: bad }]).unwrap_err();
-    assert_eq!(error.error.to_string(), "argument `assignments[0]`: Error with conditions for component class assignment X");
+    assert_eq!(error.error.to_string(), "The argument 'assignments[0]' Error with conditions for component class assignment X.");
 }
 
 #[test]
@@ -286,11 +286,11 @@ fn board_layers_rename_retype_enable_and_check_names_as_kicad_does() {
     assert_eq!(user["type"], Value::Null);
     let call = |layers: Value| Call { command: "board_layers.set".into(), args: json!({ "layers": layers }) };
     let error = engine.apply_batch(&[call(json!([{ "id": "B.Cu", "name": "top_layer" }]))]).unwrap_err();
-    assert_eq!(error.error.to_string(), "argument `layers.B.Cu.name`: Layer name 'top_layer' already in use.");
+    assert_eq!(error.error.to_string(), "The argument 'layers.B.Cu.name' Layer name 'top_layer' already in use.");
     let error = engine.apply_batch(&[call(json!([{ "id": "F.Cu", "name": "top:1" }]))]).unwrap_err();
-    assert_eq!(error.error.to_string(), "argument `layers.F.Cu.name`: *?\\/:\"<>|% are forbidden in layer names.");
+    assert_eq!(error.error.to_string(), "The argument 'layers.F.Cu.name' *?\\/:\"<>|% are forbidden in layer names.");
     let error = engine.apply_batch(&[call(json!([{ "id": "In1.Cu", "enabled": true }]))]).unwrap_err();
-    assert_eq!(error.error.to_string(), "argument `layers[0]`: Use the Physical Stackup page to change the number of copper layers.");
+    assert_eq!(error.error.to_string(), "The argument 'layers[0]' Use the Physical Stackup page to change the number of copper layers.");
     apply(&mut engine, "board_layers.set", json!({ "layers": [{ "id": "B.Cu", "type": "power" }, { "id": "User.1", "enabled": true, "type": "front" }] }));
     let page = engine.query("setup", &json!({ "page": "board_layers" })).unwrap();
     let user = page["layers"].as_array().unwrap().iter().find(|row| row["id"] == "User.1").unwrap().clone();
@@ -446,7 +446,7 @@ fn plot_settings_change_the_board_plot_options_and_undo_restores_them() {
     let project: Value = serde_json::from_str(&std::fs::read_to_string(&pro).unwrap()).unwrap();
     assert_eq!(project["pcbnew"]["last_paths"]["plot"], "gerbers/out", "the dialog also keeps the last plot path in the project");
     let error = engine.apply_batch(&[Call { command: "plot_settings.set".to_string(), args: json!({ "layers": ["Nowhere"] }) }]).unwrap_err();
-    assert_eq!(error.error.to_string(), "argument `layers`: `Nowhere` is not a layer name");
+    assert_eq!(error.error.to_string(), "The argument 'layers' `Nowhere` is not a layer name.");
     engine.undo().unwrap();
     engine.save().unwrap();
     assert_eq!((saved_board(&pcb), std::fs::read_to_string(&pro).unwrap()), (before, pro_before));
@@ -664,7 +664,7 @@ fn pin_map_writes_both_cells_of_a_pair_and_refuses_a_map_of_the_wrong_shape() {
     let mut short = page.clone();
     short["pin_map"].as_array_mut().unwrap().pop();
     let error = engine.apply_batch(&[Call { command: "pin_map.set".into(), args: short }]).unwrap_err();
-    assert_eq!(error.error.to_string(), "argument `pin_map`: the map is 12 rows of 12 levels from 0 to 3");
+    assert_eq!(error.error.to_string(), "The argument 'pin_map' the map is 12 rows of 12 levels from 0 to 3.");
     engine.undo().unwrap();
     assert_eq!(engine.query("setup", &json!({ "page": "pin_map" })).unwrap()["pin_map"][0][1], 0);
 }
@@ -687,7 +687,7 @@ fn bus_aliases_split_member_words_keep_name_order_and_refuse_a_repeated_name() {
     assert_eq!(page["aliases"][1], json!({ "name": "data", "members": ["D0", "D1", "D2"] }));
     let repeated = json!({ "aliases": [{ "name": "ADDR", "members": [] }, { "name": "ADDR", "members": ["A0"] }] });
     let error = engine.apply_batch(&[Call { command: "bus_aliases.set".into(), args: repeated }]).unwrap_err();
-    assert_eq!(error.error.to_string(), "argument `aliases[1].name`: Alias name 'ADDR' already in use.");
+    assert_eq!(error.error.to_string(), "The argument 'aliases[1].name' Alias name 'ADDR' already in use.");
     engine.undo().unwrap();
     assert!(engine.design().schematic().bus_aliases.is_empty());
 }
@@ -715,7 +715,7 @@ fn bom_presets_write_kicads_preset_form_and_keep_an_absent_list() {
     let page = engine.query("setup", &json!({ "page": "bom_presets" })).unwrap();
     assert_eq!((page["bom_fmt_settings"]["name"].as_str(), page["bom_export_filename"].as_str()), (Some("TSV"), Some("out/bom.tsv")));
     let error = engine.apply_batch(&[Call { command: "bom_presets.set".into(), args: json!({ "bom_presets": [{ "name": "Half" }] }) }]).unwrap_err();
-    assert_eq!(error.error.to_string(), "argument `bom_presets`: the list holds presets in the form that the setup query returns");
+    assert_eq!(error.error.to_string(), "The argument 'bom_presets' the list holds presets in the form that the setup query returns.");
 }
 
 #[test]
@@ -739,7 +739,7 @@ fn viewports_3d_write_kicads_matrix_keys_sorted_by_name_and_keep_the_first_of_a_
     apply(&mut engine, "viewports_3d.set", json!({ "viewports": [{ "name": "Bare" }] }));
     assert_eq!(viewports_3d(&engine.project.as_ref().unwrap().file), vec![Viewport3d { name: "Bare".into(), matrix: IDENTITY }]);
     let error = engine.apply_batch(&[Call { command: "viewports_3d.set".into(), args: json!({ "viewports": [{ "xx": 1.0 }] }) }]).unwrap_err();
-    assert_eq!(error.error.to_string(), "argument `viewports`: is a list of objects with a name and the elements of a view matrix");
+    assert_eq!(error.error.to_string(), "The argument 'viewports' is a list of objects with a name and the elements of a view matrix.");
     engine.undo().unwrap();
     assert_eq!(viewports_3d(&engine.project.as_ref().unwrap().file).len(), 2);
 }
@@ -760,7 +760,7 @@ fn a_net_colour_is_stored_as_a_css_string_in_the_net_settings_and_an_empty_colou
     let file: Value = serde_json::from_str(&saved(&mut engine, &pro)).unwrap();
     assert!(file["net_settings"]["net_colors"].is_null() || file["net_settings"]["net_colors"].as_object().is_some_and(|colors| colors.is_empty()));
     let error = engine.apply_batch(&[Call { command: "net_color.set".into(), args: json!({ "net": "", "color": "red" }) }]).unwrap_err();
-    assert_eq!(error.error.to_string(), "argument `net`: names a net");
+    assert_eq!(error.error.to_string(), "The argument 'net' names a net.");
 }
 
 #[test]
@@ -784,7 +784,7 @@ fn layer_presets_write_kicads_keys_sorted_by_name_drop_unknown_render_layers_and
     let read = engine.project.as_ref().unwrap().file.layer_presets();
     assert_eq!(read[1], LayerPreset { name: "Zed".into(), active_layer: -2, flip_board: true, layers: vec![0, 31], render_layers: vec!["tracks".into()] });
     let error = engine.apply_batch(&[Call { command: "layer_presets.set".into(), args: json!({ "presets": [{ "layers": 1 }] }) }]).unwrap_err();
-    assert!(error.error.to_string().starts_with("argument `presets`: is a list of objects"));
+    assert!(error.error.to_string().starts_with("The argument 'presets' is a list of objects"));
     assert_eq!(engine.project.as_ref().unwrap().file.layer_presets().len(), 2);
 }
 
@@ -804,7 +804,7 @@ fn viewports_2d_write_kicads_rectangle_keys_sorted_by_name_and_keep_the_first_of
     assert_eq!(written[1], json!({ "name": "Right", "x": 150000000.0, "y": 20000000.0, "w": 40000000.0, "h": 30000000.0 }));
     assert_eq!(written[1].as_object().unwrap().keys().collect::<Vec<_>>(), ["h", "name", "w", "x", "y"]);
     let error = engine.apply_batch(&[Call { command: "viewports_2d.set".into(), args: json!({ "viewports": [{ "x": 1.0 }] }) }]).unwrap_err();
-    assert!(error.error.to_string().starts_with("argument `viewports`: is a list of objects"));
+    assert!(error.error.to_string().starts_with("The argument 'viewports' is a list of objects"));
     assert_eq!(engine.project.as_ref().unwrap().file.viewports_2d().len(), 2);
 }
 

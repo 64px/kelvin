@@ -112,13 +112,13 @@ fn an_agent_opens_changes_undoes_and_saves_a_demo_project() {
     assert_eq!(applied["revision"], 1);
     assert_eq!(applied["diff"], preview["diff"]);
     assert_eq!(applied["diff"]["removed"][0], json!({ "document": "complex_hierarchy.kicad_sch", "id": second, "kind": "wire" }));
-    assert!(client.call("item", json!({ "id": second })).unwrap_err().contains("no item has id"));
+    assert!(client.call("item", json!({ "id": second })).unwrap_err().contains("is no longer in the design"));
 
     let failed = client.call("apply_batch", json!({ "calls": [
         { "command": "item.move", "args": { "ids": [first], "dx": 1_270_000 } },
         { "command": "item.move", "args": { "ids": [first], "dx": "far" } },
     ] }));
-    assert!(failed.unwrap_err().starts_with("calls[1] (item.move): argument `dx`"));
+    assert!(failed.unwrap_err().starts_with("Step 1 (item.move) failed: The argument 'dx'"));
 
     let undone = client.call("undo", json!({})).unwrap();
     assert_eq!(undone["revision"], 2);
