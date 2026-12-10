@@ -1,4 +1,4 @@
-use rune::{Cursor, El, LiveText, el, row, spacer, text};
+use rune::{Cursor, El, el, row, spacer, text};
 
 use super::chrome::caps;
 use super::frame::Frame;
@@ -301,7 +301,7 @@ mod tests {
     #[test]
     fn the_rail_spans_the_centre_column() {
         for (width, height) in [(1440.0, 900.0), (1280.0, 720.0), (960.0, 640.0)] {
-            let rt = open_pic(width, height);
+            let mut rt = open_pic(width, height);
             let (mut sidebar, mut free_w) = (0.0, 0.0);
             rt.update(|s: &mut State, _| {
                 let frame = Frame::of(s, [width, height]);
