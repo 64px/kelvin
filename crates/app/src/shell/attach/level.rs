@@ -58,26 +58,21 @@ impl State {
 
     pub(super) fn agent_step(&mut self, session: u64, tool: &str, args: &Value, reply: Sender<Result<Value, String>>) {
         let name = args["name"].as_str().unwrap_or_default().to_owned();
-        let mut sargs = if args["args"].is_null() { json!({}) } else { args["args"].clone() };
+        let sargs = if args["args"].is_null() { json!({}) } else { args["args"].clone() };
         let level = self.level_of(session);
-        let unsaved = !super::super::workspace::shared::unsaved(self).is_empty();
         let folder = self.engine.as_ref().map(|engine| engine.design().dir.clone()).unwrap_or_default();
+        let replaces = |name: &str| format!("{name} replaces files of the open project; the person does it in Kelvin, or an unattached `kelvin mcp` runs it");
         let checked = match tool {
             "vcs" => match kelvin_engine::core::find_vcs_command(&name) {
+                Some(def) if kelvin_engine::core::REWRITES.contains(&def.name) => Err(replaces(def.name)),
                 Some(def) => {
                     let needed = kelvin_plugins::operation(def.name).map_or(Level::All, |op| kelvin_plugins::level_for(&op, &sargs));
-                    level.require(needed, def.name).map_err(|failure| failure.to_string()).and_then(|()| {
-                        if kelvin_engine::core::REWRITES.contains(&def.name) && sargs["discard"] != Value::Bool(true) && unsaved {
-                            Err(format!("{} rewrites the files and the open design has unsaved changes. Save them first, or pass discard: true to lose them", def.name))
-                        } else {
-                            Ok(())
-                        }
-                    })
+                    level.require(needed, def.name).map_err(|failure| failure.to_string())
                 }
                 None => Err(format!("no Git command has this name: {name}")),
             },
-            _ => match kelvin_engine::core::find_project_op(&name) {
-                Some(def) if matches!(def.name, "project.import_schematic" | "project.import_board") => Err(format!("{} replaces the files of the open project; run it from kelvin mcp, not attached", def.name)),
+            _ => match kelvin_engine::core::project::find_project_op(&name) {
+                Some(def) if matches!(def.name, "project.import_schematic" | "project.import_board") => Err(replaces(def.name)),
                 Some(def) => level.require(kelvin_plugins::project_needs(def.name, &sargs, &folder), def.name).map_err(|failure| failure.to_string()),
                 None => Err(format!("no project operation has this name: {name}")),
             },
@@ -85,9 +80,6 @@ impl State {
         if let Err(refusal) = checked {
             let _ = reply.send(Err(refusal));
             return;
-        }
-        if tool == "vcs" {
-            sargs.as_object_mut().map(|given| given.remove("discard"));
         }
         let answer = {
             let engine = self.engine.as_mut().expect("calls arrive only with a project open");

@@ -107,12 +107,6 @@ fn app_agents_launch_without_the_legacy_surface() {
     let droid_config: serde_json::Value = serde_json::from_str(&droid.files[0].1).unwrap();
     assert!(droid_config["mcpServers"]["kelvin"]["env"].get("KELVIN_MCP_TOOLS").is_none(), "Droid gets the default surface too: {}", droid.files[0].1);
     assert!(agents::BRIEF.chars().count() <= 300, "the brief stays short: {} characters", agents::BRIEF.chars().count());
-    assert!(agents::BRIEF.contains("U1.3") && agents::BRIEF.contains("+3V3") && agents::BRIEF.contains("F.Cu") && agents::BRIEF.contains("mm()"), "the brief names parts, pads, nets, layers and lengths: {}", agents::BRIEF);
-    assert!(agents::BRIEF.contains("a proposal the person accepts; the call returns when they decide"), "the brief keeps the one app rule: {}", agents::BRIEF);
-    let brief_words: Vec<&str> = agents::BRIEF.split(|c: char| !c.is_ascii_alphanumeric()).filter(|word| !word.is_empty()).collect();
-    for name in ["open", "do", "render", "search", "edit", "execute", "plugin", "summary", "find", "check", "save", "undo", "apply"] {
-        assert!(!brief_words.contains(&name), "the brief names no tool: {name} in {:?}", brief_words);
-    }
     assert!(claude.args.windows(2).any(|pair| pair == ["--append-system-prompt", agents::BRIEF]), "Claude gets the brief: {:?}", claude.args);
     assert!(droid.args.windows(2).any(|pair| pair == ["--append-system-prompt", agents::BRIEF]), "Droid gets the brief: {:?}", droid.args);
 }

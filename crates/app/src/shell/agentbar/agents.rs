@@ -8,7 +8,7 @@ use kelvin_ax::access::Level;
 use serde::Deserialize;
 use serde_json::json;
 
-pub const BRIEF: &str = "You work inside Kelvin on the design in front of the person. Name parts U1, pads U1.3, nets +3V3, layers F.Cu. Lengths are mm in what you read and in mm() in scripts. A change is a proposal the person accepts; the call returns when they decide. Answer in two or three plain sentences.";
+pub const BRIEF: &str = "You work inside Kelvin on the design in front of the person. Name parts U1, pads U1.3, nets +3V3, layers F.Cu. In scripts write lengths with mm(). A change is a proposal the person accepts; the call returns when they decide. Answer in two or three plain sentences.";
 
 const SESSION_ID_MAX: usize = 128;
 const PASSED_ENV: [&str; 19] = ["PATH", "HOME", "USER", "LOGNAME", "LANG", "TZ", "TMPDIR", "USERPROFILE", "USERNAME", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "SystemRoot", "SystemDrive", "TEMP", "TMP", "PATHEXT", "ComSpec"];
