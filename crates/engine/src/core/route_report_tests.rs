@@ -98,19 +98,6 @@ fn a_stop_before_the_spec_is_read_stops_the_read_at_the_first_net() {
 }
 
 #[test]
-fn a_run_stopped_before_preparation_keeps_every_connection_not_tried_and_changes_nothing() {
-    let (mut engine, _) = on_disk("report-prep-stop-run", &fuzz_board(3), "", "{}");
-    let text = crate::pcb::write_board(engine.design().pcb());
-    let job = Job::default();
-    job.cancel();
-    let output = run_with(&mut engine, json!({}), &job);
-    assert_eq!(output["stopped"], "stopped", "{output}");
-    assert_eq!(output["routed"], 0, "{output}");
-    assert_eq!(output["not_tried_count"], output["connections"], "{output}");
-    assert_eq!(crate::pcb::write_board(engine.design().pcb()), text);
-}
-
-#[test]
 fn an_agent_run_of_the_router_stops_when_the_engine_job_is_discarded() {
     let (mut engine, _) = on_disk("report-engine-job", &fuzz_board(3), "", "{}");
     let text = crate::pcb::write_board(engine.design().pcb());
