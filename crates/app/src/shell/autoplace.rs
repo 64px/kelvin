@@ -187,3 +187,43 @@ pub(super) fn overlay(s: &State) -> Vec<El> {
     }
     vec![canvas(shape).key("autoplace-moved").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))]
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::channel;
+
+    use kelvin_engine::core::Call;
+    use serde_json::json;
+
+    use super::super::plot_board_tests::board_copy;
+    use super::{AutoplaceOutcome, Placement, ProgressReporter, Running, V2};
+
+    #[test]
+    fn a_stale_autoplace_result_is_refused_and_the_moved_footprint_stays() {
+        let (directory, mut s) = board_copy("autoplace-stale");
+        let (target, before) = {
+            let footprint = &s.engine.as_ref().unwrap().design().pcb().footprints[0];
+            (footprint.uuid, footprint.pos)
+        };
+        let (send, result) = channel();
+        let progress = std::sync::Arc::new(ProgressReporter::new(1));
+        let moved = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        s.autoplace_run = Some(Running { progress, moved, result });
+        s.engine
+            .as_mut()
+            .unwrap()
+            .apply_batch(&[Call { command: "item.move".into(), args: json!({ "ids": [target.to_string()], "dx": 1_270_000 }) }])
+            .unwrap();
+        let moved_to = before + V2::new(1_270_000, 0);
+        send.send(Ok(AutoplaceOutcome::Placed(vec![Placement { footprint: target, position: before + V2::new(10_000_000, 0) }]))).unwrap();
+        s.wait_for_autoplace();
+        let after = s.engine.as_ref().unwrap().design().pcb().footprints.iter().find(|footprint| footprint.uuid == target).unwrap().pos;
+        assert_eq!(after, moved_to, "the footprint stays where the user put it");
+        assert!(
+            s.ui.toasts.iter().any(|toast| toast.detail.contains("board changed")),
+            "the toast refuses the stale result: {:?}",
+            s.ui.toasts.iter().map(|toast| (toast.title.clone(), toast.detail.clone())).collect::<Vec<_>>()
+        );
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+}

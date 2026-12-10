@@ -412,4 +412,36 @@ mod tests {
             assert_eq!((ring.level, ring.detail.contains("0.025 mm")), (Level::Fail, true), "{mode:?}: {}", ring.detail);
         }
     }
+
+    #[test]
+    fn the_preflight_checks_zone_copper_graphics_and_silk() {
+        let zone = |thickness: &str| {
+            format!("(zone (net \"GND\") (name \"GNDPOUR\") (layer \"F.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000050\") (hatch edge 0.5) (connect_pads yes (clearance 0.2)) (min_thickness {thickness}) (filled_areas_thickness no) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts (xy 5 5) (xy 35 5) (xy 35 25) (xy 5 25))))")
+        };
+        let line = |width: &str| {
+            format!("(gr_line (start 5 5) (end 30 5) (stroke (width {width}) (type solid)) (layer \"F.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000051\"))")
+        };
+        let silk = |size: &str, stroke: &str| {
+            format!("(gr_text \"SILK\" (at 10 10) (layer \"F.SilkS\") (uuid \"eeeeeeee-0000-4000-8000-000000000052\") (effects (font (size {size}) (thickness {stroke}) (bold no) (italic no))))")
+        };
+        let row = |board: &Board, title: &str| board_checks(House::Jlcpcb, board).into_iter().find(|check| check.title == title);
+        let (_, thin) = super::super::house_rules::tests::board("preflight-thin", None, &[&zone("0.1"), &line("0.1"), &silk("1 0.5", "0.05")]);
+        let zone_row = row(&thin, "Zone minimum width").expect("a zone row appears with a zone");
+        assert_eq!((zone_row.level, zone_row.detail.contains("GNDPOUR")), (Level::Fail, true), "{}", zone_row.detail);
+        let copper_row = row(&thin, "Copper graphic width").expect("a copper graphic row appears with a copper drawing");
+        assert_eq!(copper_row.level, Level::Fail, "{}", copper_row.detail);
+        let silk_line = row(&thin, "Silkscreen line width").expect("a silkscreen line row appears with silk");
+        assert_eq!(silk_line.level, Level::Fail, "{}", silk_line.detail);
+        let silk_text = row(&thin, "Silkscreen text size").expect("a silkscreen text row appears with silk text");
+        assert_eq!(silk_text.level, Level::Fail, "{}", silk_text.detail);
+        let (_, sound) = super::super::house_rules::tests::board("preflight-sound", None, &[&zone("0.25"), &line("0.15"), &silk("1.2 1.0", "0.15")]);
+        for title in ["Zone minimum width", "Copper graphic width", "Silkscreen line width", "Silkscreen text size"] {
+            let check = row(&sound, title).unwrap_or_else(|| panic!("no {title} row"));
+            assert_eq!(check.level, Level::Pass, "{title}: {}", check.detail);
+        }
+        let (_, bare) = super::super::house_rules::tests::board("preflight-bare", None, &[]);
+        for title in ["Zone minimum width", "Copper graphic width", "Silkscreen line width", "Silkscreen text size"] {
+            assert!(row(&bare, title).is_none(), "no {title} row without items of that kind");
+        }
+    }
 }
