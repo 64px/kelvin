@@ -42,6 +42,10 @@ impl Permission {
             Permission::ProgramsOpen => "programs.open",
         }
     }
+
+    pub fn is_reach(self) -> bool {
+        matches!(self, Permission::FilesRead | Permission::FilesWrite | Permission::Network | Permission::ProgramsOpen)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,6 +95,19 @@ impl Permissions {
             };
             if !self.has(needed) {
                 return Err(denied(target, needed));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn require_reads(&self, engine: &Engine, target: &str, diff: &Diff) -> Result<(), Failure> {
+        let design = engine.design();
+        let documents = design.documents();
+        for change in diff.added.iter().chain(&diff.modified).chain(&diff.removed) {
+            match documents.iter().find(|doc| design.name(**doc) == change.document) {
+                Some(kelvin_engine::core::DocId::Board) => self.require(Permission::BoardRead, target)?,
+                Some(kelvin_engine::core::DocId::Screen(_)) => self.require(Permission::SchematicRead, target)?,
+                _ => {}
             }
         }
         Ok(())

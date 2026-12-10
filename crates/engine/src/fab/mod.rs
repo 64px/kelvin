@@ -5,6 +5,7 @@ pub mod checks;
 pub mod house;
 mod house_rules;
 pub mod ibom;
+pub mod order_sheet;
 pub mod panel;
 mod preflight;
 pub mod rotations;

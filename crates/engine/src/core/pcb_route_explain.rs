@@ -6,6 +6,7 @@ use crate::geom::V2;
 use crate::pcb::board::Board;
 use crate::router::pns_kicad_iface::{BoardChange, net_handle};
 
+use super::job::Job;
 use super::pcb_route::RouterInputs;
 use super::pcb_route_auto::{Connection, layers_of};
 use super::pcb_route_limits::apply_to_board;
@@ -14,7 +15,7 @@ const ESCAPE_REACH: f64 = 800_000.0;
 const VIA_REACH: i32 = 1_500_000;
 const VIA_GRID: i32 = 250_000;
 
-pub(super) fn explain(inputs: &RouterInputs, base: &Board, kept: &[BoardChange], connections: &[Connection], failed: &BTreeMap<usize, String>) -> BTreeMap<usize, Value> {
+pub(super) fn explain(inputs: &RouterInputs, base: &Board, kept: &[BoardChange], connections: &[Connection], failed: &BTreeMap<usize, String>, job: &Job) -> BTreeMap<usize, Value> {
     let mut board = base.clone();
     apply_to_board(&mut board, kept);
     let Ok(mut tool) = inputs.build(&board) else { return BTreeMap::new() };
@@ -22,6 +23,9 @@ pub(super) fn explain(inputs: &RouterInputs, base: &Board, kept: &[BoardChange],
     let copper = board.enabled_layers.cu_stack();
     let mut found = BTreeMap::new();
     for &index in failed.keys() {
+        if job.cancelled() {
+            break;
+        }
         let connection = &connections[index];
         let net = net_handle(connection.net);
         let layers = layers_of(&board, connection.source);

@@ -10,6 +10,8 @@ use crate::dialogs::pcb::IMPORT_GRAPHICS;
 use crate::test_ref::installed_pic as board;
 use crate::test_ref::pic_project as pic_path;
 
+mod lifecycle;
+
 fn args(s: &State) -> Value {
     s.palette.form.as_ref().expect("a form is open").call().args
 }
@@ -871,27 +873,6 @@ fn the_zone_manager_orders_the_zones_in_one_list_and_the_move_buttons_reorder_it
     let fourth = board.zones.iter().find(|zone| zone.uuid.to_string() == third).expect("the zone is on the board");
     assert_eq!(fourth.priority, 2, "the zone that moved up from row 4 took the number of the row");
 }
-
-#[test]
-fn cancel_in_the_zone_manager_undoes_the_properties_edited_while_it_was_open_and_ok_keeps_them() {
-    let path = Path::new(crate::test_ref::demo("stickhub/StickHub.kicad_pro"));
-    let mut s = State::blank();
-    s.install(open::open(path, s.look(), None).unwrap());
-    let priority_of = |s: &State, id: &str| s.engine.as_ref().unwrap().design().board.as_ref().unwrap().1.zones.iter().find(|zone| zone.uuid.to_string() == id).map(|zone| zone.priority).unwrap();
-    s.run(Action::ZoneManager);
-    let first = crate::dialogs::pcb::zone_manager::order(&s, s.palette.form.as_ref().unwrap())[0];
-    let id = s.palette.form.as_ref().unwrap().fields[first].source.as_ref().unwrap().value.clone();
-    let before = priority_of(&s, &id);
-    s.engine_call(kelvin_engine::core::Call { command: "item.set".into(), args: json!({ "id": id, "property": "Priority", "value": before + 7 }) });
-    assert_eq!(priority_of(&s, &id), before + 7, "the inspector edit applies at once: {:?}", s.ui.toasts.last().map(|t| t.detail.clone()));
-    form::close(&mut s);
-    assert_eq!(priority_of(&s, &id), before, "Cancel undoes the edit made while the manager was open");
-    s.run(Action::ZoneManager);
-    s.engine_call(kelvin_engine::core::Call { command: "item.set".into(), args: json!({ "id": id, "property": "Priority", "value": before + 7 }) });
-    (crate::dialogs::pcb::ZONE_MANAGER.buttons[0].press)(&mut s);
-    assert_eq!(priority_of(&s, &id), before + 7, "OK keeps the edit");
-}
-
 
 #[test]
 fn the_position_relative_dialog_counts_the_offset_from_the_reference_and_reset_loads_the_current_offset() {

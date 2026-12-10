@@ -18,7 +18,7 @@ use super::pcb_route::RouterInputs;
 use super::pcb_route_auto::{Connection, Entry, Layers, Plan, Worlds, lands};
 use super::pcb_route_connect::{FieldStats, field_leg, field_route};
 use super::pcb_route_field::Bias;
-use super::pcb_route_limits::{apply_to_board, written};
+use super::pcb_route_limits::{apply_to_board, built_on, written};
 use super::pcb_route_pairs::{PairLeg, match_pairs};
 use super::pcb_route_spec::{Spec, Window};
 use super::pcb_route_tune::{MIN_GAIN, Tuned, tune};
@@ -339,7 +339,7 @@ pub(super) fn match_lengths(plan: &Plan, board: &Board, inputs: &RouterInputs, s
                 apply_to_board(&mut rest, &entry.changes);
             }
             let laid: Vec<BoardChange> = own.iter().flat_map(|&slot| log[slot].changes.clone()).collect();
-            match own.last().ok_or_else(|| "the shorter net has no track of its own to tune".to_string()).and_then(|&last| tune(&rest, inputs, &laid, short, &[window], job).map(|tuned| (last, tuned))) {
+            match own.last().filter(|_| !built_on(log, &own)).ok_or_else(|| "the shorter net has no track of its own to tune".to_string()).and_then(|&last| tune(&rest, inputs, &laid, short, &[window], job).map(|tuned| (last, tuned))) {
                 Ok((last, Tuned::Reached { changes, .. })) => {
                     for &slot in &own {
                         log[slot].changes.clear();

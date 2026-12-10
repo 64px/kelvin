@@ -106,6 +106,7 @@ pub fn view(s: &State, d: &EmbeddedFilesDialog, window: [f32; 2]) -> El {
         .child(toolbar(d, c))
         .child(list)
         .children(fonts)
+        .children(d.error.as_ref().map(|error| row().px(16.0).py(crate::theme::step::S1H).child(text(error.clone()).font(ty::LABEL).color(c.error).grow(1.0).min_w(0.0).max_lines(3))))
         .child(footer);
     el().key("embedded-files-scrim")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))

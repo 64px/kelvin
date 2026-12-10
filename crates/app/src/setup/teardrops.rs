@@ -6,8 +6,8 @@ use rune::{El, TextEdit, col, text};
 use rune_kit::{Checkbox, Kit};
 use serde_json::{Map, Value, json};
 
-use super::fields::{INPUT_W, Length, Number, input, labelled, units_label};
-use super::{Body, body_mut};
+use super::fields::{INPUT_W, Length, Number, input, labelled, number, required, units_label};
+use super::{Body, Fault, body_mut};
 use crate::shell::State;
 use crate::theme::text as ty;
 
@@ -68,12 +68,13 @@ impl Draft {
     pub fn args(&self, units: EdaUnits) -> Result<Value, (String, String)> {
         let mut out = Map::new();
         for ((name, _), target) in TEARDROP_TARGETS.iter().zip(&self.targets) {
+            let field = |key: &str| format!("{name}.{key}");
             let mut entry = json!({
-                "max_length": target.max_length.get(units).unwrap_or(0),
-                "max_width": target.max_width.get(units).unwrap_or(0),
-                "length_ratio": target.best_length.get() / 100.0,
-                "width_ratio": target.best_width.get() / 100.0,
-                "width_to_size_filter_ratio": target.filter.get() / 100.0,
+                "max_length": required(&target.max_length, units, &field("max_length"))?,
+                "max_width": required(&target.max_width, units, &field("max_width"))?,
+                "length_ratio": number(&target.best_length, &field("length_ratio"))? / 100.0,
+                "width_ratio": number(&target.best_width, &field("width_ratio"))? / 100.0,
+                "width_to_size_filter_ratio": number(&target.filter, &field("width_to_size_filter_ratio"))? / 100.0,
                 "curved_edges": target.curved_edges,
                 "allow_two_tracks": target.allow_two_tracks,
             });
@@ -85,13 +86,15 @@ impl Draft {
         Ok(Value::Object(out))
     }
 
-    pub fn view(&self, s: &State, k: &Kit, units: EdaUnits) -> El {
+    pub fn view(&self, s: &State, k: &Kit, fault: Option<&Fault>, units: EdaUnits) -> El {
         let c = &s.theme.c;
         let unit = units_label(units);
         let sections = self.targets.iter().zip(TARGETS).enumerate().map(|(i, (target, (heading, hint, two_tracks)))| {
             let percent = format!("%( {hint} )");
             let number = |key: &'static str, edit: &TextEdit, pick: fn(&mut Target) -> &mut TextEdit| {
-                input(k, edit, format!("{}.{key}", TEARDROP_TARGETS[i].0), false, INPUT_W, move |s: &mut State| pick(&mut draft(s).targets[i]))
+                let field = format!("{}.{key}", TEARDROP_TARGETS[i].0);
+                let invalid = fault.is_some_and(|f| f.field == field);
+                input(k, edit, field, invalid, INPUT_W, move |s: &mut State| pick(&mut draft(s).targets[i]))
             };
             let check = |label: &'static str, on: bool, flip: fn(&mut Target)| {
                 Checkbox::new(on).label(label).on_toggle(move |s: &mut State| flip(&mut draft(s).targets[i])).build(k)
@@ -111,5 +114,52 @@ impl Draft {
                 .child(check("Curved edges", target.curved_edges, |t| t.curved_edges = !t.curved_edges))
         });
         col().gap(24.0).children(sections)
+    }
+}
+
+pub(super) fn scene_error(s: &mut State) {
+    s.open_setup(super::Kind::Board);
+    let page = super::dialog(s).page_index("Teardrops");
+    super::dialog(s).current = page;
+    draft(s).targets[0].max_length.edit = TextEdit::new("abc");
+    s.apply_setup();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_teardrop_max_length_that_is_not_a_length_is_an_error_not_zero() {
+        let mut draft = Draft::load(&json!({}), EdaUnits::Mm);
+        for target in &mut draft.targets {
+            target.max_length.edit = TextEdit::new("1");
+            target.max_width.edit = TextEdit::new("1");
+        }
+        draft.targets[0].max_length.edit = TextEdit::new("abc");
+        assert_eq!(draft.args(EdaUnits::Mm), Err(("round.max_length".to_owned(), "The text is not a length.".to_owned())));
+        draft.targets[0].max_length.edit = TextEdit::new("0.5");
+        draft.targets[0].max_length.edit = TextEdit::new("");
+        assert_eq!(draft.args(EdaUnits::Mm), Err(("round.max_length".to_owned(), "Enter a length.".to_owned())));
+        draft.targets[0].max_length.edit = TextEdit::new("1");
+        draft.targets[0].best_length.edit = TextEdit::new("abc");
+        assert_eq!(draft.args(EdaUnits::Mm), Err(("round.length_ratio".to_owned(), "The text is not a number.".to_owned())));
+    }
+
+    #[test]
+    fn a_bad_teardrop_length_stops_ok_and_writes_nothing() {
+        let (directory, mut s) = crate::shell::plot_board_tests::board_copy("setup-teardrops-bad-length");
+        let file = directory.join("pic_programmer.kicad_pro");
+        let before = std::fs::read(&file).unwrap();
+        s.open_setup(crate::setup::Kind::Board);
+        let page = crate::setup::dialog(&mut s).page_index("Teardrops");
+        crate::setup::dialog(&mut s).current = page;
+        draft(&mut s).targets[0].max_length.edit = TextEdit::new("abc");
+        s.apply_setup();
+        assert!(s.setup.is_some(), "OK leaves the dialog open");
+        let fault = crate::setup::dialog(&mut s).fault.as_ref().expect("a fault on the page");
+        assert_eq!((fault.field.as_str(), fault.message.as_str()), ("round.max_length", "The text is not a length."));
+        assert_eq!(std::fs::read(&file).unwrap(), before, "the project file is unchanged");
+        let _ = std::fs::remove_dir_all(&directory);
     }
 }
