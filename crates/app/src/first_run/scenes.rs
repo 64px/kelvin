@@ -142,8 +142,7 @@ fn open_scan(s: &mut State, name: &str, scan: Scan, installed: Option<PathBuf>) 
 
 fn empty_machine(name: &str) -> Machine {
     let home = std::env::temp_dir().join("kelvin-first-run-scene").join(name);
-    let _ = std::fs::remove_dir_all(&home);
-    std::fs::create_dir_all(&home).expect("scene first_run home: create fixture directory");
+    put(&home.join(".kelvin-scene-home"), "");
     let mut machine = Machine::at(&home);
     machine.os = Os::Mac;
     machine.app_data = home.join("Library/Application Support");
