@@ -108,7 +108,7 @@ fn grid_head(c: &Colors) -> El {
     head
 }
 
-fn cell(p: &LibraryTables, tab: usize, row_index: usize, column: usize, width: Option<f32>) -> El {
+fn cell(p: &LibraryTables, c: &Colors, tab: usize, row_index: usize, column: usize, width: Option<f32>) -> El {
     let Some(entry) = p.sides[tab].as_ref().and_then(|side| side.entries.get(row_index)) else { return el() };
     let invalid = column == NICKNAME && p.invalid == Some((tab, row_index));
     let input = TextInput::new(&entry.cells[column])
@@ -122,9 +122,26 @@ fn cell(p: &LibraryTables, tab: usize, row_index: usize, column: usize, width: O
         .on_change(move |s: &mut State, _| s.library_tables_select(row_index))
         .build(&p.kit)
         .key(format!("library-cell-{tab}-{row_index}-{column}"));
+    let stored = &entry.cells[column];
+    let body = if column == URI && !stored.text.is_empty() && !stored.focused && !stored.text.contains('$') {
+        let full = stored.text.clone();
+        row()
+            .key(format!("library-cell-{tab}-{row_index}-{column}"))
+            .items_center()
+            .cursor(Cursor::Text)
+            .focusable(true)
+            .on_press(move |s: &mut State| edit_of(s, row_index, column).focused = true)
+            .on_key(move |s: &mut State, _, _| {
+                edit_of(s, row_index, column).focused = true;
+                false
+            })
+            .child(cut(text(shown(std::path::Path::new(&full))).font(ty::LABEL).color(c.ink), &full, Cut::Middle).grow(1.0).min_w(0.0))
+    } else {
+        input
+    };
     match width {
-        Some(width) => row().w(width).shrink().px(4.0).child(input.grow(1.0).min_w(0.0)),
-        None => row().grow(1.0).min_w(0.0).px(4.0).child(input.grow(1.0).min_w(0.0)),
+        Some(width) => row().w(width).shrink().px(4.0).child(body.grow(1.0).min_w(0.0)),
+        None => row().grow(1.0).min_w(0.0).px(4.0).child(body.grow(1.0).min_w(0.0)),
     }
 }
 
@@ -150,9 +167,9 @@ fn line(s: &State, position: usize) -> El {
     let Some(entry) = p.side().and_then(|side| side.entries.get(index)) else { return el() };
     let on = p.selected == Some(index);
     let marker = row().key(format!("library-select-{index}")).w(SELECT_W).shrink().h(ROW_H).items_center().justify_center().cursor(Cursor::Pointer).focusable(true).role("row").checked(on).label("Select row").on_press(move |s: &mut State| s.library_tables_select(index)).child(text((index + 1).to_string()).font(ty::MONO).color(if on { c.ink } else { c.ink_muted }));
-    let mut line = row().h(ROW_H).px(12.0).items_center().fill(crate::shell::chrome::stripe(s, position, if on { c.accent_wash } else { Color::TRANSPARENT })).child(marker).child(flag(p, index, false, entry.enabled)).child(flag(p, index, true, entry.visible)).child(cell(p, p.tab, index, NICKNAME, Some(COLUMNS[0].2))).child(cell(p, p.tab, index, URI, None));
+    let mut line = row().h(ROW_H).px(12.0).items_center().fill(crate::shell::chrome::stripe(s, position, if on { c.accent_wash } else { Color::TRANSPARENT })).child(marker).child(flag(p, index, false, entry.enabled)).child(flag(p, index, true, entry.visible)).child(cell(p, c, p.tab, index, NICKNAME, Some(COLUMNS[0].2))).child(cell(p, c, p.tab, index, URI, None));
     for (column, _, width) in &COLUMNS[1..] {
-        line = line.child(cell(p, p.tab, index, *column, Some(*width)));
+        line = line.child(cell(p, c, p.tab, index, *column, Some(*width)));
     }
     line
 }

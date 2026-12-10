@@ -111,6 +111,10 @@ fn create_button(ready: bool, k: &rune_kit::Kit) -> El {
     if ready { shown.on_press(|s: &mut State| create(s, false)) } else { shown.disabled(true).opacity(0.4) }
 }
 
+fn folder_path(s: &mut State) -> &mut TextEdit {
+    &mut s.manager.folder
+}
+
 fn browse_folder(s: &mut State, _tx: &mut Tx) {
     super::ask_folder(s);
 }
@@ -149,7 +153,7 @@ pub fn pane(s: &State, height: f32) -> El {
         .min_w(0.0)
         .caret(c.accent, c.accent_wash)
         .on_edit(|s: &mut State| &mut s.manager.folder);
-    let folder_field = path_field(c, "project-folder", folder, &s.manager.folder.text, PathKind::Folder, browse_folder);
+    let folder_field = path_field(c, "project-folder", folder, &s.manager.folder, PathKind::Folder, folder_path, browse_folder);
     let error = s.manager.form_error.clone().map(|e| text(e).font(ty::LABEL).color(c.error).wrap());
     let form = col()
         .key("new-form")

@@ -117,6 +117,10 @@ fn group(c: &Colors, label: &str) -> El {
     row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text(label.to_owned()).font(ty::LABEL_STRONG).color(c.ink_muted))
 }
 
+fn print_output(s: &mut State) -> &mut TextEdit {
+    &mut s.gerbview.print.as_mut().expect("the card is open").output
+}
+
 fn browse_output(s: &mut State, tx: &mut Tx) {
     let Some(print) = s.gerbview.print.as_ref() else { return };
     let current = PathBuf::from(print.output.text.trim());
@@ -207,10 +211,10 @@ pub fn panel(s: &State) -> Option<El> {
         .grow(1.0)
         .min_w(0.0)
         .caret(c.accent, c.accent_wash)
-        .on_edit(|s: &mut State| &mut s.gerbview.print.as_mut().expect("the card is open").output);
+        .on_edit(print_output);
     let output_row = col().px(12.0).gap(4.0)
         .child(text("Output file").font(ty::LABEL).color(c.ink_muted))
-        .child(path_field(c, "gerber-print-output", output_input, &print.output.text, PathKind::Save, browse_output));
+        .child(path_field(c, "gerber-print-output", output_input, &print.output, PathKind::Save, print_output, browse_output));
     let typed = print.output.text.trim();
     let file = if typed.is_empty() { s.gerbview.mru.join(OUTPUT_FILE) } else { PathBuf::from(typed) };
     let footer = row()

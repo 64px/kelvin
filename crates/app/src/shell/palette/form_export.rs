@@ -95,6 +95,8 @@ impl Form {
                 None => Some(field),
             })
             .collect();
+        let mut output_edit = TextEdit::new(&output);
+        output_edit.focused = true;
         let mut form = Form {
             name,
             title,
@@ -125,7 +127,7 @@ impl Form {
             checker: None,
             own_steps: Vec::new(),
             applying: false,
-            export: Some(Box::new(Export { spec, path: TextEdit::new(&output), replace: false, notice, log: None, suffix: None, running: None })),
+            export: Some(Box::new(Export { spec, path: output_edit, replace: false, notice, log: None, suffix: None, running: None })),
         };
         for (name, value) in spec.initial {
             if !form.fill(name, value) {
@@ -580,6 +582,13 @@ fn plain(message: &str) -> String {
     words
 }
 
+fn export_path(s: &mut State) -> &mut TextEdit {
+    match s.palette.form.as_mut().and_then(|form| form.export.as_mut()) {
+        Some(export) => &mut export.path,
+        None => &mut s.palette.spare,
+    }
+}
+
 fn browse_output(s: &mut State, tx: &mut Tx) {
     let Some(export) = s.palette.form.as_ref().and_then(|form| form.export.as_ref()) else { return };
     let current = PathBuf::from(&export.path.text);
@@ -616,10 +625,7 @@ pub fn output_field(form: &Form, c: &Colors) -> Option<El> {
         .min_w(0.0)
         .placeholder(export.spec.job.map_or("Path of the file to write", |job| job.placeholder), c.ink_muted)
         .caret(c.accent, c.accent_wash)
-        .on_edit(edit_access(|s: &mut State| match s.palette.form.as_mut().and_then(|f| f.export.as_mut()) {
-            Some(export) => &mut export.path,
-            None => &mut s.palette.spare,
-        }))
+        .on_edit(edit_access(export_path))
         .on_input_change(|s: &mut State, _| {
             if let Some(form) = s.palette.form.as_mut() {
                 if let Some(export) = form.export.as_mut() {
@@ -641,7 +647,7 @@ pub fn output_field(form: &Form, c: &Colors) -> Option<El> {
             }
             _ => false,
         });
-    let boxed = path_field(c, OUTPUT_KEY, input, &export.path.text, PathKind::Save, browse_output);
+    let boxed = path_field(c, OUTPUT_KEY, input, &export.path, PathKind::Save, export_path, browse_output);
     let also = export.spec.files.get(1..).unwrap_or_default();
     let note = if !about.is_empty() {
         about

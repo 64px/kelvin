@@ -78,7 +78,9 @@ impl State {
             })
             .collect();
         let description = if destination.description.is_empty() { default_description(destination.destination_type).to_owned() } else { destination.description.clone() };
-        let form = DestinationDialog { index, description: TextEdit::new(&description), path: TextEdit::new(&destination.output_path), jobs, relative: None, destination, error: None, kit: kit(&self.theme.c) };
+        let mut path = TextEdit::new(&destination.output_path);
+        path.focused = true;
+        let form = DestinationDialog { index, description: TextEdit::new(&description), path, jobs, relative: None, destination, error: None, kit: kit(&self.theme.c) };
         self.destination_dialog = Some(Box::new(form));
         self.ui.palette_open = false;
     }

@@ -1,10 +1,11 @@
 use std::path::Path;
 
-use rune::{El, Tx, col, row, text};
+use rune::{Cursor, El, TextEdit, Tx, col, row, text};
 use rune_kit::glyphs;
 
 use super::State;
-use super::chrome::icon_button;
+use super::chrome::{Cut, cut, icon_button};
+use super::home::shown;
 use crate::theme::{Colors, radius, space, step, text as ty};
 
 const FIELD_H: f32 = 32.0;
@@ -46,8 +47,26 @@ fn message(value: &str, kind: &PathKind) -> Option<String> {
     }
 }
 
-pub fn path_field(c: &Colors, key: &str, input: El, value: &str, kind: PathKind, browse: fn(&mut State, &mut Tx)) -> El {
-    let shown_input = input.grow(1.0).min_w(0.0);
+pub fn path_field(c: &Colors, key: &str, input: El, edit: &TextEdit, kind: PathKind, access: fn(&mut State) -> &mut TextEdit, browse: fn(&mut State, &mut Tx)) -> El {
+    let value = &edit.text;
+    let shown_input = if value.is_empty() || edit.focused || value.contains('$') {
+        input.grow(1.0).min_w(0.0)
+    } else {
+        let full = value.clone();
+        row()
+            .key(key.to_owned())
+            .grow(1.0)
+            .min_w(0.0)
+            .items_center()
+            .cursor(Cursor::Text)
+            .focusable(true)
+            .on_press(move |s: &mut State| access(s).focused = true)
+            .on_key(move |s: &mut State, _, _| {
+                access(s).focused = true;
+                false
+            })
+            .child(cut(text(shown(Path::new(&full))).font(ty::FIGURE).color(c.ink), &full, Cut::Middle).grow(1.0).min_w(0.0))
+    };
     let boxed = row()
         .key(format!("{key}-box"))
         .h(FIELD_H)

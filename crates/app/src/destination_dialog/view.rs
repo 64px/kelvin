@@ -21,6 +21,10 @@ fn form(s: &mut State) -> &mut DestinationDialog {
     s.destination_dialog.as_mut().expect("open")
 }
 
+fn dest_path(s: &mut State) -> &mut rune::TextEdit {
+    &mut form(s).path
+}
+
 fn jobs(p: &DestinationDialog, c: &Colors) -> El {
     let mut rows = col().key("destination-jobs").h(180.0).scroll(ScrollSpec { stick_bottom: false }).border(0.5, c.edge).radius(radius::ROW).px(8.0).py(4.0);
     for (at, (_, label, on)) in p.jobs.iter().enumerate() {
@@ -40,7 +44,7 @@ pub fn view(s: &State, p: &DestinationDialog, window: [f32; 2]) -> El {
     let description = TextInput::new(&p.description).width(None).label("Description").text_style(ty::LABEL).height(ROW_H + 4.0).on_edit(|s: &mut State| &mut form(s).description).build(&p.kit).key("destination-description");
     let path = TextInput::new(&p.path).width(None).label("Destination path").text_style(ty::LABEL).height(ROW_H + 4.0).on_edit(|s: &mut State| &mut form(s).path).build(&p.kit).key("destination-path").grow(1.0).min_w(0.0);
     let kind = if p.destination.destination_type == DestinationType::Folder { PathKind::Folder } else { PathKind::Save };
-    let path = path_field(c, "destination", path, &p.path.text, kind, State::destination_browse);
+    let path = path_field(c, "destination-path", path, &p.path, kind, dest_path, State::destination_browse);
     let archive = (p.destination.destination_type == DestinationType::Archive).then(|| line(c, "Format", text("Zip").font(ty::LABEL).color(c.ink_muted)));
     let relative = p.relative.is_some().then(|| {
         let yes = Button::new("Yes").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.destination_use_relative(true)).build(&p.kit).key("destination-relative-yes");
