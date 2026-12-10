@@ -398,6 +398,7 @@ fn a_zoom_warp_without_a_window_pointer_lands_in_the_middle_of_the_canvas_beside
     frames(&mut rt, 3);
     let mut warped = None;
     rt.update(|s: &mut State, _| {
+        s.canvases[BOARD].set_viewport([764.0, 642.0]);
         s.ui.common.input_center_on_zoom = true;
         s.ui.pointer = Some([200.0, 150.0]);
         s.ui.pointer_window = None;
