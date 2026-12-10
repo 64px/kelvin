@@ -60,7 +60,6 @@ fn middle(name: &str) -> String {
 fn heading(c: &Colors, title: &str, lead: &str) -> El {
     col().child(text(title.to_owned()).font(ty::ONBOARD).color(c.ink).wrap())
         .child(text(lead.to_owned()).font(ty::ONBOARD_LEAD).color(c.ink_muted).wrap().mt(HEADING_GAP))
-        .shrink_0()
 }
 
 fn radio(c: &Colors, on: bool) -> El {
@@ -70,7 +69,7 @@ fn radio(c: &Colors, on: bool) -> El {
 
 fn choice(c: &Colors, key: &str, title: &str, words: &str, on: bool) -> El {
     let face = col().key(key.to_owned())
-        .p(step::S4)
+        .padding(step::S4)
         .radius(radius::CHOICE)
         .role("radio")
         .label(title.to_owned())
@@ -84,7 +83,7 @@ fn choice(c: &Colors, key: &str, title: &str, words: &str, on: bool) -> El {
                 .child(col().grow(1.0).min_w(0.0).child(text(title.to_owned()).font(ty::BODY_STRONG).color(c.ink)).child(text(words.to_owned()).font(ty::LABEL).color(c.ink_muted).wrap().mt(space::STRIP_GAP)))
                 .child(radio(c, on)),
         );
-    if on { face.border(stroke::SELECTED, c.ink) } else { face.border(stroke::HAIRLINE, c.edge).hover(c.hover) }
+    if on { face.border(stroke::RING, c.ink) } else { face.border(stroke::HAIRLINE, c.edge).hover(c.hover) }
 }
 
 fn agent_lines(open: &FirstRun, c: &Colors) -> El {
@@ -94,7 +93,7 @@ fn agent_lines(open: &FirstRun, c: &Colors) -> El {
         return list.child(text("None found yet. Kelvin is ready when you install one.").font(ty::LABEL).color(c.ink_muted).wrap());
     }
     let list = list.children(found.into_iter().map(|agent| {
-        let kept = matches!(agent.seen.link, Link::Other { .. }).then(|| text("keeps its own entry").font(ty::LABEL).color(c.ink_muted));
+        let kept = matches!(agent.seen.link, Link::Different(_)).then(|| text("keeps its own entry").font(ty::LABEL).color(c.ink_muted));
         row().key(format!("first-run-agent-{}", agent.seen.client.id()))
             .gap(step::S4)
             .items_center()
@@ -115,7 +114,7 @@ fn ai_step(open: &FirstRun, c: &Colors) -> El {
 }
 
 fn tray(c: &Colors, board: &Board) -> El {
-    let tray = el().size(boards::TRAY[0], boards::TRAY[1]).shrink_0().center().radius(radius::BUTTON).fill(c.ground).border(stroke::HAIRLINE, c.rule);
+    let tray = el().size(boards::TRAY[0], boards::TRAY[1]).center().radius(radius::BUTTON).fill(c.ground).border(stroke::HAIRLINE, c.rule);
     match &board.plate {
         Plate::Drawing => tray,
         Plate::Shown(thumb) => tray.child(el().size(thumb.size[0], thumb.size[1]).pixels(&thumb.pixels).key(format!("first-run-thumb-{}", board.name)).transition(motion::enter_only(motion::SLOW)).role("img").label(format!("{}, top side", board.name))),
@@ -140,7 +139,7 @@ fn facts(board: &Board) -> String {
 
 fn board_row(c: &Colors, at: usize, board: &Board, on: bool) -> El {
     let face = row().key(format!("first-run-board-{at}"))
-        .p(step::S2)
+        .padding(step::S2)
         .gap(step::S3)
         .items_center()
         .radius(radius::PANEL)
@@ -154,7 +153,7 @@ fn board_row(c: &Colors, at: usize, board: &Board, on: bool) -> El {
         .on_press(move |s: &mut State| s.first_run_pick_board(at))
         .child(tray(c, board))
         .child(col().grow(1.0).min_w(0.0).child(text(board.name.clone()).font(ty::BODY_MEDIUM).color(c.ink).truncate_middle()).child(text(facts(board)).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3)));
-    if on { face.border(stroke::SELECTED, c.ink) } else { face.border(stroke::SELECTED, rune::Color::TRANSPARENT).hover(c.hover) }
+    if on { face.border(stroke::RING, c.ink) } else { face.border(stroke::RING, rune::Color::TRANSPARENT).hover(c.hover) }
 }
 
 fn boards_step(open: &FirstRun, c: &Colors) -> El {
@@ -201,10 +200,10 @@ fn step_column(s: &State, open: &FirstRun, shown: Step, which: Step) -> El {
         .offset_motion(motion::DRAWER)
         .opacity(if current { 1.0 } else { 0.0 })
         .opacity_motion(motion::MODERATE)
-        .scroll(ScrollSpec::default())
+        .scroll(ScrollSpec { stick_bottom: false })
         .scroll_edge_fade(2.0 * space::ROW_PAD)
         .child(heading(c, title, &lead))
-        .child(body.mt(LEAD_GAP).shrink_0());
+        .child(body.mt(LEAD_GAP));
     if current { column } else { column.inert().a11y_hidden() }
 }
 
@@ -246,7 +245,6 @@ fn footer(s: &State, open: &FirstRun) -> El {
         Step::Failed => ((!open.everything_failed).then(|| link(c, "first-run-retry", "Try again").on_press(|s: &mut State| s.first_run_retry(true))), fresh()),
     };
     col().key("first-run-footer")
-        .shrink_0()
         .pt(step::S3)
         .gap(step::S2)
         .child(primary(c, label, !open.busy()).on_press(|s: &mut State| s.first_run_primary(true)))
@@ -260,7 +258,7 @@ fn masthead(c: &Colors, step: Step) -> El {
         Step::Boards | Step::Failed => 3,
     };
     let marks = row().gap(DOT_GAP).a11y_hidden().children((0..3).map(|at| el().key(format!("first-run-dot-{at}")).size(DOT[0], DOT[1]).radius(radius::MARK).fill(if at < lit { c.ink } else { c.pressed }).motion(motion::MODERATE)));
-    row().key("first-run-masthead").shrink_0().items_center().child(wordmark(BRAND_W, c.ink)).child(spacer()).child(marks)
+    row().key("first-run-masthead").items_center().child(wordmark(BRAND_W, c.ink)).child(spacer()).child(marks)
 }
 
 fn panel(s: &State, open: &FirstRun) -> El {

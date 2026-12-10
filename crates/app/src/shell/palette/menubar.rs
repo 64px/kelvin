@@ -1022,7 +1022,6 @@ fn language_hits(s: &State, q: &str, path: &str, hits: &mut Vec<Hit>) {
 
 pub const BUTTON: &str = "menu-bar";
 
-#[cfg(test)]
 fn collect_paths(s: &State, path: &str, items: &'static [Item], out: &mut std::collections::HashMap<Action, String>) {
     for item in items {
         match item {
@@ -1063,6 +1062,7 @@ pub(super) fn path_of(s: &State, action: Action) -> Option<String> {
     })
 }
 
+#[cfg(test)]
 pub(crate) fn bar_picks(s: &State) -> Vec<Pick> {
     fn walk_rows(rows: &[Row], out: &mut Vec<Pick>) {
         for row in rows {

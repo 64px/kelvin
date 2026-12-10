@@ -1534,7 +1534,7 @@ pub(super) fn differing(keymap: &Keymap) -> Vec<Differing> {
         }
         let yours = keymap.caps(binding.action);
         let kicads = kicad_caps(binding.id);
-        if yours != kicads || (kicads.is_empty() && !yours.is_empty()) {
+        if yours != kicads {
             rows.push(Differing { id: binding.id, label: binding.name.clone(), yours, kicads });
         }
     }
@@ -1577,8 +1577,8 @@ impl Keymap {
             Some(user) => (Some(user.keys), user.bound),
             None => (None, Vec::new()),
         };
-        let applied = (preset == Preset::KiCad).then_some(kicad);
-        let binds = ROWS
+        let applied = kicad.filter(|_| preset == Preset::KiCad);
+        let binds: Vec<Binding> = ROWS
             .iter()
             .map(|&Row(action, id, label, group, scope, spec)| {
                 let kicad_action = find_action(id);
@@ -1599,7 +1599,7 @@ impl Keymap {
             .collect();
         let platform = KeyPlatform::current();
         let mut by_chord: HashMap<String, Vec<KeyHit>> = HashMap::new();
-        let mut add = |chord: rune::Chord, action: Action, source: KeySource, by_chord: &mut HashMap<String, Vec<KeyHit>>| {
+        let add = |chord: rune::Chord, action: Action, source: KeySource, by_chord: &mut HashMap<String, Vec<KeyHit>>| {
             let hits = by_chord.entry(canon_chord(&chord, platform)).or_default();
             if !hits.iter().any(|hit| hit.action == action && hit.source == source) {
                 hits.push(KeyHit { action, source });

@@ -550,7 +550,7 @@ pub fn search(s: &State) -> Vec<Group> {
             })
             .collect();
         let mut hits: Vec<Hit> = Vec::new();
-        let mut push = |hit: Hit, hits: &mut Vec<Hit>| {
+        let push = |hit: Hit, hits: &mut Vec<Hit>| {
             if !hits.iter().any(|held| held.target == hit.target) {
                 hits.push(hit);
             }

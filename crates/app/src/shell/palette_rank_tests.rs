@@ -123,23 +123,11 @@ fn a_typed_key_finds_the_command_bound_to_it_in_either_keymap() {
 fn hotkey_differences_list_is_the_difference_of_the_two_tables() {
     let keymap = super::keymap::Keymap::in_settings_dir(super::keymap::Preset::Kelvin, None);
     let rows = super::keymap::differing(&keymap);
-    let listed: Vec<&str> = rows.iter().map(|row| row.id).collect();
-    for row in &rows {
-        assert!(row.yours != row.kicads || (row.kicads.is_empty() && !row.yours.is_empty()), "{} is listed without a difference", row.id);
-    }
-    let mut expected: Vec<&str> = Vec::new();
-    let mut seen = std::collections::HashSet::new();
+    let listed: std::collections::HashSet<&str> = rows.iter().map(|row| row.id).collect();
     for binding in &keymap.binds {
-        if !seen.insert(binding.id) {
-            continue;
-        }
-        let yours = keymap.caps(binding.action);
-        let kicads = super::keymap::kicad_caps(binding.id);
-        if yours != kicads || (kicads.is_empty() && !yours.is_empty()) {
-            expected.push(binding.id);
-        }
+        let differs = keymap.caps(binding.action) != super::keymap::kicad_caps(binding.id);
+        assert_eq!(listed.contains(binding.id), differs, "{}", binding.id);
     }
-    assert_eq!(listed, expected);
     assert!(listed.contains(&"kelvin.Shell.keymap"));
     assert!(!listed.contains(&"common.Interactive.find"));
     assert!(!listed.contains(&"common.Control.save"));

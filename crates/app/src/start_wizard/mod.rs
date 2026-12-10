@@ -28,7 +28,6 @@ use rune_kit::Kit;
 
 use crate::shell::State;
 use crate::shell::keymap::{Action, Preset};
-use crate::theme::kit;
 
 pub use agents::Agents;
 pub use open_with::Choices;

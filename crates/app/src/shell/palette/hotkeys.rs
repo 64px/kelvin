@@ -160,26 +160,30 @@ fn differs_head(c: &Colors) -> El {
 
 fn differs_note(s: &State, c: &Colors) -> El {
     let keys = s.keymap.caps(super::super::keymap::Action::SwitchKeymap).join(" ");
+    let note = match s.keymap.preset {
+        Preset::Kelvin => format!("Kelvin keeps KiCad's names. {keys} switches to KiCad's keys."),
+        Preset::KiCad => "You use KiCad's keys. These are the ones Kelvin had to change.".to_owned(),
+    };
     row().px(space::DIALOG_PAD)
         .py(crate::theme::step::S1H)
-        .child(text(format!("Kelvin keeps KiCad's names. {keys} switches to KiCad's keys.")).font(ty::LABEL).color(c.ink_muted))
+        .child(text(note).font(ty::LABEL).color(c.ink_muted))
 }
 
 fn differs_list(s: &State, e: &Editor) -> El {
     let c = &s.theme.c;
     let filter = e.filter.text.trim().to_lowercase();
     let mono = |t: String, c: &Colors| el().w(KEY_W).child(text(t).font(ty::MONO).color(c.ink).max_lines(1).truncate());
-    let shown = |caps: &[String]| if caps.is_empty() { "—".to_owned() } else { caps.join("+") };
+    let shown = |caps: &[String]| if caps.is_empty() { "None".to_owned() } else { caps.join("+") };
     let rows = differing(&s.keymap)
         .into_iter()
-        .filter(|d| filter.is_empty() || d.label.to_lowercase().contains(&filter))
+        .filter(|d| filter.is_empty() || s.tr(&d.label).to_lowercase().contains(&filter))
         .map(|d| {
             row().key(format!("diff-{}", d.id))
                 .h(ROW_H)
                 .px(24.0)
                 .gap(12.0)
                 .items_center()
-                .child(el().w(COMMAND_W).child(text(d.label.clone()).font(ty::BODY).color(c.ink).max_lines(1).truncate().help_when_truncated(d.label.clone())))
+                .child(el().w(COMMAND_W).child(text(s.tr(&d.label).to_owned()).font(ty::BODY).color(c.ink).max_lines(1).truncate().help_when_truncated(s.tr(&d.label).to_owned())))
                 .child(mono(shown(&d.yours), c))
                 .child(mono(shown(&d.kicads), c))
         })

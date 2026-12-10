@@ -125,7 +125,7 @@ fn libraries_under(s: &State, open: &FirstRun, found: &Found) -> Option<El> {
     let count = if missing.len() == 1 { "1 points to a folder that is missing.".to_owned() } else { format!("{} point to folders that are missing.", missing.len()) };
     let see = link(c, "first-run-see-missing", if open.see_missing { "Hide" } else { "See which" }).ml(-step::S1H).on_press(|s: &mut State| s.first_run_see_missing());
     Some(
-        col().child(row().gap(step::S2).items_center().wrap_children().child(text(count).font(ty::LABEL).color(c.warning)).child(see))
+        col().child(row().gap(step::S2).items_center().flex_wrap().child(text(count).font(ty::LABEL).color(c.warning)).child(see))
             .children(open.see_missing.then(|| missing_list(c, missing))),
     )
 }
@@ -140,7 +140,7 @@ fn ledger(s: &State, open: &FirstRun, found: &Found) -> El {
             let own = part != Part::Libraries || found.libraries.symbol + found.libraries.footprint > 0;
             own.then(|| {
                 el().key(format!("first-run-switch-{}", part_name(part)))
-                    .p(step::S1)
+                    .padding(step::S1)
                     .radius(radius::ROW)
                     .role("switch")
                     .label(format!("Bring over {}", part_name(part)))
@@ -191,12 +191,12 @@ fn sources(s: &State, open: &FirstRun) -> El {
             .focus_ring(2.0, 0.0, c.accent)
             .on_press(move |s: &mut State| s.first_run_pick_source(at))
             .child(text(found.name.clone()).font(ty::LABEL_STRONG).color(if on { c.ink } else { c.ink_muted }));
-        if on { chip.border(stroke::SELECTED, c.ink) } else { chip.border(stroke::HAIRLINE, c.edge).hover(c.hover) }
+        if on { chip.border(stroke::RING, c.ink) } else { chip.border(stroke::HAIRLINE, c.edge).hover(c.hover) }
     });
     let used = open.source().and_then(used).map(|words| text(words).font(ty::LABEL).color(c.ink_muted));
-    let chips = (open.found.len() > 1).then(|| row().gap(step::S1H).wrap_children().role("radiogroup").label("KiCad version").children(chips));
+    let chips = (open.found.len() > 1).then(|| row().gap(step::S1H).flex_wrap().role("radiogroup").label("KiCad version").children(chips));
     let single = (open.found.len() == 1).then(|| text(open.found[0].name.clone()).font(ty::LABEL_STRONG).color(c.ink));
-    row().gap(step::S2H).items_center().wrap_children().children(chips).children(single).children(used)
+    row().gap(step::S2H).items_center().flex_wrap().children(chips).children(single).children(used)
 }
 
 fn format_note(open: &FirstRun) -> Option<String> {
@@ -216,7 +216,7 @@ pub fn view(s: &State, open: &FirstRun) -> El {
         .child(sources(s, open))
         .children(format_note(open).map(note))
         .child(ledger(s, open, found))
-        .child(row().ml(-step::S2).gap(step::S1).items_center().wrap_children().children(choose).child(spacer()).child(other))
+        .child(row().ml(-step::S2).gap(step::S1).items_center().flex_wrap().children(choose).child(spacer()).child(other))
         .children(error)
         .child(note("Kelvin sends no usage data. It checks GitHub once a day for a new version; turn that off in Preferences.".to_owned()))
 }
