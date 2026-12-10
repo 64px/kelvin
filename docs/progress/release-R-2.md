@@ -11,10 +11,11 @@ Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
 | R1-S2b | lead | built, quality rows in the ledger; tests pass, each seen failing | int/R-2 | 1 |
 | R1-S2c (+ S2a step 9) | Ember | accepted | [lane](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A8b527d01-44a9-46be-bfad-212e688d8b32%3Adelegate-task%3Ar2-lane-s2c-1), t3/R1-S2c | 1 |
 | R1-S1d | Ember | accepted | [lane](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A8b527d01-44a9-46be-bfad-212e688d8b32%3Adelegate-task%3Ar2-lane-s1d-1), t3/R1-S1d | 1 |
-| R1-S2d | Ember | merged for batch 2; Java 25 lookup merged; step 7 (Freerouting table) not run: the lane stopped while the seat was held, the lead runs it after the baseline | [lane](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A8b527d01-44a9-46be-bfad-212e688d8b32%3Adelegate-task%3Ar2-lane-s2d-1), t3/R1-S2d | 2 |
+| R1-S2d | Ember | merged; step 7 run on five boards (docs/progress/release-R-2-router-vs-freerouting.md), the report fix waits for the orchestrator | [lane](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A8b527d01-44a9-46be-bfad-212e688d8b32%3Adelegate-task%3Ar2-lane-s2d-1), t3/R1-S2d | 2 |
 | R1-gate | Ember | merged for batch 2 with one lead fix (`--close` fails on loaded speed rows); step 5 not done by the orchestrator's ruling | [lane](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A8b527d01-44a9-46be-bfad-212e688d8b32%3Adelegate-task%3Ar2-lane-gate-1), t3/R1-gate | 2 |
 | R1-S1a | lead | built on v02 with R0a and R0b, tests each seen failing, board proof run; waits for the orchestrator | int/R-2 | 3 |
-| R1-S1b, S1c, S3a, S4a, S3b, S3c, X1, S5a, S9a | lead | todo | | |
+| R1-S1b | lead | built, tests seen failing, five-board comparison run; step 5 (check after the lay) dropped with numbers; waits for the orchestrator | int/R-2 | 4 |
+| R1-S1c, S3a, S4a, S3b, S3c, X1, S5a, S9a | lead | todo | | |
 | R1-S4b, S5b, S9b | Ember | todo | | |
 
 ## Decisions
@@ -35,4 +36,4 @@ Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
 - Batch 2 sent 2026-12-10 04:16 at int/R-2 with S2d (without the step 7 table) and the gate.
 - Batch 2 is merged into v02 (1478229ce). Rulings: no per-merge router run; the `video` merge_autorouted failure went to R-1 (R0b); xtask's kelvin-render dependency is logged for the final pass.
 - Batch 1 is merged into v02. Freerouting is on the PC now (`C:/kelvin-build/freerouting/freerouting-2.6.0.jar`, Java at `C:/kelvin-build/jdk25`): the S2d lane runs step 7. It runs only on the PC, headless, never on the MacBook.
-- R0a and R0b are in v02 since 2026-12-10; R1-S1a is built, R1-S1b is next.
+- R0a and R0b are in v02 since 2026-12-10; R1-S1a and R1-S1b are built, R1-S1c is next.
