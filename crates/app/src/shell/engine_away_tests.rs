@@ -488,6 +488,7 @@ fn a_panic_in_history_poisons_the_engine_and_blocks_saves_to_the_original() {
     let shown = super::confirm::shown_texts(&rt.state).unwrap();
     assert_eq!(shown.title, "Kelvin hit an internal error", "{label}");
     assert!(shown.message.contains("may be damaged") && shown.message.contains("files on disk are untouched"), "{label}: {}", shown.message);
+    assert!(shown.message.contains("test: undo panics"), "{label}: the dialog names the cause: {}", shown.message);
     assert_eq!(shown.buttons, ["Save a Copy\u{2026}", "Reload from Disk", "Keep Working"], "{label}");
     assert_eq!(shown.default, Some(super::confirm::Reply::Ok), "{label}");
     let refused = rt.state.engine.as_mut().unwrap().save();
