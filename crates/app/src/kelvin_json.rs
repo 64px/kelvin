@@ -71,14 +71,16 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let lock = OpenOptions::new().create(true).write(true).open(dir.join(LOCK)).unwrap();
         lock.lock().unwrap();
+        let (release, released) = std::sync::mpsc::channel::<()>();
         let holder = std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_secs(2));
+            let _ = released.recv_timeout(std::time::Duration::from_millis(500));
             drop(lock);
         });
         let error = update(&dir, |settings| settings["appearance"] = json!({ "theme": "dark" })).unwrap_err();
         assert!(error.contains("another Kelvin") && error.contains(FILE), "{error}");
-        holder.join().unwrap();
         assert!(!dir.join(FILE).exists(), "nothing was written while the lock was held");
+        release.send(()).unwrap();
+        holder.join().unwrap();
         update(&dir, |settings| settings["appearance"] = json!({ "theme": "dark" })).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
     }
