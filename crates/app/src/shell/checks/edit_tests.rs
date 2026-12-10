@@ -214,7 +214,7 @@ fn kux_after_every_marker_path_the_shown_sheet_equals_a_sheet_built_new() {
     s.set_view(View::Schematic);
     s.catch_up_sheet_emphasis();
     check(&mut s, "DRC from the board, then the sheet");
-    assert!(differing.is_empty());
+    assert!(differing.is_empty(), "{differing:?}");
     let _ = fs::remove_dir_all(&dir);
 }
 
