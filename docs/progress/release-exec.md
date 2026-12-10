@@ -3,6 +3,22 @@
 Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5` on the MacBook (Claude Opus 5.5). Started 2026-12-09 22:48 by `date`.
 Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `LEAD-BRIEF.md`. Each lead keeps `docs/progress/release-<group>.md`.
 
+## PAUSED 2026-12-10 15:3x by the owner
+
+The owner's words: "can you just pause all the subagents? like literally just stop them ... i need to save my claude usage since i need to do work on a hackathon project."
+
+- Every lead task was cancelled (or had finished its turn); the hourly liveness cron (da14d87b) is deleted. At 15:3x no thread ran on the MacBook, the mini or MMHV except the orchestrator. Ember lanes stopped with their leads or had ended; their branches and worktrees are kept.
+- To resume: send each lead a message in its own thread (resume, never restart); each lead re-reads its progress file and its lanes' branches. Re-create the liveness cron.
+- v02 at the pause: see the last row of "Batches merged". 91 packages merged.
+- Open first tasks when work resumes (from the 14:51 full suite, which tested about 83e81a60a):
+  - U-2: U3e broke two engine tests: drawing_sheet out-of-range text ("The property 'Line width': ..." against "property \"Line width\": ...") and pcb_footprint_fields "Fields must have a name." comes back empty (a real fault). Run the whole engine lib suite. Also U-2's theme rule flags 5 lines (theme-check 1).
+  - U-3: fit test fixed (ec454cc6c), preview fit reversal and dimension labels (fa40a70db) not yet sent; the open, rebuild, dock.rs and first_run paths to use fit_margin_px (one margin); box sheet_draw staged_bounds (State).
+  - O-L: box the keymap's by_chord index (State 29,008 B on Windows against 28,864); O2a part 2; O2b.
+  - A-3: batch 3 (A6b, A6c, A6d) plus `kelvin jobset run` special_execute below level `all` (security follow-up).
+  - R-1: R0e (file-size growth fixed by moving the lock message into plugin_runner.rs), then R0c, R0d.
+  - T-C: lanes C3, T2b, T3d were running. A-1: lane A9a was running. U-1: U1e, U1f were running. U-2: U2f, U5 lanes and its batch 2 were running. W: W1/W5 packages, W4A. R-2: R1-S1c and later.
+  - Correction: the 13:23 full-suite row ran on fd5e88eb4, not 0208eb89f (pc-sh snapshots base HEAD at call time). Rule since: do not move base while fullsuite.sh waits for a seat.
+
 ## Machines and seats
 
 | What | State |
@@ -124,6 +140,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 14:3x | U-3 1 | 9d7af5307 | U4a previews, ghosts and point editor (Edit Corners and the group section inside W3A's docked inspector), U4b canvas text and fit. Checked together with A-2 11 (one Mac check). Judged: edit-vertices good; footprint-viewer shows the F.Fab value of R_0603 cut at the bottom edge, from the orchestrator's earlier ruling. Ruling reversed: the preview fit covers every text it draws plus pads, graphics and courtyard; U-3's first task, with the viewer's dimension labels over the pads. Gates as v02 (theme-check 1, U-2's lines) |
 | 2026-12-10 15:0x | A-2 12 | fc66b490f | A8b follow-up: a retried keyed `do {create: true}` returns the first result with `repeated: true` instead of "already exists"; a keyed create whose script failed runs the script again on retry without creating again (same key and path). New test seen failing on the old order. A-2 complete; only the live-agent measurements remain, after the full merge |
 | 2026-12-10 15:1x | A-3 2 | f155434eb | SECURITY (A-3 found, A7c): at the default level `project` an agent could run any shell command through SPICE text (`sim.run` with a .control block, or a measurement with `; shell`), reproduced with a harmless touch. Fix: all 15 RunsSimulator rows need `all`; `kelvin sch sim` refuses below `all` under KELVIN_LEVEL; test over every RunsSimulator operation, both new tests seen failing. Other ngspice paths: JS plugins refuse RunsSimulator at any level, agent-started Python plugins need `all`, IPC API has no simulator. No SPICE filtering (ruling). Simulation at `project` (netlist check or sandboxed ngspice) goes to a later version. Follow-up asked: `kelvin jobset run` runs special_execute programs under any KELVIN_LEVEL |
+| 2026-12-10 15:3x | U-1 5 | b7e2721c7 | U1b: 22 simple dialogs on the shell (lead fixes: it did not compile, Export to File default, Cancel on sheet pin, footer reasons, symbol checker overflow); U1a fixes: modal between title and status bar, one section heading, report pinned above footer, Preview changes no longer toasts "Nothing changed". Adds nothing to State (29,008 B as plain v02). Gates as v02 (theme-check 1); agent-text 73beb384. Open with U-1: U1e, U1f (modeless canvas input, chooser at 960x640, fixed scene time) |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -209,7 +226,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | U0d | U-1 | Ember | L | 3 | merged | U-1 3 | done/U0d.md |
 | U0e | U-1 | Ember | L | 3 | merged | U-1 3 | done/U0e.md |
 | U1a | U-1 | Sonnet | L | 3 | merged | U-1 4 | done/U1a.md |
-| U1b | U-1 | Ember | L | 4 | todo | | |
+| U1b | U-1 | Ember | L | 4 | merged | U-1 5 | done/U1b.md |
 | U1e | U-1 | Ember | M | 4 | todo | | |
 | U1c | U-1 | Ember | L | 5 | todo | | |
 | U1d | U-1 | Ember | L | 6 | todo | | |
