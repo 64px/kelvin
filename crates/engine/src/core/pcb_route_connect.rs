@@ -12,13 +12,13 @@ use crate::router::pns_via::ViaType;
 use crate::router::router_tool::{LayerEvent, RouterTool};
 
 use super::pcb_route_auto::{Connection, Layers, Plan, Worlds, PAD_ERROR};
-use super::pcb_route_cross::{CROSSES_OWN, OwnEnds, crosses_own};
+use super::pcb_route_own::OwnEnds;
 use super::pcb_route_field::{self as field, Waypoint};
 use super::pcb_route_limits::{ViaBan, written};
 use super::pcb_route_plan::end_name;
 
 pub(super) const STOPPED: &str = "stopped";
-pub(super) const END_TRIM: i64 = 400_000;
+const END_TRIM: i64 = 400_000;
 const EXIT_PROBE: i32 = 1_000;
 const EXIT_MARGIN: i32 = 10_000;
 const WIDTH_STEP: i32 = 50_000;
@@ -240,11 +240,6 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
                     let changes = worlds.tool.take_changes();
                     if changes.iter().filter_map(written).any(|item| matches!(item, BoardTrack::Via(via) if no_via(via.pos))) {
                         reasons.push("the router moved a via to a place that takes none".to_string());
-                        worlds.discard()?;
-                        continue;
-                    }
-                    if crosses_own(&changes, board, &worlds.kept, connection.net, &own_free) {
-                        reasons.push(CROSSES_OWN.to_string());
                         worlds.discard()?;
                         continue;
                     }

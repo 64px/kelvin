@@ -28,7 +28,6 @@ use super::job::{Job, Phase};
 use super::pcb_autoroute::selected_items;
 use super::pcb_route_close::{close_lengths, length_windows, lowered, read_spec};
 use super::pcb_route_connect::{field_route, FieldStats, STOPPED};
-use super::pcb_route_cross::{CROSSES_OWN, variant_crosses_own};
 use super::pcb_route_couple::{Group, groups, match_lengths, route_group};
 use super::pcb_route_field::Bias;
 use super::pcb_route_pairs::PairLeg;
@@ -443,12 +442,6 @@ fn try_connection(worlds: &mut Worlds, board: &Board, connection: &Connection, l
         match attempt {
             Ok(()) => {
                 let changes = worlds.tool.take_changes();
-                let gap = worlds.tool.min_clearance();
-                if variant_crosses_own(&changes, board, &worlds.kept, connection, gap) {
-                    reason = CROSSES_OWN.to_string();
-                    worlds.discard()?;
-                    continue;
-                }
                 worlds.keep(&changes)?;
                 return Ok(changes);
             }
