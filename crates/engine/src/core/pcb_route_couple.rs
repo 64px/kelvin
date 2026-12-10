@@ -107,7 +107,7 @@ fn coupled_share(board: &Board, kept: &[BoardChange], net: i32, partner: i32, re
     if total > 0.0 { coupled / total } else { 0.0 }
 }
 
-fn share_of(board: &Board, kept: &[BoardChange], nets: [i32; 2], pitch: i32) -> f64 {
+pub fn share_of(board: &Board, kept: &[BoardChange], nets: [i32; 2], pitch: i32) -> f64 {
     let reach = COUPLED_PITCHES * pitch;
     coupled_share(board, kept, nets[0], nets[1], reach).min(coupled_share(board, kept, nets[1], nets[0], reach))
 }

@@ -9,8 +9,14 @@ use crate::pcb::drc::job::DrcBoard;
 use crate::pcb::drc::provider::RunOptions;
 use crate::pcb::drc::report::{Providers, effective_exclusions, resolve_exclusions};
 use crate::pcb::drc::run::run_tests;
+use crate::geom::V2;
+use crate::kiid::Kiid;
+use crate::pcb::layer::{B_CU, F_CU};
 use crate::pcb::pad::PadAttrib;
-use crate::pcb::track::BoardTrack;
+use crate::pcb::track::{BoardTrack, Track};
+use crate::router::pns_kicad_iface::{BoardChange, net_handle};
+use crate::router::pns_via::ViaType;
+use crate::router::router_tool::LayerEvent;
 
 use super::Engine;
 use super::pcb_tests::{board, call};
@@ -308,6 +314,220 @@ fn a_rule_that_reads_a_committed_track_holds_for_the_next_route() {
     engine.apply_batch(&[call("board.autoroute", json!({}))]).unwrap();
     engine.save().unwrap();
     assert_eq!(placement_added(&before, &drc(&path)), Vec::<String>::new(), "board.autoroute");
+}
+
+const RULES4: &str = "(version 1)\n(rule \"fat\" (condition \"A.Type == 'Track' && A.Width > 0.5mm\") (constraint clearance (min 3mm)))\n(rule \"keeparea\" (condition \"A.insideArea('keep')\") (constraint clearance (min 1mm)))\n(rule \"fatwidth\" (condition \"A.NetClass == 'Fat'\") (constraint track_width (min 0.5mm)))\n(rule \"bigvia\" (condition \"A.Type == 'Via'\") (constraint via_diameter (min 0.7mm)))\n";
+
+fn at_mm(x: f64, y: f64) -> V2 {
+    V2::new((x * 1e6) as i32, (y * 1e6) as i32)
+}
+
+fn routed(world: &mut super::pcb_route_auto::Worlds, from: V2, to: V2, net: i32) -> Vec<BoardChange> {
+    let tool = &mut world.tool;
+    tool.set_active_layer(F_CU);
+    tool.start(from, net_handle(net)).unwrap();
+    tool.route_to(to).unwrap();
+    tool.take_changes()
+}
+
+fn probe_step(patched: &mut super::pcb_route_auto::Worlds, rebuilt: &mut super::pcb_route_auto::Worlds, items: &[Kiid], nets: &[i32], seed: &mut u64, step: usize) {
+    let next = |seed: &mut u64| {
+        *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (*seed >> 33) as u32
+    };
+    let point = |seed: &mut u64| at_mm(4.0 + (next(seed) % 32_000) as f64 / 1000.0, 4.0 + (next(seed) % 26_000) as f64 / 1000.0);
+    for probe in 0..200 {
+        let (patched_free, rebuilt_free) = if next(seed) % 2 == 0 {
+            let (from, to) = (point(seed), point(seed));
+            let net = nets[(next(seed) as usize) % nets.len()];
+            let width = [200_000, 1_000_000][(next(seed) % 2) as usize];
+            let layer = if next(seed) % 5 == 0 { B_CU } else { F_CU };
+            (patched.tool.segment_free(from, to, layer, net_handle(net), width), rebuilt.tool.segment_free(from, to, layer, net_handle(net), width))
+        } else {
+            let at = point(seed);
+            let net = nets[(next(seed) as usize) % nets.len()];
+            let diameter = [600_000, 800_000][(next(seed) % 2) as usize];
+            (patched.tool.via_free(at, net_handle(net), diameter, 300_000), rebuilt.tool.via_free(at, net_handle(net), diameter, 300_000))
+        };
+        assert_eq!(patched_free, rebuilt_free, "step {step} probe {probe}");
+    }
+    for probe in 0..20 {
+        let a = items[(next(seed) as usize) % items.len()];
+        let b = items[(next(seed) as usize) % items.len()];
+        assert_eq!(patched.tool.clearance_between(a, b), rebuilt.tool.clearance_between(a, b), "step {step} pair {probe}: {a} {b}");
+    }
+    let fat_near = |world: &mut super::pcb_route_auto::Worlds| world.tool.segment_free(at_mm(15.0, 11.4), at_mm(25.0, 11.4), F_CU, net_handle(nets[1]), 200_000);
+    let fat_far = |world: &mut super::pcb_route_auto::Worlds| world.tool.segment_free(at_mm(15.0, 11.7), at_mm(25.0, 11.7), F_CU, net_handle(nets[1]), 200_000);
+    assert_eq!(fat_near(patched), fat_near(rebuilt), "step {step} fat near");
+    assert_eq!(fat_far(patched), fat_far(rebuilt), "step {step} fat far");
+    assert!(!fat_near(patched), "step {step}: 2.8mm from a fat track must collide at 3mm");
+    assert!(fat_far(patched), "step {step}: 3.1mm from a fat track must be free");
+    let area_in = |world: &mut super::pcb_route_auto::Worlds| world.tool.segment_free(at_mm(29.5, 21.1), at_mm(31.5, 21.1), F_CU, net_handle(nets[1]), 200_000);
+    let area_out = |world: &mut super::pcb_route_auto::Worlds| world.tool.segment_free(at_mm(9.5, 27.1), at_mm(11.5, 27.1), F_CU, net_handle(nets[0]), 200_000);
+    assert_eq!(area_in(patched), area_in(rebuilt), "step {step} area in");
+    assert_eq!(area_out(patched), area_out(rebuilt), "step {step} area out");
+    assert!(!area_in(patched), "step {step}: 0.5mm inside the keep area must collide at 1mm");
+    if step == 1 {
+        assert!(area_out(patched), "step {step}: 0.5mm outside the keep area must be free at 0.2mm");
+    }
+}
+
+#[test]
+fn a_patched_world_gives_the_answers_of_a_rebuilt_world_on_a_board_with_rules() {
+    let thru = |index: u32, at: (f64, f64), net: &str| pad(index, at, net).replace("smd rect (at 0 0) (size 1 1) (layers \"F.Cu\")", "thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers \"*.Cu\")");
+    let zone = "(zone (net \"\") (name \"keep\") (layer \"F.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000499\") (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy 24 16) (xy 36 16) (xy 36 30) (xy 24 30)))) ";
+    let items = format!(
+        "{zone}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
+        pad(1, (6.0, 8.0), "A"),
+        pad(2, (34.0, 8.0), "A"),
+        pad(3, (6.0, 14.0), "A"),
+        pad(4, (10.0, 14.0), "B"),
+        pad(5, (10.0, 26.0), "B"),
+        pad(6, (16.0, 26.0), "B"),
+        pad(7, (20.0, 14.0), "C"),
+        pad(8, (20.0, 26.0), "C"),
+        pad(9, (26.0, 32.0), "C"),
+        thru(10, (26.0, 14.0), "D"),
+        thru(11, (26.0, 26.0), "D"),
+        pad(12, (22.0, 20.0), "E"),
+        pad(13, (30.0, 20.0), "E"),
+        pad(14, (6.0, 34.0), "T"),
+        pad(15, (34.0, 34.0), "T"),
+        pad(16, (34.0, 14.0), "G"),
+        pad(17, (34.0, 26.0), "G"),
+    );
+    let (engine, _) = on_disk("rule-worlds", &items, RULES4, FAT_CLASS);
+    let pcb = engine.design().pcb();
+    let net = |name: &str| pcb.find_net_by_name(name).unwrap();
+    let nets: Vec<i32> = ["A", "B", "C", "D", "E", "T", "G"].iter().map(|name| net(name)).collect();
+    let pad_uuid = |name: &str| {
+        let code = net(name);
+        pcb.footprints.iter().flat_map(|fp| fp.pads.iter()).find(|pad| pad.net == code).map(|pad| pad.uuid).unwrap()
+    };
+    let inputs = super::pcb_route::RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
+    let base = pcb.clone();
+    let mut patched = super::pcb_route_auto::Worlds::new(inputs.build(&base).unwrap(), &inputs, base.clone());
+    let mut rebuilt = super::pcb_route_auto::Worlds::new(inputs.build(&base).unwrap(), &inputs, base.clone());
+    patched.tool.use_command_settings();
+    rebuilt.tool.use_command_settings();
+    let mut items: Vec<Kiid> = pcb.footprints.iter().flat_map(|fp| fp.pads.iter()).map(|pad| pad.uuid).collect();
+    let mut seed: u64 = 0x1234_5678_9abc_def0;
+    let add_items = |items: &mut Vec<Kiid>, changes: &[BoardChange]| {
+        for change in changes {
+            if let BoardChange::Add { item, .. } = change {
+                items.push(item.uuid());
+            }
+        }
+    };
+    let step = |patched: &mut super::pcb_route_auto::Worlds, rebuilt: &mut super::pcb_route_auto::Worlds, changes: &[BoardChange]| {
+        patched.keep(changes).unwrap();
+        rebuilt.keep(changes).unwrap();
+        rebuilt.rebuild().unwrap();
+    };
+
+    let changes = routed(&mut patched, at_mm(6.0, 8.0), at_mm(34.0, 8.0), nets[0]);
+    add_items(&mut items, &changes);
+    step(&mut patched, &mut rebuilt, &changes);
+    probe_step(&mut patched, &mut rebuilt, &items, &nets, &mut seed, 1);
+
+    let changes = routed(&mut patched, at_mm(10.0, 14.0), at_mm(10.0, 26.0), nets[1]);
+    add_items(&mut items, &changes);
+    step(&mut patched, &mut rebuilt, &changes);
+    probe_step(&mut patched, &mut rebuilt, &items, &nets, &mut seed, 2);
+
+    let changes = routed(&mut patched, at_mm(20.0, 14.0), at_mm(20.0, 26.0), nets[2]);
+    add_items(&mut items, &changes);
+    step(&mut patched, &mut rebuilt, &changes);
+    probe_step(&mut patched, &mut rebuilt, &items, &nets, &mut seed, 3);
+
+    {
+        let tool = &mut patched.tool;
+        tool.set_active_layer(F_CU);
+        tool.start(at_mm(26.0, 14.0), net_handle(nets[3])).unwrap();
+        tool.move_to(at_mm(26.0, 20.0));
+        tool.layer_event(LayerEvent::Via { via_type: ViaType::Through, select_layer: Some(B_CU) }).unwrap();
+        tool.fix(at_mm(26.0, 20.0));
+        tool.cancel();
+    }
+    let changes = patched.tool.take_changes();
+    let via = changes.iter().find_map(|change| match change {
+        BoardChange::Add { item: BoardTrack::Via(v), .. } => Some(v.uuid),
+        _ => None,
+    }).expect("step 4 lays a via");
+    add_items(&mut items, &changes);
+    step(&mut patched, &mut rebuilt, &changes);
+    probe_step(&mut patched, &mut rebuilt, &items, &nets, &mut seed, 4);
+
+    {
+        let tool = &mut patched.tool;
+        tool.start_drag(at_mm(26.0, 20.0), &[via], false, false).unwrap();
+        tool.move_to(at_mm(24.5, 21.5));
+        assert!(tool.fix_drag(at_mm(24.5, 21.5), true), "step 5: the dragged via fixes");
+    }
+    let changes = patched.tool.take_changes();
+    assert!(changes.iter().any(|change| matches!(change, BoardChange::Modify(BoardTrack::Via(v)) if v.uuid == via)), "step 5 must modify the dragged via: {changes:?}");
+    add_items(&mut items, &changes);
+    step(&mut patched, &mut rebuilt, &changes);
+    probe_step(&mut patched, &mut rebuilt, &items, &nets, &mut seed, 5);
+
+    let changes = routed(&mut patched, at_mm(26.0, 32.0), at_mm(20.0, 26.0), nets[2]);
+    add_items(&mut items, &changes);
+    step(&mut patched, &mut rebuilt, &changes);
+    probe_step(&mut patched, &mut rebuilt, &items, &nets, &mut seed, 6);
+
+    let changes = routed(&mut patched, at_mm(6.0, 34.0), at_mm(34.0, 34.0), nets[5]);
+    add_items(&mut items, &changes);
+    let top = changes.iter().find_map(|change| match change {
+        BoardChange::Add { item: BoardTrack::Track(track), .. } if track.net == nets[5] => Some(track.uuid),
+        _ => None,
+    }).expect("step 7 lays the top track");
+    step(&mut patched, &mut rebuilt, &changes);
+    probe_step(&mut patched, &mut rebuilt, &items, &nets, &mut seed, 7);
+    let b1 = pad_uuid("B");
+    assert_eq!(patched.tool.clearance_between(top, b1), rebuilt.tool.clearance_between(top, b1), "step 7 top pair");
+    assert_eq!(patched.tool.clearance_between(top, b1), Some(200_000), "step 7: a 0.2mm track imposes the class clearance");
+
+    let changes = routed(&mut patched, at_mm(6.0, 14.0), at_mm(6.0, 8.0), nets[0]);
+    add_items(&mut items, &changes);
+    step(&mut patched, &mut rebuilt, &changes);
+    probe_step(&mut patched, &mut rebuilt, &items, &nets, &mut seed, 8);
+
+    let widened = match rebuilt.kept.iter().rev().find_map(|change| match change {
+        BoardChange::Add { item: BoardTrack::Track(track), .. } if track.uuid == top => Some(BoardTrack::Track(Track { width: 1_000_000, ..track.clone() })),
+        _ => None,
+    }) {
+        Some(item) => item,
+        None => panic!("the top track is among the kept changes"),
+    };
+    let changes = vec![BoardChange::Modify(widened)];
+    step(&mut patched, &mut rebuilt, &changes);
+    probe_step(&mut patched, &mut rebuilt, &items, &nets, &mut seed, 9);
+    assert_eq!(patched.tool.clearance_between(top, b1), rebuilt.tool.clearance_between(top, b1), "step 9 widened pair");
+    assert_eq!(patched.tool.clearance_between(top, b1), Some(3_000_000), "step 9: a widened track imposes the fat clearance");
+
+    let changes = vec![BoardChange::Remove(top)];
+    items.retain(|uuid| *uuid != top);
+    step(&mut patched, &mut rebuilt, &changes);
+    probe_step(&mut patched, &mut rebuilt, &items, &nets, &mut seed, 10);
+
+    let changes = routed(&mut patched, at_mm(34.0, 14.0), at_mm(34.0, 26.0), nets[6]);
+    add_items(&mut items, &changes);
+    step(&mut patched, &mut rebuilt, &changes);
+    probe_step(&mut patched, &mut rebuilt, &items, &nets, &mut seed, 11);
+
+    let changes = routed(&mut patched, at_mm(16.0, 26.0), at_mm(10.0, 26.0), nets[1]);
+    add_items(&mut items, &changes);
+    step(&mut patched, &mut rebuilt, &changes);
+    probe_step(&mut patched, &mut rebuilt, &items, &nets, &mut seed, 12);
+}
+
+#[test]
+fn an_accepted_connection_on_a_rule_board_does_not_rebuild_the_world() {
+    let items = [pad(1, (6.0, 8.0), "A"), pad(2, (34.0, 8.0), "A"), pad(3, (10.0, 14.0), "B"), pad(4, (10.0, 26.0), "B"), pad(5, (20.0, 14.0), "C"), pad(6, (20.0, 26.0), "C")].concat();
+    let (mut engine, _) = on_disk("rule-no-rebuild", &items, FAT_RULE, FAT_CLASS);
+    let output = engine.apply_batch(&[call("board.autoroute", json!({ "timing": true }))]).unwrap().output.remove(0);
+    assert!(output["routed"].as_u64().unwrap_or(0) >= 3, "{output}");
+    assert_eq!(output["timing"]["rebuilt"], Value::Bool(false), "{output}");
 }
 
 #[test]

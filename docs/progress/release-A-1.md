@@ -9,8 +9,8 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | Package | Builder | After | State | Lane / branch / batch |
 | --- | --- | --- | --- | --- |
 | A1a | lead | none | batch 1 handed over | `int/A-1`, record `done/A1a.md` |
-| A1b | Ember | A1a in v02; rebase on A2a for `crates/cli/src/session.rs` | waits | |
-| A9c | Ember | A1a, A1b | waits | |
+| A1b | Ember | A1a (merged) | batch 2 handed over | `t3/a1b`, record `done/A1b.md` |
+| A9c | Ember | A1a, A1b in v02 | next | |
 | A9a | Ember | A3d, A3c, A8c (group A-2) in v02 | waits | |
 | A9b | Ember | A1a, A9a, A3d, A7b, A3f | waits; decide from `docs/audit/2026-12-09/ax-transcripts.md` or wait for the campaign | |
 | A9d | Ember | A1a, A6b, A6c, A7a, A6f | waits | |
@@ -19,3 +19,8 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 
 - A1a's deviations are in its record.
 - `file-size` and `test-bar` fail on `v02` at `0cb1a2c91` (A-2 batch 1): `crates/plugins/src/tests.rs`, `crates/engine/src/core/pcb_tests.rs` grew; `crates/cli/src/replay.rs::a_plan_where_only_the_second_step_answers_says_which` prints. Not A-1's files; told to the orchestrator.
+- A1b started before A2a: its `session.rs` switch may conflict with A2a; the lead resolves it at batch time. Review first the fairness of the arms and the runner's caps (package header).
+- A1b review (2026-12-10): sent back for a broken kicad-skill (pin regex matches 0 pins, zone recipe exits 139, no SetNet), a non-inferiority rule weaker than the package's, free timed-out runs, runner faults, and the ipc arm lacking the kicad skill. A second failure means the lead takes it.
+- A1b reports phantom `kelvin-ax` compile errors in the shared `seat-mac` target and used a private `target-a1b`. Inferred, not verified: two worktrees share artifact names there. Tell the orchestrator with batch 2.
+- Before the campaign: build the `xtask` and `kelvin` binaries from a checkout no other build syncs over. `bench-agent` reads its arm skills from the build checkout at run time (`CARGO_MANIFEST_DIR`); on the shared `seat-mac` another group's sync replaces them (a missing folder fails the run).
+- Gates need git, so they cannot run inside `mac-seat`'s copy; run the seat-built `xtask` from the worktree.

@@ -42,18 +42,24 @@ fn track_ids(s: &State) -> HashSet<Kiid> {
     s.engine.as_ref().unwrap().design().pcb().tracks.iter().map(|t| t.uuid()).collect()
 }
 
-fn lone_footprint_point(s: &State) -> (Kiid, [f32; 2]) {
+fn lone_footprint_point(s: &mut State) -> (Kiid, [f32; 2]) {
+    s.canvases[super::BOARD].points_per_nm = 4e-5;
     let mods = select::Modifiers { skip_heuristics: true, ..select::Modifiers::default() };
     let accuracy = select::ACCURACY_PIXELS * per_point(s);
+    let beside = [(0, 0), (1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)];
     for footprint in &s.engine.as_ref().unwrap().design().pcb().footprints {
         for pad in &footprint.pads {
-            let picked = board::point(s, pad.pos, accuracy, mods);
-            if picked.kept.len() == 1 && picked.kept[0].id == footprint.uuid {
-                return (footprint.uuid, screen(s, pad.pos));
+            for (dx, dy) in beside {
+                let at = pad.pos + V2::new(dx * 600_000, dy * 600_000);
+                let picked = board::point(s, at, accuracy, mods);
+                if picked.kept.len() == 1 && picked.kept[0].id == footprint.uuid {
+                    s.canvases[super::BOARD].center = [f64::from(at.x), f64::from(at.y)];
+                    return (footprint.uuid, screen(s, at));
+                }
             }
         }
     }
-    panic!("a footprint pad that picks only its footprint");
+    panic!("a footprint point that picks only its footprint");
 }
 
 fn lone_track_point(s: &State) -> (Kiid, [f32; 2]) {
@@ -113,7 +119,7 @@ fn overlapping_tracks(s: &State) -> (V2, Vec<Kiid>) {
 #[test]
 fn a_drag_after_the_timer_still_starts_the_move() {
     let mut s = board_state();
-    let (footprint, at) = lone_footprint_point(&s);
+    let (footprint, at) = lone_footprint_point(&mut s);
     let mut tx = Tx::default();
     select::primary(&mut s, &drag_at(Phase::Down, at[0], at[1], at[0], at[1], 1), &mut tx);
     let due = s.tools.select.press_due().expect("the press waits for the timer");
@@ -130,7 +136,7 @@ fn a_drag_after_the_timer_still_starts_the_move() {
 #[test]
 fn a_drag_after_the_timer_moves_every_selected_item() {
     let mut s = board_state();
-    let (first, at) = lone_footprint_point(&s);
+    let (first, at) = lone_footprint_point(&mut s);
     let (one, two) = two_footprints(&s);
     let second = if one == first { two } else { one };
     s.set_selection([first, second].into_iter().collect());
@@ -168,7 +174,7 @@ fn a_drag_on_empty_space_after_the_timer_draws_the_marquee() {
 #[test]
 fn a_release_after_the_timer_does_not_pick_again() {
     let mut s = board_state();
-    let (track, at) = lone_track_point(&s);
+    let (_, at) = lone_track_point(&s);
     let (one, two) = two_footprints(&s);
     s.set_selection([one, two].into_iter().collect());
     let selected_before = (*s.selected).clone();
@@ -178,7 +184,6 @@ fn a_release_after_the_timer_does_not_pick_again() {
     assert!(!select::poll(&mut s, due + 0.01), "the timer keeps a multi-selection");
     select::primary(&mut s, &drag_at(Phase::Up, at[0], at[1], at[0], at[1], 1), &mut tx);
     assert_eq!(*s.selected, selected_before, "the release does not pick the track");
-    assert_ne!(*s.selected, [track].into_iter().collect(), "the track is not selected by the release");
     assert!(s.tools.select.clarify.is_none(), "the release opens no menu");
     assert!(s.ui.toasts.is_empty(), "the release shows no toast");
 }
@@ -191,7 +196,8 @@ fn the_delete_tool_asks_when_two_items_overlap() {
     assert_eq!(kept.len(), 2, "two candidates overlap at the crossing");
     super::tools::start_delete_tool(&mut s);
     assert!(matches!(s.tools.active, Some(Active::Delete)), "the delete tool runs");
-    assert!(super::tools::delete_at_for_tests(&mut s, screen(&s, at)), "the click asks which item");
+    let click = screen(&s, at);
+    assert!(super::tools::delete_at_for_tests(&mut s, click), "the click asks which item");
     assert!(s.tools.select.clarify.is_some(), "two kept candidates open the menu");
     let ev = KeyEvent { key: Key::Text("1".to_owned()), mods: Mods::default() };
     assert!(super::tools::on_key(&mut s, &ev, &mut Tx::default()), "the digit chooses the first item");
@@ -208,10 +214,36 @@ fn the_delete_tool_deletes_a_lone_item_without_a_menu() {
     let mut s = board_state();
     let (track, at) = lone_track_point(&s);
     super::tools::start_delete_tool(&mut s);
-    assert!(super::tools::delete_at_for_tests(&mut s, screen(&s, at)), "the lone track is deleted");
+    assert!(super::tools::delete_at_for_tests(&mut s, at), "the lone track is deleted");
     assert!(s.tools.select.clarify.is_none(), "one candidate needs no menu");
     assert!(matches!(s.tools.active, Some(Active::Delete)), "the delete tool stays active");
     assert!(!track_ids(&s).contains(&track), "the track is gone");
     s.history_apply(false).expect("one undo restores the track");
     assert!(track_ids(&s).contains(&track), "undo brings the track back");
+}
+
+#[test]
+fn a_second_click_dismisses_the_delete_menu() {
+    let mut s = board_state();
+    s.doc.active_layer = LayerId::F_SILKS;
+    let (at, _) = overlapping_tracks(&s);
+    super::tools::start_delete_tool(&mut s);
+    let point = screen(&s, at);
+    let tracks = track_ids(&s);
+    assert!(super::tools::delete_at_for_tests(&mut s, point), "the click asks which item");
+    super::tools::primary(&mut s, &drag_at(Phase::Up, point[0], point[1], point[0], point[1], 1), &mut Tx::default());
+    assert!(s.tools.select.clarify.is_none(), "a second click dismisses the menu");
+    assert_eq!(track_ids(&s), tracks, "and deletes nothing");
+}
+
+#[test]
+fn the_delete_menu_closes_with_its_tool() {
+    let mut s = board_state();
+    s.doc.active_layer = LayerId::F_SILKS;
+    let (at, _) = overlapping_tracks(&s);
+    super::tools::start_delete_tool(&mut s);
+    let point = screen(&s, at);
+    assert!(super::tools::delete_at_for_tests(&mut s, point), "the click asks which item");
+    s.set_view(View::Schematic);
+    assert!(s.tools.select.clarify.is_none(), "a choice made later would delete after the tool ended");
 }

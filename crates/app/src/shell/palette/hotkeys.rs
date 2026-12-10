@@ -125,7 +125,7 @@ fn header(s: &State, c: &Colors) -> El {
     let pick = |p: Preset| {
         chip(&format!("preset-{p:?}"), p.name(), preset == p, c).on_press(move |s: &mut State| {
             if s.keymap.preset != p {
-                s.keymap = Keymap::new(p);
+                s.use_keymap(p);
             }
         })
     };

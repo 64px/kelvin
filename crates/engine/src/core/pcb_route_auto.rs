@@ -95,7 +95,7 @@ impl<'a> Worlds<'a> {
         self.rebuild()
     }
 
-    fn rebuild(&mut self) -> Result<(), String> {
+    pub(super) fn rebuild(&mut self) -> Result<(), String> {
         let mut board = self.base.clone();
         apply_to_board(&mut board, &self.kept);
         self.tool = self.inputs.build(&board).map_err(|error| error.to_string())?;
@@ -508,7 +508,7 @@ impl Plan {
 
 #[derive(Debug)]
 pub(super) struct Routed {
-    changes: Vec<BoardChange>,
+    pub(super) changes: Vec<BoardChange>,
     output: Value,
 }
 
@@ -558,6 +558,7 @@ struct Laid {
     necks: BTreeMap<usize, Value>,
     field: FieldStats,
     per_connection: Value,
+    rebuilt: bool,
     tool: Option<RouterTool>,
 }
 
@@ -698,8 +699,9 @@ fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<Rout
         passes.push(json!({ "pass": "shove", "routed": routed }));
     }
     let keeps_its_world = *shove && !main.rebuilt;
+    let rebuilt = main.rebuilt;
     let tool = keeps_its_world.then_some(main.tool).and_then(|mut tool| tool.idle().then_some(tool));
-    Ok(Laid { log, failed, passes, spent, stages, necks, field: field_stats, per_connection, tool })
+    Ok(Laid { log, failed, passes, spent, stages, necks, field: field_stats, per_connection, rebuilt, tool })
 }
 
 pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, job: &Job) -> Result<(Routed, Option<RouterTool>), CommandError> {
@@ -752,7 +754,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         close_open_lengths(plan, base_board, inputs, &windows, &mut laid, &mut closed, job);
         laid.tool = None;
     }
-    let Laid { mut log, mut failed, passes, spent, stages, necks, field: field_stats, per_connection, tool } = laid;
+    let Laid { mut log, mut failed, passes, spent, stages, necks, field: field_stats, per_connection, rebuilt, tool } = laid;
     let pairs = if plan.pairs && !job.cancelled() {
         job.set_phase(Phase::Tuning);
         match_lengths(plan, base_board, inputs, &spec, &mut log, job)
@@ -814,7 +816,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         cancelled: stopped.is_some(),
         spec: spec.json(),
         pairs,
-        timing: plan.timing.then(|| json!({ "stages": field_stats.times(), "per_connection": per_connection, "phases": phase_times(job) })),
+        timing: plan.timing.then(|| json!({ "stages": field_stats.times(), "per_connection": per_connection, "rebuilt": rebuilt, "phases": phase_times(job) })),
         elapsed_ms: u64::try_from(job.elapsed().as_millis()).unwrap_or(u64::MAX),
         stopped,
         length_nm: added_length(&changes),

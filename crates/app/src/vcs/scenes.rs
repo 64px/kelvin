@@ -36,9 +36,10 @@ pub fn ready(s: &mut State) {
 }
 
 pub fn clean(s: &mut State) {
+    prepare(s, "vcs.init", json!({}));
+    open(s, Section::Changes);
     let paths: Vec<String> = s.vcs.info.iter().flat_map(|info| &info.changes).map(|change| change.path.clone()).collect();
     prepare(s, "vcs.commit", json!({ "paths": paths, "message": "Route the programming header" }));
-    open(s, Section::Changes);
 }
 
 pub fn amend(s: &mut State) {

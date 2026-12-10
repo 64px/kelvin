@@ -15,8 +15,8 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-pub use agent::Arm;
-pub(crate) use agent::{command as agent_command, run as agent_run};
+pub use agent::{Arm, MODEL};
+pub(crate) use agent::{DEFAULT_BUDGET_USD, command as agent_command, run as agent_run};
 
 const USAGE: &str = "usage: cargo xtask bench-ax tasks
        cargo xtask bench-ax prepare <task> <arm> <dir>
@@ -212,7 +212,8 @@ fn run_one(task: &str, arm: &str, rest: &[&str]) -> Result<(), String> {
         return Err("the kelvin arm needs --kelvin BIN".into());
     }
     prepare(&task, arm, &run_dir)?;
-    let record = agent::run(arm, &run_dir, kelvin.as_deref(), Duration::from_secs(timeout))?;
+    let spec = crate::bench_agent::arms::by_name(arm.name())?;
+    let record = agent::run(&spec, &run_dir, kelvin.as_deref(), MODEL, DEFAULT_BUDGET_USD, Duration::from_secs(timeout))?;
     let mut record = record;
     record["task"] = json!(task.number);
     record["title"] = json!(task.title);

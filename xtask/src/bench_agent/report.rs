@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-const USD_PER_INPUT_TOKEN: f64 = 2.0e-6;
+use super::stats::{USD_PER_INPUT_TOKEN, median};
 
 struct Row {
     label: String,
@@ -39,10 +39,9 @@ fn records(root: &Path, label: &str, rows: &mut Vec<Row>) -> Result<(), String> 
 }
 
 fn median_and_worst(mut values: Vec<f64>) -> (f64, f64) {
+    let middle = median(&values);
     values.sort_by(f64::total_cmp);
-    let middle = values.len() / 2;
-    let median = if values.len() % 2 == 1 { values[middle] } else { (values[middle.saturating_sub(1)] + values[middle]) / 2.0 };
-    (median, values.last().copied().unwrap_or(0.0))
+    (middle, values.last().copied().unwrap_or(0.0))
 }
 
 fn number(record: &Value, path: &str) -> f64 {

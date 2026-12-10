@@ -380,7 +380,7 @@ fn open(project: Option<&str>) -> Result<Engine, AxError> {
 pub(super) fn find_project(dir: &Path) -> Result<PathBuf, AxError> {
     let entries: Vec<PathBuf> = std::fs::read_dir(dir).map(|entries| entries.flatten().map(|entry| entry.path()).collect()).unwrap_or_default();
     for extension in ["kicad_pro", "kicad_pcb", "kicad_sch"] {
-        let mut found: Vec<&PathBuf> = entries.iter().filter(|path| path.extension().is_some_and(|ext| ext == extension)).collect();
+        let mut found: Vec<&PathBuf> = entries.iter().filter(|path| path.extension().is_some_and(|ext| ext == extension) && !path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("._"))).collect();
         found.sort();
         match found.as_slice() {
             [] => continue,
@@ -401,7 +401,7 @@ pub const EARLIER_SKILL_OPENINGS: [&str; 1] = ["---\nname: kelvin\ndescription: 
 pub fn skill() -> String {
     let mut text = format!(
         "---\nname: kelvin\ndescription: KiCad designs through the kelvin shell commands, for when the kelvin MCP tools (open, do, render, search) are not connected, or to compare git revisions. With the MCP tools connected their server notes are complete: do not load this.\n---\n\n# Kelvin\n\nKelvin is a KiCad 10 engine. It reaches the same design through two doors:\n\n- **MCP server `kelvin`** with the tools `open`, `do`, `render` and `search`: every edit, check and picture of a design. Use it whenever it is connected.\n- **Shell**: `kelvin ax ...` reads, pictures and compares the project in the current folder; `kelvin pcb ...` and `kelvin sch ...` write files with kicad-cli's commands and flags (Gerbers, drill, BOM, positions, SVG, PDF).\n\n## The MCP server's notes\n\n{instructions}\n\nThe full script API with every result shape is `{api}` in this folder; read it only when the notes above do not cover a call.\n\n## Shell commands\n\n`kelvin ax` reads the project in the current folder, or the file that `--project PATH` names, and replies in TOON: `key: value` lines, and tables written `name[N]{{col,col}}:` with one row per line. `--json` replies in JSON instead.\n\n| Command | Replies with |\n| --- | --- |\n",
-        instructions = crate::do_tool::INSTRUCTIONS,
+        instructions = crate::do_tool::instructions(false),
         api = SKILL_API_FILE,
     );
     for row in rows() {

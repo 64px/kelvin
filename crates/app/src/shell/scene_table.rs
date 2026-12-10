@@ -1762,6 +1762,12 @@ Produce PCB")),
         }
     }),
     ("board-sketch-none", |s| s.set_view(View::Board)),
+    ("board-new", |s| s.set_view(View::Board)),
+    ("sheet-new", |s| s.set_view(View::Schematic)),
+    ("symbol-new", |s| s.show_symbol_editor()),
+    ("footprint-new", |s| s.show_footprint_editor()),
+    ("board-dense", |s| s.set_view(View::Board)),
+    ("project-long-name", |s| s.set_view(View::Board)),
     ("board-zone-fractured", |s| {
         s.set_view(View::Board);
         s.run(Action::ZoneFractured);

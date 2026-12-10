@@ -33,6 +33,18 @@ fn a_printed_handle_resolves_to_the_item_it_names() {
 }
 
 #[test]
+fn a_string_for_zone_settings_is_refused_and_adds_nothing() {
+    let file = scratch("zone-settings").join("b.kicad_pcb");
+    std::fs::write(&file, crate::pcb::write_board(&crate::pcb::board::Board::default())).unwrap();
+    let mut engine = Engine::open(&file).unwrap();
+    let square = serde_json::json!([[0, 0], [5_000_000, 0], [5_000_000, 5_000_000], [0, 5_000_000]]);
+    let call = Call { command: "board.add_zone".to_owned(), args: serde_json::json!({ "layer": "F.Cu", "points": square, "settings": "{\"clearance\": 300000}" }) };
+    let refused = engine.apply_batch(&[call]).unwrap_err().error.to_string();
+    assert!(refused.contains("an object is expected") && refused.contains("settings"), "{refused}");
+    assert!(engine.design().pcb().zones.is_empty());
+}
+
+#[test]
 fn a_handle_is_the_first_digits_of_the_id_after_its_zeros() {
     let legacy = Kiid::parse("4a3f1c2b").unwrap();
     assert_eq!(handles::handle(legacy), "#4a3f1c2b");
