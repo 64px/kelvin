@@ -5,6 +5,7 @@ mod alloc_count;
 static ALLOCATOR: alloc_count::Counting = alloc_count::Counting;
 mod action_audit;
 mod actions;
+mod agent_text;
 mod barcode;
 mod bench;
 mod bench_agent;
@@ -102,6 +103,8 @@ mod idf;
 mod step;
 mod render3d;
 mod route_bench;
+mod router_bench;
+mod router_fixtures;
 mod router;
 mod sim;
 mod specctra;
@@ -269,6 +272,7 @@ fn run() -> ExitCode {
         ["dead-pub"] => dead_pub::run(&[]),
         ["dup-fn"] => dup_fn::run(&[]),
         ["theme-check"] => theme_scan::run(&[]),
+        ["agent-text", rest @ ..] => agent_text::run(rest),
         ["package", rest @ ..] => package::run(rest),
         ["package-check", folder] => package::check(folder),
         ["kicad-cli-check"] => kicad_cli::check(),
@@ -295,6 +299,7 @@ fn run() -> ExitCode {
         ["render3d-bench", rest @ ..] if rest.len() <= 1 => render3d::bench(rest.first().copied()),
         ["route-oracle", rest @ ..] if rest.len() <= 2 => router::route_oracle(rest),
         ["route-bench", rest @ ..] => route_bench::run(rest),
+        ["router-fixtures", rest @ ..] => router_fixtures::run(rest),
         ["import-cadstar", rest @ ..] => import_cadstar_sch::run(rest),
         ["import-pads", rest @ ..] => import_pads_sch::run(rest),
         ["import-project-sch", rest @ ..] => import_project_sch::run(rest),

@@ -19,7 +19,10 @@ impl State {
     }
 
     pub fn dropped_file(&mut self, file: &std::path::Path) {
-        let Some(extension) = file.extension().and_then(|extension| extension.to_str()) else { return };
+        let Some(extension) = file.extension().and_then(|extension| extension.to_str()) else {
+            self.toast_cannot_use(file);
+            return;
+        };
         match (self.ui.view, extension) {
             (View::Board, "kicad_pcb") => self.append_board_file(file),
             (View::Board | View::Footprint | View::Schematic | View::Symbol, "dxf" | "svg") => self.drop_graphics_file(file),
@@ -30,8 +33,13 @@ impl State {
             (View::Schematic, "png" | "jpg" | "jpeg") => tools::drop_image_file(self, file),
             (View::Footprint, "kicad_mod") => self.drop_form_file("footprint.import", "file", file),
             (View::Symbol, "kicad_sym") => self.drop_form_file("symbol_library.add", "path", file),
-            _ => {}
+            _ => self.toast_cannot_use(file),
         }
+    }
+
+    fn toast_cannot_use(&mut self, file: &std::path::Path) {
+        let name = file.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| file.to_string_lossy().into_owned());
+        self.toast("Kelvin cannot use this file here.", format!("{name} is not a file that this view can import. Open a project with Open Project."), false);
     }
 
     fn drop_form_file(&mut self, form_name: &str, field: &str, file: &std::path::Path) {

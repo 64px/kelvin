@@ -339,12 +339,12 @@ fn job_export_odb(job: &ExportPcbOdb, reporter: &mut Reporter) -> i32 {
     let written = match job.compression_mode {
         OdbCompression::None => entries.iter().all(|(path, data)| match data {
             None => fs::create_dir_all(out_path.join(path)).is_ok(),
-            Some(data) => fs::write(out_path.join(path), data).is_ok(),
+            Some(data) => crate::atomic_file::write(&out_path.join(path), data).is_ok(),
         }),
         OdbCompression::Zip => {
             let list: Vec<(&str, &[u8])> = entries.iter().map(|(path, data)| (path.as_str(), data.unwrap_or_default())).collect();
             match archive::zip(&list, &now) {
-                Ok(bytes) => fs::write(&out_path, bytes).is_ok(),
+                Ok(bytes) => crate::atomic_file::write(&out_path, &bytes).is_ok(),
                 Err(error) => {
                     reporter.report(format!("{error}\n"), Severity::Error);
                     false
@@ -355,7 +355,7 @@ fn job_export_odb(job: &ExportPcbOdb, reporter: &mut Reporter) -> i32 {
             let names: Vec<String> = entries.iter().map(|(path, _)| format!("odb/{path}")).collect();
             let list: Vec<(&str, &[u8])> = names.iter().zip(&entries).map(|(name, (_, data))| (name.as_str(), data.unwrap_or_default())).collect();
             let mtime = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-            fs::write(&out_path, archive::tgz(&list, mtime)).is_ok()
+            crate::atomic_file::write(&out_path, &archive::tgz(&list, mtime)).is_ok()
         }
     };
     if !written {

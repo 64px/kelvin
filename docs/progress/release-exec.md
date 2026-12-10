@@ -15,6 +15,10 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 
 ## Surprises
 
+- **The Windows PC dropped off the network 02:30 to 02:33 on 2026-12-10** (no reboot; runs in flight over ssh may have been cut). The Mac overflow seats (seat-mac-app, seat-mac-eng) were closed at 03:10: three Mac seats took 46 GB and the MacBook fell to 11 GB free; only `seat-mac` stays (A groups, R-1 logic). Fallback until it returns: MacBook seats through `MAC_SEAT=<seat-mac|seat-mac-app|seat-mac-eng> ~/kelvin-build/mac-seat`; scene renders, router timings and Freerouting wait for the PC; v02 pushes to `pcv02` wait. `target-seat-mac` (33 GB of stale copies) wiped, `target-orch` deleted (MacBook was at 14 GB free).
+
+- Freerouting 2.6.0 jar at `~/kelvin-build/freerouting/` and `C:/kelvin-build/freerouting/` (sha256 a2929fe3...); it needs Java 25: portable Temurin 25.0.5.1 at `~/kelvin-build/jdk25/Contents/Home/bin/java` and `C:/kelvin-build/jdk25/bin/java` (no system change). Run Freerouting only on the PC, headless: it is a GUI program.
+
 - For the final benchmark campaign (lead A-1): bench-agent reads its arm skills from the build checkout at run time, so run it from a private build, not the shared mac-seat copy; gates cannot run inside mac-seat's copy (no .git), run the built xtask from the worktree.
 
 - **Merge rule since 2026-12-10 00:40:** merge the exact sha a BATCH message names, never the branch tip. The T-C 1 merge took tip 8ef7a8a4b instead of 2d496c1ae, so v02 got T1b, T1c, T3a-c lane merges before their batch build; T-C batch 2 verifies and fixes them (lead T-C, not reverted).
@@ -39,9 +43,16 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | O-L | MacBook | `seat-app1` | [O-L](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A15c85449-3296-4689-9513-2741283cd42e) task `15c85449-3296-4689-9513-2741283cd42e` | started 2026-12-09 22:5x |
 | A-1 | MacBook | `seat-mac` | [A-1](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3Ac6066488-9a96-44de-a2cb-f189dd3b3a2b) task `c6066488-9a96-44de-a2cb-f189dd3b3a2b` | started 2026-12-09 22:5x |
 | A-2 | MacBook | `seat-mac` (via `~/kelvin-build/mac-seat`) | [A-2](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A7e8be061-a575-4f16-ac1d-224b0770659c) task `7e8be061-a575-4f16-ac1d-224b0770659c` | started 2026-12-09 22:5x |
-| A-3 | MacBook | `seat-mac` | not started | |
+| A-3 | MacBook | `seat-mac` | [A-3](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3Ab1c55ec4-988d-4f69-9ade-72cf29d16c1d) task `b1c55ec4-988d-4f69-9ade-72cf29d16c1d` | started 2026-12-10 03:4x |
 | R-1 | MacBook | `seat-router` | [R-1](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A65f4dcd5-18b0-4429-b0cf-d60f0d6041b4) task `65f4dcd5-18b0-4429-b0cf-d60f0d6041b4` | started 2026-12-10 00:32 |
 | R-2 | MacBook | `seat-router` | [R-2](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A1f03433f-a5d8-420e-8952-5dd04631f349) task `1f03433f-a5d8-420e-8952-5dd04631f349` | started 2026-12-09 22:5x |
+
+## Idle leads to wake
+
+| Lead | Wake when in v02 |
+| --- | --- |
+| O-L | W3A (W1A and U0f are in): starts O2a |
+| A-1 | A3c, A3d, A8c (A9a); A7b (A9b); A6b, A6c, A6f, A7a (A9d) |
 
 ## Batches merged into v02
 
@@ -53,6 +64,14 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 00:0x | T-C 1 | int/T-C 2d496c1ae | T1a (sampled: record complete, 13 new tests seen failing) |
 | 2026-12-10 00:4x | A-1 2 | 71a6f94a6 | A1b |
 | 2026-12-10 01:0x | A-2 2 | dcb22b535 | A2a, A3e, gate fix for A2b |
+| 2026-12-10 01:5x | O-L 1 | ab714526a | O1, L1 (README change left out) |
+| 2026-12-10 02:0x | U-1 2 | c1e482fb7 | U0a |
+| 2026-12-10 02:1x | R-2 1 | e764dcc7c | R1-S2a, R1-S2b, R1-S2c, R1-S1d; baseline on bc401fa48 (medium, large, xl still running) |
+| 2026-12-10 02:2x | T-C 2 | 7eb945184 | T1b, T1c, T3a, T3b, T3c (verified after the early merge); gate leftovers fixed by the orchestrator in e9694396c |
+| 2026-12-10 02:5x | W 1 | 078932b5a | W1A. Orchestrator's review of the renders: a blue rectangle around the traffic lights in every render; the search hint reads Ctrl K in the macOS layout (mockup: Cmd K); the search field's width changes with the project name (cut to "Search or run a com..." on ecc83-pp). Sent to lead W |
+| 2026-12-10 03:2x | S-1 1 | 754a98061 | S1a, S1d (roundtrip: 767 identical, 351 legacy, 1 failure on a 29-byte qa placeholder) |
+| 2026-12-10 03:4x | A-2 3 | 1235f9ca1 | A3f, A3a, attach test fix |
+| 2026-12-10 03:5x | A-1 3 | e8e2e898a | A9c (new merge gate `cargo xtask agent-text`) |
 
 ## Daily gate passes
 
@@ -66,8 +85,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 
 | Package | Group | Builder | Size | Level | State | Batch | Record |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| S1a | S-1 | Sonnet | L | 1 | todo | | |
-| S1d | S-1 | Ember | M | 1 | todo | | |
+| S1a | S-1 | Sonnet | L | 1 | merged | S-1 1 | done/S1a.md (two deviations approved by the orchestrator) |
+| S1d | S-1 | Ember | M | 1 | merged | S-1 1 | done/S1d.md |
 | S1b | S-1 | Ember | L | 2 | todo | | |
 | S1c | S-1 | Ember | M | 3 | todo | | |
 | S2a | S-1 | Ember | M | 3 | todo | | |
@@ -85,7 +104,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | S3d | S-2 | Ember | L | 2 | todo | | |
 | S4b | S-2 | Ember | L | 2 | todo | | |
 | S4d | S-2 | Ember | M | 2 | todo | | |
-| W1A | W | Sonnet | L | 1 | todo | | |
+| W1A | W | Sonnet | L | 1 | merged | W 1 | done/W1A.md (orchestrator judged 15 mac renders: scope met; three faults sent back, see batch row) |
 | W3C | W | Ember | M | 1 | todo | | |
 | W1B | W | Ember | L | 2 | todo | | |
 | W1D | W | Ember | M | 2 | todo | | |
@@ -99,14 +118,14 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | W4B | W | Ember | L | 5 | todo | | |
 | W5C | W | Ember | M | 5 | todo | | |
 | T1a | T-C | Sonnet | M | 1 | merged | T-C 1 | done/T1a.md |
-| T1b | T-C | Ember | S | 1 | todo | | |
-| T1c | T-C | Ember | S | 1 | todo | | |
-| T3a | T-C | Ember | S | 1 | todo | | |
+| T1b | T-C | Ember | S | 1 | merged | T-C 2 | done/T1b.md |
+| T1c | T-C | Ember | S | 1 | merged | T-C 2 | done/T1c.md |
+| T3a | T-C | Ember | S | 1 | merged | T-C 2 | done/T3a.md |
 | T2a | T-C | Ember | S | 2 | todo | | |
 | T2c | T-C | Ember | M | 2 | todo | | |
-| T3b | T-C | Ember | S | 2 | todo | | |
+| T3b | T-C | Ember | S | 2 | merged | T-C 2 | done/T3b.md |
 | C1 | T-C | Ember | M | 3 | todo | | |
-| T3c | T-C | Ember | S | 3 | todo | | |
+| T3c | T-C | Ember | S | 3 | merged | T-C 2 | done/T3c.md |
 | T4b | T-C | Ember | S | 3 | todo | | |
 | C3 | T-C | Ember | M | 4 | todo | | |
 | C2 | T-C | Ember | L | 5 | todo | | |
@@ -117,7 +136,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | C5 | T-C | Ember | M | 7 | todo | | |
 | T4a | T-C | Ember | S | 7 | todo | | |
 | U0f | U-1 | Sonnet | S | 1 | merged | U-1 1 | done/U0f.md |
-| U0a | U-1 | Ember | M | 2 | todo | | |
+| U0a | U-1 | Ember | M | 2 | merged | U-1 2 | done/U0a.md (no exit-0 full sweep: draw-characteristics tint flake, noted in docs/screen-grades.md) |
 | U0b | U-1 | Ember | M | 3 | todo | | |
 | U0c | U-1 | Ember | M | 3 | todo | | |
 | U0d | U-1 | Ember | L | 3 | todo | | |
@@ -161,8 +180,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | U4g | U-3 | Ember | M | 8 | todo | | |
 | U4m | U-3 | Ember | M | 8 | todo | | |
 | U4n | U-3 | Ember | M | 8 | todo | | |
-| L1 | O-L | Ember | M | 1 | todo | | |
-| O1 | O-L | Sonnet | L | 1 | todo | | |
+| L1 | O-L | Ember | M | 1 | merged | O-L 1 | done/L1.md (its README edit left out: public text waits for 0.2.0) |
+| O1 | O-L | Sonnet | L | 1 | merged | O-L 1 | done/O1.md (deviation user.hotkeys copied: approved by the orchestrator, package default) |
 | O2a | O-L | Ember | L | 3 | todo | | |
 | O2b | O-L | Ember | L | 4 | todo | | |
 | L3 | O-L | Ember | L | 5 | todo | | |
@@ -173,16 +192,16 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | L2 | O-L | owner | S | 7 | todo | | |
 | A1a | A-1 | Sonnet | L | 1 | merged | A-1 1 | done/A1a.md |
 | A1b | A-1 | Ember | L | 2 | merged | A-1 2 | done/A1b.md |
-| A9c | A-1 | Ember | M | 3 | todo | | |
+| A9c | A-1 | Ember | M | 3 | merged | A-1 3 | done/A9c.md |
 | A9a | A-1 | Ember | M | 9 | todo | | |
 | A9b | A-1 | Ember | M | 10 | todo | | |
 | A9d | A-1 | Ember | M | 10 | todo | | |
 | A2b | A-2 | Ember | M | 1 | merged | A-2 1 | done/A2b.md |
 | A2a | A-2 | Sonnet | M | 2 | merged | A-2 2 | done/A2a.md (orchestrator-reviewed: 7b skipped on measurement, fix moved to A5's text) |
 | A3e | A-2 | Ember | M | 2 | merged | A-2 2 | done/A3e.md |
-| A3a | A-2 | Ember | M | 3 | todo | | |
+| A3a | A-2 | Ember | M | 3 | merged | A-2 3 | done/A3a.md |
 | A3d | A-2 | Ember | M | 3 | todo | | |
-| A3f | A-2 | Ember | M | 3 | todo | | |
+| A3f | A-2 | Ember | M | 3 | merged | A-2 3 | done/A3f.md |
 | A8a | A-2 | Ember | M | 3 | todo | | |
 | A3c | A-2 | Ember | L | 4 | todo | | |
 | A8b | A-2 | Ember | M | 4 | todo | | |
@@ -212,10 +231,10 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | R1-S10c | R-1 | Ember | M | 11 | todo | | |
 | R1-S11a | R-1 | Ember | M | 12 | todo | | |
 | R1-S11b | R-1 | Ember | L | 13 | todo | | |
-| R1-S2a | R-2 | Sonnet | L | 1 | todo | | |
-| R1-S1d | R-2 | Ember | S | 2 | todo | | |
-| R1-S2b | R-2 | Sonnet | M | 2 | todo | | |
-| R1-S2c | R-2 | Ember | M | 2 | todo | | |
+| R1-S2a | R-2 | Sonnet | L | 1 | merged | R-2 1 | done/R1-S2a.md |
+| R1-S1d | R-2 | Ember | S | 2 | merged | R-2 1 | done/R1-S1d.md |
+| R1-S2b | R-2 | Sonnet | M | 2 | merged | R-2 1 | done/R1-S2b.md |
+| R1-S2c | R-2 | Ember | M | 2 | merged | R-2 1 | done/R1-S2c.md |
 | R1-S2d | R-2 | Ember | M | 3 | todo | | |
 | R1-S1a | R-2 | Sonnet | M | 4 | todo | | |
 | R1-gate | R-2 | Ember | S | 4 | todo | | |

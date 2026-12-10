@@ -1,0 +1,155 @@
+# Targets of the router benchmark (cargo xtask route-bench check|record). One line per row and metric; "-" means no value.
+# row_id is <row>.<metric>. check --stage B holds the stage_b value, else the stage_a value. last_green only ratchets forward.
+# stage_c holds targets that no release of stage A or B checks.
+# vme.byte0: /DDR4-PS.DQ0..DQ7 and DM0 (9 nets). vme.ddr4_24: 22 nets, not 24 as the spec says: DQ0..DQ15, DM0, DM1, DQS_P0, DQS_P1, DQS_N0, DQS_N1.
+# thor.bga32: the board has no footprint with pad_prop_bga, so J1 (the 699-pad module connector) stands in: the first 32 of its 146 differential-pair nets in net-name order, all under /CSI/:
+#   CAM0.CSI2_{CLK,D0,D1}+-, CAM0.CSI3_{D0,D1}+-, CAM1.CSI0_{CLK,D0,D1}+-, CAM1.CSI1_{D0,D1}+-, CAM2.CSI4_{CLK,D0,D1}+-, CAM2.CSI5_{D0,D1}+-, CAM3.CSI6_CLK+-.
+# first_copper_s is the time to the first connection that the job reports done, until R1-S3b's checkpoints exist.
+# Quality metrics (quality.designer and quality.result). Lengths are mm of copper on the saved and reopened board; arcs count at arc length.
+# hv_share: straight segments with dx == 0 or dy == 0 over total length. diag45_share: |dx| == |dy|. other_share: the rest, arcs included.
+# segment_count; bend_count: points per net and layer where the copper changes direction.
+# acute_junctions: points where segments of one net and layer leave at under 89 degrees, once per point; entry into a pad is not counted.
+# courtyard_diagonal_crossing_mm: length of segments that touch a courtyard and either have no pad on that part (45 degrees counts) or are not at a multiple of 45 degrees to the part.
+# courtyard_unrelated_segments, courtyard_off_angle_segments: segments caught by each of those two rules.
+# via_count, via_in_pad (via centre inside an SMD pad of any net), non_through_vias, length_mm, layer_mm. self_crossings: proper intersections, one net, one layer.
+# plane_gap_crossings: segments of unpoured nets beside a poured layer, sampled every 0.25 mm; one event per segment that starts in a gap, per entry into a gap, per change of pour net.
+# dfm_margin_median, dfm_margin_p10: per segment, gap to other-net tracks, vias and pads over the board minimum clearance (Default class clearance if 0), capped at 3.0.
+# tombstone: advisory findings of the thermal review (one per pour that joins one pad of small two-pad parts solidly). tombstone_new: result minus designer.
+# skew_mm: the worst pair's |P - N| with pad-to-die lengths. coupled_share: the lowest pair's coupled share by the router's own share_of, pitch = class pair width + gap.
+# bend_ratio, diag_cross_ratio, via_ratio, length_ratio: result over designer. detour_worst, detour_p95: per completed net, result length over designer length.
+# A target that the designer's own board fails is not a gate on that board (reported, never red).
+row_id	metric	op	today	stage_a	stage_b	designer	last_green	machine	stage_c
+ecc83.completion	completion	>=	1.0	1.0	1.0	-	-	-	-
+ecc83.seconds	seconds	<=	0.21	0.3	0.3	-	-	-	-
+ecc83.vias	vias	<=	0	0	0	-	-	-	-
+ecc83.bend_ratio	bend_ratio	<=	-	-	1.25	-	-	-	-
+ecc83.drc_added	drc_added	<=	-	0	0	-	-	-	-
+ecc83.deterministic	deterministic	==	-	1	1	-	-	-	-
+ecc83.timeout	timeout	==	-	0	-	-	-	-	-
+ecc83.first_copper_s	first_copper_s	<=	-	3	0.15	-	-	-	-
+sonde.completion	completion	>=	0.958	0.96	1.0	-	-	-	-
+sonde.seconds	seconds	<=	2.76	1.0	2.0	-	-	-	-
+sonde.vias	vias	<=	-	-	4	-	-	-	-
+sonde.length_ratio	length_ratio	<=	-	-	1.05	-	-	-	-
+sonde.bend_ratio	bend_ratio	<=	-	-	1.25	-	-	-	-
+sonde.diag_cross_ratio	diag_cross_ratio	<=	-	-	1.25	-	-	-	-
+sonde.worst_net_ratio	worst_net_ratio	<=	1.48	-	1.6	-	-	-	-
+sonde.drc_added	drc_added	<=	2	0	0	-	-	-	-
+sonde.deterministic	deterministic	==	0	1	1	-	-	-	-
+sonde.timeout	timeout	==	-	0	-	-	-	-	-
+sonde.first_copper_s	first_copper_s	<=	-	3	0.15	-	-	-	-
+pic.completion	completion	>=	0.93	0.93	1.0	-	-	-	-
+pic.seconds	seconds	<=	14.45	14.45	5.0	-	-	-	-
+pic.vias	vias	<=	-	-	10	-	-	-	-
+pic.length_ratio	length_ratio	<=	-	-	1.1	-	-	-	-
+pic.bend_ratio	bend_ratio	<=	-	-	1.25	-	-	-	-
+pic.diag_cross_ratio	diag_cross_ratio	<=	-	-	1.25	-	-	-	-
+pic.drc_added	drc_added	<=	6	0	0	-	-	-	-
+pic.deterministic	deterministic	==	-	1	1	-	-	-	-
+pic.timeout	timeout	==	-	0	-	-	-	-	-
+pic.first_copper_s	first_copper_s	<=	-	3	0.15	-	-	-	-
+mixer.completion	completion	>=	0.908	0.908	-	-	-	-	0.98
+mixer.seconds	seconds	<=	33.96	33.96	-	-	-	-	15
+mixer.vias	vias	<=	-	-	-	-	-	-	35
+mixer.length_ratio	length_ratio	<=	-	-	-	-	-	-	1.15
+mixer.drc_added	drc_added	<=	19	0	-	-	-	-	0
+mixer.starved_thermal_new	starved_thermal_new	<=	-	-	-	-	-	-	0
+mixer.deterministic	deterministic	==	-	1	-	-	-	-	-
+mixer.timeout	timeout	==	-	0	-	-	-	-	-
+stickhub.completion	completion	>=	0.839	0.839	-	-	-	-	0.98
+stickhub.seconds	seconds	<=	72.24	20	-	-	-	-	20
+stickhub.vias	vias	<=	-	-	-	-	-	-	105
+stickhub.skew_mm	skew_mm	<=	8.85	-	-	-	-	-	0.15
+stickhub.coupled_share	coupled_share	>=	-	-	-	-	-	-	0.8
+stickhub.drc_added	drc_added	<=	25	0	-	-	-	-	0
+stickhub.deterministic	deterministic	==	-	1	-	-	-	-	-
+stickhub.timeout	timeout	==	-	0	-	-	-	-	-
+interf.completion	completion	>=	-	-	-	-	-	-	0.95
+interf.seconds	seconds	<=	-	-	-	-	-	-	25
+interf.vias	vias	<=	-	-	-	-	-	-	110
+interf.drc_added	drc_added	<=	-	-	-	-	-	-	0
+onair.completion	completion	>=	-	-	-	-	-	-	0.97
+onair.seconds	seconds	<=	-	-	-	-	-	-	45
+onair.via_ratio	via_ratio	<=	-	-	-	-	-	-	1.25
+onair.length_ratio	length_ratio	<=	-	-	-	-	-	-	1.15
+onair.plane_gap_crossings	plane_gap_crossings	<=	-	-	-	-	-	-	0
+onair.drc_added	drc_added	<=	-	-	-	-	-	-	0
+kit_dev.completion	completion	>=	-	-	-	-	-	-	0.95
+kit_dev.seconds	seconds	<=	-	-	-	-	-	-	60
+kit_dev.via_ratio	via_ratio	<=	-	-	-	-	-	-	1.25
+kit_dev.drc_added	drc_added	<=	-	-	-	-	-	-	0
+cm5.completion	completion	>=	-	-	-	-	-	-	0.96
+cm5.seconds	seconds	<=	-	-	-	-	-	-	60
+cm5.via_ratio	via_ratio	<=	-	-	-	-	-	-	1.25
+cm5.drc_added	drc_added	<=	-	-	-	-	-	-	0
+royalblue.completion	completion	>=	-	-	-	-	-	-	0.95
+royalblue.seconds	seconds	<=	-	-	-	-	-	-	45
+royalblue.existing_changed	existing_changed	<=	-	-	-	-	-	-	0
+royalblue.drc_added	drc_added	<=	-	-	-	-	-	-	0
+vme.byte0.completion	completion	>=	0.111	0.667	1.0	-	-	-	-
+vme.byte0.seconds	seconds	<=	46.0	10	15	-	-	-	-
+vme.byte0.existing_changed	existing_changed	<=	-	0	-	-	-	-	-
+vme.ddr4_24.completion	completion	>=	-	-	0.95	-	-	-	-
+vme.ddr4_24.seconds	seconds	<=	-	-	30	-	-	-	-
+vme.ddr4_24.existing_changed	existing_changed	<=	-	0	-	-	-	-	-
+vme.lay_ms_per_conn	lay_ms_per_conn	<=	-	5	-	-	-	-	-
+thor.bga32.completion	completion	>=	0.75	-	0.95	-	-	-	-
+thor.bga32.seconds	seconds	<=	209	-	30	-	-	-	-
+thor.bga32.peak_live_bytes	peak_live_bytes	<=	-	-	536870912	-	-	-	-
+thor.bga32.drc_added	drc_added	<=	-	-	0	-	-	-	-
+thor.bga32.existing_changed	existing_changed	<=	-	0	-	-	-	-	-
+synth.hv.completion	completion	>=	-	-	1.0	-	-	-	-
+synth.hv.drc_added	drc_added	<=	-	-	0	-	-	-	-
+synth.mixed.completion	completion	>=	-	-	-	-	-	-	1.0
+synth.mixed.drc_added	drc_added	<=	-	-	-	-	-	-	0
+synth.flipped.completion	completion	>=	-	-	-	-	-	-	1.0
+synth.planar.completion	completion	>=	-	-	-	-	-	-	1.0
+synth.planar.vias	vias	<=	-	-	-	-	-	-	0
+synth.so8.completion	completion	>=	-	-	-	-	-	-	1.0
+synth.bga16.completion	completion	>=	-	-	-	-	-	-	1.0
+onair.cancel500.cancel_latency_ms	cancel_latency_ms	<=	-	200	-	-	-	-	-
+onair.cancel500.kept_drc_new	kept_drc_new	<=	-	0	-	-	-	-	-
+onair.cancel2000.cancel_latency_ms	cancel_latency_ms	<=	-	200	-	-	-	-	-
+onair.cancel2000.kept_drc_new	kept_drc_new	<=	-	0	-	-	-	-	-
+onair.cancel5000.cancel_latency_ms	cancel_latency_ms	<=	-	200	-	-	-	-	-
+onair.cancel5000.kept_drc_new	kept_drc_new	<=	-	0	-	-	-	-	-
+cm5.cancel500.cancel_latency_ms	cancel_latency_ms	<=	-	200	-	-	-	-	-
+cm5.cancel500.kept_drc_new	kept_drc_new	<=	-	0	-	-	-	-	-
+cm5.cancel2000.cancel_latency_ms	cancel_latency_ms	<=	-	200	-	-	-	-	-
+cm5.cancel2000.kept_drc_new	kept_drc_new	<=	-	0	-	-	-	-	-
+cm5.cancel5000.cancel_latency_ms	cancel_latency_ms	<=	-	200	-	-	-	-	-
+cm5.cancel5000.kept_drc_new	kept_drc_new	<=	-	0	-	-	-	-	-
+pic.nudge.repair_s	repair_s	<=	-	-	2.0	-	-	-	-
+pic.nudge.unrelated_changed_pct	unrelated_changed_pct	<=	-	-	5	-	-	-	-
+stickhub.nudge.repair_s	repair_s	<=	-	-	2.0	-	-	-	-
+stickhub.nudge.unrelated_changed_pct	unrelated_changed_pct	<=	-	-	5	-	-	-	-
+vme.byte0.lay_ms_per_conn	lay_ms_per_conn	<=	490.04	5	-	-	-	-	-
+thor.bga32.lay_ms_per_conn	lay_ms_per_conn	<=	705.57	5	-	-	-	-	-
+ecc83.hv_share	hv_share	>=	-	-	0.7	-	-	-	-
+ecc83.acute_junctions	acute_junctions	<=	-	-	0	-	-	-	-
+ecc83.via_in_pad	via_in_pad	<=	-	-	0	-	-	-	-
+ecc83.dfm_margin_median	dfm_margin_median	>=	-	-	1.35	-	-	-	-
+ecc83.tombstone_new	tombstone_new	<=	-	-	0	-	-	-	-
+sonde.hv_share	hv_share	>=	-	-	0.7	-	-	-	-
+sonde.acute_junctions	acute_junctions	<=	-	-	0	-	-	-	-
+sonde.via_in_pad	via_in_pad	<=	-	-	0	-	-	-	-
+sonde.dfm_margin_median	dfm_margin_median	>=	-	-	1.35	-	-	-	-
+sonde.tombstone_new	tombstone_new	<=	-	-	0	-	-	-	-
+pic.hv_share	hv_share	>=	-	-	0.7	-	-	-	-
+pic.acute_junctions	acute_junctions	<=	-	-	0	-	-	-	-
+pic.via_in_pad	via_in_pad	<=	-	-	0	-	-	-	-
+pic.dfm_margin_median	dfm_margin_median	>=	-	-	1.35	-	-	-	-
+pic.tombstone_new	tombstone_new	<=	-	-	0	-	-	-	-
+ecc83.diag_cross_ratio	diag_cross_ratio	<=	-	-	1.25	-	-	-	-
+ecc83.self_crossings	self_crossings	<=	-	0	0	-	-	-	-
+ecc83.non_through_vias	non_through_vias	<=	-	0	0	-	-	-	-
+sonde.self_crossings	self_crossings	<=	-	0	0	-	-	-	-
+sonde.non_through_vias	non_through_vias	<=	-	0	0	-	-	-	-
+pic.self_crossings	self_crossings	<=	-	0	0	-	-	-	-
+pic.non_through_vias	non_through_vias	<=	-	0	0	-	-	-	-
+mixer.self_crossings	self_crossings	<=	-	0	0	-	-	-	-
+mixer.non_through_vias	non_through_vias	<=	-	0	0	-	-	-	-
+stickhub.self_crossings	self_crossings	<=	-	0	0	-	-	-	-
+stickhub.non_through_vias	non_through_vias	<=	-	0	0	-	-	-	-
+synth.hv.self_crossings	self_crossings	<=	-	0	0	-	-	-	-
+synth.hv.non_through_vias	non_through_vias	<=	-	0	0	-	-	-	-

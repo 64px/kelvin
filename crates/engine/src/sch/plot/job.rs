@@ -753,7 +753,7 @@ pub fn run_export_in(job: &ExportSchPlot, dxf_units: DxfUnits) -> Result<(Vec<St
             std::fs::create_dir_all(parent).map_err(|error| SchPlotError::Write { file: parent.to_path_buf(), error })?;
         }
         let data = session.plot_pdf(&file);
-        std::fs::write(&file, data).map_err(|error| SchPlotError::Write { file: file.clone(), error })?;
+        crate::atomic_file::write(&file, &data).map_err(|error| SchPlotError::Write { file: file.clone(), error })?;
         return Ok((vec![native(Path::new(&out_path))], session.errors));
     }
     let (extension, plot_one): (&str, fn(&SchPlotSession, usize, &Path) -> Vec<u8>) = match job.plot.plot_format {

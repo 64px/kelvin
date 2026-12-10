@@ -80,3 +80,82 @@ fn a_schematic_save_writes_every_sheet_and_upgrades_an_older_subsheet_under_a_cu
     assert_eq!(written, SHEETS.iter().map(|sheet| dir.join(sheet)).collect::<Vec<_>>(), "eeschema's save writes every sheet with nothing changed, since its virtual root screen has no version");
     let _ = fs::remove_dir_all(&dir);
 }
+
+fn everything(dir: &std::path::Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+    fs::read_dir(dir).unwrap().flatten().filter(|entry| entry.path().is_file()).map(|entry| (entry.path(), fs::read(entry.path()).unwrap())).collect()
+}
+
+fn retitle(engine: &mut Engine, title: &str) {
+    engine.apply_batch(&[super::Call { command: "board.set_page_settings".into(), args: serde_json::json!({ "title": title }) }]).unwrap();
+}
+
+fn touched_outside(file: &std::path::Path) {
+    let mut bytes = fs::read(file).unwrap();
+    bytes.push(b'\n');
+    fs::write(file, bytes).unwrap();
+}
+
+#[test]
+fn a_save_refuses_a_design_file_that_changed_on_disk_and_writes_nothing() {
+    let dir = pic_programmer("changed-on-disk");
+    let (project, board) = (dir.join("pic_programmer.kicad_pro"), dir.join("pic_programmer.kicad_pcb"));
+    let mut ours = Engine::open(&project).unwrap();
+    let mut theirs = Engine::open(&project).unwrap();
+    retitle(&mut theirs, "theirs");
+    theirs.save().unwrap();
+    retitle(&mut ours, "ours");
+    let before = everything(&dir);
+    let refused = ours.save().unwrap_err();
+    assert_eq!(refused.changed_on_disk(), Some([board.clone()].as_slice()), "{refused}");
+    assert!(refused.to_string().contains("pic_programmer.kicad_pcb was written on disk"), "{refused}");
+    assert!(everything(&dir) == before, "a refused save writes, adds and removes nothing");
+    assert!(ours.modified().contains(&DocId::Board), "the change is still unsaved");
+    assert_eq!(ours.disk_changes(), [board.clone()]);
+    ours.accept_disk_changes();
+    assert!(ours.disk_changes().is_empty());
+    ours.save().unwrap();
+    assert!(fs::read_to_string(&board).unwrap().contains("(title \"ours\")"));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_background_write_leaves_a_stamp_so_the_next_save_is_checked() {
+    let dir = pic_programmer("later-stamp");
+    let board = dir.join("pic_programmer.kicad_pcb");
+    let mut engine = Engine::open(&dir.join("pic_programmer.kicad_pro")).unwrap();
+    retitle(&mut engine, "one");
+    engine.save_board_later(super::Editor::Board).unwrap().1.unwrap().write().unwrap();
+    retitle(&mut engine, "two");
+    engine.save_board_later(super::Editor::Board).expect("Kelvin's own background write is not an outside change").1.unwrap().write().unwrap();
+    touched_outside(&board);
+    retitle(&mut engine, "three");
+    assert_eq!(engine.save().unwrap_err().changed_on_disk(), Some([board].as_slice()));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_file_changed_while_the_design_loaded_is_reported_at_the_first_save() {
+    let dir = pic_programmer("changed-during-load");
+    let board = dir.join("pic_programmer.kicad_pcb");
+    let (mut engine, _) = Engine::open_with(&dir.join("pic_programmer.kicad_pro"), |_| touched_outside(&board)).unwrap();
+    assert_eq!(engine.disk_changes(), [board.clone()]);
+    retitle(&mut engine, "mine");
+    assert_eq!(engine.save().unwrap_err().changed_on_disk(), Some([board.clone()].as_slice()));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_save_that_stops_at_one_sheet_does_not_refuse_the_next_save_for_the_files_it_wrote() {
+    let dir = pic_programmer("half-saved");
+    let sub = dir.join(SHEETS[1]);
+    let mut engine = Engine::open(&dir.join("pic_programmer.kicad_pro")).unwrap();
+    engine.mark_unsaved(DocId::Screen(0));
+    let writable = fs::metadata(&sub).unwrap().permissions();
+    let mut locked = writable.clone();
+    locked.set_readonly(true);
+    fs::set_permissions(&sub, locked).unwrap();
+    assert!(engine.save().unwrap_err().changed_on_disk().is_none(), "a read-only sheet stops the save");
+    fs::set_permissions(&sub, writable).unwrap();
+    engine.save().expect("the sheet that was written is Kelvin's own");
+    let _ = fs::remove_dir_all(&dir);
+}
