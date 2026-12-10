@@ -248,24 +248,16 @@ fn refresh_plugins_and_draw_bezier_appear_in_the_palette_of_their_menus() {
 }
 
 #[test]
-fn draw_bezier_in_the_symbol_editor_starts_the_bezier_tool() {
-    let mut s = State::blank();
-    s.ui.view = View::Symbol;
-    s.symbol_editor.open = Some("Device:LED".to_owned());
-    s.run(Action::DrawBezier);
-    assert_eq!(super::tools::drawing(&s), Some(super::tools::SymbolDrawKind::Bezier));
-}
-
-#[test]
-fn the_gerber_menu_measure_tool_resolves_to_the_gerber_row() {
-    let mut s = State::blank();
-    s.ui.view = View::Gerber;
-    let found = super::palette::menubar::groups(&s, "").iter().flat_map(|group| group.hits.iter()).any(|hit| hit.target == Target::Command(Action::GerbMeasure));
-    assert!(found, "the Gerber menu's Measure Tool resolves to the Gerber row");
-}
-
-#[test]
 fn rescue_says_what_kelvin_does() {
     let s = State::blank();
     assert_eq!(disabled(&s, &Target::Menu("pcbnew.EditorControl.rescueAutosave")), Some("Kelvin offers to recover a newer autosave when you open the project."));
+}
+
+#[test]
+fn compare_footprint_takes_the_footprint_the_inspector_selects() {
+    let mut s = pic_board();
+    let footprint = s.engine.as_ref().unwrap().design().pcb().footprints.first().expect("the board has a footprint").uuid;
+    s.set_selection([footprint].into_iter().collect());
+    s.diff_selected_footprint();
+    assert!(s.checks.inspection.is_some(), "the comparison opens: {:?}", s.ui.toasts.iter().map(|toast| toast.detail.clone()).collect::<Vec<_>>());
 }

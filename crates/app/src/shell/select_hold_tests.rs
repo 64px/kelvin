@@ -223,7 +223,7 @@ fn the_delete_tool_deletes_a_lone_item_without_a_menu() {
 }
 
 #[test]
-fn the_delete_menu_closes_on_a_click_and_with_its_tool() {
+fn a_second_click_dismisses_the_delete_menu() {
     let mut s = board_state();
     s.doc.active_layer = LayerId::F_SILKS;
     let (at, _) = overlapping_tracks(&s);
@@ -234,7 +234,16 @@ fn the_delete_menu_closes_on_a_click_and_with_its_tool() {
     super::tools::primary(&mut s, &drag_at(Phase::Up, point[0], point[1], point[0], point[1], 1), &mut Tx::default());
     assert!(s.tools.select.clarify.is_none(), "a second click dismisses the menu");
     assert_eq!(track_ids(&s), tracks, "and deletes nothing");
-    assert!(super::tools::delete_at_for_tests(&mut s, point));
+}
+
+#[test]
+fn the_delete_menu_closes_with_its_tool() {
+    let mut s = board_state();
+    s.doc.active_layer = LayerId::F_SILKS;
+    let (at, _) = overlapping_tracks(&s);
+    super::tools::start_delete_tool(&mut s);
+    let point = screen(&s, at);
+    assert!(super::tools::delete_at_for_tests(&mut s, point), "the click asks which item");
     s.set_view(View::Schematic);
     assert!(s.tools.select.clarify.is_none(), "a choice made later would delete after the tool ended");
 }
