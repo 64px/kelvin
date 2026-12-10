@@ -1195,13 +1195,13 @@ fn a_long_drc_stops_at_the_wall_limit() {
     let file = dir.join("slow-t.kicad_pcb");
     std::fs::write(&file, BOARD).unwrap();
     let mut engine = Engine::open(&file).unwrap();
-    std::env::set_var("KELVIN_SLOW_BOARD", "slow-t.kicad_pcb");
+    unsafe { std::env::set_var("KELVIN_SLOW_BOARD", "slow-t.kicad_pcb") };
     let mut script = Script::agent("return kelvin.drc()");
     script.limits = Limits { wall: Duration::from_millis(500), ..Limits::default() };
     let started = std::time::Instant::now();
     let outcome = run(&mut engine, script, Mode::Apply);
     let elapsed = started.elapsed();
-    std::env::remove_var("KELVIN_SLOW_BOARD");
+    unsafe { std::env::remove_var("KELVIN_SLOW_BOARD") };
     let text = error(outcome);
     assert!(text.contains("time limit"), "{text}");
     assert!(elapsed < Duration::from_millis(1500), "the run failed after {elapsed:?}");
@@ -1224,13 +1224,13 @@ fn a_failed_run_removes_an_imported_part() {
         std::fs::write(cache.join(format!("model/{model}.step")), cube).unwrap();
     }
     std::fs::write(cache.join("model/model06.step"), format!("{cube}/* another body */\n")).unwrap();
-    std::env::set_var("KELVIN_PARTS_CACHE", &cache);
+    unsafe { std::env::set_var("KELVIN_PARTS_CACHE", &cache) };
     let before = folder_bytes(&folder);
     let failed = error(go(&mut engine, "kelvin.parts.import({number: 'C900001'}); throw new Error('boom')", Mode::Apply));
     assert!(failed.contains("boom"), "{failed}");
     assert_eq!(folder_bytes(&folder), before, "the failed run left imported part files behind");
     let imported = value(go(&mut engine, "return kelvin.parts.import({number: 'C900001'})", Mode::Apply));
-    std::env::remove_var("KELVIN_PARTS_CACHE");
+    unsafe { std::env::remove_var("KELVIN_PARTS_CACHE") };
     assert!(imported["symbol_id"].as_str().is_some_and(|id| !id.is_empty()), "{imported:#}");
     assert_ne!(folder_bytes(&folder), before, "the same import wrote nothing on success");
 }

@@ -411,7 +411,7 @@ fn cancel_during_a_long_call_ends_the_run_promptly() {
     let mut panel = Panel::of(&s.native, "mover", None);
     panel.fields[0].text = rune::TextEdit::new("R1");
     s.native.panel = Some(panel);
-    std::env::set_var("KELVIN_SLOW_BOARD", "slow-t.kicad_pcb");
+    unsafe { std::env::set_var("KELVIN_SLOW_BOARD", "slow-t.kicad_pcb") };
     s.run_panel_plugin();
     let started = std::time::Instant::now();
     loop {
@@ -430,7 +430,7 @@ fn cancel_during_a_long_call_ends_the_run_promptly() {
         s.step_plugin();
     }
     let elapsed = pressed.elapsed();
-    std::env::remove_var("KELVIN_SLOW_BOARD");
+    unsafe { std::env::remove_var("KELVIN_SLOW_BOARD") };
     assert!(elapsed < std::time::Duration::from_secs(1), "the run ended {elapsed:?} after Cancel");
     assert!(s.native.panel.as_ref().unwrap().said.as_ref().unwrap().cancelled, "the panel must say Stopped");
 }
