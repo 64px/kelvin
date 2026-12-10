@@ -24,7 +24,7 @@ use crate::sch::symbol::{Symbol, SymbolInstance};
 use crate::sch::text::Text;
 use crate::sch::{std_sort, wires, write_selection};
 
-use super::args::{ArgDef, ArgKind, Args};
+use super::args::{ArgDef, ArgKind, Args, document_arg};
 use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::{Design, DocId, Item};
@@ -207,7 +207,7 @@ fn clipboard_copy(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
 }
 
 fn clipboard_paste(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let (doc, inferred) = sch_create::document_arg(commit.design(), args)?;
+    let (doc, inferred) = document_arg(commit.design(), args)?;
     let owned;
     let args = match &inferred {
         Some(name) => {

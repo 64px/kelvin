@@ -18,11 +18,11 @@ use crate::sch::shape::{Shape, ShapeKind};
 use crate::sch::text::{Text, TextBox, TextBoxLayer};
 
 use super::CommandError;
-use super::args::{ArgDef, ArgKind, Args};
+use super::args::{ArgDef, ArgKind, Args, schematic_document_for_commit};
 use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::{Design, DocId, Item};
-use super::sch_create::{DOCUMENT, NEW_ID, new_id, point_iu, schematic_document_for_commit, to_iu};
+use super::sch_create::{DOCUMENT, NEW_ID, new_id, point_iu, to_iu};
 use super::sch_edit::Work;
 use super::sch_properties::convert_refs_to_kiids;
 

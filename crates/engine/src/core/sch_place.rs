@@ -24,11 +24,11 @@ use crate::sch::shape::{Shape, ShapeKind};
 use crate::sch::text::TextBox;
 
 use super::CommandError;
-use super::args::{ArgDef, ArgKind, Args};
+use super::args::{ArgDef, ArgKind, Args, schematic_document_for_commit};
 use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::Item;
-use super::sch_create::{DOCUMENT, NEW_ID, new_id, point_iu, schematic_document_for_commit};
+use super::sch_create::{DOCUMENT, NEW_ID, new_id, point_iu};
 use super::sch_edit::grid;
 use super::sch_properties::convert_refs_to_kiids;
 

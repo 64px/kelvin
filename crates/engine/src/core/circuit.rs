@@ -176,7 +176,7 @@ fn circuit_paste(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         )));
     }
     let pins_before = pin_nets(commit.design().pcb());
-    let doc = sch_create::schematic_document_for_commit(commit, args)?;
+    let doc = super::args::schematic_document_for_commit(commit, args)?;
     let current = current_sheet(commit.design(), doc, args.opt_text("page"))?;
     let at = args.opt_point("at").map(|at| sch_create::point_iu("at", at)).transpose()?;
     let renamed = paste(commit, doc, &current, args.text("schematic"), Some(PasteMode::Unique), true, at.map(|at| (at, Anchor::TopLeft)))?;

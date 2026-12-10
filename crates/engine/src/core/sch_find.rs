@@ -23,14 +23,14 @@ use crate::sch::lib_symbol::LibItem;
 use crate::sch::screen::{Screen, SchItem};
 use crate::sch::wires::symbol_pins;
 
-use super::args::{ArgDef, ArgKind, Args};
+use super::args::{ArgDef, ArgKind, Args, schematic_document_for_commit};
 use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::{Design, DocId, Item};
 use super::queries::QueryDef;
 use super::sch_annotate::update_all_screen_references;
 use super::sch_connection::{Node, recalculate};
-use super::sch_create::{schematic_document_for_commit, screen_document, sheet_paths};
+use super::sch_create::{screen_document, sheet_paths};
 use super::sch_netclass_assign::graph_id;
 use super::{CommandError, Engine, sch_item};
 

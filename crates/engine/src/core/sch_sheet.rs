@@ -123,7 +123,7 @@ pub(super) const SHEET_SAVE_COPY: CommandDef = CommandDef {
 };
 
 fn sheet_save_copy(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let doc = super::sch_create::schematic_document_for_commit(commit, args)?;
+    let doc = super::args::schematic_document_for_commit(commit, args)?;
     let design = commit.design();
     let mut name = args.text("path").to_string();
     if name.to_lowercase().rsplit('.').next() != Some("kicad_sch") {

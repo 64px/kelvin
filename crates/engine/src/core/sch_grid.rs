@@ -19,9 +19,9 @@ use crate::sch::format::mils_to_iu;
 use crate::sch::screen::SchItem;
 use crate::sch::wires;
 
-use super::args::{ArgDef, ArgKind, Args};
+use super::args::{ArgDef, ArgKind, Args, schematic_document_arg};
 use super::queries::QueryDef;
-use super::sch_create::{point_iu, schematic_document_arg};
+use super::sch_create::point_iu;
 use super::sch_edit::{Work, grid};
 use super::{CommandError, Engine};
 

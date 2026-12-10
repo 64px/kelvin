@@ -4,6 +4,9 @@ use serde_json::{Map, Value, json};
 use crate::kiid::Kiid;
 
 use super::CommandError;
+use super::commit::Commit;
+use super::design::{Design, DocId};
+use super::sch_create::screen_document;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArgKind {
@@ -308,6 +311,65 @@ pub(super) fn missing_document(names: &[String], kind: &str) -> CommandError {
     } else {
         CommandError::argument("document", format!("is required: the design has {} {kind}s: {}; give one", names.len(), names.join(", ")))
     }
+}
+
+fn item_document(design: &Design, args: &Args) -> Option<DocId> {
+    let id = if args.declares("ids") {
+        args.opt_ids("ids").and_then(|ids| ids.first().copied())
+    } else if args.declares("item") {
+        args.opt_id("item")
+    } else {
+        None
+    }?;
+    match design.find_one(id) {
+        Ok((doc, _)) => Some(doc),
+        Err(CommandError::InsideItem { parent, .. }) => design.find_one(parent).ok().map(|(doc, _)| doc),
+        Err(_) => None,
+    }
+}
+
+fn resolve_document_arg(design: &Design, args: &Args, schematic: bool) -> Result<(DocId, Option<String>), CommandError> {
+    if let Some(name) = args.opt_text("document") {
+        let doc = if schematic { screen_document(design, name)? } else { design.document(name)? };
+        return Ok((doc, None));
+    }
+    if let Some(doc) = item_document(design, args)
+        && (!schematic || matches!(doc, DocId::Screen(_)))
+    {
+        return Ok((doc, Some(design.name(doc))));
+    }
+    let docs: Vec<DocId> = design.documents().into_iter().filter(|doc| !schematic || matches!(doc, DocId::Screen(_))).collect();
+    match docs.as_slice() {
+        [doc] => Ok((*doc, Some(design.name(*doc)))),
+        found => {
+            let names: Vec<String> = found.iter().map(|&doc| design.name(doc)).collect();
+            Err(super::args::missing_document(&names, if schematic { "schematic document" } else { "document" }))
+        }
+    }
+}
+
+pub(super) fn schematic_document_arg(design: &Design, args: &Args) -> Result<(DocId, Option<String>), CommandError> {
+    resolve_document_arg(design, args, true)
+}
+
+pub(super) fn document_arg(design: &Design, args: &Args) -> Result<(DocId, Option<String>), CommandError> {
+    resolve_document_arg(design, args, false)
+}
+
+pub(super) fn schematic_document_for_commit(commit: &mut Commit, args: &Args) -> Result<DocId, CommandError> {
+    let (doc, inferred) = schematic_document_arg(commit.design(), args)?;
+    if let Some(name) = inferred {
+        commit.output(json!({ "document": name }));
+    }
+    Ok(doc)
+}
+
+pub(super) fn document_for_commit(commit: &mut Commit, args: &Args) -> Result<DocId, CommandError> {
+    let (doc, inferred) = document_arg(commit.design(), args)?;
+    if let Some(name) = inferred {
+        commit.output(json!({ "document": name }));
+    }
+    Ok(doc)
 }
 
 fn parse_field_edit(value: &Value) -> Result<FieldEdit, String> {

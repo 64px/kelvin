@@ -672,7 +672,7 @@ pub(super) fn draw_sheet_from_file(commit: &mut Commit, sheet: &FileSheet, sourc
 }
 
 fn sheet_import(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let doc = sch_create::schematic_document_for_commit(commit, args)?;
+    let doc = super::args::schematic_document_for_commit(commit, args)?;
     let file = project_file(commit.design(), args.text("file"));
     let placement = Placement {
         doc,
@@ -686,7 +686,7 @@ fn sheet_import(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
 }
 
 fn sheet_add_from_file(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let doc = sch_create::schematic_document_for_commit(commit, args)?;
+    let doc = super::args::schematic_document_for_commit(commit, args)?;
     let design = commit.design();
     let source_file = project_file(design, args.text("source"));
     let stem = file_stem(&source_file.to_string_lossy());

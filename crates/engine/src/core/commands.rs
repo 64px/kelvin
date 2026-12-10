@@ -728,7 +728,7 @@ fn stage_lib_symbols(commit: &mut Commit, doc: DocId, items: &[Item], lib_symbol
 }
 
 fn item_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let doc = sch_create::document_for_commit(commit, args)?;
+    let doc = super::args::document_for_commit(commit, args)?;
     let parsed = parse_text(commit, doc, args.text("text"))?;
     if parsed.items.is_empty() {
         return Err(CommandError::argument("text", "the text holds no item".to_string()));

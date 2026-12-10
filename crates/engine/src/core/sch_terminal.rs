@@ -10,9 +10,9 @@ use crate::sch::screen::SchItem;
 use crate::sch::wires::{self, bus_entry_end, line_hit_test};
 use crate::geom::trigo::test_segment_hit;
 
-use super::args::{ArgDef, ArgKind, Args};
+use super::args::{ArgDef, ArgKind, Args, schematic_document_arg};
 use super::queries::QueryDef;
-use super::sch_create::{point_iu, schematic_document_arg};
+use super::sch_create::point_iu;
 use super::{CommandError, Engine};
 
 pub(super) const TERMINAL_POINT: QueryDef = QueryDef {

@@ -422,7 +422,7 @@ fn unique_sheet_name(design: &Design, doc: DocId, base: &str) -> String {
 fn place_as_sheet(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let id = parse_block_id(args, "block")?;
     let block = super::linked_block(commit, &id)?;
-    let doc = super::super::sch_create::schematic_document_for_commit(commit, args)?;
+    let doc = super::super::args::schematic_document_for_commit(commit, args)?;
     if !matches!(doc, DocId::Screen(_)) {
         return Err(CommandError::argument("document", "a sheet from a design block goes on a schematic document".to_string()));
     }

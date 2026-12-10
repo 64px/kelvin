@@ -9,11 +9,11 @@ use crate::sch::items::LineLayer;
 use crate::sch::label::LabelKind;
 use crate::sch::screen::SchItem;
 
-use super::args::{ArgDef, ArgKind, Args};
+use super::args::{ArgDef, ArgKind, Args, schematic_document_arg};
 use super::design::DocId;
 use super::queries::QueryDef;
 use super::sch_connection::recalculate;
-use super::sch_create::{point_iu, schematic_document_arg};
+use super::sch_create::point_iu;
 use super::variants::instance_path;
 use super::{CommandError, Engine};
 

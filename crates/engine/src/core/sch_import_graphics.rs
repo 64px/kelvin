@@ -7,12 +7,12 @@ use crate::import_gfx::sch::{SchGraphic, SchImporter};
 use crate::import_gfx::{self, dxf::DxfImportUnits};
 use crate::sch::screen::SchItem;
 
-use super::args::{ArgDef, ArgKind, Args};
+use super::args::{ArgDef, ArgKind, Args, schematic_document_for_commit};
 use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::{Design, Item};
 use super::pcb_import_graphics::{dxf_units, read_source};
-use super::sch_create::{DOCUMENT, point_iu, schematic_document_for_commit};
+use super::sch_create::{DOCUMENT, point_iu};
 use super::sch_item::move_item;
 use super::CommandError;
 

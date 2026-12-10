@@ -678,7 +678,7 @@ struct Listed {
 
 fn items(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     let design = engine.design();
-    let (doc, _) = super::sch_create::document_arg(design, args)?;
+    let (doc, _) = super::args::document_arg(design, args)?;
     let all: Vec<Listed> = match doc {
         DocId::Screen(index) => {
             let ordinal_path = design.schematic().hierarchy.iter().find(|path| path.screen == index).map(|path| &path.path);

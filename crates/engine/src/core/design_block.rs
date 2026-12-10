@@ -453,7 +453,7 @@ fn placement(args: &Args, doc: DocId) -> Placement {
 
 fn place(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let id = parse_block_id(args, "block")?;
-    let doc = super::sch_create::document_for_commit(commit, args)?;
+    let doc = super::args::document_for_commit(commit, args)?;
     let block = linked_block(commit, &id)?;
     let placement = placement(args, doc);
     match doc {
