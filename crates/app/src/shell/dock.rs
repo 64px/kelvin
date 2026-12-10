@@ -426,10 +426,11 @@ pub fn toggle(s: &mut State, side: Side, via: Via) {
     let rail = rail_of(s);
     let from = resolved(s, window, rail);
     s.ui.panels = true;
+    let layout = layout_mut(s);
     match side {
-        Side::Left => layout_mut(s).sidebar = !layout_mut(s).sidebar,
-        Side::Right => layout_mut(s).inspector = !layout_mut(s).inspector,
-        Side::Bottom => layout_mut(s).bottom = !layout_mut(s).bottom,
+        Side::Left => layout.sidebar = !layout.sidebar,
+        Side::Right => layout.inspector = !layout.inspector,
+        Side::Bottom => layout.bottom = !layout.bottom,
     }
     let to = resolve(&s.ui.docks[kind_of(s.ui.view)], window, rail, want_of(s), content_of(s, s.ui.view), false);
     drive(s, from, to, via);
