@@ -200,6 +200,9 @@ impl State {
     }
 
     pub(super) fn run_kicad_action(&mut self, id: &'static str) {
+        if id == "common.Interactive.duplicate" {
+            tools::edit_keys::target(self);
+        }
         if id == "common.Interactive.duplicate" && self.ui.view == View::Schematic {
             return tools::duplicate(self);
         }

@@ -52,6 +52,8 @@ pub(crate) struct Plan {
     pub(crate) variant: Option<String>,
     pub(crate) sealed: Option<PathBuf>,
     pub(crate) change_from: Option<PathBuf>,
+    #[serde(default)]
+    pub(crate) stop_after_equal_failures: Option<usize>,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -69,7 +71,7 @@ struct LockFile {
     runs: Vec<Expansion>,
 }
 
-fn parse_variant(word: &str) -> Result<Variant, String> {
+pub(crate) fn parse_variant(word: &str) -> Result<Variant, String> {
     match word {
         "generated" => Ok(Variant::Generated),
         "frozen" => Ok(Variant::Frozen),
@@ -101,6 +103,9 @@ impl Plan {
         if self.jobs_per_family == 0 || self.repeats == 0 || self.concurrency == 0 {
             return Err("jobs_per_family, repeats and concurrency must be at least 1".into());
         }
+        if self.stop_after_equal_failures == Some(0) {
+            return Err("stop_after_equal_failures must be at least 1".into());
+        }
         if let Some(variant) = &self.variant {
             parse_variant(variant)?;
         }
@@ -122,7 +127,7 @@ impl Plan {
     }
 }
 
-fn expand(plan: &Plan, root: &Path) -> Result<Vec<Expansion>, String> {
+pub(crate) fn expand(plan: &Plan, root: &Path) -> Result<Vec<Expansion>, String> {
     let lock_path = root.join("plan.lock.json");
     if lock_path.is_file() {
         let text = fs::read_to_string(&lock_path).map_err(|e| format!("read {}: {e}", lock_path.display()))?;
@@ -195,7 +200,7 @@ pub(crate) struct Ctx {
     change_from: Option<PathBuf>,
 }
 
-fn design_source(change_from: &Path, arm: &str, variant: Variant, seed: u64) -> Result<PathBuf, String> {
+pub(crate) fn design_source(change_from: &Path, arm: &str, variant: Variant, seed: u64) -> Result<PathBuf, String> {
     let named = change_from.join(arm).join(format!("design-{}-{}", variant.name(), seed));
     if named.is_dir() {
         return Ok(named);
@@ -207,7 +212,7 @@ fn design_source(change_from: &Path, arm: &str, variant: Variant, seed: u64) -> 
     found.into_iter().next().ok_or_else(|| format!("no finished design run with seed {seed} under {} for arm {arm}", change_from.display()))
 }
 
-fn real_runner(expansion: &Expansion, root: &Path, ctx: &Ctx) -> Result<Value, String> {
+pub(crate) fn real_runner(expansion: &Expansion, root: &Path, ctx: &Ctx) -> Result<Value, String> {
     let spec = arms::by_name(&expansion.arm)?;
     let family = Family::parse(&expansion.family)?;
     let variant = parse_variant(&expansion.variant)?;
@@ -348,9 +353,17 @@ fn report_text(plan: &Plan, records: &[Value], total_usd: f64) -> String {
     text
 }
 
-type Runner<'a> = dyn Fn(&Expansion, &Path, &Ctx) -> Result<Value, String> + Sync + 'a;
+pub(crate) type Runner<'a> = dyn Fn(&Expansion, &Path, &Ctx) -> Result<Value, String> + Sync + 'a;
 
-fn execute_plan(plan: &Plan, root: &Path, runner: &Runner) -> Result<i32, String> {
+fn note_outcome(streak: &Mutex<(Option<String>, usize)>, signature: Option<String>, limit: Option<usize>) -> Option<(usize, String)> {
+    let Some(limit) = limit else { return None };
+    let mut state = streak.lock().expect("streak mutex");
+    let (next, count) = super::plan::streak_after(state.0.clone(), state.1, signature);
+    *state = (next.clone(), count);
+    (count >= limit).then(|| (count, next.unwrap_or_default()))
+}
+
+pub(crate) fn execute_plan(plan: &Plan, root: &Path, runner: &Runner) -> Result<i32, String> {
     plan.validate()?;
     fs::create_dir_all(root).map_err(|e| format!("create {}: {e}", root.display()))?;
     let expansions = expand(plan, root)?;
@@ -367,6 +380,7 @@ fn execute_plan(plan: &Plan, root: &Path, runner: &Runner) -> Result<i32, String
         }
     }
     let total = Arc::new(Mutex::new(spent));
+    let streak: Arc<Mutex<(Option<String>, usize)>> = Arc::new(Mutex::new((None, 0)));
     let stopped = Arc::new(AtomicBool::new(spent >= plan.total_cap()));
     let mut remaining = 0usize;
     for change_phase in [false, true] {
@@ -377,7 +391,7 @@ fn execute_plan(plan: &Plan, root: &Path, runner: &Runner) -> Result<i32, String
         let queue: Arc<Mutex<VecDeque<Expansion>>> = Arc::new(Mutex::new(items));
         std::thread::scope(|scope| {
             for _ in 0..plan.concurrency {
-                let (queue, total, stopped, log) = (Arc::clone(&queue), Arc::clone(&total), Arc::clone(&stopped), Arc::clone(&log));
+                let (queue, total, stopped, log, streak) = (Arc::clone(&queue), Arc::clone(&total), Arc::clone(&stopped), Arc::clone(&log), Arc::clone(&streak));
                 let ctx_ref = &ctx;
                 scope.spawn(move || loop {
                     if stopped.load(Ordering::Relaxed) {
@@ -416,6 +430,10 @@ fn execute_plan(plan: &Plan, root: &Path, runner: &Runner) -> Result<i32, String
                                 *spent_now
                             };
                             log.lock().expect("log mutex").push(format!("done {} {} seed {} repeat {}: {:.2} USD, total {:.2} USD", expansion.arm, expansion.family, expansion.seed, expansion.repeat, cost, total_now));
+                            if let Some((count, signature)) = note_outcome(&streak, super::plan::failure_signature(&record), plan.stop_after_equal_failures) {
+                                stopped.store(true, Ordering::Relaxed);
+                                log.lock().expect("log mutex").push(format!("stop: {count} runs in a row failed the same way ({signature}); no further run starts"));
+                            }
                             if total_now > plan.total_cap() && !queue.lock().expect("queue mutex").is_empty() {
                                 stopped.store(true, Ordering::Relaxed);
                             }
@@ -430,6 +448,10 @@ fn execute_plan(plan: &Plan, root: &Path, runner: &Runner) -> Result<i32, String
                                 Err(write_error) => format!(" (could not write run.json: {write_error})"),
                             };
                             log.lock().expect("log mutex").push(format!("setup error {} {} seed {}: {error}{note}", expansion.arm, expansion.family, expansion.seed));
+                            if let Some((count, signature)) = note_outcome(&streak, super::plan::failure_signature(&record), plan.stop_after_equal_failures) {
+                                stopped.store(true, Ordering::Relaxed);
+                                log.lock().expect("log mutex").push(format!("stop: {count} runs in a row failed the same way ({signature}); no further run starts"));
+                            }
                         }
                     }
                 });
@@ -448,7 +470,11 @@ fn execute_plan(plan: &Plan, root: &Path, runner: &Runner) -> Result<i32, String
     let (regressed, regression) = regression_report(plan, &records)?;
     let mut lines = log.lock().expect("log mutex").clone();
     if stopped.load(Ordering::Relaxed) && remaining > 0 {
-        lines.push(format!("stopped by the total cap: {remaining} runs not started, spent {total_usd:.2} USD of {:.2} USD", plan.total_cap()));
+        if total_usd >= plan.total_cap() {
+            lines.push(format!("stopped by the total cap: {remaining} runs not started, spent {total_usd:.2} USD of {:.2} USD", plan.total_cap()));
+        } else {
+            lines.push(format!("stopped after equal failures: {remaining} runs not started, spent {total_usd:.2} USD of {:.2} USD", plan.total_cap()));
+        }
     }
     if all_setup {
         lines.push("every record is a setup error: the runner never started a run".to_string());
@@ -469,7 +495,7 @@ fn execute_plan(plan: &Plan, root: &Path, runner: &Runner) -> Result<i32, String
     }
 }
 
-fn date_string() -> String {
+pub(crate) fn date_string() -> String {
     let days = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |span| span.as_secs() / 86_400) as i64;
     let (mut year, mut era_days) = (1970i64, days);
     loop {
@@ -494,7 +520,7 @@ fn date_string() -> String {
     format!("{year:04}-{month:02}-{:02}", era_days + 1)
 }
 
-fn default_root() -> PathBuf {
+pub(crate) fn default_root() -> PathBuf {
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default();
     if cfg!(windows) {
         PathBuf::from("C:/kelvin-build/bench-agent").join(date_string())
@@ -575,7 +601,7 @@ mod tests {
         if root.exists() {
             fs::remove_dir_all(&root).unwrap();
         }
-        let plan = Plan { arms: vec!["kelvin".to_string()], families: vec!["route".to_string()], jobs_per_family: 2, repeats: 1, model: None, max_run_usd: 6.0, max_total_usd: Some(100.0), timeout_s: 1800, concurrency: 1, baseline: None, kelvin: None, variant: None, sealed: None, change_from: None };
+        let plan = Plan { arms: vec!["kelvin".to_string()], families: vec!["route".to_string()], jobs_per_family: 2, repeats: 1, model: None, max_run_usd: 6.0, max_total_usd: Some(100.0), timeout_s: 1800, concurrency: 1, baseline: None, kelvin: None, variant: None, sealed: None, change_from: None, stop_after_equal_failures: None };
         let calls = Arc::new(AtomicUsize::new(0));
         let runner = {
             let calls = Arc::clone(&calls);
