@@ -234,6 +234,7 @@ impl House {
             House::Pcbway => &[
                 "https://www.pcbway.com/helpcenter/generate_gerber/How_to_Export_Gerber__BOM__and_Pick_and_Place_Files_in_KiCad_9_0.html",
                 "https://www.pcbway.com/assembly-file-requirements.html",
+                "https://www.pcbway.com/img/images/pcbway/Sample_BOM_PCBWay.xlsx",
                 "https://www.pcbway.com/capabilities.html",
                 "https://www.pcbway.com/multi-layer-laminated-structure.html",
             ],
