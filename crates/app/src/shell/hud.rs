@@ -70,6 +70,7 @@ pub(super) fn switch(s: &State) -> El {
 }
 
 const COMPACT_BELOW: f32 = 1280.0;
+const COMPACT_WITH_AGENT_BELOW: f32 = 1440.0;
 
 pub(super) fn compact() -> bool {
     rune::memo::layout_size("shell").is_some_and(|[w, _]| w < COMPACT_BELOW)
@@ -77,7 +78,7 @@ pub(super) fn compact() -> bool {
 
 pub fn search_trigger(s: &State) -> El {
     let c = &s.theme.c;
-    let compact = compact();
+    let compact = compact() || (s.doc.agent.session.is_some() && rune::memo::layout_size("shell").is_some_and(|[w, _]| w < COMPACT_WITH_AGENT_BELOW));
     let trigger = row()
         .key("search")
         .h(space::ROW_H)
@@ -99,13 +100,13 @@ pub fn search_trigger(s: &State) -> El {
         return trigger.w(space::ROW_H).center();
     }
     trigger
-        .w(236.0)
+        .min_w(236.0)
         .pl(8.0)
         .pr(5.0)
         .gap(8.0)
         .fill(c.hover)
         .border(1.0, c.rule)
-        .child(text("Search or run a command").font(ty::BODY).color(c.ink_muted).truncate().grow(1.0).min_w(0.0))
+        .child(text("Search or run a command").font(ty::BODY).color(c.ink_muted).grow(1.0))
         .child(caps(c, &s.keymap.caps(Action::Palette)))
 }
 

@@ -29,6 +29,10 @@ fn lead_start(cx: &Cx<State>) -> f32 {
     if cfg!(target_os = "macos") { (leading(cx) + 4.0).max(space::EDGE) } else { space::EDGE + TOGGLE_BESIDE_TITLE + 4.0 }
 }
 
+fn bare_title_x(cx: &Cx<State>, menu: bool) -> f32 {
+    if cfg!(target_os = "macos") { (leading(cx) + 12.0).max(space::EDGE) } else if menu { lead_start(cx) } else { space::EDGE }
+}
+
 fn band(c: &Colors, left: f32) -> El {
     el().key("titlebar")
         .pin(Some(left), Some(0.0), Some(0.0), None)
@@ -183,7 +187,7 @@ pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
     let home = s.manager.shown && s.engine.is_none();
     let local = |x: f32| x - frame.bar_x();
     let toggle_x = if frame.sidebar > 0.0 { frame.sidebar - OPEN_TOGGLE_INSET } else { lead_start(cx) };
-    let title_x = if frame.sidebar > 0.0 { frame.sidebar + 12.0 } else if editing { toggle_x + TOGGLE_BESIDE_TITLE } else { toggle_x };
+    let title_x = if frame.sidebar > 0.0 { frame.sidebar + 12.0 } else if editing { toggle_x + TOGGLE_BESIDE_TITLE } else { bare_title_x(cx, !home) };
     let right_w = cx.layout_size("bar-right").map_or(RIGHT_UNMEASURED, |[w, _]| w);
     let switch_end = window_w - space::EDGE - right_w - GAP;
     let switch_max = (switch_end - hud::SWITCH_W).max(title_x + TITLE_MIN + GAP);
@@ -219,8 +223,7 @@ pub fn plain(s: &State, cx: &Cx<State>, name: String, edited: bool) -> El {
         .items_center()
         .child(text(name).font(ty::BODY_STRONG).color(c.ink))
         .children(edited.then(|| text("Edited").font(ty::BODY).color(c.ink_muted)));
-    let x = if cfg!(target_os = "macos") { (leading(cx) + GAP).max(space::EDGE) } else { space::EDGE };
     band(c, 0.0)
-        .child(title.absolute(x, ITEM_Y))
+        .child(title.absolute(bare_title_x(cx, false), ITEM_Y))
         .child(stop(row().key("bar-right"), 3).pin(None, Some(ITEM_Y), Some(space::EDGE), None).h(space::ROW_H).child(hud::search_trigger(s)))
 }
