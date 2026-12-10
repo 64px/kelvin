@@ -8,7 +8,7 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | Package | State | Lane (task id suffix) | Branch | Batch |
 | --- | --- | --- | --- | --- |
 | U4a | finished once, sent back (corner insert writes a duplicate point, list not docked, inspector halves, wire ends, arc heuristic) | `...delegate-task:u3-u4a-1` | `t3/U4a` | |
-| U4b | lane running (started 2026-12-10) | `...delegate-task:u3-u4b-1` | `t3/U4b` | |
+| U4b | compiles; sent back once (schematic halo erases wires, board halo on all text, Zoom to Fit changed, dimensions guessed) | `...delegate-task:u3-u4b-1` | `t3/U4b` | |
 | U4j | waits on U1a | | | |
 | U4c1 | waits on U1a, U4a, U4b | | | |
 | U4d | waits on U1a, U4a | | | |
@@ -34,6 +34,8 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 
 ## Open
 
+- Asked the orchestrator for a ruling on UI-b7-08 (hidden fields default). Proceeding with KiCad's default `true` unless told otherwise.
+- UI-b2-31 (rail label, Fit board) waits for W3D.
 - `v02` (before pictures, 2f01bdb11): `net-colors-many: two renders differ (determinism probe)`. Check it again at the first batch; report it to the orchestrator if it still fails.
 - All 102 before pictures are rendered.
 - Gates that `v02` fails and that are not this group's: `kicad-cli-check`, `theme-check`. This group adds nothing to either.
