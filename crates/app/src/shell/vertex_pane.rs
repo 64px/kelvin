@@ -139,15 +139,28 @@ impl State {
             Some(nm) if nm != pane.rows[row][column] => {
                 let mut corners = pane.rows.clone();
                 corners[row][column] = nm;
-                let call = Call { command: "board_item.set_vertices".into(), args: json!({ "id": pane.id, "vertices": corners }) };
-                match self.engine_apply(call) {
-                    Ok(_) => open_pane(self).rows = corners,
-                    Err(reason) => open_pane(self).status = Some(reason),
-                }
+                let Some(id) = pane.id.clone() else { return };
+                self.set_corners(&id, corners);
             }
             Some(_) => {}
         }
         self.vertex_step(rows, columns, tx);
+    }
+
+    fn set_corners(&mut self, id: &str, corners: Vec<[i64; 2]>) -> bool {
+        let call = Call { command: "board_item.set_vertices".into(), args: json!({ "id": id, "vertices": corners }) };
+        match self.engine_apply(call) {
+            Ok(_) => {
+                let pane = open_pane(self);
+                pane.rows = corners;
+                pane.status = None;
+                true
+            }
+            Err(reason) => {
+                open_pane(self).status = Some(reason);
+                false
+            }
+        }
     }
 
     pub(super) fn vertex_insert(&mut self) {
@@ -160,14 +173,8 @@ impl State {
         let mut corners = pane.rows.clone();
         let (here, next) = (corners[row], corners[(row + 1) % corners.len()]);
         corners.insert(row + 1, [(here[0] + next[0]) / 2, (here[1] + next[1]) / 2]);
-        match self.engine_apply(Call { command: "board_item.set_vertices".into(), args: json!({ "id": id, "vertices": corners }) }) {
-            Ok(_) => {
-                let pane = open_pane(self);
-                pane.rows = corners;
-                pane.active.0 = row + 1;
-                pane.status = None;
-            }
-            Err(reason) => open_pane(self).status = Some(reason),
+        if self.set_corners(&id, corners) {
+            open_pane(self).active.0 = row + 1;
         }
     }
 
@@ -181,15 +188,9 @@ impl State {
         let row = pane.active.0.min(pane.rows.len() - 1);
         let mut corners = pane.rows.clone();
         corners.remove(row);
-        match self.engine_apply(Call { command: "board_item.set_vertices".into(), args: json!({ "id": id, "vertices": corners }) }) {
-            Ok(_) => {
-                let pane = open_pane(self);
-                let len = corners.len();
-                pane.rows = corners;
-                pane.active.0 = row.min(len.saturating_sub(1));
-                pane.status = None;
-            }
-            Err(reason) => open_pane(self).status = Some(reason),
+        let last = corners.len().saturating_sub(1);
+        if self.set_corners(&id, corners) {
+            open_pane(self).active.0 = row.min(last);
         }
     }
 
@@ -305,7 +306,7 @@ pub(super) fn section(s: &State) -> Option<El> {
     let head = |label: String, column: usize| sized(row().h(30.0).px(space::ROW_PAD).items_center().child(text(label).font(ty::LABEL_STRONG).color(c.ink)), column);
     let header = row().h(30.0).px(8.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.edge).child(head("#".into(), 0)).child(head(format!("X ({unit})"), 1)).child(head(format!("Y ({unit})"), 2));
     let body = if p.id.is_none() {
-        row().px(space::ROW_PAD).py(6.0).child(text("Select a zone or a polygon to edit its corners.").font(ty::LABEL).color(c.ink_muted).wrap())
+        row().px(space::ROW_PAD).py(8.0).child(text("Select a zone or a polygon to edit its corners.").font(ty::LABEL).color(c.ink_muted).wrap())
     } else {
         let rows = col().key(ROWS).growth(GrowthSpec::default()).virtual_rows(p.rows.len(), ROW_H, grid_key, grid_row);
         col().key("vertex-pane-rows-scroll").px(4.0).pb(4.0).shrink().max_h(ROW_H * 8.0).scroll(ScrollSpec { stick_bottom: false }).child(rows)
@@ -315,7 +316,7 @@ pub(super) fn section(s: &State) -> Option<El> {
         .key("vertex-pane-actions")
         .px(12.0)
         .py(8.0)
-        .gap(6.0)
+        .gap(8.0)
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
         .child(Button::new("Insert corner").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.vertex_insert()).build(&k).key("vertex-pane-insert"))
         .child(Button::new("Delete corner").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.vertex_delete()).build(&k).key("vertex-pane-delete"))

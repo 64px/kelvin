@@ -101,9 +101,9 @@ pub fn overlay(s: &State, points: &[V2], links: &[(usize, usize)], marked: &[usi
     for (k, (label, place, width, height)) in labels.into_iter().enumerate() {
         out.push(
             el().key(format!("angle{k}"))
-                .pin(Some((place[0] - width / 2.0 - 4.0).round()), Some((place[1] - height / 2.0 - 2.0).round()), None, None)
+                .pin(Some((place[0] - width / 2.0 - 4.0).round()), Some((place[1] - height / 2.0 - 4.0).round()), None, None)
                 .px(4.0)
-                .py(2.0)
+                .py(4.0)
                 .radius(radius::KEYCAP)
                 .fill(c.panel)
                 .border(0.5, c.edge)

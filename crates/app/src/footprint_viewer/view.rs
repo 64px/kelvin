@@ -205,7 +205,7 @@ fn tab(key: &'static str, label: &'static str, on: bool, three: bool, c: &Colors
 fn zoom_button(key: &'static str, label: &'static str, hundred: bool, c: &Colors) -> El {
     row().key(key)
         .h(TAB_H)
-        .px(10.0)
+        .px(8.0)
         .items_center()
         .radius(radius::ROW)
         .fill(Color::TRANSPARENT)

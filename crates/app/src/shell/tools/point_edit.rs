@@ -606,7 +606,9 @@ pub fn arc_scene(s: &mut State, mode: i32) {
     let Some(source) = source(s) else { return };
     let Some((_, start)) = handles_of(s, id, &source).into_iter().find(|(target, _)| matches!(target, Target::Point(0))) else { return };
     if begin(s, screen(s, start)) {
-        moved(s, screen(s, V2::new(start.x + 4_000_000, start.y - 5_000_000)), Mods::default());
+        let target = screen(s, V2::new(start.x + 4_000_000, start.y - 5_000_000));
+        s.ui.pointer = Some(target);
+        moved(s, target, Mods::default());
     }
 }
 
