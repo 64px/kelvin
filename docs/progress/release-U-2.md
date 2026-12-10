@@ -30,6 +30,7 @@ Group U-3 waits on U2b, U2d, U2e, U2f, U2g: those come first.
 
 ## Open
 
+- Batch 1 build (U3a, U2e, U3e): engine setup tests 46, plugins 1, cli 1 passed and theme-check 0 on the Mac seat; the git-based gates and `agent-text` run only on a PC seat (the Mac seat checkout has no git).
 - At the batch: switch U2e's `.disabled(true)` + `.help` sites (`dialog_shell.rs` `foot`, `pin_table/view.rs` `footer`) to `disabled_with` once U2b is in; see `ctrl_z_in_the_footprint_checker_brings_a_deleted_marker_back` fail without the lines in `shell/mod.rs` `on_key`.
 - After U1b, U1c and U2e are in `v02`: the skipped U3a rows.
 - Calculator error rows put a full sentence into a narrow output field (`calculator/panels/*`, strings the table mandates): not seen on screen; for the audit at the end.
