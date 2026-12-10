@@ -904,7 +904,7 @@ mod tests {
     #[test]
     #[ignore = "oracle: needs KICAD_CLI"]
     fn measure_matches_the_actual_kicad_drc_prints_for_two_close_tracks() {
-        let Some(cli) = std::env::var_os("KICAD_CLI") else { return };
+        let cli = std::env::var_os("KICAD_CLI").expect("KICAD_CLI names kicad-cli; this test runs only with --ignored where it is set");
         let mut seed = Board::default();
         *seed.tracks = vec![track(1, [10.0, 10.0], [20.0, 10.0], 0.25, 1), track(2, [10.0, 10.318], [20.0, 10.318], 0.25, 2)];
         let (engine, dir) = opened("measure-oracle", seed);
