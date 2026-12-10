@@ -737,7 +737,7 @@ pub struct Engine {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppRequest {
-    MoveItems { ids: Vec<Kiid>, client: String },
+    MoveItems { ids: Vec<Kiid>, client: String, connection: u64 },
     RunAction(String),
 }
 
