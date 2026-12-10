@@ -93,6 +93,7 @@ pub fn left(s: &mut State, _: &mut Tx) {
     super::palette::form_export::finish(s);
     s.finish_saving();
     let keep = s.unsaved_work() && !s.leaving.discarded;
+    s.write_view_settings();
     s.close_autosave(keep);
     crate::project_manager::release(s, keep);
     super::workspace::left(s);
@@ -119,19 +120,27 @@ impl State {
     }
 
     pub(crate) fn before_dropping_the_project(&mut self, doing: &'static str, save: impl FnOnce(&mut State) -> bool + 'static, then: impl FnOnce(&mut State) + 'static) {
+        self.ask_to_save(doing, save, move |s| {
+            s.forget_work_beside_the_frame();
+            s.write_view_settings();
+            s.close_autosave(false);
+            then(s);
+        });
+    }
+
+    pub(crate) fn before_quitting_the_tab(&mut self, then: impl FnOnce(&mut State) + 'static) {
+        self.ask_to_save("closing", |s| s.save_now() && !s.unsaved_work(), then);
+    }
+
+    fn ask_to_save(&mut self, doing: &'static str, save: impl FnOnce(&mut State) -> bool + 'static, leave: impl FnOnce(&mut State) + 'static) {
         if self.waits_for_the_backup() {
-            self.after_the_backup("Backup running", "Kelvin goes on as soon as its backup of the project as it was is ready.", move |s| s.before_dropping_the_project(doing, save, then));
+            self.after_the_backup("Backup running", "Kelvin goes on as soon as its backup of the project as it was is ready.", move |s| s.ask_to_save(doing, save, leave));
             return;
         }
         self.finish_saving();
         if self.symbol_editor.schematic_symbol.is_some() && self.symbol_editor.edited {
-            return self.can_close_symbol_from_schematic(move |s| s.before_dropping_the_project(doing, save, then));
+            return self.can_close_symbol_from_schematic(move |s| s.ask_to_save(doing, save, leave));
         }
-        let leave = move |s: &mut State| {
-            s.forget_work_beside_the_frame();
-            s.close_autosave(false);
-            then(s);
-        };
         if !self.unsaved_work() {
             return leave(self);
         }

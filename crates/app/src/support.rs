@@ -30,7 +30,17 @@ pub fn count_start(dir: &Path) -> Support {
 }
 
 impl State {
-    pub fn count_start_for_support(&mut self) {
+    pub fn start_launch_services(&mut self, waker: rune::Waker) {
+        if self.helper_launch {
+            return;
+        }
+        if self.start_wizard.is_none() {
+            crate::update_notice::start(&mut self.updates, waker);
+        }
+        self.count_start_for_support();
+    }
+
+    fn count_start_for_support(&mut self) {
         if crate::dialogs::session_only() || self.start_wizard.is_some() {
             return;
         }
@@ -146,10 +156,15 @@ mod tests {
     #[test]
     fn a_broken_settings_file_does_not_stop_the_start() {
         let dir = crate::test_ref::scratch("broken");
-        for text in ["", "not json", "[]", r#"{"support":5}"#, r#"{"support":{"opens":"many","next":null}}"#] {
+        for text in ["", r#"{"support":5}"#, r#"{"support":{"opens":"many","next":null}}"#] {
             std::fs::write(dir.join("kelvin.json"), text).unwrap();
             assert!(start(&dir).support.due.is_none(), "{text}");
             assert_eq!(crate::update_notice::section(&dir, "support")["opens"], 1, "{text}");
+        }
+        for text in ["not json", "[]"] {
+            std::fs::write(dir.join("kelvin.json"), text).unwrap();
+            assert!(start(&dir).support.due.is_none(), "{text}");
+            assert_eq!(std::fs::read_to_string(dir.join("kelvin.json")).unwrap(), text, "a file that is not a JSON object is left as it is: {text}");
         }
     }
 

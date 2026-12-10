@@ -159,7 +159,7 @@ impl PcbHandler {
             let result = super::query_step::answer(&arguments.0)?;
             return Ok(bc::KelvinQueryResponse { header: request.header.clone(), result: result.to_string() });
         }
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         if request.name == "board.targets" {
             return Ok(bc::KelvinQueryResponse { header: request.header.clone(), result: super::query_targets::answer(board).to_string() });
         }

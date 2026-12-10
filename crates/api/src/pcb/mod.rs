@@ -56,9 +56,8 @@ pub struct PcbHandler {
     item_settings: BTreeMap<Kiid, item_settings::ItemSettings>,
 }
 
-fn board(engine: &Engine) -> (&Path, &Board) {
-    let (path, board) = engine.design().board.as_ref().expect("the board handler serves a board");
-    (path, board)
+fn board(engine: &Engine) -> Result<(&Path, &Board), ApiResponseStatus> {
+    engine.design().board.as_ref().map(|(path, board)| (path.as_path(), board)).ok_or_else(|| bad_request("the board is not open"))
 }
 
 fn file_name(path: &Path) -> String {
@@ -244,7 +243,7 @@ impl PcbHandler {
         if Self::validate_item_header_document(engine, request.header.as_ref()).is_err() {
             return Err(unhandled());
         }
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         let mut items: Vec<ItemRef> = Vec::new();
         let mut types_requested: BTreeSet<KicadT> = BTreeSet::new();
         let mut types_inserted: BTreeSet<KicadT> = BTreeSet::new();
@@ -327,7 +326,7 @@ impl PcbHandler {
         if Self::validate_item_header_document(engine, request.header.as_ref()).is_err() {
             return Err(unhandled());
         }
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         let items: Vec<ItemRef> = request
             .items
             .iter()
@@ -351,13 +350,13 @@ fn validate_document_internal(engine: &Engine, document: &ct::DocumentSpecifier)
         Some(ct::document_specifier::Identifier::BoardFilename(name)) => name.as_str(),
         _ => "",
     };
-    name == file_name(board(engine).0)
+    board(engine).is_ok_and(|(path, _)| name == file_name(path))
 }
 
 fn project_name(engine: &Engine) -> String {
     match &engine.project {
         Some(project) => project.name.clone(),
-        None => board(engine).0.file_stem().map_or(String::new(), |stem| stem.to_string_lossy().into_owned()),
+        None => board(engine).map_or(String::new(), |(path, _)| path.file_stem().map_or(String::new(), |stem| stem.to_string_lossy().into_owned())),
     }
 }
 
@@ -366,10 +365,11 @@ fn handle_get_open_documents(engine: &Engine, request: &cmd::GetOpenDocuments) -
         return Err(unhandled());
     }
     let directory = format!("{}{}", engine.design().dir.display(), std::path::MAIN_SEPARATOR);
+    let (path, _) = board(engine)?;
     let document = ct::DocumentSpecifier {
         r#type: ct::DocumentType::DoctypePcb as i32,
         project: Some(ct::ProjectSpecifier { name: project_name(engine), path: directory }),
-        identifier: Some(ct::document_specifier::Identifier::BoardFilename(file_name(board(engine).0))),
+        identifier: Some(ct::document_specifier::Identifier::BoardFilename(file_name(path))),
     };
     Ok(cmd::GetOpenDocumentsResponse { documents: vec![document] })
 }

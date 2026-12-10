@@ -640,6 +640,7 @@ pub struct State {
     Window pub follow_system: bool,
     Window pub system_dark: std::cell::Cell<Option<bool>>,
     Window pub support: crate::support::Support,
+    Window pub helper_launch: bool,
     Tab pub intro: Option<crate::intro::Intro>,
     Tab pub check_job: Option<Box<crate::check_job::CheckJob>>,
     Tab pub render_job: Option<Box<crate::render_job::RenderJob>>,
@@ -664,7 +665,6 @@ pub struct State {
     Tab pub console: Option<Box<console::Console>>,
     Tab pub auto_repeat: Box<auto_repeat::AutoRepeat>,
     Tab pub local_origins: [V2; 5],
-    Tab pub revert_armed: bool,
     Tab pub imperial_unit: Units,
     Tab pub idle_units: [(Units, Units); 6],
     Window pub workspace: Box<workspace::Workspace>,
@@ -730,6 +730,7 @@ pub fn init() -> State {
         }
     }
     let paths: Vec<PathBuf> = extra.iter().map(PathBuf::from).collect();
+    s.helper_launch = new_drawing_sheet || s.calculator.is_some() || gerbview::is_gerber_set(&paths);
     if gerbview::is_gerber_set(&paths) {
         s.queue_gerbers(paths);
         return s;
@@ -945,6 +946,7 @@ impl State {
             follow_system: false,
             system_dark: std::cell::Cell::new(None),
             support: Default::default(),
+            helper_launch: false,
             intro: None,
             check_job: None,
             render_job: None,
@@ -970,7 +972,6 @@ impl State {
             console: None,
             auto_repeat: Default::default(),
             local_origins: [V2::ZERO; 5],
-            revert_armed: false,
             imperial_unit: Units::Inch,
             idle_units: [(Units::Mm, Units::Inch); 6],
             workspace: Box::default(),
@@ -981,7 +982,7 @@ impl State {
 
 pub fn setup(s: &mut State, waker: Waker) {
     crate::intro::wake(s, waker.clone());
-    if !rune::is_headless() || std::env::var_os(attach::PORT_VAR).is_some() {
+    if !s.helper_launch && (!rune::is_headless() || std::env::var_os(attach::PORT_VAR).is_some()) {
         match attach::listen(attach::port(), kelvin_engine::project::user_settings_dir().as_deref(), waker.clone()) {
             Ok(listening) => s.agents.listening(listening),
             Err(error) if !cfg!(test) => eprintln!("kelvin: agents cannot attach on port {}: {error}", attach::port()),
@@ -992,10 +993,7 @@ pub fn setup(s: &mut State, waker: Waker) {
         s.open_project(path, waker.clone());
     }
     s.background_jobs.set_notify(Some(waker.clone()));
-    if s.start_wizard.is_none() {
-        crate::update_notice::start(&mut s.updates, waker.clone());
-    }
-    s.count_start_for_support();
+    s.start_launch_services(waker.clone());
     s.waker = Some(waker);
     s.start_first_save_backup();
     s.sync_api_server();
@@ -1932,14 +1930,17 @@ impl State {
     fn revert(&mut self) {
         if !self.engine.as_ref().is_some_and(plot::unsaved) {
             self.toast("Nothing to revert", "The project has no unsaved changes.", false);
-        } else if std::mem::replace(&mut self.revert_armed, true) {
-            self.revert_armed = false;
-            self.keep_view = Some(self.ui.view);
-            self.reopen();
-            self.toast("Reverted", "The project is back to its last saved version.", false);
-        } else {
-            self.toast("Revert discards the unsaved changes", "Run Revert again to confirm. Any other command cancels it.", false);
+            return;
         }
+        let name = workspace::opened_file(self).and_then(|file| file.file_name().map(|name| name.to_string_lossy().into_owned())).unwrap_or_else(|| self.doc.project.clone());
+        confirm::confirm_revert(self, &format!("Revert \"{name}\" to the last saved state?"), |s, ok| {
+            if !ok {
+                return;
+            }
+            s.keep_view = Some(s.ui.view);
+            s.reopen();
+            s.toast("Reverted", "The project is back to its last saved version.", false);
+        });
     }
 
     fn expand_all_libraries(&mut self, expand: bool) {
@@ -1968,9 +1969,6 @@ impl State {
                 return;
             }
             self.compare_close();
-        }
-        if a != Action::Revert {
-            self.revert_armed = false;
         }
         if self.ds.is_some() && drawing_sheet_editor::run(self, a) {
             return;

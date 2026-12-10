@@ -41,7 +41,7 @@ impl PcbHandler {
         if !engine.app_hosted() {
             return Err(without_app("InteractiveMoveItems"));
         }
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         let ids: Vec<Kiid> = request.items.iter().filter_map(|id| Kiid::parse(&id.value)).filter(|&id| resolve_item(board, self.board_uuid, id).is_some()).collect();
         if ids.is_empty() {
             return Err(bad_request("None of the given items exist on the board".to_string()));
