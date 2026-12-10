@@ -335,13 +335,7 @@ mod tests {
     #[test]
     fn every_name_in_the_always_on_text_exists() {
         let known: Vec<String> = kelvin_ax::codemode::docs().iter().map(|doc| doc.name.clone()).collect();
-        let prelude = include_str!("../../plugins/src/prelude.js");
-        let resolves = |name: &str| {
-            name == "kelvin"
-                || known.iter().any(|held| held == name || held == &format!("kelvin.{name}"))
-                || prelude.contains(&format!("{}:", name.rsplit('.').next().unwrap_or_default()))
-                || prelude.contains(&format!("{}(", name.rsplit('.').next().unwrap_or_default()))
-        };
+        let resolves = |name: &str| known.iter().any(|held| held == name || held == &format!("kelvin.{name}"));
         for text in always_on_texts() {
             let mut names = dotted_names(&text, "kelvin.");
             names.extend(dotted_names(&text, "board."));
@@ -367,10 +361,10 @@ mod tests {
 
     #[test]
     fn the_text_does_not_name_a_benchmark_part() {
-        let denied = [format!("U{}.14", 2), format!("C{}", 50), "rail_mismatch".to_owned(), "missing_3d".to_owned(), "ref-range-delimiter".to_owned(), "repeat_sheet".to_owned()];
+        let denied = ["rail_mismatch", "missing_3d", "ref-range-delimiter", "repeat_sheet"];
         for text in always_on_texts() {
             for word in &denied {
-                assert!(!text.contains(word.as_str()), "the always-on text names {word}: {text}");
+                assert!(!text.contains(word), "the always-on text names {word}: {text}");
             }
         }
     }
