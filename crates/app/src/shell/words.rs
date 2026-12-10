@@ -127,6 +127,7 @@ pub(crate) fn command_error(names: &Names, error: &CommandError) -> String {
         CommandError::ReadOnlyProperty(name) => format!("\u{201c}{name}\u{201d} cannot be changed."),
         CommandError::PropertyNotAvailable(name) => format!("\u{201c}{name}\u{201d} does not apply to this item now."),
         CommandError::PropertyOutOfRange { name, reason } => format!("{name}: {}", sentence(&clean(names, reason))),
+        CommandError::Interrupted => "The run was stopped, so nothing changed.".to_owned(),
     }
 }
 
