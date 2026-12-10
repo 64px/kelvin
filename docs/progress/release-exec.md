@@ -66,7 +66,7 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | O-L | woken 2026-12-10 10:2x for O2a (W3A in) |
 | A-1 | woken 2026-12-10 13:2x for A9a (A8c in); A7b (A9b); A7b (A9b); A6b, A6c, A6f, A7a (A9d) |
 | R-1 | woken 2026-12-10 11:1x for R0e (S3d in) |
-| T-C | O3a: T2b (also W1B), T3d, T4a (also O2a); W3A: T4b; W3B and W3C: C3, then C2, C4, C5, C6 |
+| T-C | woken 2026-12-10 14:0x for T2b, T3d (O3a in), T4a after O2a is done; W3A: T4b; W3B and W3C: C3, then C2, C4, C5, C6 |
 
 ## Batches merged into v02
 
@@ -119,6 +119,9 @@ Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `L
 | 2026-12-10 13:1x | S-2 6 | 3c78ae214 | S4b (lead fix: a zero-area sum overflowed on far corners, now i128). S-2's 12 packages all merged. Open items ruled: ENGE-12 keeps KiCad parity (no deviation); DLG-12 (a modeless dialog's scrim blocks the canvas click) to U-1's dialog shell; plugin Cancel for zone.fill and plot or bundle jobs on the release list, the router part with R-1; S4a's 10,000-place array (quadratic reannotate) to a later version; README coordinate-limit line for the release pass; engine and app test scratch held by pc-sh's 2 GB cap |
 | 2026-12-10 13:1x | U-2 1 | 719aecf09 | U2b state ladder (one send-back), U2e confirm family, U3a app copy (135 rows, 56 left to U1b/U1c), U3e engine and agent copy. Deviation confirmed: a destructive reply is never the Enter default. file-size conflict: lower numbers. On the merged tree U-2's new theme rule (values in full ink) flags 5 lines that are the same in its own tree (for example a hint sentence built with format!): sent back. Rulings: checked checks, radios and switches become an ink mark in U2c (plan: colour is for data only); the clock time in appearance-dark-dialog to U-1; the rail text under the Selection Filter to W (W3D) |
 | 2026-12-10 13:2x | A-2 10 | 799eec125 | A8c (find, check and search take `from` and return `next_from`; a cut script result up to 24,000 B is kept and paged with `do {job, from}`; byte budget table), A4b fixes: a command still running at the sandbox wall hands its result back (batch 9 could discard a routed result); the cli stop test waits for the third routed connection, 900 s limit (10 clean runs). agent-text pin f24521a0 (4440 B, instructions 3876 B), ok on the merged tree; all cheap gates 0 except U-2's theme rule (1). A-2's dead-pub red was stale: 0 on v02 |
+| 2026-12-10 14:0x | O-L 2 | 8e245904c | O3a steps 1 to 4 (lead fixes; step 5 and the ledger call wait for O2b), O2a part one (lead-built): the new first run replaces the old setup wizard at launch, three roomy steps with opening motion. O2a stays open for batch 3: no-KiCad, unreadable and too-new states, "Bring in KiCad settings again", wizard removal. Screens judged (O-L/batch2 r1, r2): ledger, AI question, board list match the approved look. Ruling: the sample agent talk keeps pic_programmer's parts (illustration, the package's text). Gates on the merged tree as v02 (theme-check 1, U-2's five lines); agent-text f24521a0 |
+| 2026-12-10 14:3x | A-2 11 | 803e2ea2b | A5: shorter always-on agent text (instructions 2499 of 2500 B, tools/list 4370 of 4500, legacy ten-tool surface 6889 of 6900). Lead fixes: undo all and to:NAME and checkpoint named again; the name-exists test fails on a made-up board.* name; legacy size test green. Step 6 (measurement) waits for the campaign. agent-text pin 73beb384. All 15 A-2 packages merged. Follow-up sent as batch 12: a retried `{create: true}` with a key answers "already exists" before the key is checked (A8b safe retry broken) |
+| 2026-12-10 14:3x | U-3 1 | 9d7af5307 | U4a previews, ghosts and point editor (Edit Corners and the group section inside W3A's docked inspector), U4b canvas text and fit. Checked together with A-2 11 (one Mac check). Judged: edit-vertices good; footprint-viewer shows the F.Fab value of R_0603 cut at the bottom edge, from the orchestrator's earlier ruling. Ruling reversed: the preview fit covers every text it draws plus pads, graphics and courtyard; U-3's first task, with the viewer's dimension labels over the pads. Gates as v02 (theme-check 1, U-2's lines) |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -224,8 +227,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | U3d | U-2 | Ember | S | 7 | todo | | |
 | U3e | U-2 | Ember | M | 7 | merged | U-2 1 | done/U3e.md |
 | U3b | U-2 | Ember | M | 8 | todo | | |
-| U4a | U-3 | Ember | L | 4 | todo | | |
-| U4b | U-3 | Ember | M | 4 | todo | | |
+| U4a | U-3 | Ember | L | 4 | merged | U-3 1 | done/U4a.md |
+| U4b | U-3 | Ember | M | 4 | merged | U-3 1 | done/U4b.md (fit fix pending) |
 | U4j | U-3 | Ember | S | 4 | todo | | |
 | U4c1 | U-3 | Ember | L | 5 | todo | | |
 | U4d | U-3 | Ember | M | 5 | todo | | |
@@ -244,10 +247,10 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | U4n | U-3 | Ember | M | 8 | todo | | |
 | L1 | O-L | Ember | M | 1 | merged | O-L 1 | done/L1.md (its README edit left out: public text waits for 0.2.0) |
 | O1 | O-L | Sonnet | L | 1 | merged | O-L 1 | done/O1.md (deviation user.hotkeys copied: approved by the orchestrator, package default) |
-| O2a | O-L | Ember | L | 3 | todo | | |
+| O2a | O-L | Ember | L | 3 | part 1 merged | O-L 2 | |
 | O2b | O-L | Ember | L | 4 | todo | | |
 | L3 | O-L | Ember | L | 5 | todo | | |
-| O3a | O-L | Ember | M | 5 | todo | | |
+| O3a | O-L | Ember | M | 5 | merged | O-L 2 | done/O3a.md |
 | O3b | O-L | Ember | M | 5 | todo | | |
 | O3c | O-L | Ember | M | 6 | todo | | |
 | O3d | O-L | Ember | M | 6 | todo | | |
@@ -271,7 +274,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A3b | A-2 | Ember | L | 5 | merged | A-2 7 | done/A3b.md |
 | A4a | A-2 | Ember | M | 6 | merged | A-2 8 | done/A4a.md |
 | A4b | A-2 | Sonnet | L | 7 | merged | A-2 9 | done/A4b.md |
-| A5 | A-2 | Ember | M | 8 | todo | | |
+| A5 | A-2 | Ember | M | 8 | merged | A-2 11 | done/A5.md |
 | A8c | A-2 | Ember | M | 8 | merged | A-2 10 | done/A8c.md |
 | A7c | A-3 | Sonnet | M | 2 | merged | A-3 1 | done/A7c.md |
 | A6a | A-3 | Ember | L | 4 | merged | A-3 1 | done/A6a.md |

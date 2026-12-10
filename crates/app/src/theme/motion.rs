@@ -1,4 +1,4 @@
-use rune::{Anim, Curve, Easing, LoopSpec, Spring, SpringPair, Transition};
+use rune::{Anim, Curve, Easing, Edge, LoopSpec, Spring, SpringPair, Transition};
 
 pub const AT_ONCE: Spring = Spring::NONE;
 pub const FAST: Spring = Spring::new(0.08, 0.0);
@@ -47,6 +47,10 @@ pub fn fade(enter: Spring, exit: f32) -> Transition {
 
 pub fn enter_only(enter: Spring) -> Transition {
     Transition::opacity().springs(SpringPair::new(enter, Spring::NONE))
+}
+
+pub fn drawer_aside() -> Transition {
+    Transition::move_edge(Edge::Leading).springs(SpringPair::new(DRAWER, DRAWER))
 }
 
 pub fn rise(enter: Spring, exit: f32, dy: f32) -> Transition {

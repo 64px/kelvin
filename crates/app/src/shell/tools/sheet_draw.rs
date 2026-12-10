@@ -20,10 +20,13 @@ use super::super::palette::form::sheet_of;
 use super::super::{SHEET, State, View};
 use crate::theme::schematic::sheet_colors;
 use crate::theme::text as ty;
+use super::draw_marks;
 use super::grid::{self, Anchor};
 use super::{Active, screen, world};
 
+mod preview;
 mod scenes;
+use preview::preview;
 pub use scenes::{scene_unfold, scene_next_unit, scene_drag, scene_drag_collision, scene_sheet_import_staged, scene_image_staged, scene_label_staged, scene_class_label_form, scene_sheet_pin_template, scene_sheet_from_file, scene_sheet_form, scene_sheet_pin, wire_zoom};
 
 fn staged(s: &mut State, command: &str, args: serde_json::Value) {
@@ -174,6 +177,7 @@ pub struct Draw {
     pins: Vec<(V2, bool)>,
     grid: i32,
     staged: Option<Call>,
+    staged_bounds: Option<(V2, V2)>,
     quit_on_draw: bool,
     source_segment: Option<Kiid>,
 }
@@ -183,11 +187,11 @@ const LINE_MODE_45: i32 = 2;
 
 impl Draw {
     pub fn new(kind: Kind) -> Draw {
-        Draw { kind, segments: Vec::new(), cursor: None, placing: None, corners: Vec::new(), entry: 0, unfold: None, block: None, source: None, mode: 1, posture: false, pins: Vec::new(), grid: 0, staged: None, quit_on_draw: false, source_segment: None }
+        Draw { kind, segments: Vec::new(), cursor: None, placing: None, corners: Vec::new(), entry: 0, unfold: None, block: None, source: None, mode: 1, posture: false, pins: Vec::new(), grid: 0, staged: None, staged_bounds: None, quit_on_draw: false, source_segment: None }
     }
 
     pub fn rigged(kind: Kind, points: &[V2], cursor: V2, anchored: bool, mode: i32) -> Draw {
-        let mut draw = Draw { kind, segments: Vec::new(), cursor: Some((cursor, anchored)), placing: None, corners: Vec::new(), entry: 0, unfold: None, block: None, source: None, mode, posture: false, pins: Vec::new(), grid: 0, staged: None, quit_on_draw: false, source_segment: None };
+        let mut draw = Draw { kind, segments: Vec::new(), cursor: Some((cursor, anchored)), placing: None, corners: Vec::new(), entry: 0, unfold: None, block: None, source: None, mode, posture: false, pins: Vec::new(), grid: 0, staged: None, staged_bounds: None, quit_on_draw: false, source_segment: None };
         if kind.corners().is_some() {
             draw.corners = points.to_vec();
         } else if let Some(&first) = points.first() {
@@ -1110,7 +1114,27 @@ pub(super) fn show_preview(s: &mut State, call: Call) {
     for &handle in marked.iter().filter(|h| !built.backgrounds.contains(h)) {
         built.scene.set_emphasis(handle, Emphasis::Highlight);
     }
+    let importing = draw(s).is_some_and(|d| d.kind == Kind::Import);
+    if importing {
+        let marked_set: HashSet<_> = marked.iter().copied().collect();
+        for item in &built.items {
+            for &handle in item.handles.iter().filter(|h| !marked_set.contains(h) && !built.backgrounds.contains(h)) {
+                built.scene.set_emphasis(handle, Emphasis::Dim);
+            }
+        }
+    }
+    let bounds = importing.then(|| {
+        marked.iter().filter_map(|&handle| built.scene.bounds(handle)).fold(None::<(V2, V2)>, |all, (lo, hi)| {
+            Some(match all {
+                None => (lo, hi),
+                Some((old_lo, old_hi)) => (V2::new(old_lo.x.min(lo.x), old_lo.y.min(lo.y)), V2::new(old_hi.x.max(hi.x), old_hi.y.max(hi.y))),
+            })
+        })
+    }).flatten();
     s.canvases[SHEET].scene = built.scene;
+    if let Some(d) = draw(s) {
+        d.staged_bounds = bounds;
+    }
 }
 
 fn finish(s: &mut State) {
@@ -1245,96 +1269,6 @@ pub fn action(s: &mut State, a: Action) -> bool {
     true
 }
 
-fn preview(s: &State, d: &Draw, cursor: V2) -> Shape {
-    let per_unit = super::canvas(s).points_per_nm;
-    let color = s.theme.c.accent.alpha(0.8);
-    let width = if d.kind == Kind::Bus { BUS_WIDTH } else { WIRE_WIDTH };
-    let width = (width * per_unit).max(2.0) as f32;
-    let mut shape = Shape::new();
-    for &(a, b) in d.segments.iter().filter(|(a, b)| a != b) {
-        shape = shape.line(screen(s, a), screen(s, b), width, LineCap::Round, color);
-    }
-    if let (Some(unfold), Some(&(start, _))) = (&d.unfold, d.segments.first()) {
-        shape = shape.line(screen(s, unfold.origin), screen(s, start), width, LineCap::Round, color);
-    }
-    let p = screen(s, cursor);
-    match d.kind {
-        Kind::Junction => {
-            let radius = (JUNCTION_DIAMETER / 2.0 * per_unit).max(3.0) as f32;
-            let ring: Vec<[f32; 2]> = (0..32)
-                .map(|k| {
-                    let t = std::f32::consts::TAU * k as f32 / 32.0;
-                    [p[0] + radius * t.cos(), p[1] + radius * t.sin()]
-                })
-                .collect();
-            shape = shape.fill(ring, color);
-        }
-        Kind::NoConnect => {
-            let half = (NO_CONNECT_SIZE / 2.0 * per_unit).max(5.0) as f32;
-            shape = shape.line([p[0] - half, p[1] - half], [p[0] + half, p[1] + half], width, LineCap::Round, color);
-            shape = shape.line([p[0] - half, p[1] + half], [p[0] + half, p[1] - half], width, LineCap::Round, color);
-        }
-        Kind::SheetPin => {
-            if let Some(hit) = sheet_edge(s, cursor) {
-                let q = screen(s, hit.at);
-                let arm = 6.0;
-                shape = shape.fill(vec![[q[0] - arm, q[1]], [q[0], q[1] - arm], [q[0] + arm, q[1]], [q[0], q[1] + arm]], color);
-            }
-        }
-        Kind::BusEntry => {
-            let (dx, dy) = [(1, 1), (1, -1), (-1, -1), (-1, 1)][d.entry];
-            let end = screen(s, V2::new(cursor.x + dx * BUS_ENTRY, cursor.y + dy * BUS_ENTRY));
-            shape = shape.line(p, end, width, LineCap::Round, color);
-        }
-        Kind::Bezier => {
-            let mut controls: Vec<V2> = d.corners.clone();
-            controls.push(cursor);
-            shape = shape.stroke_with(controls.iter().map(|&q| screen(s, q)).collect::<Vec<_>>(), false, 1.0, LineCap::Round, s.theme.c.ink_muted);
-            if let [a, b, c, e] = controls.as_slice() {
-                let at = |t: f64| {
-                    let u = 1.0 - t;
-                    let mix = |f: fn(&V2) -> i32| u.powi(3) * f64::from(f(a)) + 3.0 * u * u * t * f64::from(f(b)) + 3.0 * u * t * t * f64::from(f(c)) + t.powi(3) * f64::from(f(e));
-                    screen(s, V2::new(mix(|q| q.x).round() as i32, mix(|q| q.y).round() as i32))
-                };
-                shape = shape.stroke_with((0..=48).map(|k| at(f64::from(k) / 48.0)).collect::<Vec<_>>(), false, width, LineCap::Round, color);
-            }
-        }
-        Kind::RuleArea => {
-            let mut outline: Vec<V2> = d.corners.clone();
-            outline.push(cursor);
-            shape = shape.stroke_with(outline.iter().map(|&q| screen(s, q)).collect::<Vec<_>>(), outline.len() > 2, width, LineCap::Round, color);
-        }
-        Kind::Rectangle | Kind::Sheet | Kind::TextBox | Kind::Table => {
-            if let [first] = d.corners.as_slice() {
-                let corners = [*first, V2::new(cursor.x, first.y), cursor, V2::new(first.x, cursor.y)];
-                shape = shape.stroke_with(corners.iter().map(|&q| screen(s, q)).collect::<Vec<_>>(), true, width, LineCap::Round, color);
-            }
-        }
-        Kind::Circle => {
-            if let [centre] = d.corners.as_slice() {
-                let radius = f64::from(centre.x - cursor.x).hypot(f64::from(centre.y - cursor.y));
-                let ring: Vec<[f32; 2]> = (0..=48)
-                    .map(|k| {
-                        let t = std::f64::consts::TAU * f64::from(k) / 48.0;
-                        screen(s, V2::new((f64::from(centre.x) + radius * t.cos()).round() as i32, (f64::from(centre.y) + radius * t.sin()).round() as i32))
-                    })
-                    .collect();
-                shape = shape.stroke_with(ring, false, width, LineCap::Round, color);
-            }
-        }
-        Kind::Arc => match d.corners.as_slice() {
-            [start, mid] => {
-                let points = super::symbol_draw::arc(*start, *mid, cursor).into_iter().map(|q| screen(s, V2::new(q[0].round() as i32, q[1].round() as i32)));
-                shape = shape.stroke_with(points.collect::<Vec<_>>(), false, width, LineCap::Round, color);
-            }
-            [start] => shape = shape.line(screen(s, *start), p, width, LineCap::Round, color),
-            _ => {}
-        },
-        _ => {}
-    }
-    shape
-}
-
 pub fn overlay(s: &State, draw: &Draw) -> Vec<El> {
     let Some((cursor, anchored)) = draw.cursor else { return Vec::new() };
     let c = &s.theme.c;
@@ -1342,6 +1276,29 @@ pub fn overlay(s: &State, draw: &Draw) -> Vec<El> {
     let arm = 9.0;
     let cross = Shape::new().line([p[0] - arm, p[1]], [p[0] + arm, p[1]], 1.0, LineCap::Butt, c.accent).line([p[0], p[1] - arm], [p[0], p[1] + arm], 1.0, LineCap::Butt, c.accent);
     let mut out = vec![canvas(preview(s, draw, cursor)).key("draw-preview").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)), canvas(cross).key("draw-cursor").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))];
+    if draw.kind == Kind::TextBox
+        && let [first] = draw.corners.as_slice()
+    {
+        let centre = screen(s, V2::new((first.x + cursor.x) / 2, (first.y + cursor.y) / 2));
+        out.push(draw_marks::value_pill(s, "Text".to_owned(), [centre[0] - 14.0, centre[1] - 9.0]));
+    }
+    if draw.kind == Kind::Import
+        && let Some((lo, hi)) = draw.staged_bounds
+    {
+        let corners = [lo, V2::new(hi.x, lo.y), hi, V2::new(lo.x, hi.y)].map(|q| screen(s, q)).to_vec();
+        let shape = draw_marks::dashed(Shape::new(), &corners, true, draw_marks::PREVIEW_OUTLINE, c.accent);
+        out.push(canvas(shape).key("import-staged-bounds").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
+        let nm = super::editor(s).nm_per_iu();
+        let wide = super::measure::dimension_label("", f64::from((hi.x - lo.x).abs()) * nm, super::measure::units(s), true);
+        let tall = super::measure::dimension_label("", f64::from((hi.y - lo.y).abs()) * nm, super::measure::units(s), true);
+        let top = screen(s, lo);
+        out.push(draw_marks::value_pill(s, format!("{wide} \u{d7} {tall}"), [top[0], top[1] - 24.0]));
+    }
+    if draw.placing.is_some() || draw.staged.is_some() {
+        let viewport = super::canvas(s).viewport();
+        let x = (p[0] + 16.0).min((viewport[0] as f32 - 160.0).max(8.0));
+        out.push(draw_marks::value_pill(s, draw.hint(), [x, p[1] + 18.0]));
+    }
     if anchored {
         out.push(grid::marker(s, Anchor { pos: cursor, types: PT_END }));
     }
