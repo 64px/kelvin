@@ -29,7 +29,8 @@ fn parse(args: &[String]) -> Result<Request, String> {
             "--size" => {
                 let text = value()?;
                 let size = text.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
-                request.size = size.ok_or_else(|| format!("--size needs WIDTHxHEIGHT\n{USAGE}"))?;
+                let size = size.filter(|s| s.0 >= 1 && s.0 <= kelvin_render::MAX_PICTURE_SIDE && s.1 >= 1 && s.1 <= kelvin_render::MAX_PICTURE_SIDE);
+                request.size = size.ok_or_else(|| format!("--size needs WIDTHxHEIGHT with each side from 1 to {}\n{USAGE}", kelvin_render::MAX_PICTURE_SIDE))?;
             }
             other => return Err(format!("unknown option {other}\n{USAGE}")),
         }
@@ -65,5 +66,24 @@ pub fn run(args: &[String]) -> Outcome {
     match result {
         Ok(()) => Outcome::default(),
         Err(message) => Outcome { code: 1, stderr: format!("{message}\n"), ..Outcome::default() },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(size: &str) -> Result<Request, String> {
+        parse(&["--symbol".to_string(), "Device:R".to_string(), "--snap".to_string(), "out.png".to_string(), "--size".to_string(), size.to_string()])
+    }
+
+    #[test]
+    fn an_oversized_or_empty_render_size_is_a_usage_error() {
+        for size in ["0x0", "0x10", "10x0", "8193x10", "10x8193", "99999x99999"] {
+            let error = request(size).err().unwrap_or_else(|| panic!("{size} is accepted"));
+            assert_eq!(error, format!("--size needs WIDTHxHEIGHT with each side from 1 to {}\n{USAGE}", kelvin_render::MAX_PICTURE_SIDE), "{size}");
+        }
+        assert_eq!(request("8192x8192").map(|requested| requested.size).unwrap(), (8192, 8192));
+        assert_eq!(request("1x1").map(|requested| requested.size).unwrap(), (1, 1));
     }
 }

@@ -56,7 +56,6 @@ pub fn plugin_schema() -> Value {
             "name": { "type": "string" },
             "description": { "type": "string" },
             "runtime": { "enum": ["js", "python"] },
-            "scope": { "enum": ["project"] },
         },
         "required": ["action"],
     })

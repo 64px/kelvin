@@ -24,11 +24,11 @@ use crate::sch::shape::{Shape, ShapeKind};
 use crate::sch::text::TextBox;
 
 use super::CommandError;
-use super::args::{ArgDef, ArgKind, Args};
+use super::args::{ArgDef, ArgKind, Args, schematic_document_for_commit};
 use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::Item;
-use super::sch_create::{DOCUMENT, NEW_ID, new_id, screen_document, to_iu};
+use super::sch_create::{DOCUMENT, NEW_ID, new_id, to_iu};
 use super::sch_edit::grid;
 use super::sch_properties::convert_refs_to_kiids;
 
@@ -42,7 +42,7 @@ pub(super) const TABLE_ADD: CommandDef = CommandDef {
                   high, with the project's default text size. Then the table dialog's OK with the cell texts given: \
                   the border and the separators become solid lines of the default width.",
     args: &[
-        DOCUMENT.required(),
+        DOCUMENT,
         ArgDef::new("start", ArgKind::Point, "The first click, the table's top-left corner, in nanometres.").required(),
         ArgDef::new("end", ArgKind::Point, "The cursor at the second click, in nanometres.").required(),
         ArgDef::new("cells", ArgKind::Texts, "The cell texts row by row; the cells after the last text stay empty."),
@@ -61,7 +61,7 @@ pub(super) const RULE_AREA_ADD: CommandDef = CommandDef {
                   outline, and otherwise the last click is a double click, which closes the outline with 45-degree \
                   bends back to the first corner. The outline is then simplified. The border is dashed.",
     args: &[
-        DOCUMENT.required(),
+        DOCUMENT,
         ArgDef::new("points", ArgKind::Points, "The clicks in nanometres; at least three corners.").required(),
         NEW_ID,
     ],
@@ -76,7 +76,7 @@ pub(super) const IMAGE_ADD: CommandDef = CommandDef {
     description: "Places an image file (PNG, JPEG, GIF or BMP) centred on a point at its own resolution, as KiCad's image tool does; the \
                   schematic keeps a PNG file's bytes and the PNG of any other format.",
     args: &[
-        DOCUMENT.required(),
+        DOCUMENT,
         ArgDef::new("file", ArgKind::Text, "The image file; a relative name is relative to the project folder.").file(FileArg::Path).required(),
         ArgDef::new("at", ArgKind::Point, "The centre of the image in nanometres.").required(),
         NEW_ID,
@@ -86,8 +86,8 @@ pub(super) const IMAGE_ADD: CommandDef = CommandDef {
 };
 
 fn table_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
+    let doc = schematic_document_for_commit(commit, args)?;
     let design = commit.design();
-    let doc = screen_document(design, args.text("document"))?;
     let start = args.v2("start");
     let end = args.v2("end");
     let origin = V2::new(to_iu("start", i64::from(start.x))?, to_iu("start", i64::from(start.y))?);
@@ -210,7 +210,7 @@ impl PolygonGeom {
 }
 
 fn rule_area_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let doc = screen_document(commit.design(), args.text("document"))?;
+    let doc = schematic_document_for_commit(commit, args)?;
     let points: Vec<V2> = args
         .points_v2("points")
         .iter()
@@ -240,8 +240,8 @@ fn rule_area_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
 }
 
 fn image_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
+    let doc = schematic_document_for_commit(commit, args)?;
     let design = commit.design();
-    let doc = screen_document(design, args.text("document"))?;
     let path = Path::new(args.text("file"));
     let path = if path.is_absolute() { path.to_path_buf() } else { design.dir.join(path) };
     let refused = || CommandError::argument("file", format!("Could not load image from '{}'.", path.display()));

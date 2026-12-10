@@ -230,7 +230,7 @@ static PCB_EDITING: [Row; 23] = [
     Row::Pick("Flip board items", "editing.flip_left_right", &[(1, "Left/right"), (0, "Top/bottom")]),
     Row::Check("Allow free pads", "editing.allow_free_pads"),
     Row::Group("Left Click Mouse Commands"),
-    Row::Check("Ctrl: Highlight net (for pads/tracks)", "editing.ctrl_click_highlight"),
+    Row::Check("Highlight net (for pads/tracks)", "editing.ctrl_click_highlight"),
     Row::Group("Magnetic Points"),
     Row::Pick("Snap to pads", "editing.magnetic_pads", MAGNETIC),
     Row::Pick("Snap to tracks and vias", "editing.magnetic_tracks", MAGNETIC),

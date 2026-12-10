@@ -174,6 +174,11 @@ fn place_footprint(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
             field.text.base.text = text.to_string();
         }
     }
+    let reference = footprint.reference().to_owned();
+    if reference.ends_with(|last: char| last.is_ascii_digit()) && let Some(existing) = design.pcb().footprints.iter().find(|existing| existing.reference() == reference) {
+        let (x, y) = (crate::ax::mm(i64::from(existing.pos.x)), crate::ax::mm(i64::from(existing.pos.y)));
+        return Err(CommandError::argument("reference", format!("{reference} is already on the board at ({x}, {y}) mm; item.move moves it, or give another reference")));
+    }
     if let Some(nets) = args.opt_json("nets") {
         let nets = nets.as_object().ok_or_else(|| CommandError::argument("nets", format!("expected {{\"pad number\": \"net name\"}}, found {nets}")))?;
         for (number, net) in nets {

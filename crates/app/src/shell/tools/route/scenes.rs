@@ -100,16 +100,16 @@ fn scene_autoroute_running(s: &mut State, phase: Phase) {
 
 fn scene_selected(s: &mut State) {
     s.tools.active = None;
-    let (id, _) = unrouted_pad(s);
-    s.set_selection(std::collections::HashSet::from([id]));
-    route_selected(s, false);
-    let head = s.engine.as_ref().and_then(|engine| engine.query("board.route_selected_anchors", &json!({ "items": [id.to_string()] })).ok()).and_then(|answer| {
-        let other = &answer["anchors"][0]["other"];
-        Some([other[0].as_i64()?, other[1].as_i64()?])
-    });
-    if let Some(head) = head {
-        step(s, "route.move", json!({ "at": head }));
-    }
+    let track = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| board.tracks.iter().find_map(|track| match track {
+        BoardTrack::Track(track) if track.mid.is_none() && track.start.y == track.end.y && (track.end.x - track.start.x).abs() > 3_000_000 => Some(track.uuid),
+        _ => None,
+    }));
+    let Some(track) = track else {
+        eprintln!("kelvin: scene set-up route-selected: the board has no long track");
+        return;
+    };
+    s.set_selection(std::collections::HashSet::from([track]));
+    s.zoom_to_selection(false);
 }
 
 fn scene_pairs(s: &State, across: bool) -> Vec<(V2, V2)> {

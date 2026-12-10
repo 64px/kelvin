@@ -6,8 +6,6 @@ use crate::dialogs::session_only;
 use crate::shell::State;
 use crate::theme::{Appearance, Theme};
 
-pub(super) const FILE: &str = "kelvin.json";
-
 fn setting(appearance: Appearance) -> &'static str {
     match appearance {
         Appearance::Porcelain => "light",
@@ -43,19 +41,15 @@ impl Choice {
     }
 }
 
-pub(super) fn read(dir: &Path) -> Value {
-    std::fs::read_to_string(dir.join(FILE)).ok().and_then(|text| serde_json::from_str(&text).ok()).filter(Value::is_object).unwrap_or_else(|| json!({}))
-}
-
 pub fn load(dir: &Path) -> Appearance {
-    match read(dir).pointer("/appearance/theme").and_then(Value::as_str) {
+    match crate::kelvin_json::read(dir).pointer("/appearance/theme").and_then(Value::as_str) {
         Some("dark") => Appearance::Cold,
         _ => Appearance::Porcelain,
     }
 }
 
 pub fn follows_system(dir: &Path) -> bool {
-    read(dir).pointer("/appearance/theme").and_then(Value::as_str) == Some("system")
+    crate::kelvin_json::read(dir).pointer("/appearance/theme").and_then(Value::as_str) == Some("system")
 }
 
 pub fn save(dir: &Path, appearance: Appearance) -> std::io::Result<()> {
@@ -71,10 +65,8 @@ pub fn save_choice(dir: &Path, choice: Choice) -> std::io::Result<()> {
 }
 
 fn store(dir: &Path, theme: &str) -> std::io::Result<()> {
-    let mut settings = read(dir);
-    settings["appearance"] = json!({ "theme": theme });
-    std::fs::create_dir_all(dir)?;
-    kelvin_engine::atomic_file::write(&dir.join(FILE), serde_json::to_string_pretty(&settings).expect("a JSON value serializes").as_bytes())
+    let theme = theme.to_owned();
+    crate::kelvin_json::update(dir, |settings| settings["appearance"] = json!({ "theme": theme })).map_err(std::io::Error::other)
 }
 
 pub fn follows_system_at_start() -> bool {

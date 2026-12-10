@@ -17,7 +17,7 @@ impl PcbHandler {
             return Err(unhandled());
         }
         let id = request.pad.as_ref().and_then(|pad| Kiid::parse(&pad.value));
-        let (_, board) = board(engine);
+        let (_, board) = board(engine)?;
         let Some(ItemRef::Pad(pad, _)) = id.and_then(|id| resolve_item(board, self.board_uuid, id)) else {
             return Err(bad_request("the item is not a pad of the board"));
         };

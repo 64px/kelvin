@@ -80,7 +80,6 @@ preferences/mod.rs	settings	1
 preferences/plugin_status.rs	process	1
 preferences/plugin_status.rs	wait	1
 preferences/scenes.rs	file	1
-preferences/wires.rs	file	2
 project_manager/files.rs	file	1
 project_manager/files.rs	process	2
 project_manager/jobset.rs	file	6
@@ -229,7 +228,6 @@ shell/tools/route/autoroute.rs	whole design	1
 shell/tools/route/scenes.rs	whole design	3
 shell/tools/select.rs	wait	1
 shell/tools/select.rs	whole design	3
-shell/tools/sheet_draw.rs	file	1
 shell/tools/sheet_draw.rs	whole design	3
 shell/tools/unconnected.rs	whole design	1
 shell/vertex_pane.rs	whole design	2
@@ -256,7 +254,6 @@ symbol_editor/mod.rs	file	1
 symbol_editor/mod.rs	whole design	3
 test_ref.rs	file	9
 test_ref.rs	wait	1
-update_notice.rs	file	3
 vcs/compare/load.rs	wait	1
 vcs/compare/mod.rs	file	2
 vcs/mod.rs	file	1
@@ -265,7 +262,6 @@ vcs/tests_dialogs.rs	file	10
 viewer3d/appearance.rs	settings	2
 viewer3d/export.rs	file	1
 viewer3d/mod.rs	wait	4
-viewer3d/parts.rs	file	3
 viewer3d/preview.rs	wait	1
 viewer3d/raytrace.rs	wait	1
 viewer3d/select_model.rs	file	1

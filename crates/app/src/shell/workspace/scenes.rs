@@ -50,6 +50,11 @@ pub fn tabs(s: &mut State) {
     }
 }
 
+pub fn project_menu(s: &mut State) {
+    tabs(s);
+    crate::shell::project_menu::toggle(s);
+}
+
 fn select_reference(s: &mut State, reference: &str) {
     let ids = s.doc.components.iter().find(|component| component.reference == reference).map(|component| component.symbols.iter().map(|symbol| symbol.id).chain(component.footprint_id).collect());
     if let Some(ids) = ids {

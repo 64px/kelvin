@@ -69,7 +69,7 @@ impl PcbHandler {
         let mut response = bc::KelvinMoveItemsResponse { header: header.cloned(), status: ct::ItemRequestStatus::IrsOk as i32, moved_items: Vec::new() };
         let mut changed_items = Vec::new();
         {
-            let (_, board) = board(engine);
+            let (_, board) = board(engine)?;
             let ctx = BoardCtx::new(board, self.board_uuid);
             let max_error = board.design.max_error;
             for id in ids {
@@ -100,7 +100,7 @@ impl PcbHandler {
             }
         }
         if !changed_items.is_empty() {
-            let (_, board) = board(engine);
+            let (_, board) = board(engine)?;
             let pending = self.commits.current(client);
             for item in changed_items {
                 stage_replacement(pending, board, item);
