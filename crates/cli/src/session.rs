@@ -1,7 +1,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use kelvin_ax::attach::{DEFAULT_PORT, MAX_LINE_BYTES, TOKEN_VAR, token_file, tool_name};
 use kelvin_ax::ax::{self, SCRIPTED, Syntax, TOOLS, Views};
@@ -153,7 +153,7 @@ fn attached_note(tool: &str) -> &'static str {
 pub(crate) struct Remote {
     reader: BufReader<TcpStream>,
     writer: TcpStream,
-    cancel_writer: Arc<TcpStream>,
+    cancel_writer: Arc<Mutex<TcpStream>>,
     port: u16,
     hello: String,
     name: String,
@@ -161,8 +161,8 @@ pub(crate) struct Remote {
     pub(crate) keys: kelvin_ax::do_keys::Keys,
 }
 
-fn write_cancel(stream: &TcpStream) {
-    let mut writer = stream;
+fn write_cancel(stream: &Mutex<TcpStream>) {
+    let mut writer = stream.lock().unwrap_or_else(PoisonError::into_inner);
     let _ = writeln!(writer, "{}", json!({ "cancel": true }));
 }
 
@@ -177,7 +177,7 @@ impl Remote {
         writeln!(socket, "{hello}").map_err(|_| lost())?;
         self.reader = BufReader::new(stream);
         self.writer = writer;
-        self.cancel_writer = Arc::new(cancel);
+        *self.cancel_writer.lock().unwrap_or_else(PoisonError::into_inner) = cancel;
         self.hello = hello;
         Ok(())
     }
@@ -247,7 +247,7 @@ pub fn attach(port: Option<&str>) -> i32 {
             return 1;
         }
     };
-    let mut remote = Remote { reader: BufReader::new(stream), writer, cancel_writer: Arc::new(cancel), port, hello: hello.clone(), name, run, keys: Default::default() };
+    let mut remote = Remote { reader: BufReader::new(stream), writer, cancel_writer: Arc::new(Mutex::new(cancel)), port, hello: hello.clone(), name, run, keys: Default::default() };
     if let Err(error) = writeln!(remote.writer, "{hello}") {
         eprintln!("{error}");
         return 1;
@@ -339,9 +339,11 @@ enum Attempt {
 }
 
 fn attempt(remote: &mut Remote, request: &str) -> Attempt {
+    let whole_line = remote.cancel_writer.lock().unwrap_or_else(PoisonError::into_inner);
     if writeln!(remote.writer, "{request}").is_err() {
         return Attempt::WriteFailed;
     }
+    drop(whole_line);
     let mut line = String::new();
     match remote.reader.read_line(&mut line) {
         Ok(0) | Err(_) => Attempt::ReadFailed,
@@ -608,7 +610,7 @@ mod tests {
         let writer = stream.try_clone().unwrap();
         let cancel = stream.try_clone().unwrap();
         let hello = json!({ "hello": "Probe", "token": "t" }).to_string();
-        let mut remote = super::Remote { reader: BufReader::new(stream), writer, cancel_writer: Arc::new(cancel), port, hello: hello.clone(), name: "Probe".to_string(), run: None, keys: Default::default() };
+        let mut remote = super::Remote { reader: BufReader::new(stream), writer, cancel_writer: Arc::new(Mutex::new(cancel)), port, hello: hello.clone(), name: "Probe".to_string(), run: None, keys: Default::default() };
         writeln!(remote.writer, "{hello}").unwrap();
         assert_eq!(super::forward(&mut remote, "summary", json!({})).unwrap().text, "fine");
         current.lock().unwrap().as_ref().unwrap().shutdown(Shutdown::Both).unwrap();

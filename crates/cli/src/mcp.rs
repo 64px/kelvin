@@ -198,7 +198,7 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                                             std::thread::sleep(Duration::from_millis(1));
                                             waited += Duration::from_millis(1);
                                         }
-                                        if worker.is_finished() {
+                                        if worker.is_finished() || flag.load(Ordering::SeqCst) {
                                             pending.push_back(Incoming::Line(text));
                                             None
                                         } else {
@@ -236,14 +236,6 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                     Err(message) => json!({ "content": [{ "type": "text", "text": message }], "isError": true }),
                 };
                 write_line(&mut output, &json!({ "jsonrpc": "2.0", "id": id, "result": result }))?;
-            } else {
-                while let Some(Incoming::Line(text)) = pending.pop_front() {
-                    if let Ok(request) = serde_json::from_str::<Value>(&text) {
-                        if let Some(next_id) = request.get("id").cloned() {
-                            write_line(&mut output, &error_response(next_id, -32000, "a call is in progress"))?;
-                        }
-                    }
-                }
             }
             if let Some(error) = input_error {
                 return Err(error);
@@ -397,6 +389,31 @@ mod tests {
         fn flush(&mut self) -> std::io::Result<()> {
             Ok(())
         }
+    }
+
+    #[test]
+    fn the_request_after_a_cancel_is_answered_not_refused() {
+        use std::time::Duration;
+
+        let tools = [Tool { name: "blocks".to_string(), description: String::new(), input_schema: add_schema(), call: blocks }];
+        let (started_send, started) = std::sync::mpsc::channel();
+        let (release_send, release) = std::sync::mpsc::channel();
+        let mut blocker = Blocker { started: started_send, release };
+        let output = Shared(std::sync::Arc::new(std::sync::Mutex::new(Vec::new())));
+        let written = output.0.clone();
+        let input = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"blocks\"}}\n{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":1}}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}\n";
+        std::thread::scope(|scope| {
+            let server = scope.spawn(move || serve(&mut blocker, &tools, "", input.as_bytes(), output));
+            started.recv_timeout(Duration::from_secs(10)).expect("the blocking tool started");
+            std::thread::sleep(Duration::from_millis(200));
+            let _ = release_send.send(());
+            server.join().unwrap().unwrap();
+        });
+        let text = String::from_utf8(written.lock().unwrap().clone()).unwrap();
+        let replies: Vec<Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(replies.len(), 1, "the cancelled call is not answered: {text}");
+        assert_eq!(replies[0]["id"], 2);
+        assert_eq!(replies[0]["result"]["tools"][0]["name"], "blocks", "{text}");
     }
 
     #[test]
