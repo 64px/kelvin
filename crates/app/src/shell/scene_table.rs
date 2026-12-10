@@ -192,7 +192,7 @@ Produce PCB")),
     ("pick-tool", |s| pick_scene(s, false)),
     ("pick-tool-done", |s| pick_scene(s, true)),
     ("create-array-error", |s| dialog_scene(s, Action::CreateArray, &[("nx", "five")], &[])),
-    ("dogbone-corners", |s| dialog_scene(s, Action::Command("pcbnew.InteractiveEdit.dogboneCorners"), &[("radius", "0.4")], &[])),
+    ("dogbone-corners", stage::dogbone_corners),
     ("dogbone-corners-no-slots", stage::dogbone_corners_no_slots),
     ("edit-text-graphics", |s| dialog_scene(s, Action::EditTextAndGraphics, &[("filter_reference", "U*"), ("text_height", "1.2")], &["selected_only"])),
     ("edit-text-graphics-defaults", |s| dialog_scene(s, Action::EditTextAndGraphics, &[], &["action"])),
@@ -759,14 +759,7 @@ Produce PCB")),
     }),
     ("reference-image-carry", stage::reference_image_carry),
     ("reference-image-point-editor", stage::reference_image_point_editor),
-    ("paste-image-carry", |s| {
-        s.ui.view = View::Board;
-        let png = std::fs::read(crate::test_ref::corpus("kicad/qa/tests/cli/resources/square_base.png")).expect("the reference image is read");
-        s.ui.pointer = Some([720.0, 420.0]);
-        s.paste_content("", Some(kelvin_engine::sch::items::base64_encode(&png)));
-        tools::moved(s, [720.0, 420.0], &mut Tx::default());
-        stage::set_image_width_60mm(s, &png);
-    }),
+    ("paste-image-carry", stage::paste_image_carry),
     ("table-cells-selected", tools::table_cells_scene),
     ("table-cell-point-editor", tools::table_cell_point_editor_scene),
     ("group-point-editor", |s| {

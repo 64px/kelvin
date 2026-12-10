@@ -61,12 +61,18 @@ fn set_clearance(s: &mut State) {
     }
 }
 
+fn saved_rule(s: &mut State, panel: ConstraintName) {
+    new_rule(s, panel);
+    set_clearance(s);
+    s.save_rule();
+}
+
 pub fn first_rule(s: &mut State) {
-    new_rule(s, ConstraintName::MinimumClearance);
+    saved_rule(s, ConstraintName::MinimumClearance);
 }
 
 pub fn hole_size(s: &mut State) {
-    new_rule(s, ConstraintName::HoleSize);
+    saved_rule(s, ConstraintName::MinimumDrillSize);
 }
 
 pub fn matches(s: &mut State) {
@@ -100,16 +106,12 @@ pub fn error(s: &mut State) {
 }
 
 pub fn delete(s: &mut State) {
-    new_rule(s, ConstraintName::MinimumClearance);
-    set_clearance(s);
-    s.save_rule();
+    saved_rule(s, ConstraintName::MinimumClearance);
     s.remove_rule();
 }
 
 pub fn unsaved(s: &mut State) {
-    new_rule(s, ConstraintName::MinimumClearance);
-    set_clearance(s);
-    s.save_rule();
+    saved_rule(s, ConstraintName::MinimumClearance);
     let e = editor(s);
     if let Some(Target::Rule(id)) = e.selected
         && let Some(draft) = e.drafts.get_mut(&id)

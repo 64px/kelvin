@@ -57,7 +57,7 @@ pub fn plugins_run(s: &mut State) {
 }
 
 pub fn dogbone_corners_no_slots(s: &mut State) {
-    dialog_scene(s, Action::Command("pcbnew.InteractiveEdit.dogboneCorners"), &[], &[]);
+    dogbone_corners(s);
     if let Some(form) = s.palette.form.as_mut() {
         form.toggle("add_slots", false);
     }
@@ -66,24 +66,52 @@ pub fn dogbone_corners_no_slots(s: &mut State) {
 
 pub fn reference_image_carry(s: &mut State) {
     s.ui.view = View::Board;
-    let file = crate::test_ref::corpus("kicad/qa/tests/cli/resources/square_base.png");
+    let (file, png) = reference_picture();
     tools::draw_action(s, Action::DrawReferenceImage);
     if let Some(form) = s.palette.form.as_mut() {
-        form.fill("file", file);
+        form.fill("file", &file);
     }
     palette::form::check(s);
     palette::form::apply(s);
+    set_image_width_60mm(s, &png);
     tools::moved(s, [720.0, 420.0], &mut Tx::default());
-    set_image_width_60mm(s, &std::fs::read(file).expect("the reference image is read"));
 }
 
 pub fn reference_image_point_editor(s: &mut State) {
     s.set_view(View::Board);
-    let file = crate::test_ref::corpus("kicad/qa/tests/cli/resources/square_base.png");
+    let (file, png) = reference_picture();
     s.engine_call(kelvin_engine::core::Call { command: "board.add_reference_image".into(), args: serde_json::json!({ "layer": "F.Fab", "at": [93_000_000, 52_000_000], "file": file }) });
     let image = s.last_added.first().copied();
-    set_image_width_60mm(s, &std::fs::read(file).expect("the reference image is read"));
+    set_image_width_60mm(s, &png);
     s.set_selection(image.into_iter().collect());
+}
+
+pub fn paste_image_carry(s: &mut State) {
+    s.ui.view = View::Board;
+    let (_, png) = reference_picture();
+    s.ui.pointer = Some([720.0, 420.0]);
+    s.paste_content("", Some(kelvin_engine::sch::items::base64_encode(&png)));
+    tools::moved(s, [720.0, 420.0], &mut Tx::default());
+    set_image_width_60mm(s, &png);
+}
+
+fn reference_picture() -> (String, Vec<u8>) {
+    let file = tools::gradient_png().expect("the reference picture is written");
+    let png = std::fs::read(&file).expect("the reference picture is read");
+    (file.to_string_lossy().into_owned(), png)
+}
+
+fn select_board_outline(s: &mut State) {
+    let ids = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).map(|(_, board)| board.drawings.iter().filter_map(|drawing| match drawing {
+        kelvin_engine::pcb::item::Drawing::Shape(shape) if shape.layer == kelvin_engine::pcb::layer::PcbLayerId::EdgeCuts => Some(shape.uuid),
+        _ => None,
+    }).collect()).unwrap_or_default();
+    s.set_selection(ids);
+}
+
+pub fn dogbone_corners(s: &mut State) {
+    select_board_outline(s);
+    fill_dialog(s, Action::Command("pcbnew.InteractiveEdit.dogboneCorners"), &[("radius", "0.4")], &[]);
 }
 
 pub fn pad_backdrill(s: &mut State) {

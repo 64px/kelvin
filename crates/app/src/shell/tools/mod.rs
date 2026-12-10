@@ -713,6 +713,7 @@ pub use point_edit::corner_under_pointer;
 
 pub use point_edit::cycle_arc_edit_mode;
 
+pub use point_edit::gradient_png;
 pub use point_edit::sheet_scene as sheet_point_edit_scene;
 
 pub use point_edit::sheet_image_scene as sheet_image_point_edit_scene;

@@ -556,7 +556,7 @@ pub fn sheet_scene(s: &mut State) {
     }
 }
 
-fn gradient_png() -> Option<std::path::PathBuf> {
+pub fn gradient_png() -> Option<std::path::PathBuf> {
     let (width, height) = (720u32, 450u32);
     let path = std::env::temp_dir().join(format!("kelvin-point-editor-image-{}.png", std::process::id()));
     let mut pixels = Vec::with_capacity((width * height * 3) as usize);

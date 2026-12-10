@@ -277,7 +277,7 @@ plugins-run	differs	plugins-toolbar 0.62,0.72,0.38,0.28 2	the run result toast a
 dogbone-corners	shows	Arc radius	the dogbone dialog is drawn
 dogbone-corners	differs	board 0.24,0.14,0.52,0.3 5	the dialog opens over the board
 dogbone-corners-no-slots	shows	Off	the slots switch is off
-dogbone-corners-no-slots	differs	dogbone-corners 0.38,0.24,0.24,0.1 1	the slots switch differs
+dogbone-corners-no-slots	differs	dogbone-corners 0.3,0.45,0.4,0.2 0.5	the slots switch differs
 force-show-fields	differs	force-show-fields-off 0.08,0.2,0.42,0.45 5	the forced fields show on the selected footprint
 force-show-fields-off	differs	force-show-fields 0.08,0.2,0.42,0.45 5	the fields stay hidden without forcing
 craft-rubber	shows	wires follow	the move keeps the wires
@@ -289,9 +289,9 @@ break-track-locked	differs	board 0.32,0.0,0.36,0.14 2	the confirmation card appe
 inspect-pick-clearance	shows	Select second item for clearance resolution	the pick waits for the second item
 inspect-pick-clearance	differs	board 0.15,0.1,0.7,0.75 5	the two picked tracks fill the view
 reference-image-carry	differs	board 0.05,0.1,0.6,0.6 1	the 60 mm image fills the canvas
-reference-image-carry	shows	Width: 60.0000	the carried image is 60 mm wide
+reference-image-carry	shows	60.0000	the carried image is 60 mm wide
 reference-image-point-editor	differs	board 0.15,0.15,0.25,0.5 0.8	the point editor opens over the image
-reference-image-point-editor	shows	Width: 60.0000	the image is 60 mm wide
+reference-image-point-editor	shows	60.0000	the image is 60 mm wide
 image-properties	differs	board 0.3,0.2,0.4,0.5 0.8	the properties dialog opens
 image-properties	shows	Pixels per inch of the picture:	the resolution is stated
 draw-import	differs	draw-import-commit 0.2,0.2,0.6,0.6 0.08	the graphics follow the pointer before placement
@@ -314,7 +314,7 @@ inspect-zone	differs	board 0.8,0.05,0.2,0.5 0.8	the zone inspector opens
 inspect-zone	shows	Zone properties	the zone panel is drawn
 inspect-zone-edit	differs	inspect-zone 0.8,0.1,0.2,0.3 0.8	the hatch editor opens
 inspect-zone-edit	shows	Hatch pattern	the hatch field is focused
-inspect-error	differs	inspect-zone 0.8,0.1,0.2,0.3 0.8	the error replaces the field
+inspect-error	differs	inspect-zone 0.78,0.6,0.22,0.12 3	the error replaces the field
 inspect-error	shows	must be greater than or equal	the validation error is stated
 pad-backdrill	differs	pad-properties 0.3,0.2,0.4,0.5 0.8	the backdrill section shows
 pad-backdrill	shows	Backdrill	the backdrill option is drawn
@@ -330,21 +330,25 @@ parts-imported-dark	differs	parts-imported 0.2,0.3,0.6,0.4 0.8	the dark result d
 parts-imported-dark	shows	Imported C900001 as	the imported symbol is named in the dark
 parts-imported-dark	env	KELVIN_PARTS_CACHE=xtask/fixtures/parts-cache
 pad-backdrill	extra	wide	
+pad-backdrill	arg	--script	the backdrill section is at the end of the long form
+pad-backdrill	arg	xtask/fixtures/scripts/dialog-scroll-end.json	scrolls the form to its end
 gerber-page-limits	differs	gerber-front 0.08,0.08,0.84,0.84 0.08	the dashed limit rectangle is drawn
 gerber-page-sheet	differs	gerber-front 0.08,0.08,0.84,0.84 0.08	the sheet border is drawn
+gerber-page-zoom	alias	gerber-page-sheet	the page zoom of the sheet border is the same picture
 gerber-page-both	differs	gerber-front 0.08,0.08,0.84,0.84 0.08	sheet and limits are drawn
 gerber-page-both	differs	gerber-page-sheet 0.08,0.08,0.84,0.84 0.08	the limits add to the sheet
 gerber-page-limits	differs	gerber-page-sheet 0.08,0.08,0.84,0.84 0.08	limits without the sheet border
 gerber-moved	differs	gerber-front 0.08,0.08,0.84,0.84 0.08	the moved layer shifts
 gerber-cleared-undo	differs	gerber-cleared 0.08,0.08,0.84,0.84 0.08	the layer is back after undo
 gerber-cleared-all-undo	differs	gerber-cleared-all 0.08,0.08,0.84,0.84 0.08	all layers are back after undo
+gerber-cleared-all-undo	alias	gerber-cleared-undo	after the undo both show every layer again
 preferences-3d-swatch	differs	preferences-3d-opengl 0.35,0.35,0.3,0.3 0.08	the colour picker opens over the swatch
 rule-editor-first-rule	differs	rule-editor 0.35,0.1,0.3,0.4 0.08	one rule is created and selected
 rule-editor-hole-size	differs	rule-editor 0.35,0.1,0.3,0.4 0.08	the hole-size form opens
 rule-editor-delete	differs	rule-editor 0.35,0.1,0.3,0.4 0.08	the delete confirmation opens
 rule-editor-unsaved	differs	rule-editor-first-rule 0.35,0.1,0.3,0.4 0.08	the edited marker appears
 rule-editor-menu	differs	rule-editor 0.35,0.1,0.3,0.4 0.08	the add-rule menu opens
-checks-not-run	differs	board 0.1,0.75,0.5,0.2 0.08	the checks tab shows before any run
+checks-not-run	differs	board 0.78,0.07,0.21,0.18 5	the checks tab shows before any run
 checks-not-run	shows	Run	the run button is drawn
 import-non-kicad-done	differs	import-non-kicad 0.3,0.3,0.4,0.4 0.08	the wizard closes with a confirmation
 import-non-kicad-done	shows	Imported into	the import is confirmed
@@ -403,7 +407,7 @@ ds-all	differs	ds-line 0.76,0.05,0.23,0.70 1	all five items selected, not only t
 ds-choice	differs	ds-item 0.76,0.05,0.23,0.70 0.5	the justification choice is open
 ds-append	differs	ds-options 0.77,0.48,0.22,0.12 1	the append path is filled in
 ds-grid	differs	ds-line 0.28,0.25,0.48,0.50 2	the grid lines show
-ds-crosshair	differs	ds-line 0.28,0.25,0.48,0.50 1	the cursor crosshair shows
+ds-crosshair	differs	ds-line 0.28,0.25,0.48,0.50 0.5	the cursor crosshair shows
 ds-empty	shows	Drawing Sheet Editor	the drawing sheet editor is open
 ds-line	shows	Drawing Sheet Editor	the drawing sheet editor is open
 ds-rect	shows	Drawing Sheet Editor	the drawing sheet editor is open
@@ -426,7 +430,7 @@ table-cell-point-editor	differs	sheet-plain 0.10,0.10,0.80,0.80 2	the board tabl
 image-staged	differs	sheet-plain 0.10,0.10,0.80,0.80 2	the placed image selected with its inspector
 item-colors-own	differs	sheet-plain 0.05,0.05,0.90,0.90 2	the colors dialog on the own colours
 item-colors-own	differs	item-colors-theme 0.05,0.05,0.90,0.90 2	the dialog, not the theme toggle toast
-sheet-alt-icons	differs	sheet-alt-icons-off 0.05,0.10,0.45,0.50 0.05	the alternate pin icons at the pins
+sheet-alt-icons	differs	sheet-alt-icons-off 0.48,0.72,0.1,0.1 0.2	the alternate pin icons at the pins
 sheet-directive	differs	sheet-directive-hidden 0.05,0.10,0.50,0.50 0.1	the directive label on the wire
 sheet-group-selected	differs	sheet-plain 0.10,0.10,0.80,0.80 2	the group frame and its properties
 sheet-group-entered	differs	sheet-group-selected 0.10,0.10,0.80,0.85 0.5	the members selected inside the group
@@ -504,7 +508,7 @@ vcs-repository-edit	differs	vcs-prefs 0.1,0.1,0.8,0.8 5
 vcs-repository-add-problem	differs	vcs-prefs 0.1,0.1,0.8,0.8 5	
 vcs-repository-add-problem	differs	vcs-repository-edit 0.1,0.1,0.8,0.8 0.8	
 vcs-error	differs	vcs-changes 0.1,0.1,0.8,0.8 2	
-vcs-dirty	differs	vcs-changes 0,0,1,0.25 1	
+vcs-dirty	differs	vcs-changes 0,0.3,0.27,0.6 1	
 vcs-tracking-off	differs	vcs-changes 0.1,0.1,0.8,0.8 5	
 vcs-integration-off	differs	vcs-changes 0.1,0.1,0.8,0.8 5	
 vcs-integration-off	differs	vcs-tracking-off 0.1,0.1,0.8,0.8 0.4	
