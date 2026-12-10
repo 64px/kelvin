@@ -170,7 +170,7 @@ impl Job {
     }
 
     pub fn reporter(&self) -> Arc<ProgressReporter> {
-        let reporter = Arc::new(ProgressReporter::new(1));
+        let reporter = Arc::new(ProgressReporter::default());
         let mut reporters = self.reporters.lock().expect("the reporter lock is not poisoned");
         reporters.retain(|known| known.strong_count() > 0);
         reporters.push(Arc::downgrade(&reporter));
