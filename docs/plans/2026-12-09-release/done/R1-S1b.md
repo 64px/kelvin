@@ -1,6 +1,6 @@
 # R1-S1b The field probe measures the real item; a net does not cross itself
 Lane: group R-2 lead (Sonnet)   Model: Sonnet 5.5   Branch: int/R-2   Commits: 4cf45449e, c16f9548f
-Files changed: router/router_tool/field.rs, router_tool.rs, pns_kicad_iface/mod.rs, core/pcb_route_field.rs, pcb_route_field/store.rs, pcb_route_connect.rs, pcb_route_auto.rs, pcb_route_own.rs (new), route_probe_tests.rs (new), route_field_tests.rs, route_report_tests.rs
+Files changed: router/router_tool/field.rs, router_tool.rs, pns_kicad_iface/mod.rs, core/pcb_route_field.rs, pcb_route_field/store.rs, pcb_route_connect.rs, pcb_route_auto.rs, route_field_tests.rs, route_report_tests.rs
 Steps done: 1, 3 (via sizes per layer), 4, 6, 7.   Steps not done: 2, 5.
 Step 1: no condition in KELVIN_REF/kicad/demos/*/*.kicad_dru names A.Width, A.Via_Diameter, A.Hole_Size, A.Drill or B.Width.
 Ran:
@@ -18,3 +18,4 @@ Deviations from the package: step 5 dropped (built, measured, removed). A check 
 Neon questions: (1) not asked: step 2 is gone. (2) the same-net gap is the board minimum clearance; is the class clearance better.
 Unsure about: the package's 'today 3 nets cross themselves' did not reproduce on this tree: StickHub D19-1, D20-1, D21-1 routed 6 of 6 with 0 crossings before the change.
 Lead's verdict: written by the lead; for the orchestrator's review (probe semantics and the same-net rule: Neon if wanted).
+After merging v02 (lead): the two tests moved into route_field_tests.rs and OwnEnds into pcb_route_field.rs (core/mod.rs was 1002 lines). route_ pcb_route tune pns_ -> "179 passed; 1 failed; 23 ignored"; the failure also happens on v02 alone.

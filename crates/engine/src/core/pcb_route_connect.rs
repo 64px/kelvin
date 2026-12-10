@@ -12,8 +12,7 @@ use crate::router::pns_via::ViaType;
 use crate::router::router_tool::{LayerEvent, RouterTool};
 
 use super::pcb_route_auto::{Connection, Layers, Plan, Worlds, PAD_ERROR};
-use super::pcb_route_own::OwnEnds;
-use super::pcb_route_field::{self as field, Waypoint};
+use super::pcb_route_field::{self as field, OwnEnds, Waypoint};
 use super::pcb_route_limits::{ViaBan, written};
 use super::pcb_route_plan::end_name;
 

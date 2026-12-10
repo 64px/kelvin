@@ -226,7 +226,6 @@ use engine_open::{drawing_sheet_engine, no_libraries, read_project_settings, rel
 mod pcb_route_auto;
 mod pcb_route_close;
 mod pcb_route_connect;
-mod pcb_route_own;
 mod pcb_route_couple;
 mod pcb_route_explain;
 mod pcb_route_field;
@@ -453,8 +452,6 @@ mod route_world_tests;
 mod route_field_tests;
 #[cfg(test)]
 mod route_run_tests;
-#[cfg(test)]
-mod route_probe_tests;
 #[cfg(test)]
 mod route_safety_tests;
 #[cfg(test)]
