@@ -64,13 +64,9 @@ pub fn not_saved(s: &mut State) {
     page(s, 0);
     let row = super::pages::PAGES[0].rows.iter().position(|row| matches!(row, super::pages::Row::Check(_, _))).expect("a check row");
     s.preferences_toggle(0, row);
-    let mut preferences = s.preferences.take().expect("open");
-    let dir = std::env::temp_dir().join("kelvin-preferences-not-saved-scene");
-    let blocked = dir.join("kicad_common.json");
-    let _ = std::fs::create_dir_all(&blocked);
-    let failures = preferences.write_all(&dir);
-    preferences.failed = failures.first().map(|first| super::not_saved(first));
-    s.preferences = Some(preferences);
+    if let Some(preferences) = s.preferences.as_mut() {
+        preferences.failed = Some(super::not_saved(r"C:\Users\you\AppData\Roaming\kicad\10.0\kicad_common.json: Access is denied. (os error 5)"));
+    }
 }
 
 pub fn invalid(s: &mut State) {

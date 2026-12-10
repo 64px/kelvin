@@ -435,6 +435,8 @@ mod pcb_inspect_tests;
 #[cfg(test)]
 mod pcb_place_near_tests;
 #[cfg(test)]
+mod pcb_create_tests;
+#[cfg(test)]
 mod route_command_tests;
 #[cfg(test)]
 mod route_tests;
@@ -449,6 +451,8 @@ mod route_run_tests;
 #[cfg(test)]
 mod route_safety_tests;
 #[cfg(test)]
+mod route_soundness_tests;
+#[cfg(test)]
 mod sch_clipboard_tests;
 #[cfg(test)]
 mod sch_page_tests;
@@ -458,6 +462,8 @@ mod sch_import_tests;
 mod sch_global_edit_tests;
 #[cfg(test)]
 mod sch_import_graphics_tests;
+#[cfg(test)]
+mod document_inference_tests;
 #[cfg(test)]
 mod sch_move_to_sheet_tests;
 #[cfg(test)]
@@ -743,7 +749,7 @@ pub struct Engine {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppRequest {
-    MoveItems { ids: Vec<Kiid>, client: String },
+    MoveItems { ids: Vec<Kiid>, client: String, connection: u64 },
     RunAction(String),
 }
 

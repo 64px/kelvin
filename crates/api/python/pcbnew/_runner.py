@@ -82,8 +82,6 @@ def run_plugin(options, rest):
     plugin = plugins[index]
     try:
         plugin.Run()
-        if application is not None:
-            _keep_windows_open(application)
     except Exception:
         traceback.print_exc(file=sys.stderr)
         return 1
@@ -92,6 +90,9 @@ def run_plugin(options, rest):
     else:
         board._flush()
         board._push_selection()
+    print("KELVIN-PLUGIN-RETURNED", file=sys.stderr, flush=True)
+    if application is not None:
+        _keep_windows_open(application)
     return 0
 
 

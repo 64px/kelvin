@@ -119,8 +119,8 @@ fn pack_outline(chains: &[LineChain]) -> ct::PolySet {
     pack_poly_set(&if chains.is_empty() { Vec::new() } else { vec![chains.to_vec()] })
 }
 
-fn unpack_outline(poly: &ct::PolySet) -> Vec<LineChain> {
-    unpack_poly_set(poly).into_iter().flatten().collect()
+fn unpack_outline(poly: &ct::PolySet) -> Result<Vec<LineChain>, OutOfRange> {
+    Ok(unpack_poly_set(poly)?.into_iter().flatten().collect())
 }
 
 pub fn pack_zone(ctx: &BoardCtx, zone: &Zone, footprint: Option<Kiid>) -> bt::Zone {
@@ -214,9 +214,9 @@ pub fn pack_zone(ctx: &BoardCtx, zone: &Zone, footprint: Option<Kiid>) -> bt::Zo
     }
 }
 
-pub fn unpack_zone(msg: &bt::Zone, in_footprint: bool, nets: &mut Nets) -> Option<Zone> {
+pub fn unpack_zone(msg: &bt::Zone, in_footprint: bool, nets: &mut Nets) -> Result<Option<Zone>, UnpackError> {
     let mut zone = Zone { net: 0, is_rule_area: in_footprint, ..Zone::new() };
-    zone.uuid = unpack_kiid(msg.id.as_ref());
+    zone.uuid = new_kiid_if_missing(msg.id.as_ref())?;
     let layers = unpack_layer_set(&msg.layers);
     if layers != Lset::EMPTY && layers != zone.layers {
         zone.fills.clear();
@@ -229,9 +229,9 @@ pub fn unpack_zone(msg: &bt::Zone, in_footprint: bool, nets: &mut Nets) -> Optio
     if msg.r#type() == bt::ZoneType::ZtRuleArea {
         zone.is_rule_area = true;
     }
-    zone.outline = unpack_outline(&msg.outline.clone().unwrap_or_default());
+    zone.outline = unpack_outline(&msg.outline.clone().unwrap_or_default())?;
     if zone.outline.is_empty() {
-        return None;
+        return Ok(None);
     }
     if zone.is_rule_area {
         let rule_area = match &msg.settings {
@@ -254,18 +254,18 @@ pub fn unpack_zone(msg: &bt::Zone, in_footprint: bool, nets: &mut Nets) -> Optio
         let connection = copper.connection.clone().unwrap_or_default();
         let thermals = connection.thermal_spokes.clone().unwrap_or_default();
         zone.pad_connection = zone_connection_from_proto(connection.zone_connection());
-        zone.thermal_spoke_width = unpack_distance(thermals.width.as_ref());
-        zone.thermal_gap = unpack_distance(thermals.gap.as_ref());
-        zone.clearance = unpack_distance(copper.clearance.as_ref());
-        zone.min_thickness = unpack_distance(copper.min_thickness.as_ref());
+        zone.thermal_spoke_width = unpack_distance(thermals.width.as_ref(), "width")?;
+        zone.thermal_gap = unpack_distance(thermals.gap.as_ref(), "gap")?;
+        zone.clearance = unpack_distance(copper.clearance.as_ref(), "clearance")?;
+        zone.min_thickness = unpack_distance(copper.min_thickness.as_ref(), "min_thickness")?;
         zone.island_removal_mode = island_mode_from_proto(copper.island_mode());
         zone.min_island_area = copper.min_island_area as i64;
         zone.fill_mode = if copper.fill_mode() == bt::ZoneFillMode::ZfmHatched { ZoneFillMode::HatchPattern } else { ZoneFillMode::Polygons };
         zone.corner_smoothing = corner_smoothing_from_proto(copper.corner_smoothing());
-        zone.corner_radius = copper.corner_radius.as_ref().map_or(0, |radius| unpack_distance(Some(radius)));
+        zone.corner_radius = copper.corner_radius.as_ref().map(|radius| unpack_distance(Some(radius), "corner_radius")).transpose()?.unwrap_or_default();
         let hatch = copper.hatch_settings.clone().unwrap_or_default();
-        zone.hatch_thickness = unpack_distance(hatch.thickness.as_ref());
-        zone.hatch_gap = unpack_distance(hatch.gap.as_ref());
+        zone.hatch_thickness = unpack_distance(hatch.thickness.as_ref(), "thickness")?;
+        zone.hatch_gap = unpack_distance(hatch.gap.as_ref(), "gap")?;
         zone.hatch_orientation = unpack_angle(hatch.orientation.as_ref()).degrees();
         zone.hatch_smoothing_value = hatch.hatch_smoothing_ratio;
         zone.hatch_hole_min_area = hatch.hatch_hole_min_area_ratio;
@@ -273,16 +273,17 @@ pub fn unpack_zone(msg: &bt::Zone, in_footprint: bool, nets: &mut Nets) -> Optio
         zone.net = nets.unpack(copper.net.as_ref());
         zone.teardrop_type = teardrop_type_from_proto(copper.teardrop.unwrap_or_default().r#type());
         for properties in &msg.layer_properties {
-            zone.layer_properties.insert(layer_from_proto(properties.layer), properties.hatching_offset.as_ref().map(|offset| unpack_vector2(Some(offset))));
+            let offset = properties.hatching_offset.as_ref().map(|offset| unpack_vector2(Some(offset), "hatching_offset")).transpose()?;
+            zone.layer_properties.insert(layer_from_proto(properties.layer), offset);
         }
     }
     let border = msg.border.clone().unwrap_or_default();
     zone.hatch_style = border_style_from_proto(border.style());
-    zone.hatch_pitch = unpack_distance(border.pitch.as_ref());
+    zone.hatch_pitch = unpack_distance(border.pitch.as_ref(), "pitch")?;
     if msg.filled {
         zone.is_filled = true;
         for fill in &msg.filled_polygons {
-            let outlines: Vec<LineChain> = unpack_poly_set(&fill.shapes.clone().unwrap_or_default()).into_iter().flatten().collect();
+            let outlines: Vec<LineChain> = unpack_poly_set(&fill.shapes.clone().unwrap_or_default())?.into_iter().flatten().collect();
             if !outlines.is_empty() {
                 zone.fills.insert(layer_from_proto(fill.layer), ZoneFill { outlines, ..ZoneFill::default() });
             }
@@ -291,5 +292,5 @@ pub fn unpack_zone(msg: &bt::Zone, in_footprint: bool, nets: &mut Nets) -> Optio
         zone.is_filled = false;
         zone.fills.clear();
     }
-    Some(zone)
+    Ok(Some(zone))
 }

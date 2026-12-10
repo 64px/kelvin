@@ -19,13 +19,11 @@ use crate::pcb::item_bbox::{pad_bbox, track_bbox};
 use crate::pcb::shape::{FillType, Shape, ShapeType};
 use crate::pcb::layer::{B_CRTYD, B_CU, F_CRTYD, F_CU, PcbLayerId};
 use crate::pcb::track::BoardTrack;
-use crate::sch::field::FieldId;
-use crate::sch::screen::SchItem;
 
 use super::error::{AxError, Fault};
 use super::geometry::{point_box_distance, track_box_distance};
 use super::names::{Names, drawing_name, id_of, layer, natural, pad_label, shown_net};
-use super::{Hint, mm, nm, sch_mm};
+use super::{Hint, mm, nm};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -40,6 +38,10 @@ pub enum Kind {
     #[serde(alias = "rule_area", alias = "keepout")]
     Zone,
     Shape,
+    Pin,
+    Label,
+    Sheet,
+    Field,
 }
 
 impl Kind {
@@ -53,6 +55,10 @@ impl Kind {
             Kind::Via => "vias",
             Kind::Zone => "zones",
             Kind::Shape => "shapes",
+            Kind::Pin => "pins",
+            Kind::Label => "labels",
+            Kind::Sheet => "sheets",
+            Kind::Field => "fields",
         }
     }
 
@@ -70,6 +76,10 @@ impl Kind {
             Kind::Via => (&["id", "net", "x", "y", "size", "drill"], &["layers"]),
             Kind::Zone => (&["id", "net", "layers", "priority"], &["name", "keepout", "x1", "y1", "x2", "y2"]),
             Kind::Shape => (&["id", "layer", "shape", "width"], &["x1", "y1", "x2", "y2", "points", "points_more", "closed", "filled", "name"]),
+            Kind::Pin => (&["pin", "name", "net", "type"], &["x", "y", "sheet", "id", "unit", "ref"]),
+            Kind::Label => (&["text", "scope", "sheet"], &["x", "y", "net", "id"]),
+            Kind::Sheet => (&["sheet", "page", "file", "parts", "labels"], &["id"]),
+            Kind::Field => (&["ref", "field", "text", "sheet"], &["x", "y", "id"]),
         }
     }
 
@@ -80,6 +90,10 @@ impl Kind {
             Kind::Zone => &["net", "layer", "near", "box"],
             Kind::Shape => &["layer", "near", "box"],
             Kind::Symbol => &["ref", "value"],
+            Kind::Pin => &["ref", "net", "name", "near", "box"],
+            Kind::Label => &["net", "near", "box"],
+            Kind::Sheet => &[],
+            Kind::Field => &["ref", "text", "field"],
         }
     }
 }
@@ -119,6 +133,12 @@ pub struct Query {
     pub radius: Option<f64>,
     #[serde(default, rename = "box", skip_serializing_if = "Option::is_none")]
     pub area: Option<[f64; 4]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fields: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -191,19 +211,19 @@ impl Serialize for Found {
     }
 }
 
-struct Candidate {
-    distance: Option<i64>,
-    uuid: Kiid,
-    part: Option<usize>,
-    net: Option<i32>,
-    row: Vec<(&'static str, Cell)>,
+pub(super) struct Candidate {
+    pub(super) distance: Option<i64>,
+    pub(super) uuid: Kiid,
+    pub(super) part: Option<usize>,
+    pub(super) net: Option<i32>,
+    pub(super) row: Vec<(&'static str, Cell)>,
 }
 
-pub struct Target {
-    boxes: Vec<Box2I>,
-    own_part: Option<usize>,
-    own_net: Option<i32>,
-    own_items: HashSet<Kiid>,
+pub(super) struct Target {
+    pub(super) boxes: Vec<Box2I>,
+    pub(super) own_part: Option<usize>,
+    pub(super) own_net: Option<i32>,
+    pub(super) own_items: HashSet<Kiid>,
 }
 
 impl Target {
@@ -224,17 +244,17 @@ impl Target {
     }
 }
 
-struct Filter<'a> {
-    reference: Option<Glob<'a>>,
-    value: Option<Glob<'a>>,
-    net: Option<Glob<'a>>,
-    layer: Option<PcbLayerId>,
-    area: Option<Box2I>,
-    near: Option<(Target, i64)>,
+pub(super) struct Filter<'a> {
+    pub(super) reference: Option<Glob<'a>>,
+    pub(super) value: Option<Glob<'a>>,
+    pub(super) net: Option<Glob<'a>>,
+    pub(super) layer: Option<PcbLayerId>,
+    pub(super) area: Option<Box2I>,
+    pub(super) near: Option<(Target, i64)>,
 }
 
 impl Filter<'_> {
-    fn keep(&self, bbox: &Box2I, distance: impl Fn(&Box2I) -> i64) -> Option<Option<i64>> {
+    pub(super) fn keep(&self, bbox: &Box2I, distance: impl Fn(&Box2I) -> i64) -> Option<Option<i64>> {
         if self.area.is_some_and(|area| !area.intersects(bbox)) {
             return None;
         }
@@ -333,7 +353,7 @@ pub fn find(engine: &Engine, names: &Names, query: &Query) -> Result<Found, AxEr
     if query.limit == Some(0) {
         return Err(AxError::argument("limit", "the limit is 1 or more", format!("leave it out for {DEFAULT_LIMIT}")));
     }
-    let limit = query.limit.unwrap_or(DEFAULT_LIMIT);
+    let limit = query.limit.unwrap_or(if kind == Kind::Sheet { 40 } else { DEFAULT_LIMIT });
     let candidates = candidates(engine, names, query, kind)?;
     let matches = candidates.len();
     let wanted: Vec<&str> = if fields.is_empty() { defaults.to_vec() } else { fields };
@@ -382,6 +402,9 @@ fn relaxed(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Vec<Hin
         ("net left out", Query { net: None, ..query.clone() }),
         ("value left out", Query { value: None, ..query.clone() }),
         ("ref left out", Query { reference: None, ..query.clone() }),
+        ("name left out", Query { name: None, ..query.clone() }),
+        ("text left out", Query { text: None, ..query.clone() }),
+        ("field left out", Query { field: None, ..query.clone() }),
     ] {
         if trial != *query {
             trials.push((why, trial));
@@ -397,6 +420,9 @@ fn relaxed(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Vec<Hin
                 "layer left out" => "0 matched; without layer some match",
                 "net left out" => "0 matched; without net some match",
                 "value left out" => "0 matched; without value some match",
+                "name left out" => "0 matched; without name some match",
+                "text left out" => "0 matched; without text some match",
+                "field left out" => "0 matched; without field some match",
                 _ => "0 matched; without ref some match",
             };
             return vec![Hint::new("find", note).args_of(&Query { kind: Some(kind), limit: None, ..trial })];
@@ -406,13 +432,27 @@ fn relaxed(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Vec<Hin
 }
 
 fn candidates(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Result<Vec<Candidate>, AxError> {
-    for (filter, given) in [("ref", query.reference.is_some()), ("value", query.value.is_some()), ("net", query.net.is_some()), ("layer", query.layer.is_some()), ("near", query.near.is_some()), ("box", query.area.is_some())] {
+    for (filter, given) in [
+        ("ref", query.reference.is_some()),
+        ("value", query.value.is_some()),
+        ("net", query.net.is_some()),
+        ("layer", query.layer.is_some()),
+        ("near", query.near.is_some()),
+        ("box", query.area.is_some()),
+        ("name", query.name.is_some()),
+        ("text", query.text.is_some()),
+        ("field", query.field.is_some()),
+    ] {
         if given && !kind.filters().contains(&filter) {
             return Err(AxError::argument(filter, format!("{filter} does not apply to a {}", kind.singular()), format!("a {} takes {}", kind.singular(), kind.filters().join(", "))));
         }
     }
     let mut candidates = match kind {
-        Kind::Symbol => symbols(engine, names, query)?,
+        Kind::Symbol => super::find_sch::symbols(engine, names, query)?,
+        Kind::Pin => super::find_sch::pins(engine, names, query)?,
+        Kind::Label => super::find_sch::labels(engine, names, query)?,
+        Kind::Sheet => super::find_sch::sheets(engine, names, query)?,
+        Kind::Field => super::find_sch::field_rows(engine, names, query)?,
         kind => {
             let board = engine.design().board.as_ref().map(|(_, board)| &**board).ok_or_else(AxError::no_board)?;
             let filter = filter(engine, board, names, query, kind)?;
@@ -423,7 +463,7 @@ fn candidates(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Resu
                 Kind::Track | Kind::Via => tracks(board, &filter, kind),
                 Kind::Zone => zones(board, &filter),
                 Kind::Shape => shapes(board, &filter),
-                Kind::Symbol => unreachable!("symbols are listed above"),
+                _ => unreachable!("schematic kinds are listed above"),
             };
             if let Some((target, _)) = &filter.near {
                 found.retain(|candidate| !target.owns(candidate));
@@ -440,7 +480,7 @@ fn candidates(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Resu
 impl Hint {
     pub fn args_of(mut self, query: &Query) -> Hint {
         if let Ok(Value::Object(map)) = serde_json::to_value(query) {
-            for name in ["kind", "ref", "value", "net", "layer", "near", "radius", "box", "fields", "limit"] {
+            for name in ["kind", "ref", "value", "net", "layer", "near", "radius", "box", "name", "text", "field", "fields", "limit"] {
                 if let Some(value) = map.get(name) {
                     self.args.push((name, value.clone()));
                 }
@@ -643,7 +683,7 @@ pub fn net_class(engine: &Engine, name: &str) -> String {
     classes.map_or_else(|| "Default".to_owned(), |classes| classes.effective_name(name))
 }
 
-fn net_matches(glob: &Glob, raw: &str) -> bool {
+pub(super) fn net_matches(glob: &Glob, raw: &str) -> bool {
     glob.matches(raw) || glob.matches(&shown_net(raw))
 }
 
@@ -909,36 +949,6 @@ fn shape_numbers(shape: &Shape) -> (Vec<f64>, usize) {
     let more = all.len().saturating_sub(200);
     all.truncate(200);
     (all, more)
-}
-
-fn symbols(engine: &Engine, names: &Names, query: &Query) -> Result<Vec<Candidate>, AxError> {
-    let schematic = engine.design().schematic.as_ref().ok_or_else(AxError::no_schematic)?;
-    let reference = query.reference.as_deref().map(Glob);
-    let value = query.value.as_deref().map(Glob);
-    let mut found = Vec::new();
-    for (sheet, path) in schematic.hierarchy.iter().enumerate() {
-        for item in &schematic.screens[path.screen].screen.items {
-            let SchItem::Symbol(symbol) = item else { continue };
-            let field = |id| symbol.fields.iter().find(|field| field.id == id).map_or("", |field| field.text.text.as_str());
-            let designator = symbol.instance(&path.path).map_or(field(FieldId::Reference), |instance| instance.reference.as_str());
-            if designator.starts_with('#') || reference.as_ref().is_some_and(|glob| !glob.matches(designator)) || value.as_ref().is_some_and(|glob| !glob.matches(field(FieldId::Value))) {
-                continue;
-            }
-            let row = vec![
-                ("ref", Cell::Text(designator.to_owned())),
-                ("value", Cell::Text(field(FieldId::Value).to_owned())),
-                ("sheet", Cell::Text(names.sheet(sheet).to_owned())),
-                ("lib", Cell::Text(symbol.lib_id.format())),
-                ("x", Cell::Number(sch_mm(symbol.position.x.into()))),
-                ("y", Cell::Number(sch_mm(symbol.position.y.into()))),
-                ("unit", Cell::Count(symbol.unit.max(0) as usize)),
-                ("dnp", Cell::Flag(symbol.dnp)),
-                ("id", Cell::Text(symbol.uuid.to_string())),
-            ];
-            found.push(Candidate { distance: None, uuid: symbol.uuid, part: None, net: None, row });
-        }
-    }
-    Ok(found)
 }
 
 #[derive(Debug, Clone, Copy)]

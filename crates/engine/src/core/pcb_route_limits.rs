@@ -164,21 +164,29 @@ pub(super) fn apply_to_board(board: &mut Board, changes: &[BoardChange]) {
     }
 }
 
-pub(super) fn limit(limits: &mut BTreeMap<usize, Limit>, entry: &Entry, breach: &Breach) {
+pub(super) fn limit(limits: &mut BTreeMap<usize, Limit>, entry: &Entry, breach: &Breach) -> bool {
+    let mut changed = false;
     let broke = entry.changes.iter().filter_map(written).find(|item| breach.items.contains(&item.uuid()));
     for &index in &entry.of {
         let limit = limits.entry(index).or_default();
         limit.because = breach.reason.clone();
         if entry.of.len() > 1 {
-            limit.no_pair = true;
+            changed |= !std::mem::replace(&mut limit.no_pair, true);
             continue;
         }
         match (breach.remedy, broke) {
-            (Remedy::Elsewhere, Some(BoardTrack::Track(track))) if !limit.banned.contains(&track.layer) => limit.banned.push(track.layer),
-            (Remedy::Elsewhere, Some(BoardTrack::Via(_))) | (Remedy::NoVias, _) if !limit.no_vias => limit.no_vias = true,
-            _ => limit.refused = true,
+            (Remedy::Elsewhere, Some(BoardTrack::Track(track))) if !limit.banned.contains(&track.layer) => {
+                limit.banned.push(track.layer);
+                changed = true;
+            }
+            (Remedy::Elsewhere, Some(BoardTrack::Via(_))) | (Remedy::NoVias, _) if !limit.no_vias => {
+                limit.no_vias = true;
+                changed = true;
+            }
+            _ => changed |= !std::mem::replace(&mut limit.refused, true),
         }
     }
+    changed
 }
 
 pub(super) fn refuse(log: &mut Vec<Entry>, failed: &mut BTreeMap<usize, String>, connections: &[Connection], closed: &BTreeSet<i32>, found: &[(usize, Breach)]) {
