@@ -1234,3 +1234,65 @@ fn a_failed_run_removes_an_imported_part() {
     assert!(imported["symbol_id"].as_str().is_some_and(|id| !id.is_empty()), "{imported:#}");
     assert_ne!(folder_bytes(&folder), before, "the same import wrote nothing on success");
 }
+
+#[test]
+fn s3d_measure_ops() {
+    let root = std::path::PathBuf::from(std::env::var("KELVIN_REF").expect("KELVIN_REF")).join("kicad/demos");
+    let mut best: Option<(u64, std::path::PathBuf)> = None;
+    fn walk(dir: &std::path::Path, best: &mut Option<(u64, std::path::PathBuf)>) {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, best);
+            } else if path.extension().is_some_and(|ext| ext == "kicad_pcb") {
+                let len = entry.metadata().map(|data| data.len()).unwrap_or(0);
+                if best.as_ref().is_none_or(|(size, _)| len > *size) {
+                    *best = Some((len, path.with_extension("kicad_pro")));
+                }
+            }
+        }
+    }
+    walk(&root, &mut best);
+    let (_, project) = best.expect("a demo board");
+    eprintln!("MEASURE board {project:?}");
+    let ops: [(&str, &str); 11] = [
+        ("drc", "return kelvin.drc()"),
+        ("erc", "return kelvin.erc()"),
+        ("find-footprint", "return kelvin.find({kind: 'footprint'})"),
+        ("find-pad", "return kelvin.find({kind: 'pad'})"),
+        ("near", "return kelvin.near({place: [50, 50], radius: 25})"),
+        ("zone.fill_dirty", "return kelvin.apply('zone.fill_dirty', {})"),
+        ("route-one", "return kelvin.apply('board.route', {net: 'GND'})"),
+        ("panel.plan", "return kelvin.panel.plan({rows: 1, columns: 2})"),
+        ("fab-plain", "return kelvin.fab({folder: 'm/plain', drc: false, refill: false})"),
+        ("export.layers", "return kelvin.export.layers({layers: ['F.Cu', 'Edge.Cuts']})"),
+        ("export.model", "return kelvin.export.model({format: 'glb'})"),
+    ];
+    for (name, source) in ops {
+        let (_scratch, copied) = crate::testing::copy_design(&project).unwrap();
+        let mut engine = Engine::open(&copied).unwrap();
+        let source = source.to_string();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            let outcome = crate::run(&mut engine, Script::agent(&source), Mode::Apply);
+            let _ = tx.send((started.elapsed(), outcome.result.is_ok()));
+        });
+        match rx.recv_timeout(Duration::from_secs(120)) {
+            Ok((elapsed, ok)) => eprintln!("MEASURE {name} {:.2}s ok={ok}", elapsed.as_secs_f64()),
+            Err(_) => eprintln!("MEASURE {name} >120s timeout"),
+        }
+    }
+    let (_scratch, copied) = crate::testing::copy_design(&project).unwrap();
+    let mut engine = Engine::open(&copied).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let started = std::time::Instant::now();
+        let outcome = crate::run(&mut engine, Script::agent("return kelvin.apply('board.autoroute', {})"), Mode::Apply);
+        let _ = tx.send((started.elapsed(), outcome.result.is_ok()));
+    });
+    match rx.recv_timeout(Duration::from_secs(180)) {
+        Ok((elapsed, ok)) => eprintln!("MEASURE board.autoroute {:.2}s ok={ok}", elapsed.as_secs_f64()),
+        Err(_) => eprintln!("MEASURE board.autoroute >180s timeout"),
+    }
+}
