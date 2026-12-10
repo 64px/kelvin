@@ -196,8 +196,8 @@ fn the_delete_tool_asks_when_two_items_overlap() {
     assert_eq!(kept.len(), 2, "two candidates overlap at the crossing");
     super::tools::start_delete_tool(&mut s);
     assert!(matches!(s.tools.active, Some(Active::Delete)), "the delete tool runs");
-    let point = screen(&s, at);
-    assert!(super::tools::delete_at_for_tests(&mut s, point), "the click asks which item");
+    let click = screen(&s, at);
+    assert!(super::tools::delete_at_for_tests(&mut s, click), "the click asks which item");
     assert!(s.tools.select.clarify.is_some(), "two kept candidates open the menu");
     let ev = KeyEvent { key: Key::Text("1".to_owned()), mods: Mods::default() };
     assert!(super::tools::on_key(&mut s, &ev, &mut Tx::default()), "the digit chooses the first item");
