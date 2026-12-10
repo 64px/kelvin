@@ -698,7 +698,8 @@ impl Pcb {
         let iu = |mils: f64| ki_round(mils * IU_PER_MILS);
         let page = Box2I::by_corners(V2::ZERO, V2::new(iu(board.page.width_mils), iu(board.page.height_mils)));
         let artwork = compute_bounding_box(board, &visibility, false, false);
-        let joined = if area == page && (artwork.width() > 0 || artwork.height() > 0) {
+        let is_page = area.origin() == page.origin() && area.end() == page.end();
+        let joined = if is_page && (artwork.width() > 0 || artwork.height() > 0) {
             artwork
         } else if artwork.width() > 0 || artwork.height() > 0 {
             let mut union = area;
