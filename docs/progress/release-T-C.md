@@ -15,7 +15,7 @@ Build: `PC_SEAT=seat-app1 ~/kelvin-build/pc-sh int-T-C 'export KELVIN_REF=D:/kel
 | T2a | done, batch 3 (T2b joins the lane later) | `...tc-lane-t2a-1` | `t3/tc-T2a` | 3 |
 | T2c | done, batch 3 | `...tc-lane-t2c-1` | `t3/tc-T2c` | 3 |
 | C1 | done, batch 4 | `...tc-lane-c1-1` | `t3/tc-C1` | 4 |
-| T4b | lane started after W3A merged (v02 9d5cfdb12) | `thread:delegated-task:command%3Amcp%3Ae241c5f0-92d1-4b08-8036-888aca275e3f%3Adelegate-task%3Atc-lane-t4b-1` | `t3/tc-T4b` | 6 |
+| T4b | done, batch 6 | `thread:delegated-task:command%3Amcp%3Ae241c5f0-92d1-4b08-8036-888aca275e3f%3Adelegate-task%3Atc-lane-t4b-1` | `t3/tc-T4b` | 6 |
 | C3 | after C1; also W3C, W3B | | | |
 | C2 | after C3, A3e | | | |
 | C6 | after C3, C1 | | | |
@@ -44,6 +44,7 @@ Lane ids are `thread:delegated-task:command%3Amcp%3Aad877be2-3b05-4573-b391-6500
 
 - Batch 4: C1. After it, all nine other packages wait on groups W (W1B, W3A, W3B, W3C) and O-L (O2a, O3a): T2b (O3a, W1B), T3d (O3a), T4a (O2a, O3a, T2b), T4b (W3A), C3 (W3C, W3B), C2 and C6 (C3), C4 (W3C, C2), C5 (C4).
 - Batch 5: two app tests the orchestrator's full run found failing on v02. Neither was a code fault: `view_control_tests` expected the pointer warp without W1A's title bar (window y is canvas y + `frame::BAR_H`), `symbol_text_tests` clicked on a never-sized canvas, 6.4 m out, which S4a's 2.1 m length limit now refuses. Both tests changed and seen failing. W3C is in v02; C3 still waits on W3B.
+- Batch 6: T4b. The five app tests failing on it also fail on v02 without it (W3A; the orchestrator routed them to W).
 
 ## Seen in batch 3
 
