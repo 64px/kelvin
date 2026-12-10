@@ -78,6 +78,22 @@ pub fn keycaps(c: &Colors, caps: &[String], ink: Color, fill: Color) -> El {
     }))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cut {
+    Tail,
+    Middle,
+    Head,
+}
+
+pub fn cut(label: El, text: &str, how: Cut) -> El {
+    let label = match how {
+        Cut::Tail => label.truncate(),
+        Cut::Middle => label.truncate_middle(),
+        Cut::Head => label.truncate_head(),
+    };
+    label.help_when_truncated(text.to_owned())
+}
+
 pub fn ellipsis(label: &str) -> String {
     label.replace("...", "\u{2026}")
 }
@@ -208,4 +224,34 @@ pub fn sort_mark(c: &Colors, ascending: bool) -> El {
 
 pub fn group_label(c: &Colors, title: &str) -> El {
     row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text(title.to_owned()).font(ty::MICRO).color(c.ink_muted))
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::{Cx, El, Env, Runtime, col, row, text};
+
+    use super::{Cut, cut};
+    use crate::theme::text as ty;
+
+    const LONG: &str = "a-very-long-footprint-name-for-kelvin";
+
+    struct Boxed {
+        w: f32,
+    }
+
+    fn view(s: &Boxed, _: &mut Cx<Boxed>) -> El {
+        col().size(400.0, 100.0).child(row().size(s.w, 20.0).child(cut(text(LONG.to_owned()).key("cell").font(ty::BODY), LONG, Cut::Tail).shrink()))
+    }
+
+    #[test]
+    fn cut_attaches_the_full_text_when_the_line_is_cut() {
+        let mut rt = Runtime::new(Boxed { w: 60.0 }, view, (400.0, 100.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        let cell = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("cell")).expect("the cell is in the tree");
+        assert_eq!(cell.help.as_deref(), Some(LONG), "cut short in 60 pt, the cell offers its whole text");
+        rt.update(|s, _| s.w = 380.0);
+        rt.frame(0.0);
+        let cell = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("cell")).expect("the cell is in the tree");
+        assert_eq!(cell.help, None, "the whole text shows in 380 pt, so no tooltip");
+    }
 }
