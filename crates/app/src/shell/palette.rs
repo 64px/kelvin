@@ -847,6 +847,8 @@ pub fn view(s: &State, window_h: f32) -> El {
 }
 
 pub mod scenes;
+#[cfg(test)]
+mod palette_parity_tests;
 
 #[cfg(test)]
 mod tests {
