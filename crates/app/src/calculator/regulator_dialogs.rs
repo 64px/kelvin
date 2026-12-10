@@ -1,13 +1,14 @@
 // Port of KiCad 10.0.8 pcb_calculator/dialogs/dialog_regulator_form_base.cpp.
 
-use rune::{Cursor, El, TextEdit, col, el, row, spacer, text, text_input};
+use rune::{Cursor, El, TextEdit, col, el, row, text, text_input};
 
 use super::form::Form;
 use super::panels::regulators::{CANCEL, OK};
 use super::regulator_book::{Dialog, REMOVE_AT, RegulatorForm};
 use super::{calc, report, widgets};
 use crate::shell::State;
-use crate::theme::{motion, radius, space, text as ty};
+use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
+use crate::theme::{radius, space, text as ty};
 
 const SHEET_W: f32 = 440.0;
 const LABEL_W: f32 = 132.0;
@@ -129,35 +130,46 @@ fn replace_body(s: &State) -> El {
 }
 
 
-pub fn view(s: &State, form: &Form) -> Option<El> {
+fn cancel(s: &mut State) {
+    report(calc(s).pressed(CANCEL), s);
+}
+
+fn confirm_regulator(s: &mut State) {
+    report(calc(s).pressed(OK), s);
+}
+
+pub fn view(s: &State, form: &Form, window: [f32; 2]) -> Option<El> {
     let dialog = form.regulators.dialog.as_ref()?;
-    let c = &s.theme.c;
     let (title, body, confirm) = match dialog {
         Dialog::Regulator(dialog) => (if dialog.editing { "Edit Regulator" } else { "Add Regulator" }, regulator_body(s, dialog), true),
         Dialog::Remove => ("Remove Regulator", remove_body(s, form), false),
         Dialog::Replace => ("Load Data File", replace_body(s), true),
     };
-    let actions = row().gap(8.0).child(spacer()).child(widgets::button(s, "Cancel", CANCEL)).children(confirm.then(|| widgets::button(s, "OK", OK)));
-    let sheet = col()
-        .key("regulator-dialog")
-        .w(SHEET_W)
-        .padding(radius::SHEET_INSET + 8.0)
-        .gap(12.0)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .role("dialog")
-        .label(title)
-        .motion(motion::FAST)
-        .child(text(title).font(ty::BODY_STRONG).color(c.ink))
-        .child(body)
-        .child(actions);
-    Some(
-        el().key("regulator-scrim")
-            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .fill(c.scrim)
-            .modal(true, |s: &mut State| report(calc(s).pressed(CANCEL), s))
-            .child(el().w_full().h_full().center().child(sheet)),
-    )
+    let content = col().w_full().padding(radius::SHEET_INSET + 8.0).gap(12.0).child(body);
+    let spec = Spec {
+        key: "regulator-dialog",
+        scrim: "regulator-scrim",
+        content: "regulator-dialog-content",
+        role: "dialog",
+        title: title.to_owned(),
+        subject: None,
+        width: Width::Fixed(SHEET_W),
+        height_hint: None,
+        top: None,
+        click_outside: true,
+        close: Some(cancel),
+    };
+    let primary = if confirm {
+        Primary::Ready { key: "regulator-ok".to_owned(), label: "OK".to_owned(), press: confirm_regulator }
+    } else {
+        Primary::None
+    };
+    let footer = Footer::Actions {
+        summary: None,
+        error: false,
+        extra: Vec::new(),
+        cancel: Some(("Cancel", cancel)),
+        primary,
+    };
+    Some(dialog(s, window, spec, Body::Scroll(content), footer))
 }
