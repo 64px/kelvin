@@ -444,7 +444,7 @@ fn a_schematic_edit_shows_its_sheet_before_the_nets_and_ends_as_a_full_rebuild()
 }
 
 fn move_call(rt: &rune::Runtime<State>) -> kelvin_engine::core::Call {
-    let footprint = rt.state.selected.iter().next().copied().unwrap();
+    let footprint = rt.state.engine.as_ref().unwrap().design().pcb().footprints.iter().max_by_key(|f| f.pads.len()).unwrap().uuid;
     kelvin_engine::core::Call { command: "item.move".into(), args: serde_json::json!({ "ids": [footprint.to_string()], "dx": 1_000_000, "dy": 0 }) }
 }
 
