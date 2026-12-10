@@ -496,8 +496,9 @@ fn a_panic_in_history_poisons_the_engine_and_blocks_saves_to_the_original() {
     let dir = crate::test_ref::scratch("panic-copy");
     let written = rt.state.engine.as_ref().unwrap().save_board_copy(&dir.join("copy.kicad_pcb"), true).unwrap();
     assert!(kelvin_engine::core::Engine::open(&written[0]).is_ok(), "{label}");
-    rt.state.waker = None;
+    let waker = rt.state.waker.take();
     super::confirm::answer(&mut rt.state, super::confirm::Reply::Yes);
+    rt.state.waker = waker;
     assert!(rt.state.engine.as_ref().is_some_and(|engine| engine.poisoned().is_none()), "{label}: reload from disk restores a healthy engine");
     editing(&mut rt);
     rt.state.engine_send(move_call(&rt), super::engine_away::Preview::None, |_| {});
