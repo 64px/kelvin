@@ -794,7 +794,8 @@ pub fn table_cell_point_editor_scene(s: &mut State) {
         eprintln!("kelvin: scene set-up table-cell-point-editor: no table cell is selected");
         return;
     }
-    s.probe_to(V2::new(40_000_000, 100_000_000), V2::new(170_000_000, 160_000_000), false);
+    let scale = f64::from(s.canvases[super::super::BOARD].viewport()[0].max(1440.0)) / 180_000_000.0;
+    s.canvases[super::super::BOARD].jump_to(([105_000_000.0, 130_000_000.0], scale));
     let Some(host) = board::host(s) else {
         eprintln!("kelvin: scene set-up table-cell-point-editor: no board is open");
         return;
@@ -809,6 +810,7 @@ pub fn table_cell_point_editor_scene(s: &mut State) {
     };
     let corner = b.origin();
     let press = screen(s, corner);
+    s.ui.pointer = Some(press);
     if !super::point_edit::begin(s, press) {
         eprintln!("kelvin: scene set-up table-cell-point-editor: the point editor did not start on the cell corner");
     }

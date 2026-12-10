@@ -613,6 +613,7 @@ fn sheet_item_scene(s: &mut State, image: bool) {
         return;
     };
     let press = screen(s, grabbed);
+    s.ui.pointer = Some(press);
     if !begin(s, press) {
         eprintln!("kelvin: scene set-up {name}: the point editor did not start on the placed item");
     }
