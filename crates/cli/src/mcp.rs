@@ -109,11 +109,15 @@ fn write_line(output: &mut impl Write, value: &Value) -> std::io::Result<()> {
 }
 
 fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str, lines: &std::sync::mpsc::Receiver<std::io::Result<Incoming>>, mut output: impl Write) -> std::io::Result<()> {
+    let mut pending: std::collections::VecDeque<Incoming> = std::collections::VecDeque::new();
     loop {
-        let incoming = match lines.recv() {
-            Ok(Ok(incoming)) => incoming,
-            Ok(Err(error)) => return Err(error),
-            Err(_) => return Ok(()),
+        let incoming = match pending.pop_front() {
+            Some(incoming) => incoming,
+            None => match lines.recv() {
+                Ok(Ok(incoming)) => incoming,
+                Ok(Err(error)) => return Err(error),
+                Err(_) => return Ok(()),
+            },
         };
         let line = match incoming {
             Incoming::Line(line) => line,
@@ -166,11 +170,11 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                                 break;
                             }
                         }
-                        Ok(Ok(Incoming::Line(next))) => {
-                            if next.trim().is_empty() {
+                        Ok(Ok(Incoming::Line(text))) => {
+                            if text.trim().is_empty() {
                                 continue;
                             }
-                            let failed = match serde_json::from_str::<Value>(&next) {
+                            let failed = match serde_json::from_str::<Value>(&text) {
                                 Ok(next) => {
                                     let method = next["method"].as_str().unwrap_or_default();
                                     if method == "ping" {
@@ -187,9 +191,19 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                                         }
                                         None
                                     } else {
-                                        match next.get("id").cloned() {
-                                            Some(next_id) => write_line(&mut output, &error_response(next_id, -32000, "a call is in progress")).err(),
-                                            None => None,
+                                        let mut waited = Duration::ZERO;
+                                        while !worker.is_finished() && waited < Duration::from_millis(20) {
+                                            std::thread::sleep(Duration::from_millis(1));
+                                            waited += Duration::from_millis(1);
+                                        }
+                                        if worker.is_finished() {
+                                            pending.push_back(Incoming::Line(text));
+                                            None
+                                        } else {
+                                            match next.get("id").cloned() {
+                                                Some(next_id) => write_line(&mut output, &error_response(next_id, -32000, "a call is in progress")).err(),
+                                                None => None,
+                                            }
                                         }
                                     }
                                 }
@@ -220,6 +234,14 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                     Err(message) => json!({ "content": [{ "type": "text", "text": message }], "isError": true }),
                 };
                 write_line(&mut output, &json!({ "jsonrpc": "2.0", "id": id, "result": result }))?;
+            } else {
+                while let Some(Incoming::Line(text)) = pending.pop_front() {
+                    if let Ok(request) = serde_json::from_str::<Value>(&text) {
+                        if let Some(next_id) = request.get("id").cloned() {
+                            write_line(&mut output, &error_response(next_id, -32000, "a call is in progress"))?;
+                        }
+                    }
+                }
             }
             if let Some(error) = input_error {
                 return Err(error);
