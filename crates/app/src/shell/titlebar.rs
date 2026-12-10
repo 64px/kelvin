@@ -2,11 +2,11 @@ use rune::{Color, Cursor, Cx, El, el, icon, row, text};
 
 use super::chrome::icon_button;
 use super::frame::{BAR_H, Frame};
-use super::keymap::Action;
+use super::keymap::{Action, alt_name};
 use super::model::Severity;
 use super::open::Opening;
 use super::{State, View, agent, checks, hud, icons, project_menu, workspace};
-use crate::theme::{Colors, motion, radius, size, space, text as ty};
+use crate::theme::{Colors, motion, radius, size, space, step, text as ty};
 
 const ITEM_Y: f32 = (BAR_H - space::ROW_H) / 2.0;
 const GAP: f32 = 8.0;
@@ -25,8 +25,14 @@ pub fn leading(cx: &Cx<State>) -> f32 {
     cx.chrome_insets().leading
 }
 
+const MENU_UNMEASURED: f32 = 76.0;
+
+fn menu_w(cx: &Cx<State>) -> f32 {
+    cx.layout_size(super::palette::menubar::BUTTON).map_or(MENU_UNMEASURED, |[w, _]| w)
+}
+
 fn lead_start(cx: &Cx<State>) -> f32 {
-    if cfg!(target_os = "macos") { (leading(cx) + 4.0).max(space::EDGE) } else { space::EDGE + TOGGLE_BESIDE_TITLE + 4.0 }
+    if cfg!(target_os = "macos") { (leading(cx) + 4.0).max(space::EDGE) } else { space::EDGE + menu_w(cx) + 4.0 }
 }
 
 fn bare_title_x(cx: &Cx<State>, menu: bool) -> f32 {
@@ -119,7 +125,7 @@ fn home_button(c: &Colors) -> El {
 }
 
 fn mark(severity: Severity, count: usize, c: &Colors) -> El {
-    row().gap(5.0).items_center().child(checks::severity_mark(severity, c)).child(text(count.to_string()).font(ty::FIGURE).color(c.ink_muted))
+    row().gap(step::S1H).items_center().child(checks::severity_mark(severity, c)).child(text(count.to_string()).font(ty::FIGURE).color(c.ink_muted))
 }
 
 fn checks_button(s: &State) -> El {
@@ -137,7 +143,7 @@ fn checks_button(s: &State) -> El {
         .key("checks")
         .h(space::ROW_H)
         .pl(8.0)
-        .pr(10.0)
+        .pr(step::S2H)
         .gap(GAP)
         .items_center()
         .radius(radius::CHIP)
@@ -197,12 +203,25 @@ pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
     let title = if home { home_button(c) } else { title_button(s, room) };
     let menu = (!cfg!(target_os = "macos") && !home).then(|| {
         let open = s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(super::palette::menubar::BUTTON));
-        let button = icon_button(c, super::palette::menubar::BUTTON.into(), &icons::MENU, space::ROW_H, open)
+        let button = row()
+            .key(super::palette::menubar::BUTTON)
+            .h(space::ROW_H)
+            .px(8.0)
+            .gap(step::S1H)
+            .items_center()
+            .radius(radius::ROW)
+            .fill(if open { c.active } else { Color::TRANSPARENT })
+            .hover(c.hover)
+            .press(c.pressed)
+            .cursor(Cursor::Pointer)
+            .motion(motion::FAST)
             .role("button")
-            .label("Menus")
-            .help("Menus")
-            .help_keys(["Alt"])
-            .on_press(|s: &mut State| super::palette::menu::toggle_bar(s, None));
+            .label("Menu")
+            .help("Menu")
+            .help_keys([alt_name()])
+            .on_press(|s: &mut State| super::palette::menu::toggle_bar(s, None))
+            .child(icon(&icons::MENU, 16.0).color(c.ink_muted))
+            .child(text("Menu").font(ty::BODY_MEDIUM).color(c.ink));
         stop(button, 1).absolute(local(space::EDGE), ITEM_Y)
     });
     let sidebar = editing.then(|| stop(toggle(s, "bar-sidebar", &icons::SIDEBAR, "Sidebar", s.ui.layers_open, Action::ToggleLayers, None), 1).absolute(local(toggle_x), ITEM_Y));

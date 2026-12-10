@@ -5,6 +5,7 @@ use kelvin_engine::pcb::table::Table;
 use rune::{El, Key, TextEdit, col, edit_access, el, row, text, text_input};
 
 use super::super::State;
+use super::super::keymap::mod_name;
 use super::form::{Form, check};
 use crate::theme::{Colors, radius, text as ty};
 
@@ -138,6 +139,6 @@ pub fn grid(form: &Form, c: &Colors) -> Option<El> {
             .w_full()
             .child(text("Cell contents").font(ty::LABEL_STRONG).color(c.ink_muted))
             .child(el().radius(radius::ROW).child(col().children(rows)))
-            .child(text(format!("Ctrl+Enter breaks the line (shown as \\n). ${{REF:FIELD}} shows a field of the {} REF.", if form.name == "table.edit" { "symbol" } else { "footprint" })).font(ty::LABEL).color(c.ink_muted).wrap()),
+            .child(text(format!("{}+Enter breaks the line (shown as \\n). ${{REF:FIELD}} shows a field of the {} REF.", mod_name(), if form.name == "table.edit" { "symbol" } else { "footprint" })).font(ty::LABEL).color(c.ink_muted).wrap()),
     )
 }

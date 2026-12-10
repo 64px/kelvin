@@ -8,7 +8,7 @@ Rules should be ordered by specificity.  Later rules take
 precedence over earlier rules; once a matching rule is found
 no further rules will be checked.
 
-Use Ctrl+/ to comment or uncomment line(s).
+Use {mod}+/ to comment or uncomment line(s).
 
 ### Graphical Rule Editor
 

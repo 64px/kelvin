@@ -203,6 +203,9 @@ impl Engine {
             pending_fill: None,
             pending_autoroute: None,
             drafting: None,
+            poisoned: None,
+            #[cfg(debug_assertions)]
+            panic_in_undo: false,
             courtyard_cache: Default::default(),
             courtyard_facts: Default::default(),
             snap_index: Default::default(),
@@ -324,6 +327,9 @@ pub(super) fn drawing_sheet_engine(path: PathBuf, dir: PathBuf, sheet: DrawingSh
             pending_fill: None,
             pending_autoroute: None,
             drafting: None,
+            poisoned: None,
+            #[cfg(debug_assertions)]
+            panic_in_undo: false,
             courtyard_cache: Default::default(),
             courtyard_facts: Default::default(),
             snap_index: Default::default(),

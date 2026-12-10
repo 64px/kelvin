@@ -387,7 +387,7 @@ fn written(time: LocalTime) -> String {
     format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", time.year, time.month, time.day, time.hour, time.minute, time.second)
 }
 
-fn stamp(time: Option<SystemTime>) -> String {
+pub(crate) fn stamp(time: Option<SystemTime>) -> String {
     time.map_or_else(|| "(missing)".to_owned(), |time| written(local_time(time)))
 }
 
@@ -466,7 +466,7 @@ impl State {
         if self.engine.as_ref().is_some_and(Engine::first_save_backup_running) {
             return false;
         }
-        let Some(engine) = self.engine.as_ref().filter(|engine| !engine.drafting()) else { return false };
+        let Some(engine) = self.engine.as_ref().filter(|engine| !engine.drafting() && engine.poisoned().is_none()) else { return false };
         let revision = engine.revision();
         if engine.modified().is_empty() || self.autosave.done_at_revision == Some(revision) {
             self.autosave.due = None;
@@ -573,6 +573,9 @@ impl State {
     }
 
     pub(crate) fn run_autosave(&mut self, config: &HistoryConfig) -> bool {
+        if self.engine.as_ref().is_some_and(|engine| engine.poisoned().is_some()) {
+            return false;
+        }
         self.autosave.finish();
         let Some(snapshot) = self.engine.as_ref().map(snapshot) else { return false };
         let baseline = self.autosave.unmarked.take_if(|_| !snapshot.files.is_empty());
@@ -602,7 +605,10 @@ impl State {
         self.finish_saving();
         let directory = if path.is_dir() { path.clone() } else { path.parent().map(Path::to_path_buf).unwrap_or_default() };
         self.check_autosave(&directory, move |s, cancelled| {
-            if !cancelled {
+            if cancelled {
+                crate::project_manager::close_current(s);
+                crate::project_manager::launch(s);
+            } else {
                 s.opening = open::spawn(path, s.look(), waker);
             }
         });
@@ -708,6 +714,19 @@ pub mod scenes {
     pub fn recovery_none_checked(s: &mut State) {
         recovery(s);
         crate::shell::confirm::mark_rows(s, None, false);
+    }
+
+    pub fn cancel_open(s: &mut State) {
+        let Some(directory) = s.engine.as_ref().map(|engine| engine.design().dir.clone()) else { return };
+        let source = directory.join("pic_programmer.kicad_sch");
+        let autosave = directory.join("_autosave-pic_programmer.kicad_sch");
+        let Ok(mut text) = std::fs::read_to_string(&source) else { return };
+        text.push_str(" ");
+        if std::fs::write(&autosave, text).is_ok() {
+            s.open_project(directory.join("pic_programmer.kicad_pro"), std::sync::Arc::new(|| {}));
+            crate::shell::confirm::answer(s, crate::shell::confirm::Reply::Cancel);
+            let _ = std::fs::remove_file(&autosave);
+        }
     }
 }
 

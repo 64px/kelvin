@@ -320,6 +320,24 @@ pub fn is_ok(s: &mut State, message: &str, then: impl FnOnce(&mut State, bool) +
     );
 }
 
+pub fn engine_failed(s: &mut State, what: &str, message: &str) {
+    let body = format!("Kelvin failed while running {what}: {message}. The design in memory may be damaged. Your files on disk are untouched, and the last recovery copy was kept.");
+    show(
+        s,
+        Dialog::new("Kelvin hit an internal error", &body, |s, a| match a.reply {
+            Reply::Ok => s.request_save_board(true),
+            Reply::Yes => s.reopen(),
+            Reply::No | Reply::Cancel => {}
+        })
+        .icon(Icon::Error)
+        .buttons(&[(Reply::Ok, "Save a Copy\u{2026}"), (Reply::Yes, "Reload from Disk"), (Reply::Cancel, "Keep Working")], Some(Reply::Ok)),
+    );
+}
+
+pub fn engine_lost(s: &mut State, message: &str) {
+    show(s, Dialog::new("Kelvin hit an internal error", message, |_, _| {}).icon(Icon::Error).buttons(&[(Reply::Ok, "Close")], Some(Reply::Ok)));
+}
+
 pub fn display_error(s: &mut State, text: &str) {
     show(s, Dialog::new("Error", text, |_, _| {}).icon(Icon::Error));
 }
@@ -851,6 +869,14 @@ pub fn scene(s: &mut State, kind: &str) {
         "error" => display_save_error(s, &super::words::save_failure("pic_programmer.kicad_pcb: Access is denied. (os error 5)", false)),
         "override-lock" => ask_override_lock(s, "The board file is open in another instance (user 'pcb' on 'workshop').", ignore),
         "revert" => confirm_revert(s, "Revert \"pic_programmer.kicad_pcb\" to the last saved state?", ignore),
+        "disk-changed" => {
+            let held = super::workspace::shared::held(s);
+            if let Some(file) = held.iter().find(|file| file.extension().is_some_and(|extension| extension == "kicad_pcb")).or_else(|| held.first()) {
+                let file = file.clone();
+                super::workspace::shared::external(s, &[file]);
+                super::workspace::shared::ask(s);
+            }
+        }
         "unsaved" => unsaved_changes(s, "Save changes to \"pic_programmer.kicad_pcb\" before closing?", true, |_, _, _| {}),
         "text-entry" => ask_text(s, "Footprint name:", "Create Microwave Footprint", "MS", false, |_, _| {}),
         "list" => ask_list(
@@ -872,6 +898,7 @@ pub fn scene(s: &mut State, kind: &str) {
             "<p>Applied design block layout to 1 of 2 group(s).</p><p>Skipped 1 selected item(s) that are not groups linked to a design block.</p><p>The following groups could not be processed:</p><ul><li><b>Left channel</b>: design block has no saved PCB layout</li><li><b>(unnamed group)</b>: group is empty</li></ul>",
         ),
         "select" => select_single_option(s, "Choose a layer", "Move the selection to:", &["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"], |_, _| {}),
+        "engine-failed" => engine_failed(s, "item.move", "index out of bounds: the len is 3 but the index is 3"),
         "do-not-show" => show(
             s,
             Dialog::of_kind(Icon::Warning, "The footprint is locked. Move it anyway?", "", |_, _| {})
