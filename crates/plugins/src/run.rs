@@ -3,11 +3,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use kelvin_engine::core::{Author, Diff, DraftMark, Engine, Parked};
+use kelvin_engine::progress_reporter::ProgressReporter;
 use kelvin_engine::pcb::board::Board;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::clock::{Clock, Limits};
+use crate::clock::{Clock, Limits, Over};
 use crate::error::Failure;
 use crate::guest::{Event, Guest};
 use crate::heap::Heap;
@@ -141,8 +142,8 @@ pub struct Session {
 impl Session {
     pub fn start(engine: &mut Engine, script: Script, mode: Mode) -> Result<Session, Failure> {
         let logs = LogSink::new(script.limits.log_bytes);
-        let state = HostState::new(engine, &script, mode, logs.clone())?;
         let clock = Arc::new(Clock::start(script.limits));
+        let state = HostState::new(engine, &script, mode, logs.clone(), clock.clone())?;
         let heap = Heap::new(script.limits.memory);
         let request = sandbox::JsRequest { source: script.source.clone(), file: script.file.clone(), params: script.params.clone(), heap: heap.clone() };
         let guest = sandbox::spawn(request, clock.clone(), logs).map(|guest| Box::new(guest) as Box<dyn Guest>);
@@ -151,7 +152,8 @@ impl Session {
         Ok(session)
     }
 
-    pub(crate) fn over(state: HostState, script: Script, mode: Mode, clock: Arc<Clock>, heap: Arc<Heap>, guest: Result<Box<dyn Guest>, Failure>) -> Session {
+    pub(crate) fn over(mut state: HostState, script: Script, mode: Mode, clock: Arc<Clock>, heap: Arc<Heap>, guest: Result<Box<dyn Guest>, Failure>) -> Session {
+        state.clock = clock.clone();
         let (frames, result) = match guest {
             Ok(guest) => (vec![Frame { guest, clock: clock.clone(), file: script.file.clone(), outer: None }], None),
             Err(failure) => (Vec::new(), Some(Err(failure))),
@@ -169,6 +171,10 @@ impl Session {
 
     pub fn elapsed(&self) -> Duration {
         self.clock.total()
+    }
+
+    pub fn stop_handle(&self) -> Arc<Clock> {
+        self.clock.clone()
     }
 
     pub fn step(&mut self, engine: &mut Engine, patience: Duration, heavy: bool) -> Progress {
@@ -289,11 +295,21 @@ impl Session {
         let heap = self.heap.clone();
         let frame = self.frames.last_mut().expect("a call comes from a script");
         frame.clock.add_host(sent.elapsed());
-        if frame.clock.over().is_some() {
-            frame.guest.abandon();
-            let failure = sandbox::timed_out(&frame.clock, &frame.file);
-            return self.end(engine, Err(failure));
+        if frame.clock.must_stop() || self.clock.must_interrupt() {
+            if frame.clock.over().is_some() || self.clock.over() == Some(Over::Total) {
+                frame.guest.abandon();
+                let failure = sandbox::timed_out(&frame.clock, &frame.file);
+                return self.end(engine, Err(failure));
+            }
+            let file = frame.file.clone();
+            return self.abandon(Failure::new("cancelled", file, "the run was stopped before it finished", "run the plugin again to start over"));
         }
+        let frame_clock = frame.clock.clone();
+        self.state.clock = frame_clock.clone();
+        let (watched, root) = (frame_clock, self.clock.clone());
+        let reporter = Arc::new(ProgressReporter::watching(move || watched.must_interrupt() || root.must_interrupt()));
+        self.state.interrupt = Some(reporter.clone());
+        engine.set_interrupt(Some(reporter.clone()));
         let started = Instant::now();
         let state = &mut self.state;
         let reply = catch_unwind(AssertUnwindSafe(|| {
@@ -303,8 +319,23 @@ impl Session {
                 _ => Host { engine, state }.call(&op, args).map(Ok),
             }
         }));
+        let cancelled = self.state.interrupt.as_ref().is_some_and(|interrupt| interrupt.is_cancelled());
+        engine.set_interrupt(None);
+        self.state.interrupt = None;
         frame.clock.add_host(started.elapsed());
+        let stopped = cancelled || frame.clock.must_stop() || self.clock.must_interrupt();
+        let timed = frame.clock.over().is_some() || self.clock.over() == Some(Over::Total);
         match reply {
+            Ok(Ok(Ok(_))) | Ok(Err(_)) if stopped && op != "plugin" => {
+                if timed {
+                    frame.guest.abandon();
+                    let failure = sandbox::timed_out(&frame.clock, &frame.file);
+                    self.end(engine, Err(failure));
+                } else {
+                    let file = frame.file.clone();
+                    self.abandon(Failure::new("cancelled", file, "the run was stopped before it finished", "run the plugin again to start over"));
+                }
+            }
             Ok(Ok(Ok(value))) => frame.guest.reply(json!({ "ok": value }).to_string()),
             Ok(Ok(Err(child))) => self.frames.push(child),
             Ok(Err(failure)) => frame.guest.reply(json!({ "err": failure }).to_string()),

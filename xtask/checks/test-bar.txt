@@ -107,7 +107,6 @@ crates/engine/src/core/pcb_route_spec/tests.rs::planned_from_to_paths_name_the_r
 crates/engine/src/core/pcb_route_spec/tests.rs::the_timed_nets_of_the_corpus_all_read	the test prints what it measures; seeded 2026-12-09
 crates/engine/src/core/pcb_route_tune/tests.rs::a_net_of_pic_programmer_is_tuned_without_a_new_violation	the test prints what it measures; seeded 2026-12-09
 crates/engine/src/core/pcb_route_tune/tests.rs::a_short_net_is_meandered_into_its_window	the test prints what it measures; seeded 2026-12-09
-crates/engine/src/core/route_critic_tests.rs::crit_a_rules_file_written_after_the_world_was_built	the test prints what it measures; seeded 2026-12-09
 crates/engine/src/core/route_critic_tests.rs::crit_a_zone_cut_behind_a_higher_priority_zone	the test prints what it measures; seeded 2026-12-09
 crates/engine/src/core/route_critic_tests.rs::crit_a_zone_cut_from_outside_its_bounding_box	the test prints what it measures; seeded 2026-12-09
 crates/engine/src/core/route_critic_tests.rs::crit_cancel_keeps_no_cut_zone	the test prints what it measures; seeded 2026-12-09
