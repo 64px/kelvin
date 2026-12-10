@@ -69,11 +69,11 @@ pub(super) fn outline(args: &Args, name: &str) -> Result<LineChain, CommandError
     if chain.point_count() < 3 {
         return Err(CommandError::argument(name, "the corners make a line or a point; a polygon needs three corners that are not in one line".to_string()));
     }
-    let mut area: i64 = 0;
+    let mut area: i128 = 0;
     for index in 0..chain.point_count() {
         let from = chain.cpoint(index);
         let to = chain.cpoint((index + 1) % chain.point_count());
-        area += i64::from(from.x) * i64::from(to.y) - i64::from(to.x) * i64::from(from.y);
+        area += i128::from(from.x) * i128::from(to.y) - i128::from(to.x) * i128::from(from.y);
     }
     if area == 0 {
         return Err(CommandError::argument(name, "the corners make a line or a point; a polygon needs three corners that are not in one line".to_string()));
