@@ -240,7 +240,7 @@ fn held_view(s: &State) -> El {
         .padding(4.0)
         .role("status")
         .child(col().px(space::ROW_PAD).py(4.0).child(text("Routing finished. Finish or cancel your tool to keep the routes.").font(ty::LABEL).color(c.ink).wrap()));
-    row().key("autoroute-row").pin(Some(0.0), Some(space::TOOL_STRIP_TOP + 44.0), Some(0.0), None).justify_center().child(panel)
+    row().key("autoroute-row").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP), Some(0.0), None).justify_center().child(panel)
 }
 
 pub fn view(s: &State) -> Option<El> {
