@@ -48,7 +48,8 @@ fn zoom_in_of_the_view_menu_zooms_in_every_editor() {
     s.ui.view = View::Board3d;
     let zoom_before = s.viewer3d.camera.zoom;
     s.run(Action::V3dZoomInCenter);
-    assert!(s.viewer3d.camera.zoom > zoom_before, "the 3D viewer still zooms");
+    s.viewer3d.camera.interpolate(1.0);
+    assert!(s.viewer3d.camera.zoom < zoom_before, "the 3D viewer still zooms in: {zoom_before} -> {}", s.viewer3d.camera.zoom);
 }
 
 #[test]
