@@ -2,70 +2,70 @@
 
 | Row | Fault | Where | Done |
 | --- | --- | --- | --- |
-| COPY-0048 | ERR | `ax/src/exporters.rs:47` |  |
-| COPY-0049 | ERR | `ax/src/exporters.rs:71` |  |
-| COPY-0050 | ERR | `ax/src/exporters.rs:80` |  |
-| COPY-0051 | ERR | `ax/src/plot.rs:115` |  |
-| COPY-0052 | ERR | `ax/src/studio.rs:90` |  |
-| COPY-0053 | ERR | `ax/src/cli/sch_jobs.rs:25` |  |
-| COPY-0054 | ERR | `ax/src/cli/pcb_render.rs:145` |  |
-| COPY-0055 | ERR | `ax/src/cli/pcb_render.rs:150` |  |
-| COPY-0056 | ERR | `ax/src/cli/jobset_run.rs:105` |  |
-| COPY-0057 | ERR | `ax/src/cli/jobset_run.rs:109` |  |
-| COPY-0058 | ERR | `engine/src/core/mod.rs:597` |  |
-| COPY-0059 | ERR | `engine/src/core/mod.rs:598 (text changed, find by the proposed text)` |  |
-| COPY-0060 | ERR | `engine/src/core/mod.rs:599` |  |
-| COPY-0061 | ERR | `engine/src/core/mod.rs:600` |  |
-| COPY-0062 | ERR | `engine/src/core/mod.rs:602` |  |
-| COPY-0063 | ERR | `engine/src/core/mod.rs:604` |  |
-| COPY-0064 | ERR | `engine/src/core/mod.rs:605` |  |
-| COPY-0065 | ERR | `engine/src/core/mod.rs:606` |  |
-| COPY-0066 | ERR | `engine/src/core/mod.rs:608` |  |
-| COPY-0067 | ERR | `engine/src/core/mod.rs:609` |  |
-| COPY-0068 | ERR | `engine/src/core/mod.rs:610` |  |
-| COPY-0069 | ERR | `engine/src/core/mod.rs:611` |  |
-| COPY-0070 | ERR | `engine/src/core/mod.rs:627` |  |
-| COPY-0071 | ERR | `engine/src/core/pcb_place_near.rs:458` |  |
-| COPY-0072 | ERR | `engine/src/core/footprint_edit/items.rs:257` |  |
-| COPY-0073 | ERR | `engine/src/core/footprint_edit/wizard.rs:82` |  |
-| COPY-0074 | ERR | `engine/src/core/footprint_edit/wizard.rs:91` |  |
-| COPY-0075 | ERR | `engine/src/core/impedance_targets.rs:258` |  |
-| COPY-0076 | ERR | `engine/src/core/item_properties.rs:295` |  |
-| COPY-0077 | ERR | `engine/src/core/pcb_create.rs:84` |  |
-| COPY-0078 | ERR | `engine/src/core/pcb_find.rs:156` |  |
-| COPY-0079 | ERR | `engine/src/core/sch_create.rs:433` |  |
-| COPY-0080 | ERR | `engine/src/core/sch_create.rs:546` |  |
-| COPY-0081 | ERR | `engine/src/core/args.rs:321` |  |
-| COPY-0082 | ERR | `engine/src/core/checks.rs:259` |  |
-| COPY-0083 | ERR | `engine/src/core/calc.rs:191` |  |
-| COPY-0086 | ERR | `engine/src/core/design_block/pcb.rs:349` |  |
-| COPY-0088 | JARGON | `engine/src/core/route_steps.rs:378` |  |
-| COPY-0089 | JARGON | `engine/src/core/pcb_route_auto.rs:139` |  |
-| COPY-0090 | JARGON | `engine/src/core/commit.rs:493` |  |
-| COPY-0102 | TERM | `ax/src/cli/common.rs:53` |  |
-| COPY-0105 | TERM | `engine/src/core/pcb_reannotate.rs:379` |  |
-| COPY-0106 | TERM | `engine/src/core/pcb_reannotate.rs:404` |  |
-| COPY-0211 | TONE | `engine/src/core/design_block/pcb.rs:49` |  |
-| COPY-0212 | TONE | `engine/src/core/design_block/pcb.rs:236` |  |
-| COPY-0213 | TONE | `engine/src/core/design_block/sch.rs:138` |  |
-| COPY-0214 | TONE | `engine/src/core/design_block/sch.rs:165` |  |
-| COPY-0215 | TONE | `engine/src/core/design_block/sch.rs:336` |  |
-| COPY-0216 | TONE | `engine/src/core/footprint_edit/properties.rs:179` |  |
-| COPY-0217 | TONE | `engine/src/core/pcb_import_graphics.rs:83` |  |
-| COPY-0219 | TONE | `engine/src/core/pcb_collect_models.rs:99` |  |
-| COPY-0220 | TONE | `engine/src/core/footprint_edit/export.rs:45` |  |
-| COPY-0221 | TONE | `engine/src/core/pcb_reannotate.rs:374` |  |
-| COPY-0222 | TONE | `engine/src/core/sch_remap.rs:157` |  |
-| COPY-0223 | CASE | `engine/src/pcb/zone_fill/mod.rs:598` |  |
-| COPY-0224 | CASE | `engine/src/core/checks.rs:331` |  |
-| COPY-0225 | CASE | `engine/src/core/ar_autoplacer.rs:461` |  |
-| COPY-0226 | CASE | `engine/src/core/sync/updater_variants.rs:153` |  |
-| COPY-0227 | CASE | `ax/src/cli/pcb_render.rs:238` |  |
-| COPY-0241 | CASE | `engine/src/core/pcb_via.rs:93` |  |
-| COPY-0242 | CASE | `engine/src/core/pcb_microwave.rs:216` |  |
-| COPY-0243 | CASE | `engine/src/core/footprint_edit/field_table.rs:138` |  |
-| COPY-0244 | CASE | `engine/src/core/design_block/apply.rs:143` |  |
-| COPY-0245 | TYPO | `engine/src/core/footprint_wizard/bga.rs:36` |  |
-| COPY-0257 | TYPO | `engine/src/core/symbol_edit/save_as.rs:105` |  |
-| COPY-0258 | TYPO | `engine/src/core/sch_import.rs:256` |  |
-| COPY-0260 | TYPO | `engine/src/core/footprint_wizard/circular.rs:23` |  |
+| COPY-0048 | ERR | `ax/src/exporters.rs:47` | done |
+| COPY-0049 | ERR | `ax/src/exporters.rs:71` | done |
+| COPY-0050 | ERR | `ax/src/exporters.rs:80` | done |
+| COPY-0051 | ERR | `ax/src/plot.rs:115` | done |
+| COPY-0052 | ERR | `ax/src/studio.rs:90` | done |
+| COPY-0053 | ERR | `ax/src/cli/sch_jobs.rs:25` | done |
+| COPY-0054 | ERR | `ax/src/cli/pcb_render.rs:145` | done |
+| COPY-0055 | ERR | `ax/src/cli/pcb_render.rs:150` | done |
+| COPY-0056 | ERR | `ax/src/cli/jobset_run.rs:105` | done |
+| COPY-0057 | ERR | `ax/src/cli/jobset_run.rs:109` | done |
+| COPY-0058 | ERR | `engine/src/core/mod.rs:597` | done |
+| COPY-0059 | ERR | `engine/src/core/mod.rs:598 (text changed, find by the proposed text)` | done |
+| COPY-0060 | ERR | `engine/src/core/mod.rs:599` | done |
+| COPY-0061 | ERR | `engine/src/core/mod.rs:600` | done |
+| COPY-0062 | ERR | `engine/src/core/mod.rs:602` | done |
+| COPY-0063 | ERR | `engine/src/core/mod.rs:604` | done |
+| COPY-0064 | ERR | `engine/src/core/mod.rs:605` | done |
+| COPY-0065 | ERR | `engine/src/core/mod.rs:606` | done |
+| COPY-0066 | ERR | `engine/src/core/mod.rs:608` | done |
+| COPY-0067 | ERR | `engine/src/core/mod.rs:609` | done |
+| COPY-0068 | ERR | `engine/src/core/mod.rs:610` | done |
+| COPY-0069 | ERR | `engine/src/core/mod.rs:611` | done |
+| COPY-0070 | ERR | `engine/src/core/mod.rs:627` | done |
+| COPY-0071 | ERR | `engine/src/core/pcb_place_near.rs:458` | done |
+| COPY-0072 | ERR | `engine/src/core/footprint_edit/items.rs:257` | done |
+| COPY-0073 | ERR | `engine/src/core/footprint_edit/wizard.rs:82` | done |
+| COPY-0074 | ERR | `engine/src/core/footprint_edit/wizard.rs:91` | done |
+| COPY-0075 | ERR | `engine/src/core/impedance_targets.rs:258` | done |
+| COPY-0076 | ERR | `engine/src/core/item_properties.rs:295` | done |
+| COPY-0077 | ERR | `engine/src/core/pcb_create.rs:84` | done |
+| COPY-0078 | ERR | `engine/src/core/pcb_find.rs:156` | done |
+| COPY-0079 | ERR | `engine/src/core/sch_create.rs:433` | done |
+| COPY-0080 | ERR | `engine/src/core/sch_create.rs:546` | done |
+| COPY-0081 | ERR | `engine/src/core/args.rs:321` | done |
+| COPY-0082 | ERR | `engine/src/core/checks.rs:259` | done |
+| COPY-0083 | ERR | `engine/src/core/calc.rs:191` | done |
+| COPY-0086 | ERR | `engine/src/core/design_block/pcb.rs:349` | done |
+| COPY-0088 | JARGON | `engine/src/core/route_steps.rs:378` | done |
+| COPY-0089 | JARGON | `engine/src/core/pcb_route_auto.rs:139` | done |
+| COPY-0090 | JARGON | `engine/src/core/commit.rs:493` | done |
+| COPY-0102 | TERM | `ax/src/cli/common.rs:53` | done |
+| COPY-0105 | TERM | `engine/src/core/pcb_reannotate.rs:379` | done |
+| COPY-0106 | TERM | `engine/src/core/pcb_reannotate.rs:404` | done |
+| COPY-0211 | TONE | `engine/src/core/design_block/pcb.rs:49` | done |
+| COPY-0212 | TONE | `engine/src/core/design_block/pcb.rs:236` | done |
+| COPY-0213 | TONE | `engine/src/core/design_block/sch.rs:138` | done |
+| COPY-0214 | TONE | `engine/src/core/design_block/sch.rs:165` | done |
+| COPY-0215 | TONE | `engine/src/core/design_block/sch.rs:336` | done |
+| COPY-0216 | TONE | `engine/src/core/footprint_edit/properties.rs:179` | done |
+| COPY-0217 | TONE | `engine/src/core/pcb_import_graphics.rs:83` | done |
+| COPY-0219 | TONE | `engine/src/core/pcb_collect_models.rs:99` | done |
+| COPY-0220 | TONE | `engine/src/core/footprint_edit/export.rs:45` | done |
+| COPY-0221 | TONE | `engine/src/core/pcb_reannotate.rs:374` | done |
+| COPY-0222 | TONE | `engine/src/core/sch_remap.rs:157` | done |
+| COPY-0223 | CASE | `engine/src/pcb/zone_fill/mod.rs:598` | done |
+| COPY-0224 | CASE | `engine/src/core/checks.rs:331` | done |
+| COPY-0225 | CASE | `engine/src/core/ar_autoplacer.rs:461` | done |
+| COPY-0226 | CASE | `engine/src/core/sync/updater_variants.rs:153` | done |
+| COPY-0227 | CASE | `ax/src/cli/pcb_render.rs:238` | done |
+| COPY-0241 | CASE | `engine/src/core/pcb_via.rs:93` | done |
+| COPY-0242 | CASE | `engine/src/core/pcb_microwave.rs:216` | done |
+| COPY-0243 | CASE | `engine/src/core/footprint_edit/field_table.rs:138` | done |
+| COPY-0244 | CASE | `engine/src/core/design_block/apply.rs:143` | done |
+| COPY-0245 | TYPO | `engine/src/core/footprint_wizard/bga.rs:36` | done |
+| COPY-0257 | TYPO | `engine/src/core/symbol_edit/save_as.rs:105` | done |
+| COPY-0258 | TYPO | `engine/src/core/sch_import.rs:256` | done |
+| COPY-0260 | TYPO | `engine/src/core/footprint_wizard/circular.rs:23` | done |
