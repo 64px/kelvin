@@ -233,7 +233,7 @@ pub fn compare_board_before(s: &mut State) {
 pub fn compare_board_buried(s: &mut State) {
     compared(s, View::Board);
     s.compare_set_mode(Mode::Before);
-    focus_on(s, |diff, at| diff.entries[at].changes.iter().any(|&change| diff.changes[change].layer.starts_with("In")));
+    focus_on(s, |diff, at| diff.entries[at].status != Status::Moved);
 }
 
 pub fn compare_board_menu(s: &mut State) {

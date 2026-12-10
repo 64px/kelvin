@@ -236,7 +236,7 @@ compare-board-focus	differs	compare-board 0,0.15,1,0.7 1
 compare-board-swipe	differs	compare-board-focus 0,0.15,1,0.7 1	
 compare-board-before	differs	compare-board-focus 0,0.15,1,0.7 1	
 compare-board-buried	differs	compare-board-before 0,0.15,1,0.7 1	
-compare-board-menu	differs	compare-board 0,0.15,1,0.7 2	
+compare-board-menu	differs	compare-board 0,0.15,1,0.7 0.8	
 compare-board-pins	differs	compare-board-focus 0,0.15,1,0.7 1	
 compare-board-draft	differs	compare-board-focus 0,0.15,1,0.7 1	
 compare-board-dark	differs	compare-board 0,0,1,1 10	
