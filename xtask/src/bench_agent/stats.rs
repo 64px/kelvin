@@ -108,13 +108,6 @@ pub(crate) fn sign_p_two_sided(cand_only: usize, base_only: usize) -> f64 {
     (2.0 * binom_le(n, cand_only.min(base_only))).min(1.0)
 }
 
-pub(crate) fn sign_p_one_sided_worse(cand_only: usize, base_only: usize) -> f64 {
-    if cand_only >= base_only {
-        return 1.0;
-    }
-    binom_le(cand_only + base_only, cand_only)
-}
-
 pub(crate) struct MetricRatio {
     pub(crate) metric: &'static str,
     pub(crate) ratio: f64,

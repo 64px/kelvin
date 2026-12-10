@@ -9,8 +9,8 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | Package | Builder | After | State | Lane / branch / batch |
 | --- | --- | --- | --- | --- |
 | A1a | lead | none | batch 1 handed over | `int/A-1`, record `done/A1a.md` |
-| A1b | Ember | A1a (in int/A-1) | sent back once (task `…b0d8766e…thread-send…80663608…`) | `t3/a1b` from `68a03319a`; [lane](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A6fe02128-8721-46ab-a9eb-57cf81fded89%3Adelegate-task%3Aa1-lane-a1b-1), task `node:delegated-task:command%3Amcp%3A6fe02128-8721-46ab-a9eb-57cf81fded89%3Adelegate-task%3Aa1-lane-a1b-1` |
-| A9c | Ember | A1a, A1b | waits | |
+| A1b | Ember | A1a (merged) | batch 2 handed over | `t3/a1b`, record `done/A1b.md` |
+| A9c | Ember | A1a, A1b in v02 | next | |
 | A9a | Ember | A3d, A3c, A8c (group A-2) in v02 | waits | |
 | A9b | Ember | A1a, A9a, A3d, A7b, A3f | waits; decide from `docs/audit/2026-12-09/ax-transcripts.md` or wait for the campaign | |
 | A9d | Ember | A1a, A6b, A6c, A7a, A6f | waits | |
@@ -22,3 +22,5 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 - A1b started before A2a: its `session.rs` switch may conflict with A2a; the lead resolves it at batch time. Review first the fairness of the arms and the runner's caps (package header).
 - A1b review (2026-12-10): sent back for a broken kicad-skill (pin regex matches 0 pins, zone recipe exits 139, no SetNet), a non-inferiority rule weaker than the package's, free timed-out runs, runner faults, and the ipc arm lacking the kicad skill. A second failure means the lead takes it.
 - A1b reports phantom `kelvin-ax` compile errors in the shared `seat-mac` target and used a private `target-a1b`. Inferred, not verified: two worktrees share artifact names there. Tell the orchestrator with batch 2.
+- Before the campaign: build the `xtask` and `kelvin` binaries from a checkout no other build syncs over. `bench-agent` reads its arm skills from the build checkout at run time (`CARGO_MANIFEST_DIR`); on the shared `seat-mac` another group's sync replaces them (a missing folder fails the run).
+- Gates need git, so they cannot run inside `mac-seat`'s copy; run the seat-built `xtask` from the worktree.
