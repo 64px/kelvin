@@ -11,15 +11,15 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | A7c | lead | 2 | S3a, S1a | done, batch 1 (record done/A7c.md) | int/A-3 |
 | A6e | Ember | 4 | A2b, A3f | accepted, batch 1 (done/A6e.md) | `t3/A6e` merged |
 | A7b | lead | 4 | A2a, A3d, A3f | done, batch 1 (done/A7b.md) | int/A-3 |
-| A6a | Ember | 4 | A2a, A3a, A7c (all in int/A-3) | lane running | `t3/a6a`, thread `thread:delegated-task:command%3Amcp%3A9698f997-d84a-483f-a15e-b352e2a26cc9%3Adelegate-task%3Aa3-lane-a6a-1` |
-| A7a | Ember | 4 | A1a, A2a, A3a, A7c (all in int/A-3) | lane running | `t3/a7a`, thread `thread:delegated-task:command%3Amcp%3A9698f997-d84a-483f-a15e-b352e2a26cc9%3Adelegate-task%3Aa3-lane-a7a-1` |
-| A6f | Ember | 5 | A3c (in v02) | lane running | `t3/a6f`, thread `thread:delegated-task:command%3Amcp%3A9698f997-d84a-483f-a15e-b352e2a26cc9%3Adelegate-task%3Aa3-lane-a6f-1` |
+| A6a | Ember | 4 | A2a, A3a, A7c (all in int/A-3) | done, batch 1 (done/A6a.md) | `t3/a6a` merged |
+| A7a | Ember | 4 | A1a, A2a, A3a, A7c (all in int/A-3) | done, batch 1 (done/A7a.md) | `t3/a7a` merged |
+| A6f | Ember | 5 | A3c (in v02) | done, batch 1 (done/A6f.md) | `t3/a6f` merged |
 | A7d | Ember | 5 | A7a, A7b, A7c, U1a (U-1), W4A (W) | todo | |
 | A6b | Ember | 9 | A3c, A4a, A4b, A6a, A8c | late | |
 | A6c | Ember | 9 | A3d, A3e, A8c | late | |
 | A6d | Ember | 9 | A3c, A8c | late | |
 
-`crates/ax/src/do_tool.rs` and `crates/cli/src/surface.rs` are shared with A-2: check `docs/progress/release-A-2.md` before a lane of this group touches either. A6a (running) edits the `Plan` branch of `do_tool.rs` and `do_local` in `surface.rs`; A7a (running) edits `attached()` in `surface.rs`; A-2 lead's A4b has not started.
+`crates/ax/src/do_tool.rs` and `crates/cli/src/surface.rs` are shared with A-2: check `docs/progress/release-A-2.md` before a lane of this group touches either.
 
 ## Decisions
 

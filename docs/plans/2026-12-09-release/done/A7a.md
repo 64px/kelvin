@@ -1,5 +1,5 @@
 # A7a The agent that the app starts uses the default surface
-Lane: Ember lane of group A-3, briefed by thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3Ab1c55ec4-988d-4f69-9ade-72cf29d16c1d   Model: Ember 1.1   Branch: t3/a7a   Commits: e86c1b00f..de966d6b8
+Lane: Ember lane of group A-3, A-3 lane A7a   Model: Ember 1.1   Branch: t3/a7a   Commits: e86c1b00f..de966d6b8
 Files changed: 5; agentbar/tests.rs, attach/do_tests.rs, agentbar/agents.rs, progress/a7a.md, done/A7a.md (this file)
 Steps done: 1, 2, 3, 4, and the no-agent part of 5   Steps not done: 5's live A1a measurement (EXECUTION.md section 5: no paid agent run while the plan is built; it is an arm of the one campaign after merge)
 Anchors that had moved or were gone: BRIEF agents.rs:11 (was :10); KELVIN_MCP_TOOLS agents.rs:217 and :256 (was :205, :244); session.rs legacy_surface :260, attached_tools :264 (was 174-186); surface.rs attached() :81 (was :67); attach.rs agent_call :313, settle_proposal :652 (was :307, :632); ax/edit.rs gone, undo is crates/engine/src/ax/edit.rs:620. None gone.
@@ -17,4 +17,4 @@ Deviations from the package:
 - crates/cli/src/session.rs and surface.rs unchanged: the default attached path was already correct; only the app's opt-out env is removed. legacy_surface() kept for hand-set use
 - BRIEF says "the design in front of the person" instead of "has open", so no tool name appears even as a word; 284 characters
 Unsure about: tools/agentbar/stand-in-agent.py still speaks the legacy inner names over the direct socket the bar tests use (their test home names no kelvin binary, so the MCP path stays dark); if a run ever points it at a real kelvin binary it needs the four tools. The app accepting legacy inner names is unchanged and intended.
-Lead's verdict: pending
+Lead's verdict: accepted into int/A-3 with changes at the batch: the brief no longer says reads are in mm (apply, query and board reads give nm), restating asserts removed; app_agents_launch_without_the_legacy_surface and a_changing_do_call_is_a_proposal_and_a_read_is_not seen failing on the PC; the agentbar-ghost scene was not rendered (no rendering code changed)

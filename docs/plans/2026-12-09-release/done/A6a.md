@@ -1,5 +1,5 @@
 # A6a Plan steps for files, programs and Git: the 122 operations that a script refuses get a route
-Lane: thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3Ab1c55ec4-988d-4f69-9ade-72cf29d16c1d   Model: Ember 1.1   Branch: t3/a6a   Commits: 858fc6858..dc6aea53b
+Lane: A-3 lane A6a   Model: Ember 1.1   Branch: t3/a6a   Commits: 858fc6858..dc6aea53b
 Files changed: 16, 703 insertions, 29 deletions; largest: crates/ax/src/do_tool/plan.rs 272 (new), crates/plugins/src/policy.rs 159, crates/ax/src/do_tool.rs 71, crates/cli/src/surface.rs 48, crates/app/src/shell/attach/level.rs 45
 Steps done: 1, 2, 3, 4, 5, 6, 7   Steps not done: none
 Anchors that had moved or were gone: host.rs refusal sites now at the query, apply-unknown and apply-refusal branches (were 363/395/400); `edit` cannot run VCS_COMMANDS (engine apply knows COMMANDS only), so Git commands take a new inner `vcs` tool instead of `edit` (the package's Dropped note)
@@ -27,4 +27,4 @@ Deviations from the package:
 - Preview: project and Git-command steps are refused as not run (neither has a preview mode); a failed script group marks every step of the atomic group failed; `files_written` is collected from step results (written/files/path/archive keys through output) with sizes from disk
 - search("commit history") returns vcs.log within the top 10, not the top 5 (name-hit docs outrank about-hits by design); vcs.log's description now says "commit history"
 Unsure about: the app branch (agent_step in attach/level.rs) was not compiled here — seat-mac builds engine crates only, so the batch's app seat must check it; attached Git rewrites leave the app engine stale until the project is reopened (refresh only, as with a terminal git checkout); Route::Step.needs is the base level without args, runners recompute with args
-Lead's verdict: pending lead review
+Lead's verdict: accepted into int/A-3 with changes at the batch: attached, Git commands that rewrite files and the two project imports are refused (nothing there is a proposal); the two added sentences of tool text are removed (over the ceiling; the script hint and `search` name the plan form); the refusal test moved to error_tests.rs; checked by eye on a copy of ecc83: templates and log return data, the script call names the plan, vcs.commit needs level all
