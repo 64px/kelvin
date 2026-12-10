@@ -603,7 +603,12 @@ fn sheet_item_scene(s: &mut State, image: bool) {
     };
     s.set_selection(std::collections::HashSet::from([id]));
     let handles = handles(s);
-    let Some(&(_, grabbed)) = handles.get(if image { 3 } else { 1 }) else {
+    let grabbed = if image {
+        handles.get(3).map(|&(_, at)| at)
+    } else {
+        handles.iter().map(|&(_, at)| at).max_by_key(|at| at.x)
+    };
+    let Some(grabbed) = grabbed else {
         eprintln!("kelvin: scene set-up {name}: the placed item has no handles");
         return;
     };
