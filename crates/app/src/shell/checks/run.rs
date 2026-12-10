@@ -693,6 +693,43 @@ impl State {
     }
 }
 
+pub(super) fn seed_erc_error(s: &mut State, scene_name: &str) {
+    let Some(document) = super::super::palette::form::sheet_of(s).0 else {
+        eprintln!("kelvin: scene set-up {scene_name}: no current sheet document");
+        return;
+    };
+    s.engine_call(Call { command: "symbol.place".into(), args: serde_json::json!({ "document": document, "lib_id": "power:GND", "at": [20_000_000, 100_000_000], "annotate": false }) });
+}
+
+
+pub(super) fn erc_scene_finish(s: &mut State, close_panel: bool, zoom_error: bool, scene_name: &str) {
+    s.wait_for_check();
+    if s.checks.erc.is_none() {
+        eprintln!("kelvin: scene set-up {scene_name}: the ERC run produced no markers");
+        return;
+    }
+    if !close_panel && let Some(finished) = &mut s.checks.erc {
+        finished.seconds = 0.0;
+    }
+    let current = s.sheets.as_ref().map(|sheets| sheets.entries[sheets.current].path.clone());
+    let at = s.checks.erc.as_ref().and_then(|finished| {
+        let errors = || finished.markers.markers.iter().filter(|marker| marker.node.severity & RPT_SEVERITY_ERROR != 0).find(|marker| Some(&marker.sheet) == current.as_ref()).map(|marker| marker.position).or_else(|| finished.markers.markers.iter().find(|marker| marker.node.severity & RPT_SEVERITY_ERROR != 0).map(|marker| marker.position));
+        if zoom_error {
+            errors().or_else(|| finished.markers.markers.first().map(|marker| marker.position))
+        } else {
+            finished.markers.markers.iter().find(|marker| Some(&marker.sheet) == current.as_ref()).map(|marker| marker.position)
+                .or_else(|| finished.markers.markers.first().map(|marker| marker.position))
+        }
+    });
+    if let Some(at) = at {
+        s.probe_to(V2::new(at.x - 60_000, at.y - 60_000), V2::new(at.x + 60_000, at.y + 60_000), false);
+    }
+    if close_panel {
+        s.run(super::super::keymap::Action::ToggleChecks);
+    }
+}
+
+
 #[cfg(test)]
 #[path = "run_tests.rs"]
 mod tests;

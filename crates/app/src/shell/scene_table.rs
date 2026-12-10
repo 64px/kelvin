@@ -1430,16 +1430,16 @@ Produce PCB")),
     ("collect-3d-models", |s| s.run(Action::CollectModels)),
     ("sheet-markers", |s| {
         s.set_view(View::Schematic);
-        seed_erc_error(s, "sheet-markers");
+        checks::seed_erc_error(s, "sheet-markers");
         s.run(Action::RunErc);
-        erc_scene_finish(s, true, true, "sheet-markers");
+        checks::erc_scene_finish(s, true, true, "sheet-markers");
     }),
     ("sheet-markers-errors", |s| {
         s.set_view(View::Schematic);
         s.run(Action::SchShowErcWarnings);
-        seed_erc_error(s, "sheet-markers-errors");
+        checks::seed_erc_error(s, "sheet-markers-errors");
         s.run(Action::RunErc);
-        erc_scene_finish(s, false, true, "sheet-markers-errors");
+        checks::erc_scene_finish(s, false, true, "sheet-markers-errors");
     }),
     ("sheet-sim-marked", |s| sheets::sim_exclusion_scene(s, true)),
     ("sheet-sim-unmarked", |s| sheets::sim_exclusion_scene(s, false)),
@@ -1491,18 +1491,18 @@ Produce PCB")),
     ("sheet-tool-wire", |s| {
         s.ui.eeschema.drawing_line_mode = 1;
         sheet_tool(s, tools::SheetDrawKind::Wire, &[(1_270_000, 1_016_000)], (2_286_000, 1_524_000), true);
-        wire_zoom(s);
+        tools::wire_zoom(s);
     }),
     ("sheet-tool-wire-bent", |s| sheet_tool(s, tools::SheetDrawKind::Wire, &[(1_270_000, 1_016_000), (1_905_000, 1_397_000)], (2_286_000, 1_905_000), false)),
     ("sheet-tool-wire-45", |s| {
         s.ui.eeschema.drawing_line_mode = 2;
         sheet_tool(s, tools::SheetDrawKind::Wire, &[(1_270_000, 1_016_000)], (2_286_000, 1_524_000), true);
-        wire_zoom(s);
+        tools::wire_zoom(s);
     }),
     ("sheet-tool-wire-free", |s| {
         s.ui.eeschema.drawing_line_mode = 0;
         sheet_tool(s, tools::SheetDrawKind::Wire, &[(1_270_000, 1_016_000)], (2_286_000, 1_524_000), true);
-        wire_zoom(s);
+        tools::wire_zoom(s);
     }),
     ("sheet-tool-bus", |s| sheet_tool(s, tools::SheetDrawKind::Bus, &[(1_270_000, 1_016_000)], (1_905_000, 1_397_000), false)),
     ("sheet-tool-junction", |s| sheet_tool(s, tools::SheetDrawKind::Junction, &[], (1_905_000, 1_397_000), true)),
@@ -1548,22 +1548,22 @@ Produce PCB")),
     ("sheet-group-selected", |s| groups::scene(s, false, false)),
     ("sheet-group-entered", |s| groups::scene(s, false, true)),
     ("sheet-group-inner", |s| groups::scene(s, true, false)),
-    ("sheet-directive", |s| directive_scene(s, false)),
-    ("sheet-directive-hidden", |s| directive_scene(s, true)),
-    ("sheet-alt-icons", |s| alt_pins_scene(s, true)),
-    ("sheet-alt-icons-off", |s| alt_pins_scene(s, false)),
+    ("sheet-directive", |s| sheets::directive_scene(s, false)),
+    ("sheet-directive-hidden", |s| sheets::directive_scene(s, true)),
+    ("sheet-alt-icons", |s| sheets::alt_pins_scene(s, true)),
+    ("sheet-alt-icons-off", |s| sheets::alt_pins_scene(s, false)),
     ("sheet-exclusions", |s| {
         s.set_view(View::Schematic);
         s.run(Action::SchShowErcExclusions);
         s.run(Action::RunErc);
-        erc_scene_finish(s, false, false, "sheet-exclusions");
+        checks::erc_scene_finish(s, false, false, "sheet-exclusions");
     }),
     ("sheet-errors-hidden", |s| {
         s.set_view(View::Schematic);
         s.run(Action::SchShowErcErrors);
-        seed_erc_error(s, "sheet-errors-hidden");
+        checks::seed_erc_error(s, "sheet-errors-hidden");
         s.run(Action::RunErc);
-        erc_scene_finish(s, true, true, "sheet-errors-hidden");
+        checks::erc_scene_finish(s, true, true, "sheet-errors-hidden");
     }),
     ("sheet-view-palette", |s| {
         s.set_view(View::Schematic);
