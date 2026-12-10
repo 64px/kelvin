@@ -1,7 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use kelvin_engine::ax::toon;
+use kelvin_engine::ax::{Hint, toon};
 use serde_json::{Map, Value, json};
+
+use crate::ax::{Format, Out, Syntax};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Answer {
@@ -371,6 +373,68 @@ fn refusal(holds: &Holds) -> Value {
     }
 }
 
+fn part_ref(items: &str) -> Option<String> {
+    items.split(", ").find_map(|token| {
+        let head = token.trim().split(['.', ':']).next().unwrap_or_default();
+        let reference = head.starts_with(|c: char| c.is_ascii_alphabetic()) && head.chars().all(|c| c.is_ascii_alphanumeric()) && head.chars().any(|c| c.is_ascii_digit());
+        reference.then(|| head.to_string())
+    })
+}
+
+fn next_hints(reply: &Value, verified: &Map<String, Value>, applied: bool, save_ok: bool, action: &Option<Action>) -> Vec<Hint> {
+    if save_ok {
+        return Vec::new();
+    }
+    let mut first_worse: Option<(bool, &Value)> = None;
+    for (erc, name) in [(false, "drc"), (true, "erc")] {
+        if let Some(spot) = verified
+            .get(name)
+            .and_then(|block| block["worse"].as_array())
+            .and_then(|worse| worse.first())
+            .and_then(|row| row["spots"].as_array())
+            .and_then(|spots| spots.first())
+        {
+            first_worse = Some((erc, spot));
+            break;
+        }
+    }
+    if let Some((erc, spot)) = first_worse {
+        let mut hints = Vec::new();
+        if let Some(n) = spot["n"].as_u64() {
+            let mut render = Hint::new("render", "look at the first new violation").arg("violation", n);
+            if erc {
+                render = render.arg("view", "schematic");
+            }
+            hints.push(render);
+        }
+        if let Some(reference) = part_ref(spot["items"].as_str().unwrap_or_default()) {
+            hints.push(Hint::new("check", "check around the part").arg("parts", json!([reference])));
+        }
+        if applied {
+            match action {
+                Some(Action::Undo { redo: false }) => hints.push(Hint::new("undo", "put the change back").arg("redo", true)),
+                Some(Action::Undo { redo: true }) => {}
+                _ => hints.push(Hint::new("undo", "take the change back")),
+            }
+        }
+        return hints;
+    }
+    if reply["left_undone"].as_u64().unwrap_or(0) > 0 {
+        let spot = reply["reports"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|report| report["command"] == "board.autoroute")
+            .find_map(|report| report["left"].as_array().and_then(|left| left.first()))
+            .and_then(|entry| entry["at"].as_array())
+            .and_then(|at| Some((at.first()?.as_f64()?, at.get(1)?.as_f64()?)));
+        if let Some((x, y)) = spot {
+            return vec![Hint::new("render", "see where the autoroute stopped").arg("box", json!([x - 5.0, y - 5.0, x + 5.0, y + 5.0])).arg("annotate", json!(["ratsnest"]))];
+        }
+    }
+    Vec::new()
+}
+
 type Stamp = (Option<u64>, Option<String>);
 
 fn stamp_of(report: &Value) -> Stamp {
@@ -476,12 +540,12 @@ pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, Str
         holds.entry(Held::Moved).or_default();
     }
     let blocked = holds.keys().any(|held| held.accept_word().is_none_or(|word| !accept.iter().any(|accepted| accepted == word)));
-    let saved = if !save {
-        None
+    let (saved, save_ok) = if !save {
+        (None, false)
     } else if preview {
-        Some(json!({ "no": "a preview changes nothing" }))
+        (Some(json!({ "no": "a preview changes nothing" })), false)
     } else if blocked {
-        Some(refusal(&holds))
+        (Some(refusal(&holds)), false)
     } else {
         let accepted: Vec<&str> = holds.keys().filter_map(|held| held.accept_word()).collect();
         let mut args = json!({});
@@ -494,12 +558,13 @@ pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, Str
                 if !accepted.is_empty() {
                     saved["accepted"] = json!(accepted);
                 }
-                Some(saved)
+                (Some(saved), true)
             }
             Err(why) if verified.is_empty() && reply.as_object().is_some_and(Map::is_empty) => return Err(why),
-            Err(why) => Some(json!({ "failed": why })),
+            Err(why) => (Some(json!({ "failed": why })), false),
         }
     };
+    let hints = next_hints(&reply, &verified, applied, save_ok, &action);
     if let Some(object) = reply.as_object_mut() {
         if !verified.is_empty() {
             object.insert("verify".into(), Value::Object(verified));
@@ -509,6 +574,13 @@ pub fn run<S>(state: &mut S, inner: Inner<S>, args: Value) -> Result<Answer, Str
         }
         if let Some(files) = unwritten {
             object.insert("unsaved".into(), json!(files.join(", ")));
+        }
+        if !hints.is_empty() {
+            let out = Out { format: Format::Toon, syntax: Syntax::Do };
+            object.insert(
+                "next".into(),
+                json!(hints.iter().map(|hint| json!({ "call": out.call(hint), "why": hint.why })).collect::<Vec<_>>()),
+            );
         }
     }
     Ok(Answer { text: toon::to_string(&reply), png_base64 })
