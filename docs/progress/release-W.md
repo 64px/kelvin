@@ -16,9 +16,9 @@ Resume from this file.
 | W1C | Ember | done; lead fixes; merged into int/W, tested; its macOS code not compiled | `...W-lane-W1C-1` | t3/W1C | 3 |
 | W3B | Ember | done; lead fixes; batch 4 | `...W-lane-W3B-1` | t3/w3b-checks-panel | 4 |
 | W3D | Ember | done; lead fix; batch 4 | `...W-lane-W3D-1` | t3/W3D | 4 |
-| W5A | lead (Sonnet) | done; in int/W; batch 5 being verified | this thread | t3/w5a-split | 5 |
-| W4A | Ember | done; lead fixes; in int/W; batch 5 being verified | `...W4A lane` (delegate 9883a76f) | t3/W4A | 5 |
-| W4B | Ember | running since 2026-12-12 | `...delegate-task:W-lane-W4B-1` | t3/W4B | 6 |
+| W5A | lead (Sonnet) | done; batch 5 sent | this thread | t3/w5a-split | 5 |
+| W4A | Ember | done; lead fixes; batch 5 sent | `...W4A lane` (delegate 9883a76f) | t3/W4A | 5 |
+| W4B | Ember | done; lead fixes (47eb10cb5, 1a1df2f2f); batch 6 | `...delegate-task:W-lane-W4B-1` | t3/W4B | 6 |
 | W5B | Ember | running since 2026-12-12 (also caps the right dock below 1100 pt) | `...delegate-task:W-lane-W5B-1` | t3/W5B | 6 |
 | W5C | Ember | after W5B | | | |
 | W5D | not in this release | | | | |

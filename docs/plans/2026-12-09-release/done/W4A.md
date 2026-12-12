@@ -12,4 +12,11 @@ Tests added: an_event_is_announced_by_one_surface (one event one surface across 
 Scenes rendered and judged: none by the lane (EXECUTION section 4: the batch renders); new scene history-open registered in scene_table for the batch; the Proof picture list (paste-carry, workspace-sync, drc, draw-line, footprint-draw, ...) is left to the lead/batch
 Deviations from the package: toast/toast_with_action stay pub(crate) shims in feedback.rs (push_toast is private) so the ~390 unmigrated W4B sites still compile; helper renames forced minimal edits in unowned files (engine_away.rs, palette/form_apply.rs, tools/size_card.rs, tools/pair_card.rs, board_save.rs, frame_blocking_tests.rs, frame_guard_tests.rs, drawing_sheet_editor/mod.rs); Undo/Redo document suffix omitted (post-undo item lookup is unreliable; the package allows omission when not cheap); seat-eng used instead of seat-app1/app2 (both saturated); drawing-sheet editor poll still calls toasts::expire directly (no announce/caption tracking inside the modal DS editor)
 Unsure about: rail fit (W3D DROP_ORDER) drops the Tool slot first, so at 1440x900 the full sentence can vanish on the fourth use instead of moving to the rail — the lead may want Tool protected; Refusal inline has no field reader yet (all migrated refusals use near=None sticky toasts; W4B wires fields); the history popover is the package's pin_in_free alternative, not palette::menu machinery, and has no outside-click close; say(Mode) maps fields by keyword and unmapped mode words flash nothing; save-queued notes route to Info, not Progress, because saving has no rail job item
-Lead's verdict: pending lead review
+Lead's verdict: accepted with lead fixes:
+- a failed project save had lost KiCad's error box with Save As; restored;
+- the History popover closes by Escape and by a press outside it, and no toast is drawn over it;
+- a hovered toast now pauses for the whole hover, not only while frames ran;
+- toasts keep arrival order (31 tests and the dialog notice read the last as the newest); an error is shown first by priority;
+- the rail truncates the tool sentence instead of dropping it, and drops grid and zoom before it can run under the right dock (1100 pt);
+- State was over its limit (29,008 B): the inspector draft is boxed.
+Accepted deviation: `toast` stayed as a shim until W4B.
