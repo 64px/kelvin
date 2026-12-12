@@ -9,7 +9,7 @@ use kelvin_engine::sch::lib_symbol::{PowerKind, str_num_cmp_ignore_case};
 use kelvin_engine::sch::screen::SchItem;
 use kelvin_render::library::{board_preview, footprint_preview, schematic_preview, symbol_preview};
 use rune::{Cursor, El, Key, ScrollSpec, TextEdit, col, edit_access, el, icon, row, spacer, text, text_input};
-use rune_kit::{Button, ButtonVariant, Checkbox, glyphs};
+use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, glyphs};
 use serde_json::json;
 
 use super::palette::form::sheet_of;
@@ -44,7 +44,7 @@ pub struct Chooser {
     pub for_field: Option<&'static str>,
     pub tab3d: bool,
     pub expanded: Vec<String>,
-    pub columns: Option<super::chooser_columns::ColumnsForm>,
+    pub columns_open: bool,
     pub keep: bool,
     pub all_units: bool,
     pub symbol_status: String,
@@ -70,7 +70,7 @@ pub struct Unfold {
 impl Chooser {
     fn new(power: bool) -> Chooser {
         let start = if power { "power " } else { "" };
-        Chooser { filter: TextEdit::new(start), hits: Vec::new(), total: 0, cursor: 0, power, unfold: None, blocks: None, footprint: String::new(), drawn: false, footprints: false, for_field: None, tab3d: false, expanded: Vec::new(), columns: None, keep: false, all_units: true, symbol_status: String::new(), footprint_status: "", footprint_drawn: false, units_open: Vec::new(), online: Default::default(), previewed: None, preview_due: 0 }
+        Chooser { filter: TextEdit::new(start), hits: Vec::new(), total: 0, cursor: 0, power, unfold: None, blocks: None, footprint: String::new(), drawn: false, footprints: false, for_field: None, tab3d: false, expanded: Vec::new(), columns_open: false, keep: false, all_units: true, symbol_status: String::new(), footprint_status: "", footprint_drawn: false, units_open: Vec::new(), online: Default::default(), previewed: None, preview_due: 0 }
     }
 
     pub fn hit(&self) -> Option<&SearchHit> {
@@ -906,7 +906,7 @@ fn detail(s: &State, chooser: &Chooser) -> El {
     col().key("chooser-note").px(8.0).pt(8.0).child(text(line).font(ty::LABEL).color(c.ink_muted).wrap())
 }
 
-pub fn view(s: &State, window_h: f32) -> Option<El> {
+pub fn view(s: &State, window_h: f32, anchor: Option<[f32; 4]>) -> Option<El> {
     let chooser = s.chooser.as_ref()?;
     let c = &s.theme.c;
     let input = text_input(&chooser.filter, ty::BODY).color(c.ink)
@@ -929,7 +929,7 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
             }
             Key::Escape => {
                 tx.instant();
-                if s.chooser.as_ref().is_some_and(|chooser| chooser.columns.is_some()) { super::chooser_columns::cancel(s); } else if !super::chooser_online::cancel(s) { close(s); }
+                if s.chooser.as_ref().is_some_and(|chooser| chooser.columns_open) { super::chooser_columns::close_popover(s); } else if !super::chooser_online::cancel(s) { close(s); }
                 true
             }
             _ => false,
@@ -948,35 +948,32 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
         text(format!("{} symbols", digits.as_bytes().rchunks(3).rev().map(|group| std::str::from_utf8(group).unwrap_or_default()).collect::<Vec<_>>().join(","))).font(ty::FIGURE).color(c.ink)
     });
     let top = (window_h * 0.14).max(48.0);
-    let (has_field, has_buttons) = (chooser.columns.is_none(), chooser.symbols());
+    let (has_field, has_buttons) = (true, chooser.symbols());
     let fixed_h = 2.0 * radius::SHEET_INSET + space::CONTROL * (1.0 + f32::from(has_field) + f32::from(has_buttons)) + 6.0 * (1.0 + f32::from(has_field) + f32::from(has_buttons));
     let body_max = (window_h - space::STATUS_H - top - fixed_h).max(0.0);
     let field = row().h(space::CONTROL).px(8.0).gap(8.0).items_center().radius(radius::ROW).fill(c.well).child(icon(&glyphs::SEARCH, 14.0).color(c.ink_muted)).child(input);
+    if chooser.for_field.is_some() {
+        let win_w = rune::memo::layout_size("shell").map_or(1440.0, |size| size[0]); let pop_w = 760.0;
+        let (x, y) = match anchor { Some(rect) => (rect[0].clamp(8.0, (win_w - pop_w - 8.0).max(8.0)), if rect[1] + rect[3] + 446.0 > window_h { (rect[1] - 446.0).max(8.0) } else { rect[1] + rect[3] + 6.0 }), None => ((win_w - pop_w) / 2.0, top) };
+        let panel = col().key("chooser-popover").w(pop_w).p(radius::SHEET_INSET).gap(6.0).fill(c.raised).radius(radius::SHEET).border(0.5, c.edge).shadow(24.0, 64.0, c.shadow).role("region").label(title.clone())
+            .child(row().h(space::CONTROL).px(8.0).items_center().child(text(title).font(ty::LABEL_STRONG).color(c.ink))).child(field).child(row().gap(16.0).items_start().child(col().grow(1.0).min_w(0.0).child(rows(s, chooser, 400.0)).child(detail(s, chooser))).child(col().max_h(400.0).scroll(ScrollSpec { stick_bottom: false }).child(preview(s, chooser))));
+        return Some(el().key("chooser-popover-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).modal_tx(true, |s: &mut State, tx| { tx.instant(); close(s); }).child(el().pin(Some(x), Some(y), None, None).child(panel)));
+    }
     let sheet = col()
         .key("chooser")
         .w(if chooser.unfold.is_some() { WIDTH } else { WIDTH_WITH_PREVIEW }).padding(radius::SHEET_INSET).gap(6.0)
         .fill(c.raised).radius(radius::SHEET).border(0.5, c.edge).shadow(24.0, 64.0, c.shadow)
         .role("dialog").label(title.clone())
-        .child(row().h(space::CONTROL).px(8.0).items_center().child(text(title).font(ty::LABEL_STRONG).color(c.ink)).child(spacer()).children(loaded))
-        .children(chooser.columns.is_none().then_some(field))
-        .child(if let Some(form) = &chooser.columns {
-            row().min_h(BODY_MIN_H).child(super::chooser_columns::view(s, form))
-        } else if chooser.unfold.is_some() {
+        .child(row().h(space::CONTROL).px(8.0).items_center().child(text(title).font(ty::LABEL_STRONG).color(c.ink)).children(super::chooser_columns::configurable(chooser).then(|| Button::new("Columns").variant(ButtonVariant::Ghost).control_size(ControlSize::Regular).on_press(|s: &mut State| super::chooser_columns::toggle_popover(s)).build(&kit(c)).key("chooser-columns-button"))).child(spacer()).children(loaded))
+        .child(field)
+        .child(if chooser.unfold.is_some() {
             col().gap(0.0).max_h(body_max).child(rows(s, chooser, body_max)).child(detail(s, chooser))
         } else {
             row().gap(16.0).items_start().min_h(BODY_MIN_H.min(body_max)).max_h(body_max).child(col().grow(1.0).min_w(0.0).child(rows(s, chooser, body_max)).child(detail(s, chooser))).child(col().max_h(body_max).scroll(ScrollSpec { stick_bottom: false }).child(preview(s, chooser)))
         })
-        .children(chooser.symbols().then(|| buttons(s, chooser)));
-    Some(
-        el().key("chooser-scrim")
-            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .fill(c.scrim)
-            .modal_tx(true, |s: &mut State, tx| {
-                tx.instant();
-                close(s);
-            })
-            .child(el().w_full().pt(top).justify_center().items_start().child(sheet)),
-    )
+        .children(chooser.symbols().then(|| buttons(s, chooser)))
+        .children(chooser.columns_open.then(|| el().key("chooser-columns-pop").pin(Some(520.0), Some(92.0), None, None).child(super::chooser_columns::popover(s, chooser, c))));
+    Some(el().key("chooser-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).fill(c.scrim).modal_tx(true, |s: &mut State, tx| { tx.instant(); close(s); }).child(el().w_full().pt(top).justify_center().items_start().child(sheet)))
 }
 
 pub fn browse_scene(s: &mut State, nickname: &str) {

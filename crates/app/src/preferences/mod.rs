@@ -99,8 +99,8 @@ pub struct Preferences {
     pub plugin_errors_shown: bool,
     pub plugin_python: Vec<String>,
     pub grid_form: Option<grid_list::GridForm>,
-    pub layer_name_selected: usize,
-    pub layer_name_form: Option<layer_names::LayerNameForm>,
+    pub layer_name_edits: Vec<(kelvin_engine::pcb::layer::PcbLayerId, TextEdit)>,
+    pub layer_name_error: Option<String>,
     pub touched: [bool; 9],
     pub fast_grid_keys: [String; 2],
     pub sketch: [bool; 3],
@@ -568,8 +568,8 @@ impl State {
             plugin_errors_shown: false,
             plugin_python: self.plugins.entries.iter().filter(|entry| self.plugins.has_python_environment(&entry.path)).map(|entry| entry.path.clone()).collect(),
             grid_form: None,
-            layer_name_selected: 0,
-            layer_name_form: None,
+            layer_name_edits: Vec::new(),
+            layer_name_error: None,
             touched: [false; 9],
             fast_grid_keys: [crate::shell::keymap::Action::GridFast1, crate::shell::keymap::Action::GridFast2].map(|action| self.keymap.binding(action).keys.label()),
             sketch: [self.gerbview.display.flashed_items_fill, self.gerbview.display.lines_fill, self.gerbview.display.polygons_fill],
@@ -590,6 +590,7 @@ impl State {
             invalid: Vec::new(),
             kit: kit(&self.theme.c),
         };
+        preferences.layer_name_edits = preferences.layer_name_edits();
         preferences.edits = preferences.edits_of();
         preferences.text_items = preferences.text_items_of();
         preferences.field_names = preferences.field_names_of();

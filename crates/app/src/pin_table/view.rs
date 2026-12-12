@@ -287,7 +287,7 @@ fn pending(t: &PinTable, c: &Colors) -> Option<El> {
             .items_center()
             .fill(c.error.alpha(0.1))
             .border_sides([0.0, 0.0, 0.5, 0.0], c.rule)
-            .role("alertdialog")
+            .role("alert")
             .label("Errors")
             .child(text(messages.clone()).font(ty::LABEL).color(c.error).min_w(0.0).shrink().truncate().help_when_truncated(messages))
             .child(spacer())

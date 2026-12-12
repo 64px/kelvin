@@ -354,7 +354,7 @@ fn prompt(e: &Editor, t: &crate::theme::Theme) -> El {
         .border(0.5, c.accent)
         .focusable(true)
         .no_focus_ring()
-        .role("dialog")
+        .role("group")
         .label(if alternate { "Set alternate hotkey" } else { "Set hotkey" })
         .on_key(|s: &mut State, ev, tx| {
             let Some(e) = editor(s) else { return false };
