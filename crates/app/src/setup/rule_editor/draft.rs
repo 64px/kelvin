@@ -2,6 +2,7 @@
 
 use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, PCB_IU_SCALE, double_value_from_string_units};
 use kelvin_engine::pcb::board::Board;
+use kelvin_engine::pcb::drc::rule_editor::check_board_rules_text;
 use kelvin_engine::pcb::drc::rule_editor::condition::{
     BoolOperator, ConditionRow, ConditionType, ObjectTarget, build_condition, constraint_needs_two_objects, parse_condition,
 };
@@ -53,6 +54,96 @@ pub enum Fields {
     ViasUnderSmd { disallow: [bool; 4] },
     Custom { text: TextEdit },
     Bool { value: bool },
+}
+
+pub(super) fn text_fields<'a>(fields: &'a Fields, title: &'a str) -> Vec<(&'a str, &'a TextEdit, Unit)> {
+    let mut list = Vec::new();
+    let mut add = |label: &'a str, edit: &'a TextEdit, unit: Unit| list.push((label, edit, unit));
+    match fields {
+        Fields::Numeric { value, integer } => add(title, value, if *integer { Unit::Count } else { Unit::Length }),
+        Fields::AbsoluteLength { opt, tolerance, time_domain } => {
+            let unit = if *time_domain { Unit::Time } else { Unit::Length };
+            add(if *time_domain { "Optimum delay" } else { "Optimum length" }, &opt.edit, unit);
+            add("Tolerance \u{b1}", &tolerance.edit, unit);
+        }
+        Fields::MatchedLength { opt, tolerance, max_skew, .. } => {
+            add("Optimum length", &opt.edit, Unit::Length);
+            add("Tolerance \u{b1}", &tolerance.edit, Unit::Length);
+            add("Maximum skew", &max_skew.edit, Unit::Length);
+        }
+        Fields::TextHeight { height, thickness } => {
+            add("Minimum text height", &height.edit, Unit::Length);
+            add("Minimum text thickness", &thickness.edit, Unit::Length);
+        }
+        Fields::RoutingWidth { opt, tolerance } => {
+            add("Optimum width", &opt.edit, Unit::Length);
+            add("Width tolerance \u{b1}", &tolerance.edit, Unit::Length);
+        }
+        Fields::DiffPair { opt_width, width_tolerance, opt_gap, gap_tolerance, max_uncoupled } => {
+            add("Optimum width", &opt_width.edit, Unit::Length);
+            add("Width tolerance \u{b1}", &width_tolerance.edit, Unit::Length);
+            add("Optimum gap", &opt_gap.edit, Unit::Length);
+            add("Gap tolerance \u{b1}", &gap_tolerance.edit, Unit::Length);
+            add("Maximum uncoupled length", &max_uncoupled.edit, Unit::Length);
+        }
+        Fields::ViaStyle { min_diameter, max_diameter, min_hole, max_hole, .. } => {
+            add("Minimum via diameter", &min_diameter.edit, Unit::Length);
+            add("Maximum via diameter", &max_diameter.edit, Unit::Length);
+            add("Minimum via hole", &min_hole.edit, Unit::Length);
+            add("Maximum via hole", &max_hole.edit, Unit::Length);
+        }
+        Fields::Orientation { .. } | Fields::PermittedLayers { .. } | Fields::ViasUnderSmd { .. } | Fields::Custom { .. } | Fields::Bool { .. } => {}
+    }
+    list
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Unit {
+    Length,
+    Time,
+    Count,
+}
+
+impl Unit {
+    fn error(self, input: &str) -> Option<&'static str> {
+        let input = input.trim();
+        let end = input.find(|c: char| !c.is_ascii_digit() && !matches!(c, '.' | ',' | '-' | '+')).unwrap_or(input.len());
+        let suffix = input[end..].trim().to_lowercase();
+        let valid_unit = match self {
+            Unit::Length => matches!(suffix.as_str(), "" | "mm" | "um" | "µm" | "μm" | "cm" | "mil" | "mils" | "thou" | "in" | "\"" | "oz"),
+            Unit::Time => matches!(suffix.as_str(), "" | "ps" | "fs"),
+            Unit::Count => suffix.is_empty(),
+        };
+        if !valid_unit {
+            return Some(match self {
+                Unit::Count => "Enter a whole number above 0.",
+                Unit::Length => "Enter a length above 0.",
+                Unit::Time => "Enter a delay above 0.",
+            });
+        }
+        match validate_numeric_text(&input[..end], false, matches!(self, Unit::Count)) {
+            NumericCtrlState::Valid => None,
+            NumericCtrlState::NotInteger => Some("Enter a whole number above 0."),
+            _ => Some("Enter a value above 0."),
+        }
+    }
+}
+
+pub(super) enum Problem {
+    Name(&'static str),
+    Field(usize, &'static str),
+    Syntax(usize, String),
+    Constraint(String),
+}
+
+impl Problem {
+    pub(super) fn reason(&self) -> String {
+        match self {
+            Self::Name(message) | Self::Field(_, message) => (*message).to_owned(),
+            Self::Syntax(line, message) => format!("Line {line}: {message}"),
+            Self::Constraint(message) => message.clone(),
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -143,53 +234,59 @@ impl Draft {
             layer_clause: self.selector.layer_clause(self.layer, board),
             constraint_code: base.constraint_code.clone(),
         };
-        data.base.generated_rule = if custom { custom_rule_text(&context, &self.fields) } else { data.generate_rule(&context) };
+        data.base.generated_rule = if custom { self.custom_rule_text() } else { data.generate_rule(&context) };
     }
 
     pub fn validate(&self, name_unique: bool, data: &ConstraintData, board: &Board, units: EdaUnits) -> Option<String> {
-        let mut message = String::new();
-        let mut error_count = 0;
-        if !name_unique {
-            error_count += 1;
-            message.push_str(&format_error_message(error_count, "Rule name must be unique."));
-        }
-        if let Fields::Numeric { value, integer } = &self.fields {
-            let error = match validate_numeric_text(&value.text, false, *integer) {
-                NumericCtrlState::Empty => Some("Value is required."),
-                NumericCtrlState::NotNumeric => Some("Value must be a number."),
-                NumericCtrlState::NotInteger => Some("Value must be a whole number."),
-                NumericCtrlState::NotGreaterThanZero => Some("Value must be greater than 0."),
-                NumericCtrlState::Valid => None,
-            };
-            if let Some(error) = error {
-                message.push_str(&format_error_message(error_count + 1, error));
-                return Some(message);
-            }
-        }
-        let mut checked = data.clone();
-        self.apply(&mut checked, board, units);
-        let result = checked.validate();
-        if !result.is_valid {
-            for (index, error) in result.errors.iter().enumerate() {
-                message.push_str(&format_error_message(error_count + index as i32 + 1, error));
-            }
-        }
-        (!message.is_empty()).then_some(message)
+        self.problem(name_unique, data, board, units).map(|problem| format_error_message(1, &problem.reason()))
     }
-}
 
-fn custom_rule_text(context: &RuleGenerationContext, fields: &Fields) -> String {
-    let Fields::Custom { text } = fields else { return String::new() };
-    if text.text.trim_end().is_empty() {
-        return String::new();
+    pub(super) fn problem(&self, name_unique: bool, data: &ConstraintData, board: &Board, units: EdaUnits) -> Option<Problem> {
+        if self.read_only {
+            return None;
+        }
+        if self.name.text.trim().is_empty() {
+            return Some(Problem::Name("Enter a rule name."));
+        }
+        if !name_unique {
+            return Some(Problem::Name("Choose a unique rule name."));
+        }
+        for (index, (_, edit, unit)) in text_fields(&self.fields, &self.title).into_iter().enumerate() {
+            if let Some(message) = unit.error(&edit.text) {
+                return Some(Problem::Field(index, message));
+            }
+        }
+        if let Fields::Custom { text } = &self.fields {
+            if text.text.trim().is_empty() {
+                return Some(Problem::Syntax(1, "Enter a constraint or copy an example.".into()));
+            }
+            let source = format!("(version 1)\n{}", self.custom_rule_text());
+            if let Err(error) = check_board_rules_text(board, &source, "Rule text") {
+                let header = 2 + self.comment.text.split('\n').filter(|line| !line.is_empty()).count();
+                let line = (error.line_number as usize).saturating_sub(header).clamp(1, text.text.split('\n').count());
+                let message = error.message.trim_start_matches("ERROR: ").to_owned();
+                return Some(Problem::Syntax(line, message));
+            }
+            return None;
+        }
+        let mut checked = ConstraintData::new(&self.name.text, data.kind.clone());
+        apply_fields(&self.fields, &mut checked.kind, units);
+        checked.validate().errors.into_iter().next().map(Problem::Constraint)
     }
-    let mut rule = format!("(rule \"{}\"\n", context.rule_name.replace('"', "\\\""));
-    for line in context.comment.split('\n').filter(|line| !line.is_empty()) {
-        rule.push_str(&format!("\t# {line}\n"));
+
+    fn custom_rule_text(&self) -> String {
+        let Fields::Custom { text } = &self.fields else { return String::new() };
+        if text.text.trim_end().is_empty() {
+            return String::new();
+        }
+        let mut rule = format!("(rule \"{}\"\n", self.name.text.replace('"', "\\\""));
+        for line in self.comment.text.split('\n').filter(|line| !line.is_empty()) {
+            rule.push_str(&format!("\t# {line}\n"));
+        }
+        rule.push_str(&text.text);
+        rule.push(')');
+        rule
     }
-    rule.push_str(&text.text);
-    rule.push(')');
-    rule
 }
 
 fn fields_of(kind: &ConstraintKind, units: EdaUnits) -> Fields {
