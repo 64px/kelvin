@@ -247,8 +247,8 @@ fn progress_view(s: &State, job: &Job) -> El {
         el().h(2.0).mx(space::ROW_PAD).my(4.0).fill(c.rule).looping(motion::breathe(1.0, 0.35))
     };
     let button: El = match job.stop() {
-        Stop::Run => icon_button(c, "autoroute-stop".into(), &glyphs::CLOSE, 24.0, false).help("Stop and keep the checked routes (Esc)").label("Stop").on_press(|s: &mut State| stop_autoroute(s)),
-        Stop::Finish => button(&s.theme.kit, "autoroute-discard-run", "Discard", Weight::Secondary).help("Drop everything and return now (Esc)").on_press(|s: &mut State| stop_autoroute(s)),
+        Stop::Run => icon_button(c, "autoroute-stop".into(), &glyphs::CLOSE, 24.0, false).help("Stop and keep the checked routes (Esc)").label("Stop").on_press(|s: &mut State| { stop_autoroute(s); }),
+        Stop::Finish => button(&s.theme.kit, "autoroute-discard-run", "Discard", Weight::Secondary).help("Drop everything and return now (Esc)").on_press(|s: &mut State| { stop_autoroute(s); }),
         Stop::Discard => button_if(&s.theme.kit, "autoroute-discard-run", "Discard", Weight::Secondary, false).help("Drop everything and return now (Esc)"),
     };
     panel(c)

@@ -99,7 +99,7 @@ fn scene_autoroute(s: &mut State) {
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
     finish_by_hand(s);
-    if let Some(target) = s.engine.as_ref().and_then(|engine| engine.design().connectivity().ok()).and_then(|connectivity| connectivity.unconnected_edges().into_iter().next()).map(|edge| edge.target_pos) {
+    if let Some(target) = s.engine.as_ref().and_then(|engine| engine.design().connectivity()).and_then(|connectivity| connectivity.unconnected_edges().into_iter().next()).map(|edge| edge.target_pos) {
         step(s, "route.move", json!({ "at": [target.x, target.y] }));
     }
 }

@@ -987,6 +987,7 @@ pub use meander::scene as tune_scene;
 
 pub use autoroute_card::follow_board as autoroute_follow_board;
 pub use autoroute_card::running as autoroute_running;
+pub use autoroute_panel::{dock_body as autoroute_dock_body, dock_header as autoroute_dock_header};
 pub use autoroute_review::open as autoroute_review_open;
 
 #[cfg(test)]

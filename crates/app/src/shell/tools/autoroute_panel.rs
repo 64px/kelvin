@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use super::autoroute_card;
 use super::autoroute_options::{Favour, Limit, Options, Scope};
 use super::autoroute_review::{self, AutorouteReview};
-use super::layers_panel::{check_row, choice, disclosure, radio_row};
+use super::super::layers_panel::{check_row, choice, disclosure, radio_row};
 use super::route;
 use super::super::View;
 use super::super::checks::panel_kit;
@@ -347,10 +347,10 @@ pub(super) fn start_run(s: &mut State) {
         Some(Err(error)) => return s.toast("Not done", error.to_string(), false),
         None => return,
     };
-    let job = match options.limit {
+    let job = Arc::new(match options.limit {
         Limit::None => Job::default(),
         limit => Job::with_limit(Duration::from_secs(limit.seconds() as u64)),
-    };
+    });
     let (send, result) = channel();
     let finished = Arc::new(AtomicBool::new(false));
     let (running, waker, ended) = (job.clone(), s.waker.clone(), finished.clone());
@@ -370,7 +370,7 @@ pub(super) fn start_run(s: &mut State) {
     }
 }
 
-pub(super) fn toggle_shove(s: &mut State) {
+pub fn toggle_shove(s: &mut State) {
     s.tools.autoroute.options.shove = !s.tools.autoroute.options.shove;
 }
 
@@ -446,7 +446,7 @@ fn toggle_class(s: &mut State, members: Vec<String>) {
     refresh(s);
 }
 
-pub(super) fn dock_header(s: &State) -> Option<El> {
+pub fn dock_header(s: &State) -> Option<El> {
     let c = &s.theme.c;
     let words = if s.tools.autoroute.review.is_some() {
         "Routes are a preview. Nothing is on the board until you keep them."
@@ -458,7 +458,7 @@ pub(super) fn dock_header(s: &State) -> Option<El> {
     Some(text(words.to_string()).font(ty::LABEL).color(c.ink_muted).ml(step::S4))
 }
 
-pub(super) fn dock_body(s: &State) -> Option<El> {
+pub fn dock_body(s: &State) -> Option<El> {
     if s.tools.autoroute.review.is_some() {
         return Some(autoroute_review::body(s));
     }
@@ -526,7 +526,7 @@ fn class_chip(s: &State, class: String, members: Vec<String>) -> El {
         .cursor(Cursor::Pointer)
         .hover(c.hover)
         .press(c.pressed)
-        .on_press(move |s: &mut State| toggle_class(s, members))
+        .on_press(move |s: &mut State| toggle_class(s, members.clone()))
         .child(text(format!("{class} {count}")).font(ty::FIGURE).color(c.ink))
 }
 
@@ -722,13 +722,13 @@ fn setup_body(s: &State) -> El {
 }
 
 #[cfg(test)]
-pub(super) fn start_now(s: &mut State) {
+pub fn start_now(s: &mut State) {
     open(s);
     s.tools.autoroute.options.preview = false;
     start_run(s);
 }
 
 #[cfg(test)]
-pub(super) fn shove(s: &State) -> Option<bool> {
+pub fn shove(s: &State) -> Option<bool> {
     s.tools.autoroute.open.then_some(s.tools.autoroute.options.shove)
 }

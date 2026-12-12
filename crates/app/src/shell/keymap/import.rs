@@ -35,7 +35,7 @@ pub(super) fn kicad_hotkeys(settings_dir: Option<&Path>) -> UserHotkeys {
     kicad_hotkeys_of(bound)
 }
 
-pub(super) fn kicad_hotkeys_of(bound: Vec<BoundAction<'static>>) -> UserHotkeys {
+pub fn kicad_hotkeys_of(bound: Vec<BoundAction<'static>>) -> UserHotkeys {
     let store = HotkeyStore::init(bound.clone(), false);
     let mut keys = HashMap::new();
     for hotkey in store.get_sections().iter().flat_map(|section| &section.hot_keys) {

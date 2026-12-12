@@ -103,7 +103,7 @@ fn apply(s: &mut State, call: Call) {
     }
 }
 
-pub(super) fn finished(s: &mut State) {
+pub fn finished(s: &mut State) {
     let output = std::mem::take(&mut s.last_output);
     let routed = output["routed"].as_u64().unwrap_or(0);
     let failed: Vec<Value> = output["failed"].as_array().cloned().unwrap_or_default();

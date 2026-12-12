@@ -42,7 +42,7 @@ impl AutorouteReview {
     }
 }
 
-pub(super) fn open(s: &State) -> bool {
+pub fn open(s: &State) -> bool {
     s.tools.autoroute.review.is_some()
 }
 
@@ -136,11 +136,11 @@ fn set_hover(s: &mut State, label: Option<String>) {
     }
 }
 
-fn route_row_el(s: &State, review: &AutorouteReview, row: &RouteRow) -> El {
+fn route_row_el(s: &State, review: &AutorouteReview, route: &RouteRow) -> El {
     let c = &s.theme.c;
-    let ticked = row_ticked(review, row);
+    let ticked = row_ticked(review, route);
     let shoved = review.done.shoved();
-    let (connections, length, vias) = row.names.iter().fold((0usize, 0i64, 0usize), |(connections, length, vias), name| {
+    let (connections, length, vias) = route.names.iter().fold((0usize, 0i64, 0usize), |(connections, length, vias), name| {
         let entry = review.entries().iter().find(|entry| &entry.net_name == name).unwrap();
         let (v, l) = entry_stats(entry);
         (connections + entry.connections, length + l, vias + v)
@@ -152,8 +152,8 @@ fn route_row_el(s: &State, review: &AutorouteReview, row: &RouteRow) -> El {
         .fill(if ticked { c.ink } else { rune::Color::TRANSPARENT })
         .motion(motion::FAST)
         .child(icon(&glyphs::CHECK_SMALL, 12.0).color(c.panel).opacity(if ticked { 1.0 } else { 0.0 }).opacity_motion(motion::flip(ticked)));
-    let names = row.names.clone();
-    let label = row.label.clone();
+    let names = route.names.clone();
+    let label = route.label.clone();
     let el = row().key(format!("autoroute-route-{label}"))
         .min_h(space::ROW_H)
         .px(8.0)
@@ -166,7 +166,7 @@ fn route_row_el(s: &State, review: &AutorouteReview, row: &RouteRow) -> El {
         .on_press(move |s: &mut State| toggle_row(s, names.clone()))
         .on_hover_change(move |s: &mut State, inside, _tx| set_hover(s, inside.then(|| label.clone())))
         .child(mark)
-        .child(text(row.label.clone()).font(ty::MONO).color(c.ink).truncate().grow(1.0).min_w(0.0))
+        .child(text(route.label.clone()).font(ty::MONO).color(c.ink).truncate().grow(1.0).min_w(0.0))
         .child(text(format!("{} {} \u{b7} {} mm \u{b7} {} {}", connections, connections_word(connections), length_mm(length), vias, if vias == 1 { "via" } else { "vias" })).font(ty::FIGURE).color(c.ink_muted));
     if shoved { disabled_with(el, None) } else { el }
 }
