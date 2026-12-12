@@ -132,6 +132,8 @@ pub struct Session {
     clock: Arc<Clock>,
     heap: Arc<Heap>,
     held: Option<(String, String, Instant)>,
+    review_writes: bool,
+    approved: bool,
     result: Option<Result<String, Failure>>,
     mode: Mode,
     label: String,
@@ -159,7 +161,27 @@ impl Session {
             Ok(guest) => (vec![Frame { guest, clock: clock.clone(), file: script.file.clone(), outer: None }], None),
             Err(failure) => (Vec::new(), Some(Err(failure))),
         };
-        Session { state, frames, clock, heap, held: None, result, mode, label: script.label, author: script.author, file: script.file, before: None }
+        Session { state, frames, clock, heap, held: None, review_writes: false, approved: false, result, mode, label: script.label, author: script.author, file: script.file, before: None }
+    }
+
+    pub fn review_file_writes(&mut self) {
+        self.review_writes = self.mode == Mode::Park;
+    }
+
+    fn needs_review(&self, op: &str) -> Option<&'static str> {
+        if !self.review_writes || self.approved || !self.state.permissions.has(crate::Permission::FilesWrite) {
+            return None;
+        }
+        crate::host::writes_or_starts(op)
+    }
+
+    pub fn waiting_write(&self) -> Option<(&'static str, &str)> {
+        let (op, args, _) = self.held.as_ref()?;
+        Some((self.needs_review(op)?, args))
+    }
+
+    pub fn accept_write(&mut self) {
+        self.approved = self.waiting_write().is_some();
     }
 
     pub fn started_by_user(&mut self) {
@@ -189,10 +211,15 @@ impl Session {
             };
             match event {
                 Event::Call { op, args, sent } => {
+                    if self.needs_review(&op).is_some() {
+                        self.held = Some((op, args, sent));
+                        return Progress::Waiting;
+                    }
                     if !heavy && !engine_free(&op) {
                         self.held = Some((op, args, sent));
                         return Progress::Heavy;
                     }
+                    self.approved = false;
                     self.answer(engine, op, args, sent);
                     if heavy {
                         deadline = (Instant::now() + patience).min(started + BATCH);

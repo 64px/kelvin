@@ -14,7 +14,7 @@ use kelvin_engine::kiid::Kiid;
 use rune::Waker;
 use serde_json::{Value, json};
 
-use super::model::{AgentMode, AgentSession, Proposal, RunCard};
+use super::model::{AgentMode, AgentSession, Proposal};
 use super::plugins::Change;
 use super::{BoardChange, State, View};
 
@@ -22,6 +22,8 @@ use super::{BoardChange, State, View};
 mod do_tests;
 pub(super) mod level;
 mod outside;
+mod review;
+pub(super) use review::RunCard;
 mod sheet_ghost;
 mod wire;
 pub use sheet_ghost::SheetGhost;
@@ -64,6 +66,7 @@ pub struct Agents {
     pub(super) sheet_ghost: SheetGhost,
     pub pending: Option<Pending>,
     pub(super) run_card: Option<Box<RunCard>>,
+    next_run: u64,
     views: Views,
     docs: Vec<Doc>,
     cancelled: Arc<Mutex<Vec<u64>>>,
@@ -238,6 +241,7 @@ impl State {
                 Event::Connected { session, name, run, level } => {
                     self.agents.levels.insert(session, level::SessionLevel::asked(level));
                     if self.engine.is_some() {
+                        super::agentbar::follow_project(self);
                         let effective = self.level_of(session);
                         self.agent_bar.level = effective;
                     }
@@ -262,7 +266,7 @@ impl State {
                 }
             }
         }
-        changed |= self.proposal_tick() | self.ghost_tick() | self.sheet_ghost_tick();
+        changed |= self.review_tick() | self.proposal_tick() | self.ghost_tick() | self.sheet_ghost_tick();
         if let Some(last) = self.agents.sessions.last() {
             if self.doc.agent.session.is_none() {
                 self.doc.agent.session = Some(AgentSession { name: last.1.clone(), activity: "Attached".into(), elapsed_s: 0 });
@@ -284,6 +288,9 @@ impl State {
 
     fn agent_cancel(&mut self, session: u64) {
         if let Some(pending) = self.agents.pending.take_if(|pending| pending.session == session) {
+            if matches!(pending.change, Change::Write) {
+                self.cancel_agent_run(session);
+            }
             let author = pending.author.clone();
             self.doc.agent.proposal = None;
             if let Some(reply) = pending.reply {
@@ -377,14 +384,21 @@ impl State {
     }
 
     fn agent_call(&mut self, session: u64, tool: &str, args: &Value, reply: Sender<Result<Value, String>>) {
+        if self.agents.denied.contains(&session) {
+            let _ = reply.send(Err("the user stopped this agent in Kelvin; it can do nothing more".into()));
+            return;
+        }
         self.agent_joined(true);
-        super::agentbar::follow_project(self);
+        if self.engine.is_some() {
+            super::agentbar::follow_project(self);
+        }
         let author = Author::Agent { name: self.agent_name(session) };
         let Some(engine) = self.engine.as_mut() else {
             let _ = reply.send(Err("the app has no project open".into()));
             return;
         };
-        engine.set_agent_run(Some(session));
+        let run = self.agents.run_card.as_ref().filter(|card| card.session == session).map_or(session * 2, |card| card.run);
+        engine.set_agent_run(Some(run));
         if let Some(refusal) = outside::barred(tool, args) {
             let _ = reply.send(Err(refusal));
             return;
@@ -397,6 +411,19 @@ impl State {
             let _ = reply.send(Err(refusal));
             return;
         }
+        if self.doc.agent.mode == AgentMode::ApplyThenReview {
+            let hold = match tool {
+                "render" => args["save"].is_string(),
+                "plugin" if args["action"] == "scaffold" => self.level_of(session) >= Level::Project,
+                "plugin" if matches!(args["action"].as_str(), Some("run" | "test")) && self.level_of(session) == Level::All => {
+                    self.python_plugin(&args)
+                }
+                _ => false,
+            };
+            if hold {
+                return self.propose_file_call(session, tool, args, reply);
+            }
+        }
         let args = &args;
         if matches!(tool, "execute" | "plugin") {
             return self.plugin_agent_call(session, tool, args, reply);
@@ -406,7 +433,7 @@ impl State {
             return self.agent_tool(session, tool, args.clone(), reply);
         }
         if matches!(tool, "vcs" | "project") {
-            return self.agent_step(session, tool, args, reply);
+            return self.agent_step(session, tool, args, reply, false);
         }
         if let Some(def) = QUERIES.iter().find(|def| tool_name(def.name) == tool) {
             let _ = reply.send(engine.query(def.name, args).map_err(|error| error.to_string()));
@@ -444,7 +471,6 @@ impl State {
                 })
             }
             _ => match calls_of(tool, args) {
-                Ok(Some(calls)) if self.doc.agent.mode == AgentMode::ApplyThenReview && in_memory_only(&calls) => return self.apply_agent_now(session, calls, None, reply),
                 Ok(Some(calls)) => return self.propose(session, calls, None, None, reply),
                 Ok(None) => Err(format!("unknown tool: {tool}")),
                 Err(message) => Err(message),
@@ -472,7 +498,6 @@ impl State {
                     "edit" if args["preview"].as_bool() != Some(true) => {
                         let asked = serde_json::from_value::<Vec<Call>>(args["calls"].clone()).map_err(|error| AxError::argument("calls", error.to_string(), "pass [{command, args}]"));
                         match asked.and_then(|asked| engine.ax().resolve(&asked).map(|calls| (asked, calls))) {
-                            Ok((_, calls)) if self.doc.agent.mode == AgentMode::ApplyThenReview && in_memory_only(&calls) => return self.apply_agent_now(session, calls, Some(out), reply),
                             Ok((asked, calls)) => return self.propose(session, calls, Some(asked), Some(out), reply),
                             Err(error) => Err(out.error(&error)),
                         }
@@ -483,8 +508,14 @@ impl State {
                     }
                     _ => {
                         let redo = args["redo"].as_bool() == Some(true);
-                        match facade::undo(engine, redo, Some(&author), out.syntax != Syntax::Do) {
+                        let result = if args["all"] == true || args["to"].is_string() {
+                            facade::undo_run(engine, args["to"].as_str())
+                        } else {
+                            facade::undo(engine, redo, Some(&author), out.syntax != Syntax::Do)
+                        };
+                        match result {
                             Ok((edited, applied)) => {
+                                self.sync_run_history();
                                 let text = out.text(&edited, &edited.next);
                                 let board = self.board_change(&applied.diff);
                                 self.refresh(board);
@@ -495,7 +526,7 @@ impl State {
                     }
                 }
             }
-            "save" if self.doc.agent.mode == AgentMode::ApplyThenReview => return self.propose_save(session, args, reply),
+            "save" if self.doc.agent.mode == AgentMode::ApplyThenReview => return self.propose_file_call(session, "save", args, reply),
             "save" => return self.agent_save_now(session, args, reply),
             _ => return self.agent_start(session, tool, args, reply),
         };
@@ -505,6 +536,9 @@ impl State {
     fn agent_save_now(&mut self, session: u64, args: Value, reply: Sender<Result<Value, String>>) {
         let name = self.agent_name(session);
         let engine = self.engine.as_mut().expect("calls arrive only with a project open");
+        if let Some(card) = self.agents.run_card.as_ref().filter(|card| card.session == session) {
+            engine.set_agent_run(Some(card.run));
+        }
         let title = engine.run_title(&name);
         let writing = about_to_write(engine);
         let before = super::workspace::shared::unsaved(self);
@@ -524,7 +558,15 @@ impl State {
         self.refresh(BoardChange::None);
     }
 
-    fn propose_save(&mut self, session: u64, args: Value, reply: Sender<Result<Value, String>>) {
+    pub(super) fn propose_write(&mut self, session: u64, line: String) {
+        let author = self.agent_name(session);
+        let revision = self.engine.as_ref().map_or(0, Engine::revision);
+        self.agents.ghost = None;
+        self.doc.agent.proposal = Some(Proposal { title: "Allow this file operation?".into(), author: author.clone(), summary: "Undo run cannot restore files on disk.".into(), commands: vec![line], files: 1 });
+        self.agents.pending = Some(Pending { project: self.project_key(), session, asked: Vec::new(), author, revision, change: Change::Write, changed: HashSet::new(), bounds: None, was: None, named: None, reply: None });
+    }
+
+    fn propose_file_call(&mut self, session: u64, tool: &str, args: Value, reply: Sender<Result<Value, String>>) {
         if self.agents.pending.is_some() || self.agents.proposing.is_some() {
             let _ = reply.send(Err("another proposal waits for review".into()));
             return;
@@ -536,37 +578,43 @@ impl State {
         let author = self.agent_name(session);
         let revision = self.engine.as_ref().map_or(0, Engine::revision);
         let named = Some(Out { format: Default::default(), syntax: Syntax::Mcp });
-        self.doc.agent.proposal = Some(Proposal { title: "Save the design".into(), author: author.clone(), summary: "Writes the changed documents to the project files.".into(), commands: vec!["save".into()], files: 0 });
-        self.agents.pending = Some(Pending { project: self.project_key(), session, asked: Vec::new(), author, revision, change: Change::Save(args), changed: HashSet::new(), bounds: None, was: None, named, reply: Some(reply) });
+        self.agents.ghost = None;
+        let (title, summary, commands) = if tool == "save" {
+            let writing = about_to_write(self.engine.as_ref().expect("a save needs an open engine"));
+            let files = writing.documents.into_iter().map(|(_, path)| path).chain(writing.project).chain(writing.rules).map(|path| path.display().to_string()).collect();
+            ("Save the design", "Writes the changed documents to the project files.", files)
+        } else {
+            ("Allow this file operation?", "Undo run cannot restore files on disk.", vec![format!("{tool} {args}")])
+        };
+        self.doc.agent.proposal = Some(Proposal { title: title.into(), author: author.clone(), summary: summary.into(), files: commands.len(), commands });
+        self.agents.pending = Some(Pending { project: self.project_key(), session, asked: Vec::new(), author, revision, change: Change::File(tool.into(), args), changed: HashSet::new(), bounds: None, was: None, named, reply: Some(reply) });
     }
 
-    fn settle_save(&mut self, session: u64, args: Value, reply: Option<Sender<Result<Value, String>>>, named: Option<Out>, accept: bool) {
-        let reply = reply.expect("an agent's save carries its reply");
+    fn settle_file_call(&mut self, session: u64, tool: &str, args: Value, reply: Option<Sender<Result<Value, String>>>, named: Option<Out>, accept: bool) {
+        let reply = reply.expect("a file operation carries its reply");
         if !accept {
-            let _ = reply.send(Err(refused(named, "the user did not accept the save", "ask the user what to change, or propose something else")));
-            self.say(super::feedback::Kind::Refusal { near: None }, "Save not done", "Nothing was written.");
+            let _ = reply.send(Err(refused(named, "the user did not accept the file operation", "ask the user what to change, or propose something else")));
+            self.say(super::feedback::Kind::Refusal { near: None }, "File operation declined", "Nothing was written.");
             self.rebuild_sheet();
             return;
         }
-        self.agent_save_now(session, args, reply);
+        let mut args = args;
+        if let Err(message) = self.admit_agent(session, tool, &mut args) {
+            let _ = reply.send(Err(message));
+            return;
+        }
+        match tool {
+            "save" => self.agent_save_now(session, args, reply),
+            "plugin" => self.plugin_agent_call(session, tool, &args, reply),
+            "render" => self.agent_start(session, tool, args, reply),
+            _ => self.agent_step(session, tool, &args, reply, true),
+        }
     }
 
-    fn apply_agent_now(&mut self, session: u64, mut calls: Vec<Call>, named: Option<Out>, reply: Sender<Result<Value, String>>) {
-        if self.agents.pending.is_some() || self.agents.proposing.is_some() {
-            let _ = reply.send(Err("another proposal waits for review".into()));
-            return;
-        }
-        if self.native.running() {
-            let _ = reply.send(Err("a script runs; try again when it ends".into()));
-            return;
-        }
+    fn apply_agent_now(&mut self, session: u64, calls: Vec<Call>, named: Option<Out>, reply: Sender<Result<Value, String>>) {
         let author = self.agent_name(session);
+        self.start_run_step(session);
         let engine = self.engine.as_mut().expect("calls arrive only with a project open");
-        if let Err(failure) = kelvin_plugins::admit(engine, &mut calls) {
-            let _ = reply.send(Err(outside::said(&failure, named)));
-            return;
-        }
-        engine.set_agent_run(Some(session));
         match outside::apply_for_agent(engine, calls, Author::Agent { name: author.clone() }, named) {
             Ok((answer, applied)) => {
                 let board = self.board_change(&applied.diff);
@@ -578,76 +626,6 @@ impl State {
                 let _ = reply.send(Err(answer));
                 let words = self.refusal_words(cause);
                 self.say(super::feedback::Kind::Refusal { near: None }, "The agent's change failed", words);
-            }
-        }
-    }
-
-    pub(crate) fn record_run_step(&mut self, session: u64, author: &str, label: &str, diff: &Diff) {
-        if diff.is_empty() {
-            return;
-        }
-        let depth = self.engine.as_ref().map_or(0, Engine::undo_depth);
-        let blocked = self.agents.run_card.as_ref().is_some_and(|card| card.session == session && super::history::run_blocked(self, session, card.at_depth));
-        let fresh = || Box::new(RunCard { session, author: author.to_owned(), lines: Vec::new(), added: 0, changed: 0, removed: 0, steps: 0, at_depth: depth, person_changed: false });
-        let card = self.agents.run_card.get_or_insert_with(fresh);
-        if card.session != session {
-            *card = fresh();
-        }
-        let line: String = label.chars().take(80).collect();
-        card.lines.push((line.clone(), diff.added.len(), diff.modified.len(), diff.removed.len()));
-        card.added += diff.added.len();
-        card.changed += diff.modified.len();
-        card.removed += diff.removed.len();
-        card.steps += 1;
-        card.at_depth = depth;
-        if blocked {
-            card.person_changed = true;
-        }
-        if let Some(shown) = &mut self.doc.agent.session
-            && shown.name == author
-        {
-            shown.activity = line;
-        }
-    }
-
-    pub(crate) fn keep_agent_run(&mut self) {
-        self.agents.run_card = None;
-    }
-
-    pub(crate) fn undo_agent_run(&mut self) {
-        let Some(mut card) = self.agents.run_card.take() else { return };
-        let Some(engine) = self.engine.as_mut() else {
-            self.agents.run_card = Some(card);
-            return;
-        };
-        engine.set_agent_run(Some(card.session));
-        match facade::undo_run(engine, None) {
-            Ok((edited, applied)) => {
-                let steps = edited.steps.unwrap_or(0);
-                let stopped_at = edited.stopped_at.clone();
-                let board = self.board_change(&applied.diff);
-                for _ in 0..steps {
-                    if let Some((_, added, changed, removed)) = card.lines.pop() {
-                        card.added = card.added.saturating_sub(added);
-                        card.changed = card.changed.saturating_sub(changed);
-                        card.removed = card.removed.saturating_sub(removed);
-                    }
-                }
-                card.steps = card.steps.saturating_sub(steps);
-                if card.lines.is_empty() {
-                    self.say(super::feedback::Kind::Undo, format!("Undid the run from {}", card.author), format!("{steps} {} taken back.", if steps == 1 { "step" } else { "steps" }));
-                } else {
-                    card.at_depth = self.engine.as_ref().map_or(0, Engine::undo_depth);
-                    card.person_changed = true;
-                    let author = card.author.clone();
-                    self.agents.run_card = Some(card);
-                    self.say(super::feedback::Kind::Refusal { near: None }, "Undo run stopped", stopped_at.unwrap_or_else(|| format!("it stopped at a change by someone else; the rest of {author}'s run stays")));
-                }
-                self.refresh(board);
-            }
-            Err(error) => {
-                self.agents.run_card = Some(card);
-                self.say(super::feedback::Kind::Refusal { near: None }, "Undo run stopped", error.cause);
             }
         }
     }
@@ -767,7 +745,7 @@ impl State {
                     let _ = reply.send(Err(outside::said(&failure, named)));
                     return;
                 }
-                if diff.is_empty() {
+                if diff.is_empty() && !(self.doc.agent.mode == AgentMode::ApplyThenReview && kelvin_plugins::runs_alone(&calls)) {
                     return self.nothing_to_review(session, calls, named, reply, diff);
                 }
                 (diff, seen)
@@ -781,6 +759,9 @@ impl State {
             }
         };
         let revision = engine.revision();
+        if self.auto_review(session) && in_memory_only(&calls) {
+            return self.apply_agent_now(session, calls, named, reply);
+        }
         let asked = asked.unwrap_or_else(|| calls.clone());
         let author = self.agent_name(session);
         let (commands, files) = outside::card_lines(&asked, SUMMARY_COMMANDS);
@@ -884,7 +865,12 @@ impl State {
         let calls = match change {
             Change::Calls(calls) => calls,
             Change::Parked(change) => return self.settle_parked(*change, reply, named, accept, session),
-            Change::Save(args) => return self.settle_save(session, args, reply, named, accept),
+            Change::Write => return self.settle_write(accept),
+            Change::File(tool, args) if accept && self.engine.as_ref().is_some_and(|engine| engine.revision() != revision) => {
+                self.toast("The design changed", "Review the current design before continuing.", false);
+                return self.propose_file_call(session, &tool, args, reply.expect("a file call carries its reply"));
+            }
+            Change::File(tool, args) => return self.settle_file_call(session, &tool, args, reply, named, accept),
         };
         let reply = reply.expect("an agent's calls carry its reply");
         let title = describe(&calls);
@@ -895,7 +881,7 @@ impl State {
             return;
         }
         let engine = self.engine.as_mut().expect("a proposal needs a project");
-        engine.set_agent_run(Some(session));
+        engine.set_agent_run(Some(session * 2));
         if engine.revision() != revision {
             self.toast("The design changed", "The proposal now shows what it does to the current design. Review it again.", false);
             return self.propose(session, calls, Some(asked), named, reply);
@@ -906,9 +892,6 @@ impl State {
                 let board = self.board_change(&applied.diff);
                 let _ = reply.send(Ok(answer));
                 self.toast("Proposal accepted", format!("{title}, by {author}."), !applied.diff.is_empty());
-                if self.doc.agent.mode == AgentMode::ApplyThenReview {
-                    self.record_run_step(session, &author, &applied.description, &applied.diff);
-                }
                 board
             }
             Err((answer, cause)) => {

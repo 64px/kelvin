@@ -269,12 +269,18 @@
     }
 
     fn apply_mode(s: &mut State) {
-        s.doc.agent.mode = crate::shell::model::AgentMode::ApplyThenReview;
+        use crate::shell::agentbar;
+        let root = s.engine.as_ref().unwrap().design().dir.clone();
+        s.agent_bar.home = Some(agentbar::Home::in_folder(&root, Vec::new(), None));
+        agentbar::follow_project(s);
+        agentbar::set_mode(s, AgentMode::ApplyThenReview);
+        s.agent_bar.project = None;
+        s.doc.agent.mode = AgentMode::Review;
     }
 
     fn move_step(s: &mut State) {
         let answer = ask(s, "edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": ["pcb:U1"], "dx": "1mm" } }] }));
-        let reply = answer.recv().unwrap().unwrap();
+        let reply = answer.recv_timeout(std::time::Duration::from_secs(5)).unwrap().unwrap();
         assert!(reply["text"].as_str().unwrap().contains("applied: true"), "{reply}");
     }
 
@@ -320,6 +326,10 @@
         let saved = ask(&mut s, "save", json!({}));
         assert!(s.agents.pending.is_some() && s.doc.agent.proposal.is_some(), "the agent's save is a proposal");
         assert_eq!(std::fs::read(&board).unwrap(), before, "the save wrote before the person accepted");
+        s.settle_proposal(false);
+        assert!(saved.recv().unwrap().is_err());
+        assert_eq!(std::fs::read(&board).unwrap(), before);
+        let saved = ask(&mut s, "save", json!({}));
         s.settle_proposal(true);
         saved.recv().unwrap().unwrap();
         assert_ne!(std::fs::read(&board).unwrap(), before, "the accepted save wrote the file");
@@ -336,7 +346,7 @@
         apply_mode(&mut s);
         let revision = s.engine.as_ref().unwrap().revision();
         let answer = ask(&mut s, "edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": ["pcb:U1"], "dx": "1mm" } }] }));
-        let refused = answer.recv().unwrap().expect_err("level read refuses the move");
+        let refused = answer.try_recv().unwrap().expect_err("level read refuses the move");
         assert!(refused.contains("needs level design"), "{refused}");
         assert_eq!(s.engine.as_ref().unwrap().revision(), revision);
         assert!(s.agents.run_card.is_none() && s.agents.pending.is_none());
@@ -344,12 +354,37 @@
     }
 
     #[test]
-    fn apply_then_review_applies_only_calls_that_stay_in_the_open_design() {
-        let one = |command: &str, args: Value| in_memory_only(&[Call { command: command.to_owned(), args }]);
-        assert!(one("item.move", json!({ "ids": ["pcb:U1"], "dx": 1000 })));
-        assert!(!one("board.import_netlist", json!({ "netlist": "x.net" })));
-        assert!(!one("vcs.commit", json!({ "message": "x" })));
-        assert!(!in_memory_only(&[]));
+    fn forty_calls_need_one_decision_and_undo_run_leaves_kept_work_alone() {
+        let project = pic_programmer("forty");
+        let mut s = State::blank();
+        s.install(open::open(&project, s.look(), None).unwrap());
+        s.agents.sessions.push((1, "Probe".into(), 0.0));
+        apply_mode(&mut s);
+        let start = u1_x(&s);
+        move_step(&mut s);
+        s.keep_agent_run();
+        let code = "const u = kelvin.footprint('U1'); kelvin.apply('item.move', {ids:[u.id], dx:mm(1)}); return u.reference";
+        let answer = ask(&mut s, "execute", json!({ "code": code, "why": "Move U1" }));
+        let started = std::time::Instant::now();
+        while s.native.running() {
+            assert!(started.elapsed().as_secs() < 30);
+            s.plugins_poll();
+        }
+        assert!(s.agents.pending.is_none());
+        answer.recv_timeout(std::time::Duration::from_secs(5)).unwrap().unwrap();
+        assert_eq!(u1_x(&s), start + 2_000_000);
+        for _ in 1..40 {
+            move_step(&mut s);
+        }
+        assert_eq!(u1_x(&s), start + 41_000_000);
+        assert_eq!(s.agents.run_card.as_ref().unwrap().steps, 40);
+        s.agent_left(1);
+        s.undo_agent_run();
+        assert_eq!(u1_x(&s), start + 1_000_000);
+        assert!(s.agents.run_card.is_none());
+        s.engine.as_mut().unwrap().redo().unwrap();
+        assert_eq!(u1_x(&s), start + 41_000_000);
+        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
     }
 
     #[test]
@@ -359,16 +394,20 @@
         s.install(open::open(&project, s.look(), None).unwrap());
         s.agents.sessions.push((1, "Probe".into(), 0.0));
         apply_mode(&mut s);
-        let revision = s.engine.as_ref().unwrap().revision();
-        let (reply, answer) = channel();
-        s.plugin_agent_call(1, "execute", &json!({ "code": "kelvin.export.ibom(); kelvin.apply('item.move', {ids: ['U1'], dx: mm(1)}); return 1;" }), reply);
-        while s.native.running() {
-            s.step_plugin();
+        let start = u1_x(&s);
+        let file = project.with_file_name("review.html");
+        let code = "kelvin.export.ibom({file:'review.html'}); kelvin.apply('item.move', {ids: ['U1'], dx: mm(1)}); return 1;";
+        let answer = ask(&mut s, "execute", json!({ "code": code }));
+        let started = std::time::Instant::now();
+        while s.native.running() && s.agents.pending.is_none() {
+            assert!(started.elapsed().as_secs() < 30);
+            s.plugins_poll();
         }
-        assert!(s.agents.pending.is_some(), "a script that wrote a file stays a proposal");
-        assert_eq!(s.engine.as_ref().unwrap().revision(), revision);
+        assert!(s.agents.pending.is_some(), "{:?}", answer.try_recv());
+        assert!(!file.exists(), "the export ran before approval");
         s.settle_proposal(false);
-        assert!(answer.recv().unwrap().is_err());
-        assert_eq!(s.engine.as_ref().unwrap().revision(), revision);
+        assert!(answer.recv_timeout(std::time::Duration::from_secs(5)).unwrap().is_err());
+        assert!(!file.exists());
+        assert_eq!(u1_x(&s), start);
         std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
     }

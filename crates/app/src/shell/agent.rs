@@ -6,7 +6,8 @@ use serde_json::Value;
 use super::State;
 use super::chrome::surface;
 use super::keymap::Action;
-use super::model::{AgentSession, Proposal, RunCard};
+use super::attach::RunCard;
+use super::model::{AgentSession, Proposal};
 use crate::theme::{Colors, motion, radius, size as sizes, space, text as ty};
 
 pub const CARD_W: f32 = 440.0;
@@ -39,7 +40,7 @@ fn short(text: String) -> String {
 
 pub(super) fn activity(tool: &str, args: &Value) -> String {
     if let Some(why) = args["why"].as_str().filter(|text| !text.trim().is_empty()) {
-        return short(why.to_owned());
+        return why.trim().chars().take(80).map(|c| if c.is_control() { ' ' } else { c }).collect();
     }
     let words = match tool {
         "render" if args["view"].as_str() == Some("schematic") => "Looking at the schematic",
@@ -47,9 +48,10 @@ pub(super) fn activity(tool: &str, args: &Value) -> String {
         "search" => "Looking for a command",
         "open" => "Opening the design",
         "check" => "Running the check",
+        "query" if args["name"].as_str().is_some_and(|name| name.starts_with("schematic.")) => "Reading the schematic",
         "summary" | "query" => "Reading the design",
         "find" => "Finding items in the design",
-        "edit" => return serde_json::from_value::<Vec<Call>>(args["calls"].clone()).map_or_else(|_| "Working".to_owned(), |calls| short(describe(&calls))),
+        "edit" | "apply_batch" => return serde_json::from_value::<Vec<Call>>(args["calls"].clone()).map_or_else(|_| "Working".to_owned(), |calls| short(describe(&calls))),
         "save" => "Saving the design",
         "undo" => "Taking the last change back",
         "redo" => "Making the change again",
@@ -77,7 +79,7 @@ pub fn presence(s: &State, session: &AgentSession) -> El {
         .label(format!("{} is attached", session.name))
         .child(presence_dot(c, !pending))
         .child(text(session.name.clone()).font(ty::LABEL_STRONG).color(c.ink))
-        .child(text(doing).font(ty::LABEL).color(c.ink_muted).truncate().shrink())
+        .child(text(doing.clone()).font(ty::LABEL).color(c.ink_muted).truncate().shrink().help(doing))
         .child(text(elapsed(session.elapsed_s)).font(ty::FIGURE).color(c.ink_muted))
 }
 
@@ -136,22 +138,34 @@ pub fn proposal(s: &State, p: &Proposal, width: f32) -> El {
         .child(answers(s))
 }
 
-pub fn run_card(s: &State, card: &RunCard, width: f32) -> El {
+pub fn run_card(s: &State, card: &RunCard, width: f32, height: f32) -> El {
     let c = &s.theme.c;
-    let shown = card.lines.iter().take(LINES_SHOWN).map(|(line, ..)| text(line.clone()).font(ty::MONO).color(c.ink).max_lines(1).truncate());
-    let mut lines: Vec<El> = shown.collect();
-    if card.lines.len() > LINES_SHOWN {
-        lines.push(text(format!("and {} more", card.lines.len() - LINES_SHOWN)).font(ty::MONO).color(c.ink_muted));
-    }
-    let commands = col()
-        .key("run-lines")
-        .padding(8.0)
-        .gap(4.0)
-        .radius(radius::ROW)
-        .fill(c.well)
-        .children(lines);
-    let blocked = card.person_changed || super::history::run_blocked(s, card.session, card.at_depth);
     let step_word = if card.steps == 1 { "step" } else { "steps" };
+    let mut details = col().key("run-details").gap(4.0).padding(space::ROW_PAD);
+    match &card.review {
+        None => {
+            details = details.child(text(card.latest.clone()).font(ty::BODY_STRONG).color(c.ink).truncate())
+                .child(text("Comparing with the saved design…").font(ty::LABEL).color(c.ink_muted));
+        }
+        Some(Err(error)) => {
+            details = details.child(text(format!("Could not compare the design. {error}")).font(ty::LABEL).color(c.warning).wrap());
+        }
+        Some(Ok(review)) => {
+            for (i, line) in review.lines.iter().enumerate() {
+                let font = if i == 0 { ty::LABEL_STRONG } else { ty::LABEL };
+                details = details.child(text(line.clone()).font(font).color(c.ink).wrap());
+            }
+            for picture in &review.pictures {
+                let (w, h) = picture.size();
+                let wide = width - 5.0 * space::ROW_PAD;
+                details = details.child(el().size(wide, wide * h as f32 / w as f32).pixels(picture).role("img").label("Before, after and changes"));
+            }
+        }
+    }
+    let notice = card.person_changed.then(|| text("You changed the design during this run. Undo run stops at your change.").font(ty::LABEL).color(c.warning).wrap());
+    let body = col().key("run-lines").mx(space::ROW_PAD).radius(radius::ROW).fill(c.well)
+        .max_h((height - if card.person_changed { 160.0 } else { 112.0 }).clamp(56.0, 400.0))
+        .scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(LINE_H).focusable(true).role("region").label("Changes since the last save").child(details);
     surface(c)
         .key("agent-run")
         .w(width)
@@ -159,22 +173,17 @@ pub fn run_card(s: &State, card: &RunCard, width: f32) -> El {
         .transition(motion::rise(motion::MODERATE, motion::MODERATE_EXIT, -6.0))
         .role("dialog")
         .label(format!("Run from {}", card.author))
-        .child(
-            col().px(12.0)
-                .pt(8.0)
-                .pb(12.0)
-                .gap(4.0)
-                .child(row().gap(8.0).items_center().child(icon(&glyphs::SPARKLE, 14.0).color(c.ink)).child(text(format!("Run from {} \u{b7} {} {step_word}", card.author, card.steps)).font(ty::LABEL).color(c.ink_muted)))
-                .child(text(format!("{} added, {} changed, {} removed", card.added, card.changed, card.removed)).font(ty::BODY_STRONG).color(c.ink).truncate())
-                .children(blocked.then(|| text("You changed the design during this run. Undo run stops at your change.").font(ty::LABEL).color(c.warning).wrap())),
-        )
-        .child(commands.mx(8.0))
-        .child(
-            row().padding(8.0).pt(12.0).gap(8.0).items_center()
-                .child(spacer())
-                .child(button(s, "keep-run", "Keep", s.keymap.caps(Action::KeepAgentRun), false).on_press(|s: &mut State| s.run(Action::KeepAgentRun)))
-                .child(button(s, "undo-run", "Undo run", s.keymap.caps(Action::UndoAgentRun), true).on_press(|s: &mut State| s.run(Action::UndoAgentRun))),
-        )
+        .child(col().px(12.0).py(space::ROW_PAD).gap(4.0)
+            .child(row().gap(space::ROW_PAD).items_center()
+                .child(icon(&glyphs::SPARKLE, 14.0).color(c.ink))
+                .child(text(format!("{} · {} {step_word}", card.author, card.steps)).font(ty::BODY_STRONG).color(c.ink).truncate().shrink()))
+            .child(text("Changes since the last save").font(ty::LABEL).color(c.ink_muted))
+            .children(notice))
+        .child(body)
+        .child(row().padding(space::ROW_PAD).gap(space::ROW_PAD).items_center()
+            .child(spacer())
+            .child(button(s, "undo-run", "Undo run", s.keymap.caps(Action::UndoAgentRun), false).on_press(|s: &mut State| s.run(Action::UndoAgentRun)))
+            .child(button(s, "keep-run", "Keep", s.keymap.caps(Action::KeepAgentRun), true).on_press(|s: &mut State| s.run(Action::KeepAgentRun))))
 }
 
 #[cfg(test)]

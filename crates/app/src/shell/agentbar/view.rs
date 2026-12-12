@@ -159,7 +159,6 @@ fn settings_row(s: &State) -> El {
         .py(space::ROW_PAD)
         .gap(space::ROW_PAD)
         .items_center()
-        .child(text("Agent changes").font(ty::LABEL).color(c.ink_muted))
         .child(segments)
         .child(spacer())
         .child(text(format!("Level: {}", s.agent_bar.level.name())).font(ty::LABEL).color(c.ink_muted).help("The level an agent session runs at, set when it starts"))
@@ -311,11 +310,11 @@ pub fn view(s: &State) -> Option<El> {
         .transition(motion::at_once())
         .role("dialog")
         .label("Ask an agent")
-        .children(talked.then(|| transcript(s, waiting)))
+        .children((talked && s.agents.run_card.is_none()).then(|| transcript(s, waiting)))
         .children(waiting.then(|| col().key("agent-waiting").px(WAITING_PAD).py(WAITING_PAD).child(waiting_row(s, turns.len().saturating_sub(1)))))
         .children(talked.then(|| el().h(1.0).mx(space::ROW_PAD).fill(c.rule)))
         .children(problem)
-        .children((project && !bar.agents.is_empty()).then(|| settings_row(s)))
+        .children((project && !waiting && s.agents.run_card.is_none()).then(|| settings_row(s)))
         .child(body);
     if card {
         panel = panel.on_key(|s: &mut State, ev: &rune::KeyEvent, tx: &mut rune::Tx| {

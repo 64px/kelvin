@@ -110,7 +110,7 @@ impl Bar {
                 Vec::new()
             }
         };
-        self.level = agents::level(&home.config).unwrap_or_default();
+        self.level = agents::level(&home.config).unwrap_or(Level::Read);
         let (offered, withheld) = agents::offered(agents::listed(found, own));
         self.agents = offered;
         if self.problem.is_none() {
@@ -128,11 +128,12 @@ fn project_of(s: &State) -> Option<PathBuf> {
 
 pub(super) fn follow_project(s: &mut State) {
     let project = project_of(s);
-    if s.agent_bar.project == project && s.agent_bar.home.is_some() {
+    if s.agent_bar.project == project {
         return;
     }
     stop(s);
     let bar = &mut s.agent_bar;
+    bar.home.get_or_insert_with(Home::of_this_computer);
     bar.project = project;
     let (conversation, problem) = match (bar.file(), &bar.project) {
         (Some(file), Some(project)) => Conversation::load(&file, project),
@@ -160,6 +161,9 @@ pub fn toggle(s: &mut State) {
         s.agent_bar.scan();
     }
     follow_project(s);
+    if let Some(&(session, _, _)) = s.agents.sessions.last() {
+        s.agent_bar.level = s.level_of(session);
+    }
     s.agent_bar.open = true;
     s.agent_bar.edit.focused = true;
 }
@@ -247,6 +251,9 @@ pub fn stop(s: &mut State) {
     let Some(mut running) = s.agent_bar.running.take() else { return };
     running.process.stop();
     s.agents.deny(&running.run, &running.sessions);
+    for &session in &running.sessions {
+        s.cancel_agent_run(session);
+    }
     s.drop_proposal_in_flight(Some(&running.sessions), "the user stopped the agent");
     if s.agents.pending.as_ref().is_some_and(|pending| running.sessions.contains(&pending.session)) {
         s.settle_proposal(false);
