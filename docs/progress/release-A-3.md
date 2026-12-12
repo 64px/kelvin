@@ -75,6 +75,13 @@ Other paths to ngspice:
 
 `kelvin.datasheet({file: "formulas.pdf"})` on `kicad/pcb_calculator/docs/tracks_width_formulas.pdf`: `pages: 11`, `outline[13]`: 1 "Temperature Rise in PCB Traces", 8 "Appendices", 8 "An Interesting Observation", 8 "ANOVA Tables Related to the Various Analyses", 9 "Table 2", 9 "Regression ofLn(I)vsLn(DT),Ln(W), and Ln(Th), DN Data", 9 "Table 3", 9 "Effects of Introducing Dummy Variable, D, Into The Regression (Refer to Table 2)", 10 "Table 4", 10 "Regression ofLn(I)vsLn(DT) and Ln(A), IPC (External) Data", 10 "Table 5", 10 "IPC (External) Results Using A = W*Th.", 10 "(Note almost no new information is obtained.)". No heading repeats; the missing spaces are the PDF's text runs.
 
+## Batch 3 checks
+
+- PC `int-A-3`: `cargo check --workspace --all-targets` 0; tests ax 106, cli 77 + mcp 6, engine 2659, plugins 177, render 85, no failures. The footprint border test fails with the `render/src/library.rs` fix removed.
+- PC `seat-app1`: app 1090 passed, 1 failed (`state_stays_small_...`, also failing on `v02`, O-L's batch).
+- App snapshots judged (the footprint preview change reaches the app): `footprint-viewer`, `footprint-viewer-filtered`, `place-footprint-chooser`, `sheet-chooser-many`. No page or drawing-sheet line in any preview, nothing else changed to the eye.
+- Mac, merged head: source gates and `agent-text` 0.
+
 ## Later version
 
 - Simulation at `project` through a real netlist check or a sandboxed ngspice.
