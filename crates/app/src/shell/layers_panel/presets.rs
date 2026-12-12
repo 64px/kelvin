@@ -121,8 +121,7 @@ fn same_objects(preset: &Preset, shown: &[i32]) -> bool {
 
 pub fn current(s: &State) -> Option<String> {
     let shown = visible_objects(s);
-    let mut presets = all(s);
-    presets.sort_by(|a, b| a.name.cmp(&b.name));
+    let presets = all(s);
     let matches = |preset: &&Preset| preset.flip == s.appearance.flipped && same_objects(preset, &shown) && visible_bits(s) == preset_bits(preset);
     presets.iter().find(matches).map(|preset| preset.name.clone())
 }
@@ -170,6 +169,11 @@ pub fn apply(s: &mut State, name: &str) {
     order.retain(|known| known != name);
     order.insert(0, name.to_owned());
     s.appearance.mru = order;
+    let count = s.doc.layers.iter().filter(|layer| layer.visible).count();
+    let noun = if count == 1 { "layer" } else { "layers" };
+    let show = super::super::keymap::Action::ShowAllBoardLayers;
+    s.ui.toasts.retain(|toast| !toast.action.is_some_and(|(_, action)| action == show));
+    s.say_with_action(format!("{name} preset"), format!("{count} {noun} shown"), ("Show all layers", show));
 }
 
 fn stored(s: &State) -> Vec<LayerPreset> {
@@ -234,11 +238,11 @@ pub fn open_switcher(s: &mut State) {
         advance(s, true);
         return;
     }
-    let items = mru(s);
+    let items: Vec<_> = all(s).into_iter().map(|preset| preset.name).collect();
     if items.is_empty() {
         return;
     }
-    let selected = 1 % items.len();
+    let selected = current(s).and_then(|name| items.iter().position(|item| *item == name)).unwrap_or(0);
     s.appearance.switcher = Some(Switcher { viewports: false, items, selected });
 }
 
@@ -280,25 +284,29 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 pub fn view(s: &State) -> Option<El> {
     let switcher = s.appearance.switcher.as_ref().filter(|_| s.ui.view == View::Board)?;
     let c = &s.theme.c;
+    let applied = if switcher.viewports { super::viewports::current(s) } else { current(s) };
     let rows = switcher.items.iter().enumerate().map(|(index, name)| {
-        let lit = index == switcher.selected;
+        let lit = applied.as_ref() == Some(name);
+        let focused = index == switcher.selected;
         row().key(format!("preset-switch-{index}"))
             .h(space::ROW_H)
             .px(space::ROW_PAD)
             .gap(8.0)
             .items_center()
             .radius(radius::ROW)
-            .fill(if lit { c.accent_wash } else { rune::Color::TRANSPARENT })
+            .fill(if lit { c.active } else { rune::Color::TRANSPARENT })
+            .border(1.0, if focused && !lit { c.ink_muted } else { rune::Color::TRANSPARENT })
             .hover(c.hover).press(c.pressed)
             .motion(motion::FAST)
             .cursor(Cursor::Pointer)
-            .role("menuitem")
+            .role("menuitemradio").checked(lit).label(name.clone())
             .on_press(move |s: &mut State| {
                 if let Some(switcher) = s.appearance.switcher.as_mut() {
                     switcher.selected = index;
                 }
                 accept(s);
             })
+            .child(el().w(space::DIALOG_PAD).children(lit.then(|| icon(&glyphs::CHECK, 14.0).color(c.ink))))
             .child(text(name.clone()).font(if lit { ty::LABEL_STRONG } else { ty::LABEL }).color(if lit { c.ink } else { c.ink_muted }).truncate())
             .child(spacer())
     });
@@ -417,6 +425,7 @@ pub fn scene(s: &mut State, switcher: bool) {
     apply(s, "Back Assembly View");
     s.appearance.preset_name = rune::TextEdit::new("Assembly review");
     save_current(s);
+    apply(s, "Assembly review");
     s.appearance.preset_name = rune::TextEdit::new("Back copper");
     if switcher {
         open_switcher(s);

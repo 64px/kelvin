@@ -119,3 +119,17 @@ fn a_saved_preset_holds_every_layer_bit_of_the_visible_set_including_layers_that
     assert_eq!(stored(&s, "Everything"), all);
     assert_eq!(presets::current(&s).as_deref(), Some("All Layers"), "the first preset with these bits is the built-in All Layers: it sorts before Everything");
 }
+
+#[test]
+fn layer_switcher_opens_on_the_applied_preset_in_panel_order() {
+    let mut s = opened();
+    presets::apply(&mut s, "Back Layers");
+    presets::apply(&mut s, "No Layers");
+    presets::open_switcher(&mut s);
+    let switcher = s.appearance.switcher.as_ref().unwrap();
+    assert_eq!(switcher.items[switcher.selected], "No Layers");
+    assert!(switcher.items.windows(2).all(|pair| pair[0] < pair[1]));
+    assert!(s.doc.layers.iter().all(|layer| !layer.visible));
+    s.run(super::keymap::Action::ShowAllBoardLayers);
+    assert!(s.doc.layers.iter().all(|layer| layer.visible));
+}

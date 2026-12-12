@@ -192,7 +192,8 @@ pub fn board_items<'a>(board: &'a Board, ids: &HashSet<Kiid>) -> Vec<Picked<'a>>
         .collect()
 }
 
-pub fn groups(items: &[Picked], board: Option<&Board>, origin: Option<OriginTransforms>) -> Vec<PropertyGroup> {
+pub fn groups(items: &[Picked], count: usize, board: Option<&Board>, origin: Option<OriginTransforms>) -> Vec<PropertyGroup> {
+    if items.len() != count { return Vec::new() }
     let Some(first) = items.first() else { return Vec::new() };
     if let [Picked { item: ItemRef::SchSheetPin(pin), .. }] = items {
         return vec![PropertyGroup { title: SHEET_PIN.into(), props: sheet_pin_rows(pin) }];
@@ -211,20 +212,15 @@ pub fn groups(items: &[Picked], board: Option<&Board>, origin: Option<OriginTran
             }
         }
     }
-    let wire_bus_dialog = kinds.len() > 1 && kinds.iter().all(|kind| matches!(kind, properties::Kind::SchLine | properties::Kind::SchJunction));
-    let candidates: Vec<&'static Prop> = if wire_bus_dialog {
-        kinds.iter().flat_map(|&kind| properties::properties(kind)).map(|listed| listed.prop).collect()
-    } else {
-        properties::properties(kinds[0]).into_iter().map(|listed| listed.prop).filter(|prop| kinds[1..].iter().all(|&kind| properties::find(kind, prop.name).is_some())).collect()
-    };
-    let common: Vec<&'static Prop> = candidates.into_iter().filter(|prop| !prop.is_hidden_from(HIDE_PROPERTIES_MANAGER) && !prop.is_hidden_from(HIDE_DESIGN_EDITORS)).collect();
+    let candidates = properties::properties(kinds[0]).into_iter().map(|listed| listed.prop);
+    let common: Vec<&'static Prop> = candidates.filter(|prop| !prop.is_hidden_from(HIDE_PROPERTIES_MANAGER) && !prop.is_hidden_from(HIDE_DESIGN_EDITORS)).collect();
     let mut shown: Vec<(&'static str, Property)> = Vec::new();
     for prop in common {
         if shown.iter().any(|(_, p)| p.name == prop.name) {
             continue;
         }
-        if let Some((value, current)) = common_value(items, prop, board, wire_bus_dialog, origin) {
-            let edit = edit_of(items, prop, &value, current, wire_bus_dialog, board.is_some());
+        if let Some((value, current)) = common_value(items, prop, board, origin) {
+            let edit = edit_of(items, prop, &value, current, board.is_some());
             shown.push((prop.group, Property { name: prop.name.into(), label: None, value, edit }));
         }
     }
@@ -246,6 +242,11 @@ pub fn groups(items: &[Picked], board: Option<&Board>, origin: Option<OriginTran
                 _ => continue,
             };
         }
+    }
+    if kinds.len() == 1 && matches!(kinds[0], properties::Kind::PcbTableCell | properties::Kind::SchTableCell) {
+        let (table, style): (Vec<_>, Vec<_>) = shown.into_iter().partition(|(group, p)| *group == "Table" || matches!(p.name.as_str(), "Text" | "Locked"));
+        return [("Table", table), ("Text style", style)].into_iter().filter(|(_, rows)| !rows.is_empty())
+            .map(|(title, rows)| PropertyGroup { title: title.into(), props: rows.into_iter().map(|(_, p)| p).collect() }).collect();
     }
     let fields = field_rows(items);
     if !fields.is_empty() && !group_order.contains(&FIELDS) {
@@ -429,7 +430,7 @@ fn field_rows(items: &[Picked]) -> Vec<Property> {
     let named: BTreeSet<&String> = per_item.iter().flatten().map(|(name, _)| name).collect();
     let names = footprint.then(|| "Value".to_owned()).into_iter().chain(named.into_iter().filter(|n| !footprint || n.as_str() != "Value").cloned());
     names
-        .filter(|name| properties::find(kind, name).is_none())
+        .filter(|name| properties::find(kind, name).is_none() && per_item.iter().all(|fields| fields.iter().any(|(n, _)| n == name)))
         .map(|name| {
             let mut texts = per_item.iter().map(|fields| fields.iter().find(|(n, _)| *n == name).map(|(_, text)| text));
             let first = texts.next().flatten();
@@ -439,8 +440,6 @@ fn field_rows(items: &[Picked]) -> Vec<Property> {
             };
             let edit = if footprint {
                 Edit::ReadOnly(Some("Kelvin cannot set this field by name yet.".into()))
-            } else if per_item.iter().any(|fields| fields.iter().all(|(n, _)| *n != name)) {
-                Edit::ReadOnly(Some("Some selected items have no field of this name; the engine adds a field to one item only through the symbol fields table.".into()))
             } else {
                 Edit::Field
             };
@@ -449,22 +448,23 @@ fn field_rows(items: &[Picked]) -> Vec<Property> {
         .collect()
 }
 
-fn common_value(items: &[Picked], prop: &Prop, board: Option<&Board>, skip_missing: bool, origin: Option<OriginTransforms>) -> Option<(PropValue, Option<Value>)> {
+fn common_value(items: &[Picked], prop: &Prop, board: Option<&Board>, origin: Option<OriginTransforms>) -> Option<(PropValue, Option<Value>)> {
     let mut common: Option<Value> = None;
-    let mut carriers = items.iter().filter(|picked| !skip_missing || properties::find_for(&picked.cx(), &picked.item, prop.name).is_some()).peekable();
-    let first = carriers.peek()?.cx();
-    for picked in carriers {
+    let first = items.first()?.cx();
+    let mut mixed = false;
+    for picked in items {
         let own = properties::find_for(&picked.cx(), &picked.item, prop.name)?;
-        if own.prop.is_hidden_from(HIDE_PROPERTIES_MANAGER) || choices(own.prop) != choices(prop) {
+        if own.prop.is_hidden_from(HIDE_PROPERTIES_MANAGER) || own.prop.is_hidden_from(HIDE_DESIGN_EDITORS) || choices(own.prop) != choices(prop) {
             return None;
         }
         match properties::get(&picked.cx(), &picked.item, prop.name) {
-            Ok(value) if common.as_ref().is_some_and(|c| *c != value) => return Some((PropValue::Mixed, None)),
+            Ok(value) if common.as_ref().is_some_and(|c| *c != value) => mixed = true,
             Ok(value) => common = Some(value),
             Err(PropError::NotAvailable | PropError::NoSuchProperty(_)) => return None,
             Err(_) => return Some((PropValue::Unavailable, None)),
         }
     }
+    if mixed { return Some((PropValue::Mixed, None)) }
     let value = common?;
     Some((shown(prop, value.clone(), &first, board, board.is_none(), origin), Some(value)))
 }
@@ -481,7 +481,7 @@ fn choices(prop: &Prop) -> Option<Choices> {
     }
 }
 
-fn edit_of(items: &[Picked], prop: &'static Prop, value: &PropValue, current: Option<Value>, skip_missing: bool, on_board: bool) -> Edit {
+fn edit_of(items: &[Picked], prop: &'static Prop, value: &PropValue, current: Option<Value>, on_board: bool) -> Edit {
     if *value == PropValue::Unavailable {
         return Edit::ReadOnly(Some("Kelvin cannot read this property yet.".into()));
     }
@@ -489,9 +489,6 @@ fn edit_of(items: &[Picked], prop: &'static Prop, value: &PropValue, current: Op
     for picked in items {
         let cx = picked.cx();
         let (Some(listed), Some(class)) = (properties::find_for(&cx, &picked.item, prop.name), properties::class_of(picked.item.kind())) else {
-            if skip_missing && properties::find_for(&cx, &picked.item, prop.name).is_none() {
-                continue;
-            }
             return Edit::ReadOnly(None);
         };
         copper |= properties::layer_limit(listed.owner.name, listed.prop.name) == Some(properties::LayerLimit::EnabledCopper);

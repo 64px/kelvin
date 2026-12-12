@@ -256,6 +256,14 @@ pub fn screen(s: &State, at: V2) -> [f32; 2] {
     screen_on(canvas(s), at)
 }
 
+pub(super) fn screen_bounds(s: &State, lo: V2, hi: V2) -> [f32; 4] {
+    let c = canvas(s);
+    let [left, top] = screen_on(c, lo);
+    let [right, bottom] = screen_on(c, hi);
+    let x = if c.scene.mirror { c.viewport()[0] as f32 - right } else { left };
+    [x, top, right - left, bottom - top]
+}
+
 fn screen_on(c: &Canvas, at: V2) -> [f32; 2] {
     let viewport = c.viewport();
     [
@@ -1427,6 +1435,7 @@ pub fn status(s: &State) -> Option<String> {
         Some(Active::Origin("grid")) => return Some(format!("{} · click to place the grid origin · Esc ends", s.keymap.binding(Action::GridSetOrigin).name)),
         Some(Active::Origin(_)) => return Some(format!("{} · click to place the origin of the drill and place files · Esc ends", s.keymap.binding(Action::DrillOrigin).name)),
         Some(Active::LocalRatsnest) => return Some(format!("{} · click a pad or a footprint to toggle its ratsnest, click on nothing to restore all · Esc ends", s.keymap.binding(Action::LocalRatsnest).name)),
+        None if matches!(s.ui.view, View::Board | View::Footprint) => return None,
         None => return s.entered_group_name().map(|name| if name.is_empty() { "Inside an unnamed group · Esc leaves it".to_string() } else { format!("Inside group {name} · Esc leaves it") }),
     };
     let name = s.action_name(action);

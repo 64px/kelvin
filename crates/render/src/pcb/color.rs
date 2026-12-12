@@ -51,6 +51,8 @@ pub enum ItemClass {
     Image,
     FilledShape,
     CopperShape,
+    Text,
+    Field,
     Other,
 }
 
@@ -88,6 +90,7 @@ pub struct Paint {
 #[derive(Clone)]
 pub struct RenderSettings {
     pub colors: HashMap<i32, Color4d>,
+    legacy_text: bool,
     pub background: Color4d,
     pub high_contrast: HighContrastMode,
     pub high_contrast_layers: HashSet<i32>,
@@ -99,9 +102,21 @@ pub struct RenderSettings {
     pub net_color_table: Vec<Color4d>,
 }
 
+fn contrast_ink(background: &Color4d) -> Color4d {
+    if background.relative_luminance() > 0.179 { Color4d::BLACK } else { Color4d::WHITE }
+}
+
+fn readable(ink: &Color4d, background: &Color4d) -> bool {
+    let a = ink.mix(background, ink.a).relative_luminance();
+    let b = background.relative_luminance();
+    (a.max(b) + 0.05) >= 4.5 * (a.min(b) + 0.05)
+}
+
 impl RenderSettings {
     pub fn new(palette: Palette) -> RenderSettings {
-        RenderSettings::load(palette, &palette.theme())
+        let mut settings = RenderSettings::load(palette, &palette.theme());
+        settings.legacy_text = !palette.is_kelvin();
+        settings
     }
 
     pub fn load(palette: Palette, theme: &HashMap<i32, Color4d>) -> RenderSettings {
@@ -130,6 +145,7 @@ impl RenderSettings {
         }
         RenderSettings {
             colors,
+            legacy_text: false,
             background,
             high_contrast: HighContrastMode::Normal,
             high_contrast_layers: HashSet::new(),
@@ -187,6 +203,14 @@ impl RenderSettings {
                 color = net_color.clone();
             }
         }
+        if paint.class == ItemClass::Pad && paint.opaque && is_netname_layer(layer) {
+            color = contrast_ink(&self.layer_color(layer - NETNAMES_LAYER_ID_START));
+        }
+        if self.legacy_text && matches!(paint.class, ItemClass::Text | ItemClass::Field) && !readable(&color, &self.background) {
+            let ink = contrast_ink(&self.background);
+            let muted = ink.mix(&self.background, 0.65);
+            color = if paint.class == ItemClass::Field && readable(&muted, &self.background) { muted } else { ink };
+        }
         if let Some(mix) = self.zone_fill_mix.filter(|_| paint.class == ItemClass::Zone && is_zone_fill_layer(original)) {
             color = color.mix(&self.background, mix);
         }
@@ -219,7 +243,7 @@ impl RenderSettings {
             ItemClass::Zone => self.opacity.zone,
             ItemClass::Image => self.opacity.image,
             ItemClass::FilledShape => self.opacity.filled_shape,
-            ItemClass::Other => 1.0,
+            ItemClass::Text | ItemClass::Field | ItemClass::Other => 1.0,
         };
         if paint.tint != 0 {
             let tint = Color4d::new(

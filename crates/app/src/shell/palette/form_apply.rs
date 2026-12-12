@@ -51,7 +51,9 @@ pub(super) fn send_checked(s: &mut State, call: Call, then_steps: impl FnOnce(&m
             Err(error) => then_failed(s, error),
         };
     }
-    s.engine_send_checked(call, then_ok, then_failed);
+    let mut calls = vec![call];
+    calls.extend(crate::dialogs::pcb::zone_manager::renames(form));
+    s.engine_send_checked(calls, then_ok, then_failed);
 }
 
 fn same_form(s: &State, name: &'static str, title: &'static str) -> bool {

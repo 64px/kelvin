@@ -10,7 +10,8 @@ use kelvin_engine::sch::connectivity::design::Design as TextResolver;
 use kelvin_engine::sch::lib_symbol::LibItem;
 use kelvin_engine::sch::screen::{SchItem, Screen};
 use kelvin_engine::sch::symbol::Symbol;
-use rune::{Color, El, LineCap, Shape, canvas};
+use rune::{Color, El, LineCap, Shape, canvas, el, text};
+use crate::theme::{space, text as ty};
 
 use super::super::{SHEET, State, View};
 use super::{board, screen, world};
@@ -135,16 +136,16 @@ pub fn overlay(s: &State) -> Vec<El> {
         return Vec::new();
     }
     let mut labels = Vec::new();
-    let shape = boxes.into_iter().fold(Shape::new(), |shape, ((lo, hi), color, label)| {
-        let corners: Vec<[f32; 2]> = [lo, V2::new(hi.x, lo.y), hi, V2::new(lo.x, hi.y)].into_iter().map(|p| screen(s, p)).collect();
-        if let Some(label) = label {
-            labels.push((label, corners[0]));
-        }
-        shape.stroke_with(corners, true, 1.0, LineCap::Butt, color.alpha(0.55))
-    });
     let width = line_width(s);
+    let shape = boxes.into_iter().fold(Shape::new(), |shape, ((lo, hi), color, label)| {
+        let [x, y, w, h] = super::screen_bounds(s, lo, hi);
+        if let Some(reference) = label.filter(|name| w >= space::ROW_PAD * name.chars().count() as f32 && h >= space::FIELD_H) {
+            labels.push(text(reference).font(ty::MICRO).color(s.theme.c.ink).fill(s.theme.c.panel).pin(Some(x), Some(y), None, None));
+        }
+        let corners = vec![[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+        shape.stroke_with(corners, true, width, LineCap::Butt, color.alpha(0.55))
+    });
     let shape = hulls(s).into_iter().fold(shape, |shape, (points, color)| shape.stroke_with(points.into_iter().map(|p| screen(s, super::editor(s).mirror(s, p))).collect::<Vec<_>>(), true, width, LineCap::Butt, color.alpha(0.55)));
-    let mut out = vec![canvas(shape).key("bounding-boxes").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))];
-    out.extend(labels.into_iter().map(|(label, at)| super::draw_marks::value_pill(s, label, [at[0] + 2.0, at[1] - 18.0])));
-    out
+    vec![el().key("bounding-boxes").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).clip_rounded(0.0).inert()
+        .child(canvas(shape).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))).children(labels)]
 }

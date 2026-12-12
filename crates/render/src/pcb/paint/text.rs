@@ -430,7 +430,13 @@ impl Painter<'_> {
         if field.is_some() && !text.base.visible {
             return;
         }
-        self.class = ItemClass::Other;
+        self.class = if self.st.display.plotting || self.st.display.printing {
+            ItemClass::Other
+        } else if matches!(field, Some(FieldId::Reference | FieldId::Value)) {
+            ItemClass::Field
+        } else {
+            ItemClass::Text
+        };
         self.deps |= deps::VISIBILITY | deps::ACTIVE_LAYER;
         if field.is_some() {
             self.deps |= deps::SELECTION;

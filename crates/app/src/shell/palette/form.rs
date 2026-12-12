@@ -45,7 +45,7 @@ pub struct Field {
     pub input: Input,
     pub error: Option<String>,
     pub label: String,
-    pub(in crate::shell) choice_labels: Vec<String>,
+    pub(crate) choice_labels: Vec<String>,
     pub(super) follows: Vec<(&'static str, Vec<String>)>,
     pub hint: Option<String>,
     pub unit_text: Option<&'static str>,
@@ -109,6 +109,7 @@ pub struct Form {
     pub changed: Option<usize>,
     pub cursor: Option<usize>,
     pub rows: Vec<usize>,
+    pub zone_names: std::collections::BTreeMap<usize, (String, TextEdit)>,
     pub picker: Option<usize>,
     pub details: Option<Box<Details>>,
     pub targets: Vec<(String, [i64; 2], Vec<String>)>,
@@ -567,6 +568,7 @@ impl Form {
             changed: None,
             cursor: None,
             rows: Vec::new(),
+            zone_names: Default::default(),
             picker: None,
             details: None,
             targets: Vec::new(),
@@ -738,7 +740,7 @@ impl Form {
             .collect();
         let ids = s.shown_selection().iter().map(ToString::to_string).collect();
         let (document, page) = sheet_of(s);
-        Some(Form { name, title, description, fields, units, outcome: Outcome::Missing(Vec::new()), dialog: Some(dialog), ids, document, page, export: None, import: None, table: None, alternates: None, creating: None, messages: Vec::new(), summary: None, pool: Vec::new(), filter: 0, changed: None, cursor: None, rows: Vec::new(), picker: None, details: None, targets: Vec::new(), checker: None, own_steps: Vec::new(), applying: false, subject: String::new(), effect: true })
+        Some(Form { name, title, description, fields, units, outcome: Outcome::Missing(Vec::new()), dialog: Some(dialog), ids, document, page, export: None, import: None, table: None, alternates: None, creating: None, messages: Vec::new(), summary: None, pool: Vec::new(), filter: 0, changed: None, cursor: None, rows: Vec::new(), zone_names: Default::default(), picker: None, details: None, targets: Vec::new(), checker: None, own_steps: Vec::new(), applying: false, subject: String::new(), effect: true })
     }
 
     pub fn values(&self) -> Values {
@@ -977,7 +979,9 @@ pub fn check(s: &mut State) {
         form.outcome = Outcome::Preview(Diff::default());
         return;
     }
-    form.outcome = match engine.preview_batch_output(&[form.call()]) {
+    let mut calls = vec![form.call()];
+    calls.extend(crate::dialogs::pcb::zone_manager::renames(form));
+    form.outcome = match engine.preview_batch_output(&calls) {
         Ok((diff, output, writes_files)) => {
             form.changed = output.first().and_then(|answer| answer["changed"].as_u64()).map(|n| n as usize);
             form.effect = writes_files || !diff.is_empty() || form.changed.is_some_and(|n| n > 0) || form.dialog.is_none();
@@ -1422,7 +1426,7 @@ fn picker_chip(key: String, label: &str, color: Option<Color>, on: bool, c: &Col
         .checked(on)
         .motion(motion::FAST)
         .children(swatch)
-        .child(text(label.to_owned()).font(ty::LABEL).color(if on { c.ink } else { c.ink_muted }))
+        .child(super::super::chrome::cut(text(label.to_owned()).font(ty::LABEL).color(if on { c.ink } else { c.ink_muted }).min_w(0.0).shrink(), label, super::super::chrome::Cut::Tail))
 }
 
 fn open_picker(s: &mut State, index: usize) {
@@ -1431,10 +1435,21 @@ fn open_picker(s: &mut State, index: usize) {
     }
 }
 
-fn picker_field(field: &Field, index: usize, edit: &TextEdit, input: El, open: bool, c: &Colors) -> El {
+fn picker_field(field: &Field, index: usize, edit: &TextEdit, input: El, form: &Form, c: &Colors) -> El {
     let name = field.def.name;
     let needle = edit.text.trim().to_lowercase();
-    let matching: Vec<(usize, &Pick)> = field.picks.iter().enumerate().filter(|(_, pick)| needle.is_empty() || pick.label.to_lowercase().contains(&needle)).collect();
+    let open = form.picker == Some(index);
+    let references = form.dialog.is_some_and(|dialog| dialog.command == "board.find_footprint");
+    let mut matching: Vec<_> = field.picks.iter().enumerate().filter(|(_, pick)| {
+        if references { pick.value.to_lowercase().starts_with(&needle) } else { needle.is_empty() || pick.label.to_lowercase().contains(&needle) }
+    }).collect();
+    if references {
+        matching.sort_by_key(|(_, pick)| !pick.value.eq_ignore_ascii_case(&needle));
+    }
+    let heading = (references && open).then(|| {
+        let words = if needle.is_empty() { "Footprints".to_string() } else if matching.is_empty() { format!("No matches for {}", edit.text) } else { format!("Matches for {}", edit.text) };
+        parts::section_heading(c, words)
+    });
     let more = matching.len().saturating_sub(field.picks_shown);
     let set = move |value: String| {
         move |s: &mut State| {
@@ -1481,7 +1496,10 @@ fn picker_field(field: &Field, index: usize, edit: &TextEdit, input: El, open: b
             .child(text("Browse…").font(ty::LABEL).color(c.ink))
             .on_press_tx(|s: &mut State, tx| crate::dialogs::page_settings::browse(&*s, tx))
     });
-    let chips = open.then(|| row().flex_wrap().gap(crate::theme::step::S1H).items_center().children(empty).children(chips).children(tail));
+    let chips = open.then(|| {
+        let list = if references { rune::col().w_full() } else { row().flex_wrap().items_center() };
+        list.gap(crate::theme::step::S1H).children(heading).children(empty).children(chips).children(tail)
+    });
     let preview = field.swatch.then(|| swatch_preview(name, index, &edit.text, c));
     col().gap(crate::theme::step::S1H).grow(1.0).min_w(0.0).child(row().gap(crate::theme::step::S1H).items_center().children(preview).child(input.grow(1.0).min_w(0.0)).child(toggle).children(browse)).children(chips)
 }
@@ -1537,7 +1555,7 @@ pub(super) fn dialog_row(form: &Form, index: usize, help: &'static str, inline: 
     }
     let control = match &field.input {
         Input::Text(edit) if field.read_only => text(edit.text.clone()).font(ty::LABEL).color(c.read_only_ink).grow(1.0).min_w(0.0),
-        Input::Text(edit) if field.has_picker() => picker_field(field, index, edit, text_field(field, index, edit, form.units, c), form.picker == Some(index), c),
+        Input::Text(edit) if field.has_picker() => picker_field(field, index, edit, text_field(field, index, edit, form.units, c), form, c),
         Input::Text(edit) if field.def.kind == kelvin_engine::core::ArgKind::Text => text_field(field, index, edit, form.units, c).grow(1.0).min_w(0.0),
         Input::Text(edit) => text_field(field, index, edit, form.units, c).w(DIALOG_INPUT_W),
         Input::Choice(chosen) if field.three_state => fields::three_state_field(field, index, *chosen, c),
@@ -1615,13 +1633,22 @@ fn dialog_fields(s: &State, form: &Form, dialog: &Dialog, c: &Colors) -> El {
     fields = fields.children(form_alternates::section(form, dialog, &s.theme));
     let zones = crate::dialogs::pcb::zone_manager::order(s, form);
     if !form.rows.is_empty() {
-        fields = fields.child(super::form_zone::toolbar(&s.theme)).children(zones.iter().map(|&at| super::form_zone::zone_row(s, form, at, c)));
-        if form.cursor.is_some() {
-            fields = fields.child(super::form_zone::preview(c));
+        if zones.is_empty() {
+            fields = fields.child(text("No zones match this filter.").font(ty::LABEL).color(c.ink_muted));
+        } else {
+            if form.cursor.is_some_and(|at| zones.contains(&at)) {
+                fields = fields.child(super::form_zone::preview(c));
+            }
+            fields = fields.child(super::form_zone::toolbar(&s.theme)).children(zones.iter().map(|&at| super::form_zone::zone_row(s, form, at, c)));
         }
     }
+    if dialog.command == "board.find_footprint" {
+        fields = fields.child(text("Then click to place it back.").font(ty::LABEL).color(c.ink_muted));
+    }
     if dialog.command == "netclass.assign" {
-        fields = fields.child(text(crate::dialogs::sch::assign_netclass::note(s.ui.view)).font(ty::LABEL).color(c.ink_muted).wrap());
+        let setup = if s.ui.view == View::Board { "Edit net classes in Board Setup" } else { "Edit net classes in Schematic Setup" };
+        fields = fields.child(super::hotkeys::button("netclass-setup", setup, false, &s.theme.kit)
+            .on_press(crate::dialogs::sch::assign_netclass::setup));
     }
     fields
 }

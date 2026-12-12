@@ -145,7 +145,17 @@ impl ItemAction {
 }
 
 #[derive(Clone, Debug, PartialEq, Hash)]
+pub struct SelectionMember {
+    pub id: Kiid,
+    pub kind: String,
+    pub reference: String,
+    pub value: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Hash)]
 pub struct Selection {
+    pub members: Vec<SelectionMember>,
+    pub remaining: usize,
     pub kind: String,
     pub reference: String,
     pub value: String,

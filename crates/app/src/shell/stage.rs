@@ -12,7 +12,7 @@ use rune::{Align, Cursor, El, PointerEvent, Tx, col, el, text};
 use serde_json::json;
 
 use super::frame::{Frame, fit_margins};
-use super::model::Selection;
+use super::model::{Selection, SelectionMember};
 use super::open::Opening;
 use super::probe;
 use super::{BOARD, FOOTPRINT, GERBER, SHEET, SYMBOL, State, View, footprint_editor, gerbview, hierarchy, inspector, layers_panel, props, symbol_editor, tools, viewer3d};
@@ -221,7 +221,7 @@ impl State {
         let (groups, actions) = match (self.ui.view, &self.sheets, &engine.design().schematic, &engine.design().board) {
             (View::Schematic, Some(sheets), Some(schematic), _) => {
                 let picked = props::screen_items(sheets.screen(schematic), &shown, &schematic.hierarchy[sheets.current].path);
-                let mut groups = props::groups(&picked, None, None);
+                let mut groups = props::groups(&picked, shown.len(), None, None);
                 let rows = props::sheet_hierarchical_path(&picked, schematic, &engine.design().text_vars, sheets.current).into_iter().chain(props::text_exclusion_row(&picked));
                 if let Some(last) = groups.last_mut() {
                     last.props.extend(rows);
@@ -240,20 +240,32 @@ impl State {
                     Some(pcb) => props::painted_board_items(board, &ids, |id| pcb.painted(id)),
                     None => props::board_items(board, &ids),
                 };
-                (props::groups(&picked, Some(board), Some(self.display_origin_transforms())), props::item_actions(&picked))
+                (props::groups(&picked, shown.len(), Some(board), Some(self.display_origin_transforms())), props::item_actions(&picked))
             }
             (View::Footprint, ..) => match self.footprint_editor.board.as_ref() {
                 Some(board) => {
                     let picked = props::board_items(board, &self.selected);
-                    (props::groups(&picked, Some(board), Some(self.display_origin_transforms())), props::item_actions(&picked))
+                    (props::groups(&picked, shown.len(), Some(board), Some(self.display_origin_transforms())), props::item_actions(&picked))
                 }
                 None => (Vec::new(), Vec::new()),
             },
             _ => (Vec::new(), Vec::new()),
         };
         if shown.len() > 1 {
-            return Some(Selection { kind: String::new(), reference: format!("{} objects selected", shown.len()), value: String::new(), groups, actions, stand_in: None });
+            let members: Vec<_> = shown.iter().take(10).map(|&id| self.selection_member(id).unwrap_or_else(|| SelectionMember {
+                id, kind: "Item".into(), reference: id.to_string(), value: String::new(),
+            })).collect();
+            return Some(Selection {
+                remaining: shown.len() - members.len(), members, kind: String::new(), reference: format!("{} objects selected", shown.len()),
+                value: String::new(), groups, actions, stand_in: None,
+            });
         }
+        let SelectionMember { kind, reference, value, .. } = self.selection_member(first)?;
+        Some(Selection { members: Vec::new(), remaining: 0, kind, reference, value, groups, actions, stand_in: None })
+    }
+
+    fn selection_member(&self, first: Kiid) -> Option<SelectionMember> {
+        let engine = self.engine.as_ref()?;
         let (kind, label) = match self.ui.view {
             View::Board | View::Board3d | View::Gerber | View::Footprint => tools::description(self, first)?,
             View::Symbol => return None,
@@ -271,7 +283,7 @@ impl State {
             Some(c) => (c.reference.clone(), c.value.clone()),
             None => (label, String::new()),
         };
-        Some(Selection { kind, reference, value, groups, actions, stand_in: None })
+        Some(SelectionMember { id: first, kind, reference, value })
     }
 
     pub fn selection_bounds(&self) -> Option<(V2, V2)> {
@@ -687,6 +699,7 @@ pub(super) fn canvas_overlays(s: &State, canvas_shown: bool) -> Vec<El> {
     out.extend(tools::cursor(s).filter(|_| canvas_shown));
     out.extend(s.ui.marquee.map(|m| marquee(s, m)));
     out.extend(tools::overlay(s));
+    out.extend(super::find_bar::match_ring(s));
     out.extend(super::autoplace::overlay(s));
     out.extend(super::plugins::overlay(s));
     out

@@ -120,6 +120,13 @@ fn command_label<'a>(s: &'a State, name: &'a str) -> String {
 }
 
 fn runnables(s: &State, in_view: impl Fn(Scope) -> bool) -> Vec<Runnable> {
+    let meta = |b: &Binding| {
+        let meta = b.group.to_owned();
+        match s.checked(b.action) {
+            Some(on) => format!("{meta} \u{b7} {}", if on { "On" } else { "Off" }),
+            None => meta,
+        }
+    };
     let binds = &s.keymap.binds;
     let own = |b: &Binding| b.scope != Scope::Everywhere && in_view(b.scope);
     let replaced = |b: &Binding| b.scope == Scope::Everywhere && binds.iter().any(|o| own(o) && o.name == b.name);

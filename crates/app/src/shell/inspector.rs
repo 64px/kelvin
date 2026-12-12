@@ -5,6 +5,7 @@ mod edit;
 mod gate;
 #[cfg(test)]
 mod item_dialog_tests;
+mod members;
 mod scenes;
 mod symbol;
 mod value;
@@ -16,6 +17,8 @@ use kelvin_engine::properties::units::{get_text, string_from_value};
 use rune::{Align, Color, Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, icon, row, spacer, text, text_input};
 
 pub use edit::{Draft, Popup};
+pub(super) use members::breadcrumb;
+pub(crate) use members::empty_fields;
 pub use scenes::{long_sheet_path, scene};
 
 use super::chrome::{face, group_label, icon_button, panel};
@@ -26,7 +29,7 @@ use super::{LayerId, State, View, icons};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
 pub const WIDTH: f32 = 272.0;
-const NAME_WIDTH: f32 = 144.0;
+const NAME_WIDTH: f32 = 76.0;
 const SWATCH: f32 = 12.0;
 const SWITCH_W: f32 = 26.0;
 const FIELD: &str = "inspector-field";
@@ -80,7 +83,7 @@ pub(crate) fn switch(on: Option<bool>, c: &Colors) -> El {
 fn value(s: &State, p: &Property, ink: Color, c: &Colors) -> El {
     match &p.value {
         PropValue::Text(t) if p.name == super::props::HIERARCHICAL_PATH => plain(t, ink).truncate_head(),
-        PropValue::Text(t) if t.is_empty() => quiet("\u{2014}", "This field is empty.", c),
+        PropValue::Text(t) if t.is_empty() => quiet("(none)", "This field is empty.", c),
         PropValue::Text(t) => plain(t, ink),
         PropValue::Distance { iu, schematic, area: false } => {
             let nm = match p.name.as_str() {
@@ -103,8 +106,9 @@ fn value(s: &State, p: &Property, ink: Color, c: &Colors) -> El {
         PropValue::Flag(on) => plain(if *on { "Yes" } else { "No" }, ink),
         PropValue::Color { css, hex } => swatched(rune::color::hex(hex).unwrap_or(Color::TRANSPARENT), css, ink, c),
         PropValue::Layer { id, name } => swatched(s.layer_color(LayerId(*id as u8)), name, ink, c),
-        PropValue::Mixed if p.edit == Edit::Toggle => switch(None, c),
-        PropValue::Mixed => quiet("Mixed", "The selected items have different values.", c),
+        PropValue::Mixed if p.edit == Edit::Toggle => row().items_center().gap(space::ROW_PAD)
+            .child(quiet("\u{2014} mixed \u{2014}", "The selected items have different values.", c)).child(switch(None, c)),
+        PropValue::Mixed => quiet("\u{2014} mixed \u{2014}", "The selected items have different values.", c),
         PropValue::Unavailable => quiet("Unavailable", "Kelvin cannot read this property yet.", c),
     }
 }
@@ -166,20 +170,22 @@ fn prop_row(s: &State, p: &Property, c: &Colors) -> El {
     let editing = !locked && d.row.as_deref() == Some(p.name.as_str()) && s.draft_live();
     let label = s.tr(p.label.as_deref().unwrap_or(&p.name)).to_owned();
     let toggle = p.edit == Edit::Toggle;
-    let name = text(label.clone()).font(ty::LABEL).color(c.ink_muted).w(if toggle { WIDTH - 2.0 * space::ROW_PAD - 16.0 - SWITCH_W } else { NAME_WIDTH }).shrink().max_lines(1).truncate().help_when_truncated(label);
-    let base = row().key(cell_key(&p.name)).min_h(space::ROW_H).px(space::ROW_PAD).py(crate::theme::step::HALF).gap(8.0).items_center().radius(radius::ROW).child(name);
+    let name = text(label.clone()).font(ty::LABEL).color(c.ink_muted).max_lines(1).truncate().help_when_truncated(label);
+    let name = if toggle { name.grow(1.0).min_w(0.0) } else { name.w(NAME_WIDTH) };
+    let base = |control| super::parts::field_row(name, control, false)
+        .key(cell_key(&p.name)).min_h(space::ROW_H).px(space::ROW_PAD).py(crate::theme::step::HALF).gap(space::ROW_PAD).radius(radius::ROW);
     let line = match &p.edit {
         _ if locked => {
             let shown = if toggle {
-                row().grow(1.0).min_w(0.0).justify_end().child(value(s, p, c.ink_muted, c))
+                row().justify_end().child(value(s, p, c.ink_muted, c))
             } else {
                 el().grow(1.0).min_w(0.0).child(value(s, p, c.ink_muted, c))
             };
-            base.child(shown).disabled(true)
+            base(shown).disabled(true)
         }
         Edit::ReadOnly(reason) => {
             let shown = el().grow(1.0).min_w(0.0).child(value(s, p, c.read_only_ink, c));
-            let line = base.child(shown);
+            let line = base(shown);
             match reason {
                 Some(reason) => line.help(reason.clone()),
                 None => line,
@@ -190,13 +196,14 @@ fn prop_row(s: &State, p: &Property, c: &Colors) -> El {
             let cell = if open {
                 field(s, &p.name, c)
             } else if toggle {
-                row().grow(1.0).min_w(0.0).justify_end().child(value(s, p, c.ink, c))
+                row().justify_end().child(value(s, p, c.ink, c))
             } else {
-                el().grow(1.0).min_w(0.0).child(value(s, p, c.ink, c))
+                super::chrome::field_state(row().grow(1.0).min_w(0.0).items_center().h(space::FIELD_H).px(space::ROW_PAD)
+                    .radius(radius::ROW).child(value(s, p, c.ink, c)), c, super::chrome::FieldState::Editable)
             };
             let chevron = matches!(edit, Edit::Choice { .. }).then(|| icon(&rune_kit::glyphs::CHEVRON_DOWN, 12.0).color(c.ink_muted));
             let (press, keys) = (p.name.clone(), p.name.clone());
-            base.child(cell)
+            base(cell)
                 .children(chevron)
                 .fill(if editing && d.popup.is_some() { c.selected_wash } else { Color::TRANSPARENT })
                 .hover(c.hover).press(c.pressed)
@@ -228,19 +235,21 @@ enum Entry<'a> {
     Prop(&'a Property),
 }
 
-fn said(p: &Property) -> bool {
-    !(matches!(p.edit, super::props::Edit::ReadOnly(_)) && matches!(&p.value, PropValue::Text(text) if text.is_empty()))
+fn optional_empty(p: &Property) -> bool {
+    matches!(&p.value, PropValue::Text(text) if text.is_empty()) && !matches!(p.name.as_str(), "Name" | "Zone Name" | "Text")
 }
 
-fn entries(sel: &Selection) -> impl Iterator<Item = Entry<'_>> {
+fn entries<'a>(s: &State, sel: &'a Selection) -> impl Iterator<Item = Entry<'a>> + use<'a> {
+    let show = s.ui.show_empty_fields;
+    let said = move |p: &Property| show || !optional_empty(p);
     let leads = |g: &&super::model::PropertyGroup| sel.kind == "Symbol" && g.title == "Fields";
     let first = sel.groups.iter().filter(leads);
     let rest = sel.groups.iter().filter(move |g| !leads(g));
-    first.chain(rest).filter(|g| g.props.iter().any(said)).flat_map(|g| std::iter::once(Entry::Group(&g.title)).chain(g.props.iter().filter(|p| said(p)).map(Entry::Prop)))
+    first.chain(rest).filter(move |g| g.props.iter().any(said)).flat_map(move |g| std::iter::once(Entry::Group(&g.title)).chain(g.props.iter().filter(move |p| said(p)).map(Entry::Prop)))
 }
 
 fn entry_key(s: &State, i: usize) -> Cow<'_, str> {
-    match s.doc.selection.as_ref().and_then(|sel| entries(sel).nth(i)) {
+    match s.doc.selection.as_ref().and_then(|sel| entries(s, sel).nth(i)) {
         Some(Entry::Group(title)) => Cow::Owned(format!("group-{title}")),
         Some(Entry::Prop(p)) => Cow::Owned(row_key(&p.name)),
         None => Cow::Borrowed("missing"),
@@ -249,7 +258,7 @@ fn entry_key(s: &State, i: usize) -> Cow<'_, str> {
 
 fn entry_row(s: &State, i: usize) -> El {
     let c = &s.theme.c;
-    match s.doc.selection.as_ref().and_then(|sel| entries(sel).nth(i)) {
+    match s.doc.selection.as_ref().and_then(|sel| entries(s, sel).nth(i)) {
         Some(Entry::Group(title)) => group_label(c, s.tr(title)),
         Some(Entry::Prop(p)) => prop_row(s, p, c),
         None => el(),
@@ -257,19 +266,11 @@ fn entry_row(s: &State, i: usize) -> El {
 }
 
 fn title(s: &State, sel: &Selection, c: &Colors) -> El {
-    row().h(space::CONTROL + 8.0)
-        .pl(12.0)
-        .pr(4.0)
-        .gap(8.0)
-        .items_center()
-        .child(
+    super::parts::header_bar(c,
             col().min_w(0.0)
-                .child(text(sel.reference.clone()).font(ty::BODY_STRONG).color(c.ink).max_lines(1).truncate().help_when_truncated(sel.reference.clone()))
+                .shrink()
+                .child(row().gap(8.0).items_center().child(text(sel.reference.clone()).font(ty::BODY_STRONG).color(c.ink).max_lines(1).truncate().help_when_truncated(sel.reference.clone())).child(text(sel.kind.clone()).font(ty::LABEL).color(c.ink_muted)))
                 .children((!sel.value.is_empty()).then(|| text(sel.value.clone()).font(ty::LABEL).color(c.ink_muted).max_lines(1).truncate().help_when_truncated(sel.value.clone()))),
-        )
-        .child(spacer())
-        .child(text(sel.kind.clone()).font(ty::LABEL).color(c.ink_muted).max_lines(1).truncate())
-        .child(
             icon_button(c, "inspector-hide".into(), &icons::PANEL_HIDE, space::ROW_H, false)
                 .label("Hide Inspector")
                 .help("Hide Inspector")
@@ -423,13 +424,12 @@ fn group_section(s: &State, c: &Colors) -> Option<El> {
 
 pub fn view(s: &State, sel: &Selection) -> El {
     let c = &s.theme.c;
-    let count = entries(sel).count();
-    let list: El = if count > 0 {
-        let rows_el = col().key("inspector-rows").growth(GrowthSpec::default()).virtual_rows(count, space::ROW_H, entry_key, entry_row);
-        col().key("inspector-list").px(4.0).pb(4.0).grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows_el)
-    } else {
-        el().grow(1.0).min_h(0.0)
-    };
+    let count = entries(s, sel).count();
+    let rows = col().key("inspector-rows").growth(GrowthSpec::default()).virtual_rows(count, space::ROW_H, entry_key, entry_row);
+    let hidden = sel.groups.iter().flat_map(|group| &group.props).any(optional_empty);
+    let list = col().key("inspector-list").px(space::ROW_PAD).pb(space::ROW_PAD).grow(1.0).min_h(0.0)
+        .scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(space::FIELD_H)
+        .children(members::list(s, sel)).children(hidden.then(|| empty_fields(s))).children((count > 0).then_some(rows));
     let actions = (!sel.actions.is_empty()).then(|| {
         if sel.actions.len() <= ACTION_BUTTONS {
             col().px(8.0).py(8.0).child(row().gap(crate::theme::step::S1H).children(sel.actions.iter().map(|&a| action_button(s, a, &sel.reference))))
@@ -454,7 +454,7 @@ pub fn view(s: &State, sel: &Selection) -> El {
         .grow(1.0)
         .min_h(0.0)
         .instant_changes()
-        .child(face(col().h_full().min_h(0.0), "inspector-face").child(title(s, sel, c)).children(banner).children(sel.stand_in.as_ref().map(|note| stand_in_row(s, note, c))).child(list).children(super::vertex_pane::section(s)).children(group_section(s, c)).children(actions))
+        .child(face(col().h_full().min_h(0.0), "inspector-face").child(title(s, sel, c)).children(members::group(s)).children(banner).children(sel.stand_in.as_ref().map(|note| stand_in_row(s, note, c))).child(list).children(super::vertex_pane::section(s)).children(group_section(s, c)).children(actions))
 }
 
 pub fn empty(s: &State) -> El {
@@ -466,7 +466,7 @@ pub fn empty(s: &State) -> El {
         .min_h(0.0)
         .child(
             face(col().h_full().min_h(0.0), "inspector-face")
-                .child(row().px(16.0).pt(12.0).child(text("Select an item to see its properties.".to_owned()).font(ty::LABEL).color(c.ink_muted).wrap()))
+                .child(members::group(s).unwrap_or_else(|| row().px(space::DIALOG_PAD).pt(crate::theme::step::S3).child(text("Select an item to see its properties.").font(ty::LABEL).color(c.ink_muted).wrap())))
                 .child(el().grow(1.0).min_h(0.0))
                 .children(super::vertex_pane::section(s)),
         )

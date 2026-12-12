@@ -152,7 +152,7 @@ fn field_row(s: &State, field: &FieldRow) -> El {
     let base = row().key(format!("sym-field:{}", field.name)).h(space::ROW_H).px(12.0).gap(8.0).items_center().fill(if picked { c.accent_wash } else { Color::TRANSPARENT }).child(label);
     let Some(edit) = editing else {
         let name = field.name.clone();
-        let shown = if field.text.is_empty() { text("\u{2014}").font(ty::LABEL).color(c.ink_muted).help("This field is empty.") } else { text(field.text.clone()).font(ty::LABEL).color(if field.visible { c.ink } else { c.ink_muted }) };
+        let shown = if field.text.is_empty() { text("(none)").font(ty::LABEL).color(c.ink_muted).help("This field is empty.") } else { text(field.text.clone()).font(ty::LABEL).color(if field.visible { c.ink } else { c.ink_muted }) };
         return base
             .cursor(Cursor::Text)
             .hover(c.hover).press(c.pressed)
@@ -184,18 +184,25 @@ fn action(s: &State, key: &'static str, label: &'static str, command: &'static s
         .child(text(label).font(ty::LABEL).color(c.ink))
 }
 
+fn visible_fields(s: &State) -> impl Iterator<Item = &FieldRow> {
+    s.symbol_editor.fields.iter().filter(move |field| s.ui.show_empty_fields || !field.text.is_empty()
+        || s.symbol_editor.edit.as_ref().is_some_and(|edit| edit.name == field.name))
+}
+
 fn fields(s: &State) -> El {
     let c = &s.theme.c;
     let editor = &s.symbol_editor;
     let label = row().h(space::ROW_H).px(12.0).items_center().child(el().grow(1.0).child(text("Fields").font(ty::MICRO).color(c.ink_muted))).children(editor.edit.is_none().then(|| keycaps(c, &["Tab".to_owned()], c.ink_muted, c.ink.alpha(0.05)).help("Edit the fields from the keyboard")));
-    editor.fields.iter().fold(col().key("sym-fields").child(label), |list, field| list.child(field_row(s, field))).child(action(s, "sym-add-field", "Add field\u{2026}", "lib_field.set"))
+    let toggle = editor.fields.iter().any(|field| field.text.is_empty()).then(|| crate::shell::inspector::empty_fields(s));
+    col().key("sym-fields").child(label).children(visible_fields(s).map(|field| field_row(s, field))).children(toggle)
+        .child(action(s, "sym-add-field", "Add field\u{2026}", "lib_field.set"))
 }
 
 fn properties(s: &State) -> El {
     let c = &s.theme.c;
     let editor = &s.symbol_editor;
     let line = |key: &'static str, name: &'static str, value: &str| {
-        let shown = if value.is_empty() { text("None").font(ty::LABEL).color(c.ink_muted) } else { text(value.to_owned()).font(ty::LABEL).color(c.ink) };
+        let shown = if value.is_empty() { text("(none)").font(ty::LABEL).color(c.ink_muted) } else { text(value.to_owned()).font(ty::LABEL).color(c.ink) };
         row().key(key).h(space::ROW_H).px(12.0).gap(8.0).items_center().help(value.to_owned()).child(el().w(NAME_WIDTH).child(text(name).font(ty::LABEL).color(c.ink_muted))).child(el().grow(1.0).min_w(0.0).child(shown.truncate()))
     };
     col().key("sym-properties")
@@ -232,7 +239,8 @@ fn pins(s: &State, room: f32) -> El {
     let unit = if editor.units > 1 { format!(" of unit {}", editor.view.unit_display_name(editor.unit)) } else { String::new() };
     let title = format!("{count} {}{unit}", if count == 1 { "pin" } else { "pins" });
     let steppers = f32::from(u8::from(editor.units > 1) + u8::from(editor.body_styles > 1));
-    let used = 60.0 + steppers * space::CONTROL + (editor.fields.len() + 2 + 4 + 2) as f32 * space::ROW_H + 8.0 + if editor.edited { 40.0 } else { 0.0 } + if s.selected.is_empty() { 0.0 } else { 60.0 };
+    let rows = visible_fields(s).count() + usize::from(editor.fields.iter().any(|field| field.text.is_empty()));
+    let used = 60.0 + steppers * space::CONTROL + (rows + 2 + 4 + 2) as f32 * space::ROW_H + 8.0 + if editor.edited { 40.0 } else { 0.0 } + if s.selected.is_empty() { 0.0 } else { 60.0 };
     let height = (room - used).max(3.0 * space::ROW_H).min(count.max(1) as f32 * space::ROW_H + 4.0);
     let list = if count == 0 {
         col().px(12.0).py(4.0).child(text("This unit and body style have no pins.").font(ty::LABEL).color(c.ink_muted).wrap())
