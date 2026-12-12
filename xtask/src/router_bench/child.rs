@@ -46,6 +46,7 @@ struct Waits {
 fn route(engine: &Engine, args: &Value, waits: &Waits) -> Result<Routed, String> {
     let input = engine.autoroute_input(args).map_err(|e| e.to_string())?;
     let job = Arc::new(Job::default());
+    job.bound(waits.timeout);
     let (send, result) = channel();
     let running = job.clone();
     crate::route_bench::counting(true);
@@ -59,6 +60,7 @@ fn route(engine: &Engine, args: &Value, waits: &Waits) -> Result<Routed, String>
         .map_err(|e| format!("start the router thread: {e}"))?;
     let stop_after = [waits.cancel_after, waits.discard_after].into_iter().flatten().min();
     let mut first_copper_s = None;
+    let discard = waits.discard_after.is_some() && waits.cancel_after.is_none_or(|cancel| waits.discard_after.is_some_and(|discard| discard <= cancel));
     let mut cancelled_at = None;
     let mut timed_out = false;
     let done = loop {
@@ -72,12 +74,15 @@ fn route(engine: &Engine, args: &Value, waits: &Waits) -> Result<Routed, String>
             first_copper_s = job.latest().map(|checkpoint| checkpoint.elapsed_ms as f64 / 1000.0);
         }
         if cancelled_at.is_none() && stop_after.is_some_and(|after| elapsed >= after) {
-            job.cancel();
+            if discard {
+                job.discard();
+            } else {
+                job.cancel();
+            }
             cancelled_at = Some(Instant::now());
         }
         if !timed_out && elapsed >= waits.timeout {
             timed_out = true;
-            job.cancel();
         }
         if elapsed >= waits.timeout + GRACE {
             break None;
@@ -89,7 +94,6 @@ fn route(engine: &Engine, args: &Value, waits: &Waits) -> Result<Routed, String>
     let peak = crate::route_bench::peak_bytes();
     let alloc_bytes = crate::route_bench::alloc_since(mark)["bytes"].as_u64().unwrap_or(0);
     crate::route_bench::counting(false);
-    let discard = waits.discard_after.is_some() && waits.cancel_after.is_none_or(|cancel| waits.discard_after.is_some_and(|discard| discard <= cancel));
     let stop = cancelled_at.map(|_| {
         let mut stop = Stop { stopped: true, ..Stop::default() };
         if discard {
