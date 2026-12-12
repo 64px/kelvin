@@ -9,3 +9,6 @@ Scenes: none.
 Deviations: use the existing calculator with PCB material enabled. Inferred clearance adds private routing rules and the original project checks still run.
 Unsure about: the two labelled synthetic boards and false hard constraints.
 Lead's verdict: open.
+
+f402e19b8 synthetic correct / predicted / labelled. Analog 1/1/2, clock 1/1/2, ground 4/4/4, high voltage 2/2/2, bus 0/8/0, power 1/1/1, signal 28/30/36.
+Holdout missed all seven roles with 20 or more labels. SW_PUSH_SMALL matched the SMA substring. The three false hard RF nets on kit_dev were /IRQ-4, /IRQ-5 and Net-(ABRT_SW101-Pad1). ef03f4a20 now checks RF tokens and keeps name-only evidence soft. Retest pending. Labels unchanged.
