@@ -183,8 +183,7 @@ fn a_lone_staged_write_offers_no_undo_of_the_users_own_edit() {
     assert_ne!(before, after);
     let said = ask(&mut s, "edit", json!({ "calls": [{ "command": "sheet.save_copy", "args": { "document": "pic_programmer.kicad_sch", "path": "copy" } }] }));
     assert!(dir.join("copy.kicad_sch").is_file() && !said.contains("undo"), "{said}");
-    let toast = s.ui.toasts.iter().find(|toast| toast.title == "Run for an agent").unwrap();
-    assert!(!toast.undo);
+''    assert!(s.ui.toasts.iter().all(|toast| toast.title != "Run for an agent"), "an agent run speaks in the presence chip, not a toast: {:?}", s.ui.toasts.iter().map(|toast| &toast.title).collect::<Vec<_>>());
     assert_eq!(board(&s), after);
 }
 
