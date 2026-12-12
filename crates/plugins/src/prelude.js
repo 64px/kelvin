@@ -126,7 +126,7 @@
 
   const own = (map, key) => typeof key === "string" && Object.prototype.hasOwnProperty.call(map, key);
   const hide = (target, values) => {
-    for (const [name, value] of Object.entries(values)) Object.defineProperty(target, name, { value, writable: true, configurable: true });
+    for (const [name, value] of Object.entries(values)) Object.defineProperty(target, name, { value, writable: true, configurable: true, enumerable: false });
     return target;
   };
 
@@ -229,6 +229,7 @@
       kind,
       matches: reply.matches,
       showing: reply.showing,
+      next_from: reply.next_from,
       [name]: plain,
       items: plain,
       rows: plain,
@@ -238,11 +239,21 @@
 
   const defaults = { part: ["ref", "value", "x", "y", "side"], pad: ["pad", "net", "x", "y"], symbol: ["ref", "value", "sheet", "x", "y"], pin: ["pin", "name", "net", "type"], label: ["text", "scope", "sheet"], sheet: ["sheet", "page", "file", "parts", "labels"], field: ["ref", "field", "text", "sheet"] };
 
-  const findOne = (filter) => {
+  const identityFields = kind => {
+    if (kind === "net") return ["net"];
+    if (kind === "field") return ["id", "sheet", "field"];
+    if (kind === "symbol" || kind === "label") return ["id", "sheet"];
+    if (kind === "pin") return ["id", "ref"];
+    return ["id"];
+  };
+
+  const findOne = (filter, merging) => {
     const wanted = filter.kind ?? "part";
     const asked = Array.isArray(filter.fields) ? filter.fields : null;
-    const quiet = own(defaults, wanted) && !(asked && (asked.includes("id") || asked.includes("*")));
-    const sent = quiet ? { ...filter, fields: [...(asked ?? defaults[wanted]), "id"] } : filter;
+    const identity = merging ? identityFields(wanted) : own(defaults, wanted) ? ["id"] : [];
+    const fields = asked?.length ? asked : defaults[wanted];
+    const quiet = fields && !fields.includes("*") ? identity.filter(key => !fields.includes(key)) : [];
+    const sent = quiet.length ? { ...filter, fields: [...fields, ...quiet] } : filter;
     let reply;
     try {
       reply = call("find", sent);
@@ -252,11 +263,9 @@
       reply = call("find", { ...filter, fields: ["*"] });
     }
     const name = plural[wanted] ?? "parts";
-    if (quiet) {
+    if (quiet.length) {
       for (const one of reply[name]) {
-        const id = one.id;
-        delete one.id;
-        hide(one, { id });
+        for (const key of quiet) hide(one, { [key]: one[key] });
       }
     }
     return found(reply, wanted, name);
@@ -270,22 +279,41 @@
       const list = (Array.isArray(ids) ? ids : [ids]).map(item);
       return hide(list, { matches: list.length, items: list, rows: list });
     }
+    return findFiltered(filter);
+  };
+
+  const findFiltered = (filter, nested = false) => {
     for (const name of ["ref", "net", "value"]) {
       const many = Array.isArray(filter[name]) ? filter[name] : name === "ref" && typeof filter[name] === "string" && filter[name].includes(",") ? filter[name].split(",").map((part) => part.trim()).filter(Boolean) : null;
       if (!many) continue;
-      const replies = many.map((one) => find({ ...filter, [name]: one, limit: 1000000000 }));
+      const { from = 0, limit = nested ? Infinity : 50, ...rest } = filter;
+      if (!Number.isSafeInteger(from) || from < 0 || (!nested && (!Number.isSafeInteger(limit) || limit < 1))) {
+        throw bad("kelvin.find", "from must be a nonnegative integer and limit a positive integer", "kelvin.find({from: 0, limit: 10})");
+      }
       const kind = filter.kind ?? "part";
+      const keys = identityFields(kind);
       const seen = new Set();
-      const keyOf = (row) => row.id !== undefined ? `id:${row.id}` : kind === "pad" ? `pad:${row.pad}` : `ref:${row.ref}`;
-      const merged = replies.flatMap((reply) => reply.slice()).filter((row) => !seen.has(keyOf(row)) && seen.add(keyOf(row)));
-      if (merged.length && merged.every((row) => typeof row.dist === "number")) merged.sort((a, b) => a.dist - b.dist);
-      const rows = merged.slice(0, filter.limit ?? 50);
-      return found({ kind, matches: merged.length, [plural[kind]]: rows }, kind, plural[kind]);
+      const merged = [];
+      for (const one of many) {
+        for (const item of findFiltered({ ...rest, [name]: one }, true)) {
+          const key = keys.length === 1 ? item[keys[0]] : JSON.stringify(keys.map(key => item[key]));
+          if (seen.has(key)) continue;
+          seen.add(key);
+          merged.push(item);
+        }
+      }
+      if (merged.every(item => typeof item.dist === "number")) merged.sort((a, b) => a.dist - b.dist);
+      const rows = merged.slice(from, from + limit);
+      const matches = merged.length;
+      const reply = { kind, matches, [plural[kind]]: rows };
+      if (rows.length < matches) reply.showing = `${rows.length} of ${matches}`;
+      if (from + rows.length < matches) reply.next_from = from + rows.length;
+      return found(reply, kind, plural[kind]);
     }
-    const reply = findOne(filter);
+    const reply = findOne(filter, nested);
     if (reply.matches === 0 && typeof filter.ref === "string" && filter.net === undefined && ["net", "track", "via"].includes(filter.kind)) {
       const { ref, ...rest } = filter;
-      const byName = findOne({ ...rest, net: ref });
+      const byName = findOne({ ...rest, net: ref }, nested);
       if (byName.matches > 0) return byName;
     }
     if (reply.matches === 0) {
