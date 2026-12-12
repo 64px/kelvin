@@ -659,8 +659,8 @@ fn prompt(s: &State, p: &Prompt, window: [f32; 2]) -> El {
             (
                 "Save Changes?",
                 format!("The following rules have unsaved changes:\n\n{list}\nDo you want to save your changes?"),
-                vec![dialog_shell::Action::new("rule-prompt-no", "No", |s: &mut State, _tx| s.answer_unsaved(false))],
-                dialog_shell::Primary::Ready { key: "rule-prompt-yes".to_owned(), label: "Yes".to_owned(), press: answer_yes },
+                vec![dialog_shell::Action::new("rule-prompt-no", "Discard changes", |s: &mut State, _tx| s.answer_unsaved(false)).danger()],
+                dialog_shell::Primary::Ready { key: "rule-prompt-yes".to_owned(), label: "Save changes".to_owned(), press: answer_yes },
             )
         }
     };

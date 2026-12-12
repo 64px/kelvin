@@ -97,7 +97,7 @@ pub fn view(s: &State, links: &LibLinks, window: [f32; 2]) -> El {
         error,
         extra: Vec::new(),
         cancel: Some(("Cancel", State::close_lib_links)),
-        primary: dialog_shell::Primary::Ready { key: "links-ok".to_owned(), label: "OK".to_owned(), press: State::lib_links_ok },
+        primary: dialog_shell::Primary::Ready { key: "links-ok".to_owned(), label: "Save links".to_owned(), press: State::lib_links_ok },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
 }

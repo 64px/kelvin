@@ -516,7 +516,7 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
                 dialog_shell::Action::new("fp-save-file", "Save to Schematic and File", |s: &mut State, _tx| { s.fp_save(true); }),
             ],
             cancel: Some(("Cancel", State::fp_close)),
-            primary: dialog_shell::Primary::Ready { key: "fp-ok".to_owned(), label: "OK".to_owned(), press: State::fp_save_and_close },
+            primary: dialog_shell::Primary::Ready { key: "fp-ok".to_owned(), label: "Save assignments".to_owned(), press: State::fp_save_and_close },
         },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)

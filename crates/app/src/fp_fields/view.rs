@@ -197,7 +197,7 @@ pub fn view(s: &State, t: &FpFields, window: [f32; 2]) -> El {
             dialog_shell::Action::new("fpf-delete", "Delete Field", |s: &mut State, _tx| s.fp_fields_delete()),
         ],
         cancel: Some(("Cancel", State::close_fp_fields)),
-        primary: dialog_shell::Primary::Ready { key: "fpf-ok".to_owned(), label: "OK".to_owned(), press: State::fp_fields_ok },
+        primary: dialog_shell::Primary::Ready { key: "fpf-ok".to_owned(), label: "Save field changes".to_owned(), press: State::fp_fields_ok },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).children(pick::view(s, t))
 }

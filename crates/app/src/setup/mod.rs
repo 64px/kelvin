@@ -376,7 +376,7 @@ impl State {
             if !std::mem::take(&mut d.delete_removed) {
                 let (ids, descriptions): (Vec<_>, Vec<_>) = removed.into_iter().map(|item| (item.id, item.description)).unzip();
                 let warning = confirm::Dialog::items_list(
-                    "Warning",
+                    "Delete items on removed layers",
                     "Items have been found on removed layers. This operation will delete all items from removed layers and cannot be undone.",
                     "Show Details",
                     descriptions,
@@ -392,7 +392,9 @@ impl State {
                             s.apply_setup();
                         }
                     },
-                );
+                )
+                .buttons(&[(confirm::Reply::Ok, "Delete items"), (confirm::Reply::Cancel, "Cancel")], Some(confirm::Reply::Cancel))
+                .destructive(confirm::Reply::Ok);
                 confirm::show(self, warning);
                 return;
             }
@@ -662,7 +664,7 @@ pub fn view(s: &State, d: &Dialog, window: [f32; 2]) -> El {
         extra,
         cancel: Some(("Cancel", close)),
         primary: dialog_shell::Primary::Built(
-            chrome::button_if(&s.theme.kit, "setup-ok", "OK", chrome::Weight::Primary, true)
+            chrome::button_if(&s.theme.kit, "setup-ok", "Apply settings", chrome::Weight::Primary, true)
                 .default_button()
                 .on_press_tx(|s: &mut State, tx| {
                     s.apply_setup();

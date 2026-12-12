@@ -140,7 +140,7 @@ impl Dialog {
             message: message.to_string(),
             extra: None,
             icon: Icon::None,
-            buttons: vec![(Reply::Ok, "OK".to_string())],
+            buttons: vec![(Reply::Ok, "Close".to_string())],
             default: Some(Reply::Ok),
             destructive: Vec::new(),
             check: None,
@@ -158,13 +158,6 @@ impl Dialog {
     }
 
     pub fn of_kind(kind: Icon, message: &str, caption: &str, then: impl FnOnce(&mut State, Answer) + 'static) -> Dialog {
-        let caption = match (caption, kind) {
-            ("", Icon::Question) => "Question",
-            ("", Icon::Warning) => "Warning",
-            ("", Icon::Error) => "Error",
-            ("", Icon::None | Icon::Information) => "Message",
-            (caption, _) => caption,
-        };
         Dialog { icon: kind, ..Dialog::new(caption, message, then) }
     }
 
@@ -228,7 +221,7 @@ impl Dialog {
     }
 
     pub fn items_list(title: &str, message: &str, details_label: &'static str, items: Vec<String>, on_select: impl Fn(&mut State, usize) + 'static, then: impl FnOnce(&mut State, Answer) + 'static) -> Dialog {
-        let mut dialog = Dialog::new(title, message, then).buttons(&[(Reply::Ok, "OK"), (Reply::Cancel, "Cancel")], Some(Reply::Ok));
+        let mut dialog = Dialog::new(title, message, then);
         dialog.list = Some(List { headers: Vec::new(), items: items.into_iter().map(|item| vec![item]).collect(), filter: TextEdit::new(""), cursor: None, sort: false, marks: None, filter_shown: false });
         dialog.details = Some(Details { label: details_label, open: false, on_select: std::rc::Rc::new(on_select) });
         dialog
@@ -340,12 +333,12 @@ fn display_order(buttons: &[(Reply, String)], destructive: &[Reply]) -> Vec<(Rep
     shown
 }
 
-pub fn is_ok(s: &mut State, message: &str, then: impl FnOnce(&mut State, bool) + 'static) {
+pub fn is_ok(s: &mut State, title: &str, message: &str, action: &str, then: impl FnOnce(&mut State, bool) + 'static) {
     show(
         s,
-        Dialog::new("Confirmation", message, move |s, a| then(s, a.reply == Reply::Ok))
+        Dialog::new(title, message, move |s, a| then(s, a.reply == Reply::Ok))
             .icon(Icon::Question)
-            .buttons(&[(Reply::Ok, "Yes"), (Reply::Cancel, "No")], Some(Reply::Ok)),
+            .buttons(&[(Reply::Ok, action), (Reply::Cancel, "Cancel")], Some(Reply::Ok)),
     );
 }
 
@@ -436,7 +429,7 @@ pub fn ask_override_lock(s: &mut State, message: &str, then: impl FnOnce(&mut St
 pub fn confirm_revert(s: &mut State, message: &str, then: impl FnOnce(&mut State, bool) + 'static) {
     show(
         s,
-        Dialog::new("", message, move |s, a| then(s, a.reply == Reply::Ok))
+        Dialog::new("Revert changes", message, move |s, a| then(s, a.reply == Reply::Ok))
             .icon(Icon::Warning)
             .extra("Your current changes will be permanently lost.")
             .buttons(&[(Reply::Ok, "Revert"), (Reply::Cancel, "Cancel")], Some(Reply::Ok))
@@ -485,7 +478,7 @@ pub fn ok_or_cancel(
     apply_to_all: bool,
     then: impl FnOnce(&mut State, Reply, bool) + 'static,
 ) {
-    let ok = if ok_label.is_empty() { "OK" } else { ok_label };
+    let ok = if ok_label.is_empty() { "Continue" } else { ok_label };
     let cancel = if cancel_label.is_empty() { "Cancel" } else { cancel_label };
     let mut dialog = Dialog::new(warning, message, move |s, a| then(s, a.reply, a.checked))
         .icon(Icon::Warning)
@@ -498,7 +491,7 @@ pub fn ok_or_cancel(
 }
 
 pub fn ask_text(s: &mut State, field_label: &str, caption: &str, default_value: &str, extra_width: bool, then: impl FnOnce(&mut State, Option<String>) + 'static) {
-    let mut dialog = Dialog::new(caption, "", move |s, a| then(s, a.text)).buttons(&[(Reply::Ok, "OK"), (Reply::Cancel, "Cancel")], Some(Reply::Ok));
+    let mut dialog = Dialog::new(caption, "", move |s, a| then(s, a.text)).buttons(&[(Reply::Ok, "Use this text"), (Reply::Cancel, "Cancel")], Some(Reply::Ok));
     dialog.entry = Some(Entry { label: field_label.to_string(), edit: TextEdit::new(default_value), wide: extra_width });
     show(s, dialog);
 }
@@ -523,7 +516,7 @@ pub fn list_dialog(
     sort_list: bool,
     then: impl FnOnce(&mut State, Option<usize>) + 'static,
 ) -> Dialog {
-    let mut dialog = Dialog::new(title, "", move |s, a| then(s, a.choice)).buttons(&[(Reply::Ok, "OK"), (Reply::Cancel, "Cancel")], Some(Reply::Ok));
+    let mut dialog = Dialog::new(title, "", move |s, a| then(s, a.choice)).buttons(&[(Reply::Ok, "Use this choice"), (Reply::Cancel, "Cancel")], Some(Reply::Ok));
     let cursor = (!preselect_text.is_empty()).then(|| items.iter().position(|item| item[0] == preselect_text)).flatten();
     dialog.list = Some(List { headers: headers.iter().map(|header| header.to_string()).collect(), items, filter: TextEdit::new(""), cursor, sort: sort_list, marks: None, filter_shown: true });
     dialog
@@ -534,7 +527,7 @@ pub fn select_many(s: &mut State, title: &str, headers: &[&str], items: Vec<Vec<
 }
 
 pub fn mark_many(s: &mut State, title: &str, message: &str, headers: &[&str], items: Vec<Vec<String>>, marked: bool, then: impl FnOnce(&mut State, Option<Vec<usize>>) + 'static) {
-    let mut dialog = Dialog::new(title, message, move |s, a| then(s, (a.reply == Reply::Ok).then_some(a.marked))).buttons(&[(Reply::Ok, "OK"), (Reply::Cancel, "Cancel")], Some(Reply::Ok));
+    let mut dialog = Dialog::new(title, message, move |s, a| then(s, (a.reply == Reply::Ok).then_some(a.marked))).buttons(&[(Reply::Ok, "Use selection"), (Reply::Cancel, "Cancel")], Some(Reply::Ok));
     let marks = vec![marked; items.len()];
     dialog.list = Some(List { headers: headers.iter().map(|header| header.to_string()).collect(), items, filter: TextEdit::new(""), cursor: None, sort: false, marks: Some(marks), filter_shown: true });
     show(s, dialog);
@@ -661,7 +654,7 @@ fn list_view(s: &State, list: &List) -> El {
 }
 
 pub fn ask_reorderable(s: &mut State, title: &str, all_items: &[String], enabled_items: &[String], then: impl FnOnce(&mut State, Option<Vec<String>>) + 'static) {
-    let mut dialog = Dialog::new(title, "", move |s, a| then(s, a.enabled)).buttons(&[(Reply::Ok, "OK"), (Reply::Cancel, "Cancel")], Some(Reply::Ok));
+    let mut dialog = Dialog::new(title, "", move |s, a| then(s, a.enabled)).buttons(&[(Reply::Ok, "Apply order"), (Reply::Cancel, "Cancel")], Some(Reply::Ok));
     dialog.reorder = Some(Reorderable::new(all_items, enabled_items));
     show(s, dialog);
 }
@@ -721,7 +714,7 @@ fn reorder_view(s: &State, lists: &Reorderable) -> El {
 
 pub fn select_single_option(s: &mut State, title: &str, message: &str, options: &[&str], then: impl FnOnce(&mut State, Option<usize>) + 'static) {
     let mut dialog =
-        Dialog::new(title, message, move |s, a| then(s, a.choice)).buttons(&[(Reply::Ok, "OK"), (Reply::Cancel, "Cancel")], Some(Reply::Ok));
+        Dialog::new(title, message, move |s, a| then(s, a.choice)).buttons(&[(Reply::Ok, "Use this choice"), (Reply::Cancel, "Cancel")], Some(Reply::Ok));
     dialog.options = options.iter().map(|option| option.to_string()).collect();
     show(s, dialog);
 }
@@ -895,7 +888,9 @@ fn cancel(s: &mut State) {
 pub fn scene(s: &mut State, kind: &str) {
     let ignore = |_: &mut State, _: bool| {};
     match kind {
-        "is-ok" => is_ok(s, "Delete the selected 3 items?", ignore),
+        "is-ok" => show(s, Dialog::of_kind(Icon::Question, "Delete the selected 3 items?", "Delete selected items", |_, _| {})
+            .buttons(&[(Reply::Ok, "Delete 3 items"), (Reply::Cancel, "Cancel")], Some(Reply::Cancel))
+            .destructive(Reply::Ok)),
         "error" => display_save_error(s, &super::words::save_failure("pic_programmer.kicad_pcb: Access is denied. (os error 5)", false)),
         "override-lock" => ask_override_lock(s, "The board file is open in another instance (user 'pcb' on 'workshop').", ignore),
         "revert" => confirm_revert(s, "Revert \"pic_programmer.kicad_pcb\" to the last saved state?", ignore),
@@ -931,7 +926,7 @@ pub fn scene(s: &mut State, kind: &str) {
         "engine-failed" => engine_failed(s, "item.move", "index out of bounds: the len is 3 but the index is 3"),
         "do-not-show" => show(
             s,
-            Dialog::of_kind(Icon::Warning, "The footprint is locked. Move it anyway?", "", |_, _| {})
+            Dialog::of_kind(Icon::Warning, "The footprint is locked. Move it anyway?", "Move locked footprint", |_, _| {})
                 .buttons(&[(Reply::Ok, "Move"), (Reply::Cancel, "Cancel")], Some(Reply::Ok))
                 .do_not_show_checkbox("move_locked", 1),
         ),

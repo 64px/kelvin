@@ -354,14 +354,14 @@ pub fn view(s: &State, t: &LibFields, window: [f32; 2]) -> El {
         Some((message, error)) => (Some(message.clone()), *error),
         None => (Some(format!("{count} {}", if count == 1 { "symbol" } else { "symbols" })), false),
     };
-    let apply = dialog_shell::Action::new("libfields-apply", "Apply", |s: &mut State, _tx| s.lib_fields_apply_and_stay());
+    let apply = dialog_shell::Action::new("libfields-apply", "Apply and stay", |s: &mut State, _tx| s.lib_fields_apply_and_stay());
     let apply = if t.dirty() { apply } else { apply.disabled("No changes to apply.") };
     let footer = dialog_shell::Footer::Actions {
         summary,
         error,
         extra: vec![apply],
         cancel: Some(("Cancel", State::close_lib_fields)),
-        primary: dialog_shell::Primary::Ready { key: "libfields-ok".to_owned(), label: "OK".to_owned(), press: State::lib_fields_ok },
+        primary: dialog_shell::Primary::Ready { key: "libfields-ok".to_owned(), label: "Save and close".to_owned(), press: State::lib_fields_ok },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).children(layer)
 }

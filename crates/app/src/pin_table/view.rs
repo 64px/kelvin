@@ -331,7 +331,7 @@ pub fn view(s: &State, t: &PinTable, window: [f32; 2]) -> El {
             delete,
         ],
         cancel: Some(("Cancel", State::close_pin_table)),
-        primary: dialog_shell::Primary::Ready { key: "pins-ok".to_owned(), label: "OK".to_owned(), press: State::pin_table_ok },
+        primary: dialog_shell::Primary::Ready { key: "pins-ok".to_owned(), label: "Save pin changes".to_owned(), press: State::pin_table_ok },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
 }

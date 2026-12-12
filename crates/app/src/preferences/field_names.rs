@@ -112,7 +112,7 @@ impl State {
         let Some(at) = self.preferences.as_ref().and_then(|p| p.first_with_white_space()) else { return false };
         let name = panel(self).field_names.rows[at].name.text.clone();
         let message = format!("The field name '{name}' contains trailing and/or leading white space.");
-        let dialog = confirm::Dialog::of_kind(Mark::Warning, &message, "Warning", move |s, answer| {
+        let dialog = confirm::Dialog::of_kind(Mark::Warning, &message, "Spaces in field name", move |s, answer| {
             if let Some(p) = s.preferences.as_mut()
                 && let Some(row) = p.field_names.rows.get_mut(at)
             {

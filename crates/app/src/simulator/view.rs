@@ -351,7 +351,7 @@ fn format_form(s: &State, c: &Colors) -> El {
     let buttons = row()
         .gap(8.0)
         .child(Button::new("Cancel").control_size(ControlSize::Regular).on_press(|s: &mut State| s.simulator_format_cancel()).build(k).key("sim-format-cancel"))
-        .child(Button::new("OK").variant(ButtonVariant::Submit).control_size(ControlSize::Regular).on_press(|s: &mut State| s.simulator_format_apply()).build(k).key("sim-format-ok"));
+        .child(Button::new("Apply format").variant(ButtonVariant::Submit).control_size(ControlSize::Regular).on_press(|s: &mut State| s.simulator_format_apply()).build(k).key("sim-format-ok"));
     crate::shell::chrome::scrolled(col().grow(1.0)
         .min_h(0.0)
         .px(12.0)

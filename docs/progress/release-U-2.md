@@ -10,7 +10,7 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | U2a | nothing | in batch 2 | `u2-lead-U2a-1` | `t3/U2a` | 2 |
 | U2b | nothing | merged in `v02` | `u2-lead-U2b-1` | `t3/U2b` | 1 |
 | U2e | nothing | merged in `v02`; 5b open | `u2-lead-U2e-1` | `t3/U2e` | 1 |
-| U3a | U1a | merged in `v02` (135 rows; 56 left for a second pass) | `u2-lead-U3a-1` | `t3/U3a` | 1 |
+| U3a | U1a | 135 rows in `v02`, 56 in batch 2 | `u2-lead-U3a-1` | `t3/U3a` | 1 |
 | U2c, U2d | U2b | in batch 2 | `u2-lead-U2cd-1` | `t3/U2cd` | 2 |
 | U2g | U2b | in batch 2 | `u2-lead-U2g-1` | `t3/U2g` | 2 |
 | U2h | U2b | in batch 2 (U1d waits on it) | `u2-lead-U2h-1` | `t3/U2h` | 2 |
@@ -37,7 +37,6 @@ Group U-3 waits on U2b, U2d, U2e, U2f, U2g: those come first.
 - On v02 itself: the two `lifecycle_tests::esc_during_a_held_*` drags fail (at `8a1074eed`); `appearance-dark-dialog` renders a clock time and differs between runs.
 - MacBook disk is under `lane-cargo`'s 12 GB floor since 13:00: no Mac builds.
 - Checked U2b, U2e and not fixed: checked radios and switches are still accent orange (taste call, the app's own toggle does the same); `draw-menu` status rail text runs into the Selection Filter (not from this group); a dialog with an empty page's own primary beside OK has two filled buttons (`schematic-setup-textvars`, as U2b step 4 asks).
-- After U1b, U1c and U2e are in `v02`: the skipped U3a rows.
 - Calculator error rows put a full sentence into a narrow output field (`calculator/panels/*`, strings the table mandates): not seen on screen; for the audit at the end.
 
 ## 2026-12-12
@@ -54,3 +53,4 @@ Group U-3 waits on U2b, U2d, U2e, U2f, U2g: those come first.
 - Merged `v02` at `58487a06a` into `dd4c969de`. Resolved 25 conflicts, keeping U1c's frame and modeless controls, U2h's anchor placement, U2a path fields, U2d scroll fades and W4B feedback. The merged dialog code has 175 bare truncations. U1f fixes the date in the statistics report.
 - Compare eight valid workspace-sync-split pairs per curve on the same `b1281c413` source. Read `$TMP/u2-ease-b1281-143006` on seat-app2. The first four panel pairs differed twice. Attempt 5 exited with -1073741819 before the first frame.
 - Next, verify the merged build and scene fixes. U2e step 5b and the remaining U3a rows are unblocked. The parent owns the handoff from U2f, U5, U3b, U3c and U3d.
+- Applied the 56 deferred U3a rows to the new dialogs and confirmations. Updated the duplicate COPY-0249 in setup. Pending the pooled seat build and snapshots.

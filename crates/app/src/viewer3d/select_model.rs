@@ -358,9 +358,9 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         close: Some(State::select_model_close),
     };
     let primary = if select.selected.is_some() {
-        Primary::Ready { key: "select-model-ok".to_owned(), label: "OK".to_owned(), press: State::select_model_ok }
+        Primary::Ready { key: "select-model-ok".to_owned(), label: "Use this model".to_owned(), press: State::select_model_ok }
     } else {
-        Primary::Blocked { key: "select-model-ok".to_owned(), label: "OK".to_owned(), reason: "Select a model file.".to_owned() }
+        Primary::Blocked { key: "select-model-ok".to_owned(), label: "Use this model".to_owned(), reason: "Select a model file.".to_owned() }
     };
     let footer = Footer::Actions {
         summary: None,

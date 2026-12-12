@@ -25,8 +25,8 @@ pub struct Import {
 
 pub fn label(kind: Kind) -> &'static str {
     match kind {
-        Kind::Board => "Import Settings from Another Board…",
-        Kind::Schematic => "Import Settings from Another Project…",
+        Kind::Board => "Import Preferences from Another Board…",
+        Kind::Schematic => "Import Preferences from Another Project…",
     }
 }
 
@@ -76,12 +76,12 @@ fn sheet(s: &mut State) -> &mut Import {
 
 fn read_other(kind: Kind, path: &Path) -> Result<(ProjectFile, Option<Board>), String> {
     let project = path.with_extension("kicad_pro");
-    let unloaded = || match kind {
-        Kind::Board => format!("Error importing settings from board:\nAssociated project file {} could not be loaded", project.display()),
-        Kind::Schematic => format!("Error importing settings from project:\nProject file {} could not be loaded.", project.display()),
+    let unloaded = |error: String| match kind {
+        Kind::Board => format!("The settings could not be imported from {}: {error}. Open the board in Kelvin first, then import again.", project.display()),
+        Kind::Schematic => format!("The settings could not be imported from {}: {error}. Open the project in Kelvin first, then import again.", project.display()),
     };
-    let text = std::fs::read_to_string(&project).map_err(|_| unloaded())?;
-    let file = ProjectFile::parse(&text).map_err(|_| unloaded())?;
+    let text = std::fs::read_to_string(&project).map_err(|error| unloaded(error.to_string()))?;
+    let file = ProjectFile::parse(&text).map_err(|error| unloaded(error.to_string()))?;
     let board = match kind {
         Kind::Board => {
             let failed = || format!("Error loading board file:\n{}", path.display());

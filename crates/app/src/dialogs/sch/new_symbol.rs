@@ -105,7 +105,7 @@ pub fn create(s: &mut State, args: Value) {
         return done(s, args);
     }
     let message = format!("Symbol '{name}' already exists in library '{library}'.");
-    let dialog = confirm::Dialog::of_kind(confirm::Icon::Warning, &message, "Confirmation", move |s, answer| {
+    let dialog = confirm::Dialog::of_kind(confirm::Icon::Warning, &message, "Overwrite symbol", move |s, answer| {
         if answer.reply == Reply::Ok {
             done(s, args);
         }

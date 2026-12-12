@@ -160,7 +160,7 @@ pub fn view(s: &State, form: &Form, window: [f32; 2]) -> Option<El> {
         close: Some(cancel),
     };
     let primary = if confirm {
-        Primary::Ready { key: "regulator-ok".to_owned(), label: "OK".to_owned(), press: confirm_regulator }
+        Primary::Ready { key: "regulator-ok".to_owned(), label: if matches!(dialog, Dialog::Replace) { "Load data file" } else { "Save regulator" }.to_owned(), press: confirm_regulator }
     } else {
         Primary::None
     };

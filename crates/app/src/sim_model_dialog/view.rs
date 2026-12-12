@@ -369,7 +369,7 @@ pub fn view(s: &State, d: &SimModelDialog, window: [f32; 2]) -> El {
         error: d.error.is_some(),
         extra: Vec::new(),
         cancel: Some(("Cancel", State::close_sim_model_dialog)),
-        primary: dialog_shell::Primary::Ready { key: "sim-ok".to_owned(), label: "OK".to_owned(), press: State::apply_sim_model_dialog },
+        primary: dialog_shell::Primary::Ready { key: "sim-ok".to_owned(), label: "Save model".to_owned(), press: State::apply_sim_model_dialog },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
 }

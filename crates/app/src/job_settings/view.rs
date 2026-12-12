@@ -117,7 +117,7 @@ pub fn view(s: &State, p: &JobSettings, window: [f32; 2]) -> El {
         error: false,
         extra: Vec::new(),
         cancel: Some(("Cancel", State::job_settings_close)),
-        primary: Primary::Ready { key: "job-ok".to_owned(), label: "OK".to_owned(), press: State::job_settings_ok },
+        primary: Primary::Ready { key: "job-ok".to_owned(), label: "Save job settings".to_owned(), press: State::job_settings_ok },
     };
     dialog(s, window, spec, Body::Scroll(content), footer)
 }

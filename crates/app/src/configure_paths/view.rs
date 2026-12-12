@@ -94,7 +94,7 @@ pub fn view(s: &State, p: &ConfigurePaths, window: [f32; 2]) -> El {
         error: p.status.is_some(),
         extra: Vec::new(),
         cancel: Some(("Cancel", State::close_configure_paths)),
-        primary: Primary::Ready { key: "paths-ok".to_owned(), label: "OK".to_owned(), press: State::configure_paths_ok },
+        primary: Primary::Ready { key: "paths-ok".to_owned(), label: "Save paths".to_owned(), press: State::configure_paths_ok },
     };
     dialog(s, window, spec, Body::Fill(content), footer)
 }

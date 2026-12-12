@@ -235,9 +235,13 @@ pub fn view(s: &State, p: &LibraryTables, window: [f32; 2]) -> El {
     let reset = if p.tab != 0 { reset.disabled("Switch to the first tab to reset the libraries.") } else { reset };
     let (summary, error, extra) = match &p.migration {
         Some(migration) => {
-            let yes = dialog_shell::Action::new("library-answer-yes", "Yes", |s: &mut State, _tx| s.library_tables_answer(true));
-            let no = dialog_shell::Action::new("library-answer-no", "No", |s: &mut State, _tx| s.library_tables_answer(false));
-            (Some(migration.question.clone()), false, vec![yes, no])
+            let accept = |label| dialog_shell::Action::new("library-answer-yes", label, |s: &mut State, _tx| s.library_tables_answer(true));
+            let yes = match migration.asking {
+                super::Asking::Replace => accept("Replace entry"),
+                super::Asking::Overwrite => accept("Overwrite").danger(),
+            };
+            let no = dialog_shell::Action::new("library-answer-no", "Cancel", |s: &mut State, _tx| s.library_tables_answer(false));
+            (Some(migration.question.clone()), false, vec![no, yes])
         }
         None => {
             let migrate = dialog_shell::Action::new("library-migrate", "Migrate Libraries", |s: &mut State, _tx| s.library_tables_migrate());
@@ -248,10 +252,12 @@ pub fn view(s: &State, p: &LibraryTables, window: [f32; 2]) -> El {
         summary,
         error,
         extra,
-        cancel: Some(("Cancel", State::close_library_tables)),
-        primary: dialog_shell::Primary::Built(
-            chrome::button_if(&s.theme.kit, "library-ok", "OK", chrome::Weight::Primary, true).default_button().on_press_tx(ok),
-        ),
+        cancel: p.migration.is_none().then_some(("Cancel", State::close_library_tables)),
+        primary: if p.migration.is_some() {
+            dialog_shell::Primary::None
+        } else {
+            dialog_shell::Primary::Built(chrome::button(&s.theme.kit, "library-ok", "Save library tables", chrome::Weight::Primary).default_button().on_press_tx(ok))
+        },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).children(super::options::view(s, p, c, window))
 }

@@ -66,7 +66,7 @@ fn toolbar(d: &EmbeddedFilesDialog, c: &Colors) -> El {
 pub fn view(s: &State, d: &EmbeddedFilesDialog, window: [f32; 2]) -> El {
     let c = &s.theme.c;
     let files = s.embedded_file_list();
-    let empty = files.is_empty().then(|| text("No files are embedded.").font(ty::LABEL).color(c.ink_muted).pin(Some(12.0), Some(8.0), None, None));
+    let empty = files.is_empty().then(|| text("No files are embedded. Add a file with Add File…").font(ty::LABEL).color(c.ink_muted).pin(Some(12.0), Some(8.0), None, None));
     let rows = files.into_iter().enumerate().map(|(index, (name, kind))| {
         let on = d.selected.as_deref() == Some(name.as_str());
         file_row(s, c, index, name, kind, on)
@@ -103,7 +103,7 @@ pub fn view(s: &State, d: &EmbeddedFilesDialog, window: [f32; 2]) -> El {
         error,
         extra: Vec::new(),
         cancel: Some(("Cancel", State::close_embedded_files)),
-        primary: Primary::Ready { key: "embedded-ok".to_owned(), label: "OK".to_owned(), press: State::close_embedded_files_ok },
+        primary: Primary::Ready { key: "embedded-ok".to_owned(), label: "Apply changes".to_owned(), press: State::close_embedded_files_ok },
     };
     dialog(s, window, spec, Body::Scroll(content), footer)
 }

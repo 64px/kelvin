@@ -52,9 +52,9 @@ pub fn view(s: &State, p: &DestinationDialog, window: [f32; 2]) -> El {
     let path = path_field(c, "destination-path", path, &p.path, kind, dest_path, State::destination_browse);
     let archive = (p.destination.destination_type == DestinationType::Archive).then(|| line(c, "Format", text("Zip").font(ty::LABEL).color(c.ink_muted)));
     let relative = p.relative.is_some().then(|| {
-        let yes = Button::new("Yes").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.destination_use_relative(true)).build(&p.kit).key("destination-relative-yes");
-        let no = Button::new("No").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.destination_use_relative(false)).build(&p.kit).key("destination-relative-no");
-        row().key("destination-relative").px(20.0).py(4.0).gap(8.0).items_center().child(text("Use a path relative to the project folder?").font(ty::LABEL).color(c.ink)).child(spacer()).child(no).child(yes)
+        let yes = Button::new("Use relative path").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.destination_use_relative(true)).build(&p.kit).key("destination-relative-yes");
+        let no = Button::new("Use absolute path").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.destination_use_relative(false)).build(&p.kit).key("destination-relative-no");
+        col().key("destination-relative").px(20.0).py(4.0).gap(8.0).child(text("Use a path relative to the project folder?").font(ty::LABEL).color(c.ink)).child(row().gap(8.0).child(spacer()).child(no).child(yes))
     });
     let content = col()
         .w_full()
@@ -77,9 +77,9 @@ pub fn view(s: &State, p: &DestinationDialog, window: [f32; 2]) -> El {
         close: Some(State::destination_close),
     };
     let primary = if p.path.text.trim().is_empty() {
-        Primary::Blocked { key: "destination-ok".to_owned(), label: "OK".to_owned(), reason: "Output path cannot be empty.".to_owned() }
+        Primary::Blocked { key: "destination-ok".to_owned(), label: "Save destination".to_owned(), reason: "Output path cannot be empty.".to_owned() }
     } else {
-        Primary::Ready { key: "destination-ok".to_owned(), label: "OK".to_owned(), press: State::destination_ok }
+        Primary::Ready { key: "destination-ok".to_owned(), label: "Save destination".to_owned(), press: State::destination_ok }
     };
     let footer = Footer::Actions {
         summary: p.error.clone(),

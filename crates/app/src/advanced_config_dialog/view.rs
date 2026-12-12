@@ -85,7 +85,7 @@ pub fn view(s: &State, p: &EditAdvancedConfig, window: [f32; 2]) -> El {
         error: false,
         extra: Vec::new(),
         cancel: Some(("Cancel", cancel)),
-        primary: Primary::Ready { key: "advanced-ok".to_owned(), label: "OK".to_owned(), press: State::advanced_config_ok },
+        primary: Primary::Ready { key: "advanced-ok".to_owned(), label: "Save configuration".to_owned(), press: State::advanced_config_ok },
     };
     dialog(s, window, spec, Body::Fill(content), footer)
 }
