@@ -431,7 +431,41 @@ fn fill_issue(violation: &Violation) -> FillIssue {
     (identity(violation), layer)
 }
 
+fn length_breaches(plan: &Plan, inputs: &RouterInputs, log: &[Entry], board: &Board, job: &Job) -> Vec<(usize, Breach)> {
+    let (file, project, rules) = (plan.file.as_path(), inputs.project_file(), inputs.rules());
+    if !plan.windows.is_empty() && let Some(rules) = rules {
+        let mut checked = BTreeSet::new();
+        for (slot, entry) in log.iter().enumerate() {
+            for track in entry.changes.iter().filter_map(written) {
+                let net = track.net();
+                let Some(windows) = plan.windows.get(&net) else { continue };
+                if !checked.insert(net) || board.footprints.iter().flat_map(|f| f.pads.iter()).filter(|pad| pad.net == net).take(3).count() != 2 {
+                    continue;
+                }
+                for window in windows {
+                    if job.cancelled() {
+                        return Vec::new();
+                    }
+                    let Some(length) = super::pcb_route_tune::measure(board, file, project, &rules.source(), net, window) else { continue };
+                    let outside = window.max.filter(|&max| length > max).map(|max| ("at most", max)).or_else(|| {
+                        window.min.filter(|&min| length < min && super::pcb_route_tune::open_edges(board, net) == 0).map(|min| ("at least", min))
+                    });
+                    if let Some((bound, limit)) = outside {
+                        let reason = format!("the length rule cannot be met: '{}' requires {bound} {limit} nm, measured {length} nm", window.rule);
+                        return vec![(slot, Breach { reason, items: vec![track.uuid()], remedy: Remedy::Refuse })];
+                    }
+                }
+            }
+        }
+    }
+    Vec::new()
+}
+
 fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry], fills: &mut BaseFills, job: &Job, filled: Board, zones: &[u32]) -> Vec<(usize, Breach)> {
+    let lengths = length_breaches(plan,inputs,log,&filled,job);
+    if !lengths.is_empty() || job.cancelled() {
+        return lengths;
+    }
     let codes = [DrcCode::DanglingVia, DrcCode::StarvedThermal, DrcCode::SoldermaskBridge];
     let check = |board| violations(&plan.file, inputs.project_file(), inputs.rules(), board, Some(&codes), zones, job);
     let refill = |timing:&mut VerifyTiming, board| timing.refill(&plan.file, board, zones, inputs.rules(), job).1;
@@ -503,31 +537,6 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
     let codes: Vec<DrcCode> = PLACEMENT.iter().chain(&PAIRED).chain(&SIZES).chain(&MEASURED).copied().collect();
     let start = Instant::now();
     let board = board_with(base_board, log);
-    if !plan.windows.is_empty() && let Some(rules) = rules {
-        let mut checked = BTreeSet::new();
-        for (slot, entry) in log.iter().enumerate() {
-            for track in entry.changes.iter().filter_map(written) {
-                let net = track.net();
-                let Some(windows) = plan.windows.get(&net) else { continue };
-                if !checked.insert(net) || board.footprints.iter().flat_map(|f| f.pads.iter()).filter(|pad| pad.net == net).take(3).count() != 2 {
-                    continue;
-                }
-                for window in windows {
-                    if job.cancelled() {
-                        return Vec::new();
-                    }
-                    let Some(length) = super::pcb_route_tune::measure(&board, file, project, &rules.source(), net, window) else { continue };
-                    let outside = window.max.filter(|&max| length > max).map(|max| ("at most", max)).or_else(|| {
-                        window.min.filter(|&min| length < min && super::pcb_route_tune::open_edges(&board, net) == 0).map(|min| ("at least", min))
-                    });
-                    if let Some((bound, limit)) = outside {
-                        let reason = format!("the length rule cannot be met: '{}' requires {bound} {limit} nm, measured {length} nm", window.rule);
-                        return vec![(slot, Breach { reason, items: vec![track.uuid()], remedy: Remedy::Refuse })];
-                    }
-                }
-            }
-        }
-    }
     let found = violations(file, project, rules, board, Some(&codes), &[], job);
     fills.timing.violations_s += start.elapsed().as_secs_f64();
     if job.stop() != Stop::Run {
