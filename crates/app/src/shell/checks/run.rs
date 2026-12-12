@@ -410,7 +410,7 @@ impl State {
             return;
         }
         let Some(Ok(loaded)) = self.engine.as_ref().map(erc_input) else {
-            self.toast("No schematic", "The electrical rules check needs a schematic.", false);
+            self.say(super::super::feedback::Kind::Refusal { near: None }, "No schematic", "The electrical rules check needs a schematic.");
             return;
         };
         let units = self.report_units().1;
@@ -435,7 +435,7 @@ impl State {
         }
         let refill = self.checks.refill_zones;
         let Some((of, revision, Ok(mut input))) = self.engine.as_ref().map(|engine| (engine.stamp(), engine.revision(), DrcInput::new(engine))) else {
-            self.toast("No board", "The design rules check needs a board.", false);
+            self.say(super::super::feedback::Kind::Refusal { near: None }, "No board", "The design rules check needs a board.");
             return;
         };
         let mut options = RunOptions {
@@ -446,7 +446,7 @@ impl State {
         if options.test_footprints {
             let refused = self.engine.as_ref().filter(|engine| engine.design().schematic.is_some()).and_then(|engine| input.use_open_schematic(engine).err());
             if let Some(error) = refused {
-                self.toast("Parity not tested", error.to_string(), false);
+                self.say(super::super::feedback::Kind::Refusal { near: None }, "Parity not tested", error.to_string());
                 options.test_footprints = false;
             }
         }
@@ -595,7 +595,7 @@ impl State {
                 return;
             }
             Err(message) => {
-                self.toast(format!("{} not run", checker.short()), message, false);
+                self.say(super::super::feedback::Kind::Refusal { near: None }, format!("{} not run", checker.short()), message);
                 return;
             }
         };

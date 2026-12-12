@@ -53,6 +53,34 @@ impl Page {
     }
 }
 
+pub fn outline(pages: &[Page]) -> Vec<(usize, String)> {
+    let mut kept: Vec<(usize, String)> = Vec::new();
+    for (index, page) in pages.iter().enumerate() {
+        let mut sizes: Vec<f64> = page.lines.iter().map(|line| line.size).filter(|size| size.is_finite() && *size > 0.0).collect();
+        if sizes.is_empty() {
+            continue;
+        }
+        sizes.sort_by(|a, b| a.total_cmp(b));
+        let middle = sizes.len() / 2;
+        let median = if sizes.len() % 2 == 1 { sizes[middle] } else { (sizes[middle - 1] + sizes[middle]) / 2.0 };
+        let threshold = 1.25 * median;
+        for line in &page.lines {
+            if kept.len() >= 40 {
+                return kept;
+            }
+            if line.size < threshold || line.cells.len() != 1 {
+                continue;
+            }
+            let title: String = line.cells[0].text.trim().chars().take(80).collect();
+            if title.chars().all(|c| c.is_ascii_digit()) || kept.iter().any(|(_, held)| held == &title) {
+                continue;
+            }
+            kept.push((if page.number == 0 { index + 1 } else { page.number }, title));
+        }
+    }
+    kept
+}
+
 #[derive(Debug, Clone)]
 struct Run {
     left: f64,

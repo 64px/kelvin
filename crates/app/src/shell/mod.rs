@@ -356,6 +356,7 @@ pub(crate) mod gap_list;
 pub(crate) mod kicad_source;
 mod sheets;
 mod stage;
+mod feedback;
 pub(crate) mod toasts;
 pub(crate) mod tools;
 #[path = "../viewer3d/mod.rs"]
@@ -502,6 +503,7 @@ pub struct Ui {
     Window pub next_toast: u64,
     Window pub now: f64,
     Window pub status_flash: Option<(status_flash::Field, f64)>,
+    Window pub feedback: Box<feedback::Feedback>,
     Tab pub marquee: Option<[f32; 4]>,
     Window pub by_key: bool,
     Window pub control_states: bool,
@@ -512,7 +514,7 @@ pub struct Ui {
     Window pub advanced: kelvin_engine::project::advanced_config::AdvancedConfig,
     Window pub grids: [Vec<i64>; 3],
     Window pub grid: [usize; 3],
-    Tab pub inspect: inspector::Draft,
+    Tab pub inspect: Box<inspector::Draft>,
     Window pub common: Box<CommonSettings>,
     Window pub toolbars: Box<toolbar_config::Toolbars>,
     Window pub eeschema: Box<EeschemaSettings>,
@@ -817,6 +819,7 @@ impl State {
                 next_toast: 1,
                 now: 0.0,
                 status_flash: None,
+                feedback: Box::default(),
                 marquee: None,
                 by_key: false,
                 control_states: false,
@@ -827,7 +830,7 @@ impl State {
                 bounding_boxes: false,
                 grids: [grids("pcbnew"), grids("eeschema"), grids("gerbview")],
                 grid: [BOARD_GRID, SCHEMATIC_GRID, usize::try_from(crate::dialogs::app_settings(new_gerbview_settings).base.window.inner.grid.last_size_idx).unwrap_or(0)],
-                inspect: inspector::Draft::default(),
+                inspect: Box::default(),
                 common: Box::default(),
                 toolbars: Box::default(),
                 eeschema: Box::default(),
@@ -1056,7 +1059,7 @@ impl State {
         }
         let incomplete: Vec<&str> = opened.engine.design().schematic.iter().flat_map(|schematic| &schematic.screens).filter_map(|loaded| Some(loaded.screen.load_error.as_ref()?.error.as_str())).collect();
         if !incomplete.is_empty() {
-            self.toast("Sheet not loaded completely", incomplete.join("\n"), false);
+            self.say(feedback::Kind::LoadFailed, "Sheet not loaded completely", incomplete.join("\n"));
         }
         self.doc = opened.doc;
         self.doc_board = opened.doc_board;
@@ -1414,7 +1417,7 @@ impl State {
             rebuild = self.prepare_board_rebuild_beside(board, &mut documents);
             self.viewer3d.board_changed();
             tools::autoroute_follow_board(self);
-            if (self.ui.view == View::Board3d || workspace::split::model_beside(self)) && self.ui.pcbnew.pcb_display_live_3d_refresh {
+            if workspace::split::shows(self, View::Board3d) && self.ui.pcbnew.pcb_display_live_3d_refresh {
                 self.start_3d_build(false);
             }
         }
@@ -1642,24 +1645,6 @@ impl State {
         tools::tuning(self)
     }
 
-    pub(crate) fn toast(&mut self, title: impl Into<String>, detail: impl Into<String>, undo: bool) {
-        self.push_toast(title.into(), detail.into(), undo, None);
-    }
-
-    pub(crate) fn toast_with_action(&mut self, title: impl Into<String>, detail: impl Into<String>, action: (&'static str, Action)) {
-        self.push_toast(title.into(), detail.into(), false, Some(action));
-    }
-
-    fn push_toast(&mut self, title: String, detail: String, undo: bool, action: Option<(&'static str, Action)>) {
-        let id = self.ui.next_toast;
-        self.ui.next_toast += 1;
-        self.ui.toasts.retain(|t| t.title != title);
-        self.ui.toasts.push(Toast { id, title, detail, undo, action, born: self.ui.now, leaving: false });
-        if self.ui.toasts.len() > 3 {
-            self.ui.toasts.remove(0);
-        }
-    }
-
     fn copper(&self) -> Vec<LayerId> {
         self.doc.layers.iter().map(|l| l.id).filter(|id| id.is_copper()).collect()
     }
@@ -1720,10 +1705,16 @@ impl State {
         if self.ui.view == view {
             return;
         }
+        let split_open = self.workspace.split.on;
+        workspace::split::on_view_chosen(self, view);
+        tools::close_cards(self);
         tools::selection_tool(self);
         self.idle_units[self.ui.view as usize] = (self.doc.cursor.units, self.imperial_unit);
         (self.doc.cursor.units, self.imperial_unit) = self.idle_units[view as usize];
         self.ui.view = view;
+        if split_open {
+            workspace::split::settle(self, false);
+        }
         self.checks_follow_view(view);
         self.ui.marquee = None;
         self.doc.selection = None;
@@ -1747,16 +1738,6 @@ impl State {
 
     pub(crate) fn editor_units(&self, view: View) -> Units {
         if view == self.ui.view { self.doc.cursor.units } else { self.idle_units[view as usize].0 }
-    }
-
-    fn go_to_selected_sheet(&mut self) {
-        let Some(current) = self.sheets.as_ref().map(|s| s.current) else { return };
-        let sheets: Vec<usize> = self.doc.components.iter().flat_map(|c| &c.symbols).filter(|r| self.selected.contains(&r.id)).map(|r| r.sheet).collect();
-        if let Some(&sheet) = sheets.first()
-            && !sheets.contains(&current)
-        {
-            self.go_to_sheet(sheet);
-        }
     }
 
     pub(crate) fn engine_apply(&mut self, call: Call) -> Result<Option<(String, usize)>, String> {
@@ -1818,7 +1799,7 @@ impl State {
                 if let [call] = calls
                     && let Some(title) = words::no_op_title(&call.command).filter(|_| call.args["dry_run"] != true)
                 {
-                    self.toast(title, words::NOTHING_CHANGED, false);
+                    self.say(feedback::Kind::HiddenEdit { undo: false }, title, words::NOTHING_CHANGED);
                 }
                 Ok(None)
             }
@@ -1878,16 +1859,7 @@ impl State {
         if is_apply_layout {
             return self.apply_layout_summary(applied);
         }
-        self.toast_applied(&[name.as_str()], applied);
-    }
-
-    pub(super) fn toast_applied(&mut self, commands: &[&str], applied: Result<Option<(String, usize)>, String>) {
-        match applied {
-            Ok(Some(_)) if commands.iter().all(|command| words::answers_in_place(command)) => {}
-            Ok(Some((description, count))) => self.toast(description, format!("{count} {} changed.", if count == 1 { "item" } else { "items" }), true),
-            Ok(None) => {}
-            Err(error) => self.toast("Not done", error, false),
-        }
+        self.say_applied(&[name.as_str()], applied);
     }
 
     fn apply_layout_summary(&mut self, applied: Result<Option<(String, usize)>, String>) {
@@ -1897,8 +1869,10 @@ impl State {
             Ok(_) if output["failures"].as_array().is_some_and(|failures| !failures.is_empty()) || output["skipped"].as_u64().unwrap_or(0) > 0 || output["groups"].as_u64().unwrap_or(0) > 1 => confirm::apply_layout_html(&output),
             Ok(_) => String::new(),
         };
-        if let Ok(Some((description, count))) = &applied {
-            self.toast(description.clone(), format!("{count} {} changed.", if *count == 1 { "item" } else { "items" }), true);
+        if message.is_empty()
+            && let Ok(Some((description, count))) = &applied
+        {
+            self.say(feedback::Kind::HiddenEdit { undo: true }, description.clone(), format!("{count} {} changed.", if *count == 1 { "item" } else { "items" }));
         }
         if !message.is_empty() {
             confirm::html_message_box(self, "Apply Design Block Layout", &message);
@@ -1931,19 +1905,12 @@ impl State {
             return;
         }
         let applied = self.history_apply(redo);
-        self.history_toast(redo, applied);
-    }
-
-    fn history_toast(&mut self, redo: bool, applied: Result<String, &'static str>) {
-        match applied {
-            Ok(description) => self.toast(if redo { "Redone" } else { "Undone" }, description, false),
-            Err(reason) => self.toast(if redo { "Nothing to redo" } else { "Nothing to undo" }, reason, false),
-        }
+        self.say_history(redo, applied);
     }
 
     fn revert(&mut self) {
         if !self.engine.as_ref().is_some_and(plot::unsaved) {
-            self.toast("Nothing to revert", "The project has no unsaved changes.", false);
+            self.say(feedback::Kind::Info, "Nothing to revert", "The project has no unsaved changes.");
             return;
         }
         let name = workspace::opened_file(self).and_then(|file| file.file_name().map(|name| name.to_string_lossy().into_owned())).unwrap_or_else(|| self.doc.project.clone());
@@ -1953,7 +1920,7 @@ impl State {
             }
             s.keep_view = Some(s.ui.view);
             s.reopen();
-            s.toast("Reverted", "The project is back to its last saved version.", false);
+            s.say(feedback::Kind::HiddenEdit { undo: false }, "Reverted", "The project is back to its last saved version.");
         });
     }
 
@@ -2163,7 +2130,7 @@ impl State {
                     self.symbol_pin_library(pinned);
                 }
             }
-            Action::NewTab | Action::NextTab | Action::PreviousTab | Action::SplitView | Action::SplitViewModel | Action::FullWidthPane | Action::ToggleBoardCheck | Action::ToggleBom | Action::CopyCircuit | Action::PasteCircuit => workspace::run(self, a),
+            Action::NewTab | Action::NextTab | Action::PreviousTab | Action::SplitView | Action::SplitViewModel | Action::SplitSchematic3d | Action::SwapSplitSides | Action::FullWidthPane | Action::ToggleBoardCheck | Action::ToggleBom | Action::CopyCircuit | Action::PasteCircuit => workspace::run(self, a),
             Action::ViewBoard => self.set_view(View::Board),
             Action::ViewSchematic => self.set_view(View::Schematic),
             Action::FootprintEditor => self.show_footprint_editor(),
@@ -2365,7 +2332,7 @@ impl State {
             Action::ShowSymbolBrowser if self.engine.is_some() => self.open_symbol_viewer(),
             Action::ShowFootprintBrowser if self.engine.is_some() => self.open_footprint_viewer(),
             Action::FootprintExportView if self.ui.view == View::Footprint => self.footprint_editor.view_png_requested = true,
-            Action::FootprintExportView => self.toast("Export View as PNG", "Open a footprint in the footprint editor first.", false),
+            Action::FootprintExportView => self.say(feedback::Kind::Refusal { near: None }, "Export View as PNG", "Open a footprint in the footprint editor first."),
             Action::PreviousFootprint => self.iterate_footprint(-1),
             Action::NextFootprint => self.iterate_footprint(1),
             Action::FootprintAutoZoom => self.toggle_footprint_autozoom(),
@@ -2519,7 +2486,7 @@ impl State {
                 self.show_layers();
                 self.show_gerbers();
                 let name = self.ui.layer_colors.name();
-                self.toast("Layer colours", format!("{name}. The interface colours stay the same."), false);
+                self.say(feedback::Kind::Info, "Layer colours", format!("{name}. The interface colours stay the same."));
             }
             Action::EnterSheet => {
                 let target = match (&self.sheets, self.selected.iter().next()) {
@@ -2543,7 +2510,7 @@ impl State {
                     self.go_to_sheet(index);
                 }
             }
-            Action::AcceptProposal if self.proposal_stale() => self.toast("This proposal no longer applies", "Dismiss it, or ask the agent to propose it again.", false),
+            Action::AcceptProposal if self.proposal_stale() => self.say(feedback::Kind::Refusal { near: None }, "This proposal no longer applies", "Dismiss it, or ask the agent to propose it again."),
             Action::AcceptProposal => self.settle_proposal(true),
             Action::AgentBar => agentbar::toggle(self),
             Action::StopAgent => agentbar::stop(self),
@@ -2589,7 +2556,7 @@ impl State {
             Action::SwitchKeymap => {
                 let preset = if self.keymap.preset == Preset::Kelvin { Preset::KiCad } else { Preset::Kelvin };
                 self.use_keymap(preset);
-                self.toast("Keymap", format!("{}. Every tooltip and hint follows it.", preset.name()), false);
+                self.say(feedback::Kind::Info, "Keymap", format!("{}. Every tooltip and hint follows it.", preset.name()));
             }
             Action::RunDrc => self.run_drc(),
             Action::InspectClearance => self.inspect_clearance(),
@@ -2876,6 +2843,10 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if s.first_run.is_some() {
         return crate::first_run::on_key(s, ev, tx);
     }
+    if s.ui.feedback.history_open && ev.key == rune::Key::Escape {
+        history::close(s);
+        return true;
+    }
     if viewer3d::switcher::on_key(s, ev, tx) || crate::simulator::keys::full_view(s, ev, tx) {
         return true;
     }
@@ -3065,7 +3036,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         tx.warp_pointer(point);
     }
     if let Some(clipped) = s.canvases.iter_mut().find_map(|c| c.timing.clipped.take()) {
-        s.toast("Layer too large to draw", format!("Layer {} holds {} primitives; the GPU draws the first {}.", clipped.layer, clipped.primitives, clipped.room), false);
+        s.say(feedback::Kind::Info, "Layer too large to draw", format!("Layer {} holds {} primitives; the GPU draws the first {}.", clipped.layer, clipped.primitives, clipped.room));
     }
     let copied = s.take_clipboard(tx) | s.take_footprint_export(tx) | s.take_workbook_save_as(tx) | s.take_symbol_svg(tx) | s.take_symbol_import(tx) | s.take_symbol_view_png(tx) | s.take_footprint_view_png(tx) | s.take_append_board(tx) | s.take_migrate_3d_file(tx) | s.take_datasheet_choice(tx) | s.take_save_board(tx) | tools::take_sheet_file(s, tx) | drawing_sheet_editor::take_save_as(s, tx);
     let checked = s.take_check(tx) | s.take_simulation(tx) | s.take_footprints(tx) | s.take_autoplace(tx);
@@ -3074,7 +3045,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let built = s.take_3d_build(now) | s.take_studio_capture() | s.take_stock_models() | s.take_footprint_3d(now) | s.take_3d_export(tx) | s.take_models_browse(tx) | s.take_3d_scene_aim() | s.take_3d_scene_viewports() | s.viewer3d.step_move(now);
     let gerbers = s.take_gerbers(tx) | s.track_measure() | crate::navlib::poll(s);
     let called = s.agent_events() | agentbar::poll(s) | s.plugins_poll() | s.take_plugin_run() | s.take_api() | s.take_console_output();
-    let toasts_expired = toasts::expire(&mut s.ui.toasts, now);
+    let toasts_expired = feedback::poll(s, now, tx);
     s.update_readouts();
     stage::stop_idle_auto_pan(s);
     let flashed = s.tick_cross_flash(now) | status_flash::tick(s, now, tx);
@@ -3119,7 +3090,7 @@ fn proposal_card(s: &State, frame: &frame::Frame) -> Option<El> {
     let proposal = s.doc.agent.proposal.as_ref()?;
     let [_, _, free_w, _] = frame.free();
     let width = agent::CARD_W.min((free_w - 2.0 * space::EDGE).max(0.0));
-    Some(frame.pin_in_free(row().key("proposal-row").justify_center().child(agent::proposal(s, proposal, (width - workspace::split::beside_focused(s)).max(0.0))), Some(56.0), Some(space::EDGE), None, Some(space::EDGE + workspace::split::beside_focused(s))))
+    Some(frame.pin_in_free(row().key("proposal-row").justify_center().child(agent::proposal(s, proposal, width)), Some(56.0), Some(space::EDGE), None, Some(space::EDGE)))
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
@@ -3161,7 +3132,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .children(dock::right(s, &frame).map(|r| r.tab_index(6)))
             .children(dock::bottom(s, &frame).map(|b| b.tab_index(7)))
             .children(dock::splitters(s, &frame))
-            .children(history::view(s).map(|h| chrome_stop(frame.pin_in_free(row().key("history-row").justify_center().child(h), None, Some(0.0), Some(e), Some(0.0)), 7)))
             .children(workspace::bom::view(s).map(|b| chrome_stop(frame.pin_in_free(row().key("bom-row").justify_center().child(b), None, Some(e), Some(e + 8.0), Some(e)), 7)));
     }
     if !welcome {
@@ -3193,7 +3163,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(has_notice.then(|| frame.pin_in_free(free_notices, Some(56.0), Some(0.0), None, Some(0.0))))
         .children(proposal_card(s, &frame))
         .children(agentbar::view(s).map(|bar| frame.pin_in_free(row().key("agent-bar-row").justify_center().child(bar.tab_index(2)), None, Some(0.0), Some(agent_bottom), Some(0.0))))
-        .child(col().key("notices").pin(None, None, Some(frame.inspector + e), Some(frame.dock + frame.rail + if welcome && s.support.due.is_some() { e } else { toasts::LIFT })).gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)))
+        .children(history::popover(s, &frame).map(|p| chrome_stop(p, 7)))
+        .child(frame.pin_in_free(col().key("notices").gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)), None, Some(e), Some(12.0), None))
         .children((!welcome).then(|| chrome_stop(rail::view(s, &frame), 8)))
         .children(tools::layer(s))
         .children(s.calculator.as_ref().map(|calculator| crate::calculator::view(s, calculator, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))

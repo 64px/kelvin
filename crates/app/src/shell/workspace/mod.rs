@@ -420,7 +420,7 @@ pub fn left(s: &mut State) {
 pub fn poll(s: &mut State, now: f64) -> bool {
     measure(s);
     bom::refresh(s);
-    let mut changed = split::follow(s) | split::build_model(s) | sync::poll(s, now) | shared::spread(s);
+    let mut changed = split::follow(s) | split::build_model(s) | split::poll(s, now) | sync::poll(s, now) | shared::spread(s);
     changed |= poll_disk(s, now);
     shared::announce(s);
     shared::ask_when_due(s);
@@ -456,6 +456,8 @@ pub fn run(s: &mut State, action: Action) {
         }
         Action::SplitView => split::toggle(s),
         Action::SplitViewModel => split::toggle_model(s),
+        Action::SplitSchematic3d => split::toggle_schematic_model(s),
+        Action::SwapSplitSides => split::swap(s),
         Action::ToggleBoardCheck => sync::toggle(s),
         Action::FullWidthPane => split::full_width(s),
         Action::ToggleBom => bom::toggle(s),

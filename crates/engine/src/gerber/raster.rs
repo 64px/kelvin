@@ -176,6 +176,28 @@ pub enum Geo {
 }
 
 impl Geo {
+    fn widened_to(mut self, least: f64) -> Geo {
+        match &mut self {
+            Geo::Capsule { r, .. } => *r = r.max(least),
+            Geo::Arc { half_width, .. } => *half_width = half_width.max(least),
+            _ => {}
+        }
+        self
+    }
+
+    pub fn extent(&self) -> Bounds {
+        match self {
+            Geo::Arc { c, r, half_width, start, sweep } => {
+                let end = start + sweep;
+                let quarters = (start / 90.0).ceil() as i64..=(end / 90.0).floor() as i64;
+                let angles = [*start, end].into_iter().chain(quarters.map(|quarter| quarter as f64 * 90.0));
+                let points: Vec<P> = angles.map(|angle| [c[0] + r * angle.to_radians().cos(), c[1] + r * angle.to_radians().sin()]).collect();
+                Bounds::of_points(&points).grown(*half_width)
+            }
+            other => other.bounds(),
+        }
+    }
+
     pub fn bounds(&self) -> Bounds {
         match self {
             Geo::Disc { c, r } => Bounds { min_x: c[0] - r, min_y: c[1] - r, max_x: c[0] + r, max_y: c[1] + r },
@@ -499,10 +521,15 @@ fn corners(position: V2, half: V2, rotation: f64) -> [V2; 4] {
 
 impl GerberImage {
     pub fn scene(&self) -> Scene {
+        self.scene_no_thinner_than(0.0)
+    }
+
+    pub fn scene_no_thinner_than(&self, width: f64) -> Scene {
         let mut items = Vec::with_capacity(self.items.len());
         let mut bounds = Bounds::empty();
         for item in &self.items {
             let Some(geo) = self.prepare(item) else { continue };
+            let geo = geo.widened_to(width / 2.0);
             let item_bounds = geo.bounds();
             if item_bounds.is_empty() {
                 continue;
