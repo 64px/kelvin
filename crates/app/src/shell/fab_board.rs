@@ -42,7 +42,7 @@ const DRILL_JOB: JobSpec = JobSpec {
     report: "",
     file: false,
     options: no_options,
-    verb: "Generate",
+    verb: "Export",
     placeholder: "Path of the folder to write",
     preview: drill_preview,
     suffix: |_| None,
@@ -107,7 +107,7 @@ const POS_JOB: JobSpec = JobSpec {
     report: "",
     file: false,
     options: position_options,
-    verb: "Generate",
+    verb: "Export",
     placeholder: "Path of the output folder",
     preview: position_preview,
     suffix: |_| None,
@@ -171,7 +171,7 @@ fn drill_shown(values: &Value, name: &str) -> bool {
 
 fn drill_preview(_: &Engine, args: &Value) -> Vec<String> {
     let gerber = args["format"].as_str() == Some("gerber");
-    let mut files = vec![if gerber { "the PTH and NPTH drill files as Gerber X2" } else if args["excellon.combine_pth_npth"].as_bool() == Some(true) { "one Excellon drill file" } else { "the PTH and NPTH Excellon drill files" }.to_owned()];
+    let mut files = vec![if gerber { "Gerber X2 drill files (.gbr)" } else if args["excellon.combine_pth_npth"].as_bool() == Some(true) { "one Excellon drill file (.drl)" } else { "Excellon drill files (.drl)" }.to_owned()];
     if args["generate_map"].as_bool() != Some(false) {
         files.push("the drill map".to_owned());
     }
@@ -204,7 +204,7 @@ fn position_shown(values: &Value, name: &str) -> bool {
     let gerber = values["format"].as_str() == Some("gerber");
     match name {
         "units" | "negate_bottom_x" | "single_file" => !gerber,
-        "smd_only" | "exclude_footprints_with_th" => !gerber,
+        "smd_only" | "exclude_footprints_with_th" | "use_drill_place_file_origin" => !gerber,
         "gerber_board_edge" => gerber,
         _ => true,
     }
