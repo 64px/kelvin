@@ -3,16 +3,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::pcb::board::Board;
 use crate::router::pns_kicad_iface::BoardChange;
 
-use super::job::Job;
+use super::job::{Job, Phase};
 use super::pcb_route::RouterInputs;
 use super::pcb_route_auto::{Connection, Entry, Plan};
 use super::pcb_route_limits::{apply_to_board, built_on};
 use super::pcb_route_spec::{Spec, Window};
 use super::pcb_route_tune::{Tuned, open_edges, tune};
 
-pub(super) fn read_spec(plan: &Plan, base_board: &Board, inputs: &RouterInputs) -> Spec {
+pub(super) fn read_spec(plan: &Plan, base_board: &Board, inputs: &RouterInputs, job: Option<&Job>) -> Spec {
     let nets: BTreeSet<i32> = plan.connections.iter().map(|connection| connection.net).collect();
-    Spec::read(base_board, &plan.file, inputs.project_file(), inputs.rules(), &nets)
+    if let Some(job) = job {
+        job.begin_phase(Phase::Reading, nets.len());
+    }
+    Spec::read(base_board, &plan.file, inputs.project_file(), inputs.rules(), &nets, job)
 }
 
 pub(super) fn length_windows(plan: &Plan, spec: &Spec) -> BTreeMap<i32, Vec<Window>> {

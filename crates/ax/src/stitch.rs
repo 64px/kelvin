@@ -22,7 +22,7 @@ struct Options {
     dry_run: bool,
 }
 
-fn nanometres(flag: &str, text: &str) -> Result<i64, String> {
+pub(crate) fn nanometres(flag: &str, text: &str) -> Result<i64, String> {
     let value: f64 = text.parse().map_err(|_| format!("{flag} takes a length in millimetres, not {text:?}"))?;
     if !(0.0..=1000.0).contains(&value) {
         return Err(format!("{flag} {text} is out of range"));

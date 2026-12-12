@@ -73,6 +73,59 @@ fn kicad_key_codes_become_chords() {
     assert_eq!(kicad_chord(0), None);
 }
 
+fn mac_chords(keymap: &Keymap, id: &str) -> Vec<rune::Chord> {
+    keymap.binds.iter().filter(|bind| bind.id == id).flat_map(|bind| bind.keys.chords_on(KeyPlatform::Mac).iter().copied()).collect()
+}
+
+#[test]
+fn a_kicad_veteran_key_works_in_kelvin_keys() {
+    let keymap = Keymap::with_hotkeys(Preset::Kelvin, None);
+    let added: &[(&str, &str)] = &[
+        ("common.Control.zoomFitScreen", "mod+0"),
+        ("common.Control.zoomIn", "mod+plus"),
+        ("common.Control.zoomRedraw", "mod+r"),
+        ("pcbnew.InteractiveDrawing.incWidth", "mod+plus"),
+        ("pcbnew.InteractiveDrawing.decWidth", "mod+minus"),
+        ("eeschema.InteractiveEdit.repeatDrawItem", "f1"),
+        ("pcbnew.PointEditor.addCorner", "f1"),
+        ("kicad.Control.viewGerbers", "mod+g"),
+    ];
+    for (id, spec) in added {
+        let want = spec.parse::<rune::Chord>().unwrap();
+        assert!(mac_chords(&keymap, id).contains(&want), "{id} lacks {spec} on the Mac");
+    }
+    let kept: &[(&str, &str)] = &[
+        ("common.Control.zoomFitScreen", "shift+1"),
+        ("common.Control.zoomIn", "mod+equal"),
+        ("common.Control.zoomRedraw", "f5"),
+        ("pcbnew.InteractiveDrawing.incWidth", "bracketright"),
+        ("pcbnew.InteractiveDrawing.decWidth", "bracketleft"),
+        ("kicad.Control.viewGerbers", "mod+3"),
+    ];
+    for (id, spec) in kept {
+        let want = spec.parse::<rune::Chord>().unwrap();
+        assert!(mac_chords(&keymap, id).contains(&want), "{id} lost its Kelvin key {spec}");
+    }
+    let repeat = keymap.binds.iter().find(|bind| bind.id == "eeschema.InteractiveEdit.repeatDrawItem").unwrap();
+    assert!(repeat.keys.chords_on(KeyPlatform::Windows).contains(&"insert".parse().unwrap()), "Insert stays off the Mac");
+    assert!(mac_chords(&keymap, "common.Control.showContextMenu").is_empty(), "the menu key is unbound on the Mac");
+}
+
+#[test]
+fn no_default_key_on_a_macbook_needs_insert_or_menu() {
+    use rune::ChordKey;
+    for (preset, keymap) in [
+        (Preset::Kelvin, Keymap::with_hotkeys(Preset::Kelvin, None)),
+        (Preset::KiCad, Keymap::with_hotkeys(Preset::KiCad, Some(kicad_hotkeys_of(default_bindings())))),
+    ] {
+        for bind in &keymap.binds {
+            for chord in bind.keys.chords_on(KeyPlatform::Mac) {
+                assert!(!matches!(chord.key(), ChordKey::Insert | ChordKey::ContextMenu), "{} holds {chord} on the Mac ({preset:?})", bind.name);
+            }
+        }
+    }
+}
+
 fn key_event(chord: &str) -> KeyEvent {
     let mut mods = rune::Mods::default();
     let mut key = None;

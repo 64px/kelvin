@@ -1,3 +1,4 @@
+pub mod advice;
 pub mod assembly;
 pub mod bundle;
 pub mod canvas;

@@ -39,6 +39,7 @@ const KELVIN_COMMANDS: &[(&str, &str)] = &[
     ("pcb fab", "board-house fab package: kelvin pcb fab BOARD --preset ..."),
     ("pcb ibom", "interactive HTML BOM: kelvin pcb ibom BOARD"),
     ("pcb stitch", "stitching vias along an edge or zone: kelvin pcb stitch BOARD --net NAME"),
+    ("pcb autoroute", "route the open connections: kelvin pcb autoroute BOARD --help"),
     ("pcb update", "update the board from its schematic: kelvin pcb update BOARD"),
     ("pcb diff", "compare two board versions: kelvin pcb diff --help"),
     ("pcb place", "placement file with options: kelvin pcb place BOARD"),
