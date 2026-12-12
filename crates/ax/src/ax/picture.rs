@@ -6,12 +6,12 @@ mod save;
 mod view_tests;
 mod views;
 
-use views::{render_3d, render_layers, render_library};
+use views::{render_3d, render_library};
 
 pub use save::SavedPicture;
 use save::{Delivered, MarkArg, MarkDraw, MarkKind, SaveSpec, deliver, marks_bbox, resolve_save, targets, to_draw, validate_marks};
 
-use kelvin_engine::ax::{AxError, CheckArgs, CheckJob, Checked, Fault, Hint, Report, ReviewArgs, Violation, mm, sch_mm};
+use kelvin_engine::ax::{AxError, CheckArgs, CheckJob, Checked, Fault, Hint, Report, ReviewArgs, Violation, sch_mm};
 use kelvin_engine::core::Engine;
 use kelvin_engine::font::{Glyph, Metrics, TextAttributes, get_font};
 use kelvin_engine::geom::V2;
@@ -21,6 +21,7 @@ use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::connectivity::ConnectivityData;
 use kelvin_engine::pcb::footprint::Footprint;
 use kelvin_engine::pcb::item_bbox::{drawing_bbox, track_bbox};
+use kelvin_engine::pcb::layer::PcbLayerId;
 use kelvin_engine::pcb::track::BoardTrack;
 use kelvin_engine::project::drawing_sheet::DrawingSheet;
 use kelvin_engine::project::read_drawing_sheet;
@@ -194,6 +195,8 @@ pub struct BoardDraw {
     size: u32,
     lit: Vec<(ItemId, Emphasis)>,
     layers: Vec<Annotated>,
+    shown: Vec<PcbLayerId>,
+    numbers: bool,
     mark: Option<(String, V2)>,
     said: Option<String>,
     marks: Vec<MarkDraw>,
@@ -223,11 +226,18 @@ pub fn start(engine: &Engine, views: &mut Views, mut args: RenderArgs) -> Result
     let mut finding_said: Option<String> = None;
     if let Some(wanted) = &args.finding {
         let id = wanted.clone();
-        if args.focus.is_some() || args.violation.is_some() || !matches!(args.view, None | Some(View::Board)) || !args.layers.is_empty() {
+        if args.focus.is_some() || args.violation.is_some() || !matches!(args.view, None | Some(View::Board)) {
             return Err(AxError::argument("finding", "`finding` draws one board review finding", "leave focus, violation and view out, or pass view: board"));
         }
         let review = engine.ax().review(&ReviewArgs { checks: None, per_rule: None, pin: None, area: None, from: None })?;
         let found = review.all.iter().find(|finding| finding.id == id).ok_or_else(|| AxError::argument("finding", format!("no finding {id}"), "kelvin.review() lists the finding ids"))?;
+        if args.layers.is_empty() && let Some((_, board)) = engine.design().board.as_ref() {
+            let ax = engine.ax();
+            let mut sides = found.refs.iter().map(|name| ax.names().part(name).ok().map(|i| board.footprints[i as usize].layer));
+            if let Some(Some(side)) = sides.next() && sides.all(|other| other == Some(side)) {
+                args.layers.push(side.standard_name());
+            }
+        }
         let [x, y] = found.at_mm;
         args.marks.push(MarkArg { at: None, from: None, to: None, area: Some([x - 3.0, y - 3.0, x + 3.0, y + 3.0]), label: id.clone(), color: None });
         finding_said = Some(format!("finding {id}: {}", found.what));
@@ -275,7 +285,6 @@ pub fn start(engine: &Engine, views: &mut Views, mut args: RenderArgs) -> Result
         return Err(AxError::argument("side", "side picks the side of the 3D view", "pass view: \"3d\" with it"));
     }
     match view {
-        View::Board if !args.layers.is_empty() => render_layers(engine, views, &args, size, save, show, save_size).map(|(picture, png)| Drawing::Done(picture, png)),
         View::Board => {
             let marks = to_draw(&args.marks, 1e6);
             Ok(Drawing::Board(Box::new(board_draw(engine, views, &args, spot, finding_said, size, marks, save, show, save_size)?)))
@@ -337,10 +346,25 @@ fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Vi
         (None, None, None) => ax.outline().or_else(|| content_box(board, names)).ok_or_else(|| AxError::new(Fault::Refused, None, "the board draws nothing", "open a board with an outline or items"))?,
         _ => return Err(AxError::argument("violation", "violation and box each pick the frame", "pass one of them")),
     };
+    let mut shown = Vec::new();
+    for name in &args.layers {
+        shown.push(views::layer_named(board, name).ok_or_else(|| AxError::argument("layers", format!("no layer is named {name}"), "use KiCad layer names such as F.Cu or B.Cu"))?);
+    }
+    if shown.is_empty() && args.focus.as_ref().is_some_and(|name| !names.is_net(name)) {
+        match lit.as_slice() {
+            [(ItemId::Footprint(i), _)] => shown.push(board.footprints[*i].layer),
+            [(ItemId::FpPad(i, j), _)] => {
+                let copper = board.footprints[*i].pads[*j].padstack.layer_set.copper_only().and(board.enabled_layers);
+                if copper.count() == 1 {
+                    shown.push(copper.first());
+                }
+            }
+            _ => {}
+        }
+    }
     if let Some(area) = args.area {
         frame = mm_box(area, 1e6);
-    }
-    if args.focus.is_some()
+    } else if args.focus.is_some()
         && args.annotate.contains(&Annotation::Drc)
         && let Some(report) = ax.last_check(Checked::Drc)
     {
@@ -349,9 +373,11 @@ fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Vi
             frame.merge(&spot.frame);
         }
     }
-    pad_frame(&mut frame, 1e6);
+    if args.area.is_none() {
+        pad_frame(&mut frame, 1e6);
+    }
     let revision = engine.revision();
-    let fresh = views.board.as_ref().is_some_and(|view| view.revision == revision);
+    let fresh = shown.is_empty() && views.board.as_ref().is_some_and(|view| view.revision == revision);
     let mut layers = Vec::new();
     for annotation in &args.annotate {
         layers.push(match annotation {
@@ -390,6 +416,8 @@ fn board_draw(engine: &Engine, views: &Views, args: &RenderArgs, spot: Option<Vi
     Ok(BoardDraw {
         revision,
         board: shared.clone(),
+        shown,
+        numbers: args.focus.is_some() || finding_said.is_some(),
         inputs: (!fresh).then(|| inputs_of(engine, board)),
         frame,
         size,
@@ -418,12 +446,21 @@ impl BoardDraw {
                 }
             }
         }
-        let BoardDraw { revision, board, inputs, frame, size, lit, layers, mark: spot, said, marks, save, show, save_size } = self;
-        if let Some(inputs) = inputs {
-            views.board = Some(board_view(board, inputs, revision, views.board.take()));
-        }
+        let BoardDraw { revision, board, inputs, shown, numbers, frame, size, lit, layers, mark: spot, said, marks, save, show, save_size } = self;
+        let mut isolated;
+        let view = if shown.is_empty() {
+            if let Some(inputs) = inputs {
+                views.board = Some(board_view(board, inputs, revision, views.board.take()));
+            }
+            views.board.as_mut().expect("a board view at this revision is held")
+        } else {
+            let inputs = inputs.expect("isolated layers have fresh inputs");
+            let mut scene = BoardScene::build(&board, &inputs, views::layers_view(&shown, numbers), camera(frame, size).1.pixels_per_nm);
+            let overlay = Overlay::add(&mut scene.scene);
+            isolated = BoardView { revision, board, inputs, scene, overlay };
+            &mut isolated
+        };
         let gpu = gpu(&mut views.gpu)?;
-        let view = views.board.as_mut().expect("a board view at this revision is held");
         let shown_pixels = camera(frame, size).2;
         let mut drawn: Vec<String> = said.into_iter().collect();
         let mut rendered: Vec<(u32, Vec<u8>, (u32, u32))> = Vec::new();
@@ -502,6 +539,10 @@ impl BoardDraw {
             rendered.push((*target, png, pixels));
         }
         let Delivered { pixels, png, saved } = deliver(&rendered, size, save_size, show, save.as_ref(), shown_pixels, box_mm(frame, 1e6))?;
+        if !shown.is_empty() {
+            drawn.push(format!("layers: {}", shown.iter().map(|l| l.standard_name()).collect::<Vec<_>>().join(", ")));
+        }
+        drawn.push(format!("scale: {:.3} px/mm", camera(frame, pixels.0.max(pixels.1)).1.pixels_per_nm * 1e6));
         let picture = Picture { view: View::Board, sheet: None, box_mm: box_mm(frame, 1e6), size: [pixels.0, pixels.1], revision, drawn, saved };
         Ok((picture, png))
     }
@@ -784,7 +825,7 @@ fn mm_box([x1, y1, x2, y2]: [f64; 4], per_mm: f64) -> Box2I {
 }
 
 fn box_mm(frame: Box2I, per_mm: f64) -> [f64; 4] {
-    let mm = |v: i32| if per_mm == 1e6 { mm(i64::from(v)) } else { sch_mm(i64::from(v)) };
+    let mm = |v: i32| if per_mm == 1e6 { f64::from(v) / per_mm } else { sch_mm(i64::from(v)) };
     [mm(frame.left()), mm(frame.top()), mm(frame.right()), mm(frame.bottom())]
 }
 
@@ -908,7 +949,9 @@ mod tests {
     #[test]
     fn a_frame_keeps_a_margin_and_a_least_span() {
         let mut frame = Box2I::by_corners(V2::new(0, 0), V2::new(1_000_000, 1_000_000));
+        if args.area.is_none() {
         pad_frame(&mut frame, 1e6);
+    }
         assert_eq!((frame.width(), frame.height()), (4_000_000, 4_000_000));
         let mut wide = Box2I::by_corners(V2::new(0, 0), V2::new(100_000_000, 10_000_000));
         pad_frame(&mut wide, 1e6);
