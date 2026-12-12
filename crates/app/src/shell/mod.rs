@@ -1936,6 +1936,17 @@ impl State {
         }
     }
 
+    fn set_layer_palette(&mut self, palette: LayerPalette) {
+        if self.ui.view == View::Gerber && self.gerbview.settings.base.params.appearance_color_theme == "_builtin_classic" {
+            self.gerbview.settings.base.params.appearance_color_theme = "_builtin_default".into();
+        }
+        self.ui.layer_colors = palette;
+        self.rebuild_sheet();
+        self.rebuild_symbol(false);
+        self.show_layers();
+        self.sync_gerber_theme();
+    }
+
     pub fn run(&mut self, a: Action) {
         let before = self.ui.common.input_hotkey_feedback.then(|| status_flash::shown(self));
         self.run_unflashed(a);
@@ -2479,14 +2490,13 @@ impl State {
             }
             Action::CycleLayerColors => {
                 let palettes = self.layer_palettes();
-                let i = palettes.iter().position(|&p| p == self.ui.layer_colors).unwrap_or(0);
-                self.ui.layer_colors = palettes[(i + 1) % palettes.len()];
-                self.rebuild_sheet();
-                self.rebuild_symbol(false);
-                self.show_layers();
-                self.show_gerbers();
-                let name = self.ui.layer_colors.name();
-                self.say(feedback::Kind::Info, "Layer colours", format!("{name}. The interface colours stay the same."));
+                let current = if self.ui.view == View::Gerber { self.gerber_palette() } else { self.ui.layer_colors };
+                let i = palettes.iter().position(|&p| p == current).unwrap_or(0);
+                self.set_layer_palette(palettes[(i + 1) % palettes.len()]);
+                if self.ui.view != View::Gerber {
+                    let name = self.ui.layer_colors.name();
+                    self.say(feedback::Kind::Info, "Layer colors", format!("{name}. The interface colors stay the same."));
+                }
             }
             Action::EnterSheet => {
                 let target = match (&self.sheets, self.selected.iter().next()) {

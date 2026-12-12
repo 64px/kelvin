@@ -100,7 +100,7 @@ pub(super) fn notice(s: &State) -> Option<El> {
         row().h(space::ROW_H).gap(step::S2).items_center()
             .child(text(name.to_string()).font(ty::MONO).color(c.ink).truncate().grow(1.0).min_w(0.0).help(cause.clone()))
             .child(button(&s.theme.kit, format!("gerber-locate-{index}"), "Locate…", Weight::Secondary)
-                .label(format!("Locate {name}")).disabled(s.gerbers_loading()).on_press_tx(move |s: &mut State, tx| s.locate_gerber(index, tx)))
+                .label(format!("Locate {name}. {cause}")).disabled(s.gerbers_loading()).on_press_tx(move |s: &mut State, tx| s.locate_gerber(index, tx)))
     });
     let list = scrolled(col().children(rows).max_h((height / 3.0).max(space::ROW_H)));
     Some(surface(c).key("gerber-reload-issues").pin(None, Some(space::EDGE), Some(space::EDGE), None)

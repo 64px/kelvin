@@ -151,12 +151,12 @@ fn page_rows(s: &State) -> Vec<El> {
         (true, false) => "On, no sheet",
     };
     let mut rows = vec![
-        toggle_row(s, "gerber-page-sheet", "Border and Title Block", g.page_sheet, Action::GerbBorderTitleBlock),
-        value_row(s, "gerber-page-limits", "Page Limits", limits, g.page_limits && g.page_sheet, "The page limits show with the border and title block.", Action::GerbPageLimits),
+        toggle_row(s, "gerber-page-sheet", "Page border", g.page_sheet, Action::GerbBorderTitleBlock),
+        value_row(s, "gerber-page-limits", "Page limits", limits, g.page_limits && g.page_sheet, "Show the page border to see page limits.", Action::GerbPageLimits),
     ];
     if g.page_sheet {
         let sizes = [(Action::GerbPageFull, "Full"), (Action::GerbPageA4, "A4"), (Action::GerbPageA3, "A3"), (Action::GerbPageA2, "A2"), (Action::GerbPageA, "A"), (Action::GerbPageB, "B"), (Action::GerbPageC, "C")];
-        rows.push(row().h(space::ROW_H).pl(8.0).items_center().child(text("Page Size").font(ty::MICRO).color(c.ink_muted)));
+        rows.push(row().h(space::ROW_H).pl(8.0).items_center().child(text("Page size").font(ty::MICRO).color(c.ink_muted)));
         let chips = sizes.into_iter().map(|(action, label)| {
             let on = s.gerbview_checked(action) == Some(true);
             el().key(format!("gerber-page-size-{label}"))
@@ -172,10 +172,7 @@ fn page_rows(s: &State) -> Vec<El> {
                 .role("radio")
                 .checked(on)
                 .motion(motion::FAST)
-                .help(match action {
-                    Action::GerbPageFull => "Full size: 32 x 32 in".to_owned(),
-                    _ => format!("Size {label}"),
-                })
+                .help(super::page_label(super::page_size_of(action).expect("a page size action")))
                 .on_press(move |s: &mut State| s.run(action))
                 .child(text(label).font(ty::LABEL_STRONG).color(if on { c.ink } else { c.ink_muted }))
         });

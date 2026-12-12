@@ -6,15 +6,17 @@ use std::process::Command;
 use kelvin_engine::drawing_sheet::{PageInfo, PageSizeType};
 use kelvin_engine::geom::V2;
 use kelvin_engine::gerber::IU_PER_MM;
-use kelvin_engine::settings::layer_ids::LAYER_DCODES;
+use kelvin_engine::project::drawing_sheet::{CornerAnchor, DrawingSheet, DsItem, DsItemKind};
+use kelvin_engine::settings::layer_ids::{LAYER_DCODES, LAYER_GERBVIEW_DRAWINGSHEET, LAYER_GERBVIEW_PAGE_LIMITS};
 use kelvin_render::Rgb;
-use kelvin_render::gerber::view_scale;
+use kelvin_render::gerber::{PageLook, SheetVars, view_scale};
 
 use super::super::keymap::Action;
 use super::super::{GERBER, State, View};
 use super::load::Loaded;
-use super::{GERBER_DRAWLAYERS_COUNT, Highlight, theme, to_rgb};
+use super::{GERBER_DRAWLAYERS_COUNT, Gerbview, Highlight, rgba, theme, to_rgb};
 use crate::shell::{dock, feedback::Kind, status_flash};
+use crate::theme::{LayerPalette, schematic::to_color4d};
 use rune::{LiveRegion, Tx};
 
 const MILS_TO_MM: f64 = 0.0254;
@@ -57,15 +59,34 @@ impl State {
     }
 }
 
-pub fn page_size_of(a: Action) -> PageSizeType {
-    match a {
+pub(in crate::shell) fn page_size_of(a: Action) -> Option<PageSizeType> {
+    Some(match a {
         Action::GerbPageA4 => PageSizeType::A4,
         Action::GerbPageA3 => PageSizeType::A3,
         Action::GerbPageA2 => PageSizeType::A2,
         Action::GerbPageA => PageSizeType::A,
         Action::GerbPageB => PageSizeType::B,
         Action::GerbPageC => PageSizeType::C,
-        _ => PageSizeType::Gerber,
+        Action::GerbPageFull => PageSizeType::Gerber,
+        _ => return None,
+    })
+}
+
+pub(in crate::shell) fn page_label(size: PageSizeType) -> String {
+    let page = PageInfo::standard(size, false);
+    let name = size.name();
+    match size {
+        PageSizeType::Gerber => format!("Full size {}×{} in", page.height_mils / 1000.0, page.width_mils / 1000.0),
+        PageSizeType::A | PageSizeType::B | PageSizeType::C | PageSizeType::D | PageSizeType::E => {
+            format!("{name} (ANSI) {}×{} in", page.height_mils / 1000.0, page.width_mils / 1000.0)
+        }
+        _ => format!("{name} {:.0}×{:.0} mm", page.height_mm(), page.width_mm()),
+    }
+}
+
+impl Gerbview {
+    pub(super) fn sketch_all(&self) -> bool {
+        !self.display.lines_fill && !self.display.flashed_items_fill && !self.display.polygons_fill
     }
 }
 
@@ -104,7 +125,7 @@ impl State {
                 match a {
                     Action::GerbPageLimits => g.page_limits = !g.page_limits,
                     Action::GerbBorderTitleBlock => g.page_sheet = !g.page_sheet,
-                    size => g.page_size = page_size_of(size),
+                    size => g.page_size = page_size_of(size).expect("a page size action"),
                 }
                 self.show_gerbers();
                 return true;
@@ -113,6 +134,21 @@ impl State {
         }
         self.rebuild_gerbers();
         true
+    }
+
+    pub(super) fn page_look(&self) -> Option<PageLook> {
+        let g = &self.gerbview;
+        g.page_sheet.then(|| {
+            let classic = self.gerber_palette() == LayerPalette::KiCadClassic;
+            let (line, limits_color) = match (self.ui.layer_colors, classic) {
+                (LayerPalette::Kelvin, false) => (rgba(&to_color4d(self.theme.c.ink)), rgba(&to_color4d(self.theme.c.ink_muted.alpha(0.6)))),
+                _ => (rgba(&g.theme[&LAYER_GERBVIEW_DRAWINGSHEET]), rgba(&g.theme[&LAYER_GERBVIEW_PAGE_LIMITS])),
+            };
+            let mut border = DsItem::new(DsItemKind::Rect);
+            border.pos.anchor = CornerAnchor::LtCorner;
+            let sheet = DrawingSheet { default_line_width: 0.15, items: vec![border], ..DrawingSheet::default() };
+            PageLook { sheet: Some(sheet.into()), info: PageInfo::standard(g.page_size, false), vars: SheetVars::default(), iu_per_mm: IU_PER_MM, limits: g.page_limits, mirrored: g.flip, line, limits_color }
+        })
     }
 
     fn zoom_to_page(&mut self) {
@@ -134,10 +170,12 @@ impl State {
 
     pub fn repaint_gerber_detail(&mut self) -> bool {
         let g = &mut self.gerbview;
+        let active = g.slots.get(g.active).copied().flatten().filter(|&file| g.sketch_all() && g.files[file].visible);
         let Some(drawn) = g.drawn.as_mut() else { return false };
         let canvas = &mut self.canvases[GERBER];
         let scale = g.show_dcodes.then(|| view_scale(canvas.points_per_nm));
-        drawn.show_dcodes(&mut canvas.scene, scale, g.flip)
+        let width = (2.0 / canvas.points_per_nm).round().max(1.0) as i32;
+        drawn.set_sketch_stroke(&mut canvas.scene, active, width) | drawn.show_dcodes(&mut canvas.scene, scale, g.flip)
     }
 
     pub fn gerbview_checked(&self, a: Action) -> Option<bool> {
@@ -155,7 +193,7 @@ impl State {
             Action::GerbFlipView => g.flip,
             Action::GerbPageLimits => g.page_limits,
             Action::GerbBorderTitleBlock => g.page_sheet,
-            Action::GerbPageFull | Action::GerbPageA4 | Action::GerbPageA3 | Action::GerbPageA2 | Action::GerbPageA | Action::GerbPageB | Action::GerbPageC => g.page_size == page_size_of(a),
+            Action::GerbPageFull | Action::GerbPageA4 | Action::GerbPageA3 | Action::GerbPageA2 | Action::GerbPageA | Action::GerbPageB | Action::GerbPageC => Some(g.page_size) == page_size_of(a),
             Action::GerbToggleLayers => self.ui.layers_open,
             _ => return None,
         })
@@ -231,7 +269,8 @@ impl State {
         };
         g.restored = Some(Restored { slot, words, until: None });
         if slot.is_some() && !self.ui.layers_open {
-            dock::set_open(self, dock::Side::Left, true, dock::via_of(self));
+            let via = dock::via_of(self);
+            dock::set_open(self, dock::Side::Left, true, via);
         }
         self.ui.toasts.retain(|t| !t.undo);
         self.rebuild_gerbers();

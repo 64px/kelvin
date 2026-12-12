@@ -125,8 +125,19 @@ fn runnables(s: &State, in_view: impl Fn(Scope) -> bool) -> Vec<Runnable> {
     let binds = &s.keymap.binds;
     let own = |b: &Binding| b.scope != Scope::Everywhere && in_view(b.scope);
     let replaced = |b: &Binding| b.scope == Scope::Everywhere && binds.iter().any(|o| own(o) && o.name == b.name);
-    let actions = binds.iter().filter(|b| in_view(b.scope) && !replaced(b)).map(|b| Runnable { target: Target::Command(b.action), label: super::chrome::ellipsis(s.tr(&b.name)), name: None, aliases: aliases::words(s, &Target::Command(b.action)), meta: meta(b) });
-    let commands = COMMANDS.iter().filter(|def| in_view(command_scope(def)) && Dialog::of_command(def.name).is_none()).map(|def: &'static CommandDef| Runnable {
+    let actions = binds.iter().filter(|b| in_view(b.scope) && !replaced(b)).map(|b| {
+        let size = super::gerbview::page_size_of(b.action);
+        let label = match size {
+            Some(size) => format!("Page size: {}", super::gerbview::page_label(size)),
+            None => super::chrome::ellipsis(s.tr(&b.name)),
+        };
+        Runnable {
+            target: Target::Command(b.action), label, name: None,
+            aliases: aliases::words(s, &Target::Command(b.action)),
+            meta: if size.is_some() { String::new() } else { meta(b) },
+        }
+    });
+    let commands = COMMANDS.iter().filter(|def| def.name != "board.inject_marker" && in_view(command_scope(def)) && Dialog::of_command(def.name).is_none()).map(|def: &'static CommandDef| Runnable {
         target: Target::Engine(def.name),
         label: def.title.to_owned(),
         name: Some(def.name),
@@ -503,6 +514,7 @@ pub(super) fn verb(s: &State, hit: &Hit) -> String {
 
 fn glyph_for(s: &State, target: &Target) -> &'static Icon {
     match target {
+        Target::Command(a) if super::gerbview::page_size_of(*a) == Some(s.gerbview.page_size) => &rune_kit::glyphs::CHECK_SMALL,
         Target::Command(a) => match s.keymap.binding(*a).group {
             "Layers" => &icons::LAYERS,
             "Sheets" => &icons::SHEETS,
@@ -550,7 +562,11 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
         })
         .child(icon(glyph_for(s, &hit.target), 16.0).color(if off { c.disabled_ink } else { c.ink_muted }))
         .child(el().grow(1.0).min_w(0.0).child(label(hit, c)))
-        .child(text(hit.meta.clone()).font(ty::LABEL).color(if off { c.disabled_ink } else { c.ink_muted }).max_w(if off { 260.0 } else { 320.0 }).truncate())
+        .child(if off && hit.target == Target::Command(Action::PageSettings) {
+            text(hit.meta.clone()).font(ty::LABEL).color(c.disabled_ink).max_w(260.0).wrap()
+        } else {
+            text(hit.meta.clone()).font(ty::LABEL).color(if off { c.disabled_ink } else { c.ink_muted }).max_w(if off { 260.0 } else { 320.0 }).truncate()
+        })
         .children(keys.map(|k| row().w(84.0).justify_end().child(k)))
 }
 
@@ -854,9 +870,10 @@ mod tests {
     fn every_command_and_handled_action_is_reachable() {
         let mut s = State::blank();
         let rows: Vec<(String, Target)> = s.keymap.binds.iter().map(|b| (b.name.clone(), Target::Command(b.action))).collect();
+        assert!(!finds(&mut s, "board.inject_marker", &Target::Engine("board.inject_marker")));
         let commands = COMMANDS
             .iter()
-            .filter(|def| Dialog::of_command(def.name).is_none())
+            .filter(|def| def.name != "board.inject_marker" && Dialog::of_command(def.name).is_none())
             .flat_map(|def| [(def.title.to_owned(), Target::Engine(def.name)), (def.name.to_owned(), Target::Engine(def.name))]);
         for dialog in crate::dialogs::pcb::DIALOGS {
             let by_properties = COMMANDS.iter().any(|def| def.name == dialog.command && def.kicad_actions.contains(&"pcbnew.InteractiveEdit.properties"));

@@ -1194,7 +1194,7 @@ const ROWS: &[Row] = &[
     Row(Action::GerbDcodeDisplay, "gerbview.Control.dcodeDisplay", "", "View", Scope::Gerber, "d"),
     Row(Action::GerbFlipView, "gerbview.Control.flipGerberView", "", "View", Scope::Gerber, ""),
     Row(Action::GerbPageLimits, "kelvin.Gerber.pageLimits", "Show Page Limits", "View", Scope::Gerber, ""),
-    Row(Action::GerbBorderTitleBlock, "kelvin.Gerber.borderAndTitleBlock", "Show Border and Title Block", "View", Scope::Gerber, ""),
+    Row(Action::GerbBorderTitleBlock, "kelvin.Gerber.borderAndTitleBlock", "Show page border", "View", Scope::Gerber, ""),
     Row(Action::GerbPageFull, "kelvin.Gerber.pageSizeFull", "Page Size: Full Size", "View", Scope::Gerber, ""),
     Row(Action::GerbPageA4, "kelvin.Gerber.pageSizeA4", "Page Size: A4", "View", Scope::Gerber, ""),
     Row(Action::GerbPageA3, "kelvin.Gerber.pageSizeA3", "Page Size: A3", "View", Scope::Gerber, ""),
