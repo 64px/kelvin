@@ -1,4 +1,5 @@
 use kelvin_engine::core::Call;
+use kelvin_engine::fab::stackup::Preset;
 use serde_json::Value;
 
 use super::super::State;
@@ -38,7 +39,9 @@ fn line(row: &Value, said: impl Fn(&Value) -> String) -> String {
         "solder_mask_min_width" => "Minimum mask web",
         other => other,
     };
-    let (now, house) = (said(&row["now"]), said(&row["house"]));
+    let stackup = |value: &Value| (setting == "board_stackup").then(|| value.as_str().and_then(Preset::find)).flatten();
+    let named = |value: &Value| stackup(value).map_or_else(|| said(value), |preset| preset.name.to_owned());
+    let (now, house) = (named(&row["now"]), named(&row["house"]));
     match (setting, row["action"].as_str().unwrap_or_default()) {
         ("rules file", "would apply") => "Rules file: adds the fab's spacing rules".to_owned(),
         ("rules file", "applied") => "Rules file: fab spacing rules added".to_owned(),

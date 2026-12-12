@@ -192,7 +192,6 @@ fn fab_row(s: &State, c: &Colors, layer: &mut Vec<El>) -> El {
     let current = labels.get(s.manager.fab_choice).copied();
     let select = Select::new("new-project-fab", &labels)
         .appearance(SelectAppearance::Field)
-        .width(FAB_W)
         .current(current)
         .label("Fabricate with")
         .open(s.manager.fab_menu_open)
@@ -209,7 +208,9 @@ fn fab_row(s: &State, c: &Colors, layer: &mut Vec<El>) -> El {
                 PRESETS.iter().position(|preset| preset.name == choice).map_or(0, |at| at + 1)
             };
         })
-        .build(&s.theme.kit, layer);
+        .build(&s.theme.kit, layer)
+        .w_full()
+        .max_w(FAB_W);
     let hint = s
         .manager
         .template
@@ -225,11 +226,10 @@ fn fab_row(s: &State, c: &Colors, layer: &mut Vec<El>) -> El {
 fn copy_row(s: &State, c: &Colors, layer: &mut Vec<El>) -> El {
     let mut labels: Vec<String> = vec!["None".to_string()];
     labels.extend((0..s.manager.recent.len()).map(|at| recent_label(&s.manager.recent, at)));
-    let current = s.manager.copy_from.and_then(|at| labels.get(at + 1)).map(String::as_str);
+    let current = labels.get(s.manager.copy_from.map_or(0, |at| at + 1)).map(String::as_str);
     let options: Vec<&str> = labels.iter().map(String::as_str).collect();
     let select = Select::new("new-project-copy", &options)
         .appearance(SelectAppearance::Field)
-        .width(FAB_W)
         .current(current)
         .label("Copy setup from")
         .open(s.manager.copy_menu_open)
@@ -246,7 +246,9 @@ fn copy_row(s: &State, c: &Colors, layer: &mut Vec<El>) -> El {
                 (0..s.manager.recent.len()).find(|&at| recent_label(&s.manager.recent, at) == choice)
             };
         })
-        .build(&s.theme.kit, layer);
+        .build(&s.theme.kit, layer)
+        .w_full()
+        .max_w(FAB_W);
     field("Copy setup from", select, c)
 }
 
