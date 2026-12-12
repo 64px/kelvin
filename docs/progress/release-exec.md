@@ -152,6 +152,7 @@ The owner's words: "can you just pause all the subagents? like literally just st
 | 2026-12-10 15:0x | A-2 12 | fc66b490f | A8b follow-up: a retried keyed `do {create: true}` returns the first result with `repeated: true` instead of "already exists"; a keyed create whose script failed runs the script again on retry without creating again (same key and path). New test seen failing on the old order. A-2 complete; only the live-agent measurements remain, after the full merge |
 | 2026-12-10 15:1x | A-3 2 | f155434eb | SECURITY (A-3 found, A7c): at the default level `project` an agent could run any shell command through SPICE text (`sim.run` with a .control block, or a measurement with `; shell`), reproduced with a harmless touch. Fix: all 15 RunsSimulator rows need `all`; `kelvin sch sim` refuses below `all` under KELVIN_LEVEL; test over every RunsSimulator operation, both new tests seen failing. Other ngspice paths: JS plugins refuse RunsSimulator at any level, agent-started Python plugins need `all`, IPC API has no simulator. No SPICE filtering (ruling). Simulation at `project` (netlist check or sandboxed ngspice) goes to a later version. Follow-up asked: `kelvin jobset run` runs special_execute programs under any KELVIN_LEVEL |
 | 2026-12-10 15:3x | U-1 5 | b7e2721c7 | U1b: 22 simple dialogs on the shell (lead fixes: it did not compile, Export to File default, Cancel on sheet pin, footer reasons, symbol checker overflow); U1a fixes: modal between title and status bar, one section heading, report pinned above footer, Preview changes no longer toasts "Nothing changed". Adds nothing to State (29,008 B as plain v02). Gates as v02 (theme-check 1); agent-text 73beb384. Open with U-1: U1e, U1f (modeless canvas input, chooser at 960x640, fixed scene time) |
+| 2026-12-12 12:3x | U-1 6 | d60a82a2a | U1e (inspector locked with "Editing in <dialog>" while a properties dialog edits its object; hidden-field hints in pad and track/via dialogs; greyscale is a switch). Lead ran app tests: only the two known v02 failures; gates 0 except theme-check 1 (known); 26 renders judged by the lead. Orchestrator read the diff; check passed on 25fc03886 |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -238,7 +239,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | U0e | U-1 | Ember | L | 3 | merged | U-1 3 | done/U0e.md |
 | U1a | U-1 | Sonnet | L | 3 | merged | U-1 4 | done/U1a.md |
 | U1b | U-1 | Ember | L | 4 | merged | U-1 5 | done/U1b.md |
-| U1e | U-1 | Ember | M | 4 | todo | | |
+| U1e | U-1 | Ember | M | 4 | merged | U-1 6 | |
 | U1c | U-1 | Ember | L | 5 | todo | | |
 | U1d | U-1 | Ember | L | 6 | todo | | |
 | U2a | U-2 | Ember | M | 4 | todo | | |
