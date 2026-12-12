@@ -259,7 +259,7 @@ fn scene_open_board(s: &mut State) {
         let (x, y) = (f64::from(a.x) / 1e6, f64::from(a.y) / 1e6);
         let end = if b.x >= a.x { x + 4.0 } else { x - 4.0 };
         let (x0, x1) = if end < x { (end, x + 1.0) } else { (x - 1.0, end) };
-        let offset = 0.30 + 0.05 * index as f64;
+        let offset = 0.20 + 0.025 * index as f64;
         let base = 503 + 4 * index;
         for (slot, layer) in ["F.Cu", "F.Cu", "B.Cu", "B.Cu"].iter().enumerate() {
             let side = if slot % 2 == 0 { y + offset } else { y - offset };
