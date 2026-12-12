@@ -89,7 +89,7 @@ pub(super) fn added_length(changes: &[BoardChange]) -> i64 {
     changes
         .iter()
         .filter_map(|change| match change {
-            BoardChange::Add { item: BoardTrack::Track(track), .. } => Some(f64::from(track.end.x - track.start.x).hypot(f64::from(track.end.y - track.start.y)).round() as i64),
+            BoardChange::Add { item: BoardTrack::Track(track), .. } => Some(crate::pcb::drc::describe::track_length(track).round() as i64),
             _ => None,
         })
         .sum()

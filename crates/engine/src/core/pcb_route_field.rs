@@ -810,7 +810,7 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
             (true, None) => format!("no path within {budget} cells of search"),
             (false, None) => format!("no path within {} mm of the connection", reach_nm / 1_000_000),
         };
-        return Err(Blocked { reason, neck, spent, window: !spent && cut_by_window && neck.is_none_or(|neck| neck.blocker.is_some_and(|blocker| blocker.gap == 0)), cancelled: false, work: field.work });
+        return Err(Blocked { reason, neck, spent, window: !spent && cut_by_window && neck.is_none_or(|neck| neck.blocker.is_none_or(|blocker| blocker.gap == 0)), cancelled: false, work: field.work });
     };
 
     let (mut x, mut y) = goal;

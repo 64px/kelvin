@@ -502,7 +502,33 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
     };
     let codes: Vec<DrcCode> = PLACEMENT.iter().chain(&PAIRED).chain(&SIZES).chain(&MEASURED).copied().collect();
     let start = Instant::now();
-    let found = violations(file, project, rules, board_with(base_board, log), Some(&codes), &[], job);
+    let board = board_with(base_board, log);
+    if !plan.windows.is_empty() && let Some(rules) = rules {
+        let mut checked = BTreeSet::new();
+        for (slot, entry) in log.iter().enumerate() {
+            for track in entry.changes.iter().filter_map(written) {
+                let net = track.net();
+                let Some(windows) = plan.windows.get(&net) else { continue };
+                if !checked.insert(net) || board.footprints.iter().flat_map(|f| f.pads.iter()).filter(|pad| pad.net == net).take(3).count() != 2 {
+                    continue;
+                }
+                for window in windows {
+                    if job.cancelled() {
+                        return Vec::new();
+                    }
+                    let Some(length) = super::pcb_route_tune::measure(&board, file, project, &rules.source(), net, window) else { continue };
+                    let outside = window.max.filter(|&max| length > max).map(|max| ("at most", max)).or_else(|| {
+                        window.min.filter(|&min| length < min && super::pcb_route_tune::open_edges(&board, net) == 0).map(|min| ("at least", min))
+                    });
+                    if let Some((bound, limit)) = outside {
+                        let reason = format!("the length rule cannot be met: '{}' requires {bound} {limit} nm, measured {length} nm", window.rule);
+                        return vec![(slot, Breach { reason, items: vec![track.uuid()], remedy: Remedy::Refuse })];
+                    }
+                }
+            }
+        }
+    }
+    let found = violations(file, project, rules, board, Some(&codes), &[], job);
     fills.timing.violations_s += start.elapsed().as_secs_f64();
     if job.stop() != Stop::Run {
         return Vec::new();
