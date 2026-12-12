@@ -162,7 +162,7 @@ pub fn card(s: &State) -> Option<El> {
             .transition(motion::rise(motion::MODERATE, motion::MODERATE_EXIT, size::DOT))
             .child(row().gap(step::S2).items_center().child(text(format!("Kelvin {} is available", release.version)).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(close))
             .children(notes)
-            .child(text(format!("You have version {RUNNING}.")).font(ty::LABEL).color(c.ink_muted))
+            .child(text(format!("You have version {RUNNING}.")).font(ty::LABEL).color(c.ink))
             .child(
                 row()
                     .gap(step::S2)

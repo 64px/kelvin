@@ -256,3 +256,14 @@ pub fn nets_scene(s: &mut State) {
         s.toggle_net_ratsnest(&name);
     }
 }
+
+pub fn move_ratsnest(s: &mut State) {
+    s.ui.view = View::Board;
+    s.engine_call(Call { command: "board.delete_items".into(), args: json!({ "tracks": true, "zones": true }) });
+    while s.connecting.is_some() {
+        s.take_connected();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    s.ui.toasts.clear();
+    tools::courtyard_scene(s);
+}

@@ -27,6 +27,8 @@ use kelvin_app::canvas::CANVAS_MARK;
 use crate::dialogs::{Dialog, Picker, Values};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
+mod fields;
+
 pub(super) const FIELD_H: f32 = 32.0;
 pub(super) const DIALOG_LABEL_W: f32 = 190.0;
 const DIALOG_INPUT_W: f32 = 180.0;
@@ -1336,94 +1338,6 @@ pub(crate) fn chip(key: String, label: String, on: bool, c: &Colors) -> El {
     super::super::chrome::row_state(face, c, if on { super::super::chrome::RowState::Selected } else { super::super::chrome::RowState::Rest })
 }
 
-fn choice_field(field: &Field, index: usize, chosen: Option<usize>, inline: Option<(usize, El)>, c: &Colors) -> El {
-    let required = field.def.required || !field.choice_labels.is_empty();
-    let name = field.def.name;
-    let chips = field.choices().iter().enumerate().map(|(i, value)| {
-        let label = field.choice_labels.get(i).map_or_else(|| value.as_str().map_or_else(|| value.to_string(), str::to_owned), |l| l.clone());
-        let chip = chip(format!("arg-{name}-{i}"), label, chosen == Some(i), c).on_press(move |s: &mut State| {
-            if let Some(Input::Choice(chosen)) = s.palette.form.as_mut().map(|f| &mut f.fields[index].input) {
-                *chosen = if *chosen == Some(i) && !required { None } else { Some(i) };
-            }
-            changed(s, name);
-        });
-        match &inline {
-            Some((at, input)) if *at == i => row().gap(crate::theme::step::S1H).items_center().child(chip).child(input.clone()),
-            _ => chip,
-        }
-    });
-    row().role("radiogroup").label(field.label.clone()).flex_wrap().gap(crate::theme::step::S1H).children(chips)
-}
-
-fn paper_list(field: &Field, index: usize, chosen: Option<usize>, c: &Colors) -> El {
-    let count = field.choices().len();
-    let half = count.div_ceil(2);
-    let item = |i: usize| {
-        let label = field.choice_labels.get(i).cloned().unwrap_or_default();
-        let (name, dims) = label.split_once(" (").map_or((label.as_str(), ""), |(name, dims)| (name, dims.trim_end_matches(')')));
-        let on = chosen == Some(i);
-        row().key(format!("arg-paper-{i}"))
-            .h(space::ROW_H)
-            .w(181.0)
-            .px(8.0)
-            .gap(6.0)
-            .items_center()
-            .radius(radius::ROW)
-            .fill(if on { c.active } else { Color::TRANSPARENT })
-            .hover(c.hover).press(c.pressed)
-            .cursor(Cursor::Pointer)
-            .focusable(true)
-            .role("radio")
-            .checked(on)
-            .label(name.to_owned())
-            .motion(motion::FAST)
-            .on_press(move |s: &mut State| {
-                if let Some(Input::Choice(chosen)) = s.palette.form.as_mut().map(|f| &mut f.fields[index].input) {
-                    *chosen = Some(i);
-                }
-                changed(s, "paper");
-            })
-            .child(el().w(16.0).children(on.then(|| icon(&glyphs::CHECK, 14.0).color(c.ink))))
-            .child(text(name.to_owned()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate())
-            .child(el().grow(1.0))
-            .child(text(dims.to_owned()).font(ty::FIGURE).color(c.ink_muted))
-    };
-    col().key("arg-paper-list")
-        .role("radiogroup")
-        .label(field.label.clone())
-        .gap(2.0)
-        .children((0..half).map(|r| row().gap(8.0).child(item(r)).children((r + half < count).then(|| item(r + half)))))
-}
-
-fn toggle_field(field: &Field, index: usize, on: Option<bool>, c: &Colors) -> El {
-    let lit = on == Some(true);
-    let knob = el().size(12.0, 12.0).radius(radius::FULL).fill(if lit { c.accent_ink } else { c.ink_muted }).pin(Some(if lit { 14.0 } else { 2.0 }), Some(2.0), None, None).motion(motion::FAST);
-    let track = el().size(28.0, 16.0).radius(radius::FULL).fill(if lit { c.accent } else { c.well }).border(0.5, c.edge).motion(motion::FAST).child(knob);
-    let words = match on {
-        Some(true) => "On",
-        Some(false) => "Off",
-        None => "Default",
-    };
-    let name = field.def.name;
-    row().key(format!("arg-{name}"))
-        .h(28.0)
-        .gap(8.0)
-        .items_center()
-        .cursor(Cursor::Pointer)
-        .focusable(true)
-        .role("switch")
-        .label(field.label.clone())
-        .checked(lit)
-        .on_press(move |s: &mut State| {
-            if let Some(Input::Toggle(on)) = s.palette.form.as_mut().map(|f| &mut f.fields[index].input) {
-                *on = Some(!on.unwrap_or(false));
-            }
-            changed(s, name);
-        })
-        .child(track)
-        .child(text(words).font(ty::LABEL).color(c.ink_muted))
-}
-
 fn field_view(form: &Form, index: usize, t: &crate::theme::Theme) -> El {
     let c = &t.c;
     let field = &form.fields[index];
@@ -1437,13 +1351,13 @@ fn field_view(form: &Form, index: usize, t: &crate::theme::Theme) -> El {
             .items_center()
             .w_full()
             .help(field.def.description)
-            .child(toggle_field(field, index, *on, c))
+            .child(fields::toggle_field(field, index, *on, c))
             .child(text(field.label.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).wrap());
     }
     let control = match &field.input {
         Input::Text(edit) => text_field(field, index, edit, form.units, c),
-        Input::Choice(chosen) => choice_field(field, index, *chosen, None, c),
-        Input::Toggle(on) => toggle_field(field, index, *on, c),
+        Input::Choice(chosen) => fields::choice_field(field, index, *chosen, None, c),
+        Input::Toggle(on) => fields::toggle_field(field, index, *on, c),
         Input::Many(ticked) => super::form_many::many_field(field, index, ticked, c),
     };
     let head = if matches!(field.input, Input::Text(_)) { focus_on_press(row(), field.def.name) } else { row() }
@@ -1586,32 +1500,6 @@ pub(in crate::shell) fn three_state_next(chosen: Option<usize>) -> usize {
     THREE_STATE_CYCLE[chosen.unwrap_or(0).min(2)]
 }
 
-fn three_state_field(field: &Field, index: usize, chosen: Option<usize>, c: &Colors) -> El {
-    let name = field.def.name;
-    let state = chosen.unwrap_or(0);
-    let words = field.choice_labels.get(state).cloned().unwrap_or_default();
-    let mark = (state == 1).then(|| icon(&glyphs::CHECK_SMALL, 16.0).color(c.accent_ink));
-    let dash = (state == 0).then(|| el().size(8.0, 2.0).radius(radius::FULL).fill(c.ink_muted));
-    let boxed = el().size(16.0, 16.0).radius(radius::KEYCAP).border(0.5, if state == 1 { c.accent } else { c.edge }).fill(if state == 1 { c.accent } else { c.well }).center().children(mark).children(dash);
-    row().key(format!("arg-{name}"))
-        .h(28.0)
-        .gap(8.0)
-        .items_center()
-        .cursor(Cursor::Pointer)
-        .focusable(true)
-        .role("checkbox")
-        .label(format!("{}: {words}", field.label))
-        .checked(state == 1)
-        .on_press(move |s: &mut State| {
-            if let Some(Input::Choice(chosen)) = s.palette.form.as_mut().map(|f| &mut f.fields[index].input) {
-                *chosen = Some(three_state_next(*chosen));
-            }
-            changed(s, name);
-        })
-        .child(boxed)
-        .child(text(words).font(ty::LABEL).color(c.ink_muted))
-}
-
 pub(super) fn dialog_label_w(dialog: &Dialog, form: &Form) -> f32 {
     let values = form.values();
     let widest = dialog.controls.iter().filter(|control| (dialog.shown)(&values, control.def.name)).map(|control| control.label.chars().count()).max().unwrap_or(0);
@@ -1629,10 +1517,10 @@ pub(super) fn dialog_row(form: &Form, index: usize, help: &'static str, inline: 
         Input::Text(edit) if field.has_picker() => picker_field(field, index, edit, text_field(field, index, edit, form.units, c), form.picker == Some(index), c),
         Input::Text(edit) if field.def.kind == kelvin_engine::core::ArgKind::Text => text_field(field, index, edit, form.units, c).grow(1.0).min_w(0.0),
         Input::Text(edit) => text_field(field, index, edit, form.units, c).w(DIALOG_INPUT_W),
-        Input::Choice(chosen) if field.three_state => three_state_field(field, index, *chosen, c),
-        Input::Choice(chosen) if field.def.name == "paper" && form.dialog.is_some_and(crate::dialogs::page_settings::is_page_settings) => paper_list(field, index, *chosen, c),
-        Input::Choice(chosen) => choice_field(field, index, *chosen, inline.map(|(at, input)| (at, inline_input(form, input, c))), c).grow(1.0).min_w(0.0),
-        Input::Toggle(on) => toggle_field(field, index, *on, c),
+        Input::Choice(chosen) if field.three_state => fields::three_state_field(field, index, *chosen, c),
+        Input::Choice(chosen) if field.def.name == "paper" && form.dialog.is_some_and(crate::dialogs::page_settings::is_page_settings) => fields::paper_list(field, index, *chosen, c),
+        Input::Choice(chosen) => fields::choice_field(field, index, *chosen, inline.map(|(at, input)| (at, inline_input(form, input, c))), c).grow(1.0).min_w(0.0),
+        Input::Toggle(on) => fields::toggle_field(field, index, *on, c),
         Input::Many(ticked) => col().grow(1.0).min_w(0.0).child(super::form_many::many_field(field, index, ticked, c)),
     };
     let control = match browse {

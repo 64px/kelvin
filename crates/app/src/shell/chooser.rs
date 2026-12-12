@@ -17,6 +17,8 @@ use super::{PREVIEW, PREVIEW_FOOTPRINT, State, View, tools};
 use kelvin_app::canvas::CANVAS_MARK;
 use crate::theme::{kit, motion, radius, schematic::sheet_colors, space, text as ty};
 
+mod block_footer;
+
 const FILTER: &str = "chooser-filter";
 const LIMIT: usize = 40;
 const SHOWN: usize = 9;
@@ -768,24 +770,6 @@ fn buttons(s: &State, chooser: &Chooser) -> El {
     row().key("chooser-buttons").h(space::CONTROL).px(8.0).gap(24.0).items_center().child(keep).child(units).child(spacer()).child(cancel).child(ok)
 }
 
-fn block_footer(s: &State, chooser: &Chooser) -> El {
-    let c = &s.theme.c;
-    let k = kit(c);
-    let cancel = Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| close(s)).build(&k).key("chooser-cancel");
-    let empty = chooser.blocks.is_some() && chooser.hits.is_empty() && chooser.filter.text.trim().is_empty();
-    if !empty {
-        return row().key("chooser-block-buttons").h(space::CONTROL).px(8.0).items_center().child(spacer()).child(cancel);
-    }
-    let held = if s.ui.view == View::Board { "a layout" } else { "a schematic" };
-    let create = Button::new("Create library\u{2026}").variant(ButtonVariant::Submit).on_press(|s: &mut State| {
-        s.chooser = None;
-        super::design_blocks::create_library(s);
-    }).build(&k).key("chooser-create-library");
-    col().key("chooser-block-buttons").px(8.0).gap(8.0)
-        .child(text(format!("No design block with {held} exists yet.")).font(ty::LABEL).color(c.ink_muted))
-        .child(row().h(space::CONTROL).items_center().child(spacer()).child(cancel).child(el().w(8.0)).child(create))
-}
-
 pub fn flip(s: &mut State, keep: bool) {
     if let Some(chooser) = s.chooser.as_mut() {
         if keep {
@@ -981,7 +965,7 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
             row().gap(16.0).items_start().min_h(BODY_MIN_H).child(col().grow(1.0).min_w(0.0).child(rows(s, chooser)).child(detail(s, chooser))).child(preview(s, chooser))
         })
         .children(chooser.symbols().then(|| buttons(s, chooser)))
-        .children((chooser.blocks.is_some() || chooser.unfold.is_some()).then(|| block_footer(s, chooser)));
+        .children((chooser.blocks.is_some() || chooser.unfold.is_some()).then(|| block_footer::block_footer(s, chooser)));
     Some(
         el().key("chooser-scrim")
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))

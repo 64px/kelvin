@@ -147,10 +147,10 @@ fn blend_slider(blend: u8, c: &Colors) -> El {
         .child(el().size(KNOB, KNOB).radius(KNOB / 2.0).fill(c.ink))
         .child(el().grow(f32::from(100 - blend)).h(TRACK_H).radius(radius::MARK).fill(c.ink.alpha(0.1)));
     row()
-        .gap(6.0)
+        .gap(crate::theme::step::S1H)
         .items_center()
         .child(track)
-        .child(text(format!("{blend}%")).key("checks-visual-blend-value").font(ty::FIGURE).color(c.ink_muted))
+        .child(text(format!("{blend}%")).key("checks-visual-blend-value").font(ty::FIGURE).color(c.ink))
 }
 
 pub(super) fn inspection(s: &State, k: &Kit, c: &Colors) -> Option<El> {
