@@ -157,6 +157,8 @@ The owner's words: "can you just pause all the subagents? like literally just st
 | 2026-12-12 13:0x | U-3 1b | 7b1e84478 | U4b follow-ups: stale-fit test expects the 6 % margin; preview fit covers every drawn text; footprint viewer dimension lines outside the footprint; one fit margin (fit_margin_px) on every path, FIT_MARGIN deleted (W and O-L told). staged_bounds box changes nothing (to be dropped in U-3 2); the State overage is O-L's (fix pending). Lead: app tests only the State failure; 5 renders judged. Orchestrator: diff read, check passed on 0ef1ed32f, theme-check/dead-pub/dup-fn/file-size 0 |
 | 2026-12-12 13:4x | A-1 5 | d00e16e15 | A9a (review: finding ids, evidence, rubric, kelvin.review(), render {finding}; lead fixes: no false "not applicable", paste-pad crystals seen); A9b not built, waits for the campaign (done/A9b.md). Orchestrator: diff read; found 16-bit finding ids can collide (render picks the first): fixed in 52ec69239 with -2/-3 suffixes, test seen failing; check passed, all gates 0, agent-text cbda7ff9 (4398 / 2499 B) |
 | 2026-12-12 14:0x | T-C 7 | c53cabd57 | T3d (palette and menu bar use one name per command: KiCad names and menu labels find the command, menu hits keep the "KiCad: <key>" note, only commands listed in the view). Lead: app bin 1078/1, lib 8/1, both v02's own then (fit test since fixed by U-3 1b; State size with O-L); gates 0. Orchestrator: diff read, file-size allow list shrinks, check passed on fe9290e6c, gates 0 |
+| 2026-12-12 14:4x | T-C 8 | 5e1a13625 | C3 (checks before export: produced-file checks, mask web against the house minimum, export toast offers Run DRC when the DRC is stale; a cancelled DRC no longer counts as current), T2b (key differences list follows the running platform, KiCad key names stay off the Mac, simulator keys R / Cmd-O / Cmd-N / Cmd-S reach the simulator). Lead: app 1088/1 (State only), engine fab 51/0, seat HEAD unchanged; gates 0. Orchestrator: merge diff read, file-size allow list shrinks, check passed on 63fbd3e82, gates 0 |
+| 2026-12-12 14:3x | R-1 3 sent back | c9ef519bc | not merged: kelvin-plugins run_stop_tests::a_command_that_ignores_the_wall_and_outlasts_the_grace_still_hands_back_its_result fails on c9ef519bc alone and passes on v02: host.rs `stoppable` cancels the job on the wall clock, breaking A-2's late-command contract. Fix: cancel only on the explicit interrupt |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -229,11 +231,11 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | C1 | T-C | Ember | M | 3 | merged | T-C 4 | done/C1.md |
 | T3c | T-C | Ember | S | 3 | merged | T-C 2 | done/T3c.md |
 | T4b | T-C | Ember | S | 3 | merged | T-C 6 | done/T4b.md |
-| C3 | T-C | Ember | M | 4 | todo | | |
+| C3 | T-C | Ember | M | 4 | merged | T-C 8 | done/C3.md |
 | C2 | T-C | Ember | L | 5 | todo | | |
 | C6 | T-C | Ember | M | 5 | todo | | |
 | C4 | T-C | Ember | M | 6 | todo | | |
-| T2b | T-C | Ember | M | 6 | todo | | |
+| T2b | T-C | Ember | M | 6 | merged | T-C 8 | done/T2b.md |
 | T3d | T-C | Ember | M | 6 | merged | T-C 7 | done/T3d.md |
 | C5 | T-C | Ember | M | 7 | todo | | |
 | T4a | T-C | Ember | S | 7 | todo | | |
