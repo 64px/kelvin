@@ -805,18 +805,19 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     close_open_lengths(plan, base_board, inputs, &mut laid, &mut closed, job);
     while job.stop() == Stop::Run {
         job.set_phase(Phase::Checking);
-        let found = breaches(plan, base_board, inputs, &laid.log, &mut checkpoints.fills, job);
+        let mut found = breaches(plan, base_board, inputs, &laid.log, &mut checkpoints.fills, job);
         if job.stop() != Stop::Run {
             break;
         }
         let Some(first) = found.iter().map(|&(at, _)| at).min() else { break };
         laid.tool = None;
+        if job.cancelled() {
+            for (_, breach) in &mut found {
+                breach.remedy = Remedy::Refuse;
+            }
+        }
         if found.iter().any(|(_, breach)| breach.remedy == Remedy::Refuse) {
             refuse(&mut laid.log, &mut laid.failed, connections, &closed, &found);
-            continue;
-        }
-        if job.cancelled() {
-            laid.log.truncate(lowered(&laid.log, connections, &closed, first));
             continue;
         }
         let mut limited = BTreeSet::new();

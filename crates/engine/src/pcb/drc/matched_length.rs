@@ -29,6 +29,7 @@ use super::describe::item_position;
 use super::dp_suffix::match_dp_suffix;
 use super::engine::{Constraint, DrcEngine};
 use super::provider::{cn_item, DrcRun};
+use super::report::MeasuredBound;
 
 #[derive(Clone)]
 pub(crate) struct Connection {
@@ -145,9 +146,10 @@ fn data_type(constraint: &Constraint) -> EdaDataType {
     }
 }
 
-fn report(run: &mut DrcRun, code: DrcCode, constraint: &Constraint, ent: &Connection, items: &[ItemId], detail: Result<String, String>) {
+fn report(run: &mut DrcRun, code: DrcCode, constraint: &Constraint, ent: &Connection, items: &[ItemId], bound: MeasuredBound, detail: Result<String, String>) {
     let first = ent.items[0];
     let mut violation = run.item(code, items, item_position(run.board, first), first.layer(run.board.board));
+    violation.measured_bound = Some(bound);
     match detail {
         Ok(detail) => violation.set_error_detail(&detail),
         Err(message) => violation.message = message,
@@ -161,14 +163,14 @@ fn check_lengths(run: &mut DrcRun, constraint: &Constraint, connections: &[Conne
     let name = constraint.name(run.engine);
     for ent in connections {
         let actual = ent.measure(constraint);
-        let detail = if value.has_min() && actual < value.min() as f64 {
-            run.format_msg_typed("(%s min length %s; actual %s)", &name, value.min() as f64, actual, data_type(constraint))
+        let (bound, detail) = if value.has_min() && actual < value.min() as f64 {
+            (MeasuredBound::Min, run.format_msg_typed("(%s min length %s; actual %s)", &name, value.min() as f64, actual, data_type(constraint)))
         } else if value.has_max() && actual > value.max() as f64 {
-            run.format_msg_typed("(%s max length %s; actual %s)", &name, value.max() as f64, actual, data_type(constraint))
+            (MeasuredBound::Max, run.format_msg_typed("(%s max length %s; actual %s)", &name, value.max() as f64, actual, data_type(constraint)))
         } else {
             continue;
         };
-        report(run, DrcCode::LengthOutOfRange, constraint, ent, &ent.items, Ok(detail));
+        report(run, DrcCode::LengthOutOfRange, constraint, ent, &ent.items, bound, Ok(detail));
     }
 }
 
@@ -188,10 +190,10 @@ fn check_skews_impl(run: &mut DrcRun, constraint: &Constraint, connections: &[Co
     for (index, ent) in connections.iter().enumerate() {
         let actual = ent.measure(constraint);
         let skew = ki_round(actual - max_length);
-        let (kind, limit) = if value.has_max() && skew.abs() > value.max() {
-            ("max", value.max())
+        let (bound, kind, limit) = if value.has_max() && skew.abs() > value.max() {
+            (MeasuredBound::Max, "max", value.max())
         } else if value.has_min() && index != reference && skew.abs() < value.min() {
-            ("min", value.min())
+            (MeasuredBound::Min, "min", value.min())
         } else {
             continue;
         };
@@ -203,7 +205,7 @@ fn check_skews_impl(run: &mut DrcRun, constraint: &Constraint, connections: &[Co
             run.message_text_of(actual, data_type(constraint))
         );
         let last = *ent.items.last().expect("a connection has items");
-        report(run, DrcCode::SkewOutOfRange, constraint, ent, &[last], Ok(detail));
+        report(run, DrcCode::SkewOutOfRange, constraint, ent, &[last], bound, Ok(detail));
     }
 }
 
@@ -243,15 +245,15 @@ fn check_via_counts(run: &mut DrcRun, constraint: &Constraint, connections: &[Co
     let value = constraint.value;
     let name = constraint.name(run.engine);
     for ent in connections {
-        let message = if value.has_max() && ent.via_count > value.max() {
-            format!("Too many vias on a connection ({name} max count {}; actual {})", value.max(), ent.via_count)
+        let (bound, message) = if value.has_max() && ent.via_count > value.max() {
+            (MeasuredBound::Max, format!("Too many vias on a connection ({name} max count {}; actual {})", value.max(), ent.via_count))
         } else if value.has_min() && ent.via_count < value.min() {
-            format!("Too few vias on a connection ({name} min count {}; actual {})", value.min(), ent.via_count)
+            (MeasuredBound::Min, format!("Too few vias on a connection ({name} min count {}; actual {})", value.min(), ent.via_count))
         } else {
             continue;
         };
         let last = *ent.items.last().expect("a connection has items");
-        report(run, DrcCode::ViaCountOutOfRange, constraint, ent, &[last], Err(message));
+        report(run, DrcCode::ViaCountOutOfRange, constraint, ent, &[last], bound, Err(message));
     }
 }
 
