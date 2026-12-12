@@ -378,15 +378,15 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
                 .gap(12.0)
                 .child(col().gap(2.0).child(text("Sheet pins").font(ty::LABEL_STRONG).color(c.ink_muted)).child(row().gap(6.0).child(button(s, "sheet-sync-add-pins", "Add Sheet Pins", labels_chosen, Change::AddSheetPins)).child(button(s, "sheet-sync-delete-pins", "Delete Sheet Pins", pins_chosen, Change::DeletePins))))
                 .child(col().gap(2.0).child(text("Hierarchical labels").font(ty::LABEL_STRONG).color(c.ink_muted)).child(row().gap(6.0).child(button(s, "sheet-sync-add-labels", "Add Hierarchical Labels", pins_chosen, Change::AddLabels)).child(button(s, "sheet-sync-delete-labels", "Delete Hierarchical Labels", labels_chosen, Change::DeleteLabels))))
-                .child(spacer())
-                .child(button(s, "sheet-sync-break-pairs", "Break association", pairs_chosen, Change::BreakPairs)),
         )
         .child(
             row()
                 .px(8.0)
                 .gap(6.0)
                 .child(button(s, "sheet-sync-label-template", "Copy label name to pin", labels_chosen && pins_chosen, Change::UseLabelAsTemplate))
-                .child(button(s, "sheet-sync-pin-template", "Copy pin name to label", labels_chosen && pins_chosen, Change::UsePinAsTemplate)),
+                .child(button(s, "sheet-sync-pin-template", "Copy pin name to label", labels_chosen && pins_chosen, Change::UsePinAsTemplate))
+                .child(spacer())
+                .child(button(s, "sheet-sync-break-pairs", "Break association", pairs_chosen, Change::BreakPairs)),
         );
     let spec = Spec {
         key: "sheet-sync",

@@ -190,7 +190,8 @@ fn entry_row(entry: &Entry, at: usize, c: &Colors) -> El {
         if space_after { label.mr(4.0) } else { label }
     });
     let mark_cell = row().w(16.0).shrink().justify_center().items_center().child(mark_el(entry.mark, c));
-    let base = row().key(format!("symbol-checker-line-{at}")).min_h(LINE_H).px(12.0).gap(8.0).items_center().child(mark_cell).children(words);
+    let message = row().grow(1.0).min_w(0.0).flex_wrap().items_center().children(words);
+    let base = row().key(format!("symbol-checker-line-{at}")).min_h(LINE_H).px(12.0).gap(8.0).items_center().child(mark_cell).child(message);
     match entry.pin {
         Some(pin) => {
             let plain = entry.plain.clone();

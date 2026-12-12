@@ -79,7 +79,7 @@ fn report_chip(key: String, label: &str, on: bool, c: &Colors, pick: impl Fn(&mu
         .child(text(label.to_owned()).font(ty::LABEL).color(if on { c.ink } else { c.ink_muted }))
 }
 
-fn visual_diff(report: &inspect::Inspection, c: &Colors) -> Option<El> {
+fn visual_diff(report: &inspect::Inspection, c: &Colors) -> Option<(El, El)> {
     use inspect::Shown;
     let visual = report.visual.as_ref()?;
     let canvas = el()
@@ -107,7 +107,7 @@ fn visual_diff(report: &inspect::Inspection, c: &Colors) -> Option<El> {
         report_chip(format!("checks-visual-{label}"), label, visual.is_shown(shown), c, move |s: &mut State| s.set_visual_shown(shown))
     });
     let slider = (matches!(visual.subject, inspect::VisualSubject::Footprint { .. }) && visual.is_shown(Shown::Both)).then(|| blend_slider(visual.blend, c));
-    Some(col().gap(6.0).child(canvas).child(caption_line).children(slider).child(row().gap(2.0).role("tablist").label("Show").children(chips)))
+    Some((canvas, col().gap(6.0).child(caption_line).children(slider).child(row().gap(2.0).role("tablist").label("Show").children(chips))))
 }
 
 fn blend_slider(blend: u8, c: &Colors) -> El {
@@ -192,18 +192,26 @@ pub(super) fn inspection(s: &State, k: &Kit, c: &Colors) -> Option<El> {
         .as_ref()
         .and_then(|_| report.compare_verdict())
         .map(|line| text(line).key("checks-inspection-verdict").font(ty::BODY_STRONG).color(c.ink).wrap());
-    Some(
-        col().key("checks-inspection")
-            .gap(8.0)
-            .transition(motion::fade(motion::FAST, motion::FAST_EXIT))
-            .child(row().items_center().child(text(report.title.clone()).font(ty::LABEL_STRONG).color(c.ink)).child(spacer()).child(close))
-            .children(verdict)
-            .children(pages)
-            .children(layers)
-            .children(answer)
-            .children(visual)
-            .children(trace),
-    )
+    let (canvas, controls) = visual.map_or((None, None), |(canvas, controls)| (Some(canvas), Some(controls)));
+    let details = col()
+        .gap(8.0)
+        .child(row().items_center().child(text(report.title.clone()).font(ty::LABEL_STRONG).color(c.ink)).child(spacer()).child(close))
+        .children(verdict)
+        .children(pages)
+        .children(layers)
+        .children(answer)
+        .children(controls)
+        .children(trace);
+    let panel = if report.visual.is_some() {
+        row().key("checks-inspection").padding(10.0).gap(16.0).items_start().children(canvas).child(details.grow(1.0).min_w(0.0).max_w(420.0))
+    } else {
+        details.key("checks-inspection")
+    };
+    Some(panel.transition(motion::fade(motion::FAST, motion::FAST_EXIT)))
+}
+
+pub(crate) fn comparing(s: &State) -> bool {
+    s.checks.inspection.as_ref().is_some_and(|report| report.visual.is_some())
 }
 
 pub fn scene(s: &mut State, name: &str) {

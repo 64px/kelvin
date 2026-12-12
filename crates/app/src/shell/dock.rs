@@ -188,6 +188,8 @@ pub fn tabs_of(view: View) -> &'static [BottomTab] {
     }
 }
 
+const COMPARE_DOCK_H: f32 = 340.0;
+
 pub fn resolve(layout: &Layout, window: [f32; 2], rail: f32, want: (Option<f32>, Option<f32>), content: [bool; 3], focus: bool) -> Resolved {
     let [width, height] = window;
     let side_open = layout.sidebar && content[0] && !focus;
@@ -255,7 +257,11 @@ fn drawer_p(t: f32) -> f32 {
 
 pub fn resolved(s: &State, window: [f32; 2], rail: f32) -> Resolved {
     let layout = &s.ui.docks[kind_of(s.ui.view)];
-    let fin = resolve(layout, window, rail, want_of(s), content_of(s, s.ui.view), !s.ui.panels);
+    let mut tall = *layout;
+    if crate::shell::checks::comparing(s) {
+        tall.bottom_h = tall.bottom_h.max(COMPARE_DOCK_H);
+    }
+    let fin = resolve(&tall, window, rail, want_of(s), content_of(s, s.ui.view), !s.ui.panels);
     let Some(slide) = s.ui.slide else { return fin };
     let t = ((s.ui.now - slide.started) / DRAWER_TIME).clamp(0.0, 1.0) as f32;
     let p = drawer_p(t);
