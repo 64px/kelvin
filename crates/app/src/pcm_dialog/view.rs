@@ -335,7 +335,7 @@ fn progress_panel(p: &Pcm, c: &Colors) -> Option<El> {
     } else {
         "Package changes applied"
     };
-    Some(col().key("pcm-progress-panel").w_full().shrink().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).px(20.0).py(10.0).gap(6.0)
+    Some(col().key("pcm-progress-panel").w_full().shrink().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).px(20.0).py(crate::theme::step::S2H).gap(6.0)
         .child(text(title).font(ty::LABEL_STRONG).color(c.ink))
         .child(steps).children((progress.download_total > 0).then_some(downloading)).child(overall).child(reports))
 }
@@ -390,7 +390,7 @@ fn manage_panel(p: &Pcm, m: &Manage, c: &Colors) -> El {
         rows = rows.child(
             row().key(format!("pcm-repository-{index}"))
                 .h(ROW_H + 8.0)
-                .px(10.0)
+                .px(crate::theme::step::S2H)
                 .gap(12.0)
                 .items_center()
                 .fill(if selected { c.accent_wash } else { c.accent_wash.alpha(0.0) })

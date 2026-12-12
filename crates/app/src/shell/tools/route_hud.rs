@@ -283,7 +283,7 @@ fn highlighted(s: &State) -> Vec<El> {
             return None;
         }
         let mark = pcb.highlight_layer(net).map(|layer| el().size(8.0, 8.0).radius(radius::MARK).fill(s.layer_color(LayerId(layer.0 as u8)).alpha(1.0)).a11y_hidden());
-        Some(row().h(ROW).gap(6.0).items_center().min_w(0.0).children(mark)
+        Some(row().h(ROW).gap(crate::theme::step::S1H).items_center().min_w(0.0).children(mark)
             .child(text(name.to_owned()).font(ty::LABEL_STRONG).color(s.theme.c.ink).truncate().help_when_truncated(name.to_owned())))
     }).collect()
 }
@@ -295,7 +295,7 @@ pub(super) fn legend(s: &State) -> Option<El> {
     }
     let size = [WIDTH, 2.0 * PAD_Y + ROW * rows.len() as f32];
     let [x, y] = s.ui.pointer.or(s.ui.pointer_held).map_or([12.0, 12.0], |point| super::hint::place(s, point, size, super::canvas(s).viewport()));
-    Some(surface(&s.theme.c).key("net-highlight").pin(Some(x), Some(y), None, None).w(WIDTH).px(10.0).py(PAD_Y)
+    Some(surface(&s.theme.c).key("net-highlight").pin(Some(x), Some(y), None, None).w(WIDTH).px(crate::theme::step::S2H).py(PAD_Y)
         .transition(motion::at_once()).instant_changes().child(col().children(rows)))
 }
 

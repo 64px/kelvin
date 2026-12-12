@@ -9,15 +9,15 @@ use kelvin_engine::sch::lib_symbol::{PowerKind, str_num_cmp_ignore_case};
 use kelvin_engine::sch::screen::SchItem;
 use kelvin_render::library::{board_preview, footprint_preview, schematic_preview, symbol_preview};
 use rune::{Cursor, El, Key, ScrollSpec, TextEdit, col, edit_access, el, icon, row, spacer, text, text_input};
-use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, glyphs};
+use rune_kit::{Button, ButtonVariant, ControlSize, glyphs};
 use serde_json::json;
 
 use super::palette::form::sheet_of;
 use super::{PREVIEW, PREVIEW_FOOTPRINT, State, View, feedback::Kind, tools};
 use kelvin_app::canvas::CANVAS_MARK;
-use crate::theme::{kit, motion, radius, schematic::sheet_colors, space, text as ty};
+use crate::theme::{motion, radius, schematic::sheet_colors, space, text as ty};
 
-mod block_footer;
+mod footer;
 
 mod scenes;
 pub use scenes::{blocks_scene, browse_scene, make_blocks, place_scene, scene, tree_scene, units_scene};
@@ -766,18 +766,6 @@ fn marked_name(name: &str, filter: &str, c: &crate::theme::Colors) -> El {
     rune::rich(name.to_owned(), spans).font(ty::LABEL).color(c.ink)
 }
 
-fn buttons(s: &State, chooser: &Chooser) -> El {
-    let k = kit(&s.theme.c);
-    let keep = Checkbox::new(chooser.keep).label("Place repeated copies").on_toggle(|s: &mut State| flip(s, true)).build(&k).key("chooser-keep").help("Keep the symbol selected for subsequent clicks.");
-    let units = Checkbox::new(chooser.all_units).label("Place all units").on_toggle(|s: &mut State| flip(s, false)).build(&k).key("chooser-all-units").help("Sequentially place all units of the symbol.");
-    let cancel = Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| close(s)).build(&k).key("chooser-cancel");
-    let online = super::chooser_online::action(chooser);
-    let (label, enabled) = online.unwrap_or(("OK", chooser.hit().is_some_and(|hit| !hit.lib_id.is_empty())));
-    let help = if online.is_some() { "Wait for LCSC, or press Esc to cancel." } else { "Choose a symbol in the list first." };
-    let ok = Button::new(label).variant(ButtonVariant::Submit).disabled(!enabled).help(help).on_press(|s: &mut State| pick(s, None)).build(&k).key("chooser-ok");
-    row().key("chooser-buttons").h(space::CONTROL).px(8.0).gap(24.0).items_center().child(keep).child(units).child(spacer()).child(cancel).child(ok)
-}
-
 pub fn flip(s: &mut State, keep: bool) {
     if let Some(chooser) = s.chooser.as_mut() {
         if keep {
@@ -965,7 +953,7 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
         let room = (height - fixed_h).max(0.0);
         let [x, y] = super::chooser_columns::placement(trigger, [width, height], window);
         let panel = col().key("chooser-popover").pin(Some(x), Some(y), None, None)
-            .size(width, height).padding(radius::SHEET_INSET).gap(6.0)
+            .size(width, height).padding(radius::SHEET_INSET).gap(crate::theme::step::S1H)
             .fill(c.raised).radius(radius::SHEET).border(0.5, c.edge).shadow(24.0, 64.0, c.shadow)
             .role("region").label(title).child(head).child(field)
             .child(row().grow(1.0).min_h(0.0).gap(16.0).items_start()
@@ -986,8 +974,8 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
         } else {
             row().gap(16.0).items_start().min_h(BODY_MIN_H.min(body_max)).max_h(body_max).child(col().grow(1.0).min_w(0.0).child(rows(s, chooser, body_max)).child(detail(s, chooser))).child(super::chrome::scrolled(col().max_h(body_max)).child(preview(s, chooser)))
         })
-        .children(chooser.symbols().then(|| buttons(s, chooser)))
-        .children((chooser.blocks.is_some() || chooser.unfold.is_some()).then(|| block_footer::block_footer(s, chooser)));
+        .children(chooser.symbols().then(|| footer::buttons(s, chooser)))
+        .children((chooser.blocks.is_some() || chooser.unfold.is_some()).then(|| footer::block_footer(s, chooser)));
     let body = match chooser.at.zip(rune::memo::layout_size("shell")).map(|(point, window)| super::palette::menu::place_popup([point[0], point[1], point[0], point[1]], [if chooser.unfold.is_some() { WIDTH } else { WIDTH_WITH_PREVIEW }, fixed_h + body_max], None, window)) {
         Some([x, y]) => el().pin(Some(x), Some(y), None, None).child(sheet),
         None => el().w_full().pt(top).justify_center().items_start().child(sheet),

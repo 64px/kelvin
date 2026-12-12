@@ -185,7 +185,7 @@ fn choice_row(c: &Colors, options: &Options, index: usize) -> El {
         .checked(on)
         .label(format!("{label} ({key})"))
         .motion(motion::FAST)
-        .child(col().min_w(0.0).child(text(label).font(ty::LABEL).color(if on { c.ink } else { c.ink_muted }).truncate()).child(text(key).font(ty::MONO).color(c.ink_muted).truncate()))
+        .child(col().min_w(0.0).child(crate::shell::chrome::Cut::Tail.text(label).font(ty::LABEL).color(if on { c.ink } else { c.ink_muted })).child(crate::shell::chrome::Cut::Tail.text(key).font(ty::MONO).color(c.ink_muted)))
         .on_press(move |s: &mut State| s.options_choose(index))
 }
 

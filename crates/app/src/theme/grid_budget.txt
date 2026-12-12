@@ -9,7 +9,6 @@ calculator/panels/galvanic_corrosion.rs	3
 calculator/panels/regulators.rs	2
 calculator/regulator_dialogs.rs	3
 calculator/widgets.rs	4
-database_settings/view.rs	3
 drawing_sheet_editor/panel.rs	5
 drawing_sheet_editor/strip.rs	3
 drawing_sheet_editor/tree.rs	2
@@ -32,16 +31,14 @@ library_tables/view.rs	1
 pad_table/view.rs	2
 pcm_dialog/view.rs	12
 pin_table/view.rs	2
-preferences/action_plugins.rs	5
-preferences/data_sources.rs	1
+preferences/action_plugins.rs	4
 preferences/field_names.rs	1
-preferences/view.rs	42
+preferences/view.rs	25
 project_manager/jobset.rs	17
 project_manager/new.rs	3
 project_manager/template_list.rs	2
 project_manager/view.rs	5
 project_manager/welcome.rs	5
-remote_symbols/view.rs	2
 report_dialog/mod.rs	3
 setup/bom_presets.rs	1
 setup/buses.rs	2
@@ -62,7 +59,7 @@ shell/background_jobs.rs	2
 shell/board_strip.rs	4
 shell/checks.rs	9
 shell/chooser.rs	6
-shell/chooser_columns.rs	3
+shell/chooser_columns.rs	2
 shell/chooser_online.rs	5
 shell/chrome.rs	2
 shell/confirm.rs	6
@@ -80,8 +77,8 @@ shell/net_navigator.rs	3
 shell/netlist.rs	1
 shell/palette/form_report.rs	1
 shell/plot_board.rs	1
-shell/plugins/assembly.rs	8
-shell/plugins/panel.rs	4
+shell/plugins/assembly.rs	4
+shell/plugins/panel.rs	3
 shell/search_pane.rs	2
 shell/sheet_pin.rs	4
 shell/sheet_strip.rs	4
@@ -90,9 +87,8 @@ shell/stage.rs	1
 shell/status_flash.rs	1
 shell/toasts.rs	2
 shell/tools/break_card.rs	1
-shell/tools/hint.rs	1
 shell/tools/pad_tool.rs	1
-shell/tools/pair_card.rs	4
+shell/tools/pair_card.rs	3
 shell/tools/route_hud.rs	2
 shell/tools/size_card.rs	2
 shell/vertex_pane.rs	2

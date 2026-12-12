@@ -48,7 +48,7 @@ pub(super) fn step_fields(s: &State, fields: El) -> El {
         row().key(format!("import-pair-{index}"))
             .h(36.0)
             .px(space::DIALOG_PAD)
-            .gap(10.0)
+            .gap(crate::theme::step::S2H)
             .items_center()
             .radius(radius::ROW)
             .fill(if on { c.accent_wash } else { rune::Color::TRANSPARENT })
@@ -59,15 +59,15 @@ pub(super) fn step_fields(s: &State, fields: El) -> El {
             .checked(on)
             .label(format!("{name} ({id})"))
             .child(dot)
-            .child(text(name.to_owned()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).grow(1.0).min_w(0.0).truncate())
-            .child(text(id.to_owned()).font(ty::MONO).color(c.ink_muted).truncate())
+            .child(crate::shell::chrome::Cut::Tail.text(name.to_owned()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).grow(1.0).min_w(0.0))
+            .child(crate::shell::chrome::Cut::Tail.text(id.to_owned()).font(ty::MONO).color(c.ink_muted))
             .on_press(move |s: &mut State| {
                 if let Some(ImportStep::Choose { selected, .. }) = &mut s.palette.import_step {
                     *selected = index;
                 }
             })
     });
-    col().key("import-choose").w_full().gap(6.0).py(crate::theme::step::S2H)
+    col().key("import-choose").w_full().gap(crate::theme::step::S1H).py(crate::theme::step::S2H)
         .child(text("This project file contains multiple board and schematic combinations. Choose which one to import.").font(ty::LABEL).color(c.ink_muted).wrap().px(space::DIALOG_PAD))
         .children(rows)
 }

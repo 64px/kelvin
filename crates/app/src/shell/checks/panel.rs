@@ -843,7 +843,7 @@ pub fn dock_body(s: &State, dock_w: f32) -> El {
         }))
         .children((!show_note && !s.checks.rows.is_empty()).then(|| list(s, c)));
     let body = if super::comparing(s) {
-        col().grow(1.0).min_h(0.0).min_w(0.0).scroll(ScrollSpec { stick_bottom: false }).children(super::inspection(s, &k, c))
+        crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0).min_w(0.0)).children(super::inspection(s, &k, c))
     } else {
         row().grow(1.0).min_h(0.0).min_w(0.0).child(area).child(detail_splitter(s, dock_w)).child(detail_pane(s, &k, c, dock_w))
     };

@@ -63,7 +63,7 @@ pub fn pane(s: &State, document: Document, close: fn(&mut State)) -> El {
     let k = &s.theme.kit;
     let body = col().key("syntax-pane-body").w_full().px(16.0).py(12.0).gap(4.0).min_h(0.0).grow(1.0).scroll(ScrollSpec { stick_bottom: false }).children(document.lines().iter().enumerate().map(|(index, item)| line(c, k, item, index, PANE_MARKUP_W)));
     let button = chrome::icon_button(c, "syntax-pane-close".to_owned(), &glyphs::CLOSE, space::ICON_BUTTON, false).label("Close syntax help").help("Close syntax help (Esc)").on_press(close);
-    let title = text(document.title()).font(ty::BODY_STRONG).color(c.ink).truncate();
+    let title = crate::shell::chrome::Cut::Tail.text(document.title()).font(ty::BODY_STRONG).color(c.ink);
     col().key("syntax-pane").w(PANE_W).h_full().border_sides([0.0, 0.0, 0.0, 0.5], c.rule).child(parts::header_bar(c, title, button)).child(body)
 }
 

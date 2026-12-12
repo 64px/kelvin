@@ -682,7 +682,7 @@ pub fn view(s: &State, d: &Dialog, window: [f32; 2]) -> El {
             .min_h(0.0)
             .h_full()
             .child(row().h(HEADER_H).px(24.0).items_center().child(text("Import Settings").font(ty::BODY_STRONG).color(c.ink)))
-            .child(col().key("setup-import-scroll").grow(1.0).min_h(0.0).px(24.0).pb(24.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(import::content(s, d, import))),
+            .child(chrome::scrolled(col().key("setup-import-scroll").grow(1.0).min_h(0.0).px(24.0).pb(24.0)).child(import::content(s, d, import))),
         None => page_view(s, d, &mut layer),
     };
     let side = col()
