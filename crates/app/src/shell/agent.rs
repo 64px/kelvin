@@ -145,8 +145,8 @@ pub fn run_card(s: &State, card: &RunCard, width: f32) -> El {
     }
     let commands = col()
         .key("run-lines")
-        .padding(10.0)
-        .gap(2.0)
+        .padding(8.0)
+        .gap(4.0)
         .radius(radius::ROW)
         .fill(c.well)
         .children(lines);
@@ -161,9 +161,9 @@ pub fn run_card(s: &State, card: &RunCard, width: f32) -> El {
         .label(format!("Run from {}", card.author))
         .child(
             col().px(12.0)
-                .pt(10.0)
+                .pt(8.0)
                 .pb(12.0)
-                .gap(6.0)
+                .gap(4.0)
                 .child(row().gap(8.0).items_center().child(icon(&glyphs::SPARKLE, 14.0).color(c.ink)).child(text(format!("Run from {} \u{b7} {} {step_word}", card.author, card.steps)).font(ty::LABEL).color(c.ink_muted)))
                 .child(text(format!("{} added, {} changed, {} removed", card.added, card.changed, card.removed)).font(ty::BODY_STRONG).color(c.ink).truncate())
                 .children(blocked.then(|| text("You changed the design during this run. Undo run stops at your change.").font(ty::LABEL).color(c.warning).wrap())),

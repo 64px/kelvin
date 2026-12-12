@@ -2,7 +2,7 @@ use kelvin_engine::core::{FileArg, find_vcs_command};
 use kelvin_plugins::{Operation, Route, operation, route_of};
 use serde_json::{Value, json};
 
-use super::{Answer, Inner, as_json, script_of, with_json};
+use super::{Answer, Inner, as_json, script_of, with_json, with_why};
 
 pub struct Outcome {
     pub answer: Answer,
@@ -51,13 +51,6 @@ fn kind_of(step: &Value) -> Kind {
             _ => Kind::Script,
         },
     }
-}
-
-fn with_why(mut args: Value, why: &Option<String>) -> Value {
-    if let (Some(text), Some(map)) = (why, args.as_object_mut()) {
-        map.insert("why".into(), json!(text));
-    }
-    args
 }
 
 fn command_of(step: &Value) -> String {

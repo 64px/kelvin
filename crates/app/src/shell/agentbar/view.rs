@@ -156,8 +156,8 @@ fn settings_row(s: &State) -> El {
         .key("agent-mode");
     row().key("agent-settings")
         .px(space::DIALOG_PAD)
-        .py(8.0)
-        .gap(8.0)
+        .py(space::ROW_PAD)
+        .gap(space::ROW_PAD)
         .items_center()
         .child(text("Agent changes").font(ty::LABEL).color(c.ink_muted))
         .child(segments)
