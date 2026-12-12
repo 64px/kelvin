@@ -35,7 +35,7 @@ pub(super) const APPLY_HOUSE: CommandDef = CommandDef {
             "existing (default): only a setting still at KiCad's default changes. new: a board just created; every row is applied.",
         )
         .values(&["existing", "new"])
-        .default("existing"),
+        .default("\"existing\""),
     ],
     kicad_actions: &[],
     run: apply_house,
