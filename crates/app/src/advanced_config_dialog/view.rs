@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 kicad/dialogs/dialog_edit_cfg.cpp: the filter and the grid Key and Value in Kelvin's look.
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::project::advanced_entries::{ENTRIES, Kind};
 use rune::{El, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
@@ -44,7 +45,7 @@ fn line(p: &EditAdvancedConfig, c: &Colors, index: usize) -> El {
         Kind::Text => "Text",
     };
     let title = key_title(entry.key);
-    let key = text(title.to_string()).font(if extant { ty::LABEL_STRONG } else { ty::LABEL }).color(if extant { c.ink } else { c.ink_muted }).truncate().min_w(0.0);
+    let key = Cut::Middle.text(title.to_string()).font(if extant { ty::LABEL_STRONG } else { ty::LABEL }).color(if extant { c.ink } else { c.ink_muted }).min_w(0.0);
     let reset = extant.then(|| Button::new("Reset").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(move |s: &mut State| s.advanced_config_reset(index)).build(&p.kit).key(format!("advanced-reset-{index}")).help("Reset to default"));
     row().key(format!("advanced-row-{index}"))
         .h(ROW_H)
