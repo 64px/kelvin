@@ -68,8 +68,8 @@ fn route(engine: &Engine, args: &Value, waits: &Waits) -> Result<Routed, String>
             Err(RecvTimeoutError::Timeout) => {}
         }
         let elapsed = started.elapsed();
-        if first_copper_s.is_none() && job.progress().0 > 0 {
-            first_copper_s = Some(elapsed.as_secs_f64());
+        if first_copper_s.is_none() {
+            first_copper_s = job.latest().map(|checkpoint| checkpoint.elapsed_ms as f64 / 1000.0);
         }
         if cancelled_at.is_none() && stop_after.is_some_and(|after| elapsed >= after) {
             job.cancel();
@@ -84,6 +84,7 @@ fn route(engine: &Engine, args: &Value, waits: &Waits) -> Result<Routed, String>
         }
     };
     let seconds = started.elapsed().as_secs_f64();
+    let first_copper_s = first_copper_s.or_else(|| job.latest().map(|checkpoint| checkpoint.elapsed_ms as f64 / 1000.0));
     let latency_ms = cancelled_at.map(|at: Instant| at.elapsed().as_secs_f64() * 1000.0);
     let peak = crate::route_bench::peak_bytes();
     let alloc_bytes = crate::route_bench::alloc_since(mark)["bytes"].as_u64().unwrap_or(0);
@@ -261,6 +262,9 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     let after = after_report.as_ref().map(strip::counts);
     let board = engine.design().pcb();
     let kelvin_routed = report["routed"].as_u64().unwrap_or(0);
+    if kelvin_routed > 0 && record.first_copper_s.is_none() {
+        record.first_copper_s = Some(routed.seconds);
+    }
     let connections = report["connections"].as_u64().map(|n| n + report["skipped"].as_array().map_or(0, Vec::len) as u64);
     if let Some(input) = &mut record.input {
         input.connections = connections;

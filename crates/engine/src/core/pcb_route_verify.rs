@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
+use std::time::Instant;
 
 use serde::Serialize;
 
@@ -26,7 +27,7 @@ use crate::pcb::zone_fill::{fill_board_zones_subset, fill_board_zones_subset_wit
 use crate::project::project_file::ProjectFile;
 
 use super::design::RulesText;
-use super::job::Job;
+use super::job::{Job, Stop};
 use super::pcb_route::RouterInputs;
 use super::pcb_route_auto::{Entry, Plan};
 use super::pcb_route_limits::{apply_to_board, written};
@@ -91,9 +92,9 @@ pub(super) fn violations(file: &Path, project: Option<&ProjectFile>, rules: Opti
     checker.report_every_error();
     checker.skip_ignored_providers();
     let options = RunOptions { units: EdaUnits::Mm, report_all_track_errors: true, test_footprints: false };
-    let reporter = job.reporter();
+    let reporter = job.reporter_until(Stop::Finish);
     let mut found = run_tests(&checker, &expr, &drc.state, options, Some(&reporter));
-    if job.discarded() {
+    if job.stop() != Stop::Run {
         return Vec::new();
     }
     let board_marker = drc.state.board_uuid;
@@ -135,13 +136,16 @@ fn first_prefix(len: usize, mut broken: impl FnMut(usize) -> bool) -> usize {
 fn missing_connections(file: &Path, mut board: Board, zones: &[u32], rules: Option<&RulesText>, job: &Job) -> (BTreeMap<i32, usize>, Board) {
     match rules {
         Some(rules) => {
-            fill_board_zones_subset_with_progress(&mut board, file, zones, &job.reporter(), rules.text.as_deref(), &rules.name);
+            fill_board_zones_subset_with_progress(&mut board, file, zones, &job.reporter_until(Stop::Finish), rules.text.as_deref(), &rules.name);
         }
         None => {
             fill_board_zones_subset(&mut board, file, zones);
         }
     }
     let mut missing = BTreeMap::new();
+    if job.stop() != Stop::Run {
+        return (missing, board);
+    }
     for edge in ConnectivityData::build(&mut board).unconnected_edges() {
         *missing.entry(edge.net).or_insert(0) += 1;
     }
@@ -283,9 +287,24 @@ impl<'a> After<'a> {
     }
 }
 
+#[derive(Default, Serialize)]
+pub(super) struct VerifyTiming {
+    calls: usize,
+    violations_s: f64,
+    pours_s: f64,
+    bisection_s: f64,
+    pub(super) checkpoint_s: f64,
+}
+
+struct FilledNet {
+    copper: Vec<BoardTrack>,
+    missing: BTreeMap<i32, usize>,
+}
+
 #[derive(Default)]
 pub(super) struct BaseFills {
-    fills: BTreeMap<(Vec<u32>, String), BTreeMap<i32, usize>>,
+    fills: BTreeMap<(Vec<u32>, Vec<Kiid>), FilledNet>,
+    pub(super) timing: VerifyTiming,
     violations: Option<Vec<Violation>>,
     refilled: bool,
 }
@@ -296,11 +315,25 @@ impl BaseFills {
     }
 
     fn missing(&mut self, file: &Path, base_board: &Board, zones: &[u32], own: Vec<BoardTrack>, rules: Option<&RulesText>, job: &Job) -> &BTreeMap<i32, usize> {
-        self.fills.entry((zones.to_vec(), format!("{own:?}"))).or_insert_with(|| {
+        let mut ids: Vec<_> = own.iter().map(BoardTrack::uuid).collect();
+        ids.sort_unstable();
+        let cached = self.fills.entry((zones.to_vec(), ids));
+        let compute = |copper: Vec<BoardTrack>| {
             let mut board = base_board.clone();
-            board.tracks.extend(own);
-            missing_connections(file, board, zones, rules, job).0
-        })
+            board.tracks.extend_from_slice(&copper);
+            FilledNet { copper, missing: missing_connections(file, board, zones, rules, job).0 }
+        };
+        let filled = match cached {
+            std::collections::btree_map::Entry::Vacant(slot) => slot.insert(compute(own)),
+            std::collections::btree_map::Entry::Occupied(slot) => {
+                let filled = slot.into_mut();
+                if filled.copper != own {
+                    *filled = compute(own);
+                }
+                filled
+            }
+        };
+        &filled.missing
     }
 }
 
@@ -367,8 +400,9 @@ fn pours_of(file: &Path, base_board: &Board, log: &[Entry], fills: &mut BaseFill
 }
 
 pub(super) fn breaches(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[Entry], fills: &mut BaseFills, job: &Job) -> Vec<(usize, Breach)> {
+    fills.timing.calls += 1;
     let found = breaches_of(plan, base_board, inputs, log, fills, job);
-    if job.discarded() {
+    if job.stop() != Stop::Run {
         return vec![(0, Breach { reason: String::new(), items: Vec::new(), remedy: Remedy::Discarded })];
     }
     found
@@ -395,14 +429,21 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
             .collect()
     };
     let codes: Vec<DrcCode> = PLACEMENT.iter().chain(&PAIRED).chain(&SIZES).chain(&MEASURED).copied().collect();
+    let start = Instant::now();
     let found = violations(file, project, rules, board_with(base_board, log), Some(&codes), &[], job);
+    fills.timing.violations_s += start.elapsed().as_secs_f64();
+    if job.stop() != Stop::Run {
+        return Vec::new();
+    }
     let placed: Vec<Violation> = found.iter().filter(|violation| (PLACEMENT.contains(&violation.code) || PAIRED.contains(&violation.code) || SIZES.contains(&violation.code)) && of_new(violation)).cloned().collect();
     if !placed.is_empty() {
         return attributed(placed);
     }
     if found.iter().any(|violation| MEASURED.contains(&violation.code) || PAIRED.contains(&violation.code)) {
         let between: Vec<DrcCode> = MEASURED.iter().chain(&PAIRED).copied().collect();
+        let start = Instant::now();
         let before = fills.violations.get_or_insert_with(|| violations(file, project, rules, base_board.clone(), Some(&between), &[], job));
+        fills.timing.violations_s += start.elapsed().as_secs_f64();
         let after = After::of(plan, base_board, log);
         let mut refused = after.outside_lengths(before, &found);
         refused.extend(after.added(file, project, rules, before, &found));
@@ -410,21 +451,33 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
             return refused;
         }
     }
-    let Some(poured) = pours_of(file, base_board, log, fills, rules, job) else { return Vec::new() };
+    let start = Instant::now();
+    let poured = pours_of(file, base_board, log, fills, rules, job);
+    fills.timing.pours_s += start.elapsed().as_secs_f64();
+    let Some(poured) = poured else { return Vec::new() };
+    if job.stop() != Stop::Run {
+        return Vec::new();
+    }
     if poured.cut.is_empty() {
-        return attributed(violations(file, project, rules, poured.filled, Some(&[DrcCode::SoldermaskBridge]), &poured.zones, job).into_iter().filter(of_new).collect());
+        let start = Instant::now();
+        let mask = violations(file, project, rules, poured.filled, Some(&[DrcCode::SoldermaskBridge]), &poured.zones, job);
+        fills.timing.violations_s += start.elapsed().as_secs_f64();
+        return attributed(mask.into_iter().filter(of_new).collect());
     }
     let mut cut_at: BTreeMap<usize, Vec<i32>> = BTreeMap::new();
-    poured
+    let start = Instant::now();
+    let cuts = poured
         .cut
         .into_iter()
         .filter_map(|(net, items)| {
-            let first = first_prefix(log.len(), |len| job.discarded() || cut_at.entry(len).or_insert_with(|| pours_of(file, base_board, &log[..len], fills, rules, job).map_or_else(Vec::new, |poured| poured.cut.iter().map(|&(other, _)| other).collect())).contains(&net));
+            let first = first_prefix(log.len(), |len| job.stop() != Stop::Run || cut_at.entry(len).or_insert_with(|| pours_of(file, base_board, &log[..len], fills, rules, job).map_or_else(Vec::new, |poured| poured.cut.iter().map(|&(other, _)| other).collect())).contains(&net));
             let at = log[..first].iter().rposition(|entry| names(entry, &items))?;
             let reason = format!("the route would cut a zone of {} off from its net", base_board.nets[net as usize]);
             Some((at, Breach { reason, items, remedy: Remedy::Elsewhere }))
         })
-        .collect()
+        .collect();
+    fills.timing.bisection_s += start.elapsed().as_secs_f64();
+    cuts
 }
 
 pub(super) fn guaranteed_codes() -> BTreeSet<DrcCode> {

@@ -513,3 +513,49 @@ fn crit_kept_world_nonet_cases() {
     }
 }
 
+
+#[test]
+fn a_stop_returns_the_last_verified_prefix_without_checking_again() {
+    let items: String = (0..40).map(|i| {
+        let y = 10.0 + f64::from(i) * 2.0;
+        let net = format!("N{i}");
+        pad(i * 2 + 1, (10.0, y), &net) + &pad(i * 2 + 2, (15.0, y), &net)
+    }).collect();
+    let (mut engine, _) = on_disk("checkpoint", &items, "", "{}");
+    let mut job = Job::default();
+    job.stop_at_checkpoint = Some(32);
+    let output = run_with(&mut engine, json!({"timing": true}), &job);
+    assert_eq!(output["stopped"], "stopped", "{output}");
+    assert_eq!(output["timing"]["verify"]["calls"], 3);
+    assert_eq!(output["routed"], 32);
+    assert_eq!(output["not_tried_count"], 8);
+    assert_eq!(output["verified"]["checked_prefix"], true);
+    let snapshot = job.latest().unwrap();
+    assert_eq!((snapshot.clean_len, snapshot.routed, snapshot.length_nm), (32, 32, 160_000_000));
+    let ids: Vec<_> = snapshot.changes.iter().filter_map(super::pcb_route_limits::written).map(|item| item.uuid()).collect();
+    assert_eq!(ids.len(), 32);
+    assert_eq!(ids, engine.design().pcb().tracks.iter().map(|item| item.uuid()).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_prefix_that_passes_the_gate_still_passes_when_taken_alone() {
+    let mut items = outline(5.0, 5.0, 40.0, 48.0);
+    items += &zone(1, "GND", 8.0, 8.0, 35.0, 40.0, 0.2, 0);
+    items += &pad(101, (9.0, 9.0), "GND");
+    items += &pad(102, (34.0, 38.0), "GND");
+    for i in 0..16 {
+        let y = 10.0 + f64::from(i) * 1.8;
+        let net = format!("N{i}");
+        items += &pad(i * 2 + 1, (12.0, y), &net);
+        items += &pad(i * 2 + 2, (20.0, y), &net);
+    }
+    let (mut engine, file) = on_disk("prefix-alone", &items, "", "{}");
+    engine.apply_batch(&[call("zone.fill", json!({}))]).unwrap();
+    let before = filled_unconnected(&mut engine, &file);
+    let mut job = Job::default();
+    job.stop_at_checkpoint = Some(8);
+    let output = run_with(&mut engine, json!({"nets": (0..16).map(|i| format!("N{i}")).collect::<Vec<_>>()}), &job);
+    assert_eq!(output["routed"], 8, "{output}");
+    assert_eq!(filled_unconnected(&mut engine, &file) + 8, before);
+    assert_eq!(drc(&file).get("Clearance").copied().unwrap_or(0), 0);
+}

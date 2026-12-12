@@ -26,7 +26,10 @@ use super::commands::{CommandDef, fill_zones};
 use crate::progress_reporter::ProgressReporter;
 use super::commit::Commit;
 use super::design::DocId;
-use super::job::{Job, Phase};
+use super::job::{Job, Phase, Stop};
+
+mod checkpoint;
+use checkpoint::Checkpoints;
 use super::pcb_autoroute::selected_items;
 use super::pcb_route_close::{close_lengths, length_windows, lowered, read_spec};
 use super::pcb_route_connect::{field_route, FieldStats, STOPPED};
@@ -623,7 +626,7 @@ fn build_world(plan: &Plan, base_board: &Board, inputs: &RouterInputs) -> Result
     Ok((tool, board))
 }
 
-pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, limits: &BTreeMap<usize, Limit>, before: Option<Laid>, progress: Option<&Job>, job: &Job, rules: &RefCell<Spec>) -> Result<Laid, CommandError> {
+pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, limits: &BTreeMap<usize, Limit>, before: Option<Laid>, checkpoints: &mut Checkpoints, job: &Job, rules: &RefCell<Spec>) -> Result<Laid, CommandError> {
     if before.is_none() && job.cancelled() {
         return Ok(Laid { log: Vec::new(), failed: BTreeMap::new(), passes: Vec::new(), spent: BTreeMap::new(), stages: BTreeMap::new(), necks: BTreeMap::new(), field: FieldStats::default(), per_connection: json!({ "median_ms": 0.0, "p95_ms": 0.0, "max_ms": 0.0 }), rebuilt: false, tool });
     }
@@ -632,11 +635,7 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
     let mut field_stats = FieldStats::default();
     let mut necks: BTreeMap<usize, Value> = BTreeMap::new();
     let cancelled = || job.cancelled();
-    let step = || {
-        if let Some(progress) = progress {
-            progress.step();
-        }
-    };
+    let mut check = |log: &[Entry]| checkpoints.consider(plan, base_board, inputs, log, job);
 
     let (tool, world_board) = match tool {
         Some(tool) => (tool, base_board.clone()),
@@ -675,7 +674,8 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
                     for entry in entries {
                         done.extend(entry.of.iter().copied());
                         log.push(entry);
-                        step();
+                        job.step();
+                        check(&log);
                     }
                 }
                 Err(reason) => pair_notes.push(json!({ "pair": pair, "reason": reason })),
@@ -718,7 +718,8 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
             }
         }
         times.push(started.elapsed().as_nanos() as u64);
-        step();
+        job.step();
+        check(&log);
     }
     times.sort_unstable();
     let quantile = |part: usize| times.get((times.len() * part / 100).min(times.len().saturating_sub(1))).map_or(0.0, |&ns| ns as f64 / 1e6);
@@ -741,6 +742,7 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
                     failed.remove(&index);
                     necks.remove(&index);
                     routed += 1;
+                    check(&log);
                 }
                 Err(reason) if reason == STOPPED => break,
                 Err(reason) => stages.entry(index).or_default().push(format!("shove: {reason}")),
@@ -756,6 +758,7 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
 
 pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: Option<RouterTool>, job: &Job) -> Result<(Routed, Option<RouterTool>), CommandError> {
     let _deterministic = time_limit::deterministic();
+    job.clear_checkpoint();
     let rules = RefCell::new(read_spec(plan, base_board, inputs, Some(job)));
     let ordered = if job.cancelled() { plan.clone() } else { plan.in_order(&rules.borrow().order(&plan.connections)) };
     let plan = &ordered;
@@ -763,17 +766,14 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let mut limits: BTreeMap<usize, Limit> = BTreeMap::new();
     let windows = length_windows(plan, &rules.borrow());
     job.begin_phase(Phase::Routing, connections.len());
-    let mut laid = lay(plan, base_board, inputs, tool, &limits, None, Some(job), job, &rules)?;
+    let mut checkpoints = Checkpoints::default();
+    let mut laid = lay(plan, base_board, inputs, tool, &limits, None, &mut checkpoints, job, &rules)?;
     let mut closed = BTreeSet::new();
-    let mut fills = BaseFills::default();
     close_open_lengths(plan, base_board, inputs, &windows, &mut laid, &mut closed, job);
-    loop {
-        if job.discarded() {
-            break;
-        }
+    while job.stop() == Stop::Run {
         job.set_phase(Phase::Checking);
-        let found = breaches(plan, base_board, inputs, &laid.log, &mut fills, job);
-        if job.discarded() {
+        let found = breaches(plan, base_board, inputs, &laid.log, &mut checkpoints.fills, job);
+        if job.stop() != Stop::Run {
             break;
         }
         let Some(first) = found.iter().map(|&(at, _)| at).min() else { break };
@@ -806,12 +806,13 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         laid.necks.retain(|&index, _| index < again);
         let done = laid.log.iter().map(|entry| entry.of.len()).sum::<usize>() + laid.failed.len();
         job.begin_phase(Phase::RoutingAgain, connections.len().saturating_sub(done));
-        laid = lay(plan, base_board, inputs, None, &limits, Some(laid), Some(job), job, &rules)?;
+        laid = lay(plan, base_board, inputs, None, &limits, Some(laid), &mut checkpoints, job, &rules)?;
         close_open_lengths(plan, base_board, inputs, &windows, &mut laid, &mut closed, job);
         laid.tool = None;
     }
-    let Laid { mut log, mut failed, passes, spent, stages, necks, field: field_stats, per_connection, rebuilt, tool } = laid;
-    let pairs = if plan.pairs && !job.cancelled() {
+    let Laid { mut log, mut failed, passes, spent, stages, necks, field: field_stats, per_connection, rebuilt, mut tool } = laid;
+    let mut fills = checkpoints.fills;
+    let mut pairs = if plan.pairs && !job.cancelled() {
         job.set_phase(Phase::Tuning);
         match_lengths(plan, base_board, inputs, &rules.borrow(), &mut log, &mut fills, job)
     } else {
@@ -819,17 +820,20 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     };
     let mut read_back = ReadBack::default();
     let mut warnings_found = Vec::new();
-    if !job.discarded() {
+    if job.stop() == Stop::Run {
         if job.stopped_because().is_none() {
             job.set_phase(Phase::Finishing);
         }
         read_back = settle(plan, base_board, inputs, &mut log, &mut failed, job);
-        if plan.full_check {
+        if plan.full_check && job.stop() == Stop::Run {
             warnings_found = warnings(plan, base_board, inputs, &log, &mut fills, job);
         }
     }
-    if job.discarded() {
-        log.clear();
+    let stop = job.stop();
+    if stop != Stop::Run {
+        log = if stop == Stop::Finish { checkpoints.clean } else { Vec::new() };
+        tool = None;
+        pairs.clear();
         failed.clear();
         warnings_found.clear();
         read_back = ReadBack::default();
@@ -872,7 +876,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         cancelled: stopped.is_some(),
         spec: rules.borrow().json(),
         pairs,
-        timing: plan.timing.then(|| json!({ "stages": field_stats.times(), "per_connection": per_connection, "rebuilt": rebuilt, "phases": phase_times(job) })),
+        timing: plan.timing.then(|| json!({ "stages": field_stats.times(), "per_connection": per_connection, "rebuilt": rebuilt, "phases": phase_times(job), "verify": fills.timing })),
         elapsed_ms: u64::try_from(job.elapsed().as_millis()).unwrap_or(u64::MAX),
         stopped,
         length_nm: added_length(&changes),
@@ -881,7 +885,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         read_back,
         not_tried_count: unreached.len(),
         not_tried: unreached,
-        verified: Verified::of(base_board, inputs.project_file(), fills.refilled(), plan.full_check && !job.discarded()),
+        verified: Verified::of(base_board, inputs.project_file(), fills.refilled(), plan.full_check && stop == Stop::Run, stop == Stop::Finish),
         warnings: warnings_found,
     };
     let output = serde_json::to_value(report).map_err(|error| CommandError::Refused(error.to_string()))?;
