@@ -15,8 +15,8 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | U0e | Ember | merged into `v02` | `U0e seeds board Gerber rules plugins` (`...1d6dabdd`) | `t3/U0e` | 3 |
 | U1a | lead | done, handed over |  | `t3/U1a` | 4 |
 | U1b | Ember | accepted with lead fixes, handed over | `...622e643f` | `t3/U1b` | 5 |
-| U1e | Ember | merged into int/U-1 with lead fixes; lead verification running (batch 6) | `...59146314` | `t3/u1e-one-editor-per-object` | 6 |
-| U1f | Ember | resumed 12-12 after the owner's pause: modeless dialogs (DLG-12), chooser at 960x640, fixed time in scenes | `...a137b94f` | `t3/U1f` | |
+| U1e | Ember | accepted with lead fixes, handed over | `...59146314` | `t3/u1e-one-editor-per-object` | 6 |
+| U1f | Ember | done; lead review passed; verification in batch 7 | `...a137b94f` | `t3/U1f` | 7 |
 | U1c | Ember | resumed 12-12: code at 578eb6f81, not yet compiled | `...c397fdef` | `t3/U1c` | |
 | U1d | Ember | waits on U1a, U1b, U1c, U2h (group U-2) | | | |
 
