@@ -183,7 +183,7 @@ fn heading_row(s: &State, words: String, total: Option<usize>) -> El {
 fn routes_section(s: &State, review: &AutorouteReview) -> El {
     let c = &s.theme.c;
     let rows = route_rows(review);
-    let ticked = rows.iter().filter(|row| row_ticked(review, row)).count();
+    let total = rows.len();
     let names: Vec<String> = review.entries().iter().map(|entry| entry.net_name.clone()).collect();
     let text_button = |key: &str, label: &str, names: Vec<String>, tick: bool| {
         row().key(key.to_string())
@@ -211,7 +211,7 @@ fn routes_section(s: &State, review: &AutorouteReview) -> El {
     };
     let list: Vec<El> = rows.iter().map(|row| route_row_el(s, review, row)).collect();
     let head = row().h(space::ROW_H).px(space::ROW_PAD).items_center()
-        .child(section_heading(c, format!("Routes ({ticked})")))
+        .child(section_heading(c, format!("Routes ({total})")))
         .child(spacer())
         .children((!review.done.shoved()).then(|| text_button("autoroute-all", "All", names.clone(), true)))
         .children((!review.done.shoved()).then(|| text_button("autoroute-none", "None", names, false)));
@@ -321,8 +321,9 @@ fn narrowed_section(s: &State, review: &AutorouteReview) -> Option<El> {
     }
     let rows: Vec<El> = narrowed
         .iter()
-        .map(|entry| {
-            row().key(format!("autoroute-narrowed-{}", entry["net"].as_str().unwrap_or_default()))
+        .enumerate()
+        .map(|(index, entry)| {
+            row().key(format!("autoroute-narrowed-{index}"))
                 .min_h(space::ROW_H)
                 .px(8.0)
                 .gap(8.0)

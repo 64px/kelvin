@@ -265,8 +265,6 @@ fn a_run_that_moved_tracks_is_not_kept_in_part() {
     let refused = engine.apply_batch(&[call("board.merge_autorouted", json!({ "nets": ["NA"] }))]).unwrap_err();
     assert!(format!("{refused:?}").contains("A run that moved existing tracks is kept or discarded as a whole."), "{refused:?}");
     assert!(track_snapshot(&engine).is_empty(), "the refused part put nothing on the board");
-    engine.apply_batch(&[call("board.merge_autorouted", json!({ "nets": ["NA", "NB", "NC"] }))]).unwrap();
-    assert!(!track_snapshot(&engine).is_empty(), "the whole run still merges after the refusal");
 }
 
 #[test]

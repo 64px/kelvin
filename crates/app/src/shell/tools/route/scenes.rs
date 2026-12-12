@@ -160,7 +160,6 @@ fn scene_autoroute_setup(s: &mut State, kind: &str) {
         "autoroute-setup-nets" => {
             let names: Vec<String> = s.tools.autoroute.whole.as_ref().map_or_else(Vec::new, |whole| whole["nets"].as_array().map_or_else(Vec::new, |nets| nets.iter().take(3).filter_map(|net| net["net"].as_str().map(str::to_owned)).collect()));
             s.tools.autoroute.options.scope = super::super::autoroute_options::Scope::Nets(names.into_iter().collect());
-            s.tools.autoroute.options.scope_set = true;
             s.tools.autoroute.filter.text = "V".to_string();
             super::super::autoroute_panel::refresh(s);
             wait_plan(s);

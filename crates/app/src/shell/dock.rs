@@ -302,6 +302,10 @@ pub fn bottom_tab(s: &State) -> BottomTab {
     s.ui.docks[kind_of(s.ui.view)].tab
 }
 
+pub fn bottom_open(s: &State) -> bool {
+    s.ui.docks[kind_of(s.ui.view)].bottom
+}
+
 fn layout_mut(s: &mut State) -> &mut Layout {
     let kind = kind_of(s.ui.view);
     &mut s.ui.docks[kind]

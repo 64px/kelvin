@@ -66,7 +66,6 @@ impl Limit {
 #[derive(Clone, Debug)]
 pub(super) struct Options {
     pub(super) scope: Scope,
-    pub(super) scope_set: bool,
     pub(super) shove: bool,
     pub(super) pairs: bool,
     pub(super) vias: bool,
@@ -78,7 +77,7 @@ pub(super) struct Options {
 
 impl Default for Options {
     fn default() -> Options {
-        Options { scope: Scope::Whole, scope_set: false, shove: false, pairs: false, vias: true, favour: Favour::Balanced, limit: Limit::None, preview: true, full_check: true }
+        Options { scope: Scope::Whole, shove: false, pairs: false, vias: true, favour: Favour::Balanced, limit: Limit::None, preview: true, full_check: true }
     }
 }
 

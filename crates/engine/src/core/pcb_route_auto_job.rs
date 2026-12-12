@@ -97,16 +97,13 @@ pub(super) const MERGE_AUTOROUTED: CommandDef = CommandDef {
 };
 
 fn merge_autorouted(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let Some(pending) = commit.pending_autoroute() else {
-        return Err(CommandError::Refused("no autoroute result waits".to_string()));
-    };
-    let stale = !pending.changes.is_empty() && commit.design().pcb().zones.iter().any(|zone| zone.is_filled && !zone.is_rule_area);
+    let mut routed = commit.take_pending_autoroute().ok_or_else(|| CommandError::Refused("no autoroute result waits".to_string()))?;
+    let stale = !routed.changes.is_empty() && commit.design().pcb().zones.iter().any(|zone| zone.is_filled && !zone.is_rule_area);
     let chosen: Option<BTreeSet<&str>> = args.opt_texts("nets").map(|names| names.iter().map(String::as_str).collect());
-    let keep_all = chosen.as_ref().is_none_or(|chosen| pending.entries.iter().all(|entry| chosen.contains(entry.net_name.as_str())));
-    if !keep_all && pending.shoved {
+    let keep_all = chosen.as_ref().is_none_or(|chosen| routed.entries.iter().all(|entry| chosen.contains(entry.net_name.as_str())));
+    if !keep_all && routed.shoved {
         return Err(CommandError::Refused("A run that moved existing tracks is kept or discarded as a whole.".to_string()));
     }
-    let mut routed = commit.take_pending_autoroute().expect("the pending result was just seen");
     if let Some(chosen) = &chosen
         && !keep_all
     {
