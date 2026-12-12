@@ -28,7 +28,7 @@ pub static MIGRATE_BUSES: Dialog = Dialog {
     changed,
     key: title_key,
     check: no_check,
-    apply: "Accept Name",
+    apply: "Migrate 1 bus",
     buttons: &[],
     default: None,
     modeless: true,

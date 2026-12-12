@@ -138,14 +138,15 @@ impl Inspection {
         let page = self.pages.iter().find(|page| page.title == "Summary")?;
         let mut count = 0;
         for block in &page.blocks {
-            if let Block::Text(text) = block {
-                if !text.starts_with("The library") {
-                    count += 1;
-                }
+            match block {
+                Block::Text(message) if message.starts_with("The library") => return Some(message.clone()),
+                Block::Link { before, target, .. } if target == "CONFIG" => return Some(before.clone()),
+                Block::Text(_) => count += 1,
+                _ => {}
             }
         }
         match count {
-            0 => None,
+            0 => Some("No comparison result available.".to_owned()),
             1 => Some("1 difference".to_owned()),
             n => Some(format!("{n} differences")),
         }
