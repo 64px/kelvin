@@ -9,22 +9,22 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | --- | --- | --- | --- | --- |
 | U4a | done, batch 1 | `...delegate-task:u3-u4a-1` | `t3/U4a` | 1 |
 | U4b | done, batch 1 (lead took over the faults) | `...delegate-task:u3-u4b-1` | `t3/U4b` | 1 |
-| U4j | code accepted, not merged; batch 2 | `...delegate-task:u3-u4j-1` | `t3/U4j` | |
-| U4c1 | accepted after one send-back (77a7164fc), not merged; batch 2. Carry the `status` indent into `draw/status.rs` at merge; new test `push_out_picks_the_smallest_exit` to see fail once | `...delegate-task:u3-u4c1-1` | `t3/U4c1` | |
-| U4d | accepted after one send-back (85dd2459b), not merged; batch 2 | `...delegate-task:u3-u4d-1` | `t3/U4d` | |
-| U4e | waits on U1a, U2e, U4b | | | |
-| U4f | accepted after one send-back (d853aef6e), not merged; batch 2 | `...delegate-task:u3-u4f-1` | `t3/U4f` | |
-| U4o | waits on U1a, U2e | | | |
-| U4c2 | waits on U1a, U4a, U2g | | | |
-| U4c3 | waits on U2f, U2b, U4b | | | |
-| U4h | waits on U1a, U2c | | | |
-| U4i | waits on U1a, U2d | | | |
-| U4k1 | waits on U1a, U2b, U2d, U2f | | | |
-| U4l | waits on U1a, U2b, U2f, U2d | | | |
+| U4j | done, batch 2 | `...delegate-task:u3-u4j-1` | `t3/U4j` | 2 |
+| U4c1 | done, batch 2 | `...delegate-task:u3-u4c1-1` | `t3/U4c1` | 2 |
+| U4d | done, batch 2 | `...delegate-task:u3-u4d-1` | `t3/U4d` | 2 |
+| U4e | done, batch 2 | | `t3/U4e` | 2 |
+| U4f | done, batch 2 | `...delegate-task:u3-u4f-1` | `t3/U4f` | 2 |
+| U4o | done, batch 2 | | `t3/U4o` | 2 |
+| U4c2 | waits on U2g | | | |
+| U4c3 | waits on U2f | | | |
+| U4h | waits on U2c | | | |
+| U4i | waits on U2d | | | |
+| U4k1 | waits on U2d, U2f | | | |
+| U4l | waits on U2d, U2f | | | |
 | U4k2 | waits on U1d, U2f, U4k1 | | | |
 | U4g | waits on U2c, U2g, U3c | | | |
-| U4m | waits on U1b, U1c, U2a, U3c | | | |
-| U4n | waits on U1a, U3c, U2g | | | |
+| U4m | waits on U1c, U2a, U3c | | | |
+| U4n | waits on U3c, U2g | | | |
 
 ## Decisions
 
@@ -75,12 +75,28 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 - Boxing `staged_bounds` changes nothing: State measures 28720 B on the Mac with and without it.
 - Judged: footprint-viewer, footprint-viewer-filtered, place-footprint-chooser, board, first-run-3.
 
-## Batch 2 (in progress, branch `u3-batch2`)
+## Batch 2 (U4j, U4d, U4f, U4c1, U4o, U4e)
 
-- U4j, U4d, U4f, U4c1, U4o, U4e merged and compiling. Lane branches of U4o and U4e are `t3/U4o` and `t3/U4e`.
-- Still to do: merge `int/U-3`, PC build, new tests seen failing once, app tests, gates, render and judge the scenes, verdicts in `done/`.
+Built on branch `u3-batch2`, v02 `b471445f1` merged. Lane branches of U4o and U4e are `t3/U4o` and `t3/U4e`; the gate fixes came from lane `t3/u3-b2-gates`.
+
+Lead fixes that change what the user sees:
+
+- A comparison (symbol or footprint with library) takes the whole Checks dock and raises it to 340 px. In the dock's right column it sat below the fold, on plain v02 too.
+- Sheet sync: "Break association" was cut off the right edge.
+- Symbol checker: long messages were cut off.
+- Calculator: no warning for an unset regulator data file (KiCad reads it silently at start).
+- "Remind me later" on the update card hides it for this run and stores nothing.
+- Palette: no rank boost for engine commands, none for a menu label that only starts with the query.
+- Empty form fields keep the white fill.
+
+Run on the PC (seat-app1): build ok; `cargo test -p kelvin-app` 1109 passed, 0 failed, 92 ignored; `-p kelvin-render --lib` 85 passed, 33 ignored; `-p kelvin-engine --lib update_check` 3 passed; file-size, dead-pub, dup-fn, comments, test-bar, swallow, theme-check 0 problems. Six new tests seen failing against broken code. 136 scene pictures rendered and judged on contact sheets; the changed ones again after each fix.
+
+Below A or open:
+
+- `compare-footprint` shows no verdict line when the report lists neither a difference line nor "No relevant differences detected.".
+- `compare-footprint` and `compare-footprint-blend` are the same picture, as are `draw-zone-cutout` and `draw-zone-similar` (both pairs identical on v02 before this batch).
+- `compare-board-menu` fails its contract line (0.8% against 0.8%) on plain v02 as well; the line came with `113cee86b` (U0b).
 
 ## Next
 
-1. Finish batch 2.
-2. U4c2, U4c3, U4h, U4i, U4k1, U4l, U4k2, U4g, U4m, U4n as their dependencies land.
+U4c2, U4c3, U4h, U4i, U4k1, U4l, U4k2, U4g, U4m, U4n wait for U1c, U1d, U2a, U2c, U2d, U2f, U2g or U3c to reach v02.
