@@ -15,13 +15,13 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | U2g | U2b | in batch 2 | `u2-lead-U2g-1` | `t3/U2g` | 2 |
 | U2h | U2b | in batch 2 (U1d waits on it) | `u2-lead-U2h-1` | `t3/U2h` | 2 |
 | U2j | U2b | in batch 2, frame record in 2345ebf1b | `u2-lead-U2j-1` | `t3/U2j` | 2 |
-| U2f | U2a | received `f1ce6bbee`, integration pending | `u2-lead-U2f-1` | `t3/u2f-numbers-units-names` | 3 |
-| U5 | U2b, U2d | received `801d40d68`, integration pending | `u2-lead-U5-1` | `t3/U5` | 3 |
-| U2i | U2a | waits for U2f to land | | | |
-| U3c | W4A, W4B, U3a | received `5bf2becb1`, integration pending | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
-| U3d | T2b (T-C) | received `5bf2becb1`, integration pending | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
+| U2f | U2a | integrated at `5bfa6c7a9`, proof pending | `u2-lead-U2f-1` | `t3/u2f-numbers-units-names` | 3 |
+| U5 | U2b, U2d | integrated at `231096a0f`, proof pending | `u2-lead-U5-1` | `t3/U5` | 3 |
+| U2i | U2a | 217 sites at `d95cb8e7d`, proof pending | | `int/U-2` | 3 |
+| U3c | W4A, W4B, U3a | integrated at `4b14c478d`, proof pending | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
+| U3d | T2b (T-C) | integrated at `4b14c478d`, proof pending | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
 | U3e | U3a | merged in `v02`; its two red engine tests are fixed on `int/U-2-fix` | `u2-lead-U3e-1` | `t3/U3e` | 1 |
-| U3b | U3a, U3d | received `5bf2becb1`, integration pending | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
+| U3b | U3a, U3d | integrated at `4b14c478d`, proof pending | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
 
 Group U-3 waits on U2b, U2d, U2e, U2f, U2g: those come first.
 
@@ -73,3 +73,10 @@ Group U-3 waits on U2b, U2d, U2e, U2f, U2g: those come first.
 - Twenty scene runs produced 37 primary renders, 35 probes, no skips and no failures. I checked grid-menu and grid-menu-small, checks-drc and its selected variant, checks-detail, checks-excluded, both board-statistics screens, confirm-*, symbol-libraries-migrate, both sheet-sync and edit-advanced-config views, destination-relative, rule-editor-unsaved, check-job-drc and eight workspace-sync-split pairs. The Checks time and statistics date now agree. The grid popup clears the value. The eight split pairs gave one SHA-256 prefix across all 16 images, 4b7cfc813ca70d52. Kept panel easing. See done/U2j.md.
 - Reviewed 32 direct renders under shots/. The trees had 0 warnings and no offscreen footer actions. Menus and rail modes covered context-zoom, context-footprint-editor-zoom, symbol-actions-flyout, wire-tool-menu, draw-menu, via-menu, tune-menu, draw-zone, draw-zone-settings, context-select, draw-via-nets, checks-menu, schematic-tools-flyout, gerber-high-contrast, gerber-dcode and board-zone-triangulated. Checked fields, controls and footers in board-setup, sheet-chooser, symbol-libraries, embedded-files, render-job-invalid, symbol-pin-table, preferences-mouse, bom-dialog, gerber-print, footprint-3d-models, select-3d-model, pcm-repositories, job-copy-files, symbol-library-fields, symbol-library-references and dark control-states. The Gerber card repeated the file name. In 32c4ec706 the footer shows the fallback only when the input is empty.
 - U-3 reported a Browse panic. f618967f3 chooses by job type, uses the query extension and handles empty file lists. Running a regression test against the original Browse handler before committing the test.
+
+## Batch 3 integration
+
+- Batch 2 ends at `1d778ec2e`. Its picker test remains unstaged until the PC has reproduced the indexing panic. The Gerber Print footer also needs its final screenshot. Use one PC run with batch 3 for both.
+- Merged v02 at `e60042545`, U5 at `231096a0f`, U2f at `5bfa6c7a9` and U3c/d/b at `4b14c478d`. Kept the shared dialog frames and footer, dimension preview fallback, kit layer checkboxes, 96 pt thickness and 52 pt lock columns, unit suffixes and the two say calls. Counted 47 decimal and 95 glossary entries.
+- `680fa9f67` grouped the two paste scenes in scene_table/stage.rs and kept the unit parsers in model.rs. The file-size list shrank in four places. U2i inventory and controls start at `35b3a2e4b`. The old scan missed 42 labels after test attributes, next to other labels or in chrome.rs. The 217-site sweep ends at `d95cb8e7d`. The new scan requires help on the same element. Rustfmt parsed all edited Rust files, and git diff --check passed.
+- Recovered after interruption at 23:21. Seat-app2 order is U-1, U-2, U-3. No U-2 job or new batch logs were present. The saved 96-test results and 32 direct screenshots remain on the PC. Next run the combined picker and batch proofs in the package records. Check for unexpected changes to names, unit precision, saved offsets, dialog fit and the 40-scene matrix.
