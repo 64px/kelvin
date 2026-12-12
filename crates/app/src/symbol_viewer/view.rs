@@ -7,7 +7,7 @@ use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, row, space
 use rune_kit::{Button, ButtonVariant, Checkbox, Select, SelectAppearance, TextInput};
 
 use super::{TITLE, Viewer};
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::dialog_shell;
 use crate::shell::{PREVIEW, State};
 use crate::theme::{radius, space, text as ty};
@@ -87,7 +87,7 @@ fn library_line(s: &State, index: usize) -> El {
         .focusable(true)
         .on_key(library_keys)
         .on_press(move |s: &mut State| s.sv_click_library(&pick))
-        .child(text(entry.name.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().min_w(0.0).grow(1.0))
+        .child(Cut::Middle.text(entry.name.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).min_w(0.0).grow(1.0))
         .children(entry.pinned.then(|| text("Pinned").font(ty::MICRO).color(c.ink_muted)))
 }
 
@@ -119,7 +119,7 @@ fn symbol_line(s: &State, index: usize) -> El {
             s.sv_click_symbol(&add);
             s.sv_add_to_schematic();
         })
-        .child(text(entry.name.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().min_w(0.0).grow(1.0))
+        .child(Cut::Middle.text(entry.name.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).min_w(0.0).grow(1.0))
         .child(text(entry.pins.to_string()).font(ty::FIGURE).color(c.ink).w(28.0).shrink())
 }
 
