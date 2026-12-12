@@ -12,7 +12,8 @@ use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconBut
 use super::bitmaps::{self, Overlay};
 use super::{Draft, Fields, Matches, Prompt, RowDraft, RuleEditor, TITLE, draft_mut, edited, editor, switch_time_domain};
 use crate::setup::fields::units_label;
-use crate::shell::chrome::{caps, glide, hovered};
+use crate::shell::chrome::{glide, hovered};
+use crate::shell::dialog_shell;
 use crate::shell::icons;
 use crate::shell::{List, State};
 use crate::theme::{Colors, radius, space, text as ty};
@@ -20,8 +21,6 @@ use crate::theme::{Colors, radius, space, text as ty};
 const WIDTH: f32 = 980.0;
 const HEIGHT: f32 = 680.0;
 const TREE_W: f32 = 290.0;
-const HEADER_H: f32 = space::DIALOG_HEADER_H;
-const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const INDENT: f32 = 14.0;
 const LABEL_W: f32 = 200.0;
 const INPUT_W: f32 = 120.0;
@@ -612,69 +611,47 @@ fn tree(s: &State, e: &RuleEditor, c: &Colors) -> El {
     col().grow(1.0).min_h(0.0).child(row().px(12.0).pb(8.0).child(filter)).child(list).child(actions)
 }
 
-fn footer(s: &State, e: &RuleEditor) -> El {
-    let c = &s.theme.c;
-    let k = &e.kit;
-    let message = match (&e.fault, e.merged.first()) {
-        (Some(fault), _) => Some((c.error, fault.trim_end().to_string())),
-        (None, _) if e.note.is_some() => e.note.clone().map(|note| (c.accent, note)),
-        (None, Some(name)) => Some((
-            c.warning,
-            if e.merged.len() == 1 {
-                format!("Rules named \u{201c}{name}\u{201d} share their condition and layers, so saving writes them as one rule.")
-            } else {
-                format!("{} rule names share their condition and layers, so saving writes each set as one rule.", e.merged.len())
-            },
-        )),
-        (None, None) => None,
-    };
-    let message = message.map(|(dot, line)| {
-        row().key("rule-message")
-            .gap(8.0)
-            .items_center()
-            .min_w(0.0)
-            .shrink()
-            .child(el().size(6.0, 6.0).radius(radius::FULL).fill(dot))
-            .child(text(line).font(ty::LABEL).color(c.ink).max_lines(3).wrap())
-    });
-    let can_save = e.draft().is_some_and(|d| !d.read_only && (d.edited || e.tree.rule(d.id).is_some_and(|r| r.data.base.is_new)));
-    row()
-        .key("rule-footer")
-        .h(FOOTER_H)
-        .px(16.0)
-        .gap(12.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .children(message)
-        .child(spacer())
-        .child(
-            Button::new(match e.matches {
-                None => "Show Matches".to_string(),
-                Some(Matches::Count(count)) => format!("Show Matches ({count})"),
-                Some(Matches::Failed) => "Show Matches (error)".to_string(),
-            })
-            .variant(ButtonVariant::Neutral)
-            .disabled(!e.draft().is_some_and(|d| !d.read_only))
-            .on_press(|s: &mut State| s.show_matches())
-            .build(k),
-        )
-        .child(Button::new("Close").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_rule_editor()).build(k))
-        .child(Button::new("Save").variant(ButtonVariant::Submit).disabled(!can_save).on_press(|s: &mut State| s.save_rule()).build(k).default_button())
+fn blocked_reason(e: &RuleEditor) -> Option<String> {
+    let draft = e.draft()?;
+    if draft.name.text.trim().is_empty() {
+        return Some("Enter a rule name.".to_owned());
+    }
+    if let Fields::Numeric { value, .. } = &draft.fields {
+        let (number, valid) = wx_to_double(&value.text);
+        if valid && number == 0.0 {
+            return Some("Enter a value above 0 mm.".to_owned());
+        }
+    }
+    None
 }
 
-fn prompt(s: &State, e: &RuleEditor, p: &Prompt) -> El {
+fn close_or_dismiss_prompt(s: &mut State) {
+    if let Some(e) = s.rule_editor.as_mut()
+        && e.prompt.take().is_some()
+    {
+        return;
+    }
+    s.close_rule_editor();
+}
+
+fn dismiss_prompt(s: &mut State) {
+    editor(s).prompt = None;
+}
+
+fn answer_yes(s: &mut State) {
+    s.answer_unsaved(true);
+}
+
+fn prompt(s: &State, p: &Prompt, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let k = &e.kit;
-    let (title, body, buttons): (&str, String, Vec<El>) = match p {
+    let (title, body, extra, primary): (&str, String, Vec<dialog_shell::Action>, dialog_shell::Primary) = match p {
         Prompt::Delete(id) => {
             let id = *id;
             (
                 "Confirmation",
                 "Are you sure you want to delete?".to_string(),
-                vec![
-                    Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| editor(s).prompt = None).build(k),
-                    Button::new("Delete").variant(ButtonVariant::Danger).on_press(move |s: &mut State| s.delete_rule(id)).build(k),
-                ],
+                vec![dialog_shell::Action::new("rule-prompt-delete", "Delete", move |s: &mut State, _tx| s.delete_rule(id)).danger()],
+                dialog_shell::Primary::None,
             )
         }
         Prompt::Unsaved(names) => {
@@ -682,54 +659,56 @@ fn prompt(s: &State, e: &RuleEditor, p: &Prompt) -> El {
             (
                 "Save Changes?",
                 format!("The following rules have unsaved changes:\n\n{list}\nDo you want to save your changes?"),
-                vec![
-                    Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| editor(s).prompt = None).build(k),
-                    Button::new("No").variant(ButtonVariant::Ghost).on_press(|s: &mut State| s.answer_unsaved(false)).build(k),
-                    Button::new("Yes").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.answer_unsaved(true)).build(k),
-                ],
+                vec![dialog_shell::Action::new("rule-prompt-no", "No", |s: &mut State, _tx| s.answer_unsaved(false))],
+                dialog_shell::Primary::Ready { key: "rule-prompt-yes".to_owned(), label: "Yes".to_owned(), press: answer_yes },
             )
         }
     };
-    let card = col()
-        .key("rule-prompt")
-        .w(PROMPT_W)
-        .padding(20.0)
-        .gap(16.0)
-        .fill(c.overlay)
-        .radius(radius::PANEL)
-        .border(0.5, c.edge)
-        .shadow(16.0, 48.0, c.shadow)
-        .role("alertdialog")
-        .label(title)
-        .child(text(title).font(ty::BODY_STRONG).color(c.ink))
-        .child(text(body).font(ty::BODY).color(c.ink).wrap())
-        .child(row().gap(8.0).child(spacer()).children(buttons));
-    el().key("rule-prompt-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).fill(c.scrim).center().child(card)
+    let spec = dialog_shell::Spec {
+        key: "rule-prompt",
+        scrim: "rule-prompt-scrim",
+        content: "rule-prompt-content",
+        role: "alertdialog",
+        title: title.to_owned(),
+        subject: None,
+        width: dialog_shell::Width::Fixed(PROMPT_W),
+        height_hint: None,
+        top: None,
+        click_outside: false,
+        close: Some(dismiss_prompt),
+    };
+    let content = col().w_full().px(20.0).py(12.0).child(text(body).font(ty::BODY).color(c.ink).wrap());
+    let footer = dialog_shell::Footer::Actions {
+        summary: None,
+        error: false,
+        extra,
+        cancel: Some(("Cancel", dismiss_prompt)),
+        primary,
+    };
+    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Scroll(content), footer)
 }
 
 pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let h = HEIGHT.min(window[1] - 2.0 * space::EDGE);
-    let room = h - FOOTER_H;
     let mut layer = Vec::new();
     let content = match (e.selected, e.draft()) {
         (Some(Target::Rule(_)), Some(d)) => rule_panel(s, e, d, &mut layer),
         (Some(Target::Node(node)), _) => group_panel(s, e, Some(node)),
         _ => group_panel(s, e, None),
     };
+    let (w, _) = dialog_shell::fit(window, &dialog_shell::Width::Fixed(WIDTH), space::HEADER_H, space::DIALOG_FOOTER_H);
     let tree_w = TREE_W.min(w * 0.4);
     let side = col()
         .w(tree_w)
-        .h(room)
+        .h_full()
         .border_sides([0.0, 0.5, 0.0, 0.0], c.rule)
-        .child(row().h(HEADER_H).px(16.0).gap(8.0).items_center().child(text(TITLE).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()])))
         .child(tree(s, e, c));
     let body = col()
         .key("rule-body")
         .grow(1.0)
         .min_w(0.0)
-        .h(room)
+        .min_h(0.0)
+        .h_full()
         .child(
             col()
                 .key("rule-scroll")
@@ -739,35 +718,66 @@ pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
                 .pt(20.0)
                 .pb(24.0)
                 .scroll(ScrollSpec { stick_bottom: false })
+                .scroll_edge_fade(24.0)
                 .child(content),
         );
-    let sheet = col()
-        .key("rule-editor")
-        .w(w)
-        .h(h)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(TITLE)
-        .child(row().h(room).child(side).child(body))
-        .child(footer(s, e));
-    el().key("rule-editor-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            if let Some(e) = s.rule_editor.as_mut()
-                && e.prompt.take().is_some()
-            {
-                return;
-            }
-            s.close_rule_editor();
-        })
-        .center()
-        .child(sheet)
+    let panes = row().w_full().h_full().min_h(0.0).child(side).child(body);
+    let spec = dialog_shell::Spec {
+        key: "rule-editor",
+        scrim: "rule-editor-scrim",
+        content: "rule-editor-content",
+        role: "dialog",
+        title: TITLE.to_owned(),
+        subject: None,
+        width: dialog_shell::Width::Fixed(WIDTH),
+        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        top: None,
+        click_outside: false,
+        close: Some(close_or_dismiss_prompt),
+    };
+    let (summary, error, merged) = match (&e.fault, e.merged.first()) {
+        (Some(fault), _) => (Some(fault.trim_end().to_string()), true, false),
+        (None, _) if e.note.is_some() => (e.note.clone(), false, false),
+        (None, Some(name)) => (
+            Some(if e.merged.len() == 1 {
+                format!("Rules named \u{201c}{name}\u{201d} share their condition and layers, so saving writes them as one rule.")
+            } else {
+                format!("{} rule names share their condition and layers, so saving writes each set as one rule.", e.merged.len())
+            }),
+            false,
+            true,
+        ),
+        (None, None) => (None, false, false),
+    };
+    let can_save = e.draft().is_some_and(|d| !d.read_only && (d.edited || e.tree.rule(d.id).is_some_and(|r| r.data.base.is_new)));
+    let primary = if let Some(reason) = blocked_reason(e) {
+        dialog_shell::Primary::Blocked { key: "rule-save".to_owned(), label: "Save".to_owned(), reason }
+    } else if !can_save {
+        dialog_shell::Primary::Blocked { key: "rule-save".to_owned(), label: "Save".to_owned(), reason: String::new() }
+    } else if merged {
+        dialog_shell::Primary::Risky { key: "rule-save".to_owned(), label: "Save".to_owned(), press: State::save_rule }
+    } else {
+        dialog_shell::Primary::Ready { key: "rule-save".to_owned(), label: "Save".to_owned(), press: State::save_rule }
+    };
+    let matches_label = match e.matches {
+        None => "Show Matches".to_string(),
+        Some(Matches::Count(count)) => format!("Show Matches ({count})"),
+        Some(Matches::Failed) => "Show Matches (error)".to_string(),
+    };
+    let matches_button = dialog_shell::Action::new("rule-show-matches", matches_label, |s: &mut State, _tx| s.show_matches());
+    let matches_button = if e.draft().is_some_and(|d| !d.read_only) {
+        matches_button
+    } else {
+        matches_button.disabled("Select an editable rule to show its matches.")
+    };
+    let footer = dialog_shell::Footer::Actions {
+        summary,
+        error,
+        extra: vec![matches_button],
+        cancel: Some(("Close", State::close_rule_editor)),
+        primary,
+    };
+    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(panes), footer)
         .children(layer)
-        .children(e.prompt.as_ref().map(|p| prompt(s, e, p)))
+        .children(e.prompt.as_ref().map(|p| prompt(s, p, window)))
 }

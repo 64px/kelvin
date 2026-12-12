@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use super::model::{AgentMode, AgentSession, Proposal};
 use super::plugins::Change;
 use super::{BoardChange, State, View};
+use crate::shell::feedback::Kind;
 
 #[cfg(test)]
 mod do_tests;
@@ -296,7 +297,7 @@ impl State {
             if let Some(reply) = pending.reply {
                 let _ = reply.send(Err("cancelled by the client".to_owned()));
             }
-            self.toast("The agent withdrew its proposal.", format!("{author} withdrew a proposal; the design is as it was."), false);
+            self.say(Kind::Info, "The agent withdrew its proposal.", format!("{author} withdrew a proposal; the design is as it was."));
             match pending.change {
                 Change::Parked(change) if !change.on_board.is_empty() => self.rebuild_board(BoardChange::Items(change.on_board)),
                 _ => self.rebuild_sheet(),
@@ -339,7 +340,7 @@ impl State {
         self.drop_proposal_in_flight(Some(&[session]), "the agent left");
         if let Some(pending) = self.agents.pending.take_if(|pending| pending.session == session) {
             self.doc.agent.proposal = None;
-            self.toast("The agent left", format!("{} disconnected; its proposal was dropped.", pending.author), false);
+            self.say(Kind::Info, "The agent left", format!("{} disconnected; its proposal was dropped.", pending.author));
             match pending.change {
                 Change::Parked(change) if !change.on_board.is_empty() => self.rebuild_board(BoardChange::Items(change.on_board)),
                 _ => self.rebuild_sheet(),
@@ -868,7 +869,7 @@ impl State {
             if let Some(reply) = pending.reply {
                 let _ = reply.send(Err(refused(pending.named, "the proposal was made on a project that is no longer in front; it was dropped", "summary shows the project that is open now")));
             }
-            self.toast("Proposal dropped", format!("{}'s proposal was for another project.", pending.author), false);
+            self.say(Kind::Info, "Proposal dropped", format!("{}'s proposal was for another project.", pending.author));
             return;
         }
         let Pending { session, author, revision, change, asked, named, reply, .. } = pending;
@@ -877,7 +878,7 @@ impl State {
             Change::Parked(change) => return self.settle_parked(*change, reply, named, accept, session),
             Change::Write => return self.settle_write(accept),
             Change::File(tool, args) if accept && self.engine.as_ref().is_some_and(|engine| engine.revision() != revision) => {
-                self.toast("The design changed", "Review the current design before continuing.", false);
+                self.say(Kind::Refusal { near: None }, "The design changed", "Review the current design before continuing.");
                 return self.propose_file_call(session, &tool, args, reply.expect("a file call carries its reply"));
             }
             Change::File(tool, args) => return self.settle_file_call(session, &tool, args, reply, named, accept),
@@ -886,14 +887,14 @@ impl State {
         let title = describe(&calls);
         if !accept {
             let _ = reply.send(Err(refused(named, "the user rejected the proposal", "ask the user what to change, or propose something else")));
-            self.toast("Proposal rejected", title, false);
+            self.say(Kind::Info, "Proposal rejected", title);
             self.rebuild_sheet();
             return;
         }
         let engine = self.engine.as_mut().expect("a proposal needs a project");
         engine.set_agent_run(Some(session * 2));
         if engine.revision() != revision {
-            self.toast("The design changed", "The proposal now shows what it does to the current design. Review it again.", false);
+            self.say(Kind::Info, "The design changed", "The proposal now shows what it does to the current design. Review it again.");
             return self.propose(session, calls, Some(asked), named, reply);
         }
         let agent = Author::Agent { name: author.clone() };
@@ -901,13 +902,13 @@ impl State {
             Ok((answer, applied)) => {
                 let board = self.board_change(&applied.diff);
                 let _ = reply.send(Ok(answer));
-                self.toast("Proposal accepted", format!("{title}, by {author}."), !applied.diff.is_empty());
+                self.say(Kind::HiddenEdit { undo: !applied.diff.is_empty() }, "Proposal accepted", format!("{title}, by {author}."));
                 board
             }
             Err((answer, cause)) => {
                 let _ = reply.send(Err(answer));
                 let words = self.refusal_words(cause);
-                self.toast("Proposal failed", words, false);
+                self.say(Kind::Refusal { near: None }, "Proposal failed", words);
                 BoardChange::None
             }
         };

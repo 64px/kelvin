@@ -1,9 +1,11 @@
+use crate::shell::feedback::Kind;
 pub(crate) mod bom;
 pub(crate) mod circuit;
 mod memory;
 pub(crate) mod scenes;
 pub(crate) mod shared;
 pub(crate) mod split;
+pub(crate) mod split_memory;
 pub(crate) mod sync;
 
 use std::path::{Path, PathBuf};
@@ -18,7 +20,7 @@ pub use memory::resident_bytes;
 pub struct Workspace {
     tabs: Vec<Tab>,
     active: usize,
-    pub split: split::Split,
+    pub split_dock: Option<super::dock::Layout>,
     pub bom: bom::Bom,
     pub circuit: Option<circuit::Clip>,
     pub written: Vec<PathBuf>,
@@ -105,6 +107,10 @@ fn hand_tab_to(from: &mut State, to: &mut State) {
     from.palette.swap_fields(&mut to.palette, &[Class::Tab]);
     from.ui.swap_fields(&mut to.ui, &[Class::Carried]);
     to.palette.menu = None;
+    if to.split.on || from.split.on {
+        super::dock::reflect(to);
+        split::settle(to, false);
+    }
     hand_agents_back(from, to);
 }
 
@@ -245,7 +251,7 @@ pub fn busy(s: &State) -> bool {
 fn refuse_if_busy(s: &mut State) -> bool {
     let Some(why) = why_busy(s) else { return false };
     super::bell::ring();
-    s.toast("Not now", why, false);
+    s.say(Kind::Refusal { near: None }, "Not now", why);
     true
 }
 
@@ -399,7 +405,7 @@ fn ask_next(s: &mut State, quit: Box<dyn FnOnce(&mut State)>) {
             let name = tabs(s).get(index).map(|tab| tab.title.clone()).unwrap_or_default();
             let why = why_busy(s).unwrap_or_default();
             super::bell::ring();
-            s.toast("Kelvin did not quit", format!("{name} has unsaved changes. {why}"), false);
+            s.say(Kind::Refusal { near: None }, "Kelvin did not quit", format!("{name} has unsaved changes. {why}"));
         }
         None => quit(s),
     }
@@ -455,9 +461,15 @@ pub fn run(s: &mut State, action: Action) {
             step(s, false);
         }
         Action::SplitView => split::toggle(s),
+        Action::FocusLeftHalf => split::focus(s, s.split.left),
+        Action::FocusRightHalf => split::focus(s, s.split.right),
         Action::SplitViewModel => split::toggle_model(s),
         Action::SplitSchematic3d => split::toggle_schematic_model(s),
         Action::SwapSplitSides => split::swap(s),
+        Action::SplitWithSchematic => split::split_with(s, View::Schematic),
+        Action::SplitWithBoard => split::split_with(s, View::Board),
+        Action::SplitWith3d => split::split_with(s, View::Board3d),
+        Action::CloseSplit => split::close_split(s),
         Action::ToggleBoardCheck => sync::toggle(s),
         Action::FullWidthPane => split::full_width(s),
         Action::ToggleBom => bom::toggle(s),
@@ -496,7 +508,7 @@ fn warn_on_memory(s: &mut State) {
         return;
     }
     let gb = |bytes: u64| bytes as f64 / 1e9;
-    s.toast("Open tabs use much memory", format!("The {} open projects hold about {:.1} GB of this computer's {:.0} GB. Close a tab you do not need to keep Kelvin quick.", s.workspace.tabs.len(), gb(held), gb(physical)), false);
+    s.say(Kind::Info, "Open tabs use much memory", format!("The {} open projects hold about {:.1} GB of this computer's {:.0} GB. Close a tab you do not need to keep Kelvin quick.", s.workspace.tabs.len(), gb(held), gb(physical)));
 }
 
 #[cfg(test)]

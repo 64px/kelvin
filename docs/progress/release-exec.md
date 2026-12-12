@@ -1,7 +1,144 @@
 # Release 0.2.0: execution log
 
-Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5` on the MacBook (Claude Opus 5.5). Started 2026-12-09 22:48 by `date`.
-Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `LEAD-BRIEF.md`. Each lead keeps `docs/progress/release-<group>.md`.
+[Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
+
+## 2026-12-12 · 23:32 UTC release-test discovery and G4
+
+At `f54a433ae`, L3 G2 requires the release runner, G4 requires both model comparisons, and G10 uses the one owner-approved campaign. The original G2 grep matched 282 lines on `270597329`, including fixture strings. Anchoring to Rust attributes gives 267, including 220 reserved for release. On W7 there are 266, including 222 reserved for release. Track interactive outcomes separately.
+
+The original release runner silently skipped 13 tests behind Rust path attributes. The saved command arguments listed 209 names. With the fix they cover all 222 declarations, including 3D models, drawings, routing, impedance and worker failures. A regression using the real design test module failed before the fix and passed afterwards. All six runner tests passed in isolation and test-bar reported zero problems. A controlled empty workspace and a failing subprocess that printed a passing summary both returned success before the fix and failure afterwards. The inventory check substituted a command recorder. The 222 release tests themselves remain for G2. Evidence is under `~/kelvin-build/release-exec/g2-1212-proof/`.
+
+The W7 workspace suite on seat-eng is running at `9252ab8a6`, PC snapshot `4f2d7e5c5` with the same tree. It reported a menu parity failure. The next integration candidate in the base checkout combines W7 with R0c at `40fbabe8f`. Verify split dock visibility, whole-board routing with no selection and palette parity before landing. R0d at `6f53d2dae` has baseline proof. Stage B still owes the release figures.
+
+## 2026-12-12 · 23:22 UTC W batch 7 and recovery
+
+104 of 165 packages merged. The W7 merge triggers the next full workspace suite. W5B and W5C have PC evidence. L2 still needs live Mac shortcut delivery and a quit and reopen with the divider at 0.3.
+
+T3 confirmed ten interrupted jobs. All ten resumed in the original sessions after setting Astra 6.3 Low and the default service tier again. Readback after launch matched on all ten. Use Low with Fast off on every restart. Check the shared inbox for handoffs. U4l has since finished its implementation.
+
+T-C has T4a at `7efce8fc7` and the integration patch `inbox/T4a-shell.patch` for the relocated Agents type and file sizes. Keep O-L's First run and both sets of actions. U-3 has U4k2, U4n and U4l. Verify optional rule dimensions, Panelizer's project boundary and Preferences after integration. U-2 has U2i including 42 labels missed by the old check. R-2 has started X1 counters and S5a experiments. X1 has no approval.
+
+The handoff correction at `eb522931a` distinguishes syntax reprinting from model saves. The previous syntax result cannot stand in for board and schematic model comparisons. The orchestrator is checking L3 coverage.
+
+## 2026-12-12 · 21:50 UTC C2 held for two corrections
+
+T-C batch 10 at `816be54e0` passed 5 app, 8 engine and 2 policy tests on the PC. All 10 pic_programmer files roundtripped unchanged. The empty board produced no files. A copy with an outline exported 12 files with no errors or warnings. I reviewed all seven pictures in `~/Honey/kelvin-wt/int-T-C/target/tc-b10-42c83b56e/`. Both selectors and Create fit at 960 and 1440. Board Setup showed 0.1 mm track and clearance. The copper-to-edge warning wraps its unit to a separate line.
+
+T-C has two items in the inbox before merging. Apply and setup copy should return only the requested list when they set a stackup. The palette reads the first response and the current assertion reads the last. Setup copy should preserve custom target rules even if a caller sets `replace_rules`. Only the rules generated during creation may be replaced. The next accepted batch still triggers the workspace suite.
+
+U-3 has U4m at `5539cb7fa`. Its diff passed whitespace checks. The old BOM test expects a trailing newline and a plain error. The new dialog keeps the explanation and raw details separately. In `~/kelvin-build/release-exec/inbox/`, `U4m-bom-with-U3c.patch` matches U3c and `U4m-bom.patch` matches the older test. Each applied and reversed cleanly in scratch and both files parsed. U-3 owns the failing and restored test, the combined build and 40 scene comparisons. U4n may pass the chosen folder to Panelizer through its manifest and script within the existing project boundary.
+
+R-1 and R-2 have a merge reference under `inbox/R0c-S4a/` for `588a09a8d` and `54b361f45`. Both Rust files parsed at 982 and 169 lines. Check intent, plane preparation, partial Keep and Undo on the integrated tree. No router result or batch is accepted on that evidence alone.
+
+Mac space rose to 1.4 GiB after APFS shared another 8,453 identical files in already merged trees. All seven checkouts remained clean. Keep builds and large proof files on the PC.
+
+## 2026-12-12 · 21:43 UTC rule editor and presets
+
+U-3 received U4k1 at `59d94f661`. Its diff passed the whitespace check. Combining it with U1d at `7cec15bab` touched two conflicting sections in `setup/mod.rs`. The orchestrator sent U-3 a parsed reference at `~/kelvin-build/release-exec/inbox/setup-U1d-U4k1.rs`. Preserve the single field prompt, inline import, syntax pane, search and full-window fallback. The reference needs type checking and visual proof in the combined batch.
+
+The two new Astra 6.3 High assignments are [Kelvin U4k2 · rule editor and syntax help](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Ab5052c34-d196-4700-aed6-e4656068abc6) on `t3/u4k2-rule-editor` and [Kelvin T4a · KiCad and Kelvin interaction presets](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A0c327772-a199-4052-8e1e-fa94b8de60db) on `t3/work-like-kicad-t4a`. U-3 handles the former. T-C integrates the latter after O2a. O-L has O3c and O3d in progress. R-2 has S4b and S3c in progress. U-2 owns the remaining U2i sweep after combining the shared controls.
+
+## 2026-12-12 · 21:41 UTC editor assignments
+
+U4c2 and U4c3 finished their lane work. The two slots went to [Kelvin U4n · plugins, console and remote libraries](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Ab864fcd1-9947-48b9-adc2-7df419d14a26) on `t3/implement-u4n-plugins-console-remote` and [Kelvin U4l · Preferences pages](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A42938d94-56a3-46bb-adfd-87bec139ab4e) on `t3/u4l-preferences`. Both run on Astra 6.3 High. O-L owns the First run settings. U4k2 follows U4k1.
+
+U-3 received U4g at `a7070a46b`. The diff passed whitespace checks. At integration, keep both Gerber restoration checks and replace the identical-image rule with a check for the restored file count. Single-layer Undo highlights the row. Clear-all Undo shows the count for three seconds. U-3 has the integration notes in the shared inbox.
+
+Mac storage remains tight. The orchestrator removed 83 old replay and budget test copies from the idle build seat and shared identical file blocks in 16 clean, merged S worktrees using APFS. All 16 stayed clean. Keep builds and large evidence on the PC.
+
+## 2026-12-12 · 21:37 UTC A-1 batch 6 held
+
+A9d at `4e6fc4a8f` passed eight focused Windows tests in 442.07 s, including 20 ngspice seeds. All five families ran in dry mode. The app arm still writes `kelvin mcp <project>` to its server configuration. Its test expects that standalone server. A9d and A7a require the app's attached session. The app already starts its listener headlessly when `KELVIN_ATTACH_PORT` is set in `shell/mod.rs::setup`. A-1 resumed in place to connect both app job kinds and prove the transport on isolated fixtures. A9b remains conditional. No paid run started.
+
+U-3 received U4c2 at `461c73ed4` and U4c3 at `d262c4e87`. Both diffs passed whitespace checks. The records cover 26 and 31 scene anchors respectively. The combined tests and screenshots still belong to U-3.
+
+## 2026-12-12 · 21:30 UTC simulator handoff
+
+U-3 received U4i at `38ce68a1e` through the inbox. Whitespace checks passed and the lane parsed 14 Rust files. U-3 still needs to integrate U2d, verify both ngspice tests and their deliberate failures, run the app regressions and inspect the 20 scenes. Mac and Linux library loading remains unverified.
+
+The open slot went to [Kelvin U4m · import, export, print and jobs](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A11085f04-5ce5-4ae9-a7e6-2ded1789e0d5) on `t3/u4m-import-export-outputs`, Astra 6.3 High. U-3 owns integration. U4l and U4n are unassigned. U4k2 follows U4k1.
+
+## 2026-12-12 · 21:24 UTC recovery and shared inbox
+
+T3 restarted all thirteen failed Astra 6.3 High assignments in their original sessions and checkouts. The ten group leads and U4c2, U4c3 and U4i resumed their own work. Before the outage, U4h finished at `2a981695e` and C4 and C5 finished at `27e3e2f65`. U-3 and T-C have those handoffs for verification. Neither batch has landed. The two open slots went to [Kelvin U4k1 · board and schematic setup](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A0c3b875e-e7b5-465d-8266-ae90cd7b97a4) on `t3/kelvin-0-2-u4k1-setup-dialogs` and [Kelvin U4g · Gerber viewer](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A3d522d1b-7c5f-4c57-a4e2-e53348759976) on `t3/u4g-gerber-viewer`. U-3 integrates both.
+
+Routine coordination now uses `~/kelvin-build/release-exec/inbox/` on the MacBook. Run `./show root` there for the orchestrator's inbox or `./show` for the complete log. At each handoff, read the relevant entries and record the disposition with `./post root GROUP landed 'package and SHA'` or `./post root GROUP answer 'decision'`. Each sender appends to its own TSV. The other message kinds are `note`, `need`, `ready` and `blocked`. Reserve direct messages for urgent blockers. T3 delivers completion and failure notices automatically. A separate test with 15 concurrent writers retained all 45 messages and routed recipients and broadcasts correctly.
+
+The scorer has the label freeze in its branch. R-2 has the raw exclusions in `~/kelvin-build/release-exec/intent/label-work/{thor,vme}-explicit.txt`. The 293 and 330 names match the label author's lists in order. The two film checks still refer to the old scene on v02. Apply `~/kelvin-build/release-exec/O2b-intro.patch` with O2b. With the patch, `python3 ~/kelvin-build/release-exec/check-package-scenes.py 64aab5da0 --intro` went from two errors to zero. No package build ran.
+
+## 2026-12-12 · Editor lanes and release screenshots
+
+All four new assignments run on Astra 6.3 High. U-3 owns the combined build and screenshots. The remaining ten implementation leads and C4 continue on the same model.
+
+| Assignment | Branch |
+| --- | --- |
+| [Kelvin U4c2 · routing and tuning controls](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Ae964e5e3-6683-4741-a034-14d8984b892a) | `t3/u4c2-board-routing-tuning` |
+| [Kelvin U4c3 · board inspector and selection](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A9c4511bb-0baf-4a55-80f3-aa1c9724075a) | `t3/u4c3-board-inspector-selection` |
+| [Kelvin U4h · 3D viewer](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Ab6fb3422-0e41-4e57-bb10-1a57ca0c737e) | `t3/kelvin-u4h-viewer-3d` |
+| [Kelvin U4i · simulator controls and plots](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Ab0c9e282-a0e8-41ed-b338-872dbc0b07c2) | `t3/kelvin-u4i-simulator` |
+
+O-L has O2b at `66b4f0188`. U-2 has U2f at `f1ce6bbee` and U3c, U3d and U3b at `5bf2becb1`. The integration leads own the tests, deliberate breaks and pictures. These handoffs do not count as merges.
+
+The orchestrator inspected the 20 O2a screenshots from `774d411f0` in `~/Honey/kelvin-wt/int-O-L/target/ol-proof/batch3`. The report shows the failed key import and separate library repairs. The old-format disclosure runs into the scroll edge. O-L has the footer issue, six obsolete toast calls and size conflicts to fix on the current branch. The board demos and open receipt depend on O2b.
+
+The three release scripts now send the demo root to the app and request `first-run-1`, retaining the existing PNG names. The setup checks in `~/kelvin-build/release-exec/check-package-scenes.py` found seven errors against `774d411f0` before the fixes and zero after. All three scripts pass bash syntax checks. Packaging has not run. O2a retires `intro`. When O2b registers `first-run-intro`, update the macOS and Windows film checks and run the script with `--intro` against the integrated head.
+
+## 2026-12-12 · Router evidence and UI handoffs
+
+U5 handed off code at `9b4b6cb7a` and a record at `801d40d68` to U-2. The current tests, mutations, 18 scene pairs and 240 matrix images still need verification. T-C needs O2a on `v02` for T4a. Notify R-1 when R1-S4a lands for R1-S10a.
+
+The U5 slot went to [Kelvin · independent router fixture labels](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A34d0ce61-941a-4771-bb70-45d766b499f8) on `t3/router-intent-label-fixtures`, Astra 6.3 High. The 109 source files for the twelve boards match the Windows references after LF normalization. See `~/kelvin-build/release-exec/intent/` for the hashes. The author and R-2 have the same schema. The label author used the orchestrator's seed-1 samples in `~/kelvin-build/release-exec/intent/`. R-2 has the frozen fixtures at `a504c6461` for the scorer. All 18 TOMLs passed source and structure checks. They contain 1,449 records and 234 reciprocal pairs. The Thor sample covers 445 of 883 nets and VME covers 481 of 1,333. Under R1-S4a decision 2, use `reviewed_by = "unreviewed"`, run the gate and leave percentages out of the release notes.
+
+The six synthetic fixtures at `e1d2672aa` cover all 47 net names. The spec counts unconnected nets in its inventory despite its heading. Excluding them leaves 883 nets on Thor and 1,333 on VME. Of Thor's 391 project assignments, 293 match board nets. The 98 missing names are in `~/kelvin-build/release-exec/intent/thor-unmatched.json`. Both agents know the difference. Score only actual labelled nets and the documented sample.
+
+R-2 reproduced a 24,513 ms delay after Stop on `onair.cancel2000`, with 11 connections kept and no new DRC findings. R-2 owns the checkpoint fix. The orchestrator decides R1-X1 from the measured first-try acceptance and placement cost. Use the package's 90% and 25% thresholds.
+
+Mac free space fell to 11,897 MiB. The orchestrator cleared the idle Kelvin build caches under the Mac seat lock and kept the CLI and xtask binaries. The seat target fell to 461 MiB. The release builds on the four shared PC seats. The next Mac build would be cold.
+
+## 2026-12-12 · R-2 batch 5 held
+
+R1-S1c and R1-S3a remain on `int/R-2` at `09c1a90ac`. [Router gate rule 2](../plans/2026-12-09-release/R1-gate.md#what-blocks-a-merge) blocks a merge when KiCad finds a new violation against the stripped board. Each VME row added one length error. Thor timed out with one new dangling-via warning. Mixer still adds the same two thermal errors as the prior run. All eight rows had zero overclaims. The original JSON and checksums are in `~/kelvin-build/release-exec/rows-39f0a8939/`.
+
+R-2 is correcting the violations and checking keepouts, minimum sizes and cache invalidation. Byte0 reached 2 of 9 connections against a target of 6. Jetson has no result yet. The StickHub cache hit rate rose from 19% to 52%. Stamping fell from 244 s to 201 s against a 3 s target on a busy PC. Only a quiet run can decide the speed gate. The next accepted batch still triggers the workspace suite.
+
+## 2026-12-12 · Astra 6.3 High takes over
+
+The owner switched all release subagents to GPT-6.3 Astra High. This supersedes the staffing in the earlier briefs for now. The ten Sonnet leads and seven Ember workers stopped. T3 accepted 15 distinct implementation tasks on `codex`, all with `gpt-6.3-astra` and `reasoningEffort=high`. The orchestrator assigns all work directly. Resume from these assignments and each group's `docs/progress/release-<group>.md`. Keep the build and proof rules in `EXECUTION.md`.
+
+| Assignment | Branch | Work at handoff |
+| --- | --- | --- |
+| [Kelvin R-2 · autorouter core and stage gates](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A0661a2a5-117c-47ce-98b3-70567cb10aac) | `int/R-2` | R1-S1c and R1-S3a, then the remaining router core |
+| [Kelvin R-1 · autoroute panel, results and repair](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A076b063d-5b76-4761-98ed-cc7fd88d1624) | `int/R-1` | R0c and R0d, then repair, diagnostics and agent commands |
+| [Kelvin W · split view, keys and project memory](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A15c8c770-0454-411e-ab5b-eb5e627fe950) | `t3/W5B → int/W` | W5B and W5C |
+| [Kelvin T-C · board setup and KiCad controls](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Ad75528e7-1125-48fd-aa1f-ca9006189ded) | `t-c/batch → int/T-C` | C2 and T4a, then integrate C4 and C5 |
+| [Kelvin U-1 · dialog workflow and focus](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Ae0ba1051-47af-4942-80f4-ab0a994fa6ef) | `t3/U1d → int/U-1` | U1d |
+| [Kelvin U-2 · shared controls and motion](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A9e0f787e-f2fd-4bd8-915f-449dc3ee8962) | `int/U-2` | Finish batch 2 and integrate U2f, U5 and U3 |
+| [Kelvin U-3 · editor screens and canvas](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A6ff1c134-bc30-4cb4-95eb-f2924606bcd9) | `u3-batch2 → int/U-3` | Finish batch 2 and the remaining editor screens |
+| [Kelvin O-L · first run and launch checks](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Accc12bc0-326a-45af-b40e-f85a55fab48d) | `int/O-L` | O2a, remaining first-run work and L3 |
+| [Kelvin A-1 · offline benchmark families](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A5617ab9d-5c97-4a49-b824-a91d4b0bc103) | `int/A-1` | A9d offline checks |
+| [Kelvin A-3 · in-app agent runs and undo](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A314cb228-52e3-4771-99ff-e316e87f5f28) | `t3/a7d → int/A-3` | A7d |
+| [Kelvin O2b · first minute on a real board](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A8d51f2f7-4f6a-419a-8eb4-c291f21f750c) | `t3/o2b-the-first-minute` | O2b for O-L |
+| [Kelvin C4–C5 · schematic chores and silkscreen placement](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Aa9acbf0d-ef8d-4bcd-8bb1-ab70a252e33b) | `t3/tc-C4` | C4 and C5 for T-C |
+| [Kelvin U2f · numbers, units and net names](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A8fb4f2ab-8457-41f2-a929-d26e3118cd77) | `t3/u2f-numbers-units-names` | U2f for U-2 |
+| [Kelvin U5 · dark theme and window sizes](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Aa1fd003d-302d-4084-8b07-d8e92afc333a) | `t3/U5` | U5 for U-2 |
+| [Kelvin U3 · platform keys, errors and glossary](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A46d6f9cb-dcf5-4c0c-bd60-5a16542223f6) | `t3/kelvin-0-2-u3c-u3d-u3b` | U3c, U3d and U3b for U-2 |
+
+At `58487a06a`, 102 of the 165 planned packages were marked merged. O3a still needs its ledger call and Suggested entry after O2b. O2a landed in part. The next batch triggers a full suite. L2 needs the owner. A9b waits for evidence from the campaign, which still requires the owner's approval.
+
+Four PC seats handle builds. The cancelled R0c worker left a stalled scene command on `seat-eng`. Cargo (PID 247060) had no child processes. Stopping it released the lock. The scene files predated that run. R-1 will use fresh renders. Clearing six unused Kelvin executables and the incremental cache under the Mac seat lock brought free space from 15,259 to 16,953 MiB.
+
+The orchestrator recovered the three L3 prompts, `run.sh` and `analyze.py` from the audit history and saved them in `~/kelvin-build/audit/ax-runs/`. Shell syntax and Python parsing passed. The original transcripts and work products remain missing. No paid runs started.
+
+## RESUMED 2026-12-12 17:4x by the owner ("ok work on everything now")
+
+All 10 leads with work messaged in their threads; liveness cron recreated (hourly at :23). Before resuming, the PC seats' incremental caches (25.7 GB) and seat scratch older than 3 h were cleared (drive C 20 GB to 70 GB free), and the Mac seat's incremental cache (3.1 GB; MacBook 16 to 19 GB free).
+
+## PAUSED again 2026-12-12 17:1x by the owner ("can you stop all work again. immediate stop")
+
+- Every lead task cancelled (W, U-1, U-2, U-3, R-2 interrupted; the others' runs had ended); no thread runs on the MacBook, mini or MMHV except the orchestrator (and the owner's own unrelated "Orchestra" thread). Liveness cron 0a6c5dc1 deleted. On the PC the four seat jobs (u3-batch2, int-T-C, base, int-R-2) and two orphaned seat builds (cargo + rustc in target-v02-seat-app2 and -seat-eng) were stopped and the seat locks removed. No Mac seat build ran.
+- v02 at the pause: d00f0d5b6 + A-3 5 record (2d964a04d is in; see the batch table). 101 of 165 packages merged. Last full suite (a88102c63): 0 failed.
+- Was pending (merged 17:4x after its app tests passed): U-1 batch 7; rerun `seatrun.sh "cargo test -p kelvin-app --no-fail-fast ..."` on the merge before landing. Leads' in-flight work: U-2 batch 2 verification, U-3 batch 2, W batch 6 (and the draw-menu hint and history-row faults), T-C batch 10 (C2), O-L batch 3 (State fix, import report compile fix), R-1 R0c (14 faults sent to its lane), R-2 S1c rows, A-1 A9d lane, A-3 A7d lane, U-1 U1d lane.
+- To resume: message each lead in its own thread (resume, never restart), re-create the liveness cron.
 
 ## RESUMED 2026-12-12 11:2x by the owner
 
@@ -41,6 +178,8 @@ The owner's words: "can you just pause all the subagents? like literally just st
 
 ## Surprises
 
+- 2026-12-12 18:4x: R-1's R0c lane opened a fifth PC seat `seat-r0c` (4.0 GB target) while drive C sat at 20 GB. Told R-1: four shared seats only, delete the r0c folders once its lock is gone. Same round: Mac incremental cleared (14 to 17 GB), PC scratch older than 3 h cleared (20.1 to 21.7 GB; all four seats busy, so no cache clear).
+
 - **PC seat lock did not hold, 2026-12-12 13:28-13:42 (found by lead U-1).** seat-app1's reflog shows W5B (13:30:06) and u3-batch2 (13:30:14) checked out during one int-U-1 run (13:28:02 to 13:41:58); seat-app2 shows int-O-L at 13:41 inside T-C's 13:34 run and int-T-C at 13:48 inside O-L's run. Cause not found: the liveness test (tasklist and kill -0) works across ssh sessions when tested, and none of the runs detached. pc-sh now (backup pc-sh.bak-1212-lockcheck) logs every stale-lock takeover in C:/kelvin-build/pc-sh-run/lock-steals.log and checks at the end of each run that the seat's lock still holds its own pid, exiting 77 "CONTAMINATED" if not (tested on a scratch seat: normal run 0, lock removed mid-run 77). fullsuite.sh retries on 77. Later at 13:5x (lead U-3's report): the real gap is a PC script killed by process id (or hard-killed) while its build or render keeps running: the lock is left with a dead owner, the next call takes it, and the orphan keeps writing in the seat. A stopped pc-sh on the Mac does not cause it (tested: the PC script lives on and holds the lock until its command ends). pc-sh now (backup pc-sh.bak-1212-pretree) stops, on taking a seat, every process whose executable lies in that seat's target dir or whose command line names it, and logs it (tested with a stray exe: stopped and logged); the command runs in a child subshell whose Windows tree is killed on HUP/TERM/INT. Edit pc-sh only by writing a new file and renaming it over the old one: an in-place rewrite at 13:54 gave a running call a parse error. The 12:55 full suite (seat-app2 13:14:02 to 13:24:50) had no foreign checkout. T-C 7's lead run is suspect, so the full suite re-runs on 70ef805e4; O-L reruns its State-size verification.
 - MacBook disk, 2026-12-10 12:4x: target-seat-mac regrows about 5 GB in 20 minutes (incremental plus stale deps of other build configurations), and about 90 finished T3 lane worktrees hold 10 to 12 GB. mac-seat clears its incremental cache over 6 GB and its whole debug folder over 14 GB (one cold build), under the seat lock. Leads may remove their own finished lanes' worktrees.
 - My error, 2026-12-10 12:2x: during the S-2 5 merge a `&&` chain stopped at an empty check output, and the following `git stash pop` ran in the base worktree and applied the owner's old stash ("unverified: restored KiCad-parity/logic tests") there. Nothing reached v02. The base worktree was reset to its own commit, and the stash is still in the list, unchanged. Since then v02 is landed only through ~/kelvin-build/release-exec/land.sh (set -e, explicit paths, no stash: the README is restored from /tmp/owner-README-backup.md).
@@ -68,7 +207,7 @@ The owner's words: "can you just pause all the subagents? like literally just st
 
 - `~/kelvin-build/audit/ui/` (snapshots, `snap-scene.sh`), `bench-runs/`, `ax-runs/`, `build/` and `~/kelvin-build/target-install/` were gone on 2026-12-09 22:48. `build/` restored from `plan-backup-20261209-1855.tgz`. The 163 benchmark transcripts are not on any machine; A9b decides from `docs/audit/2026-12-09/ax-transcripts.md` or waits for the campaign.
 
-## Groups
+## Original groups before the Astra handoff
 
 | Group | Machine | Seat | Lead thread | State |
 | --- | --- | --- | --- | --- |
@@ -86,7 +225,7 @@ The owner's words: "can you just pause all the subagents? like literally just st
 | R-1 | MacBook | `seat-router` | [R-1](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A65f4dcd5-18b0-4429-b0cf-d60f0d6041b4) task `65f4dcd5-18b0-4429-b0cf-d60f0d6041b4` | started 2026-12-10 00:32 |
 | R-2 | MacBook | `seat-router` | [R-2](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A1f03433f-a5d8-420e-8952-5dd04631f349) task `1f03433f-a5d8-420e-8952-5dd04631f349` | started 2026-12-09 22:5x |
 
-## Idle leads to wake
+## Earlier wakeups
 
 | Lead | Wake when in v02 |
 | --- | --- |
@@ -165,6 +304,10 @@ The owner's words: "can you just pause all the subagents? like literally just st
 | 2026-12-12 16:1x | U-1 7 sent back | 276dcee77 | not merged: conflict with T-C 8 (T2b) in simulator/view.rs; my resolution (key handler on the dialog content) failed simulator_tests::the_simulator_keys_work_in_the_full_view_and_in_a_clicked_dock (click on the shell header). Back to U-1 to resolve through the shell |
 | 2026-12-12 16:4x | A-3 3 | 088095341 | A6b (kelvin.sim.run for agents, level all), A6c (render views 3D, layers, footprint, symbol; fab.check reads a house package's gerbers/ folder: no false no_fab_files on jlcpcb or outline_differs on CM5), A6d (datasheet pages and outline); SECURITY: `kelvin jobset run` refuses a jobset with special_execute below level all, no agent operation runs a jobset. Outside the group: footprint previews hide the drawing sheet and page lines (app chooser and viewer too), picture-only minimum line width in gerber/raster.rs, render refuses finding with a non-board view, tool text trimmed (tools/list 4487 of 4500 B, pin 8eeb1d08). Lead: PC ax 106, cli 77 + mcp 6, engine 2659, plugins 177, render 85, app 1090/1 (State). Orchestrator: diff read, check passed on 3708f354b, plugins lib 179/0, gates 0 except kicad-cli-check 1 (plugins/src/sim.rs test read KICAD_CLI): fixed in edc6ac7e0 through env_vars::install_bin_dir, check 0. Ruling: kelvin plugin run / plugin test refuse below level all (small A-3 batch to follow) |
 | 2026-12-12 16:4x | A-3 4 | 6fa474f1b | SECURITY: `kelvin plugin run` and `kelvin plugin test` refuse a Python plugin under KELVIN_LEVEL below all before any of its code runs (JS plugins sandboxed, unchanged; unset behaves as before); mcp test fails without the gate. Lead: ax 106, cli 77 + mcp 7. Orchestrator: diff read, check passed on the merge, gates 0. Ruling: `kelvin plugin trust` below level all is refused too (A-3 follow-up) |
+| 2026-12-12 17:0x | A-3 5 | 83d565d69 | SECURITY: `kelvin plugin trust` refuses a Python plugin under KELVIN_LEVEL below all and records nothing (app Trust button unchanged; no agent tool records trust); test fails without the gate. Lead: mcp a_shell_under 3/0 on the Mac seat; gates 0. Orchestrator: diff read, check passed on the merge, gates 0 |
+| 2026-12-12 17:4x | U-1 7 | 1e2dc01a7 | U1f (chooser height cap, modeless dialog, fixed scene time), U1c (21 wide dialogs on the dialog shell, hand-built frames 23 to 4; lead fixes: migration answers and Undo/Redo no longer hidden in More, live close button on package progress, library path column, package details, stale scene lines; simulator keys on the shell container). Lead: app 1092/1 (State, since fixed by W 5), 156 renders judged. Orchestrator: merge with v02 clean, check passed, all gates 0 (theme-check after rebuilding xtask), app tests on the merged tree (seat-eng, 4f363b61d): bin 1106 passed 0 failed, lib 9, plugin_watch 3 |
+| 2026-12-12 18:0x | W 6 | 32425f9e0 | W4B (every toast goes through the feedback router, toast() removed, `xtask feedback` now strict 0 with its allow list deleted; lead restored the "Update board from schematic" message with the unlinked-footprint count). Orchestrator's screen faults fixed: tool hint hidden under an open context menu, one-step history shown as a plain row; each with a test seen failing. Lead: app on the merged tree 1108/0, gates 0. Orchestrator: merge clean, check passed, all gates 0, agent-text 8eeb1d08; judged draw-menu, history-open, toast-long-title, update-footprints-report |
+| 2026-12-12 23:22 | W 7 | e23aca1a4 | W5B and W5C at a1f50f30e. Split controls, focus, swap, memory and cross-probing. 53 passed, 12 deliberate regressions caught, 14 rendered, 13 probed, 0 failures. Inspected the split views, menu, checks, narrow windows, 3D and dark scenes against the window mockups in ~/kelvin-build/release-snaps/W-batch7. |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -178,6 +321,7 @@ Since 2026-12-10 07:5x the orchestrator also runs `cargo test --workspace --no-f
 
 | Date | v02 head | check | cheap gates |
 | --- | --- | --- | --- |
+| 2026-12-12 16:49 full suite (seat-router, exit 0, no 77; the 16:23 try lost its ssh at 16:46 and was rerun) | a88102c63 (after W 5, A-3 3, A-3 4) | engine 2664, app 1104 + lib 9, ax 106, cli 77 + mcp 7, plugins 177, xtask 112, render 85, all other crates passed; 0 failed | first fully green suite of the release: the State size test passes since W 5 boxed Ui.inspect |
 | 2026-12-12 15:37 full suite (seat-router, exit 0, no 77) | 48a9bb13d (after T-C 8, R-1 3, T-C 9) | engine 2664, app 1090 passed 1 failed, ax 103, cli 76 + mcp 5, plugins 159, xtask 112, render 85, all other crates passed | app: stack_tests State size only (O-L's batch 3 pending) |
 | 2026-12-12 14:03 full suite (seat-app1, pc-sh with seat checks, exit 0, no 77) | 2f364c856 (after A-1 5, T-C 7) | engine 2653, app 1079 passed 1 failed, ax 99, cli 76 + mcp 5, plugins 157, xtask 112, render 85, all other crates passed | app: stack_tests State size only (O-L's fix being verified). A-1 5 and T-C 7 clean |
 | 2026-12-12 12:55 full suite (seat-app2) | 0ef1ed32f (after U-1 6, U-2 fix, U-3 1b) | engine 2647, app 1073 passed 1 failed, ax 98, cli 76 + mcp 5, plugins 156, xtask 112, render 85, all other crates passed | app: stack_tests State size only (O-L's fix pending). The two engine failures and the fit test of the 14:51 run are fixed |
@@ -190,11 +334,15 @@ Since 2026-12-10 07:5x the orchestrator also runs `cargo test --workspace --no-f
 | 2026-12-10 05:55 (seat-mac, xtask run from kelvin-wt/base) | b1c84bfc7 | ok | comments 0, dead-pub 0, dup-fn 0, swallow 0, test-bar 0, empty-hint 0, agent-text ok (tools/list 4440 B, instructions 3850 B); file-size 3 (shell/mod.rs 3678/3676 from S1b, to S-1; palette/menu.rs and scene_table.rs, to W); theme-check 1 (hud.rs, titlebar.rs off the grid, to W; three budgets to lower); kicad-cli-check 1 (engine/ax/measure.rs:940 from A3d, to A-2); network-check not run |
 | 2026-12-10 00:48 (MacBook, target-orch) | c60e8acd9 | FAILED: kelvin-app tests, select_hold_tests.rs:194 E0502 and :211 E0308 (T1b lane, merged early); fixed on v02 27b76bf23, app tests compile | comments 0, dead-pub 0, dup-fn 0, swallow 0, theme-check 0, kicad-cli-check 0; file-size 5 (shell/mod.rs 3721/3716, tools/draw.rs 1577/1524, keymap.rs, to T-C; core/pcb_tests.rs 2326/2318, plugins/tests.rs 1087/1037, to A-2); test-bar 1 (cli replay.rs prints, to A-2); network-check not run (needs `cargo te` first) |
 
+## Additional work
+
+[U1f](../plans/2026-12-09-release/done/U1f.md) landed in U-1 batch 7. It covers modeless dialogs, chooser height and scene timing. Earlier counts included it even though the [release plan](../plans/2026-12-09-release/README.md) lists 165 other packages.
+
 ## Packages (165)
 
-State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
+State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (accepted, in a batch), `merged`.
 
-| Package | Group | Builder | Size | Level | State | Batch | Record |
+| Package | Group | Original builder | Size | Level | State | Batch | Record |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | S1a | S-1 | Sonnet | L | 1 | merged | S-1 1 | done/S1a.md (two deviations approved by the orchestrator) |
 | S1d | S-1 | Ember | M | 1 | merged | S-1 1 | done/S1d.md |
@@ -225,9 +373,9 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | W3D | W | Ember | M | 3 | merged | W 4 | done/W3D.md |
 | W5A | W | Sonnet | L | 3 | merged | W 5 | done/W5A.md |
 | W4A | W | Ember | L | 4 | merged | W 5 | done/W4A.md |
-| W5B | W | Ember | M | 4 | todo | | |
-| W4B | W | Ember | L | 5 | todo | | |
-| W5C | W | Ember | M | 5 | todo | | |
+| W5B | W | Ember | M | 4 | merged | W 7 | done/W5B.md |
+| W4B | W | Ember | L | 5 | merged | W 6 | done/W4B.md |
+| W5C | W | Ember | M | 5 | merged | W 7 | done/W5C.md |
 | T1a | T-C | Sonnet | M | 1 | merged | T-C 1 | done/T1a.md |
 | T1b | T-C | Ember | S | 1 | merged | T-C 2 | done/T1b.md |
 | T1c | T-C | Ember | S | 1 | merged | T-C 2 | done/T1c.md |
@@ -239,13 +387,13 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | T3c | T-C | Ember | S | 3 | merged | T-C 2 | done/T3c.md |
 | T4b | T-C | Ember | S | 3 | merged | T-C 6 | done/T4b.md |
 | C3 | T-C | Ember | M | 4 | merged | T-C 8 | done/C3.md |
-| C2 | T-C | Ember | L | 5 | todo | | |
+| C2 | T-C | Ember | L | 5 | lane | T-C 10 held | done/C2.md at 816be54e0 |
 | C6 | T-C | Ember | M | 5 | merged | T-C 9 | done/C6.md |
-| C4 | T-C | Ember | M | 6 | todo | | |
+| C4 | T-C | Ember | M | 6 | lane | | done/C4.md at 27e3e2f65 |
 | T2b | T-C | Ember | M | 6 | merged | T-C 8 | done/T2b.md |
 | T3d | T-C | Ember | M | 6 | merged | T-C 7 | done/T3d.md |
-| C5 | T-C | Ember | M | 7 | todo | | |
-| T4a | T-C | Ember | S | 7 | todo | | |
+| C5 | T-C | Ember | M | 7 | lane | | done/C5.md at 27e3e2f65 |
+| T4a | T-C | Ember | S | 7 | lane | | done/T4a.md at 7efce8fc7 |
 | U0f | U-1 | Sonnet | S | 1 | merged | U-1 1 | done/U0f.md |
 | U0a | U-1 | Ember | M | 2 | merged | U-1 2 | done/U0a.md (no exit-0 full sweep: draw-characteristics tint flake, noted in docs/screen-grades.md) |
 | U0b | U-1 | Ember | M | 3 | merged | U-1 3 | done/U0b.md |
@@ -255,58 +403,58 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | U1a | U-1 | Sonnet | L | 3 | merged | U-1 4 | done/U1a.md |
 | U1b | U-1 | Ember | L | 4 | merged | U-1 5 | done/U1b.md |
 | U1e | U-1 | Ember | M | 4 | merged | U-1 6 | done/U1e.md |
-| U1c | U-1 | Ember | L | 5 | todo | | |
-| U1d | U-1 | Ember | L | 6 | todo | | |
-| U2a | U-2 | Ember | M | 4 | todo | | |
+| U1c | U-1 | Ember | L | 5 | merged | U-1 7 | done/U1c.md |
+| U1d | U-1 | Ember | L | 6 | lane | | |
+| U2a | U-2 | Ember | M | 4 | lane | | |
 | U2b | U-2 | Ember | M | 4 | merged | U-2 1 | done/U2b.md |
 | U2e | U-2 | Ember | M | 4 | merged | U-2 1 | done/U2e.md |
-| U2c | U-2 | Ember | S | 5 | todo | | |
-| U2d | U-2 | Ember | M | 5 | todo | | |
-| U2f | U-2 | Ember | M | 5 | todo | | |
-| U2g | U-2 | Ember | M | 5 | todo | | |
-| U2h | U-2 | Ember | M | 5 | todo | | |
-| U2i | U-2 | Ember | M | 5 | todo | | |
-| U2j | U-2 | Ember | M | 5 | todo | | |
+| U2c | U-2 | Ember | S | 5 | lane | | |
+| U2d | U-2 | Ember | M | 5 | lane | | |
+| U2f | U-2 | Ember | M | 5 | lane | | done/U2f.md at f1ce6bbee |
+| U2g | U-2 | Ember | M | 5 | lane | | |
+| U2h | U-2 | Ember | M | 5 | lane | | |
+| U2i | U-2 | Ember | M | 5 | lane | | |
+| U2j | U-2 | Ember | M | 5 | lane | | |
 | U3a | U-2 | Ember | L | 6 | merged | U-2 1 | done/U3a.md |
-| U5 | U-2 | Ember | M | 6 | todo | | |
-| U3c | U-2 | Ember | M | 7 | todo | | |
-| U3d | U-2 | Ember | S | 7 | todo | | |
+| U5 | U-2 | Ember | M | 6 | lane | | done/U5.md at 801d40d68 |
+| U3c | U-2 | Ember | M | 7 | lane | | done/U3c.md at 5bf2becb1 |
+| U3d | U-2 | Ember | S | 7 | lane | | done/U3d.md at 5bf2becb1 |
 | U3e | U-2 | Ember | M | 7 | merged | U-2 1 | done/U3e.md |
-| U3b | U-2 | Ember | M | 8 | todo | | |
+| U3b | U-2 | Ember | M | 8 | lane | | done/U3b.md at 5bf2becb1 |
 | U4a | U-3 | Ember | L | 4 | merged | U-3 1 | done/U4a.md |
 | U4b | U-3 | Ember | M | 4 | merged | U-3 1 | done/U4b.md (fit fix pending) |
-| U4j | U-3 | Ember | S | 4 | todo | | |
-| U4c1 | U-3 | Ember | L | 5 | todo | | |
-| U4d | U-3 | Ember | M | 5 | todo | | |
-| U4e | U-3 | Ember | M | 5 | todo | | |
-| U4f | U-3 | Ember | M | 5 | todo | | |
-| U4o | U-3 | Ember | M | 5 | todo | | |
-| U4c2 | U-3 | Ember | M | 6 | todo | | |
-| U4c3 | U-3 | Ember | M | 6 | todo | | |
-| U4h | U-3 | Ember | S | 6 | todo | | |
-| U4i | U-3 | Ember | M | 6 | todo | | |
-| U4k1 | U-3 | Ember | L | 6 | todo | | |
-| U4l | U-3 | Ember | L | 6 | todo | | |
-| U4k2 | U-3 | Ember | M | 7 | todo | | |
-| U4g | U-3 | Ember | M | 8 | todo | | |
-| U4m | U-3 | Ember | M | 8 | todo | | |
-| U4n | U-3 | Ember | M | 8 | todo | | |
+| U4j | U-3 | Ember | S | 4 | lane | | |
+| U4c1 | U-3 | Ember | L | 5 | lane | | |
+| U4d | U-3 | Ember | M | 5 | lane | | |
+| U4e | U-3 | Ember | M | 5 | lane | | |
+| U4f | U-3 | Ember | M | 5 | lane | | |
+| U4o | U-3 | Ember | M | 5 | lane | | |
+| U4c2 | U-3 | Ember | M | 6 | lane | | done/U4c2.md at 461c73ed4 |
+| U4c3 | U-3 | Ember | M | 6 | lane | | done/U4c3.md at d262c4e87 |
+| U4h | U-3 | Ember | S | 6 | lane | | done/U4h.md at 2a981695e |
+| U4i | U-3 | Ember | M | 6 | lane | | done/U4i.md at 38ce68a1e |
+| U4k1 | U-3 | Ember | L | 6 | lane | | done/U4k1.md at 59d94f661 |
+| U4l | U-3 | Ember | L | 6 | lane | | done/U4l.md at 50f999c39 |
+| U4k2 | U-3 | Ember | M | 7 | lane | | done/U4k2.md at d9b2f06b6 |
+| U4g | U-3 | Ember | M | 8 | lane | | done/U4g.md at a7070a46b |
+| U4m | U-3 | Ember | M | 8 | lane | | done/U4m.md at 5539cb7fa |
+| U4n | U-3 | Ember | M | 8 | lane | | done/U4n.md at 89382a8b4 |
 | L1 | O-L | Ember | M | 1 | merged | O-L 1 | done/L1.md (its README edit left out: public text waits for 0.2.0) |
 | O1 | O-L | Sonnet | L | 1 | merged | O-L 1 | done/O1.md (deviation user.hotkeys copied: approved by the orchestrator, package default) |
 | O2a | O-L | Ember | L | 3 | part 1 merged | O-L 2 | |
-| O2b | O-L | Ember | L | 4 | todo | | |
-| L3 | O-L | Ember | L | 5 | todo | | |
+| O2b | O-L | Ember | L | 4 | lane | | done/O2b.md at 66b4f0188 |
+| L3 | O-L | Ember | L | 5 | lane | | |
 | O3a | O-L | Ember | M | 5 | merged | O-L 2 | done/O3a.md |
-| O3b | O-L | Ember | M | 5 | todo | | |
-| O3c | O-L | Ember | M | 6 | todo | | |
-| O3d | O-L | Ember | M | 6 | todo | | |
+| O3b | O-L | Ember | M | 5 | lane | | |
+| O3c | O-L | Ember | M | 6 | lane | | |
+| O3d | O-L | Ember | M | 6 | lane | | |
 | L2 | O-L | owner | S | 7 | todo | | |
 | A1a | A-1 | Sonnet | L | 1 | merged | A-1 1 | done/A1a.md |
 | A1b | A-1 | Ember | L | 2 | merged | A-1 2 | done/A1b.md |
 | A9c | A-1 | Ember | M | 3 | merged | A-1 3 | done/A9c.md |
 | A9a | A-1 | Ember | M | 9 | merged | A-1 5 | done/A9a.md |
 | A9b | A-1 | Ember | M | 10 | waits: campaign | | |
-| A9d | A-1 | Ember | M | 10 | todo | | |
+| A9d | A-1 | Ember | M | 10 | lane | | done/A9d.md at 4e6fc4a8f (attach pending) |
 | A2b | A-2 | Ember | M | 1 | merged | A-2 1 | done/A2b.md |
 | A2a | A-2 | Sonnet | M | 2 | merged | A-2 2 | done/A2a.md (orchestrator-reviewed: 7b skipped on measurement, fix moved to A5's text) |
 | A3e | A-2 | Ember | M | 2 | merged | A-2 2 | done/A3e.md |
@@ -328,15 +476,15 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A7a | A-3 | Ember | M | 4 | merged | A-3 1 | done/A7a.md |
 | A7b | A-3 | Sonnet | L | 4 | merged | A-3 1 | done/A7b.md |
 | A6f | A-3 | Ember | S | 5 | merged | A-3 1 | done/A6f.md |
-| A7d | A-3 | Ember | L | 5 | todo | | |
+| A7d | A-3 | Ember | L | 5 | lane | | |
 | A6b | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6b.md |
 | A6c | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6c.md |
 | A6d | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6d.md |
 | R0a | R-1 | Sonnet | M | 2 | merged | R-1 1 | done/R0a.md |
 | R0b | R-1 | Sonnet | L | 3 | merged | R-1 2 | done/R0b.md |
-| R0d | R-1 | Ember | S | 4 | todo | | |
+| R0d | R-1 | Ember | S | 4 | lane | | done/R0d.md at 6f53d2dae, stage B pending |
 | R0e | R-1 | Ember | M | 4 | merged | R-1 3 | done/R0e.md |
-| R0c | R-1 | Ember | L | 5 | todo | | |
+| R0c | R-1 | Ember | L | 5 | lane | | |
 | R1-S10a | R-1 | Sonnet | M | 8 | todo | | |
 | R1-S10b | R-1 | Sonnet | M | 11 | todo | | |
 | R1-S10c | R-1 | Ember | M | 11 | todo | | |
@@ -350,14 +498,14 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | R1-S1a | R-2 | Sonnet | M | 4 | merged | R-2 3 | done/R1-S1a.md |
 | R1-gate | R-2 | Ember | S | 4 | merged | R-2 2 | done/R1-gate.md |
 | R1-S1b | R-2 | Sonnet | M | 5 | merged | R-2 4 | done/R1-S1b.md |
-| R1-S1c | R-2 | Sonnet | L | 6 | todo | | |
-| R1-S3a | R-2 | Sonnet | M | 7 | todo | | |
-| R1-S4a | R-2 | Sonnet | L | 7 | todo | | |
-| R1-S3b | R-2 | Sonnet | M | 8 | todo | | |
-| R1-S4b | R-2 | Ember | M | 8 | todo | | |
-| R1-S3c | R-2 | Sonnet | M | 9 | todo | | |
-| R1-X1 | R-2 | Sonnet | S | 9 | todo | | |
-| R1-S5a | R-2 | Sonnet | L | 10 | todo | | |
+| R1-S1c | R-2 | Sonnet | L | 6 | lane | R-2 5 held | done/R1-S1c.md at 09c1a90ac |
+| R1-S3a | R-2 | Sonnet | M | 7 | lane | R-2 5 held | done/R1-S3a.md at 09c1a90ac |
+| R1-S4a | R-2 | Sonnet | L | 7 | lane | | |
+| R1-S3b | R-2 | Sonnet | M | 8 | lane | | |
+| R1-S4b | R-2 | Ember | M | 8 | lane | | |
+| R1-S3c | R-2 | Sonnet | M | 9 | lane | | |
+| R1-X1 | R-2 | Sonnet | S | 9 | lane | | |
+| R1-S5a | R-2 | Sonnet | L | 10 | lane | | |
 | R1-S5b | R-2 | Ember | M | 11 | todo | | |
 | R1-S9a | R-2 | Sonnet | L | 11 | todo | | |
 | R1-S9b | R-2 | Ember | M | 12 | todo | | |

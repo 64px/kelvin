@@ -2,6 +2,7 @@
 
 use super::keymap::Action;
 use super::{State, View};
+use crate::shell::feedback::Kind;
 
 const DOCUMENTATION: &str = "https://go.kicad.org/docs/";
 const GET_INVOLVED: &str = "https://go.kicad.org/contribute/";
@@ -48,7 +49,7 @@ impl State {
                 crate::project_manager::files::open_in_system(url.as_ref());
             }
             Some(_) => {}
-            None => self.toast("Report Bug", "No tracker address.", false),
+            None => self.say(Kind::Refusal { near: None }, "Report Bug", "No tracker address."),
         }
     }
 

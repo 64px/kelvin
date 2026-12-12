@@ -36,12 +36,28 @@ impl Frame {
     }
 
     pub fn board_slot(&self, s: &State) -> [f32; 4] {
-        let r = super::dock::resolve(&s.ui.docks[super::dock::kind_of(super::View::Board)], self.window, self.rail, (None, None), [true; 3], !s.ui.panels);
+        let r = super::dock::resolve(&s.ui.docks[super::dock::kind_of(super::View::Board)], self.window, self.rail, (None, None), [true; 3], !s.ui.panels, super::dock::MIN_CANVAS_W);
         Frame { window: self.window, sidebar: r.sidebar, inspector: r.inspector, dock: r.dock, rail: self.rail }.free()
+    }
+
+    pub fn focus_rect(&self, s: &State) -> [f32; 4] {
+        let free = self.free();
+        for (view, rect) in super::workspace::split::rects(s, free) {
+            if view == s.ui.view {
+                return rect;
+            }
+        }
+        free
     }
 
     pub fn pin_in_free(&self, el: El, top: Option<f32>, right: Option<f32>, bottom: Option<f32>, left: Option<f32>) -> El {
         let [free_x, free_y, free_w, free_h] = self.free();
+        let [width, height] = self.window;
+        el.pin(left.map(|l| free_x + l), top.map(|t| free_y + t), right.map(|r| width - free_x - free_w + r), bottom.map(|b| height - free_y - free_h + b))
+    }
+
+    pub fn pin_in_focus(&self, s: &State, el: El, top: Option<f32>, right: Option<f32>, bottom: Option<f32>, left: Option<f32>) -> El {
+        let [free_x, free_y, free_w, free_h] = self.focus_rect(s);
         let [width, height] = self.window;
         el.pin(left.map(|l| free_x + l), top.map(|t| free_y + t), right.map(|r| width - free_x - free_w + r), bottom.map(|b| height - free_y - free_h + b))
     }

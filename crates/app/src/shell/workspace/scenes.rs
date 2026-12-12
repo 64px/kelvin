@@ -3,8 +3,9 @@ use std::path::PathBuf;
 use kelvin_engine::core::Call;
 use serde_json::json;
 
-use super::super::{State, View, open};
+use super::super::{State, View, dock, net_navigator, open};
 use super::{activate, bom, circuit, park_and_add, split, sync};
+use crate::shell::feedback::Kind;
 
 fn copy_of(name: &str) -> Option<PathBuf> {
     let source = PathBuf::from(std::env::var_os("KELVIN_REF")?).join("kicad/demos").join(name);
@@ -21,7 +22,7 @@ fn copy_of(name: &str) -> Option<PathBuf> {
 
 fn add_tab(s: &mut State, name: &str) -> bool {
     let Some(file) = copy_of(name) else {
-        s.toast("Scene", format!("KELVIN_REF holds no demo {name}"), false);
+        s.say(Kind::Info, "Scene", format!("KELVIN_REF holds no demo {name}"));
         return false;
     };
     park_and_add(s);
@@ -31,7 +32,7 @@ fn add_tab(s: &mut State, name: &str) -> bool {
             true
         }
         Err(message) => {
-            s.toast("Scene", message, false);
+            s.say(Kind::Info, "Scene", message);
             false
         }
     }
@@ -63,12 +64,20 @@ fn select_reference(s: &mut State, reference: &str) {
     }
 }
 
-pub fn split_view(s: &mut State) {
-    s.set_view(View::Schematic);
-    split::toggle(s);
+fn probe_u3(s: &mut State) {
     select_reference(s, "U3");
     s.cross_probe(false);
     split::follow(s);
+}
+
+pub fn split_view(s: &mut State) {
+    s.set_view(View::Schematic);
+    split::toggle(s);
+    net_navigator::toggle(s);
+    s.run_erc();
+    s.wait_for_check();
+    dock::set_open(s, dock::Side::Bottom, false, dock::Via::Key);
+    probe_u3(s);
 }
 
 pub fn split_board(s: &mut State) {
@@ -79,11 +88,12 @@ pub fn split_board(s: &mut State) {
 pub fn split_model(s: &mut State) {
     s.set_view(View::Board);
     split::toggle_model(s);
+    s.viewer3d.camera.zoom(0.5);
 }
 
 pub fn split_model_selected(s: &mut State) {
     split_model(s);
-    select_reference(s, "U3");
+    probe_u3(s);
 }
 
 pub fn sync_off(s: &mut State) {
@@ -105,6 +115,8 @@ pub fn sync_off_checked(s: &mut State) {
 pub fn split_schematic_3d(s: &mut State) {
     s.set_view(View::Schematic);
     split::toggle_schematic_model(s);
+    s.viewer3d.camera.zoom(0.5);
+    probe_u3(s);
 }
 
 pub fn split_3d_focused(s: &mut State) {
@@ -121,6 +133,24 @@ pub fn split_swapped(s: &mut State) {
 pub fn split_full(s: &mut State) {
     split_view(s);
     split::full_width(s);
+}
+
+pub fn split_checks(s: &mut State) {
+    s.set_view(View::Board);
+    split::toggle(s);
+    s.run(super::super::keymap::Action::RunDrc);
+    s.wait_for_check();
+    if let Some(result) = &mut s.checks.drc {
+        result.seconds = 0.0;
+    }
+    s.ui.toasts.clear();
+    s.ui.selected_violation = s.doc.violations.first().map(|violation| violation.id);
+}
+
+pub fn split_menu(s: &mut State) {
+    s.set_view(View::Board);
+    split::toggle(s);
+    super::super::titlebar::toggle_split_menu(s);
 }
 
 fn change_schematic(s: &mut State) {

@@ -1001,7 +1001,7 @@ pub fn toggle_flyout_after(s: &mut State, anchor: &'static str, first: &[Action]
         return;
     }
     let mut rows: Vec<Row> = first.iter().map(|&a| Row::Item { label: s.action_name(a), keys: s.keymap.caps(a), pick: Pick::Run(Target::Command(a)), disabled: reason_for_action(s, a), checked: None }).collect();
-    if !rows.is_empty() {
+    if !rows.is_empty() && !groups.is_empty() {
         rows.push(Row::Separator);
     }
     rows.extend(flyout_rows(s, groups));

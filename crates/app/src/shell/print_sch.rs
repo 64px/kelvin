@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::palette::form::{ExportSpec, Form, JobOption, JobSpec, Runner, Task};
 use super::plot;
 use super::State;
+use crate::shell::feedback::Kind;
 
 const ARGS: [ArgDef; 4] = [
     ArgDef::new("plot_drawing_sheet", ArgKind::Bool, "").default("true"),
@@ -58,7 +59,7 @@ fn run(engine: &Engine, args: &Value, directory: &Path) -> Result<Task, String> 
 impl State {
     pub(super) fn print_schematic(&mut self) {
         let Some(form) = Form::of_export(self, &SPEC) else {
-            self.toast("Print", "The project has no schematic.", false);
+            self.say(Kind::Refusal { near: None }, "Print", "The project has no schematic.");
             return;
         };
         self.ui.palette_open = true;

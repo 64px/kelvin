@@ -13,6 +13,7 @@ use super::super::chrome::{self, Weight, panel};
 use super::super::tools::{editor, screen};
 use super::super::{State, View, inspector};
 use crate::theme::{Colors, motion, radius, space, text as ty};
+use crate::shell::feedback::Kind;
 
 const SEARCH: &str = "assembly-search";
 const CHIPS_SHOWN: usize = 48;
@@ -124,7 +125,7 @@ impl State {
         self.set_view(View::Board);
         let Some(engine) = self.engine.as_ref() else { return };
         let Some((path, board)) = engine.design().board.as_ref() else {
-            self.toast("No board", "The assembly view reads the board of the project.", false);
+            self.say(Kind::Refusal { near: None }, "No board", "The assembly view reads the board of the project.");
             return;
         };
         let assembly = Assembly {

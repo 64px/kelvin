@@ -7,6 +7,7 @@ use super::keymap::Action;
 use super::palette::form::{ExportSpec, Form, always};
 use super::State;
 use serde_json::Value;
+use crate::shell::feedback::Kind;
 
 const UNSPECIFIED: (&str, &str) = ("include_unspecified", "Include 'Unspecified' components");
 const DNP: (&str, &str) = ("include_dnp", "Include 'Do not populate' components");
@@ -82,7 +83,7 @@ impl State {
     pub(super) fn export_board(&mut self, action: Action) {
         let Some(spec) = spec_of(action) else { return };
         let Some(form) = Form::of_export(self, spec) else {
-            self.toast("Export", "The project has no board.", false);
+            self.say(Kind::Refusal { near: None }, "Export", "The project has no board.");
             return;
         };
         self.ui.palette_open = true;

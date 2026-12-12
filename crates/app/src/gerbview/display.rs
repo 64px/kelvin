@@ -14,6 +14,7 @@ use super::super::keymap::Action;
 use super::super::{GERBER, State, View};
 use super::load::Loaded;
 use super::{GERBER_DRAWLAYERS_COUNT, Highlight, theme, to_rgb};
+use crate::shell::feedback::Kind;
 
 const MILS_TO_MM: f64 = 0.0254;
 
@@ -129,7 +130,7 @@ impl State {
     pub(super) fn show_source(&mut self) {
         let layer = self.gerbview.active;
         let Some(file) = self.gerbview.file_at(layer) else {
-            self.toast("Show Source", format!("No file loaded on the active layer {}.", layer + 1), false);
+            self.say(Kind::Refusal { near: None }, "Show Source", format!("No file loaded on the active layer \"{}\".", self.gerbview.display_name(layer, true)));
             return;
         };
         let path = Path::new(&file.name).to_path_buf();
@@ -142,9 +143,9 @@ impl State {
             return;
         };
         if !path.is_file() {
-            self.toast("Show Source", format!("Source file '{}' not found.", path.display()), false);
+            self.say(Kind::Refusal { near: None }, "Show Source", format!("Source file '{}' not found.", path.display()));
         } else if let Err(error) = Command::new(program).args(arguments).spawn() {
-            self.toast("Show Source", format!("{editor}: {error}"), false);
+            self.say(Kind::Refusal { near: None }, "Show Source", format!("{editor}: {error}"));
         }
     }
 
@@ -154,7 +155,7 @@ impl State {
         let Some(file) = self.gerbview.remove_slot(slot) else { return };
         self.gerbview.cleared = Some(Cleared::Layer { slot, file });
         self.rebuild_gerbers();
-        self.toast(format!("Layer {} cleared", slot + 1), name, true);
+        self.say(Kind::HiddenEdit { undo: true }, format!("Layer \"{name}\" cleared"), "");
     }
 
     pub(super) fn clear_all_layers(&mut self) {
@@ -165,7 +166,7 @@ impl State {
         g.highlight = Highlight { dcode: -1, ..Highlight::default() };
         if count > 0 {
             g.cleared = Some(cleared);
-            self.toast("All layers cleared", if count == 1 { "1 file".to_owned() } else { format!("{count} files") }, true);
+            self.say(Kind::HiddenEdit { undo: true }, "All layers cleared", if count == 1 { "1 file".to_owned() } else { format!("{count} files") });
         }
         self.rebuild_gerbers();
     }

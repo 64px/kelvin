@@ -11,7 +11,7 @@ use rune::{Color, Cursor, El, Key, TextEdit, col, edit_access, el, icon, row, te
 use rune_kit::glyphs;
 use serde_json::{Map, Value, json};
 
-use super::super::dialog_shell::{Primary, Spec, Width, dialog};
+use super::super::dialog_shell::{Primary, Spec, Width, dialog_with};
 use super::form_footer::{footer, primary_of};
 use super::super::parts;
 use super::form_export;
@@ -1694,7 +1694,7 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
         click_outside: true,
         close: Some(super::dismiss),
     };
-    dialog(s, window, spec, with_report(form, content, c), footer(s, form)).on_key(|s: &mut State, ev, tx| match ev.key {
+    dialog_with(s, window, spec, with_report(form, content, c), footer(s, form), form.dialog.is_none_or(|dialog| !dialog.modeless)).on_key(|s: &mut State, ev, tx| match ev.key {
         Key::Enter => {
             tx.instant();
             enter(s);

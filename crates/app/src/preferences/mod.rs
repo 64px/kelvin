@@ -1,5 +1,7 @@
 // Port of KiCad 10.0.8 common/dialogs/dialog_configure_preferences.cpp (the paged dialog of Preferences > Preferences...: OK writes the settings files, Cancel leaves them).
 
+use crate::shell::feedback::Kind;
+
 mod action_plugins;
 mod data_sources;
 mod field_names;
@@ -620,7 +622,7 @@ impl State {
         let (palette, file, theme) = preferences.colors_before;
         if self.ui.layer_colors != palette || self.ui.user_theme != theme || self.ui.user_theme_file != file {
             if let Err(error) = crate::shell::layers_panel::colors::restore_user_theme(&file, theme.as_ref()) {
-                self.toast("Layer colors", format!("The color theme could not be written: {error}"), false);
+                self.say(Kind::Info, "Layer colors", format!("The color theme could not be written: {error}"));
             }
             self.ui.layer_colors = palette;
             self.ui.user_theme_file = file;
@@ -783,7 +785,7 @@ impl State {
         let interpreter = preferences.json(File::Common, plugin_status::PATH).and_then(Value::as_str).unwrap_or_default().to_owned();
         let interpreter_changed = !interpreter.is_empty() && interpreter != preferences.interpreter_before;
         if interpreter_changed && !preferences.interpreter_valid(&interpreter) {
-            self.toast("Python interpreter not changed", format!("{interpreter} is not a usable Python 3. Fix the path or press Cancel."), false);
+            self.say(Kind::Info, "Python interpreter not changed", format!("{interpreter} is not a usable Python 3. Fix the path or press Cancel."));
             self.preferences = Some(preferences);
             return;
         }
@@ -797,16 +799,16 @@ impl State {
             }
             failures.extend(preferences.write_all(dir));
             if preferences.save_adapter(dir).is_err() {
-                self.toast("Preferences", "The graphics adapter could not be saved to kelvin.json.", false);
+                self.say(Kind::Info, "Preferences", "The graphics adapter could not be saved to kelvin.json.");
             }
             if preferences.updates != preferences.updates_before {
                 crate::update_notice::set_answer(dir, preferences.updates);
             }
             if self.appearance_choice() != preferences.appearance_before && appearance::save_choice(dir, self.appearance_choice()).is_err() {
-                self.toast("Preferences", "The appearance could not be saved to kelvin.json.", false);
+                self.say(Kind::Info, "Preferences", "The appearance could not be saved to kelvin.json.");
             }
             if self.ui.move_keeps_wires != preferences.move_keeps_wires && wires::save(dir, preferences.move_keeps_wires).is_err() {
-                self.toast("Schematic", "The move setting could not be saved to kelvin.json.", false);
+                self.say(Kind::Info, "Schematic", "The move setting could not be saved to kelvin.json.");
             }
             if preferences.habits != preferences.habits_before {
                 preferences.habits.save(&dir);

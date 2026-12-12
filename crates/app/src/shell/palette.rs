@@ -125,7 +125,8 @@ fn runnables(s: &State, in_view: impl Fn(Scope) -> bool) -> Vec<Runnable> {
     let binds = &s.keymap.binds;
     let own = |b: &Binding| b.scope != Scope::Everywhere && in_view(b.scope);
     let replaced = |b: &Binding| b.scope == Scope::Everywhere && binds.iter().any(|o| own(o) && o.name == b.name);
-    let actions = binds.iter().filter(|b| in_view(b.scope) && !replaced(b)).map(|b| Runnable { target: Target::Command(b.action), label: super::chrome::ellipsis(s.tr(&b.name)), name: None, aliases: aliases::words(s, &Target::Command(b.action)), meta: meta(b) });
+    let board_visible = super::workspace::split::shows(s, View::Board);
+    let actions = binds.iter().filter(|b| (in_view(b.scope) || (board_visible && b.action == Action::RouteAutoroute)) && !replaced(b)).map(|b| Runnable { target: Target::Command(b.action), label: super::chrome::ellipsis(s.tr(&b.name)), name: None, aliases: aliases::words(s, &Target::Command(b.action)), meta: meta(b) });
     let commands = COMMANDS.iter().filter(|def| in_view(command_scope(def)) && Dialog::of_command(def.name).is_none()).map(|def: &'static CommandDef| Runnable {
         target: Target::Engine(def.name),
         label: def.title.to_owned(),
@@ -766,6 +767,14 @@ fn frame(s: &State, results: El, empty: Option<El>, selected: Option<&Hit>) -> E
 }
 
 pub const DIALOG_TOP: f32 = 0.08;
+
+fn modeless_form_open(s: &State) -> bool {
+    s.palette.form.as_ref().is_some_and(|form| form.dialog.is_some_and(|dialog| dialog.modeless))
+}
+
+pub(super) fn blocks_canvas_keys(s: &State, tx: &Tx) -> bool {
+    s.ui.palette_open && !(modeless_form_open(s) && tx.focused().is_none_or(|key| key.starts_with("canvas")))
+}
 
 pub(super) fn dismiss(s: &mut State) {
     if let Some(editor) = s.palette.hotkeys.as_mut().filter(|e| e.conflict.is_some() || e.capture.is_some()) {

@@ -1,4 +1,5 @@
 use super::*;
+use crate::shell::feedback::Kind;
 
 mod stage;
 pub const SCENES: &[(&str, fn(&mut State))] = &[
@@ -14,7 +15,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("workspace-split-model-selected", workspace::scenes::split_model_selected),
     ("workspace-split-schematic-3d", workspace::scenes::split_schematic_3d),
     ("workspace-split-3d-focused", workspace::scenes::split_3d_focused),
-    ("workspace-split-swapped", workspace::scenes::split_swapped),
+    ("workspace-split-swapped", workspace::scenes::split_swapped), ("workspace-split-checks", workspace::scenes::split_checks), ("split-menu", workspace::scenes::split_menu),
     ("split-schematic-board", workspace::scenes::split_view),
     ("split-board-3d", workspace::scenes::split_model),
     ("workspace-sync-off", workspace::scenes::sync_off),
@@ -297,8 +298,8 @@ Produce PCB")),
         dialog_scene(s, Action::CleanupTracks, &[], &[]);
         (crate::dialogs::pcb::CLEANUP_TRACKS_AND_VIAS.buttons[0].press)(s);
     }),
-    ("toast-long-title", |s| s.toast("Update or change footprints from the library", "2 items changed.", true)),
-    ("toast-action", |s| s.toast_with_action("Fabrication files written", "12 files in fab/.", ("Open project folder", keymap::Action::BrowseProject))),
+    ("toast-long-title", |s| s.say(Kind::HiddenEdit { undo: true }, "Update or change footprints from the library", "2 items changed.")),
+    ("toast-action", |s| s.say_with_action("Fabrication files written", "12 files in fab/.", ("Open project folder", keymap::Action::BrowseProject))),
     ("hotkey-feedback", |s| {
         s.ui.common.input_hotkey_feedback = true;
         s.run(Action::MagneticSnapAllLayers);
@@ -1419,9 +1420,6 @@ Produce PCB")),
     }),
     ("table-cell-selected-notes", |s| {
         sheets::scene_inside(s, true);
-        for title in ["Add sheet", "Add sheet pin", "Add table"] {
-            s.toast(title, "1 item changed.", true);
-        }
     }),
     ("sheet-pin-form-none", |s| tools::sheet_pin_scene(s, false, "")),
     ("sheet-pin-form-new", |s| tools::sheet_pin_scene(s, true, "CLK")),

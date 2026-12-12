@@ -51,10 +51,10 @@ echo
 echo "newest glibc symbol: $(objdump -T unpacked/Kelvin/bin/kelvin-app unpacked/Kelvin/bin/kelvin | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)"
 
 unpacked/Kelvin/bin/kelvin version
-cp -r /mnt/d/kelvin/ref/kicad/demos/pic_programmer project
+cp -r "$KELVIN_REF/kicad/demos/pic_programmer" project
 mkdir home
-snap() { local name=$1; shift; env -i PATH=/usr/bin:/bin HOME="$pkg/home" KELVIN_OFFLINE=1 timeout 600 xvfb-run -a unpacked/Kelvin/kelvin.sh "$@" --size 1440x900 --scale 1 --snap "$pkg/linux-$name.png" > "$name.log" 2>&1 || { tail -20 "$name.log"; return 1; }; }
-t snap-wizard snap wizard --scene start-wizard-kicad --at 1
+snap() { local name=$1; shift; env -i PATH=/usr/bin:/bin HOME="$pkg/home" KELVIN_REF="$KELVIN_REF" KELVIN_OFFLINE=1 timeout 600 xvfb-run -a unpacked/Kelvin/kelvin.sh "$@" --size 1440x900 --scale 1 --snap "$pkg/linux-$name.png" > "$name.log" 2>&1 || { tail -20 "$name.log"; return 1; }; }
+t snap-wizard snap wizard --scene first-run-1 --at 1
 t snap-board snap board --at 3 "$pkg/project/pic_programmer.kicad_pro"
 
 cp "$archive" linux-wizard.png linux-board.png "$out/"
