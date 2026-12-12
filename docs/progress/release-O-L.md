@@ -10,7 +10,7 @@ Brief: `docs/plans/2026-12-09-release/LEAD-BRIEF.md`.
 | --- | --- | --- | --- | --- | --- |
 | O1 | lead | handed over in batch 1; `user.hotkeys` waits for the rule 37 ruling | none | `int/O-L` | 1 |
 | L1 | Ember | accepted with two lead fixes, in batch 1; KNOWN-70 stays open for U4m | [O-L L1](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A3ae7b456-2fd6-45cc-ab96-9703a1c2d07f%3Adelegate-task%3Aol-l1-1) | `t3/ol-l1` | 1 |
-| O2a | lead (screen, motion), then Ember (states, scenes, wizard removal) | screen, three steps and motion in batch 2 (lead); the rest is with Ember | [O-L O2a rest](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A8f840595-5174-436c-a2c0-7ac00c227226%3Adelegate-task%3Abd91c48c-aa20-4923-a499-b421a056f020) | `t3/ol-o2a-rest` | 2 (screen) |
+| O2a | lead (screen, motion), then Ember (states, scenes, wizard removal) | steps 1-5, 7, 9 and the states in batch 3; step 6 Report mode with the Ember lane (same thread) | [O-L O2a rest](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A8f840595-5174-436c-a2c0-7ac00c227226%3Adelegate-task%3Abd91c48c-aa20-4923-a499-b421a056f020) | `t3/ol-o2a-rest` | 3 |
 | O2b | Ember | waits for O2a | | | |
 | O3a | Ember | steps 1 to 4 accepted with lead fixes, batch 2; step 5 and the ledger call wait for O2b | [O-L O3a](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Ad859aa6c-3289-4d67-ae06-a4dc1879dc46%3Adelegate-task%3Ab099d6e6-1028-4506-bf95-fbd6ec6bc868) | `t3/ol-o3a` | 2 |
 | O3b | Ember | waits for O2a, O2b | | | |
