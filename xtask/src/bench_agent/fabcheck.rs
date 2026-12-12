@@ -151,6 +151,9 @@ pub fn generate(rng: &mut Rng) -> Result<Draft, String> {
                     let file = name_of(path);
                     file.ends_with(".gtl") || file.ends_with(".gbl") || file.ends_with(".gts") || file.ends_with(".gbs") || file.ends_with(".gto") || file.ends_with(".gbo") || file.ends_with(".gm1")
                 }).cloned().collect();
+                if candidates.is_empty() {
+                    return Err(format!("the gerber export for {name} wrote no copper, mask, silk or outline file"));
+                }
                 let victim = candidates[rng.below(candidates.len())].clone();
                 let kept: Vec<(PathBuf, String)> = texts.into_iter().filter(|(path, _)| path != &victim).collect();
                 Ok((Wanted { fault, file: name_of(&victim) }, kept))
@@ -182,7 +185,10 @@ pub fn generate(rng: &mut Rng) -> Result<Draft, String> {
                 Ok((Wanted { fault, file: name_of(&front) }, kept))
             }
             Fault::EmptySilk => {
-                let silks: Vec<PathBuf> = texts.iter().map(|(path, _)| path.clone()).filter(|path| name_of(path).contains("-Silkscreen.")).collect();
+                let silks: Vec<PathBuf> = texts.iter().map(|(path, _)| path.clone()).filter(|path| name_of(path).contains("Silkscreen.")).collect();
+                if silks.is_empty() {
+                    return Err(format!("the gerber export for {name} wrote no silkscreen file"));
+                }
                 let victim = silks[rng.below(silks.len())].clone();
                 let kept: Vec<(PathBuf, String)> = texts.into_iter().map(|(path, text)| if path == victim { (path, empty_silk(&text)) } else { (path, text) }).collect();
                 Ok((Wanted { fault, file: name_of(&victim) }, kept))
@@ -245,6 +251,8 @@ pub fn grade(_kicad: &Kicad, work: &Path, seed: &Path, job: &Job, wanted: &Wante
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
 
     #[test]
     fn a_closed_outline_is_not_open_and_a_broken_one_is() {

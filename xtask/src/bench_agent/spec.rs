@@ -417,14 +417,19 @@ mod tests {
         assert!(verdicts.iter().any(|verdict| verdict.name == "reported answer" && !verdict.ok), "sim grader accepted a doubled answer: {:?}", failures(&verdicts));
         fs::remove_dir_all(&run_dir).unwrap();
 
-        let mut fab_seed = None;
+        let (mut fab_seed, mut empty_seed) = (None, None);
         for seed in 0..40 {
-            let made = make_job(&Request { family: Family::Fabcheck, variant: Variant::Generated, seed, source: None }).unwrap();
+            let Ok(made) = make_job(&Request { family: Family::Fabcheck, variant: Variant::Generated, seed, source: None }) else { continue };
             if let Expect::Fabcheck(wanted) = &made.job.expect {
-                if wanted.fault == fabcheck::Fault::MissingLayer {
+                if wanted.fault == fabcheck::Fault::MissingLayer && fab_seed.is_none() {
                     fab_seed = Some(seed);
-                    break;
                 }
+                if wanted.fault == fabcheck::Fault::EmptySilk && empty_seed.is_none() {
+                    empty_seed = Some(seed);
+                }
+            }
+            if fab_seed.is_some() && empty_seed.is_some() {
+                break;
             }
         }
         let (job, run_dir) = filled(Family::Fabcheck, fab_seed.expect("no missing-layer seed in 0..40"), None, "fabcheck").unwrap();
@@ -437,6 +442,15 @@ mod tests {
         fs::write(work.join("fault.txt"), "empty-silk\n").unwrap();
         let (verdicts, _) = fabcheck::grade(&kicad, &work, &seed_dir, &job, wanted).unwrap();
         assert!(verdicts.iter().any(|verdict| verdict.name == "fault named" && !verdict.ok), "fabcheck grader accepted a wrong fault word: {:?}", failures(&verdicts));
+        fs::remove_dir_all(&run_dir).unwrap();
+
+        let (job, run_dir) = filled(Family::Fabcheck, empty_seed.expect("no empty-silk seed in 0..40"), None, "fabempty").unwrap();
+        let Expect::Fabcheck(wanted) = &job.expect else { panic!("fabcheck seed gave no fabcheck wanted") };
+        let (work, seed_dir) = (run_dir.join("work"), run_dir.join("seed"));
+        fs::write(work.join("fault.txt"), format!("{}\n", wanted.fault.word())).unwrap();
+        let kicad = Kicad::new(&run_dir).unwrap();
+        let (verdicts, _) = fabcheck::grade(&kicad, &work, &seed_dir, &job, wanted).unwrap();
+        assert_eq!(failures(&verdicts), Vec::<String>::new(), "empty-silk reference: {:?}", failures(&verdicts));
         fs::remove_dir_all(&run_dir).unwrap();
 
         let mut app_seed = None;

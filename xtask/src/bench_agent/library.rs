@@ -261,6 +261,7 @@ fn load_check(kicad: &Kicad, work: &Path, job: &Job, wanted: &Wanted, verdicts: 
         verdicts.push(Verdict::new("loads in KiCad", false, "the symbol or footprint cannot be placed in a test project"));
         return false;
     };
+    let node = node.replacen(&format!("\"{}\"", wanted.part), &format!("\"{}:{}\"", wanted.library, wanted.part), 1);
     let scratch = work.parent().map_or_else(|| work.join("lib-scratch"), |parent| parent.join("lib-scratch"));
     if scratch.exists() {
         let _ = fs::remove_dir_all(&scratch);
