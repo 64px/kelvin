@@ -54,6 +54,8 @@ pub fn open_differs(s: &mut State) {
     open(s);
     if let Some(e) = editor(s) {
         e.differs = true;
+        s.palette.saw_kicad_keys = true;
+        crate::ledger::record(crate::ledger::Event::Reopened { from: "coming_from_kicad".to_owned() });
     }
 }
 

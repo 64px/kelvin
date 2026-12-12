@@ -62,6 +62,9 @@ pub fn watch(s: &mut State) -> bool {
         *hint.uses.entry(name.clone()).or_default() += 1;
     }
     hint.running = now;
+    if started && shown(s).is_some() && let Some(id) = &s.tools.hint.running {
+        crate::ledger::record(crate::ledger::Event::Hint { id: id.clone(), shown_or_acted: crate::ledger::Hint::Shown });
+    }
     if started && s.ui.pointer.is_none() {
         let point = s.ui.pointer_held.unwrap_or_else(|| {
             let viewport = super::canvas(s).viewport();
@@ -75,7 +78,7 @@ pub fn watch(s: &mut State) -> bool {
 pub fn shown(s: &State) -> Option<String> {
     let hint = &s.tools.hint;
     let name = hint.running.as_ref()?;
-    if hint.engaged || hint.uses.get(name).copied().unwrap_or(0) > NEAR_USES || !leaves_the_item_free(s) {
+    if !s.ui.hints_on || hint.engaged || hint.uses.get(name).copied().unwrap_or(0) > NEAR_USES || !leaves_the_item_free(s) {
         return None;
     }
     let (_, rest) = split(s)?;
@@ -125,6 +128,25 @@ pub fn place(s: &State, point: [f32; 2], size: [f32; 2], viewport: [f64; 2]) -> 
 mod tests {
     use super::*;
     use crate::shell::State;
+
+    #[test]
+    fn turned_off_in_preferences_the_pointer_hint_never_shows() {
+        use crate::preferences::pages::{PAGES, Row};
+        let mut s = crate::test_ref::pic_board();
+        super::super::draw_scene(&mut s, "line", "idle");
+        watch(&mut s);
+        let initial = shown(&s).expect("an unused drawing tool shows a hint");
+        let page = PAGES.iter().position(|page| page.title == "First run").unwrap();
+        let row = PAGES[page].rows.iter().position(|row| matches!(row, Row::PointerHints)).unwrap();
+        s.open_preferences();
+        s.preferences_toggle(page, row);
+        s.close_preferences();
+        assert_eq!(shown(&s), Some(initial));
+        s.open_preferences();
+        s.preferences_toggle(page, row);
+        s.preferences_ok();
+        assert_eq!(shown(&s), None);
+    }
 
     #[test]
     fn the_hint_flips_away_from_the_item_at_the_edge() {

@@ -106,3 +106,13 @@ pub fn proposal(s: &State, p: &Proposal, width: f32) -> El {
         .child(commands.mx(8.0))
         .child(answers(s))
 }
+
+pub(super) fn proposal_card(s: &State, frame: &super::frame::Frame) -> Option<El> {
+    if !crate::ai_switch::on(s) {
+        return None;
+    }
+    let proposal = s.doc.agent.proposal.as_ref()?;
+    let [_, _, free_w, _] = frame.free();
+    let width = CARD_W.min((free_w - 2.0 * space::EDGE).max(0.0));
+    Some(frame.pin_in_free(row().key("proposal-row").justify_center().child(self::proposal(s, proposal, width)), Some(56.0), Some(space::EDGE), None, Some(space::EDGE)))
+}

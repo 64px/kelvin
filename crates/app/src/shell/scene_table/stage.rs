@@ -285,3 +285,30 @@ pub fn nets_scene(s: &mut State) {
         s.toggle_net_ratsnest(&name);
     }
 }
+
+pub fn palette_commands(s: &mut State) {
+    s.set_view(View::Schematic);
+    s.ui.palette_open = true;
+    s.ui.query = TextEdit::new(">sheet");
+    s.ui.palette_index = 1;
+}
+
+pub fn hotkey_feedback(s: &mut State) {
+    s.ui.common.input_hotkey_feedback = true;
+    s.run(Action::MagneticSnapAllLayers);
+}
+
+pub fn parts_imported_3d(s: &mut State) {
+    chooser_online::scene(s, "C900002", true, true);
+    chooser::show_3d(s, true);
+}
+
+pub fn parts_search_dark(s: &mut State) {
+    chooser_online::scene(s, "AMS1117-3.3", false, true);
+    s.show_appearance_of_app(crate::theme::Appearance::Cold);
+}
+
+pub fn gerber_empty(s: &mut State) {
+    s.manager.shown = false;
+    s.ui.view = View::Gerber;
+}

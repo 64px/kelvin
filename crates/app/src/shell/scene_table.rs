@@ -123,12 +123,7 @@ Produce PCB")),
     ("palette-empty", |s| s.ui.palette_open = true),
     ("palette-kicad-word", palette::scenes::kicad_word),
     ("palette-key-search", palette::scenes::key_search),
-    ("palette-commands", |s| {
-        s.set_view(View::Schematic);
-        s.ui.palette_open = true;
-        s.ui.query = TextEdit::new(">sheet");
-        s.ui.palette_index = 1;
-    }),
+    ("palette-commands", stage::palette_commands),
     ("selection", select_first_component),
     ("edit-grids", |s| s.run(Action::EditGrids)),
     ("grid-menu", |s| palette::menu::open_grid_menu(s, [40.0, 1040.0])),
@@ -136,17 +131,11 @@ Produce PCB")),
     ("parts-offer", |s| chooser_online::scene(s, "C25804", false, false)),
     ("parts-imported", |s| chooser_online::scene(s, "C900001", false, true)),
     ("parts-imported-footprint", |s| chooser_online::scene(s, "C900002", true, true)),
-    ("parts-imported-3d", |s| {
-        chooser_online::scene(s, "C900002", true, true);
-        chooser::show_3d(s, true);
-    }),
+    ("parts-imported-3d", stage::parts_imported_3d),
     ("parts-waiting", chooser_online::waiting_scene),
     ("parts-search", |s| chooser_online::scene(s, "AMS1117-3.3", false, true)),
     ("parts-offline", |s| chooser_online::scene(s, "C7777777", false, true)),
-    ("parts-search-dark", |s| {
-        chooser_online::scene(s, "AMS1117-3.3", false, true);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
+    ("parts-search-dark", stage::parts_search_dark),
     ("parts-offline-dark", |s| {
         chooser_online::scene(s, "C7777777", false, true);
         s.show_appearance_of_app(crate::theme::Appearance::Cold);
@@ -300,10 +289,7 @@ Produce PCB")),
     }),
     ("toast-long-title", |s| s.say(Kind::HiddenEdit { undo: true }, "Update or change footprints from the library", "2 items changed.")),
     ("toast-action", |s| s.say_with_action("Fabrication files written", "12 files in fab/.", ("Open project folder", keymap::Action::BrowseProject))),
-    ("hotkey-feedback", |s| {
-        s.ui.common.input_hotkey_feedback = true;
-        s.run(Action::MagneticSnapAllLayers);
-    }),
+    ("hotkey-feedback", stage::hotkey_feedback),
     ("dialog-applying", palette::form_apply::scene_applying),
     ("zone-manager", |s| {
         overlapping_zones(s);
@@ -1048,6 +1034,18 @@ Produce PCB")),
         s.ui.symbol_editor.base.params.appearance_color_theme = "_builtin_classic".into();
         s.rebuild_symbol(true);
     }),
+    ("welcome-newer-kicad", crate::first_run::newer::scene),
+    ("preferences-first-run", crate::preferences::scenes::first_run),
+    ("board-empty", |s| super::stage::empty_scene(s, false)),
+    ("board-empty-with-schematic", |s| super::stage::empty_scene(s, true)),
+    ("chooser-no-results", |s| chooser::scene(s, "xyz-no-library-result", false)),
+    ("ai-off-main", crate::ai_switch::off_scene),
+    ("ai-on-main", |s| {
+        s.ui.palette_open = true;
+        s.ui.query = TextEdit::new("agent");
+    }),
+    ("ai-off-preferences", crate::ai_switch::preferences_scene),
+    ("ai-turn-off-confirm", crate::ai_switch::confirm_scene),
     ("preferences-agents", crate::connect_agents::scene),
     ("preferences-symbol-colors", crate::preferences::scenes::symbol_colors),
     ("preferences-theme-files", crate::preferences::scenes::theme_files),
@@ -1297,7 +1295,7 @@ Produce PCB")),
     ("manager-clone-local", |s| crate::project_manager::scene(s, "clone-local")),
     ("manager-clone-error", |s| crate::project_manager::scene(s, "clone-error")),
     ("checks-sheet", |s| checks::scene(s, "sheet")),
-    ("gerber-empty", |s| s.ui.view = View::Gerber),
+    ("gerber-empty", stage::gerber_empty),
     ("collect-3d-models", |s| s.run(Action::CollectModels)),
     ("sheet-markers", |s| {
         s.set_view(View::Schematic);

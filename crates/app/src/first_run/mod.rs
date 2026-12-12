@@ -1,5 +1,7 @@
 use crate::shell::feedback::Kind;
 mod boards;
+pub(crate) mod newer;
+pub(crate) mod report;
 mod rows;
 pub mod scenes;
 #[cfg(test)]
@@ -88,6 +90,7 @@ pub struct FirstRun {
     pub agents: Agents,
     pub step: Step,
     pub boards: Vec<Board>,
+    has_recent_board: bool,
     pub chosen: usize,
     pub failures: Vec<Failure>,
     pub everything_failed: bool,
@@ -149,6 +152,7 @@ impl FirstRun {
             agents,
             step: Step::Kicad,
             boards: Vec::new(),
+            has_recent_board: false,
             chosen: 0,
             failures: Vec::new(),
             everything_failed: false,
@@ -226,7 +230,8 @@ impl FirstRun {
         };
         self.see_missing = false;
         self.boards = self.source().map_or_else(Vec::new, boards::of);
-        if self.boards.is_empty() {
+        self.has_recent_board = !self.boards.is_empty();
+        if !self.has_recent_board {
             self.boards = demo_boards();
         }
         self.chosen = 0;
@@ -260,6 +265,11 @@ fn begin_scan(s: &State, open: &mut FirstRun) {
 
 impl State {
     pub fn check_first_run(&mut self) {
+        ledger::record(ledger::Event::Session);
+        let onboarding = ledger::read();
+        self.ui.ai = onboarding.ai.unwrap_or(true);
+        self.ui.hints_on = onboarding.hints_on.unwrap_or(true);
+        self.palette.saw_kicad_keys = onboarding.reopened.contains_key("coming_from_kicad");
         if session_only() {
             return;
         }
@@ -310,6 +320,7 @@ impl State {
 
     pub fn open_first_run(&mut self, mut open: FirstRun) {
         self.set_view(View::Board);
+        open.ai = self.ui.ai;
         open.held_bar = std::mem::take(&mut self.agent_bar);
         self.first_run = Some(Box::new(open));
     }
@@ -572,6 +583,13 @@ impl State {
     }
 
     fn first_run_bring(&mut self, animate: bool) {
+        let enabled = run(self).ai;
+        if !enabled && run(self).held_bar.running.is_some() {
+            self.agent_bar = std::mem::take(&mut run(self).held_bar);
+        }
+        if !crate::ai_switch::apply(self, enabled) {
+            return;
+        }
         let open = run(self);
         open.pressed = Some(Instant::now());
         let source = open.source().map(|found| found.path.clone());
@@ -627,7 +645,8 @@ impl State {
         if let Some(found) = open.source() {
             let source_version = format!("{}.{}", found.version.0, found.version.1);
             let failed = report.failed.len() + report.library_failures.len();
-            ledger::record(Event::Imported { source_version, parts: open.imported.len(), failed });
+            let names = open.imported.iter().copied().map(rows::part_name).collect();
+            ledger::record(Event::Imported { source_version, names, failed });
         }
         open.added += agents.iter().filter(|(_, _, result)| result.is_ok()).count();
         let mut failures: Vec<Failure> = report.failed.iter().map(|failed| Failure { what: rows::part_name(failed.part).to_owned(), file: failed.path.display().to_string(), cause: failed.error.clone(), part: Some(failed.part), agent: None }).collect();
@@ -696,7 +715,8 @@ impl State {
 
     fn close_first_run(&mut self) {
         let Some(open) = self.first_run.take() else { return };
-        self.agent_bar = open.held_bar;
+        self.agent_bar = if self.ui.ai { open.held_bar } else { Default::default() };
+        self.start_agent_listener();
         if crate::project_manager::welcome_shown(self) {
             crate::project_manager::welcome::open(self);
         }

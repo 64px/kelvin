@@ -30,6 +30,9 @@ impl State {
     }
 
     pub fn scan_outside_agents(&mut self) {
+        if !self.ui.ai || crate::dialogs::session_only() {
+            return;
+        }
         if self.connect_agents.as_ref().is_some_and(|open| open.agents.busy()) {
             return;
         }

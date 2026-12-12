@@ -7,15 +7,15 @@ pub mod editor;
 
 use std::{collections::HashMap, path::{Path, PathBuf}};
 
-use kelvin_engine::action::hotkey_store::HotkeyStore;
+use lookup::kicad_hotkeys;
 use kelvin_engine::action::hotkeys_basic::*;
-use kelvin_engine::action::{BoundAction, default_bindings, find_action};
+use kelvin_engine::action::{BoundAction, find_action};
 use kelvin_engine::project::user_settings_dir;
 use rune::{KeyPlatform, Keybind};
 use serde_json::{Value, json};
 pub use chord::kicad_chord;
 pub use lookup::pcb_action_named;
-pub(super) use lookup::{KeyHit, KeySource, action_named, differing};
+pub(super) use lookup::{KeyHit, KeySource, action_named, differing, kicad_hotkeys_of};
 use super::{State, tools::edit_keys::Edit};
 pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name, needs_fn, session_settings_dir};
 use platform::{save_preset_in, saved_preset_in};
@@ -658,6 +658,8 @@ pub enum Action {
     BringKicadSettingsAgain,
     ShowFirstRun,
     ConnectAgentOutside,
+    TurnAiOn,
+    TurnAiOff,
     KicadImport,
     Command(&'static str),
 }
@@ -1461,6 +1463,8 @@ const ROWS: &[Row] = &[
     Row(Action::ComingFromKicad, "kelvin.Shell.comingFromKicad", "Coming from KiCad", "General", Scope::Everywhere, ""),
     Row(Action::BringKicadSettingsAgain, "kelvin.Shell.bringKicadSettingsAgain", "Bring in KiCad settings again", "General", Scope::Everywhere, ""),
     Row(Action::ShowFirstRun, "kelvin.Shell.showFirstRun", "Show the first run screen", "General", Scope::Everywhere, ""),
+    Row(Action::TurnAiOn, "kelvin.Shell.enableAi", "Turn AI on", "General", Scope::Everywhere, ""),
+    Row(Action::TurnAiOff, "kelvin.Shell.disableAi", "Turn AI off", "General", Scope::Everywhere, ""),
     Row(Action::ConnectAgentOutside, "kelvin.Shell.connectAgentOutside", "Connect an agent outside Kelvin", "General", Scope::Everywhere, ""),
     Row(Action::KicadImport, "kelvin.Shell.kicadImport", "KiCad import", "General", Scope::Everywhere, ""),
 ];
@@ -1483,25 +1487,6 @@ pub fn command_scope(def: &kelvin_engine::core::CommandDef) -> Scope {
 pub(super) struct UserHotkeys {
     keys: HashMap<&'static str, (i32, i32)>,
     bound: Vec<BoundAction<'static>>,
-}
-
-fn kicad_hotkeys(settings_dir: Option<&Path>) -> UserHotkeys {
-    let mut bound = default_bindings();
-    if let Some(dir) = settings_dir {
-        read_hot_key_config_into_actions(&dir.join("user.hotkeys"), &mut bound);
-    }
-    kicad_hotkeys_of(bound)
-}
-
-pub(super) fn kicad_hotkeys_of(bound: Vec<BoundAction<'static>>) -> UserHotkeys {
-    let store = HotkeyStore::init(bound.clone(), false);
-    let mut keys = HashMap::new();
-    for hotkey in store.get_sections().iter().flat_map(|section| &section.hot_keys) {
-        if let Some(&index) = hotkey.actions.first() {
-            keys.insert(store.actions[index].action.name, (hotkey.edit_keycode, hotkey.edit_keycode_alt));
-        }
-    }
-    UserHotkeys { keys, bound }
 }
 
 pub struct Keymap {

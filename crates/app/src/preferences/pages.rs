@@ -37,6 +37,10 @@ pub enum Maintenance {
     ResetAll,
     DetectPython,
     BrowsePython,
+    FirstRun,
+    Again,
+    RemoveImport,
+    SaveReport,
 }
 
 pub type Options = &'static [(i64, &'static str)];
@@ -74,6 +78,7 @@ pub enum Row {
     Adapter,
     Appearance,
     KelvinUpdates,
+    PointerHints,
     KelvinModelCache,
     MoveKeepsWires,
     Habit(&'static str, &'static str),
@@ -792,7 +797,16 @@ static TB_SHEET: [Row; 2] = toolbar_rows(ToolbarEditor::DrawingSheetEditor);
 static SCH_FIELD_NAMES: [Row; 1] = [Row::FieldNames];
 static SCH_DATA_SOURCES: [Row; 2] = [Row::Note("Install schematic data sources from the Plugin and Content Manager. Data sources extend KiCad by linking schematic items to external data providers."), Row::DataSources];
 
-pub static PAGES: [Page; 51] = [
+static FIRST_RUN: [Row; 6] = [
+    Row::PointerHints,
+    Row::Button("Show the first run screen", Maintenance::FirstRun),
+    Row::Button("Bring in KiCad settings again", Maintenance::Again),
+    Row::Button("Remove what was brought over", Maintenance::RemoveImport),
+    Row::Button("Save my setup report…", Maintenance::SaveReport),
+    Row::Note("Kelvin sends no usage data. This page and the report stay on this computer."),
+];
+
+pub static PAGES: [Page; 52] = [
     Page { group: "Common", title: "Common", file: File::Common, rows: &COMMON },
     Page { group: "Common", title: "Mouse and Touchpad", file: File::Common, rows: &MOUSE },
     Page { group: "Common", title: "Spacemouse", file: File::Common, rows: &SPACEMOUSE },
@@ -843,6 +857,7 @@ pub static PAGES: [Page; 51] = [
     Page { group: "Symbol Editor", title: "Toolbars", file: File::SymbolEditor, rows: &TB_SYMBOL },
     Page { group: "Drawing Sheet Editor", title: "Toolbars", file: File::DrawingSheetEditor, rows: &TB_SHEET },
     Page { group: "Common", title: "Version Control", file: File::Common, rows: &VERSION_CONTROL },
+    Page { group: "Program", title: "First run", file: File::Common, rows: &FIRST_RUN },
     Page { group: "Common", title: crate::connect_agents::TITLE, file: File::Common, rows: &[] },
 ];
 
@@ -861,6 +876,7 @@ impl Row {
             Row::Group(_) | Row::Note(_) | Row::LayerColors | Row::SchematicColors | Row::GerberColors | Row::FootprintColors | Row::SheetColors | Row::GridList | Row::LayerNames | Row::PythonStatus | Row::ApiStatus | Row::ActionPlugins | Row::Toolbars(_) | Row::DataSources | Row::FieldNames | Row::Hotkeys => None,
             Row::Adapter => Some("Graphics adapter"),
             Row::Appearance => Some("Appearance"),
+            Row::PointerHints => Some("Show hints beside the pointer"),
             Row::KelvinUpdates => Some("Check for Kelvin updates on startup"),
             Row::KelvinModelCache => Some("Downloaded 3D models"),
             Row::MoveKeepsWires => Some(super::wires::LABEL),

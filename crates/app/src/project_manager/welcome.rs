@@ -64,12 +64,13 @@ pub struct Card {
 pub struct Welcome {
     pub cards: Vec<Card>,
     pub demos_installed: bool,
+    pub newer: crate::first_run::newer::Newer,
     drawn: Option<Receiver<(usize, Option<plate::Picture>)>>,
 }
 
 impl Default for Welcome {
     fn default() -> Welcome {
-        Welcome { cards: Vec::new(), demos_installed: demo_folder().is_some(), drawn: None }
+        Welcome { newer: Default::default(), cards: Vec::new(), demos_installed: demo_folder().is_some(), drawn: None }
     }
 }
 
@@ -166,12 +167,13 @@ pub fn poll(s: &mut State) -> bool {
     if !s.manager.shown || s.manager.pane != Pane::Welcome {
         return false;
     }
+    let newer = s.manager.welcome.newer.poll();
     if s.manager.welcome.drawn.is_none() {
         draw_in_background(s);
-        return false;
+        return newer;
     }
     let done: Vec<(usize, Option<plate::Picture>)> = s.manager.welcome.drawn.as_ref().map(|drawn| drawn.try_iter().collect()).unwrap_or_default();
-    let changed = !done.is_empty();
+    let changed = newer || !done.is_empty();
     for (index, picture) in done {
         if let Some(card) = s.manager.welcome.cards.get_mut(index) {
             place(card, picture);
@@ -429,6 +431,7 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
         .child(wordmark(MARK_W, c.ink))
         .child(el().h(if roomy { 40.0 } else { 28.0 }))
         .child(actions(s, c))
+        .children(crate::first_run::newer::view(s))
         .children(shelf.is_none().then(|| el().h(step::S4)))
         .children(shelf.is_none().then(|| text("No boards yet. Open a project, or start a new one.").font(ty::LABEL).color(c.ink_muted)))
         .children(shelf.is_some().then(|| el().h(if roomy { 72.0 } else { 40.0 })))

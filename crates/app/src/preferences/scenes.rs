@@ -348,3 +348,7 @@ pub fn sheet_grids(s: &mut State) {
     let page = super::pages::PAGES.iter().position(|page| page.group == "Drawing Sheet Editor" && page.title == "Grids").expect("a Drawing Sheet Editor Grids page");
     s.preferences_page(page);
 }
+
+pub fn first_run(s: &mut State) {
+    page(s, super::pages::page_index("First run"));
+}

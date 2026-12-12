@@ -337,7 +337,7 @@ fn step_column(s: &State, open: &FirstRun, shown: Step, which: Step) -> El {
         Step::Kicad => ("We found your KiCad.", "All of this comes with you. Kelvin only reads your KiCad folder and never changes it.".to_owned(), rows::view(s, open)),
         Step::Ai => ("Use AI in Kelvin?", "Agents can read your design, run the checks and propose edits. Kelvin works the same without them.".to_owned(), ai_step(open, c)),
         Step::Boards => {
-            let lead = if open.boards.is_empty() { "Kelvin found no recent board." } else { "Your last boards from KiCad. Pick one." };
+            let lead = if !open.has_recent_board { "Kelvin found no recent board." } else { "Your last boards from KiCad. Pick one." };
             ("Open a board.", lead.to_owned(), boards_step(open, c))
         }
         Step::Failed => ("Some of it did not come over.", "The rest is in place. Your KiCad folder is unchanged.".to_owned(), failed_step(open, c)),

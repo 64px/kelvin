@@ -78,11 +78,14 @@ fn client_row(open: &ConnectAgents, c: &Colors, entry: &Row) -> El {
 
 pub fn view(s: &State) -> El {
     let c = &s.theme.c;
-    let Some(open) = s.connect_agents.as_deref() else { return note(c, "No agents found.") };
+    let page = col().px(step::S4).gap(step::S2).child(crate::ai_switch::switch(s));
+    if !s.ui.ai {
+        return page;
+    }
+    let Some(open) = s.connect_agents.as_deref() else { return page.child(note(c, "No agents found.")) };
     let keys = s.keymap.caps(Action::AgentBar);
     let copy = button(c, "copy-attach", "Copy", Weight::Quiet, true).on_press_tx(|_: &mut State, tx| tx.copy("kelvin mcp --attach".to_owned()));
-    col().px(step::S4).gap(step::S2)
-        .child(row().items_center().gap(step::S2).child(note(c, "Kelvin’s own agent bar")).child(caps(c, &keys)).child(note(c, "needs none of this.")).child(spacer())
+    page.child(row().items_center().gap(step::S2).child(note(c, "Kelvin’s own agent bar")).child(caps(c, &keys)).child(note(c, "needs none of this.")).child(spacer())
             .child(button(c, "scan-agents", "Look again", Weight::Quiet, !open.agents.busy()).on_press(State::scan_outside_agents)))
         .child(note(c, "Connect an agent here only if you use it outside Kelvin."))
         .children(open.agents.exe.is_none().then(|| note(c, "The kelvin command was not found beside this app.").color(c.error)))

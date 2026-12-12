@@ -661,3 +661,10 @@ open-slower	grade	skip onboarding	The first-run review covers this screen.
 open-old-format-notice	design	none	The scene supplies its own project or has none.
 open-old-format-notice	grade	skip onboarding	The first-run review covers this screen.
 first-run-intro	env	KELVIN_INTRO_FILM=assets/brand/film/kelvin-intro.mp4	Use the same film as the package.
+board-empty	design	none	The scene supplies its own project or has none.
+board-empty-with-schematic	design	none	The scene supplies its own project or has none.
+preferences-first-run	design	none	The scene supplies its own project or has none.
+welcome-newer-kicad	design	none	The scene supplies its own project or has none.
+preferences-agents	design	none	The scene supplies its own project or has none.
+ai-off-preferences	design	none	The scene supplies its own project or has none.
+ai-turn-off-confirm	design	none	The scene supplies its own project or has none.

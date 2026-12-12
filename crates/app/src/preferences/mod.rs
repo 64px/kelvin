@@ -81,6 +81,8 @@ pub struct Preferences {
     pub interpreter_before: String,
     pub adapter: adapter::Adapter,
     pub adapter_before: adapter::Adapter,
+    pub hints_on: bool,
+    pub can_remove_import: bool,
     pub updates: bool,
     pub updates_before: bool,
     pub stock_models: u64,
@@ -543,6 +545,8 @@ impl State {
             adapter: adapter.clone(),
             adapter_before: adapter,
             updates,
+            hints_on: self.ui.hints_on,
+            can_remove_import: !session_only() && user_settings_dir().is_some_and(|dir| dir.join("carry-over.json").is_file()),
             updates_before: updates,
             stock_models: kelvin_engine::pcb::model3d::stock::cache_dir().map_or(0, |dir| kelvin_engine::pcb::model3d::stock::cache_size(&dir)),
             stock_absent: kelvin_engine::pcb::model3d::stock::cache_dir().map_or(0, |dir| kelvin_engine::pcb::model3d::stock::read_manifest(&dir).absent.len()),
@@ -686,6 +690,7 @@ impl State {
                 preferences.sketch[*index] = !preferences.sketch[*index];
                 preferences.sketch_changed = true;
             }
+            Row::PointerHints => preferences.hints_on = !preferences.hints_on,
             Row::KelvinUpdates => preferences.updates = !preferences.updates,
             Row::Habit(_, key) => {
                 let on = !preferences.flag(item, file);
@@ -817,6 +822,11 @@ impl State {
                 preferences.habits.save(&dir);
             }
         }
+        if failures.is_empty() && let Some(dir) = dir && self.ui.hints_on != preferences.hints_on
+            && let Err(error) = crate::ledger::save_hints(dir, preferences.hints_on)
+        {
+            failures.push(error);
+        }
         if let Some(first) = failures.first() {
             preferences.failed = Some(not_saved(first));
             self.preferences = Some(preferences);
@@ -832,6 +842,7 @@ impl State {
     }
 
     fn apply_preferences(&mut self, preferences: &Preferences) {
+        self.ui.hints_on = preferences.hints_on;
         self.ui.habits = preferences.habits;
         self.apply_habits();
         self.ui.move_keeps_wires = preferences.move_keeps_wires;

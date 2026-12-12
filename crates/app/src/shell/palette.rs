@@ -126,7 +126,7 @@ fn runnables(s: &State, in_view: impl Fn(Scope) -> bool) -> Vec<Runnable> {
     let binds = &s.keymap.binds;
     let own = |b: &Binding| b.scope != Scope::Everywhere && in_view(b.scope);
     let replaced = |b: &Binding| b.scope == Scope::Everywhere && binds.iter().any(|o| own(o) && o.name == b.name);
-    let actions = binds.iter().filter(|b| in_view(b.scope) && !replaced(b)).map(|b| Runnable { target: Target::Command(b.action), label: super::chrome::ellipsis(s.tr(&b.name)), name: None, aliases: aliases::words(s, &Target::Command(b.action)), meta: meta(b) });
+    let actions = binds.iter().filter(|b| in_view(b.scope) && !replaced(b) && crate::ai_switch::visible(s, b.action)).map(|b| Runnable { target: Target::Command(b.action), label: super::chrome::ellipsis(s.tr(&b.name)), name: None, aliases: aliases::words(s, &Target::Command(b.action)), meta: meta(b) });
     let commands = COMMANDS.iter().filter(|def| in_view(command_scope(def)) && Dialog::of_command(def.name).is_none()).map(|def: &'static CommandDef| Runnable {
         target: Target::Engine(def.name),
         label: def.title.to_owned(),
@@ -873,6 +873,7 @@ mod tests {
         let _ = std::fs::remove_file(&sheet);
         let views = [(View::Board, false), (View::Schematic, false), (View::Symbol, false), (View::Gerber, false), (View::Board3d, false), (View::Board, true)];
         for (label, target) in rows.into_iter().chain(commands) {
+            s.ui.ai = target != Target::Command(Action::TurnAiOn);
             let label = crate::shell::chrome::ellipsis(&label);
             let reached = views.into_iter().any(|(view, manager)| {
                 s.ui.view = view;

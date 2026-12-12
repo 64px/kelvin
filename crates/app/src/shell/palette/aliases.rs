@@ -18,6 +18,7 @@ fn of_id(id: &str, out: &mut Vec<&'static str>) {
 pub(super) fn words(s: &State, target: &Target) -> Vec<&'static str> {
     let mut out = Vec::new();
     match target {
+        Target::Command(super::super::keymap::Action::TurnAiOn | super::super::keymap::Action::TurnAiOff) => out.push("AI agents"),
         Target::Command(action) => of_id(s.keymap.binding(*action).id, &mut out),
         Target::Engine(name) => {
             if let Some(def) = find_command(name) {

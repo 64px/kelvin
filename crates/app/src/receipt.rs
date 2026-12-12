@@ -72,7 +72,7 @@ pub(crate) fn installed(s: &mut State, elapsed: f64) {
     let own = crate::project_manager::welcome::demo_folder().is_none_or(|demos| !project.starts_with(demos));
     let (footprints, layers) = (board.footprints.len(), board.copper_layer_count);
     ledger::record(Event::FirstBoard { own, open_ms: press_to_live_board_ms, footprints, layers });
-    if own && !crate::dialogs::session_only() {
+    if own && s.ui.ai && !crate::dialogs::session_only() {
         let ledger = ledger::read();
         if ledger.first_board.is_some_and(|board| board.own) && !ledger.agents.contains_key("offered") && !ledger.agents.contains_key("first_message") {
             s.receipt.offer = Some(Offer::Waiting(s.ui.now + 90.0));

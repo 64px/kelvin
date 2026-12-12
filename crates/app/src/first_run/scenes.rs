@@ -45,7 +45,7 @@ fn projects_history() -> String {
     projects().iter().map(|file| format!("\"{}\"", file.to_string_lossy().replace('\\', "/"))).collect::<Vec<_>>().join(",")
 }
 
-fn fixtures(name: &str, versions: &[&str]) -> (Machine, PathBuf, PathBuf) {
+pub(super) fn fixtures(name: &str, versions: &[&str]) -> (Machine, PathBuf, PathBuf) {
     fixtures_with(name, versions, &projects_history())
 }
 

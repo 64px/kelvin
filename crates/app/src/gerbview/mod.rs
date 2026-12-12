@@ -456,9 +456,9 @@ impl Gerbview {
 
 fn dialog_options(dialog: Dialog) -> FileDialogOptions {
     match dialog {
-        Dialog::List(Kind::Gerber) => FileDialogOptions { title: "Open Gerber File(s)".into(), ..FileDialogOptions::default() }.filter("Gerber files", &["gbr", "gtl", "gbl", "gto", "gbo", "gts", "gbs", "gtp", "gbp", "gko", "gm1", "pho"]),
+        Dialog::List(Kind::Gerber) => FileDialogOptions { title: "Open Gerber Files…".into(), ..FileDialogOptions::default() }.filter("Gerber files", &["gbr", "gtl", "gbl", "gto", "gbo", "gts", "gbs", "gtp", "gbp", "gko", "gm1", "pho"]),
         Dialog::List(Kind::Excellon) => FileDialogOptions { title: "Open NC (Excellon) Drill File(s)".into(), ..FileDialogOptions::default() }.filter("Drill files", &["drl", "xln", "exc", "nc"]),
-        Dialog::List(Kind::Detect) => FileDialogOptions { title: "Open Autodetected File(s)".into(), ..FileDialogOptions::default() },
+        Dialog::List(Kind::Detect) => FileDialogOptions { title: "Open Gerber Files…".into(), ..FileDialogOptions::default() },
         Dialog::Job => FileDialogOptions { title: "Open Gerber Job File".into(), ..FileDialogOptions::default() }.filter("Gerber job file", &["gbrjob"]),
         Dialog::Zip => FileDialogOptions { title: "Open Zip File".into(), ..FileDialogOptions::default() }.filter("Zip file", &["zip"]),
     }

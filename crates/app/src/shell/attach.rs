@@ -196,6 +196,26 @@ fn reply_value(reply: Reply) -> Value {
 }
 
 impl State {
+    pub(crate) fn start_agent_listener(&mut self) {
+        if self.support.helper_launch || (rune::is_headless() && std::env::var_os(PORT_VAR).is_none()) {
+            return;
+        }
+        if let Some(waker) = self.waker.clone() {
+            self.listen_for_agents(port(), kelvin_engine::project::user_settings_dir().as_deref(), waker);
+        }
+    }
+
+    pub(crate) fn listen_for_agents(&mut self, port: u16, dir: Option<&Path>, waker: Waker) {
+        if !self.ui.ai || self.first_run.is_some() || self.agents.port.is_some() {
+            return;
+        }
+        match listen(port, dir, waker) {
+            Ok(listening) => self.agents.listening(listening),
+            Err(error) if !cfg!(test) => eprintln!("kelvin: agents cannot attach on port {port}: {error}"),
+            Err(_) => {}
+        }
+    }
+
     pub(crate) fn owns_agent_event(&self, event: &Event) -> bool {
         match event {
             Event::Connected { run: Some(run), .. } => self.agent_bar.running.as_ref().is_some_and(|running| &running.run == run),

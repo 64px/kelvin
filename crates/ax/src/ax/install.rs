@@ -366,7 +366,48 @@ fn entry_text(exe: &str, indent: &str, shape: Shape) -> String {
     format!("{{\n{}\n{indent}}}", fields.join(",\n"))
 }
 
+pub fn disconnect(machine: &Machine, client: Client, exe: &str) -> Result<(), AxError> {
+    let path = client.config(machine);
+    let before = current(&path)?;
+    let refused = || AxError::new(Fault::Refused, Some(&path.to_string_lossy()), "the Kelvin entry changed or could not be verified", "check the file before removing the entry");
+    if client.entry_link(machine, exe) != Link::Connected {
+        return Err(refused());
+    }
+    let after = if client == Client::Codex {
+        let mut doc = before.parse::<toml_edit::Document>().map_err(|_| refused())?;
+        doc.get_mut("mcp_servers").and_then(toml_edit::Item::as_table_like_mut).and_then(|servers| servers.remove("kelvin")).ok_or_else(refused)?;
+        doc.to_string()
+    } else {
+        let shape = client.shape();
+        let mut wanted = parsed(&before, shape).map_err(|_| refused())?;
+        wanted.get_mut(shape.servers).and_then(Value::as_object_mut).and_then(|servers| servers.remove("kelvin")).ok_or_else(refused)?;
+        let root = object_at(&before, skip_space(&before, 0, shape), shape).ok_or_else(refused)?;
+        let field = root.members.iter().find(|member| member.key == shape.servers).ok_or_else(refused)?;
+        let servers = object_at(&before, field.value.start, shape).ok_or_else(refused)?;
+        let index = servers.members.iter().position(|member| member.key == "kelvin").ok_or_else(refused)?;
+        let entry = &servers.members[index];
+        let next = skip_space(&before, entry.value.end, shape);
+        let mut output = before.clone();
+        if before.as_bytes().get(next) == Some(&b',') {
+            output.remove(next);
+            output.replace_range(entry.start..entry.value.end, "");
+        } else {
+            output.replace_range(entry.start..entry.value.end, "");
+            if index > 0 {
+                let comma = skip_space(&before, servers.members[index - 1].value.end, shape);
+                output.remove(comma);
+            }
+        }
+        if parsed(&output, shape).ok().as_ref() != Some(&wanted) {
+            return Err(refused());
+        }
+        output
+    };
+    write_change(Preview { file: path, before, after }).map(|_| ())
+}
+
 struct Member {
+    start: usize,
     key: String,
     value: Range<usize>,
 }
@@ -458,6 +499,7 @@ fn object_at(text: &str, open: usize, shape: Shape) -> Option<Object> {
         return Some(Object { open, close: at, members });
     }
     loop {
+        let key_start = at;
         let key_end = value_end(text, at, shape)?;
         let key: String = serde_json::from_str(&text[at..key_end]).ok()?;
         at = skip_space(text, key_end, shape);
@@ -466,7 +508,7 @@ fn object_at(text: &str, open: usize, shape: Shape) -> Option<Object> {
         }
         let start = skip_space(text, at + 1, shape);
         let end = value_end(text, start, shape)?;
-        members.push(Member { key, value: start..end });
+        members.push(Member { start: key_start, key, value: start..end });
         at = skip_space(text, end, shape);
         match bytes.get(at) {
             Some(b',') => {

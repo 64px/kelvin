@@ -280,7 +280,7 @@ fn transcript(s: &State, waiting: bool) -> El {
 
 pub fn view(s: &State) -> Option<El> {
     let bar = &s.agent_bar;
-    if !bar.open {
+    if !bar.open || (!s.ui.ai && s.first_run.is_none()) {
         return None;
     }
     let c = &s.theme.c;

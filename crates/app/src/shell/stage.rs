@@ -713,8 +713,46 @@ pub fn view(s: &State, frame: &Frame, scale: f32) -> El {
     area.children(canvas_overlays(s, canvas_shown))
 }
 
+pub(super) fn empty_scene(s: &mut State, schematic: bool) {
+    use kelvin_engine::project::{create, env_vars::Environment};
+
+    let folder = std::env::temp_dir().join(format!("kelvin-empty-{}", std::process::id()));
+    let project = folder.join("New board.kicad_pro");
+    create::create_new_project(&project, schematic, &Environment::new()).expect("empty project");
+    if !schematic {
+        std::fs::write(project.with_extension("kicad_pcb"), create::stub_board()).expect("empty board");
+    }
+    s.install(super::open::open(&project, s.look(), None).expect("open the empty project"));
+    s.manager.shown = false;
+    s.set_view(View::Board);
+}
+
+fn empty_board(s: &State) -> Option<El> {
+    use super::chrome::{Weight, button_caps};
+    use super::keymap::Action::UpdatePcbFromSchematic;
+
+    if s.ui.view != View::Board || !matches!(s.opening, Opening::Ready) || s.tools.active.is_some() || s.first_run.is_some() {
+        return None;
+    }
+    let (_, board) = s.engine.as_ref()?.design().board.as_ref()?;
+    if !board.footprints.is_empty() || !board.tracks.is_empty() || !board.drawings.is_empty() || !board.zones.is_empty() || !board.points.is_empty() {
+        return None;
+    }
+    let content = if s.sheets.is_some() {
+        let update = button_caps(&s.theme.kit, &s.theme.c, "empty-update", "Update PCB from Schematic", s.keymap.caps(UpdatePcbFromSchematic), Weight::Secondary)
+            .on_press(|s: &mut State| s.run(UpdatePcbFromSchematic));
+        notice(s, "empty-board", "This board has no footprints yet.".into(), "Update PCB from Schematic adds the parts of your schematic.".into(), false).child(update.mt(crate::theme::step::S1H))
+    } else {
+        notice(s, "empty-board", "This board is empty.".into(), String::new(), false)
+    };
+    Some(el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().child(content))
+}
+
 pub(super) fn canvas_overlays(s: &State, canvas_shown: bool) -> Vec<El> {
     let mut out: Vec<El> = tools::grid(s).into_iter().collect();
+    if canvas_shown {
+        out.extend(empty_board(s));
+    }
     out.extend(tools::cursor(s).filter(|_| canvas_shown));
     out.extend(s.ui.marquee.map(|m| marquee(s, m)));
     out.extend(tools::overlay(s));

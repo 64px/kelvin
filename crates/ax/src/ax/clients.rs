@@ -316,7 +316,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::ax::install::{connect, install_in};
+    use crate::ax::install::{connect, disconnect, install_in};
 
     const EXE: &str = "/Applications/Kelvin.app/Contents/MacOS/kelvin";
 
@@ -332,6 +332,30 @@ mod tests {
 
     fn read(path: &Path) -> String {
         std::fs::read_to_string(path).unwrap()
+    }
+
+    #[test]
+    fn removal_keeps_unrelated_entries_comments_and_edits_made_after_confirmation() {
+        let machine = home("remove");
+        for client in [Client::Cursor, Client::VsCode, Client::Codex] {
+            let file = client.config(&machine);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            let old = match client {
+                Client::VsCode => "{\"servers\": { /* my entry */ \"other\": {}, \"kelvin\": {\"command\":\"kelvin\",\"args\":[\"mcp\"]}, }}",
+                Client::Codex => "# my entry\n[mcp_servers.other]\ncommand = 'other'\n[mcp_servers.kelvin]\ncommand = 'kelvin'\nargs = ['mcp']\n",
+                _ => "{\"mcpServers\": {\"kelvin\": {\"command\":\"kelvin\",\"args\":[\"mcp\"]}, \"other\": {}}}",
+            };
+            std::fs::write(&file, old).unwrap();
+            disconnect(&machine, client, "kelvin").unwrap();
+            let after = std::fs::read_to_string(&file).unwrap();
+            assert_eq!(client.entry_link(&machine, "kelvin"), Link::Absent);
+            assert_eq!(std::fs::read_to_string(format!("{}.bak", file.display())).unwrap(), old);
+            assert!(after.contains("other") && (client == Client::Cursor || after.contains("my entry")));
+            let changed = old.replace("mcp\"", "user\"").replace("'mcp'", "'user'");
+            std::fs::write(&file, &changed).unwrap();
+            assert!(disconnect(&machine, client, "kelvin").is_err());
+            assert_eq!(std::fs::read_to_string(file).unwrap(), changed);
+        }
     }
 
     #[test]

@@ -518,6 +518,8 @@ pub struct Ui {
     Window pub common: Box<CommonSettings>,
     Window pub toolbars: Box<toolbar_config::Toolbars>,
     Window pub eeschema: Box<EeschemaSettings>,
+    Window pub ai: bool,
+    Window pub hints_on: bool,
     Window pub move_keeps_wires: bool,
     Window pub pcbnew: Box<PcbnewSettings>,
     Window pub symbol_editor: Box<SymbolEditorSettings>,
@@ -725,8 +727,6 @@ pub fn init() -> State {
     s.calculator = calculator.map(Box::new);
     s.ui.advanced = kelvin_engine::project::advanced_config::AdvancedConfig::from_user_settings();
     s.load_app_settings();
-    crate::ledger::record(crate::ledger::Event::Session);
-    s.palette.saw_kicad_keys = crate::ledger::read().reopened.contains_key("coming_from_kicad");
     s.check_first_run();
     if let (true, Some((width, height))) = (args.headless(), args.size) {
         let [_, _, free_w, free_h] = frame::Frame::of(&s, [width, height]).free();
@@ -837,6 +837,8 @@ impl State {
                 common: Box::default(),
                 toolbars: Box::default(),
                 eeschema: Box::default(),
+                ai: true,
+                hints_on: true,
                 move_keeps_wires: crate::preferences::wires::at_start(),
                 pcbnew: Box::default(),
                 symbol_editor: Box::default(),
@@ -1000,19 +1002,14 @@ impl State {
 
 pub fn setup(s: &mut State, waker: Waker) {
     crate::intro::wake(s, waker.clone());
-    if !s.support.helper_launch && (!rune::is_headless() || std::env::var_os(attach::PORT_VAR).is_some()) {
-        match attach::listen(attach::port(), kelvin_engine::project::user_settings_dir().as_deref(), waker.clone()) {
-            Ok(listening) => s.agents.listening(listening),
-            Err(error) if !cfg!(test) => eprintln!("kelvin: agents cannot attach on port {}: {error}", attach::port()),
-            Err(_) => {}
-        }
-    }
     if let Some(path) = s.pending.take() {
         s.open_project(path, waker.clone());
     }
     s.background_jobs.set_notify(Some(waker.clone()));
     s.start_launch_services(waker.clone());
     s.waker = Some(waker);
+    s.start_agent_listener();
+    crate::first_run::newer::start(s);
     s.start_first_save_backup();
     s.sync_api_server();
     s.start_queued_gerbers();
@@ -1933,6 +1930,9 @@ impl State {
     }
 
     pub fn run(&mut self, a: Action) {
+        if !crate::ai_switch::visible(self, a) {
+            return;
+        }
         let before = self.ui.common.input_hotkey_feedback.then(|| status_flash::shown(self));
         self.run_unflashed(a);
         if let Some(before) = before {
@@ -2582,14 +2582,12 @@ impl State {
             Action::ToggleOverrideItemColors => self.toggle_override_item_colors(),
             Action::RemapSymbols => crate::dialogs::open(self, &crate::dialogs::sch::REMAP_SYMBOLS),
             Action::DiffSymbol => self.diff_selected_symbol(),
-            Action::ComingFromKicad => {
-                palette::hotkeys::open_differs(self);
-                self.palette.saw_kicad_keys = true;
-                crate::ledger::record(crate::ledger::Event::Reopened { from: "coming_from_kicad".to_owned() });
-            }
+            Action::ComingFromKicad => palette::hotkeys::open_differs(self),
             Action::BringKicadSettingsAgain => self.open_first_run_again(),
             Action::KicadImport => self.open_kicad_import(),
             Action::ShowFirstRun => self.show_first_run(),
+            Action::TurnAiOn => crate::ai_switch::set(self, true),
+            Action::TurnAiOff => crate::ai_switch::set(self, false),
             Action::ConnectAgentOutside => self.open_connect_agents(),
             Action::Hotkeys => palette::hotkeys::open(self),
             Action::About => palette::about::open(self),
@@ -2887,7 +2885,8 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !palette::blocks_canvas_keys(s, tx) && !modal && tools::on_key(s, ev, tx) {
         return true;
     }
-    let candidates = s.keymap.actions(ev, tx, s.area());
+    let mut candidates = s.keymap.actions(ev, tx, s.area());
+    candidates.retain(|action| crate::ai_switch::visible(s, *action));
     let Some(a) = candidates.iter().copied().find(|a| palette::disabled(s, &palette::Target::Command(*a)).is_none()).or_else(|| candidates.first().copied()) else { return false };
     if candidates.contains(&Action::Undo) && crate::dialogs::pcb::footprint_checker::restore_deleted(s) { return true; }
     if (palette::blocks_canvas_keys(s, tx) && a != Action::Palette) || modal { return false; }
@@ -3090,13 +3089,6 @@ pub(super) fn canvas_key(s: &State) -> Option<String> {
     (s.ui.view != View::Board3d).then(|| format!("canvas{}", s.ui.view.canvas()))
 }
 
-fn proposal_card(s: &State, frame: &frame::Frame) -> Option<El> {
-    let proposal = s.doc.agent.proposal.as_ref()?;
-    let [_, _, free_w, _] = frame.free();
-    let width = agent::CARD_W.min((free_w - 2.0 * space::EDGE).max(0.0));
-    Some(frame.pin_in_free(row().key("proposal-row").justify_center().child(agent::proposal(s, proposal, width)), Some(56.0), Some(space::EDGE), None, Some(space::EDGE)))
-}
-
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.ds.is_some() {
         return drawing_sheet_editor::view(s, cx);
@@ -3165,7 +3157,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(strips.then(|| gerbview::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(strips.then(|| viewer3d::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(has_notice.then(|| frame.pin_in_free(free_notices, Some(56.0), Some(0.0), None, Some(0.0))))
-        .children(proposal_card(s, &frame))
+        .children(agent::proposal_card(s, &frame))
         .children(agentbar::view(s).map(|bar| frame.pin_in_free(row().key("agent-bar-row").justify_center().child(bar.tab_index(2)), None, Some(0.0), Some(agent_bottom), Some(0.0))))
         .children(history::popover(s, &frame).map(|p| chrome_stop(p, 7)))
         .child(frame.pin_in_free(col().key("notices").gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)), None, Some(e), Some(12.0), None))

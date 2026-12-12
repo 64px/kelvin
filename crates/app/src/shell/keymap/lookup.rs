@@ -1,6 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
-use kelvin_engine::action::{BoundAction, find_action};
+use std::path::Path;
+use kelvin_engine::action::hotkey_store::HotkeyStore;
+use kelvin_engine::action::hotkeys_basic::read_hot_key_config_into_actions;
+use kelvin_engine::action::{BoundAction, default_bindings, find_action};
+use super::UserHotkeys;
 use rune::KeyPlatform;
 
 use super::{Action, Binding, Keymap, ROWS, Row, differs::{DIFFERENCES, lacks_kicad_key}, kicad_caps, kicad_chord};
@@ -106,4 +110,23 @@ impl Keymap {
     pub(in crate::shell) fn key_hits(&self, chord: &rune::Chord) -> &[KeyHit] {
         self.by_chord.get(&canon_chord(chord, KeyPlatform::current())).map_or(&[], Vec::as_slice)
     }
+}
+
+pub(super) fn kicad_hotkeys(settings_dir: Option<&Path>) -> UserHotkeys {
+    let mut bound = default_bindings();
+    if let Some(dir) = settings_dir {
+        read_hot_key_config_into_actions(&dir.join("user.hotkeys"), &mut bound);
+    }
+    kicad_hotkeys_of(bound)
+}
+
+pub(in crate::shell) fn kicad_hotkeys_of(bound: Vec<BoundAction<'static>>) -> UserHotkeys {
+    let store = HotkeyStore::init(bound.clone(), false);
+    let mut keys = HashMap::new();
+    for hotkey in store.get_sections().iter().flat_map(|section| &section.hot_keys) {
+        if let Some(&index) = hotkey.actions.first() {
+            keys.insert(store.actions[index].action.name, (hotkey.edit_keycode, hotkey.edit_keycode_alt));
+        }
+    }
+    UserHotkeys { keys, bound }
 }

@@ -147,7 +147,14 @@ fn body_row(p: &Preferences, at: (usize, usize), t: &crate::theme::Theme) -> El 
             let kind = *kind;
             let asking = kind == Maintenance::ResetAll && p.confirm_reset;
             let button = chip(format!("preferences-maintain-{page}-{index}"), (*label).to_owned(), asking, c);
-            let button = if kind == Maintenance::BrowsePython {
+            if kind == Maintenance::RemoveImport && !p.can_remove_import {
+                return row().items_center().px(space::ROW_PAD).py(crate::theme::step::HALF).gap(8.0)
+                    .child(button.disabled(true).opacity(crate::theme::motion::DISABLED_OPACITY))
+                    .child(text("Nothing was brought over.").font(ty::LABEL).color(c.ink_muted).wrap());
+            }
+            let button = if kind == Maintenance::SaveReport {
+                button.on_press_tx(|_: &mut State, tx| crate::first_run::report::save(tx))
+            } else if kind == Maintenance::BrowsePython {
                 button.on_press_tx(|_: &mut State, tx| super::plugin_status::browse_python(tx))
             } else {
                 button.on_press(move |s: &mut State| s.preferences_maintain(kind))
@@ -179,9 +186,11 @@ fn body_row(p: &Preferences, at: (usize, usize), t: &crate::theme::Theme) -> El 
             let check = Checkbox::new(p.flag(item, file)).disabled(p.greyed(page, index)).on_toggle(move |s: &mut State| s.preferences_toggle(page, index)).build(&p.kit).key(format!("preferences-check-{page}-{index}")).label(*label);
             row().gap(8.0).items_center().px(space::ROW_PAD).min_h(ROW_H).child(check).child(text(*label).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
         }
-        Row::KelvinUpdates => {
-            let check = Checkbox::new(p.updates).on_toggle(move |s: &mut State| s.preferences_toggle(page, index)).build(&p.kit).key(format!("preferences-check-{page}-{index}")).label("Check for Kelvin updates on startup");
-            row().gap(8.0).items_center().px(space::ROW_PAD).min_h(ROW_H).child(check).child(text("Check for Kelvin updates on startup").font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
+        Row::KelvinUpdates | Row::PointerHints => {
+            let label = item.label().unwrap_or_default();
+            let on = if matches!(item, Row::PointerHints) { p.hints_on } else { p.updates };
+            let check = Checkbox::new(on).on_toggle(move |s: &mut State| s.preferences_toggle(page, index)).build(&p.kit).key(format!("preferences-check-{page}-{index}")).label(label);
+            row().gap(8.0).items_center().px(space::ROW_PAD).min_h(ROW_H).child(check).child(text(label).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
         }
         Row::KelvinModelCache => {
             let line = match p.stock_models {

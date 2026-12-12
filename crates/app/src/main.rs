@@ -49,6 +49,7 @@ mod kelvin_json;
 mod simulator;
 mod connect_agents;
 mod first_run;
+mod ai_switch;
 mod ledger;
 mod receipt;
 mod support;

@@ -91,6 +91,9 @@ fn run(machine: &Machine, client: Client, exe: &str, replace: bool) -> Result<()
 
 impl State {
     pub fn connect_agent(&mut self, client: Client, replace: bool) {
+        if !self.ui.ai {
+            return;
+        }
         let Some(open) = self.connect_agents.as_mut() else { return };
         let agents = &mut open.agents;
         let (Some(machine), Some(exe)) = (agents.machine.clone(), agents.exe.clone()) else { return };
