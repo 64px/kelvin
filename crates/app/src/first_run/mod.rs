@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use kelvin_ax::ax::Client;
-use kelvin_engine::project::carry_over::{self, Found, Part, Parts, Problem, Report, Scan};
+use kelvin_engine::project::carry_over::{self, Found, Ledger, Part, Parts, Problem, Report, Scan};
 use kelvin_engine::project::env_vars::Environment;
 use kelvin_engine::project::library_table::LibraryTableType;
 use kelvin_engine::project::start_wizard::{apply_library_defaults, apply_settings_defaults, installed_kicad, invalid_global_tables, settings_need_user_input};
@@ -75,6 +75,8 @@ pub struct FirstRun {
     pub too_new: Vec<String>,
     pub installed: Option<PathBuf>,
     pub again: bool,
+    pub has_ledger: bool,
+    pub report: Option<Ledger>,
     pub found: Vec<Found>,
     pub source: usize,
     pub parts: Parts,
@@ -110,9 +112,17 @@ impl FirstRun {
         FirstRun::build(dir, environment, agents, again)
     }
 
+    pub fn report(dir: PathBuf, environment: Environment, ledger: Ledger) -> FirstRun {
+        let mut open = FirstRun::build(dir, environment, Agents::default(), false);
+        open.has_ledger = true;
+        open.report = Some(ledger);
+        open
+    }
+
     fn build(dir: PathBuf, environment: Environment, agents: Agents, again: bool) -> FirstRun {
         let missing = invalid_global_tables(&dir);
         let needs_settings = settings_need_user_input(&dir);
+        let has_ledger = carry_over::read_ledger(&dir).map(|ledger| ledger.is_some()).unwrap_or(false);
         FirstRun {
             dir,
             environment,
@@ -124,6 +134,8 @@ impl FirstRun {
             too_new: Vec::new(),
             installed: None,
             again,
+            has_ledger,
+            report: None,
             found: Vec::new(),
             source: 0,
             parts: Parts::default(),
@@ -271,6 +283,20 @@ impl State {
         self.open_first_run(open);
     }
 
+    pub fn open_kicad_import(&mut self) {
+        if self.first_run.is_some() || session_only() {
+            return;
+        }
+        let Some(dir) = user_settings_dir() else { return };
+        match carry_over::read_ledger(&dir) {
+            Ok(Some(ledger)) => {
+                let open = FirstRun::report(dir, Environment::from_process(), ledger);
+                self.open_first_run(open);
+            }
+            Ok(None) | Err(_) => {}
+        }
+    }
+
     pub fn open_first_run(&mut self, mut open: FirstRun) {
         self.set_view(View::Board);
         open.held_bar = std::mem::take(&mut self.agent_bar);
@@ -279,7 +305,7 @@ impl State {
 
     pub fn first_run_primary(&mut self, animate: bool) {
         let open = run(self);
-        if open.busy() || open.scanning.is_some() || open.blocked.is_some() {
+        if open.busy() || open.scanning.is_some() || open.blocked.is_some() || open.report.is_some() {
             return;
         }
         match open.step {
@@ -420,6 +446,79 @@ impl State {
         self.close_first_run(false);
     }
 
+    pub fn first_run_report_done(&mut self) {
+        if run(self).busy() {
+            return;
+        }
+        self.close_first_run(false);
+    }
+
+    pub fn first_run_report_again(&mut self) {
+        if run(self).busy() {
+            return;
+        }
+        self.close_first_run(false);
+        self.open_first_run_again();
+    }
+
+    pub fn first_run_fix_missing(&mut self, at: usize) {
+        let open = run(self);
+        if open.busy() {
+            return;
+        }
+        let Some(ledger) = open.report.as_ref() else { return };
+        let Some(missing) = ledger.missing.get(at) else { return };
+        let (table, variable) = (missing.table, matches!(missing.because, carry_over::Missing::VariableUnset(_)));
+        self.close_first_run(false);
+        if variable {
+            self.open_configure_paths();
+        } else {
+            match table {
+                LibraryTableType::Symbol => self.open_library_tables(kelvin_engine::library::LibraryKind::Symbol),
+                LibraryTableType::Footprint => self.open_library_tables(kelvin_engine::library::LibraryKind::Footprint),
+                LibraryTableType::DesignBlock => self.open_library_tables(crate::library_tables::TableKind::DesignBlock),
+            }
+        }
+    }
+
+    pub fn first_run_remove(&mut self) {
+        let open = run(self);
+        if open.busy() {
+            return;
+        }
+        let dir = open.dir.clone();
+        let keys_came = match &open.report {
+            Some(ledger) => ledger.parts.keys,
+            None => carry_over::read_ledger(&dir).map(|ledger| ledger.map_or(false, |ledger| ledger.parts.keys)).unwrap_or(false),
+        };
+        match carry_over::undo(&dir) {
+            Ok(report) if report.failed.is_empty() => {
+                if keys_came {
+                    self.use_keymap(Preset::Kelvin);
+                }
+                self.load_app_settings();
+                self.close_first_run(false);
+                self.toast("Removed what was brought over. Kelvin's own settings are back.", "", false);
+            }
+            Ok(report) => {
+                let failures = report.failed.iter().map(|(path, cause)| format!("{}: {cause}", path.display())).collect::<Vec<_>>().join("\n");
+                self.toast("Some files were not removed", failures, false);
+                let open = run(self);
+                open.has_ledger = carry_over::read_ledger(&dir).map(|ledger| ledger.is_some()).unwrap_or(false);
+                if let Ok(Some(ledger)) = carry_over::read_ledger(&dir) {
+                    open.report = Some(ledger);
+                }
+            }
+            Err(carry_over::UndoError::NothingBrought) => {
+                run(self).has_ledger = false;
+                self.toast("Nothing was brought over", "", false);
+            }
+            Err(carry_over::UndoError::Ledger(cause)) => {
+                self.toast("The record of what was brought over cannot be read", cause, false);
+            }
+        }
+    }
+
     fn finish_gate(&mut self) {
         if run(self).again {
             self.close_first_run(false);
@@ -546,7 +645,7 @@ impl State {
                 (true, added) => format!("Kelvin added to {added} agents"),
             };
             self.close_first_run(false);
-            self.toast(format!("Brought over from {name}"), agents, false);
+            self.toast_with_action(format!("Brought over from {name}"), agents, ("See report", Action::KicadImport));
             return;
         }
         match project {
@@ -614,11 +713,13 @@ pub fn root(s: &State, window: [f32; 2], reduced_motion: bool) -> El {
 
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(open) = s.first_run.as_ref() else { return false };
-    let (step, chosen, boards, ai, blocked, again_first) = (open.step, open.chosen, open.boards.len(), open.ai, open.blocked.is_some(), open.again && (open.blocked.is_some() || open.step == open.first_step()));
+    let (step, chosen, boards, ai, blocked, again_first, report) = (open.step, open.chosen, open.boards.len(), open.ai, open.blocked.is_some(), open.again && (open.blocked.is_some() || open.step == open.first_step()), open.report.is_some());
     match ev.key {
         Key::Enter => {
             tx.instant();
-            if blocked {
+            if report {
+                s.first_run_report_done();
+            } else if blocked {
                 s.first_run_gate_primary(tx);
             } else {
                 s.first_run_primary(false);
@@ -626,7 +727,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Key::Escape => {
             tx.instant();
-            if again_first {
+            if report {
+                s.first_run_report_done();
+            } else if again_first {
                 s.first_run_cancel();
             } else {
                 s.first_run_back();

@@ -637,3 +637,5 @@ first-run-too-new	design	none
 first-run-too-new	grade	skip onboarding	
 first-run-again	design	none	
 first-run-again	grade	skip onboarding	
+first-run-report	design	none	
+first-run-report	grade	skip onboarding	

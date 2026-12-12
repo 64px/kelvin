@@ -2621,6 +2621,7 @@ impl State {
             Action::DiffSymbol => self.diff_selected_symbol(),
             Action::ComingFromKicad => palette::hotkeys::open_differs(self),
             Action::BringKicadSettingsAgain => self.open_first_run_again(),
+            Action::KicadImport => self.open_kicad_import(),
             Action::ShowFirstRun => self.show_first_run(),
             Action::ConnectAgentOutside => self.open_connect_agents(),
             Action::Hotkeys => palette::hotkeys::open(self),

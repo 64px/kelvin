@@ -660,6 +660,7 @@ pub enum Action {
     BringKicadSettingsAgain,
     ShowFirstRun,
     ConnectAgentOutside,
+    KicadImport,
     Command(&'static str),
 }
 
@@ -1461,6 +1462,7 @@ const ROWS: &[Row] = &[
     Row(Action::BringKicadSettingsAgain, "kelvin.Shell.bringKicadSettingsAgain", "Bring in KiCad settings again", "General", Scope::Everywhere, ""),
     Row(Action::ShowFirstRun, "kelvin.Shell.showFirstRun", "Show the first run screen", "General", Scope::Everywhere, ""),
     Row(Action::ConnectAgentOutside, "kelvin.Shell.connectAgentOutside", "Connect an agent outside Kelvin", "General", Scope::Everywhere, ""),
+    Row(Action::KicadImport, "kelvin.Shell.kicadImport", "KiCad import", "General", Scope::Everywhere, ""),
 ];
 
 fn command_of(id: &str) -> Option<&'static str> {

@@ -100,6 +100,51 @@ fn showing_the_screen_again_keeps_the_keymap_preset_and_the_agent_bar_of_a_set_u
     assert_eq!(s.agent_bar.edit.text, "mine", "the sample conversation does not replace the user's");
 }
 
+fn snapshot(dir: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+    fn walk(root: &Path, dir: &Path, out: &mut std::collections::BTreeMap<PathBuf, Vec<u8>>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(root, &path, out);
+            } else {
+                out.insert(path.strip_prefix(root).unwrap().to_path_buf(), std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    let mut out = std::collections::BTreeMap::new();
+    if dir.exists() {
+        walk(dir, dir, &mut out);
+    }
+    out
+}
+
+#[test]
+fn removing_what_was_brought_over_restores_the_files_and_forgets_the_brought_preset() {
+    let (mut s, dir, environment) = open("remove-restores");
+    s.first_run_start_fresh();
+    let own = snapshot(&dir);
+    let source = crate::test_ref::scratch("remove-restores-kicad").join("kicad").join("10.0");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(source.join("kicad_common.json"), "{\"meta\":{\"version\":4}}").unwrap();
+    std::fs::write(source.join("pcbnew.json"), "{}").unwrap();
+    std::fs::write(source.join("user.hotkeys"), "{}").unwrap();
+    carry_over::bring_over(&dir, &source, carry_over::Parts { settings: true, keys: true, colours: true, libraries: true });
+    assert!(dir.join("carry-over.json").exists(), "the import left its ledger");
+    s.keymap.preset = Preset::KiCad;
+    s.load_app_settings();
+    let ledger = carry_over::read_ledger(&dir).unwrap().expect("the ledger reads back");
+    s.open_first_run(FirstRun::report(dir.clone(), environment.clone(), ledger));
+    s.first_run_remove();
+    assert!(s.first_run.is_none(), "Remove closes the report");
+    assert_eq!(snapshot(&dir), own, "the user's files are back byte for byte");
+    assert!(carry_over::read_ledger(&dir).unwrap().is_none(), "the ledger is gone");
+    assert_eq!(s.keymap.preset, Preset::Kelvin, "the brought preset is forgotten");
+    s.use_keymap(s.keymap.preset);
+    s.load_app_settings();
+    assert_eq!(snapshot(&dir), own, "a following save does not bring the removed values back");
+    assert_eq!(s.keymap.preset, Preset::Kelvin);
+}
+
 #[test]
 fn quit_works_while_the_first_run_screen_is_open() {
     let (s, _, _) = open("first-run-quit");

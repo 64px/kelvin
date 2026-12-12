@@ -1,6 +1,6 @@
 use kelvin_app::canvas;
 use kelvin_ax::ax::Link;
-use kelvin_engine::project::carry_over::Problem;
+use kelvin_engine::project::carry_over::{Failed, Ledger, Missing, Part, Problem};
 use rune::{Cursor, Drag, El, ScrollSpec, Tx, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 
@@ -249,6 +249,78 @@ fn gate_footer(s: &State, open: &FirstRun, blocked: &Blocked) -> El {
         .child(row().h(space::BUTTON_H).mx(ALT_BLEED).items_center().children(left).child(spacer()).children(right))
 }
 
+fn report_warning(c: &Colors, words: String) -> El {
+    row().gap(step::S2).items_start()
+        .child(icon(&glyphs::WARNING_SMALL, 16.0).color(c.ink_warning).mt(2.0))
+        .child(text(words).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
+}
+
+fn report_part_row(c: &Colors, part: Part, files: Option<&[std::path::PathBuf]>, failed: &[&Failed]) -> El {
+    let name = rows::part_name(part);
+    let mut lines: Vec<El> = Vec::new();
+    if let Some(files) = files {
+        if !files.is_empty() {
+            lines.push(text(format!("{} {}", files.len(), if files.len() == 1 { "file" } else { "files" })).font(ty::LABEL).color(c.ink_muted));
+        }
+    }
+    for failure in failed {
+        let file = failure.path.file_name().map_or_else(|| failure.path.display().to_string(), |name| name.to_string_lossy().into_owned());
+        lines.push(report_warning(c, format!("Could not copy {file}: {}.", failure.error.trim_end_matches('.'))));
+    }
+    let tick = el().key(format!("first-run-report-ok-{part:?}")).size(16.0, 16.0).center().a11y_hidden().child(icon(&glyphs::CHECK_SMALL, 16.0).color(c.ink));
+    col().key(format!("first-run-report-{part:?}")).gap(step::S1)
+        .child(row().items_center().child(text(name).font(ty::BODY_MEDIUM).color(c.ink).grow(1.0).min_w(0.0)).children((files.is_some() && failed.is_empty()).then_some(tick)))
+        .children(lines)
+}
+
+fn report_column(s: &State, ledger: &Ledger) -> El {
+    let c = &s.theme.c;
+    let mut rows: Vec<El> = Vec::new();
+    for part in [Part::Settings, Part::Keys, Part::Colours, Part::Libraries] {
+        if !ledger.parts.holds(part) {
+            continue;
+        }
+        let files = ledger.report.brought.iter().find(|(held, _)| *held == part).map(|(_, files)| files.as_slice());
+        let failed: Vec<&Failed> = ledger.report.failed.iter().filter(|failure| failure.part == part).collect();
+        rows.push(report_part_row(c, part, files, &failed));
+        if part == Part::Libraries {
+            for cause in &ledger.report.library_failures {
+                rows.push(report_warning(c, cause.clone()));
+            }
+        }
+    }
+    for (at, missing) in ledger.missing.iter().enumerate() {
+        let because = match &missing.because {
+            Missing::VariableUnset(name) => format!("Uses ${name}, which is not set."),
+            Missing::NotFound => "This folder is not there.".to_owned(),
+        };
+        rows.push(col().key(format!("first-run-report-missing-{at}")).gap(step::S1)
+            .child(text(missing.nickname.clone()).font(ty::BODY_MEDIUM).color(c.ink))
+            .child(text(because).font(ty::LABEL).color(c.ink_muted).wrap())
+            .child(link(c, format!("first-run-fix-{at}"), "Fix path").on_press(move |s: &mut State| s.first_run_fix_missing(at))));
+    }
+    if !ledger.report.left.is_empty() {
+        rows.push(text(format!("Left in KiCad: {}", ledger.report.left.join(", "))).font(ty::LABEL).color(c.ink_muted).wrap());
+    }
+    col().key("first-run-report")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .scroll(ScrollSpec { stick_bottom: false })
+        .scroll_edge_fade(2.0 * space::ROW_PAD)
+        .child(heading(c, &format!("Brought over from {}.", ledger.source_name), &ledger.at))
+        .child(col().key("first-run-report-rows").mt(LEAD_GAP).gap(ROW_GAP).children(rows))
+}
+
+fn report_footer(s: &State, open: &FirstRun) -> El {
+    let c = &s.theme.c;
+    let remove = link(c, "first-run-remove", "Remove what was brought over").on_press(|s: &mut State| s.first_run_remove());
+    let again = link(c, "first-run-again", "Bring it over again").on_press(|s: &mut State| s.first_run_report_again());
+    col().key("first-run-footer")
+        .pt(step::S3)
+        .gap(step::S2)
+        .child(primary(c, "Done".to_owned(), !open.busy()).on_press(|s: &mut State| s.first_run_report_done()))
+        .child(row().h(space::BUTTON_H).mx(ALT_BLEED).items_center().child(remove).child(spacer()).child(again))
+}
+
 fn step_column(s: &State, open: &FirstRun, shown: Step, which: Step) -> El {
     let c = &s.theme.c;
     let (title, lead, body) = match which {
@@ -295,6 +367,9 @@ fn primary(c: &Colors, label: String, enabled: bool) -> El {
 }
 
 fn footer(s: &State, open: &FirstRun) -> El {
+    if open.report.is_some() {
+        return report_footer(s, open);
+    }
     if let Some(blocked) = &open.blocked {
         return gate_footer(s, open, blocked);
     }
@@ -314,8 +389,9 @@ fn footer(s: &State, open: &FirstRun) -> El {
     let fresh = || Some(link(c, "first-run-fresh", "Start fresh").on_press(|s: &mut State| s.first_run_start_fresh()));
     let cancel = || Some(link(c, "first-run-cancel", "Cancel").on_press(|s: &mut State| s.first_run_cancel()));
     let fresh_or_cancel = || if open.again { cancel() } else { fresh() };
+    let remove = || Some(link(c, "first-run-remove", "Remove what was brought over").on_press(|s: &mut State| s.first_run_remove()));
     let (left, right): (Option<El>, Option<El>) = match open.step {
-        Step::Kicad => (None, fresh_or_cancel()),
+        Step::Kicad => ((open.again && open.has_ledger).then(remove).flatten(), fresh_or_cancel()),
         Step::Ai => ((open.first_step() < Step::Ai).then(back).flatten(), None),
         Step::Boards => (back(), Some(link(c, "first-run-other", "Open another project").on_press_tx(|s: &mut State, tx| s.first_run_browse_project(tx)))),
         Step::Failed => ((!open.everything_failed).then(|| link(c, "first-run-retry", "Try again").on_press(|s: &mut State| s.first_run_retry(true))), fresh_or_cancel()),
@@ -357,8 +433,9 @@ fn panel(s: &State, open: &FirstRun) -> El {
         .label("Set up Kelvin")
         .child(el().pin(Some(0.0), Some(0.0), Some(0.0), None).h(PAD_TOP).window_drag())
         .child(masthead(c, open.step))
-        .children(open.blocked.as_ref().map(|blocked| el().key("first-run-gate-area").grow(1.0).min_h(0.0).mt(CONTENT_TOP).child(gate_column(s, open, blocked))))
-        .children(open.blocked.is_none().then(move || el().grow(1.0).min_h(0.0).mt(CONTENT_TOP).children(steps.map(|which| step_column(s, open, open.step, which)))))
+        .children(open.report.as_ref().map(|ledger| el().key("first-run-report-area").grow(1.0).min_h(0.0).mt(CONTENT_TOP).child(report_column(s, ledger))))
+        .children((open.report.is_none() && open.blocked.is_some()).then(|| el().key("first-run-gate-area").grow(1.0).min_h(0.0).mt(CONTENT_TOP).child(gate_column(s, open, open.blocked.as_ref().expect("blocked")))))
+        .children((open.report.is_none() && open.blocked.is_none()).then(move || el().grow(1.0).min_h(0.0).mt(CONTENT_TOP).children(steps.map(|which| step_column(s, open, open.step, which)))))
         .child(footer(s, open))
 }
 

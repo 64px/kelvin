@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use kelvin_ax::ax::{Client, Machine, Os};
-use kelvin_engine::project::carry_over::{self, Problem, Scan};
+use kelvin_engine::project::carry_over::{self, Failed, Ledger, Missing, MissingLibrary, Part, Parts, Problem, Report, Scan};
+use kelvin_engine::project::library_table::LibraryTableType;
 use kelvin_engine::project::env_vars::Environment;
 use kelvin_engine::settings::settings_manager::Platform;
 
@@ -226,8 +227,39 @@ pub fn too_new(s: &mut State) {
     open_scan(s, "too-new", Scan { too_new: vec!["KiCad 11.0".to_owned()], ..Scan::default() }, None);
 }
 
+pub fn report(s: &mut State) {
+    let (_machine, _home, dir) = fixtures("report", &[]);
+    let ledger = Ledger {
+        at: "2026-12-09 14:03".to_owned(),
+        source: PathBuf::from("/Users/you/Library/Preferences/kicad/10.0"),
+        source_name: "KiCad 10.0".to_owned(),
+        parts: Parts { settings: true, keys: true, colours: true, libraries: true },
+        written: vec![PathBuf::from("kicad_common.json")],
+        replaced: Vec::new(),
+        fingerprints: Default::default(),
+        report: Report {
+            brought: vec![
+                (Part::Settings, vec![PathBuf::from("kicad_common.json"), PathBuf::from("pcbnew.json")]),
+                (Part::Colours, vec![PathBuf::from("colors/Dracula.json"), PathBuf::from("colors/Work.json")]),
+                (Part::Libraries, vec![PathBuf::from("sym-lib-table"), PathBuf::from("fp-lib-table")]),
+            ],
+            failed: vec![Failed { part: Part::Keys, path: PathBuf::from("user.hotkeys"), error: "Permission denied (os error 13)".to_owned() }],
+            left: vec!["Plugins and packages".to_owned(), "custom toolbars".to_owned()],
+            library_failures: Vec::new(),
+        },
+        problems: Vec::new(),
+        missing: vec![
+            MissingLibrary { table: LibraryTableType::Symbol, nickname: "My Parts".to_owned(), uri: "${KICAD_USER_3D}/my-parts".to_owned(), expanded: PathBuf::from("/missing/my-parts"), because: Missing::VariableUnset("KICAD_USER_3D".to_owned()) },
+            MissingLibrary { table: LibraryTableType::Footprint, nickname: "Vendor".to_owned(), uri: "/opt/vendor/footprints".to_owned(), expanded: PathBuf::from("/opt/vendor/footprints"), because: Missing::NotFound },
+        ],
+    };
+    let open = FirstRun::report(dir, Environment::new(), ledger);
+    s.open_first_run(open);
+}
+
 pub fn again(s: &mut State) {
     let (machine, home, dir) = fixtures("again", &["10.0"]);
+    put(&dir.join("carry-over.json"), "{\"at\":\"2026-12-09 14:03\",\"source\":\"/kicad/10.0\",\"source_name\":\"KiCad 10.0\",\"parts\":{\"settings\":true,\"keys\":true,\"colours\":true,\"libraries\":true},\"written\":[],\"replaced\":[],\"fingerprints\":{},\"report\":{\"brought\":[],\"failed\":[],\"left\":[],\"library_failures\":[]},\"problems\":[],\"missing\":[]}");
     let home_text = home.to_string_lossy().into_owned();
     let found = carry_over::scan(Platform::Mac, &|key| (key == "HOME").then(|| home_text.clone())).found;
     let mut open = FirstRun::new_forced(dir, Environment::new(), Agents::of(machine, Some(KELVIN.to_owned())), true);
