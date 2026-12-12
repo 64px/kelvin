@@ -252,20 +252,20 @@ fn scene_open_board(s: &mut State) {
         dump_note(&format!("review-open outline lo={lo:?} hi={hi:?} polys={} classes={classes:?} legacy_default_clr={:?} legacy_default_tw={:?} legacy_min={:?} legacy_zone_clr={:?}", outline.outline_count(), board.legacy.default_net_class.clearance, board.legacy.default_net_class.track_width, board.legacy.min_clearance, board.legacy.zone_clearance));
     }
     bar_the_way(s);
-    let mut horizontals: Vec<&(String, V2, V2)> = edges.iter().filter(|(_, a, b)| (a.x - b.x).abs() > 2 * (a.y - b.y).abs()).collect();
-    horizontals.sort_by_key(|(_, a, b)| -(a.x - b.x).abs());
-    for (index, (_, a, b)) in horizontals.iter().take(9).enumerate() {
+    if let Some((_, a, b)) = edges
+        .iter()
+        .filter(|(_, a, b)| (a.x - b.x).abs() > 2 * (a.y - b.y).abs())
+        .max_by_key(|(_, a, b)| (a.x - b.x).abs())
+    {
         let (a, b) = (*a, *b);
         let (x, y) = (f64::from(a.x) / 1e6, f64::from(a.y) / 1e6);
         let end = if b.x >= a.x { x + 4.0 } else { x - 4.0 };
         let (x0, x1) = if end < x { (end, x + 1.0) } else { (x - 1.0, end) };
-        let offset = 0.265 + 0.03 * index as f64;
-        let base = 503 + 4 * index;
         for (slot, layer) in ["F.Cu", "F.Cu", "B.Cu", "B.Cu"].iter().enumerate() {
-            let side = if slot % 2 == 0 { y + offset } else { y - offset };
-            flank_track(s, &format!("eeeeeeee-0000-4000-8000-{:012}", base + slot), x0, side, x1, layer);
+            let side = if slot % 2 == 0 { y + 0.625 } else { y - 0.625 };
+            flank_track(s, &format!("eeeeeeee-0000-4000-8000-{:012}", 503 + slot), x0, side, x1, layer);
         }
-        dump_note(&format!("review-open flanks[{index}] at {x},{y} offset={offset}"));
+        dump_note(&format!("review-open flanks at {x},{y} offset=0.625"));
     }
     let island: Option<V2> = {
         let board = s.engine.as_ref().unwrap().design().pcb();
