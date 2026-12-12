@@ -211,12 +211,24 @@ fn a_cached_tile_equals_a_fresh_tile_after_any_sequence_of_commits_rips_and_rese
     let board = engine.design().pcb();
     let inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
     let job = Job::default();
+    let mut worlds = Worlds::new(inputs.build(board).unwrap(), &inputs, board.clone(), &job);
+    let mut store = TileStore::default();
+    let corner = V2::new(60 * SPOT, 60 * SPOT);
+    let probe = FieldProbe::Track { layer: F_CU, width: 200_000 };
+    let clearance = worlds.tool.max_clearance().max(worlds.tool.hole_to_hole_min());
+    let edge = corner.x - clearance - CAP - 200_000 + 500;
+    tile_of(&mut worlds.tool, &mut store, true, 1, probe, corner);
+    lay(&mut worlds, segment(V2::new(edge, corner.y), V2::new(edge, corner.y + TILE * PITCH), 2, F_CU));
+    store.sync(board, &worlds.kept);
+    let (cached, hits) = tile_of(&mut worlds.tool, &mut store, true, 1, probe, corner);
+    assert_eq!(hits, 0, "a track 500 nm inside the invalidation boundary must evict this tile");
+    assert_eq!(cached, tile_of(&mut worlds.tool, &mut store, false, 1, probe, corner).0);
     for seed in 1..=50u64 {
         let mut dice = Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
         let mut worlds = Worlds::new(inputs.build(board).unwrap(), &inputs, board.clone(), &job);
         let mut store = TileStore::default();
-        let tiles = spots(&mut dice, 8);
-        for step in 0..40 {
+        let tiles = spots(&mut dice, 20);
+        for step in 0..200 {
             match dice.roll(8) {
                 0 if !worlds.kept.is_empty() => {
                     let rest = worlds.kept[..dice.roll(worlds.kept.len() as u32) as usize].to_vec();
@@ -228,7 +240,7 @@ fn a_cached_tile_equals_a_fresh_tile_after_any_sequence_of_commits_rips_and_rese
                     worlds.reset(rest).unwrap();
                 }
                 2 | 3 => {
-                    let (net, probe, corner) = tiles[dice.roll(8) as usize];
+                    let (net, probe, corner) = tiles[dice.roll(tiles.len() as u32) as usize];
                     let radius = match probe {
                         FieldProbe::Track { width, .. } => width / 2,
                         FieldProbe::Via { diameter, .. } => diameter / 2,

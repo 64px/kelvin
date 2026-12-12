@@ -1,5 +1,5 @@
 use std::collections::hash_map::DefaultHasher;
-use std::collections::VecDeque;
+use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -39,6 +39,7 @@ pub(super) struct Key {
 }
 
 pub(super) struct Kept {
+    serial: u64,
     cells: Option<Box<[i32]>>,
     pub(super) obstacles: usize,
     pub(super) stamped: usize,
@@ -54,9 +55,10 @@ impl Kept {
 #[derive(Default)]
 pub(in crate::core) struct TileStore {
     tiles: FxHashMap<Key, Kept>,
-    oldest: VecDeque<Key>,
+    oldest: BTreeMap<u64, Key>,
+    serial: u64,
     bytes: usize,
-    near: FxHashMap<(i32, i32), Vec<Key>>,
+    near: FxHashMap<(i32, i32), FxHashSet<Key>>,
     seen: FxHashMap<Kiid, Option<Copper>>,
     moved: bool,
 }
@@ -79,8 +81,9 @@ fn cells_under(area: &Box2I) -> impl Iterator<Item = (i32, i32)> {
     (left..=right).flat_map(move |x| (top..=bottom).map(move |y| (x, y)))
 }
 
-fn size(cells: &Option<Box<[i32]>>) -> usize {
-    std::mem::size_of::<(Key, Kept)>() + cells.as_ref().map_or(0, |cells| std::mem::size_of_val(&**cells))
+fn size(cells: &Option<Box<[i32]>>, area: &Box2I) -> usize {
+    let indices = std::mem::size_of::<(u64, Key)>() + cells_under(area).count() * std::mem::size_of::<Key>();
+    indices + std::mem::size_of::<(Key, Kept)>() + cells.as_ref().map_or(0, |cells| std::mem::size_of_val(&**cells))
 }
 
 impl TileStore {
@@ -133,18 +136,26 @@ impl TileStore {
         self.bytes = 0;
     }
 
+    fn remove(&mut self, key: &Key) {
+        let Some(gone) = self.tiles.remove(key) else { return };
+        self.bytes -= size(&gone.cells, &gone.area);
+        self.oldest.remove(&gone.serial);
+        for cell in cells_under(&gone.area) {
+            let keys = self.near.get_mut(&cell).expect("each stored tile is indexed");
+            keys.remove(key);
+            if keys.is_empty() {
+                self.near.remove(&cell);
+            }
+        }
+    }
+
     fn invalidate(&mut self, area: &Box2I) {
         for cell in cells_under(area) {
-            let Some(keys) = self.near.get_mut(&cell) else { continue };
-            keys.retain(|key| {
-                let Some(kept) = self.tiles.get(key) else { return false };
-                if !kept.area.intersects(area) {
-                    return true;
-                }
-                self.bytes -= size(&kept.cells);
-                self.tiles.remove(key);
-                false
-            });
+            let Some(keys) = self.near.get(&cell) else { continue };
+            let changed: Vec<_> = keys.iter().filter(|key| self.tiles[*key].area.intersects(area)).copied().collect();
+            for key in changed {
+                self.remove(&key);
+            }
         }
     }
 
@@ -154,21 +165,17 @@ impl TileStore {
 
     pub(super) fn keep(&mut self, key: Key, area: Box2I, cells: &[i32], obstacles: usize, stamped: usize) {
         let cells = cells.iter().any(|&slack| slack != CAP).then(|| Box::from(cells));
-        self.bytes += size(&cells);
-        match self.tiles.insert(key, Kept { cells, obstacles, stamped, area }) {
-            Some(old) => self.bytes -= size(&old.cells),
-            None => {
-                self.oldest.push_back(key);
-                for cell in cells_under(&area) {
-                    self.near.entry(cell).or_default().push(key);
-                }
-            }
+        self.remove(&key);
+        self.bytes += size(&cells, &area);
+        self.serial += 1;
+        self.tiles.insert(key, Kept { serial: self.serial, cells, obstacles, stamped, area });
+        self.oldest.insert(self.serial, key);
+        for cell in cells_under(&area) {
+            self.near.entry(cell).or_default().insert(key);
         }
         while self.bytes > BUDGET {
-            let Some(key) = self.oldest.pop_front() else { break };
-            if let Some(gone) = self.tiles.remove(&key) {
-                self.bytes -= size(&gone.cells);
-            }
+            let key = *self.oldest.first_key_value().expect("a nonempty store has an oldest tile").1;
+            self.remove(&key);
         }
     }
 }
