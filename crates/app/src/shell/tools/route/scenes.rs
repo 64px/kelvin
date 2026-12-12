@@ -165,10 +165,10 @@ fn scene_autoroute_setup(s: &mut State, kind: &str) {
     match kind {
         "autoroute-setup-pairs" | "autoroute-setup-nothing" | "autoroute-setup" => {
             s.tools.autoroute.more = true;
-            s.ui.docks[crate::shell::dock::kind_of(super::super::super::View::Board)].bottom_h = 432.0;
+            s.ui.docks[crate::shell::dock::kind_of(super::super::super::View::Board)].bottom_h = 492.0;
         }
         "autoroute-setup-nets" => {
-            s.ui.docks[crate::shell::dock::kind_of(super::super::super::View::Board)].bottom_h = 340.0;
+            s.ui.docks[crate::shell::dock::kind_of(super::super::super::View::Board)].bottom_h = 404.0;
             let all: Vec<String> = s.tools.autoroute.whole.as_ref().map_or_else(Vec::new, |whole| whole["nets"].as_array().map_or_else(Vec::new, |nets| nets.iter().filter_map(|net| net["net"].as_str().map(str::to_owned)).collect()));
             s.tools.autoroute.filter = rune::TextEdit::new("Net-");
             let names: Vec<String> = all.into_iter().filter(|net| net.starts_with("Net-")).take(3).collect();

@@ -702,7 +702,7 @@ fn left_cell(s: &State) -> El {
 }
 
 fn scope_label(s: &State, words: &str) -> El {
-    row().h(space::ROW_H).px(8.0).items_center().child(text(words.to_string()).font(ty::LABEL).color(s.theme.c.ink_muted))
+    row().h(space::FIELD_H).px(8.0).items_center().child(text(words.to_string()).font(ty::LABEL).color(s.theme.c.ink_muted))
 }
 
 fn whole_right(s: &State) -> String {
@@ -715,7 +715,7 @@ fn whole_right(s: &State) -> String {
 fn selected_right(s: &State) -> String {
     let ids = routable(s);
     if ids.is_empty() {
-        "None selected".to_string()
+        "Nothing selected".to_string()
     } else if matches!(s.tools.autoroute.options.scope, Scope::Selected) {
         format!("{} {}", count_of(s), connections_word(count_of(s)))
     } else {
@@ -745,16 +745,15 @@ fn right_cell(s: &State) -> El {
     let pairs_exist = a.found().is_some_and(|found| !pairs_of(found).is_empty());
     let selected_enabled = !routable(s).is_empty();
     let more_rows = col().key("autoroute-more-body")
-        .child(scope_label(s, "Route"))
         .child(radio_row(s, "autoroute-scope-whole", "Whole board", matches!(o.scope, Scope::Whole), &whole_right(s), true, pick_whole))
         .child(radio_row(s, "autoroute-scope-selected", "Selected items", matches!(o.scope, Scope::Selected), &selected_right(s), selected_enabled, pick_selected))
         .child(radio_row(s, "autoroute-scope-nets", "Chosen nets", matches!(o.scope, Scope::Nets(_)), &nets_right(s), true, pick_nets))
         .children(pairs_exist.then(|| check_row(s, "autoroute-pairs", "Route differential pairs together", o.pairs, Vec::new(), toggle_pairs).help("Slower, and not every pair can be coupled. A pair that cannot is routed as two nets.")))
         .child(check_row(s, "autoroute-vias", "Use vias", o.vias, Vec::new(), toggle_vias))
         .child(scope_label(s, "Favour"))
-        .child(row().pb(4.0).child(choice(s, "autoroute-favour", &[("Fewer vias", "A via costs as much as 60 mm of track"), ("Balanced", "A via costs as much as 30 mm of track"), ("Shorter tracks", "A via costs as much as 12 mm of track")], o.favour.index(), pick_favour)))
+        .child(row().pb(4.0).child(choice(s, "autoroute-favour", &[("Fewer vias", "A via costs as much as 60 mm of track"), ("Balanced", "A via costs as much as 30 mm of track"), ("Shorter", "Shorter tracks. A via costs as much as 12 mm of track")], o.favour.index(), pick_favour)))
         .child(scope_label(s, "Time limit"))
-        .child(row().pb(4.0).child(choice(s, "autoroute-limit", &[("None", "No time limit"), ("1 minute", "Stop after 1 minute and keep what is routed"), ("5 minutes", "Stop after 5 minutes and keep what is routed"), ("15 minutes", "Stop after 15 minutes and keep what is routed")], o.limit.index(), pick_limit)))
+        .child(row().pb(4.0).child(choice(s, "autoroute-limit", &[("None", "No time limit"), ("1 min", "Stop after 1 minute and keep what is routed"), ("5 min", "Stop after 5 minutes and keep what is routed"), ("15 min", "Stop after 15 minutes and keep what is routed")], o.limit.index(), pick_limit)))
         .child(check_row(s, "autoroute-preview", "Show the routes before keeping them", o.preview, Vec::new(), toggle_preview))
         .child(check_row(s, "autoroute-full-check", "Check the result against every design rule (slower)", o.full_check, Vec::new(), toggle_full_check));
     let status = status_text(s);
@@ -770,13 +769,13 @@ fn right_cell(s: &State) -> El {
         .shrink()
         .child(el().w(1.0).h_full().fill(c.rule))
         .child(col().key("autoroute-right-col").grow(1.0).min_w(0.0).min_h(0.0).h_full()
-            .child(col().key("autoroute-right-body").grow(1.0).min_w(0.0).min_h(0.0).px(8.0).pt(4.0).scroll(ScrollSpec { stick_bottom: false })
+            .child(col().key("autoroute-right-body").grow(1.0).min_w(0.0).min_h(0.0).px(8.0).pt(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(16.0)
                 .children(a.reading.then(|| el().h(2.0).w_full().my(6.0).fill(c.rule).looping(motion::breathe(1.0, 0.35))))
                 .child(check_row(s, "autoroute-shove", "Allow moving existing tracks", o.shove, Vec::new(), toggle_shove).help("Off: every track and via on the board stays exactly as it is."))
                 .child(disclosure(s, "autoroute-more", "More options", None, a.more, toggle_more))
                 .children(a.more.then(|| more_rows)))
             .children((!status.is_empty()).then(|| row().key("autoroute-status").px(16.0).py(4.0).child(text(status).font(ty::FIGURE).color(c.ink_muted).wrap())))
-            .child(row().key("autoroute-route-row").px(16.0).pb(8.0).child(button.w_full())))
+            .child(row().key("autoroute-route-row").px(16.0).py(8.0).child(button.w_full())))
 }
 
 fn setup_body(s: &State) -> El {

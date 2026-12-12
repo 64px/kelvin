@@ -161,7 +161,8 @@ pub fn check_row(s: &State, key: &str, label: &str, on: bool, keys: Vec<String>,
         .motion(motion::FAST)
         .child(icon(&glyphs::CHECK_SMALL, 12.0).color(c.panel).opacity(if on { 1.0 } else { 0.0 }).opacity_motion(motion::flip(on)));
     row().key(key.to_owned())
-        .h(space::ROW_H)
+        .min_h(space::ROW_H)
+        .py(4.0)
         .px(8.0)
         .gap(10.0)
         .items_center()
@@ -170,8 +171,8 @@ pub fn check_row(s: &State, key: &str, label: &str, on: bool, keys: Vec<String>,
         .hover(c.hover).press(c.pressed)
         .on_press(press)
         .child(mark)
-        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).truncate())
-        .child(caps(c, &keys))
+        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).wrap())
+        .children((!keys.is_empty()).then(|| caps(c, &keys)))
 }
 
 pub fn radio_row(s: &State, key: &str, label: &str, on: bool, right: &str, enabled: bool, press: fn(&mut State)) -> El {
@@ -182,9 +183,9 @@ pub fn radio_row(s: &State, key: &str, label: &str, on: bool, right: &str, enabl
         .border(1.0, if on { c.ink } else { c.ink_muted })
         .child(el().size(6.0, 6.0).radius(radius::FULL).fill(c.ink).opacity(if on { 1.0 } else { 0.0 }).opacity_motion(motion::flip(on)));
     let row = row().key(key.to_owned())
-        .h(space::ROW_H)
-        .px(8.0)
-        .gap(10.0)
+        .min_h(space::ROW_H)
+        .px(6.0)
+        .gap(4.0)
         .items_center()
         .radius(radius::ROW)
         .cursor(Cursor::Pointer)
@@ -192,8 +193,8 @@ pub fn radio_row(s: &State, key: &str, label: &str, on: bool, right: &str, enabl
         .press(c.pressed)
         .on_press(press)
         .child(dot)
-        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).truncate())
-        .child(text(right.to_owned()).font(ty::FIGURE).color(c.ink_muted).truncate());
+        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).wrap())
+        .child(text(right.to_owned()).font(ty::FIGURE).color(c.ink_muted).wrap());
     if enabled { row } else { disabled_with(row, None) }
 }
 
