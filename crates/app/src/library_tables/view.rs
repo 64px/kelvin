@@ -187,7 +187,7 @@ pub fn view(s: &State, p: &LibraryTables, window: [f32; 2]) -> El {
         TableKind::Footprint => "footprint-libraries",
         TableKind::DesignBlock => "design-block-libraries",
     };
-    let content = col().w_full().h_full().min_h(0.0).child(toolbar(p, c)).child(grid(p, c)).child(substitutions(p, c));
+    let content = col().w_full().h_full().min_h(0.0).child(toolbar(p, c)).child(grid(p, c)).children(p.options.as_ref().map(|_| super::options::section(p, c))).children(p.options.is_none().then(|| substitutions(p, c)));
     let spec = dialog_shell::Spec {
         key,
         scrim: "library-tables-scrim",
@@ -199,7 +199,7 @@ pub fn view(s: &State, p: &LibraryTables, window: [f32; 2]) -> El {
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
         top: None,
         click_outside: false,
-        close: Some(State::close_library_tables),
+        close: Some(if p.options.is_some() { State::options_cancel } else { State::close_library_tables }),
     };
     let reset = dialog_shell::Action::new("library-reset", "Reset Libraries", |s: &mut State, _tx| s.library_tables_reset());
     let reset = if p.tab != 0 { reset.disabled("Switch to the first tab to reset the libraries.") } else { reset };
@@ -223,5 +223,5 @@ pub fn view(s: &State, p: &LibraryTables, window: [f32; 2]) -> El {
             chrome::button_if(&s.theme.kit, "library-ok", "OK", chrome::Weight::Primary, true).default_button().on_press_tx(ok),
         ),
     };
-    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).children(super::options::view(s, p, c, window))
+    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
 }

@@ -626,9 +626,8 @@ fn blocked_reason(e: &RuleEditor) -> Option<String> {
 }
 
 fn close_or_dismiss_prompt(s: &mut State) {
-    if let Some(e) = s.rule_editor.as_mut()
-        && e.prompt.take().is_some()
-    {
+    if s.rule_editor.as_ref().is_some_and(|e| e.help) {
+        s.close_rule_syntax_pane();
         return;
     }
     s.close_rule_editor();
@@ -689,6 +688,7 @@ fn prompt(s: &State, p: &Prompt, window: [f32; 2]) -> El {
 }
 
 pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
+    if let Some(p) = &e.prompt { return prompt(s, p, window); }
     let c = &s.theme.c;
     let mut layer = Vec::new();
     let content = match (e.selected, e.draft()) {
@@ -721,7 +721,7 @@ pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
                 .scroll_edge_fade(24.0)
                 .child(content),
         );
-    let panes = row().w_full().h_full().min_h(0.0).child(side).child(body);
+    let panes = row().w_full().h_full().min_h(0.0).child(side).child(body).children(e.help.then(|| crate::syntax_help::pane(s, crate::syntax_help::Document::DrcRules, State::close_rule_syntax_pane)));
     let spec = dialog_shell::Spec {
         key: "rule-editor",
         scrim: "rule-editor-scrim",
@@ -729,7 +729,7 @@ pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
         role: "dialog",
         title: TITLE.to_owned(),
         subject: None,
-        width: dialog_shell::Width::Fixed(WIDTH),
+        width: crate::syntax_help::width(WIDTH, e.help),
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
         top: None,
         click_outside: false,
@@ -779,5 +779,4 @@ pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(panes), footer)
         .children(layer)
-        .children(e.prompt.as_ref().map(|p| prompt(s, p, window)))
 }

@@ -753,7 +753,7 @@ pub fn dock(s: &State, room: f32) -> Option<El> {
         .child(pill(c, "expand", "Expand", false, |s: &mut State| s.simulator_expand(true)))
         .child(pill(c, "close", "Close", false, |s: &mut State| s.close_simulator()));
     if simulator.analysis.is_some() {
-        let panel = analysis_view::panel(s, c, DOCK_W, room - (HEADER_H - 8.0) - TOOLBAR_H - STRIP_H);
+        let panel = analysis_view::panel(s, c, DOCK_W, room - (HEADER_H - 8.0) - TOOLBAR_H - STRIP_H, false);
         return Some(surface(c).key("simulator-dock").w(DOCK_W).h(room).clip_rounded(radius::PANEL).role("region").label(TITLE).on_key(super::keys::keys).focusable(true).child(head).child(toolbar(s, c, true)).child(analysis_tabs(s, c)).child(panel));
     }
     let console = simulator.console && room >= DOCK_CONSOLE_FROM;
@@ -812,7 +812,7 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
         .child(toolbar(s, c, false))
         .child(analysis_tabs(s, c))
         .child(if s.simulator.as_ref().is_some_and(|simulator| simulator.analysis.is_some()) {
-            row().grow(1.0).min_h(0.0).child(analysis_view::panel(s, c, w, room))
+            row().grow(1.0).min_h(0.0).child(analysis_view::panel(s, c, w, room, true))
         } else {
             row().grow(1.0).min_h(0.0).child(center).children(side.then(|| signals(s, c, SIDE_W, true, None).h_full()))
         });
@@ -835,12 +835,47 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
         Some(simulator) if simulator.error.is_none() => simulator.run.as_ref().map_or_else(String::new, |run| format!("{} \u{b7} {} plotted", run.command, run.traces.len())),
         _ => String::new(),
     };
-    let footer = dialog_shell::Footer::Actions {
-        summary: Some(line).filter(|line| !line.is_empty()),
-        error: false,
-        extra: vec![dialog_shell::Action::new("simulator-dock", "Dock", |s: &mut State, _tx| s.simulator_expand(false))],
-        cancel: None,
-        primary: dialog_shell::Primary::Ready { key: "simulator-close".to_owned(), label: "Close".to_owned(), press: State::close_simulator },
+    let footer = if s.simulator.as_ref().is_some_and(|simulator| simulator.analysis.is_some()) {
+        dialog_shell::Footer::Actions {
+            summary: Some(line).filter(|line| !line.is_empty()),
+            error: false,
+            extra: vec![
+                dialog_shell::Action::new("sim-analysis-back", "Back", |s: &mut State, _tx| s.simulator_analysis_cancel()),
+                dialog_shell::Action::new("simulator-dock", "Dock", |s: &mut State, _tx| s.simulator_expand(false)),
+            ],
+            cancel: None,
+            primary: dialog_shell::Primary::Ready { key: "sim-analysis-ok".to_owned(), label: "Apply analysis".to_owned(), press: State::simulator_analysis_apply },
+        }
+    } else {
+        dialog_shell::Footer::Actions {
+            summary: Some(line).filter(|line| !line.is_empty()),
+            error: false,
+            extra: vec![dialog_shell::Action::new("simulator-dock", "Dock", |s: &mut State, _tx| s.simulator_expand(false))],
+            cancel: None,
+            primary: dialog_shell::Primary::Ready { key: "simulator-close".to_owned(), label: "Close".to_owned(), press: State::close_simulator },
+        }
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).on_key(super::keys::keys).focusable(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::close_or_cancel_analysis;
+
+    #[test]
+    fn step_escape_goes_back_then_closes() {
+        let mut s = crate::test_ref::installed_pic();
+        s.open_simulator();
+        s.simulator_expand(true);
+        s.simulator.as_mut().unwrap().command = rune::TextEdit::new(".tran 1u 10m");
+        s.simulator_analysis_open(true);
+        assert!(s.simulator.as_ref().unwrap().analysis.is_some());
+        close_or_cancel_analysis(&mut s);
+        let simulator = s.simulator.as_ref().expect("Esc returns to the original simulator");
+        assert!(simulator.analysis.is_none());
+        assert_eq!(simulator.command.text, ".tran 1u 10m");
+        assert_eq!(simulator.tabs.len(), 1);
+        close_or_cancel_analysis(&mut s);
+        assert!(s.simulator.is_none());
+    }
 }

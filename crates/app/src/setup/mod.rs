@@ -130,6 +130,7 @@ pub struct Dialog {
     pub current: usize,
     pub fault: Option<Fault>,
     pub import: Option<Import>,
+    pub help: Option<crate::syntax_help::Document>,
     pub menu: Option<String>,
     pub units: EdaUnits,
     pub kit: Kit,
@@ -314,7 +315,7 @@ impl State {
             })
             .collect();
         self.ui.palette_open = false;
-        self.setup = Some(Box::new(Dialog { kind, pages, current: 0, fault: None, import: None, menu: None, units, kit: kit(&self.theme.c), delete_removed: false }));
+        self.setup = Some(Box::new(Dialog { kind, pages, current: 0, fault: None, import: None, help: None, menu: None, units, kit: kit(&self.theme.c), delete_removed: false }));
     }
 
     pub fn apply_setup(&mut self) {
@@ -625,16 +626,33 @@ fn page_view(s: &State, d: &Dialog, layer: &mut Vec<El>) -> El {
 }
 
 pub fn view(s: &State, d: &Dialog, window: [f32; 2]) -> El {
+    if let Some(prompt) = field_names::prompt(s, d, window) { return prompt; }
     let c = &s.theme.c;
     let mut layer = Vec::new();
-    let body = page_view(s, d, &mut layer);
+    let body = match &d.import {
+        Some(import) => col()
+            .key("setup-import-body")
+            .grow(1.0)
+            .min_w(0.0)
+            .min_h(0.0)
+            .h_full()
+            .child(row().h(HEADER_H).px(24.0).items_center().child(text("Import Settings").font(ty::BODY_STRONG).color(c.ink)))
+            .child(col().key("setup-import-scroll").grow(1.0).min_h(0.0).px(24.0).pb(24.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(import::content(s, d, import))),
+        None => page_view(s, d, &mut layer),
+    };
     let side = col()
         .h_full()
         .border_sides([0.0, 0.5, 0.0, 0.0], c.rule)
         .child(tree(s, d, c));
-    let content = row().w_full().h_full().min_h(0.0).child(side).child(body);
+    let content = row().w_full().h_full().min_h(0.0).children(d.import.is_none().then_some(side)).child(body).children(d.help.filter(|_| d.import.is_none()).map(|document| crate::syntax_help::pane(s, document, State::close_setup_syntax_pane)));
     fn close(s: &mut State) {
-        s.setup = None;
+        if s.setup.as_ref().is_some_and(|d| d.import.is_some()) {
+            import::close_import(s);
+        } else if s.setup.as_ref().is_some_and(|d| d.help.is_some()) {
+            s.close_setup_syntax_pane();
+        } else {
+            s.setup = None;
+        }
     }
     let spec = dialog_shell::Spec {
         key: "setup",
@@ -643,7 +661,7 @@ pub fn view(s: &State, d: &Dialog, window: [f32; 2]) -> El {
         role: "dialog",
         title: d.kind.title().to_owned(),
         subject: None,
-        width: dialog_shell::Width::Fixed(WIDTH),
+        width: crate::syntax_help::width(WIDTH, d.help.is_some() && d.import.is_none()),
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
         top: None,
         click_outside: false,
@@ -657,25 +675,43 @@ pub fn view(s: &State, d: &Dialog, window: [f32; 2]) -> El {
         let reset = dialog_shell::Action::new("setup-reset", label, |s: &mut State, _tx| reset_page(s));
         extra.push(if resettable { reset } else { reset.disabled("This page cannot be reset to its defaults.") });
     }
+    let (extra, cancel, primary) = match &d.import {
+        Some(import) => {
+            let all = import.chosen.iter().all(|on| *on);
+            let extra = vec![
+                dialog_shell::Action::new("setup-import-back", "Back", |s: &mut State, _tx| import::close_import(s)),
+                dialog_shell::Action::new("setup-import-select-all", if all { "Deselect All" } else { "Select All" }, |s: &mut State, _tx| import::select_all(s)),
+            ];
+            let primary = if import::ready(import) {
+                dialog_shell::Primary::Ready { key: "setup-import-primary".to_owned(), label: "Import Settings".to_owned(), press: import::run }
+            } else {
+                dialog_shell::Primary::Blocked { key: "setup-import-primary".to_owned(), label: "Import Settings".to_owned(), reason: "Choose a file and a setting.".to_owned() }
+            };
+            (extra, None, primary)
+        }
+        None => (
+            extra,
+            Some(("Cancel", close)),
+            dialog_shell::Primary::Built(
+                chrome::button_if(&s.theme.kit, "setup-ok", "OK", chrome::Weight::Primary, true)
+                    .default_button()
+                    .on_press_tx(|s: &mut State, tx| {
+                        s.apply_setup();
+                        if let Some(fault) = s.setup.as_ref().and_then(|d| d.fault.as_ref()).filter(|f| !f.field.is_empty()) {
+                            tx.scroll_into_view(fault.field.clone());
+                            tx.focus_when_shown(fault.field.clone(), true);
+                        }
+                    }),
+            ),
+        ),
+    };
     let footer = dialog_shell::Footer::Actions {
         summary: d.fault.as_ref().map(|f| f.message.clone()),
         error: d.fault.is_some(),
         extra,
-        cancel: Some(("Cancel", close)),
-        primary: dialog_shell::Primary::Built(
-            chrome::button_if(&s.theme.kit, "setup-ok", "OK", chrome::Weight::Primary, true)
-                .default_button()
-                .on_press_tx(|s: &mut State, tx| {
-                    s.apply_setup();
-                    if let Some(fault) = s.setup.as_ref().and_then(|d| d.fault.as_ref()).filter(|f| !f.field.is_empty()) {
-                        tx.scroll_into_view(fault.field.clone());
-                        tx.focus_when_shown(fault.field.clone(), true);
-                    }
-                }),
-        ),
+        cancel,
+        primary,
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
         .children(layer)
-        .children(field_names::prompt(s, d, window))
-        .children(d.import.as_ref().map(|import| import::view(s, d, import, window)))
 }

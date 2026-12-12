@@ -3,8 +3,8 @@
 use kelvin_engine::settings::eeschema_settings::new_eeschema_settings;
 use kelvin_engine::settings::pcbnew_settings::new_pcbnew_settings;
 use kelvin_engine::project::user_settings_dir;
-use rune::{El, col, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox};
+use rune::{El, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, Checkbox, glyphs};
 
 use super::chooser::Chooser;
 use super::keymap::Action;
@@ -12,14 +12,10 @@ use super::palette::menu::{Menu, Pick, Row};
 use super::palette::Target;
 use super::State;
 use crate::dialogs::session_only;
-use crate::theme::{kit, space, text as ty};
+use crate::shell::chrome;
+use crate::theme::{kit, radius, space, text as ty};
 
 pub const AVAILABLE: [&str; 2] = ["Item", "Description"];
-
-pub struct ColumnsForm {
-    pub rows: Vec<(String, bool)>,
-    pub cursor: usize,
-}
 
 fn configured(s: &State, chooser: &Chooser) -> Vec<String> {
     if chooser.footprints { s.ui.pcbnew.base.params.lib_tree_columns.clone() } else { s.ui.eeschema.base.params.lib_tree_columns.clone() }
@@ -51,12 +47,14 @@ pub fn configurable(chooser: &Chooser) -> bool {
 }
 
 pub fn open(s: &mut State) {
-    let Some(chooser) = s.chooser.as_ref().filter(|chooser| configurable(chooser)) else { return };
-    let mut rows: Vec<(String, bool)> = shown(s, chooser).into_iter().map(|name| (name, true)).collect();
-    let hidden: Vec<(String, bool)> = AVAILABLE.iter().filter(|name| !rows.iter().any(|(shown, _)| shown == **name)).map(|name| ((*name).to_owned(), false)).collect();
-    rows.extend(hidden);
+    if let Some(chooser) = s.chooser.as_mut().filter(|chooser| configurable(chooser)) {
+        chooser.columns_open = true;
+    }
+}
+
+fn close_popover(s: &mut State) {
     if let Some(chooser) = s.chooser.as_mut() {
-        chooser.columns = Some(ColumnsForm { rows, cursor: 0 });
+        chooser.columns_open = false;
     }
 }
 
@@ -72,52 +70,32 @@ pub fn menu(s: &mut State, at: [f32; 2]) {
     });
 }
 
-fn form(s: &mut State) -> Option<&mut ColumnsForm> {
-    s.chooser.as_mut()?.columns.as_mut()
-}
-
-pub fn toggle(s: &mut State, index: usize) {
-    if let Some(form) = form(s)
-        && let Some(entry) = form.rows.get_mut(index)
-    {
-        form.cursor = index;
-        entry.1 = !entry.1;
-    }
-}
-
-pub fn select(s: &mut State, index: usize) {
-    if let Some(form) = form(s) {
-        form.cursor = index.min(form.rows.len().saturating_sub(1));
-    }
-}
-
-pub fn move_by(s: &mut State, down: bool) {
-    let Some(form) = form(s) else { return };
-    let from = form.cursor;
-    let to = if down { from + 1 } else { from.wrapping_sub(1) };
-    if to < form.rows.len() {
-        form.rows.swap(from, to);
-        form.cursor = to;
-    }
-}
-
-pub fn cancel(s: &mut State) {
-    if let Some(chooser) = s.chooser.as_mut() {
-        chooser.columns = None;
-    }
-}
-
-pub fn ok(s: &mut State) {
-    let Some(chooser) = s.chooser.as_mut() else { return };
-    let footprints = chooser.footprints;
-    let Some(form) = chooser.columns.take() else { return };
-    let wanted = normalized(&form.rows.iter().filter(|(_, on)| *on).map(|(name, _)| name.clone()).collect::<Vec<_>>());
+fn apply(s: &mut State, footprints: bool, wanted: Vec<String>) {
     if footprints {
         s.ui.pcbnew.base.params.lib_tree_columns.clone_from(&wanted);
     } else {
         s.ui.eeschema.base.params.lib_tree_columns.clone_from(&wanted);
     }
     persist(footprints, wanted);
+}
+
+pub fn toggle(s: &mut State, index: usize) {
+    let Some(name) = AVAILABLE.get(index).map(|name| (*name).to_owned()) else { return };
+    let Some(chooser) = s.chooser.as_ref() else { return };
+    let footprints = chooser.footprints;
+    let mut wanted = shown(s, chooser);
+    if wanted.contains(&name) {
+        wanted.retain(|candidate| *candidate != name);
+    } else {
+        wanted.push(name);
+    }
+    apply(s, footprints, normalized(&wanted));
+}
+
+pub fn reset(s: &mut State) {
+    let Some(chooser) = s.chooser.as_ref() else { return };
+    let footprints = chooser.footprints;
+    apply(s, footprints, AVAILABLE.iter().map(|name| (*name).to_owned()).collect());
 }
 
 fn persist(footprints: bool, wanted: Vec<String>) {
@@ -138,40 +116,33 @@ fn persist(footprints: bool, wanted: Vec<String>) {
     }
 }
 
-pub fn view(s: &State, form: &ColumnsForm) -> El {
+pub(super) fn placement(anchor: Option<[f32; 4]>, [w, h]: [f32; 2], window: [f32; 2]) -> [f32; 2] {
+    let edge = space::EDGE;
+    let Some([x, y, width, height]) = anchor else { return [(window[0] - w) / 2.0, (window[1] - h) / 2.0] };
+    let left = if x + width / 2.0 < window[0] / 2.0 { x } else { x + width - w };
+    let below = y + height + 6.0;
+    let top = if below + h <= window[1] - edge { below } else { y - h - 6.0 };
+    [left.min(window[0] - w - edge).max(edge), top.min(window[1] - h - edge).max(edge)]
+}
+
+pub fn popover(s: &State, chooser: &Chooser, window: [f32; 2]) -> El {
     let c = &s.theme.c;
     let k = kit(c);
-    let rows = form.rows.iter().enumerate().map(|(i, (name, on))| {
-        let lit = i == form.cursor;
-        let check = Checkbox::new(*on).on_toggle(move |s: &mut State| toggle(s, i)).build(&k).key(format!("chooser-column-check-{i}")).label(name.clone());
-        row()
-            .key(format!("chooser-column-{i}"))
-            .h(space::ROW_H)
-            .px(8.0)
-            .gap(8.0)
-            .items_center()
-            .radius(crate::theme::radius::ROW)
-            .fill(if lit { c.accent_wash } else { rune::Color::TRANSPARENT })
-            .on_press(move |s: &mut State| select(s, i))
-            .child(check)
-            .child(text(name.clone()).font(ty::LABEL).color(c.ink))
+    let [x, y] = placement(rune::memo::layout("chooser-columns-button"), [248.0, 160.0], window);
+    let wanted = shown(s, chooser);
+    let rows = AVAILABLE.iter().enumerate().map(|(index, name)| {
+        let on = wanted.iter().any(|candidate| candidate == name);
+        Checkbox::new(on).disabled(index == 0).label(*name)
+            .on_toggle(move |s: &mut State| toggle(s, index)).build(&k)
+            .key(format!("chooser-column-check-{index}")).h(space::ROW_H)
     });
-    col()
-        .key("chooser-columns")
-        .gap(8.0)
-        .child(text("Select Columns").font(ty::LABEL_STRONG).color(c.ink))
-        .child(text("Check the columns to show. The Item column always comes first.").font(ty::LABEL).color(c.ink_muted).wrap())
-        .child(col().gap(2.0).children(rows))
-        .child(
-            row()
-                .gap(6.0)
-                .child(Button::new("Move Up").variant(ButtonVariant::Neutral).on_press(|s: &mut State| move_by(s, false)).build(&k).key("chooser-columns-up"))
-                .child(Button::new("Move Down").variant(ButtonVariant::Neutral).on_press(|s: &mut State| move_by(s, true)).build(&k).key("chooser-columns-down")),
-        )
-        .child(
-            row()
-                .gap(6.0)
-                .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| cancel(s)).build(&k).key("chooser-columns-cancel"))
-                .child(Button::new("Show columns").variant(ButtonVariant::Submit).on_press(|s: &mut State| ok(s)).build(&k).key("chooser-columns-ok")),
-        )
+    let close = chrome::icon_button(c, "chooser-columns-close".to_owned(), &glyphs::CLOSE, space::ICON_BUTTON, false)
+        .label("Close columns").help("Close columns (Esc)").on_press(close_popover);
+    let panel = col().key("chooser-columns-popover").pin(Some(x), Some(y), None, None)
+        .w(248.0).gap(6.0).p(10.0).fill(c.raised).radius(radius::SHEET)
+        .border(0.5, c.edge).shadow(24.0, 64.0, c.shadow).role("group").label("Columns")
+        .child(row().h(space::ROW_H).items_center().child(text("Columns").font(ty::LABEL_STRONG).color(c.ink)).child(rune::spacer()).child(close))
+        .children(rows)
+        .child(Button::new("Reset columns").variant(ButtonVariant::Ghost).on_press(reset).build(&k).key("chooser-columns-reset"));
+    el().key("chooser-columns-layer").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).modal(true, close_popover).child(panel)
 }

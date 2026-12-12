@@ -165,14 +165,18 @@ fn page(s: &State, c: &Colors) -> Vec<El> {
     }
 }
 
+fn margins_row(s: &State, c: &Colors) -> El {
+    let margins = row().gap(8.0).items_center().flex_wrap().children(MARGIN_SIDES.iter().zip(["Top", "Right", "Bottom", "Left"]).flat_map(|(side, label)| [text(format!("{label}:")).font(ty::LABEL).color(c.ink_muted).into(), input(s, &format!("plot.margin_{side}"), label)]));
+    line(c, "Margins", margins)
+}
+
 fn settings(s: &State, c: &Colors) -> Vec<El> {
     let f = form(s);
     let labels = ["Add full path for .include library directives", "Save all voltages", "Save all currents", "Save all power dissipations", "Save all digital event data"];
     let options = row().gap(4.0).flex_wrap().children(OPTION_FLAGS.iter().zip(labels).map(|((key, _), label)| flag(s, c, key, label)));
     let plot = row().gap(4.0).flex_wrap().child(flag(s, c, "plot.grid", "Show grid")).child(flag(s, c, "plot.legend", "Show legend")).child(flag(s, c, "plot.dotted", "Dotted current/phase"));
     let compat = line(c, "Compatibility mode", choices(s, c, "options.compat", &[("0", "User configuration"), ("1", "Spice"), ("2", "PSpice"), ("3", "LTSpice"), ("4", "PSpice and LTSpice"), ("5", "HSpice")]));
-    let margins = row().gap(8.0).items_center().flex_wrap().children(MARGIN_SIDES.iter().zip(["Top", "Right", "Bottom", "Left"]).flat_map(|(side, label)| [text(format!("{label}:")).font(ty::LABEL).color(c.ink_muted).into(), input(s, &format!("plot.margin_{side}"), label)]));
-    let mut rows: Vec<El> = vec![text("Netlist options").font(ty::LABEL_STRONG).color(c.ink).into(), options, compat, text("Plot setup").font(ty::LABEL_STRONG).color(c.ink).into(), plot, line(c, "Margins", margins)];
+    let mut rows: Vec<El> = vec![text("Netlist options").font(ty::LABEL_STRONG).color(c.ink).into(), options, compat, text("Plot setup").font(ty::LABEL_STRONG).color(c.ink).into(), plot];
     for (slot, name) in &f.axes {
         let body = row().gap(8.0).items_center().child(flag(s, c, &format!("plot.lock{slot}"), &format!("Fixed {name} scale"))).child(text("Min").font(ty::LABEL).color(c.ink_muted)).child(input(s, &format!("plot.min{slot}"), "Minimum")).child(text("Max").font(ty::LABEL).color(c.ink_muted)).child(input(s, &format!("plot.max{slot}"), "Maximum"));
         rows.push(body);
@@ -180,7 +184,7 @@ fn settings(s: &State, c: &Colors) -> Vec<El> {
     rows
 }
 
-pub fn panel(s: &State, c: &Colors, w: f32, h: f32) -> El {
+pub fn panel(s: &State, c: &Colors, w: f32, h: f32, step_footer: bool) -> El {
     let f = form(s);
     let k = &s.simulator.as_ref().expect("the simulator is open").kit;
     let kinds = f.new_tab.then(|| {
@@ -194,11 +198,12 @@ pub fn panel(s: &State, c: &Colors, w: f32, h: f32) -> El {
         .gap(8.0)
         .items_center()
         .child(spacer())
-        .child(Button::new("Cancel").control_size(ControlSize::Regular).on_press(|s: &mut State| s.simulator_analysis_cancel()).build(k).key("sim-analysis-cancel"))
-        .child(Button::new("Apply analysis settings").variant(ButtonVariant::Submit).control_size(ControlSize::Regular).on_press(|s: &mut State| s.simulator_analysis_apply()).build(k).key("sim-analysis-ok"));
+        .child(Button::new("Back").control_size(ControlSize::Regular).on_press(|s: &mut State| s.simulator_analysis_cancel()).build(k).key("sim-analysis-back"))
+        .child(Button::new("Apply analysis").variant(ButtonVariant::Submit).control_size(ControlSize::Regular).on_press(|s: &mut State| s.simulator_analysis_apply()).build(k).key("sim-analysis-ok"));
     let body = col().px(16.0).py(12.0).gap(10.0).child(text(f.title.clone()).font(ty::BODY_STRONG).color(c.ink)).children(kinds).children(page(s, c)).children(settings(s, c)).children(error);
     col().w(w)
         .h(h)
         .child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(body))
-        .child(buttons.h(48.0).px(16.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule))
+        .child(col().px(16.0).py(8.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(margins_row(s, c)))
+        .children((!step_footer).then(|| buttons.h(48.0).px(16.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule)))
 }

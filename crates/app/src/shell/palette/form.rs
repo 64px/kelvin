@@ -1,6 +1,5 @@
 use kelvin_engine::core::args::schema;
 use std::path::Path;
-
 use kelvin_engine::core::{ArgDef, Call, CommandDef, CommandError, Diff, DocId, Engine, find_command};
 use kelvin_engine::libeval::numeric::NumericEvaluator;
 use kelvin_engine::properties::CoordType;
@@ -11,9 +10,8 @@ use rune::{Color, Cursor, El, Key, TextEdit, col, edit_access, el, icon, row, te
 use rune_kit::glyphs;
 use serde_json::{Map, Value, json};
 
-use super::super::dialog_shell::{Primary, Spec, Width, dialog_with};
+use super::super::dialog_shell::{Primary, Spec, dialog_with};
 use super::form_footer::{footer, primary_of};
-use super::super::parts;
 use super::form_export;
 use super::form_import::{self, ImportDraft};
 use super::form_alternates::{self, AlternatesDraft};
@@ -22,7 +20,7 @@ pub use super::form_report::Details;
 use super::form_report::with_report;
 use super::super::model::{Units, field_length, length};
 use super::super::origin::OriginTransforms;
-use super::super::{PREVIEW, State, View};
+use super::super::{PREVIEW, State, View, parts};
 use kelvin_app::canvas::CANVAS_MARK;
 use crate::dialogs::{Dialog, Picker, Values};
 use crate::theme::{Colors, motion, radius, space, text as ty};
@@ -116,6 +114,7 @@ pub struct Form {
     pub applying: bool,
     pub subject: String,
     pub effect: bool,
+    pub help: Option<crate::syntax_help::Document>,
 }
 
 #[derive(Default)]
@@ -554,6 +553,7 @@ impl Form {
             applying: false,
             subject: String::new(),
             effect: true,
+            help: None,
         }
     }
 
@@ -717,7 +717,7 @@ impl Form {
             .collect();
         let ids = s.shown_selection().iter().map(ToString::to_string).collect();
         let (document, page) = sheet_of(s);
-        Some(Form { name, title, description, fields, units, outcome: Outcome::Missing(Vec::new()), dialog: Some(dialog), ids, document, page, export: None, import: None, table: None, alternates: None, creating: None, messages: Vec::new(), summary: None, pool: Vec::new(), filter: 0, changed: None, cursor: None, rows: Vec::new(), picker: None, details: None, targets: Vec::new(), checker: None, own_steps: Vec::new(), applying: false, subject: String::new(), effect: true })
+        Some(Form { name, title, description, fields, units, outcome: Outcome::Missing(Vec::new()), dialog: Some(dialog), ids, document, page, export: None, import: None, table: None, alternates: None, creating: None, messages: Vec::new(), summary: None, pool: Vec::new(), filter: 0, changed: None, cursor: None, rows: Vec::new(), picker: None, details: None, targets: Vec::new(), checker: None, own_steps: Vec::new(), applying: false, subject: String::new(), effect: true, help: None })
     }
 
     pub fn values(&self) -> Values {
@@ -1210,6 +1210,7 @@ pub fn enter(s: &mut State) {
     if s.palette.form.as_ref().is_some_and(|form| matches!(primary_of(form, running, false), Primary::Blocked { .. })) {
         return;
     }
+    crate::shell::import::enter_choose(s);
     match s.palette.form.as_ref().and_then(|f| f.dialog).and_then(|d| Some(&d.buttons[d.default?])) {
         Some(button) => (button.press)(s),
         None => apply(s),
@@ -1243,7 +1244,6 @@ pub(crate) fn changed(s: &mut State, name: &'static str) {
     crate::dialogs::sch::change_symbols::sync_user_fields(s, name);
     crate::dialogs::sch::bus_migration::sync_sheet(s, name);
 }
-
 
 fn focus_on_press(label: El, name: &'static str) -> El {
     label.on_press_tx(move |_: &mut State, tx| tx.focus(format!("arg-{name}"), false))
@@ -1663,7 +1663,7 @@ pub(crate) fn about_text(form: &Form) -> String {
 
 pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
     let c = &s.theme.c;
-    let about = (form.dialog.is_none() && !form.export.as_ref().is_some_and(|export| export.log.is_some())).then(|| el().w_full().px(space::DIALOG_PAD).pt(8.0).child(text(about_text(form)).font(ty::LABEL).color(c.ink_muted).w_full().max_lines(3)));
+    let about = (s.palette.import_step.is_none() && form.dialog.is_none() && !form.export.as_ref().is_some_and(|export| export.log.is_some())).then(|| el().w_full().px(space::DIALOG_PAD).pt(8.0).child(text(about_text(form)).font(ty::LABEL).color(c.ink_muted).w_full().max_lines(3)));
     let reported = form.export.as_ref().is_some_and(|export| export.log.is_some());
     let below = form.export.as_ref().and_then(|export| export.spec.job).and_then(|job| job.extras).and_then(|extras| (extras.below)(s, c));
     let fields = match form.dialog {
@@ -1677,7 +1677,7 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
     let content = col()
         .w_full()
         .children(about)
-        .child(fields)
+        .child(crate::shell::import::step_fields(s, fields))
         .children(form.dialog.filter(|dialog| crate::dialogs::page_settings::is_page_settings(dialog)).map(|_| page_preview(c)))
         .children(below.map(|(line, _)| row().px(space::DIALOG_PAD).py(8.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(line)))
         .children(empty);
@@ -1688,13 +1688,13 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
         role: "dialog",
         title: s.tr(form.dialog.map_or(form.title, |d| d.title)).to_owned(),
         subject: Some(form.subject.clone()).filter(|subject| !subject.is_empty()),
-        width: Width::Fixed(super::WIDTH),
+        width: crate::syntax_help::width(super::WIDTH, form.help.is_some()),
         height_hint: None,
         top,
         click_outside: true,
         close: Some(super::dismiss),
     };
-    dialog_with(s, window, spec, with_report(form, content, c), footer(s, form), form.dialog.is_none_or(|dialog| !dialog.modeless)).on_key(|s: &mut State, ev, tx| match ev.key {
+    dialog_with(s, window, spec, with_report(s, form, content), footer(s, form), form.dialog.is_none_or(|dialog| !dialog.modeless)).on_key(|s: &mut State, ev, tx| match ev.key {
         Key::Enter => {
             tx.instant();
             enter(s);
@@ -1702,7 +1702,7 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
         }
         Key::Escape => {
             tx.instant();
-            close(s);
+            super::dismiss(s);
             true
         }
         _ => false,
