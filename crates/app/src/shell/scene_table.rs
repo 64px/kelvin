@@ -680,9 +680,11 @@ Produce PCB")),
         select_footprints(s, &["U1"]);
         let reference = s.engine.as_ref().and_then(|engine| engine.design().pcb().footprints.iter().find(|footprint| footprint.reference() == "U1").map(|footprint| footprint.pos));
         if let Some(text) = s.selection_text_at(reference) {
-            s.ui.pointer = Some([900.0, 520.0]);
+            let [w, h] = s.canvases[BOARD].viewport();
+            let point = [(w * 0.65) as f32, (h * 0.6) as f32];
+            s.ui.pointer = Some(point);
             s.paste_text(&text);
-            tools::moved(s, [900.0, 520.0], &mut Tx::default());
+            tools::moved(s, point, &mut Tx::default());
         }
     }),
     ("duplicate-carry", |s| {

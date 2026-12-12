@@ -48,7 +48,7 @@ fn sheet(c: &Colors) -> Sheet {
     match c.appearance {
         Appearance::Cold => Sheet {
             body: oklch(0.74, 0.025, 250.0),
-            body_fill: oklch(0.205, 0.014, 258.0),
+            body_fill: oklch(0.245, 0.014, 258.0),
             quiet: oklch(0.6, 0.014, 258.0),
             global: oklch(0.8, 0.07, 70.0),
             hierarchical: oklch(0.78, 0.07, 300.0),
@@ -79,8 +79,9 @@ fn sheet(c: &Colors) -> Sheet {
 
 fn kelvin(c: &Colors) -> Vec<(i32, Color4d)> {
     let Sheet { body, body_fill, quiet, global, hierarchical, frame, notes, private_notes, drawing_sheet, page_limits, hidden, selection } = sheet(c);
+    let severity = if c.appearance == Appearance::Cold { 1.0 } else { 0.8 };
     let overrides = [
-        (LAYER_SCHEMATIC_BACKGROUND, c.ground),
+        (LAYER_SCHEMATIC_BACKGROUND, if c.appearance == Appearance::Cold { oklch(0.20, 0.013, 258.0) } else { c.ground }),
         (LAYER_WIRE, c.wire),
         (LAYER_JUNCTION, c.wire),
         (LAYER_BUS, c.bus),
@@ -117,8 +118,8 @@ fn kelvin(c: &Colors) -> Vec<(i32, Color4d)> {
         (LAYER_HIDDEN, hidden),
         (LAYER_SCHEMATIC_AUX_ITEMS, c.ink_muted),
         (LAYER_EXCLUDED_FROM_SIM, hidden.alpha(0.95)),
-        (LAYER_ERC_ERR, c.error.alpha(0.8)),
-        (LAYER_ERC_WARN, c.warning.alpha(0.8)),
+        (LAYER_ERC_ERR, c.error.alpha(severity)),
+        (LAYER_ERC_WARN, c.warning.alpha(severity)),
         (LAYER_ERC_EXCLUSION, quiet.alpha(0.8)),
         (LAYER_DNP_MARKER, c.error.alpha(0.85)),
         (LAYER_RULE_AREAS, c.error),

@@ -254,13 +254,18 @@ fn base_tone(shape: u32) -> vec2<f32> {
     if e == 4u {
         return vec2<f32>(0.0, 0.0);
     }
-    if e == 3u {
+    if e == 3u || is_moving(shape) {
         return vec2<f32>(1.0, 0.0);
     }
     if e == 2u || view.dim_normal != 0u {
         return vec2<f32>(view.dim, 0.0);
     }
     return vec2<f32>(1.0, 0.0);
+}
+
+fn tint_of(shape: u32) -> u32 {
+    let tint = looks[look_of[shape]].tint;
+    return 2u * tint + select(0u, 1u, tint != 0u && base_tone(shape).x == view.dim);
 }
 
 fn screen_lo() -> vec2<f32> {
@@ -591,7 +596,7 @@ fn prim_out(vi: u32, ii: u32) -> PrimOut {
     }
     out.kind = p.kind;
     out.tone = tone(p.shape);
-    out.tint = looks[look_of[p.shape]].tint;
+    out.tint = tint_of(p.shape);
     return out;
 }
 
@@ -827,7 +832,7 @@ fn tri_out(corner: u32, index: u32) -> TriOut {
     let area = cross2(q1 - q0, q2 - q0);
     out.edges = t.edges;
     out.tone = tone(t.shape);
-    out.tint = looks[look_of[t.shape]].tint;
+    out.tint = tint_of(t.shape);
     if area == 0.0 {
         out.pos = CULLED;
         return out;

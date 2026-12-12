@@ -491,6 +491,7 @@ impl BoardScene {
             return id;
         }
         let id = self.scene.add_layer(LayerStyle { color: [1.0; 3], opacity: 1.0, visible: false });
+        self.scene.layers[id.0 as usize].backdrop = view_layer == kelvin_engine::settings::layer_ids::LAYER_BOARD_OUTLINE_AREA;
         self.layers.insert((view_layer, paint), id);
         self.restyle_layer(id, view_layer, paint);
         id
@@ -753,6 +754,7 @@ impl BoardScene {
     }
 
     fn restyle(&mut self) {
+        self.scene.background = rgb(&self.settings.background);
         let look = self.board_page.look(&self.view.visibility, self.view.display.show_page_limits, self.view.flipped, &self.settings);
         self.page.update(&mut self.scene, look);
         let keys: Vec<((i32, Paint), LayerId)> = self.layers.iter().map(|(&k, &v)| (k, v)).collect();
@@ -764,7 +766,6 @@ impl BoardScene {
         sorted.sort_by_key(|&((l, p), id)| (std::cmp::Reverse(order.get(&l).copied().unwrap_or(i32::MAX)), p, id));
         let ids: Vec<LayerId> = self.page.layers().into_iter().chain(sorted.into_iter().map(|(_, id)| id)).collect();
         self.scene.set_layer_order(&ids);
-        self.scene.background = rgb(&self.settings.background);
     }
 
     pub fn set_zoom(&mut self, pixels_per_nm: f64) {

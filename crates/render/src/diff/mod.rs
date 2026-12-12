@@ -184,15 +184,15 @@ fn luminance(color: Rgb) -> f32 {
     0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]
 }
 
-pub(crate) fn ghost(scene: &mut Scene, strength: impl Fn(u32) -> f32) {
+pub(crate) fn ghost(scene: &mut Scene) {
     let ground = scene.background;
-    let lift = if luminance(ground) < 0.4 { 1.65 } else { 1.0 };
-    for index in 0..scene.layer_count() as u32 {
-        let layer = LayerId(index);
+    for index in 0..scene.layer_count() {
+        if scene.layers[index].backdrop {
+            continue;
+        }
+        let layer = LayerId(index as u32);
         let mut style = scene.layer_style(layer);
-        let grey = luminance(style.color);
-        let amount = (strength(index) * lift).min(1.0);
-        style.color = std::array::from_fn(|channel| ground[channel] + (grey - ground[channel]) * amount);
+        style.color = crate::scene::dim([luminance(style.color); 3], ground, false);
         scene.set_layer_style(layer, style);
         scene.set_layer_palette(layer, Vec::new());
     }

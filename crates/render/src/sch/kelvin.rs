@@ -30,16 +30,16 @@ struct Sheet {
 }
 
 const COLD: Sheet = Sheet {
-    ground: (0.16, 0.013, 258.0),
+    ground: (0.20, 0.013, 258.0),
     wire: (0.78, 0.1, 160.0),
     bus: (0.72, 0.11, 262.0),
     ink: (0.935, 0.006, 258.0),
     ink_muted: (0.715, 0.014, 258.0),
-    accent: (0.82, 0.085, 232.0),
+    accent: (0.74, 0.12, 48.0),
     error: (0.7, 0.16, 22.0),
     warning: (0.82, 0.13, 82.0),
     body: (0.74, 0.025, 250.0),
-    body_fill: (0.205, 0.014, 258.0),
+    body_fill: (0.245, 0.014, 258.0),
     quiet: (0.6, 0.014, 258.0),
     global: (0.8, 0.07, 70.0),
     hierarchical: (0.78, 0.07, 300.0),
@@ -80,6 +80,7 @@ pub fn kelvin_sheet_theme(dark: bool) -> Vec<(i32, Color4d)> {
     let of = |(l, c, h): Lch| oklch(l, c, h);
     let faded = |(l, c, h): Lch, alpha: f64| oklcha(l, c, h, alpha);
     let clear = Color4d::new(0.0, 0.0, 0.0, 0.0);
+    let severity = if dark { 1.0 } else { 0.8 };
     let overrides = [
         (LAYER_SCHEMATIC_BACKGROUND, of(s.ground)),
         (LAYER_WIRE, of(s.wire)),
@@ -118,8 +119,8 @@ pub fn kelvin_sheet_theme(dark: bool) -> Vec<(i32, Color4d)> {
         (LAYER_HIDDEN, of(s.hidden)),
         (LAYER_SCHEMATIC_AUX_ITEMS, of(s.ink_muted)),
         (LAYER_EXCLUDED_FROM_SIM, faded(s.hidden, 0.95)),
-        (LAYER_ERC_ERR, faded(s.error, 0.8)),
-        (LAYER_ERC_WARN, faded(s.warning, 0.8)),
+        (LAYER_ERC_ERR, faded(s.error, severity)),
+        (LAYER_ERC_WARN, faded(s.warning, severity)),
         (LAYER_ERC_EXCLUSION, faded(s.quiet, 0.8)),
         (LAYER_DNP_MARKER, faded(s.error, 0.85)),
         (LAYER_RULE_AREAS, of(s.error)),

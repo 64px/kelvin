@@ -833,7 +833,7 @@ impl Pcb {
         self.highlighted.len()
     }
 
-    pub fn emphasize(&mut self, scene: &mut Scene, selected: &HashSet<Kiid>, nets: &[i32]) {
+    pub fn emphasize(&mut self, scene: &mut Scene, selected: &HashSet<Kiid>, nets: &[i32], dim: bool) {
         let mut lit: Vec<(ItemId, Emphasis)> = self.picked(selected).map(|item| (item, Emphasis::Highlight)).collect();
         for code in nets {
             let picked: HashSet<ItemId> = lit.iter().map(|&(item, _)| item).collect();
@@ -846,7 +846,7 @@ impl Pcb {
         let still_lit: HashSet<ItemId> = if dark.is_empty() { HashSet::new() } else { self.highlighted.iter().map(|&(item, _)| item).collect() };
         let darkened: Vec<(ItemId, Emphasis)> = dark.into_iter().filter(|(item, _)| !still_lit.contains(item)).map(|(item, _)| (item, Emphasis::Normal)).collect();
         self.with(scene, |b, _| b.set_emphasis_all(&darkened));
-        scene.dim_normal = any;
+        scene.dim_normal = any && dim;
         if lit_nets != self.lit_nets {
             self.lit_nets = lit_nets;
             self.draw_ratsnest(scene);

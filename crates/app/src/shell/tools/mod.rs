@@ -696,7 +696,7 @@ pub use inspect_pick::scene as inspect_pick_scene;
 
 pub use inspect_pick::start as start_inspect_pick;
 
-pub use inspect_pick::brightened;
+pub use inspect_pick::inspect_emphasis;
 
 pub fn start_drill_origin(s: &mut State) {
     drill_origin::start(s, "drill");
