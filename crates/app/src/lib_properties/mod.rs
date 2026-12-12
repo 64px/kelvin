@@ -389,12 +389,18 @@ impl State {
                 return;
             }
         };
-        if props(self).sim.is_some() {
-            match self.sim_model_call() {
-                Ok(call) => calls.insert(0, call),
-                Err(error) => {
-                    props(self).status = Some((error, true));
-                    return;
+        if let Some(model) = props(self).sim.as_ref() {
+            if let Some(error) = model.error.clone() {
+                props(self).status = Some((error, true));
+                return;
+            }
+            if model.dirty {
+                match self.sim_model_call() {
+                    Ok(call) => calls.insert(0, call),
+                    Err(error) => {
+                        props(self).status = Some((error, true));
+                        return;
+                    }
                 }
             }
         }

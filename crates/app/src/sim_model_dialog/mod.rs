@@ -55,6 +55,7 @@ impl SimTarget {
 pub struct SimModelDialog {
     pub target: SimTarget,
     pub session: Value,
+    pub dirty: bool,
     pub view: Value,
     pub params: Vec<ParamEdit>,
     pub library: TextEdit,
@@ -142,6 +143,7 @@ impl State {
         let mut dialog = SimModelDialog {
             target,
             session: Value::Null,
+            dirty: false,
             view: Value::Null,
             params: Vec::new(),
             library: TextEdit::new(""),
@@ -177,6 +179,7 @@ impl State {
         match reply {
             Ok(reply) => {
                 dialog.error = None;
+                dialog.dirty |= dialog.session != reply["session"];
                 dialog.install(&reply);
             }
             Err(error) => dialog.error = Some(refused(error)),

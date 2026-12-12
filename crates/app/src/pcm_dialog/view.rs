@@ -498,13 +498,5 @@ pub fn view(s: &State, p: &Pcm, window: [f32; 2]) -> El {
         dialog_shell::Footer::Actions { summary, error, extra: vec![discard], cancel: Some(("Close", State::close_pcm)), primary }
     };
     let dialog = dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).children(layer);
-    if running {
-        dialog.on_key(|s: &mut State, event, _| {
-            if event.key != rune::Key::Escape { return false; }
-            s.pcm_cancel_apply();
-            true
-        })
-    } else {
-        dialog
-    }
+    if running { dialog.modal(false, State::pcm_cancel_apply) } else { dialog }
 }
