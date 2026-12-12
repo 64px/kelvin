@@ -1290,7 +1290,7 @@ pub(super) fn text_field(field: &Field, index: usize, edit: &TextEdit, units: Un
             }
             Key::Escape => {
                 tx.instant();
-                close(s);
+                super::dismiss(s);
                 true
             }
             Key::Up | Key::Down if stepping => step_field(s, index, name, ev.key == Key::Up, ev.mods.shift),

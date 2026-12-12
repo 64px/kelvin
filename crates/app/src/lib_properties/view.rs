@@ -240,7 +240,11 @@ fn tab_body(s: &State, p: &LibProperties, c: &Colors) -> El {
 
 pub fn view(s: &State, p: &LibProperties, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let labels: Vec<&str> = Tab::ALL.iter().map(|tab| tab.label()).collect();
+    let labels: Vec<&str> = Tab::ALL.iter().map(|tab| match tab {
+        Tab::Units if window[0] < WIDTH => "Units and styles",
+        Tab::Filters if window[0] < WIDTH => "Filters",
+        _ => tab.label(),
+    }).collect();
     let at = Tab::ALL.iter().position(|tab| *tab == p.tab).unwrap_or(0);
     let tabs = row().h(TABS_H).px(16.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(
         SegmentedControl::new(&labels, Some(at)).label("Symbol properties section").fit().on_pick(|s: &mut State, index, _| s.lib_properties_tab(Tab::ALL[index])).build(&p.kit).key("libprops-tabs"),

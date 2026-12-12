@@ -54,7 +54,7 @@ fn status_name(status: kelvin_engine::project::pcm_data::VersionStatus) -> &'sta
 }
 
 fn categories(p: &Pcm, c: &Colors) -> El {
-    let mut list = col().w(SIDE_W).border_sides([0.0, 0.5, 0.0, 0.0], c.rule).py(4.0);
+    let mut list = col().w(SIDE_W).scroll(ScrollSpec { stick_bottom: false }).border_sides([0.0, 0.5, 0.0, 0.0], c.rule).py(4.0);
     for (index, category) in Category::ALL.into_iter().enumerate() {
         if index == 0 {
             list = list.child(group_label(c, "Repository"));
@@ -228,7 +228,7 @@ fn details(p: &Pcm, c: &Colors) -> El {
     let note = (!compatible && !version.is_empty() && action.is_some_and(|a| a != Kind::Uninstall)).then(|| text("This version does not match your KiCad version or platform.").font(ty::LABEL).color(c.warning));
     let controls = row().gap(12.0).items_center().child(show_all).children(installed.then_some(pin)).child(spacer()).child(download).child(run);
     let versions = col().gap(8.0).px(20.0).py(12.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(versions(p, c, entry)).children(note).child(controls);
-    col().grow(1.0).min_w(0.0).child(col().key("pcm-info").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(info)).child(versions)
+    col().grow(1.0).min_w(0.0).child(col().key("pcm-info").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(info)).children(p.progress.is_none().then_some(versions))
 }
 
 fn pending_list(p: &Pcm, c: &Colors) -> Option<El> {

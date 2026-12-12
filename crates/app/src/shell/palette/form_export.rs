@@ -647,7 +647,7 @@ pub fn output_field(form: &Form, c: &Colors) -> Option<El> {
             }
             Key::Escape => {
                 tx.instant();
-                super::form::close(s);
+                super::dismiss(s);
                 true
             }
             _ => false,

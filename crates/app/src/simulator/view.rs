@@ -753,8 +753,8 @@ pub fn dock(s: &State, room: f32) -> Option<El> {
         .child(pill(c, "expand", "Expand", false, |s: &mut State| s.simulator_expand(true)))
         .child(pill(c, "close", "Close", false, |s: &mut State| s.close_simulator()));
     if simulator.analysis.is_some() {
-        let panel = analysis_view::panel(s, c, DOCK_W, room - (HEADER_H - 8.0) - TOOLBAR_H - STRIP_H, false);
-        return Some(surface(c).key("simulator-dock").w(DOCK_W).h(room).clip_rounded(radius::PANEL).role("region").label(TITLE).on_key(super::keys::keys).focusable(true).child(head).child(toolbar(s, c, true)).child(analysis_tabs(s, c)).child(panel));
+        let panel = analysis_view::panel(s, c, DOCK_W, room - (HEADER_H - 8.0), false);
+        return Some(surface(c).key("simulator-dock").w(DOCK_W).h(room).clip_rounded(radius::PANEL).role("region").label(TITLE).on_key(super::keys::keys).focusable(true).child(head).child(panel));
     }
     let console = simulator.console && room >= DOCK_CONSOLE_FROM;
     let plot_h = (room * 0.3).clamp(DOCK_PLOT_MIN, DOCK_PLOT_MAX);
@@ -790,32 +790,33 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
     let width = dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 };
     let (w, body_max) = dialog_shell::fit(window, &width, space::HEADER_H, space::DIALOG_FOOTER_H);
     let body_h = (HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H).min(body_max);
-    let room = body_h - TOOLBAR_H - STRIP_H;
-    let side = s.simulator.as_ref().is_none_or(|simulator| simulator.side);
-    let console = s.simulator.as_ref().is_none_or(|simulator| simulator.console);
-    let plot_w = w - if side { SIDE_W } else { 0.0 } - 2.0 * space::EDGE;
-    let plot_h = room - VIEW_H - EXPORT_H - tuner_height(s) - if console { BOTTOM_H + 28.0 } else { 0.0 } - 2.0 * space::EDGE;
-    let center = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .min_h(0.0)
-        .h_full()
-        .child(view_strip(s, c, false, true))
-        .children(tuners(s, c, w - SIDE_W - 2.0 * space::EDGE))
-        .child(col().padding(space::EDGE).child(plot_area(s, c, plot_w, plot_h)))
-        .children(console.then(|| tabs(s, c)))
-        .children(console.then(|| col().h(BOTTOM_H).child(bottom_body(s, c, BOTTOM_H))));
-    let content = col()
-        .w_full()
-        .h_full()
-        .min_h(0.0)
-        .child(toolbar(s, c, false))
-        .child(analysis_tabs(s, c))
-        .child(if s.simulator.as_ref().is_some_and(|simulator| simulator.analysis.is_some()) {
-            row().grow(1.0).min_h(0.0).child(analysis_view::panel(s, c, w, room, true))
-        } else {
-            row().grow(1.0).min_h(0.0).child(center).children(side.then(|| signals(s, c, SIDE_W, true, None).h_full()))
-        });
+    let analysis = s.simulator.as_ref().is_some_and(|simulator| simulator.analysis.is_some());
+    let content = if analysis {
+        analysis_view::panel(s, c, w, body_h, true)
+    } else {
+        let room = body_h - TOOLBAR_H - STRIP_H;
+        let side = s.simulator.as_ref().is_none_or(|simulator| simulator.side);
+        let console = s.simulator.as_ref().is_none_or(|simulator| simulator.console);
+        let plot_w = w - if side { SIDE_W } else { 0.0 } - 2.0 * space::EDGE;
+        let plot_h = room - VIEW_H - EXPORT_H - tuner_height(s) - if console { BOTTOM_H + 28.0 } else { 0.0 } - 2.0 * space::EDGE;
+        let center = col()
+            .grow(1.0)
+            .min_w(0.0)
+            .min_h(0.0)
+            .h_full()
+            .child(view_strip(s, c, false, true))
+            .children(tuners(s, c, w - SIDE_W - 2.0 * space::EDGE))
+            .child(col().padding(space::EDGE).child(plot_area(s, c, plot_w, plot_h)))
+            .children(console.then(|| tabs(s, c)))
+            .children(console.then(|| col().h(BOTTOM_H).child(bottom_body(s, c, BOTTOM_H))));
+        col()
+            .w_full()
+            .h_full()
+            .min_h(0.0)
+            .child(toolbar(s, c, false))
+            .child(analysis_tabs(s, c))
+            .child(row().grow(1.0).min_h(0.0).child(center).children(side.then(|| signals(s, c, SIDE_W, true, None).h_full())))
+    };
     let spec = dialog_shell::Spec {
         key: "simulator",
         scrim: "simulator-scrim",
@@ -835,7 +836,7 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
         Some(simulator) if simulator.error.is_none() => simulator.run.as_ref().map_or_else(String::new, |run| format!("{} \u{b7} {} plotted", run.command, run.traces.len())),
         _ => String::new(),
     };
-    let footer = if s.simulator.as_ref().is_some_and(|simulator| simulator.analysis.is_some()) {
+    let footer = if analysis {
         dialog_shell::Footer::Actions {
             summary: Some(line).filter(|line| !line.is_empty()),
             error: false,
