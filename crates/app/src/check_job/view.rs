@@ -1,12 +1,13 @@
 // Port of KiCad 10.0.8 common/dialogs/dialog_rc_job_base.cpp and pcbnew/dialogs/dialog_board_stats_job_base.cpp (the layout of the constructors) in Kelvin's look.
 
-use rune::{El, col, el, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, SegmentedControl, TextInput};
+use rune::{El, col, row, text};
+use rune_kit::{Checkbox, SegmentedControl, TextInput};
 
 use super::{CheckJob, FORMATS, Kind, UNITS};
 use crate::shell::State;
-use crate::shell::chrome::{caps, group_label};
-use crate::theme::{Colors, radius, space, text as ty};
+use crate::shell::chrome::group_label;
+use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
+use crate::theme::{Colors, space, text as ty};
 
 const ROW_H: f32 = 28.0;
 const LABEL_W: f32 = 120.0;
@@ -52,36 +53,34 @@ fn statistics(p: &CheckJob, c: &Colors) -> Vec<El> {
 
 pub fn view(s: &State, p: &CheckJob, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
     let title = p.kind.title();
-    let head = row().h(48.0).px(20.0).gap(16.0).items_center().child(text(title).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
     let output = TextInput::new(&p.output).width(None).label("Output file").text_style(ty::LABEL).height(ROW_H + 4.0).on_edit(|s: &mut State| &mut s.check_job.as_mut().expect("open").output).build(&p.kit).key("check-output");
     let format = SegmentedControl::new(&FORMATS, Some(p.format)).label("Format").width(Some(180.0)).on_pick(|s: &mut State, at, _| s.check_job_format(at)).build(&p.kit).key("check-format");
     let rest = if p.kind == Kind::Stats { statistics(p, c) } else { rules_check(p, c) };
-    let cancel = Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.check_job_close()).build(&p.kit).key("check-cancel");
-    let ok = Button::new("OK").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.check_job_ok()).build(&p.kit).key("check-ok");
-    let sheet = col()
-        .key("check-job")
-        .w(w)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(title)
-        .child(head)
+    let content = col()
+        .w_full()
         .child(line(c, "Output file", output.grow(1.0).min_w(0.0)))
         .child(line(c, "Format", format))
-        .children(rest)
-        .child(row().h(56.0).px(20.0).gap(8.0).items_center().child(spacer()).child(cancel).child(ok));
-    el().key("check-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.check_job_close();
-        })
-        .center()
-        .child(sheet)
+        .children(rest);
+    let spec = Spec {
+        key: "check-job",
+        scrim: "check-scrim",
+        content: "check-job-content",
+        role: "dialog",
+        title: title.to_owned(),
+        subject: None,
+        width: Width::Fixed(WIDTH),
+        height_hint: None,
+        top: None,
+        click_outside: false,
+        close: Some(State::check_job_close),
+    };
+    let footer = Footer::Actions {
+        summary: None,
+        error: false,
+        extra: Vec::new(),
+        cancel: Some(("Cancel", State::check_job_close)),
+        primary: Primary::Ready { key: "check-ok".to_owned(), label: "OK".to_owned(), press: State::check_job_ok },
+    };
+    dialog(s, window, spec, Body::Scroll(content), footer)
 }

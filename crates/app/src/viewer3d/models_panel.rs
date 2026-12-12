@@ -12,6 +12,7 @@ use serde_json::json;
 use super::preview;
 use crate::shell::State;
 use crate::shell::chrome::group_label;
+use crate::shell::dialog_shell::{Action, Body, Footer, Primary, Spec, Width, dialog};
 use crate::shell::palette::form::chip;
 use crate::theme::{Colors, kit, radius, size as sizes, space, text as ty};
 
@@ -437,51 +438,38 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
             )
     });
     let valid = p.models().is_some();
-    let footer = row()
-        .px(16.0)
-        .py(12.0)
-        .gap(12.0)
-        .items_center()
-        .child(Button::new("Add 3D model").variant(ButtonVariant::Neutral).on_press(|s: &mut State| panel(s).browse = Some(Browse::Add)).build(&p.kit).key("models-add"))
-        .child(spacer())
-        .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_footprint_models()).build(&p.kit).key("models-cancel"))
-        .child(Button::new("OK").variant(ButtonVariant::Submit).disabled(!valid).on_press(|s: &mut State| s.footprint_models_ok()).build(&p.kit).key("models-ok"));
-    let title = format!("{TITLE} of {}", p.reference);
-    let sheet = col()
-        .key("models")
-        .w(WIDTH.min(window[0] - 2.0 * space::EDGE))
-        .py(8.0)
-        .gap(12.0)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .role("dialog")
-        .label(TITLE)
-        .child(row().px(16.0).h(40.0).items_center().child(text(title).font(ty::BODY_STRONG).color(c.ink)))
-        .child(preview_well(s, c))
-        .child(directories)
-        .child(models)
-        .children(detail)
-        .child(footer)
-        .children(layer)
-        .on_key(|s: &mut State, ev, tx| {
-            let ok = ev.key == Key::Enter && s.viewer3d.models_panel.as_ref().is_some_and(|panel| panel.models().is_some());
-            if ok {
-                tx.instant();
-                s.footprint_models_ok();
-            }
-            ok
-        });
-    Some(
-        el().key("models-scrim")
-            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .fill(c.scrim)
-            .modal_tx(false, |s: &mut State, tx| {
-                tx.instant();
-                s.close_footprint_models();
-            })
-            .center()
-            .child(sheet),
-    )
+    let content = col().w_full().py(8.0).gap(12.0).child(preview_well(s, c)).child(directories).child(models).children(detail);
+    let spec = Spec {
+        key: "models",
+        scrim: "models-scrim",
+        content: "models-content",
+        role: "dialog",
+        title: format!("{TITLE} of {}", p.reference),
+        subject: None,
+        width: Width::Fixed(WIDTH),
+        height_hint: None,
+        top: None,
+        click_outside: false,
+        close: Some(State::close_footprint_models),
+    };
+    let primary = if valid {
+        Primary::Ready { key: "models-ok".to_owned(), label: "OK".to_owned(), press: State::footprint_models_ok }
+    } else {
+        Primary::Blocked { key: "models-ok".to_owned(), label: "OK".to_owned(), reason: "Enter numbers only; opacity is 0 to 1.".to_owned() }
+    };
+    let footer = Footer::Actions {
+        summary: None,
+        error: false,
+        extra: vec![Action::new("models-add", "Add 3D model", |s: &mut State, _| panel(s).browse = Some(Browse::Add))],
+        cancel: Some(("Cancel", State::close_footprint_models)),
+        primary,
+    };
+    Some(dialog(s, window, spec, Body::Scroll(content), footer).children(layer).on_key(|s: &mut State, ev, tx| {
+        let ok = ev.key == Key::Enter && s.viewer3d.models_panel.as_ref().is_some_and(|panel| panel.models().is_some());
+        if ok {
+            tx.instant();
+            s.footprint_models_ok();
+        }
+        ok
+    }))
 }
