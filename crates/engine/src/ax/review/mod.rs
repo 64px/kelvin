@@ -98,6 +98,8 @@ pub struct CheckRow {
     pub found: usize,
     pub shown: usize,
     pub rule: &'static str,
+    #[serde(skip)]
+    pub not_judged: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -157,6 +159,7 @@ impl Raw {
 
 struct Pass {
     looked_at: usize,
+    not_judged: usize,
     found: Vec<Raw>,
 }
 
@@ -189,7 +192,7 @@ pub fn review(engine: &Engine, names: &Names, args: &ReviewArgs) -> Result<Revie
             }
             "decoupling" => power::decoupling(board, &rails, &parts),
             "crystal" => signals::crystals(board, &rails, &parts),
-            "pairs" => signals::pairs(board),
+            "pairs" => signals::pairs(board, &rails),
             _ => layout::thermal(board),
         };
         let mut found = pass.found;
@@ -199,7 +202,7 @@ pub fn review(engine: &Engine, names: &Names, args: &ReviewArgs) -> Result<Revie
             let parts = raw.refs.clone();
             all.push(Finding { id, n: 0, check, severity: raw.severity, refs: raw.refs, nets: raw.nets, at_mm: [mm(raw.at.x.into()), mm(raw.at.y.into())], what: raw.what, evidence: raw.evidence, fix: raw.fix, at: raw.at, parts, label: raw.label });
         }
-        rows.push(CheckRow { check, looked_at: pass.looked_at, found: 0, shown: 0, rule });
+        rows.push(CheckRow { check, looked_at: pass.looked_at, found: 0, shown: 0, rule, not_judged: pass.not_judged });
     }
     if let Some([x1, y1, x2, y2]) = args.area {
         let (lo_x, hi_x, lo_y, hi_y) = (x1.min(x2), x1.max(x2), y1.min(y2), y1.max(y2));

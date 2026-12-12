@@ -7,7 +7,7 @@ use crate::pcb::footprint::Footprint;
 use crate::pcb::track::BoardTrack;
 
 use super::super::names::pad_label;
-use super::parts::{Class, Parts, is_power_in, pin_type};
+use super::parts::{Class, Parts, is_power_in, is_power_pin, pin_type};
 use super::rails::{Rail, Rails};
 use super::{DECOUPLING_REACH_MM, Evidence, POWER_TRACK_LENGTH_MM, POWER_TRACK_MM, Pass, RailRow, Raw, Severity, count, distance_mm, listed, round};
 
@@ -93,7 +93,7 @@ pub(super) fn power(board: &Board, rails: &Rails, parts: &Parts) -> (Pass, Vec<R
             fed_by: fed_by(board, parts, net),
         })
         .collect();
-    (Pass { looked_at: pads.len(), found }, rows)
+    (Pass { looked_at: pads.len(), not_judged: 0, found }, rows)
 }
 
 fn is_test_point(footprint: &Footprint) -> bool {
@@ -124,9 +124,16 @@ pub(super) fn decoupling(board: &Board, rails: &Rails, parts: &Parts) -> Pass {
         }
     }
     let mut looked_at = 0;
+    let mut not_judged = 0;
     let mut found = Vec::new();
-    for (_, footprint) in board.footprints.iter().enumerate().filter(|(f, _)| parts.is(*f, Class::Active)) {
-        if !footprint.pads.iter().any(|pad| rails.is_ground(pad.net)) {
+    for (f, footprint) in board.footprints.iter().enumerate() {
+        let grounded = footprint.pads.iter().any(|pad| rails.is_ground(pad.net));
+        let powered = footprint.pads.iter().any(|pad| rails.is_power(pad.net));
+        let undeclared = parts.is(f, Class::Other) && footprint.pads.len() > 2 && !footprint.pads.iter().any(is_power_pin);
+        if (undeclared && grounded && powered) || (parts.is(f, Class::Active) && !grounded && powered) {
+            not_judged += 1;
+        }
+        if !parts.is(f, Class::Active) || !grounded {
             continue;
         }
         let mut by_rail: BTreeMap<i32, Vec<usize>> = BTreeMap::new();
@@ -161,5 +168,5 @@ pub(super) fn decoupling(board: &Board, rails: &Rails, parts: &Parts) -> Pass {
             }
         }
     }
-    Pass { looked_at, found }
+    Pass { looked_at, not_judged, found }
 }

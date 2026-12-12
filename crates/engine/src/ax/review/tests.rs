@@ -266,3 +266,32 @@ fn the_rubric_never_says_checked_for_an_area_without_a_check() {
     assert_eq!(row.why, Some("not requested this run"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+fn strip_pin_types_and_tracks(board: &Path) {
+    let text = std::fs::read_to_string(board).unwrap();
+    let mut kept = String::new();
+    let mut in_track = false;
+    for line in text.lines() {
+        in_track |= line == "\t(segment" || line == "\t(arc";
+        if !in_track && !line.trim_start().starts_with("(pintype ") {
+            kept.push_str(line);
+            kept.push('\n');
+        }
+        in_track &= line != "\t)";
+    }
+    std::fs::write(board, kept).unwrap();
+}
+
+#[test]
+fn what_the_review_cannot_judge_is_never_called_not_applicable() {
+    let dir = copied("stickhub", "not-judged");
+    let board = std::fs::read_dir(&dir).unwrap().flatten().map(|entry| entry.path()).find(|path| path.extension().is_some_and(|ext| ext == "kicad_pcb")).expect("a board file");
+    strip_pin_types_and_tracks(&board);
+    let review = reviewed_at(&dir);
+    for area in ["decoupling", "pairs"] {
+        let row = review.rubric.iter().find(|row| row.area == area).unwrap();
+        assert_eq!((row.state, row.looked_at), ("not checked", Some(0)), "{row:?}");
+        assert!(row.not_judged.is_some_and(|parts| parts > 0), "{row:?}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

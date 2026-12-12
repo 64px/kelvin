@@ -35,9 +35,12 @@ fn hull_area_mm2(points: &[V2]) -> f64 {
 pub(super) fn crystals(board: &Board, rails: &Rails, parts: &Parts) -> Pass {
     let mut looked_at = 0;
     let mut found = Vec::new();
-    for crystal in board.footprints.iter().filter(|footprint| is_crystal(footprint, rails)) {
+    let mut not_judged = 0;
+    for (c, crystal) in board.footprints.iter().enumerate().filter(|(_, footprint)| is_crystal(footprint, rails)) {
         let nets: BTreeSet<i32> = crystal.pads.iter().map(|pad| pad.net).filter(|&net| net > 0 && !rails.is_ground(net)).collect();
+        let unwired = usize::from(!parts.is(c, Class::Connector));
         if nets.len() != 2 {
+            not_judged += unwired;
             continue;
         }
         let mut loop_points: Vec<V2> = crystal.pads.iter().filter(|pad| nets.contains(&pad.net)).map(|pad| pad.pos).collect();
@@ -63,6 +66,7 @@ pub(super) fn crystals(board: &Board, rails: &Rails, parts: &Parts) -> Pass {
             }
         }
         if drivers.is_empty() {
+            not_judged += unwired;
             continue;
         }
         looked_at += 1;
@@ -90,7 +94,7 @@ pub(super) fn crystals(board: &Board, rails: &Rails, parts: &Parts) -> Pass {
             found.push(Raw::new(Severity::Advisory, crystal.pos, items.clone(), net_names, items.join(", "), format!("no load capacitor joins {}'s pins to ground; right only if {driver} has internal load capacitance", crystal.reference()), format!("add load capacitors from {} to ground, unless {driver} has internal load capacitance", crystal.reference())));
         }
     }
-    Pass { looked_at, found }
+    Pass { looked_at, not_judged, found }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -129,10 +133,11 @@ fn limit_of(interface: Interface) -> Option<(f64, &'static str)> {
     }
 }
 
-pub(super) fn pairs(board: &Board) -> Pass {
+pub(super) fn pairs(board: &Board, rails: &Rails) -> Pass {
     let codes: HashMap<&str, i32> = board.nets.iter().enumerate().skip(1).map(|(code, name)| (name.as_str(), code as i32)).collect();
     let mut seen = BTreeSet::new();
     let mut looked_at = 0;
+    let mut not_judged = 0;
     let mut found = Vec::new();
     for (code, name) in board.nets.iter().enumerate().skip(1) {
         let (polarity, complement, _) = match_dp_suffix(name);
@@ -147,6 +152,7 @@ pub(super) fn pairs(board: &Board) -> Pass {
         let (p_length, p_vias) = track_length_mm(board, positive);
         let (n_length, n_vias) = track_length_mm(board, other);
         if p_length == 0.0 || n_length == 0.0 || coupled_share(board, positive, other) < COUPLED_SHARE {
+            not_judged += usize::from(![positive, other].iter().any(|&net| rails.is_power(net) || rails.is_ground(net)));
             continue;
         }
         looked_at += 1;
@@ -167,7 +173,7 @@ pub(super) fn pairs(board: &Board) -> Pass {
             _ => {}
         }
     }
-    Pass { looked_at, found }
+    Pass { looked_at, not_judged, found }
 }
 
 fn segments(board: &Board, net: i32) -> Vec<(V2, V2, i32)> {

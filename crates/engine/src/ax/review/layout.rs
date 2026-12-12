@@ -110,5 +110,5 @@ pub(super) fn thermal(board: &Board) -> Pass {
             found.push(Raw::new(Severity::Advisory, at, joins.one_sided.clone(), vec![net.clone()], listed(&joins.one_sided, 4), detail, format!("join both pads of each part through the {net} pour with the same relief")).sized(joins.one_sided.len() as f64).with_evidence(Evidence { measured: joins.one_sided.len() as f64, limit: 0.0, unit: "parts" }));
         }
     }
-    Pass { looked_at, found }
+    Pass { looked_at, not_judged: 0, found }
 }

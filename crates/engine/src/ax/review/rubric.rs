@@ -11,6 +11,8 @@ pub struct RubricRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub found: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub not_judged: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub why: Option<&'static str>,
 }
 
@@ -20,6 +22,12 @@ const NOT_APPLICABLE: [(&str, &str); 5] = [
     ("crystal", "no crystal is wired to a driver"),
     ("pairs", "no coupled pair is routed"),
     ("thermal", "no through-hole lead or small two-pad part is on the board"),
+];
+
+const NOT_JUDGED: [(&str, &str); 3] = [
+    ("decoupling", "a part on a power rail has no pin typed as a power input, or no pin on ground"),
+    ("crystal", "a crystal is not wired to a driver on two signal nets"),
+    ("pairs", "nets named as a pair are not routed side by side, so their skew was not measured"),
 ];
 
 const NOT_CHECKED: [(&str, &str); 7] = [
@@ -36,13 +44,27 @@ pub fn rubric(checks: &[CheckRow]) -> Vec<RubricRow> {
     let mut rows = Vec::new();
     for &(check, _) in &CHECKS {
         rows.push(match checks.iter().find(|row| row.check == check) {
-            Some(row) if row.looked_at > 0 => RubricRow { area: check, state: "checked", looked_at: Some(row.looked_at), found: Some(row.found), why: None },
-            Some(row) => RubricRow { area: check, state: "not applicable", looked_at: Some(row.looked_at), found: Some(row.found), why: Some(NOT_APPLICABLE.iter().find(|(name, _)| *name == check).map(|(_, why)| *why).unwrap_or("nothing to look at")) },
-            None => RubricRow { area: check, state: "not checked", looked_at: None, found: None, why: Some("not requested this run") },
+            Some(row) => judged(check, row),
+            None => RubricRow { area: check, state: "not checked", looked_at: None, found: None, not_judged: None, why: Some("not requested this run") },
         });
     }
     for &(area, why) in &NOT_CHECKED {
-        rows.push(RubricRow { area, state: "not checked", looked_at: None, found: None, why: Some(why) });
+        rows.push(RubricRow { area, state: "not checked", looked_at: None, found: None, not_judged: None, why: Some(why) });
     }
     rows
+}
+
+fn reason(table: &[(&str, &'static str)], check: &str) -> Option<&'static str> {
+    table.iter().find(|(name, _)| *name == check).map(|(_, why)| *why)
+}
+
+fn judged(check: &'static str, row: &CheckRow) -> RubricRow {
+    let not_judged = (row.not_judged > 0).then_some(row.not_judged);
+    let (state, why) = match (row.looked_at, not_judged) {
+        (0, Some(_)) => ("not checked", reason(&NOT_JUDGED, check)),
+        (0, None) => ("not applicable", reason(&NOT_APPLICABLE, check)),
+        (_, Some(_)) => ("checked", reason(&NOT_JUDGED, check)),
+        (_, None) => ("checked", None),
+    };
+    RubricRow { area: check, state, looked_at: Some(row.looked_at), found: Some(row.found), not_judged, why }
 }
