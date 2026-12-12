@@ -59,7 +59,7 @@ impl DesignIntent {
         }
         let only_roles = args.bool("only_non_signal");
         let layers = board.enabled_layers.cu_stack();
-        let planes = plane_layers(board, &search_layers(board));
+        let planes = planes::classify(board);
         let shown = |layer| board.layer_name(layer);
         let mut counts = json!(self.counts());
         counts["Decoupling"] = json!(self.decoupling.len());

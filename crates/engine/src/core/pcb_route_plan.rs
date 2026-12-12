@@ -51,6 +51,7 @@ pub(super) fn skipped(board: &Board, edges: &[UnconnectedEdge], nets: &Option<BT
     let ends_in_copper_area = |item: ItemRef| matches!(item, ItemRef::Zone(_) | ItemRef::Shape(_));
     let mut found: Vec<&UnconnectedEdge> = edges
         .iter()
+        .filter(|edge| super::pcb_route_auto::planes::drop_ends(board,edge.source,edge.target).is_none())
         .filter(|edge| ends_in_copper_area(edge.source) || ends_in_copper_area(edge.target))
         .filter(|edge| nets.as_ref().is_none_or(|nets| nets.contains(&edge.net)))
         .filter(|edge| items.is_empty() || items.contains(&edge.source) || items.contains(&edge.target))

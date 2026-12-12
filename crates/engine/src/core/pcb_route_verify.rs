@@ -35,7 +35,7 @@ use super::pcb_route_auto::{Entry, Plan};
 use super::pcb_route_limits::{apply_to_board, written};
 
 const PAIRED: [DrcCode; 2] = [DrcCode::DiffPairGapOutOfRange, DrcCode::DiffPairUncoupledLengthTooLong];
-const PLACEMENT: [DrcCode; 9] = [
+pub(super) const PLACEMENT: [DrcCode; 9] = [
     DrcCode::AllowedItems,
     DrcCode::Clearance,
     DrcCode::DrilledHolesColocated,
@@ -46,7 +46,7 @@ const PLACEMENT: [DrcCode; 9] = [
     DrcCode::SoldermaskBridge,
     DrcCode::TracksCrossing,
 ];
-const SIZES: [DrcCode; 5] = [DrcCode::TrackWidth, DrcCode::ViaDiameter, DrcCode::DrillOutOfRange, DrcCode::AnnularWidth, DrcCode::TrackSegmentLength];
+pub(super) const SIZES: [DrcCode; 5] = [DrcCode::TrackWidth, DrcCode::ViaDiameter, DrcCode::DrillOutOfRange, DrcCode::AnnularWidth, DrcCode::TrackSegmentLength];
 const VIA_SIZES: [DrcCode; 3] = [DrcCode::ViaDiameter, DrcCode::DrillOutOfRange, DrcCode::AnnularWidth];
 const MEASURED: [DrcCode; 3] = [DrcCode::LengthOutOfRange, DrcCode::SkewOutOfRange, DrcCode::ViaCountOutOfRange];
 const FILL_REACH: i32 = 5_000_000;
@@ -295,10 +295,26 @@ impl<'a> After<'a> {
 #[derive(Default, Serialize)]
 pub(super) struct VerifyTiming {
     calls: usize,
+    refills: usize,
+    bisections: usize,
+    island_cuts: usize,
+    refill_s: f64,
     violations_s: f64,
     pours_s: f64,
     bisection_s: f64,
     pub(super) checkpoint_s: f64,
+}
+
+impl VerifyTiming {
+    fn refill(&mut self, file: &Path, board: Board, zones: &[u32], rules: Option<&RulesText>, job:&Job) -> (BTreeMap<i32,usize>,Board) {
+        let start = Instant::now();
+        let result = missing_connections(file,board,zones,rules,job);
+        if !zones.is_empty() {
+            self.refills += 1;
+            self.refill_s += start.elapsed().as_secs_f64();
+        }
+        result
+    }
 }
 
 struct FilledNet {
@@ -324,10 +340,10 @@ impl BaseFills {
         let mut ids: Vec<_> = own.iter().map(BoardTrack::uuid).collect();
         ids.sort_unstable();
         let cached = self.fills.entry((zones.to_vec(), ids));
-        let compute = |copper: Vec<BoardTrack>| {
+        let mut compute = |copper: Vec<BoardTrack>| {
             let mut board = base_board.clone();
             board.tracks.extend_from_slice(&copper);
-            FilledNet { copper, missing: missing_connections(file, board, zones, rules, job).0 }
+            FilledNet { copper, missing: self.timing.refill(file, board, zones, rules, job).0 }
         };
         let filled = match cached {
             std::collections::btree_map::Entry::Vacant(slot) => slot.insert(compute(own)),
@@ -361,7 +377,7 @@ fn pours_of(file: &Path, base_board: &Board, log: &[Entry], fills: &mut BaseFill
         let mut area = zone_bbox(zone);
         area.inflate_by(FILL_REACH);
         laid.iter()
-            .filter(|(track, bbox)| track.net() != zone.net && area.intersects(bbox))
+            .filter(|(track, bbox)| (track.net() != zone.net || matches!(track,BoardTrack::Via(_))) && area.intersects(bbox))
             .filter(|(track, _)| match track {
                 BoardTrack::Track(track) => zone.layers.contains(track.layer),
                 BoardTrack::Via(_) => true,
@@ -390,7 +406,7 @@ fn pours_of(file: &Path, base_board: &Board, log: &[Entry], fills: &mut BaseFill
     }
     zones.sort_unstable();
     fills.refilled = true;
-    let (is, filled) = missing_connections(file, after.clone(), &zones, rules, job);
+    let (is, filled) = fills.timing.refill(file, after, &zones, rules, job);
     let nets: BTreeSet<i32> = touched.iter().map(|&(zone, _)| base_board.zones[zone as usize].net).filter(|&net| net > 0).collect();
     let of = |counts: &BTreeMap<i32, usize>, net: i32| counts.get(&net).copied().unwrap_or(0);
     let cut = nets
@@ -418,12 +434,12 @@ fn fill_issue(violation: &Violation) -> FillIssue {
 fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry], fills: &mut BaseFills, job: &Job, filled: Board, zones: &[u32]) -> Vec<(usize, Breach)> {
     let codes = [DrcCode::DanglingVia, DrcCode::StarvedThermal, DrcCode::SoldermaskBridge];
     let check = |board| violations(&plan.file, inputs.project_file(), inputs.rules(), board, Some(&codes), zones, job);
-    let refill = |board| missing_connections(&plan.file, board, zones, inputs.rules(), job).1;
+    let refill = |timing:&mut VerifyTiming, board| timing.refill(&plan.file, board, zones, inputs.rules(), job).1;
     let start = Instant::now();
     let mut found = check(filled);
     found.retain(|v| v.code != DrcCode::SoldermaskBridge || log.iter().any(|entry| names(entry, &v.items)));
     if found.iter().any(|v| v.code != DrcCode::SoldermaskBridge) {
-        let before = fills.connectivity.entry(zones.to_vec()).or_insert_with(|| check(refill(base.clone())).iter().map(fill_issue).collect());
+        let before = fills.connectivity.entry(zones.to_vec()).or_insert_with(|| check(refill(&mut fills.timing, base.clone())).iter().map(fill_issue).collect());
         found.retain(|v| !before.contains(&fill_issue(v)));
     }
     fills.timing.violations_s += start.elapsed().as_secs_f64();
@@ -439,8 +455,9 @@ fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry]
             refused.push((at, Breach::of(violation, remedy)));
         } else {
             let issue = fill_issue(&violation);
+            fills.timing.bisections += 1;
             let first = first_prefix(log.len(), |len| {
-                job.stop() != Stop::Run || prefixes.entry(len).or_insert_with(|| check(refill(board_with(base, &log[..len]))).iter().map(fill_issue).collect()).contains(&issue)
+                job.stop() != Stop::Run || prefixes.entry(len).or_insert_with(|| check(refill(&mut fills.timing, board_with(base, &log[..len]))).iter().map(fill_issue).collect()).contains(&issue)
             });
             refused.push((first - 1, Breach::of(violation, Remedy::Refuse)));
         }
@@ -518,12 +535,14 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
     if poured.cut.is_empty() {
         return fill_breaches(plan, base_board, inputs, log, fills, job, poured.filled, &poured.zones);
     }
+    fills.timing.island_cuts += poured.cut.len();
     let mut cut_at: BTreeMap<usize, Vec<i32>> = BTreeMap::new();
     let start = Instant::now();
     let cuts = poured
         .cut
         .into_iter()
         .filter_map(|(net, items)| {
+            fills.timing.bisections += 1;
             let first = first_prefix(log.len(), |len| job.stop() != Stop::Run || cut_at.entry(len).or_insert_with(|| pours_of(file, base_board, &log[..len], fills, rules, job).map_or_else(Vec::new, |poured| poured.cut.iter().map(|&(other, _)| other).collect())).contains(&net));
             let at = log[..first].iter().rposition(|entry| names(entry, &items))?;
             let reason = format!("the route would cut a zone of {} off from its net", base_board.nets[net as usize]);
@@ -552,7 +571,7 @@ pub(super) fn warnings(plan: &Plan, base_board: &Board, inputs: &RouterInputs, l
     }
     let (file, project, rules) = (plan.file.as_path(), inputs.project_file(), inputs.rules());
     let (after, zones) = pours_of(file, base_board, log, fills, rules, job).map_or_else(|| (board_with(base_board, log), Vec::new()), |poured| (poured.filled, poured.zones));
-    let before = missing_connections(file, base_board.clone(), &zones, rules, job).1;
+    let before = fills.timing.refill(file, base_board.clone(), &zones, rules, job).1;
     let mut excess: BTreeMap<Identity, usize> = BTreeMap::new();
     for violation in violations(file, project, rules, before, None, &zones, job) {
         *excess.entry(identity(&violation)).or_insert(0) += 1;

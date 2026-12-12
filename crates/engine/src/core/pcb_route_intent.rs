@@ -16,7 +16,7 @@ use crate::sch::connectivity::netclass::for_each_bus_member;
 
 use super::args::Args;
 use super::pcb_route::RouterInputs;
-use super::pcb_route_auto::{Connection, plane_layers, search_layers};
+use super::pcb_route_auto::{Connection, planes};
 use super::{CommandError, Design};
 
 mod evidence;
@@ -121,6 +121,10 @@ impl DesignIntent {
 }
 
 impl NetIntent {
+    pub(super) fn inferred_role(&self) -> bool {
+        !self.evidence.iter().any(|e| matches!(e.source, "override" | "dru_rule" | "netclass"))
+    }
+
     pub(super) fn width(&self, class: i32) -> i32 {
         self.width_nm.unwrap_or(class).max(self.min_width_nm.unwrap_or_default())
     }

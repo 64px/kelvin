@@ -6,11 +6,9 @@ use super::pcb_route_intent::DesignIntent;
 
 use serde_json::{json, Value};
 
-use crate::geom::box2::Box2I;
 use crate::geom::V2;
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
-use crate::pcb::board_bbox::{board_edges_bbox, zone_bbox};
 use crate::pcb::board_connected_item::{Item, ItemRef};
 use crate::pcb::connectivity::ConnectivityData;
 use crate::pcb::pad::Pad;
@@ -31,6 +29,7 @@ use super::design::DocId;
 use super::job::{Job, Phase, Stop};
 
 mod checkpoint;
+pub(super) mod planes;
 use checkpoint::Checkpoints;
 use super::pcb_autoroute::selected_items;
 use super::pcb_route_close::{close_lengths, length_windows, lowered, read_spec};
@@ -133,8 +132,8 @@ pub(super) const AUTOROUTE: CommandDef = CommandDef {
                   searched over the clearance field of the board: every enabled copper layer, a via wherever one fits. The \
                   router lays the found path, so the track has the widths and clearances of the board's rules, except that \
                   a pad which leaves no room for the class width gets a narrower track, never below half of that width or \
-                  the board minimum: narrowed lists those. A connection that ends in a copper zone is not routed: skipped \
-                  lists it. With plan_only nothing is searched or changed, and the output says what a run would route. Tracks \
+                  the board minimum: narrowed lists those. A pad can reach a pour on another layer by a short stub and via. The skipped \
+                  list covers other zone and shape ends. With plan_only nothing is searched or changed, and the output says what a run would route. Tracks \
                   and vias that were on the board before the call stay as they are, the same items, unless shove is set. \
                   The result is checked before it is kept: a route that would add a clearance, hole, edge, solder mask, \
                   disallow, track or via size, length, skew, via count or differential pair violation, or cut a zone off from \
@@ -159,6 +158,7 @@ pub(super) const AUTOROUTE: CommandDef = CommandDef {
         ArgDef::new("explain", ArgKind::Bool, "For each connection that failed, add the step that gave up, the work spent, and whether the pad can be left on any layer and a via placed near either end.").default("false"),
         ArgDef::new("shove", ArgKind::Bool, "Retry the connections that still fail in shove mode. Shove mode may move, merge or replace tracks and vias that were on the board before the call, of any net.").default("false"),
         ArgDef::new("field", ArgKind::Bool, "Search each connection over the clearance field of the board (all layers, vias anywhere) and lay the found path with the router.").default("true"),
+        ArgDef::new("plane_cost", ArgKind::Bool, "Avoid crossing gaps in the adjacent reference plane.").default("true"),
         ArgDef::new("via_cost", ArgKind::Integer, "The track length in nanometres that one via is worth to the field search: a longer way on one layer is taken up to this much before a via is placed.").default("30000000"),
         ArgDef::new("variants", ArgKind::Bool, "After the field search, try the fixed layer and via variants.").default("true"),
         ArgDef::new("timing", ArgKind::Bool, "Add the measured times of the stages and of the connections to the output. They differ from run to run; the rest of the output does not.").default("false"),
@@ -288,13 +288,17 @@ fn reroute_around(worlds: &mut Worlds, board: &Board, plan: &Plan, layers: &[Lay
     Ok(true)
 }
 
-fn connections(edges: &[crate::pcb::connectivity::UnconnectedEdge], nets: &Option<BTreeSet<i32>>, items: &[ItemRef]) -> Vec<Connection> {
+fn connections(board: &Board, edges: &[crate::pcb::connectivity::UnconnectedEdge], nets: &Option<BTreeSet<i32>>, items: &[ItemRef]) -> Vec<Connection> {
     let mut found: Vec<Connection> = edges
         .iter()
-        .filter(|edge| !matches!(edge.source, ItemRef::Zone(_) | ItemRef::Shape(_)) && !matches!(edge.target, ItemRef::Zone(_) | ItemRef::Shape(_)))
+        .filter(|edge| planes::drop_ends(board,edge.source,edge.target).is_some() || (!matches!(edge.source, ItemRef::Zone(_) | ItemRef::Shape(_)) && !matches!(edge.target, ItemRef::Zone(_) | ItemRef::Shape(_))))
         .filter(|edge| nets.as_ref().is_none_or(|nets| nets.contains(&edge.net)))
         .filter(|edge| items.is_empty() || items.contains(&edge.source) || items.contains(&edge.target))
         .map(|edge| {
+            if let Some((source,index)) = planes::drop_ends(board,edge.source,edge.target) {
+                let (from,to) = if edge.source == source {(edge.source_pos,edge.target_pos)} else {(edge.target_pos,edge.source_pos)};
+                return Connection { net:edge.net,source,target:ItemRef::Zone(index),from,to,length:(to-from).euclidean_norm().min(1_500_000) as i64 };
+            }
             let delta = edge.target_pos - edge.source_pos;
             let length = i64::from(delta.x).abs() + i64::from(delta.y).abs();
             Connection { net: edge.net, source: edge.source, target: edge.target, from: edge.source_pos, to: edge.target_pos, length }
@@ -319,16 +323,6 @@ pub(super) fn search_layers(board: &Board) -> Vec<PcbLayerId> {
         .collect();
     found.sort_by_key(|&(tracks, layer)| (tracks, layer.0));
     found.into_iter().map(|(_, layer)| layer).collect()
-}
-
-pub(super) fn plane_layers(board: &Board, signal: &[PcbLayerId]) -> Vec<PcbLayerId> {
-    let area = |bbox: Box2I| i64::from(bbox.width()) * i64::from(bbox.height());
-    let whole = area(board_edges_bbox(board));
-    let planes: Vec<PcbLayerId> = signal.iter().copied().filter(|&layer| whole > 0 && board.zones.iter().any(|zone| !zone.is_rule_area && zone.layers.contains(layer) && area(zone_bbox(zone)) >= whole / 2)).collect();
-    if signal.len() - planes.len() < 2 {
-        return Vec::new();
-    }
-    planes
 }
 
 fn direct_variants(layers: &Layers) -> impl Iterator<Item = Variant> + '_ {
@@ -415,6 +409,9 @@ fn finish_variant(tool: &mut RouterTool, connection: &Connection, variant: &Vari
 }
 
 fn try_connection(worlds: &mut Worlds, board: &Board, connection: &Connection, layers: &Layers, plan: &Plan, mode: PnsMode, stats: &mut FieldStats) -> Result<Vec<BoardChange>, String> {
+    if planes::is_drop(connection) {
+        return planes::drop_to_plane(worlds, board, connection, layers, plan);
+    }
     let vias = layers.vias;
     let work_start = pns_counters::get(Counter::CollisionPairs);
     let mut reason = "the connection has no layer to route on".to_string();
@@ -465,6 +462,11 @@ fn try_connection(worlds: &mut Worlds, board: &Board, connection: &Connection, l
         match attempt {
             Ok(()) => {
                 let changes = worlds.tool.take_changes();
+                if plan.map.penalty(plan,connection.net,false).is_some_and(|plane| plane.crosses(&changes,connection.net)) {
+                    reason = "PlaneSplit: crossing a gap in the reference plane".into();
+                    worlds.discard()?;
+                    continue;
+                }
                 worlds.keep(&changes)?;
                 return Ok(changes);
             }
@@ -489,6 +491,9 @@ fn vias_in(log: &[Entry]) -> usize {
 #[derive(Clone)]
 pub(super) struct Plan {
     pub(super) intent: Option<Arc<DesignIntent>>,
+    pub(super) map: Arc<planes::PlaneMap>,
+    pub(super) plane_cost: bool,
+    pub(super) prepared: usize,
     pub(super) connections: Vec<Connection>,
     pub(super) layers_for: Vec<Layers>,
     pub(super) net_names: Vec<String>,
@@ -516,7 +521,7 @@ impl Plan {
     }
 
     pub(super) fn planes(&self) -> &[PcbLayerId] {
-        self.layers_for.first().map_or(&[], |layers| &layers.planes)
+        &self.map.planes
     }
 
     pub(super) fn read(board: &Board, file: &std::path::Path, args: &Args) -> Result<Plan, CommandError> {
@@ -537,13 +542,15 @@ impl Plan {
             Some("fast") => false,
             Some(other) => return Err(CommandError::argument("check", format!("{other:?} is not a check: use full or fast"))),
         };
-        let edges = ConnectivityData::build(&mut board.clone()).unconnected_edges();
-        let connections = connections(&edges, &nets, &items);
+        let mut edges = ConnectivityData::build(&mut board.clone()).unconnected_edges();
+        planes::isolated_pad_edges(board, &mut edges);
+        let connections = connections(board, &edges, &nets, &items);
         let skipped = skipped(board, &edges, &nets, &items);
         let middle = search_layers(board);
-        let planes = plane_layers(board, &middle);
+        let map = Arc::new(planes::PlaneMap::new(board));
+        let planes = &map.planes;
         let layers_for = connections.iter().map(|connection| Layers { source: layers_of(board, connection.source), target: layers_of(board, connection.target), middle: middle.clone(), planes: planes.clone(), vias: args.bool("vias"), bias: None }).collect();
-        Ok(Plan { intent: None, connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: args.bool("shove"), explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check })
+        Ok(Plan { intent: None, map, plane_cost:args.bool("plane_cost"), prepared:0, connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: args.bool("shove"), explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check })
     }
 }
 
@@ -558,9 +565,10 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let board = design.board.as_ref().ok_or_else(|| CommandError::Refused("the design has no board".to_string()))?;
     let job = commit.run_job_arc();
     job.restart(u64::try_from(args.int("max_seconds")).ok().filter(|&seconds| seconds > 0).map(std::time::Duration::from_secs));
-    let mut plan = Plan::read(&board.1, design.file(DocId::Board), args)?;
     let mut inputs = RouterInputs::of(commit.design(), commit.project(), None, None);
-    let base = commit.design().pcb().clone();
+    let (base, prepared) = planes::prepare(&board.1, &inputs, job.as_ref());
+    let mut plan = Plan::read(&base, design.file(DocId::Board), args)?;
+    plan.prepared = prepared;
     plan.set_intent(&base, DesignIntent::read(commit.design(), &inputs, args)?);
     if args.bool("plan_only") {
         let mut spec = read_spec(&plan, &base, &inputs, Some(job.as_ref()));
@@ -569,7 +577,7 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     }
     let clearance = plan.intent.as_ref().map(|i| i.clearance_rules(args)).transpose()?.unwrap_or_default();
     inputs.add_clearance_rules(&clearance);
-    let tool = if plan.shove && clearance.is_empty() {
+    let tool = if plan.shove && prepared == 0 && clearance.is_empty() {
         Some(command_tool(commit)?)
     } else {
         drop(commit.take_route_tool());
@@ -682,7 +690,7 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
             if cancelled() {
                 break;
             }
-            let open: Vec<usize> = group.connections.iter().copied().filter(|index| !done.contains(index) && !limits.get(index).is_some_and(|limit| limit.refused || limit.no_pair) && !layers[*index].source.is_empty() && !layers[*index].target.is_empty()).collect();
+            let open: Vec<usize> = group.connections.iter().copied().filter(|index| !done.contains(index) && !planes::is_drop(&connections[*index]) && !limits.get(index).is_some_and(|limit| limit.refused || limit.no_pair) && !layers[*index].source.is_empty() && !layers[*index].target.is_empty()).collect();
             if open.is_empty() {
                 continue;
             }
@@ -929,6 +937,9 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         warnings: warnings_found,
     };
     let mut output = serde_json::to_value(report).map_err(|error| CommandError::Refused(error.to_string()))?;
+    if plan.prepared > 0 {
+        output["warnings"].as_array_mut().expect("warnings array").push(json!({"code":"zones_filled_before_search","count":plan.prepared,"items":[]}));
+    }
     if let Some(intent) = &plan.intent {
         output["intent"] = intent.summary();
         output["intent"]["relaxed"] = Value::Array(changes.iter().filter_map(super::pcb_route_limits::written)

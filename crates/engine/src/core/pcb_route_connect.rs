@@ -178,14 +178,15 @@ pub(super) fn field_route(worlds: &mut Worlds, board: &Board, connection: &Conne
     let before = stats.lay_ns;
     stats.widened = false;
     let mut result = field_attempt(worlds, board, connection, layers, plan, stats);
-    if let Err(why) = &result && stats.widened && !worlds.job.cancelled() {
+    let split = plan.plane_cost && plan.net_intent(connection.net).is_some_and(|i| i.forbid_plane_split && i.inferred_role());
+    if let Err(why) = &result && (stats.widened || split) && !worlds.job.cancelled() {
         worlds.clean()?;
         stats.retry = true;
         let retry = field_attempt(worlds, board, connection, layers, plan, stats);
         stats.retry = false;
         if let Ok(changes) = retry {
             if let Some(track) = changes.iter().find_map(written) {
-                stats.relaxed.insert(track.uuid(), json!({"net":board.net_name(connection.net), "what":"inferred width", "why":why}));
+                stats.relaxed.insert(track.uuid(), json!({"net":board.net_name(connection.net), "what":if split {"inferred plane split constraint"} else {"inferred width"}, "why":why}));
             }
             result = Ok(changes);
         }
@@ -271,7 +272,7 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     let allows = |layer: Option<PcbLayerId>, at: V2| banning.is_none_or(|rules| layer.map_or_else(|| rules.borrow_mut().allows_via(connection.net, at), |layer| rules.borrow_mut().allows_track(connection.net, layer, at)));
     let own = OwnEnds::of(board, &worlds.kept, connection.net, [connection.from, connection.to], gap, width, END_TRIM);
     let own_free = |at: V2| at_end(at) || own.as_ref().is_some_and(|own| own.free(at));
-    let request = field::Request { job, no_via: &no_via, partner: None, net: net_handle(connection.net), from: connection.from, to: connection.to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width, diameter, drill, vias: layers.vias, via_cost: plan.via_cost, at_end: &at_end, own: own.as_ref().map(|own| own.probe(&own_free)), area: sized.is_some().then_some(&area), allows: banning.is_some().then_some(&allows), bias: layers.bias.as_ref() };
+    let request = field::Request { plane:plan.map.penalty(plan,connection.net,stats.retry && intent.is_some_and(|i| i.inferred_role())), job, no_via: &no_via, partner: None, net: net_handle(connection.net), from: connection.from, to: connection.to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width, diameter, drill, vias: layers.vias, via_cost: plan.via_cost, at_end: &at_end, own: own.as_ref().map(|own| own.probe(&own_free)), area: sized.is_some().then_some(&area), allows: banning.is_some().then_some(&allows), bias: layers.bias.as_ref() };
     stats.searched += 1;
     stats.neck = None;
     stats.narrowing = None;
@@ -341,6 +342,12 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
                     if changes.iter().filter_map(written).any(|item| matches!(item, BoardTrack::Via(via) if no_via(via.pos))) {
                         stats.lay.reject("the router moved a via to a place that takes none");
                         reasons.push("the router moved a via to a place that takes none".to_string());
+                        worlds.discard()?;
+                        continue;
+                    }
+                    if request.plane.as_ref().is_some_and(|plane| plane.crosses(&changes,connection.net)) {
+                        stats.lay.reject("PlaneSplit");
+                        reasons.push("PlaneSplit: the laid track crosses a gap in the reference plane".into());
                         worlds.discard()?;
                         continue;
                     }
@@ -532,7 +539,7 @@ pub(super) fn field_leg(worlds: &mut Worlds, board: &Board, plan: &Plan, leg: &s
             None => rules.allows_via(net, at),
         })
     });
-    let request = field::Request { job: worlds.job, no_via: &no_via, net: net_handle(p.net), partner: Some(net_handle(n.net)), from, to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width: 2 * width + gap, diameter: pair_via, drill: via + via_gap + drill, vias: plan.vias, via_cost: plan.via_cost, at_end: &|_| true, own: None, area: sized.is_some().then_some(&area), allows: banning.is_some().then_some(&allows), bias: None };
+    let request = field::Request { plane:plan.map.penalty(plan,p.net,false), job: worlds.job, no_via: &no_via, net: net_handle(p.net), partner: Some(net_handle(n.net)), from, to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width: 2 * width + gap, diameter: pair_via, drill: via + via_gap + drill, vias: plan.vias, via_cost: plan.via_cost, at_end: &|_| true, own: None, area: sized.is_some().then_some(&area), allows: banning.is_some().then_some(&allows), bias: None };
     stats.searched += 1;
     let found = match field::search(&mut worlds.tool, &request, false, &[], &mut stats.tiles) {
         Ok(found) => found,

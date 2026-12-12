@@ -63,9 +63,11 @@ impl Engine {
 
 impl AutorouteInput {
     pub fn run(self, job: &Job) -> Result<Autorouted, CommandError> {
-        let mut plan = Plan::read(&self.board, &self.file, &self.args)?;
-        plan.set_intent(&self.board, self.intent);
-        let (routed, _) = route(&plan, &self.board, &self.inputs, None, job)?;
+        let (base, prepared) = super::pcb_route_auto::planes::prepare(&self.board, &self.inputs, job);
+        let mut plan = Plan::read(&base, &self.file, &self.args)?;
+        plan.prepared = prepared;
+        plan.set_intent(&base, self.intent);
+        let (routed, _) = route(&plan, &base, &self.inputs, None, job)?;
         Ok(Autorouted { routed, of: self.of })
     }
 }
@@ -82,7 +84,7 @@ pub(super) const MERGE_AUTOROUTED: CommandDef = CommandDef {
 
 fn merge_autorouted(commit: &mut Commit, _args: &Args) -> Result<(), CommandError> {
     let routed = commit.take_pending_autoroute().ok_or_else(|| CommandError::Refused("no autoroute result waits".to_string()))?;
-    let stale = !routed.changes.is_empty() && commit.design().pcb().zones.iter().any(|zone| zone.is_filled && !zone.is_rule_area);
+    let stale = !routed.changes.is_empty() && commit.design().pcb().zones.iter().any(|zone| !zone.is_rule_area);
     keep(commit, routed)?;
     if stale {
         return super::commands::fill_zones(commit, ProgressReporter::new(1));
