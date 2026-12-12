@@ -515,7 +515,7 @@ impl State {
         assign.ask = None;
         assign.message = Some("The footprint assignments are in the schematic.".to_owned());
         if and_file {
-            self.run(crate::shell::keymap::Action::Save);
+            self.request_save(kelvin_engine::core::Editor::Schematic);
         }
         true
     }

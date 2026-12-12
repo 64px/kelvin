@@ -2838,7 +2838,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !key_beside_rebuild(s, ev, tx) {
         s.finish_board_rebuild();
     }
-    if confirm::on_key(s, ev, tx) {
+    if confirm::on_key(s, ev, tx) || crate::footprint_assignment::view::on_key(s, ev, tx) {
         return true;
     }
     if s.first_run.is_some() {

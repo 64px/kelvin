@@ -104,6 +104,15 @@ fn change_focus(s: &State, tx: &mut Tx, from: Pane, right: bool) {
     }
 }
 
+pub(crate) fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if ev.key == Key::Command('s') && s.assign.as_ref().is_some_and(|a| a.ask.is_none()) {
+        tx.instant();
+        s.fp_save(true);
+        return true;
+    }
+    false
+}
+
 fn list_keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx, symbols: bool) -> bool {
     if ev.key == Key::Tab {
         change_focus(s, tx, if symbols { Pane::Symbols } else { Pane::Footprints }, !ev.mods.shift);
@@ -113,9 +122,6 @@ fn list_keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx, symbols: bool) -> bool {
         Key::Down | Key::Up => move_cursor(s, ev.key == Key::Down, symbols),
         Key::Enter => s.fp_assign(),
         Key::Delete => s.fp_delete(),
-        Key::Command('s') => {
-            s.fp_save(true);
-        }
         Key::Command('z') => s.fp_undo(ev.mods.shift),
         _ => return false,
     }
