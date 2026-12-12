@@ -1,5 +1,4 @@
 use std::collections::{BTreeSet, HashSet};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use kelvin_engine::fab::ibom::{Line, Placed, lines};
@@ -158,13 +157,7 @@ impl State {
     fn copy_assembly_marks(&mut self, tx: &mut Tx) {
         self.choose_project_folder(tx, |s, folder, _| {
             let (Some(assembly), Some(engine)) = (&s.native.assembly, &s.engine) else { return };
-            let Some(record) = record(&assembly.board) else { return };
-            let Some(name) = record.file_name() else { return };
-            let path = engine.design().dir.join(folder).join(name);
-            let result = std::fs::File::create_new(&path).and_then(|mut file| {
-                file.write_all(assembly.marks().as_bytes())?;
-                file.sync_all()
-            });
+            let result = kelvin_plugins::copy_assembly_marks(engine, folder, &assembly.board, &assembly.marks());
             match result {
                 Ok(()) => s.say(Kind::Info, "Saved a copy of the placement marks", "Move the copy beside the board to restore these marks next time."),
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => s.say(Kind::Refusal { near: None }, "Placement file already exists", "Choose another folder to keep both copies."),

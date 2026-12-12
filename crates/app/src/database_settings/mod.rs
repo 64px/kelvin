@@ -79,6 +79,12 @@ fn dialog(s: &mut State) -> &mut DatabaseSettingsDialog {
     s.database_settings.as_mut().expect("the database library settings are open")
 }
 
+fn read_settings(path: &Path) -> (DatabaseLibSettings, Option<crate::shell::explain::Explained>) {
+    let mut settings = DatabaseLibSettings::new(path);
+    let issue = settings.load_from_file().err().map(|error| explain(ErrorKind::CannotRead, &error.to_string(), Some(path)));
+    (settings, issue)
+}
+
 impl State {
     pub fn open_database_settings(&mut self, path: &Path) {
         self.load_database_settings(path);
@@ -87,8 +93,7 @@ impl State {
 
     fn load_database_settings(&mut self, path: &Path) {
         let kit = kit(&self.theme.c);
-        let mut settings = DatabaseLibSettings::new(path);
-        let issue = settings.load_from_file().err().map(|error| explain(ErrorKind::CannotRead, &error.to_string(), Some(path)));
+        let (settings, issue) = read_settings(path);
         let source = &settings.source;
         let mut opened = DatabaseSettingsDialog {
             path: path.to_owned(),
@@ -151,9 +156,8 @@ impl State {
 
     pub fn database_settings_reload(&mut self) {
         let opened = dialog(self);
-        let mut settings = DatabaseLibSettings::new(&opened.path);
-        if let Err(error) = settings.load_from_file() {
-            let issue = explain(ErrorKind::CannotRead, &error.to_string(), Some(&opened.path));
+        let (settings, issue) = read_settings(&opened.path);
+        if let Some(issue) = issue {
             opened.edited();
             opened.load_error = Some(issue.cause);
             opened.details = Some(issue.details);

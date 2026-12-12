@@ -189,22 +189,23 @@ pub fn scene_wide(s: &mut State) {
     form::changed(s, "pattern");
 }
 
-pub fn scene(s: &mut State) {
-    s.set_view(View::Schematic);
+fn scene_classes(s: &mut State) {
     let classes = json!({ "classes": [{ "name": "Default", "track_width": 250000 }, { "name": "Power", "track_width": 500000 }, { "name": "Signal", "track_width": 200000 }], "patterns": [] });
     if let Some(engine) = s.engine.as_mut() {
         let _ = engine.apply_batch(&[Call { command: "net_classes.set".into(), args: classes }]);
     }
+}
+
+pub fn scene(s: &mut State) {
+    s.set_view(View::Schematic);
+    scene_classes(s);
     s.selected = std::sync::Arc::new(first_label_on_sheet(s).into_iter().collect());
     open(s);
 }
 
 pub fn scene_board(s: &mut State) {
     s.set_view(View::Board);
-    let classes = json!({ "classes": [{ "name": "Default", "track_width": 250000 }, { "name": "Power", "track_width": 500000 }, { "name": "Signal", "track_width": 200000 }], "patterns": [] });
-    if let Some(engine) = s.engine.as_mut() {
-        let _ = engine.apply_batch(&[Call { command: "net_classes.set".into(), args: classes }]);
-    }
+    scene_classes(s);
     let track = s.engine.as_ref().and_then(|engine| {
         let board = engine.design().pcb();
         board.tracks.iter().find_map(|track| match track {

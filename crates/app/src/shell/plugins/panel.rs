@@ -98,7 +98,11 @@ impl State {
             let extensions: Vec<&str> = field.param.extensions.iter().map(String::as_str).collect();
             options = options.filter(field.param.title(), &extensions);
         }
+        let project = self.engine_nonce;
         tx.open_file(options, move |s: &mut State, result: rune::FileDialogResult, _: &mut Tx| {
+            if s.engine_nonce != project {
+                return;
+            }
             if let Ok(Some(chosen)) = result {
                 s.fill_field(&plugin, &name, &chosen);
             }
