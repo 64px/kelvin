@@ -71,7 +71,7 @@ Other paths to ngspice:
 - No agent operation runs a jobset: no engine command, MCP tool, script verb, IPC call or attached-app call reaches `jobset_run` (only the CLI and the app's Run Jobs, a person's click). Agent exports also refuse to write `.kicad_jobset` (`DESIGN_EXTENSIONS`, `plugins/src/outputs.rs`).
 - `kelvin.sim.run` is a script verb, not an engine operation, so it carries no effect list; it requires `programs.open`, which only level `all` grants. `a_session_below_level_all_starts_no_simulator` (cli mcp) now calls it at `project`.
 
-- `kelvin plugin run` and `plugin test` refuse a Python plugin under a `KELVIN_LEVEL` below `all` (orchestrator's ruling after batch 3, `ax/src/plugin.rs` `allowed_here`). JS plugins stay sandboxed and run as before. `kelvin plugin preview` never starts Python.
+- `kelvin plugin run` and `plugin test` refuse a Python plugin under a `KELVIN_LEVEL` below `all` (orchestrator's ruling after batch 3, `ax/src/plugin.rs` `allowed_here`). `plugin trust` refuses to record trust for a Python plugin the same way (batch 5). JS plugins stay sandboxed and run as before. `kelvin plugin preview` never starts Python.
 
 ## A6d by hand
 
@@ -88,13 +88,17 @@ Other paths to ngspice:
 
 - PC `seat-eng`: ax 106, cli 77 + mcp 7, no failures. Mac, merged with `v02` at `9f5ed6e67`: source gates, `kicad-cli-check` and `agent-text` 0. The new test fails without the gate.
 
+## Batch 5 checks
+
+- Mac seat: `cargo test -p kelvin-cli --test mcp -- a_shell_under` 3 passed; the trust test fails without the gate. Source gates and `kicad-cli-check` 0. Not run on the PC (every seat was busy).
+
 ## Later version
 
 - Simulation at `project` through a real netlist check or a sandboxed ngspice.
 
 ## Open
 
-- Batches 1, 2 and 3 are in `v02`; batch 4 (the Python plugin gate) is sent. A7d is the only package left. Agent text is at 4487 of 4500 B: a batch that adds a byte cuts one.
+- Batches 1, 2 and 3 are in `v02`; batches 4 (the Python plugin gate) and 5 (the trust gate) are sent. A7d is the only package left. Agent text is at 4487 of 4500 B: a batch that adds a byte cuts one.
 - All lane worktrees of this group are removed.
 - A session below `all` can still write SPICE directives into a schematic; they run when a person or a level `all` session simulates it, as in KiCad.
 - A jobset's `special_copyfiles` job and destinations can write outside the project under any `KELVIN_LEVEL`, as every CLI export with `-o` can. Levels confine paths for agent sessions, not shell commands.
