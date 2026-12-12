@@ -5,7 +5,7 @@ use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, RadioGroup, RadioIt
 
 use super::{Axis, Format, ImageConverter, Tab, TITLE, UNITS};
 use crate::shell::State;
-use crate::shell::chrome::{self, Weight, group_label};
+use crate::shell::chrome::{Cut, self, Weight, group_label};
 use crate::shell::dialog_shell::{Action, Body, Footer, Primary, Spec, Width, dialog};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 use kelvin_engine::bitmap2component::image::{FOOTPRINT_LAYERS, SizeUnit};
@@ -18,7 +18,7 @@ const SLIDER_W: f32 = 300.0;
 const FIELD_W: f32 = 76.0;
 
 fn fact(c: &Colors, name: &'static str, value: String) -> El {
-    row().min_h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().child(text(name).font(ty::LABEL).color(c.ink_muted).w(88.0)).child(text(value).font(ty::FIGURE).color(c.ink).truncate().grow(1.0).min_w(0.0))
+    row().min_h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().child(text(name).font(ty::LABEL).color(c.ink_muted).w(88.0)).child(Cut::Tail.text(value).font(ty::FIGURE).color(c.ink).grow(1.0).min_w(0.0))
 }
 
 fn recent(s: &State, p: &ImageConverter, c: &Colors) -> Option<El> {
@@ -40,7 +40,7 @@ fn recent(s: &State, p: &ImageConverter, c: &Colors) -> Option<El> {
             .help(path.clone())
             .motion(motion::FAST)
             .on_press(move |s: &mut State| s.image_converter_recent(at))
-            .child(text(name).font(ty::LABEL).color(c.ink).truncate().grow(1.0).min_w(0.0))
+            .child(Cut::Middle.text(name).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
     });
     let clear = Button::new("Clear list").variant(ButtonVariant::Ghost).control_size(ControlSize::Regular).on_press(|s: &mut State| s.image_converter_clear_history()).build(&p.kit).key("image-recent-clear");
     Some(col().child(group_label(c, "Recent Images")).children(rows).child(row().px(space::ROW_PAD).py(4.0).child(clear)))
@@ -123,7 +123,7 @@ fn options(p: &ImageConverter, c: &Colors) -> El {
                 .px(space::ROW_PAD)
                 .gap(8.0)
                 .items_center()
-                .child(text("Black / white threshold").font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).truncate())
+                .child(Cut::Tail.text("Black / white threshold").font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
                 .child(text(p.settings.threshold.to_string()).font(ty::FIGURE).color(c.ink)),
         )
         .child(row().px(space::ROW_PAD).items_center().child(slider(p, c)))
