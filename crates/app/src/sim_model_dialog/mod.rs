@@ -58,6 +58,7 @@ pub struct SimModelDialog {
     pub view: Value,
     pub params: Vec<ParamEdit>,
     pub library: TextEdit,
+    filter: TextEdit,
     pub toggled: HashSet<String>,
     pub embed: bool,
     pub library_editing: bool,
@@ -78,6 +79,9 @@ fn refused(error: CommandError) -> String {
 
 impl SimModelDialog {
     fn install(&mut self, reply: &Value) {
+        if self.view["source"] != reply["view"]["source"] || self.view["library"]["path"] != reply["view"]["library"]["path"] {
+            self.filter = TextEdit::new("");
+        }
         self.session = reply["session"].clone();
         self.view = reply["view"].clone();
         self.params = self.view["groups"]
@@ -132,6 +136,7 @@ impl State {
             view: Value::Null,
             params: Vec::new(),
             library: TextEdit::new(""),
+            filter: TextEdit::new(""),
             toggled: HashSet::new(),
             embed: false,
             library_editing: false,

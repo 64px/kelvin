@@ -465,6 +465,10 @@ pub enum List {
     RuleEditor,
     Footprints,
     Symbols,
+    SimulationSignals,
+    SimulationDevices,
+    SimulationModels,
+    SimulationTypes,
 }
 
 classified! {
