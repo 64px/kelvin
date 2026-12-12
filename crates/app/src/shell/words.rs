@@ -212,6 +212,7 @@ fn not_yet(clause: &str) -> String {
 }
 
 fn clean(names: &Names, message: &str) -> String {
+    let message = message.split_once(") failed: ").filter(|(step, _)| step.starts_with("Step ")).map_or(message, |(_, reason)| reason);
     let message = message.trim().trim_end_matches('.');
     let clauses: Vec<&str> = message.split("; ").collect();
     let kept: Vec<String> = clauses.iter().filter(|clause| !clause.split_whitespace().any(is_engine_name)).map(|clause| not_yet(&with_names(names, clause))).collect();
@@ -235,6 +236,7 @@ fn sentence(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kelvin_engine::core::BatchError;
 
     fn names() -> Names<'static> {
         Names { components: &[], design: None }
@@ -255,6 +257,8 @@ mod tests {
         assert_eq!(words, "Kelvin cannot do this yet: turning or flipping a table.", "{label}");
         let words = command_error(&names(), &CommandError::Refused("no footprint is selected; item.properties lists them".into()));
         assert_eq!(words, "No footprint is selected.", "{label}");
+        let step = BatchError { index: 0, command: "item.delete".into(), error: CommandError::Refused("The footprint is locked.".into()) };
+        assert_eq!(refusal(&names(), &step.to_string()), "The footprint is locked.", "{label}: a refused batch keeps its reason");
         let label = "a_reference_names_the_item";
         let id = Kiid::parse("8b4880ca-db5a-4633-9ff6-03dd4ebffa70").unwrap();
         let components = [ComponentEntry { reference: "C2".into(), value: String::new(), footprint: String::new(), footprint_id: Some(id), symbols: Vec::new() }];
