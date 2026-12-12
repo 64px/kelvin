@@ -30,6 +30,8 @@ pub fn run(args: &[&str]) -> ExitCode {
                     }
                 }
                 if !output.status.success() {
+                    any_failed = true;
+                    eprintln!("cargo test -p {package} {target_args:?} exited with {}", output.status);
                     eprint!("{text}{errors}");
                 }
             }
@@ -53,7 +55,8 @@ pub fn run(args: &[&str]) -> ExitCode {
         println!("{package}: {passed} passed, {failed} failed");
     }
     if crates.is_empty() {
-        println!("release-tests: no release tests found");
+        eprintln!("release-tests: no release tests found");
+        return ExitCode::FAILURE;
     }
     if any_failed {
         ExitCode::FAILURE
@@ -206,13 +209,14 @@ fn module_dir_of(file: &Path) -> PathBuf {
 
 fn walk(file: &Path, module_dir: &Path, prefix: &[String], found: &mut Vec<String>) {
     let Ok(source) = std::fs::read_to_string(file) else { return };
-    walk_source(&source, module_dir, prefix, found);
+    walk_source(&source, file.parent().unwrap_or(module_dir), module_dir, prefix, found);
 }
 
-fn walk_source(source: &str, module_dir: &Path, prefix: &[String], found: &mut Vec<String>) {
+fn walk_source(source: &str, source_dir: &Path, module_dir: &Path, prefix: &[String], found: &mut Vec<String>) {
     let mut inline: Vec<(String, i32)> = Vec::new();
     let mut depth: i32 = 0;
     let mut pending_release = false;
+    let mut module_path = None;
     let mut in_block_comment = false;
     for raw_line in source.lines() {
         while inline.last().is_some_and(|(_, open_depth)| *open_depth > depth) {
@@ -220,26 +224,31 @@ fn walk_source(source: &str, module_dir: &Path, prefix: &[String], found: &mut V
         }
         let line = code_only(raw_line, &mut in_block_comment);
         let trimmed = raw_line.trim();
-        if trimmed.starts_with("#[") {
-            if trimmed.starts_with("#[ignore") {
+        if line.trim_start().starts_with("#[") {
+            if let Some(path) = trimmed.strip_prefix("#[path").and_then(|s| s.trim_start().strip_prefix('=')).and_then(|s| s.trim().strip_suffix(']')) {
+                module_path = Some(source_dir.join(unquote(path)));
+            } else if trimmed.starts_with("#[ignore") {
                 pending_release = release_ignore_attr(trimmed);
             }
             depth += brace_delta(&line);
             continue;
         }
+        if line.trim().is_empty() {
+            continue;
+        }
+        let explicit_path = module_path.take();
         let mut current_prefix: Vec<String> = prefix.to_vec();
         current_prefix.extend(inline.iter().map(|(name, _)| name.clone()));
         if let Some(name) = mod_declaration(&line) {
             match name {
                 ModKind::File(name) => {
                     let child_dir = module_dir.join(&name);
-                    for candidate in [child_dir.with_extension("rs"), child_dir.join("mod.rs")] {
-                        if candidate.is_file() {
-                            let mut child_prefix = current_prefix.clone();
-                            child_prefix.push(name.clone());
-                            walk(&candidate, &child_dir, &child_prefix, found);
-                            break;
-                        }
+                    let mut child_prefix = current_prefix.clone();
+                    child_prefix.push(name);
+                    if let Some(path) = explicit_path {
+                        walk(&path, path.parent().unwrap_or(source_dir), &child_prefix, found);
+                    } else if let Some(path) = [child_dir.with_extension("rs"), child_dir.join("mod.rs")].into_iter().find(|path| path.is_file()) {
+                        walk(&path, &child_dir, &child_prefix, found);
                     }
                 }
                 ModKind::Inline(name) => {
@@ -258,10 +267,8 @@ fn walk_source(source: &str, module_dir: &Path, prefix: &[String], found: &mut V
                 full.push(function);
                 found.push(full.join("::"));
             }
-            pending_release = false;
-        } else if !line.trim().is_empty() {
-            pending_release = false;
         }
+        pending_release = false;
         depth += brace_delta(&line);
     }
 }
@@ -301,7 +308,7 @@ fn release_ignore_attr(trimmed: &str) -> bool {
 fn scan_source(source: &str, prefix: &[&str]) -> Vec<String> {
     let owned: Vec<String> = prefix.iter().map(|part| part.to_string()).collect();
     let mut found = Vec::new();
-    walk_source(source, Path::new(""), &owned, &mut found);
+    walk_source(source, Path::new(""), Path::new(""), &owned, &mut found);
     found
 }
 
@@ -398,6 +405,14 @@ mod tests {
     fn a_release_ignored_test_is_found_with_its_module_prefix() {
         let source = "#[test]\n#[ignore = \"release: slow on the corpus\"]\nfn slow_case() {}\n";
         assert_eq!(scan_source(source, &["renderer", "stamps", "tests"]), ["renderer::stamps::tests::slow_case"]);
+    }
+
+    #[test]
+    fn a_sibling_test_file_uses_the_declared_module_name_for_exact_matching() {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/engine/src/core/design.rs");
+        let mut names = Vec::new();
+        walk(&file, &module_dir_of(&file), &["core".into(), "design".into()], &mut names);
+        assert!(names.iter().any(|name| name == "core::design::tests::a_ratsnest_worker_panic_gives_the_connectivity_of_a_healthy_worker"));
     }
 
     #[test]

@@ -2,6 +2,14 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-12 · 23:32 UTC release-test discovery and G4
+
+At `f54a433ae`, L3 G2 requires the release runner, G4 requires both model comparisons, and G10 uses the one owner-approved campaign. The original G2 grep matched 282 lines on `270597329`, including fixture strings. Anchoring to Rust attributes gives 267, including 220 reserved for release. On W7 there are 266, including 222 reserved for release. Track interactive outcomes separately.
+
+The original release runner silently skipped 13 tests behind Rust path attributes. The saved command arguments listed 209 names. With the fix they cover all 222 declarations, including 3D models, drawings, routing, impedance and worker failures. A regression using the real design test module failed before the fix and passed afterwards. All six runner tests passed in isolation and test-bar reported zero problems. A controlled empty workspace and a failing subprocess that printed a passing summary both returned success before the fix and failure afterwards. The inventory check substituted a command recorder. The 222 release tests themselves remain for G2. Evidence is under `~/kelvin-build/release-exec/g2-1212-proof/`.
+
+The W7 workspace suite on seat-eng is running at `9252ab8a6`, PC snapshot `4f2d7e5c5` with the same tree. It reported a menu parity failure. The next integration candidate in the base checkout combines W7 with R0c at `40fbabe8f`. Verify split dock visibility, whole-board routing with no selection and palette parity before landing. R0d at `6f53d2dae` has baseline proof. Stage B still owes the release figures.
+
 ## 2026-12-12 · 23:22 UTC W batch 7 and recovery
 
 104 of 165 packages merged. The W7 merge triggers the next full workspace suite. W5B and W5C have PC evidence. L2 still needs live Mac shortcut delivery and a quit and reopen with the divider at 0.3.
@@ -474,7 +482,7 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | A6d | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6d.md |
 | R0a | R-1 | Sonnet | M | 2 | merged | R-1 1 | done/R0a.md |
 | R0b | R-1 | Sonnet | L | 3 | merged | R-1 2 | done/R0b.md |
-| R0d | R-1 | Ember | S | 4 | todo | | |
+| R0d | R-1 | Ember | S | 4 | lane | | done/R0d.md at 6f53d2dae, stage B pending |
 | R0e | R-1 | Ember | M | 4 | merged | R-1 3 | done/R0e.md |
 | R0c | R-1 | Ember | L | 5 | lane | | |
 | R1-S10a | R-1 | Sonnet | M | 8 | todo | | |
