@@ -97,7 +97,7 @@ impl State {
                 workspace::shared::ask(self);
                 return false;
             }
-            self.toast_save_failed(&error.to_string());
+            self.show_save_failed(&error.to_string());
             return false;
         }
         !self.unsaved_beside_the_schematic()
@@ -158,7 +158,7 @@ impl State {
                 workspace::shared::ask(self);
                 return false;
             }
-            self.toast_save_failed(&error.to_string());
+            self.show_save_failed(&error.to_string());
             return false;
         }
         !self.unsaved_beside_the_board()

@@ -19,7 +19,7 @@ const REPORTS_NO_OP: [&str; 9] = [
     "sheet.cleanup_pins",
 ];
 
-const ANSWERED_IN_PLACE: [&str; 21] = [
+const ANSWERED_IN_PLACE: [&str; 29] = [
     "board.add_",
     "board_item.",
     "footprint_item.",
@@ -41,6 +41,14 @@ const ANSWERED_IN_PLACE: [&str; 21] = [
     "symbol.place",
     "design_block.place",
     "sheet.add",
+    "clipboard.paste",
+    "circuit.paste",
+    "lib_item.paste",
+    "lib_item.duplicate",
+    "zone.duplicate",
+    "footprint.paste",
+    "footprint.duplicate",
+    "lib_symbol.duplicate",
 ];
 
 pub(crate) fn answers_in_place(command: &str) -> bool {
@@ -102,14 +110,9 @@ impl State {
         refusal(&self.names(), &message)
     }
 
-    pub(crate) fn toast_save_failed(&mut self, error: &str) {
+    pub(crate) fn show_save_failed(&mut self, error: &str) {
         eprintln!("kelvin: save failed: {error}");
         super::confirm::display_save_error(self, &save_failure(error, false));
-    }
-
-    pub(crate) fn toast_refusal(&mut self, title: &str, command: &str, error: &CommandError) {
-        let words = self.command_error_words(command, error);
-        self.toast(title.to_owned(), words, false);
     }
 }
 
