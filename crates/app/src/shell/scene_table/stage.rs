@@ -1,5 +1,25 @@
 use super::*;
 
+pub fn pad_place(s: &mut State) {
+    footprint_editor::scene(s, "open");
+    tools::pad_scene(s, "place");
+}
+
+pub fn pad_renumber_dialog(s: &mut State) {
+    footprint_editor::scene(s, "open");
+    tools::pad_scene(s, "dialog");
+}
+
+pub fn pad_renumber(s: &mut State) {
+    footprint_editor::scene(s, "open");
+    tools::pad_scene(s, "renumber");
+}
+
+pub fn pad_edit(s: &mut State) {
+    footprint_editor::scene(s, "open");
+    tools::pad_scene(s, "edit");
+}
+
 fn two_plugins(s: &mut State) {
     let entry = |index: usize, name: &str| plugin_runner::Entry { index, name: name.to_owned(), category: String::new(), class_name: String::new(), description: String::new(), path: name.to_owned(), show_toolbar_button: true };
     s.plugins.entries = vec![entry(0, "Round Tracks"), entry(1, "Nudge R1")];

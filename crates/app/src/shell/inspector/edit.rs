@@ -301,7 +301,13 @@ impl State {
         } else {
             self.write(&name, &ids, |prop| value::parse(prop, &text, doc))
         };
-        self.settle(&name, result, tx)
+        let done = self.settle(&name, result, tx);
+        if done && name == "Footprint" {
+            for id in &ids {
+                super::super::footprint_offer::offer_for_symbol(self, *id, &text);
+            }
+        }
+        done
     }
 
     pub fn cancel_edit(&mut self, tx: &mut Tx) {

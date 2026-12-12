@@ -1,9 +1,31 @@
+use kelvin_engine::core::DocId;
 use kelvin_engine::kiid::Kiid;
 
+use super::super::View;
 use super::super::tools;
 use super::super::State;
 
 pub type Named = Vec<(String, String)>;
+
+pub(super) fn current_document(s: &State) -> Option<String> {
+    let design = s.engine.as_ref()?.design();
+    match (s.ui.view, &s.sheets, &design.schematic) {
+        (View::Schematic, Some(sheets), Some(schematic)) => {
+            let screen = sheets.screen(schematic);
+            let index = schematic.screens.iter().position(|loaded| std::ptr::eq(&*loaded.screen, screen))?;
+            Some(design.name(DocId::Screen(index)))
+        }
+        (View::Board, _, _) if design.board.is_some() => Some(design.name(DocId::Board)),
+        _ => None,
+    }
+}
+
+pub(super) fn sheet_of(s: &State) -> (Option<String>, Option<String>) {
+    match (s.ui.view, &s.sheets) {
+        (View::Schematic, Some(sheets)) => (current_document(s), Some(sheets.entries[sheets.current].page.clone())),
+        _ => (None, None),
+    }
+}
 
 fn item_name(s: &State, id: Kiid) -> Option<String> {
     if let Some(reference) = s.names().reference(id) {

@@ -492,12 +492,22 @@ impl State {
             .filter(|(component, original)| component.fpid.format() != **original)
             .map(|(component, _)| json!({ "reference": component.reference, "footprint": component.fpid.format() }))
             .collect();
+        let offers: Vec<(String, String)> = assign
+            .model
+            .netlist
+            .components
+            .iter()
+            .zip(&assign.original)
+            .filter(|(component, original)| component.fpid.format() != **original)
+            .map(|component| (format!("{}:{}", component.library, component.name), component.fpid.format()))
+            .collect();
         if !list.is_empty() {
             let call = Call { command: "symbol.assign_footprints".into(), args: json!({ "assignments": list }) };
             if let Err(error) = self.engine_apply(call) {
                 tool(self).message = Some(error);
                 return false;
             }
+            crate::shell::footprint_offer::offer_batch(self, offers);
         }
         let assign = tool(self);
         assign.original = assign.model.netlist.components.iter().map(|component| component.fpid.format()).collect();

@@ -192,6 +192,8 @@ pub fn scene(s: &mut State, name: &str) {
             s.show_page(Section::Ignored);
         }
         "detail" | "comment" | "excluded" | "menu" => marked(s, name),
+        "power-flag-menu" => power_flag(s, false),
+        "power-flag-added" => power_flag(s, true),
         name if name.starts_with("inspect-") => inspected(s, name),
         "drc-path" => {
             if let Ok(opened) = super::open::open(std::path::Path::new(hole_clearance_board_path()), s.look(), None) {
@@ -307,6 +309,34 @@ fn inspected(s: &mut State, name: &str) {
             s.diff_selected_footprint();
         }
         _ => s.inspect_clearance(),
+    }
+}
+
+fn power_flag(s: &mut State, added: bool) {
+    use kelvin_engine::core::Call;
+    use kelvin_engine::sch::erc::item::ErcCode;
+    use kelvin_engine::sch::screen::SchItem;
+    s.set_view(super::View::Schematic);
+    let flag = s.engine.as_ref().and_then(|engine| {
+        let design = engine.design();
+        design.documents().into_iter().filter(|doc| matches!(doc, kelvin_engine::core::DocId::Screen(_))).find_map(|doc| {
+            design.screen(doc).items.iter().find_map(|item| match item {
+                SchItem::Symbol(symbol) if symbol.lib_id.item_name.eq_ignore_ascii_case("PWR_FLAG") => Some(symbol.uuid),
+                _ => None,
+            })
+        })
+    });
+    if let Some(id) = flag {
+        let _ = s.engine_apply(Call { command: "item.delete".into(), args: serde_json::json!({ "ids": [id.to_string()] }) });
+    }
+    s.run(Action::RunErc);
+    s.wait_for_check();
+    let Some(index) = s.checks.erc.as_ref().and_then(|found| found.markers.markers.iter().position(|marker| marker.code == ErcCode::PowerpinNotDriven)) else { return };
+    let Some(id) = s.checks.id_at(Checker::Electrical, index) else { return };
+    if added {
+        edit::pick_now(s, CheckPick::AddPowerFlag(id));
+    } else {
+        edit::marker_menu(s, id, [1136.0, 199.0, 1424.0, 199.0 + space::ROW_H]);
     }
 }
 

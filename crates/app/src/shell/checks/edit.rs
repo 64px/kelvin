@@ -51,11 +51,13 @@ pub enum CheckPick {
     Save,
     ExcludeMany(Vec<u32>),
     IncludeMany(Vec<u32>),
+    AddPowerFlag(u32),
 }
 
 pub struct Subject {
     pub key: String,
     pub code: &'static str,
+    pub erc: Option<ErcCode>,
     pub title: &'static str,
     pub excluded: bool,
     pub comment: Option<String>,
@@ -76,6 +78,7 @@ impl super::Checks {
                 Some(Subject {
                     key: m.node.key.clone(),
                     code: m.code.key(),
+                    erc: Some(m.code),
                     title: m.code.title(),
                     excluded: m.node.is_excluded(),
                     comment: m.node.comment.clone(),
@@ -91,6 +94,7 @@ impl super::Checks {
                 Some(Subject {
                     key: m.node.key.clone(),
                     code: m.code.settings_key(),
+                    erc: None,
                     title: m.code.title(),
                     excluded: m.node.is_excluded(),
                     comment: m.node.comment.clone(),
@@ -197,6 +201,9 @@ pub fn marker_menu(s: &mut State, id: u32, row: [f32; 4]) {
         rows.push(item("Edit connection grid spacing", CheckPick::Setup("Formatting")));
     }
     rows.push(Row::Separator);
+    if subject.erc == Some(ErcCode::PowerpinNotDriven) {
+        rows.push(item("Add PWR_FLAG to this net", CheckPick::AddPowerFlag(id)));
+    }
     rows.push(item("Delete marker", CheckPick::Delete(id)));
     s.palette.menu = Some(Menu { at: [row[0], row[3]], rows, open: None, open_sub: None, clear: Some(row), anchor: None });
 }
@@ -237,6 +244,7 @@ fn run_pick(s: &mut State, choice: &CheckPick) {
         CheckPick::Save => s.checks.save_asked = true,
         CheckPick::ExcludeMany(ids) => each_of(s, ids, true),
         CheckPick::IncludeMany(ids) => each_of(s, ids, false),
+        CheckPick::AddPowerFlag(id) => add_power_flag(s, *id),
     }
 }
 
@@ -367,6 +375,35 @@ fn delete_marker(s: &mut State, id: u32) {
     s.ui.selected_violation = None;
     s.checks.comment = None;
     s.show_markers();
+}
+
+fn add_power_flag(s: &mut State, id: u32) {
+    let Some(index) = s.checks.index_of(s.checks.shown, id) else { return };
+    let Some(marker) = s.checks.erc.as_ref().and_then(|found| found.markers.markers.get(index)) else { return };
+    if marker.code != ErcCode::PowerpinNotDriven {
+        return;
+    }
+    let at = marker.position;
+    let sheet = marker.sheet.clone();
+    let mut args = json!({ "at": [i64::from(at.x) * 100, i64::from(at.y) * 100] });
+    if let Some(document) = document_of_sheet(s, &sheet) {
+        args["document"] = json!(document);
+    }
+    match s.engine_apply(Call { command: "symbol.add_power_flag".into(), args }) {
+        Ok(_) => {
+            let net = s.last_output["net"].as_str().unwrap_or_default().to_string();
+            let detail = if net.is_empty() { "Run ERC again to confirm.".to_string() } else { format!("on net {net}. Run ERC again to confirm.") };
+            s.toast_with_action("PWR_FLAG added", detail, ("Run ERC", Action::RunErc));
+        }
+        Err(error) => s.toast("PWR_FLAG not added", error, false),
+    }
+}
+
+fn document_of_sheet(s: &State, sheet: &str) -> Option<String> {
+    let design = s.engine.as_ref()?.design();
+    let schematic = design.schematic();
+    let entry = schematic.hierarchy.iter().find(|entry| entry.path.as_string() == sheet)?;
+    Some(design.name(kelvin_engine::core::DocId::Screen(entry.screen)))
 }
 
 fn delete_all(s: &mut State, with_exclusions: bool) {

@@ -968,6 +968,9 @@ Produce PCB")),
     ("checks-inspect-symbol", |s| checks::scene(s, "inspect-symbol")),
     ("checks-inspect-empty", |s| checks::scene(s, "inspect-empty")),
     ("checks-menu", |s| checks::scene(s, "menu")),
+    ("checks-power-flag-menu", |s| checks::scene(s, "power-flag-menu")),
+    ("checks-power-flag-added", |s| checks::scene(s, "power-flag-added")),
+    ("footprint-offer", footprint_offer::scene),
     ("checks-drc", |s| checks::scene(s, "drc")),
     ("checks-problem", |s| checks::scene(s, "problem")),
     ("checks-drc-selected", |s| checks::scene(s, "drc-selected")),
@@ -2154,25 +2157,13 @@ Produce PCB")),
     ("symbol-de-morgan", |s| symbol_editor::scene(s, "de-morgan")),
     ("symbol-derived", |s| symbol_editor::scene(s, "derived")),
     ("symbol-many-pins", |s| symbol_editor::scene(s, "many-pins")),
-    ("footprint-pad-place", |s| {
-        footprint_editor::scene(s, "open");
-        tools::pad_scene(s, "place");
-    }),
-    ("footprint-pad-renumber-dialog", |s| {
-        footprint_editor::scene(s, "open");
-        tools::pad_scene(s, "dialog");
-    }),
-    ("footprint-pad-renumber", |s| {
-        footprint_editor::scene(s, "open");
-        tools::pad_scene(s, "renumber");
-    }),
+    ("footprint-pad-place", stage::pad_place),
+    ("footprint-pad-renumber-dialog", stage::pad_renumber_dialog),
+    ("footprint-pad-renumber", stage::pad_renumber),
     ("route-settings", |s| tools::route_settings_scene(s, "walkaround")),
     ("route-settings-shove", |s| tools::route_settings_scene(s, "shove")),
     ("route-pair-dimensions", tools::pair_dimensions_scene),
-    ("footprint-pad-edit", |s| {
-        footprint_editor::scene(s, "open");
-        tools::pad_scene(s, "edit");
-    }),
+    ("footprint-pad-edit", stage::pad_edit),
     ("footprint-anchor", |s| { footprint_editor::scene(s, "open"); tools::pad_scene(s, "anchor"); }),
     ("footprint-edit-library", |s| footprint_editor::scene(s, "edit-library")),
     ("footprint-pad-inspector", |s| footprint_editor::scene(s, "pad-selected")),
