@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, spacer, text, text_input};
+use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Select, SelectAppearance, TextInput};
 
 use super::export::Tab;
@@ -44,6 +44,7 @@ fn width(column: &Column) -> Option<f32> {
 fn sized(e: El, column: &Column) -> El {
     match width(column) {
         Some(w) => e.w(w).shrink(),
+        None if column.name == "Footprint" => e.grow(2.0).min_w(96.0),
         None => e.grow(1.0).min_w(96.0),
     }
 }
@@ -162,12 +163,24 @@ fn header(t: &FieldsTable, c: &Colors) -> El {
 
 fn grid(_s: &State, t: &FieldsTable, c: &Colors) -> El {
     if t.rows.is_empty() {
-        let (title, hint) = if t.filter.text.is_empty() {
+        let filtered = !t.filter.text.trim().is_empty();
+        let (title, hint) = if !filtered {
             ("No symbols", "The schematic has no symbol in this scope.")
         } else {
             ("No symbol matches the filter", "Clear the filter to see every symbol of the scope.")
         };
-        return col().grow(1.0).center().gap(4.0).child(text(title).font(ty::BODY_STRONG).color(c.ink)).child(text(hint).font(ty::LABEL).color(c.ink_muted));
+        let clear = filtered.then(|| {
+            Button::new("Clear filter")
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Regular)
+                .on_press(|s: &mut State| {
+                    table(s).filter = TextEdit::new("");
+                    s.fields_table_filter();
+                })
+                .build(&t.kit)
+                .key("fields-clear-filter")
+        });
+        return col().grow(1.0).center().gap(8.0).child(text(title).font(ty::BODY_STRONG).color(c.ink)).child(text(hint).font(ty::LABEL).color(c.ink_muted)).children(clear);
     }
     if t.shown().is_empty() {
         return col().grow(1.0).center().gap(4.0).child(text("No column is shown").font(ty::BODY_STRONG).color(c.ink)).child(text("Tick Show next to a field to see its column.").font(ty::LABEL).color(c.ink_muted));
@@ -181,7 +194,7 @@ fn toolbar(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>) -> El {
     let filter = TextInput::new(&t.filter)
         .width(Some(260.0))
         .label("Filter")
-        .placeholder("Filter by reference, Down to edit")
+        .placeholder("Filter by reference\u{2026}")
         .on_edit(|s: &mut State| &mut table(s).filter)
         .on_change(|s: &mut State, _| s.fields_table_filter())
         .on_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
@@ -216,12 +229,17 @@ fn toolbar(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>) -> El {
         })
         .build(k, layer);
     let group = Checkbox::new(t.grouping()).label("Group symbols").on_toggle(|s: &mut State| s.fields_table_group_symbols()).build(k).key("fields-group-symbols");
+    let filter = col().w(260.0).gap(2.0).child(filter).child(text("\u{2193} to edit first row").font(ty::MICRO).color(c.ink_muted));
     row().h(TOOLBAR_H).px(16.0).gap(16.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(filter).child(scope).child(group)
 }
 
 fn footer(s: &State, t: &FieldsTable, c: &Colors) -> El {
     let count = t.rows.len();
-    let line = format!("{count} {}", if count == 1 { "row" } else { "rows" });
+    let line = if t.filter.text.trim().is_empty() || t.total == count {
+        format!("{count} {}", if count == 1 { "row" } else { "rows" })
+    } else {
+        format!("{count} of {} rows", t.total)
+    };
     let (message, ink) = match &t.status {
         Some(status) => (status.text.clone(), if status.error { c.error } else { c.ink }),
         None => (line, c.ink_muted),
