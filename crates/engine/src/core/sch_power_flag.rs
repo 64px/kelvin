@@ -144,11 +144,7 @@ mod tests {
                 }
             }
         }
-        let found: Vec<String> = screen.items.iter().filter_map(|item| match item {
-            SchItem::Symbol(symbol) if symbol.lib_id.format() == lib_id => Some(format!("{:?}", wires::symbol_pins(symbol, screen.lib_symbols.get(&symbol.sch_symbol_library_name())).iter().map(|pin| pin.position).collect::<Vec<_>>())),
-            _ => None,
-        }).collect();
-        panic!("no {lib_id} pin at {at:?}; pins: {found:?} keys: {:?}", screen.lib_symbols.keys().collect::<Vec<_>>());
+        panic!("no {lib_id} pin at {at:?}");
     }
 
     fn placed_flag(engine: &crate::core::Engine) -> Option<(Symbol, V2)> {
@@ -168,7 +164,7 @@ mod tests {
     fn the_power_flag_does_not_cover_its_host() {
         let (_dir, mut engine) = project("power-flag-angle");
         engine.apply_batch(&[call("symbol.place", json!({ "document": "p.kicad_sch", "lib_id": "Device:R", "at": [25_400_000, 25_400_000] }))]).unwrap();
-        let (pin, host_id, _) = pin_at(&engine, "Device:R", [25_400_000 - 3_810_000, 25_400_000]);
+        let (pin, host_id, _) = pin_at(&engine, "Device:R", [25_400_000, 25_400_000 - 3_810_000]);
         let applied = engine
             .apply_batch(&[call("symbol.add_power_flag", json!({ "document": "p.kicad_sch", "at": [i64::from(pin.x) * 100, i64::from(pin.y) * 100] }))])
             .unwrap();
@@ -194,7 +190,7 @@ mod tests {
     fn a_net_with_a_flag_is_refused() {
         let (_dir, mut engine) = project("power-flag-net");
         engine.apply_batch(&[call("symbol.place", json!({ "document": "p.kicad_sch", "lib_id": "Device:R", "at": [25_400_000, 25_400_000] }))]).unwrap();
-        let (pin, _, _) = pin_at(&engine, "Device:R", [25_400_000 - 3_810_000, 25_400_000]);
+        let (pin, _, _) = pin_at(&engine, "Device:R", [25_400_000, 25_400_000 - 3_810_000]);
         let at = [i64::from(pin.x) * 100, i64::from(pin.y) * 100];
         engine.apply_batch(&[call("symbol.place", json!({ "document": "p.kicad_sch", "lib_id": "power:PWR_FLAG", "at": at }))]).unwrap();
         let refused = engine.apply_batch(&[call("symbol.add_power_flag", json!({ "document": "p.kicad_sch", "at": at }))]).unwrap_err();
