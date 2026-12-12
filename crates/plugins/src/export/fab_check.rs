@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use kelvin_engine::core::{DocId, Engine};
 use kelvin_engine::fab::canvas::Canvas;
-use kelvin_engine::gerber::{ExcellonDefaults, FileFunction, GerberImage, Hole, HoleShape, JobFile, Shape, Viewport, IU_PER_MM, OUTDATED_JOB_FILE, is_excellon, is_rs274, read_excellon, read_gerber, read_job_file};
+use kelvin_engine::gerber::{Bounds, ExcellonDefaults, FileFunction, GerberImage, Hole, HoleShape, JobFile, Shape, Viewport, IU_PER_MM, OUTDATED_JOB_FILE, is_excellon, is_rs274, read_excellon, read_gerber, read_job_file};
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::layer::{B_SILKS, F_SILKS, Lset, PcbLayerId};
 use kelvin_engine::pcb::pad::PadAttrib;
@@ -75,8 +76,16 @@ fn round5(value: f64) -> f64 {
     (value * 100_000.0).round() / 100_000.0
 }
 
+fn drawn_extent(image: &GerberImage) -> Bounds {
+    let mut bounds = Bounds::empty();
+    for geo in image.items.iter().filter_map(|item| image.prepare(item)) {
+        bounds.include(&geo.extent());
+    }
+    bounds
+}
+
 fn bbox_mm(image: &GerberImage) -> Option<[f64; 4]> {
-    let bounds = image.scene().bounds();
+    let bounds = drawn_extent(image);
     (!bounds.is_empty()).then(|| [round5(bounds.min_x / IU_PER_MM), round5(bounds.min_y / IU_PER_MM), round5(bounds.max_x / IU_PER_MM), round5(bounds.max_y / IU_PER_MM)])
 }
 
@@ -224,14 +233,13 @@ fn outline_differs(file_box: [f64; 4], board_box: [f64; 4]) -> bool {
 }
 
 fn render_gray(image: &GerberImage) -> Option<(u32, u32, Vec<u8>)> {
-    let scene = image.scene();
-    let bounds = scene.bounds();
+    let bounds = drawn_extent(image);
     if bounds.is_empty() {
         return None;
     }
     let span = (bounds.max_x - bounds.min_x).max(bounds.max_y - bounds.min_y);
-    let viewport = Viewport::covering(&bounds, (span / 1000.0).max(1.0));
-    Some(scene.render(&viewport).to_gray(1))
+    let pitch = (span / 998.0).max(1.0);
+    Some(image.scene_no_thinner_than(1.5 * pitch).render(&Viewport::covering(&bounds, pitch)).to_gray(1))
 }
 
 fn file_png(width: u32, height: u32, gray: &[u8]) -> Option<Vec<u8>> {
@@ -265,13 +273,21 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
         return Err(Failure::new("no board", OP, "the open design has no board to compare the package with", "open a .kicad_pcb"));
     };
     let board: &Board = shared;
-    let mut names: Vec<String> = Vec::new();
-    for entry in std::fs::read_dir(&folder).map_err(|error| refuse(format!("{}: {error}", folder.display())))? {
-        let entry = entry.map_err(|error| refuse(error.to_string()))?;
-        if entry.path().is_dir() {
-            continue;
+    let listed = |dir: &Path, prefix: &str| -> Result<Vec<String>, Failure> {
+        let mut names = Vec::new();
+        for entry in std::fs::read_dir(dir).map_err(|error| refuse(format!("{}: {error}", dir.display())))? {
+            let entry = entry.map_err(|error| refuse(error.to_string()))?;
+            if !entry.path().is_dir() {
+                names.push(format!("{prefix}{}", entry.file_name().to_string_lossy()));
+            }
         }
-        names.push(entry.file_name().to_string_lossy().into_owned());
+        Ok(names)
+    };
+    let mut names = listed(&folder, "")?;
+    let house = folder.join("gerbers");
+    if house.is_dir() && !names.iter().any(|name| classify_by_extension(name) == "gerber") {
+        outputs::confined(engine, OP, &house)?;
+        names.extend(listed(&house, "gerbers/")?);
     }
     names.sort();
     let mut reads: Vec<ReadFile> = Vec::new();
@@ -384,12 +400,13 @@ pub(crate) fn fab_check(engine: &Engine, reach: &Reach, written: &mut Outputs, a
         let mut paths: Vec<String> = Vec::new();
         let mut bands: Vec<(String, u32, u32, Vec<u8>)> = Vec::new();
         for read in &reads {
-            if !matches!(read.kind, "gerber" | "excellon") || !args.files.is_empty() && !args.files.contains(&read.name) {
+            let file_name = read.name.rsplit('/').next().unwrap_or(&read.name);
+            if !matches!(read.kind, "gerber" | "excellon") || !args.files.is_empty() && !args.files.iter().any(|wanted| *wanted == read.name || wanted == file_name) {
                 continue;
             }
             let Some(image) = &read.image else { continue };
             let Some((width, height, gray)) = render_gray(image) else { continue };
-            let rel = format!("{folder_arg}/check/{}.png", read.name);
+            let rel = format!("{folder_arg}/check/{file_name}.png");
             if reach.dry {
                 paths.push(rel);
                 continue;
@@ -536,6 +553,22 @@ mod tests {
     }
 
     #[test]
+    fn a_fab_house_package_is_read_from_its_gerbers_folder() {
+        let mut engine = seeded("fab-check-house");
+        value(go(&mut engine, "return kelvin.fab({folder: 'fab', house: 'jlcpcb', drc: false, refill: false})", Mode::Apply));
+        let reply = value(go(&mut engine, "return kelvin.fab.check({folder: 'fab'})", Mode::Apply));
+        assert_eq!(reply["problems"], json!([]), "{reply:#}");
+        let drilled: u64 = reply["files"].as_array().expect("files").iter().filter_map(|one| one["total"].as_u64()).sum();
+        assert_eq!(drilled, 3, "{reply:#}");
+    }
+
+    #[test]
+    fn an_arc_is_measured_by_what_it_draws() {
+        let quarter = "%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.100000*%\nD10*\nG75*\nX10000000Y0D02*\nG03*\nX0Y10000000I-10000000J0D01*\nM02*\n";
+        assert_eq!(bbox_mm(&read_gerber(quarter.as_bytes())), Some([-0.05, -10.05, 10.05, 0.05]));
+    }
+
+    #[test]
     fn an_empty_folder_is_not_ok() {
         let mut engine = seeded("fab-check-empty");
         std::fs::create_dir_all(engine.design().dir.join("empty")).unwrap();
@@ -544,6 +577,16 @@ mod tests {
         assert_eq!(checks(&reply), ["no_fab_files"], "{reply:#}");
         let refused = error(go(&mut engine, "return kelvin.fab.check({folder: '../outside'})", Mode::Apply));
         assert!(refused.contains("inside the project"), "{refused}");
+    }
+
+    #[test]
+    fn a_fab_picture_keeps_every_line_thinner_than_a_pixel() {
+        let lines: String = (0..8).map(|line| format!("X0Y{0}D02*\nX160000000Y{0}D01*\n", line * 12_347_000)).collect();
+        let text = format!("%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.020000*%\nD10*\nG01*\n{lines}M02*\n");
+        let (width, height, gray) = render_gray(&read_gerber(text.as_bytes())).expect("the lines draw");
+        let column: Vec<bool> = (0..height).map(|y| gray[(y * width + width / 2) as usize] > 0).collect();
+        let shown = (0..column.len()).filter(|&y| column[y] && (y == 0 || !column[y - 1])).count();
+        assert_eq!(shown, 8, "lines of 0.02 mm in a {width}x{height} picture");
     }
 
     #[test]

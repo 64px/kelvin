@@ -16,7 +16,7 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | A6f | Ember | 5 | A3c (in v02) | done, batch 1 (done/A6f.md) | `t3/a6f` merged |
 | A7d | Ember | 5 | A7a, A7b, A7c, U1a (U-1), W4A (W) | todo | |
 | A6b | Ember | 9 | A3c, A4a, A4b, A6a, A8c | accepted, batch 3 (done/A6b.md) | `t3/a6b` merged |
-| A6c | Ember | 9 | A3d, A3e, A8c | lane running (base v02 4fe61fb5f) | `t3/a6c` |
+| A6c | Ember | 9 | A3d, A3e, A8c | accepted, batch 3 (done/A6c.md) | `t3/a6c` merged |
 | A6d | Ember | 9 | A3c, A8c | accepted, batch 3 (done/A6d.md) | `t3/a6d` merged |
 
 `crates/ax/src/do_tool.rs` and `crates/cli/src/surface.rs` are shared with A-2: check `docs/progress/release-A-2.md` before a lane of this group touches either.
@@ -65,13 +65,24 @@ Other paths to ngspice:
 - A cancelled run replies `ok: false`, `cancelled: true` with the last partial points. Unknown signals name the three nearest by edit distance. On a run error the reply names the symbols without a simulation model (no test: no named proof).
 - Fixtures: `crates/plugins/tests/fixtures/sim-divider` (V(/out) = 3 V by hand) and `sim-lowpass`.
 
+## Jobsets and programs (orchestrator, batch 3)
+
+- Under a `KELVIN_LEVEL` below `all`, `kelvin jobset run` refuses a jobset that holds a `special_execute` job before any job runs; `kelvin sch sim` refuses too (both through `shell_allows_programs`, `ax/src/access.rs`). Unset, both run as before.
+- No agent operation runs a jobset: no engine command, MCP tool, script verb, IPC call or attached-app call reaches `jobset_run` (only the CLI and the app's Run Jobs, a person's click). Agent exports also refuse to write `.kicad_jobset` (`DESIGN_EXTENSIONS`, `plugins/src/outputs.rs`).
+- `kelvin.sim.run` is a script verb, not an engine operation, so it carries no effect list; it requires `programs.open`, which only level `all` grants. `a_session_below_level_all_starts_no_simulator` (cli mcp) now calls it at `project`.
+
+## A6d by hand
+
+`kelvin.datasheet({file: "formulas.pdf"})` on `kicad/pcb_calculator/docs/tracks_width_formulas.pdf`: `pages: 11`, `outline[13]`: 1 "Temperature Rise in PCB Traces", 8 "Appendices", 8 "An Interesting Observation", 8 "ANOVA Tables Related to the Various Analyses", 9 "Table 2", 9 "Regression ofLn(I)vsLn(DT),Ln(W), and Ln(Th), DN Data", 9 "Table 3", 9 "Effects of Introducing Dummy Variable, D, Into The Regression (Refer to Table 2)", 10 "Table 4", 10 "Regression ofLn(I)vsLn(DT) and Ln(A), IPC (External) Data", 10 "Table 5", 10 "IPC (External) Results Using A = W*Th.", 10 "(Note almost no new information is obtained.)". No heading repeats; the missing spaces are the PDF's text runs.
+
 ## Later version
 
 - Simulation at `project` through a real netlist check or a sandboxed ngspice.
 
 ## Open
 
-- Batch 1 is in `v02`. A7d waits on W4A (todo). A6b, A6c, A6d lanes started 2026-12-10 after A8c (A-2 batch 10). Agent text on `v02` has 6 B free: a batch that adds a byte cuts one.
-- My merged lane worktrees (A6e, A6a, A6f, A7a) are removed.
+- Batches 1 and 2 are in `v02`. A7d waits on W4A (todo), the only package left. Agent text is at 4493 of 4500 B: a batch that adds a byte cuts one.
+- All lane worktrees of this group are removed.
+- `kelvin plugin run` and `plugin test` run a Python plugin under any `KELVIN_LEVEL` (the CLI passes level `all`). Same kind of door as the jobset; unchanged, asked the orchestrator.
 - A session below `all` can still write SPICE directives into a schematic; they run when a person or a level `all` session simulates it, as in KiCad.
-- `kelvin jobset run` runs a jobset's `special_execute` programs under any `KELVIN_LEVEL`. Not an ngspice path; unchanged.
+- A jobset's `special_copyfiles` job and destinations can write outside the project under any `KELVIN_LEVEL`, as every CLI export with `-o` can. Levels confine paths for agent sessions, not shell commands.

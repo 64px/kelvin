@@ -19,6 +19,7 @@ use kelvin_engine::sch::lib_symbol::LibItem;
 use kelvin_engine::sch::screen::{PageInfo, SchItem, Screen, TitleBlock};
 use kelvin_engine::sch::symbol::{Symbol, SymbolPin};
 use kelvin_engine::sch::LibSymbol;
+use kelvin_engine::settings::layer_ids::LAYER_DRAWINGSHEET;
 
 use crate::pcb::{BoardScene, Inputs, Palette, ViewOptions};
 use crate::sch::{build_sheet_scene, Connectivity, PartHandles, SchRenderSettings, SchematicSettings, SheetContext};
@@ -233,7 +234,9 @@ fn preview_of(footprints: Vec<(Footprint, u8)>, nets: Vec<String>, palette: Pale
         }
     }
     let camera = fit(&bbox?, size)?;
-    let view = ViewOptions { forced_transparency: std::sync::Arc::new(transparencies), palette, ..ViewOptions::default() };
+    let mut view = ViewOptions { forced_transparency: std::sync::Arc::new(transparencies), palette, ..ViewOptions::default() };
+    view.visibility.hidden_elements.extend([LAYER_DRAWINGSHEET]);
+    view.display.show_page_limits = false;
     let scene = BoardScene::build(&board, &inputs, view, camera.pixels_per_nm).scene;
     Some(Preview { scene, camera })
 }

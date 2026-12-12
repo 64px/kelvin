@@ -31,7 +31,7 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "edit",
-        description: "Runs engine commands a script cannot, such as part.import (writes files), as one undo step. Names and lengths as in `execute` apply; `preview: true` changes nothing.",
+        description: "Runs engine commands a script cannot, e.g. part.import (writes files), as one undo step. Names, lengths as in `execute` apply; `preview: true` changes nothing.",
         schema: edit_schema,
     },
     ToolDef { name: "query", description: "Runs a read-only engine query by name, such as one `search` lists with `via: query`. Ids and lengths in `args` follow `edit`.", schema: query_schema },
@@ -42,7 +42,7 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "open",
-        description: "Opens a .kicad_pro, .kicad_sch or .kicad_pcb and returns its summary; unsaved changes are dropped.",
+        description: "Opens a .kicad_pro, .kicad_sch or .kicad_pcb, returns its summary; drops unsaved changes.",
         schema: open_schema,
     },
     ToolDef { name: "save", description: "Writes changed documents like KiCad; a changed sheet writes all sheets.", schema: save_schema },

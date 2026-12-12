@@ -1,6 +1,6 @@
 use kelvin_engine::ax::{AxError, Fault};
 use kelvin_engine::core::Engine;
-use kelvin_engine::jobs::{PcbRender, RenderSide};
+use kelvin_engine::jobs::Job;
 use kelvin_engine::library::split_lib_id;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::export::{BoardFile, Reporter, Severity};
@@ -12,6 +12,7 @@ use kelvin_render::pcb::{BoardScene, DisplayOptions, Palette, ViewOptions, Visib
 
 use super::save::{Delivered, SaveSpec, deliver, targets};
 use super::{Picture, RenderArgs, Side, View, Views, box_mm, camera, content_box, gpu, inputs_of, mm_box, pad_frame};
+use crate::cli::job_from_argv;
 use crate::cli::pcb_render::trace_picture_owned;
 
 fn plain_view(args: &RenderArgs, view: &str, box_ok: bool) -> Result<(), AxError> {
@@ -38,11 +39,13 @@ pub(super) fn render_3d(engine: &Engine, args: &RenderArgs, size: u32, save: Opt
     plain_view(args, "the 3D view", false)?;
     let Some((path, shared)) = engine.design().board.as_ref() else { return Err(AxError::no_board()) };
     let bottom = args.side == Some(Side::Bottom);
-    let mut job = PcbRender::default();
-    job.filename = path.to_string_lossy().into_owned();
-    job.width = size as i32;
-    job.height = (size * 3 / 4) as i32;
-    job.side = if bottom { RenderSide::Bottom } else { RenderSide::Top };
+    let (width, height, file) = (size.to_string(), (size * 3 / 4).to_string(), path.to_string_lossy().into_owned());
+    let argv = ["kelvin", "pcb", "render", "--side", if bottom { "bottom" } else { "top" }, "--width", &width, "--height", &height, "-o", "render.png", &file].map(str::to_owned);
+    let job = match job_from_argv(&argv) {
+        Ok(Job::PcbRender(job)) => job,
+        Ok(_) => unreachable!("pcb render parses to a render job"),
+        Err(failure) => return Err(AxError::new(Fault::Refused, None, failure.message.unwrap_or_default(), "run kelvin pcb render in a shell")),
+    };
     let board_file = BoardFile::new(path);
     let mut reporter = Reporter::default();
     let Some(traced) = trace_picture_owned(&job, (**shared).clone(), &board_file, &mut reporter) else {

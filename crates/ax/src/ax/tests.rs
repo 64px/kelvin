@@ -738,6 +738,14 @@ fn a_render_of_a_board_with_broken_rules_says_that_drc_did_not_run() {
     assert!(drawn.contains("drc: not checked, DRC incomplete"), "{picture}");
 }
 
+fn pixels(png: &[u8]) -> Vec<u8> {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(png)).read_info().unwrap();
+    let mut out = vec![0; reader.output_buffer_size().unwrap()];
+    let frame = reader.next_frame(&mut out).unwrap();
+    out.truncate(frame.buffer_size());
+    out
+}
+
 #[test]
 fn render_3d_returns_a_png_of_the_requested_side() {
     let project = copied("pic_programmer", "render-3d", |board| board);
@@ -752,6 +760,11 @@ fn render_3d_returns_a_png_of_the_requested_side() {
         let (width, height) = (u32::from_be_bytes(png[16..20].try_into().unwrap()), u32::from_be_bytes(png[20..24].try_into().unwrap()));
         assert_eq!(picture["size"], json!([width, height]), "{picture}");
         assert!(width <= 200 && width >= 100, "{picture}");
+        let (file, board) = (project.with_file_name(format!("cli-{side}.png")), project.with_extension("kicad_pcb"));
+        let argv = ["kelvin", "pcb", "render", "--side", side, "--width", "200", "--height", "150", "-o", file.to_str().unwrap(), board.to_str().unwrap()].map(str::to_owned);
+        let ran = crate::cli::execute(&argv);
+        assert_eq!(ran.code, 0, "{}", ran.stderr);
+        assert!(pixels(png) == pixels(&std::fs::read(&file).unwrap()), "render view 3d draws what kelvin pcb render draws");
         images.push(png.clone());
     }
     assert_ne!(images[0], images[1], "the top and the bottom differ");
@@ -788,6 +801,12 @@ fn a_footprint_and_a_symbol_render_from_their_library_names() {
         assert_eq!(picture["view"], json!(view), "{picture}");
         assert_eq!(picture["size"], json!([200, 200]), "{picture}");
         assert_eq!(reply.images[0][16..20], [0, 0, 0, 200], "the picture is the size asked");
+        if view == "footprint" {
+            let rgba = pixels(&reply.images[0]);
+            let channels = rgba.len() / (200 * 200);
+            let border = (0..200 * 200).filter(|at| [at % 200, at / 200].iter().any(|&side| !(3..197).contains(&side)));
+            assert!(border.into_iter().all(|at| rgba[at * channels..][..channels] == rgba[..channels]), "no drawing sheet or page line reaches the edge of a footprint picture");
+        }
     }
     let refused = call(Some(&mut engine), &mut views, &docs, "render", json!({ "view": "footprint", "of": "Device:NoSuchPart", "format": "json" }), Syntax::Mcp).unwrap_err();
     assert!(refused.contains("footprint"), "{refused}");
