@@ -83,6 +83,13 @@ impl HostState {
         })
     }
 
+    pub(crate) fn review_target(&self, op: &str) -> Option<&'static str> {
+        if self.draft.mark() != self.clean || !self.permissions.has(Permission::FilesWrite) {
+            return None;
+        }
+        writes_or_starts(op)
+    }
+
     pub(crate) fn for_agent(&self) -> bool {
         !self.by_user && (self.mode == Mode::Park || self.attached)
     }
@@ -184,7 +191,7 @@ fn parse<T: serde::de::DeserializeOwned>(op: &str, args: Value) -> Result<T, Fai
     })
 }
 
-pub(crate) fn writes_or_starts(op: &str) -> Option<&'static str> {
+fn writes_or_starts(op: &str) -> Option<&'static str> {
     Some(match op {
         "export_fab" => "kelvin.export.fab",
         "fab_check" => "kelvin.fab.check",

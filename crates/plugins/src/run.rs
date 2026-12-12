@@ -169,10 +169,10 @@ impl Session {
     }
 
     fn needs_review(&self, op: &str) -> Option<&'static str> {
-        if !self.review_writes || self.approved || !self.state.permissions.has(crate::Permission::FilesWrite) {
+        if !self.review_writes || self.approved {
             return None;
         }
-        crate::host::writes_or_starts(op)
+        self.state.review_target(op)
     }
 
     pub fn waiting_write(&self) -> Option<(&'static str, &str)> {
