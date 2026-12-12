@@ -166,6 +166,7 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         Action::AcceptProposal | Action::RejectProposal if s.doc.agent.proposal.is_none() => Some("No agent proposal waits."),
         Action::AcceptProposal if s.proposal_stale() => Some("The proposal no longer applies."),
         Action::StopAgent if s.agent_bar.running.is_none() => Some("No agent runs."),
+        Action::KeepAgentRun | Action::UndoAgentRun if s.agents.run_card.is_none() => Some("No agent run to settle."),
         Action::AgentBar if s.engine.is_none() => Some("Open a project first."),
         Action::ZoomSelection if s.ui.view == View::Board3d => Some("The 3D viewer has no selection."),
         Action::ZoomSelection if s.ui.view == View::Gerber => Some("The Gerber viewer has no selection."),

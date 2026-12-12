@@ -20,9 +20,12 @@ pub(super) struct Request {
     pub(super) save: bool,
     pub(super) accept: Vec<String>,
     pub(super) key: Option<String>,
+    pub(super) why: Option<String>,
 }
 
-const TAKES: [&str; 16] = ["code", "plan", "plugin", "undo", "checkpoint", "preview", "verify", "save", "accept", "key", "limit", "wait", "job", "from", "stop", "discard"];
+const TAKES: [&str; 17] = ["code", "plan", "plugin", "undo", "checkpoint", "preview", "verify", "save", "accept", "key", "limit", "wait", "job", "from", "stop", "discard", "why"];
+
+pub(super) const WHY_MAX: usize = 80;
 
 fn flag(given: &Map<String, Value>, name: &str) -> Result<bool, String> {
     match given.get(name) {
@@ -40,7 +43,7 @@ fn kept_request(given: &Map<String, Value>) -> Result<Request, String> {
     if !kept_id(id) {
         return Err(format!("do: no job {id} here; a job is polled on the server that ran it"));
     }
-    let extra: Vec<&str> = ["code", "plan", "plugin", "undo", "checkpoint", "save", "stop", "discard", "key"].into_iter().filter(|name| given.get(*name).is_some_and(|value| !value.is_null())).collect();
+    let extra: Vec<&str> = ["code", "plan", "plugin", "undo", "checkpoint", "save", "stop", "discard", "key", "why"].into_iter().filter(|name| given.get(*name).is_some_and(|value| !value.is_null())).collect();
     if !extra.is_empty() {
         return Err(format!("do: job {id} reads a kept result; give job and from alone, not {}", extra.join(", ")));
     }
@@ -48,7 +51,7 @@ fn kept_request(given: &Map<String, Value>) -> Result<Request, String> {
         None => 0,
         Some(value) => usize::try_from(value.as_u64().ok_or_else(|| format!("do: from is a whole number, 0 or more, not {value}"))?).map_err(|_| format!("do: from is a whole number, 0 or more, not {value}"))?,
     };
-    Ok(Request { action: Some(Action::Kept(id.to_owned(), from)), checkpoint: None, preview: false, verify: Verify::All, save: false, accept: Vec::new(), key: None })
+    Ok(Request { action: Some(Action::Kept(id.to_owned(), from)), checkpoint: None, preview: false, verify: Verify::All, save: false, accept: Vec::new(), key: None, why: None })
 }
 
 pub(super) fn parse(args: &Value) -> Result<Request, String> {
@@ -109,5 +112,9 @@ pub(super) fn parse(args: &Value) -> Result<Request, String> {
             .ok_or_else(|| format!("do: accept is a list of rules, capped and no_check, not {value}"))?,
     };
     let key = key_of(given)?;
-    Ok(Request { action, checkpoint, preview, verify, save, accept, key })
+    let why = match given.get("why").filter(|value| !value.is_null()) {
+        None => None,
+        Some(value) => Some(value.as_str().ok_or_else(|| format!("do: why is a short text, not {value}"))?.chars().take(WHY_MAX).collect()),
+    };
+    Ok(Request { action, checkpoint, preview, verify, save, accept, key, why })
 }

@@ -140,6 +140,7 @@ impl State {
                 })
                 .ok()
                 .flatten(),
+            Change::Save(_) => None,
         };
         let Some(proposed) = proposed else {
             self.agents.sheet_ghost.nothing = true;

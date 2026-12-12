@@ -18,7 +18,7 @@ const AWAY: Duration = Duration::from_millis(5);
 
 pub(super) enum Origin {
     User { id: String },
-    Agent { session: u64, reply: Sender<Result<Value, String>>, out: Out, preview: bool },
+    Agent { session: u64, reply: Sender<Result<Value, String>>, out: Out, preview: bool, reach: bool },
 }
 
 pub(in crate::shell) struct Run {
@@ -94,7 +94,7 @@ impl State {
         }
     }
 
-    pub(super) fn step_plugin(&mut self) -> bool {
+    pub(in crate::shell) fn step_plugin(&mut self) -> bool {
         let Some(engine) = self.engine.as_mut() else { return false };
         let Some(session) = self.native.run.as_mut().and_then(|run| run.session.as_mut()) else { return false };
         match session.step(engine, STEP, false) {
@@ -195,7 +195,10 @@ impl State {
                     None => {}
                 }
             }
-            Origin::Agent { session, reply, out, preview } => match parked {
+            Origin::Agent { session, reply, out, preview, reach } => match parked {
+                Some(parked) if self.doc.agent.mode == super::super::model::AgentMode::ApplyThenReview && !preview && !reach && ran.outputs.files.is_empty() => {
+                    self.auto_commit_parked(parked, run.title.clone(), author.clone(), session, reply, Some(out), kelvin_plugins::reply(&ran));
+                }
                 Some(parked) => self.propose_parked(parked, seen, run.title, author, session, Some(reply), Some(out), result_lines(&report), kelvin_plugins::reply(&ran)),
                 None if run.cancel => {
                     let cancelled = Failure::new("cancelled", run.title, "the user stopped the run", "ask the user before running it again");

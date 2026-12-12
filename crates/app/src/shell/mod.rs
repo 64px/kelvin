@@ -2514,6 +2514,8 @@ impl State {
             Action::AcceptProposal => self.settle_proposal(true),
             Action::AgentBar => agentbar::toggle(self),
             Action::StopAgent => agentbar::stop(self),
+            Action::KeepAgentRun => self.keep_agent_run(),
+            Action::UndoAgentRun => self.undo_agent_run(),
             Action::RejectProposal => self.settle_proposal(false),
             Action::ProjectManager
             | Action::NewProject
@@ -3086,6 +3088,13 @@ pub(super) fn canvas_key(s: &State) -> Option<String> {
     (s.ui.view != View::Board3d).then(|| format!("canvas{}", s.ui.view.canvas()))
 }
 
+fn agent_run_card(s: &State, frame: &frame::Frame) -> Option<El> {
+    let card = s.agents.run_card.as_ref()?;
+    let [_, _, free_w, _] = frame.free();
+    let width = agent::CARD_W.min((free_w - 2.0 * space::EDGE).max(0.0));
+    Some(frame.pin_in_free(row().key("run-row").justify_end().child(agent::run_card(s, card, width)), Some(56.0), Some(space::EDGE), None, None))
+}
+
 fn proposal_card(s: &State, frame: &frame::Frame) -> Option<El> {
     let proposal = s.doc.agent.proposal.as_ref()?;
     let [_, _, free_w, _] = frame.free();
@@ -3162,6 +3171,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(strips.then(|| viewer3d::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(has_notice.then(|| frame.pin_in_free(free_notices, Some(56.0), Some(0.0), None, Some(0.0))))
         .children(proposal_card(s, &frame))
+        .children(agent_run_card(s, &frame))
         .children(agentbar::view(s).map(|bar| frame.pin_in_free(row().key("agent-bar-row").justify_center().child(bar.tab_index(2)), None, Some(0.0), Some(agent_bottom), Some(0.0))))
         .children(history::popover(s, &frame).map(|p| chrome_stop(p, 7)))
         .child(frame.pin_in_free(col().key("notices").gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)), None, Some(e), Some(12.0), None))

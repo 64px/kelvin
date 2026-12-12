@@ -58,6 +58,7 @@ fn do_schema(takes_path: bool) -> Value {
             "from": { "type": "integer" },
             "stop": { "type": "boolean" },
             "discard": { "type": "boolean" },
+            "why": { "type": "string", "description": "What you are doing, in words the person watching understands; at most 80 characters." },
         }),
         &[],
     );
@@ -234,11 +235,16 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
         return if session.has_unsaved() { Err(UNSAVED.to_owned()) } else { session.recover() };
     }
     let mut keys = std::mem::take(&mut session.keys);
-    let outcome = do_tool::run(session, &mut keys, |session, tool, args| match tool {
-        "query" => agent_query(session, args),
-        "vcs" => agent_vcs(session, args),
-        "project" => agent_project(session, args),
-        _ => local_call(session, tool, args),
+    let outcome = do_tool::run(session, &mut keys, |session, tool, mut args| {
+        if let Some(map) = args.as_object_mut() {
+            map.remove("why");
+        }
+        match tool {
+            "query" => agent_query(session, args),
+            "vcs" => agent_vcs(session, args),
+            "project" => agent_project(session, args),
+            _ => local_call(session, tool, args),
+        }
     }.map(answer_of), args).map(output_of).map_err(|error| format!("{created}{error}"));
     session.keys = keys;
     session.keep_copy(false);

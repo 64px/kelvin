@@ -267,3 +267,108 @@
         assert!(undone["text"].as_str().unwrap().contains("revision"), "{undone}");
         std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
     }
+
+    fn apply_mode(s: &mut State) {
+        s.doc.agent.mode = crate::shell::model::AgentMode::ApplyThenReview;
+    }
+
+    fn move_step(s: &mut State) {
+        let answer = ask(s, "edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": ["pcb:U1"], "dx": "1mm" } }] }));
+        let reply = answer.recv().unwrap().unwrap();
+        assert!(reply["text"].as_str().unwrap().contains("applied: true"), "{reply}");
+    }
+
+    #[test]
+    fn an_undo_run_takes_back_every_step_and_stops_at_a_persons_change() {
+        let project = pic_programmer("run-undo");
+        let mut s = State::blank();
+        s.install(open::open(&project, s.look(), None).unwrap());
+        s.agents.sessions.push((1, "Probe".into(), 0.0));
+        apply_mode(&mut s);
+        let start = u1_x(&s);
+        move_step(&mut s);
+        move_step(&mut s);
+        assert_eq!(u1_x(&s), start + 2_000_000);
+        assert_eq!(s.agents.run_card.as_ref().unwrap().steps, 2);
+        let engine = s.engine.as_mut().unwrap();
+        let uuid = engine.design().board.as_ref().unwrap().1.footprints[engine.ax().names().part("U1").unwrap() as usize].uuid;
+        engine.apply(Transaction { label: "user move".into(), author: Author::Human, calls: vec![Call { command: "item.move".into(), args: json!({ "ids": [uuid.to_string()], "dx": 5_000_000 }) }] }).unwrap();
+        move_step(&mut s);
+        assert_eq!(u1_x(&s), start + 8_000_000);
+        s.undo_agent_run();
+        assert_eq!(u1_x(&s), start + 7_000_000, "undo run took back only the step above the person's change");
+        let card = s.agents.run_card.as_ref().expect("the card stays when undo run stops");
+        assert_eq!(card.steps, 2);
+        assert!(card.person_changed);
+        assert!(s.ui.toasts.iter().any(|toast| toast.title == "Undo run stopped"), "{:?}", s.ui.toasts.iter().map(|toast| toast.title.as_str()).collect::<Vec<_>>());
+        s.undo_agent_run();
+        assert_eq!(u1_x(&s), start + 7_000_000);
+        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn apply_then_review_never_writes_a_file_until_the_person_saves() {
+        let project = pic_programmer("run-save");
+        let mut s = State::blank();
+        s.install(open::open(&project, s.look(), None).unwrap());
+        s.agents.sessions.push((1, "Probe".into(), 0.0));
+        apply_mode(&mut s);
+        let board = project.with_extension("kicad_pcb");
+        let before = std::fs::read(&board).unwrap();
+        move_step(&mut s);
+        assert_eq!(std::fs::read(&board).unwrap(), before, "an applied step wrote a file");
+        let saved = ask(&mut s, "save", json!({}));
+        assert!(s.agents.pending.is_some() && s.doc.agent.proposal.is_some(), "the agent's save is a proposal");
+        assert_eq!(std::fs::read(&board).unwrap(), before, "the save wrote before the person accepted");
+        s.settle_proposal(true);
+        saved.recv().unwrap().unwrap();
+        assert_ne!(std::fs::read(&board).unwrap(), before, "the accepted save wrote the file");
+        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn apply_then_review_refuses_what_the_level_refuses_before_applying() {
+        let project = pic_programmer("run-level");
+        let mut s = State::blank();
+        s.install(open::open(&project, s.look(), None).unwrap());
+        s.agents.sessions.push((1, "Probe".into(), 0.0));
+        s.agents.levels.insert(1, super::level::SessionLevel::asked(Some(kelvin_ax::access::Level::Read)));
+        apply_mode(&mut s);
+        let revision = s.engine.as_ref().unwrap().revision();
+        let answer = ask(&mut s, "edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": ["pcb:U1"], "dx": "1mm" } }] }));
+        let refused = answer.recv().unwrap().expect_err("level read refuses the move");
+        assert!(refused.contains("needs level design"), "{refused}");
+        assert_eq!(s.engine.as_ref().unwrap().revision(), revision);
+        assert!(s.agents.run_card.is_none() && s.agents.pending.is_none());
+        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn apply_then_review_applies_only_calls_that_stay_in_the_open_design() {
+        let one = |command: &str, args: Value| in_memory_only(&[Call { command: command.to_owned(), args }]);
+        assert!(one("item.move", json!({ "ids": ["pcb:U1"], "dx": 1000 })));
+        assert!(!one("board.import_netlist", json!({ "netlist": "x.net" })));
+        assert!(!one("vcs.commit", json!({ "message": "x" })));
+        assert!(!in_memory_only(&[]));
+    }
+
+    #[test]
+    fn an_execute_that_writes_a_file_stays_a_proposal_in_apply_then_review() {
+        let project = pic_programmer("run-export");
+        let mut s = State::blank();
+        s.install(open::open(&project, s.look(), None).unwrap());
+        s.agents.sessions.push((1, "Probe".into(), 0.0));
+        apply_mode(&mut s);
+        let revision = s.engine.as_ref().unwrap().revision();
+        let (reply, answer) = channel();
+        s.plugin_agent_call(1, "execute", &json!({ "code": "kelvin.export.ibom(); kelvin.apply('item.move', {ids: ['U1'], dx: mm(1)}); return 1;" }), reply);
+        while s.native.running() {
+            s.step_plugin();
+        }
+        assert!(s.agents.pending.is_some(), "a script that wrote a file stays a proposal");
+        assert_eq!(s.engine.as_ref().unwrap().revision(), revision);
+        s.settle_proposal(false);
+        assert!(answer.recv().unwrap().is_err());
+        assert_eq!(s.engine.as_ref().unwrap().revision(), revision);
+        std::fs::remove_dir_all(project.parent().unwrap()).unwrap();
+    }
