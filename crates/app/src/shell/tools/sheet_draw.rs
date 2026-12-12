@@ -11,6 +11,7 @@ use kelvin_engine::core::Call;
 use kelvin_engine::geom::V2;
 use kelvin_engine::geom::point_types::PT_END;
 use kelvin_engine::kiid::Kiid;
+use kelvin_engine::sch::screen::SchItem;
 use kelvin_render::Emphasis;
 use rune::{Drag, El, Key, LineCap, Mods, Phase, Shape, Tx, canvas, text};
 use serde_json::json;

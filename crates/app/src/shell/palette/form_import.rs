@@ -197,8 +197,8 @@ pub fn summary(form: &Form) -> String {
         let base = format!("They land at X {} {unit}, Y {} {unit}.", text_of(form, "x").trim(), text_of(form, "y").trim());
         match (draft.native, scale_of(form), form.values().get("x").and_then(Value::as_i64), form.values().get("y").and_then(Value::as_i64)) {
             (Some((width, height)), Some(scale), Some(x), Some(y)) => {
-                let at = |nm: f64| trim(&field_length(nm.round() as i64, units));
-                format!("{base} Bounding box {} to {} {unit} by {} to {} {unit}.", at(x as f64), at(x as f64 + width * scale), at(y as f64), at(y as f64 + height * scale), unit)
+                let at = |nm: f64| trim(&field_length(nm.round() as i64, form.units));
+                format!("{base} Bounding box {} to {} {unit} by {} to {} {unit}.", at(x as f64), at(x as f64 + width * scale), at(y as f64), at(y as f64 + height * scale))
             }
             _ => base,
         }

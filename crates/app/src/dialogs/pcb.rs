@@ -53,7 +53,7 @@ pub use board_footprint_properties::BOARD_FOOTPRINT_PROPERTIES;
 pub use cleanup_graphics::{CLEANUP_GRAPHICS, CLEANUP_GRAPHICS_FOOTPRINT};
 pub use cleanup_tracks::CLEANUP_TRACKS_AND_VIAS;
 pub use create_array::CREATE_ARRAY;
-pub use create_array::args as create_array_args;
+pub(crate) use create_array::args as create_array_args;
 pub use delete_items::DELETE_ITEMS;
 pub use dogbone::DOGBONE_CORNERS;
 pub use edit_text_and_graphics::{EDIT_TEXT_AND_GRAPHICS, EDIT_TEXT_AND_GRAPHICS_FOOTPRINT};

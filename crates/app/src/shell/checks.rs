@@ -8,7 +8,7 @@ pub use panel::{dock_body, dock_header, overlay};
 pub use run::{Checker, Checks, Row, Section, erc_scene_finish, seed_erc_error};
 use inspect::Block;
 
-use rune::{Color, Cursor, Drag, El, Phase, ScrollSpec, col, el, row, spacer, text};
+use rune::{Color, Cursor, Drag, El, Key, Phase, ScrollSpec, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
 
 use super::keymap::Action;
