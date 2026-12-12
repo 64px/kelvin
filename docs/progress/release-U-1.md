@@ -15,9 +15,9 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | U0e | Ember | merged into `v02` | `U0e seeds board Gerber rules plugins` (`...1d6dabdd`) | `t3/U0e` | 3 |
 | U1a | lead | done, handed over |  | `t3/U1a` | 4 |
 | U1b | Ember | accepted with lead fixes, handed over | `...622e643f` | `t3/U1b` | 5 |
-| U1e | Ember | lane running | `U1e one editor per object` | `t3/U1e` | |
-| U1f | Ember | lane running: modeless dialogs (DLG-12), chooser at 960x640, fixed time in scenes | `U1f ...` (`...a137b94f`) | `t3/U1f` | |
-| U1c | Ember | lane running from b7e2721c7 | `U1c move 21 wide dialogs onto the shell` (`...c397fdef`) | `t3/U1c` | |
+| U1e | Ember | merged into int/U-1 with lead fixes; lead verification running (batch 6) | `...59146314` | `t3/u1e-one-editor-per-object` | 6 |
+| U1f | Ember | resumed 12-12 after the owner's pause: modeless dialogs (DLG-12), chooser at 960x640, fixed time in scenes | `...a137b94f` | `t3/U1f` | |
+| U1c | Ember | resumed 12-12: code at 578eb6f81, not yet compiled | `...c397fdef` | `t3/U1c` | |
 | U1d | Ember | waits on U1a, U1b, U1c, U2h (group U-2) | | | |
 
 ## Decisions
@@ -37,6 +37,7 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 
 ## Open
 
+- 12-12: work resumed after the owner's pause of 12-10. Batch 5 is in v02 (7374df6b6). Finished U-1 lane worktrees (U0a to U0e, U1b) are removed; their branches stay.
 - 12-10: U0a to U0f and U1a are done. U0b to U0e went to the orchestrator as batch 3; U1a is batch 4. U-2, U-3 and the U1 followers build on `shell::dialog_shell` (see `done/U1a.md` for the API).
 - Next: U1b is batch 5 (with the U1a fixes), sent. U1c, U1e and U1f are running; U1d after U1a to U1c and U2h.
 - Not U-1's, seen on plain v02: `state_stays_small...` fails (29,008 B against 28,864 on 83e81a60a), `canvas::physics_tests::a_fit_made_for_a_stale_size...` fails (83e81a60a), and `cargo xtask theme-check` counted 37 values in ink_muted against 34 (4fe61fb5f).
