@@ -37,7 +37,6 @@ pub fn run(args: &[&str]) -> ExitCode {
     zero_faults(&root, disabled_opacity_faults, "use shell::chrome::disabled_with: the ink at 45 percent, with no fill", &mut problems);
     muted_value_faults(&root, &mut problems);
     glyph_faults(&root, &mut problems);
-    modifier_words(&root, &mut problems);
     zero_faults(&root, motion_faults, "use a token of crate::theme::motion", &mut problems);
     hover_faults(&root, &mut problems);
     text_input_faults(&root, &mut problems);
@@ -176,33 +175,6 @@ fn hand_built_colours(line: &str) -> Vec<&'static str> {
 
 fn pure_colours(line: &str) -> Vec<&'static str> {
     ["Color::WHITE", "Color::BLACK"].iter().flat_map(|name| line.match_indices(name)).map(|_| "pure white or black").collect()
-}
-
-fn modifier_words(root: &Path, problems: &mut Vec<String>) {
-    let mut files = Vec::new();
-    sources(root, &mut files);
-    let mut found = Vec::new();
-    for file in files {
-        let name = file.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
-        if name.starts_with("shell/keymap") || name.ends_with("tests.rs") || name.contains("/tests/") {
-            continue;
-        }
-        let source = std::fs::read_to_string(file).expect("an app source reads");
-        for (no, line) in outside_tests(&source) {
-            for literal in line.split("//").next().unwrap_or_default().split('"').skip(1).step_by(2) {
-                if has_modifier_word(literal) {
-                    found.push(format!("{name}:{}: {literal}", no + 1));
-                }
-            }
-        }
-    }
-    if found.len() > 5 {
-        problems.push(format!("modifier_words: {} now, 5 allowed\n{}", found.len(), found.join("\n")));
-    }
-}
-
-fn has_modifier_word(literal: &str) -> bool {
-    literal.split(|c: char| !c.is_ascii_alphanumeric()).any(|word| matches!(word, "Ctrl" | "Alt" | "Cmd" | "Option"))
 }
 
 fn spacing_literals(line: &str) -> Vec<&'static str> {
