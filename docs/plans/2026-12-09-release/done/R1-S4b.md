@@ -4,7 +4,7 @@ Files changed: 13, led by sizing.rs, evidence.rs, pcb_route_connect.rs, pcb_rout
 Steps done: 1 to 5. Step 6 needs mutation proof, the synthetic cases and the split scores.
 Anchors: the calculator takes pcb_material. For 230 V, Pd2, MgIIIa and OvII on PCB material it gave 1.5 mm. The hand example in the package says 2.5 mm.
 Ran: seat-router r2-resume-clean.log. The 230 V example, 3 mm class floor, confirmation, switch, analog, RF and relaxed channel passed. 22 passed overall, one window setup failure, five ignored.
-Tests added: pending the mutation run. No changes to frozen labels.
+Tests added: Confirmation, IEC and class floors, switch, RF and analog classification, capacitor priority. Mutations failed in r2-b6-red.log. Restored cases passed in r2-b6-restored.log at 0e8ee4f7e. The width ladder still needs a separate rerun.
 Scenes: none.
 Deviations: use the existing calculator with PCB material enabled. Inferred clearance adds private routing rules and the original project checks still run.
 Unsure about: the two labelled synthetic boards and false hard constraints.
