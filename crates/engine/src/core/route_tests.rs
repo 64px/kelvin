@@ -659,26 +659,6 @@ pub(super) fn a_dragged_footprint_shows_the_ratsnest_between_its_pad_and_the_res
 }
 
 #[test]
-pub(super) fn a_selection_of_several_vias_drags_the_first_via_only() {
-    let via = |index: u32, at: (f64, f64)| {
-        format!("(via (at {} {}) (size 0.8) (drill 0.4) (layers \"F.Cu\" \"B.Cu\") (net \"N1\") (uuid \"dddddddd-0000-4000-8000-00000000060{index}\"))", at.0, at.1)
-    };
-    let mut engine = board("route-drag-vias", &format!("{} {}", via(1, (10.0, 10.0)), via(2, (30.0, 10.0))));
-    let (first, second) = ("dddddddd-0000-4000-8000-000000000601", "dddddddd-0000-4000-8000-000000000602");
-    step(&mut engine, "route.drag", json!({ "at": mm(10.0, 10.0), "items": [first, second] }));
-    step(&mut engine, "route.move", json!({ "at": mm(10.0, 16.0) }));
-    step(&mut engine, "route.drag_fix", json!({ "at": mm(10.0, 16.0) }));
-    let position = |id: &str| {
-        engine.design().pcb().tracks.iter().find_map(|track| match track {
-            BoardTrack::Via(via) if via.uuid.to_string() == id => Some((via.pos.x, via.pos.y)),
-            _ => None,
-        })
-    };
-    assert_eq!(position(first), Some((10_000_000, 16_000_000)));
-    assert_eq!(position(second), Some((30_000_000, 10_000_000)));
-}
-
-#[test]
 pub(super) fn the_layer_pair_cycle_goes_through_the_enabled_presets_of_the_project_and_skips_a_disabled_one() {
     let mut engine = super::pcb_tests::board_with_project("route-layer-pair-presets", &footprint(1, (10.0, 10.0), SMD_FRONT));
     engine.project.as_mut().unwrap().file.set(
@@ -931,3 +911,6 @@ pub(super) fn a_loan_job_stops_at_its_first_error_and_a_plugin_draft_lends_no_to
     idle.abort_draft(draft);
     assert!(idle.lend_route_start().is_some(), "after the draft the tool lends again");
 }
+
+#[path = "route_drag_tests.rs"]
+mod drag;
