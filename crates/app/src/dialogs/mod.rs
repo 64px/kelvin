@@ -66,11 +66,12 @@ pub struct Control {
     pub coord: CoordType,
     pub read_only: bool,
     pub browse: Option<fn(&mut State)>,
+    pub hidden_hint: &'static str,
 }
 
 impl Control {
     pub const fn new(def: ArgDef, label: &'static str, section: &'static str) -> Control {
-        Control { def, label, section, help: "", choices: &[], beside: None, picker: Picker::None, source: None, row: None, zone: None, three_state: false, coord: CoordType::NotACoord, read_only: false, browse: None }
+        Control { def, label, section, help: "", choices: &[], beside: None, picker: Picker::None, source: None, row: None, zone: None, three_state: false, coord: CoordType::NotACoord, read_only: false, browse: None, hidden_hint: "" }
     }
 
     pub const fn help(self, help: &'static str) -> Control {
@@ -115,6 +116,10 @@ impl Control {
 
     pub const fn beside(self, choice: usize, input: &'static str) -> Control {
         Control { beside: Some((choice, input)), ..self }
+    }
+
+    pub const fn hidden_hint(self, hint: &'static str) -> Control {
+        Control { hidden_hint: hint, ..self }
     }
 }
 
