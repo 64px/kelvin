@@ -128,7 +128,7 @@ fn project_of(s: &State) -> Option<PathBuf> {
 
 pub(super) fn follow_project(s: &mut State) {
     let project = project_of(s);
-    if s.agent_bar.project == project {
+    if s.agent_bar.project == project && s.agent_bar.home.is_some() {
         return;
     }
     stop(s);
