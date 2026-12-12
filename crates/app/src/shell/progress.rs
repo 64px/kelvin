@@ -1,6 +1,7 @@
+use crate::shell::chrome::Cut;
 use std::time::Duration;
 
-use rune::{El, col, row, text};
+use rune::{El, col, row};
 use rune_kit::Progress;
 
 use crate::theme::{Colors, kit, step, text as ty};
@@ -22,7 +23,7 @@ pub(crate) fn progress_row(c: &Colors, what: &str, count: Option<(u64, u64)>, fr
             row()
                 .items_center()
                 .gap(step::S2)
-                .child(text(label).font(ty::FIGURE).color(c.ink).truncate().grow(1.0).min_w(0.0))
+                .child(Cut::Tail.text(label).font(ty::FIGURE).color(c.ink).grow(1.0).min_w(0.0))
                 .children(cancel),
         )
         .child(bar)

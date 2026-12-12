@@ -7,7 +7,7 @@ use kelvin_engine::action::find_action;
 use kelvin_engine::core::{COMMANDS, DocId};
 use rune::{Color, Cursor, El, ScrollSpec, col, el, icon, row, spacer, text};
 
-use super::super::chrome::caps;
+use super::super::chrome::{Cut, caps};
 use super::super::keymap::{Action, Scope, command_scope};
 use super::super::tools;
 use super::super::{State, View, icons};
@@ -1130,9 +1130,9 @@ fn sheet(s: &State, key: String, rows: &[Row], path: Option<usize>, level: u8, r
             let off = disabled.is_some();
             let choice = choice.clone();
             let mark = el().w(16.0).children(checked.filter(|on| *on).map(|_| icon(&rune_kit::glyphs::CHECK, 14.0).color(c.ink)));
-            let caption = text(crate::shell::chrome::ellipsis(label)).font(ty::BODY).color(if off { c.disabled_ink } else { c.ink }).max_lines(1).truncate();
+            let caption = Cut::Tail.text(crate::shell::chrome::ellipsis(label)).font(ty::BODY).color(if off { c.disabled_ink } else { c.ink }).max_lines(1);
             let cell = match disabled {
-                Some(reason) => col().grow(1.0).min_w(0.0).child(caption).child(text(*reason).font(ty::LABEL).color(c.ink_muted).max_lines(1).truncate()),
+                Some(reason) => col().grow(1.0).min_w(0.0).child(caption).child(Cut::Tail.text(*reason).font(ty::LABEL).color(c.ink_muted).max_lines(1)),
                 None => caption.grow(1.0).min_w(0.0),
             };
             let mut item = row().key(format!("{key}-{i}"))

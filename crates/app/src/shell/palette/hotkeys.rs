@@ -1,3 +1,4 @@
+use crate::shell::chrome::Cut;
 use std::path::PathBuf;
 
 use kelvin_engine::project::user_settings_dir;
@@ -309,7 +310,7 @@ fn line(s: &State, index: usize) -> El {
         Line::Hotkey(i, j) => {
             let [label, key, alt, description] = e.columns((i, j));
             let on = e.selected == Some((i, j));
-            let mono = |t: String| el().w(KEY_W).child(text(t).font(ty::MONO).color(c.ink).max_lines(1).truncate());
+            let mono = |t: String| el().w(KEY_W).child(Cut::Tail.text(t).font(ty::MONO).color(c.ink).max_lines(1));
             let action_name = e.store.actions[e.store.get_sections()[i].hot_keys[j].actions[0]].action.name;
             let also = also_names(s, action_name);
             let also = (!also.is_empty()).then(|| format!("Also: {}", also.join(", ")));
@@ -336,7 +337,7 @@ fn line(s: &State, index: usize) -> El {
                     }
                     start_capture(s, tx, false);
                 })
-                .child(el().w(COMMAND_W).child(text(label).font(ty::BODY).color(c.ink).max_lines(1).truncate()))
+                .child(el().w(COMMAND_W).child(Cut::Tail.text(label).font(ty::BODY).color(c.ink).max_lines(1)))
                 .child(mono(key))
                 .child(mono(alt))
                 .child(el().grow(1.0).min_w(0.0).child(text(description.clone()).font(ty::LABEL).color(c.ink_muted).max_lines(1).truncate().help_when_truncated(description.clone())));

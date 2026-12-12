@@ -1,3 +1,4 @@
+use crate::shell::chrome::Cut;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::SystemTime;
@@ -224,9 +225,9 @@ fn line_row(s: &State, columns: Columns, index: usize, line: &Line) -> El {
     cells(
         columns,
         text(format!("{}", line.quantity)).font(ty::FIGURE).color(c.ink),
-        text(line.value.clone()).font(ty::LABEL).color(c.ink).truncate(),
-        text(line.footprint.clone()).font(ty::LABEL).color(c.ink_muted).truncate(),
-        text(line.references.clone()).font(ty::MONO).color(c.ink).truncate(),
+        Cut::Middle.text(line.value.clone()).font(ty::LABEL).color(c.ink),
+        Cut::Middle.text(line.footprint.clone()).font(ty::LABEL).color(c.ink_muted),
+        Cut::Middle.text(line.references.clone()).font(ty::MONO).color(c.ink),
         stock,
         unit,
         total,
@@ -267,7 +268,7 @@ fn summary(c: &Colors, table: &Table) -> El {
         Some(days) => format!("Stock and prices from the parts cache, up to {days} days old."),
         None => "No stock or price is cached. Import a part by its LCSC number to fetch them.".to_owned(),
     };
-    row().h(space::ROW_H).px(space::ROW_PAD).gap(space::EDGE).items_center().child(text(words).font(ty::FIGURE).color(c.ink)).child(el().grow(1.0)).child(text(source).font(ty::LABEL).color(c.ink_muted).truncate().min_w(0.0))
+    row().h(space::ROW_H).px(space::ROW_PAD).gap(space::EDGE).items_center().child(text(words).font(ty::FIGURE).color(c.ink)).child(el().grow(1.0)).child(Cut::Tail.text(source).font(ty::LABEL).color(c.ink_muted).min_w(0.0))
 }
 
 fn shown(s: &State) -> bool {

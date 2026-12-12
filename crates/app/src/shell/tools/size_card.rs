@@ -7,7 +7,7 @@ use kelvin_engine::router::pns_kicad_iface::SizeChoice;
 use rune::{Color, Cursor, El, Key, KeyEvent, TextEdit, Tx, col, edit_access, el, icon, row, spacer, text, text_input};
 use serde_json::json;
 
-use super::super::chrome::surface;
+use super::super::chrome::{Cut, surface};
 use super::super::model::{Units, field_length, length};
 use super::super::palette::form::length_nm;
 use super::super::{State, View};
@@ -228,7 +228,7 @@ pub(super) fn menu_row(s: &State, key: String, label: String, on: bool, press: i
         .role("menuitem")
         .on_press(press)
         .child(el().w(16.0).children(on.then(|| icon(&rune_kit::glyphs::CHECK, 14.0).color(c.ink))))
-        .child(text(label).font(ty::LABEL).color(c.ink).truncate())
+        .child(Cut::Tail.text(label).font(ty::LABEL).color(c.ink))
         .child(spacer())
 }
 

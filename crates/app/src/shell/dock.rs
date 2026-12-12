@@ -5,7 +5,7 @@ use kelvin_render::fit_margin_px;
 use rune::{Cursor, Drag, El, Key, Phase, Tx, col, el, icon, row, spacer, text};
 use serde_json::{Value, json};
 
-use super::chrome::{disclosure, icon_button};
+use super::chrome::{Cut, disclosure, icon_button};
 use super::frame::{BAR_H, Frame};
 use super::keymap::Action;
 use super::open::Opening;
@@ -670,7 +670,7 @@ fn header_row(s: &State, title: &str, action: Action) -> El {
         .label(title.to_owned())
         .on_press(move |s: &mut State| s.run(action))
         .child(disclosure(c, false))
-        .child(text(title.to_owned()).font(ty::LABEL_STRONG).color(c.ink).truncate().min_w(0.0))
+        .child(Cut::Tail.text(title.to_owned()).font(ty::LABEL_STRONG).color(c.ink).min_w(0.0))
 }
 
 fn schematic_stack(s: &State, width: f32) -> El {

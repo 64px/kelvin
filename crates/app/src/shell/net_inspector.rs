@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use rune::{Cursor, El, GrowthSpec, Key, TextEdit, col, edit_access, el, row, text, text_input};
 use serde_json::{Value, json};
 
-use super::chrome::{face, panel};
+use super::chrome::{Cut, face, panel};
 use crate::theme::Colors;
 use super::State;
 use crate::theme::{motion, radius, space, text as ty};
@@ -285,7 +285,7 @@ fn cell(s: &State, inspector: &NetInspector, column: Column, net: &NetRow, stron
     let ink = if strong || column == Column::Name { c.ink } else { c.ink_muted };
     let font = if column.number() { ty::FIGURE } else if strong { ty::LABEL_STRONG } else { ty::LABEL };
     let nothing = column.number() && !matches!(column, Column::Vias | Column::Pads) && column.value(net) == 0;
-    let label = if nothing { text("\u{2014}").font(font).color(ink).help(words) } else { text(words).font(font).color(ink).truncate() };
+    let label = if nothing { text("\u{2014}").font(font).color(ink).help(words) } else { Cut::Middle.text(words).font(font).color(ink) };
     let slot = match column.width() {
         Some(width) => el().w(width).min_w(0.0),
         None => el().grow(1.0).min_w(0.0),
@@ -321,7 +321,7 @@ fn net_line(s: &State, position: usize) -> El {
         line = line.child(match (group, column) {
             (Some((_, _, members)), Column::Name) => {
                 let open = !inspector.closed.contains(&net.class);
-                row().grow(1.0).min_w(0.0).gap(4.0).items_center().child(super::chrome::disclosure(c, open)).child(text(format!("{} ({members})", super::net_name::display_net(&net.name))).font(ty::LABEL_STRONG).color(c.ink).truncate().min_w(0.0))
+                row().grow(1.0).min_w(0.0).gap(4.0).items_center().child(super::chrome::disclosure(c, open)).child(Cut::Middle.text(format!("{} ({members})", super::net_name::display_net(&net.name))).font(ty::LABEL_STRONG).color(c.ink).min_w(0.0))
             }
             (Some(_), Column::Class) => el().w(column.width().unwrap_or(0.0)),
             _ => cell(s, inspector, column, net, strong),
@@ -388,7 +388,7 @@ fn columns(s: &State, inspector: &NetInspector) -> El {
     let mut line = row().h(ROW_H).pl(8.0).pr(16.0).gap(8.0).items_center();
     for column in COLUMNS {
         let sorted = inspector.sort == column;
-        let label = row().gap(2.0).items_center().min_w(0.0).child(text(column.title(inspector.delay)).font(ty::LABEL_STRONG).color(if sorted { c.ink } else { c.ink_muted }).truncate().min_w(0.0)).children(sorted.then(|| super::chrome::sort_mark(c, inspector.ascending)));
+        let label = row().gap(2.0).items_center().min_w(0.0).child(Cut::Tail.text(column.title(inspector.delay)).font(ty::LABEL_STRONG).color(if sorted { c.ink } else { c.ink_muted }).min_w(0.0)).children(sorted.then(|| super::chrome::sort_mark(c, inspector.ascending)));
         let cell = match column.width() {
             Some(width) if column.number() => row().w(width).justify_end().child(label),
             Some(width) => row().w(width).min_w(0.0).child(label),

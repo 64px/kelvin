@@ -19,7 +19,7 @@ use rune::{Align, Color, Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Side
 pub use edit::{Draft, Popup};
 pub use scenes::{long_sheet_path, scene};
 
-use super::chrome::{face, group_label, icon_button, panel};
+use super::chrome::{Cut, face, group_label, icon_button, panel};
 use super::keymap::Action;
 use super::model::{PropValue, Property, Selection, StandInNote, ItemAction};
 use super::props::Edit;
@@ -80,7 +80,7 @@ pub(crate) fn switch(on: Option<bool>, c: &Colors) -> El {
 
 fn value(s: &State, p: &Property, ink: Color, c: &Colors) -> El {
     match &p.value {
-        PropValue::Text(t) if p.name == super::props::HIERARCHICAL_PATH => plain(t, ink).truncate_head(),
+        PropValue::Text(t) if p.name == super::props::HIERARCHICAL_PATH => Cut::Head.text(t).font(ty::LABEL).color(ink),
         PropValue::Text(t) if t.is_empty() => quiet("\u{2014}", "This field is empty.", c),
         PropValue::Text(t) => plain(t, ink),
         PropValue::Distance { iu, schematic, area } => {
@@ -270,8 +270,8 @@ fn title(s: &State, sel: &Selection, c: &Colors) -> El {
         .child(
             col().min_w(0.0)
                 .shrink()
-                .child(row().gap(8.0).items_center().child(text(super::net_name::display_net(&sel.reference)).font(ty::BODY_STRONG).color(c.ink).truncate()).child(text(sel.kind.clone()).font(ty::LABEL).color(c.ink_muted)))
-                .children((!sel.value.is_empty()).then(|| text(sel.value.clone()).font(ty::LABEL).color(c.ink_muted).truncate())),
+                .child(row().gap(8.0).items_center().child(Cut::Middle.text(super::net_name::display_net(&sel.reference)).font(ty::BODY_STRONG).color(c.ink)).child(text(sel.kind.clone()).font(ty::LABEL).color(c.ink_muted)))
+                .children((!sel.value.is_empty()).then(|| Cut::Middle.text(sel.value.clone()).font(ty::LABEL).color(c.ink_muted))),
         )
         .child(spacer())
         .child(
@@ -302,7 +302,7 @@ fn action_link(s: &State, action: ItemAction, reference: &str) -> El {
         .label(action.label())
         .help(action.help(reference))
         .on_press(move |s: &mut State| s.item_action(action))
-        .child(text(super::chrome::ellipsis(action.label())).font(ty::LABEL).color(c.ink).truncate())
+        .child(Cut::Tail.text(super::chrome::ellipsis(action.label())).font(ty::LABEL).color(c.ink))
 }
 
 fn stand_in_row(s: &State, note: &StandInNote, c: &Colors) -> El {
@@ -324,7 +324,7 @@ fn stand_in_row(s: &State, note: &StandInNote, c: &Colors) -> El {
         .gap(8.0)
         .items_center()
         .child(el().size(8.0, 8.0).radius(radius::FULL).fill(c.warning))
-        .child(text(format!("{}: {}", if note.in_view { "Synthesized 3D" } else { "No 3D model" }, note.package)).font(ty::LABEL).color(c.ink).truncate().shrink().min_w(0.0));
+        .child(Cut::Middle.text(format!("{}: {}", if note.in_view { "Synthesized 3D" } else { "No 3D model" }, note.package)).font(ty::LABEL).color(c.ink).shrink().min_w(0.0));
     let estimated = note.height_estimated.then(|| row().h(space::ROW_H).pl(16.0).items_center().child(text("Estimated height").font(ty::LABEL).color(c.ink)));
     let highlight = row()
         .h(space::ROW_H)
@@ -391,7 +391,7 @@ fn kv_row(s: &State, label: &str, shown: String, unit: Option<&'static str>, c: 
         .px(space::ROW_PAD)
         .gap(8.0)
         .items_center()
-        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink_muted).w(NAME_WIDTH).shrink().max_lines(1).truncate())
+        .child(Cut::Tail.text(label.to_owned()).font(ty::LABEL).color(c.ink_muted).w(NAME_WIDTH).shrink().max_lines(1))
         .child(value)
 }
 
@@ -451,7 +451,7 @@ pub fn view(s: &State, sel: &Selection) -> El {
             .items_center()
             .fill(c.well)
             .child(text("Editing in").font(ty::LABEL).color(c.ink_muted))
-            .child(text(title).font(ty::LABEL).color(c.ink).min_w(0.0).truncate())
+            .child(Cut::Middle.text(title).font(ty::LABEL).color(c.ink).min_w(0.0))
     });
     panel(c)
         .key("inspector")

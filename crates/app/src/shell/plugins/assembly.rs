@@ -9,7 +9,7 @@ use rune::{Color, Cursor, El, Key, KeyEvent, LineCap, ScrollSpec, Shape, TextEdi
 use rune_kit::glyphs;
 use serde_json::{Value, json};
 
-use super::super::chrome::{self, Weight, panel};
+use super::super::chrome::{Cut, self, Weight, panel};
 use super::super::tools::{editor, screen};
 use super::super::{State, View, inspector};
 use crate::theme::{Colors, motion, radius, space, text as ty};
@@ -344,8 +344,8 @@ fn line_row(at: usize, assembly: &Assembly, c: &Colors) -> El {
         .child(
             col().min_w(0.0)
                 .grow(1.0)
-                .child(row().gap(6.0).items_center().child(text(value.clone()).font(ty::BODY_MEDIUM).color(ink).truncate()).children(tag).child(spacer()).child(text(format!("\u{d7}{all}")).font(ty::FIGURE).color(c.ink)))
-                .child(text(listed(line, assembly)).font(ty::MONO).color(c.ink_muted).truncate())
+                .child(row().gap(6.0).items_center().child(Cut::Middle.text(value.clone()).font(ty::BODY_MEDIUM).color(ink)).children(tag).child(spacer()).child(text(format!("\u{d7}{all}")).font(ty::FIGURE).color(c.ink)))
+                .child(Cut::Middle.text(listed(line, assembly)).font(ty::MONO).color(c.ink_muted))
                 .child(text(line.footprint.clone()).font(ty::LABEL).color(c.ink_muted).truncate().help_when_truncated(line.footprint.clone())),
         );
     col()

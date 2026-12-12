@@ -329,7 +329,7 @@ fn suggestions(s: &State, at: usize, c: &Colors) -> Option<El> {
             .press(c.pressed)
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut State| s.pick_suggestion(at, chosen.clone()))
-            .child(text(name).font(ty::MONO).color(c.ink).truncate())
+            .child(Cut::Middle.text(name).font(ty::MONO).color(c.ink))
     });
     Some(col().ml(space::ROW_PAD + NAME_W + 8.0).mr(space::ROW_PAD).mb(4.0).padding(2.0).radius(radius::ROW).fill(c.well).children(rows))
 }
@@ -470,7 +470,7 @@ pub(in crate::shell) fn view(s: &State) -> Option<El> {
         .child(
             col().min_w(0.0)
                 .shrink()
-                .child(text(name.clone()).font(ty::BODY_STRONG).color(c.ink).truncate())
+                .child(Cut::Middle.text(name.clone()).font(ty::BODY_STRONG).color(c.ink))
                 .child(text(kind).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3)),
         )
         .child(spacer())

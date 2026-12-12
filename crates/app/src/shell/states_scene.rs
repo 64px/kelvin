@@ -2,7 +2,7 @@ use rune::{Color, El, TextEdit, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, Kit, RadioItem, State as Look, Switch, TextInput, glyphs};
 
 use super::State;
-use super::chrome::{FieldState, RowState, Weight, button, button_if, caps, disabled_with, field_state, icon_button, pill, row_state, weighted};
+use super::chrome::{Cut, FieldState, RowState, Weight, button, button_if, caps, disabled_with, field_state, icon_button, pill, row_state, weighted};
 use crate::theme::{Colors, radius, size, space, step, text as ty};
 
 const COLUMNS: [&str; 8] = ["Rest", "Hover", "Selected", "Pressed", "Disabled", "Read-only", "Edited", "Focused"];
@@ -48,7 +48,7 @@ fn button_cell(k: &Kit, c: &Colors, column: usize) -> Option<El> {
         _ => button(k, "states-button", "Label", Weight::Secondary).child(dot(c)),
     };
     if column == 4 {
-        Some(col().gap(space::STRIP_GAP).items_center().child(face).child(text("Open a project first.").font(ty::MICRO).color(c.ink_muted).truncate()))
+        Some(col().gap(space::STRIP_GAP).items_center().child(face).child(Cut::Tail.text("Open a project first.").font(ty::MICRO).color(c.ink_muted)))
     } else {
         Some(face)
     }
@@ -206,7 +206,7 @@ fn menu_cell(c: &Colors, column: usize) -> Option<El> {
         .radius(radius::SHEET_ROW)
         .fill(forced(c, column))
         .child(mark)
-        .child(text("Item").font(ty::BODY).color(ink).grow(1.0).min_w(0.0).truncate())
+        .child(Cut::Tail.text("Item").font(ty::BODY).color(ink).grow(1.0).min_w(0.0))
         .child(caps(c, &super::keymap::kicad_caps("common.Control.print")))
         .children((column == 6).then(|| dot(c)));
     face = match column {

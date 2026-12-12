@@ -1,6 +1,6 @@
 use rune::{Color, Cursor, Cx, El, el, icon, row, text};
 
-use super::chrome::{disabled_with, icon_button};
+use super::chrome::{Cut, disabled_with, icon_button};
 use super::frame::{BAR_H, Frame};
 use super::keymap::{Action, alt_name};
 use super::model::Severity;
@@ -114,7 +114,7 @@ fn title_button(s: &State, room: f32) -> El {
             tx.instant();
             project_menu::toggle(s);
         })
-        .child(text(name).font(ty::BODY_STRONG).color(c.ink).truncate_middle().min_w(0.0).shrink())
+        .child(Cut::Middle.text(name).font(ty::BODY_STRONG).color(c.ink).min_w(0.0).shrink())
         .child(chevron)
         .children(edited.then(|| text("Edited").font(ty::BODY).color(c.ink_muted)));
     if list.len() > 1 {

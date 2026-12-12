@@ -1,3 +1,4 @@
+use crate::shell::chrome::Cut;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::mpsc::{Receiver, channel};
 
@@ -510,7 +511,7 @@ pub fn overlay(s: &State) -> Vec<El> {
                 .label(words.clone())
                 .help(words.clone())
                 .child(el().size(size::DOT, size::DOT).radius(radius::FULL).fill(if bad { c.error } else { c.accent }))
-                .child(text(words).font(ty::LABEL).color(c.ink).truncate().min_w(0.0)),
+                .child(Cut::Tail.text(words).font(ty::LABEL).color(c.ink).min_w(0.0)),
             c,
         );
         out.push(match ghost.bounds() {

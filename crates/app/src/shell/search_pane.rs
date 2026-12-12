@@ -11,7 +11,7 @@ use kelvin_engine::settings::app_settings_params::AppSettingsParams;
 use rune_kit::TextInput;
 use serde_json::{Value, json};
 
-use super::chrome::{face, panel};
+use super::chrome::{Cut, face, panel};
 use super::keymap::Action;
 use super::{State, View};
 use crate::theme::Colors;
@@ -354,8 +354,8 @@ fn cell(s: &State, pane: &SearchPane, hit: &Hit, column: usize, selected: bool) 
         _ => ty::LABEL,
     };
     let label = text(words.clone()).font(face).color(ink);
-    let label = if pane.columns.get(column).is_some_and(|name| LIBRARY_NAMES.contains(&name.as_str())) { label.truncate_middle() } else { label.truncate() };
-    slot(pane.view, pane.tab, column).child(label.help_when_truncated(words))
+    let mode = if pane.columns.get(column).is_some_and(|name| LIBRARY_NAMES.contains(&name.as_str())) { Cut::Middle } else { Cut::Tail };
+    slot(pane.view, pane.tab, column).child(crate::shell::chrome::cut(label, words, mode))
 }
 
 fn line(s: &State, position: usize) -> El {
@@ -453,7 +453,7 @@ fn columns(s: &State, pane: &SearchPane) -> El {
     let mut line = row().h(ROW_H).px(8.0).pr(16.0).gap(8.0).items_center();
     for (index, name) in pane.shown.iter().map(|&index| (index, &pane.columns[index])) {
         let sorted = pane.sort == Some(index);
-        let label = row().gap(2.0).items_center().min_w(0.0).child(text(name.clone()).font(ty::LABEL_STRONG).color(if sorted { c.ink } else { c.ink_muted }).truncate().min_w(0.0)).children(sorted.then(|| super::chrome::sort_mark(c, pane.ascending)));
+        let label = row().gap(2.0).items_center().min_w(0.0).child(Cut::Middle.text(name.clone()).font(ty::LABEL_STRONG).color(if sorted { c.ink } else { c.ink_muted }).min_w(0.0)).children(sorted.then(|| super::chrome::sort_mark(c, pane.ascending)));
         line = line.child(slot(pane.view, pane.tab, index).key(format!("search-pane-sort-{index}")).cursor(Cursor::Pointer).on_press(move |s: &mut State| sort_by(s, index)).child(label));
     }
     line
