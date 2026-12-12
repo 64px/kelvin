@@ -98,14 +98,10 @@ fn crowded<'a>(width: f32, labels: impl IntoIterator<Item = &'a str>) -> bool {
 }
 
 pub fn dialog(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Footer) -> El {
-    shell(s, window, spec, body, footer, true)
+    dialog_with(s, window, spec, body, footer, true)
 }
 
-pub fn dialog_modeless(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Footer) -> El {
-    shell(s, window, spec, body, footer, false)
-}
-
-fn shell(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Footer, modal: bool) -> El {
+pub fn dialog_with(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Footer, modal: bool) -> El {
     let c = &s.theme.c;
     let (width, mut body_max) = fit(window, &spec.width, space::HEADER_H, space::DIALOG_FOOTER_H);
     if let Some(top) = spec.top {

@@ -788,6 +788,14 @@ fn frame(s: &State, results: El, empty: Option<El>, selected: Option<&Hit>) -> E
 
 pub const DIALOG_TOP: f32 = 0.08;
 
+fn modeless_form_open(s: &State) -> bool {
+    s.palette.form.as_ref().is_some_and(|form| form.dialog.is_some_and(|dialog| dialog.modeless))
+}
+
+pub(super) fn blocks_canvas_keys(s: &State, tx: &Tx) -> bool {
+    s.ui.palette_open && !(modeless_form_open(s) && tx.focused().is_none_or(|key| key.starts_with("canvas")))
+}
+
 pub(super) fn dismiss(s: &mut State) {
     if let Some(editor) = s.palette.hotkeys.as_mut().filter(|e| e.conflict.is_some() || e.capture.is_some()) {
         editor.reject_conflict();
