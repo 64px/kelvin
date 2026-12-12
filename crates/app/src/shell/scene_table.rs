@@ -1401,15 +1401,8 @@ Produce PCB")),
         sheets::scene_inside(s, true);
         s.probe_to(V2::new(350_000, 650_000), V2::new(1_250_000, 1_350_000), false);
     }),
-    ("sch-table-properties-syntax-help", |s| {
-        sheets::scene_inside(s, true);
-        s.item_action(model::ItemAction::TableProperties);
-        s.open_syntax_help(crate::syntax_help::Document::SchText);
-    }),
-    ("sch-table-properties", |s| {
-        sheets::scene_inside(s, true);
-        s.item_action(model::ItemAction::TableProperties);
-    }),
+    ("sch-table-properties-syntax-help", |s| stage::sch_table_properties(s, true)),
+    ("sch-table-properties", |s| stage::sch_table_properties(s, false)),
     ("table-cell-selected-notes", |s| {
         sheets::scene_inside(s, true);
     }),
@@ -1837,10 +1830,7 @@ Produce PCB")),
     ("embedded-files", crate::embedded_files::scenes::open),
     ("embedded-files-error", crate::embedded_files::scenes::error),
     ("database-settings", crate::database_settings::scenes::open),
-    ("database-settings-unreachable", |s| {
-        s.open_library_tables(kelvin_engine::library::LibraryKind::Symbol);
-        crate::database_settings::scenes::unreachable(s);
-    }),
+    ("database-settings-unreachable", stage::database_settings_unreachable),
     ("footprint-embedded-files", crate::embedded_files::scenes::footprint),
     ("board-statistics-options", crate::board_statistics::scenes::options),
     ("image-converter", crate::image_converter::scenes::open),
@@ -1853,10 +1843,7 @@ Produce PCB")),
     ("pcm-progress", crate::pcm_dialog::scenes::progress),
     ("pcm-progress-failed", crate::pcm_dialog::scenes::progress_failed),
     ("pcm-progress-download", crate::pcm_dialog::scenes::progress_download),
-    ("pcm-repositories", |s| {
-        crate::preferences::scenes::data_sources(s);
-        crate::pcm_dialog::scenes::repositories(s);
-    }),
+    ("pcm-repositories", stage::pcm_repositories),
     ("destination-folder", crate::destination_dialog::scenes::folder),
     ("destination-archive", crate::destination_dialog::scenes::archive),
     ("destination-relative", crate::destination_dialog::scenes::relative),
