@@ -364,12 +364,32 @@ pub fn overlay(s: &State, guided: &Guided) -> Vec<El> {
             strokes.push(([end[0] - side[0], end[1] - side[1]], [end[0] + side[0], end[1] + side[1]]));
         }
     };
+    let mut labels = Vec::new();
+    let mut labelled = [false; 2];
+    let mut label = |from: [f32; 2], to: [f32; 2], axis: usize, length: i64| {
+        if labelled[axis] || (to[axis] - from[axis]).abs() < SMALLEST_GAP {
+            return;
+        }
+        labelled[axis] = true;
+        let middle = [(from[0] + to[0]) / 2.0, (from[1] + to[1]) / 2.0];
+        let said = tidy(&length_text(length, s.doc.cursor.units));
+        let label = el().key(format!("guide-gap-{axis}"))
+            .px(crate::theme::step::S1H).py(crate::theme::step::HALF)
+            .radius(radius::KEYCAP)
+            .fill(s.theme.c.ground)
+            .transition(motion::at_once())
+            .instant_changes()
+            .child(text(said).font(ty::BODY_STRONG.features("'tnum' 1")).color(s.theme.c.ink));
+        labels.push(centred_on(middle, axis).child(label));
+    };
     for line in &guided.lines {
         let [from, to] = line.span.map(|n| screen(s, if line.axis == 0 { V2::new(line.at, n) } else { V2::new(n, line.at) }));
         ticked(from, to, 1 - line.axis);
+        if guided.gaps.is_empty() {
+            label(from, to, 1 - line.axis, i64::from(line.span[1]) - i64::from(line.span[0]));
+        }
     }
-    let mut labels = Vec::new();
-    for (k, gap) in guided.gaps.iter().enumerate() {
+    for gap in &guided.gaps {
         let (from, to) = gap_ends(s, gap);
         if (to[0] - from[0]).hypot(to[1] - from[1]) < SMALLEST_GAP {
             continue;
@@ -378,18 +398,7 @@ pub fn overlay(s: &State, guided: &Guided) -> Vec<El> {
         let [low, high] = gap.span;
         bands = bands.fill(vec![corner(gap.from, low), corner(gap.to, low), corner(gap.to, high), corner(gap.from, high)], color.alpha(BAND));
         ticked(from, to, gap.axis);
-        if !guided.gaps[..k].iter().any(|other| other.axis == gap.axis) {
-            let middle = [(from[0] + to[0]) / 2.0, (from[1] + to[1]) / 2.0];
-            let said = tidy(&length_text(i64::from(gap.to - gap.from), s.doc.cursor.units));
-            let label = el().key(format!("guide-gap-{}", gap.axis))
-                .px(crate::theme::step::S1H).py(crate::theme::step::HALF)
-                .radius(radius::KEYCAP)
-                .fill(s.theme.c.ground)
-                .transition(motion::at_once())
-                .instant_changes()
-                .child(text(said).font(ty::BODY_STRONG.features("'tnum' 1")).color(s.theme.c.ink));
-            labels.push(centred_on(middle, gap.axis).child(label));
-        }
+        label(from, to, gap.axis, i64::from(gap.to) - i64::from(gap.from));
     }
     let casing = s.theme.c.ground;
     let under = strokes.iter().fold(bands, |shape, &(a, b)| shape.line(a, b, CASING, LineCap::Round, casing));

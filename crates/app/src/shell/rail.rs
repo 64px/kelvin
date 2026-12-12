@@ -31,6 +31,7 @@ enum Slot {
     Layer,
     Transient,
     Tool,
+    Pattern,
     Jobs,
     JobsText,
     SchematicText,
@@ -94,9 +95,10 @@ pub fn view(s: &State, frame: &Frame) -> El {
     let show_grid = canvas && s.ui.view != View::Board3d;
     let show_cursor = drawn && s.ui.view != View::Board3d;
     let job = s.background_jobs.front();
+    let tool_slot = if super::tools::pattern_preview_shown(s) { Slot::Pattern } else { Slot::Tool };
     let tool_words = super::tools::status(s);
     let tool_words = match &tool_words {
-        Some(words) if super::tools::hint::view(s).is_some() => super::tools::hint::name(s).or_else(|| Some(words.clone())),
+        Some(words) if tool_slot == Slot::Pattern || super::tools::hint::view(s).is_some() => super::tools::hint::name(s).or_else(|| Some(words.clone())),
         other => other.clone(),
     };
     let sheet_text = (s.ui.view == View::Schematic).then(|| s.sheets.as_ref().and_then(|sheets| sheets.status_text.clone())).flatten();
@@ -128,7 +130,7 @@ pub fn view(s: &State, frame: &Frame) -> El {
         widths.push((Slot::Transient, measured("status-note", TRANSIENT_W)));
     }
     if let Some(words) = &tool_words {
-        widths.push((Slot::Tool, est(words).min(TOOL_MIN_W)));
+        widths.push((tool_slot, est(words).min(TOOL_MIN_W)));
     }
     if let Some(job) = &job {
         widths.push((Slot::JobsText, est(&job.status).min(240.0) + step::S2));
@@ -193,7 +195,7 @@ pub fn view(s: &State, frame: &Frame) -> El {
             items.push(note);
         }
     }
-    if let Some(words) = tool_words && has(Slot::Tool) {
+    if let Some(words) = tool_words && has(tool_slot) {
         items.push(text(words).font(ty::LABEL).color(c.ink_muted).truncate().max_w(TOOL_MAX_W).min_w(0.0).shrink().key("rail-tool"));
     }
     items.push(spacer());

@@ -2,10 +2,10 @@
 // copper layers to choose from, the current layer left out for a blind or micro via) and pcbnew/sel_layer.cpp
 // (PCB_ONE_LAYER_SELECTOR, the list of layers).
 
-use rune::{Key, KeyEvent, El, Tx, col, el, row, spacer, text};
+use rune::{Key, KeyEvent, El, Tx, el, row, spacer, text};
 
-use super::super::chrome::surface;
-use super::super::{State, View};
+use super::super::chrome::{self, surface};
+use super::super::{List, State, View};
 use super::pair_card::names;
 use super::route;
 use super::size_card::menu_row;
@@ -79,6 +79,6 @@ pub fn view(s: &State) -> Option<El> {
         .transition(motion::fade(motion::FAST, motion::FAST_EXIT))
         .child(row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text(title(via_type)).font(ty::LABEL_STRONG).color(c.ink)).child(spacer()))
         .child(el().h(1.0).mx(space::ROW_PAD).my(4.0).fill(c.rule))
-        .child(col().children(rows));
+        .child(chrome::glide(List::RouteLayers, chrome::hovered(s, List::RouteLayers), space::ROW_H, rows.len(), rows, c));
     Some(panel)
 }

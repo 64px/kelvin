@@ -79,7 +79,7 @@ pub struct Meander {
     hover: Option<Kiid>,
     cursor: V2,
     snapper: Snapper,
-    preview: Option<Result<Pattern, String>>,
+    preview: Option<Result<Box<Pattern>, String>>,
     masked: Option<Stroke>,
 }
 
@@ -431,7 +431,7 @@ fn refresh(s: &mut State) {
     let Some(engine) = s.engine.as_mut() else { return };
     let result = preview(engine, place_call(mode, track, at, to, &options));
     if let Some(m) = state_of(s) {
-        m.preview = Some(result);
+        m.preview = Some(result.map(Box::new));
         m.masked = masked;
     }
 }
@@ -571,7 +571,8 @@ pub(crate) fn tuning_detail(s: &State, moved: bool) -> Option<String> {
     let generator = board.generators.iter().find(|g| g.uuid == id)?;
     let p = &generator.pattern;
     let value = achieved(s, p);
-    if moved || (!p.is_time_domain && p.target_length.opt == generator::LENGTH_UNCONSTRAINED && p.tuning_mode == TuningMode::Single) {
+    let targeted = p.is_time_domain || p.target_length.opt != generator::LENGTH_UNCONSTRAINED || p.tuning_mode != TuningMode::Single;
+    if moved || !targeted {
         let members: HashSet<_> = generator.members.iter().copied().collect();
         let count = board.tracks.iter().filter(|t| matches!(t, BoardTrack::Track(track) if members.contains(&track.uuid))).count();
         Some(format!("Track retuned to {value} ({count} segments/arcs)"))

@@ -313,6 +313,7 @@ pub fn scene(s: &mut State, kind: &str) {
         if let (Some((_, top)), Some((_, bottom))) = (layers.get(1), layers.last()) {
             let (top, bottom) = (top.clone(), bottom.clone());
             pick(s, &top, &bottom, false);
+            s.tools.pair_picker = Some(Side::Top);
         }
     }
 }

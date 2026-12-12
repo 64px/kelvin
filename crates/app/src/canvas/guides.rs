@@ -402,11 +402,11 @@ mod tests {
         assert!(guided.lines.iter().any(|l| l.axis == 0 && l.at == 20 * MM));
     }),
             ("a_locked_axis_keeps_the_grid_but_still_shows_what_it_meets", || {
-        let targets = [part(20, 0, 3, 3)];
+        let targets = [part(20, 0, 3, 3), part(40, 0, 3, 3)];
         let request = Request { moving: body(0, 0, 4, 2), targets: &targets, bodies: &[], obstacles: &[], raw: V2::new(19_800_000, 100_000), grid: V2::new(19_500_000, 0), tolerance: MM / 2, magnet: [false, false] };
         let guided = solve(&request);
         assert_eq!(guided.by, V2::new(19_500_000, 0));
-        assert!(guided.lines.iter().any(|l| l.axis == 1 && l.at == 0), "the top edges meet");
+        assert!(guided.lines.iter().any(|l| l.axis == 1 && l.at == 0 && l.span == [23_500_000, 40 * MM]), "the guide clears both overlapping boxes");
     }),
             ("the_magnet_never_makes_two_courtyards_of_one_side_touch", || {
         let targets = [part(20, 0, 3, 3)];

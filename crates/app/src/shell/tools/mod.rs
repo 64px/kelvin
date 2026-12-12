@@ -648,7 +648,6 @@ pub fn dynamic_ratsnest_lines(s: &State) -> usize {
     }
 }
 
-#[cfg(test)]
 pub fn pattern_preview_shown(s: &State) -> bool {
     matches!(&s.tools.active, Some(Active::Move(m)) if m.pattern_preview.is_some())
 }

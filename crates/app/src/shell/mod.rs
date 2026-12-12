@@ -455,6 +455,7 @@ impl View {
 pub enum List {
     RouteSizes,
     RouteLayers,
+    ViaNets,
     Layers,
     Checks,
     Sheets,
