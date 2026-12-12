@@ -274,13 +274,13 @@ fn scene_open_board(s: &mut State) {
                     }
                 }
             }
-            let mut best: Option<(i64, V2)> = None;
+            let mut best: Option<(i32, V2)> = None;
             let mut y = 45_000_000;
             while y <= 130_000_000 {
                 let mut x = 70_000_000;
                 while x <= 190_000_000 {
                     let at = V2::new(x, y);
-                    let nearest = points.iter().map(|point| (point.x - at.x).abs().max((point.y - at.y).abs())).min().unwrap_or(i64::MAX);
+                    let nearest = points.iter().map(|point| (point.x - at.x).abs().max((point.y - at.y).abs())).min().unwrap_or(i32::MAX);
                     if best.is_none_or(|(score, _)| nearest > score) {
                         best = Some((nearest, at));
                     }
