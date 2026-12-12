@@ -253,7 +253,7 @@ fn gate_footer(s: &State, open: &FirstRun, blocked: &Blocked) -> El {
 
 fn report_warning(c: &Colors, words: String) -> El {
     row().gap(step::S2).items_start()
-        .child(icon(&glyphs::CIRCLE_X, 14.0).color(c.warning).a11y_hidden().mt(2.0))
+        .child(icon(&glyphs::CIRCLE_X, 14.0).color(c.warning).a11y_hidden())
         .child(text(words).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
 }
 
@@ -266,7 +266,7 @@ fn report_part_row(c: &Colors, part: Part, files: Option<&[std::path::PathBuf]>,
     let mut lines: Vec<El> = Vec::new();
     if let Some(files) = files {
         if !files.is_empty() {
-            lines.push(text(format!("{} {}", files.len(), if files.len() == 1 { "file" } else { "files" })).font(ty::LABEL).color(c.ink_muted));
+            lines.push(text(format!("{} {}", files.len(), if files.len() == 1 { "file" } else { "files" })).font(ty::LABEL).color(c.ink));
         }
     }
     for failure in failed {
@@ -310,7 +310,7 @@ fn report_column(s: &State, ledger: &Ledger) -> El {
             .child(link(c, &format!("first-run-fix-{at}"), "Fix path").ml(-step::S2H).self_start().on_press(move |s: &mut State| s.first_run_fix_missing(at))));
     }
     if !ledger.report.left.is_empty() {
-        rows.push(text(format!("Left in KiCad: {}", ledger.report.left.join(", "))).font(ty::LABEL).color(c.ink_muted).wrap().pt(step::S2H));
+        rows.push(text(format!("Left in KiCad: {}", ledger.report.left.join(", "))).font(ty::LABEL).color(c.ink).wrap().pt(step::S2H));
     }
     col().key("first-run-report")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
