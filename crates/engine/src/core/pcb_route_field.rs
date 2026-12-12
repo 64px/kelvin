@@ -52,7 +52,25 @@ const START: u8 = 255;
 const UNSEEN: u8 = 254;
 const UNKNOWN: u8 = 2;
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct Experiment {
+    pub(super) direction: u32,
+    pub(super) turns: u32,
+    pub(super) shove_first: bool,
+}
+
+impl Experiment {
+    fn direction_cost(self, layer: PcbLayerId, step: u8) -> u32 {
+        if self.direction == 0 || step % 2 != 0 {
+            return 0;
+        }
+        let vertical = layer == crate::pcb::layer::B_CU || layer.0 > 2 && layer.0 % 4 == 0;
+        if vertical == (DX[step as usize] == 0) { 0 } else { self.direction }
+    }
+}
+
 pub(super) struct Request<'r> {
+    pub(super) experiment: Experiment,
     pub(super) plane: Option<super::pcb_route_auto::planes::Penalty<'r>>,
     pub(super) no_via: &'r dyn Fn(V2) -> bool,
     pub(super) net: NetHandle,
@@ -737,7 +755,9 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
                 let Some(cost) = plane.step(request.layers[layer as usize],place(x,y),place(nx,ny)) else {continue};
                 cost * STEP
             } else {0};
-            let next_cost = cost + split + if direction % 2 == 0 { STEP } else { DIAGONAL } + turn + tight(next.slack) + biased(layer, nx, ny);
+            let axis = request.experiment.direction_cost(request.layers[layer as usize], direction);
+            let turn = turn + turn * request.experiment.turns / 100;
+            let next_cost = cost + split + axis + if direction % 2 == 0 { STEP } else { DIAGONAL } + turn + tight(next.slack) + biased(layer, nx, ny);
             if next_cost < next.cost {
                 next.cost = next_cost;
                 next.from = direction;

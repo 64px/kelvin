@@ -43,8 +43,9 @@ struct Waits {
     discard_after: Option<Duration>,
 }
 
-fn route(engine: &Engine, args: &Value, waits: &Waits) -> Result<Routed, String> {
+fn route(engine: &Engine, args: &Value, waits: &Waits, options: &Options) -> Result<Routed, String> {
     let input = engine.autoroute_input(args).map_err(|e| e.to_string())?;
+    let (direction, turns, shove_first) = (options.direction, options.turns, options.shove_first);
     let job = Arc::new(Job::default());
     job.bound(waits.timeout);
     let (send, result) = channel();
@@ -56,7 +57,7 @@ fn route(engine: &Engine, args: &Value, waits: &Waits) -> Result<Routed, String>
     std::thread::Builder::new()
         .name("kelvin-autoroute".into())
         .stack_size(ROUTER_STACK)
-        .spawn(move || send.send(input.run(&running).map_err(|e| e.to_string())))
+        .spawn(move || send.send(input.run_experiment(&running, direction, turns, shove_first).map_err(|e| e.to_string())))
         .map_err(|e| format!("start the router thread: {e}"))?;
     let stop_after = [waits.cancel_after, waits.discard_after].into_iter().flatten().min();
     let mut first_copper_s = None;
@@ -229,6 +230,9 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     }
     args["timing"] = json!(true);
     record.identity.args = args.clone();
+    if options.direction != 0 || options.turns != 0 || options.shove_first {
+        record.identity.args["experiment"] = json!({"axis_extra":options.direction, "turn_extra":options.turns, "shove_first":options.shove_first});
+    }
 
     crate::route_bench::counting(true);
     let mut engine = Engine::open(&trial).map_err(|e| format!("reopen: {e}"))?;
@@ -240,7 +244,7 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
         },
         discard_after: options.discard_after,
     };
-    let routed = route(&engine, &args, &waits)?;
+    let routed = route(&engine, &args, &waits, options)?;
     record.timeout = routed.timed_out;
     record.first_copper_s = routed.first_copper_s;
     record.stop = routed.stop;

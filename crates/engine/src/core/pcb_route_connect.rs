@@ -50,7 +50,7 @@ fn size_via(tool: &mut RouterTool, size: Option<(i32, i32)>, plain: (i32, i32)) 
 }
 
 #[allow(clippy::too_many_arguments)]
-fn follow(tool: &mut RouterTool, nets: &[String], connection: &Connection, start_layer: PcbLayerId, points: &[Waypoint], width: Option<i32>, end_width: Option<i32>, plain_via: (i32, i32), on_target: &dyn Fn(V2) -> bool, stuck: &mut Option<V2>) -> Result<(), String> {
+fn follow(tool: &mut RouterTool, nets: &[String], connection: &Connection, start_layer: PcbLayerId, points: &[Waypoint], width: Option<i32>, end_width: Option<i32>, plain_via: (i32, i32), on_target: &dyn Fn(V2) -> bool, snap_first: bool, stuck: &mut Option<V2>) -> Result<(), String> {
     tool.set_active_layer(start_layer);
     tool.start(connection.from, net_handle(connection.net)).map_err(|failure| failure.reason)?;
     if width.is_some_and(|width| tool.route_sizes().0 != width) {
@@ -62,7 +62,7 @@ fn follow(tool: &mut RouterTool, nets: &[String], connection: &Connection, start
             settings.snap_to_tracks = on;
         });
     };
-    snap(tool, false);
+    snap(tool, snap_first);
     let mut last_via = None;
     for point in points {
         if let Some(width) = point.width {
@@ -302,7 +302,7 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     let allows = |layer: Option<PcbLayerId>, at: V2| banning.is_none_or(|rules| layer.map_or_else(|| rules.borrow_mut().allows_via(connection.net, at), |layer| rules.borrow_mut().allows_track(connection.net, layer, at)));
     let own = OwnEnds::of(board, &worlds.kept, connection.net, [connection.from, connection.to], gap, width, END_TRIM);
     let own_free = |at: V2| at_end(at) || own.as_ref().is_some_and(|own| own.free(at));
-    let request = field::Request { plane:plan.map.penalty(plan,connection.net,stats.rung == 2 && intent.is_some_and(|i| i.inferred_role())), job, no_via: &no_via, partner: None, net: net_handle(connection.net), from: connection.from, to: connection.to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width, diameter, drill, vias: layers.vias, via_cost: plan.via_cost, at_end: &at_end, own: own.as_ref().map(|own| own.probe(&own_free)), area: sized.is_some().then_some(&area), allows: banning.is_some().then_some(&allows), bias: layers.bias.as_ref() };
+    let request = field::Request { experiment: plan.experiment, plane:plan.map.penalty(plan,connection.net,stats.rung == 2 && intent.is_some_and(|i| i.inferred_role())), job, no_via: &no_via, partner: None, net: net_handle(connection.net), from: connection.from, to: connection.to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width, diameter, drill, vias: layers.vias, via_cost: plan.via_cost, at_end: &at_end, own: own.as_ref().map(|own| own.probe(&own_free)), area: sized.is_some().then_some(&area), allows: banning.is_some().then_some(&allows), bias: layers.bias.as_ref() };
     stats.searched += 1;
     stats.neck = None;
     stats.narrowing = None;
@@ -349,7 +349,8 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
             }
             stats.lay.tries += 1;
             worlds.tool.reset_sizes();
-            worlds.tool.set_mode(PnsMode::Walkaround);
+            let shove_first = plan.experiment.shove_first && trim == 0;
+            worlds.tool.set_mode(if shove_first { PnsMode::Shove } else { PnsMode::Walkaround });
             let chosen = (sizes.is_some() || sized.is_some()).then(|| worlds.tool.size_choice());
             if let Some((width, diameter, drill)) = sizes {
                 worlds.tool.change_sizes(|choice| {
@@ -357,7 +358,7 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
                     choice.use_connected_track_width = false;
                 });
             }
-            let outcome = follow(&mut worlds.tool, &board.nets, connection, found.start_layer, points, sizes.map(|sizes| sizes.0), found.points.last().and_then(|point| point.width), (diameter, drill), &on_target, &mut stuck);
+            let outcome = follow(&mut worlds.tool, &board.nets, connection, found.start_layer, points, sizes.map(|sizes| sizes.0), found.points.last().and_then(|point| point.width), (diameter, drill), &on_target, shove_first, &mut stuck);
             if let Some(chosen) = chosen {
                 worlds.tool.change_sizes(|choice| *choice = chosen);
                 worlds.tool.keep_vias_at_board_minimum(true);
@@ -569,7 +570,7 @@ pub(super) fn field_leg(worlds: &mut Worlds, board: &Board, plan: &Plan, leg: &s
             None => rules.allows_via(net, at),
         })
     });
-    let request = field::Request { plane:plan.map.penalty(plan,p.net,false), job: worlds.job, no_via: &no_via, net: net_handle(p.net), partner: Some(net_handle(n.net)), from, to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width: 2 * width + gap, diameter: pair_via, drill: via + via_gap + drill, vias: plan.vias, via_cost: plan.via_cost, at_end: &|_| true, own: None, area: sized.is_some().then_some(&area), allows: banning.is_some().then_some(&allows), bias: None };
+    let request = field::Request { experiment: plan.experiment, plane:plan.map.penalty(plan,p.net,false), job: worlds.job, no_via: &no_via, net: net_handle(p.net), partner: Some(net_handle(n.net)), from, to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width: 2 * width + gap, diameter: pair_via, drill: via + via_gap + drill, vias: plan.vias, via_cost: plan.via_cost, at_end: &|_| true, own: None, area: sized.is_some().then_some(&area), allows: banning.is_some().then_some(&allows), bias: None };
     stats.searched += 1;
     let found = match field::search(&mut worlds.tool, &request, false, &[], &mut stats.tiles) {
         Ok(found) => found,

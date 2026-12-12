@@ -23,7 +23,7 @@ pub(crate) mod score;
 mod geometry;
 pub(crate) mod strip;
 
-const USAGE: &str = "usage: route-bench whole|partial|synthetic [--set small|medium|large|xl|stop|nudge]... [--row NAME] [--board SUBSTRING] [--repeat N] [--timeout SECONDS] [--args JSON] [--cancel-after S] [--discard-after S] [--keep DIR] [--out-dir DIR] [--no-kicad-drc] [--determinism] [--threads N] [--require-release]
+const USAGE: &str = "usage: route-bench whole|partial|synthetic [--set small|medium|large|xl|stop|nudge]... [--row NAME] [--board SUBSTRING] [--repeat N] [--timeout SECONDS] [--args JSON] [--direction-factor N] [--turn-factor N] [--shove-first] [--cancel-after S] [--discard-after S] [--keep DIR] [--out-dir DIR] [--no-kicad-drc] [--determinism] [--threads N] [--require-release]
        route-bench check|record --stage A|B --from RUN.jsonl [--ledger FILE] [--close]
        route-bench check-ledger --base REV [--ledger FILE]
        route-bench --probe refill|area --board SLUG
@@ -45,14 +45,22 @@ pub(super) struct Options {
     determinism: bool,
     threads: Option<u32>,
     require_release: bool,
+    direction: u8,
+    turns: u8,
+    shove_first: bool,
 }
 
 fn seconds(text: &str) -> Result<Duration, String> {
     text.parse::<f64>().ok().and_then(|s| Duration::try_from_secs_f64(s).ok()).ok_or_else(|| format!("{text} is not a number of seconds"))
 }
 
+fn surcharge(value: &str) -> Result<u8, String> {
+    let factor = value.parse::<f64>().ok().filter(|f| (1.0..=2.0).contains(f)).ok_or("expected a factor between 1 and 2")?;
+    Ok(((factor - 1.0) * 100.0).round() as u8)
+}
+
 fn parse(args: &[&str]) -> Result<Options, String> {
-    let mut options = Options { sets: Vec::new(), row: None, board: None, repeat: 1, timeout: None, args: None, cancel_after: None, discard_after: None, keep: None, out_dir: env::temp_dir().join("router-bench"), kicad_drc: true, determinism: false, threads: None, require_release: false };
+    let mut options = Options { sets: Vec::new(), row: None, board: None, repeat: 1, timeout: None, args: None, cancel_after: None, discard_after: None, keep: None, out_dir: env::temp_dir().join("router-bench"), kicad_drc: true, determinism: false, threads: None, require_release: false, direction: 0, turns: 0, shove_first: false };
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let mut value = |name: &str| iter.next().map(|v| v.to_string()).ok_or_else(|| format!("{name} needs a value"));
@@ -63,6 +71,9 @@ fn parse(args: &[&str]) -> Result<Options, String> {
             "--repeat" => options.repeat = value("--repeat")?.parse::<u32>().ok().filter(|n| *n > 0).ok_or("--repeat is a number of at least 1")?,
             "--timeout" => options.timeout = Some(value("--timeout")?.parse().map_err(|_| "--timeout is a whole number of seconds")?),
             "--args" => options.args = Some(serde_json::from_str(&value("--args")?).map_err(|e| format!("--args: {e}"))?),
+            "--direction-factor" => options.direction = surcharge(&value("--direction-factor")?)?,
+            "--turn-factor" => options.turns = surcharge(&value("--turn-factor")?)?,
+            "--shove-first" => options.shove_first = true,
             "--cancel-after" => options.cancel_after = Some(seconds(&value("--cancel-after")?)?),
             "--discard-after" => options.discard_after = Some(seconds(&value("--discard-after")?)?),
             "--keep" => options.keep = Some(PathBuf::from(value("--keep")?)),

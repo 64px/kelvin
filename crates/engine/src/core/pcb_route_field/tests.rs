@@ -178,7 +178,7 @@ fn tile_of(tool: &mut RouterTool, store: &mut TileStore, reuse: bool, net: i32, 
     let job = Job::default();
     let no_via = |_: V2| false;
     let at_end = |_: V2| false;
-    let request = Request { plane:None, job: &job, no_via: &no_via, net: net_handle(net), partner: None, from: corner, to: corner, source: vec![F_CU], target: vec![F_CU], layers: vec![F_CU, B_CU], width: 200_000, diameter: 600_000, drill: 300_000, vias: true, via_cost: 0, at_end: &at_end, own: None, area: None, allows: None, bias: None };
+    let request = Request { experiment: Default::default(), plane:None, job: &job, no_via: &no_via, net: net_handle(net), partner: None, from: corner, to: corner, source: vec![F_CU], target: vec![F_CU], layers: vec![F_CU, B_CU], width: 200_000, diameter: 600_000, drill: 300_000, vias: true, via_cost: 0, at_end: &at_end, own: None, area: None, allows: None, bias: None };
     let radius = match probe {
         FieldProbe::Track { width, .. } => width / 2,
         FieldProbe::Via { diameter, .. } => diameter / 2,
