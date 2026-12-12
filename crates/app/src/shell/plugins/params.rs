@@ -23,6 +23,7 @@ pub struct Said {
 
 impl Said {
     pub fn failed(failure: Failure) -> Said {
+        eprintln!("kelvin: {failure}");
         Said { failure: Some(failure), summary: Vec::new(), lines: Vec::new(), cancelled: false, files: Vec::new(), picture: None }
     }
 

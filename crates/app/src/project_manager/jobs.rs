@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 kicad/project_tree_pane.cpp (onRunSelectedJobsFile) and kicad/cli/command_jobset_run.cpp: Run Jobs on a jobset file of the project tree.
 
+use crate::shell::explain::{ErrorKind, explain};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
@@ -70,6 +71,9 @@ pub fn take(s: &mut State) -> bool {
     for mut destination in outcome.jobset_log.clone() {
         for job in &mut destination.jobs {
             job.messages = job.messages.lines().map(strip_colors).collect::<Vec<_>>().join("\n");
+            if !job.success {
+                eprintln!("kelvin: {}", job.messages);
+            }
         }
         s.manager.run_logs.retain(|(path, kept)| *path != jobset || kept.id != destination.id);
         s.manager.run_logs.push((jobset.clone(), destination));
@@ -80,7 +84,8 @@ pub fn take(s: &mut State) -> bool {
         s.say(Kind::Info, title, summary);
     } else {
         let errors: Vec<String> = outcome.stderr.lines().map(strip_colors).filter(|line| !line.is_empty()).collect();
-        s.manager.prompt = Some(Prompt::Failed { title, message: [summary].into_iter().chain(errors).filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n") });
+        let issue = explain(ErrorKind::Job, &errors.join("\n"), Some(&jobset));
+        s.manager.prompt = Some(Prompt::Failed { title: issue.title, message: [summary, issue.cause].into_iter().filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n") });
     }
     true
 }

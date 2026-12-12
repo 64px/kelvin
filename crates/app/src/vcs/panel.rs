@@ -163,7 +163,7 @@ fn outcome(s: &State, k: &Kit, c: &Colors) -> Option<El> {
                     .key("vcs-force-push"),
             )
     });
-    Some(col().px(PAD).pb(8.0).gap(8.0).child(text(o.text.clone()).font(ty::LABEL).color(color).wrap()).children(offer))
+    Some(col().px(PAD).pb(8.0).gap(8.0).child(text(o.text.clone()).font(ty::LABEL).color(color).wrap()).children(o.details.as_deref().map(|raw| crate::shell::explain::details(raw, c))).children(offer))
 }
 
 fn change_row(v: &Vcs, change: &Change, index: usize, k: &Kit, c: &Colors) -> El {

@@ -88,7 +88,7 @@ fn command_edit(s: &mut State) -> &mut rune::TextEdit {
 }
 
 fn details(d: &BomDialog, c: &Colors) -> El {
-    let messages = col().key("bom-messages").grow(1.0).min_h(0.0).fill(c.well).radius(radius::ROW).border(0.5, c.edge).px(8.0).py(8.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(text(d.messages.clone()).font(ty::FIGURE).color(c.ink).wrap());
+    let messages = col().key("bom-messages").grow(1.0).min_h(0.0).fill(c.well).radius(radius::ROW).border(0.5, c.edge).px(8.0).py(8.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(if d.error.is_some() && !d.messages.is_empty() { crate::shell::explain::details(&d.messages, c) } else { text(d.messages.clone()).font(ty::FIGURE).color(c.ink).wrap() });
     col()
         .grow(1.0)
         .min_w(0.0)

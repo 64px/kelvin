@@ -10,7 +10,7 @@ use super::super::{State, inspector};
 use super::params::{Consent, Field, abilities};
 use crate::project_manager::files;
 use crate::theme::{Colors, motion, radius, space, step, text as ty};
-use crate::shell::feedback::Kind;
+use crate::shell::explain::{ErrorKind, describe, details, explain};
 
 const NAME_W: f32 = 112.0;
 const UNIT_W: f32 = 20.0;
@@ -122,7 +122,7 @@ impl State {
                 }
                 self.run_panel_plugin();
             }
-            Err(failure) => self.say(Kind::Refusal { near: None }, "Not trusted", failure.to_string()),
+            Err(failure) => self.say_error(explain(ErrorKind::Plugin, &failure.to_string(), None)),
         }
     }
 }
@@ -352,20 +352,16 @@ fn report(s: &State, c: &Colors) -> Option<El> {
         let picture = said.picture.as_ref().map(|picture| row().key("plugin-picture").pb(4.0).child(el().w_full().radius(radius::TIP).border(0.5, c.edge).pixels(picture).role("img").label("The result of the run")));
         return Some(block.children(said.summary.iter().map(|words| line(words.clone(), c.ink, ty::LABEL))).children(said.lines.iter().map(|words| line(words.clone(), c.ink_muted, ty::MONO))).children(written(&said.files, c)).children(picture));
     };
-    let mut letters = failure.error.chars();
-    let error: String = letters.next().map(char::to_uppercase).into_iter().flatten().chain(letters).collect();
+    let issue = describe(ErrorKind::Plugin, &failure.to_string(), None);
     let field = panel.fields.iter().find(|field| field.param.name == failure.target);
-    let target = field.map_or_else(|| failure.target.clone(), |field| field.param.title());
-    let title = if target.is_empty() { error } else { format!("{error} \u{b7} {target}") };
-    let hinted_by_field = field.is_some_and(|field| field.param.kind == ParamKind::Ref && field.text.text.trim().is_empty() && s.selected_references().is_empty());
-    let hint = if hinted_by_field { String::new() } else { failure.hint.clone() };
-    Some(
-        block
-            .role("alert")
-            .child(line(title, c.error, ty::LABEL_STRONG))
-            .child(line(failure.cause.split("\n  at line:").next().unwrap_or_default().to_string(), c.ink, ty::MONO))
-            .children((!hint.is_empty()).then(|| line(hint, c.ink_muted, ty::LABEL))),
-    )
+    let cause = if let Some(field) = field {
+        format!("Check the value of {} and run the plugin again.", field.param.title())
+    } else if failure.error == "plugin removed" {
+        "The plugin folder is gone. Close this panel and refresh the plugin list.".to_owned()
+    } else {
+        issue.cause
+    };
+    Some(block.role("alert").child(line(issue.title, c.error, ty::LABEL_STRONG)).child(line(cause, c.ink, ty::LABEL)).child(details(&issue.details, c)))
 }
 
 fn file_name(path: &Path) -> String {

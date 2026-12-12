@@ -1,3 +1,4 @@
+use crate::shell::explain::{ErrorKind, Explained, explain};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -115,7 +116,7 @@ impl Watch {
     }
 }
 
-type Taken = Result<Option<String>, String>;
+type Taken = Result<Option<String>, Explained>;
 
 pub struct Capture {
     pub shot: Shot,
@@ -197,7 +198,7 @@ fn shoot(job: Job, mut headless: StudioHeadless, size: (u32, u32), shot: Shot, d
             return Ok(None);
         }
         let path = free_path(dir, &format!("{stem}-studio"), "png");
-        std::fs::write(&path, png).map_err(|error| format!("{}: {error}", path.display()))?;
+        std::fs::write(&path, png).map_err(|error| explain(ErrorKind::CannotWrite, &error.to_string(), Some(&path)))?;
         return Ok(Some(path.display().to_string()));
     }
     camera = turntable_camera(camera, job.scene.bounds_min, job.scene.bounds_max, TURNTABLE_FRAMES);
@@ -221,7 +222,7 @@ fn shoot(job: Job, mut headless: StudioHeadless, size: (u32, u32), shot: Shot, d
 }
 
 fn turntable(folder: &Path, stem: &str, watch: &Watch, encoder: std::process::Command, mut draw: impl FnMut(u32) -> Vec<u8>) -> Taken {
-    let named = |error: std::io::Error| format!("{}: {error}", folder.display());
+    let named = |error: std::io::Error| explain(ErrorKind::CannotWrite, &error.to_string(), Some(folder));
     std::fs::create_dir(folder).map_err(named)?;
     for frame in 0..TURNTABLE_FRAMES {
         if watch.cancelled() {
@@ -229,7 +230,7 @@ fn turntable(folder: &Path, stem: &str, watch: &Watch, encoder: std::process::Co
             return Ok(None);
         }
         let path = folder.join(format!("{stem}-{:04}.png", frame + 1));
-        std::fs::write(&path, draw(frame)).map_err(|error| format!("{}: {error}", path.display()))?;
+        std::fs::write(&path, draw(frame)).map_err(|error| explain(ErrorKind::CannotWrite, &error.to_string(), Some(&path)))?;
         watch.advance();
     }
     match encode(encoder, watch) {
@@ -422,7 +423,11 @@ impl State {
                 let done = capture.watch.done();
                 return (std::mem::replace(&mut capture.seen, done) != done) | moved;
             }
-            Err(TryRecvError::Disconnected) => Err("The capture stopped before it finished.".to_owned()),
+            Err(TryRecvError::Disconnected) => {
+                self.viewer3d.capture = None;
+                self.say(Kind::Refusal { near: None }, "Not done", "Capture failed. Try capturing the view again.");
+                return true;
+            }
             Ok(outcome) => outcome,
         };
         self.viewer3d.capture = None;
@@ -430,7 +435,12 @@ impl State {
             (Ok(Some(path)), Shot::Still) => self.say(Kind::Info, "Picture saved", path),
             (Ok(Some(path)), Shot::Turntable) => self.say(Kind::Info, "Turntable saved", path),
             (Ok(None), _) => self.capture_cancelled(),
-            (Err(message), _) => self.say(Kind::Refusal { near: None }, "Studio picture", message),
+            (Err(issue), shot) => {
+                self.say_error(issue.retry(match shot {
+                    Shot::Still => Action::V3dCaptureStill,
+                    Shot::Turntable => Action::V3dCaptureTurntable,
+                }));
+            }
         }
         true
     }

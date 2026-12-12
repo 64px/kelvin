@@ -304,14 +304,14 @@ fn load(s: &State, form: &mut Form) {
     load_vias(form, &vias);
     let first = form.ids.iter().find_map(|id| vias.iter().find(|via| via.uuid.to_string() == *id));
     if let Some(board) = board {
-        let copper: Vec<String> = copper_stack(board.copper_layer_count).into_iter().map(|layer| board.layer_name(layer)).collect();
+        let copper: Vec<String> = copper_stack(board.copper_layer_count).into_iter().map(|layer| crate::shell::names::layer_name(board, layer)).collect();
         form.fill("copper", &copper.join(","));
         if let Some(first) = first {
             load_padstack(form, &first.padstack);
         }
         for name in LAYER_ROWS {
             if let Some(layer) = PcbLayerId::name_to_layer(text(&form.values(), name)) {
-                form.fill(name, &board.layer_name(layer));
+                form.fill(name, &crate::shell::names::layer_name(board, layer));
             }
         }
     }

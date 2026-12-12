@@ -58,7 +58,7 @@ mod net_navigator;
 mod sch_highlight;
 mod edit_tail;
 pub(crate) mod engine_away;
-pub(crate) mod words;
+pub(crate) mod words; pub(crate) mod names; pub(crate) mod explain;
 pub(crate) mod workspace;
 pub use engine_away::{holds, holds_input};
 mod history;
