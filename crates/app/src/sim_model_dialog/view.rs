@@ -45,7 +45,7 @@ fn choice_row(c: &Colors, key: String, label: String, on: bool, edit: Value) -> 
 
 fn whole_rows_list(key: &'static str, rows: Vec<El>, visible: usize) -> El {
     let shown = rows.len().clamp(1, visible.max(1));
-    col().key(key).h(shown as f32 * ROW_H).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows)
+    col().key(key).h(shown as f32 * ROW_H).shrink().min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows)
 }
 
 fn scroll_list(key: &'static str, rows: Vec<El>) -> El {

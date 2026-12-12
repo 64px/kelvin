@@ -91,7 +91,7 @@ pub fn insert_line_break(s: &mut State, at: usize) {
 }
 
 fn cell_box(draft: &TableDraft, at: usize, width: f32, height: f32, c: &Colors) -> El {
-    let frame = row().key(format!("table-cell-box-{at}")).w(width).h(height).items_center().border(0.5, c.edge);
+    let frame = row().key(format!("table-cell-box-{at}")).w(width).shrink().min_w(CELL_MIN_W).h(height).items_center().border(0.5, c.edge);
     if draft.covered[at] {
         return frame.fill(c.rule);
     }
@@ -120,7 +120,7 @@ fn cell_box(draft: &TableDraft, at: usize, width: f32, height: f32, c: &Colors) 
             }
             Key::Escape => {
                 tx.instant();
-                super::form::close(s);
+                super::dismiss(s);
                 true
             }
             _ => false,
@@ -132,13 +132,13 @@ pub fn grid(form: &Form, c: &Colors) -> Option<El> {
     let draft = form.table.as_ref()?;
     let total: f32 = draft.widths.iter().map(|w| *w as f32).sum::<f32>().max(1.0);
     let widths: Vec<f32> = draft.widths.iter().map(|w| (*w as f32 / total * GRID_W).max(CELL_MIN_W)).collect();
-    let rows = (0..draft.rows).map(|r| row().children((0..draft.columns).map(|column| cell_box(draft, r * draft.columns + column, widths[column], CELL_H, c))));
+    let rows = (0..draft.rows).map(|r| row().w_full().children((0..draft.columns).map(|column| cell_box(draft, r * draft.columns + column, widths[column], CELL_H, c))));
     Some(
         col().key("table-grid")
             .gap(crate::theme::step::S1H)
             .w_full()
             .child(parts::section_heading(c, "Cell contents"))
-            .child(el().radius(radius::ROW).child(col().children(rows)))
+            .child(el().w_full().scroll_x().radius(radius::ROW).child(col().w_full().min_w(CELL_MIN_W * draft.columns as f32).children(rows)))
             .child(text(format!("{}+Enter breaks the line (shown as \\n). ${{REF:FIELD}} shows a field of the {} REF.", mod_name(), if form.name == "table.edit" { "symbol" } else { "footprint" })).font(ty::LABEL).color(c.ink_muted).wrap()),
     )
 }

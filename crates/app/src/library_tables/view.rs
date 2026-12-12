@@ -54,7 +54,7 @@ fn toolbar(p: &LibraryTables, c: &Colors) -> El {
     let row_ok = p.selected.is_some_and(|row| row < rows);
     let movable = row_ok && p.filter.text.trim().is_empty();
     let is_table = row_ok && p.selected.and_then(|row| p.side()?.entries.get(row)).is_some_and(|entry| entry.cells[FORMAT].text.trim() == kelvin_engine::library::TABLE_ROW_TYPE);
-    row().h(TABS_H)
+    row().min_h(TABS_H).flex_wrap().py(8.0)
         .px(16.0)
         .gap(8.0)
         .items_center()
