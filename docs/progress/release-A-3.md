@@ -14,7 +14,7 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | A6a | Ember | 4 | A2a, A3a, A7c (all in int/A-3) | done, batch 1 (done/A6a.md) | `t3/a6a` merged |
 | A7a | Ember | 4 | A1a, A2a, A3a, A7c (all in int/A-3) | done, batch 1 (done/A7a.md) | `t3/a7a` merged |
 | A6f | Ember | 5 | A3c (in v02) | done, batch 1 (done/A6f.md) | `t3/a6f` merged |
-| A7d | Ember | 5 | A7a, A7b, A7c, U1a (U-1), W4A (W) | building (dependencies in `v02` since 2026-12-12) | `t3/a7d` |
+| A7d | Ember, resumed on Astra 6.3 High | 5 | A7a, A7b, A7c, U1a (U-1), W4A (W) | verifying batch 6 | `t3/a7d` integrated |
 | A6b | Ember | 9 | A3c, A4a, A4b, A6a, A8c | accepted, batch 3 (done/A6b.md) | `t3/a6b` merged |
 | A6c | Ember | 9 | A3d, A3e, A8c | accepted, batch 3 (done/A6c.md) | `t3/a6c` merged |
 | A6d | Ember | 9 | A3c, A8c | accepted, batch 3 (done/A6d.md) | `t3/a6d` merged |
@@ -99,7 +99,7 @@ Other paths to ngspice:
 ## Open
 
 - Batches 1, 2 and 3 are in `v02`; batches 4 (the Python plugin gate) and 5 (the trust gate) are sent. A7d is the only package left. Agent text is at 4487 of 4500 B: a batch that adds a byte cuts one.
-- All lane worktrees of this group are removed.
+- The remaining worktrees are `a7d` and `int-A-3`. Keep both for review.
 - A session below `all` can still write SPICE directives into a schematic; they run when a person or a level `all` session simulates it, as in KiCad.
 - A jobset's `special_copyfiles` job and destinations can write outside the project under any `KELVIN_LEVEL`, as every CLI export with `-o` can. Levels confine paths for agent sessions, not shell commands.
 
@@ -109,3 +109,6 @@ A designer running a long job should choose a review mode once per project, see 
 
 - Baseline on seat-app1 with a bounded receive in move_step, 5 passed and 2 failed. Both the save and interrupted undo proofs timed out after the first call restored Review. The old export test also never looked for the written file.
 - Lane dff710baf loads the project choice, splits a kept run from subsequent edits, checks staged paths before auto-apply, and pauses the script at a file operation. The comparison runs off the frame on a snapshot with dirty documents. The card uses the same pairs and renderer as A7b. Next come the mutation proofs, integrated tests, text pin and snapshots. Seat held by int-T-C at 19:18.
+
+- Integrated through eb5cc47df at 7cce15209. Scripts pause before an export, with the original host permissions checked on resume. Scripts cannot export an unaccepted design. A changed draft commits under the run selected at settlement so the first script after Keep belongs to the new run. Stop now also denies later calls from an external session.
+- Added scene checks for narrow activity, named changes, the warning and grouped history. Next run the eight focused tests, break the display, limit, level, save, write and undo guards in the PC snapshot, restore, run the broader attachment checks, measure agent text and inspect the snapshots. O-L took seat-app1 at 19:25 and still holds it at 19:32. Keep proof data in the PC seat scratch directory.
