@@ -78,6 +78,11 @@ impl Draft {
 
     pub fn view(&self, s: &State, k: &Kit) -> El {
         let c = &s.theme.c;
+        if self.presets.presets.is_empty() && self.formats.presets.is_empty() {
+            return super::empty_page(s, "The project has no BOM presets or formatting presets.", "setup-import-bom", "Import presets…", |s, _| {
+                super::import::open_presets(s);
+            });
+        }
         col()
             .gap(24.0)
             .child(list_view(c, k, "Bill of Materials Presets", &self.presets, Which::Presets))
@@ -113,7 +118,7 @@ fn list_view(c: &Colors, k: &Kit, title: &'static str, list: &List, which: Which
         .children((!list.presets.is_empty()).then(|| row().px(space::ROW_PAD).child(text("Name").font(ty::MICRO).color(c.ink_muted))))
         .children(rows)
         .children(list.presets.is_empty().then(|| text("The project has none.").font(ty::BODY).color(c.ink_muted)))
-        .child(row().pt(4.0).child(delete))
+        .children((!list.presets.is_empty()).then(|| row().pt(4.0).child(delete)))
 }
 
 pub(super) fn scene(s: &mut State) {

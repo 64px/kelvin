@@ -258,6 +258,14 @@ pub fn input_enabled(k: &Kit, edit: &TextEdit, key: String, invalid: bool, width
     TextInput::new(edit).width(Some(width)).invalid(invalid).disabled(!enabled).label(key.clone()).on_edit(on_edit).build(k).key(key)
 }
 
+pub(super) fn placeholder_kit(k: &Kit) -> Kit {
+    let mut hint = k.clone();
+    hint.ty.ui_compact = ty::LABEL.italic();
+    hint.c.text_base = k.c.text_muted;
+    hint.c.text_faint = k.c.text_muted;
+    hint
+}
+
 pub fn labelled(c: &Colors, label: &str, field: El, units: Option<&str>) -> El {
     labelled_at(c, label, LABEL_W, field, units)
 }

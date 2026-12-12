@@ -7,7 +7,8 @@ use crate::theme::{space, text as ty};
 
 impl Page {
     pub(super) fn matches(&self, query: &str) -> bool {
-        query.is_empty() || [self.title, self.group].into_iter().chain(self.body.labels()).any(|label| label.to_lowercase().contains(query))
+        let matches = |label: &str| label.to_lowercase().contains(query);
+        query.is_empty() || matches(self.title) || matches(self.group) || self.body.labels().into_iter().any(matches)
     }
 }
 
@@ -64,7 +65,6 @@ pub(super) fn field(d: &Dialog) -> El {
         .width(None)
         .label("Search settings")
         .placeholder("Search settings")
-        .text_style(ty::LABEL)
         .height(space::ROW_H)
         .leading_icon(&glyphs::SEARCH)
         .on_edit(|s: &mut State| &mut dialog(s).search)
@@ -87,7 +87,7 @@ pub(super) fn field(d: &Dialog) -> El {
             }
         });
     let search = if d.search.text.is_empty() { search } else { search.clear_button().on_action(clear) };
-    let search = search.build(&d.kit).key("setup-search");
+    let search = search.build(if d.search.text.is_empty() { &d.hint } else { &d.kit }).key("setup-search");
     col().h(space::HEADER_H).px(space::ROW_PAD).justify_center().child(search)
 }
 

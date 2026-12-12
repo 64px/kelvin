@@ -71,6 +71,15 @@ impl Draft {
 
     pub fn view(&self, s: &State, k: &Kit) -> El {
         let c = &s.theme.c;
+        if self.rows.is_empty() {
+            return super::empty_page(s, "The project has no field name templates.", "setup-add-field", "Add field", |s, tx| {
+                let d = draft(s);
+                add(d);
+                let name = &mut d.rows[0].name;
+                name.set_selection(0, name.text.len());
+                tx.focus_when_shown("templates[0].name", true);
+            });
+        }
         let head = |label: &'static str, w: f32| row().w(w).child(text(label).font(ty::MICRO).color(c.ink_muted));
         let header = row().gap(8.0).px(2.0).child(head("Name", NAME_W).pl(10.0)).child(head("Visible", FLAG_W)).child(head("URL", FLAG_W));
         let rows = self.rows.iter().enumerate().map(|(i, r)| {
@@ -99,7 +108,6 @@ impl Draft {
                 .child(flag(r.visible, "Visible", |r| &mut r.visible))
                 .child(flag(r.url, "URL", |r| &mut r.url))
         });
-        let empty = self.rows.is_empty().then(|| text("The project has no field name templates.").font(ty::BODY).color(c.ink_muted));
         let at = self.selected.filter(|&i| i < self.rows.len());
         let button = |glyph: &'static Icon, label: &'static str, enabled: bool, press: fn(&mut Draft)| {
             IconButton::new(glyph).variant(IconButtonVariant::Ghost).label(label).disabled(!enabled).on_press(move |s: &mut State| press(draft(s))).build(k)
@@ -107,9 +115,8 @@ impl Draft {
         col()
             .gap(8.0)
             .child(text("Project Field Name Templates").font(ty::LABEL_STRONG).color(c.ink))
-            .children((!self.rows.is_empty()).then_some(header))
+            .child(header)
             .children(rows)
-            .children(empty)
             .child(
                 row()
                     .pt(4.0)

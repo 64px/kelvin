@@ -2,19 +2,20 @@
 // pcbnew/board_stackup_manager/dielectric_material.cpp and pcbnew/board_stackup_manager/stackup_predefined_prms.cpp.
 
 use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, PCB_IU_SCALE, ui_double_2_str};
+use kelvin_engine::pcb::export::step::colors::color_from_stackup;
+use kelvin_engine::pcb::setup::StackupItemType;
 use kelvin_engine::properties::units::string_from_value;
 use kelvin_engine::settings::color4d::Color4d;
 
 use crate::shell::inspector::color::{self, Host, Picker};
-use rune::color::srgb_decode;
 use rune::{Color, El, TextEdit, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, Kit, Select, glyphs};
+use rune_kit::{Button, ButtonVariant, Checkbox, Kit, Select, SelectAppearance, glyphs};
 use serde_json::{Value, json};
 
 use super::fields::{Length, input, units_label};
 use super::{Body, Fault, body_mut, dialog, toggle_menu};
 use crate::shell::State;
-use crate::theme::{radius, text as ty};
+use crate::theme::{radius, space, srgb, step, text as ty};
 
 const COPPER_COUNTS: [&str; 16] = ["2", "4", "6", "8", "10", "12", "14", "16", "18", "20", "22", "24", "26", "28", "30", "32"];
 const CORE_PREPREG: [&str; 2] = ["Core", "PrePreg"];
@@ -37,17 +38,18 @@ const FAB_COLORS: [&str; 9] = [NOT_SPECIFIED, "Green", "Red", "Blue", "Purple", 
 const DIELECTRIC_COLORS: [&str; 7] = [NOT_SPECIFIED, "FR4 natural", "PTFE natural", "Polyimide", "Phenolic natural", "Aluminum", "User defined"];
 const PREPREG_DEFAULT: i64 = 100_000;
 
-const GAP: f32 = 6.0;
-const ICON_W: f32 = 12.0;
+const GAP: f32 = step::S1H;
+const ICON_W: f32 = step::S3;
 const LAYER_W: f32 = 108.0;
-const TYPE_W: f32 = 132.0;
+const TYPE_W: f32 = 108.0;
 const MATERIAL_W: f32 = 112.0;
-const PICK_W: f32 = 28.0;
+const PICK_W: f32 = space::PRIMARY_H;
 const MATERIAL_CELL: f32 = MATERIAL_W + 2.0 + PICK_W;
 const THICKNESS_W: f32 = 64.0;
 const LOCK_W: f32 = 20.0;
-const COLOR_W: f32 = 104.0;
-const NUMBER_W: f32 = 52.0;
+const COLOR_W: f32 = 148.0;
+const COLOR_CELL: f32 = ICON_W + GAP + COLOR_W;
+const NUMBER_W: f32 = 68.0;
 
 struct Sub {
     material: TextEdit,
@@ -352,6 +354,7 @@ impl Draft {
         let menu = s.setup.as_ref().and_then(|d| d.menu.clone());
         let is_open = |key: &str| menu.as_deref() == Some(key);
         let copper = Select::new("stackup-copper", &COPPER_COUNTS)
+            .appearance(SelectAppearance::Field)
             .width(72.0)
             .current(COPPER_COUNTS.iter().find(|n| **n == self.copper.to_string()).copied())
             .label("Copper layers")
@@ -435,18 +438,19 @@ impl Draft {
                 }
             })
             .build(k, layer);
-        let head = |label: &'static str, w: f32| cell(w, text(label).font(ty::LABEL).color(c.ink_muted).max_lines(1).truncate());
+        let head = |label: &'static str, w: f32| cell(w, crate::shell::parts::section_heading(c, label));
         let header = row()
+            .h(space::ROW_H)
+            .items_center()
             .gap(GAP)
-            .child(cell(ICON_W, el()))
             .child(head("Layer", LAYER_W))
             .child(head("Type", TYPE_W))
             .child(head("Material", MATERIAL_CELL))
             .child(head("Thickness", THICKNESS_W))
             .child(cell(LOCK_W, icon(&glyphs::LOCK, 12.0).color(c.ink_muted)).justify_center().help("Lock the thickness"))
-            .child(head("Color", COLOR_W))
+            .child(head("Color", COLOR_CELL))
             .child(head("Epsilon R", NUMBER_W))
-            .child(head("Loss Tan", NUMBER_W));
+            .child(head("Loss tan", NUMBER_W));
         let mut rows = Vec::new();
         for (i, item) in self.items.iter().enumerate() {
             if !self.shown(item) {
@@ -487,13 +491,13 @@ impl Draft {
                     .items_center()
                     .child(text("Board thickness from stackup:").font(ty::LABEL).color(c.ink))
                     .child(text(total).font(ty::LABEL).color(c.ink))
-                    .child(adjust)
                     .child(Button::new("Export to Clipboard").variant(ButtonVariant::Ghost).on_press_tx(|s: &mut State, tx| {
                         if let Some(report) = s.stackup_report() {
                             tx.copy(report);
                         }
                     }).build(k)),
             )
+            .child(row().child(adjust))
             .children(self.notice.clone().map(|notice| text(notice).font(ty::LABEL).color(c.warning)))
     }
 
@@ -527,6 +531,7 @@ impl Draft {
             let key = format!("stackup-type-{i}");
             let toggle = key.clone();
             Select::new(key.clone(), &CORE_PREPREG)
+                .appearance(SelectAppearance::Field)
                 .width(TYPE_W)
                 .current(Some(if item.type_name == "core" { "Core" } else { "PrePreg" }))
                 .label("Dielectric type")
@@ -542,20 +547,21 @@ impl Draft {
             el()
         } else {
             let shown = if item.type_name == "copper" { "Copper".to_owned() } else { item.type_name.clone() };
-            text(shown).font(ty::LABEL).color(c.ink).max_lines(1).truncate()
+            text(shown.clone()).font(ty::LABEL).color(c.ink).max_lines(1).truncate().help_when_truncated(shown)
         };
+        let hint = super::hint_kit(s);
         let material: El = if item.material_editable() {
             let list = self.materials(&item.kind);
             let labels: Vec<String> = list.iter().map(|(label, ..)| label.clone()).collect();
             let details: Vec<Option<String>> = list.iter().map(|(_, _, eps, loss)| Some(format!("{}  {}", ui_double_2_str(*eps), ui_double_2_str(*loss)))).collect();
             let key = format!("stackup-material-{i}-{j}");
             let toggle = key.clone();
-            let field = input(k, &sub.material, format!("stackup-material-text-{i}-{j}"), false, MATERIAL_W, move |s: &mut State| &mut draft(s).items[i].subs[j].material);
+            let material_kit = if sub.material.text == NOT_SPECIFIED { hint } else { k };
+            let field = input(material_kit, &sub.material, format!("stackup-material-text-{i}-{j}"), false, MATERIAL_W, move |s: &mut State| &mut draft(s).items[i].subs[j].material);
             let pick = Select::new(key.clone(), &labels)
                 .details(&details)
                 .width(PICK_W)
                 .current(None)
-                .placeholder("\u{2026}")
                 .label("Choose a material")
                 .open(is_open(&key))
                 .on_toggle(move |s: &mut State| toggle_menu(s, &toggle))
@@ -590,6 +596,7 @@ impl Draft {
         } else {
             el()
         };
+        let chip = el().size(ICON_W, ICON_W).radius(radius::MARK).border(0.5, c.edge).fill(swatch(item, sub));
         let color: El = if item.material_editable() {
             let list = item.colors();
             let user = sub.color.starts_with('#');
@@ -607,9 +614,12 @@ impl Draft {
             let default_user = item.default_user_color();
             let last = labels.len() - 1;
             let chosen = labels.clone();
-            Select::new(key.clone(), &labels)
+            let unspecified = current == NOT_SPECIFIED;
+            let select = Select::new(key.clone(), &labels)
+                .appearance(SelectAppearance::Field)
                 .width(COLOR_W)
-                .current(Some(current.as_str()))
+                .current((!unspecified).then_some(current.as_str()))
+                .placeholder(NOT_SPECIFIED)
                 .label("Color")
                 .open(is_open(&key))
                 .on_toggle(move |s: &mut State| toggle_menu(s, &toggle))
@@ -625,9 +635,12 @@ impl Draft {
                         sub.color = picked.to_owned();
                     }
                 })
-                .build(k, layer)
+                .build(if unspecified && !is_open(&key) { hint } else { k }, layer)
+                .help_when_truncated(current);
+            row().items_center().gap(GAP).child(chip).child(select)
         } else {
-            el()
+            let name = if item.kind == "copper" { "Copper" } else { "Solder paste" };
+            row().items_center().gap(GAP).child(chip).child(text(name).font(ty::LABEL).color(c.ink))
         };
         let numbers: Vec<El> = if item.has_epsilon() {
             let eps_key = format!("stackup-epsilon-{i}-{j}");
@@ -642,13 +655,12 @@ impl Draft {
         row()
             .gap(GAP)
             .items_center()
-            .child(cell(ICON_W, el().w(ICON_W).h(ICON_W).radius(radius::MARK).fill(swatch(item, sub))))
-            .child(cell(LAYER_W, text(name).font(ty::LABEL).color(c.ink).max_lines(1).truncate()))
+            .child(cell(LAYER_W, text(name.clone()).font(ty::LABEL).color(c.ink).max_lines(1).truncate().help_when_truncated(name)))
             .child(cell(TYPE_W, kind))
             .child(cell(MATERIAL_CELL, material))
             .child(cell(THICKNESS_W, thickness))
             .child(cell(LOCK_W, lock).justify_center())
-            .child(cell(COLOR_W, color))
+            .child(cell(COLOR_CELL, color))
             .children(numbers)
     }
 }
@@ -729,25 +741,15 @@ fn apply_adjust(s: &mut State) {
 }
 
 fn swatch(item: &Item, sub: &Sub) -> Color {
-    let rgb = |r: u8, g: u8, b: u8| Color4d::new(f64::from(r) / 255.0, f64::from(g) / 255.0, f64::from(b) / 255.0, 1.0);
-    let chosen = || match sub.color.as_str() {
-        "Green" => rgb(60, 150, 80),
-        "Red" => rgb(128, 0, 0),
-        "Blue" => rgb(0, 0, 128),
-        "Purple" => rgb(80, 0, 80),
-        "Black" => rgb(20, 20, 20),
-        "White" => rgb(200, 200, 200),
-        "Yellow" => rgb(128, 128, 0),
-        user if user.starts_with('#') => Color4d::from_string(user),
-        _ => rgb(80, 80, 80),
+    let kind = match item.kind.as_str() {
+        "copper" => return srgb([220.0, 180.0, 30.0].map(|channel| channel / 255.0)),
+        "solderpaste" => return srgb([200.0 / 255.0; 3]),
+        "dielectric" => StackupItemType::Dielectric,
+        "soldermask" => StackupItemType::SolderMask,
+        _ => StackupItemType::Silkscreen,
     };
-    let k = match item.kind.as_str() {
-        "copper" => rgb(220, 180, 30),
-        "dielectric" => rgb(75, 120, 75),
-        "solderpaste" => rgb(200, 200, 200),
-        _ => chosen(),
-    };
-    Color { r: srgb_decode(k.r as f32), g: srgb_decode(k.g as f32), b: srgb_decode(k.b as f32), a: 1.0 }
+    let Some([r, g, b, a]) = color_from_stackup(kind, &sub.color) else { return Color::TRANSPARENT };
+    srgb([r, g, b]).alpha(a)
 }
 
 #[cfg(test)]

@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 
 use super::fields::{INPUT_W, Length, input, labelled, required, units_label};
 use super::{Body, Fault, body_mut};
-use crate::shell::{State, icons};
+use crate::shell::{State, icons, parts};
 use crate::theme::text as ty;
 
 const HIDDEN: &str = "rules.min_groove_width";
@@ -115,7 +115,7 @@ impl Draft {
                         .build(k),
                 });
             }
-            groups.push(col().gap(8.0).child(text(group.title).font(ty::MICRO).color(c.ink_muted)).children(rows));
+            groups.push(col().gap(8.0).child(parts::section_heading(c, group.title)).children(rows));
         }
         col().gap(24.0).children(groups)
     }

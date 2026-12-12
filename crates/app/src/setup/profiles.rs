@@ -202,7 +202,13 @@ impl Draft {
 
     pub fn view(&self, s: &State, k: &Kit, fault: Option<&Fault>, units: EdaUnits, layer: &mut Vec<El>) -> El {
         let c = &s.theme.c;
-        let current = self.current.min(self.profiles.len().saturating_sub(1));
+        if self.profiles.is_empty() {
+            return super::empty_page(s, "No tuning profiles.", "setup-add-profile", "Add tuning profile", |s, tx| {
+                add_profile(s);
+                tx.focus_when_shown("tuning-0-name", true);
+            });
+        }
+        let current = self.current.min(self.profiles.len() - 1);
         let tabs = self.profiles.iter().enumerate().map(|(i, p)| {
             let on = i == current;
             let label = if p.name.text.is_empty() && p.synced.is_empty() { "Profile ".to_owned() } else { p.name.text.clone() };
@@ -224,10 +230,7 @@ impl Draft {
                 })
                 .child(text(label).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(if on { c.ink } else { c.ink_muted }))
         });
-        let body = match self.profiles.get(current) {
-            Some(profile) => self.profile_view(s, k, fault, units, layer, current, profile),
-            None => text("No tuning profiles.").font(ty::LABEL).color(c.ink_muted),
-        };
+        let body = self.profile_view(s, k, fault, units, layer, current, &self.profiles[current]);
         let actions = row()
             .gap(2.0)
             .child(
@@ -237,7 +240,6 @@ impl Draft {
                 IconButton::new(&icons::REMOVE)
                     .variant(IconButtonVariant::Ghost)
                     .label("Remove Tuning Profile")
-                    .disabled(self.profiles.is_empty())
                     .on_press(move |s: &mut State| {
                         let d = draft(s);
                         d.profiles.remove(current);

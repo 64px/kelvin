@@ -64,10 +64,19 @@ fn options(d: &Dialog) -> Vec<&'static str> {
 }
 
 pub fn open(s: &mut State) {
+    open_with(dialog(s), |_| false);
+}
+
+pub(super) fn open_presets(s: &mut State) {
     let d = dialog(s);
-    let count = options(d).len();
+    let presets = d.pages[d.current].import;
+    open_with(d, |name| name == presets || name == BOM_FORMATS);
+}
+
+fn open_with(d: &mut Dialog, choose: impl Fn(&str) -> bool) {
+    let chosen = options(d).into_iter().map(choose).collect();
     d.menu = None;
-    d.import = Some(Import { path: TextEdit::new(""), chosen: vec![false; count], error: None });
+    d.import = Some(Import { path: TextEdit::default(), chosen, error: None });
 }
 
 fn sheet(s: &mut State) -> &mut Import {

@@ -48,6 +48,7 @@ pub use import::Import;
 use crate::shell::chrome::{self, glide, hovered};
 use crate::shell::confirm;
 use crate::shell::{List, State, dialog_shell, parts};
+use crate::theme::space::HEADER_H;
 use crate::theme::{Colors, radius, size, space, step, text as ty};
 
 const WIDTH: f32 = 1120.0;
@@ -135,6 +136,7 @@ pub struct Dialog {
     pub menu: Option<String>,
     pub units: EdaUnits,
     pub kit: Kit,
+    hint: Kit,
     search: rune::TextEdit,
     delete_removed: bool,
 }
@@ -156,6 +158,10 @@ impl Dialog {
 
 pub fn dialog(s: &mut State) -> &mut Dialog {
     s.setup.as_mut().expect("the setup dialog is open")
+}
+
+fn hint_kit(s: &State) -> &Kit {
+    &s.setup.as_ref().expect("the setup dialog is open").hint
 }
 
 pub fn body(s: &State) -> &Body {
@@ -328,7 +334,11 @@ impl State {
             })
             .collect();
         self.ui.palette_open = false;
-        self.setup = Some(Box::new(Dialog { kind, pages, current: 0, search: rune::TextEdit::default(), fault: None, import: None, menu: None, units, kit: kit(&self.theme.c), delete_removed: false }));
+        let kit = kit(&self.theme.c);
+        self.setup = Some(Box::new(Dialog {
+            kind, pages, current: 0, search: rune::TextEdit::default(), fault: None, import: None, menu: None,
+            units, hint: fields::placeholder_kit(&kit), kit, delete_removed: false,
+        }));
     }
 
     pub fn apply_setup(&mut self) {
@@ -606,6 +616,12 @@ fn reset_page(s: &mut State) {
     page.body = fill(d.kind, page.query, &value, d.units);
 }
 
+fn empty_page(s: &State, message: &str, key: &str, action: &str, press: impl Fn(&mut State, &mut rune::Tx) + 'static) -> El {
+    col().gap(space::ROW_PAD).items_start()
+        .child(text(message.to_owned()).font(ty::BODY).color(s.theme.c.ink_muted))
+        .child(chrome::button(&s.theme.kit, key, action, chrome::Weight::Primary).h(space::PRIMARY_H).on_press_tx(press))
+}
+
 fn page_view(s: &State, d: &Dialog, layer: &mut Vec<El>) -> El {
     let page = &d.pages[d.current];
     let fault = d.fault.as_ref().filter(|f| f.page == d.current);
@@ -637,8 +653,10 @@ fn page_view(s: &State, d: &Dialog, layer: &mut Vec<El>) -> El {
         Body::Embedded(draft) => draft.view(s, k, d.kind),
     };
     let content = match page.body {
-        Body::Rules(_) | Body::Severities(_) => content,
-        _ => col().key(format!("setup-columns-{}", d.current)).w_full().min_w(0.0).scroll_x().scroll_edge_fade(step::S6).child(content),
+        Body::Stackup(_) | Body::Defaults(_) | Body::Profiles(_) | Body::SchFormatting(_) | Body::NetClasses(_) | Body::ComponentClasses(_) => {
+            col().key(format!("setup-columns-{}", d.current)).w_full().min_w(0.0).scroll_x().scroll_edge_fade(step::S6).child(content)
+        }
+        _ => content,
     };
     col()
         .key(format!("setup-body-{}", d.current))
@@ -646,7 +664,7 @@ fn page_view(s: &State, d: &Dialog, layer: &mut Vec<El>) -> El {
         .min_w(0.0)
         .min_h(0.0)
         .h_full()
-        .child(parts::header_bar(&s.theme.c, text(page.title).font(ty::BODY_STRONG).color(s.theme.c.ink), el()))
+        .child(row().h(HEADER_H).px(24.0).items_center().child(text(page.title).font(ty::BODY_STRONG).color(s.theme.c.ink)))
         .child(col().key(format!("setup-scroll-{}", d.current)).grow(1.0).min_h(0.0).px(24.0).pb(24.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(content))
 }
 
@@ -738,7 +756,7 @@ fn full_page(s: &State, d: &Dialog, content: El, extra: Vec<dialog_shell::Action
     col().key("setup-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).modal(false, close)
         .child(col().key("setup").w_full().h_full().fill(c.raised).role("dialog").label(d.kind.title())
             .child(parts::header_bar(c, title, dismiss))
-            .child(col().key("setup-content").grow(1.0).min_h(0.0).child(content))
+            .child(col().key("setup-content").grow(1.0).h(0.0).min_h(0.0).child(content))
             .children(summary.map(|message| text(message.clone()).key("dialog-summary").role("status").font(ty::LABEL).color(c.error)
                 .px(space::DIALOG_PAD).py(step::S1).truncate().help_when_truncated(message)))
             .child(footer))
