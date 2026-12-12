@@ -321,6 +321,86 @@ pub fn same_shape(a: &Shape, b: &Shape) -> Result<(), String> {
     }
 }
 
+pub fn board_title(path: &Path) -> Result<String, String> {
+    let source = read(path)?;
+    let root = sexpr::parse(&source).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(root.child("title_block").and_then(|block| block.child("title")).map(|title| text_of(title, 0)).unwrap_or_default())
+}
+
+pub fn copper_layer_names(path: &Path) -> Result<Vec<String>, String> {
+    let source = read(path)?;
+    let root = sexpr::parse(&source).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(root
+        .child("layers")
+        .into_iter()
+        .flat_map(|layers| layers.children())
+        .map(|layer| text_of(layer, 1))
+        .filter(|name| name.ends_with(".Cu"))
+        .collect())
+}
+
+pub fn dielectric_thicknesses(path: &Path) -> Result<Vec<f64>, String> {
+    let source = read(path)?;
+    let root = sexpr::parse(&source).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(root
+        .child("setup")
+        .and_then(|setup| setup.child("stackup"))
+        .into_iter()
+        .flat_map(|stackup| stackup.children())
+        .filter(|layer| layer.name() == "layer" && text_of(layer, 0).starts_with("dielectric"))
+        .filter_map(|layer| layer.child("thickness"))
+        .map(|thickness| number(thickness, 0))
+        .collect())
+}
+
+fn symbol_nodes<'a>(root: &'a List<'a>, name: &str) -> Vec<&'a List<'a>> {
+    let exact: Vec<&List> = root.children().filter(|item| item.name() == "symbol" && text_of(item, 0) == name).collect();
+    if exact.iter().any(|item| item.children().any(|child| child.name() == "pin")) {
+        return exact;
+    }
+    let prefix = format!("{name}_");
+    let units: Vec<&List> = root.children().filter(|item| item.name() == "symbol" && text_of(item, 0).starts_with(&prefix)).collect();
+    if units.is_empty() { exact } else { units }
+}
+
+pub fn symbol_pins(path: &Path, name: &str) -> Result<Vec<(String, String)>, String> {
+    let source = read(path)?;
+    let root = sexpr::parse(&source).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut pins: Vec<(String, String)> = symbol_nodes(&root, name)
+        .into_iter()
+        .flat_map(|symbol| symbol.children().filter(|child| child.name() == "pin"))
+        .map(|pin| {
+            let number = pin.child("number").map(|n| text_of(n, 0)).unwrap_or_default();
+            let label = pin.child("name").map(|n| text_of(n, 0)).unwrap_or_default();
+            (number, label)
+        })
+        .collect();
+    pins.sort_by(|a, b| a.0.parse::<usize>().cmp(&b.0.parse::<usize>()).then(a.0.cmp(&b.0)));
+    Ok(pins)
+}
+
+pub fn symbol_pin_points(path: &Path, name: &str) -> Result<Vec<(String, f64, f64)>, String> {
+    let source = read(path)?;
+    let root = sexpr::parse(&source).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut points: Vec<(String, f64, f64)> = symbol_nodes(&root, name)
+        .into_iter()
+        .flat_map(|symbol| symbol.children().filter(|child| child.name() == "pin"))
+        .map(|pin| {
+            let number = pin.child("number").map(|n| text_of(n, 0)).unwrap_or_default();
+            let (x, y) = point(pin.child("at"));
+            (number, x, y)
+        })
+        .collect();
+    points.sort_by(|a, b| a.0.parse::<usize>().cmp(&b.0.parse::<usize>()).then(a.0.cmp(&b.0)));
+    Ok(points)
+}
+
+pub fn symbol_node(path: &Path, name: &str) -> Result<Option<String>, String> {
+    let source = read(path)?;
+    let root = sexpr::parse(&source).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(root.children().find(|item| item.name() == "symbol" && text_of(item, 0) == name).map(|item| source[item.span.clone()].to_string()))
+}
+
 pub struct Symbol {
     pub reference: String,
     pub uuid: String,
