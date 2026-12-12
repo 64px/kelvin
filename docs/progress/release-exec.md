@@ -2,6 +2,12 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-12 · 21:37 UTC A-1 batch 6 held
+
+A9d at `4e6fc4a8f` passed eight focused Windows tests in 442.07 s, including 20 ngspice seeds. All five families ran in dry mode. The app arm still writes `kelvin mcp <project>` to its server configuration. Its test expects that standalone server. A9d and A7a require the app's attached session. The app already starts its listener headlessly when `KELVIN_ATTACH_PORT` is set in `shell/mod.rs::setup`. A-1 resumed in place to connect both app job kinds and prove the transport on isolated fixtures. A9b remains conditional. No paid run started.
+
+U-3 received U4c2 at `461c73ed4` and U4c3 at `d262c4e87`. Both diffs passed whitespace checks. The records cover 26 and 31 scene anchors respectively. The combined tests and screenshots still belong to U-3.
+
 ## 2026-12-12 · 21:30 UTC simulator handoff
 
 U-3 received U4i at `38ce68a1e` through the inbox. Whitespace checks passed and the lane parsed 14 Rust files. U-3 still needs to integrate U2d, verify both ngspice tests and their deliberate failures, run the app regressions and inspect the 20 scenes. Mac and Linux library loading remains unverified.
@@ -378,8 +384,8 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | U4e | U-3 | Ember | M | 5 | lane | | |
 | U4f | U-3 | Ember | M | 5 | lane | | |
 | U4o | U-3 | Ember | M | 5 | lane | | |
-| U4c2 | U-3 | Ember | M | 6 | lane | | |
-| U4c3 | U-3 | Ember | M | 6 | lane | | |
+| U4c2 | U-3 | Ember | M | 6 | lane | | done/U4c2.md at 461c73ed4 |
+| U4c3 | U-3 | Ember | M | 6 | lane | | done/U4c3.md at d262c4e87 |
 | U4h | U-3 | Ember | S | 6 | lane | | done/U4h.md at 2a981695e |
 | U4i | U-3 | Ember | M | 6 | lane | | done/U4i.md at 38ce68a1e |
 | U4k1 | U-3 | Ember | L | 6 | lane | | |
@@ -403,7 +409,7 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | A9c | A-1 | Ember | M | 3 | merged | A-1 3 | done/A9c.md |
 | A9a | A-1 | Ember | M | 9 | merged | A-1 5 | done/A9a.md |
 | A9b | A-1 | Ember | M | 10 | waits: campaign | | |
-| A9d | A-1 | Ember | M | 10 | lane | | |
+| A9d | A-1 | Ember | M | 10 | lane | | done/A9d.md at 4e6fc4a8f (attach pending) |
 | A2b | A-2 | Ember | M | 1 | merged | A-2 1 | done/A2b.md |
 | A2a | A-2 | Sonnet | M | 2 | merged | A-2 2 | done/A2a.md (orchestrator-reviewed: 7b skipped on measurement, fix moved to A5's text) |
 | A3e | A-2 | Ember | M | 2 | merged | A-2 2 | done/A3e.md |
