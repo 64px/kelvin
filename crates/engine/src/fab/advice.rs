@@ -58,7 +58,7 @@ fn reference_text(board: &Board) -> Option<Check> {
 }
 
 fn vias_in_pads(board: &Board) -> Option<Check> {
-    let pads: Vec<(&crate::pcb::footprint::Footprint, &crate::pcb::pad::Pad, crate::geom::box2::Box2I)> = board
+    let pads: Vec<_> = board
         .footprints
         .iter()
         .flat_map(|footprint| footprint.pads.iter().map(move |pad| (footprint, pad, pad_bbox(pad, board.design.max_error))))
