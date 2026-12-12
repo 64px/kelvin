@@ -184,7 +184,7 @@ fn a_restore_refuses_a_lock_file_and_an_unknown_commit() {
 }
 
 #[test]
-fn a_restore_whose_rollback_fails_keeps_the_originals_and_names_their_folder() {
+fn an_interrupted_restore_rolls_back_new_and_replaced_files_without_touching_old_scratch_names() {
     let temp = Temp::new();
     let dir = project(&temp);
     assert!(snapshot_of(&dir, "v1"));
@@ -193,9 +193,55 @@ fn a_restore_whose_rollback_fails_keeps_the_originals_and_names_their_folder() {
     write(&dir, "board.kicad_sch", "(kicad_sch unsaved)\n");
     std::fs::remove_file(dir.join("sym-lib-table")).unwrap();
     std::fs::create_dir(dir.join("sym-lib-table")).unwrap();
-    write(&dir, "_restore_discard", "a file where the rollback needs a folder\n");
+    write(&dir, "_restore_discard", "keep");
+    write(&dir, "_restore_temp/notes.txt", "keep");
+    std::fs::remove_file(dir.join("board.kicad_pro")).unwrap();
     let error = history.restore_commit(&first).unwrap_err();
-    let backup = std::fs::read_dir(&dir).unwrap().flatten().map(|entry| entry.path()).find(|path| path.file_name().unwrap().to_string_lossy().starts_with("_restore_backup_")).expect("the only copy of the replaced files stays");
-    assert_eq!(std::fs::read_to_string(backup.join("board.kicad_sch")).unwrap(), "(kicad_sch unsaved)\n");
+    assert!(error.contains("rolled back"), "{error}");
+    assert!(!dir.join("board.kicad_pro").exists());
+    for path in ["_restore_discard", "_restore_temp/notes.txt"] {
+        assert_eq!(std::fs::read_to_string(dir.join(path)).unwrap(), "keep");
+    }
+    assert_eq!(std::fs::read_to_string(dir.join("board.kicad_sch")).unwrap(), "(kicad_sch unsaved)\n");
+}
+
+#[test]
+fn a_restore_whose_rollback_fails_keeps_the_originals_and_names_their_folder() {
+    let temp = Temp::new();
+    let dir = project(&temp);
+    let backup = dir.join("_restore_backup_test");
+    write(&backup, "board.kicad_sch", "original");
+    let blocked = dir.join("blocked");
+    std::fs::create_dir(&blocked).unwrap();
+    let saved = backup.join("board.kicad_sch");
+    let error = super::local_history::rollback(&[(blocked, Some(saved.clone()))], &backup, std::io::Error::other("interrupted")).unwrap_err();
+    assert_eq!(std::fs::read_to_string(saved).unwrap(), "original");
     assert!(error.contains("rollback failed") && error.contains(&backup.display().to_string()), "{error}");
+}
+
+#[test]
+fn restore_rejects_changes_to_the_snapshot_or_the_files_present_and_missing_at_offer_time() {
+    let temp = Temp::new();
+    let dir = project(&temp);
+    let history = LocalHistory::new(&dir);
+    assert!(snapshot_of(&dir, "saved"));
+    assert!(history.tag_save("project"));
+    write(&dir, "board.kicad_sch", "draft");
+    write(&dir, "new.kicad_pcb", "new draft");
+    assert!(snapshot_of(&dir, "draft"));
+    write(&dir, "board.kicad_sch", "edit1");
+    std::fs::remove_file(dir.join("new.kicad_pcb")).unwrap();
+    let (offer, disk) = history.checked_recovery_offer().unwrap();
+    write(&dir, "board.kicad_sch", "edit2");
+    assert!(history.restore_offer(&offer, &disk).unwrap_err().contains("refresh"));
+    assert_eq!(std::fs::read_to_string(dir.join("board.kicad_sch")).unwrap(), "edit2");
+    let (offer, disk) = history.checked_recovery_offer().unwrap();
+    write(&dir, "new.kicad_pcb", "outside");
+    assert!(history.restore_offer(&offer, &disk).unwrap_err().contains("refresh"));
+    assert_eq!(std::fs::read_to_string(dir.join("new.kicad_pcb")).unwrap(), "outside");
+    assert_eq!(history.head_hash(), offer.head);
+    std::fs::remove_file(dir.join("new.kicad_pcb")).unwrap();
+    assert!(snapshot_of(&dir, "later"));
+    assert!(history.restore_offer(&offer, &disk).unwrap_err().contains("refresh"));
+    assert_eq!(std::fs::read_to_string(dir.join("board.kicad_sch")).unwrap(), "edit2");
 }

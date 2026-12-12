@@ -252,3 +252,95 @@ pub(super) fn resolve_between(board: &Board, ref_area: &RuleArea, target_area: &
 pub(super) fn zone_id(board: &Board, area: &RuleArea) -> Kiid {
     board.zones[area.zone].uuid
 }
+
+pub(super) struct MovePreview {
+    pub source: usize,
+    pub anchor: usize,
+    pub after: V2,
+    pub locked: HashSet<Kiid>,
+}
+
+fn copper_at(board: &Board, rect: crate::geom::box2::Box2I) -> bool {
+    use crate::geom::geometry_utils::box_hit_test_poly;
+    use crate::pcb::item_hit::{Area, drawing_hit_area, track_hit_area};
+    use crate::pcb::shape_geom::geom_chain;
+    use crate::pcb::track::BoardTrack;
+
+    let area = Area { rect, contained: false };
+    board.tracks.iter().any(|track| {
+        let margin = match track {
+            BoardTrack::Track(segment) => segment.width / 2,
+            BoardTrack::Via(_) => 0,
+        };
+        track_hit_area(track, area, margin)
+    }) || board.drawings.iter().any(|item| item.layer().is_copper() && drawing_hit_area(board, None, item, area, 0) == Some(true))
+        || board.zones.iter().filter(|zone| zone.is_on_copper_layer()).flat_map(|zone| zone.fills.values())
+            .flat_map(|fill| &fill.outlines).any(|outline| box_hit_test_poly(&geom_chain(outline), &rect, false))
+}
+
+fn move_obstacle(board: &Board, index: usize, after: V2) -> Option<&'static str> {
+    use crate::pcb::item_bbox::footprint_bbox;
+
+    let fp = &board.footprints[index];
+    let Some(mut bounds) = footprint_bbox(board, fp, false) else { return Some("unknown bounds") };
+    if copper_at(board, bounds) {
+        return Some("attached copper");
+    }
+    bounds.move_by(after - fp.pos);
+    if copper_at(board, bounds) || board.footprints.iter().enumerate().any(|(at, other)| {
+        at != index && footprint_bbox(board, other, false).is_some_and(|other| bounds.intersects(&other))
+    }) {
+        return Some("collision");
+    }
+    None
+}
+
+impl MovePreview {
+    pub fn candidate(&self, board: &Board, reference: &RuleArea, target: &RuleArea, compat: &Compat) -> serde_json::Value {
+        use crate::pcb::trigo::{EdaAngle, rotate_point};
+        use serde_json::json;
+
+        let (Some(&part), Some(&fixed)) = (compat.matching.get(&self.source), compat.matching.get(&self.anchor)) else {
+            return json!({ "skip": compat.error });
+        };
+        let (source, anchor) = (&board.footprints[self.source], &board.footprints[self.anchor]);
+        let (candidate, pivot) = (&board.footprints[part], &board.footprints[fixed]);
+        let rotation = EdaAngle(pivot.orient.degrees() - anchor.orient.degrees());
+        let map = |point: V2| {
+            let offset = V2::new(point.x.checked_sub(anchor.pos.x)?, point.y.checked_sub(anchor.pos.y)?);
+            if offset.distance(V2::default()) > f64::from(i32::MAX) {
+                return None;
+            }
+            let delta = rotate_point(offset, rotation);
+            super::pcb_draw::checked_point("after", [i64::from(pivot.pos.x) + i64::from(delta.x), i64::from(pivot.pos.y) + i64::from(delta.y)]).ok()
+        };
+        let Some(proposed) = map(self.after) else {
+            return json!({ "id": candidate.uuid.to_string(), "skip": "outside board coordinate range" });
+        };
+        let mut row = json!({ "id": candidate.uuid.to_string(), "anchor": pivot.uuid.to_string(),
+            "old": [candidate.pos.x, candidate.pos.y], "proposed": [proposed.x, proposed.y] });
+        let ambiguous = |at: usize| {
+            let fp = &board.footprints[at];
+            [reference, target].iter().any(|area| area.components.iter().filter(|&&other| {
+                let other = &board.footprints[other];
+                other.fpid == fp.fpid && other.pads.len() == fp.pads.len()
+            }).count() != 1)
+        };
+        let skip = if (ambiguous(self.source) || ambiguous(self.anchor))
+            && !match_by_symbol_instance_path(board, &reference.components, &target.components)
+                .is_some_and(|pairs| pairs.get(&self.source) == Some(&part) && pairs.get(&self.anchor) == Some(&fixed)) {
+            Some("ambiguous match")
+        } else if [source, candidate].iter().any(|fp| fp.locked || self.locked.contains(&fp.uuid)) {
+            Some("locked")
+        } else if Some(candidate.pos) != map(source.pos) || candidate.layer != source.layer || pivot.layer != anchor.layer
+            || !EdaAngle(candidate.orient.degrees() - source.orient.degrees() - rotation.degrees()).normalized().is_zero() {
+            Some("local change")
+        } else {
+            move_obstacle(board, self.source, self.after).or_else(|| move_obstacle(board, part, proposed))
+        };
+        if let Some(reason) = skip {
+            row["skip"] = json!(reason);
+        }
+        row
+    }
+}

@@ -174,6 +174,10 @@ impl LocalHistory {
     }
 
     pub fn recovery_offer(&self) -> Option<RecoveryOffer> {
+        self.checked_recovery_offer().map(|(offer, _)| offer)
+    }
+
+    pub fn checked_recovery_offer(&self) -> Option<(RecoveryOffer, BTreeMap<String, Option<String>>)> {
         let head = self.head_hash();
         if head.is_empty() {
             return None;
@@ -205,7 +209,20 @@ impl LocalHistory {
             .map(|path| ((*path).clone(), self.modified_seconds(path).map(at)))
             .collect();
         let saved = replaced.iter().filter_map(|path| self.modified_seconds(path)).max().or_else(|| self.commit_time(&mark))?;
-        Some(RecoveryOffer { head, autosaved: at(autosaved), saved: at(saved), changed_since, left_alone })
+        let expected = held.keys().map(|path| (path.clone(), on_disk.get(path.as_str()).cloned())).collect();
+        Some((RecoveryOffer { head, autosaved: at(autosaved), saved: at(saved), changed_since, left_alone }, expected))
+    }
+
+    pub fn restore_offer(&self, offer: &RecoveryOffer, expected: &BTreeMap<String, Option<String>>) -> Result<(), String> {
+        let _lock = HistoryLock::acquire(&self.history)?;
+        if !self.checked_recovery_offer().is_some_and(|(current, disk)| current == *offer && disk == *expected) {
+            return Err(format!("Recovery changed. Reopen the project to refresh the offer. Draft snapshot: {}", offer.head));
+        }
+        self.restore_locked(&offer.head, &offer.left_alone, Some(expected))
+    }
+
+    pub(super) fn disk_matches(&self, expected: &BTreeMap<String, Option<String>>) -> bool {
+        self.blobs_on_disk(expected.keys()).is_some_and(|disk| expected.iter().all(|(path, blob)| disk.get(path.as_str()) == blob.as_ref()))
     }
 
     pub fn files_of_the_offer(&self, offer: &RecoveryOffer) -> Vec<String> {

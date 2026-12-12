@@ -312,3 +312,91 @@ fn repeating_the_layout_copies_a_tuning_pattern_placed_on_the_board_and_a_second
     assert_eq!(engine.design().pcb().generators.len(), 2, "a second repeat replaces the pattern of the target and does not add another");
 }
 
+
+#[test]
+fn multichannel_preview_rotates_about_each_anchor_skips_exceptions_and_leaves_the_design_untouched() {
+    let mut items = String::new();
+    let mut sheets = Vec::new();
+    for channel in 1..=6 {
+        let sheet = format!("/Ch{channel}/");
+        let net = format!("CH{channel}");
+        let x = channel * 30;
+        let rotated = channel == 3;
+        let dx = match channel {
+            3 => -5,
+            5 => 6,
+            _ => 5,
+        };
+        let anchor = channel_footprint(channel as u32 * 2, &format!("R{channel}"), &sheet, (x, 10),
+            &[channel_pad(-1, 0, 1, &net), channel_pad(1, 0, 1, &net)].concat());
+        let part = channel_footprint(channel as u32 * 2 + 1, &format!("C{channel}"), &sheet, (x + dx, 10), &channel_pad(0, 0, 1, &net))
+            .replace("footprint \"R\"", "footprint \"C\"");
+        for (mut item, position) in [(anchor, x), (part, x + dx)] {
+            if rotated {
+                item = item.replace(&format!("(at {position} 10)"), &format!("(at {position} 10 180)"));
+            }
+            if channel == 4 && position != x {
+                item = item.replacen("(layer \"F.Cu\")", "(layer \"F.Cu\") (locked yes)", 1);
+            }
+            items.push_str(&item);
+        }
+        sheets.push(sheet);
+    }
+    items.push_str("(segment (start 185 10) (end 185 16) (width 0.25) (layer \"F.Cu\") (net \"CH6\") (uuid \"eeeeeeee-0000-4000-8000-000000000006\"))");
+    let dir = crate::test_ref::scratch("preview-move");
+    let file = dir.join("b.kicad_pcb");
+    let saved = crate::pcb::write_board(&Board::default());
+    std::fs::write(&file, &saved).unwrap();
+    let mut engine = Engine::open(&file).unwrap();
+    engine.apply_batch(&[call("item.add", json!({ "document": "b.kicad_pcb", "text": items }))]).unwrap();
+    engine.apply_batch(&[call("board.generate_rule_areas", json!({ "sheets": sheets }))]).unwrap();
+    let board = engine.design().pcb();
+    let files = || std::fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().file_name()).collect::<std::collections::BTreeSet<_>>();
+    let files_before = files();
+    let before = crate::pcb::write_board(board);
+    let revision = engine.revision();
+    let undo = engine.undo_depth();
+    let id = |name: &str| board.footprints.iter().find(|fp| fp.reference() == name).unwrap().uuid.to_string();
+    let preview = |after: [i32; 2]| engine.query("board.multichannel_areas", &json!({
+        "reference": zone_id(board, "auto-placement-area-/Ch1/"), "source": id("C1"), "anchor": id("R1"), "after": after
+    })).unwrap();
+    let result = preview([37 * MM, 13 * MM]);
+    assert_eq!(result["revision"], revision);
+    assert_eq!(result["move"]["before"], json!([35 * MM, 10 * MM]));
+    let targets = result["targets"].as_array().unwrap();
+    let candidate = |channel| {
+        let name = format!("auto-placement-area-/Ch{channel}/");
+        &targets.iter().find(|area| area["name"] == name).unwrap()["preview"]
+    };
+    assert_eq!(candidate(2), &json!({ "id": id("C2"), "anchor": id("R2"), "old": [65 * MM, 10 * MM], "proposed": [67 * MM, 13 * MM] }));
+    assert_eq!(candidate(3), &json!({ "id": id("C3"), "anchor": id("R3"), "old": [85 * MM, 10 * MM], "proposed": [83 * MM, 7 * MM] }));
+    assert_eq!(candidate(4)["skip"], "locked");
+    assert_eq!(candidate(5)["skip"], "local change");
+    assert_eq!(candidate(6)["skip"], "attached copper");
+    let collision = preview([30 * MM, 10 * MM]);
+    let exact = collision["targets"].as_array().unwrap().iter().find(|row| row["name"] == "auto-placement-area-/Ch2/").unwrap();
+    assert_eq!(exact["preview"]["skip"], "collision");
+    assert_eq!((engine.revision(), engine.undo_depth()), (revision, undo));
+    assert_eq!(crate::pcb::write_board(engine.design().pcb()), before);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), saved);
+    assert_eq!(files(), files_before);
+    drop(engine);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn multichannel_preview_skips_interchangeable_parts_without_a_shared_symbol_path() {
+    let mut items = String::new();
+    for n in 1..=4 {
+        let (sheet, net) = if n <= 2 { ("/A/", "A") } else { ("/B/", "B") };
+        items.push_str(&channel_footprint(n, &format!("R{n}"), sheet, (10 * n as i32, 10), &channel_pad(0, 0, 1, net)));
+    }
+    let mut engine = made_board("preview-ambiguous", &items);
+    engine.apply_batch(&[call("board.generate_rule_areas", json!({ "sheets": ["/A/", "/B/"] }))]).unwrap();
+    let board = engine.design().pcb();
+    let id = |name: &str| board.footprints.iter().find(|fp| fp.reference() == name).unwrap().uuid.to_string();
+    let result = engine.query("board.multichannel_areas", &json!({
+        "reference": zone_id(board, "auto-placement-area-/A/"), "source": id("R2"), "anchor": id("R1"), "after": [22 * MM, 10 * MM]
+    })).unwrap();
+    assert_eq!(result["targets"][0]["preview"]["skip"], "ambiguous match", "{result}");
+}
