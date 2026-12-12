@@ -263,7 +263,7 @@ pub fn review(engine: &Engine, names: &Names, args: &ReviewArgs) -> Result<Revie
     Ok(Review { warnings, advisories, checks: rows, rubric: rubric_rows, next_from, findings, advisory, rails: rail_rows, pinned, all, next })
 }
 
-const FINDINGS_PAGE_BYTES: usize = 2048;
+const FINDINGS_PAGE_BYTES: usize = 1536;
 
 fn page_of(all: &[Finding], from: usize) -> (Vec<Finding>, Option<usize>) {
     if from >= all.len() {

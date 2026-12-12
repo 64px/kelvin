@@ -21,12 +21,12 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "check",
-        description: "DRC on the board, a `box`, `near` a target, or `parts`; ERC with `erc`; review with `review`. Violations by rule: place, items, fix. Scoped checks skip 18 board-wide rules and the 199-per-rule cap.",
+        description: "DRC on the board, a `box`, `near` a target, or `parts`; ERC with `erc`; review with `review`. Violations by rule: place, items, fix. Scoped checks skip board-wide rules.",
         schema: check_schema,
     },
     ToolDef {
         name: "render",
-        description: "PNG of the board or a sheet. `focus` crops to and marks a part, pad, net or symbol; `violation` a check number; `changes` before and after.",
+        description: "PNG of the board or a sheet. `focus` marks a part, pad, net or symbol; `violation` a check number; `changes` before and after.",
         schema: render_schema,
     },
     ToolDef {
@@ -37,7 +37,7 @@ pub const TOOLS: [ToolDef; 10] = [
     ToolDef { name: "query", description: "Runs a read-only engine query by name, such as one that `search` lists with `via: query`. Ids and lengths in `args` are read as in `edit`.", schema: query_schema },
     ToolDef {
         name: "search",
-        description: "Finds commands, queries, kelvin API calls by words; one line each, with signature. Separate needs with `;` or `,`. An exact name or `detail: true` (a hit per need) explains the arguments.",
+        description: "Finds commands, queries, kelvin API calls by words; one line each, with signature. Separate needs with `;` or `,`. An exact name or `detail: true` explains the arguments.",
         schema: search_schema,
     },
     ToolDef {

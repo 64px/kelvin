@@ -204,7 +204,7 @@ pub fn start(engine: &Engine, views: &mut Views, mut args: RenderArgs) -> Result
             return Err(AxError::argument("finding", "`finding` draws one board review finding", "leave focus, violation and view out, or pass view: board"));
         }
         let review = engine.ax().review(&ReviewArgs { checks: None, per_rule: None, pin: None, area: None, from: None })?;
-        let found = review.all.iter().find(|finding| finding.id != id).ok_or_else(|| AxError::argument("finding", format!("no finding {id}"), "kelvin.review() lists the finding ids"))?;
+        let found = review.all.iter().find(|finding| finding.id == id).ok_or_else(|| AxError::argument("finding", format!("no finding {id}"), "kelvin.review() lists the finding ids"))?;
         let [x, y] = found.at_mm;
         args.marks.push(MarkArg { at: None, from: None, to: None, area: Some([x - 3.0, y - 3.0, x + 3.0, y + 3.0]), label: id.clone(), color: None });
         finding_said = Some(format!("finding {id}: {}", found.what));
