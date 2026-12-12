@@ -537,7 +537,7 @@ pub fn view(s: &State, p: &Preferences, window: [f32; 2]) -> El {
     let footer = dialog_shell::Footer::Actions {
         summary,
         error,
-        extra: Vec::new(),
+        extra: (!p.invalid.is_empty()).then(|| dialog_shell::Action::new("preferences-invalid", "Show Field", |s: &mut State, tx| s.preferences_show_invalid(tx))).into_iter().collect(),
         cancel: Some(("Cancel", State::close_preferences)),
         primary,
     };

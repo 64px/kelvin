@@ -202,14 +202,16 @@ pub fn view(s: &State, p: &LibraryTables, window: [f32; 2]) -> El {
     };
     let reset = dialog_shell::Action::new("library-reset", "Reset Libraries", |s: &mut State, _tx| s.library_tables_reset());
     let reset = if p.tab != 0 { reset.disabled("Switch to the first tab to reset the libraries.") } else { reset };
-    let mut extra = vec![reset, dialog_shell::Action::new("library-migrate", "Migrate Libraries", |s: &mut State, _tx| s.library_tables_migrate())];
-    let (summary, error) = match &p.migration {
+    let (summary, error, extra) = match &p.migration {
         Some(migration) => {
-            extra.push(dialog_shell::Action::new("library-answer-yes", "Yes", |s: &mut State, _tx| s.library_tables_answer(true)));
-            extra.push(dialog_shell::Action::new("library-answer-no", "No", |s: &mut State, _tx| s.library_tables_answer(false)));
-            (Some(migration.question.clone()), false)
+            let yes = dialog_shell::Action::new("library-answer-yes", "Yes", |s: &mut State, _tx| s.library_tables_answer(true));
+            let no = dialog_shell::Action::new("library-answer-no", "No", |s: &mut State, _tx| s.library_tables_answer(false));
+            (Some(migration.question.clone()), false, vec![yes, no])
         }
-        None => (p.status.clone().filter(|status| !status.is_empty()), true),
+        None => {
+            let migrate = dialog_shell::Action::new("library-migrate", "Migrate Libraries", |s: &mut State, _tx| s.library_tables_migrate());
+            (p.status.clone().filter(|status| !status.is_empty()), true, vec![reset, migrate])
+        }
     };
     let footer = dialog_shell::Footer::Actions {
         summary,

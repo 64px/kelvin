@@ -295,12 +295,6 @@ fn toolbar(p: &Pcm, c: &Colors, layer: &mut Vec<El>) -> El {
     row().h(TOOLBAR_H).px(16.0).gap(8.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(repository).child(refresh).child(manage).child(from_file).child(directory).child(spacer()).child(filter)
 }
 
-fn close_progress(s: &mut State) {
-    if s.pcm.as_ref().is_some_and(|p| p.progress.as_ref().is_some_and(|progress| progress.finished)) {
-        s.pcm_finish_progress();
-    }
-}
-
 fn gauge(c: &Colors, key: &str, fraction: f32, fill: Color) -> El {
     el().h(4.0).mx(20.0).my(4.0).radius(radius::FULL).fill(c.ink.alpha(0.1)).child(el().key(key.to_owned()).pin(Some(0.0), Some(0.0), None, Some(0.0)).w(420.0 * fraction.clamp(0.0, 1.0)).radius(radius::FULL).fill(fill).motion(motion::FAST))
 }
@@ -341,7 +335,7 @@ fn progress(s: &State, p: &Pcm, c: &Colors, window: [f32; 2]) -> Option<El> {
         height_hint: None,
         top: None,
         click_outside: false,
-        close: Some(close_progress),
+        close: progress.finished.then_some(State::pcm_finish_progress),
     };
     let primary = if progress.finished {
         dialog_shell::Primary::Ready { key: "pcm-progress-close".to_owned(), label: "Close".to_owned(), press: State::pcm_finish_progress }
