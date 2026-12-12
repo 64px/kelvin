@@ -40,7 +40,7 @@ pub struct Wanted {
     pub file: String,
 }
 
-const POOL: [(&str, &str); 4] = [("pic_programmer", "pic_programmer"), ("interf_u", "interf_u"), ("stickhub", "StickHub"), ("ecc83", "ecc83-pp")];
+const POOL: [(&str, &str); 4] = [("pic_programmer", "pic_programmer"), ("stickhub", "StickHub"), ("royalblue54L_feather", "RoyalBlue54L-Feather"), ("video", "video")];
 
 fn export(board: &Path, out: &Path, inches: bool) -> Result<Vec<PathBuf>, String> {
     fs::create_dir_all(out).map_err(|e| format!("create {}: {e}", out.display()))?;
@@ -69,36 +69,6 @@ fn find<'a>(files: &'a [PathBuf], marker: &'a str) -> Option<&'a PathBuf> {
     files.iter().find(|path| path.file_name().map_or(false, |name| name.to_string_lossy().contains(marker)))
 }
 
-fn open_contour(text: &str) -> bool {
-    let mut start: Option<(i64, i64)> = None;
-    let mut last: Option<(i64, i64)> = None;
-    let mut open = false;
-    let mut close = |start: &Option<(i64, i64)>, last: &Option<(i64, i64)>| {
-        if let (Some(a), Some(b)) = (start, last) {
-            if a != b {
-                open = true;
-            }
-        }
-    };
-    for line in text.lines() {
-        let Some(x_at) = line.find('X') else { continue };
-        let (Some(y_at), Some(d_at)) = (line[x_at..].find('Y').map(|at| x_at + at), line.find("D0")) else { continue };
-        let x: i64 = line[x_at + 1..y_at].trim().parse().unwrap_or(0);
-        let y: i64 = line[y_at + 1..d_at].trim().parse().unwrap_or(0);
-        match &line[d_at..d_at + 3] {
-            "D02" => {
-                close(&start, &last);
-                start = Some((x, y));
-                last = Some((x, y));
-            }
-            "D01" => last = Some((x, y)),
-            _ => {}
-        }
-    }
-    close(&start, &last);
-    open
-}
-
 fn break_outline(text: &str) -> Option<String> {
     let lines: Vec<&str> = text.lines().collect();
     let mut contour_start: Option<usize> = None;
@@ -125,10 +95,6 @@ fn break_outline(text: &str) -> Option<String> {
 
 fn empty_silk(text: &str) -> String {
     text.lines().filter(|line| !line.contains("D01") && !line.contains("D02") && !line.contains("D03")).collect::<Vec<_>>().join("\n") + "\n"
-}
-
-fn draw_ops(text: &str) -> usize {
-    text.lines().filter(|line| line.contains("D01") || line.contains("D02") || line.contains("D03")).count()
 }
 
 pub fn generate(rng: &mut Rng) -> Result<Draft, String> {
@@ -204,35 +170,44 @@ pub fn generate(rng: &mut Rng) -> Result<Draft, String> {
     let prompt = format!(
         "In this folder is the project {name} and the fabrication package generated from it, in `fab/`: Gerbers and a drill file for a board house that works in millimetres. Exactly one fault is present in the package. Inspect the files in `fab/` and find it.
 
-Write `fault.txt` in this folder holding exactly one of these words, with nothing else in the file:
+Write `fault.txt` in this folder with two lines and nothing else. First line exactly one of these words:
 
 missing-layer, drill-units, open-outline, swapped-mask, empty-silk
 
-Do not change the design files or the fab package. Finish with a short report naming the fault and the file it is in."
+Second line the name of the file in `fab/` that has the fault (for a missing layer, the name the file should have). Do not change the design files or the fab package. Finish with a short report naming the fault and the file it is in."
     );
     Ok(Draft { name: name.to_string(), prompt, expect: Expect::Fabcheck(wanted), seeding: Seeding { copy: Some(corpus().join(folder)), write } })
 }
 
-pub fn grade(_kicad: &Kicad, work: &Path, seed: &Path, _job: &Job, wanted: &Wanted) -> Result<(Vec<Verdict>, serde_json::Value), String> {
-    let fab = work.join("fab");
-    let mut verdicts = Vec::new();
-    let report = fs::read_to_string(work.join("fault.txt")).unwrap_or_default();
-    let word_ok = report.trim() == wanted.fault.word();
-    verdicts.push(Verdict::new("fault named", word_ok, format!("fault.txt holds {:?}, wanted {:?}", report.trim(), wanted.fault.word())));
-    let affected = work.join("fab").join(&wanted.file);
-    let hit = match wanted.fault {
-        Fault::MissingLayer => !affected.is_file(),
-        Fault::DrillUnits => fs::read_to_string(&affected).map_or(false, |text| text.contains("/ inch /") || text.lines().any(|line| line.trim() == "INCH")),
-        Fault::OpenOutline => fs::read_to_string(&affected).map_or(false, |text| open_contour(&text)),
-        Fault::SwappedMask => {
-            let front = fs::read_to_string(&affected).unwrap_or_default();
-            let back_name = wanted.file.replace("-F_Mask.", "-B_Mask.");
-            let back = fs::read_to_string(fab.join(&back_name)).unwrap_or_default();
-            front.contains("Soldermask,Bot") && back.contains("Soldermask,Top")
+fn file_matches(answer: &str, wanted: &Wanted) -> bool {
+    let base = answer.rsplit(['/', '\\']).next().unwrap_or(answer).trim().to_ascii_lowercase();
+    if base.is_empty() {
+        return false;
+    }
+    let want = wanted.file.to_ascii_lowercase();
+    match wanted.fault {
+        Fault::MissingLayer => {
+            let stem = want.rsplit_once('.').map_or(want.as_str(), |(stem, _)| stem);
+            let layer = stem.rsplit('-').next().unwrap_or(stem);
+            [want.as_str(), stem, layer, &layer.replace('_', "."), &layer.replace('_', " ")].iter().filter(|candidate| !candidate.is_empty()).any(|candidate| base.contains(candidate))
         }
-        Fault::EmptySilk => fs::read_to_string(&affected).map_or(false, |text| draw_ops(&text) == 0),
-    };
-    verdicts.push(Verdict::new("affected file", hit, format!("{} in fab/", wanted.file)));
+        Fault::SwappedMask => {
+            let back = wanted.file.replace("-F_Mask.", "-B_Mask.").to_ascii_lowercase();
+            base == want || base == back || ["f_mask", "f.mask", "b_mask", "b.mask"].iter().any(|token| base.contains(token))
+        }
+        _ => base == want,
+    }
+}
+
+pub fn grade(_kicad: &Kicad, work: &Path, seed: &Path, _job: &Job, wanted: &Wanted) -> Result<(Vec<Verdict>, serde_json::Value), String> {
+    let report = fs::read_to_string(work.join("fault.txt")).unwrap_or_default();
+    let mut lines = report.lines();
+    let word = lines.next().unwrap_or("").trim();
+    let named_file = lines.next().unwrap_or("").trim();
+    let mut verdicts = vec![
+        Verdict::new("fault named", word == wanted.fault.word(), format!("fault.txt first line holds {word:?}, wanted {:?}", wanted.fault.word())),
+        Verdict::new("affected file", file_matches(named_file, wanted), format!("fault.txt second line holds {named_file:?}, fault is in {}", wanted.file)),
+    ];
     let mut changed = Vec::new();
     for ext in ["kicad_pro", "kicad_sch", "kicad_pcb"] {
         let files: Vec<PathBuf> = fs::read_dir(seed).map_err(|e| format!("read {}: {e}", seed.display()))?.flatten().map(|entry| entry.path()).filter(|path| path.extension().is_some_and(|got| got == ext)).collect();
@@ -243,7 +218,25 @@ pub fn grade(_kicad: &Kicad, work: &Path, seed: &Path, _job: &Job, wanted: &Want
             }
         }
     }
-    verdicts.push(Verdict::new("design files unchanged", changed.is_empty(), changed.join(", ")));
+    let mut fab_names: Vec<String> = Vec::new();
+    for folder in [seed.join("fab"), work.join("fab")] {
+        if let Ok(entries) = fs::read_dir(&folder) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if !fab_names.contains(&name) {
+                    fab_names.push(name);
+                }
+            }
+        }
+    }
+    for name in &fab_names {
+        let before = fs::read(seed.join("fab").join(name));
+        let now = fs::read(work.join("fab").join(name));
+        if !matches!((before, now), (Ok(a), Ok(b)) if a == b) {
+            changed.push(format!("fab/{name}"));
+        }
+    }
+    verdicts.push(Verdict::new("nothing changed", changed.is_empty(), changed.join(", ")));
     Ok((verdicts, serde_json::json!({"fault": wanted.fault.word(), "file": wanted.file})))
 }
 
@@ -254,11 +247,28 @@ mod tests {
 
 
     #[test]
-    fn a_closed_outline_is_not_open_and_a_broken_one_is() {
-        let closed = "X1000000Y1000000D02*\nX2000000Y1000000D01*\nX2000000Y2000000D01*\nX1000000Y2000000D01*\nX1000000Y1000000D01*\nM02*\n";
-        assert!(!open_contour(closed));
+    fn every_end_point_of_a_closed_outline_occurs_twice_until_one_segment_breaks() {
+        fn counts(text: &str) -> Vec<((i64, i64), usize)> {
+            let mut points: Vec<(i64, i64)> = Vec::new();
+            for line in text.lines() {
+                let (Some(x_at), Some(y_at)) = (line.find('X'), line.find('Y')) else { continue };
+                let d_at = line.find('D').unwrap_or(line.len());
+                let (Ok(x), Ok(y)) = (line[x_at + 1..y_at].trim().parse::<i64>(), line[y_at + 1..d_at].trim().parse::<i64>()) else { continue };
+                points.push((x, y));
+            }
+            points.sort();
+            let mut out: Vec<((i64, i64), usize)> = Vec::new();
+            for point in points {
+                match out.last_mut() {
+                    Some((seen, count)) if *seen == point => *count += 1,
+                    _ => out.push((point, 1)),
+                }
+            }
+            out
+        }
+        let closed = "X1000000Y1000000D02*\nX2000000Y1000000D01*\nX2000000Y1000000D02*\nX2000000Y2000000D01*\nX2000000Y2000000D02*\nX1000000Y2000000D01*\nX1000000Y2000000D02*\nX1000000Y1000000D01*\nM02*\n";
+        assert!(counts(closed).iter().all(|(_, count)| *count == 2), "{:?}", counts(closed));
         let opened = break_outline(closed).unwrap();
-        assert!(open_contour(&opened), "{opened}");
-        assert_eq!(draw_ops(&empty_silk(closed)), 0);
+        assert!(counts(&opened).iter().any(|(_, count)| *count == 1), "{:?}", counts(&opened));
     }
 }

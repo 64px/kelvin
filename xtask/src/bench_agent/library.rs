@@ -51,7 +51,7 @@ pub fn expected_pads(wanted: &Wanted) -> Vec<(String, (f64, f64), (f64, f64))> {
             }
         }
         Package::Qfn => {
-            let m = wanted.pins / 4 + 1;
+            let n = wanted.pins / 4;
             let e = wanted.spacing / 2.0;
             let side = (wanted.pad_size[0], wanted.pad_size[1]);
             let top = (wanted.pad_size[1], wanted.pad_size[0]);
@@ -60,19 +60,21 @@ pub fn expected_pads(wanted: &Wanted) -> Vec<(String, (f64, f64), (f64, f64))> {
                 pads.push((number.to_string(), (x, y), size));
                 number += 1;
             };
-            for index in 0..m {
-                push(-e, -e + index as f64 * wanted.pitch, side);
+            for index in 0..n {
+                let offset = (index as f64 - (n - 1) as f64 / 2.0) * wanted.pitch;
+                push(-e, offset, side);
             }
-            for index in 1..m - 1 {
-                push(-e + index as f64 * wanted.pitch, e, top);
+            for index in 0..n {
+                let offset = (index as f64 - (n - 1) as f64 / 2.0) * wanted.pitch;
+                push(offset, e, top);
             }
-            push(e, e, top);
-            for index in 1..m - 1 {
-                push(e, e - index as f64 * wanted.pitch, side);
+            for index in 0..n {
+                let offset = (index as f64 - (n - 1) as f64 / 2.0) * wanted.pitch;
+                push(e, -offset, side);
             }
-            push(e, -e, top);
-            for index in (1..m - 1).rev() {
-                push(-e + index as f64 * wanted.pitch, -e, top);
+            for index in 0..n {
+                let offset = (index as f64 - (n - 1) as f64 / 2.0) * wanted.pitch;
+                push(-offset, -e, top);
             }
         }
     }
@@ -94,7 +96,7 @@ pub fn empty_schematic(name: &str) -> String {
 
 pub fn empty_board(name: &str) -> String {
     format!(
-        "(kicad_pcb\n\t(version 20260206)\n\t(generator \"pcbnew\")\n\t(generator_version \"10.0\")\n\t(general\n\t\t(thickness 1.6)\n\t\t(legacy_teardrops no)\n\t)\n\t(paper \"A4\")\n\t(title_block\n\t\t(title \"{name}\")\n\t)\n\t(layers\n\t\t(0 \"F.Cu\" signal \"top_layer\")\n\t\t(2 \"B.Cu\" signal \"bottom_layer\")\n\t\t(9 \"F.Adhes\" user \"F.Adhesive\")\n\t\t(11 \"B.Adhes\" user \"B.Adhesive\")\n\t\t(13 \"F.Paste\" user)\n\t\t(15 \"B.Paste\" user)\n\t\t(5 \"F.SilkS\" user \"F.Silkscreen\")\n\t\t(7 \"B.SilkS\" user \"B.Silkscreen\")\n\t\t(1 \"F.Mask\" user)\n\t\t(3 \"B.Mask\" user)\n\t\t(25 \"Edge.Cuts\" user)\n\t\t(31 \"F.CrtYd\" user \"F.Courtyard\")\n\t\t(29 \"B.CrtYd\" user \"B.Courtyard\")\n\t\t(35 \"F.Fab\" user)\n\t\t(33 \"B.Fab\" user)\n\t)\n\t(setup\n\t\t(stackup\n\t\t\t(layer \"F.SilkS\"\n\t\t\t\t(type \"Top Silk Screen\")\n\t\t\t)\n\t\t\t(layer \"F.Paste\"\n\t\t\t\t(type \"Top Solder Paste\")\n\t\t\t)\n\t\t\t(layer \"F.Mask\"\n\t\t\t\t(type \"Top Solder Mask\")\n\t\t\t\t(thickness 0.01)\n\t\t\t)\n\t\t\t(layer \"F.Cu\"\n\t\t\t\t(type \"copper\")\n\t\t\t\t(thickness 0.035)\n\t\t\t)\n\t\t\t(layer \"dielectric 1\"\n\t\t\t\t(type \"core\")\n\t\t\t\t(thickness 1.51)\n\t\t\t\t(material \"FR4\")\n\t\t\t)\n\t\t\t(layer \"B.Cu\"\n\t\t\t\t(type \"copper\")\n\t\t\t\t(thickness 0.035)\n\t\t\t)\n\t\t\t(layer \"B.Mask\"\n\t\t\t\t(type \"Bottom Solder Mask\")\n\t\t\t\t(thickness 0.01)\n\t\t\t)\n\t\t\t(layer \"B.Paste\"\n\t\t\t\t(type \"Bottom Solder Paste\")\n\t\t\t)\n\t\t\t(layer \"B.SilkS\"\n\t\t\t\t(type \"Bottom Silk Screen\")\n\t\t\t)\n\t\t)\n\t\t(pad_to_mask_clearance 0)\n\t)\n\t(net 0 \"\")\n\t(gr_line\n\t\t(start 100 100)\n\t\t(end 140 100)\n\t\t(stroke (width 0.1) (type default))\n\t\t(layer \"Edge.Cuts\")\n\t\t(uuid \"{uuid1}\")\n\t)\n\t(gr_line\n\t\t(start 140 100)\n\t\t(end 140 130)\n\t\t(stroke (width 0.1) (type default))\n\t\t(layer \"Edge.Cuts\")\n\t\t(uuid \"{uuid2}\")\n\t)\n\t(gr_line\n\t\t(start 140 130)\n\t\t(end 100 130)\n\t\t(stroke (width 0.1) (type default))\n\t\t(layer \"Edge.Cuts\")\n\t\t(uuid \"{uuid3}\")\n\t)\n\t(gr_line\n\t\t(start 100 130)\n\t\t(end 100 100)\n\t\t(stroke (width 0.1) (type default))\n\t\t(layer \"Edge.Cuts\")\n\t\t(uuid \"{uuid4}\")\n\t)\n)\n",
+        "(kicad_pcb\n\t(version 20260206)\n\t(generator \"pcbnew\")\n\t(generator_version \"10.0\")\n\t(general\n\t\t(thickness 1.6)\n\t\t(legacy_teardrops no)\n\t)\n\t(paper \"A4\")\n\t(title_block\n\t\t(title \"{name}\")\n\t)\n\t(layers\n\t\t(0 \"F.Cu\" signal \"top_layer\")\n\t\t(2 \"B.Cu\" signal \"bottom_layer\")\n\t\t(9 \"F.Adhes\" user \"F.Adhesive\")\n\t\t(11 \"B.Adhes\" user \"B.Adhesive\")\n\t\t(13 \"F.Paste\" user)\n\t\t(15 \"B.Paste\" user)\n\t\t(5 \"F.SilkS\" user \"F.Silkscreen\")\n\t\t(7 \"B.SilkS\" user \"B.Silkscreen\")\n\t\t(1 \"F.Mask\" user)\n\t\t(3 \"B.Mask\" user)\n\t\t(25 \"Edge.Cuts\" user)\n\t\t(31 \"F.CrtYd\" user \"F.Courtyard\")\n\t\t(29 \"B.CrtYd\" user \"B.Courtyard\")\n\t\t(35 \"F.Fab\" user)\n\t\t(33 \"B.Fab\" user)\n\t)\n\t(setup\n\t\t(stackup\n\t\t\t(layer \"F.SilkS\"\n\t\t\t\t(type \"Top Silk Screen\")\n\t\t\t)\n\t\t\t(layer \"F.Paste\"\n\t\t\t\t(type \"Top Solder Paste\")\n\t\t\t)\n\t\t\t(layer \"F.Mask\"\n\t\t\t\t(type \"Top Solder Mask\")\n\t\t\t\t(thickness 0.01)\n\t\t\t)\n\t\t\t(layer \"F.Cu\"\n\t\t\t\t(type \"copper\")\n\t\t\t\t(thickness 0.035)\n\t\t\t)\n\t\t\t(layer \"dielectric 1\"\n\t\t\t\t(type \"core\")\n\t\t\t\t(thickness 1.51)\n\t\t\t\t(material \"FR4\")\n\t\t\t)\n\t\t\t(layer \"B.Cu\"\n\t\t\t\t(type \"copper\")\n\t\t\t\t(thickness 0.035)\n\t\t\t)\n\t\t\t(layer \"B.Mask\"\n\t\t\t\t(type \"Bottom Solder Mask\")\n\t\t\t\t(thickness 0.01)\n\t\t\t)\n\t\t\t(layer \"B.Paste\"\n\t\t\t\t(type \"Bottom Solder Paste\")\n\t\t\t)\n\t\t\t(layer \"B.SilkS\"\n\t\t\t\t(type \"Bottom Silk Screen\")\n\t\t\t)\n\t\t)\n\t\t(pad_to_mask_clearance 0)\n\t)\n\t(net 0 \"\")\n\t(gr_line\n\t\t(start 90 90)\n\t\t(end 150 90)\n\t\t(stroke (width 0.1) (type default))\n\t\t(layer \"Edge.Cuts\")\n\t\t(uuid \"{uuid1}\")\n\t)\n\t(gr_line\n\t\t(start 150 90)\n\t\t(end 150 140)\n\t\t(stroke (width 0.1) (type default))\n\t\t(layer \"Edge.Cuts\")\n\t\t(uuid \"{uuid2}\")\n\t)\n\t(gr_line\n\t\t(start 150 140)\n\t\t(end 90 140)\n\t\t(stroke (width 0.1) (type default))\n\t\t(layer \"Edge.Cuts\")\n\t\t(uuid \"{uuid3}\")\n\t)\n\t(gr_line\n\t\t(start 90 140)\n\t\t(end 90 90)\n\t\t(stroke (width 0.1) (type default))\n\t\t(layer \"Edge.Cuts\")\n\t\t(uuid \"{uuid4}\")\n\t)\n)\n",
         uuid1 = uuid(101),
         uuid2 = uuid(102),
         uuid3 = uuid(103),
@@ -123,8 +125,8 @@ pub fn generate(rng: &mut Rng) -> Result<Draft, String> {
         Package::Soic => (*rng.pick(&[8usize, 14, 16, 24]), 1.27, 3.81, [1.9, 0.6], 0.0),
         Package::Qfn => {
             let pins = *rng.pick(&[8usize, 12, 16, 20, 24]);
-            let m = pins / 4 + 1;
-            (pins, 0.5, (m - 1) as f64 * 0.5, [0.8, 0.3], 0.0)
+            let n = pins / 4;
+            (pins, 0.5, (n - 1) as f64 * 0.5 + 1.6, [0.8, 0.3], 0.0)
         }
     };
     let prefix = *rng.pick(&["ALPHA", "BRAVO", "CHIP", "DEV", "NODE", "SIG"]);
@@ -138,7 +140,10 @@ pub fn generate(rng: &mut Rng) -> Result<Draft, String> {
     let drill_text = if drill > 0.0 { format!(", with a {} mm drill in every pad", fmt(drill)) } else { ", with no drill".to_string() };
     let layout = match package {
         Package::Dip | Package::Soic => format!("in two columns {} mm apart: pins 1 to {} down the left column, then pins {} to {} up the right column", fmt(spacing), pins / 2, pins / 2 + 1, pins),
-        Package::Qfn => format!("round the four sides of a square {} mm across: pin 1 at the top-left corner, then down the left side, across the bottom, up the right side and back along the top, pads {} mm apart along their side", fmt(spacing), fmt(pitch)),
+        Package::Qfn => {
+            let n = pins / 4;
+            format!("round the four sides of a square {} mm across (half-width e = {} mm), {} pads per side, each row centred on its side: with offset(i) = (i - ({}-1)/2) * {} mm for i = 0 to {}, pins 1 to {} sit at (-e, offset(i)), pins {} to {} at (offset(i), e), pins {} to {} at (e, -offset(i)) and pins {} to {} at (-offset(i), -e); the long side of every pad points at the centre", fmt(spacing), fmt(spacing / 2.0), n, n, fmt(pitch), n - 1, n, n + 1, 2 * n, 2 * n + 1, 3 * n, 3 * n + 1, 4 * n)
+        }
     };
     let pin_list = wanted.pin_names.iter().enumerate().map(|(index, pin)| format!("{} = {}", index + 1, pin)).collect::<Vec<_>>().join(", ");
     let prompt = format!(

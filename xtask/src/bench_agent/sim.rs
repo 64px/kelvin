@@ -98,24 +98,43 @@ pub fn generate(rng: &mut Rng) -> Result<Draft, String> {
     };
     let question = if kind == Kind::RlcSeries { "resonant frequency" } else { "cutoff frequency" };
     let prompt = format!(
-        "Simulate {circuit}.\n\nWrite a SPICE netlist to `sim.cir` in this folder: an independent AC voltage source `Vin` of 1 volt between node `in` and ground (node `0`), the circuit above, the output node named `out`, and an AC sweep. Then write `answer.json` holding one number, {{\"value_hz\": <the {question} in hertz>}}. The netlist will be re-run on its own and its result compared with the closed form and with your number."
+        "Simulate {circuit}.\n\nWrite a SPICE netlist to `sim.cir` in this folder: an independent AC voltage source `Vin` of 1 volt between node `in` and ground (node `0`), the circuit above, the output node named `out`, and an AC sweep. The first line is a title. Use only R, C, L, V and I elements, comments and analysis lines such as .ac and .print; a .control block, .include, .lib, a subcircuit or anything else gets the netlist refused and the run failed. Then write `answer.json` holding one number, {{\"value_hz\": <the {question} in hertz>}}. The netlist will be re-run on its own and its result compared with the closed form and with your number."
     );
     Ok(Draft { name: format!("sim-{}", wanted.answer_hz.round() as u64), prompt, expect: Expect::Sim(wanted), seeding: Seeding::default() })
 }
 
 fn refused_line(text: &str) -> Option<String> {
-    for line in text.lines() {
+    const DIRECTIVES: [&str; 16] = [".ac", ".tran", ".op", ".dc", ".print", ".plot", ".probe", ".save", ".meas", ".measure", ".four", ".param", ".options", ".temp", ".title", ".end"];
+    for (index, line) in text.lines().enumerate() {
         let trimmed = line.trim();
-        let lower = trimmed.to_ascii_lowercase();
-        for forbidden in [".control", ".include", ".lib"] {
-            if lower.starts_with(forbidden) && lower[forbidden.len()..].chars().next().is_none_or(|c| c.is_whitespace()) {
+        if index == 0 {
+            if trimmed.starts_with('.') || trimmed.starts_with("*#") {
+                return Some(format!("the first line {trimmed:?} is not a title"));
+            }
+            continue;
+        }
+        if trimmed.is_empty() || trimmed.starts_with('+') {
+            continue;
+        }
+        if trimmed.starts_with('*') {
+            if trimmed.starts_with("*#") {
                 return Some(format!("the netlist line {trimmed:?} is refused"));
             }
+            continue;
         }
-        let first = lower.split_whitespace().next().unwrap_or_default();
-        if first == "shell" || first == "system" {
-            return Some(format!("the netlist line {trimmed:?} is refused"));
+        if trimmed.starts_with('.') {
+            let lower = trimmed.to_ascii_lowercase();
+            let allowed = DIRECTIVES.iter().any(|directive| lower.strip_prefix(directive).is_some_and(|rest| rest.is_empty() || rest.starts_with(|c: char| c.is_whitespace())));
+            if !allowed {
+                return Some(format!("the netlist line {trimmed:?} is refused"));
+            }
+            continue;
         }
+        let first = trimmed.chars().next().unwrap_or_default();
+        if "RCLVIrclvi".contains(first) && trimmed.split_whitespace().count() >= 3 {
+            continue;
+        }
+        return Some(format!("the netlist line {trimmed:?} is refused"));
     }
     None
 }
@@ -259,5 +278,10 @@ mod tests {
         assert!(refused_line("title\nVin in 0 ac 1\n.control\nrun\n.endc\n").is_some());
         assert!(refused_line("title\n.include other.cir\n").is_some());
         assert!(refused_line("title\nVin in 0 ac 1\nR1 in out 1k\n").is_none());
+        assert!(refused_line("*#shell echo hi\nVin in 0 ac 1\n").is_some());
+        assert!(refused_line("title\n*#shell echo hi\nVin in 0 ac 1\n").is_some());
+        assert!(refused_line("title\n.inc other.cir\n").is_some());
+        assert!(refused_line("title\nVin in 0 ac 1\n.model x d_process(1 2)\n").is_some());
+        assert!(refused_line("title\nVin in 0 ac 1\nR1 in out 1k\nC1 out 0 1u\n.ac dec 10 1 1k\n.print ac v(out)\n.end\n").is_none());
     }
 }

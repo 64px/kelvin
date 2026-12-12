@@ -47,7 +47,7 @@ pub fn generate(rng: &mut Rng) -> Result<Draft, String> {
     let extra = rng.between(1, 3);
     let names = rng.take(EXTRA_CLASSES.iter().map(|name| name.to_string()).collect(), extra);
     let widths = rng.take(vec![0.15, 0.25, 0.4, 0.6, 0.8, 1.0, 1.2], extra);
-    let mut classes = vec![ClassWant { name: "Default".to_string(), track_width: [0.2, 0.25, 0.3, 0.5][rng.below(4)], clearance: [0.15, 0.2, 0.25, 0.3][rng.below(4)] }];
+    let mut classes = vec![ClassWant { name: "Default".to_string(), track_width: [0.2, 0.25, 0.3, 0.5][rng.below(4)], clearance: [0.15, 0.2, 0.25][rng.below(3)] }];
     for (name, track_width) in names.into_iter().zip(widths) {
         classes.push(ClassWant { name, track_width, clearance: [0.15, 0.2, 0.25, 0.3, 0.4, 0.5][rng.below(6)] });
     }
