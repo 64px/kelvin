@@ -129,6 +129,7 @@ pub enum Step {
     Running,
     Done,
     Failed,
+    Cancelled,
 }
 
 pub struct Progress {
@@ -158,6 +159,7 @@ pub struct Pcm {
     pub repository_menu: bool,
     pub loading: bool,
     pub progress: Option<Progress>,
+    pub cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub confirm_close: bool,
     pub manage: Option<manage::Manage>,
     pub inbox: Option<Receiver<work::Message>>,
@@ -293,6 +295,7 @@ impl State {
             repository_menu: false,
             loading: false,
             progress: None,
+            cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             confirm_close: false,
             manage: None,
             inbox: None,
@@ -311,6 +314,10 @@ impl State {
         }
         let Some(pcm) = self.pcm.as_mut() else { return };
         if pcm.progress.as_ref().is_some_and(|progress| !progress.finished) {
+            return;
+        }
+        if pcm.manage.is_some() {
+            pcm.manage = None;
             return;
         }
         if !pcm.pending.is_empty() && !pcm.confirm_close {
@@ -456,8 +463,10 @@ impl State {
             return;
         }
         let queue = pcm.pending.clone();
+        pcm.cancel.store(false, std::sync::atomic::Ordering::Relaxed);
         pcm.progress = Some(Progress { steps: queue.iter().map(|p| (format!("{} {}", p.kind.label(), p.package.name), Step::Waiting)).collect(), reports: Vec::new(), finished: false, downloaded: 0, download_total: 0 });
-        work::spawn(pcm, work::Job::Apply(queue));
+        let cancel = pcm.cancel.clone();
+        work::spawn(pcm, work::Job::Apply(queue, cancel));
         self.pcm_drain();
     }
 
@@ -466,6 +475,10 @@ impl State {
         if pcm.progress.as_ref().is_some_and(|progress| progress.finished) {
             pcm.progress = None;
         }
+    }
+
+    pub fn pcm_cancel_apply(&mut self) {
+        panel(self).cancel.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
     pub fn pcm_choose_archive(&mut self, tx: &mut Tx) {
@@ -482,8 +495,10 @@ impl State {
         if pcm.progress.is_some() {
             return;
         }
+        pcm.cancel.store(false, std::sync::atomic::Ordering::Relaxed);
         pcm.progress = Some(Progress { steps: vec![(format!("Install {}", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), Step::Waiting)], reports: Vec::new(), finished: false, downloaded: 0, download_total: 0 });
-        work::spawn(pcm, work::Job::InstallFile(path));
+        let cancel = pcm.cancel.clone();
+        work::spawn(pcm, work::Job::InstallFile(path, cancel));
         self.pcm_drain();
     }
 

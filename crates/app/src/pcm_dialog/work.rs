@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::sync::{Arc, mpsc::sync_channel};
 
 use kelvin_engine::project::archiver::Report;
 use kelvin_engine::project::backup::sha256_hex;
@@ -56,8 +58,8 @@ pub fn repository_list() -> Vec<(String, String)> {
 
 pub enum Job {
     Load { repository: String, discard: bool },
-    Apply(Vec<Pending>),
-    InstallFile(PathBuf),
+    Apply(Vec<Pending>, Arc<AtomicBool>),
+    InstallFile(PathBuf, Arc<AtomicBool>),
     Fetch(String),
 }
 
@@ -111,10 +113,16 @@ fn load(setup: &Setup, repository: &str, discard: bool) -> (Result<Vec<Row>, Str
     (Ok(rows), reports)
 }
 
-fn apply(setup: &Setup, queue: &[Pending], tx: &Sender<Message>) {
+fn apply(setup: &Setup, queue: &[Pending], cancel: &AtomicBool, tx: &Sender<Message>) {
     let (mut manager, _) = setup.manager();
     let mut cached: Vec<String> = Vec::new();
     for (index, action) in queue.iter().enumerate() {
+        if cancel.load(Ordering::Relaxed) {
+            for later in index..queue.len() {
+                let _ = tx.send(Message::Step { index: later, step: Step::Cancelled, reports: vec![Report::Info("Cancelled by you.".to_owned())] });
+            }
+            break;
+        }
         let _ = tx.send(Message::Step { index, step: Step::Running, reports: Vec::new() });
         let outcome: Result<Vec<Report>, String> = match action.kind {
             Kind::Uninstall => Ok(manager.uninstall(&action.package.identifier)),
@@ -155,7 +163,12 @@ fn apply(setup: &Setup, queue: &[Pending], tx: &Sender<Message>) {
     let _ = tx.send(Message::Applied { installed: installed_rows(setup), icons: installed_icons(setup) });
 }
 
-fn install_file(setup: &Setup, path: &Path, tx: &Sender<Message>) {
+fn install_file(setup: &Setup, path: &Path, cancel: &AtomicBool, tx: &Sender<Message>) {
+    if cancel.load(Ordering::Relaxed) {
+        let _ = tx.send(Message::Step { index: 0, step: Step::Cancelled, reports: vec![Report::Info("Cancelled by you.".to_owned())] });
+        let _ = tx.send(Message::Applied { installed: installed_rows(setup), icons: installed_icons(setup) });
+        return;
+    }
     let (mut manager, _) = setup.manager();
     let _ = tx.send(Message::Step { index: 0, step: Step::Running, reports: Vec::new() });
     let outcome = std::fs::read(path).map_err(|error| format!("The package archive could not be opened: {error}. Download it again.")).and_then(|bytes| manager.install_from_file(&bytes).map_err(|e| e.to_string()));
@@ -182,8 +195,8 @@ pub fn spawn(pcm: &mut Pcm, job: Job) {
             let icons = if result.is_ok() { setup.manager().0.repository_package_icons(&repository) } else { BTreeMap::new() };
             let _ = tx.send(Message::Loaded { repository, result, reports, icons });
         }
-        Job::Apply(queue) => apply(&setup, &queue, &tx),
-        Job::InstallFile(path) => install_file(&setup, &path, &tx),
+        Job::Apply(queue, cancel) => apply(&setup, &queue, &cancel, &tx),
+        Job::InstallFile(path, cancel) => install_file(&setup, &path, &cancel, &tx),
         Job::Fetch(url) => {
             let result = ContentManager::fetch_repository(&url).map(|repository| repository.name).map_err(|e| e.to_string());
             let _ = tx.send(Message::Fetched { url, result });
