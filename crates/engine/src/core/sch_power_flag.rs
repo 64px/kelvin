@@ -164,7 +164,7 @@ mod tests {
     fn the_power_flag_does_not_cover_its_host() {
         let (_dir, mut engine) = project("power-flag-angle");
         engine.apply_batch(&[call("symbol.place", json!({ "document": "p.kicad_sch", "lib_id": "Device:R", "at": [25_400_000, 25_400_000] }))]).unwrap();
-        let (pin, host_id, _) = pin_at(&engine, "Device:R", [25_400_000, 25_400_000 - 3_810_000]);
+        let (pin, host_id, _) = pin_at(&engine, "Device:R", [25_400_000, 25_400_000 + 3_810_000]);
         let applied = engine
             .apply_batch(&[call("symbol.add_power_flag", json!({ "document": "p.kicad_sch", "at": [i64::from(pin.x) * 100, i64::from(pin.y) * 100] }))])
             .unwrap();
