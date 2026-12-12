@@ -260,6 +260,10 @@ impl Field {
         self.input = Input::Many(ticked);
     }
 
+    pub(crate) fn set_layer_names(&mut self, layers: &[kelvin_engine::pcb::layer::PcbLayerId], board: &kelvin_engine::pcb::board::Board) {
+        self.named = layers.iter().map(|&layer| (layer.name(), crate::shell::names::layer_name(board, layer))).collect();
+    }
+
     pub(crate) fn set_choices(&mut self, values: &[String], chosen: Option<usize>) {
         self.schema = json!({ "type": "string", "enum": values });
         self.input = Input::Choice(chosen);
@@ -1183,12 +1187,8 @@ pub fn record_messages(s: &mut State) {
 pub fn record_report(s: &mut State, command: &str, dry_run: bool) {
     let summary = super::form_report::summary_line(command, &s.last_output, dry_run);
     let rows = s.last_output["messages"].as_array().or_else(|| s.last_output["report"].as_array());
-    let messages: Vec<(String, String)> = rows
-        .into_iter()
-        .flatten()
-        .filter(|message| !message["message"].as_str().or_else(|| message["text"].as_str()).unwrap_or_default().is_empty())
-        .map(|message| (message["severity"].as_str().unwrap_or("info").to_owned(), message["message"].as_str().or_else(|| message["text"].as_str()).unwrap_or_default().to_owned()))
-        .collect();
+    let messages = rows.into_iter().flatten()
+        .filter_map(|message| super::form_names::report(s, command, message)).collect();
     let details = Details::of(&s.last_output["details"]);
     let descriptions: Vec<(String, Vec<String>)> = rows
         .into_iter()
@@ -1349,7 +1349,7 @@ fn choice_field(field: &Field, index: usize, chosen: Option<usize>, inline: Opti
     let required = field.def.required || !field.choice_labels.is_empty();
     let name = field.def.name;
     let chips = field.choices().iter().enumerate().map(|(i, value)| {
-        let label = field.choice_labels.get(i).map_or_else(|| value.as_str().map_or_else(|| value.to_string(), str::to_owned), |l| l.clone());
+        let label = super::form_names::choice(field, i, value);
         let chip = chip(format!("arg-{name}-{i}"), label, chosen == Some(i), c).on_press(move |s: &mut State| {
             if let Some(Input::Choice(chosen)) = s.palette.form.as_mut().map(|f| &mut f.fields[index].input) {
                 *chosen = if *chosen == Some(i) && !required { None } else { Some(i) };
@@ -1676,7 +1676,7 @@ pub(crate) fn about_text(form: &Form) -> String {
 
 pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
     let c = &s.theme.c;
-    let about = (form.dialog.is_none() && !form.export.as_ref().is_some_and(|export| export.log.is_some())).then(|| el().w_full().px(space::DIALOG_PAD).pt(8.0).child(text(about_text(form)).font(ty::LABEL).color(c.ink_muted).w_full().max_lines(3)));
+    let about = (form.dialog.is_none() && !form.export.as_ref().is_some_and(|export| export.log.is_some())).then(|| el().w_full().px(space::DIALOG_PAD).pt(8.0).child(text(about_text(form)).font(ty::LABEL).color(c.ink_muted).w_full().wrap()));
     let reported = form.export.as_ref().is_some_and(|export| export.log.is_some());
     let below = form.export.as_ref().and_then(|export| export.spec.job).and_then(|job| job.extras).and_then(|extras| (extras.below)(s, c));
     let fields = match form.dialog {

@@ -633,7 +633,7 @@ impl State {
         let revision = engine.revision();
         let asked = asked.unwrap_or_else(|| calls.clone());
         let author = self.agent_name(session);
-        let (commands, files) = outside::card_lines(&asked, SUMMARY_COMMANDS);
+        let (commands, files) = outside::card_lines(self, &calls, &asked, SUMMARY_COMMANDS);
         self.doc.agent.proposal = Some(Proposal {
             title: describe(&calls),
             author: author.clone(),

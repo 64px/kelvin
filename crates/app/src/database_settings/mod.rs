@@ -3,6 +3,7 @@
 pub mod scenes;
 mod view;
 
+use crate::shell::explain::{ErrorKind, explain};
 use std::path::{Path, PathBuf};
 
 use kelvin_engine::database::lib_settings::{DatabaseCacheSettings, DatabaseLibSettings, DatabaseSource};
@@ -23,6 +24,7 @@ pub struct DatabaseSettingsDialog {
     pub plugin: SchIoDatabase,
     pub load_error: Option<String>,
     pub connection_status: String,
+    details: Option<String>,
     pub libraries_status: String,
     pub kit: Kit,
 }
@@ -45,13 +47,14 @@ impl State {
     pub fn open_database_settings(&mut self, path: &Path) {
         let kit = kit(&self.theme.c);
         let mut settings = DatabaseLibSettings::new(path);
-        let load_error = settings.load_from_file().err().map(|_| format!("Could not load database library: settings file {} missing or invalid", path.display()));
+        let issue = settings.load_from_file().err().map(|error| explain(ErrorKind::CannotRead, &error.to_string(), Some(path)));
         let mut opened = DatabaseSettingsDialog {
             path: path.to_owned(),
             source: settings.source.clone(),
             cache: settings.cache.clone(),
             plugin: SchIoDatabase::new(),
-            load_error,
+            details: issue.as_ref().map(|error| error.details.clone()),
+            load_error: issue.map(|error| error.cause),
             connection_status: String::new(),
             libraries_status: String::new(),
             kit,
@@ -68,17 +71,24 @@ impl State {
         let opened = dialog(self);
         match opened.plugin.test_connection() {
             Ok(()) => {
+                opened.details = None;
                 opened.connection_status = "Connected to the database.".to_owned();
                 self.database_settings_reload();
             }
-            Err(message) => opened.connection_status = format!("Database connection failed: {message}"),
+            Err(message) => {
+                let issue = explain(ErrorKind::Driver, &message, None);
+                opened.connection_status = issue.cause;
+                opened.details = Some(issue.details);
+            }
         }
     }
 
     pub fn database_settings_reload(&mut self) {
         let opened = dialog(self);
         if let Err(cause) = opened.plugin.test_connection() {
-            opened.libraries_status = format!("No connection to the database: {cause}. Check the connection settings and reconnect.");
+            let issue = explain(ErrorKind::Driver, &cause, None);
+            opened.libraries_status = issue.cause;
+            opened.details = Some(issue.details);
             return;
         }
         let count = opened.plugin.get_sub_library_names().map_or(0, |names| names.len());

@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 kicad/tools/kicad_manager_control.cpp (NewFromRepository) and common/dialogs/git/dialog_git_repository.cpp.
 
+use crate::shell::explain::{ErrorKind, Explained, explain, details};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
@@ -37,6 +38,7 @@ pub struct Form {
     pub key_readable: bool,
     pub key_encrypted: bool,
     pub error: Option<String>,
+    details: Option<String>,
     job: Option<Job>,
 }
 
@@ -54,12 +56,18 @@ impl Default for Form {
             key_readable: false,
             key_encrypted: false,
             error: None,
+            details: None,
             job: None,
         }
     }
 }
 
 impl Form {
+    fn failed(&mut self, issue: Explained) {
+        self.error = Some(issue.cause);
+        self.details = Some(issue.details);
+    }
+
     pub fn connection(&self) -> usize {
         self.kind.unwrap_or_else(|| match address_conn_type(self.url.text.trim()) {
             ConnType::Https => 0,
@@ -140,6 +148,7 @@ fn arguments(form: &Form, target: &Path) -> Value {
 }
 
 pub fn start(s: &mut State) {
+    s.manager.cloning.details = None;
     if s.manager.cloning.busy() {
         return;
     }
@@ -153,7 +162,7 @@ pub fn start(s: &mut State) {
         return;
     }
     if let Err(error) = std::fs::create_dir_all(&target) {
-        s.manager.cloning.error = Some(format!("Folder '{}' could not be created: {error}. Make sure you have write permissions and try again.", target.display()));
+        s.manager.cloning.failed(explain(ErrorKind::CannotWrite, &error.to_string(), Some(&target)));
         return;
     }
     let args = arguments(&s.manager.cloning, &target);
@@ -196,7 +205,7 @@ pub fn take(s: &mut State) -> bool {
     let target = job.target.clone();
     s.manager.cloning.job = None;
     match result {
-        Err(error) => s.manager.cloning.error = Some(error),
+        Err(error) => s.manager.cloning.failed(explain(ErrorKind::Network, &error, None)),
         Ok(value) => {
             let first = value["projects"].as_array().and_then(|projects| projects.first()).and_then(Value::as_str).map(str::to_owned);
             match first {
@@ -302,7 +311,7 @@ pub fn pane(s: &State, height: f32) -> El {
     let browse = button("clone-browse-folder", "Browse\u{2026}", false, &s.theme.kit).on_press(|s: &mut State| super::ask_folder(s));
     let shown = if s.manager.new_folder { target(s) } else { PathBuf::from(s.manager.folder.text.trim()) };
     let location = text(if f.name.text.trim().is_empty() && s.manager.new_folder { "Enter the address of the repository.".to_owned() } else { shown.display().to_string() }).font(ty::MICRO).color(c.ink_muted).truncate();
-    let error = f.error.clone().map(|e| text(e).font(ty::LABEL).color(c.error).wrap());
+    let error = f.error.clone().map(|e| row().gap(crate::theme::space::ROW_PAD).child(text(e).font(ty::LABEL).color(c.error).shrink().wrap()).children(f.details.as_deref().map(|raw| details(raw, c))));
     let label = if f.busy() { "Cloning\u{2026}" } else { "Clone" };
     let go = button("clone-start", label, true, &s.theme.kit).on_press(|s: &mut State| start(s));
     let form = col()
@@ -341,6 +350,6 @@ pub fn scene(s: &mut State, name: &str) {
         f.password = TextEdit::new("secret");
     }
     if name == "clone-error" {
-        f.error = Some("fatal: repository '/projects/no-such-repository' does not exist".to_owned());
+        f.failed(explain(ErrorKind::Network, "fatal: repository '/projects/no-such-repository' does not exist", None));
     }
 }

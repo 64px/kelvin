@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 kicad/dialogs/panel_jobset.cpp (PANEL_JOBSET): the jobs and the destinations of a jobset file, with Save Jobset and Generate All Destinations.
 
+use crate::shell::explain::{ErrorKind, describe, details, explain};
 use std::path::{Path, PathBuf};
 
 use kelvin_engine::jobs::jobset::{DestinationType, Jobset, JobsetJob};
@@ -70,13 +71,13 @@ pub fn open(s: &mut State, path: &Path) {
 }
 
 pub fn create(s: &mut State, path: &Path) {
-    if path.exists() && std::fs::remove_file(path).is_err() {
-        s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Jobset", format!("Cannot replace {}", file_name(path)));
+    if path.exists() && let Err(error) = std::fs::remove_file(path) {
+        s.say_error(explain(ErrorKind::CannotWrite, &error.to_string(), Some(path)));
         return;
     }
     match kelvin_engine::atomic_file::write(path.as_ref(), Jobset::new(Vec::new(), Vec::new()).to_text().as_bytes()) {
         Ok(()) => open(s, path),
-        Err(error) => s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Jobset", format!("Cannot create {}: {error}", file_name(path))),
+        Err(error) => s.say_error(explain(ErrorKind::CannotWrite, &error.to_string(), Some(path))),
     }
 }
 
@@ -97,7 +98,7 @@ fn load(s: &mut State, path: &Path) {
             s.manager.editor = Some(Box::new(Editor { path: path.to_path_buf(), jobset, saved, adding: false, adding_destination: false, error: None, selected: None, options: Vec::new(), log: None }));
             s.manager.pane = Pane::Jobset;
         }
-        Err(error) => s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Jobset", format!("Cannot open {}: {error}", file_name(path))),
+        Err(error) => s.say_error(explain(ErrorKind::CannotRead, &error.to_string(), Some(path))),
     }
 }
 
@@ -122,7 +123,8 @@ pub fn save(s: &mut State) -> bool {
             true
         }
         Err(error) => {
-            editor.error = Some(format!("Cannot write {}: {error}", file_name(&editor.path)));
+            let issue = explain(ErrorKind::CannotWrite, &error.to_string(), Some(&editor.path));
+            s.say_error(issue);
             false
         }
     }
@@ -229,7 +231,8 @@ fn commit(editor: &mut Editor, k: usize, value: Value) {
     let Value::Object(mut settings) = entry.job.to_settings() else { return };
     settings.insert(field.key.clone(), value);
     if let Err(error) = entry.job.read_params(&Value::Object(settings)) {
-        editor.error = Some(error.to_string());
+        eprintln!("kelvin: {error}");
+        editor.error = Some(format!("Check the value of {} and try again.", field.label));
     }
 }
 
@@ -323,14 +326,18 @@ fn icon_button(key: String, glyph: &'static rune::Icon, help: &str, enabled: boo
         .child(icon(glyph, 14.0).color(if enabled { c.ink_muted } else { c.rule }))
 }
 
-fn layer_checklist(k: usize, names: &[String], on: &[kelvin_engine::pcb::layer::PcbLayerId], label: &str, kit: &rune_kit::Kit, c: &Colors) -> El {
+fn layer_checklist(s: &State, k: usize, names: &[String], on: &[kelvin_engine::pcb::layer::PcbLayerId], label: &str, kit: &rune_kit::Kit, c: &Colors) -> El {
     let (copper, technical): (Vec<&String>, Vec<&String>) = names.iter().partition(|name| name.ends_with(".Cu"));
     let column = |names: Vec<&String>| {
         col().gap(1.0).shrink().min_w(0.0).children(
             names
                 .into_iter()
                 .map(|name| {
-                    let chosen = kelvin_engine::pcb::layer::PcbLayerId::name_to_layer(name).is_some_and(|layer| on.contains(&layer));
+                    let layer = kelvin_engine::pcb::layer::PcbLayerId::name_to_layer(name);
+                    let chosen = layer.is_some_and(|layer| on.contains(&layer));
+                    let display = layer.map_or_else(|| name.clone(), |layer| {
+                        s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).map_or_else(|| layer.standard_name(), |(_, board)| crate::shell::names::layer_name(board, layer))
+                    });
                     let pressed = name.clone();
                     let toggled = name.clone();
                     row().key(format!("jobset-option-{k}-{name}"))
@@ -342,8 +349,8 @@ fn layer_checklist(k: usize, names: &[String], on: &[kelvin_engine::pcb::layer::
                         .hover(c.hover).press(c.pressed)
                         .cursor(Cursor::Pointer)
                         .on_press(move |s: &mut State| toggle_layer(s, k, &pressed))
-                        .child(Checkbox::new(chosen).label(name.clone()).hide_label().on_toggle(move |s: &mut State| toggle_layer(s, k, &toggled)).build(kit).key(format!("jobset-option-{k}-{name}-box")))
-                        .child(text(name.clone()).font(ty::LABEL).color(c.ink))
+                        .child(Checkbox::new(chosen).label(display.clone()).hide_label().on_toggle(move |s: &mut State| toggle_layer(s, k, &toggled)).build(kit).key(format!("jobset-option-{k}-{name}-box")))
+                        .child(text(display.clone()).font(ty::LABEL).color(c.ink).shrink().truncate().help_when_truncated(display))
                 })
                 .collect::<Vec<El>>(),
         )
@@ -351,7 +358,8 @@ fn layer_checklist(k: usize, names: &[String], on: &[kelvin_engine::pcb::layer::
     row().role("group").label(label.to_owned()).gap(28.0).items_start().grow(1.0).shrink().min_w(0.0).px(6.0).py(6.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).child(column(copper)).child(column(technical))
 }
 
-fn option_row(k: usize, field: &OptionField, t: &crate::theme::Theme) -> El {
+fn option_row(s: &State, k: usize, field: &OptionField) -> El {
+    let t = &s.theme;
     let c = &t.c;
     let label = field.label.clone();
     let chips = |children: Vec<El>| row().role("radiogroup").label(label.clone()).flex_wrap().gap(6.0).grow(1.0).shrink().min_w(0.0).children(children);
@@ -370,7 +378,7 @@ fn option_row(k: usize, field: &OptionField, t: &crate::theme::Theme) -> El {
                 })
                 .collect(),
         ),
-        Kind::Layers(names) => layer_checklist(k, names, &chosen_layers(&field.value), &field.label, &t.kit, c),
+        Kind::Layers(names) => layer_checklist(s, k, names, &chosen_layers(&field.value), &field.label, &t.kit, c),
         Kind::Fixed => text(jobset_options::choice_label(&field.value)).font(ty::LABEL).color(c.ink).grow(1.0),
         Kind::Text | Kind::List => row().h(space::CONTROL).px(10.0).items_center().grow(1.0).shrink().min_w(0.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).child(
             text_input(&field.edit, ty::BODY).color(c.ink)
@@ -403,7 +411,7 @@ fn job_row(i: usize, entry: &JobsetJob, last: bool, selected: bool, c: &Colors) 
         .label(description.clone())
         .on_press(move |s: &mut State| select(s, i))
         .child(text(format!("{}", i + 1)).font(ty::FIGURE).color(c.ink_muted).w(20.0))
-        .child(col().shrink().child(text(description).font(ty::LABEL_STRONG).color(c.ink).truncate()).child(text(entry.job_type.clone()).font(ty::MICRO).color(c.ink_muted).truncate()))
+        .child(col().shrink().child(text(description).font(ty::LABEL_STRONG).color(c.ink).truncate()).child(text(source_of(&entry.job_type)).font(ty::MICRO).color(c.ink_muted).truncate()))
         .child(spacer())
         .child(icon_button(format!("jobset-up-{i}"), &glyphs::CHEVRON_UP, "Move up", i > 0, c).on_press(move |s: &mut State| shift(s, i, -1)))
         .child(icon_button(format!("jobset-down-{i}"), &glyphs::CHEVRON_DOWN, "Move down", !last, c).on_press(move |s: &mut State| shift(s, i, 1)))
@@ -411,7 +419,7 @@ fn job_row(i: usize, entry: &JobsetJob, last: bool, selected: bool, c: &Colors) 
 }
 
 fn type_row(job_type: &'static str, c: &Colors) -> El {
-    let description = Job::create(job_type).map(|job| job.default_description()).unwrap_or_default();
+    let description = crate::shell::names::job_title(job_type);
     row().key(format!("jobset-type-{job_type}"))
         .h(space::ROW_H)
         .px(space::ROW_PAD)
@@ -426,7 +434,7 @@ fn type_row(job_type: &'static str, c: &Colors) -> El {
         .on_press(move |s: &mut State| add(s, job_type))
         .child(text(description).font(ty::LABEL).color(c.ink))
         .child(spacer())
-        .child(text(job_type).font(ty::MICRO).color(c.ink_muted))
+        .child(text(source_of(job_type)).font(ty::MICRO).color(c.ink_muted))
 }
 
 fn section(title: &str, count: usize, c: &Colors) -> El {
@@ -435,9 +443,9 @@ fn section(title: &str, count: usize, c: &Colors) -> El {
 
 fn source_of(job_type: &str) -> &'static str {
     if job_type.starts_with("pcb_") {
-        "PCB"
+        "Board"
     } else if job_type.starts_with("sch_") {
-        "SCH"
+        "Schematic"
     } else {
         ""
     }
@@ -485,7 +493,15 @@ fn log_panel(s: &State, editor: &Editor, destination: &kelvin_engine::jobs::jobs
             .child(spacer())
             .child(text(source_of(&job.job_type)).font(ty::MICRO).color(c.ink_muted))
     });
-    let messages = jobs.get(selected).and_then(|job| log.jobs.iter().find(|entry| entry.id == job.id)).map(|entry| entry.messages.as_str()).filter(|messages| !messages.is_empty()).unwrap_or("No output messages");
+    let result = jobs.get(selected).and_then(|job| log.jobs.iter().find(|entry| entry.id == job.id));
+    let messages = result.map(|entry| entry.messages.as_str()).filter(|messages| !messages.is_empty()).unwrap_or("No output messages");
+    let body = if result.is_some_and(|entry| !entry.success) {
+        let issue = describe(ErrorKind::Job, messages, None);
+        col().gap(crate::theme::step::S1H).child(text(issue.title).font(ty::LABEL_STRONG).color(c.error))
+            .child(text(issue.cause).font(ty::LABEL).color(c.ink).wrap()).child(details(&issue.details, c))
+    } else {
+        text(messages.to_owned()).font(ty::MONO).color(c.ink).wrap()
+    };
     Some(
         col().key("jobset-log")
             .px(space::ROW_PAD)
@@ -494,7 +510,7 @@ fn log_panel(s: &State, editor: &Editor, destination: &kelvin_engine::jobs::jobs
             .gap(4.0)
             .child(text(format!("Destination: {name}")).font(ty::LABEL_STRONG).color(c.ink))
             .children(rows)
-            .child(col().key("jobset-log-messages").padding(8.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).h(120.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(text(messages.to_owned()).font(ty::MONO).color(c.ink).wrap())),
+            .child(col().key("jobset-log-messages").padding(8.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).h(120.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(body)),
     )
 }
 
@@ -566,7 +582,7 @@ pub fn view(s: &State, editor: &Editor, height: f32) -> El {
                 .flat_map(|(k, field)| {
                     let heading = field.section.filter(|title| !title.is_empty() && section != Some(*title)).map(|title| text(title).font(ty::LABEL_STRONG).color(c.ink).pt(12.0).pb(4.0));
                     section = field.section;
-                    heading.into_iter().chain(std::iter::once(option_row(k, field, &s.theme)))
+                    heading.into_iter().chain(std::iter::once(option_row(s, k, field)))
                 })
                 .collect();
             col().key("jobset-options").pl(40.0).pr(8.0).pb(8.0).gap(2.0).children(render).children(rows)

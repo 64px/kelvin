@@ -35,7 +35,8 @@ pub fn view(s: &State, d: &DatabaseSettingsDialog, window: [f32; 2]) -> El {
                 .py(4.0)
                 .items_center()
                 .child(Button::new("Test").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.database_settings_test()).build(&d.kit).key("database-test"))
-                .child(text(d.load_error.clone().unwrap_or_else(|| d.connection_status.clone())).font(ty::LABEL).color(if d.load_error.is_some() { c.error } else { c.ink_muted }).wrap().min_w(0.0).shrink().key("database-connection-status")),
+                .child(text(d.load_error.clone().unwrap_or_else(|| d.connection_status.clone())).font(ty::LABEL).color(if d.load_error.is_some() { c.error } else { c.ink_muted }).wrap().min_w(0.0).shrink().key("database-connection-status"))
+                .children(d.details.as_deref().map(|raw| crate::shell::explain::details(raw, c))),
         );
     let libraries = col().gap(2.0).child(group_label(c, "Libraries")).child(
         row().gap(12.0)

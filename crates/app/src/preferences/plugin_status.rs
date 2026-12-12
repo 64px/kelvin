@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 common/dialogs/panel_plugin_settings.cpp (validatePythonInterpreter, OnBtnDetectAutomaticallyClicked).
 
+use crate::shell::explain::{ErrorKind, explain};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{TryRecvError, channel};
@@ -39,10 +40,10 @@ pub fn valid_interpreter(interpreter: &str) -> bool {
 
 fn quick_status(enabled: bool, interpreter: &str) -> Option<String> {
     if !enabled {
-        return Some("KiCad API is not enabled; external Python plugins will not be available".to_owned());
+        return Some("Enable the KiCad API to run external Python plugins.".to_owned());
     }
     if !Path::new(interpreter).is_file() {
-        return Some("No valid Python interpreter chosen; external Python plugins will not be available".to_owned());
+        return Some("Choose a Python 3 interpreter to run external plugins.".to_owned());
     }
     None
 }
@@ -53,7 +54,7 @@ pub fn status(enabled: bool, interpreter: &str) -> String {
     }
     match python_version(interpreter) {
         Some(version) => format!("Found {version}"),
-        None => "Not a valid Python 3 interpreter".to_owned(),
+        None => explain(ErrorKind::Plugin, "The interpreter did not report Python 3.", Some(Path::new(interpreter))).cause,
     }
 }
 

@@ -277,13 +277,13 @@ fn shown(values: &Values, name: &str) -> bool {
     }
 }
 
-fn selected(s: &State, ids: &[String]) -> Option<Pad> {
+fn selected<'a>(s: &'a State, ids: &[String]) -> Option<(&'a kelvin_engine::pcb::board::Board, Pad)> {
     let boards = [s.engine.as_ref()?.design().board.as_ref().map(|(_, board)| &**board), s.footprint_editor.board.as_ref()];
     boards.into_iter().flatten().find_map(|board| {
         board.footprints.iter().find_map(|footprint| {
             let mut pad = footprint.pads.iter().find(|pad| ids.iter().any(|id| *id == pad.uuid.to_string()))?.clone();
             reverse_pad_of_back_footprint(board, footprint, &mut pad);
-            Some(pad)
+            Some((board, pad))
         })
     })
 }
@@ -383,7 +383,7 @@ fn changed(form: &mut Form, name: &str) {
 }
 
 fn load(s: &State, form: &mut Form) {
-    let Some(pad) = selected(s, &form.ids) else { return };
+    let Some((board, pad)) = selected(s, &form.ids) else { return };
     let pad = &pad;
     let layers = pad.padstack.layer_set;
     let copper = layers.and(Lset::all_cu());
@@ -396,9 +396,10 @@ fn load(s: &State, form: &mut Form) {
         (PadAttrib::Npth, _) => "npth",
     });
     form.fill("number", &pad.number);
-    let net = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| usize::try_from(pad.net).ok().and_then(|code| board.nets.get(code)));
+    let net = usize::try_from(pad.net).ok().and_then(|code| board.nets.get(code));
+    let shown = |layer| crate::shell::names::layer_name(board, layer);
     let side = match copper.ui_order().as_slice() {
-        [one] => one.name(),
+        [one] => shown(*one),
         _ => String::new(),
     };
     form.subject = subject_line([&format!("Pad {}", pad.number), &net.map_or_else(String::new, |name| crate::shell::net_name::display_net(name)), &side]);
@@ -418,8 +419,7 @@ fn load(s: &State, form: &mut Form) {
         PadProp::Pressfit => "pressfit",
     });
     load_shape(form, pad.padstack.copper_layer(F_CU));
-    let count = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).map(|(_, board)| board.copper_layer_count).or_else(|| s.footprint_editor.board.as_ref().map(|board| board.copper_layer_count)).unwrap_or(2);
-    let stack = copper_stack(count);
+    let stack = copper_stack(board.copper_layer_count);
     let mut store = Map::new();
     for (layer, defined) in &pad.padstack.copper_props {
         load_shape(form, defined);
@@ -427,6 +427,9 @@ fn load(s: &State, form: &mut Form) {
     }
     load_shape(form, pad.padstack.copper_layer(F_CU));
     form.fill("layer_values", &Value::Object(store).to_string());
+    if let Some(field) = form.fields.iter_mut().find(|field| field.def.name == "edit_layer") {
+        field.set_layer_names(&stack, board);
+    }
     form.fill("copper", &stack.iter().map(|layer| layer_name(layer.0)).collect::<Vec<_>>().join(","));
     form.fill("editing", &layer_name(F_CU.0));
     form.choose("padstack_mode", PADSTACK_MODES[pad.padstack.mode as usize]);
@@ -472,6 +475,9 @@ fn load(s: &State, form: &mut Form) {
     form.choose("copper_smd", if copper.contains(B_CU) { "back" } else { "front" });
     for (name, layer, _) in TECHNICAL {
         form.toggle(name, layers.contains(layer));
+        if let Some(field) = form.fields.iter_mut().find(|field| field.def.name == name) {
+            field.label = shown(layer);
+        }
     }
     let overrides = [
         ("clearance", pad.padstack.copper_layer(F_CU).clearance),

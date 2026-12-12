@@ -587,7 +587,7 @@ pub fn scene_conflict(s: &mut State) {
     if let Some(e) = editor(s)
         && let Some(at) = e.selected
     {
-        e.edit_item(at, kelvin_engine::action::hotkeys_basic::key_code_from_key_name("Ctrl+S"), false);
+        e.edit_item(at, kelvin_engine::action::hotkeys_basic::MD_CTRL + 'S' as i32, false);
     }
 }
 

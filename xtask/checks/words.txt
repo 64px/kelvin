@@ -1,0 +1,95 @@
+crates/app/src/calculator/mod.rs|raw-error|{error}. The values stay for this session; fix the folder to keep them.
+crates/app/src/dialogs/page_settings.rs|identifier|A .kicad_wks file of the project folder.
+crates/app/src/dialogs/page_settings.rs|identifier|drawing_sheet
+crates/app/src/dialogs/page_settings.rs|identifier|drawing_sheet_source
+crates/app/src/dialogs/page_settings.rs|raw-error|The drawing sheet could not be loaded: {error}.
+crates/app/src/dialogs/pcb/create_array.rs|identifier|stagger_along
+crates/app/src/dialogs/pcb/exchange_footprints.rs|identifier|library_id
+crates/app/src/dialogs/pcb/footprint_properties.rs|identifier|copper_layers
+crates/app/src/dialogs/pcb/footprint_properties.rs|identifier|jumper_pad_groups
+crates/app/src/dialogs/pcb/footprint_properties.rs|identifier|net_tie_pad_groups
+crates/app/src/dialogs/pcb/pad_properties.rs|identifier|edit_layer
+crates/app/src/dialogs/pcb/pad_properties.rs|identifier|hole_shape
+crates/app/src/dialogs/pcb/pad_properties.rs|identifier|layer_values
+crates/app/src/dialogs/pcb/pad_properties.rs|identifier|padstack_mode
+crates/app/src/dialogs/pcb/position_relative.rs|identifier|reference_item
+crates/app/src/dialogs/pcb/rule_area_properties.rs|identifier|component_class
+crates/app/src/dialogs/pcb/rule_area_properties.rs|identifier|outline_style
+crates/app/src/dialogs/pcb/track_via_properties.rs|identifier|edit_layer
+crates/app/src/dialogs/pcb/track_via_properties.rs|identifier|padstack_mode
+crates/app/src/dialogs/pcb/zone_properties.rs|identifier|corner_smoothing
+crates/app/src/dialogs/pcb/zone_properties.rs|identifier|fill_mode
+crates/app/src/dialogs/pcb/zone_properties.rs|identifier|hatch_offsets
+crates/app/src/dialogs/pcb/zone_properties.rs|identifier|island_removal
+crates/app/src/dialogs/pcb/zone_properties.rs|identifier|outline_style
+crates/app/src/dialogs/sch/image_properties.rs|spelling|The pixels turn grey when you press OK.
+crates/app/src/drawing_sheet_editor/mod.rs|raw-error|error.to_string()
+crates/app/src/drawing_sheet_editor/panel.rs|identifier|height_mm
+crates/app/src/drawing_sheet_editor/panel.rs|identifier|width_mm
+crates/app/src/fields_table/export.rs|identifier|field_delimiter
+crates/app/src/fields_table/export.rs|identifier|ref_delimiter
+crates/app/src/fields_table/export.rs|identifier|ref_range_delimiter
+crates/app/src/fields_table/export.rs|identifier|string_delimiter
+crates/app/src/footprint_editor/libraries.rs|raw-error|error.to_string()
+crates/app/src/footprint_editor/mod.rs|raw-error|Can't save file '{}': {error}
+crates/app/src/footprint_editor/mod.rs|raw-error|Insufficient permissions to write file '{}': {error}
+crates/app/src/footprint_editor/mod.rs|raw-error|error.to_string()
+crates/app/src/gerbview/display.rs|raw-error|{editor}: {error}
+crates/app/src/gerbview/export.rs|raw-error|'{}' could not be written: {error}. Choose another folder.
+crates/app/src/gerbview/mod.rs|raw-error|{error}. Drop the files on the Gerber view instead.
+crates/app/src/image_converter/mod.rs|raw-error|error.to_string()
+crates/app/src/lib_links/mod.rs|identifier|lib_id
+crates/app/src/library_tables/options.rs|modifier|Append Selected Option
+crates/app/src/library_tables/options.rs|modifier|Option
+crates/app/src/library_tables/options.rs|modifier|Option Choices
+crates/app/src/library_tables/options.rs|modifier|Select an Option Choice in the list above, and then click the Append Selected Option button.
+crates/app/src/pcm_dialog/mod.rs|raw-error|Could not save the list of installed packages: {error}
+crates/app/src/pcm_dialog/mod.rs|raw-error|error.to_string()
+crates/app/src/preferences/appearance.rs|raw-error|The choice could not be saved: {error}. Try again.
+crates/app/src/preferences/mod.rs|identifier|The appearance could not be saved to kelvin.json.
+crates/app/src/preferences/mod.rs|identifier|The graphics adapter could not be saved to kelvin.json.
+crates/app/src/preferences/mod.rs|identifier|The move setting could not be saved to kelvin.json.
+crates/app/src/preferences/mod.rs|raw-error|The color theme could not be written: {error}
+crates/app/src/project_manager/files.rs|raw-error|Could not start the drawing sheet editor: {error}
+crates/app/src/project_manager/mod.rs|raw-error|Could not start the text editor: {error}
+crates/app/src/project_manager/tree_ops.rs|raw-error|Could not start the text editor: {error}
+crates/app/src/remote_symbols/mod.rs|raw-error|error.to_string()
+crates/app/src/setup/mod.rs|identifier|The design has no project file (.kicad_pro), so it has no project settings.
+crates/app/src/shell/checks/inspect.rs|raw-error|error.to_string()
+crates/app/src/shell/checks/run.rs|raw-error|error.to_string()
+crates/app/src/shell/language.rs|raw-error|error.to_string()
+crates/app/src/shell/layers_panel/colors.rs|raw-error|The setting could not be saved: {error}
+crates/app/src/shell/layers_panel/presets.rs|please|Default presets cannot be modified.\nPlease use a different name.
+crates/app/src/shell/library_open.rs|raw-error|Could not start the file explorer program '{program}': {error}
+crates/app/src/shell/os_open.rs|identifier|This folder has no .kicad_pro file. Open a project with Open Project.
+crates/app/src/shell/palette/form_alternates.rs|identifier|alt_name
+crates/app/src/shell/palette/form_alternates.rs|identifier|alt_shape
+crates/app/src/shell/palette/form_alternates.rs|identifier|alt_type
+crates/app/src/shell/palette/hotkeys.rs|raw-error|{}: {error}
+crates/app/src/shell/plot_board.rs|identifier|black_and_white
+crates/app/src/shell/plot_board.rs|identifier|dxf_units
+crates/app/src/shell/plot_board.rs|identifier|gerber_precision
+crates/app/src/shell/plugin_runner.rs|raw-error|Python did not start: {error}
+crates/app/src/shell/plugin_runner.rs|raw-error|The backup of the board did not write: {error}
+crates/app/src/shell/print_board.rs|identifier|print_output_file
+crates/app/src/shell/print_board.rs|identifier|printer_name
+crates/app/src/shell/saving.rs|raw-error|Your files are saved. Kelvin could not write the record it uses to recover an interrupted save.\n{error}
+crates/app/src/shell/tools/route/autoroute.rs|raw-error|error.to_string()
+crates/app/src/shell/tools/sheet_draw.rs|raw-error|error.to_string()
+crates/app/src/simulator/export.rs|raw-error|Cannot write {}: {error}
+crates/app/src/simulator/mod.rs|identifier|x_axis
+crates/app/src/simulator/mod.rs|raw-error|Could not save the ngspice path to '{}': {error}
+crates/app/src/simulator/mod.rs|raw-error|error.to_string()
+crates/app/src/simulator/tabs.rs|raw-error|error.to_string()
+crates/app/src/symbol_checker/mod.rs|raw-error|error.to_string()
+crates/app/src/symbol_editor/mod.rs|raw-error|Can't save file '{}': {error}
+crates/app/src/symbol_editor/mod.rs|raw-error|error.to_string()
+crates/app/src/vcs/mod.rs|identifier|date_text
+crates/app/src/vcs/mod.rs|identifier|default_ssh_key
+crates/app/src/vcs/mod.rs|identifier|iso_text
+crates/app/src/vcs/mod.rs|identifier|project_prefix
+crates/app/src/vcs/mod.rs|identifier|remote_url
+crates/app/src/vcs/mod.rs|identifier|remote_user
+crates/app/src/vcs/mod.rs|identifier|ssh_key
+crates/app/src/viewer3d/export.rs|raw-error|Can't save file: {error}
+crates/app/src/viewer3d/parts.rs|raw-error|The choice could not be saved: {error}
