@@ -728,7 +728,7 @@ fn the_simulator_keys_work_in_the_full_view_and_in_a_clicked_dock() {
     use rune::{Key, KeyEvent, Mods};
     let (directory, s) = demo_copy("keys");
     let mut rt = super::layout_tests::runtime(1440.0, 900.0);
-    rt.state = s;
+    rt.update(|state: &mut State, _| *state = s);
     let frames = |rt: &mut rune::Runtime<State>| (0..30).for_each(|_| {
         rt.frame(1.0 / 60.0);
     });
@@ -743,22 +743,27 @@ fn the_simulator_keys_work_in_the_full_view_and_in_a_clicked_dock() {
         rt.pointer_up(x + 24.0, y + 14.0);
         rt.frame(1.0 / 60.0);
     };
-    rt.state.open_simulator();
-    rt.state.simulator_expand(true);
+    rt.update(|s: &mut State, _| {
+        s.open_simulator();
+        s.simulator_expand(true);
+    });
     frames(&mut rt);
     press(&mut rt, "r", false);
     assert_eq!(sim(&mut rt.state).command.text, "r", "a letter typed into the command field stays there");
     assert!(sim(&mut rt.state).run.is_none());
-    sim(&mut rt.state).command = rune::TextEdit::new("");
+    rt.update(|s: &mut State, _| sim(s).command = rune::TextEdit::new(""));
     press(&mut rt, "n", true);
     assert!(sim(&mut rt.state).analysis.is_some(), "mod+n works while the command field has focus");
-    rt.state.simulator_analysis_cancel();
+    rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
     frames(&mut rt);
+    assert!(sim(&mut rt.state).analysis.is_none(), "Escape closes the analysis form");
     click_title(&mut rt, "simulator");
     press(&mut rt, "r", false);
     assert!(sim(&mut rt.state).run.is_some(), "R runs after a click in the full view");
-    sim(&mut rt.state).run = None;
-    rt.state.simulator_expand(false);
+    rt.update(|s: &mut State, _| {
+        sim(s).run = None;
+        s.simulator_expand(false);
+    });
     frames(&mut rt);
     click_title(&mut rt, "simulator-dock");
     press(&mut rt, "r", false);
