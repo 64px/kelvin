@@ -32,8 +32,6 @@ pub(super) fn walk(s: &State, q: &str, path: &str, items: &'static [Item], hits:
         if !q.trim().is_empty() && !matches!(target, Target::Engine(_)) {
             if menu_label.eq_ignore_ascii_case(q.trim()) {
                 score += 100_000;
-            } else if menu_label.to_lowercase().starts_with(&q.trim().to_lowercase()) {
-                score += 1_000;
             }
         }
         let disabled = disabled(s, &target);
