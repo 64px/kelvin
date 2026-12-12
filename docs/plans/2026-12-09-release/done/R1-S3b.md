@@ -1,0 +1,12 @@
+# R1-S3b Verified checkpoints and verification timings
+Lane: R-2   Model: Astra 6.3 High   Branch: int/R-2   Commit: 53ece4943
+Files changed: 8, led by pcb_route_verify.rs, pcb_route_auto.rs, checkpoint.rs, job.rs and route_critic_tests.rs.
+Steps done: 1 to 3, 4a and 4b. Steps open: 4c and 6 need the timed rows. Step 5 depends on 4c.
+Ran: route-bench whole --row onair.cancel2000 before the change, using the 39f0a8939 optimized binary. Stop latency 24,513 ms, 11 kept, 0 new KiCad DRC.
+Ran: cargo test -p kelvin-engine --lib -- a_stop_returns_the_last_verified a_prefix_that_passes crit_cancel_keeps max_seconds_stops discarding_a_job a_cancelled_autoroute a_stopped_job_still each_agent_run_of_the_router
+Result: 9 passed, 0 failed, 0 ignored, 2797 filtered out.
+Tests added: a_stop_returns_the_last_verified_prefix_without_checking_again, a_prefix_that_passes_the_gate_still_passes_when_taken_alone. Both failed with the old loop (no stop, all 40 and 16 routed).
+Scenes: none.
+Deviations: the verified log is copied because later rip-up can replace its entries. The zone test checks the saved board's connectivity after a stop. The cache compares copper too, since a modification can keep the same UUID.
+Unsure about: time in a DRC pass or zone refill after the first stop, pending measurement.
+Lead's verdict: open.
