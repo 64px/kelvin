@@ -472,11 +472,14 @@ pub(super) fn progress(s: &State) -> Option<El> {
 }
 
 fn clear_of_navigator(s: &State) -> f32 {
-    let viewer = &s.viewer3d;
+    navigator_clearance(&s.viewer3d, s.viewer3d.camera.window_size[1])
+}
+
+pub(super) fn navigator_clearance(viewer: &Viewer3d, height: i32) -> f32 {
     if !viewer.cfg.render_show_navigator || viewer.cfg.render_engine != 0 {
         return space::EDGE;
     }
-    navigator_size(viewer.camera.window_size[1]) as f32 / viewer.scale + space::BUTTON_GAP
+    navigator_size(height) as f32 / viewer.scale + space::BUTTON_GAP
 }
 
 #[cfg(test)]

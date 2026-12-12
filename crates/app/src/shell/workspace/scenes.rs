@@ -140,6 +140,9 @@ pub fn split_checks(s: &mut State) {
     split::toggle(s);
     s.run(super::super::keymap::Action::RunDrc);
     s.wait_for_check();
+    if let Some(result) = &mut s.checks.drc {
+        result.seconds = 0.0;
+    }
     s.ui.toasts.clear();
     s.ui.selected_violation = s.doc.violations.first().map(|violation| violation.id);
 }

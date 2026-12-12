@@ -285,7 +285,7 @@ fn min_canvas_w(s: &State) -> f32 {
 pub fn resolved(s: &State, window: [f32; 2], rail: f32) -> Resolved {
     let layout = layout_of(s);
     let fin = resolve(layout, window, rail, want_of(s), content_of(s, s.ui.view), !s.ui.panels, min_canvas_w(s));
-    let Some(slide) = s.ui.slide else { return fin };
+    let Some(slide) = s.ui.slide.filter(|_| window == s.ui.window_size) else { return fin };
     let p = slide_progress(s.ui.now, slide.started);
     Resolved {
         sidebar: slide.from.sidebar + (slide.to.sidebar - slide.from.sidebar) * p,
@@ -465,6 +465,7 @@ pub fn poll(s: &mut State, now: f64) -> bool {
     if let Some(size) = rune::memo::layout_size("shell") {
         if size != s.ui.window_size {
             s.ui.window_size = size;
+            s.ui.slide = None;
             refit_fitted(s);
         }
     }

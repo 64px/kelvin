@@ -147,7 +147,7 @@ fn mark(severity: Severity, count: usize, c: &Colors) -> El {
     row().gap(step::S1H).items_center().child(checks::severity_mark(severity, c)).child(text(count.to_string()).font(ty::FIGURE).color(c.ink))
 }
 
-fn checks_button(s: &State) -> El {
+fn checks_button(s: &State, window_w: f32) -> El {
     let c = &s.theme.c;
     let live = matches!(s.ui.view, View::Board | View::Schematic) && matches!(s.opening, Opening::Ready);
     let counted = (live && s.checks.ran()).then(|| {
@@ -170,7 +170,7 @@ fn checks_button(s: &State) -> El {
         .role("button")
         .label(label)
         .child(icon(&icons::CHECKS, 16.0).color(c.ink_muted))
-        .child(text("Checks").font(ty::BODY_MEDIUM).color(c.ink))
+        .children((counted.is_none() || window_w >= 720.0).then(|| text("Checks").font(ty::BODY_MEDIUM).color(c.ink)))
         .children(counted.map(|(errors, warnings)| row().gap(GAP).items_center().child(mark(Severity::Error, errors, c)).child(mark(Severity::Warning, warnings, c))));
     if !live {
         return disabled_with(button, Some("Checks run on the board and the schematic"));
@@ -260,7 +260,7 @@ fn split_control(s: &State, frame: &Frame) -> Option<El> {
         row()
             .key(SPLIT_ANCHOR)
             .h(space::ROW_H)
-            .gap(2.0)
+            .gap(space::STRIP_GAP)
             .items_center()
             .child(main)
             .child(chevron),
@@ -278,7 +278,7 @@ fn right_cluster(s: &State, window_w: f32, editing: bool, frame: &Frame) -> El {
         .children(presence)
         .children(split_control(s, frame))
         .child(hud::search_trigger(s).mr(4.0))
-        .children(editing.then(|| checks_button(s)))
+        .children(editing.then(|| checks_button(s, window_w)))
         .children(editing.then(|| dock_toggle(s, "bar-inspector", &icons::INSPECTOR, "Inspector", super::dock::Side::Right, Action::ToggleInspector, no_panel)))
 }
 
