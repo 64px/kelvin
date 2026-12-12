@@ -1,6 +1,7 @@
 use std::path::Path;
 
-use kelvin_app::canvas::{FIT_MARGIN, fit_scale};
+use kelvin_app::canvas::fit_scale;
+use kelvin_render::fit_margin_px;
 use rune::{Cursor, Drag, El, Key, Phase, ScrollSpec, Tx, col, el, icon, row, spacer, text};
 use serde_json::{Value, json};
 
@@ -11,6 +12,7 @@ use super::open::Opening;
 use super::workspace::split;
 use super::{State, View, checks, design_blocks, footprint_editor, gerbview, hierarchy, icons, inspector, layers_panel, net_inspector, net_navigator, search_pane, symbol_editor, viewer3d};
 use crate::theme::{motion, space, text as ty};
+use crate::shell::feedback::Kind;
 
 const DRAWER_TIME: f64 = 0.24;
 pub(crate) const MIN_CANVAS_W: f32 = 480.0;
@@ -353,7 +355,8 @@ fn refit_view(s: &mut State, view: View, [free_w, free_h]: [f32; 2], animate: bo
     let Some(extent) = document.or_else(|| s.view_extent(view)) else { return };
     let (lo, hi) = extent;
     let insets = s.panel_insets(view);
-    let zoom = fit_scale(lo, hi, [(f64::from(free_w) - insets[0] - insets[2]).max(1.0), (f64::from(free_h) - insets[1] - insets[3]).max(1.0)], FIT_MARGIN);
+    let room = [(f64::from(free_w) - insets[0] - insets[2]).max(1.0), (f64::from(free_h) - insets[1] - insets[3]).max(1.0)];
+    let zoom = fit_scale(lo, hi, room, fit_margin_px(room));
     let centre = s.canvases[index].centring(lo, hi, insets, zoom);
     if animate {
         s.canvases[index].fly_to((centre, zoom), motion::DRAWER);
@@ -509,7 +512,7 @@ pub fn open_tab(s: &mut State, tab: BottomTab, via: Via) {
     }
     if !tabs_of(s.ui.view).contains(&tab) {
         let detail = if tab == BottomTab::Autoroute { "Autoroute works on the board.".to_owned() } else { format!("{} is not available in this editor.", tab.label()) };
-        s.toast(tab.label(), detail, false);
+        s.say(Kind::Refusal { near: None }, tab.label(), detail);
         return;
     }
     let window = s.ui.window_size;
@@ -527,7 +530,7 @@ pub fn open_tab(s: &mut State, tab: BottomTab, via: Via) {
 
 pub fn toggle_tab(s: &mut State, tab: BottomTab, via: Via) -> bool {
     if !tabs_of(s.ui.view).contains(&tab) {
-        s.toast(tab.label(), format!("{} is not available in this editor.", tab.label()), false);
+        s.say(Kind::Refusal { near: None }, tab.label(), format!("{} is not available in this editor.", tab.label()));
         return false;
     }
     let layout = layout_of(s);

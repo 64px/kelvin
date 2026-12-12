@@ -76,7 +76,7 @@ impl State {
     }
 
     pub(in crate::shell) fn take_zone_fill(&mut self) -> bool {
-        if self.away.is_some() || self.engine.as_ref().is_some_and(|engine| engine.drafting()) {
+        if self.away.is_some() || self.autoroute_locks_board() || self.engine.as_ref().is_some_and(|engine| engine.drafting()) {
             return false;
         }
         let Some(run) = &self.checks.fill else { return false };

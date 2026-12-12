@@ -14,6 +14,7 @@ use super::keymap::Action;
 use super::ratsnest;
 use super::{BOARD, FOOTPRINT, State, View};
 use crate::dialogs::save_app_settings;
+use crate::shell::feedback::Kind;
 
 fn track_clearance(mode: i32) -> TrackClearanceMode {
     match mode {
@@ -159,7 +160,7 @@ impl State {
         if !self.board_view_after_rebuild() && !self.restyle_later() {
             self.refresh_net_colors();
         }
-        self.toast("Net color mode", self.appearance.net_color_mode.name(), false);
+        self.say(Kind::Mode, "Net color mode", self.appearance.net_color_mode.name());
     }
 
     pub fn net_in_ratsnest(&mut self, hide: bool) {

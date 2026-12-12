@@ -553,7 +553,7 @@ pub fn start_offset(s: &mut State) {
     }
     end_active(s);
     if s.shown_selection().is_empty() {
-        s.toast("Interactive Offset Tool", "Select the items to offset first.", false);
+        s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Interactive Offset Tool", "Select the items to offset first.");
         return;
     }
     s.tools.select.cancel();
@@ -1496,6 +1496,6 @@ pub fn image_properties_scene(s: &mut State) {
     s.run(crate::shell::keymap::Action::Properties);
     if let Some(form) = s.palette.form.as_mut() {
         form.fill("scale", "0.5");
+        form.toggle("greyscale", true);
     }
-    (crate::dialogs::sch::IMAGE_PROPERTIES.buttons[0].press)(s);
 }

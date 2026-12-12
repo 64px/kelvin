@@ -47,7 +47,7 @@ pub use measure::{Coverage, Gap, Named, Neck, TrackWidths};
 pub use names::{Names, SymbolAt, id_of};
 pub(crate) use names::pad_label;
 pub use reference::{Doc, DocArg, engine_docs, recipe_for, search, unknown_name};
-pub use review::{Finding, Review, ReviewArgs, Severity};
+pub use review::{Evidence, Finding, Review, ReviewArgs, RubricRow, Severity};
 pub use units::facade_lengths;
 pub use summary::{BoardFacts, Inspected, ItemFacts, NetFacts, PadFacts, PadRow, PartFacts, SchematicFacts, SheetRow, Status, Summary, SymbolFacts};
 

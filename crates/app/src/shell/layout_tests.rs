@@ -652,3 +652,37 @@ fn the_split_control_toggles_and_its_menu_lists_the_available_partners() {
         ("Split with 3D Viewer".to_owned(), Some(false)),
     ], "with no split open the menu lists the available partners and no swap or close row");
 }
+fn on_screen(rt: &rune::Runtime<State>, key: &str) -> bool {
+    rt.elements().iter().any(|element| element.key.as_deref() == Some(key))
+}
+
+#[test]
+fn the_tool_hint_is_not_drawn_under_an_open_context_menu() {
+    let (mut rt, _) = super::right_drag_tests::board();
+    rt.update(|s: &mut State, _| super::tools::draw_scene(s, "polygon", "started"));
+    rt.frame(1.0 / 60.0);
+    assert!(on_screen(&rt, "tool-hint"), "the running tool shows its hint");
+    rt.update(|s: &mut State, _| super::palette::menu::open(s, [720.0, 420.0]));
+    rt.frame(1.0 / 60.0);
+    rt.update(|s: &mut State, _| assert!(s.palette.menu.is_some(), "the context menu is open"));
+    assert!(!on_screen(&rt, "tool-hint"), "the hint would show from behind the menu with its first words hidden");
+}
+
+#[test]
+fn a_history_of_one_step_has_no_timeline() {
+    let (mut rt, _) = super::right_drag_tests::board();
+    let delete = |s: &mut State| {
+        let id = s.engine.as_ref().unwrap().design().pcb().footprints[0].uuid.to_string();
+        s.engine_call(kelvin_engine::core::Call { command: "item.delete".into(), args: json!({ "ids": [id] }) });
+    };
+    rt.update(move |s: &mut State, _| {
+        delete(s);
+        s.ui.feedback.history_open = true;
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(on_screen(&rt, "history-popover"));
+    assert!(!on_screen(&rt, "history-track"), "one dot and the marker read as an unlabelled field");
+    rt.update(move |s: &mut State, _| delete(s));
+    rt.frame(1.0 / 60.0);
+    assert!(on_screen(&rt, "history-track"), "two steps have a timeline to drag through");
+}

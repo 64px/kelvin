@@ -15,6 +15,7 @@ use super::text;
 use crate::dialogs::{Control, Dialog, Values, no_check, title_key};
 use crate::shell::{State, View};
 use crate::shell::palette::form::{self, Form};
+use crate::shell::feedback::Kind;
 
 pub fn note(view: View) -> &'static str {
     if view == View::Board { "Note: complete netclass assignments can be edited in Board Setup > Project." } else { "Note: complete netclass assignments can be edited in Schematic Setup > Project." }
@@ -68,7 +69,7 @@ fn query_args(form: &Form) -> Value {
 pub fn open(s: &mut State) {
     let ids: Vec<String> = s.shown_selection().iter().map(ToString::to_string).collect();
     if ids.is_empty() {
-        s.toast(ASSIGN_NETCLASS.title, "No nets selected.", false);
+        s.say(Kind::Refusal { near: None }, ASSIGN_NETCLASS.title, "No nets selected.");
         return;
     }
     let mut args = json!({ "ids": ids });
@@ -78,7 +79,7 @@ pub fn open(s: &mut State) {
         }
     }
     match s.engine.as_ref().map(|engine| engine.query(query_name(s), &args)) {
-        Some(Err(error)) => s.toast(ASSIGN_NETCLASS.title, s.refusal_words(&error), false),
+        Some(Err(error)) => s.say(Kind::Refusal { near: None }, ASSIGN_NETCLASS.title, s.refusal_words(&error)),
         Some(Ok(answer)) => {
             if s.ui.view == View::Board {
                 let names: Vec<String> = answer["patterns"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();

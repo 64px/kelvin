@@ -1,6 +1,8 @@
 // Port of KiCad 10.0.8 common/dialog_shim.cpp (SaveControlState, LoadControlState) for the dialogs that set the
 // arguments of one engine command.
 
+use crate::shell::feedback::Kind;
+
 pub mod page_settings;
 pub mod pcb;
 pub mod sch;
@@ -66,11 +68,12 @@ pub struct Control {
     pub coord: CoordType,
     pub read_only: bool,
     pub browse: Option<fn(&mut State)>,
+    pub hidden_hint: &'static str,
 }
 
 impl Control {
     pub const fn new(def: ArgDef, label: &'static str, section: &'static str) -> Control {
-        Control { def, label, section, help: "", choices: &[], beside: None, picker: Picker::None, source: None, row: None, zone: None, three_state: false, coord: CoordType::NotACoord, read_only: false, browse: None }
+        Control { def, label, section, help: "", choices: &[], beside: None, picker: Picker::None, source: None, row: None, zone: None, three_state: false, coord: CoordType::NotACoord, read_only: false, browse: None, hidden_hint: "" }
     }
 
     pub const fn help(self, help: &'static str) -> Control {
@@ -115,6 +118,10 @@ impl Control {
 
     pub const fn beside(self, choice: usize, input: &'static str) -> Control {
         Control { beside: Some((choice, input)), ..self }
+    }
+
+    pub const fn hidden_hint(self, hint: &'static str) -> Control {
+        Control { hidden_hint: hint, ..self }
     }
 }
 
@@ -192,7 +199,7 @@ pub fn title_key(form: &Form) -> String {
 pub fn open(s: &mut State, dialog: &'static Dialog) {
     let Some(form) = Form::of_dialog(s, dialog) else { return };
     if dialog.selection && form.ids.is_empty() {
-        s.toast(dialog.title, "Select the items first.", false);
+        s.say(Kind::Refusal { near: None }, dialog.title, "Select the items first.");
         return;
     }
     show(s, dialog, form);
@@ -258,7 +265,7 @@ pub(crate) fn warn_of_unreadable_settings(s: &mut State, dir: &Path) {
     let files = unreadable_settings(dir);
     if !files.is_empty() {
         let list = files.iter().map(|file| file.display().to_string()).collect::<Vec<_>>().join("\n");
-        s.toast("Settings not read", format!("Kelvin uses its defaults. Before it writes one of these files, it keeps yours beside it, ending in .unreadable.\n{list}"), false);
+        s.say(Kind::Info, "Settings not read", format!("Kelvin uses its defaults. Before it writes one of these files, it keeps yours beside it, ending in .unreadable.\n{list}"));
     }
 }
 

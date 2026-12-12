@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use super::palette::form::{ExportSpec, Form, JobSpec, always, no_preview, Runner};
 use super::{State, View};
+use crate::shell::feedback::Kind;
 
 const ARGS: [ArgDef; 2] = [
     ArgDef::new("show_import_issues", ArgKind::Bool, "Shows the messages of the loader when the import is done.").default("true"),
@@ -110,11 +111,11 @@ fn run(engine: &Engine, args: &Value, source: &Path) -> Result<(Vec<String>, Vec
 impl State {
     pub(super) fn import_non_kicad_schematic(&mut self) {
         if self.ui.view != View::Schematic {
-            self.toast("Import", "Import works in the schematic editor.", false);
+            self.say(Kind::Refusal { near: None }, "Import", "Import works in the schematic editor.");
             return;
         }
         let Some(form) = Form::of_export(self, &SPEC) else {
-            self.toast("Import", "Open a project first.", false);
+            self.say(Kind::Refusal { near: None }, "Import", "Open a project first.");
             return;
         };
         self.ui.palette_open = true;

@@ -8,6 +8,7 @@ use serde_json::json;
 
 use super::super::confirm;
 use super::super::State;
+use crate::shell::feedback::Kind;
 
 impl State {
     pub fn take_symbol_import(&mut self, tx: &mut Tx) -> bool {
@@ -77,7 +78,7 @@ impl State {
                 let skipped: Vec<&String> = conflicts.iter().enumerate().filter(|(row, _)| !overwritten.contains(row)).map(|(_, &index)| &rows[index].0).collect();
                 let names: Vec<String> = names.iter().filter(|name| !skipped.contains(name)).cloned().collect();
                 if names.is_empty() {
-                    return s.toast("Import Symbol", format!("Skipped {} symbol(s).", skipped.len()), false);
+                    return s.say(Kind::Info, "Import Symbol", format!("Skipped {} symbol(s).", skipped.len()));
                 }
                 s.import_symbols(&library, &path, names, "overwrite", skipped.len());
             });
@@ -87,7 +88,7 @@ impl State {
     pub fn import_symbols(&mut self, library: &str, path: &std::path::Path, names: Vec<String>, conflicts: &str, skipped: usize) {
         let args = json!({ "library": library, "path": path.to_string_lossy(), "symbols": names, "conflicts": conflicts });
         if let Err(reason) = self.apply_symbol_call("lib_symbol.import", args) {
-            return self.toast("Import Symbol", reason, false);
+            return self.say(Kind::Refusal { near: None }, "Import Symbol", reason);
         }
         self.symbol_rows();
         if let Some(first) = names.first() {
@@ -95,6 +96,6 @@ impl State {
         }
         let imported = names.len();
         let detail = if skipped > 0 { format!("Imported {imported} symbol(s), skipped {skipped}.") } else { format!("Imported {imported} symbol(s).") };
-        self.toast("Import Symbol", detail, false);
+        self.say(Kind::Info, "Import Symbol", detail);
     }
 }

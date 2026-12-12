@@ -1,5 +1,6 @@
 pub mod access;
 pub mod attach;
+pub mod autoroute;
 pub mod ax;
 pub mod claim;
 pub mod cli;

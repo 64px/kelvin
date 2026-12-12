@@ -105,7 +105,7 @@ pub fn announce_words(toast: &Toast) -> String {
 
 pub fn view(s: &State) -> El {
     let c = &s.theme.c;
-    let Some(t) = shown(&s.ui.toasts).map(|at| &s.ui.toasts[at]) else {
+    let Some(t) = shown(&s.ui.toasts).filter(|_| !s.ui.feedback.history_open).map(|at| &s.ui.toasts[at]) else {
         return col().key("toasts");
     };
     let id = t.id;

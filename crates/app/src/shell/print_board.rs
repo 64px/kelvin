@@ -12,6 +12,7 @@ use kelvin_engine::settings::pcbnew_settings::new_pcbnew_settings;
 use super::palette::form::{ExportSpec, Form, JobOption, JobSpec, Runner, Task};
 use super::{plot, plot_board};
 use super::State;
+use crate::shell::feedback::Kind;
 
 const JOB: JobSpec = JobSpec { title: "Print", name: "pcb.print", verb: "Print", run: Runner::Worker(run), preview, options, extras: None, ..plot_board::JOB };
 
@@ -128,7 +129,7 @@ fn preview(engine: &Engine, args: &Value) -> Vec<String> {
 impl State {
     pub(super) fn print_board(&mut self) {
         let Some(mut form) = Form::of_export(self, &SPEC) else {
-            self.toast("Print", "The project has no board.", false);
+            self.say(Kind::Refusal { near: None }, "Print", "The project has no board.");
             return;
         };
         if let Some(engine) = self.engine.as_mut() {

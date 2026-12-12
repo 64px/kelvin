@@ -356,7 +356,7 @@ pub(crate) mod gap_list;
 pub(crate) mod kicad_source;
 mod sheets;
 mod stage;
-mod feedback;
+pub(crate) mod feedback;
 pub(crate) mod toasts;
 pub(crate) mod tools;
 #[path = "../viewer3d/mod.rs"]
@@ -366,7 +366,7 @@ use std::{collections::HashSet, path::PathBuf};
 use std::sync::{OnceLock, mpsc::{Receiver, TryRecvError}};
 use std::time::Instant;
 
-use kelvin_app::canvas::{Canvas, FIT_MARGIN};
+use kelvin_app::canvas::Canvas;
 use kelvin_engine::core::{Call, Diff, DocId, Engine};
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
@@ -1541,7 +1541,7 @@ impl State {
                 }
             };
             let canvas = &mut self.canvases[BOARD];
-            let job = Rebuild { snapshot: board, view, viewport: canvas.viewport(), margin: FIT_MARGIN, carry, connected, rules, hidden_nets, emphasis, uploaded: canvas.scene.clone(), stager: canvas.stager.clone() };
+            let job = Rebuild { snapshot: board, view, viewport: canvas.viewport(), carry, connected, rules, hidden_nets, emphasis, uploaded: canvas.scene.clone(), stager: canvas.stager.clone() };
             self.connecting = None;
             return Some(job);
         }
@@ -1557,7 +1557,7 @@ impl State {
                 None
             }
         };
-        let (mut pcb, mut scene) = Pcb::rebuilt(board, view, canvas.viewport(), FIT_MARGIN, carried);
+        let (mut pcb, mut scene) = Pcb::rebuilt(board, view, canvas.viewport(), carried);
         pcb.hide_nets(&mut scene, hidden_nets);
         drop_later(std::mem::replace(&mut canvas.scene, scene));
         self.pcb = Some(Box::new(pcb));
@@ -1763,8 +1763,8 @@ impl State {
 
     fn engine_command(&mut self, calls: &[Call], append_undo: bool) -> Result<engine_away::EngineCommand, String> {
         self.finish_edit();
-        if self.plugin_locks_board() {
-            return Err("A plugin is running: the board is locked until it ends.".to_owned());
+        if let Some(why) = self.board_lock() {
+            return Err(why.to_owned());
         }
         self.last_added.clear();
         let auto_fill = self.ui.pcbnew.editing_auto_fill_zones && self.ui.view != View::Footprint;
@@ -1888,8 +1888,8 @@ impl State {
 
     fn history_ready(&mut self) -> Result<(), &'static str> {
         self.finish_edit();
-        if self.plugin_locks_board() {
-            return Err("A plugin is running: the board is locked until it ends.");
+        if let Some(why) = self.board_lock() {
+            return Err(why);
         }
         Ok(())
     }
@@ -2847,7 +2847,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         history::close(s);
         return true;
     }
-    if viewer3d::switcher::on_key(s, ev, tx) {
+    if viewer3d::switcher::on_key(s, ev, tx) || crate::simulator::keys::full_view(s, ev, tx) {
         return true;
     }
     if let Some(calculator) = s.calculator.as_mut() {

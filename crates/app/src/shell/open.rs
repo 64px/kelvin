@@ -4,7 +4,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use kelvin_app::canvas::{FIT_MARGIN, GpuParts, Prepared};
+use kelvin_app::canvas::{GpuParts, Prepared};
 use kelvin_engine::core::Engine;
 use kelvin_engine::core::listing::board_layers;
 use kelvin_engine::settings::color4d::Color4d;
@@ -116,7 +116,7 @@ fn open_on(path: &Path, look: Look, waker: Option<Waker>, gpu: Option<Receiver<G
                 .name("kelvin-board-scene".into())
                 .spawn(move || {
                     kelvin_engine::trace::mark("board scene: start");
-                    let made = Pcb::opened(&board, view, viewport, FIT_MARGIN);
+                    let made = Pcb::opened(&board, view, viewport);
                     kelvin_engine::trace::mark("board scene: built");
                     made
                 })
@@ -154,7 +154,7 @@ fn open_on(path: &Path, look: Look, waker: Option<Waker>, gpu: Option<Receiver<G
                 let (connected, (mut pcb, mut scene)) = std::thread::scope(|inner| {
                     let connected = built.map(|(_, connectivity)| inner.spawn(|| Connected::from_connectivity(&board, connectivity)));
                     let made = match scene {
-                        BoardScene::Later(view) => Pcb::opened(&board, view, viewport, FIT_MARGIN),
+                        BoardScene::Later(view) => Pcb::opened(&board, view, viewport),
                         BoardScene::Started(early) => early.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
                     };
                     (connected.map(|connected| connected.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))), made)

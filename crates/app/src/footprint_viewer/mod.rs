@@ -1,6 +1,8 @@
 // Port of KiCad 10.0.8 pcbnew/footprint_viewer_frame.cpp (ReCreateLibraryList, ReCreateFootprintList, ClickOnLibList,
 // ClickOnFootprintList, SelectAndViewFootprint, AddFootprintToPCB, OnCharHook) in Kelvin's look.
 
+use crate::shell::feedback::Kind;
+
 pub mod scenes;
 pub mod view;
 
@@ -8,15 +10,15 @@ use kelvin_engine::font::attributes::{HAlign, Metrics, TextAttributes, VAlign};
 use kelvin_engine::font::geometry::Angle;
 use kelvin_engine::font::get_font;
 use kelvin_engine::geom::V2;
-use kelvin_engine::geom::box2::Box2I;
 use kelvin_engine::library::pattern::CombinedMatcher;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::footprint::Footprint;
 use kelvin_engine::pcb::item::Drawing;
+use kelvin_engine::pcb::item_bbox::footprint_bbox;
 use kelvin_engine::pcb::layer::F_FAB;
 use kelvin_engine::sch::lib_symbol::str_num_cmp_ignore_case;
 use kelvin_render::library::{Preview, footprint_preview};
-use kelvin_render::{LayerId, LayerStyle, Scene, Shape};
+use kelvin_render::{LayerId, LayerStyle, Scene, Shape, fit_margin_px};
 use rune::TextEdit;
 use rune_kit::Kit;
 
@@ -292,65 +294,69 @@ impl State {
     }
 
     fn fpv_overlay_dimensions(&self, shown: &mut Preview, footprint: &Footprint) {
+        let board = Board::default();
+        let Some(outer) = footprint_bbox(&board, footprint, true) else { return };
+        let body = footprint
+            .drawings
+            .iter()
+            .filter_map(|drawing| match drawing {
+                Drawing::Shape(shape) if shape.layer == F_FAB => Some(shape.base.bounding_box(board.design.max_error)),
+                _ => None,
+            })
+            .reduce(|mut all, one| {
+                all.merge(&one);
+                all
+            })
+            .filter(|body| body.width() > 0 && body.height() > 0);
+        let mut numbered: Vec<(u32, V2)> = footprint.pads.iter().filter_map(|pad| pad.number.parse::<u32>().ok().map(|n| (n, pad.pos))).collect();
+        numbered.sort_by_key(|&(n, _)| n);
+        let pitch = numbered
+            .windows(2)
+            .filter(|pair| pair[1].0 == pair[0].0 + 1 && pair[1].1 != pair[0].1)
+            .map(|pair| (pair[0].1, pair[1].1, f64::from(pair[1].1.x - pair[0].1.x).hypot(f64::from(pair[1].1.y - pair[0].1.y))))
+            .min_by(|a, b| a.2.total_cmp(&b.2));
+        let upright = pitch.is_some_and(|(a, b, _)| a.x == b.x);
+        let margin = fit_margin_px([f64::from(PREVIEW_SIZE.0), f64::from(PREVIEW_SIZE.1)]);
+        let room = |size: u32, band: f64| (f64::from(size) - 2.0 * (margin + band)).max(1.0);
+        let across = room(PREVIEW_SIZE.0, if upright { 72.0 } else { 0.0 }) / outer.width().max(1) as f64;
+        let down = room(PREVIEW_SIZE.1, 32.0) / outer.height().max(1) as f64;
+        shown.camera.pixels_per_nm = shown.camera.pixels_per_nm.min(across).min(down);
+
         let px = |points: f64| (points / shown.camera.pixels_per_nm).round() as i32;
-        let (pen, gap, tick, text_h) = (px(1.0), px(16.0), px(4.0), px(11.0));
+        let (pen, gap, tick, text_h) = (px(1.0), px(8.0), px(4.0), px(11.0));
         let ink = self.theme.c.ink;
         let layer = shown.scene.add_layer(LayerStyle { color: [ink.r, ink.g, ink.b], opacity: 1.0, visible: true });
         let seg = |scene: &mut Scene, a: V2, b: V2| {
             scene.insert(layer, &Shape::Segment { a, b, width: pen });
         };
-        let max_error = Board::default().design.max_error;
-        let mut body: Option<Box2I> = None;
-        for drawing in &footprint.drawings {
-            if let Drawing::Shape(shape) = drawing {
-                if shape.layer == F_FAB {
-                    let fab = shape.base.bounding_box(max_error);
-                    match &mut body {
-                        None => body = Some(fab),
-                        Some(acc) => { acc.merge(&fab); }
-                    }
-                }
-            }
-        }
+        let mut below = Vec::new();
         if let Some(body) = body {
-            if body.width() > 0 && body.height() > 0 {
-                let y = body.bottom() + gap;
-                seg(&mut shown.scene, V2::new(body.left(), y), V2::new(body.right(), y));
-                seg(&mut shown.scene, V2::new(body.left(), y - tick), V2::new(body.left(), y + tick));
-                seg(&mut shown.scene, V2::new(body.right(), y - tick), V2::new(body.right(), y + tick));
-                let label = format!("{:.2} x {:.2} mm", body.width() as f64 / 1e6, body.height() as f64 / 1e6);
-                dim_text(&mut shown.scene, layer, &label, V2::new(body.centre().x, y - text_h), text_h);
-            }
+            let y = outer.bottom() + gap;
+            seg(&mut shown.scene, V2::new(body.left(), y), V2::new(body.right(), y));
+            seg(&mut shown.scene, V2::new(body.left(), y - tick), V2::new(body.left(), y + tick));
+            seg(&mut shown.scene, V2::new(body.right(), y - tick), V2::new(body.right(), y + tick));
+            below.push(format!("{:.2} x {:.2} mm", body.width() as f64 / 1e6, body.height() as f64 / 1e6));
         }
-        let mut numbered: Vec<(u32, V2)> = footprint.pads.iter().filter_map(|pad| pad.number.parse::<u32>().ok().map(|n| (n, pad.pos))).collect();
-        numbered.sort_by_key(|&(n, _)| n);
-        let mut pitch_pair: Option<(V2, V2, f64)> = None;
-        for w in numbered.windows(2) {
-            let (n0, a) = w[0];
-            let (n1, b) = w[1];
-            if n1 == n0 + 1 {
-                let d = b - a;
-                let dist = (f64::from(d.x).powi(2) + f64::from(d.y).powi(2)).sqrt();
-                if dist > 0.0 && pitch_pair.is_none_or(|(_, _, best)| dist < best) {
-                    pitch_pair = Some((a, b, dist));
-                }
+        match pitch {
+            Some((a, b, dist)) if a.y == b.y => {
+                let y = outer.top() - gap;
+                seg(&mut shown.scene, V2::new(a.x, y), V2::new(b.x, y));
+                seg(&mut shown.scene, V2::new(a.x, y - tick), V2::new(a.x, y + tick));
+                seg(&mut shown.scene, V2::new(b.x, y - tick), V2::new(b.x, y + tick));
+                dim_text(&mut shown.scene, layer, &format!("{:.2} mm", dist / 1e6), V2::new((a.x + b.x) / 2, y - text_h), text_h);
             }
+            Some((a, b, dist)) if a.x == b.x => {
+                let x = outer.left() - gap;
+                seg(&mut shown.scene, V2::new(x, a.y), V2::new(x, b.y));
+                seg(&mut shown.scene, V2::new(x - tick, a.y), V2::new(x + tick, a.y));
+                seg(&mut shown.scene, V2::new(x - tick, b.y), V2::new(x + tick, b.y));
+                dim_text(&mut shown.scene, layer, &format!("{:.2} mm", dist / 1e6), V2::new(x - px(32.0), (a.y + b.y) / 2), text_h);
+            }
+            Some((_, _, dist)) => below.push(format!("pitch {:.2} mm", dist / 1e6)),
+            None => {}
         }
-        if let Some((a, b, dist)) = pitch_pair {
-            let d = b - a;
-            let len = (f64::from(d.x).powi(2) + f64::from(d.y).powi(2)).sqrt();
-            let (mut px, mut py) = (-f64::from(d.y) / len, f64::from(d.x) / len);
-            if py > 0.0 || (py == 0.0 && px > 0.0) {
-                px = -px;
-                py = -py;
-            }
-            let off = |p: V2, k: f64| V2::new((f64::from(p.x) + px * k).round() as i32, (f64::from(p.y) + py * k).round() as i32);
-            let (a2, b2) = (off(a, f64::from(gap)), off(b, f64::from(gap)));
-            seg(&mut shown.scene, a2, b2);
-            seg(&mut shown.scene, off(a, f64::from(gap - tick)), off(a, f64::from(gap + tick)));
-            seg(&mut shown.scene, off(b, f64::from(gap - tick)), off(b, f64::from(gap + tick)));
-            let mid = V2::new((a.x + b.x) / 2, (a.y + b.y) / 2);
-            dim_text(&mut shown.scene, layer, &format!("{:.2} mm", dist / 1e6), off(mid, f64::from(gap) + f64::from(text_h)), text_h);
+        if !below.is_empty() {
+            dim_text(&mut shown.scene, layer, &below.join("  "), V2::new(outer.centre().x, outer.bottom() + gap + text_h), text_h);
         }
     }
 
@@ -368,7 +374,7 @@ impl State {
     pub fn fpv_add_to_board(&mut self) {
         let Some(lib_id) = self.footprint_viewer.as_ref().and_then(|viewer| viewer.lib_id()) else { return };
         if self.engine.as_ref().is_none_or(|engine| engine.design().board.is_none()) {
-            self.toast(TITLE, "No board currently open.", false);
+            self.say(Kind::Refusal { near: None }, TITLE, "No board currently open.");
             return;
         }
         self.footprint_viewer = None;

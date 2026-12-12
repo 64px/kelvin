@@ -11,6 +11,7 @@ use serde_json::json;
 use super::super::{Active, grid, grid_snapping, per_point, world};
 use super::{Source, arc_edit_mode, arc_mode_name, nm_per_iu, position};
 use crate::shell::State;
+use crate::shell::feedback::Kind;
 
 #[derive(Clone, Debug)]
 pub(super) struct PolygonLine {
@@ -96,7 +97,7 @@ pub(super) fn moved(s: &mut State, point: [f32; 2], mods: Mods) -> bool {
         }
         Err(message) => {
             s.tools.active = None;
-            s.toast("Point editor", message, false);
+            s.say(Kind::Refusal { near: None }, "Point editor", message);
             false
         }
     }

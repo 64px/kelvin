@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 mod load;
 mod view;
 
@@ -5,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, SystemTime};
 
-use kelvin_app::canvas::{Canvas, FIT_MARGIN};
+use kelvin_app::canvas::Canvas;
 use kelvin_engine::core::{VcsProject, vcs_call};
 use kelvin_engine::geom::V2;
 use kelvin_engine::vcs::diff::{Diff, DocKind, Entry};
@@ -205,7 +206,7 @@ impl State {
         let kinds: Vec<DocKind> = [DocKind::Board, DocKind::Schematic].into_iter().filter(|kind| project.dir.join(format!("{}.{}", project.name, kind.extension())).is_file()).collect();
         let wanted = if self.ui.view == View::Schematic { DocKind::Schematic } else { DocKind::Board };
         let Some(&kind) = kinds.iter().find(|&&kind| kind == wanted).or(kinds.first()) else {
-            self.toast("Nothing to compare", "Save the board or the schematic of the project first.", false);
+            self.say(Kind::Refusal { near: None }, "Nothing to compare", "Save the board or the schematic of the project first.");
             return;
         };
         let mut compare = Compare {
@@ -412,7 +413,7 @@ impl State {
         widen(&mut lo.x, &mut hi.x);
         widen(&mut lo.y, &mut hi.y);
         let master = &mut self.canvases[CHANGES];
-        if master.viewport()[0] <= 2.0 * FIT_MARGIN {
+        if master.viewport()[0] <= 0.0 {
             master.fit(lo, hi, insets);
         } else {
             let target = master.framing(lo, hi, insets);

@@ -1,5 +1,7 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_edit_symbols_libid.cpp (the grid of library references, Map Orphans, Update symbol fields from new library, OK).
 
+use crate::shell::feedback::Kind;
+
 pub mod scenes;
 mod view;
 
@@ -41,13 +43,13 @@ pub fn edit_of(s: &mut State, row: usize) -> &mut TextEdit {
 impl State {
     pub fn open_lib_links(&mut self) {
         let Some(engine) = self.engine.as_ref().filter(|engine| engine.design().schematic.is_some()) else {
-            self.toast(TITLE, "Open a project with a schematic first.", false);
+            self.say(Kind::Refusal { near: None }, TITLE, "Open a project with a schematic first.");
             return;
         };
         let answer = match engine.query("symbol.library_links", &json!({})) {
             Ok(answer) => answer,
             Err(error) => {
-                self.toast(TITLE, self.refusal_words(&error), false);
+                self.say(Kind::Refusal { near: None }, TITLE, self.refusal_words(&error));
                 return;
             }
         };
@@ -116,7 +118,7 @@ impl State {
             Ok(applied) => {
                 self.close_lib_links();
                 if let Some((description, count)) = applied {
-                    self.toast(description, format!("{count} {} changed.", if count == 1 { "item" } else { "items" }), true);
+                    self.say(Kind::HiddenEdit { undo: true }, description, format!("{count} {} changed.", if count == 1 { "item" } else { "items" }));
                 }
             }
             Err(message) => {

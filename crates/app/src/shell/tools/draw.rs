@@ -303,7 +303,7 @@ fn active_layer_name(s: &State) -> Option<String> {
 
 pub fn start(s: &mut State, kind: Kind) {
     let footprint = s.ui.view == View::Footprint && s.footprint_editor.open.is_some() && footprint_kind(kind);
-    if !(s.ui.view == View::Board || footprint) || s.engine.is_none() {
+    if !(s.ui.view == View::Board || footprint) || s.engine.is_none() || s.refused_while_autorouting() {
         return;
     }
     let mode = s.angle_snap_mode();
@@ -315,7 +315,7 @@ pub fn start(s: &mut State, kind: Kind) {
     }
     let source = if matches!(kind, Kind::ZoneCutout | Kind::ZoneSimilar) {
         let Some(zone) = selected_zone(s) else {
-            s.toast("Zone", "Select one zone first.", false);
+            s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Zone", "Select one zone first.");
             return;
         };
         Some(zone)
@@ -727,12 +727,12 @@ fn step_via_size(s: &mut State, forward: bool) {
     match engine.route_step("route.set_sizes", &json!({ "choice": choice })) {
         Ok(step) => {
             if let Some(note) = step.note {
-                s.toast("Via size".to_owned(), note, false);
+                s.say(crate::shell::feedback::Kind::Mode, "Via size".to_owned(), note);
             }
         }
         Err(error) => {
             let words = s.command_error_words("route.set_sizes", &error);
-            s.toast("Not done".to_owned(), words, false);
+            s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Not done".to_owned(), words);
         }
     }
 }

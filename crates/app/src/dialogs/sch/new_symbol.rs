@@ -7,6 +7,7 @@ use crate::dialogs::{Control, Dialog, Picker, Values, no_close, title_key};
 use crate::shell::confirm::{self, Reply};
 use crate::shell::palette::form::Form;
 use crate::shell::State;
+use crate::shell::feedback::Kind;
 
 const LENGTH: &str = "A length in nanometres.";
 
@@ -123,7 +124,7 @@ fn done(s: &mut State, args: Value) {
 
 pub fn open(s: &mut State) {
     if s.symbol_library_target().is_none() {
-        s.toast(NEW_SYMBOL.title, "Select a library first.", false);
+        s.say(Kind::Refusal { near: None }, NEW_SYMBOL.title, "Select a library first.");
         return;
     }
     crate::dialogs::open(s, &NEW_SYMBOL);

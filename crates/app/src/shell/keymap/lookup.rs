@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use kelvin_engine::action::{BoundAction, find_action};
 use rune::KeyPlatform;
 
-use super::{Action, Binding, Keymap, ROWS, Row, kicad_caps, kicad_chord};
+use super::{Action, Binding, Keymap, ROWS, Row, differs::{DIFFERENCES, lacks_kicad_key}, kicad_caps, kicad_chord};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(in crate::shell) enum KeySource {
@@ -22,6 +22,7 @@ pub(in crate::shell) struct Differing {
     pub label: String,
     pub yours: Vec<String>,
     pub kicads: Vec<String>,
+    pub reason: &'static str,
 }
 
 fn canon_chord(chord: &rune::Chord, platform: KeyPlatform) -> String {
@@ -35,11 +36,13 @@ pub(in crate::shell) fn differing(keymap: &Keymap) -> Vec<Differing> {
         if !seen.insert(binding.id) {
             continue;
         }
-        let yours = keymap.caps(binding.action);
-        let kicads = kicad_caps(binding.id);
-        if yours != kicads {
-            rows.push(Differing { id: binding.id, label: binding.name.clone(), yours, kicads });
+        let platform = KeyPlatform::current();
+        if !lacks_kicad_key(keymap, binding.id, platform) {
+            continue;
         }
+        let written = DIFFERENCES.iter().find(|(id, _)| platform == KeyPlatform::Mac && *id == binding.id);
+        let reason = written.map_or("", |(_, reason)| *reason);
+        rows.push(Differing { id: binding.id, label: binding.name.clone(), yours: keymap.caps(binding.action), kicads: kicad_caps(binding.id), reason });
     }
     rows
 }

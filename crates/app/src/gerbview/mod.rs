@@ -568,7 +568,7 @@ impl State {
                     Dialog::Job | Dialog::Zip => s.drop_gerbers(&[path]),
                 },
                 Ok(None) => {}
-                Err(error) => s.toast("No file dialog", format!("{error}. Drop the files on the Gerber view instead."), false),
+                Err(error) => s.say(crate::shell::feedback::Kind::Info, "No file dialog", format!("{error}. Drop the files on the Gerber view instead.")),
             });
         }
         let Some(receive) = &self.gerbview.loading else { return false };
@@ -586,7 +586,7 @@ impl State {
         let before = self.gerbview.loaded();
         for report in self.gerbview.apply(steps) {
             let detail = report.lines.iter().take(3).cloned().collect::<Vec<_>>().join(" ");
-            self.toast(report.title, detail, false);
+            self.say(crate::shell::feedback::Kind::Info, report.title, detail);
         }
         self.rebuild_gerbers();
         if self.gerbview.loaded() > before {

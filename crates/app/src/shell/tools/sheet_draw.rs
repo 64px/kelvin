@@ -177,7 +177,7 @@ pub struct Draw {
     pins: Vec<(V2, bool)>,
     grid: i32,
     staged: Option<Call>,
-    staged_bounds: Option<(V2, V2)>,
+    staged_bounds: Option<Box<(V2, V2)>>,
     quit_on_draw: bool,
     source_segment: Option<Kiid>,
 }
@@ -608,7 +608,7 @@ pub(super) fn ask_sheet_file(s: &mut State, as_sheet: bool, tx: &mut Tx) {
         Ok(Some(path)) if as_sheet => sheet_source_chosen(s, path),
         Ok(Some(path)) => sheet_file_chosen(s, &path),
         Ok(None) => {}
-        Err(error) => s.toast("No file dialog", error.to_string(), false),
+        Err(error) => s.say(crate::shell::feedback::Kind::Refusal { near: None }, "No file dialog", error.to_string()),
     });
 }
 
@@ -757,7 +757,7 @@ fn place(s: &mut State, kind: Kind, at: V2, tx: &mut Tx) {
         tx.open_file(options, move |s: &mut State, result, _| match result {
             Ok(Some(path)) => image_chosen(s, &path, at),
             Ok(None) => {}
-            Err(error) => s.toast("No file dialog", error.to_string(), false),
+            Err(error) => s.say(crate::shell::feedback::Kind::Refusal { near: None }, "No file dialog", error.to_string()),
         });
         return;
     }
@@ -901,7 +901,7 @@ fn sheet_edge(s: &State, at: V2) -> Option<SheetHit> {
 fn sheet_pin(s: &mut State, at: V2) {
     if let Some((sheet, name, shape)) = super::super::sheet_sync::template(s, true) {
         let Some(hit) = sheet_edge(s, at).filter(|hit| hit.id == sheet) else {
-            s.toast("No sheet here", "Click over the sheet.", false);
+            s.say(crate::shell::feedback::Kind::Refusal { near: None }, "No sheet here", "Click over the sheet.");
             return;
         };
         s.engine_call(Call { command: "sheet_pin.add".into(), args: json!({ "sheet": sheet.to_string(), "name": name, "side": hit.side, "shape": shape, "offset": hit.offset }) });
@@ -909,7 +909,7 @@ fn sheet_pin(s: &mut State, at: V2) {
         return;
     }
     let Some(hit) = sheet_edge(s, at) else {
-        s.toast("No sheet here", "Click over a sheet.", false);
+        s.say(crate::shell::feedback::Kind::Refusal { near: None }, "No sheet here", "Click over a sheet.");
         return;
     };
     super::super::sheet_pin::open(s, hit.id, hit.name, hit.side, hit.offset);
@@ -1133,7 +1133,7 @@ pub(super) fn show_preview(s: &mut State, call: Call) {
     }).flatten();
     s.canvases[SHEET].scene = built.scene;
     if let Some(d) = draw(s) {
-        d.staged_bounds = bounds;
+        d.staged_bounds = bounds.map(Box::new);
     }
 }
 
@@ -1283,7 +1283,7 @@ pub fn overlay(s: &State, draw: &Draw) -> Vec<El> {
         out.push(draw_marks::value_pill(s, "Text".to_owned(), [centre[0] - 14.0, centre[1] - 9.0]));
     }
     if draw.kind == Kind::Import
-        && let Some((lo, hi)) = draw.staged_bounds
+        && let Some(&(lo, hi)) = draw.staged_bounds.as_deref()
     {
         let corners = [lo, V2::new(hi.x, lo.y), hi, V2::new(lo.x, hi.y)].map(|q| screen(s, q)).to_vec();
         let shape = draw_marks::dashed(Shape::new(), &corners, true, draw_marks::PREVIEW_OUTLINE, c.accent);

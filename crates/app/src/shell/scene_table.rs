@@ -1,4 +1,5 @@
 use super::*;
+use crate::shell::feedback::Kind;
 
 mod stage;
 pub const SCENES: &[(&str, fn(&mut State))] = &[
@@ -46,23 +47,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("assembly", plugins::scenes::assembly),
     ("assembly-search", plugins::scenes::assembly_search),
     ("assembly-nothing", plugins::scenes::assembly_nothing),
-    ("plugin-panel-preview-dark", |s| {
-        plugins::scenes::panel_preview(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("plugin-fab-written-dark", |s| {
-        plugins::scenes::fab_written(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("assembly-dark", |s| { plugins::scenes::assembly(s); s.show_appearance_of_app(crate::theme::Appearance::Cold); }),
-    ("plugin-proposal-dark", |s| {
-        plugins::scenes::proposal(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("plugin-form-dark", |s| {
-        plugins::scenes::form(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
+    ("plugin-panel-preview-dark", stage::panel_preview_dark),
+    ("plugin-fab-written-dark", stage::fab_written_dark),
+    ("assembly-dark", stage::assembly_dark),
+    ("plugin-proposal-dark", stage::proposal_dark),
+    ("plugin-form-dark", stage::form_dark),
     ("background-jobs", background_jobs::scene),
     ("zone-fill-jobs", background_jobs::fill_scene),
     ("pf-ux-notices", background_jobs::notices_scene),
@@ -309,8 +298,8 @@ Produce PCB")),
         dialog_scene(s, Action::CleanupTracks, &[], &[]);
         (crate::dialogs::pcb::CLEANUP_TRACKS_AND_VIAS.buttons[0].press)(s);
     }),
-    ("toast-long-title", |s| s.toast("Update or change footprints from the library", "2 items changed.", true)),
-    ("toast-action", |s| s.toast_with_action("Fabrication files written", "12 files in fab/.", ("Open project folder", keymap::Action::BrowseProject))),
+    ("toast-long-title", |s| s.say(Kind::HiddenEdit { undo: true }, "Update or change footprints from the library", "2 items changed.")),
+    ("toast-action", |s| s.say_with_action("Fabrication files written", "12 files in fab/.", ("Open project folder", keymap::Action::BrowseProject))),
     ("hotkey-feedback", |s| {
         s.ui.common.input_hotkey_feedback = true;
         s.run(Action::MagneticSnapAllLayers);
@@ -999,6 +988,7 @@ Produce PCB")),
     ("checks-drc", |s| checks::scene(s, "drc")),
     ("checks-problem", |s| checks::scene(s, "problem")),
     ("checks-drc-selected", |s| checks::scene(s, "drc-selected")),
+    ("checks-stale", |s| checks::scene(s, "stale")),
     ("palette-recent", palette::scenes::recent),
     ("palette-engine", palette::scenes::engine),
     ("palette-disabled", palette::scenes::disabled),
@@ -1417,9 +1407,6 @@ Produce PCB")),
     }),
     ("table-cell-selected-notes", |s| {
         sheets::scene_inside(s, true);
-        for title in ["Add sheet", "Add sheet pin", "Add table"] {
-            s.toast(title, "1 item changed.", true);
-        }
     }),
     ("sheet-pin-form-none", |s| tools::sheet_pin_scene(s, false, "")),
     ("sheet-pin-form-new", |s| tools::sheet_pin_scene(s, true, "CLK")),

@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 pub(in crate::shell) mod edit;
 pub(crate) mod inspect;
 mod panel;
@@ -40,7 +41,7 @@ pub(crate) fn follow(s: &mut State, target: &str) {
     match target {
         "CUSTOM_RULES" => s.run(Action::DrcRuleEditor),
         "DRC" => s.run(Action::RunDrc),
-        _ => s.toast("Footprint libraries", "The library tables are the files fp-lib-table of the project and of the user settings. Open the library tables in the project manager to edit them.", false),
+        _ => s.say(Kind::Info, "Footprint libraries", "The library tables are the files fp-lib-table of the project and of the user settings. Open the library tables in the project manager to edit them."),
     }
 }
 
@@ -228,6 +229,12 @@ pub fn scene(s: &mut State, name: &str) {
             s.run(Action::RunDrc);
             s.wait_for_check();
             s.ui.selected_violation = s.doc.violations.first().map(|v| v.id);
+        }
+        "stale" => {
+            s.set_view(super::View::Board);
+            s.run(Action::RunDrc);
+            s.wait_for_check();
+            s.engine_call(kelvin_engine::core::Call { command: "zone.unfill".into(), args: serde_json::json!({}) });
         }
         "problem" => {
             s.set_view(super::View::Board);

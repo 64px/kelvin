@@ -189,7 +189,15 @@ fn checks_button(s: &State) -> El {
             super::dock::run_by_key(s, tx.by_keys(), Action::ToggleChecks);
         });
     match counted {
-        Some(_) => button.help(s.action_name(Action::ToggleChecks)).help_keys(s.keymap.caps(Action::ToggleChecks)),
+        Some(_) => {
+            let name = s.action_name(Action::ToggleChecks);
+            let name = if s.checks.shown == checks::Checker::Design && s.engine.as_ref().is_some_and(|engine| s.checks.stale(engine.revision())) {
+                format!("{name} \u{00b7} Out of date")
+            } else {
+                name
+            };
+            button.help(name).help_keys(s.keymap.caps(Action::ToggleChecks))
+        }
         None => button.help("Not checked yet"),
     }
 }

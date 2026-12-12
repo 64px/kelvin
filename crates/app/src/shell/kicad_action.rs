@@ -10,6 +10,7 @@ use super::keymap::Action;
 use super::palette;
 use super::tools;
 use super::{State, View};
+use crate::shell::feedback::Kind;
 
 const NEEDS_SELECTION: [&str; 11] = [
     "pcbnew.InteractiveEdit.rotateCcw",
@@ -95,7 +96,7 @@ impl State {
         match self.engine.as_ref()?.query("board.expand_connection", &args) {
             Ok(result) => Some(result["ids"].as_array()?.iter().filter_map(|id| id.as_str().map(str::to_owned)).collect()),
             Err(error) => {
-                self.toast("Select Connection", self.refusal_words(&error), false);
+                self.say(Kind::Refusal { near: None }, "Select Connection", self.refusal_words(&error));
                 None
             }
         }
@@ -109,7 +110,7 @@ impl State {
 
     fn swap_pins(&mut self) {
         if !self.ui.eeschema.input_allow_unconstrained_pin_swaps {
-            return self.toast("Swap Pins", "Allow unconstrained pin swaps is off in the schematic preferences.", false);
+            return self.say(Kind::Refusal { near: None }, "Swap Pins", "Allow unconstrained pin swaps is off in the schematic preferences.");
         }
         let pins: Vec<String> = self.shown_selection().iter().map(ToString::to_string).collect();
         self.engine_call(Call { command: "pin.swap_pins".into(), args: json!({ "pins": pins, "allow_unconstrained_pin_swaps": true }) });
@@ -218,7 +219,7 @@ impl State {
                 "eeschema.InteractiveEdit.swapPinLabels" => return self.swap_pin_labels(),
                 "pcbnew.TableEditor.editTable" => {
                     if let Some(reason) = disabled(self, id) {
-                        self.toast(reason, "", false);
+                        self.say(Kind::Refusal { near: None }, reason, "");
                         return;
                     }
                     return crate::dialogs::open(self, &crate::dialogs::sch::TABLE_PROPERTIES);
@@ -230,7 +231,7 @@ impl State {
             return tools::start_pick_area(self);
         }
         if let Some(reason) = disabled(self, id) {
-            self.toast(reason, "", false);
+            self.say(Kind::Refusal { near: None }, reason, "");
             return;
         }
         match id {

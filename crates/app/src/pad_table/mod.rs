@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/dialog_fp_edit_pad_table.cpp (DIALOG_FP_EDIT_PAD_TABLE: the grid of pads, the summary of pad numbers, OK and Cancel) for the footprint editor.
 
+
 pub mod scenes;
 pub(crate) mod view;
 
@@ -165,13 +166,13 @@ impl State {
             return;
         }
         let Some(document) = self.footprint_editor.open.clone() else {
-            self.toast(TITLE, "Open a footprint first.", false);
+            self.say(crate::shell::feedback::Kind::Refusal { near: None }, TITLE, "Open a footprint first.");
             return;
         };
         let rows = match load(self, &document) {
             Ok(rows) => rows,
             Err(reason) => {
-                self.toast(TITLE, reason, false);
+                self.say(crate::shell::feedback::Kind::Refusal { near: None }, TITLE, reason);
                 return;
             }
         };

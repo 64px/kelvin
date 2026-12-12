@@ -14,6 +14,7 @@ use kelvin_engine::settings::settings_manager::{Platform, calculate_user_setting
 use serde_json::Value;
 
 use super::State;
+use crate::shell::feedback::Kind;
 
 const REFRESH_TITLE: &str = "Plugins";
 
@@ -103,6 +104,8 @@ pub fn decode_icon(file: &Path) -> Option<rune::Pixels> {
     pixels.set(image.width(), image.height(), image.into_raw());
     Some(pixels)
 }
+
+const AUTOROUTE_LOCK: &str = "An autoroute is running: the board is locked until it ends. Esc stops it.";
 
 impl Plugins {
     pub fn set_icons(&mut self, files: Vec<(String, PathBuf)>) {
@@ -362,7 +365,7 @@ impl State {
                 entries
             }
             Err(message) if api.is_empty() => {
-                self.toast(REFRESH_TITLE, message, false);
+                self.say(Kind::Refusal { near: None }, REFRESH_TITLE, message);
                 return;
             }
             Err(message) => {
@@ -381,7 +384,7 @@ impl State {
         self.plugins.entries = entries;
         let count = self.plugins.entries.len();
         messages.insert(0, format!("{count} action plugin{} found.", if count == 1 { "" } else { "s" }));
-        self.toast(REFRESH_TITLE, messages.join(" "), false);
+        self.say(Kind::Info, REFRESH_TITLE, messages.join(" "));
     }
 
     fn load_api_plugins(&mut self, schema: &Path, directories: &[PathBuf], messages: &mut Vec<String>) -> Vec<(String, Entry, Option<PathBuf>)> {
@@ -421,11 +424,11 @@ impl State {
     fn run_api_plugin(&mut self, index: usize, identifier: &str) {
         let name = self.plugins.entries.iter().find(|entry| entry.index == index).map(|entry| entry.name.clone()).unwrap_or_default();
         if self.plugins.api_run.is_some() || self.plugins.running.is_some() {
-            self.toast(name, "Another plugin is running.", false);
+            self.say(Kind::Refusal { near: None }, name, "Another plugin is running.");
             return;
         }
         let (Some(socket), Some(token)) = (self.api_socket(), self.api_token()) else {
-            self.toast(name, "The API server is off: turn it on in the preferences of the plugins.", false);
+            self.say(Kind::Refusal { near: None }, name, "The API server is off: turn it on in the preferences of the plugins.");
             return;
         };
         let (sender, reports) = channel();
@@ -433,10 +436,10 @@ impl State {
         let Some(manager) = self.plugins.api.as_ref() else { return };
         match manager.invoke_action(identifier, &socket, &token, report) {
             Some(handle) => {
-                self.toast(name.clone(), "Running… Stop Plugin in the command palette ends it.", false);
+                self.say(Kind::Progress, name.clone(), "Running… Stop Plugin in the command palette ends it.");
                 self.plugins.api_run = Some(Box::new(ApiRun { name, handle, reports, reported: false, stopped: false }));
             }
-            None => self.toast(name, "The plugin cannot start: its environment is not ready or its entry point is missing.", false),
+            None => self.say(Kind::Refusal { near: None }, name, "The plugin cannot start: its environment is not ready or its entry point is missing."),
         }
     }
 
@@ -489,7 +492,7 @@ impl State {
                 killer.kill();
             }
             if live {
-                self.toast(REFRESH_TITLE, "Stopped.", false);
+                self.say(Kind::Info, REFRESH_TITLE, "Stopped.");
                 return true;
             }
         }
@@ -498,6 +501,25 @@ impl State {
 
     pub(crate) fn plugin_locks_board(&self) -> bool {
         self.plugins.running.as_ref().is_some_and(|run| run.live_from_undo_depth.is_some())
+    }
+
+    pub(crate) fn autoroute_locks_board(&self) -> bool {
+        super::tools::autoroute_running(self)
+    }
+
+    pub(crate) fn board_lock(&self) -> Option<&'static str> {
+        if self.plugin_locks_board() {
+            return Some("A plugin is running: the board is locked until it ends.");
+        }
+        self.autoroute_locks_board().then_some(AUTOROUTE_LOCK)
+    }
+
+    pub(crate) fn refused_while_autorouting(&mut self) -> bool {
+        let refused = self.autoroute_locks_board();
+        if refused {
+            self.say(Kind::Refusal { near: None }, "Autoroute", AUTOROUTE_LOCK);
+        }
+        refused
     }
 
     pub fn python_interpreter(&self) -> PathBuf {
@@ -512,7 +534,7 @@ impl State {
             return;
         }
         if self.plugins.running.is_some() {
-            self.toast(entry.name, "Another plugin is running.", false);
+            self.say(Kind::Refusal { near: None }, entry.name, "Another plugin is running.");
             return;
         }
         let Some(engine) = self.engine.as_ref() else { return };
@@ -524,12 +546,12 @@ impl State {
         if live.is_none() {
             let Some(engine) = self.engine.as_ref() else { return };
             if super::plot::unsaved(engine) {
-                self.toast(entry.name, "Unsaved changes are not in the file: save first.", false);
+                self.say(Kind::Refusal { near: None }, entry.name, "Unsaved changes are not in the file: save first.");
                 return;
             }
             let backup = PathBuf::from(format!("{}.before-plugin", board.to_string_lossy()));
             if let Err(error) = std::fs::copy(&board, &backup) {
-                self.toast(entry.name, format!("The backup of the board did not write: {error}"), false);
+                self.say(Kind::Refusal { near: None }, entry.name, format!("The backup of the board did not write: {error}"));
                 return;
             }
         }
@@ -538,7 +560,7 @@ impl State {
         let mut command = match self.runner(arguments) {
             Ok(command) => command,
             Err(message) => {
-                self.toast(entry.name, message, false);
+                self.say(Kind::Refusal { near: None }, entry.name, message);
                 return;
             }
         };
@@ -553,7 +575,7 @@ impl State {
         let spawned = match command.spawn() {
             Ok(child) => Spawned::from_child(child),
             Err(error) => {
-                self.toast(entry.name, format!("Python did not start: {error}"), false);
+                self.say(Kind::Refusal { near: None }, entry.name, format!("Python did not start: {error}"));
                 return;
             }
         };
@@ -562,7 +584,7 @@ impl State {
         let (lingering_sender, lingering_receiver) = channel();
         let waker = self.waker.clone();
         std::thread::spawn(move || run_swig(spawned, sender, lingering_sender, waker));
-        self.toast(entry.name.clone(), "Running… Stop Plugin in the command palette ends it.", false);
+        self.say(Kind::Progress, entry.name.clone(), "Running… Stop Plugin in the command palette ends it.");
         self.plugins.running = Some(Running { name: entry.name, receiver, lingering_receiver: Some(lingering_receiver), killer: Some(killer), stopped: false, live_from_undo_depth: live.map(|_| undo_depth) });
     }
 
@@ -575,12 +597,12 @@ impl State {
             run.reported |= !messages.is_empty();
             let silent = !run.reported;
             for message in &messages {
-                self.toast(name.clone(), message.clone(), false);
+                self.say(Kind::Info, name.clone(), message.clone());
             }
             if finished {
                 self.plugins.api_run = None;
                 if silent {
-                    self.toast(name, if stopped { "Stopped." } else { "Finished." }, false);
+                    self.say(Kind::Info, name, if stopped { "Stopped." } else { "Finished." });
                 }
             }
             return finished || !messages.is_empty();
@@ -599,19 +621,19 @@ impl State {
             }
             self.sync_api_server();
             let text = if stopped { "Stopped.".to_owned() } else { outcome.map(|()| "Finished.".to_owned()).unwrap_or_else(|message| message) };
-            self.toast(name, text, false);
+            self.say(Kind::Info, name, text);
             return true;
         }
         if stopped {
-            self.toast(name, "Stopped.", false);
+            self.say(Kind::Info, name, "Stopped.");
             return true;
         }
         match outcome {
             Ok(()) => {
-                self.toast(name, "Finished. The board is loaded again; the file before the run is kept as .before-plugin.", false);
+                self.say(Kind::Info, name, "Finished. The board is loaded again; the file before the run is kept as .before-plugin.");
                 self.reopen();
             }
-            Err(message) => self.toast(name, message, false),
+            Err(message) => self.say(Kind::Refusal { near: None }, name, message),
         }
         true
     }

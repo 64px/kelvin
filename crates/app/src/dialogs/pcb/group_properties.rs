@@ -11,6 +11,7 @@ use crate::shell::State;
 use crate::shell::model::Units;
 use crate::shell::palette::form::Form;
 use crate::shell::palette::form_report::Details;
+use crate::shell::feedback::Kind;
 
 static CONTROLS: [Control; 3] = [
     Control::new(ArgDef::new("name", ArgKind::Text, ""), "Name", ""),
@@ -45,7 +46,7 @@ pub fn open(s: &mut State) {
     let mut groups: Vec<Kiid> = selected.iter().filter_map(|id| engine.design().parent_group(DocId::Board, *id)).collect();
     groups.dedup();
     let [group] = groups.as_slice() else {
-        s.toast(GROUP_PROPERTIES.title, "Select the items of one group first.", false);
+        s.say(Kind::Refusal { near: None }, GROUP_PROPERTIES.title, "Select the items of one group first.");
         return;
     };
     let Some(mut form) = Form::of_dialog(s, &GROUP_PROPERTIES) else { return };
@@ -112,11 +113,11 @@ pub fn add_member(s: &mut State, item: Kiid) {
         return;
     }
     if item == group {
-        s.toast(GROUP_PROPERTIES.title, "A group cannot contain itself.", false);
+        s.say(Kind::Refusal { near: None }, GROUP_PROPERTIES.title, "A group cannot contain itself.");
         return;
     }
     if contains_group(s, item, group) {
-        s.toast(GROUP_PROPERTIES.title, "Cannot add this group because it already contains the current group.", false);
+        s.say(Kind::Refusal { near: None }, GROUP_PROPERTIES.title, "Cannot add this group because it already contains the current group.");
         return;
     }
     let Some(mut form) = s.palette.form.take() else { return };

@@ -7,6 +7,7 @@ use serde_json::json;
 
 use super::{TITLE, image};
 use crate::shell::State;
+use crate::shell::feedback::Kind;
 
 impl State {
     pub(crate) fn simulator_plot_png(&self) -> Option<Vec<u8>> {
@@ -26,8 +27,8 @@ impl State {
             if let Ok(Some(path)) = result {
                 let path = if path.extension().is_none() { path.with_extension("png") } else { path };
                 match std::fs::write(&path, &png) {
-                    Ok(()) => s.toast(TITLE, format!("The plot is saved as {}.", path.display()), false),
-                    Err(error) => s.toast(TITLE, format!("Cannot write {}: {error}", path.display()), false),
+                    Ok(()) => s.say(Kind::Info, TITLE, format!("The plot is saved as {}.", path.display())),
+                    Err(error) => s.say(Kind::Refusal { near: None }, TITLE, format!("Cannot write {}: {error}", path.display())),
                 }
             }
         });
@@ -40,8 +41,8 @@ impl State {
             if let Ok(Some(path)) = result {
                 let path = if path.extension().is_none() { path.with_extension("csv") } else { path };
                 match std::fs::write(&path, &csv) {
-                    Ok(()) => s.toast(TITLE, format!("The plot data is saved as {}.", path.display()), false),
-                    Err(error) => s.toast(TITLE, format!("Cannot write {}: {error}", path.display()), false),
+                    Ok(()) => s.say(Kind::Info, TITLE, format!("The plot data is saved as {}.", path.display())),
+                    Err(error) => s.say(Kind::Refusal { near: None }, TITLE, format!("Cannot write {}: {error}", path.display())),
                 }
             }
         });
@@ -52,9 +53,9 @@ impl State {
         match ClipboardImage::from_png(png) {
             Some(picture) => {
                 tx.copy_rich(ClipboardContent::default().with_image(picture));
-                self.toast(TITLE, "The plot image is on the clipboard.", false);
+                self.say(Kind::Info, TITLE, "The plot image is on the clipboard.");
             }
-            None => self.toast(TITLE, "The image could not be copied to the clipboard.", false),
+            None => self.say(Kind::Refusal { near: None }, TITLE, "The image could not be copied to the clipboard."),
         }
     }
 
@@ -67,6 +68,6 @@ impl State {
         if !added.is_empty() {
             self.set_selection(added);
         }
-        self.toast(TITLE, "The plot image is in the schematic.", true);
+        self.say(Kind::HiddenEdit { undo: true }, TITLE, "The plot image is in the schematic.");
     }
 }
