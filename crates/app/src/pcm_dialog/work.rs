@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
-use std::sync::{Arc, mpsc::sync_channel};
+use std::sync::Arc;
 
 use kelvin_engine::project::archiver::Report;
 use kelvin_engine::project::backup::sha256_hex;

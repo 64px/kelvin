@@ -971,7 +971,7 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
         let room = (height - fixed_h).max(0.0);
         let [x, y] = super::chooser_columns::placement(trigger, [width, height], window);
         let panel = col().key("chooser-popover").pin(Some(x), Some(y), None, None)
-            .size(width, height).padding(radius::SHEET_INSET).gap(6.0)
+            .size(width, height).padding(radius::SHEET_INSET).gap(crate::theme::step::S1H)
             .fill(c.raised).radius(radius::SHEET).border(0.5, c.edge).shadow(24.0, 64.0, c.shadow)
             .role("region").label(title).child(head).child(field)
             .child(row().grow(1.0).min_h(0.0).gap(16.0).items_start()
