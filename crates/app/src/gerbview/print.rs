@@ -219,15 +219,17 @@ pub fn panel(s: &State) -> Option<El> {
     let output_row = col().px(12.0).gap(4.0)
         .child(text("Output file").font(ty::LABEL).color(c.ink_muted))
         .child(path_field(c, "gerber-print-output", output_input, &print.output, PathKind::Save, print_output, browse_output));
-    let typed = print.output.text.trim();
-    let file = if typed.is_empty() { s.gerbview.mru.join(OUTPUT_FILE) } else { PathBuf::from(typed) };
+    let fallback = print.output.text.trim().is_empty().then(|| {
+        let file = s.gerbview.mru.join(OUTPUT_FILE);
+        cut(text(shown(&file)).font(ty::LABEL).color(c.ink), &file.display().to_string(), Cut::Middle).min_w(0.0).shrink()
+    });
     let footer = row()
         .px(8.0)
         .pt(4.0)
         .pb(8.0)
         .gap(8.0)
         .items_center()
-        .child(cut(text(shown(&file)).font(ty::LABEL).color(c.ink), &file.display().to_string(), Cut::Middle).min_w(0.0).shrink())
+        .children(fallback)
         .child(spacer())
         .child(button(&s.theme.kit, "gerber-print-run", "Print", true, |s: &mut State| s.run_gerber_print()).help("Write one PDF page for each checked layer"));
     Some(
