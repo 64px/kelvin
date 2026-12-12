@@ -2,6 +2,7 @@ use kelvin_engine::core::{Call, DocId};
 use serde_json::{Value, json};
 
 use super::super::{SCH_IU_NM, SHEET, State, View};
+use crate::shell::feedback::Kind;
 
 pub struct Clip {
     pub project: String,
@@ -42,7 +43,7 @@ fn named(references: &[String]) -> String {
 pub fn copy(s: &mut State) {
     let ids = schematic_selection(s);
     if ids.is_empty() {
-        s.toast("Nothing to copy", "Select the symbols and wires of a circuit on the open sheet of the schematic.", false);
+        s.say(Kind::Refusal { near: None }, "Nothing to copy", "Select the symbols and wires of a circuit on the open sheet of the schematic.");
         return;
     }
     let page = sheet_document(s).map(|(_, page)| page);
@@ -52,7 +53,7 @@ pub fn copy(s: &mut State) {
         Ok(answer) => answer,
         Err(error) => {
             let words = s.command_error_words("circuit.copy", &error);
-            s.toast("Not copied", words, false);
+            s.say(Kind::Refusal { near: None }, "Not copied", words);
             return;
         }
     };
@@ -62,16 +63,16 @@ pub fn copy(s: &mut State) {
     let what = if references.is_empty() { "Wires and labels only, no parts on this sheet.".to_owned() } else { format!("{}, {tracks} tracks and vias.{}", named(&references), left_out(&answer, "they reach other parts")) };
     let detail = format!("{what} Paste it in another project tab.");
     s.workspace.circuit = Some(Clip { project: s.doc.project.clone(), schematic: text("schematic"), board: text("board") });
-    s.toast("Circuit copied", detail, false);
+    s.say(Kind::Info, "Circuit copied", detail);
 }
 
 pub fn paste(s: &mut State) {
     if s.workspace.circuit.is_none() {
-        s.toast("No circuit to paste", "Copy a circuit with Copy circuit first.", false);
+        s.say(Kind::Refusal { near: None }, "No circuit to paste", "Copy a circuit with Copy circuit first.");
         return;
     }
     let (Some(_), Some((document, page))) = (s.pcb.as_ref(), sheet_document(s)) else {
-        s.toast("Not pasted", "Paste a circuit into a project that has a schematic and a board.", false);
+        s.say(Kind::Refusal { near: None }, "Not pasted", "Paste a circuit into a project that has a schematic and a board.");
         return;
     };
     let canvas = &s.canvases[SHEET];
@@ -81,29 +82,21 @@ pub fn paste(s: &mut State) {
     let options = super::sync::options(s);
     let Some(clip) = s.workspace.circuit.as_ref() else { return };
     let args = json!({ "document": document, "page": page, "schematic": clip.schematic, "board": clip.board, "at": at, "options": options });
-    let from = clip.project.clone();
     match s.engine_apply(Call { command: "circuit.paste".into(), args }) {
         Ok(Some(_)) => {}
         Ok(None) => return,
         Err(error) if error.to_lowercase().contains("waits for") => {
-            s.toast("Update the board first", "This board waits for updates from its schematic. Run Update PCB from Schematic, then paste again, so that the paste changes only the pasted circuit.", false);
+            s.say(Kind::Refusal { near: None }, "Update the board first", "This board waits for updates from its schematic. Run Update PCB from Schematic, then paste again, so that the paste changes only the pasted circuit.");
             return;
         }
         Err(error) => {
-            s.toast("Not pasted", error, false);
+            s.say(Kind::Refusal { near: None }, "Not pasted", error);
             return;
         }
     }
-    let output = std::mem::take(&mut s.last_output);
-    let references: Vec<String> = output["references"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+    std::mem::take(&mut s.last_output);
     let added: std::collections::HashSet<_> = std::mem::take(&mut s.last_added).into_iter().collect();
     s.set_selection(added);
-    let tracks = output["tracks"].as_u64().unwrap_or(0);
-    let what = if references.is_empty() { format!("Wires and labels from {from}.") } else { format!("{} from {from}, {tracks} tracks and vias.{}", named(&references), left_out(&output, "their pads have other nets here")) };
-    match output["connection_summary"].as_str().filter(|summary| !summary.is_empty()) {
-        Some(summary) => s.toast("Pasted wires joined this sheet's wires", format!("{what} {summary}"), true),
-        None => s.toast("Circuit pasted", what, true),
-    }
     if s.ui.view == View::Board {
         s.zoom_to_selection(false);
     }

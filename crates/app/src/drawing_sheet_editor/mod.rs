@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 pagelayout_editor, the drawing sheet editor: a view of the shell on one `.kicad_wks` file. The design is the engine's
 // drawing sheet document; every change goes through its `ds_*` commands.
 
@@ -185,7 +186,7 @@ fn apply_as(s: &mut State, label: Option<&str>, calls: Vec<Call>, row: Option<(T
         }
         Ok(applied) => {
             s.doc.dirty = true;
-            s.toast(applied.description, "The drawing sheet changed.", true);
+            s.say(Kind::HiddenEdit { undo: true }, applied.description, "The drawing sheet changed.");
             rebuild(s);
             true
         }
@@ -196,7 +197,7 @@ fn apply_as(s: &mut State, label: Option<&str>, calls: Vec<Call>, row: Option<(T
             };
             match row {
                 Some((tab, name)) => editor(s).failure = Some((tab, name.to_owned(), message)),
-                None => s.toast("Not done", message, false),
+                None => s.say(Kind::Refusal { near: None }, "Not done", message),
             }
             false
         }
@@ -214,10 +215,10 @@ fn history(s: &mut State, redo: bool) {
         Some(applied) => {
             s.doc.dirty = true;
             s.ui.toasts.retain(|t| !t.undo);
-            s.toast(if redo { "Redone" } else { "Undone" }, applied.description, false);
+            s.say_history(redo, Ok(applied.description));
             rebuild(s);
         }
-        None => s.toast(if redo { "Nothing to redo" } else { "Nothing to undo" }, "The history has no step in that direction.", false),
+        None => s.say_history(redo, Err("The history has no step in that direction.")),
     }
 }
 
@@ -379,9 +380,9 @@ pub fn save_as(s: &mut State, path: &Path) {
             s.doc.project = path.file_stem().map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
             s.doc.dirty = false;
             editor(s).path = path.clone();
-            s.toast("Saved", path.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned()), false);
+            s.say(Kind::Saved, "Saved", path.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned()));
         }
-        Err(error) => s.toast("Not saved", error.to_string(), false),
+        Err(error) => s.say(Kind::SaveFailed, "Not saved", error.to_string()),
     }
 }
 
@@ -392,13 +393,13 @@ fn save(s: &mut State) {
     }
     let Some(engine) = s.engine.as_mut() else { return };
     match engine.save() {
-        Ok(files) if files.is_empty() => s.toast("Nothing to save", "The drawing sheet did not change since the last save.", false),
+        Ok(files) if files.is_empty() => s.say(Kind::Info, "Nothing to save", "The drawing sheet did not change since the last save."),
         Ok(files) => {
             let names: Vec<String> = files.iter().filter_map(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
-            s.toast("Saved", names.join(", "), false);
+            s.say(Kind::Saved, "Saved", names.join(", "));
             s.doc.dirty = false;
         }
-        Err(error) => s.toast("Not saved", error.to_string(), false),
+        Err(error) => s.say(Kind::SaveFailed, "Not saved", error.to_string()),
     }
 }
 
