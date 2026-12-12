@@ -193,6 +193,8 @@ pub fn scene(s: &mut State, name: &str) {
             s.show_page(Section::Ignored);
         }
         "detail" | "comment" | "excluded" | "menu" => marked(s, name),
+        "power-flag-menu" => power_flag(s, false),
+        "power-flag-added" => power_flag(s, true),
         name if name.starts_with("inspect-") => inspected(s, name),
         "drc-path" => {
             if let Ok(opened) = super::open::open(std::path::Path::new(hole_clearance_board_path()), s.look(), None) {
@@ -309,6 +311,87 @@ fn inspected(s: &mut State, name: &str) {
         }
         _ => s.inspect_clearance(),
     }
+}
+
+fn power_flag(s: &mut State, added: bool) {
+    use kelvin_engine::core::Call;
+    use kelvin_engine::sch::erc::item::ErcCode;
+    use kelvin_engine::sch::screen::SchItem;
+    s.set_view(super::View::Schematic);
+    let Some(schematic) = s.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref()) else { return };
+    let flags: Vec<_> = schematic.screens.iter().flat_map(|loaded| loaded.screen.items.iter()).filter_map(|item| match item {
+        SchItem::Symbol(symbol) if symbol.lib_id.item_name == "PWR_FLAG" => Some(symbol.uuid.to_string()),
+        _ => None,
+    }).collect();
+    if !flags.is_empty()
+        && let Err(error) = s.engine_apply(Call { command: "item.delete".into(), args: serde_json::json!({ "ids": flags }) })
+    {
+        return s.say(Kind::Refusal { near: None }, "Flags not removed", error);
+    }
+    s.run(Action::RunErc);
+    s.wait_for_check();
+    let Some(index) = s.checks.erc.as_ref().and_then(|found| found.markers.markers.iter().position(|marker| marker.code == ErcCode::PowerpinNotDriven)) else { return };
+    let Some(id) = s.checks.id_at(Checker::Electrical, index) else { return };
+    s.travel_to_violation(id);
+    if added {
+        edit::pick_now(s, CheckPick::AddPowerFlag(id));
+    } else {
+        edit::marker_menu(s, id, [1136.0, 199.0, 1424.0, 199.0 + space::ROW_H]);
+    }
+}
+
+pub(super) fn flag_direction(s: &mut State, dx: i32, dy: i32) {
+    use kelvin_engine::core::Call;
+    use serde_json::json;
+    s.set_view(super::View::Schematic);
+    let Some(document) = super::palette::form::sheet_of(s).0 else { return };
+    let center = 25_400_000;
+    let at = [center + dx * 3_810_000, center + dy * 3_810_000];
+    let angle = if dx == 0 { 0 } else { 90 };
+    let calls = [
+        Call { command: "symbol.place".into(), args: json!({ "document": document, "lib_id": "Device:R", "at": [center, center], "angle": angle, "annotate": true }) },
+        Call { command: "symbol.add_power_flag".into(), args: json!({ "document": document, "at": at }) },
+    ];
+    if let Err(error) = s.engine_apply_all(&calls) {
+        return s.say(Kind::Refusal { near: None }, "Flag not placed", error);
+    }
+    s.canvases[super::SHEET].jump_to(([254_000.0, 254_000.0], 0.004));
+}
+
+pub(super) fn silk_scene(s: &mut State, apply: bool) {
+    use kelvin_engine::core::Call;
+    use kelvin_engine::pcb::layer::F_SILKS;
+    use kelvin_engine::pcb::text::FieldId;
+    use serde_json::json;
+
+    s.set_view(super::View::Board);
+    let Some((_, board)) = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()) else { return };
+    let Some(fp) = board.footprints.iter().find(|fp| {
+        let text = &fp.field(FieldId::Reference).text;
+        fp.pads.len() == 2 && text.base.visible && !text.locked && text.layer == F_SILKS
+    }) else {
+        return s.say(Kind::Refusal { near: None }, "No two-pad part", "Open a board with front silkscreen reference labels.");
+    };
+    let center = fp.pos;
+    let reference = fp.reference().to_owned();
+    let id = fp.field(FieldId::Reference).text.uuid.to_string();
+    let pad = fp.pads[0].pos;
+    let calls = [("Position X", pad.x), ("Position Y", pad.y)].map(|(property, value)| Call {
+        command: "item.set".into(), args: json!({ "id": id, "property": property, "value": value }),
+    });
+    if let Err(error) = s.engine_apply_all(&calls) {
+        return s.say(Kind::Refusal { near: None }, "Label not placed", error);
+    }
+    if apply {
+        let call = Call { command: "board.tidy_silkscreen".into(), args: json!({ "refs": [reference], "apply": true }) };
+        match s.engine_apply(call) {
+            Err(error) => return s.say(Kind::Refusal { near: None }, "Label not moved", error),
+            Ok(None) => return s.say(Kind::Refusal { near: None }, "Label not moved", "No free place beside this part."),
+            Ok(Some(_)) => {}
+        }
+    }
+    let canvas = &mut s.canvases[super::BOARD];
+    canvas.jump_to(([f64::from(center.x), f64::from(center.y)], canvas.viewport()[0].max(1.0) / 30_000_000.0));
 }
 
 fn marked(s: &mut State, name: &str) {

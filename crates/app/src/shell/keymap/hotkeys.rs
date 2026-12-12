@@ -1,0 +1,47 @@
+use std::collections::HashMap;
+
+use kelvin_engine::action::hotkey_store::HotkeyStore;
+use kelvin_engine::action::hotkeys_basic::*;
+use kelvin_engine::action::BoundAction;
+use kelvin_engine::action::default_bindings;
+
+use super::Scope;
+
+pub(super) fn command_of(id: &str) -> Option<&'static str> {
+    kelvin_engine::core::COMMANDS.iter().find(|def| def.kicad_actions.contains(&id)).map(|def| def.name)
+}
+
+pub fn command_scope(def: &kelvin_engine::core::CommandDef) -> Scope {
+    let all = |app: &str| !def.kicad_actions.is_empty() && def.kicad_actions.iter().all(|id| id.starts_with(app));
+    if all("pcbnew.") {
+        Scope::Board
+    } else if all("eeschema.") {
+        Scope::Schematic
+    } else {
+        Scope::Everywhere
+    }
+}
+
+pub(in crate::shell) struct UserHotkeys {
+    pub(super) keys: HashMap<&'static str, (i32, i32)>,
+    pub(super) bound: Vec<BoundAction<'static>>,
+}
+
+pub(super) fn kicad_hotkeys(settings_dir: Option<&std::path::Path>) -> UserHotkeys {
+    let mut bound = default_bindings();
+    if let Some(dir) = settings_dir {
+        read_hot_key_config_into_actions(&dir.join("user.hotkeys"), &mut bound);
+    }
+    kicad_hotkeys_of(bound)
+}
+
+pub(in crate::shell) fn kicad_hotkeys_of(bound: Vec<BoundAction<'static>>) -> UserHotkeys {
+    let store = HotkeyStore::init(bound.clone(), false);
+    let mut keys = HashMap::new();
+    for hotkey in store.get_sections().iter().flat_map(|section| &section.hot_keys) {
+        if let Some(&index) = hotkey.actions.first() {
+            keys.insert(store.actions[index].action.name, (hotkey.edit_keycode, hotkey.edit_keycode_alt));
+        }
+    }
+    UserHotkeys { keys, bound }
+}

@@ -148,6 +148,66 @@ fn ctrl_and_shift_pick_several_rows_and_one_menu_choice_excludes_them_all_as_one
 
 
 
+#[test]
+fn the_marker_menu_offers_the_flag_only_for_power_pin_not_driven() {
+    use kelvin_engine::sch::erc::item::ErcCode;
+    use kelvin_engine::sch::screen::SchItem;
+    let (mut s, dir) = opened("power-flag");
+    let flags: Vec<String> = {
+        let design = s.engine.as_ref().unwrap().design();
+        design.documents().into_iter().filter(|doc| matches!(doc, kelvin_engine::core::DocId::Screen(_))).flat_map(|doc| design.screen(doc).items.iter().filter_map(|item| match item {
+            SchItem::Symbol(symbol) if symbol.lib_id.item_name.eq_ignore_ascii_case("PWR_FLAG") => Some(symbol.uuid.to_string()),
+            _ => None,
+        })).collect()
+    };
+    assert!(!flags.is_empty(), "pic_programmer has PWR_FLAGs to delete");
+    s.engine_apply(kelvin_engine::core::Call { command: "item.delete".into(), args: json!({ "ids": flags }) }).unwrap();
+    s.run(Action::RunErc);
+    finish(&mut s);
+    let Some(index) = s.checks.erc.as_ref().unwrap().markers.markers.iter().position(|marker| marker.code == ErcCode::PowerpinNotDriven) else {
+        panic!("deleting every PWR_FLAG leaves an undriven power pin");
+    };
+    let id = s.checks.id_at(Checker::Electrical, index).unwrap();
+    let position = s.checks.erc.as_ref().unwrap().markers.markers[index].position;
+    marker_menu(&mut s, id, [0.0; 4]);
+    let pick = menu_pick(&s, "Add PWR_FLAG to this net");
+    assert_eq!(pick, CheckPick::AddPowerFlag(id));
+
+    for other in [ErcCode::PinNotDriven, ErcCode::PinToPinWarning] {
+        s.checks.erc.as_mut().unwrap().markers.markers[index].code = other;
+        marker_menu(&mut s, id, [0.0; 4]);
+        assert!(!s.palette.menu.as_ref().unwrap().rows.iter().any(|row| matches!(row,
+            super::super::super::palette::menu::Row::Item { label, .. } if label == "Add PWR_FLAG to this net"
+        )), "{other:?}");
+    }
+    s.checks.erc.as_mut().unwrap().markers.markers[index].code = ErcCode::PowerpinNotDriven;
+    marker_menu(&mut s, id, [0.0; 4]);
+    let pick = menu_pick(&s, "Add PWR_FLAG to this net");
+    let before: Vec<u32> = s.doc.violations.iter().map(|violation| violation.id).collect();
+    pick_now(&mut s, pick);
+    assert!(s.ui.toasts.iter().any(|toast| toast.title == "PWR_FLAG added" && toast.detail.contains("on net")), "{:?}", s.ui.toasts);
+    let after: Vec<u32> = s.doc.violations.iter().map(|violation| violation.id).collect();
+    assert_eq!(before, after, "the marker list keeps its order until ERC runs again");
+    let flag_at = |s: &State| {
+        let design = s.engine.as_ref().unwrap().design();
+        design.documents().into_iter().filter(|doc| matches!(doc, kelvin_engine::core::DocId::Screen(_))).any(|doc| {
+            let screen = design.screen(doc);
+            screen.items.iter().any(|item| match item {
+                SchItem::Symbol(symbol) if symbol.lib_id.item_name.eq_ignore_ascii_case("PWR_FLAG") => kelvin_engine::sch::wires::symbol_pins(symbol, screen.lib_symbols.get(&symbol.sch_symbol_library_name())).iter().any(|pin| pin.position == position),
+                _ => false,
+            })
+        })
+    };
+    assert!(flag_at(&s), "the flag lands on the marked pin");
+
+    s.run(Action::RunErc);
+    finish(&mut s);
+    assert!(!s.checks.erc.as_ref().unwrap().markers.markers.iter().any(|marker| marker.code == ErcCode::PowerpinNotDriven && marker.position == position), "ERC no longer lists that pin");
+    s.run(Action::Undo);
+    assert!(!flag_at(&s), "one undo removes the flag");
+    let _ = fs::remove_dir_all(dir);
+}
+
 fn kux_drawn(s: &State) -> Vec<u64> {
     s.canvases[crate::shell::SHEET].scene.digest_drawn()
 }

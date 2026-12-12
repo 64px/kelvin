@@ -21,9 +21,9 @@ Build: `PC_SEAT=seat-app1 ~/kelvin-build/pc-sh int-T-C 'export KELVIN_REF=D:/kel
 | C6 | done, batch 9 | `thread:delegated-task:command%3Amcp%3A8691df8e-7c80-42ab-a53a-8ba433861151%3Adelegate-task%3Atc-lane-c6-1` | `t3/tc-C6` | 9 |
 | T2b | done, batch 8 | `thread:delegated-task:command%3Amcp%3Aab13b48e-740d-4505-b8ab-33c95f235f7b%3Adelegate-task%3Atc-lane-t2b-1` | `t3/tc-T2b` | 8 |
 | T3d | done, batch 7 | `thread:delegated-task:command%3Amcp%3Aab13b48e-740d-4505-b8ab-33c95f235f7b%3Adelegate-task%3Atc-lane-t3d-1` | `t3/tc-T3d` | 7 |
-| C4 | separate worker, awaiting handoff | | | |
-| T4a | after O1, O2a, O3a, T2b, T2c (shared lane with T4b where possible) | | | |
-| C5 | separate worker, awaiting handoff | | | |
+| C4 | batch 11 in review | tc-C4 | `t3/tc-C4` | 11 |
+| T4a | separate T4a worker, integrate after O2a | | | |
+| C5 | batch 11 in review | tc-C4 | `t3/tc-C4` | 11 |
 
 Lane ids are `thread:delegated-task:command%3Amcp%3Aad877be2-3b05-4573-b391-6500097279ee%3Adelegate-task%3A<id>`.
 
@@ -69,3 +69,11 @@ Lane ids are `thread:delegated-task:command%3Amcp%3Aad877be2-3b05-4573-b391-6500
 - Resumed after the 19:51 disconnect. PC HEAD still matched `316df29986e899bde5a973f787e38d8e57d52af3` at 21:24 with a clean crates tree and no active T-C lock. Logs under the same scratch directory report 0 theme and test-bar problems, agent-text ok, 2/2 plugin policy and 8/8 engine cases. The interruption came before worker-red.log. Resume from the worker mutation and CLI, skipping the completed steps.
 - C4 and C5 arrived together on `t3/tc-C4` at `27e3e2f65`. Integrate after C2. The code predates W4B, introduces a command that contacts the symbol library and needs a policy entry, and splits a core helper already moved in C2. Small recovery scripts are local under ignored `target/tc-proof`. Always check seat-app1 before reusing a script. Use ~/kelvin-build/release-exec/inbox/show T-C for coordination.
 - Snapshot `e8034a2506ba`, unchanged at exit 0. Turning off the worker failed the queued-job assertion. Restored, 5 app tests passed. MCP showed Power and Default with AUTHOR=Ada. Preview of 10 fab rows changed nothing, apply changed 4 items, and preview again showed all eight numeric rows set. The empty board refused to draw. Its copy with just an outline exported 12 files with 0 errors and warnings. pic_programmer roundtrip was 10 identical, 0 legacy, 0 failed. The direct Apply reply puts a nested stackup object before the rows. Remove it and check the first result in batch 11.
+
+## Batch 11
+
+- C2 batch 10 handed to root at `816be54e0710716c190843a16b4fd9f362cf389b`. The C2 follow-up in fab_apply.rs drops the stackup helper’s output so direct Apply returns only the row list. This change stays separate from the C4/C5 merge commit.
+- Merging `27e3e2f65` on `t-c/batch`. Kept the C2 Named split, retired the duplicate describe split, kept W4B feedback and lowered file-size entries. The inspector now feeds the scene. The placement test checks actual symbol fields. Added the power library operation to the plugin gate. The new T4a worker owns implementation. Integrate that handoff only after O2a lands.
+- Seat order after C2 is O-L, A-3, then T-C. Proof scripts in local ignored `target/tc-proof` concatenate appmut.sh, appmanual.sh, c2followproof.sh, checks.sh, scenes.sh and gates.sh under the seat wrapper. Logs go to `C:/kelvin-build/tmp-v02-seat-app1/tc-b11-27e3e2f65`. The manual probe edits the seat copy only and restores the source before building the scenes.
+- On resuming at 23:21, the interrupted job had never acquired app1. A-3 finished first. The next T-C run started at 23:39 with PC snapshot `6bce5b67ac57`. The rule guard mutation failed with “copied: rules file” instead of “kept: target already has rules”. Dropping take_output made three cases return 2 results instead of 1. Restored engine run passed 17/17.
+- App mutations failed on PinNotDriven, a duplicate offer and an empty Device:R footprint. All three restored tests passed. The markers probe added VPP at angle 0. The temporary C5 probe moved C10 alone, then compared Undo to the board before DRC. The log shows zone.merge_filled between those two points. Repeat with refill off and compare the board after DRC before judging Undo. Use target/tc-proof/silk-retry.sh after O-L and A-3. T4a handoff is `7efce8fc7` after O2a. Keep the O-L handler, apply docs/progress/release-T4a.md then the inbox T4a-shell.patch, reconcile file lengths and verify the four deliberate breaks.

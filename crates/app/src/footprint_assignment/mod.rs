@@ -485,21 +485,21 @@ impl State {
 
     pub fn fp_save(&mut self, and_file: bool) -> bool {
         let assign = tool(self);
-        let list: Vec<_> = assign
-            .model
-            .netlist
-            .components
-            .iter()
-            .zip(&assign.original)
+        let (list, offers): (Vec<_>, Vec<_>) = assign.model.netlist.components.iter().zip(&assign.original)
             .filter(|(component, original)| component.fpid.format() != **original)
-            .map(|(component, _)| json!({ "reference": component.reference, "footprint": component.fpid.format() }))
-            .collect();
+            .map(|(component, _)| {
+                let footprint = component.fpid.format();
+                let row = json!({ "reference": component.reference, "footprint": footprint });
+                (row, (format!("{}:{}", component.library, component.name), footprint))
+            })
+            .unzip();
         if !list.is_empty() {
             let call = Call { command: "symbol.assign_footprints".into(), args: json!({ "assignments": list }) };
             if let Err(error) = self.engine_apply(call) {
                 tool(self).message = Some(error);
                 return false;
             }
+            crate::shell::footprint_offer::offer_batch(self, offers);
         }
         let assign = tool(self);
         assign.original = assign.model.netlist.components.iter().map(|component| component.fpid.format()).collect();

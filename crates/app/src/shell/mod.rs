@@ -357,6 +357,7 @@ pub(crate) mod kicad_source;
 mod sheets;
 mod stage;
 pub(crate) mod feedback;
+pub(crate) mod footprint_offer;
 pub(crate) mod toasts;
 pub(crate) mod tools;
 #[path = "../viewer3d/mod.rs"]
@@ -2021,6 +2022,7 @@ impl State {
                 }
             }
             Action::RunErc => self.run_erc(),
+            Action::UseFootprintDefault => footprint_offer::use_default(self),
             Action::CancelCheck => self.cancel_check(),
             Action::CancelAutoplace => self.cancel_autoplace(),
             Action::StopPlugin => {
@@ -2732,13 +2734,7 @@ impl State {
     }
 }
 
-pub fn grid_slot(view: View) -> usize {
-    match view {
-        View::Board | View::Footprint => BOARD,
-        View::Gerber => GERBER,
-        _ => SHEET,
-    }
-}
+pub use view_events::grid_slot;
 
 pub fn after_frame(rt: &mut rune::Runtime<State>, adapter: u64) {
     let presses = rt.pressed_and_typed();

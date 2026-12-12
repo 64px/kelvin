@@ -1,5 +1,15 @@
 use super::*;
 
+pub fn parts_dark(s: &mut State, name: &'static str) {
+    chooser_online::scene(s, name, false, true);
+    s.show_appearance_of_app(crate::theme::Appearance::Cold);
+}
+
+pub fn pad(s: &mut State, state: &str) {
+    footprint_editor::scene(s, "open");
+    tools::pad_scene(s, state);
+}
+
 fn two_plugins(s: &mut State) {
     let entry = |index: usize, name: &str| plugin_runner::Entry { index, name: name.to_owned(), category: String::new(), class_name: String::new(), description: String::new(), path: name.to_owned(), show_toolbar_button: true };
     s.plugins.entries = vec![entry(0, "Round Tracks"), entry(1, "Nudge R1")];

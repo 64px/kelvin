@@ -10,6 +10,7 @@ pub(super) fn send_checked(s: &mut State, call: Call, then_steps: impl FnOnce(&m
     form.applying = true;
     let (form_name, form_title, dialog_command) = (form.name, form.title, form.dialog.map(|dialog| dialog.command));
     let fab_rows = (call.command == "fab.apply_house").then(|| call.args.clone());
+    let silk = (call.command == "board.tidy_silkscreen" && call.args["apply"] != true).then(|| call.clone());
     let then_ok = move |s: &mut State| {
         if same_form(s, form_name, form_title) {
             crate::dialogs::remember(s);
@@ -19,6 +20,9 @@ pub(super) fn send_checked(s: &mut State, call: Call, then_steps: impl FnOnce(&m
         then_steps(s);
         if let Some(args) = fab_rows {
             super::fab_report::show(s, args);
+        }
+        if let Some(call) = silk {
+            silk_preview(s, call);
         }
     };
     let then_failed = move |s: &mut State, error: String| {
@@ -44,6 +48,40 @@ pub(super) fn send_checked(s: &mut State, call: Call, then_steps: impl FnOnce(&m
         };
     }
     s.engine_send_checked(call, then_ok, then_failed);
+}
+
+fn silk_preview(s: &mut State, mut call: Call) {
+    use crate::shell::confirm::{self, Dialog, Reply};
+    use kelvin_engine::pcb::units::{IU_PER_MM, format_g};
+    let moves = s.last_output["moves"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let mut lines = Vec::new();
+    for row in moves {
+        let mut shift = Vec::new();
+        for (axis, negative, positive) in [(1usize, "up", "down"), (0, "left", "right")] {
+            let delta = row["to"][axis].as_f64().unwrap_or_default() - row["from"][axis].as_f64().unwrap_or_default();
+            if delta != 0.0 {
+                shift.push(format!("{} mm {}", format_g(delta.abs() / IU_PER_MM, 3), if delta < 0.0 { negative } else { positive }));
+            }
+        }
+        lines.push(format!("{}: {} → {}", row["reference"].as_str().unwrap_or_default(), row["why"].as_str().unwrap_or_default(), shift.join(", ")));
+    }
+    for row in s.last_output["stays"].as_array().into_iter().flatten() {
+        lines.push(format!("{}: no free place", row["reference"].as_str().unwrap_or_default()));
+    }
+    if lines.is_empty() {
+        return s.say(Kind::Info, "Tidy silkscreen", "No reference labels need moving.");
+    }
+    let html = confirm::html_lines(&lines.join("\n"));
+    if moves.is_empty() {
+        return confirm::html_message_box(s, "Tidy silkscreen", &html);
+    }
+    let dialog = Dialog::new("Tidy silkscreen", "", move |s, answer| {
+        if answer.reply == Reply::Ok {
+            call.args["apply"] = true.into();
+            s.engine_call(call);
+        }
+    }).html(&html).buttons(&[(Reply::Ok, "Apply"), (Reply::Cancel, "Cancel")], Some(Reply::Ok));
+    confirm::show(s, dialog);
 }
 
 fn same_form(s: &State, name: &'static str, title: &'static str) -> bool {

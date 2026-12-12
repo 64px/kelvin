@@ -92,6 +92,10 @@ pub struct Feedback {
     pub caption_at: Option<f64>,
     pub saved_at: Option<f64>,
     pub inline: Option<(String, String)>,
+    pub footprint_offer: Option<(String, String)>,
+    pub footprint_project: Option<std::path::PathBuf>,
+    pub footprint_offers: Vec<(String, String)>,
+    pub footprint_offered: std::collections::HashSet<String>,
 }
 
 fn joined(title: &str, detail: &str) -> String {
@@ -236,6 +240,9 @@ pub(crate) fn saved_lit(s: &State) -> bool {
 
 pub(crate) fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let mut changed = toasts::expire(&mut s.ui.toasts, now);
+    if super::footprint_offer::show_next(s) {
+        changed = true;
+    }
     if let Some(due) = toasts::shown(&s.ui.toasts).and_then(|at| toasts::ends_at(&s.ui.toasts[at])) {
         tx.wake_at(due);
     }

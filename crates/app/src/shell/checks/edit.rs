@@ -5,10 +5,13 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{TryRecvError, channel};
 
+use crate::shell::feedback::Kind;
 use kelvin_engine::core::Call;
 use kelvin_engine::core::checks::{CheckSettings, DrcInput, erc_input, erc_report_file};
 use kelvin_engine::jobs::{RPT_SEVERITY_EXCLUSION, RPT_SEVERITY_WARNING};
+use kelvin_engine::pcb::drc::code::DrcCode;
 use kelvin_engine::pcb::drc::marker_list::DrcMarkers;
+use kelvin_engine::pcb::text::FieldId;
 use kelvin_engine::sch::erc::item::ErcCode;
 use kelvin_engine::sch::erc::settings::ErcSettings;
 use rune::{FileDialogOptions, PointerEvent, TextEdit, Tx};
@@ -51,6 +54,8 @@ pub enum CheckPick {
     Save,
     ExcludeMany(Vec<u32>),
     IncludeMany(Vec<u32>),
+    AddPowerFlag(u32),
+    MoveLabel(u32),
 }
 
 pub struct Subject {
@@ -197,6 +202,12 @@ pub fn marker_menu(s: &mut State, id: u32, row: [f32; 4]) {
         rows.push(item("Edit connection grid spacing", CheckPick::Setup("Formatting")));
     }
     rows.push(Row::Separator);
+    if s.checks.shown == Checker::Electrical && subject.code == ErcCode::PowerpinNotDriven.key() {
+        rows.push(item("Add PWR_FLAG to this net", CheckPick::AddPowerFlag(id)));
+    }
+    if marked_reference(s, id).is_some() {
+        rows.push(item("Move label off the pad", CheckPick::MoveLabel(id)));
+    }
     rows.push(item("Delete marker", CheckPick::Delete(id)));
     s.palette.menu = Some(Menu { at: [row[0], row[3]], rows, open: None, open_sub: None, clear: Some(row), anchor: None });
 }
@@ -237,6 +248,8 @@ fn run_pick(s: &mut State, choice: &CheckPick) {
         CheckPick::Save => s.checks.save_asked = true,
         CheckPick::ExcludeMany(ids) => each_of(s, ids, true),
         CheckPick::IncludeMany(ids) => each_of(s, ids, false),
+        CheckPick::AddPowerFlag(id) => add_power_flag(s, *id),
+        CheckPick::MoveLabel(id) => move_label(s, *id),
     }
 }
 
@@ -251,7 +264,7 @@ fn apply(s: &mut State, calls: Vec<Call>) {
     let Some(engine) = s.engine.as_mut() else { return };
     if let Err(error) = engine.apply_batch(&calls) {
         let words = s.command_error_words(&error.command, &error.error);
-        s.say(super::super::feedback::Kind::Refusal { near: None }, "Not done", words);
+        s.say(Kind::Refusal { near: None }, "Not done", words);
     }
     s.refresh(crate::shell::BoardChange::None);
 }
@@ -332,7 +345,7 @@ fn set_severity(s: &mut State, code: &str, level: Level) {
     let ignored_before = s.checks.ignored().len();
     apply(s, vec![call]);
     if level != Level::Ignore && ignored_before > s.checks.ignored().len() {
-        s.say(super::super::feedback::Kind::Info, format!("{} runs again to list it", checker.short()), "Violations of this test show after the next run.");
+        s.say(Kind::Info, format!("{} runs again to list it", checker.short()), "Violations of this test show after the next run.");
     }
 }
 
@@ -367,6 +380,70 @@ fn delete_marker(s: &mut State, id: u32) {
     s.ui.selected_violation = None;
     s.checks.comment = None;
     s.show_markers();
+}
+
+fn add_power_flag(s: &mut State, id: u32) {
+    let Some(index) = s.checks.index_of(Checker::Electrical, id) else { return };
+    let Some(marker) = s.checks.erc.as_ref().and_then(|found| found.markers.markers.get(index)) else { return };
+    if marker.code != ErcCode::PowerpinNotDriven {
+        return;
+    }
+    let at = marker.position;
+    let Some(document) = document_of_sheet(s, &marker.sheet) else {
+        return s.say(Kind::Refusal { near: None }, "PWR_FLAG not added", "The marked sheet is no longer open.");
+    };
+    let args = json!({ "document": document, "at": [i64::from(at.x) * 100, i64::from(at.y) * 100] });
+    match s.engine_apply(Call { command: "symbol.add_power_flag".into(), args }) {
+        Ok(_) => {
+            let net = s.last_output["net"].as_str().unwrap_or_default().to_string();
+            let detail = if net.is_empty() { "Run ERC again to confirm.".to_string() } else { format!("on net {net}. Run ERC again to confirm.") };
+            s.say_with_action("PWR_FLAG added", detail, ("Run ERC", Action::RunErc));
+        }
+        Err(error) => s.say(Kind::Refusal { near: None }, "PWR_FLAG not added", error),
+    }
+}
+
+fn document_of_sheet(s: &State, sheet: &str) -> Option<String> {
+    let design = s.engine.as_ref()?.design();
+    let schematic = design.schematic.as_ref()?;
+    let entry = schematic.hierarchy.iter().find(|entry| entry.path.as_string() == sheet)?;
+    Some(design.name(kelvin_engine::core::DocId::Screen(entry.screen)))
+}
+
+fn marked_reference(s: &State, id: u32) -> Option<&str> {
+    if s.checks.shown != Checker::Design {
+        return None;
+    }
+    let index = s.checks.index_of(Checker::Design, id)?;
+    let marker = s.checks.drc.as_ref()?.markers.markers.get(index)?;
+    if !matches!(marker.code, DrcCode::SilkMaskClearance | DrcCode::SilkClearance) {
+        return None;
+    }
+    let (_, board) = s.engine.as_ref()?.design().board.as_ref()?;
+    marker.node.items.iter().find_map(|(id, _)| {
+        board.footprints.iter().find(|fp| fp.field(FieldId::Reference).text.uuid == *id).map(|fp| fp.reference())
+    })
+}
+
+fn move_label(s: &mut State, id: u32) {
+    let Some(reference) = marked_reference(s, id).map(str::to_owned) else {
+        return s.say(Kind::Refusal { near: None }, "Label not moved", "The marked reference is no longer on the board.");
+    };
+    let board = s.engine.as_ref().unwrap().design().pcb();
+    if board.footprints.iter().filter(|fp| fp.reference() == reference).count() != 1 {
+        return s.say(Kind::Refusal { near: None }, "Label not moved", format!("More than one part has the reference {reference}."));
+    }
+    let call = Call { command: "board.tidy_silkscreen".into(), args: json!({ "refs": [reference], "apply": true }) };
+    match s.engine_apply(call) {
+        Ok(_) if s.last_output["moves"][0]["reference"] == reference => {
+            s.say(Kind::HiddenEdit { undo: true }, "Moved label", format!("{reference}'s label moved off the pad."));
+        }
+        Ok(_) => {
+            let reason = s.last_output["stays"][0]["why"].as_str().unwrap_or("The label is locked, hidden or already clear.").to_owned();
+            s.say(Kind::Refusal { near: None }, "Label not moved", reason);
+        }
+        Err(error) => s.say(Kind::Refusal { near: None }, "Label not moved", error),
+    }
 }
 
 fn delete_all(s: &mut State, with_exclusions: bool) {
@@ -462,7 +539,7 @@ impl State {
         let units = self.report_units();
         let show_all_errors = self.ui.eeschema.erc_show_all_errors;
         let Some(engine) = self.engine.as_ref() else {
-            self.say(super::super::feedback::Kind::SaveFailed, "Report not saved", "No project is open.");
+            self.say(Kind::SaveFailed, "Report not saved", "No project is open.");
             return;
         };
         let text: Result<ReportText, String> = match checker {
@@ -476,7 +553,7 @@ impl State {
         };
         match text {
             Ok(text) => self.write_report(path, text),
-            Err(message) => self.say(super::super::feedback::Kind::SaveFailed, "Report not saved", message),
+            Err(message) => self.say(Kind::SaveFailed, "Report not saved", message),
         }
     }
 
@@ -516,8 +593,8 @@ impl State {
 
     fn report_saved(&mut self, saved: SavedReport) {
         match saved {
-            Ok(path) => self.say(super::super::feedback::Kind::Info, "Report saved", path.display().to_string()),
-            Err(message) => self.say(super::super::feedback::Kind::SaveFailed, "Report not saved", message),
+            Ok(path) => self.say(Kind::Info, "Report saved", path.display().to_string()),
+            Err(message) => self.say(Kind::SaveFailed, "Report not saved", message),
         }
     }
 }

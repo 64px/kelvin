@@ -106,13 +106,19 @@ impl State {
         self.send(tx)
     }
 
-    fn write_field(&mut self, name: &str, ids: &[Kiid], text: &str) -> Result<(), String> {
+    pub(in crate::shell) fn write_field(&mut self, name: &str, ids: &[Kiid], text: &str) -> Result<(), String> {
         if self.inspected(name).is_some_and(|p| p.value == PropValue::Text(text.to_owned())) {
             return Ok(());
         }
         let escaped = escape_string(text, EscapeContext::QuotedStr);
         let calls = ids.iter().map(|id| Call { command: "field.set".into(), args: json!({ "id": id.to_string(), "field": name, "text": escaped }) }).collect();
-        self.send(Transaction { label: LABEL.into(), author: Author::Human, calls })
+        self.send(Transaction { label: LABEL.into(), author: Author::Human, calls })?;
+        if name == "Footprint" {
+            for &id in ids {
+                super::super::footprint_offer::offer_for_symbol(self, id, text);
+            }
+        }
+        Ok(())
     }
 
     fn is_pin_row(&self, ids: &[Kiid]) -> bool {

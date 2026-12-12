@@ -1,7 +1,7 @@
 use kelvin_engine::core::args::schema;
 use std::path::Path;
 
-use kelvin_engine::core::{ArgDef, Call, CommandDef, CommandError, Diff, DocId, Engine, find_command};
+use kelvin_engine::core::{ArgDef, Call, CommandDef, CommandError, Diff, Engine, find_command};
 use kelvin_engine::libeval::numeric::NumericEvaluator;
 use kelvin_engine::properties::CoordType;
 use kelvin_engine::libeval::units::EdaUnits;
@@ -893,25 +893,7 @@ impl Form {
     }
 }
 
-pub(crate) fn current_document(s: &State) -> Option<String> {
-    let design = s.engine.as_ref()?.design();
-    match (s.ui.view, &s.sheets, &design.schematic) {
-        (View::Schematic, Some(sheets), Some(schematic)) => {
-            let screen = sheets.screen(schematic);
-            let index = schematic.screens.iter().position(|loaded| std::ptr::eq(&*loaded.screen, screen))?;
-            Some(design.name(DocId::Screen(index)))
-        }
-        (View::Board, _, _) if design.board.is_some() => Some(design.name(DocId::Board)),
-        _ => None,
-    }
-}
-
-pub fn sheet_of(s: &State) -> (Option<String>, Option<String>) {
-    match (s.ui.view, &s.sheets) {
-        (View::Schematic, Some(sheets)) => (current_document(s), Some(sheets.entries[sheets.current].page.clone())),
-        _ => (None, None),
-    }
-}
+pub use super::form_names::{current_document, sheet_of};
 
 pub fn check(s: &mut State) {
     crate::dialogs::page_settings::draw_preview(s);
@@ -1096,6 +1078,12 @@ pub fn apply(s: &mut State) {
         s.last_output = Default::default();
     }
     let then_steps = move |s: &mut State| {
+        if carried.command == "field.set" && carried.args["field"] == "Footprint" {
+            if let (Some(id), Some(text)) = (carried.args["id"].as_str().and_then(kelvin_engine::kiid::Kiid::parse), carried.args["text"].as_str()) {
+                let text = kelvin_engine::font::strings::unescape_string(text);
+                super::super::footprint_offer::offer_for_symbol(s, id, &text);
+            }
+        }
         if delete_markers {
             s.delete_board_markers();
         }
