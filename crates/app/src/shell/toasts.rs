@@ -1,24 +1,16 @@
-use rune::{Cursor, El, col, row, spacer, text};
+use rune::{Cursor, El, Key, Tx, col, row, spacer, text};
 
 use super::State;
 use super::chrome::{caps, surface};
 use super::keymap::Action;
-use crate::theme::{motion, radius, space, text as ty};
+use crate::theme::{motion, radius, text as ty};
 
 pub const LIFETIME: f64 = 4.0;
 pub const LEAVE: f64 = 0.15;
-pub const LIFT: f32 = space::CONTROL + 8.0;
 const PAD_Y: f32 = 12.0;
 const GAP: f32 = 2.0;
-pub const LANE: f32 = LIFT + PAD_Y * 2.0 + 16.0 + GAP + 16.0 + 8.0;
-const STACK_GAP: f32 = 8.0;
-const TOAST_HEIGHT: f32 = PAD_Y * 2.0 + 16.0 + GAP + 16.0;
-
-pub fn lane(s: &State) -> f32 {
-    let estimate = LANE + s.ui.toasts.len().saturating_sub(1) as f32 * (TOAST_HEIGHT + STACK_GAP);
-    let laid_out = rune::memo::layout_size("toasts").filter(|_| !s.ui.toasts.is_empty()).map_or(0.0, |[_, h]| LIFT + h + 8.0);
-    estimate.max(laid_out)
-}
+const MAX_TOTAL: usize = 4;
+pub const RESERVE: f32 = 84.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Toast {
@@ -29,56 +21,174 @@ pub struct Toast {
     pub action: Option<(&'static str, Action)>,
     pub born: f64,
     pub leaving: bool,
+    pub sticky: bool,
+    pub hover_since: Option<f64>,
+    pub held: f64,
+    pub started: bool,
+    pub announced: bool,
+}
+
+pub fn shown(toasts: &[Toast]) -> Option<usize> {
+    toasts.iter().rposition(|toast| toast.sticky).or_else(|| (!toasts.is_empty()).then_some(0))
+}
+
+fn promote(toasts: &mut [Toast], now: f64) {
+    if let Some(head) = shown(toasts).and_then(|at| toasts.get_mut(at)) {
+        if !head.started {
+            head.started = true;
+            head.born = now;
+            head.held = 0.0;
+        }
+    }
+}
+
+pub fn push(toasts: &mut Vec<Toast>, toast: Toast, now: f64) {
+    toasts.retain(|held| held.title != toast.title);
+    if toast.sticky
+        && let Some(head) = shown(toasts).and_then(|at| toasts.get_mut(at))
+    {
+        head.started = false;
+    }
+    toasts.push(toast);
+    while toasts.len() > MAX_TOTAL {
+        let kept = shown(toasts);
+        let oldest = (0..toasts.len()).find(|at| Some(*at) != kept).unwrap_or(0);
+        toasts.remove(oldest);
+    }
+    promote(toasts, now);
+}
+
+pub fn dismiss(toasts: &mut Vec<Toast>, id: u64, now: f64) -> bool {
+    let before = toasts.len();
+    toasts.retain(|toast| toast.id != id);
+    promote(toasts, now);
+    toasts.len() != before
 }
 
 pub fn expire(toasts: &mut Vec<Toast>, now: f64) -> bool {
+    let Some(at) = shown(toasts) else { return false };
+    let head = &mut toasts[at];
+    let running = !head.sticky && head.started && head.hover_since.is_none();
+    let age = now - head.born - head.held;
     let mut changed = false;
-    for toast in toasts.iter_mut().filter(|t| !t.leaving && now - t.born >= LIFETIME) {
-        toast.leaving = true;
+    if running && !head.leaving && age >= LIFETIME {
+        head.leaving = true;
         changed = true;
     }
-    let before = toasts.len();
-    toasts.retain(|t| now - t.born < LIFETIME + LEAVE);
-    changed || before != toasts.len()
+    if running && age >= LIFETIME + LEAVE {
+        toasts.remove(at);
+        changed = true;
+    }
+    promote(toasts, now);
+    changed
+}
+
+pub fn hover(toast: &mut Toast, inside: bool, now: f64) {
+    if inside {
+        toast.hover_since.get_or_insert(now);
+    } else if let Some(since) = toast.hover_since.take() {
+        toast.held += now - since;
+    }
+}
+
+pub fn ends_at(toast: &Toast) -> Option<f64> {
+    (!toast.sticky && toast.started && toast.hover_since.is_none()).then(|| toast.born + toast.held + if toast.leaving { LIFETIME + LEAVE } else { LIFETIME })
+}
+
+pub fn announce_words(toast: &Toast) -> String {
+    if toast.detail.is_empty() {
+        toast.title.clone()
+    } else {
+        format!("{}. {}", toast.title, toast.detail)
+    }
 }
 
 pub fn view(s: &State) -> El {
     let c = &s.theme.c;
-    col().key("toasts").gap(8.0).items_end().children(s.ui.toasts.iter().map(|t| {
-        surface(c)
-            .key(format!("toast{}", t.id))
-            .w(320.0)
-            .px(14.0)
-            .py(PAD_Y)
-            .gap(GAP)
-            .role("status")
-            .motion(motion::MODERATE)
-            .opacity(if t.leaving { 0.0 } else { 1.0 })
-            .opacity_motion(motion::exit_tween(motion::MODERATE_EXIT))
-            .transition(motion::rise(motion::MODERATE, motion::MODERATE_EXIT, 8.0))
-            .child(row().gap(8.0).items_start().child(text(t.title.clone()).font(ty::LABEL_STRONG).color(c.ink).max_lines(2).min_w(0.0).shrink()).child(spacer()).children(t.undo.then(|| {
-                row().key(format!("toast-undo{}", t.id)).gap(6.0).items_center().child(text("Undo").font(ty::LABEL).color(c.ink_muted)).child(caps(c, &s.keymap.caps(Action::Undo)))
-            })))
-            .child(text(t.detail.clone()).font(ty::LABEL).color(c.ink_muted).wrap())
-            .children(t.action.map(|(label, action)| {
-                let id = t.id;
-                row()
-                    .key(format!("toast-action{id}"))
-                    .self_start()
-                    .mt(4.0)
-                    .radius(radius::KEYCAP)
-                    .role("button")
-                    .label(label)
-                    .cursor(Cursor::Pointer)
-                    .focusable(true)
-                    .focus_ring(2.0, 2.0, c.accent)
-                    .preserve_focus_on_press(true)
-                    .press_scale(motion::PRESS_SCALE)
-                    .on_press(move |s: &mut State| {
-                        s.ui.toasts.retain(|toast| toast.id != id);
-                        s.run(action);
-                    })
-                    .child(text(label).font(ty::LABEL_STRONG).color(c.accent))
-            }))
-    }))
+    let Some(t) = shown(&s.ui.toasts).filter(|_| !s.ui.feedback.history_open).map(|at| &s.ui.toasts[at]) else {
+        return col().key("toasts");
+    };
+    let id = t.id;
+    let mut card = surface(c)
+        .key(format!("toast{id}"))
+        .w(320.0)
+        .px(14.0)
+        .py(PAD_Y)
+        .gap(GAP)
+        .role("status")
+        .motion(motion::MODERATE)
+        .opacity(if t.leaving { 0.0 } else { 1.0 })
+        .opacity_motion(motion::exit_tween(motion::MODERATE_EXIT))
+        .transition(motion::rise(motion::MODERATE, motion::MODERATE_EXIT, 8.0))
+        .on_hover_change(move |s: &mut State, inside, _tx: &mut Tx| {
+            let now = s.ui.now;
+            if let Some(toast) = s.ui.toasts.iter_mut().find(|toast| toast.id == id) {
+                hover(toast, inside, now);
+            }
+        })
+        .child(row().gap(8.0).items_start().child(text(t.title.clone()).font(ty::LABEL_STRONG).color(c.ink).max_lines(2).min_w(0.0).shrink()).child(spacer()).children(t.undo.then(|| {
+            row().key(format!("toast-undo{id}")).gap(6.0).items_center().child(text("Undo").font(ty::LABEL).color(c.ink_muted)).child(caps(c, &s.keymap.caps(Action::Undo)))
+        })));
+    if t.sticky {
+        card = card.focusable(true).on_key(move |s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
+            if ev.key == Key::Escape {
+                tx.instant();
+                dismiss(&mut s.ui.toasts, id, s.ui.now);
+                true
+            } else {
+                false
+            }
+        });
+    }
+    card = card.child(text(t.detail.clone()).font(ty::LABEL).color(c.ink_muted).wrap());
+    if t.sticky {
+        card = card.child(
+            row()
+                .key(format!("toast-close{id}"))
+                .self_start()
+                .mt(4.0)
+                .px(8.0)
+                .py(4.0)
+                .radius(radius::KEYCAP)
+                .hover(c.hover)
+                .press(c.pressed)
+                .role("button")
+                .label("Close")
+                .cursor(Cursor::Pointer)
+                .focusable(true)
+                .focus_ring(2.0, 2.0, c.accent)
+                .preserve_focus_on_press(true)
+                .press_scale(motion::PRESS_SCALE)
+                .on_press(move |s: &mut State| {
+                    dismiss(&mut s.ui.toasts, id, s.ui.now);
+                })
+                .child(text("Close").font(ty::LABEL_STRONG).color(c.ink_muted)),
+        );
+    }
+    if let Some((label, action)) = t.action {
+        card = card.child(
+            row()
+                .key(format!("toast-action{id}"))
+                .self_start()
+                .mt(4.0)
+                .px(8.0)
+                .py(4.0)
+                .radius(radius::KEYCAP)
+                .hover(c.hover)
+                .press(c.pressed)
+                .role("button")
+                .label(label)
+                .cursor(Cursor::Pointer)
+                .focusable(true)
+                .focus_ring(2.0, 2.0, c.accent)
+                .preserve_focus_on_press(true)
+                .press_scale(motion::PRESS_SCALE)
+                .on_press(move |s: &mut State| {
+                    dismiss(&mut s.ui.toasts, id, s.ui.now);
+                    s.run(action);
+                })
+                .child(text(label).font(ty::LABEL_STRONG).color(c.accent)),
+        );
+    }
+    col().key("toasts").gap(8.0).items_end().child(card)
 }

@@ -35,6 +35,10 @@ fn split(s: &State) -> Option<(String, String)> {
     Some((name.to_owned(), rest.to_owned()))
 }
 
+pub fn name(s: &State) -> Option<String> {
+    split(s).map(|(name, _)| name)
+}
+
 fn leaves_the_item_free(s: &State) -> bool {
     match &s.tools.active {
         Some(Active::SheetDraw(d)) => !d.has_ghost(),
@@ -88,13 +92,47 @@ fn first_point(s: &State) -> Option<V2> {
     }
 }
 
+fn item_box(s: &State, point: [f32; 2]) -> [f32; 4] {
+    let centre = s.tools.snapped.pointer(s).map(|at| super::screen(s, super::editor(s).mirror(s, at))).unwrap_or(point);
+    [centre[0] - 12.0, centre[1] - 12.0, centre[0] + 12.0, centre[1] + 12.0]
+}
+
+fn overlaps(a: [f32; 2], size: [f32; 2], b: [f32; 4]) -> bool {
+    a[0] < b[2] && a[0] + size[0] > b[0] && a[1] < b[3] && a[1] + size[1] > b[1]
+}
+
 pub fn place(s: &State, point: [f32; 2], size: [f32; 2], viewport: [f64; 2]) -> [f32; 2] {
     let from = first_point(s).map(|at| super::screen(s, super::editor(s).mirror(s, at)));
     let (right, below) = from.map_or((true, true), |from| (point[0] >= from[0], point[1] >= from[1]));
-    let x = if right { point[0] + OFFSET[0] } else { point[0] - OFFSET[0] - size[0] };
-    let y = if below { point[1] + OFFSET[1] } else { point[1] - OFFSET[1] - size[1] };
     let room = [(viewport[0] as f32 - size[0] - EDGE).max(EDGE), (viewport[1] as f32 - size[1] - EDGE).max(EDGE)];
-    [x.clamp(EDGE, room[0]), y.clamp(EDGE, room[1])]
+    let kept = item_box(s, point);
+    let mut fallback: Option<[f32; 2]> = None;
+    for (r, b) in [(right, below), (!right, below), (right, !below), (!right, !below)] {
+        let x = if r { point[0] + OFFSET[0] } else { point[0] - OFFSET[0] - size[0] };
+        let y = if b { point[1] + OFFSET[1] } else { point[1] - OFFSET[1] - size[1] };
+        let at = [x.clamp(EDGE, room[0]), y.clamp(EDGE, room[1])];
+        if fallback.is_none() {
+            fallback = Some(at);
+        }
+        if !overlaps(at, size, kept) {
+            return at;
+        }
+    }
+    fallback.unwrap_or([EDGE, EDGE])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shell::State;
+
+    #[test]
+    fn the_hint_flips_away_from_the_item_at_the_edge() {
+        let label = "the_hint_flips_away_from_the_item_at_the_edge";
+        let s = State::blank();
+        assert_eq!(place(&s, [390.0, 290.0], [120.0, 28.0], [400.0, 300.0]), [250.0, 264.0], "{label}: at the corner the hint takes the free side");
+        assert_eq!(place(&s, [100.0, 100.0], [120.0, 28.0], [400.0, 300.0]), [120.0, 128.0], "{label}: in the open it keeps the near side");
+    }
 }
 
 pub fn view(s: &State) -> Option<El> {

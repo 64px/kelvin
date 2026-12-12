@@ -1,18 +1,22 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use rune::{Cursor, Drag, El, Tx, el, row, text};
+use rune::{Cursor, Drag, El, Tx, col, el, row, text};
+use serde_json::json;
 
-use kelvin_engine::core::{Applied, Author, Engine, Stamp};
+use kelvin_engine::core::{Applied, Author, Call, Engine, Stamp};
 
 use super::engine_away::{Preview, Returned};
+use super::frame::Frame;
 use super::State;
-use super::chrome::{caps, pill};
+use super::View;
+use super::chrome::{caps, surface};
 use super::keymap::Action;
-use crate::theme::{motion, radius, text as ty};
+use crate::theme::{motion, radius, space, text as ty};
 
 const STEP: f32 = 14.0;
 const MAX_TRACK: f32 = 320.0;
+const LIST_MAX_H: f32 = 280.0;
 
 struct Entry {
     label: String,
@@ -114,8 +118,7 @@ fn scrub(n: usize, step: f32) -> impl Fn(&mut State, &mut Drag, &mut Tx) {
     }
 }
 
-pub fn view(s: &State) -> Option<El> {
-    let kept = entries(s)?;
+fn track(s: &State, kept: &Kept) -> El {
     let (entries, applied) = (&kept.0, kept.1);
     let c = &s.theme.c;
     let n = entries.len();
@@ -127,7 +130,7 @@ pub fn view(s: &State) -> Option<El> {
         if on { dot.fill(c.ink_muted) } else { dot.border(1.0, c.ink_muted.alpha(0.6)) }
     });
     let knob = el().key("history-knob").pin(Some(step * applied as f32 - 1.0), Some(2.0), None, None).size(2.0, 16.0).radius(radius::FULL).fill(c.accent).motion(motion::FAST);
-    let track = el()
+    el()
         .key("history-track")
         .size(track_w, 20.0)
         .cursor(Cursor::Pointer)
@@ -135,19 +138,82 @@ pub fn view(s: &State) -> Option<El> {
         .on_drag(scrub(n, step))
         .child(el().pin(Some(0.0), Some(9.5), Some(0.0), None).h(1.0).fill(c.rule))
         .children(dots)
-        .child(knob);
-    let current = applied.checked_sub(1).map(|i| &entries[i]);
-    let caption = current.map_or_else(|| "Opened".to_owned(), |e| format!("{} \u{b7} {}", e.label, e.author));
-    Some(
-        pill(c)
-            .key("history")
-            .pl(crate::theme::step::S3H)
-            .pr(8.0)
-            .gap(12.0)
-            .transition(motion::fade(motion::MODERATE, motion::MODERATE_EXIT))
-            .child(text("History").font(ty::LABEL_STRONG).color(c.ink))
-            .child(track)
-            .child(text(caption).font(ty::LABEL).color(c.ink_muted).max_w(220.0).truncate())
-            .child(row().gap(4.0).child(caps(c, &s.keymap.caps(Action::Undo))).child(caps(c, &s.keymap.caps(Action::Redo)))),
-    )
+        .child(knob)
+}
+
+pub fn popover(s: &State, frame: &Frame) -> Option<El> {
+    if !s.ui.feedback.history_open {
+        return None;
+    }
+    let kept = entries(s)?;
+    let (entries, applied) = (&kept.0, kept.1);
+    let c = &s.theme.c;
+    let current = applied.checked_sub(1);
+    let rows: Vec<El> = entries
+        .iter()
+        .enumerate()
+        .map(|(i, entry)| {
+            let on = current == Some(i);
+            let future = i >= applied;
+            let ink = if on { c.ink } else if future { c.ink_muted.alpha(0.6) } else { c.ink_muted };
+            row()
+                .key(format!("history-step{i}"))
+                .h(space::ROW_H)
+                .px(space::ROW_PAD)
+                .gap(8.0)
+                .items_center()
+                .radius(radius::ROW)
+                .fill(if on { c.active } else { rune::Color::TRANSPARENT })
+                .hover(c.hover)
+                .press(c.pressed)
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label(entry.label.clone())
+                .on_press(move |s: &mut State| s.scrub_to(i + 1))
+                .child(text(entry.label.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).truncate().min_w(0.0).shrink())
+                .child(el().grow(1.0))
+                .child(text(entry.author.clone()).font(ty::LABEL).color(ink))
+        })
+        .collect();
+    let list_h = (entries.len() as f32 * space::ROW_H).min(LIST_MAX_H).max(space::ROW_H);
+    let list = col().key("history-list").h(list_h).scroll(rune::ScrollSpec { stick_bottom: false }).child(col().children(rows));
+    let card = surface(c)
+            .on_press(|_: &mut State| {})
+            .key("history-popover")
+            .w(352.0)
+            .px(8.0)
+            .py(8.0)
+            .gap(8.0)
+            .role("dialog")
+            .label("History")
+            .transition(motion::rise(motion::MODERATE, motion::MODERATE_EXIT, 8.0))
+            .child(
+                row()
+                    .h(space::ROW_H)
+                    .px(space::ROW_PAD)
+                    .gap(12.0)
+                    .items_center()
+                    .child(text("History").font(ty::LABEL_STRONG).color(c.ink))
+                    .child(el().grow(1.0))
+                    .child(row().gap(4.0).child(caps(c, &s.keymap.caps(Action::Undo))).child(caps(c, &s.keymap.caps(Action::Redo)))),
+            )
+            .child(row().key("history-track-row").justify_center().child(track(s, &kept)))
+            .child(list);
+    let placed = frame.pin_in_free(row().key("history-popover-row").justify_end().child(card), None, Some(space::EDGE), Some(8.0), None);
+    Some(el().key("history-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).on_press(close).child(placed))
+}
+
+pub fn close(s: &mut State) {
+    s.ui.feedback.history_open = false;
+}
+
+pub(crate) fn scene_open(s: &mut State) {
+    s.set_view(View::Board);
+    if last_action(s).is_none() {
+        let id = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).and_then(|(_, board)| board.footprints.first()).map(|footprint| footprint.uuid.to_string());
+        if let Some(id) = id {
+            s.engine_call(Call { command: "item.delete".into(), args: json!({ "ids": [id] }) });
+        }
+    }
+    s.ui.feedback.history_open = true;
 }

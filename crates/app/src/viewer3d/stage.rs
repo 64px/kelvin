@@ -7,6 +7,7 @@ use super::{MARK, WHEEL_ZOOM, Viewer3d};
 use crate::shell::chrome::caps;
 use crate::shell::keymap::Action;
 use crate::shell::stage::notice;
+use crate::shell::workspace::split;
 use crate::shell::{State, View};
 use crate::theme::{motion, radius, space, text as ty};
 
@@ -82,6 +83,9 @@ fn canvas() -> El {
         .h_full()
         .pointer_buttons([PointerButton::Middle])
         .on_drag(|s: &mut State, d: &mut Drag, tx: &mut Tx| {
+            if d.phase == Phase::Down {
+                split::focus(s, View::Board3d);
+            }
             if s.viewer3d.drag(d, tx.button()) {
                 s.pick_3d();
             }
@@ -91,6 +95,10 @@ fn canvas() -> El {
             let moved = s.viewer3d.wheel(&e);
             tx.live_only();
             moved
+        })
+        .on_secondary_press(|s: &mut State, at, _| {
+            split::focus(s, View::Board3d);
+            crate::shell::palette::menu::open(s, [at.x, at.y]);
         })
         .on_pointer_move_local(|s: &mut State, e: PointerEvent, tx: &mut Tx| {
             let native = s.viewer3d.native(e.x, e.y);
@@ -137,7 +145,7 @@ pub fn stage(s: &State) -> El {
     let has_board = s.engine.as_ref().is_some_and(|engine| engine.design().board.is_some());
     let content = match (&viewer.built, &viewer.failed) {
         _ if !has_board => notice(s, "viewer3d-notice", "This project has no board".into(), "Open its schematic with the switch at the top left.".into(), false),
-        (Some(_), _) => canvas().on_secondary_press(|s: &mut State, at, _| crate::shell::palette::menu::open(s, [at.x, at.y])).w_full(),
+        (Some(_), _) => canvas().w_full(),
         (None, Some(message)) => failed(s, message),
         (None, None) => col()
             .key("viewer3d-building")

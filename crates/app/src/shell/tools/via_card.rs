@@ -26,7 +26,7 @@ pub fn close(s: &mut State) {
 }
 
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if s.tools.via_card.is_some() && ev.key == Key::Escape {
+    if s.tools.via_card.is_some() && s.ui.view == View::Board && route::routing_now(s) && ev.key == Key::Escape {
         tx.instant();
         close(s);
         return true;

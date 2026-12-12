@@ -271,7 +271,7 @@ impl State {
                 self.show_checker(checker);
                 self.checks.inspection = Some(Inspection { title: title.to_owned(), pages, page: 0, layer: 0, marker, visual: None });
             }
-            Err(error) => self.toast("No report", error.to_string(), false),
+            Err(error) => self.say(super::super::feedback::Kind::Refusal { near: None }, "No report", error.to_string()),
         }
     }
 
@@ -321,7 +321,7 @@ impl State {
         match ids[..] {
             [item] => self.inspect_constraints_of(item),
             [] => super::super::tools::start_inspect_pick(self, false, None),
-            _ => self.toast("Constraints resolution", "Select a single item for a constraints resolution report.", false),
+            _ => self.say(super::super::feedback::Kind::Refusal { near: None }, "Constraints resolution", "Select a single item for a constraints resolution report."),
         }
     }
 
@@ -349,7 +349,7 @@ impl State {
     pub fn diff_selected_footprint(&mut self) {
         let ids = self.shown_selection();
         if self.ui.view != View::Board || ids.len() != 1 {
-            self.toast("Compare footprint", "Select a footprint to diff with its library equivalent.", false);
+            self.say(super::super::feedback::Kind::Refusal { near: None }, "Compare footprint", "Select a footprint to diff with its library equivalent.");
             return;
         }
         self.diff_footprint(ids[0], None);
@@ -451,7 +451,7 @@ impl State {
 
     pub fn diff_selected_symbol(&mut self) {
         let Some(symbol) = self.compared_symbol() else {
-            self.toast("Compare symbol", "Select a symbol to diff against its library equivalent.", false);
+            self.say(super::super::feedback::Kind::Refusal { near: None }, "Compare symbol", "Select a symbol to diff against its library equivalent.");
             return;
         };
         self.diff_symbol(symbol, None);

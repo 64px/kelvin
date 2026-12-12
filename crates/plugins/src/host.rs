@@ -4,12 +4,17 @@ use kelvin_engine::pcb::board_outline::board_polygon_outlines;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+use kelvin_engine::parts::datasheet::text::Page;
 
 use kelvin_engine::progress_reporter::ProgressReporter;
 
 use crate::clock::{Clock, Limits};
+use crate::datasheet;
 use crate::error::Failure;
 use crate::export;
 use crate::facade;
@@ -39,6 +44,7 @@ pub(crate) struct HostState {
     pub(crate) calls: usize,
     pub(crate) changes: usize,
     pub(crate) reach: Reach,
+    pub(crate) datasheets: HashMap<PathBuf, Vec<Page>>,
     pub(crate) outputs: Outputs,
     pub(crate) clock: Arc<Clock>,
     pub(crate) interrupt: Option<Arc<ProgressReporter>>,
@@ -66,6 +72,7 @@ impl HostState {
             calls: 0,
             changes: 0,
             reach: Reach { external: script.external, dry: mode == Mode::Preview, reads: script.reads.clone() },
+            datasheets: HashMap::new(),
             outputs: Outputs::default(),
             clock,
             interrupt: None,
@@ -180,6 +187,7 @@ fn parse<T: serde::de::DeserializeOwned>(op: &str, args: Value) -> Result<T, Fai
 fn writes_or_starts(op: &str) -> Option<&'static str> {
     Some(match op {
         "export_fab" => "kelvin.export.fab",
+        "fab_check" => "kelvin.fab.check",
         "export_ibom" => "kelvin.export.ibom",
         "export_model" => "kelvin.export.model",
         "export_render3d" => "kelvin.export.render3d",
@@ -387,6 +395,15 @@ impl Host<'_> {
                 let args = parse(op, args)?;
                 export::fab(self.engine, &self.state.reach, &mut self.state.outputs, args)
             }
+            "fab_check" => {
+                let args: export::FabCheckArgs = parse(op, args)?;
+                permissions.require(Permission::BoardRead, "kelvin.fab.check")?;
+                permissions.require(Permission::FilesRead, "kelvin.fab.check")?;
+                if args.picture {
+                    permissions.require(Permission::FilesWrite, "kelvin.fab.check")?;
+                }
+                export::fab_check(self.engine, &self.state.reach, &mut self.state.outputs, args)
+            }
             "export_ibom" => {
                 permissions.require(Permission::BoardRead, "kelvin.export.ibom")?;
                 permissions.require(Permission::FilesWrite, "kelvin.export.ibom")?;
@@ -431,6 +448,11 @@ impl Host<'_> {
                 permissions.require(Permission::FilesRead, "kelvin.parts.datasheet")?;
                 parts::datasheet(self.engine, &self.state.reach, parse(op, args)?)
             }
+            "datasheet_read" => {
+                permissions.require(Permission::FilesRead, "kelvin.datasheet")?;
+                let args = parse(op, args)?;
+                datasheet::datasheet(self.engine, &self.state.reach, &mut self.state.datasheets, permissions, args)
+            }
             "part_import" => {
                 permissions.require(Permission::Network, "kelvin.parts.import")?;
                 permissions.require(Permission::FilesWrite, "kelvin.parts.import")?;
@@ -441,6 +463,13 @@ impl Host<'_> {
                 permissions.require(Permission::FilesWrite, "kelvin.parts.create")?;
                 let args = parse(op, args)?;
                 parts::create(self.engine, &self.state.reach, &mut self.state.outputs, args)
+            }
+            "sim_run" => {
+                permissions.require(Permission::SchematicRead, "kelvin.sim.run")?;
+                permissions.require(Permission::ProgramsOpen, "kelvin.sim.run")?;
+                let args: crate::sim::SimRun = parse(op, args)?;
+                let (clock, interrupt, job) = (self.state.clock.clone(), self.state.interrupt.clone(), self.engine.run_job());
+                crate::sim::run(self.engine, args, move || job.cancelled() || interrupt.as_ref().is_some_and(|reporter| reporter.is_cancelled()) || clock.must_interrupt())
             }
             "blender_open" => {
                 permissions.require(Permission::ProgramsOpen, "kelvin.blender.open")?;
