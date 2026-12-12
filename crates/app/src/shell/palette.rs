@@ -88,6 +88,7 @@ pub struct Session {
     Window pub alt_down: Option<i64>,
     Window pub dialogs: Option<std::collections::HashMap<String, crate::dialogs::Values>>,
     Tab pub import_layers: Option<ImportLayers>,
+    Tab pub import_step: Option<crate::shell::import::ImportStep>,
     Window pub exports: Vec<form::Running>,
     Window pub exports_started: u64,
 }
@@ -847,6 +848,7 @@ pub(super) fn dismiss(s: &mut State) {
     } else if s.palette.hotkeys.take().is_some() {
         s.ui.palette_open = false;
     } else if s.palette.form.is_some() {
+        if s.escape_form_syntax_pane() || super::import::step_back(s) { return; }
         form::close(s);
     } else {
         s.ui.palette_open = false;

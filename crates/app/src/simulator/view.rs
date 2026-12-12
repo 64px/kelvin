@@ -813,7 +813,7 @@ fn content(s: &State, w: f32, h: f32) -> El {
     let stacked = w < STACK_BELOW;
     let top = col().w_full().h_full().min_h(0.0).child(toolbar(s, c, stacked)).child(analysis_tabs(s, c, stacked));
     if simulator.analysis.is_some() {
-        return top.child(analysis_view::panel(s, c, w, room));
+        return top.child(analysis_view::panel(s, c, w, room, simulator.expanded));
     }
     let side = simulator.side.unwrap_or(simulator.expanded);
     let column = side && !stacked;
@@ -871,12 +871,46 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
         Some(simulator) if simulator.error.is_none() => simulator.run.as_ref().map_or_else(String::new, |run| format!("{} \u{b7} {} plotted", run.command, run.traces.len())),
         _ => String::new(),
     };
-    let footer = dialog_shell::Footer::Actions {
-        summary: Some(line).filter(|line| !line.is_empty()),
-        error: false,
-        extra: Vec::new(),
-        cancel: None,
-        primary: dialog_shell::Primary::None,
+    let footer = if s.simulator.as_ref().is_some_and(|simulator| simulator.analysis.is_some()) {
+        dialog_shell::Footer::Actions {
+            summary: Some(line).filter(|line| !line.is_empty()),
+            error: false,
+            extra: vec![
+                dialog_shell::Action::new("sim-analysis-back", "Back", |s: &mut State, _tx| s.simulator_analysis_cancel()),
+            ],
+            cancel: None,
+            primary: dialog_shell::Primary::Ready { key: "sim-analysis-ok".to_owned(), label: "Apply analysis".to_owned(), press: State::simulator_analysis_apply },
+        }
+    } else {
+        dialog_shell::Footer::Actions {
+            summary: Some(line).filter(|line| !line.is_empty()),
+            error: false,
+            extra: Vec::new(),
+            cancel: None,
+            primary: dialog_shell::Primary::None,
+        }
     };
     dialog_shell::dialog(s, window, spec, body, footer).on_key(super::keys::keys).focusable(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::close_or_cancel_analysis;
+
+    #[test]
+    fn step_escape_goes_back_then_closes() {
+        let mut s = crate::test_ref::installed_pic();
+        s.open_simulator();
+        s.simulator_expand(true);
+        s.simulator.as_mut().unwrap().command = rune::TextEdit::new(".tran 1u 10m");
+        s.simulator_analysis_open(true);
+        assert!(s.simulator.as_ref().unwrap().analysis.is_some());
+        close_or_cancel_analysis(&mut s);
+        let simulator = s.simulator.as_ref().expect("Esc returns to the original simulator");
+        assert!(simulator.analysis.is_none());
+        assert_eq!(simulator.command.text, ".tran 1u 10m");
+        assert_eq!(simulator.tabs.len(), 1);
+        close_or_cancel_analysis(&mut s);
+        assert!(s.simulator.is_none());
+    }
 }

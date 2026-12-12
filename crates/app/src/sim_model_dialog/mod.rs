@@ -12,7 +12,7 @@ use rune::TextEdit;
 use rune_kit::Kit;
 use serde_json::{Value, json};
 
-pub use view::view;
+pub use view::{content, view};
 
 use crate::shell::State;
 use crate::theme::kit;
@@ -55,6 +55,7 @@ impl SimTarget {
 pub struct SimModelDialog {
     pub target: SimTarget,
     pub session: Value,
+    pub dirty: bool,
     pub view: Value,
     pub params: Vec<ParamEdit>,
     pub library: TextEdit,
@@ -67,7 +68,17 @@ pub struct SimModelDialog {
 }
 
 fn panel(s: &mut State) -> &mut SimModelDialog {
-    s.sim_model_dialog.as_mut().expect("the Simulation Model Editor is open")
+    s.sim_model_dialog.as_deref_mut()
+        .or_else(|| s.lib_properties.as_mut()?.sim.as_deref_mut())
+        .expect("the Simulation Model Editor is open")
+}
+
+pub fn sim_library_edit(s: &mut State) -> &mut TextEdit {
+    &mut panel(s).library
+}
+
+pub fn sim_param_edit(s: &mut State, index: usize) -> &mut TextEdit {
+    &mut panel(s).params[index].edit
 }
 
 fn refused(error: CommandError) -> String {
@@ -116,6 +127,9 @@ impl State {
 
     pub fn open_library_sim_model_dialog(&mut self) {
         let Some(p) = self.lib_properties.as_ref() else { return };
+        if p.sim.is_some() {
+            return;
+        }
         let target = SimTarget::Library { library: p.library.clone(), symbol: p.symbol.clone() };
         self.start_sim_model_dialog(target);
     }
@@ -133,6 +147,7 @@ impl State {
         let mut dialog = SimModelDialog {
             target,
             session: Value::Null,
+            dirty: false,
             view: Value::Null,
             params: Vec::new(),
             library: TextEdit::new(""),
@@ -144,8 +159,14 @@ impl State {
             kit: kit(&self.theme.c),
         };
         dialog.install(&reply);
-        self.sim_model_dialog = Some(Box::new(dialog));
-        self.ui.palette_open = false;
+        if matches!(dialog.target, SimTarget::Library { .. }) {
+            let Some(p) = self.lib_properties.as_mut() else { return };
+            p.sim = Some(Box::new(dialog));
+            p.tab = crate::lib_properties::Tab::Simulation;
+        } else {
+            self.sim_model_dialog = Some(Box::new(dialog));
+            self.ui.palette_open = false;
+        }
     }
 
     pub fn close_sim_model_dialog(&mut self) {
@@ -163,6 +184,7 @@ impl State {
         match reply {
             Ok(reply) => {
                 dialog.error = None;
+                dialog.dirty |= dialog.session != reply["session"];
                 dialog.install(&reply);
             }
             Err(error) => dialog.error = Some(refused(error)),
@@ -195,24 +217,25 @@ impl State {
         }
     }
 
-    pub fn apply_sim_model_dialog(&mut self) {
+    pub(crate) fn sim_model_call(&mut self) -> Result<Call, String> {
         self.sim_model_edit(json!({ "op": "evaluate_params" }));
-        let dialog = panel(self);
-        let call = Call { command: dialog.target.command().into(), args: dialog.target.args(&dialog.session) };
-        let library = matches!(dialog.target, SimTarget::Library { .. });
-        let applied = match self.engine_apply(call) {
-            Ok(applied) => applied,
-            Err(error) => {
-                panel(self).error = Some(error);
-                return;
-            }
-        };
-        if let Some((description, _)) = applied {
-            self.say(Kind::HiddenEdit { undo: true }, description, "The simulation model is written into the symbol.");
+        if let Some(error) = panel(self).error.clone() {
+            return Err(error);
         }
-        self.close_sim_model_dialog();
-        if library {
-            self.lib_properties_sim_applied();
+        let dialog = panel(self);
+        Ok(Call { command: dialog.target.command().into(), args: dialog.target.args(&dialog.session) })
+    }
+
+    pub fn apply_sim_model_dialog(&mut self) {
+        let Ok(call) = self.sim_model_call() else { return };
+        match self.engine_apply(call) {
+            Ok(applied) => {
+                if let Some((description, _)) = applied {
+                    self.say(Kind::HiddenEdit { undo: true }, description, "The simulation model is written into the symbol.");
+                }
+                self.close_sim_model_dialog();
+            }
+            Err(error) => panel(self).error = Some(error),
         }
     }
 }

@@ -123,6 +123,7 @@ impl State {
             self.edit_advanced_config.as_mut().map(|open| &mut open.kit),
             self.bom_dialog.as_mut().map(|open| &mut open.kit),
             self.sim_model_dialog.as_mut().map(|open| &mut open.kit),
+            self.lib_properties.as_mut().and_then(|open| open.sim.as_mut()).map(|open| &mut open.kit),
             self.viewer3d.export_dialog.as_mut().map(|open| &mut open.kit),
         ];
         for open in open.into_iter().flatten() {

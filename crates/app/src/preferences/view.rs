@@ -345,55 +345,27 @@ fn grid_list(p: &Preferences, c: &Colors) -> El {
 }
 
 fn layer_names(p: &Preferences, c: &Colors) -> El {
-    let names = p.layer_name_list();
-    let selected = p.layer_name_selected.min(names.len().saturating_sub(1));
-    let items = names.into_iter().enumerate().map(|(index, (layer, name))| {
-        let on = index == selected;
-        let shown = format!("{layer}: {name}");
-        row()
-            .key(format!("preferences-layer-name-{index}"))
-            .h(ROW_H)
-            .px(12.0)
-            .items_center()
-            .radius(radius::ROW)
-            .fill(if on { c.accent_wash } else { Color::TRANSPARENT })
-            .hover(c.hover).press(c.pressed)
-            .cursor(Cursor::Pointer)
-            .focusable(true)
-            .role("option")
-            .checked(on)
-            .label(shown.clone())
-            .child(text(shown).font(ty::LABEL).color(c.ink))
-            .on_press(move |s: &mut State| s.layer_name_select(index))
+    let items = p.layer_name_edits.iter().enumerate().map(|(index, (layer, edit))| {
+        let name = layer.name();
+        let input = TextInput::new(edit)
+            .width(None)
+            .label(name.clone())
+            .placeholder(name.clone())
+            .text_style(ty::LABEL)
+            .height(28.0)
+            .on_edit(move |s: &mut State| &mut s.preferences.as_mut().expect("open").layer_name_edits[index].1)
+            .on_change(move |s: &mut State, _| s.layer_name_edited())
+            .build(&p.kit)
+            .key(format!("preferences-layer-name-{index}"));
+        row().h(ROW_H).gap(10.0).px(12.0).items_center()
+            .child(text(name).font(ty::LABEL).color(c.ink_muted).w(72.0).shrink())
+            .child(input.grow(1.0).min_w(0.0))
     });
-    let button = |key: &str, label: &str, on_press: fn(&mut State)| chip(format!("preferences-layer-name-{key}"), label.to_owned(), false, c).on_press(on_press);
-    let actions = row()
-        .gap(6.0)
-        .px(space::ROW_PAD)
-        .flex_wrap()
-        .child(button("add", "Add", State::layer_name_add))
-        .child(button("edit", "Edit", State::layer_name_edit))
-        .child(button("remove", "Remove", State::layer_name_remove));
-    let form = p.layer_name_form.as_ref().map(|form| layer_name_form(p, form, c));
-    let empty = p.layer_name_list().is_empty().then(|| text("No user layer has a name. Name a layer to override its display name.").font(ty::LABEL).color(c.ink_muted).px(12.0));
-    col().gap(4.0).child(crate::shell::chrome::scrolled(col().key("preferences-layer-names").gap(1.0).px(space::ROW_PAD).max_h(220.0)).children(items).children(empty)).child(actions).children(form)
-}
-
-fn layer_name_form(p: &Preferences, form: &super::layer_names::LayerNameForm, c: &Colors) -> El {
-    let input = |edit: &rune::TextEdit, label: &'static str, key: &'static str, on_edit: fn(&mut State) -> &mut rune::TextEdit| {
-        TextInput::new(edit).width(Some(FIELD_W)).label(label).text_style(ty::LABEL).height(28.0).on_edit(on_edit).build(&p.kit).key(key)
-    };
-    col()
-        .gap(6.0)
-        .px(space::ROW_PAD)
-        .py(8.0)
-        .child(group_label(c, if form.editing.is_some() { "Edit layer name" } else { "Add layer name" }))
-        .child(labelled(c, "Layer", row().role("radiogroup").label("Layer").flex_wrap().gap(4.0).grow(1.0).min_w(0.0).children(super::layer_names::user_layers().into_iter().map(|layer| {
-            chip(format!("preferences-layer-name-layer-{}", layer.name()), layer.name(), layer == form.layer, c).on_press(move |s: &mut State| s.layer_name_pick(layer))
-        }))))
-        .child(labelled(c, "Name", input(&form.name, "Name", "preferences-layer-name-name", super::layer_names::name_of_form)))
-        .children(form.error.as_ref().map(|error| text(error.clone()).font(ty::LABEL).color(c.error).wrap().px(space::ROW_PAD)))
-        .child(row().gap(6.0).child(chip("preferences-layer-name-ok".to_owned(), "Save name".to_owned(), false, c).on_press(|s: &mut State| s.layer_name_ok())).child(chip("preferences-layer-name-cancel".to_owned(), "Cancel".to_owned(), false, c).on_press(|s: &mut State| s.layer_name_cancel())))
+    let error = p.layer_name_error.as_ref().map(|message| text(message.clone()).font(ty::LABEL).color(c.error).wrap().px(12.0));
+    col().gap(4.0).px(space::ROW_PAD)
+        .child(text("Names for the user layers. Clear a field to remove its name.").font(ty::LABEL).color(c.ink_muted).wrap())
+        .child(col().key("preferences-layer-names").gap(1.0).max_h(320.0).scroll(ScrollSpec { stick_bottom: false }).children(items))
+        .children(error)
 }
 
 fn grid_form(p: &Preferences, form: &super::grid_list::GridForm, c: &Colors) -> El {
@@ -561,7 +533,7 @@ pub fn view(s: &State, p: &Preferences, window: [f32; 2]) -> El {
     } else {
         (p.notice.map(str::to_owned), false)
     };
-    let primary = if p.invalid.is_empty() {
+    let primary = if p.invalid.is_empty() && p.layer_name_error.is_none() {
         dialog_shell::Primary::Ready { key: "preferences-ok".to_owned(), label: "Save preferences".to_owned(), press: State::preferences_ok }
     } else {
         dialog_shell::Primary::Blocked { key: "preferences-ok".to_owned(), label: "Save preferences".to_owned(), reason: p.invalid_message() }

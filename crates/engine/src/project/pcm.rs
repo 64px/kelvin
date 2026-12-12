@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use regex::Regex;
@@ -38,6 +39,7 @@ pub enum PackageState {
 
 #[derive(Debug)]
 pub enum PcmError {
+    Cancelled,
     Download(String),
     TooLarge(String),
     Parse(String),
@@ -51,6 +53,7 @@ pub enum PcmError {
 impl fmt::Display for PcmError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            PcmError::Cancelled => write!(f, "Download cancelled."),
             PcmError::Download(url) => write!(f, "Unable to download '{url}'."),
             PcmError::TooLarge(url) => write!(f, "Download of '{url}' is larger than the limit."),
             PcmError::Parse(message) => write!(f, "Unable to parse repository: {message}"),
@@ -152,10 +155,17 @@ pub fn download(url: &str, limit: u64) -> Result<Vec<u8>, PcmError> {
 }
 
 pub fn download_with_progress(url: &str, limit: u64, progress: crate::http_lib::transport::Progress) -> Result<Vec<u8>, PcmError> {
+    download_archive(url, limit, None, progress)
+}
+
+fn download_archive(url: &str, limit: u64, stop: Option<&AtomicBool>, progress: crate::http_lib::transport::Progress) -> Result<Vec<u8>, PcmError> {
     let path = match url.strip_prefix("file://") {
         Some(rest) => PathBuf::from(rest.strip_prefix('/').filter(|r| cfg!(windows) && r.as_bytes().get(1) == Some(&b':')).unwrap_or(rest)),
         None if url.starts_with("http://") || url.starts_with("https://") => {
-            let (status, body) = crate::http_lib::transport::get_bytes_with_progress(url, &[], limit, progress).map_err(|error| {
+            let (status, body) = crate::http_lib::transport::get_bytes_with_progress(url, &[], limit, stop, progress).map_err(|error| {
+                if stop.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+                    return PcmError::Cancelled;
+                }
                 let failed = if error.starts_with(crate::http_lib::transport::TOO_LARGE) { PcmError::TooLarge } else { PcmError::Download };
                 failed(url.to_string())
             })?;
@@ -584,10 +594,10 @@ impl ContentManager {
     }
 
     pub fn download_and_install(&mut self, repository_id: &str, package_id: &str, version: &str, update: bool) -> Result<Vec<Report>, PcmError> {
-        self.download_and_install_with_progress(repository_id, package_id, version, update, &mut |_, _| {})
+        self.download_and_install_with_progress(repository_id, package_id, version, update, None, &mut |_, _| {})
     }
 
-    pub fn download_and_install_with_progress(&mut self, repository_id: &str, package_id: &str, version: &str, update: bool, progress: crate::http_lib::transport::Progress) -> Result<Vec<Report>, PcmError> {
+    pub fn download_and_install_with_progress(&mut self, repository_id: &str, package_id: &str, version: &str, update: bool, stop: Option<&AtomicBool>, progress: crate::http_lib::transport::Progress) -> Result<Vec<Report>, PcmError> {
         self.cache_repository(repository_id)?;
         let package = self
             .repository_packages(repository_id)
@@ -597,7 +607,10 @@ impl ContentManager {
             .ok_or_else(|| PcmError::Metadata(format!("Package {package_id} not found!")))?;
         let url = package.versions.iter().find(|v| v.version == version).and_then(|v| v.download_url.clone()).ok_or_else(|| PcmError::Metadata(format!("Version {version} of package {package_id} not found!")))?;
         let size = package.versions.iter().find(|v| v.version == version).and_then(|v| v.download_size).unwrap_or(UNSIZED_ARCHIVE_LIMIT);
-        let archive = download_with_progress(&url, size.max(DEFAULT_DOWNLOAD_MEM_LIMIT), progress)?;
+        let archive = download_archive(&url, size.max(DEFAULT_DOWNLOAD_MEM_LIMIT), stop, progress)?;
+        if stop.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+            return Err(PcmError::Cancelled);
+        }
         self.install_archive(&package, version, repository_id, &archive, update)
     }
 

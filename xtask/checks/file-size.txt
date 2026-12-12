@@ -1,4 +1,3 @@
-crates/app/src/shell/chooser.rs	1034
 crates/app/src/shell/dialog_tests.rs	1160
 crates/app/src/shell/keymap.rs	1566
 crates/app/src/shell/mod.rs	3505

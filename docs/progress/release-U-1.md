@@ -18,7 +18,7 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | U1e | Ember | accepted with lead fixes, handed over | `...59146314` | `t3/u1e-one-editor-per-object` | 6 |
 | U1f | Ember | accepted with lead fixes, handed over | `...a137b94f` | `t3/U1f` | 7 |
 | U1c | Ember | accepted with lead fixes, handed over | `...c397fdef` | `t3/U1c` | 7 |
-| U1d | Ember | running since 12-12; anchors popovers with menu.rs (U2h not merged) | [U1d no dialog over a dialog](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A553534f6-309b-454e-adcc-f0b56ee5eca6%3Adelegate-task%3Au1-u1d-lane-1) | `t3/U1d` | |
+| U1d | Ember, then Astra 6.3 High | integrated, awaiting seat-app2 proof | [U1d no dialog over a dialog](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A553534f6-309b-454e-adcc-f0b56ee5eca6%3Adelegate-task%3Au1-u1d-lane-1) | `t3/U1d` | 8 |
 
 ## Decisions
 
@@ -45,3 +45,12 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 - The PC's KiCad install has no `demos` folder: no scene shows the demo cards of the first-run welcome. Batch 3 said it did; that was wrong.
 - For the owners: `produce-pcb` shows "from %s" and "Details: %s"; `workspace-circuit` fails the determinism probe on some runs; the studio 3D renderer draws speckles on the PC's Intel GPU.
 - Build only on `seat-app1` or `seat-app2`. Muse lanes end their turn when a seat run is in the background: say foreground only in every brief.
+
+## U1d, batch 8
+
+- 12-12. Astra 6.3 High resumed from 23cf52916. Engineers occasionally need a reference, picker or import step while editing. Keep the draft on screen, let Esc return to it, and commit once from the host.
+- Integrated landed v02 58487a06a into the lane at e9b4d5c12. U2h is still pending in int/U-2. Seat-app2 reported busy on int-U-2. Next are draft integrity, keyboard handling, the scene gate and visual checks.
+
+- 19:31. Integrated through 9be99f78f on int/U-1 at bae4c147d, based on v02 66f3b8afe. The gate now reads all labelled dialog elements, including inert parents. Added coverage for cancelled updates, an invalid symbol name with a pending model edit, pane sizing and two Esc presses. Kept simulator key handling and separate standalone model and syntax views.
+- The PC seat has been occupied by U-2, U-3 and R-1 since the first attempt around 19:10. Run the before scenes on 66f3b8afe, then mutation checks, focused tests, filtered scenes and scripted keys on the integrated code. Judge the images before acceptance.
+- A dry merge check against the pending U-2 batch flagged options, PCM, Preferences, Setup, the chooser, the form, Analysis and Syntax Help. No U-2 commits merged. U2h uses edges for the anchor while Rune supplies origin and size.

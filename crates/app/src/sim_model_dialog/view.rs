@@ -4,7 +4,7 @@ use rune::{Color, Cursor, El, FileDialogOptions, Tx, col, el, row, spacer, text}
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
 use serde_json::{Value, json};
 
-use super::{SimModelDialog, SimTarget, TITLE};
+use super::{SimModelDialog, SimTarget, TITLE, sim_library_edit, panel, sim_param_edit};
 use crate::shell::{List, State, chrome, parts};
 use crate::shell::chrome::group_label;
 use crate::shell::chrome::Cut;
@@ -74,7 +74,7 @@ fn choose_library(_: &mut State, tx: &mut Tx) {
     let options = FileDialogOptions { title: "Select Library File".into(), ..FileDialogOptions::default() };
     tx.open_file(options, |s: &mut State, result: rune::FileDialogResult, _: &mut Tx| {
         if let Ok(Some(path)) = result {
-            let embed = s.sim_model_dialog.as_ref().is_some_and(|dialog| dialog.embed);
+            let embed = panel(s).embed;
             s.sim_model_edit(json!({ "op": "set_library", "path": path.to_string_lossy(), "embed": embed }));
         }
     });
@@ -107,7 +107,7 @@ fn library_side(s: &State, d: &SimModelDialog, c: &Colors) -> El {
         .label("Library file")
         .text_style(ty::FIGURE)
         .height(28.0)
-        .on_edit(|s: &mut State| &mut s.sim_model_dialog.as_mut().expect("open").library)
+        .on_edit(sim_library_edit)
         .on_change(|s: &mut State, _| s.sim_model_library_edited())
         .build(&d.kit)
         .key("sim-library-path");
@@ -122,9 +122,7 @@ fn library_side(s: &State, d: &SimModelDialog, c: &Colors) -> El {
             .min_w(0.0)
             .cursor(Cursor::Text)
             .on_press(|s: &mut State| {
-                if let Some(dialog) = s.sim_model_dialog.as_mut() {
-                    dialog.library_editing = true;
-                }
+                panel(s).library_editing = true;
             })
             .child(Cut::Head.text(&d.library.text).font(ty::FIGURE).color(c.ink))
     } else {
@@ -225,7 +223,7 @@ fn param_input(d: &SimModelDialog, c: &Colors, index: usize, param: &Value, hint
             .description(hint)
             .text_style(ty::FIGURE)
             .height(space::FIELD_H)
-            .on_edit(move |s: &mut State| &mut s.sim_model_dialog.as_mut().expect("open").params[index].edit)
+            .on_edit(move |s: &mut State| sim_param_edit(s, index))
             .on_change(move |s: &mut State, _| s.sim_model_param_edited(index))
             .on_submit(|s: &mut State, _| s.sim_model_edit(json!({ "op": "evaluate_params" })))
             .build(&d.kit)
@@ -393,10 +391,15 @@ fn code(d: &SimModelDialog, c: &Colors) -> El {
         .child(preview)
 }
 
-pub fn view(s: &State, d: &SimModelDialog, window: [f32; 2]) -> El {
+pub fn content(s: &State, d: &SimModelDialog) -> El {
     let c = &s.theme.c;
     let detail = col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(group_label(c, "Parameters")).child(params(d, c)).child(pins(d, c)).child(code(d, c));
-    let content = row().w_full().h_full().min_h(0.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(side(s, d, c).h_full()).child(detail);
+    row().w_full().h_full().min_h(0.0).child(side(s, d, c).h_full()).child(detail)
+}
+
+pub fn view(s: &State, d: &SimModelDialog, window: [f32; 2]) -> El {
+    let c = &s.theme.c;
+    let content = content(s, d).border_sides([0.5, 0.0, 0.0, 0.0], c.rule);
     let spec = dialog_shell::Spec {
         key: "sim-model-dialog",
         scrim: "sim-model-dialog-scrim",

@@ -227,7 +227,7 @@ fn units(p: &LibProperties, c: &Colors) -> El {
         .children(custom)
 }
 
-fn tab_body(p: &LibProperties, c: &Colors, w: f32, h: f32) -> El {
+fn tab_body(s: &State, p: &LibProperties, c: &Colors, w: f32, h: f32) -> El {
     match p.tab {
         Tab::General => crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(general(p, c)),
         Tab::Fields => fields_tab(p, c, w, h),
@@ -245,6 +245,10 @@ fn tab_body(p: &LibProperties, c: &Colors, w: f32, h: f32) -> El {
                 Some("Explicit jumper pin groups: the pin numbers of one group, separated by commas."),
             )),
         ),
+        Tab::Simulation => match p.sim.as_deref() {
+            Some(sim) => col().grow(1.0).min_h(0.0).child(crate::sim_model_dialog::content(s, sim)).children(sim.error.clone().map(|error| row().px(24.0).py(8.0).child(text(error).font(ty::LABEL).color(c.error).wrap()))),
+            None => col().grow(1.0).min_h(0.0).px(24.0).py(12.0).gap(12.0).child(text("The simulation model could not be opened.").font(ty::BODY).color(c.ink_muted)).child(row().child(Button::new("Edit Simulation Model…").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.lib_properties_edit_sim_model()).build(&p.kit).key("libprops-sim-model-retry"))),
+        },
     }
 }
 
@@ -258,7 +262,7 @@ pub fn view(s: &State, p: &LibProperties, window: [f32; 2]) -> El {
     let width = dialog_shell::Width::Fixed(WIDTH);
     let (w, body_max) = dialog_shell::fit(window, &width, space::HEADER_H, space::DIALOG_FOOTER_H);
     let h = (HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H).min(body_max);
-    let content = col().w_full().h_full().min_h(0.0).child(tabs).child(tab_body(p, c, w, h));
+    let content = col().w_full().h_full().min_h(0.0).child(tabs).child(tab_body(s, p, c, w, h));
     let spec = dialog_shell::Spec {
         key: "lib-properties",
         scrim: "lib-properties-scrim",
