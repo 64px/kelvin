@@ -13,7 +13,6 @@ use super::super::keymap::Action;
 use super::super::{State, View};
 use super::grid::{self, Anchor, Snapper};
 use super::{Active, screen, world};
-use crate::shell::feedback::Kind;
 
 const DRAG_SLOP: f32 = 4.0;
 const PIN_LENGTH: i32 = 25_400;
@@ -122,7 +121,7 @@ pub fn start(s: &mut State, kind: Kind) {
         return;
     }
     if let Some(reason) = s.symbol_drawing_locked() {
-        s.say(Kind::Refusal { near: None }, "The drawing is not editable", reason);
+        s.say(crate::shell::feedback::Kind::Refusal { near: None }, "The drawing is not editable", reason);
         return;
     }
     super::end_active(s);

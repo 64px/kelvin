@@ -10,7 +10,6 @@ use super::super::keymap::Action;
 use super::super::open::Opening;
 use super::super::{State, View, chrome};
 use crate::theme::{Colors, motion, radius, size, space, text as ty};
-use crate::shell::feedback::Kind;
 
 const SETTLE: f64 = 0.35;
 const PROGRESS_AFTER: f64 = 0.1;
@@ -217,9 +216,9 @@ pub(crate) fn baseline(s: &mut State) {
 pub fn toggle(s: &mut State) {
     s.sync.off = !s.sync.off;
     if s.sync.off {
-        s.say(Kind::Mode, "Board check is off", AUTO_OFF);
+        s.say(crate::shell::feedback::Kind::Mode, "Board check is off", AUTO_OFF);
     } else {
-        s.say(Kind::Mode, "Board check is on", "Kelvin compares the board with the schematic after each edit.");
+        s.say(crate::shell::feedback::Kind::Mode, "Board check is on", "Kelvin compares the board with the schematic after each edit.");
     }
 }
 
