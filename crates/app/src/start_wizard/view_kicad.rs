@@ -5,7 +5,7 @@ use rune_kit::TextInput;
 use super::StartWizard;
 use super::view::{Weight, button, note, panel, radio_mark, section};
 use crate::shell::State;
-use crate::shell::chrome::caps;
+use crate::shell::chrome::{Cut, caps};
 use crate::shell::keymap::Action;
 use crate::theme::{Colors, motion, step, stroke, text as ty};
 
@@ -42,7 +42,7 @@ struct Option_ {
 }
 
 fn option_row(c: &Colors, option: Option_) -> El {
-    let lines = option.lines.into_iter().map(|(line, mono)| text(line).font(if mono { ty::MONO } else { ty::LABEL }).color(c.ink_muted).truncate_middle());
+    let lines = option.lines.into_iter().map(|(line, mono)| Cut::Tail.text(line).font(if mono { ty::MONO } else { ty::LABEL }).color(c.ink_muted));
     let face = row()
         .key(option.key)
         .min_h(ROW_H)

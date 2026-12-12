@@ -6,7 +6,7 @@ use super::agents::{Progress, Row};
 use super::view::{Weight, button, note, panel, section, tick};
 use super::{StartWizard, marks};
 use crate::shell::State;
-use crate::shell::chrome::caps;
+use crate::shell::chrome::{Cut, caps};
 use crate::shell::keymap::Action;
 use crate::theme::{Colors, motion, radius, step, stroke, text as ty};
 
@@ -52,8 +52,8 @@ fn found_row(p: &StartWizard, c: &Colors, entry: &Row, first: bool) -> El {
     };
     let detail = match (&entry.progress, &entry.seen.link) {
         (Progress::Failed(cause), _) => text(cause.clone()).font(ty::LABEL).color(c.error).wrap(),
-        (Progress::Waiting, Link::Different(theirs)) => text(format!("A different kelvin entry is already there: {theirs}")).font(ty::LABEL).color(c.warning).truncate_middle(),
-        _ => text(changes(entry)).font(ty::LABEL).color(c.ink_muted).truncate_middle(),
+        (Progress::Waiting, Link::Different(theirs)) => Cut::Tail.text(format!("A different kelvin entry is already there: {theirs}")).font(ty::LABEL).color(c.warning),
+        _ => Cut::Tail.text(changes(entry)).font(ty::LABEL).color(c.ink_muted),
     };
     let face = row()
         .key(format!("wizard-agent-{}", client.id()))
@@ -77,7 +77,7 @@ fn missing_row(c: &Colors, entry: &Row) -> El {
         .items_center()
         .child(icon(marks::of(entry.seen.client), step::S3H).color(c.ink_muted))
         .child(text(entry.seen.client.name()).font(ty::LABEL_STRONG).color(c.ink_muted).w(112.0))
-        .child(text(entry.config.clone()).font(ty::MONO).color(c.ink_muted).truncate_middle().grow(1.0).min_w(0.0))
+        .child(Cut::Head.text(entry.config.clone()).font(ty::MONO).color(c.ink_muted).grow(1.0).min_w(0.0))
 }
 
 fn spoken(names: &[&str], last: &str) -> String {
