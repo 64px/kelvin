@@ -434,7 +434,7 @@ pub(super) fn body(s: &State) -> El {
                 .child(checks_section(s, review)))
             .child(col().key("autoroute-review-buttons").px(16.0).pb(8.0).gap(8.0)
                 .child(keep_button.w_full())
-                .child(discard_button.w_full()))))
+                .child(discard_button.w_full())))
 }
 
 pub(super) fn keep(s: &mut State) {
