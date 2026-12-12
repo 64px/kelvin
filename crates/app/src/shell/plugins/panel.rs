@@ -10,6 +10,7 @@ use super::super::{State, inspector};
 use super::params::{Consent, Field, abilities};
 use crate::project_manager::files;
 use crate::theme::{Colors, motion, radius, space, step, text as ty};
+use crate::shell::feedback::Kind;
 
 const NAME_W: f32 = 112.0;
 const UNIT_W: f32 = 20.0;
@@ -121,7 +122,7 @@ impl State {
                 }
                 self.run_panel_plugin();
             }
-            Err(failure) => self.toast("Not trusted", failure.to_string(), false),
+            Err(failure) => self.say(Kind::Refusal { near: None }, "Not trusted", failure.to_string()),
         }
     }
 }

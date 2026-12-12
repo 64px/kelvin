@@ -14,6 +14,7 @@ use super::super::chrome::{face, icon_button};
 use super::super::{State, icons};
 use crate::dialogs::{app_settings, save_app_settings};
 use crate::theme::{motion, radius, space, text as ty};
+use crate::shell::feedback::Kind;
 
 const NAMELESS_PROJECT: &str = "noname";
 const MAX_COPPER: i32 = 32;
@@ -79,7 +80,7 @@ impl State {
 
     pub fn open_export(&mut self) {
         if self.gerbview.loaded() == 0 {
-            self.toast("Export to PCB Editor", "None of the Gerber layers contain any data", false);
+            self.say(Kind::Refusal { near: None }, "Export to PCB Editor", "None of the Gerber layers contain any data");
             return;
         }
         let count = self.active_count();
@@ -124,7 +125,7 @@ impl State {
         let copper = normalized(self.gerbview.export_copper);
         let inner_max = export.mapping.iter().copied().filter(|&l| PcbLayerId(l).is_copper() && l != F_CU.0 && l != B_CU.0).max().unwrap_or(0);
         if copper_ordinal(inner_max) > copper - 2 {
-            self.toast("Export to PCB Editor", "Exported board does not have enough copper layers to handle selected inner layers", false);
+            self.say(Kind::Refusal { near: None }, "Export to PCB Editor", "Exported board does not have enough copper layers to handle selected inner layers");
             return;
         }
         let g = &self.gerbview;
@@ -142,12 +143,12 @@ impl State {
         let refused = form_export::off_the_frame(self, "Export to PCB Editor", path.clone(), convert, move |s, written| match written {
             Ok(()) => {
                 s.gerbview.export = None;
-                s.toast("Exported to PCB Editor", path.display().to_string(), false);
+                s.say(Kind::Info, "Exported to PCB Editor", path.display().to_string());
             }
-            Err(error) => s.toast("Export to PCB Editor", format!("'{}' could not be written: {error}. Choose another folder.", path.display()), false),
+            Err(error) => s.say(Kind::Refusal { near: None }, "Export to PCB Editor", format!("'{}' could not be written: {error}. Choose another folder.", path.display())),
         });
         if let Err(refusal) = refused {
-            self.toast("Export to PCB Editor", refusal, false);
+            self.say(Kind::Refusal { near: None }, "Export to PCB Editor", refusal);
         }
     }
 }

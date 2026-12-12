@@ -7,16 +7,15 @@ use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, row, space
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 
 use super::{TITLE, Viewer};
-use crate::shell::chrome::{caps, group_label};
+use crate::shell::chrome::group_label;
+use crate::shell::dialog_shell;
 use crate::shell::{PREVIEW, State};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 use kelvin_app::canvas::CANVAS_MARK;
 
 const WIDTH: f32 = 1240.0;
 const HEIGHT: f32 = 760.0;
-const HEADER_H: f32 = space::DIALOG_HEADER_H;
 const TOOLBAR_H: f32 = 52.0;
-const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const ROW_H: f32 = 28.0;
 const LIBRARY_W: f32 = 250.0;
 const FOOTPRINT_W: f32 = 330.0;
@@ -279,52 +278,38 @@ fn toolbar(s: &State, v: &Viewer) -> El {
         .child(Button::new("Add Footprint to Board").variant(ButtonVariant::Submit).disabled(v.footprint.is_empty()).on_press(|s: &mut State| s.fpv_add_to_board()).build(&v.kit).key("fpv-add"))
 }
 
-fn footer(s: &State, v: &Viewer) -> El {
-    let c = &s.theme.c;
-    let line = match (v.library.is_empty(), v.footprints.len()) {
-        (true, _) => "No library".to_owned(),
-        (false, 1) => format!("Lib: {} \u{b7} 1 footprint", v.library),
-        (false, count) => format!("Lib: {} \u{b7} {count} footprints", v.library),
-    };
-    row().h(FOOTER_H)
-        .px(16.0)
-        .gap(8.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(text(line).font(ty::LABEL).color(c.ink_muted).truncate().min_w(0.0).shrink())
-        .child(spacer())
-        .child(Button::new("Close").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.fpv_close()).build(&v.kit).key("fpv-close"))
-}
-
 pub fn view(s: &State, window: [f32; 2]) -> El {
-    let c = &s.theme.c;
     let Some(v) = viewer(s) else { return el() };
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let h = HEIGHT.min(window[1] - 2.0 * space::EDGE);
-    let heading = if v.library.is_empty() { TITLE.to_owned() } else { format!("{TITLE} \u{b7} {}", v.lib_id().unwrap_or_else(|| v.library.clone())) };
-    let title = row().h(HEADER_H).px(16.0).gap(16.0).items_center().child(text(heading).font(ty::BODY_STRONG).color(c.ink).truncate().min_w(0.0).shrink()).child(spacer()).child(caps(c, &["Esc".into()]));
-    let sheet = col()
-        .key("footprint-viewer")
-        .w(w)
-        .h(h)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(TITLE)
-        .child(title)
+    let content = col()
+        .w_full()
+        .h_full()
+        .min_h(0.0)
         .child(toolbar(s, v))
-        .child(row().grow(1.0).min_h(0.0).child(libraries(s, v)).child(footprints(s, v)).child(preview(s, v)))
-        .child(footer(s, v));
-    el().key("footprint-viewer-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.fpv_close();
-        })
-        .center()
-        .child(sheet)
+        .child(row().grow(1.0).min_h(0.0).child(libraries(s, v)).child(footprints(s, v)).child(preview(s, v)));
+    let spec = dialog_shell::Spec {
+        key: "footprint-viewer",
+        scrim: "footprint-viewer-scrim",
+        content: "footprint-viewer-content",
+        role: "dialog",
+        title: TITLE.to_owned(),
+        subject: if v.library.is_empty() { None } else { Some(v.lib_id().unwrap_or_else(|| v.library.clone())) },
+        width: dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 },
+        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        top: None,
+        click_outside: false,
+        close: Some(State::fpv_close),
+    };
+    let summary = match (v.library.is_empty(), v.footprints.len()) {
+        (true, _) => "No library".to_owned(),
+        (false, 1) => "1 footprint".to_owned(),
+        (false, count) => format!("{count} footprints"),
+    };
+    let footer = dialog_shell::Footer::Actions {
+        summary: Some(summary),
+        error: false,
+        extra: Vec::new(),
+        cancel: None,
+        primary: dialog_shell::Primary::Ready { key: "fpv-close".to_owned(), label: "Close".to_owned(), press: State::fpv_close },
+    };
+    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
 }

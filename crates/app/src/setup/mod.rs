@@ -1,6 +1,7 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/dialog_board_setup.cpp, eeschema/dialogs/dialog_schematic_setup.cpp,
 // common/widgets/paged_dialog.cpp and pcbnew/dialogs/dialog_import_settings.cpp.
 
+
 mod bom_presets;
 mod buses;
 mod component_classes;
@@ -38,13 +39,14 @@ use kelvin_engine::core::{Author, Call, Transaction};
 use kelvin_engine::libeval::units::EdaUnits;
 use kelvin_engine::project::project_file::ProjectFile;
 use rune::{Color, Cursor, El, col, el, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, Kit};
+use rune_kit::Kit;
 use serde_json::{Value, json};
 
 pub use import::Import;
 
-use crate::shell::chrome::{caps, glide, hovered};
+use crate::shell::chrome::{self, glide, hovered};
 use crate::shell::confirm;
+use crate::shell::dialog_shell;
 use crate::shell::{List, State};
 use crate::theme::{Colors, radius, space, text as ty};
 
@@ -52,7 +54,6 @@ const WIDTH: f32 = 1040.0;
 const HEIGHT: f32 = 620.0;
 const TREE_W: f32 = 220.0;
 const HEADER_H: f32 = space::DIALOG_HEADER_H;
-const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -291,11 +292,11 @@ impl Page {
 impl State {
     pub fn open_setup(&mut self, kind: Kind) {
         let Some(engine) = &self.engine else {
-            self.toast(kind.title(), "Open a project first.", false);
+            self.say(crate::shell::feedback::Kind::Refusal { near: None }, kind.title(), "Open a project first.");
             return;
         };
         if engine.project.is_none() {
-            self.toast(kind.title(), "The design has no project file (.kicad_pro), so it has no project settings.", false);
+            self.say(crate::shell::feedback::Kind::Refusal { near: None }, kind.title(), "The design has no project file (.kicad_pro), so it has no project settings.");
             return;
         }
         let units = self.doc.cursor.units.eda();
@@ -405,7 +406,7 @@ impl State {
                 self.setup = None;
                 let sections = applied.diff.modified.len();
                 let noun = if sections == 1 { "section" } else { "sections" };
-                self.toast(label, format!("{sections} settings {noun} changed."), true);
+                self.say(crate::shell::feedback::Kind::HiddenEdit { undo: true }, label, format!("{sections} settings {noun} changed."));
                 self.refresh(crate::shell::BoardChange::None);
                 self.refresh_net_colors();
             }
@@ -509,8 +510,9 @@ pub fn scene_import(s: &mut State) {
     s.open_setup(Kind::Board);
     import::open(s);
     let path = crate::test_ref::demo("video/video.kicad_pcb");
+    let shown = path.replace(&format!("kelvin-reference-{}", std::process::id()), "kelvin-reference");
     if let Some(import) = dialog(s).import.as_mut() {
-        import.path = rune::TextEdit::new(path);
+        import.path = rune::TextEdit::new(shown);
         import.chosen[0] = true;
         import.chosen[2] = true;
     }
@@ -581,56 +583,7 @@ fn reset_page(s: &mut State) {
     page.body = fill(d.kind, page.query, &value, d.units);
 }
 
-fn reset_button(d: &Dialog) -> Option<El> {
-    if d.kind != Kind::Schematic {
-        return None;
-    }
-    let page = &d.pages[d.current];
-    let resettable = RESETTABLE.contains(&page.query);
-    let label = if resettable { format!("Reset {} to Defaults", page.title) } else { "Reset to Defaults".to_owned() };
-    let button = Button::new(label).variant(ButtonVariant::Ghost).disabled(!resettable).on_press(reset_page);
-    Some(if resettable { button.help("Reset all settings on this page to their default") } else { button }.build(&d.kit))
-}
-
-fn footer(d: &Dialog, c: &Colors) -> El {
-    let k = &d.kit;
-    let message = d.fault.as_ref().map(|f| {
-        row().key("setup-fault")
-            .gap(8.0)
-            .items_center()
-            .min_w(0.0)
-            .shrink()
-            .child(el().size(6.0, 6.0).radius(radius::FULL).fill(c.error))
-            .child(text(f.message.clone()).font(ty::LABEL).color(c.ink).max_lines(2).wrap())
-    });
-    row()
-        .key("setup-footer")
-        .h(FOOTER_H)
-        .px(16.0)
-        .gap(12.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(Button::new(import::label(d.kind)).variant(ButtonVariant::Ghost).on_press(import::open).build(k))
-        .children(reset_button(d))
-        .child(spacer())
-        .children(message)
-        .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.setup = None).build(k))
-        .child(
-            Button::new("OK")
-                .variant(ButtonVariant::Submit)
-                .on_press_tx(|s: &mut State, tx| {
-                    s.apply_setup();
-                    if let Some(fault) = s.setup.as_ref().and_then(|d| d.fault.as_ref()).filter(|f| !f.field.is_empty()) {
-                        tx.scroll_into_view(fault.field.clone());
-                        tx.focus_when_shown(fault.field.clone(), true);
-                    }
-                })
-                .build(k)
-                .default_button(),
-        )
-}
-
-fn page_view(s: &State, d: &Dialog, room: f32, layer: &mut Vec<El>) -> El {
+fn page_view(s: &State, d: &Dialog, layer: &mut Vec<El>) -> El {
     let page = &d.pages[d.current];
     let fault = d.fault.as_ref().filter(|f| f.page == d.current);
     let k = &d.kit;
@@ -664,45 +617,63 @@ fn page_view(s: &State, d: &Dialog, room: f32, layer: &mut Vec<El>) -> El {
         .key(format!("setup-body-{}", d.current))
         .grow(1.0)
         .min_w(0.0)
-        .h(room)
+        .min_h(0.0)
+        .h_full()
         .child(row().h(HEADER_H).px(24.0).items_center().child(text(page.title).font(ty::BODY_STRONG).color(s.theme.c.ink)))
         .child(crate::shell::chrome::scrolled(col().key(format!("setup-scroll-{}", d.current)).grow(1.0).min_h(0.0).px(24.0).pb(24.0)).child(content))
 }
 
 pub fn view(s: &State, d: &Dialog, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let h = HEIGHT.min(window[1] - 2.0 * space::EDGE);
-    let room = h - FOOTER_H;
     let mut layer = Vec::new();
-    let body = page_view(s, d, room, &mut layer);
+    let body = page_view(s, d, &mut layer);
     let side = col()
-        .h(room)
+        .h_full()
         .border_sides([0.0, 0.5, 0.0, 0.0], c.rule)
-        .child(row().h(HEADER_H).px(16.0).gap(8.0).items_center().child(text(d.kind.title()).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()])))
         .child(tree(s, d, c));
-    let sheet = col()
-        .key("setup")
-        .w(w)
-        .h(h)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(d.kind.title())
-        .child(row().h(room).child(side).child(body))
-        .child(footer(d, c));
-    el().key("setup-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.setup = None;
-        })
-        .center()
-        .child(sheet)
+    let content = row().w_full().h_full().min_h(0.0).child(side).child(body);
+    fn close(s: &mut State) {
+        s.setup = None;
+    }
+    let spec = dialog_shell::Spec {
+        key: "setup",
+        scrim: "setup-scrim",
+        content: "setup-content",
+        role: "dialog",
+        title: d.kind.title().to_owned(),
+        subject: None,
+        width: dialog_shell::Width::Fixed(WIDTH),
+        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        top: None,
+        click_outside: false,
+        close: Some(close),
+    };
+    let mut extra = vec![dialog_shell::Action::new("setup-import", import::label(d.kind), |s: &mut State, _tx| import::open(s))];
+    if d.kind == Kind::Schematic {
+        let page = &d.pages[d.current];
+        let resettable = RESETTABLE.contains(&page.query);
+        let label = if resettable { format!("Reset {} to Defaults", page.title) } else { "Reset to Defaults".to_owned() };
+        let reset = dialog_shell::Action::new("setup-reset", label, |s: &mut State, _tx| reset_page(s));
+        extra.push(if resettable { reset } else { reset.disabled("This page cannot be reset to its defaults.") });
+    }
+    let footer = dialog_shell::Footer::Actions {
+        summary: d.fault.as_ref().map(|f| f.message.clone()),
+        error: d.fault.is_some(),
+        extra,
+        cancel: Some(("Cancel", close)),
+        primary: dialog_shell::Primary::Built(
+            chrome::button_if(&s.theme.kit, "setup-ok", "OK", chrome::Weight::Primary, true)
+                .default_button()
+                .on_press_tx(|s: &mut State, tx| {
+                    s.apply_setup();
+                    if let Some(fault) = s.setup.as_ref().and_then(|d| d.fault.as_ref()).filter(|f| !f.field.is_empty()) {
+                        tx.scroll_into_view(fault.field.clone());
+                        tx.focus_when_shown(fault.field.clone(), true);
+                    }
+                }),
+        ),
+    };
+    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
         .children(layer)
         .children(field_names::prompt(s, d, window))
         .children(d.import.as_ref().map(|import| import::view(s, d, import, window)))

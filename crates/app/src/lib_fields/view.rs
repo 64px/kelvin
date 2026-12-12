@@ -6,7 +6,8 @@ use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, icon, row, spacer
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Select, SelectAppearance, TextInput};
 
 use super::{Column, LibFields, Scope, Step, TITLE, cell_key, row_key, table};
-use crate::shell::chrome::{caps, group_label};
+use crate::shell::chrome::group_label;
+use crate::shell::dialog_shell;
 use crate::shell::model::typed_text;
 use crate::shell::{State, icons};
 use crate::theme::{Colors, motion, radius, size, space, text as ty};
@@ -14,8 +15,6 @@ use crate::theme::{Colors, motion, radius, size, space, text as ty};
 const WIDTH: f32 = 1320.0;
 const HEIGHT: f32 = 700.0;
 const SIDE_W: f32 = 280.0;
-const HEADER_H: f32 = space::DIALOG_HEADER_H;
-const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const TOOLBAR_H: f32 = 52.0;
 const ROW_H: f32 = 28.0;
 const GRID_HEAD_H: f32 = 52.0;
@@ -182,7 +181,7 @@ fn header(t: &LibFields, c: &Colors) -> El {
     row().h(GRID_HEAD_H).px(8.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.edge).children(heads)
 }
 
-fn grid(t: &LibFields, c: &Colors, height: f32) -> El {
+fn grid(t: &LibFields, c: &Colors) -> El {
     if t.shown_rows.is_empty() {
         let (title, hint) = if t.rows.is_empty() { ("The library has no symbol", "Create a symbol to see its fields here.") } else { ("No symbol matches the filter", "Clear the filter to see every symbol of the scope.") };
         return col().grow(1.0).center().gap(4.0).child(text(title).font(ty::BODY_STRONG).color(c.ink)).child(text(hint).font(ty::LABEL).color(c.ink_muted));
@@ -191,9 +190,9 @@ fn grid(t: &LibFields, c: &Colors, height: f32) -> El {
         return col().grow(1.0).center().gap(4.0).child(text("No column is shown").font(ty::BODY_STRONG).color(c.ink)).child(text("Tick a field in the list to see its column.").font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("libfields-rows").growth(GrowthSpec::default()).virtual_rows(t.shown_rows.len(), ROW_H, grid_key, grid_row);
-    let content = col().h(height).child(header(t, c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows));
+    let content = col().grow(1.0).min_h(0.0).child(header(t, c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows));
     if total_width(t) > ROOM_W {
-        return col().scroll_x().scroll_edge_fade(24.0).w_full().h(height).child(content.w(total_width(t)));
+        return col().scroll_x().scroll_edge_fade(24.0).w_full().grow(1.0).min_h(0.0).child(content.w(total_width(t)));
     }
     content.w_full()
 }
@@ -332,55 +331,37 @@ fn side(t: &LibFields, c: &Colors) -> El {
     col().w(SIDE_W).border_sides([0.0, 0.5, 0.0, 0.0], c.rule).child(group_label(c, "Fields")).child(heads).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0).px(4.0)).children(rows)).child(add_field(t, c))
 }
 
-fn footer(t: &LibFields, c: &Colors) -> El {
-    let count = t.shown_rows.len();
-    let (message, ink) = match &t.status {
-        Some((message, error)) => (message.clone(), if *error { c.error } else { c.ink }),
-        None => (format!("{count} {}", if count == 1 { "symbol" } else { "symbols" }), c.ink_muted),
-    };
-    row().h(FOOTER_H)
-        .px(16.0)
-        .gap(12.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(text(message).font(ty::LABEL).color(ink).truncate().min_w(0.0).shrink())
-        .child(spacer())
-        .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_lib_fields()).build(&t.kit).key("libfields-cancel"))
-        .child(Button::new("Apply").variant(ButtonVariant::Neutral).disabled(!t.dirty()).on_press(|s: &mut State| s.lib_fields_apply_and_stay()).build(&t.kit).key("libfields-apply"))
-        .child(Button::new("OK").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.lib_fields_ok()).build(&t.kit).key("libfields-ok"))
-}
-
 pub fn view(s: &State, t: &LibFields, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let h = HEIGHT.min(window[1] - 2.0 * space::EDGE);
-    let room = h - FOOTER_H - HEADER_H;
     let mut layer = Vec::new();
-    let title = format!("{TITLE} ('{}' Library)", t.library);
-    let header_row = row().h(HEADER_H).px(16.0).gap(16.0).items_center().child(text(title.clone()).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
-    let body = col().grow(1.0).min_w(0.0).h(room).child(toolbar(t, c, &mut layer)).child(grid(t, c, room - TOOLBAR_H));
-    let sheet = col()
-        .key("lib-fields")
-        .w(w)
-        .h(h)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(title)
-        .child(header_row)
-        .child(row().h(room).children(t.side_open.then(|| side(t, c).h(room))).child(body))
-        .child(footer(t, c));
-    el().key("lib-fields-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.close_lib_fields();
-        })
-        .center()
-        .child(sheet)
-        .children(layer)
+    let body = col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(toolbar(t, c, &mut layer)).child(grid(t, c));
+    let content = row().w_full().h_full().min_h(0.0).children(t.side_open.then(|| side(t, c).h_full())).child(body);
+    let spec = dialog_shell::Spec {
+        key: "lib-fields",
+        scrim: "lib-fields-scrim",
+        content: "lib-fields-content",
+        role: "dialog",
+        title: format!("{TITLE} ('{}' Library)", t.library),
+        subject: None,
+        width: dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 },
+        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        top: None,
+        click_outside: false,
+        close: Some(State::close_lib_fields),
+    };
+    let count = t.shown_rows.len();
+    let (summary, error) = match &t.status {
+        Some((message, error)) => (Some(message.clone()), *error),
+        None => (Some(format!("{count} {}", if count == 1 { "symbol" } else { "symbols" })), false),
+    };
+    let apply = dialog_shell::Action::new("libfields-apply", "Apply", |s: &mut State, _tx| s.lib_fields_apply_and_stay());
+    let apply = if t.dirty() { apply } else { apply.disabled("No changes to apply.") };
+    let footer = dialog_shell::Footer::Actions {
+        summary,
+        error,
+        extra: vec![apply],
+        cancel: Some(("Cancel", State::close_lib_fields)),
+        primary: dialog_shell::Primary::Ready { key: "libfields-ok".to_owned(), label: "OK".to_owned(), press: State::lib_fields_ok },
+    };
+    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).children(layer)
 }

@@ -6,15 +6,14 @@ use serde_json::{Value, json};
 
 use super::{SimModelDialog, SimTarget, TITLE};
 use crate::shell::State;
-use crate::shell::chrome::{caps, group_label};
+use crate::shell::chrome::group_label;
+use crate::shell::dialog_shell;
 use crate::shell::palette::form::chip;
 use crate::theme::{Colors, radius, space, text as ty};
 
 const WIDTH: f32 = 1080.0;
 const LIBRARY_PATH_CHARS: usize = 34;
 const HEIGHT: f32 = 700.0;
-const HEADER_H: f32 = space::DIALOG_HEADER_H;
-const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const SIDE_W: f32 = 340.0;
 const ROW_H: f32 = 28.0;
 const SIDE_LIST_ROWS: usize = 16;
@@ -347,56 +346,30 @@ fn code(d: &SimModelDialog, c: &Colors) -> El {
         .child(preview)
 }
 
-fn footer(d: &SimModelDialog, c: &Colors) -> El {
-    let message = d.error.clone().unwrap_or_else(|| text_of(&d.view, "message").to_owned());
-    row()
-        .h(FOOTER_H)
-        .px(16.0)
-        .gap(12.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(text(message).font(ty::LABEL).color(if d.error.is_some() { c.error } else { c.ink_muted }).truncate().min_w(0.0).shrink())
-        .child(spacer())
-        .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_sim_model_dialog()).build(&d.kit).key("sim-cancel"))
-        .child(Button::new("OK").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.apply_sim_model_dialog()).build(&d.kit).key("sim-ok").default_button())
-}
-
 pub fn view(s: &State, d: &SimModelDialog, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let h = HEIGHT.min(window[1] - 2.0 * space::EDGE);
-    let reference = text_of(&d.view, "reference").to_owned();
-    let title = row()
-        .h(HEADER_H)
-        .px(16.0)
-        .gap(16.0)
-        .items_center()
-        .child(text(TITLE).font(ty::BODY_STRONG).color(c.ink))
-        .child(text(reference).font(ty::MONO).color(c.ink_muted))
-        .child(spacer())
-        .child(caps(c, &["Esc".into()]));
-    let detail = col().grow(1.0).min_w(0.0).child(group_label(c, "Parameters")).child(params(d, c)).child(pins(d, c)).child(code(d, c));
-    let sheet = col()
-        .key("sim-model-dialog")
-        .w(w)
-        .h(h)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(TITLE)
-        .child(title)
-        .child(row().grow(1.0).min_h(0.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(side(d, c)).child(detail))
-        .child(footer(d, c));
-    el().key("sim-model-dialog-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.close_sim_model_dialog();
-        })
-        .center()
-        .child(sheet)
+    let detail = col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(group_label(c, "Parameters")).child(params(d, c)).child(pins(d, c)).child(code(d, c));
+    let content = row().w_full().h_full().min_h(0.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(side(d, c).h_full()).child(detail);
+    let spec = dialog_shell::Spec {
+        key: "sim-model-dialog",
+        scrim: "sim-model-dialog-scrim",
+        content: "sim-model-dialog-content",
+        role: "dialog",
+        title: TITLE.to_owned(),
+        subject: Some(text_of(&d.view, "reference").to_owned()),
+        width: dialog_shell::Width::Fixed(WIDTH),
+        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        top: None,
+        click_outside: false,
+        close: Some(State::close_sim_model_dialog),
+    };
+    let summary = d.error.clone().unwrap_or_else(|| text_of(&d.view, "message").to_owned());
+    let footer = dialog_shell::Footer::Actions {
+        summary: Some(summary).filter(|message| !message.is_empty()),
+        error: d.error.is_some(),
+        extra: Vec::new(),
+        cancel: Some(("Cancel", State::close_sim_model_dialog)),
+        primary: dialog_shell::Primary::Ready { key: "sim-ok".to_owned(), label: "OK".to_owned(), press: State::apply_sim_model_dialog },
+    };
+    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
 }

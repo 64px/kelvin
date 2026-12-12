@@ -17,6 +17,7 @@ use rune::color::srgb_decode;
 use super::{WIDTH, choice, disclosure};
 use crate::shell::ratsnest::{Mode, NetColorMode};
 use crate::theme::{radius, space, text as ty};
+use crate::shell::feedback::Kind;
 
 const ROW_H: f32 = space::ROW_H;
 const TOOLBAR_H: f32 = 40.0;
@@ -340,7 +341,7 @@ impl State {
 
     pub fn hide_other_nets(&mut self) {
         let Some(code) = self.net else {
-            self.toast("Nets", "Select a net first: press its name in the list.", false);
+            self.say(Kind::Refusal { near: None }, "Nets", "Select a net first: press its name in the list.");
             return;
         };
         self.hide_nets_except(code);
@@ -372,7 +373,7 @@ impl State {
         let call = Call { command: "net_classes.merge".into(), args: serde_json::json!({ "classes": [{ "name": name, "pcb_color": css }] }) };
         match self.engine_apply(call) {
             Ok(_) => self.refresh_net_colors(),
-            Err(message) => self.toast("Net class color", &message, false),
+            Err(message) => self.say(Kind::Refusal { near: None }, "Net class color", &message),
         }
     }
 
@@ -388,7 +389,7 @@ impl State {
         let call = Call { command: "net_color.set".into(), args: serde_json::json!({ "net": name, "color": css }) };
         match self.engine_apply(call) {
             Ok(_) => self.refresh_net_colors(),
-            Err(message) => self.toast("Net color", &message, false),
+            Err(message) => self.say(Kind::Refusal { near: None }, "Net color", &message),
         }
     }
 }

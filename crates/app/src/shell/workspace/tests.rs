@@ -5,6 +5,7 @@ use serde_json::json;
 
 use super::*;
 use crate::shell::open;
+use crate::shell::feedback::Kind;
 
 fn demo_copy(name: &str, tag: &str) -> PathBuf {
     let source = crate::test_ref::reference("kicad/demos").join(name);
@@ -147,7 +148,7 @@ fn app_wide_state_follows_the_window_and_project_state_stays_in_its_tab() {
     s.ui.panels = false;
     delete_first_footprint(&mut s);
     assert!(s.ui.toasts.iter().any(|toast| toast.undo));
-    s.toast("Circuit copied", "", false);
+    s.say(Kind::Info, "Circuit copied", "");
     assert!(activate(&mut s, 0));
     assert!(!s.ui.toasts.iter().any(|toast| toast.undo), "an undo toast stays with the project whose history it undoes");
     assert!(s.ui.toasts.iter().any(|toast| toast.title == "Circuit copied"), "other toasts follow the window");
@@ -378,8 +379,9 @@ fn a_paste_into_a_board_that_waits_for_updates_says_how_to_go_on() {
     assert_eq!(s.engine.as_ref().unwrap().undo_depth(), depth, "nothing changes");
     assert_eq!(s.ui.toasts.last().map(|toast| toast.title.as_str()), Some("Update the board first"));
     s.engine_call(Call { command: sync::COMMAND.into(), args: json!({}) });
+    let updated = s.engine.as_ref().unwrap().undo_depth();
     circuit::paste(&mut s);
-    assert_eq!(s.ui.toasts.last().map(|toast| toast.title.as_str()), Some("Circuit pasted"));
+    assert_eq!(s.engine.as_ref().unwrap().undo_depth(), updated + 1, "the paste applies once the board is updated");
 }
 
 #[test]

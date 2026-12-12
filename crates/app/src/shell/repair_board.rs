@@ -5,6 +5,7 @@ use kelvin_engine::core::Call;
 use serde_json::json;
 
 use super::{State, View};
+use crate::shell::feedback::Kind;
 
 impl State {
     pub(super) fn repair_board(&mut self) {
@@ -13,7 +14,7 @@ impl State {
         }
         let call = Call { command: "board.repair_board".into(), args: json!({}) };
         if let Err(error) = self.engine_apply(call) {
-            self.toast("Not done", error, false);
+            self.say(Kind::Refusal { near: None }, "Not done", error);
             return;
         }
         self.report_repair("Repair Board", "No board problems found.");
@@ -21,12 +22,12 @@ impl State {
 
     pub(super) fn repair_footprint(&mut self) {
         let Some(document) = self.footprint_editor.open.clone().filter(|_| self.ui.view == View::Footprint) else {
-            self.toast("Repair Footprint", "Open a footprint in the footprint editor first.", false);
+            self.say(Kind::Refusal { near: None }, "Repair Footprint", "Open a footprint in the footprint editor first.");
             return;
         };
         let call = Call { command: "footprint.repair_footprint".into(), args: json!({ "document": document }) };
         if let Err(error) = self.engine_apply(call) {
-            self.toast("Not done", error, false);
+            self.say(Kind::Refusal { near: None }, "Not done", error);
             return;
         }
         self.report_repair("Repair Footprint", "No footprint problems found.");
@@ -35,9 +36,9 @@ impl State {
     fn report_repair(&mut self, title: &str, none: &str) {
         let duplicates = self.last_output["duplicates"].as_u64().unwrap_or(0);
         if duplicates == 0 {
-            self.toast(title, none, false);
+            self.say(Kind::Info, title, none);
         } else {
-            self.toast(format!("{duplicates} potential problems repaired."), format!("{duplicates} duplicate IDs replaced."), true);
+            self.say(Kind::HiddenEdit { undo: true }, format!("{duplicates} potential problems repaired."), format!("{duplicates} duplicate IDs replaced."));
         }
     }
 }

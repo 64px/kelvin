@@ -14,6 +14,7 @@ use super::super::path_field::{PathKind, path_field};
 use super::super::State;
 use super::export::button;
 use crate::theme::{Colors, radius, space, text as ty};
+use crate::shell::feedback::Kind;
 
 const A4_PORTRAIT: PaperSize = PaperSize { width_inches: 8.268, height_inches: 11.693 };
 const OUTPUT_FILE: &str = "gerber-print.pdf";
@@ -65,7 +66,7 @@ impl State {
                 };
                 if let Some(message) = message {
                     print.custom = TextEdit::new(format!("{value:.6}"));
-                    self.toast("Print", message, false);
+                    self.say(Kind::Info, "Print", message);
                 }
                 value
             }
@@ -81,7 +82,7 @@ impl State {
         settings.mirror = print.mirror;
         let pages = settings.set_layer_set_from_list(&print.checked);
         if pages == 0 {
-            self.toast("Print", "Nothing to print", false);
+            self.say(Kind::Refusal { near: None }, "Print", "Nothing to print");
             return;
         }
         let g = &self.gerbview;
@@ -93,8 +94,8 @@ impl State {
         let typed = print.output.text.trim();
         let path = if typed.is_empty() { g.mru.join(OUTPUT_FILE) } else { PathBuf::from(typed) };
         match std::fs::write(&path, pdf) {
-            Ok(()) => self.toast("Printed", format!("{} pages in {}.", plan.len(), shown(&path)), false),
-            Err(_) => self.toast("Print", "There was a problem printing.", false),
+            Ok(()) => self.say(Kind::Info, "Printed", format!("{} pages in {}.", plan.len(), shown(&path))),
+            Err(_) => self.say(Kind::Refusal { near: None }, "Print", "There was a problem printing."),
         }
     }
 }

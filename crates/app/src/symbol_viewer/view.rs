@@ -7,16 +7,15 @@ use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, row, space
 use rune_kit::{Button, ButtonVariant, Checkbox, Select, SelectAppearance, TextInput};
 
 use super::{TITLE, Viewer};
-use crate::shell::chrome::{caps, group_label};
+use crate::shell::chrome::group_label;
+use crate::shell::dialog_shell;
 use crate::shell::{PREVIEW, State};
 use crate::theme::{radius, space, text as ty};
 use kelvin_app::canvas::CANVAS_MARK;
 
 const WIDTH: f32 = 1240.0;
 const HEIGHT: f32 = 760.0;
-const HEADER_H: f32 = space::DIALOG_HEADER_H;
 const TOOLBAR_H: f32 = 52.0;
-const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const ROW_H: f32 = 28.0;
 const LIBRARY_W: f32 = 250.0;
 const SYMBOL_W: f32 = 330.0;
@@ -254,55 +253,40 @@ fn toolbar(s: &State, v: &Viewer, layer: &mut Vec<El>) -> El {
         .child(Button::new("Add Symbol to Schematic").variant(ButtonVariant::Submit).disabled(v.symbol.is_empty()).on_press(|s: &mut State| s.sv_add_to_schematic()).build(&v.kit).key("sv-add"))
 }
 
-fn footer(s: &State, v: &Viewer) -> El {
-    let c = &s.theme.c;
-    let line = match (v.library.is_empty(), v.symbols.len()) {
-        (true, _) => "No library".to_owned(),
-        (false, 1) => format!("Lib: {} \u{b7} 1 symbol", v.library),
-        (false, count) => format!("Lib: {} \u{b7} {count} symbols", v.library),
-    };
-    row().h(FOOTER_H)
-        .px(16.0)
-        .gap(8.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(text(line).font(ty::LABEL).color(c.ink_muted).truncate().min_w(0.0).shrink())
-        .child(spacer())
-        .child(Button::new("Close").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.sv_close()).build(&v.kit).key("sv-close"))
-}
-
 pub fn view(s: &State, window: [f32; 2]) -> El {
-    let c = &s.theme.c;
     let Some(v) = viewer(s) else { return el() };
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let h = HEIGHT.min(window[1] - 2.0 * space::EDGE);
-    let heading = if v.library_path.is_empty() { format!("[no library selected] \u{2014} {TITLE}") } else { format!("{} \u{2014} {TITLE}", v.library_path) };
-    let title = row().h(HEADER_H).px(16.0).gap(16.0).items_center().child(text(heading).font(ty::BODY_STRONG).color(c.ink).truncate().min_w(0.0).shrink()).child(spacer()).child(caps(c, &["Esc".into()]));
     let mut layer = Vec::new();
     let tools = toolbar(s, v, &mut layer);
-    let sheet = col()
-        .key("symbol-viewer")
-        .w(w)
-        .h(h)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(TITLE)
-        .child(title)
+    let content = col()
+        .w_full()
+        .h_full()
+        .min_h(0.0)
         .child(tools)
-        .child(row().grow(1.0).min_h(0.0).child(libraries(s, v)).child(symbols(s, v)).child(preview(s, v)))
-        .child(footer(s, v))
-        .children(layer);
-    el().key("symbol-viewer-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.sv_close();
-        })
-        .center()
-        .child(sheet)
+        .child(row().grow(1.0).min_h(0.0).child(libraries(s, v)).child(symbols(s, v)).child(preview(s, v)));
+    let spec = dialog_shell::Spec {
+        key: "symbol-viewer",
+        scrim: "symbol-viewer-scrim",
+        content: "symbol-viewer-content",
+        role: "dialog",
+        title: TITLE.to_owned(),
+        subject: Some(if v.library_path.is_empty() { "[no library selected]".to_owned() } else { v.library_path.clone() }),
+        width: dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 },
+        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        top: None,
+        click_outside: false,
+        close: Some(State::sv_close),
+    };
+    let summary = match (v.library.is_empty(), v.symbols.len()) {
+        (true, _) => "No library".to_owned(),
+        (false, 1) => "1 symbol".to_owned(),
+        (false, count) => format!("{count} symbols"),
+    };
+    let footer = dialog_shell::Footer::Actions {
+        summary: Some(summary),
+        error: false,
+        extra: Vec::new(),
+        cancel: None,
+        primary: dialog_shell::Primary::Ready { key: "sv-close".to_owned(), label: "Close".to_owned(), press: State::sv_close },
+    };
+    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).children(layer)
 }

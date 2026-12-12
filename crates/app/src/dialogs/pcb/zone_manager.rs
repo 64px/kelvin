@@ -11,6 +11,7 @@ use rune::Color;
 use crate::dialogs::{Button, Control, Dialog, Values, no_check, no_close, title_key, unchanged};
 use crate::shell::State;
 use crate::shell::palette::form::{Form, Input, Pick};
+use crate::shell::feedback::Kind;
 
 const ROWS: usize = 100;
 const NAMES: [&str; ROWS] = ["zone_priority_0", "zone_priority_1", "zone_priority_2", "zone_priority_3", "zone_priority_4", "zone_priority_5", "zone_priority_6", "zone_priority_7", "zone_priority_8", "zone_priority_9", "zone_priority_10", "zone_priority_11", "zone_priority_12", "zone_priority_13", "zone_priority_14", "zone_priority_15", "zone_priority_16", "zone_priority_17", "zone_priority_18", "zone_priority_19", "zone_priority_20", "zone_priority_21", "zone_priority_22", "zone_priority_23", "zone_priority_24", "zone_priority_25", "zone_priority_26", "zone_priority_27", "zone_priority_28", "zone_priority_29", "zone_priority_30", "zone_priority_31", "zone_priority_32", "zone_priority_33", "zone_priority_34", "zone_priority_35", "zone_priority_36", "zone_priority_37", "zone_priority_38", "zone_priority_39", "zone_priority_40", "zone_priority_41", "zone_priority_42", "zone_priority_43", "zone_priority_44", "zone_priority_45", "zone_priority_46", "zone_priority_47", "zone_priority_48", "zone_priority_49", "zone_priority_50", "zone_priority_51", "zone_priority_52", "zone_priority_53", "zone_priority_54", "zone_priority_55", "zone_priority_56", "zone_priority_57", "zone_priority_58", "zone_priority_59", "zone_priority_60", "zone_priority_61", "zone_priority_62", "zone_priority_63", "zone_priority_64", "zone_priority_65", "zone_priority_66", "zone_priority_67", "zone_priority_68", "zone_priority_69", "zone_priority_70", "zone_priority_71", "zone_priority_72", "zone_priority_73", "zone_priority_74", "zone_priority_75", "zone_priority_76", "zone_priority_77", "zone_priority_78", "zone_priority_79", "zone_priority_80", "zone_priority_81", "zone_priority_82", "zone_priority_83", "zone_priority_84", "zone_priority_85", "zone_priority_86", "zone_priority_87", "zone_priority_88", "zone_priority_89", "zone_priority_90", "zone_priority_91", "zone_priority_92", "zone_priority_93", "zone_priority_94", "zone_priority_95", "zone_priority_96", "zone_priority_97", "zone_priority_98", "zone_priority_99"];
@@ -271,7 +272,7 @@ pub fn cancelled(s: &mut State) {
     if let Some(&(_, after)) = steps.last() {
         let depth = s.engine.as_ref().map_or(top, |engine| engine.undo_depth());
         if depth > after {
-            s.toast("Zone Manager closed", "The refill stays because other changes were made after it; use Undo to take it back.", false);
+            s.say(Kind::Info, "Zone Manager closed", "The refill stays because other changes were made after it; use Undo to take it back.");
         }
     }
 }
@@ -279,12 +280,12 @@ pub fn cancelled(s: &mut State) {
 fn properties(s: &mut State) {
     let Some(form) = s.palette.form.as_ref() else { return };
     let Some(zone) = form.cursor.and_then(|cursor| form.fields.get(cursor)).and_then(|field| field.source.as_ref()).and_then(|source| kelvin_engine::kiid::Kiid::parse(&source.value)) else {
-        s.toast("Zone Manager", "Select a zone in the list first.", false);
+        s.say(Kind::Refusal { near: None }, "Zone Manager", "Select a zone in the list first.");
         return;
     };
     let call = form.call();
     if let Err(error) = s.engine_apply(call) {
-        s.toast("Not done", error, false);
+        s.say(Kind::Refusal { near: None }, "Not done", error);
         return;
     }
     s.palette.form = None;

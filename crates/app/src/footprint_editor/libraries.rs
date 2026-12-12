@@ -8,6 +8,7 @@ use rune::{FileDialogOptions, FileDialogResult, Tx};
 use serde_json::json;
 
 use super::super::{State, confirm};
+use crate::shell::feedback::Kind;
 
 const PRETTY: &str = "pretty";
 
@@ -19,7 +20,7 @@ impl State {
         let answer = move |s: &mut State, result: FileDialogResult, _: &mut Tx| match result {
             Ok(Some(path)) => s.footprint_library_chosen(create, &path),
             Ok(None) => {}
-            Err(error) => s.toast("No file dialog", error.to_string(), false),
+            Err(error) => s.say(Kind::Refusal { near: None }, "No file dialog", error.to_string()),
         };
         if create {
             tx.save_file(options, answer);
@@ -49,10 +50,10 @@ impl State {
         match self.engine_apply(Call { command: command.into(), args: json!({ "path": path.to_string_lossy(), "table": table }) }) {
             Ok(_) => {
                 let name = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default().to_owned();
-                self.toast(title, format!("The library {name} is in the {table} library table."), true);
+                self.say(Kind::HiddenEdit { undo: true }, title, format!("The library {name} is in the {table} library table."));
                 self.footprint_rows();
             }
-            Err(error) => self.toast(title, error, false),
+            Err(error) => self.say(Kind::Refusal { near: None }, title, error),
         }
     }
 

@@ -3,6 +3,7 @@ use kelvin_engine::kiid::Kiid;
 use serde_json::{Value, json};
 
 use crate::shell::State;
+use crate::shell::feedback::Kind;
 
 impl State {
     pub fn symbol_drawing_locked(&self) -> Option<String> {
@@ -26,7 +27,7 @@ impl State {
         match self.apply_symbol_call(command, args) {
             Ok(()) => true,
             Err(reason) => {
-                self.toast("Not done", reason, false);
+                self.say(Kind::Refusal { near: None }, "Not done", reason);
                 false
             }
         }
@@ -78,7 +79,7 @@ impl State {
             Ok(result) => Some(result["text"].as_str().unwrap_or_default().to_owned()),
             Err(error) => {
                 let words = self.command_error_words("lib_item.copy", &error);
-                self.toast("Not done", words, false);
+                self.say(Kind::Refusal { near: None }, "Not done", words);
                 None
             }
         }
@@ -125,7 +126,7 @@ impl State {
     pub fn symbol_created(&mut self, args: Value) {
         let (library, name) = (args["library"].as_str().unwrap_or_default().to_owned(), args["name"].as_str().unwrap_or_default().replace(' ', "_"));
         if let Err(reason) = self.apply_symbol_call("lib_symbol.create", args) {
-            return self.toast("New Symbol", reason, false);
+            return self.say(Kind::Refusal { near: None }, "New Symbol", reason);
         }
         self.symbol_rows();
         self.open_library_symbol(format!("{library}:{name}"), true);
@@ -133,7 +134,7 @@ impl State {
 
     pub fn symbol_repeat_pin(&mut self) {
         let Some(source) = self.symbol_editor.last_pin else {
-            self.toast("Repeat Last Item", "Place a pin first.", false);
+            self.say(Kind::Refusal { near: None }, "Repeat Last Item", "Place a pin first.");
             return;
         };
         let copy = Kiid::random();

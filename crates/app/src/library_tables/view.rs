@@ -7,20 +7,20 @@ use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
 
 use super::{DESCRIPTION, FORMAT, LibraryTables, NICKNAME, OPTIONS, TableKind, URI, edit_of, filter_of};
 use crate::shell::State;
-use crate::shell::chrome::{Cut, caps, cut, group_label};
+use crate::shell::chrome::{self, Cut, cut, group_label};
 use crate::shell::home::shown;
+use crate::shell::dialog_shell;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
 const WIDTH: f32 = 1240.0;
 const HEIGHT: f32 = 760.0;
-const HEADER_H: f32 = space::DIALOG_HEADER_H;
-const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const TABS_H: f32 = 52.0;
 const GRID_HEAD_H: f32 = 30.0;
 const ROW_H: f32 = 36.0;
 const SUBS_H: f32 = 104.0;
 const SELECT_W: f32 = 36.0;
 const FLAG_W: f32 = 56.0;
+const PATH_MIN_W: f32 = 180.0;
 const COLUMNS: [(usize, &str, f32); 4] = [(NICKNAME, "Nickname", 190.0), (FORMAT, "Library Format", 130.0), (OPTIONS, "Options", 150.0), (DESCRIPTION, "Description", 230.0)];
 
 fn tab(p: &LibraryTables, c: &Colors, index: usize, title: &str) -> El {
@@ -95,7 +95,7 @@ fn head_cell(c: &Colors, title: &'static str, width: Option<f32>) -> El {
     let cell = row().items_center().px(8.0).child(text(title).font(ty::MICRO).color(c.ink_muted));
     match width {
         Some(width) => cell.w(width).shrink(),
-        None => cell.grow(1.0).min_w(0.0),
+        None => cell.grow(1.0).min_w(PATH_MIN_W),
     }
 }
 
@@ -153,7 +153,7 @@ fn cell(p: &LibraryTables, c: &Colors, tab: usize, row_index: usize, column: usi
     };
     match width {
         Some(width) => row().w(width).shrink().px(4.0).child(body.grow(1.0).min_w(0.0)),
-        None => row().grow(1.0).min_w(0.0).px(4.0).child(body.grow(1.0).min_w(0.0)),
+        None => row().grow(1.0).min_w(PATH_MIN_W).px(4.0).child(body.grow(1.0).min_w(0.0)),
     }
 }
 
@@ -210,67 +210,48 @@ fn ok(s: &mut State, tx: &mut Tx) {
     }
 }
 
-fn question(p: &LibraryTables, c: &Colors, words: &str) -> El {
-    let button = |key: &'static str, title: &'static str, yes: bool| {
-        Button::new(title).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(move |s: &mut State| s.library_tables_answer(yes)).build(&p.kit).key(key)
-    };
-    row().gap(8.0).items_center().min_w(0.0).shrink().child(text(words.to_owned()).font(ty::LABEL).color(c.ink).truncate().min_w(0.0).shrink()).child(button("library-answer-yes", "Yes", true)).child(button("library-answer-no", "No", false))
-}
-
-fn footer(p: &LibraryTables, c: &Colors) -> El {
-    let message = p.status.clone().unwrap_or_default();
-    let migrate = Button::new("Migrate Libraries").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.library_tables_migrate()).build(&p.kit).key("library-migrate");
-    let reset = Button::new("Reset Libraries").variant(ButtonVariant::Neutral).disabled(p.tab != 0).on_press(|s: &mut State| s.library_tables_reset()).build(&p.kit).key("library-reset");
-    row().h(FOOTER_H)
-        .px(16.0)
-        .gap(12.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(reset)
-        .child(migrate)
-        .child(match &p.migration {
-            Some(migration) => question(p, c, &migration.question),
-            None => text(message).font(ty::LABEL).color(c.error).truncate().min_w(0.0).shrink(),
-        })
-        .child(spacer())
-        .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_library_tables()).build(&p.kit).key("library-cancel"))
-        .child(Button::new("OK").variant(ButtonVariant::Submit).on_press_tx(ok).build(&p.kit).key("library-ok").default_button())
-}
-
 pub fn view(s: &State, p: &LibraryTables, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let h = HEIGHT.min(window[1] - 2.0 * space::EDGE);
-    let title = row().h(HEADER_H).px(16.0).gap(16.0).items_center().child(text(p.title()).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
     let key = match p.kind {
         TableKind::Symbol => "symbol-libraries",
         TableKind::Footprint => "footprint-libraries",
         TableKind::DesignBlock => "design-block-libraries",
     };
-    let sheet = col()
-        .key(key)
-        .w(w)
-        .h(h)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(p.title())
-        .child(title)
-        .child(toolbar(p, c))
-        .child(grid(p, c))
-        .child(substitutions(p, c))
-        .child(footer(p, c));
-    el().key("library-tables-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.close_library_tables();
-        })
-        .center()
-        .child(sheet)
-        .children(super::options::view(p, c, window))
+    let content = col().w_full().h_full().min_h(0.0).child(toolbar(p, c)).child(grid(p, c)).child(substitutions(p, c));
+    let spec = dialog_shell::Spec {
+        key,
+        scrim: "library-tables-scrim",
+        content: "library-tables-content",
+        role: "dialog",
+        title: p.title().to_owned(),
+        subject: None,
+        width: dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 },
+        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        top: None,
+        click_outside: false,
+        close: Some(State::close_library_tables),
+    };
+    let reset = dialog_shell::Action::new("library-reset", "Reset Libraries", |s: &mut State, _tx| s.library_tables_reset());
+    let reset = if p.tab != 0 { reset.disabled("Switch to the first tab to reset the libraries.") } else { reset };
+    let (summary, error, extra) = match &p.migration {
+        Some(migration) => {
+            let yes = dialog_shell::Action::new("library-answer-yes", "Yes", |s: &mut State, _tx| s.library_tables_answer(true));
+            let no = dialog_shell::Action::new("library-answer-no", "No", |s: &mut State, _tx| s.library_tables_answer(false));
+            (Some(migration.question.clone()), false, vec![yes, no])
+        }
+        None => {
+            let migrate = dialog_shell::Action::new("library-migrate", "Migrate Libraries", |s: &mut State, _tx| s.library_tables_migrate());
+            (p.status.clone().filter(|status| !status.is_empty()), true, vec![reset, migrate])
+        }
+    };
+    let footer = dialog_shell::Footer::Actions {
+        summary,
+        error,
+        extra,
+        cancel: Some(("Cancel", State::close_library_tables)),
+        primary: dialog_shell::Primary::Built(
+            chrome::button_if(&s.theme.kit, "library-ok", "OK", chrome::Weight::Primary, true).default_button().on_press_tx(ok),
+        ),
+    };
+    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).children(super::options::view(s, p, c, window))
 }

@@ -11,6 +11,7 @@ use crate::shell::State;
 use crate::shell::chrome::icon_button;
 use crate::shell::layers_panel::disclosure;
 use crate::theme::{motion, radius, space, text as ty};
+use crate::shell::feedback::Kind;
 
 fn stored(engine: Option<&Engine>) -> Vec<Viewport3d> {
     engine.and_then(|engine| engine.project.as_ref()).map(|project| viewports_3d(&project.file)).unwrap_or_default()
@@ -22,7 +23,7 @@ impl State {
         match self.engine_apply(call) {
             Ok(_) => true,
             Err(message) => {
-                self.toast("3D viewports", &message, false);
+                self.say(Kind::Refusal { near: None }, "3D viewports", &message);
                 false
             }
         }

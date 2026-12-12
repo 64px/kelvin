@@ -13,13 +13,13 @@ use kelvin_engine::sim::spice_value::{PFX_NONE, SpiceValue, SpiceValueFormat};
 
 use super::{Bottom, NOT_FOUND, Panel, Run, Simulator, TITLE, Trace, Tuner, default_cursor_format, format, format_slot, sim};
 use crate::shell::State;
-use crate::shell::chrome::{caps, surface};
+use crate::shell::chrome::surface;
+use crate::shell::dialog_shell;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
 const WIDTH: f32 = 1180.0;
 const HEIGHT: f32 = 720.0;
 const HEADER_H: f32 = space::DIALOG_HEADER_H;
-const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const TOOLBAR_H: f32 = 52.0;
 const SIDE_W: f32 = 240.0;
 pub const DOCK_W: f32 = 520.0;
@@ -728,22 +728,12 @@ fn missing(s: &State, c: &Colors, problem: &str, w: f32, h: f32) -> El {
         .child(row().gap(8.0).items_center().w(520.0).child(path).child(apply))
 }
 
-fn footer(s: &State, c: &Colors) -> El {
-    let Some(simulator) = s.simulator.as_ref() else { return el() };
-    let line = match (&simulator.run, &simulator.error) {
-        _ if simulator.running.is_some() => "Running the simulation…".to_owned(),
-        _ if simulator.stopped => "The simulation was stopped.".to_owned(),
-        (Some(run), None) => format!("{} · {} plotted", run.command, run.traces.len()),
-        _ => String::new(),
-    };
-    row().h(FOOTER_H)
-        .px(16.0)
-        .gap(12.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(text(line).font(ty::LABEL).color(c.ink_muted).truncate().min_w(0.0).shrink())
-        .child(spacer())
-        .child(Button::new("Close").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.close_simulator()).build(&simulator.kit))
+fn close_or_cancel_analysis(s: &mut State) {
+    if s.simulator.as_ref().is_some_and(|simulator| simulator.analysis.is_some()) {
+        s.simulator_analysis_cancel();
+    } else {
+        s.close_simulator();
+    }
 }
 
 pub fn dock(s: &State, room: f32) -> Option<El> {
@@ -796,50 +786,60 @@ pub fn dock(s: &State, room: f32) -> Option<El> {
 
 pub fn view(s: &State, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let h = HEIGHT.min(window[1] - 2.0 * space::EDGE);
-    let room = h - HEADER_H - FOOTER_H - TOOLBAR_H - STRIP_H;
+    let width = dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 };
+    let (w, body_max) = dialog_shell::fit(window, &width, space::HEADER_H, space::DIALOG_FOOTER_H);
+    let body_h = (HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H).min(body_max);
+    let room = body_h - TOOLBAR_H - STRIP_H;
     let side = s.simulator.as_ref().is_none_or(|simulator| simulator.side);
     let console = s.simulator.as_ref().is_none_or(|simulator| simulator.console);
     let plot_w = w - if side { SIDE_W } else { 0.0 } - 2.0 * space::EDGE;
     let plot_h = room - VIEW_H - EXPORT_H - tuner_height(s) - if console { BOTTOM_H + 28.0 } else { 0.0 } - 2.0 * space::EDGE;
-    let title = row().h(HEADER_H).px(16.0).gap(16.0).items_center().child(text(TITLE).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(pill(c, "dock", "Dock", false, |s: &mut State| s.simulator_expand(false))).child(caps(c, &["Esc".into()]));
     let center = col()
         .grow(1.0)
         .min_w(0.0)
+        .min_h(0.0)
+        .h_full()
         .child(view_strip(s, c, false, true))
         .children(tuners(s, c, w - SIDE_W - 2.0 * space::EDGE))
         .child(col().padding(space::EDGE).child(plot_area(s, c, plot_w, plot_h)))
         .children(console.then(|| tabs(s, c)))
         .children(console.then(|| col().h(BOTTOM_H).child(bottom_body(s, c, BOTTOM_H))));
-    let sheet = col()
-        .key("simulator")
-        .w(w)
-        .h(h)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(TITLE)
-        .on_key(super::keys::keys).focusable(true)
-        .child(title)
+    let content = col()
+        .w_full()
+        .h_full()
+        .min_h(0.0)
         .child(toolbar(s, c, false))
         .child(analysis_tabs(s, c))
-        .child(if s.simulator.as_ref().is_some_and(|simulator| simulator.analysis.is_some()) { row().h(room).child(analysis_view::panel(s, c, w, room)) } else { row().h(room).child(center).children(side.then(|| signals(s, c, SIDE_W, true, None).h(room))) })
-        .child(footer(s, c));
-    el().key("simulator-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            if s.simulator.as_ref().is_some_and(|simulator| simulator.analysis.is_some()) {
-                s.simulator_analysis_cancel();
-            } else {
-                s.close_simulator();
-            }
-        })
-        .center()
-        .child(sheet)
+        .child(if s.simulator.as_ref().is_some_and(|simulator| simulator.analysis.is_some()) {
+            row().grow(1.0).min_h(0.0).child(analysis_view::panel(s, c, w, room))
+        } else {
+            row().grow(1.0).min_h(0.0).child(center).children(side.then(|| signals(s, c, SIDE_W, true, None).h_full()))
+        });
+    let spec = dialog_shell::Spec {
+        key: "simulator",
+        scrim: "simulator-scrim",
+        content: "simulator-content",
+        role: "dialog",
+        title: TITLE.to_owned(),
+        subject: None,
+        width,
+        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        top: None,
+        click_outside: false,
+        close: Some(close_or_cancel_analysis),
+    };
+    let line = match s.simulator.as_ref() {
+        Some(simulator) if simulator.running.is_some() => "Running the simulation\u{2026}".to_owned(),
+        Some(simulator) if simulator.stopped => "The simulation was stopped.".to_owned(),
+        Some(simulator) if simulator.error.is_none() => simulator.run.as_ref().map_or_else(String::new, |run| format!("{} \u{b7} {} plotted", run.command, run.traces.len())),
+        _ => String::new(),
+    };
+    let footer = dialog_shell::Footer::Actions {
+        summary: Some(line).filter(|line| !line.is_empty()),
+        error: false,
+        extra: vec![dialog_shell::Action::new("simulator-dock", "Dock", |s: &mut State, _tx| s.simulator_expand(false))],
+        cancel: None,
+        primary: dialog_shell::Primary::Ready { key: "simulator-close".to_owned(), label: "Close".to_owned(), press: State::close_simulator },
+    };
+    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).on_key(super::keys::keys).focusable(true)
 }

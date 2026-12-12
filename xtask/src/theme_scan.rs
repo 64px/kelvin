@@ -10,8 +10,8 @@ const FONTS: &[&[u8]] = &[
 
 const GRID_BUDGET: &str = include_str!("../../crates/app/src/theme/grid_budget.txt");
 const FRAME_TOUCH_BUDGET: &str = include_str!("../../crates/app/src/theme/frame_touch_budget.txt");
-const HAND_BUILT_DIALOG_FRAMES: usize = 23;
-const BARE_TRUNCATE_BUDGET: usize = 199;
+const HAND_BUILT_DIALOG_FRAMES: usize = 4;
+const BARE_TRUNCATE_BUDGET: usize = 175;
 const PATH_TEXT_BUDGET: usize = 4;
 
 pub fn run(args: &[&str]) -> ExitCode {

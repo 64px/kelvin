@@ -19,6 +19,7 @@ use super::keymap::Action;
 use super::tools::{editor, screen};
 use super::{State, View};
 use crate::theme::{kit, text as ty};
+use crate::shell::feedback::Kind;
 
 const REPAINT: Duration = Duration::from_millis(100);
 const TITLE: &str = "Autoplace Footprints";
@@ -49,7 +50,7 @@ impl State {
         let job = match engine.autoplace_job(selected.then_some(ids.as_slice()), false) {
             Ok(job) => job,
             Err(error) => {
-                self.toast(TITLE, self.refusal_words(&error), false);
+                self.say(Kind::Refusal { near: None }, TITLE, self.refusal_words(&error));
                 return;
             }
         };
@@ -117,18 +118,18 @@ impl State {
 
     fn finish_autoplace(&mut self, result: Result<AutoplaceOutcome, String>, of: &Stamp) {
         match result {
-            Err(message) => self.toast(TITLE, message, false),
-            Ok(AutoplaceOutcome::Cancelled) => self.toast(TITLE, "Autoplacing was canceled. Nothing moved.", false),
+            Err(message) => self.say(Kind::Refusal { near: None }, TITLE, message),
+            Ok(AutoplaceOutcome::Cancelled) => self.say(Kind::Info, TITLE, "Autoplacing was canceled. Nothing moved."),
             Ok(AutoplaceOutcome::Placed(_)) if self.engine.as_ref().is_none_or(|engine| engine.stamp() != *of) => {
-                self.toast("Not placed", "The board changed while the autoplacer ran, so nothing moved. Run it again.", false);
+                self.say(Kind::Refusal { near: None }, "Not placed", "The board changed while the autoplacer ran, so nothing moved. Run it again.");
             }
             Ok(AutoplaceOutcome::Placed(placements)) => {
                 let list: Vec<_> = placements.iter().map(|placement| json!({ "id": placement.footprint.to_string(), "at": [placement.position.x, placement.position.y] })).collect();
                 if let Err(error) = self.engine_apply(Call { command: "board.place_footprints".into(), args: json!({ "placements": list }) }) {
-                    self.toast(TITLE, error, false);
+                    self.say(Kind::Refusal { near: None }, TITLE, error);
                     return;
                 }
-                self.toast(TITLE, format!("{} footprints placed.", placements.len()), true);
+                self.say(Kind::HiddenEdit { undo: true }, TITLE, format!("{} footprints placed.", placements.len()));
             }
         }
     }

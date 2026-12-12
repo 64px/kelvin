@@ -216,9 +216,9 @@ pub(crate) fn baseline(s: &mut State) {
 pub fn toggle(s: &mut State) {
     s.sync.off = !s.sync.off;
     if s.sync.off {
-        s.toast("Board check is off", AUTO_OFF, false);
+        s.say(crate::shell::feedback::Kind::Mode, "Board check is off", AUTO_OFF);
     } else {
-        s.toast("Board check is on", "Kelvin compares the board with the schematic after each edit.", false);
+        s.say(crate::shell::feedback::Kind::Mode, "Board check is on", "Kelvin compares the board with the schematic after each edit.");
     }
 }
 
@@ -274,7 +274,7 @@ pub fn apply(s: &mut State) {
     s.engine_call(Call { command: COMMAND.into(), args: Value::Object(options) });
     if s.engine.as_ref().map(Engine::revision) != before {
         s.sync.open = false;
-        s.toast("Board updated from the schematic", applied_words(count, unlinks), false);
+        s.say(crate::shell::feedback::Kind::HiddenEdit { undo: false }, "Board updated from the schematic", applied_words(count, unlinks));
     }
 }
 

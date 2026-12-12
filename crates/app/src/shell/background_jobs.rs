@@ -7,6 +7,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize};
 use super::State;
 use super::chrome::surface;
 use crate::theme::{Colors, kit, radius, text as ty};
+use crate::shell::feedback::Kind;
 
 const ITEM_KEY: &str = "background-jobs";
 const GAUGE_WIDTH: f32 = 96.0;
@@ -90,9 +91,9 @@ pub fn fill_scene(s: &mut State) {
 }
 
 pub fn notices_scene(s: &mut State) {
-    s.toast("Fill all zones", "The board changed during the 8.9 s of the fill, so the new fills were not kept. Fill again.", false);
-    s.toast("Kelvin quits when the install is done", "The Plugin and Content Manager is still installing.", false);
-    s.toast("Fill all zones", "The project was left, so the running fill was stopped.", false);
-    s.toast("Saving", "Kelvin saves again as soon as the running save ends.", false);
+    s.say(Kind::Info, "Fill all zones", "The board changed during the 8.9 s of the fill, so the new fills were not kept. Fill again.");
+    s.say(Kind::Info, "Kelvin quits when the install is done", "The Plugin and Content Manager is still installing.");
+    s.say(Kind::Info, "Fill all zones", "The project was left, so the running fill was stopped.");
+    s.say(Kind::Info, "Saving", "Kelvin saves again as soon as the running save ends.");
 }
 

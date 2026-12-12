@@ -18,6 +18,7 @@ use rune::Waker;
 use super::api_actions::knows_action;
 use super::keymap::Action;
 use super::{State, View};
+use crate::shell::feedback::Kind;
 
 struct Request {
     connection: u64,
@@ -180,7 +181,7 @@ impl State {
             Ok(host) => self.api = Some(Box::new(host)),
             Err(error) => {
                 eprintln!("kelvin: the API server did not start: {error}");
-                self.toast("API server is off", why_off(&error), false);
+                self.say(Kind::Refusal { near: None }, "API server is off", why_off(&error));
             }
         }
     }

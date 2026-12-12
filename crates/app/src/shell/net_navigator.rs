@@ -11,6 +11,7 @@ use super::chrome::{face, icon_button, panel};
 use super::keymap::Action;
 use super::{State, icons};
 use crate::theme::{motion, radius, space, text as ty};
+use crate::shell::feedback::Kind;
 
 pub const WIDTH: f32 = 240.0;
 const VISIBLE_ROWS: f32 = 14.0;
@@ -201,7 +202,7 @@ pub fn toggle(s: &mut State) {
 pub fn find_net(s: &mut State) {
     let net = selected_net(s).or_else(|| s.sheets.as_ref().map(|sheets| sheets.highlighted.clone()).filter(|net| !net.is_empty()));
     let Some(net) = net else {
-        s.toast("Net navigator", "No connected net selected.", false);
+        s.say(Kind::Refusal { near: None }, "Net navigator", "No connected net selected.");
         return;
     };
     if s.net_navigator.is_none() {

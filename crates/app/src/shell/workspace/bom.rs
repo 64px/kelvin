@@ -12,6 +12,7 @@ use super::super::keymap::Action;
 use super::super::open::Opening;
 use super::super::{State, View, chrome};
 use crate::theme::{Colors, motion, radius, size, space, text as ty};
+use crate::shell::feedback::Kind;
 
 const PART_NUMBER_FIELDS: [&str; 14] = [
     "LCSC Part #", "LCSC Part", "LCSC PN", "LCSC P/N", "LCSC Part No.", "LCSC Part Number",
@@ -68,7 +69,7 @@ impl Line {
 
 pub fn toggle(s: &mut State) {
     if s.engine.is_none() {
-        s.toast("No bill of materials", "Open a project first.", false);
+        s.say(Kind::Refusal { near: None }, "No bill of materials", "Open a project first.");
         return;
     }
     s.workspace.bom.open = !s.workspace.bom.open;

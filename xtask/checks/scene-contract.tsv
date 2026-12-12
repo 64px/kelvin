@@ -75,6 +75,8 @@ default	extra	dark
 default	extra	small	
 board-footprint-properties	extra	small	
 chooser-columns	extra	small	
+sheet-chooser	extra	small	
+sheet-chooser-footprint	extra	small	
 create-array	extra	small	
 edit-grids	extra	small	
 grid-menu	extra	small	

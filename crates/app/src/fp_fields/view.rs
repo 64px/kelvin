@@ -3,18 +3,14 @@
 use std::borrow::Cow;
 
 use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, row, spacer, text, text_input};
-use rune_kit::{Button, ButtonVariant};
-
 use super::{COLUMNS, FpFields, Kind, ORIENTATION, cell_key, pick, row_key, table};
 use crate::shell::State;
+use crate::shell::dialog_shell;
 use crate::shell::model::typed_text;
-use crate::shell::chrome::caps;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
 const WIDTH: f32 = 1360.0;
 const HEIGHT: f32 = 620.0;
-const HEADER_H: f32 = space::DIALOG_HEADER_H;
-const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const SUMMARY_H: f32 = 44.0;
 const ROW_H: f32 = 28.0;
 const GRID_HEAD_H: f32 = 30.0;
@@ -172,62 +168,36 @@ fn summary(t: &FpFields, c: &Colors) -> El {
         .child(text(format!("Lengths in {}, orientation in degrees", t.length_unit())).font(ty::LABEL).color(c.ink_muted))
 }
 
-fn footer(t: &FpFields, c: &Colors) -> El {
-    let k = &t.kit;
-    let (message, ink) = match &t.status {
-        Some((text, error)) => (text.clone(), if *error { c.error } else { c.ink }),
-        None if t.changed() => ("OK writes the changes as one step.".to_owned(), c.ink_muted),
-        None => (String::new(), c.ink_muted),
-    };
-    row().h(FOOTER_H)
-        .px(16.0)
-        .gap(8.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(text(message).font(ty::LABEL).color(ink).truncate().min_w(0.0).shrink())
-        .child(Button::new("Add Field").variant(ButtonVariant::Neutral).on_press_tx(|s: &mut State, tx| s.fp_fields_add(tx)).build(k).key("fpf-add"))
-        .child(Button::new("Delete Field").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.fp_fields_delete()).build(k).key("fpf-delete"))
-        .child(spacer())
-        .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_fp_fields()).build(k).key("fpf-cancel"))
-        .child(Button::new("OK").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.fp_fields_ok()).build(k).key("fpf-ok"))
-}
-
 pub fn view(s: &State, t: &FpFields, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let h = HEIGHT.min(window[1] - 2.0 * space::EDGE);
-    let title = row()
-        .h(HEADER_H)
-        .px(16.0)
-        .gap(16.0)
-        .items_center()
-        .child(text(super::TITLE).font(ty::BODY_STRONG).color(c.ink))
-        .child(text(t.document.clone()).font(ty::LABEL).color(c.ink_muted).truncate())
-        .child(spacer())
-        .child(caps(c, &["Esc".into()]));
-    let sheet = col()
-        .key("fp-fields")
-        .w(w)
-        .h(h)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(super::TITLE)
-        .child(title)
-        .child(summary(t, c))
-        .child(grid(t, c))
-        .child(footer(t, c));
-    el().key("fp-fields-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.close_fp_fields();
-        })
-        .center()
-        .child(sheet)
-        .children(pick::view(s, t))
+    let content = col().w_full().h_full().min_h(0.0).child(summary(t, c)).child(grid(t, c));
+    let spec = dialog_shell::Spec {
+        key: "fp-fields",
+        scrim: "fp-fields-scrim",
+        content: "fp-fields-content",
+        role: "dialog",
+        title: super::TITLE.to_owned(),
+        subject: Some(t.document.clone()),
+        width: dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 },
+        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        top: None,
+        click_outside: false,
+        close: Some(State::close_fp_fields),
+    };
+    let (summary, error) = match &t.status {
+        Some((text, error)) => (Some(text.clone()), *error),
+        None if t.changed() => (Some("OK writes the changes as one step.".to_owned()), false),
+        None => (None, false),
+    };
+    let footer = dialog_shell::Footer::Actions {
+        summary,
+        error,
+        extra: vec![
+            dialog_shell::Action::new("fpf-add", "Add Field", |s: &mut State, tx| s.fp_fields_add(tx)),
+            dialog_shell::Action::new("fpf-delete", "Delete Field", |s: &mut State, _tx| s.fp_fields_delete()),
+        ],
+        cancel: Some(("Cancel", State::close_fp_fields)),
+        primary: dialog_shell::Primary::Ready { key: "fpf-ok".to_owned(), label: "OK".to_owned(), press: State::fp_fields_ok },
+    };
+    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).children(pick::view(s, t))
 }

@@ -3,18 +3,14 @@
 use std::borrow::Cow;
 
 use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, row, spacer, text, text_input};
-use rune_kit::{Button, ButtonVariant};
-
 use super::{COLUMNS, Kind, NUMBER, PadTable, cell_key, row_key, table};
 use crate::shell::State;
+use crate::shell::dialog_shell;
 use crate::shell::model::typed_text;
-use crate::shell::chrome::caps;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
 const WIDTH: f32 = 1200.0;
 const HEIGHT: f32 = 620.0;
-const HEADER_H: f32 = space::DIALOG_HEADER_H;
-const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const SUMMARY_H: f32 = 44.0;
 const ROW_H: f32 = 28.0;
 const GRID_HEAD_H: f32 = 30.0;
@@ -187,59 +183,33 @@ fn summary(t: &PadTable, c: &Colors) -> El {
         .child(text(format!("Lengths in {}, delay in ps", t.length_unit())).font(ty::LABEL).color(c.ink_muted))
 }
 
-fn footer(t: &PadTable, c: &Colors) -> El {
-    let k = &t.kit;
-    let (message, ink) = match &t.status {
-        Some((text, error)) => (text.clone(), if *error { c.error } else { c.ink }),
-        None if t.changed() => ("OK writes the changes as one step.".to_owned(), c.ink_muted),
-        None => (String::new(), c.ink_muted),
-    };
-    row().h(FOOTER_H)
-        .px(16.0)
-        .gap(8.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(text(message).font(ty::LABEL).color(ink).truncate().min_w(0.0).shrink())
-        .child(spacer())
-        .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_pad_table()).build(k).key("pads-cancel"))
-        .child(Button::new("OK").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.pad_table_ok()).build(k).key("pads-ok"))
-}
-
 pub fn view(s: &State, t: &PadTable, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let h = HEIGHT.min(window[1] - 2.0 * space::EDGE);
-    let title = row()
-        .h(HEADER_H)
-        .px(16.0)
-        .gap(16.0)
-        .items_center()
-        .child(text(super::TITLE).font(ty::BODY_STRONG).color(c.ink))
-        .child(text(t.document.clone()).font(ty::LABEL).color(c.ink_muted).truncate())
-        .child(spacer())
-        .child(caps(c, &["Esc".into()]));
-    let sheet = col()
-        .key("pad-table")
-        .w(w)
-        .h(h)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(super::TITLE)
-        .child(title)
-        .child(summary(t, c))
-        .child(grid(t, c))
-        .child(footer(t, c));
-    el().key("pad-table-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.close_pad_table();
-        })
-        .center()
-        .child(sheet)
+    let content = col().w_full().h_full().min_h(0.0).child(summary(t, c)).child(grid(t, c));
+    let spec = dialog_shell::Spec {
+        key: "pad-table",
+        scrim: "pad-table-scrim",
+        content: "pad-table-content",
+        role: "dialog",
+        title: super::TITLE.to_owned(),
+        subject: Some(t.document.clone()),
+        width: dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 },
+        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        top: None,
+        click_outside: false,
+        close: Some(State::close_pad_table),
+    };
+    let (summary, error) = match &t.status {
+        Some((text, error)) => (Some(text.clone()), *error),
+        None if t.changed() => (Some("OK writes the changes as one step.".to_owned()), false),
+        None => (None, false),
+    };
+    let footer = dialog_shell::Footer::Actions {
+        summary,
+        error,
+        extra: Vec::new(),
+        cancel: Some(("Cancel", State::close_pad_table)),
+        primary: dialog_shell::Primary::Ready { key: "pads-ok".to_owned(), label: "OK".to_owned(), press: State::pad_table_ok },
+    };
+    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
 }

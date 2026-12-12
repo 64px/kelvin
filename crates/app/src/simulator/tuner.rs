@@ -5,6 +5,7 @@ use rune::TextEdit;
 
 use super::{TITLE, Tuner, sim};
 use crate::shell::State;
+use crate::shell::feedback::Kind;
 
 const E24: [f64; 24] = [1.0, 1.1, 1.2, 1.3, 1.5, 1.6, 1.8, 2.0, 2.2, 2.4, 2.7, 3.0, 3.3, 3.6, 3.9, 4.3, 4.7, 5.1, 5.6, 6.2, 6.8, 7.5, 8.2, 9.1];
 
@@ -232,7 +233,7 @@ impl State {
         tuner.multi = multi;
         let combinations: i64 = sim(self).tuners.iter().filter(|tuner| tuner.multi).map(|tuner| i64::from(tuner.step_count())).product();
         if combinations > 12 {
-            self.toast(TITLE, "Multi Run is limited to 12 combinations of the tuner steps.", false);
+            self.say(Kind::Refusal { near: None }, TITLE, "Multi Run is limited to 12 combinations of the tuner steps.");
         }
         self.simulator_run();
     }
