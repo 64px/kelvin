@@ -79,6 +79,7 @@ pub(super) fn wants_layer_dialog(s: &mut State) -> bool {
     if layers.is_empty() {
         return false;
     }
+    s.palette.import_step = Some(super::import::ImportStep::Layers { file: file.clone() });
     s.palette.import_layers = Some(ImportLayers { file, layers, chosen: None });
     crate::dialogs::open(s, &crate::dialogs::pcb::IMPORTED_LAYERS);
     true
@@ -95,6 +96,7 @@ pub(super) fn add_layer_mapping(pending: &mut Option<ImportLayers>, file: &Path,
 }
 
 pub(super) fn layers_settled(s: &mut State, args: &Value) {
+    s.palette.import_step = None;
     let Some(pending) = s.palette.import_layers.as_mut() else { return };
     let keep = args["keep_kicad_layer_names"].as_bool().unwrap_or(false);
     pending.chosen = Some((args["layers"].clone(), keep));

@@ -1205,7 +1205,7 @@ pub fn record_report(s: &mut State, command: &str, dry_run: bool) {
 }
 
 pub fn enter(s: &mut State) {
-    let running = s.palette.form.as_ref().is_some_and(|form| form_export::is_running(&s.palette.exports, form));
+    crate::shell::import::enter_choose(s); let running = s.palette.form.as_ref().is_some_and(|form| form_export::is_running(&s.palette.exports, form));
     if s.palette.form.as_ref().is_some_and(|form| matches!(primary_of(form, running, false), Primary::Blocked { .. })) {
         return;
     }
@@ -1216,7 +1216,7 @@ pub fn enter(s: &mut State) {
 }
 
 pub fn close(s: &mut State) {
-    crate::dialogs::remember(s);
+    if crate::shell::import::step_back(s) { return; } crate::dialogs::remember(s);
     crate::dialogs::pcb::zone_manager::cancelled(s);
     let creating = s.palette.form.as_ref().is_some_and(|f| f.creating.is_some());
     let from_list = std::mem::take(&mut s.palette.form_from_list);
@@ -1671,7 +1671,7 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
         None if reported => col().key("arg-fields"),
         None => col().key("arg-fields").w_full().px(space::DIALOG_PAD).py(crate::theme::step::S2H).gap(crate::theme::step::S3H).children(form_export::output_field(form, c)).children((0..form.fields.len()).filter(|&i| form.export.as_ref().is_none_or(|e| (e.spec.shown)(&Value::Object(form.values()), form.fields[i].def.name)) && !(form.import.is_some() && form.fields[i].def.name == "document")).map(|i| field_view(form, i, &s.theme))),
     };
-    let fields = if form.applying { fields.inert().opacity(crate::theme::motion::DISABLED_OPACITY) } else { fields };
+    let fields = crate::shell::import::step_fields(s, fields); let fields = if form.applying { fields.inert().opacity(crate::theme::motion::DISABLED_OPACITY) } else { fields };
     let empty = (form.fields.is_empty() && form.export.is_none() && form.dialog.is_none_or(|d| d.report.is_empty())).then(|| el().px(space::DIALOG_PAD).py(crate::theme::step::S2H).child(text("This command takes no arguments.").font(ty::BODY).color(c.ink_muted)));
     let content = col()
         .w_full()

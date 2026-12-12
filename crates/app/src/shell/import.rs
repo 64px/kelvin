@@ -5,10 +5,94 @@ use std::path::Path;
 use kelvin_engine::core::{ArgDef, ArgKind, Engine, project_op};
 use kelvin_engine::import::pads::sch_io::can_read_schematic_file as pads_can_read;
 use kelvin_engine::import::schematic_format::{SchematicFileType, guess_schematic_file_type};
+use rune::{Cursor, El, col, el, row, text};
 use serde_json::{Value, json};
 
 use super::palette::form::{ExportSpec, Form, JobSpec, always, no_preview, Runner};
 use super::{State, View};
+use crate::theme::{radius, space, text as ty};
+
+pub(super) enum ImportStep {
+    Main,
+    Choose { choices: Vec<Vec<String>>, selected: usize },
+    Layers { file: std::path::PathBuf },
+}
+
+impl ImportStep {
+    pub(super) fn previous(self) -> Option<ImportStep> {
+        match self {
+            ImportStep::Main => None,
+            ImportStep::Choose { .. } | ImportStep::Layers { .. } => Some(ImportStep::Main),
+        }
+    }
+}
+
+pub(super) fn step_back(s: &mut State) -> bool {
+    let Some(step) = s.palette.import_step.take() else { return false };
+    match step {
+        ImportStep::Main => false,
+        ImportStep::Choose { .. } => {
+            if let Some(form) = s.palette.form.as_mut() {
+                form.fill("sch_id", "");
+            }
+            true
+        }
+        ImportStep::Layers { .. } => {
+            let file = s.palette.import_layers.as_ref().map(|pending| pending.file.clone());
+            s.open_non_kicad_board();
+            if let (Some(file), Some(export)) = (file, s.palette.form.as_mut().and_then(|form| form.export.as_mut())) {
+                export.path = rune::TextEdit::new(file.to_string_lossy().into_owned());
+            }
+            super::palette::form::check(s);
+            true
+        }
+    }
+}
+
+pub(super) fn enter_choose(s: &mut State) {
+    if let Some(ImportStep::Choose { choices, selected }) = &s.palette.import_step
+        && let Some(id) = choices.get(*selected).and_then(|pair| pair.first()).cloned()
+    {
+        if let Some(form) = s.palette.form.as_mut() {
+            form.fill("sch_id", &id);
+        }
+        s.palette.import_step = None;
+    }
+}
+
+pub(super) fn step_fields(s: &State, fields: El) -> El {
+    let Some(ImportStep::Choose { choices, selected }) = &s.palette.import_step else { return fields };
+    let c = &s.theme.c;
+    let rows = choices.iter().enumerate().map(|(index, pair)| {
+        let (id, name) = (pair.first().map_or("", String::as_str), pair.get(1).map_or("", String::as_str));
+        let on = index == *selected;
+        let dot = el().size(16.0, 16.0).radius(radius::FULL).border(0.5, c.edge).center().children(on.then(|| el().size(8.0, 8.0).radius(radius::FULL).fill(c.accent)));
+        row().key(format!("import-pair-{index}"))
+            .h(36.0)
+            .px(space::DIALOG_PAD)
+            .gap(10.0)
+            .items_center()
+            .radius(radius::ROW)
+            .fill(if on { c.accent_wash } else { rune::Color::TRANSPARENT })
+            .hover(c.hover).press(c.pressed)
+            .cursor(Cursor::Pointer)
+            .focusable(true)
+            .role("radio")
+            .checked(on)
+            .label(format!("{name} ({id})"))
+            .child(dot)
+            .child(text(name.to_owned()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).grow(1.0).min_w(0.0).truncate())
+            .child(text(id.to_owned()).font(ty::MONO).color(c.ink_muted).truncate())
+            .on_press(move |s: &mut State| {
+                if let Some(ImportStep::Choose { selected, .. }) = &mut s.palette.import_step {
+                    *selected = index;
+                }
+            })
+    });
+    col().key("import-choose").w_full().gap(6.0).py(crate::theme::step::S2H)
+        .child(text("This project file contains multiple board and schematic combinations. Choose which one to import.").font(ty::LABEL).color(c.ink_muted).wrap().px(space::DIALOG_PAD))
+        .children(rows)
+}
 
 const ARGS: [ArgDef; 2] = [
     ArgDef::new("show_import_issues", ArgKind::Bool, "Shows the messages of the loader when the import is done.").default("true"),
@@ -72,15 +156,7 @@ pub(super) fn project_choices(message: &str) -> Option<Vec<Vec<String>>> {
 }
 
 pub(super) fn choose_project(s: &mut State, choices: Vec<Vec<String>>) {
-    let ids: Vec<String> = choices.iter().map(|choice| choice[0].clone()).collect();
-    let dialog = super::confirm::list_dialog("Import Non-KiCad Schematic", &["Schematic id", "Name"], choices, "", false, move |s, chosen| {
-        let Some(id) = chosen.and_then(|at| ids.get(at)) else { return };
-        if let Some(form) = s.palette.form.as_mut() {
-            form.fill("sch_id", id);
-        }
-        super::palette::form::enter(s);
-    });
-    super::confirm::show(s, dialog.hide_filter().message("This project file contains multiple board and schematic combinations.\nChoose which one to import."));
+    s.palette.import_step = Some(ImportStep::Choose { choices, selected: 0 });
 }
 
 fn run(engine: &Engine, args: &Value, source: &Path) -> Result<(Vec<String>, Vec<String>), String> {
@@ -180,20 +256,31 @@ pub mod scenes {
 
 #[cfg(test)]
 mod tests {
-    use super::{choose_project, choose_words, project_choices};
+    use super::{ImportStep, choose_project, choose_words, project_choices, step_back};
+
+    #[test]
+    fn step_escape_goes_back_then_closes() {
+        let mut s = crate::shell::State::blank();
+        choose_project(&mut s, vec![vec!["a1".to_owned(), "Main".to_owned()]]);
+        assert!(step_back(&mut s), "the first escape goes back to the file step");
+        assert!(s.palette.import_step.is_none());
+        assert!(!step_back(&mut s), "the second escape closes the dialog");
+        assert_eq!(ImportStep::Choose { choices: Vec::new(), selected: 0 }.previous().map(|step| matches!(step, ImportStep::Main)), Some(true));
+        assert_eq!(ImportStep::Main.previous().map(|step| matches!(step, ImportStep::Main)), None);
+    }
 
 
     #[test]
-    fn the_refusal_gives_the_ids_and_names_of_the_combinations_and_the_list_dialog_asks_with_the_words_of_kicad() {
+    fn the_refusal_gives_the_ids_and_names_of_the_combinations_and_the_step_asks_which_one() {
         let words = choose_words("The project holds several schematics; set sch_id to one of: a1 (Main), b2 (Power)".to_owned());
         let choices = project_choices(&words).expect("the refusal names the combinations");
         assert_eq!(choices, [["a1", "Main"], ["b2", "Power"]].map(|pair| pair.map(str::to_owned).to_vec()));
         assert_eq!(project_choices("No loader"), None);
         let mut s = crate::shell::State::blank();
         choose_project(&mut s, choices);
-        let shown = crate::shell::confirm::shown_texts(&s).expect("the dialog is open");
-        assert_eq!(shown.message, "This project file contains multiple board and schematic combinations.
-Choose which one to import.");
+        let Some(ImportStep::Choose { choices, selected }) = &s.palette.import_step else { panic!("the refusal opens the choose step") };
+        assert_eq!(*selected, 0);
+        assert_eq!(choices[0], ["a1", "Main"]);
     }
 
     #[test]
@@ -211,10 +298,8 @@ Choose which one to import.");
         s.palette.form.as_mut().and_then(|form| form.export.as_mut()).expect("the import form is open").path = rune::TextEdit::new(source.to_string_lossy().into_owned());
         crate::shell::palette::form::check(&mut s);
         crate::shell::palette::form::enter(&mut s);
-        let shown = crate::shell::confirm::shown_texts(&s).expect("the refusal opens the list of the combinations");
-        assert!(shown.message.starts_with("This project file contains multiple board and schematic combinations."), "{}", shown.message);
-        crate::shell::confirm::pick_list_row(&mut s, 0);
-        crate::shell::confirm::answer(&mut s, crate::shell::confirm::Reply::Ok);
+        assert!(matches!(s.palette.import_step, Some(ImportStep::Choose { .. })), "the refusal opens the choose step");
+        crate::shell::palette::form::enter(&mut s);
         assert!(dir.join("Scanning T-easyedapro.kicad_sym").is_file(), "the second run imported the chosen combination");
         let _ = std::fs::remove_dir_all(&dir);
     }
