@@ -326,3 +326,24 @@ fn a_shell_under_a_lower_level_starts_no_python_plugin() {
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn a_shell_under_a_lower_level_records_no_trust_for_a_python_plugin() {
+    let dir = std::env::temp_dir().join(format!("kelvin-mcp-trust-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let kelvin = |level: Option<&str>, args: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_kelvin"));
+        command.env_remove("KELVIN_LEVEL").envs(level.map(|word| ("KELVIN_LEVEL", word))).env("KICAD_CONFIG_HOME", dir.join("config")).current_dir(&dir);
+        command.args(args).output().unwrap()
+    };
+    assert!(kelvin(None, &["plugin", "scaffold", "theirs", "--dir", ".", "--python"]).status.success());
+    std::fs::write(dir.join("t.kicad_pcb"), "(kicad_pcb (version 20241229) (generator \"pcbnew\") (footprint \"R\" (layer \"F.Cu\") (at 10 10) (property \"Reference\" \"R1\" (at 0 0) (layer \"F.SilkS\"))))\n").unwrap();
+    let refused = kelvin(Some("project"), &["plugin", "trust", "theirs"]);
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("needs level all") && !refused.status.success(), "{refused:?}");
+    let later = kelvin(None, &["plugin", "run", "theirs", "--board", "t.kicad_pcb"]);
+    assert!(String::from_utf8_lossy(&later.stderr).contains("not trusted"), "a refused trust records nothing: {later:?}");
+    let person = kelvin(None, &["plugin", "trust", "theirs"]);
+    assert!(person.status.success(), "{person:?}");
+    std::fs::remove_dir_all(dir).unwrap();
+}

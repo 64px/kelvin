@@ -176,6 +176,7 @@ fn command(args: &[String]) -> Result<Ran, String> {
         "trust" => {
             let dir = PathBuf::from(argument()?);
             let plugin = Plugin::load(&dir, Scope::Project).map_err(said)?;
+            allowed_here(&plugin)?;
             kelvin_plugins::trust(&dir).map_err(said)?;
             ok(format!("trusted {} at {}\n", plugin.manifest.id, dir.display()))
         }
