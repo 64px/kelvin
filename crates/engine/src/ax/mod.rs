@@ -13,7 +13,7 @@ mod measure;
 mod names;
 mod narrow;
 mod reference;
-mod region;
+pub(crate) mod region;
 mod saved;
 pub mod review;
 mod scene;

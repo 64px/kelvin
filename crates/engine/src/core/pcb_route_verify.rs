@@ -1,3 +1,5 @@
+pub(super) mod window;
+
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 use std::time::Instant;
