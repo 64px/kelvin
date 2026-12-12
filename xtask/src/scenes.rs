@@ -311,28 +311,15 @@ fn tree_texts(path: &Path) -> Option<Vec<String>> {
     Some(out)
 }
 
-fn named_dialogs(value: &serde_json::Value) -> usize {
-    match value {
-        serde_json::Value::Object(map) => {
-            let dialog = matches!(map.get("role").and_then(|role| role.as_str()), Some("dialog" | "alertdialog"));
-            let named = map.get("name").and_then(|name| name.as_str()).is_some_and(|name| !name.is_empty());
-            usize::from(dialog && named) + map.values().map(named_dialogs).sum::<usize>()
-        }
-        serde_json::Value::Array(items) => items.iter().map(named_dialogs).sum(),
-        _ => 0,
-    }
-}
-
-fn has_modal(value: &serde_json::Value) -> bool {
-    match value {
-        serde_json::Value::Object(map) => map.get("states").and_then(|states| states.as_array()).is_some_and(|states| states.iter().any(|state| state == "modal")) || map.values().any(has_modal),
-        serde_json::Value::Array(items) => items.iter().any(has_modal),
-        _ => false,
-    }
-}
-
 fn stacked_dialogs(tree: &serde_json::Value) -> usize {
-    if has_modal(tree) { named_dialogs(tree) } else { 0 }
+    let Some(elements) = tree.get("elements").and_then(|elements| elements.as_array()) else { return 0 };
+    elements
+        .iter()
+        .filter(|element| {
+            matches!(element.get("role").and_then(|role| role.as_str()), Some("dialog" | "alertdialog"))
+                && element.get("label").and_then(|label| label.as_str()).is_some_and(|label| !label.is_empty())
+        })
+        .count()
 }
 
 fn dialog_count(path: &Path) -> Option<usize> {
@@ -381,15 +368,17 @@ mod tests {
     }
 
     #[test]
-    fn a_dialog_over_a_modal_dialog_is_counted_and_floating_cards_are_not() {
-        let stacked = serde_json::json!({"role": "window", "children": [
-            {"role": "dialog", "states": ["modal"], "children": [{"role": "dialog", "name": "Preferences", "children": [
-                {"role": "dialog", "children": [{"role": "alertdialog", "name": "Confirm"}]}
-            ]}]}
+    fn a_dialog_made_inert_by_a_modal_over_it_still_counts_on_screen() {
+        let stacked = serde_json::json!({"elements": [
+            {"path": "1/2", "role": "dialog", "label": "Library Tables", "inert": true},
+            {"path": "1/3", "role": "dialog", "label": "Options for Library 'x'", "inert": false},
+            {"path": "1/4", "role": "region", "label": "Simulator"}
         ]});
         assert_eq!(stacked_dialogs(&stacked), 2);
-        let floating = serde_json::json!({"role": "window", "children": [{"role": "dialog", "name": "Proposal"}, {"role": "dialog", "name": "Ask an agent"}]});
-        assert_eq!(stacked_dialogs(&floating), 0);
+        let single = serde_json::json!({"elements": [{"path": "1/2", "role": "alertdialog", "label": "Confirm"}]});
+        assert_eq!(stacked_dialogs(&single), 1);
+        let none = serde_json::json!({"elements": [{"path": "1/2", "role": "region", "label": "Simulator"}]});
+        assert_eq!(stacked_dialogs(&none), 0);
     }
 
     #[test]
