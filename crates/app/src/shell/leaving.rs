@@ -241,7 +241,7 @@ mod tests {
             let _ = wait.recv();
             Ok(Default::default())
         });
-        form_export::beside(&mut s, "Export VRML", "board.wrl".into(), false, Vec::new(), task, None);
+        form_export::beside(&mut s, "Export VRML", "board.wrl".into(), false, Vec::new(), task, false, None);
         assert!(holds(&s), "a running export holds the quit");
         asked(&mut s, &mut Tx::default());
         form_export::poll(&mut s);
@@ -268,7 +268,7 @@ mod tests {
             std::fs::write(&target, "whole").map_err(|error| error.to_string())?;
             Ok(Default::default())
         });
-        form_export::beside(&mut s, "Export VRML", file.clone(), false, Vec::new(), task, None);
+        form_export::beside(&mut s, "Export VRML", file.clone(), false, Vec::new(), task, false, None);
         left(&mut s, &mut Tx::default());
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "whole");
         assert!(s.palette.exports.is_empty());
