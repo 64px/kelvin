@@ -98,6 +98,14 @@ fn crowded<'a>(width: f32, labels: impl IntoIterator<Item = &'a str>) -> bool {
 }
 
 pub fn dialog(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Footer) -> El {
+    shell(s, window, spec, body, footer, true)
+}
+
+pub fn dialog_modeless(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Footer) -> El {
+    shell(s, window, spec, body, footer, false)
+}
+
+fn shell(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Footer, modal: bool) -> El {
     let c = &s.theme.c;
     let (width, mut body_max) = fit(window, &spec.width, space::HEADER_H, space::DIALOG_FOOTER_H);
     if let Some(top) = spec.top {
@@ -128,18 +136,18 @@ pub fn dialog(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Foote
                 .child(body)
                 .child(foot(s, footer, width, &mut layer)),
         );
-    el().key(spec.scrim)
-        .transition(motion::at_once())
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(spec.click_outside, move |s: &mut State, tx| {
+    let scrim = el().key(spec.scrim).transition(motion::at_once()).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).on_wheel(|s: &mut State, e: rune::WheelEvent, tx: &mut Tx| s.palette.form.is_some() && super::stage::wheel_under_dialog(s, &e, tx));
+    let scrim = if modal {
+        scrim.fill(c.scrim).modal_tx(spec.click_outside, move |s: &mut State, tx| {
             if let Some(close) = close {
                 tx.instant();
                 close(s);
             }
         })
-        .on_wheel(|s: &mut State, e: rune::WheelEvent, tx: &mut Tx| s.palette.form.is_some() && super::stage::wheel_under_dialog(s, &e, tx))
-        .child(match spec.top {
+    } else {
+        scrim
+    };
+    scrim.child(match spec.top {
             Some(top) => el().w_full().pt(top).justify_center().items_start().child(sheet),
             None => el().w_full().h_full().pt(BAR_H).pb(space::STATUS_H).center().child(sheet),
         })

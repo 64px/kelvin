@@ -509,8 +509,9 @@ pub fn scene_import(s: &mut State) {
     s.open_setup(Kind::Board);
     import::open(s);
     let path = crate::test_ref::demo("video/video.kicad_pcb");
+    let shown = path.replace(&format!("kelvin-reference-{}", std::process::id()), "kelvin-reference");
     if let Some(import) = dialog(s).import.as_mut() {
-        import.path = rune::TextEdit::new(path);
+        import.path = rune::TextEdit::new(shown);
         import.chosen[0] = true;
         import.chosen[2] = true;
     }
