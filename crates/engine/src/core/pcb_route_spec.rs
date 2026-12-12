@@ -515,7 +515,12 @@ impl Spec {
     }
 
     pub(super) fn has_disallows(&self) -> bool {
-        self.has_rule(&[DrcConstraintType::Disallow])
+        use crate::libeval::drc_rule::{DRC_DISALLOW_TRACKS, DRC_DISALLOW_VIAS};
+        !self.anti_track.is_empty() || self.rules.engine.rules.iter().any(|rule| {
+            rule.find_constraint(DrcConstraintType::Disallow).is_some_and(|constraint| {
+                !rule.is_implicit() || constraint.disallow_flags & (DRC_DISALLOW_TRACKS | DRC_DISALLOW_VIAS) != 0
+            })
+        })
     }
 
     fn has_rule(&self, kinds: &[DrcConstraintType]) -> bool {

@@ -123,7 +123,7 @@ impl FieldStats {
     pub(super) fn json(&self) -> Value {
         json!({
             "searched": self.searched, "found": self.found, "laid": self.laid, "vias_planned": self.vias, "through_tight_cells": self.tight, "ripped": self.ripped, "rips": self.rips,
-            "cells_expanded": self.work.expanded, "tiles": self.work.tiles, "tile_hits": self.work.tile_hits, "tile_misses": self.work.tile_misses, "obstacles": self.work.obstacles, "cells_stamped": self.work.stamped,
+            "cells_expanded": self.work.expanded, "rule_border_tiles": self.work.rule_border_tiles, "tiles": self.work.tiles, "tile_hits": self.work.tile_hits, "tile_misses": self.work.tile_misses, "obstacles": self.work.obstacles, "cells_stamped": self.work.stamped,
         })
     }
 
@@ -445,7 +445,15 @@ pub(super) fn field_leg(worlds: &mut Worlds, board: &Board, plan: &Plan, leg: &s
         let (width, via, drill) = single;
         field::Fit { width: 2 * width + spacing, diameter: 2 * via + via_gap, drill: via + via_gap + drill, via: (via, drill) }
     };
-    let request = field::Request { job: worlds.job, no_via: &no_via, net: net_handle(p.net), partner: Some(net_handle(n.net)), from, to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width: 2 * width + gap, diameter: pair_via, drill: via + via_gap + drill, vias: plan.vias, via_cost: plan.via_cost, at_end: &|_| true, own: None, area: sized.is_some().then_some(&area), allows: None, bias: None };
+    let banning = worlds.rules.filter(|rules| rules.borrow().has_disallows());
+    let allows = |layer: Option<PcbLayerId>, at: V2| banning.is_none_or(|rules| {
+        let mut rules = rules.borrow_mut();
+        [p.net, n.net].into_iter().all(|net| match layer {
+            Some(layer) => rules.allows_track(net, layer, at),
+            None => rules.allows_via(net, at),
+        })
+    });
+    let request = field::Request { job: worlds.job, no_via: &no_via, net: net_handle(p.net), partner: Some(net_handle(n.net)), from, to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width: 2 * width + gap, diameter: pair_via, drill: via + via_gap + drill, vias: plan.vias, via_cost: plan.via_cost, at_end: &|_| true, own: None, area: sized.is_some().then_some(&area), allows: banning.is_some().then_some(&allows), bias: None };
     stats.searched += 1;
     let found = match field::search(&mut worlds.tool, &request, false, &[], &mut stats.tiles) {
         Ok(found) => found,
