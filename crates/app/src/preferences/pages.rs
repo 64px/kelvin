@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/panel_display_options.cpp, common/dialogs/panel_gal_options.cpp, pcbnew/dialogs/panel_pcbnew_display_origin.cpp, common/dialogs/panel_plugin_settings.cpp, common/dialogs/panel_packages_and_updates.cpp, common/dialogs/panel_maintenance.cpp, common/dialogs/panel_common_settings.cpp, common/dialogs/panel_mouse_settings.cpp, pcbnew/dialogs/panel_edit_options.cpp, eeschema/dialogs/panel_eeschema_display_options.cpp, eeschema/dialogs/panel_eeschema_editing_options.cpp, eeschema/dialogs/panel_simulator_preferences.cpp, eeschema/dialogs/panel_sym_display_options.cpp, eeschema/dialogs/panel_sym_editing_options.cpp, 3d-viewer/dialogs/panel_3D_display_options.cpp, 3d-viewer/dialogs/panel_3D_opengl_options.cpp and 3d-viewer/dialogs/panel_3D_raytracing_options.cpp: the controls of the pages of Preferences, each with the setting that it reads and writes.
 
+use crate::shell::keymap::{alt_name, mod_name};
 use crate::shell::toolbar_config::ToolbarEditor;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,7 +113,7 @@ const GAL_CURSOR_GROUP: Row = Row::Group("Cursor");
 const GAL_CURSOR_STYLE: Row = Row::Pick("Crosshair style", "window.cursor.cross_hair_mode", &[(0, "Small crosshairs"), (1, "Full window crosshairs"), (2, "45 degree crosshairs")]);
 const GAL_CURSOR_ALWAYS: Row = Row::Check("Always show crosshairs", "window.cursor.always_show_cursor");
 
-const MODIFIERS: Options = &[(0, "None"), (307, "Alt"), (308, "Ctrl"), (306, "Shift")];
+const MODIFIERS: Options = &[(0, "None"), (307, alt_name()), (308, mod_name()), (306, "Shift")];
 const ARC_EDIT: Options = &[(0, "Keep center, adjust radius"), (1, "Keep endpoints or direction of starting point"), (2, "Keep center and radius, adjust endpoints")];
 const MAGNETIC: Options = &[(0, "Never"), (1, "When routing tracks"), (2, "Always")];
 const DRAG_ACTION: Options = &[(2, "Pan"), (1, "Zoom"), (3, "None")];
@@ -414,8 +415,8 @@ static FP_GRIDS: [Row; 13] = [
     Row::GridList,
     Row::Grid("Current grid", "window.grid.last_size_idx"),
     Row::Group("Fast Grid Switching"),
-    Row::Grid("Grid 1 (Alt+1)", "window.grid.fast_grid_1"),
-    Row::Grid("Grid 2 (Alt+2)", "window.grid.fast_grid_2"),
+    Row::Grid("Grid 1", "window.grid.fast_grid_1"),
+    Row::Grid("Grid 2", "window.grid.fast_grid_2"),
     Row::Group("Grid Overrides"),
     Row::Check("Override the grid of footprints and pads", "window.grid.override_connected"),
     Row::Grid("Footprints and pads", "window.grid.override_connected_idx"),
@@ -476,9 +477,9 @@ const SIM_TRACKPAD_DEFAULTS: &[(&str, i64)] = &[
 static SIMULATOR: [Row; 9] = [
     Row::Group("Vertical Touchpad or Scroll Wheel Movement"),
     Row::Pick("No modifier", "simulator.mouse_wheel_actions.vertical_unmodified", SIM_VERTICAL),
-    Row::Pick("Ctrl", "simulator.mouse_wheel_actions.vertical_with_ctrl", SIM_VERTICAL),
+    Row::Pick(mod_name(), "simulator.mouse_wheel_actions.vertical_with_ctrl", SIM_VERTICAL),
     Row::Pick("Shift", "simulator.mouse_wheel_actions.vertical_with_shift", SIM_VERTICAL),
-    Row::Pick("Alt", "simulator.mouse_wheel_actions.vertical_with_alt", SIM_VERTICAL),
+    Row::Pick(alt_name(), "simulator.mouse_wheel_actions.vertical_with_alt", SIM_VERTICAL),
     Row::Group("Horizontal Touchpad Movement"),
     Row::Pick("Any", "simulator.mouse_wheel_actions.horizontal", SIM_HORIZONTAL),
     Row::Preset("Reset to Mouse Defaults", SIM_MOUSE_DEFAULTS),
@@ -490,8 +491,8 @@ static PCB_GRIDS: [Row; 17] = [
     Row::GridList,
     Row::Grid("Current grid", "window.grid.last_size_idx"),
     Row::Group("Fast Grid Switching"),
-    Row::Grid("Grid 1 (Alt+1)", "window.grid.fast_grid_1"),
-    Row::Grid("Grid 2 (Alt+2)", "window.grid.fast_grid_2"),
+    Row::Grid("Grid 1", "window.grid.fast_grid_1"),
+    Row::Grid("Grid 2", "window.grid.fast_grid_2"),
     Row::Group("Grid Overrides"),
     Row::Check("Override the grid of footprints and pads", "window.grid.override_connected"),
     Row::Grid("Footprints and pads", "window.grid.override_connected_idx"),
@@ -510,8 +511,8 @@ static SCH_GRIDS: [Row; 15] = [
     Row::GridList,
     Row::Grid("Current grid", "window.grid.last_size_idx"),
     Row::Group("Fast Grid Switching"),
-    Row::Grid("Grid 1 (Alt+1)", "window.grid.fast_grid_1"),
-    Row::Grid("Grid 2 (Alt+2)", "window.grid.fast_grid_2"),
+    Row::Grid("Grid 1", "window.grid.fast_grid_1"),
+    Row::Grid("Grid 2", "window.grid.fast_grid_2"),
     Row::Group("Grid Overrides"),
     Row::Check("Override the grid of connected items", "window.grid.override_connected"),
     Row::Grid("Connected items", "window.grid.override_connected_idx"),
@@ -528,8 +529,8 @@ static GERBVIEW_GRIDS: [Row; 6] = [
     Row::GridList,
     Row::Grid("Current grid", "window.grid.last_size_idx"),
     Row::Group("Fast Grid Switching"),
-    Row::Grid("Grid 1 (Alt+1)", "window.grid.fast_grid_1"),
-    Row::Grid("Grid 2 (Alt+2)", "window.grid.fast_grid_2"),
+    Row::Grid("Grid 1", "window.grid.fast_grid_1"),
+    Row::Grid("Grid 2", "window.grid.fast_grid_2"),
 ];
 
 static DS_GRIDS: [Row; 11] = [
@@ -537,8 +538,8 @@ static DS_GRIDS: [Row; 11] = [
     Row::GridList,
     Row::Grid("Current grid", "window.grid.last_size_idx"),
     Row::Group("Fast Grid Switching"),
-    Row::Grid("Grid 1 (Alt+1)", "window.grid.fast_grid_1"),
-    Row::Grid("Grid 2 (Alt+2)", "window.grid.fast_grid_2"),
+    Row::Grid("Grid 1", "window.grid.fast_grid_1"),
+    Row::Grid("Grid 2", "window.grid.fast_grid_2"),
     Row::Group("Grid Overrides"),
     Row::Check("Override the grid of text", "window.grid.override_text"),
     Row::Grid("Text", "window.grid.override_text_idx"),

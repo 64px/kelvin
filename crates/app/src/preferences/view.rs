@@ -71,7 +71,14 @@ fn tree(p: &Preferences, c: &Colors) -> El {
 }
 
 fn labelled(c: &Colors, label: impl AsRef<str>, control: El) -> El {
-    row().gap(12.0).items_start().px(space::ROW_PAD).min_h(OPTION_H).child(row().min_h(OPTION_H).items_center().w(LABEL_W).shrink().child(text(label.as_ref().to_owned()).font(ty::LABEL).color(c.ink).wrap())).child(control)
+    labelled_with_keys(c, label.as_ref(), &[], control)
+}
+
+fn labelled_with_keys(c: &Colors, label: &str, keys: &[String], control: El) -> El {
+    let title = row().min_h(OPTION_H).items_center().w(LABEL_W).shrink().gap(space::BUTTON_GAP)
+        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink).wrap())
+        .children((!keys.is_empty()).then(|| crate::shell::chrome::caps(c, keys)));
+    row().gap(12.0).items_start().px(space::ROW_PAD).min_h(OPTION_H).child(title).child(control)
 }
 
 fn option(c: &Colors, (page, index): (usize, usize), value: i64, label: &str, on: bool) -> El {
@@ -123,12 +130,12 @@ fn body_row(p: &Preferences, at: (usize, usize), t: &crate::theme::Theme) -> El 
         Row::Grid(label, path) => {
             let now = p.number_of(file, path);
             let sizes = p.grid_names(file);
-            let shown = match *label {
-                "Grid 1 (Alt+1)" => format!("Grid 1 ({})", p.fast_grid_keys[0]),
-                "Grid 2 (Alt+2)" => format!("Grid 2 ({})", p.fast_grid_keys[1]),
-                other => other.to_owned(),
+            let keys: &[String] = match *path {
+                "window.grid.fast_grid_1" => &p.fast_grid_keys[0],
+                "window.grid.fast_grid_2" => &p.fast_grid_keys[1],
+                _ => &[],
             };
-            labelled(c, &shown, row().role("radiogroup").label(shown.clone()).flex_wrap().gap(6.0).grow(1.0).min_w(0.0).children(sizes.iter().enumerate().map(|(value, name)| option(c, at, value as i64, name, value as i64 == now)))).pb(8.0)
+            labelled_with_keys(c, label, keys, row().role("radiogroup").label(*label).flex_wrap().gap(6.0).grow(1.0).min_w(0.0).children(sizes.iter().enumerate().map(|(value, name)| option(c, at, value as i64, name, value as i64 == now)))).pb(8.0)
         }
         Row::Name(label, path, names) => {
             let now = p.json(file, path).and_then(serde_json::Value::as_str).unwrap_or_default();
