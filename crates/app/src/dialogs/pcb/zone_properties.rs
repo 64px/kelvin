@@ -6,7 +6,7 @@ use kelvin_engine::pcb::zone::{CornerSmoothing, HatchStyle, IslandRemovalMode, T
 use serde_json::{Value, json};
 
 use super::LENGTH;
-use crate::dialogs::{Button, Control, Dialog, Picker, Values, no_check, no_close, title_key, unchanged, text, layers_word, subject_line};
+use crate::dialogs::{Control, Dialog, Picker, Values, no_check, no_close, title_key, unchanged, text, layers_word, subject_line};
 use crate::shell::State;
 use crate::shell::palette::form::{Creating, Form};
 
@@ -134,14 +134,6 @@ const fn convert_non_copper_controls() -> [Control; CONVERT_NON_COPPER_COUNT] {
     controls
 }
 
-static MANAGER_BUTTON: [Button; 1] = [Button { label: "Open Zone Manager", press: open_zone_manager }];
-
-fn open_zone_manager(s: &mut State) {
-    s.palette.form = None;
-    s.ui.palette_open = false;
-    s.run(crate::shell::keymap::Action::ZoneManager);
-}
-
 static COPPER_FORM: [Control; COPPER_COUNT] = copper_controls();
 static NON_COPPER_FORM: [Control; NON_COPPER_COUNT] = non_copper_controls();
 static CONVERT_COPPER_FORM: [Control; CONVERT_COPPER_COUNT] = convert_copper_controls();
@@ -160,7 +152,7 @@ pub static COPPER_ZONE_PROPERTIES: Dialog = Dialog {
     key: title_key,
     check: no_check,
     apply: "Save zone changes",
-    buttons: &MANAGER_BUTTON,
+    buttons: &[],
     default: None,
     modeless: false,
     selection: true,
@@ -181,7 +173,7 @@ pub static LEGACY_TEARDROP_PROPERTIES: Dialog = Dialog {
     key: title_key,
     check: no_check,
     apply: "Save teardrop changes",
-    buttons: &MANAGER_BUTTON,
+    buttons: &[],
     default: None,
     modeless: false,
     selection: true,

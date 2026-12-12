@@ -145,6 +145,16 @@ impl Engine {
         pcb_table_board::board_table_preview(&self.design, self.project.as_ref(), command, args)
     }
 
+    pub fn create_array_preview(&self, args: &serde_json::Value, pos: crate::geom::V2) -> Result<Vec<crate::geom::V2>, CommandError> {
+        let parsed = Args::parse(pcb_array::CREATE_ARRAY.args, args)?;
+        let options = pcb_array::options(&parsed)?;
+        let mut offsets = Vec::new();
+        for n in 0..options.array_size().min(1000) {
+            offsets.push(options.transform(n, pos)?.0);
+        }
+        Ok(offsets)
+    }
+
     pub fn import_graphics_preview(&self, args: &serde_json::Value) -> Result<pcb_import_graphics::Imported, CommandError> {
         pcb_import_graphics::import_preview(&self.design, args)
     }

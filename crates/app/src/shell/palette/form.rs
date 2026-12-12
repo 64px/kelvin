@@ -1303,7 +1303,7 @@ pub(super) fn text_field(field: &Field, index: usize, edit: &TextEdit, units: Un
             }
         });
     let edge = if field.error.is_some() { c.error } else { c.edge };
-    super::super::chrome::field_state(
+    let boxed = super::super::chrome::field_state(
         row().key(format!("arg-box-{}", field.def.name))
             .h(FIELD_H)
             .w_full()
@@ -1314,7 +1314,8 @@ pub(super) fn text_field(field: &Field, index: usize, edit: &TextEdit, units: Un
             .border(0.5, edge)
             .focus_within_ring(2.0, -2.0, c.focus_ring)
             .child(input)
-            .children(field.unit(units).map(|u| text(u).font(ty::LABEL).color(c.ink_muted))), c, super::super::chrome::FieldState::Editable)
+            .children(field.unit(units).map(|u| text(u).font(ty::LABEL).color(c.ink_muted))), c, super::super::chrome::FieldState::Editable);
+    if edit.text.is_empty() { boxed.fill(c.overlay) } else { boxed }
 }
 
 pub(crate) fn chip(key: String, label: String, on: bool, c: &Colors) -> El {
@@ -1514,9 +1515,9 @@ fn picker_field(field: &Field, index: usize, edit: &TextEdit, input: El, open: b
     let tail = (more > 0).then(|| text(format!("{more} more: type to narrow")).font(ty::LABEL).color(c.ink_muted));
     let toggle = row().key(format!("pick-toggle-{name}"))
         .size(FIELD_H, FIELD_H)
+        .ml(-FIELD_H)
         .center()
         .radius(radius::ROW)
-        .border(0.5, c.rule)
         .hover(c.hover).press(c.pressed)
         .cursor(Cursor::Pointer)
         .focusable(true)
@@ -1611,7 +1612,13 @@ fn three_state_field(field: &Field, index: usize, chosen: Option<usize>, c: &Col
         .child(text(words).font(ty::LABEL).color(c.ink_muted))
 }
 
-pub(super) fn dialog_row(form: &Form, index: usize, help: &'static str, inline: Option<(usize, &'static str)>, browse: Option<fn(&mut State)>, t: &crate::theme::Theme) -> El {
+pub(super) fn dialog_label_w(dialog: &Dialog, form: &Form) -> f32 {
+    let values = form.values();
+    let widest = dialog.controls.iter().filter(|control| (dialog.shown)(&values, control.def.name)).map(|control| control.label.chars().count()).max().unwrap_or(0);
+    ((widest as f32) * 6.2).clamp(88.0, DIALOG_LABEL_W)
+}
+
+pub(super) fn dialog_row(form: &Form, index: usize, help: &'static str, inline: Option<(usize, &'static str)>, browse: Option<fn(&mut State)>, t: &crate::theme::Theme, label_w: f32) -> El {
     let c = &t.c;
     let field = &form.fields[index];
     if let Some(file) = form_import::file_row(form, index, t) {
@@ -1633,7 +1640,7 @@ pub(super) fn dialog_row(form: &Form, index: usize, help: &'static str, inline: 
         None => control,
     };
     let first_line = ((matches!(field.input, Input::Choice(_)) && !field.three_state) || field.has_picker()).then(|| if inline.is_some() { FIELD_H } else { 28.0 });
-    let mut label = row().w(DIALOG_LABEL_W).items_center().gap(crate::theme::step::S1H);
+    let mut label = row().w(label_w).items_center().gap(crate::theme::step::S1H);
     label = match &field.source {
         Some(source) => label.children(source.color.map(|color| el().size(10.0, 10.0).radius(radius::MARK).fill(color).border(0.5, c.rule))).child(text(source.label.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).wrap()),
         None => label.child(text(field.label.clone()).font(ty::LABEL).color(c.ink).w_full().wrap()),
@@ -1648,7 +1655,7 @@ pub(super) fn dialog_row(form: &Form, index: usize, help: &'static str, inline: 
         label = label.help(help);
     }
     let inline_error = inline.and_then(|(_, name)| form.fields.iter().find(|f| f.def.name == name)).and_then(|f| f.error.as_ref());
-    let error = field.error.as_ref().or(inline_error).map(|error| row().pl(DIALOG_LABEL_W + 12.0).child(text(error.clone()).font(ty::LABEL).color(c.error).wrap()));
+    let error = field.error.as_ref().or(inline_error).map(|error| row().pl(label_w + 16.0).child(text(error.clone()).font(ty::LABEL).color(c.error).wrap()));
     col().key(format!("field-{}", field.def.name))
         .gap(4.0)
         .w_full()
@@ -1662,6 +1669,7 @@ fn page_preview(c: &Colors) -> El {
 }
 
 fn dialog_fields(s: &State, form: &Form, dialog: &Dialog, c: &Colors) -> El {
+    let label_w = dialog_label_w(dialog, form);
     let values = form.values();
     let mut fields = col().key("arg-fields").w_full().px(space::DIALOG_PAD).py(crate::theme::step::S2H).gap(8.0);
     fields = fields.children(form_table::grid(form, c));
@@ -1679,7 +1687,7 @@ fn dialog_fields(s: &State, form: &Form, dialog: &Dialog, c: &Colors) -> El {
                 fields = fields.child(parts::section_heading(c, section).pt(crate::theme::step::S1H));
             }
         }
-        fields = fields.child(dialog_row(form, i, control.help, control.beside, control.browse, &s.theme));
+        fields = fields.child(dialog_row(form, i, control.help, control.beside, control.browse, &s.theme, label_w));
     }
     fields = fields.children(form_alternates::section(form, dialog, &s.theme));
     let zones = crate::dialogs::pcb::zone_manager::order(s, form);
@@ -1735,6 +1743,7 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
         width: Width::Fixed(super::WIDTH),
         height_hint: None,
         top,
+        side: form.dialog.is_some_and(|dialog| dialog.command == "board_item.create_array"),
         click_outside: true,
         close: Some(super::dismiss),
     };

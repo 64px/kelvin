@@ -195,11 +195,12 @@ pub struct Draw {
     pub(super) table: std::cell::RefCell<Option<(String, kelvin_engine::pcb::table::Table)>>,
     pub(super) import: Option<(Value, Imported)>,
     pub(super) via_size: (i32, i32),
+    committed: bool,
 }
 
 impl Draw {
     pub fn new(kind: Kind) -> Draw {
-        Draw { kind, snapper: Snapper::default(), cursor: None, points: Vec::new(), end: V2::ZERO, vertical: false, angle_snap: false, ortho: false, height: 0, inward: false, segments: Vec::new(), clockwise: false, locked: false, width: None, net: None, settings: None, source: None, table: Default::default(), import: None, via_size: (0, 0) }
+        Draw { kind, snapper: Snapper::default(), cursor: None, points: Vec::new(), end: V2::ZERO, vertical: false, angle_snap: false, ortho: false, height: 0, inward: false, segments: Vec::new(), clockwise: false, locked: false, width: None, net: None, settings: None, source: None, table: Default::default(), import: None, via_size: (0, 0), committed: false }
     }
 
     pub fn kind(&self) -> Kind {
@@ -301,10 +302,33 @@ fn active_layer_name(s: &State) -> Option<String> {
     Some(if s.ui.view == View::Footprint { PcbLayerId(i32::from(row.id.0)).name() } else { row.name.clone() })
 }
 
+fn via_pair(s: &State) -> Option<(String, String)> {
+    let copper: Vec<&str> = s.doc.layers.iter().filter(|row| kelvin_engine::settings::layer_id::is_copper_layer(i32::from(row.id.0))).map(|row| row.name.as_str()).collect();
+    let top = copper.iter().find(|name| **name == "F.Cu").or_else(|| copper.first())?;
+    let bottom = copper.iter().find(|name| **name == "B.Cu").or_else(|| copper.last())?;
+    Some((top.to_string(), bottom.to_string()))
+}
+
+fn activate_via_copper(s: &mut State) {
+    let active_copper = s.doc.layer(s.doc.active_layer).is_some_and(|row| kelvin_engine::settings::layer_id::is_copper_layer(i32::from(row.id.0)));
+    if active_copper {
+        return;
+    }
+    let Some(top) = s.doc.layers.iter().find(|row| kelvin_engine::settings::layer_id::is_copper_layer(i32::from(row.id.0))).map(|row| row.id) else { return };
+    let was = s.doc.layer(s.doc.active_layer).map(|row| row.name.clone());
+    s.doc.active_layer = top;
+    if let (Some(was), Some((top_name, bottom_name))) = (was, via_pair(s)) {
+        s.toast("Place Vias", format!("Vias use the copper pair {top_name}/{bottom_name}; the active layer was {was}."), false);
+    }
+}
+
 pub fn start(s: &mut State, kind: Kind) {
     let footprint = s.ui.view == View::Footprint && s.footprint_editor.open.is_some() && footprint_kind(kind);
     if !(s.ui.view == View::Board || footprint) || s.engine.is_none() {
         return;
+    }
+    if kind == Kind::Via {
+        activate_via_copper(s);
     }
     let mode = s.angle_snap_mode();
     if let Some(d) = draw(s) {
@@ -567,12 +591,14 @@ fn click(s: &mut State, double: bool) {
             EdaUnits::Mils => "mils",
             _ => "mm",
         };
-        commit(s, json!({ "at": at_json(end), "units": units }));
+        let at = draw_table::fitted_at(s, kind, end);
+        commit(s, json!({ "at": at_json(at), "units": units }));
         s.tools.active = None;
         return;
     }
     let Some(&origin) = d.points.first() else {
         d.points.push(end);
+        d.committed = false;
         if matches!(kind, Kind::Zone | Kind::RuleArea) {
             super::zone_settings::ask(s);
         }
@@ -632,6 +658,7 @@ fn click(s: &mut State, double: bool) {
             }
             let Some(args) = draw_dimension::args(d) else { return };
             d.reset();
+            d.committed = true;
             commit(s, args);
         }
         Kind::Arc if d.points.len() == 1 => {
@@ -695,7 +722,11 @@ fn finish_outline(s: &mut State) {
     if kind == Kind::Zone {
         s.tools.zone_net = zone_net;
     }
+    let netless_zone = kind == Kind::Zone && zone_net.is_none();
     commit_then(s, args, move |s| {
+        if netless_zone {
+            s.toast("Zone drawn without a net", "Assign a net in Zone Properties.", true);
+        }
         if matches!(kind, Kind::ZoneCutout | Kind::ZoneSimilar) {
             s.tools.active = None;
             let added = std::mem::take(&mut s.last_added).into_iter().collect();
@@ -967,15 +998,27 @@ fn shapes(s: &State, d: &Draw) -> Vec<El> {
     let mut shape = Shape::new();
     if d.kind.outline() {
         let chain: Vec<[f32; 2]> = d.points.iter().copied().chain([end]).map(to_screen).collect();
+        let fill_alpha = match d.kind {
+            Kind::Polygon => 0.25,
+            Kind::RuleArea => 0.12,
+            _ => draw_marks::PREVIEW_FILL,
+        };
         if chain.len() >= 3 {
-            shape = shape.fill(chain.clone(), rune::Color { a: draw_marks::PREVIEW_FILL, ..ink });
+            shape = shape.fill(chain.clone(), rune::Color { a: fill_alpha, ..ink });
         }
         let first = chain[0];
         let last = chain[chain.len() - 1];
         shape = shape.line(last, first, 1.0, LineCap::Butt, guide);
-        shape = halo_stroke(shape, chain.clone(), false, stroke, ink, halo);
+        shape = if d.kind == Kind::RuleArea {
+            draw_marks::dashed(shape, &chain, false, stroke, rune::Color { a: 0.9, ..ink })
+        } else {
+            halo_stroke(shape, chain.clone(), false, stroke, ink, halo)
+        };
         shape = draw_marks::markers(shape, &[first, last], ink, halo);
         out.push(canvas(shape).key("draw").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
+        if d.kind == Kind::RuleArea {
+            out.push(draw_marks::value_pill(s, "Rule area".to_owned(), [last[0] + 10.0, last[1] + 10.0]));
+        }
         return out;
     }
     let strings: Vec<String>;

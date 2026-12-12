@@ -879,6 +879,7 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<rune::El> {
         width: Width::Fixed(width),
         height_hint: None,
         top: None,
+        side: false,
         click_outside: false,
         close: dialog.escape_reply().map(|_| cancel as fn(&mut State)),
     };

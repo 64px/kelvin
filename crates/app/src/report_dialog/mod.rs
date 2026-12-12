@@ -115,6 +115,7 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         width: Width::Fixed(CARD_W),
         height_hint: None,
         top: None,
+        side: false,
         click_outside: true,
         close: Some(State::close_report),
     };

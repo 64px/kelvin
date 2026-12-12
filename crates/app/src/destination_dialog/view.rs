@@ -60,6 +60,7 @@ pub fn view(s: &State, p: &DestinationDialog, window: [f32; 2]) -> El {
         width: Width::Fixed(640.0),
         height_hint: None,
         top: None,
+        side: false,
         click_outside: false,
         close: Some(State::destination_close),
     };

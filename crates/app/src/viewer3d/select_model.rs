@@ -354,6 +354,7 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         width: Width::Fixed(WIDTH),
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
         top: None,
+        side: false,
         click_outside: false,
         close: Some(State::select_model_close),
     };

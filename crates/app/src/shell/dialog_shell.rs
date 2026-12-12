@@ -33,6 +33,7 @@ pub struct Spec {
     pub width: Width,
     pub height_hint: Option<f32>,
     pub top: Option<f32>,
+    pub side: bool,
     pub click_outside: bool,
     pub close: Option<fn(&mut State)>,
 }
@@ -139,9 +140,10 @@ pub fn dialog(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Foote
             }
         })
         .on_wheel(|s: &mut State, e: rune::WheelEvent, tx: &mut Tx| s.palette.form.is_some() && super::stage::wheel_under_dialog(s, &e, tx))
-        .child(match spec.top {
-            Some(top) => el().w_full().pt(top).justify_center().items_start().child(sheet),
-            None => el().w_full().h_full().pt(BAR_H).pb(space::STATUS_H).center().child(sheet),
+        .child(match (spec.side, spec.top) {
+            (true, _) => el().w_full().h_full().pt(BAR_H).pb(space::STATUS_H).justify_end().items_start().child(sheet),
+            (false, Some(top)) => el().w_full().pt(top).justify_center().items_start().child(sheet),
+            (false, None) => el().w_full().h_full().pt(BAR_H).pb(space::STATUS_H).center().child(sheet),
         })
         .children(layer)
 }
@@ -208,7 +210,7 @@ fn foot(s: &State, footer: Footer, width: f32, layer: &mut Vec<El>) -> El {
             bar.child(if index == 0 { button.ml(24.0 - space::BUTTON_GAP) } else { button })
         })
     };
-    let cancel = cancel.map(|(label, press)| chrome::button(k, "dialog-cancel", label, Weight::Secondary).h(space::BUTTON_H).on_press(press));
+    let cancel = cancel.map(|(label, press)| chrome::button(k, "dialog-cancel", label, Weight::Secondary).h(space::BUTTON_H).help(format!("{label} (Esc)")).on_press(press));
     bar.children(cancel).children(primary_button(k, primary))
 }
 

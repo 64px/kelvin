@@ -203,6 +203,7 @@ pub fn prompt(s: &State, d: &Dialog, window: [f32; 2]) -> Option<El> {
         width: Width::Fixed(PROMPT_W),
         height_hint: None,
         top: None,
+        side: false,
         click_outside: false,
         close: Some(keep_space),
     };

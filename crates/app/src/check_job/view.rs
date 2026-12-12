@@ -72,6 +72,7 @@ pub fn view(s: &State, p: &CheckJob, window: [f32; 2]) -> El {
         width: Width::Fixed(WIDTH),
         height_hint: None,
         top: None,
+        side: false,
         click_outside: false,
         close: Some(State::check_job_close),
     };

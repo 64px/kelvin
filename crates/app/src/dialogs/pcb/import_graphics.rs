@@ -4,7 +4,7 @@ use kelvin_engine::core::{ArgDef, ArgKind};
 use kelvin_engine::pcb::layer::PcbLayerId;
 use serde_json::{Value, json};
 
-use crate::dialogs::{Control, Dialog, Picker, Values, no_check, no_close, on};
+use crate::dialogs::{Button, Control, Dialog, Picker, Values, no_check, no_close, on};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
 use crate::shell::palette::form_import::{self, ImportDraft};
@@ -54,13 +54,30 @@ pub static IMPORT_GRAPHICS: Dialog = Dialog {
     key: |_| "Import Graphics".to_owned(),
     check: no_check,
     apply: "Import",
-    buttons: &[],
+    buttons: &[Button { label: "Centre position", press: centre_position }],
     default: None,
     modeless: false,
     selection: false,
     load,
     closed: no_close,
 };
+
+fn board_centre(s: &State) -> (i64, i64) {
+    if s.ui.view == crate::shell::View::Footprint {
+        return (0, 0);
+    }
+    let Some(board) = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).map(|(_, board)| &**board) else { return (0, 0) };
+    (((board.page.width_mils * 25_400.0) / 2.0).round() as i64, ((board.page.height_mils * 25_400.0) / 2.0).round() as i64)
+}
+
+fn centre_position(s: &mut State) {
+    let (x, y) = board_centre(s);
+    if let Some(form) = s.palette.form.as_mut() {
+        form.fill_length("x", x);
+        form.fill_length("y", y);
+    }
+    crate::shell::palette::form::check(s);
+}
 
 fn is_dxf(values: &Values) -> bool {
     values.get("file").and_then(Value::as_str).is_some_and(|file| file.trim().to_ascii_lowercase().ends_with(".dxf"))
@@ -90,8 +107,9 @@ fn load(s: &State, form: &mut Form) {
     }
     form.import = Some(Box::new(ImportDraft::new(dir, active)));
     form.document = if footprint { s.footprint_editor.open.clone() } else { None };
-    form.fill("x", "0");
-    form.fill("y", "0");
+    let (centre_x, centre_y) = board_centre(s);
+    form.fill_length("x", centre_x);
+    form.fill_length("y", centre_y);
 }
 
 fn args(values: &Values, form: &Form) -> Values {

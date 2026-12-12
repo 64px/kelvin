@@ -109,6 +109,7 @@ pub fn view(s: &State, p: &JobSettings, window: [f32; 2]) -> El {
         width: Width::Fixed(if p.kind == Kind::Execute { 760.0 } else { 560.0 }),
         height_hint: None,
         top: None,
+        side: false,
         click_outside: false,
         close: Some(State::job_settings_close),
     };

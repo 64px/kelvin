@@ -1310,6 +1310,7 @@ pub use bounding_boxes::toggle as toggle_bounding_boxes;
 
 pub fn overlay(s: &State) -> Vec<El> {
     let mut out = tool_overlay(s);
+    out.extend(footprint_place::array_overlay(s));
     out.extend(super::ghost_diff::overlay(s));
     out.extend(bounding_boxes::overlay(s));
     out.extend(group_frame::overlay(s));
@@ -1398,7 +1399,10 @@ pub fn status(s: &State) -> Option<String> {
         Some(Active::Measure(_)) => Action::Measure,
         Some(Active::MicrowaveLine(line)) => return Some(microwave_line::status(line).to_owned()),
         Some(Active::Move(m)) if m.pasting() => return Some("Paste · click to place · Esc cancels the paste".to_owned()),
-        Some(Active::Move(m)) if m.duplicating() => return Some("Duplicate · click to place the copy · Esc cancels the duplicate".to_owned()),
+        Some(Active::Move(m)) if m.duplicating() => {
+            let warn = if edit::duplicate_outside(s, m) { " · outside the board outline" } else { "" };
+            return Some(format!("Duplicate · click to place the copy{warn} · Esc cancels the duplicate"));
+        }
         Some(Active::Move(m)) if m.placed_command().and_then(kelvin_engine::core::find_command).is_some() => {
             let title = m.placed_command().and_then(kelvin_engine::core::find_command).map_or("", |command| command.title);
             return Some(format!("{title} · click to place · Esc puts it back"));
