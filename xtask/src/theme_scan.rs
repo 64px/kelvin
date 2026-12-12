@@ -11,7 +11,6 @@ const FONTS: &[&[u8]] = &[
 const GRID_BUDGET: &str = include_str!("../../crates/app/src/theme/grid_budget.txt");
 const FRAME_TOUCH_BUDGET: &str = include_str!("../../crates/app/src/theme/frame_touch_budget.txt");
 const HAND_BUILT_DIALOG_FRAMES: usize = 4;
-const BARE_TRUNCATE_BUDGET: usize = 175;
 const AD_HOC_DECIMALS: &str = include_str!("../checks/ad-hoc-decimals.txt");
 const PATH_TEXT_BUDGET: usize = 4;
 
@@ -155,25 +154,23 @@ fn bare_truncate_faults(root: &Path, problems: &mut Vec<String>) {
     sources(root, &mut files);
     let mut found = Vec::new();
     for file in &files {
-        if file.ends_with("shell/chrome.rs") {
-            continue;
-        }
         let text = std::fs::read_to_string(file).expect("a source file reads");
-        let code = text.split("#[cfg(test)]").next().unwrap_or(&text);
-        for (at, _) in code.match_indices(".truncate()").chain(code.match_indices(".truncate_middle()")).chain(code.match_indices(".truncate_head()")) {
-            let rest = &code[at..];
-            let statement = &rest[..rest.find(';').unwrap_or(rest.len())];
-            if !statement.contains("help_when_truncated") && !statement.contains("cut(") {
-                found.push(format!("{}:{}: a truncate with no tooltip; use shell::chrome::cut", file.strip_prefix(root).unwrap_or(file).display(), code[..at].matches('\n').count() + 1));
+        for (no, line) in outside_tests(&text) {
+            if file.ends_with("shell/chrome.rs") && line.trim_start().starts_with("Cut::") && line.contains("=> label.") {
+                continue;
+            }
+            for call in [".truncate()", ".truncate_middle()", ".truncate_head()"] {
+                for (at, _) in line.match_indices(call) {
+                    let rest = &line[at + call.len()..];
+                    if !rest.starts_with(".help_when_truncated(") && !rest.starts_with(".a11y_hidden()") {
+                        found.push(format!("{}:{no}: a truncate with no tooltip; use shell::chrome::cut", file.strip_prefix(root).unwrap_or(file).display()));
+                    }
+                }
             }
         }
     }
-    println!("bare_truncate: {} now, {BARE_TRUNCATE_BUDGET} in the budget", found.len());
-    if found.len() > BARE_TRUNCATE_BUDGET {
-        problems.push(format!("{} bare truncates, {BARE_TRUNCATE_BUDGET} allowed; the last ones:\n{}", found.len(), found.iter().rev().take(5).cloned().collect::<Vec<_>>().join("\n")));
-    } else if found.len() < BARE_TRUNCATE_BUDGET {
-        problems.push(format!("{} bare truncates, {BARE_TRUNCATE_BUDGET} in the budget: lower it", found.len()));
-    }
+    println!("bare_truncate: {}", found.len());
+    problems.extend(found);
 }
 
 fn ad_hoc_decimal(line: &str) -> bool {
