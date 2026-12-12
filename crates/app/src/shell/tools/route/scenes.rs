@@ -218,11 +218,8 @@ fn delete_open_tracks(s: &mut State, nets_wanted: usize) -> Vec<Kiid> {
     pads
 }
 
-fn keepout_zone(s: &mut State, uuid: &str, l: f64, t: f64, r: f64, d: f64) {
-    let text = format!(
-        "(zone (net \"\") (layers \"F.Cu\" \"B.Cu\") (uuid \"{uuid}\") (hatch edge 0.5) (connect_pads (clearance 0.2)) (min_thickness 0.25) (filled_areas_thickness no) \
-         (keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy {l} {t}) (xy {r} {t}) (xy {r} {d}) (xy {l} {d}))))"
-    );
+fn flank_track(s: &mut State, uuid: &str, x0: f64, y: f64, x1: f64, layer: &str) {
+    let text = format!("(segment (start {x0} {y}) (end {x1} {y}) (width 0.25) (layer \"{layer}\") (net \"Net-(D1-K)\") (uuid \"{uuid}\"))");
     s.engine_apply(Call { command: "item.add".into(), args: json!({ "document": "pic_programmer.kicad_pcb", "text": text }) }).unwrap();
 }
 
@@ -249,8 +246,10 @@ fn scene_open_board(s: &mut State) {
         let (x, y) = (f64::from(a.x) / 1e6, f64::from(a.y) / 1e6);
         let end = if b.x >= a.x { x + 4.0 } else { x - 4.0 };
         let (x0, x1) = if end < x { (end, x + 1.0) } else { (x - 1.0, end) };
-        keepout_zone(s, "eeeeeeee-0000-4000-8000-000000000503", x0, y + 0.31, x1, y + 12.0);
-        keepout_zone(s, "eeeeeeee-0000-4000-8000-000000000504", x0, y - 12.0, x1, y - 0.31);
+        flank_track(s, "eeeeeeee-0000-4000-8000-000000000503", x0, y + 0.425, x1, "F.Cu");
+        flank_track(s, "eeeeeeee-0000-4000-8000-000000000504", x0, y - 0.425, x1, "F.Cu");
+        flank_track(s, "eeeeeeee-0000-4000-8000-000000000505", x0, y + 0.425, x1, "B.Cu");
+        flank_track(s, "eeeeeeee-0000-4000-8000-000000000506", x0, y - 0.425, x1, "B.Cu");
     }
     let island: Option<V2> = {
         let board = s.engine.as_ref().unwrap().design().pcb();
@@ -274,15 +273,36 @@ fn scene_open_board(s: &mut State) {
                     }
                 }
             }
+            let outline = kelvin_engine::pcb::board_outline::update_board_outline(board);
+            let inside = |at: V2| {
+                let mut crossings = 0;
+                for o in 0..outline.outline_count() {
+                    let count = outline.vertex_count(o, -1);
+                    for i in 0..count {
+                        let a = outline.cvertex(i, o, -1);
+                        let b = outline.cvertex((i + 1) % count.max(1), o, -1);
+                        if (a.y > at.y) != (b.y > at.y) {
+                            let cross = f64::from(a.x) + (f64::from(at.y - a.y) / f64::from(b.y - a.y)) * f64::from(b.x - a.x);
+                            if cross > f64::from(at.x) {
+                                crossings += 1;
+                            }
+                        }
+                    }
+                }
+                crossings % 2 == 1
+            };
             let mut best: Option<(i32, V2)> = None;
             let mut y = 45_000_000;
             while y <= 130_000_000 {
                 let mut x = 70_000_000;
                 while x <= 190_000_000 {
                     let at = V2::new(x, y);
-                    let nearest = points.iter().map(|point| (point.x - at.x).abs().max((point.y - at.y).abs())).min().unwrap_or(i32::MAX);
-                    if best.is_none_or(|(score, _)| nearest > score) {
-                        best = Some((nearest, at));
+                    let corners = [V2::new(x - 2_500_000, y - 2_500_000), V2::new(x + 2_500_000, y - 2_500_000), V2::new(x + 2_500_000, y + 2_500_000), V2::new(x - 2_500_000, y + 2_500_000)];
+                    if corners.iter().all(|corner| inside(*corner)) {
+                        let nearest = points.iter().map(|point| (point.x - at.x).abs().max((point.y - at.y).abs())).min().unwrap_or(i32::MAX);
+                        if nearest >= 5_000_000 && best.is_none_or(|(score, _)| nearest > score) {
+                            best = Some((nearest, at));
+                        }
                     }
                     x += 2_000_000;
                 }
