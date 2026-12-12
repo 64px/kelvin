@@ -292,7 +292,7 @@ fn toolbar(p: &Pcm, c: &Colors, layer: &mut Vec<El>) -> El {
         .on_change(|s: &mut State, _| s.pcm_filter_changed())
         .build(&p.kit)
         .key("pcm-filter");
-    row().h(TOOLBAR_H).px(16.0).gap(8.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(repository).child(refresh).child(manage).child(from_file).child(directory).child(spacer()).child(filter)
+    row().h(TOOLBAR_H).px(16.0).gap(8.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(repository).child(refresh).child(manage).child(from_file).child(directory).child(spacer()).child(filter.shrink())
 }
 
 fn gauge(c: &Colors, key: &str, fraction: f32, fill: Color) -> El {
@@ -466,7 +466,7 @@ pub fn view(s: &State, p: &Pcm, window: [f32; 2]) -> El {
     let c = &s.theme.c;
     let mut layer = Vec::new();
     let right = col().grow(1.0).min_w(0.0).min_h(0.0).h_full().children(pending_list(p, c)).child(details(p, c));
-    let body = row().grow(1.0).min_h(0.0).child(categories(p, c).h_full()).child(list(p, c).h_full()).child(right);
+    let body = row().grow(1.0).min_h(0.0).child(categories(p, c).h_full()).child(list(p, c).h_full().shrink()).child(right);
     let content = col().w_full().h_full().min_h(0.0).child(toolbar(p, c, &mut layer)).child(body);
     let spec = dialog_shell::Spec {
         key: "pcm",

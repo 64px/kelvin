@@ -19,6 +19,7 @@ const ROW_H: f32 = 36.0;
 const SUBS_H: f32 = 104.0;
 const SELECT_W: f32 = 36.0;
 const FLAG_W: f32 = 56.0;
+const PATH_MIN_W: f32 = 180.0;
 const COLUMNS: [(usize, &str, f32); 4] = [(NICKNAME, "Nickname", 190.0), (FORMAT, "Library Format", 130.0), (OPTIONS, "Options", 150.0), (DESCRIPTION, "Description", 230.0)];
 
 fn tab(p: &LibraryTables, c: &Colors, index: usize, title: &str) -> El {
@@ -93,7 +94,7 @@ fn head_cell(c: &Colors, title: &'static str, width: Option<f32>) -> El {
     let cell = row().items_center().px(8.0).child(text(title).font(ty::MICRO).color(c.ink_muted));
     match width {
         Some(width) => cell.w(width).shrink(),
-        None => cell.grow(1.0).min_w(0.0),
+        None => cell.grow(1.0).min_w(PATH_MIN_W),
     }
 }
 
@@ -122,7 +123,7 @@ fn cell(p: &LibraryTables, tab: usize, row_index: usize, column: usize, width: O
         .key(format!("library-cell-{tab}-{row_index}-{column}"));
     match width {
         Some(width) => row().w(width).shrink().px(4.0).child(input.grow(1.0).min_w(0.0)),
-        None => row().grow(1.0).min_w(0.0).px(4.0).child(input.grow(1.0).min_w(0.0)),
+        None => row().grow(1.0).min_w(PATH_MIN_W).px(4.0).child(input.grow(1.0).min_w(0.0)),
     }
 }
 

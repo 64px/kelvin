@@ -447,6 +447,12 @@ fn toolbar(s: &State, a: &Assign) -> El {
         .border_sides([0.0, 0.0, 0.5, 0.0], c.rule)
         .child(button(a, "fp-assign", "Assign", !a.candidates.is_empty() && a.loading.is_none(), |s| s.fp_assign()))
         .child(button(a, "fp-auto", "Auto Assign", a.loading.is_none(), |s| s.fp_auto()))
+        .child(button(a, "fp-undo", "Undo", a.model.can_undo(), |s| {
+            s.fp_undo(false);
+        }))
+        .child(button(a, "fp-redo", "Redo", a.model.can_redo(), |s| {
+            s.fp_undo(true);
+        }))
         .child(el().w(0.5).h(20.0).mx(6.0).fill(c.rule))
         .child(button(a, "fp-previous", "Previous Unassigned", a.unassigned() > 0, |s| s.fp_step_unassigned(false)))
         .child(button(a, "fp-next", "Next Unassigned", a.unassigned() > 0, |s| s.fp_step_unassigned(true)))
@@ -502,24 +508,16 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
             cancel: Some(("Keep Editing", State::fp_keep_editing)),
             primary: dialog_shell::Primary::None,
         },
-        None => {
-            let undo = dialog_shell::Action::new("fp-undo", "Undo", |s: &mut State, _tx| { s.fp_undo(false); });
-            let undo = if a.model.can_undo() { undo } else { undo.disabled("Nothing to undo.") };
-            let redo = dialog_shell::Action::new("fp-redo", "Redo", |s: &mut State, _tx| { s.fp_undo(true); });
-            let redo = if a.model.can_redo() { redo } else { redo.disabled("Nothing to redo.") };
-            dialog_shell::Footer::Actions {
-                summary: Some(line),
-                error: false,
-                extra: vec![
-                    undo,
-                    redo,
-                    dialog_shell::Action::new("fp-save", "Save to Schematic", |s: &mut State, _tx| { s.fp_save(false); }),
-                    dialog_shell::Action::new("fp-save-file", "Save to Schematic and File", |s: &mut State, _tx| { s.fp_save(true); }),
-                ],
-                cancel: Some(("Cancel", State::fp_close)),
-                primary: dialog_shell::Primary::Ready { key: "fp-ok".to_owned(), label: "OK".to_owned(), press: State::fp_save_and_close },
-            }
-        }
+        None => dialog_shell::Footer::Actions {
+            summary: Some(line),
+            error: false,
+            extra: vec![
+                dialog_shell::Action::new("fp-save", "Save to Schematic", |s: &mut State, _tx| { s.fp_save(false); }),
+                dialog_shell::Action::new("fp-save-file", "Save to Schematic and File", |s: &mut State, _tx| { s.fp_save(true); }),
+            ],
+            cancel: Some(("Cancel", State::fp_close)),
+            primary: dialog_shell::Primary::Ready { key: "fp-ok".to_owned(), label: "OK".to_owned(), press: State::fp_save_and_close },
+        },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
 }
