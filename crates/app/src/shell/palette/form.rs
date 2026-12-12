@@ -1117,10 +1117,6 @@ pub fn apply(s: &mut State) {
             check(s);
         }
     };
-    if modeless {
-        s.engine_call(call);
-        return then_steps(s);
-    }
     super::form_apply::send_checked(s, call, then_steps);
 }
 

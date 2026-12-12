@@ -2,7 +2,7 @@ crates/app/src/shell/chooser.rs	1034
 crates/app/src/shell/dialog_tests.rs	1160
 crates/app/src/shell/keymap.rs	1566
 crates/app/src/shell/mod.rs	3505
-crates/app/src/shell/palette/form.rs	1658
+crates/app/src/shell/palette/form.rs	1654
 crates/app/src/shell/palette/menu.rs	1330
 crates/app/src/shell/palette/menubar.rs	1067
 crates/app/src/shell/scene_table.rs	2185

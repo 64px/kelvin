@@ -40,6 +40,9 @@ pub(in crate::shell) fn primary_of(form: &Form, running: bool, risky: bool) -> P
         None => ("dialog-apply".to_owned(), form.export.as_ref().map_or(if form.title.is_empty() { "Apply" } else { form.title }, |export| if finished { "Close" } else if running { "Working" } else { export.verb() })),
     };
     let label = label.to_owned();
+    if label == "Close" && form.dialog.is_some_and(|d| d.default.is_some()) {
+        return Primary::Ready { key, label, press: enter };
+    }
     let reason = match &form.outcome {
         _ if form.applying => Some("Applying\u{2026}".to_owned()),
         Outcome::Missing(names) => Some(missing_words(form, names)),

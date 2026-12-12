@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use super::text;
 use crate::dialogs::{Control, Dialog, no_check, no_close, title_key};
 use crate::dialogs::Values;
-use crate::shell::palette::form::Form;
+use crate::shell::palette::form::{self, Form, Input, Outcome};
 use crate::shell::palette::form_report::Details;
 use crate::shell::{State, View};
 use crate::shell::feedback::Kind;
@@ -35,6 +35,14 @@ pub static MIGRATE_BUSES: Dialog = Dialog {
     selection: false,
     load,
     closed: no_close,
+};
+
+static FINISHED: Dialog = Dialog {
+    controls: &[],
+    apply: "",
+    buttons: &[crate::dialogs::Button { label: "Close", press: form::close }],
+    default: Some(0),
+    ..MIGRATE_BUSES
 };
 
 fn migrations(s: &State) -> Vec<Value> {
@@ -69,11 +77,7 @@ pub fn open_after_load(s: &mut State) {
 
 fn load(s: &State, form: &mut Form) {
     let entries = migrations(s);
-    let labels: Vec<String> = entries.iter().map(entry_label).collect();
-    if let Some(field) = form.fields.iter_mut().find(|field| field.def.name == "entry") {
-        field.set_choices(&labels, (!labels.is_empty()).then_some(0));
-    }
-    form.pool = entries.iter().map(Value::to_string).collect();
+    set_entries(form, &entries);
     let rows = entries
         .iter()
         .map(|entry| {
@@ -82,13 +86,37 @@ fn load(s: &State, form: &mut Form) {
         })
         .collect();
     form.details = Some(Details::table("Buses that need migration", ["Sheet", "Conflicting Labels", "New Label", "Status"], rows));
+}
+
+fn set_entries(form: &mut Form, entries: &[Value]) {
+    let labels: Vec<String> = entries.iter().map(entry_label).collect();
+    if let Some(field) = form.fields.iter_mut().find(|field| field.def.name == "entry") {
+        field.set_choices(&labels, (!labels.is_empty()).then_some(0));
+    }
+    form.pool = entries.iter().map(Value::to_string).collect();
     changed(form, "entry");
 }
 
+pub fn applied(s: &mut State) {
+    form::record_messages(s);
+    let entries = migrations(s);
+    let Some(form) = s.palette.form.as_mut() else { return };
+    if entries.is_empty() {
+        form.pool.clear();
+        form.fields.clear();
+        form.dialog = Some(&FINISHED);
+        form.outcome = Outcome::Ready(String::new());
+    } else {
+        set_entries(form, &entries);
+        sync_sheet(s, "entry");
+        form::check(s);
+    }
+}
+
 fn selected(form: &Form) -> Option<Value> {
-    let values = form.values();
-    let wanted = text(&values, "entry").to_owned();
-    form.pool.iter().filter_map(|entry| serde_json::from_str::<Value>(entry).ok()).find(|entry| entry_label(entry) == wanted)
+    let entry = form.fields.iter().find(|field| field.def.name == "entry")?;
+    let Input::Choice(Some(index)) = entry.input else { return None };
+    serde_json::from_str(form.pool.get(index)?).ok()
 }
 
 pub fn sync_sheet(s: &mut State, name: &str) {
