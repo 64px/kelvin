@@ -1,16 +1,14 @@
 // Port of KiCad 10.0.8 common/tool/embed_tool.cpp: the list of embedded files and the three actions in Kelvin's look.
 
-use rune::{Cursor, El, FileDialogOptions, Tx, col, el, row, spacer, text};
+use rune::{Cursor, El, FileDialogOptions, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize};
 
 use super::{EmbeddedFilesDialog, TITLE};
 use crate::shell::State;
-use crate::shell::chrome::caps;
-use crate::theme::{Colors, radius, space, text as ty};
+use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
+use crate::theme::{Colors, radius, text as ty};
 
 const WIDTH: f32 = 520.0;
-const HEADER_H: f32 = space::DIALOG_HEADER_H;
-const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const TOOLBAR_H: f32 = 48.0;
 const ROW_H: f32 = 32.0;
 const LIST_H: f32 = 240.0;
@@ -67,7 +65,6 @@ fn toolbar(d: &EmbeddedFilesDialog, c: &Colors) -> El {
 
 pub fn view(s: &State, d: &EmbeddedFilesDialog, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
     let files = s.embedded_file_list();
     let empty = files.is_empty().then(|| text("No files are embedded.").font(ty::LABEL).color(c.ink_muted).pin(Some(12.0), Some(8.0), None, None));
     let rows = files.into_iter().enumerate().map(|(index, (name, kind))| {
@@ -78,43 +75,35 @@ pub fn view(s: &State, d: &EmbeddedFilesDialog, window: [f32; 2]) -> El {
     let fonts = s.embedded_fonts().map(|on| {
         row().h(TOOLBAR_H).px(16.0).items_center().child(Checkbox::new(on).label("Embed fonts").on_toggle(move |s: &mut State| s.embedded_files_set_fonts(!on)).build(&d.kit).key("embedded-fonts"))
     });
-    let (message, ink) = match &d.status {
-        Some((text, error)) => (text.clone(), if *error { c.error } else { c.ink }),
-        None => (String::new(), c.ink_muted),
+    let (summary, error) = match &d.status {
+        Some((words, error)) => (Some(words.clone()), *error),
+        None => (None, false),
     };
-    let title = row().h(HEADER_H).px(16.0).gap(16.0).items_center().child(text(TITLE).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
-    let footer = row().h(FOOTER_H)
-        .px(16.0)
-        .gap(12.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(text(message).font(ty::LABEL).color(ink).truncate().min_w(0.0).shrink())
-        .child(spacer())
-        .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_embedded_files()).build(&d.kit).key("embedded-cancel"))
-        .child(Button::new("OK").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.close_embedded_files_ok()).build(&d.kit).key("embedded-ok").default_button());
-    let sheet = col()
-        .key("embedded-files")
-        .w(w)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(TITLE)
-        .child(title)
+    let content = col()
+        .w_full()
         .child(toolbar(d, c))
         .child(list)
         .children(fonts)
-        .children(d.error.as_ref().map(|error| row().px(16.0).py(crate::theme::step::S1H).child(text(error.clone()).font(ty::LABEL).color(c.error).grow(1.0).min_w(0.0).max_lines(3))))
-        .child(footer);
-    el().key("embedded-files-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.close_embedded_files();
-        })
-        .center()
-        .child(sheet)
+        .children(d.error.as_ref().map(|error| row().px(16.0).py(crate::theme::step::S1H).child(text(error.clone()).font(ty::LABEL).color(c.error).grow(1.0).min_w(0.0).max_lines(3))));
+    let spec = Spec {
+        key: "embedded-files",
+        scrim: "embedded-files-scrim",
+        content: "embedded-files-content",
+        role: "dialog",
+        title: TITLE.to_owned(),
+        subject: None,
+        width: Width::Fixed(WIDTH),
+        height_hint: None,
+        top: None,
+        click_outside: false,
+        close: Some(State::close_embedded_files),
+    };
+    let footer = Footer::Actions {
+        summary,
+        error,
+        extra: Vec::new(),
+        cancel: Some(("Cancel", State::close_embedded_files)),
+        primary: Primary::Ready { key: "embedded-ok".to_owned(), label: "OK".to_owned(), press: State::close_embedded_files_ok },
+    };
+    dialog(s, window, spec, Body::Scroll(content), footer)
 }

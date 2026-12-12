@@ -7,7 +7,7 @@ mod image;
 mod pad;
 mod shape;
 mod text;
-mod track;
+pub(crate) mod track;
 mod zone;
 pub(crate) mod dimension;
 mod misc;
@@ -153,6 +153,8 @@ pub struct PaintState<'a> {
     pub net_color_index: &'a HashMap<i32, u16>,
     pub selected_footprints: &'a HashSet<Kiid>,
     pub forced_transparency: &'a [u8],
+    pub world_per_pixel: f64,
+    pub net_labels: std::sync::Arc<HashSet<Kiid>>,
 }
 
 pub mod deps {

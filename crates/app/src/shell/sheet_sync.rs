@@ -11,6 +11,7 @@ use rune::{Cursor, El, col, el, row, spacer, text};
 use serde_json::{Value, json};
 
 use super::State;
+use super::dialog_shell::{self, Body, Footer, Primary, Spec, Width};
 use crate::theme::{motion, radius, space, text as ty};
 
 const WIDTH: f32 = 720.0;
@@ -332,7 +333,7 @@ fn list(s: &State, title: &str, entries: &[Entry], on: &BTreeSet<usize>, labels:
     col().grow(1.0).min_w(0.0).gap(4.0).child(text(title.to_owned()).font(ty::LABEL_STRONG).color(c.ink)).child(crate::shell::chrome::scrolled(col().h(132.0)).gap(2.0).children(rows).children(empty))
 }
 
-pub fn view(s: &State, window_h: f32) -> Option<El> {
+pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
     let dialog = s.sheet_sync.as_ref()?;
     if dialog.placing.is_some() {
         return None;
@@ -358,17 +359,10 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
     let summary = format!("Sheet file {}.", page.file);
     let pairs_chosen = !page.pairs_on.is_empty();
     let sheet = col()
-        .key("sheet-sync")
-        .w(WIDTH)
+        .w_full()
         .padding(radius::SHEET_INSET)
         .gap(8.0)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .role("dialog")
-        .label(title)
-        .child(col().px(8.0).py(4.0).gap(2.0).child(text(title).font(ty::LABEL_STRONG).color(c.ink)).child(text("Changes made in this dialog occur immediately, use Undo in each affected document to undo them.").font(ty::LABEL).color(c.ink_muted).wrap()))
+        .child(col().px(8.0).py(4.0).gap(2.0).child(text("Changes made in this dialog occur immediately, use Undo in each affected document to undo them.").font(ty::LABEL).color(c.ink_muted).wrap()))
         .children((dialog.pages.len() > 1).then(|| row().gap(6.0).px(8.0).children(tabs)))
         .child(row().px(8.0).child(text(summary).font(ty::LABEL).color(c.ink_muted)))
         .child(
@@ -394,33 +388,29 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
                 .px(8.0)
                 .gap(6.0)
                 .child(button(s, "sheet-sync-label-template", "Use label as template", labels_chosen && pins_chosen, Change::UseLabelAsTemplate))
-                .child(button(s, "sheet-sync-pin-template", "Use pin as template", labels_chosen && pins_chosen, Change::UsePinAsTemplate))
-                .child(spacer())
-                .child(
-                    row()
-                        .key("sheet-sync-close")
-                        .h(space::ROW_H + 4.0)
-                        .px(14.0)
-                        .items_center()
-                        .radius(radius::ROW)
-                        .fill(c.accent_wash)
-                        .cursor(Cursor::Pointer)
-                        .role("button")
-                        .label("Close")
-                        .on_press(|s: &mut State| close(s))
-                        .child(text("Close").font(ty::LABEL_STRONG).color(c.ink)),
-                ),
+                .child(button(s, "sheet-sync-pin-template", "Use pin as template", labels_chosen && pins_chosen, Change::UsePinAsTemplate)),
         );
-    Some(
-        el().key("sheet-sync-scrim")
-            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .fill(c.scrim)
-            .modal_tx(true, |s: &mut State, tx| {
-                tx.instant();
-                close(s);
-            })
-            .child(el().w_full().pt((window_h * 0.14).max(48.0)).justify_center().items_start().child(sheet)),
-    )
+    let spec = Spec {
+        key: "sheet-sync",
+        scrim: "sheet-sync-scrim",
+        content: "sheet-sync-content",
+        role: "dialog",
+        title: title.to_owned(),
+        subject: None,
+        width: Width::Fixed(WIDTH),
+        height_hint: None,
+        top: Some((window[1] * 0.14).max(48.0)),
+        click_outside: true,
+        close: Some(close),
+    };
+    let footer = Footer::Actions {
+        summary: None,
+        error: false,
+        extra: Vec::new(),
+        cancel: None,
+        primary: Primary::Ready { key: "sheet-sync-close".to_owned(), label: "Close".to_owned(), press: close },
+    };
+    Some(dialog_shell::dialog(s, window, spec, Body::Scroll(sheet), footer))
 }
 
 pub fn scene(s: &mut State) {

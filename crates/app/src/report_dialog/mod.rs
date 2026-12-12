@@ -1,11 +1,11 @@
 // Port of KiCad 10.0.8 common/dialogs/dialog_HTML_reporter_base.cpp (DIALOG_HTML_REPORTER: the dialog Report with a message box and OK), common/dialogs/dialog_book_reporter.cpp (DIALOG_BOOK_REPORTER: a notebook of message boxes, AddHTMLPage, DeleteAllPages, OnErrorLinkClicked) and common/widgets/wx_html_report_box.cpp (Report, Flush, Clear), with the Clear button of STATUSBAR_WARNING_REPORTER_DIALOG of common/widgets/kistatusbar.cpp.
 
-use rune::{Cursor, El, col, el, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
+use rune::{Cursor, El, col, el, row, text};
 
 use crate::shell::State;
 use crate::shell::checks::inspect::{Block, blocks};
 use crate::shell::checks::{follow, report_block};
+use crate::shell::dialog_shell::{Action, Body, Footer, Primary, Spec, Width, dialog};
 use crate::theme::{kit, radius, text as ty};
 
 const CARD_W: f32 = 700.0;
@@ -80,7 +80,7 @@ fn tab(key: String, label: &str, on: bool, c: &crate::theme::Colors, pick: impl 
         .child(text(label.to_owned()).font(ty::LABEL).color(if on { c.ink } else { c.ink_muted }))
 }
 
-pub fn view(s: &State) -> Option<El> {
+pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
     let report = s.report.as_ref()?;
     let c = &s.theme.c;
     let k = &kit(c);
@@ -99,24 +99,33 @@ pub fn view(s: &State) -> Option<El> {
     } else {
         crate::shell::chrome::scrolled(col().key("report-box").h(BOX_H).padding(10.0).gap(4.0)).children(shown.iter().map(|block| report_block(block, k, c)))
     };
-    let clear = report.clearable.then(|| Button::new("Clear").variant(ButtonVariant::Ghost).control_size(ControlSize::Regular).on_press(State::clear_report).build(k).key("report-clear"));
-    let ok = Button::new("Close").variant(ButtonVariant::Submit).on_press(State::close_report).build(k).key("report-ok");
-    let card = col()
-        .key("report-card")
-        .w(CARD_W)
+    let content = col()
+        .w_full()
         .padding(20.0)
         .gap(12.0)
-        .fill(c.overlay)
-        .radius(radius::PANEL)
-        .border(0.5, c.edge)
-        .shadow(16.0, 48.0, c.shadow)
-        .role("dialog")
-        .label(report.title.clone())
-        .child(text(report.title.clone()).font(ty::BODY_STRONG).color(c.ink))
         .children(tabs)
-        .child(el().fill(c.well).radius(radius::ROW).border(0.5, c.edge).child(messages))
-        .child(row().gap(8.0).children(clear).child(spacer()).child(ok));
-    Some(el().key("report-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).fill(c.scrim).modal(true, |s: &mut State| s.close_report()).center().child(card))
+        .child(el().fill(c.well).radius(radius::ROW).border(0.5, c.edge).child(messages));
+    let spec = Spec {
+        key: "report-card",
+        scrim: "report-scrim",
+        content: "report-content",
+        role: "dialog",
+        title: report.title.clone(),
+        subject: None,
+        width: Width::Fixed(CARD_W),
+        height_hint: None,
+        top: None,
+        click_outside: true,
+        close: Some(State::close_report),
+    };
+    let footer = Footer::Actions {
+        summary: None,
+        error: false,
+        extra: report.clearable.then(|| vec![Action::new("report-clear", "Clear", |s: &mut State, _| s.clear_report())]).unwrap_or_default(),
+        cancel: None,
+        primary: Primary::Ready { key: "report-ok".to_owned(), label: "Close".to_owned(), press: State::close_report },
+    };
+    Some(dialog(s, window, spec, Body::Scroll(content), footer))
 }
 
 pub mod scenes {

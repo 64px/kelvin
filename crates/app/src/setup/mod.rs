@@ -704,6 +704,6 @@ pub fn view(s: &State, d: &Dialog, window: [f32; 2]) -> El {
         .center()
         .child(sheet)
         .children(layer)
-        .children(field_names::prompt(s, d))
-        .children(d.import.as_ref().map(|import| import::view(s, d, import)))
+        .children(field_names::prompt(s, d, window))
+        .children(d.import.as_ref().map(|import| import::view(s, d, import, window)))
 }

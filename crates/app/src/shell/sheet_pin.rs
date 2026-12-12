@@ -4,11 +4,12 @@
 
 use kelvin_engine::core::Call;
 use kelvin_engine::kiid::Kiid;
-use rune::{Cursor, El, Key, TextEdit, col, edit_access, el, icon, row, spacer, text, text_input};
+use rune::{Cursor, El, Key, TextEdit, col, edit_access, el, icon, row, text, text_input};
 use rune_kit::glyphs;
 use serde_json::json;
 
 use super::State;
+use super::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
 use crate::theme::{motion, radius, space, text as ty};
 
 const FILTER: &str = "sheet-pin-filter";
@@ -174,7 +175,7 @@ fn note(s: &State, prompt: &Prompt) -> El {
     col().key("sheet-pin-note").px(8.0).pt(8.0).child(text(line).font(ty::LABEL).color(c.ink_muted).wrap())
 }
 
-pub fn view(s: &State, window_h: f32) -> Option<El> {
+pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
     let prompt = s.sheet_pin.as_ref()?;
     let c = &s.theme.c;
     let input = text_input(&prompt.filter, ty::BODY).color(c.ink)
@@ -211,42 +212,27 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
         });
     let title = format!("Add a pin to \u{201c}{}\u{201d}", prompt.sheet_name);
     let field = row().h(space::CONTROL).px(8.0).gap(8.0).items_center().radius(radius::ROW).fill(c.well).child(icon(&glyphs::SEARCH, 14.0).color(c.ink_muted)).child(input);
-    let sheet = col()
-        .key("sheet-pin")
-        .w(WIDTH)
+    let content = col()
+        .w_full()
         .padding(radius::SHEET_INSET)
         .gap(6.0)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .role("dialog")
-        .label(title.clone())
-        .child(
-            col()
-                .px(8.0)
-                .py(4.0)
-                .gap(2.0)
-                .child(row().items_center().child(text(title).font(ty::LABEL_STRONG).color(c.ink)).child(spacer()))
-                .child(text(side_phrase(prompt.side, prompt.offset)).font(ty::LABEL).color(c.ink_muted)),
-        )
         .child(field)
         .child(list(s, prompt))
         .children(shapes(s, prompt))
         .child(note(s, prompt));
-    let placed = prompt.at.zip(rune::memo::layout_size("shell")).map(|(anchor, window)| super::palette::menu::place_popup(anchor, [WIDTH, placed_h(prompt)], None, window));
-    let body = match placed {
-        Some([x, y]) => el().pin(Some(x), Some(y), None, None).child(sheet),
-        None => el().w_full().pt((window_h * 0.14).max(48.0)).justify_center().items_start().child(sheet),
+    let spec = Spec {
+        key: "sheet-pin",
+        scrim: "sheet-pin-scrim",
+        content: "sheet-pin-content",
+        role: "dialog",
+        title,
+        subject: Some(side_phrase(prompt.side, prompt.offset)),
+        width: Width::Fixed(WIDTH),
+        height_hint: None,
+        top: Some((window[1] * 0.14).max(48.0)),
+        click_outside: true,
+        close: Some(close),
     };
-    Some(
-        el().key("sheet-pin-scrim")
-            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .fill(c.scrim)
-            .modal_tx(true, |s: &mut State, tx| {
-                tx.instant();
-                close(s);
-            })
-            .child(body),
-    )
+    let footer = Footer::Actions { summary: None, error: false, extra: Vec::new(), cancel: Some(("Cancel", close)), primary: Primary::None };
+    Some(dialog(s, window, spec, Body::Scroll(content), footer))
 }

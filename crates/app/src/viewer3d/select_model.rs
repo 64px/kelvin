@@ -5,13 +5,14 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use kelvin_engine::pcb::footprint::Model3d;
-use rune::{Color, Cursor, El, GrowthSpec, Key, col, el, icon, row, spacer, text};
+use rune::{Color, Cursor, El, GrowthSpec, Key, ScrollSpec, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, Kit, Select, SelectAppearance, glyphs};
 
 use super::models_panel::Browse;
 use super::preview;
 use crate::shell::State;
 use crate::shell::chrome::group_label;
+use crate::shell::dialog_shell::{self, Body, Footer, Primary, Spec, Width};
 use crate::theme::{kit, radius, space, text as ty};
 
 pub const TITLE: &str = "Select 3D Model";
@@ -328,61 +329,63 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         .child(text("Available paths").font(ty::LABEL).color(c.ink))
         .child(paths)
         .child(Button::new("Configure Paths…").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.open_configure_paths()).build(&select.kit).key("select-model-configure-paths"));
-    let footer = row()
+    let embed = row()
         .px(16.0)
-        .py(12.0)
+        .pb(8.0)
         .gap(12.0)
         .items_center()
         .child(Checkbox::new(select.embed).on_toggle(|s: &mut State| s.select_model_embed()).build(&select.kit).key("select-model-embed").label("Embed model"))
-        .child(text("Embed model").font(ty::LABEL).color(c.ink))
-        .child(spacer())
-        .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.select_model_close()).build(&select.kit).key("select-model-cancel"))
-        .child(Button::new("OK").variant(ButtonVariant::Submit).disabled(select.selected.is_none()).on_press(|s: &mut State| s.select_model_ok()).build(&select.kit).key("select-model-ok"));
-    let sheet = col()
-        .key("select-model")
-        .w(WIDTH.min(window[0] - 2.0 * space::EDGE))
-        .h(HEIGHT.min(window[1] - 2.0 * space::EDGE))
+        .child(text("Embed model").font(ty::LABEL).color(c.ink));
+    let content = col()
+        .w_full()
+        .h_full()
         .py(8.0)
         .gap(8.0)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .role("dialog")
-        .label(TITLE)
-        .child(row().px(16.0).h(40.0).items_center().child(text(TITLE).font(ty::BODY_STRONG).color(c.ink)))
         .child(row().grow(1.0).min_h(0.0).child(col().w(TREE_W).shrink().border_sides([0.0, 0.0, 0.0, 0.5], c.rule).child(tree(s, select)).child(col().px(8.0).py(6.0).child(filter))).child(picture(s, select)))
         .child(paths_line)
-        .child(footer)
-        .children(layer)
-        .on_key(|s: &mut State, ev, tx| {
-            let handled = match ev.key {
-                Key::Down | Key::Up => {
-                    s.select_model_step(ev.key == Key::Down);
-                    true
-                }
-                Key::Enter if shown(s).is_some_and(|select| select.selected.is_some()) => {
-                    s.select_model_ok();
-                    true
-                }
-                _ => false,
-            };
-            if handled {
-                tx.instant();
+        .child(embed);
+    let spec = Spec {
+        key: "select-model",
+        scrim: "select-model-scrim",
+        content: "select-model-content",
+        role: "dialog",
+        title: TITLE.to_owned(),
+        subject: None,
+        width: Width::Fixed(WIDTH),
+        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        top: None,
+        click_outside: false,
+        close: Some(State::select_model_close),
+    };
+    let primary = if select.selected.is_some() {
+        Primary::Ready { key: "select-model-ok".to_owned(), label: "OK".to_owned(), press: State::select_model_ok }
+    } else {
+        Primary::Blocked { key: "select-model-ok".to_owned(), label: "OK".to_owned(), reason: "Select a model file.".to_owned() }
+    };
+    let footer = Footer::Actions {
+        summary: None,
+        error: false,
+        extra: Vec::new(),
+        cancel: Some(("Cancel", State::select_model_close)),
+        primary,
+    };
+    Some(dialog_shell::dialog(s, window, spec, Body::Fill(content), footer).children(layer).on_key(|s: &mut State, ev, tx| {
+        let handled = match ev.key {
+            Key::Down | Key::Up => {
+                s.select_model_step(ev.key == Key::Down);
+                true
             }
-            handled
-        });
-    Some(
-        el().key("select-model-scrim")
-            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .fill(c.scrim)
-            .modal_tx(false, |s: &mut State, tx| {
-                tx.instant();
-                s.select_model_close();
-            })
-            .center()
-            .child(sheet),
-    )
+            Key::Enter if shown(s).is_some_and(|select| select.selected.is_some()) => {
+                s.select_model_ok();
+                true
+            }
+            _ => false,
+        };
+        if handled {
+            tx.instant();
+        }
+        handled
+    }))
 }
 
 pub fn scene(s: &mut State) {
