@@ -77,9 +77,17 @@ pub fn overlay(s: &State, found: &NetCollision) -> Vec<El> {
     for &(a, b, radius) in &found.disconnections {
         shape = circle(shape, a, radius);
         shape = circle(shape, b, radius);
-        shape = shape.stroke_with(vec![screen(s, a), screen(s, b)], false, width, LineCap::Butt, stroke);
+        shape = super::draw_marks::dashed(shape, &[screen(s, a), screen(s, b)], false, width.min(2.0), stroke);
     }
-    vec![canvas(shape).key("drag-net-collision").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))]
+    let mut out = vec![canvas(shape).key("drag-net-collision").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))];
+    if let Some(&(at, _)) = found.collisions.first() {
+        let at = screen(s, at);
+        out.push(super::draw_marks::value_pill(s, "Would join another net".to_owned(), [at[0] + 12.0, at[1] + 12.0]));
+    } else if let Some(&(a, b, _)) = found.disconnections.first() {
+        let (a, b) = (screen(s, a), screen(s, b));
+        out.push(super::draw_marks::value_pill(s, "Wire end would detach".to_owned(), [(a[0] + b[0]) / 2.0 + 8.0, (a[1] + b[1]) / 2.0 + 8.0]));
+    }
+    out
 }
 
 #[cfg(test)]
@@ -109,7 +117,7 @@ mod tests {
         assert_eq!(m.net_collision.disconnections.len(), 2);
         assert!(edit::warns(&s));
         assert!(matches!(super::super::cursor_shape(&s), rune::Cursor::NotAllowed));
-        assert_eq!(super::overlay(&s, &m.net_collision).len(), 1);
+        assert_eq!(super::overlay(&s, &m.net_collision).len(), 2);
         edit::cancel(&mut s);
         assert!(!edit::warns(&s));
     }
