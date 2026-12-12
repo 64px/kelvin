@@ -277,10 +277,10 @@ fn scene_open_board(s: &mut State) {
         let end = if b.x >= a.x { x + 4.0 } else { x - 4.0 };
         let (x0, x1) = if end < x { (end, x + 1.0) } else { (x - 1.0, end) };
         for (slot, layer) in ["F.Cu", "F.Cu", "B.Cu", "B.Cu"].iter().enumerate() {
-            let side = if slot % 2 == 0 { y + 0.37 } else { y - 0.37 };
+            let side = if slot % 2 == 0 { y } else { y };
             flank_track(s, &format!("eeeeeeee-0000-4000-8000-{:012}", 513 + slot), x0, side, x1, layer);
         }
-        dump_note(&format!("review-open clock flanks at {x},{y} offset=0.37"));
+        dump_note(&format!("review-open clock flanks at {x},{y} offset=0"));
     }
     let lone_pad: Option<(String, V2, Kiid)> = {
         let board = s.engine.as_ref().unwrap().design().pcb();
