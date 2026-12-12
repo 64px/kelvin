@@ -269,6 +269,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | U1a | U-1 | Sonnet | L | 3 | merged | U-1 4 | done/U1a.md |
 | U1b | U-1 | Ember | L | 4 | merged | U-1 5 | done/U1b.md |
 | U1e | U-1 | Ember | M | 4 | merged | U-1 6 | done/U1e.md |
+| U1f | U-1 | Ember | S | 4 | merged | U-1 7 | done/U1f.md |
 | U1c | U-1 | Ember | L | 5 | merged | U-1 7 | done/U1c.md |
 | U1d | U-1 | Ember | L | 6 | todo | | |
 | U2a | U-2 | Ember | M | 4 | todo | | |
