@@ -245,3 +245,27 @@ fn the_default_surface_is_four_tools_that_change_and_save_a_design() {
     assert!(saved.contains("pic_programmer.kicad_pcb"), "{saved}");
     assert!(std::fs::read_to_string(dir.join("pic_programmer.kicad_pcb")).unwrap().contains("Through do"));
 }
+
+#[test]
+fn a_session_below_level_all_starts_no_simulator() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins/tests/fixtures/sim-divider");
+    let dir = std::env::temp_dir().join(format!("kelvin-mcp-sim-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for name in ["sim-divider.kicad_pro", "sim-divider.kicad_sch"] {
+        std::fs::copy(fixture.join(name), dir.join(name)).unwrap();
+    }
+    let marker = dir.join("shell-ran").to_string_lossy().replace('\\', "/");
+    let mut client = Client::start_with(&dir.join("sim-divider.kicad_pro"), &["--level", "project"], &[]);
+    client.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
+    for args in [
+        json!({ "command": format!(".op\n.control\nshell mkdir {marker}\n.endc") }),
+        json!({ "command": ".tran 1u 1m", "signals": ["V(/out)"], "measurements": [format!("MAX V(/out); shell mkdir {marker}")] }),
+    ] {
+        let reply = client.text("do", json!({ "plan": [{ "command": "sim.run", "args": args }] })).unwrap();
+        assert!(reply.contains("needs level all"), "{reply}");
+    }
+    let command_line = Command::new(env!("CARGO_BIN_EXE_kelvin")).env("KELVIN_LEVEL", "project").args(["sch", "sim", "--command", ".op"]).arg(dir.join("sim-divider.kicad_sch")).output().unwrap();
+    assert!(String::from_utf8_lossy(&command_line.stderr).contains("needs level all"), "{command_line:?}");
+    assert!(!Path::new(&marker).exists());
+    std::fs::remove_dir_all(dir).unwrap();
+}

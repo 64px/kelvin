@@ -72,11 +72,13 @@ pub fn scene(s: &mut State, kind: Kind, state: &str) {
             let cursor = at(6.0, 10.0);
             draw_dimension::follow(&mut d, cursor, false);
             d.end = cursor;
+            d.cursor = Some((cursor, None));
         }
         (_, Kind::DimCenter | Kind::DimRadial | Kind::DimLeader) => {
             d.points = vec![at(-4.0, 0.0)];
             let cursor = at(9.0, -4.0);
             draw_dimension::follow(&mut d, cursor, false);
+            d.cursor = Some((d.end, None));
         }
         (_, Kind::Bezier) if state == "control" => {
             d.points = vec![at(-14.0, 5.0)];

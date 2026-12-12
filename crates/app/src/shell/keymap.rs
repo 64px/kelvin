@@ -1505,8 +1505,8 @@ pub(super) fn kicad_hotkeys_of(bound: Vec<BoundAction<'static>>) -> UserHotkeys 
 pub struct Keymap {
     pub preset: Preset,
     pub binds: Vec<Binding>,
-    user: Vec<BoundAction<'static>>,
-    by_chord: HashMap<String, Vec<KeyHit>>,
+    user: Box<[BoundAction<'static>]>,
+    by_chord: Box<HashMap<String, Vec<KeyHit>>>,
 }
 
 fn frame_of(area: Area) -> Option<FrameType> {
@@ -1558,8 +1558,8 @@ impl Keymap {
                 Binding { action, id, command: command_of(id), name, group, scope, keys }
             })
             .collect();
-        let by_chord = lookup::index(&binds, &bound);
-        let user = if preset == Preset::KiCad { bound } else { Vec::new() };
+        let by_chord = Box::new(lookup::index(&binds, &bound));
+        let user = if preset == Preset::KiCad { bound.into_boxed_slice() } else { Box::default() };
         Keymap { preset, binds, user, by_chord }
     }
 

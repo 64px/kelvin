@@ -34,6 +34,12 @@ const LINE: f32 = 1.5;
 const CASING: f32 = 4.5;
 const BAND: f32 = 0.24;
 
+impl Smart {
+    pub(super) fn placed(&self, by: V2) -> Extent {
+        self.moving.moved(by)
+    }
+}
+
 pub struct Smart {
     made_for: Seen,
     moving: Extent,
@@ -336,15 +342,21 @@ pub fn gap_scene(s: &mut State, gap: i32, axis: usize, points_per_mm: f64) {
     super::edit::moved(s, point, rune::Mods::default());
 }
 
-pub fn overlay(s: &State, guided: &Guided) -> Vec<El> {
+pub fn overlay(s: &State, guided: &Guided, placed: Option<Extent>) -> Vec<El> {
     if guided.lines.is_empty() && guided.gaps.is_empty() {
         return Vec::new();
     }
     let color = s.theme.c.guide;
     let mut bands = Shape::new();
     let mut strokes: Vec<([f32; 2], [f32; 2])> = Vec::new();
+    let cap = (48.0 / super::canvas(s).points_per_nm.max(1e-9)) as i32;
     for line in &guided.lines {
-        line_strokes(s, line, &mut strokes);
+        let clip = placed.map(|extent| {
+            let across = 1 - line.axis;
+            let (lo, hi) = if across == 0 { (extent.lo.x, extent.hi.x) } else { (extent.lo.y, extent.hi.y) };
+            [lo.saturating_sub(cap), hi.saturating_add(cap)]
+        });
+        line_strokes(s, line, clip, &mut strokes);
     }
     let mut labels = Vec::new();
     for (k, gap) in guided.gaps.iter().enumerate() {
@@ -403,10 +415,21 @@ fn gap_ends(s: &State, gap: &Gap) -> ([f32; 2], [f32; 2]) {
     (at(gap.from), at(gap.to))
 }
 
-fn line_strokes(s: &State, line: &Line, out: &mut Vec<([f32; 2], [f32; 2])>) {
+fn line_strokes(s: &State, line: &Line, clip: Option<[i32; 2]>, out: &mut Vec<([f32; 2], [f32; 2])>) {
     let at = |across: i32| screen(s, if line.axis == 0 { V2::new(line.at, across) } else { V2::new(across, line.at) });
-    out.push((at(line.span[0]), at(line.span[1])));
+    let span = match clip {
+        Some([lo, hi]) => [line.span[0].max(lo), line.span[1].min(hi)],
+        None => line.span,
+    };
+    if span[1] < span[0] {
+        return;
+    }
+    out.push((at(span[0]), at(span[1])));
     for &mark in &line.marks {
+        let across = if line.axis == 0 { mark.y } else { mark.x };
+        if clip.is_some_and(|[lo, hi]| across < lo || across > hi) {
+            continue;
+        }
         let p = screen(s, mark);
         out.push(([p[0] - MARK, p[1] - MARK], [p[0] + MARK, p[1] + MARK]));
         out.push(([p[0] - MARK, p[1] + MARK], [p[0] + MARK, p[1] - MARK]));
