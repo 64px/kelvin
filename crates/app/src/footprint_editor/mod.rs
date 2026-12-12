@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 pcbnew/footprint_edit_frame.cpp (the footprint editor: the library tree beside a canvas that
 // shows the footprint on its own board) and common/lib_tree_model_adapter.cpp (UpdateSearchString: the rows of the
 // tree under its filter).
@@ -72,9 +73,9 @@ impl State {
     pub fn push_pad_settings(&mut self) {
         let title = "Push Pad Properties";
         if self.ui.view != View::Footprint {
-            self.toast(title, "Push Pad Properties works in the footprint editor.", false);
+            self.say(Kind::Refusal { near: None }, title, "Push Pad Properties works in the footprint editor.");
         } else if self.shown_selection().len() != 1 {
-            self.toast(title, "Select a single pad first.", false);
+            self.say(Kind::Refusal { near: None }, title, "Select a single pad first.");
         } else {
             crate::dialogs::open(self, &crate::dialogs::pcb::PUSH_PAD);
         }
@@ -82,7 +83,7 @@ impl State {
 
     pub fn footprint_properties(&mut self) {
         if self.ui.view != View::Footprint || self.footprint_editor.open.is_none() {
-            self.toast("Footprint Properties", "Open a footprint in the footprint editor first.", false);
+            self.say(Kind::Refusal { near: None }, "Footprint Properties", "Open a footprint in the footprint editor first.");
         } else {
             crate::dialogs::open(self, &crate::dialogs::pcb::FOOTPRINT_PROPERTIES);
         }
@@ -90,7 +91,7 @@ impl State {
 
     pub fn footprint_checker(&mut self) {
         if self.ui.view != View::Footprint || self.footprint_editor.open.is_none() {
-            self.toast("Footprint Checker", "Open a footprint in the footprint editor first.", false);
+            self.say(Kind::Refusal { near: None }, "Footprint Checker", "Open a footprint in the footprint editor first.");
         } else {
             crate::dialogs::open(self, &crate::dialogs::pcb::FOOTPRINT_CHECKER);
             if self.palette.form.is_some() {
@@ -174,7 +175,7 @@ impl State {
         if let Some(i) = fe.expanded.iter().position(|n| *n == nickname) {
             fe.expanded.remove(i);
         } else if let Err(error) = engine.libraries().footprint_library(&nickname) {
-            self.toast(format!("{nickname} did not load"), error.to_string(), false);
+            self.say(Kind::Refusal { near: None }, format!("{nickname} did not load"), error.to_string());
             return;
         } else {
             fe.expanded.push(nickname);
@@ -232,7 +233,7 @@ impl State {
         if self.footprint_document(&lib_id).is_none() {
             let Some(engine) = self.engine.as_mut() else { return };
             if let Err(error) = engine.apply_without_undo(&[Call { command: "footprint.edit".into(), args: json!({ "footprint": lib_id }) }]) {
-                self.toast(format!("{lib_id} did not open"), self.command_error_words(&error.command, &error.error), false);
+                self.say(Kind::Refusal { near: None }, format!("{lib_id} did not open"), self.command_error_words(&error.command, &error.error));
                 return;
             }
             self.refresh(crate::shell::BoardChange::None);
@@ -253,7 +254,7 @@ impl State {
         let title = self.action_name(if step < 0 { Action::PreviousFootprint } else { Action::NextFootprint });
         let open = self.footprint_editor.open.clone().filter(|_| self.ui.view == View::Footprint);
         let Some((nickname, name)) = open.as_deref().and_then(|lib_id| lib_id.split_once(':')) else {
-            self.toast(title, "Open a footprint of a library in the footprint editor first.", false);
+            self.say(Kind::Refusal { near: None }, title, "Open a footprint of a library in the footprint editor first.");
             return;
         };
         let names: Vec<String> = self.engine.as_ref().and_then(|engine| engine.libraries().footprint_library(nickname).ok().map(|loaded| loaded.infos.iter().map(|info| info.name.clone()).collect())).unwrap_or_default();
@@ -284,7 +285,7 @@ impl State {
     pub fn save_open_footprint(&mut self) {
         let doc = self.footprint_editor.open.as_deref().and_then(|lib_id| self.footprint_document(lib_id));
         let (Some(doc), Some(engine)) = (doc, self.engine.as_mut()) else {
-            self.toast("Nothing to save", "No footprint is open.", false);
+            self.say(Kind::Refusal { near: None }, "Nothing to save", "No footprint is open.");
             return;
         };
         if engine.design().library_footprint(doc).board_origin.is_some() {
@@ -292,14 +293,14 @@ impl State {
             return;
         }
         match engine.save_footprint(doc) {
-            Ok(files) if files.is_empty() => self.toast("Nothing to save", "The footprint equals its library file.", false),
+            Ok(files) if files.is_empty() => self.say(Kind::Info, "Nothing to save", "The footprint equals its library file."),
             Ok(files) => {
                 let names: Vec<String> = files.iter().filter_map(|file| file.file_name()).map(|name| name.to_string_lossy().into_owned()).collect();
-                self.toast("Saved", names.join(", "), false);
+                self.say(Kind::Saved, "Saved", names.join(", "));
                 self.autosave_saved(&files);
                 self.refresh(crate::shell::BoardChange::None);
             }
-            Err(error) => self.toast("Not saved", error.to_string(), false),
+            Err(error) => self.say(Kind::SaveFailed, "Not saved", error.to_string()),
         }
     }
 
@@ -334,7 +335,7 @@ impl State {
             return false;
         }
         let Some(open) = self.footprint_editor.open.clone() else {
-            self.toast("Export View as PNG", "No footprint is open.", false);
+            self.say(Kind::Refusal { near: None }, "Export View as PNG", "No footprint is open.");
             return true;
         };
         let name = open.split_once(':').map_or(open.as_str(), |(_, name)| name).replace(['/', '\\'], "_");
@@ -354,13 +355,13 @@ impl State {
         let viewport = canvas.viewport();
         let size = (viewport[0].round() as u32, viewport[1].round() as u32);
         if size.0 == 0 || size.1 == 0 {
-            self.toast("Export View as PNG", "The view has no size yet.", false);
+            self.say(Kind::Refusal { near: None }, "Export View as PNG", "The view has no size yet.");
             return;
         }
         let png = kelvin_render::render_png(&canvas.scene, &canvas.camera(1.0), size);
         match std::fs::write(path, png) {
-            Ok(()) => self.toast("Export View as PNG", format!("The view is saved as {}.", path.display()), false),
-            Err(error) => self.toast("Export View as PNG", format!("Can't save file '{}': {error}", path.display()), false),
+            Ok(()) => self.say(Kind::Info, "Export View as PNG", format!("The view is saved as {}.", path.display())),
+            Err(error) => self.say(Kind::Refusal { near: None }, "Export View as PNG", format!("Can't save file '{}': {error}", path.display())),
         }
     }
 
@@ -369,14 +370,14 @@ impl State {
             return false;
         }
         let Some(document) = self.footprint_editor.open.clone() else {
-            self.toast("Nothing to export", "No footprint is open.", false);
+            self.say(Kind::Refusal { near: None }, "Nothing to export", "No footprint is open.");
             return true;
         };
         let Some(engine) = self.engine.as_ref() else { return true };
         let file = match engine.query("footprint.export_file", &json!({ "document": document })) {
             Ok(file) => file,
             Err(error) => {
-                self.toast("Not exported", error.to_string(), false);
+                self.say(Kind::Refusal { near: None }, "Not exported", error.to_string());
                 return true;
             }
         };
@@ -388,8 +389,8 @@ impl State {
                 let path = if path.extension().is_none_or(|extension| extension != "kicad_mod") { path.with_extension("kicad_mod") } else { path };
                 s.remember_footprint_export_directory(&path);
                 match kelvin_engine::atomic_file::write(&path, text.as_bytes()) {
-                    Ok(()) => s.toast("Export Footprint", format!("The footprint is saved as {}.", path.display()), false),
-                    Err(error) => s.toast("Export Footprint", format!("Insufficient permissions to write file '{}': {error}", path.display()), false),
+                    Ok(()) => s.say(Kind::Info, "Export Footprint", format!("The footprint is saved as {}.", path.display())),
+                    Err(error) => s.say(Kind::Refusal { near: None }, "Export Footprint", format!("Insufficient permissions to write file '{}': {error}", path.display())),
                 }
             }
         });
@@ -398,16 +399,16 @@ impl State {
 
     pub fn save_footprint_to_board(&mut self, add_new: bool) {
         let Some(document) = self.footprint_editor.open.clone() else {
-            self.toast("Nothing to insert", "No footprint is open.", false);
+            self.say(Kind::Refusal { near: None }, "Nothing to insert", "No footprint is open.");
             return;
         };
         let call = Call { command: "footprint.save_to_board".into(), args: json!({ "document": document, "add_new": add_new }) };
         if let Err(error) = self.engine_apply(call) {
-            self.toast("Not done", error, false);
+            self.say(Kind::Refusal { near: None }, "Not done", error);
             return;
         }
         let id = self.last_output["footprint"].as_str().and_then(kelvin_engine::kiid::Kiid::parse);
-        self.toast(if add_new { "Insert Footprint" } else { "Update Footprint" }, if add_new { "The footprint is in the board." } else { "The footprint of the board is updated." }, true);
+        self.say(Kind::HiddenEdit { undo: true }, if add_new { "Insert Footprint" } else { "Update Footprint" }, if add_new { "The footprint is in the board." } else { "The footprint of the board is updated." });
         if let Some(id) = id.filter(|_| add_new) {
             self.set_view(View::Board);
             self.set_selection(std::iter::once(id).collect());

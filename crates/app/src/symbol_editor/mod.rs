@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 // Port of KiCad 10.0.8 eeschema/symbol_edit_frame.cpp (the symbol editor: the library tree beside a canvas that shows
 // the symbol) and common/lib_tree_model_adapter.cpp (UpdateSearchString: the rows of the tree under its filter).
 
@@ -162,7 +163,7 @@ impl State {
         let name = match self.engine.as_mut().map(|engine| engine.open_schematic_symbol(id)) {
             Some(Ok(name)) => name,
             Some(Err(error)) => {
-                self.toast("Edit Symbol", error.to_string(), false);
+                self.say(Kind::Refusal { near: None }, "Edit Symbol", error.to_string());
                 return;
             }
             None => return,
@@ -211,17 +212,17 @@ impl State {
                 match copy_saved {
                     Some(Ok(_)) => {
                         let detail = if applied.is_some() { "The symbol is saved to the schematic." } else { "The schematic equals the symbol." };
-                        self.toast("Saved", detail, false);
+                        self.say(Kind::Saved, "Saved", detail);
                         self.rebuild_symbol(false);
                     }
                     Some(Err(error)) => {
-                        self.toast("Not saved", error.to_string(), false);
+                        self.say(Kind::SaveFailed, "Not saved", error.to_string());
                         self.rebuild_symbol(false);
                     }
-                    None => self.toast("Not saved", "The schematic's library copy is not loaded; reload the project and try again.", false),
+                    None => self.say(Kind::Refusal { near: None }, "Not saved", "The schematic's library copy is not loaded; reload the project and try again."),
                 }
             }
-            Err(error) => self.toast("Not saved", error, false),
+            Err(error) => self.say(Kind::SaveFailed, "Not saved", error),
         }
     }
 
@@ -230,7 +231,7 @@ impl State {
             return false;
         }
         let Some(open) = self.symbol_editor.open.clone() else {
-            self.toast("Export View as PNG", "No symbol to export", false);
+            self.say(Kind::Refusal { near: None }, "Export View as PNG", "No symbol to export");
             return true;
         };
         let name = open.split_once(':').map_or(open.as_str(), |(_, name)| name).replace(['/', '\\'], "_");
@@ -250,7 +251,7 @@ impl State {
             return false;
         }
         let Some(open) = self.symbol_editor.open.clone() else {
-            self.toast("Export Symbol as SVG", "No symbol to export", false);
+            self.say(Kind::Refusal { near: None }, "Export Symbol as SVG", "No symbol to export");
             return true;
         };
         let Some((library, name)) = open.split_once(':').map(|(library, name)| (library.to_owned(), name.to_owned())) else { return true };
@@ -269,7 +270,7 @@ impl State {
         let (unit, body_style) = (self.symbol_editor.unit, self.symbol_editor.body_style);
         let args = json!({ "library": library, "symbol": name, "file": path.to_string_lossy(), "unit": unit, "body_style": body_style });
         if self.symbol_call("lib_symbol.export_svg", args) {
-            self.toast("Export Symbol as SVG", format!("The symbol is saved as {}.", path.display()), false);
+            self.say(Kind::Info, "Export Symbol as SVG", format!("The symbol is saved as {}.", path.display()));
         }
     }
 
@@ -278,13 +279,13 @@ impl State {
         let viewport = canvas.viewport();
         let size = (viewport[0].round() as u32, viewport[1].round() as u32);
         if size.0 == 0 || size.1 == 0 {
-            self.toast("Export View as PNG", "The view has no size yet.", false);
+            self.say(Kind::Refusal { near: None }, "Export View as PNG", "The view has no size yet.");
             return;
         }
         let png = kelvin_render::render_png(&canvas.scene, &canvas.camera(1.0), size);
         match std::fs::write(path, png) {
-            Ok(()) => self.toast("Export View as PNG", format!("The view is saved as {}.", path.display()), false),
-            Err(error) => self.toast("Export View as PNG", format!("Can't save file '{}': {error}", path.display()), false),
+            Ok(()) => self.say(Kind::Info, "Export View as PNG", format!("The view is saved as {}.", path.display())),
+            Err(error) => self.say(Kind::Refusal { near: None }, "Export View as PNG", format!("Can't save file '{}': {error}", path.display())),
         }
     }
 
@@ -431,18 +432,18 @@ impl State {
         let nickname = self.symbol_editor.open.as_deref().and_then(|lib_id| lib_id.split_once(':')).map(|(nickname, _)| nickname.to_owned());
         let doc = nickname.as_deref().and_then(|nickname| self.engine.as_ref()?.design().library(nickname));
         let (Some(doc), Some(engine)) = (doc, self.engine.as_mut()) else {
-            self.toast("Nothing to save", "The open symbol has no change.", false);
+            self.say(Kind::Info, "Nothing to save", "The open symbol has no change.");
             return;
         };
         match engine.save_library(doc) {
-            Ok(files) if files.is_empty() => self.toast("Nothing to save", "The library equals its file.", false),
+            Ok(files) if files.is_empty() => self.say(Kind::Info, "Nothing to save", "The library equals its file."),
             Ok(files) => {
                 let names: Vec<String> = files.iter().filter_map(|file| file.file_name()).map(|name| name.to_string_lossy().into_owned()).collect();
-                self.toast("Saved", names.join(", "), false);
+                self.say(Kind::Saved, "Saved", names.join(", "));
                 self.autosave_saved(&files);
                 self.refresh(crate::shell::BoardChange::None);
             }
-            Err(error) => self.toast("Not saved", error.to_string(), false),
+            Err(error) => self.say(Kind::SaveFailed, "Not saved", error.to_string()),
         }
     }
 
@@ -637,7 +638,7 @@ impl State {
     pub fn set_library_pinned(&mut self, kind: LibraryKind, nickname: &str, pinned: bool) {
         let kind_name = if kind == LibraryKind::Symbol { "symbol" } else { "footprint" };
         if let Err(message) = self.apply_symbol_call("library.set_pinned", json!({ "kind": kind_name, "nickname": nickname, "pinned": pinned })) {
-            self.toast("Pin library", message, false);
+            self.say(Kind::Refusal { near: None }, "Pin library", message);
             return;
         }
         if kind == LibraryKind::Symbol {
@@ -659,7 +660,7 @@ impl State {
         match engine.apply_batch(&calls) {
             Ok(applied) => {
                 if !applied.diff.is_empty() {
-                    self.toast(applied.description, "The library holds the change. Save writes it.", true);
+                    self.say(Kind::HiddenEdit { undo: true }, applied.description, "The library holds the change. Save writes it.");
                 }
                 self.refresh(crate::shell::BoardChange::None);
                 Ok(())
@@ -703,7 +704,7 @@ impl State {
         let answer = move |s: &mut State, result: rune::FileDialogResult, tx: &mut Tx| match result {
             Ok(Some(path)) => s.library_file_chosen(create, path, tx),
             Ok(None) => {}
-            Err(error) => s.toast("No file dialog", error.to_string(), false),
+            Err(error) => s.say(Kind::Refusal { near: None }, "No file dialog", error.to_string()),
         };
         if create {
             tx.save_file(options, answer);

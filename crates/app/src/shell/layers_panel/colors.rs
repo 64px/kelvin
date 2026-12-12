@@ -18,6 +18,7 @@ use super::super::{State, View};
 use super::appearance::Tab;
 use crate::theme::LayerPalette;
 use crate::theme::schematic::sheet_colors;
+use crate::shell::feedback::Kind;
 
 pub type Theme = Arc<HashMap<i32, Color4d>>;
 
@@ -311,7 +312,7 @@ impl State {
 
     pub fn press_swatch(&mut self, layer: i32) {
         let Some(theme) = self.board_theme().filter(|_| !self.chosen_theme_is_read_only()) else {
-            self.toast("Read-only color theme", "The current color theme is read-only. Create a new theme in Layer Display Options to enable color editing.", false);
+            self.say(Kind::Refusal { near: None }, "Read-only color theme", "The current color theme is read-only. Create a new theme in Layer Display Options to enable color editing.");
             return;
         };
         let current = theme.get(&layer).cloned().unwrap_or(Color4d::UNSPECIFIED);
@@ -330,7 +331,7 @@ impl State {
                 self.sync_gerber_theme();
                 self.refresh_preference_colors();
             }
-            None => self.toast("Layer colors", "The color theme could not be written.", false),
+            None => self.say(Kind::Refusal { near: None }, "Layer colors", "The color theme could not be written."),
         }
     }
 
@@ -348,8 +349,8 @@ impl State {
             self.refresh_preference_colors();
         }
         match stored {
-            Ok(()) => self.toast("Override individual item colors", if on { "On. The colors of the theme replace the colors of single items." } else { "Off. Items keep their own colors." }, false),
-            Err(error) => self.toast("Override individual item colors", format!("The setting could not be saved: {error}"), false),
+            Ok(()) => self.say(Kind::Mode, "Override individual item colors", if on { "On. The colors of the theme replace the colors of single items." } else { "Off. Items keep their own colors." }),
+            Err(error) => self.say(Kind::Refusal { near: None }, "Override individual item colors", format!("The setting could not be saved: {error}")),
         }
     }
 
@@ -364,13 +365,13 @@ impl State {
                 self.refresh_theme_files();
                 self.choose_footprint_theme();
             }
-            None => self.toast("Layer colors", "The color theme could not be written.", false),
+            None => self.say(Kind::Refusal { near: None }, "Layer colors", "The color theme could not be written."),
         }
     }
 
     pub fn press_footprint_swatch(&mut self, layer: i32) {
         let Some(theme) = self.footprint_theme_chosen() else {
-            self.toast("Read-only color theme", "The color theme of the footprint editor is read-only. Create a new theme to enable color editing.", false);
+            self.say(Kind::Refusal { near: None }, "Read-only color theme", "The color theme of the footprint editor is read-only. Create a new theme to enable color editing.");
             return;
         };
         let current = theme.get(&layer).cloned().unwrap_or(Color4d::UNSPECIFIED);
@@ -386,13 +387,13 @@ impl State {
                 self.refresh_preference_colors();
                 self.redraw_footprint();
             }
-            None => self.toast("Layer colors", "The color theme could not be written.", false),
+            None => self.say(Kind::Refusal { near: None }, "Layer colors", "The color theme could not be written."),
         }
     }
 
     pub fn open_theme_folder(&mut self) {
         let Some(folder) = theme_folder(user_settings_dir()) else {
-            self.toast("Open Theme Folder", "The folder of the color themes is not known.", false);
+            self.say(Kind::Refusal { near: None }, "Open Theme Folder", "The folder of the color themes is not known.");
             return;
         };
         if !rune::is_headless() && !cfg!(test) {
@@ -417,9 +418,9 @@ impl State {
                 self.rebuild_sheet();
                 self.sync_gerber_theme();
                 self.refresh_preference_colors();
-                self.toast("Layer colors", "User. Double click a layer's swatch to change its color.", false);
+                self.say(Kind::Info, "Layer colors", "User. Double click a layer's swatch to change its color.");
             }
-            None => self.toast("Layer colors", "The color theme could not be written.", false),
+            None => self.say(Kind::Refusal { near: None }, "Layer colors", "The color theme could not be written."),
         }
     }
 }
