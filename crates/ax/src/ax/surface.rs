@@ -26,7 +26,7 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "render",
-        description: "PNG of board, sheet or 3D view. `focus` crops to a part, pad, net or symbol; `violation` of the last check; `box` an area; `marks` labels; `save` writes it.",
+        description: "PNG of board, sheet or 3D view. `focus` crops to a part, pad, net or symbol; `violation` of the last check; `box` an area.",
         schema: render_schema,
     },
     ToolDef {
