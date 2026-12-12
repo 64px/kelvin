@@ -6,7 +6,7 @@ crates/app/src/shell/palette/form.rs	1762
 crates/app/src/shell/palette/menu.rs	1330
 crates/app/src/shell/palette/menubar.rs	1067
 crates/app/src/shell/scene_table.rs	2199
-crates/app/src/shell/tools/draw.rs	1045
+crates/app/src/shell/tools/draw.rs	1046
 crates/app/src/shell/tools/mod.rs	1494
 crates/app/src/shell/tools/sheet_draw.rs	2013
 crates/engine/src/core/pcb_select_point.rs	1056

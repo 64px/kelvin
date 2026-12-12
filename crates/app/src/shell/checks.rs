@@ -203,7 +203,7 @@ pub(super) fn inspection(s: &State, k: &Kit, c: &Colors) -> Option<El> {
         .children(controls)
         .children(trace);
     let panel = if report.visual.is_some() {
-        row().key("checks-inspection").padding(10.0).gap(16.0).items_start().children(canvas).child(details.grow(1.0).min_w(0.0).max_w(420.0))
+        row().key("checks-inspection").padding(crate::theme::step::S2H).gap(16.0).items_start().children(canvas).child(details.grow(1.0).min_w(0.0).max_w(420.0))
     } else {
         details.key("checks-inspection")
     };
