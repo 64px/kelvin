@@ -47,3 +47,11 @@ Brief: `docs/plans/2026-12-09-release/LEAD-BRIEF.md`.
 - The intro film still starts on a first run until O2b decides.
 - The AI answer is not stored yet (O2b ledger, O3d).
 - The sample agent conversation names pic_programmer parts also over the user's own board, as the package says (scene `agent-bar`).
+
+## 2026-12-12 recovery on int/O-L
+
+Astra resumed at `774d411f0`. O2b has a separate worker. Use only `PC_SEAT=seat-app1 ~/kelvin-build/pc-sh int-O-L`. No live window, release gate, paid run or push.
+
+- O2a report and removal landed in `4864d29e3` through `deba27aed`. The PC snapshot `484fa05e7` had exactly the tree of `774d411f0`. The seat held it from 18:58:40 to 19:08:42 UTC. No lock steal was recorded. The workspace check finished at 19:00:54. The test log ended at 19:08:32 with 9 + 1,105 + 0 + 3 + 0 passing, 95 ignored and no failures. All seven first-run tests passed.
+- Inspected the 20 previews in `~/kelvin-build/release/O-L/batch3` against the five mockups. These predate the Report layout fix. The inherited run left no new build or snapshots. The new render waits on the seat.
+- L3 in progress. Reuse Rune's existing scene listing and U0a's PNG decoder. The three recovered prompts match the frozen suite byte for byte. First-step Escape stays on that step per O2a, so the smoke check also uses Start fresh to reach Welcome. The full sweep, clean-machine figures and approvals stay with the orchestrator and owner.
