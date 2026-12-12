@@ -650,3 +650,7 @@ agent-run-stale	extra	small	Leave room for the warning and both decisions.
 agent-run-stale	shows	You changed the design during this run	Undo stops at the user's change.
 agent-run-history	shows	Claude, 12 steps	One row covers the run.
 agent-bar	extra	small	Both review modes fit.
+agent-presence	extra	dark	The activity stays legible in the dark theme.
+agent-run-stale	extra	dark	The warning stays legible in the dark theme.
+agent-run-history	extra	small	The folded run fits in a narrow window.
+agent-run-history	extra	dark	The current run stays legible in the dark theme.
