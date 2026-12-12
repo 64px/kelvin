@@ -7,16 +7,14 @@ use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, SegmentedControl};
 
 use super::{COLUMNS, Filter, Kind, NUMBER, PinTable, cell_key, row_key, table};
 use crate::shell::State;
+use crate::shell::dialog_shell;
 use crate::shell::model::typed_text;
-use crate::shell::chrome::caps;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
 const WIDTH: f32 = 1320.0;
 const HEIGHT: f32 = 720.0;
 const MARK_W: f32 = 36.0;
 const COUNT_W: f32 = 64.0;
-const HEADER_H: f32 = space::DIALOG_HEADER_H;
-const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const SUMMARY_H: f32 = 44.0;
 const ROW_H: f32 = 28.0;
 const GRID_HEAD_H: f32 = 30.0;
@@ -191,7 +189,7 @@ fn grid(t: &PinTable, c: &Colors) -> El {
         return col().grow(1.0).center().gap(4.0).child(text(title).font(ty::BODY_STRONG).color(c.ink)).child(text(hint).font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("pins-rows").growth(GrowthSpec::default()).virtual_rows(count, ROW_H, grid_key, grid_row);
-    col().grow(1.0).min_h(0.0).child(header(t, c)).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows))
+    col().grow(1.0).min_h(0.0).child(header(t, c)).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows))
 }
 
 fn summary(t: &PinTable, c: &Colors) -> El {
@@ -298,72 +296,42 @@ fn pending(t: &PinTable, c: &Colors) -> Option<El> {
     )
 }
 
-fn footer(t: &PinTable, c: &Colors) -> El {
-    let k = &t.kit;
-    let (message, ink) = match &t.status {
-        Some((text, error)) => (text.clone(), if *error { c.error } else { c.ink }),
-        None if t.changed() => ("OK writes the changes as one step.".to_owned(), c.ink_muted),
-        None => (String::new(), c.ink_muted),
+pub fn view(s: &State, t: &PinTable, window: [f32; 2]) -> El {
+    let c = &s.theme.c;
+    let content = col().w_full().h_full().min_h(0.0).child(summary(t, c)).child(filters(t, c)).child(transfer(t, c)).children(pending(t, c)).child(grid(t, c));
+    let spec = dialog_shell::Spec {
+        key: "pin-table",
+        scrim: "pin-table-scrim",
+        content: "pin-table-content",
+        role: "dialog",
+        title: super::TITLE.to_owned(),
+        subject: Some(format!("{} \u{b7} {}", t.library, t.symbol)),
+        width: dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 },
+        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        top: None,
+        click_outside: false,
+        close: Some(State::close_pin_table),
+    };
+    let (summary, error) = match &t.status {
+        Some((text, error)) => (Some(text.clone()), *error),
+        None if t.changed() => (Some("OK writes the changes as one step.".to_owned()), false),
+        None => (None, false),
     };
     let delete_label = match t.marked.len() {
         0 | 1 => "Delete pin".to_owned(),
         count => format!("Delete {count} pins"),
     };
-    let delete = Button::new(delete_label).variant(ButtonVariant::Danger).disabled(t.layout.is_empty()).on_press(|s: &mut State| s.pin_table_delete()).build(k).key("pins-delete");
-    let delete = if t.layout.is_empty() { delete.help("Select a pin first") } else { delete };
-    row().min_h(FOOTER_H)
-        .flex_wrap()
-        .px(16.0)
-        .gap(8.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(Button::new("Add pin").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.pin_table_add()).build(k).key("pins-add"))
-        .child(text(message).font(ty::LABEL).color(ink).truncate().min_w(0.0).shrink())
-        .child(spacer())
-        .child(el().w(0.5).h(20.0).fill(c.edge))
-        .child(delete)
-        .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_pin_table()).build(k).key("pins-cancel"))
-        .child(Button::new("OK").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.pin_table_ok()).build(k).key("pins-ok"))
-}
-
-pub fn view(s: &State, t: &PinTable, window: [f32; 2]) -> El {
-    let c = &s.theme.c;
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let h = HEIGHT.min(window[1] - 2.0 * space::EDGE);
-    let title = row()
-        .h(HEADER_H)
-        .px(16.0)
-        .gap(16.0)
-        .items_center()
-        .child(text(super::TITLE).font(ty::BODY_STRONG).color(c.ink))
-        .child(text(format!("{} \u{b7} {}", t.library, t.symbol)).font(ty::LABEL).color(c.ink_muted).truncate())
-        .child(spacer())
-        .child(caps(c, &["Esc".into()]));
-    let sheet = col()
-        .key("pin-table")
-        .w(w)
-        .h(h)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(super::TITLE)
-        .child(title)
-        .child(summary(t, c))
-        .child(filters(t, c))
-        .child(transfer(t, c))
-        .children(pending(t, c))
-        .child(grid(t, c))
-        .child(footer(t, c));
-    el().key("pin-table-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.close_pin_table();
-        })
-        .center()
-        .child(sheet)
+    let delete = dialog_shell::Action::new("pins-delete", delete_label, |s: &mut State, _tx| s.pin_table_delete()).danger();
+    let delete = if t.layout.is_empty() { delete.disabled("Select a pin first") } else { delete };
+    let footer = dialog_shell::Footer::Actions {
+        summary,
+        error,
+        extra: vec![
+            dialog_shell::Action::new("pins-add", "Add pin", |s: &mut State, _tx| s.pin_table_add()),
+            delete,
+        ],
+        cancel: Some(("Cancel", State::close_pin_table)),
+        primary: dialog_shell::Primary::Ready { key: "pins-ok".to_owned(), label: "OK".to_owned(), press: State::pin_table_ok },
+    };
+    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
 }

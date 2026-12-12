@@ -8,6 +8,7 @@ use rune::{ClipboardContent, ClipboardImage, FileDialogOptions, Tx};
 
 use crate::shell::State;
 use crate::shell::palette::form_export;
+use crate::shell::feedback::Kind;
 
 const JPEG_QUALITY: u8 = 90;
 
@@ -101,7 +102,7 @@ impl State {
                 return false;
             }
             Err(message) => {
-                self.toast("3D image", message, false);
+                self.say(Kind::Refusal { near: None }, "3D image", message);
                 return true;
             }
         };
@@ -127,9 +128,9 @@ impl State {
         match ClipboardImage::from_png(encode_png(rgba, (size[0], size[1]))) {
             Some(image) => {
                 tx.copy_rich(ClipboardContent::default().with_image(image));
-                self.toast("3D image", "The image is on the clipboard.", false);
+                self.say(Kind::Info, "3D image", "The image is on the clipboard.");
             }
-            None => self.toast("3D image", "The image could not be copied to the clipboard.", false),
+            None => self.say(Kind::Refusal { near: None }, "3D image", "The image could not be copied to the clipboard."),
         }
     }
 
@@ -145,11 +146,11 @@ impl State {
             atomic_file::write(&target, &bytes)
         };
         let refused = form_export::off_the_frame(self, "3D image", path.clone(), encode, move |s, written| match written {
-            Ok(()) => s.toast("3D image saved", path.display().to_string(), false),
-            Err(error) => s.toast("3D image not saved", format!("Can't save file: {error}"), false),
+            Ok(()) => s.say(Kind::Info, "3D image saved", path.display().to_string()),
+            Err(error) => s.say(Kind::Refusal { near: None }, "3D image not saved", format!("Can't save file: {error}")),
         });
         if let Err(refusal) = refused {
-            self.toast("3D image not saved", refusal, false);
+            self.say(Kind::Refusal { near: None }, "3D image not saved", refusal);
         }
     }
 }

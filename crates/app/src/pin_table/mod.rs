@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_lib_edit_pin_table.cpp (DIALOG_LIB_EDIT_PIN_TABLE: the grid of pins, the filters, the summary, Add and Delete, OK and Cancel) for the symbol editor.
 
+
 pub mod rows;
 pub mod scenes;
 pub mod transfer;
@@ -219,7 +220,7 @@ fn load(s: &State, library: &str, symbol: &str) -> Result<Vec<Draft>, String> {
 impl State {
     pub fn open_pin_table(&mut self) {
         let Some((library, symbol)) = self.symbol_editor.open.as_deref().and_then(|lib_id| lib_id.split_once(':')).map(|(a, b)| (a.to_owned(), b.to_owned())) else {
-            self.toast(TITLE, "Open a symbol first.", false);
+            self.say(crate::shell::feedback::Kind::Refusal { near: None }, TITLE, "Open a symbol first.");
             return;
         };
         if self.ui.view != View::Symbol {
@@ -228,7 +229,7 @@ impl State {
         let rows = match load(self, &library, &symbol) {
             Ok(rows) => rows,
             Err(reason) => {
-                self.toast(TITLE, reason, false);
+                self.say(crate::shell::feedback::Kind::Refusal { near: None }, TITLE, reason);
                 return;
             }
         };

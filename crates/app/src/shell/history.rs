@@ -197,7 +197,7 @@ pub fn popover(s: &State, frame: &Frame) -> Option<El> {
                     .child(el().grow(1.0))
                     .child(row().gap(4.0).child(caps(c, &s.keymap.caps(Action::Undo))).child(caps(c, &s.keymap.caps(Action::Redo)))),
             )
-            .child(row().key("history-track-row").justify_center().child(track(s, &kept)))
+            .children((entries.len() > 1).then(|| row().key("history-track-row").justify_center().child(track(s, &kept))))
             .child(list);
     let placed = frame.pin_in_free(row().key("history-popover-row").justify_end().child(card), None, Some(space::EDGE), Some(8.0), None);
     Some(el().key("history-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).on_press(close).child(placed))

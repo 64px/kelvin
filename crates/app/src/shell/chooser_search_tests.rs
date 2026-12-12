@@ -174,3 +174,21 @@ fn the_choosers_put_the_exact_and_the_whole_word_match_first_and_the_basic_part_
     }
     assert!(wrong.is_empty(), "{} queries rank the wrong part first:\n{}", wrong.len(), wrong.join("\n"));
 }
+
+#[test]
+fn a_shrunk_chooser_shows_fewer_rows_and_keeps_the_cursor_row_visible() {
+    assert_eq!(super::chooser::shown_rows(610.0, true, 0), 9);
+    assert_eq!(super::chooser::shown_rows(386.0, true, 0), 9);
+    assert_eq!(super::chooser::shown_rows(200.0, true, 0), 3);
+    assert_eq!(super::chooser::shown_rows(200.0, true, 2), 1);
+    assert_eq!(super::chooser::shown_rows(90.0, true, 0), 1);
+    assert_eq!(super::chooser::shown_rows(610.0, false, 0), 9);
+    for len in [1usize, 9, 50] {
+        for cursor in 0..len {
+            for shown in [1usize, 2, 3, 9] {
+                let first = super::chooser::window_first(cursor, len, shown);
+                assert!(first <= cursor && cursor < first + shown, "len {len} cursor {cursor} shown {shown}: window starts {first}");
+            }
+        }
+    }
+}

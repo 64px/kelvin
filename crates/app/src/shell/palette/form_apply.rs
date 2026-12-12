@@ -3,6 +3,7 @@ use kelvin_engine::core::Call;
 use crate::shell::State;
 
 use super::form::Outcome;
+use crate::shell::feedback::Kind;
 
 pub(super) fn send_checked(s: &mut State, call: Call, then_steps: impl FnOnce(&mut State) + 'static) {
     let Some(form) = s.palette.form.as_mut() else { return };
@@ -28,7 +29,7 @@ pub(super) fn send_checked(s: &mut State, call: Call, then_steps: impl FnOnce(&m
             form.applying = false;
             form.outcome = Outcome::Failed(message);
         }
-        s.toast("Not done", error, false);
+        s.say(Kind::Refusal { near: None }, "Not done", error);
     };
     if call.command.starts_with("design_block.") {
         let applied = s.engine_apply(call.clone());

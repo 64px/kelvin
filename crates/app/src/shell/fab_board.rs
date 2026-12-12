@@ -12,6 +12,7 @@ use super::keymap::Action;
 use super::job_run;
 use super::palette::form::{ExportSpec, Form, JobSpec, Runner, Task};
 use super::State;
+use crate::shell::feedback::Kind;
 
 const DRILL_ARGS: [ArgDef; 12] = [
     ArgDef::new("format", ArgKind::Text, "").values(&["excellon", "gerber"]).default("\"excellon\""),
@@ -264,7 +265,7 @@ impl State {
     pub(super) fn fab_board(&mut self, action: Action) {
         let Some(spec) = spec_of(action) else { return };
         let Some(form) = Form::of_export(self, spec) else {
-            self.toast(spec.job.map_or("Export", |job| job.title), "The project has no board.", false);
+            self.say(Kind::Refusal { near: None }, spec.job.map_or("Export", |job| job.title), "The project has no board.");
             return;
         };
         self.ui.palette_open = true;

@@ -21,6 +21,7 @@ use super::palette::form::{ExportSpec, Extras, Form, JobOption, JobSpec, Runner,
 use super::palette::hotkeys::button;
 use super::State;
 use crate::theme::{Colors, text as ty};
+use crate::shell::feedback::Kind;
 
 const ARGS: [ArgDef; 45] = [
     ArgDef::new("format", ArgKind::Text, "").values(&["gerber", "post", "svg", "dxf", "pdf"]).default("\"gerber\""),
@@ -277,7 +278,7 @@ pub(super) fn generate_drill_files(s: &mut State) {
     if let Some(call) = super::palette::form_export::remembered(s)
         && let Err(error) = s.engine_apply(call)
     {
-        s.toast("Generate Drill Files", error, false);
+        s.say(Kind::Refusal { near: None }, "Generate Drill Files", error);
     }
     s.fab_board(super::Action::GenerateDrill);
 }
@@ -497,7 +498,7 @@ pub(super) fn board_defaults(form: &mut Form, engine: &Engine) {
 impl State {
     pub(super) fn plot_board(&mut self) {
         let Some(mut form) = Form::of_export(self, &SPEC) else {
-            self.toast("Plot", "The project has no board.", false);
+            self.say(Kind::Refusal { near: None }, "Plot", "The project has no board.");
             return;
         };
         if let Some(engine) = self.engine.as_ref() {
@@ -528,6 +529,9 @@ pub mod scenes {
         open(s);
         s.run_drc();
         s.wait_for_check();
+        if let Some(finished) = &mut s.checks.drc {
+            finished.seconds = 0.0;
+        }
     }
 
     pub fn pdf(s: &mut State) {

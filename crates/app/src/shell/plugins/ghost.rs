@@ -15,6 +15,7 @@ use super::super::engine_away::{Preview, Returned};
 use super::super::model::Proposal;
 use super::super::sheets::sheets_holding;
 use super::super::{BoardChange, State, View};
+use crate::shell::feedback::Kind;
 
 const RESULT_LINES: usize = 4;
 const LINE_LIMIT: usize = 72;
@@ -244,7 +245,7 @@ impl State {
             if let Some(reply) = &reply {
                 let _ = reply.send(Err(named.map_or_else(|| refusal.cause.clone(), |out| out.error(&refusal))));
             }
-            self.toast("Proposal rejected", label, false);
+            self.say(Kind::Info, "Proposal rejected", label);
             if on_board.is_empty() {
                 self.rebuild_sheet();
             } else {
@@ -279,12 +280,12 @@ impl State {
                     Some(out) => super::agent::text(out.text(&report, &[])),
                     None => report,
                 }));
-                self.toast("Proposal accepted", format!("{label}. Undo takes it back."), true);
+                self.say(Kind::HiddenEdit { undo: true }, "Proposal accepted", format!("{label}. Undo takes it back."));
                 self.refresh_after(&applied.diff);
             }
             Err(stale) => {
                 answer(Err(stale.to_string()));
-                self.toast("Not applied", "The design changed after the run. Run it again.", false);
+                self.say(Kind::Refusal { near: None }, "Not applied", "The design changed after the run. Run it again.");
                 self.refresh(BoardChange::Whole);
             }
         }
@@ -300,7 +301,7 @@ impl State {
         if let Some(reply) = reply {
             let _ = reply.send(Err("the user changed the design, so the proposal was dropped; run it again".into()));
         }
-        self.toast("Proposal dropped", format!("The design changed. Run {} again.", change.label), false);
+        self.say(Kind::Info, "Proposal dropped", format!("The design changed. Run {} again.", change.label));
         self.refresh(BoardChange::Whole);
         true
     }

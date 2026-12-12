@@ -7,6 +7,7 @@ use super::LENGTH;
 use crate::dialogs::{Button, Control, Dialog, Values, no_check, no_close, title_key, unchanged};
 use crate::shell::State;
 use crate::shell::palette::form::{self, Form};
+use crate::shell::feedback::Kind;
 
 static CONTROLS: [Control; 6] = [
     Control::new(ArgDef::new("merge_rects", ArgKind::Bool, "").default("false"), "Merge lines into rectangles", "Options"),
@@ -83,7 +84,7 @@ fn preview(s: &mut State) {
     let mut call = form.call();
     call.args["dry_run"] = Value::Bool(true);
     if let Err(error) = s.engine_apply(call) {
-        s.toast("Not done", error, false);
+        s.say(Kind::Refusal { near: None }, "Not done", error);
         return;
     }
     form::record_messages(s);

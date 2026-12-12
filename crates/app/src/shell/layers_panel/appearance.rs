@@ -13,6 +13,7 @@ use kelvin_render::pcb::{HighContrastMode, Opacities, ZoneDisplayMode};
 
 use super::super::State;
 use super::super::model::LayerRow;
+use crate::shell::feedback::Kind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tab {
@@ -242,7 +243,7 @@ impl State {
         }
         if let Some(failure) = self.take_view_settings_failure() {
             eprintln!("kelvin: the layer view could not be saved: {failure}");
-            self.toast("Layer view not saved", format!("{failure}. The view shows as it did when the project was opened."), false);
+            self.say(Kind::Refusal { near: None }, "Layer view not saved", format!("{failure}. The view shows as it did when the project was opened."));
         }
     }
 

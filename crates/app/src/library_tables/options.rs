@@ -4,13 +4,14 @@ use std::collections::BTreeMap;
 
 use kelvin_engine::library::TABLE_ROW_TYPE;
 use kelvin_engine::project::library_table::{format_options, parse_options};
-use rune::{Cursor, El, Tx, col, el, row, spacer, text};
+use rune::{Cursor, El, ScrollSpec, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 
 use super::{FORMAT, LibraryTables, NICKNAME, OPTIONS, TableKind, URI, panel};
 use crate::shell::State;
-use crate::shell::chrome::{caps, group_label};
-use crate::theme::{Colors, motion, radius, text as ty};
+use crate::shell::chrome::group_label;
+use crate::shell::dialog_shell;
+use crate::theme::{Colors, motion, radius, space, text as ty};
 
 type Choice = (&'static str, &'static str);
 
@@ -196,31 +197,31 @@ fn grid_pane(p: &LibraryTables, c: &Colors, options: &Options) -> El {
         row().key(format!("options-row-{index}")).h(ROW_H).px(4.0).gap(8.0).items_center().fill(if on { c.accent_wash } else { rune::Color::TRANSPARENT }).child(el().w(200.0).shrink().child(cell(p, options, index, 0))).child(cell(p, options, index, 1))
     });
     let buttons = row().gap(8.0).child(tool(p, "options-add", "Add Row", true, |s| s.options_add_row())).child(tool(p, "options-delete", "Delete Row", options.selected.is_some(), |s| s.options_delete()));
-    col().grow(1.0).min_w(0.0).gap(6.0).child(head).child(col().grow(1.0).min_h(0.0).children(lines)).child(buttons)
+    col().grow(1.0).min_w(0.0).gap(6.0).child(head).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(lines)).child(buttons)
 }
 
-fn ok(s: &mut State, _: &mut Tx) {
-    s.options_ok();
-}
-
-pub fn view(p: &LibraryTables, c: &Colors, window: [f32; 2]) -> Option<El> {
+pub fn view(s: &State, p: &LibraryTables, c: &Colors, window: [f32; 2]) -> Option<El> {
     let options = p.options.as_ref()?;
-    let w = WIDTH.min(window[0] - 48.0);
-    let h = HEIGHT.min(window[1] - 48.0);
-    let title = row().h(48.0).px(16.0).gap(16.0).items_center().child(text(format!("Options for Library '{}'", options.nickname)).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
-    let body = row().grow(1.0).min_h(0.0).px(16.0).py(8.0).gap(16.0).child(choices_pane(p, c, options)).child(grid_pane(p, c, options));
-    let footer = row()
-        .h(56.0)
-        .px(16.0)
-        .gap(12.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(spacer())
-        .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.options_cancel()).build(&p.kit).key("options-cancel"))
-        .child(Button::new("OK").variant(ButtonVariant::Submit).on_press_tx(ok).build(&p.kit).key("options-ok"));
-    let card = col().key("library-options").w(w).h(h).fill(c.raised).radius(radius::SHEET).border(0.5, c.edge).shadow(24.0, 64.0, c.shadow).clip_rounded(radius::SHEET).role("dialog").label("Library options").child(title).child(body).child(footer);
-    Some(el().key("library-options-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).fill(c.scrim).modal_tx(false, |s: &mut State, tx| {
-        tx.instant();
-        s.options_cancel();
-    }).center().child(card))
+    let content = row().w_full().h_full().min_h(0.0).px(16.0).py(8.0).gap(16.0).child(choices_pane(p, c, options)).child(grid_pane(p, c, options));
+    let spec = dialog_shell::Spec {
+        key: "library-options",
+        scrim: "library-options-scrim",
+        content: "library-options-content",
+        role: "dialog",
+        title: format!("Options for Library '{}'", options.nickname),
+        subject: None,
+        width: dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 },
+        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        top: None,
+        click_outside: false,
+        close: Some(State::options_cancel),
+    };
+    let footer = dialog_shell::Footer::Actions {
+        summary: None,
+        error: false,
+        extra: Vec::new(),
+        cancel: Some(("Cancel", State::options_cancel)),
+        primary: dialog_shell::Primary::Ready { key: "options-ok".to_owned(), label: "OK".to_owned(), press: State::options_ok },
+    };
+    Some(dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer))
 }

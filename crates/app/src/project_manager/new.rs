@@ -44,7 +44,7 @@ fn fab_preset(index: usize) -> Option<&'static Preset> {
     PRESETS.get(index.checked_sub(1)?)
 }
 
-fn remember_fab(s: &State, preset: Option<&Preset>) {
+fn remember_fab(preset: Option<&Preset>) {
     if !super::session() {
         return;
     }
@@ -119,7 +119,7 @@ pub fn create(s: &mut State, overwrite: bool) {
     match project_op("project.from_template", &args) {
         Ok(_) => {
             let preset = fab_preset(s.manager.fab_choice);
-            remember_fab(s, preset);
+            remember_fab(preset);
             let mut title = "Project made".to_string();
             let mut sentences: Vec<String> = Vec::new();
             let mut fab_rules_written = false;
@@ -148,7 +148,7 @@ pub fn create(s: &mut State, overwrite: bool) {
             super::open(s, &file, false);
             if !sentences.is_empty() {
                 let detail = sentences.join(" ");
-                s.toast(title, detail, false);
+                s.say(crate::shell::feedback::Kind::Info, title, detail);
             }
         }
         Err(error) => s.manager.form_error = Some(error.to_string()),

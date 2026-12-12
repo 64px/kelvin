@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 pub mod files;
 #[cfg(test)]
 mod control_tests;
@@ -350,7 +351,7 @@ fn back_up(project: &Path, settings: &AutoBackup, failures: &mpsc::Sender<String
 
 fn report_backup_failures(s: &mut State) -> bool {
     let Some(latest) = s.manager.backup_failures.1.try_iter().last() else { return false };
-    s.toast("Project backup failed", latest, false);
+    s.say(Kind::Info, "Project backup failed", latest);
     true
 }
 
@@ -426,7 +427,7 @@ pub fn run(s: &mut State, action: Action) {
 fn show_editor(s: &mut State, action: Action, view: Action, inactive: &str) {
     if s.manager.project().is_none() {
         let title = s.action_name(action);
-        s.toast(title, inactive, false);
+        s.say(Kind::Info, title, inactive);
         return;
     }
     s.manager.shown = false;
@@ -446,7 +447,7 @@ fn report(s: &mut State, title: &str, result: Result<serde_json::Value, kelvin_e
         Ok(value) => {
             let errors: Vec<String> = value["report"].as_array().into_iter().flatten().filter(|r| r["severity"] == "error").filter_map(|r| r["message"].as_str().map(str::to_string)).collect();
             if errors.is_empty() {
-                s.toast(title, done(&value), false);
+                s.say(Kind::Info, title, done(&value));
             } else {
                 s.manager.prompt = Some(Prompt::Failed { title: title.to_string(), message: errors.join("\n") });
             }
@@ -464,7 +465,7 @@ pub(crate) fn archive(s: &mut State, project: &Path, zip: PathBuf) {
         }
     });
     if let Err(refusal) = refused {
-        s.toast("Archive Project", refusal, false);
+        s.say(Kind::Info, "Archive Project", refusal);
     }
 }
 
@@ -484,7 +485,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                         let editor = editor.to_string_lossy().into_owned();
                         tree_ops::set_text_editor(&editor);
                         if let Err(error) = tree_ops::open_with(&editor, &files) {
-                            s.toast("Text editor", format!("Could not start the text editor: {error}"), false);
+                            s.say(Kind::Info, "Text editor", format!("Could not start the text editor: {error}"));
                         }
                     }
                     _ => s.manager.prompt = Some(Prompt::Failed { title: "No text editor selected".to_owned(), message: "No text editor is selected. Choose one in Preferences.".to_owned() }),
