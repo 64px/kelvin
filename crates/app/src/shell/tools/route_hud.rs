@@ -107,7 +107,6 @@ impl Hud {
         self.meter.is_some()
     }
 
-    #[cfg(test)]
     pub fn meter(&self) -> Option<&RouteMeter> {
         self.meter.as_ref()
     }
@@ -276,6 +275,30 @@ pub fn lines(s: &State, hud: &Hud) -> Option<Lines> {
     Some(Lines { layer: board.layer_name(meter.layer).to_string(), length: length(meter.length), size, impedance, model, total, pair })
 }
 
+fn highlighted(s: &State) -> Vec<El> {
+    let Some(pcb) = &s.pcb else { return Vec::new() };
+    s.net.into_iter().chain(s.also_nets.iter().copied()).take(2).filter_map(|net| {
+        let name = pcb.board().net_name(net);
+        if name.is_empty() {
+            return None;
+        }
+        let mark = pcb.highlight_layer(net).map(|layer| el().size(8.0, 8.0).radius(radius::MARK).fill(s.layer_color(LayerId(layer.0 as u8)).alpha(1.0)).a11y_hidden());
+        Some(row().h(ROW).gap(6.0).items_center().min_w(0.0).children(mark)
+            .child(text(name.to_owned()).font(ty::LABEL_STRONG).color(s.theme.c.ink).truncate().help_when_truncated(name.to_owned())))
+    }).collect()
+}
+
+pub(super) fn legend(s: &State) -> Option<El> {
+    let rows = highlighted(s);
+    if rows.is_empty() {
+        return None;
+    }
+    let size = [WIDTH, 2.0 * PAD_Y + ROW * rows.len() as f32];
+    let [x, y] = s.ui.pointer.or(s.ui.pointer_held).map_or([12.0, 12.0], |point| super::hint::place(s, point, size, super::canvas(s).viewport()));
+    Some(surface(&s.theme.c).key("net-highlight").pin(Some(x), Some(y), None, None).w(WIDTH).px(10.0).py(PAD_Y)
+        .transition(motion::at_once()).instant_changes().child(col().children(rows)))
+}
+
 pub fn card(s: &State, hud: &Hud, cursor: V2, items: &[PreviewItem]) -> Option<El> {
     let lines = lines(s, hud)?;
     let meter = hud.meter.as_ref()?;
@@ -288,7 +311,7 @@ pub fn card(s: &State, hud: &Hud, cursor: V2, items: &[PreviewItem]) -> Option<E
     let ohms = lines.impedance.unwrap_or_default();
     let size = el().min_w(0.0).child(text(lines.size).font(ty::FIGURE).color(c.ink_muted).truncate());
     let one_line = |words: String, font, color| row().items_center().min_w(0.0).child(text(words).font(font).color(color).truncate());
-    let mut rows: Vec<(f32, El)> = Vec::new();
+    let mut rows: Vec<(f32, El)> = highlighted(s).into_iter().map(|name| (ROW, name)).collect();
     match lines.pair {
         Some(pair) => {
             let [p, n] = pair.nets;

@@ -739,7 +739,13 @@ fn highlight(s: &mut State, nets: &[i32]) {
                 r.prior_net = (current == Some(net)).then_some(net);
                 r.highlighting = true;
             }
-            s.set_net(Some(net));
+            if current != Some(net) || s.also_nets != nets[1..] {
+                s.set_net(Some(net));
+                if nets.len() > 1 {
+                    s.also_nets.extend_from_slice(&nets[1..]);
+                    s.emphasize();
+                }
+            }
         }
         None if r.highlighting => {
             r.highlighting = false;

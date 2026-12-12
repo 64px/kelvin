@@ -526,6 +526,23 @@ impl Form {
                 field
             })
             .collect();
+        if command.name == "board.add_microwave_polygon" && let Some(at) = fields.iter().position(|f| f.def.name == "at") {
+            use kelvin_engine::core::ArgKind;
+            static XY: [ArgDef; 2] = [
+                ArgDef::new("x", ArgKind::Integer, "A length in nanometres.").default("0"),
+                ArgDef::new("y", ArgKind::Integer, "A length in nanometres.").default("0"),
+            ];
+            static WIDTH: ArgDef = ArgDef::new("track_width", ArgKind::Integer, "Pad width in nanometres.");
+            if let Some(width) = fields.iter_mut().find(|f| f.def.name == WIDTH.name) {
+                width.def = &WIDTH;
+            }
+            let properties = schema(&XY);
+            fields.splice(at..=at, XY.iter().map(|def| {
+                let mut field = Field::new(def, properties["properties"][def.name].clone());
+                field.input = Input::Text(TextEdit::new("0"));
+                field
+            }));
+        }
         apply_editing_options(s, command.name, &mut fields);
         Form {
             name: command.name,
@@ -837,6 +854,12 @@ impl Form {
             Some(dialog) => (dialog.args)(&self.values(), self),
             None => self.fields.iter().filter_map(|f| Some((f.def.name.to_owned(), f.value(self.units)?))).collect(),
         };
+        if self.name == "board.add_microwave_polygon" {
+            let mut args = args;
+            let at = ["x", "y"].map(|name| args.remove(name).unwrap_or(Value::from(0)));
+            args.insert("at".into(), json!(at));
+            return Call { command: self.name.into(), args: Value::Object(args) };
+        }
         match &self.creating {
             Some(creating) => {
                 let mut args = args;
@@ -1355,6 +1378,11 @@ fn field_view(form: &Form, index: usize, t: &crate::theme::Theme) -> El {
         Input::Toggle(on) => fields::toggle_field(field, index, *on, c),
         Input::Many(ticked) => super::form_many::many_field(field, index, ticked, c),
     };
+    if form.name == "board.add_microwave_polygon" {
+        let label = el().w(DIALOG_LABEL_W).child(text(field.label.clone()).font(ty::LABEL).color(c.ink_muted));
+        let error = field.error.as_ref().map(|reason| text(reason.clone()).font(ty::LABEL).color(c.error).wrap());
+        return col().key(format!("field-{}", field.def.name)).w_full().child(parts::field_row(label, control.grow(1.0).min_w(0.0), false)).children(error);
+    }
     let head = if matches!(field.input, Input::Text(_)) { focus_on_press(row(), field.def.name) } else { row() }
         .gap(crate::theme::step::S1H)
         .items_center()
@@ -1522,6 +1550,13 @@ pub(super) fn dialog_row(form: &Form, index: usize, help: &'static str, inline: 
         Some(press) => row().gap(crate::theme::step::S1H).items_center().grow(1.0).min_w(0.0).child(control).child(super::hotkeys::button(&format!("browse-{}", field.def.name), "Browse…", false, &t.kit).on_press(press)),
         None => control,
     };
+    let control = if form.name == "route.set_settings" && matches!(field.def.name, "shove_vias" | "jump_over_obstacles")
+        && form.values().get("mode").and_then(Value::as_str) != Some("shove")
+    {
+        control.inert().disabled(true).opacity(crate::theme::motion::DISABLED_OPACITY)
+    } else {
+        control
+    };
     let first_line = ((matches!(field.input, Input::Choice(_)) && !field.three_state) || field.has_picker()).then(|| if inline.is_some() { FIELD_H } else { 28.0 });
     let mut label = row().w(label_w).items_center().gap(crate::theme::step::S1H);
     label = match &field.source {
@@ -1571,6 +1606,11 @@ fn dialog_fields(s: &State, form: &Form, dialog: &Dialog, c: &Colors) -> El {
         }
         fields = parts::headed(fields, control.section, &mut section, c);
         fields = fields.child(dialog_row(form, i, control.help, control.beside, control.browse, &s.theme, label_w));
+        if dialog.command == "board.place_tuning_pattern" && matches!(control.def.name, "target_length" | "target_delay")
+            && let Some(caption) = super::super::tools::meander::target_caption(s, &values, control.def.name)
+        {
+            fields = fields.child(text(caption).font(ty::FIGURE).color(c.ink_muted).wrap());
+        }
     }
     fields = fields.children(form_alternates::section(form, dialog, &s.theme));
     let zones = crate::dialogs::pcb::zone_manager::order(s, form);
@@ -1592,13 +1632,16 @@ pub(crate) fn engine_form(form: &Form) -> bool {
 }
 
 pub(crate) fn about_text(form: &Form) -> String {
+    if form.name == "board.add_microwave_polygon" {
+        return "Choose a shape file. Its X and Y scales set the polygon size.".into();
+    }
     let unit = length(0, form.units).1;
     form.description.replace("in nanometres", &format!("in {unit}")).replace("nanometres", unit)
 }
 
 pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
     let c = &s.theme.c;
-    let about = (form.dialog.is_none() && !form.export.as_ref().is_some_and(|export| export.log.is_some())).then(|| el().w_full().px(space::DIALOG_PAD).pt(8.0).child(text(about_text(form)).font(ty::LABEL).color(c.ink_muted).w_full().max_lines(3)));
+    let about = (form.dialog.is_none() && !form.export.as_ref().is_some_and(|export| export.log.is_some())).then(|| el().w_full().px(space::DIALOG_PAD).pt(8.0).child(text(about_text(form)).font(ty::LABEL).color(c.ink_muted).w_full().wrap().max_lines(3)));
     let reported = form.export.as_ref().is_some_and(|export| export.log.is_some());
     let below = form.export.as_ref().and_then(|export| export.spec.job).and_then(|job| job.extras).and_then(|extras| (extras.below)(s, c));
     let fields = match form.dialog {

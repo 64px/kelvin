@@ -5,7 +5,8 @@ use std::collections::HashSet;
 use kelvin_engine::core::{Call, Engine};
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
-use kelvin_engine::pcb::generator::TuningStatus;
+use kelvin_engine::pcb::drc::describe::track_length;
+use kelvin_engine::pcb::generator::{self, TuningMode, TuningPattern, TuningStatus};
 use kelvin_engine::pcb::layer::PcbLayerId;
 use kelvin_engine::pcb::track::{BoardTrack, Track};
 use rune::{Drag, El, LineCap, Mods, Phase, Shape, canvas};
@@ -19,7 +20,6 @@ use super::select::DRAG_SLOP;
 use super::draw_marks;
 use super::{Active, editor, per_point, screen, world};
 use crate::shell::palette::form::Creating;
-use crate::shell::feedback::Kind;
 
 const PICK_SLOP: f64 = 3.0;
 
@@ -66,8 +66,10 @@ pub(super) struct MovedPattern {
 
 struct Pattern {
     strokes: Vec<Stroke>,
-    status: TuningStatus,
-    length: i64,
+    call: Call,
+    result: TuningPattern,
+    added: i64,
+    skew: Option<i64>,
 }
 
 #[derive(Default)]
@@ -77,7 +79,7 @@ pub struct Meander {
     hover: Option<Kiid>,
     cursor: V2,
     snapper: Snapper,
-    preview: Option<Result<Pattern, String>>,
+    preview: Option<Result<Box<Pattern>, String>>,
     masked: Option<Stroke>,
 }
 
@@ -126,6 +128,43 @@ fn settings_in_force(s: &mut State) -> Value {
     now
 }
 
+fn track_target(s: &State) -> Option<(i64, Option<i32>)> {
+    let engine = s.engine.as_ref()?;
+    let board = &engine.design().board.as_ref()?.1;
+    let (id, preview) = match &s.tools.active {
+        Some(Active::Meander(m)) if m.mode == Mode::DiffPairSkew => return None,
+        Some(Active::Meander(m)) => (m.picked.map(|p| p.0).or(m.hover), m.preview.as_ref().and_then(|p| p.as_ref().ok())),
+        _ => (None, None),
+    };
+    let id = id.or_else(|| s.selected.iter().copied().next().filter(|_| s.selected.len() == 1))?;
+    let track = board.tracks.iter().find_map(|t| match t {
+        BoardTrack::Track(t) if t.uuid == id => Some(t),
+        _ => None,
+    })?;
+    let length = preview.filter(|p| p.result.tuning_mode == TuningMode::Single && p.result.tuning_length > p.added)
+        .map_or_else(|| track_length(track).round() as i64, |p| p.result.tuning_length - p.added);
+    let delay = engine.project.as_ref().and_then(|project| {
+        let settings = kelvin_engine::pcb::net_settings::NetSettings::load(Some(&project.file), &board.legacy);
+        let name = settings.effective_net_class(board.net_name(track.net)).tuning_profile;
+        let profiles = kelvin_engine::pcb::length_delay::tuning_profiles::read_tuning_profiles(&project.file);
+        Some(profiles.iter().find(|p| p.profile_name == name)?.track_propagation_entries_map.get(&track.layer)?.get_delay(false))
+    }).filter(|&rate| rate > 0);
+    Some((length, delay))
+}
+
+pub(crate) fn target_caption(s: &State, values: &crate::dialogs::Values, field: &str) -> Option<String> {
+    let value = values.get(field)?.as_i64()?;
+    let Some((length, rate)) = track_target(s) else {
+        return (field == "target_delay").then(|| "Pick a track with a tuning profile to see the equivalent length.".into());
+    };
+    if field == "target_length" {
+        return (value == length).then(|| "From this track".into());
+    }
+    let Some(rate) = rate else { return Some("No delay profile for this layer.".into()) };
+    let equivalent = length_text(s, value as f64 * 1e12 / f64::from(rate));
+    Some(format!("{equivalent} at {} ps/mm", f64::from(rate) / 1e6))
+}
+
 fn open_settings(s: &mut State) {
     if s.ui.view != super::super::View::Board || s.engine.is_none() {
         return;
@@ -135,6 +174,15 @@ fn open_settings(s: &mut State) {
         let (skew, skew_delay) = (current["target_skew"].take(), current["target_skew_delay"].take());
         current["target_length"] = skew;
         current["target_delay"] = skew_delay;
+    }
+    if let Some((length, rate)) = track_target(s) {
+        current["target_length"] = json!(length);
+        if let Some(rate) = rate {
+            let ps = (length as f64 * f64::from(rate) / 1e12).round() as i64;
+            if ps <= 2147 {
+                current["target_delay"] = json!(ps);
+            }
+        }
     }
     let creating = Creating { command: "board.place_tuning_pattern", base: json!({}), layer: PcbLayerId(0), net: 0, flat: true };
     crate::dialogs::open_new(s, &crate::dialogs::pcb::TUNING_SETTINGS, creating);
@@ -178,7 +226,7 @@ pub fn settings_scene(s: &mut State, target: bool) {
     if target {
         let mut now = options(s);
         now["override_custom_rules"] = json!(true);
-        now["target_length"] = json!(50_000_000);
+        scene(s, "hover");
         s.tools.tuning = Some(Box::new(now));
     }
     open_settings(s);
@@ -189,6 +237,7 @@ pub fn delay_scene(s: &mut State) {
     let mut now = options(s);
     now["override_custom_rules"] = json!(true);
     now["time_domain"] = json!(true);
+    scene(s, "hover");
     now["target_delay"] = json!(750);
     s.tools.tuning = Some(Box::new(now));
     open_settings(s);
@@ -290,23 +339,43 @@ fn place_call(mode: Mode, track: Kiid, at: V2, to: V2, options: &Value) -> Call 
 }
 
 fn preview(engine: &mut Engine, call: Call) -> Result<Pattern, String> {
-    engine
-        .preview_batch_with(&[call], |design, diff| {
-            let added: HashSet<String> = diff.added.iter().map(|change| change.id.clone()).collect();
-            let board = design.pcb();
-            let strokes = board
-                .tracks
-                .iter()
-                .filter_map(|track| match track {
-                    BoardTrack::Track(track) if added.contains(&track.uuid.to_string()) => Some(stroke(track)),
-                    _ => None,
-                })
-                .collect();
-            let pattern = board.generators.iter().find(|generator| added.contains(&generator.uuid.to_string())).map(|generator| &generator.pattern);
-            Pattern { strokes, status: pattern.map_or(TuningStatus::Tuned, |pattern| pattern.status), length: pattern.map_or(0, |pattern| pattern.tuning_length) }
-        })
-        .map(|(_, pattern)| pattern)
-        .map_err(|failure| failure.error.to_string())
+    let before = engine.design().pcb().tracks.clone();
+    let (_, preview) = engine.preview_batch_with(std::slice::from_ref(&call), |design, diff| {
+        let ids = |changes: &[kelvin_engine::core::ItemChange]| changes.iter().filter_map(|change| Kiid::parse(&change.id)).collect::<HashSet<_>>();
+        let added = ids(&diff.added);
+        let board = design.pcb();
+        let result = board.generators.iter().find(|g| added.contains(&g.uuid))?.pattern.clone();
+        let mut lengths = std::collections::BTreeMap::<i32, f64>::new();
+        let mut strokes = Vec::new();
+        let mut delta = 0.0;
+        for item in board.tracks.iter() {
+            let BoardTrack::Track(track) = item else { continue };
+            if added.contains(&track.uuid) {
+                strokes.push(stroke(track));
+                delta += track_length(track);
+                lengths.entry(track.net).or_default();
+            }
+        }
+        let removed = ids(&diff.removed);
+        for item in before.iter() {
+            if let BoardTrack::Track(track) = item && removed.contains(&track.uuid) {
+                delta -= track_length(track);
+            }
+        }
+        let skew = if result.tuning_mode == TuningMode::DiffPair && lengths.len() == 2 {
+            for item in board.tracks.iter() {
+                if let BoardTrack::Track(track) = item && let Some(total) = lengths.get_mut(&track.net) {
+                    *total += track_length(track);
+                }
+            }
+            Some((lengths.first_key_value()?.1 - lengths.last_key_value()?.1).abs().round() as i64)
+        } else {
+            None
+        };
+        Some((strokes, result, delta.round() as i64, skew))
+    }).map_err(|failure| failure.error.to_string())?;
+    let (strokes, result, added, skew) = preview.ok_or("No tuning pattern at this point.")?;
+    Ok(Pattern { strokes, call, result, added, skew })
 }
 
 pub(super) fn moved_pattern(engine: &mut Engine, generator: Kiid, dx: i64, dy: i64) -> Option<MovedPattern> {
@@ -362,7 +431,7 @@ fn refresh(s: &mut State) {
     let Some(engine) = s.engine.as_mut() else { return };
     let result = preview(engine, place_call(mode, track, at, to, &options));
     if let Some(m) = state_of(s) {
-        m.preview = Some(result);
+        m.preview = Some(result.map(Box::new));
         m.masked = masked;
     }
 }
@@ -401,19 +470,13 @@ fn click(s: &mut State, at: V2) {
                 refresh(s);
             }
         }
-        Some((track, first)) => {
-            let mode = m.mode;
-            let tuning = match &m.preview {
-                Some(Ok(pattern)) => Some((pattern.length, pattern.status)),
-                _ => None,
+        Some(_) => {
+            let Some(Ok(pattern)) = m.preview.take() else {
+                refresh(s);
+                return;
             };
-            let tuned = tuning.map(|(length, status)| format!("{}, {}.", length_text(s, length as f64), status_word(status)));
-            let call = place_call(mode, track, first, at, &options(s));
-            match s.engine_apply(call) {
-                Ok(Some((description, count))) => s.say(Kind::HiddenEdit { undo: true }, description, tuned.unwrap_or_else(|| format!("{count} items changed."))),
-                Ok(None) => {}
-                Err(error) => s.say(Kind::Refusal { near: None }, "Not done", error),
-            }
+            let applied = s.engine_apply(pattern.call);
+            s.say_applied(&["board.place_tuning_pattern"], applied);
             if let Some(m) = state_of(s) {
                 m.picked = None;
                 m.preview = None;
@@ -443,7 +506,7 @@ pub fn overlay(s: &State, m: &Meander) -> Vec<El> {
             shape = line(shape, &hovered, draw_marks::stroke(hovered.width as f32, scale), s.layer_color(super::super::model::LayerId(hovered.layer as u8)));
         }
     }
-    if let Some(masked) = &m.masked {
+    if matches!(m.preview, Some(Ok(_))) && let Some(masked) = &m.masked {
         shape = line(shape, masked, masked.width as f32 * scale + 2.0, c.ground);
     }
     if let Some(Ok(pattern)) = &m.preview {
@@ -455,11 +518,67 @@ pub fn overlay(s: &State, m: &Meander) -> Vec<El> {
         }
     }
     out.push(canvas(shape).key("tune").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
-    if let (Some((_, first)), Some(Ok(pattern))) = (m.picked, &m.preview) {
-        let lines = vec![length_text(s, pattern.length as f64), status_word(pattern.status).to_owned()];
-        out.push(readout(s, lines, first, m.cursor, to_screen(m.cursor)));
+    if let Some(Ok(pattern)) = &m.preview {
+        let p = &pattern.result;
+        let achieved = achieved(s, p);
+        let first = match p.tuning_mode {
+            TuningMode::Single => achieved,
+            TuningMode::DiffPair => match pattern.skew {
+                Some(skew) => format!("{achieved} · copper skew {}", length_text(s, skew as f64)),
+                None => achieved,
+            },
+            TuningMode::DiffPairSkew => format!("{} added · {achieved}", signed(s, pattern.added)),
+        };
+        let lines = vec![first, target(s, p)];
+        out.push(readout(s, lines, p.origin, p.end, to_screen(p.end)));
     }
     out
+}
+
+fn signed(s: &State, length: i64) -> String {
+    let prefix = if length > 0 { "+" } else { "" };
+    format!("{prefix}{}", length_text(s, length as f64))
+}
+
+fn achieved(s: &State, p: &TuningPattern) -> String {
+    let value = length_text(s, p.tuning_length as f64);
+    match p.tuning_mode {
+        TuningMode::Single => value,
+        TuningMode::DiffPair => format!("{value} longer path"),
+        TuningMode::DiffPairSkew => format!("skew {value}"),
+    }
+}
+
+fn target(s: &State, p: &TuningPattern) -> String {
+    let skew = p.tuning_mode == TuningMode::DiffPairSkew;
+    let unset = i64::from(generator::SKEW_UNCONSTRAINED);
+    let (value, limit) = if skew { (i64::from(p.target_skew.opt), unset) } else { (p.target_length.opt, generator::LENGTH_UNCONSTRAINED) };
+    if p.is_time_domain {
+        let (delay, limit) = if skew { (i64::from(p.target_skew_delay.opt), unset) } else { (p.target_delay.opt, generator::DELAY_UNCONSTRAINED) };
+        if delay != limit {
+            return format!("Target {} ps · {}", delay as f64 / 1e6, status_word(p.status));
+        }
+    }
+    if value == limit {
+        return "No length target".into();
+    }
+    format!("Target {} ({})", length_text(s, value as f64), signed(s, p.tuning_length - value))
+}
+
+pub(crate) fn tuning_detail(s: &State, moved: bool) -> Option<String> {
+    let id = Kiid::parse(s.last_output["id"].as_str()?)?;
+    let board = s.engine.as_ref()?.design().pcb();
+    let generator = board.generators.iter().find(|g| g.uuid == id)?;
+    let p = &generator.pattern;
+    let value = achieved(s, p);
+    let targeted = p.is_time_domain || p.target_length.opt != generator::LENGTH_UNCONSTRAINED || p.tuning_mode != TuningMode::Single;
+    if moved || !targeted {
+        let members: HashSet<_> = generator.members.iter().copied().collect();
+        let count = board.tracks.iter().filter(|t| matches!(t, BoardTrack::Track(track) if members.contains(&track.uuid))).count();
+        Some(format!("Track retuned to {value} ({count} segments/arcs)"))
+    } else {
+        Some(format!("{value} · {}", target(s, p)))
+    }
 }
 
 fn length_text(s: &State, length: f64) -> String {
@@ -475,6 +594,14 @@ fn status_word(status: TuningStatus) -> &'static str {
         TuningStatus::TooLong => "too long",
         TuningStatus::TooShort => "too short",
         TuningStatus::Tuned => "tuned",
+    }
+}
+
+pub(super) fn pointer_hint(m: &Meander) -> Option<&'static str> {
+    match &m.preview {
+        Some(Ok(_)) => Some("Click to place · Esc to cancel"),
+        Some(Err(_)) => None,
+        None => Some("Click a track to tune"),
     }
 }
 
@@ -525,7 +652,7 @@ pub fn place_patterns(s: &mut State, count: usize) {
 
 fn scene_drag(s: &mut State) {
     place_patterns(s, 1);
-    let Some(generator) = s.engine.as_ref().and_then(|engine| engine.design().pcb().generators.first().cloned()) else { return };
+    let Some(generator) = s.engine.as_ref().and_then(|engine| engine.design().pcb().generators.last().cloned()) else { return };
     let origin = generator.pattern.origin;
     let canvas = &mut s.canvases[super::super::BOARD];
     canvas.center = [f64::from(origin.x), f64::from(origin.y)];
@@ -538,7 +665,7 @@ fn scene_drag(s: &mut State) {
 
 fn scene_click(s: &mut State) {
     place_patterns(s, 1);
-    let Some(generator) = s.engine.as_ref().and_then(|engine| engine.design().pcb().generators.first().cloned()) else { return };
+    let Some(generator) = s.engine.as_ref().and_then(|engine| engine.design().pcb().generators.last().cloned()) else { return };
     let Some(BoardTrack::Track(member)) = s.engine.as_ref().and_then(|engine| engine.design().pcb().tracks.iter().find(|track| track.uuid() == generator.members[0]).cloned()) else { return };
     let middle = V2::new((member.start.x + member.end.x) / 2, (member.start.y + member.end.y) / 2);
     let canvas = &mut s.canvases[super::super::BOARD];
@@ -573,15 +700,18 @@ pub fn scene(s: &mut State, state: &str) {
             moved(s, point, Mods::default());
         }
         _ => {
+            s.ui.pointer = Some(screen(s, editor(s).mirror(s, to)));
             let Some(m) = state_of(s) else { return };
             m.picked = Some((track, at));
             m.cursor = to;
             refresh(s);
+            if mode != Mode::DiffPairSkew && let Some(Ok(preview)) = state_of(s).and_then(|m| m.preview.as_ref()) {
+                let target = preview.result.tuning_length / 1_000_000 * 1_000_000;
+                s.tools.tuning = Some(Box::new(json!({ "override_custom_rules": true, "target_length": target })));
+                refresh(s);
+            }
             if state == "commit" {
                 click(s, to);
-                if let Some(m) = state_of(s) {
-                    m.cursor = to;
-                }
             }
         }
     }
@@ -608,7 +738,11 @@ mod tests {
         assert!(state_of(&mut s).is_some_and(|m| m.picked.is_none()), "Esc goes back to picking");
         click(&mut s, at);
         state_of(&mut s).unwrap().cursor = to;
-        click(&mut s, to);
+        refresh(&mut s);
+        let preview = state_of(&mut s).unwrap().preview.as_ref().unwrap().as_ref().unwrap().result.clone();
+        click(&mut s, at);
+        let placed = &s.engine.as_ref().unwrap().design().pcb().generators.last().unwrap().pattern;
+        assert_eq!((placed.end, placed.tuning_length), (preview.end, preview.tuning_length), "release jitter must not change the preview");
         assert_eq!(generators(&s), before + 1);
         assert!(state_of(&mut s).is_some_and(|m| m.picked.is_none()), "the tool waits for the next track");
         s.engine.as_mut().unwrap().undo().unwrap();
@@ -631,6 +765,7 @@ mod tests {
             click(&mut s, at);
             assert!(matches!(state_of(&mut s).unwrap().preview, Some(Ok(_))), "the picked pair shows a preview");
             state_of(&mut s).unwrap().cursor = to;
+            refresh(&mut s);
             click(&mut s, to);
             assert!(tracks(&s) > before, "the pattern adds tracks");
             s.engine.as_mut().unwrap().undo().unwrap();
@@ -650,7 +785,7 @@ mod tests {
         state_of(&mut s).unwrap().cursor = to;
         refresh(&mut s);
         let strokes = |s: &mut State| match &state_of(s).unwrap().preview {
-            Some(Ok(pattern)) => pattern.strokes.iter().map(|stroke| stroke.points.len()).sum::<usize>() as i64 * 1_000_000 + pattern.length,
+            Some(Ok(pattern)) => pattern.strokes.iter().map(|stroke| stroke.points.len()).sum::<usize>() as i64 * 1_000_000 + pattern.result.tuning_length,
             _ => -1,
         };
         let plain = strokes(&mut s);

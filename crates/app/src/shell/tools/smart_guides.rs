@@ -1,4 +1,4 @@
-use kelvin_app::canvas::guides::{self, Extent, Gap, Guided, Line, Solid, Target};
+use kelvin_app::canvas::guides::{self, Extent, Gap, Guided, Solid, Target};
 use kelvin_engine::geom::V2;
 use kelvin_engine::geom::box2::Box2I;
 use kelvin_engine::kiid::Kiid;
@@ -26,19 +26,12 @@ const SMALLEST_REACH_POINTS: f64 = 2.0;
 const NEARBY_POINTS: f64 = 360.0;
 const VISIBLE_POINTS: f64 = 5.0;
 const SEGMENT_NM: i64 = 2_000_000;
-const MARK: f32 = 3.0;
 const TICK: f32 = 5.0;
 const LABEL_ROOM: [f32; 2] = [160.0, 24.0];
 const SMALLEST_GAP: f32 = 3.0;
 const LINE: f32 = 1.5;
 const CASING: f32 = 4.5;
 const BAND: f32 = 0.24;
-
-impl Smart {
-    pub(super) fn placed(&self, by: V2) -> Extent {
-        self.moving.moved(by)
-    }
-}
 
 pub struct Smart {
     made_for: Seen,
@@ -317,6 +310,21 @@ pub fn scene(s: &mut State, at: [f64; 2], points_per_mm: f64) {
     s.canvases[BOARD].jump_to(([at[0] * 1e6, at[1] * 1e6], points_per_mm * 1e-6));
 }
 
+pub fn alignment_scene(s: &mut State, at: [f64; 2], points_per_mm: f64) {
+    scene(s, at, points_per_mm);
+    let Some((_, board)) = s.engine.as_ref().and_then(|e| e.design().board.as_ref()) else { return };
+    let part = |name: &str| board.footprints.iter().find(|fp| fp.reference() == name);
+    let (Some(column), Some(moving)) = (part("R1"), part("R6")) else { return };
+    let (id, start) = (moving.uuid, moving.pos);
+    let end = V2::new(column.pos.x + 60_000, start.y - 500_000);
+    s.set_selection([id].into_iter().collect());
+    s.ui.pointer = Some(screen(s, start));
+    s.run(super::super::keymap::Action::Move);
+    let point = screen(s, end);
+    s.ui.pointer = Some(point);
+    super::edit::moved(s, point, rune::Mods::default());
+}
+
 pub fn gap_scene(s: &mut State, gap: i32, axis: usize, points_per_mm: f64) {
     const ROW: V2 = V2::new(150_000_000, 20_000_000);
     const ASIDE: i32 = 8_000_000;
@@ -342,24 +350,46 @@ pub fn gap_scene(s: &mut State, gap: i32, axis: usize, points_per_mm: f64) {
     super::edit::moved(s, point, rune::Mods::default());
 }
 
-pub fn overlay(s: &State, guided: &Guided, placed: Option<Extent>) -> Vec<El> {
+pub fn overlay(s: &State, guided: &Guided) -> Vec<El> {
     if guided.lines.is_empty() && guided.gaps.is_empty() {
         return Vec::new();
     }
     let color = s.theme.c.guide;
     let mut bands = Shape::new();
     let mut strokes: Vec<([f32; 2], [f32; 2])> = Vec::new();
-    let cap = (48.0 / super::canvas(s).points_per_nm.max(1e-9)) as i32;
-    for line in &guided.lines {
-        let clip = placed.map(|extent| {
-            let across = 1 - line.axis;
-            let (lo, hi) = if across == 0 { (extent.lo.x, extent.hi.x) } else { (extent.lo.y, extent.hi.y) };
-            [lo.saturating_sub(cap), hi.saturating_add(cap)]
-        });
-        line_strokes(s, line, clip, &mut strokes);
-    }
+    let mut ticked = |from: [f32; 2], to: [f32; 2], axis: usize| {
+        strokes.push((from, to));
+        let side = if axis == 0 { [0.0, TICK] } else { [TICK, 0.0] };
+        for end in [from, to] {
+            strokes.push(([end[0] - side[0], end[1] - side[1]], [end[0] + side[0], end[1] + side[1]]));
+        }
+    };
     let mut labels = Vec::new();
-    for (k, gap) in guided.gaps.iter().enumerate() {
+    let mut labelled = [false; 2];
+    let mut label = |from: [f32; 2], to: [f32; 2], axis: usize, length: i64| {
+        if labelled[axis] || (to[axis] - from[axis]).abs() < SMALLEST_GAP {
+            return;
+        }
+        labelled[axis] = true;
+        let middle = [(from[0] + to[0]) / 2.0, (from[1] + to[1]) / 2.0];
+        let said = tidy(&length_text(length, s.doc.cursor.units));
+        let label = el().key(format!("guide-gap-{axis}"))
+            .px(crate::theme::step::S1H).py(crate::theme::step::HALF)
+            .radius(radius::KEYCAP)
+            .fill(s.theme.c.ground)
+            .transition(motion::at_once())
+            .instant_changes()
+            .child(text(said).font(ty::BODY_STRONG.features("'tnum' 1")).color(s.theme.c.ink));
+        labels.push(centred_on(middle, axis).child(label));
+    };
+    for line in &guided.lines {
+        let [from, to] = line.span.map(|n| screen(s, if line.axis == 0 { V2::new(line.at, n) } else { V2::new(n, line.at) }));
+        ticked(from, to, 1 - line.axis);
+        if guided.gaps.is_empty() {
+            label(from, to, 1 - line.axis, i64::from(line.span[1]) - i64::from(line.span[0]));
+        }
+    }
+    for gap in &guided.gaps {
         let (from, to) = gap_ends(s, gap);
         if (to[0] - from[0]).hypot(to[1] - from[1]) < SMALLEST_GAP {
             continue;
@@ -367,23 +397,8 @@ pub fn overlay(s: &State, guided: &Guided, placed: Option<Extent>) -> Vec<El> {
         let corner = |along: i32, across: i32| screen(s, if gap.axis == 0 { V2::new(along, across) } else { V2::new(across, along) });
         let [low, high] = gap.span;
         bands = bands.fill(vec![corner(gap.from, low), corner(gap.to, low), corner(gap.to, high), corner(gap.from, high)], color.alpha(BAND));
-        strokes.push((from, to));
-        let side = if gap.axis == 0 { [0.0, TICK] } else { [TICK, 0.0] };
-        for end in [from, to] {
-            strokes.push(([end[0] - side[0], end[1] - side[1]], [end[0] + side[0], end[1] + side[1]]));
-        }
-        if !guided.gaps[..k].iter().any(|other| other.axis == gap.axis) {
-            let middle = [(from[0] + to[0]) / 2.0, (from[1] + to[1]) / 2.0];
-            let said = tidy(&length_text(i64::from(gap.to - gap.from), s.doc.cursor.units));
-            let label = el().key(format!("guide-gap-{}", gap.axis))
-                .px(4.0)
-                .radius(radius::KEYCAP)
-                .fill(color)
-                .transition(motion::at_once())
-                .instant_changes()
-                .child(text(said).font(ty::MICRO).color(s.theme.c.guide_ink));
-            labels.push(centred_on(middle, gap.axis).child(label));
-        }
+        ticked(from, to, gap.axis);
+        label(from, to, gap.axis, i64::from(gap.to) - i64::from(gap.from));
     }
     let casing = s.theme.c.ground;
     let under = strokes.iter().fold(bands, |shape, &(a, b)| shape.line(a, b, CASING, LineCap::Round, casing));
@@ -413,27 +428,6 @@ fn tidy(said: &str) -> String {
 fn gap_ends(s: &State, gap: &Gap) -> ([f32; 2], [f32; 2]) {
     let at = |along: i32| screen(s, if gap.axis == 0 { V2::new(along, gap.cross) } else { V2::new(gap.cross, along) });
     (at(gap.from), at(gap.to))
-}
-
-fn line_strokes(s: &State, line: &Line, clip: Option<[i32; 2]>, out: &mut Vec<([f32; 2], [f32; 2])>) {
-    let at = |across: i32| screen(s, if line.axis == 0 { V2::new(line.at, across) } else { V2::new(across, line.at) });
-    let span = match clip {
-        Some([lo, hi]) => [line.span[0].max(lo), line.span[1].min(hi)],
-        None => line.span,
-    };
-    if span[1] < span[0] {
-        return;
-    }
-    out.push((at(span[0]), at(span[1])));
-    for &mark in &line.marks {
-        let across = if line.axis == 0 { mark.y } else { mark.x };
-        if clip.is_some_and(|[lo, hi]| across < lo || across > hi) {
-            continue;
-        }
-        let p = screen(s, mark);
-        out.push(([p[0] - MARK, p[1] - MARK], [p[0] + MARK, p[1] + MARK]));
-        out.push(([p[0] - MARK, p[1] + MARK], [p[0] + MARK, p[1] - MARK]));
-    }
 }
 
 #[cfg(test)]

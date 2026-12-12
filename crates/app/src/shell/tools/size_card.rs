@@ -7,16 +7,14 @@ use kelvin_engine::router::pns_kicad_iface::SizeChoice;
 use rune::{Color, Cursor, El, Key, KeyEvent, TextEdit, Tx, col, edit_access, el, icon, row, spacer, text, text_input};
 use serde_json::json;
 
-use super::super::chrome::surface;
+use super::super::chrome::{self, surface};
 use super::super::model::{Units, field_length, length};
 use super::super::palette::form::length_nm;
-use super::super::{State, View};
+use super::super::{List, State, View};
 use super::route;
 use crate::theme::{motion, radius, space, text as ty};
 
 const CARD_W: f32 = 300.0;
-const FIELD_H: f32 = 28.0;
-const FIELD_W: f32 = 120.0;
 const VISIBLE_ROWS: f32 = 12.0;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -51,6 +49,9 @@ impl Field {
 }
 
 pub struct SizeCard {
+    entries: Vec<Entry>,
+    effective: String,
+    custom: bool,
     width: TextEdit,
     diameter: TextEdit,
     drill: TextEdit,
@@ -74,14 +75,46 @@ pub fn open(s: &mut State) {
         return;
     }
     let Some(engine) = s.engine.as_ref() else { return };
+    let Some((_, board)) = &engine.design().board else { return };
+    let meter = match &s.tools.active {
+        Some(super::Active::Route(r)) if r.routing() => r.hud.meter(),
+        _ => None,
+    };
+    let net = meter.and_then(|m| m.nets.first().map(|n| n.code)).or(s.net)
+        .or_else(|| { let pcb = s.pcb.as_ref()?; pcb.selection_nets(pcb.board(), &s.selected).first().copied() });
+    let settings = kelvin_engine::pcb::net_settings::NetSettings::load(engine.project.as_ref().map(|p| &p.file), &board.legacy);
+    let class = settings.effective_net_class(net.map_or("", |code| board.net_name(code)));
     let sizes = engine.route_sizes();
     let units = s.doc.cursor.units;
     let shown = |nm: i32| TextEdit::new(&field_length(i64::from(nm), units));
-    let mut width = shown(sizes.custom_track_width);
+    let nm = meter.map_or_else(|| sizes.current_track_width(&class), |m| m.width);
+    let mut width = shown(nm);
     width.set_selection(0, width.text.len());
+    let rows = Rows { sizes: &sizes, units };
+    let mut entries = rows.entries(&class);
+    let mut next_class = 2;
+    for other in std::iter::once(&settings.default_net_class).chain(settings.net_classes.values()) {
+        if other.name() == class.name() || !other.track_width.has() {
+            continue;
+        }
+        let mut other = other.clone();
+        other.add_missing_defaults(&settings.default_net_class);
+        entries.insert(next_class, Entry {
+            key: format!("size-class-{}", other.name()),
+            label: format!("{}  {}", other.name(), rows.mm(other.track_width.get())),
+            on: false,
+            args: json!({ "choice": "custom", "width": other.track_width.get(), "via_diameter": other.via_diameter.get(), "via_drill": other.via_drill.get() }),
+        });
+        next_class += 1;
+    }
+    let diameter = shown(sizes.current_via_size(&class));
+    let drill = shown(match sizes.current_via_drill(&class) { -1 => class.via_drill.get(), value => value });
     s.tools.pair_card = false;
     s.tools.via_card = None;
-    s.tools.sizes = Some(SizeCard { width, diameter: shown(sizes.custom_via_size.diameter), drill: shown(sizes.custom_via_size.drill), error: None, focus: true, walk: None });
+    s.tools.sizes = Some(SizeCard {
+        entries, effective: rows.mm(nm), custom: sizes.use_custom_track_via,
+        width, diameter, drill, error: None, focus: true, walk: None,
+    });
 }
 
 pub fn close(s: &mut State) {
@@ -104,27 +137,10 @@ struct Entry {
     args: serde_json::Value,
 }
 
-fn entries(sizes: &SizeChoice, units: Units) -> Vec<Entry> {
-    let rows = Rows { sizes, units };
-    let by_index = rows.by_index();
-    let mut list = vec![
-        Entry { key: "size-auto".into(), label: "Use starting track width".into(), on: sizes.use_connected_track_width && !sizes.use_custom_track_via, args: json!({ "choice": "auto" }) },
-        Entry { key: "size-net-class".into(), label: "Use net class values".into(), on: by_index && sizes.track_width_index == 0 && sizes.via_size_index == 0, args: json!({ "choice": "net_class" }) },
-    ];
-    for (i, &width) in sizes.track_widths.iter().enumerate() {
-        list.push(Entry { key: format!("size-track-{i}"), label: rows.track_label(i, width), on: by_index && sizes.track_width_index == i, args: json!({ "choice": "list", "track_width_index": i }) });
-    }
-    for (i, &via) in sizes.via_dimensions.iter().enumerate() {
-        list.push(Entry { key: format!("size-via-{i}"), label: rows.via_label(i, via), on: by_index && sizes.via_size_index == i, args: json!({ "choice": "list", "via_size_index": i }) });
-    }
-    list
-}
-
 fn walk_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(card) = s.tools.sizes.as_ref() else { return false };
     let walk = card.walk;
-    let Some(engine) = s.engine.as_ref() else { return false };
-    let list = entries(&engine.route_sizes(), s.doc.cursor.units);
+    let list = &card.entries;
     match ev.key {
         Key::Down | Key::Up if !list.is_empty() => {
             let next = match (walk, ev.key == Key::Down) {
@@ -167,12 +183,16 @@ fn apply(s: &mut State) {
     let mut args = json!({ "choice": "custom" });
     for field in Field::ALL {
         match length_nm(&card.edit(field).text, units) {
-            Some(nm) => args[field.arg()] = json!(nm),
-            None => {
-                card.error = Some((field, "Enter a length.".to_owned()));
+            Some(nm) if (10_000..=i64::from(i32::MAX)).contains(&nm) => args[field.arg()] = json!(nm),
+            _ => {
+                card.error = Some((field, format!("{} must be 0.01 to 2147.483647 mm.", field.label())));
                 return;
             }
         }
+    }
+    if let (Some(drill), Some(diameter)) = (args["via_drill"].as_i64(), args["via_diameter"].as_i64()) && drill >= diameter {
+        card.error = Some((Field::Drill, format!("Use a drill of at least 0.01 mm and less than {} mm.", field_length(diameter, Units::Mm))));
+        return;
     }
     match route::session_step(s, "route.set_sizes", args, "Track and via sizes") {
         Ok(()) => close(s),
@@ -200,16 +220,23 @@ impl Rows<'_> {
         format!("{number} {unit}")
     }
 
-    fn track_label(&self, index: usize, width: i32) -> String {
-        if index == 0 { "Net class width".to_owned() } else { self.mm(width) }
-    }
-
-    fn via_label(&self, index: usize, via: kelvin_engine::router::pns_kicad_iface::ViaSize) -> String {
-        match (index, via.drill > 0) {
-            (0, _) => "Net class via size".to_owned(),
-            (_, true) => format!("{}, hole {}", self.mm(via.diameter), self.mm(via.drill)),
-            (_, false) => self.mm(via.diameter),
+    fn entries(&self, class: &kelvin_engine::pcb::netclass::NetClass) -> Vec<Entry> {
+        let sizes = self.sizes;
+        let by_index = self.by_index();
+        let mut list = vec![
+            Entry { key: "size-auto".into(), label: "Use starting track width".into(), on: sizes.use_connected_track_width && !sizes.use_custom_track_via, args: json!({ "choice": "auto" }) },
+            Entry { key: "size-net-class".into(), label: format!("{}  {}", class.human_readable_name(), self.mm(class.track_width.get())), on: by_index && sizes.track_width_index == 0 && sizes.via_size_index == 0, args: json!({ "choice": "net_class" }) },
+        ];
+        for (i, &width) in sizes.track_widths.iter().enumerate() {
+            let label = if i == 0 { format!("{} width  {}", class.name(), self.mm(class.track_width.get())) } else { format!("Track  {}", self.mm(width)) };
+            list.push(Entry { key: format!("size-track-{i}"), label, on: by_index && sizes.track_width_index == i, args: json!({ "choice": "list", "track_width_index": i }) });
         }
+        for (i, via) in sizes.via_dimensions.iter().enumerate() {
+            let (diameter, drill) = if i == 0 { (class.via_diameter.get(), class.via_drill.get()) } else { (via.diameter, via.drill) };
+            let label = if drill > 0 { format!("Via  {} · drill {}", self.mm(diameter), self.mm(drill)) } else { format!("Via  {}", self.mm(diameter)) };
+            list.push(Entry { key: format!("size-via-{i}"), label, on: by_index && sizes.via_size_index == i, args: json!({ "choice": "list", "via_size_index": i }) });
+        }
+        list
     }
 }
 
@@ -222,19 +249,20 @@ pub(super) fn menu_row(s: &State, key: String, label: String, on: bool, press: i
         .gap(8.0)
         .items_center()
         .radius(radius::ROW)
-        .fill(if on { c.hover } else { Color::TRANSPARENT })
+        .fill(if on { c.active } else { Color::TRANSPARENT })
+        .press(c.pressed).press_scale(motion::PRESS_SCALE).focusable(true)
         .motion(motion::FAST)
         .cursor(Cursor::Pointer)
         .role("menuitem")
         .on_press(press)
         .child(el().w(16.0).children(on.then(|| icon(&rune_kit::glyphs::CHECK, 14.0).color(c.ink))))
-        .child(text(label).font(ty::LABEL).color(c.ink).truncate())
+        .child(text(label.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().help_when_truncated(label))
         .child(spacer())
 }
 
 pub(super) fn heading(s: &State, label: &str) -> El {
     let c = &s.theme.c;
-    row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text(label.to_owned()).font(ty::MICRO).color(c.ink_muted))
+    row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text(label.to_owned()).font(ty::LABEL).color(c.ink_muted))
 }
 
 fn field_row(s: &State, card: &SizeCard, field: Field) -> El {
@@ -261,6 +289,7 @@ fn field_row(s: &State, card: &SizeCard, field: Field) -> El {
     .on_input_change(move |s: &mut State, _| {
         if let Some(card) = s.tools.sizes.as_mut() {
             card.error = None;
+            card.walk = None;
         }
     })
     .on_input_key(|s: &mut State, ev, tx| match ev.key {
@@ -278,24 +307,19 @@ fn field_row(s: &State, card: &SizeCard, field: Field) -> El {
         _ => false,
     });
     let box_ = row()
-        .h(FIELD_H)
-        .w(FIELD_W)
+        .h(space::FIELD_H)
+        .grow(1.0).min_w(0.0)
         .px(8.0)
         .gap(6.0)
         .items_center()
-        .fill(c.well)
+        .fill(c.hover)
         .radius(radius::ROW)
-        .border(0.5, if invalid { c.error } else { c.edge })
+        .border(0.5, if invalid { c.error } else { Color::TRANSPARENT })
         .focus_within_ring(1.0, -1.0, c.accent)
         .child(input)
         .child(text(length(0, units).1).font(ty::LABEL).color(c.ink_muted));
-    row()
-        .h(space::ROW_H + 4.0)
-        .px(space::ROW_PAD)
-        .gap(12.0)
-        .items_center()
-        .child(text(field.label()).font(ty::LABEL).color(c.ink).w(90.0))
-        .child(box_)
+    let label = text(field.label()).font(ty::LABEL).color(c.ink_muted).w(90.0);
+    crate::shell::parts::field_row(label, box_, false).h(space::ROW_H).px(space::ROW_PAD)
 }
 
 fn custom_button(s: &State, blocked: bool) -> El {
@@ -307,37 +331,29 @@ pub fn view(s: &State, card: &SizeCard) -> Option<El> {
     if s.ui.view != View::Board {
         return None;
     }
-    let sizes = s.engine.as_ref()?.route_sizes();
     let c = &s.theme.c;
-    let tracks = sizes.track_widths.len();
-    let mut list = col();
-    for (k, entry) in entries(&sizes, s.doc.cursor.units).into_iter().enumerate() {
-        if k == 2 {
-            list = list.child(heading(s, "Track width"));
-        }
-        if k == 2 + tracks {
-            list = list.child(heading(s, "Via size"));
-        }
-        let walked = card.walk == Some(k);
-        let args = entry.args;
-        let row = menu_row(s, entry.key, entry.label, entry.on, move |s: &mut State| choose(s, args.clone()));
-        list = list.child(if walked { row.fill(c.accent_wash) } else { row });
-    }
-    let list = list.shrink().min_h(0.0).max_h(space::ROW_H * VISIBLE_ROWS).scroll(rune::ScrollSpec { stick_bottom: false });
-    let error = card.error.as_ref().map(|(_, message)| row().px(space::ROW_PAD).child(text(message.clone()).font(ty::MICRO).color(c.error)));
+    let rows = card.entries.iter().enumerate().map(|(k, entry)| {
+        let args = entry.args.clone();
+        let row = menu_row(s, entry.key.clone(), entry.label.clone(), entry.on, move |s: &mut State| choose(s, args.clone()));
+        if card.walk == Some(k) { row.fill(c.active).border(1.0, c.focus_ring) } else { row }
+    });
+    let height = (s.ui.window_size[1] - crate::shell::frame::BELOW_STRIP - 272.0).clamp(space::ROW_H, space::ROW_H * VISIBLE_ROWS);
+    let list = chrome::glide(List::RouteSizes, chrome::hovered(s, List::RouteSizes), space::ROW_H, card.entries.len(), rows, c);
+    let list = col().child(list).shrink().min_h(0.0).max_h(height).scroll(rune::ScrollSpec { stick_bottom: false });
+    let error = card.error.as_ref().map(|(_, message)| row().px(space::ROW_PAD).child(text(message.clone()).font(ty::LABEL).color(c.error).wrap()));
     let custom = col()
         .gap(2.0)
-        .child(heading(s, if sizes.use_custom_track_via { "Custom values (in use)" } else { "Custom values" }))
+        .child(heading(s, if card.custom { "Custom values (in use)" } else { "Custom values" }))
         .children(Field::ALL.into_iter().map(|field| field_row(s, card, field)))
         .children(error)
         .child(row().px(space::ROW_PAD).py(4.0).child(custom_button(s, card.error.is_some())));
     let panel = surface(c)
         .key("size-card")
         .w(CARD_W)
-        .padding(4.0)
+        .padding(space::ROW_PAD)
         .role("menu")
         .transition(motion::fade(motion::FAST, motion::FAST_EXIT))
-        .child(row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text("Track and via sizes").font(ty::LABEL_STRONG).color(c.ink)).child(spacer()))
+        .child(row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text("Track width").font(ty::LABEL_STRONG).color(c.ink)).child(spacer()).child(text(card.effective.clone()).font(ty::FIGURE).color(c.ink)))
         .child(el().h(1.0).mx(space::ROW_PAD).my(4.0).fill(c.rule))
         .child(list)
         .child(el().h(1.0).mx(space::ROW_PAD).my(4.0).fill(c.rule))
@@ -350,12 +366,12 @@ pub fn scene(s: &mut State, kind: &str) {
     open(s);
     if kind == "walk" {
         if let Some(card) = s.tools.sizes.as_mut() {
-            card.walk = Some(3);
+            card.walk = Some(3.min(card.entries.len() - 1));
         }
     }
     if kind == "error" {
         if let Some(card) = s.tools.sizes.as_mut() {
-            card.drill = TextEdit::new("1.2");
+            card.drill = TextEdit::new(&card.diameter.text);
         }
         apply(s);
     }

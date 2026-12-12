@@ -658,6 +658,15 @@ pub fn cancel(s: &mut State) {
     }
 }
 
+pub(crate) fn carried_offset(s: &State) -> Option<[f64; 2]> {
+    let Some(Active::Move(m)) = &s.tools.active else { return None };
+    if s.ui.view != View::Board || !m.placing() || m.ids.len() != 1 || !s.selected.contains(&m.ids[0]) {
+        return None;
+    }
+    let (x, y) = offset(s, m);
+    Some(s.display_origin_transforms().to_display_rel([x as f64, y as f64]))
+}
+
 fn offset(s: &State, m: &Move) -> (i64, i64) {
     let moved = editor(s).mirror(s, m.shown);
     let nm = editor(s).nm_per_iu();
@@ -839,7 +848,7 @@ pub fn overlay(s: &State, m: &Move) -> Vec<El> {
     out.extend(m.pattern_preview.iter().map(|moved| super::meander::moved_overlay(s, moved)));
     out.extend(super::net_collision::overlay(s, &m.net_collision));
     out.extend(grid::guides(s, &m.snapper));
-    out.extend(smart_guides::overlay(s, &m.guides.shown, m.guides.smart.as_ref().filter(|_| carried).map(|smart| smart.placed(m.guides.shown.by))));
+    out.extend(smart_guides::overlay(s, &m.guides.shown));
     if let Some((_, Some(anchor))) = m.cursor {
         out.push(grid::marker(s, anchor));
     }

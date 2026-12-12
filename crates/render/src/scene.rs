@@ -190,6 +190,7 @@ const LIGHT_GROUND: f32 = 0.5;
 pub struct Scene {
     pub background: Rgb,
     pub dim_normal: bool,
+    pub dim_override: Option<f32>,
     pub mirror: bool,
     pub lod_scale: f32,
     pub faint_alpha: f32,
@@ -328,6 +329,7 @@ impl Scene {
         Scene {
             background,
             dim_normal: false,
+            dim_override: None,
             mirror: false,
             lod_scale: 1.0,
             faint_alpha: 1.0,
@@ -928,6 +930,7 @@ impl Scene {
         }
         self.layers.iter_mut().for_each(|layer| layer.highlighted.clear());
         self.dim_normal = false;
+        self.dim_override = None;
     }
 
     pub fn share_with(&mut self, base: &Scene) {
@@ -1011,6 +1014,7 @@ impl Clone for Scene {
         Scene {
             background: self.background,
             dim_normal: self.dim_normal,
+            dim_override: self.dim_override,
             mirror: self.mirror,
             lod_scale: self.lod_scale,
             faint_alpha: self.faint_alpha,

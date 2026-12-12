@@ -454,6 +454,9 @@ impl View {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum List {
+    RouteSizes,
+    RouteLayers,
+    ViaNets,
     Layers,
     Checks,
     Sheets,

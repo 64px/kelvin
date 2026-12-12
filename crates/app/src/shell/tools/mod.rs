@@ -58,7 +58,7 @@ mod delete_tool;
 mod highlight_net;
 pub(super) mod hint;
 mod local_ratsnest;
-mod meander;
+pub(super) mod meander;
 mod microwave_line;
 mod footprint_place;
 #[cfg(test)]
@@ -183,6 +183,7 @@ pub struct Tools {
     zone_net: Option<i32>,
     sizes: Option<size_card::SizeCard>,
     pair_card: bool,
+    pair_picker: Option<pair_card::Side>,
     pair_names: Vec<rune::TextEdit>,
     break_ask: Option<break_card::BreakAsk>,
     via_card: Option<&'static str>,
@@ -638,7 +639,6 @@ pub fn dynamic_ratsnest_lines(s: &State) -> usize {
     }
 }
 
-#[cfg(test)]
 pub fn pattern_preview_shown(s: &State) -> bool {
     matches!(&s.tools.active, Some(Active::Move(m)) if m.pattern_preview.is_some())
 }
@@ -736,6 +736,7 @@ pub use zoom_area::start as start_zoom_area;
 pub use zoom_area::finish as finish_zoom_area;
 
 pub use edit::carry_placed;
+pub(super) use edit::carried_offset;
 
 pub use edit::carry_pasted;
 
@@ -1346,7 +1347,7 @@ pub fn layer(s: &State) -> Vec<El> {
     out
 }
 
-pub use smart_guides::scene as guides_scene;
+pub use smart_guides::alignment_scene as guides_scene;
 
 pub use smart_guides::gap_scene as gap_guides_scene;
 
@@ -1389,6 +1390,7 @@ pub fn status(s: &State) -> Option<String> {
         }
         Some(Active::Measure(_)) => Action::Measure,
         Some(Active::MicrowaveLine(line)) => return Some(microwave_line::status(line).to_owned()),
+        Some(Active::Move(m)) if m.pattern_preview.is_some() => return Some("Move tuning pattern · click to place · Esc cancels".into()),
         Some(Active::Move(m)) if m.pasting() => return Some("Paste · click to place · Esc cancels the paste".to_owned()),
         Some(Active::Move(m)) if m.duplicating() => return Some(edit::duplicating_status(s, m)),
         Some(Active::Move(m)) if m.placed_command().and_then(kelvin_engine::core::find_command).is_some() => {
