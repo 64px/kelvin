@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 include/html_message_box.h (HTML_MESSAGE_BOX): the Syntax Help window in Kelvin's look.
 
-use rune::{El, ScrollSpec, col, el, row, text};
+use rune::{El, col, el, row, text};
 
 use super::{Line, Span, SyntaxHelp};
 use crate::shell::State;

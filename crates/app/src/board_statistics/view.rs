@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use rune::{El, GrowthSpec, ScrollSpec, col, el, row, text};
+use rune::{El, GrowthSpec, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
 
 use super::{BoardStatistics, Options, TITLE};

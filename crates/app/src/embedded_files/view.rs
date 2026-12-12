@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 common/tool/embed_tool.cpp: the list of embedded files and the three actions in Kelvin's look.
 
-use rune::{Cursor, El, FileDialogOptions, ScrollSpec, Tx, col, row, text};
+use rune::{Cursor, El, FileDialogOptions, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize};
 
 use super::{EmbeddedFilesDialog, TITLE};

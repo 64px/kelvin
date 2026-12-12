@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 kicad/dialogs/dialog_copyfiles_job_settings_base.cpp and dialog_executecommand_job_settings_base.cpp (the layout of the constructors) in Kelvin's look.
 
-use rune::{Cursor, El, ScrollSpec, col, row, text};
+use rune::{Cursor, El, col, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextArea, TextInput};
 
 use super::{JobSettings, Kind, RUNTIME_VALUE};

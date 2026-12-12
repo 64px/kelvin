@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_remote_symbol_config.cpp (the controls of the constructor), arranged for the task: add a provider by its address, act on the row of a provider, say where the libraries go.
 
-use rune::{Cursor, El, ScrollSpec, col, row, spacer, text};
+use rune::{Cursor, El, col, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, SegmentedControl, TextInput};
 
 use super::{RemoteSymbols, TITLE, signed_in, status_of, title_of};

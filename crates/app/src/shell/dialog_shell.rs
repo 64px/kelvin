@@ -98,6 +98,10 @@ fn crowded<'a>(width: f32, labels: impl IntoIterator<Item = &'a str>) -> bool {
 }
 
 pub fn dialog(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Footer) -> El {
+    dialog_at(s, window, spec, body, footer, None)
+}
+
+pub fn dialog_at(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Footer, at: Option<[f32; 2]>) -> El {
     let c = &s.theme.c;
     let (width, mut body_max) = fit(window, &spec.width, space::HEADER_H, space::DIALOG_FOOTER_H);
     if let Some(top) = spec.top {
@@ -139,9 +143,10 @@ pub fn dialog(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Foote
             }
         })
         .on_wheel(|s: &mut State, e: rune::WheelEvent, tx: &mut Tx| s.palette.form.is_some() && super::stage::wheel_under_dialog(s, &e, tx))
-        .child(match spec.top {
-            Some(top) => el().w_full().pt(top).justify_center().items_start().child(sheet),
-            None => el().w_full().h_full().pt(BAR_H).pb(space::STATUS_H).center().child(sheet),
+        .child(match (at, spec.top) {
+            (Some([x, y]), _) => el().pin(Some(x), Some(y), None, None).child(sheet),
+            (None, Some(top)) => el().w_full().pt(top).justify_center().items_start().child(sheet),
+            (None, None) => el().w_full().h_full().pt(BAR_H).pb(space::STATUS_H).center().child(sheet),
         })
         .children(layer)
 }

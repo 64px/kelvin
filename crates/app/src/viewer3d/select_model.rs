@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use kelvin_engine::pcb::footprint::Model3d;
-use rune::{Color, Cursor, El, GrowthSpec, Key, ScrollSpec, col, el, icon, row, text};
+use rune::{Color, Cursor, El, GrowthSpec, Key, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, Kit, Select, SelectAppearance, glyphs};
 
 use super::models_panel::Browse;

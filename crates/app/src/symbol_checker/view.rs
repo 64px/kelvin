@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 common/html_message_box.cpp (HTML_MESSAGE_BOX: the text of the messages and the Close button) in Kelvin's look.
 
-use rune::{El, ScrollSpec, col, row, text};
+use rune::{El, col, row, text};
 
 use super::{NO_ISSUES, SymbolChecker, WARNINGS};
 use crate::shell::State;

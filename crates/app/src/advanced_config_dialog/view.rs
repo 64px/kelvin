@@ -1,7 +1,7 @@
 // Port of KiCad 10.0.8 kicad/dialogs/dialog_edit_cfg.cpp: the filter and the grid Key and Value in Kelvin's look.
 
 use kelvin_engine::project::advanced_entries::{ENTRIES, Kind};
-use rune::{El, ScrollSpec, col, row, text};
+use rune::{El, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 
 use super::{EditAdvancedConfig, TITLE, edit_of, filter_of};

@@ -9,7 +9,7 @@ use rune_kit::glyphs;
 use serde_json::json;
 
 use super::State;
-use super::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
+use super::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog_at};
 use crate::theme::{motion, radius, space, text as ty};
 
 const FILTER: &str = "sheet-pin-filter";
@@ -234,5 +234,6 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         close: Some(close),
     };
     let footer = Footer::Actions { summary: None, error: false, extra: Vec::new(), cancel: Some(("Cancel", close)), primary: Primary::None };
-    Some(dialog(s, window, spec, Body::Scroll(content), footer))
+    let at = prompt.at.zip(rune::memo::layout_size("shell")).map(|(anchor, window)| super::palette::menu::place_popup(anchor, [WIDTH, placed_h(prompt)], None, window));
+    Some(dialog_at(s, window, spec, Body::Scroll(content), footer, at))
 }
