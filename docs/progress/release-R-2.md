@@ -54,3 +54,9 @@ Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
 - The orchestrator froze the samples before labelling. Use ~/kelvin-build/release-exec/intent/reference-sample.py and the matching *-sample-1.json. Disregard provisional local TSVs. The independent fixture history through a504c6461 merged at e5c815fa9. Both 150-name sample lists match the reference JSON. The sampler and scorer at 21aa0d4a3 need seat proof. Coverage is 445 of 883 on Thor (98 unmatched assignments) and 481 of 1,333 on VME. Numbers stay out of release notes.
 
 - Private KiCad mixer at a19574c2b has drc_new 0, errors_added 0, existing_changed 0, open_after 20, completion 0.8843930636, elapsed_ms 68025. The refusal text names the thermal faults. VME designer DRC is running in the same seat call. No inference ran before the freeze.
+
+## 2026-12-12 connection recovery
+
+- Read the R-2 inbox before resuming. The detached PC job ended. The seat was free and held no router worker. The binary built at a19574c2bf653664612a5d5be989ab063b1eb549 is still on seat-router with SHA-256 12220724e8f842acb4fefc023626f58e1ac6afe0672dd34f89abbfa1d758b1ee.
+- Recovered vme.byte0/run.jsonl from $TMP/r2-a19574c2b. KiCad 10.0.8 reported drc_new 0, errors_added 0, existing_changed 0 and overclaim 0. Open 9 to 8, 105227 ms. The length check now rejects the invalid copper. Only 1 of 9 connections succeeded. The target stays 6. DDR4_24 had not started.
+- S4a implementation 8813f4d4a and X1 counters fdf7f97e8 still need PC proof. New rules and test edits are local. Check seat-router r2-resume-red.log before repeating a mutation. Keep the existing perf executable until DDR4_24, Thor and Jetson run. No Mac builds.
