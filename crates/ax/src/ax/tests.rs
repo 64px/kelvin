@@ -930,6 +930,8 @@ fn a_picture_by_finding_id_draws_its_box() {
     assert!(drawn.contains(&id), "{picture}");
     let bytes = std::fs::read(dir.join("review/finding.png")).unwrap();
     assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"), "the saved file is a PNG");
+    let ignored = call(Some(&mut engine), &mut views, &docs, "render", json!({ "finding": id, "view": "3d" }), Syntax::Mcp).unwrap_err();
+    assert!(ignored.contains("finding"), "a view that cannot draw a finding refuses it: {ignored}");
     let refused = call(Some(&mut engine), &mut views, &docs, "render", json!({ "finding": "F-zzzz" }), Syntax::Mcp).unwrap_err();
     assert!(refused.contains("finding"), "{refused}");
 }

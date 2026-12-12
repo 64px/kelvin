@@ -19,6 +19,14 @@ pub fn asked_level(flag: Option<&str>, variable: Option<&str>) -> Result<Option<
     Ok(given.into_iter().min())
 }
 
+pub fn shell_allows_programs(target: &str) -> Result<(), String> {
+    let word = std::env::var("KELVIN_LEVEL").ok().filter(|word| !word.is_empty());
+    match asked_level(None, word.as_deref())? {
+        Some(level) if level < Level::All => Err(Failure::new("needs level all", target, format!("KELVIN_LEVEL is {}", level.name()), "run it in a shell without KELVIN_LEVEL, or with KELVIN_LEVEL=all").to_string()),
+        _ => Ok(()),
+    }
+}
+
 impl Access {
     pub fn new(level: Level) -> Access {
         Access { level, root: None }

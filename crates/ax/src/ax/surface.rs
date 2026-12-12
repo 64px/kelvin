@@ -11,7 +11,7 @@ pub const SCRIPTED: [&str; 2] = ["find", "query"];
 pub const TOOLS: [ToolDef; 10] = [
     ToolDef {
         name: "summary",
-        description: "The open design at a glance: board, layers, counts, unrouted, DRC and ERC totals, sheets. `of` details one part (U1), pad (U1.3), net or symbol. Lengths are mm; `next` hints run as written.",
+        description: "Open design: board, layers, counts, unrouted, DRC and ERC totals, sheets. `of` details a part (U1), pad (U1.3), net or symbol. Lengths in mm; run `next` hints as written.",
         schema: summary_schema,
     },
     ToolDef {
@@ -26,15 +26,15 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "render",
-        description: "PNG of the board or a sheet. `focus` crops to a part, pad, net or symbol; `violation` to one of the last check; `box` to an area; `marks` labels; `save` writes it.",
+        description: "PNG of board, sheet or 3D view. `focus` crops to a part, pad, net or symbol; `violation` of the last check; `box` an area.",
         schema: render_schema,
     },
     ToolDef {
         name: "edit",
-        description: "Runs engine commands a script cannot, such as part.import (writes files), as one undo step. Names and lengths as in `execute`'s apply; `preview: true` changes nothing.",
+        description: "Runs engine commands a script cannot, e.g. part.import (writes files), as one undo step. Names, lengths as in `execute` apply; `preview: true` changes nothing.",
         schema: edit_schema,
     },
-    ToolDef { name: "query", description: "Runs a read-only engine query by name, such as one that `search` lists with `via: query`. Ids and lengths in `args` are read as in `edit`.", schema: query_schema },
+    ToolDef { name: "query", description: "Runs a read-only engine query by name, such as one `search` lists with `via: query`. Ids and lengths in `args` follow `edit`.", schema: query_schema },
     ToolDef {
         name: "search",
         description: "Finds kelvin calls, commands and queries by words: 5 per need, one line each with signature. Separate needs with `;`. How-to words return a recipe; an exact name, its arguments.",
@@ -42,20 +42,20 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "open",
-        description: "Opens a .kicad_pro, .kicad_sch or .kicad_pcb and returns its summary; unsaved changes are dropped.",
+        description: "Opens a .kicad_pro, .kicad_sch or .kicad_pcb, returns its summary; drops unsaved changes.",
         schema: open_schema,
     },
-    ToolDef { name: "save", description: "Writes changed documents as KiCad does; one changed sheet writes every sheet.", schema: save_schema },
-    ToolDef { name: "undo", description: "Takes back the last change; `redo: true` makes it again.", schema: undo_schema },
+    ToolDef { name: "save", description: "Writes changed documents like KiCad; a changed sheet writes all sheets.", schema: save_schema },
+    ToolDef { name: "undo", description: "Undo the last change; `redo: true` redoes it.", schema: undo_schema },
 ];
 
 
 fn mm_box() -> Value {
-    json!({ "type": "array", "items": { "type": "number" }, "description": "[x1, y1, x2, y2] mm." })
+    json!({ "type": "array", "items": { "type": "number" }, "description": "[x1,y1,x2,y2] mm" })
 }
 
 fn place() -> Value {
-    json!({ "type": ["string", "array"], "items": { "type": "number" }, "description": "A name, or [x, y] mm." })
+    json!({ "type": ["string", "array"], "items": { "type": "number" }, "description": "Name or [x,y] mm." })
 }
 
 fn object(properties: Value, required: &[&str]) -> Value {
@@ -67,16 +67,16 @@ fn object(properties: Value, required: &[&str]) -> Value {
 }
 
 fn summary_schema() -> Value {
-    object(json!({ "of": { "type": "string", "description": "A part, pad, net, symbol or `id:<uuid>`." } }), &[])
+    object(json!({ "of": { "type": "string", "description": "Part, pad, net, symbol, or `id:<uuid>`." } }), &[])
 }
 
 fn find_schema() -> Value {
     object(
         json!({
             "kind": { "enum": ["part", "symbol", "pad", "net", "track", "via", "zone", "shape", "pin", "label", "sheet", "field"] },
-            "ref": { "type": "string", "description": "Reference glob." },
+            "ref": { "type": "string", "description": "Ref glob." },
             "value": { "type": "string", "description": "Value glob." },
-            "net": { "type": "string", "description": "Net name glob." },
+            "net": { "type": "string", "description": "Net glob." },
             "name": { "type": "string" },
             "text": { "type": "string" },
             "field": { "type": "string" },
@@ -113,7 +113,7 @@ fn check_schema() -> Value {
 fn render_schema() -> Value {
     object(
         json!({
-            "view": { "enum": ["board", "schematic"], "description": "Default board." },
+            "view": { "enum": ["board", "schematic", "3d", "footprint", "symbol"], "description": "Default board." },
             "focus": { "type": "string" },
             "violation": { "type": "integer" },
             "finding": { "type": "string" },
@@ -126,6 +126,9 @@ fn render_schema() -> Value {
             "show": { "type": "boolean" },
             "save_size": { "type": "integer" },
             "changes": { "type": "boolean" },
+            "side": { "enum": ["top", "bottom"] },
+            "layers": { "type": "array", "items": { "type": "string" } },
+            "of": { "type": "string" },
         }),
         &[],
     )
@@ -145,7 +148,7 @@ fn edit_schema() -> Value {
 }
 
 fn query_schema() -> Value {
-    object(json!({ "name": { "type": "string" }, "args": { "type": "object" }, "limit": { "type": "integer", "description": "Items kept per list. Default 50." } }), &["name"])
+    object(json!({ "name": { "type": "string" }, "args": { "type": "object" }, "limit": { "type": "integer", "description": "Items per list. Default 50." } }), &["name"])
 }
 
 fn search_schema() -> Value {
