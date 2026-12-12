@@ -264,8 +264,36 @@ fn a_session_below_level_all_starts_no_simulator() {
         let reply = client.text("do", json!({ "plan": [{ "command": "sim.run", "args": args }] })).unwrap();
         assert!(reply.contains("needs level all"), "{reply}");
     }
+    let reply = client.text("do", json!({ "code": format!("return kelvin.sim.run({{command: '.op\\n.control\\nshell mkdir {marker}\\n.endc'}})") })).unwrap_or_else(|refused| refused);
+    assert!(reply.contains("needs level all"), "{reply}");
     let command_line = Command::new(env!("CARGO_BIN_EXE_kelvin")).env("KELVIN_LEVEL", "project").args(["sch", "sim", "--command", ".op"]).arg(dir.join("sim-divider.kicad_sch")).output().unwrap();
     assert!(String::from_utf8_lossy(&command_line.stderr).contains("needs level all"), "{command_line:?}");
     assert!(!Path::new(&marker).exists());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_shell_under_a_lower_level_runs_no_jobset_that_starts_a_program() {
+    let dir = std::env::temp_dir().join(format!("kelvin-mcp-jobset-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("t.kicad_pro"), "{}").unwrap();
+    let jobs = json!([
+        { "id": "copy", "type": "special_copyfiles", "description": "", "settings": { "source": "t.kicad_pro" } },
+        { "id": "run", "type": "special_execute", "description": "", "settings": { "command": "mkdir shell-ran" } },
+    ]);
+    let outputs = json!([{ "id": "dest", "type": "folder", "description": "", "only": [], "settings": { "output_path": "out/" } }]);
+    std::fs::write(dir.join("t.kicad_jobset"), json!({ "jobs": jobs, "meta": { "version": 1 }, "outputs": outputs }).to_string()).unwrap();
+    let run = |level: Option<&str>| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_kelvin"));
+        command.env_remove("KELVIN_LEVEL").envs(level.map(|word| ("KELVIN_LEVEL", word))).current_dir(&dir);
+        command.args(["jobset", "run", "-f", "t.kicad_jobset", "t.kicad_pro"]).output().unwrap()
+    };
+    let refused = run(Some("project"));
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("needs level all") && !refused.status.success(), "{refused:?}");
+    assert!(!dir.join("shell-ran").exists() && !dir.join("out").exists(), "no job of a refused jobset runs");
+    let person = run(None);
+    assert!(person.status.success(), "{person:?}");
+    assert!(dir.join("shell-ran").is_dir() && dir.join("out/t.kicad_pro").is_file(), "{person:?}");
     std::fs::remove_dir_all(dir).unwrap();
 }

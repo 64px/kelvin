@@ -14,6 +14,7 @@ use kelvin_engine::sim::simulator::{SimType, type_to_name};
 use kelvin_engine::sim::spice_value::{PFX_NONE, SpiceValue};
 
 use super::Outcome;
+use crate::access::shell_allows_programs;
 use super::common::{ERR_ARGS, ERR_INVALID_INPUT_FILE, ERR_UNKNOWN, EXIT_OK};
 
 const USAGE: &str = "Usage: kelvin sch sim [--help] [--command COMMAND] [--options OPTIONS] [--signal SIGNAL]... [--workbook FILE] \
@@ -230,6 +231,11 @@ pub fn run(argv: &[String]) -> Outcome {
             return out;
         }
     };
+    if let Err(refused) = shell_allows_programs("kelvin sch sim") {
+        out.err(&refused);
+        out.code = ERR_ARGS;
+        return out;
+    }
     let ngspice = match Ngspice::locate() {
         Ok(ngspice) => ngspice,
         Err(error) => {

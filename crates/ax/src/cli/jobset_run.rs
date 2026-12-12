@@ -14,6 +14,7 @@ use kelvin_engine::jobs::{
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::board_cache::BoardCache;
 
+use crate::access::shell_allows_programs;
 use crate::cli::common::{ERR_ARGS, ERR_INVALID_INPUT_FILE, ERR_INVALID_OUTPUT_CONFLICT, ERR_JOBS_RUN_FAILED, ERR_RC_VIOLATIONS, ERR_UNKNOWN, EXIT_OK};
 use crate::cli::{Outcome, run_job};
 
@@ -73,6 +74,12 @@ pub fn run(job: &JobsetRun, out: &mut Outcome) -> i32 {
         return ERR_INVALID_INPUT_FILE;
     }
     let jobset = fs::read_to_string(&job.jobset_file).ok().and_then(|text| Jobset::parse(&text).ok()).unwrap_or_else(|| Jobset::new(Vec::new(), Vec::new()));
+    if jobset.jobs.iter().any(|entry| matches!(entry.job, Job::SpecialExecute(_)))
+        && let Err(refused) = shell_allows_programs(&job.jobset_file)
+    {
+        out.err(&refused);
+        return ERR_ARGS;
+    }
     let variables = project_path_variables(&project, &Default::default());
     let selected: Vec<&JobsetDestination> = if job.output_key.is_empty() { jobset.destinations.iter().collect() } else { jobset.find_destination(&job.output_key).into_iter().collect() };
     let board_reads = selected.iter().map(|destination| jobset.jobs_for_destination(destination).iter().filter(|entry| reads_board(&entry.job)).count()).sum();
