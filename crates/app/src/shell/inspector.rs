@@ -83,7 +83,15 @@ fn value(s: &State, p: &Property, ink: Color, c: &Colors) -> El {
         PropValue::Text(t) if t.is_empty() => quiet("\u{2014}", "This field is empty.", c),
         PropValue::Text(t) => plain(t, ink),
         PropValue::Distance { iu, schematic, area: false } => {
-            let (figure, unit) = super::model::length(if *schematic { iu * 100 } else { *iu }, s.doc.cursor.units);
+            let nm = match p.name.as_str() {
+                "Position X" | "Position Y" if !*schematic => {
+                    let axis = usize::from(p.name == "Position Y");
+                    *iu + super::tools::carried_offset(s).map_or(0, |delta| delta[axis].round() as i64)
+                }
+                _ if *schematic => iu * 100,
+                _ => *iu,
+            };
+            let (figure, unit) = super::model::length(nm, s.doc.cursor.units);
             row().gap(4.0).items_center().child(text(figure).font(ty::FIGURE).color(ink)).child(text(unit).font(ty::LABEL).color(c.ink_muted))
         }
         PropValue::Distance { iu, schematic, area: true } => {

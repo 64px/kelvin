@@ -746,6 +746,7 @@ pub use zoom_area::start as start_zoom_area;
 pub use zoom_area::finish as finish_zoom_area;
 
 pub use edit::carry_placed;
+pub(super) use edit::carried_offset;
 
 pub use edit::carry_pasted;
 
@@ -1355,7 +1356,7 @@ pub fn layer(s: &State) -> Vec<El> {
     out
 }
 
-pub use smart_guides::scene as guides_scene;
+pub use smart_guides::alignment_scene as guides_scene;
 
 pub use smart_guides::gap_scene as gap_guides_scene;
 

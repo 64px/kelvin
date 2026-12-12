@@ -42,6 +42,7 @@ pub fn name(s: &State) -> Option<String> {
 fn leaves_the_item_free(s: &State) -> bool {
     match &s.tools.active {
         Some(Active::SheetDraw(d)) => !d.has_ghost(),
+        Some(Active::MicrowaveLine(line)) => !line.started(),
         Some(Active::Move(_) | Active::PointEdit(_)) | None => false,
         Some(_) => true,
     }
