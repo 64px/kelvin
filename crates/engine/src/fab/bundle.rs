@@ -109,7 +109,9 @@ fn design_rules(options: &Options, board: &Board) -> Vec<Check> {
     if options.check_zones {
         crate::pcb::zone_fill::fill_board_zones(&mut checked, &options.board);
     }
-    drc_checks(options.house, &options.board, &checked)
+    let mut checks = drc_checks(options.house, &options.board, &checked);
+    checks.extend(super::advice::advice_checks(&checked));
+    checks
 }
 
 pub fn build(options: &Options) -> Result<Bundle, FabError> {
