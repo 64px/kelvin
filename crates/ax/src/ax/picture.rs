@@ -949,9 +949,7 @@ mod tests {
     #[test]
     fn a_frame_keeps_a_margin_and_a_least_span() {
         let mut frame = Box2I::by_corners(V2::new(0, 0), V2::new(1_000_000, 1_000_000));
-        if args.area.is_none() {
         pad_frame(&mut frame, 1e6);
-    }
         assert_eq!((frame.width(), frame.height()), (4_000_000, 4_000_000));
         let mut wide = Box2I::by_corners(V2::new(0, 0), V2::new(100_000_000, 10_000_000));
         pad_frame(&mut wide, 1e6);
