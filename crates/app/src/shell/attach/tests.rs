@@ -378,8 +378,12 @@
         }
         assert_eq!(u1_x(&s), start + 41_000_000);
         assert_eq!(s.agents.run_card.as_ref().unwrap().steps, 40);
-        s.agent_left(1);
-        s.undo_agent_run();
+        use crate::shell::keymap::Action;
+        s.run(Action::StopAgent);
+        let after_stop = ask(&mut s, "edit", json!({ "calls": [{ "command": "item.move", "args": { "ids": ["pcb:U1"], "dx": "1mm" } }] }));
+        assert!(after_stop.try_recv().unwrap().unwrap_err().contains("stopped"));
+        assert_eq!(u1_x(&s), start + 41_000_000);
+        s.run(Action::UndoAgentRun);
         assert_eq!(u1_x(&s), start + 1_000_000);
         assert!(s.agents.run_card.is_none());
         s.engine.as_mut().unwrap().redo().unwrap();
