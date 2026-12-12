@@ -19,7 +19,7 @@ use rune::{Color, Cursor, FileDialogOptions, El, GrowthSpec, Key, TextEdit, Tx, 
 use rune_kit::glyphs;
 use serde_json::json;
 
-use super::chrome::{face, glide, hovered, icon_button};
+use super::chrome::{Cut, face, glide, hovered, icon_button};
 use super::icons;
 use super::keymap::Action;
 use super::palette::menubar;
@@ -527,7 +527,7 @@ fn tree_row(s: &State, i: usize) -> El {
                     crate::shell::palette::menu::open_tree_menu(s, [at.x, at.y], file, Some((LibraryKind::Footprint, menu_of.clone())))
                 })
                 .child(el().size(16.0, 16.0).center().child(chevron))
-                .child(el().grow(1.0).min_w(0.0).child(text(nickname.clone()).font(ty::LABEL).color(c.ink).truncate()))
+                .child(el().grow(1.0).min_w(0.0).child(Cut::Middle.text(nickname.clone()).font(ty::LABEL).color(c.ink)))
                 .children(pinned.then(|| text("Pinned").font(ty::MICRO).color(c.ink_muted)))
                 .children(matches.map(|n| text(n.to_string()).font(ty::FIGURE).color(c.ink_muted)))
         }
