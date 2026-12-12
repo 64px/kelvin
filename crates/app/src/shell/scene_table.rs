@@ -556,6 +556,7 @@ Produce PCB")),
     }),
     ("agent-bar-dark", |s| {
         agentbar::scenes::bar(s);
+        s.doc.agent.mode = super::model::AgentMode::ApplyThenReview;
         s.show_appearance_of_app(crate::theme::Appearance::Cold);
     }),
     ("agent-ghost-dark", |s| {
