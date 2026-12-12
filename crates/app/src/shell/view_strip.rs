@@ -38,5 +38,5 @@ pub fn strip(s: &State, key: &'static str, editor: ToolbarEditor, glyph: fn(Acti
 }
 
 pub fn row_of(s: &State, frame: &frame::Frame, key: &'static str, editor: ToolbarEditor, glyph: fn(Action) -> Option<&'static Icon>) -> El {
-    frame.pin_in_free(row().key(format!("{key}-row")).justify_center().child(strip(s, key, editor, glyph)), Some(12.0), Some(0.0), None, Some(0.0))
+    frame.pin_in_focus(s, row().key(format!("{key}-row")).justify_center().child(strip(s, key, editor, glyph)), Some(12.0), Some(0.0), None, Some(0.0))
 }

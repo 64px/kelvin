@@ -59,5 +59,5 @@ pub fn strip(s: &State) -> Option<El> {
 }
 
 pub fn row_of(s: &State, frame: &crate::shell::frame::Frame) -> Option<El> {
-    strip(s).map(|strip| frame.pin_in_free(row().key("sym-tools-row").justify_center().child(strip), Some(12.0), Some(0.0), None, Some(0.0)))
+    strip(s).map(|strip| frame.pin_in_focus(s, row().key("sym-tools-row").justify_center().child(strip), Some(12.0), Some(0.0), None, Some(0.0)))
 }

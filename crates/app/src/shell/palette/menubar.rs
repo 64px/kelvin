@@ -156,7 +156,7 @@ pub const BOARD: &[Menu] = &[
             ),
             Sep,
             A("common.Control.showFootprintBrowser"),
-            A("common.Control.show3DViewer"),
+            A("common.Control.show3DViewer"), A("kelvin.Workspace.splitWithSchematic"), A("kelvin.Workspace.splitWith3d"), A("kelvin.Workspace.swapSplitSides"), A("kelvin.Workspace.closeSplit"),
             Sep,
             A("common.Control.zoomInCenter"),
             A("common.Control.zoomOutCenter"),
@@ -408,7 +408,7 @@ pub const SCHEMATIC: &[Menu] = &[
                 ],
             ),
             Sep,
-            A("common.Control.showSymbolBrowser"),
+            A("common.Control.showSymbolBrowser"), A("kelvin.Workspace.splitWithBoard"), A("kelvin.Workspace.splitWith3d"), A("kelvin.Workspace.swapSplitSides"), A("kelvin.Workspace.closeSplit"),
             Sep,
             A("common.Control.zoomInCenter"),
             A("common.Control.zoomOutCenter"),
@@ -473,8 +473,7 @@ pub const SCHEMATIC: &[Menu] = &[
         &[
             A("eeschema.InspectionTool.showBusSyntaxHelp"),
             Sep,
-            A("eeschema.InspectionTool.runERC"),
-            A("common.Checker.prevMarker"),
+            A("eeschema.InspectionTool.runERC"), A("common.Checker.prevMarker"),
             A("common.Checker.nextMarker"),
             A("common.Checker.excludeMarker"),
             Sep,
@@ -822,6 +821,7 @@ const CHECKS: &[&str] = &[
 
 pub(in crate::shell) use super::menu::bar::checked;
 
+pub(crate) const SPLIT_MENU: [(&str, View, Action); 3] = [("Split with Schematic", View::Schematic, Action::SplitWithSchematic), ("Split with Board", View::Board, Action::SplitWithBoard), ("Split with 3D Viewer", View::Board3d, Action::SplitWith3d)];
 pub const VIEWER3D: &[Menu] = &[
     Menu("File", &[A("3DViewer.Control.exportImage"), Sep, Close]),
     Menu("Edit", &[A("3DViewer.Control.copyToClipboard")]),
@@ -874,7 +874,7 @@ pub const VIEWER3D: &[Menu] = &[
             Sep,
             A("kelvin.Shell.showSidebar"),
             L("common.Control.showProperties", "Show Inspector"),
-            A("kelvin.Shell.showBottomPanel"),
+            A("kelvin.Shell.showBottomPanel"), A("kelvin.Workspace.splitWithSchematic"), A("kelvin.Workspace.splitWithBoard"), A("kelvin.Workspace.swapSplitSides"), A("kelvin.Workspace.closeSplit"),
         ],
     ),
     Menu("Preferences", &[A("3DViewer.Control.toggleRaytacing"), A("common.SuiteControl.openPreferences"), Sep, Language]),
