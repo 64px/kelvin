@@ -68,12 +68,6 @@ pub(super) fn labels(s: &State) -> Vec<String> {
     entries(s).map(|kept| kept.0.iter().map(|entry| entry.label.clone()).collect()).unwrap_or_default()
 }
 
-pub(super) fn run_blocked(s: &State, session: u64, at_depth: usize) -> bool {
-    let Some(kept) = entries(s) else { return false };
-    let (entries, applied) = (&kept.0, kept.1);
-    at_depth < applied && entries[at_depth.min(applied)..applied].iter().any(|entry| entry.author == "You" && entry.run != Some(session))
-}
-
 impl State {
     pub(super) fn scrub_to(&mut self, applied: usize) {
         if self.plugin_locks_board() || self.autoroute_locks_board() || super::tools::moving(self) {
@@ -198,7 +192,7 @@ pub fn popover(s: &State, frame: &Frame) -> Option<El> {
         let first = &entries[i];
         let many = end - i > 1;
         let label = if many { format!("{}, {} steps", first.author, end - i) } else { first.label.clone() };
-        let right = if many { format!("{} steps", end - i) } else { first.author.clone() };
+        let right = if many { String::new() } else { first.author.clone() };
         let on = current.is_some_and(|at| (i..end).contains(&at));
         let ink = if on { c.ink } else { c.ink_muted };
         let help = entries[i..end].iter().map(|entry| entry.label.clone()).collect::<Vec<_>>().join(", ");
@@ -224,6 +218,7 @@ pub fn popover(s: &State, frame: &Frame) -> Option<El> {
                     s.scrub_to(i + 1);
                 }
             })
+            .children(many.then(|| rune::icon(if expanded { &rune_kit::glyphs::CHEVRON_DOWN } else { &rune_kit::glyphs::CHEVRON_RIGHT }, 14.0).color(ink)))
             .child(text(label).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).truncate().min_w(0.0).shrink())
             .child(el().grow(1.0))
             .child(text(right).font(ty::LABEL).color(ink));

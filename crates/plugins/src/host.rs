@@ -184,7 +184,7 @@ fn parse<T: serde::de::DeserializeOwned>(op: &str, args: Value) -> Result<T, Fai
     })
 }
 
-fn writes_or_starts(op: &str) -> Option<&'static str> {
+pub(crate) fn writes_or_starts(op: &str) -> Option<&'static str> {
     Some(match op {
         "export_fab" => "kelvin.export.fab",
         "fab_check" => "kelvin.fab.check",

@@ -82,9 +82,9 @@ fn parse(kind: DocKind, args: &[String]) -> Result<Option<Request>, String> {
     Ok(Some(request))
 }
 
-pub(crate) type Picture = Option<Result<Vec<u8>, String>>;
+pub type Picture = Option<Result<Vec<u8>, String>>;
 
-pub(crate) fn compare(pair: &Pair, strip: impl FnOnce(&Diff) -> Option<StripOptions>) -> Result<(Diff, Picture), DiffError> {
+pub fn compare(pair: &Pair, strip: impl FnOnce(&Diff) -> Option<StripOptions>) -> Result<(Diff, Picture), DiffError> {
     let title = pair.title();
     match pair.kind {
         DocKind::Board => {

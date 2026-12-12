@@ -34,7 +34,7 @@ impl State {
     }
 
     fn agent_busy(&self) -> Result<(), String> {
-        match (self.native.running(), self.agents.pending.is_some()) {
+        match (self.native.running(), self.agents.pending.is_some() || self.agents.proposing.is_some()) {
             (true, _) => Err("another script runs; try again when it ends".to_string()),
             (_, true) => Err("another proposal waits for the user's review; try again when it is settled".to_string()),
             _ => Ok(()),
@@ -61,8 +61,7 @@ impl State {
         self.settle_tools();
         let engine = self.engine.as_mut().ok_or("the app has no project open")?;
         let run = kelvin_plugins::Session::start(engine, script, if args.preview { Mode::Preview } else { Mode::Park }).map_err(|failure| codemode::failed(&failure, &[], out))?;
-        let reach = self.level_of(session) == Level::All;
-        self.run_session(run, Origin::Agent { session, reply: reply.clone(), out, preview: args.preview, reach }, "Agent script".to_string(), author);
+        self.run_session(run, Origin::Agent { session, reply: reply.clone(), out, preview: args.preview, reach: false }, "Agent script".to_string(), author);
         Ok(())
     }
 
@@ -96,7 +95,7 @@ impl State {
                 let engine = self.engine.as_mut().ok_or("the app has no project open")?;
                 let invocation = Invocation { params: &params, selection: &selection, callable, mode: args.mode(Mode::Park), limits: None, external, level };
                 let run = self.native.runner.start(engine, &plugin, invocation).map_err(|failure| codemode::failed(&failure, &[], out))?;
-                let reach = plugin.manifest.permissions.iter().any(|permission| permission.is_reach());
+                let reach = plugin.manifest.permissions.iter().any(|permission| matches!(permission, kelvin_plugins::Permission::FilesWrite | kelvin_plugins::Permission::Network | kelvin_plugins::Permission::ProgramsOpen));
                 self.run_session(run, Origin::Agent { session, reply: reply.clone(), out, preview: args.preview, reach }, plugin.manifest.name.clone(), author);
             }
             Action::Test => {

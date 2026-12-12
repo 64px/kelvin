@@ -3090,9 +3090,13 @@ pub(super) fn canvas_key(s: &State) -> Option<String> {
 
 fn agent_run_card(s: &State, frame: &frame::Frame) -> Option<El> {
     let card = s.agents.run_card.as_ref()?;
-    let [_, _, free_w, _] = frame.free();
+    if s.doc.agent.proposal.is_some() {
+        return None;
+    }
+    let [_, _, free_w, free_h] = frame.free();
+    let below = if s.agent_bar.open { agentbar::LIFT + 2.0 * space::ROW_H } else { 0.0 };
     let width = agent::CARD_W.min((free_w - 2.0 * space::EDGE).max(0.0));
-    Some(frame.pin_in_free(row().key("run-row").justify_end().child(agent::run_card(s, card, width)), Some(56.0), Some(space::EDGE), None, None))
+    Some(frame.pin_in_free(row().key("run-row").justify_end().child(agent::run_card(s, card, width, free_h - 64.0 - below)), Some(56.0), Some(space::EDGE), None, None))
 }
 
 fn proposal_card(s: &State, frame: &frame::Frame) -> Option<El> {

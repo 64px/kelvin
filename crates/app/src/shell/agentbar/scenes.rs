@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use kelvin_engine::core::{Author, Call, DocId, Transaction};
 use serde_json::json;
 
-use super::super::model::RunCard;
+use super::super::model::AgentMode;
 use super::super::{State, View};
 use super::agents::{Agent, Launch, Like, passed_env};
 use super::run::Process;
@@ -200,42 +200,37 @@ pub fn presence_why(s: &mut State) {
     s.agent_status("Moving 6 capacitors near U3".into());
 }
 
+fn run(s: &mut State, stale: bool) {
+    presence_why(s);
+    s.doc.agent.mode = AgentMode::ApplyThenReview;
+    let ids: Vec<_> = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref())
+        .into_iter().flat_map(|(_, board)| &board.footprints).take(12).map(|footprint| (footprint.uuid.to_string(), footprint.reference().to_string())).collect();
+    if ids.len() != 12 {
+        eprintln!("kelvin: scene set-up agent-run needs 12 footprints");
+        return;
+    }
+    for (id, name) in ids {
+        s.start_run_step(1);
+        let moved = s.engine.as_mut().unwrap().apply(Transaction {
+            label: format!("Move {name}"),
+            author: Author::Agent { name: "Claude".into() },
+            calls: vec![Call { command: "item.move".into(), args: json!({ "ids": [id], "dx": 1_000_000 }) }],
+        }).expect("the scene footprint moves");
+        s.record_run_step(1, "Claude", &moved.description, &moved.diff);
+    }
+    s.agent_status("Moved 12 footprints".into());
+    if stale {
+        user_deletes_u2(s);
+    }
+    tick_until(s, |s| s.agents.run_card.as_ref().is_some_and(|card| card.review.is_some()));
+}
+
 pub fn run_card(s: &mut State) {
-    s.set_view(View::Board);
-    s.agents.sessions.push((1, "Claude".into(), 0.0));
-    s.agent_status("Moving 6 capacitors near U3".into());
-    let line = |label: &str, added: usize, changed: usize, removed: usize| (label.to_owned(), added, changed, removed);
-    s.agents.run_card = Some(Box::new(RunCard {
-        session: 1,
-        author: "Claude".into(),
-        lines: vec![
-            line("Move items", 0, 6, 0),
-            line("Move items", 0, 4, 0),
-            line("Add items", 3, 0, 0),
-            line("Set properties", 0, 2, 0),
-            line("Move items", 0, 6, 0),
-            line("Add tracks", 4, 0, 0),
-            line("Set properties", 0, 3, 0),
-            line("Move items", 0, 2, 0),
-            line("Delete items", 0, 0, 1),
-            line("Move items", 0, 5, 0),
-            line("Set properties", 0, 1, 0),
-            line("Move items", 0, 3, 0),
-        ],
-        added: 7,
-        changed: 32,
-        removed: 1,
-        steps: 12,
-        at_depth: 0,
-        person_changed: false,
-    }));
+    run(s, false);
 }
 
 pub fn run_card_stale(s: &mut State) {
-    run_card(s);
-    if let Some(card) = &mut s.agents.run_card {
-        card.person_changed = true;
-    }
+    run(s, true);
 }
 
 pub fn stale_before_the_ghost(s: &mut State) {
