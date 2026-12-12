@@ -611,7 +611,7 @@ pub struct State {
     Tab pub symbol_editor: Box<symbol_editor::SymbolEditor>,
     Tab pub chooser: Option<chooser::Chooser>,
     Tab pub design_blocks: Option<Box<design_blocks::Panel>>,
-    Tab pub sheet_pin: Option<sheet_pin::Prompt>,
+    Tab pub sheet_pin: Option<Box<sheet_pin::Prompt>>,
     Tab pub confirm: confirm::Confirm,
     Tab panic_reported: bool,
     Tab pub focus_items: Vec<Kiid>,
