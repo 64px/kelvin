@@ -375,7 +375,7 @@ pub fn symbol_pins(path: &Path, name: &str) -> Result<Vec<(String, String)>, Str
             (number, label)
         })
         .collect();
-    pins.sort_by(|a, b| a.0.parse::<usize>().cmp(&b.0.parse::<usize>()).then(a.0.cmp(&b.0)));
+    pins.sort_by(|a, b| a.0.parse::<usize>().unwrap_or(usize::MAX).cmp(&b.0.parse::<usize>().unwrap_or(usize::MAX)).then(a.0.cmp(&b.0)));
     Ok(pins)
 }
 
@@ -391,7 +391,7 @@ pub fn symbol_pin_points(path: &Path, name: &str) -> Result<Vec<(String, f64, f6
             (number, x, y)
         })
         .collect();
-    points.sort_by(|a, b| a.0.parse::<usize>().cmp(&b.0.parse::<usize>()).then(a.0.cmp(&b.0)));
+    points.sort_by(|a, b| a.0.parse::<usize>().unwrap_or(usize::MAX).cmp(&b.0.parse::<usize>().unwrap_or(usize::MAX)).then(a.0.cmp(&b.0)));
     Ok(points)
 }
 
