@@ -1,6 +1,7 @@
 // Port of KiCad 10.0.8 pcbnew/board_stackup_manager/panel_board_stackup.cpp, with the lists of
 // pcbnew/board_stackup_manager/dielectric_material.cpp and pcbnew/board_stackup_manager/stackup_predefined_prms.cpp.
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, PCB_IU_SCALE, ui_double_2_str};
 use kelvin_engine::properties::units::string_from_value;
 use kelvin_engine::settings::color4d::Color4d;
@@ -435,7 +436,7 @@ impl Draft {
                 }
             })
             .build(k, layer);
-        let head = |label: &'static str, w: f32| cell(w, text(label).font(ty::LABEL).color(c.ink_muted).max_lines(1).truncate()).help(label);
+        let head = |label: &'static str, w: f32| cell(w, Cut::Tail.text(label).font(ty::LABEL).color(c.ink_muted).max_lines(1)).help(label);
         let header = row()
             .gap(GAP)
             .child(cell(ICON_W, el()))
@@ -545,7 +546,7 @@ impl Draft {
             el()
         } else {
             let shown = if item.type_name == "copper" { "Copper".to_owned() } else { item.type_name.clone() };
-            text(shown).font(ty::LABEL).color(c.ink).max_lines(1).truncate()
+            Cut::Tail.text(shown).font(ty::LABEL).color(c.ink).max_lines(1)
         };
         let material: El = if item.material_editable() {
             let list = self.materials(&item.kind);
@@ -646,7 +647,7 @@ impl Draft {
             .gap(GAP)
             .items_center()
             .child(cell(ICON_W, el().w(ICON_W).h(ICON_W).radius(radius::MARK).fill(swatch(item, sub))))
-            .child(cell(LAYER_W, text(name.clone()).font(ty::LABEL).color(c.ink).max_lines(1).truncate().help(name)))
+            .child(cell(LAYER_W, Cut::Middle.text(name.clone()).font(ty::LABEL).color(c.ink).max_lines(1).help(name)))
             .child(cell(TYPE_W, kind))
             .child(cell(MATERIAL_CELL, material))
             .child(cell(THICKNESS_W, thickness))

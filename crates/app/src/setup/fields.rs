@@ -1,6 +1,7 @@
 // Port of KiCad 10.0.8 common/widgets/unit_binder.cpp (GetValue, SetValue, IsNull) and
 // common/widgets/margin_offset_binder.cpp for the fields of the setup pages.
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::libeval::numeric::NumericEvaluator;
 use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, IuScale, PCB_IU_SCALE, SCH_IU_SCALE, double_value_from_string_units, format_g};
 use kelvin_engine::properties::units::{string_from_value, value_from_string};
@@ -278,7 +279,7 @@ pub fn labelled(c: &Colors, label: &str, field: El, units: Option<&str>) -> El {
 pub fn labelled_at(c: &Colors, label: &str, width: f32, field: El, units: Option<&str>) -> El {
     row().gap(8.0)
         .items_center()
-        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink).w(width).max_lines(1).truncate())
+        .child(Cut::Tail.text(label.to_owned()).font(ty::LABEL).color(c.ink).w(width).max_lines(1))
         .child(field)
         .children(units.map(|u| text(u.to_owned()).font(ty::LABEL).color(c.ink_muted)))
 }

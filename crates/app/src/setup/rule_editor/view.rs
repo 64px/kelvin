@@ -12,7 +12,7 @@ use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconBut
 use super::bitmaps::{self, Overlay};
 use super::{Draft, Fields, Matches, Prompt, RowDraft, RuleEditor, TITLE, draft_mut, edited, editor, switch_time_domain};
 use crate::setup::fields::units_label;
-use crate::shell::chrome::{glide, hovered};
+use crate::shell::chrome::{Cut, glide, hovered};
 use crate::shell::dialog_shell;
 use crate::shell::icons;
 use crate::shell::{List, State};
@@ -34,7 +34,7 @@ fn section(c: &Colors, title: &str, body: El) -> El {
 fn labelled(c: &Colors, label: &str, field: El) -> El {
     row().gap(8.0)
         .items_center()
-        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink).w(LABEL_W).max_lines(1).truncate())
+        .child(Cut::Tail.text(label.to_owned()).font(ty::LABEL).color(c.ink).w(LABEL_W).max_lines(1))
         .child(field)
 }
 
@@ -496,9 +496,9 @@ fn group_panel(s: &State, e: &RuleEditor, node: Option<TreeNode>) -> El {
                 .h(space::ROW_H)
                 .gap(12.0)
                 .items_center()
-                .child(text(r.rule_type).font(ty::LABEL).color(c.ink_muted).w(220.0).max_lines(1).truncate())
-                .child(text(r.rule_name.clone()).font(ty::LABEL).color(c.ink).w(220.0).max_lines(1).truncate())
-                .child(text(r.comment.clone()).font(ty::LABEL).color(c.ink_muted).grow(1.0).min_w(0.0).max_lines(1).truncate())
+                .child(Cut::Tail.text(r.rule_type).font(ty::LABEL).color(c.ink_muted).w(220.0).max_lines(1))
+                .child(Cut::Middle.text(r.rule_name.clone()).font(ty::LABEL).color(c.ink).w(220.0).max_lines(1))
+                .child(Cut::Tail.text(r.comment.clone()).font(ty::LABEL).color(c.ink_muted).grow(1.0).min_w(0.0).max_lines(1))
         },
     );
     col().gap(12.0).child(text(title).font(ty::BODY_STRONG).color(c.ink)).child(header).child(body)
@@ -543,7 +543,7 @@ fn tree_row(s: &State, i: usize) -> El {
         .role("treeitem")
         .label(label.clone())
         .on_press(move |s: &mut State| s.select_rule_target(Some(target)))
-        .child(text(label).font(font).color(if read_only { c.ink_muted } else { color }).max_lines(1).truncate().min_w(0.0).shrink())
+        .child(Cut::Tail.text(label).font(font).color(if read_only { c.ink_muted } else { color }).max_lines(1).min_w(0.0).shrink())
         .children(marker.map(|m| el().size(6.0, 6.0).radius(radius::FULL).fill(m)))
         .child(spacer())
         .children(count)

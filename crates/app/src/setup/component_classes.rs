@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/panel_assign_component_classes.cpp.
 
+use crate::shell::chrome::Cut;
 use rune::{El, TextEdit, col, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, SegmentedControl, Select};
 use serde_json::{Value, json};
@@ -189,7 +190,7 @@ fn condition_row(c: &Colors, k: &Kit, condition: &Condition, i: usize, j: usize)
             draft(s).assignments[i].conditions.remove(j);
         })
         .build(k);
-    let mut line = row().gap(8.0).items_center().child(text(title).font(ty::LABEL).color(c.ink).w(TITLE_W).max_lines(1).truncate()).child(first);
+    let mut line = row().gap(8.0).items_center().child(Cut::Tail.text(title).font(ty::LABEL).color(c.ink).w(TITLE_W).max_lines(1)).child(first);
     if let Some(second) = second {
         line = line.child(text(second).font(ty::LABEL).color(c.ink)).child(input(
             k,

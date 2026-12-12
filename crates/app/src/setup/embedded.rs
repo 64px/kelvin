@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 common/dialogs/panel_embedded_files.cpp (the list of embedded files, the Embed fonts check box and the buttons; Kelvin opens the file actions of the Embedded Files dialog).
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::core::Engine;
 use kelvin_engine::core::Call;
 use rune::{Cursor, El, FileDialogOptions, Tx, col, row, text};
@@ -78,7 +79,7 @@ impl Draft {
                 .label(name.clone())
                 .fill(if on { c.accent_wash } else { rune::Color::TRANSPARENT })
                 .on_press(move |s: &mut State| draft(s).selected = Some(chosen.clone()))
-                .child(text(name).font(ty::LABEL).color(c.ink).truncate().grow(1.0).min_w(0.0))
+                .child(Cut::Middle.text(name).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
                 .child(text(label).font(ty::LABEL).color(c.ink_muted).w(TYPE_W))
         });
         let empty = none.then(|| text("No files are embedded. Add a file with Add File\u{2026}").font(ty::LABEL).color(c.ink_muted).px(12.0).py(6.0));
