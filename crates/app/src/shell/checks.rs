@@ -333,6 +333,10 @@ fn power_flag(s: &mut State, added: bool) {
     let Some(index) = s.checks.erc.as_ref().and_then(|found| found.markers.markers.iter().position(|marker| marker.code == ErcCode::PowerpinNotDriven)) else { return };
     let Some(id) = s.checks.id_at(Checker::Electrical, index) else { return };
     s.travel_to_violation(id);
+    if let Some(found) = &s.checks.erc {
+        let at = found.markers.markers[index].position;
+        s.canvases[super::SHEET].jump_to(([f64::from(at.x), f64::from(at.y)], 0.002));
+    }
     if added {
         edit::pick_now(s, CheckPick::AddPowerFlag(id));
     } else {
@@ -355,7 +359,7 @@ pub(super) fn flag_direction(s: &mut State, dx: i32, dy: i32) {
     if let Err(error) = s.engine_apply_all(&calls) {
         return s.say(Kind::Refusal { near: None }, "Flag not placed", error);
     }
-    s.canvases[super::SHEET].jump_to(([254_000.0, 254_000.0], 0.004));
+    s.canvases[super::SHEET].jump_to(([254_000.0, 254_000.0], 0.0024));
 }
 
 pub(super) fn silk_scene(s: &mut State, apply: bool) {

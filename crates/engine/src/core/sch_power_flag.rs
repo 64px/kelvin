@@ -17,6 +17,7 @@ use super::commit::Commit;
 use super::design::DocId;
 use super::sch_create::{DOCUMENT, SYMBOL_PLACE, cached_lib_symbol, new_symbol, orientation, point_iu};
 use super::sch_connection::recalculate;
+use super::sch_edit::ITEM_AUTOPLACE_FIELDS;
 use super::{CommandError, Effect};
 
 pub(super) const ADD_POWER_FLAG: CommandDef = CommandDef {
@@ -78,8 +79,11 @@ fn add_power_flag(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
         "at": [i64::from(at.x) * 100, i64::from(at.y) * 100],
         "angle": angle,
         "id": id.to_string(),
+        "autoplace": false,
     });
     (SYMBOL_PLACE.run)(commit, &Args::parse(SYMBOL_PLACE.args, &placed)?)?;
+    let fields = json!({ "ids": [id.to_string()] });
+    (ITEM_AUTOPLACE_FIELDS.run)(commit, &Args::parse(ITEM_AUTOPLACE_FIELDS.args, &fields)?)?;
     commit.output(json!({ "net": net, "flag_id": id.to_string(), "angle": angle, "document": document }));
     Ok(())
 }
