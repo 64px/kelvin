@@ -236,6 +236,21 @@ fn scene_open_board(s: &mut State) {
             .collect()
     };
     dump_note(&format!("review-open edges: {edges:?}"));
+    {
+        let board = s.engine.as_ref().unwrap().design().pcb();
+        let outline = kelvin_engine::pcb::board_outline::update_board_outline(board);
+        let mut lo = V2::new(i32::MAX, i32::MAX);
+        let mut hi = V2::new(i32::MIN, i32::MIN);
+        for o in 0..outline.outline_count() {
+            for i in 0..outline.vertex_count(o, -1) {
+                let p = outline.cvertex(i, o, -1);
+                lo = V2::new(lo.x.min(p.x), lo.y.min(p.y));
+                hi = V2::new(hi.x.max(p.x), hi.y.max(p.y));
+            }
+        }
+        let classes: Vec<String> = board.legacy.net_classes.iter().map(|class| format!("{} clr={:?} tw={:?}", class.name, class.values.clearance, class.values.track_width)).collect();
+        dump_note(&format!("review-open outline lo={lo:?} hi={hi:?} polys={} classes={classes:?}", outline.outline_count()));
+    }
     bar_the_way(s);
     if let Some((_, a, b)) = edges
         .iter()
@@ -250,6 +265,12 @@ fn scene_open_board(s: &mut State) {
         flank_track(s, "eeeeeeee-0000-4000-8000-000000000504", x0, y - 0.425, x1, "F.Cu");
         flank_track(s, "eeeeeeee-0000-4000-8000-000000000505", x0, y + 0.425, x1, "B.Cu");
         flank_track(s, "eeeeeeee-0000-4000-8000-000000000506", x0, y - 0.425, x1, "B.Cu");
+        let board = s.engine.as_ref().unwrap().design().pcb();
+        let flanks: Vec<String> = board.tracks.iter().filter_map(|track| match track {
+            BoardTrack::Track(track) if track.uuid.to_string().starts_with("eeeeeeee") => Some(format!("{} {}..{} {} net={}", board.layer_name(track.layer), track.start, track.end, track.width, track.net)),
+            _ => None,
+        }).collect();
+        dump_note(&format!("review-open flanks at {x},{y}: {flanks:?}"));
     }
     let island: Option<V2> = {
         let board = s.engine.as_ref().unwrap().design().pcb();
