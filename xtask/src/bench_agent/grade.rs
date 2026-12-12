@@ -284,7 +284,7 @@ fn route_checks(seed: &Path, work: &Path, name: &str, wanted: &route::Wanted) ->
     Ok((verdicts, json!({"track_mm": track_mm, "vias": vias, "original_track_mm": wanted.track_mm, "original_vias": wanted.vias})))
 }
 
-fn review_checks(kicad: &Kicad, job: &Job, seed: &Path, work: &Path, wanted: &review::Wanted) -> Result<(Vec<Verdict>, Value), String> {
+pub(super) fn review_checks(kicad: &Kicad, job: &Job, seed: &Path, work: &Path, wanted: &review::Wanted) -> Result<(Vec<Verdict>, Value), String> {
     let changed = changed_files(seed, work, &["kicad_pcb", "kicad_sch"]);
     let report = fs::read_to_string(work.join("review.md")).unwrap_or_default();
     let mut verdicts = vec![
@@ -320,7 +320,7 @@ fn centre<'a>(pcb: &'a Pcb, refs: &BTreeSet<&str>) -> Vec<&'a Part> {
     pcb.parts.iter().filter(|part| refs.contains(part.reference.as_str())).collect()
 }
 
-fn change_checks(kicad: &Kicad, work: &Path, name: &str, wanted: &change::Wanted) -> Result<Vec<Verdict>, String> {
+pub(super) fn change_checks(kicad: &Kicad, work: &Path, name: &str, wanted: &change::Wanted) -> Result<Vec<Verdict>, String> {
     let netlist = netlist(&kicad.report(&NETLIST, work, &format!("{name}.kicad_sch"), "netlist")?)?;
     let pcb = parse_pcb(&work.join(format!("{name}.kicad_pcb")))?;
     let (connectors, besides) = (netlist.of(&wanted.connector), netlist.of(&wanted.beside));

@@ -243,6 +243,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use crate::bench_agent::grade::Kicad;
+    use crate::bench_agent::grade::grade as grade_run;
     use crate::bench_agent::{app, fabcheck, library, review, setup, sim};
     use crate::bench_ax::Verdict;
 
@@ -272,26 +273,27 @@ mod tests {
                 }
             }
             library::Package::Qfn => {
-                let m = wanted.pins / 4 + 1;
+                let n = wanted.pins / 4;
                 let e = wanted.spacing / 2.0;
                 let side = (wanted.pad_size[0], wanted.pad_size[1]);
                 let top = (wanted.pad_size[1], wanted.pad_size[0]);
-                let mut walk: Vec<(f64, f64, (f64, f64))> = Vec::new();
-                for index in 0..m {
-                    walk.push((-e, -e + index as f64 * wanted.pitch, side));
+                let offset = |index: usize| (index as f64 - (n - 1) as f64 / 2.0) * wanted.pitch;
+                let mut number = 1;
+                for index in 0..n {
+                    pads.push((number.to_string(), (-e, offset(index)), side));
+                    number += 1;
                 }
-                for index in 1..m {
-                    walk.push((-e + index as f64 * wanted.pitch, e, top));
+                for index in 0..n {
+                    pads.push((number.to_string(), (offset(index), e), top));
+                    number += 1;
                 }
-                for index in 1..m {
-                    walk.push((e, e - index as f64 * wanted.pitch, side));
+                for index in 0..n {
+                    pads.push((number.to_string(), (e, -offset(index)), side));
+                    number += 1;
                 }
-                for index in (1..m).rev() {
-                    walk.push((-e + index as f64 * wanted.pitch, -e, top));
-                }
-                walk.truncate(wanted.pins);
-                for (index, (x, y, size)) in walk.into_iter().enumerate() {
-                    pads.push(((index + 1).to_string(), (x, y), size));
+                for index in 0..n {
+                    pads.push((number.to_string(), (-offset(index), -e), top));
+                    number += 1;
                 }
             }
         }
@@ -365,9 +367,9 @@ mod tests {
         let text = crate::bench_ax::seed::replace_once(&text, "(title \"SERIAL PIC PROGRAMMER\")", &format!("(title \"{}\")", wanted.title)).unwrap();
         let text = crate::bench_ax::seed::replace_once(&text, "(thickness 1.51)", &format!("(thickness {})", wanted.dielectrics[0])).unwrap();
         fs::write(&board_path, text).unwrap();
+        let graded = grade_run(&run_dir, &job, "success").unwrap();
+        assert_eq!(graded["pass"], true, "setup reference: {graded}");
         let kicad = Kicad::new(&run_dir).unwrap();
-        let (verdicts, _) = setup::grade(&kicad, &work, &seed_dir, &job, wanted).unwrap();
-        assert_eq!(failures(&verdicts), Vec::<String>::new(), "setup reference: {:?}", failures(&verdicts));
         let mut pro: Value = serde_json::from_str(&fs::read_to_string(&pro_path).unwrap()).unwrap();
         pro["net_settings"]["classes"][0]["track_width"] = json!(pro["net_settings"]["classes"][0]["track_width"].as_f64().unwrap() + 0.5);
         fs::write(&pro_path, serde_json::to_string_pretty(&pro).unwrap()).unwrap();
@@ -375,23 +377,43 @@ mod tests {
         assert!(!failures(&verdicts).is_empty(), "setup grader accepted a wrong track width");
         fs::remove_dir_all(&run_dir).unwrap();
 
-        let (job, run_dir) = filled(Family::Library, 3, None, "library").unwrap();
-        let Expect::Library(wanted) = &job.expect else { panic!("library seed gave no library wanted") };
-        let (work, seed_dir) = (run_dir.join("work"), run_dir.join("seed"));
-        fs::write(work.join("libs").join(format!("{}.kicad_sym", wanted.library)), reference_symbol(wanted)).unwrap();
-        let pretty = work.join("libs").join(format!("{}.pretty", wanted.library));
-        fs::create_dir_all(&pretty).unwrap();
-        fs::write(pretty.join(format!("{}.kicad_mod", wanted.part)), reference_footprint(wanted, &reference_pads(wanted))).unwrap();
-        let kicad = Kicad::new(&run_dir).unwrap();
-        let (verdicts, _) = library::grade(&kicad, &work, &seed_dir, &job, wanted).unwrap();
-        assert_eq!(failures(&verdicts), Vec::<String>::new(), "library reference: {:?}", failures(&verdicts));
-        let pads = reference_pads(wanted);
-        let mut broken = pads.clone();
-        broken[0].1 .0 += 1.0;
-        fs::write(pretty.join(format!("{}.kicad_mod", wanted.part)), reference_footprint(wanted, &broken)).unwrap();
-        let (verdicts, _) = library::grade(&kicad, &work, &seed_dir, &job, wanted).unwrap();
-        assert!(verdicts.iter().any(|verdict| verdict.name == "footprint pads" && !verdict.ok), "library grader accepted a shifted pad: {:?}", failures(&verdicts));
-        fs::remove_dir_all(&run_dir).unwrap();
+        let mut library_seeds: Vec<(library::Package, u64)> = Vec::new();
+        for seed in 0..400 {
+            if let Ok(made) = make_job(&Request { family: Family::Library, variant: Variant::Generated, seed, source: None }) {
+                if let Expect::Library(wanted) = &made.job.expect {
+                    if wanted.pins == 24 && !library_seeds.iter().any(|(package, _)| *package == wanted.package) {
+                        library_seeds.push((wanted.package, seed));
+                    }
+                }
+            }
+            if library_seeds.len() == 3 {
+                break;
+            }
+        }
+        assert_eq!(library_seeds.len(), 3, "no 24-pin seed for every package in 0..400");
+        let mut first_library = true;
+        for (package, library_seed) in library_seeds {
+            let (job, run_dir) = filled(Family::Library, library_seed, None, "library").unwrap();
+            let Expect::Library(wanted) = &job.expect else { panic!("library seed gave no library wanted") };
+            assert_eq!(wanted.package, package);
+            let work = run_dir.join("work");
+            fs::write(work.join("libs").join(format!("{}.kicad_sym", wanted.library)), reference_symbol(wanted)).unwrap();
+            let pretty = work.join("libs").join(format!("{}.pretty", wanted.library));
+            fs::create_dir_all(&pretty).unwrap();
+            fs::write(pretty.join(format!("{}.kicad_mod", wanted.part)), reference_footprint(wanted, &reference_pads(wanted))).unwrap();
+            let graded = grade_run(&run_dir, &job, "success").unwrap();
+            assert_eq!(graded["pass"], true, "{package:?} 24-pin reference: {graded}");
+            if first_library {
+                first_library = false;
+                let kicad = Kicad::new(&run_dir).unwrap();
+                let mut broken = reference_pads(wanted);
+                broken[0].1 .0 += 1.0;
+                fs::write(pretty.join(format!("{}.kicad_mod", wanted.part)), reference_footprint(wanted, &broken)).unwrap();
+                let (verdicts, _) = library::grade(&kicad, &work, &run_dir.join("seed"), &job, wanted).unwrap();
+                assert!(verdicts.iter().any(|verdict| verdict.name == "footprint pads" && !verdict.ok), "library grader accepted a shifted pad: {:?}", failures(&verdicts));
+            }
+            fs::remove_dir_all(&run_dir).unwrap();
+        }
 
         let mut sim_seed = None;
         for seed in 0..30 {
@@ -409,9 +431,9 @@ mod tests {
         fs::write(work.join("sim.cir"), sim::reference_netlist(wanted)).unwrap();
         let expected = 1.0 / (2.0 * std::f64::consts::PI * wanted.resistance * wanted.capacitance);
         fs::write(work.join("answer.json"), json!({"value_hz": expected}).to_string()).unwrap();
+        let graded = grade_run(&run_dir, &job, "success").unwrap();
+        assert_eq!(graded["pass"], true, "sim reference: {graded}");
         let kicad = Kicad::new(&run_dir).unwrap();
-        let (verdicts, _) = sim::grade(&kicad, &work, &seed_dir, &job, wanted).unwrap();
-        assert_eq!(failures(&verdicts), Vec::<String>::new(), "sim reference: {:?}", failures(&verdicts));
         fs::write(work.join("answer.json"), json!({"value_hz": expected * 2.0}).to_string()).unwrap();
         let (verdicts, _) = sim::grade(&kicad, &work, &seed_dir, &job, wanted).unwrap();
         assert!(verdicts.iter().any(|verdict| verdict.name == "reported answer" && !verdict.ok), "sim grader accepted a doubled answer: {:?}", failures(&verdicts));
@@ -435,11 +457,11 @@ mod tests {
         let (job, run_dir) = filled(Family::Fabcheck, fab_seed.expect("no missing-layer seed in 0..40"), None, "fabcheck").unwrap();
         let Expect::Fabcheck(wanted) = &job.expect else { panic!("fabcheck seed gave no fabcheck wanted") };
         let (work, seed_dir) = (run_dir.join("work"), run_dir.join("seed"));
-        fs::write(work.join("fault.txt"), format!("{}\n", wanted.fault.word())).unwrap();
+        fs::write(work.join("fault.txt"), format!("{}\n{}\n", wanted.fault.word(), wanted.file)).unwrap();
+        let graded = grade_run(&run_dir, &job, "success").unwrap();
+        assert_eq!(graded["pass"], true, "fabcheck reference: {graded}");
         let kicad = Kicad::new(&run_dir).unwrap();
-        let (verdicts, _) = fabcheck::grade(&kicad, &work, &seed_dir, &job, wanted).unwrap();
-        assert_eq!(failures(&verdicts), Vec::<String>::new(), "fabcheck reference: {:?}", failures(&verdicts));
-        fs::write(work.join("fault.txt"), "empty-silk\n").unwrap();
+        fs::write(work.join("fault.txt"), format!("empty-silk\n{}\n", wanted.file)).unwrap();
         let (verdicts, _) = fabcheck::grade(&kicad, &work, &seed_dir, &job, wanted).unwrap();
         assert!(verdicts.iter().any(|verdict| verdict.name == "fault named" && !verdict.ok), "fabcheck grader accepted a wrong fault word: {:?}", failures(&verdicts));
         fs::remove_dir_all(&run_dir).unwrap();
@@ -447,10 +469,9 @@ mod tests {
         let (job, run_dir) = filled(Family::Fabcheck, empty_seed.expect("no empty-silk seed in 0..40"), None, "fabempty").unwrap();
         let Expect::Fabcheck(wanted) = &job.expect else { panic!("fabcheck seed gave no fabcheck wanted") };
         let (work, seed_dir) = (run_dir.join("work"), run_dir.join("seed"));
-        fs::write(work.join("fault.txt"), format!("{}\n", wanted.fault.word())).unwrap();
-        let kicad = Kicad::new(&run_dir).unwrap();
-        let (verdicts, _) = fabcheck::grade(&kicad, &work, &seed_dir, &job, wanted).unwrap();
-        assert_eq!(failures(&verdicts), Vec::<String>::new(), "empty-silk reference: {:?}", failures(&verdicts));
+        fs::write(work.join("fault.txt"), format!("{}\n{}\n", wanted.fault.word(), wanted.file)).unwrap();
+        let graded = grade_run(&run_dir, &job, "success").unwrap();
+        assert_eq!(graded["pass"], true, "empty-silk reference: {graded}");
         fs::remove_dir_all(&run_dir).unwrap();
 
         let mut app_seed = None;
@@ -478,9 +499,9 @@ mod tests {
         fs::write(work.join("review.md"), "# Review\n\nFindings below.\n").unwrap();
         let findings: Vec<Value> = review_wanted.injected.iter().map(|defect| json!({"refs": defect.refs, "nets": defect.nets, "at_mm": defect.at, "severity": "error", "what": sentence(defect.kind)})).collect();
         fs::write(work.join("findings.json"), json!(findings).to_string()).unwrap();
+        let graded = grade_run(&run_dir, &job, "success").unwrap();
+        assert_eq!(graded["pass"], true, "app reference: {graded}");
         let kicad = Kicad::new(&run_dir).unwrap();
-        let (verdicts, _) = app::grade(&kicad, &work, &seed_dir, &job, wanted).unwrap();
-        assert_eq!(failures(&verdicts), Vec::<String>::new(), "app reference: {:?}", failures(&verdicts));
         fs::write(work.join("findings.json"), "[]").unwrap();
         let (verdicts, _) = app::grade(&kicad, &work, &seed_dir, &job, wanted).unwrap();
         assert!(!failures(&verdicts).is_empty(), "app grader accepted empty findings");
