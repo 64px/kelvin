@@ -289,7 +289,7 @@ pub fn view(s: &State, calculator: &Calculator, window: [f32; 2]) -> El {
     let sheet = dialog(s, window, spec, Body::Fill(row().w_full().h_full().child(nav(s, calculator, false)).child(body(s, calculator))), footer);
     el().key("calculator")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .children(sheet)
+        .child(sheet)
         .children(menu)
         .children(dialogs)
 }
