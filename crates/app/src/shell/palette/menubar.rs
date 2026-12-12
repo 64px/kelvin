@@ -40,6 +40,7 @@ const HELP: Menu = Menu(
         A("common.SuiteControl.donate"),
         A("common.SuiteControl.reportBug"),
         Sep,
+        L("kelvin.Shell.comingFromKicad", "Coming from KiCad"),
         A("common.SuiteControl.about"),
     ],
 );
@@ -1021,22 +1022,6 @@ fn language_hits(s: &State, q: &str, path: &str, hits: &mut Vec<Hit>) {
 
 pub const BUTTON: &str = "menu-bar";
 
-#[cfg(test)]
-pub(crate) fn bar_picks(s: &State) -> Vec<Pick> {
-    fn walk_rows(rows: &[Row], out: &mut Vec<Pick>) {
-        for row in rows {
-            match row {
-                Row::Item { pick, .. } => out.push(pick.clone()),
-                Row::Submenu { rows, .. } => walk_rows(rows, out),
-                Row::Separator | Row::Project(_) => {}
-            }
-        }
-    }
-    let mut out = Vec::new();
-    walk_rows(&bar_rows(s), &mut out);
-    out
-}
-
 fn shown(s: &State, name: &str) -> bool {
     !(EXTRA_ZONE_DISPLAY_MODES.contains(&name) && !s.ui.advanced.extra_zone_display_modes) && !(name == PCB_DESIGN_BLOCK_PANEL && !s.ui.advanced.enable_pcb_design_blocks)
 }
@@ -1130,6 +1115,11 @@ pub fn groups(s: &State, q: &str) -> Vec<Group> {
         .filter(|g| !g.hits.is_empty())
         .collect()
 }
+
+mod paths;
+#[cfg(test)]
+pub(crate) use paths::bar_picks;
+pub(super) use paths::path_of;
 
 #[cfg(test)]
 mod gerber_menu_tests;

@@ -53,6 +53,10 @@ fn coverage_of(px: vec2<i32>, slice: i32) -> vec4<f32> {
     return textureLoad(more_coverage, px, -1 - slice, 0);
 }
 
+fn is_ground(rgb: vec3<f32>, alpha: f32) -> bool {
+    return all(abs(rgb - place.background.rgb * alpha) < vec3<f32>(2.0 / 255.0));
+}
+
 fn over(under: vec3<f32>, tone: Tone, cover: vec2<f32>, px: vec2<i32>) -> vec3<f32> {
     if cover.x <= 0.0 {
         return under;
@@ -64,14 +68,14 @@ fn over(under: vec3<f32>, tone: Tone, cover: vec2<f32>, px: vec2<i32>) -> vec3<f
         let k = min(cover.x, 1.0) * color.a;
         var rgb = p.rgb;
         if paint_of.y != 0 {
-            let lit = min(cover.y / cover.x, 1.0);
+            let lit = select(min(cover.y / cover.x, 1.0), 0.0, is_ground(rgb, p.a));
             let sinks = dot(place.background.rgb, LUMA) > LIGHT_GROUND;
             let bright = select(rgb + (vec3<f32>(p.a) - rgb) * HIGHLIGHT_LIFT, rgb * (1.0 - HIGHLIGHT_SINK), sinks);
             rgb = mix(rgb, bright, lit);
         }
         return under * (1.0 - p.a * k) + rgb * k;
     }
-    let lit = min(cover.y / cover.x, 1.0);
+    let lit = select(min(cover.y / cover.x, 1.0), 0.0, is_ground(color.rgb, 1.0));
     let colour = mix(color.rgb, tone.bright.rgb, lit);
     let k = min(cover.x, 1.0) * color.a;
     if paint_of.w != 0 {

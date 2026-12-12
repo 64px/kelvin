@@ -35,6 +35,13 @@ pub struct Keys {
     kept_order: VecDeque<String>,
     kept: BTreeMap<String, String>,
     kept_last: u64,
+    created: Option<Created>,
+}
+
+struct Created {
+    key: String,
+    path: String,
+    reply: Option<(String, Vec<String>)>,
 }
 
 pub fn key_of(given: &Map<String, Value>) -> Result<Option<String>, String> {
@@ -47,6 +54,21 @@ pub fn key_of(given: &Map<String, Value>) -> Result<Option<String>, String> {
 }
 
 impl Keys {
+    pub fn created(&self, key: &str, path: &str) -> Option<Option<Answer>> {
+        let created = self.created.as_ref().filter(|created| created.key == key && created.path == path)?;
+        Some(created.reply.as_ref().map(|(text, png_base64)| Answer { text: format!("repeated: true\n{text}"), png_base64: png_base64.clone() }))
+    }
+
+    pub fn store_created(&mut self, key: String, path: String) {
+        self.created = Some(Created { key, path, reply: None });
+    }
+
+    pub fn store_created_reply(&mut self, text: &str, png_base64: &[String]) {
+        if let Some(created) = &mut self.created {
+            created.reply = Some((text.to_owned(), png_base64.to_vec()));
+        }
+    }
+
     pub fn repeated(&self, key: &str) -> Option<Answer> {
         let held = self.held.get(key)?;
         let mut reply = held.reply.clone();

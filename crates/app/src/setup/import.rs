@@ -183,7 +183,7 @@ pub fn view(s: &State, d: &Dialog, import: &Import, window: [f32; 2]) -> El {
     let primary = if ready {
         Primary::Ready { key: "setup-import-primary".to_owned(), label: "Import Settings".to_owned(), press: run }
     } else {
-        Primary::Blocked { key: "setup-import-primary".to_owned(), label: "Import Settings".to_owned(), reason: "Choose a file and at least one setting.".to_owned() }
+        Primary::Blocked { key: "setup-import-primary".to_owned(), label: "Import Settings".to_owned(), reason: "Choose a file and a setting.".to_owned() }
     };
     let footer = Footer::Actions {
         summary: None,

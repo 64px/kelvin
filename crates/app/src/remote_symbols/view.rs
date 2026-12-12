@@ -24,6 +24,10 @@ fn line(c: &Colors, label: &str, control: El) -> El {
     row().min_h(ROW_H + 8.0).px(20.0).gap(8.0).items_center().child(text(label.to_owned()).font(ty::LABEL).color(c.ink).w(LABEL_W)).child(control.grow(1.0).min_w(0.0))
 }
 
+fn unsaid(shown_at_the_field: &Option<String>, reason: &str) -> String {
+    if shown_at_the_field.is_some() { String::new() } else { reason.to_owned() }
+}
+
 fn message(c: &Colors, error: Option<&str>, hint: &str) -> El {
     let (value, color) = error.map_or((hint, c.ink_muted), |error| (error, c.error));
     row().px(20.0).pl(20.0 + LABEL_W + 8.0).pb(4.0).child(text(value.to_owned()).font(ty::MICRO).color(color).wrap())
@@ -146,15 +150,15 @@ pub fn view(s: &State, p: &RemoteSymbols, window: [f32; 2]) -> El {
         close: Some(State::close_remote_symbols),
     };
     let primary = if p.destination.text.trim().is_empty() {
-        Primary::Blocked { key: "remote-save".to_owned(), label: "Save".to_owned(), reason: "Choose a folder for the downloaded libraries.".to_owned() }
+        Primary::Blocked { key: "remote-save".to_owned(), label: "Save".to_owned(), reason: unsaid(&p.destination_error, "Choose a folder for the downloaded libraries.") }
     } else if p.prefix.text.trim().is_empty() {
-        Primary::Blocked { key: "remote-save".to_owned(), label: "Save".to_owned(), reason: "Enter a library prefix.".to_owned() }
+        Primary::Blocked { key: "remote-save".to_owned(), label: "Save".to_owned(), reason: unsaid(&p.prefix_error, "Enter a library prefix.") }
     } else {
         Primary::Ready { key: "remote-save".to_owned(), label: "Save".to_owned(), press: State::remote_symbols_ok }
     };
     let footer = Footer::Actions {
         summary: None,
-        error: p.destination_error.is_some() || p.prefix_error.is_some(),
+        error: false,
         extra: vec![Action::new("remote-reset", "Reset folder and prefix", |s: &mut State, _| s.remote_symbols_reset())],
         cancel: Some(("Cancel", State::close_remote_symbols)),
         primary,

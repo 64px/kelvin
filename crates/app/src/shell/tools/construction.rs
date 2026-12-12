@@ -14,12 +14,16 @@ use rune::{Color, LineCap, Shape};
 use serde_json::{Value, json};
 
 use super::super::State;
+use super::draw_marks;
 use super::grid::Snapper;
-use super::{board, screen};
+use super::{board, canvas, screen};
 
-const DASH: f32 = 8.0;
-const REACH: f32 = 3000.0;
 const CIRCLE_STEPS: usize = 96;
+
+fn reach(s: &State) -> f32 {
+    let [width, height] = canvas(s).viewport();
+    (f64::from(width) * f64::from(width) + f64::from(height) * f64::from(height)).sqrt() as f32
+}
 
 pub fn now_ms() -> u64 {
     static STARTED: OnceLock<Instant> = OnceLock::new();
@@ -41,41 +45,14 @@ pub fn hover_batch(s: &State, at: V2, keep: &dyn Fn(Kiid) -> bool) -> Constructi
     temporary_batch(&ids)
 }
 
-fn dashed(mut shape: Shape, points: &[[f32; 2]], width: f32, color: Color) -> Shape {
-    let (mut on, mut left) = (true, DASH);
-    for pair in points.windows(2) {
-        let (a, b) = (pair[0], pair[1]);
-        let length = (b[0] - a[0]).hypot(b[1] - a[1]);
-        if length == 0.0 {
-            continue;
-        }
-        let unit = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-        let at = |along: f32| [a[0] + unit[0] * along, a[1] + unit[1] * along];
-        let mut done = 0.0;
-        while done < length {
-            let step = left.min(length - done);
-            if on {
-                shape = shape.line(at(done), at(done + step), width, LineCap::Butt, color);
-            }
-            done += step;
-            left -= step;
-            if left <= 0.0 {
-                on = !on;
-                left = DASH;
-            }
-        }
-    }
-    shape
-}
-
 fn ray(shape: Shape, from: V2, toward: V2, width: f32, color: Color, s: &State) -> Shape {
     let (a, b) = (screen(s, board::mirror(s, from)), screen(s, board::mirror(s, toward)));
     let length = (b[0] - a[0]).hypot(b[1] - a[1]);
     if length == 0.0 {
         return shape;
     }
-    let far = [a[0] + (b[0] - a[0]) / length * REACH, a[1] + (b[1] - a[1]) / length * REACH];
-    dashed(shape, &[a, far], width, color)
+    let far = [a[0] + (b[0] - a[0]) / length * reach(s), a[1] + (b[1] - a[1]) / length * reach(s)];
+    draw_marks::dashed(shape, &[a, far], false, width, color)
 }
 
 fn arc_points(center: V2, radius: f64, from: f64, sweep: f64, s: &State) -> Vec<[f32; 2]> {
@@ -148,6 +125,7 @@ pub fn clone_geometry(shape: &EdaShape) -> Option<Value> {
 }
 
 pub fn draw(s: &State, items: &[ConstructionItem], clones: &[(Kiid, Value)], mut shape: Shape, color: Color) -> Shape {
+    let color = Color { a: color.a * 0.35, ..color };
     let Some(host) = board::host(s) else { return shape };
     for entry in items {
         let Some(found) = geometry_of(s, &host, entry, clones) else { continue };
@@ -174,7 +152,7 @@ pub fn draw(s: &State, items: &[ConstructionItem], clones: &[(Kiid, Value)], mut
                     std::f64::consts::TAU * direction
                 };
                 let from = if entry.extension_only { angle_of(end) } else { angle_of(start) };
-                shape = dashed(shape, &arc_points(center, radius, from, sweep, s), 1.0, color);
+                shape = draw_marks::dashed(shape, &arc_points(center, radius, from, sweep, s), false, 1.0, color);
                 shape = cross(s, center, color, shape);
             }
             ShapeType::Circle => shape = cross(s, start, color, shape),
