@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use kelvin_engine::ax::{Doc, Hint, engine_docs, mm};
@@ -859,4 +859,55 @@ fn an_agent_save_titles_the_local_history_and_writes_the_same_bytes_as_an_untitl
 #[test]
 fn a_long_type_text_with_two_byte_letters_is_cut_between_letters() {
     assert_eq!(super::block_of(&format!("a{}", "é".repeat(700))), format!("a{}…", "é".repeat(599)));
+}
+
+#[test]
+fn a_second_page_of_search_continues_the_ranked_list_without_the_recipe() {
+    let docs = crate::codemode::docs();
+    let mut views = Views::default();
+    let mut page = |args: Value| -> Value {
+        let reply = call(None, &mut views, &docs, "search", args, Syntax::Mcp).unwrap();
+        serde_json::from_str(&reply.text).unwrap()
+    };
+    let first = page(json!({ "query": "move footprint", "limit": 2, "format": "json" }));
+    let matches = first["matches"].as_u64().unwrap();
+    assert!(matches > 4, "{first}");
+    assert_eq!(first["next_from"], json!(2));
+    let all = page(json!({ "query": "move footprint", "limit": 10, "format": "json" }));
+    let second = page(json!({ "query": "move footprint", "limit": 2, "from": 2, "format": "json" }));
+    let want: Vec<Value> = all["results"].as_array().unwrap()[2..4].to_vec();
+    assert_eq!(second["results"], json!(want), "{second}");
+    assert_eq!(second["matches"], first["matches"]);
+    assert!(second.get("recipe").is_none(), "{second}");
+}
+
+#[test]
+fn replies_stay_within_their_budget_on_the_corpus_calls() {
+    use kelvin_engine::ax::budget::within;
+    let calls: [(&str, &str, Value); 12] = [
+        ("pic_programmer", "summary", json!({})),
+        ("pic_programmer", "find", json!({ "kind": "part" })),
+        ("pic_programmer", "check", json!({})),
+        ("pic_programmer", "search", json!({ "query": "move footprint" })),
+        ("complex_hierarchy", "summary", json!({})),
+        ("complex_hierarchy", "find", json!({ "kind": "part" })),
+        ("complex_hierarchy", "check", json!({})),
+        ("complex_hierarchy", "search", json!({ "query": "route track" })),
+        ("jetson-agx-thor-baseboard", "summary", json!({})),
+        ("jetson-agx-thor-baseboard", "find", json!({ "kind": "part" })),
+        ("jetson-agx-thor-baseboard", "search", json!({ "query": "fill zone" })),
+        ("jetson-agx-thor-baseboard", "find", json!({ "kind": "net" })),
+    ];
+    let docs = crate::codemode::docs();
+    let mut engines: HashMap<&str, Engine> = HashMap::new();
+    let mut views = Views::default();
+    let mut over = Vec::new();
+    for (project, verb, args) in calls {
+        let engine = engines.entry(project).or_insert_with(|| Engine::open(&copied(project, "budget", |text: String| text)).unwrap());
+        let reply = call(Some(engine), &mut views, &docs, verb, args, Syntax::Mcp).unwrap();
+        if !within(verb, &reply.text) {
+            over.push(format!("{project} {verb}: {} bytes", reply.text.len()));
+        }
+    }
+    assert!(over.is_empty(), "over budget:\n{}", over.join("\n"));
 }

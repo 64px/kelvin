@@ -101,12 +101,12 @@ impl Runner<'_> {
         let jobs = jobset.jobs_for_destination(destination);
         let temp_directory = std::env::temp_dir().join(Kiid::random().to_string());
         let temp_path = format!("{}{}", temp_directory.to_string_lossy(), std::path::MAIN_SEPARATOR);
-        if fs::create_dir(&temp_directory).is_err() {
-            self.out.err(&format!("Failed to create temporary directory {temp_path}"));
+        if let Err(error) = fs::create_dir(&temp_directory) {
+            self.out.err(&format!("A temporary folder could not be created: {error}."));
             return false;
         }
         if destination.output_path.is_empty() {
-            self.out.err(&format!("Destination precheck failed for destination {}", destination.id));
+            self.out.err(&format!("The destination {} cannot be used: its output path is empty. Fix the destination, then run again.", destination.id));
             let _ = fs::remove_dir_all(&temp_directory);
             return false;
         }

@@ -809,3 +809,22 @@ fn a_commit_for_a_board_that_vanished_is_a_bad_request() {
     assert_eq!(status_of(&documents), ApiStatusCode::AsOk as i32, "{:?}", documents.status);
     let _ = fs::remove_dir_all(&directory);
 }
+
+#[test]
+fn a_bad_schematic_container_or_delete_id_is_not_replaced() {
+    let directory = pic_programmer_copy("schematic-ids");
+    let mut server = ApiServer::new(Engine::open(&directory.join("pic_programmer.kicad_sch")).expect("the schematic opens"));
+    let schematic = ct::DocumentSpecifier { r#type: ct::DocumentType::DoctypeSchematic as i32, project: None, identifier: None };
+    let mut header = item_header(schematic.clone());
+    header.container = Some(ct::Kiid { value: "bogus-container".to_string() });
+    let refused = send(&mut server, &cmd::CreateItems { header: Some(header), items: Vec::new(), container: None });
+    assert_eq!(status_of(&refused), ApiStatusCode::AsBadRequest as i32, "{:?}", refused.status);
+    assert_eq!(refused.status.expect("a status").error_message, "the container id \"bogus-container\" is not a UUID");
+    let missing = "12345678-1234-5678-1234-567812345678";
+    let item_ids = [missing, "not-a-uuid", missing].map(|value| ct::Kiid { value: value.to_string() }).to_vec();
+    let response = send(&mut server, &cmd::DeleteItems { header: Some(item_header(schematic)), item_ids });
+    let deleted = unpack_any::<cmd::DeleteItemsResponse>(&response.message.expect("a message")).expect("a delete response");
+    let echoed: Vec<String> = deleted.deleted_items.iter().map(|result| result.id.as_ref().expect("an id").value.clone()).collect();
+    assert_eq!(echoed, [missing, "not-a-uuid", missing]);
+    let _ = fs::remove_dir_all(&directory);
+}

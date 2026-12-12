@@ -1,4 +1,4 @@
-autosave.rs	file	10
+autosave.rs	file	8
 autosave.rs	settings	3
 autosave.rs	wait	6
 board_statistics/mod.rs	whole design	1
@@ -45,6 +45,8 @@ fields_table/mod.rs	whole design	2
 fields_table/presets.rs	whole design	3
 fields_table/scenes.rs	whole design	1
 fields_table/variants.rs	whole design	4
+first_run/boards.rs	file	2
+first_run/scenes.rs	file	3
 footprint_assignment/mod.rs	wait	1
 footprint_assignment/mod.rs	whole design	2
 footprint_editor/libraries.rs	whole design	1

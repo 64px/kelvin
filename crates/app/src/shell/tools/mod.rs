@@ -40,7 +40,7 @@ pub mod grid_view;
 mod inline_drag;
 mod net_collision;
 mod draw_dimension;
-mod draw_marks;
+pub(super) mod draw_marks;
 mod draw_import;
 mod draw_table;
 mod pair_card;
@@ -52,7 +52,7 @@ mod size_card;
 mod smart_guides;
 pub mod zone_settings;
 pub(in crate::shell) mod edit;
-mod filter;
+pub(crate) mod filter;
 pub(in crate::shell) mod grid;
 mod delete_tool;
 mod highlight_net;
@@ -105,8 +105,7 @@ use kelvin_render::Handle;
 use rune::{Drag, El, KeyEvent, Mods, Phase, PointerEvent, Tx};
 
 use lifecycle::{cancel_variant, close_cards, end_active, same_tool, take_over};
-use super::keymap::Action;
-use super::{BOARD, FOOTPRINT, State, View};
+use super::{BOARD, FOOTPRINT, State, View, keymap::Action};
 
 pub use board::{BoardEditor, description, engine_item};
 pub use draw::set_angle_snap_mode;
@@ -1218,9 +1217,7 @@ pub fn filter_rows_of_view(s: &State) -> &'static [filter::Row] {
 
 pub use filter::turn_off as turn_filter_off;
 
-pub fn toggle_filter(s: &mut State) {
-    s.tools.select.filter_open = !s.tools.select.filter_open;
-}
+pub use filter::toggle_filter;
 
 pub use select::select_net;
 
@@ -1343,9 +1340,6 @@ fn tool_overlay(s: &State) -> Vec<El> {
 
 pub fn layer(s: &State) -> Vec<El> {
     let mut out = Vec::new();
-    if s.tools.select.filter_open {
-        out.push(filter::view(s, s.ui.now));
-    }
     if let Some(menu) = &s.tools.select.clarify {
         out.push(clarify::view(s, menu));
     }
@@ -1447,6 +1441,7 @@ pub fn status(s: &State) -> Option<String> {
         Some(Active::Route(r)) if r.routing() => format!("{name} · {}{}", s.tools.router_mode.label(), pair_card::suffix(s)),
         Some(Active::Route(_)) => format!("{name} · {}{} · click a pad, via or track to start", s.tools.router_mode.label(), pair_card::suffix(s)),
         Some(Active::SymbolDraw(d)) => format!("{name} · {}", d.hint()),
+        Some(Active::SheetDraw(d)) if d.has_ghost() => name,
         Some(Active::SheetDraw(d)) => match super::sheet_sync::template(s, true) {
             Some((_, pin, _)) if sheet_drawing_kind(s) == Some(SheetDrawKind::SheetPin) => format!("{name} · click on the edge of the sheet to place {pin}"),
             _ => format!("{name} · {}", d.hint()),

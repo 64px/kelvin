@@ -433,7 +433,7 @@ fn parse_anchor(value: &Value) -> Result<Anchor, String> {
 
 fn parse_id(value: &Value) -> Result<Kiid, String> {
     let text = value.as_str().ok_or_else(|| format!("expected an id string, found {value}"))?;
-    Kiid::parse(text).ok_or_else(|| format!("{text:?} is not a UUID"))
+    Kiid::parse(text).ok_or_else(|| format!("'{text}' is not an item id."))
 }
 
 fn parse_integer(value: &Value) -> Result<i64, String> {
@@ -643,3 +643,7 @@ mod tests {
         assert_eq!(args.points_v2("pts"), vec![V2::ZERO, V2::new(1, 1)]);
     }
 }
+
+#[cfg(test)]
+#[path = "argument_validation_tests.rs"]
+mod argument_validation_tests;

@@ -152,6 +152,7 @@ fn a_polygon_side_dragged_with_the_pointer_to_the_neighbourhood_of_an_anchor_put
     let (mut id, mut start, mut aim, mut anchor) = (None, (0.0f32, 0.0f32), (0.0f32, 0.0f32), V2::ZERO);
     rt.update(|s: &mut State, _| {
         let middle = s.engine.as_ref().unwrap().design().pcb().footprints[0].pos;
+        s.canvases[crate::shell::BOARD].set_viewport([f64::from(canvas[2]), f64::from(canvas[3])]);
         s.canvases[crate::shell::BOARD].jump_to(([f64::from(middle.x), f64::from(middle.y)], 2e-5));
         let at = |x: i32, y: i32| json!([middle.x + x, middle.y + y]);
         let layer = s.doc.layer(s.doc.active_layer).map(|row| row.name.clone()).expect("an active layer");
@@ -549,4 +550,17 @@ fn the_footprint_editor_drags_a_point_of_a_shape_and_keeps_its_own_arc_edit_mode
     s.run(Action::CycleArcEditMode);
     assert_eq!(s.footprint_editor.arc_edit_mode, 2, "the footprint editor steps its own mode");
     assert_eq!(s.ui.pcbnew.editing_arc_edit_mode, 0, "the board editor keeps its mode");
+}
+
+#[test]
+fn the_keep_radius_arc_stroke_follows_the_circle_through_its_midpoint() {
+    let label = "UI-b0-15: the arc stroke points exist and lie on the circle";
+    let stroke = arc_screen_points([100.0, 0.0], [70.7, 70.7], [0.0, 100.0]);
+    assert_eq!(stroke.len(), 25, "{label}");
+    assert!((stroke[0][0] - 100.0).abs() < 0.5 && (stroke[0][1]).abs() < 0.5, "{label}: {:?}", stroke[0]);
+    assert!((stroke[24][0]).abs() < 0.5 && (stroke[24][1] - 100.0).abs() < 0.5, "{label}: {:?}", stroke[24]);
+    for point in &stroke {
+        let radius = point[0].hypot(point[1]);
+        assert!((radius - 100.0).abs() < 1.0, "{label}: {point:?} leaves the circle");
+    }
 }

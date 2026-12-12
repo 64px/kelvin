@@ -254,7 +254,7 @@ fn item_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     modify_footprint(commit, doc, |footprint| {
         for field in parsed.fields {
             if !field.is_mandatory() && footprint.field_by_name(&field.name()).is_some() {
-                return Err(CommandError::Refused(format!("the footprint already has a field {:?}", field.name())));
+                return Err(CommandError::Refused(format!("The footprint already has a field '{}'.", field.name())));
             }
             match footprint.fields.iter_mut().find(|own| own.is_mandatory() && own.id == field.id) {
                 Some(own) => *own = field,

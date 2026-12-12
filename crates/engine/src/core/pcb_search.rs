@@ -243,7 +243,7 @@ fn search(engine: &Engine, args: &Args) -> Result<Json, CommandError> {
         "in" => EdaUnits::Inch,
         _ => EdaUnits::Mm,
     };
-    let origin = args.opt_point("origin").map_or(V2::ZERO, |[x, y]| V2::new(x as i32, y as i32));
+    let origin = args.opt_v2("origin").unwrap_or(V2::ZERO);
     let pane = Pane { query: query.to_string(), origin, invert: (args.opt_bool("invert_x").unwrap_or(false), args.opt_bool("invert_y").unwrap_or(false)), matcher: (!query.is_empty()).then(|| CombinedMatcher::new(&query.to_uppercase())), units, board: design.pcb() };
     let (hidden, metadata) = (args.opt_bool("search_hidden_fields").unwrap_or(false), args.opt_bool("search_metadata").unwrap_or(false));
     let (columns, rows) = match args.opt_text("tab").unwrap_or("footprints") {

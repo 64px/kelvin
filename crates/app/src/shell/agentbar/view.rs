@@ -93,7 +93,7 @@ fn turn_view(s: &State, k: usize, turn: &Turn, last: bool) -> El {
     let answer = match &turn.outcome {
         Outcome::Failed(cause) => Some(text(format!("{} stopped with an error: {cause}", turn.agent)).font(ty::BODY).color(c.error).max_lines(REPLY_LINES)),
         Outcome::Stopped if turn.reply.is_empty() => Some(text("Stopped. The design is as the accepted proposals left it.").font(ty::BODY).color(c.ink_muted)),
-        _ if thinking => Some(text(format!("{} is reading the design\u{2026}", turn.agent)).font(ty::BODY).color(c.ink_muted)),
+        _ if thinking => Some(text(format!("{} is reading the design\u{2026}", turn.agent)).font(ty::BODY).color(c.ink)),
         _ if turn.reply.is_empty() => None,
         _ => Some(text(turn.reply.clone()).font(ty::BODY).color(if running { c.ink_muted } else { c.ink }).max_lines(REPLY_LINES)),
     };
@@ -264,7 +264,7 @@ pub fn view(s: &State) -> Option<El> {
     }
     let c = &s.theme.c;
     let turns = &bar.conversation.turns;
-    let project = s.engine.is_some();
+    let project = s.engine.is_some() || s.first_run.is_some();
     let waiting = super::waiting(s);
     let talked = project && !turns.is_empty();
     let problem = bar.problem.as_ref().filter(|_| project).map(|problem| row().key("agent-problem").px(space::DIALOG_PAD).py(8.0).gap(8.0).items_start().child(icon(&glyphs::CIRCLE_X, 14.0).color(c.warning)).child(text(problem.clone()).font(ty::LABEL).color(c.ink).max_lines(3).shrink()));

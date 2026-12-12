@@ -1,13 +1,13 @@
 // Port of KiCad 10.0.8 kicad/dialogs/dialog_destination_base.cpp (the layout of the constructor) in Kelvin's look.
 
 use kelvin_engine::jobs::jobset::DestinationType;
-use rune::{El, ScrollSpec, col, el, row, spacer, text};
+use rune::{El, ScrollSpec, col, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Checkbox, TextInput};
 
 use super::DestinationDialog;
 use crate::shell::State;
-use crate::shell::chrome::caps;
-use crate::theme::{Colors, radius, space, text as ty};
+use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
+use crate::theme::{Colors, radius, text as ty};
 
 const ROW_H: f32 = 28.0;
 const LABEL_W: f32 = 130.0;
@@ -33,9 +33,7 @@ fn jobs(p: &DestinationDialog, c: &Colors) -> El {
 
 pub fn view(s: &State, p: &DestinationDialog, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let w = 640.0_f32.min(window[0] - 2.0 * space::EDGE);
     let title = p.title();
-    let head = row().h(48.0).px(20.0).gap(16.0).items_center().child(text(title.clone()).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
     let description = TextInput::new(&p.description).width(None).label("Description").text_style(ty::LABEL).height(ROW_H + 4.0).on_edit(|s: &mut State| &mut form(s).description).build(&p.kit).key("destination-description");
     let browse = Button::new("Browse…").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press_tx(|s: &mut State, tx| s.destination_browse(tx)).build(&p.kit).key("destination-browse");
     let path = TextInput::new(&p.path).width(None).label("Destination path").text_style(ty::LABEL).height(ROW_H + 4.0).on_edit(|s: &mut State| &mut form(s).path).build(&p.kit).key("destination-path");
@@ -45,34 +43,37 @@ pub fn view(s: &State, p: &DestinationDialog, window: [f32; 2]) -> El {
         let no = Button::new("No").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.destination_use_relative(false)).build(&p.kit).key("destination-relative-no");
         row().key("destination-relative").px(20.0).py(4.0).gap(8.0).items_center().child(text("Use a path relative to the project folder?").font(ty::LABEL).color(c.ink)).child(spacer()).child(no).child(yes)
     });
-    let error = p.error.clone().map(|message| row().px(20.0).py(4.0).child(text(message).font(ty::LABEL).color(c.error).wrap()));
-    let cancel = Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.destination_close()).build(&p.kit).key("destination-cancel");
-    let ok = Button::new("OK").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.destination_ok()).build(&p.kit).key("destination-ok");
-    let sheet = col()
-        .key("destination")
-        .w(w)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(title)
-        .child(head)
+    let content = col()
+        .w_full()
         .child(line(c, "Description", description))
         .children(archive)
         .child(line(c, "Destination path", row().gap(8.0).items_center().child(path.grow(1.0).min_w(0.0)).child(browse)))
         .children(relative)
-        .child(jobs(p, c))
-        .children(error)
-        .child(row().h(56.0).px(20.0).gap(8.0).items_center().child(spacer()).child(cancel).child(ok));
-    el().key("destination-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.destination_close();
-        })
-        .center()
-        .child(sheet)
+        .child(jobs(p, c));
+    let spec = Spec {
+        key: "destination",
+        scrim: "destination-scrim",
+        content: "destination-content",
+        role: "dialog",
+        title,
+        subject: None,
+        width: Width::Fixed(640.0),
+        height_hint: None,
+        top: None,
+        click_outside: false,
+        close: Some(State::destination_close),
+    };
+    let primary = if p.path.text.trim().is_empty() {
+        Primary::Blocked { key: "destination-ok".to_owned(), label: "OK".to_owned(), reason: "Output path cannot be empty.".to_owned() }
+    } else {
+        Primary::Ready { key: "destination-ok".to_owned(), label: "OK".to_owned(), press: State::destination_ok }
+    };
+    let footer = Footer::Actions {
+        summary: p.error.clone(),
+        error: p.error.is_some(),
+        extra: Vec::new(),
+        cancel: Some(("Cancel", State::destination_close)),
+        primary,
+    };
+    dialog(s, window, spec, Body::Scroll(content), footer)
 }

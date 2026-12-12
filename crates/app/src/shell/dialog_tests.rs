@@ -97,7 +97,7 @@ fn an_export_form_writes_the_files_of_its_query_to_the_chosen_path_and_names_a_f
     let directory = crate::test_ref::scratch("export-form-test");
     set(&mut s, &directory.join("missing").join("board.emn"));
     form::apply(&mut s);
-    assert!(footer(&s).starts_with("Failed to create file"), "a write that fails names the file: {}", footer(&s));
+    assert!(footer(&s).contains("board.emn") && footer(&s).contains("Failed to create file"), "a write that fails names the file: {}", footer(&s));
     assert!(s.palette.form.is_some(), "the form stays open with its input");
     set(&mut s, &directory.join("board.emn"));
     form::apply(&mut s);
@@ -370,7 +370,7 @@ fn remap_symbols_backs_up_the_project_and_reports_its_messages() {
     assert!(s.palette.form.is_some(), "the dialog stays open and shows the report");
     let messages: Vec<String> = s.last_output["messages"].as_array().unwrap().iter().map(|row| row["message"].as_str().unwrap().to_owned()).collect();
     assert!(messages.first().is_some_and(|text| text.starts_with("Backing up file ")), "{messages:?}");
-    assert_eq!(messages.last().map(String::as_str), Some("Symbol library table mapping complete!"));
+    assert_eq!(messages.last().map(String::as_str), Some("The symbols now use the new symbol library table."));
     assert!(!matches!(s.palette.form.as_ref().unwrap().outcome, crate::shell::palette::form::Outcome::Preview(_)), "the button is disabled after the remap, as `m_remapped` does");
     let backups = std::fs::read_dir(directory.join("rescue-backup")).map_or(0, Iterator::count);
     form::apply(&mut s);

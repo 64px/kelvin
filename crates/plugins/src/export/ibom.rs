@@ -27,6 +27,7 @@ pub(crate) fn ibom(engine: &Engine, reach: &Reach, written: &mut Outputs, args: 
     }
     let (_staged, on_disk) = outputs::board_on_disk(engine, OP)?;
     let failed = |error: kelvin_engine::fab::FabError| Failure::new("the assembly export failed", OP, error.to_string(), "fix what the export named, then run it again");
+    written.provisional(OP, &target)?;
     let summary = build(&Options { board: on_disk, output: target.clone(), tracks: args.tracks }).map_err(failed)?;
     written.record(&target);
     written.picture = Some(sheet(engine.design().pcb(), &board).map_err(failed)?);

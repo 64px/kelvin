@@ -1,7 +1,9 @@
 use std::collections::HashSet;
 
 use kelvin_app::canvas::{self, Canvas, Insets};
+use kelvin_engine::drawing_sheet::PageInfo;
 use kelvin_engine::geom::V2;
+use kelvin_engine::gerber::IU_PER_MM;
 use kelvin_engine::geom::corner_strategy::CornerStrategy;
 use kelvin_engine::geom::shape::ARC_LOW_DEF;
 use kelvin_engine::geom::shape_poly_set::ShapePolySet;
@@ -396,11 +398,27 @@ impl State {
         match (view, &self.sheets, &self.pcb) {
             (View::Schematic, Some(sheets), _) => Some((V2::ZERO, sheets.page_size)),
             (View::Board, _, Some(pcb)) => Some(pcb.extent),
-            (View::Gerber, _, _) => self.gerber_bounds(),
-            (View::Footprint, _, _) => self.footprint_editor.pcb.as_ref().map(|pcb| pcb.extent),
+            (View::Gerber, _, _) => self.gerber_fit_extent(),
+            (View::Footprint, _, _) => {
+                let pcb = self.footprint_editor.pcb.as_ref()?;
+                let single = self.footprint_editor.board.as_ref().is_some_and(|b| b.footprints.len() == 1);
+                if single { pcb.footprint_box(0, true).or(Some(pcb.extent)) } else { Some(pcb.extent) }
+            }
             (View::Symbol, _, _) => self.symbol_editor.extent,
             _ => None,
         }
+    }
+
+    fn gerber_fit_extent(&self) -> Option<(V2, V2)> {
+        let (lo, hi) = self.gerber_bounds()?;
+        if !self.gerbview.page_sheet {
+            return Some((lo, hi));
+        }
+        let page = PageInfo::standard(self.gerbview.page_size, false);
+        let iu = |mils: f64| (mils * IU_PER_MM * 0.0254).round() as i32;
+        let (x0, y0) = (lo.x.max(0), lo.y.max(0));
+        let (x1, y1) = (hi.x.min(iu(page.width_mils)), hi.y.min(iu(page.height_mils)));
+        if x0 < x1 && y0 < y1 { Some((V2::new(x0, y0), V2::new(x1, y1))) } else { Some((lo, hi)) }
     }
 
     pub fn fit(&mut self, view: View, animate: bool) {
@@ -624,7 +642,10 @@ pub fn view(s: &State, frame: &Frame, scale: f32) -> El {
         (Opening::Ready, View::Schematic) => notice(s, "notice", "This project has no schematic".into(), "Open its board with the switch at the top left.".into(), false),
         (Opening::Ready, View::Board) if s.board_drawn() => slot(s, BOARD).secondary_on_down(menu_on_press(s)),
         (Opening::Ready, View::Board) => notice(s, "notice", "This project has no board".into(), "Open its schematic with the switch at the top left.".into(), false),
-        (Opening::Loading { path, picture, .. }, view) => picture.shown.as_ref().filter(|shown| view == View::Board && fits(shown)).map(super::first_picture::Shown::view).unwrap_or_else(|| notice(s, "notice", format!("Opening {}", file_name(path)), "The schematic and board load in the background.".into(), true)),
+        (Opening::Loading { path, picture, .. }, view) => picture.shown.as_ref().filter(|_| view == View::Board).and_then(|shown| {
+            let [x, y, width, height] = frame.board_slot(s);
+            shown.fits([width, height], scale, s.adapter).then(|| shown.view().pin(Some(x - free_x), Some(y - free_y), None, None))
+        }).unwrap_or_else(|| notice(s, "notice", format!("Opening {}", file_name(path)), "The schematic and board load in the background.".into(), true)),
         (Opening::Failed { path, message }, _) => notice(s, "notice", format!("{} did not open", file_name(path)), message.clone(), false),
         (Opening::Empty, _) => notice(s, "notice", "No project is open".into(), s.keymap.caps(super::keymap::Action::OpenProject).first().map_or_else(|| "Open one from the menu.".to_owned(), |open| format!("Open one with {open}.")), false),
     };

@@ -4,9 +4,14 @@ use kelvin_engine::ax::{Hint, toon};
 use serde_json::{Map, Value, json};
 
 use crate::ax::{Format, Out, Syntax};
-use crate::do_keys::{Keys, key_of};
+use crate::do_keys::{Keys, take_kept};
 
+mod long;
+mod parse;
 mod plan;
+mod text;
+
+use parse::{Request, Verify, parse};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Answer {
@@ -14,26 +19,8 @@ pub struct Answer {
     pub png_base64: Vec<String>,
 }
 
-const START_LOCAL: &str = "Kelvin edits KiCad 10 designs. Do a whole task in one or two `do` calls: {path, code, save: true}. path (a project folder, .kicad_pro, .kicad_pcb or .kicad_sch) opens the design (`open` is only for the digest). ";
-const START_ATTACHED: &str = "Kelvin edits KiCad 10 designs through the app that has the design open. Do a whole task in one or two `do` calls: {code, save: true}. `open` returns the digest of the open design. ";
-const BODY: &str = "The reply lists what changed (`changed` names the properties), the DRC and ERC rules that got worse or better, and the files written with their revision: that is the proof. All below is exact: no `search` needed. Unsaved changes stay for the next call; do {undo:\"undo\"|\"all\"|\"to:NAME\"} takes them back.\n\
-code is a JavaScript function body; return a short answer. kelvin.* is synchronous (no await). find, summary and drc.local take and give mm; apply, query and board.* take and give whole nm: write mm(1.27). Names: R1, U3.14 or U3:14, +3V3, F.Cu, a #handle or id from a result.\n\
-READ\n\
-kelvin.find({kind, ref, value, net, layer, near:\"U1\", radius, box:[x1,y1,x2,y2], fields:[..], limit}) is an ARRAY of rows (r.matches is the count); ref, value, net take *. By kind, default fields (or fields:[\"*\"]):\n\
- part {ref,value,x,y,side} (footprint angle pads id x1 y1 x2 y2 courtyard) | pad {pad:\"U3.14\",net,x,y} (layers w h shape drill id) | net {net,pads,unrouted} (class length vias)\n\
- track {id,net,layer,width,x1,y1,x2,y2} (length) | via {id,net,x,y,size,drill} | zone {id,net,layers,priority} (name keepout x1 y1 x2 y2) | symbol {ref,value,sheet,x,y} (lib unit id)\n\
-kelvin.drc() and kelvin.erc() -> {errors, warnings, rules:[{rule,severity,count}], violations:[{rule,severity,text,items:[{id,text}]}], unconnected, parity} (mm: drc items have at, box, tracks from,to,width; erc violations at; item.set Position X/Y moves at). kelvin.drc.local({parts:[\"Q2\"]}) checks around a change -> {errors, warnings, rules:[{rule,severity,count,violations:[{x,y,items,detail}]}]}. kelvin.item(\"R1\" or id). kelvin.properties(id). kelvin.board.outline() -> {polygons:[{outline:[[x,y]],holes}]}; kelvin.board.zonesAt([[x,y]]) -> per point the filled copper [{net,layer}].\n\
-kelvin.query(name, args): \"board.net_inspector\" {filter} -> {nets:[{name,total_length,track_length,vias,pads}]}; \"board.footprint_field_table\" {footprint:\"R1\"} -> {fields:[{id,name,text,x,y,layer,shown,width,height,thickness}]}; \"schematic.kicad_netlist\".\n\
-EDIT: kelvin.apply(command, args) -> {description, output}; or kelvin.apply([{command,args}]). A script that throws changes nothing. Names in one apply are read before it runs: place in one apply, route in the next. Run zone.fill after placing or routing (autoroute does) on a board with pours. Use these, not your own code:\n\
- board.place_footprint {footprint:\"Lib:Name\", near:\"U7.3\" (a free spot beside it) or at:[x,y], reference, value, nets:{\"1\":\"SIG\"}, side:\"front\"|\"back\", orientation}\n\
- board.route {from:\"R4.1\", to:\"U7.3\", net, layer, width} | board.add_track {layer, start:[x,y], end:[x,y], width} | board.add_via {at:[x,y], net, diameter, drill} | board.autoroute {nets:[\"GND\"]} or {nets:[\"D+\",\"D-\"],pairs:true}\n\
- board.route_diff_pair {from:\"J1:2\", to:\"U1:30\", gap, layer, waypoints:[[x,y]], vias:[[x,y]]} | zone.fill {} | board.stitch_vias {net, spacing, offset, diameter, drill, fill_gaps:true} (refills zones; fill_gaps takes every spot with room, add none by hand; output {placed, removed_for})\n\
- item.move {ids:[\"R1\"], dx, dy} | item.delete {ids} | item.set {id, property, value} with property \"Position X\", \"Width\", \"Visible\", ... (field table ids work, to move a reference text)\n\
- board.edit_text_and_graphics {selection:[\"R1\"], references, values, text_width, text_height, thickness, visible, layer} | board.exchange_footprints {mode:\"change\", match:\"reference\", pattern:\"C6\", footprint:\"Lib:Name\"}\n\
- schematic: field.set {id:\"C6\", field:\"Value\", text, at, visible} | schematic.annotate {scope} | wire.add {document, points} | board.update_from_schematic {} | board.repeat_layout | board.repeat_sheet {from_sheet, to_sheet, offset}";
-
 pub fn instructions(attached: bool) -> String {
-    format!("{}{BODY}", if attached { START_ATTACHED } else { START_LOCAL })
+    format!("{} {}", if attached { text::START_ATTACHED } else { text::START_LOCAL }, text::BODY)
 }
 
 const LISTED: usize = 1_000;
@@ -68,6 +55,7 @@ enum Action {
     Plan(Vec<Value>),
     Plugin(Map<String, Value>),
     Undo(Undo),
+    Kept(String, usize),
 }
 
 enum Undo {
@@ -88,90 +76,8 @@ impl Undo {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Verify {
-    All,
-    Drc,
-    Erc,
-    Off,
-}
 
-struct Request {
-    action: Option<Action>,
-    checkpoint: Option<String>,
-    preview: bool,
-    verify: Verify,
-    save: bool,
-    accept: Vec<String>,
-    key: Option<String>,
-}
-
-const TAKES: [&str; 10] = ["code", "plan", "plugin", "undo", "checkpoint", "preview", "verify", "save", "accept", "key"];
-
-fn flag(given: &Map<String, Value>, name: &str) -> Result<bool, String> {
-    match given.get(name) {
-        None | Some(Value::Null) => Ok(false),
-        Some(Value::Bool(value)) => Ok(*value),
-        Some(other) => Err(format!("do: {name} takes true or false, not {other}")),
-    }
-}
-
-fn parse(args: &Value) -> Result<Request, String> {
-    let Some(given) = args.as_object() else { return Err("do takes an object: {code}, {plan}, {plugin} or {undo}".to_owned()) };
-    let unknown: Vec<&str> = given.keys().map(String::as_str).filter(|key| !TAKES.contains(key)).collect();
-    if unknown.contains(&"path") {
-        return Err(format!("do has no argument path: this server is attached to the app, which holds the design; {} are all it takes", TAKES.join(", ")));
-    }
-    if !unknown.is_empty() {
-        return Err(format!("do has no argument {}; it takes {}", unknown.join(", "), TAKES.join(", ")));
-    }
-    let (preview, save) = (flag(given, "preview")?, flag(given, "save")?);
-    let named: Vec<&str> = TAKES[..4].iter().copied().filter(|key| given.get(*key).is_some_and(|value| !value.is_null())).collect();
-    if named.len() > 1 || (named.is_empty() && !save && !given.get("checkpoint").is_some_and(|name| !name.is_null())) {
-        return Err(format!("do takes one of code, plan, plugin or undo{}; got {}. Example: do {{code: \"return kelvin.find({{kind: 'part', ref: 'R1'}})\"}}", if save { "" } else { ", or save alone" }, if named.is_empty() { "none".to_owned() } else { named.join(" and ") }));
-    }
-    let action = match named.first().copied() {
-        None => None,
-        Some("code") => Some(Action::Code(given["code"].as_str().ok_or("do: code is the text of a function body")?.to_owned())),
-        Some("plan") => Some(Action::Plan(given["plan"].as_array().filter(|plan| !plan.is_empty() && plan.iter().all(Value::is_object)).ok_or("do: plan is a list of {command, args}, at least one")?.clone())),
-        Some("plugin") => Some(Action::Plugin(given["plugin"].as_object().ok_or("do: plugin is an object such as {action: \"list\"}")?.clone())),
-        _ => Some(Action::Undo(match given["undo"].as_str() {
-            Some("undo") => Undo::Last,
-            Some("redo") => Undo::Redo,
-            Some("all") => Undo::All,
-            Some(word) if word.strip_prefix("to:").is_some_and(|name| !name.is_empty()) => Undo::To(word["to:".len()..].to_owned()),
-            _ => return Err(format!("do: undo takes \"undo\", \"redo\", \"all\" or \"to:NAME\", not {}", given["undo"])),
-        })),
-    };
-    let checkpoint = match given.get("checkpoint").filter(|value| !value.is_null()) {
-        None => None,
-        Some(name) => Some(name.as_str().filter(|name| !name.is_empty()).ok_or("do: checkpoint is a name")?.to_owned()),
-    };
-    match &action {
-        Some(Action::Undo(_)) if preview => return Err("do: undo and redo have no preview; do one and take it back with the other".to_owned()),
-        Some(Action::Plugin(plugin)) if preview && !matches!(plugin.get("action").and_then(Value::as_str), Some("run" | "list")) => {
-            return Err("do: preview goes with plugin action run or list; the other actions write files".to_owned());
-        }
-        _ => {}
-    }
-    let verify = match given.get("verify").filter(|value| !value.is_null()).map(|value| value.as_str().ok_or(value)) {
-        None => Verify::All,
-        Some(Ok("both")) => Verify::All,
-        Some(Ok("drc")) => Verify::Drc,
-        Some(Ok("erc")) => Verify::Erc,
-        Some(Ok("none")) => Verify::Off,
-        Some(other) => return Err(format!("do: verify {} is not drc, erc, both or none", other.map_or_else(ToString::to_string, |text| format!("{text:?}")))),
-    };
-    let accept = match given.get("accept").filter(|value| !value.is_null()) {
-        None => Vec::new(),
-        Some(value) => value
-            .as_array()
-            .and_then(|words| words.iter().map(|word| word.as_str().filter(|word| Held::ACCEPTED.iter().any(|held| held.accept_word() == Some(*word))).map(str::to_owned)).collect::<Option<Vec<_>>>())
-            .ok_or_else(|| format!("do: accept is a list of rules, capped and no_check, not {value}"))?,
-    };
-    let key = key_of(given)?;
-    Ok(Request { action, checkpoint, preview, verify, save, accept, key })
-}
+pub const LIMIT_SECONDS: u64 = 120;
 
 struct Facts {
     board: bool,
@@ -472,6 +378,7 @@ fn stamp_of(report: &Value) -> Stamp {
 pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> Result<Answer, String> {
     let Request { action, checkpoint, preview, verify, save, accept, key } = parse(&args)?;
     if !preview && let Some(answer) = key.as_deref().and_then(|key| keys.repeated(key)) { return Ok(answer); }
+    let limit = args["limit"].as_u64().unwrap_or(LIMIT_SECONDS);
     if let Some(name) = &checkpoint {
         let code = format!("kelvin.checkpoint({})", Value::from(name.as_str()));
         inner(state, "execute", with_json(json!({ "code": code, "preview": false })))?;
@@ -479,6 +386,7 @@ pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> R
     let mut plan_stopped: Option<String> = None;
     let output = match &action {
         None => None,
+        Some(Action::Kept(id, from)) => Some(Answer { text: serde_json::to_string(&keys.kept_page(id, *from)?).expect("a page serializes"), png_base64: Vec::new() }),
         Some(Action::Code(code)) => Some(inner(state, "execute", with_json(json!({ "code": code, "preview": preview })))?),
         Some(Action::Plan(plan)) => match plan::run_plan(state, inner, plan, preview)? {
             plan::Ran::Pure(answer) => Some(answer),
@@ -504,6 +412,7 @@ pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> R
     if let Some(object) = reply.as_object_mut() {
         object.remove("ok");
     }
+    take_kept(&mut reply, keys);
     let applied = !preview && (reply["applied"] == true || matches!(action, Some(Action::Undo(_))));
     let checks = !preview && if save { verify != Verify::Off } else { applied && verify != Verify::Off };
     let facts = checks.then(|| facts_of(state, inner));
@@ -607,6 +516,7 @@ pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> R
         }
     };
     let hints = next_hints(&reply, &verified, applied, save_ok, &action);
+    long::report(&mut reply, limit);
     if let Some(object) = reply.as_object_mut() {
         if !verified.is_empty() {
             object.insert("verify".into(), Value::Object(verified));
@@ -665,7 +575,7 @@ mod tests {
     fn the_instructions_fit_what_claude_code_passes_on() {
         for attached in [false, true] {
             let length = super::instructions(attached).chars().count();
-            assert!(length < 4_096, "Claude Code cuts MCP server instructions at about 4,096 characters: {length}");
+            assert!(length <= 2_500, "the instructions are at most 2,500 characters: {length}");
         }
     }
 
@@ -677,6 +587,33 @@ mod tests {
         assert_eq!(names, ["execute", "save"]);
         assert_eq!(log[0].1["code"], "return 1;");
         assert_eq!(log[1].1, json!({ "format": "json" }));
+    }
+
+    fn cutting(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
+        if tool == "execute" {
+            log.push((tool.to_owned(), args));
+            return Ok(said(json!({ "result": "cut", "result_bytes": 20_000, "result_kept": "x".repeat(20_000) }).to_string()));
+        }
+        recorded(log, tool, args)
+    }
+
+    #[test]
+    fn a_cut_result_names_its_kept_id_and_the_call_that_reads_it() {
+        let mut log = Log::new();
+        let mut keys = Keys::default();
+        let reply = run(&mut log, &mut keys, cutting, json!({ "code": "return big", "verify": "none" })).unwrap().text;
+        assert!(reply.contains("result_id: r1"), "{reply}");
+        assert!(reply.contains("from: 0"), "{reply}");
+        assert!(!reply.contains("result_kept"), "{reply}");
+        let first = run(&mut log, &mut keys, cutting, json!({ "job": "r1", "from": 0 })).unwrap().text;
+        assert!(first.contains(&"x".repeat(100)), "{first}");
+        assert!(first.contains("next_from: 6000"), "{first}");
+        let second = run(&mut log, &mut keys, cutting, json!({ "job": "r1", "from": 6000 })).unwrap().text;
+        assert!(second.contains("next_from: 12000"), "{second}");
+        let missing = run(&mut log, &mut keys, cutting, json!({ "job": "r9" })).unwrap_err();
+        assert!(missing.contains("no kept result r9"), "{missing}");
+        let running = run(&mut log, &mut keys, cutting, json!({ "job": "j1" })).unwrap_err();
+        assert!(running.contains("no job j1 here"), "{running}");
     }
 
     #[test]

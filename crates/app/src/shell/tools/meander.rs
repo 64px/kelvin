@@ -16,6 +16,7 @@ use super::super::State;
 use super::grid::{self, Snapper};
 use super::measure::{dimension_label, readout, units};
 use super::select::DRAG_SLOP;
+use super::draw_marks;
 use super::{Active, editor, per_point, screen, world};
 use crate::shell::palette::form::Creating;
 
@@ -339,7 +340,7 @@ pub(super) fn moved_overlay(s: &State, moved: &MovedPattern) -> El {
         shape = stroke_line(s, shape, part, part.width as f32 * scale + 8.0, rune::Color { a: 0.22, ..c.accent });
     }
     for part in &moved.new {
-        shape = stroke_line(s, shape, part, part.width as f32 * scale, s.layer_color(super::super::model::LayerId(part.layer as u8)));
+        shape = stroke_line(s, shape, part, draw_marks::stroke(part.width as f32, scale), s.layer_color(super::super::model::LayerId(part.layer as u8)));
     }
     canvas(shape).key("tune-move").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
 }
@@ -438,7 +439,7 @@ pub fn overlay(s: &State, m: &Meander) -> Vec<El> {
         });
         if let Some(hovered) = hovered {
             shape = line(shape, &hovered, hovered.width as f32 * scale + 8.0, rune::Color { a: 0.9, ..c.accent });
-            shape = line(shape, &hovered, hovered.width as f32 * scale, s.layer_color(super::super::model::LayerId(hovered.layer as u8)));
+            shape = line(shape, &hovered, draw_marks::stroke(hovered.width as f32, scale), s.layer_color(super::super::model::LayerId(hovered.layer as u8)));
         }
     }
     if let Some(masked) = &m.masked {
@@ -449,7 +450,7 @@ pub fn overlay(s: &State, m: &Meander) -> Vec<El> {
             shape = line(shape, part, part.width as f32 * scale + 8.0, rune::Color { a: 0.22, ..c.accent });
         }
         for part in &pattern.strokes {
-            shape = line(shape, part, part.width as f32 * scale, s.layer_color(super::super::model::LayerId(part.layer as u8)));
+            shape = line(shape, part, draw_marks::stroke(part.width as f32, scale), s.layer_color(super::super::model::LayerId(part.layer as u8)));
         }
     }
     out.push(canvas(shape).key("tune").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));

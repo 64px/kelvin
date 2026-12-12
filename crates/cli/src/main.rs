@@ -1,3 +1,5 @@
+mod jobs;
+mod recovery;
 mod mcp;
 mod plugin_tools;
 #[cfg(test)]
@@ -53,6 +55,13 @@ fn main() {
     }
     if argv.get(1).is_some_and(|command| command == "ax") {
         leave(kelvin_ax::ax::shell::run(&argv[2..]));
+    }
+    if argv.get(1..3).is_some_and(|command| command == ["sch", "sim"])
+        && let Some(level) = leveled(&[]).1
+        && let Err(refused) = level.require(Level::All, "kelvin sch sim")
+    {
+        eprintln!("{refused}");
+        leave(2);
     }
     if argv.get(1).is_some_and(|command| command == "api") {
         leave(kelvin_ax::cli::api::run(&argv[2..]));

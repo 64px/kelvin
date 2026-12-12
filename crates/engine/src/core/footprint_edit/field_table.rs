@@ -135,7 +135,7 @@ fn field_validation_error(id: FieldId, value: &str) -> Option<String> {
         });
     }
     if reference && value.contains("${") {
-        return Some("The reference designator cannot contain text variable references".to_string());
+        return Some("The reference designator cannot contain text variable references.".to_string());
     }
     if reference && ref_des_prefix(value).is_empty() {
         return Some("References must start with a letter.".to_string());

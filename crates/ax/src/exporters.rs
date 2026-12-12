@@ -44,7 +44,7 @@ pub fn run_place(args: &[String]) -> Outcome {
     }
     let Some(board) = board else { return failure(PLACE_USAGE.into()) };
     let mut reporter = Reporter::default();
-    let Some(loaded) = get_board(&board, &mut reporter) else { return failure(format!("cannot read {board}")) };
+    let Some(loaded) = get_board(&board, &mut reporter) else { return failure(format!("The board {board} could not be read: {}. Check the path.", crate::cli::common::board_read_error(&reporter))) };
     let [only_smd, exclude_th, exclude_dnp, exclude_bom, top, bottom, csv, aux_origin] = flags;
     let mut exporter = PlaceFileExporter::new(&loaded.board, units_mm, only_smd, exclude_th, exclude_dnp, exclude_bom, top, bottom, csv, aux_origin, negate_bottom_x);
     exporter.set_variant(&variant);
@@ -68,7 +68,7 @@ pub fn run_jobfile(args: &[String]) -> Outcome {
     }
     let (Some(board), Some(output)) = (board, output) else { return failure(JOBFILE_USAGE.into()) };
     let mut reporter = Reporter::default();
-    let Some(loaded) = get_board(&board, &mut reporter) else { return failure(format!("cannot read {board}")) };
+    let Some(loaded) = get_board(&board, &mut reporter) else { return failure(format!("The board {board} could not be read: {}. Check the path.", crate::cli::common::board_read_error(&reporter))) };
     let mut writer = GerberJobfileWriter::new(&loaded.board, &loaded.file, loaded.project.as_ref(), loaded.plot_connectivity());
     for (layer, file) in &gerbers {
         let Some(&id) = convert_layer_arg(layer, &loaded.board, &mut reporter).first() else { return failure(format!("no layer {layer}")) };
@@ -77,7 +77,7 @@ pub fn run_jobfile(args: &[String]) -> Outcome {
     if writer.create_job_file(Path::new(&output), &DateTime::now()) {
         Outcome::default()
     } else {
-        failure(format!("cannot write {output}"))
+        failure(format!("The jobfile {output} could not be written. Choose another output path."))
     }
 }
 

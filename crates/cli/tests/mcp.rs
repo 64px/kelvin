@@ -112,13 +112,13 @@ fn an_agent_opens_changes_undoes_and_saves_a_demo_project() {
     assert_eq!(applied["revision"], 1);
     assert_eq!(applied["diff"], preview["diff"]);
     assert_eq!(applied["diff"]["removed"][0], json!({ "document": "complex_hierarchy.kicad_sch", "id": second, "kind": "wire" }));
-    assert!(client.call("item", json!({ "id": second })).unwrap_err().contains("no item has id"));
+    assert!(client.call("item", json!({ "id": second })).unwrap_err().contains("is no longer in the design"));
 
     let failed = client.call("apply_batch", json!({ "calls": [
         { "command": "item.move", "args": { "ids": [first], "dx": 1_270_000 } },
         { "command": "item.move", "args": { "ids": [first], "dx": "far" } },
     ] }));
-    assert!(failed.unwrap_err().starts_with("calls[1] (item.move): argument `dx`"));
+    assert!(failed.unwrap_err().starts_with("Step 2 (item.move) failed: The argument 'dx'"));
 
     let undone = client.call("undo", json!({})).unwrap();
     assert_eq!(undone["revision"], 2);
@@ -244,4 +244,28 @@ fn the_default_surface_is_four_tools_that_change_and_save_a_design() {
     let saved = client.text("do", json!({ "plan": [{ "command": "board.set_page_settings", "args": { "title": "Through do" } }], "verify": "none", "save": true })).unwrap();
     assert!(saved.contains("pic_programmer.kicad_pcb"), "{saved}");
     assert!(std::fs::read_to_string(dir.join("pic_programmer.kicad_pcb")).unwrap().contains("Through do"));
+}
+
+#[test]
+fn a_session_below_level_all_starts_no_simulator() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins/tests/fixtures/sim-divider");
+    let dir = std::env::temp_dir().join(format!("kelvin-mcp-sim-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for name in ["sim-divider.kicad_pro", "sim-divider.kicad_sch"] {
+        std::fs::copy(fixture.join(name), dir.join(name)).unwrap();
+    }
+    let marker = dir.join("shell-ran").to_string_lossy().replace('\\', "/");
+    let mut client = Client::start_with(&dir.join("sim-divider.kicad_pro"), &["--level", "project"], &[]);
+    client.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
+    for args in [
+        json!({ "command": format!(".op\n.control\nshell mkdir {marker}\n.endc") }),
+        json!({ "command": ".tran 1u 1m", "signals": ["V(/out)"], "measurements": [format!("MAX V(/out); shell mkdir {marker}")] }),
+    ] {
+        let reply = client.text("do", json!({ "plan": [{ "command": "sim.run", "args": args }] })).unwrap();
+        assert!(reply.contains("needs level all"), "{reply}");
+    }
+    let command_line = Command::new(env!("CARGO_BIN_EXE_kelvin")).env("KELVIN_LEVEL", "project").args(["sch", "sim", "--command", ".op"]).arg(dir.join("sim-divider.kicad_sch")).output().unwrap();
+    assert!(String::from_utf8_lossy(&command_line.stderr).contains("needs level all"), "{command_line:?}");
+    assert!(!Path::new(&marker).exists());
+    std::fs::remove_dir_all(dir).unwrap();
 }

@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use kelvin_ax::ax::Syntax;
+use kelvin_ax::do_keys::key_of;
 use kelvin_ax::do_tool::{self, Answer};
 use kelvin_engine::ax::toon;
 use serde_json::{Value, json};
@@ -10,11 +11,12 @@ use crate::session::{Remote, Session, agent_create, agent_open, agent_project, a
 
 type Inner<S> = fn(&mut S, &str, Value) -> Result<ToolOutput, String>;
 
-const OPEN: &str = "Opens a .kicad_pro, .kicad_sch or .kicad_pcb; returns its digest: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. `do` opens a path itself. Reopening keeps undo. `focus` adds one part/pad/net/symbol; `check` adds violations (DRC, ERC with `erc`). Lengths are mm.";
+const OPEN: &str = "The digest of a design: board, layers, counts, pours, net classes, reference ranges, sheets, unrouted. Only for the digest: `do` opens a design itself when given path. `focus` adds one part/pad/net/symbol; `check` adds the violations (`erc` for the schematic). Lengths are mm.";
 
-const DO_HEAD: &str = "Changes the design in one call; give code, plan, plugin or undo";
-const DO_PATH: &str = ", and path on the first call";
-const DO_TAIL: &str = ". `code`: JavaScript body, kelvin.* API (`search` finds calls). `plan`: engine commands in order, each seeing earlier names. After a change, DRC+ERC run (verify narrows, none skips); returns what is worse/better than files on disk, new violations as #handles any name arg takes. `save: true` writes only if no error gained, design rules kept and no pad leaves its schematic net; verify none writes unchecked. `preview: true` changes nothing (try geometry so, not apply and undo). Plugin {action:\"scaffold\",id} returns its two files; overwrite them, then {action:\"test\" or \"run\",id,params}, save: true on the run. In code: kelvin.export.layers({layers:[\"F.Cu\",\"Edge.Cuts\"],file,width,picture:true}) writes and shows a PNG of board layers (file optional); kelvin.export.fab({house,folder}): a board-house package. 3D render, from the shell: kelvin pcb render --side top|bottom -o 3d.png X.kicad_pcb (kelvin.export.render3d only for studio/Blender looks).";
+const DO_HEAD: &str = "Changes or reads the design in one call: code (JavaScript body, kelvin.*: see instructions), plan (engine commands in order), plugin, or undo. ";
+const DO_PATH: &str = "path opens a design on the first call; create: true makes a new project there. ";
+const DO_ATTACHED: &str = "A change is a proposal: the call returns when the user accepts or rejects it, and cancelling the call withdraws the proposal. ";
+const DO_TAIL: &str = "After a change it runs DRC and ERC and returns what got worse or better than the saved files, new violations as #handles any name takes. save: true writes only if files gain no error, keep design rules, and no pad leaves its net; a refusal says why and, where allowed on purpose, the accept: [..] that allows it. preview: true changes nothing. verify narrows checks; none skips them and the save guards. wait/limit/job/stop/discard/from: long runs, see instructions. plugin scaffold returns two files' text; overwrite them, then test or run {id, params}, with save: true on the run.";
 
 fn object(properties: Value, required: &[&str]) -> Value {
     let mut schema = json!({ "type": "object", "properties": properties });
@@ -50,22 +52,25 @@ fn do_schema(takes_path: bool) -> Value {
             "save": { "type": "boolean" },
             "accept": { "type": "array", "items": { "enum": ["rules", "capped", "no_check"] }, "description": "Held reasons a save refusal names." },
             "key": { "type": "string" },
+            "limit": { "type": "integer" },
+            "wait": { "type": "integer" },
+            "job": { "type": "string" },
+            "from": { "type": "integer" },
+            "stop": { "type": "boolean" },
+            "discard": { "type": "boolean" },
         }),
         &[],
     );
     if takes_path {
         schema["properties"]["path"] = json!({ "type": "string", "description": "Opened first: a project folder or design file." });
         schema["properties"]["create"] = json!({ "type": "boolean", "description": "New empty project at path." });
+        schema["properties"]["recover"] = json!({ "type": "boolean" });
     }
     schema
 }
 
 fn do_description(attached: bool) -> String {
-    if attached {
-        format!("{DO_HEAD}{DO_TAIL} Attached: a change is a proposal, and the call returns when the user accepts or rejects it. Cancelling the call withdraws the proposal.")
-    } else {
-        format!("{DO_HEAD}{DO_PATH}{DO_TAIL}")
-    }
+    format!("{DO_HEAD}{}{DO_TAIL}", if attached { DO_ATTACHED } else { DO_PATH })
 }
 
 fn default_hints(name: &str) -> Hints {
@@ -130,7 +135,16 @@ fn open_local(session: &mut Session, _: &str, args: Value) -> Result<ToolOutput,
     } else {
         agent_open(session, "open", json!({ "path": args["path"] }))?
     };
-    open_more(session, local_call, &args, digest)
+    let mut reply = open_more(session, local_call, &args, digest)?;
+    if let Some(engine) = &session.engine {
+        if discard {
+            session.recovery.keep_current(engine);
+        }
+        if let Some(note) = session.recovery.note(engine) {
+            reply.text = format!("{note}\n{}", reply.text);
+        }
+    }
+    Ok(reply)
 }
 
 fn forward_do(remote: &mut Remote, tool: &str, mut args: Value) -> Result<ToolOutput, String> {
@@ -175,15 +189,34 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
         Some(other) => return Err(format!("do: create takes true or false, not {other}")),
     };
     let path = path.map(|path| path.as_str().map(str::to_owned).ok_or("do: path is the text of a file or folder path")).transpose()?;
+    let recover = args.as_object_mut().and_then(|given| given.remove("recover")).is_some_and(|value| value == true);
+    if recover && args.as_object().is_some_and(|given| !given.is_empty()) {
+        return Err("do: recover takes no other argument than path".to_owned());
+    }
     let mut created = String::new();
+    let mut keeps_reply = false;
     if create {
         let Some(path) = path else { return Err("do: create: true needs a path to make the new project at".to_owned()) };
-        if session.has_unsaved() && !is_open(session, &path) {
-            return Err(UNSAVED.to_owned());
-        }
-        let digest = agent_create(session, "open", json!({ "path": path }))?;
+        let key = args.as_object().map(key_of).transpose()?.flatten();
         let no_action = ["code", "plan", "plugin", "undo"].iter().all(|key| args.get(key).is_none_or(Value::is_null)) && args.get("save") != Some(&Value::Bool(true));
-        if no_action {
+        keeps_reply = no_action || args.get("preview") != Some(&Value::Bool(true));
+        let before = key.as_deref().and_then(|key| session.keys.created(key, &path));
+        let digest = match before {
+            Some(Some(first)) if keeps_reply => return Ok(output_of(first)),
+            Some(_) => None,
+            None => {
+                if session.has_unsaved() && !is_open(session, &path) {
+                    return Err(UNSAVED.to_owned());
+                }
+                let digest = agent_create(session, "open", json!({ "path": path }))?;
+                if let Some(key) = key {
+                    session.keys.store_created(key, path);
+                }
+                Some(digest)
+            }
+        };
+        if no_action && let Some(digest) = digest {
+            session.keys.store_created_reply(&digest.text, &digest.png_base64);
             return Ok(digest);
         }
         let stem = session.opened.as_ref().and_then(|opened| opened.file_stem()).map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
@@ -197,6 +230,9 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
         }
         agent_open(session, "open", json!({ "path": path }))?;
     }
+    if recover {
+        return if session.has_unsaved() { Err(UNSAVED.to_owned()) } else { session.recover() };
+    }
     let mut keys = std::mem::take(&mut session.keys);
     let outcome = do_tool::run(session, &mut keys, |session, tool, args| match tool {
         "query" => agent_query(session, args),
@@ -205,8 +241,17 @@ fn do_local(session: &mut Session, _: &str, mut args: Value) -> Result<ToolOutpu
         _ => local_call(session, tool, args),
     }.map(answer_of), args).map(output_of).map_err(|error| format!("{created}{error}"));
     session.keys = keys;
+    session.keep_copy(false);
     let mut reply = outcome?;
     reply.text.insert_str(0, &created);
+    if let Some(engine) = &session.engine
+        && let Some(note) = session.recovery.note(engine)
+    {
+        reply.text = format!("{note}\n{}", reply.text);
+    }
+    if keeps_reply {
+        session.keys.store_created_reply(&reply.text, &reply.png_base64);
+    }
     Ok(reply)
 }
 
@@ -241,6 +286,7 @@ mod tests {
         assert!(!std::fs::read_to_string(&board).unwrap().contains("agent"), "the undo reached back past the second open");
         let fresh = call("open", json!({ "path": board, "discard": true })).unwrap();
         assert!(!fresh.starts_with("note:"), "{fresh}");
+        drop(session);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -277,6 +323,89 @@ mod tests {
         assert!(!allowed.contains("inside the project folder") && !allowed.contains("needs level"), "{allowed}");
         assert!(allowed.contains("board.import_netlist") && allowed.contains("stopped at step 1"), "{allowed}");
         std::fs::remove_dir_all(&outside).ok();
+        drop(session);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_retried_keyed_create_returns_the_first_result() {
+        let dir = crate::replay::scratch("cli-create-retry");
+        let change = super::tools().into_iter().find(|tool| tool.name == "do").unwrap();
+        let mut session = Session::new(None);
+        let mut call = |args: Value| (change.call)(&mut session, "do", args).map(|out| out.text);
+        let bare = json!({ "path": dir.join("bare.kicad_pro"), "create": true, "key": "bare" });
+        let first = call(bare.clone()).unwrap();
+        assert_eq!(call(bare).unwrap(), format!("repeated: true\n{first}"));
+        let coded = json!({ "path": dir.join("coded.kicad_pro"), "create": true, "key": "coded", "code": "return 7" });
+        let first = call(coded.clone()).unwrap();
+        assert!(first.contains("created[3]") && first.contains("result: 7"), "{first}");
+        assert_eq!(call(coded).unwrap(), format!("repeated: true\n{first}"));
+        let throws = json!({ "path": dir.join("throws.kicad_pro"), "create": true, "key": "throws", "code": "throw new Error('boom')" });
+        for _ in 0..2 {
+            let failed = call(throws.clone()).unwrap_err();
+            assert!(failed.contains("created[3]") && failed.contains("boom"), "{failed}");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn always_on_texts() -> Vec<String> {
+        let mut texts: Vec<String> = super::tools().iter().map(|tool| tool.description.clone()).collect();
+        texts.extend(super::attached().iter().map(|tool| tool.description.clone()));
+        texts.push(kelvin_ax::do_tool::instructions(false));
+        texts.push(kelvin_ax::do_tool::instructions(true));
+        texts
+    }
+
+    fn dotted_names(text: &str, prefix: &str) -> Vec<String> {
+        let mut names = Vec::new();
+        let mut rest = text;
+        while let Some(at) = rest.find(prefix) {
+            let bounded = at == 0 || !rest[..at].chars().last().is_some_and(|held: char| held.is_ascii_alphanumeric() || held == '_' || held == '.');
+            let tail = &rest[at..];
+            let end = tail.find(|held: char| !(held.is_ascii_alphanumeric() || held == '_' || held == '.')).unwrap_or(tail.len());
+            let name = tail[..end].trim_end_matches('.').to_owned();
+            if bounded && name.len() > prefix.len() && !names.contains(&name) {
+                names.push(name);
+            }
+            rest = &tail[end.max(1)..];
+        }
+        names
+    }
+
+    #[test]
+    fn every_name_in_the_always_on_text_exists() {
+        let known: Vec<String> = kelvin_ax::codemode::docs().iter().map(|doc| doc.name.clone()).collect();
+        let resolves = |name: &str| known.iter().any(|held| held == name || held == &format!("kelvin.{name}"));
+        for text in always_on_texts() {
+            let mut names = dotted_names(&text, "kelvin.");
+            names.extend(dotted_names(&text, "board."));
+            names.extend(dotted_names(&text, "zone."));
+            names.extend(dotted_names(&text, "item."));
+            for name in names {
+                assert!(resolves(&name), "the always-on text names {name}, which does not exist: {text}");
+            }
+        }
+        let property_names = |schema: &Value| -> Vec<String> { schema["inputSchema"]["properties"].as_object().map(|props| props.keys().cloned().collect()).unwrap_or_default() };
+        let local = super::tools().into_iter().find(|tool| tool.name == "do").unwrap();
+        let local_keys = property_names(&crate::mcp::list_entry(&local));
+        for key in ["code", "plan", "plugin", "undo", "path", "create", "recover", "save", "preview", "verify", "accept", "wait", "limit", "job", "stop", "discard", "from"] {
+            assert!(local_keys.iter().any(|held| held == key), "the local do schema has no {key}");
+        }
+        let attached = super::attached().into_iter().find(|tool| tool.name == "do").unwrap();
+        let attached_keys = property_names(&crate::mcp::list_entry(&attached));
+        for key in ["code", "plan", "plugin", "undo", "save", "preview", "verify", "accept", "wait", "limit", "job", "stop", "discard", "from"] {
+            assert!(attached_keys.iter().any(|held| held == key), "the attached do schema has no {key}");
+        }
+        assert!(!kelvin_ax::do_tool::instructions(true).contains("recover"), "the attached instructions name recover, which the attached do does not take");
+    }
+
+    #[test]
+    fn the_text_does_not_name_a_benchmark_part() {
+        let denied = ["rail_mismatch", "missing_3d", "ref-range-delimiter", "repeat_sheet"];
+        for text in always_on_texts() {
+            for word in &denied {
+                assert!(!text.contains(word), "the always-on text names {word}: {text}");
+            }
+        }
     }
 }

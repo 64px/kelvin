@@ -380,6 +380,15 @@ fn look_at(path: &Path, version: (i32, i32), process: &Environment) -> Found {
     }
 }
 
+pub fn look(folder: &Path) -> Option<Found> {
+    if !folder.join(COMMON_FILE).is_file() {
+        return None;
+    }
+    let name = folder.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let version = extract_version(&name).or_else(|| extract_version(SETTINGS_VERSION))?;
+    Some(look_at(folder, version, &Environment::from_process()))
+}
+
 fn resolved(path: &Path) -> PathBuf {
     match fs::canonicalize(path) {
         Ok(real) => real,

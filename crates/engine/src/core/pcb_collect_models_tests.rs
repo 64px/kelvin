@@ -20,7 +20,7 @@ fn collect_and_embed_copies_each_model_file_and_the_step_file_next_to_a_vrml_mod
     let before = engine.design().render(DocId::Board);
 
     let outputs = engine.apply_batch(&[call("board.collect_3d_models", json!({}))]).unwrap();
-    assert!(format!("{outputs:?}").contains("1 3D model(s) successfully embedded."), "{outputs:?}");
+    assert!(format!("{outputs:?}").contains("1 3D models embedded."), "{outputs:?}");
     let board = engine.design().pcb();
     let names: Vec<(&str, EmbeddedFileType)> = board.embedded_files.values().map(|file| (file.name.as_str(), file.file_type)).collect();
     assert_eq!(names, [("box.step", EmbeddedFileType::Model), ("box.wrl", EmbeddedFileType::Model)]);
@@ -31,7 +31,7 @@ fn collect_and_embed_copies_each_model_file_and_the_step_file_next_to_a_vrml_mod
     assert!(filenames[1].ends_with("missing.step"), "a model that is not found stays as it is: {filenames:?}");
 
     let again = engine.apply_batch(&[call("board.collect_3d_models", json!({}))]).unwrap();
-    assert!(!format!("{again:?}").contains("successfully embedded"), "an embedded model is left alone: {again:?}");
+    assert!(!format!("{again:?}").contains("3D models embedded."), "an embedded model is left alone: {again:?}");
     engine.undo().unwrap();
     assert_eq!(engine.design().render(DocId::Board), before);
     std::fs::remove_dir_all(&dir).unwrap();

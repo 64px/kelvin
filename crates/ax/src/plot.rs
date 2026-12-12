@@ -112,7 +112,7 @@ pub fn run(args: &[String]) -> Outcome {
     }
     let (Some(output), Some(layers), Some(board)) = (output, layers, board) else { return failure(USAGE.to_string()) };
     let mut reporter = Reporter::default();
-    let Some(loaded) = get_board(&board, &mut reporter) else { return failure(format!("cannot read {board}")) };
+    let Some(loaded) = get_board(&board, &mut reporter) else { return failure(format!("The board {board} could not be read: {}. Check the path.", crate::cli::common::board_read_error(&reporter))) };
     let layers = convert_layer_arg(&layers, &loaded.board, &mut reporter);
     let request = ControllerPlot { layers: &layers, single_layer, sheet_name: &sheet_name, sheet_path: &sheet_path, color_mode, kicad_version };
     if let Some(script) = script {
