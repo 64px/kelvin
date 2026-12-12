@@ -6,7 +6,7 @@ Lead [Kelvin R-1 · autoroute panel, results and repair](t3-thread://v2/16f09624
 | --- | --- | --- | --- | --- |
 | R0a | lead | merged into v02 | int/R-1 | 1 |
 | R0b | lead | merged into v02 (with the `video` merge fix) | int/R-1 | 2 |
-| R0d | Astra 6.3 High | Baseline read. Final numbers depend on the stage B sign-off. | int/R-1 | 5 |
+| R0d | Astra 6.3 High | Baseline and KiCad cross-check complete. Release table awaits stage B sign-off. | int/R-1 | 5 |
 | R0e | Ember, fixes by lead | merged into v02 (batch 3) | int/R-1 | 3 |
 | R0c | [R0c autoroute panel](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aa3abe974-79eb-489a-ad61-61de31fba8c2%3Adelegate-task%3Ar1-r0c-lane-1), then Astra 6.3 High | Ready for integration. See the R-2 merge notes below. | int/R-1 | 4 |
 | R1-S10a | Astra | R1-S1a is in v02. R1-S4a is on int/R-2 at `8813f4d4a`, pending its merge into v02. Check the shared inbox at the next boundary. | | |
@@ -81,3 +81,40 @@ The dry merge of `d16b4a818` with `54b361f45` conflicts in `pcb_route_auto.rs` a
 - Keep the grouped entries and shove flag alongside R-2's warnings, intent summary and relaxed widths. `d16b4a818` moved grouping to `changes_by_net` in the job module and put the refill decision after the net filter. At merge include unfilled zones, excluding rule areas, only when copper remains to apply.
 - Git combines `describe` and `run` without a conflict, but the result describes the wrong board. Both paths must prepare planes, set the prepared count and call `Plan::set_intent` before reading rules on the prepared board. Retain the input clearance rules.
 - Check a skip override in preview and run, unfilled planes, empty selection, partial Keep and byte-identical Undo in the integration run. S4a adds the reason `skipped by you`. Show that reason in setup, review and the no-preview result instead of counting a user skip as a zone end.
+
+## Batch 5. R0d evidence
+
+The [baseline](../release/router-bench-baseline.jsonl) used an optimised build on the shared Windows x86-64 PC with 32 logical CPUs, 64 GB RAM and KiCad 10.0.8. Whole boards (`bc401fa48`) had all tracks and vias removed and zones refilled. Partial rows (`f465bd633`) had only the named nets stripped. KiCad counted the open connections. Times are medians on a busy machine. The three counts of 499 come from the input reports and may understate the true totals.
+
+| Row | Scope | Runs | Open before | Open after | Added errors | Vias | Seconds |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ecc83 | whole | 3 | 14 | 0 | 0 | 0 | 0.35 |
+| sonde | whole | 3 | 48 | 2 | 0 | 1 | 5.20 |
+| pic | whole | 3 | 86 | 6 | 0 | 0 | 26.63 |
+| mixer | whole | 3 | 173 | 16 | 3 starved thermals | 0 | 57.84 |
+| interf | whole | 3 | 164 | 37 | 0 | 0 | 356.22 |
+| stickhub | whole, pairs on | 3 | 128 | 27 | 0 | 27 | 178.23 |
+| cm5 | whole | 3 | 208 | 53 | 0 | 58 | 562.91 |
+| onair | whole | 1 | 316 | 95 | 0 | 13 | 586.34 |
+| tinytapeout | whole, timed out | 1 | 352 | 144 | 0 | 8 | 900.79 |
+| kit_dev | whole | 1 | 478 | 131 | 0 | 26 | 91.56 |
+| video | whole, merge failed | 1 | 499 | unknown | unknown | unknown | unknown |
+| royalblue | whole | 1 | 146 | 71 | 0 | 12 | 532.25 |
+| thor | whole, timed out | 1 | 499 | unknown | unknown | unknown | 3660.00 |
+| vme | whole, timed out | 1 | 499 | unknown | unknown | unknown | 3660.01 |
+| vme.byte0 | partial | 1 | 9 | 8 | 0 | 0 | 58.71 |
+| vme.ddr4_24 | partial, 22 nets | 1 | 22 | 22 | 0 | 0 | 89.96 |
+| thor.bga32 | partial, timed out | 1 | 32 | 27 | 0 | 25 | 907.53 |
+| onair.cancel500 | stop | 1 | 316 | 305 | 0 | 0 | 13.49 |
+| onair.cancel2000 | stop | 1 | 316 | 305 | 0 | 0 | 24.68 |
+| onair.cancel5000 | stop | 1 | 316 | 305 | 0 | 0 | 28.65 |
+| cm5.cancel500 | stop | 1 | 208 | 198 | 0 | 2 | 3.90 |
+| cm5.cancel2000 | stop | 1 | 208 | 198 | 0 | 2 | 5.97 |
+| cm5.cancel5000 | stop | 1 | 208 | 198 | 0 | 2 | 10.39 |
+| pic.nudge | moved part | 1 | 86 | 6 | 0 | 0 | 28.31 |
+| stickhub.nudge | moved part | 1 | 128 | 27 | 0 | 27 | 189.76 |
+
+- The 39 records yielded 36 measured results, all with zero overclaim. Kelvin reported 80 routed on pic. Only U4D of the six StickHub pairs met the 150 µm limit in all three runs.
+- At 500, 2,000 and 5,000 ms, stop latencies were 12,980, 22,672 and 23,640 ms on onair and 3,392, 3,968 and 5,379 ms on cm5. The baseline contains no one-second Jetson or onair test. The nudge runs changed 100% of unrelated copper on pic and 99.8% on stickhub.
+- On seat-app2, the private KiCad wrapper checked a scratch copy of `C:/kelvin-build/bench-r2/smoke-pic/pic/0/routed` with zones refilled. The retained record at `ae43bdfcf` and fresh DRC both count 6 open, 0 errors and 63 warnings, all `lib_footprint_issues`. The retained run and all three baseline pic runs have the same geometry hash `1fdbdfa210284a3e`. They were built from different commits. The user settings check passed. See `$TMP/r1b5-oracle.log` and `$TMP/r1b5-172152/check.json`.
+- The stage B sign-off supplies `docs/release/router-bench-0.2.0.jsonl`. Replace the pending statement in the release notes with its table, including the timeouts, DDR4 subsets, StickHub pairs and new error types. Recheck the claims against the code at that revision.
