@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 common/tool/embed_tool.cpp: the list of embedded files and the three actions in Kelvin's look.
 
+use crate::shell::chrome::Cut;
 use rune::{Cursor, El, FileDialogOptions, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize};
 
@@ -47,7 +48,7 @@ fn file_row(s: &State, c: &Colors, index: usize, name: String, kind: &'static st
         .label(name.clone())
         .fill(crate::shell::chrome::stripe(s, index, if on { c.accent_wash } else { rune::Color::TRANSPARENT }))
         .on_press(move |s: &mut State| s.embedded_files_select(&chosen))
-        .child(text(name).font(ty::LABEL).color(c.ink).truncate().grow(1.0).min_w(0.0))
+        .child(Cut::Middle.text(name).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
         .child(text(kind).font(ty::LABEL).color(c.ink_muted).w(TYPE_W))
 }
 
