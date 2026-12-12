@@ -8,14 +8,14 @@ use kelvin_engine::pcb::layer::{Lset, PcbLayerId};
 use kelvin_engine::settings::layer_ids::{LAYER_ANCHOR, LAYER_BOARD_OUTLINE_AREA, LAYER_DRAWINGSHEET, LAYER_PAD_NETNAMES, LAYER_POINTS, LAYER_RATSNEST, LAYER_VIA_NETNAMES, PCB_LAYER_ID_COUNT};
 use kelvin_render::library::{footprint_preview, symbol_preview};
 use kelvin_render::model3d::encode_png;
-use kelvin_render::pcb::{BoardScene, DisplayOptions, Palette, ViewOptions, Visibility};
+use kelvin_render::pcb::{DisplayOptions, Palette, ViewOptions, Visibility};
 
-use super::save::{Delivered, SaveSpec, deliver, targets};
-use super::{Picture, RenderArgs, Side, View, Views, box_mm, camera, content_box, gpu, inputs_of, mm_box, pad_frame};
+use super::save::{Delivered, SaveSpec, deliver};
+use super::{Picture, RenderArgs, Side, View, Views, box_mm, gpu};
 use crate::cli::job_from_argv;
 use crate::cli::pcb_render::trace_picture_owned;
 
-fn plain_view(args: &RenderArgs, view: &str, box_ok: bool) -> Result<(), AxError> {
+fn plain_view(args: &RenderArgs, view: &str) -> Result<(), AxError> {
     let refused = |field: &str| AxError::argument(field, format!("{field} belongs to a board or schematic picture, not to {view}"), "leave it out for this view");
     if args.focus.is_some() {
         return Err(refused("focus"));
@@ -29,14 +29,14 @@ fn plain_view(args: &RenderArgs, view: &str, box_ok: bool) -> Result<(), AxError
     if !args.marks.is_empty() {
         return Err(refused("marks"));
     }
-    if !box_ok && args.area.is_some() {
+    if args.area.is_some() {
         return Err(refused("box"));
     }
     Ok(())
 }
 
 pub(super) fn render_3d(engine: &Engine, args: &RenderArgs, size: u32, save: Option<SaveSpec>, show: bool) -> Result<(Picture, Vec<u8>), AxError> {
-    plain_view(args, "the 3D view", false)?;
+    plain_view(args, "the 3D view")?;
     let Some((path, shared)) = engine.design().board.as_ref() else { return Err(AxError::no_board()) };
     let bottom = args.side == Some(Side::Bottom);
     let (width, height, file) = (size.to_string(), (size * 3 / 4).to_string(), path.to_string_lossy().into_owned());
@@ -60,16 +60,19 @@ pub(super) fn render_3d(engine: &Engine, args: &RenderArgs, size: u32, save: Opt
     Ok((Picture { view: View::ThreeD, sheet: None, box_mm: frame, size: [shown.0, shown.1], revision: engine.revision(), drawn: vec![format!("3d: {}", if bottom { "bottom" } else { "top" })], saved }, png))
 }
 
-fn layer_named(board: &Board, name: &str) -> Option<PcbLayerId> {
+pub(super) fn layer_named(board: &Board, name: &str) -> Option<PcbLayerId> {
     (0..PCB_LAYER_ID_COUNT).map(PcbLayerId).find(|layer| layer.name() == name || layer.standard_name() == name || board.layer_name(*layer) == name)
 }
 
-fn layers_view(shown: &[PcbLayerId]) -> ViewOptions {
+pub(super) fn layers_view(shown: &[PcbLayerId], numbers: bool) -> ViewOptions {
     let mut visibility = Visibility::all();
     visibility.layers = Lset::of(shown);
-    visibility.hidden_elements.extend([LAYER_RATSNEST, LAYER_ANCHOR, LAYER_DRAWINGSHEET, LAYER_PAD_NETNAMES, LAYER_VIA_NETNAMES, LAYER_POINTS, LAYER_BOARD_OUTLINE_AREA]);
+    visibility.hidden_elements.extend([LAYER_RATSNEST, LAYER_ANCHOR, LAYER_DRAWINGSHEET, LAYER_VIA_NETNAMES, LAYER_POINTS, LAYER_BOARD_OUTLINE_AREA]);
+    if !numbers {
+        visibility.hidden_elements.insert(LAYER_PAD_NETNAMES);
+    }
     ViewOptions {
-        display: DisplayOptions { net_names: 0, pad_numbers: false, pad_clearance: false, show_page_limits: false, ..DisplayOptions::default() },
+        display: DisplayOptions { net_names: 0, pad_numbers: numbers, pad_clearance: false, show_page_limits: false, ..DisplayOptions::default() },
         visibility,
         active_layer: shown[0].0,
         palette: Palette::KiCad,
@@ -77,37 +80,9 @@ fn layers_view(shown: &[PcbLayerId]) -> ViewOptions {
     }
 }
 
-pub(super) fn render_layers(engine: &Engine, views: &mut Views, args: &RenderArgs, size: u32, save: Option<SaveSpec>, show: bool, save_size: u32) -> Result<(Picture, Vec<u8>), AxError> {
-    plain_view(args, "a layers picture", true)?;
-    let Some((_, shared)) = engine.design().board.as_ref() else { return Err(AxError::no_board()) };
-    let board: &Board = shared;
-    let mut shown: Vec<PcbLayerId> = Vec::new();
-    for name in &args.layers {
-        shown.push(layer_named(board, name).ok_or_else(|| AxError::argument("layers", format!("no layer is named {name}"), "KiCad's names: F.Cu, B.Cu, In1.Cu, F.SilkS, F.Mask, Edge.Cuts"))?);
-    }
-    let ax = engine.ax();
-    let names = ax.names();
-    let mut frame = match args.area {
-        Some(area) => mm_box(area, 1e6),
-        None => ax.outline().or_else(|| content_box(board, names)).ok_or_else(|| AxError::new(Fault::Refused, None, "the board draws nothing", "open a board with an outline or items, or pass box"))?,
-    };
-    pad_frame(&mut frame, 1e6);
-    let inputs = inputs_of(engine, board);
-    let gpu = gpu(&mut views.gpu)?;
-    let mut rendered: Vec<(u32, Vec<u8>, (u32, u32))> = Vec::new();
-    for target in targets(show, save.as_ref(), size, save_size) {
-        let (_, camera, pixels) = camera(frame, target);
-        let mut scene = BoardScene::build(board, &inputs, layers_view(&shown), camera.pixels_per_nm);
-        rendered.push((target, gpu.png(&mut scene.scene, &camera, pixels), pixels));
-    }
-    let frame_mm = box_mm(frame, 1e6);
-    let Delivered { pixels: shown_px, png, saved } = deliver(&rendered, size, save_size, show, save.as_ref(), camera(frame, size).2, frame_mm)?;
-    Ok((Picture { view: View::Board, sheet: None, box_mm: frame_mm, size: [shown_px.0, shown_px.1], revision: engine.revision(), drawn: vec![format!("layers: {}", args.layers.join(", "))], saved }, png))
-}
-
 pub(super) fn render_library(engine: &Engine, views: &mut Views, args: &RenderArgs, size: u32, save: Option<SaveSpec>, show: bool, footprint: bool) -> Result<(Picture, Vec<u8>), AxError> {
     let view_name = if footprint { "footprint" } else { "symbol" };
-    plain_view(args, if footprint { "a footprint picture" } else { "a symbol picture" }, false)?;
+    plain_view(args, if footprint { "a footprint picture" } else { "a symbol picture" })?;
     let Some(of) = args.of.as_deref() else {
         return Err(AxError::argument("of", format!("a {view_name} view names its library part"), "pass of: \"Lib:Name\""));
     };

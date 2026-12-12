@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 use serde_json::Value;
 
-use super::stats::{arm_of, load_records, pair, repeat_of, seed_of};
+use super::stats::{claim_pairs, load_records, pair, seed_of};
 
 const MIN_PAIRS_PER_FAMILY: usize = 12;
 const MIN_FAMILIES: usize = 3;
@@ -15,48 +15,33 @@ pub(crate) enum Outcome {
     Refused(Vec<String>),
 }
 
-fn eligible(records: &[Value]) -> Vec<Value> {
-    records.iter().filter(|record| matches!(record["variant"].as_str(), Some("generated" | "sealed"))).cloned().collect()
-}
-
-fn kicad_versions(records: &[Value], baseline: &str, candidate: &str) -> BTreeSet<String> {
-    records
-        .iter()
-        .filter(|record| matches!(arm_of(record).as_deref(), Some(arm) if arm == baseline || arm == candidate))
-        .filter_map(|record| record["kicad_version"].as_str().filter(|version| !version.is_empty()).map(str::to_string))
-        .collect()
-}
-
-fn model_text(records: &[Value], candidate: &str) -> String {
-    let mut models: BTreeSet<String> = BTreeSet::new();
-    for record in records.iter().filter(|record| arm_of(record).as_deref() == Some(candidate)) {
-        let model = record["model"].as_str().or_else(|| record["model_requested"].as_str());
-        if let Some(model) = model.filter(|word| !word.is_empty()) {
-            models.insert(model.to_string());
+fn check_versions(records: &[Value]) -> Result<(), String> {
+    let Some(first) = records.first() else { return Ok(()) };
+    for field in ["model", "kicad_version", "kelvin_commit", "claude_code", "model_requested"] {
+        if !matches!(field, "model" | "kicad_version") && records.iter().all(|r| r.get(field).is_none()) {
+            continue;
+        }
+        if first[field].as_str().is_none_or(|word| word.trim().is_empty()) || records.iter().any(|r| r[field] != first[field]) {
+            return Err(format!("missing or mismatched {field} across paired runs"));
         }
     }
-    if models.is_empty() { "the recorded model".to_string() } else { models.into_iter().collect::<Vec<_>>().join("/") }
+    for arm in records.iter().take(2) {
+        for field in ["kicad_mcp", "mcp_tools", "mcp_instructions"] {
+            if records.iter().any(|r| r["arm"] == arm["arm"] && r.get(field) != arm.get(field)) {
+                return Err(format!("mismatched {field} for {}", arm["arm"]));
+            }
+        }
+    }
+    Ok(())
 }
 
-fn seeds_text(records: &[Value], baseline: &str, candidate: &str) -> String {
-    let mut seeds: BTreeSet<u64> = BTreeSet::new();
-    for record in records.iter().filter(|record| matches!(arm_of(record).as_deref(), Some(arm) if arm == baseline || arm == candidate)) {
-        seeds.insert(seed_of(record));
-    }
+fn seeds_text(records: &[Value]) -> String {
+    let seeds: BTreeSet<u64> = records.iter().map(seed_of).collect();
     let seeds: Vec<u64> = seeds.into_iter().collect();
     if seeds.len() <= 8 {
         seeds.iter().map(|seed| seed.to_string()).collect::<Vec<_>>().join(", ")
     } else {
         format!("{}..{} ({} seeds)", seeds.first().copied().unwrap_or(0), seeds.last().copied().unwrap_or(0), seeds.len())
-    }
-}
-
-fn job_label(record: &Value) -> String {
-    let family = record["family"].as_str().unwrap_or_default();
-    if repeat_of(record) > 0 {
-        format!("{family} seed {} repeat {}", seed_of(record), repeat_of(record))
-    } else {
-        format!("{family} seed {}", seed_of(record))
     }
 }
 
@@ -159,14 +144,12 @@ fn noninf_p(n: usize, b: usize, c: usize) -> f64 {
 }
 
 pub(crate) fn evaluate(records: &[Value], baseline: &str, candidate: &str) -> Outcome {
-    let eligible = eligible(records);
-    let versions = kicad_versions(&eligible, baseline, candidate);
-    if versions.len() > 1 {
-        return Outcome::Refused(vec![format!("the paired records span KiCad versions {}; runs of different KiCad versions are not compared", versions.into_iter().collect::<Vec<_>>().join(", "))]);
-    }
-    let ungraded: Vec<String> = eligible.iter().filter(|record| arm_of(record).as_deref() == Some(candidate) && !record["grade"].is_object()).map(job_label).collect();
-    if !ungraded.is_empty() {
-        return Outcome::Refused(vec![format!("candidate {candidate} has no grade for {} job(s): {}; re-run these first", ungraded.len(), ungraded.join(", "))]);
+    let (eligible, excluded) = match claim_pairs(records, baseline, candidate) {
+        Ok(pairs) => pairs,
+        Err(reason) => return Outcome::Refused(vec![reason]),
+    };
+    if let Err(reason) = check_versions(&eligible) {
+        return Outcome::Refused(vec![reason]);
     }
     let all = pair(&eligible, baseline, candidate);
     let qualifying: Vec<String> = all.per_family.iter().filter(|(_, count)| **count >= MIN_PAIRS_PER_FAMILY).map(|(family, _)| family.clone()).collect();
@@ -190,8 +173,8 @@ pub(crate) fn evaluate(records: &[Value], baseline: &str, candidate: &str) -> Ou
                 "On {} unseen jobs (families {}, {}, seeds {}), {} finished clean on {} of {} and {} on {} of {}; cost-weighted tokens {:.2} times (90% interval {:.2} to {:.2}){}, calls {:.2} times{}; shell calls {} against {}, tool errors {} against {}.",
                 stats.pairs,
                 qualifying.join(", "),
-                model_text(&kept, candidate),
-                seeds_text(&kept, baseline, candidate),
+                kept[0]["model"].as_str().expect("validated model"),
+                seeds_text(&kept),
                 candidate,
                 stats.cand_clean,
                 stats.pairs,
@@ -209,8 +192,8 @@ pub(crate) fn evaluate(records: &[Value], baseline: &str, candidate: &str) -> Ou
                 stats.cand_errors,
                 stats.base_errors,
             );
-            if !stats.excluded.is_empty() {
-                sentence.push_str(&format!(" Excluded (baseline did not start or has no grade): {}.", stats.excluded.join("; ")));
+            if !excluded.is_empty() {
+                sentence.push_str(&format!(" Excluded (baseline did not start or has no grade): {}.", excluded.join("; ")));
             }
             return Outcome::Allowed(sentence);
         }
@@ -264,6 +247,37 @@ mod tests {
             }
         }
         records
+    }
+
+    #[test]
+    fn a_complete_control_cannot_hide_bad_runs_or_count_a_repeat_as_another_design() {
+        let control = table(&["design", "route", "review"], 12, true);
+        let refuse = |rows: &[Value], reason: &str| match evaluate(rows, "kicad-skill", "kelvin") {
+            Outcome::Refused(reasons) => assert!(reasons.iter().any(|text| text.contains(reason)), "{reasons:?}"),
+            Outcome::Allowed(_) => panic!("accepted {reason}"),
+        };
+        let mut extra = control.clone();
+        extra.push(control[1].clone());
+        refuse(&extra, "duplicate run");
+        extra[72]["seed"] = json!(52);
+        refuse(&extra, "incomplete pair");
+        extra[72] = control[1].clone();
+        extra.push(control[0].clone());
+        for row in &mut extra[72..] {
+            row["repeat"] = json!(1);
+        }
+        refuse(&extra, "repeated design");
+        for (field, value, reason) in [
+            ("model", json!("other"), "mismatched model"),
+            ("kicad_version", Value::Null, "mismatched kicad_version"),
+            ("kelvin_commit", json!("other"), "mismatched kelvin_commit"),
+            ("cost_usd", Value::Null, "invalid cost_usd"),
+            ("seed", Value::Null, "invalid family, seed or repeat"),
+        ] {
+            let mut rows = control.clone();
+            rows[0][field] = value;
+            refuse(&rows, reason);
+        }
     }
 
     #[test]

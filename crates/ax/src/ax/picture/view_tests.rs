@@ -85,3 +85,38 @@ fn a_footprint_and_a_symbol_render_from_their_library_names() {
     let refused = call(Some(&mut engine), &mut views, &docs, "render", json!({ "view": "symbol", "format": "json" }), Syntax::Mcp).unwrap_err();
     assert!(refused.contains("of"), "{refused}");
 }
+
+#[test]
+fn stickhub_u1_defaults_to_back_copper_and_comparisons_keep_the_same_box() {
+    let project = copied("stickhub", "u1-side", |board| board).with_file_name("StickHub.kicad_pro");
+    let mut engine = Engine::open(&project).unwrap();
+    let (mut views, docs) = (Views::default(), engine_docs());
+    let front_ref = engine.design().board.as_ref().unwrap().1.footprints.iter()
+        .find(|fp| fp.layer == kelvin_engine::pcb::layer::F_CU && !fp.pads.is_empty()).unwrap().reference().to_owned();
+    let mut render = |file: &str, mut args: Value| {
+        args["format"] = json!("json");
+        let reply = call(Some(&mut engine), &mut views, &docs, "render", args, Syntax::Mcp).unwrap();
+        let path = project.with_file_name(file);
+        std::fs::write(&path, &reply.images[0]).unwrap();
+        eprintln!("{}", path.display());
+        (serde_json::from_str::<Value>(&reply.text).unwrap(), pixels(&reply.images[0]))
+    };
+    let (part, _) = render("front-part.png", json!({"focus":front_ref}));
+    assert_eq!(part["drawn"][0], "layers: F.Cu");
+    let (auto, back) = render("auto.png", json!({"focus":"U1"}));
+    assert_eq!(auto["drawn"][0], "layers: B.Cu");
+    let (explicit, same) = render("back.png", json!({"focus":"U1","layers":["B.Cu"]}));
+    assert_eq!(auto, explicit);
+    assert!(back == same);
+    let (front, other) = render("front.png", json!({"focus":"U1","layers":["F.Cu"]}));
+    assert_eq!(front["drawn"][0], "layers: F.Cu");
+    assert_eq!(front["box_mm"], auto["box_mm"]);
+    assert!(back != other);
+    let (both, _) = render("both.png", json!({"box":auto["box_mm"],"layers":["F.Cu","B.Cu"]}));
+    assert_eq!(both["box_mm"], auto["box_mm"]);
+    assert_eq!(both["size"], auto["size"]);
+    let area = json!([143.090001,91.090001,158.410001,106.410001]);
+    let (exact, _) = render("exact.png", json!({"box":area,"size":766,"layers":["B.Cu"]}));
+    assert_eq!(exact["box_mm"], area);
+    assert_eq!(exact["drawn"][1], "scale: 50.000 px/mm");
+}

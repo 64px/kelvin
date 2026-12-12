@@ -144,6 +144,63 @@ fn job_key(record: &Value) -> JobKey {
     )
 }
 
+pub(super) fn claim_pairs(records: &[Value], baseline: &str, candidate: &str) -> Result<(Vec<Value>, Vec<String>), String> {
+    if baseline == candidate || baseline.trim().is_empty() || candidate.trim().is_empty() {
+        return Err("choose two distinct arms".into());
+    }
+    let mut jobs = BTreeMap::new();
+    for record in records {
+        if !matches!(record["variant"].as_str(), Some("generated" | "sealed")) {
+            continue;
+        }
+        let arm = record["arm"].as_str().ok_or("missing arm")?;
+        if arm != baseline && arm != candidate {
+            continue;
+        }
+        if record["family"].as_str().is_none_or(|family| family.trim().is_empty()) || !record["seed"].is_u64()
+            || record.get("repeat").is_some_and(|repeat| !repeat.is_u64()) {
+            return Err(format!("invalid family, seed or repeat for {arm}"));
+        }
+        if arm == candidate && (setup_error(record) || !record["grade"].is_object()) {
+            return Err(format!("candidate {candidate} has no grade for {:?}; re-run these first", job_key(record)));
+        }
+        let key = job_key(record);
+        let runs = jobs.entry(key.clone()).or_insert([None, None]);
+        if runs[usize::from(arm == candidate)].replace(record).is_some() {
+            return Err(format!("duplicate run for {arm} {key:?}"));
+        }
+    }
+    let mut matched = Vec::new();
+    let mut excluded = Vec::new();
+    let mut designs = BTreeSet::new();
+    for ((variant, family, seed, repeat), runs) in jobs {
+        let job = format!("{variant}/{family} seed {seed} repeat {repeat}");
+        let [Some(base), Some(cand)] = runs else {
+            return Err(format!("incomplete pair for {job}"));
+        };
+        if !designs.insert((variant, family, seed)) {
+            return Err(format!("repeated design for {job}"));
+        }
+        if setup_error(base) || !base["grade"].is_object() {
+            excluded.push(job);
+            continue;
+        }
+        for run in [base, cand] {
+            if !run["grade"]["clean_strict"].is_boolean() && !run["grade"]["pass"].is_boolean() {
+                return Err(format!("missing clean result for {job}"));
+            }
+            if run["cost_usd"].as_f64().is_none_or(|cost| !cost.is_finite() || cost <= 0.0) {
+                return Err(format!("missing or invalid cost_usd for {job}"));
+            }
+            if !run["tool_calls"]["total"].is_u64() || !run["shell_calls"].is_u64() || !run["errors"].is_u64() {
+                return Err(format!("missing call or error counts for {job}"));
+            }
+            matched.push(run.clone());
+        }
+    }
+    Ok((matched, excluded))
+}
+
 fn ratio_of_medians(base: &[f64], cand: &[f64]) -> f64 {
     let base_median = median(base);
     let cand_median = median(cand);
