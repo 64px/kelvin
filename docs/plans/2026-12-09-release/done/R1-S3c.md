@@ -1,0 +1,12 @@
+# R1-S3c Local routing checks
+Lane: R-2   Model: Astra 6.3   Branch: int/R-2   Commits: 3728521e6, 690568978
+Files changed: four, including pcb_route_verify/window.rs, window/tests.rs, pcb_route_verify.rs and ax/region.rs.
+Steps done: 2 and 3. Steps open: 1, 4, 5 and 6 await probe and comparison results.
+Anchors: reused region membership and the existing board frame. Rules outside a local scope defer to the full check.
+Ran: seat-router r2-resume-red.log. Removing the halo lost a clearance on sonde. Removing length from the deferred codes returned an empty list.
+Ran: r2-resume-clean.log. Length deferral passed. Pic and sonde each matched 50/50. StickHub lacked the last planted marker. The revised setup selects a marker naming both tracks of one of twelve planted pairs.
+Tests added: a_window_check_equals_the_full_check_inside_the_window and a_window_never_answers_clean_for_a_whole_board_code, both seen failing.
+Scenes: none.
+Deviations: timing on the shared PC cannot establish the quiet Mac release threshold.
+Unsure about: local DRC cost on One-Air-Max and equivalence on both larger boards.
+Lead's verdict: open.
