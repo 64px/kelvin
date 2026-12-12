@@ -14,13 +14,47 @@ use super::super::keymap::Action;
 use super::super::{GERBER, State, View};
 use super::load::Loaded;
 use super::{GERBER_DRAWLAYERS_COUNT, Highlight, theme, to_rgb};
-use crate::shell::feedback::Kind;
+use crate::shell::{dock, feedback::Kind, status_flash};
+use rune::{LiveRegion, Tx};
 
 const MILS_TO_MM: f64 = 0.0254;
 
 pub enum Cleared {
     Layer { slot: usize, file: Loaded },
     All { files: Vec<Loaded>, slots: Vec<Option<usize>>, active: usize },
+}
+
+pub(super) struct Restored {
+    pub slot: Option<usize>,
+    words: String,
+    until: Option<f64>,
+}
+
+impl State {
+    pub(super) fn poll_gerber_restore(&mut self, tx: &mut Tx) -> bool {
+        let Some(restored) = &mut self.gerbview.restored else { return false };
+        let until = *restored.until.get_or_insert_with(|| {
+            tx.announce(restored.words.clone(), LiveRegion::Polite);
+            let hold = if let Some(slot) = restored.slot {
+                tx.scroll_into_view(format!("gerber-layer{slot}"));
+                status_flash::HOLD
+            } else {
+                3.0
+            };
+            self.ui.now + hold
+        });
+        if self.ui.now < until {
+            tx.wake_at(until);
+            return false;
+        }
+        self.gerbview.restored = None;
+        true
+    }
+
+    pub(in crate::shell) fn gerber_restore_notice(&self) -> Option<&str> {
+        let restored = self.gerbview.restored.as_ref()?;
+        restored.slot.is_none().then_some(&restored.words)
+    }
 }
 
 pub fn page_size_of(a: Action) -> PageSizeType {
@@ -173,19 +207,31 @@ impl State {
 
     pub(super) fn undo_clear(&mut self) {
         let g = &mut self.gerbview;
-        match g.cleared.take() {
+        let slot = match g.cleared.take() {
             Some(Cleared::Layer { slot, file }) if g.slots.last().is_some_and(Option::is_none) => {
                 g.files.push(file);
                 g.slots[slot..].rotate_right(1);
                 g.slots[slot] = Some(g.files.len() - 1);
                 g.active = slot;
+                Some(slot)
             }
             Some(Cleared::All { files, slots, active }) if g.loaded() == 0 => {
                 g.files = files;
                 g.slots = slots;
                 g.active = active;
+                None
             }
             _ => return,
+        };
+        g.reload = None;
+        let words = match slot {
+            Some(slot) => format!("{} restored", g.role_name(slot)),
+            None if g.loaded() == 1 => "1 Gerber file restored".to_owned(),
+            None => format!("{} Gerber files restored", g.loaded()),
+        };
+        g.restored = Some(Restored { slot, words, until: None });
+        if slot.is_some() && !self.ui.layers_open {
+            dock::set_open(self, dock::Side::Left, true, dock::via_of(self));
         }
         self.ui.toasts.retain(|t| !t.undo);
         self.rebuild_gerbers();

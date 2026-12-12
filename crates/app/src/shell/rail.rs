@@ -92,7 +92,10 @@ pub fn view(s: &State, frame: &Frame) -> El {
         View::Symbol => s.symbol_editor.drawn,
     };
     let show_grid = canvas && s.ui.view != View::Board3d;
-    let show_cursor = drawn && s.ui.view != View::Board3d;
+    let gerber = drawn && s.ui.view == View::Gerber;
+    let measure = s.gerbview.measure.as_ref().filter(|_| gerber).map(|m| m.readout(s.doc.cursor.units));
+    let restored = s.gerber_restore_notice().filter(|_| gerber);
+    let show_cursor = drawn && s.ui.view != View::Board3d && measure.is_none();
     let job = s.background_jobs.front();
     let tool_words = super::tools::status(s);
     let tool_words = match &tool_words {
@@ -117,6 +120,12 @@ pub fn view(s: &State, frame: &Frame) -> El {
     if drawn {
         widths.push((Slot::Zoom, est("00000%")));
         widths.push((Slot::ZoomLabel, est(zoom_label) + step::S1H));
+    }
+    if let Some(words) = restored {
+        widths.push((Slot::Transient, est(words) + step::S3));
+    }
+    if let Some(words) = &measure {
+        widths.push((Slot::Cursor, est_mono(words)));
     }
     if show_cursor {
         widths.push((Slot::Cursor, measured("rail-cursor", est_mono(hud::cursor_sizing(s)))));
@@ -175,6 +184,13 @@ pub fn view(s: &State, frame: &Frame) -> El {
         } else {
             items.push(text("00000%").live_text(&s.zoom).font(ty::FIGURE).color(c.ink).key("rail-zoom"));
         }
+    }
+    if let Some(words) = restored {
+        items.push(mark(text(words.to_owned()).font(ty::LABEL_STRONG).color(c.ink), true, c)
+            .key("gerber-restored").transition(motion::fade(motion::FAST, motion::FAST_EXIT)));
+    }
+    if let Some(words) = measure {
+        items.push(text(words).font(ty::MONO).color(c.ink).key("gerber-measure-deltas"));
     }
     if show_cursor && has(Slot::Cursor) {
         items.push(text(hud::cursor_sizing(s)).live_text(&s.cursor).font(ty::MONO).color(c.ink).key("rail-cursor"));

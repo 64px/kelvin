@@ -10,6 +10,7 @@ mod load;
 mod measure;
 mod own_files;
 mod panel;
+mod reload;
 mod roles;
 #[cfg(test)]
 mod tests;
@@ -96,13 +97,14 @@ pub struct Gerbview {
     pub export_copper: i32,
     pub stored_map: Option<(i32, Vec<i32>)>,
     pub mru: PathBuf,
-    ruler: Option<measure::Ruler>,
-    loading: Option<Receiver<Vec<load::Step>>>,
+    loading: Option<Receiver<load::Batch>>,
+    reload: Option<reload::Reload>,
     #[cfg(windows)]
     picking: Option<pick::Picking>,
     dialog: Option<Dialog>,
     queued: Vec<PathBuf>,
     cleared: Option<display::Cleared>,
+    restored: Option<display::Restored>,
     scratch: Option<own_files::ScratchDirectory>,
 }
 
@@ -141,14 +143,15 @@ impl Default for Gerbview {
             export_copper: 2,
             stored_map: None,
             mru: PathBuf::new(),
-            ruler: None,
             loading: None,
+            reload: None,
             #[cfg(windows)]
             picking: None,
             dialog: None,
             queued: Vec::new(),
             scratch: None,
             cleared: None,
+            restored: None,
         }
     }
 }
@@ -344,6 +347,8 @@ impl Gerbview {
 
     fn remove_slot(&mut self, slot: usize) -> Option<load::Loaded> {
         let file = self.slots[slot].take()?;
+        self.reload = None;
+        self.restored = None;
         self.slots[slot..].rotate_left(1);
         let removed = self.files.remove(file);
         for s in self.slots.iter_mut().flatten() {
@@ -356,6 +361,8 @@ impl Gerbview {
     }
 
     fn clear_all(&mut self) {
+        self.reload = None;
+        self.restored = None;
         self.files.clear();
         self.slots = vec![None; GERBER_DRAWLAYERS_COUNT];
         self.active = 0;
@@ -369,6 +376,8 @@ impl Gerbview {
     }
 
     fn apply(&mut self, steps: Vec<load::Step>) -> Vec<load::Report> {
+        self.reload = None;
+        self.restored = None;
         let mut reports = Vec::new();
         self.cleared = None;
         for step in steps {
@@ -489,7 +498,7 @@ impl State {
             Action::ClearSelection => {
                 if self.gerbview.export.is_some() {
                     self.gerbview.export = None;
-                } else if !self.cancel_measure() {
+                } else if self.gerbview.reload.take().is_none() && !self.cancel_measure() {
                     self.gerbview.selected = None;
                     self.show_gerbers();
                 }
@@ -516,6 +525,11 @@ impl State {
     }
 
     fn spawn_gerbers(&mut self, read: impl FnOnce() -> Vec<load::Step> + Send + 'static) {
+        self.gerbview.reload = None;
+        self.read_gerbers(move || load::Batch::Open(read()));
+    }
+
+    fn read_gerbers(&mut self, read: impl FnOnce() -> load::Batch + Send + 'static) {
         let (send, receive) = channel();
         let waker = self.waker.clone();
         let monitor = self.background_jobs.clone();
@@ -553,6 +567,7 @@ impl State {
     }
 
     pub fn take_gerbers(&mut self, tx: &mut Tx) -> bool {
+        let expired = self.poll_gerber_restore(tx);
         #[cfg(windows)]
         self.take_picked_gerbers();
         #[cfg(windows)]
@@ -571,14 +586,18 @@ impl State {
                 Err(error) => s.say(crate::shell::feedback::Kind::Info, "No file dialog", format!("{error}. Drop the files on the Gerber view instead.")),
             });
         }
-        let Some(receive) = &self.gerbview.loading else { return false };
+        let Some(receive) = &self.gerbview.loading else { return expired };
         let steps = match receive.try_recv() {
             Ok(steps) => steps,
-            Err(TryRecvError::Empty) => return false,
-            Err(TryRecvError::Disconnected) => Vec::new(),
+            Err(TryRecvError::Empty) => return expired,
+            Err(TryRecvError::Disconnected) => {
+                self.gerbview.loading = None;
+                self.say(crate::shell::feedback::Kind::LoadFailed, "Gerber files could not be read", "Try opening the files again.");
+                return true;
+            }
         };
         self.gerbview.loading = None;
-        self.install_gerbers(steps, false);
+        self.finish_gerbers(steps);
         true
     }
 
@@ -602,7 +621,6 @@ impl State {
         self.canvases[GERBER].scene = scene;
         self.gerbview.drawn = Some(drawn);
         self.gerbview.page = Page::default();
-        self.gerbview.ruler = None;
         if let Some(m) = self.gerbview.measure.as_mut() {
             m.origin = None;
         }
@@ -777,11 +795,7 @@ impl State {
             }
             Action::GerbClearLayer => self.clear_current_layer(),
             Action::GerbClearAll => self.clear_all_layers(),
-            Action::GerbReload => {
-                let files: Vec<(PathBuf, Kind)> = self.gerbview.slots.iter().flatten().map(|&f| (PathBuf::from(&self.gerbview.files[f].name), if self.gerbview.files[f].excellon { Kind::Excellon } else { Kind::Gerber })).collect();
-                self.gerbview.clear_all();
-                self.install_gerbers(load::reload(&files), true);
-            }
+            Action::GerbReload => self.reload_gerbers(),
             Action::GerbNegative => {
                 self.gerbview.ghost = !self.gerbview.ghost;
                 self.show_gerbers();
