@@ -124,4 +124,10 @@ The group checkout includes v02 f54a433ae, U-2 d16c820ee and U1d with 46db645f8.
 
 ## Next
 
-Check frame costs and palette reachability. Reproduce the U4m BOM failure before applying the inbox patch. Exercise U4n project switching and project and rules siblings. Apply U4l-with-OL.patch when O-L lands. Run the package mutations, workspace and static gates, focused tests and scene lists from the ten records in a separate seat turn. Keep the empty job picker check and review Preferences with First run and Connect agents.
+At 5c2b51eb5 the changed files match both frame and spacing budgets in local source scans. The palette again excludes board.inject_marker. Shared database loading and scene setup remove duplicate calls. Placement copies validate the final path, create exclusively and clean up failed writes. File and folder choices check the project identity. Both zone preview and apply include renames. Rust parsing and git diff --check passed. PC gates remain pending.
+
+At 23:47 UTC U-1 still holds seat-app2 and U-2 goes next. From int-U-3 set O=$(git rev-parse --git-dir)/u3-proof. After the U-2 handoff run PC_SEAT=seat-app2 ~/kelvin-build/pc-sh u3-batch2 "$(cat "$O/retest.sh")". That script verifies the snapshot parent and runs only the two outstanding checks. Report this isolated batch separately.
+
+For the later integrated turn, the private proof directory contains picker.rs and siblings.rs to append temporarily to shell/plugins/panel.rs and crates/plugins/src/tests.rs on the PC. They cover project switches, sibling collisions, source protection and placement copies. mutations.py has engine, first and second phases. Each matched its intended source once in --check mode. Restore the snapshot between phases. None has run on the PC yet.
+
+Reproduce the U4m BOM failure before applying the inbox patch. Exercise U4n project switching and project and rules siblings. Apply U4l-with-OL.patch when O-L lands. Run the package mutations, workspace and static gates, focused tests and scene lists from the ten records in a separate seat turn. Keep the empty job picker check and review Preferences with First run and Connect agents.
