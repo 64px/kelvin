@@ -129,6 +129,7 @@ fn open_pair(s: &mut State, focused: View, partner: View) {
 fn close(s: &mut State) {
     s.workspace.split.on = false;
     s.workspace.split.sliding = None;
+    dock::reflect(s);
     settle(s, false);
 }
 
@@ -156,7 +157,7 @@ fn refuse(s: &mut State, title: &str) {
 }
 
 pub fn toggle(s: &mut State) {
-    if active(s) {
+    if split(s).on && split(s).holds(s.ui.view) {
         return close(s);
     }
     if !possible(s) {
@@ -260,6 +261,7 @@ pub fn full_width(s: &mut State) {
     let view = s.ui.view;
     s.workspace.split.full = if s.workspace.split.full == Some(view) { None } else { Some(view) };
     s.workspace.split.sliding = None;
+    dock::reflect(s);
     settle(s, false);
     s.catch_up_sheet_emphasis();
 }

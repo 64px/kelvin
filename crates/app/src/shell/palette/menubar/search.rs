@@ -19,6 +19,7 @@ pub(super) fn walk(s: &State, q: &str, path: &str, items: &'static [Item], hits:
             continue;
         }
         let Some((name, menu_label)) = label_of(item) else { continue };
+        if !shown(s, name) { continue; }
         if EXTRA_ZONE_DISPLAY_MODES.contains(&name) && !s.ui.advanced.extra_zone_display_modes {
             continue;
         }

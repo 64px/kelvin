@@ -202,12 +202,9 @@ pub fn resolve(layout: &Layout, window: [f32; 2], rail: f32, want: (Option<f32>,
     }
     let right_open = layout.inspector && content[1] && !focus;
     let mut inspector = if right_open { layout.inspector_w.clamp(INSPECTOR_MIN, INSPECTOR_MAX) } else { 0.0 };
-    let mut want_right = false;
     if let Some(want) = want.1.filter(|_| right_open) {
         inspector = want.min((width * 0.4).max(INSPECTOR_MIN));
-        want_right = true;
-    }
-    if right_open && !want_right && width < NARROW_WINDOW {
+    } else if width < NARROW_WINDOW {
         inspector = inspector.min((width / 4.0).max(INSPECTOR_MIN));
     }
     let bottom_max = ((height - BAR_H - rail) * 0.6).max(BOTTOM_MIN);
@@ -234,7 +231,7 @@ fn content_of(s: &State, view: View) -> [bool; 3] {
         View::Board => ready && !s.doc.layers.is_empty(),
         View::Schematic => s.sheets.is_some(),
         View::Gerber => s.gerbview.loaded() > 0,
-        View::Board3d => s.viewer3d.built.is_some(),
+        View::Board3d => split::stored_both(s) || s.viewer3d.built.is_some(),
         View::Footprint | View::Symbol => s.engine.is_some(),
     };
     let inspector = match view {
@@ -254,7 +251,7 @@ fn content_of(s: &State, view: View) -> [bool; 3] {
 
 fn want_of(s: &State) -> (Option<f32>, Option<f32>) {
     let left = (s.vcs.open && s.engine.is_some()).then_some(360.0);
-    let right = (s.ui.view == View::Schematic && s.simulator.as_ref().is_some_and(|simulator| !simulator.expanded)).then_some(520.0);
+    let right = (!split::stored_both(s) && s.ui.view == View::Schematic && s.simulator.as_ref().is_some_and(|simulator| !simulator.expanded)).then_some(520.0);
     (left, right)
 }
 

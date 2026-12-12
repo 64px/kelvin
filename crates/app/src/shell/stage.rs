@@ -204,7 +204,7 @@ impl State {
     pub fn shown_selection(&self) -> Vec<Kiid> {
         match (self.ui.view, &self.sheets, &self.pcb) {
             (View::Schematic, Some(sheets), _) => sheets.items.iter().map(|i| i.uuid).filter(|id| self.selected.contains(id)).chain(sheets.sub_selected(&self.selected)).collect(),
-            (View::Board, _, Some(pcb)) => pcb.on_board(&self.selected),
+            (View::Board | View::Board3d, _, Some(pcb)) => pcb.on_board(&self.selected),
             (View::Footprint, _, _) => self.footprint_editor.pcb.as_ref().map(|pcb| pcb.on_board(&self.selected)).unwrap_or_default(),
             (View::Symbol, _, _) => self.symbol_editor.parts.iter().map(|p| p.id).filter(|id| self.selected.contains(id)).collect(),
             _ => Vec::new(),
@@ -225,7 +225,7 @@ impl State {
                 }
                 (groups, props::item_actions(&picked))
             }
-            (View::Board, _, _, Some((_, board))) => {
+            (View::Board | View::Board3d, _, _, Some((_, board))) => {
                 let is_symbol = |id: &Kiid| self.doc.components.iter().any(|component| component.symbols.iter().any(|symbol| symbol.id == *id));
                 let ids: HashSet<Kiid> = if self.selected.len() <= 8 {
                     self.selected.iter().filter(|id| !is_symbol(id)).copied().collect()

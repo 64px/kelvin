@@ -44,3 +44,5 @@ Batch 5 sent 2026-12-12: W5A, W4A, rail text under Selection Filter fixed. Tests
 
 Batch 6, 2026-12-12: W4B with lead fixes, v02 b471445f1 merged, two faults from the orchestrator fixed (tool hint under the context menu, one-step history timeline; both tests seen failing). Tests on int/W ffaa14a71: lib 9 passed, bin 1106 passed, 0 failed, 92 ignored; all gates 0, feedback 0 calls. W5B resumed in its thread; W5C after it.
 Batch 6 sent after merging v02 (U-1 batch 7): lib 9 passed, bin 1108 passed, 0 failed, 92 ignored; all gates 0.
+
+Batch 7 in progress. Engineers compare a component across editors repeatedly while placing parts. One shortcut moves focus without moving either canvas. Opening the project again should recover the same pair and divider.

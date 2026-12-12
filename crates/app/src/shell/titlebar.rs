@@ -5,8 +5,7 @@ use super::frame::{BAR_H, Frame};
 use super::keymap::{Action, alt_name};
 use super::model::Severity;
 use super::open::Opening;
-use super::palette::menu::{Menu, Pick, Row};
-use super::palette::{Target, disabled};
+use super::palette::menu::Menu;
 use super::{State, View, agent, checks, hud, icons, project_menu, workspace};
 use crate::theme::{Colors, motion, radius, size, space, step, text as ty};
 
@@ -202,37 +201,12 @@ fn checks_button(s: &State) -> El {
     }
 }
 
-fn split_rows(s: &State) -> Vec<Row> {
-    let pair = s.workspace.split;
-    let mut rows: Vec<Row> = super::palette::menubar::SPLIT_MENU
-        .iter()
-        .filter(|(_, partner, _)| *partner != s.ui.view && workspace::split::available(s, *partner))
-        .map(|(label, partner, action)| {
-            let target = Target::Command(*action);
-            let off = disabled(s, &target);
-            Row::Item { label: s.tr(label).to_owned(), keys: s.keymap.caps(*action), pick: Pick::Run(target), disabled: off, checked: Some(pair.on && pair.holds(*partner) && pair.holds(s.ui.view)) }
-        })
-        .collect();
-    if workspace::split::active(s) {
-        let target = Target::Command(Action::SwapSplitSides);
-        let off = disabled(s, &target);
-        rows.push(Row::Separator);
-        rows.push(Row::Item { label: s.tr("Swap Sides").to_owned(), keys: s.keymap.caps(Action::SwapSplitSides), pick: Pick::Run(target), disabled: off, checked: None });
-    }
-    if pair.on {
-        let target = Target::Command(Action::CloseSplit);
-        let off = disabled(s, &target);
-        rows.push(Row::Item { label: s.tr("Close Split").to_owned(), keys: s.keymap.caps(Action::CloseSplit), pick: Pick::Run(target), disabled: off, checked: None });
-    }
-    rows
-}
-
 pub(super) fn toggle_split_menu(s: &mut State) {
     if s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(SPLIT_ANCHOR)) {
         s.palette.menu = None;
         return;
     }
-    let rows = split_rows(s);
+    let rows = super::palette::menubar::split_rows(s);
     if !rows.is_empty() {
         s.palette.menu = Some(Menu { at: [0.0, 0.0], rows, open: None, open_sub: None, clear: None, anchor: Some(SPLIT_ANCHOR) });
     }
@@ -244,7 +218,7 @@ fn split_control(s: &State, frame: &Frame) -> Option<El> {
     }
     let c = &s.theme.c;
     let narrow = workspace::split::stored_both(s) && frame.free()[2] < super::dock::SPLIT_MIN_CANVAS_W;
-    let active = workspace::split::stored_both(s) && !narrow;
+    let active = workspace::split::active(s);
     let help = if narrow {
         "Too narrow for two editors. Make the window wider."
     } else if active {
@@ -267,7 +241,7 @@ fn split_control(s: &State, frame: &Frame) -> Option<El> {
         .on_secondary_press(|s: &mut State, _, _| toggle_split_menu(s));
     let chevron = row()
         .key("view-split-menu")
-        .w(14.0)
+        .w(step::S3)
         .h(space::ICON_BUTTON)
         .center()
         .radius(radius::BUTTON)

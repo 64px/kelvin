@@ -106,6 +106,7 @@ pub fn sync_off_checked(s: &mut State) {
 pub fn split_schematic_3d(s: &mut State) {
     s.set_view(View::Schematic);
     split::toggle_schematic_model(s);
+    select_reference(s, "U3");
 }
 
 pub fn split_3d_focused(s: &mut State) {
