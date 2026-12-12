@@ -801,13 +801,16 @@ fn a_footprint_and_a_symbol_render_from_their_library_names() {
         assert_eq!(picture["view"], json!(view), "{picture}");
         assert_eq!(picture["size"], json!([200, 200]), "{picture}");
         assert_eq!(reply.images[0][16..20], [0, 0, 0, 200], "the picture is the size asked");
-        if view == "footprint" {
-            let rgba = pixels(&reply.images[0]);
-            let channels = rgba.len() / (200 * 200);
-            let border = (0..200 * 200).filter(|at| [at % 200, at / 200].iter().any(|&side| !(3..197).contains(&side)));
-            assert!(border.into_iter().all(|at| rgba[at * channels..][..channels] == rgba[..channels]), "no drawing sheet or page line reaches the edge of a footprint picture");
-        }
     }
+    let own = "libs/pic_programmer_fp.pretty";
+    std::fs::create_dir_all(project.with_file_name(own)).unwrap();
+    let part = PathBuf::from(std::env::var("KELVIN_REF").unwrap()).join("kicad/demos/pic_programmer").join(own).join("40tex-Ell600.kicad_mod");
+    std::fs::copy(part, project.with_file_name(own).join("40tex-Ell600.kicad_mod")).unwrap();
+    let reply = call(Some(&mut engine), &mut views, &docs, "render", json!({ "view": "footprint", "of": "footprints:40tex-Ell600", "size": 400, "format": "json" }), Syntax::Mcp).unwrap();
+    let rgba = pixels(&reply.images[0]);
+    let channels = rgba.len() / (400 * 400);
+    let mut border = (0..400 * 400).filter(|at| [at % 400, at / 400].iter().any(|&side| !(3..397).contains(&side)));
+    assert!(border.all(|at| rgba[at * channels..][..channels] == rgba[..channels]), "no drawing sheet or page line reaches the edge of a footprint picture");
     let refused = call(Some(&mut engine), &mut views, &docs, "render", json!({ "view": "footprint", "of": "Device:NoSuchPart", "format": "json" }), Syntax::Mcp).unwrap_err();
     assert!(refused.contains("footprint"), "{refused}");
     let refused = call(Some(&mut engine), &mut views, &docs, "render", json!({ "view": "symbol", "format": "json" }), Syntax::Mcp).unwrap_err();
