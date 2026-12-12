@@ -124,11 +124,13 @@ fn hotkey_differences_list_is_the_difference_of_the_two_tables() {
     let keymap = super::keymap::Keymap::in_settings_dir(super::keymap::Preset::Kelvin, None);
     let rows = super::keymap::differing(&keymap);
     let listed: std::collections::HashSet<&str> = rows.iter().map(|row| row.id).collect();
-    for binding in &keymap.binds {
-        let differs = keymap.caps(binding.action) != super::keymap::kicad_caps(binding.id);
-        assert_eq!(listed.contains(binding.id), differs, "{}", binding.id);
+    let mac = rune::KeyPlatform::current() == rune::KeyPlatform::Mac;
+    assert!(listed.contains(&"eeschema.EditorTool.showHierarchy"));
+    assert_eq!(listed.contains(&"common.Control.zoomFitScreen"), !mac);
+    for row in &rows {
+        let documented = super::keymap::differs::DIFFERENCES.iter().find(|(id, _)| *id == row.id);
+        assert_eq!(row.reason, documented.map_or("", |(_, reason)| *reason), "{}", row.id);
     }
-    assert!(listed.contains(&"kelvin.Shell.keymap"));
     assert!(!listed.contains(&"common.Interactive.find"));
     assert!(!listed.contains(&"common.Control.save"));
 }

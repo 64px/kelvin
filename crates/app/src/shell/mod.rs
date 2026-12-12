@@ -2876,7 +2876,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if s.first_run.is_some() {
         return crate::first_run::on_key(s, ev, tx);
     }
-    if viewer3d::switcher::on_key(s, ev, tx) {
+    if viewer3d::switcher::on_key(s, ev, tx) || crate::simulator::keys::full_view(s, ev, tx) {
         return true;
     }
     if let Some(calculator) = s.calculator.as_mut() {
