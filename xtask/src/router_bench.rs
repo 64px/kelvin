@@ -13,6 +13,7 @@ use self::rows::{ROWS, Row};
 pub(crate) mod child;
 mod compare;
 mod gate;
+mod intent_truth;
 mod ledger;
 mod reasons;
 mod record;
@@ -24,6 +25,7 @@ pub(crate) mod strip;
 const USAGE: &str = "usage: route-bench whole|partial|synthetic [--set small|medium|large|xl|stop|nudge]... [--row NAME] [--board SUBSTRING] [--repeat N] [--timeout SECONDS] [--args JSON] [--cancel-after S] [--discard-after S] [--keep DIR] [--out-dir DIR] [--no-kicad-drc] [--determinism] [--threads N] [--require-release]
        route-bench check|record --stage A|B --from RUN.jsonl [--ledger FILE] [--close]
        route-bench check-ledger --base REV [--ledger FILE]
+       route-bench intent-truth (--board SLUG | --split SPLIT) [--sample-labels COUNT --seed N]
        route-bench compare A.jsonl B.jsonl [--board SUBSTRING]";
 
 pub(super) struct Options {
@@ -373,6 +375,7 @@ fn compare_command(rest: &[&str]) -> Result<bool, String> {
 
 pub fn run(args: &[&str]) -> ExitCode {
     let outcome = match args {
+        ["intent-truth", rest @ ..] => intent_truth::run(rest),
         ["child", rest @ ..] => child_run(rest).map(|()| true),
         [command @ ("whole" | "partial" | "synthetic"), rest @ ..] => suite(command, rest),
         [command @ ("check" | "record"), rest @ ..] => ledger_command(command, rest),
