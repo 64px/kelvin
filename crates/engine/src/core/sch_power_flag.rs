@@ -109,11 +109,11 @@ fn net_of(doc: DocId, commit: &Commit, at: V2) -> (String, bool) {
 
 fn free_angle(host: &Symbol, flag_lib: &crate::sch::LibSymbol, flag_id: &LibId, at: V2, screen: &crate::sch::screen::Screen) -> i64 {
     let host_lib = screen.lib_symbols.get(&host.sch_symbol_library_name());
-    let host_box = symbol_body_bbox(host, host_lib, true, max_error());
+    let host_box = symbol_body_bbox(host, host_lib, false, max_error());
     for angle in ANGLES {
         let mut flag = new_symbol(flag_lib, flag_id, at, 1, 1);
         flag.transform.set_orientation(orientation(angle, "none"));
-        if !symbol_body_bbox(&flag, Some(flag_lib), true, max_error()).intersects(&host_box) {
+        if !symbol_body_bbox(&flag, Some(flag_lib), false, max_error()).intersects(&host_box) {
             return angle;
         }
     }
@@ -174,31 +174,13 @@ mod tests {
         let host_id = host.uuid;
         let pin = wires::symbol_pins(&host, screen.lib_symbols.get(&host.sch_symbol_library_name()))
             .into_iter()
-            .min_by_key(|pin| pin.position.y)
+            .max_by_key(|pin| pin.position.y)
             .expect("the R has pins")
             .position;
-        eprintln!("R host box {:?} pin1 {:?}", symbol_body_bbox(&host, screen.lib_symbols.get(&host.sch_symbol_library_name()), true, max_error()), pin);
         let applied = engine
             .apply_batch(&[call("symbol.add_power_flag", json!({ "document": "p.kicad_sch", "at": [i64::from(pin.x) * 100, i64::from(pin.y) * 100] }))])
             .unwrap();
         let output = applied.output.last().expect("the reply");
-        {
-            let design = engine.design();
-            let doc = design.documents().into_iter().find(|doc| matches!(doc, DocId::Screen(_))).unwrap();
-            let screen = design.screen(doc);
-            let host = screen.items.iter().find_map(|item| match item {
-                SchItem::Symbol(symbol) if symbol.uuid == host_id => Some(symbol.clone()),
-                _ => None,
-            }).unwrap();
-            eprintln!("host box {:?}", symbol_body_bbox(&host, screen.lib_symbols.get(&host.sch_symbol_library_name()), true, max_error()));
-            let flag_lib_id = LibId::parse("power:PWR_FLAG").unwrap();
-            let flag_lib = crate::core::sch_create::library_symbol(design, &flag_lib_id).unwrap();
-            for angle in ANGLES {
-                let mut flag = new_symbol(&flag_lib, &flag_lib_id, pin, 1, 1);
-                flag.transform.set_orientation(orientation(angle, "none"));
-                eprintln!("angle {angle} box {:?} intersects={}", symbol_body_bbox(&flag, Some(&flag_lib), true, max_error()), symbol_body_bbox(&flag, Some(&flag_lib), true, max_error()).intersects(&symbol_body_bbox(&host, screen.lib_symbols.get(&host.sch_symbol_library_name()), true, max_error())));
-            }
-        }
         assert_eq!(output["angle"], json!(EXPECTED_ANGLE), "{output}");
         let (flag, flag_pin) = placed_flag(&engine).expect("the flag is placed");
         assert_eq!(flag_pin, pin, "the flag pin lands on the host pin");
@@ -209,8 +191,8 @@ mod tests {
             SchItem::Symbol(symbol) if symbol.uuid == host_id => Some(symbol),
             _ => None,
         }).unwrap();
-        let host_box = symbol_body_bbox(host, screen.lib_symbols.get(&host.sch_symbol_library_name()), true, max_error());
-        let flag_box = symbol_body_bbox(&flag, screen.lib_symbols.get(&flag.sch_symbol_library_name()), true, max_error());
+        let host_box = symbol_body_bbox(host, screen.lib_symbols.get(&host.sch_symbol_library_name()), false, max_error());
+        let flag_box = symbol_body_bbox(&flag, screen.lib_symbols.get(&flag.sch_symbol_library_name()), false, max_error());
         assert!(!flag_box.intersects(&host_box), "flag {flag_box:?} covers host {host_box:?}");
         engine.undo().unwrap();
         assert!(placed_flag(&engine).is_none(), "one undo removes the flag");
