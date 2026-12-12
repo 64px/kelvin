@@ -149,11 +149,10 @@ impl State {
             Surface::StatusWord => {
                 self.ui.feedback.saved_at = Some(now);
             }
-            Surface::StatusFlash => {
-                if let Some(field) = mode_field(&title, &detail) {
-                    self.ui.status_flash = Some((field, now));
-                }
-            }
+            Surface::StatusFlash => match mode_field(&title, &detail) {
+                Some(field) => self.ui.status_flash = Some((field, now)),
+                None => self.push_toast_kind(title, detail, false, None, false),
+            },
         }
     }
 

@@ -82,6 +82,7 @@ pub fn paste(s: &mut State) {
     let options = super::sync::options(s);
     let Some(clip) = s.workspace.circuit.as_ref() else { return };
     let args = json!({ "document": document, "page": page, "schematic": clip.schematic, "board": clip.board, "at": at, "options": options });
+    let from = clip.project.clone();
     match s.engine_apply(Call { command: "circuit.paste".into(), args }) {
         Ok(Some(_)) => {}
         Ok(None) => return,
@@ -94,9 +95,15 @@ pub fn paste(s: &mut State) {
             return;
         }
     }
-    std::mem::take(&mut s.last_output);
+    let output = std::mem::take(&mut s.last_output);
     let added: std::collections::HashSet<_> = std::mem::take(&mut s.last_added).into_iter().collect();
     s.set_selection(added);
+    let left = left_out(&output, "their pads have other nets here");
+    let summary = output["connection_summary"].as_str().filter(|summary| !summary.is_empty());
+    if summary.is_some() || !left.is_empty() {
+        let title = if summary.is_some() { "Pasted wires joined this sheet's wires" } else { "Circuit pasted" };
+        s.say(Kind::HiddenEdit { undo: true }, title, format!("From {from}.{left} {}", summary.unwrap_or_default()));
+    }
     if s.ui.view == View::Board {
         s.zoom_to_selection(false);
     }
