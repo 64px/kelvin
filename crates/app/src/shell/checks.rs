@@ -229,6 +229,12 @@ pub fn scene(s: &mut State, name: &str) {
             s.wait_for_check();
             s.ui.selected_violation = s.doc.violations.first().map(|v| v.id);
         }
+        "stale" => {
+            s.set_view(super::View::Board);
+            s.run(Action::RunDrc);
+            s.wait_for_check();
+            s.engine_call(kelvin_engine::core::Call { command: "zone.unfill".into(), args: serde_json::json!({}) });
+        }
         "problem" => {
             s.set_view(super::View::Board);
             s.run(Action::RunDrc);

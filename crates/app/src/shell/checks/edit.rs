@@ -246,10 +246,13 @@ fn command(checker: Checker, name: &str) -> String {
 }
 
 fn apply(s: &mut State, calls: Vec<Call>) {
+    if s.refused_while_autorouting() {
+        return;
+    }
     let Some(engine) = s.engine.as_mut() else { return };
     if let Err(error) = engine.apply_batch(&calls) {
         let words = s.command_error_words(&error.command, &error.error);
-        s.toast("Not done", words, false);
+        s.say(super::super::feedback::Kind::Refusal { near: None }, "Not done", words);
     }
     s.refresh(crate::shell::BoardChange::None);
 }
@@ -330,7 +333,7 @@ fn set_severity(s: &mut State, code: &str, level: Level) {
     let ignored_before = s.checks.ignored().len();
     apply(s, vec![call]);
     if level != Level::Ignore && ignored_before > s.checks.ignored().len() {
-        s.toast(format!("{} runs again to list it", checker.short()), "Violations of this test show after the next run.", false);
+        s.say(super::super::feedback::Kind::Info, format!("{} runs again to list it", checker.short()), "Violations of this test show after the next run.");
     }
 }
 
@@ -460,7 +463,7 @@ impl State {
         let units = self.report_units();
         let show_all_errors = self.ui.eeschema.erc_show_all_errors;
         let Some(engine) = self.engine.as_ref() else {
-            self.toast("Report not saved", "No project is open.", false);
+            self.say(super::super::feedback::Kind::SaveFailed, "Report not saved", "No project is open.");
             return;
         };
         let text: Result<ReportText, String> = match checker {
@@ -474,7 +477,7 @@ impl State {
         };
         match text {
             Ok(text) => self.write_report(path, text),
-            Err(message) => self.toast("Report not saved", message, false),
+            Err(message) => self.say(super::super::feedback::Kind::SaveFailed, "Report not saved", message),
         }
     }
 
@@ -514,8 +517,8 @@ impl State {
 
     fn report_saved(&mut self, saved: SavedReport) {
         match saved {
-            Ok(path) => self.toast("Report saved", shown(&path), false),
-            Err(message) => self.toast("Report not saved", message, false),
+            Ok(path) => self.say(super::super::feedback::Kind::Info, "Report saved", shown(&path)),
+            Err(message) => self.say(super::super::feedback::Kind::SaveFailed, "Report not saved", message),
         }
     }
 }

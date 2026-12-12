@@ -1,7 +1,6 @@
 use super::*;
 
 mod stage;
-
 pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("default", |_| {}),
     ("window-focus", |s| s.ui.panels = false),
@@ -13,6 +12,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("workspace-split-board", workspace::scenes::split_board),
     ("workspace-split-model", workspace::scenes::split_model),
     ("workspace-split-model-selected", workspace::scenes::split_model_selected),
+    ("workspace-split-schematic-3d", workspace::scenes::split_schematic_3d),
+    ("workspace-split-3d-focused", workspace::scenes::split_3d_focused),
+    ("workspace-split-swapped", workspace::scenes::split_swapped),
+    ("split-schematic-board", workspace::scenes::split_view),
+    ("split-board-3d", workspace::scenes::split_model),
     ("workspace-sync-off", workspace::scenes::sync_off),
     ("workspace-sync-off-open", workspace::scenes::sync_off_open),
     ("workspace-sync-off-checked", workspace::scenes::sync_off_checked),
@@ -42,23 +46,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("assembly", plugins::scenes::assembly),
     ("assembly-search", plugins::scenes::assembly_search),
     ("assembly-nothing", plugins::scenes::assembly_nothing),
-    ("plugin-panel-preview-dark", |s| {
-        plugins::scenes::panel_preview(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("plugin-fab-written-dark", |s| {
-        plugins::scenes::fab_written(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("assembly-dark", |s| { plugins::scenes::assembly(s); s.show_appearance_of_app(crate::theme::Appearance::Cold); }),
-    ("plugin-proposal-dark", |s| {
-        plugins::scenes::proposal(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("plugin-form-dark", |s| {
-        plugins::scenes::form(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
+    ("plugin-panel-preview-dark", stage::panel_preview_dark),
+    ("plugin-fab-written-dark", stage::fab_written_dark),
+    ("assembly-dark", stage::assembly_dark),
+    ("plugin-proposal-dark", stage::proposal_dark),
+    ("plugin-form-dark", stage::form_dark),
     ("background-jobs", background_jobs::scene),
     ("zone-fill-jobs", background_jobs::fill_scene),
     ("pf-ux-notices", background_jobs::notices_scene),
@@ -681,6 +673,7 @@ Produce PCB")),
         palette::open_form(s, "board_defaults.set");
         s.ui.palette_open = true;
     }),
+    ("history-open", |s| history::scene_open(s)),
     ("paste-carry", |s| {
         s.ui.view = View::Board;
         select_footprints(s, &["U1"]);
@@ -994,6 +987,7 @@ Produce PCB")),
     ("checks-drc", |s| checks::scene(s, "drc")),
     ("checks-problem", |s| checks::scene(s, "problem")),
     ("checks-drc-selected", |s| checks::scene(s, "drc-selected")),
+    ("checks-stale", |s| checks::scene(s, "stale")),
     ("palette-recent", palette::scenes::recent),
     ("palette-engine", palette::scenes::engine),
     ("palette-disabled", palette::scenes::disabled),
@@ -2193,14 +2187,8 @@ Produce PCB")),
         footprint_editor::scene(s, "open");
         tools::pad_scene(s, "edit");
     }),
-    ("footprint-anchor", |s| {
-        footprint_editor::scene(s, "open");
-        tools::pad_scene(s, "anchor");
-    }),
+    ("footprint-anchor", |s| { footprint_editor::scene(s, "open"); tools::pad_scene(s, "anchor"); }),
     ("footprint-edit-library", |s| footprint_editor::scene(s, "edit-library")),
     ("footprint-pad-inspector", |s| footprint_editor::scene(s, "pad-selected")),
-    ("footprint-pad-form", |s| {
-        footprint_editor::scene(s, "pad-selected");
-        s.item_action(model::ItemAction::PadProperties);
-    }),
+    ("footprint-pad-form", |s| { footprint_editor::scene(s, "pad-selected"); s.item_action(model::ItemAction::PadProperties); }),
 ];

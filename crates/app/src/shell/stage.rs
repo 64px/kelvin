@@ -66,6 +66,16 @@ impl State {
         false
     }
 
+    pub(super) fn go_to_selected_sheet(&mut self) {
+        let Some(current) = self.sheets.as_ref().map(|s| s.current) else { return };
+        let sheets: Vec<usize> = self.doc.components.iter().flat_map(|c| &c.symbols).filter(|r| self.selected.contains(&r.id)).map(|r| r.sheet).collect();
+        if let Some(&sheet) = sheets.first()
+            && !sheets.contains(&current)
+        {
+            self.go_to_sheet(sheet);
+        }
+    }
+
     pub fn focus_on_items(&mut self, items: Vec<Kiid>) {
         self.focus_items = items;
         self.emphasize();
@@ -634,10 +644,10 @@ pub fn view(s: &State, frame: &Frame, scale: f32) -> El {
         .clip_rounded(0.0);
     let content = match (&s.opening, s.ui.view) {
         (_, View::Gerber) => gerbview::stage(s),
+        (Opening::Ready, View::Board | View::Schematic | View::Board3d) if super::workspace::split::active(s) => super::workspace::split::view(s),
         (Opening::Ready, View::Board3d) => viewer3d::stage(s),
         (Opening::Ready, View::Footprint) => footprint_editor::stage(s),
         (Opening::Ready, View::Symbol) => symbol_editor::stage(s),
-        (Opening::Ready, View::Board | View::Schematic) if super::workspace::split::active(s) => super::workspace::split::view(s),
         (Opening::Ready, View::Schematic) if s.sheets.is_some() => slot(s, SHEET).secondary_on_down(menu_on_press(s)),
         (Opening::Ready, View::Schematic) => notice(s, "notice", "This project has no schematic".into(), "Open its board with the switch at the top left.".into(), false),
         (Opening::Ready, View::Board) if s.board_drawn() => slot(s, BOARD).secondary_on_down(menu_on_press(s)),

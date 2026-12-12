@@ -101,6 +101,10 @@ impl Clock {
         self.stopped.store(true, Ordering::Relaxed);
     }
 
+    pub(crate) fn stopped(&self) -> bool {
+        self.stopped.load(Ordering::Relaxed)
+    }
+
     pub fn must_stop(&self) -> bool {
         self.stopped.load(Ordering::Relaxed) || self.over().is_some()
     }

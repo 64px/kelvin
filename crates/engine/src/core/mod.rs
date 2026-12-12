@@ -235,6 +235,7 @@ mod pcb_route_pairs;
 mod pcb_route_plan;
 mod pcb_route_check;
 mod pcb_route_report;
+pub use pcb_route_report::digest as autoroute_digest;
 mod pcb_route_limits;
 mod pcb_route_spec;
 mod pcb_route_tune;

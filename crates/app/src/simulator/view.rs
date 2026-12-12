@@ -763,7 +763,7 @@ pub fn dock(s: &State, room: f32) -> Option<El> {
         .child(pill(c, "close", "Close", false, |s: &mut State| s.close_simulator()));
     if simulator.analysis.is_some() {
         let panel = analysis_view::panel(s, c, DOCK_W, room - (HEADER_H - 8.0) - TOOLBAR_H - STRIP_H);
-        return Some(surface(c).key("simulator-dock").w(DOCK_W).h(room).clip_rounded(radius::PANEL).role("region").label(TITLE).child(head).child(toolbar(s, c, true)).child(analysis_tabs(s, c)).child(panel));
+        return Some(surface(c).key("simulator-dock").w(DOCK_W).h(room).clip_rounded(radius::PANEL).role("region").label(TITLE).on_key(super::keys::keys).focusable(true).child(head).child(toolbar(s, c, true)).child(analysis_tabs(s, c)).child(panel));
     }
     let console = simulator.console && room >= DOCK_CONSOLE_FROM;
     let plot_h = (room * 0.3).clamp(DOCK_PLOT_MIN, DOCK_PLOT_MAX);
@@ -781,6 +781,7 @@ pub fn dock(s: &State, room: f32) -> Option<El> {
             .clip_rounded(radius::PANEL)
             .role("region")
             .label(TITLE)
+            .on_key(super::keys::keys).focusable(true)
             .child(head)
             .child(toolbar(s, c, true))
             .child(analysis_tabs(s, c))
@@ -822,6 +823,7 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
         .clip_rounded(radius::SHEET)
         .role("dialog")
         .label(TITLE)
+        .on_key(super::keys::keys).focusable(true)
         .child(title)
         .child(toolbar(s, c, false))
         .child(analysis_tabs(s, c))

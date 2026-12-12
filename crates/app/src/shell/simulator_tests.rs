@@ -722,3 +722,51 @@ fn the_plot_fills_while_the_run_goes_and_the_end_of_the_run_gives_the_final_trac
     assert!(growing.len() >= 2 && growing.windows(2).all(|pair| pair[0] <= pair[1]), "the plot shows the partial run while it goes: {shown:?} then {last}");
     let _ = std::fs::remove_dir_all(&directory);
 }
+
+#[test]
+fn the_simulator_keys_work_in_the_full_view_and_in_a_clicked_dock() {
+    use rune::{Key, KeyEvent, Mods};
+    let (directory, s) = demo_copy("keys");
+    let mut rt = super::layout_tests::runtime(1440.0, 900.0);
+    rt.update(|state: &mut State, _| *state = s);
+    let frames = |rt: &mut rune::Runtime<State>| (0..30).for_each(|_| {
+        rt.frame(1.0 / 60.0);
+    });
+    let press = |rt: &mut rune::Runtime<State>, letter: &str, cmd: bool| {
+        rt.key(KeyEvent { key: Key::Text(letter.into()), mods: Mods { cmd, ..Mods::default() } });
+        rt.frame(1.0 / 60.0);
+    };
+    let click_title = |rt: &mut rune::Runtime<State>, root: &str| {
+        let [x, y, ..] = rt.elements().iter().find(|e| e.key.as_deref() == Some(root)).unwrap_or_else(|| panic!("{root} is on screen")).rect;
+        rt.pointer_move(x + 24.0, y + 14.0);
+        rt.pointer_down(x + 24.0, y + 14.0);
+        rt.pointer_up(x + 24.0, y + 14.0);
+        rt.frame(1.0 / 60.0);
+    };
+    rt.update(|s: &mut State, _| {
+        s.open_simulator();
+        s.simulator_expand(true);
+    });
+    frames(&mut rt);
+    press(&mut rt, "r", false);
+    assert_eq!(sim(&mut rt.state).command.text, "r", "a letter typed into the command field stays there");
+    assert!(sim(&mut rt.state).run.is_none());
+    rt.update(|s: &mut State, _| sim(s).command = rune::TextEdit::new(""));
+    press(&mut rt, "n", true);
+    assert!(sim(&mut rt.state).analysis.is_some(), "mod+n works while the command field has focus");
+    rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
+    frames(&mut rt);
+    assert!(sim(&mut rt.state).analysis.is_none(), "Escape closes the analysis form");
+    click_title(&mut rt, "simulator");
+    press(&mut rt, "r", false);
+    assert!(sim(&mut rt.state).run.is_some(), "R runs after a click in the full view");
+    rt.update(|s: &mut State, _| {
+        sim(s).run = None;
+        s.simulator_expand(false);
+    });
+    frames(&mut rt);
+    click_title(&mut rt, "simulator-dock");
+    press(&mut rt, "r", false);
+    assert!(sim(&mut rt.state).run.is_some(), "R runs after a click in the dock");
+    let _ = std::fs::remove_dir_all(&directory);
+}
