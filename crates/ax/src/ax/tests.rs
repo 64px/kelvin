@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-use kelvin_engine::ax::{Doc, Hint, engine_docs, mm};
+use kelvin_engine::ax::{Doc, Hint, ReviewArgs, engine_docs, mm};
 use kelvin_engine::core::Engine;
 use serde_json::{Map, Value, json};
 
@@ -910,4 +910,26 @@ fn replies_stay_within_their_budget_on_the_corpus_calls() {
         }
     }
     assert!(over.is_empty(), "over budget:\n{}", over.join("\n"));
+}
+
+#[test]
+fn a_picture_by_finding_id_draws_its_box() {
+    let project = copied("pic_programmer", "render-finding", |board| board);
+    let dir = project.parent().unwrap().to_path_buf();
+    let mut engine = Engine::open(&project).unwrap();
+    let review = engine.ax().review(&ReviewArgs { checks: None, per_rule: Some(usize::MAX), pin: None, area: None, from: None }).unwrap();
+    let finding = review.all.iter().find(|finding| finding.check == "decoupling").expect("a decoupling finding");
+    let (id, at) = (finding.id.clone(), finding.at_mm);
+    let (mut views, docs) = (Views::default(), engine_docs());
+    let reply = call(Some(&mut engine), &mut views, &docs, "render", json!({ "finding": id, "save": "review/finding.png", "show": false, "format": "json" }), Syntax::Mcp).unwrap();
+    let picture: Value = serde_json::from_str(&reply.text).unwrap();
+    assert_eq!(picture["saved"]["path"], json!("review/finding.png"), "{picture}");
+    let corners: Vec<f64> = picture["box_mm"].as_array().unwrap().iter().map(|mm| mm.as_f64().unwrap()).collect();
+    assert!(corners[0] <= at[0] && at[0] <= corners[2] && corners[1] <= at[1] && at[1] <= corners[3], "box {corners:?} holds {at:?}");
+    let drawn = picture["drawn"].as_array().unwrap().iter().map(|line| line.as_str().unwrap_or_default()).collect::<Vec<_>>().join(" ");
+    assert!(drawn.contains(&id), "{picture}");
+    let bytes = std::fs::read(dir.join("review/finding.png")).unwrap();
+    assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"), "the saved file is a PNG");
+    let refused = call(Some(&mut engine), &mut views, &docs, "render", json!({ "finding": "F-zzzz" }), Syntax::Mcp).unwrap_err();
+    assert!(refused.contains("finding"), "{refused}");
 }

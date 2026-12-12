@@ -10,10 +10,10 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | --- | --- | --- | --- | --- |
 | A1a | lead | none | merged into v02 | `int/A-1`, record `done/A1a.md` |
 | A1b | Ember | A1a (merged) | batch 2 merged into v02 | `t3/a1b`, record `done/A1b.md` |
-| A9c | Ember | A1a, A1b (in int/A-1) | batch 3 handed over | `t3/a9c` from `71a6f94a6`; task `node:delegated-task:command%3Amcp%3A53da640c-68f8-484b-a3bb-f29592719674%3Adelegate-task%3Aa1-lane-a9c-1` |
-| A9a | Ember | A3d, A3c, A8c (group A-2) in v02 | waits | |
-| A9b | Ember | A1a, A9a, A3d, A7b, A3f | waits; decide from `docs/audit/2026-12-09/ax-transcripts.md` or wait for the campaign | |
-| A9d | Ember | A1a, A6b, A6c, A7a, A6f | waits | |
+| A9c | Ember | A1a, A1b (in int/A-1) | batch 3 merged into v02 | `t3/a9c` from `71a6f94a6`; task `node:delegated-task:command%3Amcp%3A53da640c-68f8-484b-a3bb-f29592719674%3Adelegate-task%3Aa1-lane-a9c-1` |
+| A9a | Ember | A3d, A3c, A8c | reviewed, fixed by the lead, batch 5 | `t3/a9a`, `done/A9a.md` |
+| A9b | Ember | A1a, A9a, A3d, A7b, A3f | waits for the campaign (step 0: no traces show the chain), `done/A9b.md` | |
+| A9d | Ember | A1a, A6b, A6c, A7a, A6f | waits for A6b and A6c in `v02` | |
 
 ## Decisions
 
@@ -29,3 +29,6 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 - `agent-text` pins the served text. Every later change of that text (any group) needs `agent-text --update` and a reason line in the same commit, or the daily gate fails.
 - Batch 4 (2026-12-10): two design-job tests failed on the PC because KiCad's stock libraries there end lines with CRLF and A1a's symbol check wanted LF; every design job would have failed to generate on Windows. Fixed with a test. `seat-mac` alone does not show Windows faults.
 - Blocked: A9a on A8c; A9b on A7b and A9a; A9d on A6b, A6c, A6f, A7a. The orchestrator says when they are in `v02`.
+- 2026-12-12: the finished lanes' worktrees (a1b, a9c) were removed; their branches stay. Order from here: A9a, A9b, A9d.
+- 2026-12-12, A9a review: two false rubric states found by reading `kelvin ax review` on openair-max and stickhub (decoupling "not applicable" with 15 parts not judged; Y1 invisible to the crystal check because of paste pads). Run `test -p kelvin-cli` on any package that touches a tool schema: the legacy ten-tool surface has its own 6900 B test.
+- Open after A9a: `render` draws no back view, so a picture of a finding on a back-side part shows the front copper over it (same for `focus`).
