@@ -88,7 +88,7 @@ pub(super) fn describe(board: &Board, plan: &Plan, spec: &mut Spec) -> Value {
                 "net": name(net),
                 "connections": connections,
                 "class": described.map(|net| net.class.as_str()),
-                "width_nm": sizes.width,
+                "width_nm": plan.net_intent(net).map_or(sizes.width, |i| i.width(sizes.width)),
                 "via_nm": sizes.via_diameter,
                 "partner": described.and_then(|net| net.partner).map(name),
             })
@@ -101,10 +101,11 @@ pub(super) fn describe(board: &Board, plan: &Plan, spec: &mut Spec) -> Value {
         .into_iter()
         .map(|layer| json!({ "layer": board.layer_name(layer), "searched": searched.contains(&layer), "why_not": Value::Null, "plane": planes.contains(&layer) }))
         .collect();
-    let pairs: Vec<Value> = groups(&plan.connections, &plan.net_names).into_iter().map(|group| json!([name(group.nets[0]), name(group.nets[1])])).collect();
+    let pairs: Vec<Value> = groups(plan).into_iter().map(|group| json!([name(group.nets[0]), name(group.nets[1])])).collect();
     let length_rules = plan.connections.iter().map(|connection| connection.net).collect::<BTreeSet<_>>().into_iter().filter(|&net| spec.net(net).is_some_and(|net| !net.length.is_empty())).count();
     let no_copper = plan.connections.iter().flat_map(|connection| [connection.source, connection.target]).filter(|&item| layers_of(board, item).is_empty()).count();
     json!({
+        "intent": plan.intent.as_ref().map(|i| i.table(board)),
         "connections": plan.connections.len(),
         "nets": nets,
         "layers": layers,
@@ -113,4 +114,32 @@ pub(super) fn describe(board: &Board, plan: &Plan, spec: &mut Spec) -> Value {
         "length_rules": length_rules,
         "unrouted_pads_without_copper_layer": no_copper,
     })
+}
+
+impl Plan {
+    pub(super) fn net_intent(&self, net: i32) -> Option<&super::pcb_route_intent::NetIntent> {
+        self.intent.as_ref()?.get(net)
+    }
+
+    pub(super) fn set_intent(&mut self, board: &Board, intent: Option<std::sync::Arc<super::pcb_route_intent::DesignIntent>>) {
+        let Some(intent) = intent else { return };
+        let mut kept = Vec::new();
+        for (index, connection) in self.connections.iter().enumerate() {
+            if intent.get(connection.net).is_some_and(|net| net.skip) {
+                self.skipped.push(Skipped {
+                    net: board.net_name(connection.net).into(),
+                    from: [connection.from.x, connection.from.y], to: [connection.to.x, connection.to.y],
+                    from_name: end_name(board, connection.source), to_name: end_name(board, connection.target),
+                    reason: "skipped by you",
+                });
+            } else {
+                kept.push(index);
+            }
+        }
+        if kept.len() != self.connections.len() {
+            self.connections = kept.iter().map(|&i| self.connections[i]).collect();
+            self.layers_for = kept.iter().map(|&i| self.layers_for[i].clone()).collect();
+        }
+        self.intent = Some(intent);
+    }
 }

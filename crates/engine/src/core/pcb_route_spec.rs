@@ -594,9 +594,13 @@ impl Spec {
         allowed
     }
 
-    pub(super) fn order(&self, connections: &[Connection]) -> Vec<usize> {
+    pub(super) fn order(&self, connections: &[Connection], intent: Option<&super::pcb_route_intent::DesignIntent>) -> Vec<usize> {
         let ways: Vec<(i32, i64)> = connections.iter().map(|connection| (connection.net, connection.length)).collect();
-        rank(&self.nets, &ways)
+        let mut order = rank(&self.nets, &ways);
+        if let Some(intent) = intent {
+            order.sort_by_key(|&index| intent.tier(&connections[index]));
+        }
+        order
     }
 
     pub(super) fn json(&self) -> Value {

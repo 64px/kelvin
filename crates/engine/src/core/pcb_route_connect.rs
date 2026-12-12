@@ -169,7 +169,10 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     worlds.clean()?;
     let class_width = at_target.map_or(at_source.0, |sizes| at_source.0.min(sizes.0));
     let (diameter, drill) = at_target.filter(|sizes| sizes.1 < at_source.1).map_or((at_source.1, at_source.2), |sizes| (sizes.1, sizes.2));
-    let narrow = exit_width(&mut worlds.tool, connection, layers, &route_layers, class_width, board_min.max(class_width / 2));
+    let intent = plan.net_intent(connection.net);
+    let class_width = intent.map_or(class_width, |i| i.width(class_width)).max(board_min);
+    let floor = intent.map_or(board_min, |i| i.width(board_min)).max(board_min);
+    let narrow = exit_width(&mut worlds.tool, connection, layers, &route_layers, class_width, floor.max(class_width / 2));
     let width = narrow.map_or(class_width, |(width, _)| width);
     let sizes = ((width, diameter, drill) != at_source).then_some((width, diameter, drill));
     let pad_of = |item: ItemRef| match board.item(item) {

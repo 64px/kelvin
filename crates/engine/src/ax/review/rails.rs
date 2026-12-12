@@ -87,6 +87,7 @@ pub fn volts_of(name: &str) -> Option<f64> {
 
 pub struct Rails {
     pub of: Vec<Rail>,
+    pub symbols: HashMap<String, bool>,
 }
 
 impl Rails {
@@ -121,7 +122,7 @@ impl Rails {
                 }
             })
             .collect();
-        Rails { of }
+        Rails { of, symbols }
     }
 
     pub fn rail(&self, net: i32) -> Rail {

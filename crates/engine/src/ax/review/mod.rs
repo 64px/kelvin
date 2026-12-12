@@ -20,6 +20,10 @@ use super::geometry::arc_points;
 use super::names::Names;
 use super::{Hint, mm};
 
+pub(crate) use parts::{Class, Parts};
+pub(crate) use power::{DecouplingPair, decoupling_pairs};
+pub(crate) use rails::Rails;
+pub(crate) use signals::{interface_of, limit_of, is_crystal};
 pub use rails::{Rail, ground_named, volts_of};
 pub use rubric::RubricRow;
 

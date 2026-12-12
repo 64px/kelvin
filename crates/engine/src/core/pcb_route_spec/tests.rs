@@ -337,7 +337,7 @@ fn the_order_and_the_json_name_what_was_understood() {
     let (byte, command, strobe, strobe_n) = (corpus.net("/DDR4-PS.DQ0"), corpus.net("/DDR4-PS.A0"), corpus.net("/DDR4-PS.DQS_P0"), corpus.net("/DDR4-PS.DQS_N0"));
     let spec = corpus.spec(&BTreeSet::from([byte, command, strobe, strobe_n]));
     let connections = [connection(byte, 10), connection(strobe, 20), connection(command, 30), connection(strobe_n, 20)];
-    let order = spec.order(&connections);
+    let order = spec.order(&connections, None);
     assert_eq!(&order[..2], [1, 3], "the pair first, its two nets together");
     let json = spec.json();
     assert_eq!(json["order"].as_array().unwrap().len(), 4);

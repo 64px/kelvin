@@ -14,7 +14,8 @@ use super::{child, corpus, rows};
 
 const DEV: &[&str] = &["ecc83", "pic", "stickhub", "onair", "cm5", "vme"];
 const HOLDOUT: &[&str] = &["sonde", "mixer", "royalblue", "interf", "kit_dev", "thor"];
-const ROLES: &[&str] = &["ground", "power", "diff_pair", "clock", "high_speed_bus", "reset_strap", "signal", "analog_sensitive", "switch_node", "high_voltage", "rf_protected"];
+const ROLES: &[&str] =
+    &["ground", "power", "diff_pair", "clock", "high_speed_bus", "reset_strap", "signal", "analog_sensitive", "switch_node", "high_voltage", "rf_protected"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -74,7 +75,13 @@ fn checked_set(values: &[String], classes: &BTreeMap<String, String>) -> Result<
 impl Fixture {
     fn coverage(&self, slug: &str, split: &str, classes: &BTreeMap<String, String>) -> Result<BTreeMap<String, String>, String> {
         if self.board != slug || self.split != split || self.net_count != classes.len() || self.reviewed_by.trim().is_empty() {
-            return Err(format!("{slug} expected {split} and {} eligible nets, got {} {} {} or missing reviewer", classes.len(), self.board, self.split, self.net_count));
+            return Err(format!(
+                "{slug} expected {split} and {} eligible nets, got {} {} {} or missing reviewer",
+                classes.len(),
+                self.board,
+                self.split,
+                self.net_count
+            ));
         }
         let mut covered = match (&self.explicit_nets, &self.sampled_nets, slug) {
             (Some(explicit), Some(sampled), "thor" | "vme") => {
@@ -98,9 +105,13 @@ impl Fixture {
         }
         let mut roles = BTreeMap::new();
         for label in &self.labels {
-            if !classes.contains_key(&label.net) || !ROLES.contains(&label.role.as_str()) || !matches!(label.source.as_str(), "dru" | "netclass" | "schematic" | "hand")
-                || label.reviewed_by.trim().is_empty() || label.pair_mate.as_ref().is_some_and(|mate| mate == &label.net || !classes.contains_key(mate))
-                || label.bus_group.as_ref().is_some_and(|group| group.trim().is_empty()) || roles.insert(label.net.clone(), label.role.clone()).is_some()
+            if !classes.contains_key(&label.net)
+                || !ROLES.contains(&label.role.as_str())
+                || !matches!(label.source.as_str(), "dru" | "netclass" | "schematic" | "hand")
+                || label.reviewed_by.trim().is_empty()
+                || label.pair_mate.as_ref().is_some_and(|mate| mate == &label.net || !classes.contains_key(mate))
+                || label.bus_group.as_ref().is_some_and(|group| group.trim().is_empty())
+                || roles.insert(label.net.clone(), label.role.clone()).is_some()
             {
                 return Err(format!("{slug} invalid or duplicate label for {:?}", label.net));
             }
@@ -163,7 +174,7 @@ fn score(engine: &Engine, slug: &str, truth: BTreeMap<String, String>, totals: &
         if page["next_cursor"].is_null() {
             break;
         }
-        if nets.is_empty() || args["cursor"] == page["next_cursor"] {
+        if nets.is_empty() && page["decoupling"].as_array().is_none_or(Vec::is_empty) || args["cursor"] == page["next_cursor"] {
             return Err(format!("{slug} pagination stalled"));
         }
         args["cursor"] = page["next_cursor"].clone();
@@ -186,7 +197,12 @@ fn score(engine: &Engine, slug: &str, truth: BTreeMap<String, String>, totals: &
     }
     report(slug, &counts, false);
     println!("{}", json!({"board":slug,"covered":truth.len(),"latency_ms":latency,"false_hard":false_hard}));
-    Ok(false_hard == 0 && match slug { "vme" => latency <= 250.0, "onair" => latency <= 100.0, _ => true })
+    Ok(false_hard == 0
+        && match slug {
+            "vme" => latency <= 250.0,
+            "onair" => latency <= 100.0,
+            _ => true,
+        })
 }
 
 fn split_and_slug(row: &rows::Row) -> Option<(&'static str, &'static str)> {
@@ -235,7 +251,8 @@ pub(super) fn run(args: &[&str]) -> Result<bool, String> {
         let file = ProjectFile::load(&project).map_err(|e| format!("{slug}: {e:?}"))?;
         let settings = NetSettings::load(Some(&file), &pcb.legacy);
         let names: Names = pcb.nets.iter().filter(|name| !name.is_empty()).cloned().collect();
-        let classes: BTreeMap<_, _> = names.iter().filter(|net| !net.starts_with("unconnected-")).map(|net| (net.clone(), settings.effective_net_class(net).name())).collect();
+        let classes: BTreeMap<_, _> =
+            names.iter().filter(|net| !net.starts_with("unconnected-")).map(|net| (net.clone(), settings.effective_net_class(net).name())).collect();
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/router/intent_labels").join(format!("{slug}.toml"));
         let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let fixture: Fixture = toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -247,7 +264,10 @@ pub(super) fn run(args: &[&str]) -> Result<bool, String> {
         }
         let truth = fixture.coverage(slug, group, &classes)?;
         let unmatched: Vec<_> = settings.label_assignments.keys().filter(|net| !names.contains(*net)).collect();
-        println!("{}", json!({"board":slug,"split":group,"nonempty":names.len(),"eligible":classes.len(),"covered":truth.len(),"unmatched_assignments":unmatched,"reviewed_by":fixture.reviewed_by}));
+        println!(
+            "{}",
+            json!({"board":slug,"split":group,"nonempty":names.len(),"eligible":classes.len(),"covered":truth.len(),"unmatched_assignments":unmatched,"reviewed_by":fixture.reviewed_by})
+        );
         ok &= score(&engine, slug, truth, &mut totals)?;
         seen += 1;
     }

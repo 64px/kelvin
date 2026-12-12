@@ -1,6 +1,8 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::path::PathBuf;
+use std::sync::Arc;
+use super::pcb_route_intent::DesignIntent;
 
 use serde_json::{json, Value};
 
@@ -162,6 +164,9 @@ pub(super) const AUTOROUTE: CommandDef = CommandDef {
         ArgDef::new("timing", ArgKind::Bool, "Add the measured times of the stages and of the connections to the output. They differ from run to run; the rest of the output does not.").default("false"),
         ArgDef::new("max_seconds", ArgKind::Integer, "Stop searching after this many seconds, then check and keep what is routed. 0 means no limit. A stopped run is not repeatable: the result then depends on the machine.").default("0"),
         ArgDef::new("check", ArgKind::Text, "full: after the search, run the whole design rule check on the refilled result and list the new violations of codes the search does not guarantee in warnings. fast: skip that run.").values(&["full", "fast"]).default(r#""full""#),
+        ArgDef::new("intent", ArgKind::Bool, "Use inferred routing priorities and constraints.").default("true"),
+        ArgDef::new("intent_rev", ArgKind::Text, "Require the revision returned by board.autoroute_intent."),
+        ArgDef::new("intent_overrides", ArgKind::Json, "Per-net overrides for role, skip, protect, soft, width_mm, min_width_mm and max_skew_mm."),
         ArgDef::new("plan_only", ArgKind::Bool, "Read the board and the rules and report what a run would route and how, without searching or changing anything.").default("false"),
     ],
     kicad_actions: &["pcbnew.InteractiveRouter.Autoroute"],
@@ -304,7 +309,7 @@ pub(super) fn layers_of(board: &Board, item: ItemRef) -> Vec<PcbLayerId> {
     board.enabled_layers.cu_stack().into_iter().filter(|layer| set.contains(*layer)).collect()
 }
 
-fn search_layers(board: &Board) -> Vec<PcbLayerId> {
+pub(super) fn search_layers(board: &Board) -> Vec<PcbLayerId> {
     let mut found: Vec<(usize, PcbLayerId)> = board
         .enabled_layers
         .cu_stack()
@@ -315,7 +320,7 @@ fn search_layers(board: &Board) -> Vec<PcbLayerId> {
     found.into_iter().map(|(_, layer)| layer).collect()
 }
 
-fn plane_layers(board: &Board, signal: &[PcbLayerId]) -> Vec<PcbLayerId> {
+pub(super) fn plane_layers(board: &Board, signal: &[PcbLayerId]) -> Vec<PcbLayerId> {
     let area = |bbox: Box2I| i64::from(bbox.width()) * i64::from(bbox.height());
     let whole = area(board_edges_bbox(board));
     let planes: Vec<PcbLayerId> = signal.iter().copied().filter(|&layer| whole > 0 && board.zones.iter().any(|zone| !zone.is_rule_area && zone.layers.contains(layer) && area(zone_bbox(zone)) >= whole / 2)).collect();
@@ -472,6 +477,7 @@ fn vias_in(log: &[Entry]) -> usize {
 
 #[derive(Clone)]
 pub(super) struct Plan {
+    pub(super) intent: Option<Arc<DesignIntent>>,
     pub(super) connections: Vec<Connection>,
     pub(super) layers_for: Vec<Layers>,
     pub(super) net_names: Vec<String>,
@@ -526,7 +532,7 @@ impl Plan {
         let middle = search_layers(board);
         let planes = plane_layers(board, &middle);
         let layers_for = connections.iter().map(|connection| Layers { source: layers_of(board, connection.source), target: layers_of(board, connection.target), middle: middle.clone(), planes: planes.clone(), vias: args.bool("vias"), bias: None }).collect();
-        Ok(Plan { connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: args.bool("shove"), explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check })
+        Ok(Plan { intent: None, connections, layers_for, net_names: board.nets.clone(), vias: args.bool("vias"), pairs: args.bool("pairs"), shove: args.bool("shove"), explain: args.bool("explain"), timing: args.bool("timing"), field: args.bool("field"), variants: args.bool("variants"), via_cost: args.int("via_cost").clamp(0, 200_000_000), skew: args.opt_int("skew").map(|skew| skew.max(0)), file: file.to_path_buf(), skipped, full_check })
     }
 }
 
@@ -541,9 +547,10 @@ fn autoroute(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let board = design.board.as_ref().ok_or_else(|| CommandError::Refused("the design has no board".to_string()))?;
     let job = commit.run_job_arc();
     job.restart(u64::try_from(args.int("max_seconds")).ok().filter(|&seconds| seconds > 0).map(std::time::Duration::from_secs));
-    let plan = Plan::read(&board.1, design.file(DocId::Board), args)?;
+    let mut plan = Plan::read(&board.1, design.file(DocId::Board), args)?;
     let inputs = RouterInputs::of(commit.design(), commit.project(), None, None);
     let base = commit.design().pcb().clone();
+    plan.set_intent(&base, DesignIntent::read(commit.design(), &inputs, args)?);
     if args.bool("plan_only") {
         let mut spec = read_spec(&plan, &base, &inputs, Some(job.as_ref()));
         commit.output(describe(&base, &plan, &mut spec));
@@ -643,9 +650,7 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
     };
     let mut main = Worlds::new(tool, inputs, world_board, job);
     main.rules = Some(rules);
-    if !*shove {
-        main.untouchable = base_board.tracks.iter().map(BoardTrack::uuid).collect();
-    }
+    main.untouchable = base_board.tracks.iter().filter(|track| !*shove || plan.net_intent(track.net()).is_some_and(|i| i.protect || i.skip)).map(BoardTrack::uuid).collect();
     let mut log: Vec<Entry> = Vec::new();
     let mut failed: BTreeMap<usize, String> = BTreeMap::new();
     let mut passes = Vec::new();
@@ -660,7 +665,7 @@ pub(super) fn lay(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool: 
     let mut times: Vec<u64> = Vec::new();
     let mut pair_notes = Vec::new();
     if *pairs {
-        for group in groups(connections, net_names) {
+        for group in groups(plan) {
             if cancelled() {
                 break;
             }
@@ -760,7 +765,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let _deterministic = time_limit::deterministic();
     job.clear_checkpoint();
     let rules = RefCell::new(read_spec(plan, base_board, inputs, Some(job)));
-    let ordered = if job.cancelled() { plan.clone() } else { plan.in_order(&rules.borrow().order(&plan.connections)) };
+    let ordered = if job.cancelled() { plan.clone() } else { plan.in_order(&rules.borrow().order(&plan.connections, plan.intent.as_deref())) };
     let plan = &ordered;
     let connections = &plan.connections;
     let mut limits: BTreeMap<usize, Limit> = BTreeMap::new();
@@ -910,7 +915,10 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         verified: Verified::of(base_board, inputs.project_file(), fills.refilled(), plan.full_check && stop == Stop::Run, stop == Stop::Finish),
         warnings: warnings_found,
     };
-    let output = serde_json::to_value(report).map_err(|error| CommandError::Refused(error.to_string()))?;
+    let mut output = serde_json::to_value(report).map_err(|error| CommandError::Refused(error.to_string()))?;
+    if let Some(intent) = &plan.intent {
+        output["intent"] = intent.summary();
+    }
     Ok((Routed { changes, output }, tool))
 }
 
