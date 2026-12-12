@@ -457,6 +457,7 @@
     pads,
     drc,
     rules: () => call("rules", {}),
+    review: (options) => call("review", options ?? {}),
     lib: Object.freeze({
       find: (text, options) => call("lib_find", { text, ...(options ?? {}) }),
       symbol: (id, options) => call("lib_symbol", { id, ...(options ?? {}) }),

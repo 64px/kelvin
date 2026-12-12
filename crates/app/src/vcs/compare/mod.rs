@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, SystemTime};
 
-use kelvin_app::canvas::{Canvas, FIT_MARGIN};
+use kelvin_app::canvas::Canvas;
 use kelvin_engine::core::{VcsProject, vcs_call};
 use kelvin_engine::geom::V2;
 use kelvin_engine::vcs::diff::{Diff, DocKind, Entry};
@@ -412,7 +412,7 @@ impl State {
         widen(&mut lo.x, &mut hi.x);
         widen(&mut lo.y, &mut hi.y);
         let master = &mut self.canvases[CHANGES];
-        if master.viewport()[0] <= 2.0 * FIT_MARGIN {
+        if master.viewport()[0] <= 0.0 {
             master.fit(lo, hi, insets);
         } else {
             let target = master.framing(lo, hi, insets);

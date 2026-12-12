@@ -35,11 +35,11 @@ fn relative(dir: &Path, file: &Path) -> String {
 }
 
 fn key(finding: &Finding) -> String {
-    format!("{} · {}:", finding.check, finding.items)
+    format!("{} · {}:", finding.check, finding.label)
 }
 
 fn note(finding: &Finding) -> String {
-    format!("{} {}", key(finding), finding.detail)
+    format!("{} {}", key(finding), finding.what)
 }
 
 fn symbol_spot(engine: &Engine, names: &Names, finding: &Finding) -> Option<Spot> {

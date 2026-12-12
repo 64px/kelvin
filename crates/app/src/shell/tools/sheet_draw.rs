@@ -177,7 +177,7 @@ pub struct Draw {
     pins: Vec<(V2, bool)>,
     grid: i32,
     staged: Option<Call>,
-    staged_bounds: Option<(V2, V2)>,
+    staged_bounds: Option<Box<(V2, V2)>>,
     quit_on_draw: bool,
     source_segment: Option<Kiid>,
 }
@@ -1133,7 +1133,7 @@ pub(super) fn show_preview(s: &mut State, call: Call) {
     }).flatten();
     s.canvases[SHEET].scene = built.scene;
     if let Some(d) = draw(s) {
-        d.staged_bounds = bounds;
+        d.staged_bounds = bounds.map(Box::new);
     }
 }
 
@@ -1283,7 +1283,7 @@ pub fn overlay(s: &State, draw: &Draw) -> Vec<El> {
         out.push(draw_marks::value_pill(s, "Text".to_owned(), [centre[0] - 14.0, centre[1] - 9.0]));
     }
     if draw.kind == Kind::Import
-        && let Some((lo, hi)) = draw.staged_bounds
+        && let Some(&(lo, hi)) = draw.staged_bounds.as_deref()
     {
         let corners = [lo, V2::new(hi.x, lo.y), hi, V2::new(lo.x, hi.y)].map(|q| screen(s, q)).to_vec();
         let shape = draw_marks::dashed(Shape::new(), &corners, true, draw_marks::PREVIEW_OUTLINE, c.accent);

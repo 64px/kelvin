@@ -1,6 +1,7 @@
 use std::path::Path;
 
-use kelvin_app::canvas::{FIT_MARGIN, fit_scale};
+use kelvin_app::canvas::fit_scale;
+use kelvin_render::fit_margin_px;
 use rune::{Cursor, Drag, El, Key, Phase, Tx, col, el, icon, row, spacer, text};
 use serde_json::{Value, json};
 
@@ -313,7 +314,8 @@ fn refit(s: &mut State, to: Resolved, animate: bool) {
     let [width, height] = s.ui.window_size;
     let free_w = (width - to.sidebar - to.inspector).max(1.0);
     let free_h = (height - BAR_H - to.dock - rail_of(s)).max(1.0);
-    let zoom = fit_scale(lo, hi, [(f64::from(free_w) - insets[0] - insets[2]).max(1.0), (f64::from(free_h) - insets[1] - insets[3]).max(1.0)], FIT_MARGIN);
+    let room = [(f64::from(free_w) - insets[0] - insets[2]).max(1.0), (f64::from(free_h) - insets[1] - insets[3]).max(1.0)];
+    let zoom = fit_scale(lo, hi, room, fit_margin_px(room));
     let centre = s.canvases[index].centring(lo, hi, insets, zoom);
     if animate {
         s.canvases[index].fly_to((centre, zoom), motion::PANEL);

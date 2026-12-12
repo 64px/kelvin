@@ -551,7 +551,7 @@ fn changes_list(s: &State, compare: &Compare, rail: bool) -> El {
         }
     }
     if entries.len() > shown {
-        list = list.child(col().px(PAD).pt(8.0).child(text(format!("{} more changes. Step through them with J and K.", entries.len() - shown)).font(ty::LABEL).color(c.ink_muted).wrap()));
+        list = list.child(col().px(PAD).pt(8.0).child(text(format!("{} more changes. Step through them with J and K.", entries.len() - shown)).font(ty::LABEL).color(c.ink).wrap()));
     }
     crate::shell::chrome::scrolled(list.key("compare-changes").grow(1.0).min_h(0.0))
 }

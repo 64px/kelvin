@@ -15,6 +15,7 @@ pub mod hotkeys;
 pub mod menu;
 pub mod menubar;
 mod kicad_words;
+mod aliases;
 
 use kelvin_engine::core::{COMMANDS, CommandDef, find_command};
 use rune::{Cursor, El, Icon, Key, Span, TextEdit, Tx, col, el, icon, rich, row, spacer, text, text_input};
@@ -46,7 +47,7 @@ const SUGGESTED: [Action; 8] = [
     Action::SwitchKeymap,
 ];
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Target {
     Command(Action),
     Engine(&'static str),
@@ -109,6 +110,7 @@ struct Runnable {
     target: Target,
     label: String,
     name: Option<&'static str>,
+    aliases: Vec<&'static str>,
     meta: String,
 }
 
@@ -123,11 +125,12 @@ fn runnables(s: &State, in_view: impl Fn(Scope) -> bool) -> Vec<Runnable> {
     let binds = &s.keymap.binds;
     let own = |b: &Binding| b.scope != Scope::Everywhere && in_view(b.scope);
     let replaced = |b: &Binding| b.scope == Scope::Everywhere && binds.iter().any(|o| own(o) && o.name == b.name);
-    let actions = binds.iter().filter(|b| in_view(b.scope) && !replaced(b)).map(|b| Runnable { target: Target::Command(b.action), label: super::chrome::ellipsis(s.tr(&b.name)), name: None, meta: meta(b) });
+    let actions = binds.iter().filter(|b| in_view(b.scope) && !replaced(b)).map(|b| Runnable { target: Target::Command(b.action), label: super::chrome::ellipsis(s.tr(&b.name)), name: None, aliases: aliases::words(s, &Target::Command(b.action)), meta: meta(b) });
     let commands = COMMANDS.iter().filter(|def| in_view(command_scope(def)) && Dialog::of_command(def.name).is_none()).map(|def: &'static CommandDef| Runnable {
         target: Target::Engine(def.name),
         label: def.title.to_owned(),
         name: Some(def.name),
+        aliases: aliases::words(s, &Target::Engine(def.name)),
         meta: ENGINE_META.to_owned(),
     });
     actions.chain(commands).chain(natives(s)).collect()
@@ -143,9 +146,9 @@ fn natives(s: &State) -> Vec<Runnable> {
             kelvin_plugins::Scope::User => "Plugin",
             kelvin_plugins::Scope::BuiltIn => "Built-in",
         };
-        Runnable { target: Target::Native(plugin.manifest.id.clone()), label: plugin.manifest.name.clone(), name: None, meta: meta.to_owned() }
+        Runnable { target: Target::Native(plugin.manifest.id.clone()), label: plugin.manifest.name.clone(), name: None, aliases: Vec::new(), meta: meta.to_owned() }
     });
-    let broken = s.native.broken().iter().map(|broken| Runnable { target: Target::Native(broken.id.clone()), label: broken.id.clone(), name: None, meta: "Plugin with an error".to_owned() });
+    let broken = s.native.broken().iter().map(|broken| Runnable { target: Target::Native(broken.id.clone()), label: broken.id.clone(), name: None, aliases: Vec::new(), meta: "Plugin with an error".to_owned() });
     listed.chain(broken).collect()
 }
 
@@ -407,32 +410,8 @@ pub fn search(s: &State) -> Vec<Group> {
         return groups;
     }
     if wants('>') {
-        let mut found = Vec::new();
-        for (at, r) in all.iter().enumerate() {
-            let by_label = fuzzy_score(&pq, &r.label);
-            let by_name = r.name.and_then(|name| fuzzy_score(&pq, name)).map(|score| score - 10);
-            let plugin = matches!(r.target, Target::Native(_)).then_some("plugin");
-            let by_keyword = kicad_words::words_of(&r.target).chain(plugin).filter_map(|word| fuzzy_score(&pq, word)).map(|score| score + KEYWORD_BONUS).max();
-            let Some((score, labelled)) = [(by_label, true), (by_name, false), (by_keyword, false)].into_iter().filter_map(|(score, labelled)| Some((score?, labelled))).reduce(|a, b| if b.0 > a.0 { b } else { a }) else { continue };
-            let engine = if matches!(r.target, Target::Engine(_)) { ENGINE_RANK } else { 0 };
-            found.push((score + recency(s, &r.target) - engine, r.label.len(), (at, labelled)));
-        }
-        let keyed = kicad_words::keyed(s, q, &all);
         let limit = if prefix.is_some() { 12 } else { 4 };
-        let mut taken: Vec<Option<Runnable>> = all.into_iter().map(Some).collect();
-        let name_hits: Vec<Hit> = best(found, limit)
-            .into_iter()
-            .filter_map(|(score, (at, labelled))| {
-                let r = taken[at].take()?;
-                let matched = if labelled { fuzzy_matched(&pq, &r.label) } else { Vec::new() };
-                let meta = match r.target {
-                    Target::Command(action) => kicad_words::command_meta(s, action, &r.meta),
-                    _ => r.meta.clone(),
-                };
-                Some(with_reason(s, Hit { target: r.target, label: r.label, matched, meta, score, disabled: None }))
-            })
-            .collect();
-        groups.push(Group { title: "Commands".to_owned(), hits: kicad_words::merged(keyed, name_hits, limit) });
+        groups.push(Group { title: "Commands".to_owned(), hits: aliases::command_hits(s, all, &pq, q, limit) });
     }
     if wants('@') {
         let mut found = Vec::new();
@@ -847,6 +826,8 @@ pub fn view(s: &State, window_h: f32) -> El {
 }
 
 pub mod scenes;
+#[cfg(test)]
+mod palette_parity_tests;
 
 #[cfg(test)]
 mod tests {
@@ -896,7 +877,7 @@ mod tests {
     fn a_row_of_the_area_replaces_a_row_of_every_area_with_the_same_name() {
         let mut s = State::blank();
         s.ui.query = TextEdit::new("calculator tools");
-        let calculators = |s: &State| hits(s).into_iter().filter(|h| h.label == "Calculator Tools").map(|h| h.target).collect::<Vec<_>>();
+        let calculators = |s: &State| hits(s).into_iter().filter(|h| h.label.rsplit(super::menubar::STEP).next() == Some("Calculator Tools")).map(|h| h.target).collect::<Vec<_>>();
         s.manager.shown = true;
         assert_eq!(calculators(&s), [Target::Command(Action::ManagerCalculator)]);
         s.manager.shown = false;
