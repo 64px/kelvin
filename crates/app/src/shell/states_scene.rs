@@ -207,7 +207,7 @@ fn menu_cell(c: &Colors, column: usize) -> Option<El> {
         .fill(forced(c, column))
         .child(mark)
         .child(text("Item").font(ty::BODY).color(ink).grow(1.0).min_w(0.0).truncate())
-        .child(caps(c, &["Ctrl+P".to_owned()]))
+        .child(caps(c, &super::keymap::kicad_caps("common.Control.print")))
         .children((column == 6).then(|| dot(c)));
     face = match column {
         2 => row_state(face, c, RowState::Selected),

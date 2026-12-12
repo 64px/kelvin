@@ -106,7 +106,7 @@ fn a_gerber_file_a_drill_file_and_a_file_of_an_unknown_name_each_open_on_a_new_l
 
     s.open_gerber_list(vec![directory.join("missing.gbr")], Kind::Gerber);
     finish_loading(&mut s);
-    assert!(toast_detail(&s, "Errors").contains("File not found"));
+    assert!(toast_detail(&s, "Not done").contains("File not found"));
     assert_eq!(s.gerbview.mru, directory, "the folder of the last choice is where the next dialog starts");
     let _ = std::fs::remove_dir_all(directory);
 }
@@ -126,7 +126,7 @@ fn a_job_file_opens_the_plot_files_that_it_lists_and_an_outdated_job_file_is_ref
     finish_loading(&mut s);
     assert_eq!(s.gerbview.loaded(), 1, "the listed file that exists is open");
     assert!(s.gerbview.file_at(0).unwrap().name.ends_with("top.gbr"));
-    assert!(toast_detail(&s, "Errors").contains("File not found"), "the listed file that is gone is reported");
+    assert!(toast_detail(&s, "Not done").contains("File not found"), "the listed file that is gone is reported");
 
     s.drop_gerbers(&[outdated]);
     finish_loading(&mut s);
@@ -156,7 +156,7 @@ fn a_zip_archive_opens_its_gerber_and_drill_entries_and_skips_the_job_file_in_it
     s.drop_gerbers(&[damaged]);
     finish_loading(&mut s);
     assert_eq!(s.gerbview.loaded(), 2);
-    assert!(toast_detail(&s, "Messages").contains("cannot be opened"));
+    assert!(toast_detail(&s, "Not done").contains("could not be opened"));
     let _ = std::fs::remove_dir_all(directory);
 }
 

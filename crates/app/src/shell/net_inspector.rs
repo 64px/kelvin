@@ -277,7 +277,7 @@ fn length(s: &State, delay: bool, value: i64) -> String {
 fn cell(s: &State, inspector: &NetInspector, column: Column, net: &NetRow, strong: bool) -> El {
     let c = &s.theme.c;
     let words = match column {
-        Column::Name => kelvin_engine::sch::common::unescape_string(&net.name),
+        Column::Name => super::net_name::display_net(&net.name),
         Column::Class => net.class.clone(),
         Column::Vias | Column::Pads => column.value(net).to_string(),
         _ => length(s, inspector.delay, column.value(net)),
@@ -321,7 +321,7 @@ fn net_line(s: &State, position: usize) -> El {
         line = line.child(match (group, column) {
             (Some((_, _, members)), Column::Name) => {
                 let open = !inspector.closed.contains(&net.class);
-                row().grow(1.0).min_w(0.0).gap(4.0).items_center().child(super::chrome::disclosure(c, open)).child(text(format!("{} ({members})", net.name)).font(ty::LABEL_STRONG).color(c.ink).truncate().min_w(0.0))
+                row().grow(1.0).min_w(0.0).gap(4.0).items_center().child(super::chrome::disclosure(c, open)).child(text(format!("{} ({members})", super::net_name::display_net(&net.name))).font(ty::LABEL_STRONG).color(c.ink).truncate().min_w(0.0))
             }
             (Some(_), Column::Class) => el().w(column.width().unwrap_or(0.0)),
             _ => cell(s, inspector, column, net, strong),

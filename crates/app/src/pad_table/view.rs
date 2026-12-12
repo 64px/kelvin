@@ -140,7 +140,7 @@ fn grid_key(_: &State, at: usize) -> Cow<'_, str> {
 
 fn header(c: &Colors) -> El {
     let heads = COLUMNS.iter().enumerate().map(|(at, column)| {
-        sized(row().h(GRID_HEAD_H).px(space::ROW_PAD).items_center().child(text(column.label).font(ty::LABEL_STRONG).color(c.ink).truncate()), at)
+        sized(row().h(GRID_HEAD_H).help(column.label).px(space::ROW_PAD).items_center().child(text(column.label).font(ty::LABEL_STRONG).color(c.ink).truncate()), at)
     });
     row().h(GRID_HEAD_H).px(8.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.edge).children(heads)
 }

@@ -849,7 +849,7 @@ impl Pcb {
         self.highlighted.len()
     }
 
-    pub fn emphasize(&mut self, scene: &mut Scene, selected: &HashSet<Kiid>, nets: &[i32]) {
+    pub fn emphasize(&mut self, scene: &mut Scene, selected: &HashSet<Kiid>, nets: &[i32], dim: bool) {
         let on_nets: HashSet<ItemId> = nets.iter().filter_map(|code| self.tables.get().nets.get(code)).flatten().copied().collect();
         let mut lit: Vec<_> = self.picked(selected).filter(|item| !on_nets.contains(item)).map(|item| (item, Emphasis::Highlight)).collect();
         lit.extend(on_nets.into_iter().map(|item| (item, Emphasis::Keep)));
@@ -859,8 +859,8 @@ impl Pcb {
         let still_lit: HashSet<ItemId> = if dark.is_empty() { HashSet::new() } else { self.highlighted.iter().map(|&(item, _)| item).collect() };
         let darkened: Vec<(ItemId, Emphasis)> = dark.into_iter().filter(|(item, _)| !still_lit.contains(item)).map(|(item, _)| (item, Emphasis::Normal)).collect();
         self.with(scene, |b, _| b.set_emphasis_all(&darkened));
-        scene.dim_normal = any;
-        scene.dim_override = (!nets.is_empty()).then_some(0.30);
+        scene.dim_normal = any && dim;
+        scene.dim_override = (dim && !nets.is_empty()).then_some(0.30);
         if lit_nets != self.lit_nets {
             let recolor = lit_nets.len() == 2 || self.lit_nets.len() == 2;
             self.lit_nets = lit_nets;

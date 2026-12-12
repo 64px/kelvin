@@ -91,7 +91,7 @@ fn divider(compare: &Compare, c: &Colors, size: [f32; 2]) -> El {
         .role("separator")
         .label("Swipe between before and after")
         .focusable(true)
-        .focus_ring(2.0, 0.0, c.accent)
+        .focus_ring(2.0, 0.0, c.focus_ring)
         .preserve_focus_on_press(true)
         .on_key(move |s: &mut State, event: &KeyEvent, tx: &mut Tx| swipe_key(s, event, tx, size))
         .on_drag(move |s: &mut State, drag: &mut Drag, _: &mut Tx| {
@@ -167,7 +167,7 @@ fn pin_dot(c: &Colors, pin: &Pin, size: f32) -> El {
     row().size(size, size)
         .center()
         .radius(radius::FULL)
-        .fill(if pin.resolved { c.overlay } else { c.primary })
+        .fill(if pin.resolved { c.overlay } else { c.primary_fill })
         .border(1.5, if pin.resolved { c.edge } else { c.overlay })
         .child(text(pin.id.to_string()).font(ty::MICRO).color(if pin.resolved { c.ink } else { c.primary_ink }))
 }
@@ -293,7 +293,7 @@ fn draft_card(s: &State, compare: &Compare, k: &Kit, size: [f32; 2]) -> Option<E
         .on_edit(|s: &mut State| &mut s.vcs.compare.as_mut().expect("the draft shows while comparing").draft.as_mut().expect("the draft shows").note)
         .build(k)
         .key(NOTE_KEY);
-    let spot = el().a11y_hidden().absolute(point[0] - 7.0, point[1] - 7.0).size(14.0, 14.0).radius(radius::FULL).fill(c.primary).border(2.0, c.overlay);
+    let spot = el().a11y_hidden().absolute(point[0] - 7.0, point[1] - 7.0).size(14.0, 14.0).radius(radius::FULL).fill(c.primary_fill).border(2.0, c.overlay);
     let card = surface(c)
         .key("compare-draft")
         .absolute(x, y)

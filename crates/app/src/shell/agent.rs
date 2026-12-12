@@ -75,7 +75,7 @@ fn answers(s: &State) -> El {
 pub fn proposal(s: &State, p: &Proposal, width: f32) -> El {
     let c = &s.theme.c;
     let line = |(index, cmd): (usize, &String)| {
-        let line = text(cmd.clone()).font(ty::MONO);
+        let line = text(cmd.clone()).font(if index < p.files { ty::MONO } else { ty::LABEL }).help(cmd.clone());
         if index < p.files { line.color(c.ink).wrap() } else { line.color(c.ink_muted).max_lines(1).truncate() }
     };
     let commands = col()
@@ -104,5 +104,5 @@ pub fn proposal(s: &State, p: &Proposal, width: f32) -> El {
                 .child(text(p.summary.clone()).font(ty::LABEL).color(c.ink_muted)),
         )
         .child(commands.mx(8.0))
-        .child(answers(s))
+        .children((!s.agent_bar.open || !super::agentbar::waiting(s)).then(|| answers(s)))
 }

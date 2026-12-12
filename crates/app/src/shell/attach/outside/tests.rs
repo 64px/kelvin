@@ -219,7 +219,7 @@ fn an_attached_edit_writes_a_staged_file_only_inside_the_project_and_shows_its_p
     }
     let proposal = s.doc.agent.proposal.clone().unwrap();
     assert_eq!(proposal.files, 1, "{:?}", proposal.commands);
-    assert!(proposal.commands[0].starts_with("sheet.add_from_file") && proposal.commands[0].contains("inside-copy.kicad_sch") && proposal.commands[0].contains("pic_sockets.kicad_sch"), "{:?}", proposal.commands);
+    assert!(proposal.commands[0].starts_with("Draw sheet from file") && proposal.commands[0].contains("inside-copy.kicad_sch") && proposal.commands[0].contains("pic_sockets.kicad_sch"), "{:?}", proposal.commands);
     assert_eq!(proposal.commands.last().unwrap(), "and 1 more");
     s.settle_proposal(true);
     assert!(dir.join("inside-copy.kicad_sch").is_file());

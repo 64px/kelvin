@@ -12,7 +12,7 @@ pub use run::run;
 
 const DESIGNS: [&str; 6] = ["pic_programmer", "none", "blank", "cm5_minima", "longname", "sim-rc"];
 const SEEDS: [&str; 5] = ["git", "autosave", "recents", "templates", "output"];
-const EXTRAS: [&str; 4] = ["small", "wide", "dark", "x2"];
+const EXTRAS: [&str; 5] = ["small", "wide", "dark", "x2", "matrix"];
 const NEED_VALUES: [&str; 2] = ["ngspice", "models"];
 const FAIL_LINE: &str = "kelvin: scene set-up";
 

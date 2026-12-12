@@ -11,7 +11,7 @@ use rune::{Color, Cursor, El, TextEdit, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit, Select, glyphs};
 use serde_json::{Value, json};
 
-use super::fields::{INPUT_W, Length, input, labelled_at, optional, units_label};
+use super::fields::{INPUT_W, Length, input, unit_input, labelled_at, optional, units_label};
 use super::{Body, Fault, body_mut, dialog, toggle_menu};
 use crate::shell::{State, icons};
 use crate::theme::{Colors, radius, space, text as ty};
@@ -277,8 +277,8 @@ impl Draft {
             if *board == self.schematic {
                 continue;
             }
-            let field = input(k, &class.lengths[index].edit, format!("classes[{selected}].{key}"), invalid(key), INPUT_W, move |s: &mut State| &mut draft(s).classes[selected].lengths[index].edit);
-            rows.push(field_row(c, label, field, Some(unit)));
+            let field = unit_input(k, &class.lengths[index].edit, format!("classes[{selected}].{key}"), invalid(key), INPUT_W, unit, move |s: &mut State| &mut draft(s).classes[selected].lengths[index].edit);
+            rows.push(field_row(c, label, field, None));
         }
         if self.schematic {
             let menu = dialog_menu(s);

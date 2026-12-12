@@ -6,6 +6,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 
 use super::{EditAdvancedConfig, TITLE, edit_of, filter_of};
 use crate::shell::State;
+use crate::shell::names::key_title;
 use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
 use crate::theme::{Colors, space, text as ty};
 
@@ -14,7 +15,7 @@ const HEIGHT: f32 = 560.0;
 const FILTER_H: f32 = 44.0;
 const HEAD_H: f32 = 30.0;
 const ROW_H: f32 = 36.0;
-const KEY_W: f32 = 320.0;
+const KEY_W: f32 = 396.0;
 const VALUE_W: f32 = 200.0;
 const RESET_W: f32 = 80.0;
 
@@ -25,7 +26,7 @@ fn value_cell(p: &EditAdvancedConfig, index: usize) -> El {
     }
     TextInput::new(&p.edits[index])
         .width(None)
-        .label(ENTRIES[index].key)
+        .label(key_title(ENTRIES[index].key).into_owned())
         .text_style(ty::MONO)
         .height(28.0)
         .on_edit(move |s: &mut State| edit_of(s, index))
@@ -35,15 +36,23 @@ fn value_cell(p: &EditAdvancedConfig, index: usize) -> El {
 
 fn line(p: &EditAdvancedConfig, c: &Colors, index: usize) -> El {
     let extant = p.extant(index);
-    let key = text(ENTRIES[index].key).font(if extant { ty::MONO_STRONG } else { ty::MONO }).color(if extant { c.ink } else { c.ink_muted }).truncate().min_w(0.0);
+    let entry = &ENTRIES[index];
+    let kind = match entry.kind {
+        Kind::Bool => "On/off",
+        Kind::Int => "Integer",
+        Kind::Double => "Decimal",
+        Kind::Text => "Text",
+    };
+    let title = key_title(entry.key);
+    let key = text(title.to_string()).font(if extant { ty::LABEL_STRONG } else { ty::LABEL }).color(if extant { c.ink } else { c.ink_muted }).truncate().min_w(0.0);
     let reset = extant.then(|| Button::new("Reset").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(move |s: &mut State| s.advanced_config_reset(index)).build(&p.kit).key(format!("advanced-reset-{index}")).help("Reset to default"));
     row().key(format!("advanced-row-{index}"))
         .h(ROW_H)
         .px(12.0)
         .gap(8.0)
         .items_center()
-        .child(row().w(KEY_W).shrink().items_center().child(key))
-        .child(row().w(VALUE_W).shrink().child(value_cell(p, index).grow(1.0).min_w(0.0)))
+        .child(row().w(KEY_W).shrink().gap(space::ROW_PAD).items_center().help(format!("{title} ({})", entry.key)).child(key.grow(1.0)).child(text(kind).font(ty::MICRO).color(c.ink_muted)))
+        .child(row().w(VALUE_W).shrink().child(if entry.kind == Kind::Bool { value_cell(p, index) } else { value_cell(p, index).grow(1.0).min_w(0.0) }))
         .child(row().w(RESET_W).shrink().children(reset))
 }
 
@@ -58,7 +67,7 @@ fn cancel(s: &mut State) {
 pub fn view(s: &State, p: &EditAdvancedConfig, window: [f32; 2]) -> El {
     let c = &s.theme.c;
     let filter = row().h(FILTER_H).px(16.0).items_center().child(TextInput::new(&p.filter).width(None).label("Filter").placeholder("Filter").text_style(ty::LABEL).height(28.0).on_edit(filter_of).build(&p.kit).key("advanced-filter").grow(1.0).min_w(0.0));
-    let head = row().h(HEAD_H).px(12.0).gap(8.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(head_cell(c, "Key", KEY_W)).child(head_cell(c, "Value", VALUE_W)).child(row().w(RESET_W).shrink());
+    let head = row().h(HEAD_H).px(12.0).gap(8.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(head_cell(c, "Setting", KEY_W)).child(head_cell(c, "Value", VALUE_W)).child(row().w(RESET_W).shrink());
     let shown = p.shown();
     let rows: Vec<El> = if shown.is_empty() { vec![text("No key matches the filter.").font(ty::LABEL).color(c.ink_muted).px(16.0).py(12.0)] } else { shown.into_iter().map(|index| line(p, c, index)).collect() };
     let content = col()

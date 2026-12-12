@@ -180,7 +180,7 @@ fn strip_tags(text: &str) -> String {
             _ => {}
         }
     }
-    unescape(&plain)
+    crate::shell::net_name::display_net(&unescape(&plain))
 }
 
 pub fn blocks(lines: &[String]) -> Vec<Block> {
@@ -216,7 +216,7 @@ pub fn pages(reply: &Value) -> Vec<InspectPage> {
             pages
                 .iter()
                 .map(|page| InspectPage {
-                    title: page["title"].as_str().unwrap_or_default().to_owned(),
+                    title: crate::shell::net_name::display_net(page["title"].as_str().unwrap_or_default()),
                     blocks: blocks(&lines(&page["lines"])),
                     layers: page["layers"]
                         .as_array()

@@ -7,11 +7,11 @@ use kelvin_engine::settings::color4d::Color4d;
 
 use crate::shell::inspector::color::{self, Host, Picker};
 use rune::color::srgb_decode;
-use rune::{Color, El, TextEdit, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, Kit, Select, glyphs};
+use rune::{Color, El, TextEdit, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, Checkbox, Kit, Select};
 use serde_json::{Value, json};
 
-use super::fields::{Length, input, units_label};
+use super::fields::{Length, input, unit_input, units_label};
 use super::{Body, Fault, body_mut, dialog, toggle_menu};
 use crate::shell::State;
 use crate::theme::{radius, text as ty};
@@ -40,12 +40,12 @@ const PREPREG_DEFAULT: i64 = 100_000;
 const GAP: f32 = 6.0;
 const ICON_W: f32 = 12.0;
 const LAYER_W: f32 = 108.0;
-const TYPE_W: f32 = 132.0;
+const TYPE_W: f32 = 100.0;
 const MATERIAL_W: f32 = 112.0;
 const PICK_W: f32 = 28.0;
 const MATERIAL_CELL: f32 = MATERIAL_W + 2.0 + PICK_W;
-const THICKNESS_W: f32 = 64.0;
-const LOCK_W: f32 = 20.0;
+const THICKNESS_W: f32 = 96.0;
+const LOCK_W: f32 = 52.0;
 const COLOR_W: f32 = 104.0;
 const NUMBER_W: f32 = 52.0;
 
@@ -435,7 +435,7 @@ impl Draft {
                 }
             })
             .build(k, layer);
-        let head = |label: &'static str, w: f32| cell(w, text(label).font(ty::LABEL).color(c.ink_muted).max_lines(1).truncate());
+        let head = |label: &'static str, w: f32| cell(w, text(label).font(ty::LABEL).color(c.ink_muted).max_lines(1).truncate()).help(label);
         let header = row()
             .gap(GAP)
             .child(cell(ICON_W, el()))
@@ -443,7 +443,7 @@ impl Draft {
             .child(head("Type", TYPE_W))
             .child(head("Material", MATERIAL_CELL))
             .child(head("Thickness", THICKNESS_W))
-            .child(cell(LOCK_W, icon(&glyphs::LOCK, 12.0).color(c.ink_muted)).justify_center().help("Lock the thickness"))
+            .child(head("Locked", LOCK_W).justify_center().help("Keep this thickness when adjusting the stackup"))
             .child(head("Color", COLOR_W))
             .child(head("Epsilon R", NUMBER_W))
             .child(head("Loss Tan", NUMBER_W));
@@ -453,7 +453,7 @@ impl Draft {
                 continue;
             }
             for j in 0..item.subs.len() {
-                rows.push(self.row_view(s, k, fault, layer, i, j));
+                rows.push(self.row_view(s, k, fault, layer, i, j, units));
             }
         }
         let unit = units_label(units);
@@ -464,8 +464,7 @@ impl Draft {
                 .gap(8.0)
                 .items_center()
                 .child(text(self.adjust_title(units)).font(ty::LABEL).color(c.ink))
-                .child(input(k, edit, "stackup-adjust".into(), false, THICKNESS_W, |s: &mut State| draft(s).adjust.as_mut().expect("the adjust field is open")))
-                .child(text(unit).font(ty::LABEL).color(c.ink_muted))
+                .child(unit_input(k, edit, "stackup-adjust".into(), false, THICKNESS_W, unit, |s: &mut State| draft(s).adjust.as_mut().expect("the adjust field is open")))
                 .child(Button::new("Apply adjustment").variant(ButtonVariant::Ghost).on_press(apply_adjust).build(k))
                 .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| draft(s).adjust = None).build(k)),
         };
@@ -500,7 +499,7 @@ impl Draft {
     fn adjust_title(&self, units: EdaUnits) -> String {
         let min = self.locked_thickness(units);
         if min == 0 {
-            format!("Enter board thickness in {}:", units_label(units))
+            "Board thickness".to_owned()
         } else {
             format!("Enter expected board thickness (min value {}):", string_from_value(&PCB_IU_SCALE, units, min as f64, true, EdaDataType::Distance))
         }
@@ -516,13 +515,17 @@ impl Draft {
             .sum()
     }
 
-    fn row_view(&self, s: &State, k: &Kit, fault: Option<&Fault>, layer: &mut Vec<El>, i: usize, j: usize) -> El {
+    fn row_view(&self, s: &State, k: &Kit, fault: Option<&Fault>, layer: &mut Vec<El>, i: usize, j: usize, units: EdaUnits) -> El {
         let c = &s.theme.c;
         let (item, sub) = (&self.items[i], &self.items[i].subs[j]);
         let menu = s.setup.as_ref().and_then(|d| d.menu.clone());
         let is_open = |key: &str| menu.as_deref() == Some(key);
         let invalid = |key: &str| fault.is_some_and(|f| f.field == key);
-        let name = if item.dielectric() && item.subs.len() > 1 { format!("{}  ({}/{})", item.name, j + 1, item.subs.len()) } else { item.name.clone() };
+        let name = if item.dielectric() && item.subs.len() > 1 { format!("{}  ({}/{})", item.name, j + 1, item.subs.len()) } else if let Some(layer) = item.layer.as_deref().and_then(kelvin_engine::pcb::layer::PcbLayerId::name_to_layer) {
+            s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()).map_or_else(|| layer.standard_name(), |(_, board)| crate::shell::names::layer_name(board, layer))
+        } else {
+            item.name.clone()
+        };
         let kind: El = if item.dielectric() && j == 0 {
             let key = format!("stackup-type-{i}");
             let toggle = key.clone();
@@ -574,7 +577,7 @@ impl Draft {
         };
         let thickness: El = if item.thickness_editable() {
             let key = format!("stackup-thickness-{i}-{j}");
-            input(k, &sub.thickness.edit, key.clone(), invalid(&key), THICKNESS_W, move |s: &mut State| &mut draft(s).items[i].subs[j].thickness.edit)
+            unit_input(k, &sub.thickness.edit, key.clone(), invalid(&key), THICKNESS_W, units_label(units), move |s: &mut State| &mut draft(s).items[i].subs[j].thickness.edit)
         } else {
             el()
         };
@@ -643,7 +646,7 @@ impl Draft {
             .gap(GAP)
             .items_center()
             .child(cell(ICON_W, el().w(ICON_W).h(ICON_W).radius(radius::MARK).fill(swatch(item, sub))))
-            .child(cell(LAYER_W, text(name).font(ty::LABEL).color(c.ink).max_lines(1).truncate()))
+            .child(cell(LAYER_W, text(name.clone()).font(ty::LABEL).color(c.ink).max_lines(1).truncate().help(name)))
             .child(cell(TYPE_W, kind))
             .child(cell(MATERIAL_CELL, material))
             .child(cell(THICKNESS_W, thickness))

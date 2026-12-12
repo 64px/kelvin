@@ -403,7 +403,7 @@ fn the_bom_dialog_runs_a_generator_over_the_netlist_and_keeps_its_list_and_its_m
     s.bom_dialog_command_edited();
     s.bom_dialog_generate();
     let dialog = s.bom_dialog.as_ref().unwrap();
-    assert_eq!((dialog.error.as_deref(), dialog.messages.as_str()), (Some("Failed to create file."), format!("{exit}\nCommand error. Return code 3.\n").as_str()));
+    assert_eq!((dialog.error.as_deref(), dialog.messages.as_str()), (Some("The plugin could not run. Check its settings and try again."), format!("{exit}\nCommand error. Return code 3.\n").as_str()));
     s.bom_dialog_remove();
     assert_eq!(s.bom_dialog.as_ref().unwrap().entries.len(), 2);
     assert_eq!(s.bom_dialog.as_ref().unwrap().selected, Some(1), "the next entry is selected after a removal");

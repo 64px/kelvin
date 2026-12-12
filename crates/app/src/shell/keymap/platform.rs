@@ -15,8 +15,8 @@ pub const MAC_RESERVED: &[&str] = &[
     "mod+shift+5", "mod+f5", "mod+ctrl+f", "mod+comma",
 ];
 
-pub fn mod_name() -> &'static str {
-    if KeyPlatform::current() == KeyPlatform::Mac { "Cmd" } else { "Ctrl" }
+pub const fn mod_name() -> &'static str {
+    if matches!(KeyPlatform::current(), KeyPlatform::Mac) { "Cmd" } else { "Ctrl" }
 }
 
 pub fn needs_fn(chord: &rune::Chord) -> bool {
@@ -27,8 +27,8 @@ pub fn needs_fn(chord: &rune::Chord) -> bool {
     }
 }
 
-pub fn alt_name() -> &'static str {
-    if KeyPlatform::current() == KeyPlatform::Mac { "Option" } else { "Alt" }
+pub const fn alt_name() -> &'static str {
+    if matches!(KeyPlatform::current(), KeyPlatform::Mac) { "Option" } else { "Alt" }
 }
 
 pub(super) fn mac_keys(action: Action, keys: Keybind) -> Keybind {

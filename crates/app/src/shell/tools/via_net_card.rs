@@ -65,7 +65,7 @@ pub fn view(s: &State) -> Option<El> {
     }
     let c = &s.theme.c;
     let rows = card.nets.iter().enumerate().map(|(i, net)| {
-        let label = if i < 9 { format!("{}  {net}", i + 1) } else { net.clone() };
+        let label = if i < 9 { format!("{}  {}", i + 1, super::super::net_name::display_net(net)) } else { super::super::net_name::display_net(net) };
         menu_row(s, format!("via-net-{i}"), label, false, move |s: &mut State| pick(s, i))
     });
     let panel = surface(c)

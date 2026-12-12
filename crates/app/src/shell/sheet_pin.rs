@@ -54,16 +54,14 @@ fn shape_word(token: &str) -> &str {
     SHAPES.iter().find(|(known, _)| *known == token).map_or(token, |(_, word)| word)
 }
 
-fn side_phrase(side: &str, offset: i64) -> String {
-    let mm = format!("{:.2}", offset as f64 / 1e6);
-    let mm = mm.trim_end_matches('0').trim_end_matches('.');
+fn side_phrase(side: &str, offset: i64, units: super::model::Units) -> String {
     let (word, from) = match side {
         "left" => ("Left", "top"),
         "right" => ("Right", "top"),
         "top" => ("Top", "left"),
         _ => ("Bottom", "left"),
     };
-    format!("{word} edge, {mm} mm from the {from}")
+    format!("{word} edge, {} from the {from}", super::model::length_text(offset, units))
 }
 
 pub fn open(s: &mut State, sheet: Kiid, name: String, side: &'static str, offset: i64) {
@@ -226,7 +224,7 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         content: "sheet-pin-content",
         role: "dialog",
         title,
-        subject: Some(side_phrase(prompt.side, prompt.offset)),
+        subject: Some(side_phrase(prompt.side, prompt.offset, s.doc.cursor.units)),
         width: Width::Fixed(WIDTH),
         height_hint: None,
         top: Some((window[1] * 0.14).max(48.0)),

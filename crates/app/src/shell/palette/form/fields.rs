@@ -9,7 +9,7 @@ pub(super) fn choice_field(field: &Field, index: usize, chosen: Option<usize>, i
     let required = field.def.required || !field.choice_labels.is_empty();
     let name = field.def.name;
     let chips = field.choices().iter().enumerate().map(|(i, value)| {
-        let label = field.choice_labels.get(i).map_or_else(|| value.as_str().map_or_else(|| value.to_string(), str::to_owned), |l| l.clone());
+        let label = super::super::form_names::choice(field, i, value);
         let chip = chip(format!("arg-{name}-{i}"), label, chosen == Some(i), c).on_press(move |s: &mut State| {
             if let Some(Input::Choice(chosen)) = s.palette.form.as_mut().map(|f| &mut f.fields[index].input) {
                 *chosen = if *chosen == Some(i) && !required { None } else { Some(i) };
@@ -28,7 +28,7 @@ pub(super) fn paper_list(field: &Field, index: usize, chosen: Option<usize>, c: 
     let count = field.choices().len();
     let half = count.div_ceil(2);
     let item = |i: usize| {
-        let label = field.choice_labels.get(i).cloned().unwrap_or_default();
+        let label = super::super::form_names::choice(field, i, value);
         let (name, dims) = label.split_once(" (").map_or((label.as_str(), ""), |(name, dims)| (name, dims.trim_end_matches(')')));
         let on = chosen == Some(i);
         row().key(format!("arg-paper-{i}"))

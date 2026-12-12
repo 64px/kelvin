@@ -71,26 +71,34 @@ fn tree(p: &Preferences, c: &Colors) -> El {
 }
 
 fn labelled(c: &Colors, label: impl AsRef<str>, control: El) -> El {
-    row().gap(12.0).items_start().px(space::ROW_PAD).min_h(OPTION_H).child(row().min_h(OPTION_H).items_center().w(LABEL_W).shrink().child(text(label.as_ref().to_owned()).font(ty::LABEL).color(c.ink).wrap())).child(control)
+    labelled_with_keys(c, label.as_ref(), &[], control)
+}
+
+fn labelled_with_keys(c: &Colors, label: &str, keys: &[String], control: El) -> El {
+    let title = row().min_h(OPTION_H).items_center().w(LABEL_W).shrink().gap(space::BUTTON_GAP)
+        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink).wrap())
+        .children((!keys.is_empty()).then(|| crate::shell::chrome::caps(c, keys)));
+    row().gap(12.0).items_start().px(space::ROW_PAD).min_h(OPTION_H).child(title).child(control)
 }
 
 fn option(c: &Colors, (page, index): (usize, usize), value: i64, label: &str, on: bool) -> El {
     chip(format!("preferences-{page}-{index}-{value}"), label.to_owned(), on, c).on_press(move |s: &mut State| s.preferences_pick(page, index, value))
 }
 
-fn field(p: &Preferences, (page, index): (usize, usize), unit: &'static str, width: f32, c: &Colors) -> El {
+fn field(p: &Preferences, (page, index): (usize, usize), unit: &str, width: f32, c: &Colors) -> El {
     let input = TextInput::new(&p.edits[page][index])
         .width(Some(width))
         .label("Value")
-        .text_style(ty::LABEL)
+        .text_style(if matches!(PAGES[page].rows[index], Row::Number { .. }) { ty::FIGURE } else { ty::LABEL })
         .height(28.0)
         .disabled(p.greyed(page, index))
         .on_edit(move |s: &mut State| edit_of(s, page, index))
-        .on_change(move |s: &mut State, _| s.preferences_edited(page, index))
-        .build(&p.kit)
+        .on_change(move |s: &mut State, _| s.preferences_edited(page, index));
+    let input = if unit.is_empty() { input } else { input.trailing(text(unit.to_owned()).font(ty::LABEL).color(c.ink_muted)) };
+    let input = input.build(&p.kit)
         .key(format!("preferences-field-{page}-{index}"));
     let invalid = p.invalid.contains(&(page, index));
-    row().gap(8.0).items_center().child(input).children((!unit.is_empty()).then(|| text(unit).font(ty::LABEL).color(c.ink_muted))).children(invalid.then(|| text("Enter a number.").font(ty::LABEL).color(c.error)))
+    row().gap(8.0).items_center().child(input).children(invalid.then(|| text("Enter a number.").font(ty::LABEL).color(c.error)))
 }
 
 fn body_row(p: &Preferences, at: (usize, usize), t: &crate::theme::Theme) -> El {
@@ -123,12 +131,12 @@ fn body_row(p: &Preferences, at: (usize, usize), t: &crate::theme::Theme) -> El 
         Row::Grid(label, path) => {
             let now = p.number_of(file, path);
             let sizes = p.grid_names(file);
-            let shown = match *label {
-                "Grid 1 (Alt+1)" => format!("Grid 1 ({})", p.fast_grid_keys[0]),
-                "Grid 2 (Alt+2)" => format!("Grid 2 ({})", p.fast_grid_keys[1]),
-                other => other.to_owned(),
+            let keys: &[String] = match *path {
+                "window.grid.fast_grid_1" => &p.fast_grid_keys[0],
+                "window.grid.fast_grid_2" => &p.fast_grid_keys[1],
+                _ => &[],
             };
-            labelled(c, &shown, row().role("radiogroup").label(shown.clone()).flex_wrap().gap(6.0).grow(1.0).min_w(0.0).children(sizes.iter().enumerate().map(|(value, name)| option(c, at, value as i64, name, value as i64 == now)))).pb(8.0)
+            labelled_with_keys(c, label, keys, row().role("radiogroup").label(*label).flex_wrap().gap(6.0).grow(1.0).min_w(0.0).children(sizes.iter().enumerate().map(|(value, name)| option(c, at, value as i64, name, value as i64 == now)))).pb(8.0)
         }
         Row::Name(label, path, names) => {
             let now = p.json(file, path).and_then(serde_json::Value::as_str).unwrap_or_default();
@@ -140,7 +148,15 @@ fn body_row(p: &Preferences, at: (usize, usize), t: &crate::theme::Theme) -> El 
             });
             labelled(c, label, row().role("radiogroup").label(*label).flex_wrap().gap(6.0).grow(1.0).min_w(0.0).children(chips)).pb(8.0)
         }
-        Row::Number { label, unit, .. } => labelled(c, label, field(p, at, unit, FIELD_W, c)),
+        Row::Number { label, unit, range, .. } => {
+            let suffix = match (*unit, range) {
+                ("deg", _) => "°".to_owned(),
+                ("×", Some((min, max))) => format!("×  {min}–{max}"),
+                _ if super::length_scale(unit).is_some() => p.units_of(file).short_name().to_owned(),
+                _ => (*unit).to_owned(),
+            };
+            labelled(c, label, field(p, at, &suffix, FIELD_W, c))
+        }
         Row::Text(label, _) => labelled(c, label, field(p, at, "", TEXT_W, c)),
         Row::Preset(label, _) => row().px(space::ROW_PAD).py(2.0).child(chip(format!("preferences-preset-{page}-{index}"), (*label).to_owned(), false, c).on_press(move |s: &mut State| s.preferences_preset(page, index))),
         Row::Button(label, kind) => {
@@ -382,7 +398,14 @@ fn layer_name_form(p: &Preferences, form: &super::layer_names::LayerNameForm, c:
 
 fn grid_form(p: &Preferences, form: &super::grid_list::GridForm, c: &Colors) -> El {
     let input = |edit: &rune::TextEdit, label: &'static str, key: &'static str, on_edit: fn(&mut State) -> &mut rune::TextEdit| {
-        TextInput::new(edit).width(Some(FIELD_W)).label(label).text_style(ty::LABEL).height(28.0).on_edit(on_edit).build(&p.kit).key(key)
+        let input = TextInput::new(edit).width(Some(FIELD_W)).label(label).height(28.0).on_edit(on_edit);
+        let input = if label == "Name" {
+            input.text_style(ty::LABEL)
+        } else {
+            let unit = p.units_of(PAGES[p.page].file).short_name();
+            input.text_style(ty::MONO).trailing(text(unit).font(ty::LABEL).color(c.ink_muted))
+        };
+        input.build(&p.kit).key(key)
     };
     let linked = Checkbox::new(form.linked).on_toggle(|s: &mut State| s.grid_form_linked()).build(&p.kit).key("preferences-grid-linked").label("Linked");
     col()
@@ -391,8 +414,8 @@ fn grid_form(p: &Preferences, form: &super::grid_list::GridForm, c: &Colors) -> 
         .py(8.0)
         .child(group_label(c, if form.editing.is_some() { "Edit grid" } else { "Add grid" }))
         .child(labelled(c, "Name (optional)", input(&form.name, "Name", "preferences-grid-name", super::grid_list::name_of)))
-        .child(labelled(c, "X (mm)", input(&form.x, "X", "preferences-grid-x", super::grid_list::x_of)))
-        .child(labelled(c, "Y (mm)", input(&form.y, "Y", "preferences-grid-y", super::grid_list::y_of).disabled(form.linked)))
+        .child(labelled(c, "X", input(&form.x, "X", "preferences-grid-x", super::grid_list::x_of)))
+        .child(labelled(c, "Y", input(&form.y, "Y", "preferences-grid-y", super::grid_list::y_of).disabled(form.linked)))
         .child(row().gap(8.0).items_center().px(space::ROW_PAD).child(linked).child(text("Linked").font(ty::LABEL).color(c.ink)))
         .children(form.error.as_ref().map(|error| text(error.clone()).font(ty::LABEL).color(c.error).wrap().px(space::ROW_PAD)))
         .child(row().gap(6.0).child(chip("preferences-grid-form-ok".to_owned(), "Save grid".to_owned(), false, c).on_press(|s: &mut State| s.grid_form_ok())).child(chip("preferences-grid-form-cancel".to_owned(), "Cancel".to_owned(), false, c).on_press(|s: &mut State| s.grid_form_cancel())))

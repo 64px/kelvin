@@ -213,7 +213,7 @@ fn primary(c: &Colors, label: String, enabled: bool) -> El {
         .items_center()
         .justify_center()
         .radius(radius::CONTROL)
-        .fill(c.primary)
+        .fill(c.primary_fill)
         .role("button")
         .label(label.clone())
         .focus_ring(2.0, 2.0, c.accent)

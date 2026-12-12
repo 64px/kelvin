@@ -63,6 +63,9 @@ pub fn scene(s: &mut State, kind: Kind, state: &str) {
             }
         }
         (_, Kind::Via | Kind::Point) => {
+            if kind == Kind::Via && let Some(engine) = &s.engine {
+                d.via_size = engine.via_size();
+            }
             d.cursor = Some((at(8.0, -3.0), None));
             d.end = at(8.0, -3.0);
         }

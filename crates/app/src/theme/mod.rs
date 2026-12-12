@@ -124,7 +124,7 @@ pub fn kit(c: &Colors) -> Kit {
     kit.c.knob_on = c.raised;
     kit.c.submit_fg = c.primary_ink;
     kit.c.submit_icon = c.primary_ink;
-    kit.c.bg_icon_button_contrast = c.primary;
+    kit.c.bg_icon_button_contrast = c.primary_fill;
     kit.c.submit_highlight = rune::Color::TRANSPARENT;
     kit.elevation.button_contrast = Vec::new();
     kit.elevation.button_neutral = vec![rune::Shadow { spread: 1.0, color: c.ink.alpha(0.13), ..rune::Shadow::default() }];

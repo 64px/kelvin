@@ -36,6 +36,7 @@ mod scenes;
 mod dead_pub;
 mod dup_fn;
 mod theme_scan;
+mod words;
 mod kicad_cli;
 mod fp_svg;
 mod cli;
@@ -278,6 +279,7 @@ fn run() -> ExitCode {
         ["dup-fn"] => dup_fn::run(&[]),
         ["empty-hint"] => empty_hint::run(&[]),
         ["theme-check"] => theme_scan::run(&[]),
+        ["words", rest @ ..] => words::run(rest),
         ["agent-text", rest @ ..] => agent_text::run(rest),
         ["package", rest @ ..] => package::run(rest),
         ["package-check", folder] => package::check(folder),

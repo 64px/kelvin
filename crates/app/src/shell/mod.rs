@@ -21,6 +21,7 @@ mod import;
 mod import_board;
 mod job_run;
 mod mode_chip;
+pub mod net_name;
 pub(crate) mod progress;
 mod plot;
 mod plot_board;
@@ -63,6 +64,8 @@ mod sch_highlight;
 mod edit_tail;
 pub(crate) mod engine_away;
 pub(crate) mod words;
+pub(crate) mod names;
+pub(crate) mod explain;
 pub(crate) mod workspace;
 pub use engine_away::{holds, holds_input};
 mod history;
@@ -2725,7 +2728,7 @@ impl State {
                 if polar {
                     let [dx, dy] = shown.to_display_rel([(w[0] - f64::from(origin.x)) * unit_nm * mirror, (w[1] - f64::from(origin.y)) * unit_nm]);
                     let theta = (-dy).atan2(dx).to_degrees();
-                    format!("X {x}  Y {y}  {unit}  r {}  theta {theta:.3}", length(dx.hypot(dy).round() as i64, units).0)
+                    format!("X {x}  Y {y}  {unit}  r {}  theta {}", length(dx.hypot(dy).round() as i64, units).0, model::angle_text(theta))
                 } else if origin != V2::ZERO {
                     let [dx, dy] = shown.to_display_rel([(w[0] * unit_nm - f64::from(origin.x) * unit_nm) * mirror, w[1] * unit_nm - f64::from(origin.y) * unit_nm]);
                     format!("X {x}  Y {y}  {unit}  dx {}  dy {}", length(dx.round() as i64, units).0, length(dy.round() as i64, units).0)
@@ -3122,7 +3125,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     cx.help_look(crate::theme::help_look(&s.theme));
     cx.web_focus();
-    cx.focus_ring(2.0, 1.0, s.theme.c.accent);
+    cx.focus_ring(2.0, 1.0, s.theme.c.focus_ring);
     if !modal_open(s) && !s.confirm.is_open() && let Some(compare) = crate::vcs::compare::view(s, cx) {
         return compare;
     }
@@ -3296,17 +3299,6 @@ fn multichannel_scene(s: &mut State, action: &'static str, select_reference: boo
     s.set_selection(reference.into_iter().filter(|_| select_reference).collect());
     s.run(Action::Command(action));
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-fn paste_special_scene(s: &mut State) {
-    let path = std::path::Path::new(crate::test_ref::demo("pic_programmer/pic_programmer.kicad_pro"));
-    let Ok(opened) = open::open(path, s.look(), None) else { return };
-    s.install(opened);
-    s.set_view(View::Board);
-    select_footprints(s, &["U1"]);
-    if let Some(text) = s.selection_text_at(None) {
-        s.open_paste_special(&text, None);
-    }
 }
 
 fn board_fields_scene(s: &mut State, edited: bool) {

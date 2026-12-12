@@ -661,3 +661,43 @@ gerber-high-contrast	shows	High contrast	mode chip names high contrast
 gerber-dcode	shows	Highlight D code	mode chip names the D-code highlight
 footprint-rule-area	shows	Rule area	mode chip names the rule area hatch
 board-zone-triangulated	shows	Zone mesh	mode chip names the zone mesh display
+board-footprint-properties	extra	matrix	U5 dialog
+preferences	extra	matrix	U5 dialog
+hotkeys	extra	matrix	U5 dialog
+zone-manager	extra	matrix	U5 dialog
+symbol-libraries	extra	matrix	U5 dialog
+symbol-fields-table	extra	matrix	U5 dialog
+change-symbols	extra	matrix	U5 dialog
+remote-symbols-invalid	extra	matrix	U5 dialog
+board-setup-layers	extra	matrix	U5 dialog
+symbol-viewer	extra	matrix	U5 dialog
+checks-drc	extra	matrix	U5 panel
+checks-detail	extra	matrix	U5 panel
+assembly	extra	matrix	U5 panel
+plugin-panel-preview	extra	matrix	U5 panel
+plugin-fab-written	extra	matrix	U5 panel
+plugin-form	extra	matrix	U5 panel
+agent-bar	extra	matrix	U5 panel
+nets	extra	matrix	U5 panel
+search-pane-symbols	extra	matrix	U5 panel
+route-autoroute-running	extra	matrix	U5 panel
+default	extra	matrix	U5 editor
+sheet-plain	extra	matrix	U5 editor
+paste-carry	extra	matrix	U5 editor
+draw-via	extra	matrix	U5 editor
+draw-dim-aligned	extra	matrix	U5 editor
+context-menu	extra	matrix	U5 editor
+footprint-context-menu	extra	matrix	U5 editor
+checks-inspect-empty	extra	matrix	U5 editor
+compare-board-focus	extra	matrix	U5 editor
+simulator-dark	extra	matrix	U5 editor
+agent-ghost	extra	matrix	U5 editor
+compare-board-pins	extra	matrix	U5 editor
+compare-board-swipe	extra	matrix	U5 editor
+compare-schematic-focus	extra	matrix	U5 editor
+compare-board	extra	matrix	U5 editor
+compare-schematic	extra	matrix	U5 editor
+selection	extra	matrix	U5 editor
+workspace-split	extra	matrix	U5 editor
+board-new	extra	matrix	U5 editor
+footprint-open	extra	matrix	U5 editor

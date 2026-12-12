@@ -78,7 +78,7 @@ The owner, on the first version of this section: "like only if a lane NEEDS to b
 ### The orchestrator
 
 - Merges `int/<group>` into `v02`. Does not rebuild what the seat just built.
-- Runs **once per batch day**, on whichever seat is free, on `v02`: `cargo check --workspace --all-targets` and the cheap merge-gate checks (`cargo xtask comments`, `test-bar`, `dead-pub`, `file-size`, `dup-fn`, `swallow`, `theme-check`, `network-check`, `kicad-cli-check`). One pass covers every batch merged that day.
+- Runs **once per batch day**, on whichever seat is free, on `v02`: `cargo check --workspace --all-targets` and the cheap merge-gate checks (`cargo xtask comments`, `test-bar`, `dead-pub`, `file-size`, `dup-fn`, `swallow`, `theme-check`, `words`, `network-check`, `kicad-cli-check`). One pass covers every batch merged that day.
 - Reviews itself only what a package header marks for it, and every screen of the main window and the first run against the pictures in `mockups/`. It samples one package per lead in that lead's first batch (reads the diff and the record; re-runs one command). After that it trusts the lead unless a batch gate fails.
 
 ### Long gates

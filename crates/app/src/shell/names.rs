@@ -1,0 +1,139 @@
+use std::borrow::Cow;
+
+use kelvin_engine::jobs::Job;
+use kelvin_engine::pcb::{board::Board, layer::PcbLayerId};
+
+pub(crate) fn layer_name(board: &Board, layer: PcbLayerId) -> String {
+    board.layer_name(layer)
+}
+
+pub(crate) fn item_kind(kind: &str) -> &str {
+    match kind {
+        "label" => "Local label",
+        "global_label" => "Global label",
+        "hierarchical_label" => "Hierarchical label",
+        "netclass_flag" => "Netclass flag",
+        "wire" => "Wire",
+        "bus" => "Bus",
+        "bus_entry" => "Bus entry",
+        "junction" => "Junction",
+        "no_connect" => "No connect",
+        "track" | "segment" => "Track",
+        "via" => "Via",
+        "pad" => "Pad",
+        "zone" => "Zone",
+        "footprint" => "Footprint",
+        "symbol" => "Symbol",
+        "text_box" | "gr_text_box" => "Text box",
+        _ => kind,
+    }
+}
+
+pub(crate) fn job_title(kind: &str) -> String {
+    Job::create(kind).map_or_else(|| kind.to_owned(), |job| job.default_description())
+}
+
+pub(crate) fn key_title(key: &str) -> Cow<'_, str> {
+    Cow::Borrowed(match key {
+        "ExtraFillMargin" => "Extra margin around zone fills",
+        "EnableCreepageSlot" => "Check creepage across slots",
+        "DRCEpsilon" => "DRC tolerance",
+        "DRCSliverWidthTolerance" => "DRC copper sliver width tolerance",
+        "DRCSliverMinimumLength" => "DRC minimum copper sliver length",
+        "DRCSliverAngleTolerance" => "DRC copper sliver angle tolerance",
+        "HoleWallPlatingThickness" => "Hole wall plating thickness",
+        "CoroutineStackSize" => "Coroutine stack size",
+        "UpdateUIEventInterval" => "Time between interface updates",
+        "ShowRouterDebugGraphics" => "Show router debug graphics",
+        "EnableRouterDump" => "Save router debug data",
+        "HyperZoom" => "Enable hyper zoom",
+        "CompactSave" => "Save files in compact format",
+        "DrawArcAccuracy" => "Arc drawing accuracy",
+        "DrawArcCenterStartEndMaxAngle" => "Maximum angle for center, start and end arcs",
+        "MaxTangentTrackAngleDeviation" => "Maximum track angle deviation from tangent",
+        "MaxTrackLengthToKeep" => "Maximum track length to keep",
+        "ExtraZoneDisplayModes" => "Show additional zone display modes",
+        "StrokeTriangulation" => "Triangulate strokes",
+        "MinPlotPenWidth" => "Minimum plot pen width",
+        "DebugZoneFiller" => "Debug zone fills",
+        "DebugPDFWriter" => "Debug PDF output",
+        "PDFStrokeFontWidthFactor" => "PDF stroke font width factor",
+        "PDFStrokeFontXOffset" => "PDF stroke font horizontal offset",
+        "PDFStrokeFontYOffset" => "PDF stroke font vertical offset",
+        "PDFStrokeFontBoldMultiplier" => "PDF stroke font bold multiplier",
+        "PDFStrokeFontKerningFactor" => "PDF stroke font kerning factor",
+        "UsePdfPrint" => "Print through PDF",
+        "SmallDrillMarkSize" => "Small drill mark size",
+        "HotkeysDumper" => "Dump hotkey assignments",
+        "DrawBoundingBoxes" => "Draw bounding boxes",
+        "GLSwapCopy" => "Copy the OpenGL buffer on swap",
+        "ShowPcbnewExportNetlist" => "Show netlist export in the PCB Editor",
+        "Skip3DModelFileCache" => "Skip the 3D model file cache",
+        "Skip3DModelMemoryCache" => "Skip the 3D model memory cache",
+        "HideVersionFromTitle" => "Hide the version in the title bar",
+        "ShowEventCounters" => "Show event counters",
+        "AllowManualCanvasScale" => "Allow manual canvas scaling",
+        "V3DRT_BevelHeight_um" => "3D bevel height (µm)",
+        "V3DRT_BevelExtentFactor" => "3D bevel extent factor",
+        "3DConnexionDriver" => "Use the 3Dconnexion driver",
+        "IncrementalConnectivity" => "Update connectivity incrementally",
+        "DisambiguationTime" => "Delay before showing selection choices",
+        "EnablePcbDesignBlocks" => "Enable board design blocks",
+        "EnableGenerators" => "Enable generators",
+        "EnableAPILogging" => "Log API calls",
+        "EnableLibWithText" => "Enable libraries with text",
+        "EnableLibDir" => "Enable library folders",
+        "PcbSelectionVisibilityRatio" => "Board selection visibility ratio",
+        "FontErrorSize" => "Font error size",
+        "OcePluginLinearDeflection" => "3D import linear deflection",
+        "OcePluginAngularDeflection" => "3D import angular deflection",
+        "TriangulateSimplificationLevel" => "Triangulation simplification level",
+        "TriangulateMinimumArea" => "Minimum area for triangulation",
+        "EnableCacheFriendlyFracture" => "Optimize polygon splitting for the cache",
+        "MaxFileSystemWatchers" => "Maximum file system watchers",
+        "MinorSchematicGraphSize" => "Minor schematic graph size",
+        "ResolveTextRecursionDepth" => "Maximum text substitution depth",
+        "EnableExtensionSnaps" => "Snap to extensions",
+        "ExtensionSnapTimeoutMs" => "Extension snap timeout (ms)",
+        "ExtensionSnapActivateOnHover" => "Activate extension snaps on hover",
+        "EnableSnapAnchorsDebug" => "Show snap anchors for debugging",
+        "SnapHysteresis" => "Snap hysteresis",
+        "SnapToAnchorMargin" => "Snap anchor margin",
+        "MinParallelAngle" => "Minimum parallel angle",
+        "HoleWallPaintingMultiplier" => "Hole wall drawing multiplier",
+        "MsgPanelShowUuids" => "Show item IDs in the message panel",
+        "MaximumThreads" => "Maximum worker threads",
+        "NetInspectorBulkUpdateOptimisationThreshold" => "Net Inspector bulk update threshold",
+        "ExcludeFromSimulationLineWidth" => "Line width for items excluded from simulation",
+        "SimulatorMultiRunCombinationLimit" => "Simulation combination limit",
+        "GitIconRefreshInterval" => "Git icon refresh interval",
+        "MaxPastedTextLength" => "Maximum pasted text length",
+        "PNSProcessClusterTimeout" => "Router cluster processing timeout",
+        "FollowBranchTimeoutMs" => "Branch following timeout (ms)",
+        "ImportSkipComponentBodies" => "Skip component bodies on import",
+        "ImportSkipLayerMapping" => "Skip layer mapping on import",
+        "ScreenDPI" => "Screen resolution (dpi)",
+        "EnableUseAuiPerspective" => "Restore panel layout",
+        "HistoryLockStaleTimeout" => "Time before a history lock expires",
+        "ZoneFillIterativeRefill" => "Refill zones iteratively",
+        "PadsPcbTextHeightScale" => "PADS board text height scale",
+        "PadsPcbTextWidthScale" => "PADS board text width scale",
+        "PadsSchTextHeightScale" => "PADS schematic text height scale",
+        "PadsSchTextWidthScale" => "PADS schematic text width scale",
+        "PadsTextAnchorOffsetNm" => "PADS text anchor offset (nm)",
+        "PcbImportMinObjectSizeNm" => "Minimum board object size on import (nm)",
+        "EagleImportFieldsCanAutoplace" => "Place Eagle fields automatically on import",
+        "TraceMasks" => "Trace masks",
+        _ => key,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn schematic_label_kinds_have_distinct_kicad_names() {
+        assert_eq!(["label", "global_label", "hierarchical_label", "netclass_flag"].map(item_kind), ["Local label", "Global label", "Hierarchical label", "Netclass flag"]);
+    }
+}

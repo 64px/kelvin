@@ -26,25 +26,52 @@ fn shown(value: &Value) -> String {
     }
 }
 
-fn shown_call(call: &Call) -> String {
-    match &call.args {
-        Value::Object(map) if !map.is_empty() => format!("{}  {}", call.command, map.iter().map(|(key, given)| format!("{key} {}", shown(given))).collect::<Vec<_>>().join(", ")),
-        _ => call.command.clone(),
+fn title(call: &Call) -> &'static str {
+    kelvin_engine::core::find_command(&call.command).map_or("Change the design", |def| def.title)
+}
+
+fn shown_call(s: &State, call: &Call) -> String {
+    let args = &call.args;
+    let ids = args["ids"].as_array().into_iter().flatten().chain(args.get("id"));
+    let refs = ids.filter_map(Value::as_str).filter_map(kelvin_engine::kiid::Kiid::parse).map(|id| {
+        s.names().reference(id).or_else(|| crate::shell::tools::board::description(s, id).map(|(kind, _)| kind)).unwrap_or_else(|| "the item".to_owned())
+    }).collect::<Vec<_>>();
+    let subject = refs.join(", ");
+    if call.command == "item.move" && !subject.is_empty() {
+        let mut line = format!("Move {subject}");
+        for (axis, negative, positive) in [("dx", "left", "right"), ("dy", "up", "down")] {
+            if let Some(nm) = args[axis].as_i64().filter(|n| *n != 0) {
+                let direction = if nm < 0 { negative } else { positive };
+                let nm = nm.unsigned_abs();
+                let fraction = format!("{:06}", nm % 1_000_000);
+                let precision = fraction.trim_end_matches('0').len().max(2);
+                line.push_str(&format!(" {}.{} mm {direction}", nm / 1_000_000, &fraction[..precision]));
+            }
+        }
+        return line;
     }
+    if call.command == "label.add" {
+        let kind = crate::shell::names::item_kind(args["kind"].as_str().unwrap_or("label"));
+        return format!("Add {} {}", kind.to_lowercase(), args["text"].as_str().unwrap_or_default());
+    }
+    if subject.is_empty() { title(call).to_owned() } else { format!("{} · {subject}", title(call)) }
 }
 
 fn file_line(call: &Call) -> Option<String> {
     let named = kelvin_plugins::file_arguments(&call.command, &call.args);
-    let line = || format!("{}  {}", call.command, named.iter().map(|(key, given)| format!("{key} {}", shown(given))).collect::<Vec<_>>().join(", "));
-    (!named.is_empty()).then(|| line().chars().map(|c| if c.is_control() { ' ' } else { c }).collect())
+    if named.is_empty() {
+        return None;
+    }
+    let paths = named.iter().map(|(key, value)| format!("{} {}", key.replace('_', " "), shown(value))).collect::<Vec<_>>().join(", ");
+    Some(format!("{} · {paths}", title(call)).chars().map(|c| if c.is_control() { ' ' } else { c }).collect())
 }
 
-pub(super) fn card_lines(asked: &[Call], summary: usize) -> (Vec<String>, usize) {
+pub(super) fn card_lines(s: &State, calls: &[Call], asked: &[Call], summary: usize) -> (Vec<String>, usize) {
     let mut lines: Vec<String> = asked.iter().filter_map(file_line).collect();
     let files = lines.len();
-    lines.extend(asked.iter().filter(|call| file_line(call).is_none()).take(summary.saturating_sub(files)).map(shown_call));
-    if asked.len() > lines.len() {
-        lines.push(format!("and {} more", asked.len() - lines.len()));
+    lines.extend(calls.iter().filter(|call| kelvin_plugins::file_arguments(&call.command, &call.args).is_empty()).take(summary.saturating_sub(files)).map(|call| shown_call(s, call)));
+    if calls.len() > lines.len() {
+        lines.push(format!("and {} more", calls.len() - lines.len()));
     }
     (lines, files)
 }

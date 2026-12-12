@@ -5,7 +5,7 @@ use rune::{El, col, row, text};
 use rune_kit::{Checkbox, Kit};
 use serde_json::{Value, json};
 
-use super::fields::{INPUT_W, Length, Margin, input, labelled, required, units_label};
+use super::fields::{INPUT_W, Length, Margin, input, unit_input, labelled, required, units_label};
 use super::{Body, Fault, body_mut};
 use crate::shell::State;
 use crate::theme::text as ty;
@@ -63,7 +63,7 @@ impl Draft {
         let check = |label: &'static str, on: bool, flip: fn(&mut Draft)| Checkbox::new(on).label(label).on_toggle(move |s: &mut State| flip(draft(s))).build(k);
         let lengths = LENGTHS.iter().zip(&self.lengths).enumerate().map(|(i, ((key, label), length))| {
             let invalid = fault.is_some_and(|f| f.field == *key);
-            labelled(c, label, input(k, &length.edit, (*key).to_owned(), invalid, INPUT_W, move |s: &mut State| &mut draft(s).lengths[i].edit), Some(unit))
+            labelled(c, label, unit_input(k, &length.edit, (*key).to_owned(), invalid, INPUT_W, unit, move |s: &mut State| &mut draft(s).lengths[i].edit), None)
         });
         let note = |line: &'static str| text(line).font(ty::LABEL).color(c.ink_muted);
         col()

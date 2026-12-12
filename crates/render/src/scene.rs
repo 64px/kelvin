@@ -10,10 +10,13 @@ use crate::encode::{self, GpuPrim, GpuTri, KIND_ARC, KIND_EDGE, KIND_SEGMENT};
 use crate::hit::{self, HitIndex, join};
 
 mod digest;
+mod dim;
 mod moving;
 mod pool;
 mod query;
 
+pub(crate) use dim::{DIM_STRENGTH, dim, dim_ink};
+use dim::emphasis_code;
 pub(crate) use pool::Pool;
 use pool::merge_dirty;
 
@@ -191,6 +194,7 @@ pub struct Scene {
     pub background: Rgb,
     pub dim_normal: bool,
     pub dim_override: Option<f32>,
+    pub dim_preview: bool,
     pub mirror: bool,
     pub lod_scale: f32,
     pub faint_alpha: f32,
@@ -249,6 +253,7 @@ pub(crate) struct Layer {
     pub(crate) images_dirty: bool,
     pub(crate) knockout: Option<Knockout>,
     pub(crate) diff: bool,
+    pub(crate) backdrop: bool,
     pub(crate) palette: Vec<[f32; 4]>,
     pub(crate) palette_dirty: bool,
     pub(crate) highlighted: BTreeSet<u32>,
@@ -293,16 +298,6 @@ impl Placed {
     }
 }
 
-fn emphasis_code(emphasis: Emphasis) -> u32 {
-    match emphasis {
-        Emphasis::Normal => 0,
-        Emphasis::Highlight => 1,
-        Emphasis::Dim => 2,
-        Emphasis::Keep => 3,
-        Emphasis::Hidden => 4,
-    }
-}
-
 #[cfg(test)]
 impl Scene {
     pub(crate) fn set_look_pred(&mut self, handle: Handle, pred: u32) {
@@ -330,6 +325,7 @@ impl Scene {
             background,
             dim_normal: false,
             dim_override: None,
+            dim_preview: false,
             mirror: false,
             lod_scale: 1.0,
             faint_alpha: 1.0,
@@ -357,7 +353,7 @@ impl Scene {
     }
 
     pub fn add_layer(&mut self, style: LayerStyle) -> LayerId {
-        self.layers.push(Layer { style, prims: Pool::default(), tris: Pool::default(), images: Vec::new(), images_dirty: true, knockout: None, diff: false, palette: Vec::new(), palette_dirty: false, highlighted: BTreeSet::new() });
+        self.layers.push(Layer { style, prims: Pool::default(), tris: Pool::default(), images: Vec::new(), images_dirty: true, knockout: None, diff: false, backdrop: false, palette: Vec::new(), palette_dirty: false, highlighted: BTreeSet::new() });
         LayerId(self.layers.len() as u32 - 1)
     }
 
@@ -367,6 +363,7 @@ impl Scene {
 
     pub fn set_layer_palette(&mut self, layer: LayerId, palette: Vec<[f32; 4]>) {
         let target = &mut self.layers[layer.0 as usize];
+        let palette: Vec<_> = palette.into_iter().flat_map(|color| dim::tint_pair(color, self.background)).collect();
         if target.palette != palette {
             target.palette = palette;
             target.palette_dirty = true;
@@ -1015,6 +1012,7 @@ impl Clone for Scene {
             background: self.background,
             dim_normal: self.dim_normal,
             dim_override: self.dim_override,
+            dim_preview: self.dim_preview,
             mirror: self.mirror,
             lod_scale: self.lod_scale,
             faint_alpha: self.faint_alpha,
