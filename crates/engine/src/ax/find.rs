@@ -361,10 +361,18 @@ pub fn find(engine: &Engine, names: &Names, query: &Query) -> Result<Found, AxEr
     }
     let limit = query.limit.unwrap_or(if kind == Kind::Sheet { 40 } else { DEFAULT_LIMIT });
     let from = query.from.unwrap_or(0);
-    let candidates = candidates(engine, names, query, kind)?;
+    let mut candidates = candidates(engine, names, query, kind)?;
     let matches = candidates.len();
     let wanted: Vec<&str> = if fields.is_empty() { defaults.to_vec() } else { fields };
-    let shown: Vec<&Candidate> = candidates.iter().skip(from).take(limit).collect();
+    let shown = &mut candidates[from.min(matches)..from.saturating_add(limit).min(matches)];
+    if kind == Kind::Net && !shown.is_empty() {
+        let board = &engine.design().board.as_ref().ok_or_else(AxError::no_board)?.1;
+        let stats = super::summary::NetStats::new(engine, board, &wanted);
+        for candidate in shown.iter_mut() {
+            let code = candidate.net.expect("net candidate") as usize;
+            stats.append(board, code, &mut candidate.row);
+        }
+    }
     let arcs = shown.iter().any(|candidate| candidate.row.iter().any(|(name, cell)| *name == "xm" && *cell != Cell::Empty));
     let rows: Vec<Row> = shown
         .into_iter()
@@ -468,7 +476,7 @@ fn candidates(engine: &Engine, names: &Names, query: &Query, kind: Kind) -> Resu
             let mut found = match kind {
                 Kind::Part => parts(board, names, &filter, query.fields.iter().any(|field| field == "courtyard")),
                 Kind::Pad => pads(board, &filter),
-                Kind::Net => nets(engine, board, &filter),
+                Kind::Net => nets(board, &filter),
                 Kind::Track | Kind::Via => tracks(board, &filter, kind),
                 Kind::Zone => zones(board, &filter),
                 Kind::Shape => shapes(board, &filter),
@@ -647,51 +655,6 @@ fn pads(board: &Board, filter: &Filter) -> Vec<Candidate> {
     found
 }
 
-pub struct NetStats {
-    pub pads: Vec<usize>,
-    pub tracks: Vec<usize>,
-    pub vias: Vec<usize>,
-    pub length: Vec<f64>,
-    pub unrouted: Vec<usize>,
-}
-
-pub fn net_stats(engine: &Engine, board: &Board) -> NetStats {
-    let count = board.nets.len();
-    let mut stats = NetStats { pads: vec![0; count], tracks: vec![0; count], vias: vec![0; count], length: vec![0.0; count], unrouted: vec![0; count] };
-    let slot = |net: i32| usize::try_from(net).ok().filter(|&code| code < count);
-    for pad in board.footprints.iter().flat_map(|footprint| &footprint.pads) {
-        if let Some(code) = slot(pad.net) {
-            stats.pads[code] += 1;
-        }
-    }
-    for track in board.tracks.iter() {
-        match track {
-            BoardTrack::Track(segment) => {
-                if let Some(code) = slot(segment.net) {
-                    stats.tracks[code] += 1;
-                    stats.length[code] += track_length(segment);
-                }
-            }
-            BoardTrack::Via(via) => {
-                if let Some(code) = slot(via.net) {
-                    stats.vias[code] += 1;
-                }
-            }
-        }
-    }
-    for edge in engine.design().connectivity().map(|connectivity| connectivity.unconnected_edges()).unwrap_or_default() {
-        if let Some(code) = slot(edge.net) {
-            stats.unrouted[code] += 1;
-        }
-    }
-    stats
-}
-
-pub fn net_class(engine: &Engine, name: &str) -> String {
-    let classes = engine.project.as_ref().map(|project| crate::sch::connectivity::netclass::NetClasses::new(&project.file.net_settings(), std::collections::BTreeMap::new()));
-    classes.map_or_else(|| "Default".to_owned(), |classes| classes.effective_name(name))
-}
-
 pub(super) fn net_matches(glob: &Glob, raw: &str) -> bool {
     glob.matches(raw) || glob.matches(&shown_net(raw))
 }
@@ -700,46 +663,45 @@ fn part_nets(board: &Board, glob: &Glob) -> HashSet<i32> {
     board.footprints.iter().filter(|footprint| glob.matches(footprint.reference())).flat_map(|footprint| footprint.pads.iter().map(|pad| pad.net)).filter(|&net| net > 0).collect()
 }
 
-fn nets(engine: &Engine, board: &Board, filter: &Filter) -> Vec<Candidate> {
-    let stats = net_stats(engine, board);
+fn nets(board: &Board, filter: &Filter) -> Vec<Candidate> {
     let count = board.nets.len();
     let mut on_layer = vec![filter.layer.is_none(); count];
     let mut nearest: Vec<Option<i64>> = vec![None; count];
     let mut placed = vec![filter.near.is_none() && filter.area.is_none(); count];
     let slot = |net: i32| usize::try_from(net).ok().filter(|&code| code < count);
-    let max_error = board.design.max_error;
-    let mut offer = |net: i32, layered: bool, distance: &dyn Fn(&Box2I) -> i64| {
-        let Some(code) = slot(net) else { return };
-        on_layer[code] |= layered;
-        if (filter.near.is_some() || filter.area.is_some()) && filter.keeps_area(distance) {
-            match &filter.near {
-                Some((target, radius)) => {
-                    let gap = target.distance(distance);
-                    if gap <= *radius {
-                        placed[code] = true;
-                        nearest[code] = Some(nearest[code].map_or(gap, |held| held.min(gap)));
+    if filter.layer.is_some() || filter.near.is_some() || filter.area.is_some() {
+        let mut offer = |net: i32, layered: bool, distance: &dyn Fn(&Box2I) -> i64| {
+            let Some(code) = slot(net) else { return };
+            on_layer[code] |= layered;
+            if (filter.near.is_some() || filter.area.is_some()) && filter.keeps_area(distance) {
+                match &filter.near {
+                    Some((target, radius)) => {
+                        let gap = target.distance(distance);
+                        if gap <= *radius {
+                            placed[code] = true;
+                            nearest[code] = Some(nearest[code].map_or(gap, |held| held.min(gap)));
+                        }
                     }
+                    None => placed[code] = true,
                 }
-                None => placed[code] = true,
+            }
+        };
+        for pad in board.footprints.iter().flat_map(|footprint| &footprint.pads) {
+            offer(pad.net, filter.layer.is_some_and(|layer| pad.is_on_layer(layer)), &|target: &Box2I| target.distance_box(&pad_bbox(pad, board.design.max_error)));
+        }
+        for track in board.tracks.iter() {
+            match track {
+                BoardTrack::Track(segment) => offer(segment.net, filter.layer == Some(segment.layer), &|target: &Box2I| track_box_distance(segment, target)),
+                BoardTrack::Via(via) => {
+                    let radius = i64::from(via.width(F_CU) / 2);
+                    offer(via.net, filter.layer.is_some_and(|layer| via.is_on_layer(layer, board)), &|target: &Box2I| (point_box_distance(via.pos, target) - radius).max(0))
+                }
             }
         }
-    };
-    for pad in board.footprints.iter().flat_map(|footprint| &footprint.pads) {
-        let bbox = pad_bbox(pad, max_error);
-        offer(pad.net, filter.layer.is_some_and(|layer| pad.is_on_layer(layer)), &|target: &Box2I| target.distance_box(&bbox));
-    }
-    for track in board.tracks.iter() {
-        match track {
-            BoardTrack::Track(segment) => offer(segment.net, filter.layer == Some(segment.layer), &|target: &Box2I| track_box_distance(segment, target)),
-            BoardTrack::Via(via) => {
-                let radius = i64::from(via.width(F_CU) / 2);
-                offer(via.net, filter.layer.is_some_and(|layer| via.is_on_layer(layer, board)), &|target: &Box2I| (point_box_distance(via.pos, target) - radius).max(0))
+        for zone in board.zones.iter() {
+            if let (Some(code), Some(layer)) = (slot(zone.net), filter.layer) {
+                on_layer[code] |= zone.layers.contains(layer);
             }
-        }
-    }
-    for zone in board.zones.iter() {
-        if let (Some(code), Some(layer)) = (slot(zone.net), filter.layer) {
-            on_layer[code] |= zone.layers.contains(layer);
         }
     }
     let reached = filter.reference.as_ref().map(|glob| part_nets(board, glob));
@@ -755,15 +717,7 @@ fn nets(engine: &Engine, board: &Board, filter: &Filter) -> Vec<Candidate> {
             uuid: Kiid::default(),
             part: None,
             net: Some(code as i32),
-            row: vec![
-                ("net", Cell::Text(shown_net(name).into_owned())),
-                ("pads", Cell::Count(stats.pads[code])),
-                ("unrouted", Cell::Count(stats.unrouted[code])),
-                ("class", Cell::Text(net_class(engine, name))),
-                ("tracks", Cell::Count(stats.tracks[code])),
-                ("vias", Cell::Count(stats.vias[code])),
-                ("length", Cell::Number(mm(stats.length[code].round() as i64))),
-            ],
+            row: vec![("net", Cell::Text(shown_net(name).into_owned()))],
         })
         .collect();
     found.sort_by(|a, b| text_of(&a.row, "net").map(natural).cmp(&text_of(&b.row, "net").map(natural)));

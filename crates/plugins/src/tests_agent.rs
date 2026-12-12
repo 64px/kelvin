@@ -110,6 +110,29 @@ const MANY_PARTS: &str = r#"(kicad_pcb
 "#;
 
 #[test]
+fn find_pages_the_distinct_union_once_even_when_identity_is_projected_out() {
+    let file = crate::testing::scratch("find-pages").join("t.kicad_pcb");
+    let board = MANY_PARTS.replace("(net 0 \"\")", "(net 0 \"\") (net 1 \"GND\") (net 2 \"+1V8\")");
+    std::fs::write(&file, board).unwrap();
+    let mut engine = Engine::open(&file).unwrap();
+    let pages = value(go(&mut engine, r#"
+        const page = (ref, from) => {
+            const p = kelvin.find({ref, from, limit: 2, fields: ["ref"]});
+            return [p.slice(), p.matches, p.next_from];
+        };
+        const refs = ["R2", "R*", "R1"];
+        const nets = net => kelvin.find({kind: "net", net, fields: ["vias"]}).slice();
+        return [page("R*", 0), page(refs, 0), page(refs, 2), page(refs, 3), page([], 0),
+            nets(["GND", "+1V8", "GND"]), kelvin.find({kind: "net", net: ["GND", "+1V8"]}).map(n => n.net)];
+    "#));
+    assert_eq!(pages, json!([
+        [[{"ref":"R1"},{"ref":"R2"}],3,2], [[{"ref":"R2"},{"ref":"R1"}],3,2],
+        [[{"ref":"R10"}],3,null], [[],3,null], [[],0,null],
+        [{"vias":0},{"vias":0}], ["GND","+1V8"]
+    ]));
+}
+
+#[test]
 fn a_find_by_two_overlapping_globs_lists_each_part_once() {
     let file = crate::testing::scratch("find-list").join("t.kicad_pcb");
     std::fs::write(&file, MANY_PARTS).unwrap();

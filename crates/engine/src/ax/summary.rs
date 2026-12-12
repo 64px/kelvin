@@ -3,17 +3,19 @@ use serde::Serialize;
 use crate::core::Engine;
 use crate::geom::box2::Box2I;
 use crate::pcb::board::Board;
+use crate::pcb::drc::describe::track_length;
 use crate::pcb::item::Drawing;
 use crate::pcb::item_bbox::drawing_bbox;
 use crate::pcb::layer::{B_CU, EDGE_CUTS, F_CU, Lset};
 use crate::pcb::padstack::PadShape;
 use crate::pcb::track::BoardTrack;
+use crate::sch::connectivity::netclass::NetClasses;
 use crate::sch::field::FieldId;
 use crate::sch::screen::SchItem;
 
 use super::check::Totals;
 use super::error::{AxError, Fault};
-use super::find::{copper_layers, net_class, net_stats};
+use super::find::{Cell, copper_layers};
 use super::names::{Names, id_of, item_name, pad_label, shown_net};
 use super::{Hint, mm, sch_mm};
 
@@ -333,6 +335,86 @@ pub struct SymbolFacts {
     pub y: f64,
 }
 
+pub(super) struct NetStats {
+    pads: Vec<usize>,
+    tracks: Vec<usize>,
+    vias: Vec<usize>,
+    length: Vec<f64>,
+    unrouted: Vec<usize>,
+    classes: Option<NetClasses>,
+    with_class: bool,
+}
+
+impl NetStats {
+    pub(super) fn new(engine: &Engine, board: &Board, fields: &[&str]) -> Self {
+        let count = board.nets.len();
+        let size = |field| if fields.contains(&field) { count } else { 0 };
+        let with_class = fields.contains(&"class");
+        let classes = engine.project.as_ref().filter(|_| with_class).map(|project| NetClasses::new(&project.file.net_settings(), Default::default()));
+        let mut stats = Self {
+            pads: vec![0; size("pads")],
+            tracks: vec![0; size("tracks")],
+            vias: vec![0; size("vias")],
+            length: vec![0.0; size("length")],
+            unrouted: vec![0; size("unrouted")],
+            classes,
+            with_class,
+        };
+        if !stats.pads.is_empty() {
+            for pad in board.footprints.iter().flat_map(|footprint| &footprint.pads) {
+                if let Some(n) = stats.pads.get_mut(pad.net as usize) {
+                    *n += 1;
+                }
+            }
+        }
+        if !stats.tracks.is_empty() || !stats.vias.is_empty() || !stats.length.is_empty() {
+            for track in board.tracks.iter() {
+                match track {
+                    BoardTrack::Track(segment) => {
+                        if let Some(n) = stats.tracks.get_mut(segment.net as usize) {
+                            *n += 1;
+                        }
+                        if let Some(length) = stats.length.get_mut(segment.net as usize) {
+                            *length += track_length(segment);
+                        }
+                    }
+                    BoardTrack::Via(via) => {
+                        if let Some(n) = stats.vias.get_mut(via.net as usize) {
+                            *n += 1;
+                        }
+                    }
+                }
+            }
+        }
+        if !stats.unrouted.is_empty() {
+            for edge in engine.design().connectivity().map(|connectivity| connectivity.unconnected_edges()).unwrap_or_default() {
+                if let Some(n) = stats.unrouted.get_mut(edge.net as usize) {
+                    *n += 1;
+                }
+            }
+        }
+        stats
+    }
+
+    fn class(&self, name: &str) -> String {
+        self.classes.as_ref().map_or_else(|| "Default".to_owned(), |classes| classes.effective_name(name))
+    }
+
+    pub(super) fn append(&self, board: &Board, code: usize, row: &mut Vec<(&'static str, Cell)>) {
+        for (key, counts) in [("pads", &self.pads), ("unrouted", &self.unrouted), ("tracks", &self.tracks), ("vias", &self.vias)] {
+            if let Some(&count) = counts.get(code) {
+                row.push((key, Cell::Count(count)));
+            }
+        }
+        if self.with_class {
+            row.push(("class", Cell::Text(self.class(board.net_name(code as i32)))));
+        }
+        if let Some(length) = self.length.get(code) {
+            row.push(("length", Cell::Number(mm(length.round() as i64))));
+        }
+    }
+}
+
 pub fn inspect(engine: &Engine, names: &Names, target: &str) -> Result<(Inspected, Vec<Hint>), AxError> {
     let target = &*names.dotted(target);
     let design = engine.design();
@@ -372,7 +454,7 @@ pub fn inspect(engine: &Engine, names: &Names, target: &str) -> Result<(Inspecte
     }
     if names.is_net(target) {
         let code = names.net(target)?;
-        let stats = net_stats(engine, board);
+        let stats = NetStats::new(engine, board, &["class", "tracks", "vias", "length", "unrouted"]);
         let slot = code as usize;
         let mut pads = Vec::new();
         let net = shown_net(board.net_name(code)).into_owned();
@@ -383,7 +465,7 @@ pub fn inspect(engine: &Engine, names: &Names, target: &str) -> Result<(Inspecte
         }
         let facts = NetFacts {
             net: net.clone(),
-            class: net_class(engine, board.net_name(code)),
+            class: stats.class(board.net_name(code)),
             unrouted: stats.unrouted[slot],
             tracks: stats.tracks[slot],
             vias: stats.vias[slot],
