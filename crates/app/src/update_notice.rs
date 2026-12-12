@@ -3,18 +3,23 @@ use std::sync::mpsc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use kelvin_engine::update_check::{self, Release};
-use rune::{Cursor, El, Waker, row, text};
+use rune::{Align, Cursor, El, Side, Waker, el, row, spacer, text};
+use rune_kit::glyphs;
 use serde_json::{Value, json};
 
 use crate::shell::State;
-use crate::theme::{radius, space, text as ty};
+use crate::shell::chrome::{Weight, button, icon_button, surface};
+use crate::theme::{motion, radius, size, space, step, text as ty};
 
 const FILE: &str = "kelvin.json";
 const RUNNING: &str = env!("CARGO_PKG_VERSION");
+const CARD_W: f32 = 320.0;
 
 #[derive(Default)]
 pub struct Updates {
     pub found: Option<Release>,
+    pub card: bool,
+    pub dismissed: Option<String>,
     asked: Option<(mpsc::Receiver<Release>, PathBuf)>,
 }
 
@@ -44,7 +49,12 @@ fn remember(dir: &Path, key: &str, value: Value) {
 
 fn remembered(settings: &Value) -> Option<Release> {
     let release = settings.pointer("/update/release")?;
-    Some(Release { version: release["version"].as_str()?.to_owned(), page: release["page"].as_str()?.to_owned() })
+    let notes = release["notes"].as_array().map(|notes| notes.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default();
+    Some(Release { version: release["version"].as_str()?.to_owned(), page: release["page"].as_str()?.to_owned(), notes })
+}
+
+fn dismissed_in(settings: &Value) -> Option<String> {
+    settings.pointer("/update/dismissed").and_then(Value::as_str).map(str::to_owned)
 }
 
 pub fn answer(dir: &Path) -> Option<bool> {
@@ -73,7 +83,8 @@ fn check(updates: &mut Updates, dir: &Path, now: u64, waker: Waker, ask: impl Fn
         return;
     }
     let settings = read(dir);
-    updates.found = remembered(&settings).filter(|release| update_check::is_newer(release, RUNNING));
+    updates.dismissed = dismissed_in(&settings);
+    updates.found = remembered(&settings).filter(|release| update_check::is_newer(release, RUNNING) && updates.dismissed.as_deref() != Some(release.version.as_str()));
     if !update_check::due(settings.pointer("/update/checked").and_then(Value::as_u64), now) {
         return;
     }
@@ -103,40 +114,100 @@ pub fn poll(updates: &mut Updates) -> bool {
             return false;
         }
     };
-    remember(dir, "release", json!({ "version": release.version, "page": release.page }));
+    remember(dir, "release", json!({ "version": release.version, "page": release.page, "notes": release.notes }));
     updates.asked = None;
-    updates.found = Some(release).filter(|release| update_check::is_newer(release, RUNNING));
+    updates.found = Some(release).filter(|release| update_check::is_newer(release, RUNNING) && updates.dismissed.as_deref() != Some(release.version.as_str()));
     updates.found.is_some()
 }
 
 pub fn scene(updates: &mut Updates) {
     let version = "0.3.0".to_owned();
-    updates.found = Some(Release { page: format!("https://github.com/hridaya423/kelvin/releases/tag/v{version}"), version });
+    updates.found = Some(Release { page: format!("https://github.com/hridaya423/kelvin/releases/tag/v{version}"), version, notes: vec!["What changed is listed on the release page.".to_owned(), "The installer downloads from the same page.".to_owned()] });
+    updates.card = true;
+}
+
+fn remind_later(s: &mut State) {
+    s.updates.card = false;
+    if let Some(release) = &s.updates.found {
+        let version = release.version.clone();
+        s.updates.dismissed = Some(version.clone());
+        if !crate::dialogs::session_only() && let Some(dir) = kelvin_engine::project::user_settings_dir() {
+            remember(&dir, "dismissed", json!(version));
+        }
+    }
+}
+
+fn install(s: &mut State) {
+    s.updates.card = false;
+    let Some(release) = &s.updates.found else { return };
+    let page = release.page.clone();
+    if !crate::remote_symbols::open_in_browser(&page) {
+        s.toast("Update", format!("The release page could not be opened: {page}"), false);
+    }
+}
+
+pub fn card(s: &State) -> Option<El> {
+    let release = s.updates.found.as_ref()?;
+    if !s.updates.card {
+        return None;
+    }
+    let c = &s.theme.c;
+    let k = &s.theme.kit;
+    let close = icon_button(c, "update-close".to_owned(), &glyphs::CLOSE, space::ICON_BUTTON, false)
+        .label("Close")
+        .help("Remind me later")
+        .on_press(|s: &mut State| remind_later(s));
+    let notes: Vec<El> = if release.notes.is_empty() {
+        vec![text("The release page lists what changed in this version.").font(ty::LABEL).color(c.ink).wrap()]
+    } else {
+        release.notes.iter().map(|line| text(line.clone()).font(ty::LABEL).color(c.ink).wrap()).collect()
+    };
+    Some(
+        surface(c)
+            .key("update-card")
+            .w(CARD_W)
+            .px(step::S3)
+            .py(step::S3)
+            .gap(step::S2)
+            .role("dialog")
+            .label(format!("Kelvin {} is available", release.version))
+            .transition(motion::rise(motion::MODERATE, motion::MODERATE_EXIT, size::DOT))
+            .child(row().gap(step::S2).items_center().child(text(format!("Kelvin {} is available", release.version)).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(close))
+            .children(notes)
+            .child(text(format!("You have version {RUNNING}.")).font(ty::LABEL).color(c.ink_muted))
+            .child(
+                row()
+                    .gap(step::S2)
+                    .pt(step::S1)
+                    .child(button(k, "update-later", "Remind me later", Weight::Secondary).on_press(remind_later))
+                    .child(button(k, "update-install", "Install\u{2026}", Weight::Primary).on_press(install)),
+            )
+            .anchored_fit("status-update", Side::Top, Align::End, step::S1H)
+            .modal_tx(true, |s: &mut State, _tx| s.updates.card = false),
+    )
 }
 
 pub fn notice(s: &State) -> Option<El> {
     let release = s.updates.found.as_ref()?;
+    if s.updates.dismissed.as_deref() == Some(release.version.as_str()) {
+        return None;
+    }
     let c = &s.theme.c;
-    let page = release.page.clone();
     let words = format!("Kelvin {} is available", release.version);
     Some(
         row().key("status-update")
-            .px(6.0)
+            .px(step::S1H)
             .h(space::STATUS_H - 4.0)
-            .gap(6.0)
+            .gap(step::S1H)
             .items_center()
             .radius(radius::ROW)
             .hover(c.hover).press(c.pressed)
             .cursor(Cursor::Pointer)
             .role("button")
             .label(words.clone())
-            .help("Open the release page in the browser")
-            .on_press(move |s: &mut State| {
-                if !crate::remote_symbols::open_in_browser(&page) {
-                    s.toast("Update", format!("The release page could not be opened: {page}"), false);
-                }
-            })
-            .child(rune::el().size(6.0, 6.0).radius(radius::FULL).fill(c.accent))
+            .help("About this update")
+            .on_press(|s: &mut State| s.updates.card = !s.updates.card)
+            .child(el().size(6.0, 6.0).radius(radius::FULL).fill(c.accent))
             .child(text(words).font(ty::LABEL).color(c.ink)),
     )
 }
@@ -150,7 +221,7 @@ mod tests {
     use super::*;
 
     fn release(version: &str) -> Release {
-        Release { version: version.to_owned(), page: format!("https://github.com/hridaya423/kelvin/releases/tag/v{version}") }
+        Release { version: version.to_owned(), page: format!("https://github.com/hridaya423/kelvin/releases/tag/v{version}"), notes: Vec::new() }
     }
 
     fn settle(updates: &mut Updates) {
