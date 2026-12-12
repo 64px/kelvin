@@ -587,7 +587,7 @@ impl Host<'_> {
         let (clock, interrupt) = (self.state.clock.clone(), self.state.interrupt.clone());
         let stop = || interrupt.as_ref().is_some_and(|interrupt| interrupt.is_cancelled()) || clock.must_interrupt();
         let draft = &mut self.state.draft;
-        let applied = stoppable(self.engine, &stop, |engine| engine.extend_draft_until(draft, &calls, &stop)).map_err(|error| {
+        let applied = stoppable(self.engine, || clock.stopped(), |engine| engine.extend_draft_until(draft, &calls, &stop)).map_err(|error| {
             let cause = error.error.to_string();
             let given = apply.calls.get(error.index).map_or(&Value::Null, |call| &call.args);
             let hint = argument_hint(&cause, given).unwrap_or_else(|| match &error.error {
