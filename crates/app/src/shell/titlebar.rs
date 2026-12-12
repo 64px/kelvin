@@ -5,6 +5,8 @@ use super::frame::{BAR_H, Frame};
 use super::keymap::{Action, alt_name};
 use super::model::Severity;
 use super::open::Opening;
+use super::palette::menu::{Menu, Pick, Row};
+use super::palette::{Target, disabled};
 use super::{State, View, agent, checks, hud, icons, project_menu, workspace};
 use crate::theme::{Colors, motion, radius, size, space, step, text as ty};
 
@@ -16,6 +18,7 @@ const TITLE_UNMEASURED: f32 = 160.0;
 const RIGHT_UNMEASURED: f32 = 400.0;
 const TOGGLE_BESIDE_TITLE: f32 = space::ROW_H + 8.0;
 const OPEN_TOGGLE_INSET: f32 = 36.0;
+const SPLIT_ANCHOR: &str = "view-split";
 
 pub fn mac_titlebar() -> rune::Titlebar {
     rune::Titlebar::new(BAR_H).traffic_lights(20.0, 19.0)
@@ -191,6 +194,94 @@ fn checks_button(s: &State) -> El {
     }
 }
 
+fn split_rows(s: &State) -> Vec<Row> {
+    let pair = s.workspace.split;
+    let mut rows: Vec<Row> = super::palette::menubar::SPLIT_MENU
+        .iter()
+        .filter(|(_, partner, _)| *partner != s.ui.view && workspace::split::available(s, *partner))
+        .map(|(label, partner, action)| {
+            let target = Target::Command(*action);
+            Row::Item { label: s.tr(label).to_owned(), keys: s.keymap.caps(*action), pick: Pick::Run(target), disabled: disabled(s, &target), checked: Some(pair.on && pair.holds(*partner) && pair.holds(s.ui.view)) }
+        })
+        .collect();
+    if workspace::split::active(s) {
+        let target = Target::Command(Action::SwapSplitSides);
+        rows.push(Row::Separator);
+        rows.push(Row::Item { label: s.tr("Swap Sides").to_owned(), keys: s.keymap.caps(Action::SwapSplitSides), pick: Pick::Run(target), disabled: disabled(s, &target), checked: None });
+    }
+    if pair.on {
+        let target = Target::Command(Action::CloseSplit);
+        rows.push(Row::Item { label: s.tr("Close Split").to_owned(), keys: s.keymap.caps(Action::CloseSplit), pick: Pick::Run(target), disabled: disabled(s, &target), checked: None });
+    }
+    rows
+}
+
+pub(super) fn toggle_split_menu(s: &mut State) {
+    if s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(SPLIT_ANCHOR)) {
+        s.palette.menu = None;
+        return;
+    }
+    let rows = split_rows(s);
+    if !rows.is_empty() {
+        s.palette.menu = Some(Menu { at: [0.0, 0.0], rows, open: None, open_sub: None, clear: None, anchor: Some(SPLIT_ANCHOR) });
+    }
+}
+
+fn split_control(s: &State, frame: &Frame) -> Option<El> {
+    if !workspace::split::possible(s) {
+        return None;
+    }
+    let c = &s.theme.c;
+    let narrow = workspace::split::stored_both(s) && frame.free()[2] < super::dock::SPLIT_MIN_CANVAS_W;
+    let active = workspace::split::stored_both(s) && !narrow;
+    let help = if narrow {
+        "Too narrow for two editors. Make the window wider."
+    } else if active {
+        "Show one editor"
+    } else {
+        "Show two editors side by side"
+    };
+    let main = icon_button(c, "view-split-toggle".into(), &icons::SPLIT, space::ICON_BUTTON, active)
+        .role("switch")
+        .label("Split view")
+        .checked(active)
+        .help(help)
+        .help_keys(s.keymap.caps(Action::SplitView))
+        .on_press_tx(|s: &mut State, tx| {
+            if tx.by_keys() {
+                tx.instant();
+            }
+            super::dock::run_by_key(s, tx.by_keys(), Action::SplitView);
+        })
+        .on_secondary_press(|s: &mut State, _, _| toggle_split_menu(s));
+    let chevron = row()
+        .key("view-split-menu")
+        .w(14.0)
+        .h(space::ICON_BUTTON)
+        .center()
+        .radius(radius::BUTTON)
+        .hover(c.hover)
+        .press(c.pressed)
+        .press_scale(motion::PRESS_SCALE)
+        .cursor(Cursor::Pointer)
+        .motion(motion::FAST)
+        .role("button")
+        .label("Split view menu")
+        .help("Split view menu")
+        .on_press(|s: &mut State| toggle_split_menu(s))
+        .on_secondary_press(|s: &mut State, _, _| toggle_split_menu(s))
+        .child(icon(&icons::CHEVRON_DOWN, 12.0).color(c.ink_muted));
+    Some(
+        row()
+            .key(SPLIT_ANCHOR)
+            .h(space::ROW_H)
+            .gap(2.0)
+            .items_center()
+            .child(main)
+            .child(chevron),
+    )
+}
+
 fn right_cluster(s: &State, window_w: f32, editing: bool, frame: &Frame) -> El {
     let presence = s.doc.agent.session.as_ref().filter(|_| editing && window_w >= NARROW).map(|session| agent::presence(s, session));
     let no_panel = hidden_reason(s, super::dock::Side::Right, frame.inspector, "This view has no inspector");
@@ -200,6 +291,7 @@ fn right_cluster(s: &State, window_w: f32, editing: bool, frame: &Frame) -> El {
         .gap(4.0)
         .items_center()
         .children(presence)
+        .children(split_control(s, frame))
         .child(hud::search_trigger(s).mr(4.0))
         .children(editing.then(|| checks_button(s)))
         .children(editing.then(|| dock_toggle(s, "bar-inspector", &icons::INSPECTOR, "Inspector", super::dock::Side::Right, Action::ToggleInspector, no_panel)))

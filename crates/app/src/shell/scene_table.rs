@@ -14,7 +14,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("workspace-split-model-selected", workspace::scenes::split_model_selected),
     ("workspace-split-schematic-3d", workspace::scenes::split_schematic_3d),
     ("workspace-split-3d-focused", workspace::scenes::split_3d_focused),
-    ("workspace-split-swapped", workspace::scenes::split_swapped),
+    ("workspace-split-swapped", workspace::scenes::split_swapped), ("workspace-split-checks", workspace::scenes::split_checks), ("split-menu", workspace::scenes::split_menu),
     ("split-schematic-board", workspace::scenes::split_view),
     ("split-board-3d", workspace::scenes::split_model),
     ("workspace-sync-off", workspace::scenes::sync_off),

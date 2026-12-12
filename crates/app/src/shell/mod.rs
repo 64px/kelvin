@@ -473,7 +473,7 @@ pub struct Ui {
     Window pub panels: bool,
     Window pub layers_open: bool,
     Window pub inspector_open: bool,
-    Window pub docks: Box<[dock::Layout; 6]>,
+    Window pub docks: Box<[dock::Layout; 6]>, Window pub split_dock: Box<dock::Layout>,
     Window pub slide: Option<dock::Slide>,
     Window pub action_by_key: bool,
     Window pub window_size: [f32; 2],
@@ -789,7 +789,7 @@ impl State {
                 panels: true,
                 layers_open: true,
                 inspector_open: true,
-                docks: Box::new(dock::Layout::all_defaults()),
+                docks: Box::new(dock::Layout::all_defaults()), split_dock: Box::new(dock::Layout::defaults(0)),
                 slide: None,
                 action_by_key: false,
                 window_size: [1440.0, 900.0],
@@ -2130,7 +2130,7 @@ impl State {
                     self.symbol_pin_library(pinned);
                 }
             }
-            Action::NewTab | Action::NextTab | Action::PreviousTab | Action::SplitView | Action::SplitViewModel | Action::SplitSchematic3d | Action::SwapSplitSides | Action::FullWidthPane | Action::ToggleBoardCheck | Action::ToggleBom | Action::CopyCircuit | Action::PasteCircuit => workspace::run(self, a),
+            Action::NewTab | Action::NextTab | Action::PreviousTab | Action::SplitView | Action::SplitViewModel | Action::SplitSchematic3d | Action::SwapSplitSides | Action::SplitWithSchematic | Action::SplitWithBoard | Action::SplitWith3d | Action::CloseSplit | Action::FullWidthPane | Action::ToggleBoardCheck | Action::ToggleBom | Action::CopyCircuit | Action::PasteCircuit => workspace::run(self, a),
             Action::ViewBoard => self.set_view(View::Board),
             Action::ViewSchematic => self.set_view(View::Schematic),
             Action::FootprintEditor => self.show_footprint_editor(),
@@ -3088,9 +3088,9 @@ pub(super) fn canvas_key(s: &State) -> Option<String> {
 
 fn proposal_card(s: &State, frame: &frame::Frame) -> Option<El> {
     let proposal = s.doc.agent.proposal.as_ref()?;
-    let [_, _, free_w, _] = frame.free();
+    let [_, _, free_w, _] = frame.focus_rect(s);
     let width = agent::CARD_W.min((free_w - 2.0 * space::EDGE).max(0.0));
-    Some(frame.pin_in_free(row().key("proposal-row").justify_center().child(agent::proposal(s, proposal, width)), Some(56.0), Some(space::EDGE), None, Some(space::EDGE)))
+    Some(frame.pin_in_focus(s, row().key("proposal-row").justify_center().child(agent::proposal(s, proposal, width)), Some(56.0), Some(space::EDGE), None, Some(space::EDGE)))
 }
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
@@ -3132,7 +3132,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .children(dock::right(s, &frame).map(|r| r.tab_index(6)))
             .children(dock::bottom(s, &frame).map(|b| b.tab_index(7)))
             .children(dock::splitters(s, &frame))
-            .children(workspace::bom::view(s).map(|b| chrome_stop(frame.pin_in_free(row().key("bom-row").justify_center().child(b), None, Some(e), Some(e + 8.0), Some(e)), 7)));
+            .children(workspace::bom::view(s).map(|b| chrome_stop(frame.pin_in_focus(s, row().key("bom-row").justify_center().child(b), None, Some(e), Some(e + 8.0), Some(e)), 7)));
     }
     if !welcome {
         root = root.child(titlebar::view(s, cx, &frame));
@@ -3160,9 +3160,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(strips.then(|| board_strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(strips.then(|| gerbview::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(strips.then(|| viewer3d::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
-        .children(has_notice.then(|| frame.pin_in_free(free_notices, Some(56.0), Some(0.0), None, Some(0.0))))
+        .children(has_notice.then(|| frame.pin_in_focus(s, free_notices, Some(56.0), Some(0.0), None, Some(0.0))))
         .children(proposal_card(s, &frame))
-        .children(agentbar::view(s).map(|bar| frame.pin_in_free(row().key("agent-bar-row").justify_center().child(bar.tab_index(2)), None, Some(0.0), Some(agent_bottom), Some(0.0))))
+        .children(agentbar::view(s).map(|bar| frame.pin_in_focus(s, row().key("agent-bar-row").justify_center().child(bar.tab_index(2)), None, Some(0.0), Some(agent_bottom), Some(0.0))))
         .children(history::popover(s, &frame).map(|p| chrome_stop(p, 7)))
         .child(frame.pin_in_free(col().key("notices").gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)), None, Some(e), Some(12.0), None))
         .children((!welcome).then(|| chrome_stop(rail::view(s, &frame), 8)))

@@ -171,5 +171,5 @@ fn strip(s: &State, free_w: f32) -> Option<El> {
 }
 
 pub fn row_of(s: &State, frame: &frame::Frame) -> Option<El> {
-    strip(s, frame.free()[2]).map(|strip| frame.pin_in_free(row().key("sch-tools-row").justify_center().child(strip), Some(12.0), Some(0.0), None, Some(0.0)))
+    strip(s, frame.focus_rect(s)[2]).map(|strip| frame.pin_in_focus(s, row().key("sch-tools-row").justify_center().child(strip), Some(12.0), Some(0.0), None, Some(0.0)))
 }

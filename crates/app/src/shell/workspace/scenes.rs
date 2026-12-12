@@ -123,6 +123,20 @@ pub fn split_full(s: &mut State) {
     split::full_width(s);
 }
 
+pub fn split_checks(s: &mut State) {
+    s.set_view(View::Board);
+    split::toggle(s);
+    s.run(super::super::keymap::Action::RunDrc);
+    s.wait_for_check();
+    s.ui.selected_violation = s.doc.violations.first().map(|violation| violation.id);
+}
+
+pub fn split_menu(s: &mut State) {
+    s.set_view(View::Board);
+    split::toggle(s);
+    super::super::titlebar::toggle_split_menu(s);
+}
+
 fn change_schematic(s: &mut State) {
     s.set_view(View::Board);
     sync::poll(s, 0.0);

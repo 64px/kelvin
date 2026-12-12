@@ -71,6 +71,11 @@ fn wide_enough(s: &State) -> bool {
     Frame::of(s, s.ui.window_size).free()[2] >= 2.0 * MIN_HALF + DIVIDER
 }
 
+pub fn stored_both(s: &State) -> bool {
+    let split = split(s);
+    split.on && split.full.is_none() && split.holds(s.ui.view) && available(s, split.left) && available(s, split.right)
+}
+
 pub fn showing_both(s: &State) -> bool {
     active(s) && split(s).full.is_none()
 }
@@ -106,10 +111,14 @@ pub fn settle(s: &mut State, animate: bool) {
 }
 
 fn open_pair(s: &mut State, focused: View, partner: View) {
+    let was_on = split(s).on;
     let animate = dock::via_of(s) == Via::Pointer && !s.reduced_motion.get();
     let sliding = animate.then_some((s.ui.now, partner));
     s.workspace.split = Split { share: split(s).share, sliding, ..Split::open(focused, partner) };
     s.set_view(focused);
+    if !was_on {
+        dock::seed_split_layout(s);
+    }
     if s.workspace.split.holds(View::Board3d) {
         s.start_3d_build(false);
     }
@@ -178,6 +187,52 @@ pub fn toggle_model(s: &mut State) {
 
 pub fn toggle_schematic_model(s: &mut State) {
     toggle_pair(s, View::Schematic, View::Board3d, "This split needs a schematic and a board");
+}
+
+pub fn close_split(s: &mut State) {
+    if split(s).on {
+        close(s);
+    }
+}
+
+pub fn split_with(s: &mut State, partner: View) {
+    if !available(s, partner) {
+        return refuse(s, "Split view needs two editors");
+    }
+    let focused = if available(s, s.ui.view) {
+        s.ui.view
+    } else if partner == View::Board && available(s, View::Schematic) {
+        View::Schematic
+    } else if partner == View::Board {
+        View::Board3d
+    } else {
+        View::Board
+    };
+    if focused == partner {
+        return;
+    }
+    let current = split(s);
+    if current.on && current.holds(focused) && current.holds(partner) {
+        return close(s);
+    }
+    if current.on && current.holds(focused) {
+        let replaced = current.other(focused);
+        if current.left == focused {
+            s.workspace.split.right = partner;
+        } else {
+            s.workspace.split.left = partner;
+        }
+        if s.workspace.split.full == Some(replaced) {
+            s.workspace.split.full = Some(partner);
+        }
+        if partner == View::Board3d {
+            s.start_3d_build(false);
+        }
+        settle(s, false);
+        s.catch_up_sheet_emphasis();
+        return;
+    }
+    open_pair(s, focused, partner);
 }
 
 pub fn swap(s: &mut State) {

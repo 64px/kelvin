@@ -3,6 +3,7 @@ use rune_kit::glyphs;
 
 use super::chrome::caps;
 use super::keymap::Action;
+use super::workspace::split;
 use kelvin_engine::geom::V2;
 use super::{State, View};
 use crate::theme::{Colors, motion, radius, space, step, text as ty};
@@ -21,21 +22,27 @@ pub(super) const SWITCH_W: f32 = 420.0;
 
 pub(super) fn switch(s: &State) -> El {
     let c = &s.theme.c;
+    let other_half = split::showing_both(s).then(|| {
+        let pair = s.workspace.split;
+        if pair.left == s.ui.view { pair.right } else { pair.left }
+    });
     let mut x = 0.0;
     let mut indicator = None;
     let mut segments = Vec::new();
     for (view, name, help, w, action) in SEGMENTS {
         let on = !s.manager.shown && s.ui.view == view;
+        let dotted = other_half == Some(view);
         if on {
             indicator = Some((x, w));
         }
         x += w;
+        let dot = dotted.then(|| el().key(format!("view-{name}-dot")).absolute((w - 4.0) / 2.0, SEGMENT_H - 6.0).size(4.0, 4.0).radius(radius::FULL).fill(c.ink.alpha(0.5)).a11y_hidden());
         segments.push(
             el().key(format!("view-{name}"))
                 .size(w, SEGMENT_H)
                 .center()
                 .role("tab")
-                .label(name)
+                .label(if dotted { format!("{name}, other half") } else { name.to_owned() })
                 .focus_selected(on)
                 .cursor(Cursor::Pointer)
                 .help(help)
@@ -45,7 +52,8 @@ pub(super) fn switch(s: &State) -> El {
                     s.manager.shown = false;
                     s.run(action);
                 })
-                .child(text(name).font(ty::BODY_MEDIUM).color(if on { c.ink } else { c.ink_muted }).motion(motion::AT_ONCE)),
+                .child(text(name).font(ty::BODY_MEDIUM).color(if on { c.ink } else { c.ink_muted }).motion(motion::AT_ONCE))
+                .children(dot),
         );
     }
     let thumb = indicator.map(|(x, w)| {
