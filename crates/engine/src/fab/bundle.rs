@@ -110,7 +110,7 @@ fn design_rules(options: &Options, board: &Board) -> Vec<Check> {
         crate::pcb::zone_fill::fill_board_zones(&mut checked, &options.board);
     }
     let mut checks = drc_checks(options.house, &options.board, &checked);
-    checks.extend(super::advice::advice_checks(options.house, &checked));
+    checks.extend(super::advice::advice_checks(&checked));
     checks
 }
 

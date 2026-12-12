@@ -3,6 +3,7 @@ use crate::geom::shape::ErrorLoc;
 use crate::geom::shape_poly_set::ShapePolySet;
 use crate::pcb::board::Board;
 use crate::pcb::board_outline::board_polygon_outlines;
+use crate::pcb::item::Drawing;
 use crate::pcb::item_bbox::pad_bbox;
 use crate::pcb::item_polygons::pad_to_polygon;
 use crate::pcb::layer::{copper_stack, PcbLayerId, B_CU, B_SILKS, F_CU, F_SILKS};
@@ -12,9 +13,8 @@ use crate::pcb::zone::Zone;
 use crate::sch::lib_symbol::str_num_cmp_ignore_case;
 
 use super::checks::{Check, Level};
-use super::house::House;
 
-pub fn advice_checks(_house: House, board: &Board) -> Vec<Check> {
+pub fn advice_checks(board: &Board) -> Vec<Check> {
     let mut checks = Vec::new();
     if let Some(check) = reference_text(board) {
         checks.push(check);
@@ -145,6 +145,13 @@ fn copper_balance(board: &Board) -> Option<Check> {
                 pad_to_polygon(pad, &mut buffer, layer, 0, board.design.max_error, ErrorLoc::Inside, board.design.max_error);
             }
         }
+        for drawing in board.drawings.iter().chain(board.footprints.iter().flat_map(|footprint| &footprint.drawings)) {
+            if let Drawing::Shape(shape) = drawing
+                && shape.layer == layer
+            {
+                shape.base.transform_shape_to_polygon(&mut buffer, 0, board.design.max_error, ErrorLoc::Inside, false);
+            }
+        }
         for item in board.tracks.iter() {
             match item {
                 BoardTrack::Track(track) if track.layer == layer => {
@@ -203,10 +210,9 @@ mod tests {
 
     use super::advice_checks;
     use super::super::checks::Level;
-    use super::super::house::House;
 
     fn row(board: &Board, title: &str) -> (Level, String) {
-        let checks = advice_checks(House::Jlcpcb, board);
+        let checks = advice_checks(board);
         let check = checks.iter().find(|check| check.title == title).unwrap_or_else(|| panic!("no {title} row in {checks:#?}"));
         (check.level, check.detail.clone())
     }
@@ -260,7 +266,11 @@ mod tests {
     }
 
     fn half_poured() -> Board {
-        let (_, mut board) = super::super::house_rules::tests::board("advice-copper", None, &[]);
+        half_poured_beside("advice-copper", &[])
+    }
+
+    fn half_poured_beside(name: &str, items: &[&str]) -> Board {
+        let (_, mut board) = super::super::house_rules::tests::board(name, None, items);
         let mut chain = LineChain::default();
         for point in [V2::new(0, 0), V2::new(20_000_000, 0), V2::new(20_000_000, 30_000_000), V2::new(0, 30_000_000)] {
             chain.append(point);
@@ -285,6 +295,13 @@ mod tests {
                 "F.Cu 50 %, B.Cu 0 %; the outer layers differ by 50 points, which can bow the board in the oven. A fab can add copper thieving".to_string()
             )
         );
+    }
+
+    #[test]
+    fn copper_drawn_as_a_shape_counts() {
+        let drawn = "(gr_rect (start 0 0) (end 20 30) (stroke (width 0) (type solid)) (fill yes) (layer \"B.Cu\") (uuid \"dddddddd-0000-4000-8000-000000000001\"))";
+        let board = half_poured_beside("advice-copper-drawn", &[drawn]);
+        assert_eq!(row(&board, "Copper balance"), (Level::Info, "F.Cu 50 %, B.Cu 50 %".to_string()));
     }
 
     #[test]
