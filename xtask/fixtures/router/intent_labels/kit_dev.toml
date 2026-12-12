@@ -1,0 +1,428 @@
+board = "kit_dev"
+split = "holdout"
+net_count = 209
+reviewed_by = "unreviewed"
+
+# The CAN transceiver and the selectable DB9 pins form two pair segments.
+# R114 splits the debug clock. CT101 can pass it to a second BDM pin.
+# U202 through U204 use flying capacitors on C1 and C2. Their V+ and V- pins are supply rails.
+# The XIL_D lines break out individual CPLD pins to P303 without a timing specification.
+
+[[labels]]
+net = "+3.3V"
+role = "power"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/AN0"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/AN1"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/AN2"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/AN3"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/AN4"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/AN5"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/AN6"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/AN7"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CLKIN{slash}EXTAL"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CLKMOD0"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CLKMOD1"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DSCLK"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DSPI_DOUT"
+role = "high_speed_bus"
+bus_group = "QSPI"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/JTAG_EN"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/QSPI_CLK"
+role = "clock"
+bus_group = "QSPI"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/QSPI_CS0"
+role = "high_speed_bus"
+bus_group = "QSPI"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/QSPI_CS1"
+role = "high_speed_bus"
+bus_group = "QSPI"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/QSPI_CS2"
+role = "high_speed_bus"
+bus_group = "QSPI"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/QSPI_CS3"
+role = "high_speed_bus"
+bus_group = "QSPI"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/QSPI_DIN"
+role = "high_speed_bus"
+bus_group = "QSPI"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/RCON-"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/RSTI-"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/RSTO-"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/TCLK"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/VCCA"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/VDDPLL"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/XTAL"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/inout_user/CAN_H"
+role = "diff_pair"
+pair_mate = "/inout_user/CAN_L"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/inout_user/CAN_L"
+role = "diff_pair"
+pair_mate = "/inout_user/CAN_H"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/inout_user/CTS2{slash}CANH"
+role = "diff_pair"
+pair_mate = "/inout_user/TXD2{slash}CANL"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/inout_user/TXD2{slash}CANL"
+role = "diff_pair"
+pair_mate = "/inout_user/CTS2{slash}CANH"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/xilinx/+3,3V_OUT"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/xilinx/TCK"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "GND"
+role = "ground"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "GNDA"
+role = "ground"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(BDM_PORT101-P6)"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(D102-K)"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(D201-K)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(F201-Pad1)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(L102-Pad1)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(MCU_PORT201-P1)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(TB201-P1)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U102-TCLK{slash}PSTCLK{slash}CLKOUT)"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U102-TEST)"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U201A-E)"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U202-C1+)"
+role = "switch_node"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U202-C1-)"
+role = "switch_node"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U202-C2+)"
+role = "switch_node"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U202-C2-)"
+role = "switch_node"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U202-V+)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U202-V-)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U203-C1+)"
+role = "switch_node"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U203-C1-)"
+role = "switch_node"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U203-C2+)"
+role = "switch_node"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U203-C2-)"
+role = "switch_node"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U203-V+)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U203-V-)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U204-C1+)"
+role = "switch_node"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U204-C1-)"
+role = "switch_node"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U204-C2+)"
+role = "switch_node"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U204-C2-)"
+role = "switch_node"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U204-V+)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U204-V-)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U205-Rsl)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U205-Vref)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U301-P11)"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U301-P4)"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"

@@ -1,0 +1,324 @@
+board = "interf"
+split = "holdout"
+net_count = 110
+reviewed_by = "unreviewed"
+
+# U5 is asynchronous SRAM. Its address, data and control nets run to U9.
+# JP1 straps the comparator reference bits. X1 and R2 form the 8 MHz oscillator path.
+# WR_REG clocks U8. The parallel printer and ISA interfaces have no length constraints.
+
+[[labels]]
+net = "/8MH-OUT"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CLKLCA"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CS1-"
+role = "high_speed_bus"
+bus_group = "SRAM_CTRL"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/INIT-"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MA0"
+role = "high_speed_bus"
+bus_group = "MA"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MA1"
+role = "high_speed_bus"
+bus_group = "MA"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MA10"
+role = "high_speed_bus"
+bus_group = "MA"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MA11"
+role = "high_speed_bus"
+bus_group = "MA"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MA12"
+role = "high_speed_bus"
+bus_group = "MA"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MA13"
+role = "high_speed_bus"
+bus_group = "MA"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MA14"
+role = "high_speed_bus"
+bus_group = "MA"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MA15"
+role = "high_speed_bus"
+bus_group = "MA"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MA16"
+role = "high_speed_bus"
+bus_group = "MA"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MA2"
+role = "high_speed_bus"
+bus_group = "MA"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MA3"
+role = "high_speed_bus"
+bus_group = "MA"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MA4"
+role = "high_speed_bus"
+bus_group = "MA"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MA5"
+role = "high_speed_bus"
+bus_group = "MA"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MA6"
+role = "high_speed_bus"
+bus_group = "MA"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MA7"
+role = "high_speed_bus"
+bus_group = "MA"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MA8"
+role = "high_speed_bus"
+bus_group = "MA"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MA9"
+role = "high_speed_bus"
+bus_group = "MA"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MD0"
+role = "high_speed_bus"
+bus_group = "MD"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MD1"
+role = "high_speed_bus"
+bus_group = "MD"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MD2"
+role = "high_speed_bus"
+bus_group = "MD"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MD3"
+role = "high_speed_bus"
+bus_group = "MD"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MD4"
+role = "high_speed_bus"
+bus_group = "MD"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MD5"
+role = "high_speed_bus"
+bus_group = "MD"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MD6"
+role = "high_speed_bus"
+bus_group = "MD"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/MD7"
+role = "high_speed_bus"
+bus_group = "MD"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/OE-"
+role = "high_speed_bus"
+bus_group = "SRAM_CTRL"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PC-RST"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PROG-"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/REF10"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/REF11"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/REF4"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/REF5"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/REF6"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/REF7"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/REF8"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/REF9"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/RSTL"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/WR-"
+role = "high_speed_bus"
+bus_group = "SRAM_CTRL"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/WR_REG"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "GND"
+role = "ground"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C3-Pad1)"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U5-CS2)"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U9-P{slash}A3)"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "VCC"
+role = "power"
+source = "netclass"
+reviewed_by = "unreviewed"
