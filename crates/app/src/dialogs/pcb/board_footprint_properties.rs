@@ -122,7 +122,7 @@ fn load(s: &State, form: &mut Form) {
     form.subject = subject_line([footprint.reference(), footprint.value(), &footprint.layer.name()]);
     form.fill_length("x", i64::from(footprint.pos.x));
     form.fill_length("y", i64::from(footprint.pos.y));
-    form.fill_number("orientation", { let mut angle = footprint.orient; angle.normalize180().degrees() });
+    form.fill_angle("orientation", { let mut angle = footprint.orient; angle.normalize180().degrees() });
     form.choose("side", if footprint.layer == B_CU { "back" } else { "front" });
     form.toggle("locked", footprint.locked);
     let kind = if footprint.attributes & FP_THROUGH_HOLE != 0 {

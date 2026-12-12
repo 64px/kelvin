@@ -175,9 +175,9 @@ const TRACKPAD_DEFAULTS: &[(&str, i64)] = &[
 
 static SPACEMOUSE: [Row; 7] = [
     Row::Group("Pan and Rotate"),
-    ranged_whole("Rotation speed", "spacemouse.rotate_speed", "", 1.0, 10.0),
+    ranged_whole("Rotation speed", "spacemouse.rotate_speed", "\u{d7}", 1.0, 10.0),
     Row::Check("Reverse rotation direction", "spacemouse.reverse_rotate"),
-    ranged_whole("Pan speed", "spacemouse.pan_speed", "", 1.0, 10.0),
+    ranged_whole("Pan speed", "spacemouse.pan_speed", "\u{d7}", 1.0, 10.0),
     Row::Check("Reverse vertical pan direction", "spacemouse.reverse_pan_y"),
     Row::Check("Reverse horizontal pan direction", "spacemouse.reverse_pan_x"),
     Row::Check("Reverse zoom direction", "spacemouse.reverse_zoom"),
@@ -199,8 +199,8 @@ static MOUSE: [Row; 23] = [
     Row::Check("Automatically pan while moving object", "input.auto_pan"),
     Row::Check("Use zoom acceleration", "input.zoom_acceleration"),
     Row::Check("Automatic", "input.zoom_speed_auto"),
-    whole("Zoom speed", "input.zoom_speed", ""),
-    whole("Auto pan speed", "input.auto_pan_acceleration", ""),
+    ranged_whole("Zoom speed", "input.zoom_speed", "\u{d7}", 1.0, 10.0),
+    ranged_whole("Auto pan speed", "input.auto_pan_acceleration", "\u{d7}", 1.0, 10.0),
     Row::Habit("Two-finger scroll pans", "two_finger_pans"),
     Row::Habit("Smooth panning and zoom", "smooth_motion"),
     Row::Group("Drag Gestures"),
@@ -568,7 +568,7 @@ static VIEWER3D_GENERAL: [Row; 10] = [
     Row::Group("Camera Options"),
     ranged_real("Rotation increment", "camera.rotation_increment", "deg", 0.0, 359.0),
     Row::Check("Redraw while moving", "camera.animation_enabled"),
-    ranged_whole("Redraw speed", "camera.moving_speed_multiplier", "", 1.0, 5.0),
+    ranged_whole("Redraw speed", "camera.moving_speed_multiplier", "\u{d7}", 1.0, 5.0),
 ];
 
 static VIEWER3D_OPENGL: [Row; 11] = [

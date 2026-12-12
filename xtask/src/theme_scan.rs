@@ -12,6 +12,7 @@ const GRID_BUDGET: &str = include_str!("../../crates/app/src/theme/grid_budget.t
 const FRAME_TOUCH_BUDGET: &str = include_str!("../../crates/app/src/theme/frame_touch_budget.txt");
 const HAND_BUILT_DIALOG_FRAMES: usize = 4;
 const BARE_TRUNCATE_BUDGET: usize = 175;
+const AD_HOC_DECIMALS: &str = include_str!("../checks/ad-hoc-decimals.txt");
 const PATH_TEXT_BUDGET: usize = 4;
 
 pub fn run(args: &[&str]) -> ExitCode {
@@ -40,6 +41,8 @@ pub fn run(args: &[&str]) -> ExitCode {
     muted_value_faults(&root, &mut problems);
     bare_truncate_faults(&root, &mut problems);
     path_text_faults(&root, &mut problems);
+    listed_faults(&root, ad_hoc_decimal, AD_HOC_DECIMALS, "ad_hoc_decimals", "format a length or angle with shell::model field_length, length_text or angle_text", &mut problems);
+    listed_faults(&root, raw_net_display, "", "raw_net_display", "show a net name with shell::net_name::display_net", &mut problems);
     glyph_faults(&root, &mut problems);
     zero_faults(&root, motion_faults, "use a token of crate::theme::motion", &mut problems);
     motion_literal_faults(&root, &mut problems);
@@ -170,6 +173,52 @@ fn bare_truncate_faults(root: &Path, problems: &mut Vec<String>) {
         problems.push(format!("{} bare truncates, {BARE_TRUNCATE_BUDGET} allowed; the last ones:\n{}", found.len(), found.iter().rev().take(5).cloned().collect::<Vec<_>>().join("\n")));
     } else if found.len() < BARE_TRUNCATE_BUDGET {
         problems.push(format!("{} bare truncates, {BARE_TRUNCATE_BUDGET} in the budget: lower it", found.len()));
+    }
+}
+
+fn ad_hoc_decimal(line: &str) -> bool {
+    line.match_indices(":.").any(|(at, _)| {
+        line[at + 2..].starts_with(|c: char| c.is_ascii_digit())
+            && line[..at].rsplit_once('{').is_some_and(|(_, field)| !field.contains('}'))
+    })
+}
+
+fn raw_net_display(line: &str) -> bool {
+    const NAMES: &[&str] = &["net", "net_name", "net.name", "net.net_name", "row_of.net", "failure.net", "sel.reference", "highlight.net", "sheet_net", "facts.net"];
+    ["text(", "cell("].iter().any(|call| line.match_indices(*call).any(|(at, _)| {
+        if line[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+            return false;
+        }
+        let arg = line[at + call.len()..].trim_start().trim_start_matches('&');
+        let name = arg.split([')', ',', ' ']).next().unwrap_or_default();
+        let name = name.split_once('(').map_or(name, |(method, _)| method.rsplit_once('.').map_or(method, |(receiver, _)| receiver));
+        NAMES.contains(&name) || (arg.starts_with("format!(") && !arg.contains("display_net(")
+            && (arg.contains("{net}") || arg.contains("{net_name}") || NAMES[2..].iter().any(|name| arg.contains(*name))))
+    }))
+}
+
+fn listed_faults(root: &Path, check: fn(&str) -> bool, list: &str, label: &str, fix: &str, problems: &mut Vec<String>) {
+    let allowed: std::collections::BTreeSet<&str> = list.lines().filter(|line| !line.is_empty()).collect();
+    let mut files = Vec::new();
+    sources(root, &mut files);
+    let mut found: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for file in &files {
+        let text = std::fs::read_to_string(file).expect("a source file reads");
+        for (_, line) in outside_tests(&text) {
+            if check(line) {
+                let path = file.strip_prefix(root).unwrap_or(file).to_string_lossy().replace('\\', "/");
+                found.insert(format!("{path}|{}", line.trim()));
+            }
+        }
+    }
+    println!("{label}: {} now, {} in the list", found.len(), allowed.len());
+    let new: Vec<&String> = found.iter().filter(|entry| !allowed.contains(entry.as_str())).collect();
+    if !new.is_empty() {
+        problems.push(format!("{} places {label} allows no new one; {fix}:\n{}", new.len(), new.iter().map(|entry| entry.to_string()).collect::<Vec<_>>().join("\n")));
+    }
+    let stale: Vec<&&str> = allowed.iter().filter(|entry| !found.contains(**entry)).collect();
+    if !stale.is_empty() {
+        problems.push(format!("{} stale {label} entries; remove them from xtask/checks:\n{}", stale.len(), stale.iter().map(|entry| entry.to_string()).collect::<Vec<_>>().join("\n")));
     }
 }
 

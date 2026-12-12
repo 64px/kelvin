@@ -6,7 +6,6 @@ use std::borrow::Cow;
 use kelvin_engine::libeval::units::wild_compare_string;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::layer::{B_CU, F_CU, PcbLayerId};
-use kelvin_engine::sch::common::unescape_string;
 use kelvin_engine::sch::lib_symbol::str_num_cmp_ignore_case;
 use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, row, text, text_input};
 
@@ -49,7 +48,7 @@ fn nets(names: &[String], filter: &str, mixed: bool) -> Vec<Choice> {
         .iter()
         .enumerate()
         .skip(1)
-        .map(|(code, name)| Choice { value: code as i32, label: unescape_string(name), layer: false })
+        .map(|(code, name)| Choice { value: code as i32, label: super::super::net_name::display_net(name), layer: false })
         .filter(|c| matches(&c.label))
         .collect();
     listed.sort_by(|a, b| str_num_cmp_ignore_case(&a.label, &b.label));

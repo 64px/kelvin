@@ -87,11 +87,11 @@ impl Row {
         Row { name: name.into(), label: label.into(), group: group.into(), kind, unit: unit.into(), choices: Vec::new(), value, writable: true }
     }
 
-    fn shown(&self) -> String {
+    fn shown(&self, units: EdaUnits) -> String {
         match (&self.kind, &self.value) {
             (Kind::Text, Value::String(text)) => text.clone(),
-            (Kind::Length, value) => string_from_value(&MICROMETRES, EdaUnits::Mm, (value.as_f64().unwrap_or(0.0) * 1000.0).round(), false, EdaDataType::Distance),
-            (Kind::Angle, value) => trimmed(value.as_f64().unwrap_or(0.0)),
+            (Kind::Length, value) => string_from_value(&MICROMETRES, units, (value.as_f64().unwrap_or(0.0) * 1000.0).round(), false, EdaDataType::Distance),
+            (Kind::Angle, value) => crate::shell::model::field_angle(value.as_f64().unwrap_or(0.0)),
             (Kind::Integer, value) => value.as_i64().unwrap_or(0).to_string(),
             (Kind::Colour, Value::Object(c)) => hex(c),
             _ => String::new(),
@@ -101,11 +101,6 @@ impl Row {
     fn choice(&self) -> String {
         self.value.as_str().unwrap_or_default().to_owned()
     }
-}
-
-fn trimmed(value: f64) -> String {
-    let text = format!("{value:.4}");
-    text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
 fn hex(c: &serde_json::Map<String, Value>) -> String {
@@ -127,11 +122,11 @@ fn parse_colour(text: &str) -> Result<Value, String> {
     Ok(json!({ "r": byte(0)?, "g": byte(2)?, "b": byte(4)?, "a": if digits.len() == 8 { byte(6)? } else { 1.0 } }))
 }
 
-fn parse(row: &Row, text: &str) -> Result<Value, String> {
+fn parse(row: &Row, text: &str, units: EdaUnits) -> Result<Value, String> {
     let number = |what: &str| text.trim().parse::<f64>().map_err(|_| format!("{what} must be a number."));
     match row.kind {
         Kind::Text => Ok(json!(text)),
-        Kind::Length => Ok(json!(value_from_string(&MICROMETRES, EdaUnits::Mm, text, EdaDataType::Distance) as f64 / 1000.0)),
+        Kind::Length => Ok(json!(value_from_string(&MICROMETRES, units, text, EdaDataType::Distance) as f64 / 1000.0)),
         Kind::Angle => number(&row.label).map(|v| json!(v)),
         Kind::Integer => text.trim().parse::<i64>().map(|v| json!(v)).map_err(|_| format!("{} must be a whole number.", row.label)),
         Kind::Colour => parse_colour(text),
@@ -153,12 +148,12 @@ pub struct Rows {
 }
 
 impl Rows {
-    pub fn sync(&mut self, item: Option<usize>, rows: Vec<Row>) {
+    pub fn sync(&mut self, item: Option<usize>, rows: Vec<Row>, units: EdaUnits) {
         let same = self.item == item && self.fields.len() == rows.len() && self.fields.iter().zip(&rows).all(|(f, r)| f.row.name == r.name);
         if !same {
             self.item = item;
             self.fields = rows.into_iter().map(|row| {
-                let shown = row.shown();
+                let shown = row.shown(units);
                 Field { edit: TextEdit::new(shown.clone()), row, shown, was_focused: false }
             })
             .collect();
@@ -167,7 +162,7 @@ impl Rows {
         for (field, row) in self.fields.iter_mut().zip(rows) {
             let pending = field.edit.text != field.shown;
             field.row = row;
-            let shown = field.row.shown();
+            let shown = field.row.shown(units);
             if !pending && field.edit.text != shown {
                 field.edit.replace_text(shown.clone());
             }
@@ -229,6 +224,7 @@ fn rows_mut(s: &mut State, tab: Tab) -> &mut Rows {
 }
 
 pub fn commit(s: &mut State, tab: Tab, i: usize) {
+    let units = s.doc.cursor.units.eda();
     let rows = rows_mut(s, tab);
     let item = rows.item;
     let Some(field) = rows.fields.get_mut(i) else { return };
@@ -237,7 +233,7 @@ pub fn commit(s: &mut State, tab: Tab, i: usize) {
         return;
     }
     let name = field.row.name.clone();
-    let value = match parse(&field.row, &text) {
+    let value = match parse(&field.row, &text, units) {
         Ok(value) => value,
         Err(message) => {
             s.ds.as_mut().expect("the editor is open").failure = Some((tab, name, message));
@@ -328,10 +324,15 @@ fn control(s: &State, tab: Tab, i: usize, field: &Field, open: bool) -> El {
                     commit(s, tab, i);
                 });
             let swatch = (field.row.kind == Kind::Colour).then(|| {
-                let fill = field.row.value.as_object().map_or(Color::TRANSPARENT, |_| rune::color::hex(&field.row.shown()).unwrap_or(Color::TRANSPARENT));
+                let fill = field.row.value.as_object().map_or(Color::TRANSPARENT, |_| rune::color::hex(&field.row.shown(s.doc.cursor.units.eda())).unwrap_or(Color::TRANSPARENT));
                 el().size(12.0, 12.0).radius(radius::ROW / 2.0).fill(fill).border(0.5, c.edge)
             });
-            well(c).children(swatch).child(input).children((!field.row.unit.is_empty()).then(|| text(field.row.unit.clone()).font(ty::LABEL).color(c.ink_muted)))
+            let unit = match field.row.kind {
+                Kind::Length => s.doc.cursor.units.short_name(),
+                Kind::Angle => "°",
+                _ => &field.row.unit,
+            };
+            well(c).children(swatch).child(input).children((!unit.is_empty()).then(|| text(unit.to_owned()).font(ty::LABEL).color(c.ink_muted)))
         }
     }
 }
@@ -503,7 +504,9 @@ pub fn status(s: &State) -> El {
     let live = |label: &str, sizing: &str, value: &rune::LiveText| {
         row().gap(6.0).items_center().child(text(label.to_owned()).font(ty::LABEL).color(c.ink_muted)).child(text(sizing.to_owned()).live_text(value).font(ty::FIGURE).color(c.ink))
     };
-    let page = format!("{} {:.0} x {:.0} mm", state.page.type_as_string(), state.page.width_mm(), state.page.height_mm());
+    let (width, unit) = crate::shell::model::length((state.page.width_mm() * 1e6).round() as i64, s.doc.cursor.units);
+    let height = crate::shell::model::length((state.page.height_mm() * 1e6).round() as i64, s.doc.cursor.units).0;
+    let page = format!("{} {width} x {height} {unit}", state.page.type_as_string());
     row().key("status")
         .h(space::STATUS_H)
         .px(space::EDGE)
@@ -514,7 +517,7 @@ pub fn status(s: &State) -> El {
             row().gap(20.0)
                 .items_center()
                 .child(live("Zoom", "00000%", &s.zoom))
-                .child(text("X 00000.000  Y 00000.000  mm").live_text(&s.cursor).font(ty::FIGURE).color(c.ink))
+                .child(text(format!("X 00000.0000  Y 00000.0000  {}", s.doc.cursor.units.short_name())).live_text(&s.cursor).font(ty::MONO).color(c.ink))
                 .child(row().gap(6.0).items_center().child(text("Grid").font(ty::LABEL).color(c.ink_muted)).child(text(super::tools::grid_label(s)).font(ty::FIGURE).color(c.ink))),
         )
         .child(spacer())

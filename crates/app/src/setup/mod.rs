@@ -228,7 +228,7 @@ fn fill(kind: Kind, query: &str, value: &Value, units: EdaUnits) -> Body {
         "board_finish" => Body::Finish(finish::Draft::load(value)),
         "zone_hatch_offsets" => Body::Hatch(hatch::Draft::load(value, units)),
         "tuning_profiles" => Body::Profiles(profiles::Draft::load(value, units)),
-        "schematic_formatting" => Body::SchFormatting(sch_formatting::Draft::load(value)),
+        "schematic_formatting" => Body::SchFormatting(sch_formatting::Draft::load(value, units)),
         "schematic_annotation" => Body::SchAnnotation(sch_annotation::Draft::load(value)),
         "field_name_templates" => Body::FieldNames(field_names::Draft::load(value)),
         "pin_map" => Body::PinMap(pin_map::Draft::load(value)),

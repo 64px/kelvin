@@ -7,8 +7,8 @@ use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, TextEdit, Tx, col, el, row, sp
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use serde_json::json;
 
-use super::model::typed_text;
-use super::palette::form::{exact_length, length_nm};
+use super::model::{field_length, typed_text};
+use super::palette::form::length_nm;
 use super::{State, View};
 use crate::theme::{motion, radius, space, text as ty};
 
@@ -119,7 +119,7 @@ impl State {
             return;
         }
         pane.active = (row, column);
-        let mut edit = TextEdit::new(typed.map_or_else(|| exact_length(pane.rows[row][column], units), str::to_owned).as_str());
+        let mut edit = TextEdit::new(typed.map_or_else(|| field_length(pane.rows[row][column], units), str::to_owned).as_str());
         if typed.is_none() {
             edit.set_selection(0, edit.text.len());
         }
@@ -234,16 +234,15 @@ fn sized(e: El, column: usize) -> El {
 fn cell(s: &State, p: &VertexPane, at: usize, column: usize) -> El {
     let c = &s.theme.c;
     let axis = column - 1;
+    let unit = s.doc.cursor.units.short_name();
+    let suffix = text(unit).font(ty::LABEL).color(c.ink_muted);
     if p.cell == Some((at, axis)) {
-        let input = text_input(&p.edit, ty::FIGURE).color(c.ink)
+        let input = text_input(&p.edit, ty::MONO).color(c.ink)
             .key(EDIT)
             .label(if axis == 0 { "X" } else { "Y" })
             .single_line()
-            .px(space::ROW_PAD)
-            .py(3.0)
-            .radius(radius::TIP)
-            .fill(c.well)
-            .border(1.0, c.accent)
+            .grow(1.0)
+            .min_w(0.0)
             .caret(c.accent, c.accent_wash)
             .on_edit(|s: &mut State| &mut open_pane(s).edit)
             .on_input_key(|s: &mut State, ev, tx| {
@@ -255,19 +254,20 @@ fn cell(s: &State, p: &VertexPane, at: usize, column: usize) -> El {
                 }
                 true
             });
-        return sized(input, column);
+        let well = row().items_center().gap(crate::theme::step::S1).px(space::ROW_PAD).py(3.0).radius(radius::TIP).fill(c.well).border(1.0, c.accent);
+        return sized(well.child(input).child(suffix), column);
     }
-    let shown = exact_length(p.rows[at][axis], s.doc.cursor.units);
+    let shown = super::model::length(p.rows[at][axis], s.doc.cursor.units).0;
     let active = p.active == (at, axis);
-    let body = text(shown.clone()).font(ty::FIGURE).color(c.ink).truncate().help_when_truncated(shown.clone());
-    sized(row().key(cell_key(at, axis)).h(ROW_H - 2.0).px(space::ROW_PAD).items_center().radius(radius::TIP).child(body), column)
+    let body = text(shown.clone()).font(ty::MONO).color(c.ink).min_w(0.0).truncate().help_when_truncated(shown.clone());
+    sized(row().key(cell_key(at, axis)).h(ROW_H - 2.0).px(space::ROW_PAD).items_center().justify_end().gap(crate::theme::step::S1).radius(radius::TIP).child(body).child(suffix), column)
         .fill(if active { c.active } else { rune::Color::TRANSPARENT })
         .hover(c.hover).press(c.pressed)
         .cursor(Cursor::Text)
         .motion(motion::FAST)
         .focusable(active)
         .role("button")
-        .label(format!("{} of corner {}: {shown}", if axis == 0 { "X" } else { "Y" }, at + 1))
+        .label(format!("{} of corner {}: {shown} {unit}", if axis == 0 { "X" } else { "Y" }, at + 1))
         .on_press_tx(move |s: &mut State, tx| {
             s.vertex_commit(0, 0, tx);
             if open_pane(s).active == (at, axis) {
@@ -298,9 +298,8 @@ pub(super) fn section(s: &State) -> Option<El> {
     let p = s.vertex_pane.as_ref()?;
     let c = &s.theme.c;
     let k = crate::theme::kit(c);
-    let unit = s.doc.cursor.units.short_name();
     let head = |label: String, column: usize| sized(row().h(30.0).px(space::ROW_PAD).items_center().child(text(label).font(ty::LABEL_STRONG).color(c.ink)), column);
-    let header = row().h(30.0).px(8.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.edge).child(head("#".into(), 0)).child(head(format!("X ({unit})"), 1)).child(head(format!("Y ({unit})"), 2));
+    let header = row().h(30.0).px(8.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.edge).child(head("#".into(), 0)).child(head("X".into(), 1)).child(head("Y".into(), 2));
     let body = if p.id.is_none() {
         row().px(space::ROW_PAD).py(8.0).child(text("Select a zone or a polygon to edit its corners.").font(ty::LABEL).color(c.ink_muted).wrap())
     } else {

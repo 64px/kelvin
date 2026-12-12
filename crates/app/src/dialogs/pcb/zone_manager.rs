@@ -71,8 +71,8 @@ pub fn pick(s: &State, row: usize) -> Option<Pick> {
     let zone = *manager_zones(board).get(row)?;
     let layers: Vec<_> = s.doc.layers.iter().filter(|layer| zone.layers.contains(PcbLayerId(i32::from(layer.id.0)))).collect();
     let name = if zone.name.is_empty() { "(unnamed)" } else { zone.name.as_str() };
-    let net = board.net_name(zone.net);
-    let net = if net.is_empty() { "no net" } else { net };
+    let net = crate::shell::net_name::display_net(board.net_name(zone.net));
+    let net = if net.is_empty() { "no net" } else { net.as_str() };
     let label = format!("{name}  \u{b7}  {net}  \u{b7}  {}", layers.iter().map(|layer| layer.name.as_str()).collect::<Vec<_>>().join(", "));
     Some(Pick { value: zone.uuid.to_string(), label, color: layers.first().map(|layer| s.layer_color(layer.id)) })
 }
@@ -188,7 +188,7 @@ pub fn facts(s: &State, uuid: &str) -> Option<Facts> {
     let (min_y, max_y) = points.iter().fold((i32::MAX, i32::MIN), |(lo, hi), p| (lo.min(p.y), hi.max(p.y)));
     Some(Facts {
         name: zone.name.clone(),
-        net: board.net_name(zone.net).to_owned(),
+        net: crate::shell::net_name::display_net(board.net_name(zone.net)),
         layers,
         area_mm2: (shoelace(points) - holes) / 1.0e12,
         centre_mm: (f64::from(min_x / 2 + max_x / 2) / 1.0e6, f64::from(min_y / 2 + max_y / 2) / 1.0e6),

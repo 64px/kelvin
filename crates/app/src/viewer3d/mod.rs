@@ -831,7 +831,7 @@ fn set_layer_shown(cfg: &mut Eda3dViewerSettings, action: Action, shown: bool) {
 
 fn net_text(board: &Board, net_settings: &NetSettings, net: i32) -> String {
     let name = board.net_name(net);
-    format!("Net {name}  Net class {}", net_settings.effective_net_class(name).human_readable_name())
+    format!("Net {}  Net class {}", crate::shell::net_name::display_net(name), net_settings.effective_net_class(name).human_readable_name())
 }
 
 fn describe_item(board: &Board, net_settings: &NetSettings, item: BoardItemRef) -> String {

@@ -8,7 +8,7 @@ use rune_kit::{Checkbox, Kit, Select};
 use serde_json::{Map, Value, json};
 
 use super::zone_defaults::Zones;
-use super::fields::{INPUT_W, Length, input, labelled_at, required, units_label};
+use super::fields::{INPUT_W, Length, unit_input, labelled_at, required, units_label};
 use super::{Body, Fault, body_mut, dialog, toggle_menu};
 use crate::shell::State;
 use crate::theme::{space, text as ty};
@@ -139,13 +139,13 @@ impl Draft {
         let rows = LAYER_CLASSES.iter().zip(&self.classes).enumerate().map(|(i, ((label, prefix, has_text), class))| {
             let key = format!("{prefix}_line_width");
             let invalid = fault.is_some_and(|f| f.field == key);
-            let line = input(k, &class.line.edit, key, invalid, CELL_W, move |s: &mut State| &mut draft(s).classes[i].line.edit);
+            let line = unit_input(k, &class.line.edit, key, invalid, CELL_W, units_label(units), move |s: &mut State| &mut draft(s).classes[i].line.edit);
             let mut cells = vec![line];
             if *has_text {
                 cells.extend(TEXT_LENGTHS.iter().enumerate().map(|(j, suffix)| {
                     let key = format!("{prefix}_{suffix}");
                     let invalid = fault.is_some_and(|f| f.field == key);
-                    input(k, &class.text[j].edit, key, invalid, CELL_W, move |s: &mut State| &mut draft(s).classes[i].text[j].edit)
+                    unit_input(k, &class.text[j].edit, key, invalid, CELL_W, units_label(units), move |s: &mut State| &mut draft(s).classes[i].text[j].edit)
                 }));
                 let italic = Checkbox::new(class.italic).label(format!("{label} italic")).hide_label().on_toggle(move |s: &mut State| {
                     let class = &mut draft(s).classes[i];
@@ -204,13 +204,13 @@ impl Draft {
             .gap(8.0)
             .child(position_choice)
             .child(check("Keep text aligned", "When checked, dimension text will be kept aligned with dimension lines", self.keep_aligned, |d| d.keep_aligned = !d.keep_aligned))
-            .child(labelled_at(c, "Arrow length:", DIM_LABEL_W, input(k, &self.arrow.edit, "dimension_arrow_length".into(), fault.is_some_and(|f| f.field == "dimension_arrow_length"), INPUT_W, |s: &mut State| &mut draft(s).arrow.edit), Some(unit)))
+            .child(labelled_at(c, "Arrow length:", DIM_LABEL_W, unit_input(k, &self.arrow.edit, "dimension_arrow_length".into(), fault.is_some_and(|f| f.field == "dimension_arrow_length"), INPUT_W, unit, |s: &mut State| &mut draft(s).arrow.edit), None))
             .child(labelled_at(
                 c,
                 "Extension line offset:",
                 DIM_LABEL_W,
-                input(k, &self.offset.edit, "dimension_extension_offset".into(), fault.is_some_and(|f| f.field == "dimension_extension_offset"), INPUT_W, |s: &mut State| &mut draft(s).offset.edit),
-                Some(unit),
+                unit_input(k, &self.offset.edit, "dimension_extension_offset".into(), fault.is_some_and(|f| f.field == "dimension_extension_offset"), INPUT_W, unit, |s: &mut State| &mut draft(s).offset.edit),
+                None,
             ));
         col()
             .gap(24.0)

@@ -724,7 +724,7 @@ impl State {
             entries.push((Action::GerbHighlightComponent, format!("Highlight Items of Component '{}'", attributes.component)));
         }
         if attributes.kind & NET_NET != 0 {
-            entries.push((Action::GerbHighlightNet, format!("Highlight Items of Net '{}'", kelvin_engine::font::strings::unescape_string(&attributes.net_name))));
+            entries.push((Action::GerbHighlightNet, format!("Highlight Items of Net '{}'", crate::shell::net_name::display_net(&attributes.net_name))));
         }
         if let Some(aperture) = aperture {
             if !aperture.function.is_empty() {

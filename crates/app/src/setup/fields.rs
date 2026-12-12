@@ -23,7 +23,7 @@ pub struct Length {
 
 pub fn units_label(units: EdaUnits) -> &'static str {
     match units {
-        EdaUnits::Mils => "mils",
+        EdaUnits::Mils => "mil",
         EdaUnits::Inch => "in",
         _ => "mm",
     }
@@ -113,6 +113,11 @@ const UNITY: IuScale = IuScale::new(1.0);
 impl Ratio {
     pub fn new(value: f64) -> Ratio {
         let shown = string_from_value(&UNITY, EdaUnits::Unscaled, value, false, EdaDataType::Distance);
+        Ratio { edit: TextEdit::new(&shown), shown, value, units: EdaUnits::Unscaled }
+    }
+
+    pub fn angle(value: f64) -> Ratio {
+        let shown = crate::shell::model::field_angle(value);
         Ratio { edit: TextEdit::new(&shown), shown, value, units: EdaUnits::Unscaled }
     }
 
@@ -251,11 +256,19 @@ pub fn ratio(value: &Ratio, field: &str) -> Result<f64, (String, String)> {
 }
 
 pub fn input(k: &Kit, edit: &TextEdit, key: String, invalid: bool, width: f32, on_edit: impl for<'a> Fn(&'a mut State) -> &'a mut TextEdit + 'static) -> El {
-    input_enabled(k, edit, key, invalid, width, true, on_edit)
+    TextInput::new(edit).width(Some(width)).invalid(invalid).label(key.clone()).on_edit(on_edit).build(k).key(key)
 }
 
-pub fn input_enabled(k: &Kit, edit: &TextEdit, key: String, invalid: bool, width: f32, enabled: bool, on_edit: impl for<'a> Fn(&'a mut State) -> &'a mut TextEdit + 'static) -> El {
-    TextInput::new(edit).width(Some(width)).invalid(invalid).disabled(!enabled).label(key.clone()).on_edit(on_edit).build(k).key(key)
+pub fn unit_input(k: &Kit, edit: &TextEdit, key: String, invalid: bool, width: f32, unit: &'static str, on_edit: impl for<'a> Fn(&'a mut State) -> &'a mut TextEdit + 'static) -> El {
+    TextInput::new(edit)
+        .width(Some(width))
+        .invalid(invalid)
+        .label(key.clone())
+        .text_style(ty::FIGURE)
+        .trailing(text(unit).font(ty::LABEL).color(k.c.text_muted))
+        .on_edit(on_edit)
+        .build(k)
+        .key(key)
 }
 
 pub fn labelled(c: &Colors, label: &str, field: El, units: Option<&str>) -> El {

@@ -243,7 +243,7 @@ fn load_vias(form: &mut Form, vias: &[&Via]) {
         fill_length(form, &format!("{side}_post_machining_size"), common(vias.iter().map(|v| props(v).size)));
         fill_length(form, &format!("{side}_post_machining_depth"), common(vias.iter().map(|v| props(v).depth)));
         if let Some(angle) = common(vias.iter().map(|v| props(v).angle)) {
-            form.fill_number(&format!("{side}_post_machining_angle"), f64::from(angle) / 10.0);
+            form.fill_angle(&format!("{side}_post_machining_angle"), f64::from(angle) / 10.0);
         }
     }
     fill_toggle(form, "teardrops", common(vias.iter().map(|v| v.teardrop.enabled)));

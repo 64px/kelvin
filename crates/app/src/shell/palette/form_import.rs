@@ -12,7 +12,7 @@ use super::hotkeys::button;
 use super::super::State;
 use super::super::chrome::{Cut, cut};
 use super::super::home::shown;
-use super::super::model::{Units, field_length};
+use super::super::model::{field_length, length};
 use crate::theme::{Colors, motion, radius, text as ty};
 
 const RECENT_SHOWN: usize = 5;
@@ -161,12 +161,8 @@ fn readout(form: &Form) -> Option<String> {
     let (width, height) = draft.native?;
     let scale = scale_of(form)?;
     let units = form.units;
-    let size = |nm: f64| trim(&field_length((nm * scale).round() as i64, units));
-    let unit = match units {
-        Units::Mm => "mm",
-        Units::Mil => "mil",
-        Units::Inch => "in",
-    };
+    let size = |nm: f64| length((nm * scale).round() as i64, units).0;
+    let unit = units.short_name();
     let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
     let mut held = vec![plural(draft.shapes, "shape", "shapes")];
     if draft.texts > 0 {
@@ -190,11 +186,7 @@ pub fn summary(form: &Form) -> String {
         format!("{items} items")
     };
     let grouped = form.values().get("group").and_then(Value::as_bool).unwrap_or(false) && items >= 2;
-    let unit = match form.units {
-        Units::Mm => "mm",
-        Units::Mil => "mil",
-        Units::Inch => "in",
-    };
+    let unit = form.units.short_name();
     let after = if form.values().get("placement").and_then(Value::as_str) == Some("position") {
         format!("They land at X {} {unit}, Y {} {unit}.", text_of(form, "x").trim(), text_of(form, "y").trim())
     } else if sheet {

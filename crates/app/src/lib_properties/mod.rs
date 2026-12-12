@@ -16,8 +16,8 @@ use serde_json::{Value, json};
 pub use fields::FieldDraft;
 pub use view::view;
 
-use crate::shell::model::Units;
-use crate::shell::palette::form::{exact_length, length_nm};
+use crate::shell::model::{Units, field_length};
+use crate::shell::palette::form::length_nm;
 use crate::shell::State;
 use crate::theme::kit;
 
@@ -174,7 +174,7 @@ impl LibProperties {
             numbers: symbol.show_pin_numbers,
             names: symbol.show_pin_names,
             inside: symbol.pin_name_offset != 0,
-            offset: TextEdit::new(&exact_length(nm_of_iu(symbol.pin_name_offset), display)),
+            offset: TextEdit::new(&field_length(nm_of_iu(symbol.pin_name_offset), display)),
             unit_count: TextEdit::new(&symbol.unit_count.to_string()),
             interchangeable,
             unit_names: unit_names.iter().map(|name| TextEdit::new(name)).collect(),

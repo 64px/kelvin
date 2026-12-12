@@ -107,7 +107,7 @@ fn layer_default(s: &mut State) {
     let Some(row) = s.doc.layers.iter().find(|row| row.name == name) else { return };
     let width = line_thickness(s.engine.as_ref().and_then(|engine| engine.project.as_ref()), PcbLayerId(i32::from(row.id.0)));
     if let Some(form) = s.palette.form.as_mut() {
-        form.fill("width", &(f64::from(width) / 1e6).to_string());
+        form.fill_length("width", i64::from(width));
     }
     crate::shell::palette::form::check(s);
 }

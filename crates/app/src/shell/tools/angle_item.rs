@@ -89,7 +89,7 @@ pub fn overlay(s: &State, points: &[V2], links: &[(usize, usize)], marked: &[usi
         }
         let middle = (corner.start + corner.sweep / 2.0).to_radians();
         let direction = [middle.cos(), middle.sin()];
-        let label = format!("{:.1}°", corner.angle);
+        let label = crate::shell::model::angle_text(f64::from(corner.angle));
         let (width, height) = (GLYPH_WIDTH * label.chars().count() as f32, GLYPH_HEIGHT);
         let clearance = (direction[0].abs() * width + direction[1].abs() * height) / 2.0;
         let offset = RADIUS + BORDER + clearance;

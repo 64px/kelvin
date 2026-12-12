@@ -159,6 +159,14 @@ pub(crate) fn loaded<T: Params + Default>(new: fn() -> JsonSettings<T>) -> JsonS
     settings
 }
 
+fn length_scale(unit: &str) -> Option<f64> {
+    match unit {
+        "mils" => Some(25_400.0),
+        "mm" => Some(1_000_000.0),
+        _ => None,
+    }
+}
+
 fn shown(value: f64) -> String {
     let text = format!("{value:.6}");
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
@@ -396,9 +404,14 @@ impl Preferences {
                 page.rows
                     .iter()
                     .map(|row| match row {
-                        Row::Number { path, scale, .. } => {
+                        Row::Number { path, scale, unit, .. } => {
                             let value = self.json(page.file, path).and_then(Value::as_f64).unwrap_or_default() * scale;
-                            TextEdit::new(if *path == "appearance.hicontrast_dimming_factor" { format!("{value:.0}") } else { shown(value) })
+                            match length_scale(unit) {
+                                Some(nm) => TextEdit::new(crate::shell::model::field_length((value * nm).round() as i64, self.units_of(page.file))),
+                                _ if *unit == "deg" => TextEdit::new(crate::shell::model::field_angle(value)),
+                                _ if *path == "appearance.hicontrast_dimming_factor" => TextEdit::new(format!("{value:.0}")),
+                                _ => TextEdit::new(shown(value)),
+                            }
                         }
                         Row::Text(_, path @ ("git.authorName" | "git.authorEmail")) => {
                             let stored = self.json(page.file, path).and_then(Value::as_str).unwrap_or_default();
@@ -745,17 +758,24 @@ impl State {
         preferences.invalid.retain(|bad| *bad != (page, row));
         match &PAGES[page].rows[row] {
             Row::Text(_, path) => preferences.put(file, path, Value::String(preferences.edits[page][row].text.clone())),
-            Row::Number { path, scale, whole, range, .. } => match text.parse::<f64>() {
-                Ok(typed) if typed.is_finite() => {
-                    let typed = range.map_or(typed, |(min, max)| typed.clamp(min, max));
-                    preferences.edits[page][row] = TextEdit::new(shown(typed));
-                    let stored = typed / scale;
-                    let integer = *whole || preferences.json(file, path).is_some_and(Value::is_i64);
-                    let value = if integer { Value::from(stored.round() as i64) } else { Value::from((stored * 1e6).round() / 1e6) };
-                    preferences.put(file, path, value);
+            Row::Number { path, scale, whole, range, unit, .. } => {
+                let Some(typed) = text.parse::<f64>().ok().filter(|v| v.is_finite()) else {
+                    preferences.invalid.push((page, row));
+                    return;
+                };
+                let value = match length_scale(unit) {
+                    Some(nm) => preferences.units_of(file).to_nm(typed) as f64 / nm,
+                    None => typed,
+                };
+                let clamped = range.map_or(value, |(min, max)| value.clamp(min, max));
+                if clamped != value && length_scale(unit).is_none() {
+                    preferences.edits[page][row] = TextEdit::new(shown(clamped));
                 }
-                _ => preferences.invalid.push((page, row)),
-            },
+                let stored = clamped / scale;
+                let integer = *whole || preferences.json(file, path).is_some_and(Value::is_i64);
+                let saved = if integer { Value::from(stored.round() as i64) } else { Value::from((stored * 1e6).round() / 1e6) };
+                preferences.put(file, path, saved);
+            }
             _ => {}
         }
     }

@@ -215,7 +215,7 @@ pub static FOOTPRINT_PAD_PROPERTIES: Dialog = Dialog {
 
 fn check(values: &Values) -> Option<(&'static str, String)> {
     if shown(values, "primitives") {
-        if let Err(reason) = pad_primitives::parse(text(values, "primitives")) {
+        if let Err(reason) = pad_primitives::parse(text(values, "primitives"), crate::shell::model::Units::Mm) {
             return Some(("primitives", reason));
         }
     }
@@ -228,7 +228,7 @@ fn check(values: &Values) -> Option<(&'static str, String)> {
             if !shown(&merged, "primitives") {
                 continue;
             }
-            if let Err(reason) = pad_primitives::parse(text(&merged, "primitives")) {
+            if let Err(reason) = pad_primitives::parse(text(&merged, "primitives"), crate::shell::model::Units::Mm) {
                 return Some(("primitives", format!("layer {layer}: {reason}")));
             }
         }
@@ -302,7 +302,7 @@ fn yes_no(on: bool) -> &'static str {
 
 fn load_shape(form: &mut Form, layer: &CopperLayerProps) {
     let props = &layer.shape;
-    form.fill("primitives", &pad_primitives::format(&layer.custom_shapes));
+    form.fill("primitives", &pad_primitives::format(&layer.custom_shapes, form.units));
     form.choose("shape", match props.shape {
         PadShape::Circle => "circle",
         PadShape::Oval => "oval",
@@ -401,11 +401,11 @@ fn load(s: &State, form: &mut Form) {
         [one] => one.name(),
         _ => String::new(),
     };
-    form.subject = subject_line([&format!("Pad {}", pad.number), net.map_or("", String::as_str), &side]);
+    form.subject = subject_line([&format!("Pad {}", pad.number), &net.map_or_else(String::new, |name| crate::shell::net_name::display_net(name)), &side]);
     form.fill("net", net.map_or("", String::as_str));
     form.fill_length("x", i64::from(pad.pos.x));
     form.fill_length("y", i64::from(pad.pos.y));
-    form.fill_number("orientation", { let mut angle = pad.padstack.orientation; angle.normalize180().degrees() });
+    form.fill_angle("orientation", { let mut angle = pad.padstack.orientation; angle.normalize180().degrees() });
     form.choose("fabrication_property", match pad.property {
         PadProp::None => "none",
         PadProp::Bga => "bga",
@@ -453,7 +453,7 @@ fn load(s: &State, form: &mut Form) {
         form.choose(&format!("{side}_post_machining"), machining_key(machining));
         form.fill_length(&format!("{side}_post_machining_size"), i64::from(machining.size));
         form.fill_length(&format!("{side}_post_machining_depth"), i64::from(machining.depth));
-        form.fill_number(&format!("{side}_post_machining_angle"), f64::from(machining.angle) / 10.0);
+        form.fill_angle(&format!("{side}_post_machining_angle"), f64::from(machining.angle) / 10.0);
     }
     form.fill_length("pad_to_die_length", i64::from(pad.pad_to_die_length));
     form.fill("pad_to_die_delay", &pad.pad_to_die_delay.to_string());
@@ -501,7 +501,7 @@ fn load(s: &State, form: &mut Form) {
         _ => "inherited",
     });
     form.choose("zone_custom_shape", if pad.padstack.custom_shape_in_zone_convexhull { "convex_hull" } else { "outline" });
-    form.fill_number("spoke_angle", pad.padstack.thermal_spoke_angle(F_CU).degrees());
+    form.fill_angle("spoke_angle", pad.padstack.thermal_spoke_angle(F_CU).degrees());
     let teardrop = &pad.teardrop;
     form.toggle("teardrops", teardrop.enabled);
     form.choose("teardrop_prefer_zone_connection", yes_no(!teardrop.on_pads_in_zones));
@@ -543,7 +543,7 @@ fn args(values: &Values, form: &Form) -> Values {
         }
     }
     if shown(values, "primitives") {
-        args.insert("primitives".into(), Value::Array(pad_primitives::parse(text(values, "primitives")).expect("check refused primitives text that does not parse")));
+        args.insert("primitives".into(), Value::Array(pad_primitives::parse(text(values, "primitives"), form.units).expect("check refused primitives text that does not parse")));
     }
     if text(values, "padstack_mode") != "normal" {
         let editing = text(values, "editing");
@@ -554,7 +554,7 @@ fn args(values: &Values, form: &Form) -> Values {
             merged.extend(shape.as_object().into_iter().flatten().map(|(name, value)| (name.clone(), value.clone())));
             let mut kept: Map<String, Value> = SHAPE_FIELDS.iter().filter(|name| **name != "primitives" && shown(&merged, name)).filter_map(|name| merged.get(*name).filter(|value| !value.is_null() && value.as_str() != Some("")).map(|value| ((*name).to_owned(), value.clone()))).collect();
             if shown(&merged, "primitives") {
-                kept.insert("primitives".into(), Value::Array(pad_primitives::parse(text(&merged, "primitives")).expect("check refused primitives text that does not parse")));
+                kept.insert("primitives".into(), Value::Array(pad_primitives::parse(text(&merged, "primitives"), form.units).expect("check refused primitives text that does not parse")));
             }
             layers.insert(layer.clone(), Value::Object(kept));
         }

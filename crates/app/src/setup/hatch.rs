@@ -5,7 +5,7 @@ use rune::{El, col, row, text};
 use rune_kit::Kit;
 use serde_json::{Value, json};
 
-use super::fields::{INPUT_W, Length, input, required, units_label};
+use super::fields::{INPUT_W, Length, unit_input, required, units_label};
 use super::{Body, Fault, body_mut};
 use crate::shell::State;
 use crate::theme::text as ty;
@@ -70,12 +70,7 @@ impl Draft {
         let rows = self.layers.iter().enumerate().map(|(i, l)| {
             let field = |key: String, length: &Length, pick: fn(&mut Offset) -> &mut Length| {
                 let invalid = fault.is_some_and(|f| f.field == key);
-                row()
-                    .gap(4.0)
-                    .w(INPUT_W + 32.0)
-                    .items_center()
-                    .child(input(k, &length.edit, key, invalid, INPUT_W, move |s: &mut State| &mut pick(&mut draft(s).layers[i]).edit))
-                    .child(text(unit).font(ty::LABEL).color(c.ink_muted))
+                unit_input(k, &length.edit, key, invalid, INPUT_W + 32.0, unit, move |s: &mut State| &mut pick(&mut draft(s).layers[i]).edit)
             };
             row()
                 .gap(8.0)

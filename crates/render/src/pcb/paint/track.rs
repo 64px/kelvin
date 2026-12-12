@@ -108,7 +108,7 @@ impl Painter<'_> {
                 return LOD_HIDE;
             }
             if track.mid.is_none() {
-                let name_size = self.net_name(track.net).chars().count() as i64 * i64::from(track.width);
+                let name_size = kelvin_engine::font::strings::unescape_string(&self.net_name(track.net)).chars().count() as i64 * i64::from(track.width);
                 let d = track.end - track.start;
                 if i64::from(d.x).pow(2) + i64::from(d.y).pow(2) < name_size * name_size {
                     return LOD_HIDE;
@@ -130,7 +130,7 @@ impl Painter<'_> {
             if self.st.display.net_names < 2 || track.net <= 0 {
                 return;
             }
-            let name = self.net_name(track.net);
+            let name = kelvin_engine::font::strings::unescape_string(&self.net_name(track.net));
             self.render_net_name_for_segment(track.start, track.end, track.width, &name);
             return;
         }
@@ -171,7 +171,7 @@ impl Painter<'_> {
             if self.st.display.net_names < 2 || track.net <= 0 {
                 return;
             }
-            let name = self.net_name(track.net);
+            let name = kelvin_engine::font::strings::unescape_string(&self.net_name(track.net));
             if name.is_empty() {
                 return;
             }
@@ -441,7 +441,7 @@ impl Painter<'_> {
 
     fn draw_via_netname(&mut self, via: &Via, current: PcbLayerId) {
         let board = self.st.board;
-        let net = self.net_name(via.net);
+        let net = kelvin_engine::font::strings::unescape_string(&self.net_name(via.net));
         let show_nets = self.st.display.net_names != 0 && !net.is_empty();
         let show_layers = via.via_type != ViaType::Through;
         if !show_nets && !show_layers {
