@@ -123,7 +123,9 @@ pub fn viewer3d_lights(s: &mut State) {
 
 pub fn viewer3d_swatch(s: &mut State) {
     page(s, 15);
-    s.press_preference_swatch(15, 5);
+    let page = s.preferences.as_ref().expect("open").page;
+    let row = super::pages::PAGES[page].rows.iter().position(|item| matches!(item, super::pages::Row::Swatch(_, "render.opengl_selection_color", _))).expect("selection color");
+    s.press_preference_swatch(page, row);
 }
 
 pub fn search(s: &mut State) {
@@ -189,7 +191,6 @@ pub fn pcb_colors(s: &mut State) {
 
 pub fn grid_list(s: &mut State) {
     page(s, 13);
-    s.grid_list_select(3);
     s.grid_list_edit();
 }
 

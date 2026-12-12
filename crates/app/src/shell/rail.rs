@@ -25,6 +25,7 @@ const TRANSIENT_W: f32 = 120.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Slot {
     Grid,
+    Origin,
     Zoom,
     ZoomLabel,
     Cursor,
@@ -44,7 +45,7 @@ enum Slot {
     Edited,
 }
 
-const DROP_ORDER: [Slot; 11] = [Slot::Tool, Slot::Update, Slot::Keymap, Slot::Author, Slot::UndoCaps, Slot::LastAction, Slot::Page, Slot::JobsText, Slot::ZoomLabel, Slot::Grid, Slot::Zoom];
+const DROP_ORDER: [Slot; 12] = [Slot::Tool, Slot::Update, Slot::Keymap, Slot::Author, Slot::UndoCaps, Slot::LastAction, Slot::Page, Slot::JobsText, Slot::Origin, Slot::ZoomLabel, Slot::Grid, Slot::Zoom];
 
 fn fit(widths: &[(Slot, f32)], room: f32) -> Vec<Slot> {
     let mut kept: Vec<Slot> = widths.iter().map(|(slot, _)| *slot).collect();
@@ -78,7 +79,9 @@ pub fn view(s: &State, frame: &Frame) -> El {
     let c = &s.theme.c;
     let canvas = !s.manager.shown;
     let (grid, unit) = length(s.grid(), s.doc.cursor.units);
+    let grid = if grid.contains('.') { grid.trim_end_matches('0').trim_end_matches('.') } else { &grid };
     let grid_value = format!("{grid} {unit}");
+    let origin = canvas.then(|| s.display_origin_name()).flatten();
     let grid_label = s.tr("Grid");
     let zoom_label = s.tr("Zoom");
     let board = canvas && s.ui.view == View::Board && !s.doc.layers.is_empty();
@@ -117,6 +120,9 @@ pub fn view(s: &State, frame: &Frame) -> El {
     if drawn {
         widths.push((Slot::Zoom, est("00000%")));
         widths.push((Slot::ZoomLabel, est(zoom_label) + step::S1H));
+    }
+    if let Some(name) = origin {
+        widths.push((Slot::Origin, measured("rail-origin", est("Origin") + step::S1H + est(name))));
     }
     if show_cursor {
         widths.push((Slot::Cursor, measured("rail-cursor", est_mono(hud::cursor_sizing(s)))));
@@ -166,6 +172,9 @@ pub fn view(s: &State, frame: &Frame) -> El {
         items.push(
             mark(hud::field(grid_label, grid_value, c), lit(s, Field::Grid), c)
                 .key("status-grid")
+                .role("button").label("Edit grids").help("Edit grids in Preferences")
+                .focusable(true).cursor(Cursor::Pointer).hover(c.hover).press(c.pressed)
+                .on_press(State::edit_grids)
                 .on_secondary_press(|s: &mut State, at, _| super::palette::menu::open_grid_menu(s, [at.x, at.y])),
         );
     }
@@ -175,6 +184,9 @@ pub fn view(s: &State, frame: &Frame) -> El {
         } else {
             items.push(text("00000%").live_text(&s.zoom).font(ty::FIGURE).color(c.ink).key("rail-zoom"));
         }
+    }
+    if let Some(name) = origin.filter(|_| has(Slot::Origin)) {
+        items.push(hud::field("Origin", name.to_owned(), c).key("rail-origin").help("Change in Preferences · PCB Editor · Origin & Axes"));
     }
     if show_cursor && has(Slot::Cursor) {
         items.push(text(hud::cursor_sizing(s)).live_text(&s.cursor).font(ty::MONO).color(c.ink).key("rail-cursor"));

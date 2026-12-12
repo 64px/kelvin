@@ -463,6 +463,8 @@ pub enum List {
     Files,
     Gerbers,
     RuleEditor,
+    PreferencePages,
+    PreferenceGrids,
     Footprints,
     Symbols,
 }
@@ -512,8 +514,8 @@ pub struct Ui {
     Window pub pointer_window: Option<[f32; 2]>,
     Window pub bounding_boxes: bool,
     Window pub advanced: kelvin_engine::project::advanced_config::AdvancedConfig,
-    Window pub grids: [Vec<i64>; 3],
-    Window pub grid: [usize; 3],
+    Window pub grids: [Vec<i64>; 5],
+    Window pub grid: [usize; 5],
     Tab pub inspect: Box<inspector::Draft>,
     Window pub common: Box<CommonSettings>,
     Window pub toolbars: Box<toolbar_config::Toolbars>,
@@ -828,8 +830,8 @@ impl State {
                 pointer_window: None,
                 advanced: Default::default(),
                 bounding_boxes: false,
-                grids: [grids("pcbnew"), grids("eeschema"), grids("gerbview")],
-                grid: [BOARD_GRID, SCHEMATIC_GRID, usize::try_from(crate::dialogs::app_settings(new_gerbview_settings).base.window.inner.grid.last_size_idx).unwrap_or(0)],
+                grids: [grids("pcbnew"), grids("eeschema"), grids("gerbview"), grids("fpedit"), grids("symbol_editor")],
+                grid: [BOARD_GRID, SCHEMATIC_GRID, usize::try_from(crate::dialogs::app_settings(new_gerbview_settings).base.window.inner.grid.last_size_idx).unwrap_or(0), BOARD_GRID, SCHEMATIC_GRID],
                 inspect: Box::default(),
                 common: Box::default(),
                 toolbars: Box::default(),
@@ -2381,7 +2383,7 @@ impl State {
             Action::ToggleGrid => tools::toggle_grid(self),
             Action::ToggleGridOverrides => tools::toggle_grid_overrides(self),
             Action::GridFast1 | Action::GridFast2 | Action::GridFastCycle => {
-                let index = if matches!(self.ui.view, View::Board | View::Footprint) { BOARD } else { SHEET };
+                let index = grid_slot(self.ui.view);
                 let (first, second) = tools::window(self).map_or((0, 0), |window| (window.grid.fast_grid_1.max(0) as usize, window.grid.fast_grid_2.max(0) as usize));
                 let target = match a {
                     Action::GridFast1 => first,
@@ -2733,11 +2735,7 @@ impl State {
 }
 
 pub fn grid_slot(view: View) -> usize {
-    match view {
-        View::Board | View::Footprint => BOARD,
-        View::Gerber => GERBER,
-        _ => SHEET,
-    }
+    view.canvas()
 }
 
 pub fn after_frame(rt: &mut rune::Runtime<State>, adapter: u64) {
