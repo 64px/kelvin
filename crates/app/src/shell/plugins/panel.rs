@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use kelvin_engine::fab::choice;
 use kelvin_plugins::{ParamKind, Runtime, Scope};
 use rune::{Color, Cursor, El, FileDialogOptions, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text, text_input};
 use rune_kit::glyphs;
@@ -38,7 +39,19 @@ impl State {
     pub(super) fn open_plugin_form(&mut self, id: &str, tx: &mut Tx) {
         self.native.watch.iter().for_each(super::watch::Watch::wake);
         self.close_assembly();
-        let panel = super::Panel::of(&self.native, id, self.native.panel.as_ref().filter(|panel| panel.id == id));
+        let fresh = self.native.panel.as_ref().filter(|panel| panel.id == id).is_none();
+        let mut panel = super::Panel::of(&self.native, id, self.native.panel.as_ref().filter(|panel| panel.id == id));
+        if fresh && id == "fab-bundle" {
+            if let Some(house) = self
+                .engine
+                .as_ref()
+                .and_then(|engine| engine.project.as_ref())
+                .and_then(|project| choice::read(&project.file))
+                .map(|remembered| remembered.house().name())
+            {
+                panel.remembered_house(house);
+            }
+        }
         let first = panel.fields.iter().position(|field| field.param.kind != ParamKind::Bool).or_else(|| (!panel.fields.is_empty()).then_some(0));
         let from_project = self.native.plugin(id).is_some_and(|plugin| plugin.scope == Scope::Project);
         let direct = panel.fields.is_empty() && panel.said.is_none() && !from_project;

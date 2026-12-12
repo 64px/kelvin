@@ -280,3 +280,21 @@ pub fn nets_scene(s: &mut State) {
         s.toggle_net_ratsnest(&name);
     }
 }
+
+pub fn net_row_colors(s: &mut State) {
+    s.set_view(View::Board);
+    s.appearance.tab = layers_panel::appearance::Tab::Nets;
+    let nets: Vec<i32> = s.doc.nets.iter().filter(|net| !net.name.is_empty()).map(|net| net.code).take(8).collect();
+    for (code, css) in nets.iter().zip(["rgb(230, 60, 60)", "rgb(60, 120, 240)", "rgb(60, 200, 120)", "rgb(240, 180, 40)"]) {
+        s.set_net_color(*code, css);
+    }
+    if let Some(power) = layers_panel::nets::class_names(s).iter().position(|name| name == "POWER") {
+        s.ui.layer_picker = Some(Box::new(inspector::color::Picker::new(kelvin_engine::settings::color4d::Color4d::from_string("rgb(190, 90, 220)"), kelvin_engine::settings::color4d::Color4d::UNSPECIFIED, inspector::color::Host::Class(power))));
+        s.apply_class_color();
+    }
+    s.appearance.net_color_mode = ratsnest::NetColorMode::All;
+    s.refresh_net_colors();
+    if let Some(&code) = nets.get(2) {
+        s.press_net_color(code);
+    }
+}
