@@ -120,18 +120,11 @@ fn command_label<'a>(s: &'a State, name: &'a str) -> String {
 }
 
 fn runnables(s: &State, in_view: impl Fn(Scope) -> bool) -> Vec<Runnable> {
-    let meta = |b: &Binding| {
-        let meta = b.group.to_owned();
-        match s.checked(b.action) {
-            Some(on) => format!("{meta} \u{b7} {}", if on { "On" } else { "Off" }),
-            None => meta,
-        }
-    };
     let binds = &s.keymap.binds;
     let own = |b: &Binding| b.scope != Scope::Everywhere && in_view(b.scope);
     let replaced = |b: &Binding| b.scope == Scope::Everywhere && binds.iter().any(|o| own(o) && o.name == b.name);
     let board_visible = super::workspace::split::shows(s, View::Board);
-    let actions = binds.iter().filter(|b| (in_view(b.scope) || (board_visible && b.action == Action::RouteAutoroute)) && !replaced(b)).map(|b| Runnable { target: Target::Command(b.action), label: command_label(s, &b.name), name: None, aliases: aliases::words(s, &Target::Command(b.action)), meta: meta(b) });
+    let actions = binds.iter().filter(|b| (in_view(b.scope) || (board_visible && b.action == Action::RouteAutoroute)) && !replaced(b)).map(|b| Runnable { target: Target::Command(b.action), label: command_label(s, &b.name), name: None, aliases: aliases::words(s, &Target::Command(b.action)), meta: b.group.to_owned() });
     let commands = COMMANDS.iter().filter(|def| in_view(command_scope(def)) && Dialog::of_command(def.name).is_none()).map(|def: &'static CommandDef| Runnable {
         target: Target::Engine(def.name),
         label: def.title.to_owned(),
@@ -549,12 +542,27 @@ fn state_of(s: &State, hit: &Hit) -> Option<bool> {
 
 fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
     let keys = match &hit.target {
+        Target::Command(a @ Action::V3dViewportSwitcher) => {
+            let chords = s.keymap.binding(*a).keys.chords();
+            Some(row().items_center().gap(space::ROW_PAD).children(chords.iter().enumerate().flat_map(|(i, chord)| {
+                let or = (i > 0).then(|| text("or").font(ty::LABEL).color(c.ink_muted));
+                or.into_iter().chain([caps(c, &chord.keycaps_on(rune::KeyPlatform::current()))])
+            })))
+        }
         Target::Command(a) => Some(caps(c, &s.keymap.caps(*a))),
         Target::Menu(name) if s.keymap.preset == Preset::KiCad => Some(caps(c, &kicad_caps(name))),
         _ => None,
     };
     let off = hit.disabled.is_some();
-    let chip = state_of(s, hit).map(|on| {
+    let grid = match hit.target {
+        Target::Command(action) if super::viewer3d::grid_type_of(action).is_some() => s.viewer3d_checked(action),
+        _ => None,
+    };
+    let mark = match grid {
+        Some(active) => icon(&rune_kit::glyphs::CHECK_SMALL, 16.0).color(c.ink).opacity(if active { 1.0 } else { 0.0 }),
+        None => icon(glyph_for(s, &hit.target), 16.0).color(if off { c.disabled_ink } else { c.ink_muted }),
+    };
+    let chip = state_of(s, hit).filter(|_| grid.is_none()).map(|on| {
         el().h(18.0)
             .px(crate::theme::step::S1H)
             .center()
@@ -562,7 +570,7 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
             .fill(c.hover)
             .child(text(if on { "On" } else { "Off" }).font(ty::MICRO).color(c.ink_muted))
     });
-    row().key(format!("hit{index}"))
+    let line = row().key(format!("hit{index}"))
         .h(ITEM_H)
         .px(12.0)
         .gap(12.0)
@@ -574,14 +582,18 @@ fn item(s: &State, hit: &Hit, index: usize, c: &Colors) -> El {
             s.ui.palette_index = index;
             activate(s, tx);
         })
-        .child(icon(glyph_for(s, &hit.target), 16.0).color(if off { c.disabled_ink } else { c.ink_muted }))
+        .child(mark)
         .child(el().grow(1.0).min_w(0.0).child(label(hit, c)))
-        .child(row().w(200.0).justify_end().child(text(hit.meta.clone()).font(ty::LABEL).color(if off { c.disabled_ink } else { c.ink_muted }).max_w(200.0).truncate()))
-        .child(row().w(36.0).justify_center().children(chip))
-        .child(match keys {
-            Some(k) => row().w(84.0).justify_end().child(k),
-            None => el().w(84.0),
-        })
+        .children((grid.is_none() || off).then(|| {
+            let meta = text(hit.meta.clone()).font(ty::LABEL).color(if off { c.disabled_ink } else { c.ink_muted }).max_w(if off { 260.0 } else { 320.0 });
+            super::chrome::cut(meta, &hit.meta, super::chrome::Cut::Tail)
+        }))
+        .children(chip)
+        .children(keys.map(|k| row().min_w(84.0).justify_end().child(k)));
+    match grid {
+        Some(active) => line.role("radio").label(hit.label.clone()).checked(active),
+        None => line,
+    }
 }
 
 pub fn activate(s: &mut State, tx: &mut Tx) {
