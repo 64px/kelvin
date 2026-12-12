@@ -7,8 +7,8 @@ Lead thread: t3 worktree `int/R-1`. Orchestrator: thread 7251b570-c231-4f37-b982
 | R0a | lead | merged into v02 | int/R-1 | 1 |
 | R0b | lead | merged into v02 (with the `video` merge fix) | int/R-1 | 2 |
 | R0d | Ember | lead starts it after R0c (its second run and the notes describe the shipping router; R-2 holds the baseline) | | |
-| R0e | Ember, fixes by lead | accepted, handed over | int/R-1 | 3 |
-| R0c | Ember (muse-ember-1.1) | running since 12-12, thread "R0c autoroute panel" (task node:delegated-task:command%3Amcp%3Aa3abe974-79eb-489a-ad61-61de31fba8c2%3Adelegate-task%3Ar1-r0c-lane-1) | t3/R0c (`~/Honey/kelvin-wt/R0c`), from int/R-1 | 4 |
+| R0e | Ember, fixes by lead | merged into v02 (batch 3) | int/R-1 | 3 |
+| R0c | Ember (muse-ember-1.1) | first pass merged into int/R-1 (not accepted), sent back 12-12 with 14 faults, running in its thread "R0c autoroute panel" | t3/R0c (`~/Honey/kelvin-wt/R0c`) | 4 |
 | R1-S10a, S10b | lead | wait on R0e, R0c steps 1-2, R1-S1a, R1-S4a (R-2) | | |
 | R1-S10c, S11a, S11b | Ember | not started | | |
 
@@ -44,4 +44,4 @@ route-bench `--router auto --kicad-drc` (perf), before (v02 router) to after: ex
 
 ## Resume here
 
-On R0c's completion: check the engine steps 1 and 2 first, build once, run its named tests, render its scenes and judge them, batch it (4). Then R0d. R1-S10a and S10b wait on R1-S4a (R-2).
+On R0c's return: merge t3/R0c into int/R-1, run `scratchpad`-style batch (app `autoroute plugin keymap`, engine route sets + `merge`, `cargo xtask scenes --only route-autoroute` on a PC seat), open the 13 pictures, run the source checks, hand over batch 4. Then R0d. R1-S10a and S10b wait on R1-S4a (R-2).
