@@ -204,6 +204,7 @@ pub fn review(engine: &Engine, names: &Names, args: &ReviewArgs) -> Result<Revie
         }
         rows.push(CheckRow { check, looked_at: pass.looked_at, found: 0, shown: 0, rule, not_judged: pass.not_judged });
     }
+    unique_ids(all.iter_mut().map(|finding| &mut finding.id));
     if let Some([x1, y1, x2, y2]) = args.area {
         let (lo_x, hi_x, lo_y, hi_y) = (x1.min(x2), x1.max(x2), y1.min(y2), y1.max(y2));
         all.retain(|finding| finding.at_mm[0] >= lo_x && finding.at_mm[0] <= hi_x && finding.at_mm[1] >= lo_y && finding.at_mm[1] <= hi_y);
@@ -284,6 +285,17 @@ fn page_of(all: &[Finding], from: usize) -> (Vec<Finding>, Option<usize>) {
     }
     let next_from = (from + page.len() < all.len()).then_some(from + page.len());
     (page, next_from)
+}
+
+fn unique_ids<'a>(ids: impl Iterator<Item = &'a mut String>) {
+    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for id in ids {
+        let count = seen.entry(id.clone()).or_default();
+        *count += 1;
+        if *count > 1 {
+            *id = format!("{id}-{count}");
+        }
+    }
 }
 
 fn finding_id(check: &str, refs: &[String], at: V2) -> String {

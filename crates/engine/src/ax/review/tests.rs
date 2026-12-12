@@ -302,3 +302,10 @@ fn a_crystal_whose_footprint_has_unnumbered_paste_pads_is_still_checked() {
     let row = review.rubric.iter().find(|row| row.area == "crystal").unwrap();
     assert_eq!((row.state, row.looked_at), ("checked", Some(1)), "Y1, the 12 MHz crystal: {row:?}");
 }
+
+#[test]
+fn two_findings_whose_16_bit_ids_collide_get_distinct_ids_so_render_by_id_draws_the_one_asked_for() {
+    let mut ids = vec!["F-1a2b".to_owned(), "F-0001".to_owned(), "F-1a2b".to_owned(), "F-1a2b".to_owned()];
+    super::unique_ids(ids.iter_mut());
+    assert_eq!(ids, ["F-1a2b", "F-0001", "F-1a2b-2", "F-1a2b-3"]);
+}
