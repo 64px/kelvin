@@ -513,8 +513,8 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
                 extra: vec![
                     undo,
                     redo,
-                    dialog_shell::Action::new("fp-save", "Save to Schematic", |s: &mut State, _tx| s.fp_save(false)),
-                    dialog_shell::Action::new("fp-save-file", "Save to Schematic and File", |s: &mut State, _tx| s.fp_save(true)),
+                    dialog_shell::Action::new("fp-save", "Save to Schematic", |s: &mut State, _tx| { s.fp_save(false); }),
+                    dialog_shell::Action::new("fp-save-file", "Save to Schematic and File", |s: &mut State, _tx| { s.fp_save(true); }),
                 ],
                 cancel: Some(("Cancel", State::fp_close)),
                 primary: dialog_shell::Primary::Ready { key: "fp-ok".to_owned(), label: "OK".to_owned(), press: State::fp_save_and_close },
