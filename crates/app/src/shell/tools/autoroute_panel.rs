@@ -761,7 +761,8 @@ fn right_cell(s: &State) -> El {
         .child(check_row(s, "autoroute-full-check", "Check the result against every design rule (slower)", o.full_check, Vec::new(), toggle_full_check));
     let status = status_text(s);
     let count = count_of(s);
-    let button = button_caps_if(&k, c, "autoroute-route", &format!("Route {count} {}", connections_word(count)), vec!["Enter".to_string()], Weight::Primary, can_route(s))
+    let label = if a.found().is_some() { format!("Route {count} {}", connections_word(count)) } else { "Route".to_string() };
+    let button = button_caps_if(&k, c, "autoroute-route", &label, vec!["Enter".to_string()], Weight::Primary, can_route(s))
         .help("Route (Enter)")
         .on_press(|s: &mut State| start_run(s));
     row().key("autoroute-right")
@@ -770,14 +771,14 @@ fn right_cell(s: &State) -> El {
         .min_h(0.0)
         .shrink()
         .child(el().w(1.0).h_full().fill(c.rule))
-        .child(col().key("autoroute-right-body").grow(1.0).min_w(0.0).min_h(0.0).px(8.0).pt(4.0).scroll(ScrollSpec { stick_bottom: false })
-            .children(a.reading.then(|| el().h(2.0).w_full().my(6.0).fill(c.rule).looping(motion::breathe(1.0, 0.35))))
-            .child(check_row(s, "autoroute-shove", "Allow moving existing tracks", o.shove, Vec::new(), toggle_shove).help("Off: every track and via on the board stays exactly as it is."))
-            .child(disclosure(s, "autoroute-more", "More options", None, a.more, toggle_more))
-            .children(a.more.then(|| more_rows))
-            .child(spacer())
-            .children((!status.is_empty()).then(|| row().key("autoroute-status").px(space::ROW_PAD).py(4.0).child(text(status).font(ty::FIGURE).color(c.ink_muted).wrap())))
-            .child(row().key("autoroute-route-row").px(8.0).pb(8.0).child(button.w_full())))
+        .child(col().key("autoroute-right-col").grow(1.0).min_w(0.0).min_h(0.0).h_full()
+            .child(col().key("autoroute-right-body").grow(1.0).min_w(0.0).min_h(0.0).px(8.0).pt(4.0).scroll(ScrollSpec { stick_bottom: false })
+                .children(a.reading.then(|| el().h(2.0).w_full().my(6.0).fill(c.rule).looping(motion::breathe(1.0, 0.35))))
+                .child(check_row(s, "autoroute-shove", "Allow moving existing tracks", o.shove, Vec::new(), toggle_shove).help("Off: every track and via on the board stays exactly as it is."))
+                .child(disclosure(s, "autoroute-more", "More options", None, a.more, toggle_more))
+                .children(a.more.then(|| more_rows)))
+            .children((!status.is_empty()).then(|| row().key("autoroute-status").px(16.0).py(4.0).child(text(status).font(ty::FIGURE).color(c.ink_muted).wrap())))
+            .child(row().key("autoroute-route-row").px(16.0).pb(8.0).child(button.w_full())))
 }
 
 fn setup_body(s: &State) -> El {

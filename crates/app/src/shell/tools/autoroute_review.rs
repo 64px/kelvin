@@ -431,11 +431,10 @@ pub(super) fn body(s: &State) -> El {
         .child(col().key("autoroute-review-right").w(232.0).shrink().h_full().min_h(0.0)
             .child(col().key("autoroute-review-right-body").w_full().grow(1.0).min_w(0.0).min_h(0.0).px(8.0).pt(4.0).scroll(ScrollSpec { stick_bottom: false })
                 .child(title_block(s, review))
-                .child(checks_section(s, review))
-                .child(spacer())
-                .child(row().key("autoroute-review-buttons").gap(8.0).pb(8.0).items_center()
-                    .child(discard_button)
-                    .child(el().grow(1.0).child(keep_button.w_full())))))
+                .child(checks_section(s, review)))
+            .child(col().key("autoroute-review-buttons").px(16.0).pb(8.0).gap(8.0)
+                .child(keep_button.w_full())
+                .child(discard_button.w_full()))))
 }
 
 pub(super) fn keep(s: &mut State) {
