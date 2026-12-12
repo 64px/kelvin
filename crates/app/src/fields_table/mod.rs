@@ -134,6 +134,7 @@ pub enum Step {
 pub struct FieldsTable {
     pub columns: Vec<Column>,
     pub rows: Vec<Row>,
+    grouped_rows: Vec<(usize, Option<String>)>,
     pub total: usize,
     pub settings: Map<String, Value>,
     pub scope: Scope,
@@ -185,6 +186,36 @@ impl FieldsTable {
     pub fn sorted_by(&self) -> Option<(usize, bool)> {
         let ascending = self.settings.get("sort_asc").and_then(Value::as_bool).unwrap_or(true);
         self.columns.iter().position(|c| c.name == self.sort_field()).map(|at| (at, ascending))
+    }
+
+    fn index_groups(&mut self) {
+        self.grouped_rows.clear();
+        if !self.grouping() {
+            return;
+        }
+        let columns: Vec<_> = self.columns.iter().enumerate().filter_map(|(i, c)| c.group_by.then_some(i)).collect();
+        if columns.is_empty() {
+            return;
+        }
+        let mut previous: Option<&Row> = None;
+        for (i, row) in self.rows.iter().enumerate() {
+            let grouped = row.members.len() > 1;
+            if grouped && previous.is_none_or(|prev| columns.iter().any(|&c| prev.cells.get(c) != row.cells.get(c))) {
+                let value = columns.iter().filter_map(|&c| row.cells.get(c)).find(|cell| !cell.is_empty() && *cell != INDETERMINATE);
+                let count = row.members.len();
+                let label = match value {
+                    Some(value) => format!("{value} \u{2014} {count} symbols"),
+                    None => format!("{count} symbols"),
+                };
+                self.grouped_rows.push((i, Some(label)));
+            }
+            self.grouped_rows.push((i, None));
+            previous = grouped.then_some(row);
+        }
+    }
+
+    fn display_row(&self, i: usize) -> (usize, Option<&str>) {
+        self.grouped_rows.get(i).map_or((i, None), |(row, header)| (*row, header.as_deref()))
     }
 
     pub fn grouping(&self) -> bool {
@@ -250,6 +281,7 @@ impl State {
         self.fields_table = Some(Box::new(FieldsTable {
             columns: Vec::new(),
             rows: Vec::new(),
+            grouped_rows: Vec::new(),
             total: 0,
             settings: Map::new(),
             scope: Scope::All,
@@ -347,6 +379,7 @@ impl State {
             t.filter = TextEdit::new(settings.get("filter_string").and_then(Value::as_str).unwrap_or_default());
             t.settings = settings;
         }
+        t.index_groups();
         t.cell = None;
         t.selected = t.selected.filter(|at| *at < t.columns.len());
         let last_row = t.rows.len().saturating_sub(1);

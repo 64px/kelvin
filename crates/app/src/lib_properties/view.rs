@@ -114,11 +114,11 @@ fn field_row(p: &LibProperties, c: &Colors, at: usize) -> El {
 
 mod fields_w {
     pub const NAME: f32 = 124.0;
-    pub const FLAG: f32 = 40.0;
+    pub const FLAG: f32 = 46.0;
     pub const WIDE_FLAG: f32 = 64.0;
-    pub const ALIGN: f32 = 186.0;
+    pub const ALIGN: f32 = 208.0;
     pub const SIZE: f32 = 64.0;
-    pub const ACTIONS: f32 = 148.0;
+    pub const ACTIONS: f32 = 156.0;
     pub const VALUE_MIN: f32 = 144.0;
 }
 

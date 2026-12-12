@@ -9,7 +9,7 @@ use super::export::Tab;
 use super::export_view::{self, tabs};
 use super::variants;
 use super::panel::{SIDE_W, controls};
-use super::{Column, FieldsTable, INDETERMINATE, Scope, Step, TITLE, cell_key, row_key, table};
+use super::{Column, FieldsTable, Scope, Step, TITLE, cell_key, row_key, table};
 use crate::shell::dialog_shell;
 use crate::shell::model::typed_text;
 use crate::shell::{State, icons};
@@ -22,58 +22,16 @@ const ROW_H: f32 = 28.0;
 const GRID_HEAD_H: f32 = 30.0;
 const EDIT: &str = "fields-cell-edit";
 
-enum DisplayRow {
-    Header(String),
-    Row(usize),
-}
-
-fn display_rows(t: &FieldsTable) -> Vec<DisplayRow> {
-    let all = || (0..t.rows.len()).map(DisplayRow::Row).collect::<Vec<_>>();
-    if !t.grouping() {
-        return all();
-    }
-    let group_cols: Vec<usize> = t.columns.iter().enumerate().filter(|(_, column)| column.group_by).map(|(at, _)| at).collect();
-    if group_cols.is_empty() {
-        return all();
-    }
-    let mut out = Vec::new();
-    let mut previous: Option<Vec<String>> = None;
-    for (at, row) in t.rows.iter().enumerate() {
-        if row.members.len() > 1 {
-            let key: Vec<String> = group_cols.iter().map(|&column| row.cells.get(column).cloned().unwrap_or_default()).collect();
-            if previous.as_ref() != Some(&key) {
-                let value = group_cols.iter().find_map(|&column| {
-                    let cell = row.cells.get(column)?;
-                    (!cell.is_empty() && cell != INDETERMINATE).then(|| cell.clone())
-                });
-                let count = row.members.len();
-                let label = match value {
-                    Some(value) => format!("{value} \u{2014} {count} symbols"),
-                    None => format!("{count} symbols"),
-                };
-                out.push(DisplayRow::Header(label));
-            }
-            previous = Some(key);
-        } else {
-            previous = None;
-        }
-        out.push(DisplayRow::Row(at));
-    }
-    out
-}
-
 fn grid_row(s: &State, i: usize) -> El {
     let c = &s.theme.c;
     let Some(t) = s.fields_table.as_ref() else { return el() };
-    match display_rows(t).get(i) {
-        Some(DisplayRow::Header(label)) => crate::shell::chrome::group_label(c, label).key(format!("fields-group-{i}")),
-        Some(DisplayRow::Row(at)) => {
-            let Some(r) = t.rows.get(*at) else { return el() };
-            let cells = t.shown().into_iter().map(|(column_at, column)| cell(t, *at, column_at, column, r.cells.get(column_at).map_or("", String::as_str), c));
-            row().h(ROW_H).items_center().px(8.0).fill(crate::shell::chrome::stripe(s, *at, rune::Color::TRANSPARENT)).border_sides([0.0, 0.0, 0.5, 0.0], c.rule).children(cells)
-        }
-        None => el(),
+    let (at, header) = t.display_row(i);
+    if let Some(label) = header {
+        return crate::shell::chrome::group_label(c, label).key(format!("fields-group-header-{at}"));
     }
+    let Some(r) = t.rows.get(at) else { return el() };
+    let cells = t.shown().into_iter().map(|(column_at, column)| cell(t, at, column_at, column, r.cells.get(column_at).map_or("", String::as_str), c));
+    row().h(ROW_H).items_center().px(8.0).fill(crate::shell::chrome::stripe(s, at, rune::Color::TRANSPARENT)).border_sides([0.0, 0.0, 0.5, 0.0], c.rule).children(cells)
 }
 
 fn width(column: &Column) -> Option<f32> {
@@ -182,14 +140,9 @@ fn cell(t: &FieldsTable, row_at: usize, column_at: usize, column: &Column, shown
 }
 
 fn grid_key(s: &State, i: usize) -> Cow<'_, str> {
-    match s.fields_table.as_ref() {
-        Some(t) => match display_rows(t).get(i) {
-            Some(DisplayRow::Header(_)) => Cow::Owned(format!("fields-group-{i}")),
-            Some(DisplayRow::Row(at)) => Cow::Owned(row_key(t, *at)),
-            None => Cow::Borrowed("missing"),
-        },
-        None => Cow::Borrowed("missing"),
-    }
+    let Some(t) = s.fields_table.as_ref() else { return Cow::Borrowed("missing") };
+    let (at, header) = t.display_row(i);
+    Cow::Owned(if header.is_some() { format!("fields-group-header-{at}") } else { row_key(t, at) })
 }
 
 fn header(t: &FieldsTable, c: &Colors) -> El {
@@ -233,7 +186,7 @@ fn grid(_s: &State, t: &FieldsTable, c: &Colors) -> El {
     if t.shown().is_empty() {
         return col().grow(1.0).center().gap(4.0).child(text("No column is shown").font(ty::BODY_STRONG).color(c.ink)).child(text("Tick Show next to a field to see its column.").font(ty::LABEL).color(c.ink_muted));
     }
-    let rows = col().key("fields-rows").growth(GrowthSpec::default()).virtual_rows(display_rows(t).len(), ROW_H, grid_key, grid_row);
+    let rows = col().key("fields-rows").growth(GrowthSpec::default()).virtual_rows(t.grouped_rows.len().max(t.rows.len()), ROW_H, grid_key, grid_row);
     col().grow(1.0).min_h(0.0).child(header(t, c)).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows))
 }
 
@@ -325,4 +278,25 @@ pub fn view(s: &State, t: &FieldsTable, window: [f32; 2]) -> El {
         primary: dialog_shell::Primary::Ready { key: "fields-close".to_owned(), label: "Close".to_owned(), press: State::close_fields_table },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).children(layer)
+}
+
+#[cfg(test)]
+#[test]
+fn grouped_headers_never_take_the_scroll_key_of_a_symbol_row_or_group_checkbox() {
+    let mut s = crate::test_ref::installed_pic();
+    super::scenes::grouped(&mut s);
+    let t = s.fields_table.as_ref().unwrap();
+    let shown: Vec<_> = (0..t.grouped_rows.len()).map(|i| grid_key(&s, i)).collect();
+    let expected: Vec<Cow<'_, str>> = (0..t.rows.len()).map(|at| Cow::Owned(row_key(t, at))).collect();
+    assert!(shown.len() > expected.len());
+    assert_eq!(shown.iter().filter(|key| key.starts_with("row-")).collect::<Vec<_>>(), expected.iter().collect::<Vec<_>>());
+    for at in 0..t.columns.len() {
+        assert!(!shown.iter().any(|key| key.as_ref() == format!("fields-group-{at}")));
+    }
+    s.fields_table_group_symbols();
+    let t = s.fields_table.as_ref().unwrap();
+    assert!(t.grouped_rows.is_empty());
+    for at in 0..t.rows.len() {
+        assert_eq!(grid_key(&s, at), row_key(t, at));
+    }
 }
