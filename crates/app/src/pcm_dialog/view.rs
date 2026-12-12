@@ -8,7 +8,7 @@ use super::{Category, Kind, Pcm, Row, Step, TITLE};
 use crate::shell::{State, icons};
 use crate::shell::chrome::group_label;
 use crate::shell::dialog_shell;
-use crate::theme::{Colors, motion, radius, space, text as ty};
+use crate::theme::{Colors, motion, radius, space, step, text as ty};
 use kelvin_engine::project::pcm::PackageState;
 
 const WIDTH: f32 = 1180.0;
@@ -335,7 +335,7 @@ fn progress_panel(p: &Pcm, c: &Colors) -> Option<El> {
     } else {
         "Package changes applied"
     };
-    Some(col().key("pcm-progress-panel").w_full().shrink().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).px(20.0).py(10.0).gap(6.0)
+    Some(col().key("pcm-progress-panel").w_full().shrink().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).px(20.0).py(step::S2H).gap(step::S1H)
         .child(text(title).font(ty::LABEL_STRONG).color(c.ink))
         .child(steps).children((progress.download_total > 0).then_some(downloading)).child(overall).child(reports))
 }
