@@ -131,12 +131,10 @@ pub fn overlay(s: &State) -> Vec<El> {
         boxes(s)
     } else {
         board_boxes(s, |reference, (lo, hi)| {
-            let [x, y] = screen(s, lo);
-            let [right, bottom] = screen(s, hi);
-            let width = (right - x).abs();
-            if !reference.is_empty() && width >= space::ROW_PAD * reference.chars().count() as f32 && (bottom - y).abs() >= space::FIELD_H {
+            let [x, y, width, height] = super::screen_bounds(s, lo, hi);
+            if !reference.is_empty() && width >= space::ROW_PAD * reference.chars().count() as f32 && height >= space::FIELD_H {
                 labels.push(text(reference.to_owned()).font(ty::MICRO).color(s.theme.c.ink).fill(s.theme.c.panel)
-                    .pin(Some(x.min(right)), Some(y.min(bottom)), None, None));
+                    .pin(Some(x), Some(y), None, None));
             }
         })
     };
@@ -145,7 +143,8 @@ pub fn overlay(s: &State) -> Vec<El> {
     }
     let width = line_width(s);
     let shape = boxes.into_iter().fold(Shape::new(), |shape, ((lo, hi), color)| {
-        let corners: Vec<[f32; 2]> = [lo, V2::new(hi.x, lo.y), hi, V2::new(lo.x, hi.y)].into_iter().map(|p| screen(s, p)).collect();
+        let [x, y, w, h] = super::screen_bounds(s, lo, hi);
+        let corners = vec![[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
         shape.stroke_with(corners, true, width, LineCap::Butt, color)
     });
     let shape = hulls(s).into_iter().fold(shape, |shape, (points, color)| shape.stroke_with(points.into_iter().map(|p| screen(s, super::editor(s).mirror(s, p))).collect::<Vec<_>>(), true, width, LineCap::Butt, color));

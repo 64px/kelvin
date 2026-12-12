@@ -6,6 +6,7 @@ use super::{Action, Selection, plain, switch};
 use crate::theme::{radius, space, step, text as ty};
 
 fn entered(s: &State) -> Option<(&str, usize)> {
+    if !matches!(s.ui.view, View::Board | View::Footprint) { return None }
     let id = s.tools.select.entered?;
     let group = groups::board_group(tools::board::host(s)?.board, id)?;
     Some((if group.name.is_empty() { "(none)" } else { &group.name }, group.members.len()))
@@ -67,7 +68,7 @@ pub(super) fn list(s: &State, sel: &Selection) -> Option<El> {
         .children(more).child(parts::section_heading(c, summary).px(space::ROW_PAD).py(step::S2)))
 }
 
-pub(super) fn empty_fields(s: &State) -> El {
+pub(crate) fn empty_fields(s: &State) -> El {
     let on = s.ui.show_empty_fields;
     let c = &s.theme.c;
     row().key("show-empty-fields").h(space::ROW_H).items_center().px(space::ROW_PAD)
@@ -75,6 +76,7 @@ pub(super) fn empty_fields(s: &State) -> El {
         .radius(radius::ROW).hover(c.hover).press(c.pressed).cursor(Cursor::Pointer)
         .child(text("Show empty fields").font(ty::LABEL).color(c.ink)).child(spacer()).child(switch(Some(on), c))
         .on_press_tx(|s: &mut State, tx| {
-            if s.commit_edit(tx) { s.ui.show_empty_fields = !s.ui.show_empty_fields }
+            let committed = if s.ui.view == View::Symbol { s.commit_symbol_field() } else { s.commit_edit(tx) };
+            if committed { s.ui.show_empty_fields = !s.ui.show_empty_fields }
         })
 }

@@ -171,7 +171,9 @@ pub fn apply(s: &mut State, name: &str) {
     s.appearance.mru = order;
     let count = s.doc.layers.iter().filter(|layer| layer.visible).count();
     let noun = if count == 1 { "layer" } else { "layers" };
-    s.say_with_action(format!("{name} preset"), format!("{count} {noun} shown"), ("Show all layers", super::super::keymap::Action::ShowAllBoardLayers));
+    let show = super::super::keymap::Action::ShowAllBoardLayers;
+    s.ui.toasts.retain(|toast| !toast.action.is_some_and(|(_, action)| action == show));
+    s.say_with_action(format!("{name} preset"), format!("{count} {noun} shown"), ("Show all layers", show));
 }
 
 fn stored(s: &State) -> Vec<LayerPreset> {

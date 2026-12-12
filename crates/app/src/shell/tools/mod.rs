@@ -255,6 +255,14 @@ pub fn screen(s: &State, at: V2) -> [f32; 2] {
     screen_on(canvas(s), at)
 }
 
+pub(super) fn screen_bounds(s: &State, lo: V2, hi: V2) -> [f32; 4] {
+    let c = canvas(s);
+    let [left, top] = screen_on(c, lo);
+    let [right, bottom] = screen_on(c, hi);
+    let x = if c.scene.mirror { c.viewport()[0] as f32 - right } else { left };
+    [x, top, right - left, bottom - top]
+}
+
 fn screen_on(c: &Canvas, at: V2) -> [f32; 2] {
     let viewport = c.viewport();
     [

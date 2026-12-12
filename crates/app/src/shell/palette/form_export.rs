@@ -122,6 +122,7 @@ impl Form {
             creating: None,
             cursor: None,
             rows: Vec::new(),
+            zone_names: Default::default(),
             picker: None,
             details: None,
             targets: Vec::new(),

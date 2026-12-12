@@ -18,6 +18,7 @@ use rune::{Align, Color, Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Side
 
 pub use edit::{Draft, Popup};
 pub(super) use members::breadcrumb;
+pub(crate) use members::empty_fields;
 pub use scenes::{long_sheet_path, scene};
 
 use super::chrome::{face, group_label, icon_button, panel};
@@ -420,7 +421,7 @@ pub fn view(s: &State, sel: &Selection) -> El {
     let hidden = sel.groups.iter().flat_map(|group| &group.props).any(optional_empty);
     let list = col().key("inspector-list").px(space::ROW_PAD).pb(space::ROW_PAD).grow(1.0).min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(space::FIELD_H)
-        .children(members::list(s, sel)).children(hidden.then(|| members::empty_fields(s))).children((count > 0).then_some(rows));
+        .children(members::list(s, sel)).children(hidden.then(|| empty_fields(s))).children((count > 0).then_some(rows));
     let actions = (!sel.actions.is_empty()).then(|| {
         if sel.actions.len() <= ACTION_BUTTONS {
             col().px(8.0).py(8.0).child(row().gap(crate::theme::step::S1H).children(sel.actions.iter().map(|&a| action_button(s, a, &sel.reference))))
