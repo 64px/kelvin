@@ -13,7 +13,7 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | A9c | Ember | A1a, A1b (in int/A-1) | batch 3 merged into v02 | `t3/a9c` from `71a6f94a6`; task `node:delegated-task:command%3Amcp%3A53da640c-68f8-484b-a3bb-f29592719674%3Adelegate-task%3Aa1-lane-a9c-1` |
 | A9a | Ember | A3d, A3c, A8c | reviewed, fixed by the lead, batch 5 | `t3/a9a`, `done/A9a.md` |
 | A9b | Ember | A1a, A9a, A3d, A7b, A3f | waits for the campaign (step 0: no traces show the chain), `done/A9b.md` | |
-| A9d | Ember | A1a, A6b, A6c, A7a, A6f (all in `v02`) | lane started 2026-12-12 from `v02` 9f5ed6e67 | `t3/a9d`; task `node:delegated-task:command%3Amcp%3Ac52e17e8-b903-4aba-8fdf-728b1e754eb0%3Adelegate-task%3Aa1-lane-a9d-1` |
+| A9d | Ember | A1a, A6b, A6c, A7a, A6f (all in `v02`) | sent back once 2026-12-12: setup, library, fabcheck and sim graders wrong, app copies grade.rs; int/A-1 already holds the first result (4f5fa6315) | `t3/a9d`; task `node:delegated-task:command%3Amcp%3Ac52e17e8-b903-4aba-8fdf-728b1e754eb0%3Adelegate-task%3Aa1-lane-a9d-1` |
 
 ## Decisions
 
