@@ -3,6 +3,10 @@
 Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5` on the MacBook (Claude Opus 5.5). Started 2026-12-09 22:48 by `date`.
 Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `LEAD-BRIEF.md`. Each lead keeps `docs/progress/release-<group>.md`.
 
+## RESUMED 2026-12-12 17:4x by the owner ("ok work on everything now")
+
+All 10 leads with work messaged in their threads; liveness cron recreated (hourly at :23). Before resuming, the PC seats' incremental caches (25.7 GB) and seat scratch older than 3 h were cleared (drive C 20 GB to 70 GB free), and the Mac seat's incremental cache (3.1 GB; MacBook 16 to 19 GB free).
+
 ## PAUSED again 2026-12-12 17:1x by the owner ("can you stop all work again. immediate stop")
 
 - Every lead task cancelled (W, U-1, U-2, U-3, R-2 interrupted; the others' runs had ended); no thread runs on the MacBook, mini or MMHV except the orchestrator (and the owner's own unrelated "Orchestra" thread). Liveness cron 0a6c5dc1 deleted. On the PC the four seat jobs (u3-batch2, int-T-C, base, int-R-2) and two orphaned seat builds (cargo + rustc in target-v02-seat-app2 and -seat-eng) were stopped and the seat locks removed. No Mac seat build ran.
