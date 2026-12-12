@@ -1,7 +1,6 @@
 # Group U-3: Screens, every editor
 
-Lead: Sonnet 5.5 on the MacBook Pro, branch `int/U-3`, symlink `~/Honey/kelvin-wt/int-U-3`. Seat `seat-app2` (shared with U-1, U-2; `seat-app1` after ten minutes busy). Orchestrator thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
-Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTION.md`, the packages. All lanes are Ember (`muse-ember-1.1`).
+[U-3 implementation](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A6ff1c134-bc30-4cb4-95eb-f2924606bcd9) resumed on Astra 6.3 Low, standard tier. Use the existing `u3-batch2` and `int/U-3` trees, only `seat-app2` via `pc-sh`, and no helper lanes. The release log and `EXECUTION.md` govern the batch checks.
 
 ## Packages
 
@@ -12,19 +11,19 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | U4j | done, batch 2 | `...delegate-task:u3-u4j-1` | `t3/U4j` | 2 |
 | U4c1 | done, batch 2 | `...delegate-task:u3-u4c1-1` | `t3/U4c1` | 2 |
 | U4d | done, batch 2 | `...delegate-task:u3-u4d-1` | `t3/U4d` | 2 |
-| U4e | done, batch 2 | | `t3/U4e` | 2 |
+| U4e | done, batch 2 | [U-3 U4e symbol editor and tables](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A50da70b0-b09b-4c07-995c-84c233fd628d%3Adelegate-task%3Au3-u4e-1) | `t3/U4e` | 2 |
 | U4f | done, batch 2 | `...delegate-task:u3-u4f-1` | `t3/U4f` | 2 |
 | U4o | done, batch 2 | | `t3/U4o` | 2 |
-| U4c2 | waits on U2g | | | |
-| U4c3 | waits on U2f | | | |
-| U4h | waits on U2c | | | |
-| U4i | waits on U2d | | | |
-| U4k1 | waits on U2d, U2f | | | |
-| U4l | waits on U2d, U2f | | | |
-| U4k2 | waits on U1d, U2f, U4k1 | | | |
-| U4g | waits on U2c, U2g, U3c | | | |
-| U4m | waits on U1c, U2a, U3c | | | |
-| U4n | waits on U3c, U2g | | | |
+| U4c2 | 461c73ed4 ready, needs U2g | U4c2 | `t3/u4c2-board-routing-tuning` | |
+| U4c3 | d262c4e87 ready, needs U2d, U2f | U4c3 | `t3/u4c3-board-inspector-selection` | |
+| U4h | 2a981695e ready, needs U2c | U4h | `t3/kelvin-u4h-viewer-3d` | |
+| U4i | 38ce68a1e ready, needs U2d | U4i | `t3/kelvin-u4i-simulator` | |
+| U4k1 | 59d94f661 ready, needs U2d, U2f | U4k1 | `t3/kelvin-0-2-u4k1-setup-dialogs` | |
+| U4l | 50f999c39 ready, needs U2a, U2d, U2f, U3d | U4l | `t3/u4l-preferences` | |
+| U4k2 | d9b2f06b6 ready, needs U1d, U2f, U4k1 | U4k2 | `t3/u4k2-rule-editor` | |
+| U4g | a7070a46b ready, needs U2c, U2g, U3c | U4g | `t3/u4g-gerber-viewer` | |
+| U4m | 5539cb7fa ready, needs U2a, U3c | U4m | `t3/u4m-import-export-outputs` | |
+| U4n | 89382a8b4 ready, needs U3c, U2g | U4n | `t3/implement-u4n-plugins-console-remote` | |
 
 ## Decisions
 
@@ -91,12 +90,36 @@ Lead fixes that change what the user sees:
 
 Run on the PC (seat-app1): build ok; `cargo test -p kelvin-app` 1109 passed, 0 failed, 92 ignored; `-p kelvin-render --lib` 85 passed, 33 ignored; `-p kelvin-engine --lib update_check` 3 passed; file-size, dead-pub, dup-fn, comments, test-bar, swallow, theme-check 0 problems. Six new tests seen failing against broken code. 136 scene pictures rendered and judged on contact sheets; the changed ones again after each fix.
 
-Below A or open:
+At the earlier review, before the final render:
 
 - `compare-footprint` shows no verdict line when the report lists neither a difference line nor "No relevant differences detected.".
 - `compare-footprint` and `compare-footprint-blend` are the same picture, as are `draw-zone-cutout` and `draw-zone-similar` (both pairs identical on v02 before this batch).
 - `compare-board-menu` fails its contract line (0.8% against 0.8%) on plain v02 as well; the line came with `113cee86b` (U0b).
 
+## Batch 2 recovery, 2026-12-12
+
+- The interrupted repeat never got a seat. The preserved run in `C:/kelvin-build/u3-b2/final` logged a second-render access violation (-1073741819) for `draw-via-nets` and a pixel mismatch for `symbol-properties-derived`. Later overlapping filters wrote matching main and probe PNGs for both. The failing pairs are gone.
+- Reopened all 136 main PNGs on contact sheets. The two footprint pictures show 50% and 25%. The zone pair also has distinct hashes. Neither pair needs an alias. The earlier `compare-board-menu` issue belongs to the git comparison seed, outside U4j.
+- `seat-app2`, plain `v02` at `58487a06a`, `cargo build --bin kelvin-app` and eight `cargo xtask scenes --only` runs for each affected scene. All 16 pairs passed, zero skipped. All 16 PNGs per scene match byte for byte. Opened both scenes. Baseline logs and pictures are under `$TMP/u3-58487a06a`.
+- Merged `58487a06a` in `b39797721`. U1c owns the wide frames and W4B routes feedback. Create Array uses the same position argument as U2h. `e4e8b481a` displays library lookup failures instead of a blank verdict and labels the single selected bus the migration actually changes.
+
+- `afcbe6f4b` removes the premature confirmation of a file write. The merged build passed all 16 repeat pairs, zero skipped. Each scene produced 16 byte-identical PNGs. `draw-via-nets` offers VCC, GND and Net-(D1-K) on top_layer/bottom_layer. `symbol-properties-derived` shows why LM358 inherits the parent units. Neither original failure reproduced on either build. No retries or exemptions were added.
+- Opened 54 further snapshots in `$TMP/u3-afcbe6f4b/merged` on the PC. The filters were compare-footprint, compare-symbol, create-array, footprint-assignment, symbol-fields-table, symbol-pin-table, symbol-properties-fields, rescue-symbols, sheet-chooser-blocks, sheet-sync, migrate-buses, update-notice, palette-menus and draw-zone. Compare Footprint shows “The library is not included in the current configuration.” at both 25% and 50%. Compare Symbol says the two are identical. The sync controls fit.
+- One probe failed on `create-array`. The main and probe JSON trees match byte for byte. Of 139 logs from this run, only `merged/create-array.err` reports “Intel(R) UHD Graphics 770 (Dx12) made no device (no GPU device: Not enough memory left.)” and a switch to the RTX 4070 Ti. Its probe stayed on Intel. The largest pixel channel difference was 3/255. The follow-up uses `WGPU_ADAPTER_NAME=NVIDIA` only for this run.
+- The parent found a disabled Close on Footprint Associations and a stale Migrate action after the last bus. Also check the assignment save target from the board and the fields table index. In `symbol-properties-fields`, Bottom touched the Italic checkbox. Retest these changes with the four regression guards and updated pictures. The first merged app suite passed 1,113 binary tests, 9 library tests and 3 integration tests with 95 ignored overall and no failures. The first merged build passed file-size, dead-pub, dup-fn, comments, test-bar, swallow, theme-check and feedback with zero problems.
+
+## Review fixes and proof
+
+- b81ecd764 builds the grouped display index once per refresh. Ungrouped rows use direct indexing. Group checkboxes and headers no longer intercept scroll targets. The Symbol Properties fields now separate Bottom and Italic.
+- 2d522f00f routes both Ctrl-S and the assignment footer to the schematic even from the board. Cancelling the alias warning left the old sheet bytes intact and the assignment dirty in memory. No saved timestamp appeared. Accepting the retry made the sheet clean and the reopened file contained the assigned footprint.
+- 47719da45 lets Footprint Associations close by click and Enter without editing. Migrating two buses visits both label pairs and Close adds no third edit. The four new guards failed on the four mutations and passed after restoration. See red.log and green.log in C:/kelvin-build/tmp-v02-seat-app2/u3-review.
+- Inspected all 25 PNGs in that directory under fixed. All 24 probes passed, none skipped, all 49 GPU logs report the RTX 4070 Ti. The two bus states show Migrate 1 bus then Close. Footprint Associations has an enabled Close. All seven assignment states fit. The three comparison panels show the library issue or identical result. The four array states show the grid, circular preview, invalid input and small frame. The five table states show edit, edited, filter, grouped and empty results. Both Symbol Properties panels and the via net chooser are legible.
+- The recovered app.log reports 1,128 passed, 95 ignored and one failure. Windows refused to remove the assignment test directory while local history was still writing. Seven static checks passed. The theme scanner counted file access and an engine query in dialog_tests/frame.rs as live frame work. c5657c152 joins the history writer and names the test module frame_tests.rs. No budget changes. Production sources match the reviewed renders.
+
 ## Next
 
-U4c2, U4c3, U4h, U4i, U4k1, U4l, U4k2, U4g, U4m, U4n wait for U1c, U1d, U2a, U2c, U2d, U2f, U2g or U3c to reach v02.
+The slot order is U-1, U-2, U-3. Rerun theme-check and the project_less_save_tests and dialog_tests::frame_tests filters on seat-app2, then integrate and post. The previous job finished at 22:06. No need to rebuild scenes. As of 9252ab8a6 the other ten packages all need dependencies outside U-3. U4l needs the four mutations in its record, the Preferences pictures and the O-L First run changes. The U4n folder callback checks engine_nonce before applying a selection. Exercise that guard and both existing project and rules siblings in the batch.
+
+U4c2 and U4c3 both change inspector, shell, form and tools. Keep U4c1 label widths, U2f net names and number formatting, and restore U4c3 zone rename calls in form_apply alongside the migration completion handler. U4h is ready for integration once U2c lands. Check the palette grid and shortcut overlap with U4g. U4g may add the minimal hooks for rail readouts, palette labels, crosshair clipping and the active stroke. U4i needs two ngspice discovery mutations and the updated truncation count after U2d. U4m owns the export formats. U-2 is testing the empty job picker correction. Check it again with U4m. U4g needs the new layer restoration contract and one fewer grid exception. Recount truncations after merging U4k1. Compare the setup conflict with the inbox reference, preserving U1d help and U4k1 search. U4k2 removes one bare truncation. Merge U2f trailing and FIGURE, U2d scrolled and the new field controls. U4l and U4n have separate workers.
+
+When combining U3c and U4m, use the inbox U4m-bom-with-U3c.patch after reproducing the old assertion. Keep U4m structured failures and the U3c engine mapping. Run the_bom_dialog_runs_a_generator_over_the_netlist_and_keeps_its_list_and_its_messages plus bom_dialog::tests. For U4n, verify the default output, project path, refusal outside the project, source protection and unchanged permissions.
