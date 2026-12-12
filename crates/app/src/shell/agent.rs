@@ -159,17 +159,19 @@ pub fn run_card(s: &State, card: &RunCard, width: f32, height: f32) -> El {
             for line in &review.summaries {
                 details = details.child(text(line.clone()).font(ty::LABEL_STRONG).color(c.ink).wrap());
             }
+            let item = |line: &String| text(line.clone()).font(ty::LABEL).color(c.ink).wrap();
+            details = details.children(review.items.iter().take(2).map(item));
             for picture in &review.pictures {
                 let (w, h) = picture.size();
                 let wide = width - 5.0 * space::ROW_PAD;
                 details = details.child(el().size(wide, wide * h as f32 / w as f32).pixels(picture).role("img").label("Before, after and changes"));
             }
-            for line in &review.items {
-                details = details.child(text(line.clone()).font(ty::LABEL).color(c.ink).wrap());
-            }
+            details = details.children(review.items.iter().skip(2).map(item));
         }
     }
-    let notice = card.person_changed.then(|| text("You changed the design during this run. Undo run stops at your change.").font(ty::LABEL).color(c.warning).wrap());
+    let notice = card.person_changed.then(|| row().gap(space::ROW_PAD).items_center()
+        .child(el().size(sizes::STATUS_DOT, sizes::STATUS_DOT).radius(radius::FULL).fill(c.warning).a11y_hidden())
+        .child(text("You changed the design during this run. Undo run stops at your change.").font(ty::LABEL).color(c.ink).shrink().wrap()));
     let body = col().key("run-lines").mx(space::ROW_PAD).radius(radius::ROW).fill(c.well)
         .max_h((height - if card.person_changed { 160.0 } else { 112.0 }).clamp(56.0, 400.0))
         .scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(LINE_H).focusable(true).role("region").label("Changes since the last save").child(details);

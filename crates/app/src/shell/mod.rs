@@ -3088,7 +3088,7 @@ pub(super) fn canvas_key(s: &State) -> Option<String> {
     (s.ui.view != View::Board3d).then(|| format!("canvas{}", s.ui.view.canvas()))
 }
 
-fn agent_run_card(s: &State, frame: &frame::Frame) -> Option<El> {
+fn agent_run_card(s: &State, frame: &frame::Frame, notices: Option<[f32; 2]>) -> Option<El> {
     let card = s.agents.run_card.as_ref()?;
     if s.doc.agent.proposal.is_some() {
         return None;
@@ -3096,7 +3096,8 @@ fn agent_run_card(s: &State, frame: &frame::Frame) -> Option<El> {
     let [_, _, free_w, free_h] = frame.free();
     let below = if s.agent_bar.open { agentbar::LIFT + 2.0 * space::ROW_H } else { 0.0 };
     let width = agent::CARD_W.min((free_w - 2.0 * space::EDGE).max(0.0));
-    Some(frame.pin_in_free(row().key("run-row").justify_end().child(agent::run_card(s, card, width, free_h - 64.0 - below)), Some(56.0), Some(space::EDGE), None, None))
+    let top = 56.0 + notices.map_or(0.0, |[_, h]| h + space::ROW_PAD);
+    Some(frame.pin_in_free(row().key("run-row").justify_end().child(agent::run_card(s, card, width, free_h - top - space::ROW_PAD - below)), Some(top), Some(space::EDGE), None, None))
 }
 
 fn proposal_card(s: &State, frame: &frame::Frame) -> Option<El> {
@@ -3181,7 +3182,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(strips.then(|| viewer3d::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(has_notice.then(|| frame.pin_in_free(free_notices, Some(56.0), Some(0.0), None, Some(0.0))))
         .children(proposal_card(s, &frame))
-        .children(agent_run_card(s, &frame))
+        .children(agent_run_card(s, &frame, cx.layout_size("free-notices").filter(|_| has_notice)))
         .children(agentbar::view(s).map(|bar| frame.pin_in_free(row().key("agent-bar-row").justify_center().child(bar.tab_index(2)), None, Some(0.0), Some(agent_bottom), Some(0.0))))
         .children(history::popover(s, &frame).map(|p| chrome_stop(p, 7)))
         .child(frame.pin_in_free(col().key("notices").gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)), None, Some(e), Some(12.0), None))
