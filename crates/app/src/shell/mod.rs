@@ -726,6 +726,7 @@ pub fn init() -> State {
     s.ui.advanced = kelvin_engine::project::advanced_config::AdvancedConfig::from_user_settings();
     s.load_app_settings();
     crate::ledger::record(crate::ledger::Event::Session);
+    s.palette.saw_kicad_keys = crate::ledger::read().reopened.contains_key("coming_from_kicad");
     s.check_first_run();
     if let (true, Some((width, height))) = (args.headless(), args.size) {
         let [_, _, free_w, free_h] = frame::Frame::of(&s, [width, height]).free();
@@ -2581,7 +2582,11 @@ impl State {
             Action::ToggleOverrideItemColors => self.toggle_override_item_colors(),
             Action::RemapSymbols => crate::dialogs::open(self, &crate::dialogs::sch::REMAP_SYMBOLS),
             Action::DiffSymbol => self.diff_selected_symbol(),
-            Action::ComingFromKicad => palette::hotkeys::open_differs(self),
+            Action::ComingFromKicad => {
+                palette::hotkeys::open_differs(self);
+                self.palette.saw_kicad_keys = true;
+                crate::ledger::record(crate::ledger::Event::Reopened { from: "coming_from_kicad".to_owned() });
+            }
             Action::BringKicadSettingsAgain => self.open_first_run_again(),
             Action::KicadImport => self.open_kicad_import(),
             Action::ShowFirstRun => self.show_first_run(),

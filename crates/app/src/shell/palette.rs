@@ -76,6 +76,7 @@ pub struct Session {
     Tab pub form: Option<form::Form>,
     Tab pub form_from_list: bool,
     Window pub recent: Vec<Target>,
+    Window pub saw_kicad_keys: bool,
     Window pub spare: TextEdit,
     Window pub list_orders: std::collections::HashMap<&'static str, Vec<String>>,
     Window pub recent_lengths: std::collections::HashMap<&'static str, Vec<i32>>,
@@ -402,7 +403,8 @@ pub fn search(s: &State) -> Vec<Group> {
             targets.iter().filter_map(|t| all.iter().find(|r| r.target == *t)).map(|r| hit(s, r.clone(), 0, Vec::new())).collect()
         };
         groups.push(Group { title: "Recent".to_owned(), hits: pick(&s.palette.recent) });
-        let suggested: Vec<Target> = SUGGESTED.iter().map(|&a| Target::Command(a)).filter(|t| !s.palette.recent.contains(t)).collect();
+        let coming = (s.keymap.preset == Preset::Kelvin && !s.palette.saw_kicad_keys).then_some(Action::ComingFromKicad);
+        let suggested: Vec<Target> = SUGGESTED.into_iter().chain(coming).map(Target::Command).filter(|t| !s.palette.recent.contains(t)).collect();
         groups.push(Group { title: "Suggested".to_owned(), hits: pick(&suggested) });
         let plugins: Vec<Target> = natives(s).into_iter().map(|r| r.target).filter(|t| !s.palette.recent.contains(t)).take(RECENT).collect();
         groups.push(Group { title: "Plugins".to_owned(), hits: pick(&plugins) });
