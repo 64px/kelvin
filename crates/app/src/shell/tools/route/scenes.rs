@@ -240,34 +240,52 @@ fn scene_open_board(s: &mut State) {
     };
     dump_note(&format!("review-open edges: {edges:?}"));
     bar_the_way(s);
-    if let Some((net, from, _)) = edges.last() {
-        let (x, y) = (f64::from(from.x) / 1e6, f64::from(from.y) / 1e6);
+    if let Some((_, a, b)) = edges
+        .iter()
+        .filter(|(_, a, b)| (a.x - b.x).abs() > 2 * (a.y - b.y).abs())
+        .max_by_key(|(_, a, b)| (a.x - b.x).abs())
+    {
+        let (a, b) = (*a, *b);
+        let (x, y) = (f64::from(a.x) / 1e6, f64::from(a.y) / 1e6);
+        let end = if b.x >= a.x { x + 4.0 } else { x - 4.0 };
+        let (x0, x1) = if end < x { (end, x + 1.0) } else { (x - 1.0, end) };
+        keepout_zone(s, "eeeeeeee-0000-4000-8000-000000000503", x0, y + 0.31, x1, y + 12.0);
+        keepout_zone(s, "eeeeeeee-0000-4000-8000-000000000504", x0, y - 12.0, x1, y - 0.31);
+    }
+    let pad_zone: Option<(String, V2, Kiid)> = {
+        let board = s.engine.as_ref().unwrap().design().pcb();
+        board.footprints.iter().find_map(|footprint| {
+            footprint.pads.iter().find_map(|pad| {
+                if pad.net <= 0 {
+                    return None;
+                }
+                let incident: Vec<Kiid> = board.tracks.iter().filter_map(|track| match track {
+                    BoardTrack::Track(track) if track.start == pad.pos || track.end == pad.pos => Some(track.uuid),
+                    _ => None,
+                }).collect();
+                (incident.len() == 1).then(|| (board.nets[pad.net as usize].clone(), pad.pos, incident[0]))
+            })
+        })
+    };
+    if let Some((net, at, track)) = pad_zone {
+        s.engine_apply(Call { command: "board_item.delete".into(), args: json!({ "ids": [track.to_string()] }) }).unwrap();
+        let (x, y) = (f64::from(at.x) / 1e6, f64::from(at.y) / 1e6);
         let name = net.replace('"', "");
+        dump_note(&format!("review-open zone pad net={net} at={x},{y}"));
         let text = format!(
-            "(zone (net \"{name}\") (layers \"F.Cu\" \"B.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000502\") (hatch edge 0.5) (priority 0) (connect_pads yes) (min_thickness 0.25) (filled_areas_thickness no) \
+            "(zone (net \"{name}\") (layers \"F.Cu\" \"B.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000502\") (hatch none 0.5) (priority 0) (connect_pads yes) (min_thickness 0.25) (filled_areas_thickness no) \
              (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy {} {}) (xy {} {}) (xy {} {}) (xy {} {}))))",
-            x - 3.0,
-            y - 3.0,
-            x + 3.0,
-            y - 3.0,
-            x + 3.0,
-            y + 3.0,
-            x - 3.0,
-            y + 3.0,
+            x - 2.0,
+            y - 2.0,
+            x + 2.0,
+            y - 2.0,
+            x + 2.0,
+            y + 2.0,
+            x - 2.0,
+            y + 2.0,
         );
         s.engine_apply(Call { command: "item.add".into(), args: json!({ "document": "pic_programmer.kicad_pcb", "text": text }) }).unwrap();
         s.engine_apply(Call { command: "zone.fill".into(), args: json!({}) }).unwrap();
-    }
-    if let Some((_, a, b)) = edges.get(1) {
-        let (a, b) = (*a, *b);
-        let (x, y) = (f64::from(a.x + b.x) / 2e6, f64::from(a.y + b.y) / 2e6);
-        if (a.x - b.x).abs() >= (a.y - b.y).abs() {
-            keepout_zone(s, "eeeeeeee-0000-4000-8000-000000000503", x - 15.0, y + 0.3, x + 15.0, y + 30.0);
-            keepout_zone(s, "eeeeeeee-0000-4000-8000-000000000504", x - 15.0, y - 30.0, x + 15.0, y - 0.3);
-        } else {
-            keepout_zone(s, "eeeeeeee-0000-4000-8000-000000000503", x + 0.3, y - 15.0, x + 30.0, y + 15.0);
-            keepout_zone(s, "eeeeeeee-0000-4000-8000-000000000504", x - 30.0, y - 15.0, x - 0.3, y + 15.0);
-        }
     }
 }
 
