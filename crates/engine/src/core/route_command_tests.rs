@@ -240,7 +240,7 @@ fn an_autoroute_beside_the_engine_ends_like_the_command_and_is_one_undo_step() {
 #[test]
 fn merging_with_a_list_of_nets_keeps_only_those_nets_as_one_commit() {
     let mut engine = crossing_board("route-merge-part");
-    let before = track_snapshot(&engine);
+    let before = crate::pcb::write_board(engine.design().pcb());
     let done = engine.autoroute_input(&json!({})).unwrap().run(&crate::core::job::Job::default()).unwrap();
     let mut names: Vec<&str> = done.entries().iter().map(|entry| entry.net_name.as_str()).collect();
     names.sort_unstable();
@@ -248,12 +248,11 @@ fn merging_with_a_list_of_nets_keeps_only_those_nets_as_one_commit() {
     assert!(engine.hand_over_autorouted(done));
     let depth = engine.undo_depth();
     engine.apply_batch(&[call("board.merge_autorouted", json!({ "nets": ["NA", "NB"] }))]).unwrap();
-    let snapshot = track_snapshot(&engine);
-    assert!(!snapshot.is_empty(), "the kept nets are on the board");
-    assert!(snapshot.iter().all(|(net, ..)| ["NA", "NB"].contains(&engine.design().pcb().nets[*net as usize].as_str())), "{snapshot:?}");
+    let kept: std::collections::BTreeSet<_> = engine.design().pcb().tracks.iter().map(|track| engine.design().pcb().nets[track.net() as usize].as_str()).collect();
+    assert_eq!(kept, ["NA", "NB"].into_iter().collect());
     assert_eq!(engine.undo_depth(), depth + 1, "the part merge is one undo step");
     engine.undo().unwrap();
-    assert_eq!(track_snapshot(&engine), before, "one undo restores the board");
+    assert_eq!(crate::pcb::write_board(engine.design().pcb()), before, "one undo restores the board");
 }
 
 #[test]
