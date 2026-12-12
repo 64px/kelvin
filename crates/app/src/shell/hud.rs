@@ -76,7 +76,7 @@ pub(super) fn compact() -> bool {
 
 pub fn search_trigger(s: &State) -> El {
     let c = &s.theme.c;
-    let compact = compact() || (s.doc.agent.session.is_some() && rune::memo::layout_size("shell").is_some_and(|[w, _]| w < COMPACT_WITH_AGENT_BELOW));
+    let compact = compact() || (s.doc.agent.session.is_some() && rune::memo::layout_size("shell").is_some_and(|[w, _]| w <= COMPACT_WITH_AGENT_BELOW));
     let trigger = row()
         .key("search")
         .h(space::ROW_H)

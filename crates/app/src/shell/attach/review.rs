@@ -46,7 +46,10 @@ fn compare(engine: Engine, dark: bool) -> Result<Review, String> {
         }
         review.summaries.push(format!("{} · {}", pair.name(), diff.headline()));
         let count = diff.entries.len();
-        review.items.extend(diff.entries.into_iter().take(30).map(|entry| format!("{}  {}", entry.name, entry.headline)));
+        for group in diff.entries[..count.min(30)].chunk_by(|a, b| a.headline == b.headline && a.status == b.status) {
+            let names = group.iter().map(|entry| entry.name.as_str()).collect::<Vec<_>>().join(", ");
+            review.items.push(format!("{names} · {}", group[0].headline));
+        }
         if count > 30 {
             review.items.push(format!("{} more changes", count - 30));
         }
