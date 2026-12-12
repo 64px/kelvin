@@ -6,12 +6,13 @@ use std::path::{Path, PathBuf};
 use kelvin_engine::core::setup::read_page;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::project::project_file::ProjectFile;
-use rune::{El, TextEdit, col, el, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, TextInput};
+use rune::{El, TextEdit, col, text};
+use rune_kit::{Checkbox, TextInput};
 
 use super::{Body, Dialog, Kind, dialog, fill};
 use crate::shell::State;
-use crate::theme::{radius, text as ty};
+use crate::shell::dialog_shell::{Action, Body as DialogBody, Footer, Primary, Spec, Width, dialog as shell_dialog};
+use crate::theme::text as ty;
 
 const WIDTH: f32 = 520.0;
 const BOM_FORMATS: &str = "BOM format presets";
@@ -127,7 +128,11 @@ fn run(s: &mut State) {
     d.import = None;
 }
 
-pub fn view(s: &State, d: &Dialog, import: &Import) -> El {
+fn close_import(s: &mut State) {
+    dialog(s).import = None;
+}
+
+pub fn view(s: &State, d: &Dialog, import: &Import, window: [f32; 2]) -> El {
     let c = &s.theme.c;
     let k = &d.kit;
     let ready = import.chosen.iter().any(|on| *on) && !import.path.text.trim().is_empty();
@@ -145,18 +150,10 @@ pub fn view(s: &State, d: &Dialog, import: &Import) -> El {
         Kind::Board => "Path of a .kicad_pcb file",
         Kind::Schematic => "Path of a .kicad_pro file",
     };
-    let sheet = col()
-        .key("setup-import")
-        .w(WIDTH)
+    let content = col()
+        .w_full()
         .padding(20.0)
         .gap(16.0)
-        .fill(c.overlay)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .role("dialog")
-        .label("Import Settings")
-        .child(text("Import Settings").font(ty::BODY_STRONG).color(c.ink))
         .child(
             col().gap(6.0).child(text("Import from:").font(ty::LABEL).color(c.ink_muted)).child(
                 TextInput::new(&import.path)
@@ -169,28 +166,31 @@ pub fn view(s: &State, d: &Dialog, import: &Import) -> El {
             ),
         )
         .children(import.error.clone().map(|e| text(e).font(ty::LABEL).color(c.error).wrap()))
-        .child(col().gap(8.0).child(text("Import:").font(ty::LABEL).color(c.ink_muted)).children(checks))
-        .child(
-            row()
-                .gap(12.0)
-                .items_center()
-                .child(
-                    Button::new(if all { "Deselect All" } else { "Select All" })
-                        .variant(ButtonVariant::Ghost)
-                        .on_press(move |s: &mut State| sheet(s).chosen.iter_mut().for_each(|on| *on = !all))
-                        .build(k),
-                )
-                .child(spacer())
-                .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| dialog(s).import = None).build(k))
-                .child(Button::new("Import Settings").variant(ButtonVariant::Submit).disabled(!ready).on_press(run).build(k)),
-        );
-    el().key("setup-import-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            dialog(s).import = None;
-        })
-        .center()
-        .child(sheet)
+        .child(col().gap(8.0).child(text("Import:").font(ty::LABEL).color(c.ink_muted)).children(checks));
+    let spec = Spec {
+        key: "setup-import",
+        scrim: "setup-import-scrim",
+        content: "setup-import-content",
+        role: "dialog",
+        title: "Import Settings".to_owned(),
+        subject: None,
+        width: Width::Fixed(WIDTH),
+        height_hint: None,
+        top: None,
+        click_outside: false,
+        close: Some(close_import),
+    };
+    let primary = if ready {
+        Primary::Ready { key: "setup-import-primary".to_owned(), label: "Import Settings".to_owned(), press: run }
+    } else {
+        Primary::Blocked { key: "setup-import-primary".to_owned(), label: "Import Settings".to_owned(), reason: "Choose a file and a setting.".to_owned() }
+    };
+    let footer = Footer::Actions {
+        summary: None,
+        error: false,
+        extra: vec![Action::new("setup-import-select-all", if all { "Deselect All" } else { "Select All" }, move |s: &mut State, _| sheet(s).chosen.iter_mut().for_each(|on| *on = !all))],
+        cancel: Some(("Cancel", close_import)),
+        primary,
+    };
+    shell_dialog(s, window, spec, DialogBody::Scroll(content), footer)
 }
