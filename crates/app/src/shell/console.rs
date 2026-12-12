@@ -12,6 +12,7 @@ use super::console_syntax::{self, Palette};
 use super::plugin_runner::package_folder;
 use super::{State, View};
 use crate::theme::{space, text as ty};
+use crate::shell::feedback::Kind;
 
 const TITLE: &str = "Scripting Console";
 const PROMPT_MARK: char = '\u{1}';
@@ -204,7 +205,7 @@ impl State {
                 let via = super::dock::via_of(self);
                 super::dock::open_tab(self, super::dock::BottomTab::Console, via);
             }
-            Err(message) => self.toast(TITLE, message, false),
+            Err(message) => self.say(Kind::Refusal { near: None }, TITLE, message),
         }
     }
 

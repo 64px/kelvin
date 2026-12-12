@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use super::palette::form::{ExportSpec, Form, JobOption, JobSpec, always, no_preview, Runner, Task};
 use super::plot::{root_file, unsaved};
 use super::{State, View};
+use crate::shell::feedback::Kind;
 
 const ARGS: [ArgDef; 8] = [
     ArgDef::new("bom_preset_name", ArgKind::Text, "Sets the fields, their order, the grouping and the sort.").default("\"Grouped By Value\""),
@@ -135,11 +136,11 @@ fn run(engine: &Engine, args: &Value, file: &Path) -> Result<Task, String> {
 impl State {
     pub(super) fn generate_bom(&mut self) {
         if self.ui.view != View::Schematic {
-            self.toast("Generate BOM", "The bill of materials is made from the schematic here; the board's BOM is not in the shell yet.", false);
+            self.say(Kind::Refusal { near: None }, "Generate BOM", "The bill of materials is made from the schematic here; the board's BOM is not in the shell yet.");
             return;
         }
         let Some(form) = Form::of_export(self, &SPEC) else {
-            self.toast("Generate BOM", "The project has no schematic.", false);
+            self.say(Kind::Refusal { near: None }, "Generate BOM", "The project has no schematic.");
             return;
         };
         self.ui.palette_open = true;

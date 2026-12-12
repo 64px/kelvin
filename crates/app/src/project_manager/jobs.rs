@@ -7,6 +7,7 @@ use kelvin_ax::cli::{Outcome, execute};
 
 use super::Prompt;
 use crate::shell::State;
+use crate::shell::feedback::Kind;
 
 pub struct Run {
     pub jobset: PathBuf,
@@ -30,7 +31,7 @@ pub fn start(s: &mut State, jobset: &Path, destination: Option<&str>) {
     words.push(project.to_string_lossy().into_owned());
     let (send, done) = channel();
     s.manager.jobs = Some(Run { jobset: jobset.to_path_buf(), done });
-    s.toast("Run Jobs", format!("Running {}.", name(jobset)), false);
+    s.say(Kind::Progress, "Run Jobs", format!("Running {}.", name(jobset)));
     let monitor = s.background_jobs.clone();
     let job = monitor.create("Running jobs");
     job.report(&name(jobset));
@@ -76,7 +77,7 @@ pub fn take(s: &mut State) -> bool {
     let title = format!("Run Jobs: {}", name(&jobset));
     let summary = outcome.stdout.lines().map(strip_colors).rev().find(|line| line.contains("jobs succeeded")).unwrap_or_default();
     if outcome.code == 0 {
-        s.toast(title, summary, false);
+        s.say(Kind::Info, title, summary);
     } else {
         let errors: Vec<String> = outcome.stderr.lines().map(strip_colors).filter(|line| !line.is_empty()).collect();
         s.manager.prompt = Some(Prompt::Failed { title, message: [summary].into_iter().chain(errors).filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n") });

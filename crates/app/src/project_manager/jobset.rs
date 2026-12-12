@@ -71,12 +71,12 @@ pub fn open(s: &mut State, path: &Path) {
 
 pub fn create(s: &mut State, path: &Path) {
     if path.exists() && std::fs::remove_file(path).is_err() {
-        s.toast("Jobset", format!("Cannot replace {}", file_name(path)), false);
+        s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Jobset", format!("Cannot replace {}", file_name(path)));
         return;
     }
     match kelvin_engine::atomic_file::write(path.as_ref(), Jobset::new(Vec::new(), Vec::new()).to_text().as_bytes()) {
         Ok(()) => open(s, path),
-        Err(error) => s.toast("Jobset", format!("Cannot create {}: {error}", file_name(path)), false),
+        Err(error) => s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Jobset", format!("Cannot create {}: {error}", file_name(path))),
     }
 }
 
@@ -97,7 +97,7 @@ fn load(s: &mut State, path: &Path) {
             s.manager.editor = Some(Box::new(Editor { path: path.to_path_buf(), jobset, saved, adding: false, adding_destination: false, error: None, selected: None, options: Vec::new(), log: None }));
             s.manager.pane = Pane::Jobset;
         }
-        Err(error) => s.toast("Jobset", format!("Cannot open {}: {error}", file_name(path)), false),
+        Err(error) => s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Jobset", format!("Cannot open {}: {error}", file_name(path))),
     }
 }
 

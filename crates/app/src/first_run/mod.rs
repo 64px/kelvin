@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 mod boards;
 mod rows;
 pub mod scenes;
@@ -319,7 +320,7 @@ impl State {
         apply_settings_defaults(&dir);
         let failures = if tables { apply_library_defaults(&dir, &environment) } else { Vec::new() };
         if !failures.is_empty() {
-            self.toast("Some files were not written", failures.join("\n"), false);
+            self.say(Kind::Refusal { near: None }, "Some files were not written", failures.join("\n"));
         }
         self.use_keymap(Preset::Kelvin);
         follow_system_by_default(self, &dir);
@@ -356,7 +357,7 @@ impl State {
                     waker();
                 });
                 if spawned.is_err() {
-                    self.toast("Nothing was copied", "No thread was free. Try again.", false);
+                    self.say(Kind::Refusal { near: None }, "Nothing was copied", "No thread was free. Try again.");
                     return;
                 }
                 run(self).phase = Phase::Bringing { since: now, done: Some(done), animate };
@@ -439,7 +440,7 @@ impl State {
                 (true, 1) => "Kelvin added to 1 agent".to_owned(),
                 (true, added) => format!("Kelvin added to {added} agents"),
             };
-            self.toast(format!("{name} opened"), agents, false);
+            self.say(Kind::Info, format!("{name} opened"), agents);
         }
     }
 }
@@ -529,7 +530,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                 }
                 Some(Err(TryRecvError::Disconnected)) => {
                     open.phase = Phase::Choosing;
-                    s.toast("Nothing was copied", "The copy stopped before it finished. Try again.", false);
+                    s.say(Kind::Refusal { near: None }, "Nothing was copied", "The copy stopped before it finished. Try again.");
                     changed = true;
                 }
                 _ => {

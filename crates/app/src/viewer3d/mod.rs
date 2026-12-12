@@ -5,6 +5,8 @@
 // model layers) and 3d-viewer/3d_rendering/raytracing/shapes3D/bbox_3d_ray.cpp (BBOX_3D::Intersect): the 3D view of
 // the open board.
 
+use crate::shell::feedback::Kind;
+
 pub mod appearance;
 mod export;
 pub mod export_dialog;
@@ -632,7 +634,7 @@ impl State {
                 let warning = built.warning.clone();
                 viewer.built = Some(built);
                 if let Some(warning) = warning {
-                    self.toast("3D view", warning, false);
+                    self.say(Kind::Info, "3D view", warning);
                 }
             }
             Err(message) => viewer.failed = Some(message),

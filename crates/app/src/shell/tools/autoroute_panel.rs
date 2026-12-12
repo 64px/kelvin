@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -237,16 +238,16 @@ fn open_with(s: &mut State, again: bool, nets: Vec<String>) {
         return;
     }
     if s.tools.autoroute_run.is_some() {
-        s.toast("Autoroute", "An autoroute is already running.", false);
+        s.say(Kind::Refusal { near: None }, "Autoroute", "An autoroute is already running.");
         crate::shell::dock::open_tab(s, crate::shell::dock::BottomTab::Autoroute, crate::shell::dock::via_of(s));
         return;
     }
     if s.tools.active.is_some() {
-        s.toast("Autoroute", if again { "Finish the current tool, then route again." } else { "Finish the current tool, then route." }, false);
+        s.say(Kind::Refusal { near: None }, "Autoroute", if again { "Finish the current tool, then route again." } else { "Finish the current tool, then route." });
         return;
     }
     if !matches!(s.ui.view, View::Board) {
-        return s.toast("Autoroute", "The board editor routes.", false);
+        return s.say(Kind::Refusal { near: None }, "Autoroute", "The board editor routes.");
     }
     if s.engine.as_ref().is_none() {
         return;
@@ -316,13 +317,13 @@ pub(super) fn start_run(s: &mut State) {
         return;
     }
     if !matches!(s.ui.view, View::Board) {
-        return s.toast("Autoroute", "The board editor routes.", false);
+        return s.say(Kind::Refusal { near: None }, "Autoroute", "The board editor routes.");
     }
     if s.tools.autoroute_run.is_some() {
-        return s.toast("Autoroute", "An autoroute is already running.", false);
+        return s.say(Kind::Refusal { near: None }, "Autoroute", "An autoroute is already running.");
     }
     if s.tools.active.is_some() {
-        return s.toast("Autoroute", "Finish the current tool, then route.", false);
+        return s.say(Kind::Refusal { near: None }, "Autoroute", "Finish the current tool, then route.");
     }
     let options = s.tools.autoroute.options.clone();
     let selected = routable(s);
@@ -339,12 +340,12 @@ pub(super) fn start_run(s: &mut State) {
         close(s);
         return match s.engine_apply(Call { command: "board.autoroute".into(), args }) {
             Ok(_) => route::finished(s),
-            Err(error) => s.toast("Not done", error, false),
+            Err(error) => s.say(Kind::Refusal { near: None }, "Not done", error),
         };
     }
     let input = match s.engine.as_ref().map(|engine| engine.autoroute_input(&args)) {
         Some(Ok(input)) => input,
-        Some(Err(error)) => return s.toast("Not done", error.to_string(), false),
+        Some(Err(error)) => return s.say(Kind::Refusal { near: None }, "Not done", error.to_string()),
         None => return,
     };
     let job = Arc::new(match options.limit {
@@ -366,7 +367,7 @@ pub(super) fn start_run(s: &mut State) {
             close(s);
             s.tools.autoroute_run = Some(route::AutorouteRun::spawned(job, pairs, result, finished));
         }
-        Err(error) => s.toast("Not done", error.to_string(), false),
+        Err(error) => s.say(Kind::Refusal { near: None }, "Not done", error.to_string()),
     }
 }
 

@@ -19,6 +19,7 @@ use super::pcb::{Carry, Connected, Pcb};
 use super::plugins::{Seen, Settled};
 use super::sheets::Sheets;
 use super::{BOARD, BoardChange, SHEET, State, View, board_change, board_only, built_document, carry_over, drop_later, edit_tail, fresh_sheets, sheet_colors, sheet_scene, tools};
+use crate::shell::feedback::Kind;
 
 const RATSNEST_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
 const COMMAND_STACK: usize = 8 << 20;
@@ -345,7 +346,7 @@ impl State {
             }),
             Err(error) => {
                 self.undo_preview(preview);
-                self.toast("Not done", error, false);
+                self.say(Kind::Refusal { near: None }, "Not done", error);
                 then(self);
             }
         }
@@ -534,7 +535,7 @@ impl State {
                     Returned::Call(calls, applied)
                 });
             }
-            Err(error) => self.toast("Not done", error, false),
+            Err(error) => self.say(Kind::Refusal { near: None }, "Not done", error),
         }
         true
     }

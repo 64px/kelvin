@@ -18,6 +18,7 @@ use super::keymap::Action;
 use super::palette::form::{ExportSpec, Form, JobSpec, Runner, Task, Written, always, no_preview};
 use super::State;
 use super::fab_board::{no_options, output_directory};
+use crate::shell::feedback::Kind;
 
 fn board_of(engine: &Engine) -> Option<Arc<kelvin_engine::pcb::board::Board>> {
     engine.design().board.as_ref().map(|(_, board)| board.clone())
@@ -313,7 +314,7 @@ impl State {
         let Some(spec) = spec_of(action) else { return };
         let title = spec.job.map_or("Export", |job| job.title);
         let Some(mut form) = Form::of_export(self, spec) else {
-            self.toast(title, "The project has no board.", false);
+            self.say(Kind::Refusal { near: None }, title, "The project has no board.");
             return;
         };
         if action == Action::GenerateReport {

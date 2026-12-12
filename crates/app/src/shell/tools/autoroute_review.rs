@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 use std::collections::{BTreeMap, BTreeSet};
 
 use kelvin_engine::core::{Autorouted, Call, RoutedNet};
@@ -448,7 +449,7 @@ pub(super) fn keep(s: &mut State) {
     let output_before = review.done.output().clone();
     if !s.engine.as_mut().is_some_and(|engine| engine.hand_over_autorouted(review.done)) {
         s.last_output = output_before;
-        s.toast("Autoroute", "The board changed while it routed, so the routes were not kept. Run it again.", false);
+        s.say(Kind::Refusal { near: None }, "Autoroute", "The board changed while it routed, so the routes were not kept. Run it again.");
         return;
     }
     let args = if all_kept { json!({}) } else { json!({ "nets": ticked }) };
@@ -460,19 +461,19 @@ pub(super) fn keep(s: &mut State) {
             if left_out > 0 {
                 detail.push_str(&format!(". {left_out} changes were left out."));
             }
-            s.toast("Autoroute", detail, true);
+            s.say(Kind::HiddenEdit { undo: true }, "Autoroute", detail);
             let card_rows = autoroute_card::rows_of(&output);
             s.last_output = output;
             autoroute_card::report(s, routed_kept, &card_rows);
         }
-        Err(error) => s.toast("Not done", error, false),
+        Err(error) => s.say(Kind::Refusal { near: None }, "Not done", error),
     }
 }
 
 pub(super) fn discard(s: &mut State) {
     let Some(review) = s.tools.autoroute.review.take() else { return };
     s.last_output = review.done.output().clone();
-    s.toast("Autoroute", "Routes discarded.", false);
+    s.say(Kind::Info, "Autoroute", "Routes discarded.");
 }
 
 fn piece_of(entry: &RoutedNet) -> Piece {

@@ -13,6 +13,7 @@ use super::super::Active;
 use super::super::autoroute_card;
 use super::super::super::State;
 use super::{Route, advance};
+use crate::shell::feedback::Kind;
 
 pub struct AutorouteRun {
     pub(in crate::shell::tools) job: Arc<Job>,
@@ -80,18 +81,18 @@ pub fn take(s: &mut State) -> bool {
                             let card_rows = autoroute_card::rows_of(&output);
                             s.last_output = output;
                             autoroute_card::report(s, 0, &card_rows);
-                            s.toast("Autoroute", "Nothing was routed.", false);
+                            s.say(Kind::Info, "Autoroute", "Nothing was routed.");
                         }
-                        Err(error) => s.toast("Not done", error, false),
+                        Err(error) => s.say(Kind::Refusal { near: None }, "Not done", error),
                     }
                 } else {
                     apply(s, Call { command: "board.merge_autorouted".into(), args: json!({}) });
                 }
             } else {
-                s.toast("Autoroute", "The board changed while it routed, so the routes were not kept. Run it again.", false);
+                s.say(Kind::Refusal { near: None }, "Autoroute", "The board changed while it routed, so the routes were not kept. Run it again.");
             }
         }
-        Err(error) => s.toast("Not done", error, false),
+        Err(error) => s.say(Kind::Refusal { near: None }, "Not done", error),
     }
     true
 }
@@ -99,7 +100,7 @@ pub fn take(s: &mut State) -> bool {
 fn apply(s: &mut State, call: Call) {
     match s.engine_apply(call) {
         Ok(_) => finished(s),
-        Err(error) => s.toast("Not done", error, false),
+        Err(error) => s.say(Kind::Refusal { near: None }, "Not done", error),
     }
 }
 
@@ -114,7 +115,7 @@ pub fn finished(s: &mut State) {
     s.last_output = output;
     autoroute_card::report(s, routed, &card_rows);
     if stopped {
-        s.toast("Autoroute", format!("Stopped: {routed} routed, {not_tried} not tried."), false);
+        s.say(Kind::Info, "Autoroute", format!("Stopped: {routed} routed, {not_tried} not tried."));
         return;
     }
     if !failed.is_empty() {
@@ -130,7 +131,7 @@ pub fn finished(s: &mut State) {
         (routed, 0) => format!("{routed} connections routed."),
         (routed, count) => format!("{routed} connections routed. {count} end in a copper zone."),
     };
-    s.toast("Autoroute", text, false);
+    s.say(Kind::Info, "Autoroute", text);
 }
 
 pub fn finish_by_hand(s: &mut State) {

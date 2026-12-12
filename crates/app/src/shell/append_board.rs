@@ -7,6 +7,7 @@ use rune::{FileDialogOptions, Tx};
 use serde_json::json;
 
 use super::{State, View};
+use crate::shell::feedback::Kind;
 
 impl State {
     pub(super) fn request_append_board(&mut self) {
@@ -32,12 +33,12 @@ impl State {
     pub fn append_board_file(&mut self, path: &Path) {
         let call = Call { command: "board.append_board".into(), args: json!({ "file": path.to_string_lossy() }) };
         if let Err(error) = self.engine_apply(call) {
-            self.toast("Not done", error, false);
+            self.say(Kind::Refusal { near: None }, "Not done", error);
             return;
         }
         let added: std::collections::HashSet<_> = std::mem::take(&mut self.last_added).into_iter().collect();
         if added.is_empty() {
-            self.toast("Append Board", "The file has no items.", false);
+            self.say(Kind::Refusal { near: None }, "Append Board", "The file has no items.");
             return;
         }
         self.set_selection(added);

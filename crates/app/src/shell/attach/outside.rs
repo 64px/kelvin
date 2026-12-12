@@ -9,6 +9,7 @@ use kelvin_plugins::Failure;
 use serde_json::Value;
 
 use super::{BoardChange, State, to_value};
+use crate::shell::feedback::Kind;
 
 pub(super) fn said(failure: &Failure, named: Option<Out>) -> String {
     match named {
@@ -92,13 +93,13 @@ impl State {
             Ok((answer, applied)) => {
                 let board = self.board_change(&applied.diff);
                 let _ = reply.send(Ok(answer));
-                self.toast("Run for an agent", format!("{title}, by {author}."), !applied.diff.is_empty());
+                self.say(Kind::Agent, "Run for an agent", format!("{title}, by {author}."));
                 board
             }
             Err((answer, cause)) => {
                 let _ = reply.send(Err(answer));
                 let words = self.refusal_words(cause);
-                self.toast("The agent's call failed", words, false);
+                self.say(Kind::Refusal { near: None }, "The agent's call failed", words);
                 BoardChange::None
             }
         };

@@ -11,6 +11,7 @@ use crate::shell::icons;
 use crate::shell::keymap::Action;
 use crate::shell::State;
 use crate::theme::{motion, space, text as ty};
+use crate::shell::feedback::Kind;
 
 pub struct Fetching {
     done: Arc<AtomicUsize>,
@@ -64,11 +65,11 @@ impl State {
             return;
         }
         let Some(plan) = self.stock_plan().cloned() else {
-            self.toast("No 3D models to fetch", "Every model this board names is on this machine, or none of the missing ones is in KiCad's library.", false);
+            self.say(Kind::Info, "No 3D models to fetch", "Every model this board names is on this machine, or none of the missing ones is in KiCad's library.");
             return;
         };
         let Some(dir) = stock::cache_dir() else {
-            self.toast("3D models not fetched", "Kelvin has no folder for downloaded 3D models on this machine.", false);
+            self.say(Kind::Refusal { near: None }, "3D models not fetched", "Kelvin has no folder for downloaded 3D models on this machine.");
             return;
         };
         let installed = self.viewer3d.installed_model_dirs();
@@ -90,7 +91,7 @@ impl State {
         };
         if kelvin_engine::threads::spawn_or_give_back("kelvin-3d-stock", work).is_err() {
             self.background_jobs.remove(&job);
-            self.toast("3D models not fetched", "Kelvin could not start a thread for the download. Try again.", false);
+            self.say(Kind::Refusal { near: None }, "3D models not fetched", "Kelvin could not start a thread for the download. Try again.");
             return;
         }
         self.viewer3d.stock = StockModels { fetching: Some(Fetching { done, total, cancel, reply, job }), last: None };
@@ -111,7 +112,7 @@ impl State {
             (!outcome.failed.is_empty()).then_some(Last::Failed(outcome.failed.len()))
         };
         let (title, detail) = summary(&outcome);
-        self.toast(title, detail, false);
+        self.say(Kind::Info, title, detail);
         if !outcome.fetched.is_empty() || outcome.present > 0 || outcome.lacked() > 0 {
             self.viewer3d.forget_models();
         }
