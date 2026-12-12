@@ -123,11 +123,13 @@ impl State {
             self.edit_advanced_config.as_mut().map(|open| &mut open.kit),
             self.bom_dialog.as_mut().map(|open| &mut open.kit),
             self.sim_model_dialog.as_mut().map(|open| &mut open.kit),
-            self.lib_properties.as_mut().and_then(|open| open.sim.as_mut()).map(|open| &mut open.kit),
             self.viewer3d.export_dialog.as_mut().map(|open| &mut open.kit),
         ];
         for open in open.into_iter().flatten() {
             *open = kit.clone();
+        }
+        if let Some(model) = self.lib_properties.as_mut().and_then(|open| open.sim.as_mut()) {
+            model.kit = kit.clone();
         }
         if let Some(panel) = self.viewer3d.models_panel.as_mut() {
             if let Some(select) = panel.select.as_mut() {

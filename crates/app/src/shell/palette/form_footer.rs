@@ -105,7 +105,7 @@ pub(super) fn footer(s: &State, form: &Form) -> Footer {
             extra.push(Action::new("dialog-apply", dialog.apply, |s: &mut State, _| apply(s)));
         }
     }
-    let cancel: Option<(&'static str, fn(&mut State))> = (form.dialog.is_some() || !finished).then_some((if running { "Close" } else { "Cancel" }, close)).filter(|_| s.palette.import_step.is_none());
+    let cancel: Option<(&'static str, fn(&mut State))> = (s.palette.import_step.is_none() && (form.dialog.is_some() || !finished)).then_some((if running { "Close" } else { "Cancel" }, close));
     let risk = form.export.as_ref().and_then(|export| export.spec.job).and_then(|job| job.extras).and_then(|extras| (extras.risk)(s));
     let primary = primary_of(form, running, risk.is_some());
     let summary = if matches!(primary, Primary::Risky { .. }) { risk } else { footer_words(s, form) };
