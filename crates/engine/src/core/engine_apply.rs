@@ -241,6 +241,12 @@ impl Engine {
         match catch_unwind(AssertUnwindSafe(|| run_calls(&mut commit, calls, stop))) {
             Ok(Ok(())) => {}
             Ok(Err(error)) => {
+                if self.pending_autoroute.is_none() {
+                    self.pending_autoroute = commit.take_pending_autoroute();
+                }
+                if self.pending_fill.is_none() {
+                    self.pending_fill = commit.take_pending_fill();
+                }
                 commit.revert();
                 self.route.generation += u64::from(saved.is_some());
                 self.route.restore(saved);
@@ -251,6 +257,12 @@ impl Engine {
                 let command = calls.get(index).map_or_else(String::new, |call| call.command.clone());
                 let text = crate::threads::panic_message(&panic);
                 eprintln!("kelvin: command {command} panicked: {text}");
+                if self.pending_autoroute.is_none() {
+                    self.pending_autoroute = commit.take_pending_autoroute();
+                }
+                if self.pending_fill.is_none() {
+                    self.pending_fill = commit.take_pending_fill();
+                }
                 commit.revert();
                 self.route.restore(saved);
                 if self.drafting.is_some() {
@@ -260,7 +272,15 @@ impl Engine {
             }
         }
         let kept = commit.take_route_tool();
+        let pending_autoroute = commit.take_pending_autoroute();
+        let pending_fill = commit.take_pending_fill();
         let Finished { mut pickers, edited, outputs, files } = commit.finish();
+        if self.pending_autoroute.is_none() {
+            self.pending_autoroute = pending_autoroute;
+        }
+        if self.pending_fill.is_none() {
+            self.pending_fill = pending_fill;
+        }
         if saved.is_some() && kept.is_none() {
             self.route.generation += 1;
             self.route.restore(saved.clone());
