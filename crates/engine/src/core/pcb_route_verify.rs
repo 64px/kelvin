@@ -15,7 +15,7 @@ use crate::pcb::drc::dp_suffix::match_dp_suffix;
 use crate::pcb::drc::job::DrcBoard;
 use crate::pcb::drc::matched_length::matched_rules;
 use crate::pcb::drc::provider::{for_each_geometry_item, RunOptions};
-use crate::pcb::drc::report::Violation;
+use crate::pcb::drc::report::{MarkerLayer, Violation};
 use crate::pcb::drc::run::run_tests;
 use crate::pcb::item::{PCB_ARC_T, PCB_PAD_T, PCB_TRACE_T, PCB_VIA_T};
 use crate::pcb::item_bbox::track_bbox;
@@ -73,8 +73,11 @@ impl Breach {
 pub(super) fn violations(file: &Path, project: Option<&ProjectFile>, rules: Option<&RulesText>, mut board: Board, codes: Option<&[DrcCode]>, filled: &[u32], job: &Job) -> Vec<Violation> {
     text_vars::set_project(&mut board, file);
     board.synchronize_properties();
+    if codes.is_none_or(|codes| codes.contains(&DrcCode::LengthOutOfRange) || codes.contains(&DrcCode::SkewOutOfRange)) {
+        crate::pcb::sort::stable_sort_by_less(&mut board.tracks, &|a, b| crate::pcb::track::cmp_tracks(&a, &b));
+    }
     let mut drc = DrcBoard::new(file, board, project.cloned());
-    if codes.is_none() {
+    if codes.is_none_or(|codes| codes.contains(&DrcCode::StarvedThermal)) {
         drc.finish_connectivity();
     }
     for code in DrcCode::ALL {
@@ -306,6 +309,7 @@ pub(super) struct BaseFills {
     fills: BTreeMap<(Vec<u32>, Vec<Kiid>), FilledNet>,
     pub(super) timing: VerifyTiming,
     violations: Option<Vec<Violation>>,
+    connectivity: BTreeMap<Vec<u32>, BTreeSet<FillIssue>>,
     refilled: bool,
 }
 
@@ -399,6 +403,50 @@ fn pours_of(file: &Path, base_board: &Board, log: &[Entry], fills: &mut BaseFill
     Some(Pours { cut, filled, zones })
 }
 
+type FillIssue = (Identity, Option<crate::pcb::layer::PcbLayerId>);
+
+fn fill_issue(violation: &Violation) -> FillIssue {
+    let layer = match violation.layer {
+        MarkerLayer::Board(layer) => Some(layer),
+        MarkerLayer::DrawingSheet => None,
+    };
+    (identity(violation), layer)
+}
+
+fn fill_breaches(plan: &Plan, base: &Board, inputs: &RouterInputs, log: &[Entry], fills: &mut BaseFills, job: &Job, filled: Board, zones: &[u32]) -> Vec<(usize, Breach)> {
+    let codes = [DrcCode::DanglingVia, DrcCode::StarvedThermal, DrcCode::SoldermaskBridge];
+    let check = |board| violations(&plan.file, inputs.project_file(), inputs.rules(), board, Some(&codes), zones, job);
+    let refill = |board| missing_connections(&plan.file, board, zones, inputs.rules(), job).1;
+    let start = Instant::now();
+    let mut found = check(filled);
+    found.retain(|v| v.code != DrcCode::SoldermaskBridge || log.iter().any(|entry| names(entry, &v.items)));
+    if found.iter().any(|v| v.code != DrcCode::SoldermaskBridge) {
+        let before = fills.connectivity.entry(zones.to_vec()).or_insert_with(|| check(refill(base.clone())).iter().map(fill_issue).collect());
+        found.retain(|v| !before.contains(&fill_issue(v)));
+    }
+    fills.timing.violations_s += start.elapsed().as_secs_f64();
+    let start = Instant::now();
+    let mut prefixes = BTreeMap::<usize, BTreeSet<FillIssue>>::new();
+    let mut refused = Vec::new();
+    for violation in found {
+        if job.stop() != Stop::Run {
+            break;
+        }
+        if let Some(at) = log.iter().rposition(|entry| names(entry, &violation.items)) {
+            let remedy = if violation.code == DrcCode::SoldermaskBridge { Remedy::Elsewhere } else { Remedy::Refuse };
+            refused.push((at, Breach::of(violation, remedy)));
+        } else {
+            let issue = fill_issue(&violation);
+            let first = first_prefix(log.len(), |len| {
+                job.stop() != Stop::Run || prefixes.entry(len).or_insert_with(|| check(refill(board_with(base, &log[..len]))).iter().map(fill_issue).collect()).contains(&issue)
+            });
+            refused.push((first - 1, Breach::of(violation, Remedy::Refuse)));
+        }
+    }
+    fills.timing.bisection_s += start.elapsed().as_secs_f64();
+    refused
+}
+
 pub(super) fn breaches(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[Entry], fills: &mut BaseFills, job: &Job) -> Vec<(usize, Breach)> {
     fills.timing.calls += 1;
     let found = breaches_of(plan, base_board, inputs, log, fills, job);
@@ -454,15 +502,14 @@ fn breaches_of(plan: &Plan, base_board: &Board, inputs: &RouterInputs, log: &[En
     let start = Instant::now();
     let poured = pours_of(file, base_board, log, fills, rules, job);
     fills.timing.pours_s += start.elapsed().as_secs_f64();
-    let Some(poured) = poured else { return Vec::new() };
+    let Some(poured) = poured else {
+        return fill_breaches(plan, base_board, inputs, log, fills, job, board_with(base_board, log), &[]);
+    };
     if job.stop() != Stop::Run {
         return Vec::new();
     }
     if poured.cut.is_empty() {
-        let start = Instant::now();
-        let mask = violations(file, project, rules, poured.filled, Some(&[DrcCode::SoldermaskBridge]), &poured.zones, job);
-        fills.timing.violations_s += start.elapsed().as_secs_f64();
-        return attributed(mask.into_iter().filter(of_new).collect());
+        return fill_breaches(plan, base_board, inputs, log, fills, job, poured.filled, &poured.zones);
     }
     let mut cut_at: BTreeMap<usize, Vec<i32>> = BTreeMap::new();
     let start = Instant::now();
