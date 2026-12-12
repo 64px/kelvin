@@ -1433,6 +1433,7 @@ pub fn status(s: &State) -> Option<String> {
         Some(Active::Origin("grid")) => return Some(format!("{} · click to place the grid origin · Esc ends", s.keymap.binding(Action::GridSetOrigin).name)),
         Some(Active::Origin(_)) => return Some(format!("{} · click to place the origin of the drill and place files · Esc ends", s.keymap.binding(Action::DrillOrigin).name)),
         Some(Active::LocalRatsnest) => return Some(format!("{} · click a pad or a footprint to toggle its ratsnest, click on nothing to restore all · Esc ends", s.keymap.binding(Action::LocalRatsnest).name)),
+        None if matches!(s.ui.view, View::Board | View::Footprint) => return None,
         None => return s.entered_group_name().map(|name| if name.is_empty() { "Inside an unnamed group · Esc leaves it".to_string() } else { format!("Inside group {name} · Esc leaves it") }),
     };
     let name = s.action_name(action);

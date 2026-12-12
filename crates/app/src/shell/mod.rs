@@ -453,6 +453,7 @@ impl View {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum List {
+    SelectionMembers,
     Layers,
     Checks,
     Sheets,
@@ -473,6 +474,7 @@ pub struct Ui {
     Window pub panels: bool,
     Window pub layers_open: bool,
     Window pub inspector_open: bool,
+    Window pub show_empty_fields: bool,
     Window pub docks: Box<[dock::Layout; 6]>,
     Window pub slide: Option<dock::Slide>,
     Window pub action_by_key: bool,
@@ -789,6 +791,7 @@ impl State {
                 panels: true,
                 layers_open: true,
                 inspector_open: true,
+                show_empty_fields: false,
                 docks: Box::new(dock::Layout::all_defaults()),
                 slide: None,
                 action_by_key: false,

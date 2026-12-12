@@ -265,6 +265,10 @@ pub fn strip(s: &State) -> Option<El> {
 }
 
 pub fn row_of(s: &State, frame: &frame::Frame) -> Option<El> {
-    strip(s).map(|strip| frame.pin_in_free(row().key("board-tools-row").justify_center().child(strip), Some(12.0), Some(0.0), None, Some(0.0)))
+    let strip = strip(s)?;
+    let bar = super::inspector::breadcrumb(s);
+    let tools = row().key("board-tools-row").justify_center().child(strip);
+    let stack = rune::col().children(bar).child(tools.pt(crate::theme::step::S3));
+    Some(frame.pin_in_free(stack, Some(0.0), Some(0.0), None, Some(0.0)))
 }
 

@@ -51,6 +51,7 @@ pub fn overlay(s: &State) -> Vec<El> {
         let corner = |p: V2| screen(s, p);
         let rectangle = [lo, V2::new(hi.x, lo.y), hi, V2::new(lo.x, hi.y)].map(corner);
         shape = shape.stroke_with(rectangle.to_vec(), true, FRAME_WIDTH, LineCap::Butt, color);
+        if entered == Some(id) { continue }
         let Some(group) = groups.iter().find(|group| group.uuid == id).filter(|group| !group.name.is_empty()) else { continue };
         let width = i64::from(hi.x) - i64::from(lo.x);
         if i64::from(printable_char_count(&group.name)) * i64::from(text_size) >= width {
