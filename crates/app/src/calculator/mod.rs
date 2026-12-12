@@ -269,7 +269,7 @@ fn body(s: &State, calculator: &Calculator) -> El {
         .child(col().key("calculator-scroll").grow(1.0).min_h(0.0).px(space::EDGE * 2.0).pb(space::EDGE * 2.0).scroll(ScrollSpec { stick_bottom: false }).child(content))
 }
 
-pub fn view(s: &State, calculator: &Calculator) -> El {
+pub fn view(s: &State, calculator: &Calculator, window: [f32; 2]) -> El {
     let c = &s.theme.c;
     let form = calculator.current();
     let menu = calculator.menu.map(|open| widgets::menu(s, calculator, form, open));
@@ -278,7 +278,7 @@ pub fn view(s: &State, calculator: &Calculator) -> El {
         .fill(c.ground)
         .child(row().w_full().h_full().child(nav(s, calculator)).child(body(s, calculator)))
         .children(menu)
-        .children(regulator_dialogs::view(s, form))
+        .children(regulator_dialogs::view(s, form, window))
 }
 
 #[cfg(test)]
