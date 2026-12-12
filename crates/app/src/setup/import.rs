@@ -11,10 +11,8 @@ use rune_kit::{Checkbox, TextInput};
 
 use super::{Body, Dialog, Kind, dialog, fill};
 use crate::shell::State;
-use crate::shell::dialog_shell::{Action, Body as DialogBody, Footer, Primary, Spec, Width, dialog as shell_dialog};
 use crate::theme::text as ty;
 
-const WIDTH: f32 = 520.0;
 const BOM_FORMATS: &str = "BOM format presets";
 
 pub struct Import {
@@ -93,7 +91,7 @@ fn read_other(kind: Kind, path: &Path) -> Result<(ProjectFile, Option<Board>), S
     Ok((file, board))
 }
 
-fn run(s: &mut State) {
+pub(super) fn run(s: &mut State) {
     let d = dialog(s);
     let offered = options(d);
     let Some(import) = d.import.as_mut() else { return };
@@ -128,15 +126,17 @@ fn run(s: &mut State) {
     d.import = None;
 }
 
-fn close_import(s: &mut State) {
+pub(super) fn close_import(s: &mut State) {
     dialog(s).import = None;
 }
 
-pub fn view(s: &State, d: &Dialog, import: &Import, window: [f32; 2]) -> El {
+pub(super) fn ready(import: &Import) -> bool {
+    import.chosen.iter().any(|on| *on) && !import.path.text.trim().is_empty()
+}
+
+pub fn content(s: &State, d: &Dialog, import: &Import) -> El {
     let c = &s.theme.c;
     let k = &d.kit;
-    let ready = import.chosen.iter().any(|on| *on) && !import.path.text.trim().is_empty();
-    let all = import.chosen.iter().all(|on| *on);
     let checks = options(d).into_iter().enumerate().map(|(i, option)| {
         Checkbox::new(import.chosen[i])
             .label(option)
@@ -150,7 +150,7 @@ pub fn view(s: &State, d: &Dialog, import: &Import, window: [f32; 2]) -> El {
         Kind::Board => "Path of a .kicad_pcb file",
         Kind::Schematic => "Path of a .kicad_pro file",
     };
-    let content = col()
+    col()
         .w_full()
         .padding(20.0)
         .gap(16.0)
@@ -166,31 +166,11 @@ pub fn view(s: &State, d: &Dialog, import: &Import, window: [f32; 2]) -> El {
             ),
         )
         .children(import.error.clone().map(|e| text(e).font(ty::LABEL).color(c.error).wrap()))
-        .child(col().gap(8.0).child(text("Import:").font(ty::LABEL).color(c.ink_muted)).children(checks));
-    let spec = Spec {
-        key: "setup-import",
-        scrim: "setup-import-scrim",
-        content: "setup-import-content",
-        role: "dialog",
-        title: "Import Settings".to_owned(),
-        subject: None,
-        width: Width::Fixed(WIDTH),
-        height_hint: None,
-        top: None,
-        click_outside: false,
-        close: Some(close_import),
-    };
-    let primary = if ready {
-        Primary::Ready { key: "setup-import-primary".to_owned(), label: "Import Settings".to_owned(), press: run }
-    } else {
-        Primary::Blocked { key: "setup-import-primary".to_owned(), label: "Import Settings".to_owned(), reason: "Choose a file and a setting.".to_owned() }
-    };
-    let footer = Footer::Actions {
-        summary: None,
-        error: false,
-        extra: vec![Action::new("setup-import-select-all", if all { "Deselect All" } else { "Select All" }, move |s: &mut State, _| sheet(s).chosen.iter_mut().for_each(|on| *on = !all))],
-        cancel: Some(("Cancel", close_import)),
-        primary,
-    };
-    shell_dialog(s, window, spec, DialogBody::Scroll(content), footer)
+        .child(col().gap(8.0).child(text("Import:").font(ty::LABEL).color(c.ink_muted)).children(checks))
+}
+
+pub(super) fn select_all(s: &mut State) {
+    let import = sheet(s);
+    let all = import.chosen.iter().all(|on| *on);
+    import.chosen.iter_mut().for_each(|on| *on = !all);
 }

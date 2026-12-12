@@ -631,6 +631,10 @@ fn close_or_dismiss_prompt(s: &mut State) {
     {
         return;
     }
+    if s.rule_editor.as_ref().is_some_and(|e| e.help) {
+        s.close_rule_syntax_pane();
+        return;
+    }
     s.close_rule_editor();
 }
 
@@ -721,7 +725,7 @@ pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
                 .scroll_edge_fade(24.0)
                 .child(content),
         );
-    let panes = row().w_full().h_full().min_h(0.0).child(side).child(body);
+    let panes = row().w_full().h_full().min_h(0.0).child(side).child(body).children(e.help.then(|| crate::syntax_help::pane(s, crate::syntax_help::Document::DrcRules, State::close_rule_syntax_pane)));
     let spec = dialog_shell::Spec {
         key: "rule-editor",
         scrim: "rule-editor-scrim",
@@ -729,7 +733,7 @@ pub fn view(s: &State, e: &RuleEditor, window: [f32; 2]) -> El {
         role: "dialog",
         title: TITLE.to_owned(),
         subject: None,
-        width: dialog_shell::Width::Fixed(WIDTH),
+        width: dialog_shell::Width::Fixed(WIDTH + if e.help { crate::syntax_help::PANE_W } else { 0.0 }),
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
         top: None,
         click_outside: false,

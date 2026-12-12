@@ -115,7 +115,7 @@ pub struct Form {
     pub own_steps: Vec<(usize, usize)>,
     pub applying: bool,
     pub subject: String,
-    pub effect: bool,
+    pub effect: bool, pub help: Option<crate::syntax_help::Document>,
 }
 
 #[derive(Default)]
@@ -552,7 +552,7 @@ impl Form {
             own_steps: Vec::new(),
             applying: false,
             subject: String::new(),
-            effect: true,
+            effect: true, help: None,
         }
     }
 
@@ -716,7 +716,7 @@ impl Form {
             .collect();
         let ids = s.shown_selection().iter().map(ToString::to_string).collect();
         let (document, page) = sheet_of(s);
-        Some(Form { name, title, description, fields, units, outcome: Outcome::Missing(Vec::new()), dialog: Some(dialog), ids, document, page, export: None, import: None, table: None, alternates: None, creating: None, messages: Vec::new(), summary: None, pool: Vec::new(), filter: 0, changed: None, cursor: None, rows: Vec::new(), picker: None, details: None, targets: Vec::new(), checker: None, own_steps: Vec::new(), applying: false, subject: String::new(), effect: true })
+        Some(Form { name, title, description, fields, units, outcome: Outcome::Missing(Vec::new()), dialog: Some(dialog), ids, document, page, export: None, import: None, table: None, alternates: None, creating: None, messages: Vec::new(), summary: None, pool: Vec::new(), filter: 0, changed: None, cursor: None, rows: Vec::new(), picker: None, details: None, targets: Vec::new(), checker: None, own_steps: Vec::new(), applying: false, subject: String::new(), effect: true, help: None })
     }
 
     pub fn values(&self) -> Values {
@@ -1687,13 +1687,13 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
         role: "dialog",
         title: s.tr(form.dialog.map_or(form.title, |d| d.title)).to_owned(),
         subject: Some(form.subject.clone()).filter(|subject| !subject.is_empty()),
-        width: Width::Fixed(super::WIDTH),
+        width: Width::Fixed(super::WIDTH + form.help.map_or(0.0, |_| crate::syntax_help::PANE_W)),
         height_hint: None,
         top,
         click_outside: true,
         close: Some(super::dismiss),
     };
-    dialog_with(s, window, spec, with_report(form, content, c), footer(s, form), form.dialog.is_none_or(|dialog| !dialog.modeless)).on_key(|s: &mut State, ev, tx| match ev.key {
+    dialog_with(s, window, spec, with_report(form, crate::syntax_help::with_pane(s, form.help, content, State::close_form_syntax_pane), c), footer(s, form), form.dialog.is_none_or(|dialog| !dialog.modeless)).on_key(|s: &mut State, ev, tx| match ev.key {
         Key::Enter => {
             tx.instant();
             enter(s);
@@ -1701,7 +1701,7 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
         }
         Key::Escape => {
             tx.instant();
-            close(s);
+            if !s.escape_form_syntax_pane() { close(s); }
             true
         }
         _ => false,

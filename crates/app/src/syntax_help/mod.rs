@@ -8,7 +8,7 @@ mod view;
 
 use rune_kit::Kit;
 
-pub use view::view;
+pub use view::{PANE_W, pane, view, with_pane};
 
 use crate::shell::State;
 use crate::theme::kit;
@@ -71,11 +71,49 @@ impl State {
     }
 
     pub fn open_syntax_help(&mut self, document: Document) {
+        if let Some(editor) = self.rule_editor.as_mut() {
+            editor.help = true;
+            return;
+        }
+        if let Some(setup) = self.setup.as_mut() {
+            setup.help = Some(document);
+            return;
+        }
+        if let Some(form) = self.palette.form.as_mut() {
+            form.help = Some(document);
+            return;
+        }
         self.syntax_help = Some(Box::new(SyntaxHelp { document, kit: kit(&self.theme.c) }));
         self.ui.palette_open = false;
     }
 
     pub fn close_syntax_help(&mut self) {
         self.syntax_help = None;
+    }
+
+    pub fn close_form_syntax_pane(&mut self) {
+        if let Some(form) = self.palette.form.as_mut() {
+            form.help = None;
+        }
+    }
+
+    pub fn escape_form_syntax_pane(&mut self) -> bool {
+        let on = self.palette.form.as_ref().is_some_and(|form| form.help.is_some());
+        if on {
+            self.close_form_syntax_pane();
+        }
+        on
+    }
+
+    pub fn close_rule_syntax_pane(&mut self) {
+        if let Some(editor) = self.rule_editor.as_mut() {
+            editor.help = false;
+        }
+    }
+
+    pub fn close_setup_syntax_pane(&mut self) {
+        if let Some(setup) = self.setup.as_mut() {
+            setup.help = None;
+        }
     }
 }
