@@ -181,7 +181,14 @@ fn the_copied_projects_rules_win_over_the_fab_rules() {
     );
     s.manager.recent = vec![super::Recent { name: "source".to_string(), folder: "source".to_string(), file: scratch.0.join("source/source.kicad_pro"), exists: true }];
     s.manager.copy_from = Some(0);
+    s.waker = Some(std::sync::Arc::new(|| {}));
     super::new::create(&mut s, false);
+    assert_eq!(s.palette.exports.len(), 1, "project setup runs off the frame thread");
+    let start = std::time::Instant::now();
+    while !super::form_export::poll(&mut s) {
+        assert!(start.elapsed().as_secs() < 30, "the project creation job did not finish");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     assert!(s.manager.form_error.is_none(), "{:?}", s.manager.form_error);
     let engine = Engine::open(&scratch.0.join("board-c.kicad_pro")).unwrap();
     assert!(engine.design().drc_rules.as_deref().is_some_and(|text| text.contains("house style")), "{:?}", engine.design().drc_rules);
