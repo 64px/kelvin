@@ -238,6 +238,38 @@ fn an_autoroute_beside_the_engine_ends_like_the_command_and_is_one_undo_step() {
 }
 
 #[test]
+fn merging_with_a_list_of_nets_keeps_only_those_nets_as_one_commit() {
+    let mut engine = crossing_board("route-merge-part");
+    let before = track_snapshot(&engine);
+    let done = engine.autoroute_input(&json!({})).unwrap().run(&crate::core::job::Job::default()).unwrap();
+    let mut names: Vec<&str> = done.entries().iter().map(|entry| entry.net_name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["NA", "NB", "NC"]);
+    assert!(engine.hand_over_autorouted(done));
+    let depth = engine.undo_depth();
+    engine.apply_batch(&[call("board.merge_autorouted", json!({ "nets": ["NA", "NB"] }))]).unwrap();
+    let snapshot = track_snapshot(&engine);
+    assert!(!snapshot.is_empty(), "the kept nets are on the board");
+    assert!(snapshot.iter().all(|(net, ..)| ["NA", "NB"].contains(&engine.design().pcb().nets[*net as usize].as_str())), "{snapshot:?}");
+    assert_eq!(engine.undo_depth(), depth + 1, "the part merge is one undo step");
+    engine.undo().unwrap();
+    assert_eq!(track_snapshot(&engine), before, "one undo restores the board");
+}
+
+#[test]
+fn a_run_that_moved_tracks_is_not_kept_in_part() {
+    let mut engine = crossing_board("route-merge-shoved");
+    let done = engine.autoroute_input(&json!({ "shove": true })).unwrap().run(&crate::core::job::Job::default()).unwrap();
+    assert!(done.shoved());
+    assert!(engine.hand_over_autorouted(done));
+    let refused = engine.apply_batch(&[call("board.merge_autorouted", json!({ "nets": ["NA"] }))]).unwrap_err();
+    assert!(format!("{refused:?}").contains("A run that moved existing tracks is kept or discarded as a whole."), "{refused:?}");
+    assert!(track_snapshot(&engine).is_empty(), "the refused part put nothing on the board");
+    engine.apply_batch(&[call("board.merge_autorouted", json!({ "nets": ["NA", "NB", "NC"] }))]).unwrap();
+    assert!(!track_snapshot(&engine).is_empty(), "the whole run still merges after the refusal");
+}
+
+#[test]
 fn merging_a_background_autoroute_refills_a_filled_zone() {
     const ZONE: &str = "eeeeeeee-0000-4000-8000-0000000000d1";
     let zone = format!("(zone (net \"GND\") (layers \"F.Cu\" \"B.Cu\") (uuid \"{ZONE}\") (hatch edge 0.5) (connect_pads (clearance 0.5)) (min_thickness 0.25) (fill (thermal_gap 0.5) (thermal_bridge_width 0.5)) (polygon (pts (xy 5 5) (xy 35 5) (xy 35 15) (xy 5 15))))");

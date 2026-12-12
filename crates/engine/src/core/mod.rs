@@ -5,6 +5,7 @@ mod zone_fill_job;
 pub use zone_fill_job::ZoneFillInput;
 mod pcb_route_auto_job;
 pub use pcb_route_auto_job::{AutorouteInput, Autorouted};
+pub use pcb_route_auto::RoutedNet;
 mod stamp;
 pub use stamp::Stamp;
 mod disk_stamps;
