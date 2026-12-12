@@ -42,11 +42,12 @@ pub(super) fn best_for_id(s: &State, target: &Target, id: &str, query: &str) -> 
 }
 
 pub(super) fn command_hits(s: &State, all: Vec<Runnable>, pq: &Query, q: &str, limit: usize) -> Vec<Hit> {
+    let listed: std::collections::HashSet<&Target> = all.iter().map(|r| &r.target).collect();
     let mut menus: Vec<Hit> = Vec::new();
     for group in menubar::groups(s, q) {
         let prefix = format!("{}{}", group.title, menubar::STEP);
         for mut hit in group.hits {
-            if matches!(hit.target, Target::Menu(_)) {
+            if !listed.contains(&hit.target) {
                 continue;
             }
             hit.matched.iter_mut().for_each(|at| *at += prefix.len());

@@ -235,8 +235,8 @@ fn a_menu_hit_highlights_the_typed_letters_and_keeps_kicads_key() {
     assert!(hit.label.contains(menubar::STEP), "{:?}", hit.label);
     let marked: String = hit.matched.iter().filter_map(|&at| hit.label.get(at..).and_then(|rest| rest.chars().next())).collect::<String>().to_lowercase();
     assert_eq!(marked, "netlist", "{:?} {:?}", hit.label, hit.matched);
-    let hits = board(&mut s, ">Unfill All Zones");
-    let unfill = hits.iter().find(|hit| hit.target == Target::Command(Action::Command("pcbnew.ZoneFiller.zoneUnfillAll"))).expect("unfill all zones is listed");
-    assert!(unfill.label.contains(menubar::STEP), "{:?}", unfill.label);
-    assert!(unfill.meta.starts_with("KiCad: "), "{:?} {:?}", unfill.label, unfill.meta);
+    let hits = board(&mut s, ">Zoom to Fit");
+    let fit = hits.iter().find(|hit| hit.target == Target::Command(Action::ZoomFit)).expect("zoom to fit is listed");
+    assert!(fit.label.contains(menubar::STEP), "{:?}", fit.label);
+    assert_eq!(fit.meta, "KiCad: Home", "{:?}", fit.label);
 }
