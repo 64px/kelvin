@@ -448,6 +448,9 @@ impl State {
             return;
         }
         let (dir, environment, tables, fresh) = (open.dir.clone(), open.environment.clone(), !open.missing.is_empty(), open.needs_settings);
+        if !open.ai && self.ui.ai && !crate::ai_switch::apply(self, false) {
+            return;
+        }
         apply_settings_defaults(&dir);
         let failures = if tables { apply_library_defaults(&dir, &environment) } else { Vec::new() };
         if !failures.is_empty() {

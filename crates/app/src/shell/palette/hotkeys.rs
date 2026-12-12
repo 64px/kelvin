@@ -179,6 +179,7 @@ fn differs_list(s: &State, e: &Editor) -> El {
     let shown = |caps: &[String]| if caps.is_empty() { "None".to_owned() } else { caps.join("+") };
     let rows = differing(&s.keymap)
         .into_iter()
+        .filter(|d| super::super::keymap::action_named(d.id).is_none_or(|action| crate::ai_switch::visible(s, action)))
         .filter(|d| filter.is_empty() || s.tr(&d.label).to_lowercase().contains(&filter))
         .map(|d| {
             let main = row()
@@ -267,7 +268,7 @@ fn also_names(s: &State, id: &str) -> Vec<String> {
     let mine: Vec<&Binding> = s.keymap.binds.iter().filter(|bind| bind.id == id).collect();
     let mut names: Vec<String> = Vec::new();
     for other in &s.keymap.binds {
-        if other.id == id {
+        if other.id == id || !crate::ai_switch::visible(s, other.action) {
             continue;
         }
         let shared = mine.iter().any(|bind| {

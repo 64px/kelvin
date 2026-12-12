@@ -398,6 +398,10 @@ pub fn search(s: &State) -> Vec<Group> {
     let mut groups = Vec::new();
     let pq = prepared(q);
     let all = if q.is_empty() || wants('>') { runnables(s, in_view) } else { Vec::new() };
+    if wants('>') && !s.ui.ai && (q.eq_ignore_ascii_case("agent") || q.eq_ignore_ascii_case("ai")) {
+        let hits = all.into_iter().filter(|r| r.target == Target::Command(Action::TurnAiOn)).map(|r| hit(s, r, 0, Vec::new())).collect();
+        return vec![Group { title: "Commands".to_owned(), hits }];
+    }
     if q.is_empty() && prefix.is_none() {
         let pick = |targets: &[Target]| -> Vec<Hit> {
             targets.iter().filter_map(|t| all.iter().find(|r| r.target == *t)).map(|r| hit(s, r.clone(), 0, Vec::new())).collect()

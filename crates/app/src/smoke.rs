@@ -135,7 +135,11 @@ impl Smoke {
         rt.invalidate();
         match &self.step {
             Step::First => {
-                if rt.state.intro.is_some() || rt.state.first_run.as_ref().is_some_and(|open| open.busy()) {
+                if rt.state.intro.is_some() {
+                    rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
+                    return;
+                }
+                if rt.state.first_run.as_ref().is_some_and(|open| open.busy()) {
                     return;
                 }
                 if rt.find("first-run-panel").is_none() || rt.find("first-run-primary").is_none() {
