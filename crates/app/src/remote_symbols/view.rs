@@ -1,12 +1,13 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_remote_symbol_config.cpp (the controls of the constructor), arranged for the task: add a provider by its address, act on the row of a provider, say where the libraries go.
 
-use rune::{Cursor, El, ScrollSpec, col, el, row, spacer, text};
+use rune::{Cursor, El, ScrollSpec, col, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, SegmentedControl, TextInput};
 
 use super::{RemoteSymbols, TITLE, signed_in, status_of, title_of};
 use crate::shell::State;
-use crate::shell::chrome::{caps, group_label};
-use crate::theme::{Colors, radius, space, text as ty};
+use crate::shell::chrome::group_label;
+use crate::shell::dialog_shell::{self, Action, Body, Footer, Primary, Spec, Width};
+use crate::theme::{Colors, text as ty};
 
 const WIDTH: f32 = 580.0;
 const ROW_H: f32 = 28.0;
@@ -21,6 +22,10 @@ fn dialog(s: &mut State) -> &mut RemoteSymbols {
 
 fn line(c: &Colors, label: &str, control: El) -> El {
     row().min_h(ROW_H + 8.0).px(20.0).gap(8.0).items_center().child(text(label.to_owned()).font(ty::LABEL).color(c.ink).w(LABEL_W)).child(control.grow(1.0).min_w(0.0))
+}
+
+fn unsaid(shown_at_the_field: &Option<String>, reason: &str) -> String {
+    if shown_at_the_field.is_some() { String::new() } else { reason.to_owned() }
 }
 
 fn message(c: &Colors, error: Option<&str>, hint: &str) -> El {
@@ -124,35 +129,39 @@ fn libraries(p: &RemoteSymbols, c: &Colors) -> El {
 
 pub fn view(s: &State, p: &RemoteSymbols, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let title = row().h(48.0).px(20.0).gap(16.0).items_center().child(text(TITLE).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
-    let reset = small(p, "Reset folder and prefix", "remote-reset", true, |s| s.remote_symbols_reset());
-    let cancel = Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_remote_symbols()).build(&p.kit).key("remote-cancel");
-    let save = Button::new("Save").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.remote_symbols_ok()).build(&p.kit).key("remote-save");
-    let sheet = col()
-        .key("remote-symbols")
-        .w(w)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(TITLE)
-        .child(title)
+    let content = col()
+        .w_full()
         .child(group_label(c, "Providers").px(12.0))
         .child(providers(p, c))
         .child(adding(p, c))
         .child(group_label(c, "Downloaded libraries").px(12.0))
-        .child(libraries(p, c))
-        .child(row().h(56.0).px(20.0).gap(8.0).items_center().child(reset).child(spacer()).child(cancel).child(save));
-    el().key("remote-symbols-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.close_remote_symbols();
-        })
-        .center()
-        .child(sheet)
+        .child(libraries(p, c));
+    let spec = Spec {
+        key: "remote-symbols",
+        scrim: "remote-symbols-scrim",
+        content: "remote-symbols-content",
+        role: "dialog",
+        title: TITLE.to_owned(),
+        subject: None,
+        width: Width::Fixed(WIDTH),
+        height_hint: None,
+        top: None,
+        click_outside: false,
+        close: Some(State::close_remote_symbols),
+    };
+    let primary = if p.destination.text.trim().is_empty() {
+        Primary::Blocked { key: "remote-save".to_owned(), label: "Save".to_owned(), reason: unsaid(&p.destination_error, "Choose a folder for the downloaded libraries.") }
+    } else if p.prefix.text.trim().is_empty() {
+        Primary::Blocked { key: "remote-save".to_owned(), label: "Save".to_owned(), reason: unsaid(&p.prefix_error, "Enter a library prefix.") }
+    } else {
+        Primary::Ready { key: "remote-save".to_owned(), label: "Save".to_owned(), press: State::remote_symbols_ok }
+    };
+    let footer = Footer::Actions {
+        summary: None,
+        error: false,
+        extra: vec![Action::new("remote-reset", "Reset folder and prefix", |s: &mut State, _| s.remote_symbols_reset())],
+        cancel: Some(("Cancel", State::close_remote_symbols)),
+        primary,
+    };
+    dialog_shell::dialog(s, window, spec, Body::Scroll(content), footer)
 }

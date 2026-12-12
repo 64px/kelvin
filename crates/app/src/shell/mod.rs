@@ -1816,7 +1816,7 @@ impl State {
                 self.last_changed = 0;
                 self.last_output = applied.output.first().cloned().unwrap_or_default();
                 if let [call] = calls
-                    && let Some(title) = words::no_op_title(&call.command)
+                    && let Some(title) = words::no_op_title(&call.command).filter(|_| call.args["dry_run"] != true)
                 {
                     self.toast(title, words::NOTHING_CHANGED, false);
                 }
@@ -3196,11 +3196,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(col().key("notices").pin(None, None, Some(frame.inspector + e), Some(frame.dock + frame.rail + if welcome && s.support.due.is_some() { e } else { toasts::LIFT })).gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)))
         .children((!welcome).then(|| chrome_stop(rail::view(s, &frame), 8)))
         .children(tools::layer(s))
-        .children(s.calculator.as_ref().map(|calculator| crate::calculator::view(s, calculator)))
+        .children(s.calculator.as_ref().map(|calculator| crate::calculator::view(s, calculator, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
         .children(s.ui.palette_open.then(|| palette::view(s, window_h)))
         .children(chooser::view(s, window_h))
-        .children(sheet_pin::view(s, window_h))
-        .children(sheet_sync::view(s, window_h))
+        .children(sheet_pin::view(s, cx.layout_size("shell").unwrap_or([1440.0, window_h])))
+        .children(sheet_sync::view(s, cx.layout_size("shell").unwrap_or([1440.0, window_h])))
         .children(palette::menu::view(s, cx.layout_size("shell").unwrap_or([1440.0, window_h]), s.palette.menu.as_ref().and_then(|menu| menu.anchor).and_then(|key| cx.layout(key))).filter(|_| !simulator_over))
         .children(inspector::overlay(s))
         .children(checks::overlay(s))
@@ -3248,7 +3248,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(s.sim_model_dialog.as_ref().map(|d| crate::sim_model_dialog::view(s, d, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
         .children(s.start_wizard.as_ref().map(|p| crate::start_wizard::view(s, p, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
         .children(confirm::view(s, cx.layout_size("shell").unwrap_or([1280.0, window_h])))
-        .children(crate::report_dialog::view(s))
+        .children(crate::report_dialog::view(s, cx.layout_size("shell").unwrap_or([1280.0, window_h])))
         .children(s.ui.control_states.then(|| states_scene::view(s)))
         .children(crate::intro::view(s, cx.is_reduced_motion()))
 }
