@@ -231,7 +231,7 @@ fn load(form: &mut Form, s: &PcbCalculatorSettings) {
     form.choices[SOLVE] = last;
     form.regulators.set_data_filename(&s.regulators_data_file);
     form.regulators.selected = s.regulators_selected_regulator.clone();
-    if form.regulators.read_data_file() {
+    if !form.regulators.data_filename().is_empty() && form.regulators.read_data_file() {
         select_last(form);
     }
 }
