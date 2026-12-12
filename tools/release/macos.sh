@@ -47,10 +47,10 @@ codesign --verify --deep --strict "$app"
 t package-check "$target/xtask" package-check "$work/pkg"
 lipo -archs "$app/Contents/MacOS/kelvin-app"
 
-cp -R "$HOME/kelvin-ref/kicad/demos/pic_programmer" "$work/project"
+cp -R "$KELVIN_REF/kicad/demos/pic_programmer" "$work/project"
 chmod -R u+w "$work/project"
-snap() { local name=$1; shift; env -i HOME="$work/home" TMPDIR="$TMPDIR" KELVIN_OFFLINE=1 "$app/Contents/MacOS/kelvin-app" "$@" --size 1440x900 --scale 1 --snap "$out/mac-$name.png" > "$work/$name.log" 2>&1 || { tail -20 "$work/$name.log"; return 1; }; }
-t snap-wizard snap wizard --scene start-wizard-kicad --at 1
+snap() { local name=$1; shift; env -i HOME="$work/home" TMPDIR="$TMPDIR" KELVIN_REF="$KELVIN_REF" KELVIN_OFFLINE=1 "$app/Contents/MacOS/kelvin-app" "$@" --size 1440x900 --scale 1 --snap "$out/mac-$name.png" > "$work/$name.log" 2>&1 || { tail -20 "$work/$name.log"; return 1; }; }
+t snap-wizard snap wizard --scene first-run-1 --at 1
 t snap-intro snap intro --scene intro --at 6
 t snap-board snap board --at 3 "$work/project/pic_programmer.kicad_pro"
 codesign --verify --deep --strict "$app"

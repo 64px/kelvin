@@ -2,11 +2,28 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-12 · Editor lanes and release screenshots
+
+All four new assignments run on Astra 6.3 High. U-3 owns the combined build and screenshots. The remaining ten implementation leads and C4 continue on the same model.
+
+| Assignment | Branch |
+| --- | --- |
+| [Kelvin U4c2 · routing and tuning controls](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Ae964e5e3-6683-4741-a034-14d8984b892a) | `t3/u4c2-board-routing-tuning` |
+| [Kelvin U4c3 · board inspector and selection](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A9c4511bb-0baf-4a55-80f3-aa1c9724075a) | `t3/u4c3-board-inspector-selection` |
+| [Kelvin U4h · 3D viewer](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Ab6fb3422-0e41-4e57-bb10-1a57ca0c737e) | `t3/kelvin-u4h-viewer-3d` |
+| [Kelvin U4i · simulator controls and plots](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Ab0c9e282-a0e8-41ed-b338-872dbc0b07c2) | `t3/kelvin-u4i-simulator` |
+
+O-L has O2b at `66b4f0188`. U-2 has U2f at `f1ce6bbee` and U3c, U3d and U3b at `5bf2becb1`. The integration leads own the tests, deliberate breaks and pictures. These handoffs do not count as merges.
+
+The orchestrator inspected the 20 O2a screenshots from `774d411f0` in `~/Honey/kelvin-wt/int-O-L/target/ol-proof/batch3`. The report shows the failed key import and separate library repairs. The old-format disclosure runs into the scroll edge. O-L has the footer issue, six obsolete toast calls and size conflicts to fix on the current branch. The board demos and open receipt depend on O2b.
+
+The three release scripts now send the demo root to the app and request `first-run-1`, retaining the existing PNG names. The setup checks in `~/kelvin-build/release-exec/check-package-scenes.py` found seven errors against `774d411f0` before the fixes and zero after. All three scripts pass bash syntax checks. Packaging has not run. O2a retires `intro`. When O2b registers `first-run-intro`, update the macOS and Windows film checks and run the script with `--intro` against the integrated head.
+
 ## 2026-12-12 · Router evidence and UI handoffs
 
 U5 handed off code at `9b4b6cb7a` and a record at `801d40d68` to U-2. The current tests, mutations, 18 scene pairs and 240 matrix images still need verification. T-C needs O2a on `v02` for T4a. Notify R-1 when R1-S4a lands for R1-S10a.
 
-The U5 slot went to [Kelvin · independent router fixture labels](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A34d0ce61-941a-4771-bb70-45d766b499f8) on `t3/router-intent-label-fixtures`, Astra 6.3 High. The 109 source files for the twelve boards match the Windows references after LF normalization. See `~/kelvin-build/release-exec/intent/` for the hashes. The author and R-2 have the same schema. Forward R-2's seed-1 samples for Thor and VME to the author. Send the frozen fixture commit to R-2 before any inference on the set. Under R1-S4a decision 2, use `reviewed_by = "unreviewed"`, run the gate and leave percentages out of the release notes.
+The U5 slot went to [Kelvin · independent router fixture labels](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A34d0ce61-941a-4771-bb70-45d766b499f8) on `t3/router-intent-label-fixtures`, Astra 6.3 High. The 109 source files for the twelve boards match the Windows references after LF normalization. See `~/kelvin-build/release-exec/intent/` for the hashes. The author and R-2 have the same schema. The label author used the orchestrator's seed-1 samples in `~/kelvin-build/release-exec/intent/`. R-2 has the frozen fixtures at `a504c6461` for the scorer. All 18 TOMLs passed source and structure checks. They contain 1,449 records and 234 reciprocal pairs. The Thor sample covers 445 of 883 nets and VME covers 481 of 1,333. Under R1-S4a decision 2, use `reviewed_by = "unreviewed"`, run the gate and leave percentages out of the release notes.
 
 The six synthetic fixtures at `e1d2672aa` cover all 47 net names. The spec counts unconnected nets in its inventory despite its heading. Excluding them leaves 883 nets on Thor and 1,333 on VME. Of Thor's 391 project assignments, 293 match board nets. The 98 missing names are in `~/kelvin-build/release-exec/intent/thor-unmatched.json`. Both agents know the difference. Score only actual labelled nets and the documented sample.
 
@@ -328,17 +345,17 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | U2e | U-2 | Ember | M | 4 | merged | U-2 1 | done/U2e.md |
 | U2c | U-2 | Ember | S | 5 | lane | | |
 | U2d | U-2 | Ember | M | 5 | lane | | |
-| U2f | U-2 | Ember | M | 5 | lane | | |
+| U2f | U-2 | Ember | M | 5 | lane | | done/U2f.md at f1ce6bbee |
 | U2g | U-2 | Ember | M | 5 | lane | | |
 | U2h | U-2 | Ember | M | 5 | lane | | |
 | U2i | U-2 | Ember | M | 5 | todo | | |
 | U2j | U-2 | Ember | M | 5 | lane | | |
 | U3a | U-2 | Ember | L | 6 | merged | U-2 1 | done/U3a.md |
 | U5 | U-2 | Ember | M | 6 | lane | | done/U5.md at 801d40d68 |
-| U3c | U-2 | Ember | M | 7 | lane | | |
-| U3d | U-2 | Ember | S | 7 | todo | | |
+| U3c | U-2 | Ember | M | 7 | lane | | done/U3c.md at 5bf2becb1 |
+| U3d | U-2 | Ember | S | 7 | lane | | done/U3d.md at 5bf2becb1 |
 | U3e | U-2 | Ember | M | 7 | merged | U-2 1 | done/U3e.md |
-| U3b | U-2 | Ember | M | 8 | todo | | |
+| U3b | U-2 | Ember | M | 8 | lane | | done/U3b.md at 5bf2becb1 |
 | U4a | U-3 | Ember | L | 4 | merged | U-3 1 | done/U4a.md |
 | U4b | U-3 | Ember | M | 4 | merged | U-3 1 | done/U4b.md (fit fix pending) |
 | U4j | U-3 | Ember | S | 4 | lane | | |
@@ -347,10 +364,10 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | U4e | U-3 | Ember | M | 5 | lane | | |
 | U4f | U-3 | Ember | M | 5 | lane | | |
 | U4o | U-3 | Ember | M | 5 | lane | | |
-| U4c2 | U-3 | Ember | M | 6 | todo | | |
-| U4c3 | U-3 | Ember | M | 6 | todo | | |
-| U4h | U-3 | Ember | S | 6 | todo | | |
-| U4i | U-3 | Ember | M | 6 | todo | | |
+| U4c2 | U-3 | Ember | M | 6 | lane | | |
+| U4c3 | U-3 | Ember | M | 6 | lane | | |
+| U4h | U-3 | Ember | S | 6 | lane | | |
+| U4i | U-3 | Ember | M | 6 | lane | | |
 | U4k1 | U-3 | Ember | L | 6 | todo | | |
 | U4l | U-3 | Ember | L | 6 | todo | | |
 | U4k2 | U-3 | Ember | M | 7 | todo | | |
@@ -360,10 +377,10 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | L1 | O-L | Ember | M | 1 | merged | O-L 1 | done/L1.md (its README edit left out: public text waits for 0.2.0) |
 | O1 | O-L | Sonnet | L | 1 | merged | O-L 1 | done/O1.md (deviation user.hotkeys copied: approved by the orchestrator, package default) |
 | O2a | O-L | Ember | L | 3 | part 1 merged | O-L 2 | |
-| O2b | O-L | Ember | L | 4 | lane | | |
+| O2b | O-L | Ember | L | 4 | lane | | done/O2b.md at 66b4f0188 |
 | L3 | O-L | Ember | L | 5 | lane | | |
 | O3a | O-L | Ember | M | 5 | merged | O-L 2 | done/O3a.md |
-| O3b | O-L | Ember | M | 5 | todo | | |
+| O3b | O-L | Ember | M | 5 | lane | | |
 | O3c | O-L | Ember | M | 6 | todo | | |
 | O3d | O-L | Ember | M | 6 | todo | | |
 | L2 | O-L | owner | S | 7 | todo | | |
