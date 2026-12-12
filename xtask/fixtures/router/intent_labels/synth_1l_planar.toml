@@ -1,0 +1,28 @@
+board = "synth_1l_planar"
+split = "synthetic"
+net_count = 4
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "A"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "B"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "C"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "D"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"

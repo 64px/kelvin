@@ -1,0 +1,34 @@
+board = "synth_mixed_analog"
+split = "synthetic"
+net_count = 5
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "+3V3"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/AIN0"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CLK"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SPI_CLK"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "GND"
+role = "ground"
+source = "hand"
+reviewed_by = "unreviewed"

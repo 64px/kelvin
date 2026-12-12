@@ -1,0 +1,462 @@
+board = "onair"
+split = "dev"
+net_count = 121
+reviewed_by = "unreviewed"
+
+# R62 and R63 separate the two USB pair segments. X1 connects to the WK2132 oscillator.
+# The watchdog resets the ESP32 via EN. WD_RST drives DONE, the watchdog heartbeat.
+# The cell taps feed the VC input filters. SRP and SRN sense the shunt.
+
+[[labels]]
+net = "+3V3"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "+5V"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "+5VBAT"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "+5VUSB"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/A0"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/A1"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/BOOT"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Battery_holder/AVDD"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Battery_holder/BAT1"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Battery_holder/BAT2"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Battery_holder/BAT_TH"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Battery_holder/CTRC"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Battery_holder/CTRD"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Battery_holder/LD"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Battery_holder/SRN"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Battery_holder/SRP"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Battery_holder/VBAT+"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/EN"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/I2C_~{RST}"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PR1"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SCL"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Solar_module/BTST1"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Solar_module/BTST2"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Solar_module/FB{slash}VSET"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Solar_module/ILIM_HIZ"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Solar_module/PROG"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Solar_module/REGN"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Solar_module/SW1"
+role = "switch_node"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Solar_module/SW2"
+role = "switch_node"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Solar_module/SYS"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Solar_module/Solar+"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Solar_module/VBAT"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB+"
+role = "diff_pair"
+pair_mate = "/USB-"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB-"
+role = "diff_pair"
+pair_mate = "/USB+"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB_D+"
+role = "diff_pair"
+pair_mate = "/USB_D-"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB_D-"
+role = "diff_pair"
+pair_mate = "/USB_D+"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/VMUX"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/VOUT1"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/VOUT2"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/VOUT3"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/VOUT4"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/VOUT5"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/VOUT6"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "BAT-"
+role = "ground"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "GND"
+role = "ground"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C1-Pad2)"
+role = "ground"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C24-Pad2)"
+role = "ground"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(F2-Pad2)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(Q1-D)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(R16-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U1-IO8)"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U2-FB{slash}VSET)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U2-MODE{slash}S-CONF)"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U2-SS{slash}TR)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U2-SW)"
+role = "switch_node"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U3-DELAY{slash}M_RST)"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U4-CCFG)"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U4-VC1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U4-VC2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U4-VC3)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U4-VDD)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U4-VTB)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U5-BATP)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U5-CE)"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U5-PMID)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U5-TS)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U6-EN)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U6-MODE{slash}S-CONF)"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U6-SS{slash}TR)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U6-SW)"
+role = "switch_node"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U8-OSCI)"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U8-OSCO)"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(USB1-CC1)"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(USB1-CC2)"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "PGND"
+role = "ground"
+source = "schematic"
+reviewed_by = "unreviewed"

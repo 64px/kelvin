@@ -1,0 +1,100 @@
+board = "synth_bga16"
+split = "synthetic"
+net_count = 16
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/I1"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/I2"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/I3"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/I4"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/O1"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/O10"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/O11"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/O12"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/O2"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/O3"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/O4"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/O5"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/O6"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/O7"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/O8"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/O9"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"

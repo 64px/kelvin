@@ -1,0 +1,3718 @@
+board = "thor"
+split = "holdout"
+net_count = 883
+reviewed_by = "unreviewed"
+sampled_nets = [
+    "/CSI/CAM_CTRL.CSIA_FLG",
+    "/CSI/CAM_CTRL.CSIB_PEN",
+    "/CSI/CAM_CTRL.VSYNC_CAM0",
+    "/CSI/CAM_CTRL.VSYNC_CAM2",
+    "/CSI/CSIA_3V3",
+    "/CSI/MUX_I2C_4_SDA",
+    "/CSI/MUX_I2C_5_SCL",
+    "/CSI/SDA_CAM2",
+    "/CSI/VSYNC_CAM0_3V3",
+    "/CSI/VSYNC_CAM1_3V3",
+    "/CSI/VSYNC_CAM3_3V3",
+    "/DCDC/12V_BOOT",
+    "/DCDC/16V_PHASE",
+    "/DCDC/1V8_FB",
+    "/DCDC/20V_EN",
+    "/DCDC/20V_MODE1",
+    "/DCDC/3V3_SW",
+    "/DCDC/3V3_VDRV",
+    "/DCDC/5V_FB",
+    "/DCDC/5V_MODE2",
+    "/DCDC/5V_{AON}_BOOT",
+    "/DCDC/5V_{AON}_MODE1",
+    "/Expansion connector/CAN0.DOUT",
+    "/Expansion connector/FMC_PG_C2M",
+    "/Expansion connector/GPIO.MCLK03",
+    "/Expansion connector/GPIO.USER_BTN0",
+    "/Expansion connector/I2C8.SCL",
+    "/Expansion connector/SPI1.MISO",
+    "/Expansion connector/SPI1.~{CS1}",
+    "/Expansion connector/SPI3.~{CS0}",
+    "/Expansion connector/UART2.CTS",
+    "/Expansion connector/UART2.RX",
+    "/Expansion connector/UART5.RX",
+    "/M.2/3V3_M2",
+    "/M.2/M2_E.W_DIS_1",
+    "/M.2/M2_E_W_DIS_2",
+    "/M.2/M2_M_SMB_DATA",
+    "/M.2/M2_M_SUSCLK",
+    "/M.2/~{CLKREQ_E}",
+    "/M.2/~{CLKREQ_M}",
+    "/M.2/~{LED_1}",
+    "/M.2/~{LED_2}",
+    "/M.2/~{PERST_M}",
+    "/M.2/~{PEWAKE}",
+    "/Peripherals/FAN_PWM",
+    "/Peripherals/FAN_PWM_5V",
+    "/Peripherals/FAN_TACH",
+    "/Peripherals/GPIOEX_P0_5",
+    "/Peripherals/GPIOEX_P0_6",
+    "/Peripherals/I2C_CONN1_3V3",
+    "/Peripherals/I2C_CONN2_3V3",
+    "/Peripherals/I2C_CONN_PEN",
+    "/Peripherals/I2C_{CONN}.SCL",
+    "/Peripherals/I2C_{CONN}.SDA",
+    "/Peripherals/TPM_RST",
+    "/Power/3V3_LDO",
+    "/Power/USBPD1_HV",
+    "/Power/USBPD2_HV",
+    "/Recovery USB/USBC2_CC1",
+    "/Recovery USB/USBC2_CC2",
+    "/Recovery USB/USBC2_DIR",
+    "/Recovery USB/USBC2_I2C_SDA",
+    "/Recovery USB/USBC2_ID",
+    "/Recovery USB/USBC2_ISET",
+    "/Recovery USB/USBC2_I_MODE",
+    "/Recovery USB/USBC2_PORT",
+    "/Recovery USB/USBC2_VBUS_DET_MUX",
+    "/Recovery USB/~{USBC2_EN_CC}",
+    "/Recovery USB/~{USBC2_INT_R}",
+    "/SFP/I2C_{SFP}.SCL",
+    "/SFP/I2C_{SFP}.SDA",
+    "/SFP/MOD_ABS",
+    "/SFP/SCL_SFP",
+    "/SFP/SDA_SFP",
+    "/SFP/SFP_LEDG",
+    "/SFP/SFP_LEDY",
+    "/SFP/SFP_MOD_ABS",
+    "/SFP/SH",
+    "/SoM_IO/I2C1_SDA_1V8",
+    "/SoM_IO/I2C5_SCL_1V8",
+    "/SoM_IO/I2S_{M.2}.FS",
+    "/SoM_IO/I2S_{M.2}.SDIN",
+    "/SoM_IO/M2_E_W_DIS_1_1V8",
+    "/SoM_IO/M2_E_W_DIS_2_1V8",
+    "/SoM_IO/UART1.RX",
+    "/SoM_IO/UART3_DEBUG.TX",
+    "/SoM_IO/UART3_DEBUG_RX_1V8",
+    "/SoM_IO/UART3_DEBUG_TX_1V8",
+    "/SoM_IO/~{USBC2_INT}_1V8",
+    "/SoM_IO2/C2_CLK+",
+    "/SoM_IO2/C2_CLK-",
+    "/SoM_IO2/JTAG_TCK",
+    "/SoM_IO2/JTAG_TDI",
+    "/SoM_IO2/JTAG_TDO",
+    "/SoM_IO2/JTAG_TRST_N",
+    "/SoM_IO2/NVDBG_SEL",
+    "/SoM_IO2/NVJTAG_SEL",
+    "/SoM_IO2/TC_JTAG_TCK",
+    "/SoM_IO2/TC_JTAG_TDO",
+    "/SoM_IO2/TC_VCC",
+    "/SoM_Power/MODULE_POWER_ON",
+    "/SoM_Power/~{FORCE_RECOVERY}",
+    "/SoM_Power/~{FORCE_SHDN}",
+    "/SoM_Power/~{MODULE_SHDN}",
+    "/SoM_Power/~{MOD_SLEEP}",
+    "/SoM_Power/~{SLEEP_REQ}",
+    "/SoM_Power/~{SOM_POWER_BTN}",
+    "/SoM_Power/~{SOM_PRSNT}",
+    "/SoM_Power/~{SYS_RESET}",
+    "/USB DP Alt mode/HPDIN",
+    "/USB DP Alt mode/USBC1_5V_PEN",
+    "/USB DP Alt mode/USBC1_CC1",
+    "/USB DP Alt mode/USBC1_CTL0",
+    "/USB DP Alt mode/USBC1_DPEQ1",
+    "/USB DP Alt mode/USBC1_EQ0",
+    "/USB DP Alt mode/USBC1_EQ1",
+    "/USB DP Alt mode/USBC1_FLIP",
+    "/USB DP Alt mode/USBC1_SSEQ0",
+    "/USB DP Alt mode/USBC1_SSEQ1",
+    "/USB Debug, PD/FTDI_LED_RX",
+    "/USB Debug, PD/FTDI_LED_TX",
+    "/USB Debug, PD/MISO",
+    "/USB Debug, PD/PDC_GPIO15",
+    "/USB Debug, PD/PDC_HPD2",
+    "/USB Debug, PD/PDC_I2C3_SCL",
+    "/USB Debug, PD/PDC_MOSI",
+    "/USB Debug, PD/PDC_RESET",
+    "/USB Debug, PD/SPI_{HUB_DEBUG}.MOSI",
+    "/USB Debug, PD/USBC0_FLG",
+    "/USB Hub/CFG_STRAP1",
+    "/USB Hub/DP2_DISCH",
+    "/USB Hub/DP2_VCONN2",
+    "/USB Hub/HUB_SPI_CE_N",
+    "/USB Hub/HUB_SPI_D1",
+    "/USB Hub/HUB_~{HOLD}",
+    "/USB Hub/PRT_CTL3",
+    "/USB Hub/USBC3_VBUS",
+    "/USB Hub/USBC4_ISET",
+    "/USB Hub/~{RESET}",
+    "Net-(D27-A)",
+    "Net-(D43-C)",
+    "Net-(D59-C)",
+    "Net-(J1A-UFS0_REF_CLK)",
+    "Net-(J1A-VCOMP_ALERT_N)",
+    "Net-(Q22-G)",
+    "Net-(Q35-D)",
+    "Net-(U21-USB2DN_DP3)",
+    "Net-(U21-USB3DN_RXDM3)",
+    "Net-(U76-IN+)",
+    "Net-(U76-IN-)",
+]
+explicit_nets = [
+    "/CSI/CAM0.CSI2_CLK+",
+    "/CSI/CAM0.CSI2_CLK-",
+    "/CSI/CAM0.CSI2_D0+",
+    "/CSI/CAM0.CSI2_D0-",
+    "/CSI/CAM0.CSI2_D1+",
+    "/CSI/CAM0.CSI2_D1-",
+    "/CSI/CAM0.CSI3_D0+",
+    "/CSI/CAM0.CSI3_D0-",
+    "/CSI/CAM0.CSI3_D1+",
+    "/CSI/CAM0.CSI3_D1-",
+    "/CSI/CAM1.CSI0_CLK+",
+    "/CSI/CAM1.CSI0_CLK-",
+    "/CSI/CAM1.CSI0_D0+",
+    "/CSI/CAM1.CSI0_D0-",
+    "/CSI/CAM1.CSI0_D1+",
+    "/CSI/CAM1.CSI0_D1-",
+    "/CSI/CAM1.CSI1_D0+",
+    "/CSI/CAM1.CSI1_D0-",
+    "/CSI/CAM1.CSI1_D1+",
+    "/CSI/CAM1.CSI1_D1-",
+    "/CSI/CAM2.CSI4_CLK+",
+    "/CSI/CAM2.CSI4_CLK-",
+    "/CSI/CAM2.CSI4_D0+",
+    "/CSI/CAM2.CSI4_D0-",
+    "/CSI/CAM2.CSI4_D1+",
+    "/CSI/CAM2.CSI4_D1-",
+    "/CSI/CAM2.CSI5_D0+",
+    "/CSI/CAM2.CSI5_D0-",
+    "/CSI/CAM2.CSI5_D1+",
+    "/CSI/CAM2.CSI5_D1-",
+    "/CSI/CAM3.CSI6_CLK+",
+    "/CSI/CAM3.CSI6_CLK-",
+    "/CSI/CAM3.CSI6_D0+",
+    "/CSI/CAM3.CSI6_D0-",
+    "/CSI/CAM3.CSI6_D1+",
+    "/CSI/CAM3.CSI6_D1-",
+    "/CSI/CAM3.CSI7_D0+",
+    "/CSI/CAM3.CSI7_D0-",
+    "/CSI/CAM3.CSI7_D1+",
+    "/CSI/CAM3.CSI7_D1-",
+    "/Expansion connector/DP1.AUX+",
+    "/Expansion connector/DP1.AUX-",
+    "/Expansion connector/DP1.HPD",
+    "/Expansion connector/DP1.TX0+",
+    "/Expansion connector/DP1.TX0-",
+    "/Expansion connector/DP1.TX1+",
+    "/Expansion connector/DP1.TX1-",
+    "/Expansion connector/DP1.TX2+",
+    "/Expansion connector/DP1.TX2-",
+    "/Expansion connector/DP1.TX3+",
+    "/Expansion connector/DP1.TX3-",
+    "/Expansion connector/DP2.AUX+",
+    "/Expansion connector/DP2.AUX-",
+    "/Expansion connector/DP2.HPD",
+    "/Expansion connector/DP2.TX0+",
+    "/Expansion connector/DP2.TX0-",
+    "/Expansion connector/DP2.TX1+",
+    "/Expansion connector/DP2.TX1-",
+    "/Expansion connector/DP2.TX2+",
+    "/Expansion connector/DP2.TX2-",
+    "/Expansion connector/DP2.TX3+",
+    "/Expansion connector/DP2.TX3-",
+    "/Expansion connector/DP3.AUX+",
+    "/Expansion connector/DP3.AUX-",
+    "/Expansion connector/DP3.HPD",
+    "/Expansion connector/DP3.TX0+",
+    "/Expansion connector/DP3.TX0-",
+    "/Expansion connector/DP3.TX1+",
+    "/Expansion connector/DP3.TX1-",
+    "/Expansion connector/DP3.TX2+",
+    "/Expansion connector/DP3.TX2-",
+    "/Expansion connector/DP3.TX3+",
+    "/Expansion connector/DP3.TX3-",
+    "/Expansion connector/PCIe_{C2x1}.CLK+",
+    "/Expansion connector/PCIe_{C2x1}.CLK-",
+    "/Expansion connector/PCIe_{C2x1}.RX0+",
+    "/Expansion connector/PCIe_{C2x1}.RX0-",
+    "/Expansion connector/PCIe_{C2x1}.TX0+",
+    "/Expansion connector/PCIe_{C2x1}.TX0-",
+    "/Expansion connector/PCIe_{C3x2}.CLK+",
+    "/Expansion connector/PCIe_{C3x2}.CLK-",
+    "/Expansion connector/PCIe_{C3x2}.RX0+",
+    "/Expansion connector/PCIe_{C3x2}.RX0-",
+    "/Expansion connector/PCIe_{C3x2}.RX1+",
+    "/Expansion connector/PCIe_{C3x2}.RX1-",
+    "/Expansion connector/PCIe_{C3x2}.TX0+",
+    "/Expansion connector/PCIe_{C3x2}.TX0-",
+    "/Expansion connector/PCIe_{C3x2}.TX1+",
+    "/Expansion connector/PCIe_{C3x2}.TX1-",
+    "/Expansion connector/PER0_C2_N",
+    "/Expansion connector/PER0_C2_P",
+    "/Expansion connector/PET0_C2_N",
+    "/Expansion connector/PET0_C2_P",
+    "/Expansion connector/PET0_C3_N",
+    "/Expansion connector/PET0_C3_P",
+    "/Expansion connector/PET1_C3_N",
+    "/Expansion connector/PET1_C3_P",
+    "/M.2/M2_E_PET0_N",
+    "/M.2/M2_E_PET0_P",
+    "/M.2/M2_M_PET0_N",
+    "/M.2/M2_M_PET0_P",
+    "/M.2/M2_M_PET1_N",
+    "/M.2/M2_M_PET1_P",
+    "/M.2/M2_M_PET2_N",
+    "/M.2/M2_M_PET2_P",
+    "/M.2/M2_M_PET3_N",
+    "/M.2/M2_M_PET3_P",
+    "/M.2/PCIe_{C1x1}.CLK+",
+    "/M.2/PCIe_{C1x1}.CLK-",
+    "/M.2/PCIe_{C1x1}.RX0+",
+    "/M.2/PCIe_{C1x1}.RX0-",
+    "/M.2/PCIe_{C1x1}.TX0+",
+    "/M.2/PCIe_{C1x1}.TX0-",
+    "/M.2/PCIe_{C1x1}.~{CLKREQ}",
+    "/M.2/PCIe_{C1x1}.~{RST}",
+    "/M.2/PCIe_{C5x4}.CLK+",
+    "/M.2/PCIe_{C5x4}.CLK-",
+    "/M.2/PCIe_{C5x4}.RX0+",
+    "/M.2/PCIe_{C5x4}.RX0-",
+    "/M.2/PCIe_{C5x4}.RX1+",
+    "/M.2/PCIe_{C5x4}.RX1-",
+    "/M.2/PCIe_{C5x4}.RX2+",
+    "/M.2/PCIe_{C5x4}.RX2-",
+    "/M.2/PCIe_{C5x4}.RX3+",
+    "/M.2/PCIe_{C5x4}.RX3-",
+    "/M.2/PCIe_{C5x4}.TX0+",
+    "/M.2/PCIe_{C5x4}.TX0-",
+    "/M.2/PCIe_{C5x4}.TX1+",
+    "/M.2/PCIe_{C5x4}.TX1-",
+    "/M.2/PCIe_{C5x4}.TX2+",
+    "/M.2/PCIe_{C5x4}.TX2-",
+    "/M.2/PCIe_{C5x4}.TX3+",
+    "/M.2/PCIe_{C5x4}.TX3-",
+    "/M.2/USB3.D+",
+    "/M.2/USB3.D-",
+    "/M.2/WIFI_BT_USB_D_N",
+    "/M.2/WIFI_BT_USB_D_P",
+    "/Recovery USB/USB0.D+",
+    "/Recovery USB/USB0.D-",
+    "/Recovery USB/USBC2_CONN_TX1_N",
+    "/Recovery USB/USBC2_CONN_TX1_P",
+    "/Recovery USB/USBC2_CONN_TX2_N",
+    "/Recovery USB/USBC2_CONN_TX2_P",
+    "/Recovery USB/USBC2_RX1_N",
+    "/Recovery USB/USBC2_RX1_P",
+    "/Recovery USB/USBC2_RX2_N",
+    "/Recovery USB/USBC2_RX2_P",
+    "/Recovery USB/USBC2_TX1_N",
+    "/Recovery USB/USBC2_TX1_P",
+    "/Recovery USB/USBC2_TX2_N",
+    "/Recovery USB/USBC2_TX2_P",
+    "/Recovery USB/USBSS0.RX+",
+    "/Recovery USB/USBSS0.RX-",
+    "/Recovery USB/USBSS0.TX+",
+    "/Recovery USB/USBSS0.TX-",
+    "/Recovery USB/USBSS_RX_N",
+    "/Recovery USB/USBSS_RX_P",
+    "/Recovery USB/USBSS_TX_N",
+    "/Recovery USB/USBSS_TX_P",
+    "/SFP/SFI.RX+",
+    "/SFP/SFI.RX-",
+    "/SFP/SFI.TX+",
+    "/SFP/SFI.TX-",
+    "/SFP/SFI_CONN_RX_N",
+    "/SFP/SFI_CONN_RX_P",
+    "/SFP/SFI_CONN_TX_N",
+    "/SFP/SFI_CONN_TX_P",
+    "/SoM_IO2/C2_REFCLK+",
+    "/SoM_IO2/C2_REFCLK-",
+    "/SoM_IO2/DP0.AUX+",
+    "/SoM_IO2/DP0.AUX-",
+    "/SoM_IO2/DP0.AUX_C+",
+    "/SoM_IO2/DP0.AUX_C-",
+    "/SoM_IO2/DP0.HPD",
+    "/SoM_IO2/DP0.TX0+",
+    "/SoM_IO2/DP0.TX0-",
+    "/SoM_IO2/DP0.TX0_C+",
+    "/SoM_IO2/DP0.TX0_C-",
+    "/SoM_IO2/DP0.TX1+",
+    "/SoM_IO2/DP0.TX1-",
+    "/SoM_IO2/DP0.TX1_C+",
+    "/SoM_IO2/DP0.TX1_C-",
+    "/SoM_IO2/DP0.TX2+",
+    "/SoM_IO2/DP0.TX2-",
+    "/SoM_IO2/DP0.TX2_C+",
+    "/SoM_IO2/DP0.TX2_C-",
+    "/SoM_IO2/DP0.TX3+",
+    "/SoM_IO2/DP0.TX3-",
+    "/SoM_IO2/DP0.TX3_C+",
+    "/SoM_IO2/DP0.TX3_C-",
+    "/SoM_IO2/DP1.AUX_C+",
+    "/SoM_IO2/DP1.AUX_C-",
+    "/SoM_IO2/DP1.TX0_C+",
+    "/SoM_IO2/DP1.TX0_C-",
+    "/SoM_IO2/DP1.TX1_C+",
+    "/SoM_IO2/DP1.TX1_C-",
+    "/SoM_IO2/DP1.TX2_C+",
+    "/SoM_IO2/DP1.TX2_C-",
+    "/SoM_IO2/DP1.TX3_C+",
+    "/SoM_IO2/DP1.TX3_C-",
+    "/SoM_IO2/DP2.AUX_C+",
+    "/SoM_IO2/DP2.AUX_C-",
+    "/SoM_IO2/DP2.TX0_C+",
+    "/SoM_IO2/DP2.TX0_C-",
+    "/SoM_IO2/DP2.TX1_C+",
+    "/SoM_IO2/DP2.TX1_C-",
+    "/SoM_IO2/DP2.TX2_C+",
+    "/SoM_IO2/DP2.TX2_C-",
+    "/SoM_IO2/DP2.TX3_C+",
+    "/SoM_IO2/DP2.TX3_C-",
+    "/SoM_IO2/DP3.AUX_C+",
+    "/SoM_IO2/DP3.AUX_C-",
+    "/SoM_IO2/DP3.TX0_C+",
+    "/SoM_IO2/DP3.TX0_C-",
+    "/SoM_IO2/DP3.TX1_C+",
+    "/SoM_IO2/DP3.TX1_C-",
+    "/SoM_IO2/DP3.TX2_C+",
+    "/SoM_IO2/DP3.TX2_C-",
+    "/SoM_IO2/DP3.TX3_C+",
+    "/SoM_IO2/DP3.TX3_C-",
+    "/SoM_IO2/PCIe_{C2x1}R_CLK+",
+    "/SoM_IO2/PCIe_{C2x1}R_CLK-",
+    "/SoM_IO2/SFI_CLK+",
+    "/SoM_IO2/SFI_CLK-",
+    "/SoM_IO2/SFI_REFCLK+",
+    "/SoM_IO2/SFI_REFCLK-",
+    "/SoM_IO2/USB1.D+",
+    "/SoM_IO2/USB1.D-",
+    "/SoM_IO2/USB2.D+",
+    "/SoM_IO2/USB2.D-",
+    "/SoM_IO2/USBSS1.RX+",
+    "/SoM_IO2/USBSS1.RX-",
+    "/SoM_IO2/USBSS1.TX+",
+    "/SoM_IO2/USBSS1.TX-",
+    "/SoM_IO2/USBSS2.RX+",
+    "/SoM_IO2/USBSS2.RX-",
+    "/SoM_IO2/USBSS2.TX+",
+    "/SoM_IO2/USBSS2.TX-",
+    "/USB DP Alt mode/USBC1_CONN_TX1_N",
+    "/USB DP Alt mode/USBC1_CONN_TX1_P",
+    "/USB DP Alt mode/USBC1_CONN_TX2_N",
+    "/USB DP Alt mode/USBC1_CONN_TX2_P",
+    "/USB DP Alt mode/USBC1_RX1_N",
+    "/USB DP Alt mode/USBC1_RX1_P",
+    "/USB DP Alt mode/USBC1_RX2_N",
+    "/USB DP Alt mode/USBC1_RX2_P",
+    "/USB DP Alt mode/USBC1_SBU_N",
+    "/USB DP Alt mode/USBC1_SBU_P",
+    "/USB DP Alt mode/USBC1_TX1_N",
+    "/USB DP Alt mode/USBC1_TX1_P",
+    "/USB DP Alt mode/USBC1_TX2_N",
+    "/USB DP Alt mode/USBC1_TX2_P",
+    "/USB DP Alt mode/USBSS1_RX_C_N",
+    "/USB DP Alt mode/USBSS1_RX_C_P",
+    "/USB DP Alt mode/USBSS1_TX_C_N",
+    "/USB DP Alt mode/USBSS1_TX_C_P",
+    "/USB Debug, PD/USBC0_D_N",
+    "/USB Debug, PD/USBC0_D_P",
+    "/USB Debug, PD/USB_FTDI_N",
+    "/USB Debug, PD/USB_FTDI_P",
+    "/USB Hub/USBC3_CONN_TX1_N",
+    "/USB Hub/USBC3_CONN_TX1_P",
+    "/USB Hub/USBC3_CONN_TX2_N",
+    "/USB Hub/USBC3_CONN_TX2_P",
+    "/USB Hub/USBC3_D+",
+    "/USB Hub/USBC3_D-",
+    "/USB Hub/USBC3_RX_{1}+",
+    "/USB Hub/USBC3_RX_{1}-",
+    "/USB Hub/USBC3_RX_{2}+",
+    "/USB Hub/USBC3_RX_{2}-",
+    "/USB Hub/USBC3_TX_{1}+",
+    "/USB Hub/USBC3_TX_{1}-",
+    "/USB Hub/USBC3_TX_{2}+",
+    "/USB Hub/USBC3_TX_{2}-",
+    "/USB Hub/USBC4_CONN_TX1_N",
+    "/USB Hub/USBC4_CONN_TX1_P",
+    "/USB Hub/USBC4_CONN_TX2_N",
+    "/USB Hub/USBC4_CONN_TX2_P",
+    "/USB Hub/USBC4_D+",
+    "/USB Hub/USBC4_D-",
+    "/USB Hub/USBC4_RX_{1}+",
+    "/USB Hub/USBC4_RX_{1}-",
+    "/USB Hub/USBC4_RX_{2}+",
+    "/USB Hub/USBC4_RX_{2}-",
+    "/USB Hub/USBC4_TX_{1}+",
+    "/USB Hub/USBC4_TX_{1}-",
+    "/USB Hub/USBC4_TX_{2}+",
+    "/USB Hub/USBC4_TX_{2}-",
+    "/USB Hub/USBSS_RX_N",
+    "/USB Hub/USBSS_RX_P",
+    "/USB Hub/USBSS_TX_N",
+    "/USB Hub/USBSS_TX_P",
+    "/USB Hub/VBUS_MON_UP",
+]
+
+# The 85 Ω and 90 Ω rules apply by class. The classes also contain seven single-ended nets.
+# DP hot-plug and PCIe clock request are controls. R66 and R82 divide the hub VBUS monitor input.
+# Each side of a series component has its own pair. The group follows the port across the component.
+# The DC/DC BOOT pins supply the gate drivers. PHASE goes to the other side of the bootstrap capacitor.
+# PCIe clock requests, VCONN gate controls and the VSYNC GPIOs are single-ended controls.
+# R378 links U21 SPI_D1 to U52 SO. U76 measures the shunt through the matched input filter.
+# Only the missing mates of sampled conductors appear outside the two coverage lists.
+
+[[labels]]
+net = "/CSI/CAM0.CSI2_CLK+"
+role = "diff_pair"
+pair_mate = "/CSI/CAM0.CSI2_CLK-"
+bus_group = "CAM0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM0.CSI2_CLK-"
+role = "diff_pair"
+pair_mate = "/CSI/CAM0.CSI2_CLK+"
+bus_group = "CAM0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM0.CSI2_D0+"
+role = "diff_pair"
+pair_mate = "/CSI/CAM0.CSI2_D0-"
+bus_group = "CAM0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM0.CSI2_D0-"
+role = "diff_pair"
+pair_mate = "/CSI/CAM0.CSI2_D0+"
+bus_group = "CAM0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM0.CSI2_D1+"
+role = "diff_pair"
+pair_mate = "/CSI/CAM0.CSI2_D1-"
+bus_group = "CAM0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM0.CSI2_D1-"
+role = "diff_pair"
+pair_mate = "/CSI/CAM0.CSI2_D1+"
+bus_group = "CAM0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM0.CSI3_D0+"
+role = "diff_pair"
+pair_mate = "/CSI/CAM0.CSI3_D0-"
+bus_group = "CAM0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM0.CSI3_D0-"
+role = "diff_pair"
+pair_mate = "/CSI/CAM0.CSI3_D0+"
+bus_group = "CAM0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM0.CSI3_D1+"
+role = "diff_pair"
+pair_mate = "/CSI/CAM0.CSI3_D1-"
+bus_group = "CAM0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM0.CSI3_D1-"
+role = "diff_pair"
+pair_mate = "/CSI/CAM0.CSI3_D1+"
+bus_group = "CAM0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM1.CSI0_CLK+"
+role = "diff_pair"
+pair_mate = "/CSI/CAM1.CSI0_CLK-"
+bus_group = "CAM1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM1.CSI0_CLK-"
+role = "diff_pair"
+pair_mate = "/CSI/CAM1.CSI0_CLK+"
+bus_group = "CAM1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM1.CSI0_D0+"
+role = "diff_pair"
+pair_mate = "/CSI/CAM1.CSI0_D0-"
+bus_group = "CAM1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM1.CSI0_D0-"
+role = "diff_pair"
+pair_mate = "/CSI/CAM1.CSI0_D0+"
+bus_group = "CAM1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM1.CSI0_D1+"
+role = "diff_pair"
+pair_mate = "/CSI/CAM1.CSI0_D1-"
+bus_group = "CAM1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM1.CSI0_D1-"
+role = "diff_pair"
+pair_mate = "/CSI/CAM1.CSI0_D1+"
+bus_group = "CAM1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM1.CSI1_D0+"
+role = "diff_pair"
+pair_mate = "/CSI/CAM1.CSI1_D0-"
+bus_group = "CAM1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM1.CSI1_D0-"
+role = "diff_pair"
+pair_mate = "/CSI/CAM1.CSI1_D0+"
+bus_group = "CAM1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM1.CSI1_D1+"
+role = "diff_pair"
+pair_mate = "/CSI/CAM1.CSI1_D1-"
+bus_group = "CAM1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM1.CSI1_D1-"
+role = "diff_pair"
+pair_mate = "/CSI/CAM1.CSI1_D1+"
+bus_group = "CAM1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM2.CSI4_CLK+"
+role = "diff_pair"
+pair_mate = "/CSI/CAM2.CSI4_CLK-"
+bus_group = "CAM2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM2.CSI4_CLK-"
+role = "diff_pair"
+pair_mate = "/CSI/CAM2.CSI4_CLK+"
+bus_group = "CAM2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM2.CSI4_D0+"
+role = "diff_pair"
+pair_mate = "/CSI/CAM2.CSI4_D0-"
+bus_group = "CAM2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM2.CSI4_D0-"
+role = "diff_pair"
+pair_mate = "/CSI/CAM2.CSI4_D0+"
+bus_group = "CAM2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM2.CSI4_D1+"
+role = "diff_pair"
+pair_mate = "/CSI/CAM2.CSI4_D1-"
+bus_group = "CAM2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM2.CSI4_D1-"
+role = "diff_pair"
+pair_mate = "/CSI/CAM2.CSI4_D1+"
+bus_group = "CAM2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM2.CSI5_D0+"
+role = "diff_pair"
+pair_mate = "/CSI/CAM2.CSI5_D0-"
+bus_group = "CAM2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM2.CSI5_D0-"
+role = "diff_pair"
+pair_mate = "/CSI/CAM2.CSI5_D0+"
+bus_group = "CAM2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM2.CSI5_D1+"
+role = "diff_pair"
+pair_mate = "/CSI/CAM2.CSI5_D1-"
+bus_group = "CAM2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM2.CSI5_D1-"
+role = "diff_pair"
+pair_mate = "/CSI/CAM2.CSI5_D1+"
+bus_group = "CAM2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM3.CSI6_CLK+"
+role = "diff_pair"
+pair_mate = "/CSI/CAM3.CSI6_CLK-"
+bus_group = "CAM3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM3.CSI6_CLK-"
+role = "diff_pair"
+pair_mate = "/CSI/CAM3.CSI6_CLK+"
+bus_group = "CAM3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM3.CSI6_D0+"
+role = "diff_pair"
+pair_mate = "/CSI/CAM3.CSI6_D0-"
+bus_group = "CAM3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM3.CSI6_D0-"
+role = "diff_pair"
+pair_mate = "/CSI/CAM3.CSI6_D0+"
+bus_group = "CAM3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM3.CSI6_D1+"
+role = "diff_pair"
+pair_mate = "/CSI/CAM3.CSI6_D1-"
+bus_group = "CAM3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM3.CSI6_D1-"
+role = "diff_pair"
+pair_mate = "/CSI/CAM3.CSI6_D1+"
+bus_group = "CAM3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM3.CSI7_D0+"
+role = "diff_pair"
+pair_mate = "/CSI/CAM3.CSI7_D0-"
+bus_group = "CAM3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM3.CSI7_D0-"
+role = "diff_pair"
+pair_mate = "/CSI/CAM3.CSI7_D0+"
+bus_group = "CAM3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM3.CSI7_D1+"
+role = "diff_pair"
+pair_mate = "/CSI/CAM3.CSI7_D1-"
+bus_group = "CAM3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM3.CSI7_D1-"
+role = "diff_pair"
+pair_mate = "/CSI/CAM3.CSI7_D1+"
+bus_group = "CAM3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM_CTRL.CSIA_FLG"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM_CTRL.CSIB_PEN"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM_CTRL.VSYNC_CAM0"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CAM_CTRL.VSYNC_CAM2"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/CSIA_3V3"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/MUX_I2C_4_SDA"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/MUX_I2C_5_SCL"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/SDA_CAM2"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/VSYNC_CAM0_3V3"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/VSYNC_CAM1_3V3"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CSI/VSYNC_CAM3_3V3"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DCDC/12V_BOOT"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DCDC/16V_PHASE"
+role = "switch_node"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DCDC/1V8_FB"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DCDC/20V_EN"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DCDC/20V_MODE1"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DCDC/3V3_SW"
+role = "switch_node"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DCDC/3V3_VDRV"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DCDC/5V_FB"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DCDC/5V_MODE2"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DCDC/5V_{AON}_BOOT"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/DCDC/5V_{AON}_MODE1"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/CAN0.DOUT"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP1.AUX+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP1.AUX-"
+bus_group = "DP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP1.AUX-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP1.AUX+"
+bus_group = "DP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP1.HPD"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP1.TX0+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP1.TX0-"
+bus_group = "DP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP1.TX0-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP1.TX0+"
+bus_group = "DP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP1.TX1+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP1.TX1-"
+bus_group = "DP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP1.TX1-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP1.TX1+"
+bus_group = "DP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP1.TX2+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP1.TX2-"
+bus_group = "DP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP1.TX2-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP1.TX2+"
+bus_group = "DP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP1.TX3+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP1.TX3-"
+bus_group = "DP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP1.TX3-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP1.TX3+"
+bus_group = "DP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP2.AUX+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP2.AUX-"
+bus_group = "DP2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP2.AUX-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP2.AUX+"
+bus_group = "DP2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP2.HPD"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP2.TX0+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP2.TX0-"
+bus_group = "DP2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP2.TX0-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP2.TX0+"
+bus_group = "DP2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP2.TX1+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP2.TX1-"
+bus_group = "DP2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP2.TX1-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP2.TX1+"
+bus_group = "DP2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP2.TX2+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP2.TX2-"
+bus_group = "DP2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP2.TX2-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP2.TX2+"
+bus_group = "DP2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP2.TX3+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP2.TX3-"
+bus_group = "DP2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP2.TX3-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP2.TX3+"
+bus_group = "DP2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP3.AUX+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP3.AUX-"
+bus_group = "DP3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP3.AUX-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP3.AUX+"
+bus_group = "DP3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP3.HPD"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP3.TX0+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP3.TX0-"
+bus_group = "DP3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP3.TX0-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP3.TX0+"
+bus_group = "DP3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP3.TX1+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP3.TX1-"
+bus_group = "DP3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP3.TX1-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP3.TX1+"
+bus_group = "DP3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP3.TX2+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP3.TX2-"
+bus_group = "DP3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP3.TX2-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP3.TX2+"
+bus_group = "DP3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP3.TX3+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP3.TX3-"
+bus_group = "DP3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/DP3.TX3-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/DP3.TX3+"
+bus_group = "DP3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/FMC_PG_C2M"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/GPIO.MCLK03"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/GPIO.USER_BTN0"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/I2C8.SCL"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PCIe_{C2x1}.CLK+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PCIe_{C2x1}.CLK-"
+bus_group = "PCIe_C2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PCIe_{C2x1}.CLK-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PCIe_{C2x1}.CLK+"
+bus_group = "PCIe_C2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PCIe_{C2x1}.RX0+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PCIe_{C2x1}.RX0-"
+bus_group = "PCIe_C2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PCIe_{C2x1}.RX0-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PCIe_{C2x1}.RX0+"
+bus_group = "PCIe_C2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PCIe_{C2x1}.TX0+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PCIe_{C2x1}.TX0-"
+bus_group = "PCIe_C2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PCIe_{C2x1}.TX0-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PCIe_{C2x1}.TX0+"
+bus_group = "PCIe_C2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PCIe_{C3x2}.CLK+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PCIe_{C3x2}.CLK-"
+bus_group = "PCIe_C3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PCIe_{C3x2}.CLK-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PCIe_{C3x2}.CLK+"
+bus_group = "PCIe_C3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PCIe_{C3x2}.RX0+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PCIe_{C3x2}.RX0-"
+bus_group = "PCIe_C3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PCIe_{C3x2}.RX0-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PCIe_{C3x2}.RX0+"
+bus_group = "PCIe_C3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PCIe_{C3x2}.RX1+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PCIe_{C3x2}.RX1-"
+bus_group = "PCIe_C3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PCIe_{C3x2}.RX1-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PCIe_{C3x2}.RX1+"
+bus_group = "PCIe_C3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PCIe_{C3x2}.TX0+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PCIe_{C3x2}.TX0-"
+bus_group = "PCIe_C3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PCIe_{C3x2}.TX0-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PCIe_{C3x2}.TX0+"
+bus_group = "PCIe_C3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PCIe_{C3x2}.TX1+"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PCIe_{C3x2}.TX1-"
+bus_group = "PCIe_C3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PCIe_{C3x2}.TX1-"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PCIe_{C3x2}.TX1+"
+bus_group = "PCIe_C3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PER0_C2_N"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PER0_C2_P"
+bus_group = "PCIe_C2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PER0_C2_P"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PER0_C2_N"
+bus_group = "PCIe_C2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PET0_C2_N"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PET0_C2_P"
+bus_group = "PCIe_C2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PET0_C2_P"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PET0_C2_N"
+bus_group = "PCIe_C2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PET0_C3_N"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PET0_C3_P"
+bus_group = "PCIe_C3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PET0_C3_P"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PET0_C3_N"
+bus_group = "PCIe_C3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PET1_C3_N"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PET1_C3_P"
+bus_group = "PCIe_C3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/PET1_C3_P"
+role = "diff_pair"
+pair_mate = "/Expansion connector/PET1_C3_N"
+bus_group = "PCIe_C3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/SPI1.MISO"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/SPI1.~{CS1}"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/SPI3.~{CS0}"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/UART2.CTS"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/UART2.RX"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Expansion connector/UART5.RX"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/3V3_M2"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/M2_E.W_DIS_1"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/M2_E_PET0_N"
+role = "diff_pair"
+pair_mate = "/M.2/M2_E_PET0_P"
+bus_group = "PCIe_C1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/M2_E_PET0_P"
+role = "diff_pair"
+pair_mate = "/M.2/M2_E_PET0_N"
+bus_group = "PCIe_C1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/M2_E_W_DIS_2"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/M2_M_PET0_N"
+role = "diff_pair"
+pair_mate = "/M.2/M2_M_PET0_P"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/M2_M_PET0_P"
+role = "diff_pair"
+pair_mate = "/M.2/M2_M_PET0_N"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/M2_M_PET1_N"
+role = "diff_pair"
+pair_mate = "/M.2/M2_M_PET1_P"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/M2_M_PET1_P"
+role = "diff_pair"
+pair_mate = "/M.2/M2_M_PET1_N"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/M2_M_PET2_N"
+role = "diff_pair"
+pair_mate = "/M.2/M2_M_PET2_P"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/M2_M_PET2_P"
+role = "diff_pair"
+pair_mate = "/M.2/M2_M_PET2_N"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/M2_M_PET3_N"
+role = "diff_pair"
+pair_mate = "/M.2/M2_M_PET3_P"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/M2_M_PET3_P"
+role = "diff_pair"
+pair_mate = "/M.2/M2_M_PET3_N"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/M2_M_SMB_DATA"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/M2_M_SUSCLK"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C1x1}.CLK+"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C1x1}.CLK-"
+bus_group = "PCIe_C1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C1x1}.CLK-"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C1x1}.CLK+"
+bus_group = "PCIe_C1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C1x1}.RX0+"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C1x1}.RX0-"
+bus_group = "PCIe_C1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C1x1}.RX0-"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C1x1}.RX0+"
+bus_group = "PCIe_C1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C1x1}.TX0+"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C1x1}.TX0-"
+bus_group = "PCIe_C1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C1x1}.TX0-"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C1x1}.TX0+"
+bus_group = "PCIe_C1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C1x1}.~{CLKREQ}"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C1x1}.~{RST}"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C5x4}.CLK+"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C5x4}.CLK-"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C5x4}.CLK-"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C5x4}.CLK+"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C5x4}.RX0+"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C5x4}.RX0-"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C5x4}.RX0-"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C5x4}.RX0+"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C5x4}.RX1+"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C5x4}.RX1-"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C5x4}.RX1-"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C5x4}.RX1+"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C5x4}.RX2+"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C5x4}.RX2-"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C5x4}.RX2-"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C5x4}.RX2+"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C5x4}.RX3+"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C5x4}.RX3-"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C5x4}.RX3-"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C5x4}.RX3+"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C5x4}.TX0+"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C5x4}.TX0-"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C5x4}.TX0-"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C5x4}.TX0+"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C5x4}.TX1+"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C5x4}.TX1-"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C5x4}.TX1-"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C5x4}.TX1+"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C5x4}.TX2+"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C5x4}.TX2-"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C5x4}.TX2-"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C5x4}.TX2+"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C5x4}.TX3+"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C5x4}.TX3-"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/PCIe_{C5x4}.TX3-"
+role = "diff_pair"
+pair_mate = "/M.2/PCIe_{C5x4}.TX3+"
+bus_group = "PCIe_C5"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/USB3.D+"
+role = "diff_pair"
+pair_mate = "/M.2/USB3.D-"
+bus_group = "USB3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/USB3.D-"
+role = "diff_pair"
+pair_mate = "/M.2/USB3.D+"
+bus_group = "USB3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/WIFI_BT_USB_D_N"
+role = "diff_pair"
+pair_mate = "/M.2/WIFI_BT_USB_D_P"
+bus_group = "USB3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/WIFI_BT_USB_D_P"
+role = "diff_pair"
+pair_mate = "/M.2/WIFI_BT_USB_D_N"
+bus_group = "USB3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/~{CLKREQ_E}"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/~{CLKREQ_M}"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/~{LED_1}"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/~{LED_2}"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/~{PERST_M}"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/M.2/~{PEWAKE}"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Peripherals/FAN_PWM"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Peripherals/FAN_PWM_5V"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Peripherals/FAN_TACH"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Peripherals/GPIOEX_P0_5"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Peripherals/GPIOEX_P0_6"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Peripherals/I2C_CONN1_3V3"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Peripherals/I2C_CONN2_3V3"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Peripherals/I2C_CONN_PEN"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Peripherals/I2C_{CONN}.SCL"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Peripherals/I2C_{CONN}.SDA"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Peripherals/TPM_RST"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Power/3V3_LDO"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Power/USBPD1_HV"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Power/USBPD2_HV"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USB0.D+"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USB0.D-"
+bus_group = "USB0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USB0.D-"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USB0.D+"
+bus_group = "USB0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_CC1"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_CC2"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_CONN_TX1_N"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USBC2_CONN_TX1_P"
+bus_group = "USBC2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_CONN_TX1_P"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USBC2_CONN_TX1_N"
+bus_group = "USBC2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_CONN_TX2_N"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USBC2_CONN_TX2_P"
+bus_group = "USBC2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_CONN_TX2_P"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USBC2_CONN_TX2_N"
+bus_group = "USBC2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_DIR"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_I2C_SDA"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_ID"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_ISET"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_I_MODE"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_PORT"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_RX1_N"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USBC2_RX1_P"
+bus_group = "USBC2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_RX1_P"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USBC2_RX1_N"
+bus_group = "USBC2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_RX2_N"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USBC2_RX2_P"
+bus_group = "USBC2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_RX2_P"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USBC2_RX2_N"
+bus_group = "USBC2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_TX1_N"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USBC2_TX1_P"
+bus_group = "USBC2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_TX1_P"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USBC2_TX1_N"
+bus_group = "USBC2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_TX2_N"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USBC2_TX2_P"
+bus_group = "USBC2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_TX2_P"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USBC2_TX2_N"
+bus_group = "USBC2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBC2_VBUS_DET_MUX"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBSS0.RX+"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USBSS0.RX-"
+bus_group = "USBSS0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBSS0.RX-"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USBSS0.RX+"
+bus_group = "USBSS0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBSS0.TX+"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USBSS0.TX-"
+bus_group = "USBSS0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBSS0.TX-"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USBSS0.TX+"
+bus_group = "USBSS0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBSS_RX_N"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USBSS_RX_P"
+bus_group = "USBSS0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBSS_RX_P"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USBSS_RX_N"
+bus_group = "USBSS0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBSS_TX_N"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USBSS_TX_P"
+bus_group = "USBSS0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/USBSS_TX_P"
+role = "diff_pair"
+pair_mate = "/Recovery USB/USBSS_TX_N"
+bus_group = "USBSS0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/~{USBC2_EN_CC}"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/Recovery USB/~{USBC2_INT_R}"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP/I2C_{SFP}.SCL"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP/I2C_{SFP}.SDA"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP/MOD_ABS"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP/SCL_SFP"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP/SDA_SFP"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP/SFI.RX+"
+role = "diff_pair"
+pair_mate = "/SFP/SFI.RX-"
+bus_group = "SFI"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP/SFI.RX-"
+role = "diff_pair"
+pair_mate = "/SFP/SFI.RX+"
+bus_group = "SFI"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP/SFI.TX+"
+role = "diff_pair"
+pair_mate = "/SFP/SFI.TX-"
+bus_group = "SFI"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP/SFI.TX-"
+role = "diff_pair"
+pair_mate = "/SFP/SFI.TX+"
+bus_group = "SFI"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP/SFI_CONN_RX_N"
+role = "diff_pair"
+pair_mate = "/SFP/SFI_CONN_RX_P"
+bus_group = "SFI"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP/SFI_CONN_RX_P"
+role = "diff_pair"
+pair_mate = "/SFP/SFI_CONN_RX_N"
+bus_group = "SFI"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP/SFI_CONN_TX_N"
+role = "diff_pair"
+pair_mate = "/SFP/SFI_CONN_TX_P"
+bus_group = "SFI"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP/SFI_CONN_TX_P"
+role = "diff_pair"
+pair_mate = "/SFP/SFI_CONN_TX_N"
+bus_group = "SFI"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP/SFP_LEDG"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP/SFP_LEDY"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP/SFP_MOD_ABS"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SFP/SH"
+role = "ground"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO/I2C1_SDA_1V8"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO/I2C5_SCL_1V8"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO/I2S_{M.2}.FS"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO/I2S_{M.2}.SDIN"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO/M2_E_W_DIS_1_1V8"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO/M2_E_W_DIS_2_1V8"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO/UART1.RX"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO/UART3_DEBUG.TX"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO/UART3_DEBUG_RX_1V8"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO/UART3_DEBUG_TX_1V8"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO/~{USBC2_INT}_1V8"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/C2_CLK+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/C2_CLK-"
+bus_group = "PCIe_C2"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/C2_CLK-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/C2_CLK+"
+bus_group = "PCIe_C2"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/C2_REFCLK+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/C2_REFCLK-"
+bus_group = "PCIe_C2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/C2_REFCLK-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/C2_REFCLK+"
+bus_group = "PCIe_C2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.AUX+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP0.AUX-"
+bus_group = "DP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.AUX-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP0.AUX+"
+bus_group = "DP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.AUX_C+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP0.AUX_C-"
+bus_group = "DP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.AUX_C-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP0.AUX_C+"
+bus_group = "DP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.HPD"
+role = "signal"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.TX0+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP0.TX0-"
+bus_group = "DP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.TX0-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP0.TX0+"
+bus_group = "DP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.TX0_C+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP0.TX0_C-"
+bus_group = "DP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.TX0_C-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP0.TX0_C+"
+bus_group = "DP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.TX1+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP0.TX1-"
+bus_group = "DP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.TX1-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP0.TX1+"
+bus_group = "DP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.TX1_C+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP0.TX1_C-"
+bus_group = "DP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.TX1_C-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP0.TX1_C+"
+bus_group = "DP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.TX2+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP0.TX2-"
+bus_group = "DP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.TX2-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP0.TX2+"
+bus_group = "DP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.TX2_C+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP0.TX2_C-"
+bus_group = "DP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.TX2_C-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP0.TX2_C+"
+bus_group = "DP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.TX3+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP0.TX3-"
+bus_group = "DP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.TX3-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP0.TX3+"
+bus_group = "DP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.TX3_C+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP0.TX3_C-"
+bus_group = "DP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP0.TX3_C-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP0.TX3_C+"
+bus_group = "DP0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP1.AUX_C+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP1.AUX_C-"
+bus_group = "DP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP1.AUX_C-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP1.AUX_C+"
+bus_group = "DP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP1.TX0_C+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP1.TX0_C-"
+bus_group = "DP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP1.TX0_C-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP1.TX0_C+"
+bus_group = "DP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP1.TX1_C+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP1.TX1_C-"
+bus_group = "DP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP1.TX1_C-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP1.TX1_C+"
+bus_group = "DP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP1.TX2_C+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP1.TX2_C-"
+bus_group = "DP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP1.TX2_C-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP1.TX2_C+"
+bus_group = "DP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP1.TX3_C+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP1.TX3_C-"
+bus_group = "DP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP1.TX3_C-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP1.TX3_C+"
+bus_group = "DP1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP2.AUX_C+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP2.AUX_C-"
+bus_group = "DP2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP2.AUX_C-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP2.AUX_C+"
+bus_group = "DP2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP2.TX0_C+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP2.TX0_C-"
+bus_group = "DP2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP2.TX0_C-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP2.TX0_C+"
+bus_group = "DP2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP2.TX1_C+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP2.TX1_C-"
+bus_group = "DP2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP2.TX1_C-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP2.TX1_C+"
+bus_group = "DP2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP2.TX2_C+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP2.TX2_C-"
+bus_group = "DP2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP2.TX2_C-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP2.TX2_C+"
+bus_group = "DP2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP2.TX3_C+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP2.TX3_C-"
+bus_group = "DP2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP2.TX3_C-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP2.TX3_C+"
+bus_group = "DP2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP3.AUX_C+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP3.AUX_C-"
+bus_group = "DP3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP3.AUX_C-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP3.AUX_C+"
+bus_group = "DP3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP3.TX0_C+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP3.TX0_C-"
+bus_group = "DP3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP3.TX0_C-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP3.TX0_C+"
+bus_group = "DP3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP3.TX1_C+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP3.TX1_C-"
+bus_group = "DP3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP3.TX1_C-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP3.TX1_C+"
+bus_group = "DP3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP3.TX2_C+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP3.TX2_C-"
+bus_group = "DP3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP3.TX2_C-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP3.TX2_C+"
+bus_group = "DP3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP3.TX3_C+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP3.TX3_C-"
+bus_group = "DP3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/DP3.TX3_C-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/DP3.TX3_C+"
+bus_group = "DP3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/JTAG_TCK"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/JTAG_TDI"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/JTAG_TDO"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/JTAG_TRST_N"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/NVDBG_SEL"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/NVJTAG_SEL"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/PCIe_{C2x1}R_CLK+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/PCIe_{C2x1}R_CLK-"
+bus_group = "PCIe_C2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/PCIe_{C2x1}R_CLK-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/PCIe_{C2x1}R_CLK+"
+bus_group = "PCIe_C2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/SFI_CLK+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/SFI_CLK-"
+bus_group = "SFI"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/SFI_CLK-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/SFI_CLK+"
+bus_group = "SFI"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/SFI_REFCLK+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/SFI_REFCLK-"
+bus_group = "SFI"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/SFI_REFCLK-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/SFI_REFCLK+"
+bus_group = "SFI"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/TC_JTAG_TCK"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/TC_JTAG_TDO"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/TC_VCC"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/USB1.D+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/USB1.D-"
+bus_group = "USB1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/USB1.D-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/USB1.D+"
+bus_group = "USB1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/USB2.D+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/USB2.D-"
+bus_group = "USB2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/USB2.D-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/USB2.D+"
+bus_group = "USB2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/USBSS1.RX+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/USBSS1.RX-"
+bus_group = "USBSS1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/USBSS1.RX-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/USBSS1.RX+"
+bus_group = "USBSS1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/USBSS1.TX+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/USBSS1.TX-"
+bus_group = "USBSS1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/USBSS1.TX-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/USBSS1.TX+"
+bus_group = "USBSS1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/USBSS2.RX+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/USBSS2.RX-"
+bus_group = "USBSS2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/USBSS2.RX-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/USBSS2.RX+"
+bus_group = "USBSS2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/USBSS2.TX+"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/USBSS2.TX-"
+bus_group = "USBSS2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_IO2/USBSS2.TX-"
+role = "diff_pair"
+pair_mate = "/SoM_IO2/USBSS2.TX+"
+bus_group = "USBSS2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_Power/MODULE_POWER_ON"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_Power/~{FORCE_RECOVERY}"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_Power/~{FORCE_SHDN}"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_Power/~{MODULE_SHDN}"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_Power/~{MOD_SLEEP}"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_Power/~{SLEEP_REQ}"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_Power/~{SOM_POWER_BTN}"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_Power/~{SOM_PRSNT}"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/SoM_Power/~{SYS_RESET}"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/HPDIN"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_5V_PEN"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_CC1"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_CONN_TX1_N"
+role = "diff_pair"
+pair_mate = "/USB DP Alt mode/USBC1_CONN_TX1_P"
+bus_group = "USBC1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_CONN_TX1_P"
+role = "diff_pair"
+pair_mate = "/USB DP Alt mode/USBC1_CONN_TX1_N"
+bus_group = "USBC1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_CONN_TX2_N"
+role = "diff_pair"
+pair_mate = "/USB DP Alt mode/USBC1_CONN_TX2_P"
+bus_group = "USBC1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_CONN_TX2_P"
+role = "diff_pair"
+pair_mate = "/USB DP Alt mode/USBC1_CONN_TX2_N"
+bus_group = "USBC1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_CTL0"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_DPEQ1"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_EQ0"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_EQ1"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_FLIP"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_RX1_N"
+role = "diff_pair"
+pair_mate = "/USB DP Alt mode/USBC1_RX1_P"
+bus_group = "USBC1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_RX1_P"
+role = "diff_pair"
+pair_mate = "/USB DP Alt mode/USBC1_RX1_N"
+bus_group = "USBC1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_RX2_N"
+role = "diff_pair"
+pair_mate = "/USB DP Alt mode/USBC1_RX2_P"
+bus_group = "USBC1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_RX2_P"
+role = "diff_pair"
+pair_mate = "/USB DP Alt mode/USBC1_RX2_N"
+bus_group = "USBC1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_SBU_N"
+role = "diff_pair"
+pair_mate = "/USB DP Alt mode/USBC1_SBU_P"
+bus_group = "USBC1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_SBU_P"
+role = "diff_pair"
+pair_mate = "/USB DP Alt mode/USBC1_SBU_N"
+bus_group = "USBC1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_SSEQ0"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_SSEQ1"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_TX1_N"
+role = "diff_pair"
+pair_mate = "/USB DP Alt mode/USBC1_TX1_P"
+bus_group = "USBC1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_TX1_P"
+role = "diff_pair"
+pair_mate = "/USB DP Alt mode/USBC1_TX1_N"
+bus_group = "USBC1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_TX2_N"
+role = "diff_pair"
+pair_mate = "/USB DP Alt mode/USBC1_TX2_P"
+bus_group = "USBC1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBC1_TX2_P"
+role = "diff_pair"
+pair_mate = "/USB DP Alt mode/USBC1_TX2_N"
+bus_group = "USBC1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBSS1_RX_C_N"
+role = "diff_pair"
+pair_mate = "/USB DP Alt mode/USBSS1_RX_C_P"
+bus_group = "USBSS1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBSS1_RX_C_P"
+role = "diff_pair"
+pair_mate = "/USB DP Alt mode/USBSS1_RX_C_N"
+bus_group = "USBSS1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBSS1_TX_C_N"
+role = "diff_pair"
+pair_mate = "/USB DP Alt mode/USBSS1_TX_C_P"
+bus_group = "USBSS1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB DP Alt mode/USBSS1_TX_C_P"
+role = "diff_pair"
+pair_mate = "/USB DP Alt mode/USBSS1_TX_C_N"
+bus_group = "USBSS1"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Debug, PD/FTDI_LED_RX"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Debug, PD/FTDI_LED_TX"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Debug, PD/MISO"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Debug, PD/PDC_GPIO15"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Debug, PD/PDC_HPD2"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Debug, PD/PDC_I2C3_SCL"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Debug, PD/PDC_MOSI"
+role = "high_speed_bus"
+bus_group = "PDC_SPI"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Debug, PD/PDC_RESET"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Debug, PD/SPI_{HUB_DEBUG}.MOSI"
+role = "high_speed_bus"
+bus_group = "HUB_SPI"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Debug, PD/USBC0_D_N"
+role = "diff_pair"
+pair_mate = "/USB Debug, PD/USBC0_D_P"
+bus_group = "USBC0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Debug, PD/USBC0_D_P"
+role = "diff_pair"
+pair_mate = "/USB Debug, PD/USBC0_D_N"
+bus_group = "USBC0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Debug, PD/USBC0_FLG"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Debug, PD/USB_FTDI_N"
+role = "diff_pair"
+pair_mate = "/USB Debug, PD/USB_FTDI_P"
+bus_group = "USBC0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Debug, PD/USB_FTDI_P"
+role = "diff_pair"
+pair_mate = "/USB Debug, PD/USB_FTDI_N"
+bus_group = "USBC0"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/CFG_STRAP1"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/DP2_DISCH"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/DP2_VCONN2"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/HUB_SPI_CE_N"
+role = "high_speed_bus"
+bus_group = "HUB_SPI"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/HUB_SPI_D1"
+role = "high_speed_bus"
+bus_group = "HUB_SPI"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/HUB_~{HOLD}"
+role = "high_speed_bus"
+bus_group = "HUB_SPI"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/PRT_CTL3"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC3_CONN_TX1_N"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC3_CONN_TX1_P"
+bus_group = "USBC3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC3_CONN_TX1_P"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC3_CONN_TX1_N"
+bus_group = "USBC3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC3_CONN_TX2_N"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC3_CONN_TX2_P"
+bus_group = "USBC3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC3_CONN_TX2_P"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC3_CONN_TX2_N"
+bus_group = "USBC3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC3_D+"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC3_D-"
+bus_group = "USBC3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC3_D-"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC3_D+"
+bus_group = "USBC3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC3_RX_{1}+"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC3_RX_{1}-"
+bus_group = "USBC3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC3_RX_{1}-"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC3_RX_{1}+"
+bus_group = "USBC3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC3_RX_{2}+"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC3_RX_{2}-"
+bus_group = "USBC3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC3_RX_{2}-"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC3_RX_{2}+"
+bus_group = "USBC3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC3_TX_{1}+"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC3_TX_{1}-"
+bus_group = "USBC3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC3_TX_{1}-"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC3_TX_{1}+"
+bus_group = "USBC3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC3_TX_{2}+"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC3_TX_{2}-"
+bus_group = "USBC3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC3_TX_{2}-"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC3_TX_{2}+"
+bus_group = "USBC3"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC3_VBUS"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC4_CONN_TX1_N"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC4_CONN_TX1_P"
+bus_group = "USBC4"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC4_CONN_TX1_P"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC4_CONN_TX1_N"
+bus_group = "USBC4"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC4_CONN_TX2_N"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC4_CONN_TX2_P"
+bus_group = "USBC4"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC4_CONN_TX2_P"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC4_CONN_TX2_N"
+bus_group = "USBC4"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC4_D+"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC4_D-"
+bus_group = "USBC4"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC4_D-"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC4_D+"
+bus_group = "USBC4"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC4_ISET"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC4_RX_{1}+"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC4_RX_{1}-"
+bus_group = "USBC4"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC4_RX_{1}-"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC4_RX_{1}+"
+bus_group = "USBC4"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC4_RX_{2}+"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC4_RX_{2}-"
+bus_group = "USBC4"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC4_RX_{2}-"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC4_RX_{2}+"
+bus_group = "USBC4"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC4_TX_{1}+"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC4_TX_{1}-"
+bus_group = "USBC4"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC4_TX_{1}-"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC4_TX_{1}+"
+bus_group = "USBC4"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC4_TX_{2}+"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC4_TX_{2}-"
+bus_group = "USBC4"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBC4_TX_{2}-"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBC4_TX_{2}+"
+bus_group = "USBC4"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBSS_RX_N"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBSS_RX_P"
+bus_group = "USBSS2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBSS_RX_P"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBSS_RX_N"
+bus_group = "USBSS2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBSS_TX_N"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBSS_TX_P"
+bus_group = "USBSS2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/USBSS_TX_P"
+role = "diff_pair"
+pair_mate = "/USB Hub/USBSS_TX_N"
+bus_group = "USBSS2"
+source = "dru"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/VBUS_MON_UP"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB Hub/~{RESET}"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(D27-A)"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(D43-C)"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(D59-C)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(J1A-UFS0_REF_CLK)"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(J1A-VCOMP_ALERT_N)"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(Q22-G)"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(Q35-D)"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U21-USB2DN_DM3)"
+role = "diff_pair"
+pair_mate = "Net-(U21-USB2DN_DP3)"
+bus_group = "USB_HUB_DN3"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U21-USB2DN_DP3)"
+role = "diff_pair"
+pair_mate = "Net-(U21-USB2DN_DM3)"
+bus_group = "USB_HUB_DN3"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U21-USB3DN_RXDM3)"
+role = "diff_pair"
+pair_mate = "Net-(U21-USB3DN_RXDP3)"
+bus_group = "USB_HUB_DN3"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U21-USB3DN_RXDP3)"
+role = "diff_pair"
+pair_mate = "Net-(U21-USB3DN_RXDM3)"
+bus_group = "USB_HUB_DN3"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U76-IN+)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U76-IN-)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
