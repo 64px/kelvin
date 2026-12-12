@@ -174,6 +174,7 @@ fn scene_autoroute_setup(s: &mut State, kind: &str) {
     match kind {
         "autoroute-setup-pairs" | "autoroute-setup-nothing" => s.tools.autoroute.more = true,
         "autoroute-setup-nets" => {
+            s.ui.docks[crate::shell::dock::kind_of(super::super::super::View::Board)].bottom_h = 340.0;
             let all: Vec<String> = s.tools.autoroute.whole.as_ref().map_or_else(Vec::new, |whole| whole["nets"].as_array().map_or_else(Vec::new, |nets| nets.iter().filter_map(|net| net["net"].as_str().map(str::to_owned)).collect()));
             dump_note(&format!("setup-nets nets: {all:?}"));
             let names: Vec<String> = all.into_iter().take(3).collect();
@@ -243,7 +244,7 @@ fn scene_open_board(s: &mut State) {
         let (x, y) = (f64::from(from.x) / 1e6, f64::from(from.y) / 1e6);
         let name = net.replace('"', "");
         let text = format!(
-            "(zone (net \"{name}\") (layers \"F.Cu\" \"B.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000502\") (hatch solid 0.5) (priority 0) (connect_pads yes) (min_thickness 0.25) (filled_areas_thickness no) \
+            "(zone (net \"{name}\") (layers \"F.Cu\" \"B.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000502\") (hatch edge 0.5) (priority 0) (connect_pads yes) (min_thickness 0.25) (filled_areas_thickness no) \
              (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy {} {}) (xy {} {}) (xy {} {}) (xy {} {}))))",
             x - 3.0,
             y - 3.0,
