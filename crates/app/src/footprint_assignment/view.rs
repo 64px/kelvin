@@ -503,9 +503,9 @@ pub fn view(s: &State, window: [f32; 2]) -> El {
             primary: dialog_shell::Primary::None,
         },
         None => {
-            let undo = dialog_shell::Action::new("fp-undo", "Undo", |s: &mut State, _tx| s.fp_undo(false));
+            let undo = dialog_shell::Action::new("fp-undo", "Undo", |s: &mut State, _tx| { s.fp_undo(false); });
             let undo = if a.model.can_undo() { undo } else { undo.disabled("Nothing to undo.") };
-            let redo = dialog_shell::Action::new("fp-redo", "Redo", |s: &mut State, _tx| s.fp_undo(true));
+            let redo = dialog_shell::Action::new("fp-redo", "Redo", |s: &mut State, _tx| { s.fp_undo(true); });
             let redo = if a.model.can_redo() { redo } else { redo.disabled("Nothing to redo.") };
             dialog_shell::Footer::Actions {
                 summary: Some(line),
