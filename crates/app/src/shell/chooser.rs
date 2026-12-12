@@ -13,7 +13,7 @@ use rune_kit::{Button, ButtonVariant, Checkbox, glyphs};
 use serde_json::json;
 
 use super::palette::form::sheet_of;
-use super::{PREVIEW, PREVIEW_FOOTPRINT, State, View, tools};
+use super::{PREVIEW, PREVIEW_FOOTPRINT, State, View, feedback::Kind, tools};
 use kelvin_app::canvas::CANVAS_MARK;
 use crate::theme::{kit, motion, radius, schematic::sheet_colors, space, text as ty};
 
@@ -155,7 +155,7 @@ pub fn open_blocks(s: &mut State, sheet: bool) {
         .collect();
     if pool.is_empty() {
         let (held, saved) = if on_board { ("a layout", "the board") } else { ("a schematic", "a sheet") };
-        s.toast("No design blocks", format!("No design block library holds a block with {held}. Save {saved} as a design block first."), false);
+        s.say(Kind::Refusal { near: None }, "No design blocks", format!("No design block library holds a block with {held}. Save {saved} as a design block first."));
         return;
     }
     tools::selection_tool(s);
@@ -170,7 +170,7 @@ pub fn open_unfold(s: &mut State) {
         return;
     }
     let Some((bus, at)) = tools::find_bus(s) else {
-        s.toast("No bus selected", "Select a bus, or point at one, then unfold.", false);
+        s.say(Kind::Refusal { near: None }, "No bus selected", "Select a bus, or point at one, then unfold.");
         return;
     };
     let reply = s.engine.as_ref().and_then(|engine| engine.query("bus.members", &json!({ "bus": bus.to_string(), "page": sheet_of(s).1 })).ok());
@@ -201,7 +201,7 @@ pub fn open_unfold(s: &mut State) {
         flatten(entries, "", &mut members, &member);
     }
     if members.is_empty() {
-        s.toast("Bus has no members", "Label the bus with a vector such as D[0..7], or a group, first.", false);
+        s.say(Kind::Refusal { near: None }, "Bus has no members", "Label the bus with a vector such as D[0..7], or a group, first.");
         return;
     }
     tools::selection_tool(s);

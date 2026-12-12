@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 mod boards;
 mod rows;
 pub mod scenes;
@@ -294,7 +295,7 @@ impl State {
                 self.open_first_run(open);
             }
             Ok(None) => {}
-            Err(error) => self.toast("The import report cannot be opened", error.to_string(), false),
+            Err(error) => self.say(Kind::Refusal { near: None }, "The import report cannot be opened", error.to_string()),
         }
     }
 
@@ -430,7 +431,7 @@ impl State {
         apply_settings_defaults(&dir);
         let failures = if tables { apply_library_defaults(&dir, &environment) } else { Vec::new() };
         if !failures.is_empty() {
-            self.toast("Some files were not written", failures.join("\n"), false);
+            self.say(Kind::Refusal { near: None }, "Some files were not written", failures.join("\n"));
         }
         if fresh {
             self.use_keymap(Preset::Kelvin);
@@ -500,11 +501,11 @@ impl State {
                 self.load_app_settings();
                 if report.failed.is_empty() {
                     self.close_first_run(false);
-                    self.toast("Removed what was brought over. Kelvin's own settings are back.", "", false);
+                    self.say(Kind::Info, "Removed what was brought over. Kelvin's own settings are back.", "");
                     return;
                 }
                 let failures = report.failed.iter().map(|(path, cause)| format!("{}: {cause}", path.display())).collect::<Vec<_>>().join("\n");
-                self.toast("Some files were not removed", failures, false);
+                self.say(Kind::Refusal { near: None }, "Some files were not removed", failures);
                 let open = run(self);
                 open.has_ledger = carry_over::read_ledger(&dir).map(|ledger| ledger.is_some()).unwrap_or(false);
                 if let Ok(Some(ledger)) = carry_over::read_ledger(&dir) {
@@ -513,10 +514,10 @@ impl State {
             }
             Err(carry_over::UndoError::NothingBrought) => {
                 run(self).has_ledger = false;
-                self.toast("Nothing was brought over", "", false);
+                self.say(Kind::Info, "Nothing was brought over", "");
             }
             Err(carry_over::UndoError::Ledger(cause)) => {
-                self.toast("The record of what was brought over cannot be read", cause, false);
+                self.say(Kind::Refusal { near: None }, "The record of what was brought over cannot be read", cause);
             }
         }
     }
@@ -582,7 +583,7 @@ impl State {
                     waker();
                 });
                 if spawned.is_err() {
-                    self.toast("Nothing was copied", "No thread was free. Try again.", false);
+                    self.say(Kind::Refusal { near: None }, "Nothing was copied", "No thread was free. Try again.");
                     return;
                 }
                 run(self).phase = Phase::Bringing { since: now, done: Some(done), animate };
@@ -683,7 +684,7 @@ impl State {
                 (true, 1) => "Kelvin added to 1 agent".to_owned(),
                 (true, added) => format!("Kelvin added to {added} agents"),
             };
-            self.toast(format!("{name} opened"), agents, false);
+            self.say(Kind::Info, format!("{name} opened"), agents);
         }
     }
 }
@@ -785,7 +786,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                 }
                 Some(Err(TryRecvError::Disconnected)) => {
                     open.phase = Phase::Choosing;
-                    s.toast("Nothing was copied", "The copy stopped before it finished. Try again.", false);
+                    s.say(Kind::Refusal { near: None }, "Nothing was copied", "The copy stopped before it finished. Try again.");
                     changed = true;
                 }
                 _ => {

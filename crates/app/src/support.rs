@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use crate::shell::State;
 use crate::shell::chrome::surface;
 use crate::theme::{motion, radius, size, step, text as ty};
+use crate::shell::feedback::Kind;
 
 pub const REPOSITORY: &str = "https://github.com/hridaya423/kelvin";
 pub const SPONSOR: &str = "https://github.com/sponsors/hridaya423";
@@ -64,7 +65,7 @@ impl State {
 
     pub fn support_visit(&mut self, page: &'static str) {
         if !crate::remote_symbols::open_in_browser(page) {
-            self.toast("Kelvin", format!("The page could not be opened: {page}"), false);
+            self.say(Kind::Refusal { near: None }, "Kelvin", format!("The page could not be opened: {page}"));
         }
         self.support_never();
     }

@@ -1,5 +1,7 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_bom.cpp (the list of generator scripts, their nickname and command line, and the run of a generator over the intermediate netlist).
 
+use crate::shell::feedback::Kind;
+
 mod help;
 pub mod scenes;
 #[cfg(test)]
@@ -125,7 +127,7 @@ impl BomDialog {
 impl State {
     pub fn open_bom_dialog(&mut self) {
         if self.engine.as_ref().is_none_or(|engine| engine.design().schematic.is_none()) {
-            self.toast(TITLE, "Open a project with a schematic first.", false);
+            self.say(Kind::Refusal { near: None }, TITLE, "Open a project with a schematic first.");
             return;
         }
         let mut dialog = BomDialog { entries: Vec::new(), selected: None, name: TextEdit::new(""), command: TextEdit::new(""), messages: String::new(), adding: None, error: None, help: false, asking: false, needs_annotation: false, kit: kit(&self.theme.c) };
@@ -254,10 +256,10 @@ impl State {
     fn bom_dialog_generated(&mut self, generated: Generated) {
         let Some(dialog) = self.bom_dialog.as_mut() else {
             match generated {
-                Generated::Ran { done: true, .. } => self.toast(TITLE, "The generator is done.", false),
-                Generated::Ran { done: false, messages } => self.toast(TITLE, format!("{FAILED} {messages}"), false),
-                Generated::Refused(reason) => self.toast(TITLE, reason, false),
-                Generated::DuplicateSheets => self.toast(TITLE, "Nothing was written: two sheets share a name. Open the dialog and generate again.", false),
+                Generated::Ran { done: true, .. } => self.say(Kind::Info, TITLE, "The generator is done."),
+                Generated::Ran { done: false, messages } => self.say(Kind::Refusal { near: None }, TITLE, format!("{FAILED} {messages}")),
+                Generated::Refused(reason) => self.say(Kind::Refusal { near: None }, TITLE, reason),
+                Generated::DuplicateSheets => self.say(Kind::Refusal { near: None }, TITLE, "Nothing was written: two sheets share a name. Open the dialog and generate again."),
             }
             return;
         };

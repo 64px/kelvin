@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use crate::dialogs::session_only;
 use crate::shell::State;
 use crate::theme::{Appearance, Theme};
+use crate::shell::feedback::Kind;
 
 fn setting(appearance: Appearance) -> &'static str {
     match appearance {
@@ -175,7 +176,7 @@ impl State {
             && let Some(dir) = kelvin_engine::project::user_settings_dir()
             && let Err(error) = save_choice(&dir, choice)
         {
-            self.toast("Appearance", format!("The choice could not be saved: {error}. Try again."), false);
+            self.say(Kind::Refusal { near: None }, "Appearance", format!("The choice could not be saved: {error}. Try again."));
         }
     }
 

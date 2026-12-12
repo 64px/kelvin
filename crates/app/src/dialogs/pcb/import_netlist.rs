@@ -7,6 +7,7 @@ use crate::dialogs::{Button, Control, Dialog, Values, no_check, no_close, title_
 use crate::shell::State;
 use crate::shell::palette::form::{self, Form};
 use crate::shell::palette::form_import::ImportDraft;
+use crate::shell::feedback::Kind;
 
 const MATCHES: [&str; 2] = ["timestamp", "reference"];
 
@@ -62,7 +63,7 @@ fn dry_run(s: &mut State) {
     let mut args = form.values();
     args.insert("dry_run".into(), Value::Bool(true));
     if let Err(error) = s.engine_apply(Call { command: "board.import_netlist".into(), args: Value::Object(args) }) {
-        s.toast("Not done", error, false);
+        s.say(Kind::Refusal { near: None }, "Not done", error);
         return;
     }
     form::record_messages(s);

@@ -608,7 +608,7 @@ pub(super) fn ask_sheet_file(s: &mut State, as_sheet: bool, tx: &mut Tx) {
         Ok(Some(path)) if as_sheet => sheet_source_chosen(s, path),
         Ok(Some(path)) => sheet_file_chosen(s, &path),
         Ok(None) => {}
-        Err(error) => s.toast("No file dialog", error.to_string(), false),
+        Err(error) => s.say(crate::shell::feedback::Kind::Refusal { near: None }, "No file dialog", error.to_string()),
     });
 }
 
@@ -757,7 +757,7 @@ fn place(s: &mut State, kind: Kind, at: V2, tx: &mut Tx) {
         tx.open_file(options, move |s: &mut State, result, _| match result {
             Ok(Some(path)) => image_chosen(s, &path, at),
             Ok(None) => {}
-            Err(error) => s.toast("No file dialog", error.to_string(), false),
+            Err(error) => s.say(crate::shell::feedback::Kind::Refusal { near: None }, "No file dialog", error.to_string()),
         });
         return;
     }
@@ -901,7 +901,7 @@ fn sheet_edge(s: &State, at: V2) -> Option<SheetHit> {
 fn sheet_pin(s: &mut State, at: V2) {
     if let Some((sheet, name, shape)) = super::super::sheet_sync::template(s, true) {
         let Some(hit) = sheet_edge(s, at).filter(|hit| hit.id == sheet) else {
-            s.toast("No sheet here", "Click over the sheet.", false);
+            s.say(crate::shell::feedback::Kind::Refusal { near: None }, "No sheet here", "Click over the sheet.");
             return;
         };
         s.engine_call(Call { command: "sheet_pin.add".into(), args: json!({ "sheet": sheet.to_string(), "name": name, "side": hit.side, "shape": shape, "offset": hit.offset }) });
@@ -909,7 +909,7 @@ fn sheet_pin(s: &mut State, at: V2) {
         return;
     }
     let Some(hit) = sheet_edge(s, at) else {
-        s.toast("No sheet here", "Click over a sheet.", false);
+        s.say(crate::shell::feedback::Kind::Refusal { near: None }, "No sheet here", "Click over a sheet.");
         return;
     };
     super::super::sheet_pin::open(s, hit.id, hit.name, hit.side, hit.offset);

@@ -3,18 +3,13 @@ use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 
 const NEEDLES: [&str; 3] = [".toast(", ".toast_with_action(", "push_toast("];
-const ALLOW: &str = "docs/feedback-allow.txt";
 const HOME: &str = "crates/app/src/shell/feedback.rs";
 
 pub fn run(args: &[&str]) -> ExitCode {
-    let record = match args {
-        [] => false,
-        ["--record"] => true,
-        _ => {
-            eprintln!("usage: cargo xtask feedback [--record]");
-            return ExitCode::FAILURE;
-        }
-    };
+    if !args.is_empty() {
+        eprintln!("usage: cargo xtask feedback");
+        return ExitCode::FAILURE;
+    }
     let top = Command::new("git").args(["rev-parse", "--show-toplevel"]).output().expect("git names the worktree of the current directory");
     let root = PathBuf::from(String::from_utf8(top.stdout).expect("git prints a UTF-8 path").trim_end());
     let listed = Command::new("git")
@@ -38,47 +33,14 @@ pub fn run(args: &[&str]) -> ExitCode {
             actual.insert(name.to_owned(), count);
         }
     }
-    if record {
-        let mut text = String::new();
-        for (name, count) in &actual {
-            text.push_str(&format!("{count} {name}\n"));
-        }
-        std::fs::write(root.join(ALLOW), text).unwrap_or_else(|error| panic!("{ALLOW}: {error}"));
-        let total: usize = actual.values().sum();
-        println!("feedback: recorded {total} direct toast calls in {} files", actual.len());
-        return ExitCode::SUCCESS;
-    }
-    let allowed = read_allow(&root);
     let mut failed = 0;
-    let mut names: Vec<&String> = actual.keys().chain(allowed.keys()).collect();
-    names.sort();
-    names.dedup();
-    for name in names {
-        let now = actual.get(name).copied().unwrap_or(0);
-        let max = allowed.get(name).copied().unwrap_or(0);
-        if now > max {
-            println!("{name}: {now} direct toast calls, allowed {max}: route them through shell/feedback.rs say()");
-            failed += 1;
-        } else if now < max {
-            println!("{name}: {now} direct toast calls, allowed {max}: lower docs/feedback-allow.txt (cargo xtask feedback --record)");
-            failed += 1;
-        }
+    for (name, now) in &actual {
+        println!("{name}: {now} direct toast calls: route them through shell/feedback.rs say()");
+        failed += 1;
     }
     let total: usize = actual.values().sum();
     println!("feedback: {total} direct toast calls in {} files, {} out of line", actual.len(), failed);
     if failed == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE }
-}
-
-fn read_allow(root: &PathBuf) -> BTreeMap<String, usize> {
-    let text = std::fs::read_to_string(root.join(ALLOW)).unwrap_or_else(|error| panic!("{ALLOW}: {error}"));
-    let mut allowed = BTreeMap::new();
-    for line in text.lines() {
-        let Some((count, name)) = line.split_once(' ') else { continue };
-        if let Ok(count) = count.parse() {
-            allowed.insert(name.trim().to_owned(), count);
-        }
-    }
-    allowed
 }
 
 fn counted(source: &str) -> usize {

@@ -10,6 +10,7 @@ use super::field_properties::color_text;
 use crate::dialogs::{Control, Dialog, Picker, Values, no_check, no_close, title_key, unchanged};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
+use crate::shell::feedback::Kind;
 
 const STYLES: [&str; 6] = ["default", "solid", "dash", "dot", "dash_dot", "dash_dot_dot"];
 const STYLE_LABELS: [&str; 6] = ["Default", "Solid", "Dashed", "Dotted", "Dash-Dot", "Dash-Dot-Dot"];
@@ -69,11 +70,11 @@ fn fill_token(kind: FillType) -> &'static str {
 pub fn open(s: &mut State) {
     let ids = s.shown_selection();
     let [id] = ids.as_slice() else {
-        s.toast(LIB_SHAPE_PROPERTIES.title, "Select one shape first.", false);
+        s.say(Kind::Refusal { near: None }, LIB_SHAPE_PROPERTIES.title, "Select one shape first.");
         return;
     };
     if !s.symbol_editor.parts.iter().any(|part| part.id == *id && part.shape) {
-        s.toast(LIB_SHAPE_PROPERTIES.title, "The selected item is not a shape.", false);
+        s.say(Kind::Refusal { near: None }, LIB_SHAPE_PROPERTIES.title, "The selected item is not a shape.");
         return;
     }
     crate::dialogs::open(s, &LIB_SHAPE_PROPERTIES);

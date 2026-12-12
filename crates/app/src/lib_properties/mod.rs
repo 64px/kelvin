@@ -1,5 +1,7 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_lib_symbol_properties.cpp (DIALOG_LIB_SYMBOL_PROPERTIES: the fields grid with Add, Delete, Move Up and Move Down, the symbol name, keywords and parent, the power symbol and attribute choices, the pin text options, the units and body styles, the footprint filters and the jumper pin groups; TransferDataFromWindow) for the symbol editor.
 
+use crate::shell::feedback::Kind;
+
 mod fields;
 pub mod scenes;
 mod view;
@@ -220,7 +222,7 @@ fn texts(edits: &[TextEdit]) -> Vec<String> {
 impl State {
     pub fn open_lib_properties(&mut self) {
         let Some((library, symbol)) = self.symbol_editor.open.as_deref().and_then(|lib_id| lib_id.split_once(':')).map(|(a, b)| (a.to_owned(), b.to_owned())) else {
-            self.toast(TITLE, "Open a symbol first.", false);
+            self.say(Kind::Refusal { near: None }, TITLE, "Open a symbol first.");
             return;
         };
         if self.ui.view != crate::shell::View::Symbol {
@@ -229,7 +231,7 @@ impl State {
         let symbol = match self.symbol_view(&library, &symbol) {
             Ok(symbol) => symbol,
             Err(reason) => {
-                self.toast(TITLE, reason, false);
+                self.say(Kind::Refusal { near: None }, TITLE, reason);
                 return;
             }
         };

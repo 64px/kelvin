@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::palette::form::{ExportSpec, Form, JobSpec, Runner, always, no_preview};
 use super::State;
 use super::palette::ImportLayers;
+use crate::shell::feedback::Kind;
 
 const ARGS: [ArgDef; 0] = [];
 
@@ -113,7 +114,7 @@ pub(super) fn layers_settled(s: &mut State, args: &Value) {
 impl State {
     pub(super) fn open_non_kicad_board(&mut self) {
         let Some(form) = Form::of_export(self, &SPEC) else {
-            self.toast("Import", "Open a project first.", false);
+            self.say(Kind::Refusal { near: None }, "Import", "Open a project first.");
             return;
         };
         self.ui.palette_open = true;

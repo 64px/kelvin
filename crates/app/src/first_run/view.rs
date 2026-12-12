@@ -41,7 +41,7 @@ pub fn link(c: &Colors, key: &str, label: &str) -> El {
         .role("button")
         .label(label.to_owned())
         .cursor(Cursor::Pointer)
-        .hover(c.hover).press(c.pressed)
+        .hover(c.hover)
         .press(c.pressed)
         .press_scale(motion::PRESS_SCALE)
         .motion(motion::FAST)
@@ -220,9 +220,7 @@ fn gate_column(s: &State, open: &FirstRun, blocked: &Blocked) -> El {
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .scroll(ScrollSpec { stick_bottom: false })
         .scroll_edge_fade(2.0 * space::ROW_PAD)
-        .child(heading(c, &title, &lead))
-        .child(body.mt(LEAD_GAP))
-        .children(error)
+        .child(col().key("first-run-gate-content").child(heading(c, &title, &lead)).child(body.mt(LEAD_GAP)).children(error))
 }
 
 fn gate_footer(s: &State, open: &FirstRun, blocked: &Blocked) -> El {
@@ -316,8 +314,9 @@ fn report_column(s: &State, ledger: &Ledger) -> El {
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .scroll(ScrollSpec { stick_bottom: false })
         .scroll_edge_fade(2.0 * space::ROW_PAD)
-        .child(heading(c, &format!("Brought over from {}.", ledger.source_name), &day_of(&ledger.at)))
-        .child(col().key("first-run-report-rows").mt(LEAD_GAP).border_sides([stroke::HAIRLINE, 0.0, 0.0, 0.0], c.rule).children(rows))
+        .child(col().key("first-run-report-content")
+            .child(heading(c, &format!("Brought over from {}.", ledger.source_name), &day_of(&ledger.at)))
+            .child(col().key("first-run-report-rows").mt(LEAD_GAP).border_sides([stroke::HAIRLINE, 0.0, 0.0, 0.0], c.rule).children(rows)))
 }
 
 fn report_footer(s: &State, open: &FirstRun) -> El {
@@ -353,8 +352,7 @@ fn step_column(s: &State, open: &FirstRun, shown: Step, which: Step) -> El {
         .opacity_motion(motion::MODERATE)
         .scroll(ScrollSpec { stick_bottom: false })
         .scroll_edge_fade(2.0 * space::ROW_PAD)
-        .child(heading(c, title, &lead))
-        .child(body.mt(LEAD_GAP));
+        .child(col().key(format!("first-run-step-{which:?}-content")).child(heading(c, title, &lead)).child(body.mt(LEAD_GAP)));
     if current { column } else { column.inert().a11y_hidden() }
 }
 
@@ -432,6 +430,9 @@ fn panel(s: &State, open: &FirstRun) -> El {
         Step::Failed => open.step == Step::Failed,
         _ => true,
     });
+    let area = if open.report.is_some() { "first-run-report".into() } else if open.blocked.is_some() { "first-run-gate".into() } else { format!("first-run-step-{:?}", open.step) };
+    let overflow = rune::memo::layout_size(&area).zip(rune::memo::layout_size(&format!("{area}-content"))).is_some_and(|(frame, content)| content[1] > frame[1]);
+    let footer = footer(s, open);
     col().key("first-run-panel")
         .pin(Some(0.0), Some(0.0), None, Some(0.0))
         .w(PANEL_W)
@@ -448,7 +449,7 @@ fn panel(s: &State, open: &FirstRun) -> El {
         .children(open.report.as_ref().map(|ledger| el().key("first-run-report-area").grow(1.0).min_h(0.0).mt(CONTENT_TOP).child(report_column(s, ledger))))
         .children((open.report.is_none() && open.blocked.is_some()).then(|| el().key("first-run-gate-area").grow(1.0).min_h(0.0).mt(CONTENT_TOP).child(gate_column(s, open, open.blocked.as_ref().expect("blocked")))))
         .children((open.report.is_none() && open.blocked.is_none()).then(move || el().grow(1.0).min_h(0.0).mt(CONTENT_TOP).children(steps.map(|which| step_column(s, open, open.step, which)))))
-        .child(footer(s, open))
+        .child(if overflow { footer.border_sides([stroke::HAIRLINE, 0.0, 0.0, 0.0], c.rule) } else { footer })
 }
 
 fn no_drag(_: &mut State, _: &Drag, _: &mut Tx) {}

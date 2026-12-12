@@ -356,7 +356,7 @@ pub(crate) mod gap_list;
 pub(crate) mod kicad_source;
 mod sheets;
 mod stage;
-mod feedback;
+pub(crate) mod feedback;
 pub(crate) mod toasts;
 pub(crate) mod tools;
 #[path = "../viewer3d/mod.rs"]

@@ -136,7 +136,7 @@ mod tests {
 }
 
 pub fn view(s: &State) -> Option<El> {
-    if matches!(&s.tools.active, Some(Active::Route(r)) if r.hud_shown()) {
+    if s.palette.menu.is_some() || matches!(&s.tools.active, Some(Active::Route(r)) if r.hud_shown()) {
         return None;
     }
     let words = shown(s)?;

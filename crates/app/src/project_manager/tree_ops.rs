@@ -9,6 +9,7 @@ use kelvin_engine::settings::common_settings::new_common_settings;
 
 use super::{NameKind, Prompt};
 use crate::shell::State;
+use crate::shell::feedback::Kind;
 
 pub fn can_change(kind: FileKind) -> bool {
     !matches!(
@@ -212,7 +213,7 @@ pub(super) fn edit_with(s: &mut State, editor: Option<String>, paths: &[PathBuf]
     match editor {
         Some(editor) => {
             if let Err(error) = open_with(&editor, paths) {
-                s.toast("Text editor", format!("Could not start the text editor: {error}"), false);
+                s.say(Kind::Refusal { near: None }, "Text editor", format!("Could not start the text editor: {error}"));
             }
         }
         None => s.manager.prompt = Some(Prompt::ChooseEditor { files: paths.to_vec() }),

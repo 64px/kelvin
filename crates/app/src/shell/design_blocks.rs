@@ -11,6 +11,7 @@ use super::keymap::Action;
 use super::palette;
 use super::{PREVIEW, State, View, icons, tools};
 use crate::theme::{motion, radius, space, text as ty};
+use crate::shell::feedback::Kind;
 
 pub const WIDTH: f32 = super::hierarchy::WIDTH;
 const VISIBLE_ROWS: f32 = 9.0;
@@ -181,7 +182,7 @@ fn save_to_linked(s: &mut State) {
 
 fn save(s: &mut State, command: &str) {
     let Some(library) = library_for_save(s) else {
-        s.toast("No design block library", "Create a design block library first.", false);
+        s.say(Kind::Refusal { near: None }, "No design block library", "Create a design block library first.");
         return;
     };
     let mut presets = vec![("library", library)];

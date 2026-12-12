@@ -12,6 +12,7 @@ use super::super::engine_away::{Preview, Returned};
 use super::super::{State, tools};
 use super::ghost::{Seen, inspect, result_lines};
 use super::params::{Consent, Said};
+use crate::shell::feedback::Kind;
 
 const STEP: Duration = Duration::from_micros(1500);
 const AWAY: Duration = Duration::from_millis(5);
@@ -51,7 +52,7 @@ impl State {
             return;
         }
         if self.agents.pending.is_some() {
-            self.toast("Review the proposal first", "Accept or reject it, then run the plugin again.", false);
+            self.say(Kind::Refusal { near: None }, "Review the proposal first", "Accept or reject it, then run the plugin again.");
             return;
         }
         let Some(plugin) = self.native.plugin(&panel.id).cloned() else { return };
@@ -188,9 +189,9 @@ impl State {
                         Some(folder) => {
                             let count = ran.outputs.files.len();
                             let files = if count == 1 { "1 file".to_string() } else { format!("{count} files") };
-                            self.toast(format!("{} wrote {files}", run.title), format!("In {}", folder.display()), false)
+                            self.say(Kind::Info, format!("{} wrote {files}", run.title), format!("In {}", folder.display()))
                         }
-                        None => self.toast(format!("{} changed nothing", run.title), "The design is as it was.", false),
+                        None => self.say(Kind::Info, format!("{} changed nothing", run.title), "The design is as it was."),
                     },
                     None => {}
                 }

@@ -200,7 +200,7 @@ fn after_open(s: &mut State, ai: bool) {
     let [_, _, width, height] = crate::shell::frame::Frame::of(s, s.ui.window_size).free();
     s.canvases[crate::shell::BOARD].set_viewport([f64::from(width), f64::from(height)]);
     s.fit(View::Board, false);
-    s.toast(format!("{name} opened"), detail, false);
+    s.say(crate::shell::feedback::Kind::Info, format!("{name} opened"), detail);
 }
 
 pub fn opened(s: &mut State) {

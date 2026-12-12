@@ -13,6 +13,7 @@ use super::super::Active;
 use super::super::autoroute_card;
 use super::super::super::State;
 use super::{Route, advance};
+use crate::shell::feedback::Kind;
 
 const ROUTER_STACK: usize = 8 << 20;
 
@@ -38,7 +39,7 @@ impl AutorouteRun {
 
 pub fn autoroute_selected(s: &mut State) {
     if s.tools.active.is_some() {
-        return s.toast("Autoroute", "Finish the current tool, then route.", false);
+        return s.say(Kind::Refusal { near: None }, "Autoroute", "Finish the current tool, then route.");
     }
     let selected = s.shown_selection();
     start(s, &selected, false);
@@ -49,7 +50,7 @@ pub fn route_again(s: &mut State, items: Vec<Kiid>, shove: bool) {
         super::super::cancel(s);
     }
     if s.tools.active.is_some() {
-        return s.toast("Autoroute", "Finish the current tool, then route again.", false);
+        return s.say(Kind::Refusal { near: None }, "Autoroute", "Finish the current tool, then route again.");
     }
     start(s, &items, shove);
 }
@@ -64,14 +65,14 @@ fn arguments(items: &[Kiid], shove: bool) -> Value {
 
 fn start(s: &mut State, selected: &[Kiid], shove: bool) {
     if !matches!(s.ui.view, crate::shell::View::Board) {
-        return s.toast("Autoroute", "The board editor routes.", false);
+        return s.say(Kind::Refusal { near: None }, "Autoroute", "The board editor routes.");
     }
     if s.tools.autoroute_run.is_some() {
-        return s.toast("Autoroute", "An autoroute is already running.", false);
+        return s.say(Kind::Refusal { near: None }, "Autoroute", "An autoroute is already running.");
     }
     let Some(items) = s.engine.as_ref().map(|engine| engine.routable_items(selected)) else { return };
     if items.is_empty() {
-        return s.toast("Autoroute", "Select pads, footprints, tracks or vias to route.", false);
+        return s.say(Kind::Refusal { near: None }, "Autoroute", "Select pads, footprints, tracks or vias to route.");
     }
     autoroute_card::close(s);
     s.last_output = Value::Null;
@@ -81,7 +82,7 @@ fn start(s: &mut State, selected: &[Kiid], shove: bool) {
     }
     let input = match s.engine.as_ref().map(|engine| engine.autoroute_input(&args)) {
         Some(Ok(input)) => input,
-        Some(Err(error)) => return s.toast("Not done", error.to_string(), false),
+        Some(Err(error)) => return s.say(Kind::Refusal { near: None }, "Not done", error.to_string()),
         None => return,
     };
     let job = Arc::new(Job::default());
@@ -97,7 +98,7 @@ fn start(s: &mut State, selected: &[Kiid], shove: bool) {
     });
     match started {
         Ok(_) => s.tools.autoroute_run = Some(AutorouteRun { job, items, shove, result, finished }),
-        Err(error) => s.toast("Not done", error.to_string(), false),
+        Err(error) => s.say(Kind::Refusal { near: None }, "Not done", error.to_string()),
     }
 }
 
@@ -135,10 +136,10 @@ pub fn take(s: &mut State) -> bool {
             if s.engine.as_mut().is_some_and(|engine| engine.hand_over_autorouted(done)) {
                 apply(s, Call { command: "board.merge_autorouted".into(), args: json!({}) }, items, shove);
             } else {
-                s.toast("Autoroute", "The board changed while it routed, so the routes were not kept. Run it again.", false);
+                s.say(Kind::Refusal { near: None }, "Autoroute", "The board changed while it routed, so the routes were not kept. Run it again.");
             }
         }
-        Err(error) => s.toast("Not done", error, false),
+        Err(error) => s.say(Kind::Refusal { near: None }, "Not done", error),
     }
     true
 }
@@ -146,7 +147,7 @@ pub fn take(s: &mut State) -> bool {
 fn apply(s: &mut State, call: Call, items: Vec<Kiid>, shove: bool) {
     match s.engine_apply(call) {
         Ok(_) => finished(s, items, shove),
-        Err(error) => s.toast("Not done", error, false),
+        Err(error) => s.say(Kind::Refusal { near: None }, "Not done", error),
     }
 }
 
@@ -166,7 +167,7 @@ fn finished(s: &mut State, items: Vec<Kiid>, shove: bool) {
     autoroute_card::report(s, routed, &card_rows);
     autoroute_card::offer_again(s, items, shove);
     if stopped {
-        s.toast("Autoroute", format!("Stopped: {routed} routed, {not_tried} not tried."), false);
+        s.say(Kind::Info, "Autoroute", format!("Stopped: {routed} routed, {not_tried} not tried."));
         return;
     }
     if !failed.is_empty() {
@@ -182,7 +183,7 @@ fn finished(s: &mut State, items: Vec<Kiid>, shove: bool) {
         (routed, 0) => format!("{routed} connections routed."),
         (routed, count) => format!("{routed} connections routed. {count} end in a copper zone."),
     };
-    s.toast("Autoroute", text, false);
+    s.say(Kind::Info, "Autoroute", text);
 }
 
 pub fn finish_by_hand(s: &mut State) {
