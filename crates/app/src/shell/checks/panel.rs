@@ -99,7 +99,9 @@ fn stamp_text(s: &State) -> String {
         } else {
             format!("{} h ago", (ago / 3600.0) as u64)
         };
-        return format!("Completed in {}, {relative}", elapsed(seconds));
+        let stamp = format!("Completed in {}, {relative}", elapsed(seconds));
+        let stale = s.checks.shown == Checker::Design && s.engine.as_ref().is_some_and(|engine| s.checks.stale(engine.revision()));
+        return if stale { format!("{stamp} \u{00b7} out of date") } else { stamp };
     }
     if s.checks.problem.as_ref().is_some_and(|problem| problem.checker == s.checks.shown) {
         return "Not run".to_owned();
