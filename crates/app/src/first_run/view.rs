@@ -253,7 +253,7 @@ fn gate_footer(s: &State, open: &FirstRun, blocked: &Blocked) -> El {
 
 fn report_warning(c: &Colors, words: String) -> El {
     row().gap(step::S2).items_start()
-        .child(icon(&glyphs::WARNING_SMALL, 16.0).color(c.ink_warning).mt(2.0))
+        .child(icon(&glyphs::CIRCLE_X, 14.0).color(c.warning).a11y_hidden().mt(2.0))
         .child(text(words).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
 }
 
@@ -303,7 +303,7 @@ fn report_column(s: &State, ledger: &Ledger) -> El {
         rows.push(col().key(format!("first-run-report-missing-{at}")).gap(step::S1)
             .child(text(missing.nickname.clone()).font(ty::BODY_MEDIUM).color(c.ink))
             .child(text(because).font(ty::LABEL).color(c.ink_muted).wrap())
-            .child(link(c, format!("first-run-fix-{at}"), "Fix path").on_press(move |s: &mut State| s.first_run_fix_missing(at))));
+            .child(link(c, &format!("first-run-fix-{at}"), "Fix path").on_press(move |s: &mut State| s.first_run_fix_missing(at))));
     }
     if !ledger.report.left.is_empty() {
         rows.push(text(format!("Left in KiCad: {}", ledger.report.left.join(", "))).font(ty::LABEL).color(c.ink_muted).wrap());
