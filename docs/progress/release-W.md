@@ -39,3 +39,5 @@ Resume from this file.
 - Batch 2 merged by the orchestrator from 6d73f45bf (v02 a897e743e). The later `53a728a74` recheck passed (77 app tests, every gate 0); it was not merged.
 - Before each batch: merge v02 into int/W and check `git diff v02 int/W -- README.md` is empty (README waits for the release pass).
 - W1C in batch 3: macOS `application:openURLs:` code needs a Mac compile and the by-hand proofs (SHELL-04, -06, -07). Its tests: 20 passed on seat-app2, three new ones seen failing when broken.
+
+Batch 5 sent 2026-12-12: W5A, W4A, rail text under Selection Filter fixed. Tests on int/W 82dae45a3: lib 9 passed, bin 1104 passed, 0 failed, 92 ignored; all gates 0 after docs/feedback-allow.txt took the two new v02 counts (palette/form_export.rs 3 to 6, shell/plugin_runner.rs 19 to 20). Batch 6 (W4B) must move those new calls to say().
