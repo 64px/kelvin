@@ -510,10 +510,18 @@ pub fn scene_tuning_profiles(s: &mut State) {
 pub fn scene_import(s: &mut State) {
     s.open_setup(Kind::Board);
     import::open(s);
-    let path = crate::test_ref::demo("video/video.kicad_pcb");
-    let shown = path.replace(&format!("kelvin-reference-{}", std::process::id()), "kelvin-reference");
+    let source = std::path::Path::new(crate::test_ref::demo("video/video.kicad_pcb"));
+    let dir = crate::shell::scene_dir::SceneDir::new("setup-import");
+    let path = dir.path().join("video.kicad_pcb");
+    for extension in ["kicad_pcb", "kicad_pro"] {
+        if let Err(error) = std::fs::copy(source.with_extension(extension), path.with_extension(extension)) {
+            eprintln!("kelvin: board-setup-import: {error}");
+            return;
+        }
+    }
+    s.manager.scene_dir = Some(dir);
     if let Some(import) = dialog(s).import.as_mut() {
-        import.path = rune::TextEdit::new(shown);
+        import.path = rune::TextEdit::new(path.to_string_lossy().as_ref());
         import.chosen[0] = true;
         import.chosen[2] = true;
     }
