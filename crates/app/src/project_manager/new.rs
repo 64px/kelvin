@@ -62,7 +62,7 @@ fn apply_house_to(file: &Path, preset: &str) -> Result<(), String> {
     engine
         .apply_batch(&[Call { command: "fab.apply_house".to_string(), args: json!({ "stackup": preset, "apply": true, "mode": "new" }) }])
         .map_err(|error| error.to_string())?;
-    engine.save_project().map_err(|error| error.to_string())?;
+    engine.save().map_err(|error| error.to_string())?;
     Ok(())
 }
 
@@ -71,7 +71,7 @@ fn copy_setup_to(file: &Path, from: &Path) -> Result<(), String> {
     engine
         .apply_batch(&[Call { command: "project.copy_setup".to_string(), args: json!({ "from": from }) }])
         .map_err(|error| error.to_string())?;
-    engine.save_project().map_err(|error| error.to_string())?;
+    engine.save().map_err(|error| error.to_string())?;
     Ok(())
 }
 
