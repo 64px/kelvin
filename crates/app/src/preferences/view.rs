@@ -325,7 +325,8 @@ fn grid_list(p: &Preferences, c: &Colors) -> El {
         .child(button("up", "Move up", |s| s.grid_list_move(true)))
         .child(button("down", "Move down", |s| s.grid_list_move(false)));
     let form = p.grid_form.as_ref().map(|form| grid_form(p, form, c));
-    col().gap(4.0).child(col().key("preferences-grid-list").gap(1.0).px(space::ROW_PAD).max_h(170.0).scroll(ScrollSpec { stick_bottom: false }).children(items)).child(actions).children(form)
+    let list = col().key("preferences-grid-list").gap(1.0).px(space::ROW_PAD).max_h(170.0).scroll(ScrollSpec { stick_bottom: false }).children(items);
+    col().gap(4.0).child(if form.is_some() { list.inert() } else { list }).children(form.is_none().then_some(actions)).children(form)
 }
 
 fn layer_names(p: &Preferences, c: &Colors) -> El {
@@ -367,7 +368,6 @@ fn grid_form(p: &Preferences, form: &super::grid_list::GridForm, c: &Colors) -> 
         .child(labelled(c, "Y (mm)", input(&form.y, "Y", "preferences-grid-y", super::grid_list::y_of).disabled(form.linked)))
         .child(row().gap(8.0).items_center().px(space::ROW_PAD).child(linked).child(text("Linked").font(ty::LABEL).color(c.ink)))
         .children(form.error.as_ref().map(|error| text(error.clone()).font(ty::LABEL).color(c.error).wrap().px(space::ROW_PAD)))
-        .child(row().gap(6.0).child(chip("preferences-grid-form-ok".to_owned(), "OK".to_owned(), false, c).on_press(|s: &mut State| s.grid_form_ok())).child(chip("preferences-grid-form-cancel".to_owned(), "Cancel".to_owned(), false, c).on_press(|s: &mut State| s.grid_form_cancel())))
 }
 
 fn theme_controls(p: &Preferences, c: &Colors) -> (El, El, Option<El>) {
@@ -480,7 +480,8 @@ fn body(p: &Preferences, t: &crate::theme::Theme) -> El {
 }
 
 pub fn view(s: &State, p: &Preferences, window: [f32; 2]) -> El {
-    let content = row().w_full().h_full().min_h(0.0).child(tree(p, &s.theme.c).h_full()).child(body(p, &s.theme));
+    let nav = tree(p, &s.theme.c).h_full();
+    let content = row().w_full().h_full().min_h(0.0).child(if p.grid_form.is_some() { nav.inert() } else { nav }).child(body(p, &s.theme));
     let spec = dialog_shell::Spec {
         key: "preferences",
         scrim: "preferences-scrim",
@@ -492,8 +493,19 @@ pub fn view(s: &State, p: &Preferences, window: [f32; 2]) -> El {
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
         top: None,
         click_outside: false,
-        close: Some(State::close_preferences),
+        close: Some(if p.grid_form.is_some() { State::grid_form_cancel } else { State::close_preferences }),
     };
+    if let Some(form) = &p.grid_form {
+        let label = if form.editing.is_some() { "Update grid" } else { "Add grid" };
+        let footer = dialog_shell::Footer::Actions {
+            summary: None,
+            error: false,
+            extra: Vec::new(),
+            cancel: Some(("Back", State::grid_form_cancel)),
+            primary: dialog_shell::Primary::Ready { key: "preferences-grid-form-ok".to_owned(), label: label.to_owned(), press: State::grid_form_ok },
+        };
+        return dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer);
+    }
     let (summary, error) = if !p.invalid.is_empty() {
         (Some(p.invalid_message()), true)
     } else if let Some(failed) = &p.failed {
