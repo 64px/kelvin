@@ -9,7 +9,7 @@ use crate::geom::util::sign;
 use crate::geom::V2;
 
 use super::pns_algo_base::AlgoCtx;
-use super::pns_item::{ItemId, ItemRef, NetHandle, SEGMENT_T};
+use super::pns_item::{ItemId, ItemRef, NetHandle, ANY_T, ARC_T, MK_LOCKED, SEGMENT_T, VIA_T};
 use super::pns_itemset::ItemSet;
 use super::pns_line::Line;
 use super::pns_link_holder::LinkHolder;
@@ -17,6 +17,7 @@ use super::pns_node::{CollisionSearchContext, CollisionSearchOptions, NodeId, Wo
 use super::pns_router::{commit_routing, DM_CORNER, DM_SEGMENT};
 use super::pns_routing_settings::{PnsMode, RoutingSettings};
 use super::pns_shove::{Shove, ShoveStatus, SHP_DONT_LOCK_ENDPOINTS, SHP_DONT_OPTIMIZE, SHP_SHOVE};
+use super::pns_via::ViaHandle;
 use super::pns_walkaround::{WalkPolicy, Walkaround, WalkaroundStatus};
 
 #[derive(Clone, Default)]
@@ -56,10 +57,105 @@ struct WalkState {
     fail: bool,
 }
 
+struct ViaGroup {
+    vias: Vec<(ItemId, ViaHandle)>,
+    fanout: Vec<(Line, bool)>,
+}
+
+impl ViaGroup {
+    fn collect(world: &World<'_>, node: NodeId, primitives: &ItemSet) -> Option<Self> {
+        let mut vias = Vec::new();
+        for entry in &primitives.items {
+            let id = entry.stored()?;
+            let item = world.item(id);
+            if item.marker() & MK_LOCKED != 0 || item.is_virtual() {
+                return None;
+            }
+            vias.push((id, item.as_via()?.make_handle()));
+        }
+        vias.sort_by_key(|&(id, _)| id);
+        let mut seen = BTreeSet::new();
+        let mut fanout = Vec::new();
+        for &(via, handle) in &vias {
+            let joint = world.find_joint(node, handle.pos, handle.layers.start(), handle.net)?;
+            for &id in joint.link_list() {
+                if id == via || seen.contains(&id) {
+                    continue;
+                }
+                let item = world.item(id);
+                if !item.of_kind(SEGMENT_T | ARC_T) || item.marker() & MK_LOCKED != 0 {
+                    return None;
+                }
+                let mut line = world.assemble_line_ex(node, id, None, true, false, false);
+                if line.point_count() < 2 || line.links().iter().any(|&link| !seen.insert(link)) {
+                    return None;
+                }
+                if line.cpoint(0) != handle.pos {
+                    line.reverse();
+                }
+                if line.cpoint(0) != handle.pos {
+                    return None;
+                }
+                let shared = vias.iter().any(|(_, other)| {
+                    other.pos == line.clast_point() && other.net == handle.net && other.layers.overlaps(&line.base.layers)
+                });
+                if !shared && !line.line.carcs().is_empty() {
+                    return None;
+                }
+                fanout.push((line, shared));
+            }
+        }
+        Some(Self { vias, fanout })
+    }
+
+    fn place(&self, world: &mut World<'_>, node: NodeId, delta: V2) -> Option<ItemSet> {
+        let mut moved = ItemSet::new();
+        for &(id, _) in &self.vias {
+            world.remove(node, id);
+        }
+        for (line, _) in &self.fanout {
+            for &id in line.links() {
+                world.remove(node, id);
+            }
+        }
+        for &(id, handle) in &self.vias {
+            let mut via = world.item(id).as_via()?.clone_item();
+            via.set_pos(handle.pos + delta);
+            moved.add(world.add_via(node, via));
+        }
+        for (original, shared) in &self.fanout {
+            let mut line = original.clone();
+            line.clear_links();
+            let target = original.cpoint(0) + delta;
+            if *shared {
+                line.line.move_by(delta);
+            } else {
+                line.drag_corner(target, 0, false, Direction45::default());
+            }
+            let far = if *shared { original.clast_point() + delta } else { original.clast_point() };
+            if line.point_count() < 2 || line.cpoint(0) != target || line.clast_point() != far {
+                return None;
+            }
+            world.add_line(node, &mut line, false);
+            if !line.is_linked() {
+                return None;
+            }
+            for &id in line.links() {
+                if !world.belongs_to(id, node) || moved.contains(id) {
+                    return None;
+                }
+                moved.add(id);
+            }
+        }
+        world.check_colliding_set(node, &moved, ANY_T).is_none().then_some(moved)
+    }
+}
+
 pub struct MultiDragger {
     world: NodeId,
     drag_status: bool,
     drag_mode: i32,
+    via_group: Option<ViaGroup>,
     mdrag_lines: Vec<MDragLine>,
     leader_segments: Vec<ItemId>,
     last_node: Option<NodeId>,
@@ -121,6 +217,7 @@ impl MultiDragger {
             world,
             drag_status: false,
             drag_mode: DM_CORNER,
+            via_group: None,
             mdrag_lines: Vec::new(),
             leader_segments: Vec::new(),
             last_node: None,
@@ -143,6 +240,11 @@ impl MultiDragger {
 
         if primitives.empty() {
             return false;
+        }
+
+        if primitives.count(ctx.world, VIA_T) == primitives.size() {
+            self.via_group = ViaGroup::collect(ctx.world, self.world, primitives);
+            return self.via_group.is_some();
         }
 
         self.mdrag_lines.clear();
@@ -326,6 +428,9 @@ impl MultiDragger {
     }
 
     pub fn current_nets(&self) -> Vec<NetHandle> {
+        if let Some(group) = &self.via_group {
+            return group.vias.iter().map(|(_, via)| via.net).filter(|net| !net.is_null()).collect::<BTreeSet<_>>().into_iter().collect();
+        }
         let unique_nets: BTreeSet<NetHandle> =
             self.mdrag_lines.iter().map(|l| l.dragged_line.base.net).filter(|net| !net.is_null()).collect();
 
@@ -335,7 +440,7 @@ impl MultiDragger {
     pub fn fix_route(&mut self, ctx: &mut AlgoCtx<'_, '_>, _force_commit: bool) -> bool {
         let node = self.current_node();
 
-        if !self.drag_status && !ctx.settings.allow_drc_violations() {
+        if !self.drag_status && (self.via_group.is_some() || !ctx.settings.allow_drc_violations()) {
             return false;
         }
 
@@ -704,6 +809,26 @@ impl MultiDragger {
     }
 
     pub fn drag(&mut self, ctx: &mut AlgoCtx<'_, '_>, p: V2) -> bool {
+        if let Some(group) = &self.via_group {
+            self.dragged_items.clear();
+            self.drag_status = false;
+            if let Some(previous) = self.last_node.take() {
+                ctx.world.delete_node(previous);
+            }
+            if p == self.drag_start_point {
+                return true;
+            }
+            let node = ctx.world.branch(self.world);
+            let Some(moved) = group.place(ctx.world, node, p - self.drag_start_point) else {
+                ctx.world.delete_node(node);
+                return false;
+            };
+            self.dragged_items = moved;
+            self.last_node = Some(node);
+            self.drag_status = true;
+            return true;
+        }
+
         let mut st = PostureState::default();
 
         for variant in 0..3 {

@@ -18,7 +18,7 @@ use super::pns_drag_algo::DragAlgo;
 use super::pns_dragger::Dragger;
 use super::pns_item::{
     BoardItemKind, Item, ItemId, ItemKey, ItemRef, ItemView, NetHandle, ANY_T, ARC_T, MK_HEAD,
-    MK_VIOLATION, SEGMENT_T, SOLID_T,
+    MK_VIOLATION, SEGMENT_T, SOLID_T, VIA_T,
 };
 use super::pns_itemset::ItemSet;
 use super::pns_layerset::PnsLayerRange;
@@ -243,14 +243,12 @@ impl<'r> Router<'r> {
     }
 
     pub fn start_dragging(&mut self, p: V2, item: ItemId, drag_mode: i32) -> bool {
-        self.leader_segments.clear();
         self.start_dragging_set(p, ItemSet::from_stored(item), drag_mode)
     }
 
     pub fn start_dragging_set(&mut self, p: V2, start_items: ItemSet, drag_mode: i32) -> bool {
         self.leader_segments.clear();
         self.failure_reason.clear();
-
         if start_items.empty() {
             return false;
         }
@@ -258,38 +256,40 @@ impl<'r> Router<'r> {
         if let Some(resolver) = self.iface.get_rule_resolver() {
             resolver.clear_caches();
         }
-
-        let mut dragger = if start_items.count(&self.world, SOLID_T) == start_items.size() {
-            self.state = RouterState::DragComponent;
-            DragAlgo::Component(ComponentDragger::new(World::ROOT))
-        } else if start_items.count(&self.world, SEGMENT_T | ARC_T) > 1 {
-            self.state = RouterState::DragSegment;
-            DragAlgo::Multi(MultiDragger::new(World::ROOT))
+        let vias = start_items.count(&self.world, VIA_T);
+        let via_group = drag_mode != 0 && start_items.size() > 1 && vias > 0;
+        if via_group && (vias != start_items.size() || drag_mode & DM_FREE_ANGLE != 0) {
+            self.failure_reason = "Select only vias and use a constrained drag to move them together.".into();
+            return false;
+        }
+        let (state, mut dragger) = if start_items.count(&self.world, SOLID_T) == start_items.size() {
+            (RouterState::DragComponent, DragAlgo::Component(ComponentDragger::new(World::ROOT)))
+        } else if via_group || start_items.count(&self.world, SEGMENT_T | ARC_T) > 1 {
+            (RouterState::DragSegment, DragAlgo::Multi(MultiDragger::new(World::ROOT)))
         } else {
-            self.state = RouterState::DragSegment;
-            DragAlgo::Dragger(Dragger::new(World::ROOT))
+            (RouterState::DragSegment, DragAlgo::Dragger(Dragger::new(World::ROOT)))
         };
-
+        self.state = state;
         dragger.set_mode(drag_mode);
         dragger.set_world(World::ROOT);
 
         if let Some(logger) = &mut self.logger {
             logger.clear();
-
             if start_items.size() == 1 {
                 logger.log(EventType::StartDrag, p, Some(start_items.get(&self.world, 0)), None, 0);
-            } else if start_items.size() > 1 {
+            } else {
                 let items: Vec<Option<ItemRef<'_>>> = start_items.items.iter().map(|e| Some(e.get(&self.world))).collect();
                 logger.log_m(EventType::StartMultidrag, p, &items, None, 0);
             }
         }
 
-        let mut ctx = algo_ctx!(self);
-
-        if dragger.start(&mut ctx, p, &start_items) {
+        if dragger.start(&mut algo_ctx!(self), p, &start_items) {
             self.dragger = Some(dragger);
             true
         } else {
+            if via_group {
+                self.failure_reason = "The selected vias and their attached tracks cannot all move together.".into();
+            }
             self.dragger = None;
             self.state = RouterState::Idle;
             false

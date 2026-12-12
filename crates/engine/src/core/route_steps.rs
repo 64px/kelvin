@@ -698,6 +698,16 @@ fn drag(tool: &mut RouterTool, board: &Board, args: &Args) -> Result<Option<Stri
     if tool.routing_in_progress() {
         return Err(CommandError::Refused("a route is in progress; fix, finish or cancel it first".to_string()));
     }
+    if items.len() > 1 {
+        let selected: std::collections::BTreeSet<_> = items.iter().copied().collect();
+        let mut vias = board.tracks.iter().filter_map(|track| match track {
+            crate::pcb::track::BoardTrack::Via(via) if selected.contains(&via.uuid) => Some(via),
+            _ => None,
+        }).peekable();
+        if vias.peek().is_some() && vias.filter(|via| !via.locked).count() != items.len() {
+            return Err(CommandError::Refused("Select only distinct, unlocked vias to drag together.".into()));
+        }
+    }
     tool.set_mode(mode(args.text("mode")));
     tool.set_active_layer(layer);
     tool.start_drag(at, &items, args.bool("free_angle"), args.bool("warp_cursor")).map(|()| None).map_err(refusal)
