@@ -41,7 +41,7 @@ fn recent_row(s: &State, i: usize, c: &Colors) -> El {
     let file = r.file.clone();
     let current = s.manager.files.as_ref().is_some_and(|f| f.project == r.file);
     let ink = if r.exists { c.ink } else { c.ink_muted };
-    let title = row().gap(8.0).items_center().child(text(r.name.clone()).font(ty::LABEL_STRONG).color(ink).truncate().shrink()).children(
+    let title = row().gap(8.0).items_center().child(Cut::Middle.text(r.name.clone()).font(ty::LABEL_STRONG).color(ink).shrink()).children(
         (!r.exists).then(|| text("Missing").font(ty::MICRO).color(c.warning)).into_iter().chain(current.then(|| text("Open").font(ty::MICRO).color(c.ink_muted))),
     );
     col().key(format!("recent-{}", r.file.display()))
@@ -167,7 +167,7 @@ fn file_row(s: &State, files: &Files, i: usize) -> El {
         .on_secondary_press(move |s: &mut State, at, _| context_menu(s, &menu_path, [at.x, at.y]))
         .child(chevron)
         .child(icon(kind_icon(r.item.kind, r.open), 14.0).color(if strong { c.ink } else { c.ink_muted }))
-        .child(text(r.item.name.clone()).font(if strong { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().shrink())
+        .child(Cut::Middle.text(r.item.name.clone()).font(if strong { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).shrink())
         .child(spacer())
         .children(shown.zip(look).map(|(m, (letter, word, color))| {
             if m == Mark::Current { icon(&glyphs::CHECK, 12.0).color(color).help(word) } else { text(letter).font(ty::LABEL_STRONG).color(color).help(word) }
@@ -187,7 +187,7 @@ fn files_pane(s: &State, files: &Files, height: f32) -> El {
         .items_center()
         .border_sides([0.0, 0.0, 0.5, 0.0], c.rule)
         .child(icon(&icons::MARK, 16.0).color(c.ink))
-        .child(col().shrink().child(text(files.root.clone()).font(ty::BODY_STRONG).color(c.ink).truncate()).child(cut(text(shown(std::path::Path::new(&folder))).font(ty::MICRO).color(c.ink_muted), &folder_tip, Cut::Middle).shrink().min_w(0.0)))
+        .child(col().shrink().child(Cut::Middle.text(files.root.clone()).font(ty::BODY_STRONG).color(c.ink)).child(cut(text(shown(std::path::Path::new(&folder))).font(ty::MICRO).color(c.ink_muted), &folder_tip, Cut::Middle).shrink().min_w(0.0)))
         .child(spacer())
         .child(button("files-browse", "Browse", false, &s.theme.kit).help(s.action_name(Action::BrowseProject)).on_press(|s: &mut State| s.run(Action::BrowseProject)))
         .child(button("files-archive", "Archive\u{2026}", false, &s.theme.kit).on_press(|s: &mut State| s.run(Action::ArchiveProject)))

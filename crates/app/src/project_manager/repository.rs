@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use super::new::{button, field, well};
 use super::{Pane, default_folder};
-use crate::shell::chrome::face;
+use crate::shell::chrome::{Cut, face};
 use crate::shell::State;
 use crate::theme::{Colors, kit, text as ty};
 use crate::shell::feedback::Kind;
@@ -310,7 +310,7 @@ pub fn pane(s: &State, height: f32) -> El {
     let folder = input(&s.manager.folder, "clone-folder", "Folder", "", c).on_edit(|s: &mut State| &mut s.manager.folder);
     let browse = button("clone-browse-folder", "Browse\u{2026}", false, &s.theme.kit).on_press(|s: &mut State| super::ask_folder(s));
     let shown = if s.manager.new_folder { target(s) } else { PathBuf::from(s.manager.folder.text.trim()) };
-    let location = text(if f.name.text.trim().is_empty() && s.manager.new_folder { "Enter the address of the repository.".to_owned() } else { shown.display().to_string() }).font(ty::MICRO).color(c.ink_muted).truncate();
+    let location = Cut::Middle.text(if f.name.text.trim().is_empty() && s.manager.new_folder { "Enter the address of the repository.".to_owned() } else { shown.display().to_string() }).font(ty::MICRO).color(c.ink_muted);
     let error = f.error.clone().map(|e| row().gap(crate::theme::space::ROW_PAD).child(text(e).font(ty::LABEL).color(c.error).shrink().wrap()).children(f.details.as_deref().map(|raw| details(raw, c))));
     let label = if f.busy() { "Cloning\u{2026}" } else { "Clone" };
     let go = button("clone-start", label, true, &s.theme.kit).on_press(|s: &mut State| start(s));
