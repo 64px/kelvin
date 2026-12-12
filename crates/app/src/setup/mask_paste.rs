@@ -32,6 +32,12 @@ fn draft(s: &mut State) -> &mut Draft {
 }
 
 impl Draft {
+    pub(super) fn labels(&self) -> Vec<&str> {
+        let mut labels = vec!["Solder mask settings", "Allow bridged solder mask apertures between pads within footprints", "Tent vias", "Front", "Back", "Solder paste settings", "Solder paste clearance"];
+        labels.extend(LENGTHS.iter().map(|entry| entry.1));
+        labels
+    }
+
     pub fn load(value: &Value, units: EdaUnits) -> Draft {
         Draft {
             lengths: LENGTHS.iter().map(|(key, _)| Length::new(value[*key].as_i64(), units)).collect(),

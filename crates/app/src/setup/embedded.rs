@@ -54,6 +54,10 @@ impl Draft {
         json!({ "embed": self.embed_fonts })
     }
 
+    pub(super) fn has_file_changes(&self) -> bool {
+        !self.ops.is_empty()
+    }
+
     pub fn op_calls(&self, kind: Kind) -> Vec<Call> {
         self.ops.iter().map(|op| op_call(&target(kind), op)).collect()
     }

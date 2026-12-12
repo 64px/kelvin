@@ -56,6 +56,12 @@ fn meaning(level: u8) -> &'static str {
 }
 
 impl Draft {
+    pub(super) fn labels(&self) -> Vec<&str> {
+        let mut labels = LABELS.to_vec();
+        labels.extend(["Generate error", "Generate warning", "No error or warning"]);
+        labels
+    }
+
     pub fn load(value: &Value) -> Draft {
         let mut map = [[0; PIN_TYPES]; PIN_TYPES];
         for (i, row) in value["pin_map"].as_array().into_iter().flatten().take(PIN_TYPES).enumerate() {

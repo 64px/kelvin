@@ -40,6 +40,12 @@ pub fn index_of(key: &str) -> usize {
 }
 
 impl Draft {
+    pub(super) fn labels(&self) -> Vec<&str> {
+        CONSTRAINTS.iter().flat_map(|group| {
+            std::iter::once(group.title).chain(group.fields.iter().filter(|field| field.key != HIDDEN).map(|field| field.label))
+        }).collect()
+    }
+
     pub fn load(value: &Value, units: EdaUnits) -> Draft {
         let fields = all()
             .map(|field| {

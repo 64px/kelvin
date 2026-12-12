@@ -88,6 +88,13 @@ fn length_of(row: &NetClassRow, key: &str) -> Option<i64> {
 }
 
 impl Draft {
+    pub(super) fn labels(&self) -> Vec<&str> {
+        let mut labels = vec!["Name", "Net class assignments", "Pattern", "Net class"];
+        labels.extend(LENGTHS.iter().filter(|entry| entry.2 != self.schematic).map(|entry| entry.1));
+        labels.extend(if self.schematic { ["Color", "Line style"] } else { ["PCB color", "Tuning profile"] });
+        labels
+    }
+
     pub fn load(value: &Value, units: EdaUnits, schematic: bool) -> Draft {
         let rows: Vec<NetClassRow> = serde_json::from_value(value["classes"].clone()).expect("the setup query writes net class rows");
         let classes = rows

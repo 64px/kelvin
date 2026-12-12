@@ -52,6 +52,19 @@ pub(super) fn draft(s: &mut State) -> &mut Draft {
 }
 
 impl Draft {
+    pub(super) fn labels(&self) -> Vec<&str> {
+        let mut labels = COLUMNS.to_vec();
+        labels.extend(LAYER_CLASSES.iter().map(|entry| entry.0));
+        labels.extend(CHOICES.iter().map(|entry| entry.1));
+        labels.extend([
+            "Default properties for new graphics and text", "Default properties for new dimension objects", "Suppress trailing zeroes",
+            "Keep text aligned", "Arrow length", "Extension line offset", "Default properties for new zones", "Corner smoothing", "Radius",
+            "Clearance", "Minimum width", "Pad connections", "Thermal relief gap", "Thermal spoke width", "Hatched fill", "Orientation",
+            "Hatch width", "Hatch gap", "Smoothing effort", "Smoothing amount", "Remove islands", "Area limit", "Outline display", "Outline hatch pitch",
+        ]);
+        labels
+    }
+
     pub fn load(value: &Value, units: EdaUnits) -> Draft {
         let length = |arg: String| Length::new(value[arg.as_str()].as_i64(), units);
         let classes = LAYER_CLASSES

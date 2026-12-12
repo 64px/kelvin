@@ -122,6 +122,7 @@ fn run(s: &mut State) {
                 Body::BomPresets(draft) => draft.import(&value, presets, formats),
                 body => *body = fill(kind, page.query, &value, units),
             }
+            page.changed = page.is_changed(units);
         }
     }
     d.fault = None;
