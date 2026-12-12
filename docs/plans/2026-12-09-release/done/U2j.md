@@ -11,8 +11,8 @@ Scenes rendered and judged: frame record on checks-drc, 1440x900, times from the
 - Tooltip: pointer at 50 ms, first painted at 550 ms (450 ms delay, then an 80 ms fade), whole at 600 ms.
 - Press: the pressed fill shows on the first frame after the press; the 0.97 scale is 0.4 px a side on a 28 px button and is not visible in a picture.
 - Ring: one ring from 220 to 440 ms, scale 1.7 to 1, at the landing point while the camera flies; the target meets it by 360 ms.
-- SEGMENT
-- HOVER
+- Segmented thumb: pressed from 120 ms, moves from 180 ms, in place by 340 ms.
+- List hover (checks list): the one highlight glides to the next row over 60 to 80 ms.
 Deviations: the hand-built buttons use the PRESS_SCALE token directly and not all go through pressable; panel_curve was removed (the dock already skips the slide under reduced motion)
 Unsure about: nothing further
 Lead's verdict: accepted in batch 2, fixed by the lead (DRAWER, reduced motion for the first run drawer, dead panel_curve and two silenced parameters)
