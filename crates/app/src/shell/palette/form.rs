@@ -2,9 +2,7 @@ use kelvin_engine::core::args::schema;
 use std::path::Path;
 
 use kelvin_engine::core::{ArgDef, Call, CommandDef, CommandError, Diff, DocId, Engine, find_command};
-use kelvin_engine::libeval::numeric::NumericEvaluator;
 use kelvin_engine::properties::CoordType;
-use kelvin_engine::libeval::units::EdaUnits;
 use kelvin_engine::settings::color4d::{COLOR_REFS, Color4d, NBCOLORS};
 use kelvin_engine::settings::footprint_editor_settings::new_footprint_editor_settings;
 use rune::{Color, Cursor, El, Key, TextEdit, col, edit_access, el, row, text, text_input};
@@ -21,6 +19,7 @@ use super::form_table::{self, TableDraft};
 pub use super::form_report::Details;
 use super::form_report::with_report;
 use super::super::model::{Units, field_angle, field_length};
+pub(crate) use super::super::model::{delay_ps, length_nm};
 use super::super::origin::OriginTransforms;
 use super::super::{PREVIEW, State, View};
 use kelvin_app::canvas::CANVAS_MARK;
@@ -386,29 +385,6 @@ fn is_point_list(schema: &Value) -> bool {
 
 fn trim_zeros(number: &str) -> String {
     if number.contains('.') { number.trim_end_matches('0').trim_end_matches('.').to_owned() } else { number.to_owned() }
-}
-
-pub(crate) fn delay_ps(raw: &str) -> Option<i64> {
-    let mut evaluator = NumericEvaluator::new(EdaUnits::Ps);
-    if !evaluator.process(raw) {
-        return None;
-    }
-    let value: f64 = evaluator.result().parse().ok()?;
-    value.is_finite().then(|| value.round() as i64)
-}
-
-pub(crate) fn length_nm(raw: &str, units: Units) -> Option<i64> {
-    let (eda, scale) = match units {
-        Units::Mm => (EdaUnits::Mm, 1e6),
-        Units::Mil => (EdaUnits::Mils, 25_400.0),
-        Units::Inch => (EdaUnits::Inch, 25_400_000.0),
-    };
-    let mut evaluator = NumericEvaluator::new(eda);
-    if !evaluator.process(raw) {
-        return None;
-    }
-    let value: f64 = evaluator.result().parse().ok()?;
-    value.is_finite().then(|| (value * scale).round() as i64)
 }
 
 fn numbers(raw: &str, units: Units) -> Option<Value> {

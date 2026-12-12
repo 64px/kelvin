@@ -7,6 +7,7 @@ use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::project::project_file::NetSettings;
+use kelvin_engine::libeval::numeric::NumericEvaluator;
 use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, PCB_IU_SCALE, from_user_unit};
 use kelvin_engine::properties::units::{message_text_from_value, string_from_value};
 use kelvin_engine::sch::connectivity::netclass::NetClasses;
@@ -490,6 +491,29 @@ fn stackup_rank(id: LayerId) -> (u8, u8) {
         id if BOTTOM.contains(&id) => (0, 201 + BOTTOM.iter().position(|&l| l == id).unwrap_or(0) as u8),
         id => (1, id.0),
     }
+}
+
+pub(crate) fn delay_ps(raw: &str) -> Option<i64> {
+    let mut evaluator = NumericEvaluator::new(EdaUnits::Ps);
+    if !evaluator.process(raw) {
+        return None;
+    }
+    let value: f64 = evaluator.result().parse().ok()?;
+    value.is_finite().then(|| value.round() as i64)
+}
+
+pub(crate) fn length_nm(raw: &str, units: Units) -> Option<i64> {
+    let (eda, scale) = match units {
+        Units::Mm => (EdaUnits::Mm, 1e6),
+        Units::Mil => (EdaUnits::Mils, 25_400.0),
+        Units::Inch => (EdaUnits::Inch, 25_400_000.0),
+    };
+    let mut evaluator = NumericEvaluator::new(eda);
+    if !evaluator.process(raw) {
+        return None;
+    }
+    let value: f64 = evaluator.result().parse().ok()?;
+    value.is_finite().then(|| (value * scale).round() as i64)
 }
 
 pub fn length(nm: i64, units: Units) -> (String, &'static str) {

@@ -63,7 +63,9 @@ mod net_navigator;
 mod sch_highlight;
 mod edit_tail;
 pub(crate) mod engine_away;
-pub(crate) mod words; pub(crate) mod names; pub(crate) mod explain;
+pub(crate) mod words;
+pub(crate) mod names;
+pub(crate) mod explain;
 pub(crate) mod workspace;
 pub use engine_away::{holds, holds_input};
 mod history;
@@ -3280,17 +3282,6 @@ fn multichannel_scene(s: &mut State, action: &'static str, select_reference: boo
     s.set_selection(reference.into_iter().filter(|_| select_reference).collect());
     s.run(Action::Command(action));
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-fn paste_special_scene(s: &mut State) {
-    let path = std::path::Path::new(crate::test_ref::demo("pic_programmer/pic_programmer.kicad_pro"));
-    let Ok(opened) = open::open(path, s.look(), None) else { return };
-    s.install(opened);
-    s.set_view(View::Board);
-    select_footprints(s, &["U1"]);
-    if let Some(text) = s.selection_text_at(None) {
-        s.open_paste_special(&text, None);
-    }
 }
 
 fn board_fields_scene(s: &mut State, edited: bool) {

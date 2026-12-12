@@ -675,18 +675,7 @@ Produce PCB")),
         s.ui.palette_open = true;
     }),
     ("history-open", |s| history::scene_open(s)),
-    ("paste-carry", |s| {
-        s.ui.view = View::Board;
-        select_footprints(s, &["U1"]);
-        let reference = s.engine.as_ref().and_then(|engine| engine.design().pcb().footprints.iter().find(|footprint| footprint.reference() == "U1").map(|footprint| footprint.pos));
-        if let Some(text) = s.selection_text_at(reference) {
-            let [w, h] = s.canvases[BOARD].viewport();
-            let point = [(w * 0.65) as f32, (h * 0.6) as f32];
-            s.ui.pointer = Some(point);
-            s.paste_text(&text);
-            tools::moved(s, point, &mut Tx::default());
-        }
-    }),
+    ("paste-carry", stage::paste_carry),
     ("duplicate-carry", |s| {
         s.ui.view = View::Board;
         select_footprints(s, &["U1"]);
@@ -2122,7 +2111,7 @@ Produce PCB")),
     ("footprint-cleanup-graphics", crate::fp_fields::scenes::cleanup),
     ("footprint-edit-text-graphics", crate::fp_fields::scenes::edit_text_graphics),
     ("repeat-multichannel-layout", repeat_layout_scene),
-    ("paste-special", paste_special_scene),
+    ("paste-special", stage::paste_special),
     ("generate-multichannel-rule-areas", generate_rule_areas_scene),
     ("board-footprint-fields", |s| board_fields_scene(s, false)),
     ("board-footprint-fields-edited", |s| board_fields_scene(s, true)),
