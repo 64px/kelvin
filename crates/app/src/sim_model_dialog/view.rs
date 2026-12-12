@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::{SimModelDialog, SimTarget, TITLE};
 use crate::shell::State;
-use crate::shell::chrome::group_label;
+use crate::shell::chrome::{Cut, group_label};
 use crate::shell::dialog_shell;
 use crate::shell::palette::form::chip;
 use crate::theme::{Colors, radius, space, text as ty};
@@ -40,7 +40,7 @@ fn choice_row(c: &Colors, key: String, label: String, on: bool, edit: Value) -> 
         .label(label.clone())
         .fill(if on { c.accent_wash } else { Color::TRANSPARENT })
         .on_press(move |s: &mut State| s.sim_model_edit(edit.clone()))
-        .child(text(label).font(ty::LABEL).color(c.ink).truncate().min_w(0.0))
+        .child(Cut::Tail.text(label).font(ty::LABEL).color(c.ink).min_w(0.0))
 }
 
 fn whole_rows_list(key: &'static str, rows: Vec<El>, visible: usize) -> El {
@@ -70,13 +70,6 @@ fn choose_library(_: &mut State, tx: &mut Tx) {
     });
 }
 
-fn shortened(path: &str) -> String {
-    let chars: Vec<char> = path.chars().collect();
-    let tail: String = chars[chars.len() - (LIBRARY_PATH_CHARS - 1)..].iter().collect();
-    let whole_names = tail.find(['\\', '/']).map_or(tail.as_str(), |at| &tail[at..]);
-    format!("\u{2026}{whole_names}")
-}
-
 fn library_side(d: &SimModelDialog, c: &Colors) -> El {
     let input = TextInput::new(&d.library)
         .width(None)
@@ -102,7 +95,7 @@ fn library_side(d: &SimModelDialog, c: &Colors) -> El {
                     dialog.library_editing = true;
                 }
             })
-            .child(text(shortened(&d.library.text)).font(ty::FIGURE).color(c.ink).truncate())
+            .child(Cut::Head.text(&d.library.text).font(ty::FIGURE).color(c.ink))
     } else {
         input.grow(1.0).min_w(0.0)
     };
@@ -282,9 +275,9 @@ fn params_list(d: &SimModelDialog, c: &Colors) -> El {
                     .px(24.0)
                     .gap(12.0)
                     .items_center()
-                    .child(text(text_of(param, "label").to_owned()).font(ty::LABEL).color(c.ink).truncate().grow(1.0).min_w(0.0))
+                    .child(Cut::Tail.text(text_of(param, "label").to_owned()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
                     .child(param_input(d, c, position, param))
-                    .child(text(hint).font(ty::MICRO).color(c.ink_muted).w(120.0).shrink().truncate()),
+                    .child(Cut::Tail.text(hint).font(ty::MICRO).color(c.ink_muted).w(120.0).shrink()),
             );
         }
     }
@@ -312,7 +305,7 @@ fn pins(d: &SimModelDialog, c: &Colors) -> El {
                 .px(12.0)
                 .gap(8.0)
                 .items_center()
-                .child(text(text_of(pin, "label").to_owned()).font(ty::FIGURE).color(c.ink).w(150.0).shrink().truncate())
+                .child(Cut::Middle.text(text_of(pin, "label").to_owned()).font(ty::FIGURE).color(c.ink).w(150.0).shrink())
                 .child(row().gap(4.0).items_center().children(pills))
         })
         .collect();
@@ -341,7 +334,7 @@ fn code(d: &SimModelDialog, c: &Colors) -> El {
         .px(12.0)
         .py(8.0)
         .gap(8.0)
-        .child(row().h(ROW_H).gap(8.0).items_center().child(check).child(text(label).font(ty::LABEL).color(if enabled { c.ink } else { c.ink_muted }).truncate().grow(1.0).min_w(0.0)))
+        .child(row().h(ROW_H).gap(8.0).items_center().child(check).child(Cut::Tail.text(label).font(ty::LABEL).color(if enabled { c.ink } else { c.ink_muted }).grow(1.0).min_w(0.0)))
         .child(text("Code preview").font(ty::MICRO).color(c.ink_muted))
         .child(preview)
 }
