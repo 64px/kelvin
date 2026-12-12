@@ -8,6 +8,7 @@ use kelvin_engine::project::start_wizard::invalid_global_tables;
 use super::{Blocked, FirstRun, Step};
 use crate::connect_agents::Agents;
 use crate::shell::State;
+use crate::shell::keymap::Preset;
 
 fn environment(base: &Path) -> Environment {
     let templates = base.join("templates");
@@ -79,6 +80,24 @@ fn cancelling_bring_it_again_leaves_the_settings_folder_unchanged() {
     s.first_run_cancel();
     assert!(s.first_run.is_none(), "Cancel closes the screen");
     assert!(!dir.join("kicad_common.json").exists(), "Cancel writes no settings");
+}
+
+#[test]
+fn showing_the_screen_again_keeps_the_keymap_preset_and_the_agent_bar_of_a_set_up_user() {
+    let (mut s, dir, environment) = open("shown-again");
+    s.first_run_start_fresh();
+    s.keymap.preset = Preset::KiCad;
+    s.agent_bar.edit = rune::TextEdit::new("mine");
+    s.open_first_run(FirstRun::new_forced(dir, environment, Agents::default(), false));
+    let source = crate::test_ref::scratch("shown-again-kicad").join("kicad").join("10.0");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(source.join("kicad_common.json"), "{\"meta\":{\"version\":4}}").unwrap();
+    s.first_run.as_mut().unwrap().take_found(vec![carry_over::look(&source).expect("a KiCad folder")]);
+    s.first_run_primary(false);
+    s.first_run_start_fresh();
+    assert!(s.first_run.is_none());
+    assert_eq!(s.keymap.preset, Preset::KiCad, "a preset the user chose is not reset");
+    assert_eq!(s.agent_bar.edit.text, "mine", "the sample conversation does not replace the user's");
 }
 
 #[test]

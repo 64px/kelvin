@@ -90,6 +90,7 @@ pub struct FirstRun {
     pub everything_failed: bool,
     added: usize,
     keys_came: bool,
+    held_bar: crate::shell::agentbar::Bar,
     phase: Phase,
     preview: boards::Preview,
     thumbs: boards::Thumbs,
@@ -138,6 +139,7 @@ impl FirstRun {
             everything_failed: false,
             added: 0,
             keys_came: false,
+            held_bar: Default::default(),
             phase: Phase::Choosing,
             preview: boards::Preview::default(),
             thumbs: boards::Thumbs::default(),
@@ -263,14 +265,15 @@ impl State {
             return;
         }
         let Some(dir) = user_settings_dir() else { return };
-        let mut open = FirstRun::new_forced(dir, Environment::new(), Agents::default(), again);
+        let mut open = FirstRun::new_forced(dir, Environment::from_process(), Agents::default(), again);
         open.agents = Agents::of_this_computer();
         begin_scan(self, &mut open);
         self.open_first_run(open);
     }
 
-    pub fn open_first_run(&mut self, open: FirstRun) {
+    pub fn open_first_run(&mut self, mut open: FirstRun) {
         self.set_view(View::Board);
+        open.held_bar = std::mem::take(&mut self.agent_bar);
         self.first_run = Some(Box::new(open));
     }
 
@@ -396,13 +399,15 @@ impl State {
         if open.busy() {
             return;
         }
-        let (dir, environment, tables) = (open.dir.clone(), open.environment.clone(), !open.missing.is_empty());
+        let (dir, environment, tables, fresh) = (open.dir.clone(), open.environment.clone(), !open.missing.is_empty(), open.needs_settings);
         apply_settings_defaults(&dir);
         let failures = if tables { apply_library_defaults(&dir, &environment) } else { Vec::new() };
         if !failures.is_empty() {
             self.toast("Some files were not written", failures.join("\n"), false);
         }
-        self.use_keymap(Preset::Kelvin);
+        if fresh {
+            self.use_keymap(Preset::Kelvin);
+        }
         follow_system_by_default(self, &dir);
         self.load_app_settings();
         self.close_first_run(false);
@@ -525,8 +530,10 @@ impl State {
         if open.busy() {
             return;
         }
-        let (dir, project, keys, again) = (open.dir.clone(), open.board().map(|board| board.project.clone()), open.keys_came, open.again);
-        self.use_keymap(if keys { Preset::KiCad } else { Preset::Kelvin });
+        let (dir, project, keys, again, fresh) = (open.dir.clone(), open.board().map(|board| board.project.clone()), open.keys_came, open.again, open.needs_settings);
+        if keys || fresh {
+            self.use_keymap(if keys { Preset::KiCad } else { Preset::Kelvin });
+        }
         follow_system_by_default(self, &dir);
         self.load_app_settings();
         if again {
@@ -545,7 +552,7 @@ impl State {
         match project {
             Some(project) => {
                 run(self).phase = Phase::Opening { animate };
-                self.agent_bar = Default::default();
+                self.agent_bar = std::mem::take(&mut run(self).held_bar);
                 crate::project_manager::open(self, &project, false);
             }
             None => self.close_first_run(animate),
@@ -553,9 +560,11 @@ impl State {
     }
 
     fn close_first_run(&mut self, animate: bool) {
-        let Some(open) = self.first_run.take() else { return };
+        let Some(mut open) = self.first_run.take() else { return };
         let opened = matches!(open.phase, Phase::Opening { .. });
-        self.agent_bar = Default::default();
+        if !opened {
+            self.agent_bar = std::mem::take(&mut open.held_bar);
+        }
         if crate::project_manager::welcome_shown(self) {
             crate::project_manager::welcome::open(self);
         }
