@@ -1,4 +1,4 @@
-use kelvin_engine::core::{Call, describe};
+use kelvin_engine::core::{Call, Diff, describe};
 use rune::{El, ScrollSpec, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
 use serde_json::Value;
@@ -60,6 +60,11 @@ pub(super) fn activity(tool: &str, args: &Value) -> String {
         _ => "Working",
     };
     words.to_owned()
+}
+
+pub(super) fn changed(diff: &Diff) -> String {
+    let counts = [(diff.added.len(), "added"), (diff.modified.len(), "changed"), (diff.removed.len(), "removed")];
+    counts.into_iter().filter(|(count, _)| *count > 0).map(|(count, verb)| format!("{count} {verb}")).collect::<Vec<_>>().join(", ")
 }
 
 pub fn presence(s: &State, session: &AgentSession) -> El {

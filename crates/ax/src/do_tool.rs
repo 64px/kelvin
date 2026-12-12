@@ -388,7 +388,7 @@ pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> R
     let limit = args["limit"].as_u64().unwrap_or(LIMIT_SECONDS);
     if let Some(name) = &checkpoint {
         let code = format!("kelvin.checkpoint({})", Value::from(name.as_str()));
-        inner(state, "execute", with_json(json!({ "code": code, "preview": false })))?;
+        inner(state, "execute", with_why(with_json(json!({ "code": code, "preview": false })), &why))?;
     }
     let mut plan_stopped: Option<String> = None;
     let output = match &action {

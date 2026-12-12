@@ -96,16 +96,7 @@ impl State {
             run, session, author: author.to_owned(), steps: 0, person_changed: false, latest: String::new(), review: None, requested: None, worker: None,
         }));
         card.steps += 1;
-        card.latest = if label == "Agent script" {
-            format!("{} added, {} changed, {} removed", diff.added.len(), diff.modified.len(), diff.removed.len())
-        } else {
-            label.chars().take(80).collect()
-        };
-        if let Some(shown) = &mut self.doc.agent.session
-            && shown.name == author && shown.activity == "Working"
-        {
-            shown.activity.clone_from(&card.latest);
-        }
+        card.latest = label.chars().take(80).collect();
         self.sync_run_history();
     }
 
