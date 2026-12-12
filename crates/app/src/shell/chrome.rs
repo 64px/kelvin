@@ -55,7 +55,7 @@ pub fn button_caps_if(k: &Kit, c: &Colors, key: impl Into<String>, label: &str, 
     let button = Button::new(owned.clone())
         .variant(weight.variant())
         .disabled(!enabled)
-        .label_with(move |font, ink| row().gap(8.0).items_center().min_w(0.0).child(text(owned).font(font).color(ink).truncate().min_w(0.0)).child(keycaps(&c, &caps, if weight == Weight::Primary { ink.alpha(0.6) } else { ink }, ink.alpha(0.12))))
+        .label_with(move |font, ink| row().gap(8.0).items_center().min_w(0.0).child(Cut::Tail.text(owned).font(font).color(ink).min_w(0.0)).child(keycaps(&c, &caps, if weight == Weight::Primary { ink.alpha(0.6) } else { ink }, ink.alpha(0.12))))
         .build(k)
         .key(key.into());
     if enabled { button.press_scale(motion::PRESS_SCALE) } else { button }
@@ -145,13 +145,20 @@ pub enum Cut {
     Head,
 }
 
-pub fn cut(label: El, text: &str, how: Cut) -> El {
+impl Cut {
+    pub fn text(self, value: impl Into<String>) -> El {
+        let full = value.into();
+        cut(text(full.clone()), full, self)
+    }
+}
+
+pub fn cut(label: El, text: impl Into<String>, how: Cut) -> El {
     let label = match how {
         Cut::Tail => label.truncate(),
         Cut::Middle => label.truncate_middle(),
         Cut::Head => label.truncate_head(),
     };
-    label.help_when_truncated(text.to_owned())
+    label.help_when_truncated(text)
 }
 
 pub fn ellipsis(label: &str) -> String {
@@ -163,8 +170,8 @@ pub fn caps(c: &Colors, caps: &[String]) -> El {
 }
 
 pub fn weighted(content: &str, regular: TextStyle, strong: TextStyle, on: bool, color: Color) -> El {
-    el().child(text(content.to_owned()).font(strong).color(Color::TRANSPARENT).truncate().a11y_hidden())
-        .child(text(content.to_owned()).font(if on { strong } else { regular }).color(color).truncate().pin(Some(0.0), Some(0.0), Some(0.0), None))
+    el().child(text(content.to_owned()).font(strong).color(Color::TRANSPARENT).truncate_middle().a11y_hidden())
+        .child(Cut::Middle.text(content).font(if on { strong } else { regular }).color(color).pin(Some(0.0), Some(0.0), Some(0.0), None))
 }
 
 fn swap_face(glyph: &'static Icon, size: f32, color: Color, shown: bool) -> El {
@@ -259,7 +266,7 @@ pub fn tool_chip(c: &Colors, key: String, name: &str) -> El {
         .items_center()
         .radius(radius::CHIP)
         .fill(c.active)
-        .child(text(ellipsis(name)).font(ty::LABEL_STRONG).color(c.ink).max_lines(1).truncate())
+        .child(Cut::Tail.text(ellipsis(name)).font(ty::LABEL_STRONG).color(c.ink).max_lines(1))
 }
 
 fn glyph_button(c: &Colors, key: String, glyph: &'static Icon, size: f32, glyph_size: f32, active: bool) -> El {
