@@ -7,6 +7,7 @@ use crate::dialogs::{Button, Control, Dialog, Values, no_check, no_close, title_
 use crate::shell::State;
 use crate::shell::palette::form::{Form, Pick};
 use crate::shell::palette::form_report::Details;
+use crate::shell::feedback::Kind;
 
 const ROWS: usize = 40;
 const NAMES: [&str; ROWS] = ["model_0", "model_1", "model_2", "model_3", "model_4", "model_5", "model_6", "model_7", "model_8", "model_9", "model_10", "model_11", "model_12", "model_13", "model_14", "model_15", "model_16", "model_17", "model_18", "model_19", "model_20", "model_21", "model_22", "model_23", "model_24", "model_25", "model_26", "model_27", "model_28", "model_29", "model_30", "model_31", "model_32", "model_33", "model_34", "model_35", "model_36", "model_37", "model_38", "model_39"];
@@ -74,7 +75,7 @@ impl State {
         let Some(engine) = self.engine.as_ref() else { return };
         let count = engine.query("board.unresolved_wrl_references", &json!({})).ok().and_then(|found| found["count"].as_i64()).unwrap_or(0);
         if count > 0 {
-            self.toast("3D models", unresolved_notice(count), false);
+            self.say(Kind::Info, "3D models", unresolved_notice(count));
         }
     }
 }

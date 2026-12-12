@@ -11,6 +11,7 @@ use kelvin_engine::sim::spice_value::{PFX_NONE, SpiceValue};
 use super::plot::Margins;
 use super::{DEFAULT_OPTIONS, Simulator, TITLE, sim};
 use crate::shell::State;
+use crate::shell::feedback::Kind;
 
 pub const MARGIN_SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
 
@@ -169,7 +170,7 @@ impl State {
                 form.settings_from(sim(self));
                 sim(self).analysis = Some(Box::new(form));
             }
-            Some(Err(error)) => self.toast(TITLE, self.refusal_words(&error), false),
+            Some(Err(error)) => self.say(Kind::Refusal { near: None }, TITLE, self.refusal_words(&error)),
             None => {}
         }
     }

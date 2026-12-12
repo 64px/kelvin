@@ -9,6 +9,7 @@ use rune::{Drag, Phase};
 use super::select::{self, ACCURACY_PIXELS, Modifiers};
 use super::{Active, editor, per_point, world};
 use crate::shell::State;
+use crate::shell::feedback::Kind;
 
 pub struct InspectPick {
     clearance: bool,
@@ -87,7 +88,7 @@ pub fn click(s: &mut State, point: [f32; 2]) {
         }
         (true, Some(first)) if first == id => {
             end(s);
-            s.toast("Clearance resolution", "Select two different items for clearance resolution.", false);
+            s.say(Kind::Refusal { near: None }, "Clearance resolution", "Select two different items for clearance resolution.");
         }
         (true, Some(first)) => {
             end(s);

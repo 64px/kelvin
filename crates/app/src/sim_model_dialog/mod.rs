@@ -1,5 +1,7 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_sim_model.cpp (the model source, device, type, parameters, pin assignments and code preview of a symbol; OK writes the model into the symbol's fields).
 
+use crate::shell::feedback::Kind;
+
 pub mod scenes;
 mod view;
 
@@ -98,7 +100,7 @@ impl State {
     pub fn open_sim_model_dialog(&mut self) {
         let symbols = self.shown_selection();
         let [id] = symbols.as_slice() else {
-            self.toast(TITLE, "Select one symbol first.", false);
+            self.say(Kind::Refusal { near: None }, TITLE, "Select one symbol first.");
             return;
         };
         let (Some(engine), Some(sheets)) = (self.engine.as_ref(), self.sheets.as_ref()) else { return };
@@ -120,7 +122,7 @@ impl State {
             Ok(reply) => reply,
             Err(error) => {
                 let reason = refused(error);
-                self.toast(TITLE, reason, false);
+                self.say(Kind::Refusal { near: None }, TITLE, reason);
                 return;
             }
         };
@@ -201,7 +203,7 @@ impl State {
             }
         };
         if let Some((description, _)) = applied {
-            self.toast(description, "The simulation model is written into the symbol.", true);
+            self.say(Kind::HiddenEdit { undo: true }, description, "The simulation model is written into the symbol.");
         }
         self.close_sim_model_dialog();
         if library {

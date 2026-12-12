@@ -216,9 +216,9 @@ pub(crate) fn baseline(s: &mut State) {
 pub fn toggle(s: &mut State) {
     s.sync.off = !s.sync.off;
     if s.sync.off {
-        s.toast("Board check is off", AUTO_OFF, false);
+        s.say(crate::shell::feedback::Kind::Mode, "Board check is off", AUTO_OFF);
     } else {
-        s.toast("Board check is on", "Kelvin compares the board with the schematic after each edit.", false);
+        s.say(crate::shell::feedback::Kind::Mode, "Board check is on", "Kelvin compares the board with the schematic after each edit.");
     }
 }
 
@@ -268,23 +268,10 @@ pub fn apply(s: &mut State) {
     if checking(s) {
         return;
     }
-    let unlinks = s.sync.unlinks;
-    let count = pending(s).saturating_sub(unlinks);
     let before = s.engine.as_ref().map(Engine::revision);
     s.engine_call(Call { command: COMMAND.into(), args: Value::Object(options) });
     if s.engine.as_ref().map(Engine::revision) != before {
         s.sync.open = false;
-        s.toast("Board updated from the schematic", applied_words(count, unlinks), false);
-    }
-}
-
-fn applied_words(count: usize, unlinks: usize) -> String {
-    let changes = format!("{count} {}", if count == 1 { "change" } else { "changes" });
-    match (count, unlinks) {
-        (_, 0) => format!("{changes} applied as one step. Undo reverts all of them."),
-        (0, 1) => "1 footprint without a symbol loses its link. Undo reverts it.".to_owned(),
-        (0, many) => format!("{many} footprints without a symbol lose their link. Undo reverts all of it."),
-        (_, unlinks) => format!("{changes} applied as one step, and {}. Undo reverts all of it.", if unlinks == 1 { "1 footprint without a symbol loses its link".to_owned() } else { format!("{unlinks} footprints without a symbol lose their link") }),
     }
 }
 

@@ -6,6 +6,7 @@ use super::super::confirm::{self, Dialog, Icon, Reply};
 use super::super::open::Opening;
 use super::super::State;
 use super::{opened_file, tabs};
+use crate::shell::feedback::Kind;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangedElsewhere {
@@ -91,7 +92,7 @@ pub(super) fn announce(s: &mut State) {
     let shared: Vec<(String, String)> = others.iter().flat_map(|(project, files)| mine.iter().filter(|file| files.contains(file)).map(move |file| (name_of(file), project.clone()))).collect();
     let Some((file, project)) = shared.first().cloned() else { return };
     let more = if shared.len() > 1 { format!(" and {} more files are", shared.len() - 1) } else { " is".to_owned() };
-    s.toast("Shared with another tab", format!("{file}{more} also open in {project}. When one tab saves a shared file, the other asks whether to reload."), false);
+    s.say(Kind::Info, "Shared with another tab", format!("{file}{more} also open in {project}. When one tab saves a shared file, the other asks whether to reload."));
 }
 
 pub fn holds_back_save(s: &mut State) -> bool {
@@ -232,5 +233,5 @@ fn reload(s: &mut State) {
     let Some(file) = opened_file(s) else { return };
     let title = tabs(s).get(s.workspace.active).map(|tab| tab.title.clone()).unwrap_or_default();
     crate::project_manager::open_in_place(s, file, true);
-    s.toast("Reloaded", format!("{title} now holds the files as they are on disk."), false);
+    s.say(Kind::Info, "Reloaded", format!("{title} now holds the files as they are on disk."));
 }

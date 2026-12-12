@@ -11,6 +11,7 @@ use super::super::{BOARD, State, View};
 use super::disclosure;
 use super::presets::{Switcher, name_row};
 use crate::theme::{motion, radius, space, text as ty};
+use crate::shell::feedback::Kind;
 
 fn stored(s: &State) -> Vec<Viewport2d> {
     let mut viewports = s.engine.as_ref().and_then(|engine| engine.project.as_ref()).map(|project| project.file.viewports_2d()).unwrap_or_default();
@@ -23,7 +24,7 @@ fn write(s: &mut State, viewports: &[Viewport2d]) -> bool {
     match s.engine_apply(Call { command: "viewports_2d.set".into(), args: json!({ "viewports": list }) }) {
         Ok(_) => true,
         Err(message) => {
-            s.toast("Viewports", &message, false);
+            s.say(Kind::Refusal { near: None }, "Viewports", &message);
             false
         }
     }

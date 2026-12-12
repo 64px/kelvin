@@ -7,6 +7,7 @@ use serde_json::Value;
 use crate::dialogs::{Control, Dialog, Values, no_check, no_load, title_key, unchanged};
 use crate::shell::State;
 use crate::shell::palette::form::{Form, Pick};
+use crate::shell::feedback::Kind;
 
 static RESCUE_CONTROLS: [Control; 1] = [Control::new(ArgDef::new("symbols", ArgKind::Texts, ""), "Symbols to update", "Accept")];
 
@@ -58,7 +59,7 @@ fn args(values: &Values, _: &Form) -> Values {
 
 fn none_rescued(s: &mut State, values: &Values) {
     if values.get("symbols").and_then(Value::as_array).is_some_and(Vec::is_empty) {
-        s.toast("Project Rescue Helper", "No symbols were rescued.", false);
+        s.say(Kind::Info, "Project Rescue Helper", "No symbols were rescued.");
     }
 }
 
@@ -72,7 +73,7 @@ pub fn open_rescue(s: &mut State) {
     let Some(answer) = s.engine.as_ref().and_then(|engine| engine.query("project.rescue_candidates", &Value::Null).ok()) else { return };
     let candidates = answer["candidates"].as_array().cloned().unwrap_or_default();
     if candidates.is_empty() {
-        s.toast("Project Rescue Helper", "This project has nothing to rescue.", false);
+        s.say(Kind::Info, "Project Rescue Helper", "This project has nothing to rescue.");
         return;
     }
     crate::dialogs::open(s, &RESCUE_SYMBOLS);
