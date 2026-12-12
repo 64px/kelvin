@@ -46,7 +46,14 @@ struct Pinned {
     always_on_ceiling_bytes: usize,
 }
 
-fn spawn_mcp(kelvin: Option<&Path>, legacy: bool, root: &Path) -> Result<Served, String> {
+enum Surface { Default, Legacy, Full }
+
+pub(crate) fn tool_counts(root: &Path) -> Result<(usize, usize), String> {
+    let count = |surface| spawn_mcp(None, surface, root).map(|served| served.tools["tools"].as_array().expect("validated tools/list").len());
+    Ok((count(Surface::Default)?, count(Surface::Full)?))
+}
+
+fn spawn_mcp(kelvin: Option<&Path>, surface: Surface, root: &Path) -> Result<Served, String> {
     let mut command = match kelvin {
         Some(binary) => {
             let mut command = Command::new(binary);
@@ -61,8 +68,10 @@ fn spawn_mcp(kelvin: Option<&Path>, legacy: bool, root: &Path) -> Result<Served,
         }
     };
     command.current_dir(root).env_remove("KELVIN_MCP_INSTRUCTIONS").env_remove("KELVIN_MCP_TOOLS");
-    if legacy {
-        command.env("KELVIN_MCP_TOOLS", "legacy");
+    match surface {
+        Surface::Default => {}
+        Surface::Legacy => { command.env("KELVIN_MCP_TOOLS", "legacy"); }
+        Surface::Full => { command.arg("--full-tools"); }
     }
     command.stdin(Stdio::piped()).stdout(Stdio::piped());
     let mut child = command.spawn().map_err(|e| format!("start the kelvin MCP server: {e}"))?;
@@ -220,8 +229,8 @@ fn check_at(root: &Path, kelvin: Option<&Path>) -> Result<(Vec<String>, Served),
     let denied_path = root.join("xtask/checks/agent-text-deny.txt");
     let denied_text = fs::read_to_string(&denied_path).map_err(|e| format!("read {}: {e}", denied_path.display()))?;
     let denied = parse_deny(&denied_text);
-    let served = spawn_mcp(kelvin, false, root)?;
-    let legacy = spawn_mcp(kelvin, true, root)?;
+    let served = spawn_mcp(kelvin, Surface::Default, root)?;
+    let legacy = spawn_mcp(kelvin, Surface::Legacy, root)?;
     problems.extend(deny_matches(&sources(root, &served, &legacy)?, &denied));
     let pin_path = root.join("xtask/checks/agent-text-hash.txt");
     let pin_text = fs::read_to_string(&pin_path).map_err(|e| format!("read {}: {e}", pin_path.display()))?;
@@ -235,7 +244,7 @@ fn check_at(root: &Path, kelvin: Option<&Path>) -> Result<(Vec<String>, Served),
 }
 
 fn update_at(root: &Path, kelvin: Option<&Path>) -> Result<(), String> {
-    let served = spawn_mcp(kelvin, false, root)?;
+    let served = spawn_mcp(kelvin, Surface::Default, root)?;
     let (sha256, tools_bytes, instructions_bytes) = served_info(&served)?;
     let pin_path = root.join("xtask/checks/agent-text-hash.txt");
     let existing = fs::read_to_string(&pin_path).ok().and_then(|text| parse_pin(&text).ok());

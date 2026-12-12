@@ -421,8 +421,32 @@ fn demos_run(folder: &Path, scratch: &Path) -> Result<String, String> {
     Ok("both demo boards found, packaged pic_programmer opened".into())
 }
 
-pub fn check(folder: &str) -> ExitCode {
+fn archives_match_notes(dir: &Path) -> Result<(), String> {
+    let notes = fs::read_to_string("docs/release/0.2.0-notes.md").map_err(io("read release notes"))?;
+    for name in ["Kelvin-windows-x64.exe", "Kelvin-macos-arm64.dmg", "Kelvin-linux-x86_64.tar.xz"] {
+        let bytes = fs::read(dir.join(name)).map_err(|e| format!("{name}: {e}"))?;
+        let hash = kelvin_engine::project::backup::sha256_hex(&bytes);
+        let expected = format!("{hash}  {name}");
+        if !notes.lines().any(|line| line == expected) {
+            return Err(format!("SHA-256 missing or wrong in the release notes: {expected}"));
+        }
+        println!("{expected}");
+    }
+    Ok(())
+}
+
+pub fn check(folder: &str, archives: Option<&str>) -> ExitCode {
     let folder = PathBuf::from(folder);
+    let stock = stock_folder(&folder);
+    let film = stock.join(INTRO_FILM.0).join(INTRO_FILM.1);
+    if !film.metadata().is_ok_and(|m| m.is_file() && m.len() > 0) {
+        eprintln!("package-check: missing or empty {}", film.display());
+        return ExitCode::FAILURE;
+    }
+    if let Some(dir) = archives && let Err(error) = archives_match_notes(Path::new(dir)) {
+        eprintln!("package-check: {error}");
+        return ExitCode::FAILURE;
+    }
     let scratch = env::temp_dir().join(format!("kelvin-package-check-{}", std::process::id()));
     if fs::create_dir_all(&scratch).is_err() {
         eprintln!("package-check: cannot create {}", scratch.display());

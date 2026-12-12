@@ -11,7 +11,7 @@ mod review;
 mod route;
 mod run;
 mod spec;
-mod stats;
+pub(crate) mod stats;
 mod suite;
 
 use std::fs;

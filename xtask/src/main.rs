@@ -33,6 +33,8 @@ mod file_size;
 mod empty_hint;
 mod swallow;
 mod scenes;
+mod scene_honesty;
+mod readme_claims;
 mod dead_pub;
 mod dup_fn;
 mod theme_scan;
@@ -273,6 +275,8 @@ fn run() -> ExitCode {
         ["release-tests"] => release_tests::run(&[]),
         ["file-size"] => file_size::run(&[]),
         ["swallow"] => swallow::run(&[]),
+        ["readme-claims"] => readme_claims::run(),
+        ["scene-honesty", rest @ ..] => scene_honesty::run(rest),
         ["scenes", rest @ ..] => scenes::run(rest),
         ["dead-pub"] => dead_pub::run(&[]),
         ["dup-fn"] => dup_fn::run(&[]),
@@ -280,7 +284,8 @@ fn run() -> ExitCode {
         ["theme-check"] => theme_scan::run(&[]),
         ["agent-text", rest @ ..] => agent_text::run(rest),
         ["package", rest @ ..] => package::run(rest),
-        ["package-check", folder] => package::check(folder),
+        ["package-check", folder] => package::check(folder, None),
+        ["package-check", folder, "--archives", archives] => package::check(folder, Some(archives)),
         ["kicad-cli-check"] => kicad_cli::check(),
         ["network-check"] => network_check(),
         ["barcode-compare", rest @ ..] if rest.len() <= 1 => barcode::compare(rest),

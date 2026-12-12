@@ -1,0 +1,1 @@
+# scene [other scene] finding-id. A single scene matches the bare window.

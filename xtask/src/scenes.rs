@@ -9,6 +9,7 @@ mod seed_config;
 mod seed_git;
 
 pub use run::run;
+pub(crate) use run::list_scenes;
 
 const DESIGNS: [&str; 6] = ["pic_programmer", "none", "blank", "cm5_minima", "longname", "sim-rc"];
 const SEEDS: [&str; 5] = ["git", "autosave", "recents", "templates", "output"];
@@ -232,7 +233,7 @@ fn md5_of(path: &Path) -> Option<String> {
     hash.valid().then(|| hash.format(true))
 }
 
-fn decode_rgba(path: &Path) -> Option<(usize, usize, Vec<u8>)> {
+pub(crate) fn decode_rgba(path: &Path) -> Option<(usize, usize, Vec<u8>)> {
     let file = std::fs::File::open(path).ok()?;
     let mut decoder = png::Decoder::new(std::io::BufReader::new(file));
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);

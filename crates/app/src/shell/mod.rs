@@ -597,7 +597,7 @@ pub struct State {
     Tab datasheet_choice: Option<std::path::PathBuf>,
     Tab save_board_requested: Option<bool>,
     Tab keep_view: Option<View>,
-    Tab first_frame: bool,
+    Tab pub first_frame: bool,
     Tab loads_wait: bool,
     Tab cover_picture: Option<(first_picture::Shown, f64)>,
     Tab timed: bool,
