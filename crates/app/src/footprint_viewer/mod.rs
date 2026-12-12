@@ -8,7 +8,6 @@ use kelvin_engine::font::attributes::{HAlign, Metrics, TextAttributes, VAlign};
 use kelvin_engine::font::geometry::Angle;
 use kelvin_engine::font::get_font;
 use kelvin_engine::geom::V2;
-use kelvin_engine::geom::box2::Box2I;
 use kelvin_engine::library::pattern::CombinedMatcher;
 use kelvin_engine::pcb::board::Board;
 use kelvin_engine::pcb::footprint::Footprint;
