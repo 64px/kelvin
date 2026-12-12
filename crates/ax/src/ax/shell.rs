@@ -81,7 +81,7 @@ pub(super) const COMMANDS: [Command; 7] = [
         tool: "review",
         operand: Operand::None,
         flags: &[("checks", Flag::List), ("per-rule", Flag::Integer), ("pin", Flag::Switch)],
-        what: "design review: power rails, decoupling, crystals, diff pairs, thermal reliefs, silkscreen; --pin drops review pins",
+        what: "design review: power rails, decoupling, crystals, diff pairs, thermal reliefs; --pin drops review pins",
     },
     Command {
         name: "render",

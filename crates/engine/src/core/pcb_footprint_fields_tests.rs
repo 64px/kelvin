@@ -17,7 +17,7 @@ fn rows(engine: &Engine, id: &str) -> Vec<Value> {
 }
 
 fn edit(engine: &mut Engine, id: &str, rows: &[Value]) -> Result<(), String> {
-    engine.apply_batch(&[call("board.edit_footprint_fields", json!({ "footprint": id, "rows": rows }))]).map(drop).map_err(|error| error.to_string().split_once("): ").map_or_else(String::new, |(_, reason)| reason.to_string()))
+    engine.apply_batch(&[call("board.edit_footprint_fields", json!({ "footprint": id, "rows": rows }))]).map(drop).map_err(|error| error.error.to_string())
 }
 
 fn fields(engine: &Engine) -> Vec<(String, String, i32)> {

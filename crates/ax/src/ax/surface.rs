@@ -16,12 +16,12 @@ pub const TOOLS: [ToolDef; 10] = [
     },
     ToolDef {
         name: "find",
-        description: "Lists the parts, symbols, pads, nets, tracks, vias, zones, shapes, pins, labels, sheets or fields that match every filter given, nearest first with `near`. Filters that do not apply to a kind are refused. `ref` on nets, tracks and vias means those on the part's pads. With `near` and no `kind`, lists every kind around the target. Tracks, vias, zones and shapes carry an `id`; other kinds show it when `fields` asks.",
+        description: "Lists the parts, symbols, pads, nets, tracks, vias, zones, shapes, pins, labels, sheets or fields that match every filter given, nearest first with `near`. `ref` on nets, tracks and vias means those on the part's pads. With `near` and no `kind`, lists every kind around the target. Tracks, vias, zones and shapes carry an `id`; other kinds show it when `fields` asks.",
         schema: find_schema,
     },
     ToolDef {
         name: "check",
-        description: "DRC on the board, a `box`, `near` a target, or `parts`; ERC with `erc`; review with `review`. Violations by rule: place, items, fix. Scoped checks skip 18 board-wide rules and the 199-per-rule cap.",
+        description: "DRC on the board, a `box`, `near` a target, or `parts`; ERC with `erc`; review with `review`. Violations by rule: place, items, fix. Scoped checks skip board-wide rules.",
         schema: check_schema,
     },
     ToolDef {
@@ -116,6 +116,7 @@ fn render_schema() -> Value {
             "view": { "enum": ["board", "schematic"], "description": "Default board." },
             "focus": { "type": "string" },
             "violation": { "type": "integer" },
+            "finding": { "type": "string" },
             "box": mm_box(),
             "sheet": { "type": "string", "description": "Page number." },
             "annotate": { "type": "array", "items": { "enum": ["refs", "nets", "drc", "ratsnest", "pads"] } },
