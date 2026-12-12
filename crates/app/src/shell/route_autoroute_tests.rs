@@ -121,7 +121,7 @@ fn a_real_run_that_fails_shows_the_failed_connection_in_the_card_and_a_run_witho
     };
     bar_the_way(&mut s);
     s.set_selection(std::iter::once(pad).collect());
-    tools::autoroute_selected(&mut s);
+    tools::autoroute_now(&mut s);
     assert_eq!(s.last_output["routed"].as_u64(), Some(0), "{}", s.last_output);
     let (head, rows) = tools::autoroute_summary(&s).expect("the failure is shown where the user looks");
     assert_eq!(head, "Autoroute: 0 routed, 1 failed");
@@ -133,11 +133,8 @@ fn a_real_run_that_fails_shows_the_failed_connection_in_the_card_and_a_run_witho
     tools::cancel(&mut s);
     assert!(s.tools.active.is_none() && tools::autoroute_summary(&s).is_none());
     tools::autoroute_card_report(&mut s, 0, &[json!({ "net": "A", "at": [0, 0], "reason": "no way" })]);
-    s.set_selection(Default::default());
-    tools::autoroute_selected(&mut s);
-    assert!(tools::autoroute_summary(&s).is_some(), "a run with nothing selected does not start and keeps the card");
     s.set_selection(std::iter::once(pad).collect());
-    tools::autoroute_selected(&mut s);
+    tools::autoroute_now(&mut s);
     assert!(tools::autoroute_summary(&s).is_some_and(|(head, _)| head == "Autoroute: 0 routed, 1 failed"), "a new run replaces the old card");
 }
 
@@ -179,16 +176,17 @@ fn board_with_a_walled_in_connection() -> (State, kelvin_engine::kiid::Kiid) {
 
 #[test]
 #[ignore = "release: real autoroute runs (incl. walled-in and frame-budget cases); valuable end-to-end, but each run is seconds to minutes"]
-fn route_again_runs_the_same_items_and_the_new_card_keeps_the_tick() {
+fn route_again_reopens_the_panel_with_the_choice_kept() {
     let (mut s, pad) = board_with_a_walled_in_connection();
     s.set_selection(std::iter::once(pad).collect());
-    tools::autoroute_selected(&mut s);
-    assert_eq!(tools::autoroute_moves(&s), Some(false), "a run starts without leave to move tracks: {}", s.last_output);
-    tools::toggle_autoroute_moves(&mut s);
-    assert_eq!(tools::autoroute_moves(&s), Some(true));
+    tools::autoroute_now(&mut s);
+    assert_eq!(s.last_output["routed"].as_u64(), Some(0), "{}", s.last_output);
     tools::autoroute_again(&mut s);
+    assert_eq!(tools::autoroute_shove(&s), Some(false), "a run starts without leave to move tracks");
+    tools::toggle_autoroute_shove(&mut s);
+    assert_eq!(tools::autoroute_shove(&s), Some(true));
+    tools::autoroute_now(&mut s);
     assert_eq!(s.last_output["failed"].as_array().map(Vec::len), Some(1), "the wall holds with leave to move tracks: {}", s.last_output);
-    assert_eq!(tools::autoroute_moves(&s), Some(true), "{}", s.last_output);
 }
 
 #[test]
@@ -242,7 +240,7 @@ fn the_press_of_autoroute_and_the_frames_beside_the_route_stay_under_a_frame_of_
         assert!(began.elapsed().as_secs() < 120, "the engine comes back after the delete");
     }
     let mut touched = Vec::new();
-    rt.update(|s: &mut State, _| touched = kelvin_engine::frame_guard::watching(|| tools::autoroute_selected(s)).1);
+    rt.update(|s: &mut State, _| touched = kelvin_engine::frame_guard::watching(|| tools::autoroute_now(s)).1);
     assert!(tools::autoroute_running(&rt.state), "the route runs beside the frame: {touched:?} {}", rt.state.last_output);
     assert!(touched.iter().all(|touch| !touch.starts_with("edit:")), "the press edited the board on the frame: {touched:?}");
     for _ in 0..30 {

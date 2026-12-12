@@ -1,19 +1,20 @@
 mod chord;
 mod dispatch;
+mod import;
 mod lookup;
 mod platform;
 pub mod editor;
 
 use std::{collections::HashMap, path::{Path, PathBuf}};
 
-use kelvin_engine::action::hotkey_store::HotkeyStore;
-use kelvin_engine::action::hotkeys_basic::*;
-use kelvin_engine::action::action_manager::FrameType;
-use kelvin_engine::action::{BoundAction, default_bindings, find_action};
+use kelvin_engine::action::{BoundAction, find_action};
 use kelvin_engine::project::user_settings_dir;
 use rune::{KeyPlatform, Keybind};
 use serde_json::{Value, json};
 pub use chord::kicad_chord;
+pub use import::command_scope;
+pub(super) use import::kicad_hotkeys_of;
+use import::{UserHotkeys, command_of, frame_of, kicad_hotkeys};
 pub use lookup::pcb_action_named;
 pub(super) use lookup::{KeyHit, KeySource, action_named, differing};
 use super::{State, tools::edit_keys::Edit};
@@ -154,6 +155,8 @@ pub enum Action {
     SheetNext,
     AcceptProposal,
     RejectProposal,
+    KeepRoutes,
+    DiscardRoutes,
     AgentBar,
     StopAgent,
     SwitchKeymap,
@@ -1010,6 +1013,8 @@ const ROWS: &[Row] = &[
     Row(Action::SheetNext, "eeschema.NavigateTool.next", "", "Sheets", Scope::Schematic, "pagedown"),
     Row(Action::AcceptProposal, "kelvin.Agent.accept", "Accept the agent's proposal", "Agent", Scope::Everywhere, "mod+enter"),
     Row(Action::RejectProposal, "kelvin.Agent.reject", "Reject the agent's proposal", "Agent", Scope::Everywhere, "mod+backspace"),
+    Row(Action::KeepRoutes, "kelvin.Autoroute.keep", "Keep the previewed routes", "Route", Scope::Board, "mod+enter"),
+    Row(Action::DiscardRoutes, "kelvin.Autoroute.discard", "Discard the previewed routes", "Route", Scope::Board, "mod+backspace"),
     Row(Action::AgentBar, "kelvin.Agent.bar", "Ask an agent", "Agent", Scope::Everywhere, "mod+j"),
     Row(Action::StopAgent, "kelvin.Agent.stop", "Stop the agent", "Agent", Scope::Everywhere, "mod+period"),
     Row(Action::SwitchKeymap, "kelvin.Shell.keymap", "Switch between Kelvin and KiCad keys", "General", Scope::Everywhere, "alt+k"),
@@ -1457,61 +1462,11 @@ const ROWS: &[Row] = &[
     Row(Action::ComingFromKicad, "kelvin.Shell.comingFromKicad", "Coming from KiCad", "General", Scope::Everywhere, ""),
 ];
 
-fn command_of(id: &str) -> Option<&'static str> {
-    kelvin_engine::core::COMMANDS.iter().find(|def| def.kicad_actions.contains(&id)).map(|def| def.name)
-}
-
-pub fn command_scope(def: &kelvin_engine::core::CommandDef) -> Scope {
-    let all = |app: &str| !def.kicad_actions.is_empty() && def.kicad_actions.iter().all(|id| id.starts_with(app));
-    if all("pcbnew.") {
-        Scope::Board
-    } else if all("eeschema.") {
-        Scope::Schematic
-    } else {
-        Scope::Everywhere
-    }
-}
-
-pub(super) struct UserHotkeys {
-    keys: HashMap<&'static str, (i32, i32)>,
-    bound: Vec<BoundAction<'static>>,
-}
-
-fn kicad_hotkeys(settings_dir: Option<&Path>) -> UserHotkeys {
-    let mut bound = default_bindings();
-    if let Some(dir) = settings_dir {
-        read_hot_key_config_into_actions(&dir.join("user.hotkeys"), &mut bound);
-    }
-    kicad_hotkeys_of(bound)
-}
-
-pub(super) fn kicad_hotkeys_of(bound: Vec<BoundAction<'static>>) -> UserHotkeys {
-    let store = HotkeyStore::init(bound.clone(), false);
-    let mut keys = HashMap::new();
-    for hotkey in store.get_sections().iter().flat_map(|section| &section.hot_keys) {
-        if let Some(&index) = hotkey.actions.first() {
-            keys.insert(store.actions[index].action.name, (hotkey.edit_keycode, hotkey.edit_keycode_alt));
-        }
-    }
-    UserHotkeys { keys, bound }
-}
-
 pub struct Keymap {
     pub preset: Preset,
     pub binds: Vec<Binding>,
     user: Vec<BoundAction<'static>>,
     by_chord: HashMap<String, Vec<KeyHit>>,
-}
-
-fn frame_of(area: Area) -> Option<FrameType> {
-    match area {
-        Area::Board => Some(FrameType::PcbEditor),
-        Area::Schematic => Some(FrameType::Sch),
-        Area::Symbol => Some(FrameType::SchSymbolEditor),
-        Area::Gerber => Some(FrameType::Gerber),
-        Area::DrawingSheet => Some(FrameType::PlEditor),
-        Area::Manager | Area::Viewer3d => None,
-    }
 }
 
 impl Keymap {
