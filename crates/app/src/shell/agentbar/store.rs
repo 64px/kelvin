@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::agents::session_id_ok;
+use super::super::model::AgentMode;
 
 const KEPT_TURNS: usize = 50;
 
@@ -34,6 +35,8 @@ pub struct Conversation {
     pub sessions: BTreeMap<String, String>,
     #[serde(default)]
     pub turns: Vec<Turn>,
+    #[serde(default)]
+    pub mode: AgentMode,
 }
 
 fn fnv(text: &str) -> u64 {

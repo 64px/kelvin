@@ -14,6 +14,9 @@ use serde_json::Value;
 
 pub use view::view;
 
+use kelvin_ax::access::Level;
+
+use super::model::AgentMode;
 use super::{State, frame};
 use crate::theme::space;
 use agents::{Agent, Ask};
@@ -72,6 +75,7 @@ pub struct Bar {
     pub project: Option<PathBuf>,
     pub conversation: Conversation,
     pub running: Option<Running>,
+    pub level: Level,
 }
 
 impl Bar {
@@ -106,6 +110,7 @@ impl Bar {
                 Vec::new()
             }
         };
+        self.level = agents::level(&home.config).unwrap_or_default();
         let (offered, withheld) = agents::offered(agents::listed(found, own));
         self.agents = offered;
         if self.problem.is_none() {
@@ -121,7 +126,7 @@ fn project_of(s: &State) -> Option<PathBuf> {
     engine.project.as_ref().map(|project| project.path.clone()).or_else(|| Some(engine.design().dir.clone()).filter(|dir| !dir.as_os_str().is_empty()))
 }
 
-fn follow_project(s: &mut State) {
+pub(super) fn follow_project(s: &mut State) {
     let project = project_of(s);
     if s.agent_bar.project == project {
         return;
@@ -133,7 +138,9 @@ fn follow_project(s: &mut State) {
         (Some(file), Some(project)) => Conversation::load(&file, project),
         _ => (Conversation::default(), None),
     };
+    let mode = conversation.mode;
     bar.conversation = conversation;
+    s.doc.agent.mode = mode;
     if problem.is_some() {
         bar.problem = problem;
     }
@@ -159,6 +166,12 @@ pub fn toggle(s: &mut State) {
 
 pub fn close(s: &mut State) {
     s.agent_bar.open = false;
+}
+
+pub(super) fn set_mode(s: &mut State, mode: AgentMode) {
+    s.doc.agent.mode = mode;
+    s.agent_bar.conversation.mode = mode;
+    s.agent_bar.save();
 }
 
 pub fn choose_next(s: &mut State) {

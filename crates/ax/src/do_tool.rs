@@ -43,6 +43,13 @@ fn with_json(mut args: Value) -> Value {
     args
 }
 
+fn with_why(mut args: Value, why: &Option<String>) -> Value {
+    if let (Some(text), Some(map)) = (why, args.as_object_mut()) {
+        map.insert("why".into(), json!(text));
+    }
+    args
+}
+
 fn script_of(plan: &[Value]) -> Result<String, String> {
     let steps = serde_json::to_string(plan).map_err(|error| error.to_string())?;
     Ok(format!(
@@ -376,7 +383,7 @@ fn stamp_of(report: &Value) -> Stamp {
 }
 
 pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> Result<Answer, String> {
-    let Request { action, checkpoint, preview, verify, save, accept, key } = parse(&args)?;
+    let Request { action, checkpoint, preview, verify, save, accept, key, why } = parse(&args)?;
     if !preview && let Some(answer) = key.as_deref().and_then(|key| keys.repeated(key)) { return Ok(answer); }
     let limit = args["limit"].as_u64().unwrap_or(LIMIT_SECONDS);
     if let Some(name) = &checkpoint {
@@ -387,8 +394,8 @@ pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> R
     let output = match &action {
         None => None,
         Some(Action::Kept(id, from)) => Some(Answer { text: serde_json::to_string(&keys.kept_page(id, *from)?).expect("a page serializes"), png_base64: Vec::new() }),
-        Some(Action::Code(code)) => Some(inner(state, "execute", with_json(json!({ "code": code, "preview": preview })))?),
-        Some(Action::Plan(plan)) => match plan::run_plan(state, inner, plan, preview)? {
+        Some(Action::Code(code)) => Some(inner(state, "execute", with_why(with_json(json!({ "code": code, "preview": preview })), &why))?),
+        Some(Action::Plan(plan)) => match plan::run_plan(state, inner, plan, preview, &why)? {
             plan::Ran::Pure(answer) => Some(answer),
             plan::Ran::Mixed(outcome) => {
                 plan_stopped = outcome.stopped;
@@ -400,9 +407,9 @@ pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> R
             if preview {
                 plugin["preview"] = json!(true);
             }
-            Some(inner(state, "plugin", with_json(plugin))?)
+            Some(inner(state, "plugin", with_why(with_json(plugin), &why))?)
         }
-        Some(Action::Undo(undo)) => Some(inner(state, "undo", with_json(undo.args()))?),
+        Some(Action::Undo(undo)) => Some(inner(state, "undo", with_why(with_json(undo.args()), &why))?),
     };
     let png_base64 = output.as_ref().map(|output| output.png_base64.clone()).unwrap_or_default();
     let mut reply = match &output {
@@ -504,7 +511,8 @@ pub fn run<S>(state: &mut S, keys: &mut Keys, inner: Inner<S>, args: Value) -> R
             let (revision, project) = seen.pop().unwrap_or_default();
             args["checked"] = if clean { json!({ "clean": true }) } else { json!({ "revision": revision.unwrap_or_default(), "project": project, "uncovered": holds.contains_key(&Held::NoCheck) }) };
         }
-        match inner(state, "save", with_json(args)).and_then(as_json) {
+        let save_args = if action.is_none() { with_why(with_json(args), &why) } else { with_json(args) };
+        match inner(state, "save", save_args).and_then(as_json) {
             Ok(mut saved) => {
                 if !accepted.is_empty() {
                     saved["accepted"] = json!(accepted);

@@ -61,7 +61,8 @@ impl State {
         self.settle_tools();
         let engine = self.engine.as_mut().ok_or("the app has no project open")?;
         let run = kelvin_plugins::Session::start(engine, script, if args.preview { Mode::Preview } else { Mode::Park }).map_err(|failure| codemode::failed(&failure, &[], out))?;
-        self.run_session(run, Origin::Agent { session, reply: reply.clone(), out, preview: args.preview }, "Agent script".to_string(), author);
+        let reach = self.level_of(session) == Level::All;
+        self.run_session(run, Origin::Agent { session, reply: reply.clone(), out, preview: args.preview, reach }, "Agent script".to_string(), author);
         Ok(())
     }
 
@@ -95,7 +96,8 @@ impl State {
                 let engine = self.engine.as_mut().ok_or("the app has no project open")?;
                 let invocation = Invocation { params: &params, selection: &selection, callable, mode: args.mode(Mode::Park), limits: None, external, level };
                 let run = self.native.runner.start(engine, &plugin, invocation).map_err(|failure| codemode::failed(&failure, &[], out))?;
-                self.run_session(run, Origin::Agent { session, reply: reply.clone(), out, preview: args.preview }, plugin.manifest.name.clone(), author);
+                let reach = plugin.manifest.permissions.iter().any(|permission| permission.is_reach());
+                self.run_session(run, Origin::Agent { session, reply: reply.clone(), out, preview: args.preview, reach }, plugin.manifest.name.clone(), author);
             }
             Action::Test => {
                 if self.native.tests.len() >= TESTS_AT_ONCE {

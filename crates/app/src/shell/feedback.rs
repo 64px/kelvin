@@ -87,6 +87,7 @@ pub(crate) const SAVED_HOLD: f64 = 1.2;
 #[derive(Default)]
 pub struct Feedback {
     pub history_open: bool,
+    pub history_expanded: Option<usize>,
     pub caption_flash: Option<(String, f64)>,
     pub caption_seen: Option<(String, String)>,
     pub caption_at: Option<f64>,

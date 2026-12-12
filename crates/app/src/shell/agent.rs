@@ -1,10 +1,12 @@
+use kelvin_engine::core::{Call, describe};
 use rune::{El, ScrollSpec, col, el, icon, row, spacer, text};
 use rune_kit::glyphs;
+use serde_json::Value;
 
 use super::State;
 use super::chrome::surface;
 use super::keymap::Action;
-use super::model::{AgentSession, Proposal};
+use super::model::{AgentSession, Proposal, RunCard};
 use crate::theme::{Colors, motion, radius, size as sizes, space, text as ty};
 
 pub const CARD_W: f32 = 440.0;
@@ -29,6 +31,33 @@ pub(super) fn presence_dot(c: &Colors, busy: bool) -> El {
 
 fn elapsed(secs: u32) -> String {
     format!("{}:{:02}", secs / 60, secs % 60)
+}
+
+fn short(text: String) -> String {
+    text.chars().take(80).collect()
+}
+
+pub(super) fn activity(tool: &str, args: &Value) -> String {
+    if let Some(why) = args["why"].as_str().filter(|text| !text.trim().is_empty()) {
+        return short(why.to_owned());
+    }
+    let words = match tool {
+        "render" if args["view"].as_str() == Some("schematic") => "Looking at the schematic",
+        "render" => "Looking at the board",
+        "search" => "Looking for a command",
+        "open" => "Opening the design",
+        "check" => "Running the check",
+        "summary" | "query" => "Reading the design",
+        "find" => "Finding items in the design",
+        "edit" => return serde_json::from_value::<Vec<Call>>(args["calls"].clone()).map_or_else(|_| "Working".to_owned(), |calls| short(describe(&calls))),
+        "save" => "Saving the design",
+        "undo" => "Taking the last change back",
+        "redo" => "Making the change again",
+        "vcs" => "Using Git",
+        "project" => "Working on the project",
+        _ => "Working",
+    };
+    words.to_owned()
 }
 
 pub fn presence(s: &State, session: &AgentSession) -> El {
@@ -105,4 +134,93 @@ pub fn proposal(s: &State, p: &Proposal, width: f32) -> El {
         )
         .child(commands.mx(8.0))
         .child(answers(s))
+}
+
+pub fn run_card(s: &State, card: &RunCard, width: f32) -> El {
+    let c = &s.theme.c;
+    let shown = card.lines.iter().take(LINES_SHOWN).map(|(line, ..)| text(line.clone()).font(ty::MONO).color(c.ink).max_lines(1).truncate());
+    let mut lines: Vec<El> = shown.collect();
+    if card.lines.len() > LINES_SHOWN {
+        lines.push(text(format!("and {} more", card.lines.len() - LINES_SHOWN)).font(ty::MONO).color(c.ink_muted));
+    }
+    let commands = col()
+        .key("run-lines")
+        .padding(10.0)
+        .gap(2.0)
+        .radius(radius::ROW)
+        .fill(c.well)
+        .children(lines);
+    let blocked = card.person_changed || super::history::run_blocked(s, card.session, card.at_depth);
+    let step_word = if card.steps == 1 { "step" } else { "steps" };
+    surface(c)
+        .key("agent-run")
+        .w(width)
+        .padding(4.0)
+        .transition(motion::rise(motion::MODERATE, motion::MODERATE_EXIT, -6.0))
+        .role("dialog")
+        .label(format!("Run from {}", card.author))
+        .child(
+            col().px(12.0)
+                .pt(10.0)
+                .pb(12.0)
+                .gap(6.0)
+                .child(row().gap(8.0).items_center().child(icon(&glyphs::SPARKLE, 14.0).color(c.ink)).child(text(format!("Run from {} \u{b7} {} {step_word}", card.author, card.steps)).font(ty::LABEL).color(c.ink_muted)))
+                .child(text(format!("{} added, {} changed, {} removed", card.added, card.changed, card.removed)).font(ty::BODY_STRONG).color(c.ink).truncate())
+                .children(blocked.then(|| text("You changed the design during this run. Undo run stops at your change.").font(ty::LABEL).color(c.warning).wrap())),
+        )
+        .child(commands.mx(8.0))
+        .child(
+            row().padding(8.0).pt(12.0).gap(8.0).items_center()
+                .child(spacer())
+                .child(button(s, "keep-run", "Keep", s.keymap.caps(Action::KeepAgentRun), false).on_press(|s: &mut State| s.run(Action::KeepAgentRun)))
+                .child(button(s, "undo-run", "Undo run", s.keymap.caps(Action::UndoAgentRun), true).on_press(|s: &mut State| s.run(Action::UndoAgentRun))),
+        )
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use kelvin_ax::ax::TOOLS;
+    use kelvin_ax::do_keys::Keys;
+    use kelvin_ax::do_tool::{Answer, run};
+
+    use super::activity;
+
+    type Log = Vec<(String, Value)>;
+
+    fn recorded(log: &mut Log, tool: &str, args: Value) -> Result<Answer, String> {
+        log.push((tool.to_owned(), args));
+        Ok(Answer { text: "{}".to_owned(), png_base64: Vec::new() })
+    }
+
+    #[test]
+    fn the_presence_line_never_shows_a_tool_name() {
+        let mut tools: Vec<&str> = TOOLS.iter().map(|def| def.name).collect();
+        tools.extend(["open", "do", "execute", "plugin", "vcs", "project", "preview_batch", "redo"]);
+        for tool in &tools {
+            let words = activity(tool, &json!({}));
+            assert!(!words.is_empty() && words != *tool && words != tool.replace('_', " "), "{tool}: {words}");
+        }
+        assert_eq!(activity("render", &json!({})), "Looking at the board");
+        assert_eq!(activity("render", &json!({ "view": "schematic" })), "Looking at the schematic");
+        assert_eq!(activity("search", &json!({})), "Looking for a command");
+        assert_eq!(activity("open", &json!({})), "Opening the design");
+        assert_eq!(activity("check", &json!({})), "Running the check");
+        assert_eq!(activity("execute", &json!({ "why": "Moving 6 capacitors near U3" })), "Moving 6 capacitors near U3");
+        let long = "x".repeat(120);
+        assert_eq!(activity("do", &json!({ "why": long })).chars().count(), 80);
+    }
+
+    #[test]
+    fn why_reaches_the_inner_call_truncated_at_eighty_characters() {
+        let mut log = Log::new();
+        run(&mut log, &mut Keys::default(), recorded, json!({ "code": "return 1;", "verify": "none", "why": "y".repeat(120) })).unwrap();
+        let sent = log.iter().find(|(tool, _)| tool == "execute").expect("the execute inner call").1["why"].as_str().unwrap();
+        assert_eq!(sent.chars().count(), 80);
+        let mut log = Log::new();
+        run(&mut log, &mut Keys::default(), recorded, json!({ "code": "return 1;", "verify": "none" })).unwrap();
+        let sent = log.iter().find(|(tool, _)| tool == "execute").expect("the execute inner call").1.clone();
+        assert!(sent.get("why").is_none(), "{sent}");
+    }
 }

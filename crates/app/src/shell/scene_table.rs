@@ -542,6 +542,13 @@ Produce PCB")),
     ("agent-ghost-removed", agentbar::scenes::removed),
     ("agent-ghost-stale", agentbar::scenes::stale),
     ("agent-ghost-stale-unplaced", agentbar::scenes::stale_before_the_ghost),
+    ("agent-presence", agentbar::scenes::presence_why),
+    ("agent-run", agentbar::scenes::run_card),
+    ("agent-run-stale", agentbar::scenes::run_card_stale),
+    ("agent-run-dark", |s| {
+        agentbar::scenes::run_card(s);
+        s.show_appearance_of_app(crate::theme::Appearance::Cold);
+    }),
     ("agent-bar-dark", |s| {
         agentbar::scenes::bar(s);
         s.show_appearance_of_app(crate::theme::Appearance::Cold);

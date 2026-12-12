@@ -229,10 +229,32 @@ pub struct Proposal {
     pub files: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentMode {
+    #[default]
+    Review,
+    ApplyThenReview,
+}
+
+#[derive(Clone, Debug, PartialEq, Hash)]
+pub struct RunCard {
+    pub session: u64,
+    pub author: String,
+    pub lines: Vec<(String, usize, usize, usize)>,
+    pub added: usize,
+    pub changed: usize,
+    pub removed: usize,
+    pub steps: usize,
+    pub at_depth: usize,
+    pub person_changed: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Hash, Default)]
 pub struct AgentStatus {
     pub session: Option<AgentSession>,
     pub proposal: Option<Proposal>,
+    pub mode: AgentMode,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
