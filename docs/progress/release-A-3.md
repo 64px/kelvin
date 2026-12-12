@@ -81,7 +81,7 @@ Other paths to ngspice:
 
 ## Open
 
-- Batches 1 and 2 are in `v02`. A7d waits on W4A (todo), the only package left. Agent text is at 4493 of 4500 B: a batch that adds a byte cuts one.
+- Batches 1 and 2 are in `v02`. A7d waits on W4A (todo), the only package left. Agent text is at 4487 of 4500 B: a batch that adds a byte cuts one.
 - All lane worktrees of this group are removed.
 - `kelvin plugin run` and `plugin test` run a Python plugin under any `KELVIN_LEVEL` (the CLI passes level `all`). Same kind of door as the jobset; unchanged, asked the orchestrator.
 - A session below `all` can still write SPICE directives into a schematic; they run when a person or a level `all` session simulates it, as in KiCad.

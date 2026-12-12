@@ -2,6 +2,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 mod save;
+#[cfg(test)]
+mod view_tests;
 mod views;
 
 use views::{render_3d, render_layers, render_library};
