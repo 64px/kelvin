@@ -1112,6 +1112,7 @@ pub fn via_track_scene(s: &mut State) {
     let (middle, along) = (V2::new((a.x + b.x) / 2, (a.y + b.y) / 2), (b - a).euclidean_norm().max(1) as f64);
     let aside = V2::new((-(b.y - a.y) as f64 / along * f64::from(width) / 4.0) as i32, ((b.x - a.x) as f64 / along * f64::from(width) / 4.0) as i32);
     let point = screen(s, editor(s).mirror(s, middle + aside));
+    s.ui.pointer = Some(point);
     moved(s, point, Mods::default());
 }
 
