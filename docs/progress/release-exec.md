@@ -3,7 +3,11 @@
 Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5` on the MacBook (Claude Opus 5.5). Started 2026-12-09 22:48 by `date`.
 Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `LEAD-BRIEF.md`. Each lead keeps `docs/progress/release-<group>.md`.
 
-## PAUSED 2026-12-10 15:3x by the owner
+## RESUMED 2026-12-12 11:2x by the owner
+
+The owner's words: "ok resume everything go implement everything we need to rip." All 11 leads with work were messaged in their own threads (thread ids take the form `thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A<task>`); the liveness cron is 0a6c5dc1 (hourly at :17). A-2 reports its group complete (15 of 15). Disk at resume: MacBook 26 GB free (the owner works on it), PC C 56 GB, D 119 GB.
+
+## PAUSED 2026-12-10 15:3x by the owner (history)
 
 The owner's words: "can you just pause all the subagents? like literally just stop them ... i need to save my claude usage since i need to do work on a hackathon project."
 
