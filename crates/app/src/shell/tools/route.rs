@@ -476,9 +476,6 @@ pub fn action(s: &mut State, a: Action) -> bool {
             return true;
         }
         Action::RouteAutoroute => {
-            if s.ui.view != crate::shell::View::Board && crate::shell::workspace::split::shows(s, crate::shell::View::Board) {
-                crate::shell::workspace::split::focus(s, crate::shell::View::Board);
-            }
             autoroute_selected(s);
             let via = crate::shell::dock::via_of(s);
             crate::shell::dock::open_tab(s, crate::shell::dock::BottomTab::Autoroute, via);

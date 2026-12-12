@@ -5,7 +5,7 @@ use super::chrome::caps;
 use super::keymap::Action;
 use super::workspace::split;
 use kelvin_engine::geom::V2;
-use super::{State, View};
+use super::{State, View, icons};
 use crate::theme::{Colors, motion, radius, space, step, text as ty};
 
 const SEGMENTS: [(View, &str, &str, f32, Action); 6] = [
@@ -20,10 +20,12 @@ const SEGMENTS: [(View, &str, &str, f32, Action); 6] = [
 const SEGMENT_H: f32 = space::ROW_H - 4.0;
 pub(super) const SWITCH_W: f32 = 420.0;
 
-pub(super) fn switch(s: &State) -> El {
+pub(super) const ICON_SWITCH_W: f32 = 6.0 * space::ICON_BUTTON + 4.0;
+
+pub(super) fn switch(s: &State, width: f32) -> El {
     let c = &s.theme.c;
     let other_half = split::showing_both(s).then(|| {
-        let pair = s.workspace.split;
+        let pair = *s.split;
         if pair.left == s.ui.view { pair.right } else { pair.left }
     });
     let mut x = 0.0;
@@ -31,6 +33,16 @@ pub(super) fn switch(s: &State) -> El {
     let mut segments = Vec::new();
     for (view, name, help, w, action) in SEGMENTS {
         let on = !s.manager.shown && s.ui.view == view;
+        let ink = if on { c.ink } else { c.ink_muted };
+        let (w, face) = if width == ICON_SWITCH_W {
+            let glyph = match view {
+                View::Board => &icons::ROUTE, View::Schematic => &icons::SHEET, View::Gerber => &icons::LAYERS,
+                View::Board3d => &icons::PACKAGE, View::Footprint => &icons::PAD, View::Symbol => &icons::SYMBOL,
+            };
+            (space::ICON_BUTTON, icon(glyph, 14.0).color(ink))
+        } else {
+            (w, text(name).font(ty::BODY_MEDIUM).color(ink).motion(motion::AT_ONCE))
+        };
         let dotted = other_half == Some(view);
         if on {
             indicator = Some((x, w));
@@ -52,7 +64,7 @@ pub(super) fn switch(s: &State) -> El {
                     s.manager.shown = false;
                     s.run(action);
                 })
-                .child(text(name).font(ty::BODY_MEDIUM).color(if on { c.ink } else { c.ink_muted }).motion(motion::AT_ONCE))
+                .child(face)
                 .children(dot),
         );
     }
@@ -67,7 +79,7 @@ pub(super) fn switch(s: &State) -> El {
             .motion(motion::AT_ONCE)
     });
     el().key("view-switch")
-        .w(SWITCH_W)
+        .w(width)
         .padding(step::HALF)
         .radius(radius::SEGMENTED)
         .fill(c.active)

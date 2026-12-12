@@ -5,6 +5,7 @@ mod memory;
 pub(crate) mod scenes;
 pub(crate) mod shared;
 pub(crate) mod split;
+pub(crate) mod split_memory;
 pub(crate) mod sync;
 
 use std::path::{Path, PathBuf};
@@ -19,7 +20,7 @@ pub use memory::resident_bytes;
 pub struct Workspace {
     tabs: Vec<Tab>,
     active: usize,
-    pub split: split::Split,
+    pub split_dock: Option<super::dock::Layout>,
     pub bom: bom::Bom,
     pub circuit: Option<circuit::Clip>,
     pub written: Vec<PathBuf>,
@@ -106,6 +107,10 @@ fn hand_tab_to(from: &mut State, to: &mut State) {
     from.palette.swap_fields(&mut to.palette, &[Class::Tab]);
     from.ui.swap_fields(&mut to.ui, &[Class::Carried]);
     to.palette.menu = None;
+    if to.split.on || from.split.on {
+        super::dock::reflect(to);
+        split::settle(to, false);
+    }
     hand_agents_back(from, to);
 }
 
@@ -456,6 +461,8 @@ pub fn run(s: &mut State, action: Action) {
             step(s, false);
         }
         Action::SplitView => split::toggle(s),
+        Action::FocusLeftHalf => split::focus(s, s.split.left),
+        Action::FocusRightHalf => split::focus(s, s.split.right),
         Action::SplitViewModel => split::toggle_model(s),
         Action::SplitSchematic3d => split::toggle_schematic_model(s),
         Action::SwapSplitSides => split::swap(s),

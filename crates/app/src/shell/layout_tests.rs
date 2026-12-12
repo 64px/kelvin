@@ -144,7 +144,7 @@ fn the_canvas_is_the_free_rectangle_at_every_window_size() {
 
 #[test]
 fn the_editor_switch_never_overlaps_the_title_or_the_right_cluster() {
-    for width in [960.0, 1100.0, 1280.0, 1440.0] {
+    for width in [640.0, 700.0, 960.0, 1100.0, 1280.0, 1440.0] {
         for name in ["pic_programmer", "a_very_long_project_name_for_the_second_revision_of_the_programmer_board"] {
             let mut rt = open_pic(width, 800.0);
             rt.update(move |s: &mut State, _| s.doc.project = name.to_owned());
@@ -157,7 +157,8 @@ fn the_editor_switch_never_overlaps_the_title_or_the_right_cluster() {
                 assert!(rect[0] >= bar[0] && rect[0] + rect[2] <= bar[0] + bar[2], "{width} {name}: {rect:?} leaves the bar {bar:?}");
             }
             assert!(title[0] + title[2] <= switch[0], "{width} {name}: the title {title:?} runs into the switch {switch:?}");
-            assert!(switch[0] + switch[2] <= search[0], "{width} {name}: the switch {switch:?} runs into the search field {search:?}");
+            let split = rect_of(&rt, "view-split");
+            assert!(switch[0] + switch[2] <= split[0] && split[0] + split[2] <= search[0], "{width} {name}: the switch {switch:?} runs into the search field {search:?}");
             assert!(search[0] + search[2] <= checks[0], "{width} {name}: the search field runs into Checks");
         }
     }
@@ -574,13 +575,13 @@ fn the_bottom_dock_keeps_the_stored_tab_while_the_focus_is_elsewhere() {
     assert!(rect_opt(&rt, "bottom-tab-autoroute").is_some(), "the board half shows its stored Autoroute tab");
     rt.update(|s: &mut State, _| s.set_view(View::Schematic));
     frames(&mut rt, 3);
-    rt.update(|s: &mut State, _| stored = s.ui.split_dock.tab);
+    rt.update(|s: &mut State, _| stored = s.workspace.split_dock.unwrap().tab);
     assert!(rect_opt(&rt, "bottom-tab-checks").is_some() && rect_opt(&rt, "bottom-tab-autoroute").is_none(), "the schematic half offers Checks first, not the stored Autoroute tab");
     assert_eq!(stored, super::dock::BottomTab::Autoroute, "showing the fallback tab does not rewrite the stored tab");
     rt.update(|s: &mut State, _| s.set_view(View::Board));
     frames(&mut rt, 3);
     assert!(rect_opt(&rt, "bottom-tab-autoroute").is_some(), "the board half shows Autoroute again when the focus returns");
-    rt.update(|s: &mut State, _| stored = s.ui.split_dock.tab);
+    rt.update(|s: &mut State, _| stored = s.workspace.split_dock.unwrap().tab);
     assert_eq!(stored, super::dock::BottomTab::Autoroute);
 }
 
@@ -591,7 +592,7 @@ fn a_narrow_window_pauses_the_split_after_the_docks_give_way() {
         frames(&mut rt, 2);
         let shown_inspector = rect_opt(&rt, "inspector-dock").map_or(0.0, |rect| rect[2]);
         let mut seen = (false, true);
-        rt.update(|s: &mut State, _| seen = (s.workspace.split.on, super::workspace::split::active(s)));
+        rt.update(|s: &mut State, _| seen = (s.split.on, super::workspace::split::active(s)));
         assert!(rect_opt(&rt, "sidebar").is_none(), "{width} wide: the sidebar gives way first");
         assert!((shown_inspector - inspector_w).abs() <= 0.6, "{width} wide: the inspector is {shown_inspector}, hand-computed {inspector_w}");
         assert_eq!(seen, (true, active), "{width} wide: the split stays on and is active={active}");
@@ -633,7 +634,7 @@ fn the_split_control_toggles_and_its_menu_lists_the_available_partners() {
     };
     press(&mut rt, toggle);
     let mut on = true;
-    rt.update(|s: &mut State, _| on = s.workspace.split.on);
+    rt.update(|s: &mut State, _| on = s.split.on);
     assert!(!on, "a press on the split control closes the split");
     let chevron = rect_of(&rt, "view-split-menu");
     press(&mut rt, chevron);

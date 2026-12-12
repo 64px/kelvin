@@ -292,10 +292,11 @@ pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
     let title_x = if frame.sidebar > 0.0 { frame.sidebar + 12.0 } else if editing { toggle_x + TOGGLE_BESIDE_TITLE } else { bare_title_x(cx, !home) };
     let right_w = cx.layout_size("bar-right").map_or(RIGHT_UNMEASURED, |[w, _]| w);
     let switch_end = window_w - space::EDGE - right_w - GAP;
-    let switch_max = (switch_end - hud::SWITCH_W).max(title_x + TITLE_MIN + GAP);
+    let switch_w = if switch_end - title_x - TITLE_MIN - GAP < hud::SWITCH_W { hud::ICON_SWITCH_W } else { hud::SWITCH_W };
+    let switch_max = (switch_end - switch_w).max(title_x + TITLE_MIN + GAP);
     let room = if home { switch_end - title_x } else { (switch_max - GAP - title_x).max(TITLE_MIN) };
     let title_w = cx.layout_size(project_menu::ANCHOR).map_or(TITLE_UNMEASURED, |[w, _]| w);
-    let switch_x = ((window_w - hud::SWITCH_W) / 2.0).max(title_x + title_w + GAP).min(switch_max);
+    let switch_x = ((window_w - switch_w) / 2.0).max(title_x + title_w + GAP).min(switch_max);
     let title = if home { home_button(c) } else { title_button(s, room) };
     let menu = (!cfg!(target_os = "macos") && !home).then(|| {
         let open = s.palette.menu.as_ref().is_some_and(|menu| menu.anchor == Some(super::palette::menubar::BUTTON));
@@ -326,7 +327,7 @@ pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
         .children(menu)
         .children(sidebar)
         .child(stop(title, 1).absolute(local(title_x), ITEM_Y))
-        .children((!home).then(|| stop(hud::switch(s), 1).absolute(local(switch_x), ITEM_Y)))
+        .children((!home).then(|| stop(hud::switch(s, switch_w), 1).absolute(local(switch_x), ITEM_Y)))
         .child(right_cluster(s, window_w, editing, frame))
 }
 

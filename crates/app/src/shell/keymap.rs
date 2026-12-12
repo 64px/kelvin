@@ -223,7 +223,7 @@ pub enum Action {
     NewTab,
     NextTab,
     PreviousTab,
-    SplitView, SplitViewModel, SplitSchematic3d, SwapSplitSides, SplitWithSchematic, SplitWithBoard, SplitWith3d, CloseSplit, FullWidthPane,
+    SplitView, FocusLeftHalf, FocusRightHalf, SplitViewModel, SplitSchematic3d, SwapSplitSides, SplitWithSchematic, SplitWithBoard, SplitWith3d, CloseSplit, FullWidthPane,
     ToggleBoardCheck,
     ToggleBom,
     CopyCircuit,
@@ -1080,8 +1080,9 @@ const ROWS: &[Row] = &[
     Row(Action::NewTab, "kelvin.Workspace.newTab", "Open Another Project", "File", Scope::Everywhere, "mod+alt+t"),
     Row(Action::NextTab, "kelvin.Workspace.nextTab", "Show the next project", "View", Scope::Everywhere, "mod+shift+bracketright"),
     Row(Action::PreviousTab, "kelvin.Workspace.previousTab", "Show the previous project", "View", Scope::Everywhere, "mod+shift+bracketleft"),
-    Row(Action::SplitView, "kelvin.Workspace.splitView", "Show the schematic and the board side by side", "View", Scope::Everywhere, "mod+shift+backslash"), Row(Action::SplitViewModel, "kelvin.Workspace.splitViewModel", "Show the board and the 3D view side by side", "View", Scope::Everywhere, ""),
-    Row(Action::SplitSchematic3d, "kelvin.Workspace.splitSchematic3d", "Show the schematic and the 3D view side by side", "View", Scope::Everywhere, ""), Row(Action::SwapSplitSides, "kelvin.Workspace.swapSplitSides", "Swap the two sides of the split", "View", Scope::Everywhere, ""),
+    Row(Action::FocusLeftHalf, "kelvin.Workspace.focusLeftHalf", "Move focus to the left editor", "View", Scope::Everywhere, "mod+alt+left"), Row(Action::FocusRightHalf, "kelvin.Workspace.focusRightHalf", "Move focus to the right editor", "View", Scope::Everywhere, "mod+alt+right"),
+    Row(Action::SplitView, "kelvin.Workspace.splitView", "Toggle split view", "View", Scope::Everywhere, "mod+shift+backslash"), Row(Action::SplitViewModel, "kelvin.Workspace.splitViewModel", "Show the board and the 3D view side by side", "View", Scope::Everywhere, ""),
+    Row(Action::SplitSchematic3d, "kelvin.Workspace.splitSchematic3d", "Show the schematic and the 3D view side by side", "View", Scope::Everywhere, ""), Row(Action::SwapSplitSides, "kelvin.Workspace.swapSplitSides", "Swap the two sides of the split", "View", Scope::Everywhere, "mod+alt+shift+backslash"),
     Row(Action::SplitWithSchematic, "kelvin.Workspace.splitWithSchematic", "Split with Schematic", "View", Scope::Everywhere, ""), Row(Action::SplitWithBoard, "kelvin.Workspace.splitWithBoard", "Split with Board", "View", Scope::Everywhere, ""),
     Row(Action::SplitWith3d, "kelvin.Workspace.splitWith3d", "Split with 3D Viewer", "View", Scope::Everywhere, ""), Row(Action::CloseSplit, "kelvin.Workspace.closeSplit", "Close Split", "View", Scope::Everywhere, ""),
     Row(Action::FullWidthPane, "kelvin.Workspace.fullWidthPane", "Give the focused side of the split the full width", "View", Scope::Everywhere, "mod+alt+backslash"),
@@ -1561,6 +1562,5 @@ impl Keymap {
         self.binding(action).keys.chords_on(platform).first().map(|c| c.keycaps_on(platform)).unwrap_or_default()
     }
 }
-
 #[cfg(test)]
 mod tests;

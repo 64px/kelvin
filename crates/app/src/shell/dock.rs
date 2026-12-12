@@ -266,7 +266,7 @@ pub(crate) fn slide_progress(now: f64, started: f64) -> f32 {
 
 pub(crate) fn layout_of(s: &State) -> &Layout {
     if split::stored_both(s) {
-        &s.ui.split_dock
+        s.workspace.split_dock.as_ref().unwrap_or(&s.ui.docks[kind_of(s.ui.view)])
     } else {
         &s.ui.docks[kind_of(s.ui.view)]
     }
@@ -274,7 +274,7 @@ pub(crate) fn layout_of(s: &State) -> &Layout {
 
 pub(crate) fn seed_split_layout(s: &mut State) {
     let focused = s.ui.docks[kind_of(s.ui.view)];
-    *s.ui.split_dock = focused;
+    s.workspace.split_dock.get_or_insert(focused);
     reflect(s);
 }
 
@@ -328,7 +328,8 @@ pub fn bottom_tab(s: &State) -> BottomTab {
 
 pub(crate) fn layout_mut(s: &mut State) -> &mut Layout {
     if split::stored_both(s) {
-        &mut s.ui.split_dock
+        let focused = s.ui.docks[kind_of(s.ui.view)];
+        s.workspace.split_dock.get_or_insert(focused)
     } else {
         let kind = kind_of(s.ui.view);
         &mut s.ui.docks[kind]
@@ -556,16 +557,14 @@ pub fn load(s: &mut State, dir: &Path) {
             s.ui.docks[kind] = Layout::from_value(value, kind);
         }
     }
+    s.workspace.split_dock = section.get("split").filter(|v| v.is_object()).map(|v| Layout::from_value(v, 0));
     reflect(s);
 }
 
 pub fn save(s: &State) {
-    if split::stored_both(s) {
-        return;
-    }
     let Some(dir) = kelvin_engine::project::user_settings_dir().filter(|_| !crate::dialogs::session_only()) else { return };
-    let kind = kind_of(s.ui.view);
-    crate::update_notice::remember_in(&dir, "docks", kind_name(kind), s.ui.docks[kind].to_value());
+    let key = if split::stored_both(s) { "split" } else { kind_name(kind_of(s.ui.view)) };
+    crate::update_notice::remember_in(&dir, "docks", key, layout_of(s).to_value());
 }
 
 fn set_width(s: &mut State, side: Side, value: f32, max_bottom: f32) {

@@ -3,7 +3,6 @@
 use kelvin_engine::action::find_action;
 use kelvin_engine::i18n::DEFAULT_LABEL;
 use kelvin_render::pcb::HighContrastMode;
-
 use super::super::keymap::{Action, Preset, kicad_caps};
 use super::super::language;
 use super::super::model::Units;

@@ -85,9 +85,11 @@ impl State {
         self.tools.select.hover = None;
         let ghost = self.sheet_ghost_shown();
         let sheet_shown = super::workspace::split::shows(self, View::Schematic);
+        let hide_sheet = self.flash_hides(View::Schematic);
         if let Some(sheets) = self.sheets.as_mut().filter(|_| !ghost) {
             if sheet_shown {
-                sheets.emphasize(&mut self.canvases[SHEET].scene, &self.selected, &self.focus_items);
+                let empty = HashSet::new();
+                sheets.emphasize(&mut self.canvases[SHEET].scene, if hide_sheet { &empty } else { &self.selected }, &self.focus_items);
             }
             sheets.emphasis_stale = !sheet_shown;
         }
@@ -111,12 +113,13 @@ impl State {
     }
 
     pub(crate) fn board_emphasis(&self) -> super::pcb::BoardEmphasis {
-        let mut brightened = HashSet::clone(&self.selected);
+        let selected = if self.flash_hides(View::Board) { Default::default() } else { self.selected.clone() };
+        let mut brightened = HashSet::clone(&selected);
         brightened.extend(self.ghost_lit().into_iter().flatten().copied());
         brightened.extend(super::tools::brightened(self));
         brightened.extend(self.focus_items.iter().copied());
         let nets = self.net.into_iter().chain(self.also_nets.iter().copied()).collect();
-        super::pcb::BoardEmphasis { selected: self.selected.clone(), brightened, nets }
+        super::pcb::BoardEmphasis { selected, brightened, nets }
     }
 
     pub fn set_net(&mut self, net: Option<i32>) {
@@ -341,7 +344,7 @@ impl State {
     }
 
     pub(super) fn cross_probing(&self) -> &kelvin_engine::settings::app_settings_params::AppSettingsParams {
-        if self.ui.view == View::Board { &self.ui.pcbnew.base.params } else { &self.ui.eeschema.base.params }
+        if matches!(self.ui.view, View::Board | View::Board3d) { &self.ui.pcbnew.base.params } else { &self.ui.eeschema.base.params }
     }
 
     pub fn cross_probe(&mut self, animate: bool) {

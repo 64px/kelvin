@@ -16,14 +16,14 @@ pub(super) fn offered(s: &State, name: &str) -> bool {
         "kelvin.Workspace.splitWithBoard" => View::Board,
         "kelvin.Workspace.splitWith3d" => View::Board3d,
         "kelvin.Workspace.swapSplitSides" => return split::active(s),
-        "kelvin.Workspace.closeSplit" => return s.workspace.split.on,
+        "kelvin.Workspace.closeSplit" => return s.split.on,
         _ => return true,
     };
     s.ui.view != partner && split::available(s, partner)
 }
 
 pub(super) fn paired(s: &State, action: Action) -> Option<bool> {
-    let pair = s.workspace.split;
+    let pair = *s.split;
     let paired = |partner| Some(pair.on && pair.holds(s.ui.view) && pair.holds(partner));
     match action {
         Action::SplitWithSchematic => paired(View::Schematic),

@@ -473,7 +473,7 @@ pub struct Ui {
     Window pub panels: bool,
     Window pub layers_open: bool,
     Window pub inspector_open: bool,
-    Window pub docks: Box<[dock::Layout; 6]>, Window pub split_dock: Box<dock::Layout>,
+    Window pub docks: Box<[dock::Layout; 6]>,
     Window pub slide: Option<dock::Slide>,
     Window pub action_by_key: bool,
     Window pub window_size: [f32; 2],
@@ -679,7 +679,7 @@ pub struct State {
     Tab pub local_origins: [V2; 5],
     Tab pub imperial_unit: Units,
     Tab pub idle_units: [(Units, Units); 6],
-    Window pub workspace: Box<workspace::Workspace>,
+    Window pub workspace: Box<workspace::Workspace>, Tab pub split: Box<workspace::split::Split>,
     Tab pub sync: Box<workspace::sync::Sync>,
 }
 }
@@ -789,7 +789,7 @@ impl State {
                 panels: true,
                 layers_open: true,
                 inspector_open: true,
-                docks: Box::new(dock::Layout::all_defaults()), split_dock: Box::new(dock::Layout::defaults(0)),
+                docks: Box::new(dock::Layout::all_defaults()),
                 slide: None,
                 action_by_key: false,
                 window_size: [1440.0, 900.0],
@@ -988,7 +988,7 @@ impl State {
             local_origins: [V2::ZERO; 5],
             imperial_unit: Units::Inch,
             idle_units: [(Units::Mm, Units::Inch); 6],
-            workspace: Box::default(),
+            workspace: Box::default(), split: Box::default(),
             sync: Box::default(),
         }
     }
@@ -1101,6 +1101,7 @@ impl State {
         crate::dialogs::pcb::migrate_3d_models::after_load(self);
         self.start_first_save_backup();
         workspace::sync::baseline(self);
+        workspace::split_memory::restore(self);
         self.clear_checks_for_a_new_document();
         kelvin_engine::trace::mark("install: done");
     }
@@ -1705,19 +1706,16 @@ impl State {
         if self.ui.view == view {
             return;
         }
-        let split_open = self.workspace.split.on;
+        let split_open = self.split.on;
         workspace::split::on_view_chosen(self, view);
         tools::close_cards(self);
         tools::selection_tool(self);
         self.idle_units[self.ui.view as usize] = (self.doc.cursor.units, self.imperial_unit);
         (self.doc.cursor.units, self.imperial_unit) = self.idle_units[view as usize];
         self.ui.view = view;
-        if split_open {
-            workspace::split::settle(self, false);
-        }
+        if split_open { workspace::split::view_changed(self); }
         self.checks_follow_view(view);
         self.ui.marquee = None;
-        self.doc.selection = None;
         let marked = std::mem::take(&mut self.probe_other);
         let probe = marked && (!matches!(view, View::Schematic | View::Board) || self.cross_probing().cross_probing_on_selection);
         if probe && view == View::Schematic {
@@ -1954,6 +1952,7 @@ impl State {
         if self.ds.is_some() && drawing_sheet_editor::run(self, a) {
             return;
         }
+        if a == Action::RouteAutoroute { workspace::split::focus(self, View::Board); }
         let view = self.ui.view.canvas();
         if self.ui.view == View::Footprint && tools::pad_action(self, a) {
             return;
@@ -2130,7 +2129,7 @@ impl State {
                     self.symbol_pin_library(pinned);
                 }
             }
-            Action::NewTab | Action::NextTab | Action::PreviousTab | Action::SplitView | Action::SplitViewModel | Action::SplitSchematic3d | Action::SwapSplitSides | Action::SplitWithSchematic | Action::SplitWithBoard | Action::SplitWith3d | Action::CloseSplit | Action::FullWidthPane | Action::ToggleBoardCheck | Action::ToggleBom | Action::CopyCircuit | Action::PasteCircuit => workspace::run(self, a),
+            Action::NewTab | Action::NextTab | Action::PreviousTab | Action::SplitView | Action::FocusLeftHalf | Action::FocusRightHalf | Action::SplitViewModel | Action::SplitSchematic3d | Action::SwapSplitSides | Action::SplitWithSchematic | Action::SplitWithBoard | Action::SplitWith3d | Action::CloseSplit | Action::FullWidthPane | Action::ToggleBoardCheck | Action::ToggleBom | Action::CopyCircuit | Action::PasteCircuit => workspace::run(self, a),
             Action::ViewBoard => self.set_view(View::Board),
             Action::ViewSchematic => self.set_view(View::Schematic),
             Action::FootprintEditor => self.show_footprint_editor(),
@@ -3140,7 +3139,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let strips = !s.manager.shown && !welcome;
     let mut free_notices = col().key("free-notices").gap(8.0).items_center();
     let mut has_notice = false;
-    if let Some(bar) = find_bar::view(s) {
+    if let Some(bar) = find_bar::view(s, &frame) {
         free_notices = free_notices.child(bar.tab_index(2));
         has_notice = true;
     }
