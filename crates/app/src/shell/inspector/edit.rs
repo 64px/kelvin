@@ -276,7 +276,7 @@ impl State {
 
     pub fn commit_edit(&mut self, tx: &mut Tx) -> bool {
         if self.editing_object().is_some() {
-            self.ui.inspect = Draft::default();
+            *self.ui.inspect = Draft::default();
             return true;
         }
         let d = &self.ui.inspect;
