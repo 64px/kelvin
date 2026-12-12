@@ -38,7 +38,7 @@ pub(super) const ADD_POWER_FLAG: CommandDef = CommandDef {
 };
 
 const ANGLES: [i64; 4] = [0, 90, 180, 270];
-const EXPECTED_ANGLE: i64 = -1;
+const EXPECTED_ANGLE: i64 = 90;
 fn max_error() -> i32 {
     DrawingSettings::default().max_error
 }
@@ -194,6 +194,9 @@ mod tests {
         let host_box = symbol_body_bbox(host, screen.lib_symbols.get(&host.sch_symbol_library_name()), false, max_error());
         let flag_box = symbol_body_bbox(&flag, screen.lib_symbols.get(&flag.sch_symbol_library_name()), false, max_error());
         assert!(!flag_box.intersects(&host_box), "flag {flag_box:?} covers host {host_box:?}");
+        let mut at_zero = flag.clone();
+        at_zero.transform.set_orientation(orientation(0, "none"));
+        assert!(symbol_body_bbox(&at_zero, screen.lib_symbols.get(&at_zero.sch_symbol_library_name()), false, max_error()).intersects(&host_box), "angle 0 would cover the host");
         engine.undo().unwrap();
         assert!(placed_flag(&engine).is_none(), "one undo removes the flag");
     }
