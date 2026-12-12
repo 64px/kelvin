@@ -770,7 +770,7 @@ fn split_project(tag: &str) -> State {
 }
 
 fn pair(s: &State) -> (View, View) {
-    (s.workspace.split.left, s.workspace.split.right)
+    (s.split.left, s.split.right)
 }
 
 #[test]
@@ -801,7 +801,7 @@ fn choosing_an_editor_in_a_split_follows_one_rule() {
         let mut s = split_project("split-rule");
         super::split::toggle_model(&mut s);
         chosen.iter().for_each(|view| s.set_view(*view));
-        assert_eq!((s.workspace.split.on, pair(&s), s.ui.view, super::split::active(&s)), (on, sides, focused, shown), "chose {chosen:?}");
+        assert_eq!((s.split.on, pair(&s), s.ui.view, super::split::active(&s)), (on, sides, focused, shown), "chose {chosen:?}");
     }
 }
 
@@ -810,9 +810,9 @@ fn the_full_width_half_follows_the_focus() {
     let mut s = split_project("split-full");
     super::split::toggle(&mut s);
     super::split::full_width(&mut s);
-    assert_eq!(s.workspace.split.full, Some(View::Board));
+    assert_eq!(s.split.full, Some(View::Board));
     s.set_view(View::Schematic);
-    assert_eq!(s.workspace.split.full, Some(View::Schematic), "the focused half is never the hidden one");
+    assert_eq!(s.split.full, Some(View::Schematic), "the focused half is never the hidden one");
 }
 
 #[test]
@@ -820,9 +820,9 @@ fn the_split_pauses_for_a_single_view_editor_and_resumes() {
     let mut s = split_project("split-pause");
     super::split::toggle(&mut s);
     s.set_view(View::Gerber);
-    assert!(s.workspace.split.on && !super::split::active(&s));
+    assert!(s.split.on && !super::split::active(&s));
     s.set_view(View::Footprint);
-    assert!(s.workspace.split.on && !super::split::active(&s), "a second single view editor keeps the paused split");
+    assert!(s.split.on && !super::split::active(&s), "a second single view editor keeps the paused split");
     s.set_view(View::Board);
     assert!(super::split::active(&s));
 }
@@ -836,7 +836,7 @@ fn a_split_needs_two_available_views() {
     super::split::toggle(&mut s);
     s.canvases[crate::shell::BOARD].scene = kelvin_render::Scene::new(kelvin_render::Rgb::default());
     super::split::toggle(&mut s);
-    assert!(!s.workspace.split.on, "with no board there is nothing to split");
+    assert!(!s.split.on, "with no board there is nothing to split");
 }
 
 #[test]

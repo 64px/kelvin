@@ -608,6 +608,7 @@ impl State {
         });
         let selected = footprint.map(|footprint| footprint.uuid).into_iter().collect();
         self.set_selection(selected);
+        self.probe_other = crate::shell::workspace::split::showing_both(self);
         self.show_3d_status();
     }
 

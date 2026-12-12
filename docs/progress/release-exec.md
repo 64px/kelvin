@@ -2,6 +2,16 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-12 · 23:22 UTC W batch 7 and recovery
+
+104 of 165 packages merged. The W7 merge triggers the next full workspace suite. W5B and W5C have PC evidence. L2 still needs live Mac shortcut delivery and a quit and reopen with the divider at 0.3.
+
+T3 confirmed ten interrupted jobs. All ten resumed in the original sessions after setting Astra 6.3 Low and the default service tier again. Readback after launch matched on all ten. Use Low with Fast off on every restart. Check the shared inbox for handoffs. U4l has since finished its implementation.
+
+T-C has T4a at `7efce8fc7` and the integration patch `inbox/T4a-shell.patch` for the relocated Agents type and file sizes. Keep O-L's First run and both sets of actions. U-3 has U4k2, U4n and U4l. Verify optional rule dimensions, Panelizer's project boundary and Preferences after integration. U-2 has U2i including 42 labels missed by the old check. R-2 has started X1 counters and S5a experiments. X1 has no approval.
+
+The handoff correction at `eb522931a` distinguishes syntax reprinting from model saves. The previous syntax result cannot stand in for board and schematic model comparisons. The orchestrator is checking L3 coverage.
+
 ## 2026-12-12 · 21:50 UTC C2 held for two corrections
 
 T-C batch 10 at `816be54e0` passed 5 app, 8 engine and 2 policy tests on the PC. All 10 pic_programmer files roundtripped unchanged. The empty board produced no files. A copy with an outline exported 12 files with no errors or warnings. I reviewed all seven pictures in `~/Honey/kelvin-wt/int-T-C/target/tc-b10-42c83b56e/`. Both selectors and Create fit at 960 and 1440. Board Setup showed 0.1 mm track and clearance. The copper-to-edge warning wraps its unit to a separate line.
@@ -289,6 +299,7 @@ The owner's words: "can you just pause all the subagents? like literally just st
 | 2026-12-12 17:0x | A-3 5 | 83d565d69 | SECURITY: `kelvin plugin trust` refuses a Python plugin under KELVIN_LEVEL below all and records nothing (app Trust button unchanged; no agent tool records trust); test fails without the gate. Lead: mcp a_shell_under 3/0 on the Mac seat; gates 0. Orchestrator: diff read, check passed on the merge, gates 0 |
 | 2026-12-12 17:4x | U-1 7 | 1e2dc01a7 | U1f (chooser height cap, modeless dialog, fixed scene time), U1c (21 wide dialogs on the dialog shell, hand-built frames 23 to 4; lead fixes: migration answers and Undo/Redo no longer hidden in More, live close button on package progress, library path column, package details, stale scene lines; simulator keys on the shell container). Lead: app 1092/1 (State, since fixed by W 5), 156 renders judged. Orchestrator: merge with v02 clean, check passed, all gates 0 (theme-check after rebuilding xtask), app tests on the merged tree (seat-eng, 4f363b61d): bin 1106 passed 0 failed, lib 9, plugin_watch 3 |
 | 2026-12-12 18:0x | W 6 | 32425f9e0 | W4B (every toast goes through the feedback router, toast() removed, `xtask feedback` now strict 0 with its allow list deleted; lead restored the "Update board from schematic" message with the unlinked-footprint count). Orchestrator's screen faults fixed: tool hint hidden under an open context menu, one-step history shown as a plain row; each with a test seen failing. Lead: app on the merged tree 1108/0, gates 0. Orchestrator: merge clean, check passed, all gates 0, agent-text 8eeb1d08; judged draw-menu, history-open, toast-long-title, update-footprints-report |
+| 2026-12-12 23:22 | W 7 | e23aca1a4 | W5B and W5C at a1f50f30e. Split controls, focus, swap, memory and cross-probing. 53 passed, 12 deliberate regressions caught, 14 rendered, 13 probed, 0 failures. Inspected the split views, menu, checks, narrow windows, 3D and dark scenes against the window mockups in ~/kelvin-build/release-snaps/W-batch7. |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -354,9 +365,9 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | W3D | W | Ember | M | 3 | merged | W 4 | done/W3D.md |
 | W5A | W | Sonnet | L | 3 | merged | W 5 | done/W5A.md |
 | W4A | W | Ember | L | 4 | merged | W 5 | done/W4A.md |
-| W5B | W | Ember | M | 4 | lane | | |
+| W5B | W | Ember | M | 4 | merged | W 7 | done/W5B.md |
 | W4B | W | Ember | L | 5 | merged | W 6 | done/W4B.md |
-| W5C | W | Ember | M | 5 | lane | | |
+| W5C | W | Ember | M | 5 | merged | W 7 | done/W5C.md |
 | T1a | T-C | Sonnet | M | 1 | merged | T-C 1 | done/T1a.md |
 | T1b | T-C | Ember | S | 1 | merged | T-C 2 | done/T1b.md |
 | T1c | T-C | Ember | S | 1 | merged | T-C 2 | done/T1c.md |
@@ -374,7 +385,7 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | T2b | T-C | Ember | M | 6 | merged | T-C 8 | done/T2b.md |
 | T3d | T-C | Ember | M | 6 | merged | T-C 7 | done/T3d.md |
 | C5 | T-C | Ember | M | 7 | lane | | done/C5.md at 27e3e2f65 |
-| T4a | T-C | Ember | S | 7 | lane | | |
+| T4a | T-C | Ember | S | 7 | lane | | done/T4a.md at 7efce8fc7 |
 | U0f | U-1 | Sonnet | S | 1 | merged | U-1 1 | done/U0f.md |
 | U0a | U-1 | Ember | M | 2 | merged | U-1 2 | done/U0a.md (no exit-0 full sweep: draw-characteristics tint flake, noted in docs/screen-grades.md) |
 | U0b | U-1 | Ember | M | 3 | merged | U-1 3 | done/U0b.md |
@@ -394,7 +405,7 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | U2f | U-2 | Ember | M | 5 | lane | | done/U2f.md at f1ce6bbee |
 | U2g | U-2 | Ember | M | 5 | lane | | |
 | U2h | U-2 | Ember | M | 5 | lane | | |
-| U2i | U-2 | Ember | M | 5 | todo | | |
+| U2i | U-2 | Ember | M | 5 | lane | | |
 | U2j | U-2 | Ember | M | 5 | lane | | |
 | U3a | U-2 | Ember | L | 6 | merged | U-2 1 | done/U3a.md |
 | U5 | U-2 | Ember | M | 6 | lane | | done/U5.md at 801d40d68 |
@@ -415,11 +426,11 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | U4h | U-3 | Ember | S | 6 | lane | | done/U4h.md at 2a981695e |
 | U4i | U-3 | Ember | M | 6 | lane | | done/U4i.md at 38ce68a1e |
 | U4k1 | U-3 | Ember | L | 6 | lane | | done/U4k1.md at 59d94f661 |
-| U4l | U-3 | Ember | L | 6 | lane | | |
-| U4k2 | U-3 | Ember | M | 7 | lane | | |
+| U4l | U-3 | Ember | L | 6 | lane | | done/U4l.md at 50f999c39 |
+| U4k2 | U-3 | Ember | M | 7 | lane | | done/U4k2.md at d9b2f06b6 |
 | U4g | U-3 | Ember | M | 8 | lane | | done/U4g.md at a7070a46b |
 | U4m | U-3 | Ember | M | 8 | lane | | done/U4m.md at 5539cb7fa |
-| U4n | U-3 | Ember | M | 8 | lane | | |
+| U4n | U-3 | Ember | M | 8 | lane | | done/U4n.md at 89382a8b4 |
 | L1 | O-L | Ember | M | 1 | merged | O-L 1 | done/L1.md (its README edit left out: public text waits for 0.2.0) |
 | O1 | O-L | Sonnet | L | 1 | merged | O-L 1 | done/O1.md (deviation user.hotkeys copied: approved by the orchestrator, package default) |
 | O2a | O-L | Ember | L | 3 | part 1 merged | O-L 2 | |
@@ -485,8 +496,8 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | R1-S3b | R-2 | Sonnet | M | 8 | lane | | |
 | R1-S4b | R-2 | Ember | M | 8 | lane | | |
 | R1-S3c | R-2 | Sonnet | M | 9 | lane | | |
-| R1-X1 | R-2 | Sonnet | S | 9 | todo | | |
-| R1-S5a | R-2 | Sonnet | L | 10 | todo | | |
+| R1-X1 | R-2 | Sonnet | S | 9 | lane | | |
+| R1-S5a | R-2 | Sonnet | L | 10 | lane | | |
 | R1-S5b | R-2 | Ember | M | 11 | todo | | |
 | R1-S9a | R-2 | Sonnet | L | 11 | todo | | |
 | R1-S9b | R-2 | Ember | M | 12 | todo | | |
