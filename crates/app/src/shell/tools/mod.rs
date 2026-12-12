@@ -1496,6 +1496,6 @@ pub fn image_properties_scene(s: &mut State) {
     s.run(crate::shell::keymap::Action::Properties);
     if let Some(form) = s.palette.form.as_mut() {
         form.fill("scale", "0.5");
+        form.toggle("greyscale", true);
     }
-    (crate::dialogs::sch::IMAGE_PROPERTIES.buttons[0].press)(s);
 }

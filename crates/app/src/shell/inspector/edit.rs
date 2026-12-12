@@ -193,7 +193,22 @@ impl State {
         }
     }
 
+    pub fn editing_object(&self) -> Option<&'static str> {
+        let form = self.palette.form.as_ref()?;
+        let dialog = form.dialog?;
+        if !dialog.selection || form.ids.len() != 1 {
+            return None;
+        }
+        if form.table.is_none() && !Kiid::parse(&form.ids[0]).is_some_and(|id| self.selected.contains(&id)) {
+            return None;
+        }
+        Some(dialog.title)
+    }
+
     pub fn begin_edit(&mut self, name: &str, tx: &mut Tx) {
+        if self.editing_object().is_some() {
+            return;
+        }
         if self.ui.inspect.row.as_deref() == Some(name) && self.ui.inspect.popup.is_none() && self.ui.inspect.field.focused {
             return;
         }
@@ -260,6 +275,10 @@ impl State {
     }
 
     pub fn commit_edit(&mut self, tx: &mut Tx) -> bool {
+        if self.editing_object().is_some() {
+            self.ui.inspect = Draft::default();
+            return true;
+        }
         let d = &self.ui.inspect;
         let Some(name) = d.row.clone() else { return true };
         let field_open = d.popup.is_none() && self.inspected(&name).is_none_or(|p| p.edit == Edit::Field);
@@ -320,6 +339,9 @@ impl State {
     }
 
     pub fn editable(&self) -> Vec<String> {
+        if self.editing_object().is_some() {
+            return Vec::new();
+        }
         let Some(sel) = &self.doc.selection else { return Vec::new() };
         sel.groups.iter().flat_map(|g| &g.props).filter(|p| !matches!(p.edit, Edit::ReadOnly(_))).map(|p| p.name.clone()).collect()
     }

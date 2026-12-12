@@ -366,7 +366,7 @@ use std::{collections::HashSet, path::PathBuf};
 use std::sync::{OnceLock, mpsc::{Receiver, TryRecvError}};
 use std::time::Instant;
 
-use kelvin_app::canvas::{Canvas, FIT_MARGIN};
+use kelvin_app::canvas::Canvas;
 use kelvin_engine::core::{Call, Diff, DocId, Engine};
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
@@ -1541,7 +1541,7 @@ impl State {
                 }
             };
             let canvas = &mut self.canvases[BOARD];
-            let job = Rebuild { snapshot: board, view, viewport: canvas.viewport(), margin: FIT_MARGIN, carry, connected, rules, hidden_nets, emphasis, uploaded: canvas.scene.clone(), stager: canvas.stager.clone() };
+            let job = Rebuild { snapshot: board, view, viewport: canvas.viewport(), carry, connected, rules, hidden_nets, emphasis, uploaded: canvas.scene.clone(), stager: canvas.stager.clone() };
             self.connecting = None;
             return Some(job);
         }
@@ -1557,7 +1557,7 @@ impl State {
                 None
             }
         };
-        let (mut pcb, mut scene) = Pcb::rebuilt(board, view, canvas.viewport(), FIT_MARGIN, carried);
+        let (mut pcb, mut scene) = Pcb::rebuilt(board, view, canvas.viewport(), carried);
         pcb.hide_nets(&mut scene, hidden_nets);
         drop_later(std::mem::replace(&mut canvas.scene, scene));
         self.pcb = Some(Box::new(pcb));

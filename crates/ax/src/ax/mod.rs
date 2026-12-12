@@ -85,9 +85,9 @@ pub fn start(engine: Option<&mut Engine>, views: &mut Views, docs: &[Doc], tool:
     answer.unwrap_or_else(|error| Started::Done(Err(out.error(&with_choices(tool, &given, error)))))
 }
 
-const ARG_NAMES: [&str; 36] = [
+const ARG_NAMES: [&str; 37] = [
     "of", "kind", "ref", "value", "net", "layer", "near", "radius", "box", "fields", "limit", "erc", "parts", "per_rule", "view", "focus", "violation", "sheet", "annotate", "size", "calls", "preview", "name", "args",
-    "query", "detail", "redo", "review", "checks", "pin", "marks", "save", "show", "save_size", "changes", "from",
+    "query", "detail", "redo", "review", "checks", "pin", "marks", "save", "show", "save_size", "changes", "from", "finding",
 ];
 const LISTED_CHOICES: usize = 4;
 
@@ -259,7 +259,7 @@ fn review(engine: &Engine, mut args: Value, out: Out) -> Result<Reply, AxError> 
             Some(other) => return Err(AxError::argument("review", format!("review is {other}; it takes true or false"), "pass review: true for the design review, false or nothing for DRC")),
         }
     }
-    let args: ReviewArgs = parse("check", args)?;
+    let args: ReviewArgs = parse("check", facade::facade_lengths(args)?)?;
     let review = engine.ax().review(&args)?;
     Ok(Reply::text(out.text(&review, &review.next)))
 }

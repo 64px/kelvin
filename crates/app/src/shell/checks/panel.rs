@@ -350,7 +350,7 @@ fn group_row(s: &State, key: String, title: String, count: u32, first: Option<u3
         .label(format!("{title}, {count}"))
         .child(text(title).font(ty::LABEL).color(c.ink_muted).truncate().shrink())
         .child(spacer())
-        .child(text(count.to_string()).font(ty::FIGURE).color(c.ink_muted));
+        .child(text(count.to_string()).font(ty::FIGURE).color(c.ink));
     match first {
         Some(id) => base
             .cursor(Cursor::Pointer)
@@ -740,7 +740,7 @@ fn detail_summary(s: &State, k: &Kit, c: &Colors) -> El {
             row().gap(step::S2H).items_center()
                 .child(text(rule).font(ty::LABEL).color(c.ink_muted).truncate().shrink())
                 .child(spacer())
-                .child(text(count.to_string()).font(ty::FIGURE).color(c.ink_muted))
+                .child(text(count.to_string()).font(ty::FIGURE).color(c.ink))
         }))
         .child(
             row().flex_wrap().gap(step::HALF)
