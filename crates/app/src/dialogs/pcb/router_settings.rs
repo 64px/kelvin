@@ -26,7 +26,7 @@ const fn switch(name: &'static str, on: bool, label: &'static str, section: &'st
 }
 
 static CONTROLS: [Control; 11] = [
-    Control::new(ArgDef::new("mode", ArgKind::Text, "").values(&["mark_obstacles", "shove", "walkaround"]).default("\"walkaround\""), "", "Mode")
+    Control::new(ArgDef::new("mode", ArgKind::Text, "").values(&["mark_obstacles", "shove", "walkaround"]).default("\"walkaround\""), "Mode", "")
         .choices(&["Highlight collisions", "Shove", "Walk around"])
         .help("Shove pushes the tracks that are in the way. Walk around routes past them. Highlight collisions routes through them and marks the conflicts."),
     switch("shove_vias", true, "Shove vias", "Shove"),
@@ -65,7 +65,7 @@ pub static ROUTER_SETTINGS: Dialog = Dialog {
 fn shown(values: &Values, name: &str) -> bool {
     let mode = values.get("mode").and_then(Value::as_str).unwrap_or("walkaround");
     match name {
-        "shove_vias" | "jump_over_obstacles" => mode == "shove",
+        "shove_vias" | "jump_over_obstacles" => mode != "mark_obstacles",
         "allow_drc_violations" | "free_angle_mode" => mode == "mark_obstacles",
         _ => true,
     }

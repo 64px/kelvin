@@ -107,7 +107,6 @@ impl Hud {
         self.meter.is_some()
     }
 
-    #[cfg(test)]
     pub fn meter(&self) -> Option<&RouteMeter> {
         self.meter.as_ref()
     }

@@ -7,8 +7,8 @@ use kelvin_engine::project::layer_pairs::{LayerPair, LayerPairInfo};
 use rune::{Color, Cursor, El, Key, KeyEvent, TextEdit, Tx, col, edit_access, el, icon, row, spacer, text, text_input};
 use serde_json::{Value, json};
 
-use super::super::chrome::surface;
-use super::super::{State, View};
+use super::super::chrome::{self, surface};
+use super::super::{List, State, View};
 use super::route;
 use super::size_card::{heading, menu_row};
 use crate::theme::{motion, radius, space, text as ty};
@@ -16,9 +16,17 @@ use crate::theme::{motion, radius, space, text as ty};
 const CARD_W: f32 = 420.0;
 const TITLE: &str = "Layer pair";
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Side {
+    Top,
+    Bottom,
+}
+
 pub fn open(s: &mut State) {
     if s.ui.view == View::Board && s.engine.is_some() {
         s.tools.via_card = None;
+        s.tools.sizes = None;
+        s.tools.pair_picker = None;
         s.tools.pair_card = true;
         sync_names(s);
     }
@@ -103,13 +111,14 @@ fn rename(s: &mut State, index: usize) {
 }
 
 pub fn close(s: &mut State) {
+    s.tools.pair_picker = None;
     s.tools.pair_card = false;
 }
 
 pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if s.tools.pair_card && ev.key == Key::Escape {
         tx.instant();
-        close(s);
+        if s.tools.pair_picker.take().is_none() { close(s); }
         return true;
     }
     false
@@ -146,12 +155,32 @@ pub(super) fn names(s: &State) -> Vec<(PcbLayerId, String)> {
     board.enabled_layers.cu_stack().into_iter().map(|layer| (layer, board.layer_name(layer))).collect()
 }
 
-fn layer_column(s: &State, side: &'static str, layers: &[(PcbLayerId, String)], chosen: PcbLayerId, other: PcbLayerId) -> El {
-    let on_top = side == "top";
-    col().grow(1.0).min_w(0.0).child(heading(s, if on_top { "Top layer" } else { "Bottom layer" })).children(layers.iter().map(|(layer, name)| {
-        let (top, bottom) = if on_top { (name.clone(), name_of(layers, other)) } else { (name_of(layers, other), name.clone()) };
-        menu_row(s, format!("pair-{side}-{}", layer.0), name.clone(), *layer == chosen, move |s: &mut State| pick(s, &top, &bottom, false))
-    }))
+fn layer_picker(s: &State, side: Side, name: String) -> El {
+    let c = &s.theme.c;
+    let label = if side == Side::Top { "Top layer" } else { "Bottom layer" };
+    let open = s.tools.pair_picker == Some(side);
+    row().key(format!("pair-{label}")).h(space::FIELD_H).grow(1.0).min_w(0.0)
+        .px(space::ROW_PAD).gap(space::BUTTON_GAP).items_center().radius(radius::ROW)
+        .fill(if open { c.active } else { c.hover }).press(c.pressed).press_scale(motion::PRESS_SCALE)
+        .role("button").label(format!("{label}: {name}")).cursor(Cursor::Pointer).focusable(true)
+        .on_press(move |s: &mut State| s.tools.pair_picker = (!open).then_some(side))
+        .child(text(name.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).truncate().help_when_truncated(name))
+        .child(icon(&rune_kit::glyphs::CHEVRON_DOWN, 12.0).color(c.ink_muted))
+}
+
+fn layer_list(s: &State, layers: &[(PcbLayerId, String)], current: LayerPair, side: Side) -> El {
+    let top = side == Side::Top;
+    let chosen = if top { current.layer_a } else { current.layer_b };
+    let rows = layers.iter().map(|(layer, name)| {
+        let a = if top { name.clone() } else { name_of(layers, current.layer_a) };
+        let b = if top { name_of(layers, current.layer_b) } else { name.clone() };
+        menu_row(s, format!("pair-layer-{}", layer.0), name.clone(), *layer == chosen, move |s: &mut State| {
+            pick(s, &a, &b, false);
+            s.tools.pair_picker = None;
+        })
+    });
+    chrome::glide(List::RouteLayers, chrome::hovered(s, List::RouteLayers), space::ROW_H, layers.len(), rows, &s.theme.c)
+        .max_h(space::ROW_H * 8.0).scroll(rune::ScrollSpec { stick_bottom: false })
 }
 
 fn name_of(layers: &[(PcbLayerId, String)], layer: PcbLayerId) -> String {
@@ -171,24 +200,32 @@ pub fn view(s: &State) -> Option<El> {
     let presets_block = (!presets.is_empty()).then(|| col().child(heading(s, "Presets")).children(preset_rows).child(el().h(1.0).mx(space::ROW_PAD).my(4.0).fill(c.rule)));
     let add_exists = presets.iter().any(|info| info.pair.has_same_layers(&current));
     let add = row().px(space::ROW_PAD).py(4.0).child(add_button(s, add_exists));
-    let columns = row().gap(4.0).child(layer_column(s, "top", &layers, current.layer_a, current.layer_b)).child(layer_column(s, "bottom", &layers, current.layer_b, current.layer_a));
+    let selectors = row().px(space::ROW_PAD).h(space::ROW_H).gap(space::BUTTON_GAP).items_center()
+        .child(text("Route between").font(ty::LABEL_STRONG).color(c.ink))
+        .child(layer_picker(s, Side::Top, name_of(&layers, current.layer_a)))
+        .child(text("and").font(ty::LABEL).color(c.ink_muted))
+        .child(layer_picker(s, Side::Bottom, name_of(&layers, current.layer_b)));
+    let picker = s.tools.pair_picker.map(|side| layer_list(s, &layers, current, side));
     let warning = (current.layer_a == current.layer_b).then(|| row().px(space::ROW_PAD).py(4.0).child(text("Top and bottom layers are the same.").font(ty::MICRO).color(c.warning)));
     let panel = surface(c)
         .key("pair-card")
         .w(CARD_W)
-        .padding(4.0)
+        .padding(space::ROW_PAD)
         .role("menu")
         .transition(motion::fade(motion::FAST, motion::FAST_EXIT))
-        .child(row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text("Layer pair for routing").font(ty::LABEL_STRONG).color(c.ink)).child(spacer()))
-        .child(el().h(1.0).mx(space::ROW_PAD).my(4.0).fill(c.rule))
-        .children(presets_block)
-        .child(columns)
+        .child(selectors)
+        .children(picker)
         .children(warning)
-        .child(add)
-        .child(
-            crate::shell::chrome::button(&s.theme.kit, "pair-done", "Done", crate::shell::chrome::Weight::Primary).mx(space::ROW_PAD).my(6.0).on_press(close),
-        );
-    Some(row().key("pair-card-row").pin(Some(0.0), Some(crate::shell::frame::BELOW_STRIP), Some(0.0), None).justify_center().child(panel))
+        .children(presets_block)
+        .child(row().items_center().child(add).child(spacer()).child(
+            chrome::button(&s.theme.kit, "pair-done", "Done", chrome::Weight::Primary).mx(space::ROW_PAD).on_press(close),
+        ));
+    let [left, top, width, height] = crate::shell::frame::Frame::of(s, s.ui.window_size).free();
+    let [x, y, ..] = rune::memo::layout("status-layer").unwrap_or([left, top + height, 0.0, 0.0]);
+    let x = x.clamp(left, left + (width - CARD_W).max(0.0));
+    let bottom = s.ui.window_size[1] - y + space::BUTTON_GAP;
+    Some(panel.max_h((y - top - space::DIALOG_PAD).max(space::ROW_H)).scroll(rune::ScrollSpec { stick_bottom: false })
+        .pin(Some(x), None, None, Some(bottom)))
 }
 
 fn preset_row(s: &State, layers: &[(PcbLayerId, String)], index: usize, info: &LayerPairInfo, current: bool) -> El {
@@ -199,7 +236,7 @@ fn preset_row(s: &State, layers: &[(PcbLayerId, String)], index: usize, info: &L
         .size(14.0, 14.0)
         .center()
         .radius(radius::TIP)
-        .fill(if info.enabled { c.accent } else { Color::TRANSPARENT })
+        .fill(if info.enabled { c.ink } else { Color::TRANSPARENT })
         .border(if info.enabled { 0.0 } else { 1.0 }, c.edge)
         .child(icon(&rune_kit::glyphs::CHECK, 12.0).color(c.panel).opacity(if info.enabled { 1.0 } else { 0.0 }));
     let enable = row()
@@ -208,7 +245,7 @@ fn preset_row(s: &State, layers: &[(PcbLayerId, String)], index: usize, info: &L
         .items_center()
         .justify_center()
         .cursor(Cursor::Pointer)
-        .role("checkbox")
+        .focusable(true).role("checkbox")
         .checked(info.enabled)
         .label("Enabled")
         .on_press(move |s: &mut State| toggle_enabled(s, index))
@@ -222,7 +259,7 @@ fn preset_row(s: &State, layers: &[(PcbLayerId, String)], index: usize, info: &L
         .radius(radius::ROW)
         .fill(if current { c.hover } else { Color::TRANSPARENT })
         .cursor(Cursor::Pointer)
-        .role("menuitem")
+        .focusable(true).role("menuitem")
         .on_press(move |s: &mut State| pick(s, &top, &bottom, true))
         .child(text(label).font(ty::LABEL).color(c.ink).truncate());
     let name_edit = text_input(s.tools.pair_names.get(index).unwrap_or(&s.palette.spare), ty::BODY)
@@ -246,7 +283,7 @@ fn preset_row(s: &State, layers: &[(PcbLayerId, String)], index: usize, info: &L
         .radius(radius::TIP)
         .hover(c.hover).press(c.pressed)
         .cursor(Cursor::Pointer)
-        .role("button")
+        .focusable(true).role("button")
         .label("Delete preset")
         .on_press(move |s: &mut State| remove(s, index))
         .child(icon(&rune_kit::glyphs::CLOSE, 14.0).color(c.ink_muted));
@@ -254,13 +291,8 @@ fn preset_row(s: &State, layers: &[(PcbLayerId, String)], index: usize, info: &L
 }
 
 fn add_button(s: &State, exists: bool) -> El {
-    let c = &s.theme.c;
-    let button = row().key("pair-add").h(28.0).px(12.0).items_center().justify_center().radius(radius::ROW).role("button").label("Add to presets").disabled(exists);
-    if exists {
-        button.fill(c.well).border(0.5, c.edge).child(text("Add to presets").font(ty::LABEL_STRONG).color(c.ink_muted))
-    } else {
-        button.fill(c.hover).cursor(Cursor::Pointer).on_press(add_current).child(text("Add to presets").font(ty::LABEL_STRONG).color(c.ink))
-    }
+    let button = chrome::button_if(&s.theme.kit, "pair-add", "Add to presets", chrome::Weight::Secondary, !exists);
+    if exists { button } else { button.on_press(add_current) }
 }
 
 pub fn scene(s: &mut State, kind: &str) {

@@ -184,7 +184,9 @@ pub fn view(s: &State, frame: &Frame) -> El {
             .items_center()
             .child(el().size(SWATCH, SWATCH).radius(radius::MARK).fill(s.layer_color(s.doc.active_layer)).motion(motion::AT_ONCE))
             .child(text(active.clone()).font(ty::LABEL).color(c.ink));
-        items.push(mark(layer, lit(s, Field::Layer), c).key("status-layer"));
+        items.push(mark(layer, lit(s, Field::Layer), c).key("status-layer")
+            .cursor(Cursor::Pointer).role("button").focusable(true).label("Choose routing layers")
+            .on_press(|s: &mut State| s.run(Action::RouteLayerPair)));
     }
     if has(Slot::Transient) {
         if let Some(note) = transient(s) {

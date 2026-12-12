@@ -1588,6 +1588,19 @@ pub(super) fn dialog_row(form: &Form, index: usize, help: &'static str, inline: 
         Some(press) => row().gap(crate::theme::step::S1H).items_center().grow(1.0).min_w(0.0).child(control).child(super::hotkeys::button(&format!("browse-{}", field.def.name), "Browse…", false, &t.kit).on_press(press)),
         None => control,
     };
+    let control = if form.name == "route.set_settings" {
+        let inactive = matches!(field.def.name, "shove_vias" | "jump_over_obstacles")
+            && form.values().get("mode").and_then(Value::as_str) != Some("shove");
+        let control = if inactive {
+            let on = matches!(field.input, Input::Toggle(Some(true)));
+            row().h(space::ROW_H).items_center().gap(space::ROW_PAD).disabled(true).opacity(0.5)
+                .child(super::super::inspector::switch(Some(on), c))
+                .child(text(if on { "On" } else { "Off" }).font(ty::LABEL).color(c.ink_muted))
+        } else { control };
+        control.ml(crate::theme::step::S1)
+    } else {
+        control
+    };
     let first_line = ((matches!(field.input, Input::Choice(_)) && !field.three_state) || field.has_picker()).then(|| if inline.is_some() { FIELD_H } else { 28.0 });
     let mut label = row().w(DIALOG_LABEL_W).items_center().gap(crate::theme::step::S1H);
     label = match &field.source {

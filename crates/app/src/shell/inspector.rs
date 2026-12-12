@@ -71,10 +71,10 @@ pub(crate) fn switch(on: Option<bool>, c: &Colors) -> El {
     };
     el().size(SWITCH_W, 16.0)
         .radius(radius::ROW)
-        .fill(if lit { c.accent } else { c.well })
+        .fill(if lit { c.ink } else { c.well })
         .border(0.5, c.edge)
         .motion(motion::FAST)
-        .child(el().size(12.0, 12.0).radius(radius::TIP).fill(if lit { c.accent_ink } else { c.ink_muted }).absolute(x, 2.0).motion(motion::FAST))
+        .child(el().size(12.0, 12.0).radius(radius::TIP).fill(if lit { c.panel } else { c.ink_muted }).absolute(x, 2.0).motion(motion::FAST))
 }
 
 fn value(s: &State, p: &Property, ink: Color, c: &Colors) -> El {

@@ -183,6 +183,7 @@ pub struct Tools {
     zone_net: Option<i32>,
     sizes: Option<size_card::SizeCard>,
     pair_card: bool,
+    pair_picker: Option<pair_card::Side>,
     pair_names: Vec<rune::TextEdit>,
     break_ask: Option<break_card::BreakAsk>,
     via_card: Option<&'static str>,
