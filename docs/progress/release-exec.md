@@ -2,6 +2,18 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-12 · 21:50 UTC C2 held for two corrections
+
+T-C batch 10 at `816be54e0` passed 5 app, 8 engine and 2 policy tests on the PC. All 10 pic_programmer files roundtripped unchanged. The empty board produced no files. A copy with an outline exported 12 files with no errors or warnings. I reviewed all seven pictures in `~/Honey/kelvin-wt/int-T-C/target/tc-b10-42c83b56e/`. Both selectors and Create fit at 960 and 1440. Board Setup showed 0.1 mm track and clearance. The copper-to-edge warning wraps its unit to a separate line.
+
+T-C has two items in the inbox before merging. Apply and setup copy should return only the requested list when they set a stackup. The palette reads the first response and the current assertion reads the last. Setup copy should preserve custom target rules even if a caller sets `replace_rules`. Only the rules generated during creation may be replaced. The next accepted batch still triggers the workspace suite.
+
+U-3 has U4m at `5539cb7fa`. Its diff passed whitespace checks. The old BOM test expects a trailing newline and a plain error. The new dialog keeps the explanation and raw details separately. In `~/kelvin-build/release-exec/inbox/`, `U4m-bom-with-U3c.patch` matches U3c and `U4m-bom.patch` matches the older test. Each applied and reversed cleanly in scratch and both files parsed. U-3 owns the failing and restored test, the combined build and 40 scene comparisons. U4n may pass the chosen folder to Panelizer through its manifest and script within the existing project boundary.
+
+R-1 and R-2 have a merge reference under `inbox/R0c-S4a/` for `588a09a8d` and `54b361f45`. Both Rust files parsed at 982 and 169 lines. Check intent, plane preparation, partial Keep and Undo on the integrated tree. No router result or batch is accepted on that evidence alone.
+
+Mac space rose to 1.4 GiB after APFS shared another 8,453 identical files in already merged trees. All seven checkouts remained clean. Keep builds and large proof files on the PC.
+
 ## 2026-12-12 · 21:43 UTC rule editor and presets
 
 U-3 received U4k1 at `59d94f661`. Its diff passed the whitespace check. Combining it with U1d at `7cec15bab` touched two conflicting sections in `setup/mod.rs`. The orchestrator sent U-3 a parsed reference at `~/kelvin-build/release-exec/inbox/setup-U1d-U4k1.rs`. Preserve the single field prompt, inline import, syntax pane, search and full-window fallback. The reference needs type checking and visual proof in the combined batch.
@@ -356,7 +368,7 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | T3c | T-C | Ember | S | 3 | merged | T-C 2 | done/T3c.md |
 | T4b | T-C | Ember | S | 3 | merged | T-C 6 | done/T4b.md |
 | C3 | T-C | Ember | M | 4 | merged | T-C 8 | done/C3.md |
-| C2 | T-C | Ember | L | 5 | lane | | |
+| C2 | T-C | Ember | L | 5 | lane | T-C 10 held | done/C2.md at 816be54e0 |
 | C6 | T-C | Ember | M | 5 | merged | T-C 9 | done/C6.md |
 | C4 | T-C | Ember | M | 6 | lane | | done/C4.md at 27e3e2f65 |
 | T2b | T-C | Ember | M | 6 | merged | T-C 8 | done/T2b.md |
@@ -406,7 +418,7 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | U4l | U-3 | Ember | L | 6 | lane | | |
 | U4k2 | U-3 | Ember | M | 7 | lane | | |
 | U4g | U-3 | Ember | M | 8 | lane | | done/U4g.md at a7070a46b |
-| U4m | U-3 | Ember | M | 8 | lane | | |
+| U4m | U-3 | Ember | M | 8 | lane | | done/U4m.md at 5539cb7fa |
 | U4n | U-3 | Ember | M | 8 | lane | | |
 | L1 | O-L | Ember | M | 1 | merged | O-L 1 | done/L1.md (its README edit left out: public text waits for 0.2.0) |
 | O1 | O-L | Sonnet | L | 1 | merged | O-L 1 | done/O1.md (deviation user.hotkeys copied: approved by the orchestrator, package default) |
