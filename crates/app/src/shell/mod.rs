@@ -2513,7 +2513,7 @@ impl State {
             Action::AcceptProposal if self.proposal_stale() => self.say(feedback::Kind::Refusal { near: None }, "This proposal no longer applies", "Dismiss it, or ask the agent to propose it again."),
             Action::AcceptProposal => self.settle_proposal(true),
             Action::AgentBar => agentbar::toggle(self),
-            Action::StopAgent => agentbar::stop(self),
+            Action::StopAgent => self.stop_agent(),
             Action::KeepAgentRun => self.keep_agent_run(),
             Action::UndoAgentRun => self.undo_agent_run(),
             Action::RejectProposal => self.settle_proposal(false),

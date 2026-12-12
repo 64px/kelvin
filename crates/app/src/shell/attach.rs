@@ -322,6 +322,16 @@ impl State {
         }
     }
 
+    pub(super) fn stop_agent(&mut self) {
+        if self.agent_bar.running.is_some() {
+            super::agentbar::stop(self);
+        } else if let Some(&(session, _, _)) = self.agents.sessions.last() {
+            self.agents.denied.push(session);
+            self.agent_cancel(session);
+            self.agent_left(session);
+        }
+    }
+
     fn agent_left(&mut self, session: u64) {
         self.agents.sessions.retain(|s| s.0 != session);
         self.agents.levels.remove(&session);
