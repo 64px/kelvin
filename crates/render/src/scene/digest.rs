@@ -35,7 +35,7 @@ impl Scene {
         let mut h = DefaultHasher::new();
         floats(&mut h, &self.background);
         floats(&mut h, &[self.lod_scale, self.faint_alpha, self.min_line_px]);
-        (self.dim_normal, self.mirror, &self.order, &self.free_slots).hash(&mut h);
+        (self.dim_normal, self.dim_override.map(f32::to_bits), self.mirror, &self.order, &self.free_slots).hash(&mut h);
         for id in 0..self.slots.len() as u32 {
             let slot = self.slot(id);
             (slot.layer, &slot.prims, &slot.tris, self.slot_bounds(id)).hash(&mut h);
@@ -100,7 +100,7 @@ impl Scene {
         let mut h = DefaultHasher::new();
         self.background.map(f32::to_bits).hash(&mut h);
         [self.lod_scale, self.faint_alpha, self.min_line_px].map(f32::to_bits).hash(&mut h);
-        (self.dim_normal, self.mirror).hash(&mut h);
+        (self.dim_normal, self.dim_override.map(f32::to_bits), self.mirror).hash(&mut h);
         h.finish()
     }
 }

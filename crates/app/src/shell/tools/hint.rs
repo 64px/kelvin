@@ -140,6 +140,9 @@ pub fn view(s: &State) -> Option<El> {
     if s.palette.menu.is_some() || matches!(&s.tools.active, Some(Active::Route(r)) if r.hud_shown()) {
         return None;
     }
+    if s.ui.view == crate::shell::View::Board && s.net.is_some() && matches!(s.tools.active, None | Some(Active::HighlightNets | Active::Route(_))) {
+        return super::route_hud::legend(s);
+    }
     let words = match &s.tools.active {
         Some(Active::Meander(m)) if s.palette.form.is_none() => super::meander::pointer_hint(m)?.to_owned(),
         _ => shown(s)?,
