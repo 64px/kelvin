@@ -213,7 +213,7 @@ fn units(p: &LibProperties, c: &Colors) -> El {
         .children(custom)
 }
 
-fn tab_body(p: &LibProperties, c: &Colors) -> El {
+fn tab_body(s: &State, p: &LibProperties, c: &Colors) -> El {
     match p.tab {
         Tab::General => col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(general(p, c)),
         Tab::Fields => fields_tab(p, c),
@@ -231,6 +231,10 @@ fn tab_body(p: &LibProperties, c: &Colors) -> El {
                 Some("Explicit jumper pin groups: the pin numbers of one group, separated by commas."),
             )),
         ),
+        Tab::Simulation => match p.sim.as_deref() {
+            Some(sim) => col().grow(1.0).min_h(0.0).child(crate::sim_model_dialog::content(s, sim)).children(sim.error.clone().map(|error| row().px(24.0).py(8.0).child(text(error).font(ty::LABEL).color(c.error).wrap()))),
+            None => col().grow(1.0).min_h(0.0).px(24.0).py(12.0).gap(12.0).child(text("The simulation model could not be opened.").font(ty::BODY).color(c.ink_muted)).child(row().child(Button::new("Edit Simulation Model…").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.lib_properties_edit_sim_model()).build(&p.kit).key("libprops-sim-model-retry"))),
+        },
     }
 }
 
@@ -241,7 +245,7 @@ pub fn view(s: &State, p: &LibProperties, window: [f32; 2]) -> El {
     let tabs = row().h(TABS_H).px(16.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(
         SegmentedControl::new(&labels, Some(at)).label("Symbol properties section").fit().on_pick(|s: &mut State, index, _| s.lib_properties_tab(Tab::ALL[index])).build(&p.kit).key("libprops-tabs"),
     );
-    let content = col().w_full().h_full().min_h(0.0).child(tabs).child(tab_body(p, c));
+    let content = col().w_full().h_full().min_h(0.0).child(tabs).child(tab_body(s, p, c));
     let spec = dialog_shell::Spec {
         key: "lib-properties",
         scrim: "lib-properties-scrim",

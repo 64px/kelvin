@@ -10,7 +10,7 @@ use rune::TextEdit;
 use rune_kit::Kit;
 use serde_json::{Value, json};
 
-pub use view::view;
+pub use view::{content, view};
 
 use crate::shell::State;
 use crate::theme::kit;
@@ -63,8 +63,23 @@ pub struct SimModelDialog {
     pub kit: Kit,
 }
 
+pub fn sim_mut(s: &mut State) -> &mut SimModelDialog {
+    if s.sim_model_dialog.is_some() {
+        return s.sim_model_dialog.as_mut().expect("the Simulation Model Editor is open");
+    }
+    s.lib_properties.as_mut().expect("Symbol Properties is open").sim.as_mut().expect("the Simulation Model Editor is open")
+}
+
 fn panel(s: &mut State) -> &mut SimModelDialog {
-    s.sim_model_dialog.as_mut().expect("the Simulation Model Editor is open")
+    sim_mut(s)
+}
+
+pub fn sim_library_edit(s: &mut State) -> &mut TextEdit {
+    &mut sim_mut(s).library
+}
+
+pub fn sim_param_edit(s: &mut State, index: usize) -> &mut TextEdit {
+    &mut sim_mut(s).params[index].edit
 }
 
 fn refused(error: CommandError) -> String {
@@ -110,6 +125,9 @@ impl State {
 
     pub fn open_library_sim_model_dialog(&mut self) {
         let Some(p) = self.lib_properties.as_ref() else { return };
+        if p.sim.is_some() {
+            return;
+        }
         let target = SimTarget::Library { library: p.library.clone(), symbol: p.symbol.clone() };
         self.start_sim_model_dialog(target);
     }
@@ -137,8 +155,14 @@ impl State {
             kit: kit(&self.theme.c),
         };
         dialog.install(&reply);
-        self.sim_model_dialog = Some(Box::new(dialog));
-        self.ui.palette_open = false;
+        if matches!(dialog.target, SimTarget::Library { .. }) {
+            let Some(p) = self.lib_properties.as_mut() else { return };
+            p.sim = Some(Box::new(dialog));
+            p.tab = crate::lib_properties::Tab::Simulation;
+        } else {
+            self.sim_model_dialog = Some(Box::new(dialog));
+            self.ui.palette_open = false;
+        }
     }
 
     pub fn close_sim_model_dialog(&mut self) {
@@ -188,22 +212,34 @@ impl State {
         }
     }
 
-    pub fn apply_sim_model_dialog(&mut self) {
+    pub fn apply_sim_model(&mut self) -> Result<(), String> {
         self.sim_model_edit(json!({ "op": "evaluate_params" }));
+        if let Some(error) = panel(self).error.clone() {
+            return Err(error);
+        }
         let dialog = panel(self);
         let call = Call { command: dialog.target.command().into(), args: dialog.target.args(&dialog.session) };
-        let library = matches!(dialog.target, SimTarget::Library { .. });
-        let applied = match self.engine_apply(call) {
-            Ok(applied) => applied,
-            Err(error) => {
-                panel(self).error = Some(error);
-                return;
+        match self.engine_apply(call) {
+            Ok(Some((description, _))) => {
+                self.toast(description, "The simulation model is written into the symbol.", true);
+                Ok(())
             }
-        };
-        if let Some((description, _)) = applied {
-            self.toast(description, "The simulation model is written into the symbol.", true);
+            Ok(None) => Ok(()),
+            Err(error) => {
+                panel(self).error = Some(error.clone());
+                Err(error)
+            }
         }
-        self.close_sim_model_dialog();
+    }
+
+    pub fn apply_sim_model_dialog(&mut self) {
+        let library = matches!(panel(self).target, SimTarget::Library { .. });
+        if self.apply_sim_model().is_err() {
+            return;
+        }
+        if self.sim_model_dialog.is_some() {
+            self.close_sim_model_dialog();
+        }
         if library {
             self.lib_properties_sim_applied();
         }

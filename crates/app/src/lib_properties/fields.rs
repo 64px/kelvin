@@ -227,12 +227,7 @@ pub fn calls(p: &LibProperties, symbol: &str, on: &impl Fn(&str, &str, Value) ->
 
 impl State {
     pub fn lib_properties_edit_sim_model(&mut self) {
-        let p = props(self);
-        if p.fields.iter().any(|draft| draft.changed(p.display)) || !p.removed.is_empty() {
-            p.status = Some(("Press OK to keep the field changes, then edit the simulation model: the editor reads the symbol as the library holds it.".to_owned(), true));
-            return;
-        }
-        self.open_library_sim_model_dialog();
+        self.lib_properties_tab(crate::lib_properties::Tab::Simulation);
     }
 
     pub fn lib_properties_sim_applied(&mut self) {

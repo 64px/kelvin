@@ -28,10 +28,11 @@ pub enum Tab {
     Units,
     Filters,
     Jumpers,
+    Simulation,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 5] = [Tab::General, Tab::Fields, Tab::Units, Tab::Filters, Tab::Jumpers];
+    pub const ALL: [Tab; 6] = [Tab::General, Tab::Fields, Tab::Units, Tab::Filters, Tab::Jumpers, Tab::Simulation];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -40,6 +41,7 @@ impl Tab {
             Tab::Units => "Units and body styles",
             Tab::Filters => "Footprint filters",
             Tab::Jumpers => "Jumpers",
+            Tab::Simulation => "Simulation model",
         }
     }
 }
@@ -88,6 +90,7 @@ pub struct LibProperties {
     pub filters: Vec<TextEdit>,
     pub jumpers: bool,
     pub groups: Vec<TextEdit>,
+    pub sim: Option<Box<crate::sim_model_dialog::SimModelDialog>>,
     pub original: Original,
     pub status: Option<(String, bool)>,
     pub display: Units,
@@ -184,6 +187,7 @@ impl LibProperties {
             filters: symbol.fp_filters.iter().map(|filter| TextEdit::new(filter)).collect(),
             jumpers: symbol.duplicate_pin_numbers_are_jumpers,
             groups: symbol.jumper_pin_groups.iter().map(|group| TextEdit::new(&joined(group))).collect(),
+            sim: None,
             original: Original {
                 name,
                 parent: symbol.parent_name.clone(),
@@ -244,6 +248,9 @@ impl State {
 
     pub fn lib_properties_tab(&mut self, tab: Tab) {
         props(self).tab = tab;
+        if tab == Tab::Simulation {
+            self.open_library_sim_model_dialog();
+        }
     }
 
     pub fn lib_properties_power(&mut self, power: usize) {
@@ -373,6 +380,12 @@ impl State {
     }
 
     pub fn lib_properties_ok(&mut self) {
+        if self.lib_properties.as_ref().is_some_and(|p| p.sim.is_some())
+            && let Err(error) = self.apply_sim_model()
+        {
+            props(self).status = Some((error, true));
+            return;
+        }
         let calls = match self.lib_properties_calls() {
             Ok(calls) => calls,
             Err(reason) => {
