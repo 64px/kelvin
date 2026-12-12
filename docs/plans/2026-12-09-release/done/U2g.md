@@ -10,3 +10,4 @@ Deviations: chips sit at the right of the rail and never drop when it is narrow;
 Unsure about: the Checks tab's progress row has no Cancel of its own, because the tab's header button is the cancel
 Lead's verdict: accepted in batch 2, fixed by the lead (rail and checks port, rule-area chip, off-grid gaps, a second lock in autoplace)
 Batch 2 visual review. I checked autoplace-progress, route-autoroute-running, remote-panel-preparing, remote-symbols, sheet-net-highlight, gerber-highlight, gerber-ghost and footprint-rule-area. The busy rows fit and the active modes appear in the rail.
+Breaking the Escape path failed active_modes. The restored test passed in the 96-test run. I checked gerber-high-contrast, gerber-dcode, board-zone-triangulated and the draw-menu and tune-menu rail at native size. The tool description cuts before Saved and Selection Filter.
