@@ -91,6 +91,11 @@ pub fn delete(s: &mut State, name: &str) {
     }
 }
 
+pub(super) fn current(s: &State) -> Option<String> {
+    let rect = view_rect(s)?;
+    stored(s).into_iter().find(|viewport| same_view(viewport, rect)).map(|viewport| viewport.name)
+}
+
 pub fn open_switcher(s: &mut State) {
     if s.ui.view != View::Board || s.engine.is_none() {
         return;
@@ -101,11 +106,11 @@ pub fn open_switcher(s: &mut State) {
         }
         return;
     }
-    let items = mru(s);
+    let items: Vec<_> = stored(s).into_iter().map(|v| v.name).collect();
     if items.is_empty() {
         return;
     }
-    let selected = 1 % items.len();
+    let selected = mru(s).get(1).and_then(|last| items.iter().position(|name| name == last)).unwrap_or(0);
     s.appearance.switcher = Some(Switcher { viewports: true, items, selected });
 }
 

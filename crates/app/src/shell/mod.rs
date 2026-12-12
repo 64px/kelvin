@@ -2057,6 +2057,7 @@ impl State {
             Action::ToggleSearch => search_pane::toggle(self),
             Action::ToggleLeftDock => dock::toggle(self, dock::Side::Left, dock::via_of(self)),
             Action::ToggleBottomDock => dock::toggle(self, dock::Side::Bottom, dock::via_of(self)),
+            Action::ShowAllBoardLayers => layers_panel::layer_menu::pick(self, layers_panel::layer_menu::LayerPick::ShowAll),
             Action::LayerPresetSwitcher => layers_panel::presets::open_switcher(self),
             Action::ViewportSwitcher => layers_panel::viewports::open_switcher(self),
             Action::V3dPresetSwitcher => self.open_switcher_3d(false),

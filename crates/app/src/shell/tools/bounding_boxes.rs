@@ -10,7 +10,8 @@ use kelvin_engine::sch::connectivity::design::Design as TextResolver;
 use kelvin_engine::sch::lib_symbol::LibItem;
 use kelvin_engine::sch::screen::{SchItem, Screen};
 use kelvin_engine::sch::symbol::Symbol;
-use rune::{Color, El, LineCap, Shape, canvas};
+use rune::{Color, El, LineCap, Shape, canvas, el, text};
+use crate::theme::{space, text as ty};
 
 use super::super::{SHEET, State, View};
 use super::{board, screen, world};
@@ -32,7 +33,7 @@ pub fn boxes(s: &State) -> Vec<((V2, V2), Color)> {
     if s.ui.view == View::Schematic {
         return sheet_boxes(s);
     }
-    board_boxes(s)
+    board_boxes(s, |_, _| {})
 }
 
 fn sheet_boxes(s: &State) -> Vec<((V2, V2), Color)> {
@@ -96,7 +97,7 @@ pub fn hulls(s: &State) -> Vec<(Vec<V2>, Color)> {
         .collect()
 }
 
-fn board_boxes(s: &State) -> Vec<((V2, V2), Color)> {
+fn board_boxes(s: &State, mut label: impl FnMut(&str, (V2, V2))) -> Vec<((V2, V2), Color)> {
     let Some(host) = board::host(s).filter(|_| s.ui.bounding_boxes) else { return Vec::new() };
     let scene = &s.canvases[host.canvas].scene;
     let painted = painted_items(s, &host);
@@ -113,6 +114,7 @@ fn board_boxes(s: &State) -> Vec<((V2, V2), Color)> {
         let fp = &host.board.footprints[f];
         let parts = (0..fp.pads.len()).map(|p| kelvin_render::pcb::ItemId::FpPad(f, p)).chain((0..fp.drawings.len()).map(|d| kelvin_render::pcb::ItemId::FpDrawing(f, d)));
         if let Some(rect) = parts.filter_map(|part| super::super::sheets::box_of(scene, host.pcb.handles(part))).reduce(super::super::sheets::join) {
+            label(fp.reference(), rect);
             out.push((rect, if s.selected.contains(&fp.uuid) { SELECTED } else { FOOTPRINT }));
         }
     }
@@ -124,7 +126,20 @@ pub fn line_width(s: &State) -> f32 {
 }
 
 pub fn overlay(s: &State) -> Vec<El> {
-    let boxes = boxes(s);
+    let mut labels = Vec::new();
+    let boxes = if s.ui.view == View::Schematic {
+        boxes(s)
+    } else {
+        board_boxes(s, |reference, (lo, hi)| {
+            let [x, y] = screen(s, lo);
+            let [right, bottom] = screen(s, hi);
+            let width = (right - x).abs();
+            if !reference.is_empty() && width >= space::ROW_PAD * reference.chars().count() as f32 && (bottom - y).abs() >= space::FIELD_H {
+                labels.push(text(reference.to_owned()).font(ty::MICRO).color(s.theme.c.ink).fill(s.theme.c.panel)
+                    .pin(Some(x.min(right)), Some(y.min(bottom)), None, None));
+            }
+        })
+    };
     if boxes.is_empty() {
         return Vec::new();
     }
@@ -134,5 +149,6 @@ pub fn overlay(s: &State) -> Vec<El> {
         shape.stroke_with(corners, true, width, LineCap::Butt, color)
     });
     let shape = hulls(s).into_iter().fold(shape, |shape, (points, color)| shape.stroke_with(points.into_iter().map(|p| screen(s, super::editor(s).mirror(s, p))).collect::<Vec<_>>(), true, width, LineCap::Butt, color));
-    vec![canvas(shape).key("bounding-boxes").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))]
+    vec![el().key("bounding-boxes").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).clip_rounded(0.0).inert()
+        .child(canvas(shape).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))).children(labels)]
 }
