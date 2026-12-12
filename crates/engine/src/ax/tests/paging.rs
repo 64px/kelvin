@@ -83,3 +83,73 @@ fn stickhub_find_preserves_all_94_references_across_projected_pages() {
         assert_eq!(refs(&page), expected[from..end]);
     }
 }
+
+#[test]
+fn projected_net_counts_agree_with_inspection_and_the_recorded_via_leaders() {
+    for (project, stem, total, peak) in [("stickhub", "StickHub", 47, 49), ("video", "video", 588, 104)] {
+        let engine = Engine::open(&copied(project, stem)).unwrap();
+        let ax = engine.ax();
+        let query = Query { kind: Some(Kind::Net), fields: vec!["net".into(), "vias".into()], limit: Some(usize::MAX), ..Query::default() };
+        let table = ax.find(&query).unwrap();
+        assert_eq!((table.matches, table.rows.len(), table.next_from), (total, total, None));
+        let mut winners = Vec::new();
+        let mut checked = 0;
+        for row in table.rows {
+            let [("net", Cell::Text(name)), ("vias", Cell::Count(vias))] = row.0.as_slice() else { panic!("{row:?}") };
+            assert!(*vias <= peak);
+            if *vias == peak {
+                winners.push(name.clone());
+            }
+            if checked == 16 || name.contains(['*', '?']) {
+                continue;
+            }
+            let Inspected::Net(net) = ax.inspect(name).unwrap().0 else { panic!("{name}") };
+            if net.pads.len() < 2 {
+                continue;
+            }
+            let fields = ["net", "pads", "vias", "tracks", "class", "length", "unrouted"].map(String::from).to_vec();
+            let exact = ax.find(&Query { fields, net: Some(name.clone()), ..query.clone() }).unwrap();
+            assert_eq!(net.vias, *vias);
+            assert_eq!(exact.rows, [Row(vec![
+                ("net", Cell::Text(net.net)), ("pads", Cell::Count(net.pads.len())), ("vias", Cell::Count(net.vias)),
+                ("tracks", Cell::Count(net.tracks)), ("class", Cell::Text(net.class)), ("length", Cell::Number(net.length_mm)),
+                ("unrouted", Cell::Count(net.unrouted)),
+            ])]);
+            checked += 1;
+        }
+        assert_eq!(checked, 16);
+        assert_eq!(winners, ["GND"]);
+    }
+}
+
+#[test]
+fn net_class_projection_follows_undo_redo_and_rejected_project_rules() {
+    let mut engine = Engine::open(&copied("stickhub", "StickHub")).unwrap();
+    let read = |engine: &Engine| {
+        let ax = engine.ax();
+        let query = Query { kind: Some(Kind::Net), net: Some("GND".into()), fields: vec!["class".into()], ..Query::default() };
+        let Inspected::Net(net) = ax.inspect("GND").unwrap().0 else { panic!("expected GND") };
+        assert_eq!(ax.find(&query).unwrap().rows, [Row(vec![("class", Cell::Text(net.class.clone()))])]);
+        net.class
+    };
+    let assign = |name: &str| crate::core::Call {
+        command: "net_classes.set".into(),
+        args: serde_json::json!({
+            "classes": [{"name": "Default"}, {"name": name}],
+            "patterns": [{"pattern": "GND", "netclass": name}]
+        }),
+    };
+    let original = read(&engine);
+    engine.apply_batch(&[assign("GroundTest")]).unwrap();
+    let changed = read(&engine);
+    assert_eq!(changed.split(',').next(), Some("GroundTest"));
+    engine.undo().unwrap();
+    assert_eq!(read(&engine), original);
+    engine.redo().unwrap();
+    assert_eq!(read(&engine), changed);
+    let mut draft = engine.begin_draft().unwrap();
+    engine.extend_draft(&mut draft, &[assign("DraftGround")]).unwrap();
+    assert_eq!(read(&engine).split(',').next(), Some("DraftGround"));
+    engine.abort_draft(draft);
+    assert_eq!(read(&engine), changed);
+}
