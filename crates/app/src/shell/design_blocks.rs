@@ -3,7 +3,7 @@
 
 use kelvin_engine::kiid::Kiid;
 use kelvin_app::canvas::CANVAS_MARK;
-use rune::{Color, Cursor, El, ScrollSpec, TextEdit, col, edit_access, el, row, spacer, text, text_input};
+use rune::{Color, Cursor, El, TextEdit, col, edit_access, el, row, spacer, text, text_input};
 use serde_json::{Value, json};
 
 use super::chrome::{face, group_label, icon_button, panel};
@@ -270,7 +270,7 @@ fn tree(s: &State, panel: &Panel) -> El {
         _ => None,
     };
     list = list.children(note.map(|note| col().px(12.0).py(8.0).child(text(note).font(ty::LABEL).color(c.ink_muted).wrap())));
-    list.max_h(space::ROW_H * VISIBLE_ROWS + 40.0).scroll(ScrollSpec { stick_bottom: false })
+    crate::shell::chrome::scrolled(list.max_h(space::ROW_H * VISIBLE_ROWS + 40.0))
 }
 
 fn detail(s: &State, panel: &Panel) -> Option<El> {

@@ -4,7 +4,7 @@
 use kelvin_engine::pcb::layer::Lset;
 use std::borrow::Cow;
 
-use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, row, text};
+use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, TextEdit, Tx, col, el, row, text};
 
 use super::{FpFields, LAYER, ORIENTATION, cell_key, table};
 use crate::shell::{LayerId, State};
@@ -138,7 +138,7 @@ pub fn view(s: &State, t: &FpFields) -> Option<El> {
     let pick = t.pick.as_ref()?;
     let c = &s.theme.c;
     let rows = col().key(LIST).growth(GrowthSpec::default()).virtual_rows(pick.choices.len(), space::ROW_H, |_: &State, at| Cow::Owned(option_key(at)), option_row);
-    let body = col().max_h(space::ROW_H * VISIBLE_ROWS).shrink().min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows);
+    let body = crate::shell::chrome::scrolled(col().max_h(space::ROW_H * VISIBLE_ROWS).shrink().min_h(0.0)).child(rows);
     let popup = col()
         .key("fpf-pick")
         .w(WIDTH)

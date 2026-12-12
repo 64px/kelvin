@@ -11,6 +11,8 @@ const FONTS: &[&[u8]] = &[
 const GRID_BUDGET: &str = include_str!("../../crates/app/src/theme/grid_budget.txt");
 const FRAME_TOUCH_BUDGET: &str = include_str!("../../crates/app/src/theme/frame_touch_budget.txt");
 const HAND_BUILT_DIALOG_FRAMES: usize = 3;
+const BARE_TRUNCATE_BUDGET: usize = 175;
+const PATH_TEXT_BUDGET: usize = 4;
 
 pub fn run(args: &[&str]) -> ExitCode {
     if !args.is_empty() {
@@ -36,11 +38,15 @@ pub fn run(args: &[&str]) -> ExitCode {
     dialog_frame_faults(&root, &mut problems);
     zero_faults(&root, disabled_opacity_faults, "use shell::chrome::disabled_with: the ink at 45 percent, with no fill", &mut problems);
     muted_value_faults(&root, &mut problems);
+    bare_truncate_faults(&root, &mut problems);
+    path_text_faults(&root, &mut problems);
     glyph_faults(&root, &mut problems);
     zero_faults(&root, motion_faults, "use a token of crate::theme::motion", &mut problems);
+    motion_literal_faults(&root, &mut problems);
     hover_faults(&root, &mut problems);
     text_input_faults(&root, &mut problems);
     tab_faults(&root, &mut problems);
+    scroll_no_fade_faults(&root, &mut problems);
     grid_budget_faults(&root, &mut problems);
     frame_touch_faults(&root, &mut problems);
     for problem in &problems {
@@ -138,6 +144,58 @@ fn dialog_frame_faults(root: &Path, problems: &mut Vec<String>) {
         problems.push(format!("{} hand-built dialog frames, {HAND_BUILT_DIALOG_FRAMES} allowed: draw a new dialog with shell::dialog_shell::dialog\n{}", found.len(), found.join("\n")));
     } else if found.len() < HAND_BUILT_DIALOG_FRAMES {
         problems.push(format!("{} hand-built dialog frames, {HAND_BUILT_DIALOG_FRAMES} in the budget: lower it", found.len()));
+    }
+}
+
+fn bare_truncate_faults(root: &Path, problems: &mut Vec<String>) {
+    let mut files = Vec::new();
+    sources(root, &mut files);
+    let mut found = Vec::new();
+    for file in &files {
+        if file.ends_with("shell/chrome.rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(file).expect("a source file reads");
+        let code = text.split("#[cfg(test)]").next().unwrap_or(&text);
+        for (at, _) in code.match_indices(".truncate()").chain(code.match_indices(".truncate_middle()")).chain(code.match_indices(".truncate_head()")) {
+            let rest = &code[at..];
+            let statement = &rest[..rest.find(';').unwrap_or(rest.len())];
+            if !statement.contains("help_when_truncated") && !statement.contains("cut(") {
+                found.push(format!("{}:{}: a truncate with no tooltip; use shell::chrome::cut", file.strip_prefix(root).unwrap_or(file).display(), code[..at].matches('\n').count() + 1));
+            }
+        }
+    }
+    println!("bare_truncate: {} now, {BARE_TRUNCATE_BUDGET} in the budget", found.len());
+    if found.len() > BARE_TRUNCATE_BUDGET {
+        problems.push(format!("{} bare truncates, {BARE_TRUNCATE_BUDGET} allowed; the last ones:\n{}", found.len(), found.iter().rev().take(5).cloned().collect::<Vec<_>>().join("\n")));
+    } else if found.len() < BARE_TRUNCATE_BUDGET {
+        problems.push(format!("{} bare truncates, {BARE_TRUNCATE_BUDGET} in the budget: lower it", found.len()));
+    }
+}
+
+fn path_texts(line: &str) -> Vec<&'static str> {
+    if line.contains("shown(") || !(line.contains(".display()") || line.contains(".to_string_lossy()")) {
+        return Vec::new();
+    }
+    let mut from = 0;
+    while let Some(at) = line[from..].find("text(") {
+        let start = from + at;
+        let before = line.as_bytes().get(start.wrapping_sub(1)).copied();
+        if start == 0 || before.is_some_and(|byte| !byte.is_ascii_alphanumeric() && byte != b'_') {
+            return vec!["a path in a text label"];
+        }
+        from = start + "text(".len();
+    }
+    Vec::new()
+}
+
+fn path_text_faults(root: &Path, problems: &mut Vec<String>) {
+    let found = faults(root, path_texts, "use shell::home::shown");
+    println!("path_text: {} now, {PATH_TEXT_BUDGET} in the budget", found.len());
+    if found.len() > PATH_TEXT_BUDGET {
+        problems.push(format!("{} paths in text labels, {PATH_TEXT_BUDGET} allowed; the last ones:\n{}", found.len(), found.iter().rev().take(5).cloned().collect::<Vec<_>>().join("\n")));
+    } else if found.len() < PATH_TEXT_BUDGET {
+        problems.push(format!("{} paths in text labels, {PATH_TEXT_BUDGET} in the budget: lower it", found.len()));
     }
 }
 
@@ -270,6 +328,40 @@ fn glyph_faults(root: &Path, problems: &mut Vec<String>) {
 
 fn motion_faults(line: &str) -> Vec<&'static str> {
     ["Spring::new(", "Spring::smooth(", "Spring::snappy(", "Curve::tween(", "Easing::"].iter().filter(|call| line.contains(**call)).map(|_| "motion literal").collect()
+}
+
+const MOTION_LITERAL_BUDGET: usize = 0;
+
+fn motion_literal_faults(root: &Path, problems: &mut Vec<String>) {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).expect("the source folder reads") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                walk(&path, out);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                out.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(root, &mut files);
+    let motion = root.join("theme/motion.rs");
+    let mut hits: Vec<String> = Vec::new();
+    let mut total = 0usize;
+    for file in files {
+        if file == motion {
+            continue;
+        }
+        let text = std::fs::read_to_string(&file).expect("a source file reads");
+        let n = text.matches("Spring::new(").count() + text.matches("Curve::tween(").count();
+        if n > 0 {
+            total += n;
+            hits.push(format!("{}: {n}", file.strip_prefix(root).unwrap_or(&file).display()));
+        }
+    }
+    if total > MOTION_LITERAL_BUDGET {
+        problems.push(format!("{total} motion literals, {MOTION_LITERAL_BUDGET} allowed; use a token of crate::theme::motion:\n{}", hits.join("\n")));
+    }
 }
 
 fn chain_around(text: &str, at: usize) -> &str {
@@ -525,6 +617,24 @@ fn frame_touch_faults(root: &Path, problems: &mut Vec<String>) {
     }
     if !found.is_empty() {
         problems.push(format!("{}\nthe budget as it stands now (theme/frame_touch_budget.txt):\n{table}", found.join("\n")));
+    }
+}
+
+fn scroll_no_fade_faults(root: &Path, problems: &mut Vec<String>) {
+    let mut files = Vec::new();
+    sources(root, &mut files);
+    for file in files {
+        let rel = file.strip_prefix(root).unwrap_or(&file).display().to_string().replace('\\', "/");
+        if rel == "shell/chrome.rs" {
+            continue;
+        }
+        let text = std::fs::read_to_string(&file).expect("a source file reads");
+        let code = text.split("#[cfg(test)]").next().unwrap_or(&text);
+        for (at, _) in code.match_indices(".scroll(").chain(code.match_indices(".scroll_x(")).chain(code.match_indices(".scroll_xy(")) {
+            if !chain_around(code, at).contains(".scroll_edge_fade(") {
+                problems.push(format!("{rel}:{}: a scroll region with no edge fade; wrap it with shell::chrome::scrolled", code[..at].matches('\n').count() + 1));
+            }
+        }
     }
 }
 

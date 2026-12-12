@@ -2,7 +2,7 @@ use std::path::Path;
 
 use kelvin_app::canvas::fit_scale;
 use kelvin_render::fit_margin_px;
-use rune::{Cursor, Drag, El, Key, Phase, ScrollSpec, Tx, col, el, icon, row, spacer, text};
+use rune::{Cursor, Drag, El, Key, Phase, Tx, col, el, icon, row, spacer, text};
 use serde_json::{Value, json};
 
 use super::chrome::{disclosure, icon_button};
@@ -14,7 +14,6 @@ use super::{State, View, checks, design_blocks, footprint_editor, gerbview, hier
 use crate::theme::{motion, space, text as ty};
 use crate::shell::feedback::Kind;
 
-const DRAWER_TIME: f64 = 0.24;
 pub(crate) const MIN_CANVAS_W: f32 = 480.0;
 const MIN_CANVAS_H: f32 = 240.0;
 const SIDEBAR_MIN: f32 = 200.0;
@@ -258,12 +257,11 @@ fn want_of(s: &State) -> (Option<f32>, Option<f32>) {
 }
 
 pub(crate) fn slide_progress(now: f64, started: f64) -> f32 {
-    let t = ((now - started) / DRAWER_TIME).clamp(0.0, 1.0) as f32;
+    let t = ((now - started) / f64::from(motion::PANEL_SECS)).clamp(0.0, 1.0) as f32;
     if t >= 1.0 {
         return 1.0;
     }
-    let (p, _) = motion::DRAWER.sample(0.0, 0.0, 1.0, t);
-    p.clamp(0.0, 1.0)
+    motion::panel_progress(t)
 }
 
 pub(crate) fn layout_of(s: &State) -> &Layout {
@@ -363,7 +361,7 @@ fn refit_view(s: &mut State, view: View, [free_w, free_h]: [f32; 2], animate: bo
     let zoom = fit_scale(lo, hi, room, fit_margin_px(room));
     let centre = s.canvases[index].centring(lo, hi, insets, zoom);
     if animate {
-        s.canvases[index].fly_to((centre, zoom), motion::DRAWER);
+        s.canvases[index].fly_to((centre, zoom), motion::PANEL);
     } else {
         s.canvases[index].jump_to((centre, zoom));
     }
@@ -460,8 +458,15 @@ fn sync_mirrors(s: &mut State) {
 
 pub fn poll(s: &mut State, now: f64) -> bool {
     let mut active = false;
+    if let Some((_, started)) = s.ui.ring {
+        if (now - started) / f64::from(motion::RING_SECS) >= 1.0 {
+            s.ui.ring = None;
+        } else {
+            active = true;
+        }
+    }
     if let Some(slide) = s.ui.slide {
-        if (now - slide.started) / DRAWER_TIME >= 1.0 {
+        if (now - slide.started) / f64::from(motion::PANEL_SECS) >= 1.0 {
             s.ui.slide = None;
         } else {
             active = true;
@@ -691,16 +696,14 @@ pub fn splitters(s: &State, frame: &Frame) -> Vec<El> {
 
 fn header_row(s: &State, title: &str, action: Action) -> El {
     let c = &s.theme.c;
-    row()
+    super::chrome::pressable(row()
         .key(format!("sidebar-head-{title}"))
         .h(space::ROW_H)
         .px(space::ROW_PAD)
         .gap(8.0)
         .items_center()
-        .radius(crate::theme::radius::ROW)
+        .radius(crate::theme::radius::ROW), c)
         .cursor(Cursor::Pointer)
-        .hover(c.hover)
-        .press(c.pressed)
         .role("button")
         .label(title.to_owned())
         .on_press(move |s: &mut State| s.run(action))
@@ -739,6 +742,7 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
     }
     let c = &s.theme.c;
     let content_h = frame.free()[3] + frame.dock;
+    let width = s.ui.slide.map_or(frame.sidebar, |slide| slide.from.sidebar.max(slide.to.sidebar));
     let body = if let Some(vcs) = crate::vcs::view(s, content_h) {
         col().key("sidebar-vcs").grow(1.0).min_h(96.0).min_w(0.0).child(vcs)
     } else {
@@ -755,7 +759,7 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
                         .child(layers_panel::foot(s))
                 }
             }
-            View::Schematic => col().key("sidebar-scroll").grow(1.0).min_h(0.0).min_w(0.0).scroll(ScrollSpec { stick_bottom: false }).child(schematic_stack(s, frame.sidebar)),
+            View::Schematic => crate::shell::chrome::scrolled(col().key("sidebar-scroll").grow(1.0).min_h(0.0).min_w(0.0)).child(schematic_stack(s, width)),
             View::Gerber => col().grow(1.0).min_h(96.0).min_w(0.0).child(gerbview::panel(s, content_h)),
             View::Board3d => {
                 if s.viewer3d.panel_shown() {
@@ -775,7 +779,8 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
             .w(frame.sidebar)
             .fill(c.panel)
             .border_sides([0.0, 0.5, 0.0, 0.0], c.rule)
-            .child(col().key("sidebar-body").h_full().w_full().pt(BAR_H).min_w(0.0).child(body)),
+            .clip_rounded(0.0)
+            .child(col().key("sidebar-body").pin(None, Some(0.0), Some(0.0), Some(0.0)).w(width).pt(BAR_H).min_w(0.0).child(body)),
     )
 }
 
@@ -798,7 +803,8 @@ pub fn right(s: &State, frame: &Frame) -> Option<El> {
         }
     };
     let filter = super::tools::filter::panel(s, s.ui.now);
-    let mut column = col().key("inspector-body").h_full().w_full().min_w(0.0).child(col().w_full().grow(1.0).min_h(0.0).min_w(0.0).child(body));
+    let width = s.ui.slide.map_or(frame.inspector, |slide| slide.from.inspector.max(slide.to.inspector));
+    let mut column = col().key("inspector-body").pin(Some(0.0), Some(0.0), None, Some(0.0)).w(width).min_w(0.0).child(col().w_full().grow(1.0).min_h(0.0).min_w(0.0).child(body));
     if let Some(filter) = filter {
         column = column.child(filter);
     }
@@ -809,6 +815,7 @@ pub fn right(s: &State, frame: &Frame) -> Option<El> {
             .w(frame.inspector)
             .fill(c.panel)
             .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
+            .clip_rounded(0.0)
             .child(column),
     )
 }
@@ -863,15 +870,13 @@ pub fn bottom(s: &State, frame: &Frame) -> Option<El> {
     let mut header = row().key("bottom-dock-header").h(space::HEADER_H).pl(16.0).pr(8.0).gap(crate::theme::step::S4 + crate::theme::step::HALF).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule);
     for tab in tabs.iter().copied() {
         let selected = tab == active;
-        let mut item = row()
+        let mut item = super::chrome::pressable(row()
             .key(format!("bottom-tab-{}", tab.id()))
             .h(space::ROW_H)
             .gap(4.0)
             .items_center()
-            .radius(crate::theme::radius::ROW)
+            .radius(crate::theme::radius::ROW), c)
             .cursor(Cursor::Pointer)
-            .hover(c.hover)
-            .press(c.pressed)
             .role("button")
             .label(tab.label().to_owned())
             .on_press_tx(move |s: &mut State, tx| {

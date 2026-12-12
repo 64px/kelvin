@@ -111,15 +111,15 @@ fn details_panel(details: &Details, c: &Colors) -> El {
         let missing = group.missing.iter().map(|words| text(words.clone()).font(ty::LABEL).color(c.warning).wrap().w_full());
         col().key(format!("details-{}", group.name)).gap(8.0).w_full().child(text(group.name.clone()).font(ty::LABEL_STRONG).color(c.ink)).children(rows).children(missing)
     };
-    col()
+    let panel = col()
         .key("arg-details")
         .px(space::DIALOG_PAD)
         .pt(12.0)
         .pb(12.0)
         .gap(crate::theme::step::S3H)
         .shrink()
-        .min_h(0.0)
-        .scroll(rune::ScrollSpec { stick_bottom: false })
+        .min_h(0.0);
+    crate::shell::chrome::scrolled(panel)
         .child(parts::section_heading(c, details.title.clone()))
         .children(details.table.as_ref().map(|table| table_panel(table, c)))
         .children(details.groups.iter().map(group))
@@ -154,7 +154,8 @@ fn report_panel(form: &Form, c: &Colors) -> Option<El> {
     if let Some(log) = form.export.as_ref().and_then(|export| export.log.as_ref()) {
         let title = form.export.as_ref().and_then(|export| export.spec.job).map_or("Report", |job| job.report);
         let lines: Vec<El> = log.iter().map(|line| text(line.trim_end().to_owned()).font(ty::LABEL).color(c.ink).wrap().w_full()).collect();
-        let well = col().key("arg-messages").w_full().h(DIALOG_MESSAGES_H * 2.0).px(crate::theme::step::S2H).py(8.0).gap(4.0).fill(c.well).radius(radius::ROW).border(0.5, c.edge).scroll(rune::ScrollSpec { stick_bottom: false }).role("log").label(title).children(lines);
+        let well = col().key("arg-messages").w_full().h(DIALOG_MESSAGES_H * 2.0).px(crate::theme::step::S2H).py(8.0).gap(4.0).fill(c.well).radius(radius::ROW).border(0.5, c.edge);
+        let well = crate::shell::chrome::scrolled(well).role("log").label(title).children(lines);
         return Some(col().px(space::DIALOG_PAD).py(crate::theme::step::S2H).gap(crate::theme::step::S1H).child(parts::section_heading(c, title)).child(well));
     }
     let title = form.dialog.map(|d| d.report).filter(|title| !title.is_empty())?;
@@ -206,7 +207,7 @@ fn report_panel(form: &Form, c: &Colors) -> Option<El> {
             })
             .collect()
     };
-    let well = col().key("arg-messages").w_full().px(crate::theme::step::S2H).py(WELL_PAD).gap(WELL_GAP).fill(c.well).radius(radius::ROW).border(0.5, c.edge).scroll(rune::ScrollSpec { stick_bottom: false }).role("log").label(title).children(lines);
+    let well = crate::shell::chrome::scrolled(col().key("arg-messages").w_full().px(crate::theme::step::S2H).py(WELL_PAD).gap(WELL_GAP).fill(c.well).radius(radius::ROW).border(0.5, c.edge)).role("log").label(title).children(lines);
     let well = well.h(well_height(shown_count));
     let head = row().gap(crate::theme::step::S1H).items_center().child(parts::section_heading(c, title)).child(spacer()).children(form.pool.is_empty().then(|| row().gap(crate::theme::step::S1H).children(filters(form).iter().enumerate().filter_map(|(index, (name, _))| filter_chip(form, index, name, c)))));
     Some(section.child(head).children(summary).child(well))

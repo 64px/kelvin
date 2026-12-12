@@ -1,7 +1,7 @@
 use kelvin_app::canvas::CANVAS_MARK;
 use kelvin_engine::vcs::diff::{Category, DocKind, Entry, Status};
 use kelvin_engine::vcs::review::Pin;
-use rune::{Color, Cursor, Cx, Drag, El, Key, KeyEvent, MagnifyEvent, Phase, PointerButton, ScrollSpec, Tx, WheelEvent, col, el, icon, row, spacer, text};
+use rune::{Color, Cursor, Cx, Drag, El, Key, KeyEvent, MagnifyEvent, Phase, PointerButton, Tx, WheelEvent, col, el, icon, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Kit, SegmentedControl, TextArea};
 
 use super::{AFTER, BEFORE, CHANGES, Compare, End, Mode, NOTE_KEY, PANEL_W, Tab, colors, panel_width};
@@ -402,7 +402,7 @@ fn menu(s: &State, compare: &Compare, left: f32, room: f32) -> Option<El> {
             .padding(radius::INSET)
             .clip_rounded(radius::PANEL)
             .transition(motion::rise(motion::MODERATE, motion::MODERATE_EXIT, -6.0))
-            .child(col().child(first).children(commits).scroll(ScrollSpec { stick_bottom: false })),
+            .child(crate::shell::chrome::scrolled(col().child(first).children(commits))),
     )
 }
 
@@ -553,7 +553,7 @@ fn changes_list(s: &State, compare: &Compare, rail: bool) -> El {
     if entries.len() > shown {
         list = list.child(col().px(PAD).pt(8.0).child(text(format!("{} more changes. Step through them with J and K.", entries.len() - shown)).font(ty::LABEL).color(c.ink).wrap()));
     }
-    list.key("compare-changes").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false })
+    crate::shell::chrome::scrolled(list.key("compare-changes").grow(1.0).min_h(0.0))
 }
 
 fn pins_list(s: &State, compare: &Compare, k: &Kit) -> El {
@@ -602,7 +602,7 @@ fn pins_list(s: &State, compare: &Compare, k: &Kit) -> El {
                     ),
             )
     });
-    col().grow(1.0).min_h(0.0).child(add).child(col().key("compare-pin-list").pb(8.0).children(rows).grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }))
+    col().grow(1.0).min_h(0.0).child(add).child(crate::shell::chrome::scrolled(col().key("compare-pin-list").pb(8.0).children(rows).grow(1.0).min_h(0.0)))
 }
 
 fn summary(s: &State, compare: &Compare) -> El {

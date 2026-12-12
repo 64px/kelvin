@@ -225,7 +225,7 @@ fn details(p: &Pcm, c: &Colors) -> El {
     let show_all = Checkbox::new(p.show_all_versions).label("Show all versions").on_toggle(|s: &mut State| s.pcm_show_all_versions()).build(&p.kit).key("pcm-show-all");
     let installed = matches!(entry.state, PackageState::Installed | PackageState::UpdateAvailable);
     let pin = Checkbox::new(entry.pinned).label("Pin this version").on_toggle(|s: &mut State| s.pcm_pin()).build(&p.kit).key("pcm-pin");
-    let note = (!compatible && !version.is_empty() && action.is_some_and(|a| a != Kind::Uninstall)).then(|| text("This version does not match your KiCad version or platform.").font(ty::LABEL).color(c.warning));
+    let note = (!compatible && !version.is_empty() && action.is_some_and(|a| a != Kind::Uninstall)).then(|| text("This version does not match your Kelvin version or platform.").font(ty::LABEL).color(c.warning));
     let controls = row().gap(12.0).items_center().child(show_all).children(installed.then_some(pin)).child(spacer()).child(download).child(run);
     let versions = col().gap(8.0).px(20.0).py(12.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(versions(p, c, entry)).children(note).child(controls);
     col().grow(1.0).min_w(0.0).child(col().key("pcm-info").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(info)).child(versions)
@@ -277,7 +277,7 @@ fn toolbar(p: &Pcm, c: &Colors, layer: &mut Vec<El>) -> El {
     let refresh = Button::new("Refresh").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).disabled(p.repositories.is_empty() || p.loading).on_press(|s: &mut State| s.pcm_load(true)).build(&p.kit).key("pcm-refresh");
     let manage = Button::new("Manage…").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.pcm_manage_open()).build(&p.kit).key("pcm-manage");
     let from_file = Button::new("Install from File…").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press_tx(|s: &mut State, tx| s.pcm_choose_archive(tx)).build(&p.kit).key("pcm-from-file");
-    let directory = Button::new("Open Package Directory").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| {
+    let directory = Button::new("Open Package Folder").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| {
         if let Some(p) = s.pcm.as_mut() {
             let path = p.setup.third_party.clone();
             p.status = if path.is_dir() { crate::project_manager::files::launch(&path); None } else { Some((format!("Package directory '{}' does not exist.", path.display()), true)) };
@@ -391,7 +391,7 @@ fn confirm_close(s: &State, p: &Pcm, c: &Colors, window: [f32; 2]) -> Option<El>
 }
 
 fn repositories(s: &State, p: &Pcm, m: &Manage, c: &Colors, window: [f32; 2]) -> El {
-    let mut rows = col().key("pcm-repository-rows").h(220.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).mx(20.0).border(0.5, c.edge).radius(radius::ROW);
+    let mut rows = crate::shell::chrome::scrolled(col().key("pcm-repository-rows").h(220.0)).mx(20.0).border(0.5, c.edge).radius(radius::ROW);
     for (index, (name, url)) in m.rows.iter().enumerate() {
         let selected = m.selected == Some(index);
         rows = rows.child(
@@ -409,7 +409,7 @@ fn repositories(s: &State, p: &Pcm, m: &Manage, c: &Colors, window: [f32; 2]) ->
         );
     }
     if m.rows.is_empty() {
-        rows = rows.child(row().px(12.0).py(12.0).child(text("No repositories.").font(ty::LABEL).color(c.ink_muted)));
+        rows = rows.child(row().px(12.0).py(12.0).child(text("No repositories. Add a repository to see its packages.").font(ty::LABEL).color(c.ink_muted)));
     }
     let url = TextInput::new(&m.url)
         .width(None)

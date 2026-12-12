@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use kelvin_engine::pcb::footprint::Model3d;
-use rune::{Color, Cursor, El, GrowthSpec, Key, ScrollSpec, col, el, icon, row, text};
+use rune::{Color, Cursor, El, GrowthSpec, Key, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, Kit, Select, SelectAppearance, glyphs};
 
 use super::models_panel::Browse;
@@ -273,7 +273,7 @@ fn tree(s: &State, select: &SelectModel) -> El {
         .min_h(0.0)
         .child(group_label(c, "Files"))
         .child(head)
-        .child(col().grow(1.0).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).child(rows).children(empty))
+        .child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0).px(4.0)).child(rows).children(empty))
 }
 
 fn picture(s: &State, select: &SelectModel) -> El {
@@ -358,9 +358,9 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         close: Some(State::select_model_close),
     };
     let primary = if select.selected.is_some() {
-        Primary::Ready { key: "select-model-ok".to_owned(), label: "OK".to_owned(), press: State::select_model_ok }
+        Primary::Ready { key: "select-model-ok".to_owned(), label: "Use this model".to_owned(), press: State::select_model_ok }
     } else {
-        Primary::Blocked { key: "select-model-ok".to_owned(), label: "OK".to_owned(), reason: "Select a model file.".to_owned() }
+        Primary::Blocked { key: "select-model-ok".to_owned(), label: "Use this model".to_owned(), reason: "Select a model file.".to_owned() }
     };
     let footer = Footer::Actions {
         summary: None,

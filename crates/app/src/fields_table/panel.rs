@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_symbol_fields_table_base.cpp: the view controls grid (Show, Group by, label), the Add, Rename and Remove Field buttons, and the DNP and BOM items of the menu, as a list that opens its field in place.
 
-use rune::{Color, Cursor, El, Key, ScrollSpec, col, row, spacer, text};
+use rune::{Color, Cursor, El, Key, col, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconButtonVariant, TextInput};
 
 use super::presets::Preset;
@@ -279,7 +279,7 @@ fn preset_row(kind: Kind, at: usize, name: &str, on: bool, c: &Colors) -> El {
 pub fn presets(t: &FieldsTable, list: &PresetList, c: &Colors) -> El {
     let (k, kind) = (&t.kit, list.kind);
     let rows = list.presets.iter().enumerate().map(|(at, preset)| preset_row(kind, at, &preset.name, list.current == Some(at), c));
-    let rows = col().px(4.0).max_h(ROW_H * 5.0).scroll(ScrollSpec { stick_bottom: false }).children(rows);
+    let rows = crate::shell::chrome::scrolled(col().px(4.0).max_h(ROW_H * 5.0)).children(rows);
     let title = row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text(list.title).font(ty::MICRO).color(c.ink_muted)).child(spacer()).children(list.current.is_none().then(|| text(kind.custom()).font(ty::MICRO).color(c.ink_muted)));
     let user = list.current.and_then(|at| list.presets.get(at)).is_some_and(|p| !p.read_only);
     let actions = match list.naming {
@@ -342,7 +342,7 @@ pub fn controls(t: &FieldsTable, c: &Colors) -> El {
         .child(presets(t, &PresetList { kind: Kind::Bom, title: "Preset", presets: &t.presets, current: t.current_preset(), naming: t.naming.as_ref(), error: t.preset_error.as_ref() }, c))
         .child(group_label(c, "Fields"))
         .child(titles)
-        .child(col().grow(1.0).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).children(rows))
+        .child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0).px(4.0)).children(rows))
         .child(add_field(t, c))
         .child(include(t, c))
 }

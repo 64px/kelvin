@@ -3,7 +3,7 @@
 use kelvin_engine::library::search::search;
 use kelvin_engine::library::{LibraryKind, LibraryManager};
 use kelvin_engine::sch::lib_symbol::str_num_cmp_ignore_case;
-use rune::{Color, Cursor, El, GrowthSpec, Key, ScrollSpec, col, edit_access, el, icon, row, spacer, text, text_input};
+use rune::{Color, Cursor, El, GrowthSpec, Key, col, edit_access, el, icon, row, spacer, text, text_input};
 use rune_kit::glyphs;
 
 use super::{FILTER, TREE, WIDTH};
@@ -205,7 +205,7 @@ pub fn panel(s: &State, room: f32) -> El {
         let lit = hovered(s, List::Symbols).or(editor.keyed.then_some(editor.cursor));
         let rows = col().key("sym-rows").growth(GrowthSpec::default()).virtual_rows(count, space::ROW_H, |s: &State, i| s.symbol_editor.rows.get(i).map(TreeRow::key).unwrap_or_default().into(), tree_row);
         let room = room - 2.0 * space::CONTROL - 16.0 - if failure.is_some() { 112.0 } else { 0.0 };
-        col().px(4.0).pb(4.0).child(glide(List::Symbols, lit, space::ROW_H, count, [rows], c)).max_h(room.max(space::ROW_H)).scroll(ScrollSpec { stick_bottom: false })
+        crate::shell::chrome::scrolled(col().px(4.0).pb(4.0).child(glide(List::Symbols, lit, space::ROW_H, count, [rows], c)).max_h(room.max(space::ROW_H)))
     };
     crate::shell::chrome::panel(c)
         .key(TREE)

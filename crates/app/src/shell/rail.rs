@@ -30,6 +30,7 @@ enum Slot {
     Cursor,
     Layer,
     Transient,
+    Modes,
     Tool,
     Pattern,
     Jobs,
@@ -129,6 +130,10 @@ pub fn view(s: &State, frame: &Frame) -> El {
     if transient(s).is_some() {
         widths.push((Slot::Transient, measured("status-note", TRANSIENT_W)));
     }
+    let modes = if canvas { s.active_modes() } else { Vec::new() };
+    if !modes.is_empty() {
+        widths.push((Slot::Modes, modes.iter().map(|(name, exit)| est(name) + est(exit) + step::S4 + GAP).sum::<f32>() - GAP));
+    }
     if let Some(words) = &tool_words {
         widths.push((tool_slot, est(words).min(TOOL_MIN_W)));
     }
@@ -196,9 +201,12 @@ pub fn view(s: &State, frame: &Frame) -> El {
         }
     }
     if let Some(words) = tool_words && has(tool_slot) {
-        items.push(text(words).font(ty::LABEL).color(c.ink_muted).truncate().max_w(TOOL_MAX_W).min_w(0.0).shrink().key("rail-tool"));
+        items.push(crate::shell::chrome::cut(text(words.clone()).font(ty::LABEL).color(c.ink_muted), &words, crate::shell::chrome::Cut::Tail).max_w(TOOL_MAX_W).min_w(0.0).shrink().key("rail-tool"));
     }
     items.push(spacer());
+    if canvas {
+        items.extend(super::mode_chip::chips(s));
+    }
     if job.is_some() {
         if let Some(item) = super::background_jobs::status_item(s, has(Slot::JobsText)) {
             items.push(item);
@@ -253,7 +261,7 @@ pub fn view(s: &State, frame: &Frame) -> El {
             .on_press(|s: &mut State| {
                 s.ui.feedback.history_open = !s.ui.feedback.history_open;
             })
-            .child(text(shown_label).font(ty::LABEL).color(c.ink).truncate().max_w(ACTION_MAX_W));
+            .child(crate::shell::chrome::cut(text(shown_label.clone()).font(ty::LABEL).color(c.ink), &shown_label, crate::shell::chrome::Cut::Tail).max_w(ACTION_MAX_W));
         if has(Slot::Author) {
             slot = slot.child(text(author.clone()).font(ty::LABEL).color(c.ink_muted));
         }

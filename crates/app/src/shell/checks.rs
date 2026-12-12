@@ -9,7 +9,7 @@ pub use panel::{dock_body, dock_header, overlay};
 pub use run::{Checker, Checks, Row, Section, erc_scene_finish, seed_erc_error};
 use inspect::Block;
 
-use rune::{Color, Cursor, Drag, El, Key, Phase, ScrollSpec, col, el, row, spacer, text};
+use rune::{Color, Cursor, Drag, El, Key, Phase, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
 
 use super::keymap::Action;
@@ -185,7 +185,7 @@ pub(super) fn inspection(s: &State, k: &Kit, c: &Colors) -> Option<El> {
     let answer = report.answer();
     let answer = (!answer.is_empty()).then(|| col().key("checks-inspection-answer").gap(2.0).children(answer.into_iter().map(|line| text(line).font(ty::LABEL_STRONG).color(c.ink).wrap())));
     let trace = col().key("checks-inspection-trace").gap(2.0).children(page.shown(report.layer).iter().map(|block| report_block(block, k, c)));
-    let trace = col().shrink().max_h(260.0).scroll(ScrollSpec { stick_bottom: false }).child(trace);
+    let trace = crate::shell::chrome::scrolled(col().shrink().max_h(260.0)).child(trace);
     let visual = (page.title == "Visual").then(|| visual_diff(report, c)).flatten();
     let trace = if visual.is_some() { None } else { Some(trace) };
     let verdict = report
@@ -304,6 +304,12 @@ pub fn scene(s: &mut State, name: &str) {
             }
         }
         _ => {}
+    }
+    if let Some(finished) = &mut s.checks.drc {
+        finished.seconds = 0.0;
+    }
+    if let Some(finished) = &mut s.checks.erc {
+        finished.seconds = 0.0;
     }
 }
 

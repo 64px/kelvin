@@ -15,7 +15,9 @@ pub fn providers(s: &mut State) {
 
 pub fn preparing(s: &mut State) {
     providers(s);
-    s.remote_panel.as_mut().expect("open").phase = Phase::Preparing;
+    let panel = s.remote_panel.as_mut().expect("open");
+    panel.phase = Phase::Preparing;
+    panel.preparing_since = Some(std::time::Instant::now());
 }
 
 pub fn showing(s: &mut State) {

@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use kelvin_engine::core::Call;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::sch::screen::SchItem;
-use rune::{Cursor, El, ScrollSpec, col, el, row, spacer, text};
+use rune::{Cursor, El, col, el, row, spacer, text};
 use serde_json::{Value, json};
 
 use super::State;
@@ -338,7 +338,7 @@ fn sync_table(s: &State, page: &Page) -> El {
     let empty = rows.is_empty().then(|| row().px(8.0).py(8.0).child(text("No sheet pins or hierarchical labels on this sheet.".to_owned()).font(ty::LABEL).color(c.ink_muted)));
     col().key("sheet-sync-table").w_full().gap(2.0)
         .child(header)
-        .child(col().h(216.0).scroll(ScrollSpec { stick_bottom: false }).gap(2.0).children(body).children(empty))
+        .child(crate::shell::chrome::scrolled(col().h(216.0)).gap(2.0).children(body).children(empty))
 }
 
 pub fn view(s: &State, window: [f32; 2]) -> Option<El> {

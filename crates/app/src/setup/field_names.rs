@@ -15,8 +15,7 @@ const NAME_W: f32 = 260.0;
 const FLAG_W: f32 = 64.0;
 const ROW_W: f32 = NAME_W + 2.0 * FLAG_W + 2.0 * 8.0 + 4.0;
 const PROMPT_W: f32 = 440.0;
-const EXTENDED: &str = "This may result in what appears to be duplicate field names but are actually unique names differing only by \
-                        white space characters.  Removing the white space characters will have no effect on existing symbol field names.";
+const EXTENDED: &str = "This may result in what appears to be duplicate field names that are actually unique names differing only by white-space characters. Removing the white space characters will have no effect on existing symbol field names.";
 
 pub struct Row {
     name: TextEdit,

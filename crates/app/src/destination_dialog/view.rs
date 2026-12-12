@@ -1,12 +1,13 @@
 // Port of KiCad 10.0.8 kicad/dialogs/dialog_destination_base.cpp (the layout of the constructor) in Kelvin's look.
 
 use kelvin_engine::jobs::jobset::DestinationType;
-use rune::{El, ScrollSpec, col, row, spacer, text};
+use rune::{El, col, edit_access, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, ControlSize, Checkbox, TextInput};
 
 use super::DestinationDialog;
 use crate::shell::State;
 use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
+use crate::shell::path_field::{PathKind, path_field};
 use crate::theme::{Colors, radius, text as ty};
 
 const ROW_H: f32 = 28.0;
@@ -20,8 +21,12 @@ fn form(s: &mut State) -> &mut DestinationDialog {
     s.destination_dialog.as_mut().expect("open")
 }
 
+fn dest_path(s: &mut State) -> &mut rune::TextEdit {
+    &mut form(s).path
+}
+
 fn jobs(p: &DestinationDialog, c: &Colors) -> El {
-    let mut rows = col().key("destination-jobs").h(180.0).scroll(ScrollSpec { stick_bottom: false }).border(0.5, c.edge).radius(radius::ROW).px(8.0).py(4.0);
+    let mut rows = crate::shell::chrome::scrolled(col().key("destination-jobs").h(180.0)).border(0.5, c.edge).radius(radius::ROW).px(8.0).py(4.0);
     for (at, (_, label, on)) in p.jobs.iter().enumerate() {
         rows = rows.child(row().min_h(ROW_H).items_center().child(Checkbox::new(*on).label(label.clone()).on_toggle(move |s: &mut State| s.destination_set(move |p| p.jobs[at].2 = !p.jobs[at].2)).build(&p.kit).key(format!("destination-job-{at}"))));
     }
@@ -35,19 +40,27 @@ pub fn view(s: &State, p: &DestinationDialog, window: [f32; 2]) -> El {
     let c = &s.theme.c;
     let title = p.title();
     let description = TextInput::new(&p.description).width(None).label("Description").text_style(ty::LABEL).height(ROW_H + 4.0).on_edit(|s: &mut State| &mut form(s).description).build(&p.kit).key("destination-description");
-    let browse = Button::new("Browse…").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press_tx(|s: &mut State, tx| s.destination_browse(tx)).build(&p.kit).key("destination-browse");
-    let path = TextInput::new(&p.path).width(None).label("Destination path").text_style(ty::LABEL).height(ROW_H + 4.0).on_edit(|s: &mut State| &mut form(s).path).build(&p.kit).key("destination-path");
+    let path = text_input(&p.path, ty::LABEL).color(c.ink)
+        .key("destination-path")
+        .label("Destination path")
+        .single_line()
+        .grow(1.0)
+        .min_w(0.0)
+        .caret(c.accent, c.accent_wash)
+        .on_edit(edit_access(dest_path));
+    let kind = if p.destination.destination_type == DestinationType::Folder { PathKind::Folder } else { PathKind::Save };
+    let path = path_field(c, "destination-path", path, &p.path, kind, dest_path, State::destination_browse);
     let archive = (p.destination.destination_type == DestinationType::Archive).then(|| line(c, "Format", text("Zip").font(ty::LABEL).color(c.ink_muted)));
     let relative = p.relative.is_some().then(|| {
-        let yes = Button::new("Yes").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.destination_use_relative(true)).build(&p.kit).key("destination-relative-yes");
-        let no = Button::new("No").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.destination_use_relative(false)).build(&p.kit).key("destination-relative-no");
-        row().key("destination-relative").px(20.0).py(4.0).gap(8.0).items_center().child(text("Use a path relative to the project folder?").font(ty::LABEL).color(c.ink)).child(spacer()).child(no).child(yes)
+        let yes = Button::new("Use relative path").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.destination_use_relative(true)).build(&p.kit).key("destination-relative-yes");
+        let no = Button::new("Use absolute path").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.destination_use_relative(false)).build(&p.kit).key("destination-relative-no");
+        col().key("destination-relative").px(20.0).py(4.0).gap(8.0).child(text("Use a path relative to the project folder?").font(ty::LABEL).color(c.ink)).child(row().gap(8.0).child(spacer()).child(no).child(yes))
     });
     let content = col()
         .w_full()
         .child(line(c, "Description", description))
         .children(archive)
-        .child(line(c, "Destination path", row().gap(8.0).items_center().child(path.grow(1.0).min_w(0.0)).child(browse)))
+        .child(line(c, "Destination path", path))
         .children(relative)
         .child(jobs(p, c));
     let spec = Spec {
@@ -64,9 +77,9 @@ pub fn view(s: &State, p: &DestinationDialog, window: [f32; 2]) -> El {
         close: Some(State::destination_close),
     };
     let primary = if p.path.text.trim().is_empty() {
-        Primary::Blocked { key: "destination-ok".to_owned(), label: "OK".to_owned(), reason: "Output path cannot be empty.".to_owned() }
+        Primary::Blocked { key: "destination-ok".to_owned(), label: "Save destination".to_owned(), reason: "Output path cannot be empty.".to_owned() }
     } else {
-        Primary::Ready { key: "destination-ok".to_owned(), label: "OK".to_owned(), press: State::destination_ok }
+        Primary::Ready { key: "destination-ok".to_owned(), label: "Save destination".to_owned(), press: State::destination_ok }
     };
     let footer = Footer::Actions {
         summary: p.error.clone(),

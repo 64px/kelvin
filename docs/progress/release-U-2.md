@@ -1,26 +1,27 @@
 # Group U-2: Screens, shared parts, copy, themes
 
-Lead: Sonnet 5.5 on the MacBook Pro, branch `int/U-2`, symlink `~/Honey/kelvin-wt/int-U-2`. Seat `seat-app2` (shared with U-1 and U-3; `seat-app1` after ten busy minutes). Orchestrator thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
+Lead: Astra 6.3 High on the MacBook Pro, branch `int/U-2`, symlink `~/Honey/kelvin-wt/int-U-2`. Seat `seat-app2` only. Orchestrator thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
 Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTION.md`, the packages, `done/U1a.md`.
 
 ## Packages
 
 | Package | After | State | Lane task id suffix | Branch | Batch |
 | --- | --- | --- | --- | --- | --- |
-| U2a | nothing | rework accepted on code review (`e5fe445de`); scenes not yet rendered | `u2-lead-U2a-1` | `t3/U2a` | 2 |
-| U2b | nothing | batch 1 green, sent to the orchestrator | `u2-lead-U2b-1` | `t3/U2b` | 1 |
-| U2e | nothing | batch 1 green, sent; 5b open | `u2-lead-U2e-1` | `t3/U2e` | 1 |
-| U3a | U1a | batch 1 green, sent (135 rows; 56 left for a second pass) | `u2-lead-U3a-1` | `t3/U3a` | 1 |
-| U2c, U2d | U2b | lane done, passes code review; batch 2 | `u2-lead-U2cd-1` | `t3/U2cd` | 2 |
-| U2g | U2b | code written, unproven (no seat); the lead proves it in batch 2 | `u2-lead-U2g-1` | `t3/U2g` | 2 |
-| U2h | U2b | lane done, passes code review; batch 2 (U1d waits on it) | `u2-lead-U2h-1` | `t3/U2h` | 2 |
-| U2j | U2b | code written, unproven (no seat); the lead proves it in batch 2 | `u2-lead-U2j-1` | `t3/U2j` | 2 |
-| U2f, U2i | U2a | waits | | | |
-| U5 | U2b, U2d | waits | | | |
-| U3c | W4A, W4B, U3a | waits | | | |
-| U3d | T2b (T-C) | waits | | | |
-| U3e | U3a | batch 1 green, sent (agent-text needed no update) | `u2-lead-U3e-1` | `t3/U3e` | 1 |
-| U3b | U3a, U3d | waits | | | |
+| U2a | nothing | in batch 2 | `u2-lead-U2a-1` | `t3/U2a` | 2 |
+| U2b | nothing | merged in `v02` | `u2-lead-U2b-1` | `t3/U2b` | 1 |
+| U2e | nothing | merged in `v02`, 5b in batch 2 | `u2-lead-U2e-1` | `t3/U2e` | 1 |
+| U3a | U1a | 135 rows in `v02`, 56 in batch 2 | `u2-lead-U3a-1` | `t3/U3a` | 1 |
+| U2c, U2d | U2b | in batch 2 | `u2-lead-U2cd-1` | `t3/U2cd` | 2 |
+| U2g | U2b | in batch 2 | `u2-lead-U2g-1` | `t3/U2g` | 2 |
+| U2h | U2b | in batch 2 (U1d waits on it) | `u2-lead-U2h-1` | `t3/U2h` | 2 |
+| U2j | U2b | in batch 2, frame record in 2345ebf1b | `u2-lead-U2j-1` | `t3/U2j` | 2 |
+| U2f | U2a | received `f1ce6bbee`, integration pending | `u2-lead-U2f-1` | `t3/u2f-numbers-units-names` | 3 |
+| U5 | U2b, U2d | received `801d40d68`, integration pending | `u2-lead-U5-1` | `t3/U5` | 3 |
+| U2i | U2a | waits for U2f to land | | | |
+| U3c | W4A, W4B, U3a | received `5bf2becb1`, integration pending | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
+| U3d | T2b (T-C) | received `5bf2becb1`, integration pending | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
+| U3e | U3a | merged in `v02`; its two red engine tests are fixed on `int/U-2-fix` | `u2-lead-U3e-1` | `t3/U3e` | 1 |
+| U3b | U3a, U3d | received `5bf2becb1`, integration pending | | `t3/kelvin-0-2-u3c-u3d-u3b` | 3 |
 
 Group U-3 waits on U2b, U2d, U2e, U2f, U2g: those come first.
 
@@ -30,11 +31,45 @@ Group U-3 waits on U2b, U2d, U2e, U2f, U2g: those come first.
 - U2e leaves out step 5(b) (the detail card in `shell/checks.rs`): W3B rewrites that file. The lead does it once W3B is in `v02`.
 - `disabled_with` is for hand-built controls only; kit buttons dim themselves, so U2e's kit-button sites keep `.disabled(true)` + `.help(reason)`.
 
-## Open
+## Earlier findings
 
 - Batch 1 sent: merged with v02 `1abee5de3`; build ok, app tests 184, engine 39, plugins 1, cli 1; gates 0 except dead-pub 1 (`set_panic_in_undo_for_test`, v02's).
 - On v02 itself: the two `lifecycle_tests::esc_during_a_held_*` drags fail (at `8a1074eed`); `appearance-dark-dialog` renders a clock time and differs between runs.
 - MacBook disk is under `lane-cargo`'s 12 GB floor since 13:00: no Mac builds.
-- Checked U2b, U2e and not fixed: checked radios and switches are still accent orange (taste call, the app's own toggle does the same); `draw-menu` status rail text runs into the Selection Filter (not from this group); a dialog with an empty page's own primary beside OK has two filled buttons (`schematic-setup-textvars`, as U2b step 4 asks).
-- After U1b, U1c and U2e are in `v02`: the skipped U3a rows.
+- Checked U2b, U2e and not fixed: checked radios and switches are still accent orange (taste call, the app's own toggle does the same); `draw-menu` status rail text ran into the Selection Filter (resolved on the merged build, inspected at native size); a dialog with an empty page's own primary beside OK has two filled buttons (`schematic-setup-textvars`, as U2b step 4 asks).
 - Calculator error rows put a full sentence into a narrow output field (`calculator/panels/*`, strings the table mandates): not seen on screen; for the audit at the end.
+
+## 2026-12-12
+
+- Paused 2026-12-10 15:30 by the owner, resumed 2026-12-12; then a network outage 12:07-12:11.
+- `int/U-2-fix` (from `v02`): the two engine tests red after U3e; a refused batch step keeps its reason in the app's toast (`words::clean` dropped the clause that named the command); theme-check 37/34 muted values back to 34.
+- `int/U-2`: merged `v02` `0d77eda7e` onto U1a-U1c's one dialog shell (16 conflicts); U2d's fades, U2a's path field, U2g's busy rows and U2h's pin-side placement kept (`dialog_shell::dialog_at`).
+- Finished lane worktrees removed (the MacBook has about 28 GB free); branches kept.
+- Seen on `v02`, not from this group: the Checks tab prints a wall-clock run time, `board-setup-import` prints a temp path, three 3D scenes and `remote-symbols-signing-in` differ between two renders.
+
+## Batch 2 integration, 2026-12-12 evening
+
+- Preserved the frame notes from `b1281c413` in `2345ebf1b`. The previous run's `batch3.log` covers batch 2 before the U1c and W4B merges. The build passed, 344 binary tests and 2 library tests passed, 22 ignored. The two bare simulator shortcuts that failed theme-check were fixed in `b1281c413` (199/199). The symbol-checker-clean process exited with -1073741819 once, then all 12 renders in six paired scene runs passed.
+- Merged `v02` at `58487a06a` into `dd4c969de`. Resolved 25 conflicts, keeping U1c's frame and modeless controls, U2h's anchor placement, U2a path fields, U2d scroll fades and W4B feedback. The merged dialog code has 175 bare truncations. U1f fixes the date in the statistics report.
+- Compare eight valid workspace-sync-split pairs per curve on the same `b1281c413` source. Read `$TMP/u2-ease-b1281-143006` on seat-app2. The first four panel pairs differed twice. Attempt 5 exited with -1073741819 before the first frame.
+- Next, verify the merged build and scene fixes. U2e step 5b and the remaining U3a rows are unblocked. The parent owns the handoff from U2f, U5, U3b, U3c and U3d.
+- Applied the 56 deferred U3a rows to the new dialogs and confirmations. Updated the duplicate COPY-0249 in setup. Pending the pooled seat build and snapshots.
+- U2e 5b is in the working tree for mutation testing. Delete has danger text, a 24 pt gap and a one-marker undo tied to the toast and the current revision. The Checks summary replaces the detail footer when nothing is selected. List filters now use the same Enter guard as the dialog.
+- U5 arrived at `801d40d68`. Merge it after batch 2. Keep U1c's dialog frames for remote symbols and symbol viewer, and keep the dimension fallback with U5's fully opaque ink. Three conflicts in the trial merge.
+- Seat-app2 held by int-U-3, int-R-1 and u3-batch2 in succession. The A/B continuation retries exit 76 once per minute. The parent has the seat request.
+- Rechecked the saved batch renders under `pc/b3/shots`. In grid-menu-small the popup covered the current grid value. Anchored it to the actual rail control in `14501dde4`. Include grid-menu at both sizes in the rerun.
+- The parent routed U2f and U3c, U3d and U3b for batch 3. Preserve the current field controls, convert the workspace and zone fill exceptions to say, and keep the display layer names on the kit checkboxes. Then apply U2i, recalculate its 175-site inventory after the merges, and run the pooled tests, mutations and U5 matrix.
+
+## Recovery after the connection failure
+
+- At 21:24 no U-2 process was running. `47e0434d3` contains the Checks and confirmation fixes. The two extended tests remain uncommitted until their mutations run. The earlier 57 scene filters wrote 142 PNGs, skipped 0, probed 133 and reported 6 failures. Reviewed all 142 saved frames in `pc/b3/shots`. The failures were the two Checks timers, two statistics dates, a split-view difference and a missing symbol-checker-clean PNG.
+- The PC retained four valid panel pairs, with hashes `92e7d5ffae5d8877` and `4b7cfc813ca70d52` on attempts 1 and 3. Both frames matched the first hash on attempts 2 and 4. No spring run or merged check had started. The seat request now checks for a free slot before syncing.
+
+- Completed the easing comparison at `b1281c413`, seat-app2, `$TMP/u2-ease-b1281-143006`. The app used the checked-in panel curve for eight pairs and `DRAWER.sample` in dock.rs for eight pairs. Only the latter expression changed. Inspected all 16 primary frames and the different crops. Panel had 2/8 mismatched pairs (1 and 3), spring had 0/8. Excluded the panel process that produced no PNG. Across the 16 panel images, SHA-256 prefixes were 92e7d5ffae5d (10), 4b7cfc813ca7 (4), f2dc6cc3ba81 (2). All 16 spring images had 4b7cfc813ca7. The first hash has a soft board, the third a soft schematic. All three match outside the drawing areas. These sequential runs do not isolate GPU load. Restore check passed before the merged run at `$TMP/u2-b2-160968`.
+
+## Batch 2 proof on seat-app2
+
+- The source of 8f708ffa1 ran under PC snapshot 577e96abb at `$TMP/u2-b2-160968`. The debug app built. Breaking Escape, reduced motion and marker restoration failed all four targeted tests. After restoration 96 tests passed, 0 failed and 2 were ignored (release VRML and desktop plugin directory). The theme scan reported 175/175 bare truncations, 4/4 path fields and 0 problems. File size and comment checks passed.
+- Twenty scene runs produced 37 primary renders, 35 probes, no skips and no failures. I checked grid-menu and grid-menu-small, checks-drc and its selected variant, checks-detail, checks-excluded, both board-statistics screens, confirm-*, symbol-libraries-migrate, both sheet-sync and edit-advanced-config views, destination-relative, rule-editor-unsaved, check-job-drc and eight workspace-sync-split pairs. The Checks time and statistics date now agree. The grid popup clears the value. The eight split pairs gave one SHA-256 prefix across all 16 images, 4b7cfc813ca70d52. Kept panel easing. See done/U2j.md.
+- Reviewed 32 direct renders under shots/. The trees had 0 warnings and no offscreen footer actions. Menus and rail modes covered context-zoom, context-footprint-editor-zoom, symbol-actions-flyout, wire-tool-menu, draw-menu, via-menu, tune-menu, draw-zone, draw-zone-settings, context-select, draw-via-nets, checks-menu, schematic-tools-flyout, gerber-high-contrast, gerber-dcode and board-zone-triangulated. Checked fields, controls and footers in board-setup, sheet-chooser, symbol-libraries, embedded-files, render-job-invalid, symbol-pin-table, preferences-mouse, bom-dialog, gerber-print, footprint-3d-models, select-3d-model, pcm-repositories, job-copy-files, symbol-library-fields, symbol-library-references and dark control-states. The Gerber card repeated the file name. In 32c4ec706 the footer shows the fallback only when the input is empty.
+- U-3 reported a Browse panic. f618967f3 chooses by job type, uses the query extension and handles empty file lists. Running a regression test against the original Browse handler before committing the test.

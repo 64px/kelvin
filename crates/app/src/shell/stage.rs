@@ -393,7 +393,7 @@ impl State {
         let scale = editor.ratio(lo, hi, screen).filter(|_| zoom).map_or(canvas.points_per_nm, |ratio| canvas.points_per_nm / ratio);
         let target = (canvas.centring(lo, hi, insets, scale), scale);
         canvas.fitted = false;
-        if animate { canvas.fly_to(target, motion::SLOW) } else { canvas.jump_to(target) }
+        if animate { canvas.fly_to(target, motion::SLOW.into()) } else { canvas.jump_to(target) }
     }
 
     pub fn go_to(&mut self, lo: V2, hi: V2, animate: bool) {
@@ -412,7 +412,7 @@ impl State {
         let scale = if now <= target && now >= target / GO_TO_KEEP { now } else { target };
         let target = (canvas.centring(lo, hi, insets, scale), scale);
         canvas.fitted = false;
-        if animate { canvas.fly_to(target, motion::SLOW) } else { canvas.jump_to(target) }
+        if animate { canvas.fly_to(target, motion::SLOW.into()) } else { canvas.jump_to(target) }
     }
 
     pub(super) fn panel_insets(&self, _view: View) -> Insets {
@@ -477,7 +477,7 @@ impl State {
         let canvas = &mut self.canvases[index];
         if animate && canvas.viewport()[0] > 0.0 {
             let target = canvas.framing(lo, hi, insets);
-            canvas.fly_to(target, motion::SLOW);
+            canvas.fly_to(target, motion::SLOW.into());
         } else {
             canvas.fit(lo, hi, insets);
         }
@@ -698,6 +698,12 @@ pub(super) fn canvas_overlays(s: &State, canvas_shown: bool) -> Vec<El> {
     let mut out: Vec<El> = tools::grid(s).into_iter().collect();
     out.extend(tools::cursor(s).filter(|_| canvas_shown));
     out.extend(s.ui.marquee.map(|m| marquee(s, m)));
+    if let Some((at, started)) = s.ui.ring {
+        let t = ((s.ui.now - started) / f64::from(motion::RING_SECS)) as f32;
+        if t < 1.0 {
+            out.push(super::chrome::ring(&s.theme.c, at, t.clamp(0.0, 1.0)));
+        }
+    }
     out.extend(tools::overlay(s));
     out.extend(super::find_bar::match_ring(s));
     out.extend(super::autoplace::overlay(s));

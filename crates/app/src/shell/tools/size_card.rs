@@ -339,7 +339,7 @@ pub fn view(s: &State, card: &SizeCard) -> Option<El> {
     });
     let height = (s.ui.window_size[1] - crate::shell::frame::BELOW_STRIP - 272.0).clamp(space::ROW_H, space::ROW_H * VISIBLE_ROWS);
     let list = chrome::glide(List::RouteSizes, chrome::hovered(s, List::RouteSizes), space::ROW_H, card.entries.len(), rows, c);
-    let list = col().child(list).shrink().min_h(0.0).max_h(height).scroll(rune::ScrollSpec { stick_bottom: false });
+    let list = chrome::scrolled(col().child(list).shrink().min_h(0.0).max_h(height));
     let error = card.error.as_ref().map(|(_, message)| row().px(space::ROW_PAD).child(text(message.clone()).font(ty::LABEL).color(c.error).wrap()));
     let custom = col()
         .gap(2.0)

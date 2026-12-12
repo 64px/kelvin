@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_lib_symbol_properties_base.cpp: the tabs, fields grid and buttons of the dialog in Kelvin's look.
 
-use rune::{El, ScrollSpec, col, el, row, text};
+use rune::{El, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, SegmentedControl, TextInput};
 
 use super::fields;
@@ -8,7 +8,7 @@ use super::{ATTRIBUTES, BODY, LibProperties, POWER, TITLE, Tab};
 use crate::shell::State;
 use crate::shell::chrome::group_label;
 use crate::shell::dialog_shell;
-use crate::theme::{Colors, radius, space, text as ty};
+use crate::theme::{Colors, space, text as ty};
 use kelvin_engine::sch::connectivity::design::letter_sub_reference;
 
 const WIDTH: f32 = 1240.0;
@@ -147,7 +147,7 @@ fn fields_tab(p: &LibProperties, c: &Colors, room_w: f32, room_h: f32) -> El {
         .child(head("Rotated", Some(fields_w::FLAG)))
         .child(head(&format!("Size ({})", p.length_unit()), Some(fields_w::SIZE)))
         .child(el().w(fields_w::ACTIONS).shrink());
-    let rows = col().key("libprops-fields").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children((0..p.fields.len()).map(|at| field_row(p, c, at)));
+    let rows = crate::shell::chrome::scrolled(col().key("libprops-fields").grow(1.0).min_h(0.0)).children((0..p.fields.len()).map(|at| field_row(p, c, at)));
     let need = 24.0 + fields_w::NAME + fields_w::VALUE_MIN + fields_w::FLAG + fields_w::WIDE_FLAG + 2.0 * fields_w::ALIGN + 3.0 * fields_w::FLAG + fields_w::SIZE + fields_w::ACTIONS + 60.0;
     let area_h = (room_h - TABS_H - 48.0).max(28.0);
     let scrolled = col().w(room_w.max(need)).h(area_h).child(heads).child(rows);
@@ -229,11 +229,11 @@ fn units(p: &LibProperties, c: &Colors) -> El {
 
 fn tab_body(p: &LibProperties, c: &Colors, w: f32, h: f32) -> El {
     match p.tab {
-        Tab::General => col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(general(p, c)),
+        Tab::General => crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(general(p, c)),
         Tab::Fields => fields_tab(p, c, w, h),
-        Tab::Units => col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(units(p, c)),
-        Tab::Filters => col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(list(p, c, "filters", &p.filters, "Footprint filter", super::filter_edit, "Add filter", Some("A filter limits the footprints that the chooser offers for this symbol. * and ? match.")).child(el())),
-        Tab::Jumpers => col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(
+        Tab::Units => crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(units(p, c)),
+        Tab::Filters => crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(list(p, c, "filters", &p.filters, "Footprint filter", super::filter_edit, "Add filter", Some("A filter limits the footprints that the chooser offers for this symbol. * and ? match.")).child(el())),
+        Tab::Jumpers => crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(
             col().child(row().px(24.0).py(12.0).child(flag(p, p.jumpers, "All pins with duplicate numbers are jumpers", "libprops-jumpers", false, |s| s.lib_properties_flip("jumpers")))).child(list(
                 p,
                 c,
@@ -281,7 +281,7 @@ pub fn view(s: &State, p: &LibProperties, window: [f32; 2]) -> El {
         error,
         extra: Vec::new(),
         cancel: Some(("Cancel", State::close_lib_properties)),
-        primary: dialog_shell::Primary::Ready { key: "libprops-ok".to_owned(), label: "OK".to_owned(), press: State::lib_properties_ok },
+        primary: dialog_shell::Primary::Ready { key: "libprops-ok".to_owned(), label: "Save properties".to_owned(), press: State::lib_properties_ok },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
 }

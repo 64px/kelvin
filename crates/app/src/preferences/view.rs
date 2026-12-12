@@ -1,7 +1,7 @@
 // Port of KiCad 10.0.8 common/dialogs/dialog_configure_preferences.cpp: the page list and the page of Preferences in Kelvin's look.
 
 use kelvin_engine::settings::color4d::Color4d;
-use rune::{Color, Cursor, El, Key, ScrollSpec, col, el, row, text};
+use rune::{Color, Cursor, El, Key, col, el, row, text};
 use rune_kit::{Checkbox, TextInput};
 
 use super::pages::{FP_LAYERS, Maintenance, PAGES, Row};
@@ -28,7 +28,7 @@ const ROW_H: f32 = 30.0;
 
 fn tree(p: &Preferences, c: &Colors) -> El {
     let search = TextInput::new(&p.filter).width(None).label("Search settings").placeholder(" Search settings").text_style(ty::LABEL).height(28.0).on_edit(filter_of).build(&p.kit).key("preferences-search");
-    let mut pages = col().key("preferences-pages").grow(1.0).min_h(0.0).gap(2.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0);
+    let mut pages = crate::shell::chrome::scrolled(col().key("preferences-pages").grow(1.0).min_h(0.0).gap(2.0));
     let mut groups: Vec<&str> = Vec::new();
     for page in &PAGES {
         if !groups.contains(&page.group) {
@@ -264,7 +264,7 @@ fn toolbars(p: &Preferences, c: &Colors, editor: ToolbarEditor) -> El {
     let hits = p.toolbar.hits(editor).into_iter().map(|(id, name)| chip(format!("preferences-toolbar-add-{id}"), name.to_owned(), false, c).on_press(move |s: &mut State| s.preferences_toolbar_add(editor, id)));
     col()
         .gap(6.0)
-        .child(col().key("preferences-toolbar-list").gap(1.0).px(space::ROW_PAD).max_h(220.0).scroll(ScrollSpec { stick_bottom: false }).children(list))
+        .child(crate::shell::chrome::scrolled(col().key("preferences-toolbar-list").gap(1.0).px(space::ROW_PAD).max_h(220.0)).children(list))
         .child(actions)
         .child(row().px(space::ROW_PAD).child(filter))
         .child(row().key("preferences-toolbar-hits").flex_wrap().gap(6.0).px(space::ROW_PAD).children(hits))
@@ -325,7 +325,7 @@ fn grid_list(p: &Preferences, c: &Colors) -> El {
         .child(button("up", "Move up", |s| s.grid_list_move(true)))
         .child(button("down", "Move down", |s| s.grid_list_move(false)));
     let form = p.grid_form.as_ref().map(|form| grid_form(p, form, c));
-    col().gap(4.0).child(col().key("preferences-grid-list").gap(1.0).px(space::ROW_PAD).max_h(170.0).scroll(ScrollSpec { stick_bottom: false }).children(items)).child(actions).children(form)
+    col().gap(4.0).child(crate::shell::chrome::scrolled(col().key("preferences-grid-list").gap(1.0).px(space::ROW_PAD).max_h(170.0)).children(items)).child(actions).children(form)
 }
 
 fn layer_names(p: &Preferences, c: &Colors) -> El {
@@ -359,8 +359,8 @@ fn layer_names(p: &Preferences, c: &Colors) -> El {
         .child(button("edit", "Edit", State::layer_name_edit))
         .child(button("remove", "Remove", State::layer_name_remove));
     let form = p.layer_name_form.as_ref().map(|form| layer_name_form(p, form, c));
-    let empty = p.layer_name_list().is_empty().then(|| text("No user layer has a name.").font(ty::LABEL).color(c.ink_muted).px(12.0));
-    col().gap(4.0).child(col().key("preferences-layer-names").gap(1.0).px(space::ROW_PAD).max_h(220.0).scroll(ScrollSpec { stick_bottom: false }).children(items).children(empty)).child(actions).children(form)
+    let empty = p.layer_name_list().is_empty().then(|| text("No user layer has a name. Name a layer to override its display name.").font(ty::LABEL).color(c.ink_muted).px(12.0));
+    col().gap(4.0).child(crate::shell::chrome::scrolled(col().key("preferences-layer-names").gap(1.0).px(space::ROW_PAD).max_h(220.0)).children(items).children(empty)).child(actions).children(form)
 }
 
 fn layer_name_form(p: &Preferences, form: &super::layer_names::LayerNameForm, c: &Colors) -> El {
@@ -377,7 +377,7 @@ fn layer_name_form(p: &Preferences, form: &super::layer_names::LayerNameForm, c:
         }))))
         .child(labelled(c, "Name", input(&form.name, "Name", "preferences-layer-name-name", super::layer_names::name_of_form)))
         .children(form.error.as_ref().map(|error| text(error.clone()).font(ty::LABEL).color(c.error).wrap().px(space::ROW_PAD)))
-        .child(row().gap(6.0).child(chip("preferences-layer-name-ok".to_owned(), "OK".to_owned(), false, c).on_press(|s: &mut State| s.layer_name_ok())).child(chip("preferences-layer-name-cancel".to_owned(), "Cancel".to_owned(), false, c).on_press(|s: &mut State| s.layer_name_cancel())))
+        .child(row().gap(6.0).child(chip("preferences-layer-name-ok".to_owned(), "Save name".to_owned(), false, c).on_press(|s: &mut State| s.layer_name_ok())).child(chip("preferences-layer-name-cancel".to_owned(), "Cancel".to_owned(), false, c).on_press(|s: &mut State| s.layer_name_cancel())))
 }
 
 fn grid_form(p: &Preferences, form: &super::grid_list::GridForm, c: &Colors) -> El {
@@ -395,7 +395,7 @@ fn grid_form(p: &Preferences, form: &super::grid_list::GridForm, c: &Colors) -> 
         .child(labelled(c, "Y (mm)", input(&form.y, "Y", "preferences-grid-y", super::grid_list::y_of).disabled(form.linked)))
         .child(row().gap(8.0).items_center().px(space::ROW_PAD).child(linked).child(text("Linked").font(ty::LABEL).color(c.ink)))
         .children(form.error.as_ref().map(|error| text(error.clone()).font(ty::LABEL).color(c.error).wrap().px(space::ROW_PAD)))
-        .child(row().gap(6.0).child(chip("preferences-grid-form-ok".to_owned(), "OK".to_owned(), false, c).on_press(|s: &mut State| s.grid_form_ok())).child(chip("preferences-grid-form-cancel".to_owned(), "Cancel".to_owned(), false, c).on_press(|s: &mut State| s.grid_form_cancel())))
+        .child(row().gap(6.0).child(chip("preferences-grid-form-ok".to_owned(), "Save grid".to_owned(), false, c).on_press(|s: &mut State| s.grid_form_ok())).child(chip("preferences-grid-form-cancel".to_owned(), "Cancel".to_owned(), false, c).on_press(|s: &mut State| s.grid_form_cancel())))
 }
 
 fn theme_controls(p: &Preferences, c: &Colors) -> (El, El, Option<El>) {
@@ -513,7 +513,7 @@ fn body(p: &Preferences, t: &crate::theme::Theme) -> El {
             rows
         }
     };
-    col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(col().key("preferences-rows").grow(1.0).min_h(0.0).py(8.0).gap(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows))
+    col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(crate::shell::chrome::scrolled(col().key("preferences-rows").grow(1.0).min_h(0.0).py(8.0).gap(4.0)).children(rows))
 }
 
 pub fn view(s: &State, p: &Preferences, window: [f32; 2]) -> El {
@@ -539,9 +539,9 @@ pub fn view(s: &State, p: &Preferences, window: [f32; 2]) -> El {
         (p.notice.map(str::to_owned), false)
     };
     let primary = if p.invalid.is_empty() {
-        dialog_shell::Primary::Ready { key: "preferences-ok".to_owned(), label: "OK".to_owned(), press: State::preferences_ok }
+        dialog_shell::Primary::Ready { key: "preferences-ok".to_owned(), label: "Save preferences".to_owned(), press: State::preferences_ok }
     } else {
-        dialog_shell::Primary::Blocked { key: "preferences-ok".to_owned(), label: "OK".to_owned(), reason: p.invalid_message() }
+        dialog_shell::Primary::Blocked { key: "preferences-ok".to_owned(), label: "Save preferences".to_owned(), reason: p.invalid_message() }
     };
     let footer = dialog_shell::Footer::Actions {
         summary,

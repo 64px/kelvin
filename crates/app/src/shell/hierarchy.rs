@@ -1,4 +1,4 @@
-use rune::{Color, Cursor, El, ScrollSpec, col, el, icon, row, spacer, text};
+use rune::{Color, Cursor, El, col, el, icon, row, spacer, text};
 
 use std::collections::HashSet;
 
@@ -142,7 +142,7 @@ pub fn view(s: &State, sheets: &Sheets) -> El {
     let rows: Vec<El> = shown.iter().map(|&i| sheet_row(&sheets.entries, i, i == sheets.current, &s.ui.hierarchy_collapsed, c)).collect();
     let rows_len = rows.len();
     let list = col().px(4.0).pb(4.0).child(glide(List::Sheets, hover, space::ROW_H, rows_len, rows, c));
-    let list = if rows_len as f32 > VISIBLE_ROWS { list.max_h(space::ROW_H * VISIBLE_ROWS).scroll(ScrollSpec { stick_bottom: false }) } else { list };
+    let list = if rows_len as f32 > VISIBLE_ROWS { crate::shell::chrome::scrolled(list.max_h(space::ROW_H * VISIBLE_ROWS)) } else { list };
     panel(c)
         .key("hierarchy")
         .w_full()

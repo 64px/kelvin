@@ -7,7 +7,7 @@ use kelvin_engine::pcb::layer::{B_CU, F_CU, F_FAB, F_MASK, PcbLayerId, copper_st
 use kelvin_engine::settings::gerbview_settings::{GerbviewSettings, new_gerbview_settings};
 
 use crate::shell::palette::form_export;
-use rune::{Color, Cursor, El, ScrollSpec, col, row, spacer, text};
+use rune::{Color, Cursor, El, col, row, spacer, text};
 use rune_kit::glyphs;
 
 use super::super::chrome::{face, icon_button};
@@ -226,7 +226,7 @@ pub fn panel(s: &State, room: f32) -> Option<El> {
         None => export.mapping.iter().enumerate().map(|(i, &layer)| layer_row(s, i, layer)).collect(),
     };
     let fixed = space::CONTROL * 2.0 + space::ROW_H * 5.0;
-    let list = col().px(4.0).children(rows).max_h((room - fixed).max(space::ROW_H * 3.0)).scroll(ScrollSpec { stick_bottom: false });
+    let list = crate::shell::chrome::scrolled(col().px(4.0).children(rows).max_h((room - fixed).max(space::ROW_H * 3.0)));
     let question = export.known.as_ref().map(|(_, known)| {
         col().mx(8.0).px(8.0).py(8.0).gap(8.0).radius(radius::ROW).fill(c.accent_wash).child(text(format!("Gerbers with known layers: {known}")).font(ty::LABEL_STRONG).color(c.ink)).child(
             row().gap(8.0).items_center().child(text("Assign to matching PCB layers?").font(ty::LABEL).color(c.ink_muted)).child(spacer()).child(button(&s.theme.kit, "gerber-export-assign", "Assign", true, |s: &mut State| s.assign_known())),

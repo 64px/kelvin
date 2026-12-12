@@ -7,7 +7,7 @@ use kelvin_engine::jobs::{Job, REGISTERED_TYPES};
 use kelvin_engine::kiid::Kiid;
 use rune::{Cursor, El, ScrollSpec, TextEdit, col, el, icon, row, spacer, text, text_input};
 use serde_json::{Number, Value};
-use rune_kit::glyphs;
+use rune_kit::{Checkbox, Switch, glyphs};
 
 use super::jobset_options::{self, Kind, chosen_layers, job_label, kind_of, label, parse_list, placement, shown, toggled_layers};
 use super::new::button;
@@ -323,7 +323,7 @@ fn icon_button(key: String, glyph: &'static rune::Icon, help: &str, enabled: boo
         .child(icon(glyph, 14.0).color(if enabled { c.ink_muted } else { c.rule }))
 }
 
-fn layer_checklist(k: usize, names: &[String], on: &[kelvin_engine::pcb::layer::PcbLayerId], label: &str, c: &Colors) -> El {
+fn layer_checklist(k: usize, names: &[String], on: &[kelvin_engine::pcb::layer::PcbLayerId], label: &str, kit: &rune_kit::Kit, c: &Colors) -> El {
     let (copper, technical): (Vec<&String>, Vec<&String>) = names.iter().partition(|name| name.ends_with(".Cu"));
     let column = |names: Vec<&String>| {
         col().gap(1.0).shrink().min_w(0.0).children(
@@ -332,7 +332,7 @@ fn layer_checklist(k: usize, names: &[String], on: &[kelvin_engine::pcb::layer::
                 .map(|name| {
                     let chosen = kelvin_engine::pcb::layer::PcbLayerId::name_to_layer(name).is_some_and(|layer| on.contains(&layer));
                     let pressed = name.clone();
-                    let mark = el().size(16.0, 16.0).center().radius(radius::KEYCAP).border(1.0, if chosen { c.accent } else { c.edge }).fill(if chosen { c.accent } else { rune::Color::TRANSPARENT }).motion(motion::FAST);
+                    let toggled = name.clone();
                     row().key(format!("jobset-option-{k}-{name}"))
                         .h(space::ROW_H - 4.0)
                         .px(6.0)
@@ -341,10 +341,8 @@ fn layer_checklist(k: usize, names: &[String], on: &[kelvin_engine::pcb::layer::
                         .radius(radius::ROW)
                         .hover(c.hover).press(c.pressed)
                         .cursor(Cursor::Pointer)
-                        .role("checkbox")
-                        .label(name.clone())
                         .on_press(move |s: &mut State| toggle_layer(s, k, &pressed))
-                        .child(mark.children(chosen.then(|| icon(&glyphs::CHECK_SMALL, 12.0).color(c.accent_ink))))
+                        .child(Checkbox::new(chosen).label(name.clone()).hide_label().on_toggle(move |s: &mut State| toggle_layer(s, k, &toggled)).build(kit).key(format!("jobset-option-{k}-{name}-box")))
                         .child(text(name.clone()).font(ty::LABEL).color(c.ink))
                 })
                 .collect::<Vec<El>>(),
@@ -360,7 +358,7 @@ fn option_row(k: usize, field: &OptionField, t: &crate::theme::Theme) -> El {
     let input = match &field.kind {
         Kind::Toggle => {
             let on = field.value.as_bool().unwrap_or(false);
-            button(&format!("jobset-option-{k}"), if on { "On" } else { "Off" }, on, &t.kit).on_press(move |s: &mut State| change(s, k, true))
+            Switch::new(on).label(label.clone()).hide_label().on_toggle(move |s: &mut State| change(s, k, true)).build(&t.kit).key(format!("jobset-option-{k}"))
         }
         Kind::Choice(choices) => chips(
             choices
@@ -372,7 +370,7 @@ fn option_row(k: usize, field: &OptionField, t: &crate::theme::Theme) -> El {
                 })
                 .collect(),
         ),
-        Kind::Layers(names) => layer_checklist(k, names, &chosen_layers(&field.value), &field.label, c),
+        Kind::Layers(names) => layer_checklist(k, names, &chosen_layers(&field.value), &field.label, &t.kit, c),
         Kind::Fixed => text(jobset_options::choice_label(&field.value)).font(ty::LABEL).color(c.ink).grow(1.0),
         Kind::Text | Kind::List => row().h(space::CONTROL).px(10.0).items_center().grow(1.0).shrink().min_w(0.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).child(
             text_input(&field.edit, ty::BODY).color(c.ink)

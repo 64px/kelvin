@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use rune::{Color, Cursor, El, GrowthSpec, ScrollSpec, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, GrowthSpec, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
 
 use super::export::Tab;
@@ -114,7 +114,7 @@ pub fn body(t: &FieldsTable, c: &Colors) -> El {
         col().grow(1.0).center().gap(4.0).child(text("Nothing to export").font(ty::BODY_STRONG).color(c.ink)).child(text("The table has no row. Change the view on the Edit tab.").font(ty::LABEL).color(c.ink_muted))
     } else {
         let rows = col().key("fields-preview-rows").growth(GrowthSpec::default()).virtual_rows(lines, LINE_H, preview_key, preview_line);
-        col().grow(1.0).min_h(0.0).mx(12.0).my(12.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).py(6.0).role("log").label("Preview of the export").child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows))
+        col().grow(1.0).min_h(0.0).mx(12.0).my(12.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).py(6.0).role("log").label("Preview of the export").child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows))
     };
     col().grow(1.0).min_w(0.0).child(toolbar).child(preview)
 }

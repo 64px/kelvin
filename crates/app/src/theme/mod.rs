@@ -24,6 +24,7 @@ pub mod radius {
     pub const INSET: f32 = 4.0;
     pub const PANEL: f32 = 12.0;
     pub const ROW: f32 = 6.0;
+    pub const FIELD: f32 = 6.0;
     pub const BUTTON: f32 = 7.0;
     pub const SHEET: f32 = 14.0;
     pub const SHEET_INSET: f32 = 6.0;
@@ -119,6 +120,8 @@ impl Theme {
 
 pub fn kit(c: &Colors) -> Kit {
     let mut kit = Kit::from_palette_focus(PaletteSeed { bg: c.raised, fg: c.ink, accent: c.accent }, PaletteFocus::Ink);
+    kit.c.bg_accent = c.ink;
+    kit.c.knob_on = c.raised;
     kit.c.submit_fg = c.primary_ink;
     kit.c.submit_icon = c.primary_ink;
     kit.c.bg_icon_button_contrast = c.primary;
@@ -153,7 +156,7 @@ pub fn help_look(t: &Theme) -> HelpLook {
         .padding(8.0, 5.0)
         .font(text::LABEL)
         .gap(6.0)
-        .delay(0.2)
+        .delay(motion::TIP_DELAY)
         .skip_delay(0.3)
         .fade(motion::TIP_ENTER, motion::FAST_EXIT.into(), motion::TIP_SCALE)
         .keycaps(c.ground.alpha(0.08), c.ground.alpha(0.62), text::MICRO, false)

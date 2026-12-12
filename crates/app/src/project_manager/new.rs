@@ -7,14 +7,16 @@ use kelvin_engine::core::project_op;
 use kelvin_engine::project::create::{new_project_file, overwritten_files};
 use kelvin_engine::project::env_vars::Environment;
 use kelvin_engine::project::template::TemplateFolders;
-use rune::{Cursor, El, TextEdit, col, el, icon, row, spacer, text, text_input};
-use rune_kit::glyphs;
+use rune::{El, TextEdit, Tx, col, el, row, spacer, text, text_input};
+use rune_kit::Checkbox;
 use serde_json::json;
 
 use super::{Pane, Prompt, default_folder};
 use crate::shell::State;
-use crate::shell::chrome::face;
-use crate::theme::{Colors, motion, radius, space, text as ty};
+use crate::shell::chrome::{Cut, cut, face};
+use crate::shell::home::shown;
+use crate::shell::path_field::{PathKind, path_field};
+use crate::theme::{Colors, radius, space, text as ty};
 
 pub fn load_templates(s: &mut State) {
     s.manager.template_folders = TemplateFolders::resolve(&Environment::from_process());
@@ -76,7 +78,7 @@ fn details(s: &State, c: &Colors) -> El {
     col().gap(6.0)
         .child(text(t.title.clone()).font(ty::BODY_STRONG).color(c.ink))
         .child(text(description).font(ty::LABEL).color(c.ink_muted).wrap())
-        .child(text(t.base_path.display().to_string()).font(ty::MICRO).color(c.ink_muted).truncate())
+        .child(cut(text(shown(&t.base_path)).font(ty::MICRO).color(c.ink_muted), &t.base_path.display().to_string(), Cut::Middle))
 }
 
 pub(super) fn field(label: &str, input: El, c: &Colors) -> El {
@@ -85,19 +87,6 @@ pub(super) fn field(label: &str, input: El, c: &Colors) -> El {
 
 pub(super) fn well(c: &Colors) -> El {
     row().h(space::CONTROL).px(10.0).items_center().radius(radius::ROW).fill(c.well).border(0.5, c.edge).focus_within_ring(1.0, -1.0, c.accent)
-}
-
-pub(super) fn checkbox(on: bool, label: &str, c: &Colors) -> El {
-    let mark = el().size(16.0, 16.0).center().radius(radius::KEYCAP).border(1.0, if on { c.accent } else { c.edge }).fill(if on { c.accent } else { rune::Color::TRANSPARENT }).motion(motion::FAST);
-    row().key("new-folder")
-        .gap(8.0)
-        .items_center()
-        .cursor(Cursor::Pointer)
-        .role("checkbox")
-        .label(label.to_owned())
-        .on_press(|s: &mut State| s.manager.new_folder = !s.manager.new_folder)
-        .child(mark.children(on.then(|| icon(&glyphs::CHECK_SMALL, 12.0).color(c.accent_ink))))
-        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink))
 }
 
 pub fn button(key: &str, label: &str, primary: bool, k: &rune_kit::Kit) -> El {
@@ -109,9 +98,18 @@ fn create_button(ready: bool, k: &rune_kit::Kit) -> El {
     if ready { shown.on_press(|s: &mut State| create(s, false)) } else { shown }
 }
 
+fn folder_path(s: &mut State) -> &mut TextEdit {
+    &mut s.manager.folder
+}
+
+fn browse_folder(s: &mut State, _tx: &mut Tx) {
+    super::ask_folder(s);
+}
+
 fn location(s: &State, c: &Colors) -> El {
-    let shown = missing(s).map_or_else(|| chosen_file(s).map(|f| f.display().to_string()).unwrap_or_default(), str::to_owned);
-    text(shown).font(ty::MICRO).color(c.ink_muted).truncate()
+    let full = missing(s).map_or_else(|| chosen_file(s).map(|f| f.display().to_string()).unwrap_or_default(), str::to_owned);
+    let displayed = shown(Path::new(&full));
+    cut(text(displayed).font(ty::MICRO).color(c.ink_muted), &full, Cut::Head)
 }
 
 pub fn pane(s: &State, height: f32) -> El {
@@ -142,7 +140,7 @@ pub fn pane(s: &State, height: f32) -> El {
         .min_w(0.0)
         .caret(c.accent, c.accent_wash)
         .on_edit(|s: &mut State| &mut s.manager.folder);
-    let browse = button("browse-folder", "Browse\u{2026}", false, &s.theme.kit).on_press(|s: &mut State| super::ask_folder(s));
+    let folder_field = path_field(c, "project-folder", folder, &s.manager.folder, PathKind::Folder, folder_path, browse_folder);
     let error = s.manager.form_error.clone().map(|e| text(e).font(ty::LABEL).color(c.error).wrap());
     let reason = missing(s).map(|why| text(why.to_owned()).font(ty::LABEL).color(c.ink_muted).wrap());
     let form = col()
@@ -155,8 +153,8 @@ pub fn pane(s: &State, height: f32) -> El {
         .child(details(s, c))
         .child(el().h(0.5).fill(c.rule))
         .child(field("Project name", well(c).child(name), c))
-        .child(field("Folder", row().gap(8.0).child(well(c).grow(1.0).shrink().min_w(0.0).child(folder)).child(browse), c))
-        .child(checkbox(s.manager.new_folder, "Create a new folder for the project", c))
+        .child(field("Folder", folder_field, c))
+        .child(Checkbox::new(s.manager.new_folder).label("Create a new folder for the project").on_toggle(|s: &mut State| s.manager.new_folder = !s.manager.new_folder).build(&s.theme.kit).key("new-folder"))
         .children(error)
         .children(reason)
         .child(

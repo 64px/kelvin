@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 pcbnew/dialogs/panel_pcbnew_action_plugins.cpp (TransferDataToWindow, TransferDataFromWindow, OnMoveUpButtonClick, OnMoveDownButtonClick, OnReloadButtonClick) and PCB_EDIT_FRAME::GetOrderedActionPlugins of pcbnew/toolbars_pcb_editor.cpp.
 
-use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, icon, row, text};
+use rune::{Color, Cursor, El, SurfaceFit, col, el, icon, row, text};
 use rune_kit::Checkbox;
 use serde_json::{Value, json};
 
@@ -138,12 +138,12 @@ pub fn view(p: &Preferences, c: &Colors) -> El {
         .children((!p.plugin_trace.is_empty()).then(|| button("errors", "Show plugin errors", State::plugin_show_errors)))
         .children(python.then(|| button("environment", "Recreate plugin environment", State::plugin_recreate_environment)));
     let errors = (p.plugin_errors_shown && !p.plugin_trace.is_empty()).then(|| {
-        col().key("preferences-plugin-errors").px(space::ROW_PAD).max_h(160.0).scroll(ScrollSpec { stick_bottom: false }).child(text(p.plugin_trace.clone()).font(ty::MONO).color(c.ink).wrap().px(8.0).py(6.0))
+        crate::shell::chrome::scrolled(col().key("preferences-plugin-errors").px(space::ROW_PAD).max_h(160.0)).child(text(p.plugin_trace.clone()).font(ty::MONO).color(c.ink).wrap().px(8.0).py(6.0))
     });
     col()
         .gap(4.0)
         .child(header)
-        .child(col().key("preferences-plugin-list").gap(1.0).px(space::ROW_PAD).max_h(260.0).scroll(ScrollSpec { stick_bottom: false }).children(items).children(empty))
+        .child(crate::shell::chrome::scrolled(col().key("preferences-plugin-list").gap(1.0).px(space::ROW_PAD).max_h(260.0)).children(items).children(empty))
         .child(actions)
         .children(errors)
 }

@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 common/dialogs/dialog_configure_paths_base.cpp: the Environment Variables grid with its buttons in Kelvin's look.
 
-use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 
 use super::{ConfigurePaths, TITLE, edit_of};
@@ -75,7 +75,7 @@ pub fn view(s: &State, p: &ConfigurePaths, window: [f32; 2]) -> El {
         .child(group_label(c, "Environment Variables"))
         .child(toolbar(p, c))
         .child(head)
-        .child(col().key("paths-rows").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(rows));
+        .child(crate::shell::chrome::scrolled(col().key("paths-rows").grow(1.0).min_h(0.0)).children(rows));
     let spec = Spec {
         key: "configure-paths",
         scrim: "configure-paths-scrim",
@@ -94,7 +94,7 @@ pub fn view(s: &State, p: &ConfigurePaths, window: [f32; 2]) -> El {
         error: p.status.is_some(),
         extra: Vec::new(),
         cancel: Some(("Cancel", State::close_configure_paths)),
-        primary: Primary::Ready { key: "paths-ok".to_owned(), label: "OK".to_owned(), press: State::configure_paths_ok },
+        primary: Primary::Ready { key: "paths-ok".to_owned(), label: "Save paths".to_owned(), press: State::configure_paths_ok },
     };
     dialog(s, window, spec, Body::Fill(content), footer)
 }

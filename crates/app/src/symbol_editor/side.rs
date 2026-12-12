@@ -2,7 +2,7 @@
 // eeschema/lib_symbol.cpp (GetUnitDisplayName, GetBodyStyleDescription) and the field grid of
 // eeschema/dialogs/dialog_lib_symbol_properties.cpp: the open symbol with its fields, properties and pins.
 
-use rune::{Color, Cursor, El, GrowthSpec, Key, ScrollSpec, col, edit_access, el, icon, row, text, text_input};
+use rune::{Color, Cursor, El, GrowthSpec, Key, col, edit_access, el, icon, row, text, text_input};
 use rune_kit::glyphs;
 
 use super::{FILTER, FieldRow, PinRow, field_key};
@@ -246,7 +246,7 @@ fn pins(s: &State, room: f32) -> El {
         col().px(12.0).py(4.0).child(text("This unit and body style have no pins.").font(ty::LABEL).color(c.ink_muted).wrap())
     } else {
         let rows = col().key("sym-pins").growth(GrowthSpec::default()).virtual_rows(count, space::ROW_H, |s: &State, i| format!("sym-pin:{}", s.symbol_editor.pin_rows.get(i).map_or(i.to_string(), |p| format!("{}:{i}", p.number))).into(), pin_row);
-        col().px(4.0).child(rows).max_h(height).scroll(ScrollSpec { stick_bottom: false })
+        crate::shell::chrome::scrolled(col().px(4.0).child(rows).max_h(height))
     };
     col().key("sym-pin-list").child(label(c, &title)).child(list).child(action(s, "sym-edit-pins", "Edit pins\u{2026}", "lib_symbol.pin_table"))
 }

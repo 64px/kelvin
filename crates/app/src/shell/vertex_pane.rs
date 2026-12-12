@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 
 use kelvin_engine::core::Call;
-use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, row, spacer, text, text_input};
+use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, TextEdit, Tx, col, el, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use serde_json::json;
 
@@ -305,7 +305,7 @@ pub(super) fn section(s: &State) -> Option<El> {
         row().px(space::ROW_PAD).py(8.0).child(text("Select a zone or a polygon to edit its corners.").font(ty::LABEL).color(c.ink_muted).wrap())
     } else {
         let rows = col().key(ROWS).growth(GrowthSpec::default()).virtual_rows(p.rows.len(), ROW_H, grid_key, grid_row);
-        col().key("vertex-pane-rows-scroll").px(4.0).pb(4.0).shrink().max_h(ROW_H * 8.0).scroll(ScrollSpec { stick_bottom: false }).child(rows)
+        crate::shell::chrome::scrolled(col().key("vertex-pane-rows-scroll").px(4.0).pb(4.0).shrink().max_h(ROW_H * 8.0)).child(rows)
     };
     let status = p.status.as_ref().map(|message| row().px(12.0).py(6.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(text(message.clone()).font(ty::LABEL).color(c.error).wrap()));
     let footer = row()

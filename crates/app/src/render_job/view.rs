@@ -151,9 +151,9 @@ pub fn view(s: &State, p: &RenderJob, window: [f32; 2]) -> El {
         close: Some(State::render_job_close),
     };
     let primary = if p.output.text.trim().is_empty() {
-        Primary::Blocked { key: "render-ok".to_owned(), label: "OK".to_owned(), reason: "Enter the output file.".to_owned() }
+        Primary::Blocked { key: "render-ok".to_owned(), label: "Save render settings".to_owned(), reason: "Enter the output file.".to_owned() }
     } else {
-        Primary::Ready { key: "render-ok".to_owned(), label: "OK".to_owned(), press: State::render_job_ok }
+        Primary::Ready { key: "render-ok".to_owned(), label: "Save render settings".to_owned(), press: State::render_job_ok }
     };
     let footer = Footer::Actions {
         summary: None,

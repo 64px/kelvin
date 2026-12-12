@@ -221,7 +221,7 @@ pub fn view(s: &State, p: &LibraryTables, c: &Colors, window: [f32; 2]) -> Optio
         error: false,
         extra: Vec::new(),
         cancel: Some(("Cancel", State::options_cancel)),
-        primary: dialog_shell::Primary::Ready { key: "options-ok".to_owned(), label: "OK".to_owned(), press: State::options_ok },
+        primary: dialog_shell::Primary::Ready { key: "options-ok".to_owned(), label: "Save options".to_owned(), press: State::options_ok },
     };
     Some(dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer))
 }

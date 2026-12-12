@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use rune::{Color, Cursor, El, FileDialogOptions, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, FileDialogOptions, GrowthSpec, Key, KeyEvent, Tx, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 
 use super::{Ask, Assign, EquFiles, TITLE};
@@ -244,7 +244,7 @@ fn libraries(s: &State, a: &Assign, body: f32) -> El {
         .shrink()
         .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
         .child(group_label(c, "Libraries"))
-        .child(col().h(whole_rows(body)).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows).children(waiting))
+        .child(crate::shell::chrome::scrolled(col().h(whole_rows(body)).min_h(0.0).px(4.0)).children(rows).children(waiting))
 }
 
 fn symbols(s: &State, a: &Assign, body: f32) -> El {
@@ -254,7 +254,7 @@ fn symbols(s: &State, a: &Assign, body: f32) -> El {
         .shrink()
         .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
         .child(group_label(c, &format!("Symbols \u{b7} {} without a footprint", a.unassigned())))
-        .child(col().h(whole_rows(body)).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows))
+        .child(crate::shell::chrome::scrolled(col().h(whole_rows(body)).min_h(0.0).px(4.0)).child(rows))
 }
 
 fn preview(s: &State, a: &Assign, well_h: f32) -> El {
@@ -374,7 +374,7 @@ fn equ_pane(c: &Colors, a: &Assign, equ: &EquFiles) -> El {
         .min_w(0.0)
         .child(group_label(c, "Footprint association files"))
         .child(col().px(12.0).pb(8.0).gap(4.0).child(text("Files are read in this order. ${KIPRJMOD} is the project folder.").font(ty::LABEL).color(c.ink_muted).wrap()).children(empty))
-        .child(col().grow(1.0).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).children(rows))
+        .child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0).px(4.0)).children(rows))
         .child(group_label(c, "Available path substitutions"))
         .child(col().pb(8.0).children(table))
         .child(
@@ -408,7 +408,7 @@ fn footprints(s: &State, a: &Assign, body: f32) -> El {
         .child(group_label(c, "Footprints"))
         .child(filter_bar(c, a))
         .child(col().h(STATUS_H).px(12.0).child(text(a.status.clone()).font(ty::LABEL).color(c.ink_muted).truncate()))
-        .child(col().h(list_h).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows))
+        .child(crate::shell::chrome::scrolled(col().h(list_h).min_h(0.0).px(4.0)).child(rows))
         .children(note.map(|note| col().h(NOTE_H).px(12.0).child(note)))
         .child(preview(s, a, (available - list_h).max(preview_h)))
 }

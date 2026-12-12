@@ -6,8 +6,7 @@ use kelvin_engine::properties::CoordType;
 use kelvin_engine::libeval::units::EdaUnits;
 use kelvin_engine::settings::color4d::{COLOR_REFS, Color4d, NBCOLORS};
 use kelvin_engine::settings::footprint_editor_settings::new_footprint_editor_settings;
-use rune::{Color, Cursor, El, Key, TextEdit, col, edit_access, el, icon, row, text, text_input};
-use rune_kit::glyphs;
+use rune::{Color, Cursor, El, Key, TextEdit, col, edit_access, el, row, text, text_input};
 use serde_json::{Map, Value, json};
 
 use super::super::dialog_shell::{Primary, Spec, Width, dialog_with};
@@ -1373,14 +1372,14 @@ fn field_view(form: &Form, index: usize, t: &crate::theme::Theme) -> El {
             .items_center()
             .w_full()
             .help(field.def.description)
-            .child(fields::toggle_field(field, index, *on, c))
+            .child(fields::toggle_field(field, index, *on, &t.kit, c))
             .child(text(field.label.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).wrap());
     }
     let control = match &field.input {
         Input::Text(edit) => text_field(field, index, edit, form.units, c),
         Input::Choice(chosen) => fields::choice_field(field, index, *chosen, None, c),
-        Input::Toggle(on) => fields::toggle_field(field, index, *on, c),
-        Input::Many(ticked) => super::form_many::many_field(field, index, ticked, c),
+        Input::Toggle(on) => fields::toggle_field(field, index, *on, &t.kit, c),
+        Input::Many(ticked) => super::form_many::many_field(field, index, ticked, &t.kit, c),
     };
     if form.name == "board.add_microwave_polygon" {
         let label = el().w(DIALOG_LABEL_W).child(text(field.label.clone()).font(ty::LABEL).color(c.ink_muted));
@@ -1558,11 +1557,11 @@ pub(super) fn dialog_row(form: &Form, index: usize, help: &'static str, inline: 
         Input::Text(edit) if field.has_picker() => picker_field(field, index, edit, text_field(field, index, edit, form.units, c), form, c),
         Input::Text(edit) if field.def.kind == kelvin_engine::core::ArgKind::Text => text_field(field, index, edit, form.units, c).grow(1.0).min_w(0.0),
         Input::Text(edit) => text_field(field, index, edit, form.units, c).w(DIALOG_INPUT_W),
-        Input::Choice(chosen) if field.three_state => fields::three_state_field(field, index, *chosen, c),
+        Input::Choice(chosen) if field.three_state => fields::three_state_field(field, index, *chosen, &t.kit, c),
         Input::Choice(chosen) if field.def.name == "paper" && form.dialog.is_some_and(crate::dialogs::page_settings::is_page_settings) => fields::paper_list(field, index, *chosen, c),
         Input::Choice(chosen) => fields::choice_field(field, index, *chosen, inline.map(|(at, input)| (at, inline_input(form, input, c))), c).grow(1.0).min_w(0.0),
-        Input::Toggle(on) => fields::toggle_field(field, index, *on, c),
-        Input::Many(ticked) => col().grow(1.0).min_w(0.0).child(super::form_many::many_field(field, index, ticked, c)),
+        Input::Toggle(on) => fields::toggle_field(field, index, *on, &t.kit, c),
+        Input::Many(ticked) => col().grow(1.0).min_w(0.0).child(super::form_many::many_field(field, index, ticked, &t.kit, c)),
     };
     let control = match browse {
         Some(press) => row().gap(crate::theme::step::S1H).items_center().grow(1.0).min_w(0.0).child(control).child(super::hotkeys::button(&format!("browse-{}", field.def.name), "Browse…", false, &t.kit).on_press(press)),

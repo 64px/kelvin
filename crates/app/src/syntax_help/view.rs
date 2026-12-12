@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 include/html_message_box.h (HTML_MESSAGE_BOX): the Syntax Help window in Kelvin's look.
 
-use rune::{El, ScrollSpec, col, el, row, text};
+use rune::{El, col, el, row, text};
 
 use super::{Line, Span, SyntaxHelp};
 use crate::shell::State;
@@ -41,7 +41,7 @@ fn line(c: &Colors, item: &Line) -> El {
 
 pub fn view(s: &State, p: &SyntaxHelp, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let body = col().key("syntax-help-body").w_full().grow(1.0).min_h(0.0).px(16.0).py(12.0).gap(4.0).scroll(ScrollSpec { stick_bottom: false }).children(p.document.lines().iter().map(|item| line(c, item)));
+    let body = crate::shell::chrome::scrolled(col().key("syntax-help-body").w_full().grow(1.0).min_h(0.0).px(16.0).py(12.0).gap(4.0)).children(p.document.lines().iter().map(|item| line(c, item)));
     let spec = Spec {
         key: "syntax-help",
         scrim: "syntax-help-scrim",

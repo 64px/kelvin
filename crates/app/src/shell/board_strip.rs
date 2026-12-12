@@ -1,6 +1,6 @@
 use rune::{El, Icon, el, row};
 
-use super::chrome::{action_button, picture_button, pill, tool_button, underlined};
+use super::chrome::{action_button, picture_button, pill, tool_button, tool_chip, underlined};
 use super::icons;
 use super::keymap::Action;
 use super::palette;
@@ -230,16 +230,32 @@ fn strip(s: &State, width: f32) -> Option<El> {
             .help_keys(s.keymap.caps(action))
             .on_press(move |s: &mut State| s.run(action))
     };
-    let mut items = vec![select];
+    let mut items: Vec<El> = Vec::new();
+    if running.is_none() {
+        items.push(tool_chip(c, "board-tool-chip".into(), "Select"));
+    }
+    items.push(select);
+    let mut chipped = running.is_none();
     let editor = if footprint { ToolbarEditor::Footprint } else { ToolbarEditor::Board };
     let mut room = width - 24.0 - 2.0 * size;
     let (slots, hidden) = super::view_strip::fit_slots(s, editor, &mut room);
     for (i, slot) in slots.into_iter().enumerate() {
-        items.push(match slot {
-            Slot::Gap => el().key(format!("board-tools-gap-{i}")).w(1.0).h(16.0).mx(3.0).fill(c.edge),
-            Slot::Spacer(width) => el().key(format!("board-tools-space-{i}")).w(width.max(0) as f32).h(1.0),
-            Slot::Action(action) => button(action),
-        });
+        match slot {
+            Slot::Gap => items.push(el().key(format!("board-tools-gap-{i}")).w(1.0).h(16.0).mx(3.0).fill(c.edge)),
+            Slot::Spacer(width) => items.push(el().key(format!("board-tools-space-{i}")).w(width.max(0) as f32).h(1.0)),
+            Slot::Action(action) => {
+                if running == Some(action) {
+                    items.push(tool_chip(c, "board-tool-chip".into(), &s.action_name(action)));
+                    chipped = true;
+                }
+                items.push(button(action));
+            }
+        }
+    }
+    if let Some(action) = running
+        && !chipped
+    {
+        items.insert(1, tool_chip(c, "board-tool-chip".into(), &s.action_name(action)));
     }
     let plugins: Vec<_> = if footprint { Vec::new() } else { super::plugin_runner::ordered(&s.plugins.entries, &s.ui.pcbnew.action_plugins).into_iter().filter(|(_, shown)| *shown).map(|(entry, _)| entry).collect() };
     let shown = ((room - 9.0) / (size + 2.0)) as usize;

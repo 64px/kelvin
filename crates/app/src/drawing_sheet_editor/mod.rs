@@ -249,7 +249,7 @@ fn frame(s: &mut State, lo: V2, hi: V2, animate: bool) {
     let canvas = &mut s.canvases[SHEET];
     if animate && canvas.viewport()[0] > 0.0 {
         let target = canvas.framing(lo, hi, insets);
-        canvas.fly_to(target, crate::theme::motion::SLOW);
+        canvas.fly_to(target, crate::theme::motion::SLOW.into());
     } else {
         canvas.fit(lo, hi, insets);
     }
@@ -580,6 +580,7 @@ fn marquee(s: &State, rect: [f32; 4]) -> El {
 pub use tools::{cursor_overlay, grid_overlay, snap};
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
+    crate::theme::motion::set_reduced(cx.is_reduced_motion());
     cx.help_look(crate::theme::help_look(&s.theme));
     let window_h = cx.layout_size("shell").map_or(900.0, |[_, h]| h);
     let e = space::EDGE;

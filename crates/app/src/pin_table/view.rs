@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text, text_input};
+use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, SegmentedControl};
 
 use super::{COLUMNS, Filter, Kind, NUMBER, PinTable, cell_key, row_key, table};
@@ -195,7 +195,7 @@ fn grid(t: &PinTable, c: &Colors) -> El {
         return col().grow(1.0).center().gap(4.0).child(text(title).font(ty::BODY_STRONG).color(c.ink)).child(text(hint).font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("pins-rows").growth(GrowthSpec::default()).virtual_rows(count, ROW_H, grid_key, grid_row);
-    col().grow(1.0).min_h(0.0).child(header(t, c)).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows))
+    col().grow(1.0).min_h(0.0).child(header(t, c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows))
 }
 
 fn summary(t: &PinTable, c: &Colors) -> El {
@@ -337,7 +337,7 @@ pub fn view(s: &State, t: &PinTable, window: [f32; 2]) -> El {
             delete,
         ],
         cancel: Some(("Cancel", State::close_pin_table)),
-        primary: dialog_shell::Primary::Ready { key: "pins-ok".to_owned(), label: "OK".to_owned(), press: State::pin_table_ok },
+        primary: dialog_shell::Primary::Ready { key: "pins-ok".to_owned(), label: "Save pin changes".to_owned(), press: State::pin_table_ok },
     };
     dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
 }

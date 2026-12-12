@@ -111,7 +111,7 @@ fn regulator_body(s: &State, dialog: &RegulatorForm) -> El {
 
 fn remove_body(s: &State, form: &Form) -> El {
     let c = &s.theme.c;
-    col().gap(2.0).max_h(280.0).scroll(rune::ScrollSpec { stick_bottom: false }).children(form.regulators.list.list.iter().enumerate().map(|(index, item)| {
+    crate::shell::chrome::scrolled(col().gap(2.0).max_h(280.0)).children(form.regulators.list.list.iter().enumerate().map(|(index, item)| {
         row().key(format!("regulator-remove-{index}"))
             .h(space::ROW_H)
             .px(10.0)
@@ -160,7 +160,7 @@ pub fn view(s: &State, form: &Form, window: [f32; 2]) -> Option<El> {
         close: Some(cancel),
     };
     let primary = if confirm {
-        Primary::Ready { key: "regulator-ok".to_owned(), label: "OK".to_owned(), press: confirm_regulator }
+        Primary::Ready { key: "regulator-ok".to_owned(), label: if matches!(dialog, Dialog::Replace) { "Load data file" } else { "Save regulator" }.to_owned(), press: confirm_regulator }
     } else {
         Primary::None
     };

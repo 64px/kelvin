@@ -709,7 +709,7 @@ fn tree(s: &State, groups: Vec<Group>, index: usize) -> (El, Option<Hit>) {
             },
         )
         .virtual_rows_version(version);
-    (col().key("palette-tree").w_full().h(room).scroll(rune::ScrollSpec { stick_bottom: false }).child(rows), selected)
+    (crate::shell::chrome::scrolled(col().key("palette-tree").w_full().h(room)).child(rows), selected)
 }
 
 fn list(s: &State) -> El {

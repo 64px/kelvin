@@ -1,7 +1,7 @@
 // Port of KiCad 10.0.8 gerbview/gerber_draw_item.cpp (GetMsgPanelInfo, ShowGBRShape) and gerbview/tools/gerbview_inspection_tool.cpp (ShowDCodes, with D_CODE::ShowApertureType of gerbview/dcode.cpp).
 
 use kelvin_engine::gerber::{ApertureKind, DrawItem, GerberImage, NET_COMPONENT, NET_NET, NET_PAD, Shape};
-use rune::{El, GrowthSpec, ScrollSpec, col, row, spacer, text};
+use rune::{El, GrowthSpec, col, row, spacer, text};
 
 use super::super::chrome::{face, group_label, icon_button, panel};
 use super::super::keymap::Action;
@@ -183,7 +183,7 @@ pub fn dcode_panel(s: &State, room: f32) -> El {
             None => row(),
         }
     });
-    let list = col().px(4.0).pb(4.0).child(rows).max_h((room - space::CONTROL).max(space::ROW_H)).scroll(ScrollSpec { stick_bottom: false });
+    let list = crate::shell::chrome::scrolled(col().px(4.0).pb(4.0).child(rows).max_h((room - space::CONTROL).max(space::ROW_H)));
     panel(c)
         .key("gerber-dcodes")
         .w_full()

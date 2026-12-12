@@ -8,7 +8,7 @@ use kelvin_engine::library::{LibraryKind, LibraryManager};
 use kelvin_engine::sch::lib_symbol::{PowerKind, str_num_cmp_ignore_case};
 use kelvin_engine::sch::screen::SchItem;
 use kelvin_render::library::{board_preview, footprint_preview, schematic_preview, symbol_preview};
-use rune::{Cursor, El, Key, ScrollSpec, TextEdit, col, edit_access, el, icon, row, spacer, text, text_input};
+use rune::{Cursor, El, Key, TextEdit, col, edit_access, el, icon, row, spacer, text, text_input};
 use rune_kit::{Button, ButtonVariant, Checkbox, glyphs};
 use serde_json::json;
 
@@ -54,6 +54,7 @@ pub struct Chooser {
     pub footprint_drawn: bool,
     pub units_open: Vec<String>,
     pub online: super::chooser_online::Online,
+    pub at: Option<[f32; 2]>,
     previewed: Option<(String, i32, bool)>,
     preview_due: u8,
 }
@@ -72,7 +73,7 @@ pub struct Unfold {
 impl Chooser {
     fn new(power: bool) -> Chooser {
         let start = if power { "power " } else { "" };
-        Chooser { filter: TextEdit::new(start), hits: Vec::new(), total: 0, cursor: 0, power, unfold: None, blocks: None, footprint: String::new(), drawn: false, footprints: false, for_field: None, tab3d: false, expanded: Vec::new(), columns: None, keep: false, all_units: true, symbol_status: String::new(), footprint_status: "", footprint_drawn: false, units_open: Vec::new(), online: Default::default(), previewed: None, preview_due: 0 }
+        Chooser { filter: TextEdit::new(start), hits: Vec::new(), total: 0, cursor: 0, power, unfold: None, blocks: None, footprint: String::new(), drawn: false, footprints: false, for_field: None, tab3d: false, expanded: Vec::new(), columns: None, keep: false, all_units: true, symbol_status: String::new(), footprint_status: "", footprint_drawn: false, units_open: Vec::new(), online: Default::default(), at: None, previewed: None, preview_due: 0 }
     }
 
     pub fn hit(&self) -> Option<&SearchHit> {
@@ -100,12 +101,16 @@ impl Chooser {
     }
 }
 
+fn show(s: &mut State, chooser: Chooser) {
+    s.chooser = Some(Chooser { at: s.ui.pointer_window, ..chooser });
+}
+
 pub fn open(s: &mut State, power: bool) {
     if s.ui.view != View::Schematic || s.engine.is_none() {
         return;
     }
     tools::selection_tool(s);
-    s.chooser = Some(Chooser::new(power));
+    show(s, Chooser::new(power));
     check_libraries(s, LibraryKind::Symbol);
     search_again(s);
 }
@@ -114,9 +119,7 @@ pub fn open_footprints(s: &mut State) {
     if s.ui.view != View::Board || s.engine.is_none() {
         return;
     }
-    let mut chooser = Chooser::new(false);
-    chooser.footprints = true;
-    s.chooser = Some(chooser);
+    show(s, Chooser { footprints: true, ..Chooser::new(false) });
     check_libraries(s, LibraryKind::Footprint);
     search_again(s);
 }
@@ -125,10 +128,7 @@ pub fn open_for_field(s: &mut State, field: &'static str) {
     if s.engine.is_none() {
         return;
     }
-    let mut chooser = Chooser::new(false);
-    chooser.footprints = true;
-    chooser.for_field = Some(field);
-    s.chooser = Some(chooser);
+    show(s, Chooser { footprints: true, for_field: Some(field), ..Chooser::new(false) });
     check_libraries(s, LibraryKind::Footprint);
     search_again(s);
 }
@@ -156,9 +156,7 @@ pub fn open_blocks(s: &mut State, sheet: bool) {
         })
         .collect();
     tools::selection_tool(s);
-    let mut chooser = Chooser::new(false);
-    chooser.blocks = Some(Blocks { sheet, pool });
-    s.chooser = Some(chooser);
+    show(s, Chooser { blocks: Some(Blocks { sheet, pool }), ..Chooser::new(false) });
     search_again(s);
 }
 
@@ -202,9 +200,7 @@ pub fn open_unfold(s: &mut State) {
         return;
     }
     tools::selection_tool(s);
-    let mut chooser = Chooser::new(false);
-    chooser.unfold = Some(Unfold { bus, at, members });
-    s.chooser = Some(chooser);
+    show(s, Chooser { unfold: Some(Unfold { bus, at, members }), ..Chooser::new(false) });
     search_again(s);
 }
 
@@ -962,10 +958,14 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
         } else if chooser.unfold.is_some() {
             col().gap(0.0).max_h(body_max).child(rows(s, chooser, body_max)).child(detail(s, chooser))
         } else {
-            row().gap(16.0).items_start().min_h(BODY_MIN_H.min(body_max)).max_h(body_max).child(col().grow(1.0).min_w(0.0).child(rows(s, chooser, body_max)).child(detail(s, chooser))).child(col().max_h(body_max).scroll(ScrollSpec { stick_bottom: false }).child(preview(s, chooser)))
+            row().gap(16.0).items_start().min_h(BODY_MIN_H.min(body_max)).max_h(body_max).child(col().grow(1.0).min_w(0.0).child(rows(s, chooser, body_max)).child(detail(s, chooser))).child(super::chrome::scrolled(col().max_h(body_max)).child(preview(s, chooser)))
         })
         .children(chooser.symbols().then(|| buttons(s, chooser)))
         .children((chooser.blocks.is_some() || chooser.unfold.is_some()).then(|| block_footer::block_footer(s, chooser)));
+    let body = match chooser.at.zip(rune::memo::layout_size("shell")).map(|(point, window)| super::palette::menu::place_popup([point[0], point[1], point[0], point[1]], [if chooser.unfold.is_some() { WIDTH } else { WIDTH_WITH_PREVIEW }, fixed_h + body_max], None, window)) {
+        Some([x, y]) => el().pin(Some(x), Some(y), None, None).child(sheet),
+        None => el().w_full().pt(top).justify_center().items_start().child(sheet),
+    };
     Some(
         el().key("chooser-scrim")
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
@@ -974,7 +974,7 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
                 tx.instant();
                 close(s);
             })
-            .child(el().w_full().pt(top).justify_center().items_start().child(sheet)),
+            .child(body),
     )
 }
 

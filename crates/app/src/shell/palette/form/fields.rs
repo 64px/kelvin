@@ -1,5 +1,5 @@
 use rune::{Color, Cursor, El, col, el, icon, row, text};
-use rune_kit::glyphs;
+use rune_kit::{Checkbox, Switch, glyphs};
 
 use super::{Field, Input, changed, chip, three_state_next};
 use crate::shell::State;
@@ -64,57 +64,56 @@ pub(super) fn paper_list(field: &Field, index: usize, chosen: Option<usize>, c: 
         .children((0..half).map(|r| row().gap(8.0).child(item(r)).children((r + half < count).then(|| item(r + half)))))
 }
 
-pub(super) fn toggle_field(field: &Field, index: usize, on: Option<bool>, c: &Colors) -> El {
+fn toggle_flip(s: &mut State, index: usize, name: &'static str) {
+    if let Some(Input::Toggle(on)) = s.palette.form.as_mut().map(|f| &mut f.fields[index].input) {
+        *on = Some(!on.unwrap_or(false));
+    }
+    changed(s, name);
+}
+
+pub(super) fn toggle_field(field: &Field, index: usize, on: Option<bool>, kit: &rune_kit::Kit, c: &Colors) -> El {
     let lit = on == Some(true);
-    let knob = el().size(12.0, 12.0).radius(radius::FULL).fill(if lit { c.accent_ink } else { c.ink_muted }).pin(Some(if lit { 14.0 } else { 2.0 }), Some(2.0), None, None).motion(motion::FAST);
-    let track = el().size(28.0, 16.0).radius(radius::FULL).fill(if lit { c.accent } else { c.well }).border(0.5, c.edge).motion(motion::FAST).child(knob);
-    let words = match on {
-        Some(true) => "On",
-        Some(false) => "Off",
-        None => "Default",
-    };
     let name = field.def.name;
-    row().key(format!("arg-{name}"))
+    let control = row().key(format!("arg-{name}"))
         .h(28.0)
         .gap(8.0)
         .items_center()
         .cursor(Cursor::Pointer)
-        .focusable(true)
-        .role("switch")
-        .label(field.label.clone())
-        .checked(lit)
-        .on_press(move |s: &mut State| {
-            if let Some(Input::Toggle(on)) = s.palette.form.as_mut().map(|f| &mut f.fields[index].input) {
-                *on = Some(!on.unwrap_or(false));
-            }
-            changed(s, name);
-        })
-        .child(track)
-        .child(text(words).font(ty::LABEL).color(c.ink_muted))
+        .on_press(move |s: &mut State| toggle_flip(s, index, name))
+        .child(Switch::new(lit).standard().label(field.label.clone()).hide_label().on_toggle(move |s: &mut State| toggle_flip(s, index, name)).build(kit).key(format!("arg-{name}-switch")));
+    match on {
+        None => control.child(text("Default").font(ty::LABEL).color(c.ink_muted)),
+        _ => control,
+    }
 }
 
-pub(super) fn three_state_field(field: &Field, index: usize, chosen: Option<usize>, c: &Colors) -> El {
+fn three_state_cycle(s: &mut State, index: usize, name: &'static str) {
+    if let Some(Input::Choice(chosen)) = s.palette.form.as_mut().map(|f| &mut f.fields[index].input) {
+        *chosen = Some(three_state_next(*chosen));
+    }
+    changed(s, name);
+}
+
+pub(super) fn three_state_field(field: &Field, index: usize, chosen: Option<usize>, kit: &rune_kit::Kit, c: &Colors) -> El {
     let name = field.def.name;
     let state = chosen.unwrap_or(0);
     let words = field.choice_labels.get(state).cloned().unwrap_or_default();
-    let mark = (state == 1).then(|| icon(&glyphs::CHECK_SMALL, 16.0).color(c.accent_ink));
-    let dash = (state == 0).then(|| el().size(8.0, 2.0).radius(radius::FULL).fill(c.ink_muted));
-    let boxed = el().size(16.0, 16.0).radius(radius::KEYCAP).border(0.5, if state == 1 { c.accent } else { c.edge }).fill(if state == 1 { c.accent } else { c.well }).center().children(mark).children(dash);
+    let boxed = match state {
+        0 => Checkbox::new(false).indeterminate(true).icon(&glyphs::DASH),
+        1 => Checkbox::new(true),
+        _ => Checkbox::new(false),
+    }
+    .label(format!("{}: {words}", field.label))
+    .hide_label()
+    .on_toggle(move |s: &mut State| three_state_cycle(s, index, name))
+    .build(kit)
+    .key(format!("arg-{name}-box"));
     row().key(format!("arg-{name}"))
         .h(28.0)
         .gap(8.0)
         .items_center()
         .cursor(Cursor::Pointer)
-        .focusable(true)
-        .role("checkbox")
-        .label(format!("{}: {words}", field.label))
-        .checked(state == 1)
-        .on_press(move |s: &mut State| {
-            if let Some(Input::Choice(chosen)) = s.palette.form.as_mut().map(|f| &mut f.fields[index].input) {
-                *chosen = Some(three_state_next(*chosen));
-            }
-            changed(s, name);
-        })
+        .on_press(move |s: &mut State| three_state_cycle(s, index, name))
         .child(boxed)
         .child(text(words).font(ty::LABEL).color(c.ink_muted))
 }

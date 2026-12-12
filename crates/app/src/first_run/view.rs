@@ -98,7 +98,7 @@ fn agent_lines(open: &FirstRun, c: &Colors) -> El {
             .gap(step::S4)
             .items_center()
             .child(text(agent.seen.client.name()).font(ty::LABEL_STRONG).color(c.ink).w(AGENT_NAME_W))
-            .child(col().grow(1.0).min_w(0.0).child(text(agent.config.clone()).font(ty::MONO).color(c.ink_muted).truncate_middle()).children(kept))
+            .child(col().grow(1.0).min_w(0.0).child(crate::shell::chrome::cut(text(agent.config.clone()).font(ty::MONO).color(c.ink_muted), &agent.config, crate::shell::chrome::Cut::Middle)).children(kept))
     }));
     let missing_exe = open.agents.exe.is_none().then(|| text("Kelvin's command was not found, so nothing is added to them.").font(ty::LABEL).color(c.warning).wrap());
     list.children(missing_exe)
@@ -152,7 +152,7 @@ fn board_row(c: &Colors, at: usize, board: &Board, on: bool) -> El {
         .focus_ring(2.0, 2.0, c.accent)
         .on_press(move |s: &mut State| s.first_run_pick_board(at))
         .child(tray(c, board))
-        .child(col().grow(1.0).min_w(0.0).child(text(board.name.clone()).font(ty::BODY_MEDIUM).color(c.ink).truncate_middle()).child(text(facts(board)).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3)));
+        .child(col().grow(1.0).min_w(0.0).child(crate::shell::chrome::cut(text(board.name.clone()).font(ty::BODY_MEDIUM).color(c.ink), &board.name, crate::shell::chrome::Cut::Middle)).child(text(facts(board)).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3)));
     if on { face.border(stroke::RING, c.ink) } else { face.border(stroke::RING, rune::Color::TRANSPARENT).hover(c.hover).press(c.pressed) }
 }
 
@@ -176,7 +176,7 @@ fn failed_step(open: &FirstRun, c: &Colors) -> El {
                 col().grow(1.0).min_w(0.0)
                     .child(text(failure.what.clone()).font(ty::BODY_MEDIUM).color(c.ink))
                     .child(text(words).font(ty::LABEL).color(c.ink).wrap())
-                    .children((!failure.file.is_empty()).then(|| text(failure.file.clone()).font(ty::MONO).color(c.ink_muted).truncate_middle())),
+                    .children((!failure.file.is_empty()).then(|| crate::shell::chrome::cut(text(failure.file.clone()).font(ty::MONO).color(c.ink_muted), &failure.file, crate::shell::chrome::Cut::Middle))),
             )
     }))
 }
@@ -197,7 +197,7 @@ fn step_column(s: &State, open: &FirstRun, shown: Step, which: Step) -> El {
     let column = col().key(format!("first-run-step-{which:?}"))
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .offset(side, 0.0)
-        .offset_motion(motion::DRAWER)
+        .offset_motion(if motion::reduced() { motion::AT_ONCE } else { motion::DRAWER })
         .opacity(if current { 1.0 } else { 0.0 })
         .opacity_motion(motion::MODERATE)
         .scroll(ScrollSpec { stick_bottom: false })
@@ -217,7 +217,7 @@ fn primary(c: &Colors, label: String, enabled: bool) -> El {
         .role("button")
         .label(label.clone())
         .focus_ring(2.0, 2.0, c.accent)
-        .child(text(label).font(ty::BODY_MEDIUM).color(c.primary_ink).truncate_middle());
+        .child(crate::shell::chrome::cut(text(label.clone()).font(ty::BODY_MEDIUM).color(c.primary_ink), &label, crate::shell::chrome::Cut::Middle));
     if enabled {
         face.cursor(Cursor::Pointer).hover(c.ground.alpha(0.1)).press(c.ground.alpha(0.18)).press_scale(motion::PRESS_SCALE).motion(motion::FAST)
     } else {

@@ -1,7 +1,7 @@
 // Port of KiCad 10.0.8 kicad/dialogs/dialog_edit_cfg.cpp: the filter and the grid Key and Value in Kelvin's look.
 
 use kelvin_engine::project::advanced_entries::{ENTRIES, Kind};
-use rune::{El, ScrollSpec, col, row, text};
+use rune::{El, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 
 use super::{EditAdvancedConfig, TITLE, edit_of, filter_of};
@@ -66,7 +66,7 @@ pub fn view(s: &State, p: &EditAdvancedConfig, window: [f32; 2]) -> El {
         .h_full()
         .child(filter)
         .child(head)
-        .child(col().key("advanced-rows").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(rows));
+        .child(crate::shell::chrome::scrolled(col().key("advanced-rows").grow(1.0).min_h(0.0)).children(rows));
     let spec = Spec {
         key: "edit-advanced-config",
         scrim: "edit-advanced-config-scrim",
@@ -85,7 +85,7 @@ pub fn view(s: &State, p: &EditAdvancedConfig, window: [f32; 2]) -> El {
         error: false,
         extra: Vec::new(),
         cancel: Some(("Cancel", cancel)),
-        primary: Primary::Ready { key: "advanced-ok".to_owned(), label: "OK".to_owned(), press: State::advanced_config_ok },
+        primary: Primary::Ready { key: "advanced-ok".to_owned(), label: "Save configuration".to_owned(), press: State::advanced_config_ok },
     };
     dialog(s, window, spec, Body::Fill(content), footer)
 }

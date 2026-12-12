@@ -5,7 +5,7 @@ use std::time::SystemTime;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::settings::bom_settings::BomPreset;
 use kelvin_engine::settings::params::ParamValue;
-use rune::{Color, Cursor, El, ScrollSpec, col, el, row, text};
+use rune::{Color, Cursor, El, col, el, row, text};
 use serde_json::{Value, json};
 
 use super::super::keymap::Action;
@@ -292,7 +292,7 @@ pub fn view(s: &State) -> Option<El> {
         Some(table) => col().w_full().min_h(0.0).grow(1.0)
             .child(header(c, columns(table)))
             .child(el().h(0.5).w_full().fill(c.rule))
-            .child(col().key("bom-lines").w_full().px(space::STRIP_PAD).py(space::STRIP_PAD).grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).reveal_selected(true).children(table.lines.iter().enumerate().map(|(index, line)| line_row(s, columns(table), index, line))))
+            .child(crate::shell::chrome::scrolled(col().key("bom-lines").w_full().px(space::STRIP_PAD).py(space::STRIP_PAD).grow(1.0).min_h(0.0)).reveal_selected(true).children(table.lines.iter().enumerate().map(|(index, line)| line_row(s, columns(table), index, line))))
             .child(el().h(0.5).w_full().fill(c.rule))
             .child(summary(c, table)),
     };

@@ -20,6 +20,8 @@ mod bom;
 mod import;
 mod import_board;
 mod job_run;
+mod mode_chip;
+pub(crate) mod progress;
 mod plot;
 mod plot_board;
 mod print_board;
@@ -28,6 +30,8 @@ mod agent;
 mod attach;
 pub(crate) mod checks;
 pub(crate) mod chrome;
+pub(crate) mod home;
+pub(crate) mod path_field;
 #[path = "../gerbview/mod.rs"]
 pub(crate) mod gerbview;
 mod api_actions;
@@ -513,6 +517,7 @@ pub struct Ui {
     Window pub next_toast: u64,
     Window pub now: f64,
     Window pub status_flash: Option<(status_flash::Field, f64)>,
+    Window pub ring: Option<([f32; 2], f64)>,
     Window pub feedback: Box<feedback::Feedback>,
     Tab pub marquee: Option<[f32; 4]>,
     Window pub by_key: bool,
@@ -831,6 +836,7 @@ impl State {
                 next_toast: 1,
                 now: 0.0,
                 status_flash: None,
+                ring: None,
                 feedback: Box::default(),
                 marquee: None,
                 by_key: false,
@@ -1911,7 +1917,7 @@ impl State {
     }
 
     fn history(&mut self, redo: bool) {
-        if self.send_history_away(redo) {
+        if (!redo && self.restore_marker()) || self.send_history_away(redo) {
             return;
         }
         let applied = self.history_apply(redo);
@@ -2842,9 +2848,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !modal_open(s) && !s.confirm.is_open() && let Some(taken) = crate::vcs::compare::on_key(s, ev, tx) {
         return taken;
     }
-    if palette::menu::bar_key(s, ev, tx) {
-        return true;
-    }
+    if palette::menu::bar_key(s, ev, tx) { return true; }
     s.finish_edit();
     if !key_beside_rebuild(s, ev, tx) {
         s.finish_board_rebuild();
@@ -2889,11 +2893,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
     s.auto_repeat.released();
-    if !palette::blocks_canvas_keys(s, tx) && !modal && ev.key != rune::Key::Escape && s.auto_repeat.stale(&ev.key, tools::now_ms() as i64) {
-        return true;
-    }
-    if !palette::blocks_canvas_keys(s, tx) && !modal && tools::on_key(s, ev, tx) {
-        return true;
+    if !palette::blocks_canvas_keys(s, tx) && !modal {
+        if ev.key != rune::Key::Escape && s.auto_repeat.stale(&ev.key, tools::now_ms() as i64) { return true; }
+        if tools::on_key(s, ev, tx) { return true; }
     }
     let candidates = s.keymap.actions(ev, tx, s.area());
     let Some(a) = candidates.iter().copied().find(|a| palette::disabled(s, &palette::Target::Command(*a)).is_none()).or_else(|| candidates.first().copied()) else { return false };
@@ -3110,6 +3112,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         return drawing_sheet_editor::view(s, cx);
     }
     s.reduced_motion.set(cx.is_reduced_motion());
+    crate::theme::motion::set_reduced(cx.is_reduced_motion());
     let system_dark = cx.system_dark();
     if s.system_dark.replace(Some(system_dark)) != Some(system_dark)
         && s.follow_system

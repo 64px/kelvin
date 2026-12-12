@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, GrowthSpec, Key, KeyEvent, Tx, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 
 use super::{TITLE, Viewer};
@@ -162,7 +162,7 @@ fn libraries(s: &State, v: &Viewer) -> El {
         .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
         .child(group_label(c, "Libraries"))
         .child(filter_input(v, LIBRARY_FILTER, "Filter libraries", true))
-        .child(col().grow(1.0).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows).children(empty))
+        .child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0).px(4.0)).child(rows).children(empty))
 }
 
 fn footprints(s: &State, v: &Viewer) -> El {
@@ -177,7 +177,7 @@ fn footprints(s: &State, v: &Viewer) -> El {
         .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
         .child(group_label(c, "Footprints"))
         .child(filter_input(v, FOOTPRINT_FILTER, "Filter footprints", false))
-        .child(col().grow(1.0).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows).children(empty))
+        .child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0).px(4.0)).child(rows).children(empty))
 }
 
 fn tab(key: &'static str, label: &'static str, on: bool, three: bool, c: &Colors) -> El {

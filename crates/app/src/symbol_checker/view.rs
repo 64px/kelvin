@@ -1,7 +1,7 @@
 // Port of KiCad 10.0.8 common/html_message_box.cpp (HTML_MESSAGE_BOX: the text of the messages and the Close button) in Kelvin's look.
 
 use kelvin_engine::kiid::Kiid;
-use rune::{Cursor, El, ScrollSpec, col, el, row, text};
+use rune::{Cursor, El, col, el, row, text};
 
 use super::{NO_ISSUES, SymbolChecker};
 use crate::shell::State;
@@ -25,7 +25,7 @@ pub fn view(s: &State, p: &SymbolChecker, window: [f32; 2]) -> El {
         entries.iter().enumerate().map(|(at, entry)| entry_row(entry, at, c)).collect()
     };
     let counts = (!clean).then(|| counts_row(&entries, c));
-    let well = col().grow(1.0).min_h(0.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).py(6.0).role("log").label(title_text).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(rows));
+    let well = col().grow(1.0).min_h(0.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).py(6.0).role("log").label(title_text).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).children(rows));
     let body = col().grow(1.0).min_h(0.0).mx(12.0).my(12.0).gap(8.0).children(counts).child(well);
     let spec = Spec {
         key: "symbol-checker",

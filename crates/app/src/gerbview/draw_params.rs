@@ -2,14 +2,14 @@
 // (the menu item "Layers Display Parameters: Offset and Rotation" of gerbview/widgets/gerbview_layer_widget.cpp).
 
 use kelvin_engine::gerber::IU_PER_MM;
-use rune::{Cursor, El, Key, TextEdit, col, el, icon, row, spacer, text, text_input};
-use rune_kit::glyphs;
+use rune::{Cursor, El, Key, TextEdit, col, row, spacer, text, text_input};
+use rune_kit::{RadioItem, glyphs};
 
 use super::super::chrome::{face, icon_button};
 use super::super::State;
 use super::export::button;
 use super::inspect::scale;
-use crate::theme::{motion, radius, space, text as ty};
+use crate::theme::{radius, space, text as ty};
 use crate::shell::feedback::Kind;
 
 const SCOPES: [&str; 3] = ["Active layer", "All layers", "All visible layers"];
@@ -143,8 +143,11 @@ fn scope_row(s: &State, index: usize, chosen: bool) -> El {
                 params.scope = index;
             }
         })
-        .child(el().size(16.0, 16.0).child(icon(&glyphs::CHECK_SMALL, 16.0).color(c.ink).opacity(if chosen { 1.0 } else { 0.0 }).opacity_motion(motion::flip(chosen))))
-        .child(text(SCOPES[index]).font(ty::LABEL).color(c.ink))
+        .child(RadioItem::new(SCOPES[index], chosen).on_select(move |s: &mut State| {
+            if let Some(params) = s.gerbview.draw_params.as_mut() {
+                params.scope = index;
+            }
+        }).build(&s.theme.kit).key(format!("gerber-draw-scope{index}-box")))
 }
 
 pub fn panel(s: &State) -> Option<El> {

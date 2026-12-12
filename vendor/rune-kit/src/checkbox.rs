@@ -71,12 +71,13 @@ impl Checkbox {
     pub fn build(self, k: &Kit) -> El {
         let c = &k.c;
         let on = self.checked || self.indeterminate;
+        let filled = on && self.state != State::Disabled;
         let (fill, border) = match self.state {
             State::Disabled => (if on { c.surface_disabled } else { Color::TRANSPARENT }, c.border_disabled),
+            _ if filled => (c.bg_accent, c.bg_accent),
             State::Hover => (c.surface_hover, c.border_hover),
             State::Pressed => (crate::over(c.pressed, c.surface_hover), c.border_hover),
-            State::Focus => (if on { c.surface_weak } else { Color::TRANSPARENT }, c.border_active),
-            _ if on => (c.surface_weak, c.std_border),
+            State::Focus => (Color::TRANSPARENT, c.border_active),
             _ => (Color::TRANSPARENT, c.border_weak),
         };
         let mark = match self.glyph {
@@ -91,8 +92,8 @@ impl Checkbox {
             .fill(fill)
             .border(1.0, border)
             .token_motion(k.motion.control)
-            .child(mark.key("mark").color(c.std_icon).opacity(if on { 1.0 } else { 0.0 }));
-        if self.state == State::Rest {
+            .child(mark.key("mark").color(if filled { c.knob_on } else { c.std_icon }).opacity(if on { 1.0 } else { 0.0 }));
+        if self.state == State::Rest && !on {
             control = control.hover(c.surface_hover).press(c.pressed);
         }
         let disabled = self.state == State::Disabled;

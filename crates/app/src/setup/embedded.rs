@@ -2,7 +2,7 @@
 
 use kelvin_engine::core::Engine;
 use kelvin_engine::core::Call;
-use rune::{Cursor, El, FileDialogOptions, ScrollSpec, Tx, col, row, text};
+use rune::{Cursor, El, FileDialogOptions, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Kit};
 use serde_json::{Value, json};
 
@@ -82,7 +82,7 @@ impl Draft {
                 .child(text(label).font(ty::LABEL).color(c.ink_muted).w(TYPE_W))
         });
         let empty = none.then(|| text("No files are embedded. Add a file with Add File\u{2026}").font(ty::LABEL).color(c.ink_muted).px(12.0).py(6.0));
-        let list = col().key("setup-embedded-files").w(LIST_W).max_h(LIST_H).radius(radius::ROW).fill(c.well).border(0.5, c.edge).role("list").label("Embedded Files").scroll(ScrollSpec { stick_bottom: false }).children(rows).children(empty);
+        let list = crate::shell::chrome::scrolled(col().key("setup-embedded-files").w(LIST_W).max_h(LIST_H).radius(radius::ROW).fill(c.well).border(0.5, c.edge).role("list").label("Embedded Files")).children(rows).children(empty);
         let button = |key: &str, label: &str| Button::new(label.to_owned()).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular);
         let none_selected = self.selected.is_none();
         let actions = row()
