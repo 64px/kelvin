@@ -8,7 +8,7 @@ use serde_json::json;
 
 use super::{Branch, Change, Info, RepositoryForm, Section, Snapshot, Vcs};
 use crate::theme::kit;
-use crate::shell::chrome::{group_label, icon_button, panel};
+use crate::shell::chrome::{Cut, group_label, icon_button, panel};
 use crate::shell::{State, icons};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
@@ -108,7 +108,7 @@ fn header(s: &State, info: &Info, k: &Kit, c: &Colors) -> El {
         .help("Switch to branch")
         .on_press(|s: &mut State| s.vcs.section = if s.vcs.section == Section::Branches { Section::Changes } else { Section::Branches })
         .child(icon(&icons::BRANCH, 16.0).color(c.ink_muted))
-        .child(text(info.branch.clone()).font(ty::BODY_STRONG).color(c.ink).truncate());
+        .child(Cut::Middle.text(info.branch.clone()).font(ty::BODY_STRONG).color(c.ink));
     let pull = Button::new("Pull")
         .icon(&icons::PULL)
         .variant(ButtonVariant::Ghost)

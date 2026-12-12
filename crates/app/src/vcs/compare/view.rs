@@ -5,7 +5,7 @@ use rune::{Color, Cursor, Cx, Drag, El, Key, KeyEvent, MagnifyEvent, Phase, Poin
 use rune_kit::{Button, ButtonVariant, Kit, SegmentedControl, TextArea};
 
 use super::{AFTER, BEFORE, CHANGES, Compare, End, Mode, NOTE_KEY, PANEL_W, Tab, colors, panel_width};
-use crate::shell::chrome::{caps, group_label, icon_button, pill, surface};
+use crate::shell::chrome::{Cut, caps, group_label, icon_button, pill, surface};
 use crate::shell::{State, icons};
 use crate::theme::{self, Colors, kit, motion, radius, space, text as ty};
 
@@ -52,7 +52,7 @@ fn name_tag(c: &Colors, compare: &Compare, side: usize, detail: &str) -> El {
         .px(10.0)
         .gap(8.0)
         .child(text(["Before", "After"][side]).font(ty::LABEL_STRONG).color(c.ink))
-        .child(text(detail.to_owned()).font(ty::LABEL).color(c.ink_muted).max_w(220.0).truncate())
+        .child(Cut::Tail.text(detail.to_owned()).font(ty::LABEL).color(c.ink_muted).max_w(220.0))
         .children(front.map(|layer| text(format!("{layer} in front")).font(ty::LABEL_STRONG).color(c.ink)))
 }
 
@@ -273,7 +273,7 @@ fn pin_card(s: &State, compare: &Compare, k: &Kit, size: [f32; 2]) -> Option<El>
             .padding(PAD)
             .gap(8.0)
             .transition(motion::fade(motion::FAST, motion::FAST_EXIT))
-            .child(row().gap(8.0).items_center().child(pin_dot(c, pin, 18.0)).child(text(pin.author.clone()).font(ty::LABEL_STRONG).color(c.ink).truncate()).child(spacer()).child(text(ago(pin.created)).font(ty::LABEL).color(c.ink_muted)))
+            .child(row().gap(8.0).items_center().child(pin_dot(c, pin, 18.0)).child(Cut::Middle.text(pin.author.clone()).font(ty::LABEL_STRONG).color(c.ink)).child(spacer()).child(text(ago(pin.created)).font(ty::LABEL).color(c.ink_muted)))
             .child(text(pin.note.clone()).font(ty::BODY).color(c.ink).wrap())
             .child(pin_actions(pin, k, "card")),
     )
@@ -351,7 +351,7 @@ fn picker(c: &Colors, key: &'static str, label: String, end: End, open: bool) ->
                 compare.menu = if compare.menu == Some(end) { None } else { Some(end) };
             }
         })
-        .child(text(label).font(ty::LABEL_STRONG).color(c.ink).max_w(150.0).truncate())
+        .child(Cut::Tail.text(label).font(ty::LABEL_STRONG).color(c.ink).max_w(150.0))
         .child(icon(&rune_kit::glyphs::CHEVRON_DOWN, 10.0).color(c.ink_muted))
 }
 
@@ -373,7 +373,7 @@ fn menu_row(c: &Colors, key: String, title: String, detail: String, chosen: bool
         .focusable(true)
         .preserve_focus_on_press(true)
         .on_press(move |s: &mut State| s.compare_pick(end, revision.clone()))
-        .child(text(title).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).truncate())
+        .child(Cut::Tail.text(title).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
         .child(text(detail).font(ty::FIGURE).color(c.ink_muted))
 }
 
@@ -522,8 +522,8 @@ fn entry_row(s: &State, compare: &Compare, at: usize, entry: &Entry, rail: bool)
                         .min_w(0.0)
                         .child(
                             row().gap(8.0)
-                                .child(text(entry.name.clone()).font(ty::LABEL_STRONG).color(c.ink).grow(1.0).min_w(0.0).truncate())
-                                .children(sheet.map(|sheet| text(sheet).font(ty::LABEL).color(c.ink_muted).max_w(100.0).truncate())),
+                                .child(Cut::Middle.text(entry.name.clone()).font(ty::LABEL_STRONG).color(c.ink).grow(1.0).min_w(0.0))
+                                .children(sheet.map(|sheet| Cut::Middle.text(sheet).font(ty::LABEL).color(c.ink_muted).max_w(100.0))),
                         )
                         .children(headline.map(|headline| if focused { headline.wrap() } else { headline.max_lines(2) }))
                         .children(details),
@@ -629,7 +629,7 @@ fn summary(s: &State, compare: &Compare) -> El {
             1 => format!("Sheet {}", page.title),
             pages => format!("Sheet {} \u{b7} {} of {pages} changed", page.title, compare.page + 1),
         })
-        .map(|line| text(line).font(ty::LABEL).color(c.ink_muted).truncate());
+        .map(|line| Cut::Tail.text(line).font(ty::LABEL).color(c.ink_muted));
     let unsaved = compare.unsaved.then(|| text("Unsaved edits are not compared. Save to include them.").font(ty::LABEL).color(c.warning).wrap());
     let problem = compare.error.clone().or_else(|| compare.review_error.clone()).map(|error| text(error).font(ty::LABEL).color(c.error).wrap());
     col().px(PAD).pt(10.0).pb(8.0).gap(8.0).child(text(title).font(ty::BODY_STRONG).color(c.ink)).children(sheet).children(detail).children(unsaved).children(problem)
