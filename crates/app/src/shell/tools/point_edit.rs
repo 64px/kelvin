@@ -14,6 +14,7 @@ use super::grid::{self, Snapper};
 use super::{Active, per_point, screen, world};
 use super::board;
 use crate::shell::{State, View};
+use crate::shell::feedback::Kind;
 
 mod polygon;
 
@@ -231,7 +232,7 @@ pub fn moved(s: &mut State, point: [f32; 2], mods: Mods) -> bool {
         }
         Err(message) => {
             s.tools.active = None;
-            s.toast("Point editor", message, false);
+            s.say(Kind::Refusal { near: None }, "Point editor", message);
             false
         }
     }
@@ -318,7 +319,7 @@ pub fn set_arc_edit_mode(s: &mut State, next: i32) {
         _ => return,
     }
     super::grid_view::save_window(s);
-    s.toast("Arc editing mode", arc_mode_label(next), false);
+    s.say(Kind::Mode, "Arc editing mode", arc_mode_label(next));
 }
 
 pub fn cancel(s: &mut State) {

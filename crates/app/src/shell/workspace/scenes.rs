@@ -5,6 +5,7 @@ use serde_json::json;
 
 use super::super::{State, View, open};
 use super::{activate, bom, circuit, park_and_add, split, sync};
+use crate::shell::feedback::Kind;
 
 fn copy_of(name: &str) -> Option<PathBuf> {
     let source = PathBuf::from(std::env::var_os("KELVIN_REF")?).join("kicad/demos").join(name);
@@ -21,7 +22,7 @@ fn copy_of(name: &str) -> Option<PathBuf> {
 
 fn add_tab(s: &mut State, name: &str) -> bool {
     let Some(file) = copy_of(name) else {
-        s.toast("Scene", format!("KELVIN_REF holds no demo {name}"), false);
+        s.say(Kind::Info, "Scene", format!("KELVIN_REF holds no demo {name}"));
         return false;
     };
     park_and_add(s);
@@ -31,7 +32,7 @@ fn add_tab(s: &mut State, name: &str) -> bool {
             true
         }
         Err(message) => {
-            s.toast("Scene", message, false);
+            s.say(Kind::Info, "Scene", message);
             false
         }
     }
@@ -100,6 +101,22 @@ pub fn sync_off_open(s: &mut State) {
 pub fn sync_off_checked(s: &mut State) {
     sync_off_open(s);
     sync::check_now(s);
+}
+
+pub fn split_schematic_3d(s: &mut State) {
+    s.set_view(View::Schematic);
+    split::toggle_schematic_model(s);
+}
+
+pub fn split_3d_focused(s: &mut State) {
+    split_model(s);
+    split::focus(s, View::Board3d);
+}
+
+pub fn split_swapped(s: &mut State) {
+    s.set_view(View::Board);
+    split::toggle(s);
+    split::swap(s);
 }
 
 pub fn split_full(s: &mut State) {

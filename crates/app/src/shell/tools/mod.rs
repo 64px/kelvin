@@ -97,14 +97,14 @@ mod pin_select_tests;
 mod sheet_sub_tests;
 mod symbol;
 mod symbol_draw;
-
 use kelvin_app::canvas::Canvas;
 use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use kelvin_render::Handle;
 use rune::{Drag, El, KeyEvent, Mods, Phase, PointerEvent, Tx};
 
-use lifecycle::{cancel_variant, close_cards, end_active, same_tool, take_over};
+use lifecycle::{cancel_variant, end_active, same_tool, take_over};
+pub(crate) use lifecycle::close_cards;
 use super::{BOARD, FOOTPRINT, State, View, keymap::Action};
 
 pub use board::{BoardEditor, description, engine_item};
@@ -553,7 +553,7 @@ pub fn start_offset(s: &mut State) {
     }
     end_active(s);
     if s.shown_selection().is_empty() {
-        s.toast("Interactive Offset Tool", "Select the items to offset first.", false);
+        s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Interactive Offset Tool", "Select the items to offset first.");
         return;
     }
     s.tools.select.cancel();

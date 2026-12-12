@@ -121,7 +121,7 @@ pub fn start(s: &mut State, kind: Kind) {
         return;
     }
     if let Some(reason) = s.symbol_drawing_locked() {
-        s.toast("The drawing is not editable", reason, false);
+        s.say(crate::shell::feedback::Kind::Refusal { near: None }, "The drawing is not editable", reason);
         return;
     }
     super::end_active(s);

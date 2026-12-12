@@ -1,7 +1,7 @@
 use super::*;
+use crate::shell::feedback::Kind;
 
 mod stage;
-
 pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("default", |_| {}),
     ("window-focus", |s| s.ui.panels = false),
@@ -13,6 +13,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("workspace-split-board", workspace::scenes::split_board),
     ("workspace-split-model", workspace::scenes::split_model),
     ("workspace-split-model-selected", workspace::scenes::split_model_selected),
+    ("workspace-split-schematic-3d", workspace::scenes::split_schematic_3d),
+    ("workspace-split-3d-focused", workspace::scenes::split_3d_focused),
+    ("workspace-split-swapped", workspace::scenes::split_swapped),
+    ("split-schematic-board", workspace::scenes::split_view),
+    ("split-board-3d", workspace::scenes::split_model),
     ("workspace-sync-off", workspace::scenes::sync_off),
     ("workspace-sync-off-open", workspace::scenes::sync_off_open),
     ("workspace-sync-off-checked", workspace::scenes::sync_off_checked),
@@ -293,8 +298,8 @@ Produce PCB")),
         dialog_scene(s, Action::CleanupTracks, &[], &[]);
         (crate::dialogs::pcb::CLEANUP_TRACKS_AND_VIAS.buttons[0].press)(s);
     }),
-    ("toast-long-title", |s| s.toast("Update or change footprints from the library", "2 items changed.", true)),
-    ("toast-action", |s| s.toast_with_action("Fabrication files written", "12 files in fab/.", ("Open project folder", keymap::Action::BrowseProject))),
+    ("toast-long-title", |s| s.say(Kind::HiddenEdit { undo: true }, "Update or change footprints from the library", "2 items changed.")),
+    ("toast-action", |s| s.say_with_action("Fabrication files written", "12 files in fab/.", ("Open project folder", keymap::Action::BrowseProject))),
     ("hotkey-feedback", |s| {
         s.ui.common.input_hotkey_feedback = true;
         s.run(Action::MagneticSnapAllLayers);
@@ -669,6 +674,7 @@ Produce PCB")),
         palette::open_form(s, "board_defaults.set");
         s.ui.palette_open = true;
     }),
+    ("history-open", |s| history::scene_open(s)),
     ("paste-carry", |s| {
         s.ui.view = View::Board;
         select_footprints(s, &["U1"]);
@@ -1401,9 +1407,6 @@ Produce PCB")),
     }),
     ("table-cell-selected-notes", |s| {
         sheets::scene_inside(s, true);
-        for title in ["Add sheet", "Add sheet pin", "Add table"] {
-            s.toast(title, "1 item changed.", true);
-        }
     }),
     ("sheet-pin-form-none", |s| tools::sheet_pin_scene(s, false, "")),
     ("sheet-pin-form-new", |s| tools::sheet_pin_scene(s, true, "CLK")),
@@ -2182,14 +2185,8 @@ Produce PCB")),
         footprint_editor::scene(s, "open");
         tools::pad_scene(s, "edit");
     }),
-    ("footprint-anchor", |s| {
-        footprint_editor::scene(s, "open");
-        tools::pad_scene(s, "anchor");
-    }),
+    ("footprint-anchor", |s| { footprint_editor::scene(s, "open"); tools::pad_scene(s, "anchor"); }),
     ("footprint-edit-library", |s| footprint_editor::scene(s, "edit-library")),
     ("footprint-pad-inspector", |s| footprint_editor::scene(s, "pad-selected")),
-    ("footprint-pad-form", |s| {
-        footprint_editor::scene(s, "pad-selected");
-        s.item_action(model::ItemAction::PadProperties);
-    }),
+    ("footprint-pad-form", |s| { footprint_editor::scene(s, "pad-selected"); s.item_action(model::ItemAction::PadProperties); }),
 ];

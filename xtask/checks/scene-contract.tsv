@@ -3,6 +3,8 @@ edit-grids	alias	preferences-pcb-grids	the Edit Grids page is the preferences pa
 board-setup	alias	board-setup-layers	the first page of board setup is Layers
 appearance-dark	alias	board-dark	the dark appearance of the board
 default	alias	board	the base board
+split-board-3d	alias	workspace-split-model	the same split under its short name
+split-schematic-board	alias	workspace-split	the same split under its short name
 default	alias	board-sketch-none	the base board with sketch off
 ds-all	design	none	
 ds-all	arg	xtask/fixtures/drawing-sheet/items.kicad_wks	opens the fixture drawing sheet with five items, which the scene needs
@@ -241,6 +243,9 @@ parts-imported-3d	needs	models
 place-footprint-chooser-3d	needs	models	
 workspace-split-model	needs	models	
 workspace-split-model-selected	needs	models	
+workspace-split-3d-focused	needs	models	
+workspace-split-schematic-3d	needs	models	
+split-board-3d	needs	models	
 3d-raytraced	absent	3D models not found	
 3d-classic	absent	3D models not found	
 3d-raytraced-top	absent	3D models not found	

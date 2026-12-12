@@ -6,6 +6,7 @@ use serde_json::json;
 
 use super::palette::form::sheet_of;
 use super::{State, View};
+use crate::shell::feedback::Kind;
 
 const SAVED_BY: &[&str] = &[
     "symbol.place",
@@ -63,7 +64,7 @@ pub fn repeat(s: &mut State) {
             s.set_selection(copies);
         }
         Ok(None) => {}
-        Err(error) => s.toast("Not done", error, false),
+        Err(error) => s.say(Kind::Refusal { near: None }, "Not done", error),
     }
 }
 

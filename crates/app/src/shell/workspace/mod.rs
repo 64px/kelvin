@@ -1,3 +1,4 @@
+use crate::shell::feedback::Kind;
 pub(crate) mod bom;
 pub(crate) mod circuit;
 mod memory;
@@ -245,7 +246,7 @@ pub fn busy(s: &State) -> bool {
 fn refuse_if_busy(s: &mut State) -> bool {
     let Some(why) = why_busy(s) else { return false };
     super::bell::ring();
-    s.toast("Not now", why, false);
+    s.say(Kind::Refusal { near: None }, "Not now", why);
     true
 }
 
@@ -399,7 +400,7 @@ fn ask_next(s: &mut State, quit: Box<dyn FnOnce(&mut State)>) {
             let name = tabs(s).get(index).map(|tab| tab.title.clone()).unwrap_or_default();
             let why = why_busy(s).unwrap_or_default();
             super::bell::ring();
-            s.toast("Kelvin did not quit", format!("{name} has unsaved changes. {why}"), false);
+            s.say(Kind::Refusal { near: None }, "Kelvin did not quit", format!("{name} has unsaved changes. {why}"));
         }
         None => quit(s),
     }
@@ -420,7 +421,7 @@ pub fn left(s: &mut State) {
 pub fn poll(s: &mut State, now: f64) -> bool {
     measure(s);
     bom::refresh(s);
-    let mut changed = split::follow(s) | split::build_model(s) | sync::poll(s, now) | shared::spread(s);
+    let mut changed = split::follow(s) | split::build_model(s) | split::poll(s, now) | sync::poll(s, now) | shared::spread(s);
     changed |= poll_disk(s, now);
     shared::announce(s);
     shared::ask_when_due(s);
@@ -456,6 +457,8 @@ pub fn run(s: &mut State, action: Action) {
         }
         Action::SplitView => split::toggle(s),
         Action::SplitViewModel => split::toggle_model(s),
+        Action::SplitSchematic3d => split::toggle_schematic_model(s),
+        Action::SwapSplitSides => split::swap(s),
         Action::ToggleBoardCheck => sync::toggle(s),
         Action::FullWidthPane => split::full_width(s),
         Action::ToggleBom => bom::toggle(s),
@@ -494,7 +497,7 @@ fn warn_on_memory(s: &mut State) {
         return;
     }
     let gb = |bytes: u64| bytes as f64 / 1e9;
-    s.toast("Open tabs use much memory", format!("The {} open projects hold about {:.1} GB of this computer's {:.0} GB. Close a tab you do not need to keep Kelvin quick.", s.workspace.tabs.len(), gb(held), gb(physical)), false);
+    s.say(Kind::Info, "Open tabs use much memory", format!("The {} open projects hold about {:.1} GB of this computer's {:.0} GB. Close a tab you do not need to keep Kelvin quick.", s.workspace.tabs.len(), gb(held), gb(physical)));
 }
 
 #[cfg(test)]

@@ -60,7 +60,7 @@ fn the_frame_touches_no_file_process_settings_file_or_whole_board_query_for_the_
     s.finish_library_load();
 
     let (_, found) = watching(|| {
-        history::view(&s);
+        history::last_action(&s);
         s.scrub_to(0);
     });
     touched.push(("history", found));

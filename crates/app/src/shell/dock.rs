@@ -9,8 +9,10 @@ use super::chrome::{disclosure, icon_button};
 use super::frame::{BAR_H, Frame};
 use super::keymap::Action;
 use super::open::Opening;
+use super::workspace::split;
 use super::{State, View, checks, design_blocks, footprint_editor, gerbview, hierarchy, icons, inspector, layers_panel, net_inspector, net_navigator, search_pane, symbol_editor, viewer3d};
 use crate::theme::{motion, space, text as ty};
+use crate::shell::feedback::Kind;
 
 const DRAWER_TIME: f64 = 0.24;
 const MIN_CANVAS_W: f32 = 480.0;
@@ -248,7 +250,11 @@ fn want_of(s: &State) -> (Option<f32>, Option<f32>) {
     (left, right)
 }
 
-fn drawer_p(t: f32) -> f32 {
+pub(crate) fn slide_progress(now: f64, started: f64) -> f32 {
+    let t = ((now - started) / DRAWER_TIME).clamp(0.0, 1.0) as f32;
+    if t >= 1.0 {
+        return 1.0;
+    }
     let (p, _) = motion::DRAWER.sample(0.0, 0.0, 1.0, t);
     p.clamp(0.0, 1.0)
 }
@@ -257,8 +263,7 @@ pub fn resolved(s: &State, window: [f32; 2], rail: f32) -> Resolved {
     let layout = &s.ui.docks[kind_of(s.ui.view)];
     let fin = resolve(layout, window, rail, want_of(s), content_of(s, s.ui.view), !s.ui.panels);
     let Some(slide) = s.ui.slide else { return fin };
-    let t = ((s.ui.now - slide.started) / DRAWER_TIME).clamp(0.0, 1.0) as f32;
-    let p = drawer_p(t);
+    let p = slide_progress(s.ui.now, slide.started);
     Resolved {
         sidebar: slide.from.sidebar + (slide.to.sidebar - slide.from.sidebar) * p,
         inspector: slide.from.inspector + (slide.to.inspector - slide.from.inspector) * p,
@@ -304,7 +309,14 @@ fn layout_mut(s: &mut State) -> &mut Layout {
 }
 
 fn refit(s: &mut State, to: Resolved, animate: bool) {
-    let view = s.ui.view;
+    let [width, height] = s.ui.window_size;
+    let free = [to.sidebar, BAR_H, (width - to.sidebar - to.inspector).max(1.0), (height - BAR_H - to.dock - rail_of(s)).max(1.0)];
+    for (view, [_, _, width, height]) in split::rects(s, free) {
+        refit_view(s, view, [width, height], animate);
+    }
+}
+
+fn refit_view(s: &mut State, view: View, [free_w, free_h]: [f32; 2], animate: bool) {
     let index = view.canvas();
     if !s.canvases[index].fitted {
         return;
@@ -313,9 +325,6 @@ fn refit(s: &mut State, to: Resolved, animate: bool) {
     let Some(extent) = document.or_else(|| s.view_extent(view)) else { return };
     let (lo, hi) = extent;
     let insets = s.panel_insets(view);
-    let [width, height] = s.ui.window_size;
-    let free_w = (width - to.sidebar - to.inspector).max(1.0);
-    let free_h = (height - BAR_H - to.dock - rail_of(s)).max(1.0);
     let room = [(f64::from(free_w) - insets[0] - insets[2]).max(1.0), (f64::from(free_h) - insets[1] - insets[3]).max(1.0)];
     let zoom = fit_scale(lo, hi, room, fit_margin_px(room));
     let centre = s.canvases[index].centring(lo, hi, insets, zoom);
@@ -327,8 +336,12 @@ fn refit(s: &mut State, to: Resolved, animate: bool) {
 }
 
 pub(crate) fn refit_fitted(s: &mut State) {
+    refit_shown(s, false);
+}
+
+pub(crate) fn refit_shown(s: &mut State, animate: bool) {
     let to = resolved(s, s.ui.window_size, rail_of(s));
-    refit(s, to, false);
+    refit(s, to, animate);
 }
 
 fn drive(s: &mut State, from: Resolved, to: Resolved, via: Via) {
@@ -467,7 +480,7 @@ pub fn set_open(s: &mut State, side: Side, open: bool, via: Via) {
 
 pub fn open_tab(s: &mut State, tab: BottomTab, via: Via) {
     if !tabs_of(s.ui.view).contains(&tab) {
-        s.toast(tab.label(), format!("{} is not available in this editor.", tab.label()), false);
+        s.say(Kind::Refusal { near: None }, tab.label(), format!("{} is not available in this editor.", tab.label()));
         return;
     }
     let window = s.ui.window_size;
@@ -485,7 +498,7 @@ pub fn open_tab(s: &mut State, tab: BottomTab, via: Via) {
 
 pub fn toggle_tab(s: &mut State, tab: BottomTab, via: Via) -> bool {
     if !tabs_of(s.ui.view).contains(&tab) {
-        s.toast(tab.label(), format!("{} is not available in this editor.", tab.label()), false);
+        s.say(Kind::Refusal { near: None }, tab.label(), format!("{} is not available in this editor.", tab.label()));
         return false;
     }
     let layout = &s.ui.docks[kind_of(s.ui.view)];

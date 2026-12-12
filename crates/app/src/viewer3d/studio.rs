@@ -21,6 +21,7 @@ use crate::shell::State;
 use crate::shell::chrome::{Weight, button_if, pill};
 use crate::shell::keymap::Action;
 use crate::theme::{motion, size as sizes, space, text as ty};
+use crate::shell::feedback::Kind;
 
 pub const STILL_SIZE: (u32, u32) = (3840, 2160);
 pub const TURNTABLE_SIZE: (u32, u32) = (1920, 1080);
@@ -308,7 +309,7 @@ impl State {
             && let Some(dir) = user_settings_dir()
             && let Err(reason) = save(&dir, look)
         {
-            self.toast("3D look not saved", reason, false);
+            self.say(Kind::Refusal { near: None }, "3D look not saved", reason);
         }
     }
 
@@ -339,7 +340,7 @@ impl State {
 
     fn start_studio_capture(&mut self, shot: Shot) {
         if self.viewer3d.capture.is_some() {
-            self.toast("Studio capture", "A capture is still running.", false);
+            self.say(Kind::Refusal { near: None }, "Studio capture", "A capture is still running.");
             return;
         }
         self.viewer3d.capture = Some(Capture::waiting(shot));
@@ -356,7 +357,7 @@ impl State {
     }
 
     fn capture_cancelled(&mut self) {
-        self.toast("Capture cancelled", "Nothing was written.", false);
+        self.say(Kind::Info, "Capture cancelled", "Nothing was written.");
     }
 
     fn launch_studio_capture(&mut self, shot: Shot) -> Launch {
@@ -396,7 +397,7 @@ impl State {
             if viewer.built.is_none() || viewer.building() || viewer.camera.window_size[0] <= 0 {
                 if viewer.built.is_none() && !viewer.building() {
                     self.viewer3d.capture = None;
-                    self.toast("Studio picture", "There is no 3D view to capture.", false);
+                    self.say(Kind::Refusal { near: None }, "Studio picture", "There is no 3D view to capture.");
                     return true;
                 }
                 return false;
@@ -406,7 +407,7 @@ impl State {
                 Launch::Wait => return false,
                 Launch::Failed(reason) => {
                     self.viewer3d.capture = None;
-                    self.toast("Studio picture", format!("The studio picture could not be rendered: {}. Try again.", reason.trim_end_matches('.')), false);
+                    self.say(Kind::Refusal { near: None }, "Studio picture", format!("The studio picture could not be rendered: {}. Try again.", reason.trim_end_matches('.')));
                 }
             }
             return true;
@@ -426,10 +427,10 @@ impl State {
         };
         self.viewer3d.capture = None;
         match (outcome, shot) {
-            (Ok(Some(path)), Shot::Still) => self.toast("Picture saved", path, false),
-            (Ok(Some(path)), Shot::Turntable) => self.toast("Turntable saved", path, false),
+            (Ok(Some(path)), Shot::Still) => self.say(Kind::Info, "Picture saved", path),
+            (Ok(Some(path)), Shot::Turntable) => self.say(Kind::Info, "Turntable saved", path),
             (Ok(None), _) => self.capture_cancelled(),
-            (Err(message), _) => self.toast("Studio picture", message, false),
+            (Err(message), _) => self.say(Kind::Refusal { near: None }, "Studio picture", message),
         }
         true
     }

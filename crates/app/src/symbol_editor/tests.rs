@@ -621,7 +621,8 @@ fn save_all_writes_every_changed_library_and_says_so_when_none_changed() {
     assert_eq!(s.ui.toasts.last().map(|toast| toast.title.as_str()), Some("Nothing to save"));
     s.apply_symbol_call("lib_symbol.create", serde_json::json!({ "library": "pic_programmer", "name": "SAVE_ALL_PROBE" })).unwrap();
     s.run(crate::shell::keymap::Action::SaveAll);
-    assert_eq!(s.ui.toasts.last().map(|toast| toast.title.as_str()), Some("Saved"));
+    assert!(crate::shell::feedback::saved_lit(&s), "a save speaks in the rail's Saved word");
+    assert!(s.ui.toasts.iter().all(|toast| toast.title != "Saved"));
     let written = std::fs::read_to_string(directory.join("pic_programmer.kicad_sym")).unwrap();
     assert!(written.contains("SAVE_ALL_PROBE"), "the library file holds the new symbol");
     s.run(crate::shell::keymap::Action::SaveAll);

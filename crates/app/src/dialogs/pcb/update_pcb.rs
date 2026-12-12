@@ -6,6 +6,7 @@ use serde_json::Value;
 use crate::dialogs::{Button, Control, Dialog, Values, no_check, no_load, title_key, unchanged};
 use crate::shell::State;
 use crate::shell::palette::form::{self, Form};
+use crate::shell::feedback::Kind;
 
 static CONTROLS: [Control; 7] = [
     Control::new(ArgDef::new("relink_footprints", ArgKind::Bool, "").default("false"), "Re-link footprints to schematic symbols based on their reference designators", "Options"),
@@ -65,7 +66,7 @@ fn dry_run(s: &mut State) {
     args.insert("dry_run".into(), Value::Bool(true));
     let result = s.engine_apply(Call { command: "board.update_from_schematic".into(), args: Value::Object(args) });
     if let Err(error) = result {
-        s.toast("Not done", error, false);
+        s.say(Kind::Refusal { near: None }, "Not done", error);
         return;
     }
     form::record_report(s, "board.update_from_schematic", true);
