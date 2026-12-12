@@ -50,8 +50,8 @@ pub fn bound_actions() -> Vec<BoundAction<'static>> {
 
 fn caps_of(code: i32, platform: KeyPlatform) -> String {
     match kicad_chord(code).and_then(|spec| spec.parse::<Chord>().ok()) {
-        Some(chord) => chord.label_on(platform),
-        None => key_name_from_key_code(code),
+        Some(chord) if platform == KeyPlatform::Mac => chord.label_on(platform),
+        _ => key_name_from_key_code(code),
     }
 }
 
