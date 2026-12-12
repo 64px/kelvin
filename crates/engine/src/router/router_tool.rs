@@ -170,6 +170,14 @@ impl RouterTool {
         self.iface().size_choice().clone()
     }
 
+    pub fn set_track_width(&mut self, width: i32) {
+        self.with(|_, router, _| {
+            let mut sizes = router.sizes().clone();
+            (sizes.track_width, sizes.track_width_is_explicit) = (width, true);
+            router.update_sizes(&sizes);
+        });
+    }
+
     pub fn layer_pairs(&self) -> LayerPairSettings {
         self.state.layer_pairs.clone()
     }

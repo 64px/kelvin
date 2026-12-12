@@ -48,7 +48,7 @@ fn size_via(tool: &mut RouterTool, size: Option<(i32, i32)>, plain: (i32, i32)) 
 }
 
 #[allow(clippy::too_many_arguments)]
-fn follow(tool: &mut RouterTool, nets: &[String], connection: &Connection, start_layer: PcbLayerId, points: &[Waypoint], width: Option<i32>, plain_via: (i32, i32), on_target: &dyn Fn(V2) -> bool, stuck: &mut Option<V2>) -> Result<(), String> {
+fn follow(tool: &mut RouterTool, nets: &[String], connection: &Connection, start_layer: PcbLayerId, points: &[Waypoint], width: Option<i32>, end_width: Option<i32>, plain_via: (i32, i32), on_target: &dyn Fn(V2) -> bool, stuck: &mut Option<V2>) -> Result<(), String> {
     tool.set_active_layer(start_layer);
     tool.start(connection.from, net_handle(connection.net)).map_err(|failure| failure.reason)?;
     if width.is_some_and(|width| tool.route_sizes().0 != width) {
@@ -63,6 +63,9 @@ fn follow(tool: &mut RouterTool, nets: &[String], connection: &Connection, start
     snap(tool, false);
     let mut last_via = None;
     for point in points {
+        if let Some(width) = point.width {
+            tool.set_track_width(width);
+        }
         tool.move_to(point.at);
         if let Some(failure) = tool.head_failure() {
             snap(tool, true);
@@ -80,6 +83,9 @@ fn follow(tool: &mut RouterTool, nets: &[String], connection: &Connection, start
         }
     }
     snap(tool, true);
+    if let Some(width) = end_width {
+        tool.set_track_width(width);
+    }
     tool.route_to(connection.to).map_err(|failure| format!("{} at ({:.3}, {:.3}) mm, on the way to the end{}", failure.reason, f64::from(failure.at.x) / 1e6, f64::from(failure.at.y) / 1e6, in_the_way(nets, &failure)))
 }
 
@@ -245,7 +251,7 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
                     choice.use_connected_track_width = false;
                 });
             }
-            let outcome = follow(&mut worlds.tool, &board.nets, connection, found.start_layer, points, sizes.map(|sizes| sizes.0), (diameter, drill), &on_target, &mut stuck);
+            let outcome = follow(&mut worlds.tool, &board.nets, connection, found.start_layer, points, sizes.map(|sizes| sizes.0), found.points.last().and_then(|point| point.width), (diameter, drill), &on_target, &mut stuck);
             if let Some(chosen) = chosen {
                 worlds.tool.change_sizes(|choice| *choice = chosen);
                 worlds.tool.keep_vias_at_board_minimum(true);

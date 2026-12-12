@@ -181,6 +181,7 @@ pub(super) struct Waypoint {
     pub(super) at: V2,
     pub(super) via_to: Option<PcbLayerId>,
     pub(super) via_size: Option<(i32, i32)>,
+    pub(super) width: Option<i32>,
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -825,6 +826,15 @@ fn waypoints(field: &mut Field<'_>, path: &[Step], margin: i32) -> Found {
         first = end;
     }
 
+    let widths: Option<Vec<i32>> = request.area.map(|_| path.iter().map(|step| field.fit(request.layers[step.layer as usize], step.x.div_euclid(TILE), step.y.div_euclid(TILE)).0.width).collect());
+    let mut breaks = vec![false; path.len()];
+    for (index, pair) in widths.iter().flat_map(|widths| widths.windows(2)).enumerate() {
+        if path[index + 1].from < 8 && pair[0] != pair[1] {
+            breaks[index + usize::from(pair[0] < pair[1])] = true;
+        }
+    }
+
+    let mut laid_to = 0;
     let mut points: Vec<Waypoint> = Vec::new();
     let mut pinches: Vec<Pinch> = Vec::new();
     let mut vias = 0;
@@ -837,7 +847,7 @@ fn waypoints(field: &mut Field<'_>, path: &[Step], margin: i32) -> Found {
             Some(next) => step.from < 8 && next.from < 8 && step.from != next.from,
         };
         let after_via = step.from >= 8 && via_to.is_none();
-        if via_to.is_none() && !(corner || (wanted[index] && !after_via)) {
+        if via_to.is_none() && !(corner || breaks[index] || (wanted[index] && !after_via)) {
             continue;
         }
         let mut at = place(step);
@@ -865,18 +875,20 @@ fn waypoints(field: &mut Field<'_>, path: &[Step], margin: i32) -> Found {
             }
             at = best;
         }
+        let width = widths.as_ref().and_then(|widths| widths[laid_to + 1..=index].iter().copied().min());
+        laid_to = index;
         let moved = at != place(step);
         if let Some((from, was_moved)) = previous {
             if moved || was_moved {
                 if let Some(corner) = field.bend(request.layers[step.layer as usize], from, at) {
-                    points.push(Waypoint { at: corner, via_to: None, via_size: None });
+                    points.push(Waypoint { at: corner, via_to: None, via_size: None, width });
                 }
             }
         }
         previous = Some((at, moved));
         vias += usize::from(via_to.is_some());
         let via_size = via_to.and(request.area).map(|_| field.fit_at(request.layers[0], place(step)).via);
-        points.push(Waypoint { at, via_to: via_to.map(|layer| request.layers[layer as usize]), via_size });
+        points.push(Waypoint { at, via_to: via_to.map(|layer| request.layers[layer as usize]), via_size, width });
     }
     let tight = path.iter().filter(|step| step.slack < margin).count();
     let band = path.iter().zip(&short).filter(|(_, short)| **short).map(|(step, _)| Closed { layer: Some(step.layer), x: step.x, y: step.y }).collect();

@@ -454,3 +454,49 @@ fn a_rule_that_bans_tracks_in_an_area_keeps_the_route_out_of_it() {
         assert!((0..=100).all(|step| !inside(at(f64::from(step) / 100.0))), "{:?}-{:?} runs through the banned area", track.start, track.end);
     }
 }
+
+#[test]
+fn a_track_takes_each_layers_rule_width_after_a_via() {
+    let wall = format!("(segment (start 102 90) (end 102 110) (width 0.2) (layer \"F.Cu\") (net \"W\") {}) ", uuid(15, 0));
+    let items = [around(), wall, area_pad(1, (99.0, 100.0), "F.Cu"), area_pad(2, (105.0, 100.0), "F.Cu")].concat();
+    let rules = "(version 1)\n(rule \"front\" (layer \"F.Cu\") (constraint track_width (opt 0.25mm)))\n(rule \"back\" (layer \"B.Cu\") (constraint track_width (opt 0.15mm)))\n";
+    let (mut engine, _) = on_disk("layer-width", &items, rules, FINE);
+    let output = engine.apply_batch(&[call("board.autoroute", json!({ "nets": ["A"] }))]).unwrap().output.remove(0);
+    assert_eq!(output["routed"], 1, "{output}");
+    let wall = engine.design().pcb().find_net_by_name("W").unwrap();
+    let widths: BTreeSet<(bool, i32)> = engine
+        .design()
+        .pcb()
+        .tracks
+        .iter()
+        .filter_map(|track| match track {
+            BoardTrack::Track(track) if track.net != wall => Some((track.layer == F_CU, track.width)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(widths, BTreeSet::from([(true, 250_000), (false, 150_000)]));
+}
+
+#[test]
+fn a_track_narrows_inside_a_rule_area_and_nowhere_else() {
+    let items = [around(), named_area((100.0, 90.0), (106.0, 110.0)), area_pad(1, (96.0, 100.0), "F.Cu"), area_pad(2, (110.0, 100.0), "F.Cu")].concat();
+    let rules = "(version 1)\n(rule \"thin_here\" (constraint track_width (opt 0.15mm)) (condition \"A.intersectsArea('zone1')\"))\n";
+    let wide = FINE.replace("\"track_width\":0.15", "\"track_width\":0.25");
+    let (mut engine, _) = on_disk("area-width", &items, rules, &wide);
+    let output = engine.apply_batch(&[call("board.autoroute", json!({ "nets": ["A"] }))]).unwrap().output.remove(0);
+    assert_eq!(output["routed"], 1, "{output}");
+    let runs: Vec<(i32, i32, i32)> = engine
+        .design()
+        .pcb()
+        .tracks
+        .iter()
+        .filter_map(|track| match track {
+            BoardTrack::Track(track) => Some((track.start.x.min(track.end.x), track.start.x.max(track.end.x), track.width)),
+            BoardTrack::Via(_) => None,
+        })
+        .collect();
+    assert!(runs.iter().any(|&(_, _, width)| width == 150_000), "{runs:?}");
+    assert!(runs.iter().all(|&(from, to, width)| width == 250_000 || (from >= 100_000_000 && to <= 106_000_000)), "{runs:?}");
+    assert!(runs.iter().any(|&(from, _, width)| width == 250_000 && from <= 96_100_000), "{runs:?}");
+    assert!(runs.iter().any(|&(_, to, width)| width == 250_000 && to >= 109_900_000), "{runs:?}");
+}
