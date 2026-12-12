@@ -157,6 +157,8 @@ mod stitch_vias;
 mod impedance_targets;
 mod stackup_preset;
 mod fab_apply;
+pub mod footprint_defaults;
+mod sch_power_flag;
 mod pcb_via_drc;
 pub mod pcb_draw;
 mod pcb_barcode;
@@ -969,25 +971,9 @@ impl Named {
     }
 }
 
-fn call_ids(calls: &[Call]) -> Vec<Kiid> {
-    let mut ids = Vec::new();
-    for call in calls {
-        let Some(def) = find_command(&call.command) else { continue };
-        for arg in def.args.iter().filter(|arg| matches!(arg.kind, ArgKind::Id | ArgKind::Ids)) {
-            match call.args.get(arg.name) {
-                Some(Value::String(text)) => ids.extend(Kiid::parse(text)),
-                Some(Value::Array(list)) => ids.extend(list.iter().filter_map(Value::as_str).filter_map(Kiid::parse)),
-                _ => {}
-            }
-        }
-    }
-    ids
-}
-
-pub fn describe(calls: &[Call]) -> String {
-    let titles: Vec<&str> = calls.iter().map(|call| find_command(&call.command).map_or(call.command.as_str(), |def| def.title)).collect();
-    titles.join(", ")
-}
+mod describe;
+pub use describe::describe;
+use describe::call_ids;
 
 #[cfg(test)]
 mod route_critic_tests;
