@@ -22,7 +22,8 @@ use kelvin_engine::sch::lib_symbol::{LibItem, LibSymbol, Pin, PowerKind, str_num
 use kelvin_engine::sch::screen::SchItem;
 use kelvin_render::Handle;
 use kelvin_render::library::symbol_editor_scene;
-use rune::{El, TextEdit, Tx, el};
+use rune::{El, TextEdit, Tx, col, el};
+use rune_kit::{Button, ButtonVariant};
 use serde_json::json;
 
 use super::chrome::hovered;
@@ -131,6 +132,9 @@ impl State {
         std::sync::Arc::make_mut(&mut self.selected).clear();
         self.set_view(View::Symbol);
         self.symbol_rows();
+        let editor = &mut self.symbol_editor;
+        editor.cursor = 0;
+        editor.keyed = true;
     }
 
     pub fn edit_library_symbol(&mut self) {
@@ -837,7 +841,12 @@ pub fn stage(s: &State) -> El {
         return stage.center().child(notice(s, "sym-notice", format!("{} draws nothing", editor.open.as_deref().unwrap_or_default()), detail, false));
     }
     let (title, detail) = editor.problem.clone().unwrap_or_else(|| ("No symbol is open".to_owned(), "Type to filter the tree. Press Down, then Enter, to open a symbol.".to_owned()));
-    stage.center().child(notice(s, "sym-notice", title, detail, false))
+    let open = Button::new("Open a symbol\u{2026}")
+        .variant(ButtonVariant::Submit)
+        .on_press_tx(|_, tx| tx.focus_when_shown(FILTER, false))
+        .build(&s.theme.kit)
+        .key("sym-open-symbol");
+    stage.center().child(col().items_center().gap(12.0).child(notice(s, "sym-notice", title, detail, false)).child(open))
 }
 
 pub fn scene(s: &mut State, name: &str) {

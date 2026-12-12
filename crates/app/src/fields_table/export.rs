@@ -87,6 +87,18 @@ fn shown(delimiter: &str) -> String {
     delimiter.replace('\t', "\\t")
 }
 
+fn with_extension(path: &str, extension: &str) -> String {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return trimmed.to_owned();
+    }
+    let start = trimmed.rfind(|ch| ch == '/' || ch == '\\').map_or(0, |slash| slash + 1);
+    match trimmed[start..].find('.') {
+        Some(dot) => format!("{}.{extension}", &trimmed[..start + dot]),
+        None => format!("{trimmed}.{extension}"),
+    }
+}
+
 fn typed(text: &str) -> String {
     text.replace("\\t", "\t")
 }
@@ -157,6 +169,9 @@ impl State {
         let t = table(self);
         let Some(preset) = t.export.presets.iter().find(|p| p.name == name).cloned() else { return };
         t.export.fill(&preset.value);
+        let extension = if typed(&t.export.field.text) == "\t" { "tsv" } else { "csv" };
+        let output = with_extension(&t.export.output.text, extension);
+        t.export.output = TextEdit::new(output);
         t.status = None;
         self.fields_table_preview();
     }

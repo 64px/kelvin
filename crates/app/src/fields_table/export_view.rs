@@ -17,9 +17,22 @@ const LINE_H: f32 = 18.0;
 const LABEL_W: f32 = 112.0;
 pub const TOOLBAR_H: f32 = 52.0;
 
+fn delimiter_name(text: &str) -> &'static str {
+    match text {
+        "," => "comma",
+        ";" => "semicolon",
+        "\\t" | "\t" => "tab",
+        "\"" => "double quote",
+        "'" => "single quote",
+        " " => "space",
+        "" => "none",
+        _ => "",
+    }
+}
+
 fn delimiter(t: &FieldsTable, c: &Colors, name: &'static str, key: &'static str, edit: &rune::TextEdit, access: fn(&mut State) -> &mut rune::TextEdit) -> El {
     let input = TextInput::new(edit)
-        .width(None)
+        .width(Some(64.0))
         .label(name)
         .text_style(ty::LABEL)
         .height(ROW_H)
@@ -27,7 +40,7 @@ fn delimiter(t: &FieldsTable, c: &Colors, name: &'static str, key: &'static str,
         .on_change(|s: &mut State, _| s.fields_table_preview())
         .build(&t.kit)
         .key(key);
-    row().gap(8.0).items_center().px(space::ROW_PAD).child(text(name).font(ty::LABEL).color(c.ink_muted).w(LABEL_W).shrink()).child(input.grow(1.0).min_w(0.0))
+    row().gap(8.0).items_center().px(space::ROW_PAD).child(text(name).font(ty::LABEL).color(c.ink_muted).w(LABEL_W).shrink()).child(text(delimiter_name(&edit.text)).font(ty::LABEL).color(c.ink).w(80.0).shrink()).child(input)
 }
 
 fn keep(t: &FieldsTable, c: &Colors, name: &'static str, key: &'static str, on: bool, flip: fn(&mut State)) -> El {

@@ -14,7 +14,7 @@ use crate::theme::{Colors, motion, radius, space, text as ty};
 const WIDTH: f32 = 1320.0;
 const HEIGHT: f32 = 720.0;
 const MARK_W: f32 = 36.0;
-const COUNT_W: f32 = 64.0;
+const COUNT_W: f32 = 76.0;
 const HEADER_H: f32 = space::DIALOG_HEADER_H;
 const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const SUMMARY_H: f32 = 44.0;
@@ -101,11 +101,15 @@ fn cell(t: &PinTable, shown_row: usize, column: usize, c: &Colors) -> El {
     }
     let shown = t.row_text(shown_row, column);
     let mixed = t.row_value(shown_row, column).1;
+    let count = t.layout.get(shown_row).map_or(1, Vec::len);
     let active = t.active == (shown_row, column);
     let duplicate = column == NUMBER && t.row_is_duplicate(shown_row);
     let ink = if duplicate { c.error } else if mixed { c.ink_muted } else if t.row_changed(shown_row, column) { c.accent } else { c.ink };
     let face = if matches!(spec.kind, Kind::Text | Kind::Length) { ty::FIGURE } else { ty::LABEL };
-    let body = text(if mixed { "Mixed".to_owned() } else { shown.clone() }).font(face).color(ink).truncate().help_when_truncated(shown.clone());
+    let mut body = text(if mixed { String::new() } else { shown.clone() }).font(face).color(ink).truncate().help_when_truncated(shown.clone());
+    if mixed {
+        body = body.help(format!("Mixed values in {count} pins"));
+    }
     let flips = !matches!(spec.kind, Kind::Text | Kind::Length);
     sized(row().key(cell_key(shown_row, column)).h(ROW_H - 2.0).px(space::ROW_PAD).items_center().radius(radius::TIP).child(body), column)
         .fill(if active { c.active } else { rune::Color::TRANSPARENT })
@@ -114,7 +118,7 @@ fn cell(t: &PinTable, shown_row: usize, column: usize, c: &Colors) -> El {
         .motion(motion::FAST)
         .focusable(active)
         .role("button")
-        .label(format!("{}: {shown}", spec.label))
+        .label(if mixed { format!("{}: mixed values in {count} pins", spec.label) } else { format!("{}: {shown}", spec.label) })
         .on_press_tx(move |s: &mut State, tx| {
             s.pin_table_commit(0, 0, tx);
             if table(s).cell.is_some() {
@@ -136,7 +140,9 @@ fn mark_cell(t: &PinTable, shown_row: usize) -> El {
 }
 
 fn count_cell(t: &PinTable, shown_row: usize, c: &Colors) -> El {
-    row().w(COUNT_W).shrink().h(ROW_H - 2.0).px(space::ROW_PAD).items_center().child(text(t.layout[shown_row].len().to_string()).font(ty::FIGURE).color(c.ink))
+    let count = t.layout[shown_row].len();
+    let label = if count == 1 { "1 pin".to_owned() } else { format!("{count} pins") };
+    row().w(COUNT_W).shrink().h(ROW_H - 2.0).px(space::ROW_PAD).items_center().child(text(label).font(ty::FIGURE).color(c.ink).truncate())
 }
 
 fn grid_row(s: &State, shown_row: usize) -> El {
@@ -176,7 +182,7 @@ fn header(t: &PinTable, c: &Colors) -> El {
         let title = if column.kind == Kind::Length { format!("{} ({})", column.label, t.length_unit()) } else { column.label.to_owned() };
         sized(row().h(GRID_HEAD_H).px(space::ROW_PAD).items_center().child(text(title).font(ty::MICRO).color(c.ink).max_lines(2)), at)
     });
-    let count = t.counted.then(|| row().w(COUNT_W).shrink().h(GRID_HEAD_H).px(space::ROW_PAD).items_center().child(text("Count").font(ty::MICRO).color(c.ink)));
+    let count = t.counted.then(|| row().w(COUNT_W).shrink().h(GRID_HEAD_H).px(space::ROW_PAD).items_center().child(text("Pins").font(ty::MICRO).color(c.ink)));
     row().h(GRID_HEAD_H).px(8.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.edge).child(el().w(MARK_W).shrink()).children(count).children(heads)
 }
 

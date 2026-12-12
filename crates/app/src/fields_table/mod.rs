@@ -132,6 +132,7 @@ pub enum Step {
 pub struct FieldsTable {
     pub columns: Vec<Column>,
     pub rows: Vec<Row>,
+    pub total: usize,
     pub settings: Map<String, Value>,
     pub scope: Scope,
     pub document: Option<String>,
@@ -247,6 +248,7 @@ impl State {
         self.fields_table = Some(Box::new(FieldsTable {
             columns: Vec::new(),
             rows: Vec::new(),
+            total: 0,
             settings: Map::new(),
             scope: Scope::All,
             document,
@@ -344,6 +346,17 @@ impl State {
         let last_row = t.rows.len().saturating_sub(1);
         let last_column = t.columns.len().saturating_sub(1);
         t.active = (t.active.0.min(last_row), t.active.1.min(last_column));
+        if t.filter.text.trim().is_empty() {
+            t.total = t.rows.len();
+        } else {
+            let mut args = t.query_args();
+            let mut preset = t.preset();
+            preset["filter_string"] = json!("");
+            args["preset"] = preset;
+            if let Some(Ok(result)) = self.engine.as_ref().map(|engine| engine.query("symbol.fields_table", &args)) {
+                table(self).total = result["rows"].as_array().map_or(0, Vec::len);
+            }
+        }
     }
 
     pub fn close_fields_table(&mut self) {

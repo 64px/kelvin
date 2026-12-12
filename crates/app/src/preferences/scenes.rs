@@ -53,6 +53,11 @@ pub fn symbol_display(s: &mut State) {
 }
 
 pub fn symbol_colors(s: &mut State) {
+    s.show_symbol_editor();
+    s.open_library_symbol("Device:R".into(), true);
+    s.ui.symbol_editor.use_eeschema_color_settings = false;
+    s.ui.symbol_editor.base.params.appearance_color_theme = "_builtin_classic".into();
+    s.rebuild_symbol(true);
     colors_page(s, "Symbol Editor");
 }
 

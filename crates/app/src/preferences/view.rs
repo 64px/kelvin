@@ -426,14 +426,18 @@ fn layer_swatch(layer: i32, name: &str, color: &Color4d, c: &Colors) -> El {
     labelled(c, name, swatch)
 }
 
+fn preview_block(c: &Colors) -> El {
+    let preview = row().key("preferences-color-preview").w_full().h(COLOR_PREVIEW_SIZE.1 as f32).radius(radius::ROW).justify_center().child(rune::effect(CANVAS_MARK + PREVIEW as u32).w(COLOR_PREVIEW_SIZE.0 as f32).h_full());
+    col().child(group_label(c, "Preview").mt(10.0)).child(preview)
+}
+
 fn schematic_colors(p: &Preferences, c: &Colors) -> El {
     let (themes, actions, note) = theme_controls(p, c);
     let swatches = p.colors.schematic.iter().map(|(layer, name, color)| layer_swatch(*layer, name, color, c));
     let label = "Override individual item colors";
     let check = Checkbox::new(p.colors.override_item_colors).on_toggle(|s: &mut State| s.toggle_override_item_colors()).build(&p.kit).key("preferences-override-item-colors").label(label);
     let override_colors = row().gap(8.0).items_center().px(space::ROW_PAD).min_h(ROW_H).child(check).child(text(label).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0));
-    let preview = row().key("preferences-color-preview").w_full().h(COLOR_PREVIEW_SIZE.1 as f32).radius(radius::ROW).justify_center().child(rune::effect(CANVAS_MARK + PREVIEW as u32).w(COLOR_PREVIEW_SIZE.0 as f32).h_full());
-    col().gap(2.0).child(group_label(c, "Preview").mt(10.0)).child(preview).child(group_label(c, "Theme").mt(10.0)).child(themes).child(actions).children(note).child(override_colors).child(group_label(c, "Layers and objects").mt(10.0)).children(swatches)
+    col().gap(2.0).child(preview_block(c)).child(group_label(c, "Theme").mt(10.0)).child(themes).child(actions).children(note).child(override_colors).child(group_label(c, "Layers and objects").mt(10.0)).children(swatches)
 }
 
 fn footprint_swatch(layer: i32, name: &str, color: &Color4d, c: &Colors) -> El {
@@ -465,8 +469,7 @@ fn gerber_colors(p: &Preferences, c: &Colors) -> El {
 fn layer_colors(p: &Preferences, c: &Colors) -> El {
     let (themes, actions, note) = theme_controls(p, c);
     let swatches = p.colors.layers.iter().map(|(layer, name, color)| layer_swatch(*layer, name, color, c));
-    let preview = row().key("preferences-color-preview").w_full().h(COLOR_PREVIEW_SIZE.1 as f32).radius(radius::ROW).justify_center().child(rune::effect(CANVAS_MARK + PREVIEW as u32).w(COLOR_PREVIEW_SIZE.0 as f32).h_full());
-    col().gap(2.0).child(group_label(c, "Preview").mt(10.0)).child(preview).child(group_label(c, "Theme").mt(10.0)).child(themes).child(actions).children(note).child(group_label(c, "Layers and objects").mt(10.0)).children(swatches)
+    col().gap(2.0).child(preview_block(c)).child(group_label(c, "Theme").mt(10.0)).child(themes).child(actions).children(note).child(group_label(c, "Layers and objects").mt(10.0)).children(swatches)
 }
 
 fn swatch_key((page, index): (usize, usize)) -> String {
@@ -503,7 +506,13 @@ fn found(p: &Preferences, t: &crate::theme::Theme, hits: &[(usize, usize)]) -> V
 fn body(p: &Preferences, t: &crate::theme::Theme, room: f32) -> El {
     let rows = match p.matches() {
         Some(hits) => found(p, t, &hits),
-        None => (0..PAGES[p.page].rows.len()).map(|index| body_row(p, (p.page, index), t)).collect(),
+        None => {
+            let mut rows: Vec<El> = (0..PAGES[p.page].rows.len()).map(|index| body_row(p, (p.page, index), t)).collect();
+            if PAGES[p.page].group == "Colors" && PAGES[p.page].title == "Symbol Editor" {
+                rows.insert(0, preview_block(&t.c));
+            }
+            rows
+        }
     };
     col().grow(1.0).min_w(0.0).h(room).child(col().key("preferences-rows").grow(1.0).min_h(0.0).py(8.0).gap(4.0).scroll(ScrollSpec { stick_bottom: false }).children(rows))
 }

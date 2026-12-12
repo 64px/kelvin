@@ -403,7 +403,9 @@ fn pin_rows(items: &[Picked]) -> Vec<Property> {
                 let note = format!("Alternates: {}. Choose one with Pin alternates.", names.join(", "));
                 reason = Some(reason.map_or(note.clone(), |reason| format!("{reason} {note}")));
             }
-            Property { name: format!("Pin {}", pin.number), label: None, value: PropValue::Text(unescape_string(&shown)), edit: Edit::ReadOnly(reason) }
+            let shown_name = unescape_string(&shown);
+            let value = if shown_name.is_empty() || shown_name == "~" { "(no name)".to_owned() } else { shown_name };
+            Property { name: format!("Pin {}", pin.number), label: None, value: PropValue::Text(value), edit: Edit::ReadOnly(reason) }
         })
         .collect()
 }

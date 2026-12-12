@@ -42,7 +42,7 @@ fn field_row(t: &FieldsTable, at: usize, column: &Column, c: &Colors) -> El {
         .motion(motion::FAST)
         .child(text(column.label.clone()).font(ty::LABEL).color(c.ink).truncate().grow(1.0).min_w(0.0))
         .on_press(move |s: &mut State| s.fields_table_select_field(at));
-    let line = row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().child(show).child(name).child(group);
+    let line = row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().radius(radius::TIP).hover(c.hover).child(show).child(name).child(group);
     let body = col().child(line);
     if !selected {
         return body;
