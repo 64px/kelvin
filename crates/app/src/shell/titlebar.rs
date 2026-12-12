@@ -201,17 +201,20 @@ fn split_rows(s: &State) -> Vec<Row> {
         .filter(|(_, partner, _)| *partner != s.ui.view && workspace::split::available(s, *partner))
         .map(|(label, partner, action)| {
             let target = Target::Command(*action);
-            Row::Item { label: s.tr(label).to_owned(), keys: s.keymap.caps(*action), pick: Pick::Run(target), disabled: disabled(s, &target), checked: Some(pair.on && pair.holds(*partner) && pair.holds(s.ui.view)) }
+            let off = disabled(s, &target);
+            Row::Item { label: s.tr(label).to_owned(), keys: s.keymap.caps(*action), pick: Pick::Run(target), disabled: off, checked: Some(pair.on && pair.holds(*partner) && pair.holds(s.ui.view)) }
         })
         .collect();
     if workspace::split::active(s) {
         let target = Target::Command(Action::SwapSplitSides);
+        let off = disabled(s, &target);
         rows.push(Row::Separator);
-        rows.push(Row::Item { label: s.tr("Swap Sides").to_owned(), keys: s.keymap.caps(Action::SwapSplitSides), pick: Pick::Run(target), disabled: disabled(s, &target), checked: None });
+        rows.push(Row::Item { label: s.tr("Swap Sides").to_owned(), keys: s.keymap.caps(Action::SwapSplitSides), pick: Pick::Run(target), disabled: off, checked: None });
     }
     if pair.on {
         let target = Target::Command(Action::CloseSplit);
-        rows.push(Row::Item { label: s.tr("Close Split").to_owned(), keys: s.keymap.caps(Action::CloseSplit), pick: Pick::Run(target), disabled: disabled(s, &target), checked: None });
+        let off = disabled(s, &target);
+        rows.push(Row::Item { label: s.tr("Close Split").to_owned(), keys: s.keymap.caps(Action::CloseSplit), pick: Pick::Run(target), disabled: off, checked: None });
     }
     rows
 }
