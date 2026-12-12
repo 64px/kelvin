@@ -255,7 +255,7 @@ fn scene_open_board(s: &mut State) {
     let mut horizontals: Vec<&(String, V2, V2)> = edges.iter().filter(|(_, a, b)| (a.x - b.x).abs() > 2 * (a.y - b.y).abs()).collect();
     horizontals.sort_by_key(|(_, a, b)| -(a.x - b.x).abs());
     for (index, (_, a, b)) in horizontals.iter().take(4).enumerate() {
-        let (a, b) = (**a, **b);
+        let (a, b) = (*a, *b);
         let (x, y) = (f64::from(a.x) / 1e6, f64::from(a.y) / 1e6);
         let end = if b.x >= a.x { x + 4.0 } else { x - 4.0 };
         let (x0, x1) = if end < x { (end, x + 1.0) } else { (x - 1.0, end) };
