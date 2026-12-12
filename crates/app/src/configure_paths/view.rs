@@ -5,13 +5,12 @@ use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 
 use super::{ConfigurePaths, TITLE, edit_of};
 use crate::shell::State;
-use crate::shell::chrome::{caps, group_label};
-use crate::theme::{Colors, radius, space, text as ty};
+use crate::shell::chrome::group_label;
+use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
+use crate::theme::{Colors, space, text as ty};
 
 const WIDTH: f32 = 920.0;
 const HEIGHT: f32 = 460.0;
-const HEADER_H: f32 = space::DIALOG_HEADER_H;
-const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const TOOLBAR_H: f32 = 44.0;
 const HEAD_H: f32 = 30.0;
 const ROW_H: f32 = 36.0;
@@ -66,49 +65,36 @@ fn toolbar(p: &ConfigurePaths, c: &Colors) -> El {
         .child(text("Variables that the system defines take precedence over this table.").font(ty::LABEL).color(c.ink_muted))
 }
 
-fn footer(p: &ConfigurePaths, c: &Colors) -> El {
-    let message = p.status.clone().unwrap_or_default();
-    row().h(FOOTER_H)
-        .px(16.0)
-        .gap(12.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(text(message).font(ty::LABEL).color(c.error).max_lines(2).grow(1.0).min_w(0.0))
-        .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_configure_paths()).build(&p.kit).key("paths-cancel"))
-        .child(Button::new("OK").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.configure_paths_ok()).build(&p.kit).key("paths-ok").default_button())
-}
-
 pub fn view(s: &State, p: &ConfigurePaths, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let h = HEIGHT.min(window[1] - 2.0 * space::EDGE);
-    let title = row().h(HEADER_H).px(16.0).gap(16.0).items_center().child(text(TITLE).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
     let head = row().h(HEAD_H).px(12.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(el().w(SELECT_W).shrink()).child(head_cell(c, "Name", Some(NAME_W))).child(head_cell(c, "Path", None)).child(el().w(EXTERNAL_W).shrink());
     let rows = (0..p.rows.len()).map(|index| line(s, p, c, index));
-    let sheet = col()
-        .key("configure-paths")
-        .w(w)
-        .h(h)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(TITLE)
-        .child(title)
+    let content = col()
+        .w_full()
+        .h_full()
         .child(group_label(c, "Environment Variables"))
         .child(toolbar(p, c))
         .child(head)
-        .child(col().key("paths-rows").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(rows))
-        .child(footer(p, c));
-    el().key("configure-paths-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.close_configure_paths();
-        })
-        .center()
-        .child(sheet)
+        .child(col().key("paths-rows").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(rows));
+    let spec = Spec {
+        key: "configure-paths",
+        scrim: "configure-paths-scrim",
+        content: "configure-paths-content",
+        role: "dialog",
+        title: TITLE.to_owned(),
+        subject: None,
+        width: Width::Fixed(WIDTH),
+        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        top: None,
+        click_outside: false,
+        close: Some(State::close_configure_paths),
+    };
+    let footer = Footer::Actions {
+        summary: p.status.clone(),
+        error: p.status.is_some(),
+        extra: Vec::new(),
+        cancel: Some(("Cancel", State::close_configure_paths)),
+        primary: Primary::Ready { key: "paths-ok".to_owned(), label: "OK".to_owned(), press: State::configure_paths_ok },
+    };
+    dialog(s, window, spec, Body::Fill(content), footer)
 }
