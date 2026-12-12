@@ -4,6 +4,8 @@ use std::path::PathBuf;
 use kelvin_engine::project::user_settings_dir;
 use rune::{Chord, Color, Cursor, El, FileDialogOptions, GrowthSpec, Key, KeyPlatform, ScrollSpec, TextEdit, Tx, col, edit_access, el, row, text, text_input};
 
+use rune_kit::{Menu, MenuItem};
+
 use super::super::keymap::editor::{Editor, Line, keycode_of};
 use super::super::keymap::{Area, Binding, Keymap, Preset, differing, needs_fn};
 use super::super::State;
@@ -15,8 +17,9 @@ const WIDTH: f32 = 860.0;
 const MAX_WIDTH: f32 = 1_100.0;
 const HEIGHT: f32 = 760.0;
 const ROW_H: f32 = space::ROW_H;
-const KEY_W: f32 = 132.0;
-const COMMAND_W: f32 = 300.0;
+const ITEM_H: f32 = space::HEADER_H;
+const KEY_W: f32 = 110.0;
+const COMMAND_W: f32 = 218.0;
 const CAPTURE: &str = "hotkey-capture";
 const PAGE_LIST_H: f32 = 340.0;
 
@@ -48,6 +51,7 @@ pub fn open(s: &mut State) {
     let mut editor = Editor::new();
     editor.translations = s.translations.clone();
     editor.update_shown_items();
+    s.palette.more = false;
     s.palette.hotkeys = Some(editor);
 }
 
@@ -105,6 +109,7 @@ fn export(_: &mut State, tx: &mut Tx) {
 
 fn start_capture(s: &mut State, tx: &mut Tx, alternate: bool) {
     let Some(e) = editor(s) else { return };
+    if e.differs { return; }
     let Some(at) = e.selected else { return };
     e.capture = Some((at, alternate));
     e.notice = None;
@@ -173,7 +178,7 @@ fn differs_note(s: &State, c: &Colors) -> El {
 
 fn differs_list(s: &State, e: &Editor) -> El {
     let c = &s.theme.c;
-    let filter = e.filter.text.trim().to_lowercase();
+    let filter = e.filter.text.trim().trim_start_matches('*').trim_start().to_lowercase();
     let mono = |t: String, c: &Colors| el().w(KEY_W).child(crate::shell::chrome::cut(text(t.clone()).font(ty::MONO).color(c.ink).max_lines(1), &t, crate::shell::chrome::Cut::Tail));
     let shown = |caps: &[String]| if caps.is_empty() { "None".to_owned() } else { caps.join("+") };
     let rows = differing(&s.keymap)
@@ -196,7 +201,8 @@ fn differs_list(s: &State, e: &Editor) -> El {
     crate::shell::chrome::scrolled(col().key("hotkey-differs").px(0.0).grow(1.0).min_h(0.0)).children(rows)
 }
 
-fn filter(e: &Editor, c: &Colors) -> El {
+fn filter(s: &State, e: &Editor, layer: &mut Vec<El>) -> El {
+    let c = &s.theme.c;
     let input = text_input(&e.filter, ty::BODY).color(c.ink)
         .key("hotkey-filter")
         .label("Filter")
@@ -224,15 +230,29 @@ fn filter(e: &Editor, c: &Colors) -> El {
             }
             _ => false,
         });
-    row().h(32.0)
-        .mx(space::DIALOG_PAD)
+    let search = row().h(space::ROW_H).grow(1.0).min_w(0.0)
         .px(crate::theme::step::S2H)
         .items_center()
         .fill(c.well)
         .radius(radius::ROW)
         .border(0.5, c.edge)
         .focus_within_ring(1.0, -1.0, c.accent)
-        .child(input)
+        .child(input);
+    let modified = chip("hk-modified", "* Modified", e.filter.text.trim_start().starts_with('*'), c)
+        .on_press(|s: &mut State| {
+            if let Some(e) = editor(s) {
+                let query = e.filter.text.trim_start();
+                let next = match query.strip_prefix('*') {
+                    Some(rest) => rest.trim_start().to_owned(),
+                    None => format!("* {query}"),
+                };
+                e.filter = TextEdit::new(next);
+                e.update_shown_items();
+            }
+        });
+    row().items_center().gap(space::ROW_PAD).mx(space::DIALOG_PAD).child(search)
+        .children((!e.differs).then(|| modified))
+        .children((!e.differs).then(|| more(s, e, layer)))
 }
 
 fn step(e: &mut Editor, delta: isize) {
@@ -293,12 +313,12 @@ fn line(s: &State, index: usize) -> El {
     let c = &s.theme.c;
     let Some(e) = current(s) else { return el() };
     match e.shown[index] {
-        Line::Section(i) => row().h(ROW_H).px(8.0).items_end().pb(4.0).child(text(e.section_name(i).to_owned()).font(ty::MICRO).color(c.ink_muted)),
+        Line::Section(i) => row().h(ITEM_H).px(8.0).items_end().pb(4.0).child(text(e.section_name(i).to_owned()).font(ty::MICRO).color(c.ink_muted)),
         Line::Simulator(k) => {
             let (_, label, spec) = crate::simulator::keys::SIMULATOR_KEYS[k];
             let caps = spec.parse::<Chord>().map_or_else(|_| String::new(), |chord| chord.label_on(KeyPlatform::current()));
             row().key(format!("simkeys-{k}"))
-                .h(ROW_H)
+                .h(ITEM_H)
                 .px(8.0)
                 .gap(12.0)
                 .items_center()
@@ -316,7 +336,7 @@ fn line(s: &State, index: usize) -> El {
             let also = (!also.is_empty()).then(|| format!("Also: {}", also.join(", ")));
             let description = [Some(description).filter(|text| !text.is_empty()), also].into_iter().flatten().collect::<Vec<_>>().join(" \u{00b7} ");
             let mut row = row().key(row_key(Some((i, j))))
-                .h(ROW_H)
+                .h(ITEM_H)
                 .px(8.0)
                 .gap(12.0)
                 .items_center()
@@ -340,7 +360,7 @@ fn line(s: &State, index: usize) -> El {
                 .child(el().w(COMMAND_W).child(Cut::Tail.text(label).font(ty::BODY).color(c.ink).max_lines(1)))
                 .child(mono(key))
                 .child(mono(alt))
-                .child(el().grow(1.0).min_w(0.0).child(text(description.clone()).font(ty::LABEL).color(c.ink_muted).max_lines(1).truncate().help_when_truncated(description.clone())));
+                .child(el().grow(1.0).min_w(0.0).child(text(description.clone()).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(2).help_when_truncated(description)));
             if needs_fn_note(s, action_name) {
                 row = row.help("Needs the Fn key on a MacBook");
             }
@@ -349,15 +369,17 @@ fn line(s: &State, index: usize) -> El {
     }
 }
 
-fn list(e: &Editor) -> El {
+fn list(e: &Editor, c: &Colors) -> El {
     let count = e.shown.len();
-    let version = (e.filter.text.clone(), e.selected);
+    if count == 0 {
+        return el().grow(1.0).center().child(text("No matching hotkeys").font(ty::LABEL).color(c.ink_muted));
+    }
     let rows = col()
         .key("hotkey-rows")
         .growth(GrowthSpec::default())
         .virtual_rows(
             count,
-            ROW_H,
+            ITEM_H,
             |s: &State, i| {
                 current(s).map_or_else(|| "hk-gone".into(), |e| match e.shown[i] {
                     Line::Section(k) => format!("hs-{k}").into(),
@@ -367,31 +389,43 @@ fn list(e: &Editor) -> El {
             },
             line,
         )
-        .virtual_rows_version(version);
+        .virtual_rows_version(&e.shown);
     crate::shell::chrome::scrolled(col().key("hotkey-list").px(8.0).grow(1.0).min_h(0.0)).child(rows)
 }
 
-fn row_actions(e: &Editor, t: &crate::theme::Theme) -> El {
-    let at = e.selected;
-    let act = |key: &str, label: &str, f: fn(&mut Editor, (usize, usize))| {
-        button(key, label, false, &t.kit).opacity(if at.is_some() { 1.0 } else { 0.4 }).on_press(move |s: &mut State| {
-            if let Some(e) = editor(s)
-                && let Some(at) = e.selected
-            {
+fn more(s: &State, e: &Editor, layer: &mut Vec<El>) -> El {
+    let k = &s.theme.kit;
+    let trigger = button("hk-more", "More", false, k).on_press(|s: &mut State| s.palette.more = !s.palette.more);
+    let action = |label: &str, f: fn(&mut Editor, (usize, usize))| {
+        MenuItem::new(label.to_owned()).disabled(e.selected.is_none()).on_select(move |s: &mut State| {
+            s.palette.more = false;
+            if let Some(e) = editor(s) && let Some(at) = e.selected {
                 f(e, at);
             }
         })
     };
-    row().gap(crate::theme::step::S1H)
-        .w_full()
-        .items_center()
-        .flex_wrap()
-        .child(button("hk-edit", "Edit\u{2026}", false, &t.kit).opacity(if at.is_some() { 1.0 } else { 0.4 }).on_press_tx(|s: &mut State, tx| start_capture(s, tx, false)))
-        .child(button("hk-edit-alt", "Edit Alternate\u{2026}", false, &t.kit).opacity(if at.is_some() { 1.0 } else { 0.4 }).on_press_tx(|s: &mut State, tx| start_capture(s, tx, true)))
-        .child(act("hk-undo", "Undo Changes", Editor::undo_changes))
-        .child(act("hk-clear", "Clear Assigned Hotkey", |e, at| e.clear(at, false)))
-        .child(act("hk-clear-alt", "Clear Assigned Alternate", |e, at| e.clear(at, true)))
-        .child(act("hk-default", "Restore Defaults", Editor::restore_defaults).help("Restore the default hotkeys of the selected command"))
+    let capture = |label: &str, alternate| {
+        MenuItem::new(label.to_owned()).disabled(e.selected.is_none()).on_select_tx(move |s: &mut State, tx| {
+            s.palette.more = false;
+            start_capture(s, tx, alternate);
+        })
+    };
+    Menu::new("hk-more")
+        .item(capture("Edit hotkey…", false))
+        .item(capture("Edit alternate…", true))
+        .item(action("Clear hotkey", |e, at| e.clear(at, false)))
+        .item(action("Clear alternate", |e, at| e.clear(at, true)))
+        .item(action("Undo selected change", Editor::undo_changes))
+        .item(action("Reset selected command", Editor::restore_defaults))
+        .item(MenuItem::new("Import hotkeys…").on_select_tx(|s: &mut State, tx| {
+            s.palette.more = false;
+            import(s, tx);
+        }))
+        .item(MenuItem::new("Export hotkeys…").on_select_tx(|s: &mut State, tx| {
+            s.palette.more = false;
+            export(s, tx);
+        }))
+        .trigger(trigger).open(s.palette.more).on_close(|s: &mut State| s.palette.more = false).build(k, layer)
 }
 
 fn prompt(e: &Editor, t: &crate::theme::Theme) -> El {
@@ -466,7 +500,7 @@ fn conflict(e: &Editor, t: &crate::theme::Theme) -> Option<El> {
     )
 }
 
-fn footer(e: &Editor) -> Footer {
+pub(crate) fn actions() -> Vec<Action> {
     let reset = |defaults: bool| {
         move |s: &mut State, _: &mut Tx| {
             if let Some(e) = editor(s) {
@@ -474,15 +508,21 @@ fn footer(e: &Editor) -> Footer {
             }
         }
     };
+    vec![
+        Action::new("hk-undo-all", "Undo Changes", reset(false)),
+        Action::new("hk-reset-all", "Restore Defaults", reset(true)),
+    ]
+}
+
+pub(crate) fn legend(e: &Editor) -> String {
+    e.notice.clone().unwrap_or_else(|| "* changed from default".to_owned())
+}
+
+fn footer(e: &Editor) -> Footer {
     Footer::Actions {
-        summary: e.notice.clone(),
+        summary: Some(legend(e)),
         error: false,
-        extra: vec![
-            Action::new("hk-undo-all", "Undo All Changes", reset(false)),
-            Action::new("hk-reset-all", "Reset to Defaults", reset(true)),
-            Action::new("hk-import", "Import Hotkeys\u{2026}", import),
-            Action::new("hk-export", "Export Hotkeys\u{2026}", export),
-        ],
+        extra: actions(),
         cancel: Some(("Cancel", |s: &mut State| {
             s.palette.hotkeys = None;
             s.ui.palette_open = false;
@@ -505,37 +545,16 @@ fn escape(s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-pub fn page(e: &Editor, t: &crate::theme::Theme) -> El {
-    let c = &t.c;
-    let middle = match (&e.capture, conflict(e, t)) {
-        (Some(_), _) => prompt(e, t),
-        (None, Some(conflict)) => conflict,
-        (None, None) => row_actions(e, t),
-    };
-    let notice = e.notice.clone().map(|n| text(n).font(ty::LABEL).color(c.warning).max_lines(2).grow(1.0).min_w(0.0));
-    let buttons = row().gap(crate::theme::step::S1H).items_center().flex_wrap()
-        .child(button("hk-undo-all", "Undo All Changes", false, &t.kit).on_press(|s: &mut State| {
-            if let Some(e) = editor(s) {
-                e.reset_all(false);
-            }
-        }))
-        .child(button("hk-reset-all", "Reset to Defaults", false, &t.kit).on_press(|s: &mut State| {
-            if let Some(e) = editor(s) {
-                e.reset_all(true);
-            }
-        }))
-        .child(button("hk-import", "Import Hotkeys\u{2026}", false, &t.kit).on_press_tx(import))
-        .child(button("hk-export", "Export Hotkeys\u{2026}", false, &t.kit).on_press_tx(export))
-        .children(notice);
+pub fn page(s: &State, e: &Editor, layer: &mut Vec<El>) -> El {
+    let t = &s.theme;
     col().key("hotkeys-page")
         .w_full()
         .gap(crate::theme::step::S1H)
         .on_key(escape)
-        .child(filter(e, c))
-        .child(columns_head(c))
-        .child(col().h(PAGE_LIST_H).child(list(e)))
-        .child(el().px(space::DIALOG_PAD).child(middle))
-        .child(el().px(space::DIALOG_PAD).child(buttons))
+        .child(filter(s, e, layer))
+        .child(columns_head(&t.c))
+        .child(col().h(PAGE_LIST_H).child(list(e, &t.c)))
+        .children((e.capture.is_some()).then(|| prompt(e, t)).or_else(|| conflict(e, t)))
 }
 
 pub fn view(s: &State, e: &Editor, window: [f32; 2]) -> El {
@@ -544,20 +563,17 @@ pub fn view(s: &State, e: &Editor, window: [f32; 2]) -> El {
         Preset::KiCad => "KiCad's hotkeys, kept in KiCad's user.hotkeys. The KiCad keys preset uses them.",
         Preset::Kelvin => "KiCad's hotkeys, kept in KiCad's user.hotkeys. They apply when the KiCad keys preset is on.",
     };
-    let middle = match (&e.capture, conflict(e, &s.theme)) {
-        (Some(_), _) => prompt(e, &s.theme),
-        (None, Some(conflict)) => conflict,
-        (None, None) => row_actions(e, &s.theme),
-    };
+    let mut layer = Vec::new();
+    let middle = e.capture.is_some().then(|| prompt(e, &s.theme)).or_else(|| conflict(e, &s.theme));
     let content = col().key("hotkeys")
         .w_full()
         .h_full()
         .child(row().px(space::DIALOG_PAD).py(8.0).gap(8.0).items_center().child(text(preset_note).font(ty::LABEL).color(c.ink_muted).grow(1.0).min_w(0.0)).child(presets(s, c)))
-        .child(filter(e, c))
+        .child(filter(s, e, &mut layer))
         .children(e.differs.then_some(differs_note(s, c)))
         .child(if e.differs { differs_head(c) } else { columns_head(c) }.mt(crate::theme::step::S1H))
-        .child(if e.differs { differs_list(s, e) } else { list(e) })
-        .children((!e.differs).then(|| el().px(space::DIALOG_PAD).py(8.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(middle)));
+        .child(if e.differs { differs_list(s, e) } else { list(e, c) })
+        .children(middle.map(|content| el().px(space::DIALOG_PAD).py(space::ROW_PAD).child(content)));
     let spec = Spec {
         key: "palette",
         scrim: "palette-scrim",
@@ -571,7 +587,7 @@ pub fn view(s: &State, e: &Editor, window: [f32; 2]) -> El {
         click_outside: true,
         close: Some(super::dismiss),
     };
-    dialog(s, window, spec, Body::Fill(content), footer(e)).on_key(escape)
+    dialog(s, window, spec, Body::Fill(content), footer(e)).children(layer).on_key(escape)
 }
 
 pub fn scene(s: &mut State) {

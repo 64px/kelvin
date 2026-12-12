@@ -9,6 +9,7 @@ pub(crate) mod adapter;
 pub(crate) mod appearance;
 pub(crate) mod wires;
 mod grid_list;
+mod samples;
 mod layer_names;
 pub(crate) mod plugin_status;
 mod text_items;
@@ -56,7 +57,7 @@ use pages::{File, PAGES, Row};
 pub use view::{picker_overlay, view};
 
 use crate::dialogs::session_only;
-use crate::shell::{PREVIEW, State, View};
+use crate::shell::{PREVIEW, State};
 use crate::shell::inspector::color::{Host, Picker};
 use crate::theme::schematic::sheet_colors;
 use crate::shell::layers_panel::colors::ThemeChoice;
@@ -92,13 +93,15 @@ pub struct Preferences {
     pub habits_before: crate::shell::habits::Habits,
     pub adapters: Vec<String>,
     pub colors_before: (LayerPalette, String, Option<crate::shell::layers_panel::colors::Theme>),
-    pub grid_selected: usize,
+    pub select_open: Option<String>,
+    pub fonts: std::cell::OnceCell<Vec<String>>,
     pub grid_units: Vec<(File, crate::shell::model::Units)>,
     pub plugin_entries: Vec<crate::shell::plugin_runner::Entry>,
     pub plugin_selected: usize,
     pub plugin_icons: std::collections::HashMap<String, rune::Pixels>,
     pub plugin_trace: String,
-    pub plugin_errors_shown: bool,
+    pub plugin_errors_shown: Option<usize>,
+    pub plugin_disabled: Vec<String>,
     pub plugin_python: Vec<String>,
     pub grid_form: Option<grid_list::GridForm>,
     pub layer_name_edits: Vec<(kelvin_engine::pcb::layer::PcbLayerId, TextEdit)>,
@@ -111,7 +114,7 @@ pub struct Preferences {
     pub failed: Option<String>,
     pub confirm_reset: bool,
     pub python_checked: std::cell::RefCell<Option<(bool, String, String)>>,
-    pub data_sources: std::cell::RefCell<Option<Vec<String>>>,
+    pub data_sources: std::cell::RefCell<Option<Result<Vec<String>, String>>>,
     pub field_names: field_names::Draft,
     pub python_pending: std::cell::RefCell<Option<((bool, String), std::sync::mpsc::Receiver<String>)>>,
     pub api_socket: Option<String>,
@@ -182,7 +185,12 @@ impl State {
         let schematic = crate::shell::layers_panel::colors::valid_schematic_layers()
             .map(|layer| (layer, kelvin_engine::settings::layer_id::layer_name(layer), sheet.get(&layer).cloned().unwrap_or(Color4d::UNSPECIFIED)))
             .collect();
-        let gerber = crate::shell::layers_panel::colors::valid_gerber_layers().map(|layer| (layer, gerber_layer_name(layer), self.gerbview.theme_color(layer))).collect();
+        let gerber = self.preferences.as_ref().map_or(&self.gerbview.settings, |p| &p.gerbview.values);
+        let classic = gerber.base.params.appearance_color_theme == "_builtin_classic";
+        let colors = (classic != (self.gerbview.settings.base.params.appearance_color_theme == "_builtin_classic"))
+            .then(|| crate::gerbview::shown_theme(classic, self.ui.layer_colors, self.theme.c.appearance, self.ui.user_theme.as_deref()));
+        let gerber = crate::shell::layers_panel::colors::valid_gerber_layers()
+            .map(|layer| (layer, gerber_layer_name(layer), colors.as_ref().and_then(|theme| theme.get(&layer)).cloned().unwrap_or_else(|| self.gerbview.theme_color(layer)))).collect();
         let footprint_theme = self.footprint_theme_chosen().map_or_else(|| self.footprint_palette().board(self.theme.c.appearance).theme(), |theme| (*theme).clone());
         let footprint = crate::shell::layers_panel::colors::valid_layers()
             .map(|layer| (layer, board_layer_name(layer), footprint_theme.get(&layer).cloned().unwrap_or(Color4d::UNSPECIFIED)))
@@ -205,13 +213,13 @@ impl State {
     }
 
     pub(crate) fn draw_color_preview(&mut self) {
-        let on_sheet = self.preferences.as_ref().is_some_and(|preferences| PAGES[preferences.page].group == "Colors" && PAGES[preferences.page].file == File::Eeschema);
-        let on_symbol = self.preferences.as_ref().is_some_and(|preferences| PAGES[preferences.page].group == "Colors" && PAGES[preferences.page].file == File::SymbolEditor);
+        let Some(page) = self.preferences.as_ref().map(|p| &PAGES[p.page]).filter(|page| page.group == "Colors") else { return };
+        let file = page.file;
         let board = || {
             let view = ViewOptions { palette: self.ui.layer_colors.board(self.theme.c.appearance), theme: self.board_theme(), ..ViewOptions::default() };
             color_preview(view, COLOR_PREVIEW_SIZE)
         };
-        let shown = if on_sheet {
+        let shown = if file == File::Eeschema {
             let colors = sheet_colors(self.ui.layer_colors, &self.theme.c, self.ui.user_theme.as_deref());
             let (appearance, overriding) = (&self.ui.eeschema, self.override_item_colors());
             let drawing_sheet = kelvin_engine::project::read_drawing_sheet(None).ok();
@@ -222,7 +230,7 @@ impl State {
                     render.override_item_colors = overriding;
                 })
             })
-        } else if on_symbol {
+        } else if file == File::SymbolEditor {
             let pending = self.preferences.as_ref();
             let use_scheme = pending.and_then(|p| p.json(File::SymbolEditor, "use_eeschema_color_settings")).and_then(Value::as_bool).unwrap_or(self.ui.symbol_editor.use_eeschema_color_settings);
             let theme_name = pending.and_then(|p| p.json(File::SymbolEditor, "appearance.color_theme")).and_then(Value::as_str).unwrap_or_default().to_owned();
@@ -247,6 +255,11 @@ impl State {
                     })
                 })
                 .or_else(board)
+        } else if file == File::FootprintEditor {
+            let view = ViewOptions { palette: self.footprint_palette().board(self.theme.c.appearance), theme: self.footprint_theme_chosen(), ..ViewOptions::default() };
+            color_preview(view, COLOR_PREVIEW_SIZE)
+        } else if file == File::Gerbview && self.preferences.as_ref().is_some_and(|p| p.gerbview.values.base.params.appearance_color_theme == "_builtin_classic") {
+            color_preview(ViewOptions { palette: LayerPalette::KiCadClassic.board(self.theme.c.appearance), ..ViewOptions::default() }, COLOR_PREVIEW_SIZE)
         } else {
             board()
         };
@@ -273,6 +286,20 @@ impl State {
     }
 
     pub fn preferences_theme_choice(&mut self, choice: &ThemeChoice) {
+        let file = PAGES[panel(self).page].file;
+        if matches!(file, File::FootprintEditor | File::Gerbview) {
+            let local = match (file, choice.palette, choice.file.as_deref()) {
+                (_, LayerPalette::KiCadClassic, _) => "_builtin_classic",
+                (File::FootprintEditor, _, Some(crate::shell::layers_panel::colors::USER_FOOTPRINTS)) => crate::shell::layers_panel::colors::USER_FOOTPRINTS,
+                _ => "_builtin_default",
+            };
+            panel(self).put(file, "appearance.color_theme", Value::String(local.to_owned()));
+            if local != "_builtin_default" {
+                self.refresh_preference_colors();
+                self.redraw_footprint();
+                return;
+            }
+        }
         match &choice.file {
             Some(key) => self.preferences_theme_file(key),
             None => self.preferences_theme(choice.palette),
@@ -313,6 +340,11 @@ fn board_layer_name(layer: i32) -> &'static str {
 }
 
 impl Preferences {
+    fn swatch_color(&self, file: File, path: &str, default: &[f64; 4]) -> Color4d {
+        self.json(file, path).and_then(Color4d::from_json).filter(|color| *color != Color4d::UNSPECIFIED)
+            .unwrap_or_else(|| Color4d::new(default[0], default[1], default[2], default[3]))
+    }
+
     pub fn footprint_theme_name(&self) -> String {
         self.json(File::FootprintEditor, "appearance.color_theme").and_then(Value::as_str).unwrap_or("_builtin_default").to_owned()
     }
@@ -408,6 +440,7 @@ impl Preferences {
     pub fn greyed(&self, page: usize, index: usize) -> bool {
         let file = PAGES[page].file;
         match &PAGES[page].rows[index] {
+            Row::Text(_, plugin_status::PATH) | Row::Button(_, pages::Maintenance::BrowsePython | pages::Maintenance::DetectPython) => !self.common.values.api_enable_server,
             Row::Number { path: "input.zoom_speed", .. } => self.number_of(file, "input.zoom_speed_auto") != 0,
             Row::Number { path: "git.updatInterval", .. } | Row::Check(_, "git.useDefaultAuthor") => self.number_of(file, "git.enableGit") == 0,
             Row::Text(_, "git.authorName" | "git.authorEmail") => self.number_of(file, "git.enableGit") == 0 || self.number_of(file, "git.useDefaultAuthor") != 0,
@@ -595,21 +628,15 @@ impl State {
             habits_before: self.ui.habits,
             adapters,
             colors_before: (self.ui.layer_colors, self.ui.user_theme_file.clone(), self.ui.user_theme.clone()),
-            grid_selected: 0,
-            grid_units: [
-                (File::Pcbnew, self.editor_units(View::Board)),
-                (File::Eeschema, self.editor_units(View::Schematic)),
-                (File::SymbolEditor, self.editor_units(View::Symbol)),
-                (File::FootprintEditor, self.editor_units(View::Footprint)),
-                (File::Gerbview, self.editor_units(View::Gerber)),
-                (File::DrawingSheetEditor, self.doc.cursor.units),
-            ]
-            .to_vec(),
+            select_open: None,
+            fonts: std::cell::OnceCell::new(),
+            grid_units: vec![(File::DrawingSheetEditor, self.doc.cursor.units)],
             plugin_entries: self.plugins.entries.clone(),
             plugin_selected: 0,
             plugin_icons: self.plugins.icons(),
             plugin_trace: self.plugins.trace.clone(),
-            plugin_errors_shown: false,
+            plugin_errors_shown: None,
+            plugin_disabled: Vec::new(),
             plugin_python: self.plugins.entries.iter().filter(|entry| self.plugins.has_python_environment(&entry.path)).map(|entry| entry.path.clone()).collect(),
             grid_form: None,
             layer_name_edits: Vec::new(),
@@ -635,32 +662,21 @@ impl State {
             kit: kit(&self.theme.c),
         };
         preferences.layer_name_edits = preferences.layer_name_edits();
+        self.prepare_grid_preferences(&mut preferences);
         preferences.edits = preferences.edits_of();
         preferences.text_items = preferences.text_items_of();
         preferences.field_names = preferences.field_names_of();
         preferences.interpreter_before = preferences.json(File::Common, plugin_status::PATH).and_then(Value::as_str).unwrap_or_default().to_owned();
+        self.palette.more = false;
         self.preferences = Some(Box::new(preferences));
         self.draw_color_preview();
         self.ui.palette_open = false;
     }
 
-    pub fn edit_grids(&mut self) {
-        let group = match self.ui.view {
-            View::Schematic => "Schematic Editor",
-            View::Symbol => "Symbol Editor",
-            View::Board => "PCB Editor",
-            View::Footprint => "Footprint Editor",
-            View::Gerber => "Gerber Viewer",
-            View::Board3d => return,
-        };
-        self.open_preferences();
-        if let Some(page) = pages::PAGES.iter().position(|page| page.group == group && page.title == "Grids") {
-            self.preferences_page(page);
-        }
-    }
-
     pub fn close_preferences(&mut self) {
         let Some(preferences) = self.preferences.take() else { return };
+        self.palette.more = false;
+        self.ui.layer_picker = None;
         self.show_appearance_choice(preferences.appearance_before);
         let (palette, file, theme) = preferences.colors_before;
         if self.ui.layer_colors != palette || self.ui.user_theme != theme || self.ui.user_theme_file != file {
@@ -672,7 +688,10 @@ impl State {
             self.ui.user_theme = theme;
             self.refresh_theme_files();
             self.show_layers();
+            self.rebuild_sheet();
+            self.sync_gerber_theme();
         }
+        self.redraw_footprint();
     }
 
     pub fn preferences_toggle_move_keeps_wires(&mut self) {
@@ -681,7 +700,12 @@ impl State {
     }
 
     pub fn preferences_page(&mut self, page: usize) {
+        if !self.finish_grid_edit() {
+            return;
+        }
+        self.palette.more = false;
         let preferences = panel(self);
+        preferences.select_open = None;
         preferences.page = page;
         preferences.notice = None;
         preferences.confirm_reset = false;
@@ -707,6 +731,9 @@ impl State {
         let Some(preferences) = self.preferences.as_mut().filter(|p| p.reveal) else { return };
         preferences.reveal = false;
         tx.scroll_into_view(format!("preferences-page-{}", preferences.page));
+        if PAGES[preferences.page].title == "Grids" {
+            tx.scroll_into_view(format!("preferences-grid-{}", preferences.current_grid()));
+        }
     }
 
     pub fn preferences_toggle(&mut self, page: usize, row: usize) {
@@ -745,7 +772,7 @@ impl State {
     pub fn press_preference_swatch(&mut self, page: usize, row: usize) {
         let Row::Swatch(_, path, default) = &PAGES[page].rows[row] else { return };
         let preferences = panel(self);
-        let current = preferences.json(PAGES[page].file, path).and_then(Color4d::from_json).unwrap_or(Color4d::UNSPECIFIED);
+        let current = preferences.swatch_color(PAGES[page].file, path, default);
         self.ui.layer_picker = Some(Box::new(Picker::new(current, Color4d::new(default[0], default[1], default[2], default[3]), Host::Preference(page, row))));
     }
 
@@ -778,10 +805,13 @@ impl State {
     }
 
     pub fn preferences_preset(&mut self, page: usize, row: usize) {
-        let preferences = panel(self);
-        let file = PAGES[page].file;
         let Row::Preset(_, values) = &PAGES[page].rows[row] else { return };
-        for &(path, value) in *values {
+        self.apply_preset(PAGES[page].file, values);
+    }
+
+    fn apply_preset(&mut self, file: File, values: &[(&'static str, i64)]) {
+        let preferences = panel(self);
+        for &(path, value) in values {
             let as_flag = matches!(preferences.json(file, path), Some(Value::Bool(_)));
             preferences.put(file, path, if as_flag { Value::Bool(value != 0) } else { Value::from(value) });
         }
@@ -819,8 +849,10 @@ impl State {
     pub fn preferences_show_invalid(&mut self, tx: &mut rune::Tx) {
         let preferences = panel(self);
         let Some(&(page, row)) = preferences.invalid.first() else { return };
-        preferences.page = page;
-        preferences.filter = TextEdit::new("");
+        self.preferences_page(page);
+        if panel(self).page != page {
+            return;
+        }
         tx.scroll_into_view(format!("preferences-field-{page}-{row}"));
     }
 
@@ -833,6 +865,9 @@ impl State {
     }
 
     fn preferences_ok_in(&mut self, dir: Option<&std::path::Path>) {
+        if self.preferences.is_none() || !self.finish_grid_edit() {
+            return;
+        }
         let Some(mut preferences) = self.preferences.take() else { return };
         if !preferences.invalid.is_empty() || preferences.layer_name_error.is_some() {
             self.preferences = Some(preferences);
@@ -882,12 +917,14 @@ impl State {
             self.plugins.interpreter_changed(std::path::Path::new(&interpreter));
         }
         self.apply_preferences(&preferences);
+        self.load_editor_grids(Some(&preferences));
     }
 
     fn apply_preferences(&mut self, preferences: &Preferences) {
         self.ui.habits = preferences.habits;
         self.apply_habits();
         self.ui.move_keeps_wires = preferences.move_keeps_wires;
+        self.plugins.entries.retain(|entry| !preferences.plugin_disabled.contains(&entry.path));
         self.apply_toolbar_preferences(preferences);
         if !preferences.changed_viewer3d.is_empty() {
             self.apply_viewer3d_options(&preferences.viewer3d, &preferences.changed_viewer3d);
@@ -915,6 +952,7 @@ impl State {
         }
         if preferences.touched[File::FootprintEditor as usize] {
             *self.ui.footprint_editor = preferences.footprint_editor.values.clone();
+            self.redraw_footprint();
             if let Some(engine) = self.engine.as_mut() {
                 engine.set_footprint_editor_defaults(&self.ui.footprint_editor);
             }

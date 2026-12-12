@@ -59,6 +59,14 @@ impl OriginTransforms {
 }
 
 impl State {
+    pub(super) fn display_origin_name(&self) -> Option<&'static str> {
+        matches!(self.ui.view, View::Board | View::Footprint).then_some(match self.ui.pcbnew.pcb_display_origin_mode {
+            1 => "Drill/place",
+            2 => "Grid",
+            _ => "Page",
+        })
+    }
+
     pub fn display_origin_transforms(&self) -> OriginTransforms {
         match self.ui.view {
             View::Board => self.board_origin_transforms(),
