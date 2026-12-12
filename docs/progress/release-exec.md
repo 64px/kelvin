@@ -2,6 +2,12 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-12 · 21:30 UTC simulator handoff
+
+U-3 received U4i at `38ce68a1e` through the inbox. Whitespace checks passed and the lane parsed 14 Rust files. U-3 still needs to integrate U2d, verify both ngspice tests and their deliberate failures, run the app regressions and inspect the 20 scenes. Mac and Linux library loading remains unverified.
+
+The open slot went to [Kelvin U4m · import, export, print and jobs](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A11085f04-5ce5-4ae9-a7e6-2ded1789e0d5) on `t3/u4m-import-export-outputs`, Astra 6.3 High. U-3 owns integration. U4l and U4n are unassigned. U4k2 follows U4k1.
+
 ## 2026-12-12 · 21:24 UTC recovery and shared inbox
 
 T3 restarted all thirteen failed Astra 6.3 High assignments in their original sessions and checkouts. The ten group leads and U4c2, U4c3 and U4i resumed their own work. Before the outage, U4h finished at `2a981695e` and C4 and C5 finished at `27e3e2f65`. U-3 and T-C have those handoffs for verification. Neither batch has landed. The two open slots went to [Kelvin U4k1 · board and schematic setup](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A0c3b875e-e7b5-465d-8266-ae90cd7b97a4) on `t3/kelvin-0-2-u4k1-setup-dialogs` and [Kelvin U4g · Gerber viewer](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A3d522d1b-7c5f-4c57-a4e2-e53348759976) on `t3/u4g-gerber-viewer`. U-3 integrates both.
@@ -375,12 +381,12 @@ State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (acc
 | U4c2 | U-3 | Ember | M | 6 | lane | | |
 | U4c3 | U-3 | Ember | M | 6 | lane | | |
 | U4h | U-3 | Ember | S | 6 | lane | | done/U4h.md at 2a981695e |
-| U4i | U-3 | Ember | M | 6 | lane | | |
+| U4i | U-3 | Ember | M | 6 | lane | | done/U4i.md at 38ce68a1e |
 | U4k1 | U-3 | Ember | L | 6 | lane | | |
 | U4l | U-3 | Ember | L | 6 | todo | | |
 | U4k2 | U-3 | Ember | M | 7 | todo | | |
 | U4g | U-3 | Ember | M | 8 | lane | | |
-| U4m | U-3 | Ember | M | 8 | todo | | |
+| U4m | U-3 | Ember | M | 8 | lane | | |
 | U4n | U-3 | Ember | M | 8 | todo | | |
 | L1 | O-L | Ember | M | 1 | merged | O-L 1 | done/L1.md (its README edit left out: public text waits for 0.2.0) |
 | O1 | O-L | Sonnet | L | 1 | merged | O-L 1 | done/O1.md (deviation user.hotkeys copied: approved by the orchestrator, package default) |
