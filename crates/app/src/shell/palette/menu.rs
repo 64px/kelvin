@@ -751,7 +751,7 @@ pub(crate) fn open_tree_menu(s: &mut State, at: [f32; 2], file: Option<std::path
 
 pub(crate) fn open_grid_menu(s: &mut State, at: [f32; 2]) {
     let row = Row::Item { label: s.tr("Edit Grids...").to_owned(), keys: Vec::new(), pick: Pick::Run(Target::Command(Action::EditGrids)), disabled: None, checked: None };
-    s.palette.menu = Some(Menu { at, rows: vec![row], open: None, open_sub: None, clear: None, anchor: None });
+    s.palette.menu = Some(Menu { at, rows: vec![row], open: None, open_sub: None, clear: None, anchor: Some("status-grid") });
 }
 
 pub fn rows(s: &State) -> Vec<Row> {
