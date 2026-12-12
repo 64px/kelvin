@@ -16,3 +16,4 @@ Scenes rendered and judged: frame record on checks-drc, 1440x900, times from the
 Deviations: the hand-built buttons use the PRESS_SCALE token directly and not all go through pressable; panel_curve was removed (the dock already skips the slide under reduced motion)
 Unsure about: nothing further
 Lead's verdict: accepted in batch 2, fixed by the lead (DRAWER, reduced motion for the first run drawer, dead panel_curve and two silenced parameters)
+Batch 2 visual review. I reviewed the saved checks-drc panel, refit, press, ring, tooltip, segmented thumb and list hover frames. The slide suite passed six tests. Breaking dock travel and title placement separately gave 5 passed and 1 failed each time.

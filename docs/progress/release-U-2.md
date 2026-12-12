@@ -59,3 +59,8 @@ Group U-3 waits on U2b, U2d, U2e, U2f, U2g: those come first.
 - Seat-app2 held by int-U-3, int-R-1 and u3-batch2 in succession. The A/B continuation retries exit 76 once per minute. The parent has the seat request.
 - Rechecked the saved batch renders under `pc/b3/shots`. In grid-menu-small the popup covered the current grid value. Anchored it to the actual rail control in `14501dde4`. Include grid-menu at both sizes in the rerun.
 - The parent routed U2f and U3c, U3d and U3b for batch 3. Preserve the current field controls, convert the workspace and zone fill exceptions to say, and keep the display layer names on the kit checkboxes. Then apply U2i, recalculate its 175-site inventory after the merges, and run the pooled tests, mutations and U5 matrix.
+
+## Recovery after the connection failure
+
+- At 21:24 no U-2 process was running. `47e0434d3` contains the Checks and confirmation fixes. The two extended tests remain uncommitted until their mutations run. The earlier 57 scene filters wrote 142 PNGs, skipped 0, probed 133 and reported 6 failures. Reviewed all 142 saved frames in `pc/b3/shots`. The failures were the two Checks timers, two statistics dates, a split-view difference and a missing symbol-checker-clean PNG.
+- The PC retained four valid panel pairs, with hashes `92e7d5ffae5d8877` and `4b7cfc813ca70d52` on attempts 1 and 3. Both frames matched the first hash on attempts 2 and 4. No spring run or merged check had started. The seat request now checks for a free slot before syncing.
