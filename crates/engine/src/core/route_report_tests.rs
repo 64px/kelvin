@@ -13,7 +13,7 @@ use crate::router::pns_kicad_iface::net_handle;
 use super::job::{Job, Phase};
 use super::pcb_route::RouterInputs;
 use super::pcb_route_auto::{Entry, Routed, rippable};
-use super::pcb_route_field::{Request, TileStore, WorldStamp, search};
+use super::pcb_route_field::{Request, TileStore, search};
 use super::pcb_tests::call;
 use super::route_critic_tests::{on_disk, run_with};
 use super::route_inputs_tests::a_pad_outside_a_poured_zone;
@@ -39,7 +39,7 @@ fn a_stop_inside_a_search_ends_it_within_one_batch_of_expansions() {
     let net = board.find_net_by_name("N").unwrap();
     let job = Job::default();
     job.cancel();
-    let request = Request { job: &job, world: WorldStamp::of(&[]), no_via: &|_| true, net: net_handle(net), partner: None, from: V2::new(96_000_000, 100_000_000), to: V2::new(104_000_000, 100_000_000), source: vec![F_CU], target: vec![F_CU], layers: vec![F_CU], width: 800_000, diameter: 600_000, drill: 300_000, vias: false, via_cost: 0, at_end: &|_| false, own: None, area: None, allows: None, bias: None };
+    let request = Request { job: &job, no_via: &|_| true, net: net_handle(net), partner: None, from: V2::new(96_000_000, 100_000_000), to: V2::new(104_000_000, 100_000_000), source: vec![F_CU], target: vec![F_CU], layers: vec![F_CU], width: 800_000, diameter: 600_000, drill: 300_000, vias: false, via_cost: 0, at_end: &|_| false, own: None, area: None, allows: None, bias: None };
     let Err(blocked) = search(&mut tool, &request, false, &[], &mut TileStore::default()) else { panic!("the walls leave no room") };
     assert!(blocked.cancelled);
     assert!(blocked.work.expanded <= 4096, "{}", blocked.work.expanded);

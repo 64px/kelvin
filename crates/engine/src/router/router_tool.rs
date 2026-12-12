@@ -320,6 +320,10 @@ impl RouterTool {
         self.with(|iface, _, _| iface.hole_to_hole_min())
     }
 
+    pub fn max_clearance(&mut self) -> i32 {
+        self.with(|_, router, _| router.get_world().max_clearance(super::pns_node::World::ROOT))
+    }
+
     pub fn min_clearance(&mut self) -> i32 {
         self.with(|iface, _, _| iface.min_clearance())
     }

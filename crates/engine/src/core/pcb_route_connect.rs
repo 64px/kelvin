@@ -186,7 +186,7 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     let on_target = |at: V2| target_pad.is_some_and(|pad| pad.hit_test(at, 0, PAD_ERROR));
     let by_the_end = |at: V2| on_target(at) || i64::from(at.x - connection.to.x).abs().max(i64::from(at.y - connection.to.y).abs()) < END_TRIM;
     let at_end = |at: V2| on_source(at) || by_the_end(at);
-    let world = field::WorldStamp::of(&worlds.kept);
+    stats.tiles.sync(board, &worlds.kept);
     let job = worlds.job;
     let gap = worlds.tool.min_clearance();
     let rules = worlds.rules;
@@ -199,7 +199,7 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
     let allows = |layer: Option<PcbLayerId>, at: V2| banning.is_none_or(|rules| layer.map_or_else(|| rules.borrow_mut().allows_via(connection.net, at), |layer| rules.borrow_mut().allows_track(connection.net, layer, at)));
     let own = OwnEnds::of(board, &worlds.kept, connection.net, [connection.from, connection.to], gap, width, END_TRIM);
     let own_free = |at: V2| at_end(at) || own.as_ref().is_some_and(|own| own.free(at));
-    let request = field::Request { job, world, no_via: &no_via, partner: None, net: net_handle(connection.net), from: connection.from, to: connection.to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width, diameter, drill, vias: layers.vias, via_cost: plan.via_cost, at_end: &at_end, own: own.as_ref().map(|own| own.probe(&own_free)), area: sized.is_some().then_some(&area), allows: banning.is_some().then_some(&allows), bias: layers.bias.as_ref() };
+    let request = field::Request { job, no_via: &no_via, partner: None, net: net_handle(connection.net), from: connection.from, to: connection.to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width, diameter, drill, vias: layers.vias, via_cost: plan.via_cost, at_end: &at_end, own: own.as_ref().map(|own| own.probe(&own_free)), area: sized.is_some().then_some(&area), allows: banning.is_some().then_some(&allows), bias: layers.bias.as_ref() };
     stats.searched += 1;
     stats.neck = None;
     stats.narrowing = None;
@@ -435,7 +435,7 @@ pub(super) fn field_leg(worlds: &mut Worlds, board: &Board, plan: &Plan, leg: &s
     let pair_via = 2 * via + via_gap;
     let ban = ViaBan::of(board, &worlds.kept, pair_via, via + via_gap + drill, worlds.tool.hole_to_hole_min());
     let no_via = |at: V2| !ban.clear(at) || ends.iter().any(|pad| pad.hit_test(at, pair_via / 2, PAD_ERROR));
-    let world = field::WorldStamp::of(&worlds.kept);
+    stats.tiles.sync(board, &worlds.kept);
     let sized = worlds.rules.filter(|rules| rules.borrow().sizes_vary()).map(|rules| (rules, rules.borrow_mut().reference(p.net, first, from)));
     let area = |layer: PcbLayerId, at: V2| {
         let (single, spacing) = sized.map_or(((width, via, drill), gap), |(rules, reference)| {
@@ -445,7 +445,7 @@ pub(super) fn field_leg(worlds: &mut Worlds, board: &Board, plan: &Plan, leg: &s
         let (width, via, drill) = single;
         field::Fit { width: 2 * width + spacing, diameter: 2 * via + via_gap, drill: via + via_gap + drill, via: (via, drill) }
     };
-    let request = field::Request { job: worlds.job, world, no_via: &no_via, net: net_handle(p.net), partner: Some(net_handle(n.net)), from, to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width: 2 * width + gap, diameter: pair_via, drill: via + via_gap + drill, vias: plan.vias, via_cost: plan.via_cost, at_end: &|_| true, own: None, area: sized.is_some().then_some(&area), allows: None, bias: None };
+    let request = field::Request { job: worlds.job, no_via: &no_via, net: net_handle(p.net), partner: Some(net_handle(n.net)), from, to, source: layers.source.clone(), target: layers.target.clone(), layers: route_layers, width: 2 * width + gap, diameter: pair_via, drill: via + via_gap + drill, vias: plan.vias, via_cost: plan.via_cost, at_end: &|_| true, own: None, area: sized.is_some().then_some(&area), allows: None, bias: None };
     stats.searched += 1;
     let found = match field::search(&mut worlds.tool, &request, false, &[], &mut stats.tiles) {
         Ok(found) => found,

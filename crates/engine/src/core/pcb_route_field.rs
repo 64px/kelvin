@@ -4,6 +4,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use crate::geom::seg::Seg;
 use crate::geom::V2;
+use crate::geom::box2::Box2I;
+use crate::geom::vector2d::V2L;
 use crate::kiid::Kiid;
 use crate::pcb::board::Board;
 use crate::pcb::layer::PcbLayerId;
@@ -27,7 +29,7 @@ use levels::Levels;
 use open::{Entry, Open};
 pub(super) use stamp::stamp;
 use store::Key;
-pub(super) use store::{TileStore, WorldStamp};
+pub(super) use store::TileStore;
 
 pub(super) const PITCH: i32 = 50_000;
 const REFINE: [i32; 5] = [6_000, 600, 60, 6, 1];
@@ -64,7 +66,6 @@ pub(super) struct Request<'r> {
     pub(super) drill: i32,
     pub(super) vias: bool,
     pub(super) via_cost: i64,
-    pub(super) world: WorldStamp,
     pub(super) at_end: &'r dyn Fn(V2) -> bool,
     pub(super) own: Option<Own<'r>>,
     pub(super) area: Option<&'r dyn Fn(PcbLayerId, V2) -> Fit>,
@@ -274,6 +275,7 @@ struct Field<'t> {
     allowed_tiles: Vec<Box<[u8]>>,
     closed: &'t [Closed],
     store: &'t mut TileStore,
+    clearance: i32,
     reuse: bool,
     work: Work,
 }
@@ -318,7 +320,7 @@ impl Field<'_> {
         if !self.reuse {
             return self.raster(probe, corner, self.pitch, reach);
         }
-        let key = Key { world: self.request.world, net: self.request.net, partner: self.request.partner, probe, corner, ends: self.request.own.as_ref().map_or(0, |own| own.ends) };
+        let key = Key { net: self.request.net, partner: self.request.partner, probe, corner, ends: self.request.own.as_ref().map_or(0, |own| own.ends) };
         if let Some(kept) = self.store.get(&key) {
             self.work.tiles += 1;
             self.work.tile_hits += 1;
@@ -329,7 +331,10 @@ impl Field<'_> {
         self.work.tile_misses += 1;
         let Work { obstacles, stamped, .. } = self.work;
         let cells = self.raster(probe, corner, self.pitch, reach);
-        self.store.keep(key, &cells, self.work.obstacles - obstacles, self.work.stamped - stamped);
+        let side = TILE * self.pitch;
+        let mut area = Box2I::new(corner, V2L::new(side.into(), side.into()));
+        area.inflate_by(reach + self.clearance + CAP);
+        self.store.keep(key, area, &cells, self.work.obstacles - obstacles, self.work.stamped - stamped);
         cells
     }
 
@@ -665,7 +670,8 @@ fn search_at(tool: &mut RouterTool, request: &Request<'_>, strict: bool, closed:
     let biased_via = |x: i32, y: i32| request.bias.map_or(0, |bias| bias.via(place(x, y), request.width, request.diameter));
     let window = Window { min_x, max_x, min_y, max_y };
     let reuse = pitch == PITCH && tool.clearances_read_only_item_classes();
-    let mut field = Field { tool, request, pitch, tiles: Vec::new(), track_grid: Grid::new(window, request.layers.len()), via_grid: Grid::new(window, 1), via_tiles: Vec::new(), allowed_grid: Grid::new(window, 1), allowed_tiles: Vec::new(), closed, store, reuse, work: Work::default() };
+    let clearance = tool.max_clearance().max(tool.hole_to_hole_min()).max(request.own.as_ref().map_or(0, |own| own.gap));
+    let mut field = Field { clearance, tool, request, pitch, tiles: Vec::new(), track_grid: Grid::new(window, request.layers.len()), via_grid: Grid::new(window, 1), via_tiles: Vec::new(), allowed_grid: Grid::new(window, 1), allowed_tiles: Vec::new(), closed, store, reuse, work: Work::default() };
     let mut open = Open::default();
     let entry = |cost: u32, layer: u8, x: i32, y: i32| {
         let (distance, change) = (octile(goal.0 - x, goal.1 - y), if is_target[layer as usize] { 0 } else { via_cost });
