@@ -25,6 +25,9 @@ pub(super) fn shortcut(ev: &KeyEvent, focused_text: bool) -> Option<&'static str
 }
 
 pub(super) fn keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.simulator.as_ref().is_none_or(|simulator| simulator.analysis.is_some() || simulator.format_form.is_some()) {
+        return false;
+    }
     let Some(id) = shortcut(ev, text_field(tx.focused())) else { return false };
     match id {
         "eeschema.Simulation.runSimulation" => s.simulator_run(),
@@ -39,6 +42,10 @@ pub(super) fn keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
     }
     true
+}
+
+pub(crate) fn full_view(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    !s.ui.palette_open && s.simulator.as_ref().is_some_and(|simulator| simulator.expanded) && keys(s, ev, tx)
 }
 
 #[cfg(test)]
