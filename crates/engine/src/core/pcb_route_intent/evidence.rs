@@ -165,7 +165,7 @@ pub(super) fn infer(design: &Design, inputs: &RouterInputs, board: &Board, rails
         if class != "Default" {
             row.evidence.push(Evidence { source: "netclass", detail: class, weight: 1.0 });
         }
-        row.classify(role, (weight + boost).min(1.0), false);
+        row.classify(role, (weight + boost).min(1.0), source == "net_name");
         row.protect = row.role == RfProtected;
         nets.insert(net, row);
     }
@@ -187,7 +187,7 @@ impl Pins {
         match class {
             Class::Inductor => self.inductor = true,
             Class::Diode | Class::Transistor => self.rectifier = true,
-            Class::Antenna | Class::RfConnector => self.rf = true,
+            Class::Antenna | Class::RfConnector if !matches!(upper.as_str(), "GND" | "SHIELD" | "CASE" | "SHELL" | "NC") => self.rf = true,
             Class::Active | Class::Other => {
                 let function = upper.trim_end_matches(|c: char| c.is_ascii_digit());
                 if matches!(function, "SW" | "LX" | "PH" | "SWITCH" | "PHASE") {
