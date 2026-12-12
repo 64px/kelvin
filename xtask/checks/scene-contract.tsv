@@ -650,6 +650,7 @@ agent-run	extra	small	Keep both decisions in reach.
 agent-run	shows	Undo run	The run has a decision.
 agent-run-stale	extra	small	Leave room for the warning and both decisions.
 agent-run-stale	shows	You changed the design during this run	Undo stops at the user's change.
+agent-run-split	shows	Undo run	Keep run decisions in the focused board pane.
 agent-run-history	shows	Claude, 12 steps	One row covers the run.
 agent-bar	extra	small	Both review modes fit.
 agent-presence	extra	dark	The activity stays legible in the dark theme.

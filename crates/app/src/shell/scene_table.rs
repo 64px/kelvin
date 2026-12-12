@@ -546,6 +546,10 @@ Produce PCB")),
     ("agent-presence", agentbar::scenes::presence_why),
     ("agent-run", agentbar::scenes::run_card),
     ("agent-run-stale", agentbar::scenes::run_card_stale),
+    ("agent-run-split", |s| {
+        workspace::scenes::split_board(s);
+        agentbar::scenes::run_card(s);
+    }),
     ("agent-run-history", |s| {
         agentbar::scenes::run_card(s);
         s.keep_agent_run();

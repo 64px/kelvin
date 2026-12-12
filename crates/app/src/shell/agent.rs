@@ -145,6 +145,7 @@ pub fn proposal(s: &State, p: &Proposal, width: f32) -> El {
 
 pub fn run_card(s: &State, card: &RunCard, width: f32, height: f32) -> El {
     let c = &s.theme.c;
+    let caps = |action| if width < CARD_W { Vec::new() } else { s.keymap.caps(action) };
     let step_word = if card.steps == 1 { "step" } else { "steps" };
     let mut details = col().key("run-details").gap(4.0).padding(space::ROW_PAD);
     match &card.review {
@@ -163,7 +164,7 @@ pub fn run_card(s: &State, card: &RunCard, width: f32, height: f32) -> El {
             details = details.children(review.items.iter().take(2).map(item));
             for picture in &review.pictures {
                 let (w, h) = picture.size();
-                let wide = width - 5.0 * space::ROW_PAD;
+                let wide = (width - 5.0 * space::ROW_PAD).max(1.0);
                 details = details.child(el().size(wide, wide * h as f32 / w as f32).pixels(picture).role("img").label("Before, after and changes"));
             }
             details = details.children(review.items.iter().skip(2).map(item));
@@ -191,8 +192,8 @@ pub fn run_card(s: &State, card: &RunCard, width: f32, height: f32) -> El {
         .child(body)
         .child(row().padding(space::ROW_PAD).gap(space::ROW_PAD).items_center()
             .child(spacer())
-            .child(button(s, "undo-run", "Undo run", s.keymap.caps(Action::UndoAgentRun), false).on_press(|s: &mut State| s.run(Action::UndoAgentRun)))
-            .child(button(s, "keep-run", "Keep", s.keymap.caps(Action::KeepAgentRun), true).on_press(|s: &mut State| s.run(Action::KeepAgentRun))))
+            .child(button(s, "undo-run", "Undo run", caps(Action::UndoAgentRun), false).on_press(|s: &mut State| s.run(Action::UndoAgentRun)))
+            .child(button(s, "keep-run", "Keep", caps(Action::KeepAgentRun), true).on_press(|s: &mut State| s.run(Action::KeepAgentRun))))
 }
 
 #[cfg(test)]
