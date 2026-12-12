@@ -10,7 +10,7 @@ use crate::theme::{Colors, motion, radius, size, space, step, text as ty};
 
 const ITEM_Y: f32 = (BAR_H - space::ROW_H) / 2.0;
 const GAP: f32 = 8.0;
-const NARROW: f32 = 1100.0;
+pub(super) const NARROW: f32 = 1100.0;
 const TITLE_MIN: f32 = 96.0;
 const TITLE_UNMEASURED: f32 = 160.0;
 const RIGHT_UNMEASURED: f32 = 400.0;

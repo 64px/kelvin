@@ -151,14 +151,16 @@ pub fn run_card(s: &State, card: &RunCard, width: f32, height: f32) -> El {
             details = details.child(text(format!("Could not compare the design. {error}")).font(ty::LABEL).color(c.warning).wrap());
         }
         Some(Ok(review)) => {
-            for (i, line) in review.lines.iter().enumerate() {
-                let font = if i == 0 { ty::LABEL_STRONG } else { ty::LABEL };
-                details = details.child(text(line.clone()).font(font).color(c.ink).wrap());
+            for line in &review.summaries {
+                details = details.child(text(line.clone()).font(ty::LABEL_STRONG).color(c.ink).wrap());
             }
             for picture in &review.pictures {
                 let (w, h) = picture.size();
                 let wide = width - 5.0 * space::ROW_PAD;
                 details = details.child(el().size(wide, wide * h as f32 / w as f32).pixels(picture).role("img").label("Before, after and changes"));
+            }
+            for line in &review.items {
+                details = details.child(text(line.clone()).font(ty::LABEL).color(c.ink).wrap());
             }
         }
     }
