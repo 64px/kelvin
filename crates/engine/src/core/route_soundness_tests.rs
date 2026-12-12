@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use serde_json::json;
@@ -13,6 +14,7 @@ use super::args::Args;
 use super::design::DocId;
 use super::job::Job;
 use super::pcb_route::RouterInputs;
+use super::pcb_route_close::read_spec;
 use super::pcb_route_auto::{AUTOROUTE, Entry, Plan, lay};
 use super::pcb_route_couple::settle_tuned;
 use super::pcb_route_limits::{Limit, limit};
@@ -28,7 +30,8 @@ fn a_pair_that_no_ban_can_fix_is_routed_as_two_single_nets() {
     let plan = Plan::read(board, engine.design().file(DocId::Board), &args).unwrap();
     let inputs = RouterInputs::of(engine.design(), engine.project.as_ref(), None, None);
     let limits: BTreeMap<usize, Limit> = (0..2).map(|index| (index, Limit { no_pair: true, ..Limit::default() })).collect();
-    let laid = lay(&plan, board, &inputs, None, &limits, None, None, &Job::default()).unwrap();
+    let rules = RefCell::new(read_spec(&plan, board, &inputs, None));
+    let laid = lay(&plan, board, &inputs, None, &limits, None, &mut Default::default(), &Job::default(), &rules).unwrap();
     let mut routed: Vec<Vec<usize>> = laid.log.iter().map(|entry| entry.of.clone()).collect();
     routed.sort();
     assert_eq!(routed, [vec![0], vec![1]]);

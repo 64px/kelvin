@@ -1,0 +1,738 @@
+board = "cm5"
+split = "dev"
+net_count = 158
+reviewed_by = "unreviewed"
+
+# The CM5 sheet names unused interfaces on single pads as well as routed interfaces.
+# The PCIe class includes sidebands. PWR_EN, nCLKREQ and nWAKE are controls.
+# The M.2 suspend clock comes from U703. U702 and L701 share the LX switch node.
+
+[[labels]]
+net = "+1V8"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "+3V3_PI"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "+5V"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "+BATT"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/DPHY0_P.C_N"
+role = "diff_pair"
+pair_mate = "/CM5/DPHY0_P.C_P"
+bus_group = "DPHY0"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/DPHY0_P.C_P"
+role = "diff_pair"
+pair_mate = "/CM5/DPHY0_P.C_N"
+bus_group = "DPHY0"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/DPHY0_P.D0_N"
+role = "diff_pair"
+pair_mate = "/CM5/DPHY0_P.D0_P"
+bus_group = "DPHY0"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/DPHY0_P.D0_P"
+role = "diff_pair"
+pair_mate = "/CM5/DPHY0_P.D0_N"
+bus_group = "DPHY0"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/DPHY0_P.D1_N"
+role = "diff_pair"
+pair_mate = "/CM5/DPHY0_P.D1_P"
+bus_group = "DPHY0"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/DPHY0_P.D1_P"
+role = "diff_pair"
+pair_mate = "/CM5/DPHY0_P.D1_N"
+bus_group = "DPHY0"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/DPHY0_P.D2_N"
+role = "diff_pair"
+pair_mate = "/CM5/DPHY0_P.D2_P"
+bus_group = "DPHY0"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/DPHY0_P.D2_P"
+role = "diff_pair"
+pair_mate = "/CM5/DPHY0_P.D2_N"
+bus_group = "DPHY0"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/DPHY0_P.D3_N"
+role = "diff_pair"
+pair_mate = "/CM5/DPHY0_P.D3_P"
+bus_group = "DPHY0"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/DPHY0_P.D3_P"
+role = "diff_pair"
+pair_mate = "/CM5/DPHY0_P.D3_N"
+bus_group = "DPHY0"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/DPHY1_P.C_N"
+role = "diff_pair"
+pair_mate = "/CM5/DPHY1_P.C_P"
+bus_group = "DPHY1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/DPHY1_P.C_P"
+role = "diff_pair"
+pair_mate = "/CM5/DPHY1_P.C_N"
+bus_group = "DPHY1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/DPHY1_P.D0_N"
+role = "diff_pair"
+pair_mate = "/CM5/DPHY1_P.D0_P"
+bus_group = "DPHY1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/DPHY1_P.D0_P"
+role = "diff_pair"
+pair_mate = "/CM5/DPHY1_P.D0_N"
+bus_group = "DPHY1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/DPHY1_P.D1_N"
+role = "diff_pair"
+pair_mate = "/CM5/DPHY1_P.D1_P"
+bus_group = "DPHY1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/DPHY1_P.D1_P"
+role = "diff_pair"
+pair_mate = "/CM5/DPHY1_P.D1_N"
+bus_group = "DPHY1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/DPHY1_P.D2_N"
+role = "diff_pair"
+pair_mate = "/CM5/DPHY1_P.D2_P"
+bus_group = "DPHY1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/DPHY1_P.D2_P"
+role = "diff_pair"
+pair_mate = "/CM5/DPHY1_P.D2_N"
+bus_group = "DPHY1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/DPHY1_P.D3_N"
+role = "diff_pair"
+pair_mate = "/CM5/DPHY1_P.D3_P"
+bus_group = "DPHY1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/DPHY1_P.D3_P"
+role = "diff_pair"
+pair_mate = "/CM5/DPHY1_P.D3_N"
+bus_group = "DPHY1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/EEPROM_nWP"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/ETH_PI.TRD0_N"
+role = "diff_pair"
+pair_mate = "/CM5/ETH_PI.TRD0_P"
+bus_group = "ETH_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/ETH_PI.TRD0_P"
+role = "diff_pair"
+pair_mate = "/CM5/ETH_PI.TRD0_N"
+bus_group = "ETH_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/ETH_PI.TRD1_N"
+role = "diff_pair"
+pair_mate = "/CM5/ETH_PI.TRD1_P"
+bus_group = "ETH_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/ETH_PI.TRD1_P"
+role = "diff_pair"
+pair_mate = "/CM5/ETH_PI.TRD1_N"
+bus_group = "ETH_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/ETH_PI.TRD2_N"
+role = "diff_pair"
+pair_mate = "/CM5/ETH_PI.TRD2_P"
+bus_group = "ETH_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/ETH_PI.TRD2_P"
+role = "diff_pair"
+pair_mate = "/CM5/ETH_PI.TRD2_N"
+bus_group = "ETH_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/ETH_PI.TRD3_N"
+role = "diff_pair"
+pair_mate = "/CM5/ETH_PI.TRD3_P"
+bus_group = "ETH_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/ETH_PI.TRD3_P"
+role = "diff_pair"
+pair_mate = "/CM5/ETH_PI.TRD3_N"
+bus_group = "ETH_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/GPIO_VREF"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/HDMI1_CK_N"
+role = "diff_pair"
+pair_mate = "/CM5/HDMI1_CK_P"
+bus_group = "HDMI1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/HDMI1_CK_P"
+role = "diff_pair"
+pair_mate = "/CM5/HDMI1_CK_N"
+bus_group = "HDMI1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/HDMI1_D0_N"
+role = "diff_pair"
+pair_mate = "/CM5/HDMI1_D0_P"
+bus_group = "HDMI1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/HDMI1_D0_P"
+role = "diff_pair"
+pair_mate = "/CM5/HDMI1_D0_N"
+bus_group = "HDMI1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/HDMI1_D1_N"
+role = "diff_pair"
+pair_mate = "/CM5/HDMI1_D1_P"
+bus_group = "HDMI1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/HDMI1_D1_P"
+role = "diff_pair"
+pair_mate = "/CM5/HDMI1_D1_N"
+bus_group = "HDMI1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/HDMI1_D2_N"
+role = "diff_pair"
+pair_mate = "/CM5/HDMI1_D2_P"
+bus_group = "HDMI1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/HDMI1_D2_P"
+role = "diff_pair"
+pair_mate = "/CM5/HDMI1_D2_N"
+bus_group = "HDMI1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/HDMI1_SCL"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/HDMI_PI.CK_N"
+role = "diff_pair"
+pair_mate = "/CM5/HDMI_PI.CK_P"
+bus_group = "HDMI_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/HDMI_PI.CK_P"
+role = "diff_pair"
+pair_mate = "/CM5/HDMI_PI.CK_N"
+bus_group = "HDMI_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/HDMI_PI.D0_N"
+role = "diff_pair"
+pair_mate = "/CM5/HDMI_PI.D0_P"
+bus_group = "HDMI_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/HDMI_PI.D0_P"
+role = "diff_pair"
+pair_mate = "/CM5/HDMI_PI.D0_N"
+bus_group = "HDMI_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/HDMI_PI.D1_N"
+role = "diff_pair"
+pair_mate = "/CM5/HDMI_PI.D1_P"
+bus_group = "HDMI_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/HDMI_PI.D1_P"
+role = "diff_pair"
+pair_mate = "/CM5/HDMI_PI.D1_N"
+bus_group = "HDMI_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/HDMI_PI.D2_N"
+role = "diff_pair"
+pair_mate = "/CM5/HDMI_PI.D2_P"
+bus_group = "HDMI_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/HDMI_PI.D2_P"
+role = "diff_pair"
+pair_mate = "/CM5/HDMI_PI.D2_N"
+bus_group = "HDMI_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/HDMI_PI.SCL"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/ID_SC"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/PCIE_PI.CLK_N"
+role = "diff_pair"
+pair_mate = "/CM5/PCIE_PI.CLK_P"
+bus_group = "PCIE_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/PCIE_PI.CLK_P"
+role = "diff_pair"
+pair_mate = "/CM5/PCIE_PI.CLK_N"
+bus_group = "PCIE_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/PCIE_PI.RX_N"
+role = "diff_pair"
+pair_mate = "/CM5/PCIE_PI.RX_P"
+bus_group = "PCIE_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/PCIE_PI.RX_P"
+role = "diff_pair"
+pair_mate = "/CM5/PCIE_PI.RX_N"
+bus_group = "PCIE_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/PCIE_PI.TX_N"
+role = "diff_pair"
+pair_mate = "/CM5/PCIE_PI.TX_P"
+bus_group = "PCIE_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/PCIE_PI.TX_P"
+role = "diff_pair"
+pair_mate = "/CM5/PCIE_PI.TX_N"
+bus_group = "PCIE_PI"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/PCIE_PI.nRST"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/RST_GPIO27"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/SCL0"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/SCLK_GPIO21"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/SD_CLK"
+role = "clock"
+bus_group = "SD"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/SD_CMD"
+role = "high_speed_bus"
+bus_group = "SD"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/SD_DAT0"
+role = "high_speed_bus"
+bus_group = "SD"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/SD_DAT1"
+role = "high_speed_bus"
+bus_group = "SD"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/SD_DAT2"
+role = "high_speed_bus"
+bus_group = "SD"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/SD_DAT3"
+role = "high_speed_bus"
+bus_group = "SD"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/USB2P.D_N"
+role = "diff_pair"
+pair_mate = "/CM5/USB2P.D_P"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/USB2P.D_P"
+role = "diff_pair"
+pair_mate = "/CM5/USB2P.D_N"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/USB3-0-RX_N"
+role = "diff_pair"
+pair_mate = "/CM5/USB3-0-RX_P"
+bus_group = "USB3-0"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/USB3-0-RX_P"
+role = "diff_pair"
+pair_mate = "/CM5/USB3-0-RX_N"
+bus_group = "USB3-0"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/USB3-0-TX_N"
+role = "diff_pair"
+pair_mate = "/CM5/USB3-0-TX_P"
+bus_group = "USB3-0"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/USB3-0-TX_P"
+role = "diff_pair"
+pair_mate = "/CM5/USB3-0-TX_N"
+bus_group = "USB3-0"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/USB3-1-D_N"
+role = "diff_pair"
+pair_mate = "/CM5/USB3-1-D_P"
+bus_group = "USB3-1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/USB3-1-D_P"
+role = "diff_pair"
+pair_mate = "/CM5/USB3-1-D_N"
+bus_group = "USB3-1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/USB3-1-RX_N"
+role = "diff_pair"
+pair_mate = "/CM5/USB3-1-RX_P"
+bus_group = "USB3-1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/USB3-1-RX_P"
+role = "diff_pair"
+pair_mate = "/CM5/USB3-1-RX_N"
+bus_group = "USB3-1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/USB3-1-TX_N"
+role = "diff_pair"
+pair_mate = "/CM5/USB3-1-TX_P"
+bus_group = "USB3-1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/USB3-1-TX_P"
+role = "diff_pair"
+pair_mate = "/CM5/USB3-1-TX_N"
+bus_group = "USB3-1"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/USBOTG_ID"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CM5/nRPIBOOT"
+role = "reset_strap"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/IO/SCL"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PCIe-M2/FB"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PCIe-M2/M2_LX"
+role = "switch_node"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB/CC1"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB/CC2"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB_C.D_N"
+role = "diff_pair"
+pair_mate = "/USB_C.D_P"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/USB_C.D_P"
+role = "diff_pair"
+pair_mate = "/USB_C.D_N"
+source = "netclass"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "GND"
+role = "ground"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "HDMI_+5V"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "M2_3V3"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(J1-MP1)"
+role = "ground"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(J1-VCC)"
+role = "power"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(J701-SUSCLK)"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U1-CS)"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U1-SDO)"
+role = "reset_strap"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U701-ILIM)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "VBUS_USB2.0"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"

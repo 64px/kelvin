@@ -215,25 +215,47 @@ fn the_field_and_the_router_agree_at_every_cell() {
     assert!(differ.is_empty(), "{} of {checked} cells differ, first {:?}", differ.len(), &differ[..differ.len().min(20)]);
 }
 
-fn channel(name: &str, gap: f64) -> Value {
+fn channel_items(net: &str, gap: f64) -> String {
     let pad = |index: u32, at: (f64, f64), net: &str, kind: &str, size: f64| {
         let (drill, layers) = if kind == "thru_hole" { ("(drill 1)", "*.Cu") } else { ("", "F.Cu") };
         format!("(footprint \"P\" (layer \"F.Cu\") (uuid \"abababab-0001-4000-8000-{index:012}\") (at {} {}) (pad \"1\" {kind} circle (at 0 0) (size {size} {size}) {drill} (layers \"{layers}\") (net \"{net}\") (uuid \"abababab-0002-4000-8000-{index:012}\"))) ", at.0, at.1)
     };
     let middle = 100.013;
-    let items = [
-        pad(1, (96.0, 100.0), "N", "smd", 0.8),
-        pad(2, (104.0, 100.0), "N", "smd", 0.8),
+    [
+        pad(1, (96.0, 100.0), net, "smd", 0.8),
+        pad(2, (104.0, 100.0), net, "smd", 0.8),
         pad(3, (100.0, middle - 15.0 - gap / 2.0), "P", "thru_hole", 30.0),
         pad(4, (100.0, middle + 15.0 + gap / 2.0), "Q", "thru_hole", 30.0),
     ]
-    .concat();
+    .concat()
+}
+
+fn channel(name: &str, gap: f64) -> Value {
+    let items = channel_items("N", gap);
     let rules = "(version 1)\n(rule w (constraint track_width (min 0.8mm) (opt 0.8mm)))\n(rule c (constraint clearance (min 0.4mm)))\n";
     let (mut engine, path) = on_disk(name, &items, rules, "{}");
     let output = engine.apply_batch(&[call("board.autoroute", json!({ "nets": ["N"], "variants": false }))]).unwrap().output.remove(0);
     engine.save().unwrap();
     assert!(!drc(&path).contains_key("Clearance"), "{name}");
     output
+}
+
+#[test]
+fn a_connection_that_fails_only_because_of_an_inferred_width_routes_at_the_class_width_and_says_so() {
+    for (name, gap, expected) in [("intent-mid", 1.09, (300_387 + 250_000) / 2), ("intent-relax", 1.065, 250_000)] {
+        let items = channel_items("VBUS", gap);
+        let rules = "(version 1)\n(rule c (constraint clearance (min 0.4mm)))\n";
+        let project = r#"{"net_settings":{"classes":[{"name":"Default","track_width":0.25}],"meta":{"version":5}}}"#;
+        let (mut engine, _) = on_disk(name, &items, rules, project);
+        let report = engine.apply_batch(&[call("board.autoroute", json!({"nets":["VBUS"], "variants":false, "vias":false}))]).unwrap().output.remove(0);
+        assert_eq!(report["routed"], 1, "{report}");
+        assert_eq!(report["intent"]["relaxed"][0]["net"], "VBUS", "{report}");
+        let widths: BTreeSet<_> = engine.design().pcb().tracks.iter().filter_map(|track| match track {
+            BoardTrack::Track(track) => Some(track.width),
+            _ => None,
+        }).collect();
+        assert_eq!(widths, BTreeSet::from([expected]), "{name} {report}");
+    }
 }
 
 #[test]
@@ -388,4 +410,115 @@ fn a_net_does_not_route_across_its_own_existing_branch() {
             assert!(!proper, "{one:?} crosses {other:?}");
         }
     }
+}
+
+fn uuid(group: u32, index: u32) -> String {
+    format!("(uuid \"eeeeeeee-{group:04}-4000-8000-{index:012}\")")
+}
+
+fn area_pad(index: u32, at: (f64, f64), layer: &str) -> String {
+    format!("(footprint \"P\" (layer \"F.Cu\") {} (at {} {}) (pad \"1\" smd rect (at 0 0) (size 0.3 0.3) (layers \"{layer}\") (net \"A\") {})) ", uuid(11, index), at.0, at.1, uuid(12, index))
+}
+
+fn named_area(from: (f64, f64), to: (f64, f64)) -> String {
+    format!(
+        "(zone (layers \"F.Cu\" \"B.Cu\") {0} (name \"zone1\") (hatch edge 0.5) (connect_pads (clearance 0)) (min_thickness 0.25) (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy {1} {2}) (xy {3} {2}) (xy {3} {4}) (xy {1} {4})))) ",
+        uuid(13, 1),
+        from.0,
+        from.1,
+        to.0,
+        to.1,
+    )
+}
+
+fn around() -> String {
+    format!("(gr_rect (start 94 90) (end 112 110) (stroke (width 0.05) (type default)) (fill no) (layer \"Edge.Cuts\") {}) ", uuid(14, 1))
+}
+
+const FINE: &str = r#"{"net_settings":{"classes":[{"name":"Default","clearance":0.075,"track_width":0.15,"via_diameter":0.6,"via_drill":0.3}],"meta":{"version":4}},"board":{"design_settings":{"rules":{"min_clearance":0.0,"min_hole_clearance":0.0,"min_hole_to_hole":0.0,"min_track_width":0.1,"min_via_diameter":0.3,"min_through_hole_diameter":0.2,"min_via_annular_width":0.05}}}}"#;
+
+#[test]
+fn a_rule_area_that_asks_for_a_smaller_via_sizes_the_search_and_the_laid_via() {
+    let mut items = vec![around(), named_area((98.0, 98.0), (106.0, 102.0)), area_pad(1, (100.0, 100.0), "F.Cu"), area_pad(2, (104.0, 100.0), "B.Cu")];
+    let walls = [((99.0, 99.6), (105.0, 99.6)), ((99.0, 100.4), (105.0, 100.4)), ((99.0, 99.6), (99.0, 100.4)), ((105.0, 99.6), (105.0, 100.4))];
+    for (index, (layer, (from, to))) in ["F.Cu", "B.Cu"].into_iter().flat_map(|layer| walls.map(|wall| (layer, wall))).enumerate() {
+        items.push(format!("(segment (start {} {}) (end {} {}) (width 0.2) (layer \"{layer}\") (net \"W\") {}) ", from.0, from.1, to.0, to.1, uuid(15, index as u32)));
+    }
+    let rules = "(version 1)\n(rule \"small_via_here\" (constraint via_diameter (min 0.4mm)) (constraint hole_size (min 0.2mm)) (condition \"A.intersectsArea('zone1')\"))\n";
+    let above_the_rule = FINE.replace("\"min_through_hole_diameter\":0.2", "\"min_through_hole_diameter\":0.3");
+    let (mut engine, _) = on_disk("area-via", &items.concat(), rules, &above_the_rule);
+    let output = engine.apply_batch(&[call("board.autoroute", json!({ "nets": ["A"] }))]).unwrap().output.remove(0);
+    assert_eq!(output["routed"], 1, "{output}");
+    let sizes: Vec<(i32, i32)> = engine
+        .design()
+        .pcb()
+        .tracks
+        .iter()
+        .filter_map(|track| match track {
+            BoardTrack::Via(via) => Some((via.width(via.top_layer()), via.padstack.drill.size.x)),
+            BoardTrack::Track(_) => None,
+        })
+        .collect();
+    assert_eq!(sizes, [(400_000, 200_000)]);
+}
+
+#[test]
+fn a_rule_that_bans_tracks_in_an_area_keeps_the_route_out_of_it() {
+    let items = [around(), named_area((101.0, 97.0), (103.0, 103.0)), area_pad(1, (99.0, 100.0), "F.Cu"), area_pad(2, (105.0, 100.0), "F.Cu")].concat();
+    let rules = "(version 1)\n(rule \"no_tracks_here\" (layer \"F.Cu\") (constraint disallow track) (condition \"A.intersectsArea('zone1')\"))\n";
+    let (mut engine, _) = on_disk("area-ban", &items, rules, FINE);
+    let output = engine.apply_batch(&[call("board.autoroute", json!({ "nets": ["A"], "vias": false }))]).unwrap().output.remove(0);
+    assert_eq!(output["routed"], 1, "{output}");
+    let inside = |at: (f64, f64)| at.0 > 101.0e6 && at.0 < 103.0e6 && at.1 > 97.0e6 && at.1 < 103.0e6;
+    for track in &engine.design().pcb().tracks {
+        let BoardTrack::Track(track) = track else { continue };
+        let at = |part: f64| (f64::from(track.start.x) + part * f64::from(track.end.x - track.start.x), f64::from(track.start.y) + part * f64::from(track.end.y - track.start.y));
+        assert!((0..=100).all(|step| !inside(at(f64::from(step) / 100.0))), "{:?}-{:?} runs through the banned area", track.start, track.end);
+    }
+}
+
+#[test]
+fn a_track_takes_each_layers_rule_width_after_a_via() {
+    let wall = format!("(segment (start 102 90) (end 102 110) (width 0.2) (layer \"F.Cu\") (net \"W\") {}) ", uuid(15, 0));
+    let items = [around(), wall, area_pad(1, (99.0, 100.0), "F.Cu"), area_pad(2, (105.0, 100.0), "F.Cu")].concat();
+    let rules = "(version 1)\n(rule \"front\" (layer \"F.Cu\") (constraint track_width (opt 0.25mm)))\n(rule \"back\" (layer \"B.Cu\") (constraint track_width (opt 0.15mm)))\n";
+    let (mut engine, _) = on_disk("layer-width", &items, rules, FINE);
+    let output = engine.apply_batch(&[call("board.autoroute", json!({ "nets": ["A"] }))]).unwrap().output.remove(0);
+    assert_eq!(output["routed"], 1, "{output}");
+    let wall = engine.design().pcb().find_net_by_name("W").unwrap();
+    let widths: BTreeSet<(bool, i32)> = engine
+        .design()
+        .pcb()
+        .tracks
+        .iter()
+        .filter_map(|track| match track {
+            BoardTrack::Track(track) if track.net != wall => Some((track.layer == F_CU, track.width)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(widths, BTreeSet::from([(true, 250_000), (false, 150_000)]));
+}
+
+#[test]
+fn a_track_narrows_inside_a_rule_area_and_nowhere_else() {
+    let items = [around(), named_area((100.0, 90.0), (106.0, 110.0)), area_pad(1, (96.0, 100.0), "F.Cu"), area_pad(2, (110.0, 100.0), "F.Cu")].concat();
+    let rules = "(version 1)\n(rule \"thin_here\" (constraint track_width (opt 0.15mm)) (condition \"A.intersectsArea('zone1')\"))\n";
+    let wide = FINE.replace("\"track_width\":0.15", "\"track_width\":0.25");
+    let (mut engine, _) = on_disk("area-width", &items, rules, &wide);
+    let output = engine.apply_batch(&[call("board.autoroute", json!({ "nets": ["A"] }))]).unwrap().output.remove(0);
+    assert_eq!(output["routed"], 1, "{output}");
+    let runs: Vec<(i32, i32, i32)> = engine
+        .design()
+        .pcb()
+        .tracks
+        .iter()
+        .filter_map(|track| match track {
+            BoardTrack::Track(track) => Some((track.start.x.min(track.end.x), track.start.x.max(track.end.x), track.width)),
+            BoardTrack::Via(_) => None,
+        })
+        .collect();
+    assert!(runs.iter().any(|&(_, _, width)| width == 150_000), "{runs:?}");
+    assert!(runs.iter().all(|&(from, to, width)| width == 250_000 || (from >= 100_000_000 && to <= 106_000_000)), "{runs:?}");
+    assert!(runs.iter().any(|&(from, _, width)| width == 250_000 && from <= 96_100_000), "{runs:?}");
+    assert!(runs.iter().any(|&(_, to, width)| width == 250_000 && to >= 109_900_000), "{runs:?}");
 }

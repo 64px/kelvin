@@ -22,6 +22,7 @@ use crate::router::pns_kicad_iface::BoardChange;
 
 pub struct AutorouteInput {
     args: Args,
+    intent: Option<Arc<super::pcb_route_intent::DesignIntent>>,
     file: PathBuf,
     board: Arc<Board>,
     inputs: RouterInputs,
@@ -46,7 +47,12 @@ impl Engine {
         let Some((_, board)) = &self.design().board else {
             return Err(CommandError::Refused("the design has no board".to_string()));
         };
-        Ok(AutorouteInput { args, file: self.design().file(DocId::Board).to_path_buf(), board: board.clone(), inputs: RouterInputs::of(self.design(), self.project.as_ref(), None, None), of: self.stamp() })
+        let mut inputs = RouterInputs::of(self.design(), self.project.as_ref(), None, None);
+        let intent = super::pcb_route_intent::DesignIntent::read(self.design(), &inputs, &args)?;
+        if let Some(intent) = &intent {
+            inputs.add_clearance_rules(&intent.clearance_rules(&args)?);
+        }
+        Ok(AutorouteInput { args, intent, file: self.design().file(DocId::Board).to_path_buf(), board: board.clone(), inputs, of: self.stamp() })
     }
 
     pub fn hand_over_autorouted(&mut self, done: Autorouted) -> bool {
@@ -110,16 +116,29 @@ impl Autorouted {
 }
 
 impl AutorouteInput {
+    fn prepare(&self, job: &Job) -> Result<(Board, Plan), CommandError> {
+        let (base, prepared) = super::pcb_route_auto::planes::prepare(&self.board, &self.inputs, job);
+        let mut plan = Plan::read(&base, &self.file, &self.args)?;
+        plan.prepared = prepared;
+        plan.set_intent(&base, self.intent.clone());
+        Ok((base, plan))
+    }
+
     pub fn describe(&self) -> Result<Value, CommandError> {
-        let plan = Plan::read(&self.board, &self.file, &self.args)?;
         let job = Job::default();
-        let mut spec = read_spec(&plan, &self.board, &self.inputs, Some(&job));
-        Ok(describe(&self.board, &plan, &mut spec))
+        let (base, plan) = self.prepare(&job)?;
+        let mut spec = read_spec(&plan, &base, &self.inputs, Some(&job));
+        Ok(describe(&base, &plan, &mut spec))
     }
 
     pub fn run(self, job: &Job) -> Result<Autorouted, CommandError> {
-        let plan = Plan::read(&self.board, &self.file, &self.args)?;
-        let (routed, _) = route(&plan, &self.board, &self.inputs, None, job)?;
+        self.run_experiment(job, 0, 0, false)
+    }
+
+    pub fn run_experiment(self, job: &Job, direction: u8, turns: u8, shove_first: bool) -> Result<Autorouted, CommandError> {
+        let (base, mut plan) = self.prepare(job)?;
+        plan.experiment = super::pcb_route_field::Experiment { direction: direction.into(), turns: turns.into(), shove_first };
+        let (routed, _) = route(&plan, &base, &self.inputs, None, job)?;
         Ok(Autorouted { routed, of: self.of })
     }
 }
@@ -146,7 +165,7 @@ fn merge_autorouted(commit: &mut Commit, args: &Args) -> Result<(), CommandError
     {
         routed.changes = routed.entries.iter().filter(|entry| chosen.contains(entry.net_name.as_str())).flat_map(|entry| entry.changes.iter().cloned()).collect();
     }
-    let stale = !routed.changes.is_empty() && commit.design().pcb().zones.iter().any(|zone| zone.is_filled && !zone.is_rule_area);
+    let stale = !routed.changes.is_empty() && commit.design().pcb().zones.iter().any(|zone| !zone.is_rule_area);
     keep(commit, routed)?;
     if stale {
         return super::commands::fill_zones(commit, ProgressReporter::new(1));

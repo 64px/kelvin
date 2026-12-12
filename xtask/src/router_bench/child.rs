@@ -43,9 +43,11 @@ struct Waits {
     discard_after: Option<Duration>,
 }
 
-fn route(engine: &Engine, args: &Value, waits: &Waits) -> Result<Routed, String> {
+fn route(engine: &Engine, args: &Value, waits: &Waits, options: &Options) -> Result<Routed, String> {
     let input = engine.autoroute_input(args).map_err(|e| e.to_string())?;
+    let (direction, turns, shove_first) = (options.direction, options.turns, options.shove_first);
     let job = Arc::new(Job::default());
+    job.bound(waits.timeout);
     let (send, result) = channel();
     let running = job.clone();
     crate::route_bench::counting(true);
@@ -55,10 +57,11 @@ fn route(engine: &Engine, args: &Value, waits: &Waits) -> Result<Routed, String>
     std::thread::Builder::new()
         .name("kelvin-autoroute".into())
         .stack_size(ROUTER_STACK)
-        .spawn(move || send.send(input.run(&running).map_err(|e| e.to_string())))
+        .spawn(move || send.send(input.run_experiment(&running, direction, turns, shove_first).map_err(|e| e.to_string())))
         .map_err(|e| format!("start the router thread: {e}"))?;
     let stop_after = [waits.cancel_after, waits.discard_after].into_iter().flatten().min();
     let mut first_copper_s = None;
+    let discard = waits.discard_after.is_some() && waits.cancel_after.is_none_or(|cancel| waits.discard_after.is_some_and(|discard| discard <= cancel));
     let mut cancelled_at = None;
     let mut timed_out = false;
     let done = loop {
@@ -68,27 +71,30 @@ fn route(engine: &Engine, args: &Value, waits: &Waits) -> Result<Routed, String>
             Err(RecvTimeoutError::Timeout) => {}
         }
         let elapsed = started.elapsed();
-        if first_copper_s.is_none() && job.progress().0 > 0 {
-            first_copper_s = Some(elapsed.as_secs_f64());
+        if first_copper_s.is_none() {
+            first_copper_s = job.latest().map(|checkpoint| checkpoint.elapsed_ms as f64 / 1000.0);
         }
         if cancelled_at.is_none() && stop_after.is_some_and(|after| elapsed >= after) {
-            job.cancel();
+            if discard {
+                job.discard();
+            } else {
+                job.cancel();
+            }
             cancelled_at = Some(Instant::now());
         }
         if !timed_out && elapsed >= waits.timeout {
             timed_out = true;
-            job.cancel();
         }
         if elapsed >= waits.timeout + GRACE {
             break None;
         }
     };
     let seconds = started.elapsed().as_secs_f64();
+    let first_copper_s = first_copper_s.or_else(|| job.latest().map(|checkpoint| checkpoint.elapsed_ms as f64 / 1000.0));
     let latency_ms = cancelled_at.map(|at: Instant| at.elapsed().as_secs_f64() * 1000.0);
     let peak = crate::route_bench::peak_bytes();
     let alloc_bytes = crate::route_bench::alloc_since(mark)["bytes"].as_u64().unwrap_or(0);
     crate::route_bench::counting(false);
-    let discard = waits.discard_after.is_some() && waits.cancel_after.is_none_or(|cancel| waits.discard_after.is_some_and(|discard| discard <= cancel));
     let stop = cancelled_at.map(|_| {
         let mut stop = Stop { stopped: true, ..Stop::default() };
         if discard {
@@ -224,6 +230,9 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     }
     args["timing"] = json!(true);
     record.identity.args = args.clone();
+    if options.direction != 0 || options.turns != 0 || options.shove_first {
+        record.identity.args["experiment"] = json!({"axis_extra":options.direction, "turn_extra":options.turns, "shove_first":options.shove_first});
+    }
 
     crate::route_bench::counting(true);
     let mut engine = Engine::open(&trial).map_err(|e| format!("reopen: {e}"))?;
@@ -235,7 +244,7 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
         },
         discard_after: options.discard_after,
     };
-    let routed = route(&engine, &args, &waits)?;
+    let routed = route(&engine, &args, &waits, options)?;
     record.timeout = routed.timed_out;
     record.first_copper_s = routed.first_copper_s;
     record.stop = routed.stop;
@@ -261,6 +270,9 @@ pub(super) fn run(run: &Run, record: &mut Record) -> Result<(), String> {
     let after = after_report.as_ref().map(strip::counts);
     let board = engine.design().pcb();
     let kelvin_routed = report["routed"].as_u64().unwrap_or(0);
+    if kelvin_routed > 0 && record.first_copper_s.is_none() {
+        record.first_copper_s = Some(routed.seconds);
+    }
     let connections = report["connections"].as_u64().map(|n| n + report["skipped"].as_array().map_or(0, Vec::len) as u64);
     if let Some(input) = &mut record.input {
         input.connections = connections;

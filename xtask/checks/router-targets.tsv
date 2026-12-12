@@ -17,6 +17,10 @@
 # tombstone: advisory findings of the thermal review (one per pour that joins one pad of small two-pad parts solidly). tombstone_new: result minus designer.
 # skew_mm: the worst pair's |P - N| with pad-to-die lengths. coupled_share: the lowest pair's coupled share by the router's own share_of, pitch = class pair width + gap.
 # bend_ratio, diag_cross_ratio, via_ratio, length_ratio: result over designer. detour_worst, detour_p95: per completed net, result length over designer length.
+# decap_loop_mm_median counts the shortest rail path between pad contacts plus each capacitor pad's distance to a via in its net's fill. decap_loop_ratio compares medians.
+# decap_pairs and decap_loops_measured give the eligible and measured counts. A missing path or via leaves the loop unmeasured.
+# power_width_ok counts rails with median segment width at least the class width and at least 80% of track length at preferred width, excluding pad-limited entries of at most two pitches.
+# power_vias_ok counts vias in a group at least as large as the requested array. No multi-via request leaves this metric unmeasured.
 # A target that the designer's own board fails is not a gate on that board (reported, never red).
 row_id	metric	op	today	stage_a	stage_b	designer	last_green	machine	stage_c
 ecc83.completion	completion	>=	1.0	1.0	1.0	-	-	-	-
@@ -153,3 +157,9 @@ stickhub.self_crossings	self_crossings	<=	-	0	0	-	-	-	-
 stickhub.non_through_vias	non_through_vias	<=	-	0	0	-	-	-	-
 synth.hv.self_crossings	self_crossings	<=	-	0	0	-	-	-	-
 synth.hv.non_through_vias	non_through_vias	<=	-	0	0	-	-	-	-
+pic.decap_loop_ratio	decap_loop_ratio	<=	-	-	1.5	-	-	-	-
+pic.power_width_ok	power_width_ok	>=	-	-	1	-	-	-	-
+pic.power_vias_ok	power_vias_ok	>=	-	-	1	-	-	-	-
+sonde.decap_loop_ratio	decap_loop_ratio	<=	-	-	1.5	-	-	-	-
+sonde.power_width_ok	power_width_ok	>=	-	-	1	-	-	-	-
+sonde.power_vias_ok	power_vias_ok	>=	-	-	1	-	-	-	-

@@ -56,11 +56,12 @@ pub(super) struct Verified {
     not_checked_in_search: Vec<&'static str>,
     zones_refilled: bool,
     connectivity_read_back: bool,
+    checked_prefix: bool,
     full_check: bool,
 }
 
 impl Verified {
-    pub(super) fn of(board: &Board, project: Option<&ProjectFile>, zones_refilled: bool, full_check: bool) -> Verified {
+    pub(super) fn of(board: &Board, project: Option<&ProjectFile>, zones_refilled: bool, full_check: bool, checked_prefix: bool) -> Verified {
         let guaranteed = guaranteed_codes();
         let rules = BoardDesignSettings::load(project, board);
         Verified {
@@ -68,6 +69,7 @@ impl Verified {
             not_checked_in_search: DrcCode::ALL.into_iter().filter(|&code| !guaranteed.contains(&code) && !rules.ignore(code)).map(DrcCode::settings_key).collect(),
             zones_refilled,
             connectivity_read_back: true,
+            checked_prefix,
             full_check,
         }
     }
@@ -87,7 +89,7 @@ pub(super) fn added_length(changes: &[BoardChange]) -> i64 {
     changes
         .iter()
         .filter_map(|change| match change {
-            BoardChange::Add { item: BoardTrack::Track(track), .. } => Some(f64::from(track.end.x - track.start.x).hypot(f64::from(track.end.y - track.start.y)).round() as i64),
+            BoardChange::Add { item: BoardTrack::Track(track), .. } => Some(crate::pcb::drc::describe::track_length(track).round() as i64),
             _ => None,
         })
         .sum()

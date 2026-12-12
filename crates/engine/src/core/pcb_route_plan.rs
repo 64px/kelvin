@@ -51,6 +51,7 @@ pub(super) fn skipped(board: &Board, edges: &[UnconnectedEdge], nets: &Option<BT
     let ends_in_copper_area = |item: ItemRef| matches!(item, ItemRef::Zone(_) | ItemRef::Shape(_));
     let mut found: Vec<&UnconnectedEdge> = edges
         .iter()
+        .filter(|edge| super::pcb_route_auto::planes::drop_ends(board,edge.source,edge.target).is_none())
         .filter(|edge| ends_in_copper_area(edge.source) || ends_in_copper_area(edge.target))
         .filter(|edge| nets.as_ref().is_none_or(|nets| nets.contains(&edge.net)))
         .filter(|edge| items.is_empty() || items.contains(&edge.source) || items.contains(&edge.target))
@@ -65,7 +66,14 @@ pub(super) fn skipped(board: &Board, edges: &[UnconnectedEdge], nets: &Option<BT
             to: point(edge.target_pos),
             from_name: end_name(board, edge.source),
             to_name: end_name(board, edge.target),
-            reason: ENDS_IN_ZONE,
+            reason: match (board.item(edge.source), board.item(edge.target)) {
+                (Item::Zone(zone), Item::Pad(pad)) | (Item::Pad(pad), Item::Zone(zone))
+                    if zone.outline.first().is_some_and(|outline| crate::pcb::shape_geom::geom_chain(outline).point_inside(pad.pos, 0, false)) =>
+                {
+                    "ZoneKeepsPadOut: check the zone connection and pad clearance"
+                }
+                _ => ENDS_IN_ZONE,
+            },
         })
         .collect()
 }
@@ -88,7 +96,7 @@ pub(super) fn describe(board: &Board, plan: &Plan, spec: &mut Spec) -> Value {
                 "net": name(net),
                 "connections": connections,
                 "class": described.map(|net| net.class.as_str()),
-                "width_nm": sizes.width,
+                "width_nm": plan.net_intent(net).map_or(sizes.width, |i| if sizes.explicit_width { i.width(sizes.width) } else { i.preferred(layer, sizes.width) }),
                 "via_nm": sizes.via_diameter,
                 "partner": described.and_then(|net| net.partner).map(name),
             })
@@ -101,10 +109,12 @@ pub(super) fn describe(board: &Board, plan: &Plan, spec: &mut Spec) -> Value {
         .into_iter()
         .map(|layer| json!({ "layer": board.layer_name(layer), "searched": searched.contains(&layer), "why_not": Value::Null, "plane": planes.contains(&layer) }))
         .collect();
-    let pairs: Vec<Value> = groups(&plan.connections, &plan.net_names).into_iter().map(|group| json!([name(group.nets[0]), name(group.nets[1])])).collect();
+    let pairs: Vec<Value> = groups(plan).into_iter().map(|group| json!([name(group.nets[0]), name(group.nets[1])])).collect();
     let length_rules = plan.connections.iter().map(|connection| connection.net).collect::<BTreeSet<_>>().into_iter().filter(|&net| spec.net(net).is_some_and(|net| !net.length.is_empty())).count();
     let no_copper = plan.connections.iter().flat_map(|connection| [connection.source, connection.target]).filter(|&item| layers_of(board, item).is_empty()).count();
     json!({
+        "intent": plan.intent.as_ref().map(|i| i.table(board)),
+        "blocking": plan.intent.as_ref().map_or_else(Vec::new, |i| i.blocking()),
         "connections": plan.connections.len(),
         "nets": nets,
         "layers": layers,
@@ -113,4 +123,32 @@ pub(super) fn describe(board: &Board, plan: &Plan, spec: &mut Spec) -> Value {
         "length_rules": length_rules,
         "unrouted_pads_without_copper_layer": no_copper,
     })
+}
+
+impl Plan {
+    pub(super) fn net_intent(&self, net: i32) -> Option<&super::pcb_route_intent::NetIntent> {
+        self.intent.as_ref()?.get(net)
+    }
+
+    pub(super) fn set_intent(&mut self, board: &Board, intent: Option<std::sync::Arc<super::pcb_route_intent::DesignIntent>>) {
+        let Some(intent) = intent else { return };
+        let mut kept = Vec::new();
+        for (index, connection) in self.connections.iter().enumerate() {
+            if intent.get(connection.net).is_some_and(|net| net.skip) {
+                self.skipped.push(Skipped {
+                    net: board.net_name(connection.net).into(),
+                    from: [connection.from.x, connection.from.y], to: [connection.to.x, connection.to.y],
+                    from_name: end_name(board, connection.source), to_name: end_name(board, connection.target),
+                    reason: "skipped by you",
+                });
+            } else {
+                kept.push(index);
+            }
+        }
+        if kept.len() != self.connections.len() {
+            self.connections = kept.iter().map(|&i| self.connections[i]).collect();
+            self.layers_for = kept.iter().map(|&i| self.layers_for[i].clone()).collect();
+        }
+        self.intent = Some(intent);
+    }
 }

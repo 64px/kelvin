@@ -1,0 +1,481 @@
+board = "mixer"
+split = "holdout"
+net_count = 79
+reviewed_by = "unreviewed"
+
+# The four TL072 channel strips feed the shared summing input /CH1/OUT.
+# The tone, volume, feedback and buffered vbias networks all carry analog signals.
+
+[[labels]]
+net = "+12V"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/CH1/OUT"
+role = "analog_sensitive"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "GND"
+role = "ground"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C10-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C11-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C13-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C14-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C14-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C16-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C16-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C17-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C17-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C18-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C19-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C20-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C22-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C23-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C23-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C25-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C25-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C26-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C26-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C27-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C28-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C29-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C31-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C32-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C32-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C34-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C34-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C35-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C35-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C36-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C37-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C38-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C4-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C40-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C5-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C5-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C7-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C7-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C8-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C8-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(C9-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC1A-OUT)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC1B-IN+)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC2A-IN-)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC2A-OUT)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC2B-IN-)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC2B-OUT)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC3A-IN-)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC3A-OUT)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC3B-IN-)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC3B-OUT)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC4A-IN-)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC4A-OUT)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC4B-IN-)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC4B-OUT)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC5A-IN-)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC5A-OUT)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC5B-IN-)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(IC5B-OUT)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(R11-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(R12-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(R14-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(R19-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(R22-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(R23-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(R25-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(R30-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(R33-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(R34-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(R36-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(R41-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(R44-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(R45-Pad2)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(R47-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(R8-Pad1)"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "vbias"
+role = "analog_sensitive"
+source = "hand"
+reviewed_by = "unreviewed"

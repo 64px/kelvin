@@ -225,6 +225,7 @@ mod engine_route;
 pub(crate) use engine_open::board_item_map;
 use engine_open::{drawing_sheet_engine, no_libraries, read_project_settings, reload_drawing_sheet};
 mod pcb_route_auto;
+mod pcb_route_intent;
 mod pcb_route_close;
 mod pcb_route_connect;
 mod pcb_route_couple;
@@ -496,7 +497,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::pcb::design_settings::BoardDesignSettings;
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

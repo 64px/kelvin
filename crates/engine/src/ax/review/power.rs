@@ -11,7 +11,18 @@ use super::parts::{Class, Parts, is_power_in, is_power_pin, pin_type};
 use super::rails::{Rail, Rails};
 use super::{DECOUPLING_REACH_MM, Evidence, POWER_TRACK_LENGTH_MM, POWER_TRACK_MM, Pass, RailRow, Raw, Severity, count, distance_mm, listed, round};
 
+#[derive(Debug, Clone)]
+pub(crate) struct DecouplingPair {
+    pub ic_pad: (usize, usize),
+    pub cap_pad: (usize, usize),
+    pub rail: i32,
+    pub ground: i32,
+    pub distance_nm: i64,
+}
+
 struct Decoupler {
+    pad: (usize, usize),
+    ground: i32,
     reference: String,
     value: String,
     at: V2,
@@ -114,12 +125,22 @@ fn fed_by(board: &Board, parts: &Parts, net: i32) -> String {
 }
 
 pub(super) fn decoupling(board: &Board, rails: &Rails, parts: &Parts) -> Pass {
+    check_decoupling(board, rails, parts, |_| {})
+}
+
+pub(crate) fn decoupling_pairs(board: &Board, rails: &Rails, parts: &Parts) -> Vec<DecouplingPair> {
+    let mut pairs = Vec::new();
+    check_decoupling(board, rails, parts, |pair| pairs.push(pair));
+    pairs
+}
+
+fn check_decoupling(board: &Board, rails: &Rails, parts: &Parts, mut paired: impl FnMut(DecouplingPair)) -> Pass {
     let mut decouplers: HashMap<i32, Vec<Decoupler>> = HashMap::new();
     for (f, footprint) in board.footprints.iter().enumerate().filter(|(f, _)| parts.is(*f, Class::Capacitor)) {
         let [a, b] = [&footprint.pads[0], &footprint.pads[1]];
-        for (rail, ground) in [(a, b), (b, a)] {
+        for (p, rail, ground) in [(0, a, b), (1, b, a)] {
             if rails.is_power(rail.net) && rails.is_ground(ground.net) {
-                decouplers.entry(rail.net).or_default().push(Decoupler { reference: board.footprints[f].reference().to_owned(), value: footprint.value().to_owned(), at: rail.pos });
+                decouplers.entry(rail.net).or_default().push(Decoupler { pad: (f, p), ground: ground.net, reference: board.footprints[f].reference().to_owned(), value: footprint.value().to_owned(), at: rail.pos });
             }
         }
     }
@@ -156,6 +177,7 @@ pub(super) fn decoupling(board: &Board, rails: &Rails, parts: &Parts) -> Pass {
             for &p in &pins {
                 let pos = footprint.pads[p].pos;
                 let nearest = caps.iter().map(|cap| (distance_mm(pos, cap.at), cap)).min_by(|a, b| a.0.total_cmp(&b.0)).expect("a rail with decouplers has one");
+                paired(DecouplingPair { ic_pad: (f, p), cap_pad: nearest.1.pad, rail: net, ground: nearest.1.ground, distance_nm: (nearest.0 * 1e6).round() as i64 });
                 if nearest.0 > DECOUPLING_REACH_MM {
                     far.push((p, nearest.0, nearest.1));
                 }

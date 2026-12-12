@@ -113,7 +113,10 @@ pub fn id_of(text: &str) -> Option<Kiid> {
 
 impl Names {
     pub fn build(engine: &Engine) -> Names {
-        let design = engine.design();
+        Self::for_design(engine.design())
+    }
+
+    pub(crate) fn for_design(design: &Design) -> Names {
         let mut names = Names::default();
         if let Some((_, board)) = &design.board {
             for (index, footprint) in board.footprints.iter().enumerate() {

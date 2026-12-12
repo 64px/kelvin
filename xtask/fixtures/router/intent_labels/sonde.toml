@@ -1,0 +1,49 @@
+board = "sonde"
+split = "holdout"
+net_count = 26
+reviewed_by = "unreviewed"
+
+# The clock runs from D1 through R10, U1C and R12 to the TCK/CCLK connectors.
+# D2 feeds VCC from the target supply. VCC_SENSE-ERROR* is a status line.
+
+[[labels]]
+net = "/CLK-D1"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/PWR_3,3-5V"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/TCK-CCLK"
+role = "clock"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "GND"
+role = "ground"
+source = "schematic"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U1C-D)"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "Net-(U1C-O)"
+role = "clock"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "VCC"
+role = "power"
+source = "schematic"
+reviewed_by = "unreviewed"

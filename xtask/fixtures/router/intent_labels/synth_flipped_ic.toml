@@ -1,0 +1,58 @@
+board = "synth_flipped_ic"
+split = "synthetic"
+net_count = 9
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/D0"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/D1"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/D2"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/D3"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/D4"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/D5"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/D6"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "/D7"
+role = "signal"
+source = "hand"
+reviewed_by = "unreviewed"
+
+[[labels]]
+net = "GND"
+role = "ground"
+source = "hand"
+reviewed_by = "unreviewed"

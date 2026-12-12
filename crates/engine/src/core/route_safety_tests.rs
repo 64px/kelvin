@@ -128,7 +128,7 @@ fn across_a_zone(name: &str, end: (f64, f64)) -> Value {
 
 fn zone_run(name: &str, end: (f64, f64), more: &[String], nets: &[&str]) -> Value {
     let (mut engine, _) = zone_board(name, end, more);
-    engine.apply_batch(&[call("board.autoroute", json!({ "nets": nets, "vias": false }))]).unwrap().output[0].clone()
+    engine.apply_batch(&[call("board.autoroute", json!({ "nets": nets, "vias": false, "timing": true }))]).unwrap().output[0].clone()
 }
 
 pub(super) fn zone_board(name: &str, end: (f64, f64), more: &[String]) -> (Engine, PathBuf) {
@@ -149,7 +149,10 @@ fn zone_cut_boundary_cases() {
     let cases: [(&str, fn()); 2] = [("a_track_that_would_cut_a_zone_in_two_is_refused", || {
                 let output = across_a_zone("zone-cut", (110.0, 112.0));
                 assert_eq!(output["routed"], 0, "{output}");
-                assert!(output["failed"][0]["reason"].as_str().unwrap().contains("cut a zone of GND"), "{output}");
+                assert!(output["failed"][0]["reason"].as_str().unwrap().contains("PlaneSplit: the route would cut a zone of GND"), "{output}");
+                let verify = &output["timing"]["verify"];
+                assert_eq!(verify["island_cuts"], 1, "{output}");
+                assert!(matches!(verify["refills"].as_u64(), Some(1..=2)), "{output}");
                         }),
         ("a_track_that_leaves_a_zone_in_one_piece_is_laid", || {
                 let output = across_a_zone("zone-whole", (110.0, 105.0));

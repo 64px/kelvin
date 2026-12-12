@@ -202,6 +202,21 @@ fn mm(x: f64, y: f64) -> V2 {
 }
 
 #[test]
+fn a_board_keepout_alone_activates_the_track_and_via_checks() {
+    let (mut board, file) = fixture();
+    for tracks in [true, false] {
+        board.zones[0].do_not_allow_tracks = tracks;
+        board.zones[0].do_not_allow_vias = !tracks;
+        let mut spec = Spec::read(&board, &file, None, None, &BTreeSet::from([1]), None);
+        let at = mm(115.0, 100.0);
+        assert_eq!(spec.has_disallows() && !spec.allows_track(1, F_CU, at), tracks);
+        assert_eq!(spec.has_disallows() && !spec.allows_via(1, at), !tracks);
+        assert!(spec.allows_track(1, B_CU, at));
+        assert!(spec.allows_via(1, mm(125.0, 100.0)));
+    }
+}
+
+#[test]
 fn via_counts_keepouts_and_disallow_rules_are_kept() {
     let (board, file) = fixture();
     let rules = crate::core::design::RulesText { text: Some(FIXTURE_RULES.to_string()), name: file.with_extension("kicad_dru").to_string_lossy().into_owned() };
@@ -322,7 +337,7 @@ fn the_order_and_the_json_name_what_was_understood() {
     let (byte, command, strobe, strobe_n) = (corpus.net("/DDR4-PS.DQ0"), corpus.net("/DDR4-PS.A0"), corpus.net("/DDR4-PS.DQS_P0"), corpus.net("/DDR4-PS.DQS_N0"));
     let spec = corpus.spec(&BTreeSet::from([byte, command, strobe, strobe_n]));
     let connections = [connection(byte, 10), connection(strobe, 20), connection(command, 30), connection(strobe_n, 20)];
-    let order = spec.order(&connections);
+    let order = spec.order(&connections, None);
     assert_eq!(&order[..2], [1, 3], "the pair first, its two nets together");
     let json = spec.json();
     assert_eq!(json["order"].as_array().unwrap().len(), 4);
