@@ -20,17 +20,14 @@ use kelvin_engine::project::env_vars::Environment;
 use kelvin_engine::project::library_table::LibraryTableType;
 use kelvin_engine::project::start_wizard::{
     LibrariesMode, SourceContents, apply_library_defaults, apply_settings_defaults, finish_libraries, installed_kicad, invalid_global_tables, is_kicad_source,
-    previous_version_paths, settings_need_user_input, source_contents, source_name, stock_tables_missing,
+    settings_need_user_input, source_contents, source_name, stock_tables_missing,
 };
-use kelvin_engine::project::user_settings_dir;
 use kelvin_engine::settings::settings_manager::is_settings_path_valid;
 use rune::{FileDialogOptions, TextEdit, Tx};
 use rune_kit::Kit;
 
-use crate::dialogs::session_only;
 use crate::shell::State;
 use crate::shell::keymap::{Action, Preset};
-use crate::theme::kit;
 
 pub use agents::Agents;
 pub use open_with::Choices;
@@ -185,20 +182,6 @@ fn wizard(s: &mut State) -> &mut StartWizard {
 }
 
 impl State {
-    pub fn check_start_wizard(&mut self) {
-        if session_only() {
-            return;
-        }
-        let Some(dir) = user_settings_dir() else { return };
-        let Some(mut open) = StartWizard::new(dir, Environment::from_process(), previous_version_paths(), kit(&self.theme.c)) else { return };
-        open.agents = Agents::of_this_computer();
-        let first_run = open.needs_settings;
-        self.open_start_wizard(open);
-        if first_run {
-            self.start_intro();
-        }
-    }
-
     pub fn open_start_wizard(&mut self, wizard: StartWizard) {
         self.start_wizard = Some(Box::new(wizard));
     }

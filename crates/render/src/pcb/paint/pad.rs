@@ -693,6 +693,14 @@ impl Painter<'_> {
         };
         let angle = if vertical { 90.0 } else { 0.0 };
         self.set_fill(false, true);
+        let active = PcbLayerId(self.st.active_layer);
+        let under = match layer.0 {
+            LAYER_PAD_FR_NETNAMES => F_CU,
+            LAYER_PAD_BK_NETNAMES => B_CU,
+            _ if is_copper_layer(active.0) && pad_is_on_layer(pad, active) => active,
+            _ if pad_is_on_layer(pad, F_CU) => F_CU,
+            _ => B_CU,
+        };
         if !netname.is_empty() {
             let chars = (super::track::printable_char_count(&netname) + 1).max(5) as f64;
             let mut tsize = (1.5 * padsize.0 / chars).min(size) * 0.85;
@@ -700,12 +708,12 @@ impl Painter<'_> {
                 tsize *= 0.9;
             }
             let y = (tsize * 1.4).min(y_net);
-            self.bitmap_text(&netname, at(y), angle, tsize, tsize * 0.9 / 6.0, true);
+            self.bitmap_text(&netname, at(y), angle, tsize, tsize * 0.9 / 6.0, true, Some(under.0));
         }
         if !pad_number.is_empty() {
             let chars = super::track::printable_char_count(&pad_number).max(3) as f64;
             let tsize = ((1.5 * padsize.0 / chars).min(size) * 0.85).min(size);
-            self.bitmap_text(&pad_number, at(-y_num), angle, tsize, tsize * 0.9 / 6.0, true);
+            self.bitmap_text(&pad_number, at(-y_num), angle, tsize, tsize * 0.9 / 6.0, true, Some(under.0));
         }
     }
 

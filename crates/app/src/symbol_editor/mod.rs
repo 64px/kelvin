@@ -15,7 +15,7 @@ use kelvin_engine::kiid::Kiid;
 use kelvin_engine::properties::symbol_view::SymbolView;
 use kelvin_engine::core::Call;
 use kelvin_engine::core::design::SCHEMATIC_COPY;
-use kelvin_engine::sch::pin_type_token;
+use kelvin_engine::sch::erc::describe::pin_type_text;
 use kelvin_engine::library::LibraryKind;
 use kelvin_engine::sch::field::FieldId;
 use kelvin_engine::sch::lib_symbol::{LibItem, LibSymbol, Pin, PowerKind, str_num_cmp_ignore_case};
@@ -757,7 +757,7 @@ impl State {
             _ => None,
         }).collect();
         pins.sort_by(|a, b| str_num_cmp_ignore_case(&a.number, &b.number));
-        editor.pin_rows = pins.into_iter().map(|pin| PinRow { id: pin.uuid, number: pin.number.clone(), name: if pin.name == "~" { String::new() } else { pin.name.clone() }, kind: pin_type_token(pin.kind).replace('_', " ") }).collect();
+        editor.pin_rows = pins.into_iter().map(|pin| PinRow { id: pin.uuid, number: pin.number.clone(), name: if pin.name == "~" { String::new() } else { pin.name.clone() }, kind: pin_type_text(pin.kind).to_owned() }).collect();
         editor.number_width = (editor.pin_rows.iter().map(|row| row.number.chars().count()).max().unwrap_or(0) as f32 * 7.5 + 4.0).clamp(28.0, 80.0);
         editor.next_pin = symbol.items.iter().filter_map(|item| match item {
             LibItem::Pin(pin) => pin.number.parse::<u32>().ok(),
@@ -816,7 +816,7 @@ fn field_key(name: &str) -> String {
 }
 
 fn zoom_fit_box(min: V2, max: V2) -> (V2, V2) {
-    const MARGIN_SCALE_FACTOR: f64 = 1.48;
+    const MARGIN_SCALE_FACTOR: f64 = 1.12;
     let grow = |lo: i32, hi: i32| {
         let (centre, half) = ((f64::from(lo) + f64::from(hi)) / 2.0, f64::from(hi - lo) / 2.0 * MARGIN_SCALE_FACTOR);
         ((centre - half) as i32, (centre + half) as i32)

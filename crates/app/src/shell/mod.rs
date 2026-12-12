@@ -43,6 +43,7 @@ pub mod agentbar;
 mod number_step;
 mod states_scene;
 mod scene_table;
+mod settings_load;
 pub use scene_table::SCENES;
 mod reorderable;
 mod repeat;
@@ -355,7 +356,7 @@ pub(crate) mod gap_list;
 pub(crate) mod kicad_source;
 mod sheets;
 mod stage;
-mod toasts;
+pub(crate) mod toasts;
 pub(crate) mod tools;
 #[path = "../viewer3d/mod.rs"]
 pub(crate) mod viewer3d;
@@ -645,6 +646,7 @@ pub struct State {
     Tab pub remote_symbols: Option<Box<crate::remote_symbols::RemoteSymbols>>,
     Tab pub remote_panel: Option<Box<crate::remote_panel::RemotePanel>>,
     Tab pub start_wizard: Option<Box<crate::start_wizard::StartWizard>>,
+    Window pub first_run: Option<Box<crate::first_run::FirstRun>>,
     Window pub follow_system: bool,
     Window pub system_dark: std::cell::Cell<Option<bool>>,
     Window pub(crate) reduced_motion: std::cell::Cell<bool>,
@@ -719,19 +721,8 @@ pub fn init() -> State {
     }
     s.calculator = calculator.map(Box::new);
     s.ui.advanced = kelvin_engine::project::advanced_config::AdvancedConfig::from_user_settings();
-    s.ui.common = Box::new(crate::dialogs::app_settings(new_common_settings));
-    s.ui.habits = habits::Habits::load(kelvin_engine::project::user_settings_dir().as_deref());
-    s.apply_habits();
-    s.ui.toolbars = Box::new(toolbar_config::Toolbars::load());
-    s.ui.eeschema = Box::new(crate::dialogs::app_settings(new_eeschema_settings));
-    s.ui.pcbnew = Box::new(crate::dialogs::app_settings(new_pcbnew_settings));
-    s.appearance.set_visible(kelvin_engine::settings::layer_ids::LAYER_RATSNEST, s.ui.pcbnew.pcb_display_ratsnest_global);
-    s.follow_system = crate::preferences::appearance::follows_system_at_start();
-    s.check_start_wizard();
-    *s.ui.symbol_editor = crate::dialogs::app_settings(new_symbol_editor_settings);
-    *s.ui.footprint_editor = crate::dialogs::app_settings(new_footprint_editor_settings);
-    *s.ui.pl_editor = crate::dialogs::app_settings(new_pl_editor_settings);
-    s.symbol_editor.hide_electrical_types = !s.ui.symbol_editor.show_pin_electrical_type;
+    s.load_app_settings();
+    s.check_first_run();
     if let (true, Some((width, height))) = (args.headless(), args.size) {
         let [_, _, free_w, free_h] = frame::Frame::of(&s, [width, height]).free();
         for canvas in &mut s.canvases {
@@ -961,6 +952,7 @@ impl State {
             remote_symbols: None,
             remote_panel: None,
             start_wizard: None,
+            first_run: None,
             follow_system: false,
             system_dark: std::cell::Cell::new(None),
             reduced_motion: std::cell::Cell::new(false),
@@ -1824,7 +1816,7 @@ impl State {
                 self.last_changed = 0;
                 self.last_output = applied.output.first().cloned().unwrap_or_default();
                 if let [call] = calls
-                    && let Some(title) = words::no_op_title(&call.command)
+                    && let Some(title) = words::no_op_title(&call.command).filter(|_| call.args["dry_run"] != true)
                 {
                     self.toast(title, words::NOTHING_CHANGED, false);
                 }
@@ -2627,6 +2619,7 @@ impl State {
             Action::ToggleOverrideItemColors => self.toggle_override_item_colors(),
             Action::RemapSymbols => crate::dialogs::open(self, &crate::dialogs::sch::REMAP_SYMBOLS),
             Action::DiffSymbol => self.diff_selected_symbol(),
+            Action::ComingFromKicad => palette::hotkeys::open_differs(self),
             Action::Hotkeys => palette::hotkeys::open(self),
             Action::About => palette::about::open(self),
             Action::AppearanceLight => self.set_appearance_of_app(crate::theme::Appearance::Porcelain),
@@ -2880,6 +2873,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if confirm::on_key(s, ev, tx) {
         return true;
     }
+    if s.first_run.is_some() {
+        return crate::first_run::on_key(s, ev, tx);
+    }
     if viewer3d::switcher::on_key(s, ev, tx) {
         return true;
     }
@@ -3042,6 +3038,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         return drawing_sheet_editor::poll(s, now, tx);
     }
     crate::intro::poll(s, now, tx);
+    let first_run = crate::first_run::poll(s, now, tx);
     let restyled = s.follow_system_appearance();
     s.ui.now = now;
     let sliding = dock::poll(s, now);
@@ -3073,7 +3070,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let copied = s.take_clipboard(tx) | s.take_footprint_export(tx) | s.take_workbook_save_as(tx) | s.take_symbol_svg(tx) | s.take_symbol_import(tx) | s.take_symbol_view_png(tx) | s.take_footprint_view_png(tx) | s.take_append_board(tx) | s.take_migrate_3d_file(tx) | s.take_datasheet_choice(tx) | s.take_save_board(tx) | tools::take_sheet_file(s, tx) | drawing_sheet_editor::take_save_as(s, tx);
     let checked = s.take_check(tx) | s.take_simulation(tx) | s.take_footprints(tx) | s.take_autoplace(tx);
     let versioned = s.take_saved() | s.poll_backup() | s.vcs_take() | s.vcs_tick() | s.autosave_tick(now) | find_bar::poll(s) | s.take_zone_fill() | s.catch_up_sheet_emphasis() | tools::take_autoroute(s) | s.poll_stand_in_note() | workspace::poll(s, now);
-    let asked = crate::project_manager::poll(s, now, tx) | s.take_python_check() | palette::form_export::poll(s) | crate::pcm_dialog::poll(s) | crate::update_notice::poll(&mut s.updates) | crate::start_wizard::poll(s) | restyled | crate::remote_symbols::poll(s) | crate::remote_panel::poll(s);
+    let asked = crate::project_manager::poll(s, now, tx) | s.take_python_check() | palette::form_export::poll(s) | crate::pcm_dialog::poll(s) | crate::update_notice::poll(&mut s.updates) | crate::start_wizard::poll(s) | first_run | restyled | crate::remote_symbols::poll(s) | crate::remote_panel::poll(s);
     let built = s.take_3d_build(now) | s.take_studio_capture() | s.take_stock_models() | s.take_footprint_3d(now) | s.take_3d_export(tx) | s.take_models_browse(tx) | s.take_3d_scene_aim() | s.take_3d_scene_viewports() | s.viewer3d.step_move(now);
     let gerbers = s.take_gerbers(tx) | s.track_measure() | crate::navlib::poll(s);
     let called = s.agent_events() | agentbar::poll(s) | s.plugins_poll() | s.take_plugin_run() | s.take_api() | s.take_console_output();
@@ -3144,6 +3141,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         return compare;
     }
     let [window_w, window_h] = cx.layout_size("shell").unwrap_or([1440.0, 900.0]);
+    if s.first_run.is_some() {
+        return crate::first_run::root(s, [window_w, window_h], cx.is_reduced_motion());
+    }
     let (width, height) = cx.viewport();
     let frame = frame::Frame::of(s, [width, height]);
     let e = space::EDGE;
@@ -3191,17 +3191,16 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(strips.then(|| gerbview::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(strips.then(|| viewer3d::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(has_notice.then(|| frame.pin_in_free(free_notices, Some(56.0), Some(0.0), None, Some(0.0))))
-        .children(vertex_pane::overlay(s))
         .children(proposal_card(s, &frame))
         .children(agentbar::view(s).map(|bar| frame.pin_in_free(row().key("agent-bar-row").justify_center().child(bar.tab_index(2)), None, Some(0.0), Some(agent_bottom), Some(0.0))))
         .child(col().key("notices").pin(None, None, Some(frame.inspector + e), Some(frame.dock + frame.rail + if welcome && s.support.due.is_some() { e } else { toasts::LIFT })).gap(8.0).items_end().children(crate::support::card(s)).child(toasts::view(s)))
         .children((!welcome).then(|| chrome_stop(rail::view(s, &frame), 8)))
         .children(tools::layer(s))
-        .children(s.calculator.as_ref().map(|calculator| crate::calculator::view(s, calculator)))
+        .children(s.calculator.as_ref().map(|calculator| crate::calculator::view(s, calculator, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
         .children(s.ui.palette_open.then(|| palette::view(s, window_h)))
         .children(chooser::view(s, window_h))
-        .children(sheet_pin::view(s, window_h))
-        .children(sheet_sync::view(s, window_h))
+        .children(sheet_pin::view(s, cx.layout_size("shell").unwrap_or([1440.0, window_h])))
+        .children(sheet_sync::view(s, cx.layout_size("shell").unwrap_or([1440.0, window_h])))
         .children(palette::menu::view(s, cx.layout_size("shell").unwrap_or([1440.0, window_h]), s.palette.menu.as_ref().and_then(|menu| menu.anchor).and_then(|key| cx.layout(key))).filter(|_| !simulator_over))
         .children(inspector::overlay(s))
         .children(checks::overlay(s))
@@ -3249,7 +3248,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(s.sim_model_dialog.as_ref().map(|d| crate::sim_model_dialog::view(s, d, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
         .children(s.start_wizard.as_ref().map(|p| crate::start_wizard::view(s, p, cx.layout_size("shell").unwrap_or([1280.0, window_h]))))
         .children(confirm::view(s, cx.layout_size("shell").unwrap_or([1280.0, window_h])))
-        .children(crate::report_dialog::view(s))
+        .children(crate::report_dialog::view(s, cx.layout_size("shell").unwrap_or([1280.0, window_h])))
         .children(s.ui.control_states.then(|| states_scene::view(s)))
         .children(crate::intro::view(s, cx.is_reduced_motion()))
 }

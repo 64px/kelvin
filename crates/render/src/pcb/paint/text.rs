@@ -346,7 +346,8 @@ impl Painter<'_> {
         (self.gal.fill, self.gal.stroke) = keep;
     }
 
-    pub fn bitmap_text(&mut self, text: &str, pos: V2, angle_deg: f64, size: f64, pen: f64, bold: bool) {
+    #[allow(clippy::too_many_arguments)]
+    pub fn bitmap_text(&mut self, text: &str, pos: V2, angle_deg: f64, size: f64, pen: f64, bold: bool, halo: Option<i32>) {
         let s = size.round() as i32;
         if s <= 0 || text.is_empty() {
             return;
@@ -367,6 +368,13 @@ impl Painter<'_> {
             keep_upright: false,
         };
         let glyphs = get_font("", bold, false, &[]).draw(text, pos, V2::ZERO, &attrs, &Metrics::DEFAULT);
+        let extra = (4.0 * self.st.world_per_pixel).min(pen.max(1.0));
+        if let Some(under) = halo.filter(|_| extra > 0.0 && !self.st.display.plotting && !self.st.display.printing) {
+            let keep = self.gal.paint;
+            self.gal.paint.layer = under;
+            self.draw_glyphs(&glyphs, pen.max(1.0) + extra);
+            self.gal.paint = keep;
+        }
         self.draw_glyphs(&glyphs, pen.max(1.0));
     }
 

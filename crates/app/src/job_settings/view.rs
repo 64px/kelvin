@@ -1,12 +1,12 @@
 // Port of KiCad 10.0.8 kicad/dialogs/dialog_copyfiles_job_settings_base.cpp and dialog_executecommand_job_settings_base.cpp (the layout of the constructors) in Kelvin's look.
 
-use rune::{Cursor, El, ScrollSpec, col, el, row, spacer, text};
+use rune::{Cursor, El, ScrollSpec, col, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextArea, TextInput};
 
 use super::{JobSettings, Kind, RUNTIME_VALUE};
 use crate::shell::State;
-use crate::shell::chrome::caps;
-use crate::theme::{Colors, radius, space, text as ty};
+use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
+use crate::theme::{Colors, radius, text as ty};
 
 const ROW_H: f32 = 28.0;
 const LABEL_W: f32 = 110.0;
@@ -96,33 +96,28 @@ fn execute(p: &JobSettings, c: &Colors) -> Vec<El> {
 
 pub fn view(s: &State, p: &JobSettings, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let w = (if p.kind == Kind::Execute { 760.0_f32 } else { 560.0 }).min(window[0] - 2.0 * space::EDGE);
-    let title = row().h(48.0).px(20.0).gap(16.0).items_center().child(text(p.kind.title()).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
     let body = if p.kind == Kind::Execute { execute(p, c) } else { copy_files(p, c) };
     let error = p.error.clone().map(|message| row().px(20.0).py(4.0).child(text(message).font(ty::LABEL).color(c.error).wrap()));
-    let cancel = Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.job_settings_close()).build(&p.kit).key("job-cancel");
-    let ok = Button::new("OK").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.job_settings_ok()).build(&p.kit).key("job-ok");
-    let sheet = col()
-        .key("job-settings")
-        .w(w)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(p.kind.title())
-        .child(title)
-        .children(body)
-        .children(error)
-        .child(row().h(56.0).px(20.0).gap(8.0).items_center().child(spacer()).child(cancel).child(ok));
-    el().key("job-settings-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.job_settings_close();
-        })
-        .center()
-        .child(sheet)
+    let content = col().w_full().children(body).children(error);
+    let spec = Spec {
+        key: "job-settings",
+        scrim: "job-settings-scrim",
+        content: "job-settings-content",
+        role: "dialog",
+        title: p.kind.title().to_owned(),
+        subject: None,
+        width: Width::Fixed(if p.kind == Kind::Execute { 760.0 } else { 560.0 }),
+        height_hint: None,
+        top: None,
+        click_outside: false,
+        close: Some(State::job_settings_close),
+    };
+    let footer = Footer::Actions {
+        summary: None,
+        error: false,
+        extra: Vec::new(),
+        cancel: Some(("Cancel", State::job_settings_close)),
+        primary: Primary::Ready { key: "job-ok".to_owned(), label: "OK".to_owned(), press: State::job_settings_ok },
+    };
+    dialog(s, window, spec, Body::Scroll(content), footer)
 }
