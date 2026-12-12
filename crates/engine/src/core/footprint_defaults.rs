@@ -23,7 +23,7 @@ pub fn defaults(file: &ProjectFile) -> BTreeMap<String, String> {
 }
 
 pub fn placement_default(file: &ProjectFile, lib_id: &str, lib_footprint: &str) -> Option<String> {
-    (!lib_footprint.is_empty()).then(|| lookup(file, lib_id)).flatten()
+    lib_footprint.is_empty().then(|| lookup(file, lib_id)).flatten()
 }
 
 pub(super) const SET_DEFAULTS: CommandDef = CommandDef {

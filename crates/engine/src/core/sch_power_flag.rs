@@ -144,7 +144,11 @@ mod tests {
                 }
             }
         }
-        panic!("no {lib_id} pin at {at:?}");
+        let found: Vec<String> = screen.items.iter().filter_map(|item| match item {
+            SchItem::Symbol(symbol) if symbol.lib_id.format() == lib_id => Some(format!("{:?}", wires::symbol_pins(symbol, screen.lib_symbols.get(&symbol.sch_symbol_library_name())).iter().map(|pin| pin.position).collect::<Vec<_>>())),
+            _ => None,
+        }).collect();
+        panic!("no {lib_id} pin at {at:?}; pins: {found:?} keys: {:?}", screen.lib_symbols.keys().collect::<Vec<_>>());
     }
 
     fn placed_flag(engine: &crate::core::Engine) -> Option<(Symbol, V2)> {
