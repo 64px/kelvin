@@ -114,10 +114,69 @@ fn design_rules(options: &Options, board: &Board) -> Vec<Check> {
     checks
 }
 
+pub fn digest(bytes: &[u8]) -> String {
+    blake3::hash(bytes).to_hex().to_string()
+}
+
+pub fn revision(board: &Path) -> Result<Value, FabError> {
+    let mut hashes = serde_json::Map::new();
+    for ext in ["kicad_pcb", "kicad_pro", "kicad_dru"] {
+        let path = board.with_extension(ext);
+        let file = match fs::File::open(&path) {
+            Ok(file) => file,
+            Err(error) if ext != "kicad_pcb" && error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(FabError::Io(path, error)),
+        };
+        let mut hash = blake3::Hasher::new();
+        hash.update_reader(file).map_err(|error| FabError::Io(path, error))?;
+        hashes.insert(ext.into(), json!(hash.finalize().to_hex().to_string()));
+    }
+    Ok(Value::Object(hashes))
+}
+
+pub fn verify_zip(board: &Board, path: &Path, expected: &Value, zip_hash: &str) -> Result<(), FabError> {
+    use std::io::Read;
+    const LIMIT: u64 = 128 * 1024 * 1024;
+    let mut bytes = Vec::new();
+    fs::File::open(path).and_then(|file| file.take(LIMIT + 1).read_to_end(&mut bytes)).map_err(|error| FabError::Io(path.to_owned(), error))?;
+    if bytes.len() as u64 > LIMIT {
+        return Err(FabError::Invalid("fabrication ZIP exceeds 128 MiB".into()));
+    }
+    let entries = crate::gerber::ZipEntry::fabrication(&bytes).map_err(|error| FabError::Invalid(error.to_string()))?;
+    if expected.as_object().map(|files| files.len()) != Some(entries.len()) {
+        return Err(FabError::Invalid("ZIP file count differs from the export".into()));
+    }
+    let mut copper = Vec::new();
+    for entry in entries {
+        if expected.get(&entry.name).and_then(Value::as_str) != Some(digest(&entry.data).as_str()) {
+            return Err(FabError::Invalid(format!("{} in the ZIP differs from the export", entry.name)));
+        }
+        let header = String::from_utf8_lossy(&entry.data[..entry.data.len().min(8192)]);
+        let function = preflight::file_function(&header);
+        if function.starts_with("Copper,") {
+            copper.push(function.to_string());
+        }
+    }
+    let mut wanted: Vec<_> = board.enabled_layers.cu_stack().into_iter().map(|layer| {
+        let attribute = crate::pcb::plot::pcbplot::gerber_file_function_attribute(board, layer);
+        preflight::file_function(&attribute).to_string()
+    }).collect();
+    wanted.sort();
+    copper.sort();
+    if copper != wanted {
+        return Err(FabError::Invalid(format!("ZIP copper layers {copper:?} differ from the board {wanted:?}")));
+    }
+    if digest(&bytes) != zip_hash {
+        return Err(FabError::Invalid("ZIP bytes differ from the export".into()));
+    }
+    Ok(())
+}
+
 pub fn build(options: &Options) -> Result<Bundle, FabError> {
     let absolute = |path: &Path| std::path::absolute(path).map_err(|error| FabError::Io(path.to_path_buf(), error));
     let options = Options { board: absolute(&options.board)?, out: absolute(&options.out)?, ..*options };
     let house = options.house;
+    let source = revision(&options.board)?;
     let board = load(&options.board)?;
     let stem = options.board.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
     directory(&options.out)?;
@@ -135,7 +194,12 @@ pub fn build(options: &Options) -> Result<Bundle, FabError> {
     let output = |suffix: &str| options.out.join(format!("{base}{suffix}"));
     let zip = output("-gerbers.zip");
     let archived: Vec<(&str, &[u8])> = files.iter().map(|(name, bytes)| (name.as_str(), bytes.as_slice())).collect();
-    write(&zip, &archive::zip(&archived, &DateTime::now()).map_err(|error| FabError::Export(error.to_string()))?)?;
+    let packed = archive::zip(&archived, &DateTime::now()).map_err(|error| FabError::Export(error.to_string()))?;
+    let zip_hash = digest(&packed);
+    write(&zip, &packed)?;
+    drop(packed);
+    let hashes: Value = files.iter().map(|(name, bytes)| (name.clone(), json!(digest(bytes)))).collect();
+    verify_zip(&board, &zip, &hashes, &zip_hash)?;
 
     let assembly = assembly(house, &board, &parts(&board, &options.board), options.smd_only).map_err(FabError::Invalid)?;
     let (bom, cpl) = (output("-bom.csv"), output("-cpl.csv"));
@@ -149,7 +213,20 @@ pub fn build(options: &Options) -> Result<Bundle, FabError> {
 
     let produced = preflight::read(&files);
     let mut checks = board_checks(house, &board);
-    checks.extend(produced_checks(&board, &produced));
+    let board_failed = checks.iter().any(|check| check.level == Level::Fail);
+    let folder_matches = files.iter().all(|(name, bytes)| {
+        use std::io::Read;
+        let mut written = Vec::new();
+        fs::File::open(gerber_directory.join(name)).and_then(|file| file.take(bytes.len() as u64 + 1).read_to_end(&mut written)).is_ok() && &written == bytes
+    });
+    checks.push(Check::new(if folder_matches { Level::Pass } else { Level::Fail }, "Gerber folder", if folder_matches { "Exported files match" } else { "Exported files changed on disk" }));
+    checks.push(Check::new(Level::Pass, "Fabrication ZIP", "All archived files match the export"));
+    for mut check in produced_checks(&board, &produced) {
+        if check.level == Level::Warn {
+            check.level = Level::Fail;
+        }
+        checks.push(check);
+    }
     checks.extend(not_filled);
     checks.extend(design_rules.into_iter().flatten());
     checks.extend(assembly_checks(house, &assembly));
@@ -183,7 +260,15 @@ pub fn build(options: &Options) -> Result<Bundle, FabError> {
     let report = output("-report.json");
     let listed: Vec<Value> = checks.iter().map(|check| json!({ "level": check.level.word().to_lowercase(), "title": check.title, "detail": check.detail })).collect();
     let tally = |level: Level| checks.iter().filter(|check| check.level == level).count();
+    if revision(&options.board)? != source {
+        return Err(FabError::Invalid("the board or its settings changed during export".into()));
+    }
     let summary = json!({
+        "revision_blake3": source,
+        "files_blake3": hashes,
+        "zip_blake3": zip_hash,
+        "board_preflight": if board_failed { "failed" } else { "passed" },
+        "drc_run": options.drc,
         "house": house.id(),
         "board": file_name(&options.board),
         "size_mm": [mm(i64::from(size.width)), mm(i64::from(size.height))],
