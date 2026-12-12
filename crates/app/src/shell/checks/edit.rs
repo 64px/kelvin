@@ -245,6 +245,9 @@ fn command(checker: Checker, name: &str) -> String {
 }
 
 fn apply(s: &mut State, calls: Vec<Call>) {
+    if s.refused_while_autorouting() {
+        return;
+    }
     let Some(engine) = s.engine.as_mut() else { return };
     if let Err(error) = engine.apply_batch(&calls) {
         let words = s.command_error_words(&error.command, &error.error);

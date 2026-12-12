@@ -38,7 +38,7 @@ impl Corpus {
             text: std::fs::read(&dru).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
             name: dru.to_string_lossy().into_owned(),
         };
-        Spec::read(&self.board, &self.file, self.project.as_ref(), Some(&rules), nets)
+        Spec::read(&self.board, &self.file, self.project.as_ref(), Some(&rules), nets, None)
     }
 
     fn layer(&self, name: &str) -> PcbLayerId {
@@ -205,7 +205,7 @@ fn mm(x: f64, y: f64) -> V2 {
 fn via_counts_keepouts_and_disallow_rules_are_kept() {
     let (board, file) = fixture();
     let rules = crate::core::design::RulesText { text: Some(FIXTURE_RULES.to_string()), name: file.with_extension("kicad_dru").to_string_lossy().into_owned() };
-    let mut spec = Spec::read(&board, &file, None, Some(&rules), &BTreeSet::from([1, 2]));
+    let mut spec = Spec::read(&board, &file, None, Some(&rules), &BTreeSet::from([1, 2]), None);
     assert_eq!((spec.net(1).unwrap().via_count_max, spec.net(2).unwrap().via_count_max), (Some(2), None));
     assert!(!spec.allows_track(1, F_CU, mm(115.0, 100.0)), "inside the keepout");
     assert!(spec.allows_track(1, B_CU, mm(115.0, 100.0)), "the keepout is on F.Cu only");
@@ -280,7 +280,7 @@ fn a_cached_answer_equals_a_fresh_one_on_corpus_boards() {
     }
     let (board, file) = fixture();
     let rules = crate::core::design::RulesText { text: Some(FIXTURE_RULES.to_string()), name: file.with_extension("kicad_dru").to_string_lossy().into_owned() };
-    let mut spec = Spec::read(&board, &file, None, Some(&rules), &BTreeSet::from([1, 2]));
+    let mut spec = Spec::read(&board, &file, None, Some(&rules), &BTreeSet::from([1, 2]), None);
     let points: Vec<V2> = (0..60).flat_map(|x| (0..12).map(move |y| mm(100.0 + 0.5 * f64::from(x) + 0.013, 91.0 + 1.7 * f64::from(y)))).collect();
     let (spent, queries) = cached_equals_uncached(&mut spec, &[1, 2], &[F_CU, B_CU], &points);
     println!("fixture: {queries} questions, {spent} rule engine runs");

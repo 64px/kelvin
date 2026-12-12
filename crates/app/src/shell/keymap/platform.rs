@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::dialogs::session_only;
 use crate::update_notice::{remember_in, section};
-use rune::{KeyPlatform, Keybind};
+use rune::{ChordKey, KeyPlatform, Keybind};
 
 use super::{Action, Preset, kicad_chord};
 
@@ -17,6 +17,14 @@ pub const MAC_RESERVED: &[&str] = &[
 
 pub fn mod_name() -> &'static str {
     if KeyPlatform::current() == KeyPlatform::Mac { "Cmd" } else { "Ctrl" }
+}
+
+pub fn needs_fn(chord: &rune::Chord) -> bool {
+    match chord.key() {
+        ChordKey::Home | ChordKey::End | ChordKey::PageUp | ChordKey::PageDown | ChordKey::Delete => true,
+        ChordKey::Function(n) => (1..=12).contains(&n),
+        _ => false,
+    }
 }
 
 pub fn alt_name() -> &'static str {
