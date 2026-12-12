@@ -12,6 +12,7 @@ use super::job_run;
 use super::keymap::Action;
 use super::palette::form::{ExportSpec, Extras, Form, Input, JobOption, JobSpec, always, no_preview, Runner, Task};
 use super::State;
+use crate::shell::feedback::Kind;
 
 const IPC_ARGS: [ArgDef; 10] = [
     ArgDef::new("units", ArgKind::Text, "").values(&["mm", "in"]).default("\"mm\""),
@@ -286,7 +287,7 @@ impl State {
     pub(super) fn board_files(&mut self, action: Action) {
         let Some(spec) = spec_of(action) else { return };
         let Some(mut form) = Form::of_export(self, spec) else {
-            self.toast(spec.job.map_or("Export", |job| job.title), "The project has no board.", false);
+            self.say(Kind::Refusal { near: None }, spec.job.map_or("Export", |job| job.title), "The project has no board.");
             return;
         };
         if action == Action::ExportIpc2581

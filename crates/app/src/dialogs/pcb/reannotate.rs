@@ -7,6 +7,7 @@ use super::LENGTH;
 use crate::dialogs::{Button, Control, Dialog, Values, no_check, no_close, title_key, unchanged};
 use crate::shell::State;
 use crate::shell::palette::form::{self, Form};
+use crate::shell::feedback::Kind;
 
 static CONTROLS: [Control; 13] = [
     Control::new(ArgDef::new("sort", ArgKind::Text, "").values(&["0", "1", "2", "3", "4", "5", "6", "7"]).default("\"0\""), "Footprint order", "Footprint Order")
@@ -85,7 +86,7 @@ fn preview(s: &mut State) {
     let mut args = args(&form.values(), form);
     args.insert("dry_run".into(), Value::Bool(true));
     if let Err(error) = s.engine_apply(Call { command: "board.reannotate".into(), args: Value::Object(args) }) {
-        s.toast("Not done", error, false);
+        s.say(Kind::Refusal { near: None }, "Not done", error);
         return;
     }
     form::record_messages(s);

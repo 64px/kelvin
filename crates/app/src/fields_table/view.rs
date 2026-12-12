@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, spacer, text, text_input};
+use rune::{Cursor, El, GrowthSpec, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text, text_input};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Select, SelectAppearance, TextInput};
 
 use super::export::Tab;
@@ -10,15 +10,13 @@ use super::export_view::{self, tabs};
 use super::variants;
 use super::panel::{SIDE_W, controls};
 use super::{Column, FieldsTable, INDETERMINATE, Scope, Step, TITLE, cell_key, row_key, table};
-use crate::shell::chrome::caps;
+use crate::shell::dialog_shell;
 use crate::shell::model::typed_text;
 use crate::shell::{State, icons};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
 const WIDTH: f32 = 1120.0;
 const HEIGHT: f32 = 700.0;
-const HEADER_H: f32 = space::DIALOG_HEADER_H;
-const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const TOOLBAR_H: f32 = 52.0;
 const ROW_H: f32 = 28.0;
 const GRID_HEAD_H: f32 = 30.0;
@@ -236,7 +234,7 @@ fn grid(_s: &State, t: &FieldsTable, c: &Colors) -> El {
         return col().grow(1.0).center().gap(4.0).child(text("No column is shown").font(ty::BODY_STRONG).color(c.ink)).child(text("Tick Show next to a field to see its column.").font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("fields-rows").growth(GrowthSpec::default()).virtual_rows(display_rows(t).len(), ROW_H, grid_key, grid_row);
-    col().grow(1.0).min_h(0.0).child(header(t, c)).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(rows))
+    col().grow(1.0).min_h(0.0).child(header(t, c)).child(col().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows))
 }
 
 fn toolbar(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>) -> El {
@@ -283,64 +281,48 @@ fn toolbar(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>) -> El {
     row().h(TOOLBAR_H).px(16.0).gap(16.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(filter).child(scope).child(group)
 }
 
-fn footer(s: &State, t: &FieldsTable, c: &Colors) -> El {
-    let count = t.rows.len();
-    let line = if t.filter.text.trim().is_empty() || t.total == count {
-        format!("{count} {}", if count == 1 { "row" } else { "rows" })
-    } else {
-        format!("{count} of {} rows", t.total)
-    };
-    let (message, ink) = match &t.status {
-        Some(status) => (status.text.clone(), if status.error { c.error } else { c.ink }),
-        None => (line, c.ink_muted),
-    };
-    let undo = t.status.as_ref().is_some_and(|status| status.undo).then(|| {
-        Button::new("Undo").variant(ButtonVariant::Ghost).control_size(ControlSize::Regular).shortcut(s.keymap.binding(crate::shell::keymap::Action::Undo).keys.label()).on_press(|s: &mut State| s.fields_table_history(false)).build(&t.kit).key("fields-undo")
-    });
-    row().h(FOOTER_H)
-        .px(16.0)
-        .gap(12.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(text(message).font(ty::LABEL).color(ink).truncate().min_w(0.0).shrink())
-        .children(undo)
-        .child(spacer())
-        .child(Button::new("Close").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_fields_table()).build(&t.kit).default_button())
-}
-
 pub fn view(s: &State, t: &FieldsTable, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let h = HEIGHT.min(window[1] - 2.0 * space::EDGE);
-    let room = h - FOOTER_H - HEADER_H;
     let mut layer = Vec::new();
-    let title = row().h(HEADER_H).px(16.0).gap(16.0).items_center().child(text(TITLE).font(ty::BODY_STRONG).color(c.ink)).child(tabs(t, c)).child(spacer()).child(caps(c, &["Esc".into()]));
     let (side, body) = match t.tab {
-        Tab::Edit => (controls(t, c), col().grow(1.0).min_w(0.0).h(room).child(toolbar(t, c, &mut layer)).child(variants::strip(t, c, &mut layer)).child(grid(s, t, c))),
-        Tab::Export => (export_view::side(t, c), export_view::body(t, c).h(room)),
+        Tab::Edit => (controls(t, c), col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(toolbar(t, c, &mut layer)).child(variants::strip(t, c, &mut layer)).child(grid(s, t, c))),
+        Tab::Export => (export_view::side(t, c), export_view::body(t, c).h_full()),
     };
-    let sheet = col()
-        .key("fields-table")
-        .w(w)
-        .h(h)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(TITLE)
-        .child(title)
-        .child(row().h(room).child(side.h(room).w(SIDE_W)).child(body))
-        .child(footer(s, t, c));
-    el().key("fields-table-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.close_fields_table();
-        })
-        .center()
-        .child(sheet)
-        .children(layer)
+    let content = col()
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .child(row().h(space::DIALOG_HEADER_H).px(16.0).gap(16.0).items_center().child(tabs(t, c)))
+        .child(row().grow(1.0).min_h(0.0).child(side.h_full().w(SIDE_W)).child(body));
+    let spec = dialog_shell::Spec {
+        key: "fields-table",
+        scrim: "fields-table-scrim",
+        content: "fields-table-content",
+        role: "dialog",
+        title: TITLE.to_owned(),
+        subject: None,
+        width: dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 },
+        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        top: None,
+        click_outside: false,
+        close: Some(State::close_fields_table),
+    };
+    let count = t.rows.len();
+    let (summary, error) = match &t.status {
+        Some(status) => (Some(status.text.clone()), status.error),
+        None if !t.filter.text.trim().is_empty() && count != t.total => (Some(format!("{count} of {} rows", t.total)), false),
+        None => (Some(format!("{count} {}", if count == 1 { "row" } else { "rows" })), false),
+    };
+    let mut extra = Vec::new();
+    if t.status.as_ref().is_some_and(|status| status.undo) {
+        extra.push(dialog_shell::Action::new("fields-undo", "Undo", |s: &mut State, _tx| s.fields_table_history(false)));
+    }
+    let footer = dialog_shell::Footer::Actions {
+        summary,
+        error,
+        extra,
+        cancel: None,
+        primary: dialog_shell::Primary::Ready { key: "fields-close".to_owned(), label: "Close".to_owned(), press: State::close_fields_table },
+    };
+    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).children(layer)
 }

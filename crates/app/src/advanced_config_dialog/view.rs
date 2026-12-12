@@ -77,7 +77,6 @@ pub fn view(s: &State, p: &EditAdvancedConfig, window: [f32; 2]) -> El {
         width: Width::Fixed(WIDTH),
         height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
         top: None,
-        side: false,
         click_outside: false,
         close: Some(cancel),
     };

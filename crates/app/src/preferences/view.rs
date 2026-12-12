@@ -1,8 +1,8 @@
 // Port of KiCad 10.0.8 common/dialogs/dialog_configure_preferences.cpp: the page list and the page of Preferences in Kelvin's look.
 
 use kelvin_engine::settings::color4d::Color4d;
-use rune::{Color, Cursor, El, Key, ScrollSpec, col, el, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, TextInput};
+use rune::{Color, Cursor, El, Key, ScrollSpec, col, el, row, text};
+use rune_kit::{Checkbox, TextInput};
 
 use super::pages::{FP_LAYERS, Maintenance, PAGES, Row};
 use super::text_items::text_item_of;
@@ -11,15 +11,14 @@ use crate::shell::toolbar_config::ToolbarEditor;
 use super::{COLOR_PREVIEW_SIZE, Preferences, TITLE, edit_of, filter_of};
 use kelvin_app::canvas::CANVAS_MARK;
 use crate::shell::{PREVIEW, State};
-use crate::shell::chrome::{caps, group_label};
+use crate::shell::chrome::group_label;
+use crate::shell::dialog_shell;
 use crate::shell::inspector::color::{self, Host};
 use crate::shell::palette::form::chip;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
 const WIDTH: f32 = 980.0;
 const HEIGHT: f32 = 680.0;
-const HEADER_H: f32 = space::DIALOG_HEADER_H;
-const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const TREE_W: f32 = 220.0;
 const LABEL_W: f32 = 340.0;
 const FIELD_W: f32 = 120.0;
@@ -29,7 +28,7 @@ const ROW_H: f32 = 30.0;
 
 fn tree(p: &Preferences, c: &Colors) -> El {
     let search = TextInput::new(&p.filter).width(None).label("Search settings").placeholder(" Search settings").text_style(ty::LABEL).height(28.0).on_edit(filter_of).build(&p.kit).key("preferences-search");
-    let mut pages = col().key("preferences-pages").grow(1.0).min_h(0.0).gap(2.0).scroll(ScrollSpec { stick_bottom: false });
+    let mut pages = col().key("preferences-pages").grow(1.0).min_h(0.0).gap(2.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0);
     let mut groups: Vec<&str> = Vec::new();
     for page in &PAGES {
         if !groups.contains(&page.group) {
@@ -503,7 +502,7 @@ fn found(p: &Preferences, t: &crate::theme::Theme, hits: &[(usize, usize)]) -> V
     rows
 }
 
-fn body(p: &Preferences, t: &crate::theme::Theme, room: f32) -> El {
+fn body(p: &Preferences, t: &crate::theme::Theme) -> El {
     let rows = match p.matches() {
         Some(hits) => found(p, t, &hits),
         None => {
@@ -514,77 +513,49 @@ fn body(p: &Preferences, t: &crate::theme::Theme, room: f32) -> El {
             rows
         }
     };
-    col().grow(1.0).min_w(0.0).h(room).child(col().key("preferences-rows").grow(1.0).min_h(0.0).py(8.0).gap(4.0).scroll(ScrollSpec { stick_bottom: false }).children(rows))
-}
-
-fn footer(p: &Preferences, c: &Colors) -> El {
-    let note = (!p.invalid.is_empty()).then(|| {
-        row().key("preferences-invalid")
-            .min_w(0.0)
-            .shrink()
-            .h(ROW_H)
-            .px(8.0)
-            .items_center()
-            .radius(radius::ROW)
-            .hover(c.hover).press(c.pressed)
-            .cursor(Cursor::Pointer)
-            .focusable(true)
-            .role("button")
-            .label("Show the field")
-            .child(text(p.invalid_message()).font(ty::LABEL).color(c.error).truncate().min_w(0.0))
-            .on_press_tx(|s: &mut State, tx| s.preferences_show_invalid(tx))
-    });
-    let failed_is_none = p.failed.is_none();
-    let failed = p.failed.as_ref().filter(|_| p.invalid.is_empty()).map(|message| row().key("preferences-failed").grow(1.0).min_w(0.0).role("alert").label(message.clone()).child(text(message.clone()).font(ty::LABEL).color(c.error).max_lines(2).grow(1.0).min_w(0.0)));
-    let notice = p.notice.filter(|_| p.invalid.is_empty() && p.failed.is_none()).map(|message| row().key("preferences-notice").min_w(0.0).shrink().role("status").label(message).child(text(message).font(ty::LABEL).color(c.ink_muted).truncate().min_w(0.0)));
-    row().h(FOOTER_H)
-        .px(16.0)
-        .gap(12.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .children(note)
-        .children(failed)
-        .children(notice)
-        .children(failed_is_none.then(spacer))
-        .child(Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_preferences()).build(&p.kit).key("preferences-cancel"))
-        .child(Button::new("OK").variant(ButtonVariant::Submit).disabled(!p.invalid.is_empty()).on_press(|s: &mut State| s.preferences_ok()).build(&p.kit).key("preferences-ok").default_button())
+    col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(col().key("preferences-rows").grow(1.0).min_h(0.0).py(8.0).gap(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows))
 }
 
 pub fn view(s: &State, p: &Preferences, window: [f32; 2]) -> El {
-    let c = &s.theme.c;
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let h = HEIGHT.min(window[1] - 2.0 * space::EDGE);
-    let room = h - FOOTER_H - HEADER_H;
-    let title = row().h(HEADER_H).px(16.0).gap(16.0).items_center().child(text(TITLE).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
-    let sheet = col()
-        .key("preferences")
-        .w(w)
-        .h(h)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(TITLE)
-        .child(title)
-        .child(row().h(room).child(tree(p, c).h(room)).child(body(p, &s.theme, room)))
-        .child(footer(p, c))
-        .on_key(|s: &mut State, ev, tx| {
-            let broken = s.preferences.as_ref().is_some_and(|p| !p.invalid.is_empty());
-            if ev.key == Key::Enter && broken {
-                tx.instant();
-                s.preferences_show_invalid(tx);
-            }
-            ev.key == Key::Enter && broken
-        });
-    el().key("preferences-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
+    let content = row().w_full().h_full().min_h(0.0).child(tree(p, &s.theme.c).h_full()).child(body(p, &s.theme));
+    let spec = dialog_shell::Spec {
+        key: "preferences",
+        scrim: "preferences-scrim",
+        content: "preferences-content",
+        role: "dialog",
+        title: TITLE.to_owned(),
+        subject: None,
+        width: dialog_shell::Width::Fixed(WIDTH),
+        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        top: None,
+        click_outside: false,
+        close: Some(State::close_preferences),
+    };
+    let (summary, error) = if !p.invalid.is_empty() {
+        (Some(p.invalid_message()), true)
+    } else if let Some(failed) = &p.failed {
+        (Some(failed.clone()), true)
+    } else {
+        (p.notice.map(str::to_owned), false)
+    };
+    let primary = if p.invalid.is_empty() {
+        dialog_shell::Primary::Ready { key: "preferences-ok".to_owned(), label: "OK".to_owned(), press: State::preferences_ok }
+    } else {
+        dialog_shell::Primary::Blocked { key: "preferences-ok".to_owned(), label: "OK".to_owned(), reason: p.invalid_message() }
+    };
+    let footer = dialog_shell::Footer::Actions {
+        summary,
+        error,
+        extra: (!p.invalid.is_empty()).then(|| dialog_shell::Action::new("preferences-invalid", "Show Field", |s: &mut State, tx| s.preferences_show_invalid(tx))).into_iter().collect(),
+        cancel: Some(("Cancel", State::close_preferences)),
+        primary,
+    };
+    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).on_key(|s: &mut State, ev, tx| {
+        let broken = s.preferences.as_ref().is_some_and(|p| !p.invalid.is_empty());
+        if ev.key == Key::Enter && broken {
             tx.instant();
-            s.close_preferences();
-        })
-        .center()
-        .child(sheet)
+            s.preferences_show_invalid(tx);
+        }
+        ev.key == Key::Enter && broken
+    })
 }

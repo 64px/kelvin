@@ -8,6 +8,7 @@ use rune_kit::glyphs;
 use serde_json::{Value, json};
 
 use crate::shell::State;
+use crate::shell::feedback::Kind;
 use crate::shell::chrome::{Weight, button, icon_button, surface};
 use crate::theme::{motion, radius, size, space, step, text as ty};
 
@@ -130,7 +131,7 @@ fn install(s: &mut State) {
     let Some(release) = &s.updates.found else { return };
     let page = release.page.clone();
     if !crate::remote_symbols::open_in_browser(&page) {
-        s.toast("Update", format!("The release page could not be opened: {page}"), false);
+        s.say(Kind::Refusal { near: None }, "Update", format!("The release page could not be opened: {page}"));
     }
 }
 

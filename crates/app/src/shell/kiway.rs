@@ -9,6 +9,7 @@ use kelvin_engine::pcb::board_connected_item::ItemRef;
 
 use super::keymap::Action;
 use super::{State, View};
+use crate::shell::feedback::Kind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Frame {
@@ -63,7 +64,7 @@ impl State {
             (Frame::Board, Mail::PcbUpdateLinks) => {
                 let args = serde_json::json!({ "relink_footprints": true, "replace_footprints": false, "delete_extra_footprints": false, "update_fields": false, "transfer_groups": false });
                 if let Err(error) = self.engine_apply(kelvin_engine::core::Call { command: "board.update_from_schematic".into(), args }) {
-                    self.toast("Update PCB from Schematic", error, false);
+                    self.say(Kind::Refusal { near: None }, "Update PCB from Schematic", error);
                 }
             }
             (Frame::Schematic, Mail::SchGetNetlist) => {
@@ -130,7 +131,7 @@ impl State {
             return;
         }
         if let Err(error) = self.engine_apply(kelvin_engine::core::Call { command: "symbol.assign_footprints".into(), args: serde_json::json!({ "assignments": assignments }) }) {
-            self.toast("Assign Footprints", error, false);
+            self.say(Kind::Refusal { near: None }, "Assign Footprints", error);
         }
     }
 
@@ -157,13 +158,13 @@ impl State {
         let Some((nickname, disabled)) = row else {
             let detail = format!("The current configuration does not include the {what} library '{}'.
 Use Manage {title} Libraries to edit the configuration.", library.display());
-            self.toast(format!("Library not found in {what} library table."), detail, false);
+            self.say(Kind::Refusal { near: None }, format!("Library not found in {what} library table."), detail);
             return;
         };
         if disabled {
             let detail = format!("The {what} library '{nickname}' is not enabled in the current configuration.
 Use Manage {title} Libraries to edit the configuration.");
-            self.toast(format!("{title} library not enabled."), detail, false);
+            self.say(Kind::Refusal { near: None }, format!("{title} library not enabled."), detail);
             return;
         }
         match kind {

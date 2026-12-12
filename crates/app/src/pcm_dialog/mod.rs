@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 kicad/pcm/dialogs/dialog_pcm.cpp (the repository choice, the package lists, the pending actions, Apply and Discard, Install from File), kicad/pcm/dialogs/panel_packages_view.cpp (the details, the versions, the action of a version, Update All, Download), kicad/pcm/dialogs/dialog_manage_repositories.cpp and kicad/pcm/pcm_task_manager.cpp (RunQueue): Tools > Plugin and Content Manager.
 
+
 mod manage;
 pub mod scenes;
 #[cfg(test)]
@@ -265,7 +266,7 @@ impl State {
     pub fn open_pcm(&mut self) {
         match Setup::from_environment() {
             Ok(setup) => self.open_pcm_with(setup),
-            Err(message) => self.toast(TITLE, message, false),
+            Err(message) => self.say(crate::shell::feedback::Kind::Refusal { near: None }, TITLE, message),
         }
     }
 
@@ -435,7 +436,7 @@ impl State {
             }
         }
         if let Err(error) = saved {
-            self.toast(TITLE, format!("Could not save the list of installed packages: {error}"), false);
+            self.say(crate::shell::feedback::Kind::Refusal { near: None }, TITLE, format!("Could not save the list of installed packages: {error}"));
         }
     }
 
@@ -473,7 +474,7 @@ impl State {
         tx.open_file(options, |s: &mut State, result, _| match result {
             Ok(Some(path)) => s.pcm_install_file(path),
             Ok(None) => {}
-            Err(error) => s.toast("No file dialog", error.to_string(), false),
+            Err(error) => s.say(crate::shell::feedback::Kind::Refusal { near: None }, "No file dialog", error.to_string()),
         });
     }
 
@@ -502,7 +503,7 @@ impl State {
         tx.save_file(options, move |s: &mut State, result, _| match result {
             Ok(Some(path)) => s.pcm_download(&url, hash.as_deref(), &path),
             Ok(None) => {}
-            Err(error) => s.toast("No file dialog", error.to_string(), false),
+            Err(error) => s.say(crate::shell::feedback::Kind::Refusal { near: None }, "No file dialog", error.to_string()),
         });
     }
 

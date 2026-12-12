@@ -33,7 +33,6 @@ pub struct Spec {
     pub width: Width,
     pub height_hint: Option<f32>,
     pub top: Option<f32>,
-    pub side: bool,
     pub click_outside: bool,
     pub close: Option<fn(&mut State)>,
 }
@@ -99,6 +98,10 @@ fn crowded<'a>(width: f32, labels: impl IntoIterator<Item = &'a str>) -> bool {
 }
 
 pub fn dialog(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Footer) -> El {
+    dialog_with(s, window, spec, body, footer, true, None)
+}
+
+pub fn dialog_with(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Footer, modal: bool, at: Option<[f32; 2]>) -> El {
     let c = &s.theme.c;
     let (width, mut body_max) = fit(window, &spec.width, space::HEADER_H, space::DIALOG_FOOTER_H);
     if let Some(top) = spec.top {
@@ -129,23 +132,22 @@ pub fn dialog(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Foote
                 .child(body)
                 .child(foot(s, footer, width, &mut layer)),
         );
-    el().key(spec.scrim)
-        .transition(motion::at_once())
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(spec.click_outside, move |s: &mut State, tx| {
+    let scrim = el().key(spec.scrim).transition(motion::at_once()).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).on_wheel(|s: &mut State, e: rune::WheelEvent, tx: &mut Tx| s.palette.form.is_some() && super::stage::wheel_under_dialog(s, &e, tx));
+    let scrim = if modal {
+        scrim.fill(c.scrim).modal_tx(spec.click_outside, move |s: &mut State, tx| {
             if let Some(close) = close {
                 tx.instant();
                 close(s);
             }
         })
-        .on_wheel(|s: &mut State, e: rune::WheelEvent, tx: &mut Tx| s.palette.form.is_some() && super::stage::wheel_under_dialog(s, &e, tx))
-        .child(match (spec.side, spec.top) {
-            (true, _) => el().w_full().h_full().pt(BAR_H).pb(space::STATUS_H).justify_end().items_start().child(sheet),
-            (false, Some(top)) => el().w_full().pt(top).justify_center().items_start().child(sheet),
-            (false, None) => el().w_full().h_full().pt(BAR_H).pb(space::STATUS_H).center().child(sheet),
-        })
-        .children(layer)
+    } else {
+        scrim
+    };
+    scrim.child(match (at, spec.top) {
+        (Some([x, y]), _) => el().pin(Some(x), Some(y), None, None).child(sheet),
+        (None, Some(top)) => el().w_full().pt(top).justify_center().items_start().child(sheet),
+        (None, None) => el().w_full().h_full().pt(BAR_H).pb(space::STATUS_H).center().child(sheet),
+    }).children(layer)
 }
 
 fn header(c: &Colors, title: String, subject: Option<String>, close: Option<fn(&mut State)>) -> El {

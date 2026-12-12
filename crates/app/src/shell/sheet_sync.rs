@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use super::State;
 use super::dialog_shell::{self, Body, Footer, Primary, Spec, Width};
 use crate::theme::{motion, radius, space, text as ty};
+use crate::shell::feedback::Kind;
 
 const WIDTH: f32 = 720.0;
 
@@ -100,7 +101,7 @@ fn load(s: &State, sheet: Kiid, broken: &[(Kiid, Kiid)]) -> Option<Page> {
 pub fn open(s: &mut State, sheets: &[Kiid]) {
     let pages: Vec<Page> = sheets.iter().filter_map(|sheet| load(s, *sheet, &[])).collect();
     if pages.is_empty() {
-        s.toast("Sync Sheet Pins", "Select a hierarchical sheet first.", false);
+        s.say(Kind::Refusal { near: None }, "Sync Sheet Pins", "Select a hierarchical sheet first.");
         return;
     }
     s.sheet_sync = Some(Dialog { pages, page: 0, placing: None });
@@ -398,7 +399,6 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         width: Width::Fixed(WIDTH),
         height_hint: None,
         top: Some((window[1] * 0.14).max(48.0)),
-        side: false,
         click_outside: true,
         close: Some(close),
     };

@@ -23,6 +23,7 @@ use super::measure::{dimension_label, units};
 use super::select::{self, Modifiers};
 use super::smart_guides;
 use super::{Active, editor, on_top, per_point, pick, revision, screen, world};
+use crate::shell::feedback::Kind;
 
 mod carry;
 mod wired;
@@ -204,7 +205,7 @@ fn begin(s: &mut State, point: [f32; 2], from_drag: bool, reference: Option<V2>)
         return;
     }
     if moving.locked > 0 {
-        s.toast("Locked items", "Selection contains locked items.", false);
+        s.say(Kind::Refusal { near: None }, "Locked items", "Selection contains locked items.");
     }
     if moving.ids.is_empty() {
         return;
@@ -233,7 +234,7 @@ pub fn start_placing(s: &mut State, lib_id: String, at: V2) -> bool {
     let real = editor(s).mirror(s, at);
     let call = Call { command: "board.place_footprint".into(), args: json!({ "footprint": lib_id, "at": [real.x, real.y] }) };
     if let Err(error) = s.engine_apply(call) {
-        s.toast("Not done", error, false);
+        s.say(Kind::Refusal { near: None }, "Not done", error);
         return false;
     }
     let added: HashSet<Kiid> = std::mem::take(&mut s.last_added).into_iter().collect();
@@ -446,7 +447,7 @@ fn commit_individually(s: &mut State, mut m: Move) {
         match s.engine_apply_with(Call { command: command.into(), args: json!({ "ids": ids, "dx": dx, "dy": dy }) }, append) {
             Ok(Some(_)) => m.held = revision(s),
             Ok(None) => {}
-            Err(error) => s.toast("Not done", error, false),
+            Err(error) => s.say(Kind::Refusal { near: None }, "Not done", error),
         }
     }
     next_item(s, m);

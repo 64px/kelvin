@@ -16,9 +16,9 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | U1a | lead | done, handed over |  | `t3/U1a` | 4 |
 | U1b | Ember | accepted with lead fixes, handed over | `...622e643f` | `t3/U1b` | 5 |
 | U1e | Ember | accepted with lead fixes, handed over | `...59146314` | `t3/u1e-one-editor-per-object` | 6 |
-| U1f | Ember | done; lead review passed; verification in batch 7 | `...a137b94f` | `t3/U1f` | 7 |
-| U1c | Ember | resumed 12-12: code at 578eb6f81, not yet compiled | `...c397fdef` | `t3/U1c` | |
-| U1d | Ember | waits on U1a, U1b, U1c, U2h (group U-2) | | | |
+| U1f | Ember | accepted with lead fixes, handed over | `...a137b94f` | `t3/U1f` | 7 |
+| U1c | Ember | accepted with lead fixes, handed over | `...c397fdef` | `t3/U1c` | 7 |
+| U1d | Ember | running since 12-12; anchors popovers with menu.rs (U2h not merged) | [U1d no dialog over a dialog](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A553534f6-309b-454e-adcc-f0b56ee5eca6%3Adelegate-task%3Au1-u1d-lane-1) | `t3/U1d` | |
 
 ## Decisions
 
@@ -39,9 +39,9 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 
 - 12-12: work resumed after the owner's pause of 12-10. Batch 5 is in v02 (7374df6b6). Finished U-1 lane worktrees (U0a to U0e, U1b) are removed; their branches stay.
 - 12-10: U0a to U0f and U1a are done. U0b to U0e went to the orchestrator as batch 3; U1a is batch 4. U-2, U-3 and the U1 followers build on `shell::dialog_shell` (see `done/U1a.md` for the API).
-- Next: U1b is batch 5 (with the U1a fixes), sent. U1c, U1e and U1f are running; U1d after U1a to U1c and U2h.
+- 12-12: a seat run of U-1 was replaced mid-run by another lane's checkout (pc-sh lock). pc-sh now exits 77 "CONTAMINATED"; rerun on it.
+- The one-dialog rule (`xtask/src/scenes.rs`, `named_dialogs`) reads the accessibility tree and misses a dialog that is inert under a modal. U1d fixes it first.
 - Not U-1's, seen on plain v02: `state_stays_small...` fails (29,008 B against 28,864 on 83e81a60a), `canvas::physics_tests::a_fit_made_for_a_stale_size...` fails (83e81a60a), and `cargo xtask theme-check` counted 37 values in ink_muted against 34 (4fe61fb5f).
-- Scene determinism failures left for U1f: `database-settings-unreachable` and `board-setup-import` print a temp path with the process id; `board-statistics*` print the time.
 - The PC's KiCad install has no `demos` folder: no scene shows the demo cards of the first-run welcome. Batch 3 said it did; that was wrong.
 - For the owners: `produce-pcb` shows "from %s" and "Details: %s"; `workspace-circuit` fails the determinism probe on some runs; the studio 3D renderer draws speckles on the PC's Intel GPU.
 - Build only on `seat-app1` or `seat-app2`. Muse lanes end their turn when a seat run is in the background: say foreground only in every brief.

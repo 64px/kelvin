@@ -8,6 +8,7 @@ use kelvin_engine::settings::common_settings::new_common_settings;
 
 use super::State;
 use crate::dialogs::{app_settings, session_only};
+use crate::shell::feedback::Kind;
 
 pub fn languages() -> impl Iterator<Item = (usize, &'static str)> {
     LANGUAGES_LIST.iter().take_while(|language| !language.label.is_empty()).map(|language| language.label).enumerate()
@@ -49,7 +50,7 @@ impl State {
             save_language(label);
         }
         if let Err(error) = outcome {
-            self.toast("Language", error.to_string(), false);
+            self.say(Kind::Refusal { near: None }, "Language", error.to_string());
         }
         if let Some(mut form) = self.palette.form.take() {
             form.retranslate(self);

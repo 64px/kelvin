@@ -449,7 +449,6 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         width: Width::Fixed(WIDTH),
         height_hint: None,
         top: None,
-        side: false,
         click_outside: false,
         close: Some(State::close_footprint_models),
     };

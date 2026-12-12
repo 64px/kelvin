@@ -8,6 +8,7 @@ use super::super::keymap::{Area, Binding, Keymap, Preset, differing, needs_fn};
 use super::super::State;
 use super::super::dialog_shell::{Action, Body, Footer, Primary, Spec, Width, dialog};
 use crate::theme::{Colors, motion, radius, space, text as ty};
+use crate::shell::feedback::Kind;
 
 const WIDTH: f32 = 860.0;
 const MAX_WIDTH: f32 = 1_100.0;
@@ -62,7 +63,7 @@ fn user_file() -> Option<PathBuf> {
 
 fn save(s: &mut State) {
     let Some(file) = user_file() else {
-        s.toast("Not saved", "No user settings folder for KiCad's hotkeys.", false);
+        s.say(Kind::Refusal { near: None }, "Not saved", "No user settings folder for KiCad's hotkeys.");
         return;
     };
     let result = std::fs::create_dir_all(file.parent().unwrap_or(&file)).and_then(|()| editor(s).map_or(Ok(()), |e| e.write(&file)));
@@ -71,9 +72,9 @@ fn save(s: &mut State) {
             s.palette.hotkeys = None;
             s.ui.palette_open = false;
             s.keymap = Keymap::new(s.keymap.preset);
-            s.toast("Hotkeys saved", file.display().to_string(), false);
+            s.say(Kind::Info, "Hotkeys saved", file.display().to_string());
         }
-        Err(error) => s.toast("Not saved", format!("{}: {error}", file.display()), false),
+        Err(error) => s.say(Kind::Refusal { near: None }, "Not saved", format!("{}: {error}", file.display())),
     }
 }
 
@@ -566,7 +567,6 @@ pub fn view(s: &State, e: &Editor, window: [f32; 2]) -> El {
         width: Width::Wide { ideal: WIDTH, max: MAX_WIDTH },
         height_hint: Some(HEIGHT),
         top: None,
-        side: false,
         click_outside: true,
         close: Some(super::dismiss),
     };

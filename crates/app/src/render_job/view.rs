@@ -147,7 +147,6 @@ pub fn view(s: &State, p: &RenderJob, window: [f32; 2]) -> El {
         width: Width::Fixed(2.0 * COLUMN_W + 2.0 * space::ROW_PAD),
         height_hint: None,
         top: None,
-        side: false,
         click_outside: false,
         close: Some(State::render_job_close),
     };

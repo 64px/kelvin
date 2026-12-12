@@ -10,6 +10,7 @@ use crate::dialogs::{Control, Dialog, Values, no_check, no_load, title_key, unch
 use crate::shell::State;
 use crate::shell::confirm;
 use crate::shell::palette::form::{Form, Pick};
+use crate::shell::feedback::Kind;
 
 static RESCUE_CONTROLS: [Control; 1] = [Control::new(ArgDef::new("symbols", ArgKind::Texts, ""), "Symbols to update", "Accept")];
 
@@ -61,7 +62,7 @@ fn args(values: &Values, _: &Form) -> Values {
 
 fn none_rescued(s: &mut State, values: &Values) {
     if values.get("symbols").and_then(Value::as_array).is_some_and(Vec::is_empty) {
-        s.toast("Project Rescue Helper", "No symbols were rescued.", false);
+        s.say(Kind::Info, "Project Rescue Helper", "No symbols were rescued.");
     }
 }
 

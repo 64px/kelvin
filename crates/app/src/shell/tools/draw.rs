@@ -319,7 +319,7 @@ pub fn start(s: &mut State, kind: Kind) {
     }
     let source = if matches!(kind, Kind::ZoneCutout | Kind::ZoneSimilar) {
         let Some(zone) = selected_zone(s) else {
-            s.toast("Zone", "Select one zone first.", false);
+            s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Zone", "Select one zone first.");
             return;
         };
         Some(zone)
@@ -657,7 +657,7 @@ fn finish_outline(s: &mut State) {
     let netless_zone = kind == Kind::Zone && zone_net.is_none();
     commit_then(s, args, move |s| {
         if netless_zone {
-            s.toast("Zone drawn without a net", "Assign a net in Zone Properties.", true);
+            s.say(crate::shell::feedback::Kind::HiddenEdit { undo: true }, "Zone drawn without a net", "Assign a net in Zone Properties.");
         }
         if matches!(kind, Kind::ZoneCutout | Kind::ZoneSimilar) {
             s.tools.active = None;
@@ -690,12 +690,12 @@ fn step_via_size(s: &mut State, forward: bool) {
     match engine.route_step("route.set_sizes", &json!({ "choice": choice })) {
         Ok(step) => {
             if let Some(note) = step.note {
-                s.toast("Via size".to_owned(), note, false);
+                s.say(crate::shell::feedback::Kind::Mode, "Via size".to_owned(), note);
             }
         }
         Err(error) => {
             let words = s.command_error_words("route.set_sizes", &error);
-            s.toast("Not done".to_owned(), words, false);
+            s.say(crate::shell::feedback::Kind::Refusal { near: None }, "Not done".to_owned(), words);
         }
     }
 }

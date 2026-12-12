@@ -8,16 +8,15 @@ use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use super::{Ask, Assign, EquFiles, TITLE};
 use crate::shell::State;
 use crate::shell::PREVIEW;
-use crate::shell::chrome::{caps, group_label};
+use crate::shell::chrome::group_label;
+use crate::shell::dialog_shell;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 use kelvin_app::canvas::CANVAS_MARK;
 
 const WIDTH: f32 = 1240.0;
 const HEIGHT: f32 = 760.0;
-const HEADER_H: f32 = space::DIALOG_HEADER_H;
 const TOOLBAR_H: f32 = 52.0;
 const FILTER_H: f32 = 40.0;
-const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const ROW_H: f32 = 28.0;
 const LIBRARY_W: f32 = 220.0;
 const SYMBOLS_W: f32 = 470.0;
@@ -239,7 +238,7 @@ fn libraries(s: &State, a: &Assign, body: f32) -> El {
         .shrink()
         .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
         .child(group_label(c, "Libraries"))
-        .child(col().h(whole_rows(body)).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).children(rows).children(waiting))
+        .child(col().h(whole_rows(body)).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows).children(waiting))
 }
 
 fn symbols(s: &State, a: &Assign, body: f32) -> El {
@@ -249,7 +248,7 @@ fn symbols(s: &State, a: &Assign, body: f32) -> El {
         .shrink()
         .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
         .child(group_label(c, &format!("Symbols \u{b7} {} without a footprint", a.unassigned())))
-        .child(col().h(whole_rows(body)).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).child(rows))
+        .child(col().h(whole_rows(body)).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows))
 }
 
 fn preview(s: &State, a: &Assign, well_h: f32) -> El {
@@ -403,7 +402,7 @@ fn footprints(s: &State, a: &Assign, body: f32) -> El {
         .child(group_label(c, "Footprints"))
         .child(filter_bar(c, a))
         .child(col().h(STATUS_H).px(12.0).child(text(a.status.clone()).font(ty::LABEL).color(c.ink_muted).truncate()))
-        .child(col().h(list_h).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).child(rows))
+        .child(col().h(list_h).min_h(0.0).px(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(rows))
         .children(note.map(|note| col().h(NOTE_H).px(12.0).child(note)))
         .child(preview(s, a, (available - list_h).max(preview_h)))
 }
@@ -445,6 +444,12 @@ fn toolbar(s: &State, a: &Assign) -> El {
         .border_sides([0.0, 0.0, 0.5, 0.0], c.rule)
         .child(button(a, "fp-assign", "Assign", !a.candidates.is_empty() && a.loading.is_none(), |s| s.fp_assign()))
         .child(button(a, "fp-auto", "Auto Assign", a.loading.is_none(), |s| s.fp_auto()))
+        .child(button(a, "fp-undo", "Undo", a.model.can_undo(), |s| {
+            s.fp_undo(false);
+        }))
+        .child(button(a, "fp-redo", "Redo", a.model.can_redo(), |s| {
+            s.fp_undo(true);
+        }))
         .child(el().w(0.5).h(20.0).mx(6.0).fill(c.rule))
         .child(button(a, "fp-previous", "Previous Unassigned", a.unassigned() > 0, |s| s.fp_step_unassigned(false)))
         .child(button(a, "fp-next", "Next Unassigned", a.unassigned() > 0, |s| s.fp_step_unassigned(true)))
@@ -454,8 +459,31 @@ fn toolbar(s: &State, a: &Assign) -> El {
         .child(Button::new(format!("Remove all {} assignments", a.model.netlist.components.len() - a.unassigned())).variant(ButtonVariant::Danger).control_size(ControlSize::Regular).disabled(a.unassigned() == a.model.netlist.components.len()).on_press(|s: &mut State| s.fp_ask_delete_all()).build(&a.kit).key("fp-delete-all"))
 }
 
-fn footer(s: &State, a: &Assign) -> El {
-    let c = &s.theme.c;
+pub fn view(s: &State, window: [f32; 2]) -> El {
+    let Some(a) = assign(s) else { return el() };
+    let width = dialog_shell::Width::Wide { ideal: WIDTH, max: WIDTH * 1.4 };
+    let (_, body_max) = dialog_shell::fit(window, &width, space::HEADER_H, space::DIALOG_FOOTER_H);
+    let body_h = (HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H).min(body_max);
+    let body = body_h - TOOLBAR_H;
+    let content = col()
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .child(toolbar(s, a))
+        .child(row().grow(1.0).min_h(0.0).child(libraries(s, a, body)).child(symbols(s, a, body)).child(footprints(s, a, body)));
+    let spec = dialog_shell::Spec {
+        key: "footprint-assignment",
+        scrim: "footprint-assignment-scrim",
+        content: "footprint-assignment-content",
+        role: "dialog",
+        title: TITLE.to_owned(),
+        subject: None,
+        width,
+        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        top: None,
+        click_outside: false,
+        close: Some(State::fp_close),
+    };
     let assigned = a.model.netlist.components.len() - a.unassigned();
     let line = match (a.ask, &a.message) {
         (Some(Ask::DeleteAll), _) => format!("Remove all {assigned} assignments?"),
@@ -463,63 +491,28 @@ fn footer(s: &State, a: &Assign) -> El {
         (None, Some(message)) => message.clone(),
         (None, None) => format!("{} symbols, {} changed \u{b7} Save writes the schematic and its file", a.model.netlist.components.len(), a.changes()),
     };
-    let buttons = match a.ask {
-        Some(Ask::DeleteAll) => vec![
-            Button::new("Keep").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.fp_keep_editing()).build(&a.kit).key("fp-keep"),
-            Button::new(format!("Remove all {assigned} assignments")).variant(ButtonVariant::Danger).control_size(ControlSize::Regular).on_press(|s: &mut State| s.fp_delete_all()).build(&a.kit).key("fp-confirm-delete-all"),
-        ],
-        Some(Ask::Discard) => vec![
-            Button::new("Keep Editing").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.fp_keep_editing()).build(&a.kit).key("fp-keep"),
-            Button::new("Discard").variant(ButtonVariant::Danger).on_press(|s: &mut State| s.fp_discard()).build(&a.kit).key("fp-discard"),
-        ],
-        None => vec![
-            Button::new("Undo").variant(ButtonVariant::Neutral).disabled(!a.model.can_undo()).on_press(|s: &mut State| s.fp_undo(false)).build(&a.kit).key("fp-undo"),
-            Button::new("Redo").variant(ButtonVariant::Neutral).disabled(!a.model.can_redo()).on_press(|s: &mut State| s.fp_undo(true)).build(&a.kit).key("fp-redo"),
-            Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.fp_close()).build(&a.kit).key("fp-cancel"),
-            Button::new("Save to Schematic").variant(ButtonVariant::Submit).on_press(|s: &mut State| {
-                s.fp_save(true);
-            }).build(&a.kit).key("fp-save").default_button(),
-        ],
+    let footer = match a.ask {
+        Some(Ask::DeleteAll) => dialog_shell::Footer::Actions {
+            summary: Some(line),
+            error: false,
+            extra: vec![dialog_shell::Action::new("fp-confirm-delete-all", format!("Remove all {assigned} assignments"), |s: &mut State, _tx| s.fp_delete_all()).danger()],
+            cancel: Some(("Keep", State::fp_keep_editing)),
+            primary: dialog_shell::Primary::None,
+        },
+        Some(Ask::Discard) => dialog_shell::Footer::Actions {
+            summary: Some(line),
+            error: false,
+            extra: vec![dialog_shell::Action::new("fp-discard", "Discard", |s: &mut State, _tx| s.fp_discard()).danger()],
+            cancel: Some(("Keep Editing", State::fp_keep_editing)),
+            primary: dialog_shell::Primary::None,
+        },
+        None => dialog_shell::Footer::Actions {
+            summary: Some(line),
+            error: false,
+            extra: Vec::new(),
+            cancel: Some(("Cancel", State::fp_close)),
+            primary: dialog_shell::Primary::Ready { key: "fp-save".to_owned(), label: "Save to Schematic".to_owned(), press: |s| { s.fp_save(true); } },
+        },
     };
-    row().h(FOOTER_H)
-        .px(16.0)
-        .gap(8.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(text(line).font(ty::LABEL).color(c.ink_muted).truncate().min_w(0.0).shrink())
-        .child(spacer())
-        .children(buttons)
-}
-
-pub fn view(s: &State, window: [f32; 2]) -> El {
-    let c = &s.theme.c;
-    let Some(a) = assign(s) else { return el() };
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let h = HEIGHT.min(window[1] - 2.0 * space::EDGE);
-    let body = h - HEADER_H - TOOLBAR_H - FOOTER_H;
-    let title = row().h(HEADER_H).px(16.0).gap(16.0).items_center().child(text(TITLE).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
-    let sheet = col()
-        .key("footprint-assignment")
-        .w(w)
-        .h(h)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(TITLE)
-        .child(title)
-        .child(toolbar(s, a))
-        .child(row().grow(1.0).min_h(0.0).child(libraries(s, a, body)).child(symbols(s, a, body)).child(footprints(s, a, body)))
-        .child(footer(s, a));
-    el().key("footprint-assignment-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.fp_close();
-        })
-        .center()
-        .child(sheet)
+    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
 }

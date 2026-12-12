@@ -99,6 +99,6 @@ pub(super) fn activate_via_copper(s: &mut State) {
     let was = s.doc.layer(s.doc.active_layer).map(|row| row.name.clone());
     s.doc.active_layer = top;
     if let (Some(was), Some((top_name, bottom_name))) = (was, via_pair(s)) {
-        s.toast("Place Vias", format!("Vias use the copper pair {top_name}/{bottom_name}; the active layer was {was}."), false);
+        s.say(crate::shell::feedback::Kind::Info, "Place Vias", format!("Vias use the copper pair {top_name}/{bottom_name}; the active layer was {was}."));
     }
 }

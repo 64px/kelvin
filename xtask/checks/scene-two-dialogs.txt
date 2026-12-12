@@ -1,6 +1,2 @@
 # scene	package that removes the line
 hotkeys-capture	U1d
-pcm-progress	U1d
-pcm-progress-download	U1d
-pcm-progress-failed	U1d
-pcm-repositories	U1d

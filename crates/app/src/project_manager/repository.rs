@@ -14,6 +14,7 @@ use super::{Pane, default_folder};
 use crate::shell::chrome::face;
 use crate::shell::State;
 use crate::theme::{Colors, kit, text as ty};
+use crate::shell::feedback::Kind;
 
 const CONNECTIONS: [&str; 3] = ["HTTPS", "SSH", "Local"];
 const KINDS: [&str; 3] = ["https", "ssh", "local"];
@@ -204,7 +205,7 @@ pub fn take(s: &mut State) -> bool {
                     let name = value["name"].as_str().unwrap_or_default().to_owned();
                     s.manager.cloning = Box::default();
                     super::open(s, &target.join(project), false);
-                    s.toast("Clone Project from Git Repository", format!("Cloned {name}."), false);
+                    s.say(Kind::Info, "Clone Project from Git Repository", format!("Cloned {name}."));
                 }
             }
         }

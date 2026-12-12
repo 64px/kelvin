@@ -10,6 +10,7 @@ use crate::shell::{State, icons};
 use crate::shell::palette::form::chip;
 use crate::shell::plugin_runner::{Entry, ordered};
 use crate::theme::{Colors, radius, space, text as ty};
+use crate::shell::feedback::Kind;
 
 const SETTING: &str = "action_plugins";
 const ROW_H: f32 = 30.0;
@@ -78,7 +79,7 @@ impl State {
         let Some(path) = preferences.plugin_rows().get(preferences.plugin_selected).map(|(entry, _)| entry.path.clone()) else { return };
         let started = self.plugins.recreate_environment(&path);
         let words = if started { "The environment of the plugin is made again." } else { "The environment of the plugin cannot be made again." };
-        self.toast("Plugins", words, false);
+        self.say(Kind::Info, "Plugins", words);
     }
 }
 

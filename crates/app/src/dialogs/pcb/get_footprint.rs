@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use crate::dialogs::{Button, Control, Dialog, Picker, Values, no_check, no_close, no_load, title_key, unchanged};
 use crate::shell::State;
 use crate::shell::palette::form::{self, Form};
+use crate::shell::feedback::Kind;
 
 static CONTROLS: [Control; 1] = [Control::new(ArgDef::new("reference", ArgKind::Text, "").required(), "Reference designator", "").picker(Picker::References).help("Choose from the available footprints or type the reference.")];
 
@@ -45,7 +46,7 @@ fn get_and_move(s: &mut State) {
     let Some(form) = s.palette.form.as_ref() else { return };
     let args = args(&form.values(), form);
     if let Err(error) = s.engine_apply(Call { command: "board.find_footprint".into(), args: Value::Object(args) }) {
-        s.toast("Get and Move Footprint", error, false);
+        s.say(Kind::Refusal { near: None }, "Get and Move Footprint", error);
         return;
     }
     let Some(id) = s.last_output["id"].as_str().and_then(Kiid::parse) else { return };

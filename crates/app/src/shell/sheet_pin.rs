@@ -223,7 +223,6 @@ pub fn view(s: &State, window: [f32; 2]) -> Option<El> {
         width: Width::Fixed(WIDTH),
         height_hint: None,
         top: Some((window[1] * 0.14).max(48.0)),
-        side: false,
         click_outside: true,
         close: Some(close),
     };

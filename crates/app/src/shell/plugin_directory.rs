@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use kelvin_engine::project::platform::user_document_path;
 
 use super::State;
+use crate::shell::feedback::Kind;
 
 pub fn plugin_directory() -> Option<PathBuf> {
     Some(user_document_path()?.join("scripting").join("plugins"))
@@ -34,14 +35,14 @@ impl State {
     pub(super) fn show_plugin_folder(&mut self, directory: PathBuf, launch: impl Fn(&Path) -> bool + 'static) {
         if directory.is_dir() {
             if let Some(message) = launch_directory(&directory, launch) {
-                self.toast("Plugin Folder", message, false);
+                self.say(Kind::Info, "Plugin Folder", message);
             }
             return;
         }
         let question = format!("The plugin folder '{}' does not exist. Create it?", directory.display());
         super::confirm::is_ok(self, &question, move |s, create| {
             if create && let Some(message) = make_and_launch(&directory, launch) {
-                s.toast("Plugin Folder", message, false);
+                s.say(Kind::Info, "Plugin Folder", message);
             }
         });
     }

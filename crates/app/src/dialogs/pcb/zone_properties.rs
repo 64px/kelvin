@@ -9,6 +9,7 @@ use super::LENGTH;
 use crate::dialogs::{Control, Dialog, Picker, Values, no_check, no_close, title_key, unchanged, text, layers_word, subject_line};
 use crate::shell::State;
 use crate::shell::palette::form::{Creating, Form};
+use crate::shell::feedback::Kind;
 
 const COPPER: usize = 32;
 const TECHNICAL: &str = "Layer";
@@ -397,7 +398,7 @@ fn parse_offsets(text: &str) -> Value {
 pub fn open_zone_properties(s: &mut State) {
     let ids: Vec<String> = s.shown_selection().iter().map(ToString::to_string).collect();
     let Some(zone) = selected_zone(s, &ids) else {
-        s.toast("Zone Properties", "Select a zone first.", false);
+        s.say(Kind::Refusal { near: None }, "Zone Properties", "Select a zone first.");
         return;
     };
     crate::dialogs::open(s, properties_of(zone));
@@ -416,7 +417,7 @@ pub fn properties_of(zone: &Zone) -> &'static Dialog {
 pub fn open_convert_to_zone(s: &mut State) {
     let ids: Vec<String> = s.shown_selection().iter().map(ToString::to_string).collect();
     if ids.is_empty() {
-        s.toast("Create Zone from Selection", "Select the items first.", false);
+        s.say(Kind::Refusal { near: None }, "Create Zone from Selection", "Select the items first.");
         return;
     }
     let Some(row) = s.doc.layer(s.doc.active_layer) else { return };

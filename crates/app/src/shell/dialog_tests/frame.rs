@@ -2,6 +2,7 @@ use super::{State, board, fill, select_footprints};
 use super::super::focus_tests::frames;
 use super::super::palette::form;
 use super::super::right_drag_tests::board as running_board;
+use crate::shell::feedback::Kind;
 
 fn primary(s: &State, risky: bool) -> String {
     use super::super::dialog_shell::Primary;
@@ -47,7 +48,7 @@ fn dialog_node<'a>(node: &'a serde_json::Value, title: &str) -> Option<&'a serde
 fn a_notice_raised_while_a_dialog_is_open_is_shown_inside_the_dialog() {
     let (mut rt, _) = running_board();
     rt.update(|s: &mut State, _| crate::dialogs::open(s, &crate::dialogs::pcb::CLEANUP_GRAPHICS));
-    rt.update(|s: &mut State, _| s.toast("Python interpreter not changed", "The file is not a program.", false));
+    rt.update(|s: &mut State, _| s.say(Kind::Refusal { near: None }, "Python interpreter not changed", "The file is not a program."));
     frames(&mut rt, 10);
     let tree = rt.accessibility_json();
     let dialog = dialog_node(&tree, "Cleanup Graphics").expect("the dialog is in the tree");

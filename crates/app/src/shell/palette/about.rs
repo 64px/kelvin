@@ -108,7 +108,6 @@ pub fn view(s: &State, about: &About, window: [f32; 2]) -> El {
         width: Width::Fixed(WIDTH),
         height_hint: None,
         top: None,
-        side: false,
         click_outside: true,
         close: Some(super::dismiss),
     };

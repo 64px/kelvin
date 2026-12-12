@@ -14,6 +14,7 @@ use super::presets::Preset;
 use super::{FieldsTable, TITLE, table};
 use crate::shell::State;
 use crate::shell::palette::form_export;
+use crate::shell::feedback::Kind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -258,7 +259,7 @@ impl State {
             match (s.fields_table.as_mut(), done) {
                 (Some(t), Ok(message)) => t.say(message, false),
                 (Some(t), Err(message)) => t.refuse(message),
-                (None, Ok(message) | Err(message)) => s.toast("Export BOM", message, false),
+                (None, Ok(message) | Err(message)) => s.say(Kind::Info, "Export BOM", message),
             }
         };
         if let Err(refusal) = form_export::off_the_frame(self, "Export BOM", path, work, then) {
@@ -277,7 +278,7 @@ impl State {
         }
         let args = json!({ "bom_fmt_settings": view.0, "bom_export_filename": view.1 });
         if let Err(error) = self.engine_apply(Call { command: "bom_presets.set".into(), args }) {
-            self.toast(TITLE, error, false);
+            self.say(Kind::Refusal { near: None }, TITLE, error);
         }
     }
 }

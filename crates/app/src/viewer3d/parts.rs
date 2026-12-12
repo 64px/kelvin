@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use crate::dialogs::session_only;
 use super::Viewer3d;
 use crate::shell::State;
+use crate::shell::feedback::Kind;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Parts {
@@ -75,7 +76,7 @@ impl State {
             && let Some(dir) = user_settings_dir()
             && let Err(error) = save(&dir, parts)
         {
-            self.toast("3D view", format!("The choice could not be saved: {error}"), false);
+            self.say(Kind::Refusal { near: None }, "3D view", format!("The choice could not be saved: {error}"));
         }
     }
 }

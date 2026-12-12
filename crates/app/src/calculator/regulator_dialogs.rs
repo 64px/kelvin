@@ -156,7 +156,6 @@ pub fn view(s: &State, form: &Form, window: [f32; 2]) -> Option<El> {
         width: Width::Fixed(SHEET_W),
         height_hint: None,
         top: None,
-        side: false,
         click_outside: true,
         close: Some(cancel),
     };

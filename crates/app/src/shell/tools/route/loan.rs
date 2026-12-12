@@ -8,6 +8,7 @@ use super::super::super::keymap::Action;
 use super::super::super::{BOARD, State};
 use super::worker::{Job, Worker};
 use super::{Active, Preview, V2, action, at, cancel, highlight, magnetic, primary, refresh_hud, route, session_step, shown, snapped, step};
+use crate::shell::feedback::Kind;
 
 #[derive(Clone, Debug)]
 pub(super) enum Waiting {
@@ -310,7 +311,7 @@ fn replay(s: &mut State) {
             Waiting::Session(name, args, title) => {
                 if let Err(error) = session_step(s, &name, args, &title) {
                     let words = s.command_error_words(&name, &error);
-                    s.toast(title, words, false);
+                    s.say(Kind::Refusal { near: None }, title, words);
                 }
             }
         }

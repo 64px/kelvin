@@ -19,6 +19,7 @@ use super::select::DRAG_SLOP;
 use super::draw_marks;
 use super::{Active, editor, per_point, screen, world};
 use crate::shell::palette::form::Creating;
+use crate::shell::feedback::Kind;
 
 const PICK_SLOP: f64 = 3.0;
 
@@ -409,9 +410,9 @@ fn click(s: &mut State, at: V2) {
             let tuned = tuning.map(|(length, status)| format!("{}, {}.", length_text(s, length as f64), status_word(status)));
             let call = place_call(mode, track, first, at, &options(s));
             match s.engine_apply(call) {
-                Ok(Some((description, count))) => s.toast(description, tuned.unwrap_or_else(|| format!("{count} items changed.")), true),
+                Ok(Some((description, count))) => s.say(Kind::HiddenEdit { undo: true }, description, tuned.unwrap_or_else(|| format!("{count} items changed."))),
                 Ok(None) => {}
-                Err(error) => s.toast("Not done", error, false),
+                Err(error) => s.say(Kind::Refusal { near: None }, "Not done", error),
             }
             if let Some(m) = state_of(s) {
                 m.picked = None;

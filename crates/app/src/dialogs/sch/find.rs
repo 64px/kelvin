@@ -14,6 +14,7 @@ use crate::shell::State;
 use crate::shell::model::Place;
 use crate::shell::keymap::Action;
 use crate::shell::palette::form;
+use crate::shell::feedback::Kind;
 
 const PLAIN: i32 = 0;
 const WHOLE_WORD: i32 = 1;
@@ -61,7 +62,7 @@ pub fn replace_and_find_next(s: &mut State) {
     let before = matches_now(s);
     let call = Call { command: "schematic.replace".into(), args };
     if let Err(error) = s.engine_apply(call) {
-        s.toast("Replace", error, false);
+        s.say(Kind::Refusal { near: None }, "Replace", error);
         return;
     }
     let after = matches_now(s);
@@ -178,7 +179,7 @@ pub fn bar_replace(s: &mut State, replace: &str, all: bool) -> Option<usize> {
     let changed = match s.engine_apply(Call { command: "schematic.replace_all".into(), args }) {
         Ok(applied) => applied.map_or(0, |(_, count)| count),
         Err(error) => {
-            s.toast("Replace", error, false);
+            s.say(Kind::Refusal { near: None }, "Replace", error);
             return None;
         }
     };
@@ -194,7 +195,7 @@ pub fn replace_all(s: &mut State) {
     }
     let replacement = params.find_replace_replace_string.clone();
     if let Some(count) = bar_replace(s, &replacement, true) {
-        s.toast("Replace All", format!("{count} replaced"), false);
+        s.say(Kind::HiddenEdit { undo: false }, "Replace All", format!("{count} replaced"));
     }
 }
 
@@ -246,7 +247,7 @@ pub fn next(s: &mut State, reversed: bool) {
     let mut matches: Vec<Value> = match engine.query("schematic.find", &query(&s.ui.eeschema, s.find.net_names)) {
         Ok(mut answer) => answer["matches"].as_array_mut().map(|list| list.drain(..).map(found).collect()).unwrap_or_default(),
         Err(error) => {
-            s.toast("Find", s.refusal_words(&error), false);
+            s.say(Kind::Refusal { near: None }, "Find", s.refusal_words(&error));
             return;
         }
     };
@@ -287,7 +288,7 @@ pub fn next(s: &mut State, reversed: bool) {
     }
     let Some(hit) = hit else {
         s.find.after = None;
-        s.toast("Find", "No matches found.", false);
+        s.say(Kind::Info, "Find", "No matches found.");
         return;
     };
     let sheet = sheets.entries.iter().position(|e| e.path == sheet_of(&hit));
@@ -300,7 +301,7 @@ pub fn next(s: &mut State, reversed: bool) {
     }
     s.find.after = Some(hit);
     if wrapped {
-        s.toast("Find", if all_sheets { "Reached end of schematic." } else { "Reached end of sheet." }, false);
+        s.say(Kind::Info, "Find", if all_sheets { "Reached end of schematic." } else { "Reached end of sheet." });
     }
 }
 
@@ -328,14 +329,14 @@ pub fn next_marker(s: &mut State) {
         None => (markers.iter().position(|m| rank.get(current).is_some_and(|&here| m.0 == here)).unwrap_or(0), false),
     };
     let Some(&(.., id)) = markers.get(index) else {
-        s.toast("Find", "No matches found.", false);
+        s.say(Kind::Info, "Find", "No matches found.");
         return;
     };
     let sheet = s.doc.violations.iter().find(|v| v.id == id).and_then(|v| if let Place::Sheet(path) = &v.place { Some(path.clone()) } else { None }).unwrap_or_default();
     s.find.after_marker = Some((id, sheet));
     s.travel_to_violation(id);
     if wrapped {
-        s.toast("Find", if all_sheets { "Reached end of schematic." } else { "Reached end of sheet." }, false);
+        s.say(Kind::Info, "Find", if all_sheets { "Reached end of schematic." } else { "Reached end of sheet." });
     }
 }
 

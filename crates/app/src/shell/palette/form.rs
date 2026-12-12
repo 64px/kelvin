@@ -1,7 +1,6 @@
-use kelvin_engine::core::args::schema;
 use std::path::Path;
 
-use kelvin_engine::core::{ArgDef, Call, CommandDef, CommandError, Diff, DocId, Engine, find_command};
+use kelvin_engine::core::{args::schema, ArgDef, Call, CommandDef, CommandError, Diff, DocId, Engine, find_command};
 use kelvin_engine::libeval::numeric::NumericEvaluator;
 use kelvin_engine::properties::CoordType;
 use kelvin_engine::libeval::units::EdaUnits;
@@ -11,18 +10,17 @@ use rune::{Color, Cursor, El, Key, TextEdit, col, edit_access, el, icon, row, te
 use rune_kit::glyphs;
 use serde_json::{Map, Value, json};
 
-use super::super::dialog_shell::{Primary, Spec, Width, dialog};
+use super::super::dialog_shell::{Primary, Spec, Width, dialog_with};
 use super::form_footer::{footer, primary_of};
-use super::super::parts;
-use super::form_export;
 use super::form_import::{self, ImportDraft};
 use super::form_alternates::{self, AlternatesDraft};
 use super::form_table::{self, TableDraft};
+use super::form_export;
 pub use super::form_report::Details;
 use super::form_report::with_report;
 use super::super::model::{Units, field_length, length};
 use super::super::origin::OriginTransforms;
-use super::super::{PREVIEW, State, View};
+use super::super::{PREVIEW, State, View, parts};
 use kelvin_app::canvas::CANVAS_MARK;
 use crate::dialogs::{Dialog, Picker, Values};
 use crate::theme::{Colors, motion, radius, space, text as ty};
@@ -1632,11 +1630,15 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
         width: Width::Fixed(super::WIDTH),
         height_hint: None,
         top,
-        side: form.dialog.is_some_and(|dialog| dialog.command == "board_item.create_array"),
         click_outside: true,
         close: Some(super::dismiss),
     };
-    dialog(s, window, spec, with_report(form, content, c), footer(s, form)).on_key(|s: &mut State, ev, tx| match ev.key {
+    let modal = form.dialog.is_none_or(|dialog| !dialog.modeless);
+    let at = form.dialog.filter(|dialog| dialog.command == "board_item.create_array").map(|_| {
+        let (width, _) = super::super::dialog_shell::fit(window, &spec.width, space::HEADER_H, space::DIALOG_FOOTER_H);
+        [(window[0] - width).max(0.0), super::super::frame::BAR_H]
+    });
+    dialog_with(s, window, spec, with_report(form, content, c), footer(s, form), modal, at).on_key(|s: &mut State, ev, tx| match ev.key {
         Key::Enter => {
             tx.instant();
             enter(s);
