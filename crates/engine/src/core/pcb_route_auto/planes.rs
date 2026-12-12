@@ -212,7 +212,7 @@ pub(in crate::core) fn drop_ends(board: &Board, source: ItemRef, target: ItemRef
     (target.is_filled && target.layers.cu_stack().iter().any(|&layer| !board.item_layer_set(pad).contains(layer))).then_some((pad, zone))
 }
 
-pub(super) fn is_drop(connection: &Connection) -> bool {
+pub(in crate::core) fn is_drop(connection: &Connection) -> bool {
     matches!(connection.target, ItemRef::Zone(_))
 }
 

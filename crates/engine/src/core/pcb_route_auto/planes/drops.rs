@@ -1,6 +1,6 @@
 use crate::core::pcb_route_auto::{Connection, Layers, PAD_ERROR, Plan, Worlds};
 use crate::core::pcb_route_connect::STOPPED;
-use crate::core::pcb_route_limits::{ViaBan, apply_to_board, written};
+use crate::core::pcb_route_limits::{CopperIds, ViaBan, apply_to_board, written};
 use crate::core::pcb_route_verify::{PLACEMENT, SIZES, window::Window};
 use crate::geom::V2;
 use crate::geom::box2::Box2I;
@@ -69,24 +69,21 @@ pub(in crate::core::pcb_route_auto) fn drop_to_plane(
             reason = "the pad stub is blocked";
             continue;
         }
-        let stub = Track {
-            start: from,
-            end: at,
-            mid: None,
-            width,
-            layer,
-            net,
-            locked: false,
-            has_solder_mask: false,
-            local_solder_mask_margin: None,
-            uuid: Kiid::random(),
-        };
+        let stub =
+            Track { start: from, end: at, mid: None, width, layer, net, locked: false, has_solder_mask: false, local_solder_mask_margin: None, uuid: Kiid::NIL };
         let mut via = Via { pos: at, net, ..Via::new() };
         via.padstack.copper_layer_mut(F_CU).shape.size = V2::new(diameter, diameter);
         via.padstack.drill.start = F_CU;
         via.padstack.drill.end = B_CU;
         via.padstack.drill.size = V2::new(drill, drill);
-        let changes: Vec<_> = [BoardTrack::Track(stub), BoardTrack::Via(via)].into_iter().map(|item| BoardChange::Add { item, group: None }).collect();
+        let mut ids = CopperIds::new(board, &worlds.kept);
+        let changes: Vec<_> = [BoardTrack::Track(stub), BoardTrack::Via(via)]
+            .into_iter()
+            .map(|mut item| {
+                ids.assign(&mut item);
+                BoardChange::Add { item, group: None }
+            })
+            .collect();
         let mut candidate = board.clone();
         apply_to_board(&mut candidate, &worlds.kept);
         apply_to_board(&mut candidate, &changes);
