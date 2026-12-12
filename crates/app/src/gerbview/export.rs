@@ -10,7 +10,7 @@ use crate::shell::palette::form_export;
 use rune::{Color, Cursor, El, col, row, spacer, text};
 use rune_kit::glyphs;
 
-use super::super::chrome::{face, icon_button};
+use super::super::chrome::{Cut, face, icon_button};
 use super::super::{State, icons};
 use crate::dialogs::{app_settings, save_app_settings};
 use crate::theme::{motion, radius, space, text as ty};
@@ -175,7 +175,7 @@ fn layer_row(s: &State, index: usize, layer: i32) -> El {
                 export.picking = Some(index);
             }
         })
-        .child(text(name.clone()).font(ty::LABEL).color(c.ink_muted).truncate().min_w(0.0).shrink())
+        .child(Cut::Middle.text(name.clone()).font(ty::LABEL).color(c.ink_muted).min_w(0.0).shrink())
         .child(spacer())
         .child(text(label(layer)).font(ty::LABEL_STRONG).color(if exported { c.accent } else { c.ink_muted }))
 }
