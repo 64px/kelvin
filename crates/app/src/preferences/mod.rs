@@ -100,7 +100,8 @@ pub struct Preferences {
     pub plugin_selected: usize,
     pub plugin_icons: std::collections::HashMap<String, rune::Pixels>,
     pub plugin_trace: String,
-    pub plugin_errors_shown: bool,
+    pub plugin_errors_shown: Option<usize>,
+    pub plugin_disabled: Vec<String>,
     pub plugin_python: Vec<String>,
     pub grid_form: Option<grid_list::GridForm>,
     pub layer_name_selected: usize,
@@ -113,7 +114,7 @@ pub struct Preferences {
     pub failed: Option<String>,
     pub confirm_reset: bool,
     pub python_checked: std::cell::RefCell<Option<(bool, String, String)>>,
-    pub data_sources: std::cell::RefCell<Option<Vec<String>>>,
+    pub data_sources: std::cell::RefCell<Option<Result<Vec<String>, String>>>,
     pub field_names: field_names::Draft,
     pub python_pending: std::cell::RefCell<Option<((bool, String), std::sync::mpsc::Receiver<String>)>>,
     pub api_socket: Option<String>,
@@ -602,7 +603,8 @@ impl State {
             plugin_selected: 0,
             plugin_icons: self.plugins.icons(),
             plugin_trace: self.plugins.trace.clone(),
-            plugin_errors_shown: false,
+            plugin_errors_shown: None,
+            plugin_disabled: Vec::new(),
             plugin_python: self.plugins.entries.iter().filter(|entry| self.plugins.has_python_environment(&entry.path)).map(|entry| entry.path.clone()).collect(),
             grid_form: None,
             layer_name_selected: 0,
@@ -905,6 +907,7 @@ impl State {
         self.ui.habits = preferences.habits;
         self.apply_habits();
         self.ui.move_keeps_wires = preferences.move_keeps_wires;
+        self.plugins.entries.retain(|entry| !preferences.plugin_disabled.contains(&entry.path));
         self.apply_toolbar_preferences(preferences);
         if !preferences.changed_viewer3d.is_empty() {
             self.apply_viewer3d_options(&preferences.viewer3d, &preferences.changed_viewer3d);

@@ -211,8 +211,8 @@ static MOUSE: [Row; 23] = [
     Row::Group("Scroll Gestures"),
     Row::Pick("Zoom", "input.scroll_modifier_zoom", MODIFIERS),
     Row::Check("Reverse zoom", "input.reverse_scroll_zoom"),
-    Row::Pick("Up ↕ down", "input.scroll_modifier_pan_v", MODIFIERS),
-    Row::Pick("Left → right", "input.scroll_modifier_pan_h", MODIFIERS),
+    Row::Pick("Pan ↕", "input.scroll_modifier_pan_v", MODIFIERS),
+    Row::Pick("Pan ↔", "input.scroll_modifier_pan_h", MODIFIERS),
     Row::Check("Reverse pan left/right", "input.reverse_scroll_pan_h"),
     Row::Check("Pan left/right with horizontal movement", "input.horizontal_pan"),
     Row::Preset("Reset to Mouse Defaults", MOUSE_DEFAULTS),
@@ -544,7 +544,7 @@ static DS_GRIDS: [Row; 11] = [
 
 static PLUGINS: [Row; 9] = [
     Row::Group("KiCad API"),
-    Row::Note("When the KiCad API is enabled, plugins and other software running on this computer can connect to KiCad."),
+    Row::Note("The KiCad API lets plugins and other software on this computer connect to Kelvin."),
     Row::Check("Enable KiCad API", "api.enable_server"),
     Row::ApiStatus,
     Row::Group("Python Interpreter"),

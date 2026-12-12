@@ -15,7 +15,7 @@ use crate::shell::chrome::{self, Weight, group_label};
 use crate::shell::parts;
 use crate::shell::dialog_shell;
 use crate::shell::inspector::color::{self, Host};
-use crate::shell::palette::form::chip;
+use crate::shell::palette::{form::chip, hotkeys};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
 const WIDTH: f32 = 980.0;
@@ -270,7 +270,7 @@ fn body_row(s: &State, p: &Preferences, at: (usize, usize), layer: &mut Vec<El>)
         Row::DataSources => super::data_sources::view(p, c),
         Row::FieldNames => super::field_names::view(p, c),
         Row::ActionPlugins => super::action_plugins::view(p, c),
-        Row::Hotkeys => p.hotkeys.as_ref().map_or_else(el, |editor| crate::shell::palette::hotkeys::page(editor, t)),
+        Row::Hotkeys => p.hotkeys.as_ref().map_or_else(el, |editor| hotkeys::page(s, editor, layer)),
         Row::Habit(label, _) => {
             let check = Checkbox::new(p.flag(item, file)).disabled(p.greyed(page, index)).on_toggle(move |s: &mut State| s.preferences_toggle(page, index)).build(&p.kit).key(format!("preferences-check-{page}-{index}")).label(*label);
             row().gap(8.0).items_center().px(space::ROW_PAD).min_h(ROW_H).child(check).child(text(*label).font(ty::LABEL).color(c.ink).wrap().grow(1.0).min_w(0.0))
@@ -640,6 +640,9 @@ fn body(s: &State, p: &Preferences, layer: &mut Vec<El>) -> El {
 }
 
 pub fn view(s: &State, p: &Preferences, window: [f32; 2]) -> El {
+    if s.pcm.is_some() && PAGES[p.page].title == "Data Sources" {
+        return el();
+    }
     let mut layer = Vec::new();
     let content = row().w_full().h_full().min_h(0.0).child(tree(s, p, &s.theme.c).h_full()).child(body(s, p, &mut layer));
     let spec = dialog_shell::Spec {
@@ -667,10 +670,17 @@ pub fn view(s: &State, p: &Preferences, window: [f32; 2]) -> El {
     } else {
         dialog_shell::Primary::Blocked { key: "preferences-ok".to_owned(), label: "OK".to_owned(), reason: p.invalid_message() }
     };
+    let editor = p.hotkeys.as_ref().filter(|_| PAGES[p.page].title == "Hotkeys" && p.filter.text.trim().is_empty());
     let footer = dialog_shell::Footer::Actions {
-        summary,
+        summary: summary.or_else(|| editor.map(hotkeys::legend)),
         error,
-        extra: (!p.invalid.is_empty()).then(|| dialog_shell::Action::new("preferences-invalid", "Show Field", |s: &mut State, tx| s.preferences_show_invalid(tx))).into_iter().collect(),
+        extra: if !p.invalid.is_empty() {
+            vec![dialog_shell::Action::new("preferences-invalid", "Show Field", |s: &mut State, tx| s.preferences_show_invalid(tx))]
+        } else if editor.is_some() {
+            hotkeys::actions()
+        } else {
+            Vec::new()
+        },
         cancel: Some(("Cancel", State::close_preferences)),
         primary,
     };

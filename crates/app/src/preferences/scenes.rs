@@ -262,11 +262,11 @@ pub fn action_plugins(s: &mut State) {
     s.plugin_select(1);
     let preferences = s.preferences.as_mut().expect("the preferences are open");
     preferences.plugin_trace = "Traceback (most recent call last):
-  File \"scripting/plugins/panelize.py\", line 3, in <module>
+  File \"scripting/plugins/Panelize.py\", line 3, in <module>
     import numpy
 ModuleNotFoundError: No module named 'numpy'
 ".to_owned();
-    preferences.plugin_errors_shown = true;
+    preferences.put(super::pages::File::Common, "api.enable_server", true.into());
     preferences.plugin_python = vec!["scripting/plugins/Place Fiducials.py".to_owned()];
 }
 
@@ -336,8 +336,6 @@ pub fn field_names(s: &mut State) {
 pub fn data_sources(s: &mut State) {
     let index = super::pages::PAGES.iter().position(|page| page.title == "Data Sources").expect("the page exists");
     page(s, index);
-    let labels = vec!["Octopart parts (1.4.0) \u{2014} KiCad official repository".to_owned(), "Supplier stock (0.9.2) \u{2014} Example repository".to_owned()];
-    s.preferences.as_ref().expect("Preferences is open").data_sources.replace(Some(labels));
 }
 
 pub fn sheet_colors(s: &mut State) {
