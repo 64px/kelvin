@@ -252,25 +252,20 @@ fn scene_open_board(s: &mut State) {
         dump_note(&format!("review-open outline lo={lo:?} hi={hi:?} polys={} classes={classes:?} legacy_default_clr={:?} legacy_default_tw={:?} legacy_min={:?} legacy_zone_clr={:?}", outline.outline_count(), board.legacy.default_net_class.clearance, board.legacy.default_net_class.track_width, board.legacy.min_clearance, board.legacy.zone_clearance));
     }
     bar_the_way(s);
-    if let Some((_, a, b)) = edges
-        .iter()
-        .filter(|(_, a, b)| (a.x - b.x).abs() > 2 * (a.y - b.y).abs())
-        .max_by_key(|(_, a, b)| (a.x - b.x).abs())
-    {
-        let (a, b) = (*a, *b);
+    let mut horizontals: Vec<&(String, V2, V2)> = edges.iter().filter(|(_, a, b)| (a.x - b.x).abs() > 2 * (a.y - b.y).abs()).collect();
+    horizontals.sort_by_key(|(_, a, b)| -(a.x - b.x).abs());
+    for (index, (_, a, b)) in horizontals.iter().take(4).enumerate() {
+        let (a, b) = (**a, **b);
         let (x, y) = (f64::from(a.x) / 1e6, f64::from(a.y) / 1e6);
         let end = if b.x >= a.x { x + 4.0 } else { x - 4.0 };
         let (x0, x1) = if end < x { (end, x + 1.0) } else { (x - 1.0, end) };
-        flank_track(s, "eeeeeeee-0000-4000-8000-000000000503", x0, y + 0.425, x1, "F.Cu");
-        flank_track(s, "eeeeeeee-0000-4000-8000-000000000504", x0, y - 0.425, x1, "F.Cu");
-        flank_track(s, "eeeeeeee-0000-4000-8000-000000000505", x0, y + 0.425, x1, "B.Cu");
-        flank_track(s, "eeeeeeee-0000-4000-8000-000000000506", x0, y - 0.425, x1, "B.Cu");
-        let board = s.engine.as_ref().unwrap().design().pcb();
-        let flanks: Vec<String> = board.tracks.iter().filter_map(|track| match track {
-            BoardTrack::Track(track) if track.uuid.to_string().starts_with("eeeeeeee") => Some(format!("{} {:?}..{:?} {} net={}", board.layer_name(track.layer), track.start, track.end, track.width, track.net)),
-            _ => None,
-        }).collect();
-        dump_note(&format!("review-open flanks at {x},{y}: {flanks:?}"));
+        let offset = 0.30 + 0.05 * index as f64;
+        let base = 503 + 4 * index;
+        for (slot, layer) in ["F.Cu", "F.Cu", "B.Cu", "B.Cu"].iter().enumerate() {
+            let side = if slot % 2 == 0 { y + offset } else { y - offset };
+            flank_track(s, &format!("eeeeeeee-0000-4000-8000-{:012}", base + slot), x0, side, x1, layer);
+        }
+        dump_note(&format!("review-open flanks[{index}] at {x},{y} offset={offset}"));
     }
     let island: Option<V2> = {
         let board = s.engine.as_ref().unwrap().design().pcb();
@@ -283,13 +278,11 @@ fn scene_open_board(s: &mut State) {
                     }
                 }
             }
+            let mut segments: Vec<(V2, V2)> = Vec::new();
             for track in &board.tracks {
                 if track.net() as usize == vcc {
                     match track {
-                        BoardTrack::Track(track) => {
-                            points.push(track.start);
-                            points.push(track.end);
-                        }
+                        BoardTrack::Track(track) => segments.push((track.start, track.end)),
                         BoardTrack::Via(via) => points.push(via.pos),
                     }
                 }
@@ -313,14 +306,22 @@ fn scene_open_board(s: &mut State) {
                 crossings % 2 == 1
             };
             let mut best: Option<(i32, V2)> = None;
-            let mut y = 45_000_000;
-            while y <= 130_000_000 {
-                let mut x = 70_000_000;
-                while x <= 190_000_000 {
+            let mut y = 42_000_000;
+            while y <= 138_000_000 {
+                let mut x = 75_000_000;
+                while x <= 232_000_000 {
                     let at = V2::new(x, y);
                     let corners = [V2::new(x - 2_500_000, y - 2_500_000), V2::new(x + 2_500_000, y - 2_500_000), V2::new(x + 2_500_000, y + 2_500_000), V2::new(x - 2_500_000, y + 2_500_000)];
                     if corners.iter().all(|corner| inside(*corner)) {
-                        let nearest = points.iter().map(|point| (point.x - at.x).abs().max((point.y - at.y).abs())).min().unwrap_or(i32::MAX);
+                        let seg_dist = |a: V2, b: V2| {
+                            let (px, py) = (f64::from(at.x), f64::from(at.y));
+                            let (ax, ay) = (f64::from(a.x), f64::from(a.y));
+                            let (dx, dy) = (f64::from(b.x - a.x), f64::from(b.y - a.y));
+                            let len2 = dx * dx + dy * dy;
+                            let t = if len2 <= 0.0 { 0.0 } else { (((px - ax) * dx + (py - ay) * dy) / len2).clamp(0.0, 1.0) };
+                            (((px - ax - t * dx).powi(2) + (py - ay - t * dy).powi(2)).sqrt()) as i32
+                        };
+                        let nearest = points.iter().map(|point| (point.x - at.x).abs().max((point.y - at.y).abs())).chain(segments.iter().map(|&(a, b)| seg_dist(a, b))).min().unwrap_or(i32::MAX);
                         if nearest >= 5_000_000 && best.is_none_or(|(score, _)| nearest > score) {
                             best = Some((nearest, at));
                         }
