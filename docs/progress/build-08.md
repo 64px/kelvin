@@ -1,0 +1,7 @@
+# 08 · Wake the MCP owner
+
+Candidate only. No session or schema changes. The input reader and worker wake the owner after publishing input and completion. A bounded wait still drives progress, detached jobs and EOF. The existing busy-call grace period stays separate.
+
+Offline baseline on the Mac seat binary dated Dec 12 18:45, StickHub copy, 10 warmups then 500 pairs. Run KELVIN_OFFLINE=1 python3 /tmp/b08_latency_1212.py ~/kelvin-build/target-seat-mac/debug/kelvin ~/kelvin-ref/kicad/demos/stickhub 1000 > /tmp/b08raw1212. Peak RSS 82,853,888 bytes. Cold start 490.46 ms. No-op p50/p95/max 25.12/25.24/30.73 ms, U1 25.15/25.24/37.10. Sending a ping at 3 ms reduced these to 3.82/3.89/25.22 and 3.82/3.89/37.73. All 2,020 tool replies returned result 1. This isolates input waiting externally. It does not measure internal execution or flush separately.
+
+PC pending. Run blaze test -p kelvin-cli --test mcp and blaze test -p kelvin-cli --bin kelvin mcp:: then blaze test -p kelvin-cli --test mcp finished_calls_do_not_wait_for_more_input -- --ignored --nocapture. Save raw times. For red remove the worker owner.unpark() after done.store, repeat the timing test, restore and repeat for green. Compare the same builds with overlapping input, cancellation, progress, EOF and long jobs. Record worker start/end, join and flush timestamps relative to input on the batch seat. Keep isolated until exact parity and p95 below 5/10 ms. No local build. git diff --check passed.

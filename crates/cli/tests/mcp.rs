@@ -347,3 +347,27 @@ fn a_shell_under_a_lower_level_records_no_trust_for_a_python_plugin() {
     assert!(person.status.success(), "{person:?}");
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+#[ignore = "release: time warm calls on an idle machine"]
+fn finished_calls_do_not_wait_for_more_input() {
+    let dir = copy_demo("stickhub");
+    let mut client = Client::start_with(&dir.join("StickHub.kicad_pro"), &[], &[]);
+    let mut times = [Vec::new(), Vec::new()];
+    for i in 0..1010 {
+        let code = ["return 1", "return kelvin.find({kind:'part',ref:'U1'}).matches"][i % 2];
+        let start = std::time::Instant::now();
+        let reply = client.text("do", json!({"code": code, "verify": "none"})).unwrap();
+        let micros = start.elapsed().as_micros();
+        assert_eq!(reply, "result: 1");
+        if i >= 10 {
+            times[i % 2].push(micros);
+        }
+    }
+    for (mut samples, limit) in times.into_iter().zip([5000, 10000]) {
+        eprintln!("warm microseconds {samples:?}");
+        samples.sort_unstable();
+        eprintln!("p50 {} p95 {} max {}", samples[249], samples[474], samples[499]);
+        assert!(samples[474] < limit);
+    }
+}
