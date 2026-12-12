@@ -54,7 +54,7 @@ pub(super) const COPY_SETUP: CommandDef = CommandDef {
             ArgKind::Texts,
             "Which parts: net_classes, text_variables, board_setup, rules_file, views, stackup. Default: all.",
         ),
-        ArgDef::new("replace_rules", ArgKind::Bool, "Take the source's rules file even when this project has one. Default false.").default("false"),
+        ArgDef::new("replace_rules", ArgKind::Bool, "Allow the source rules to replace unchanged rules generated for the target's remembered fab preset. Default false.").default("false"),
     ],
     kicad_actions: &[],
     run: copy_setup,
@@ -71,6 +71,12 @@ fn copper_of(preset: &Preset) -> Copper {
         outer
     };
     Copper { layers, outer, inner }
+}
+
+fn apply_stackup(commit: &mut Commit, preset: &Preset) -> Result<(), CommandError> {
+    (STACKUP_APPLY.run)(commit, &Args::parse(STACKUP_APPLY.args, &json!({ "preset": preset.id }))?)?;
+    commit.take_output();
+    Ok(())
 }
 
 fn stackup_now(board: &Board) -> String {
@@ -191,7 +197,7 @@ fn apply_house(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let rules_now = commit.design().drc_rules.clone();
     let rules_apply = rules_empty(rules_now.as_deref());
     if apply {
-        (STACKUP_APPLY.run)(commit, &Args::parse(STACKUP_APPLY.args, &json!({ "preset": preset.id }))?)?;
+        apply_stackup(commit, preset)?;
         let mut writes = serde_json::Map::new();
         for row in &rows {
             if row.action == RowAction::Apply && !row.mask {
@@ -323,7 +329,13 @@ fn copy_setup(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         }
     }
     if has("rules_file") {
-        if !args.bool("replace_rules") && !rules_empty(commit.design().drc_rules.as_deref()) {
+        let current = commit.design().drc_rules.as_deref();
+        let generated = args.bool("replace_rules") && commit.project_file().ok().and_then(choice::read).is_some_and(|choice| {
+            let copper = copper_of(choice.stackup);
+            let rules = house_rules::rules_text(&choice.house().limits(copper), copper.layers);
+            current == Some(rules.as_str())
+        });
+        if !rules_empty(current) && !generated {
             listed.push(part_row("rules_file", "kept: target already has rules".to_string()));
         } else {
             let rules_path = from.with_extension("kicad_dru");
@@ -361,7 +373,7 @@ fn copy_setup(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         match choice::read(&source) {
             Some(remembered) => {
                 let id = remembered.stackup.id;
-                (STACKUP_APPLY.run)(commit, &Args::parse(STACKUP_APPLY.args, &json!({ "preset": id }))?)?;
+                apply_stackup(commit, remembered.stackup)?;
                 commit.edit_project(|file| {
                     choice::write(file, remembered.stackup);
                     Ok(())
@@ -392,7 +404,8 @@ mod tests {
     }
 
     fn rows(applied: &Applied) -> Vec<Value> {
-        applied.output.last().and_then(Value::as_array).cloned().unwrap_or_default()
+        assert_eq!(applied.output.len(), 1, "the palette reads the first result");
+        applied.output[0].as_array().expect("a list of rows").clone()
     }
 
     fn row<'a>(rows: &'a [Value], setting: &str) -> &'a Value {
@@ -554,10 +567,11 @@ mod tests {
             .unwrap();
         assert_eq!(part(&rows(&again), "rules_file")["result"], json!("kept: target already has rules"));
         assert_eq!(engine.design().drc_rules.as_deref(), Some(rules));
-        engine
+        let forced = engine
             .apply_batch(&[call("project.copy_setup", json!({ "from": from, "parts": ["rules_file"], "replace_rules": true }))])
             .unwrap();
-        assert!(engine.design().drc_rules.as_deref().is_some_and(|text| text.contains("\"other\"")));
+        assert_eq!(part(&rows(&forced), "rules_file")["result"], json!("kept: target already has rules"));
+        assert_eq!(engine.design().drc_rules.as_deref(), Some(rules), "custom rules survive even with a remembered preset");
     }
 
     #[test]
