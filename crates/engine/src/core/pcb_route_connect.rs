@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde_json::{json, Value};
 
 use crate::geom::V2;
@@ -103,6 +105,41 @@ fn field_layers(layers: &Layers) -> Vec<PcbLayerId> {
 }
 
 #[derive(Default)]
+struct Lay {
+    found: usize,
+    accepted: usize,
+    first: usize,
+    tries: usize,
+    rounds: usize,
+    pairs: BTreeMap<String, [usize; 2]>,
+    failures: BTreeMap<String, usize>,
+    per_connection: Vec<u64>,
+}
+
+impl Lay {
+    fn reject(&mut self, reason: &str) {
+        let kind = reason.split(" at (").next().unwrap_or(reason);
+        *self.failures.entry(kind.to_string()).or_default() += 1;
+    }
+
+    fn json(&self, timing: bool) -> Value {
+        let pairs: BTreeMap<_,_> = self.pairs.iter().map(|(name, &[found, accepted])| (name, json!({"found":found, "accepted":accepted}))).collect();
+        let mut result = json!({
+            "found":self.found, "tries":self.tries, "accepted_first_try":self.first, "accepted":self.accepted,
+            "rejected_after_all_trims":self.found - self.accepted, "rounds":self.rounds, "trim_failures":self.failures,
+            "pair_found":self.pairs.values().map(|p|p[0]).sum::<usize>(), "pair_accepted":self.pairs.values().map(|p|p[1]).sum::<usize>(), "pairs":pairs,
+        });
+        if timing && !self.per_connection.is_empty() {
+            let mut times = self.per_connection.clone();
+            times.sort_unstable();
+            let ms = |percent: usize| times[(times.len() * percent).div_ceil(100) - 1] as f64 / 1e6;
+            result["per_connection_ms"] = json!({"count":times.len(),"median":ms(50),"p95":ms(95),"max":ms(100)});
+        }
+        result
+    }
+}
+
+#[derive(Default)]
 pub(super) struct FieldStats {
     searched: usize,
     found: usize,
@@ -111,6 +148,7 @@ pub(super) struct FieldStats {
     tight: usize,
     pub(super) ripped: usize,
     lay_ns: u64,
+    lay: Lay,
     pub(super) neck: Option<Value>,
     pub(super) narrowing: Option<Value>,
     pub(super) narrow: Option<(Option<PcbLayerId>, V2)>,
@@ -120,8 +158,9 @@ pub(super) struct FieldStats {
 }
 
 impl FieldStats {
-    pub(super) fn json(&self) -> Value {
+    pub(super) fn json(&self, timing: bool) -> Value {
         json!({
+            "lay": self.lay.json(timing),
             "searched": self.searched, "found": self.found, "laid": self.laid, "vias_planned": self.vias, "through_tight_cells": self.tight, "ripped": self.ripped, "rips": self.rips,
             "cells_expanded": self.work.expanded, "rule_border_tiles": self.work.rule_border_tiles, "tiles": self.work.tiles, "tile_hits": self.work.tile_hits, "tile_misses": self.work.tile_misses, "obstacles": self.work.obstacles, "cells_stamped": self.work.stamped,
         })
@@ -133,6 +172,15 @@ impl FieldStats {
 }
 
 pub(super) fn field_route(worlds: &mut Worlds, board: &Board, connection: &Connection, layers: &Layers, plan: &Plan, stats: &mut FieldStats) -> Result<Vec<BoardChange>, String> {
+    let before = stats.lay_ns;
+    let result = field_attempt(worlds, board, connection, layers, plan, stats);
+    if stats.lay_ns > before {
+        stats.lay.per_connection.push(stats.lay_ns - before);
+    }
+    result
+}
+
+fn field_attempt(worlds: &mut Worlds, board: &Board, connection: &Connection, layers: &Layers, plan: &Plan, stats: &mut FieldStats) -> Result<Vec<BoardChange>, String> {
     let mut every = field_layers(layers);
     let quiet: Vec<PcbLayerId> = every.iter().copied().filter(|layer| !layers.planes.contains(layer) || layers.source == [*layer] || layers.target == [*layer]).collect();
     let shared: Vec<PcbLayerId> = layers.source.iter().copied().filter(|layer| layers.target.contains(layer) && !every.contains(layer)).collect();
@@ -237,14 +285,17 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
             }
         };
         stats.work.add(found.work);
+        stats.lay.found += 1;
+        stats.lay.rounds += usize::from(strict || rounds > 0);
         let near_end = |point: &Waypoint| point.via_to.is_none() && by_the_end(point.at);
         let first = found.points.iter().take_while(|point| point.via_to.is_none() && on_source(point.at)).count();
         let kept = found.points.len() - found.points[first..].iter().rev().take_while(|point| near_end(point)).count();
         let started = std::time::Instant::now();
-        for points in [&found.points[first..kept], &found.points[first..], &found.points[..]] {
+        for (trim, points) in [&found.points[first..kept], &found.points[first..], &found.points[..]].into_iter().enumerate() {
             if job.cancelled() {
                 return Err(STOPPED.to_string());
             }
+            stats.lay.tries += 1;
             worlds.tool.reset_sizes();
             worlds.tool.set_mode(PnsMode::Walkaround);
             let chosen = (sizes.is_some() || sized.is_some()).then(|| worlds.tool.size_choice());
@@ -267,11 +318,14 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
                 Ok(()) => {
                     let changes = worlds.tool.take_changes();
                     if changes.iter().filter_map(written).any(|item| matches!(item, BoardTrack::Via(via) if no_via(via.pos))) {
+                        stats.lay.reject("the router moved a via to a place that takes none");
                         reasons.push("the router moved a via to a place that takes none".to_string());
                         worlds.discard()?;
                         continue;
                     }
                     worlds.keep(&changes)?;
+                    stats.lay.accepted += 1;
+                    stats.lay.first += usize::from(trim == 0);
                     stats.found += 1;
                     stats.laid += 1;
                     stats.vias += found.vias;
@@ -284,6 +338,7 @@ fn route_on(worlds: &mut Worlds, board: &Board, connection: &Connection, layers:
                     return Ok(changes);
                 }
                 Err(why) => {
+                    stats.lay.reject(&why);
                     reasons.push(if strict { format!("with margin: {why}") } else { why });
                     worlds.clean()?;
                 }
@@ -478,6 +533,10 @@ pub(super) fn field_leg(worlds: &mut Worlds, board: &Board, plan: &Plan, leg: &s
     };
     stats.work.add(found.work);
     stats.found += 1;
+    stats.lay.found += 1;
+    stats.lay.tries += 1;
+    let pair = board.net_name(p.net).to_string();
+    stats.lay.pairs.entry(pair.clone()).or_default()[0] += 1;
     let far = |point: &Waypoint, end: V2| point.via_to.is_some() || i64::from(point.at.x - end.x).abs().max(i64::from(point.at.y - end.y).abs()) >= PAIR_TRIM;
     let first_kept = found.points.iter().take_while(|point| !far(point, from)).count();
     let last_kept = found.points.len() - found.points[first_kept..].iter().rev().take_while(|point| !far(point, to)).count();
@@ -489,16 +548,22 @@ pub(super) fn field_leg(worlds: &mut Worlds, board: &Board, plan: &Plan, leg: &s
         worlds.tool.keep_vias_at_board_minimum(true);
     }
     worlds.tool.set_diff_pair(false);
-    stats.lay_ns += started.elapsed().as_nanos() as u64;
+    let elapsed = started.elapsed().as_nanos() as u64;
+    stats.lay_ns += elapsed;
+    stats.lay.per_connection.push(elapsed);
     match outcome {
         Ok(()) => {
             let changes = worlds.tool.take_changes();
             worlds.keep(&changes)?;
+            stats.lay.pairs.entry(pair).or_default()[1] += 1;
+            stats.lay.accepted += 1;
+            stats.lay.first += 1;
             stats.laid += 1;
             stats.vias += found.vias;
             Ok(changes)
         }
         Err(why) => {
+            stats.lay.reject(&why);
             worlds.clean()?;
             Err(format!("the pair router could not lay the centre line of the field search: {why}"))
         }

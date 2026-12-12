@@ -898,7 +898,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         vias: vias_placed,
         failed: failures,
         passes,
-        field: field_stats.json(),
+        field: field_stats.json(plan.timing),
         floor: json!({ "length_nm": floor_length, "vias": floor_vias }),
         cancelled: stopped.is_some(),
         spec: rules.borrow().json(),
