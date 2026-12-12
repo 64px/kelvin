@@ -11,10 +11,12 @@ use kelvin_engine::project::history::ManagerSettings;
 use kelvin_engine::project::template::{ProjectTemplate, TemplateFolders};
 use rune::{Cursor, El, ScrollSpec, TextEdit, col, el, icon, row, spacer, text, text_input};
 use rune_kit::{Select, SelectAppearance, glyphs};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::{Pane, Prompt, Recent, default_folder};
 use crate::shell::State;
+use crate::shell::feedback::Kind;
+use crate::shell::palette::form_export;
 use crate::shell::chrome::face;
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
@@ -27,13 +29,12 @@ pub fn load_templates(s: &mut State) {
         s.manager.folder = TextEdit::new(default_folder(s).display().to_string());
     }
     s.manager.form_error = None;
-    s.manager.fab_choice = fab_index(&ManagerSettings::load().settings.values.kelvin_new_project_fab);
     s.manager.copy_from = None;
     s.manager.fab_menu_open = false;
     s.manager.copy_menu_open = false;
 }
 
-fn fab_index(saved: &str) -> usize {
+pub(super) fn fab_index(saved: &str) -> usize {
     if saved == "none" {
         return 0;
     }
@@ -57,23 +58,42 @@ fn is_default_template(s: &State, template: &ProjectTemplate) -> bool {
     s.manager.template_folders.default.as_deref() == Some(template.base_path.as_path())
 }
 
-fn apply_house_to(file: &Path, preset: &str) -> Result<bool, String> {
+fn apply_setup(file: &Path, command: &str, args: Value) -> Result<bool, String> {
     let mut engine = Engine::open(file).map_err(|error| error.to_string())?;
-    let previous_rules = engine.design().drc_rules.clone();
-    engine
-        .apply_batch(&[Call { command: "fab.apply_house".to_string(), args: json!({ "stackup": preset, "apply": true, "mode": "new" }) }])
-        .map_err(|error| error.to_string())?;
+    let applied = engine.apply_batch(&[Call { command: command.to_owned(), args }]).map_err(|error| error.to_string())?;
     engine.save().map_err(|error| error.to_string())?;
-    Ok(engine.design().drc_rules != previous_rules)
+    Ok(applied.diff.modified.iter().any(|change| change.kind == "drc_rules"))
 }
 
-fn copy_setup_to(file: &Path, from: &Path, replace_rules: bool) -> Result<(), String> {
-    let mut engine = Engine::open(file).map_err(|error| error.to_string())?;
-    engine
-        .apply_batch(&[Call { command: "project.copy_setup".to_string(), args: json!({ "from": from, "replace_rules": replace_rules }) }])
-        .map_err(|error| error.to_string())?;
-    engine.save().map_err(|error| error.to_string())?;
-    Ok(())
+fn create_files(file: &Path, template: &Path, overwrite: bool, preset: Option<&Preset>, source: Option<Recent>) -> Result<(String, String), String> {
+    let existing_board = file.with_extension("kicad_pcb").exists();
+    let args = json!({ "template": template, "path": file, "create_folder": false, "overwrite": overwrite });
+    project_op("project.from_template", &args).map_err(|error| error.to_string())?;
+    if existing_board && (preset.is_some() || source.is_some()) {
+        return Ok(("Project made".to_string(), "The board already existed. Kelvin skipped the fab rules and setup copy.".to_string()));
+    }
+    let mut title = "Project made".to_string();
+    let mut sentences = Vec::new();
+    let mut replace_rules = false;
+    if let Some(preset) = preset {
+        let args = json!({ "stackup": preset.id, "apply": true, "mode": "new" });
+        match apply_setup(file, "fab.apply_house", args) {
+            Ok(written) => {
+                replace_rules = written;
+                title = format!("Rules set from {}", preset.name);
+                sentences.push("Change under Board Setup.".to_string());
+            }
+            Err(reason) => sentences.push(format!("The project was made, but Kelvin could not set the fab rules. {reason}")),
+        }
+    }
+    if let Some(source) = source {
+        let args = json!({ "from": source.file, "replace_rules": replace_rules });
+        match apply_setup(file, "project.copy_setup", args) {
+            Ok(_) => sentences.push(format!("Setup copied from {}.", source.name)),
+            Err(reason) => sentences.push(format!("Kelvin could not copy the setup. {reason}")),
+        }
+    }
+    Ok((title, sentences.join(" ")))
 }
 
 fn recent_label(recent: &[Recent], at: usize) -> String {
@@ -116,43 +136,32 @@ pub fn create(s: &mut State, overwrite: bool) {
         s.manager.prompt = Some(Prompt::Overwrite { project: file, files });
         return;
     }
-    let args = json!({ "template": template.base_path, "path": file, "create_folder": false, "overwrite": true });
-    match project_op("project.from_template", &args) {
-        Ok(_) => {
-            let preset = fab_preset(s.manager.fab_choice);
-            remember_fab(preset);
-            let mut title = "Project made".to_string();
-            let mut sentences: Vec<String> = Vec::new();
-            let mut fab_rules_written = false;
-            if is_default_template(s, &template) {
-                if let Some(preset) = preset {
-                    match apply_house_to(&file, preset.id) {
-                        Ok(written) => {
-                            fab_rules_written = written;
-                            title = format!("Rules set from {}", preset.name);
-                            sentences.push("Change under Board Setup.".to_string());
-                        }
-                        Err(reason) => sentences.push(format!("The project was made; fab rules were not set: {reason}")),
-                    }
+    let choice = fab_preset(s.manager.fab_choice);
+    let preset = choice.filter(|_| is_default_template(s, &template));
+    let source = s.manager.copy_from.and_then(|at| s.manager.recent.get(at)).cloned();
+    let target = file.clone();
+    let base = template.base_path.clone();
+    s.manager.prompt = None;
+    s.manager.form_error = None;
+    let work = move || create_files(&target, &base, overwrite, preset, source);
+    let started = form_export::off_the_frame(s, "Create project", file.clone(), work, move |s, result| {
+        match result {
+            Ok((title, detail)) => {
+                remember_fab(choice);
+                super::template_list::remember(s, &template.base_path);
+                if chosen_file(s).as_ref() == Some(&file) {
+                    s.manager.name = TextEdit::new("");
+                    super::open(s, &file, false);
+                }
+                if !detail.is_empty() {
+                    s.say(Kind::Info, title, detail);
                 }
             }
-            if let Some(source) = s.manager.copy_from.and_then(|at| s.manager.recent.get(at)).cloned() {
-                match copy_setup_to(&file, &source.file, fab_rules_written) {
-                    Ok(()) => sentences.push(format!("Setup copied from {}.", source.name)),
-                    Err(reason) => sentences.push(format!("The setup was not copied: {reason}")),
-                }
-            }
-            super::template_list::remember(s, &template.base_path);
-            s.manager.prompt = None;
-            s.manager.form_error = None;
-            s.manager.name = TextEdit::new("");
-            super::open(s, &file, false);
-            if !sentences.is_empty() {
-                let detail = sentences.join(" ");
-                s.say(crate::shell::feedback::Kind::Info, title, detail);
-            }
+            Err(error) => s.manager.form_error = Some(error),
         }
-        Err(error) => s.manager.form_error = Some(error.to_string()),
+    });
+    if let Err(error) = started {
+        s.manager.form_error = Some(error);
     }
 }
 
