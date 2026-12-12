@@ -67,3 +67,19 @@ fn fp_fields_validation_cases() {
     }
 }
 
+#[test]
+fn field_layer_choices_use_canonical_names_and_pin_the_current_once() {
+    use kelvin_engine::pcb::layer::{F_SILKS, PcbLayerId};
+    let mut s = editor();
+    s.footprint_editor.board.as_mut().unwrap().layers[F_SILKS.0 as usize].user_name = "MySilk".to_owned();
+    let choices = crate::fp_fields::pick::layer_choices(&s, false);
+    assert!(choices.iter().all(|choice| PcbLayerId::name_to_layer(&choice.value).is_some()), "every choice value parses as a canonical layer name");
+    let silk = choices.iter().find(|choice| choice.value == "F.SilkS").expect("F.SilkS is listed");
+    assert_eq!(silk.label, "MySilk");
+    let table = s.fp_fields.as_ref().unwrap();
+    let row = table.rows.iter().position(|r| r.cells[7] == "F.SilkS").expect("a field sits on F.SilkS");
+    let pick = crate::fp_fields::pick::open(table, row, 7, choices).unwrap();
+    assert_eq!(pick.choices.iter().filter(|choice| choice.value == "F.SilkS").count(), 1, "the current layer is not duplicated");
+    assert_eq!(pick.choices[0].value, "F.SilkS");
+}
+

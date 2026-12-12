@@ -759,6 +759,9 @@ fn commit_then(s: &mut State, mut args: Value, then: impl FnOnce(&mut State) + '
         if matches!(kind, Kind::Table | Kind::Characteristics | Kind::StackupTable | Kind::Barcode | Kind::ReferenceImage) {
             let added = std::mem::take(&mut s.last_added).into_iter().collect();
             s.set_selection(added);
+            if kind == Kind::Table {
+                s.zoom_to_selection(false);
+            }
         }
         then(s);
     });

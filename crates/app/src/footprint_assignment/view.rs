@@ -61,10 +61,6 @@ fn button(a: &Assign, key: &'static str, title: &'static str, enabled: bool, pre
     Button::new(title).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).disabled(!enabled).on_press(press).build(&a.kit).key(key)
 }
 
-fn danger_button(a: &Assign, key: &'static str, title: &'static str, enabled: bool, press: fn(&mut State)) -> El {
-    Button::new(title).variant(ButtonVariant::Danger).control_size(ControlSize::Regular).disabled(!enabled).on_press(press).build(&a.kit).key(key)
-}
-
 fn move_cursor(s: &mut State, down: bool, symbols: bool) {
     let Some(a) = assign(s) else { return };
     if symbols {
@@ -119,7 +115,7 @@ fn list_keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx, symbols: bool) -> bool {
         Key::Enter => s.fp_assign(),
         Key::Delete => s.fp_delete(),
         Key::Command('s') => {
-            s.fp_save(false);
+            s.fp_save(true);
         }
         Key::Command('z') => s.fp_undo(ev.mods.shift),
         _ => return false,
@@ -162,6 +158,7 @@ fn symbol_line(s: &State, index: usize) -> El {
         .label(format!("{} {} {}", component.reference, component.value, shown))
         .on_key(|s: &mut State, ev: &KeyEvent, tx: &mut Tx| list_keys(s, ev, tx, true))
         .on_press(move |s: &mut State| s.fp_select(index))
+        .child(el().w(8.0).h(8.0).radius(radius::FULL).fill(if changed { c.accent } else { Color::TRANSPARENT }))
         .child(text(component.reference.clone()).font(ty::LABEL_STRONG).color(c.ink).w(REFERENCE_W).shrink().truncate())
         .child(text(component.value.clone()).font(ty::LABEL).color(c.ink).w(VALUE_W).shrink().truncate())
         .child(text(shown).font(if changed { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).truncate().min_w(0.0).grow(1.0))
@@ -454,21 +451,22 @@ fn toolbar(s: &State, a: &Assign) -> El {
         .child(button(a, "fp-equ", if a.equ.is_some() { "Footprints" } else { "Equivalence Files" }, true, |s| s.fp_equ_toggle()))
         .child(spacer())
         .child(button(a, "fp-delete", "Delete Assignment", true, |s| s.fp_delete()))
-        .child(danger_button(a, "fp-delete-all", "Delete All", true, |s| s.fp_ask_delete_all()))
+        .child(Button::new(format!("Remove all {} assignments", a.model.netlist.components.len() - a.unassigned())).variant(ButtonVariant::Danger).control_size(ControlSize::Regular).disabled(a.unassigned() == a.model.netlist.components.len()).on_press(|s: &mut State| s.fp_ask_delete_all()).build(&a.kit).key("fp-delete-all"))
 }
 
 fn footer(s: &State, a: &Assign) -> El {
     let c = &s.theme.c;
+    let assigned = a.model.netlist.components.len() - a.unassigned();
     let line = match (a.ask, &a.message) {
-        (Some(Ask::DeleteAll), _) => "Delete all associations?".to_owned(),
+        (Some(Ask::DeleteAll), _) => format!("Remove all {assigned} assignments?"),
         (Some(Ask::Discard), _) => format!("Discard {} changed assignments?", a.changes()),
         (None, Some(message)) => message.clone(),
-        (None, None) => format!("{} symbols, {} changed", a.model.netlist.components.len(), a.changes()),
+        (None, None) => format!("{} symbols, {} changed \u{b7} Save writes the schematic and its file", a.model.netlist.components.len(), a.changes()),
     };
     let buttons = match a.ask {
         Some(Ask::DeleteAll) => vec![
             Button::new("Keep").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.fp_keep_editing()).build(&a.kit).key("fp-keep"),
-            Button::new("Delete All").variant(ButtonVariant::Danger).on_press(|s: &mut State| s.fp_delete_all()).build(&a.kit).key("fp-confirm-delete-all"),
+            Button::new(format!("Remove all {assigned} assignments")).variant(ButtonVariant::Danger).control_size(ControlSize::Regular).on_press(|s: &mut State| s.fp_delete_all()).build(&a.kit).key("fp-confirm-delete-all"),
         ],
         Some(Ask::Discard) => vec![
             Button::new("Keep Editing").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.fp_keep_editing()).build(&a.kit).key("fp-keep"),
@@ -477,14 +475,10 @@ fn footer(s: &State, a: &Assign) -> El {
         None => vec![
             Button::new("Undo").variant(ButtonVariant::Neutral).disabled(!a.model.can_undo()).on_press(|s: &mut State| s.fp_undo(false)).build(&a.kit).key("fp-undo"),
             Button::new("Redo").variant(ButtonVariant::Neutral).disabled(!a.model.can_redo()).on_press(|s: &mut State| s.fp_undo(true)).build(&a.kit).key("fp-redo"),
-            Button::new("Save to Schematic").variant(ButtonVariant::Neutral).on_press(|s: &mut State| {
-                s.fp_save(false);
-            }).build(&a.kit).key("fp-save"),
-            Button::new("Save to Schematic and File").variant(ButtonVariant::Neutral).on_press(|s: &mut State| {
-                s.fp_save(true);
-            }).build(&a.kit).key("fp-save-file"),
             Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.fp_close()).build(&a.kit).key("fp-cancel"),
-            Button::new("OK").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.fp_save_and_close()).build(&a.kit).key("fp-ok").default_button(),
+            Button::new("Save to Schematic").variant(ButtonVariant::Submit).on_press(|s: &mut State| {
+                s.fp_save(true);
+            }).build(&a.kit).key("fp-save").default_button(),
         ],
     };
     row().h(FOOTER_H)

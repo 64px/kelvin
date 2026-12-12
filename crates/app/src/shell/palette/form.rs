@@ -48,6 +48,7 @@ pub struct Field {
     pub(in crate::shell) choice_labels: Vec<String>,
     pub(super) follows: Vec<(&'static str, Vec<String>)>,
     pub hint: Option<String>,
+    pub unit_text: Option<&'static str>,
     pub picks: Vec<Pick>,
     pub pick_empty: &'static str,
     pub picks_shown: usize,
@@ -242,7 +243,7 @@ impl Field {
 
     pub(super) fn new(def: &'static ArgDef, schema: Value) -> Field {
         let default: Option<Value> = def.default.and_then(|d| serde_json::from_str(d).ok());
-        let mut field = Field { def, schema, input: Input::Toggle(None), error: None, label: friendly_label(def.name), choice_labels: Vec::new(), follows: Vec::new(), hint: None, picks: Vec::new(), pick_empty: "", picks_shown: PICKS_SHOWN, source: None, by_label: false, movable: false, layer_commands: false, swatch: false, browse: false, three_state: false, read_only: false, coordinate: None, named: Vec::new() };
+        let mut field = Field { def, schema, input: Input::Toggle(None), error: None, label: friendly_label(def.name), choice_labels: Vec::new(), follows: Vec::new(), hint: None, unit_text: None, picks: Vec::new(), pick_empty: "", picks_shown: PICKS_SHOWN, source: None, by_label: false, movable: false, layer_commands: false, swatch: false, browse: false, three_state: false, read_only: false, coordinate: None, named: Vec::new() };
         field.input = if field.kind() == Some("boolean") {
             Input::Toggle(default.and_then(|d| d.as_bool()).or(def.required.then_some(false)))
         } else if !field.choices().is_empty() {
@@ -284,6 +285,9 @@ impl Field {
     }
 
     pub fn unit(&self, units: Units) -> Option<&'static str> {
+        if let Some(unit) = self.unit_text {
+            return Some(unit);
+        }
         if self.is_length() || self.holds_points() {
             Some(length(0, units).1)
         } else if self.kind() == Some("number") && self.def.description.contains("degrees") {

@@ -4,6 +4,7 @@ use kelvin_engine::kiid::Kiid;
 use kelvin_engine::libeval::layers::layer_name;
 use kelvin_engine::libeval::units::format_g;
 use kelvin_engine::pcb::board::Board;
+use kelvin_engine::pcb::dimension::{Dimension, DimensionKind};
 use kelvin_engine::pcb::item::Drawing;
 use kelvin_engine::pcb::layer::PcbLayerId;
 use kelvin_engine::pcb::track::BoardTrack;
@@ -224,7 +225,26 @@ pub fn groups(items: &[Picked], board: Option<&Board>, origin: Option<OriginTran
         }
         if let Some((value, current)) = common_value(items, prop, board, wire_bus_dialog, origin) {
             let edit = edit_of(items, prop, &value, current, wire_bus_dialog, board.is_some());
-            shown.push((prop.group, Property { name: prop.name.into(), value, edit }));
+            shown.push((prop.group, Property { name: prop.name.into(), label: None, value, edit }));
+        }
+    }
+    if let [Picked { item: ItemRef::Dimension(dimension), .. }] = items
+        && let Some(measured) = measured_row(dimension)
+    {
+        match shown.iter().position(|(_, p)| p.name == "Units") {
+            Some(at) => shown.insert(at + 1, ("Dimension Properties", measured)),
+            None => shown.push(("Dimension Properties", measured)),
+        }
+    }
+    if let [Picked { item: ItemRef::PcbTable(_), .. }] = items {
+        for (_, prop) in shown.iter_mut() {
+            prop.label = match prop.name.as_str() {
+                "Position X" => Some("Table origin X".into()),
+                "Position Y" => Some("Table origin Y".into()),
+                "Start X" => Some("Cursor start X".into()),
+                "Start Y" => Some("Cursor start Y".into()),
+                _ => continue,
+            };
         }
     }
     let fields = field_rows(items);
@@ -245,6 +265,20 @@ pub fn groups(items: &[Picked], board: Option<&Board>, origin: Option<OriginTran
             (!props.is_empty()).then(|| PropertyGroup { title: title.into(), props })
         })
         .collect()
+}
+
+fn measured_row(dimension: &Dimension) -> Option<Property> {
+    let vector = dimension.end - dimension.start;
+    let measured = match dimension.kind {
+        DimensionKind::Aligned { .. } | DimensionKind::Radial { .. } => (f64::from(vector.x).powi(2) + f64::from(vector.y).powi(2)).sqrt(),
+        DimensionKind::Orthogonal { vertical: true, .. } => f64::from(vector.y.abs()),
+        DimensionKind::Orthogonal { vertical: false, .. } => f64::from(vector.x.abs()),
+        DimensionKind::Leader { .. } | DimensionKind::Center => return None,
+    };
+    if measured <= 0.0 {
+        return None;
+    }
+    Some(Property { name: "Measured".into(), label: None, value: PropValue::Text(format!("{:.4} in \u{b7} {:.4} mm", measured / 25_400_000.0, measured / 1_000_000.0)), edit: Edit::ReadOnly(None) })
 }
 
 const FIELDS: &str = "Fields";
@@ -273,17 +307,18 @@ fn sheet_pin_rows(pin: &kelvin_engine::sch::sheet::SheetPin) -> Vec<Property> {
     let shapes = kelvin_engine::properties::enums::LABEL_SHAPE;
     let label = shapes.iter().find(|(value, _)| *value == shape).map_or_else(String::new, |(_, label)| (*label).to_owned());
     vec![
-        Property { name: PIN_NAME.into(), value: PropValue::Text(unescape_string(&pin.text.text)), edit: Edit::Field },
-        Property { name: PIN_SHAPE.into(), value: PropValue::Text(label), edit: Edit::Choice { list: ChoiceList::Fixed(shapes), current: Some(shape) } },
+        Property { name: PIN_NAME.into(), label: None, value: PropValue::Text(unescape_string(&pin.text.text)), edit: Edit::Field },
+        Property { name: PIN_SHAPE.into(), label: None, value: PropValue::Text(label), edit: Edit::Choice { list: ChoiceList::Fixed(shapes), current: Some(shape) } },
         Property {
             name: PIN_FONT.into(),
+            label: None,
             value: PropValue::Text(if pin.text.font.is_empty() { "Default Font".to_owned() } else { pin.text.font.clone() }),
             edit: Edit::Choice { list: ChoiceList::SchematicFonts, current: kelvin_engine::font::font_choices(true).iter().position(|name| *name == if pin.text.font.is_empty() { "Default Font" } else { pin.text.font.as_str() }).map(|at| at as i32) },
         },
-        Property { name: PIN_TEXT_SIZE.into(), value: PropValue::Distance { iu: i64::from(pin.text.size.y), schematic: true, area: false }, edit: Edit::Field },
-        Property { name: PIN_BOLD.into(), value: PropValue::Flag(pin.text.bold), edit: Edit::Toggle },
-        Property { name: PIN_ITALIC.into(), value: PropValue::Flag(pin.text.italic), edit: Edit::Toggle },
-        Property { name: PIN_COLOR.into(), value: color_value(Color4d::new(pin.text.color.r, pin.text.color.g, pin.text.color.b, pin.text.color.a)), edit: Edit::Color },
+        Property { name: PIN_TEXT_SIZE.into(), label: None, value: PropValue::Distance { iu: i64::from(pin.text.size.y), schematic: true, area: false }, edit: Edit::Field },
+        Property { name: PIN_BOLD.into(), label: None, value: PropValue::Flag(pin.text.bold), edit: Edit::Toggle },
+        Property { name: PIN_ITALIC.into(), label: None, value: PropValue::Flag(pin.text.italic), edit: Edit::Toggle },
+        Property { name: PIN_COLOR.into(), label: None, value: color_value(Color4d::new(pin.text.color.r, pin.text.color.g, pin.text.color.b, pin.text.color.a)), edit: Edit::Color },
     ]
 }
 
@@ -306,14 +341,14 @@ pub fn text_exclusion_row(items: &[Picked]) -> Option<Property> {
     let states: Vec<bool> = items.iter().map(excluded_from_sim).collect::<Option<_>>()?;
     let first = *states.first()?;
     let value = if states.iter().all(|state| *state == first) { PropValue::Flag(first) } else { PropValue::Mixed };
-    Some(Property { name: EXCLUDE_FROM_SIM.into(), value, edit: Edit::Toggle })
+    Some(Property { name: EXCLUDE_FROM_SIM.into(), label: None, value, edit: Edit::Toggle })
 }
 
 pub fn sheet_hierarchical_path(items: &[Picked], schematic: &kelvin_engine::sch::hierarchy::Schematic, text_vars: &std::collections::BTreeMap<String, String>, open_sheet: usize) -> Option<Property> {
     let [Picked { item: ItemRef::SchSheet(sheet), .. }] = items else { return None };
     let resolver = kelvin_engine::sch::connectivity::design::Design::new(schematic, Vec::new(), text_vars.clone());
     let path = resolver.path_human_readable_with_file_name(open_sheet) + &resolver.field_shown_text(sheet.name(), open_sheet);
-    Some(Property { name: HIERARCHICAL_PATH.into(), value: PropValue::Text(path), edit: Edit::ReadOnly(None) })
+    Some(Property { name: HIERARCHICAL_PATH.into(), label: None, value: PropValue::Text(path), edit: Edit::ReadOnly(None) })
 }
 
 fn has_alternates(item: &Picked) -> bool {
@@ -368,7 +403,7 @@ fn pin_rows(items: &[Picked]) -> Vec<Property> {
                 let note = format!("Alternates: {}. Choose one with Pin alternates.", names.join(", "));
                 reason = Some(reason.map_or(note.clone(), |reason| format!("{reason} {note}")));
             }
-            Property { name: format!("Pin {}", pin.number), value: PropValue::Text(unescape_string(&shown)), edit: Edit::ReadOnly(reason) }
+            Property { name: format!("Pin {}", pin.number), label: None, value: PropValue::Text(unescape_string(&shown)), edit: Edit::ReadOnly(reason) }
         })
         .collect()
 }
@@ -407,7 +442,7 @@ fn field_rows(items: &[Picked]) -> Vec<Property> {
             } else {
                 Edit::Field
             };
-            Property { name, value, edit }
+            Property { name, label: None, value, edit }
         })
         .collect()
 }

@@ -53,6 +53,7 @@ pub enum PropValue {
 #[derive(Clone, Debug, PartialEq, Hash)]
 pub struct Property {
     pub name: String,
+    pub label: Option<String>,
     pub value: PropValue,
     pub edit: super::props::Edit,
 }

@@ -791,7 +791,7 @@ Produce PCB")),
         s.show_footprint_editor();
         s.open_library_footprint("footprints:TO-92".into(), true);
         let Some(document) = s.footprint_editor.open.clone() else { return };
-        s.engine_call(kelvin_engine::core::Call { command: "board.add_dimension_aligned".into(), args: serde_json::json!({ "document": document, "layer": "F.Fab", "start": [-2_540_000, 0], "end": [2_540_000, 0], "height": 2_800_000 }) });
+        s.engine_call(kelvin_engine::core::Call { command: "board.add_dimension_aligned".into(), args: serde_json::json!({ "document": document, "layer": "F.Fab", "start": [-2_540_000, 0], "end": [2_540_000, 0], "height": 6_000_000 }) });
         let dimension = s.last_added.first().copied();
         s.set_selection(dimension.into_iter().collect());
     }),
@@ -812,6 +812,7 @@ Produce PCB")),
             engine.design().footprint(doc).drawings.iter().find_map(|drawing| if let kelvin_engine::pcb::item::Drawing::Table(table) = drawing { Some(table.uuid) } else { None })
         });
         s.set_selection(table.into_iter().collect());
+        s.zoom_to_area(V2::new(-8_000_000, -8_000_000), V2::new(8_000_000, 9_000_000));
     }),
     ("page-settings-schematic", |s| {
         s.set_view(View::Schematic);

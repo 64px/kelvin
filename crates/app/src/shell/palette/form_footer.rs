@@ -71,6 +71,7 @@ fn footer_words(s: &State, form: &Form) -> Option<String> {
         }
         Outcome::Preview(_) if form.import.as_ref().is_some_and(|draft| draft.imports_graphics()) => Some(form_import::summary(form)),
         Outcome::Preview(_) if form.creating.is_some() => Some(creating_summary(form)),
+        Outcome::Preview(_) if form.dialog.is_some_and(|dialog| dialog.command == "footprint.wizard") => None,
         Outcome::Preview(_) if form.dialog.is_some_and(|dialog| dialog.command == "clipboard.paste") => None,
         Outcome::Preview(_) if form.dialog.is_some_and(|dialog| dialog.selection || closes_unchanged(dialog.apply)) && form.ids.len() <= 1 => None,
         Outcome::Preview(diff) => Some(summary(diff, form.changed)),
@@ -106,7 +107,8 @@ pub(super) fn footer(s: &State, form: &Form) -> Footer {
             extra.push(Action::new("dialog-apply", dialog.apply, |s: &mut State, _| apply(s)));
         }
     }
-    let cancel: Option<(&'static str, fn(&mut State))> = (form.dialog.is_some() || !finished).then_some((if running { "Close" } else { "Cancel" }, close));
+    let close_only = form.dialog.is_some_and(|dialog| dialog.default.is_some_and(|i| dialog.buttons[i].label == "Close"));
+    let cancel: Option<(&'static str, fn(&mut State))> = (!close_only && (form.dialog.is_some() || !finished)).then_some((if running { "Close" } else { "Cancel" }, close));
     let risk = form.export.as_ref().and_then(|export| export.spec.job).and_then(|job| job.extras).and_then(|extras| (extras.risk)(s));
     let primary = primary_of(form, running, risk.is_some());
     let summary = if matches!(primary, Primary::Risky { .. }) { risk } else { footer_words(s, form) };
