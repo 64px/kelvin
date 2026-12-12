@@ -368,6 +368,10 @@ impl Host<'_> {
                 permissions.require(Permission::BoardRead, "kelvin.drc.local")?;
                 facade::drc_local(self.engine, parse(op, facade::lengths("kelvin.drc.local", args)?)?)
             }
+            "review" => {
+                permissions.require(Permission::BoardRead, "kelvin.review")?;
+                facade::review(self.engine, parse(op, facade::lengths("kelvin.review", args)?)?)
+            }
             "stitch_plan" => {
                 permissions.require(Permission::BoardRead, "kelvin.board.stitchPlan")?;
                 stitch::stitch_plan(self.engine, parse(op, args)?)

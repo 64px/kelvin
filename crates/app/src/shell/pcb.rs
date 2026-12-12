@@ -26,7 +26,7 @@ use kelvin_engine::settings::color4d::Color4d;
 use kelvin_engine::settings::layer_ids::{LAYER_DRC_ERROR, LAYER_DRC_EXCLUSION, LAYER_DRC_SHAPES, LAYER_DRC_WARNING, LAYER_MARKER_SHADOWS, LAYER_PCB_BACKGROUND, LAYER_RATSNEST};
 use kelvin_render::pcb::paint::board_outline_loops;
 use kelvin_render::pcb::{BoardScene, DisplayOptions, HighContrastMode, Inputs, ItemClass, ItemId, Opacities, Paint, Palette, ViewOptions, Visibility, board_item_iter, flash_reads_connectivity, footprint_items};
-use kelvin_render::{Emphasis, Handle, LayerId, LayerStyle, Scene, Shape, Stager};
+use kelvin_render::{Emphasis, Handle, LayerId, LayerStyle, Scene, Shape, Stager, fit_margin_px};
 use rune::Waker;
 
 use super::POINTS_PER_INCH;
@@ -154,18 +154,18 @@ impl Pcb {
         self.with(scene, |b, inputs| b.update_items(board, inputs, &items));
     }
 
-    pub fn new(snapshot: &Arc<Board>, view: ViewOptions, viewport: [f64; 2], margin: f64) -> (Pcb, Scene) {
-        let (mut pcb, scene) = Pcb::opened(snapshot, view, viewport, margin);
+    pub fn new(snapshot: &Arc<Board>, view: ViewOptions, viewport: [f64; 2]) -> (Pcb, Scene) {
+        let (mut pcb, scene) = Pcb::opened(snapshot, view, viewport);
         pcb.start_pick_fill();
         (pcb, scene)
     }
 
-    pub fn opened(snapshot: &Arc<Board>, view: ViewOptions, viewport: [f64; 2], margin: f64) -> (Pcb, Scene) {
-        Pcb::built(snapshot, view, viewport, margin, None, false)
+    pub fn opened(snapshot: &Arc<Board>, view: ViewOptions, viewport: [f64; 2]) -> (Pcb, Scene) {
+        Pcb::built(snapshot, view, viewport, None, false)
     }
 
-    pub fn rebuilt(snapshot: &Arc<Board>, view: ViewOptions, viewport: [f64; 2], margin: f64, carry: Option<Carry>) -> (Pcb, Scene) {
-        let (mut pcb, scene) = Pcb::built(snapshot, view, viewport, margin, carry, true);
+    pub fn rebuilt(snapshot: &Arc<Board>, view: ViewOptions, viewport: [f64; 2], carry: Option<Carry>) -> (Pcb, Scene) {
+        let (mut pcb, scene) = Pcb::built(snapshot, view, viewport, carry, true);
         pcb.start_pick_fill();
         (pcb, scene)
     }
@@ -184,11 +184,11 @@ impl Pcb {
         }
     }
 
-    fn built(snapshot: &Arc<Board>, view: ViewOptions, viewport: [f64; 2], margin: f64, carry: Option<Carry>, indexed: bool) -> (Pcb, Scene) {
+    fn built(snapshot: &Arc<Board>, view: ViewOptions, viewport: [f64; 2], carry: Option<Carry>, indexed: bool) -> (Pcb, Scene) {
         let board: &Board = snapshot;
         kelvin_engine::trace::mark("Pcb::built: start");
         let outline = outline_box(board);
-        let zoom = outline.map_or(1e-5, |(lo, hi)| fit_scale(lo, hi, viewport, margin));
+        let zoom = outline.map_or(1e-5, |(lo, hi)| fit_scale(lo, hi, viewport, fit_margin_px(viewport)));
         let outline = outline.map(|(lo, hi)| if view.flipped { (V2::new(-hi.x, lo.y), V2::new(-lo.x, hi.y)) } else { (lo, hi) });
         let fresh = snapshot.clone();
         let (tables, shown) = match carry {

@@ -4,7 +4,7 @@ use super::super::State;
 use super::super::keymap::{Action, KeyHit, KeySource, Preset, kicad_caps};
 use super::{Hit, Runnable, Target, menubar, with_reason};
 
-const KICAD_WORDS: [(&str, Action); 41] = [
+const KICAD_WORDS: [(&str, Action); 71] = [
     ("Eeschema", Action::ViewSchematic),
     ("Schematic Editor", Action::ViewSchematic),
     ("Pcbnew", Action::ViewBoard),
@@ -46,6 +46,36 @@ const KICAD_WORDS: [(&str, Action); 41] = [
     ("Configure Paths", Action::ConfigurePaths),
     ("Add Symbol", Action::PlaceSymbol),
     ("Rotate", Action::Rotate),
+    ("Gerber", Action::Plot),
+    ("Gerbers", Action::Plot),
+    ("Excellon", Action::GenerateDrill),
+    ("Pick and Place", Action::GeneratePosition),
+    ("Centroid", Action::GeneratePosition),
+    ("CPL", Action::GeneratePosition),
+    ("Clear Fills", Action::Command("pcbnew.ZoneFiller.zoneUnfillAll")),
+    ("Copper Pour", Action::DrawZone),
+    ("Trace", Action::RouteSingleTrack),
+    ("Footprint Assignment", Action::AssignFootprints),
+    ("Annotation", Action::Annotate),
+    ("Forward Annotate", Action::UpdatePcbFromSchematic),
+    ("Import Netlist", Action::UpdatePcbFromSchematic),
+    ("Back Annotate", Action::UpdateSchematicFromPcb),
+    ("Layout", Action::ViewBoard),
+    ("Library Tables", Action::ManageSymbolLibraries),
+    ("Shortcuts", Action::Hotkeys),
+    ("Keyboard Shortcuts", Action::Hotkeys),
+    ("Settings", Action::OpenPreferences),
+    ("Options", Action::OpenPreferences),
+    ("Layers", Action::ToggleLayers),
+    ("Layer Manager", Action::ToggleLayers),
+    ("Run DRC", Action::RunDrc),
+    ("DRC Dialog", Action::RunDrc),
+    ("Run ERC", Action::RunErc),
+    ("ERC Dialog", Action::RunErc),
+    ("Ruler", Action::Measure),
+    ("Net Highlight", Action::HighlightNet),
+    ("PCB Calculator", Action::ShowCalculator),
+    ("Model", Action::View3d),
 ];
 
 struct TypedKey {
@@ -91,14 +121,19 @@ fn typed_key(query: &str) -> Option<TypedKey> {
     (forced || single).then_some(TypedKey { chord, forced })
 }
 
+pub(super) fn key_note(s: &State, action: Action) -> Option<String> {
+    if s.keymap.preset != Preset::Kelvin {
+        return None;
+    }
+    let kicads = kicad_caps(s.keymap.binding(action).id);
+    (!kicads.is_empty() && kicads != s.keymap.caps(action)).then(|| format!("KiCad: {}", kicads.join("+")))
+}
+
 pub(super) fn command_meta(s: &State, action: Action, fallback: &str) -> String {
     let Some(mut meta) = menubar::path_of(s, action) else { return fallback.to_owned() };
-    if s.keymap.preset == Preset::Kelvin {
-        let kicads = kicad_caps(s.keymap.binding(action).id);
-        if !kicads.is_empty() && kicads != s.keymap.caps(action) {
-            meta.push_str(" · KiCad: ");
-            meta.push_str(&kicads.join("+"));
-        }
+    if let Some(note) = key_note(s, action) {
+        meta.push_str(" · ");
+        meta.push_str(&note);
     }
     meta
 }

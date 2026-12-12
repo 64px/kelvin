@@ -5,7 +5,6 @@ use kelvin_engine::pcb::track::BoardTrack;
 use super::super::State;
 use super::super::pcb::{Connected, Pcb};
 use super::{layer_rows, board_page_source, open, project_file};
-use kelvin_app::canvas::FIT_MARGIN;
 use kelvin_render::pcb::{ViewOptions, Visibility};
 
 const BOARD: &str = r#"(kicad_pcb (version 20241229) (generator "pcbnew") (generator_version "9.0")
@@ -67,7 +66,7 @@ fn a_board_whose_connectivity_writes_a_net_opens_as_the_plain_engine_open_does()
         file_name,
         ..ViewOptions::default()
     };
-    let (mut pcb, mut scene) = Pcb::new(board, view, look.viewport, FIT_MARGIN);
+    let (mut pcb, mut scene) = Pcb::new(board, view, look.viewport);
     pcb.set_ratsnest_rules(&mut scene, super::super::ratsnest::Rules { global: look.ratsnest_global, mode: super::super::layers_panel::Appearance::from_engine(&plain).ratsnest_mode, curved: look.ratsnest_curved });
     pcb.connect(&mut scene, board, Connected::from_connectivity(board, plain.design().connectivity().unwrap()));
     let (_, opened_scene) = opened.pcb.as_ref().unwrap();
