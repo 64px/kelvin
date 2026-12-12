@@ -280,3 +280,21 @@ pub fn nets_scene(s: &mut State) {
         s.toggle_net_ratsnest(&name);
     }
 }
+
+pub fn sch_table_properties(s: &mut State, help: bool) {
+    sheets::scene_inside(s, true);
+    s.item_action(model::ItemAction::TableProperties);
+    if help {
+        s.open_syntax_help(crate::syntax_help::Document::SchText);
+    }
+}
+
+pub fn database_settings_unreachable(s: &mut State) {
+    s.open_library_tables(kelvin_engine::library::LibraryKind::Symbol);
+    crate::database_settings::scenes::unreachable(s);
+}
+
+pub fn pcm_repositories(s: &mut State) {
+    crate::preferences::scenes::data_sources(s);
+    crate::pcm_dialog::scenes::repositories(s);
+}
