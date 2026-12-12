@@ -178,8 +178,10 @@ fn trunks(worlds: &mut Worlds, board: &Board, plan: &Plan, legs: &[PairLeg], sta
     let (mut entries, mut done) = (Vec::new(), Vec::new());
     for leg in legs {
         let before = worlds.kept.len();
-        let Ok(changes) = field_leg(worlds, board, plan, leg, stats) else { continue };
-        if lands(&changes, &plan.connections[leg.p], &plan.connections[leg.n], leg) {
+        let Ok((changes, vias)) = field_leg(worlds, board, plan, leg, stats) else { continue };
+        let landed = lands(&changes, &plan.connections[leg.p], &plan.connections[leg.n], leg);
+        stats.pair_landing(board.net_name(plan.connections[leg.p].net),landed,vias);
+        if landed {
             done.extend([leg.p, leg.n]);
             entries.push(Entry { of: vec![leg.p, leg.n], changes, narrowed: None });
         } else if worlds.kept.len() > before && worlds.forget(&changes).is_err() {

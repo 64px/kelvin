@@ -114,6 +114,7 @@ struct Lay {
     pairs: BTreeMap<String, [usize; 2]>,
     failures: BTreeMap<String, usize>,
     per_connection: Vec<u64>,
+    pair_ns: u64,
 }
 
 impl Lay {
@@ -123,11 +124,14 @@ impl Lay {
     }
 
     fn json(&self, timing: bool) -> Value {
+        let pair_found = self.pairs.values().map(|p|p[0]).sum::<usize>();
+        let pair_accepted = self.pairs.values().map(|p|p[1]).sum::<usize>();
         let pairs: BTreeMap<_,_> = self.pairs.iter().map(|(name, &[found, accepted])| (name, json!({"found":found, "accepted":accepted}))).collect();
         let mut result = json!({
             "found":self.found, "tries":self.tries, "accepted_first_try":self.first, "accepted":self.accepted,
             "rejected_after_all_trims":self.found - self.accepted, "rounds":self.rounds, "trim_failures":self.failures,
-            "pair_found":self.pairs.values().map(|p|p[0]).sum::<usize>(), "pair_accepted":self.pairs.values().map(|p|p[1]).sum::<usize>(), "pairs":pairs,
+            "single_found":self.found-pair_found, "single_accepted":self.accepted-pair_accepted, "single_first":self.first-pair_accepted,
+            "pair_found":pair_found, "pair_accepted":pair_accepted, "pairs":pairs,
         });
         if timing && !self.per_connection.is_empty() {
             let mut times = self.per_connection.clone();
@@ -164,6 +168,18 @@ pub(super) struct FieldStats {
 }
 
 impl FieldStats {
+    pub(super) fn pair_landing(&mut self, pair: &str, landed: bool, vias: usize) {
+        if landed {
+            self.lay.pairs.get_mut(pair).expect("the field found a pair path")[1] += 1;
+            self.lay.accepted += 1;
+            self.lay.first += 1;
+            self.laid += 1;
+            self.vias += vias;
+        } else {
+            self.lay.reject("the pair did not land on all four endpoints");
+        }
+    }
+
     pub(super) fn json(&self, timing: bool) -> Value {
         json!({
             "lay": self.lay.json(timing),
@@ -173,7 +189,7 @@ impl FieldStats {
     }
 
     pub(super) fn times(&self) -> Value {
-        json!({ "stamp_ms": self.work.stamp_ns as f64 / 1e6, "search_ms": self.work.search_ns as f64 / 1e6, "lay_ms": self.lay_ns as f64 / 1e6, "ladder_ms": self.ladder_ns as f64 / 1e6, "ladder_attempts": self.ladder_attempts })
+        json!({ "stamp_ms": self.work.stamp_ns as f64 / 1e6, "search_ms": self.work.search_ns as f64 / 1e6, "lay_ms": self.lay_ns as f64 / 1e6, "pair_lay_ms": self.lay.pair_ns as f64 / 1e6, "single_lay_ms": (self.lay_ns - self.lay.pair_ns) as f64 / 1e6, "ladder_ms": self.ladder_ns as f64 / 1e6, "ladder_attempts": self.ladder_attempts })
     }
 }
 
@@ -490,9 +506,9 @@ fn neck_report(board: &Board, neck: &field::Neck, (width, diameter, drill): (i32
 
 const PAIR_TRIM: i64 = 1_000_000;
 
-fn follow_pair(tool: &mut RouterTool, from: V2, to: V2, start_layer: PcbLayerId, points: &[Waypoint], plain_via: (i32, i32)) -> Result<(), String> {
+fn follow_pair(tool: &mut RouterTool, from: V2, to: V2, start_layer: PcbLayerId, points: &[Waypoint], plain_via: (i32, i32), shove_first: bool) -> Result<(), String> {
     tool.reset_sizes();
-    tool.set_mode(PnsMode::Walkaround);
+    tool.set_mode(if shove_first { PnsMode::Shove } else { PnsMode::Walkaround });
     tool.set_diff_pair(true);
     tool.set_active_layer(start_layer);
     tool.start(from, crate::router::pns_item::NetHandle::NULL).map_err(|failure| failure.reason)?;
@@ -523,7 +539,7 @@ fn follow_pair(tool: &mut RouterTool, from: V2, to: V2, start_layer: PcbLayerId,
     Ok(())
 }
 
-pub(super) fn field_leg(worlds: &mut Worlds, board: &Board, plan: &Plan, leg: &super::pcb_route_pairs::PairLeg, stats: &mut FieldStats) -> Result<Vec<BoardChange>, String> {
+pub(super) fn field_leg(worlds: &mut Worlds, board: &Board, plan: &Plan, leg: &super::pcb_route_pairs::PairLeg, stats: &mut FieldStats) -> Result<(Vec<BoardChange>, usize), String> {
     let (p, n) = (&plan.connections[leg.p], &plan.connections[leg.n]);
     let layers = &plan.layers_for[leg.p];
     let route_layers = field_layers(layers);
@@ -595,31 +611,37 @@ pub(super) fn field_leg(worlds: &mut Worlds, board: &Board, plan: &Plan, leg: &s
     stats.lay.found += 1;
     stats.lay.tries += 1;
     let pair = board.net_name(p.net).to_string();
-    stats.lay.pairs.entry(pair.clone()).or_default()[0] += 1;
+    stats.lay.pairs.entry(pair).or_default()[0] += 1;
     let far = |point: &Waypoint, end: V2| point.via_to.is_some() || i64::from(point.at.x - end.x).abs().max(i64::from(point.at.y - end.y).abs()) >= PAIR_TRIM;
     let first_kept = found.points.iter().take_while(|point| !far(point, from)).count();
     let last_kept = found.points.len() - found.points[first_kept..].iter().rev().take_while(|point| !far(point, to)).count();
     let started = std::time::Instant::now();
     let chosen = sized.is_some().then(|| worlds.tool.size_choice());
-    let outcome = follow_pair(&mut worlds.tool, p.from, p.to, found.start_layer, &found.points[first_kept..last_kept], (via, drill));
+    let prior = plan.experiment.shove_first.then(|| worlds.tool.settings());
+    if prior.is_some() {
+        worlds.tool.change_settings(|settings| {
+            settings.snap_to_pads = true;
+            settings.snap_to_tracks = true;
+        });
+    }
+    let outcome = follow_pair(&mut worlds.tool, p.from, p.to, found.start_layer, &found.points[first_kept..last_kept], (via, drill), plan.experiment.shove_first);
     if let Some(chosen) = chosen {
         worlds.tool.change_sizes(|choice| *choice = chosen);
         worlds.tool.keep_vias_at_board_minimum(true);
     }
+    if let Some(settings) = prior {
+        worlds.tool.change_settings(|s| *s = settings);
+    }
     worlds.tool.set_diff_pair(false);
     let elapsed = started.elapsed().as_nanos() as u64;
     stats.lay_ns += elapsed;
+    stats.lay.pair_ns += elapsed;
     stats.lay.per_connection.push(elapsed);
     match outcome {
         Ok(()) => {
             let changes = worlds.tool.take_changes();
             worlds.keep(&changes)?;
-            stats.lay.pairs.entry(pair).or_default()[1] += 1;
-            stats.lay.accepted += 1;
-            stats.lay.first += 1;
-            stats.laid += 1;
-            stats.vias += found.vias;
-            Ok(changes)
+            Ok((changes,found.vias))
         }
         Err(why) => {
             stats.lay.reject(&why);
