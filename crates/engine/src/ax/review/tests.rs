@@ -49,7 +49,7 @@ fn copied(project: &str, test: &str) -> PathBuf {
 fn reviewed_at(dir: &Path) -> super::Review {
     let project = std::fs::read_dir(dir).unwrap().flatten().map(|entry| entry.path()).find(|path| path.extension().is_some_and(|ext| ext == "kicad_pro")).expect("a project file");
     let engine = crate::core::Engine::open(&project).unwrap();
-    engine.ax().review(&super::ReviewArgs { checks: None, per_rule: Some(usize::MAX), pin: None }).unwrap()
+    engine.ax().review(&super::ReviewArgs { checks: None, per_rule: Some(usize::MAX), pin: None, area: None, from: None }).unwrap()
 }
 
 fn reviewed(project: &str, test: &str) -> super::Review {
@@ -60,7 +60,66 @@ fn reviewed(project: &str, test: &str) -> super::Review {
 }
 
 fn items_of<'a>(review: &'a super::Review, check: &str) -> Vec<&'a str> {
-    review.all.iter().filter(|finding| finding.check == check).map(|finding| finding.items.as_str()).collect()
+    review.all.iter().filter(|finding| finding.check == check).map(|finding| finding.label.as_str()).collect()
+}
+
+fn board_of(dir: &Path) -> std::sync::Arc<crate::pcb::board::Board> {
+    let project = std::fs::read_dir(dir).unwrap().flatten().map(|entry| entry.path()).find(|path| path.extension().is_some_and(|ext| ext == "kicad_pro")).expect("a project file");
+    let engine = crate::core::Engine::open(&project).unwrap();
+    engine.design().board.as_ref().expect("a board").1.clone()
+}
+
+fn pad_of<'a>(board: &'a crate::pcb::board::Board, reference: &str, number: &str) -> &'a crate::pcb::pad::Pad {
+    let footprint = board.footprints.iter().find(|footprint| footprint.reference() == reference).unwrap_or_else(|| panic!("no footprint {reference}"));
+    footprint.pads.iter().find(|pad| pad.number == number).unwrap_or_else(|| panic!("no pad {reference}.{number}"))
+}
+
+fn nearest_cap(board: &crate::pcb::board::Board, pin: crate::geom::V2, rail: i32) -> (String, f64) {
+    let mut best: Option<(String, f64)> = None;
+    for footprint in &board.footprints {
+        if footprint.pads.len() != 2 {
+            continue;
+        }
+        let rail_pad = footprint.pads.iter().find(|pad| pad.net == rail);
+        let other = footprint.pads.iter().find(|pad| pad.net != rail);
+        if let (Some(rail_pad), Some(other)) = (rail_pad, other) {
+            if !ground_named(board.net_name(other.net)) {
+                continue;
+            }
+            let distance = super::distance_mm(pin, rail_pad.pos);
+            if best.as_ref().is_none_or(|(_, held)| distance < *held) {
+                best = Some((footprint.reference().to_owned(), distance));
+            }
+        }
+    }
+    best.expect("a decoupler joins the rail to ground")
+}
+
+fn move_footprint(dir: &Path, reference: &str, dx: f64, dy: f64) {
+    let board = dir.join("pic_programmer.kicad_pcb");
+    let text = std::fs::read_to_string(&board).unwrap();
+    let anchor = format!("(property \"Reference\" \"{reference}\"");
+    let at = text.find(&anchor).unwrap_or_else(|| panic!("no footprint {reference}"));
+    let open = text[..at].rfind("(at ").expect("the footprint position");
+    let rest = &text[open + 4..];
+    let x_end = rest.find(' ').expect("the position x");
+    let xs = &rest[..x_end];
+    let after_x = &rest[x_end + 1..];
+    let y_end = after_x.find(|c: char| c == ' ' || c == ')').expect("the position y");
+    let ys = &after_x[..y_end];
+    let x: f64 = xs.parse().unwrap();
+    let y: f64 = ys.parse().unwrap();
+    let ys_start = open + 4 + x_end + 1;
+    std::fs::write(&board, format!("{}{}{}", &text[..open + 4], format!("{} {}", x + dx, y + dy), &text[ys_start + ys.len()..])).unwrap();
+}
+
+fn far_decoupling(review: &super::Review) -> (Vec<String>, Vec<String>, String) {
+    review
+        .all
+        .iter()
+        .find(|finding| finding.check == "decoupling" && finding.what.contains("no capacitor within") && finding.label.split(", ").count() == 2)
+        .map(|finding| (finding.refs.clone(), finding.nets.clone(), finding.label.clone()))
+        .expect("a far decoupling finding with one pin")
 }
 
 #[test]
@@ -73,8 +132,8 @@ fn only_active_parts_with_power_pins_need_decoupling() {
     let video = reviewed("video", "video");
     let decoupling = items_of(&video, "decoupling");
     assert!(!decoupling.iter().any(|items| ["U12", "U13", "U14", "U15", "U16", "U17", "U18", "U19", "BUS1"].iter().any(|socket| items.starts_with(&format!("{socket}.")))), "SIMM sockets and the PCI edge are no chips: {decoupling:?}");
-    assert!(!video.all.iter().any(|finding| finding.items.contains("CV1") && finding.detail.contains("driver")), "a trimmer capacitor is no crystal driver");
-    let x3: Vec<&str> = video.all.iter().filter(|finding| finding.check == "crystal" && finding.items.starts_with("X3")).map(|finding| finding.items.as_str()).collect();
+    assert!(!video.all.iter().any(|finding| finding.label.contains("CV1") && finding.what.contains("driver")), "a trimmer capacitor is no crystal driver");
+    let x3: Vec<&str> = video.all.iter().filter(|finding| finding.check == "crystal" && finding.label.starts_with("X3")).map(|finding| finding.label.as_str()).collect();
     assert!(x3.iter().all(|items| items.starts_with("X3, U20")), "{x3:?}");
 }
 
@@ -98,12 +157,12 @@ fn a_renamed_rail_keeps_its_findings() {
 fn a_crystal_loop_is_advisory_and_a_usb2_skew_under_50_mil_passes() {
     let coldfire = reviewed("kit-dev-coldfire-xilinx_5213", "coldfire");
     let crystal = coldfire.all.iter().find(|finding| finding.check == "crystal").expect("the Y101 loop is reported");
-    assert!(crystal.severity == super::Severity::Advisory && crystal.items.starts_with("Y101, U102") && crystal.detail.contains("679.6 mm2"), "{crystal:?}");
+    assert!(crystal.severity == super::Severity::Advisory && crystal.label.starts_with("Y101, U102") && crystal.what.contains("679.6 mm2"), "{crystal:?}");
     let openair = reviewed("openair-max", "openair");
-    assert!(!openair.all.iter().any(|finding| finding.items.contains("SRP")), "a current-sense P/N pair is not routed side by side");
-    assert!(!openair.all.iter().any(|finding| finding.check == "decoupling" && finding.items.starts_with("U7.")), "U7's easyeda2kicad symbol declares no power_in pin, so it is not checked");
+    assert!(!openair.all.iter().any(|finding| finding.label.contains("SRP")), "a current-sense P/N pair is not routed side by side");
+    assert!(!openair.all.iter().any(|finding| finding.check == "decoupling" && finding.label.starts_with("U7.")), "U7's easyeda2kicad symbol declares no power_in pin, so it is not checked");
     let stickhub = reviewed("stickhub", "stickhub");
-    assert!(!stickhub.all.iter().any(|finding| finding.check == "pairs" && finding.items.contains("U2D")), "USB 2.0 D+/D- at 1.13 mm skew is under TI's 50 mil");
+    assert!(!stickhub.all.iter().any(|finding| finding.check == "pairs" && finding.label.contains("U2D")), "USB 2.0 D+/D- at 1.13 mm skew is under TI's 50 mil");
 }
 
 #[test]
@@ -121,7 +180,7 @@ fn mechanical_pads_and_test_points_are_neither_leads_nor_feeds() {
     let thermal = items_of(&jetson, "thermal");
     assert!(!thermal.iter().any(|items| items.contains("H5.1") || items.contains(".SH") || items.contains(".MP")), "{thermal:?}");
     assert!(!jetson.rails.iter().any(|rail| rail.fed_by.starts_with("TP")), "{:?}", jetson.rails);
-    assert!(!jetson.all.iter().any(|finding| finding.check == "pairs" && finding.items.contains("SBU") && finding.severity == super::Severity::Warning), "a USB-C sideband pair is no USB 2.0 pair");
+    assert!(!jetson.all.iter().any(|finding| finding.check == "pairs" && finding.label.contains("SBU") && finding.severity == super::Severity::Warning), "a USB-C sideband pair is no USB 2.0 pair");
 }
 
 #[test]
@@ -129,4 +188,110 @@ fn mechanical_pads_and_test_points_are_neither_leads_nor_feeds() {
 fn a_usb_c_receptacle_is_a_connector() {
     let cm5 = reviewed("cm5_minima", "cm5");
     assert!(!items_of(&cm5, "decoupling").iter().any(|items| items.starts_with("USB701.")), "{:?}", items_of(&cm5, "decoupling"));
+}
+
+#[test]
+fn an_injected_far_capacitor_is_found_with_its_distance() {
+    let dir = copied("pic_programmer", "far-cap");
+    let (_, nets, label) = far_decoupling(&reviewed_at(&dir));
+    let pin_label = label.split(", ").next().unwrap().to_owned();
+    let (part, number) = pin_label.split_once('.').unwrap();
+    let rail_name = nets[0].clone();
+    let (cap, delta) = {
+        let board = board_of(&dir);
+        let pin = pad_of(&board, part, number);
+        let (pin_pos, rail) = (pin.pos, pin.net);
+        let (cap, _) = nearest_cap(&board, pin_pos, rail);
+        let rail_pos = board.footprints.iter().find(|footprint| footprint.reference() == cap).unwrap().pads.iter().find(|pad| pad.net == rail).unwrap().pos;
+        let (dx, dy) = (f64::from(rail_pos.x - pin_pos.x), f64::from(rail_pos.y - pin_pos.y));
+        let len = dx.hypot(dy);
+        (cap, (3.0 * dx / len, 3.0 * dy / len))
+    };
+    move_footprint(&dir, &cap, delta.0, delta.1);
+    let after = reviewed_at(&dir);
+    let finding = after
+        .all
+        .iter()
+        .find(|finding| finding.check == "decoupling" && finding.refs.first().map_or(false, |first| first == part) && finding.label.starts_with(&pin_label))
+        .unwrap_or_else(|| panic!("the far finding is gone: {:?}", after.all.iter().filter(|finding| finding.check == "decoupling").map(|finding| finding.label.clone()).collect::<Vec<_>>()));
+    let expected = {
+        let board = board_of(&dir);
+        let pin = pad_of(&board, part, number);
+        nearest_cap(&board, pin.pos, pin.net)
+    };
+    let evidence = finding.evidence.expect("the far finding carries its distance");
+    assert_eq!(evidence.limit, super::DECOUPLING_REACH_MM);
+    assert_eq!(evidence.unit, "mm");
+    assert_eq!(evidence.measured, super::round(expected.1, 3), "the distance to {} computed from the moved board", expected.0);
+    assert!(evidence.measured > evidence.limit, "{evidence:?}");
+    assert!(finding.refs.contains(&expected.0), "nearest is {}: {}", expected.0, finding.what);
+    assert!(finding.nets.contains(&rail_name), "{:?}", finding.nets);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_finding_keeps_its_id_after_an_unrelated_edit() {
+    let dir = copied("pic_programmer", "stable-id");
+    let before = reviewed_at(&dir);
+    let (refs, _, label) = far_decoupling(&before);
+    let id = before.all.iter().find(|finding| finding.refs == refs && finding.label == label).unwrap().id.clone();
+    assert!(id.starts_with("F-") && id.len() == 6, "{id}");
+    move_footprint(&dir, "R1", 5.0, 0.0);
+    let after = reviewed_at(&dir);
+    let kept = after.all.iter().find(|finding| finding.refs == refs && finding.label == label).unwrap_or_else(|| panic!("the finding is gone after moving R1: {:?}", after.all.iter().filter(|finding| finding.check == "decoupling").map(|finding| finding.label.clone()).collect::<Vec<_>>()));
+    assert_eq!(kept.id, id);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_rubric_never_says_checked_for_an_area_without_a_check() {
+    let dir = copied("pic_programmer", "rubric");
+    let review = reviewed_at(&dir);
+    assert_eq!(review.rubric.len(), 12, "{:?}", review.rubric.iter().map(|row| row.area).collect::<Vec<_>>());
+    for row in &review.rubric {
+        if row.state == "checked" {
+            let check = review.checks.iter().find(|check| check.check == row.area).unwrap_or_else(|| panic!("the rubric says checked for {} but no check ran", row.area));
+            assert!(check.looked_at > 0, "{} says checked with nothing looked at", row.area);
+            assert_eq!(row.looked_at, Some(check.looked_at), "{}", row.area);
+            assert_eq!(row.found, Some(check.found), "{}", row.area);
+        }
+    }
+    let unchecked: Vec<&str> = review.rubric.iter().filter(|row| row.state == "not checked").map(|row| row.area).collect();
+    assert_eq!(unchecked, ["impedance", "return paths", "creepage", "thermal vias under a hot part", "antenna keep-out", "silkscreen", "assembly"]);
+    let project = std::fs::read_dir(&dir).unwrap().flatten().map(|entry| entry.path()).find(|path| path.extension().is_some_and(|ext| ext == "kicad_pro")).expect("a project file");
+    let engine = crate::core::Engine::open(&project).unwrap();
+    let subset = engine.ax().review(&super::ReviewArgs { checks: Some(vec!["power".to_owned()]), per_rule: None, pin: None, area: None, from: None }).unwrap();
+    let row = subset.rubric.iter().find(|row| row.area == "decoupling").unwrap();
+    assert_eq!(row.state, "not checked");
+    assert_eq!(row.why, Some("not requested this run"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+fn strip_pin_types_and_tracks(board: &Path) {
+    let text = std::fs::read_to_string(board).unwrap();
+    let mut kept = String::new();
+    let mut in_track = false;
+    for line in text.lines() {
+        in_track |= line == "\t(segment" || line == "\t(arc";
+        if !in_track && !line.trim_start().starts_with("(pintype ") {
+            kept.push_str(line);
+            kept.push('\n');
+        }
+        in_track &= line != "\t)";
+    }
+    std::fs::write(board, kept).unwrap();
+}
+
+#[test]
+fn what_the_review_cannot_judge_is_never_called_not_applicable() {
+    let dir = copied("stickhub", "not-judged");
+    let board = std::fs::read_dir(&dir).unwrap().flatten().map(|entry| entry.path()).find(|path| path.extension().is_some_and(|ext| ext == "kicad_pcb")).expect("a board file");
+    strip_pin_types_and_tracks(&board);
+    let review = reviewed_at(&dir);
+    for area in ["decoupling", "pairs"] {
+        let row = review.rubric.iter().find(|row| row.area == area).unwrap();
+        assert_eq!((row.state, row.looked_at), ("not checked", Some(0)), "{row:?}");
+        assert!(row.not_judged.is_some_and(|parts| parts > 0), "{row:?}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
 }
