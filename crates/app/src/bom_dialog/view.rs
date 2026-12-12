@@ -6,13 +6,12 @@ use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use super::help::{self, BLOCKS, Block};
 use super::{BomDialog, DUPLICATE_SHEETS, Entry, TITLE};
 use crate::shell::State;
-use crate::shell::chrome::{caps, group_label};
+use crate::shell::chrome::group_label;
+use crate::shell::dialog_shell;
 use crate::theme::{Colors, radius, space, text as ty};
 
 const WIDTH: f32 = 920.0;
 const HEIGHT: f32 = 560.0;
-const HEADER_H: f32 = space::DIALOG_HEADER_H;
-const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const LIST_W: f32 = 280.0;
 const ROW_H: f32 = 32.0;
 const FIELD_LABEL_H: f32 = 24.0;
@@ -59,7 +58,7 @@ fn list(d: &BomDialog, c: &Colors) -> El {
         .border_sides([0.0, 0.0, 0.5, 0.0], c.rule)
         .child(group_label(c, "Generators"))
         .child(toolbar)
-        .child(col().key("bom-generators").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(rows))
+        .child(col().key("bom-generators").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows))
 }
 
 fn field(d: &BomDialog, c: &Colors, label: &'static str, key: &'static str, edit: fn(&mut State) -> &mut rune::TextEdit, changed: fn(&mut State)) -> El {
@@ -89,7 +88,7 @@ fn command_edit(s: &mut State) -> &mut rune::TextEdit {
 }
 
 fn details(d: &BomDialog, c: &Colors) -> El {
-    let messages = col().key("bom-messages").grow(1.0).min_h(0.0).fill(c.well).radius(radius::ROW).border(0.5, c.edge).px(8.0).py(8.0).scroll(ScrollSpec { stick_bottom: false }).child(text(d.messages.clone()).font(ty::FIGURE).color(c.ink).wrap());
+    let messages = col().key("bom-messages").grow(1.0).min_h(0.0).fill(c.well).radius(radius::ROW).border(0.5, c.edge).px(8.0).py(8.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(text(d.messages.clone()).font(ty::FIGURE).color(c.ink).wrap());
     col()
         .grow(1.0)
         .min_w(0.0)
@@ -119,6 +118,7 @@ fn help_panel(c: &Colors) -> El {
         .py(16.0)
         .gap(8.0)
         .scroll(ScrollSpec { stick_bottom: false })
+        .scroll_edge_fade(24.0)
         .child(text(help::TITLE).font(ty::BODY_STRONG).color(c.ink_muted))
         .children(BLOCKS.iter().map(|item| block(c, item)))
 }
@@ -158,51 +158,56 @@ fn adding(d: &BomDialog, c: &Colors) -> Option<El> {
     )
 }
 
-fn footer(d: &BomDialog, c: &Colors) -> El {
-    let ready = d.selected.and_then(|index| d.entries.get(index)).is_some_and(|entry| !entry.missing);
-    row()
-        .h(FOOTER_H)
-        .px(16.0)
-        .gap(12.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(Button::new("Reset to Defaults").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.bom_dialog_reset()).build(&d.kit).key("bom-reset"))
-        .child(Button::new(if d.help { "Hide help" } else { "Help" }).variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.bom_dialog_toggle_help()).build(&d.kit).key("bom-help-toggle"))
-        .child(text(d.error.clone().unwrap_or_default()).font(ty::LABEL).color(c.error).truncate().min_w(0.0).shrink())
-        .children(d.needs_annotation.then(|| Button::new("Annotate…").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.bom_dialog_annotate()).build(&d.kit).key("bom-annotate")))
-        .child(spacer())
-        .child(Button::new("Close").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_bom_dialog()).build(&d.kit).key("bom-close"))
-        .child(Button::new("Generate").variant(ButtonVariant::Submit).disabled(!ready).on_press(|s: &mut State| s.bom_dialog_generate()).build(&d.kit).key("bom-generate").default_button())
-}
-
 pub fn view(s: &State, d: &BomDialog, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let h = HEIGHT.min(window[1] - 2.0 * space::EDGE);
-    let title = row().h(HEADER_H).px(16.0).gap(16.0).items_center().child(text(TITLE).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
-    let sheet = col()
-        .key("bom-dialog")
-        .w(w)
-        .h(h)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(TITLE)
-        .child(title)
+    let content = col()
+        .w_full()
+        .h_full()
+        .min_h(0.0)
         .child(row().grow(1.0).min_h(0.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(list(d, c)).child(if d.help { help_panel(c) } else { details(d, c) }))
         .children(asking(d, c))
-        .children(adding(d, c))
-        .child(footer(d, c));
-    el().key("bom-dialog-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.close_bom_dialog();
-        })
-        .center()
-        .child(sheet)
+        .children(adding(d, c));
+    let spec = dialog_shell::Spec {
+        key: "bom-dialog",
+        scrim: "bom-dialog-scrim",
+        content: "bom-dialog-content",
+        role: "dialog",
+        title: TITLE.to_owned(),
+        subject: None,
+        width: dialog_shell::Width::Fixed(WIDTH),
+        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        top: None,
+        click_outside: false,
+        close: Some(State::close_bom_dialog),
+    };
+    let ready = d.selected.and_then(|index| d.entries.get(index)).is_some_and(|entry| !entry.missing);
+    let (summary, primary) = if ready {
+        (
+            d.error.clone().filter(|error| !error.is_empty()),
+            dialog_shell::Primary::Ready { key: "bom-generate".to_owned(), label: "Generate".to_owned(), press: State::bom_dialog_generate },
+        )
+    } else {
+        let missing = d.selected.and_then(|index| d.entries.get(index)).is_some_and(|entry| entry.missing);
+        let reason = d
+            .error
+            .clone()
+            .filter(|error| !error.is_empty())
+            .unwrap_or_else(|| if missing { "The selected generator is missing.".to_owned() } else { "Select a generator first.".to_owned() });
+        (None, dialog_shell::Primary::Blocked { key: "bom-generate".to_owned(), label: "Generate".to_owned(), reason })
+    };
+    let mut extra = vec![
+        dialog_shell::Action::new("bom-reset", "Reset to Defaults", |s: &mut State, _tx| s.bom_dialog_reset()),
+        dialog_shell::Action::new("bom-help-toggle", if d.help { "Hide help" } else { "Help" }, |s: &mut State, _tx| s.bom_dialog_toggle_help()),
+    ];
+    if d.needs_annotation {
+        extra.push(dialog_shell::Action::new("bom-annotate", "Annotate\u{2026}", |s: &mut State, _tx| s.bom_dialog_annotate()));
+    }
+    let footer = dialog_shell::Footer::Actions {
+        summary,
+        error: true,
+        extra,
+        cancel: Some(("Close", State::close_bom_dialog)),
+        primary,
+    };
+    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer)
 }
