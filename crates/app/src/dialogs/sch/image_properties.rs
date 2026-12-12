@@ -8,7 +8,7 @@ use kelvin_engine::sch::items::base64_decode;
 use kelvin_engine::sch::screen::SchItem;
 use serde_json::json;
 
-use crate::dialogs::{Control, Dialog, Values, no_check, no_close, title_key, unchanged};
+use crate::dialogs::{Button, Control, Dialog, Values, no_check, no_close, title_key, unchanged};
 use crate::shell::State;
 use crate::shell::palette::form::Form;
 
