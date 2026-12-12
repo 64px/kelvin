@@ -178,6 +178,7 @@ The owner's words: "can you just pause all the subagents? like literally just st
 | 2026-12-12 16:4x | A-3 4 | 6fa474f1b | SECURITY: `kelvin plugin run` and `kelvin plugin test` refuse a Python plugin under KELVIN_LEVEL below all before any of its code runs (JS plugins sandboxed, unchanged; unset behaves as before); mcp test fails without the gate. Lead: ax 106, cli 77 + mcp 7. Orchestrator: diff read, check passed on the merge, gates 0. Ruling: `kelvin plugin trust` below level all is refused too (A-3 follow-up) |
 | 2026-12-12 17:0x | A-3 5 | 83d565d69 | SECURITY: `kelvin plugin trust` refuses a Python plugin under KELVIN_LEVEL below all and records nothing (app Trust button unchanged; no agent tool records trust); test fails without the gate. Lead: mcp a_shell_under 3/0 on the Mac seat; gates 0. Orchestrator: diff read, check passed on the merge, gates 0 |
 | 2026-12-12 17:4x | U-1 7 | 1e2dc01a7 | U1f (chooser height cap, modeless dialog, fixed scene time), U1c (21 wide dialogs on the dialog shell, hand-built frames 23 to 4; lead fixes: migration answers and Undo/Redo no longer hidden in More, live close button on package progress, library path column, package details, stale scene lines; simulator keys on the shell container). Lead: app 1092/1 (State, since fixed by W 5), 156 renders judged. Orchestrator: merge with v02 clean, check passed, all gates 0 (theme-check after rebuilding xtask), app tests on the merged tree (seat-eng, 4f363b61d): bin 1106 passed 0 failed, lib 9, plugin_watch 3 |
+| 2026-12-12 18:0x | W 6 | 32425f9e0 | W4B (every toast goes through the feedback router, toast() removed, `xtask feedback` now strict 0 with its allow list deleted; lead restored the "Update board from schematic" message with the unlinked-footprint count). Orchestrator's screen faults fixed: tool hint hidden under an open context menu, one-step history shown as a plain row; each with a test seen failing. Lead: app on the merged tree 1108/0, gates 0. Orchestrator: merge clean, check passed, all gates 0, agent-text 8eeb1d08; judged draw-menu, history-open, toast-long-title, update-footprints-report |
 
 ## Router suite runs (three only: baseline, stage A sign-off, stage B sign-off)
 
@@ -240,7 +241,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | W5A | W | Sonnet | L | 3 | merged | W 5 | done/W5A.md |
 | W4A | W | Ember | L | 4 | merged | W 5 | done/W4A.md |
 | W5B | W | Ember | M | 4 | todo | | |
-| W4B | W | Ember | L | 5 | todo | | |
+| W4B | W | Ember | L | 5 | merged | W 6 | done/W4B.md |
 | W5C | W | Ember | M | 5 | todo | | |
 | T1a | T-C | Sonnet | M | 1 | merged | T-C 1 | done/T1a.md |
 | T1b | T-C | Ember | S | 1 | merged | T-C 2 | done/T1b.md |
