@@ -3,11 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kelvin_engine::geom::V2;
-use rune::{El, LineCap, Shape, canvas, text};
+use rune::{El, LineCap, Shape, canvas, el, text};
 
 use super::screen;
 use crate::shell::State;
-use crate::theme::text as ty;
+use crate::theme::{radius, text as ty};
 
 const RADIUS: f32 = 40.0;
 const BORDER: f32 = 2.0;
@@ -97,8 +97,18 @@ pub fn overlay(s: &State, points: &[V2], links: &[(usize, usize)], marked: &[usi
         labels.push((label, place, width, height));
     }
     let mut out = vec![canvas(shape).key("angle-item").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))];
+    let c = &s.theme.c;
     for (k, (label, place, width, height)) in labels.into_iter().enumerate() {
-        out.push(text(label).key(format!("angle{k}")).font(ty::LABEL).color(color).pin(Some(place[0] - width / 2.0), Some(place[1] - height / 2.0), None, None));
+        out.push(
+            el().key(format!("angle{k}"))
+                .pin(Some((place[0] - width / 2.0 - 4.0).round()), Some((place[1] - height / 2.0 - 4.0).round()), None, None)
+                .px(4.0)
+                .py(4.0)
+                .radius(radius::KEYCAP)
+                .fill(c.panel)
+                .border(0.5, c.edge)
+                .child(text(label).font(ty::LABEL).color(color)),
+        );
     }
     out
 }

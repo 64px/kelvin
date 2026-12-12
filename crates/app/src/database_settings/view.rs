@@ -1,16 +1,15 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_database_lib_settings_base.cpp: the Connection, Libraries and Caching groups in Kelvin's look.
 
-use rune::{El, col, el, row, spacer, text};
+use rune::{El, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 
 use super::{DatabaseSettingsDialog, TITLE};
 use crate::shell::State;
-use crate::shell::chrome::{caps, group_label};
-use crate::theme::{Colors, radius, space, text as ty};
+use crate::shell::chrome::group_label;
+use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
+use crate::theme::{Colors, text as ty};
 
 const WIDTH: f32 = 560.0;
-const HEADER_H: f32 = space::DIALOG_HEADER_H;
-const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const LABEL_W: f32 = 130.0;
 
 fn line(c: &Colors, label: &'static str, value: String, enabled: bool) -> El {
@@ -20,7 +19,6 @@ fn line(c: &Colors, label: &'static str, value: String, enabled: bool) -> El {
 
 pub fn view(s: &State, d: &DatabaseSettingsDialog, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
     let by_string = d.uses_connection_string();
     let secret = "*".repeat(d.source.password.chars().count());
     let connection = col()
@@ -48,36 +46,26 @@ pub fn view(s: &State, d: &DatabaseSettingsDialog, window: [f32; 2]) -> El {
             .child(text(d.libraries_status.clone()).font(ty::LABEL).color(c.ink_muted).key("database-libraries-status")),
     );
     let caching = col().gap(2.0).child(group_label(c, "Caching")).child(line(c, "Cache size", d.cache.max_size.to_string(), true)).child(line(c, "Cache timeout", format!("{} seconds", d.cache.max_age), true));
-    let title = row().h(HEADER_H).px(16.0).gap(16.0).items_center().child(text(TITLE).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
-    let footer = row()
-        .h(FOOTER_H)
-        .px(16.0)
-        .gap(12.0)
-        .items_center()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(text(d.path.display().to_string()).font(ty::LABEL).color(c.ink).truncate().min_w(0.0).shrink())
-        .child(spacer())
-        .child(Button::new("Close").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_database_settings()).build(&d.kit).key("database-close"));
-    let sheet = col()
-        .key("database-settings")
-        .w(w)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(TITLE)
-        .child(title)
-        .child(col().gap(12.0).pb(12.0).child(connection).child(libraries).child(caching))
-        .child(footer);
-    el().key("database-settings-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.close_database_settings();
-        })
-        .center()
-        .child(sheet)
+    let content = col().w_full().gap(12.0).pb(12.0).child(connection).child(libraries).child(caching);
+    let spec = Spec {
+        key: "database-settings",
+        scrim: "database-settings-scrim",
+        content: "database-settings-content",
+        role: "dialog",
+        title: TITLE.to_owned(),
+        subject: None,
+        width: Width::Fixed(WIDTH),
+        height_hint: None,
+        top: None,
+        click_outside: false,
+        close: Some(State::close_database_settings),
+    };
+    let footer = Footer::Actions {
+        summary: Some(d.path.display().to_string()),
+        error: false,
+        extra: Vec::new(),
+        cancel: None,
+        primary: Primary::Ready { key: "database-close".to_owned(), label: "Close".to_owned(), press: State::close_database_settings },
+    };
+    dialog(s, window, spec, Body::Scroll(content), footer)
 }

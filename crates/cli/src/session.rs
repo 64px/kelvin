@@ -977,7 +977,7 @@ mod tests {
     }
 
     #[test]
-    fn the_default_surface_is_four_tools_within_4600_bytes() {
+    fn the_default_surface_is_four_tools_within_4500_bytes() {
         let local = crate::surface::tools();
         let attached = crate::surface::attached();
         let local: Vec<(&str, Value)> = local.iter().map(|tool| (tool.name.as_str(), crate::mcp::list_entry(tool))).collect();
@@ -986,9 +986,9 @@ mod tests {
             assert_eq!(tools.iter().map(|tool| tool.0).collect::<Vec<_>>(), ["open", "do", "render", "search"]);
             let bytes = serde_json::to_vec(&json!({ "tools": tools.iter().map(|tool| &tool.1).collect::<Vec<_>>() })).unwrap().len();
             println!("surface tools/list {bytes} B");
-            assert!(bytes <= 4_600, "tools/list is {bytes} B");
+            assert!(bytes <= 4_500, "tools/list is {bytes} B");
             let instructions = kelvin_ax::do_tool::instructions(is_attached).len();
-            assert!(bytes + instructions <= 8_700, "surface tools/list {bytes} B + instructions {instructions} B");
+            assert!(bytes + instructions <= 7_000, "surface tools/list {bytes} B + instructions {instructions} B");
         }
     }
 }

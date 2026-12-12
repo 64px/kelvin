@@ -70,6 +70,13 @@ fn every_simulator_and_git_operation_declares_its_program() {
     }
 }
 
+#[test]
+fn every_operation_that_starts_the_simulator_needs_level_all() {
+    for op in policy::operations().into_iter().filter(|op| op.effects.contains(&Effect::RunsSimulator)) {
+        assert_eq!(policy::level_for(&op, &serde_json::json!({})), policy::Level::All, "{}: SPICE text can run programs", op.name);
+    }
+}
+
 fn like(name: &str, sibling: &str) {
     let (new, old) = (policy::operation(name).unwrap_or_else(|| panic!("{name} is an operation")), policy::operation(sibling).expect("the sibling is an operation"));
     assert_eq!(line(&new).replacen(name, "-", 1), line(&old).replacen(sibling, "-", 1), "{name} is gated as {sibling}");
