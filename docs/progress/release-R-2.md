@@ -51,4 +51,6 @@ Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
 
 - d12f612fe separates the benchmark deadline from Stop and Discard. 54a14faf7 and 5a5d927bc cover board keepouts, border reporting, invalidation reach and index cleanup. 16 focused tests passed. Private KiCad confirmed that an area can lower the board drill minimum. See done/R1-S1c.md.
 - a19574c2b verifies writer order and after-refill changes. The perf build and rows use $TMP/r2-a19574c2b on seat-router. Check the log and seat lock before any restart. No resubmission yet.
-- Data-only hand samples sent for review under target/intent-sample. Thor has 883 eligible names, 293 matching assignments and 98 unmatched. VME has 1,333 eligible names and 256 pattern matches. Wait for the independent author's DRU exclusions.
+- The orchestrator froze the samples before labelling. Use ~/kelvin-build/release-exec/intent/reference-sample.py and the matching *-sample-1.json. Disregard provisional local TSVs. The independent fixture history through a504c6461 merged at e5c815fa9. Both 150-name sample lists match the reference JSON. The sampler and scorer at 21aa0d4a3 need seat proof. Coverage is 445 of 883 on Thor (98 unmatched assignments) and 481 of 1,333 on VME. Numbers stay out of release notes.
+
+- Private KiCad mixer at a19574c2b has drc_new 0, errors_added 0, existing_changed 0, open_after 20, completion 0.8843930636, elapsed_ms 68025. The refusal text names the thermal faults. VME designer DRC is running in the same seat call. No inference ran before the freeze.
