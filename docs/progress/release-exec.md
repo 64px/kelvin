@@ -2,6 +2,14 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-12 · 21:24 UTC recovery and shared inbox
+
+T3 restarted all thirteen failed Astra 6.3 High assignments in their original sessions and checkouts. The ten group leads and U4c2, U4c3 and U4i resumed their own work. Before the outage, U4h finished at `2a981695e` and C4 and C5 finished at `27e3e2f65`. U-3 and T-C have those handoffs for verification. Neither batch has landed. The two open slots went to [Kelvin U4k1 · board and schematic setup](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A0c3b875e-e7b5-465d-8266-ae90cd7b97a4) on `t3/kelvin-0-2-u4k1-setup-dialogs` and [Kelvin U4g · Gerber viewer](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A3d522d1b-7c5f-4c57-a4e2-e53348759976) on `t3/u4g-gerber-viewer`. U-3 integrates both.
+
+Routine coordination now uses `~/kelvin-build/release-exec/inbox/` on the MacBook. Run `./show root` there for the orchestrator's inbox or `./show` for the complete log. At each handoff, read the relevant entries and record the disposition with `./post root GROUP landed 'package and SHA'` or `./post root GROUP answer 'decision'`. Each sender appends to its own TSV. The other message kinds are `note`, `need`, `ready` and `blocked`. Reserve direct messages for urgent blockers. T3 delivers completion and failure notices automatically. A separate test with 15 concurrent writers retained all 45 messages and routed recipients and broadcasts correctly.
+
+The scorer has the label freeze in its branch. R-2 has the raw exclusions in `~/kelvin-build/release-exec/intent/label-work/{thor,vme}-explicit.txt`. The 293 and 330 names match the label author's lists in order. The two film checks still refer to the old scene on v02. Apply `~/kelvin-build/release-exec/O2b-intro.patch` with O2b. With the patch, `python3 ~/kelvin-build/release-exec/check-package-scenes.py 64aab5da0 --intro` went from two errors to zero. No package build ran.
+
 ## 2026-12-12 · Editor lanes and release screenshots
 
 All four new assignments run on Astra 6.3 High. U-3 owns the combined build and screenshots. The remaining ten implementation leads and C4 continue on the same model.
@@ -275,7 +283,7 @@ Since 2026-12-10 07:5x the orchestrator also runs `cargo test --workspace --no-f
 
 ## Packages (165)
 
-State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
+State: `todo`, `lane` (in progress or awaiting batch verification), `batch` (accepted, in a batch), `merged`.
 
 | Package | Group | Original builder | Size | Level | State | Batch | Record |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -324,10 +332,10 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | C3 | T-C | Ember | M | 4 | merged | T-C 8 | done/C3.md |
 | C2 | T-C | Ember | L | 5 | lane | | |
 | C6 | T-C | Ember | M | 5 | merged | T-C 9 | done/C6.md |
-| C4 | T-C | Ember | M | 6 | lane | | |
+| C4 | T-C | Ember | M | 6 | lane | | done/C4.md at 27e3e2f65 |
 | T2b | T-C | Ember | M | 6 | merged | T-C 8 | done/T2b.md |
 | T3d | T-C | Ember | M | 6 | merged | T-C 7 | done/T3d.md |
-| C5 | T-C | Ember | M | 7 | todo | | |
+| C5 | T-C | Ember | M | 7 | lane | | done/C5.md at 27e3e2f65 |
 | T4a | T-C | Ember | S | 7 | todo | | |
 | U0f | U-1 | Sonnet | S | 1 | merged | U-1 1 | done/U0f.md |
 | U0a | U-1 | Ember | M | 2 | merged | U-1 2 | done/U0a.md (no exit-0 full sweep: draw-characteristics tint flake, noted in docs/screen-grades.md) |
@@ -366,12 +374,12 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | U4o | U-3 | Ember | M | 5 | lane | | |
 | U4c2 | U-3 | Ember | M | 6 | lane | | |
 | U4c3 | U-3 | Ember | M | 6 | lane | | |
-| U4h | U-3 | Ember | S | 6 | lane | | |
+| U4h | U-3 | Ember | S | 6 | lane | | done/U4h.md at 2a981695e |
 | U4i | U-3 | Ember | M | 6 | lane | | |
-| U4k1 | U-3 | Ember | L | 6 | todo | | |
+| U4k1 | U-3 | Ember | L | 6 | lane | | |
 | U4l | U-3 | Ember | L | 6 | todo | | |
 | U4k2 | U-3 | Ember | M | 7 | todo | | |
-| U4g | U-3 | Ember | M | 8 | todo | | |
+| U4g | U-3 | Ember | M | 8 | lane | | |
 | U4m | U-3 | Ember | M | 8 | todo | | |
 | U4n | U-3 | Ember | M | 8 | todo | | |
 | L1 | O-L | Ember | M | 1 | merged | O-L 1 | done/L1.md (its README edit left out: public text waits for 0.2.0) |
