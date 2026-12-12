@@ -163,8 +163,20 @@ mod tests {
     #[test]
     fn the_power_flag_does_not_cover_its_host() {
         let (_dir, mut engine) = project("power-flag-angle");
-        engine.apply_batch(&[call("symbol.place", json!({ "document": "p.kicad_sch", "lib_id": "Device:R", "at": [25_400_000, 25_400_000] }))]).unwrap();
-        let (pin, host_id, _) = pin_at(&engine, "Device:R", [25_400_000, 25_400_000 + 3_810_000]);
+        engine.apply_batch(&[call("symbol.place", json!({ "document": "p.kicad_sch", "lib_id": "Amplifier_Operational:LM358", "at": [50_800_000, 50_800_000] }))]).unwrap();
+        let design = engine.design();
+        let doc = design.documents().into_iter().find(|doc| matches!(doc, DocId::Screen(_))).unwrap();
+        let screen = design.screen(doc);
+        let host = screen.items.iter().find_map(|item| match item {
+            SchItem::Symbol(symbol) if symbol.lib_id.format() == "Amplifier_Operational:LM358" => Some(symbol.clone()),
+            _ => None,
+        }).expect("the LM358 is placed");
+        let host_id = host.uuid;
+        let pin = wires::symbol_pins(&host, screen.lib_symbols.get(&host.sch_symbol_library_name()))
+            .into_iter()
+            .max_by_key(|pin| pin.position.y)
+            .expect("the LM358 has pins")
+            .position;
         let applied = engine
             .apply_batch(&[call("symbol.add_power_flag", json!({ "document": "p.kicad_sch", "at": [i64::from(pin.x) * 100, i64::from(pin.y) * 100] }))])
             .unwrap();
