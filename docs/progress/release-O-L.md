@@ -72,3 +72,8 @@ The seat wrapper ended at 19:42:16 UTC with exit 0. The checkout did not change 
 The checkout log on seat-app1 went from T-C at 19:43:23 straight to A-3 at 21:24:59 UTC. The earlier retry never started. It left no proof4 status log. No lock steal was recorded. Keep `target/ol-proof/{batch3,before,run1}` for the prior evidence.
 The next job is `target/ol-proof/batch5.sh` on seat-app1 after T-C. It independently builds the batch 3 sources, then restores the integration tree for focused checks, mutations, smoke fixtures and renders. Its status log is in `$TMP/ol-proof5` on that seat. Do not rerun completed steps unnecessarily.
 O3b is staged separately. O3c and O3d are in the same worktree. O3c's intermediate patch is in `target/ol-proof/o3c-ready.patch`. Use the current worktree for integration. The package records list the unverified steps. Messages go in `~/kelvin-build/release-exec/inbox/O-L.tsv`.
+
+## Recovery at 23:23 UTC
+
+The PC finished after the local connection dropped. Reflog held d8bfde881 from 21:45:24 until 23:21:41. No steal logged. The wrapper exit was lost and status.log stops at dup-fn. Individual logs in target/ol-proof/run5 show a successful build, workspace check, 16 expected mutation failures and 82 restored passes with 3 ignored. All 44 PNGs inspected. See the package records. Claims rejected the old figures. The 3 theme errors were a lower dialog count and two off-grid values.
+O2a dff615610 failed on toast_with_action. Retry e98995911, the one-line repair. Batch 6 also checks smaller file budgets, the corrected demo lead, bare Welcome, the three scenes obscured by Welcome and the missing film path. The script is target/ol-proof/batch6.sh. A-3 has the seat, then T-C, then O-L. No local build or desktop.
