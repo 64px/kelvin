@@ -1,6 +1,6 @@
 # Group U-2: Screens, shared parts, copy, themes
 
-Lead: Sonnet 5.5 on the MacBook Pro, branch `int/U-2`, symlink `~/Honey/kelvin-wt/int-U-2`. Seat `seat-app2` (shared with U-1 and U-3; `seat-app1` after ten busy minutes). Orchestrator thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
+Lead: Astra 6.3 High on the MacBook Pro, branch `int/U-2`, symlink `~/Honey/kelvin-wt/int-U-2`. Seat `seat-app2` only. Orchestrator thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
 Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTION.md`, the packages, `done/U1a.md`.
 
 ## Packages
@@ -14,14 +14,14 @@ Resume from: this file, `docs/plans/2026-12-09-release/LEAD-BRIEF.md`, `EXECUTIO
 | U2c, U2d | U2b | in batch 2 | `u2-lead-U2cd-1` | `t3/U2cd` | 2 |
 | U2g | U2b | in batch 2 | `u2-lead-U2g-1` | `t3/U2g` | 2 |
 | U2h | U2b | in batch 2 (U1d waits on it) | `u2-lead-U2h-1` | `t3/U2h` | 2 |
-| U2j | U2b | in batch 2; frame-step record still owed | `u2-lead-U2j-1` | `t3/U2j` | 2 |
+| U2j | U2b | in batch 2, frame record in 2345ebf1b | `u2-lead-U2j-1` | `t3/U2j` | 2 |
 | U2f | U2a | lane running | `u2-lead-U2f-1` | `t3/u2f-numbers-units-names` | 3 |
 | U5 | U2b, U2d | lane running | `u2-lead-U5-1` | `t3/U5` | 3 |
 | U2i | U2a | waits for U2f to land | | | |
-| U3c | W4A, W4B, U3a | waits | | | |
-| U3d | T2b (T-C) | waits | | | |
+| U3c | W4A, W4B, U3a | independent worker | | | |
+| U3d | T2b (T-C) | independent worker | | | |
 | U3e | U3a | merged in `v02`; its two red engine tests are fixed on `int/U-2-fix` | `u2-lead-U3e-1` | `t3/U3e` | 1 |
-| U3b | U3a, U3d | waits | | | |
+| U3b | U3a, U3d | independent worker | | | |
 
 Group U-3 waits on U2b, U2d, U2e, U2f, U2g: those come first.
 
@@ -47,3 +47,10 @@ Group U-3 waits on U2b, U2d, U2e, U2f, U2g: those come first.
 - `int/U-2`: merged `v02` `0d77eda7e` onto U1a-U1c's one dialog shell (16 conflicts); U2d's fades, U2a's path field, U2g's busy rows and U2h's pin-side placement kept (`dialog_shell::dialog_at`).
 - Finished lane worktrees removed (the MacBook has about 28 GB free); branches kept.
 - Seen on `v02`, not from this group: the Checks tab prints a wall-clock run time, `board-setup-import` prints a temp path, three 3D scenes and `remote-symbols-signing-in` differ between two renders.
+
+## Batch 2 integration, 2026-12-12 evening
+
+- Preserved the frame notes from `b1281c413` in `2345ebf1b`. The previous run's `batch3.log` covers batch 2 before the U1c and W4B merges. The build passed, 344 binary tests and 2 library tests passed, 22 ignored. The two bare simulator shortcuts that failed theme-check were fixed in `b1281c413` (199/199). The symbol-checker-clean process exited with -1073741819 once, then all 12 renders in six paired scene runs passed.
+- Merged `v02` at `58487a06a` into `dd4c969de`. Resolved 25 conflicts, keeping U1c's frame and modeless controls, U2h's anchor placement, U2a path fields, U2d scroll fades and W4B feedback. The merged dialog code has 175 bare truncations. U1f fixes the date in the statistics report.
+- Compare eight valid workspace-sync-split pairs per curve on the same `b1281c413` source. Read `$TMP/u2-ease-b1281-143006` on seat-app2. The first four panel pairs differed twice. Attempt 5 exited with -1073741819 before the first frame.
+- Next, verify the merged build and scene fixes. U2e step 5b and the remaining U3a rows are unblocked. The parent owns the handoff from U2f, U5, U3b, U3c and U3d.
