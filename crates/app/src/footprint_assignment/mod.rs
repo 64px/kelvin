@@ -513,7 +513,7 @@ impl State {
         assign.original = assign.model.netlist.components.iter().map(|component| component.fpid.format()).collect();
         assign.model.modified = false;
         assign.ask = None;
-        assign.message = Some(if and_file { "The footprint assignments are in the schematic and its file.".to_owned() } else { "The footprint assignments are in the schematic.".to_owned() });
+        assign.message = Some("The footprint assignments are in the schematic.".to_owned());
         if and_file {
             self.run(crate::shell::keymap::Action::Save);
         }
