@@ -1,6 +1,6 @@
 # Release 0.2.0, group R-2 (autorouter core, stages A and B)
 
-Lead: Sonnet 5.5 thread on the MacBook. Branch `int/R-2` (worktree link `~/Honey/kelvin-wt/int-R-2`). Seat: `seat-router`, shared with R-1.
+Lead through batch 5 implementation: Sonnet 5.5. Astra 6.3 High took over at 164cd8ec6. Branch `int/R-2` (worktree link `~/Honey/kelvin-wt/int-R-2`). Seat: `seat-router`, shared with R-1.
 Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
 
 ## Packages
@@ -16,7 +16,7 @@ Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
 | R1-S1a | lead | built on v02 with R0a and R0b, tests each seen failing, board proof run; waits for the orchestrator | int/R-2 | 3 |
 | R1-S1b | lead | built, tests seen failing, five-board comparison run; step 5 (check after the lay) dropped with numbers; sent in batch 4 | int/R-2 | 4 |
 | R1-S1c | lead | built with step 7; thor 6 -> 14 of 32; vme.byte0 2 of 9 (target 6, needs S7b and length tuning) | int/R-2 | 5 |
-| R1-S3a | lead | PARTIAL: steps 1 and 2; same copper, stickhub stamp 244 -> 201 s (target 3.0); steps 3 and 4 open | int/R-2 | 5 (steps 1, 2) |
+| R1-S3a | lead | PARTIAL: steps 1 and 2; same copper, stickhub stamp 244 -> 201 s (target 3.0); step 3 threshold not met, step 4 requires its measurement | int/R-2 | 5 (steps 1, 2) |
 | R1-S4a, S3b, S3c, X1, S5a, S9a | lead | todo | | |
 | R1-S4b, S5b, S9b | Ember | todo | | |
 
@@ -38,4 +38,7 @@ Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5`.
 - Batch 2 sent 2026-12-10 04:16 at int/R-2 with S2d (without the step 7 table) and the gate.
 - Batch 2 is merged into v02 (1478229ce). Rulings: no per-merge router run; the `video` merge_autorouted failure went to R-1 (R0b); xtask's kelvin-render dependency is logged for the final pass.
 - Batch 1 is merged into v02. Freerouting is on the PC now (`C:/kelvin-build/freerouting/freerouting-2.6.0.jar`, Java at `C:/kelvin-build/jdk25`): the S2d lane runs step 7. It runs only on the PC, headless, never on the MacBook.
-- R0a and R0b are in v02 since 2026-12-10; R1-S1a and R1-S1b are built; R1-S1c is in work.
+- R0a and R0b are in v02 since 2026-12-10; R1-S1a and R1-S1b are built; R1-S1c is in batch 5.
+
+- Batch 5 recovered at 164cd8ec6. The last repeat was waiting for a seat (exit 76). No engine or router harness changes since the tested tree at 3fb2e0d17. Verified all eight saved records on seat-router. See done/R1-S1c.md and done/R1-S3a.md for missed targets and KiCad DRC differences.
+- Next are S3b and S4a, then S3c, X1 and S4b before S5a. Only seat-router is available to R-2.

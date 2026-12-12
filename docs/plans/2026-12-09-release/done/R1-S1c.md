@@ -29,3 +29,5 @@ Deviations from the package: the tests are in route_field_tests.rs, not a new fi
 Neon questions: (1) border rule: largest of centre and four corners; Work counts such tiles (rule_border_tiles). (2) the via mechanism is the custom size choice. (3) step 7 was needed. (4) Spec::sizes keys at tile corners are the spec's own; not examined.
 Unsure about: no_via keeps its ban radius from the start size, so beside a smaller area via it bans more spots than needed. Pairs get their width from the router's own layer switch, not from the planned width per leg.
 Lead's verdict: written by the lead; for the orchestrator's review.
+Batch 5 recovery on 2026-12-12. The eight run.jsonl files under rows-39f0a8939 survived. Byte0 stamped 97,144,794 cells. Mixer still has two starved_thermal errors with unchanged copper. No jetson row ran in this batch.
+The final repeat at 164cd8ec6 never acquired its seat (exit 76). The engine and router harness match 3fb2e0d17 byte for byte. The test totals above come from the earlier run.

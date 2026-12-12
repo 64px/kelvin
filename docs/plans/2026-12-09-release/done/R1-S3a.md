@@ -18,3 +18,5 @@ The package asks for stickhub stamp at most 3.0 s and a 3x faster run: 201 s and
 vme.byte0 and vme.ddr4_24 use no cache at all (0 hits, 0 misses): their rules read positions, so reuse is off. The vme_byte0 stamp row (13.4 s, target 1.5) cannot be reached by steps 2 to 4 as written.
 Tests added: the two above, each seen failing: yes
 Lead's verdict: safe to merge (same copper, less stamping). The package stays open.
+Recovered StickHub peak live allocation of 86,472,110 bytes for the process, hash 06e00083c4bdd267, no new KiCad DRC issues. Byte0 peaked at 1,132,817,370 bytes with the cache disabled.
+Step 3's condition is false after step 2. Step 4 requires a step 3 measurement. Neither change ships in batch 5. Step 5 keeps the hit counters and the same copper on the five measured whole boards.
