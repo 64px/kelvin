@@ -14,7 +14,7 @@ Resume from this file, then `docs/plans/2026-12-09-release/LEAD-BRIEF.md` and `E
 | A6a | Ember | 4 | A2a, A3a, A7c (all in int/A-3) | done, batch 1 (done/A6a.md) | `t3/a6a` merged |
 | A7a | Ember | 4 | A1a, A2a, A3a, A7c (all in int/A-3) | done, batch 1 (done/A7a.md) | `t3/a7a` merged |
 | A6f | Ember | 5 | A3c (in v02) | done, batch 1 (done/A6f.md) | `t3/a6f` merged |
-| A7d | Ember | 5 | A7a, A7b, A7c, U1a (U-1), W4A (W) | todo | |
+| A7d | Ember | 5 | A7a, A7b, A7c, U1a (U-1), W4A (W) | building (dependencies in `v02` since 2026-12-12) | `t3/a7d` |
 | A6b | Ember | 9 | A3c, A4a, A4b, A6a, A8c | accepted, batch 3 (done/A6b.md) | `t3/a6b` merged |
 | A6c | Ember | 9 | A3d, A3e, A8c | accepted, batch 3 (done/A6c.md) | `t3/a6c` merged |
 | A6d | Ember | 9 | A3c, A8c | accepted, batch 3 (done/A6d.md) | `t3/a6d` merged |
@@ -84,13 +84,17 @@ Other paths to ngspice:
 - App snapshots judged (the footprint preview change reaches the app): `footprint-viewer`, `footprint-viewer-filtered`, `place-footprint-chooser`, `sheet-chooser-many`. No page or drawing-sheet line in any preview, nothing else changed to the eye.
 - Mac, merged head: source gates and `agent-text` 0.
 
+## Batch 4 checks
+
+- PC `seat-eng`: ax 106, cli 77 + mcp 7, no failures. Mac, merged with `v02` at `9f5ed6e67`: source gates, `kicad-cli-check` and `agent-text` 0. The new test fails without the gate.
+
 ## Later version
 
 - Simulation at `project` through a real netlist check or a sandboxed ngspice.
 
 ## Open
 
-- Batches 1 and 2 are in `v02`. A7d waits on W4A (todo), the only package left. Agent text is at 4487 of 4500 B: a batch that adds a byte cuts one.
+- Batches 1, 2 and 3 are in `v02`; batch 4 (the Python plugin gate) is sent. A7d is the only package left. Agent text is at 4487 of 4500 B: a batch that adds a byte cuts one.
 - All lane worktrees of this group are removed.
 - A session below `all` can still write SPICE directives into a schematic; they run when a person or a level `all` session simulates it, as in KiCad.
 - A jobset's `special_copyfiles` job and destinations can write outside the project under any `KELVIN_LEVEL`, as every CLI export with `-o` can. Levels confine paths for agent sessions, not shell commands.
