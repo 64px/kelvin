@@ -1,6 +1,8 @@
 // Port of KiCad 10.0.8 common/pgm_base.cpp (PGM_BASE::SetLanguage, SetLanguageIdentifier) and common/eda_base_frame.cpp (EDA_BASE_FRAME::AddMenuLanguageList).
 
-use kelvin_engine::i18n::{LANGUAGES_LIST, Translations, language_by_label, locale_data_path, system_locale};
+use kelvin_engine::i18n::{DEFAULT_LABEL, LANGUAGES_LIST, Translations, language_by_label, locale_data_path, system_locale};
+
+pub const PARTLY_TRANSLATED: &str = "Partly translated: untranslated text appears in English";
 use kelvin_engine::project::user_settings_dir;
 use kelvin_engine::settings::common_settings::new_common_settings;
 
@@ -57,5 +59,10 @@ impl State {
 
     pub fn is_selected_language(&self, label: &str) -> bool {
         language_by_label(label).is_some() && self.translations.language_label() == label
+    }
+
+    pub fn partly_translated(&self) -> bool {
+        let label = self.translations.language_label();
+        label != DEFAULT_LABEL && language_by_label(label).is_some_and(|language| language.canonical_name != "en")
     }
 }

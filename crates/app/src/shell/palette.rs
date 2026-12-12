@@ -698,6 +698,11 @@ fn list(s: &State) -> El {
     let index = s.ui.palette_index.min(total.saturating_sub(1));
     if scope_of(&s.ui.query.text).0 == Some('/') {
         let (results, selected) = tree(s, groups, index);
+        let results = if s.partly_translated() {
+            col().w_full().child(results).child(row().px(12.0).pb(8.0).child(text(super::language::PARTLY_TRANSLATED).font(ty::LABEL).color(c.ink_muted)))
+        } else {
+            results
+        };
         return frame(s, results.py(crate::theme::step::HALF), (total == 0).then(|| empty(s)), selected.as_ref());
     }
     let mut rows = Vec::new();
