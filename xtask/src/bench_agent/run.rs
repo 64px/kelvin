@@ -5,10 +5,11 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use super::app;
 use super::arms::ArmSpec;
 use super::grade::grade;
 use super::spec::{Family, Job, Request, Seeding, Variant, fill, full_prompt, generate};
-use crate::bench_ax::{agent_command, agent_run, write_json};
+use crate::bench_ax::{agent_command, agent_finish, agent_run, write_json};
 
 pub struct Order<'a> {
     pub family: Family,
@@ -84,7 +85,15 @@ pub fn run_one(order: &Order, root: &Path, kelvin: Option<&Path>, model: &str, b
     let folder = run_folder(root, order.arm.name, order.family, order.variant, order.seed, order.repeat);
     fs::create_dir_all(&folder).map_err(|e| format!("create {}: {e}", folder.display()))?;
     let job = make(order, &folder)?;
-    let mut record = agent_run(&order.arm, &folder, kelvin, model, budget_usd, limit)?;
+    let mut record = if order.family == Family::App {
+        if order.arm.name != "kelvin" {
+            return Err("the app family runs with the kelvin arm and the app launch configuration".into());
+        }
+        let command = app::launch_command(&folder, kelvin.ok_or("the app family needs --kelvin BIN")?, model, budget_usd)?;
+        agent_finish(&order.arm, &folder, command, model, limit)?
+    } else {
+        agent_run(&order.arm, &folder, kelvin, model, budget_usd, limit)?
+    };
     save_job(&job, &folder)?;
     let stop = record["stop"].as_str().unwrap_or("").to_string();
     record["family"] = json!(job.family.name());
@@ -114,7 +123,14 @@ pub fn run(order: &Order, root: &Path, kelvin: Option<&Path>, model: &str, budge
     if dry {
         fs::create_dir_all(&folder).map_err(|e| format!("create {}: {e}", folder.display()))?;
         let job = make(order, &folder)?;
-        let command = agent_command(&order.arm, &folder, kelvin, model, budget_usd)?;
+        let command = if order.family == Family::App {
+            if order.arm.name != "kelvin" {
+                return Err("the app family runs with the kelvin arm and the app launch configuration".into());
+            }
+            app::launch_command(&folder, kelvin.ok_or("the app family needs --kelvin BIN")?, model, budget_usd)?
+        } else {
+            agent_command(&order.arm, &folder, kelvin, model, budget_usd)?
+        };
         println!("{}", printed(&command, &folder));
         save_job(&job, &folder)?;
         return Ok(());
