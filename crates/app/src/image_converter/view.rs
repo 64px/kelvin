@@ -1,19 +1,19 @@
 // Port of KiCad 10.0.8 bitmap2component/bitmap2cmp_panel_base.cpp: the image information, the output size, the options, the output format and the three pictures of the panel in Kelvin's look.
 
-use rune::{Cursor, Drag, El, Phase, ScrollSpec, SurfaceFit, col, el, row, text};
+use rune::{Cursor, Drag, El, Key, Phase, SurfaceFit, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, RadioGroup, RadioItem, SegmentedControl, Select, SelectAppearance, TextInput};
 
 use super::{Axis, Format, ImageConverter, Tab, TITLE, UNITS};
 use crate::shell::State;
 use crate::shell::chrome::{self, Weight, group_label};
-use crate::shell::dialog_shell::{Action, Body, Footer, Primary, Spec, Width, dialog};
-use crate::theme::{Colors, motion, radius, space, text as ty};
+use crate::shell::dialog_shell::{Action, Body, Footer, Primary, Spec, Width, dialog, fit};
+use crate::theme::{Colors, motion, radius, space, step, text as ty};
 use kelvin_engine::bitmap2component::image::{FOOTPRINT_LAYERS, SizeUnit};
 
 const WIDTH: f32 = 1040.0;
 const HEIGHT: f32 = 780.0;
 const SIDE_W: f32 = 340.0;
-const ROW_H: f32 = 28.0;
+const ROW_H: f32 = space::ROW_H;
 const SLIDER_W: f32 = 300.0;
 const FIELD_W: f32 = 76.0;
 
@@ -91,17 +91,33 @@ fn output_size(p: &ImageConverter, c: &Colors) -> El {
     let (x_name, y_name) = if p.settings.unit == SizeUnit::Unscaled { ("X", "Y") } else { ("Width", "Height") };
     col().child(group_label(c, "Output Size"))
         .child(row().px(space::ROW_PAD).py(4.0).child(unit))
-        .child(row().min_h(ROW_H + 8.0).px(space::ROW_PAD).gap(8.0).items_center().child(text(x_name).font(ty::LABEL).color(c.ink_muted).w(48.0)).child(size_field(p, Axis::X)))
-        .child(row().min_h(ROW_H + 8.0).px(space::ROW_PAD).gap(8.0).items_center().child(text(y_name).font(ty::LABEL).color(c.ink_muted).w(48.0)).child(size_field(p, Axis::Y)))
+        .child(row().min_h(space::CONTROL).px(space::ROW_PAD).gap(space::ROW_PAD).items_center()
+            .child(text(x_name).font(ty::LABEL).color(c.ink_muted)).child(size_field(p, Axis::X))
+            .child(text(y_name).font(ty::LABEL).color(c.ink_muted)).child(size_field(p, Axis::Y)))
         .child(row().min_h(ROW_H).px(space::ROW_PAD).items_center().child(lock))
 }
 
 fn slider(p: &ImageConverter, c: &Colors) -> El {
-    let fill = SLIDER_W * p.settings.threshold as f32 / 100.0;
+    let threshold = p.settings.threshold;
+    let fill = SLIDER_W * threshold as f32 / 100.0;
+    let value_x = if fill + space::CONTROL + step::S3 > SLIDER_W { fill - space::CONTROL - step::S1 } else { fill + step::S2H };
     el().key("image-threshold")
         .size(SLIDER_W, space::ROW_H)
         .cursor(Cursor::Pointer)
         .role("slider")
+        .range_value(f64::from(threshold), 0.0, 100.0)
+        .focusable(true)
+        .on_key(move |s: &mut State, event, _| {
+            let value = match event.key {
+                Key::Left | Key::Down => threshold - 1,
+                Key::Right | Key::Up => threshold + 1,
+                Key::Home => 0,
+                Key::End => 100,
+                _ => return false,
+            };
+            s.image_converter_threshold(value);
+            true
+        })
         .label("Black / white threshold")
         .help(format!("Adjust the level to convert the greyscale picture to a black and white picture \u{b7} {}", p.settings.threshold))
         .on_drag(move |s: &mut State, d: &mut Drag, _| {
@@ -112,6 +128,7 @@ fn slider(p: &ImageConverter, c: &Colors) -> El {
         })
         .child(el().pin(Some(0.0), Some(space::ROW_H / 2.0 - 2.0), Some(0.0), None).h(4.0).radius(radius::FULL).fill(c.ink.alpha(0.1)))
         .child(el().pin(Some(0.0), Some(space::ROW_H / 2.0 - 2.0), None, None).w(fill).h(4.0).radius(radius::FULL).fill(c.ink_muted).motion(motion::FAST))
+        .child(text(threshold.to_string()).font(ty::FIGURE).color(c.ink).fill(c.raised).px(step::S1).pin(Some(value_x), Some(step::S1), None, None).inert())
         .child(el().pin(Some(fill - 5.0), Some(space::ROW_H / 2.0 - 5.0), None, None).size(10.0, 10.0).radius(radius::FULL).fill(c.ink).motion(motion::FAST))
 }
 
@@ -123,20 +140,19 @@ fn options(p: &ImageConverter, c: &Colors) -> El {
                 .px(space::ROW_PAD)
                 .gap(8.0)
                 .items_center()
-                .child(text("Black / white threshold").font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).truncate())
-                .child(text(p.settings.threshold.to_string()).font(ty::FIGURE).color(c.ink)),
+                .child(text("Black / white threshold").font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).truncate()),
         )
         .child(row().px(space::ROW_PAD).items_center().child(slider(p, c)))
         .child(row().min_h(ROW_H + 4.0).px(space::ROW_PAD).items_center().child(negative))
 }
 
 fn format_group(p: &ImageConverter, c: &Colors, layer: &mut Vec<El>) -> El {
-    let mut group = RadioGroup::new();
+    let mut group = RadioGroup::new().label("Output format").disabled(p.image.is_none());
     for format in Format::ALL {
         group = group.item(RadioItem::new(format.label(), p.settings.format == format).on_select(move |s: &mut State| s.image_converter_format(format)));
     }
     let names: Vec<&str> = FOOTPRINT_LAYERS.iter().map(|(name, _)| *name).collect();
-    let footprint = p.settings.format == Format::Footprint;
+    let footprint = p.image.is_some() && p.settings.format == Format::Footprint;
     let select = Select::new("image-layer", &names)
         .appearance(SelectAppearance::Field)
         .width(168.0)
@@ -160,32 +176,40 @@ fn format_group(p: &ImageConverter, c: &Colors, layer: &mut Vec<El>) -> El {
         .child(row().min_h(ROW_H + 8.0).px(space::ROW_PAD).gap(8.0).items_center().child(text("Layer").font(ty::LABEL).color(if footprint { c.ink } else { c.ink_muted }).w(48.0)).child(select))
 }
 
-fn side(s: &State, p: &ImageConverter, c: &Colors, layer: &mut Vec<El>) -> El {
-    col().w(SIDE_W)
-        .h_full()
-        .min_h(0.0)
-        .border_sides([0.0, 0.5, 0.0, 0.0], c.rule)
-        .child(col().key("image-side").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(information(p, c)).children(recent(s, p, c)).child(output_size(p, c)).child(options(p, c)).child(format_group(p, c, layer)))
+fn side(s: &State, p: &ImageConverter, c: &Colors, room: f32, layer: &mut Vec<El>) -> El {
+    let controls = col().child(format_group(p, c, layer)).child(output_size(p, c)).child(options(p, c));
+    let controls = if p.image.is_some() { controls } else { controls.inert().opacity(motion::DISABLED_OPACITY) };
+    let rows = chrome::scrolled(col().key("image-side").h((room / ROW_H).floor() * ROW_H))
+        .child(information(p, c))
+        .child(controls)
+        .children(recent(s, p, c));
+    col().w(SIDE_W).h_full().min_h(0.0).border_sides([0.0, 0.5, 0.0, 0.0], c.rule).child(rows)
 }
 
 fn picture(p: &ImageConverter, c: &Colors) -> El {
     let frame = col().key("image-drop").grow(1.0).min_h(0.0).mx(16.0).mb(16.0).radius(radius::ROW).fill(c.well).border(0.5, c.edge).clip_rounded(radius::ROW).role("img").label(p.tab.label()).on_drop_files(|s: &mut State, files, _| s.image_converter_drop(files));
     if p.image.is_none() {
-        return frame.center().child(text("No image loaded.").font(ty::BODY).color(c.ink)).child(text("Choose Load Source Image or drop an image file here.").font(ty::LABEL).color(c.ink_muted));
+        return frame.center().child(text("No image loaded.").font(ty::BODY).color(c.ink)).child(text("Load or drop an image here to set its size and output format.").font(ty::LABEL).color(c.ink_muted));
     }
     frame.child(el().key("image-picture").grow(1.0).min_h(0.0).pixels_fit(&p.pictures[p.tab.index()], SurfaceFit::Fit))
 }
 
 fn main_pane(p: &ImageConverter, c: &Colors) -> El {
-    let labels: Vec<&str> = Tab::ALL.iter().map(|tab| tab.label()).collect();
-    let tabs = SegmentedControl::new(&labels, Some(p.tab.index())).label("Picture").width(Some(480.0)).on_pick(|s: &mut State, index, _| s.image_converter_tab(Tab::ALL[index])).build(&p.kit).key("image-tabs");
-    col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(row().h(52.0).px(16.0).items_center().child(tabs)).child(picture(p, c))
+    let labels = ["Original", "Greyscale", "Black and white"];
+    let tabs = SegmentedControl::new(&labels, Some(p.tab.index())).label("Picture").fit().on_pick(|s: &mut State, index, _| s.image_converter_tab(Tab::ALL[index])).build(&p.kit).key("image-tabs");
+    let negative = (p.image.is_some() && p.settings.negative && p.tab != Tab::Original).then(|| {
+        text("Negative").font(ty::MICRO).color(c.ink).fill(c.active).radius(radius::KEYCAP).px(step::S1H).py(step::HALF)
+    });
+    let bar = row().h(space::HEADER_H).px(space::DIALOG_PAD).gap(space::ROW_PAD).items_center().child(tabs).children(negative);
+    col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(bar).child(picture(p, c))
 }
 
 pub fn view(s: &State, p: &ImageConverter, window: [f32; 2]) -> El {
     let c = &s.theme.c;
     let mut layer = Vec::new();
-    let content = row().w_full().h_full().min_h(0.0).child(side(s, p, c, &mut layer)).child(main_pane(p, c));
+    let height = HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H;
+    let room = fit(window, &Width::Fixed(WIDTH), space::HEADER_H, space::DIALOG_FOOTER_H).1.min(height);
+    let content = row().w_full().h_full().min_h(0.0).child(side(s, p, c, room, &mut layer)).child(main_pane(p, c));
     let spec = Spec {
         key: "image-converter",
         scrim: "image-converter-scrim",
@@ -194,7 +218,7 @@ pub fn view(s: &State, p: &ImageConverter, window: [f32; 2]) -> El {
         title: TITLE.to_owned(),
         subject: None,
         width: Width::Fixed(WIDTH),
-        height_hint: Some(HEIGHT - space::HEADER_H - space::DIALOG_FOOTER_H),
+        height_hint: Some(height),
         top: None,
         click_outside: false,
         close: Some(State::close_image_converter),

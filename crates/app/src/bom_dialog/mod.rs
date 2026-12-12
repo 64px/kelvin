@@ -1,5 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_bom.cpp (the list of generator scripts, their nickname and command line, and the run of a generator over the intermediate netlist).
 
+use crate::shell::explain::{ErrorKind, explain};
 use crate::shell::feedback::Kind;
 
 mod help;
@@ -21,7 +22,7 @@ pub use view::view;
 
 use crate::dialogs::save_app_settings;
 use crate::shell::State;
-use crate::shell::explain::{ErrorKind, Explained, explain};
+use crate::shell::explain::Explained;
 use crate::shell::palette::form_export;
 use crate::theme::kit;
 
@@ -322,7 +323,7 @@ fn generate(schematic: &Engine, command: &str, duplicates_accepted: bool) -> Gen
             .map(|line| line.trim().trim_end_matches('.').to_owned())
             .unwrap_or_else(|| format!("the generator exited with code {}", result.code));
         let raw = format!("{line}\nExit code {}\n{}\n{}", result.code, result.output.join("\n"), result.errors.join("\n"));
-        let mut issue = explain(ErrorKind::Job, &raw, None);
+        let mut issue = explain(ErrorKind::Plugin, &raw, None);
         issue.cause = format!("Could not create {name}: {cause}. Check the command line or choose another generator.");
         return Generated::Failed(issue);
     }

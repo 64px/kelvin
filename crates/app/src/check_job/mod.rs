@@ -5,7 +5,7 @@ mod view;
 pub mod scenes;
 
 use kelvin_engine::jobs::Job;
-use kelvin_engine::jobs::other::{RPT_SEVERITY_ERROR, RPT_SEVERITY_WARNING, RcFormat};
+use kelvin_engine::jobs::other::{RPT_SEVERITY_ERROR, RPT_SEVERITY_WARNING, RcFormat, RcUnits};
 use kelvin_engine::jobs::pcb::{StatsFormat, StatsUnits};
 use rune::TextEdit;
 use rune_kit::Kit;
@@ -17,7 +17,8 @@ use crate::theme::kit;
 pub use view::view;
 
 pub const FORMATS: [&str; 2] = ["Report", "JSON"];
-pub const UNITS: [&str; 2] = ["Millimeters", "Inches"];
+pub const UNITS: [&str; 3] = ["mm", "in", "mils"];
+const RULE_UNITS: [RcUnits; 3] = [RcUnits::Mm, RcUnits::Inch, RcUnits::Mils];
 const REPORT_EXTENSION: &str = "rpt";
 const JSON_EXTENSION: &str = "json";
 
@@ -50,6 +51,7 @@ pub struct CheckJob {
     pub parity: bool,
     pub refill_zones: bool,
     pub units: usize,
+    pub save_board: bool,
     pub exclude_without_pads: bool,
     pub subtract_board: bool,
     pub subtract_copper: bool,
@@ -79,6 +81,7 @@ impl State {
             parity: false,
             refill_zones: false,
             units: 0,
+            save_board: false,
             exclude_without_pads: false,
             subtract_board: false,
             subtract_copper: false,
@@ -88,10 +91,12 @@ impl State {
             Job::PcbDrc(job) => {
                 form.output = TextEdit::new(&job.base.output_path);
                 form.format = usize::from(job.rc.format == RcFormat::Json);
+                form.units = RULE_UNITS.iter().position(|unit| *unit == job.rc.units).unwrap_or_default();
                 form.errors = job.rc.severity & RPT_SEVERITY_ERROR != 0;
                 form.warnings = job.rc.severity & RPT_SEVERITY_WARNING != 0;
                 form.fail_on_violations = job.rc.exit_code_violations;
                 form.all_track_errors = job.report_all_track_errors;
+                form.save_board = job.save_board;
                 form.parity = job.parity;
                 form.refill_zones = job.refill_zones;
             }
@@ -99,6 +104,7 @@ impl State {
                 form.kind = Kind::Erc;
                 form.output = TextEdit::new(&job.base.output_path);
                 form.format = usize::from(job.rc.format == RcFormat::Json);
+                form.units = RULE_UNITS.iter().position(|unit| *unit == job.rc.units).unwrap_or_default();
                 form.errors = job.rc.severity & RPT_SEVERITY_ERROR != 0;
                 form.warnings = job.rc.severity & RPT_SEVERITY_WARNING != 0;
                 form.fail_on_violations = job.rc.exit_code_violations;
@@ -146,8 +152,10 @@ impl State {
                 job.base.set_configured_output_path(&form.output.text);
                 job.rc.format = rc_format;
                 job.rc.exit_code_violations = form.fail_on_violations;
-                job.rc.severity = severity;
+                job.rc.units = RULE_UNITS[form.units];
+                job.rc.severity = (job.rc.severity & !(RPT_SEVERITY_ERROR | RPT_SEVERITY_WARNING)) | severity;
                 job.report_all_track_errors = form.all_track_errors;
+                job.save_board = form.save_board;
                 job.parity = form.parity;
                 job.refill_zones = form.refill_zones;
             }
@@ -155,7 +163,8 @@ impl State {
                 job.base.set_configured_output_path(&form.output.text);
                 job.rc.format = rc_format;
                 job.rc.exit_code_violations = form.fail_on_violations;
-                job.rc.severity = severity;
+                job.rc.units = RULE_UNITS[form.units];
+                job.rc.severity = (job.rc.severity & !(RPT_SEVERITY_ERROR | RPT_SEVERITY_WARNING)) | severity;
             }
             Job::ExportPcbStats(job) => {
                 job.base.set_configured_output_path(&form.output.text);

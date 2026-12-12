@@ -36,8 +36,10 @@ pub fn view(s: &State, p: &DestinationDialog, window: [f32; 2]) -> El {
     let title = p.title();
     let description = TextInput::new(&p.description).width(None).label("Description").text_style(ty::LABEL).height(ROW_H + 4.0).on_edit(|s: &mut State| &mut form(s).description).build(&p.kit).key("destination-description");
     let browse = Button::new("Browse…").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press_tx(|s: &mut State, tx| s.destination_browse(tx)).build(&p.kit).key("destination-browse");
-    let path = TextInput::new(&p.path).width(None).label("Destination path").text_style(ty::LABEL).height(ROW_H + 4.0).on_edit(|s: &mut State| &mut form(s).path).build(&p.kit).key("destination-path");
-    let archive = (p.destination.destination_type == DestinationType::Archive).then(|| line(c, "Format", text("Zip").font(ty::LABEL).color(c.ink_muted)));
+    let path = TextInput::new(&p.path).width(None).label("Destination path").text_style(ty::LABEL).height(ROW_H + 4.0).on_edit(|s: &mut State| &mut form(s).path)
+        .on_change(|s: &mut State, _| s.destination_set(|p| p.relative = None))
+        .build(&p.kit).key("destination-path");
+    let path_label = if p.destination.destination_type == DestinationType::Archive { "ZIP file" } else { "Folder" };
     let relative = p.relative.is_some().then(|| {
         let yes = Button::new("Yes").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.destination_use_relative(true)).build(&p.kit).key("destination-relative-yes");
         let no = Button::new("No").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.destination_use_relative(false)).build(&p.kit).key("destination-relative-no");
@@ -46,8 +48,8 @@ pub fn view(s: &State, p: &DestinationDialog, window: [f32; 2]) -> El {
     let content = col()
         .w_full()
         .child(line(c, "Description", description))
-        .children(archive)
-        .child(line(c, "Destination path", row().gap(8.0).items_center().child(path.grow(1.0).min_w(0.0)).child(browse)))
+        .child(line(c, path_label, row().gap(8.0).items_center().child(path.grow(1.0).min_w(0.0)).child(browse)))
+        .children(p.relative.as_ref().map(|value| line(c, "Relative path", text(value.clone()).font(ty::LABEL).color(c.ink).wrap_anywhere())))
         .children(relative)
         .child(jobs(p, c));
     let spec = Spec {
@@ -63,17 +65,12 @@ pub fn view(s: &State, p: &DestinationDialog, window: [f32; 2]) -> El {
         click_outside: false,
         close: Some(State::destination_close),
     };
-    let primary = if p.path.text.trim().is_empty() {
-        Primary::Blocked { key: "destination-ok".to_owned(), label: "OK".to_owned(), reason: "Output path cannot be empty.".to_owned() }
-    } else {
-        Primary::Ready { key: "destination-ok".to_owned(), label: "OK".to_owned(), press: State::destination_ok }
-    };
     let footer = Footer::Actions {
         summary: p.error.clone(),
         error: p.error.is_some(),
         extra: Vec::new(),
         cancel: Some(("Cancel", State::destination_close)),
-        primary,
+        primary: Primary::Ready { key: "destination-ok".to_owned(), label: "Save destination".to_owned(), press: State::destination_ok },
     };
     dialog(s, window, spec, Body::Scroll(content), footer)
 }

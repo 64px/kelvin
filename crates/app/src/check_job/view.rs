@@ -36,14 +36,15 @@ fn rules_check(p: &CheckJob, c: &Colors) -> Vec<El> {
         rows.push(check(p, "Report all errors for each track", "check-all-track", p.all_track_errors, |p| p.all_track_errors = !p.all_track_errors));
         rows.push(check(p, "Test for parity between PCB and schematic", "check-parity", p.parity, |p| p.parity = !p.parity));
         rows.push(check(p, "Refill all zones before performing DRC", "check-refill", p.refill_zones, |p| p.refill_zones = !p.refill_zones));
+        if p.refill_zones {
+            rows.push(check(p, "Save the board with refilled zones", "check-save", p.save_board, |p| p.save_board = !p.save_board));
+        }
     }
     rows
 }
 
 fn statistics(p: &CheckJob, c: &Colors) -> Vec<El> {
-    let units = SegmentedControl::new(&UNITS, Some(p.units)).label("Units").width(Some(240.0)).on_pick(|s: &mut State, at, _| s.check_job_set(move |p| p.units = at)).build(&p.kit).key("check-units");
     vec![
-        line(c, "Units", units),
         group_label(c, "What counts"),
         check(p, "Subtract holes from board area", "check-holes-board", p.subtract_board, |p| p.subtract_board = !p.subtract_board),
         check(p, "Subtract holes from copper areas", "check-holes-copper", p.subtract_copper, |p| p.subtract_copper = !p.subtract_copper),
@@ -56,11 +57,14 @@ pub fn view(s: &State, p: &CheckJob, window: [f32; 2]) -> El {
     let title = p.kind.title();
     let output = TextInput::new(&p.output).width(None).label("Output file").text_style(ty::LABEL).height(ROW_H + 4.0).on_edit(|s: &mut State| &mut s.check_job.as_mut().expect("open").output).build(&p.kit).key("check-output");
     let format = SegmentedControl::new(&FORMATS, Some(p.format)).label("Format").width(Some(180.0)).on_pick(|s: &mut State, at, _| s.check_job_format(at)).build(&p.kit).key("check-format");
+    let units = SegmentedControl::new(if p.kind == Kind::Stats { &UNITS[..2] } else { &UNITS[..] }, Some(p.units)).label("Units").width(Some(240.0)).on_pick(|s: &mut State, at, _| s.check_job_set(move |p| p.units = at)).build(&p.kit).key("check-units");
     let rest = if p.kind == Kind::Stats { statistics(p, c) } else { rules_check(p, c) };
     let content = col()
         .w_full()
         .child(line(c, "Output file", output.grow(1.0).min_w(0.0)))
+        .child(crate::job_settings::path_hint(c))
         .child(line(c, "Format", format))
+        .child(line(c, "Units", units))
         .children(rest);
     let spec = Spec {
         key: "check-job",

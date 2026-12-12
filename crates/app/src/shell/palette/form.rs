@@ -1675,6 +1675,7 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
     let about = (form.dialog.is_none() && !form.export.as_ref().is_some_and(|export| export.log.is_some())).then(|| el().w_full().px(space::DIALOG_PAD).pt(8.0).child(text(about_text(form)).font(ty::LABEL).color(c.ink_muted).w_full().max_lines(3)));
     let reported = form.export.as_ref().is_some_and(|export| export.log.is_some());
     let below = form.export.as_ref().and_then(|export| export.spec.job).and_then(|job| job.extras).and_then(|extras| (extras.below)(s, c));
+    let mut layer = Vec::new();
     let fields = match form.dialog {
         Some(dialog) if dialog.controls.is_empty() && form.table.is_none() => col().key("arg-fields"),
         Some(dialog) => dialog_fields(s, form, dialog, c),
@@ -1689,7 +1690,14 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
             col().key("arg-fields").w_full().px(space::DIALOG_PAD).py(crate::theme::step::S2H)
                 .gap(if compact { space::ROW_PAD } else { crate::theme::step::S3H })
                 .children(form_export::output_field(form, c))
-                .children(visible.map(|(i, _)| field_view(form, i, &s.theme)))
+                .children(visible.map(|(i, field)| {
+                    if compact && let Some(select) = form_export::format_select(form, i, &s.theme.kit, &mut layer) {
+                        let label = text(field.label.clone()).font(ty::LABEL).color(c.ink_muted).grow(1.0).min_w(0.0).wrap();
+                        parts::field_row(label, select, false).key(format!("field-{}", field.def.name)).w_full()
+                    } else {
+                        field_view(form, i, &s.theme)
+                    }
+                }))
         }
     };
     let fields = if form.applying { fields.inert().opacity(crate::theme::motion::DISABLED_OPACITY) } else { fields };
@@ -1726,7 +1734,7 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
             true
         }
         _ => false,
-    })
+    }).children(layer)
 }
 
 #[cfg(test)]
