@@ -16,10 +16,10 @@ Build: `PC_SEAT=seat-app1 ~/kelvin-build/pc-sh int-T-C 'export KELVIN_REF=D:/kel
 | T2c | done, batch 3 | `...tc-lane-t2c-1` | `t3/tc-T2c` | 3 |
 | C1 | done, batch 4 | `...tc-lane-c1-1` | `t3/tc-C1` | 4 |
 | T4b | done, batch 6 | `thread:delegated-task:command%3Amcp%3Ae241c5f0-92d1-4b08-8036-888aca275e3f%3Adelegate-task%3Atc-lane-t4b-1` | `t3/tc-T4b` | 6 |
-| C3 | lane done; lead review and batch next | `thread:delegated-task:command%3Amcp%3A1cc5e1c7-f365-4a4b-8f04-7d6555e5f2a3%3Adelegate-task%3Atc-lane-c3-1` | `t3/tc-C3` | 7 |
+| C3 | done, batch 8 | `thread:delegated-task:command%3Amcp%3A1cc5e1c7-f365-4a4b-8f04-7d6555e5f2a3%3Adelegate-task%3Atc-lane-c3-1` | `t3/tc-C3` | 8 |
 | C2 | lane running (base includes C3) | `thread:delegated-task:command%3Amcp%3A8691df8e-7c80-42ab-a53a-8ba433861151%3Adelegate-task%3Atc-lane-c2-1` | `t3/tc-C2` | |
 | C6 | lane running (base includes C3) | `thread:delegated-task:command%3Amcp%3A8691df8e-7c80-42ab-a53a-8ba433861151%3Adelegate-task%3Atc-lane-c6-1` | `t3/tc-C6` | |
-| T2b | lane done, lead fixes on the branch (T2b record); batch next | `thread:delegated-task:command%3Amcp%3Aab13b48e-740d-4505-b8ab-33c95f235f7b%3Adelegate-task%3Atc-lane-t2b-1` | `t3/tc-T2b` | |
+| T2b | done, batch 8 | `thread:delegated-task:command%3Amcp%3Aab13b48e-740d-4505-b8ab-33c95f235f7b%3Adelegate-task%3Atc-lane-t2b-1` | `t3/tc-T2b` | 8 |
 | T3d | done, batch 7 | `thread:delegated-task:command%3Amcp%3Aab13b48e-740d-4505-b8ab-33c95f235f7b%3Adelegate-task%3Atc-lane-t3d-1` | `t3/tc-T3d` | 7 |
 | C4 | after W3C, C2 (lane shared with C6 where dependencies allow) | | | |
 | T4a | after O1, O2a, O3a, T2b, T2c (shared lane with T4b where possible) | | | |
@@ -47,6 +47,8 @@ Lane ids are `thread:delegated-task:command%3Amcp%3Aad877be2-3b05-4573-b391-6500
 - Batch 6: T4b. The five app tests failing on it also fail on v02 without it (W3A; the orchestrator routed them to W).
 - Paused by the owner 2026-12-10 15:3x, resumed 2026-12-12: C3, T2b, T3d resumed in their threads; int/T-C merged v02 7374df6b6; the seven finished lanes' worktrees removed (branches kept). Order: C3, T2b, T3d, then C2, C6, C4, C5; T4a after O2a is fully merged.
 - Batch 7: T3d with three lead fixes (highlight offsets, KiCad key note on menu hits, menu hits only where the command is listed).
+- Batch 8: C3 and T2b with lead fixes (cancelled DRC, simulator key routing, per-platform differences list, key names off the Mac).
+- The PC seat lock failed once on 2026-12-12: compare `git rev-parse HEAD` at the start and end of a run, and treat exit 77 as no result.
 
 ## Seen in batch 3
 

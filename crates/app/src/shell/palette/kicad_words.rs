@@ -1,6 +1,7 @@
 use rune::{Chord, KeyPlatform};
 
 use super::super::State;
+use super::super::keymap::differs::lacks_kicad_key;
 use super::super::keymap::{Action, KeyHit, KeySource, Preset, kicad_caps};
 use super::{Hit, Runnable, Target, menubar, with_reason};
 
@@ -125,8 +126,9 @@ pub(super) fn key_note(s: &State, action: Action) -> Option<String> {
     if s.keymap.preset != Preset::Kelvin {
         return None;
     }
-    let kicads = kicad_caps(s.keymap.binding(action).id);
-    (!kicads.is_empty() && kicads != s.keymap.caps(action)).then(|| format!("KiCad: {}", kicads.join("+")))
+    let id = s.keymap.binding(action).id;
+    let kicads = kicad_caps(id);
+    (!kicads.is_empty() && lacks_kicad_key(&s.keymap, id, KeyPlatform::current())).then(|| format!("KiCad: {}", kicads.join("+")))
 }
 
 pub(super) fn command_meta(s: &State, action: Action, fallback: &str) -> String {

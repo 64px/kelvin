@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 
 use kelvin_engine::project::user_settings_dir;
-use rune::{Color, Cursor, El, FileDialogOptions, GrowthSpec, Key, ScrollSpec, TextEdit, Tx, col, edit_access, el, row, text, text_input};
+use rune::{Chord, Color, Cursor, El, FileDialogOptions, GrowthSpec, Key, KeyPlatform, ScrollSpec, TextEdit, Tx, col, edit_access, el, row, text, text_input};
 
 use super::super::keymap::editor::{Editor, Line, keycode_of};
-use super::super::keymap::{Keymap, Preset, differing};
+use super::super::keymap::{Area, Binding, Keymap, Preset, differing, needs_fn};
 use super::super::State;
 use super::super::dialog_shell::{Action, Body, Footer, Primary, Spec, Width, dialog};
 use crate::theme::{Colors, motion, radius, space, text as ty};
@@ -178,14 +178,17 @@ fn differs_list(s: &State, e: &Editor) -> El {
         .into_iter()
         .filter(|d| filter.is_empty() || s.tr(&d.label).to_lowercase().contains(&filter))
         .map(|d| {
-            row().key(format!("diff-{}", d.id))
+            let main = row()
                 .h(ROW_H)
                 .px(24.0)
                 .gap(12.0)
                 .items_center()
                 .child(el().w(COMMAND_W).child(text(s.tr(&d.label).to_owned()).font(ty::BODY).color(c.ink).max_lines(1).truncate().help_when_truncated(s.tr(&d.label).to_owned())))
                 .child(mono(shown(&d.yours), c))
-                .child(mono(shown(&d.kicads), c))
+                .child(mono(shown(&d.kicads), c));
+            col().key(format!("diff-{}", d.id))
+                .child(main)
+                .children((!d.reason.is_empty()).then(|| row().px(24.0).pb(8.0).child(text(d.reason.to_owned()).font(ty::LABEL).color(c.ink_muted))))
         })
         .collect::<Vec<_>>();
     col().key("hotkey-differs").px(0.0).grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(rows)
@@ -255,16 +258,62 @@ fn columns_head(c: &Colors) -> El {
         .child(head("Description"))
 }
 
+fn also_names(s: &State, id: &str) -> Vec<String> {
+    let platform = KeyPlatform::current();
+    let areas = [Area::Board, Area::Schematic, Area::Symbol, Area::Manager, Area::Gerber, Area::DrawingSheet, Area::Viewer3d];
+    let mine: Vec<&Binding> = s.keymap.binds.iter().filter(|bind| bind.id == id).collect();
+    let mut names: Vec<String> = Vec::new();
+    for other in &s.keymap.binds {
+        if other.id == id {
+            continue;
+        }
+        let shared = mine.iter().any(|bind| {
+            areas.iter().any(|area| bind.scope.applies(*area) && other.scope.applies(*area))
+                && other.keys.chords_on(platform).iter().any(|chord| bind.keys.chords_on(platform).contains(chord))
+        });
+        if shared {
+            let name = s.tr(&other.name).to_owned();
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+    }
+    names
+}
+
+fn needs_fn_note(s: &State, id: &str) -> bool {
+    let platform = KeyPlatform::current();
+    platform == KeyPlatform::Mac
+        && s.keymap.binds.iter().filter(|bind| bind.id == id).flat_map(|bind| bind.keys.chords_on(platform).iter()).any(|chord| needs_fn(chord))
+}
+
 fn line(s: &State, index: usize) -> El {
     let c = &s.theme.c;
     let Some(e) = current(s) else { return el() };
     match e.shown[index] {
         Line::Section(i) => row().h(ROW_H).px(8.0).items_end().pb(4.0).child(text(e.section_name(i).to_owned()).font(ty::MICRO).color(c.ink_muted)),
+        Line::Simulator(k) => {
+            let (_, label, spec) = crate::simulator::keys::SIMULATOR_KEYS[k];
+            let caps = spec.parse::<Chord>().map_or_else(|_| String::new(), |chord| chord.label_on(KeyPlatform::current()));
+            row().key(format!("simkeys-{k}"))
+                .h(ROW_H)
+                .px(8.0)
+                .gap(12.0)
+                .items_center()
+                .child(el().w(COMMAND_W).child(text(label.to_owned()).font(ty::BODY).color(c.ink).max_lines(1).truncate()))
+                .child(el().w(KEY_W).child(text(caps).font(ty::MONO).color(c.ink).max_lines(1).truncate()))
+                .child(el().w(KEY_W))
+                .child(el().grow(1.0).min_w(0.0))
+        }
         Line::Hotkey(i, j) => {
             let [label, key, alt, description] = e.columns((i, j));
             let on = e.selected == Some((i, j));
             let mono = |t: String| el().w(KEY_W).child(text(t).font(ty::MONO).color(c.ink).max_lines(1).truncate());
-            row().key(row_key(Some((i, j))))
+            let action_name = e.store.actions[e.store.get_sections()[i].hot_keys[j].actions[0]].action.name;
+            let also = also_names(s, action_name);
+            let also = (!also.is_empty()).then(|| format!("Also: {}", also.join(", ")));
+            let description = [Some(description).filter(|text| !text.is_empty()), also].into_iter().flatten().collect::<Vec<_>>().join(" \u{00b7} ");
+            let mut row = row().key(row_key(Some((i, j))))
                 .h(ROW_H)
                 .px(8.0)
                 .gap(12.0)
@@ -289,7 +338,11 @@ fn line(s: &State, index: usize) -> El {
                 .child(el().w(COMMAND_W).child(text(label).font(ty::BODY).color(c.ink).max_lines(1).truncate()))
                 .child(mono(key))
                 .child(mono(alt))
-                .child(el().grow(1.0).min_w(0.0).child(text(description.clone()).font(ty::LABEL).color(c.ink_muted).max_lines(1).truncate().help_when_truncated(description)))
+                .child(el().grow(1.0).min_w(0.0).child(text(description.clone()).font(ty::LABEL).color(c.ink_muted).max_lines(1).truncate().help_when_truncated(description.clone())));
+            if needs_fn_note(s, action_name) {
+                row = row.help("Needs the Fn key on a MacBook");
+            }
+            row
         }
     }
 }
@@ -307,6 +360,7 @@ fn list(e: &Editor) -> El {
                 current(s).map_or_else(|| "hk-gone".into(), |e| match e.shown[i] {
                     Line::Section(k) => format!("hs-{k}").into(),
                     Line::Hotkey(k, j) => row_key(Some((k, j))).into(),
+                    Line::Simulator(k) => format!("simkeys-{k}").into(),
                 })
             },
             line,
