@@ -83,9 +83,14 @@ impl Form {
                                     Pick { value: value.clone(), label, color: layer.map(|id| s.layer_color(id)) }
                                 })
                                 .collect();
-                            field.set_many(picks, ticked.clone());
+                            let ticked = if name == "pcb.plot" && field.def.name == "layers" {
+                                option.values.iter().map(|value| super::form_many::is_fab_layer(value)).collect()
+                            } else {
+                                ticked.clone()
+                            };
+                            field.set_many(picks, ticked);
                             field.movable = spec.job.and_then(|job| job.extras).is_some_and(|extras| extras.movable.contains(&field.def.name));
-                            field.layer_commands = spec.job.is_some_and(|job| job.name == "pcb.print");
+                            field.layer_commands = field.def.name == "layers" && matches!(name, "pcb.plot" | "pcb.print");
                             if let Some(order) = s.palette.list_orders.get(field.def.name).filter(|_| field.movable) {
                                 super::form_many::arrange(&mut field, order);
                             }
@@ -214,8 +219,10 @@ pub fn check(form: &mut Form, engine: &Engine) {
     }
     form.outcome = if missing.is_empty() {
         let target = Path::new(export.path.text.trim());
+        let preview = export.spec.job.map(|job| listing(job, engine, form)).unwrap_or_default();
         let words = match export.spec.job {
-            Some(job) if !listing(job, engine, form).is_empty() => format!("Writes into {}: {}.", near_end(target), listing(job, engine, form)),
+            Some(job) if matches!(job.name, "pcb.position" | "pcb.drill") => format!("Writes {preview}."),
+            Some(_) if !preview.is_empty() => format!("Writes into {}: {preview}.", near_end(target)),
             Some(job) if job.opens => format!("Imports {} and reloads the project.", target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
             Some(job) if job.file => format!("Writes {}.", target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
             Some(_) => format!("Writes into {}.", near_end(target)),

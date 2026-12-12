@@ -16,6 +16,7 @@ fn matching_count(n: usize) -> String {
 fn missing_words(form: &Form, names: &[String]) -> String {
     match (&form.export, names) {
         (_, []) => "Fill the required fields.".to_owned(),
+        (Some(_), [_]) if form.name == "pcb.plot" && form.ticks("layers").iter().all(|(_, on)| !on) => "Select at least one layer.".to_owned(),
         (Some(_), [one]) => format!("Enter the {}.", one.to_lowercase()),
         (Some(export), _) => format!("Fill {} to {}.", names.join(", "), export.verb().to_lowercase()),
         (None, _) => format!("Fill {}.", names.join(", ")),
@@ -79,6 +80,14 @@ pub(super) fn footer(s: &State, form: &Form) -> Footer {
     let running = form_export::is_running(&s.palette.exports, form);
     let finished = form.export.as_ref().is_some_and(|export| export.log.is_some());
     let mut extra = Vec::new();
+    if form.name == "pcb.plot" && !finished && !running {
+        let drc = Action::new("plot-run-drc", "Run DRC…", |s, _| {
+            close(s);
+            s.run_drc();
+        });
+        extra.push(if s.checks.running.is_some() { drc.disabled("A check is running.") } else { drc });
+        extra.push(Action::new("plot-generate-drill", "Drill files…", |s, _| super::super::plot_board::generate_drill_files(s)));
+    }
     if let Some(dialog) = form.dialog {
         for (i, button) in dialog.buttons.iter().enumerate().filter(|&(i, _)| dialog.default != Some(i)) {
             let press = button.press;

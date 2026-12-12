@@ -13,7 +13,7 @@ use kelvin_engine::pcb::plot::pcbplot::{build_plot_file_name, gerber_protel_exte
 use kelvin_engine::pcb::plot::{FULL_DRILL_SHAPE, SMALL_DRILL_SHAPE};
 use kelvin_engine::plot::PlotTextMode;
 use kelvin_engine::print::board::items_hidden_by_visibility;
-use rune::{El, col, el, row, text};
+use rune::{El, col, row, text};
 use serde_json::{Map, Value, json};
 
 use super::job_run;
@@ -26,7 +26,7 @@ use crate::shell::feedback::Kind;
 const ARGS: [ArgDef; 45] = [
     ArgDef::new("format", ArgKind::Text, "").values(&["gerber", "post", "svg", "dxf", "pdf"]).default("\"gerber\""),
     ArgDef::new("layers", ArgKind::Texts, "").required(),
-    ArgDef::new("layers_to_include_on_all_layers", ArgKind::Texts, "Layers that print on every plotted layer, in this order"),
+    ArgDef::new("layers_to_include_on_all_layers", ArgKind::Texts, "Use the arrows to change the plotting order."),
     ArgDef::new("mirror", ArgKind::Bool, "").default("false"),
     ArgDef::new("negative", ArgKind::Bool, "").default("false"),
     ArgDef::new("black_and_white", ArgKind::Text, "").values(&["Color", "Black and white"]).default("\"Color\""),
@@ -102,7 +102,7 @@ pub(super) const SPEC: ExportSpec = ExportSpec {
     labels: &[
         ("format", "Plot format"),
         ("layers", "Include layers"),
-        ("layers_to_include_on_all_layers", "Plot on all layers"),
+        ("layers_to_include_on_all_layers", "Also plot on each layer"),
         ("plot_drawing_sheet", "Plot drawing sheet"),
         ("subtract_solder_mask_from_silk", "Subtract soldermask from silkscreen"),
         ("dnp", "DNP footprints on fabrication layers"),
@@ -204,7 +204,7 @@ fn notice(engine: &Engine) -> Option<String> {
     super::plot::unsaved(engine).then(|| "Unsaved changes are not in the plot: save first.".to_owned())
 }
 
-const EXTRAS: Extras = Extras { remember: |engine, values, path| Some(remember(engine, values, path)), movable: &["layers_to_include_on_all_layers"], below: run_drc_line, risk };
+const EXTRAS: Extras = Extras { remember: |engine, values, path| Some(remember(engine, values, path)), movable: &["layers_to_include_on_all_layers"], below: plot_alert, risk };
 
 const REMEMBERED: [&str; 26] = [
     "format",
@@ -280,21 +280,18 @@ pub(super) fn generate_drill_files(s: &mut State) {
     {
         s.say(Kind::Refusal { near: None }, "Generate Drill Files", error);
     }
+    super::palette::form::close(s);
     s.fab_board(super::Action::GenerateDrill);
 }
 
-const LINE_H: f32 = 48.0;
-const ALERT_H: f32 = 64.0;
-
-fn run_drc_line(s: &State, c: &Colors) -> Option<(El, f32)> {
-    let running = s.checks.running.is_some();
-    let run = button("plot-run-drc", if running { "Running DRC" } else { "Run DRC…" }, false, &s.theme.kit).on_press(|s: &mut State| s.run_drc()).opacity(if running { 0.4 } else { 1.0 });
-    let counts = drc_summary(s).map(|summary| text(summary).font(ty::LABEL).color(c.ink_muted));
-    let drill = button("plot-generate-drill", "Generate Drill Files…", false, &s.theme.kit).on_press(generate_drill_files);
-    let line = row().gap(12.0).items_center().child(run).children(counts).child(el().grow(1.0)).child(drill);
+fn plot_alert(s: &State, c: &Colors) -> Option<(El, f32)> {
     let alert = mask_alert(s, c);
-    let height = LINE_H + if alert.is_some() { ALERT_H } else { 0.0 };
-    Some((col().gap(8.0).w_full().children(alert).child(line), height))
+    let counts = drc_summary(s).map(|summary| text(summary).font(ty::LABEL).color(c.ink_muted));
+    if alert.is_none() && counts.is_none() {
+        return None;
+    }
+    let height = if alert.is_some() { 64.0 } else { 0.0 } + if counts.is_some() { crate::theme::space::ROW_H } else { 0.0 };
+    Some((col().w_full().children(alert).children(counts), height))
 }
 
 pub(super) fn mask_alert_shown(s: &State) -> bool {
@@ -513,6 +510,18 @@ impl State {
 pub mod scenes {
     use super::super::State;
     use super::super::palette::form;
+
+    pub fn produce(s: &mut State) {
+        use super::super::confirm::{self, Dialog, Reply};
+
+        s.set_view(super::super::View::Board);
+        let dialog = Dialog::new("Produce PCB with Kelvin", "Choose the layers and output folder in Kelvin, then send the production files to your manufacturer.", |s, answer| {
+            if answer.reply == Reply::Ok {
+                s.plot_board();
+            }
+        }).buttons(&[(Reply::Ok, "Generate production files…"), (Reply::Cancel, "Cancel")], Some(Reply::Ok));
+        confirm::show(s, dialog);
+    }
 
     pub fn open(s: &mut State) {
         s.set_view(super::super::View::Board);

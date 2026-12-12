@@ -1,11 +1,11 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_bom_base.cpp: the generator list, the Name and Command line fields and the Messages of the Bill of Materials dialog in Kelvin's look.
 
-use rune::{Cursor, El, FileDialogOptions, ScrollSpec, Tx, col, el, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use rune::{Cursor, El, FileDialogOptions, ScrollSpec, Tx, col, row, spacer, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, TextArea, TextInput};
 
 use super::help::{self, BLOCKS, Block};
 use super::{BomDialog, DUPLICATE_SHEETS, Entry, TITLE};
-use crate::shell::State;
+use crate::shell::{List, State, chrome, explain};
 use crate::shell::chrome::group_label;
 use crate::shell::dialog_shell;
 use crate::theme::{Colors, radius, space, text as ty};
@@ -13,8 +13,7 @@ use crate::theme::{Colors, radius, space, text as ty};
 const WIDTH: f32 = 920.0;
 const HEIGHT: f32 = 560.0;
 const LIST_W: f32 = 280.0;
-const ROW_H: f32 = 32.0;
-const FIELD_LABEL_H: f32 = 24.0;
+const ROW_H: f32 = space::ROW_H;
 
 fn entry_row(d: &BomDialog, c: &Colors, index: usize, entry: &Entry) -> El {
     let on = d.selected == Some(index);
@@ -22,16 +21,17 @@ fn entry_row(d: &BomDialog, c: &Colors, index: usize, entry: &Entry) -> El {
     row()
         .key(format!("bom-generator-{index}"))
         .h(ROW_H)
-        .px(12.0)
+        .px(space::ROW_PAD)
+        .radius(radius::ROW)
         .items_center()
         .cursor(Cursor::Pointer)
         .focusable(true)
         .role("row")
         .checked(on)
         .label(entry.label())
-        .fill(if on { c.accent_wash } else { rune::Color::TRANSPARENT })
+        .fill(if on { c.active } else { rune::Color::TRANSPARENT })
         .on_press(move |s: &mut State| s.bom_dialog_select(index))
-        .child(text(entry.label()).font(ty::LABEL).color(ink).truncate().min_w(0.0))
+        .child(text(entry.label()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(ink).truncate().min_w(0.0))
 }
 
 fn choose_generator(_: &mut State, tx: &mut Tx) {
@@ -43,7 +43,7 @@ fn choose_generator(_: &mut State, tx: &mut Tx) {
     });
 }
 
-fn list(d: &BomDialog, c: &Colors) -> El {
+fn list(s: &State, d: &BomDialog, c: &Colors) -> El {
     let toolbar = row()
         .h(40.0)
         .px(12.0)
@@ -52,51 +52,41 @@ fn list(d: &BomDialog, c: &Colors) -> El {
         .child(Button::new("Add").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press_tx(choose_generator).build(&d.kit).key("bom-add"))
         .child(Button::new("Remove").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).disabled(d.selected.is_none()).on_press(|s: &mut State| s.bom_dialog_remove()).build(&d.kit).key("bom-remove"));
     let rows = d.entries.iter().enumerate().map(|(index, entry)| entry_row(d, c, index, entry));
+    let rows = chrome::glide(List::Files, chrome::hovered(s, List::Files), ROW_H, d.entries.len(), rows, c);
     col()
         .w(LIST_W)
         .shrink()
         .border_sides([0.0, 0.0, 0.5, 0.0], c.rule)
         .child(group_label(c, "Generators"))
         .child(toolbar)
-        .child(col().key("bom-generators").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows))
-}
-
-fn field(d: &BomDialog, c: &Colors, label: &'static str, key: &'static str, edit: fn(&mut State) -> &mut rune::TextEdit, changed: fn(&mut State)) -> El {
-    let source = match key {
-        "bom-name" => &d.name,
-        _ => &d.command,
-    };
-    let input = TextInput::new(source)
-        .width(None)
-        .label(label)
-        .text_style(ty::FIGURE)
-        .height(28.0)
-        .disabled(d.selected.is_none())
-        .on_edit(edit)
-        .on_change(move |s: &mut State, _| changed(s))
-        .build(&d.kit)
-        .key(key);
-    col().gap(4.0).child(row().h(FIELD_LABEL_H).items_end().child(text(label).font(ty::MICRO).color(c.ink_muted))).child(row().fill(c.well).radius(radius::ROW).border(0.5, c.edge).child(input.grow(1.0).min_w(0.0)))
-}
-
-fn name_edit(s: &mut State) -> &mut rune::TextEdit {
-    &mut s.bom_dialog.as_mut().expect("open").name
-}
-
-fn command_edit(s: &mut State) -> &mut rune::TextEdit {
-    &mut s.bom_dialog.as_mut().expect("open").command
+        .child(col().key("bom-generators").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).px(space::ROW_PAD).child(rows))
 }
 
 fn details(d: &BomDialog, c: &Colors) -> El {
-    let messages = col().key("bom-messages").grow(1.0).min_h(0.0).fill(c.well).radius(radius::ROW).border(0.5, c.edge).px(8.0).py(8.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).child(text(d.messages.clone()).font(ty::FIGURE).color(c.ink).wrap());
-    col()
-        .grow(1.0)
-        .min_w(0.0)
-        .px(16.0).py(16.0)
-        .gap(12.0)
-        .child(field(d, c, "Name", "bom-name", name_edit, |s| s.bom_dialog_name_edited()))
-        .child(field(d, c, "Command line", "bom-command", command_edit, |s| s.bom_dialog_command_edited()))
-        .child(col().grow(1.0).min_h(0.0).gap(4.0).child(row().h(FIELD_LABEL_H).items_end().child(text("Messages").font(ty::MICRO).color(c.ink_muted))).child(messages))
+    let disabled = d.selected.is_none();
+    let name = TextInput::new(&d.name).width(None).label("Name").text_style(ty::LABEL).height(space::ROW_H)
+        .disabled(disabled)
+        .on_edit(|s: &mut State| &mut s.bom_dialog.as_mut().expect("open").name)
+        .on_change(|s: &mut State, _| s.bom_dialog_name_edited())
+        .build(&d.kit).key("bom-name");
+    let command = TextArea::new(&d.command).width(None).label("Command line").auto_grow(2, 5).wrap_anywhere()
+        .disabled(disabled)
+        .on_edit(|s: &mut State| &mut s.bom_dialog.as_mut().expect("open").command)
+        .on_change(|s: &mut State, _| s.bom_dialog_command_edited())
+        .build(&d.kit).key("bom-command");
+    let log = col().key("bom-messages").grow(1.0).min_h(0.0).fill(c.well).radius(radius::ROW)
+        .padding(space::ROW_PAD).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0);
+    let messages = match &d.failure {
+        Some(issue) => log.child(text(issue.cause.clone()).font(ty::LABEL).color(c.error).wrap_anywhere())
+            .child(explain::details(&issue.details, c)),
+        None => log.child(text(d.messages.clone()).font(ty::LABEL).color(c.ink).wrap_anywhere()),
+    };
+    let label = |name: &'static str| text(name).font(ty::LABEL_STRONG).color(c.ink);
+    col().grow(1.0).min_w(0.0).padding(crate::theme::step::S4).gap(crate::theme::step::S1H)
+        .child(label("Name")).child(name)
+        .child(label("Command line")).child(command)
+        .child(text("%I is the input XML file. %O is the output path without its extension.").font(ty::LABEL).color(c.ink_muted).wrap())
+        .child(label("Messages")).child(messages)
 }
 
 fn block(c: &Colors, block: &Block) -> El {
@@ -164,7 +154,7 @@ pub fn view(s: &State, d: &BomDialog, window: [f32; 2]) -> El {
         .w_full()
         .h_full()
         .min_h(0.0)
-        .child(row().grow(1.0).min_h(0.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(list(d, c)).child(if d.help { help_panel(c) } else { details(d, c) }))
+        .child(row().grow(1.0).min_h(0.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(list(s, d, c)).child(if d.help { help_panel(c) } else { details(d, c) }))
         .children(asking(d, c))
         .children(adding(d, c));
     let spec = dialog_shell::Spec {

@@ -1300,6 +1300,11 @@ pub(super) fn text_field(field: &Field, index: usize, edit: &TextEdit, units: Un
             }
         });
     let edge = if field.error.is_some() { c.error } else { c.edge };
+    let percent = (name == "custom_scale").then(|| {
+        use kelvin_engine::print::{MAX_SCALE, MIN_SCALE};
+        let scale = field.value(units).map_or(Some(1.0), |value| value.as_f64())?.clamp(MIN_SCALE, MAX_SCALE);
+        Some(text(format!("= {}%", trim_zeros(&format!("{:.4}", scale * 100.0)))).font(ty::FIGURE).color(c.ink_muted))
+    }).flatten();
     super::super::chrome::field_state(
         row().key(format!("arg-box-{}", field.def.name))
             .h(FIELD_H)
@@ -1311,6 +1316,7 @@ pub(super) fn text_field(field: &Field, index: usize, edit: &TextEdit, units: Un
             .border(0.5, edge)
             .focus_within_ring(2.0, -2.0, c.focus_ring)
             .child(input)
+            .children(percent)
             .children(field.unit(units).map(|u| text(u).font(ty::LABEL).color(c.ink_muted))), c, super::super::chrome::FieldState::Editable)
 }
 
@@ -1406,8 +1412,11 @@ fn field_view(form: &Form, index: usize, t: &crate::theme::Theme) -> El {
         .gap(crate::theme::step::S1H)
         .items_center()
         .child(text(field.label.clone()).font(ty::LABEL_STRONG).color(c.ink))
-        .children(field.def.required.then(|| text("required").font(ty::LABEL).color(c.ink_muted)));
+        .children((field.def.required && form.name != "pcb.plot").then(|| text("required").font(ty::LABEL).color(c.ink_muted)));
     let note = match &field.error {
+        None if form.name == "pcb.plot" && field.def.name == "layers" && !form.ticks("layers").contains(&("Edge.Cuts", true)) => {
+            Some(text("No outline: fab cannot cut the board.").font(ty::LABEL).color(c.warning).wrap())
+        }
         Some(error) => Some(text(error.clone()).font(ty::LABEL).color(c.error).wrap()),
         None => Some(field.note(form.units)).filter(|note| !note.is_empty()).map(|note| text(note).font(ty::LABEL).color(c.ink_muted).wrap()),
     };
@@ -1670,7 +1679,18 @@ pub fn view(s: &State, form: &Form, window: [f32; 2], top: Option<f32>) -> El {
         Some(dialog) if dialog.controls.is_empty() && form.table.is_none() => col().key("arg-fields"),
         Some(dialog) => dialog_fields(s, form, dialog, c),
         None if reported => col().key("arg-fields"),
-        None => col().key("arg-fields").w_full().px(space::DIALOG_PAD).py(crate::theme::step::S2H).gap(crate::theme::step::S3H).children(form_export::output_field(form, c)).children((0..form.fields.len()).filter(|&i| form.export.as_ref().is_none_or(|e| (e.spec.shown)(&Value::Object(form.values()), form.fields[i].def.name)) && !(form.import.is_some() && form.fields[i].def.name == "document")).map(|i| field_view(form, i, &s.theme))),
+        None => {
+            let values = Value::Object(form.values());
+            let compact = matches!(form.name, "pcb.drill" | "pcb.position" | "pcb.export_ipc2581" | "pcb.export_odb" | "pcb.export_gencad" | "pcb.export_3d" | "board.export_idf" | "board.export_vrml" | "sch.netlist");
+            let visible = form.fields.iter().enumerate().filter(|(_, field)| {
+                form.export.as_ref().is_none_or(|e| (e.spec.shown)(&values, field.def.name))
+                    && !(form.import.is_some() && field.def.name == "document")
+            });
+            col().key("arg-fields").w_full().px(space::DIALOG_PAD).py(crate::theme::step::S2H)
+                .gap(if compact { space::ROW_PAD } else { crate::theme::step::S3H })
+                .children(form_export::output_field(form, c))
+                .children(visible.map(|(i, _)| field_view(form, i, &s.theme)))
+        }
     };
     let fields = if form.applying { fields.inert().opacity(crate::theme::motion::DISABLED_OPACITY) } else { fields };
     let empty = (form.fields.is_empty() && form.export.is_none() && form.dialog.is_none_or(|d| d.report.is_empty())).then(|| el().px(space::DIALOG_PAD).py(crate::theme::step::S2H).child(text("This command takes no arguments.").font(ty::BODY).color(c.ink_muted)));

@@ -69,8 +69,8 @@ fn set_all(s: &mut State, index: usize, name: &'static str, on: impl Fn(&str) ->
     changed(s, name);
 }
 
-fn is_fab_layer(value: &str) -> bool {
-    value.ends_with(".Cu") || ["Adhes", "Paste", "SilkS", "Mask", "Fab"].iter().any(|kind| value.strip_prefix("F.").or_else(|| value.strip_prefix("B.")).is_some_and(|rest| rest.starts_with(kind)))
+pub(super) fn is_fab_layer(value: &str) -> bool {
+    value.ends_with(".Cu") || matches!(value, "Edge.Cuts" | "F.Mask" | "B.Mask" | "F.Paste" | "B.Paste" | "F.SilkS" | "B.SilkS")
 }
 
 pub fn select_fab_layers(s: &mut State, index: usize, name: &'static str) {
