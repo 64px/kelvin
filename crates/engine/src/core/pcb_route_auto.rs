@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::path::PathBuf;
 
 use serde_json::{json, Value};
@@ -846,39 +846,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
     let routed: usize = log.iter().map(|entry| entry.of.len()).sum();
     let narrowed: Vec<Value> = log.iter().filter_map(|entry| entry.narrowed.clone()).collect();
     let unreached = not_tried(base_board, &plan.net_names, connections, &log, &failed);
-    let mut counts: BTreeMap<i32, usize> = BTreeMap::new();
-    let mut order: Vec<i32> = Vec::new();
-    for entry in &log {
-        for &index in &entry.of {
-            let net = connections[index].net;
-            let count = counts.entry(net).or_insert_with(|| {
-                order.push(net);
-                0
-            });
-            *count += 1;
-        }
-    }
-    let changes: Vec<BoardChange> = log.into_iter().flat_map(|entry| entry.changes).collect();
-    let mut net_of_item: HashMap<Kiid, i32> = base_board.tracks.iter().map(|item| (item.uuid(), item.net())).collect();
-    let mut grouped: BTreeMap<i32, Vec<BoardChange>> = BTreeMap::new();
-    for change in &changes {
-        let net = match change {
-            BoardChange::Add { item, .. } => {
-                net_of_item.insert(item.uuid(), item.net());
-                Some(item.net())
-            }
-            BoardChange::Modify(item) => Some(item.net()),
-            BoardChange::Remove(uuid) => net_of_item.get(uuid).copied(),
-            BoardChange::MoveFootprint { .. } => None,
-        };
-        if let Some(net) = net {
-            grouped.entry(net).or_default().push(change.clone());
-        }
-    }
-    let entries: Vec<RoutedNet> = order
-        .iter()
-        .map(|&net| RoutedNet { net, net_name: plan.net_names[net as usize].clone(), connections: counts[&net], changes: grouped.remove(&net).unwrap_or_default() })
-        .collect();
+    let (changes, entries) = super::pcb_route_auto_job::changes_by_net(plan, base_board, log);
     let explained = if plan.explain && !failed.is_empty() { explain(inputs, base_board, &changes, connections, &failed, job) } else { BTreeMap::new() };
     let failures: Vec<Value> = failed
         .iter()
