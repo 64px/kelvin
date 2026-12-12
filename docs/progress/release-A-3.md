@@ -98,21 +98,23 @@ Other paths to ngspice:
 
 ## Open
 
-- Batches 1, 2 and 3 are in `v02`; batches 4 (the Python plugin gate) and 5 (the trust gate) are sent. A7d is the only package left. Agent text is at 4487 of 4500 B: a batch that adds a byte cuts one.
+- Batches 1, 2 and 3 are in `v02`; batches 4 (the Python plugin gate) and 5 (the trust gate) are sent. A7d is the last package. Agent text uses 4432 of 4500 B.
 - The remaining worktrees are `a7d` and `int-A-3`. Keep both for review.
 - A session below `all` can still write SPICE directives into a schematic; they run when a person or a level `all` session simulates it, as in KiCad.
 - A jobset's `special_copyfiles` job and destinations can write outside the project under any `KELVIN_LEVEL`, as every CLI export with `-o` can. Levels confine paths for agent sessions, not shell commands.
 
 ## Batch 6, A7d recovery
 
-A designer running a long job should choose a review mode once per project, see the changed items and pictures, then keep or undo the run once. Saving still needs a separate decision. Merged the existing lane through 54ab785f2. The inherited tests wait indefinitely if the first call reloads Review. Recovering the proof on seat-app1 and adding the missing picture.
+A designer running a long job should choose a review mode once per project, see the changed items and pictures, then keep or undo the run once. Saving still needs a separate decision. Merged the existing lane through 54ab785f2. The inherited tests waited indefinitely when the first call reloaded Review.
 
 - Baseline on seat-app1 with a bounded receive in move_step, 5 passed and 2 failed. Both the save and interrupted undo proofs timed out after the first call restored Review. The old export test also never looked for the written file.
-- Lane dff710baf loads the project choice, splits a kept run from subsequent edits, checks staged paths before auto-apply, and pauses the script at a file operation. The comparison runs off the frame on a snapshot with dirty documents. The card uses the same pairs and renderer as A7b. Next come the mutation proofs, integrated tests, text pin and snapshots. Seat held by int-T-C at 19:18.
+- Lane dff710baf loads the project choice, splits a kept run from subsequent edits, checks staged paths before auto-apply, and pauses the script at a file operation. The comparison runs off the frame on a snapshot with dirty documents. The card uses the same pairs and renderer as A7b.
 
 - Integrated through eb5cc47df at 7cce15209. Scripts pause before an export, with the original host permissions checked on resume. Scripts cannot export an unaccepted design. A changed draft commits under the run selected at settlement so the first script after Keep belongs to the new run. Stop now also denies later calls from an external session.
-- Added scene checks for narrow activity, named changes, the warning and grouped history. Next run the eight focused tests, break the display, limit, level, save, write and undo guards in the PC snapshot, restore, run the broader attachment checks, measure agent text and inspect the snapshots. O-L took seat-app1 at 19:25 and still holds it at 19:32. Keep proof data in the PC seat scratch directory.
+- Added scene checks for narrow activity, named changes, the warning and grouped history.
 
 - Recovered the baseline log after the disconnect. No active A-3 job or newer result remained. The next compile found E0425 because the pinned Rune kit lacks CHEVRON_RIGHT. Switched history to the shared disclosure control at 1da92d713, integrated at ffebda8cd.
 - Offline app proof on seat-app1, ffebda8cd. Eight focused tests passed in 10.33 s. Removing the activity, 80-character limit, read, save, host approval and undo checks in the PC snapshot failed all eight in 7.86 s. The export reached disk and the undo crossed the person's edit. Restored the snapshot and verified an empty diff. The attachment, plugin, stand-in agent, keyboard and run checks reported 61 passed, 0 failed, 2 ignored, 1140 filtered out in 20.69 s. The two ignored tests cover off-frame ghost construction and a randomized sheet highlight run.
-- The PC measured tools/list at 4432 B and instructions at 2499 B. Pin and reason integrated from 633b710d7. The CLI gate and filtered scenes are queued after T-C and O-L. The seat scratch folder holds `a7d-{base,initial,red,restored,text}.log`.
+- The PC measured tools/list at 4432 B and instructions at 2499 B. Pin and reason integrated from 633b710d7. The seat scratch folder holds `a7d-{base,initial,red,restored,text}.log`.
+- After T-C and O-L finished, the integrated c5a59e9d5 ran on seat-app1. The CLI surface tests passed 3/3, the MCP design change and save passed 1/1 and agent-text matched the pin with no denied names. Local and attached tools/list measured 4432 B and 4121 B. The app built and the job exited 0. Run, presence and bar produced 9, 3 and 7 PNGs with 11 probes and zero failures.
+- Judged the 19 images in PC seat scratch `a7d-shots`. Fixed the notice overlap, clipped project title and hidden part names at caa68d921, merged at 3c721847b. T-C took the next slot before the corrected scenes.
