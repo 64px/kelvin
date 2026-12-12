@@ -263,63 +263,12 @@ fn scene_open_board(s: &mut State) {
     {
         let (a, b) = (*a, *b);
         let (x, y) = (f64::from(a.x) / 1e6, f64::from(a.y) / 1e6);
-        let end = if b.x >= a.x { x + 4.0 } else { x - 4.0 };
-        let (x0, x1) = if end < x { (end, x + 1.0) } else { (x - 1.0, end) };
+        let (x0, x1) = (f64::from(a.x.min(b.x)) / 1e6 - 1.0, f64::from(a.x.max(b.x)) / 1e6 + 1.0);
         for (slot, layer) in ["F.Cu", "F.Cu", "B.Cu", "B.Cu"].iter().enumerate() {
-            let side = if slot % 2 == 0 { y + 0.625 } else { y - 0.625 };
+            let side = if slot % 2 == 0 { y + 0.60 } else { y - 0.60 };
             flank_track(s, &format!("eeeeeeee-0000-4000-8000-{:012}", 503 + slot), x0, side, x1, layer);
         }
-        dump_note(&format!("review-open flanks at {x},{y} offset=0.625"));
-    }
-    if let Some((_, a, b)) = edges.iter().find(|(net, _, _)| net == "/CLOCK-RB6") {
-        let (a, b) = (*a, *b);
-        let (x, y) = (f64::from(a.x) / 1e6, f64::from(a.y) / 1e6);
-        let end = if b.x >= a.x { x + 4.0 } else { x - 4.0 };
-        let (x0, x1) = if end < x { (end, x + 1.0) } else { (x - 1.0, end) };
-        for (slot, layer) in ["F.Cu", "F.Cu", "B.Cu", "B.Cu"].iter().enumerate() {
-            let side = if slot % 2 == 0 { y } else { y };
-            flank_track(s, &format!("eeeeeeee-0000-4000-8000-{:012}", 513 + slot), x0, side, x1, layer);
-        }
-        dump_note(&format!("review-open clock flanks at {x},{y} offset=0"));
-    }
-    let lone_pad: Option<(String, V2, Kiid)> = {
-        let board = s.engine.as_ref().unwrap().design().pcb();
-        board.footprints.iter().find_map(|footprint| {
-            footprint.pads.iter().find_map(|pad| {
-                if pad.net <= 0 {
-                    return None;
-                }
-                let net = &board.nets[pad.net as usize];
-                if net == "VCC" || net.starts_with("/VPP") {
-                    return None;
-                }
-                let incident: Vec<Kiid> = board.tracks.iter().filter_map(|track| match track {
-                    BoardTrack::Track(track) if track.start == pad.pos || track.end == pad.pos => Some(track.uuid),
-                    _ => None,
-                }).collect();
-                (incident.len() == 1).then(|| (net.clone(), pad.pos, incident[0]))
-            })
-        })
-    };
-    if let Some((net, at, track)) = lone_pad {
-        s.engine_apply(Call { command: "board_item.delete".into(), args: json!({ "ids": [track.to_string()] }) }).unwrap();
-        let (x, y) = (f64::from(at.x) / 1e6, f64::from(at.y) / 1e6);
-        let name = net.replace('"', "");
-        dump_note(&format!("review-open lone pad net={net} at={x},{y}"));
-        let text = format!(
-            "(zone (net \"{name}\") (layers \"F.Cu\" \"B.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000507\") (hatch none 0.5) (priority 0) (connect_pads yes) (min_thickness 0.25) (filled_areas_thickness no) \
-             (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy {} {}) (xy {} {}) (xy {} {}) (xy {} {}))))",
-            x - 4.0,
-            y - 4.0,
-            x + 0.5,
-            y - 4.0,
-            x + 0.5,
-            y + 0.5,
-            x - 4.0,
-            y + 0.5,
-        );
-        s.engine_apply(Call { command: "item.add".into(), args: json!({ "document": "pic_programmer.kicad_pcb", "text": text }) }).unwrap();
-        s.engine_apply(Call { command: "zone.fill".into(), args: json!({}) }).unwrap();
+        dump_note(&format!("review-open flanks at {x},{y} offset=0.60 full"));
     }
     let island: Option<V2> = {
         let board = s.engine.as_ref().unwrap().design().pcb();
@@ -360,10 +309,10 @@ fn scene_open_board(s: &mut State) {
                 crossings % 2 == 1
             };
             let mut best: Option<(i32, V2)> = None;
-            let mut y = 42_000_000;
-            while y <= 138_000_000 {
-                let mut x = 75_000_000;
-                while x <= 232_000_000 {
+            let mut y = 49_000_000;
+            while y <= 132_000_000 {
+                let mut x = 82_000_000;
+                while x <= 226_000_000 {
                     let at = V2::new(x, y);
                     let corners = [V2::new(x - 2_500_000, y - 2_500_000), V2::new(x + 2_500_000, y - 2_500_000), V2::new(x + 2_500_000, y + 2_500_000), V2::new(x - 2_500_000, y + 2_500_000)];
                     if corners.iter().all(|corner| inside(*corner)) {
@@ -376,7 +325,7 @@ fn scene_open_board(s: &mut State) {
                             (((px - ax - t * dx).powi(2) + (py - ay - t * dy).powi(2)).sqrt()) as i32
                         };
                         let nearest = points.iter().map(|point| (point.x - at.x).abs().max((point.y - at.y).abs())).chain(segments.iter().map(|&(a, b)| seg_dist(a, b))).min().unwrap_or(i32::MAX);
-                        if nearest >= 5_000_000 && best.is_none_or(|(score, _)| nearest > score) {
+                        if nearest >= 6_000_000 && best.is_none_or(|(score, _)| nearest > score) {
                             best = Some((nearest, at));
                         }
                     }
