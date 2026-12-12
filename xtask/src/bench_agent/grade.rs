@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::design::{self, NetRule, PartRule, Pin};
 use super::spec::{Expect, Family, Job, Variant, glob};
-use super::{change, review, route};
+use super::{app, change, fabcheck, library, review, route, setup, sim};
 use crate::bench_ax::board::{Part, Pcb, distance, parse_pcb, text_of};
 use crate::bench_ax::oracle::{self, Report};
 use crate::bench_ax::{Verdict, corpus};
@@ -20,7 +20,7 @@ const STATS: [&str; 5] = ["pcb", "export", "stats", "--format", "json"];
 const EDGE_REACH_MM: f64 = 8.0;
 const BESIDE_MM: f64 = 12.0;
 
-struct Kicad {
+pub(crate) struct Kicad {
     scratch: PathBuf,
     config: PathBuf,
 }
@@ -44,12 +44,12 @@ impl Kicad {
         Ok(Kicad { scratch, config })
     }
 
-    fn report(&self, args: &[&str], project: &Path, design: &str, label: &str) -> Result<String, String> {
+    pub(crate) fn report(&self, args: &[&str], project: &Path, design: &str, label: &str) -> Result<String, String> {
         let at = oracle::Run { project, rules: None, scratch: &self.scratch, label, kept: None, config: Some(&self.config) };
         oracle::run(args, design, &at)
     }
 
-    fn json(&self, args: &[&str], project: &Path, design: &str, label: &str) -> Result<Value, String> {
+    pub(crate) fn json(&self, args: &[&str], project: &Path, design: &str, label: &str) -> Result<Value, String> {
         serde_json::from_str(&self.report(args, project, design, label)?).map_err(|e| format!("kicad-cli {}: {e}", args.join(" ")))
     }
 }
@@ -342,6 +342,7 @@ fn change_checks(kicad: &Kicad, work: &Path, name: &str, wanted: &change::Wanted
 pub struct Outcome {
     pub finished: bool,
     pub family: Family,
+    pub rules_exempt: bool,
     pub new_errors: usize,
     pub unconnected: usize,
     pub new_parity: usize,
@@ -350,18 +351,26 @@ pub struct Outcome {
 
 impl Outcome {
     pub fn passes(&self) -> bool {
-        let rules_clean = self.family == Family::Review || (self.new_errors == 0 && self.unconnected == 0 && self.new_parity == 0);
+        let rules_clean = self.rules_exempt || (self.new_errors == 0 && self.unconnected == 0 && self.new_parity == 0);
         self.finished && self.structure_ok && rules_clean
     }
 }
 
 fn expected_files(job: &Job) -> Vec<String> {
     let name = &job.name;
-    match job.expect {
+    match &job.expect {
         Expect::Design(_) => ["kicad_pro", "kicad_sch", "kicad_pcb"].map(|ext| format!("{name}.{ext}")).to_vec(),
         Expect::Route(_) | Expect::Change(_) => vec![format!("{name}.kicad_pcb")],
         Expect::Review(_) if job.variant == Variant::Frozen => vec!["review.md".into()],
         Expect::Review(_) => vec!["review.md".into(), "findings.json".into()],
+        Expect::Setup(_) => vec![format!("{name}.kicad_pro"), format!("{name}.kicad_pcb")],
+        Expect::Library(wanted) => vec![format!("libs/{}.kicad_sym", wanted.library), format!("libs/{}.pretty/{}.kicad_mod", wanted.library, wanted.part)],
+        Expect::Sim(_) => vec!["sim.cir".into(), "answer.json".into()],
+        Expect::Fabcheck(_) => vec!["fault.txt".into()],
+        Expect::App(wanted) => match &wanted.kind {
+            app::Kind::Change(_) => vec![format!("{name}.kicad_pcb")],
+            app::Kind::Review(_) => vec!["review.md".into(), "findings.json".into()],
+        },
     }
 }
 
@@ -371,10 +380,14 @@ pub fn grade(run_dir: &Path, job: &Job, stop: &str) -> Result<Value, String> {
     let finished = stop == "success" && missing.is_empty();
     let kicad = Kicad::new(run_dir)?;
     let (drc, erc) = design_rules(&kicad, &work, &job.name, "now")?;
-    let (base_drc, base_erc) = match job.expect {
-        Expect::Route(_) | Expect::Change(_) => design_rules(&kicad, &seed, &job.name, "base")?,
+    let (base_drc, base_erc) = match &job.expect {
+        Expect::Route(_) | Expect::Change(_) | Expect::Setup(_) | Expect::Fabcheck(_) => design_rules(&kicad, &seed, &job.name, "base")?,
         Expect::Review(_) => design_rules(&kicad, &corpus_folder(job)?, &job.name, "base")?,
-        Expect::Design(_) => (Tally::default(), Tally::default()),
+        Expect::App(wanted) => match &wanted.kind {
+            app::Kind::Change(_) => design_rules(&kicad, &seed, &job.name, "base")?,
+            app::Kind::Review(_) => design_rules(&kicad, &corpus_folder(job)?, &job.name, "base")?,
+        },
+        _ => (Tally::default(), Tally::default()),
     };
     let (structure, measures) = if !missing.is_empty() {
         (vec![Verdict::new("files", false, format!("missing {}", missing.join(", ")))], Value::Null)
@@ -384,13 +397,19 @@ pub fn grade(run_dir: &Path, job: &Job, stop: &str) -> Result<Value, String> {
             Expect::Route(wanted) => route_checks(&seed, &work, &job.name, wanted)?,
             Expect::Review(wanted) => review_checks(&kicad, job, &seed, &work, wanted)?,
             Expect::Change(wanted) => (change_checks(&kicad, &work, &job.name, wanted)?, Value::Null),
+            Expect::Setup(wanted) => setup::grade(&kicad, &work, &seed, job, wanted)?,
+            Expect::Library(wanted) => library::grade(&kicad, &work, &seed, job, wanted)?,
+            Expect::Sim(wanted) => sim::grade(&kicad, &work, &seed, job, wanted)?,
+            Expect::Fabcheck(wanted) => fabcheck::grade(&kicad, &work, &seed, job, wanted)?,
+            Expect::App(wanted) => app::grade(&kicad, &work, &seed, job, wanted)?,
         }
     };
     let new_drc = drc.new_errors(&base_drc);
     let new_erc = erc.new_errors(&base_erc);
     let new_parity = drc.parity.saturating_sub(base_drc.parity);
     let lib_warnings = (drc.library_warnings() + erc.library_warnings()).saturating_sub(base_drc.library_warnings() + base_erc.library_warnings());
-    let outcome = Outcome { finished, family: job.family, new_errors: new_drc.len() + new_erc.len(), unconnected: drc.unconnected, new_parity, structure_ok: structure.iter().all(|v| v.ok) };
+    let rules_exempt = matches!(job.expect, Expect::Review(_) | Expect::Fabcheck(_)) || matches!(&job.expect, Expect::App(wanted) if matches!(wanted.kind, app::Kind::Review(_)));
+    let outcome = Outcome { finished, family: job.family, rules_exempt, new_errors: new_drc.len() + new_erc.len(), unconnected: drc.unconnected, new_parity, structure_ok: structure.iter().all(|v| v.ok) };
     let pass = outcome.passes();
     let _ = fs::remove_dir_all(&kicad.scratch);
     Ok(json!({

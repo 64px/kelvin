@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::arms::ArmSpec;
 use super::prng::Rng;
-use super::{change, design, review, route};
+use super::{app, change, design, fabcheck, library, review, route, setup, sim};
 use crate::bench_ax::CLOSING;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -15,10 +15,15 @@ pub enum Family {
     Route,
     Review,
     Change,
+    Setup,
+    Library,
+    Sim,
+    Fabcheck,
+    App,
 }
 
 impl Family {
-    pub const ALL: [Family; 4] = [Family::Design, Family::Route, Family::Review, Family::Change];
+    pub const ALL: [Family; 9] = [Family::Design, Family::Route, Family::Review, Family::Change, Family::Setup, Family::Library, Family::Sim, Family::Fabcheck, Family::App];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -26,11 +31,16 @@ impl Family {
             Family::Route => "route",
             Family::Review => "review",
             Family::Change => "change",
+            Family::Setup => "setup",
+            Family::Library => "library",
+            Family::Sim => "sim",
+            Family::Fabcheck => "fabcheck",
+            Family::App => "app",
         }
     }
 
     pub fn parse(word: &str) -> Result<Family, String> {
-        Family::ALL.into_iter().find(|family| family.name() == word).ok_or_else(|| format!("family {word:?} is not design, route, review or change"))
+        Family::ALL.into_iter().find(|family| family.name() == word).ok_or_else(|| format!("family {word:?} is not design, route, review, change, setup, library, sim, fabcheck or app"))
     }
 }
 
@@ -59,6 +69,11 @@ pub enum Expect {
     Route(route::Wanted),
     Review(review::Wanted),
     Change(change::Wanted),
+    Setup(setup::Wanted),
+    Library(library::Wanted),
+    Sim(sim::Wanted),
+    Fabcheck(fabcheck::Wanted),
+    App(app::Wanted),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -105,6 +120,11 @@ pub fn generate(request: &Request) -> Result<Generated, String> {
         (Variant::Generated, Family::Route) => route::generate(&mut rng)?,
         (Variant::Generated, Family::Review) => review::generate(&mut rng)?,
         (Variant::Generated, Family::Change) => change::generate(request.source.ok_or("a change job needs --from <the run folder of a finished design job>")?)?,
+        (Variant::Generated, Family::Setup) => setup::generate(&mut rng)?,
+        (Variant::Generated, Family::Library) => library::generate(&mut rng)?,
+        (Variant::Generated, Family::Sim) => sim::generate(&mut rng)?,
+        (Variant::Generated, Family::Fabcheck) => fabcheck::generate(&mut rng)?,
+        (Variant::Generated, Family::App) => app::generate(&mut rng, request.source)?,
     };
     let job = Job { family: request.family, variant: request.variant, seed: request.seed, name: draft.name, prompt: draft.prompt, expect: draft.expect };
     Ok(Generated { job, seeding: draft.seeding })
@@ -116,6 +136,11 @@ fn frozen(family: Family) -> Result<Draft, String> {
         Family::Route => route::frozen(),
         Family::Review => review::frozen(),
         Family::Change => Err("there is no frozen change job".into()),
+        Family::Setup => Err("there is no frozen setup job".into()),
+        Family::Library => Err("there is no frozen library job".into()),
+        Family::Sim => Err("there is no frozen sim job".into()),
+        Family::Fabcheck => Err("there is no frozen fabcheck job".into()),
+        Family::App => Err("there is no frozen app job".into()),
     }
 }
 
@@ -149,6 +174,9 @@ fn sealed(family: Family, rng: &mut Rng, pool: &Path) -> Result<Draft, String> {
 
 pub fn full_prompt(job: &Job, spec: &ArmSpec) -> String {
     if job.variant != Variant::Frozen {
+        if job.family == Family::App {
+            return format!("{}\n\n{CLOSING}", job.prompt.trim());
+        }
         return format!("{}\n\n{}\n\n{CLOSING}", job.prompt.trim(), spec.note);
     }
     match (spec.name, job.prompt.split_once("shell command). ")) {
@@ -164,7 +192,11 @@ pub fn fill(seeding: &Seeding, folder: &Path) -> Result<(), String> {
         make_writable(folder)?;
     }
     for (name, text) in &seeding.write {
-        fs::write(folder.join(name), text).map_err(|e| format!("write {name}: {e}"))?;
+        let target = folder.join(name);
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
+        }
+        fs::write(&target, text).map_err(|e| format!("write {name}: {e}"))?;
     }
     Ok(())
 }

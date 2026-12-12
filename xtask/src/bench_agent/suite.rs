@@ -160,7 +160,7 @@ pub(crate) fn expand(plan: &Plan, root: &Path) -> Result<Vec<Expansion>, String>
         draw_order.insert(0, design);
     }
     for family in &draw_order {
-        if family == "change" {
+        if family == "change" || family == "app" {
             if let Some(design) = seeds.get("design") {
                 let shared = design.clone();
                 seeds.insert(family.clone(), shared);
@@ -181,7 +181,7 @@ pub(crate) fn expand(plan: &Plan, root: &Path) -> Result<Vec<Expansion>, String>
             }
         }
     }
-    runs.sort_by_key(|run| run.family == "change");
+    runs.sort_by_key(|run| run.family == "change" || run.family == "app");
     let lock = LockFile { plan: plan.clone(), runs: runs.clone() };
     write_json(&lock_path, &serde_json::to_value(&lock).map_err(|e| e.to_string())?)?;
     Ok(runs)
@@ -217,7 +217,7 @@ pub(crate) fn real_runner(expansion: &Expansion, root: &Path, ctx: &Ctx) -> Resu
     let family = Family::parse(&expansion.family)?;
     let variant = parse_variant(&expansion.variant)?;
     let source: Option<PathBuf> = match (family, variant) {
-        (Family::Change, _) => Some(design_source(ctx.change_from.as_deref().ok_or("a change run in a suite needs change_from in the plan (the root holding the finished design runs)")?, &expansion.arm, variant, expansion.seed)?),
+        (Family::Change | Family::App, _) => Some(design_source(ctx.change_from.as_deref().ok_or("a change run in a suite needs change_from in the plan (the root holding the finished design runs)")?, &expansion.arm, variant, expansion.seed)?),
         (_, Variant::Sealed) => Some(ctx.sealed.clone().ok_or("a sealed suite needs sealed in the plan (the folder of the sealed specs)")?),
         _ => None,
     };
@@ -384,7 +384,7 @@ pub(crate) fn execute_plan(plan: &Plan, root: &Path, runner: &Runner) -> Result<
     let stopped = Arc::new(AtomicBool::new(spent >= plan.total_cap()));
     let mut remaining = 0usize;
     for change_phase in [false, true] {
-        let items: VecDeque<Expansion> = expansions.iter().filter(|expansion| (expansion.family == "change") == change_phase).cloned().collect();
+        let items: VecDeque<Expansion> = expansions.iter().filter(|expansion| (expansion.family == "change" || expansion.family == "app") == change_phase).cloned().collect();
         if items.is_empty() {
             continue;
         }
@@ -561,7 +561,7 @@ fn execute_inner(args: &[&str]) -> Result<ExitCode, String> {
             let family = Family::parse(&first.family)?;
             let variant = parse_variant(&first.variant)?;
             let source: Option<PathBuf> = match (family, variant) {
-                (Family::Change, _) => Some(design_source(ctx.change_from.as_deref().ok_or("a change run in a suite needs change_from in the plan")?, &first.arm, variant, first.seed)?),
+                (Family::Change | Family::App, _) => Some(design_source(ctx.change_from.as_deref().ok_or("a change run in a suite needs change_from in the plan")?, &first.arm, variant, first.seed)?),
                 (_, Variant::Sealed) => Some(ctx.sealed.clone().ok_or("a sealed suite needs sealed in the plan")?),
                 _ => None,
             };

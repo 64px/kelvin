@@ -401,6 +401,20 @@ pub fn symbol_node(path: &Path, name: &str) -> Result<Option<String>, String> {
     Ok(root.children().find(|item| item.name() == "symbol" && text_of(item, 0) == name).map(|item| source[item.span.clone()].to_string()))
 }
 
+pub fn netlist_components(text: &str) -> Result<Vec<(String, String, String)>, String> {
+    let root = sexpr::parse(text).map_err(|e| e.to_string())?;
+    let field = |list: &List, name: &str| list.child(name).map(|child| text_of(child, 0)).unwrap_or_default();
+    Ok(root
+        .child("components")
+        .into_iter()
+        .flat_map(|list| list.children())
+        .map(|comp| {
+            let source = comp.child("libsource").map(|source| format!("{}:{}", field(source, "lib"), field(source, "part"))).unwrap_or_default();
+            (field(comp, "ref"), source, field(comp, "value"))
+        })
+        .collect())
+}
+
 pub struct Symbol {
     pub reference: String,
     pub uuid: String,
