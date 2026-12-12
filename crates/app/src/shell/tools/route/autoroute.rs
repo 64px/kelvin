@@ -50,6 +50,7 @@ pub fn stop(s: &mut State) -> bool {
 
 pub fn forget(s: &mut State) {
     autoroute_card::close(s);
+    super::super::autoroute_panel::forget(s);
     if let Some(run) = s.tools.autoroute_run.take() {
         run.job.cancel();
     }
@@ -444,5 +445,63 @@ mod tests {
         assert!(tracks_of(&s, &kept) > kept_before, "the ticked net is on the board");
         s.history_apply(false).unwrap();
         assert_eq!(tracks_of(&s, &kept), kept_before, "one undo takes the kept routes back");
+    }
+
+    fn wait_found(s: &mut State) {
+        let began = std::time::Instant::now();
+        loop {
+            super::super::super::autoroute_panel::take_plan(s);
+            if s.tools.autoroute.found().is_some() && !s.tools.autoroute.reading {
+                return;
+            }
+            assert!(began.elapsed() < std::time::Duration::from_secs(60), "the board read finishes");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    fn count_found(s: &State) -> usize {
+        s.tools.autoroute.found().map_or(0, |found| found["connections"].as_u64().unwrap_or(0) as usize)
+    }
+
+    #[test]
+    fn reopening_after_a_board_edit_reads_the_board_again() {
+        let (mut s, _) = one_open_connection();
+        super::super::super::autoroute_panel::open(&mut s);
+        wait_found(&mut s);
+        let before = count_found(&s);
+        assert!(before > 0, "the first read counts the open connection");
+        super::super::super::autoroute_panel::close(&mut s);
+        let track = s
+            .engine
+            .as_ref()
+            .unwrap()
+            .design()
+            .pcb()
+            .tracks
+            .iter()
+            .find_map(|t| match t {
+                BoardTrack::Track(t) if t.mid.is_none() && t.start.y == t.end.y && (t.end.x - t.start.x).abs() > 3_000_000 => Some(t.uuid),
+                _ => None,
+            })
+            .unwrap();
+        s.engine_apply(Call { command: "board_item.delete".into(), args: json!({ "ids": [track.to_string()] }) }).unwrap();
+        super::super::super::autoroute_panel::open(&mut s);
+        wait_found(&mut s);
+        let after = count_found(&s);
+        assert!(after > before, "reopening read the board again: {before} connections, then {after}");
+    }
+
+    #[test]
+    fn leaving_the_project_with_a_review_open_unlocks_the_board() {
+        let (mut s, pad) = one_open_connection();
+        s.set_selection(std::iter::once(pad).collect());
+        super::super::super::autoroute_panel::open(&mut s);
+        super::super::super::autoroute_panel::start_run(&mut s);
+        wait_review(&mut s);
+        assert!(s.tools.autoroute.review.is_some(), "the finished run waits as a preview");
+        s.forget_work_beside_the_frame();
+        assert!(s.tools.autoroute.review.is_none(), "the review does not survive into the next project");
+        let drawing = s.engine.as_ref().unwrap().design().pcb().drawings[0].uuid();
+        s.engine_apply(Call { command: "board_item.delete".into(), args: json!({ "ids": [drawing.to_string()] }) }).unwrap();
     }
 }

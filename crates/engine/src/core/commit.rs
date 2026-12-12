@@ -263,10 +263,6 @@ impl<'a> Commit<'a> {
         self.pending_autoroute.take()
     }
 
-    pub(super) fn pending_autoroute(&self) -> Option<&super::pcb_route_auto::Routed> {
-        self.pending_autoroute.as_ref()
-    }
-
     pub(super) fn take_pending_fill(&mut self) -> Option<crate::pcb::board::Board> {
         self.pending_fill.take()
     }

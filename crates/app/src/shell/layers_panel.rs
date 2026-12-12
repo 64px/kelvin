@@ -170,8 +170,7 @@ pub fn check_row(s: &State, key: &str, label: &str, on: bool, keys: Vec<String>,
         .hover(c.hover).press(c.pressed)
         .on_press(press)
         .child(mark)
-        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink))
-        .child(spacer())
+        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).truncate())
         .child(caps(c, &keys))
 }
 
@@ -193,9 +192,8 @@ pub fn radio_row(s: &State, key: &str, label: &str, on: bool, right: &str, enabl
         .press(c.pressed)
         .on_press(press)
         .child(dot)
-        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink))
-        .child(spacer())
-        .child(text(right.to_owned()).font(ty::FIGURE).color(c.ink_muted));
+        .child(text(label.to_owned()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0).truncate())
+        .child(text(right.to_owned()).font(ty::FIGURE).color(c.ink_muted).truncate());
     if enabled { row } else { disabled_with(row, None) }
 }
 

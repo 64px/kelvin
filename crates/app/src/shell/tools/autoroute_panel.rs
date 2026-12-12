@@ -37,7 +37,11 @@ pub(super) struct AutorouteState {
     pub(super) whole: Option<Value>,
     pub(super) selected_desc: Option<Value>,
     pub(super) nets_desc: Option<Value>,
-    pub(super) selected_snapshot: Vec<Kiid>,
+    pub(super) whole_for: Option<String>,
+    pub(super) selected_for: Option<String>,
+    pub(super) nets_for: Option<String>,
+    plan_keys: (Option<String>, Option<String>, Option<String>),
+    refresh_again: bool,
     pub(super) plan: Option<Receiver<PlanReply>>,
     pub(super) reading: bool,
     pub(super) plan_error: Option<String>,
@@ -48,7 +52,7 @@ pub(super) struct AutorouteState {
 
 impl Default for AutorouteState {
     fn default() -> AutorouteState {
-        AutorouteState { options: Options::default(), filter: TextEdit::new(""), whole: None, selected_desc: None, nets_desc: None, selected_snapshot: Vec::new(), plan: None, reading: false, plan_error: None, more: false, open: false, review: None }
+        AutorouteState { options: Options::default(), filter: TextEdit::new(""), whole: None, selected_desc: None, nets_desc: None, whole_for: None, selected_for: None, nets_for: None, plan_keys: (None, None, None), refresh_again: false, plan: None, reading: false, plan_error: None, more: false, open: false, review: None }
     }
 }
 
@@ -115,6 +119,44 @@ fn routable(s: &State) -> Vec<Kiid> {
     s.engine.as_ref().map_or_else(Vec::new, |engine| engine.routable_items(&s.shown_selection()))
 }
 
+fn revision_of(s: &State) -> u64 {
+    s.engine.as_ref().map_or(0, |engine| engine.revision())
+}
+
+fn whole_key(revision: u64) -> String {
+    format!("{revision}|whole")
+}
+
+fn selected_key(revision: u64, ids: &[Kiid]) -> String {
+    let mut key = format!("{revision}|selected");
+    for id in ids {
+        key.push('|');
+        key.push_str(&id.to_string());
+    }
+    key
+}
+
+fn nets_key(revision: u64, scope: &Scope) -> String {
+    let mut key = format!("{revision}|nets");
+    if let Scope::Nets(nets) = scope {
+        for net in nets {
+            key.push('|');
+            key.push_str(net);
+        }
+    }
+    key
+}
+
+fn needs(s: &State) -> (bool, bool, bool) {
+    let revision = revision_of(s);
+    let ids = routable(s);
+    let a = &s.tools.autoroute;
+    let need_whole = a.whole_for.as_deref() != Some(whole_key(revision).as_str());
+    let need_selected = !ids.is_empty() && a.selected_for.as_deref() != Some(selected_key(revision, &ids).as_str());
+    let need_nets = matches!(a.options.scope, Scope::Nets(_)) && a.nets_for.as_deref() != Some(nets_key(revision, &a.options.scope).as_str());
+    (need_whole, need_selected, need_nets)
+}
+
 fn input_of(s: &mut State, args: &Value) -> Option<kelvin_engine::core::AutorouteInput> {
     match s.engine.as_ref().map(|engine| engine.autoroute_input(args)) {
         Some(Ok(input)) => Some(input),
@@ -132,10 +174,20 @@ fn describe_all(whole: Option<kelvin_engine::core::AutorouteInput>, selected: Op
 
 fn apply_reply(s: &mut State, reply: PlanReply) {
     let (whole, selected, nets) = reply;
+    let keys = std::mem::take(&mut s.tools.autoroute.plan_keys);
     let mut first_error: Option<String> = None;
-    for (slot, reply) in [(&mut s.tools.autoroute.whole, whole), (&mut s.tools.autoroute.selected_desc, selected), (&mut s.tools.autoroute.nets_desc, nets)] {
+    for (slot, key_slot, reply, key) in [
+        (&mut s.tools.autoroute.whole, &mut s.tools.autoroute.whole_for, whole, keys.0),
+        (&mut s.tools.autoroute.selected_desc, &mut s.tools.autoroute.selected_for, selected, keys.1),
+        (&mut s.tools.autoroute.nets_desc, &mut s.tools.autoroute.nets_for, nets, keys.2),
+    ] {
         match reply {
-            Some(Ok(value)) => *slot = Some(value),
+            Some(Ok(value)) => {
+                *slot = Some(value);
+                if key.is_some() {
+                    *key_slot = key;
+                }
+            }
             Some(Err(error)) => {
                 if first_error.is_none() {
                     first_error = Some(error);
@@ -145,26 +197,31 @@ fn apply_reply(s: &mut State, reply: PlanReply) {
         }
     }
     s.tools.autoroute.reading = false;
-    s.tools.autoroute.plan_error = if s.tools.autoroute.found().is_some() { None } else { first_error };
+    s.tools.autoroute.plan_error = first_error;
+    if s.tools.autoroute.refresh_again {
+        s.tools.autoroute.refresh_again = false;
+        refresh(s);
+    }
 }
 
 pub(super) fn refresh(s: &mut State) {
     if s.tools.autoroute.plan.is_some() {
+        s.tools.autoroute.refresh_again = true;
         return;
     }
-    let selected_ids = routable(s);
-    let a = &s.tools.autoroute;
-    let need_whole = a.whole.is_none();
-    let need_selected = !selected_ids.is_empty() && (a.selected_desc.is_none() || a.selected_snapshot != selected_ids);
-    let need_nets = matches!(a.options.scope, Scope::Nets(_));
+    let (need_whole, need_selected, need_nets) = needs(s);
     if !need_whole && !need_selected && !need_nets {
         return;
     }
-    if need_selected {
-        s.tools.autoroute.selected_snapshot = selected_ids.clone();
-    }
+    s.tools.autoroute.refresh_again = false;
+    let revision = revision_of(s);
+    s.tools.autoroute.plan_keys = (
+        need_whole.then(|| whole_key(revision)),
+        need_selected.then(|| selected_key(revision, &routable(s))),
+        need_nets.then(|| nets_key(revision, &s.tools.autoroute.options.scope)),
+    );
     let whole_input = need_whole.then(|| input_of(s, &json!({}))).flatten();
-    let selected_input = need_selected.then(|| input_of(s, &json!({ "items": selected_ids.iter().map(Kiid::to_string).collect::<Vec<_>>() }))).flatten();
+    let selected_input = need_selected.then(|| input_of(s, &json!({ "items": routable(s).iter().map(Kiid::to_string).collect::<Vec<_>>() }))).flatten();
     let nets_input = need_nets.then(|| {
         let nets: Vec<&String> = match &s.tools.autoroute.options.scope {
             Scope::Nets(set) => set.iter().collect(),
@@ -207,16 +264,18 @@ pub(super) fn take_plan(s: &mut State) {
             Err(TryRecvError::Empty) => {}
             Err(TryRecvError::Disconnected) => {
                 s.tools.autoroute.plan = None;
+                s.tools.autoroute.plan_keys = (None, None, None);
+                s.tools.autoroute.refresh_again = false;
                 s.tools.autoroute.reading = false;
                 s.tools.autoroute.plan_error = Some("the reader stopped".to_string());
             }
         }
     }
-    if !s.tools.autoroute.open || s.tools.autoroute.plan.is_some() {
+    if !s.tools.autoroute.open || s.tools.autoroute.plan.is_some() || s.tools.autoroute.plan_error.is_some() {
         return;
     }
-    let ids = routable(s);
-    if !ids.is_empty() && ids != s.tools.autoroute.selected_snapshot {
+    let (need_whole, need_selected, need_nets) = needs(s);
+    if need_whole || need_selected || need_nets {
         refresh(s);
     }
 }
@@ -255,8 +314,7 @@ fn open_with(s: &mut State, again: bool, nets: Vec<String>) {
     autoroute_card::close(s);
     if again {
         s.tools.autoroute.options.scope = Scope::Nets(nets.into_iter().collect());
-        s.tools.autoroute.options.scope_set = true;
-    } else if !s.tools.autoroute.options.scope_set {
+    } else {
         s.tools.autoroute.options.scope = if routable(s).is_empty() { Scope::Whole } else { Scope::Selected };
     }
     s.tools.autoroute.open = true;
@@ -267,7 +325,14 @@ fn open_with(s: &mut State, again: bool, nets: Vec<String>) {
 pub(super) fn close(s: &mut State) {
     s.tools.autoroute.open = false;
     s.tools.autoroute.plan = None;
+    s.tools.autoroute.plan_keys = (None, None, None);
+    s.tools.autoroute.refresh_again = false;
     s.tools.autoroute.reading = false;
+}
+
+pub(super) fn forget(s: &mut State) {
+    let options = s.tools.autoroute.options.clone();
+    s.tools.autoroute = AutorouteState { options, ..AutorouteState::default() };
 }
 
 fn count_of(s: &State) -> usize {
@@ -299,6 +364,9 @@ fn can_route(s: &State) -> bool {
 
 pub(super) fn on_key(s: &mut State, ev: &KeyEvent, tx: &Tx) -> bool {
     if !s.tools.autoroute.open || ev.key != rune::Key::Enter {
+        return false;
+    }
+    if !crate::shell::dock::bottom_open(s) || crate::shell::dock::bottom_tab(s) != crate::shell::dock::BottomTab::Autoroute {
         return false;
     }
     if tx.focused().is_some_and(|key| key.starts_with("autoroute-filter")) {
@@ -397,13 +465,11 @@ fn toggle_more(s: &mut State) {
 
 fn pick_whole(s: &mut State) {
     s.tools.autoroute.options.scope = Scope::Whole;
-    s.tools.autoroute.options.scope_set = true;
     refresh(s);
 }
 
 fn pick_selected(s: &mut State) {
     s.tools.autoroute.options.scope = Scope::Selected;
-    s.tools.autoroute.options.scope_set = true;
     refresh(s);
 }
 
@@ -411,7 +477,6 @@ fn pick_nets(s: &mut State) {
     if !matches!(s.tools.autoroute.options.scope, Scope::Nets(_)) {
         s.tools.autoroute.options.scope = Scope::Nets(BTreeSet::new());
     }
-    s.tools.autoroute.options.scope_set = true;
     refresh(s);
 }
 
@@ -653,7 +718,7 @@ fn whole_right(s: &State) -> String {
 fn selected_right(s: &State) -> String {
     let ids = routable(s);
     if ids.is_empty() {
-        "Nothing selected".to_string()
+        "None selected".to_string()
     } else if matches!(s.tools.autoroute.options.scope, Scope::Selected) {
         format!("{} {}", count_of(s), connections_word(count_of(s)))
     } else {
@@ -697,7 +762,8 @@ fn right_cell(s: &State) -> El {
         .child(check_row(s, "autoroute-full-check", "Check the result against every design rule (slower)", o.full_check, Vec::new(), toggle_full_check));
     let status = status_text(s);
     let count = count_of(s);
-    let button = button_caps_if(&k, c, "autoroute-route", &format!("Route {count} {}", connections_word(count)), vec!["Enter".to_string()], Weight::Primary, can_route(s))
+    let label = if a.found().is_some() { format!("Route {count} {}", connections_word(count)) } else { "Route".to_string() };
+    let button = button_caps_if(&k, c, "autoroute-route", &label, vec!["Enter".to_string()], Weight::Primary, can_route(s))
         .help("Route (Enter)")
         .on_press(|s: &mut State| start_run(s));
     row().key("autoroute-right")
@@ -706,14 +772,14 @@ fn right_cell(s: &State) -> El {
         .min_h(0.0)
         .shrink()
         .child(el().w(1.0).h_full().fill(c.rule))
-        .child(col().key("autoroute-right-body").grow(1.0).min_w(0.0).min_h(0.0).px(8.0).pt(4.0).scroll(ScrollSpec { stick_bottom: false })
-            .children(a.reading.then(|| el().h(2.0).w_full().my(6.0).fill(c.rule).looping(motion::breathe(1.0, 0.35))))
-            .child(check_row(s, "autoroute-shove", "Allow moving existing tracks", o.shove, Vec::new(), toggle_shove).help("Off: every track and via on the board stays exactly as it is."))
-            .child(disclosure(s, "autoroute-more", "More options", None, a.more, toggle_more))
-            .children(a.more.then(|| more_rows))
-            .child(spacer())
-            .children((!status.is_empty()).then(|| row().key("autoroute-status").px(space::ROW_PAD).py(4.0).child(text(status).font(ty::FIGURE).color(c.ink_muted).wrap())))
-            .child(row().key("autoroute-route-row").px(8.0).pb(8.0).child(button.w_full())))
+        .child(col().key("autoroute-right-col").grow(1.0).min_w(0.0).min_h(0.0).h_full()
+            .child(col().key("autoroute-right-body").grow(1.0).min_w(0.0).min_h(0.0).px(8.0).pt(4.0).scroll(ScrollSpec { stick_bottom: false })
+                .children(a.reading.then(|| el().h(2.0).w_full().my(6.0).fill(c.rule).looping(motion::breathe(1.0, 0.35))))
+                .child(check_row(s, "autoroute-shove", "Allow moving existing tracks", o.shove, Vec::new(), toggle_shove).help("Off: every track and via on the board stays exactly as it is."))
+                .child(disclosure(s, "autoroute-more", "More options", None, a.more, toggle_more))
+                .children(a.more.then(|| more_rows)))
+            .children((!status.is_empty()).then(|| row().key("autoroute-status").px(16.0).py(4.0).child(text(status).font(ty::FIGURE).color(c.ink_muted).wrap())))
+            .child(row().key("autoroute-route-row").px(16.0).pb(8.0).child(button.w_full())))
 }
 
 fn setup_body(s: &State) -> El {

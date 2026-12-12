@@ -75,6 +75,15 @@ fn bar_the_way(s: &mut State) {
     s.engine_apply(Call { command: "item.add".into(), args: json!({ "document": "pic_programmer.kicad_pcb", "text": text }) }).unwrap();
 }
 
+fn dump_note(text: &str) {
+    use std::io::Write;
+    eprintln!("kelvin: scene note: {text}");
+    let path = std::env::temp_dir().join("r0c-scene-dump.txt");
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(file, "{text}");
+    }
+}
+
 fn wait_plan(s: &mut State) {
     let began = std::time::Instant::now();
     while s.tools.autoroute.reading {
@@ -98,7 +107,9 @@ fn scene_autoroute(s: &mut State) {
         assert!(began.elapsed() < std::time::Duration::from_secs(120), "the scene run ends");
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
-    finish_by_hand(s);
+    if s.tools.active.is_none() {
+        finish_by_hand(s);
+    }
     if let Some(target) = s.engine.as_ref().and_then(|engine| engine.design().connectivity()).and_then(|connectivity| connectivity.unconnected_edges().into_iter().next()).map(|edge| edge.target_pos) {
         step(s, "route.move", json!({ "at": [target.x, target.y] }));
     }
@@ -113,6 +124,7 @@ fn scene_autoroute_running(s: &mut State, phase: Phase, stopped: bool) {
     for _ in 0..5 {
         job.step();
     }
+    job.freeze_elapsed(std::time::Duration::from_millis(2400));
     if stopped {
         job.cancel();
     }
@@ -139,6 +151,10 @@ fn scene_autoroute_setup(s: &mut State, kind: &str) {
             unrouted_pad(s);
             s.set_selection(Default::default());
         }
+        "autoroute-setup-nets" => {
+            delete_open_tracks(s, 10);
+            s.set_selection(Default::default());
+        }
         _ => {
             let (id, _) = unrouted_pad(s);
             s.set_selection(std::iter::once(id).collect());
@@ -156,12 +172,13 @@ fn scene_autoroute_setup(s: &mut State, kind: &str) {
     }
     wait_plan(s);
     match kind {
-        "autoroute-setup-pairs" => s.tools.autoroute.more = true,
+        "autoroute-setup-pairs" | "autoroute-setup-nothing" => s.tools.autoroute.more = true,
         "autoroute-setup-nets" => {
-            let names: Vec<String> = s.tools.autoroute.whole.as_ref().map_or_else(Vec::new, |whole| whole["nets"].as_array().map_or_else(Vec::new, |nets| nets.iter().take(3).filter_map(|net| net["net"].as_str().map(str::to_owned)).collect()));
+            s.ui.docks[crate::shell::dock::kind_of(super::super::super::View::Board)].bottom_h = 340.0;
+            let all: Vec<String> = s.tools.autoroute.whole.as_ref().map_or_else(Vec::new, |whole| whole["nets"].as_array().map_or_else(Vec::new, |nets| nets.iter().filter_map(|net| net["net"].as_str().map(str::to_owned)).collect()));
+            dump_note(&format!("setup-nets nets: {all:?}"));
+            let names: Vec<String> = all.into_iter().take(3).collect();
             s.tools.autoroute.options.scope = super::super::autoroute_options::Scope::Nets(names.into_iter().collect());
-            s.tools.autoroute.options.scope_set = true;
-            s.tools.autoroute.filter.text = "V".to_string();
             super::super::autoroute_panel::refresh(s);
             wait_plan(s);
         }
@@ -179,7 +196,7 @@ fn delete_open_tracks(s: &mut State, nets_wanted: usize) -> Vec<Kiid> {
             && !tracks.iter().any(|&(_, net)| net == track.net)
         {
             tracks.push((track.uuid, track.net));
-            if tracks.len() == nets_wanted {
+            if tracks.len() == (nets_wanted + 8).min(40) {
                 break;
             }
         }
@@ -188,20 +205,166 @@ fn delete_open_tracks(s: &mut State, nets_wanted: usize) -> Vec<Kiid> {
     let design = s.engine.as_ref().unwrap().design();
     let board = design.board.as_ref().map(|(_, board)| &**board).unwrap();
     let edges = design.connectivity().unwrap().unconnected_edges();
-    tracks
+    let mut pads: Vec<Kiid> = Vec::new();
+    for &(_, net) in &tracks {
+        if pads.len() == nets_wanted {
+            break;
+        }
+        if let Some(edge) = edges.iter().find(|edge| edge.net == net) {
+            pads.push(board.item_uuid(edge.source));
+        }
+    }
+    eprintln!("kelvin: scene delete_open_tracks wanted {nets_wanted} got {} of {} candidates, {} edges", pads.len(), tracks.len(), edges.len());
+    pads
+}
+
+fn flank_track(s: &mut State, uuid: &str, x0: f64, y: f64, x1: f64, layer: &str) {
+    let text = format!("(segment (start {x0} {y}) (end {x1} {y}) (width 0.25) (layer \"{layer}\") (net \"Net-(D1-K)\") (uuid \"{uuid}\"))");
+    s.engine_apply(Call { command: "item.add".into(), args: json!({ "document": "pic_programmer.kicad_pcb", "text": text }) }).unwrap();
+}
+
+fn scene_open_board(s: &mut State) {
+    let edges: Vec<(String, V2, V2)> = {
+        let design = s.engine.as_ref().unwrap().design();
+        let board = design.board.as_ref().map(|(_, board)| &**board).unwrap();
+        design
+            .connectivity()
+            .unwrap()
+            .unconnected_edges()
+            .iter()
+            .map(|edge| (board.nets[edge.net as usize].clone(), edge.source_pos, edge.target_pos))
+            .collect()
+    };
+    dump_note(&format!("review-open edges: {edges:?}"));
+    if let Some(desc) = s.engine.as_ref().and_then(|engine| engine.autoroute_input(&json!({})).ok()).and_then(|input| input.describe().ok()) {
+        let widths: Vec<String> = desc["nets"].as_array().map_or_else(Vec::new, |nets| nets.iter().map(|net| format!("{} class={} w={}", net["net"], net["class"], net["width_nm"])).collect());
+        dump_note(&format!("review-open describe widths: {widths:?}"));
+    }
+    {
+        let board = s.engine.as_ref().unwrap().design().pcb();
+        let outline = kelvin_engine::pcb::board_outline::update_board_outline(board);
+        let mut lo = V2::new(i32::MAX, i32::MAX);
+        let mut hi = V2::new(i32::MIN, i32::MIN);
+        for o in 0..outline.outline_count() {
+            for i in 0..outline.vertex_count(o, -1) {
+                let p = outline.cvertex(i, o, -1);
+                lo = V2::new(lo.x.min(p.x), lo.y.min(p.y));
+                hi = V2::new(hi.x.max(p.x), hi.y.max(p.y));
+            }
+        }
+        let classes: Vec<String> = board.legacy.net_classes.iter().map(|class| format!("{} clr={:?} tw={:?}", class.name, class.values.clearance, class.values.track_width)).collect();
+        dump_note(&format!("review-open outline lo={lo:?} hi={hi:?} polys={} classes={classes:?} legacy_default_clr={:?} legacy_default_tw={:?} legacy_min={:?} legacy_zone_clr={:?}", outline.outline_count(), board.legacy.default_net_class.clearance, board.legacy.default_net_class.track_width, board.legacy.min_clearance, board.legacy.zone_clearance));
+    }
+    bar_the_way(s);
+    if let Some((_, a, b)) = edges
         .iter()
-        .map(|&(_, net)| {
-            let edge = edges.iter().find(|edge| edge.net == net).expect("the deleted track left a connection");
-            board.item_uuid(edge.source)
-        })
-        .collect()
+        .filter(|(_, a, b)| (a.x - b.x).abs() > 2 * (a.y - b.y).abs())
+        .max_by_key(|(_, a, b)| (a.x - b.x).abs())
+    {
+        let (a, b) = (*a, *b);
+        let (x, y) = (f64::from(a.x) / 1e6, f64::from(a.y) / 1e6);
+        let (x0, x1) = (f64::from(a.x.min(b.x)) / 1e6 - 1.0, f64::from(a.x.max(b.x)) / 1e6 + 1.0);
+        for (slot, layer) in ["F.Cu", "F.Cu", "B.Cu", "B.Cu"].iter().enumerate() {
+            let side = if slot % 2 == 0 { y + 0.60 } else { y - 0.60 };
+            flank_track(s, &format!("eeeeeeee-0000-4000-8000-{:012}", 503 + slot), x0, side, x1, layer);
+        }
+        dump_note(&format!("review-open flanks at {x},{y} offset=0.60 full"));
+    }
+    let island: Option<V2> = {
+        let board = s.engine.as_ref().unwrap().design().pcb();
+        board.nets.iter().position(|net| net == "VCC").map(|vcc| {
+            let mut points: Vec<V2> = Vec::new();
+            for footprint in &board.footprints {
+                for pad in &footprint.pads {
+                    if pad.net as usize == vcc {
+                        points.push(pad.pos);
+                    }
+                }
+            }
+            let mut segments: Vec<(V2, V2)> = Vec::new();
+            for track in &board.tracks {
+                if track.net() as usize == vcc {
+                    match track {
+                        BoardTrack::Track(track) => segments.push((track.start, track.end)),
+                        BoardTrack::Via(via) => points.push(via.pos),
+                    }
+                }
+            }
+            let outline = kelvin_engine::pcb::board_outline::update_board_outline(board);
+            let inside = |at: V2| {
+                let mut crossings = 0;
+                for o in 0..outline.outline_count() {
+                    let count = outline.vertex_count(o, -1);
+                    for i in 0..count {
+                        let a = outline.cvertex(i, o, -1);
+                        let b = outline.cvertex((i + 1) % count.max(1), o, -1);
+                        if (a.y > at.y) != (b.y > at.y) {
+                            let cross = f64::from(a.x) + (f64::from(at.y - a.y) / f64::from(b.y - a.y)) * f64::from(b.x - a.x);
+                            if cross > f64::from(at.x) {
+                                crossings += 1;
+                            }
+                        }
+                    }
+                }
+                crossings % 2 == 1
+            };
+            let mut best: Option<(i32, V2)> = None;
+            let mut y = 49_000_000;
+            while y <= 132_000_000 {
+                let mut x = 82_000_000;
+                while x <= 226_000_000 {
+                    let at = V2::new(x, y);
+                    let corners = [V2::new(x - 2_500_000, y - 2_500_000), V2::new(x + 2_500_000, y - 2_500_000), V2::new(x + 2_500_000, y + 2_500_000), V2::new(x - 2_500_000, y + 2_500_000)];
+                    if corners.iter().all(|corner| inside(*corner)) {
+                        let seg_dist = |a: V2, b: V2| {
+                            let (px, py) = (f64::from(at.x), f64::from(at.y));
+                            let (ax, ay) = (f64::from(a.x), f64::from(a.y));
+                            let (dx, dy) = (f64::from(b.x - a.x), f64::from(b.y - a.y));
+                            let len2 = dx * dx + dy * dy;
+                            let t = if len2 <= 0.0 { 0.0 } else { (((px - ax) * dx + (py - ay) * dy) / len2).clamp(0.0, 1.0) };
+                            (((px - ax - t * dx).powi(2) + (py - ay - t * dy).powi(2)).sqrt()) as i32
+                        };
+                        let nearest = points.iter().map(|point| (point.x - at.x).abs().max((point.y - at.y).abs())).chain(segments.iter().map(|&(a, b)| seg_dist(a, b))).min().unwrap_or(i32::MAX);
+                        if nearest >= 6_000_000 && best.is_none_or(|(score, _)| nearest > score) {
+                            best = Some((nearest, at));
+                        }
+                    }
+                    x += 2_000_000;
+                }
+                y += 2_000_000;
+            }
+            best.map(|(_, at)| at)
+        }).flatten()
+    };
+    if let Some(at) = island {
+        let (x, y) = (f64::from(at.x) / 1e6, f64::from(at.y) / 1e6);
+        dump_note(&format!("review-open zone island at={x},{y}"));
+        let text = format!(
+            "(zone (net \"VCC\") (layers \"F.Cu\" \"B.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000502\") (hatch none 0.5) (priority 0) (connect_pads yes) (min_thickness 0.25) (filled_areas_thickness no) \
+             (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy {} {}) (xy {} {}) (xy {} {}) (xy {} {}))))",
+            x - 2.5,
+            y - 2.5,
+            x + 2.5,
+            y - 2.5,
+            x + 2.5,
+            y + 2.5,
+            x - 2.5,
+            y + 2.5,
+        );
+        s.engine_apply(Call { command: "item.add".into(), args: json!({ "document": "pic_programmer.kicad_pcb", "text": text }) }).unwrap();
+        s.engine_apply(Call { command: "zone.fill".into(), args: json!({}) }).unwrap();
+    }
 }
 
 fn scene_autoroute_review(s: &mut State, kind: &str) {
     s.tools.active = None;
-    let pads = delete_open_tracks(s, if matches!(kind, "autoroute-review" | "autoroute-review-open") { 2 } else { 1 });
+    let pads = delete_open_tracks(s, match kind {
+        "autoroute-review-open" => 5,
+        "autoroute-review" => 2,
+        _ => 1,
+    });
     if kind == "autoroute-review-open" {
-        bar_the_way(s);
+        scene_open_board(s);
     }
     s.set_selection(pads.into_iter().collect());
     let args = if kind == "autoroute-review-shoved" { json!({ "shove": true }) } else { json!({}) };
@@ -215,7 +378,21 @@ fn scene_autoroute_review(s: &mut State, kind: &str) {
     if kind == "autoroute-review-stopped" {
         job.cancel();
     }
+    job.freeze_elapsed(std::time::Duration::from_millis(4200));
     let done = s.engine.as_ref().unwrap().autoroute_input(&args).unwrap().run(&job).unwrap();
+    if kind == "autoroute-review-open" {
+        let out = done.output();
+        dump_note(&format!(
+            "review-open routed={} failed={} skipped={} narrowed={} warnings={} entries={}",
+            out["routed"].as_u64().unwrap_or(0),
+            out["failed"].as_array().map_or(0, Vec::len),
+            out["skipped"].as_array().map_or(0, Vec::len),
+            out["narrowed"].as_array().map_or(0, Vec::len),
+            out["warnings"].as_array().map_or(0, Vec::len),
+            done.entries().len()
+        ));
+        dump_note(&format!("review-open output: {out}"));
+    }
     super::super::autoroute_review::store(s, done, pairs);
     if kind == "autoroute-review-open"
         && let Some(first) = s.tools.autoroute.review.as_ref().and_then(|review| review.ticked.first().cloned())
