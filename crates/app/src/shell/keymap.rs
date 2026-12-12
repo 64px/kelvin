@@ -7,8 +7,7 @@ pub mod editor;
 
 use std::{collections::HashMap, path::{Path, PathBuf}};
 
-use kelvin_engine::action::hotkey_store::HotkeyStore;
-use kelvin_engine::action::hotkeys_basic::*;
+use kelvin_engine::action::{hotkey_store::HotkeyStore, hotkeys_basic::*};
 use kelvin_engine::action::{BoundAction, default_bindings, find_action};
 use kelvin_engine::project::user_settings_dir;
 use rune::{KeyPlatform, Keybind};

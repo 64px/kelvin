@@ -3311,36 +3311,6 @@ fn multichannel_scene(s: &mut State, action: &'static str, select_reference: boo
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-fn board_fields_scene(s: &mut State, edited: bool) {
-    select_footprints(s, &["U1"]);
-    crate::dialogs::open(s, &crate::dialogs::pcb::BOARD_FOOTPRINT_PROPERTIES);
-    s.open_board_fp_fields(&s.palette.form.as_ref().map(|form| form.ids.clone()).unwrap_or_default());
-    if edited && s.fp_fields.is_some() {
-        let mut tx = rune::Tx::default();
-        let rows = s.fp_fields.as_ref().map_or(0, |table| table.rows.len());
-        s.fp_fields_begin(1, 1, Some("74HC595"), &mut tx);
-        s.fp_fields_commit(0, 0, &mut tx);
-        s.fp_fields_add(&mut tx);
-        s.fp_fields_commit(0, 1, &mut tx);
-        s.fp_fields_begin(rows, 1, Some("Acme"), &mut tx);
-        s.fp_fields_commit(0, 0, &mut tx);
-        s.fp_fields_begin(rows, 3, None, &mut tx);
-    }
-}
-
-fn zone_scene(s: &mut State, hatched: bool) {
-    inspector::scene(s, "zone", false);
-    s.item_action(model::ItemAction::ZoneProperties);
-    if let Some(form) = s.palette.form.as_mut() {
-        if hatched {
-            form.choose("fill_mode", "hatched");
-            let dialog = form.dialog.expect("a dialog form");
-            (dialog.changed)(form, "fill_mode");
-        }
-        palette::form::check(s);
-    }
-}
-
 fn board_tools_flyout_scene(s: &mut State) {
     s.set_view(View::Board);
     palette::menu::toggle_flyout(s, "board-tool-more", &board_strip::BOARD_FLYOUT[..]);

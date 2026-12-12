@@ -1363,7 +1363,7 @@ pub use smart_guides::alignment_scene as guides_scene;
 pub use smart_guides::gap_scene as gap_guides_scene;
 
 mod stage;
-pub use stage::sheet_scene_at;
+pub use stage::{group_properties_scene, sheet_scene_at, table_properties_scene};
 
 pub use size_card::scene as sizes_scene;
 
@@ -1455,38 +1455,6 @@ pub fn status(s: &State) -> Option<String> {
         },
         _ => name,
     })
-}
-
-pub fn table_properties_scene(s: &mut State, filled: bool) {
-    let layer = s.doc.layer(s.doc.active_layer).map(|row| row.name.clone()).unwrap_or_default();
-    s.engine_call(kelvin_engine::core::Call { command: "board.add_table".into(), args: serde_json::json!({ "layer": layer, "start": [146_000_000, 80_000_000], "end": [236_000_000, 98_000_000] }) });
-    let added = std::mem::take(&mut s.last_added).into_iter().collect();
-    s.set_selection(added);
-    s.item_action(super::model::ItemAction::TableProperties);
-    let samples = ["Layer", "Width", "Clearance", "Note", "F.Cu", "0.25", "0.2", "Signal", "In1.Cu", "0.2", "0.2", "Ground\\nplane", "B.Cu", "0.25", "${R1:VALUE}", ""];
-    if let Some(draft) = s.palette.form.as_mut().and_then(|form| form.table.as_mut()).filter(|_| filled) {
-        for (cell, sample) in draft.cells.iter_mut().zip(samples) {
-            *cell = rune::TextEdit::new(sample);
-        }
-    }
-    crate::shell::palette::form::check(s);
-}
-
-pub fn group_properties_scene(s: &mut State) {
-    let mut ids = Vec::new();
-    for (y, width) in [(90_000_000_i64, 250_000_i64), (93_000_000, 400_000)] {
-        s.engine_call(kelvin_engine::core::Call { command: "board.add_track".into(), args: serde_json::json!({ "layer": "F.Cu", "start": [150_000_000, y], "end": [160_000_000, y], "width": width }) });
-        ids.extend(std::mem::take(&mut s.last_added));
-    }
-    let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
-    s.engine_call(kelvin_engine::core::Call { command: "board_item.group".into(), args: serde_json::json!({ "ids": ids }) });
-    s.engine_call(kelvin_engine::core::Call { command: "board_group.set".into(), args: serde_json::json!({ "id": s.engine.as_ref().map(|engine| engine.design().pcb().groups[0].uuid.to_string()), "name": "Power stage", "library_link": "Blocks:Buck" }) });
-    let member = s.engine.as_ref().and_then(|engine| engine.design().pcb().groups[0].members.first().copied());
-    s.set_selection(member.into_iter().collect());
-    s.run(crate::shell::keymap::Action::GroupProperties);
-    if let Some(details) = s.palette.form.as_mut().and_then(|form| form.details.as_deref_mut()) {
-        details.selected = Some(1);
-    }
 }
 
 pub fn image_properties_scene(s: &mut State) {

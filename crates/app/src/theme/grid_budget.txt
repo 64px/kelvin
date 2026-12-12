@@ -21,7 +21,7 @@ footprint_editor/mod.rs	2
 footprint_viewer/view.rs	7
 fp_fields/view.rs	1
 generators_dialog/view.rs	2
-gerbview/panel.rs	6
+gerbview/panel.rs	5
 image_converter/view.rs	1
 job_settings/view.rs	2
 lib_fields/view.rs	5
