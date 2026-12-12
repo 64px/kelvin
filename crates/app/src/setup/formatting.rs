@@ -33,6 +33,12 @@ fn draft(s: &mut State) -> &mut Draft {
 }
 
 impl Draft {
+    pub(super) fn labels(&self) -> Vec<&str> {
+        let mut labels = STYLE_LABELS.to_vec();
+        labels.extend(["Dashed lines", "Dash length", "Gap length", "When adding footprints to board"]);
+        labels
+    }
+
     pub fn load(value: &Value) -> Draft {
         Draft {
             dash: Ratio::new(value["dash_ratio"].as_f64().unwrap_or(0.0)),

@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 
 use super::fields::{INPUT_W, Length, unit_input, labelled, required, units_label};
 use super::{Body, Fault, body_mut};
-use crate::shell::{State, icons};
+use crate::shell::{State, icons, parts};
 use crate::theme::text as ty;
 
 const HIDDEN: &str = "rules.min_groove_width";
@@ -40,6 +40,12 @@ pub fn index_of(key: &str) -> usize {
 }
 
 impl Draft {
+    pub(super) fn labels(&self) -> Vec<&str> {
+        CONSTRAINTS.iter().flat_map(|group| {
+            std::iter::once(group.title).chain(group.fields.iter().filter(|field| field.key != HIDDEN).map(|field| field.label))
+        }).collect()
+    }
+
     pub fn load(value: &Value, units: EdaUnits) -> Draft {
         let fields = all()
             .map(|field| {
@@ -109,7 +115,7 @@ impl Draft {
                         .build(k),
                 });
             }
-            groups.push(col().gap(8.0).child(text(group.title).font(ty::MICRO).color(c.ink_muted)).children(rows));
+            groups.push(col().gap(8.0).child(parts::section_heading(c, group.title)).children(rows));
         }
         col().gap(24.0).children(groups)
     }

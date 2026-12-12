@@ -5,11 +5,11 @@ use crate::shell::chrome::Cut;
 use kelvin_engine::libeval::numeric::NumericEvaluator;
 use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, IuScale, PCB_IU_SCALE, SCH_IU_SCALE, double_value_from_string_units, format_g};
 use kelvin_engine::properties::units::{string_from_value, value_from_string};
-use rune::{El, TextEdit, row, text};
+use rune::{El, TextEdit, text};
 use rune_kit::{Kit, TextInput};
 
-use crate::shell::State;
-use crate::theme::{Colors, text as ty};
+use crate::shell::{State, parts};
+use crate::theme::{Colors, space, text as ty};
 
 pub const LABEL_W: f32 = 220.0;
 pub const INPUT_W: f32 = 110.0;
@@ -272,15 +272,21 @@ pub fn unit_input(k: &Kit, edit: &TextEdit, key: String, invalid: bool, width: f
         .key(key)
 }
 
+pub(super) fn placeholder_kit(k: &Kit) -> Kit {
+    let mut hint = k.clone();
+    hint.ty.ui_compact = ty::LABEL.italic();
+    hint.c.text_base = k.c.text_muted;
+    hint.c.text_faint = k.c.text_muted;
+    hint
+}
+
 pub fn labelled(c: &Colors, label: &str, field: El, units: Option<&str>) -> El {
     labelled_at(c, label, LABEL_W, field, units)
 }
 
 pub fn labelled_at(c: &Colors, label: &str, width: f32, field: El, units: Option<&str>) -> El {
-    row().gap(8.0)
-        .items_center()
-        .child(Cut::Tail.text(label.to_owned()).font(ty::LABEL).color(c.ink).w(width).max_lines(1))
-        .child(field)
+    let name = text(label.to_owned()).font(ty::LABEL).color(c.ink_muted).w(width).max_lines(1).truncate().help_when_truncated(label.to_owned());
+    parts::field_row(name, field, false).min_h(space::ROW_H)
         .children(units.map(|u| text(u.to_owned()).font(ty::LABEL).color(c.ink_muted)))
 }
 

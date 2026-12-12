@@ -52,6 +52,15 @@ fn type_index(name: &str) -> usize {
 }
 
 impl Draft {
+    pub(super) fn labels(&self) -> Vec<&str> {
+        let mut labels = vec!["Assign component class per sheet", "Custom assignments", "Component class", "Match all", "Match any", "Conditions"];
+        for (_, action, name, second) in TYPES {
+            labels.extend([action, name]);
+            labels.extend(second);
+        }
+        labels
+    }
+
     pub fn load(value: &Value) -> Draft {
         let text = |v: &Value| TextEdit::new(v.as_str().unwrap_or_default());
         let assignments = value["assignments"]

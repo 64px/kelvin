@@ -44,6 +44,12 @@ fn draft(s: &mut State) -> &mut Draft {
 }
 
 impl Draft {
+    pub(super) fn labels(&self) -> Vec<&str> {
+        let mut labels = vec!["Best length (L)", "Maximum length (L)", "Best width (W)", "Maximum width (W)", "Prefer zone connection", "Track width limit", "Curved edges"];
+        labels.extend(TARGETS.iter().flat_map(|entry| [entry.0, entry.2]));
+        labels
+    }
+
     pub fn load(value: &Value, units: EdaUnits) -> Draft {
         let targets = TEARDROP_TARGETS
             .iter()

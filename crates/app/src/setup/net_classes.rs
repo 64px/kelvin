@@ -7,18 +7,17 @@ use kelvin_engine::libeval::units::EdaUnits;
 use crate::shell::inspector::color::{self, Host, Picker};
 use kelvin_engine::pcb::length_delay::tuning_profiles::read_tuning_profiles;
 use kelvin_engine::settings::color4d::Color4d;
-use rune::color::srgb_decode;
 use rune::{Color, Cursor, El, TextEdit, col, el, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit, Select, glyphs};
+use rune_kit::{Button, ButtonVariant, Combobox, ComboboxOption, ComboboxState, IconButton, IconButtonVariant, Kit, Select, SelectAppearance, TextInput, glyphs};
 use serde_json::{Value, json};
 
 use super::fields::{INPUT_W, Length, input, unit_input, labelled_at, optional, units_label};
 use super::{Body, Fault, body_mut, dialog, toggle_menu};
-use crate::shell::{State, icons};
-use crate::theme::{Colors, radius, space, text as ty};
+use crate::shell::{State, chrome, icons, parts};
+use crate::theme::{Colors, radius, space, srgb, step, text as ty};
 
 const DEFAULT: &str = "Default";
-const LIST_W: f32 = 200.0;
+const LIST_W: f32 = 224.0;
 const FORM_LABEL_W: f32 = 112.0;
 const LENGTHS: [(&str, &str, bool); 10] = [
     ("clearance", "Clearance", true),
@@ -34,6 +33,7 @@ const LENGTHS: [(&str, &str, bool); 10] = [
 ];
 
 pub struct Class {
+    id: usize,
     pub name: TextEdit,
     pub lengths: Vec<Length>,
     pub tuning_profile: TextEdit,
@@ -45,6 +45,8 @@ pub struct Class {
 pub struct Pattern {
     pub pattern: TextEdit,
     pub netclass: String,
+    created: Option<usize>,
+    picker: ComboboxState,
 }
 
 pub struct Draft {
@@ -53,6 +55,7 @@ pub struct Draft {
     pub selected: usize,
     pub schematic: bool,
     saved_colors: Vec<(String, String)>,
+    filter: TextEdit,
 }
 
 fn draft(s: &mut State) -> &mut Draft {
@@ -89,11 +92,20 @@ fn length_of(row: &NetClassRow, key: &str) -> Option<i64> {
 }
 
 impl Draft {
+    pub(super) fn labels(&self) -> Vec<&str> {
+        let mut labels = vec!["Name", "Net class assignments", "Pattern", "Net class"];
+        labels.extend(LENGTHS.iter().filter(|entry| entry.2 != self.schematic).map(|entry| entry.1));
+        labels.extend(if self.schematic { ["Color", "Line style"] } else { ["PCB color", "Tuning profile"] });
+        labels
+    }
+
     pub fn load(value: &Value, units: EdaUnits, schematic: bool) -> Draft {
         let rows: Vec<NetClassRow> = serde_json::from_value(value["classes"].clone()).expect("the setup query writes net class rows");
         let classes = rows
             .iter()
-            .map(|row| Class {
+            .enumerate()
+            .map(|(id, row)| Class {
+                id,
                 name: TextEdit::new(&row.name),
                 lengths: LENGTHS.iter().map(|(key, _, _)| Length::new(length_of(row, key), units)).collect(),
                 tuning_profile: TextEdit::new(&row.tuning_profile),
@@ -106,10 +118,20 @@ impl Draft {
             .as_array()
             .into_iter()
             .flatten()
-            .map(|p| Pattern { pattern: TextEdit::new(p["pattern"].as_str().unwrap_or_default()), netclass: p["netclass"].as_str().unwrap_or_default().to_owned() })
+            .map(|p| Pattern {
+                pattern: TextEdit::new(p["pattern"].as_str().unwrap_or_default()),
+                netclass: p["netclass"].as_str().unwrap_or_default().to_owned(),
+                created: None,
+                picker: ComboboxState::default(),
+            })
             .collect();
         let saved_colors = rows.iter().map(|row| (row.name.clone(), row.schematic_color.clone())).collect();
-        Draft { classes, patterns, selected: 0, schematic, saved_colors }
+        Draft { classes, patterns, selected: 0, schematic, saved_colors, filter: TextEdit::default() }
+    }
+
+    fn assignment<'a>(&'a self, pattern: &'a Pattern) -> &'a str {
+        pattern.created.and_then(|id| self.classes.iter().find(|class| class.id == id))
+            .map_or(pattern.netclass.as_str(), |class| class.name.text.trim())
     }
 
     fn rows(&self, units: EdaUnits) -> Result<Vec<NetClassRow>, (String, String)> {
@@ -140,67 +162,91 @@ impl Draft {
     pub fn args(&self, units: EdaUnits) -> Result<Value, (String, String)> {
         let rows = self.rows(units)?;
         check_net_classes(&rows, units).map_err(|(row, column, message)| (format!("classes[{row}].{column}"), message))?;
-        let patterns: Vec<Value> = self.patterns.iter().map(|p| json!({ "pattern": p.pattern.text, "netclass": p.netclass })).collect();
+        let patterns: Vec<Value> = self.patterns.iter().map(|p| json!({ "pattern": p.pattern.text, "netclass": self.assignment(p) })).collect();
         Ok(json!({ "classes": rows, "patterns": patterns }))
     }
 
     pub fn view(&self, s: &State, k: &Kit, fault: Option<&Fault>, units: EdaUnits, layer: &mut Vec<El>) -> El {
-        let c = &s.theme.c;
         if let Some(picker) = s.ui.layer_picker.as_ref().filter(|picker| matches!(picker.host, Host::NetClass(..))) {
             layer.push(row().key("netclass-picker-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).items_center().justify_center().modal(true, |s: &mut State| s.ui.layer_picker = None).child(color::view(picker, &s.theme)));
         }
         let selected = fault.and_then(|f| f.field.strip_prefix("classes[")?.split(']').next()?.parse().ok()).unwrap_or(self.selected).min(self.classes.len() - 1);
         col()
             .gap(24.0)
-            .child(row().gap(20.0).items_start().child(self.list(c, k, selected)).child(self.form(s, k, fault, units, selected, layer)))
+            .child(row().gap(20.0).items_start().child(self.list(s, k, selected)).child(self.form(s, k, fault, units, selected, layer)))
             .child(self.patterns_view(s, k, layer))
     }
 
-    fn list(&self, c: &Colors, k: &Kit, selected: usize) -> El {
-        let rows = self.classes.iter().enumerate().map(|(i, class)| {
+    fn list(&self, s: &State, k: &Kit, selected: usize) -> El {
+        let c = &s.theme.c;
+        let filter = self.filter.text.trim().to_lowercase();
+        let matches: Vec<_> = self.classes.iter().enumerate().filter(|(_, class)| class.name.text.to_lowercase().contains(&filter)).collect();
+        let visible = matches.iter().any(|(i, _)| *i == selected);
+        let first = matches.first().map(|&(i, _)| i);
+        let search = TextInput::new(&self.filter)
+            .width(None)
+            .height(space::ROW_H)
+            .leading_icon(&glyphs::SEARCH)
+            .label("Search net classes")
+            .placeholder("Search net classes")
+            .on_edit(|s: &mut State| &mut draft(s).filter)
+            .on_change(|_: &mut State, tx| tx.scroll_to_instant("netclass-choices", 0.0, 0.0))
+            .on_key(|s: &mut State, event, tx| {
+                let d = draft(s);
+                if event.key != rune::Key::Escape || d.filter.text.is_empty() || d.filter.preedit().is_some() {
+                    return false;
+                }
+                d.filter.clear();
+                tx.scroll_into_view(format!("netclass-{}", d.selected));
+                true
+            })
+            .on_submit(move |s: &mut State, tx| {
+                if let Some(i) = first {
+                    dialog(s).fault = None;
+                    draft(s).selected = i;
+                    tx.focus_when_shown(format!("netclass-{i}"), true);
+                }
+            });
+        let search = if self.filter.text.is_empty() {
+            search
+        } else {
+            search.clear_button().on_action(|s: &mut State, tx| {
+                let d = draft(s);
+                d.filter.clear();
+                tx.scroll_into_view(format!("netclass-{}", d.selected));
+            })
+        };
+        let rows = matches.into_iter().map(|(i, class)| {
             let on = i == selected;
-            row()
+            let name = class.name.text.trim();
+            let css = if self.schematic { &class.schematic_color } else { &class.pcb_color };
+            let label = if name.is_empty() { "Unnamed" } else { name };
+            let face = row()
                 .key(format!("netclass-{i}"))
                 .h(space::ROW_H)
                 .px(space::ROW_PAD)
+                .gap(space::ROW_PAD)
                 .items_center()
                 .radius(radius::ROW)
-                .fill(if on { c.active } else { Color::TRANSPARENT })
-                .hover(if on { c.active } else { c.hover }).press(c.pressed)
+                .hover(if on { c.selected_wash } else { c.hover }).press(c.pressed)
                 .cursor(Cursor::Pointer)
                 .role("option")
-                .label(class.name.text.clone())
+                .focusable(true)
+                .checked(on)
+                .label(label.to_owned())
                 .on_press(move |s: &mut State| {
-                    let d = dialog(s);
-                    d.fault = None;
+                    dialog(s).fault = None;
                     draft(s).selected = i;
                 })
-                .child(Cut::Middle.text(class.name.text.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).max_lines(1))
+                .child(swatch(c, color_value(css)))
+                .child(text(label.to_owned()).font(if name.is_empty() { ty::LABEL.italic() } else if on { ty::LABEL_STRONG } else { ty::LABEL })
+                    .color(if name.is_empty() { c.ink_muted } else { c.ink }).grow(1.0).min_w(0.0).truncate().help_when_truncated(label.to_owned()));
+            chrome::row_state(face, c, if on { chrome::RowState::Selected } else { chrome::RowState::Rest })
         });
-        let default = self.classes.get(selected).is_some_and(|class| class.name.text == DEFAULT);
+        let default = selected == self.classes.len() - 1;
         let last_other = self.classes.len().saturating_sub(2);
         let actions = row()
             .gap(2.0)
-            .child(
-                IconButton::new(&icons::ADD)
-                    .variant(IconButtonVariant::Ghost)
-                    .label("Add Net Class")
-                    .on_press(|s: &mut State| {
-                        let units = dialog(s).units;
-                        let d = draft(s);
-                        let at = d.classes.len() - 1;
-                        d.classes.insert(at, Class {
-                            name: TextEdit::new(""),
-                            lengths: LENGTHS.iter().map(|_| Length::new(None, units)).collect(),
-                            tuning_profile: TextEdit::new(""),
-                            pcb_color: String::new(),
-                            schematic_color: String::new(),
-                            line_style: None,
-                        });
-                        d.selected = at;
-                    })
-                    .build(k),
-            )
             .child(
                 IconButton::new(&icons::REMOVE)
                     .variant(IconButtonVariant::Ghost)
@@ -208,7 +254,12 @@ impl Draft {
                     .disabled(default)
                     .on_press(move |s: &mut State| {
                         let d = draft(s);
-                        d.classes.remove(selected);
+                        let removed = d.classes.remove(selected);
+                        for pattern in &mut d.patterns {
+                            if pattern.created == Some(removed.id) {
+                                pattern.created = None;
+                            }
+                        }
                         d.selected = selected.min(d.classes.len() - 1);
                     })
                     .build(k),
@@ -246,9 +297,13 @@ impl Draft {
             .key("netclass-list")
             .w(LIST_W)
             .gap(6.0)
-            .child(text("Netclasses").font(ty::MICRO).color(c.ink_muted))
-            .child(col().padding(4.0).radius(radius::PANEL).border(0.5, c.edge).children(rows))
-            .child(actions)
+            .child(search.build(if self.filter.text.is_empty() { super::hint_kit(s) } else { k }).key("netclass-search"))
+            .child(col().key("netclass-choices").max_h(space::ROW_H * 7.0).scroll(rune::ScrollSpec { stick_bottom: false }).scroll_edge_fade(step::S6)
+                .children(rows)
+                .children(first.is_none().then(|| text("No matching net classes").font(ty::LABEL).color(c.ink_muted).px(space::ROW_PAD).py(step::S1H))))
+            .child(Button::new("New net class…").icon(&icons::ADD).variant(ButtonVariant::Neutral)
+                .on_press_tx(|s: &mut State, tx| add_class(s, None, tx)).build(k).key("netclass-new"))
+            .children(visible.then_some(actions))
             .child(text(help).font(ty::LABEL).color(c.ink_muted).wrap())
             .children(import)
     }
@@ -265,11 +320,12 @@ impl Draft {
     fn form(&self, s: &State, k: &Kit, fault: Option<&Fault>, units: EdaUnits, selected: usize, layer: &mut Vec<El>) -> El {
         let c = &s.theme.c;
         let class = &self.classes[selected];
-        let default = class.name.text == DEFAULT;
+        let hint = super::hint_kit(s);
+        let default = selected == self.classes.len() - 1;
         let unit = units_label(units);
         let invalid = |column: &str| fault.is_some_and(|f| f.field == format!("classes[{selected}].{column}"));
         let name = if default {
-            text(DEFAULT).font(ty::BODY).color(c.ink_muted).h(28.0)
+            text(DEFAULT).font(ty::BODY).color(c.ink).h(space::ROW_H)
         } else {
             input(k, &class.name, format!("classes[{selected}].name"), invalid("name"), 220.0, move |s: &mut State| &mut draft(s).classes[selected].name)
         };
@@ -286,6 +342,7 @@ impl Draft {
             let open = menu == Some("netclass-line-style");
             let current = class.line_style.and_then(|i| LINE_STYLES.get(i as usize)).copied();
             let style = Select::new("netclass-line-style", &LINE_STYLES)
+                .appearance(SelectAppearance::Field)
                 .width(INPUT_W + 40.0)
                 .current(current)
                 .placeholder("Default")
@@ -297,25 +354,28 @@ impl Draft {
                     dialog(s).menu = None;
                     draft(s).classes[selected].line_style = LINE_STYLES.iter().position(|l| *l == choice).map(|i| i as i64);
                 })
-                .build(k, layer);
+                .build(if current.is_none() && !open { hint } else { k }, layer);
             rows.push(field_row(c, "Color", color_field(c, k, &class.schematic_color, selected, true), None));
             rows.push(field_row(c, "Line Style", style, None));
         } else {
             let board_profiles = profile_names(s);
             let choices = tuning_profile_choices(&board_profiles, &class.tuning_profile.text);
-            let current = if class.tuning_profile.text.is_empty() { NO_PROFILE } else { class.tuning_profile.text.as_str() };
+            let current = (!class.tuning_profile.text.is_empty()).then_some(class.tuning_profile.text.as_str());
+            let open = dialog_menu(s) == Some("netclass-tuning");
             let profile = Select::new("netclass-tuning", &choices)
+                .appearance(SelectAppearance::Field)
                 .width(220.0)
-                .current(Some(current))
+                .current(current)
+                .placeholder(NO_PROFILE)
                 .label("Tuning Profile")
-                .open(dialog_menu(s) == Some("netclass-tuning"))
+                .open(open)
                 .on_toggle(|s: &mut State| toggle_menu(s, "netclass-tuning"))
                 .on_close(|s: &mut State| dialog(s).menu = None)
                 .on_choose(move |s: &mut State, choice, _| {
                     dialog(s).menu = None;
                     draft(s).classes[selected].tuning_profile = TextEdit::new(if choice == NO_PROFILE { "" } else { choice });
                 })
-                .build(k, layer);
+                .build(if current.is_none() && !open { hint } else { k }, layer);
             rows.push(field_row(c, "Tuning Profile", profile, None));
             rows.push(field_row(c, "PCB Color", color_field(c, k, &class.pcb_color, selected, false), None));
         }
@@ -324,27 +384,44 @@ impl Draft {
 
     fn patterns_view(&self, s: &State, k: &Kit, layer: &mut Vec<El>) -> El {
         let c = &s.theme.c;
-        let names: Vec<String> = self.classes.iter().map(|class| class.name.text.clone()).collect();
-        let menu = dialog_menu(s).map(str::to_owned);
-        let rows: Vec<El> = self
-            .patterns
-            .iter()
-            .enumerate()
+        let hint = super::hint_kit(s);
+        let mut options: Vec<_> = self.classes.iter().filter_map(|class| {
+            let name = class.name.text.trim();
+            (!name.is_empty()).then(|| ComboboxOption::new(format!("class:{name}"), name))
+        }).collect();
+        let create = options.len();
+        options.push(ComboboxOption::new("new", "New net class…"));
+        let rows: Vec<El> = self.patterns.iter().enumerate()
             .map(|(i, p)| {
-                let key = format!("pattern-class-{i}");
-                let netclass = Select::new(key.clone(), &names)
-                    .width(200.0)
-                    .current(Some(p.netclass.as_str()))
-                    .label("Net Class")
-                    .open(menu.as_deref() == Some(key.as_str()))
-                    .on_toggle({
-                        let key = key.clone();
-                        move |s: &mut State| toggle_menu(s, &key)
-                    })
-                    .on_close(|s: &mut State| dialog(s).menu = None)
-                    .on_choose(move |s: &mut State, choice, _| {
-                        dialog(s).menu = None;
-                        draft(s).patterns[i].netclass = choice.to_owned();
+                let query = p.picker.search().text.trim();
+                let term = query.to_lowercase();
+                let offer = p.picker.is_open() && !term.is_empty() && !options[..create].iter().any(|o| o.label.to_lowercase().contains(&term));
+                options[create].detail = if offer { query.to_owned() } else { String::new() };
+                let assigned = self.assignment(p);
+                let current = format!("class:{assigned}");
+                let trigger = Select::new::<&str>(format!("pattern-class-{i}-value"), &[])
+                    .appearance(SelectAppearance::Field)
+                    .current((!assigned.is_empty()).then_some(assigned))
+                    .placeholder("Choose a net class")
+                    .open(p.picker.is_open())
+                    .label("Net class")
+                    .width(LIST_W)
+                    .trigger(if assigned.is_empty() { hint } else { k })
+                    .help_when_truncated(assigned.to_owned());
+                let netclass = Combobox::new(format!("pattern-class-{i}"), &p.picker, &options, move |s: &mut State| &mut draft(s).patterns[i].picker)
+                    .width(LIST_W)
+                    .trigger(trigger)
+                    .current(Some(&current))
+                    .search_placeholder("Search net classes")
+                    .label("Net class")
+                    .on_choose(move |s, id, tx| {
+                        if let Some(name) = id.strip_prefix("class:") {
+                            let pattern = &mut draft(s).patterns[i];
+                            pattern.created = None;
+                            pattern.netclass = name.to_owned();
+                        } else {
+                            add_class(s, Some(i), tx);
+                        }
                     })
                     .build(k, layer);
                 row()
@@ -368,8 +445,10 @@ impl Draft {
         col()
             .key("netclass-patterns")
             .gap(8.0)
-            .child(text("Netclass Assignments").font(ty::MICRO).color(c.ink_muted))
-            .child(row().gap(8.0).child(text("Pattern").font(ty::MICRO).color(c.ink_muted).w(300.0)).child(text("Net Class").font(ty::MICRO).color(c.ink_muted)))
+            .child(parts::section_heading(c, "Net class assignments"))
+            .children((!rows.is_empty()).then(|| row().gap(space::ROW_PAD)
+                .child(text("Pattern").font(ty::LABEL).color(c.ink_muted).w(300.0))
+                .child(text("Net class").font(ty::LABEL).color(c.ink_muted))))
             .children(rows)
             .children(empty)
             .child(
@@ -377,11 +456,43 @@ impl Draft {
                     Button::new("Add Assignment")
                         .icon(&icons::ADD)
                         .variant(ButtonVariant::Ghost)
-                        .on_press(|s: &mut State| draft(s).patterns.push(Pattern { pattern: TextEdit::new(""), netclass: DEFAULT.into() }))
+                        .on_press(|s: &mut State| draft(s).patterns.push(Pattern { pattern: TextEdit::new(""), netclass: DEFAULT.into(), created: None, picker: ComboboxState::default() }))
                         .build(k),
                 ),
             )
     }
+}
+
+fn add_class(s: &mut State, pattern: Option<usize>, tx: &mut rune::Tx) {
+    let setup = dialog(s);
+    let units = setup.units;
+    setup.fault = None;
+    let d = draft(s);
+    let query = pattern.map_or(&d.filter, |i| d.patterns[i].picker.search()).text.trim();
+    let term = query.to_lowercase();
+    let taken = d.classes.iter().any(|class| class.name.text.trim().to_lowercase() == term);
+    let mut name = TextEdit::new(if taken { "" } else { query });
+    name.set_selection(0, name.text.len());
+    let at = d.classes.len() - 1;
+    let id = d.classes.iter().map(|class| class.id).max().unwrap_or_default() + 1;
+    d.classes.insert(at, Class {
+        id,
+        name,
+        lengths: LENGTHS.iter().map(|_| Length::new(None, units)).collect(),
+        tuning_profile: TextEdit::default(),
+        pcb_color: String::new(),
+        schematic_color: String::new(),
+        line_style: None,
+    });
+    if let Some(i) = pattern {
+        d.patterns[i].created = Some(id);
+    }
+    d.filter.clear();
+    d.selected = at;
+    let field = format!("classes[{at}].name");
+    tx.scroll_into_view(format!("netclass-{at}"));
+    tx.scroll_into_view(field.clone());
+    tx.focus_when_shown(field, true);
 }
 
 fn field_row(c: &Colors, label: &str, field: El, units: Option<&str>) -> El {
@@ -399,7 +510,12 @@ fn dialog_menu(s: &State) -> Option<&str> {
 
 
 fn color_field(c: &Colors, k: &Kit, css: &str, class: usize, schematic: bool) -> El {
-    row().gap(12.0).items_center().child(swatch(c, css)).child(Button::new("Choose…").variant(ButtonVariant::Ghost).on_press(move |s: &mut State| s.press_netclass_color(class, schematic)).build(k))
+    let color = color_value(css);
+    let label = if color.is_some() { text(css.to_owned()).font(ty::LABEL).color(c.ink) } else { text("Unspecified").font(ty::LABEL.italic()).color(c.ink_muted) };
+    row().gap(space::ROW_PAD).items_center()
+        .child(swatch(c, color))
+        .child(label)
+        .child(Button::new("Choose…").variant(ButtonVariant::Neutral).on_press(move |s: &mut State| s.press_netclass_color(class, schematic)).build(k))
 }
 
 impl State {
@@ -419,13 +535,13 @@ impl State {
     }
 }
 
-fn swatch(c: &Colors, css: &str) -> El {
+fn color_value(css: &str) -> Option<Color> {
     let k = Color4d::from_string(css);
-    let shown = (!css.is_empty() && k.a > 0.0).then(|| Color { r: srgb_decode(k.r as f32), g: srgb_decode(k.g as f32), b: srgb_decode(k.b as f32), a: k.a as f32 });
-    row().gap(8.0)
-        .items_center()
-        .child(el().size(20.0, 20.0).radius(radius::INSET).border(0.5, c.edge).fill(shown.unwrap_or(Color::TRANSPARENT)))
-        .child(text(if shown.is_some() { css.to_owned() } else { "Unspecified".into() }).font(ty::LABEL).color(c.ink_muted))
+    (!css.is_empty() && k.a > 0.0).then(|| srgb([k.r as f32, k.g as f32, k.b as f32]).alpha(k.a as f32))
+}
+
+fn swatch(c: &Colors, color: Option<Color>) -> El {
+    el().size(step::S3H, step::S3H).radius(radius::MARK).border(0.5, c.edge).fill(color.unwrap_or(Color::TRANSPARENT))
 }
 
 #[cfg(test)]

@@ -30,6 +30,12 @@ fn draft(s: &mut State) -> &mut Draft {
 }
 
 impl Draft {
+    pub(super) fn labels(&self) -> Vec<&str> {
+        let mut labels = METHODS.to_vec();
+        labels.extend(["Units", "Symbol unit notation", "Order", "Sort symbols by X position", "Sort symbols by Y position", "Numbering", "Allow reference reuse"]);
+        labels
+    }
+
     pub fn load(value: &Value) -> Draft {
         Draft {
             notation: value["unit_notation"].as_u64().unwrap_or(0) as usize,
