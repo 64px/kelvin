@@ -17,7 +17,7 @@ use kelvin_engine::settings::settings_manager::{Platform, calculate_user_setting
 use rune::{Cursor, El, ScrollSpec, col, el, row, text};
 
 use crate::shell::State;
-use crate::shell::dialog_shell::{Body, Footer, Primary, Spec, Width, dialog};
+use crate::shell::dialog_shell::{Body as SheetBody, Footer, Primary, Spec, Width, dialog};
 use crate::theme::{motion, radius, space, text as ty};
 use form::{Body, Event, Form, Panel};
 
@@ -286,7 +286,7 @@ pub fn view(s: &State, calculator: &Calculator, window: [f32; 2]) -> El {
         close: Some(close),
     };
     let footer = Footer::Actions { summary: None, error: false, extra: Vec::new(), cancel: None, primary: Primary::Ready { key: "calculator-close".to_owned(), label: "Close".to_owned(), press: close } };
-    let sheet = dialog(s, window, spec, Body::Fill(row().w_full().h_full().child(nav(s, calculator, false)).child(body(s, calculator))), footer);
+    let sheet = dialog(s, window, spec, SheetBody::Fill(row().w_full().h_full().child(nav(s, calculator, false)).child(body(s, calculator))), footer);
     el().key("calculator")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .child(sheet)
