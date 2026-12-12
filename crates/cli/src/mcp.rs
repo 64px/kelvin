@@ -85,6 +85,7 @@ pub fn serve<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions
     let (send, lines) = std::sync::mpsc::channel::<std::io::Result<Incoming>>();
     let mut outcome = Ok(());
     std::thread::scope(|scope| {
+        let owner = std::thread::current();
         scope.spawn(move || {
             let mut input = input;
             loop {
@@ -97,6 +98,7 @@ pub fn serve<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions
                         Ok(available) => available,
                         Err(error) => {
                             let _ = send.send(Err(error));
+                            owner.unpark();
                             return;
                         }
                     };
@@ -130,6 +132,7 @@ pub fn serve<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions
                 if send.send(Ok(item)).is_err() {
                     break;
                 }
+                owner.unpark();
             }
         });
         outcome = run(session, tools, instructions, &lines, output);
@@ -218,14 +221,23 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
             let canceller = session.canceller();
             let cancelled = Arc::new(AtomicBool::new(false));
             let flag = cancelled.clone();
+            let finished = AtomicBool::new(false);
             let (answer, input_error, output_error) = std::thread::scope(|scope| {
                 let session = &mut *session;
-                let worker = scope.spawn(move || called(session, tool, arguments));
+                let owner = std::thread::current();
+                let done = &finished;
+                let worker = scope.spawn(move || {
+                    let result = called(session, tool, arguments);
+                    done.store(true, Ordering::Release);
+                    owner.unpark();
+                    result
+                });
+                let complete = || finished.load(Ordering::Acquire) || worker.is_finished();
                 let mut next_tick = PROGRESS_TICK;
                 let mut input_error: Option<std::io::Error> = None;
                 let mut output_error: Option<std::io::Error> = None;
-                while !worker.is_finished() {
-                    match lines.recv_timeout(Duration::from_millis(20)) {
+                while !complete() {
+                    match lines.try_recv() {
                         Ok(Ok(Incoming::TooLarge)) => {
                             if let Err(error) = write_line(&mut output, &error_response(Value::Null, -32600, "request too large")) {
                                 output_error = Some(error);
@@ -263,11 +275,11 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                                         answer_beside(running, &jobs, tools, &next).and_then(|response| write_line(&mut output, &response).err())
                                     } else {
                                         let mut waited = Duration::ZERO;
-                                        while !worker.is_finished() && waited < Duration::from_millis(20) {
+                                        while !complete() && waited < Duration::from_millis(20) {
                                             std::thread::sleep(Duration::from_millis(1));
                                             waited += Duration::from_millis(1);
                                         }
-                                        if worker.is_finished() || flag.load(Ordering::SeqCst) {
+                                        if complete() || flag.load(Ordering::SeqCst) {
                                             pending.push_back(Incoming::Line(text));
                                             None
                                         } else {
@@ -289,17 +301,11 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                             input_error = Some(error);
                             break;
                         }
-                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                            if detached.is_none() && let Some(note) = progress_note(&job, called_at, &progress_token, &mut next_tick) && let Err(error) = write_line(&mut output, &note) {
-                                output_error = Some(error);
+                        Err(_) => {
+                            std::thread::park_timeout(Duration::from_millis(20));
+                            if complete() {
                                 break;
                             }
-                        }
-                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                            if worker.is_finished() {
-                                break;
-                            }
-                            std::thread::sleep(Duration::from_millis(20));
                             if detached.is_none() && let Some(note) = progress_note(&job, called_at, &progress_token, &mut next_tick) && let Err(error) = write_line(&mut output, &note) {
                                 output_error = Some(error);
                                 break;
@@ -309,7 +315,7 @@ fn run<S: Recover + Send>(session: &mut S, tools: &[Tool<S>], instructions: &str
                     let mut due = Vec::new();
                     match &mut detached {
                         Some(running) => due = running.overdue(),
-                        None if wait.is_some_and(|wait| called_at.elapsed() >= wait) && !flag.load(Ordering::SeqCst) && !worker.is_finished() => {
+                        None if wait.is_some_and(|wait| called_at.elapsed() >= wait) && !flag.load(Ordering::SeqCst) && !complete() => {
                             let running = jobs.detach(called_at, job.clone());
                             due.push((id.clone(), Ok(running.status())));
                             detached = Some(running);

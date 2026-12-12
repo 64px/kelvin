@@ -40,6 +40,27 @@ fn main() {
     #[cfg(feature = "mem-probe")]
     kelvin_engine::kprobe::start();
     let argv: Vec<String> = std::env::args_os().map(|arg| arg.to_string_lossy().into_owned()).collect();
+    let help = |word: &str| matches!(word, "--help" | "-h");
+    match &argv[1..] {
+        [flag] if help(flag) => {
+            let _ = writeln!(std::io::stdout(), "{}", kelvin_ax::cli::tree().help("kelvin"));
+            return;
+        }
+        [command, flag] if help(flag) => {
+            let text = match command.as_str() {
+                "plugin" => Some("usage: kelvin plugin <list|scaffold|test|run|preview|trust|untrust|api>\nRun kelvin plugin list to see installed plugins."),
+                "mcp" => Some("usage: kelvin mcp [PROJECT] [--full-tools] [--level LEVEL]\n       kelvin mcp --attach [SESSION] [--level LEVEL]"),
+                "api" => Some("usage: kelvin api serve FILE [--socket PATH] [--keep-nets]"),
+                "render" => Some("usage: kelvin render (--symbol LIB_ID [--unit N] [--body-style N] | --footprint LIB_ID) --snap OUT.png [--size WxH]"),
+                _ => None,
+            };
+            if let Some(text) = text {
+                let _ = writeln!(std::io::stdout(), "{text}");
+                return;
+            }
+        }
+        _ => {}
+    }
     if argv.get(1).is_some_and(|command| command == "mcp") {
         let (words, level) = leveled(&argv[2..]);
         let full_tools = words.iter().any(|word| word == "--full-tools");

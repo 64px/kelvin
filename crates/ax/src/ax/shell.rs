@@ -103,17 +103,22 @@ const COMMON: &str = "--project PATH, --json";
 const DEFAULT_PICTURE: &str = "kelvin-render.png";
 
 pub fn run(argv: &[String]) -> i32 {
-    match argv.first().map(String::as_str) {
-        Some("setup") => setup(&argv[1..]),
-        Some("--help" | "-h" | "help") => {
-            say!("{}", home_commands());
-            0
-        }
-        _ => command(argv),
+    let json = argv.iter().any(|word| word == "--json");
+    let out = Out { format: if json { Format::Json } else { Format::Toon }, syntax: Syntax::Shell };
+    let words;
+    let argv = if json {
+        words = argv.iter().filter(|word| *word != "--json").cloned().collect::<Vec<_>>();
+        words.as_slice()
+    } else {
+        argv
+    };
+    if argv.first().is_some_and(|word| matches!(word.as_str(), "--help" | "-h" | "help")) {
+        say!("{}", out.text(&home(), &[]));
+        return 0;
     }
-}
-
-fn command(argv: &[String]) -> i32 {
+    if argv.first().is_some_and(|word| word == "setup") {
+        return setup(&argv[1..], out);
+    }
     let (verb, rest) = match argv.first() {
         Some(verb) if !verb.starts_with("--") => (Some(verb.as_str()), &argv[1..]),
         _ => (None, argv),
@@ -122,21 +127,29 @@ fn command(argv: &[String]) -> i32 {
         None => None,
         Some(verb) => match COMMANDS.iter().find(|command| command.name == verb) {
             Some(command) => Some(command),
-            None => return usage(&format!("unknown command `{verb}`"), None),
+            None => return usage(&format!("unknown command `{verb}`"), None, out),
         },
     };
+    if rest.iter().any(|word| matches!(word.as_str(), "--help" | "-h")) && let Some(command) = command {
+        let help = command_help(command);
+        match out.format {
+            Format::Json => say!("{}", json!({"usage": help, "what": command.what})),
+            Format::Toon => say!("{help}\n{}", command.what),
+        }
+        return 0;
+    }
     let mut parsed = match parse_flags(command, rest) {
         Ok(parsed) => parsed,
-        Err(message) => return usage(&message, command),
+        Err(message) => return usage(&message, command, out),
     };
-    let out = Out { format: if parsed.json { Format::Json } else { Format::Toon }, syntax: Syntax::Shell };
+    parsed.json = json;
     if command.is_some_and(|command| command.operand == Operand::Versions) {
         return compare_versions(parsed, out);
     }
     let fail_on = match parsed.args.remove("fail_on") {
         None => "never".to_owned(),
         Some(Value::String(mode)) if matches!(mode.as_str(), "error" | "warning" | "never") => mode,
-        Some(other) => return usage(&format!("--fail-on takes error, warning or never, not {other}"), command),
+        Some(other) => return usage(&format!("--fail-on takes error, warning or never, not {other}"), command, out),
     };
     let mut engine = match open(parsed.project.as_deref()) {
         Ok(engine) => engine,
@@ -302,12 +315,26 @@ fn typed(flag: &str, kind: Flag, given: Option<String>) -> Result<Value, String>
     })
 }
 
-fn usage(message: &str, command: Option<&Command>) -> i32 {
-    let help = match command {
-        Some(command) => format!("usage: kelvin ax {}{}{} [{COMMON}]", command.name, operand_help(command.operand), flags_of(command)),
-        None => home_commands(),
-    };
-    complain!("error: {message}\n{help}");
+fn command_help(command: &Command) -> String {
+    format!("usage: kelvin ax {}{}{} [{COMMON}]", command.name, operand_help(command.operand), flags_of(command))
+}
+
+fn usage(message: &str, command: Option<&Command>, out: Out) -> i32 {
+    let mut help = command.map(command_help).unwrap_or_else(home_commands);
+    if let Some(command) = command
+        && let Some(flag) = message.strip_prefix("unknown flag --")
+        && let Some((name, _)) = command.flags.iter().find(|(name, _)| flag.starts_with(*name))
+    {
+        help = format!("use --{name} instead of --{flag}\n{help}");
+    }
+    bad_argument(message, help, out)
+}
+
+fn bad_argument(message: &str, help: String, out: Out) -> i32 {
+    match out.format {
+        Format::Json => complain!("{}", out.error(&AxError::new(Fault::BadArgument, None, message, help))),
+        Format::Toon => complain!("error: {message}\n{help}"),
+    }
     2
 }
 
@@ -420,28 +447,38 @@ pub fn skill() -> String {
     text
 }
 
-fn setup(argv: &[String]) -> i32 {
+fn setup(argv: &[String], out: Out) -> i32 {
+    let help = || format!("usage: kelvin ax setup --print\n       kelvin ax setup --install CLIENT [--force]\nCLIENT is {}\n--force backs up an existing configuration as .bak before replacing it", super::clients::names());
+    if argv.iter().any(|word| matches!(word.as_str(), "--help" | "-h")) {
+        match out.format {
+            Format::Json => say!("{}", json!({"usage": help()})),
+            Format::Toon => say!("{}", help()),
+        }
+        return 0;
+    }
     let exe = std::env::current_exe().map(|path| path.to_string_lossy().into_owned()).unwrap_or_else(|_| "kelvin".to_owned());
     match argv {
         [flag] if flag == "--print" => {
-            say!("{}", skill());
-            say!("---\n\n# MCP registration\n\n{}", registration(&exe));
+            match out.format {
+                Format::Json => say!("{}", json!({"skill": skill(), "registration": registration(&exe)})),
+                Format::Toon => {
+                    say!("{}", skill());
+                    say!("---\n\n# MCP registration\n\n{}", registration(&exe));
+                }
+            }
             0
         }
         [flag, client, rest @ ..] if flag == "--install" && (rest.is_empty() || rest == ["--force"]) => match super::install::install(client, &exe, &skill(), !rest.is_empty()) {
             Ok(done) => {
-                say!("{}", toon::to_string(&json!({ "installed": client, "done": done, "level": LEVEL_NOTE })));
+                say!("{}", out.text(&json!({ "installed": client, "done": done, "level": LEVEL_NOTE }), &[]));
                 0
             }
             Err(error) => {
-                complain!("{}", Out { format: Format::Toon, syntax: Syntax::Shell }.error(&error));
+                complain!("{}", out.error(&error));
                 1
             }
         },
-        _ => {
-            complain!("error: setup takes --print or --install CLIENT [--force]\nusage: kelvin ax setup --print\n       kelvin ax setup --install CLIENT [--force]\nCLIENT is {}\n--force replaces a kelvin server or a SKILL.md that differs from kelvin's and keeps the old file as .bak", super::clients::names());
-            2
-        }
+        _ => bad_argument("setup takes --print or --install CLIENT [--force]", help(), out),
     }
 }
 
