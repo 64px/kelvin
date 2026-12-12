@@ -18,7 +18,7 @@ Build: `PC_SEAT=seat-app1 ~/kelvin-build/pc-sh int-T-C 'export KELVIN_REF=D:/kel
 | T4b | done, batch 6 | `thread:delegated-task:command%3Amcp%3Ae241c5f0-92d1-4b08-8036-888aca275e3f%3Adelegate-task%3Atc-lane-t4b-1` | `t3/tc-T4b` | 6 |
 | C3 | done, batch 8 | `thread:delegated-task:command%3Amcp%3A1cc5e1c7-f365-4a4b-8f04-7d6555e5f2a3%3Adelegate-task%3Atc-lane-c3-1` | `t3/tc-C3` | 8 |
 | C2 | lane running (base includes C3) | `thread:delegated-task:command%3Amcp%3A8691df8e-7c80-42ab-a53a-8ba433861151%3Adelegate-task%3Atc-lane-c2-1` | `t3/tc-C2` | |
-| C6 | lane running (base includes C3) | `thread:delegated-task:command%3Amcp%3A8691df8e-7c80-42ab-a53a-8ba433861151%3Adelegate-task%3Atc-lane-c6-1` | `t3/tc-C6` | |
+| C6 | done, batch 9 | `thread:delegated-task:command%3Amcp%3A8691df8e-7c80-42ab-a53a-8ba433861151%3Adelegate-task%3Atc-lane-c6-1` | `t3/tc-C6` | 9 |
 | T2b | done, batch 8 | `thread:delegated-task:command%3Amcp%3Aab13b48e-740d-4505-b8ab-33c95f235f7b%3Adelegate-task%3Atc-lane-t2b-1` | `t3/tc-T2b` | 8 |
 | T3d | done, batch 7 | `thread:delegated-task:command%3Amcp%3Aab13b48e-740d-4505-b8ab-33c95f235f7b%3Adelegate-task%3Atc-lane-t3d-1` | `t3/tc-T3d` | 7 |
 | C4 | after W3C, C2 (lane shared with C6 where dependencies allow) | | | |
@@ -49,6 +49,7 @@ Lane ids are `thread:delegated-task:command%3Amcp%3Aad877be2-3b05-4573-b391-6500
 - Batch 7: T3d with three lead fixes (highlight offsets, KiCad key note on menu hits, menu hits only where the command is listed).
 - Batch 8: C3 and T2b with lead fixes (cancelled DRC, simulator key routing, per-platform differences list, key names off the Mac).
 - The PC seat lock failed once on 2026-12-12: compare `git rev-parse HEAD` at the start and end of a run, and treat exit 77 as no result.
+- Batch 9: C6 (advice rows) with copper shapes counted. Step 4 (via aspect ratio) skipped: no house page gives a plain figure.
 
 ## Seen in batch 3
 
