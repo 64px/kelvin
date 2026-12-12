@@ -44,23 +44,19 @@ fn set_defaults(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let Some(object) = value.as_object() else {
         return Err(CommandError::argument("defaults", "an object of lib_id to footprint text".to_string()));
     };
-    let mut clean = serde_json::Map::new();
     for (lib_id, footprint) in object {
-        let Some(footprint) = footprint.as_str().filter(|text| !text.is_empty()) else {
-            return Err(CommandError::argument("defaults", format!("{lib_id:?} needs a footprint text, not {footprint}")));
-        };
-        if lib_id.is_empty() {
-            return Err(CommandError::argument("defaults", "an empty lib_id".to_string()));
+        if !crate::sch::common::LibId::parse(lib_id).is_ok_and(|id| !id.lib_nickname.is_empty() && id.is_valid()) {
+            return Err(CommandError::argument("defaults", format!("Expected a library:symbol name, found {lib_id:?}.")));
         }
-        clean.insert(lib_id.clone(), json!(footprint));
+        if !footprint.as_str().is_some_and(|text| crate::sch::cvpcb::LibId::parse(text, false).is_ok_and(|id| id.is_valid())) {
+            return Err(CommandError::argument("defaults", format!("{lib_id} needs a LIBRARY:FOOTPRINT name.")));
+        }
     }
-    let count = clean.len();
-    let value = Value::Object(clean);
     commit.edit_project(|file| {
         file.set(KEY, value.clone());
         Ok(())
     })?;
-    commit.output(json!({ "defaults": value, "count": count }));
+    commit.output(json!({ "defaults": value, "count": object.len() }));
     Ok(())
 }
 

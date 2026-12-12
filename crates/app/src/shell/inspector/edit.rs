@@ -112,7 +112,13 @@ impl State {
         }
         let escaped = escape_string(text, EscapeContext::QuotedStr);
         let calls = ids.iter().map(|id| Call { command: "field.set".into(), args: json!({ "id": id.to_string(), "field": name, "text": escaped }) }).collect();
-        self.send(Transaction { label: LABEL.into(), author: Author::Human, calls })
+        self.send(Transaction { label: LABEL.into(), author: Author::Human, calls })?;
+        if name == "Footprint" {
+            for &id in ids {
+                super::super::footprint_offer::offer_for_symbol(self, id, text);
+            }
+        }
+        Ok(())
     }
 
     fn is_pin_row(&self, ids: &[Kiid]) -> bool {
@@ -301,13 +307,7 @@ impl State {
         } else {
             self.write(&name, &ids, |prop| value::parse(prop, &text, doc))
         };
-        let done = self.settle(&name, result, tx);
-        if done && name == "Footprint" {
-            for id in &ids {
-                super::super::footprint_offer::offer_for_symbol(self, *id, &text);
-            }
-        }
-        done
+        self.settle(&name, result, tx)
     }
 
     pub fn cancel_edit(&mut self, tx: &mut Tx) {

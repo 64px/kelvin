@@ -1,5 +1,10 @@
 use super::*;
 
+pub fn parts_dark(s: &mut State, name: &'static str) {
+    chooser_online::scene(s, name, false, true);
+    s.show_appearance_of_app(crate::theme::Appearance::Cold);
+}
+
 pub fn pad_place(s: &mut State) {
     footprint_editor::scene(s, "open");
     tools::pad_scene(s, "place");

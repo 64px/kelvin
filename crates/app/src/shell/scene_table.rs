@@ -126,18 +126,9 @@ Produce PCB")),
     ("parts-waiting", chooser_online::waiting_scene),
     ("parts-search", |s| chooser_online::scene(s, "AMS1117-3.3", false, true)),
     ("parts-offline", |s| chooser_online::scene(s, "C7777777", false, true)),
-    ("parts-search-dark", |s| {
-        chooser_online::scene(s, "AMS1117-3.3", false, true);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("parts-offline-dark", |s| {
-        chooser_online::scene(s, "C7777777", false, true);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("parts-imported-dark", |s| {
-        chooser_online::scene(s, "C900001", false, true);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
+    ("parts-search-dark", |s| stage::parts_dark(s, "AMS1117-3.3")),
+    ("parts-offline-dark", |s| stage::parts_dark(s, "C7777777")),
+    ("parts-imported-dark", |s| stage::parts_dark(s, "C900001")),
     ("chooser-columns", |s| {
         chooser::scene(s, "resistor", false);
         s.run(Action::SelectLibTreeColumns);
@@ -970,6 +961,10 @@ Produce PCB")),
     ("checks-menu", |s| checks::scene(s, "menu")),
     ("checks-power-flag-menu", |s| checks::scene(s, "power-flag-menu")),
     ("checks-power-flag-added", |s| checks::scene(s, "power-flag-added")),
+    ("checks-power-flag-left", |s| checks::flag_direction(s, -1, 0)),
+    ("checks-power-flag-right", |s| checks::flag_direction(s, 1, 0)),
+    ("checks-power-flag-up", |s| checks::flag_direction(s, 0, -1)),
+    ("checks-power-flag-down", |s| checks::flag_direction(s, 0, 1)),
     ("footprint-offer", footprint_offer::scene),
     ("checks-drc", |s| checks::scene(s, "drc")),
     ("checks-problem", |s| checks::scene(s, "problem")),

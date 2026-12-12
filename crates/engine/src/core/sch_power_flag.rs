@@ -38,7 +38,7 @@ pub(super) const ADD_POWER_FLAG: CommandDef = CommandDef {
 };
 
 const ANGLES: [i64; 4] = [0, 90, 180, 270];
-const EXPECTED_ANGLE: i64 = 90;
+
 fn max_error() -> i32 {
     DrawingSettings::default().max_error
 }
@@ -48,13 +48,13 @@ fn add_power_flag(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
     let at = point_iu("at", args.point("at"))?;
     commit
         .design()
-        .symbol_library("power")
+        .library_manager.row(crate::library::LibraryKind::Symbol, "power")
         .map_err(|_| CommandError::Refused("the power library is not in the symbol library table; add it in Preferences > Manage Symbol Libraries".to_string()))?;
     let flag_id = LibId::parse("power:PWR_FLAG").expect("a library:symbol name");
     let flag_lib = cached_lib_symbol(commit, &flag_id)?;
     let screen = commit.design().screen(doc);
     let host = screen.items.iter().find_map(|item| match item {
-        SchItem::Symbol(symbol) if wires::symbol_pins(symbol, screen.lib_symbols.get(&symbol.sch_symbol_library_name())).iter().any(|pin| pin.position == at) => Some(symbol.clone()),
+        SchItem::Symbol(symbol) if wires::symbol_pins(symbol, screen.lib_symbols.get(&symbol.sch_symbol_library_name())).iter().any(|pin| pin.position == at) => Some(symbol),
         _ => None,
     });
     let Some(host) = host else {
@@ -69,7 +69,7 @@ fn add_power_flag(commit: &mut Commit, args: &Args) -> Result<(), CommandError> 
         };
         return Err(CommandError::Refused(words));
     }
-    let angle = free_angle(&host, &flag_lib, &flag_id, at, commit.design().screen(doc));
+    let angle = free_angle(host, &flag_lib, &flag_id, at, screen);
     let id = Kiid::random();
     let document = commit.design().name(doc);
     let placed = json!({
@@ -89,29 +89,31 @@ fn net_of(doc: DocId, commit: &Commit, at: V2) -> (String, bool) {
     let DocId::Screen(screen_index) = doc else { return (String::new(), false) };
     let resolver = Resolver::new(design.schematic(), Vec::new(), design.text_vars.clone());
     let graph = recalculate(design, &resolver);
-    let Some(item) = graph.table.items.iter().position(|item| item.ty == ItemType::Pin && item.screen == screen_index && item.start == at) else {
-        return (String::new(), false);
-    };
-    let Some(subgraph) = graph.subgraph_for_item(item) else { return (String::new(), false) };
-    let net = graph.subgraph_net_name(subgraph);
-    let driven = graph.table.items.iter().enumerate().any(|(other, entry)| {
-        if entry.ty != ItemType::Pin || graph.subgraph_for_item(other) != Some(subgraph) {
-            return false;
+    let mut net = String::new();
+    for ((name, _), subgraphs) in graph.net_map.iter() {
+        let mut pins = subgraphs.iter().flat_map(|&sg| &graph.subgraphs[sg].items)
+            .map(|&id| graph.item(id))
+            .filter(|item| item.ty == ItemType::Pin);
+        if !pins.clone().any(|item| item.screen == screen_index && item.start == at) {
+            continue;
         }
-        if entry.pin.as_ref().is_some_and(|pin| pin.electrical == PinType::PowerOut) {
-            return true;
+        if pins.any(|entry| {
+            entry.pin.as_ref().is_some_and(|pin| pin.electrical == PinType::PowerOut)
+                || matches!(&design.screen(DocId::Screen(entry.screen)).items[entry.index],
+                    SchItem::Symbol(symbol) if symbol.lib_id.item_name.eq_ignore_ascii_case("PWR_FLAG"))
+        }) {
+            return (name.clone(), true);
         }
-        let screen = design.screen(DocId::Screen(entry.screen));
-        matches!(screen.items.get(entry.index), Some(SchItem::Symbol(symbol)) if symbol.lib_id.item_name.eq_ignore_ascii_case("PWR_FLAG"))
-    });
-    (net, driven)
+        net.clone_from(name);
+    }
+    (net, false)
 }
 
 fn free_angle(host: &Symbol, flag_lib: &crate::sch::LibSymbol, flag_id: &LibId, at: V2, screen: &crate::sch::screen::Screen) -> i64 {
     let host_lib = screen.lib_symbols.get(&host.sch_symbol_library_name());
     let host_box = symbol_body_bbox(host, host_lib, false, max_error());
+    let mut flag = new_symbol(flag_lib, flag_id, at, 1, 1);
     for angle in ANGLES {
-        let mut flag = new_symbol(flag_lib, flag_id, at, 1, 1);
         flag.transform.set_orientation(orientation(angle, "none"));
         if !symbol_body_bbox(&flag, Some(flag_lib), false, max_error()).intersects(&host_box) {
             return angle;
@@ -128,24 +130,6 @@ mod tests {
 
     use super::*;
     use super::super::sch_import_tests::{call, project};
-
-    fn pin_at(engine: &crate::core::Engine, lib_id: &str, at: [i64; 2]) -> (V2, Kiid, String) {
-        let design = engine.design();
-        let doc = design.documents().into_iter().find(|doc| matches!(doc, DocId::Screen(_))).unwrap();
-        let screen = design.screen(doc);
-        for item in &screen.items {
-            let SchItem::Symbol(symbol) = item else { continue };
-            if symbol.lib_id.format() != lib_id {
-                continue;
-            }
-            for pin in wires::symbol_pins(symbol, screen.lib_symbols.get(&symbol.sch_symbol_library_name())) {
-                if [i64::from(pin.position.x) * 100, i64::from(pin.position.y) * 100] == at {
-                    return (pin.position, symbol.uuid, screen.lib_symbols.get(&symbol.sch_symbol_library_name()).map_or_else(String::new, |_| symbol.sch_symbol_library_name()));
-                }
-            }
-        }
-        panic!("no {lib_id} pin at {at:?}");
-    }
 
     fn placed_flag(engine: &crate::core::Engine) -> Option<(Symbol, V2)> {
         let design = engine.design();
@@ -181,7 +165,7 @@ mod tests {
             .apply_batch(&[call("symbol.add_power_flag", json!({ "document": "p.kicad_sch", "at": [i64::from(pin.x) * 100, i64::from(pin.y) * 100] }))])
             .unwrap();
         let output = applied.output.last().expect("the reply");
-        assert_eq!(output["angle"], json!(EXPECTED_ANGLE), "{output}");
+        assert_eq!(output["angle"], json!(90), "{output}");
         let (flag, flag_pin) = placed_flag(&engine).expect("the flag is placed");
         assert_eq!(flag_pin, pin, "the flag pin lands on the host pin");
         let design = engine.design();
@@ -205,9 +189,13 @@ mod tests {
     fn a_net_with_a_flag_is_refused() {
         let (_dir, mut engine) = project("power-flag-net");
         engine.apply_batch(&[call("symbol.place", json!({ "document": "p.kicad_sch", "lib_id": "Device:R", "at": [25_400_000, 25_400_000] }))]).unwrap();
-        let (pin, _, _) = pin_at(&engine, "Device:R", [25_400_000, 25_400_000 - 3_810_000]);
-        let at = [i64::from(pin.x) * 100, i64::from(pin.y) * 100];
-        engine.apply_batch(&[call("symbol.place", json!({ "document": "p.kicad_sch", "lib_id": "power:PWR_FLAG", "at": at }))]).unwrap();
+        let at = [25_400_000, 21_590_000];
+        let remote = [35_560_000, 21_590_000];
+        engine.apply_batch(&[
+            call("label.add", json!({ "document": "p.kicad_sch", "at": at, "text": "VDD" })),
+            call("label.add", json!({ "document": "p.kicad_sch", "at": remote, "text": "VDD" })),
+            call("symbol.place", json!({ "document": "p.kicad_sch", "lib_id": "power:PWR_FLAG", "at": remote })),
+        ]).unwrap();
         let refused = engine.apply_batch(&[call("symbol.add_power_flag", json!({ "document": "p.kicad_sch", "at": at }))]).unwrap_err();
         let message = refused.to_string();
         assert!(message.contains("already has a PWR_FLAG"), "{message}");

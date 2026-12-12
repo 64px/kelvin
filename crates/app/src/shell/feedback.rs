@@ -93,6 +93,7 @@ pub struct Feedback {
     pub saved_at: Option<f64>,
     pub inline: Option<(String, String)>,
     pub footprint_offer: Option<(String, String)>,
+    pub footprint_project: Option<std::path::PathBuf>,
     pub footprint_offers: Vec<(String, String)>,
     pub footprint_offered: std::collections::HashSet<String>,
 }

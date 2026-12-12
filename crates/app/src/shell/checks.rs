@@ -317,27 +317,44 @@ fn power_flag(s: &mut State, added: bool) {
     use kelvin_engine::sch::erc::item::ErcCode;
     use kelvin_engine::sch::screen::SchItem;
     s.set_view(super::View::Schematic);
-    let flag = s.engine.as_ref().and_then(|engine| {
-        let design = engine.design();
-        design.documents().into_iter().filter(|doc| matches!(doc, kelvin_engine::core::DocId::Screen(_))).find_map(|doc| {
-            design.screen(doc).items.iter().find_map(|item| match item {
-                SchItem::Symbol(symbol) if symbol.lib_id.item_name.eq_ignore_ascii_case("PWR_FLAG") => Some(symbol.uuid),
-                _ => None,
-            })
-        })
-    });
-    if let Some(id) = flag {
-        let _ = s.engine_apply(Call { command: "item.delete".into(), args: serde_json::json!({ "ids": [id.to_string()] }) });
+    let Some(schematic) = s.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref()) else { return };
+    let flags: Vec<_> = schematic.screens.iter().flat_map(|loaded| loaded.screen.items.iter()).filter_map(|item| match item {
+        SchItem::Symbol(symbol) if symbol.lib_id.item_name == "PWR_FLAG" => Some(symbol.uuid.to_string()),
+        _ => None,
+    }).collect();
+    if !flags.is_empty()
+        && let Err(error) = s.engine_apply(Call { command: "item.delete".into(), args: serde_json::json!({ "ids": flags }) })
+    {
+        return s.toast("Flags not removed", error, false);
     }
     s.run(Action::RunErc);
     s.wait_for_check();
     let Some(index) = s.checks.erc.as_ref().and_then(|found| found.markers.markers.iter().position(|marker| marker.code == ErcCode::PowerpinNotDriven)) else { return };
     let Some(id) = s.checks.id_at(Checker::Electrical, index) else { return };
+    s.travel_to_violation(id);
     if added {
         edit::pick_now(s, CheckPick::AddPowerFlag(id));
     } else {
         edit::marker_menu(s, id, [1136.0, 199.0, 1424.0, 199.0 + space::ROW_H]);
     }
+}
+
+pub(super) fn flag_direction(s: &mut State, dx: i32, dy: i32) {
+    use kelvin_engine::core::Call;
+    use serde_json::json;
+    s.set_view(super::View::Schematic);
+    let Some(document) = super::palette::form::sheet_of(s).0 else { return };
+    let center = 25_400_000;
+    let at = [center + dx * 3_810_000, center + dy * 3_810_000];
+    let angle = if dx == 0 { 0 } else { 90 };
+    let calls = [
+        Call { command: "symbol.place".into(), args: json!({ "document": document, "lib_id": "Device:R", "at": [center, center], "angle": angle, "annotate": true }) },
+        Call { command: "symbol.add_power_flag".into(), args: json!({ "document": document, "at": at }) },
+    ];
+    if let Err(error) = s.engine_apply_all(&calls) {
+        return s.toast("Flag not placed", error, false);
+    }
+    s.canvases[super::SHEET].jump_to(([254_000.0, 254_000.0], 0.004));
 }
 
 fn marked(s: &mut State, name: &str) {

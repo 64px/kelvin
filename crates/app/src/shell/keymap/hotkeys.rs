@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use kelvin_engine::action::hotkey_store::HotkeyStore;
 use kelvin_engine::action::hotkeys_basic::*;
 use kelvin_engine::action::BoundAction;
-pub(super) use kelvin_engine::action::default_bindings;
+use kelvin_engine::action::default_bindings;
 
 use super::Scope;
 
@@ -22,7 +22,7 @@ pub fn command_scope(def: &kelvin_engine::core::CommandDef) -> Scope {
     }
 }
 
-pub(super) struct UserHotkeys {
+pub(in crate::shell) struct UserHotkeys {
     pub(super) keys: HashMap<&'static str, (i32, i32)>,
     pub(super) bound: Vec<BoundAction<'static>>,
 }
@@ -35,7 +35,7 @@ pub(super) fn kicad_hotkeys(settings_dir: Option<&std::path::Path>) -> UserHotke
     kicad_hotkeys_of(bound)
 }
 
-pub(super) fn kicad_hotkeys_of(bound: Vec<BoundAction<'static>>) -> UserHotkeys {
+pub(in crate::shell) fn kicad_hotkeys_of(bound: Vec<BoundAction<'static>>) -> UserHotkeys {
     let store = HotkeyStore::init(bound.clone(), false);
     let mut keys = HashMap::new();
     for hotkey in store.get_sections().iter().flat_map(|section| &section.hot_keys) {

@@ -173,15 +173,14 @@ fn the_marker_menu_offers_the_flag_only_for_power_pin_not_driven() {
     let pick = menu_pick(&s, "Add PWR_FLAG to this net");
     assert_eq!(pick, CheckPick::AddPowerFlag(id));
 
-    let other = s.checks.erc.as_ref().unwrap().markers.markers.iter().position(|marker| marker.code != ErcCode::PowerpinNotDriven).expect("another marker");
-    let other_id = s.checks.id_at(Checker::Electrical, other).unwrap();
-    marker_menu(&mut s, other_id, [0.0; 4]);
-    let labels: Vec<String> = s.palette.menu.as_ref().unwrap().rows.iter().filter_map(|row| match row {
-        super::super::super::palette::menu::Row::Item { label, .. } => Some(label.clone()),
-        _ => None,
-    }).collect();
-    assert!(!labels.iter().any(|label| label == "Add PWR_FLAG to this net"), "{labels:?}");
-
+    for other in [ErcCode::PinNotDriven, ErcCode::PinToPinWarning] {
+        s.checks.erc.as_mut().unwrap().markers.markers[index].code = other;
+        marker_menu(&mut s, id, [0.0; 4]);
+        assert!(!s.palette.menu.as_ref().unwrap().rows.iter().any(|row| matches!(row,
+            super::super::super::palette::menu::Row::Item { label, .. } if label == "Add PWR_FLAG to this net"
+        )), "{other:?}");
+    }
+    s.checks.erc.as_mut().unwrap().markers.markers[index].code = ErcCode::PowerpinNotDriven;
     marker_menu(&mut s, id, [0.0; 4]);
     let pick = menu_pick(&s, "Add PWR_FLAG to this net");
     let before: Vec<u32> = s.doc.violations.iter().map(|violation| violation.id).collect();

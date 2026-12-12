@@ -1,7 +1,7 @@
 use kelvin_engine::core::args::schema;
 use std::path::Path;
 
-use kelvin_engine::core::{ArgDef, Call, CommandDef, CommandError, Diff, DocId, Engine, find_command};
+use kelvin_engine::core::{ArgDef, Call, CommandDef, CommandError, Diff, Engine, find_command};
 use kelvin_engine::libeval::numeric::NumericEvaluator;
 use kelvin_engine::properties::CoordType;
 use kelvin_engine::libeval::units::EdaUnits;
@@ -1080,7 +1080,7 @@ pub fn apply(s: &mut State) {
     let then_steps = move |s: &mut State| {
         if carried.command == "field.set" && carried.args["field"] == "Footprint" {
             if let (Some(id), Some(text)) = (carried.args["id"].as_str().and_then(kelvin_engine::kiid::Kiid::parse), carried.args["text"].as_str()) {
-                let text = kelvin_engine::sch::common::unescape_string(text);
+                let text = kelvin_engine::font::strings::unescape_string(text);
                 super::super::footprint_offer::offer_for_symbol(s, id, &text);
             }
         }

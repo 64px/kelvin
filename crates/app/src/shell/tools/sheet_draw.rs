@@ -893,7 +893,8 @@ fn place_call(s: &mut State, at: V2) -> Option<Call> {
     let annotate = s.ui.eeschema.annotation_automatic;
     let power_symbols = s.ui.eeschema.drawing_new_power_symbols;
     let autoplace = s.ui.eeschema.autoplace_fields_enable;
-    let placing = draw(s)?.placing.as_ref()?;
+    let Some(Active::SheetDraw(tool)) = &s.tools.active else { return None };
+    let placing = tool.placing.as_ref()?;
     if placing.linked {
         return Some(Call { command: "design_block.place_linked".into(), args: json!({ "group": placing.lib_id, "at": nm(at) }) });
     }
@@ -913,6 +914,7 @@ fn place_call(s: &mut State, at: V2) -> Option<Call> {
 fn placement_footprint(s: &State, lib_id: &str) -> Option<String> {
     let engine = s.engine.as_ref()?;
     let file = &engine.project.as_ref()?.file;
+    footprint_defaults::lookup(file, lib_id)?;
     let lib = engine.design().library_manager.symbol(lib_id).ok()?;
     let own = lib.field(FieldId::Footprint).map_or("", |field| field.text.text.as_str());
     footprint_defaults::placement_default(file, lib_id, own)
@@ -1364,15 +1366,8 @@ mod tests {
 
     #[test]
     fn the_placed_part_starts_with_the_offered_default() {
-        use kelvin_engine::sch::screen::SchItem;
         let mut s = schematic();
-        let document = sheet_of(&s).0.unwrap();
-        s.engine_call(Call { command: "symbol.place".into(), args: json!({ "document": document, "lib_id": "Device:R", "at": nm(v(50_800, 50_800)), "annotate": true }) });
-        let first = items(&s).into_iter().find_map(|item| match item {
-            SchItem::Symbol(symbol) if symbol.position == v(50_800, 50_800) => Some(symbol.uuid),
-            _ => None,
-        }).expect("the first R is placed");
-        super::super::super::footprint_offer::offer_for_symbol(&mut s, first, "Resistor_SMD:R_0402_1005Metric");
+        super::super::super::footprint_offer::scene(&mut s);
         s.run(Action::UseFootprintDefault);
         start_placing_shape(&mut s, "Device:R".to_string(), false, None, None);
         let call = place_call(&mut s, v(76_200, 50_800)).expect("the tool places the next R");

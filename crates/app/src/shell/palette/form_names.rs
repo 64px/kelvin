@@ -7,7 +7,7 @@ use super::super::State;
 
 pub type Named = Vec<(String, String)>;
 
-pub(super) fn current_document(s: &State) -> Option<String> {
+pub fn current_document(s: &State) -> Option<String> {
     let design = s.engine.as_ref()?.design();
     match (s.ui.view, &s.sheets, &design.schematic) {
         (View::Schematic, Some(sheets), Some(schematic)) => {
@@ -20,7 +20,7 @@ pub(super) fn current_document(s: &State) -> Option<String> {
     }
 }
 
-pub(super) fn sheet_of(s: &State) -> (Option<String>, Option<String>) {
+pub fn sheet_of(s: &State) -> (Option<String>, Option<String>) {
     match (s.ui.view, &s.sheets) {
         (View::Schematic, Some(sheets)) => (current_document(s), Some(sheets.entries[sheets.current].page.clone())),
         _ => (None, None),

@@ -378,17 +378,16 @@ fn delete_marker(s: &mut State, id: u32) {
 }
 
 fn add_power_flag(s: &mut State, id: u32) {
-    let Some(index) = s.checks.index_of(s.checks.shown, id) else { return };
+    let Some(index) = s.checks.index_of(Checker::Electrical, id) else { return };
     let Some(marker) = s.checks.erc.as_ref().and_then(|found| found.markers.markers.get(index)) else { return };
     if marker.code != ErcCode::PowerpinNotDriven {
         return;
     }
     let at = marker.position;
-    let sheet = marker.sheet.clone();
-    let mut args = json!({ "at": [i64::from(at.x) * 100, i64::from(at.y) * 100] });
-    if let Some(document) = document_of_sheet(s, &sheet) {
-        args["document"] = json!(document);
-    }
+    let Some(document) = document_of_sheet(s, &marker.sheet) else {
+        return s.toast("PWR_FLAG not added", "The marked sheet is no longer open.", false);
+    };
+    let args = json!({ "document": document, "at": [i64::from(at.x) * 100, i64::from(at.y) * 100] });
     match s.engine_apply(Call { command: "symbol.add_power_flag".into(), args }) {
         Ok(_) => {
             let net = s.last_output["net"].as_str().unwrap_or_default().to_string();
@@ -401,7 +400,7 @@ fn add_power_flag(s: &mut State, id: u32) {
 
 fn document_of_sheet(s: &State, sheet: &str) -> Option<String> {
     let design = s.engine.as_ref()?.design();
-    let schematic = design.schematic();
+    let schematic = design.schematic.as_ref()?;
     let entry = schematic.hierarchy.iter().find(|entry| entry.path.as_string() == sheet)?;
     Some(design.name(kelvin_engine::core::DocId::Screen(entry.screen)))
 }

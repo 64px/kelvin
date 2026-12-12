@@ -5,7 +5,6 @@ mod lookup;
 pub(super) mod differs;
 mod platform;
 pub mod editor;
-
 use std::{collections::HashMap, path::{Path, PathBuf}};
 
 use kelvin_engine::action::{BoundAction, find_action};
@@ -17,7 +16,8 @@ pub use lookup::pcb_action_named;
 pub(super) use lookup::{KeyHit, KeySource, action_named, differing};
 use super::{State, tools::edit_keys::Edit};
 pub use hotkeys::command_scope;
-pub(super) use hotkeys::{UserHotkeys, command_of, default_bindings, kicad_hotkeys, kicad_hotkeys_of};
+use hotkeys::{UserHotkeys, command_of, kicad_hotkeys};
+#[cfg(test)] pub(super) use hotkeys::kicad_hotkeys_of;
 pub use platform::{MAC_RESERVED, alt_name, kicad_caps, mod_name, needs_fn, session_settings_dir};
 use platform::{save_preset_in, saved_preset_in};
 use crate::dialogs::session_only;
