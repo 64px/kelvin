@@ -1,8 +1,9 @@
 // Port of KiCad 10.0.8 pcb_calculator/calculator_panels/panel_board_class.cpp.
 
+use crate::shell::chrome::Cut;
 use kelvin_engine::core::Engine;
 use kelvin_engine::settings::pcb_calculator_settings::PcbCalculatorSettings;
-use rune::{El, col, row, text};
+use rune::{El, col, row};
 use serde_json::{Value, json};
 
 use crate::calculator::form::{Body, ChoiceSpec, Event, Form, Panel, Row, ask, number};
@@ -56,7 +57,7 @@ fn cell(s: &State, content: String, width: f32, strong: bool) -> El {
         .h(space::ROW_H)
         .px(8.0)
         .items_center()
-        .child(text(content).font(if strong { ty::LABEL_STRONG } else { ty::FIGURE }).color(if strong { c.ink_muted } else { c.ink }).truncate())
+        .child(Cut::Tail.text(content).font(if strong { ty::LABEL_STRONG } else { ty::FIGURE }).color(if strong { c.ink_muted } else { c.ink }))
 }
 
 fn view(s: &State, calculator: &Calculator, form: &Form) -> El {
