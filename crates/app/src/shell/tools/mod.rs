@@ -204,6 +204,7 @@ pub struct Tools {
     pub press: Option<Drag>,
     pub keyed: Option<[f32; 2]>,
     pub hint: hint::Hint,
+    pin_card: Option<probe::PinCard>,
     router: Option<route::Worker>,
 }
 
@@ -675,6 +676,8 @@ pub use delete_tool::start as start_delete_tool;
 
 #[cfg(test)]
 pub use delete_tool::delete_at as delete_at_for_tests;
+
+pub(super) use probe::show_pin;
 
 pub fn start_probe(s: &mut State) {
     probe::start(s, Active::Probe);
@@ -1315,7 +1318,7 @@ pub fn overlay(s: &State) -> Vec<El> {
     out.extend(bounding_boxes::overlay(s));
     out.extend(group_frame::overlay(s));
     out.extend(autoroute_card::overlay(s));
-    out.extend(hint::view(s));
+    out.extend(probe::card(s).or_else(|| hint::view(s)));
     out
 }
 

@@ -5,7 +5,7 @@ use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
 use serde_json::{Value, json};
 
 use super::{SimModelDialog, SimTarget, TITLE};
-use crate::shell::State;
+use crate::shell::{List, State, chrome, parts};
 use crate::shell::chrome::group_label;
 use crate::shell::dialog_shell;
 use crate::shell::palette::form::chip;
@@ -15,9 +15,8 @@ const WIDTH: f32 = 1080.0;
 const LIBRARY_PATH_CHARS: usize = 34;
 const HEIGHT: f32 = 700.0;
 const SIDE_W: f32 = 340.0;
-const ROW_H: f32 = 28.0;
-const SIDE_LIST_ROWS: usize = 16;
-const TYPE_LIST_ROWS: usize = 8;
+const ROW_H: f32 = space::ROW_H;
+const MODEL_H: f32 = 44.0;
 const CODE_H: f32 = 132.0;
 const IBIS_CODE_H: f32 = 56.0;
 const PINS_H: f32 = 168.0;
@@ -28,19 +27,29 @@ fn text_of<'a>(value: &'a Value, key: &str) -> &'a str {
 }
 
 fn choice_row(c: &Colors, key: String, label: String, on: bool, edit: Value) -> El {
-    row()
-        .key(key)
-        .h(ROW_H)
-        .px(12.0)
-        .items_center()
-        .cursor(Cursor::Pointer)
-        .focusable(true)
-        .role("row")
-        .checked(on)
-        .label(label.clone())
-        .fill(if on { c.accent_wash } else { Color::TRANSPARENT })
-        .on_press(move |s: &mut State| s.sim_model_edit(edit.clone()))
-        .child(text(label).font(ty::LABEL).color(c.ink).truncate().min_w(0.0))
+    let line = row().key(key).h(ROW_H).px(space::ROW_PAD).items_center().radius(radius::ROW)
+        .cursor(Cursor::Pointer).press(c.pressed).focusable(true).role("row").checked(on)
+        .label(label.clone()).on_press(move |s: &mut State| s.sim_model_edit(edit.clone()))
+        .child(text(label.clone()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(c.ink).truncate().min_w(0.0).help_when_truncated(label));
+    line.fill(if on { c.active } else { Color::TRANSPARENT })
+}
+
+fn filter(d: &SimModelDialog, label: &'static str) -> El {
+    let field = TextInput::new(&d.filter).width(None).height(ROW_H).label(label).placeholder(label).leading_icon(&rune_kit::glyphs::SEARCH)
+        .on_edit(|s: &mut State| &mut super::panel(s).filter)
+        .clear_button().on_action(|s: &mut State, _| super::panel(s).filter = rune::TextEdit::new(""))
+        .build(&d.kit).key("sim-model-search");
+    col().px(space::ROW_PAD).pb(4.0).child(field)
+}
+
+fn choices(s: &State, id: List, key: &'static str, rows: Vec<El>, empty: &str, row_h: f32) -> El {
+    let c = &s.theme.c;
+    let body = if rows.is_empty() {
+        row().px(8.0).h(ROW_H).items_center().child(text(empty.to_owned()).font(ty::LABEL).color(c.ink_muted))
+    } else {
+        chrome::glide(id, chrome::hovered(s, id), row_h, rows.len(), rows, c)
+    };
+    scroll_list(key, vec![body]).px(space::ROW_PAD)
 }
 
 fn whole_rows_list(key: &'static str, rows: Vec<El>, visible: usize) -> El {
@@ -77,7 +86,21 @@ fn shortened(path: &str) -> String {
     format!("\u{2026}{whole_names}")
 }
 
-fn library_side(d: &SimModelDialog, c: &Colors) -> El {
+fn model_description(name: &str, device: &str) -> String {
+    if device == "Diode" {
+        let code = name.to_ascii_uppercase();
+        let kind = code.trim_start_matches('D').trim_start_matches(['_', '-']);
+        match kind {
+            "FAST" => return "Fast diode".into(),
+            "POWER" => return "Power diode".into(),
+            "SWITCH" => return "Switching diode".into(),
+            _ => {}
+        }
+    }
+    if device.is_empty() { "Library model".into() } else { device.to_owned() }
+}
+
+fn library_side(s: &State, d: &SimModelDialog, c: &Colors) -> El {
     let input = TextInput::new(&d.library)
         .width(None)
         .label("Library file")
@@ -117,15 +140,25 @@ fn library_side(d: &SimModelDialog, c: &Colors) -> El {
     let embed_box = Checkbox::new(d.embed).label(embed_label).on_toggle(|s: &mut State| s.sim_model_toggle_embed()).build(&d.kit).key("sim-library-embed");
     let library = &d.view["library"];
     let chosen = text_of(library, "model");
-    let rows: Vec<El> = library["models"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .enumerate()
-        .map(|(index, name)| choice_row(c, format!("sim-model-{index}"), name.to_owned(), name == chosen, json!({ "op": "choose_model", "name": name })))
-        .collect();
-    let empty = rows.is_empty();
+    let query = d.filter.text.trim().to_lowercase();
+    let models = library["models"].as_array().map_or(&[][..], Vec::as_slice);
+    let rows = models.iter().enumerate().filter_map(|(index, model)| {
+        let name = model.as_str()?;
+        let description = model_description(name, library["descriptions"][index].as_str().unwrap_or_default());
+        if !name.to_lowercase().contains(&query) && !description.to_lowercase().contains(&query) {
+            return None;
+        }
+        let selected = name == chosen;
+        let title = format!("{name}, {description}");
+        let name = name.to_owned();
+        let line = col().key(format!("sim-model-{index}")).h(MODEL_H).px(space::ROW_PAD).justify_center().radius(radius::ROW)
+            .cursor(Cursor::Pointer).press(c.pressed).focusable(true).role("row").checked(selected).label(title)
+            .child(text(name.clone()).font(if selected { ty::MONO_STRONG } else { ty::MONO }).color(c.ink).truncate().help_when_truncated(name.clone()))
+            .child(text(description.clone()).font(ty::LABEL).color(c.ink_muted).truncate().help_when_truncated(description))
+            .on_press(move |s: &mut State| s.sim_model_edit(json!({ "op": "choose_model", "name": name })));
+        Some(chrome::row_state(line, c, if selected { chrome::RowState::Selected } else { chrome::RowState::Rest }))
+    }).collect();
+    let empty = if models.is_empty() { "No models in this library." } else { "No matching models. Try another name." };
     col()
         .grow(1.0)
         .min_h(0.0)
@@ -133,19 +166,22 @@ fn library_side(d: &SimModelDialog, c: &Colors) -> El {
         .child(path)
         .child(row().h(32.0).px(12.0).items_center().child(embed_box))
         .child(group_label(c, "Model"))
-        .children(empty.then(|| row().px(12.0).h(ROW_H).items_center().child(text("The library holds no model.").font(ty::LABEL).color(c.ink_muted))))
-        .children((!empty).then(|| scroll_list("sim-models", rows)))
+        .child(filter(d, "Search models"))
+        .child(choices(s, List::SimulationModels, "sim-models", rows, empty, MODEL_H))
 }
 
-fn builtin_side(d: &SimModelDialog, c: &Colors) -> El {
+fn builtin_side(s: &State, d: &SimModelDialog, c: &Colors) -> El {
+    let query = d.filter.text.trim().to_lowercase();
     let devices: Vec<El> = d.view["devices"]
         .as_array()
         .into_iter()
         .flatten()
         .enumerate()
+        .filter(|(_, device)| ["device", "description"].iter().any(|key| text_of(device, key).to_lowercase().contains(&query)))
         .map(|(index, device)| {
             let field = text_of(device, "device");
             choice_row(c, format!("sim-device-{index}"), text_of(device, "description").to_owned(), device["selected"] == true, json!({ "op": "choose_device", "device": field }))
+                .child(spacer()).child(text(field.to_owned()).font(ty::MONO).color(c.ink_muted))
         })
         .collect();
     let types: Vec<El> = d.view["types"]
@@ -155,41 +191,45 @@ fn builtin_side(d: &SimModelDialog, c: &Colors) -> El {
         .enumerate()
         .map(|(row_index, model)| {
             let description = text_of(model, "description");
-            let label = if description.is_empty() { "Default".to_owned() } else { description.to_owned() };
+            let label = match description {
+                "" => "Default",
+                "VBIC" => "VBIC · Vertical bipolar intercompany model",
+                "HICUM level 2" => "HICUM · High-current model, level 2",
+                other => other,
+            }.to_owned();
             choice_row(c, format!("sim-type-{row_index}"), label, model["selected"] == true, json!({ "op": "choose_type", "type": model["index"] }))
         })
         .collect();
-    let type_rows = types.len().min(TYPE_LIST_ROWS);
-    let device_rows = SIDE_LIST_ROWS - type_rows;
-    col()
-        .grow(1.0)
-        .min_h(0.0)
+    let type_h = types.len().clamp(1, 5) as f32 * ROW_H;
+    col().grow(1.0).min_h(0.0)
         .child(group_label(c, "Device"))
-        .child(whole_rows_list("sim-devices", devices, device_rows))
+        .child(filter(d, "Search devices"))
+        .child(choices(s, List::SimulationDevices, "sim-devices", devices, "No matching devices. Try another name.", ROW_H))
         .child(group_label(c, "Device type"))
-        .child(whole_rows_list("sim-types", types, type_rows))
+        .child(col().h(type_h).child(choices(s, List::SimulationTypes, "sim-types", types, "No device types.", ROW_H)))
 }
 
-fn side(d: &SimModelDialog, c: &Colors) -> El {
-    let body = if text_of(&d.view, "source") == "library" { library_side(d, c) } else { builtin_side(d, c) };
+fn side(s: &State, d: &SimModelDialog, c: &Colors) -> El {
+    let body = if text_of(&d.view, "source") == "library" { library_side(s, d, c) } else { builtin_side(s, d, c) };
     col().w(SIDE_W).shrink().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(source_switch(d, c)).child(body)
 }
 
-fn param_input(d: &SimModelDialog, c: &Colors, index: usize, param: &Value) -> El {
+fn param_input(d: &SimModelDialog, c: &Colors, index: usize, param: &Value, hint: &str) -> El {
     let choices: Vec<&str> = param["choices"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     let name = text_of(param, "name").to_owned();
     if choices.is_empty() {
         let input = TextInput::new(&d.params[index].edit)
             .width(None)
             .label(text_of(param, "label"))
+            .description(hint)
             .text_style(ty::FIGURE)
-            .height(ROW_H)
+            .height(space::FIELD_H)
             .on_edit(move |s: &mut State| &mut s.sim_model_dialog.as_mut().expect("open").params[index].edit)
             .on_change(move |s: &mut State, _| s.sim_model_param_edited(index))
             .on_submit(|s: &mut State, _| s.sim_model_edit(json!({ "op": "evaluate_params" })))
             .build(&d.kit)
             .key(format!("sim-param-{name}"));
-        return row().fill(c.well).radius(radius::ROW).border(0.5, c.edge).w(200.0).shrink().child(input.grow(1.0).min_w(0.0));
+        return input.w(200.0);
     }
     let current = text_of(param, "value");
     let current = if current.is_empty() { text_of(param, "default") } else { current };
@@ -202,7 +242,7 @@ fn param_input(d: &SimModelDialog, c: &Colors, index: usize, param: &Value) -> E
 }
 
 fn ibis_list(c: &Colors, key: &'static str, title: &'static str, empty: &'static str, rows: Vec<El>) -> El {
-    let body = if rows.is_empty() { row().px(12.0).h(ROW_H).items_center().child(text(empty).font(ty::LABEL).color(c.ink_muted)) } else { scroll_list(key, rows) };
+    let body = if rows.is_empty() { row().px(12.0).h(ROW_H).items_center().child(text(empty).font(ty::LABEL).color(c.ink_muted)) } else { whole_rows_list(key, rows, 4) };
     col().grow(1.0).min_w(0.0).h(IBIS_LIST_H).child(group_label(c, title)).child(body)
 }
 
@@ -274,18 +314,24 @@ fn params_list(d: &SimModelDialog, c: &Colors) -> El {
                 continue;
             }
             let unit = text_of(param, "unit");
+            let label = text_of(param, "label").to_owned();
             let default = text_of(param, "default");
-            let hint = [(!default.is_empty()).then(|| format!("default {default}")), (!unit.is_empty()).then(|| unit.to_owned())].into_iter().flatten().collect::<Vec<_>>().join(" \u{b7} ");
-            sections.push(
-                row()
-                    .h(ROW_H + 4.0)
-                    .px(24.0)
-                    .gap(12.0)
-                    .items_center()
-                    .child(text(text_of(param, "label").to_owned()).font(ty::LABEL).color(c.ink).truncate().grow(1.0).min_w(0.0))
-                    .child(param_input(d, c, position, param))
-                    .child(text(hint).font(ty::MICRO).color(c.ink_muted).w(120.0).shrink().truncate()),
-            );
+            let hint = if param["choices"].as_array().is_some_and(|choices| !choices.is_empty()) {
+                String::new()
+            } else if !default.is_empty() {
+                let value = format!("{default} {unit}");
+                format!("Leave empty for default ({})", value.trim())
+            } else if text_of(param, "name") == "temp" && unit == "°C" {
+                "Leave empty for simulation temperature (default 27 °C)".to_owned()
+            } else {
+                String::new()
+            };
+            let control = row().gap(8.0).items_center().child(param_input(d, c, position, param, &hint))
+                .child(text(unit.to_owned()).font(ty::LABEL).color(c.ink_muted).w(56.0).truncate().help_when_truncated(unit.to_owned()));
+            let label = col().grow(1.0).min_w(0.0)
+                .child(text(label.clone()).font(ty::LABEL).color(c.ink).truncate().help_when_truncated(label))
+                .children((!hint.is_empty()).then(|| text(hint.clone()).font(ty::LABEL).color(c.ink_muted).wrap()));
+            sections.push(parts::field_row(label, control, false).px(16.0).py(4.0));
         }
     }
     col().key("sim-params").grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(sections)
@@ -327,7 +373,7 @@ fn code(d: &SimModelDialog, c: &Colors) -> El {
     let check = Checkbox::new(store).disabled(!enabled).on_toggle(move |s: &mut State| s.sim_model_edit(json!({ "op": "set_stored_in_value", "on": !store }))).build(&d.kit).key("sim-store-in-value").label(label.clone());
     let preview = col()
         .key("sim-code")
-        .h(if d.view["ibis"].is_object() { IBIS_CODE_H } else { CODE_H })
+        .max_h(if d.view["ibis"].is_object() { IBIS_CODE_H } else { CODE_H })
         .shrink()
         .fill(c.well)
         .radius(radius::ROW)
@@ -350,7 +396,7 @@ fn code(d: &SimModelDialog, c: &Colors) -> El {
 pub fn view(s: &State, d: &SimModelDialog, window: [f32; 2]) -> El {
     let c = &s.theme.c;
     let detail = col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(group_label(c, "Parameters")).child(params(d, c)).child(pins(d, c)).child(code(d, c));
-    let content = row().w_full().h_full().min_h(0.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(side(d, c).h_full()).child(detail);
+    let content = row().w_full().h_full().min_h(0.0).border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(side(s, d, c).h_full()).child(detail);
     let spec = dialog_shell::Spec {
         key: "sim-model-dialog",
         scrim: "sim-model-dialog-scrim",

@@ -6,7 +6,7 @@ use rune::{El, text};
 use super::{Active, canvas};
 use crate::shell::State;
 use crate::shell::chrome;
-use crate::theme::text as ty;
+use crate::theme::{space, text as ty};
 
 const NEAR_USES: u8 = 3;
 const CLAUSES: usize = 2;
@@ -148,6 +148,19 @@ pub fn view(s: &State) -> Option<El> {
         _ => shown(s)?,
     };
     let point = s.ui.pointer.or(s.ui.pointer_held)?;
+    if matches!(s.tools.active, Some(Active::Probe | Active::Tune)) {
+        let mut viewport = canvas(s).viewport();
+        let free = crate::shell::frame::Frame::of(s, s.ui.window_size).free();
+        viewport[0] = viewport[0].min(f64::from(free[2]));
+        let width = (viewport[0] as f32 - 2.0 * EDGE).max(PAD);
+        let short = if s.probing() { "Wire for voltage · Pin for current" } else { "Click a component to tune it" };
+        let words = if words.chars().count() as f32 * CHAR_WIDTH + PAD > width { short.to_owned() } else { words };
+        let w = (words.chars().count() as f32 * CHAR_WIDTH + PAD).min(width);
+        let [x, y] = place(s, point, [w, space::CONTROL], viewport);
+        let c = &s.theme.c;
+        return Some(chrome::pill(c).key("tool-hint").pin(Some(x), Some(y), None, None).max_w(w).px(space::ROW_PAD)
+            .child(text(words.clone()).font(ty::LABEL).color(c.ink).min_w(0.0).shrink().truncate().help_when_truncated(words)));
+    }
     let size = [words.chars().count() as f32 * CHAR_WIDTH + PAD, HEIGHT];
     let [x, y] = place(s, point, size, canvas(s).viewport());
     let c = &s.theme.c;
