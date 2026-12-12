@@ -182,7 +182,7 @@ fn copper_balance(board: &Board) -> Option<Check> {
     } else {
         Level::Info
     };
-    let unfilled = board.zones.iter().chain(board.footprints.iter().flat_map(|footprint| footprint.zones.iter())).any(|zone| !zone.is_rule_area && !zone.is_filled);
+    let unfilled = board.zones.iter().any(|zone| !zone.is_rule_area && !zone.is_filled);
     if unfilled {
         detail.push_str("; zones not refilled: the numbers leave out pours that are not filled");
     }
