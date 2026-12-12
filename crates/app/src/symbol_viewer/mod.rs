@@ -52,7 +52,7 @@ pub struct Viewer {
     pub body_style_labels: Vec<String>,
     pub unit_menu: bool,
     pub body_style_menu: bool,
-    pub drawn: bool,
+    preview_scale: Option<f64>,
     pub reveal: bool,
     pub kit: Kit,
 }
@@ -121,7 +121,7 @@ impl State {
             body_style_labels: Vec::new(),
             unit_menu: false,
             body_style_menu: false,
-            drawn: false,
+            preview_scale: None,
             reveal: true,
             kit,
         }));
@@ -130,12 +130,17 @@ impl State {
 
     pub fn reveal_symbol_viewer(&mut self, tx: &mut rune::Tx) {
         let Some(viewer) = self.symbol_viewer.as_mut() else { return };
-        if !std::mem::take(&mut viewer.reveal) {
-            return;
+        if std::mem::take(&mut viewer.reveal) {
+            tx.scroll_into_view(view::library_row_key(&viewer.library));
+            if let Some(at) = viewer.symbol_index() {
+                tx.scroll_into_view(view::symbol_row_key(at, &viewer.symbol));
+            }
         }
-        tx.scroll_into_view(view::library_row_key(&viewer.library));
-        if let Some(at) = viewer.symbol_index() {
-            tx.scroll_into_view(view::symbol_row_key(at, &viewer.symbol));
+        if let (Some(scale), Some([w, h])) = (viewer.preview_scale, rune::memo::layout_size("sv-preview"))
+            && w > 0.0 && h > 0.0
+        {
+            let fit = (f64::from(w) / f64::from(PREVIEW_SIZE.0)).min(f64::from(h) / f64::from(PREVIEW_SIZE.1));
+            self.canvases[PREVIEW].points_per_nm = scale * fit;
         }
     }
 
@@ -304,14 +309,14 @@ impl State {
                 render.override_item_colors = overriding;
             })
         });
-        let drawn = shown.is_some();
+        let preview_scale = shown.as_ref().map(|p| p.camera.pixels_per_nm);
         if let Some(shown) = shown {
             let canvas = &mut self.canvases[PREVIEW];
             canvas.scene = shown.scene;
             canvas.jump_to((shown.camera.center, shown.camera.pixels_per_nm));
         }
         let viewer = tool(self);
-        viewer.drawn = drawn;
+        viewer.preview_scale = preview_scale;
         viewer.unit_labels = units;
         viewer.body_style_labels = bodies;
     }

@@ -91,7 +91,7 @@ fn divider(compare: &Compare, c: &Colors, size: [f32; 2]) -> El {
         .role("separator")
         .label("Swipe between before and after")
         .focusable(true)
-        .focus_ring(2.0, 0.0, c.accent)
+        .focus_ring(2.0, 0.0, c.focus_ring)
         .preserve_focus_on_press(true)
         .on_key(move |s: &mut State, event: &KeyEvent, tx: &mut Tx| swipe_key(s, event, tx, size))
         .on_drag(move |s: &mut State, drag: &mut Drag, _: &mut Tx| {

@@ -8,13 +8,13 @@ use rune_kit::{Button, ButtonVariant, Checkbox, Select, SelectAppearance, TextIn
 
 use super::{TITLE, Viewer};
 use crate::shell::chrome::{caps, group_label};
-use crate::shell::{PREVIEW, State};
+use crate::shell::{PREVIEW, State, dialog_shell};
 use crate::theme::{radius, space, text as ty};
 use kelvin_app::canvas::CANVAS_MARK;
 
 const WIDTH: f32 = 1240.0;
 const HEIGHT: f32 = 760.0;
-const HEADER_H: f32 = space::DIALOG_HEADER_H;
+const HEADER_H: f32 = space::HEADER_H;
 const TOOLBAR_H: f32 = 52.0;
 const FOOTER_H: f32 = space::DIALOG_FOOTER_H;
 const ROW_H: f32 = 28.0;
@@ -79,7 +79,7 @@ fn library_line(s: &State, index: usize) -> El {
         .gap(8.0)
         .items_center()
         .radius(radius::ROW)
-        .fill(if on { c.accent_wash } else { Color::TRANSPARENT })
+        .fill(if on { c.selected_wash } else { Color::TRANSPARENT })
         .cursor(Cursor::Pointer)
         .hover(c.hover).press(c.pressed)
         .role("row")
@@ -107,7 +107,7 @@ fn symbol_line(s: &State, index: usize) -> El {
         .gap(8.0)
         .items_center()
         .radius(radius::ROW)
-        .fill(if on { c.accent_wash } else { Color::TRANSPARENT })
+        .fill(if on { c.selected_wash } else { Color::TRANSPARENT })
         .cursor(Cursor::Pointer)
         .hover(c.hover).press(c.pressed)
         .role("row")
@@ -176,15 +176,18 @@ fn symbols(s: &State, v: &Viewer) -> El {
 
 fn preview(s: &State, v: &Viewer) -> El {
     let c = &s.theme.c;
-    let note = (!v.drawn).then(|| {
+    let note = v.preview_scale.is_none().then(|| {
         let words = if v.symbols.is_empty() { "No symbol to show" } else { "Choose a symbol" };
         text(words).font(ty::LABEL).color(c.ink_muted).wrap()
     });
-    let picture = v.drawn.then(|| rune::effect(CANVAS_MARK + PREVIEW as u32).w_full().h_full());
+    let picture = v.preview_scale.is_some().then(|| rune::effect(CANVAS_MARK + PREVIEW as u32).w_full().h_full());
     let well = el()
         .key("sv-preview")
-        .w(super::PREVIEW_SIZE.0 as f32)
+        .w_full()
+        .max_w(super::PREVIEW_SIZE.0 as f32)
         .h(super::PREVIEW_SIZE.1 as f32)
+        .shrink()
+        .min_h(0.0)
         .radius(radius::ROW)
         .fill(c.well)
         .clip_rounded(radius::ROW)
@@ -192,7 +195,7 @@ fn preview(s: &State, v: &Viewer) -> El {
         .children(picture)
         .children(note);
     let line = |label: &'static str, value: String| col().gap(1.0).child(text(label).font(ty::LABEL).color(c.ink_muted)).child(text(value).font(ty::LABEL).color(c.ink).wrap());
-    let mut details = col().key("sv-detail").gap(8.0).w(super::PREVIEW_SIZE.0 as f32);
+    let mut details = col().key("sv-detail").gap(8.0).w_full();
     if let (Some(entry), Some(lib_id)) = (v.current(), v.lib_id()) {
         let pins = format!("{} {}", entry.pins, if entry.pins == 1 { "pin" } else { "pins" });
         details = details.child(line("Name", entry.name.clone())).child(col().gap(1.0).child(text(format!("{lib_id} \u{b7} {pins}")).font(ty::LABEL).color(c.ink).wrap()));
@@ -206,7 +209,8 @@ fn preview(s: &State, v: &Viewer) -> El {
             details = details.child(line("Keywords", entry.keywords.clone()));
         }
     }
-    col().key("sv-preview-pane").grow(1.0).min_w(0.0).px(16.0).py(12.0).gap(10.0).child(well).child(details)
+    let details = crate::shell::chrome::scrolled(details.max_h(HEIGHT / 3.0).shrink().min_h(0.0));
+    col().key("sv-preview-pane").grow(1.0).min_w(0.0).min_h(0.0).px(16.0).py(12.0).gap(10.0).child(well).child(details)
 }
 
 fn choice(v: &Viewer, key: &'static str, label: &'static str, labels: &[String], current: i32, open: bool, layer: &mut Vec<El>, on_toggle: fn(&mut State), on_choose: fn(&mut State, &str)) -> El {
@@ -274,8 +278,8 @@ fn footer(s: &State, v: &Viewer) -> El {
 pub fn view(s: &State, window: [f32; 2]) -> El {
     let c = &s.theme.c;
     let Some(v) = viewer(s) else { return el() };
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let h = HEIGHT.min(window[1] - 2.0 * space::EDGE);
+    let (w, body) = dialog_shell::fit(window, &dialog_shell::Width::Fixed(WIDTH), HEADER_H, FOOTER_H);
+    let h = HEIGHT.min(HEADER_H + body + FOOTER_H);
     let heading = if v.library_path.is_empty() { format!("[no library selected] \u{2014} {TITLE}") } else { format!("{} \u{2014} {TITLE}", v.library_path) };
     let title = row().h(HEADER_H).px(16.0).gap(16.0).items_center().child(text(heading).font(ty::BODY_STRONG).color(c.ink).truncate().min_w(0.0).shrink()).child(spacer()).child(caps(c, &["Esc".into()]));
     let mut layer = Vec::new();

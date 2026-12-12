@@ -3133,7 +3133,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     cx.help_look(crate::theme::help_look(&s.theme));
     cx.web_focus();
-    cx.focus_ring(2.0, 1.0, s.theme.c.accent);
+    cx.focus_ring(2.0, 1.0, s.theme.c.focus_ring);
     if !modal_open(s) && !s.confirm.is_open() && let Some(compare) = crate::vcs::compare::view(s, cx) {
         return compare;
     }

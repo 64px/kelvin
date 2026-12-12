@@ -80,6 +80,7 @@ pub fn kelvin_sheet_theme(dark: bool) -> Vec<(i32, Color4d)> {
     let of = |(l, c, h): Lch| oklch(l, c, h);
     let faded = |(l, c, h): Lch, alpha: f64| oklcha(l, c, h, alpha);
     let clear = Color4d::new(0.0, 0.0, 0.0, 0.0);
+    let severity = if dark { 1.0 } else { 0.8 };
     let overrides = [
         (LAYER_SCHEMATIC_BACKGROUND, of(s.ground)),
         (LAYER_WIRE, of(s.wire)),
@@ -118,8 +119,8 @@ pub fn kelvin_sheet_theme(dark: bool) -> Vec<(i32, Color4d)> {
         (LAYER_HIDDEN, of(s.hidden)),
         (LAYER_SCHEMATIC_AUX_ITEMS, of(s.ink_muted)),
         (LAYER_EXCLUDED_FROM_SIM, faded(s.hidden, 0.95)),
-        (LAYER_ERC_ERR, faded(s.error, 0.8)),
-        (LAYER_ERC_WARN, faded(s.warning, 0.8)),
+        (LAYER_ERC_ERR, faded(s.error, severity)),
+        (LAYER_ERC_WARN, faded(s.warning, severity)),
         (LAYER_ERC_EXCLUSION, faded(s.quiet, 0.8)),
         (LAYER_DNP_MARKER, faded(s.error, 0.85)),
         (LAYER_RULE_AREAS, of(s.error)),

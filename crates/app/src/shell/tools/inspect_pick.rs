@@ -22,8 +22,8 @@ pub fn start(s: &mut State, clearance: bool, first: Option<Kiid>) {
     }
     super::end_active(s);
     s.tools.select.cancel();
-    s.set_selection(first.into_iter().collect());
     s.tools.active = Some(Active::InspectPick(InspectPick { clearance, first, hover: None }));
+    s.set_selection(first.into_iter().collect());
 }
 
 pub fn hint(pick: &InspectPick) -> &'static str {
@@ -81,9 +81,8 @@ pub fn click(s: &mut State, point: [f32; 2]) {
     let Some(id) = item_at(s, point, clearance) else { return };
     match (clearance, first) {
         (true, None) => {
-            s.set_selection([id].into_iter().collect());
             s.tools.active = Some(Active::InspectPick(InspectPick { clearance, first: Some(id), hover: None }));
-            s.emphasize();
+            s.set_selection([id].into_iter().collect());
         }
         (true, Some(first)) if first == id => {
             end(s);
@@ -142,18 +141,10 @@ fn end(s: &mut State) {
     s.set_selection(Default::default());
 }
 
-pub fn lit(s: &State) -> (std::collections::HashSet<Kiid>, bool) {
-    let Some(Active::InspectPick(pick)) = &s.tools.active else { return (std::collections::HashSet::new(), true) };
-    let mut lit: std::collections::HashSet<Kiid> = pick.first.into_iter().chain(pick.hover).collect();
-    match pick.first {
-        Some(_) => (lit, true),
-        None => {
-            let Some((_, board)) = s.engine.as_ref().and_then(|engine| engine.design().board.as_ref()) else { return (lit, false) };
-            let types: &[i32] = if pick.clearance { &CLEARANCE_TYPES } else { &CONSTRAINT_TYPES };
-            let all: Vec<Kiid> = item::all_items(board).iter().map(|entry| entry.uuid(board)).collect();
-            lit.extend(kinds_of(s, all.into_iter()).into_iter().filter(|(_, kind)| types.contains(kind)).map(|(id, _)| id));
-            (lit, false)
-        }
+pub fn inspect_emphasis(s: &State) -> (Option<Kiid>, bool) {
+    match &s.tools.active {
+        Some(Active::InspectPick(pick)) => (pick.hover, pick.first.is_some()),
+        _ => (None, true),
     }
 }
 

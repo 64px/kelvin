@@ -117,7 +117,7 @@ pub fn overlay(s: &State, d: &Draw, mut out: Vec<El>) -> Vec<El> {
     let scale = view_canvas(s).points_per_nm as f32;
     let to_screen = |p: V2| screen(s, editor(s).mirror(s, p));
     let halo = rune::Color { a: 0.7, ..c.ground };
-    let ink = rune::Color { a: 0.8, ..s.layer_color(s.doc.active_layer) };
+    let ink = s.layer_color(s.doc.active_layer).alpha(1.0);
     let stroke = (dimension.line_thickness as f32 * scale).max(1.0);
     let mut shape = Shape::new();
     for part in dimension_shapes(board, None, &dimension) {

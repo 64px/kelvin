@@ -19,6 +19,9 @@ use crate::theme::{motion, radius, space, text as ty};
 const HIT_SLOP_POINTS: f64 = 4.0;
 
 pub fn canvases(s: &mut State) -> &mut [Canvas] {
+    let preview = tools::draw_tool(s).is_some_and(|d| d.dims_board());
+    s.canvases[BOARD].scene.dim_preview = preview && s.ui.view == View::Board;
+    s.canvases[FOOTPRINT].scene.dim_preview = preview && s.ui.view == View::Footprint;
     &mut s.canvases
 }
 
@@ -101,8 +104,8 @@ impl State {
     pub(crate) fn board_emphasis(&self) -> super::pcb::BoardEmphasis {
         let mut brightened = HashSet::clone(&self.selected);
         brightened.extend(self.ghost_lit().into_iter().flatten().copied());
-        let (lit, dim) = super::tools::lit(self);
-        brightened.extend(lit);
+        let (hover, dim) = tools::inspect_emphasis(self);
+        brightened.extend(hover);
         brightened.extend(self.focus_items.iter().copied());
         let nets = self.net.into_iter().chain(self.also_nets.iter().copied()).collect();
         super::pcb::BoardEmphasis { selected: self.selected.clone(), brightened, nets, dim }

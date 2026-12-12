@@ -188,17 +188,6 @@ fn renamed(overlay: &Overlay, scene: &mut BoardScene, after: &Index, ids: &[Kiid
     }
 }
 
-fn strength(view_layer: i32) -> f32 {
-    match view_layer {
-        EDGE_CUTS => 0.9,
-        F_SILKS => 0.46,
-        F_FAB | B_FAB => 0.16,
-        layer if is_zone_fill_layer(layer) => 0.2,
-        layer if is_copper_layer(layer) || is_pad_copper_layer(layer) || is_via_copper_layer(layer) => 0.34,
-        _ => 0.32,
-    }
-}
-
 fn zones<'a>(before: &Index<'a>, after: &Index<'a>, change: &Change) -> Option<(&'a Zone, &'a Zone)> {
     if change.kind != ItemKind::Zone || change.status != Status::Changed {
         return None;
@@ -208,8 +197,7 @@ fn zones<'a>(before: &Index<'a>, after: &Index<'a>, change: &Change) -> Option<(
 
 pub fn board_overlay(scene: &mut BoardScene, before: (&Board, &Inputs), after: (&Board, &Inputs), diff: &Diff, colors: DiffColors) -> Overlay {
     let flipped = scene.view().flipped;
-    let layers: HashMap<u32, i32> = scene.layers().map(|(view_layer, _, id)| (id.0, view_layer)).collect();
-    ghost(&mut scene.scene, |index| layers.get(&index).map_or(0.32, |&layer| strength(layer)));
+    ghost(&mut scene.scene);
     let mut overlay = Overlay::new(&mut scene.scene, colors, flipped);
     let (before, after) = (Index::new(before.0, before.1), Index::new(after.0, after.1));
     for change in &diff.changes {

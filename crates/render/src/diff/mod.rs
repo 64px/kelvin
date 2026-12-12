@@ -184,88 +184,16 @@ fn luminance(color: Rgb) -> f32 {
     0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]
 }
 
-fn lightness(color: Rgb) -> f32 {
-    let linear = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
-    let (r, g, b) = (linear(color[0]), linear(color[1]), linear(color[2]));
-    let l = (0.4122 * r + 0.5363 * g + 0.0514 * b).max(0.0).cbrt();
-    let m = (0.2119 * r + 0.6807 * g + 0.1074 * b).max(0.0).cbrt();
-    let s = (0.0883 * r + 0.2817 * g + 0.6290 * b).max(0.0).cbrt();
-    0.2105 * l + 0.7936 * m - 0.0041 * s
-}
-
-fn floored(color: Rgb, ground: Rgb) -> Rgb {
-    let ground_light = lightness(ground);
-    let away = |candidate: Rgb| (lightness(candidate) - ground_light).abs() >= 0.12;
-    if away(color) {
-        return color;
-    }
-    let scaled = |k: f32| std::array::from_fn(|channel| (ground[channel] + (color[channel] - ground[channel]) * k).clamp(0.0, 1.0));
-    let (mut lo, mut hi) = (1.0f32, 8.0f32);
-    if away(scaled(hi)) {
-        for _ in 0..24 {
-            let mid = (lo + hi) / 2.0;
-            if away(scaled(mid)) {
-                hi = mid;
-            } else {
-                lo = mid;
-            }
-        }
-        return scaled(hi);
-    }
-    let extreme = if ground_light > 0.5 { [0.0; 3] } else { [1.0; 3] };
-    let toward = |t: f32| std::array::from_fn(|channel| ground[channel] + (extreme[channel] - ground[channel]) * t);
-    let (mut lo, mut hi) = (0.0f32, 1.0f32);
-    for _ in 0..24 {
-        let mid = (lo + hi) / 2.0;
-        if away(toward(mid)) {
-            hi = mid;
-        } else {
-            lo = mid;
-        }
-    }
-    toward(hi)
-}
-
-pub(crate) fn dim(color: Rgb, ground: Rgb, selected: bool) -> Rgb {
-    if selected {
-        return color;
-    }
-    let mixed = std::array::from_fn(|channel| ground[channel] + (color[channel] - ground[channel]) * 0.55);
-    floored(mixed, ground)
-}
-
-pub(crate) fn ghost(scene: &mut Scene, strength: impl Fn(u32) -> f32) {
+pub(crate) fn ghost(scene: &mut Scene) {
     let ground = scene.background;
-    let lift = if luminance(ground) < 0.4 { 1.65 } else { 1.0 };
-    for index in 0..scene.layer_count() as u32 {
-        let layer = LayerId(index);
+    for index in 0..scene.layer_count() {
+        if scene.layers[index].backdrop {
+            continue;
+        }
+        let layer = LayerId(index as u32);
         let mut style = scene.layer_style(layer);
-        let grey = luminance(style.color);
-        let amount = (strength(index) * lift).min(1.0);
-        let blended = std::array::from_fn(|channel| ground[channel] + (grey - ground[channel]) * amount);
-        style.color = floored(blended, ground);
+        style.color = crate::scene::dim([luminance(style.color); 3], ground, false);
         scene.set_layer_style(layer, style);
         scene.set_layer_palette(layer, Vec::new());
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_dimmed_colour_stays_clear_of_its_ground_and_a_selected_one_is_untouched() {
-        let cold_ground = rgb(&crate::pcb::kelvin::ground());
-        let light_ground = rgb(&crate::pcb::kelvin::porcelain_ground());
-        for (color, ground) in [
-            (shade(0.6, 0.15, 30.0), cold_ground),
-            (shade(0.24, 0.01, 258.0), cold_ground),
-            (shade(0.26, 0.008, 85.0), light_ground),
-            (shade(0.9, 0.01, 85.0), light_ground),
-        ] {
-            let dimmed = dim(color, ground, false);
-            assert!((lightness(dimmed) - lightness(ground)).abs() >= 0.12 - 1e-4, "{color:?} on {ground:?}: {dimmed:?}");
-            assert_eq!(dim(color, ground, true), color);
-        }
     }
 }

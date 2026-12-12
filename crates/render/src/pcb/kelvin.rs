@@ -78,17 +78,19 @@ pub fn theme() -> HashMap<i32, Color4d> {
         theme.insert(l, board_layer(l));
     }
     theme.insert(LAYER_PCB_BACKGROUND, ground());
+    theme.insert(LAYER_DRC_ERROR, oklch(0.7, 0.16, 22.0));
+    theme.insert(LAYER_DRC_WARNING, oklch(0.82, 0.13, 82.0));
     theme.insert(LAYER_PAD_PLATEDHOLES, oklch(0.17, 0.012, HUE));
     theme.insert(LAYER_VIA_HOLES, oklch(0.17, 0.012, HUE));
     theme.insert(LAYER_VIA_HOLEWALLS, oklch(0.8, 0.012, HUE));
     theme.insert(LAYER_NON_PLATEDHOLES, oklch(0.62, 0.05, 220.0));
-    theme.insert(LAYER_ANCHOR, oklcha(0.82, 0.085, 232.0, 0.7));
-    theme.insert(LAYER_LOCKED_ITEM_SHADOW, oklcha(0.82, 0.085, 232.0, 0.25));
-    theme.insert(LAYER_POINTS, oklch(0.82, 0.085, 232.0));
+    theme.insert(LAYER_ANCHOR, oklcha(0.74, 0.12, 48.0, 0.7));
+    theme.insert(LAYER_LOCKED_ITEM_SHADOW, oklcha(0.74, 0.12, 48.0, 0.25));
+    theme.insert(LAYER_POINTS, oklch(0.74, 0.12, 48.0));
     theme.insert(LAYER_BOARD_OUTLINE_AREA, oklcha(0.225, 0.011, HUE, 1.0));
     theme.insert(LAYER_DRAWINGSHEET, oklch(0.5, 0.02, HUE));
     theme.insert(LAYER_PAGE_LIMITS, oklch(0.4, 0.015, HUE));
-    theme.insert(LAYER_RATSNEST, oklcha(0.82, 0.085, 232.0, 0.45));
+    theme.insert(LAYER_RATSNEST, oklcha(0.74, 0.12, 48.0, 0.45));
     theme.insert(NETNAMES_LAYER_ID_START, oklch(0.97, 0.006, HUE));
     theme.insert(LAYER_VIA_NETNAMES, oklcha(0.2, 0.01, HUE, 0.9));
     theme

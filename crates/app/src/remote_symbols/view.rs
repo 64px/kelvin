@@ -1,12 +1,13 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_remote_symbol_config.cpp (the controls of the constructor), arranged for the task: add a provider by its address, act on the row of a provider, say where the libraries go.
 
-use rune::{Cursor, El, col, el, row, spacer, text};
+use rune::{Cursor, El, col, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, SegmentedControl, TextInput};
 
 use super::{RemoteSymbols, TITLE, signed_in, status_of, title_of};
 use crate::shell::State;
-use crate::shell::chrome::{caps, group_label};
-use crate::theme::{Colors, radius, space, text as ty};
+use crate::shell::chrome::group_label;
+use crate::shell::dialog_shell::{self, Body, Footer, Spec, Width};
+use crate::theme::{Colors, text as ty};
 
 const WIDTH: f32 = 580.0;
 const ROW_H: f32 = 28.0;
@@ -42,7 +43,7 @@ fn provider_row(p: &RemoteSymbols, c: &Colors, at: usize) -> El {
         .px(20.0)
         .gap(12.0)
         .items_center()
-        .fill(if selected { c.accent.alpha(0.12) } else { c.well.alpha(0.0) })
+        .fill(if selected { c.selected_wash } else { c.well.alpha(0.0) })
         .hover(c.hover).press(c.pressed)
         .cursor(Cursor::Pointer)
         .role("option")
@@ -78,7 +79,7 @@ fn provider_row(p: &RemoteSymbols, c: &Colors, at: usize) -> El {
         .child(spacer())
         .child(small(p, "Remove provider", "remote-remove", true, |s| s.remote_symbols_remove()));
     let named = row().px(20.0).pb(8.0).gap(8.0).items_center().child(text("Name").font(ty::LABEL).color(c.ink_muted).w(48.0)).child(name.grow(1.0).min_w(0.0));
-    col().fill(c.accent.alpha(0.06)).child(head).child(named).children(notice).child(actions)
+    col().fill(c.hover).child(head).child(named).children(notice).child(actions)
 }
 
 fn providers(p: &RemoteSymbols, c: &Colors) -> El {
@@ -105,8 +106,8 @@ fn adding(p: &RemoteSymbols, c: &Colors) -> El {
         .on_submit(|s: &mut State, _| s.remote_symbols_add())
         .build(&p.kit)
         .key("remote-address");
-    let add = Button::new("Add provider").variant(ButtonVariant::Submit).control_size(ControlSize::Regular).disabled(p.address.text.trim().is_empty()).on_press(|s: &mut State| s.remote_symbols_add()).build(&p.kit).key("remote-add");
-    let error = p.address_error.clone().map(|value| row().px(20.0).pb(4.0).child(text(value).font(ty::MICRO).color(c.error)));
+    let add = Button::new("Add provider").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).disabled(p.address.text.trim().is_empty()).on_press(|s: &mut State| s.remote_symbols_add()).build(&p.kit).key("remote-add");
+    let error = p.address_error.clone().map(|value| row().px(20.0).pb(4.0).child(text(value).font(ty::MICRO).color(c.error).wrap().grow(1.0).min_w(0.0)));
     col().child(row().px(20.0).py(8.0).gap(8.0).items_center().child(address.grow(1.0).min_w(0.0)).child(add)).children(error)
 }
 
@@ -124,8 +125,6 @@ fn libraries(p: &RemoteSymbols, c: &Colors) -> El {
 
 pub fn view(s: &State, p: &RemoteSymbols, window: [f32; 2]) -> El {
     let c = &s.theme.c;
-    let w = WIDTH.min(window[0] - 2.0 * space::EDGE);
-    let title = row().h(48.0).px(20.0).gap(16.0).items_center().child(text(TITLE).font(ty::BODY_STRONG).color(c.ink)).child(spacer()).child(caps(c, &["Esc".into()]));
     let busy = p.busy().then(|| {
         let cancel = small(p, "Cancel", "remote-busy-cancel", true, |s: &mut State| s.remote_symbols_cancel());
         row()
@@ -136,31 +135,26 @@ pub fn view(s: &State, p: &RemoteSymbols, window: [f32; 2]) -> El {
     let reset = small(p, "Reset folder and prefix", "remote-reset", true, |s| s.remote_symbols_reset());
     let cancel = Button::new("Cancel").variant(ButtonVariant::Neutral).on_press(|s: &mut State| s.close_remote_symbols()).build(&p.kit).key("remote-cancel");
     let save = Button::new("Save").variant(ButtonVariant::Submit).on_press(|s: &mut State| s.remote_symbols_ok()).build(&p.kit).key("remote-save");
-    let sheet = col()
-        .key("remote-symbols")
-        .w(w)
-        .fill(c.raised)
-        .radius(radius::SHEET)
-        .border(0.5, c.edge)
-        .shadow(24.0, 64.0, c.shadow)
-        .clip_rounded(radius::SHEET)
-        .role("dialog")
-        .label(TITLE)
-        .child(title)
+    let spec = Spec {
+        key: "remote-symbols",
+        scrim: "remote-symbols-scrim",
+        content: "remote-symbols-content",
+        role: "dialog",
+        title: TITLE.into(),
+        subject: None,
+        width: Width::Fixed(WIDTH),
+        height_hint: None,
+        top: None,
+        click_outside: false,
+        close: Some(State::close_remote_symbols),
+    };
+    let body = col()
+        .w_full()
         .children(busy)
         .child(group_label(c, "Providers").px(12.0))
         .child(providers(p, c))
         .child(adding(p, c))
         .child(group_label(c, "Downloaded libraries").px(12.0))
-        .child(libraries(p, c))
-        .child(row().h(56.0).px(20.0).gap(8.0).items_center().child(reset).child(spacer()).child(cancel).child(save));
-    el().key("remote-symbols-scrim")
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(c.scrim)
-        .modal_tx(false, |s: &mut State, tx| {
-            tx.instant();
-            s.close_remote_symbols();
-        })
-        .center()
-        .child(sheet)
+        .child(libraries(p, c));
+    dialog_shell::dialog(s, window, spec, Body::Scroll(body), Footer::Buttons(vec![reset, cancel, save]))
 }
