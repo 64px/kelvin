@@ -2,6 +2,12 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-12 · R-2 batch 5 held
+
+R1-S1c and R1-S3a remain on `int/R-2` at `09c1a90ac`. [Router gate rule 2](../plans/2026-12-09-release/R1-gate.md#what-blocks-a-merge) blocks a merge when KiCad finds a new violation against the stripped board. Each VME row added one length error. Thor timed out with one new dangling-via warning. Mixer still adds the same two thermal errors as the prior run. All eight rows had zero overclaims. The original JSON and checksums are in `~/kelvin-build/release-exec/rows-39f0a8939/`.
+
+R-2 is correcting the violations and checking keepouts, minimum sizes and cache invalidation. Byte0 reached 2 of 9 connections against a target of 6. Jetson has no result yet. The StickHub cache hit rate rose from 19% to 52%. Stamping fell from 244 s to 201 s against a 3 s target on a busy PC. Only a quiet run can decide the speed gate. The next accepted batch still triggers the workspace suite.
+
 ## 2026-12-12 · Astra 6.3 High takes over
 
 The owner switched all release subagents to GPT-6.3 Astra High. This supersedes the staffing in the earlier briefs for now. The ten Sonnet leads and seven Ember workers stopped. T3 accepted 15 distinct implementation tasks on `codex`, all with `gpt-6.3-astra` and `reasoningEffort=high`. The orchestrator assigns all work directly. Resume from these assignments and each group's `docs/progress/release-<group>.md`. Keep the build and proof rules in `EXECUTION.md`.
@@ -398,8 +404,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | R1-S1a | R-2 | Sonnet | M | 4 | merged | R-2 3 | done/R1-S1a.md |
 | R1-gate | R-2 | Ember | S | 4 | merged | R-2 2 | done/R1-gate.md |
 | R1-S1b | R-2 | Sonnet | M | 5 | merged | R-2 4 | done/R1-S1b.md |
-| R1-S1c | R-2 | Sonnet | L | 6 | todo | | |
-| R1-S3a | R-2 | Sonnet | M | 7 | todo | | |
+| R1-S1c | R-2 | Sonnet | L | 6 | lane | R-2 5 held | done/R1-S1c.md at 09c1a90ac |
+| R1-S3a | R-2 | Sonnet | M | 7 | lane | R-2 5 held | done/R1-S3a.md at 09c1a90ac |
 | R1-S4a | R-2 | Sonnet | L | 7 | todo | | |
 | R1-S3b | R-2 | Sonnet | M | 8 | todo | | |
 | R1-S4b | R-2 | Ember | M | 8 | todo | | |
