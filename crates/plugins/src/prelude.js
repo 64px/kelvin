@@ -286,8 +286,8 @@
     for (const name of ["ref", "net", "value"]) {
       const many = Array.isArray(filter[name]) ? filter[name] : name === "ref" && typeof filter[name] === "string" && filter[name].includes(",") ? filter[name].split(",").map((part) => part.trim()).filter(Boolean) : null;
       if (!many) continue;
-      const { from = 0, limit = nested ? Infinity : 50, ...rest } = filter;
-      if (!Number.isSafeInteger(from) || from < 0 || (!nested && (!Number.isSafeInteger(limit) || limit < 1))) {
+      const { from = 0, limit = Number.MAX_SAFE_INTEGER, ...rest } = filter;
+      if (!Number.isSafeInteger(from) || from < 0 || !Number.isSafeInteger(limit) || limit < 1) {
         throw bad("kelvin.find", "from must be a nonnegative integer and limit a positive integer", "kelvin.find({from: 0, limit: 10})");
       }
       const kind = filter.kind ?? "part";
