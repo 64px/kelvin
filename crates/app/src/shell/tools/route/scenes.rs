@@ -220,7 +220,7 @@ fn delete_open_tracks(s: &mut State, nets_wanted: usize) -> Vec<Kiid> {
 
 fn keepout_zone(s: &mut State, uuid: &str, l: f64, t: f64, r: f64, d: f64) {
     let text = format!(
-        "(zone (net \"\") (layers \"F.Cu\" \"B.Cu\") (uuid \"{uuid}\") (hatch edge 0.5) (connect_pads (clearance 0)) (min_thickness 0.25) (filled_areas_thickness no) \
+        "(zone (net \"\") (layers \"F.Cu\" \"B.Cu\") (uuid \"{uuid}\") (hatch edge 0.5) (connect_pads (clearance 0.2)) (min_thickness 0.25) (filled_areas_thickness no) \
          (keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy {l} {t}) (xy {r} {t}) (xy {r} {d}) (xy {l} {d}))))"
     );
     s.engine_apply(Call { command: "item.add".into(), args: json!({ "document": "pic_programmer.kicad_pcb", "text": text }) }).unwrap();
@@ -252,37 +252,59 @@ fn scene_open_board(s: &mut State) {
         keepout_zone(s, "eeeeeeee-0000-4000-8000-000000000503", x0, y + 0.31, x1, y + 12.0);
         keepout_zone(s, "eeeeeeee-0000-4000-8000-000000000504", x0, y - 12.0, x1, y - 0.31);
     }
-    let pad_zone: Option<(String, V2, Kiid)> = {
+    let island: Option<V2> = {
         let board = s.engine.as_ref().unwrap().design().pcb();
-        board.footprints.iter().find_map(|footprint| {
-            footprint.pads.iter().find_map(|pad| {
-                if pad.net <= 0 {
-                    return None;
+        board.nets.iter().position(|net| net == "VCC").map(|vcc| {
+            let mut points: Vec<V2> = Vec::new();
+            for footprint in &board.footprints {
+                for pad in &footprint.pads {
+                    if pad.net as usize == vcc {
+                        points.push(pad.pos);
+                    }
                 }
-                let incident: Vec<Kiid> = board.tracks.iter().filter_map(|track| match track {
-                    BoardTrack::Track(track) if track.start == pad.pos || track.end == pad.pos => Some(track.uuid),
-                    _ => None,
-                }).collect();
-                (incident.len() == 1).then(|| (board.nets[pad.net as usize].clone(), pad.pos, incident[0]))
-            })
+            }
+            for track in &board.tracks {
+                if track.net() as usize == vcc {
+                    match track {
+                        BoardTrack::Track(track) => {
+                            points.push(track.start);
+                            points.push(track.end);
+                        }
+                        BoardTrack::Via(via) => points.push(via.pos),
+                    }
+                }
+            }
+            let mut best: Option<(i64, V2)> = None;
+            let mut y = 45_000_000;
+            while y <= 130_000_000 {
+                let mut x = 70_000_000;
+                while x <= 190_000_000 {
+                    let at = V2::new(x, y);
+                    let nearest = points.iter().map(|point| (point.x - at.x).abs().max((point.y - at.y).abs())).min().unwrap_or(i64::MAX);
+                    if best.is_none_or(|(score, _)| nearest > score) {
+                        best = Some((nearest, at));
+                    }
+                    x += 2_000_000;
+                }
+                y += 2_000_000;
+            }
+            best.map(|(_, at)| at)
         })
     };
-    if let Some((net, at, track)) = pad_zone {
-        s.engine_apply(Call { command: "board_item.delete".into(), args: json!({ "ids": [track.to_string()] }) }).unwrap();
+    if let Some(at) = island {
         let (x, y) = (f64::from(at.x) / 1e6, f64::from(at.y) / 1e6);
-        let name = net.replace('"', "");
-        dump_note(&format!("review-open zone pad net={net} at={x},{y}"));
+        dump_note(&format!("review-open zone island at={x},{y}"));
         let text = format!(
-            "(zone (net \"{name}\") (layers \"F.Cu\" \"B.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000502\") (hatch none 0.5) (priority 0) (connect_pads yes) (min_thickness 0.25) (filled_areas_thickness no) \
+            "(zone (net \"VCC\") (layers \"F.Cu\" \"B.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000502\") (hatch none 0.5) (priority 0) (connect_pads yes) (min_thickness 0.25) (filled_areas_thickness no) \
              (keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy {} {}) (xy {} {}) (xy {} {}) (xy {} {}))))",
-            x - 2.0,
-            y - 2.0,
-            x + 2.0,
-            y - 2.0,
-            x + 2.0,
-            y + 2.0,
-            x - 2.0,
-            y + 2.0,
+            x - 2.5,
+            y - 2.5,
+            x + 2.5,
+            y - 2.5,
+            x + 2.5,
+            y + 2.5,
+            x - 2.5,
+            y + 2.5,
         );
         s.engine_apply(Call { command: "item.add".into(), args: json!({ "document": "pic_programmer.kicad_pcb", "text": text }) }).unwrap();
         s.engine_apply(Call { command: "zone.fill".into(), args: json!({}) }).unwrap();
