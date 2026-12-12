@@ -57,7 +57,7 @@ use pages::{File, PAGES, Row};
 pub use view::{picker_overlay, view};
 
 use crate::dialogs::session_only;
-use crate::shell::{PREVIEW, State, View};
+use crate::shell::{PREVIEW, State};
 use crate::shell::inspector::color::{Host, Picker};
 use crate::theme::schematic::sheet_colors;
 use crate::shell::layers_panel::colors::ThemeChoice;
@@ -205,10 +205,9 @@ impl State {
     }
 
     pub(crate) fn draw_color_preview(&mut self) {
-        let on_sheet = self.preferences.as_ref().is_some_and(|preferences| PAGES[preferences.page].group == "Colors" && PAGES[preferences.page].file == File::Eeschema);
         let Some(page) = self.preferences.as_ref().map(|p| &PAGES[p.page]).filter(|page| page.group == "Colors") else { return };
         let file = page.file;
-        let shown = if on_sheet {
+        let shown = if file == File::Eeschema {
             let colors = sheet_colors(self.ui.layer_colors, &self.theme.c, self.ui.user_theme.as_deref());
             let (appearance, overriding) = (&self.ui.eeschema, self.override_item_colors());
             let drawing_sheet = kelvin_engine::project::read_drawing_sheet(None).ok();
@@ -590,15 +589,7 @@ impl State {
             colors_before: (self.ui.layer_colors, self.ui.user_theme_file.clone(), self.ui.user_theme.clone()),
             select_open: None,
             fonts: std::cell::OnceCell::new(),
-            grid_units: [
-                (File::Pcbnew, self.editor_units(View::Board)),
-                (File::Eeschema, self.editor_units(View::Schematic)),
-                (File::SymbolEditor, self.editor_units(View::Symbol)),
-                (File::FootprintEditor, self.editor_units(View::Footprint)),
-                (File::Gerbview, self.editor_units(View::Gerber)),
-                (File::DrawingSheetEditor, self.doc.cursor.units),
-            ]
-            .to_vec(),
+            grid_units: vec![(File::DrawingSheetEditor, self.doc.cursor.units)],
             plugin_entries: self.plugins.entries.clone(),
             plugin_selected: 0,
             plugin_icons: self.plugins.icons(),
@@ -629,50 +620,20 @@ impl State {
             invalid: Vec::new(),
             kit: kit(&self.theme.c),
         };
-        for (view, file, grid) in [
-            (View::Board, File::Pcbnew, &self.ui.pcbnew.base.window.inner.grid),
-            (View::Schematic, File::Eeschema, &self.ui.eeschema.base.window.inner.grid),
-            (View::Footprint, File::FootprintEditor, &self.ui.footprint_editor.base.window.inner.grid),
-            (View::Symbol, File::SymbolEditor, &self.ui.symbol_editor.base.window.inner.grid),
-            (View::Gerber, File::Gerbview, &self.gerbview.settings.base.window.inner.grid),
-        ] {
-            let index = self.ui.grid[crate::shell::grid_slot(view)];
-            if !grid.grids.is_empty() && preferences.grid_list(file) != grid.grids {
-                preferences.put(file, "window.grid.sizes", Value::Array(grid.grids.iter().map(|g| {
-                    serde_json::json!({"name": g.name, "x": g.x, "y": g.y})
-                }).collect()));
-            }
-            if index < preferences.grid_list(file).len() && preferences.number_of(file, grid_list::CURRENT) != index as i64 {
-                preferences.put(file, grid_list::CURRENT, index.into());
-            }
-            preferences.touched[file as usize] = false;
-        }
+        self.prepare_grid_preferences(&mut preferences);
         preferences.edits = preferences.edits_of();
         preferences.text_items = preferences.text_items_of();
         preferences.field_names = preferences.field_names_of();
         preferences.interpreter_before = preferences.json(File::Common, plugin_status::PATH).and_then(Value::as_str).unwrap_or_default().to_owned();
+        self.palette.more = false;
         self.preferences = Some(Box::new(preferences));
         self.draw_color_preview();
         self.ui.palette_open = false;
     }
 
-    pub fn edit_grids(&mut self) {
-        let group = match self.ui.view {
-            View::Schematic => "Schematic Editor",
-            View::Symbol => "Symbol Editor",
-            View::Board => "PCB Editor",
-            View::Footprint => "Footprint Editor",
-            View::Gerber => "Gerber Viewer",
-            View::Board3d => return,
-        };
-        self.open_preferences();
-        if let Some(page) = pages::PAGES.iter().position(|page| page.group == group && page.title == "Grids") {
-            self.preferences_page(page);
-        }
-    }
-
     pub fn close_preferences(&mut self) {
         let Some(preferences) = self.preferences.take() else { return };
+        self.palette.more = false;
         self.ui.layer_picker = None;
         self.show_appearance_choice(preferences.appearance_before);
         let (palette, file, theme) = preferences.colors_before;
@@ -700,6 +661,7 @@ impl State {
         if !self.finish_grid_edit() {
             return;
         }
+        self.palette.more = false;
         let preferences = panel(self);
         preferences.select_open = None;
         preferences.page = page;

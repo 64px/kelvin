@@ -89,9 +89,9 @@ fn tree(s: &State, p: &Preferences, c: &Colors) -> El {
                     .color(if on { c.ink } else { c.ink_muted }).min_w(0.0).shrink().truncate().help_when_truncated(title))
                 .children(broken.then(|| el().w(6.0).h(6.0).radius(radius::FULL).fill(c.error)))
                 .on_press_tx(move |s: &mut State, tx| {
-            tx.instant();
-            s.preferences_page(index);
-        }),
+                    tx.instant();
+                    s.preferences_page(index);
+                }),
         );
     }
     let pages = pages.child(chrome::glide(List::PreferencePages, chrome::hovered(s, List::PreferencePages), ROW_H, rows.len(), rows, c));
@@ -210,6 +210,22 @@ fn body_row(s: &State, p: &Preferences, at: (usize, usize), layer: &mut Vec<El>)
             let now = p.json(file, path).and_then(serde_json::Value::as_str).unwrap_or_default();
             let files = p.colors.choices.iter().filter_map(|choice| choice.file.as_ref().map(|file| (file.clone(), choice.name.clone())));
             let listed = names.iter().flat_map(|&(value, name)| if value == super::pages::THEME_FILES { files.clone().collect::<Vec<_>>() } else { vec![(value.to_owned(), name.to_owned())] });
+            if *path == "appearance.color_theme" {
+                let names = listed.collect::<Vec<_>>();
+                let current = names.iter().find(|(value, _)| value == now).map(|(_, name)| name.as_str());
+                let labels = names.iter().map(|(_, name)| name.as_str()).collect::<Vec<_>>();
+                let linked = p.symbol_editor.values.use_eeschema_color_settings;
+                let picker = select(p, "preferences-theme".to_owned(), label, &labels, current)
+                    .disabled(linked)
+                    .on_choose(move |s: &mut State, name, _| {
+                        super::panel(s).select_open = None;
+                        if let Some((value, _)) = names.iter().find(|(_, title)| title == name) {
+                            s.preferences_name(page, index, value);
+                        }
+                    }).build(&p.kit, layer);
+                let note = if linked { "The schematic theme follows the PCB Editor." } else { "Only the Symbol Editor uses this choice." };
+                return labelled(c, label, col().gap(4.0).child(picker).child(text(note).font(ty::LABEL).color(c.ink_muted).wrap()));
+            }
             let chips = listed.map(|(value, name)| {
                 let on = value == now;
                 chip(format!("preferences-{page}-{index}-{value}"), name, on, c).on_press(move |s: &mut State| s.preferences_name(page, index, &value))
@@ -398,14 +414,16 @@ fn grid_list(s: &State, p: &Preferences, c: &Colors) -> El {
             .on_press(move |s: &mut State| s.grid_list_select(index))
     });
     let button = |key: &str, label: &str, enabled, press: fn(&mut State)| {
-        chrome::button_if(&p.kit, format!("preferences-grid-{key}"), label, Weight::Secondary, enabled).on_press(press)
+        let button = chrome::button_if(&p.kit, format!("preferences-grid-{key}"), label, Weight::Secondary, enabled);
+        if enabled { button.on_press(press) } else { button }
     };
+    let adding = p.grid_form.as_ref().is_some_and(|form| form.editing.is_none());
     let actions = row().gap(6.0).px(space::ROW_PAD).flex_wrap()
-        .child(button("add", "Add", true, State::grid_list_add))
+        .child(button("add", "Add", !adding, State::grid_list_add))
         .child(button("edit", "Edit", count > 0 && p.grid_form.is_none(), State::grid_list_edit))
-        .child(button("remove", "Remove", count > 1, State::grid_list_remove))
-        .child(button("up", "Move up", selected > 0, |s| s.grid_list_move(true)))
-        .child(button("down", "Move down", selected + 1 < count, |s| s.grid_list_move(false)));
+        .child(button("remove", "Remove", !adding && count > 1, State::grid_list_remove))
+        .child(button("up", "Move up", !adding && selected > 0, |s| s.grid_list_move(true)))
+        .child(button("down", "Move down", !adding && selected + 1 < count, |s| s.grid_list_move(false)));
     let form = p.grid_form.as_ref().map(|form| grid_form(p, form, c));
     let list = col().key("preferences-grid-list").role("listbox").label("Current grid")
         .px(space::ROW_PAD).max_h(ROW_H * 6.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(ROW_H)
@@ -467,7 +485,7 @@ fn layer_name_form(p: &Preferences, form: &super::layer_names::LayerNameForm, c:
 
 fn grid_form(p: &Preferences, form: &super::grid_list::GridForm, c: &Colors) -> El {
     let input = |edit: &rune::TextEdit, label: &'static str, key: &'static str, on_edit: fn(&mut State) -> &mut rune::TextEdit| {
-        TextInput::new(edit).width(Some(FIELD_W)).label(label).text_style(ty::LABEL).height(28.0).on_edit(on_edit).build(&p.kit).key(key)
+        TextInput::new(edit).width(Some(FIELD_W)).label(label).text_style(ty::LABEL).height(28.0).disabled(form.linked && key == "preferences-grid-y").on_edit(on_edit).build(&p.kit).key(key)
     };
     let linked = Checkbox::new(form.linked).on_toggle(|s: &mut State| s.grid_form_linked()).build(&p.kit).key("preferences-grid-linked").label("Linked");
     col()
@@ -478,7 +496,7 @@ fn grid_form(p: &Preferences, form: &super::grid_list::GridForm, c: &Colors) -> 
         .child(labelled(c, "Name (optional)", input(&form.name, "Name", "preferences-grid-name", super::grid_list::name_of)))
         .child(labelled(c, format!("X ({})", p.units_of(PAGES[p.page].file).short_name()), input(&form.x, "X", "preferences-grid-x", super::grid_list::x_of)))
         .child(labelled(c, format!("Y ({})", p.units_of(PAGES[p.page].file).short_name()), row().gap(space::ROW_PAD).items_center()
-            .child(input(if form.linked { &form.x } else { &form.y }, "Y", "preferences-grid-y", super::grid_list::y_of).disabled(form.linked))
+            .child(input(if form.linked { &form.x } else { &form.y }, "Y", "preferences-grid-y", super::grid_list::y_of))
             .children(form.linked.then(|| text("Same as X").font(ty::LABEL).color(c.ink_muted)))))
         .child(row().gap(8.0).items_center().px(space::ROW_PAD).child(linked).child(text("Linked").font(ty::LABEL).color(c.ink)))
         .children(form.error.as_ref().map(|error| text(error.clone()).font(ty::LABEL).color(c.error).wrap().px(space::ROW_PAD)))
@@ -492,7 +510,8 @@ fn swatch(p: &Preferences, c: &Colors, key: String, label: &str, color: &Color4d
         face = face.role("button").focusable(true).cursor(Cursor::Pointer).on_press(press);
     }
     let choose = chrome::button_if(&p.kit, format!("{key}-choose"), "Choose…", Weight::Secondary, editable)
-        .label(format!("Choose {label} color")).on_press(press);
+        .label(format!("Choose {label} color"));
+    let choose = if editable { choose.on_press(press) } else { choose };
     row().min_h(ROW_H).px(space::ROW_PAD).gap(space::ROW_PAD).items_center()
         .child(face).child(text(label.to_owned()).font(ty::LABEL).color(c.ink).w(LABEL_W).shrink().wrap())
         .child(text(hex).font(ty::FIGURE).color(c.ink_muted).w(FIELD_W)).child(choose)
@@ -527,7 +546,17 @@ fn colors(p: &Preferences, c: &Colors, file: File, layer: &mut Vec<El>) -> El {
     let actions = row().items_center().gap(space::ROW_PAD).flex_wrap().px(space::ROW_PAD)
         .child(themes)
         .child(chrome::button(&p.kit, "preferences-new-theme", "New Theme", Weight::Secondary)
-            .on_press(move |s: &mut State| if footprint { s.new_footprint_theme() } else { s.new_color_theme() }))
+            .on_press(move |s: &mut State| {
+                if footprint {
+                    s.new_footprint_theme();
+                } else {
+                    s.new_color_theme();
+                    if classic && s.ui.layer_colors == crate::theme::LayerPalette::User && s.ui.user_theme_file == crate::shell::layers_panel::colors::USER {
+                        super::panel(s).put(file, "appearance.color_theme", "_builtin_default".into());
+                        s.refresh_preference_colors();
+                    }
+                }
+            }))
         .child(chrome::button(&p.kit, "preferences-open-theme-folder", "Open Theme Folder", Weight::Secondary)
             .on_press(State::open_theme_folder));
     let editable = if footprint { p.colors.footprint_editable } else { p.colors.editable && !classic };
@@ -577,7 +606,10 @@ pub fn picker_overlay(s: &State, window: [f32; 2]) -> Option<El> {
     }
     s.preferences.as_ref()?;
     let inset = (window[0] - WIDTH.min(window[0] - 2.0 * space::EDGE)) / 2.0 + 16.0;
-    Some(row().key("preferences-picker-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).items_center().justify_end().pr(inset).modal(true, |s: &mut State| s.ui.layer_picker = None).child(color::view(picker, &s.theme)))
+    let card = col().key("preferences-picker").max_h(window[1] - space::EDGE * 2.0)
+        .scroll(ScrollSpec { stick_bottom: false }).child(color::view(picker, &s.theme));
+    Some(row().key("preferences-picker-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .items_center().justify_end().pr(inset).modal(true, |s: &mut State| s.ui.layer_picker = None).child(card))
 }
 
 fn simulator_gestures(p: &Preferences, c: &Colors) -> El {
@@ -636,7 +668,7 @@ fn body(s: &State, p: &Preferences, layer: &mut Vec<El>) -> El {
     }
     let heading = if searching { "Search results".to_owned() } else { page_title(entry) };
     let header = parts::header_bar(&t.c, text(heading).font(ty::BODY_STRONG).color(t.c.ink), el());
-    col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(header).child(col().key("preferences-rows").grow(1.0).min_h(0.0).py(8.0).gap(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows))
+    col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(header).child(col().key(if searching { "preferences-results".to_owned() } else { format!("preferences-rows-{}", p.page) }).grow(1.0).min_h(0.0).py(8.0).gap(4.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0).children(rows))
 }
 
 pub fn view(s: &State, p: &Preferences, window: [f32; 2]) -> El {

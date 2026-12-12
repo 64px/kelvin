@@ -2,7 +2,9 @@
 
 use kelvin_engine::libeval::units::{EdaDataType, EdaUnits, IuScale, PCB_IU_SCALE, SCH_IU_SCALE};
 use kelvin_engine::properties::units::message_text_from_value;
+use kelvin_engine::settings::app_settings::GridSettings;
 use kelvin_engine::settings::grid_settings::Grid;
+use kelvin_engine::settings::params::ParamValue;
 use rune::TextEdit;
 use serde_json::Value;
 
@@ -14,6 +16,7 @@ use crate::shell::palette::form::{exact_length, length_nm};
 
 pub(super) const CURRENT: &str = "window.grid.last_size";
 const LIST: &str = "window.grid.sizes";
+const EDITORS: [View; 5] = [View::Board, View::Schematic, View::Footprint, View::Symbol, View::Gerber];
 const INDEX_PATHS: [&str; 8] = [
     CURRENT,
     "window.grid.fast_grid_1",
@@ -87,7 +90,7 @@ fn store(preferences: &mut Preferences, file: File, old: &[Grid], new: Vec<Grid>
         })
         .collect();
     let remapped: Vec<(&'static str, usize)> = remembered.into_iter().map(|(path, grid)| (path, grid.and_then(|grid| new.iter().position(|other| other == grid)).unwrap_or(0))).collect();
-    preferences.put(file, LIST, Value::Array(new.iter().map(|grid| serde_json::json!({ "name": grid.name, "x": grid.x, "y": grid.y })).collect()));
+    preferences.put(file, LIST, new.to_json());
     for (path, index) in remapped {
         preferences.put(file, path, Value::from(index));
     }
@@ -125,20 +128,49 @@ fn form(s: &mut State) -> &mut GridForm {
 }
 
 impl State {
+    fn editor_grid(&self, view: View) -> (File, &GridSettings) {
+        match view {
+            View::Board | View::Board3d => (File::Pcbnew, &self.ui.pcbnew.base.window.inner.grid),
+            View::Schematic => (File::Eeschema, &self.ui.eeschema.base.window.inner.grid),
+            View::Footprint => (File::FootprintEditor, &self.ui.footprint_editor.base.window.inner.grid),
+            View::Symbol => (File::SymbolEditor, &self.ui.symbol_editor.base.window.inner.grid),
+            View::Gerber => (File::Gerbview, &self.gerbview.settings.base.window.inner.grid),
+        }
+    }
+
+    pub(super) fn prepare_grid_preferences(&self, preferences: &mut Preferences) {
+        for view in EDITORS {
+            let (file, grid) = self.editor_grid(view);
+            preferences.grid_units.push((file, self.editor_units(view)));
+            let index = self.ui.grid[grid_slot(view)];
+            if !grid.grids.is_empty() && preferences.grid_list(file) != grid.grids {
+                preferences.put(file, LIST, grid.grids.to_json());
+            }
+            if index < preferences.grid_list(file).len() && preferences.number_of(file, CURRENT) != index as i64 {
+                preferences.put(file, CURRENT, index.into());
+            }
+            preferences.touched[file as usize] = false;
+        }
+    }
+
     pub(crate) fn load_editor_grids(&mut self, changed: Option<&Preferences>) {
-        for (view, file, settings) in [
-            (View::Board, File::Pcbnew, &self.ui.pcbnew.base.window.inner.grid),
-            (View::Schematic, File::Eeschema, &self.ui.eeschema.base.window.inner.grid),
-            (View::Gerber, File::Gerbview, &self.gerbview.settings.base.window.inner.grid),
-            (View::Footprint, File::FootprintEditor, &self.ui.footprint_editor.base.window.inner.grid),
-            (View::Symbol, File::SymbolEditor, &self.ui.symbol_editor.base.window.inner.grid),
-        ] {
+        for view in EDITORS {
+            let (file, settings) = self.editor_grid(view);
             if changed.is_some_and(|p| !p.touched[file as usize]) || settings.grids.is_empty() {
                 continue;
             }
             let slot = grid_slot(view);
+            let current = usize::try_from(settings.last_size_idx).ok().filter(|&i| i < settings.grids.len()).unwrap_or(0);
             self.ui.grids[slot] = settings.grids.iter().map(|grid| crate::shell::grid_nm(&grid.x)).collect();
-            self.ui.grid[slot] = usize::try_from(settings.last_size_idx).ok().filter(|&i| i < settings.grids.len()).unwrap_or(0);
+            self.ui.grid[slot] = current;
+        }
+    }
+
+    pub fn edit_grids(&mut self) {
+        let (file, _) = self.editor_grid(self.ui.view);
+        if let Some(page) = PAGES.iter().position(|page| page.file == file && page.title == "Grids") {
+            self.open_preferences();
+            self.preferences_page(page);
         }
     }
 
@@ -204,7 +236,13 @@ impl State {
         if panel(self).grid_form.is_some() {
             self.grid_form_ok();
         }
-        panel(self).grid_form.is_none()
+        let preferences = panel(self);
+        if preferences.grid_form.is_some() {
+            preferences.filter = TextEdit::new("");
+            preferences.reveal = true;
+            return false;
+        }
+        true
     }
 
     pub fn grid_form_ok(&mut self) {

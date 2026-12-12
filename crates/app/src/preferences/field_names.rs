@@ -164,8 +164,8 @@ pub fn view(p: &Preferences, c: &Colors) -> El {
     let empty = d.rows.is_empty().then(|| text("There is no global field name template.").font(ty::BODY).color(c.ink_muted).px(space::ROW_PAD));
     let at = d.selected.filter(|&at| at < d.rows.len());
     let button = |label: &'static str, enabled: bool, press: fn(&mut State)| {
-        chrome::button_if(k, format!("preferences-field-{label}"), label, chrome::Weight::Secondary, enabled)
-            .min_h(space::ROW_H).on_press(press)
+        let button = chrome::button_if(k, format!("preferences-field-{label}"), label, chrome::Weight::Secondary, enabled).min_h(space::ROW_H);
+        if enabled { button.on_press(press) } else { button }
     };
     col().gap(8.0)
         .child(text(TITLE).font(ty::LABEL_STRONG).color(c.ink).px(space::ROW_PAD))
