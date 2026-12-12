@@ -1,7 +1,34 @@
 # Release 0.2.0: execution log
 
-Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5` on the MacBook (Claude Opus 5.5). Started 2026-12-09 22:48 by `date`.
-Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `LEAD-BRIEF.md`. Each lead keeps `docs/progress/release-<group>.md`.
+[Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
+
+## 2026-12-12 · Astra 6.3 High takes over
+
+The owner switched all release subagents to GPT-6.3 Astra High. This supersedes the staffing in the earlier briefs for now. The ten Sonnet leads and seven Ember workers stopped. T3 accepted 15 distinct implementation tasks on `codex`, all with `gpt-6.3-astra` and `reasoningEffort=high`. The orchestrator assigns all work directly. Resume from these assignments and each group's `docs/progress/release-<group>.md`. Keep the build and proof rules in `EXECUTION.md`.
+
+| Assignment | Branch | Work at handoff |
+| --- | --- | --- |
+| [Kelvin R-2 · autorouter core and stage gates](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A0661a2a5-117c-47ce-98b3-70567cb10aac) | `int/R-2` | R1-S1c and R1-S3a, then the remaining router core |
+| [Kelvin R-1 · autoroute panel, results and repair](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A076b063d-5b76-4761-98ed-cc7fd88d1624) | `int/R-1` | R0c and R0d, then repair, diagnostics and agent commands |
+| [Kelvin W · split view, keys and project memory](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A15c8c770-0454-411e-ab5b-eb5e627fe950) | `t3/W5B → int/W` | W5B and W5C |
+| [Kelvin T-C · board setup and KiCad controls](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Ad75528e7-1125-48fd-aa1f-ca9006189ded) | `t-c/batch → int/T-C` | C2 and T4a, then integrate C4 and C5 |
+| [Kelvin U-1 · dialog workflow and focus](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Ae0ba1051-47af-4942-80f4-ab0a994fa6ef) | `t3/U1d → int/U-1` | U1d |
+| [Kelvin U-2 · shared controls and motion](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A9e0f787e-f2fd-4bd8-915f-449dc3ee8962) | `int/U-2` | Finish batch 2 and integrate U2f, U5 and U3 |
+| [Kelvin U-3 · editor screens and canvas](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A6ff1c134-bc30-4cb4-95eb-f2924606bcd9) | `u3-batch2 → int/U-3` | Finish batch 2 and the remaining editor screens |
+| [Kelvin O-L · first run and launch checks](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Accc12bc0-326a-45af-b40e-f85a55fab48d) | `int/O-L` | O2a, remaining first-run work and L3 |
+| [Kelvin A-1 · offline benchmark families](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A5617ab9d-5c97-4a49-b824-a91d4b0bc103) | `int/A-1` | A9d offline checks |
+| [Kelvin A-3 · in-app agent runs and undo](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A314cb228-52e3-4771-99ff-e316e87f5f28) | `t3/a7d → int/A-3` | A7d |
+| [Kelvin O2b · first minute on a real board](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A8d51f2f7-4f6a-419a-8eb4-c291f21f750c) | `t3/o2b-the-first-minute` | O2b for O-L |
+| [Kelvin C4–C5 · schematic chores and silkscreen placement](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Aa9acbf0d-ef8d-4bcd-8bb1-ab70a252e33b) | `t3/tc-C4` | C4 and C5 for T-C |
+| [Kelvin U2f · numbers, units and net names](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A8fb4f2ab-8457-41f2-a929-d26e3118cd77) | `t3/u2f-numbers-units-names` | U2f for U-2 |
+| [Kelvin U5 · dark theme and window sizes](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Aa1fd003d-302d-4084-8b07-d8e92afc333a) | `t3/U5` | U5 for U-2 |
+| [Kelvin U3 · platform keys, errors and glossary](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A46d6f9cb-dcf5-4c0c-bd60-5a16542223f6) | `t3/kelvin-0-2-u3c-u3d-u3b` | U3c, U3d and U3b for U-2 |
+
+At `58487a06a`, 102 of the 165 planned packages were marked merged. O3a still needs its ledger call and Suggested entry after O2b. O2a landed in part. The next batch triggers a full suite. L2 needs the owner. A9b waits for evidence from the campaign, which still requires the owner's approval.
+
+Four PC seats handle builds. The cancelled R0c worker left a stalled scene command on `seat-eng`. Cargo (PID 247060) had no child processes. Stopping it released the lock. The scene files predated that run. R-1 will use fresh renders. Clearing six unused Kelvin executables and the incremental cache under the Mac seat lock brought free space from 15,259 to 16,953 MiB.
+
+The orchestrator recovered the three L3 prompts, `run.sh` and `analyze.py` from the audit history and saved them in `~/kelvin-build/audit/ax-runs/`. Shell syntax and Python parsing passed. The original transcripts and work products remain missing. No paid runs started.
 
 ## RESUMED 2026-12-12 17:4x by the owner ("ok work on everything now")
 
@@ -81,7 +108,7 @@ The owner's words: "can you just pause all the subagents? like literally just st
 
 - `~/kelvin-build/audit/ui/` (snapshots, `snap-scene.sh`), `bench-runs/`, `ax-runs/`, `build/` and `~/kelvin-build/target-install/` were gone on 2026-12-09 22:48. `build/` restored from `plan-backup-20261209-1855.tgz`. The 163 benchmark transcripts are not on any machine; A9b decides from `docs/audit/2026-12-09/ax-transcripts.md` or waits for the campaign.
 
-## Groups
+## Original groups before the Astra handoff
 
 | Group | Machine | Seat | Lead thread | State |
 | --- | --- | --- | --- | --- |
@@ -99,7 +126,7 @@ The owner's words: "can you just pause all the subagents? like literally just st
 | R-1 | MacBook | `seat-router` | [R-1](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A65f4dcd5-18b0-4429-b0cf-d60f0d6041b4) task `65f4dcd5-18b0-4429-b0cf-d60f0d6041b4` | started 2026-12-10 00:32 |
 | R-2 | MacBook | `seat-router` | [R-2](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A1f03433f-a5d8-420e-8952-5dd04631f349) task `1f03433f-a5d8-420e-8952-5dd04631f349` | started 2026-12-09 22:5x |
 
-## Idle leads to wake
+## Earlier wakeups
 
 | Lead | Wake when in v02 |
 | --- | --- |
@@ -207,11 +234,15 @@ Since 2026-12-10 07:5x the orchestrator also runs `cargo test --workspace --no-f
 | 2026-12-10 05:55 (seat-mac, xtask run from kelvin-wt/base) | b1c84bfc7 | ok | comments 0, dead-pub 0, dup-fn 0, swallow 0, test-bar 0, empty-hint 0, agent-text ok (tools/list 4440 B, instructions 3850 B); file-size 3 (shell/mod.rs 3678/3676 from S1b, to S-1; palette/menu.rs and scene_table.rs, to W); theme-check 1 (hud.rs, titlebar.rs off the grid, to W; three budgets to lower); kicad-cli-check 1 (engine/ax/measure.rs:940 from A3d, to A-2); network-check not run |
 | 2026-12-10 00:48 (MacBook, target-orch) | c60e8acd9 | FAILED: kelvin-app tests, select_hold_tests.rs:194 E0502 and :211 E0308 (T1b lane, merged early); fixed on v02 27b76bf23, app tests compile | comments 0, dead-pub 0, dup-fn 0, swallow 0, theme-check 0, kicad-cli-check 0; file-size 5 (shell/mod.rs 3721/3716, tools/draw.rs 1577/1524, keymap.rs, to T-C; core/pcb_tests.rs 2326/2318, plugins/tests.rs 1087/1037, to A-2); test-bar 1 (cli replay.rs prints, to A-2); network-check not run (needs `cargo te` first) |
 
+## Additional work
+
+[U1f](../plans/2026-12-09-release/done/U1f.md) landed in U-1 batch 7. It covers modeless dialogs, chooser height and scene timing. Earlier counts included it even though the [release plan](../plans/2026-12-09-release/README.md) lists 165 other packages.
+
 ## Packages (165)
 
 State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 
-| Package | Group | Builder | Size | Level | State | Batch | Record |
+| Package | Group | Original builder | Size | Level | State | Batch | Record |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | S1a | S-1 | Sonnet | L | 1 | merged | S-1 1 | done/S1a.md (two deviations approved by the orchestrator) |
 | S1d | S-1 | Ember | M | 1 | merged | S-1 1 | done/S1d.md |
@@ -272,7 +303,6 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | U1a | U-1 | Sonnet | L | 3 | merged | U-1 4 | done/U1a.md |
 | U1b | U-1 | Ember | L | 4 | merged | U-1 5 | done/U1b.md |
 | U1e | U-1 | Ember | M | 4 | merged | U-1 6 | done/U1e.md |
-| U1f | U-1 | Ember | S | 4 | merged | U-1 7 | done/U1f.md |
 | U1c | U-1 | Ember | L | 5 | merged | U-1 7 | done/U1c.md |
 | U1d | U-1 | Ember | L | 6 | todo | | |
 | U2a | U-2 | Ember | M | 4 | todo | | |
