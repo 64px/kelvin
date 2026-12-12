@@ -50,6 +50,7 @@ library.search | reads any | refused - | alone false | ContactsLibraryServer |  
 part.import | reads - | refused download | alone true | StagesFiles,DownloadsPart |  | all
 part.search | reads network | refused - | alone false | SearchesParts |  | all
 plot_settings.set | reads - | refused - | alone false |  | output_directory:Target | project
+project.copy_setup | reads - | refused file | alone false |  | from:Path | project
 project.create | reads - | refused - | alone false | StagesFiles |  | project
 project.remap_symbols | reads - | refused - | alone false | StagesFiles |  | project
 project.rescue_candidates | reads schematic.read | refused - | alone false | ContactsLibraryServer |  | read

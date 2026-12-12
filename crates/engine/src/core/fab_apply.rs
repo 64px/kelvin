@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use serde_json::{Value, json};
 
 use crate::fab::choice;
@@ -15,7 +13,7 @@ use super::commands::CommandDef;
 use super::commit::Commit;
 use super::setup::{CONSTRAINTS_SET, CUSTOM_RULES, MASK_PASTE};
 use super::stackup_preset::APPLY as STACKUP_APPLY;
-use super::CommandError;
+use super::{CommandError, FileArg};
 
 pub(super) const APPLY_HOUSE: CommandDef = CommandDef {
     name: "fab.apply_house",
@@ -50,7 +48,7 @@ pub(super) const COPY_SETUP: CommandDef = CommandDef {
                   .kicad_pro file, in one undo step. The layout, sheets and title block stay behind; the source board \
                   is never opened.",
     args: &[
-        ArgDef::new("from", ArgKind::Text, "The source .kicad_pro file.").required(),
+        ArgDef::new("from", ArgKind::Text, "The source .kicad_pro file, absolute or relative to the project directory.").file(FileArg::Path).required(),
         ArgDef::new(
             "parts",
             ArgKind::Texts,
@@ -244,7 +242,7 @@ fn part_row(part: &str, result: String) -> Value {
 }
 
 fn copy_setup(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let from = PathBuf::from(args.text("from"));
+    let from = commit.design().dir.join(args.text("from"));
     let wanted: Vec<String> = args.texts("parts").to_vec();
     for part in &wanted {
         if !PARTS.contains(&part.as_str()) {
@@ -296,18 +294,14 @@ fn copy_setup(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
                 copied += 1;
             }
         }
+        let note = if skipped.is_empty() { String::new() } else { format!(", skipped {}", skipped.join(", ")) };
         if copied == 0 {
-            listed.push(part_row("text_variables", "not copied: the source has no text variables to copy".to_string()));
+            listed.push(part_row("text_variables", format!("not copied: the source has no text variables to copy{note}")));
         } else {
             commit.edit_project(|file| {
                 file.set_text_variables(&merged);
                 Ok(())
             })?;
-            let note = if skipped.is_empty() {
-                String::new()
-            } else {
-                format!(", skipped {}", skipped.join(", "))
-            };
             listed.push(part_row("text_variables", format!("copied: {copied} text variables{note}")));
         }
     }
@@ -368,6 +362,10 @@ fn copy_setup(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
             Some(remembered) => {
                 let id = remembered.stackup.id;
                 (STACKUP_APPLY.run)(commit, &Args::parse(STACKUP_APPLY.args, &json!({ "preset": id }))?)?;
+                commit.edit_project(|file| {
+                    choice::write(file, remembered.stackup);
+                    Ok(())
+                })?;
                 listed.push(part_row("stackup", format!("copied: {id}")));
             }
             None => listed.push(part_row("stackup", "not copied: the source board is not read".to_string())),
@@ -534,6 +532,7 @@ mod tests {
         assert!(variables.contains("skipped REV"), "{variables}");
         assert_eq!(part(&listed, "stackup")["result"], json!("copied: jlcpcb-2"));
         let file = project(&engine).clone();
+        assert_eq!(file.get("kelvin.fab.stackup"), Some(&json!("jlcpcb-2")));
         assert_eq!(file.get("net_settings.classes").and_then(Value::as_array).map(Vec::len), Some(2));
         let kept = file.text_variables();
         assert_eq!(kept["AUTHOR"], "Ada");
@@ -568,6 +567,6 @@ mod tests {
         let error = engine
             .apply_batch(&[call("project.copy_setup", json!({ "from": missing }))])
             .unwrap_err();
-        assert!(format!("{error:?}").contains("cannot read"), "{error:?}");
+        assert!(error.to_string().contains(&format!("cannot read {}:", missing.display())), "{error:?}");
     }
 }

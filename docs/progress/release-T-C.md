@@ -1,7 +1,7 @@
 # Release 0.2.0, group T-C (tools, keys, convenience)
 
-Lead: `thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A0ccfb9ed-2821-41ca-b222-cfb3d4d264c4` (Claude Sonnet 5.5, MacBook). Orchestrator: `7251b570-c231-4f37-b982-72f0ccc27bd5`.
-Integration branch `int/T-C` (symlink `~/Honey/kelvin-wt/int-T-C`). Seats: `seat-app1` (app, shared with W and O-L), `seat-eng` (engine, shared with S-1, S-2).
+Previous lead: `thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A0ccfb9ed-2821-41ca-b222-cfb3d4d264c4` (Claude Sonnet 5.5, MacBook). Orchestrator: `7251b570-c231-4f37-b982-72f0ccc27bd5`.
+[Kelvin T-C · board setup and KiCad controls](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3Ad75528e7-1125-48fd-aa1f-ca9006189ded) resumed on Astra High, 2026-12-12. Work on `t-c/batch` at `~/Honey/kelvin-wt/int-T-C` using only `seat-app1`. The orchestrator takes the verified SHA.
 Build: `PC_SEAT=seat-app1 ~/kelvin-build/pc-sh int-T-C 'export KELVIN_REF=D:/kelvin/ref; <cmd>'`; exit 76 = busy, retry. The repo is not rustfmt-formatted: never run rustfmt.
 
 ## Packages
@@ -17,13 +17,13 @@ Build: `PC_SEAT=seat-app1 ~/kelvin-build/pc-sh int-T-C 'export KELVIN_REF=D:/kel
 | C1 | done, batch 4 | `...tc-lane-c1-1` | `t3/tc-C1` | 4 |
 | T4b | done, batch 6 | `thread:delegated-task:command%3Amcp%3Ae241c5f0-92d1-4b08-8036-888aca275e3f%3Adelegate-task%3Atc-lane-t4b-1` | `t3/tc-T4b` | 6 |
 | C3 | done, batch 8 | `thread:delegated-task:command%3Amcp%3A1cc5e1c7-f365-4a4b-8f04-7d6555e5f2a3%3Adelegate-task%3Atc-lane-c3-1` | `t3/tc-C3` | 8 |
-| C2 | lane running (base includes C3) | `thread:delegated-task:command%3Amcp%3A8691df8e-7c80-42ab-a53a-8ba433861151%3Adelegate-task%3Atc-lane-c2-1` | `t3/tc-C2` | |
+| C2 | batch 10 proof in progress | `thread:delegated-task:command%3Amcp%3A8691df8e-7c80-42ab-a53a-8ba433861151%3Adelegate-task%3Atc-lane-c2-1` | `t3/tc-C2` | |
 | C6 | done, batch 9 | `thread:delegated-task:command%3Amcp%3A8691df8e-7c80-42ab-a53a-8ba433861151%3Adelegate-task%3Atc-lane-c6-1` | `t3/tc-C6` | 9 |
 | T2b | done, batch 8 | `thread:delegated-task:command%3Amcp%3Aab13b48e-740d-4505-b8ab-33c95f235f7b%3Adelegate-task%3Atc-lane-t2b-1` | `t3/tc-T2b` | 8 |
 | T3d | done, batch 7 | `thread:delegated-task:command%3Amcp%3Aab13b48e-740d-4505-b8ab-33c95f235f7b%3Adelegate-task%3Atc-lane-t3d-1` | `t3/tc-T3d` | 7 |
-| C4 | after W3C, C2 (lane shared with C6 where dependencies allow) | | | |
+| C4 | separate worker, awaiting handoff | | | |
 | T4a | after O1, O2a, O3a, T2b, T2c (shared lane with T4b where possible) | | | |
-| C5 | after C4, W3C | | | |
+| C5 | separate worker, awaiting handoff | | | |
 
 Lane ids are `thread:delegated-task:command%3Amcp%3Aad877be2-3b05-4573-b391-6500097279ee%3Adelegate-task%3A<id>`.
 
@@ -59,3 +59,8 @@ Lane ids are `thread:delegated-task:command%3Amcp%3Aad877be2-3b05-4573-b391-6500
 
 - Lanes that build nothing sent tests that did not compile or did not hold on the real board. A batch needs a green run, then the fail-first runs.
 - A lane that touches a full file (`shell/mod.rs`, `keymap.rs`, `tools/mod.rs`, `tools/draw.rs`, `sheet_draw.rs`) must put new code and tests in new files.
+
+## Batch 10 recovery
+
+- At `080fc0bbc` the previous run passed 1,120 app tests and 64 engine fab tests. All five deliberate breaks in untracked `tc-red.py` failed their intended tests. Leave the script untracked. File size failed on 1,001 lines in core/mod.rs. Theme check reported two problems. The 960×640 captures clipped both menus and hid Create on a long template.
+- `c81b6f7c1` keeps the prior fixes. `d0a152ef9` brings in W4B and migrates the creation notice. The next run also checks the saved preset on copy, the file permission on the source and the template layout. T4a waits for the rest of O2a in `v02`.

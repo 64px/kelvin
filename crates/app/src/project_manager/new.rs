@@ -9,7 +9,7 @@ use kelvin_engine::project::create::{new_project_file, overwritten_files};
 use kelvin_engine::project::env_vars::Environment;
 use kelvin_engine::project::history::ManagerSettings;
 use kelvin_engine::project::template::{ProjectTemplate, TemplateFolders};
-use rune::{Cursor, El, TextEdit, col, el, icon, row, spacer, text, text_input};
+use rune::{Cursor, El, ScrollSpec, TextEdit, col, el, icon, row, spacer, text, text_input};
 use rune_kit::{Select, SelectAppearance, glyphs};
 use serde_json::json;
 
@@ -57,13 +57,14 @@ fn is_default_template(s: &State, template: &ProjectTemplate) -> bool {
     s.manager.template_folders.default.as_deref() == Some(template.base_path.as_path())
 }
 
-fn apply_house_to(file: &Path, preset: &str) -> Result<(), String> {
+fn apply_house_to(file: &Path, preset: &str) -> Result<bool, String> {
     let mut engine = Engine::open(file).map_err(|error| error.to_string())?;
+    let previous_rules = engine.design().drc_rules.clone();
     engine
         .apply_batch(&[Call { command: "fab.apply_house".to_string(), args: json!({ "stackup": preset, "apply": true, "mode": "new" }) }])
         .map_err(|error| error.to_string())?;
     engine.save().map_err(|error| error.to_string())?;
-    Ok(())
+    Ok(engine.design().drc_rules != previous_rules)
 }
 
 fn copy_setup_to(file: &Path, from: &Path, replace_rules: bool) -> Result<(), String> {
@@ -126,8 +127,8 @@ pub fn create(s: &mut State, overwrite: bool) {
             if is_default_template(s, &template) {
                 if let Some(preset) = preset {
                     match apply_house_to(&file, preset.id) {
-                        Ok(()) => {
-                            fab_rules_written = true;
+                        Ok(written) => {
+                            fab_rules_written = written;
                             title = format!("Rules set from {}", preset.name);
                             sentences.push("Change under Board Setup.".to_string());
                         }
@@ -162,7 +163,7 @@ fn details(s: &State, c: &Colors) -> El {
     let description = if t.description.is_empty() { "This template has no description.".to_owned() } else { t.description.clone() };
     col().gap(6.0)
         .child(text(t.title.clone()).font(ty::BODY_STRONG).color(c.ink))
-        .child(text(description).font(ty::LABEL).color(c.ink_muted).wrap())
+        .child(text(description.clone()).font(ty::LABEL).color(c.ink_muted).wrap().max_lines(3).help_when_truncated(description))
         .child(text(t.base_path.display().to_string()).font(ty::MICRO).color(c.ink_muted).truncate())
 }
 
@@ -216,10 +217,7 @@ fn fab_row(s: &State, c: &Colors, layer: &mut Vec<El>) -> El {
         .template
         .and_then(|i| s.manager.templates.get(i))
         .is_some_and(|template| !is_default_template(s, template));
-    col()
-        .gap(6.0)
-        .child(text("Fabricate with").font(ty::LABEL).color(c.ink_muted))
-        .child(select)
+    field("Fabricate with", select, c)
         .children(hint.then(|| text("Used with the default template").font(ty::LABEL).color(c.ink_muted)))
 }
 
@@ -299,11 +297,8 @@ pub fn pane(s: &State, height: f32, layer: &mut Vec<El>) -> El {
     let reason = missing(s).map(|why| text(why.to_owned()).font(ty::LABEL).color(c.ink_muted).wrap());
     let form = col()
         .key("new-form")
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
         .padding(20.0)
-        .gap(16.0)
+        .gap(space::ROW_PAD)
         .child(details(s, c))
         .child(el().h(0.5).fill(c.rule))
         .child(field("Project name", well(c).child(name), c))
@@ -320,6 +315,7 @@ pub fn pane(s: &State, height: f32, layer: &mut Vec<El>) -> El {
                 .child(spacer())
                 .child(create_button(missing(s).is_none(), &s.theme.kit)),
         );
+    let form = col().key("new-scroll").grow(1.0).shrink().min_w(0.0).child(form).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(24.0);
     face(row(), "pane-new").key("pane-new").h(height).child(super::template_list::column(s)).child(form)
 }
 
