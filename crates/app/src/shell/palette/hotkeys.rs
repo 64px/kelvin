@@ -300,8 +300,8 @@ fn line(s: &State, index: usize) -> El {
                 .px(8.0)
                 .gap(12.0)
                 .items_center()
-                .child(el().w(COMMAND_W).child(text(label.to_owned()).font(ty::BODY).color(c.ink).max_lines(1).truncate()))
-                .child(el().w(KEY_W).child(text(caps).font(ty::MONO).color(c.ink).max_lines(1).truncate()))
+                .child(el().w(COMMAND_W).child(crate::shell::chrome::cut(text(label.to_owned()).font(ty::BODY).color(c.ink).max_lines(1), label, crate::shell::chrome::Cut::Tail)))
+                .child(el().w(KEY_W).child(crate::shell::chrome::cut(text(caps.clone()).font(ty::MONO).color(c.ink).max_lines(1), &caps, crate::shell::chrome::Cut::Tail)))
                 .child(el().w(KEY_W))
                 .child(el().grow(1.0).min_w(0.0))
         }
