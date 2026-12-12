@@ -3,6 +3,13 @@
 Orchestrator: thread `7251b570-c231-4f37-b982-72f0ccc27bd5` on the MacBook (Claude Opus 5.5). Started 2026-12-09 22:48 by `date`.
 Resume from: this file, then `docs/plans/2026-12-09-release/EXECUTION.md` and `LEAD-BRIEF.md`. Each lead keeps `docs/progress/release-<group>.md`.
 
+## PAUSED again 2026-12-12 17:1x by the owner ("can you stop all work again. immediate stop")
+
+- Every lead task cancelled (W, U-1, U-2, U-3, R-2 interrupted; the others' runs had ended); no thread runs on the MacBook, mini or MMHV except the orchestrator (and the owner's own unrelated "Orchestra" thread). Liveness cron 0a6c5dc1 deleted. On the PC the four seat jobs (u3-batch2, int-T-C, base, int-R-2) and two orphaned seat builds (cargo + rustc in target-v02-seat-app2 and -seat-eng) were stopped and the seat locks removed. No Mac seat build ran.
+- v02 at the pause: d00f0d5b6 + A-3 5 record (2d964a04d is in; see the batch table). 101 of 165 packages merged. Last full suite (a88102c63): 0 failed.
+- Pending when work resumes: U-1 batch 7 (int/U-1 1e2dc01a7) merges clean and passes the gates on v02, but its app tests on the merged tree never ran (stopped); rerun `seatrun.sh "cargo test -p kelvin-app --no-fail-fast ..."` on the merge before landing. Leads' in-flight work: U-2 batch 2 verification, U-3 batch 2, W batch 6 (and the draw-menu hint and history-row faults), T-C batch 10 (C2), O-L batch 3 (State fix, import report compile fix), R-1 R0c (14 faults sent to its lane), R-2 S1c rows, A-1 A9d lane, A-3 A7d lane, U-1 U1d lane.
+- To resume: message each lead in its own thread (resume, never restart), re-create the liveness cron.
+
 ## RESUMED 2026-12-12 11:2x by the owner
 
 The owner's words: "ok resume everything go implement everything we need to rip." All 11 leads with work were messaged in their own threads (thread ids take the form `thread:delegated-task:command%3Amcp%3Aecd49ecc-e32f-4985-8129-a149e4b0dc7a%3Adelegate-task%3A<task>`); the liveness cron is 0a6c5dc1 (hourly at :17). A-2 reports its group complete (15 of 15). Disk at resume: MacBook 26 GB free (the owner works on it), PC C 56 GB, D 119 GB.
@@ -179,6 +186,7 @@ Since 2026-12-10 07:5x the orchestrator also runs `cargo test --workspace --no-f
 
 | Date | v02 head | check | cheap gates |
 | --- | --- | --- | --- |
+| 2026-12-12 16:49 full suite (seat-router, exit 0, no 77; the 16:23 try lost its ssh at 16:46 and was rerun) | a88102c63 (after W 5, A-3 3, A-3 4) | engine 2664, app 1104 + lib 9, ax 106, cli 77 + mcp 7, plugins 177, xtask 112, render 85, all other crates passed; 0 failed | first fully green suite of the release: the State size test passes since W 5 boxed Ui.inspect |
 | 2026-12-12 15:37 full suite (seat-router, exit 0, no 77) | 48a9bb13d (after T-C 8, R-1 3, T-C 9) | engine 2664, app 1090 passed 1 failed, ax 103, cli 76 + mcp 5, plugins 159, xtask 112, render 85, all other crates passed | app: stack_tests State size only (O-L's batch 3 pending) |
 | 2026-12-12 14:03 full suite (seat-app1, pc-sh with seat checks, exit 0, no 77) | 2f364c856 (after A-1 5, T-C 7) | engine 2653, app 1079 passed 1 failed, ax 99, cli 76 + mcp 5, plugins 157, xtask 112, render 85, all other crates passed | app: stack_tests State size only (O-L's fix being verified). A-1 5 and T-C 7 clean |
 | 2026-12-12 12:55 full suite (seat-app2) | 0ef1ed32f (after U-1 6, U-2 fix, U-3 1b) | engine 2647, app 1073 passed 1 failed, ax 98, cli 76 + mcp 5, plugins 156, xtask 112, render 85, all other crates passed | app: stack_tests State size only (O-L's fix pending). The two engine failures and the fit test of the 14:51 run are fixed |
