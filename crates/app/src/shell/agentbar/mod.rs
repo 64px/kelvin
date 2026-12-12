@@ -161,6 +161,9 @@ pub fn toggle(s: &mut State) {
         s.agent_bar.scan();
     }
     follow_project(s);
+    if let Some(&(session, _, _)) = s.agents.sessions.last() {
+        s.agent_bar.level = s.level_of(session);
+    }
     s.agent_bar.open = true;
     s.agent_bar.edit.focused = true;
 }

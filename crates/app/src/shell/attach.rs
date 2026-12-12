@@ -239,9 +239,9 @@ impl State {
             let Some(event) = self.agents.queued.pop_front() else { break };
             match event {
                 Event::Connected { session, name, run, level } => {
-                    super::agentbar::follow_project(self);
                     self.agents.levels.insert(session, level::SessionLevel::asked(level));
                     if self.engine.is_some() {
+                        super::agentbar::follow_project(self);
                         let effective = self.level_of(session);
                         self.agent_bar.level = effective;
                     }
@@ -389,7 +389,9 @@ impl State {
             return;
         }
         self.agent_joined(true);
-        super::agentbar::follow_project(self);
+        if self.engine.is_some() {
+            super::agentbar::follow_project(self);
+        }
         let author = Author::Agent { name: self.agent_name(session) };
         let Some(engine) = self.engine.as_mut() else {
             let _ = reply.send(Err("the app has no project open".into()));
@@ -409,6 +411,19 @@ impl State {
             let _ = reply.send(Err(refusal));
             return;
         }
+        if self.doc.agent.mode == AgentMode::ApplyThenReview {
+            let hold = match tool {
+                "render" => args["save"].is_string(),
+                "plugin" if args["action"] == "scaffold" => self.level_of(session) >= Level::Project,
+                "plugin" if matches!(args["action"].as_str(), Some("run" | "test")) && self.level_of(session) == Level::All => {
+                    self.python_plugin(&args)
+                }
+                _ => false,
+            };
+            if hold {
+                return self.propose_file_call(session, tool, args, reply);
+            }
+        }
         let args = &args;
         if matches!(tool, "execute" | "plugin") {
             return self.plugin_agent_call(session, tool, args, reply);
@@ -418,7 +433,7 @@ impl State {
             return self.agent_tool(session, tool, args.clone(), reply);
         }
         if matches!(tool, "vcs" | "project") {
-            return self.agent_step(session, tool, args, reply);
+            return self.agent_step(session, tool, args, reply, false);
         }
         if let Some(def) = QUERIES.iter().find(|def| tool_name(def.name) == tool) {
             let _ = reply.send(engine.query(def.name, args).map_err(|error| error.to_string()));
@@ -511,7 +526,7 @@ impl State {
                     }
                 }
             }
-            "save" if self.doc.agent.mode == AgentMode::ApplyThenReview => return self.propose_save(session, args, reply),
+            "save" if self.doc.agent.mode == AgentMode::ApplyThenReview => return self.propose_file_call(session, "save", args, reply),
             "save" => return self.agent_save_now(session, args, reply),
             _ => return self.agent_start(session, tool, args, reply),
         };
@@ -551,7 +566,7 @@ impl State {
         self.agents.pending = Some(Pending { project: self.project_key(), session, asked: Vec::new(), author, revision, change: Change::Write, changed: HashSet::new(), bounds: None, was: None, named: None, reply: None });
     }
 
-    fn propose_save(&mut self, session: u64, args: Value, reply: Sender<Result<Value, String>>) {
+    fn propose_file_call(&mut self, session: u64, tool: &str, args: Value, reply: Sender<Result<Value, String>>) {
         if self.agents.pending.is_some() || self.agents.proposing.is_some() {
             let _ = reply.send(Err("another proposal waits for review".into()));
             return;
@@ -564,24 +579,36 @@ impl State {
         let revision = self.engine.as_ref().map_or(0, Engine::revision);
         let named = Some(Out { format: Default::default(), syntax: Syntax::Mcp });
         self.agents.ghost = None;
-        self.doc.agent.proposal = Some(Proposal { title: "Save the design".into(), author: author.clone(), summary: "Writes the changed documents to the project files.".into(), commands: vec!["save".into()], files: 0 });
-        self.agents.pending = Some(Pending { project: self.project_key(), session, asked: Vec::new(), author, revision, change: Change::Save(args), changed: HashSet::new(), bounds: None, was: None, named, reply: Some(reply) });
+        let (title, summary, commands) = if tool == "save" {
+            let writing = about_to_write(self.engine.as_ref().expect("a save needs an open engine"));
+            let files = writing.documents.into_iter().map(|(_, path)| path).chain(writing.project).chain(writing.rules).map(|path| path.display().to_string()).collect();
+            ("Save the design", "Writes the changed documents to the project files.", files)
+        } else {
+            ("Allow this file operation?", "Undo run cannot restore files on disk.", vec![format!("{tool} {args}")])
+        };
+        self.doc.agent.proposal = Some(Proposal { title: title.into(), author: author.clone(), summary: summary.into(), files: commands.len(), commands });
+        self.agents.pending = Some(Pending { project: self.project_key(), session, asked: Vec::new(), author, revision, change: Change::File(tool.into(), args), changed: HashSet::new(), bounds: None, was: None, named, reply: Some(reply) });
     }
 
-    fn settle_save(&mut self, session: u64, args: Value, reply: Option<Sender<Result<Value, String>>>, named: Option<Out>, accept: bool) {
-        let reply = reply.expect("an agent's save carries its reply");
+    fn settle_file_call(&mut self, session: u64, tool: &str, args: Value, reply: Option<Sender<Result<Value, String>>>, named: Option<Out>, accept: bool) {
+        let reply = reply.expect("a file operation carries its reply");
         if !accept {
-            let _ = reply.send(Err(refused(named, "the user did not accept the save", "ask the user what to change, or propose something else")));
-            self.say(super::feedback::Kind::Refusal { near: None }, "Save not done", "Nothing was written.");
+            let _ = reply.send(Err(refused(named, "the user did not accept the file operation", "ask the user what to change, or propose something else")));
+            self.say(super::feedback::Kind::Refusal { near: None }, "File operation declined", "Nothing was written.");
             self.rebuild_sheet();
             return;
         }
         let mut args = args;
-        if let Err(message) = self.admit_agent(session, "save", &mut args) {
+        if let Err(message) = self.admit_agent(session, tool, &mut args) {
             let _ = reply.send(Err(message));
             return;
         }
-        self.agent_save_now(session, args, reply);
+        match tool {
+            "save" => self.agent_save_now(session, args, reply),
+            "plugin" => self.plugin_agent_call(session, tool, &args, reply),
+            "render" => self.agent_start(session, tool, args, reply),
+            _ => self.agent_step(session, tool, &args, reply, true),
+        }
     }
 
     fn apply_agent_now(&mut self, session: u64, calls: Vec<Call>, named: Option<Out>, reply: Sender<Result<Value, String>>) {
@@ -839,11 +866,11 @@ impl State {
             Change::Calls(calls) => calls,
             Change::Parked(change) => return self.settle_parked(*change, reply, named, accept, session),
             Change::Write => return self.settle_write(accept),
-            Change::Save(args) if accept && self.engine.as_ref().is_some_and(|engine| engine.revision() != revision) => {
-                self.toast("The design changed", "Review the current design before saving.", false);
-                return self.propose_save(session, args, reply.expect("a save carries its reply"));
+            Change::File(tool, args) if accept && self.engine.as_ref().is_some_and(|engine| engine.revision() != revision) => {
+                self.toast("The design changed", "Review the current design before continuing.", false);
+                return self.propose_file_call(session, &tool, args, reply.expect("a file call carries its reply"));
             }
-            Change::Save(args) => return self.settle_save(session, args, reply, named, accept),
+            Change::File(tool, args) => return self.settle_file_call(session, &tool, args, reply, named, accept),
         };
         let reply = reply.expect("an agent's calls carry its reply");
         let title = describe(&calls);

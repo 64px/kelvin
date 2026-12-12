@@ -103,7 +103,7 @@ impl Settled {
 pub enum Change {
     Calls(Vec<kelvin_engine::core::Call>),
     Parked(Box<ParkedChange>),
-    Save(Value),
+    File(String, Value),
     Write,
 }
 
@@ -230,7 +230,7 @@ impl State {
     pub(in crate::shell) fn ghost_board(&self) -> Option<Arc<Board>> {
         match &self.agents.pending.as_ref()?.change {
             Change::Parked(change) => change.board.clone(),
-            Change::Calls(_) | Change::Save(_) | Change::Write => None,
+            Change::Calls(_) | Change::File(..) | Change::Write => None,
         }
     }
 

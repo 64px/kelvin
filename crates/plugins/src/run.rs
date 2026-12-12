@@ -168,12 +168,16 @@ impl Session {
         self.review_writes = self.mode == Mode::Park;
     }
 
-    pub fn waiting_write(&self) -> Option<(&'static str, &str)> {
-        let (op, args, _) = self.held.as_ref()?;
+    fn needs_review(&self, op: &str) -> Option<&'static str> {
         if !self.review_writes || self.approved || !self.state.permissions.has(crate::Permission::FilesWrite) {
             return None;
         }
-        Some((crate::host::writes_or_starts(op)?, args))
+        crate::host::writes_or_starts(op)
+    }
+
+    pub fn waiting_write(&self) -> Option<(&'static str, &str)> {
+        let (op, args, _) = self.held.as_ref()?;
+        Some((self.needs_review(op)?, args))
     }
 
     pub fn accept_write(&mut self) {
@@ -207,7 +211,7 @@ impl Session {
             };
             match event {
                 Event::Call { op, args, sent } => {
-                    if self.review_writes && !self.approved && crate::host::writes_or_starts(&op).is_some() && self.state.permissions.has(crate::Permission::FilesWrite) {
+                    if self.needs_review(&op).is_some() {
                         self.held = Some((op, args, sent));
                         return Progress::Waiting;
                     }

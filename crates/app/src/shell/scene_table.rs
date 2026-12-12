@@ -545,6 +545,11 @@ Produce PCB")),
     ("agent-presence", agentbar::scenes::presence_why),
     ("agent-run", agentbar::scenes::run_card),
     ("agent-run-stale", agentbar::scenes::run_card_stale),
+    ("agent-run-history", |s| {
+        agentbar::scenes::run_card(s);
+        s.keep_agent_run();
+        s.ui.feedback.history_open = true;
+    }),
     ("agent-run-dark", |s| {
         s.show_appearance_of_app(crate::theme::Appearance::Cold);
         agentbar::scenes::run_card(s);

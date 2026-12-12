@@ -197,7 +197,7 @@ pub fn stale(s: &mut State) {
 pub fn presence_why(s: &mut State) {
     s.set_view(View::Board);
     s.agents.sessions.push((1, "Claude".into(), 0.0));
-    s.agent_status("Moving 6 capacitors near U3".into());
+    s.agent_status(super::super::agent::activity("execute", &json!({ "why": "Moving 6 capacitors near U3" })));
 }
 
 fn run(s: &mut State, stale: bool) {
