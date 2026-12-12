@@ -1257,28 +1257,14 @@ Produce PCB")),
         setup_page(s, Action::SchematicSetup, "Field Name Templates");
         crate::setup::scene_field_names_space(s);
     }),
-    ("appearance-dark", |s| {
-        s.ui.view = View::Board;
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("appearance-dark-sheet", |s| {
-        s.set_view(View::Schematic);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("appearance-dark-dialog", |s| {
-        crate::board_statistics::scenes::open(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("appearance-dark-3d", |s| {
-        s.run(Action::View3d);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
-    ("welcome-dark", |s| {
-        crate::project_manager::welcome::scene(s);
-        s.show_appearance_of_app(crate::theme::Appearance::Cold);
-    }),
+    ("appearance-dark", |s| stage::dark(s, |s| s.ui.view = View::Board)),
+    ("appearance-dark-sheet", |s| stage::dark(s, |s| s.set_view(View::Schematic))),
+    ("appearance-dark-dialog", |s| stage::dark(s, crate::board_statistics::scenes::open)),
+    ("appearance-dark-3d", |s| stage::dark(s, |s| { s.run(Action::View3d); })),
+    ("welcome-dark", |s| stage::dark(s, crate::project_manager::welcome::scene)),
     ("welcome", crate::project_manager::welcome::scene),
-    ("welcome-first-run", crate::project_manager::welcome::scene),
+    ("welcome-first-run", crate::project_manager::welcome::scene_first_run),
+    ("welcome-first-run-bare", crate::project_manager::welcome::scene_bare),
     ("manager", |s| crate::project_manager::scene(s, "manager")),
     ("manager-jobset-unsaved", |s| crate::project_manager::scene(s, "jobset-unsaved")),
     ("manager-files", |s| crate::project_manager::scene(s, "files")),
@@ -1877,6 +1863,11 @@ Produce PCB")),
     ("first-run-2-replaces-entry", crate::first_run::scenes::replaces_entry),
     ("first-run-3-no-board", crate::first_run::scenes::no_board),
     ("first-run-opened", crate::first_run::scenes::opened),
+    ("first-run-opened-receipt", crate::first_run::scenes::opened_receipt),
+    ("first-run-checks-receipt", crate::first_run::scenes::checks_receipt),
+    ("open-slow", |s| super::stage::slow_scene(s, 3.0)),
+    ("open-slower", |s| super::stage::slow_scene(s, 12.0)),
+    ("open-old-format-notice", crate::receipt::old_format_scene),
     ("first-run-opened-no-ai", crate::first_run::scenes::opened_no_ai),
     ("first-run-none", crate::first_run::scenes::none),
     ("first-run-none-installed", crate::first_run::scenes::none_installed),

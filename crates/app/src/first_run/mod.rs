@@ -7,6 +7,7 @@ mod view;
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::time::Instant;
 
 use kelvin_ax::ax::Client;
 use kelvin_engine::project::carry_over::{self, Found, Ledger, Part, Parts, Problem, Report, Scan};
@@ -21,8 +22,8 @@ use crate::dialogs::session_only;
 use crate::preferences::appearance::{Choice, save_choice};
 use crate::connect_agents::Agents;
 use crate::shell::keymap::{Action, Preset};
-use crate::shell::open::Opening;
-use crate::shell::{BOARD, State, View, confirm, toasts};
+use crate::ledger::{self, Event};
+use crate::shell::{State, View, confirm, toasts};
 use crate::theme::space;
 
 pub use boards::Board;
@@ -61,7 +62,6 @@ struct Brought {
 enum Phase {
     Choosing,
     Bringing { since: f64, done: Option<Receiver<Brought>>, animate: bool },
-    Opening { animate: bool },
 }
 
 pub struct FirstRun {
@@ -91,6 +91,8 @@ pub struct FirstRun {
     pub failures: Vec<Failure>,
     pub everything_failed: bool,
     added: usize,
+    imported: Vec<Part>,
+    pressed: Option<Instant>,
     keys_came: bool,
     held_bar: crate::shell::agentbar::Bar,
     phase: Phase,
@@ -150,6 +152,8 @@ impl FirstRun {
             failures: Vec::new(),
             everything_failed: false,
             added: 0,
+            imported: Vec::new(),
+            pressed: None,
             keys_came: false,
             held_bar: Default::default(),
             phase: Phase::Choosing,
@@ -171,7 +175,7 @@ impl FirstRun {
     }
 
     pub fn bringing_slowly(&self, now: f64) -> bool {
-        matches!(self.phase, Phase::Bringing { since, .. } if now - since >= SLOW_BRING) || matches!(self.phase, Phase::Opening { .. })
+        matches!(self.phase, Phase::Bringing { since, .. } if now - since >= SLOW_BRING)
     }
 
     pub fn first_step(&self) -> Step {
@@ -187,6 +191,11 @@ impl FirstRun {
         self.too_new = scan.too_new;
         self.unreadable = scan.unreadable;
         self.found = scan.found;
+        if let Some(found) = self.found.first() {
+            let versions = self.found.iter().map(|found| format!("{}.{}", found.version.0, found.version.1)).collect();
+            let parts = [found.settings.files > 0, found.keys.custom > 0, !found.colours.themes.is_empty(), found.libraries.symbol + found.libraries.footprint > 0];
+            ledger::record(Event::Found { versions, parts: parts.into_iter().filter(|present| *present).count() });
+        }
         self.source = 0;
         self.blocked = self.blocked_state();
         self.step = self.first_step();
@@ -256,7 +265,7 @@ impl State {
         let Some(dir) = user_settings_dir() else { return };
         let Some(mut open) = FirstRun::new(dir, Environment::from_process(), Agents::default()) else { return };
         open.agents = Agents::of_this_computer();
-        let first = open.needs_settings;
+        let first = open.needs_settings && ledger::read().sessions <= 1;
         begin_scan(self, &mut open);
         self.open_first_run(open);
         if first {
@@ -434,31 +443,33 @@ impl State {
         }
         if fresh {
             self.use_keymap(Preset::Kelvin);
+            ledger::record(Event::Keymap { preset: "kelvin".to_owned(), custom_keys: 0 });
         }
+        ledger::record(Event::StartedFresh);
         follow_system_by_default(self, &dir);
         self.load_app_settings();
-        self.close_first_run(false);
+        self.close_first_run();
     }
 
     pub fn first_run_cancel(&mut self) {
         if run(self).busy() {
             return;
         }
-        self.close_first_run(false);
+        self.close_first_run();
     }
 
     pub fn first_run_report_done(&mut self) {
         if run(self).busy() {
             return;
         }
-        self.close_first_run(false);
+        self.close_first_run();
     }
 
     pub fn first_run_report_again(&mut self) {
         if run(self).busy() {
             return;
         }
-        self.close_first_run(false);
+        self.close_first_run();
         self.open_first_run_again();
     }
 
@@ -470,7 +481,7 @@ impl State {
         let Some(ledger) = open.report.as_ref() else { return };
         let Some(missing) = ledger.missing.get(at) else { return };
         let (table, variable) = (missing.table, matches!(missing.because, carry_over::Missing::VariableUnset(_)));
-        self.close_first_run(false);
+        self.close_first_run();
         if variable {
             self.open_configure_paths();
         } else {
@@ -499,7 +510,7 @@ impl State {
                 }
                 self.load_app_settings();
                 if report.failed.is_empty() {
-                    self.close_first_run(false);
+                    self.close_first_run();
                     self.toast("Removed what was brought over. Kelvin's own settings are back.", "", false);
                     return;
                 }
@@ -523,7 +534,7 @@ impl State {
 
     fn finish_gate(&mut self) {
         if run(self).again {
-            self.close_first_run(false);
+            self.close_first_run();
         } else {
             self.first_run_start_fresh();
         }
@@ -549,12 +560,19 @@ impl State {
 
     pub fn first_run_open_demo(&mut self, at: usize) {
         let Some(project) = run(self).boards.get(at).map(|board| board.project.clone()) else { return };
+        let pressed = Instant::now();
+        let again = run(self).again;
         self.finish_gate();
-        crate::project_manager::open(self, &project, false);
+        if again {
+            crate::project_manager::open(self, &project, false);
+        } else {
+            crate::receipt::first_open(self, &project, pressed, None, false);
+        }
     }
 
     fn first_run_bring(&mut self, animate: bool) {
         let open = run(self);
+        open.pressed = Some(Instant::now());
         let source = open.source().map(|found| found.path.clone());
         let parts = open.parts;
         let clients = if open.ai { open.agents.to_connect() } else { None };
@@ -600,6 +618,16 @@ impl State {
         open.phase = Phase::Choosing;
         let Brought { report, agents } = brought;
         open.keys_came |= open.parts.keys && report.brought.iter().any(|(part, _)| *part == Part::Keys) && !report.failed.iter().any(|failed| failed.part == Part::Keys);
+        for (part, files) in &report.brought {
+            if !files.is_empty() && !open.imported.contains(part) {
+                open.imported.push(*part);
+            }
+        }
+        if let Some(found) = open.source() {
+            let source_version = format!("{}.{}", found.version.0, found.version.1);
+            let failed = report.failed.len() + report.library_failures.len();
+            ledger::record(Event::Imported { source_version, parts: open.imported.len(), failed });
+        }
         open.added += agents.iter().filter(|(_, _, result)| result.is_ok()).count();
         let mut failures: Vec<Failure> = report.failed.iter().map(|failed| Failure { what: rows::part_name(failed.part).to_owned(), file: failed.path.display().to_string(), cause: failed.error.clone(), part: Some(failed.part), agent: None }).collect();
         failures.extend(report.library_failures.iter().map(|cause| Failure { what: rows::part_name(Part::Libraries).to_owned(), file: String::new(), cause: cause.clone(), part: Some(Part::Libraries), agent: None }));
@@ -609,6 +637,7 @@ impl State {
         if open.failures.is_empty() {
             self.first_run_open(animate);
         } else {
+            open.pressed = None;
             open.step = Step::Failed;
         }
     }
@@ -632,12 +661,14 @@ impl State {
             return;
         }
         let (dir, project, keys, again, fresh) = (open.dir.clone(), open.board().map(|board| board.project.clone()), open.keys_came, open.again, open.needs_settings);
+        let custom_keys = open.source().filter(|_| keys).map_or(0, |found| found.keys.custom);
         if keys || fresh {
             self.use_keymap(if keys { Preset::KiCad } else { Preset::Kelvin });
+            ledger::record(Event::Keymap { preset: if keys { "kicad".to_owned() } else { "kelvin".to_owned() }, custom_keys });
         }
         follow_system_by_default(self, &dir);
         self.load_app_settings();
-        if again {
+        if again || project.is_none() {
             let open = run(self);
             let name = open.source().map(|found| found.name.clone()).unwrap_or_else(|| "KiCad".to_owned());
             let agents = match (open.ai, open.added) {
@@ -646,44 +677,30 @@ impl State {
                 (true, 1) => "Kelvin added to 1 agent".to_owned(),
                 (true, added) => format!("Kelvin added to {added} agents"),
             };
-            self.close_first_run(false);
-            self.toast_with_action(format!("Brought over from {name}"), agents, ("See report", Action::KicadImport));
+            let imported = !open.imported.is_empty();
+            self.close_first_run();
+            if imported {
+                self.toast_with_action(format!("Brought over from {name}"), agents, ("See report", Action::KicadImport));
+            }
             return;
         }
-        match project {
-            Some(project) => {
-                run(self).phase = Phase::Opening { animate };
-                self.agent_bar = std::mem::take(&mut run(self).held_bar);
-                crate::project_manager::open(self, &project, false);
-            }
-            None => self.close_first_run(animate),
+        if let Some(project) = project {
+            let open = run(self);
+            let pressed = open.pressed.take().unwrap_or_else(Instant::now);
+            let imported = open.source().filter(|_| !open.imported.is_empty()).map(|found| (found.name.clone(), open.imported.len()));
+            self.close_first_run();
+            crate::receipt::first_open(self, &project, pressed, imported, animate);
         }
     }
 
-    fn close_first_run(&mut self, animate: bool) {
-        let Some(mut open) = self.first_run.take() else { return };
-        let opened = matches!(open.phase, Phase::Opening { .. });
-        if !opened {
-            self.agent_bar = std::mem::take(&mut open.held_bar);
-        }
+    fn close_first_run(&mut self) {
+        let Some(open) = self.first_run.take() else { return };
+        self.agent_bar = open.held_bar;
         if crate::project_manager::welcome_shown(self) {
             crate::project_manager::welcome::open(self);
         }
         if let Some(waker) = self.waker.clone() {
             crate::update_notice::start(&mut self.updates, waker);
-        }
-        if opened && matches!(self.opening, Opening::Ready) && self.board_drawn() {
-            let [_, _, width, height] = crate::shell::frame::Frame::of(self, self.ui.window_size).free();
-            self.canvases[BOARD].set_viewport([f64::from(width), f64::from(height)]);
-            self.fit(View::Board, animate);
-            let name = open.board().map(|board| board.name.clone()).unwrap_or_default();
-            let agents = match (open.ai, open.added) {
-                (false, _) => "AI is off".to_owned(),
-                (true, 0) => String::new(),
-                (true, 1) => "Kelvin added to 1 agent".to_owned(),
-                (true, added) => format!("Kelvin added to {added} agents"),
-            };
-            self.toast(format!("{name} opened"), agents, false);
         }
     }
 }
@@ -793,16 +810,6 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
                         tx.wake_at(since + SLOW_BRING);
                     }
                 }
-            }
-        }
-        Phase::Opening { animate } => {
-            let animate = *animate;
-            if !matches!(s.opening, Opening::Loading { .. }) {
-                if animate {
-                    tx.animated();
-                }
-                s.close_first_run(animate);
-                changed = true;
             }
         }
     }

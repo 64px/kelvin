@@ -18,16 +18,20 @@ const WIDTH: f32 = 320.0;
 pub struct Support {
     pub due: Option<(u64, PathBuf)>,
     pub helper_launch: bool,
+    pub won: bool,
 }
 
 pub fn count_start(dir: &Path) -> Support {
+    if crate::ledger::read_in(dir).first_board.is_none() {
+        return Support::default();
+    }
     let held = crate::update_notice::section(dir, "support");
     let number = |key: &str| held.get(key).and_then(Value::as_u64);
     let opens = number("opens").unwrap_or(0).saturating_add(1);
     crate::update_notice::remember_in(dir, "support", "opens", json!(opens));
     let never = held.get("never").and_then(Value::as_bool) == Some(true);
     let due = !never && opens >= number("next").unwrap_or(FIRST_AT);
-    Support { due: due.then(|| (opens, dir.to_path_buf())), helper_launch: false }
+    Support { due: due.then(|| (opens, dir.to_path_buf())), helper_launch: false, won: true }
 }
 
 impl State {
@@ -71,7 +75,7 @@ impl State {
 }
 
 fn shown(s: &State) -> bool {
-    s.support.due.is_some() && !crate::shell::modal_open(s) && s.intro.is_none() && s.manager.prompt.is_none() && (crate::project_manager::welcome_shown(s) || s.engine.is_some())
+    s.support.won && s.support.due.is_some() && !crate::shell::modal_open(s) && s.intro.is_none() && s.manager.prompt.is_none() && (crate::project_manager::welcome_shown(s) || s.engine.is_some())
 }
 
 fn link(s: &State, key: &'static str, label: &'static str, strong: bool) -> El {
@@ -134,7 +138,7 @@ pub fn card(s: &State) -> Option<El> {
 
 pub fn scene(s: &mut State) {
     crate::project_manager::welcome::scene(s);
-    s.support = Support { due: Some((FIRST_AT, std::env::temp_dir().join("kelvin-support-scene"))), helper_launch: false };
+    s.support = Support { due: Some((FIRST_AT, std::env::temp_dir().join("kelvin-support-scene"))), helper_launch: false, won: true };
 }
 
 #[cfg(test)]
@@ -155,10 +159,27 @@ mod tests {
 
 
     #[test]
+    fn the_support_card_waits_for_a_first_board() {
+        let dir = crate::test_ref::scratch("support-won");
+        quiet_starts(&dir, 1, 5);
+        assert_eq!(crate::update_notice::section(&dir, "support").get("opens"), None);
+        crate::ledger::record_in(&dir, crate::ledger::Event::FirstBoard { own: true, open_ms: 380, footprints: 3, layers: 2 }, 5_000);
+        quiet_starts(&dir, 1, 4);
+        let mut s = start(&dir);
+        crate::project_manager::welcome::open(&mut s);
+        assert!(shown(&s), "the fifth launch after the first board asks");
+        s.support.won = false;
+        assert!(!shown(&s), "a due date alone must never show the card");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_broken_settings_file_does_not_stop_the_start() {
         let dir = crate::test_ref::scratch("broken");
         for text in ["", r#"{"support":5}"#, r#"{"support":{"opens":"many","next":null}}"#] {
             std::fs::write(dir.join("kelvin.json"), text).unwrap();
+            assert!(start(&dir).support.due.is_none(), "{text}");
+            crate::ledger::record_in(&dir, crate::ledger::Event::FirstBoard { own: false, open_ms: 100, footprints: 1, layers: 2 }, 5_000);
             assert!(start(&dir).support.due.is_none(), "{text}");
             assert_eq!(crate::update_notice::section(&dir, "support")["opens"], 1, "{text}");
         }

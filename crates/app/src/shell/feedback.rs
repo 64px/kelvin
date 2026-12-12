@@ -130,10 +130,10 @@ impl State {
             Surface::Nowhere | Surface::DialogReport | Surface::StatusChip | Surface::StatusJob | Surface::Hint => {}
             Surface::ToastOnce => {
                 let undo = matches!(kind, Kind::HiddenEdit { undo: true });
-                self.push_toast_kind(title, detail, undo, None, false);
+                self.push_toast_kind(title, detail, undo, None, false, None);
             }
             Surface::ToastSticky => {
-                self.push_toast_kind(title, detail, false, None, true);
+                self.push_toast_kind(title, detail, false, None, true, None);
             }
             Surface::StatusCaption => {
                 let text = if detail.is_empty() { title } else { format!("{title} {detail}") };
@@ -190,14 +190,18 @@ impl State {
     }
 
     pub(crate) fn toast(&mut self, title: impl Into<String>, detail: impl Into<String>, undo: bool) {
-        self.push_toast_kind(title.into(), detail.into(), undo, None, false);
+        self.push_toast_kind(title.into(), detail.into(), undo, None, false, None);
     }
 
     pub(crate) fn toast_with_action(&mut self, title: impl Into<String>, detail: impl Into<String>, action: (&'static str, Action)) {
-        self.push_toast_kind(title.into(), detail.into(), false, Some(action), false);
+        self.push_toast_kind(title.into(), detail.into(), false, Some(action), false, None);
     }
 
-    fn push_toast_kind(&mut self, title: String, detail: String, undo: bool, action: Option<(&'static str, Action)>, sticky: bool) {
+    pub(crate) fn toast_for(&mut self, title: impl Into<String>, detail: impl Into<String>, action: Option<(&'static str, Action)>, lifetime: f64) {
+        self.push_toast_kind(title.into(), detail.into(), false, action, false, Some(lifetime));
+    }
+
+    fn push_toast_kind(&mut self, title: String, detail: String, undo: bool, action: Option<(&'static str, Action)>, sticky: bool, lifetime: Option<f64>) {
         let id = self.ui.next_toast;
         self.ui.next_toast += 1;
         let now = self.ui.now;
@@ -216,6 +220,7 @@ impl State {
                 held: 0.0,
                 started: false,
                 announced: false,
+                lifetime,
             },
             now,
         );
@@ -540,6 +545,7 @@ mod tests {
             held: 0.0,
             started: false,
             announced: false,
+            lifetime: None,
         };
         let mut toasts: Vec<Toast> = Vec::new();
         toasts::push(&mut toasts, make(1, "First", false), 0.0);

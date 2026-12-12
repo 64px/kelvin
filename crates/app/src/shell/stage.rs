@@ -630,6 +630,34 @@ fn marquee(s: &State, rect: [f32; 4]) -> El {
         .border(1.0, c.accent.alpha(if touching { 0.5 } else { 0.9 }))
 }
 
+fn slow_opening(s: &State, path: &std::path::Path, elapsed: f64) -> El {
+    let c = &s.theme.c;
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    col().key("open-slow")
+        .items_center()
+        .gap(space::BUTTON_GAP)
+        .px(space::DIALOG_PAD)
+        .py(space::EDGE)
+        .radius(radius::PANEL)
+        .fill(c.ground)
+        .role("status")
+        .child(text(format!("Opening {stem}\u{2026}")).font(ty::BODY_STRONG).color(c.ink).max_lines(2).align(Align::Center))
+        .child(text(crate::receipt::format_ms((elapsed * 1000.0).round() as u64)).font(ty::FIGURE).color(c.ink))
+        .children((elapsed >= 10.0).then(|| {
+            super::chrome::button(&s.theme.kit, "open-cancel", "Cancel", super::chrome::Weight::Secondary)
+                .label("Cancel opening")
+                .on_press(crate::receipt::cancel_open)
+        }))
+}
+
+pub(super) fn slow_scene(s: &mut State, seconds: f64) {
+    s.switch_project(None);
+    s.manager.files = None;
+    s.manager.shown = false;
+    let (_, result) = std::sync::mpsc::channel();
+    s.opening = Opening::Loading { path: "sensor-hub.kicad_pro".into(), result, gpu: None, picture: Default::default(), clock: super::open::Clock::Staged(seconds) };
+}
+
 fn file_name(path: &std::path::Path) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
 }
@@ -652,10 +680,19 @@ pub fn view(s: &State, frame: &Frame, scale: f32) -> El {
         (Opening::Ready, View::Schematic) => notice(s, "notice", "This project has no schematic".into(), "Open its board with the switch at the top left.".into(), false),
         (Opening::Ready, View::Board) if s.board_drawn() => slot(s, BOARD).secondary_on_down(menu_on_press(s)),
         (Opening::Ready, View::Board) => notice(s, "notice", "This project has no board".into(), "Open its schematic with the switch at the top left.".into(), false),
-        (Opening::Loading { path, picture, .. }, view) => picture.shown.as_ref().filter(|_| view == View::Board).and_then(|shown| {
+        (Opening::Loading { path, picture, clock, .. }, view) => {
+            let elapsed = clock.elapsed(s.ui.now);
             let [x, y, width, height] = frame.board_slot(s);
-            shown.fits([width, height], scale, s.adapter).then(|| shown.view().pin(Some(x - free_x), Some(y - free_y), None, None))
-        }).unwrap_or_else(|| notice(s, "notice", format!("Opening {}", file_name(path)), "The schematic and board load in the background.".into(), true)),
+            let cached = picture.shown.as_ref().filter(|shown| view == View::Board && shown.fits([width, height], scale, s.adapter));
+            let status = || slow_opening(s, path, elapsed).max_w(free_w - space::DIALOG_PAD * 2.0);
+            match cached {
+                Some(shown) => el().w_full().h_full()
+                    .child(shown.view().pin(Some(x - free_x), Some(y - free_y), None, None))
+                    .children((elapsed >= 1.0).then(|| col().pin(Some(0.0), None, Some(0.0), Some(space::EDGE)).items_center().child(status()))),
+                None if elapsed >= 1.0 => status(),
+                None => notice(s, "notice", format!("Opening {}", file_name(path)), "The schematic and board load in the background.".into(), true),
+            }
+        }
         (Opening::Failed { path, message }, _) => notice(s, "notice", format!("{} did not open", file_name(path)), message.clone(), false),
         (Opening::Empty, _) => notice(s, "notice", "No project is open".into(), s.keymap.caps(super::keymap::Action::OpenProject).first().map_or_else(|| "Open one from the menu.".to_owned(), |open| format!("Open one with {open}.")), false),
     };

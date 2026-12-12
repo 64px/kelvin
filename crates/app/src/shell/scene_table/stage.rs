@@ -247,6 +247,11 @@ pub fn language_german(s: &mut State) {
     s.ui.query = TextEdit::new("/Sprache");
 }
 
+pub fn dark(s: &mut State, stage: fn(&mut State)) {
+    stage(s);
+    s.show_appearance_of_app(crate::theme::Appearance::Cold);
+}
+
 pub fn panel_preview_dark(s: &mut State) {
     plugins::scenes::panel_preview(s);
     s.show_appearance_of_app(crate::theme::Appearance::Cold);

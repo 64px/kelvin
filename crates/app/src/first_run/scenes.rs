@@ -211,6 +211,21 @@ pub fn opened_no_ai(s: &mut State) {
     after_open(s, false);
 }
 
+pub fn opened_receipt(s: &mut State) {
+    let project = Path::new(crate::test_ref::demo_for("first-run", "pic_programmer/pic_programmer.kicad_pro"));
+    let opened = crate::shell::open::open(project, s.look(), None).expect("the receipt scene opens the demo board");
+    s.install(opened);
+    s.manager.shown = false;
+    let (_, board) = s.engine.as_ref().unwrap().design().board.as_ref().unwrap();
+    let (footprints, layers) = (board.footprints.len(), board.copper_layer_count);
+    crate::receipt::opened(s, "pic_programmer", 380, footprints, layers, Some(("KiCad 10.0".to_owned(), 4)));
+}
+
+pub fn checks_receipt(s: &mut State) {
+    opened_receipt(s);
+    crate::receipt::check_finished(s, 1800, 12);
+}
+
 pub fn none(s: &mut State) {
     open_scan(s, "none", Scan::default(), None);
 }

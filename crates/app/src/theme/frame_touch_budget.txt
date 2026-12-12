@@ -91,7 +91,7 @@ project_manager/repository.rs	file	2
 project_manager/tree_ops.rs	file	2
 project_manager/tree_ops.rs	process	4
 project_manager/tree_ops.rs	settings	2
-project_manager/welcome.rs	file	2
+project_manager/welcome.rs	file	1
 remote_panel/host.rs	file	1
 remote_panel/interactive.rs	file	5
 remote_panel/interactive.rs	wait	2

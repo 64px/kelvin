@@ -197,7 +197,7 @@ fn sources(s: &State, open: &FirstRun) -> El {
 fn format_note(open: &FirstRun) -> Option<String> {
     let found = open.source().filter(|found| found.version < NEW_FORMAT)?;
     let name = &found.name;
-    Some(format!("These settings are from {name}. Boards you save in Kelvin use KiCad 10's format, and {name} cannot open them. Kelvin keeps a copy of each board before its first save."))
+    Some(format!("These settings are from {name}. Boards you save in Kelvin use KiCad 10's format, and {name} cannot open them. Keep a copy if you need to reopen a board there."))
 }
 
 pub fn view(s: &State, open: &FirstRun) -> El {
