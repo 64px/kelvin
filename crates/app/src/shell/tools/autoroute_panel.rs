@@ -147,7 +147,7 @@ fn apply_reply(s: &mut State, reply: PlanReply) {
     s.tools.autoroute.plan_error = if s.tools.autoroute.found().is_some() { None } else { first_error };
 }
 
-fn refresh(s: &mut State) {
+pub(super) fn refresh(s: &mut State) {
     if s.tools.autoroute.plan.is_some() {
         return;
     }

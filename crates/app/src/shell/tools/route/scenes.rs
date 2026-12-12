@@ -35,8 +35,11 @@ pub fn scene(s: &mut State, kind: &str) {
         "idle" => {}
         "selected" => scene_selected(s),
         "autoroute" => scene_autoroute(s),
-        "autoroute-running" => scene_autoroute_running(s, Phase::Routing),
-        "autoroute-checking" => scene_autoroute_running(s, Phase::Checking),
+        "autoroute-running" => scene_autoroute_running(s, Phase::Routing, false),
+        "autoroute-checking" => scene_autoroute_running(s, Phase::Checking, false),
+        "autoroute-stopping" => scene_autoroute_running(s, Phase::Checking, true),
+        "autoroute-setup" | "autoroute-setup-pairs" | "autoroute-setup-nothing" | "autoroute-setup-nets" | "autoroute-setup-reading" => scene_autoroute_setup(s, kind),
+        "autoroute-review" | "autoroute-review-open" | "autoroute-review-stopped" | "autoroute-review-shoved" => scene_autoroute_review(s, kind),
         "pair" => scene_pair(s, &layer, mode),
         "drag" | "drag-free" => scene_drag(s, kind == "drag-free", mode),
         "drag-footprint" => scene_drag_footprint(s, &layer, mode),
@@ -56,37 +59,52 @@ pub fn scene(s: &mut State, kind: &str) {
     }
 }
 
-fn scene_autoroute(s: &mut State) {
-    s.tools.active = None;
-    let (id, _) = unrouted_pad(s);
-    let anchor = s.engine.as_ref().and_then(|engine| engine.query("board.route_selected_anchors", &json!({ "items": [id.to_string()] })).ok());
-    let Some(anchor) = anchor else {
-        eprintln!("kelvin: scene set-up route-autoroute: no route anchor");
-        return;
-    };
-    let (at, other) = (anchor["anchors"][0]["at"].clone(), anchor["anchors"][0]["other"].clone());
-    let net = s.engine.as_ref().and_then(|engine| {
-        let design = engine.design();
-        let edge = design.connectivity()?.unconnected_edges().into_iter().next()?;
-        design.pcb().nets.get(edge.net as usize).cloned()
-    });
-    let middle = |axis: usize| (at[axis].as_i64().unwrap_or(0) + other[axis].as_i64().unwrap_or(0)) / 2;
-    let net = net.unwrap_or_default();
-    let neck = json!({ "at": [middle(0), middle(1)], "layer": null, "via": true, "short_nm": 48_000, "proven": true, "blocker_net": "GND", "gap_nm": 351_000, "needed_nm": 399_000 });
-    let failed = json!([
-        { "net": net, "at": at, "reason": "no path: the widest way to the end is 48 um too narrow", "neck": neck },
-        { "net": net, "at": at, "reason": "the track cannot reach the pad" },
-    ]);
-    s.last_output = json!({ "routed": 3, "failed": failed });
-    super::super::autoroute_card::report(s, 3, failed.as_array().map_or(&[], Vec::as_slice));
-    super::super::autoroute_card::offer_again(s, vec![id], false);
-    finish_by_hand(s);
-    if other.is_array() {
-        step(s, "route.move", json!({ "at": other }));
+fn bar_the_way(s: &mut State) {
+    let edge = s.engine.as_ref().unwrap().design().connectivity().unwrap().unconnected_edges().into_iter().next().unwrap();
+    let (a, b) = (edge.source_pos, edge.target_pos);
+    let (x, y) = (f64::from(a.x + b.x) / 2e6, f64::from(a.y + b.y) / 2e6);
+    let (half_x, half_y) = if (a.x - b.x).abs() >= (a.y - b.y).abs() { (0.25, 100.0) } else { (100.0, 0.25) };
+    let text = format!(
+        "(zone (net \"\") (layers \"F.Cu\" \"B.Cu\") (uuid \"eeeeeeee-0000-4000-8000-000000000501\") (hatch edge 0.5) (connect_pads (clearance 0)) (min_thickness 0.25) (filled_areas_thickness no) \
+         (keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (copperpour allowed) (footprints allowed)) (polygon (pts (xy {l} {t}) (xy {r} {t}) (xy {r} {d}) (xy {l} {d}))))",
+        l = x - half_x,
+        r = x + half_x,
+        t = y - half_y,
+        d = y + half_y,
+    );
+    s.engine_apply(Call { command: "item.add".into(), args: json!({ "document": "pic_programmer.kicad_pcb", "text": text }) }).unwrap();
+}
+
+fn wait_plan(s: &mut State) {
+    let began = std::time::Instant::now();
+    while s.tools.autoroute.reading {
+        super::super::autoroute_panel::take_plan(s);
+        assert!(began.elapsed() < std::time::Duration::from_secs(60), "the describe ends");
+        std::thread::sleep(std::time::Duration::from_millis(2));
     }
 }
 
-fn scene_autoroute_running(s: &mut State, phase: Phase) {
+fn scene_autoroute(s: &mut State) {
+    s.tools.active = None;
+    let (id, _) = unrouted_pad(s);
+    bar_the_way(s);
+    s.set_selection(std::iter::once(id).collect());
+    super::super::autoroute_panel::open(s);
+    s.tools.autoroute.options.preview = false;
+    super::super::autoroute_panel::start_run(s);
+    let began = std::time::Instant::now();
+    while s.tools.autoroute_run.is_some() {
+        take_autoroute(s);
+        assert!(began.elapsed() < std::time::Duration::from_secs(120), "the scene run ends");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    finish_by_hand(s);
+    if let Some(target) = s.engine.as_ref().and_then(|engine| engine.design().connectivity().ok()).and_then(|connectivity| connectivity.unconnected_edges().into_iter().next()).map(|edge| edge.target_pos) {
+        step(s, "route.move", json!({ "at": [target.x, target.y] }));
+    }
+}
+
+fn scene_autoroute_running(s: &mut State, phase: Phase, stopped: bool) {
     s.tools.active = None;
     let (id, _) = unrouted_pad(s);
     s.set_selection(std::collections::HashSet::from([id]));
@@ -95,8 +113,115 @@ fn scene_autoroute_running(s: &mut State, phase: Phase) {
     for _ in 0..5 {
         job.step();
     }
+    if stopped {
+        job.cancel();
+    }
     s.tools.autoroute_run = Some(super::AutorouteRun::shown(job));
     crate::shell::dock::open_tab(s, crate::shell::dock::BottomTab::Autoroute, crate::shell::dock::Via::Key);
+}
+
+fn scene_autoroute_setup(s: &mut State, kind: &str) {
+    s.tools.active = None;
+    match kind {
+        "autoroute-setup-pairs" => {
+            let path = crate::test_ref::demo("stickhub/StickHub.kicad_pro");
+            s.install(crate::shell::open::open(std::path::Path::new(path), s.look(), None).unwrap());
+            s.ui.view = super::super::super::View::Board;
+            s.tools.active = None;
+            let ids: Vec<String> = {
+                let board = s.engine.as_ref().unwrap().design().pcb();
+                board.tracks.iter().filter(|track| ["/D+", "/D-"].contains(&board.nets[track.net() as usize].as_str())).map(|track| track.uuid().to_string()).collect()
+            };
+            s.engine_apply(Call { command: "board_item.delete".into(), args: json!({ "ids": ids }) }).unwrap();
+            s.set_selection(Default::default());
+        }
+        "autoroute-setup-nothing" => {
+            unrouted_pad(s);
+            s.set_selection(Default::default());
+        }
+        _ => {
+            let (id, _) = unrouted_pad(s);
+            s.set_selection(std::iter::once(id).collect());
+        }
+    }
+    super::super::autoroute_panel::open(s);
+    if kind == "autoroute-setup-reading" {
+        let a = &mut s.tools.autoroute;
+        a.whole = None;
+        a.selected_desc = None;
+        a.nets_desc = None;
+        a.plan = None;
+        a.reading = true;
+        return;
+    }
+    wait_plan(s);
+    match kind {
+        "autoroute-setup-pairs" => s.tools.autoroute.more = true,
+        "autoroute-setup-nets" => {
+            let names: Vec<String> = s.tools.autoroute.whole.as_ref().map_or_else(Vec::new, |whole| whole["nets"].as_array().map_or_else(Vec::new, |nets| nets.iter().take(3).filter_map(|net| net["net"].as_str().map(str::to_owned)).collect()));
+            s.tools.autoroute.options.scope = super::super::autoroute_options::Scope::Nets(names.into_iter().collect());
+            s.tools.autoroute.options.scope_set = true;
+            s.tools.autoroute.filter.text = "V".to_string();
+            super::super::autoroute_panel::refresh(s);
+            wait_plan(s);
+        }
+        _ => {}
+    }
+}
+
+fn delete_open_tracks(s: &mut State, nets_wanted: usize) -> Vec<Kiid> {
+    let mut tracks: Vec<(Kiid, i32)> = Vec::new();
+    for track in &s.engine.as_ref().unwrap().design().pcb().tracks {
+        if let BoardTrack::Track(track) = track
+            && track.mid.is_none()
+            && track.start.y == track.end.y
+            && (track.end.x - track.start.x).abs() > 3_000_000
+            && !tracks.iter().any(|&(_, net)| net == track.net)
+        {
+            tracks.push((track.uuid, track.net));
+            if tracks.len() == nets_wanted {
+                break;
+            }
+        }
+    }
+    s.engine_apply(Call { command: "board_item.delete".into(), args: json!({ "ids": tracks.iter().map(|(id, _)| id.to_string()).collect::<Vec<_>>() }) }).unwrap();
+    let design = s.engine.as_ref().unwrap().design();
+    let board = design.board.as_ref().map(|(_, board)| &**board).unwrap();
+    let edges = design.connectivity().unwrap().unconnected_edges();
+    tracks
+        .iter()
+        .map(|&(_, net)| {
+            let edge = edges.iter().find(|edge| edge.net == net).expect("the deleted track left a connection");
+            board.item_uuid(edge.source)
+        })
+        .collect()
+}
+
+fn scene_autoroute_review(s: &mut State, kind: &str) {
+    s.tools.active = None;
+    let pads = delete_open_tracks(s, if matches!(kind, "autoroute-review" | "autoroute-review-open") { 2 } else { 1 });
+    if kind == "autoroute-review-open" {
+        bar_the_way(s);
+    }
+    s.set_selection(pads.into_iter().collect());
+    let args = if kind == "autoroute-review-shoved" { json!({ "shove": true }) } else { json!({}) };
+    let pairs = s
+        .engine
+        .as_ref()
+        .and_then(|engine| engine.autoroute_input(&args).ok())
+        .and_then(|input| input.describe().ok())
+        .map_or_else(Vec::new, |value| super::super::autoroute_panel::pairs_of(&value));
+    let job = std::sync::Arc::new(kelvin_engine::core::job::Job::default());
+    if kind == "autoroute-review-stopped" {
+        job.cancel();
+    }
+    let done = s.engine.as_ref().unwrap().autoroute_input(&args).unwrap().run(&job).unwrap();
+    super::super::autoroute_review::store(s, done, pairs);
+    if kind == "autoroute-review-open"
+        && let Some(first) = s.tools.autoroute.review.as_ref().and_then(|review| review.ticked.first().cloned())
+    {
+        s.tools.autoroute.review.as_mut().unwrap().ticked.remove(&first);
+    }
 }
 
 fn scene_selected(s: &mut State) {
