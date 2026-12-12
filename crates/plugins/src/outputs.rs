@@ -3,6 +3,7 @@ use std::path::{Component, Path, PathBuf};
 
 use kelvin_engine::core::{DocId, Engine};
 use serde::Serialize;
+use serde_json::Value;
 
 use crate::error::Failure;
 use crate::testing::{Scratch, copy_design};
@@ -26,6 +27,7 @@ pub struct Outputs {
     pub picture: Option<Vec<u8>>,
     pub asked_to_show: bool,
     pub changed: Vec<String>,
+    pub autoroute: Vec<Value>,
     replaced: Vec<(PathBuf, Option<Vec<u8>>)>,
     folders: Vec<FolderGuard>,
 }

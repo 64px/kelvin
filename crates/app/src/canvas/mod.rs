@@ -23,7 +23,6 @@ const COAST_START_POINTS_PER_SECOND: f64 = 80.0;
 const COAST_LIMIT_POINTS_PER_SECOND: f64 = 4000.0;
 const VELOCITY_WINDOW_SECONDS: f64 = 0.1;
 const FLIGHT_SETTLED: f32 = 0.001;
-pub const FIT_MARGIN: f64 = 48.0;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Timing {

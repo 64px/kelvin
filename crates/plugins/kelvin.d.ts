@@ -217,6 +217,13 @@ declare namespace kelvin {
    */
   function rules(): { min_track_mm: number; min_clearance_mm: number; min_via_diameter_mm: number; min_via_drill_mm: number; min_annular_mm: number; min_hole_to_hole_mm: number; min_copper_edge_mm: number; min_silk_clearance_mm: number; classes: { name: string; track_mm: number; clearance_mm: number; via_mm: number; via_drill_mm: number; nets: number; diff_width_mm?: number; diff_gap_mm?: number }[]; patterns: { pattern: string; class: string }[]; patterns_more?: number; classes_more?: number; layers: number; stackup: { layer: string; type: string; thickness_mm: number }[]; custom_rules: { file: string; rules: number } | "none"; severities_changed: string[] };
 
+  /**
+   * The design review: a rubric of what was checked, what was not and what does not apply, then findings with stable ids, evidence and a fix sentence.
+   * Findings page with from and next_from (at most about 2 KB a page); left_undone counts the findings past this page. A finding draws with render {finding: id}.
+   * kelvin.review({checks: ["power", "decoupling"]})
+   */
+  function review(options?: { box?: [number, number, number, number]; checks?: string[]; from?: number }): { rubric: { area: string; state: "checked" | "not checked" | "not applicable"; looked_at?: number; found?: number; why?: string }[]; findings: { id: string; n: number; check: string; severity: string; refs: string[]; nets: string[]; at_mm: [number, number]; what: string; evidence?: { measured: number; limit: number; unit: string }; fix: string }[]; left_undone: number; next_from?: number };
+
   namespace lib {
     /**
      * Library symbols or footprints that match text, best first, with total and hits (id, description, pins or pads, footprint).

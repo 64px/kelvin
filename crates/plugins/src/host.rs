@@ -1,4 +1,4 @@
-use kelvin_engine::core::{COMMANDS, Call, Draft, DraftMark, Engine, args::schema};
+use kelvin_engine::core::{COMMANDS, Call, Draft, DraftMark, Engine, args::schema, autoroute_digest};
 use kelvin_engine::geom::V2;
 use kelvin_engine::pcb::board_outline::board_polygon_outlines;
 use serde::Deserialize;
@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use kelvin_engine::parts::datasheet::text::Page;
 
@@ -208,6 +209,33 @@ fn no_preview_download(target: &str) -> Failure {
     )
 }
 
+fn stoppable<T>(engine: &mut Engine, stop: impl Fn() -> bool + Sync, run: impl FnOnce(&mut Engine) -> T) -> T {
+    let job = engine.run_job();
+    let done = AtomicBool::new(false);
+    let ran = std::thread::scope(|scope| {
+        let watcher = scope.spawn(|| {
+            loop {
+                if stop() {
+                    job.cancel();
+                    break;
+                }
+                if done.load(Ordering::Acquire) {
+                    break;
+                }
+                std::thread::park_timeout(std::time::Duration::from_millis(5));
+            }
+        });
+        let ran = run(engine);
+        done.store(true, Ordering::Release);
+        watcher.thread().unpark();
+        ran
+    });
+    if stop() {
+        engine.set_run_job(Default::default());
+    }
+    ran
+}
+
 pub(crate) fn plan_hint(name: &str) -> String {
     let args = policy::operation(name)
         .and_then(|op| op.args.iter().find(|def| def.required).map(|def| def.name))
@@ -347,6 +375,10 @@ impl Host<'_> {
             "drc_local" => {
                 permissions.require(Permission::BoardRead, "kelvin.drc.local")?;
                 facade::drc_local(self.engine, parse(op, facade::lengths("kelvin.drc.local", args)?)?)
+            }
+            "review" => {
+                permissions.require(Permission::BoardRead, "kelvin.review")?;
+                facade::review(self.engine, parse(op, facade::lengths("kelvin.review", args)?)?)
             }
             "stitch_plan" => {
                 permissions.require(Permission::BoardRead, "kelvin.board.stitchPlan")?;
@@ -583,7 +615,8 @@ impl Host<'_> {
         let old = self.engine.design().board.as_ref().map(|(_, board)| board.clone());
         let (clock, interrupt) = (self.state.clock.clone(), self.state.interrupt.clone());
         let stop = || interrupt.as_ref().is_some_and(|interrupt| interrupt.is_cancelled()) || clock.must_interrupt();
-        let applied = self.engine.extend_draft_until(&mut self.state.draft, &calls, &stop).map_err(|error| {
+        let draft = &mut self.state.draft;
+        let applied = stoppable(self.engine, || clock.stopped(), |engine| engine.extend_draft_until(draft, &calls, &stop)).map_err(|error| {
             let cause = error.error.to_string();
             let given = apply.calls.get(error.index).map_or(&Value::Null, |call| &call.args);
             let hint = argument_hint(&cause, given).unwrap_or_else(|| match &error.error {
@@ -624,6 +657,17 @@ impl Host<'_> {
                     cursor = index + 1;
                     self.state.reports.push(crate::run::Report { command: name.to_string(), digest: value, output });
                 }
+            }
+        }
+        let mut cursor = 0;
+        for call in &calls {
+            if call.command != "board.autoroute" {
+                continue;
+            }
+            let hit = applied.output.iter().enumerate().skip(cursor).find_map(|(index, output)| output.get("connections").map(|_| (index, output)));
+            if let Some((index, output)) = hit {
+                cursor = index + 1;
+                self.state.outputs.autoroute.push(autoroute_digest(output, 20));
             }
         }
         let mut value = serde_json::to_value(applied).expect("engine results serialize");
@@ -722,6 +766,14 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_plugin_stop_cancels_the_running_job_and_leaves_the_next_call_a_fresh_one() {
+        let mut engine = crate::tests_agent::engine("plugin-stop-job");
+        let running = stoppable(&mut engine, || true, |engine| engine.run_job());
+        assert_eq!(running.stopped_because(), Some("stopped"));
+        assert!(!engine.run_job().cancelled());
+    }
 
     #[test]
     fn an_argument_hint_names_only_calls_the_script_api_declares() {

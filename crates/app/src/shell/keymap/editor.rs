@@ -7,12 +7,15 @@ use kelvin_engine::action::hotkey_store::{HotkeyStore, get_section_name};
 use kelvin_engine::action::hotkeys_basic::*;
 use kelvin_engine::action::{BoundAction, default_bindings};
 use kelvin_engine::project::user_settings_dir;
-use rune::{Key, KeyEvent, TextEdit};
+use rune::{Chord, Key, KeyEvent, KeyPlatform, TextEdit};
+
+use super::kicad_chord;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Line {
     Section(usize),
     Hotkey(usize, usize),
+    Simulator(usize),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -45,9 +48,19 @@ pub fn bound_actions() -> Vec<BoundAction<'static>> {
     bound
 }
 
+fn caps_of(code: i32, platform: KeyPlatform) -> String {
+    match kicad_chord(code).and_then(|spec| spec.parse::<Chord>().ok()) {
+        Some(chord) if platform == KeyPlatform::Mac => chord.label_on(platform),
+        _ => key_name_from_key_code(code),
+    }
+}
+
 fn filter_matches(filter: &str, label: &str, keycode: i32) -> bool {
     let filter = filter.to_uppercase();
-    filter.is_empty() || label.to_uppercase().contains(&filter) || key_name_from_key_code(keycode).to_uppercase().contains(&filter)
+    filter.is_empty()
+        || label.to_uppercase().contains(&filter)
+        || key_name_from_key_code(keycode).to_uppercase().contains(&filter)
+        || caps_of(keycode, KeyPlatform::current()).to_uppercase().contains(&filter)
 }
 
 pub fn keycode_of(ev: &KeyEvent) -> Option<i32> {
@@ -119,12 +132,31 @@ impl Editor {
                 }
             }
         }
+        let wanted = filter.to_uppercase();
+        let platform = KeyPlatform::current();
+        let sim_lines: Vec<Line> = crate::simulator::keys::SIMULATOR_KEYS
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, label, spec))| {
+                wanted.is_empty()
+                    || label.to_uppercase().contains(&wanted)
+                    || spec.parse::<Chord>().map_or(false, |chord| chord.label_on(platform).to_uppercase().contains(&wanted))
+            })
+            .map(|(k, _)| Line::Simulator(k))
+            .collect();
+        if !sim_lines.is_empty() {
+            self.shown.push(Line::Section(self.store.get_sections().len()));
+            self.shown.extend(sim_lines);
+        }
         if self.selected.is_some_and(|at| !self.shown.contains(&Line::Hotkey(at.0, at.1))) {
             self.selected = None;
         }
     }
 
     pub fn section_name(&self, section: usize) -> &str {
+        if section == self.store.get_sections().len() {
+            return "Simulator";
+        }
         &self.store.get_sections()[section].section_name
     }
 
@@ -141,7 +173,8 @@ impl Editor {
             label.push_str(" *");
         }
         let description = action.get_description().replace(['\n', '\r'], " ");
-        [label, key_name_from_key_code(hotkey.edit_keycode), key_name_from_key_code(hotkey.edit_keycode_alt), description]
+        let platform = KeyPlatform::current();
+        [label, caps_of(hotkey.edit_keycode, platform), caps_of(hotkey.edit_keycode_alt, platform), description]
     }
 
     fn action_index(&self, (i, j): (usize, usize)) -> usize {
@@ -149,8 +182,8 @@ impl Editor {
     }
 
     pub fn edit_item(&mut self, at: (usize, usize), key: i32, alternate: bool) {
-        if let Some(name) = RESERVED.iter().find(|name| key != 0 && key_code_from_key_name(name) == key) {
-            self.notice = Some(format!("'{name}' is a reserved hotkey in KiCad and cannot be assigned."));
+        if RESERVED.iter().any(|name| key != 0 && key_code_from_key_name(name) == key) {
+            self.notice = Some(format!("'{}' is a reserved hotkey in KiCad and cannot be assigned.", caps_of(key, KeyPlatform::current())));
             return;
         }
         self.change_hotkey(at, key, alternate);
@@ -168,7 +201,7 @@ impl Editor {
             let action = self.store.actions[other.actions[0]].action;
             let message = format!(
                 "'{}' is already assigned to '{}' in section '{}'. Both bindings are kept, but only one runs per key press. Continue?",
-                key_name_from_key_code(key),
+                caps_of(key, KeyPlatform::current()),
                 action.get_friendly_name(),
                 get_section_name(action)
             );
@@ -263,9 +296,11 @@ mod tests {
     }
 
     const MAC: bool = cfg!(target_os = "macos");
-    const CMD: &str = if MAC { "Cmd+" } else { "Ctrl+" };
+    const CMD: &str = if MAC { "⌘" } else { "Ctrl+" };
     const ALT: &str = if MAC { "Option+" } else { "Alt+" };
-    const FIT: &str = if MAC { "Cmd+0" } else { "Home" };
+    const ALT_CAPS: &str = if MAC { "⌥" } else { "Alt+" };
+    const FIT: &str = if MAC { "⌘0" } else { "Home" };
+    const TAB_CAPS: &str = if MAC { "⌃⇥" } else { "Ctrl+Tab" };
 
     fn defaults() -> Editor {
         let mut editor = Editor {
@@ -298,7 +333,7 @@ mod tests {
         editor.undo_changes(zoom);
         assert_eq!(editor.columns(zoom)[1], FIT);
         editor.edit_item(zoom, key_code_from_key_name("Ctrl+Tab"), false);
-        assert_eq!(editor.notice.as_deref(), Some("'Ctrl+Tab' is a reserved hotkey in KiCad and cannot be assigned."));
+        assert_eq!(editor.notice.as_deref(), Some(format!("'{TAB_CAPS}' is a reserved hotkey in KiCad and cannot be assigned.").as_str()));
     }
 
     #[test]
@@ -329,7 +364,7 @@ mod tests {
         let mut reread = defaults();
         reread.import(&file);
         let row = at(&reread, "eeschema.InteractiveDrawing.placeSymbol");
-        assert_eq!(reread.columns(row)[2], alt_f5);
+        assert_eq!(reread.columns(row)[2], format!("{ALT_CAPS}F5"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -367,5 +402,13 @@ mod tests {
         assert_eq!(keycode_of(&ev(Key::Command('z'), true, true)), Some(MD_CTRL + MD_SHIFT + 'Z' as i32));
         assert_eq!(keycode_of(&ev(Key::Function(5), false, false)), Some(WXK_F1 + 4));
         assert_eq!(keycode_of(&ev(Key::Escape, false, false)), None);
+    }
+
+    #[test]
+    fn the_hotkey_editor_shows_mac_glyphs() {
+        assert_eq!(caps_of(MD_CTRL + '0' as i32, KeyPlatform::Mac), "⌘0");
+        assert_eq!(caps_of(MD_CTRL + 'S' as i32, KeyPlatform::Mac), "⌘S");
+        assert_eq!(caps_of(MD_ALT + WXK_F5, KeyPlatform::Mac), "⌥F5");
+        assert_eq!(caps_of(MD_CTRL + 'S' as i32, KeyPlatform::Windows), "Ctrl+S");
     }
 }

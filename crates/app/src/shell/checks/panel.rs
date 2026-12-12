@@ -99,7 +99,9 @@ fn stamp_text(s: &State) -> String {
         } else {
             format!("{} h ago", (ago / 3600.0) as u64)
         };
-        return format!("Completed in {}, {relative}", elapsed(seconds));
+        let stamp = format!("Completed in {}, {relative}", elapsed(seconds));
+        let stale = s.checks.shown == Checker::Design && s.engine.as_ref().is_some_and(|engine| s.checks.stale(engine.revision()));
+        return if stale { format!("{stamp} \u{00b7} out of date") } else { stamp };
     }
     if s.checks.problem.as_ref().is_some_and(|problem| problem.checker == s.checks.shown) {
         return "Not run".to_owned();
@@ -350,7 +352,7 @@ fn group_row(s: &State, key: String, title: String, count: u32, first: Option<u3
         .label(format!("{title}, {count}"))
         .child(text(title).font(ty::LABEL).color(c.ink_muted).truncate().shrink())
         .child(spacer())
-        .child(text(count.to_string()).font(ty::FIGURE).color(c.ink_muted));
+        .child(text(count.to_string()).font(ty::FIGURE).color(c.ink));
     match first {
         Some(id) => base
             .cursor(Cursor::Pointer)
@@ -740,7 +742,7 @@ fn detail_summary(s: &State, k: &Kit, c: &Colors) -> El {
             row().gap(step::S2H).items_center()
                 .child(text(rule).font(ty::LABEL).color(c.ink_muted).truncate().shrink())
                 .child(spacer())
-                .child(text(count.to_string()).font(ty::FIGURE).color(c.ink_muted))
+                .child(text(count.to_string()).font(ty::FIGURE).color(c.ink))
         }))
         .child(
             row().flex_wrap().gap(step::HALF)
