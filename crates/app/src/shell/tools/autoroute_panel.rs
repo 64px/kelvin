@@ -8,7 +8,7 @@ use std::time::Duration;
 use kelvin_engine::core::Call;
 use kelvin_engine::core::job::Job;
 use kelvin_engine::kiid::Kiid;
-use rune::{Cursor, El, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, spacer, text};
+use rune::{Cursor, El, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{TextInput, glyphs};
 use serde_json::{Value, json};
 
@@ -137,14 +137,7 @@ fn selected_key(revision: u64, ids: &[Kiid]) -> String {
 }
 
 fn nets_key(revision: u64, scope: &Scope) -> String {
-    let mut key = format!("{revision}|nets");
-    if let Scope::Nets(nets) = scope {
-        for net in nets {
-            key.push('|');
-            key.push_str(net);
-        }
-    }
-    key
+    format!("{revision}|{scope:?}")
 }
 
 fn needs(s: &State) -> (bool, bool, bool) {
@@ -189,6 +182,8 @@ fn apply_reply(s: &mut State, reply: PlanReply) {
                 }
             }
             Some(Err(error)) => {
+                *slot = None;
+                *key_slot = None;
                 if first_error.is_none() {
                     first_error = Some(error);
                 }
@@ -516,6 +511,8 @@ pub fn dock_header(s: &State) -> Option<El> {
     let c = &s.theme.c;
     let words = if s.tools.autoroute.review.is_some() {
         "Routes are a preview. Nothing is on the board until you keep them."
+    } else if s.tools.autoroute.open && !s.tools.autoroute.options.preview {
+        "Routes go straight onto the board. Undo removes them in one step."
     } else if s.tools.autoroute.open {
         "Nothing moves until you keep the routes."
     } else {

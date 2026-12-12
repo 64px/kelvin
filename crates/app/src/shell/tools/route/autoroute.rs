@@ -6,7 +6,6 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use kelvin_engine::core::{Autorouted, Call};
 use kelvin_engine::core::job::{Job, Stop};
 use kelvin_engine::geom::V2;
-use kelvin_engine::kiid::Kiid;
 use serde_json::{Value, json};
 
 use super::super::Active;
@@ -62,18 +61,21 @@ pub fn take(s: &mut State) -> bool {
         return false;
     }
     let Some(run) = &s.tools.autoroute_run else { return false };
-    let pairs = run.pairs.clone();
     let done = match run.result.try_recv() {
         Ok(done) => done,
         Err(TryRecvError::Empty) => return false,
         Err(TryRecvError::Disconnected) => Err("The autoroute stopped before it finished.".to_string()),
     };
-    s.tools.autoroute_run = None;
+    let run = s.tools.autoroute_run.take().unwrap();
+    if run.job.discarded() {
+        s.say(Kind::Info, "Autoroute", "Routes discarded.");
+        return true;
+    }
     match done {
         Ok(done) => {
             let routed = done.output()["routed"].as_u64().unwrap_or(0);
             if s.tools.autoroute.options.preview && routed > 0 {
-                super::super::autoroute_review::store(s, done, pairs);
+                super::super::autoroute_review::store(s, done, run.pairs);
             } else if s.engine.as_mut().is_some_and(|engine| engine.hand_over_autorouted(done)) {
                 if s.tools.autoroute.options.preview {
                     match s.engine_apply(Call { command: "board.merge_autorouted".into(), args: json!({}) }) {
@@ -157,6 +159,7 @@ pub fn hand_over(s: &mut State, queue: VecDeque<V2>) {
 
 #[cfg(test)]
 mod tests {
+    use kelvin_engine::kiid::Kiid;
     use kelvin_engine::pcb::track::BoardTrack;
 
     use super::*;

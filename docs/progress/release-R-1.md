@@ -1,23 +1,26 @@
 # R-1: autorouter fixes, results, panel, agent contract
 
-Lead thread: t3 worktree `int/R-1`. Orchestrator: thread 7251b570-c231-4f37-b982-72f0ccc27bd5.
+Lead [Kelvin R-1 · autoroute panel, results and repair](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A076b063d-5b76-4761-98ed-cc7fd88d1624) on `int/R-1`.
 
 | Package | Builder | State | Branch | Batch |
 | --- | --- | --- | --- | --- |
 | R0a | lead | merged into v02 | int/R-1 | 1 |
 | R0b | lead | merged into v02 (with the `video` merge fix) | int/R-1 | 2 |
-| R0d | Ember | lead starts it after R0c (its second run and the notes describe the shipping router; R-2 holds the baseline) | | |
+| R0d | Astra 6.3 High | Baseline read. Final numbers depend on the stage B sign-off. | int/R-1 | 5 |
 | R0e | Ember, fixes by lead | merged into v02 (batch 3) | int/R-1 | 3 |
-| R0c | Ember (muse-ember-1.1) | first pass merged into int/R-1 (not accepted), sent back 12-12 with 14 faults, running in its thread "R0c autoroute panel" | t3/R0c (`~/Honey/kelvin-wt/R0c`) | 4 |
-| R1-S10a, S10b | lead | wait on R0e, R0c steps 1-2, R1-S1a, R1-S4a (R-2) | | |
-| R1-S10c, S11a, S11b | Ember | not started | | |
+| R0c | [R0c autoroute panel](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3Aa3abe974-79eb-489a-ad61-61de31fba8c2%3Adelegate-task%3Ar1-r0c-lane-1), then Astra 6.3 High | Both passes merged. Checking the fixes on seat-app2. | int/R-1 | 4 |
+| R1-S10a | Astra | R1-S1a is in v02. The parent will flag the R1-S4a merge into v02 before work starts. | | |
+| R1-S10b | Astra | waits for S10a, S3c, S3b, S5a, X1 | | |
+| R1-S10c | Astra | waits for S5a and S3b | | |
+| R1-S11a | Astra | waits for S10a through S10c, S3b and S4a | | |
+| R1-S11b | Astra | waits for S11a and S4b | | |
 
 ## Decisions
 
 - R0b step 5: `Routed.entries` and `Routed.shoved` are left to R0c, their only reader. The R0c brief must name this.
 - R0a went to `v02` with batch 1.
 - R0c's brief must add `Routed.entries` and `Routed.shoved`, and show `not_applied` and `warnings`.
-- Seats: engine and router work on seat-router or seat-eng; app tests and renders on seat-app1 or seat-app2.
+- Since 12 December use seat-app2 for app builds, tests and renders. Use seat-router for timings.
 
 ## R0a numbers (seat-router, 12-10)
 
@@ -42,6 +45,11 @@ route-bench `--router auto --kicad-drc` (perf), before (v02 router) to after: ex
 
 - Router preparation on stripped jetson, dev profile: Plan::read 0.25 s, read_spec 23.1 s, build_world 0.29 s. The stop point and count go into Spec::read (R0e lane told).
 
-## Resume here
+## Batch 4
 
-On R0c's return: merge t3/R0c into int/R-1, run `scratchpad`-style batch (app `autoroute plugin keymap`, engine route sets + `merge`, `cargo xtask scenes --only route-autoroute` on a PC seat), open the 13 pictures, run the source checks, hand over batch 4. Then R0d. R1-S10a and S10b wait on R1-S4a (R-2).
+- On 12 December the owner moved implementation to Astra 6.3 High. Use only seat-app2 for the app and seat-router for timings.
+- `aaca32789` includes the second R0c pass and feedback routing. The previous seat-app2 log ends after `cargo test -p kelvin-app -- autoroute plugin keymap` with 91 passed, 0 failed, 9 ignored. The older scene set predates the fixes.
+- The previous review-open fixture reported zero skipped connections, narrowed tracks and warnings. It used a keepout for the zone. The replacement uses pads, a filled zone and a narrow exit on a private copy of pic_programmer.
+- `1f544a3f1` checks the exact set of copper and byte-identical undo. On seat-app2, ignoring the net selection failed both engine tests. Restoring the filter gave 266 passed, 0 failed, 21 ignored for the router and merge filters.
+- All five app mutations failed their named tests. They removed the review lock, passed every net to Keep, changed the via cost, froze the revision or retained the review when leaving. The PC snapshot was restored after both runs. Logs in `$TMP/r1b4-{engine-red,engine,app-red}.log`.
+- Next, inspect the 13 integration renders and confirm the restored app tests, then check the retained pic board against KiCad for R0d. R1-S10a needs R1-S4a in v02. The parent will report the merge.

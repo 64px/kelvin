@@ -24,13 +24,13 @@ use super::super::parts::section_heading;
 use crate::theme::{motion, radius, space, text as ty};
 
 const ROUTES_SHOWN: f32 = 8.0;
-const CIRCLE_STEPS: usize = 20;
 
 pub(super) struct AutorouteReview {
     pub(super) done: Autorouted,
     pub(super) ticked: BTreeSet<String>,
     pub(super) pairs: Pairs,
     pub(super) hover: Option<String>,
+    finish_at: Option<V2>,
 }
 
 impl AutorouteReview {
@@ -49,7 +49,7 @@ pub fn open(s: &State) -> bool {
 
 pub(super) fn store(s: &mut State, done: Autorouted, pairs: Pairs) {
     let ticked = done.entries().iter().map(|entry| entry.net_name.clone()).collect();
-    s.tools.autoroute.review = Some(AutorouteReview { done, ticked, pairs, hover: None });
+    s.tools.autoroute.review = Some(AutorouteReview { done, ticked, pairs, hover: None, finish_at: None });
     crate::shell::dock::open_tab(s, crate::shell::dock::BottomTab::Autoroute, crate::shell::dock::Via::Key);
 }
 
@@ -240,10 +240,11 @@ fn pad_at(s: &State, name: &str) -> Option<V2> {
     None
 }
 
-fn fly_to(s: &mut State, at: V2) {
-    let seen = super::editor(s).mirror(s, at);
-    let canvas = &mut s.canvases[super::super::BOARD];
-    canvas.fly_to(([f64::from(seen.x), f64::from(seen.y)], canvas.points_per_nm), motion::MODERATE);
+fn finish_after_keep(s: &mut State, at: V2, neck: Option<V2>) {
+    if let Some(review) = s.tools.autoroute.review.as_mut() {
+        review.finish_at = Some(at);
+        autoroute_card::fly_to_point(s, at, neck);
+    }
 }
 
 fn open_row(s: &State, key: String, net: String, middle: String, reason: String, reason_warn: bool, press: fn(&mut State, usize), index: usize) -> El {
@@ -268,21 +269,21 @@ fn fly_failed(s: &mut State, index: usize) {
     let Some(entry) = review.output()["failed"].as_array().and_then(|failed| failed.get(index)) else { return };
     let Some(failure) = autoroute_card::failure_of(entry) else { return };
     let (at, narrow) = autoroute_card::failure_target(&failure);
-    autoroute_card::fly_to_point(s, at, narrow);
+    finish_after_keep(s, at, narrow);
 }
 
 fn fly_point(s: &mut State, index: usize) {
     let Some(review) = s.tools.autoroute.review.as_ref() else { return };
     let Some(entry) = review.output()["skipped"].as_array().and_then(|skipped| skipped.get(index)) else { return };
-    let Some(at) = autoroute_card::point_of(entry) else { return };
-    fly_to(s, at);
+    let Some(at) = autoroute_card::point_of(&entry["from"]) else { return };
+    finish_after_keep(s, at, None);
 }
 
 fn fly_not_tried(s: &mut State, index: usize) {
     let Some(review) = s.tools.autoroute.review.as_ref() else { return };
     let Some(entry) = review.output()["not_tried"].as_array().and_then(|not_tried| not_tried.get(index)) else { return };
     if let Some(at) = pad_at(s, entry["from_name"].as_str().unwrap_or_default()) {
-        fly_to(s, at);
+        finish_after_keep(s, at, None);
     }
 }
 
@@ -339,14 +340,14 @@ fn narrowed_section(s: &State, review: &AutorouteReview) -> Option<El> {
 fn fly_warning(s: &mut State, index: usize) {
     let Some(review) = s.tools.autoroute.review.as_ref() else { return };
     let Some(entry) = review.output()["warnings"].as_array().and_then(|warnings| warnings.get(index)) else { return };
-    let Some(at) = autoroute_card::point_of(entry) else { return };
-    fly_to(s, at);
+    let Some(at) = autoroute_card::point_of(&entry["at"]) else { return };
+    autoroute_card::fly_to_point(s, at, None);
 }
 
 fn checks_section(s: &State, review: &AutorouteReview) -> El {
     let c = &s.theme.c;
     let output = review.output();
-    let warnings = output["warnings"].as_array().cloned().unwrap_or_default();
+    let warnings = output["warnings"].as_array().map_or(&[][..], Vec::as_slice);
     let mut rows: Vec<El> = warnings
         .iter()
         .enumerate()
@@ -363,7 +364,7 @@ fn checks_section(s: &State, review: &AutorouteReview) -> El {
                 .hover(c.hover)
                 .press(c.pressed)
                 .on_press(move |s: &mut State| fly_warning(s, index))
-                .child(text(format!("{title} \u{d7}{}", entry["count"].as_u64().unwrap_or(0))).font(ty::FIGURE).color(c.ink))
+                .child(text(format!("{title} \u{d7}{}", entry["count"].as_u64().unwrap_or(0))).font(ty::FIGURE).color(c.ink).wrap())
         })
         .collect();
     let verified = &output["verified"];
@@ -439,16 +440,17 @@ pub(super) fn body(s: &State) -> El {
 }
 
 pub(super) fn keep(s: &mut State) {
-    let Some(review) = s.tools.autoroute.review.take() else { return };
+    if s.tools.autoroute.review.as_ref().is_none_or(|review| review.ticked.is_empty()) {
+        return;
+    }
+    let review = s.tools.autoroute.review.take().unwrap();
     let (vias, _) = ticked_stats(&review);
     let rows = route_rows(&review);
     let ticked_rows = rows.iter().filter(|row| row_ticked(&review, row)).count();
     let routed_kept: u64 = review.entries().iter().filter(|entry| review.ticked.contains(&entry.net_name)).map(|entry| entry.connections as u64).sum();
     let ticked: Vec<String> = review.ticked.iter().cloned().collect();
     let all_kept = ticked.len() >= review.entries().len();
-    let output_before = review.done.output().clone();
     if !s.engine.as_mut().is_some_and(|engine| engine.hand_over_autorouted(review.done)) {
-        s.last_output = output_before;
         s.say(Kind::Refusal { near: None }, "Autoroute", "The board changed while it routed, so the routes were not kept. Run it again.");
         return;
     }
@@ -465,14 +467,20 @@ pub(super) fn keep(s: &mut State) {
             let card_rows = autoroute_card::rows_of(&output);
             s.last_output = output;
             autoroute_card::report(s, routed_kept, &card_rows);
+            if let Some(at) = review.finish_at
+                && s.ui.view == View::Board && s.tools.active.is_none()
+            {
+                super::route::hand_over(s, [at].into());
+            }
         }
         Err(error) => s.say(Kind::Refusal { near: None }, "Not done", error),
     }
 }
 
 pub(super) fn discard(s: &mut State) {
-    let Some(review) = s.tools.autoroute.review.take() else { return };
-    s.last_output = review.done.output().clone();
+    if s.tools.autoroute.review.take().is_none() {
+        return;
+    }
     s.say(Kind::Info, "Autoroute", "Routes discarded.");
 }
 
