@@ -93,7 +93,7 @@ fn matrix(s: &State, form: &Form) -> El {
     let mut grid = col().gap(1.0);
     let mut header = row().gap(1.0).child(row().w(LABEL_W).h(CELL_H));
     for column in 0..ENTRY_COUNT {
-        header = header.child(row().w(CELL_W).h(CELL_H * 2.0).items_center().child(Cut::Middle.text(label(form, column)).font(ty::MICRO).color(c.ink_muted).help(label(form, column))));
+        header = header.child(row().w(CELL_W).h(CELL_H * 2.0).items_center().child(Cut::Middle.text(label(form, column)).font(ty::MICRO).color(c.ink_muted)));
     }
     grid = grid.child(header);
     for entry in 0..ENTRY_COUNT {

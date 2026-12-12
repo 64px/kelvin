@@ -444,7 +444,7 @@ fn layer_row(s: &State, row_: &Row, adapter: &BoardAdapter, visible: &LayerFlags
         .items_center()
         .radius(radius::ROW)
         .children(swatches.then_some(swatch))
-        .child(el().grow(1.0).min_w(0.0).child(Cut::Tail.text(label.clone()).font(ty::LABEL).color(if shown || !*eye { c.ink } else { c.ink_muted }).help(tooltip.clone())))
+        .child(el().grow(1.0).min_w(0.0).help(tooltip.clone()).child(Cut::Tail.text(label).font(ty::LABEL).color(if shown || !*eye { c.ink } else { c.ink_muted })))
         .children(toggle)
 }
 
