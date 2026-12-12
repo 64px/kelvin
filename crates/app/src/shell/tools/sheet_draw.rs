@@ -1552,7 +1552,7 @@ mod tests {
         sheet_sync::toggle_label(&mut s, 1);
         sheet_sync::apply(&mut s, sheet_sync::Change::AddSheetPins);
         assert!(pins(&s).is_empty(), "the pins wait for the clicks");
-        assert!(sheet_sync::view(&s, 800.0).is_none(), "the dialog is hidden while the pins are placed");
+        assert!(sheet_sync::view(&s, [1440.0, 800.0]).is_none(), "the dialog is hidden while the pins are placed");
         assert_eq!(sheet_sync::template(&s, true), Some((sheet, "CLK".to_owned(), "input".to_owned())));
         place(&mut s, Kind::SheetPin, v(500_000, 500_000), &mut rune::Tx::default());
         assert!(pins(&s).is_empty() && sheet_sync::template(&s, true).is_some(), "a click off the sheet places nothing");
@@ -1561,7 +1561,7 @@ mod tests {
         assert_eq!(sheet_sync::template(&s, true), Some((sheet, "DATA".to_owned(), "output".to_owned())));
         place(&mut s, Kind::SheetPin, v(381_000, 200_000), &mut rune::Tx::default());
         assert_eq!(pins(&s), vec![("CLK".to_owned(), v(127_000, 190_000)), ("DATA".to_owned(), v(381_000, 200_000))], "the side comes from the click");
-        assert!(s.tools.active.is_none() && sheet_sync::view(&s, 800.0).is_some(), "the last pin ends the tool and shows the dialog again");
+        assert!(s.tools.active.is_none() && sheet_sync::view(&s, [1440.0, 800.0]).is_some(), "the last pin ends the tool and shows the dialog again");
         let page = &s.sheet_sync.as_ref().unwrap().pages[0];
         assert_eq!((page.labels.len(), page.matched.len()), (0, 2));
 
@@ -1570,9 +1570,9 @@ mod tests {
         sheet_sync::open(&mut s, &[sheet]);
         sheet_sync::toggle_label(&mut s, 0);
         sheet_sync::apply(&mut s, sheet_sync::Change::AddSheetPins);
-        assert!(sheet_sync::view(&s, 800.0).is_none());
+        assert!(sheet_sync::view(&s, [1440.0, 800.0]).is_none());
         cancel(&mut s);
-        assert!(pins(&s).is_empty() && s.tools.active.is_none() && sheet_sync::view(&s, 800.0).is_some(), "Esc ends the placement and shows the dialog with the label still unplaced");
+        assert!(pins(&s).is_empty() && s.tools.active.is_none() && sheet_sync::view(&s, [1440.0, 800.0]).is_some(), "Esc ends the placement and shows the dialog with the label still unplaced");
     }
 
     #[test]
@@ -1600,7 +1600,7 @@ mod tests {
         sheet_sync::toggle_pin(&mut s, 1);
         sheet_sync::apply(&mut s, sheet_sync::Change::AddLabels);
         assert!(labels(&s).is_empty(), "the labels wait for the clicks");
-        assert!(sheet_sync::view(&s, 800.0).is_none(), "the dialog is hidden while the labels are placed");
+        assert!(sheet_sync::view(&s, [1440.0, 800.0]).is_none(), "the dialog is hidden while the labels are placed");
         assert!(s.sheets.as_ref().is_some_and(|sheets| sheets.entries[sheets.current].path.ends_with(&format!("/{sheet}"))), "the sheet of the pins is open");
         assert_eq!(sheet_sync::template(&s, false), Some((sheet, "IN".to_owned(), "input".to_owned())));
         assert!(sheet_sync::template(&s, true).is_none());
@@ -1612,7 +1612,7 @@ mod tests {
         place(&mut s, Kind::HierLabel, v(100_000, 200_000), &mut rune::Tx::default());
         place(&mut s, Kind::HierLabel, v(140_000, 200_000), &mut rune::Tx::default());
         assert_eq!(labels(&s).len(), 2);
-        assert!(s.tools.active.is_none() && sheet_sync::view(&s, 800.0).is_some(), "the last label ends the tool and shows the dialog again");
+        assert!(s.tools.active.is_none() && sheet_sync::view(&s, [1440.0, 800.0]).is_some(), "the last label ends the tool and shows the dialog again");
         let page = &s.sheet_sync.as_ref().unwrap().pages[0];
         assert_eq!((page.pins.len(), page.matched.len()), (0, 2));
     }
