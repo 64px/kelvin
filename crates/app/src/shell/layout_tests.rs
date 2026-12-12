@@ -147,7 +147,13 @@ fn the_editor_switch_never_overlaps_the_title_or_the_right_cluster() {
     for width in [640.0, 700.0, 960.0, 1100.0, 1280.0, 1440.0] {
         for name in ["pic_programmer", "a_very_long_project_name_for_the_second_revision_of_the_programmer_board"] {
             let mut rt = open_pic(width, 800.0);
-            rt.update(move |s: &mut State, _| s.doc.project = name.to_owned());
+            rt.update(move |s: &mut State, _| {
+                s.doc.project = name.to_owned();
+                if width == 640.0 && name == "pic_programmer" {
+                    s.run_erc();
+                    s.wait_for_check();
+                }
+            });
             for _ in 0..4 {
                 rt.frame(1.0 / 60.0);
             }
