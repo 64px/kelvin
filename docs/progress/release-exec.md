@@ -2,6 +2,16 @@
 
 [Kelvin 0.2.0 Release Execution Orchestration](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/7251b570-c231-4f37-b982-72f0ccc27bd5) started on the MacBook on 2026-12-09 at 22:48.
 
+## 2026-12-12 · Router evidence and UI handoffs
+
+U5 handed off code at `9b4b6cb7a` and a record at `801d40d68` to U-2. The current tests, mutations, 18 scene pairs and 240 matrix images still need verification. T-C needs O2a on `v02` for T4a. Notify R-1 when R1-S4a lands for R1-S10a.
+
+The U5 slot went to [Kelvin · independent router fixture labels](t3-thread://v2/16f09624-6259-42f6-9ef6-9975cbb3cab3/thread:delegated-task:command%3Amcp%3A0e73d68d-ce03-4fee-aca2-2b03f6a1c464%3Adelegate-task%3A34d0ce61-941a-4771-bb70-45d766b499f8) on `t3/router-intent-label-fixtures`, Astra 6.3 High. The 109 source files for the twelve boards match the Windows references after LF normalization. See `~/kelvin-build/release-exec/intent/` for the hashes. Forward R-2's schema and seed-1 samples for Thor and VME to the author. Send the frozen fixture commit to R-2 before any inference on the set. Under R1-S4a decision 2, use `reviewed_by = "unreviewed"`, run the gate and leave percentages out of the release notes.
+
+R-2 reproduced a 24,513 ms delay after Stop on `onair.cancel2000`, with 11 connections kept and no new DRC findings. R-2 owns the checkpoint fix. The orchestrator decides R1-X1 from the measured first-try acceptance and placement cost. Use the package's 90% and 25% thresholds.
+
+Mac free space fell to 11,897 MiB. The orchestrator cleared the idle Kelvin build caches under the Mac seat lock and kept the CLI and xtask binaries. The seat target fell to 461 MiB. The release builds on the four shared PC seats. The next Mac build would be cold.
+
 ## 2026-12-12 · R-2 batch 5 held
 
 R1-S1c and R1-S3a remain on `int/R-2` at `09c1a90ac`. [Router gate rule 2](../plans/2026-12-09-release/R1-gate.md#what-blocks-a-merge) blocks a merge when KiCad finds a new violation against the stripped board. Each VME row added one length error. Thor timed out with one new dangling-via warning. Mixer still adds the same two thermal errors as the prior run. All eight rows had zero overclaims. The original JSON and checksums are in `~/kelvin-build/release-exec/rows-39f0a8939/`.
@@ -279,9 +289,9 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | W3D | W | Ember | M | 3 | merged | W 4 | done/W3D.md |
 | W5A | W | Sonnet | L | 3 | merged | W 5 | done/W5A.md |
 | W4A | W | Ember | L | 4 | merged | W 5 | done/W4A.md |
-| W5B | W | Ember | M | 4 | todo | | |
+| W5B | W | Ember | M | 4 | lane | | |
 | W4B | W | Ember | L | 5 | merged | W 6 | done/W4B.md |
-| W5C | W | Ember | M | 5 | todo | | |
+| W5C | W | Ember | M | 5 | lane | | |
 | T1a | T-C | Sonnet | M | 1 | merged | T-C 1 | done/T1a.md |
 | T1b | T-C | Ember | S | 1 | merged | T-C 2 | done/T1b.md |
 | T1c | T-C | Ember | S | 1 | merged | T-C 2 | done/T1c.md |
@@ -293,9 +303,9 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | T3c | T-C | Ember | S | 3 | merged | T-C 2 | done/T3c.md |
 | T4b | T-C | Ember | S | 3 | merged | T-C 6 | done/T4b.md |
 | C3 | T-C | Ember | M | 4 | merged | T-C 8 | done/C3.md |
-| C2 | T-C | Ember | L | 5 | todo | | |
+| C2 | T-C | Ember | L | 5 | lane | | |
 | C6 | T-C | Ember | M | 5 | merged | T-C 9 | done/C6.md |
-| C4 | T-C | Ember | M | 6 | todo | | |
+| C4 | T-C | Ember | M | 6 | lane | | |
 | T2b | T-C | Ember | M | 6 | merged | T-C 8 | done/T2b.md |
 | T3d | T-C | Ember | M | 6 | merged | T-C 7 | done/T3d.md |
 | C5 | T-C | Ember | M | 7 | todo | | |
@@ -310,31 +320,31 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | U1b | U-1 | Ember | L | 4 | merged | U-1 5 | done/U1b.md |
 | U1e | U-1 | Ember | M | 4 | merged | U-1 6 | done/U1e.md |
 | U1c | U-1 | Ember | L | 5 | merged | U-1 7 | done/U1c.md |
-| U1d | U-1 | Ember | L | 6 | todo | | |
-| U2a | U-2 | Ember | M | 4 | todo | | |
+| U1d | U-1 | Ember | L | 6 | lane | | |
+| U2a | U-2 | Ember | M | 4 | lane | | |
 | U2b | U-2 | Ember | M | 4 | merged | U-2 1 | done/U2b.md |
 | U2e | U-2 | Ember | M | 4 | merged | U-2 1 | done/U2e.md |
-| U2c | U-2 | Ember | S | 5 | todo | | |
-| U2d | U-2 | Ember | M | 5 | todo | | |
-| U2f | U-2 | Ember | M | 5 | todo | | |
-| U2g | U-2 | Ember | M | 5 | todo | | |
-| U2h | U-2 | Ember | M | 5 | todo | | |
+| U2c | U-2 | Ember | S | 5 | lane | | |
+| U2d | U-2 | Ember | M | 5 | lane | | |
+| U2f | U-2 | Ember | M | 5 | lane | | |
+| U2g | U-2 | Ember | M | 5 | lane | | |
+| U2h | U-2 | Ember | M | 5 | lane | | |
 | U2i | U-2 | Ember | M | 5 | todo | | |
-| U2j | U-2 | Ember | M | 5 | todo | | |
+| U2j | U-2 | Ember | M | 5 | lane | | |
 | U3a | U-2 | Ember | L | 6 | merged | U-2 1 | done/U3a.md |
-| U5 | U-2 | Ember | M | 6 | todo | | |
-| U3c | U-2 | Ember | M | 7 | todo | | |
+| U5 | U-2 | Ember | M | 6 | lane | | done/U5.md at 801d40d68 |
+| U3c | U-2 | Ember | M | 7 | lane | | |
 | U3d | U-2 | Ember | S | 7 | todo | | |
 | U3e | U-2 | Ember | M | 7 | merged | U-2 1 | done/U3e.md |
 | U3b | U-2 | Ember | M | 8 | todo | | |
 | U4a | U-3 | Ember | L | 4 | merged | U-3 1 | done/U4a.md |
 | U4b | U-3 | Ember | M | 4 | merged | U-3 1 | done/U4b.md (fit fix pending) |
-| U4j | U-3 | Ember | S | 4 | todo | | |
-| U4c1 | U-3 | Ember | L | 5 | todo | | |
-| U4d | U-3 | Ember | M | 5 | todo | | |
-| U4e | U-3 | Ember | M | 5 | todo | | |
-| U4f | U-3 | Ember | M | 5 | todo | | |
-| U4o | U-3 | Ember | M | 5 | todo | | |
+| U4j | U-3 | Ember | S | 4 | lane | | |
+| U4c1 | U-3 | Ember | L | 5 | lane | | |
+| U4d | U-3 | Ember | M | 5 | lane | | |
+| U4e | U-3 | Ember | M | 5 | lane | | |
+| U4f | U-3 | Ember | M | 5 | lane | | |
+| U4o | U-3 | Ember | M | 5 | lane | | |
 | U4c2 | U-3 | Ember | M | 6 | todo | | |
 | U4c3 | U-3 | Ember | M | 6 | todo | | |
 | U4h | U-3 | Ember | S | 6 | todo | | |
@@ -348,8 +358,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | L1 | O-L | Ember | M | 1 | merged | O-L 1 | done/L1.md (its README edit left out: public text waits for 0.2.0) |
 | O1 | O-L | Sonnet | L | 1 | merged | O-L 1 | done/O1.md (deviation user.hotkeys copied: approved by the orchestrator, package default) |
 | O2a | O-L | Ember | L | 3 | part 1 merged | O-L 2 | |
-| O2b | O-L | Ember | L | 4 | todo | | |
-| L3 | O-L | Ember | L | 5 | todo | | |
+| O2b | O-L | Ember | L | 4 | lane | | |
+| L3 | O-L | Ember | L | 5 | lane | | |
 | O3a | O-L | Ember | M | 5 | merged | O-L 2 | done/O3a.md |
 | O3b | O-L | Ember | M | 5 | todo | | |
 | O3c | O-L | Ember | M | 6 | todo | | |
@@ -360,7 +370,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A9c | A-1 | Ember | M | 3 | merged | A-1 3 | done/A9c.md |
 | A9a | A-1 | Ember | M | 9 | merged | A-1 5 | done/A9a.md |
 | A9b | A-1 | Ember | M | 10 | waits: campaign | | |
-| A9d | A-1 | Ember | M | 10 | todo | | |
+| A9d | A-1 | Ember | M | 10 | lane | | |
 | A2b | A-2 | Ember | M | 1 | merged | A-2 1 | done/A2b.md |
 | A2a | A-2 | Sonnet | M | 2 | merged | A-2 2 | done/A2a.md (orchestrator-reviewed: 7b skipped on measurement, fix moved to A5's text) |
 | A3e | A-2 | Ember | M | 2 | merged | A-2 2 | done/A3e.md |
@@ -382,7 +392,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | A7a | A-3 | Ember | M | 4 | merged | A-3 1 | done/A7a.md |
 | A7b | A-3 | Sonnet | L | 4 | merged | A-3 1 | done/A7b.md |
 | A6f | A-3 | Ember | S | 5 | merged | A-3 1 | done/A6f.md |
-| A7d | A-3 | Ember | L | 5 | todo | | |
+| A7d | A-3 | Ember | L | 5 | lane | | |
 | A6b | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6b.md |
 | A6c | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6c.md |
 | A6d | A-3 | Ember | M | 9 | merged | A-3 3 | done/A6d.md |
@@ -390,7 +400,7 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | R0b | R-1 | Sonnet | L | 3 | merged | R-1 2 | done/R0b.md |
 | R0d | R-1 | Ember | S | 4 | todo | | |
 | R0e | R-1 | Ember | M | 4 | merged | R-1 3 | done/R0e.md |
-| R0c | R-1 | Ember | L | 5 | todo | | |
+| R0c | R-1 | Ember | L | 5 | lane | | |
 | R1-S10a | R-1 | Sonnet | M | 8 | todo | | |
 | R1-S10b | R-1 | Sonnet | M | 11 | todo | | |
 | R1-S10c | R-1 | Ember | M | 11 | todo | | |
@@ -406,8 +416,8 @@ State: `todo`, `lane` (lane running), `batch` (accepted, in a batch), `merged`.
 | R1-S1b | R-2 | Sonnet | M | 5 | merged | R-2 4 | done/R1-S1b.md |
 | R1-S1c | R-2 | Sonnet | L | 6 | lane | R-2 5 held | done/R1-S1c.md at 09c1a90ac |
 | R1-S3a | R-2 | Sonnet | M | 7 | lane | R-2 5 held | done/R1-S3a.md at 09c1a90ac |
-| R1-S4a | R-2 | Sonnet | L | 7 | todo | | |
-| R1-S3b | R-2 | Sonnet | M | 8 | todo | | |
+| R1-S4a | R-2 | Sonnet | L | 7 | lane | | |
+| R1-S3b | R-2 | Sonnet | M | 8 | lane | | |
 | R1-S4b | R-2 | Ember | M | 8 | todo | | |
 | R1-S3c | R-2 | Sonnet | M | 9 | todo | | |
 | R1-X1 | R-2 | Sonnet | S | 9 | todo | | |
