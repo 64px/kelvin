@@ -33,7 +33,12 @@ pub(super) const MULTICHANNEL_AREAS: QueryDef = QueryDef {
                   other area against it as the Repeat Multichannel Layout dialog does: ok says that the footprints of the two \
                   areas match by their connections, error is the first reason when not, and reasons lists all of them. Nothing \
                   on the board changes.",
-    args: &[ArgDef::new("reference", ArgKind::Id, "The reference rule area: the uuid of its zone.")],
+    args: &[
+        ArgDef::new("reference", ArgKind::Id, "The reference rule area: the uuid of its zone."),
+        ArgDef::new("source", ArgKind::Id, "Preview moving this footprint from its current position. Requires reference, anchor and after."),
+        ArgDef::new("anchor", ArgKind::Id, "The fixed footprint UUID in the reference area for the move preview."),
+        ArgDef::new("after", ArgKind::Point, "Proposed source position [x, y] in nm. Each target reports a preview or a skip reason."),
+    ],
     run: multichannel_areas,
 };
 
@@ -89,24 +94,53 @@ fn analyse(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
     with_expr(board, file, |expr| {
         let areas = find_existing_rule_areas(expr);
         let listed = |area: &RuleArea| json!({ "id": zone_id(board, area).to_string(), "name": area.name, "source": source_name(area.source), "components": references(board, area) });
+        let preview = args.opt_id("source").is_some() || args.opt_id("anchor").is_some() || args.opt_point("after").is_some();
         let Some(reference) = args.opt_id("reference") else {
+            if preview {
+                return Err(CommandError::argument("reference", "A move preview needs a reference area".to_owned()));
+            }
             return Ok(json!({ "areas": areas.iter().map(listed).collect::<Vec<_>>() }));
         };
         let Some(ref_at) = area_of(board, &areas, reference) else {
             return Err(CommandError::argument("reference", format!("{reference} is not a rule area with placement enabled")));
+        };
+        let movement = if preview {
+            let footprint = |name| {
+                let id = args.opt_id(name).ok_or_else(|| CommandError::argument(name, "Expected a footprint UUID".to_owned()))?;
+                areas[ref_at].components.iter().copied().find(|&at| board.footprints[at].uuid == id)
+                    .ok_or_else(|| CommandError::argument(name, format!("{id} is not in the reference area")))
+            };
+            let (source, anchor) = (footprint("source")?, footprint("anchor")?);
+            if source == anchor {
+                return Err(CommandError::argument("anchor", "Choose a different footprint from the source".to_owned()));
+            }
+            let after = args.opt_point("after").ok_or_else(|| CommandError::argument("after", "Expected a proposed position".to_owned()))?;
+            Some(super::pcb_multichannel_areas::MovePreview { source, anchor, after: super::pcb_draw::checked_point("after", after)?, locked: board.group_locked_items() })
+        } else {
+            None
         };
         let targets: Vec<Value> = (0..areas.len())
             .filter(|&at| at != ref_at)
             .map(|at| {
                 let compat = resolve_connection_topology(board, &areas, ref_at, at);
                 let mut row = listed(&areas[at]);
+                if let Some(movement) = &movement {
+                    row["preview"] = movement.candidate(board, &areas[ref_at], &areas[at], &compat);
+                }
                 row["ok"] = json!(compat.ok);
                 row["error"] = json!(compat.error);
                 row["reasons"] = json!(compat.reasons);
                 row
             })
             .collect();
-        Ok(json!({ "reference": listed(&areas[ref_at]), "targets": targets }))
+        let mut result = json!({ "reference": listed(&areas[ref_at]), "targets": targets });
+        if let Some(movement) = movement {
+            let source = &board.footprints[movement.source];
+            result["revision"] = json!(engine.revision());
+            result["move"] = json!({ "source": source.uuid.to_string(), "anchor": board.footprints[movement.anchor].uuid.to_string(),
+                "before": [source.pos.x, source.pos.y], "after": [movement.after.x, movement.after.y] });
+        }
+        Ok(result)
     })
 }
 
