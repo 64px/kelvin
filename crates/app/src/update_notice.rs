@@ -19,7 +19,6 @@ const CARD_W: f32 = 320.0;
 pub struct Updates {
     pub found: Option<Release>,
     pub card: bool,
-    pub dismissed: Option<String>,
     asked: Option<(mpsc::Receiver<Release>, PathBuf)>,
 }
 
@@ -53,10 +52,6 @@ fn remembered(settings: &Value) -> Option<Release> {
     Some(Release { version: release["version"].as_str()?.to_owned(), page: release["page"].as_str()?.to_owned(), notes })
 }
 
-fn dismissed_in(settings: &Value) -> Option<String> {
-    settings.pointer("/update/dismissed").and_then(Value::as_str).map(str::to_owned)
-}
-
 pub fn answer(dir: &Path) -> Option<bool> {
     read(dir).pointer("/update/enabled").and_then(Value::as_bool)
 }
@@ -83,8 +78,7 @@ fn check(updates: &mut Updates, dir: &Path, now: u64, waker: Waker, ask: impl Fn
         return;
     }
     let settings = read(dir);
-    updates.dismissed = dismissed_in(&settings);
-    updates.found = remembered(&settings).filter(|release| update_check::is_newer(release, RUNNING) && updates.dismissed.as_deref() != Some(release.version.as_str()));
+    updates.found = remembered(&settings).filter(|release| update_check::is_newer(release, RUNNING));
     if !update_check::due(settings.pointer("/update/checked").and_then(Value::as_u64), now) {
         return;
     }
@@ -116,7 +110,7 @@ pub fn poll(updates: &mut Updates) -> bool {
     };
     remember(dir, "release", json!({ "version": release.version, "page": release.page, "notes": release.notes }));
     updates.asked = None;
-    updates.found = Some(release).filter(|release| update_check::is_newer(release, RUNNING) && updates.dismissed.as_deref() != Some(release.version.as_str()));
+    updates.found = Some(release).filter(|release| update_check::is_newer(release, RUNNING));
     updates.found.is_some()
 }
 
@@ -128,13 +122,7 @@ pub fn scene(updates: &mut Updates) {
 
 fn remind_later(s: &mut State) {
     s.updates.card = false;
-    if let Some(release) = &s.updates.found {
-        let version = release.version.clone();
-        s.updates.dismissed = Some(version.clone());
-        if !crate::dialogs::session_only() && let Some(dir) = kelvin_engine::project::user_settings_dir() {
-            remember(&dir, "dismissed", json!(version));
-        }
-    }
+    s.updates.found = None;
 }
 
 fn install(s: &mut State) {
@@ -189,9 +177,6 @@ pub fn card(s: &State) -> Option<El> {
 
 pub fn notice(s: &State) -> Option<El> {
     let release = s.updates.found.as_ref()?;
-    if s.updates.dismissed.as_deref() == Some(release.version.as_str()) {
-        return None;
-    }
     let c = &s.theme.c;
     let words = format!("Kelvin {} is available", release.version);
     Some(
