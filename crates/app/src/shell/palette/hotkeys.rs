@@ -188,7 +188,7 @@ fn differs_list(s: &State, e: &Editor) -> El {
                 .child(mono(shown(&d.kicads), c));
             col().key(format!("diff-{}", d.id))
                 .child(main)
-                .children((!d.reason.is_empty()).then(|| row().px(24.0).pb(6.0).child(text(d.reason.to_owned()).font(ty::LABEL).color(c.ink_muted))))
+                .children((!d.reason.is_empty()).then(|| row().px(24.0).pb(8.0).child(text(d.reason.to_owned()).font(ty::LABEL).color(c.ink_muted))))
         })
         .collect::<Vec<_>>();
     col().key("hotkey-differs").px(0.0).grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).children(rows)
@@ -311,7 +311,8 @@ fn line(s: &State, index: usize) -> El {
             let mono = |t: String| el().w(KEY_W).child(text(t).font(ty::MONO).color(c.ink).max_lines(1).truncate());
             let action_name = e.store.actions[e.store.get_sections()[i].hot_keys[j].actions[0]].action.name;
             let also = also_names(s, action_name);
-            let description = if also.is_empty() { description } else { format!("{description} · Also: {}", also.join(", ")) };
+            let also = (!also.is_empty()).then(|| format!("Also: {}", also.join(", ")));
+            let description = [Some(description).filter(|text| !text.is_empty()), also].into_iter().flatten().collect::<Vec<_>>().join(" \u{00b7} ");
             let mut row = row().key(row_key(Some((i, j))))
                 .h(ROW_H)
                 .px(8.0)

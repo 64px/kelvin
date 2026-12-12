@@ -128,7 +128,7 @@ fn hotkey_differences_list_is_the_difference_of_the_two_tables() {
     assert!(listed.contains(&"eeschema.EditorTool.showHierarchy"));
     assert_eq!(listed.contains(&"common.Control.zoomFitScreen"), !mac);
     for row in &rows {
-        let documented = super::keymap::differs::DIFFERENCES.iter().find(|(id, _)| *id == row.id);
+        let documented = super::keymap::differs::DIFFERENCES.iter().find(|(id, _)| mac && *id == row.id);
         assert_eq!(row.reason, documented.map_or("", |(_, reason)| *reason), "{}", row.id);
     }
     assert!(!listed.contains(&"common.Interactive.find"));

@@ -36,10 +36,12 @@ pub(in crate::shell) fn differing(keymap: &Keymap) -> Vec<Differing> {
         if !seen.insert(binding.id) {
             continue;
         }
-        if !lacks_kicad_key(keymap, binding.id, KeyPlatform::current()) {
+        let platform = KeyPlatform::current();
+        if !lacks_kicad_key(keymap, binding.id, platform) {
             continue;
         }
-        let reason = DIFFERENCES.iter().find(|(id, _)| *id == binding.id).map_or("", |(_, reason)| *reason);
+        let written = DIFFERENCES.iter().find(|(id, _)| platform == KeyPlatform::Mac && *id == binding.id);
+        let reason = written.map_or("", |(_, reason)| *reason);
         rows.push(Differing { id: binding.id, label: binding.name.clone(), yours: keymap.caps(binding.action), kicads: kicad_caps(binding.id), reason });
     }
     rows
